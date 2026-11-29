@@ -166,9 +166,9 @@ remains release-signoff work in
   Windows or run on a hardware GPU. A fragment of painted ground pays about
   thirty integer hashes unless it is far from every border; that cost was
   not measured, since lavapipe's timings say nothing about a GPU's.
-- Action feedback, 2026-11-28: the dust of pushes and landings and the bump
-  are in `fc18a3b3`; the footsteps and the shove were built and run the same
-  way on top of it. All 145 tests passed, `action_feedback` and `footfalls`
+- Action feedback, 2026-11-29: the dust of pushes and landings and the bump
+  are in `fc18a3b3` and the footsteps and the shove in `466c6094`, built and
+  run the same way. All 145 tests passed, `action_feedback` and `footfalls`
   among them, and `python_regressions` with the dust sprites' checks.
   `--require-validation` runs of a new game, and of levels 5 and 7 with MSAA
   off and at four samples, reported no error, and neither did a run of each of
@@ -202,7 +202,14 @@ remains release-signoff work in
   is a first guess, and so is how it feels under a hand;
   `ActionFeedbackConfig.hpp` has the tunables. A footstep's puff is hard to
   find at that size on ground in the sun and was sized for a larger display.
-  No sound was added. Not built on Windows or run on a hardware GPU. Every
+  No sound was added. The owner's Windows build of `466c6094` stopped in
+  `Footfalls.cpp` at a `size_t` passed where a `uint32_t` is taken, which MSVC
+  rejects and GCC accepts. That one and its twin in the test are fixed. The
+  tests then passed again but for `rock_scratches`, which draws no footstep:
+  on a slower machine that day it overran its 60 seconds, and passed in 72 run
+  by hand. The launch overlap entry records a `dev` build of the same day that
+  launched; no test run on Windows has been reported. Nothing here was run on
+  a hardware GPU, and the owner's recording is of the earlier footsteps. Every
   level keeps four 256 by 256 sprites resident for the dust; a push is six
   particles, a bump four, a landing six to eleven and a footstep one.
 - Heroes pushing heroes, 2026-11-27: built as `headless-tests` on Ubuntu
@@ -228,16 +235,38 @@ remains release-signoff work in
   work. All 145 tests passed, as they did on that tree before the change,
   and seven `--require-validation` launches of a new game exited cleanly.
   The changed engine files were also compiled, not linked or run, with the
-  `ci-release` flags. Not built on Windows, and the gain there is
-  unmeasured. Linux shows the mechanism and little of the gain: lavapipe
-  creates an instance in about 65 ms and Xvfb opens a window in 27, so
-  there is not much to overlap. In one launch each, device setup took
-  60 ms where it had taken 194: the main thread waited 23 ms for the
-  instance where it had spent 108 creating it, and nothing for the texture
-  count where it had waited 69. The Windows log of 2026-11-24 had 150 to
-  165 ms of instance creation and 336 to 379 ms of texture wait on the
-  launch path. A launch with `--save-directory` writes the phase lines to
-  `log.txt` in that directory.
+  `ci-release` flags. On 2026-11-29 the owner built `466c6094` as `dev`
+  with the MSVC 14.51 toolset, which adds the footfall work to these
+  changes, and two `--smoke-frames 2` launches exited cleanly; no test run
+  was reported for that build. On the RTX 4060 laptop, with a warm disk,
+  device setup took 55 and 66 ms where the build before it had taken 239.
+  The main thread no longer creates the instance, which had cost it 110 ms
+  and which a worker now does in 74 to 79 ms during gamepad start-up, and
+  no longer waits for the texture count, which had cost 68 ms; neither the
+  startup task nor render resources waited for the catalog. Construction
+  took 1264 and 1314 ms against 1341, less of a gain than the waits
+  removed, because `input-prompts` took 227 and 299 ms against 92. That
+  phase parses a few XML files on the main thread, in 12 ms when nothing
+  runs beside it, while the texture scan runs on the task workers. Over
+  four launches it took longer the earlier in the scan it began: 92 ms
+  when it began 272 ms in, and 192 to 299 ms when it began 111 to 154 ms
+  in, so a window that comes up sooner makes it slower. Of the old
+  `sdl-init`, video is 24 to 34 ms and gamepads 134 to 200; of the old
+  window `create`, 86 ms is the Vulkan loader's first call, which `Window`
+  now makes itself. `out\build-launch-check.cmd` configures and builds
+  `dev` inside the Visual Studio environment and makes the two launches;
+  `cmake --build` on `out/dev` from a shell without that environment makes
+  CMake discard the cache and the object files.
+- Narrowing gate, 2026-11-29: `-Wshorten-64-to-32` joined the Clang warnings
+  after the owner's MSVC build stopped on a `size_t` passed as a `uint32_t`.
+  Clang 18 raised it nowhere in the tree: every first-party source was read
+  without generating code, 317 with their `ci-debug` flags and 316 with their
+  `ci-sanitize` flags, and so were the seven ImGui sources that are compiled
+  with the project's warnings. With the offending field put back as it was,
+  the `ci-sanitize` compile of `Footfalls.cpp` and of its test failed on the
+  two lines MSVC would have, and as fixed both compiled. GCC's flags are
+  unchanged and `ci-debug` built. No Clang preset was built whole or run, and
+  `ci-tidy` and `ci-fuzz` were not configured.
 - Linux, 2026-11-19: every CI preset was built and run on Ubuntu 24.04 with
   GCC 13, Clang 18 and lavapipe: `ci-debug` with its 240-frame validation
   capture, `ci-release`, `ci-dev-fast`, `headless-tests`, `ci-sanitize` with
@@ -398,11 +427,19 @@ ctest --preset headless-tests
 ```
 
 Use `-DSOKOBAN_WARNINGS_AS_ERRORS=ON` for a local warning gate. CI enables it
-for both GCC/Clang and MSVC. The Linux Debug job performs the standalone
-240-frame render under Vulkan validation. Linux Release runs the registered
-CTest device smoke without the separate validation-frame command. Hosted
-Windows runners build and run the SDK-independent and packaging tests but omit
-device smoke because they do not provide a Vulkan ICD.
+for both GCC/Clang and MSVC. The compilers do not gate the same things. MSVC's
+`/W4` rejects a 64-bit integer handed to a 32-bit one, `size_t` to `uint32_t`
+above all (C4267). Clang builds carry `-Wshorten-64-to-32` for that, so
+`ci-sanitize` stops on it, and `ci-tidy` and `ci-fuzz` report it. GCC has no
+warning that narrow, only `-Wconversion`, so `ci-debug`, `ci-release` and
+`ci-dev-fast` let it through. Work checked only with GCC needs one Clang
+compile before it is handed over: configure `ci-sanitize` and build the
+objects of the sources that changed, which needs nothing else built. The Linux
+Debug job performs the standalone 240-frame render under Vulkan validation.
+Linux Release runs the registered CTest device smoke without the separate
+validation-frame command. Hosted Windows runners build and run the
+SDK-independent and packaging tests but omit device smoke because they do not
+provide a Vulkan ICD.
 
 CI (`.github/workflows/required-tests.yml`) runs one Linux job per preset:
 `ci-debug`, `ci-release`, `ci-dev-fast`, `headless-tests`, `ci-sanitize`

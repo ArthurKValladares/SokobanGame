@@ -388,6 +388,13 @@ function(sokoban_enable_warnings target)
         # -Wshadow keeps GCC and Clang in step with MSVC, whose /W4 already
         # reports a local that hides another local, a parameter or a member.
         target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Wshadow)
+        # /W4 also rejects a 64-bit integer handed to a 32-bit one, a size_t
+        # passed as a uint32_t above all (C4267). Clang has a warning for
+        # exactly that. GCC has only -Wconversion, which reports far more than
+        # MSVC does, so a GCC build still lets these through.
+        if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+            target_compile_options(${target} PRIVATE -Wshorten-64-to-32)
+        endif()
         # GCC reports a missing initializer for every field a *designated*
         # initializer does not name. That is the initialization style this
         # codebase uses for Vulkan structs everywhere - `.sType = ...,

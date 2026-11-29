@@ -5,6 +5,8 @@
 #include "engine/Math.hpp"
 
 #include <array>
+#include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <span>
 #include <vector>
@@ -79,7 +81,7 @@ struct HeroFootfallSources {
     struct Clip {
         AnimationUse use = AnimationUse::PlayerMove;
         std::filesystem::path file;
-        std::size_t index = 0;
+        uint32_t index = 0;
     };
     std::vector<Hero> heroes;
     std::vector<Clip> clips;

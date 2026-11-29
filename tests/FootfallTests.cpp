@@ -372,7 +372,7 @@ void testAManifestWithoutAHeroHasNoFootfallsForIt()
         CHECK(sources.clips[0].use == AnimationUse::PlayerMove);
         CHECK(sources.clips[0].file == std::filesystem::path("assets") / "walk.glb");
         // A manifest counts clips from one.
-        CHECK(sources.clips[0].index == 2);
+        CHECK(sources.clips[0].index == 2u);
     }
 }
 
