@@ -2,8 +2,12 @@
 setlocal
 rem Builds the dev preset inside the Visual Studio environment, then launches
 rem the game four times to compare a launch that scans the glTF documents
-rem with launches that reuse the kept texture catalog.
-cd /d "%~dp0.."
+rem with launches that reuse the kept texture catalog. Works from the project
+rem root or from out\.
+set "ROOT=%~dp0"
+if not exist "%ROOT%CMakePresets.json" set "ROOT=%~dp0..\"
+if not exist "%ROOT%CMakePresets.json" goto :noroot
+cd /d "%ROOT%"
 
 call "C:\Program Files\Microsoft Visual Studio\18\Community\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64 >nul
 where cl >nul 2>nul
@@ -41,6 +45,11 @@ echo   exit code %ERRORLEVEL%
 echo.
 echo Done. The log is %SAVE%\log.txt
 exit /b 0
+
+:noroot
+echo Cannot find the project: no CMakePresets.json beside this script or one
+echo folder up. Nothing was configured or built.
+exit /b 1
 
 :noenvironment
 echo The Visual Studio build environment did not load: cl or ninja is missing.

@@ -67,6 +67,8 @@ struct PrimitiveMaterialBinding {
     std::optional<uint32_t> metallicRoughnessTextureIndex;
     std::optional<uint32_t> emissiveTextureIndex;
     std::optional<uint32_t> occlusionTextureIndex;
+
+    bool operator==(const PrimitiveMaterialBinding&) const = default;
 };
 
 // glTF's alpha handling, which decides whether a primitive belongs in the
@@ -345,6 +347,13 @@ struct GltfPreparedSizeMetadata {
     uint64_t materialBytes = 0;
     std::vector<uint64_t> animationBytes;
 };
+
+// The size of every element type those estimates count, in a fixed order. An
+// estimate means the same thing only to builds that agree on all of them, and
+// a debug and a release standard library do not, their containers differing
+// in size. Anything that keeps an estimate beyond the process that computed
+// it records these beside it.
+[[nodiscard]] std::vector<uint64_t> gltfPreparedSizeElementBytes();
 
 struct GltfAssetDependencies {
     std::vector<GltfBufferDependency> buffers;

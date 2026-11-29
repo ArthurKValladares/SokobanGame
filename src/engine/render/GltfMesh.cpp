@@ -35,6 +35,7 @@
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <type_traits>
 #include <vector>
 
 namespace sokoban {
@@ -995,10 +996,38 @@ uint64_t saturatedMultiply(uint64_t count, uint64_t elementBytes)
     return count * elementBytes;
 }
 
+// Every element type the estimates below count. arrayBytes() accepts no
+// other, so gltfPreparedSizeElementBytes() reports each size an estimate can
+// depend on without anyone having to keep a second list in step.
+template <typename... Elements>
+struct ElementList {
+    template <typename Element>
+    static constexpr bool contains =
+        (std::is_same_v<Element, Elements> || ...);
+
+    static std::vector<uint64_t> sizes()
+    {
+        return { static_cast<uint64_t>(sizeof(Elements))... };
+    }
+};
+using PreparedSizeElements = ElementList<
+    MeshMaterial,
+    MeshVertex,
+    SkinnedVertex,
+    uint32_t,
+    SkeletonNode,
+    Mat4,
+    float,
+    Vec4,
+    AnimationChannel>;
+
 template <typename Element>
-uint64_t arrayBytes(cgltf_size count)
+uint64_t arrayBytes(uint64_t count)
 {
-    return saturatedMultiply(static_cast<uint64_t>(count), sizeof(Element));
+    static_assert(
+        PreparedSizeElements::contains<Element>,
+        "add the element type to PreparedSizeElements");
+    return saturatedMultiply(count, sizeof(Element));
 }
 
 GltfPreparedSizeMetadata preparedSizeMetadata(const cgltf_data& data)
@@ -1006,8 +1035,7 @@ GltfPreparedSizeMetadata preparedSizeMetadata(const cgltf_data& data)
     GltfPreparedSizeMetadata sizes;
     const uint64_t materialCount = static_cast<uint64_t>(
         std::max<cgltf_size>(data.materials_count, 1));
-    sizes.materialBytes = saturatedMultiply(
-        materialCount, sizeof(MeshMaterial));
+    sizes.materialBytes = arrayBytes<MeshMaterial>(materialCount);
 
     uint64_t staticVertexBytes = 0;
     uint64_t skinnedVertexBytes = 0;
@@ -1111,14 +1139,18 @@ GltfPreparedSizeMetadata preparedSizeMetadata(const cgltf_data& data)
             }
         }
         bytes = saturatedAdd(
-            bytes,
-            saturatedMultiply(supportedChannels, sizeof(AnimationChannel)));
+            bytes, arrayBytes<AnimationChannel>(supportedChannels));
         sizes.animationBytes.push_back(bytes);
     }
     return sizes;
 }
 
 } // namespace
+
+std::vector<uint64_t> gltfPreparedSizeElementBytes()
+{
+    return PreparedSizeElements::sizes();
+}
 
 uint64_t preparedPayloadBytes(const MeshData& mesh)
 {

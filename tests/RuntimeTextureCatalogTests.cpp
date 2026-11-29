@@ -3,16 +3,19 @@
 
 #include "engine/AssetManifest.hpp"
 #include "engine/render/RuntimeTextureCatalog.hpp"
+#include "engine/render/RuntimeTextureCatalogCache.hpp"
 #include "engine/render/TextureSourceLoader.hpp"
 #include "engine/render/PngWriter.hpp"
 
 #include <algorithm>
 #include <bit>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <optional>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -216,15 +219,14 @@ void writeGlb(
     std::string json,
     std::span<const uint8_t> binary);
 
-void testEditorAppendedModelMatchesStartupPbrBindings()
+// The three documents manifestJson names: two models with material maps and
+// one animation file.
+void writePbrFixture(const std::filesystem::path& root)
 {
-    TEST("editorAppendedModelMatchesStartupPbrBindings");
-    constexpr uint32_t descriptorCapacity = 16;
-    ScopedTestDirectory temp("sokoban-appended-pbr");
-    std::filesystem::create_directories(temp.path() / "models");
-    std::filesystem::create_directories(temp.path() / "anims");
+    std::filesystem::create_directories(root / "models");
+    std::filesystem::create_directories(root / "anims");
     writeGlb(
-        temp.path() / "models/shared.glb",
+        root / "models/shared.glb",
         R"json({
   "asset":{"version":"2.0"},
   "images":[
@@ -239,7 +241,7 @@ void testEditorAppendedModelMatchesStartupPbrBindings()
 })json",
         {});
     writeGlb(
-        temp.path() / "models/crate.glb",
+        root / "models/crate.glb",
         R"json({
   "asset":{"version":"2.0"},
   "images":[
@@ -258,12 +260,20 @@ void testEditorAppendedModelMatchesStartupPbrBindings()
 })json",
         {});
     writeGlb(
-        temp.path() / "anims/a.glb",
+        root / "anims/a.glb",
         R"json({
   "asset":{"version":"2.0"},
   "animations":[{"name":"Idle","samplers":[],"channels":[]}]
 })json",
         {});
+}
+
+void testEditorAppendedModelMatchesStartupPbrBindings()
+{
+    TEST("editorAppendedModelMatchesStartupPbrBindings");
+    constexpr uint32_t descriptorCapacity = 16;
+    ScopedTestDirectory temp("sokoban-appended-pbr");
+    writePbrFixture(temp.path());
     const AssetManifest initialManifest =
         AssetManifest::parse(initialManifestJson);
     const AssetManifest expandedManifest = AssetManifest::parse(manifestJson);
@@ -845,6 +855,656 @@ void testCollectsProductionCatalog()
     }
 }
 
+// A catalog is not kept if any of its documents was written in the last few
+// seconds, and every fixture has just been written.
+void age(
+    const std::filesystem::path& path,
+    std::chrono::minutes by = std::chrono::minutes(60))
+{
+    std::filesystem::last_write_time(
+        path, std::filesystem::file_time_type::clock::now() - by);
+}
+
+void agePbrFixture(const std::filesystem::path& root)
+{
+    age(root / "models/shared.glb");
+    age(root / "models/crate.glb");
+    age(root / "anims/a.glb");
+}
+
+// crate.glb with one normal map of the given name.
+void writeCrate(const std::filesystem::path& root, std::string_view image)
+{
+    writeGlb(
+        root / "models/crate.glb",
+        R"json({
+  "asset":{"version":"2.0"},
+  "images":[{"uri":"../maps/)json" + std::string(image) + R"json("}],
+  "textures":[{"source":0}],
+  "materials":[{"normalTexture":{"index":0}}]
+})json",
+        {});
+}
+
+using CacheOutcome = RuntimeTextureCatalogCacheReport::Outcome;
+
+struct CachedCollection {
+    RuntimeTextureCatalog catalog;
+    RuntimeTextureCatalogCacheReport report;
+};
+
+CachedCollection collectCached(
+    const std::filesystem::path& assets,
+    const AssetManifest& manifest,
+    const RuntimeTextureCatalogCache& cache)
+{
+    CachedCollection collection;
+    collection.catalog = collectRuntimeTextureCatalog(
+        assets, manifest, &cache, &collection.report);
+    return collection;
+}
+
+bool anyTextureKeyContains(
+    const RuntimeTextureCatalog& catalog, std::string_view text)
+{
+    return std::ranges::any_of(
+        catalog.textures(), [text](const RuntimeTextureDefinition& texture) {
+            return textureSourceIdentityKey(texture.identity).find(text) !=
+                std::string::npos;
+        });
+}
+
+bool anyTextureLabelContains(
+    const RuntimeTextureCatalog& catalog, std::string_view text)
+{
+    return std::ranges::any_of(
+        catalog.textures(), [text](const RuntimeTextureDefinition& texture) {
+            return texture.label.find(text) != std::string::npos;
+        });
+}
+
+uint64_t fnv1a(std::span<const std::byte> bytes)
+{
+    uint64_t digest = 14695981039346656037ULL;
+    for (const std::byte value : bytes) {
+        digest ^= std::to_integer<uint8_t>(value);
+        digest *= 1099511628211ULL;
+    }
+    return digest;
+}
+
+// A catalog with every shape of entry: each kind of texture source, bound and
+// unbound base colours, every optional map set and unset, each material mode.
+RuntimeTextureCatalog variedCatalog()
+{
+    const AssetManifest manifest = AssetManifest::parse(manifestJson);
+    TextureSourceIdentity embedded {
+        .source = GltfBufferViewTextureSource {
+            .document = std::filesystem::path("models") / "sub" / "crate.glb",
+            .bufferViewIndex = 9,
+            .mimeType = "image/png",
+        },
+        .interpretation = {
+            .colorSpace = TextureColorSpace::Linear,
+            .wrapU = TextureAddressMode::ClampToEdge,
+            .wrapV = TextureAddressMode::MirroredRepeat,
+            .magFilter = TextureMagnificationFilter::Nearest,
+            .minFilter = TextureMinificationFilter::NearestMipmapLinear,
+            .splatWeights = true,
+        },
+    };
+    TextureSourceIdentity inlined {
+        .source = DataUriTextureSource { "data:image/png;base64,AAAA" },
+        .interpretation = {},
+    };
+    const std::vector<ResolvedMaterialTexture> textures {
+        materialTexture(
+            "models/crate.glb", 0, MaterialTextureSemantic::BaseColor,
+            identity("maps/crate-base.png", TextureColorSpace::Srgb)),
+        materialTexture(
+            "models/crate.glb", 0, MaterialTextureSemantic::Normal,
+            std::move(embedded)),
+        materialTexture(
+            "models/crate.glb", 2, MaterialTextureSemantic::Emissive,
+            std::move(inlined)),
+        materialTexture(
+            "models/shared.glb", 1, MaterialTextureSemantic::Occlusion,
+            identity("maps/packed.png")),
+        materialTexture(
+            "models/shared.glb", 1,
+            MaterialTextureSemantic::MetallicRoughness,
+            identity("maps/packed.png")),
+    };
+    return buildRuntimeTextureCatalog(manifest, textures);
+}
+
+std::vector<RuntimeTextureCatalogSnapshot::Document> variedDocuments()
+{
+    return {
+        {
+            // Outside ASCII, and given as UTF-8 so that it is the same path
+            // whatever code page the test runs under.
+            .path = std::filesystem::path(u8"models/sub/cr\u00E2te.glb")
+                .make_preferred(),
+            .fileBytes = 123456789012ULL,
+            .modifiedTicks = -4567890123456789LL,
+        },
+        { .path = "anims/a.glb", .fileBytes = 0, .modifiedTicks = 1 },
+    };
+}
+
+void testCatalogSnapshotRoundTrips()
+{
+    TEST("catalogSnapshotRoundTrips");
+    const RuntimeTextureCatalogSnapshot snapshot {
+        .manifestDigest = 0xfedcba9876543210ULL,
+        .documents = variedDocuments(),
+        .catalog = variedCatalog(),
+    };
+    CHECK(snapshot.catalog.discoveredTextureCount() == 4U);
+    const std::vector<std::byte> file = encodeRuntimeTextureCatalogSnapshot(
+        snapshot.manifestDigest, snapshot.documents, snapshot.catalog);
+    const std::optional<RuntimeTextureCatalogSnapshot> decoded =
+        decodeRuntimeTextureCatalogSnapshot(file);
+    CHECK(decoded.has_value());
+    if (!decoded) {
+        return;
+    }
+    CHECK(*decoded == snapshot);
+    CHECK(encodeRuntimeTextureCatalogSnapshot(
+        decoded->manifestDigest, decoded->documents, decoded->catalog) ==
+        file);
+    // Equal paths can still be spelled differently, and it is the spelling
+    // that is opened and that reaches a texture's identity.
+    CHECK(decoded->documents.size() == 2U &&
+        decoded->documents[0].path.native() ==
+            snapshot.documents[0].path.native());
+    const auto externalPath = [](const RuntimeTextureCatalog& catalog) {
+        const TextureSource& source = catalog.textures()[3].identity.source;
+        const ExternalTextureSource* external =
+            std::get_if<ExternalTextureSource>(&source);
+        return external != nullptr
+            ? external->path.native()
+            : std::filesystem::path::string_type {};
+    };
+    CHECK(!externalPath(snapshot.catalog).empty());
+    CHECK(externalPath(decoded->catalog) == externalPath(snapshot.catalog));
+
+    // A catalog collected from documents carries prepared sizes as well.
+    ScopedTestDirectory temp("sokoban-catalog-snapshot");
+    writePbrFixture(temp.path());
+    const AssetManifest manifest = AssetManifest::parse(manifestJson);
+    const RuntimeTextureCatalog collected =
+        collectRuntimeTextureCatalog(temp.path(), manifest);
+    CHECK(collected.animationPreparedBytes(0) > 0U);
+    const std::optional<RuntimeTextureCatalogSnapshot> collectedBack =
+        decodeRuntimeTextureCatalogSnapshot(
+            encodeRuntimeTextureCatalogSnapshot(1, {}, collected));
+    CHECK(collectedBack.has_value() && collectedBack->catalog == collected &&
+        collectedBack->documents.empty());
+}
+
+void testCatalogSnapshotRejectsDamageAndOtherBuilds()
+{
+    TEST("catalogSnapshotRejectsDamageAndOtherBuilds");
+    const RuntimeTextureCatalog catalog = variedCatalog();
+    const std::vector<RuntimeTextureCatalogSnapshot::Document> documents =
+        variedDocuments();
+    const std::vector<std::byte> file =
+        encodeRuntimeTextureCatalogSnapshot(7, documents, catalog);
+    CHECK(decodeRuntimeTextureCatalogSnapshot(file).has_value());
+
+    bool everyPrefixRejected = true;
+    for (std::size_t size = 0; size < file.size(); ++size) {
+        everyPrefixRejected = everyPrefixRejected &&
+            !decodeRuntimeTextureCatalogSnapshot(
+                std::span(file).first(size)).has_value();
+    }
+    CHECK(everyPrefixRejected);
+
+    bool everyFlipRejected = true;
+    for (std::size_t index = 0; index < file.size(); ++index) {
+        std::vector<std::byte> damaged = file;
+        damaged[index] ^= std::byte { 0x20 };
+        everyFlipRejected = everyFlipRejected &&
+            !decodeRuntimeTextureCatalogSnapshot(damaged).has_value();
+    }
+    CHECK(everyFlipRejected);
+
+    std::vector<std::byte> extended = file;
+    extended.push_back(std::byte { 0 });
+    CHECK(!decodeRuntimeTextureCatalogSnapshot(extended).has_value());
+
+    // Damage that happens to keep the checksum is the reader's to survive.
+    // Every byte of the contents in turn is overwritten and the file sealed
+    // again: nothing may be read past its end or sized by a damaged count,
+    // and whatever is accepted must be a snapshot that writes back as read.
+    constexpr std::size_t checksumOffset = 20;
+    constexpr std::size_t contentsOffset = 28;
+    CHECK(file.size() > contentsOffset);
+    std::size_t rejectedThoughSealed = 0;
+    bool acceptedOnesAreConsistent = true;
+    for (std::size_t index = contentsOffset; index < file.size(); ++index) {
+        std::vector<std::byte> damaged = file;
+        damaged[index] = std::byte { 0xff };
+        const uint64_t seal =
+            fnv1a(std::span(damaged).subspan(contentsOffset));
+        for (std::size_t position = 0; position < 8; ++position) {
+            damaged[checksumOffset + position] =
+                static_cast<std::byte>((seal >> (position * 8U)) & 0xffU);
+        }
+        const std::optional<RuntimeTextureCatalogSnapshot> decoded =
+            decodeRuntimeTextureCatalogSnapshot(damaged);
+        if (!decoded) {
+            ++rejectedThoughSealed;
+            continue;
+        }
+        const std::optional<RuntimeTextureCatalogSnapshot> again =
+            decodeRuntimeTextureCatalogSnapshot(
+                encodeRuntimeTextureCatalogSnapshot(
+                    decoded->manifestDigest,
+                    decoded->documents,
+                    decoded->catalog));
+        acceptedOnesAreConsistent = acceptedOnesAreConsistent &&
+            again.has_value() && *again == *decoded;
+    }
+    CHECK(rejectedThoughSealed > 0U);
+    CHECK(acceptedOnesAreConsistent);
+
+    // A catalog made by a scan that meant something else.
+    const std::vector<uint64_t> sizes = runtimeTextureCatalogElementBytes();
+    CHECK(!sizes.empty());
+    CHECK(std::ranges::none_of(
+        sizes, [](uint64_t bytes) { return bytes == 0; }));
+    const std::vector<std::byte> otherRevision =
+        encodeRuntimeTextureCatalogSnapshot(
+            7, documents, catalog, "runtime-texture-catalog r0", sizes);
+    CHECK(!decodeRuntimeTextureCatalogSnapshot(otherRevision).has_value());
+    CHECK(decodeRuntimeTextureCatalogSnapshot(
+        otherRevision, "runtime-texture-catalog r0", sizes).has_value());
+
+    // A build whose containers, and so whose prepared sizes, are another
+    // size: a debug standard library against a release one.
+    std::vector<uint64_t> otherSizes = sizes;
+    otherSizes.front() += 8;
+    const std::vector<std::byte> otherLayout =
+        encodeRuntimeTextureCatalogSnapshot(
+            7, documents, catalog, runtimeTextureCatalogRevision, otherSizes);
+    CHECK(!decodeRuntimeTextureCatalogSnapshot(otherLayout).has_value());
+    CHECK(decodeRuntimeTextureCatalogSnapshot(
+        otherLayout, runtimeTextureCatalogRevision, otherSizes).has_value());
+    std::vector<uint64_t> fewerSizes = sizes;
+    fewerSizes.pop_back();
+    CHECK(!decodeRuntimeTextureCatalogSnapshot(
+        encodeRuntimeTextureCatalogSnapshot(
+            7, documents, catalog, runtimeTextureCatalogRevision, fewerSizes))
+            .has_value());
+}
+
+void testCatalogCacheReturnsTheKeptCatalog()
+{
+    TEST("catalogCacheReturnsTheKeptCatalog");
+    ScopedTestDirectory temp("sokoban-catalog-cache");
+    const std::filesystem::path assets = temp.path() / "assets";
+    writePbrFixture(assets);
+    agePbrFixture(assets);
+    const AssetManifest manifest = AssetManifest::parse(manifestJson);
+    const RuntimeTextureCatalogCache cache {
+        .file = temp.path() / "state" / "texture_catalog_cache.bin",
+        .manifestDigest = AssetManifest::textDigest(manifestJson),
+    };
+    const RuntimeTextureCatalog plain =
+        collectRuntimeTextureCatalog(assets, manifest);
+
+    // Without a cache there is nothing to report.
+    RuntimeTextureCatalogCacheReport unasked;
+    unasked.outcome = CacheOutcome::Reused;
+    CHECK(collectRuntimeTextureCatalog(assets, manifest, nullptr, &unasked) ==
+        plain);
+    CHECK(unasked.outcome == CacheOutcome::NotAsked);
+    const RuntimeTextureCatalogCache nowhere {};
+    CHECK(collectCached(assets, manifest, nowhere).report.outcome ==
+        CacheOutcome::NotAsked);
+
+    const CachedCollection cold = collectCached(assets, manifest, cache);
+    CHECK(cold.report.outcome == CacheOutcome::NoFile);
+    CHECK(cold.report.documents == 3U);
+    CHECK(cold.report.unsettledDocuments == 0U);
+    CHECK(cold.report.written);
+    CHECK(cold.catalog == plain);
+
+    const CachedCollection warm = collectCached(assets, manifest, cache);
+    CHECK(warm.report.outcome == CacheOutcome::Reused);
+    CHECK(warm.report.documents == 3U);
+    CHECK(warm.report.changedDocuments == 0U);
+    CHECK(!warm.report.written);
+    CHECK(warm.catalog == plain);
+
+    // No document is opened for a kept catalog. These bytes parse as
+    // nothing, under the size and the time recorded for the document.
+    const std::filesystem::path crate = assets / "models/crate.glb";
+    const std::uintmax_t size = std::filesystem::file_size(crate);
+    const std::filesystem::file_time_type modified =
+        std::filesystem::last_write_time(crate);
+    {
+        std::ofstream stream(crate, std::ios::binary | std::ios::trunc);
+        stream << std::string(static_cast<std::size_t>(size), 'x');
+    }
+    std::filesystem::last_write_time(crate, modified);
+    const CachedCollection blind = collectCached(assets, manifest, cache);
+    CHECK(blind.report.outcome == CacheOutcome::Reused);
+    CHECK(blind.catalog == plain);
+    checkThrows([&] {
+        (void)collectRuntimeTextureCatalog(assets, manifest);
+    });
+}
+
+void testCatalogCacheNoticesWhatChanged()
+{
+    TEST("catalogCacheNoticesWhatChanged");
+    ScopedTestDirectory temp("sokoban-catalog-cache-changes");
+    const std::filesystem::path assets = temp.path() / "assets";
+    const std::filesystem::path crate = assets / "models/crate.glb";
+    writePbrFixture(assets);
+    agePbrFixture(assets);
+    const AssetManifest manifest = AssetManifest::parse(manifestJson);
+    const RuntimeTextureCatalogCache cache {
+        .file = temp.path() / "catalog.bin",
+        .manifestDigest = AssetManifest::textDigest(manifestJson),
+    };
+    CHECK(collectCached(assets, manifest, cache).report.written);
+    CHECK(collectCached(assets, manifest, cache).report.outcome ==
+        CacheOutcome::Reused);
+
+    // A document of another size.
+    writeCrate(assets, "second.png");
+    age(crate);
+    const CachedCollection resized = collectCached(assets, manifest, cache);
+    CHECK(resized.report.outcome == CacheOutcome::DocumentsChanged);
+    CHECK(resized.report.changedDocuments == 1U);
+    CHECK(resized.report.written);
+    CHECK(anyTextureKeyContains(resized.catalog, "second.png"));
+    CHECK(!anyTextureKeyContains(resized.catalog, "crate-emissive.png"));
+    CHECK(resized.catalog == collectRuntimeTextureCatalog(assets, manifest));
+    CHECK(collectCached(assets, manifest, cache).report.outcome ==
+        CacheOutcome::Reused);
+
+    // The same size, written at another time.
+    const std::uintmax_t size = std::filesystem::file_size(crate);
+    writeCrate(assets, "thirdd.png");
+    age(crate, std::chrono::minutes(30));
+    CHECK(std::filesystem::file_size(crate) == size);
+    const CachedCollection rewritten = collectCached(assets, manifest, cache);
+    CHECK(rewritten.report.outcome == CacheOutcome::DocumentsChanged);
+    CHECK(rewritten.report.changedDocuments == 1U);
+    CHECK(anyTextureKeyContains(rewritten.catalog, "thirdd.png"));
+    CHECK(!anyTextureKeyContains(rewritten.catalog, "second.png"));
+
+    // A document that is gone is a change like any other, and then the
+    // failure the scan would have reported without a cache.
+    const std::filesystem::path animation = assets / "anims/a.glb";
+    const std::filesystem::path elsewhere = assets / "anims/moved.glb";
+    std::filesystem::rename(animation, elsewhere);
+    std::string message;
+    try {
+        (void)collectCached(assets, manifest, cache);
+    } catch (const std::exception& error) {
+        message = error.what();
+    }
+    CHECK(message.find("a.glb") != std::string::npos);
+    std::filesystem::rename(elsewhere, animation);
+    CHECK(collectCached(assets, manifest, cache).report.outcome ==
+        CacheOutcome::Reused);
+
+    // Other manifest text: a model renamed. The documents are untouched, and
+    // the label a texture carries is not what was kept.
+    std::string renamedJson(manifestJson);
+    const std::size_t name = renamedJson.find("\"Crate\"");
+    CHECK(name != std::string::npos);
+    if (name == std::string::npos) {
+        return;
+    }
+    renamedJson.replace(name, 7, "\"Chest\"");
+    const AssetManifest renamed = AssetManifest::parse(renamedJson);
+    const RuntimeTextureCatalogCache renamedCache {
+        .file = cache.file,
+        .manifestDigest = AssetManifest::textDigest(renamedJson),
+    };
+    CHECK(renamedCache.manifestDigest != cache.manifestDigest);
+    const CachedCollection relabelled =
+        collectCached(assets, renamed, renamedCache);
+    CHECK(relabelled.report.outcome == CacheOutcome::ManifestChanged);
+    CHECK(relabelled.report.written);
+    CHECK(anyTextureLabelContains(relabelled.catalog, "model 'Chest'"));
+    CHECK(!anyTextureLabelContains(relabelled.catalog, "model 'Crate'"));
+    CHECK(relabelled.catalog ==
+        collectRuntimeTextureCatalog(assets, renamed));
+    CHECK(collectCached(assets, renamed, renamedCache).report.outcome ==
+        CacheOutcome::Reused);
+
+    // A digest handed in for a manifest it does not name. The kept catalog
+    // has no entry for a model this manifest lacks, so it is not this one's.
+    const AssetManifest smaller = AssetManifest::parse(initialManifestJson);
+    const CachedCollection mismatched =
+        collectCached(assets, smaller, renamedCache);
+    CHECK(mismatched.report.outcome == CacheOutcome::ManifestChanged);
+    CHECK(mismatched.report.documents == 2U);
+    CHECK(mismatched.catalog ==
+        collectRuntimeTextureCatalog(assets, smaller));
+}
+
+void testCatalogCacheKeepsNothingBuiltFromFreshDocuments()
+{
+    TEST("catalogCacheKeepsNothingBuiltFromFreshDocuments");
+    ScopedTestDirectory temp("sokoban-catalog-cache-fresh");
+    const std::filesystem::path assets = temp.path() / "assets";
+    const std::filesystem::path crate = assets / "models/crate.glb";
+    writePbrFixture(assets);
+    agePbrFixture(assets);
+    // Later than any scan below, as a file written during one would be.
+    std::filesystem::last_write_time(
+        crate,
+        std::filesystem::file_time_type::clock::now() + std::chrono::hours(1));
+    const AssetManifest manifest = AssetManifest::parse(manifestJson);
+    const RuntimeTextureCatalogCache cache {
+        .file = temp.path() / "catalog.bin",
+        .manifestDigest = AssetManifest::textDigest(manifestJson),
+    };
+    const RuntimeTextureCatalog plain =
+        collectRuntimeTextureCatalog(assets, manifest);
+
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        const CachedCollection fresh = collectCached(assets, manifest, cache);
+        CHECK(fresh.report.outcome == CacheOutcome::NoFile);
+        CHECK(fresh.report.unsettledDocuments == 1U);
+        CHECK(!fresh.report.written);
+        CHECK(fresh.catalog == plain);
+        CHECK(!std::filesystem::exists(cache.file));
+    }
+
+    age(crate);
+    const CachedCollection settled = collectCached(assets, manifest, cache);
+    CHECK(settled.report.unsettledDocuments == 0U);
+    CHECK(settled.report.written);
+    CHECK(collectCached(assets, manifest, cache).report.outcome ==
+        CacheOutcome::Reused);
+}
+
+void testCatalogCacheIsDisposable()
+{
+    TEST("catalogCacheIsDisposable");
+    ScopedTestDirectory temp("sokoban-catalog-cache-damage");
+    const std::filesystem::path assets = temp.path() / "assets";
+    writePbrFixture(assets);
+    agePbrFixture(assets);
+    const AssetManifest manifest = AssetManifest::parse(manifestJson);
+    const RuntimeTextureCatalogCache cache {
+        .file = temp.path() / "catalog.bin",
+        .manifestDigest = AssetManifest::textDigest(manifestJson),
+    };
+    const RuntimeTextureCatalog plain =
+        collectRuntimeTextureCatalog(assets, manifest);
+    CHECK(collectCached(assets, manifest, cache).report.written);
+    const std::optional<std::vector<std::byte>> good =
+        readRuntimeTextureCatalogCacheFile(cache.file);
+    CHECK(good.has_value());
+    if (!good) {
+        return;
+    }
+    CHECK(!std::filesystem::exists(
+        std::filesystem::path(cache.file) += ".tmp"));
+
+    const auto recovers = [&](std::span<const std::byte> file) {
+        writeBytes(cache.file, file);
+        const CachedCollection collection =
+            collectCached(assets, manifest, cache);
+        return collection.report.outcome == CacheOutcome::NotThisBuilds &&
+            collection.report.written && collection.catalog == plain &&
+            readRuntimeTextureCatalogCacheFile(cache.file) == good &&
+            collectCached(assets, manifest, cache).report.outcome ==
+                CacheOutcome::Reused;
+    };
+    // Not a cache at all, half of one, and one another build kept.
+    const std::string_view garbage = "not a texture catalog cache";
+    CHECK(recovers(std::as_bytes(std::span(garbage))));
+    CHECK(recovers(std::span(*good).first(good->size() / 2)));
+    CHECK(recovers(encodeRuntimeTextureCatalogSnapshot(
+        cache.manifestDigest,
+        {},
+        plain,
+        "runtime-texture-catalog r0",
+        runtimeTextureCatalogElementBytes())));
+
+    // Nowhere to keep the file: the collection is still the collection.
+    const std::filesystem::path blocker = temp.path() / "blocker";
+    {
+        std::ofstream stream(blocker, std::ios::binary);
+        stream << "a file where a directory is wanted";
+    }
+    const RuntimeTextureCatalogCache blocked {
+        .file = blocker / "catalog.bin",
+        .manifestDigest = cache.manifestDigest,
+    };
+    const CachedCollection unsaved = collectCached(assets, manifest, blocked);
+    CHECK(unsaved.report.outcome == CacheOutcome::NoFile);
+    CHECK(!unsaved.report.written);
+    CHECK(unsaved.catalog == plain);
+}
+
+// What the catalog revision names, held still. The catalog of a fixture that
+// never changes is reduced to text that is the same on every platform and in
+// every build, which leaves out the prepared sizes.
+void testCatalogRevisionNamesWhatTheScanMakes()
+{
+    TEST("catalogRevisionNamesWhatTheScanMakes");
+    ScopedTestDirectory temp("sokoban-catalog-revision");
+    writePbrFixture(temp.path());
+    writeGlb(
+        temp.path() / "models/sampled.glb",
+        R"json({
+  "asset":{"version":"2.0"},
+  "images":[{"uri":"../maps/sampled-base.png"},{"uri":"../maps/sampled-orm.png"}],
+  "samplers":[
+    {"magFilter":9728,"minFilter":9986,"wrapS":33071,"wrapT":33648},
+    {"magFilter":9729,"minFilter":9729}
+  ],
+  "textures":[{"source":0,"sampler":0},{"source":1,"sampler":1}],
+  "materials":[
+    {"pbrMetallicRoughness":{
+      "baseColorTexture":{"index":0},
+      "metallicRoughnessTexture":{"index":1,"texCoord":1}}},
+    {"occlusionTexture":{"index":1,"strength":0.5}}
+  ]
+})json",
+        {});
+    std::string json(manifestJson);
+    const std::size_t crate = json.find("{\"name\":\"Crate\"");
+    CHECK(crate != std::string::npos);
+    if (crate == std::string::npos) {
+        return;
+    }
+    json.insert(
+        crate,
+        "{\"name\":\"Sampled\",\"path\":\"models/sampled.glb\"},\n    "
+        "{\"name\":\"Plain\",\"path\":\"models/sampled.glb\","
+        "\"material\":{\"mode\":\"none\"}},\n    ");
+    const AssetManifest manifest = AssetManifest::parse(json);
+    const RuntimeTextureCatalog catalog =
+        collectRuntimeTextureCatalog(temp.path(), manifest);
+
+    std::string text;
+    const auto indexText = [](const std::optional<uint32_t>& index) {
+        return index ? std::to_string(*index) : std::string("-");
+    };
+    for (const RuntimeTextureDefinition& texture : catalog.textures()) {
+        text += textureSourceIdentityKey(texture.identity) + " [" +
+            texture.label + "] " + (texture.manifestOwned ? "m" : "d") + '\n';
+    }
+    for (uint32_t index = 0; index < manifest.models().size(); ++index) {
+        const RuntimeModelTextures& model = catalog.model(index);
+        text += "model mode " +
+            std::to_string(static_cast<uint32_t>(model.materialMode)) +
+            " needs";
+        for (const uint32_t required : model.requiredTextures) {
+            text += ' ' + std::to_string(required);
+        }
+        for (const PrimitiveMaterialBinding& binding :
+             model.primitiveMaterials) {
+            text += " (" + std::to_string(binding.textureIndex) + ' ' +
+                std::to_string(binding.flags) + ' ' +
+                (binding.bindBaseColorTexture ? "b" : "-") + ' ' +
+                indexText(binding.normalTextureIndex) + ' ' +
+                indexText(binding.metallicRoughnessTextureIndex) + ' ' +
+                indexText(binding.emissiveTextureIndex) + ' ' +
+                indexText(binding.occlusionTextureIndex) + ')';
+        }
+        text += '\n';
+    }
+    const uint64_t digest = fnv1a(std::as_bytes(std::span(text)));
+    const std::string message =
+        "the same documents and manifest now make a different catalog, or "
+        "the revision moved without this check. Change "
+        "runtimeTextureCatalogRevision so that no launch reuses a catalog "
+        "kept from before, then record the new revision and this digest "
+        "here: " + std::to_string(digest) + "\n" + text;
+    CHECK_MESSAGE(
+        runtimeTextureCatalogRevision == "runtime-texture-catalog r1" &&
+            digest == 3311639869426777095ULL,
+        message.c_str());
+}
+
+// The real content, every document of it: the cache must give back exactly
+// the catalog it was built from.
+void testCatalogCacheReproducesTheProductionCatalog()
+{
+    TEST("catalogCacheReproducesTheProductionCatalog");
+    const std::filesystem::path assets = SOKOBAN_TEST_ASSET_DIR;
+    uint64_t digest = 0;
+    const AssetManifest manifest =
+        AssetManifest::loadFromFile(assets / "manifest.json", &digest);
+    CHECK(digest != 0U);
+    ScopedTestDirectory temp("sokoban-catalog-cache-production");
+    const RuntimeTextureCatalogCache cache {
+        .file = temp.path() / "catalog.bin",
+        .manifestDigest = digest,
+    };
+    const RuntimeTextureCatalog plain =
+        collectRuntimeTextureCatalog(assets, manifest);
+
+    const CachedCollection cold = collectCached(assets, manifest, cache);
+    CHECK(cold.report.outcome == CacheOutcome::NoFile);
+    CHECK(cold.report.documents > 0U);
+    CHECK(cold.report.unsettledDocuments == 0U);
+    CHECK(cold.report.written);
+    CHECK(cold.catalog == plain);
+
+    const CachedCollection warm = collectCached(assets, manifest, cache);
+    CHECK(warm.report.outcome == CacheOutcome::Reused);
+    CHECK(warm.report.documents == cold.report.documents);
+    CHECK(!warm.report.written);
+    CHECK(warm.catalog == plain);
+}
+
 } // namespace
 
 int main()
@@ -859,6 +1519,14 @@ int main()
     testManifestTextureIdentityIsShared();
     testGrayscaleSplatSourceAndArtifactUseTheSameRgbaWeights();
     testCollectsProductionCatalog();
+    testCatalogSnapshotRoundTrips();
+    testCatalogSnapshotRejectsDamageAndOtherBuilds();
+    testCatalogCacheReturnsTheKeptCatalog();
+    testCatalogCacheNoticesWhatChanged();
+    testCatalogCacheKeepsNothingBuiltFromFreshDocuments();
+    testCatalogCacheIsDisposable();
+    testCatalogRevisionNamesWhatTheScanMakes();
+    testCatalogCacheReproducesTheProductionCatalog();
 
     if (failures == 0) {
         std::cout << "RuntimeTextureCatalogTests: " << checks

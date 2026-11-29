@@ -688,6 +688,7 @@ add_library(sokoban_core STATIC
     src/engine/render/RenderAssetRequirements.cpp
     src/engine/render/RenderResolution.cpp
     src/engine/render/RuntimeTextureCatalog.cpp
+    src/engine/render/RuntimeTextureCatalogCache.cpp
     src/engine/render/SsaoMath.cpp
     src/engine/render/TextureSourceLoader.cpp
     src/engine/render/TextureMipResidency.cpp

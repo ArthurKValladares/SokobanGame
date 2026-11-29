@@ -104,7 +104,7 @@ std::shared_future<std::filesystem::path> startContentValidation(
         }).share();
 }
 
-std::shared_future<std::shared_ptr<const AssetManifest>> startManifestLoad(
+std::shared_future<std::shared_ptr<const StartupManifest>> startManifestLoad(
     std::shared_future<std::filesystem::path> validatedRoot)
 {
     return std::async(std::launch::async,
@@ -113,8 +113,16 @@ std::shared_future<std::shared_ptr<const AssetManifest>> startManifestLoad(
             // checks is never parsed.
             const std::filesystem::path& root = validatedRoot.get();
             const auto started = std::chrono::steady_clock::now();
-            auto manifest = std::make_shared<const AssetManifest>(
-                AssetManifest::loadFromFile(root / "manifest.json"));
+            // The digest is of the very bytes parsed. One taken from the
+            // file a moment later could name a manifest saved in between.
+            uint64_t textDigest = 0;
+            AssetManifest parsed = AssetManifest::loadFromFile(
+                root / "manifest.json", &textDigest);
+            std::shared_ptr<const StartupManifest> manifest =
+                std::make_shared<const StartupManifest>(StartupManifest {
+                    .manifest = std::move(parsed),
+                    .textDigest = textDigest,
+                });
             log::info(log::Category::Application)
                 << "Asset startup phase (us): manifest="
                 << microsecondsSince(started);
@@ -124,13 +132,13 @@ std::shared_future<std::shared_ptr<const AssetManifest>> startManifestLoad(
 
 std::shared_future<std::shared_ptr<StartupAssets>> startStartupAssetLoad(
     std::shared_future<std::filesystem::path> validatedRoot,
-    std::shared_future<std::shared_ptr<const AssetManifest>> manifest)
+    std::shared_future<std::shared_ptr<const StartupManifest>> manifest)
 {
     return std::async(std::launch::async,
         [validatedRoot = std::move(validatedRoot),
             manifest = std::move(manifest)] {
             const std::filesystem::path& root = validatedRoot.get();
-            const AssetManifest& assets = *manifest.get();
+            const AssetManifest& assets = manifest.get()->manifest;
             const auto timed = [](std::string_view phase, auto&& load) {
                 const auto started = std::chrono::steady_clock::now();
                 auto result = load();
@@ -163,19 +171,30 @@ std::shared_future<std::shared_ptr<StartupAssets>> startStartupAssetLoad(
 
 std::future<RuntimeTextureCatalog> startTextureCatalog(
     std::shared_future<std::filesystem::path> validatedRoot,
-    std::shared_future<std::shared_ptr<const AssetManifest>> manifest,
-    std::shared_future<std::shared_ptr<StartupAssets>> startupAssets)
+    std::shared_future<std::shared_ptr<const StartupManifest>> manifest,
+    std::shared_future<std::shared_ptr<StartupAssets>> startupAssets,
+    std::filesystem::path cacheFile)
 {
     return std::async(std::launch::async,
         [validatedRoot = std::move(validatedRoot),
             manifest = std::move(manifest),
-            startupAssets = std::move(startupAssets)] {
+            startupAssets = std::move(startupAssets),
+            cacheFile = std::move(cacheFile)] {
             // Discovery fills the task workers, and the small files load
             // far slower beside it than before it. Only waits: whether they
             // loaded is for the main thread to find out.
             startupAssets.wait();
+            // A launch whose manifest and documents are as the last one left
+            // them takes the catalog that launch kept and opens no document,
+            // which leaves the task workers to the renderer starting beside
+            // this.
+            const StartupManifest& loaded = *manifest.get();
+            const RuntimeTextureCatalogCache cache {
+                .file = cacheFile,
+                .manifestDigest = loaded.textDigest,
+            };
             return collectTimedRuntimeTextureCatalog(
-                validatedRoot.get(), *manifest.get());
+                validatedRoot.get(), loaded.manifest, &cache);
         });
 }
 
@@ -340,7 +359,11 @@ Application::Application(ApplicationOptions options)
     , startupAssetsStartup_(
           startStartupAssetLoad(contentRootStartup_, manifestStartup_))
     , textureCatalogStartup_(startTextureCatalog(
-          contentRootStartup_, manifestStartup_, startupAssetsStartup_))
+          contentRootStartup_,
+          manifestStartup_,
+          startupAssetsStartup_,
+          // Beside the pipeline cache, and as disposable.
+          saveSlots_.directory() / "texture_catalog_cache.bin"))
     , window_("Sokoban 3D", config::windowWidth, config::windowHeight,
           // The loader's first call and instance creation need nothing of
           // SDL and take about as long as the gamepad start-up and window
@@ -352,7 +375,8 @@ Application::Application(ApplicationOptions options)
     , assetRoot_(
           joinAssetStartup(window_, "content-wait", contentRootStartup_))
     , assetManifest_(
-          *joinAssetStartup(window_, "manifest-wait", manifestStartup_))
+          joinAssetStartup(window_, "manifest-wait", manifestStartup_)
+              ->manifest)
     , audioStartup_(std::async(std::launch::async, [this] {
           return std::make_unique<AudioSystem>(assetRoot_, assetManifest_);
       }))

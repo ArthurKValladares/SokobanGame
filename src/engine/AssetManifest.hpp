@@ -195,7 +195,15 @@ public:
     // Throws std::runtime_error with JSON byte/context information on any
     // syntax, schema, or domain-validation failure.
     [[nodiscard]] static AssetManifest parse(std::string_view text);
-    [[nodiscard]] static AssetManifest loadFromFile(const std::filesystem::path& file);
+    // With `digestOfText`, also reports textDigest() of the bytes parsed.
+    [[nodiscard]] static AssetManifest loadFromFile(
+        const std::filesystem::path& file,
+        uint64_t* digestOfText = nullptr);
+    // Names a manifest's content to whatever is derived from it and kept
+    // between runs: equal text has an equal digest, and text that differs
+    // anywhere can be taken to have another. Of the text rather than of the
+    // parsed manifest, so that no list of fields has to be kept in step.
+    [[nodiscard]] static uint64_t textDigest(std::string_view text);
 
     [[nodiscard]] const std::vector<Texture>& textures() const { return textures_; }
 

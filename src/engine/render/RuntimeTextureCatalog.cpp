@@ -3,17 +3,21 @@
 #include "engine/AssetManifest.hpp"
 #include "engine/Log.hpp"
 #include "engine/TaskSystem.hpp"
+#include "engine/render/RuntimeTextureCatalogCache.hpp"
 #include "engine/render/TextureDescriptorSpace.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <exception>
 #include <iterator>
 #include <limits>
 #include <stdexcept>
+#include <system_error>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 
 namespace sokoban {
 namespace {
@@ -44,7 +48,130 @@ uint64_t saturatedAdd(uint64_t left, uint64_t right)
     return left + right;
 }
 
+uint64_t microsecondsSince(std::chrono::steady_clock::time_point started)
+{
+    return static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now() - started).count());
+}
+
+// What collection adds to a model's prepared size for each attachment, beyond
+// the document estimates. Named here so that
+// runtimeTextureCatalogElementBytes() reports the size collection uses.
+constexpr uint64_t skinnedAttachmentBytes = sizeof(SkinnedAttachment);
+
+// How long a document must have gone unmodified before a catalog built from
+// it is kept. A file written again within one step of its file system's
+// clock keeps its modification time, and can keep its size, so a catalog
+// built from a file that fresh could later be taken for one built from
+// different bytes. FAT's two-second step is the coarsest in use.
+constexpr std::chrono::seconds cacheSettleTime { 3 };
+
+// What a kept catalog's documents are checked against.
+struct DocumentFile {
+    uint64_t bytes = 0;
+    int64_t modifiedTicks = 0;
+    bool settled = false;
+};
+
+// Nothing for anything but a regular file whose size and time can be read.
+std::optional<DocumentFile> documentFile(
+    const std::filesystem::path& path,
+    std::filesystem::file_time_type scanStarted)
+{
+    std::error_code error;
+    const std::filesystem::directory_entry entry(path, error);
+    if (error || !entry.is_regular_file(error) || error) {
+        return std::nullopt;
+    }
+    const std::uintmax_t bytes = entry.file_size(error);
+    if (error) {
+        return std::nullopt;
+    }
+    const std::filesystem::file_time_type modified =
+        entry.last_write_time(error);
+    if (error) {
+        return std::nullopt;
+    }
+    return DocumentFile {
+        .bytes = static_cast<uint64_t>(bytes),
+        .modifiedTicks =
+            static_cast<int64_t>(modified.time_since_epoch().count()),
+        .settled = modified <= scanStarted - cacheSettleTime,
+    };
+}
+
+// The catalog the cache file keeps, when it was built from this manifest text
+// and from documents that are all still the files they were. Opens none of
+// them: a size and a time are read for each.
+std::optional<RuntimeTextureCatalog> keptCatalog(
+    const std::filesystem::path& assetRoot,
+    const RuntimeTextureCatalogCache& cache,
+    RuntimeTextureCatalogCacheReport& report)
+{
+    using Outcome = RuntimeTextureCatalogCacheReport::Outcome;
+    const std::optional<std::vector<std::byte>> file =
+        readRuntimeTextureCatalogCacheFile(cache.file);
+    if (!file) {
+        report.outcome = Outcome::NoFile;
+        return std::nullopt;
+    }
+    std::optional<RuntimeTextureCatalogSnapshot> snapshot =
+        decodeRuntimeTextureCatalogSnapshot(*file);
+    if (!snapshot) {
+        report.outcome = Outcome::NotThisBuilds;
+        return std::nullopt;
+    }
+    if (snapshot->manifestDigest != cache.manifestDigest) {
+        report.outcome = Outcome::ManifestChanged;
+        return std::nullopt;
+    }
+
+    const std::vector<RuntimeTextureCatalogSnapshot::Document>& documents =
+        snapshot->documents;
+    const std::filesystem::file_time_type now =
+        std::filesystem::file_time_type::clock::now();
+    std::atomic<std::size_t> changed { 0 };
+    taskSystem().parallelFor(
+        documents.size(), 16, [&](std::size_t begin, std::size_t end) {
+            std::size_t changedHere = 0;
+            for (std::size_t index = begin; index < end; ++index) {
+                const RuntimeTextureCatalogSnapshot::Document& document =
+                    documents[index];
+                const std::optional<DocumentFile> current =
+                    documentFile(assetRoot / document.path, now);
+                if (!current || current->bytes != document.fileBytes ||
+                    current->modifiedTicks != document.modifiedTicks) {
+                    ++changedHere;
+                }
+            }
+            changed.fetch_add(changedHere, std::memory_order_relaxed);
+        });
+    report.documents = documents.size();
+    report.changedDocuments = changed.load(std::memory_order_relaxed);
+    if (report.changedDocuments != 0) {
+        report.outcome = Outcome::DocumentsChanged;
+        return std::nullopt;
+    }
+    report.outcome = Outcome::Reused;
+    return std::move(snapshot->catalog);
+}
+
 } // namespace
+
+std::vector<uint64_t> runtimeTextureCatalogElementBytes()
+{
+    std::vector<uint64_t> bytes = gltfPreparedSizeElementBytes();
+    bytes.push_back(skinnedAttachmentBytes);
+    return bytes;
+}
+
+bool RuntimeTextureCatalog::fits(const AssetManifest& manifest) const
+{
+    return manifestTextureCount_ == manifest.textures().size() &&
+        models_.size() == manifest.models().size() &&
+        animationPreparedBytes_.size() == manifest.animations().size();
+}
 
 RuntimeTextureDefinition runtimeTextureDefinitionFor(
     const AssetManifest::Texture& texture)
@@ -228,8 +355,33 @@ RuntimeTextureCatalog buildRuntimeTextureCatalog(
 
 RuntimeTextureCatalog collectRuntimeTextureCatalog(
     const std::filesystem::path& assetRoot,
-    const AssetManifest& manifest)
+    const AssetManifest& manifest,
+    const RuntimeTextureCatalogCache* cache,
+    RuntimeTextureCatalogCacheReport* report)
 {
+    using Outcome = RuntimeTextureCatalogCacheReport::Outcome;
+    RuntimeTextureCatalogCacheReport unreported;
+    RuntimeTextureCatalogCacheReport& cacheReport =
+        report != nullptr ? *report : unreported;
+    cacheReport = {};
+    const bool caching = cache != nullptr && !cache->file.empty();
+    if (caching) {
+        std::optional<RuntimeTextureCatalog> kept =
+            keptCatalog(assetRoot, *cache, cacheReport);
+        if (kept) {
+            if (kept->fits(manifest)) {
+                return std::move(*kept);
+            }
+            // The digest handed in named a manifest of another shape.
+            // Nothing kept under it can be this manifest's catalog.
+            cacheReport.outcome = Outcome::ManifestChanged;
+        }
+    }
+    // Taken before any document is read, so that a write racing the scan
+    // leaves the document looking too fresh to keep rather than settled.
+    const std::filesystem::file_time_type scanStarted =
+        std::filesystem::file_time_type::clock::now();
+
     // One entry per distinct glTF document, in the order the manifest first
     // names it. Inspecting a document parses its JSON and resolving its
     // materials walks the result; both depend on that document alone, so the
@@ -245,6 +397,9 @@ RuntimeTextureCatalog collectRuntimeTextureCatalog(
         std::string materialLabel;
         GltfAssetDependencies dependencies;
         std::vector<ResolvedMaterialTexture> materialTextures;
+        // The file as it was just before it was read, when there is a cache
+        // to record that in.
+        std::optional<DocumentFile> file;
         std::exception_ptr inspectFailure;
         std::exception_ptr resolveFailure;
     };
@@ -309,6 +464,10 @@ RuntimeTextureCatalog collectRuntimeTextureCatalog(
         documents.size(), 4, [&](std::size_t begin, std::size_t end) {
             for (std::size_t index = begin; index < end; ++index) {
                 Document& document = documents[index];
+                if (caching) {
+                    document.file = documentFile(
+                        assetRoot / document.path, scanStarted);
+                }
                 try {
                     document.dependencies =
                         inspectGltfAssetDependencies(assetRoot / document.path);
@@ -388,7 +547,7 @@ RuntimeTextureCatalog collectRuntimeTextureCatalog(
                 documents[attachment].dependencies.preparedSizes;
             bytes = saturatedAdd(bytes, attachmentPrepared.staticMeshBytes);
             bytes = saturatedAdd(bytes, attachmentPrepared.materialBytes);
-            bytes = saturatedAdd(bytes, sizeof(SkinnedAttachment));
+            bytes = saturatedAdd(bytes, skinnedAttachmentBytes);
         }
         runtime.preparedBytes = bytes;
     }
@@ -409,6 +568,40 @@ RuntimeTextureCatalog collectRuntimeTextureCatalog(
         }
         catalog.animationPreparedBytes_[animationIndex] =
             estimates[clipIndex];
+    }
+
+    if (caching) {
+        const auto started = std::chrono::steady_clock::now();
+        cacheReport.documents = documents.size();
+        std::vector<RuntimeTextureCatalogSnapshot::Document> kept;
+        kept.reserve(documents.size());
+        for (const Document& document : documents) {
+            if (!document.file || !document.file->settled) {
+                ++cacheReport.unsettledDocuments;
+                continue;
+            }
+            kept.push_back({
+                .path = document.path,
+                .fileBytes = document.file->bytes,
+                .modifiedTicks = document.file->modifiedTicks,
+            });
+        }
+        // All or nothing: a catalog is only as current as the least settled
+        // document it was built from.
+        if (cacheReport.unsettledDocuments == 0) {
+            try {
+                writeRuntimeTextureCatalogCacheFile(
+                    cache->file,
+                    encodeRuntimeTextureCatalogSnapshot(
+                        cache->manifestDigest, kept, catalog));
+                cacheReport.written = true;
+            } catch (const std::exception& error) {
+                log::warning(log::Category::Rendering)
+                    << "Texture catalog cache was not written: "
+                    << error.what();
+            }
+        }
+        cacheReport.writeMicroseconds = microsecondsSince(started);
     }
     return catalog;
 }
@@ -532,15 +725,52 @@ RuntimeModelTextures remapRuntimeModelTextures(
 
 RuntimeTextureCatalog collectTimedRuntimeTextureCatalog(
     const std::filesystem::path& assetRoot,
-    const AssetManifest& manifest)
+    const AssetManifest& manifest,
+    const RuntimeTextureCatalogCache* cache)
 {
+    using Outcome = RuntimeTextureCatalogCacheReport::Outcome;
     const auto started = std::chrono::steady_clock::now();
+    RuntimeTextureCatalogCacheReport report;
     RuntimeTextureCatalog catalog =
-        collectRuntimeTextureCatalog(assetRoot, manifest);
+        collectRuntimeTextureCatalog(assetRoot, manifest, cache, &report);
     log::info(log::Category::Rendering)
         << "Asset startup phase (us): texture-catalog="
-        << std::chrono::duration_cast<std::chrono::microseconds>(
-               std::chrono::steady_clock::now() - started).count();
+        << microsecondsSince(started);
+    if (report.outcome == Outcome::NotAsked) {
+        return catalog;
+    }
+
+    log::Message line = log::info(log::Category::Rendering);
+    line << "Texture catalog cache: ";
+    switch (report.outcome) {
+    case Outcome::NotAsked:
+        break;
+    case Outcome::Reused:
+        line << "reused, " << report.documents << " documents unchanged";
+        return catalog;
+    case Outcome::NoFile:
+        line << "no file";
+        break;
+    case Outcome::NotThisBuilds:
+        line << "not this build's";
+        break;
+    case Outcome::ManifestChanged:
+        line << "manifest changed";
+        break;
+    case Outcome::DocumentsChanged:
+        line << "documents changed: " << report.changedDocuments << " of "
+             << report.documents;
+        break;
+    }
+    if (report.written) {
+        line << "; written in " << report.writeMicroseconds << " us";
+    } else if (report.unsettledDocuments != 0) {
+        line << "; not written, documents modified in the last "
+             << cacheSettleTime.count() << " s or dated ahead: "
+             << report.unsettledDocuments;
+    } else {
+        line << "; not written";
+    }
     return catalog;
 }
 

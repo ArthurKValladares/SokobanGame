@@ -293,6 +293,33 @@ remains release-signoff work in
   at a little over half speed while the scan runs. Render resources waited
   69 ms for the startup task, which had waited 54 ms for the catalog. One
   warm launch is a thin sample.
+- Texture catalog cache, 2026-11-29: the catalog kept between launches was
+  built as `ci-debug` on Ubuntu 24.04 with GCC 13 and lavapipe on top of
+  `ba26ba40`. All 145 tests passed, and nine `--require-validation` launches
+  of a new game against one save directory exited cleanly, their logs
+  showing each case in turn: no file, a reused catalog, a document written a
+  moment before, a changed document and a damaged file. A launch that reused
+  the catalog spent 5 ms in `texture-catalog` where one that scanned spent
+  111 to 236, and writing the 98 KB file took 2 to 7 ms. The changed engine
+  files also compiled, without linking, with the `ci-release` flags, and
+  Clang 18 read the changed sources with their `ci-debug` flags and
+  `-Wshorten-64-to-32 -Wimplicit-int-conversion -Wimplicit-float-conversion`
+  and raised nothing. Construction took 1.26 to 1.47 s whether the catalog
+  was reused or not: two cores and a software rasterizer are bound
+  elsewhere. The owner then built it as `dev` with the MSVC 14.51 toolset on
+  top of `ba26ba40` and made four `--smoke-frames 2` launches, whose logs
+  all run to a normal shutdown with only the known loader and shader-output
+  messages; no test run was reported for that build. After a warm-up launch
+  the script deleted the file. The launch that then scanned took 1243 ms to
+  construct and 1314 ms to its first frame, and the two that reused the
+  catalog 952 and 973 ms and 1021 and 1044 ms. `texture-catalog` took 16 and
+  18 ms against 647, and writing the file 14 ms. Most of the gain is in what
+  had run beside the scan: swapchain creation took 345 and 367 ms against
+  535, UI resources 287 and 291 ms against 527, and render resources no
+  longer waited for the startup task, which had cost 58 ms. The laptop's
+  staged documents carry their sources' modification times after a restage,
+  so a kept catalog outlives one there; on Linux all 395 took the time of
+  the restage.
 - Narrowing gate, 2026-11-29: `-Wshorten-64-to-32` joined the Clang warnings
   after the owner's MSVC build stopped on a `size_t` passed as a `uint32_t`.
   Clang 18 raised it nowhere in the tree: every first-party source was read
@@ -1712,14 +1739,63 @@ change the manifest between that copy and renderer construction.
 
 The small startup files are the font atlas, the animation catalog and the
 input prompt regions (`StartupAssets`). They load before texture discovery
-and not beside it, because discovery takes every task worker for about half
-a second of a Debug launch and whatever parses beside it takes many times
-as long as it does alone: the input prompts needed 12 ms by themselves and
-90 to 300 ms on the main thread beside discovery. A load added to launch
+and not beside it, because discovery, when it has to scan, takes every task
+worker for about half a second of a Debug launch and whatever parses beside
+it takes many times as long as it does alone: the input prompts needed
+12 ms by themselves and 90 to 300 ms on the main thread beside discovery. A load added to launch
 belongs in that stage, or after discovery, and not on the main thread
 between the window and the renderer. The whole chain now bounds a launch:
 model resources cannot be built before discovery ends, and discovery
 cannot start before validation and the manifest have finished.
+
+Texture discovery keeps its catalog between launches in
+`texture_catalog_cache.bin`, beside the pipeline cache in the save directory
+(`RuntimeTextureCatalogCache`). A launch takes the kept catalog, and opens
+no document, when it was built from the same manifest text and every
+document it was built from still has the size and modification time it had
+then; one size and one time are read per document. Anything else is the
+ordinary scan followed by a new file, and the `Texture catalog cache:` log
+line says which case it was: no file, another manifest, changed documents,
+or a file that is damaged or was kept by another build. The file is
+disposable and is never the reason a launch fails. The scan costs more than
+its own length because it takes every task worker: on the owner's laptop
+swapchain creation took one and a half times as long beside it and UI
+resources nearly twice. A kept catalog is only as good as what it is
+checked against, so:
+
+- `runtimeTextureCatalogRevision` names how a catalog is made from a
+  manifest and its documents. Change it with any change to
+  `inspectGltfAssetDependencies`, `resolveGltfMaterialTexturesUnder`,
+  `manifestTextureSourceIdentity`, `buildRuntimeTextureCatalog` or the
+  assembly in `collectRuntimeTextureCatalog` that would give the same
+  manifest and files a different catalog, or launches keep using the old
+  one. `catalogRevisionNamesWhatTheScanMakes` in the catalog tests fails
+  when a fixture's catalog changes under an unchanged revision, but it sees
+  only what its fixture exercises.
+- The manifest is named by `AssetManifest::textDigest` of the bytes that
+  were parsed, which `startManifestLoad` takes in the same read. Hand a
+  digest in only with the manifest parsed from that text. The renderer's
+  later collections, which follow the editor's in-memory edits, pass no
+  cache.
+- Prepared sizes multiply by the sizes of engine types, and those differ
+  between a debug and a release standard library, so the file records every
+  such size (`runtimeTextureCatalogElementBytes`) and a build that disagrees
+  scans and replaces it. The estimates in `GltfMesh.cpp` cannot count a type
+  that is missing from `PreparedSizeElements`.
+- No catalog is kept while any document was modified in the three seconds
+  before the scan, or is dated ahead of the clock: such a file can be
+  written again without its size or time changing. The log line counts them.
+- A document is recognised by its size and modification time, so the cache
+  helps only where those survive a restage, and a rebuild that relinks the
+  content tool restages everything. `stageContent` copies with
+  `std::filesystem::copy_file`. On Windows the copy keeps its source's time:
+  on the owner's laptop the staged documents carried their sources' times
+  after a restage. On Linux every copy is stamped with the time of the
+  restage, so the first launch after one scans.
+
+A fresh save directory measures a scan and a reused one a kept catalog, so
+the performance runner's `cold-pipeline-cache` and `warm-pipeline-cache`
+launches are cold and warm for both caches.
 
 Device selection waits for discovery only when it has to. The texture heap
 is sized from the device's limits and the configured ceiling, never from

@@ -93,6 +93,13 @@ struct ApplicationTimingEventWatchState {
 
 struct ApplicationStartupCancelled {};
 
+// The manifest a startup worker parsed, with the digest that names its text
+// to whatever is kept between launches for exactly this manifest.
+struct StartupManifest {
+    AssetManifest manifest;
+    uint64_t textDigest = 0;
+};
+
 // The small files a launch reads before it can build its renderer and UI.
 // A worker loads them between the manifest and texture discovery; see the
 // startup futures in Application.
@@ -324,7 +331,7 @@ private:
     // the input prompts needed 12 ms on the main thread by themselves and
     // 90 to 300 ms beside discovery.
     std::shared_future<std::filesystem::path> contentRootStartup_;
-    std::shared_future<std::shared_ptr<const AssetManifest>> manifestStartup_;
+    std::shared_future<std::shared_ptr<const StartupManifest>> manifestStartup_;
     std::shared_future<std::shared_ptr<StartupAssets>> startupAssetsStartup_;
     std::future<RuntimeTextureCatalog> textureCatalogStartup_;
     // Begun from inside window_'s construction, as soon as video is up, and

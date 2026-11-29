@@ -501,8 +501,13 @@ limits exceed the texture heap ceiling; `instance` and
 in the renderer line, report what was waited for. `Window startup phases`
 separates `sdl-video`, `sdl-gamepad`, `vulkan-loader` and window creation.
 Discovery reads GLB JSON and compressed-texture metadata without loading mesh
-or mip payloads. The Vulkan startup benchmark separately measures CPU decoding
-and upload through the point where all requested assets are resident. Its
+or mip payloads. It keeps its catalog in `texture_catalog_cache.bin` in the
+save directory and reuses it, opening no GLB, while the manifest text and
+every GLB's size and modification time are unchanged; the
+`Texture catalog cache:` log line says whether a launch reused it or why it
+scanned. A launch with a fresh save directory always scans. The Vulkan
+startup benchmark separately measures CPU decoding and upload through the
+point where all requested assets are resident. Its
 full mode adds render-scale, AO, translucency, frustum-culling, point-shadow,
 and command-recorder A/B captures, all seven level 5 screens, and screen 5
 water/reflections, render-scale, and 1x/8x MSAA controls. Repeated baselines

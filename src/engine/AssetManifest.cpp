@@ -563,7 +563,9 @@ AssetManifest AssetManifest::parse(std::string_view text)
     return manifest;
 }
 
-AssetManifest AssetManifest::loadFromFile(const std::filesystem::path& file)
+AssetManifest AssetManifest::loadFromFile(
+    const std::filesystem::path& file,
+    uint64_t* digestOfText)
 {
     std::ifstream stream(file, std::ios::binary);
     if (!stream) {
@@ -571,11 +573,26 @@ AssetManifest AssetManifest::loadFromFile(const std::filesystem::path& file)
     }
     std::ostringstream buffer;
     buffer << stream.rdbuf();
+    const std::string text = buffer.str();
+    if (digestOfText != nullptr) {
+        *digestOfText = textDigest(text);
+    }
     try {
-        return parse(buffer.str());
+        return parse(text);
     } catch (const std::exception& error) {
         throw std::runtime_error(file.string() + ": " + error.what());
     }
+}
+
+uint64_t AssetManifest::textDigest(std::string_view text)
+{
+    // FNV-1a, as the other content digests in the engine are.
+    uint64_t digest = 14695981039346656037ULL;
+    for (const char character : text) {
+        digest ^= static_cast<unsigned char>(character);
+        digest *= 1099511628211ULL;
+    }
+    return digest;
 }
 
 void AssetManifest::validateAndResolve()
