@@ -81,12 +81,10 @@ void startPresentation(
             level, started->plan, started->legs, started->portalTransits,
             started->mechanicalDurationSeconds, session.stepDurationSeconds()));
     started = session.findInFlight(actionId);
-    presentation.beginAction(started->plan, session.state());
-    // After the action has begun: a footstep lands where the hero faces, and
-    // beginning is what turns it.
     session.setActionFeedbackCues(
         actionId, presentation.buildActionFeedbackCues(level, started->plan));
     started = session.findInFlight(actionId);
+    presentation.beginAction(started->plan, session.state());
     presentation.scheduleWaterEntries(
         level, started->plan, started->legs,
         started->mechanicalDurationSeconds, started->elapsedSeconds,

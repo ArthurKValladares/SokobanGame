@@ -131,9 +131,17 @@ private:
     void appendEvidenceEffects(RenderFrameData& frame);
     void loadCurrentScreen();
     void openTitleScreen();
-    [[nodiscard]] std::vector<RenderAnimation> walkingClips() const;
-    void startHeroFootfalls();
-    void pollHeroFootfalls();
+    void startHeroSkeletons();
+    void pollHeroSkeletons();
+    // Raises the dust of every foot that comes down in a frame whose tiles
+    // are built. Before the frame's particles are added to it, so that the
+    // dust is drawn in the frame the foot lands in.
+    void raiseFootstepDust(
+        const RenderFrameData& frame,
+        const Level& level,
+        const GameplayPresentation& presentation,
+        ParticleSystem& particles,
+        FrameArena& arena);
     [[nodiscard]] std::vector<SaveSlotInfo> saveSlotInfos() const;
     [[nodiscard]] bool switchSaveSlot(int slot);
     void deleteSaveSlot(int slot);
@@ -352,15 +360,13 @@ private:
     ParticleEffectDefinition witchSwapParticleEffect_;
     ParticleEffectDefinition crystalChangeParticleEffect_;
     ActionFeedbackEffects actionFeedbackEffects_;
-    // Every hero's footfalls, read off the skeletons on another thread so
-    // that no frame waits on a model file. Walking raises no dust until the
-    // first read is in, a second or so after startup, and when the animation
-    // editor binds a walking use to another clip they are read again. The
-    // presentations hold the address of the member, whose contents change
-    // only between frames.
-    HeroFootfalls heroFootfalls_;
-    std::future<HeroFootfalls> heroFootfallsLoading_;
-    std::vector<RenderAnimation> heroFootfallClips_;
+    // Finds the footsteps in the frames being drawn. The heroes' skeletons
+    // and clips it poses are read on another thread, so that no frame waits
+    // on a model file; walking raises no dust until they are in, a second
+    // or so after startup.
+    FootfallTracker footfalls_;
+    std::future<HeroSkeletons> heroSkeletonsLoading_;
+    std::vector<uint64_t> footfallHeroes_;
     TurretParticleEffects turretParticleEffects_;
     TurretFlameSystem turretFlames_;
     Level level_;

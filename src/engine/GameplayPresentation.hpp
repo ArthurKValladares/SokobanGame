@@ -14,8 +14,6 @@
 
 namespace sokoban {
 
-class HeroFootfalls;
-
 // Presentation-only state sampled from immutable action transactions. It owns
 // interpolation, animation clocks, facing, and world animation time, but never
 // mutates authoritative gameplay state.
@@ -97,13 +95,6 @@ public:
     {
         animationCatalog_ = catalog;
     }
-    // Where and when each hero's walk puts a foot down, for the dust of its
-    // footsteps. Without them, or without the catalog that says how fast a
-    // clip is played, walking raises none.
-    void setHeroFootfalls(const HeroFootfalls* footfalls)
-    {
-        heroFootfalls_ = footfalls;
-    }
     void resetEntities(const GameState& state);
     void advanceClocks(float dt, bool reversed);
     void updateCameraPitch(
@@ -177,11 +168,9 @@ public:
         const std::vector<plans::PlannedAction::PortalCue>& portals,
         float mechanicalDurationSeconds,
         float activationStepSeconds = config::stepDurationSeconds) const;
-    // The action's physical moments, read off its timeline: a stone shoved
-    // off its spot by a hero, a unit that dropped coming down on ground, and
-    // each foot a walking hero puts down. A platform's riders are carried,
-    // not dropped, and get none. Call it once the action has begun: a foot
-    // comes down ahead of its hero as beginAction has it facing.
+    // The action's physical moments, read off its motion timeline: a stone
+    // shoved off its spot by a hero, and a unit that dropped coming down on
+    // ground. A platform's riders are carried, not dropped, and get none.
     [[nodiscard]] std::vector<GameplayFeedbackCue> buildActionFeedbackCues(
         const Level& level,
         const GameplaySession::Action& action) const;
@@ -325,7 +314,6 @@ private:
     std::size_t rockScratchCount_ = 0;
     std::uint8_t nextRockScratchPattern_ = 0;
     const AnimationCatalog* animationCatalog_ = nullptr;
-    const HeroFootfalls* heroFootfalls_ = nullptr;
     // Where a reversed action's timeline is sampled from. The only piece of
     // per-action state the presentation keeps; three sibling members were
     // written on every action and never read once, so they are gone.

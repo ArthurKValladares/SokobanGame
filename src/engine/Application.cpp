@@ -12,6 +12,7 @@
 #include <imgui.h>
 #endif
 
+#include "engine/ActionFeedbackConfig.hpp"
 #include "engine/ParticleConfig.hpp"
 #include "engine/PerformanceFixtures.hpp"
 #include "engine/GroundTileGeometry.hpp"
@@ -487,8 +488,7 @@ Application::Application(ApplicationOptions options)
     presentationSettings_.normalize();
     presentation_.setAnimationCatalog(&animationCatalog_);
     screenPreviewPresentation_.setAnimationCatalog(&animationCatalog_);
-    presentation_.setHeroFootfalls(&heroFootfalls_);
-    startHeroFootfalls();
+    startHeroSkeletons();
     checkStartupClose(window_);
     // The title needs no world assets. Speculative work starts after the first
     // draw, using the saved screen or the nearby selectable puzzles only.
@@ -1093,55 +1093,64 @@ void Application::configurePlaytest(GameplaySession& session, GameplayPresentati
     session.setStepDurationSeconds(gameplaySession_.stepDurationSeconds());
     session.setStepRates(gameplaySession_.stepRates());
     presentation.setAnimationCatalog(&animationCatalog_);
-    presentation.setHeroFootfalls(&heroFootfalls_);
+    // A new board: its heroes' feet are wherever they are, not where the
+    // last board's were.
+    footfalls_.forget();
 }
 
-std::vector<RenderAnimation> Application::walkingClips() const
+void Application::startHeroSkeletons()
 {
-    std::vector<RenderAnimation> clips;
-    for (const AnimationUse use : footfallAnimationUses()) {
-        clips.push_back(animationCatalog_.animation(use));
-    }
-    return clips;
-}
-
-void Application::startHeroFootfalls()
-{
-    heroFootfallClips_ = walkingClips();
-    // The manifest and the catalog are read here, on this thread. The task
-    // only opens the files they name.
+    // The manifest is read here, on this thread. The task only opens the
+    // files it names.
     try {
-        heroFootfallsLoading_ = std::async(std::launch::async,
-            [sources = heroFootfallSources(assetManifest_, animationCatalog_, assetRoot_)] {
-                return loadHeroFootfalls(sources);
+        heroSkeletonsLoading_ = std::async(std::launch::async,
+            [sources = heroSkeletonSources(assetManifest_, assetRoot_)] {
+                return loadHeroSkeletons(sources);
             });
     } catch (const std::exception& error) {
         // Dust is something the game can do without.
-        heroFootfalls_ = {};
         log::warning(log::Category::Application)
             << "Footsteps raise no dust: " << error.what();
     }
 }
 
-void Application::pollHeroFootfalls()
+void Application::pollHeroSkeletons()
 {
-    if (heroFootfallsLoading_.valid()) {
-        if (heroFootfallsLoading_.wait_for(std::chrono::seconds(0)) !=
+    if (!heroSkeletonsLoading_.valid() ||
+        heroSkeletonsLoading_.wait_for(std::chrono::seconds(0)) !=
             std::future_status::ready) {
-            return;
-        }
-        try {
-            heroFootfalls_ = heroFootfallsLoading_.get();
-        } catch (const std::exception& error) {
-            // Dust is something the game can do without.
-            heroFootfalls_ = {};
-            log::warning(log::Category::Application)
-                << "Footsteps raise no dust: " << error.what();
-        }
+        return;
     }
-    // Not while a read is still out: starting another would wait for it.
-    if (walkingClips() != heroFootfallClips_) {
-        startHeroFootfalls();
+    try {
+        footfalls_.setSkeletons(heroSkeletonsLoading_.get());
+    } catch (const std::exception& error) {
+        // Dust is something the game can do without.
+        log::warning(log::Category::Application)
+            << "Footsteps raise no dust: " << error.what();
+    }
+}
+
+void Application::raiseFootstepDust(
+    const RenderFrameData& frame,
+    const Level& level,
+    const GameplayPresentation& presentation,
+    ParticleSystem& particles,
+    FrameArena& arena)
+{
+    if (!config::actionFeedbackEnabled || !footfalls_.ready()) {
+        return;
+    }
+    // Asked of the catalog every frame: the animation editor can bind a use
+    // to another clip while the game runs.
+    const std::array walking {
+        animationCatalog_.animation(AnimationUse::PlayerMove),
+        animationCatalog_.animation(AnimationUse::PlayerPush),
+        animationCatalog_.animation(AnimationUse::PlayerPull),
+    };
+    heroesOnGround(level, presentation, footfallHeroes_);
+    for (const GameplayFeedbackCue& cue :
+         footfalls_.update(frame, footfallHeroes_, walking, arena)) {
+        actionFeedbackEffects_.emit(particles, cue);
     }
 }
 
@@ -1848,7 +1857,7 @@ void Application::update(
     const VulkanRenderer::PreparedFrame* previousRenderFrame)
 {
     screenPreviewActive_ = false;
-    pollHeroFootfalls();
+    pollHeroSkeletons();
     if (maker_.playing()) {
         updateMakerPlaytest(dt, input);
         return;
@@ -2273,6 +2282,7 @@ bool Application::applyLevel(
         gameplaySession_.activeHeroCharacter());
     particleSystem_.reset();
     turretFlames_.reset();
+    footfalls_.forget();
     campaign_.markWorldLoaded();
     return restored;
 }
@@ -3839,6 +3849,7 @@ RenderFrameData Application::buildMakerPlaytestFrame(FrameArena& arena)
         .projectedInvalidMirrorEntities = session.invalidMirrorPreview(level, true).entities,
         .groundGeometryCache = &board.groundGeometry,
     }, arena);
+    raiseFootstepDust(frame, level, presentation, board.particles, arena);
     board.particles.appendRenderData(frame);
     board.turretFlames.appendRenderData(frame, turretParticleEffects_);
     return frame;
@@ -4080,6 +4091,8 @@ void Application::finishGameplayFrame(RenderFrameData& frame, const RenderedOver
             playerProfile_.overworldDiscovery.screens,
             overworldFogReveal_);
     }
+    raiseFootstepDust(frame, level_, presentation_, particleSystem_,
+        renderFrameArenas_[renderFrameArenaIndex_]);
     particleSystem_.appendRenderData(frame);
     turretFlames_.appendRenderData(frame, turretParticleEffects_);
     frame.levelTransitionAmount = levelTransition_.amount();

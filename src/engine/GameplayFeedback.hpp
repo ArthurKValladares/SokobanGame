@@ -15,18 +15,20 @@ enum class GameplayFeedback : uint8_t {
     Landing,
     // A hero walked into something that will not move.
     Bump,
-    // A walking hero puts a foot down on ground.
+    // A walking hero puts a foot down on ground. No action schedules this
+    // one: it is found in the frame being drawn, by `FootfallTracker`, on the
+    // frame the foot as drawn comes down.
     Footstep,
 };
 
 // Transient, action-local timing, exactly as GameplaySoundCue: neither cues
 // nor their delivery state enter undo history or checkpoints, so loading and
-// rewinding cannot replay an effect.
+// rewinding cannot replay an effect. A footstep has no timing at all and is
+// used on the frame it is found.
 struct GameplayFeedbackCue {
     GameplayFeedback kind = GameplayFeedback::PushOff;
     // Where it happens, in world units, on the surface the unit stands on.
-    // A footstep's is where the foot comes down: ahead of the hero as it
-    // faces, and to that foot's side.
+    // A footstep's is where the foot bone is as the hero is drawn.
     Vec3 position {};
     // The unit's heading along the ground, of unit length. Zero for a unit
     // that came straight down.
@@ -36,12 +38,6 @@ struct GameplayFeedbackCue {
     // foot: the dust leaves from under that edge of the shoe. Zero for
     // dust with no side to it.
     Vec2 outward {};
-    // How fast what raises the dust is travelling over the ground when it
-    // does, in tiles a second. A cue is taken on the first frame after its
-    // moment, and by then a running hero is some way past where it was: the
-    // session moves the cue on by that much as it hands it over, so the dust
-    // is first drawn where the foot is drawn, not where it was.
-    Vec2 velocity {};
     // 0..1, how hard: a landing's grows with the drop and the weight.
     float strength = 1.0f;
     float triggerSeconds = 0.0f;

@@ -6,14 +6,18 @@
 #include "engine/AnimationCatalog.hpp"
 #include "engine/AssetManifest.hpp"
 #include "engine/Footfalls.hpp"
+#include "engine/FrameArena.hpp"
 #include "engine/GameplayLoop.hpp"
 #include "engine/PresentationSettings.hpp"
 #include "engine/RenderFrameBuilder.hpp"
 #include "engine/render/AnimationConfig.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <filesystem>
 #include <iostream>
 #include <numbers>
 #include <string>
@@ -65,78 +69,15 @@ AssetManifest tinyManifest(std::string_view declaredTextures = {})
     })json");
 }
 
-// A catalog whose walk is 0.8 seconds long and whose push is a second.
-AnimationCatalog walkingCatalog(const AssetManifest& manifest)
-{
-    return AnimationCatalog::parse(R"json({
-      "format": 2,
-      "clips": [
-        { "animation": "Idle", "speed": 1.0, "duration": 2.0 },
-        { "animation": "Move", "speed": 1.0, "duration": 0.8 },
-        { "animation": "Push", "speed": 1.0, "duration": 1.0 },
-        { "animation": "Pull", "speed": 1.0, "duration": 1.0 },
-        { "animation": "Death", "speed": 1.0, "duration": 1.0 },
-        { "animation": "DeadIdle", "speed": 1.0, "duration": 0.0 },
-        { "animation": "EnemyAttack", "speed": 1.0, "duration": 1.0 }
-      ],
-      "uses": [
-        { "id": "player.idle", "animation": "Idle", "speed": 1.0 },
-        { "id": "player.move", "animation": "Move", "speed": 1.0 },
-        { "id": "player.push", "animation": "Push", "speed": 1.0 },
-        { "id": "player.pull", "animation": "Pull", "speed": 1.0 },
-        { "id": "player.death", "animation": "Death", "speed": 1.0 },
-        { "id": "player.dead-idle", "animation": "DeadIdle", "speed": 1.0 },
-        { "id": "enemy.idle", "animation": "Idle", "speed": 1.0 },
-        { "id": "enemy.attack", "animation": "EnemyAttack", "speed": 1.0 },
-        { "id": "mirror-preview.player-idle", "animation": "Idle", "speed": 1.0 },
-        { "id": "mirror-preview.player-dead-idle", "animation": "DeadIdle", "speed": 1.0 },
-        { "id": "editor.player-idle", "animation": "Idle", "speed": 1.0 },
-        { "id": "editor.enemy-idle", "animation": "Idle", "speed": 1.0 },
-        { "id": "thumbnail.player-idle", "animation": "Idle", "speed": 1.0 },
-        { "id": "thumbnail.enemy-idle", "animation": "Idle", "speed": 1.0 }
-      ]
-    })json", manifest);
-}
-
-// Where a foot of these tests' heroes comes down: to its own side of the
-// middle of the hero, and ahead of it.
-constexpr float footAside = 0.08f;
-constexpr float footAhead = 0.11f;
-
-// Every hero walks alike: the left foot down a fifth of the way through the
-// walk, which is 0.16 seconds into the catalog's clip, and the right at 0.56;
-// in the push, a tenth and six tenths of the way. Nobody's pull lifts a foot.
-HeroFootfalls walkingFootfalls()
-{
-    HeroFootfalls footfalls;
-    for (const CharacterType character : { CharacterType::Lorekeeper,
-             CharacterType::Rogue, CharacterType::Knight, CharacterType::Druid,
-             CharacterType::Witch, CharacterType::Bard, CharacterType::Cleric,
-             CharacterType::Ranger, CharacterType::CrystalDruid }) {
-        footfalls.set(character, AnimationUse::PlayerMove, {
-            { .left = true, .normalizedTime = 0.2f, .offset = { -footAside, footAhead } },
-            { .left = false, .normalizedTime = 0.7f, .offset = { footAside, footAhead } },
-        });
-        footfalls.set(character, AnimationUse::PlayerPush, {
-            { .left = true, .normalizedTime = 0.1f, .offset = { -footAside, footAhead } },
-            { .left = false, .normalizedTime = 0.6f, .offset = { footAside, footAhead } },
-        });
-    }
-    return footfalls;
-}
-
 // One board, its session and its presentation, stepped the way the game steps
-// them. Without footfalls a walk raises nothing, which is how the tests of
-// everything else keep their cues to themselves.
+// them.
 struct Board {
-    explicit Board(Level loaded, const AnimationCatalog* catalog = nullptr,
-        const HeroFootfalls* footfalls = nullptr)
+    explicit Board(Level loaded, const AnimationCatalog* catalog = nullptr)
         : level(std::move(loaded))
     {
         session.reset(level);
         session.setStepDurationSeconds(0.25f);
         presentation.setAnimationCatalog(catalog);
-        presentation.setHeroFootfalls(footfalls);
         presentation.resetEntities(session.state());
     }
 
@@ -208,299 +149,224 @@ void testPushedStoneRaisesDustWhereItSetsOff()
         GameplayFeedback::PushOff) == 1);
 }
 
-void testWalkingWithoutFootfallsRaisesNothing()
+// The shipped manifest, catalog and heroes, read once for the tests that walk.
+struct ShippedHeroes {
+    explicit ShippedHeroes(const std::filesystem::path& root)
+        : manifest(AssetManifest::loadFromFile(root / "manifest.json"))
+        , catalog(AnimationCatalog::loadFromFile(root / "animation_catalog.json", manifest))
+        , skeletons(loadHeroSkeletons(heroSkeletonSources(manifest, root)))
+    {
+    }
+
+    AssetManifest manifest;
+    AnimationCatalog catalog;
+    HeroSkeletons skeletons;
+};
+
+// A board whose footsteps are found the way the game finds them: each frame
+// stepped, its tiles built, and the tiles read.
+struct Walk {
+    Walk(const ShippedHeroes& shipped, Level level)
+        : heroes(shipped)
+        , board(std::move(level), &shipped.catalog)
+    {
+        tracker.setSkeletons(shipped.skeletons);
+    }
+
+    std::vector<GameplayFeedbackCue> frame(GameplayLoop::InputFrame input)
+    {
+        (void)board.update(input, frameSeconds);
+        const GameState projected = board.session.projectedState();
+        const RenderFrameData drawn = RenderFrameBuilder::buildGameplay({
+            .manifest = heroes.manifest, .level = board.level, .state = board.session.state(),
+            .moving = board.session.moving(), .projectedState = projected,
+            .presentation = board.presentation, .settings = settings,
+            .animations = &heroes.catalog,
+        });
+        const auto tile = std::ranges::find_if(drawn.tiles, [](const auto& candidate) {
+            return candidate.isPrimaryPlayer;
+        });
+        CHECK(tile != drawn.tiles.end());
+        hero = tile != drawn.tiles.end() ? *tile : RenderFrameData::Tile {};
+        heroesOnGround(board.level, board.presentation, onGround);
+        const std::array walking {
+            heroes.catalog.animation(AnimationUse::PlayerMove),
+            heroes.catalog.animation(AnimationUse::PlayerPush),
+            heroes.catalog.animation(AnimationUse::PlayerPull),
+        };
+        arena.reset();
+        const auto landed = tracker.update(drawn, onGround, walking, arena);
+        return { landed.begin(), landed.end() };
+    }
+
+    // The hero's height above the floor of the board, as drawn.
+    [[nodiscard]] float height() const
+    {
+        return board.presentation.players()[0].motion.renderPosition.z;
+    }
+
+    const ShippedHeroes& heroes;
+    Board board;
+    PresentationSettings settings;
+    FootfallTracker tracker;
+    FrameArena arena { "action feedback tests", 256 * 1024 };
+    std::vector<uint64_t> onGround;
+    // The hero's tile in the last frame drawn.
+    RenderFrameData::Tile hero;
+};
+
+void testAWalkingHeroRaisesDustWhereItsFeetAreDrawn(const ShippedHeroes& shipped)
 {
-    TEST("walkingWithoutFootfallsRaisesNothing");
-    // Nothing to say where a foot comes down, and so no dust for it.
-    Board board(makeLevel({ { "......" }, { "C     " } }));
-    CHECK(board.update({ .right = { .pressed = true } }, 0.05f).empty());
-    CHECK(board.update({}, 0.3f).empty());
-    CHECK(board.session.state().players[0].cell == GridPosition3({ 1, 0, 1 }));
+    TEST("aWalkingHeroRaisesDustWhereItsFeetAreDrawn");
+    Walk walk(shipped, makeLevel({ { "........." }, { "C        " } }, "knight"));
+    const auto knight = std::ranges::find(shipped.skeletons.heroes,
+        shipped.manifest.characterModel(CharacterType::Knight), &HeroSkeletons::Hero::model);
+    const auto run = std::ranges::find(shipped.skeletons.clips,
+        shipped.catalog.animation(AnimationUse::PlayerMove), &HeroSkeletons::Clip::animation);
+    CHECK(knight != shipped.skeletons.heroes.end());
+    CHECK(run != shipped.skeletons.clips.end());
+    if (knight == shipped.skeletons.heroes.end() || run == shipped.skeletons.clips.end()) {
+        return;
+    }
 
-    // The footfalls have not been read yet, as in the game's first second;
-    // or they have, and there is no catalog to say how fast the clip plays;
-    // or this hero's walk has none.
-    const AssetManifest manifest = tinyManifest();
-    const AnimationCatalog catalog = walkingCatalog(manifest);
-    const HeroFootfalls unread;
-    HeroFootfalls footless = walkingFootfalls();
-    footless.set(CharacterType::Rogue, AnimationUse::PlayerMove, {});
-    const HeroFootfalls read = walkingFootfalls();
-    CHECK(unread.empty() && !footless.empty());
-    const auto walksInSilence = [](const AnimationCatalog* animations,
-                                    const HeroFootfalls* footfalls) {
-        Board silent(makeLevel({ { "......" }, { "C     " } }), animations, footfalls);
-        return silent.update({ .right = { .pressed = true } }, 0.05f).empty() &&
-            silent.update({}, 0.3f).empty() &&
-            silent.session.state().players[0].cell == GridPosition3({ 1, 0, 1 });
-    };
-    CHECK(walksInSilence(&catalog, &unread));
-    CHECK(walksInSilence(nullptr, &read));
-    CHECK(walksInSilence(&catalog, &footless));
-    // With all three it does not, which is what the rest of these tests are
-    // about.
-    CHECK(!walksInSilence(&catalog, &read));
-}
-
-void testWalkingRaisesDustUnderEachFootfall()
-{
-    TEST("walkingRaisesDustUnderEachFootfall");
-    const AssetManifest manifest = tinyManifest();
-    const AnimationCatalog catalog = walkingCatalog(manifest);
-    const HeroFootfalls footfalls = walkingFootfalls();
-    Board board(makeLevel({ { "........." }, { "C        " } }), &catalog, &footfalls);
-
-    // 1.6 seconds of walking at four tiles a second. The walk loops every
-    // 0.8, whatever the length of a step, and its clock runs on from step to
-    // step: the left foot lands at 0.16 and 0.96, the right at 0.56 and 1.36.
-    struct Heard {
+    // The hero stands a moment, as a hero does before it is moved, then goes
+    // five tiles east at four a second, and then nothing is held.
+    struct Step {
         int frame = 0;
         GameplayFeedbackCue cue;
+        RenderFrameData::Tile hero;
     };
-    std::vector<Heard> heard;
-    for (int frame = 1; frame <= 96; ++frame) {
-        for (const GameplayFeedbackCue& cue :
-            board.update(frame == 1 ? pressRight : holdRight, frameSeconds)) {
-            heard.push_back({ frame, cue });
+    std::vector<Step> steps;
+    const int walkFrames = 75;
+    for (int frame = -10; frame < 150; ++frame) {
+        const GameplayLoop::InputFrame input = frame == 0 ? pressRight
+            : frame > 0 && frame < walkFrames - 1 ? holdRight : GameplayLoop::InputFrame {};
+        for (const GameplayFeedbackCue& cue : walk.frame(input)) {
+            steps.push_back({ frame, cue, walk.hero });
         }
     }
-    CHECK(heard.size() == 4);
-    const float expectedSeconds[] { 0.16f, 0.56f, 0.96f, 1.36f };
-    for (std::size_t index = 0; index < heard.size() && index < 4; ++index) {
-        const GameplayFeedbackCue& cue = heard[index].cue;
-        const float seconds = expectedSeconds[index];
+    CHECK(walk.board.session.state().players[0].cell == GridPosition3({ 5, 0, 1 }));
+    // First the foot that pushes the hero off, as the run fades in from
+    // standing. Then the run puts a foot down every 0.4 seconds: three while
+    // it lasts. It ends in mid-stride with both feet off the ground, and the
+    // hero sets them down one after the other as the run fades into
+    // standing. Then none: a hero standing still has its feet on the ground.
+    CHECK(steps.size() == 6);
+    if (steps.size() != 6) {
+        return;
+    }
+    const int fadeFrames =
+        static_cast<int>(std::ceil(config::playerAnimationFadeSeconds * 60.0f));
+    CHECK(steps[0].frame > 0);
+    CHECK(steps[0].frame <= fadeFrames);
+    CHECK(steps[1].frame > 6);
+    CHECK(steps[1].frame < 14);
+    CHECK(steps[2].frame - steps[1].frame == 24);
+    CHECK(steps[3].frame - steps[2].frame == 24);
+    for (const std::size_t index : { std::size_t { 4 }, std::size_t { 5 } }) {
+        CHECK(steps[index].frame >= walkFrames);
+        CHECK(steps[index].frame <= walkFrames + fadeFrames);
+        // Where the hero came to rest.
+        checkNear(steps[index].hero.position.x, 5.0f, "standing");
+    }
+    for (std::size_t index = 0; index < steps.size(); ++index) {
+        const GameplayFeedbackCue& cue = steps[index].cue;
+        const RenderFrameData::Tile& hero = steps[index].hero;
         CHECK(cue.kind == GameplayFeedback::Footstep);
-        // On the frame the clip reaches the footfall, not the one after.
-        CHECK(heard[index].frame == static_cast<int>(std::ceil(seconds * 60.0f)));
-        // Where the foot is on that frame, which is the one the dust is
-        // first drawn on: ahead of where the hero has got to by then, not
-        // of where it was when the clip said so, and to the foot's own
-        // side. A hero is authored facing south with its right foot to the
-        // east, so heading east its right foot is the northern one.
-        const float drawnSeconds = static_cast<float>(heard[index].frame) * frameSeconds;
-        CHECK(drawnSeconds > seconds + 0.002f);
-        checkNear(cue.position.x,
-            drawnSeconds * 4.0f + 0.5f + footAhead, "footstep x", 1.0e-4f);
-        checkNear(cue.position.y,
-            0.5f + (index % 2 == 0 ? 1.0f : -1.0f) * footAside, "footstep y");
+        // On the ground the hero walks on, under the hero as it is drawn in
+        // that frame, and headed its way.
         checkNear(cue.position.z, 1.0f, "footstep z");
-        CHECK(cue.direction == Vec2({ 1.0f, 0.0f }));
-        // Its dust leaves on the side the other foot is not.
-        CHECK(cue.outward == Vec2({ 0.0f, index % 2 == 0 ? 1.0f : -1.0f }));
+        CHECK(std::abs(cue.position.x - (hero.position.x + hero.size.x * 0.5f)) < 0.25f);
+        CHECK(std::abs(cue.position.y - 0.5f) < 0.2f);
+        checkNear(cue.direction.x, 1.0f, "headed east");
+        checkNear(cue.direction.y, 0.0f, "headed east");
+        // Each on its own side of the hero's path, with its dust leaving
+        // that way.
+        const float side = cue.position.y > 0.5f ? 1.0f : -1.0f;
+        CHECK(std::abs(cue.position.y - 0.5f) > 0.02f);
+        checkNear(cue.outward.x, 0.0f, "its own side");
+        checkNear(cue.outward.y, side, "its own side");
+        // The right pushes off, and then left, right, left as it runs:
+        // heading east the left is south. And one of each as it stops.
+        if (index < 4) {
+            CHECK(side == (index % 2 == 0 ? -1.0f : 1.0f));
+        }
     }
+    CHECK(steps[4].cue.outward.y == -steps[5].cue.outward.y);
+    // The second and third landings are the run and nothing else, no fade
+    // in either, so the bone can be found again from the clip: the dust is
+    // where the renderer puts that bone, to within a hair.
+    for (const std::size_t index : { std::size_t { 2 }, std::size_t { 3 } }) {
+        const RenderFrameData::Tile& hero = steps[index].hero;
+        CHECK(hero.modelRotationQuarterTurns == 3);
+        const SkinnedPoseMatrices pose = sampleGltfSkinPose(
+            knight->skeleton, run->clip, hero.animationTimeSeconds);
+        const Vec3 place = transformPoint(knight->modelFromSource, transformPoint(
+            pose.nodeMatrices[index % 2 == 1 ? knight->leftFoot : knight->rightFoot],
+            Vec3 {}));
+        // Facing east: ahead in the model is east, and its low x is south.
+        checkNear(steps[index].cue.position.x,
+            hero.position.x + hero.size.x * (0.5f + (place.y - 0.5f)), "the bone's x", 1.0e-4f);
+        checkNear(steps[index].cue.position.y,
+            hero.position.y + hero.size.y * (0.5f - (place.x - 0.5f)), "the bone's y", 1.0e-4f);
+        // All but touching.
+        CHECK(place.z <= knight->standingHeight * 1.25f);
+    }
+}
 
-    // Undoing a step walks it backward and raises nothing.
+void testFeetInTheAirOrWalkedBackwardRaiseNoDust(const ShippedHeroes& shipped)
+{
+    TEST("feetInTheAirOrWalkedBackwardRaiseNoDust");
+    // A ledge two tiles along: the hero walks off it and drops a floor.
+    Walk walk(shipped, makeLevel(
+        { { "......." }, { "..     " }, { "C      " } }, "knight"));
+    const uint64_t hero = walk.board.presentation.players()[0].motion.target.id;
+    (void)walk.frame({});
+    CHECK(walk.onGround == std::vector<uint64_t>({ hero }));
+
+    std::size_t walking = 0;
+    std::size_t falling = 0;
+    std::size_t onUpperFloor = 0;
+    std::size_t onLowerFloor = 0;
+    for (int frame = 0; frame < 110; ++frame) {
+        const GameplayLoop::InputFrame input = frame == 0 ? pressRight
+            : frame < 89 ? holdRight : GameplayLoop::InputFrame {};
+        const auto landed = walk.frame(input);
+        const float height = walk.height();
+        const bool between = std::abs(height - std::round(height)) > 0.001f;
+        falling += between ? 1 : 0;
+        // In the air the hero is not named, and its feet raise nothing.
+        if (between) {
+            CHECK(walk.onGround.empty());
+            CHECK(landed.empty());
+        }
+        for (const GameplayFeedbackCue& cue : landed) {
+            ++walking;
+            // Each on the floor its hero was on.
+            checkNear(cue.position.z, height, "the floor under the hero");
+            onUpperFloor += cue.position.z > 1.5f ? 1 : 0;
+            onLowerFloor += cue.position.z < 1.5f ? 1 : 0;
+        }
+    }
+    CHECK(walk.board.session.state().players[0].cell.z == 1);
+    CHECK(falling > 3);
+    CHECK(onUpperFloor >= 1);
+    CHECK(onLowerFloor >= 2);
+    CHECK(walking == onUpperFloor + onLowerFloor);
+
+    // Undo walks the hero backward. Its feet come down where they went up,
+    // and that is no step.
     std::size_t undone = 0;
-    for (int frame = 0; frame < 40; ++frame) {
-        undone += board.update({ .undoPressed = frame == 0 }, frameSeconds).size();
+    bool wentBack = false;
+    for (int frame = 0; frame < 120; ++frame) {
+        undone += walk.frame({ .undoPressed = frame % 30 == 0 }).size();
+        if (walk.board.session.moving()) {
+            wentBack = true;
+            CHECK(walk.onGround.empty());
+        }
     }
+    CHECK(wentBack);
     CHECK(undone == 0);
-}
-
-void testFootstepsFollowTheClipAndTheGround()
-{
-    TEST("footstepsFollowTheClipAndTheGround");
-    const AssetManifest manifest = tinyManifest();
-    AnimationCatalog catalog = walkingCatalog(manifest);
-    const HeroFootfalls footfalls = walkingFootfalls();
-    // Ground under columns 0 to 3 and 6 to 7, and a gap between them.
-    const Level level = makeLevel({ { "....  .." }, { "C       " } });
-    GameplayPresentation presentation;
-    presentation.setAnimationCatalog(&catalog);
-    presentation.setHeroFootfalls(&footfalls);
-    const EntityTarget hero { EntityKind::Player, 7 };
-    const auto walk = [&](Vec3 from, Vec3 to, float seconds, float clipStart,
-                          AnimationUse use = AnimationUse::PlayerMove) {
-        GameplaySession::Action action;
-        action.presentation.motions = { {
-            .target = hero, .from = from, .to = to, .durationSeconds = seconds } };
-        action.presentation.animations = { {
-            .target = hero,
-            .segments = { {
-                .use = use,
-                .durationSeconds = seconds,
-                .clipStartSeconds = clipStart,
-                .loops = true,
-            } },
-        } };
-        action.presentation.durationSeconds = seconds;
-        return action;
-    };
-    const auto steps = [&](const GameplaySession::Action& action) {
-        std::vector<GameplayFeedbackCue> cues = presentation.buildActionFeedbackCues(level, action);
-        std::erase_if(cues, [](const GameplayFeedbackCue& cue) {
-            return cue.kind != GameplayFeedback::Footstep;
-        });
-        std::ranges::sort(cues, {}, &GameplayFeedbackCue::triggerSeconds);
-        return cues;
-    };
-
-    // Three tiles in three quarters of a second, from the start of the clip.
-    const GameplaySession::Action stroll =
-        walk({ 0.0f, 0.0f, 1.0f }, { 3.0f, 0.0f, 1.0f }, 0.75f, 0.0f);
-    auto cues = steps(stroll);
-    CHECK(cues.size() == 2);
-    if (cues.size() == 2) {
-        checkNear(cues[0].triggerSeconds, 0.16f, "left foot");
-        checkNear(cues[1].triggerSeconds, 0.56f, "right foot");
-        // Ahead of the middle of the hero at that moment, where the foot is.
-        checkNear(cues[1].position.x,
-            0.56f * 4.0f + 0.5f + footAhead, "the right foot's place");
-        // And travelling with the hero, for whoever hands the cue over late.
-        for (const GameplayFeedbackCue& cue : cues) {
-            checkNear(cue.velocity.x, 4.0f, "a walker's speed");
-            checkNear(cue.velocity.y, 0.0f, "along its heading only");
-        }
-    }
-
-    // The clip was half a second in when the walk began: the right foot is
-    // the next down, and the left follows a loop after its last landing.
-    cues = steps(walk({ 0.0f, 0.0f, 1.0f }, { 3.0f, 0.0f, 1.0f }, 0.75f, 0.5f));
-    CHECK(cues.size() == 2);
-    if (cues.size() == 2) {
-        checkNear(cues[0].triggerSeconds, 0.06f, "right foot, mid-clip");
-        checkNear(cues[1].triggerSeconds, 0.46f, "left foot, next loop");
-        CHECK(cues[0].position.y < 0.5f && cues[1].position.y > 0.5f);
-    }
-    // A clock that has run backward past zero is still a place in the loop.
-    cues = steps(walk({ 0.0f, 0.0f, 1.0f }, { 3.0f, 0.0f, 1.0f }, 0.75f, -0.3f));
-    CHECK(cues.size() == 2);
-    if (cues.size() == 2) {
-        checkNear(cues[0].triggerSeconds, 0.06f, "right foot, before zero");
-        checkNear(cues[1].triggerSeconds, 0.46f, "left foot, before zero");
-    }
-
-    // Played twice as fast, the clip puts feet down twice as often.
-    catalog.setUseSpeed(AnimationUse::PlayerMove, 2.0f);
-    cues = steps(stroll);
-    CHECK(cues.size() == 4);
-    if (cues.size() == 4) {
-        checkNear(cues[0].triggerSeconds, 0.08f, "left foot at double speed");
-        checkNear(cues[3].triggerSeconds, 0.68f, "right foot, second loop");
-    }
-    catalog.setUseSpeed(AnimationUse::PlayerMove, 1.0f);
-
-    // A push walks to its own clip, and a pull that names no footfalls is
-    // silent.
-    cues = steps(walk({ 0.0f, 0.0f, 1.0f }, { 3.0f, 0.0f, 1.0f }, 0.75f, 0.0f,
-        AnimationUse::PlayerPush));
-    CHECK(cues.size() == 2);
-    if (cues.size() == 2) {
-        checkNear(cues[0].triggerSeconds, 0.1f, "left foot of the push");
-        checkNear(cues[1].triggerSeconds, 0.6f, "right foot of the push");
-    }
-    CHECK(steps(walk({ 0.0f, 0.0f, 1.0f }, { 3.0f, 0.0f, 1.0f }, 0.75f, 0.0f,
-        AnimationUse::PlayerPull)).empty());
-    CHECK(steps(walk({ 0.0f, 0.0f, 1.0f }, { 3.0f, 0.0f, 1.0f }, 0.75f, 0.0f,
-        AnimationUse::PlayerIdle)).empty());
-
-    // Across the gap a foot comes down on nothing twice, and then on ground.
-    cues = steps(walk({ 3.0f, 0.0f, 1.0f }, { 7.0f, 0.0f, 1.0f }, 1.0f, 0.0f));
-    CHECK(cues.size() == 1);
-    if (cues.size() == 1) {
-        checkNear(cues[0].triggerSeconds, 0.96f, "the first foot back on ground");
-    }
-
-    // Off a ledge: the foot that lands before the edge raises dust up there,
-    // the one that comes down in mid-air raises none.
-    const Level ledge = makeLevel({ { "...." }, { "..  " }, { " C  " } });
-    GameplaySession::Action drop = walk({ 1.0f, 0.0f, 2.0f }, { 2.0f, 0.0f, 1.0f }, 0.5f, 0.1f);
-    cues = presentation.buildActionFeedbackCues(ledge, drop);
-    CHECK(count(cues, GameplayFeedback::Footstep) == 1);
-    for (const GameplayFeedbackCue& cue : cues) {
-        if (cue.kind == GameplayFeedback::Footstep) {
-            checkNear(cue.triggerSeconds, 0.06f, "the last step on the ledge");
-            checkNear(cue.position.z, 2.0f, "on the ledge");
-        }
-    }
-
-    // Thrown in an arc, carried, played once through, or running backward, a
-    // hero is not walking.
-    GameplaySession::Action thrown = stroll;
-    thrown.presentation.motions[0].arcHeight = 0.5f;
-    CHECK(steps(thrown).empty());
-    GameplaySession::Action carried = stroll;
-    carried.presentation.motions.push_back({
-        .target = { EntityKind::Minecart, 3 },
-        .from = { 0.0f, 0.0f, 1.0f },
-        .to = { 3.0f, 0.0f, 1.0f },
-        .durationSeconds = 0.75f,
-    });
-    CHECK(steps(carried).empty());
-    GameplaySession::Action once = stroll;
-    once.presentation.animations[0].segments[0].loops = false;
-    CHECK(steps(once).empty());
-    GameplaySession::Action backward = stroll;
-    backward.reversed = true;
-    CHECK(steps(backward).empty());
-
-    // Only heroes have footfalls.
-    GameplaySession::Action enemy = stroll;
-    enemy.presentation.motions[0].target.kind = EntityKind::Enemy;
-    enemy.presentation.animations[0].target.kind = EntityKind::Enemy;
-    CHECK(steps(enemy).empty());
-
-    // A foot lands ahead of the hero as it is drawn facing, not as it
-    // travels. This hero faces the camera and is taken east by something
-    // else: its feet come down to the south of its path, the right one on
-    // the east side, and each raises its dust on its own side.
-    Board board(makeLevel({ { "....  .." }, { "C       " } }), &catalog, &footfalls);
-    GameplaySession::Action shoved = stroll;
-    const EntityTarget standing = board.presentation.players()[0].motion.target;
-    shoved.presentation.motions[0].target = standing;
-    shoved.presentation.animations[0].target = standing;
-    std::vector<GameplayFeedbackCue> sideways =
-        board.presentation.buildActionFeedbackCues(board.level, shoved);
-    std::ranges::sort(sideways, {}, &GameplayFeedbackCue::triggerSeconds);
-    CHECK(sideways.size() == 2);
-    if (sideways.size() == 2) {
-        checkNear(sideways[0].position.x,
-            0.16f * 4.0f + 0.5f - footAside, "left foot, facing south");
-        checkNear(sideways[1].position.x,
-            0.56f * 4.0f + 0.5f + footAside, "right foot, facing south");
-        CHECK(sideways[0].outward == Vec2({ -1.0f, 0.0f }));
-        CHECK(sideways[1].outward == Vec2({ 1.0f, 0.0f }));
-        for (const GameplayFeedbackCue& cue : sideways) {
-            checkNear(cue.position.y, 0.5f + footAhead, "ahead as it faces");
-            CHECK(cue.direction == Vec2({ 1.0f, 0.0f }));
-            checkNear(cue.velocity.x, 4.0f, "carried east all the same");
-        }
-    }
-}
-
-void testEachHeroWalksOnItsOwnFeet()
-{
-    TEST("eachHeroWalksOnItsOwnFeet");
-    const AssetManifest manifest = tinyManifest();
-    const AnimationCatalog catalog = walkingCatalog(manifest);
-    // A knight's model stands further back in its tile than the others', and
-    // this one's stride is its own as well.
-    HeroFootfalls footfalls = walkingFootfalls();
-    footfalls.set(CharacterType::Knight, AnimationUse::PlayerMove, {
-        { .left = true, .normalizedTime = 0.5f, .offset = { -0.05f, 0.02f } },
-    });
-    const auto firstStep = [&](std::string_view character) {
-        Board board(makeLevel({ { "........." }, { "C        " } }, character),
-            &catalog, &footfalls);
-        for (int frame = 1; frame <= 60; ++frame) {
-            for (const GameplayFeedbackCue& cue :
-                board.update(frame == 1 ? pressRight : holdRight, frameSeconds)) {
-                return std::pair(frame, cue);
-            }
-        }
-        return std::pair(0, GameplayFeedbackCue {});
-    };
-    const auto [paladinFrame, paladin] = firstStep("paladin");
-    const auto [knightFrame, knight] = firstStep("knight");
-    CHECK(paladinFrame == 10);
-    CHECK(knightFrame == 24);
-    CHECK(paladin.kind == GameplayFeedback::Footstep && knight.kind == GameplayFeedback::Footstep);
-    checkNear(paladin.position.x, 10.0f * frameSeconds * 4.0f + 0.5f + footAhead,
-        "a paladin's foot", 1.0e-4f);
-    checkNear(knight.position.x, 24.0f * frameSeconds * 4.0f + 0.5f + 0.02f,
-        "a knight's foot", 1.0e-4f);
-    checkNear(paladin.position.y, 0.5f + footAside, "a paladin's left foot");
-    checkNear(knight.position.y, 0.5f + 0.05f, "a knight's left foot");
 }
 
 void testStoneAndHeroLandWithDustFromADrop()
@@ -1035,10 +901,6 @@ void testDustUsesTheSpritesAManifestDeclares()
 int main()
 {
     testPushedStoneRaisesDustWhereItSetsOff();
-    testWalkingWithoutFootfallsRaisesNothing();
-    testWalkingRaisesDustUnderEachFootfall();
-    testFootstepsFollowTheClipAndTheGround();
-    testEachHeroWalksOnItsOwnFeet();
     testStoneAndHeroLandWithDustFromADrop();
     testStoneSinkingInWaterRaisesNoLandingDust();
     testCarriedAndClimbingUnitsDoNotLand();
@@ -1050,6 +912,9 @@ int main()
     testLeaningOffTheBoardRaisesNoDust();
     testSessionReportsBlockedStepsWithoutKeepingThem();
     testCuesBecomeDust(AssetManifest::loadFromFile(testAssetRoot() / "manifest.json"));
+    const ShippedHeroes shipped(testAssetRoot());
+    testAWalkingHeroRaisesDustWhereItsFeetAreDrawn(shipped);
+    testFeetInTheAirOrWalkedBackwardRaiseNoDust(shipped);
     testDustUsesTheSpritesAManifestDeclares();
 
     if (failures == 0) {

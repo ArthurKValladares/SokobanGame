@@ -61,8 +61,8 @@ pipeline, and a headless editor model exposed through ImGui developer tools.
   colour, instead of ruled lines. The Maker keeps a plain editing grid.
 - Action feedback: dust where a stone is shoved off its spot, where a stone
   or a hero lands from a drop and at a walking hero's foot as it comes down,
-  timed and placed from each hero's own skeleton, and a shove at whatever
-  will not move when a hero walks into it.
+  found in each frame from the pose the hero is drawn in, and a shove at
+  whatever will not move when a hero walks into it.
 - Colored point lights attachable to mesh decorations, with per-light local
   offset, intensity, range, and omnidirectional shadows that add to the sun.
 

@@ -167,51 +167,54 @@ remains release-signoff work in
   thirty integer hashes unless it is far from every border; that cost was
   not measured, since lavapipe's timings say nothing about a GPU's.
 - Action feedback, 2026-11-29: the dust of pushes and landings and the bump
-  are in `fc18a3b3` and the footsteps and the shove in `466c6094`, built and
-  run the same way. All 145 tests passed, `action_feedback` and `footfalls`
-  among them, and `python_regressions` with the dust sprites' checks.
-  `--require-validation` runs of a new game, and of levels 5 and 7 with MSAA
-  off and at four samples, reported no error, and neither did a run of each of
-  those levels that played five keys. The launch overlap work reached the
-  folder while this was being checked: with it merged in, all 145 tests passed
-  again and the two runs that played keys were repeated without error.
-  `action_feedback` covers which actions raise a cue and when, where a
-  footstep's cue is and which side its dust leaves on, which blocked steps a
-  hero shows and what a shove does to its animation and its drawn facing, and
-  that a cue becomes particles; `footfalls` that every shipped hero has its
-  own footfalls for the three walking clips, read as the game reads them, and
-  that a knight's and a lorekeeper's toes are on the ground at each, where the
-  table says; `asset_requirements` that a level warms the sprites its manifest
-  declares; `command_line` the key script. Nothing checks the look. That was
-  judged in 1280 by 720 software captures played by `--evidence-moves` on
+  are in `fc18a3b3` and the shove in `466c6094`; the footsteps as they are
+  now, found in the frame being drawn, were built and run the same way on top
+  of that. All 145 tests passed, and Clang 18 took the seven changed sources
+  with the `ci-sanitize` warnings. `--require-validation` runs of a new game,
+  and of levels 5 and 7 each playing five keys, reported no error. The launch
+  optimization of `8fe825bd` reached the folder before this did: merged with
+  it, all 145 tests passed again, Clang took the changed sources again, and
+  the run of level 5 was repeated without error. `action_feedback` covers
+  which actions raise a cue and when, which blocked steps a hero shows and
+  what a shove does to its animation and its drawn facing, that a cue becomes
+  particles, and a knight walked across a board through the real frame
+  builder: a foot pushing off, a step every twenty-four frames, both feet set
+  down as it stops, each where the bone is drawn to a ten-thousandth of a
+  tile, and none in the air or while an undo walks it back. `footfalls` covers
+  the tracker on a skeleton of two feet: the frame a foot comes down in, its
+  place under a tile drawn every way one can be, heroes not on ground or not
+  walking, a foot that shuffles, a walk fading out, a take-off, two heroes at
+  once; and that each of the nine shipped heroes steps twice a loop in each
+  walking clip at 30, 60 and 144 frames a second, where its bone is.
+  `asset_requirements` covers that a level warms the sprites its manifest
+  declares, and `command_line` the key script. Nothing checks the look. That
+  was judged in 1280 by 720 software captures played by `--evidence-moves` on
   boards made for it and not kept, where a tile is 110 to 140 pixels wide:
   stills of a push, of a stone and of a hero landing from a ledge, and every
   frame in order of a walk ending at a wall, of a shove at a wall to the
-  hero's side, and of a knight running three tiles each of the four ways. The
-  footsteps were first placed at the hero's middle from a foot called down two
-  frames early; the owner's recording of a knight running away from the camera
-  showed each puff a tenth of a second before the shoe that raised it came out
-  from behind the hero, and faded by then. In the same view the puff now comes
-  out beside that shoe, within a frame of it. One run that drew the puffs over
-  everything, not kept, had the near foot's puff on its shoe on the frame the
-  shoe landed. Running across the view, the puff of the foot nearer the camera
-  shows at the shoe as it lands and the other foot's three or four frames
-  later, from behind the hero; running toward the camera only a trace shows
-  behind the helmet. Only the knight was looked at, and the other eight heroes
-  rest on the test. Frame by frame is not at speed, so the timing of the shove
-  is a first guess, and so is how it feels under a hand;
+  hero's side, and of a knight running each of the four ways, turning round at
+  the board's edge, and stepping one tile at a time. The owner's recordings of
+  a knight led each change to the footsteps. The first had each puff a tenth
+  of a second ahead of the shoe that raised it, from a foot called down two
+  frames early at the hero's middle. The second, with the puff by then beside
+  the shoe, had no dust for the first stride of a run, nor any toward the
+  camera. The first stride now has the dust of the foot that pushes off.
+  Running toward the camera still shows next to none: the foot comes down
+  under the hero, and a knight's helmet covers the place until the dust has
+  faded. Running across the view, the puff of the foot nearer the camera shows
+  at the shoe as it lands and the other foot's a few frames later, from behind
+  the hero. A step of one tile raises three puffs, one where the hero leaves
+  and two where it arrives. Only the knight was looked at, and the other eight
+  heroes rest on the test. Frame by frame is not at speed, so the timing of
+  the shove is a first guess, and so is how any of it feels under a hand;
   `ActionFeedbackConfig.hpp` has the tunables. A footstep's puff is hard to
   find at that size on ground in the sun and was sized for a larger display.
-  No sound was added. The owner's Windows build of `466c6094` stopped in
-  `Footfalls.cpp` at a `size_t` passed where a `uint32_t` is taken, which MSVC
-  rejects and GCC accepts. That one and its twin in the test are fixed. The
-  tests then passed again but for `rock_scratches`, which draws no footstep:
-  on a slower machine that day it overran its 60 seconds, and passed in 72 run
-  by hand. The launch overlap entry records a `dev` build of the same day that
-  launched; no test run on Windows has been reported. Nothing here was run on
-  a hardware GPU, and the owner's recording is of the earlier footsteps. Every
-  level keeps four 256 by 256 sprites resident for the dust; a push is six
-  particles, a bump four, a landing six to eleven and a footstep one.
+  No sound was added. The footsteps as they are now have not been built with
+  MSVC or run on a hardware GPU; the launch overlap entry records a Windows
+  `dev` build of `466c6094` that launched. Every level keeps four 256 by 256
+  sprites resident for the dust; a push is six particles, a bump four, a
+  landing six to eleven and a footstep one. A walking hero costs one more pose
+  of its skeleton a frame on the processor, beside the one the renderer makes.
 - Heroes pushing heroes, 2026-11-27: built as `headless-tests` on Ubuntu
   24.04 with GCC 13, on top of the uncommitted action feedback work, with
   `-DSDL_X11=OFF -DSDL_UNIX_CONSOLE_BUILD=ON` because that machine lacked
@@ -264,13 +267,32 @@ remains release-signoff work in
   cleanly. Clang 18 read the changed sources with their `ci-debug` flags
   and `-Wshorten-64-to-32 -Wimplicit-int-conversion
   -Wimplicit-float-conversion` and raised nothing, and the changed engine
-  files compiled, without linking, with the `ci-release` flags. That step
-  has not been built on Windows and its gain is unmeasured. Two cores and
-  a software rasterizer show none of it, having no idle core for the
-  workers: construction took 1.71 to 1.98 s against 1.75 to 1.79. On the
-  laptop, expect `texture-catalog-wait` and `prerequisite-wait` to stop
-  being zero, because with the small files off the main thread the worker
-  chain is what a launch waits for.
+  files compiled, without linking, with the `ci-release` flags. Two cores
+  and a software rasterizer show no gain from that step, having no idle
+  core for the workers: construction took 1.71 to 1.98 s against 1.75 to
+  1.79. The owner then built `8fe825bd`, which holds that step, as `dev`
+  with the MSVC 14.51 toolset and made two `--smoke-frames 2` launches.
+  Both logs run to a normal shutdown without the early instance being
+  replaced, and their one error line is the loader failing to open a
+  layer manifest that an Epic overlay left registered, as in every
+  launch on that laptop; no test run was reported for that build. The
+  second launch is the one to compare with the warm launches of `466c6094`:
+  1196 ms to construct and 1276 ms to the first frame, against 1264 and
+  1314 ms and 1347 and 1394 ms. The first followed the link directly and
+  took 1707 ms, slower also in phases the step did not touch, the level
+  catalog taking 98 ms against 28. In the second launch the window took 218
+  ms against 293 and 336, the loader call costing the main thread 4 ms
+  where it had cost 86, and the main thread waited 21 ms for the small
+  files, which loaded in 23 ms ahead of the scan. The gain is well short of
+  the 350 to 430 ms taken off the main thread because the renderer now
+  starts as the texture scan does. Swapchain creation, which had run mostly
+  after the scan, ran wholly beside it and took 515 ms against 324 and 348,
+  and UI resources took 471 ms against 270. The scan parses every glTF
+  document on all the task workers for about 0.6 s, and across the three
+  warm launches swapchain creation fits about 285 ms of work that advances
+  at a little over half speed while the scan runs. Render resources waited
+  69 ms for the startup task, which had waited 54 ms for the catalog. One
+  warm launch is a thin sample.
 - Narrowing gate, 2026-11-29: `-Wshorten-64-to-32` joined the Clang warnings
   after the owner's MSVC build stopped on a `size_t` passed as a `uint32_t`.
   Clang 18 raised it nowhere in the tree: every first-party source was read
@@ -447,13 +469,15 @@ above all (C4267). Clang builds carry `-Wshorten-64-to-32` for that, so
 `ci-sanitize` stops on it, and `ci-tidy` and `ci-fuzz` report it. GCC has no
 warning that narrow, only `-Wconversion`, so `ci-debug`, `ci-release` and
 `ci-dev-fast` let it through. Work checked only with GCC needs one Clang
-compile before it is handed over: configure `ci-sanitize` and build the
-objects of the sources that changed, which needs nothing else built. The Linux
-Debug job performs the standalone 240-frame render under Vulkan validation.
-Linux Release runs the registered CTest device smoke without the separate
-validation-frame command. Hosted Windows runners build and run the
-SDK-independent and packaging tests but omit device smoke because they do not
-provide a Vulkan ICD.
+compile before it is handed over: configure `ci-sanitize` and run each changed
+source's command from its `compile_commands.json` with `-fsyntax-only` in
+place of the output and the precompiled header's `-include-pch` left out. That
+needs nothing built; asking Ninja for the objects builds everything their
+targets depend on first. The Linux Debug job performs the standalone 240-frame
+render under Vulkan validation. Linux Release runs the registered CTest device
+smoke without the separate validation-frame command. Hosted Windows runners
+build and run the SDK-independent and packaging tests but omit device smoke
+because they do not provide a Vulkan ICD.
 
 CI (`.github/workflows/required-tests.yml`) runs one Linux job per preset:
 `ci-debug`, `ci-release`, `ci-dev-fast`, `headless-tests`, `ci-sanitize`
@@ -977,51 +1001,63 @@ and no access to source or staged content.
   drawn and nothing else. No rule reads it, an action running backward raises
   none, and neither a checkpoint nor the input log carries it.
   `GameplayPresentation::buildActionFeedbackCues` reads a started action's
-  motion and animation tracks and returns `GameplayFeedbackCue`s. They ride on
-  the scheduler's in-flight action beside its sound cues, come back from
-  `GameplaySession::takeReadyFeedback` when the action's clock reaches them,
-  leave `GameplayLoop::update` in `UpdateResult::feedback`, and
-  `ActionFeedbackEffects` turns each into particles. A push raises dust once,
-  where the stone sets off, and only from ground. A landing raises it only on
-  ground: not for a unit that sinks in water or falls off the board, that
-  climbed down a ladder, or that an elevator or a minecart carried down. Its
-  strength grows with the unit's weight and the height of the drop.
-- A footstep's dust leaves the ground when the foot touches it and where it
-  touches, and only the animation and the model know either. The clip's
-  length, the catalog's speeds and the phase a walk carries over from one step
-  to the next all move the moment. The place is under the hero, and how far
-  ahead of its tile's middle depends on how each hero's model is fitted into
-  its tile: nothing for the knight, an eighth of a tile for the lorekeeper. So
-  footfalls are read off the bones and nothing about them is stored in the
-  assets. `findFootfalls` in `Footfalls.hpp` finds, for one skeleton and one
-  clip, the moment each foot bone comes back down after swinging clear, to
-  within a twentieth of its swing of the lowest it goes, and where it is then;
-  `loadHeroFootfalls` does that for every hero's model and the clips of
-  `player.move`, `player.push` and `player.pull`, and scales the places as the
-  manifest scales the hero. `Application` runs it on another thread at
-  startup, so that no frame waits on a model file, and again when the
-  animation editor binds a walking use to another clip; until the first read
-  is in, a second or so, walking raises no dust. `buildActionFeedbackCues`
-  puts a cue wherever a walking segment's own clip clock crosses one of that
-  hero's footfalls while it walks on ground: not in the air over a drop, on a
-  ladder, thrown or carried. `GameplayLoop` calls it after `beginAction`,
-  because the foot is placed as the hero is drawn facing, which is not always
-  the way it travels. A cue is taken on the first frame after its moment, by
-  which time a running hero has moved on, so a footstep's cue carries the
-  hero's velocity and `takeReadyFeedback` moves it on by however late it is
-  handed over: the puff is first drawn where the foot is drawn on that frame.
-  The cue also names the foot's outer side, `outward`, and
-  `ActionFeedbackEffects` raises the puff at that edge of the shoe: raised at
-  the bone it is inside the shoe, and unseen until the hero has left it
-  behind. A running hero covers a fifteenth of a tile a frame, so all four
-  matter. A moment two frames early, a place at the tile's middle, a cue not
-  moved on or a puff inside the shoe each leave the dust visibly behind the
-  step. What nothing helps is that the dust stays where it rose while the
-  hero runs on, and that a foot comes down under the hero: walking away from
+  motion tracks and returns `GameplayFeedbackCue`s for the pushes and the
+  landings. They ride on the scheduler's in-flight action beside its sound
+  cues, come back from `GameplaySession::takeReadyFeedback` when the action's
+  clock reaches them, leave `GameplayLoop::update` in
+  `UpdateResult::feedback`, and `ActionFeedbackEffects` turns each into
+  particles. A push raises dust once, where the stone sets off, and only from
+  ground. A landing raises it only on ground: not for a unit that sinks in
+  water or falls off the board, that climbed down a ladder, or that an
+  elevator or a minecart carried down. Its strength grows with the unit's
+  weight and the height of the drop. Footsteps are found another way, below.
+- A footstep's dust leaves the ground where the foot is seen to come down, on
+  the frame it does, and no action schedules it: `FootfallTracker` in
+  `Footfalls.hpp` finds it in the frame being drawn. Anything worked out
+  beforehand from the clip and the action predicts the picture, and is wrong
+  wherever the picture is not the plain clip. A walk fades in from standing
+  and out again, a shove plays a few frames of the push in place, a turn
+  carries the clip's phase across it, and a table of footfalls placed by the
+  action's timeline missed steps at each of those; the owner saw them missing.
+  So `Application::raiseFootstepDust` hands the tracker every gameplay frame
+  once its tiles are built and before its particles are added, in
+  `finishGameplayFrame` and in the Maker's playtest frame. The tracker keeps
+  an `AnimationController` of its own and feeds it the frame's tiles, as the
+  renderer feeds its own, so both fade from the same clip by the same amount;
+  it poses each walking hero's skeleton by the calls the renderer makes
+  (`sampleGltfSkinPose` or `sampleGltfSkinPoseBlended`) and places the foot
+  bone by `IsoScenePreparer::modelTransformPoints`, which is the renderer's
+  own transform for the tile: position, facing, the lean and turn of a shove,
+  and the hero's scale. A foot has landed when its bone, having been lifted
+  past three times the height it stands at, is back within a quarter over that
+  height; each hero's standing height is measured from its own skeleton, as
+  each model is fitted into its tile by its own bounds. One foot counts as it
+  goes up. A run fades in from standing with no step behind it, and the foot
+  that pushes the hero off then kicks back in plain view over ground nothing
+  has landed on, which read as a step the dust had missed at the start of
+  every run; so the last foot to leave the ground a hero has stood on since it
+  took up walking, with the other already in the air, is a footstep too,
+  placed where the bone is as it clears the ground. A walk that always has a
+  foot down never has one. The cue is the bone's place on the ground, the way
+  the hero is travelling, and the foot's outer side, `outward`, at which
+  `ActionFeedbackEffects` raises the puff: raised at the bone it is inside the
+  shoe, and unseen until the hero has left it behind. Skeletons and clips are
+  read once by `loadHeroSkeletons`, on another thread, with their vertices
+  dropped; until they are in, a second or so after startup, walking raises no
+  dust. `heroesOnGround` names the heroes whose feet count in a frame: on
+  ground, not in the air, on a ladder or between floors, and not being walked
+  backward by an undo. Only a hero drawn in a walking use, or fading out of
+  one, is posed, so a hero standing still costs nothing; a hero is taken up
+  while it walks and followed until its feet are set down, which makes the
+  feet it stops on steps, two if it stops in mid-stride, and those an undo
+  stops on not. Keep the tracker fed every gameplay frame, steps or none: the
+  crossfade it mirrors is carried from frame to frame. It does not see the
+  animation editor's preview pose or a clip the renderer is still loading, and
+  for those few frames may differ from what is drawn. What nothing helps is
+  that the dust stays where it rose while the hero runs on at a fifteenth of a
+  tile a frame, and that a foot comes down under the hero: walking away from
   the camera the puff comes out from behind the hero beside the foot that
-  kicks up, and walking toward the camera the hero hides nearly all of it. A
-  presentation without a catalog or without `HeroFootfalls` walks without
-  dust.
+  kicks up, and walking toward the camera the hero hides nearly all of it.
 - A step that cannot be taken at all is the planner's `Impossible`, fresh or
   remembered, and `GameplaySession::takeBlockedSteps` returns those since it
   was last asked, one for each controller and direction. A step refused

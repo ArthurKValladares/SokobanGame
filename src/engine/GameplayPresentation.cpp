@@ -2,7 +2,6 @@
 
 #include "engine/ActionFeedbackConfig.hpp"
 #include "engine/ElevatorVisuals.hpp"
-#include "engine/Footfalls.hpp"
 #include "engine/PresentationTransactionBuilder.hpp"
 #include "engine/ParticleConfig.hpp"
 #include "engine/RockScratchConfig.hpp"
@@ -551,21 +550,6 @@ float robotSignedTravel(
         previousEnd = track->to;
     }
     return travel * config::robotDriveClipSecondsPerTile;
-}
-
-// The way a hero drawn with that many quarter turns faces, along the ground.
-Vec2 facingVector(uint32_t quarterTurns)
-{
-    switch (quarterTurns % 4U) {
-    case 1:
-        return { -1.0f, 0.0f };
-    case 2:
-        return { 0.0f, -1.0f };
-    case 3:
-        return { 1.0f, 0.0f };
-    default:
-        return { 0.0f, 1.0f };
-    }
 }
 
 uint32_t facingQuarterTurns(MoveDirection direction)
@@ -2589,119 +2573,6 @@ std::vector<GameplayFeedbackCue> GameplayPresentation::buildActionFeedbackCues(
                 .strength = weight * std::clamp(0.55f + 0.225f * drop, 0.0f, 1.0f),
                 .triggerSeconds = track.startSeconds + track.durationSeconds,
             });
-        }
-    }
-
-    // Footsteps. A walking clip keeps its phase from one step to the next, so
-    // when a foot comes down is no property of the step: it is wherever the
-    // segment's own clip clock crosses one of the hero's footfalls in that
-    // clip. The pose drawn at that moment is the one with the foot arriving.
-    if (animationCatalog_ == nullptr || heroFootfalls_ == nullptr) {
-        return cues;
-    }
-    for (const ActionAnimationTrack& animation : action.presentation.animations) {
-        if (animation.target.kind != EntityKind::Player) {
-            continue;
-        }
-        // Whose feet: each hero's model sits in its tile in its own way.
-        CharacterType character = level.character();
-        for (std::size_t index = 0; index < action.before.players.size(); ++index) {
-            if (playerTarget(action.before.players[index], index) == animation.target) {
-                character = action.before.players[index].character.value_or(character);
-                break;
-            }
-        }
-        // A foot lands ahead of the hero as the hero is drawn facing, which
-        // is the way it travels unless something else is moving it: a hero
-        // shoved along by another keeps the facing it had. Read after
-        // beginAction has turned the heroes this action turns.
-        const auto walker = std::ranges::find_if(players_, [&](const PlayerVisual& player) {
-            return player.motion.target == animation.target;
-        });
-        for (const ActionAnimationSegment& segment : animation.segments) {
-            if (!segment.loops || !(segment.durationSeconds > epsilon) ||
-                std::ranges::find(footfallAnimationUses(), segment.use) ==
-                    footfallAnimationUses().end()) {
-                continue;
-            }
-            const float speed = animationCatalog_->effectiveSpeed(segment.use);
-            const float clipSeconds = animationCatalog_->clipDuration(
-                animationCatalog_->animation(segment.use));
-            if (!(speed > 0.0f) || !(clipSeconds > 0.0f)) {
-                continue;
-            }
-            // One loop of the clip, on the clock the segment is written in.
-            const float loopSeconds = clipSeconds / speed;
-            // A segment holds this many footfalls of one foot at the most;
-            // counting them keeps a clock too large to step by one loop from
-            // going round for ever.
-            const int loops = static_cast<int>(std::min(
-                std::ceil(segment.durationSeconds / loopSeconds) + 1.0f, 256.0f));
-            for (const Footfall& footfall : heroFootfalls_->of(character, segment.use)) {
-                const float firstLoop = std::ceil(
-                    segment.clipStartSeconds / loopSeconds - footfall.normalizedTime);
-                for (int loop = 0; loop < loops; ++loop) {
-                    const float since =
-                        (firstLoop + static_cast<float>(loop) + footfall.normalizedTime) *
-                            loopSeconds - segment.clipStartSeconds;
-                    if (since >= segment.durationSeconds) {
-                        break;
-                    }
-                    if (since < 0.0f) {
-                        continue;
-                    }
-                    const float at = segment.startSeconds + since;
-                    // Dust only for a foot that lands on ground while its
-                    // hero walks: not in the air over a drop, on a ladder,
-                    // or riding something.
-                    for (const ActionMotionTrack& track : motions) {
-                        if (!(track.target == animation.target) ||
-                            track.durationSeconds <= epsilon || track.arcHeight > 0.0f ||
-                            carried(track)) {
-                            continue;
-                        }
-                        const Vec3 travel = track.to - track.from;
-                        const float along = std::abs(travel.x) + std::abs(travel.y);
-                        const float distance = gridDistance(track.from, track.to);
-                        if (along <= epsilon || travel.z > epsilon) {
-                            continue;
-                        }
-                        const float secondsPerTile = track.durationSeconds / distance;
-                        const float walked = at - track.startSeconds;
-                        if (walked < 0.0f || walked >= along * secondsPerTile) {
-                            continue;
-                        }
-                        const Vec3 position = interpolateGridMotion(
-                            track.from, track.to, walked, secondsPerTile);
-                        if (!onGround(position)) {
-                            continue;
-                        }
-                        const Vec2 heading { travel.x / along, travel.y / along };
-                        const Vec2 forward = walker != players_.end()
-                            ? facingVector(walker->facingQuarterTurns)
-                            : heading;
-                        // The model is authored facing south, where its
-                        // right is east: turned with the hero, its right
-                        // stays a quarter turn round from its forward.
-                        const Vec2 right { forward.y, -forward.x };
-                        const Vec2 foot = footfall.offset;
-                        const float side = foot.x < 0.0f ? -1.0f : 1.0f;
-                        cues.push_back({
-                            .kind = GameplayFeedback::Footstep,
-                            .position = {
-                                position.x + 0.5f + forward.x * foot.y + right.x * foot.x,
-                                position.y + 0.5f + forward.y * foot.y + right.y * foot.x,
-                                position.z },
-                            .direction = heading,
-                            .outward = { right.x * side, right.y * side },
-                            .velocity = { heading.x / secondsPerTile,
-                                heading.y / secondsPerTile },
-                            .triggerSeconds = at,
-                        });
-                        break;
-                    }
-                }
-            }
         }
     }
     return cues;

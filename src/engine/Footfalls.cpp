@@ -1,11 +1,15 @@
 #include "engine/Footfalls.hpp"
 
 #include "engine/AssetManifest.hpp"
-#include "engine/render/GltfMesh.hpp"
+#include "engine/Character.hpp"
+#include "engine/FrameArray.hpp"
+#include "engine/GameplayPresentation.hpp"
+#include "engine/Level.hpp"
+#include "engine/TileTypes.hpp"
+#include "engine/render/IsoScenePreparer.hpp"
 
 #include <algorithm>
 #include <cmath>
-#include <cstddef>
 #include <exception>
 #include <optional>
 #include <string>
@@ -15,13 +19,7 @@
 namespace sokoban {
 namespace {
 
-constexpr std::array walkingUses {
-    AnimationUse::PlayerMove,
-    AnimationUse::PlayerPush,
-    AnimationUse::PlayerPull,
-};
-
-constexpr std::array heroes {
+constexpr std::array heroCharacters {
     CharacterType::Lorekeeper,
     CharacterType::Rogue,
     CharacterType::Knight,
@@ -33,18 +31,18 @@ constexpr std::array heroes {
     CharacterType::CrystalDruid,
 };
 
-// Shares of a foot's vertical travel. Below the first it is on the ground;
-// it has to rise past the second before coming down counts as a new step, so
-// a foot that shuffles on the ground does not land again and again. The
-// first has to be small. A running foot comes down steeply but not at once:
-// one called grounded a sixth of the way up is two frames from touching, and
-// in two frames a hero is more than a tenth of a tile further on, which
-// leaves its dust visibly behind the step.
-constexpr float groundedShare = 0.05f;
-constexpr float liftedShare = 0.5f;
-// Clips are keyed at thirty frames a second. Eight times that puts a
-// footfall within half a millisecond after interpolation.
-constexpr float samplesPerSecond = 240.0f;
+// Heights a foot bone is judged by, as multiples of the height it is at when
+// its hero stands. At or below the first it is on the ground; it has to rise
+// past the second before coming down counts as a step, so a foot that
+// shuffles on the ground does not land again and again.
+//
+// The first is a little over one so that a foot set down as a walk fades out
+// into standing counts, and little enough that a running foot is within a
+// frame of its lowest when it is called down: called down two frames early,
+// its dust is left a tenth of a tile behind the step. The second is under
+// half of how high the lowest-stepping clip, the push, lifts a foot.
+constexpr float groundedHeights = 1.25f;
+constexpr float liftedHeights = 3.0f;
 
 [[nodiscard]] std::optional<std::size_t> footNode(
     const SkinnedMeshData& skeleton, char side)
@@ -60,157 +58,35 @@ constexpr float samplesPerSecond = 240.0f;
     return std::nullopt;
 }
 
-// One foot through the loop, in the model's own space: z is up, and a tile
-// is one unit with its middle at a half.
-void appendFootfalls(
-    std::vector<Footfall>& footfalls, bool left, const std::vector<Vec3>& places)
+// Where a bone is in the model's unit tile: x and y across it from a corner,
+// z up from the ground under it.
+[[nodiscard]] Vec3 bonePlace(
+    const HeroSkeletons::Hero& hero, const SkinnedPoseMatrices& pose, std::size_t node)
 {
-    const auto [lowest, highest] = std::ranges::minmax_element(places, {}, &Vec3::z);
-    const float travel = highest->z - lowest->z;
-    if (!(travel > 1.0e-5f)) {
-        return;
-    }
-    const float grounded = lowest->z + travel * groundedShare;
-    const float lifted = lowest->z + travel * liftedShare;
-    const std::size_t count = places.size();
-    // Begin at the top of the swing, where the foot is certainly in the air,
-    // and go once round the loop from there.
-    const std::size_t first = static_cast<std::size_t>(highest - places.begin());
-    bool inTheAir = true;
-    for (std::size_t step = 1; step <= count; ++step) {
-        const Vec3& now = places[(first + step) % count];
-        const Vec3& before = places[(first + step - 1) % count];
-        if (inTheAir && now.z <= grounded) {
-            const float fall = before.z - now.z;
-            const float share = fall > 0.0f
-                ? std::clamp((before.z - grounded) / fall, 0.0f, 1.0f)
-                : 1.0f;
-            float time = (static_cast<float>((first + step - 1) % count) + share) /
-                static_cast<float>(count);
-            time -= std::floor(time);
-            footfalls.push_back({
-                .left = left,
-                .normalizedTime = time,
-                .offset = { before.x + (now.x - before.x) * share - 0.5f,
-                    before.y + (now.y - before.y) * share - 0.5f },
-            });
-            inTheAir = false;
-        } else if (!inTheAir && now.z >= lifted) {
-            inTheAir = true;
-        }
-    }
-}
-
-[[nodiscard]] std::optional<std::size_t> useIndex(AnimationUse use)
-{
-    const auto found = std::ranges::find(walkingUses, use);
-    return found == walkingUses.end()
-        ? std::nullopt
-        : std::optional(static_cast<std::size_t>(found - walkingUses.begin()));
+    return transformPoint(hero.modelFromSource,
+        transformPoint(pose.nodeMatrices[node], Vec3 {}));
 }
 
 } // namespace
 
-std::vector<Footfall> findFootfalls(
-    const SkinnedMeshData& skeleton, const GltfAnimationClip& clip)
+HeroSkeletonSources heroSkeletonSources(
+    const AssetManifest& manifest, const std::filesystem::path& assetRoot)
 {
-    std::vector<Footfall> footfalls;
-    const std::optional<std::size_t> leftNode = footNode(skeleton, 'l');
-    const std::optional<std::size_t> rightNode = footNode(skeleton, 'r');
-    if ((!leftNode && !rightNode) || !(clip.durationSeconds > 0.0f)) {
-        return footfalls;
-    }
-    // The model's space, not the file's: the same transform the renderer
-    // fits the mesh into a tile with decides which way is up and where in
-    // the tile the feet are.
-    const Mat4 modelFromSource = makeGltfSourceTransform(
-        skeleton.sourceMinimum, skeleton.sourceMaximum,
-        GltfMeshLoadOptions {
-            .preserveAspectRatio = skeleton.preserveAspectRatio,
-            .preserveSourceScale = skeleton.preserveSourceScale,
-            .rotateHalfTurn = skeleton.rotateHalfTurn,
-        }).modelFromSource;
-    const std::size_t count = std::max<std::size_t>(64,
-        static_cast<std::size_t>(std::ceil(clip.durationSeconds * samplesPerSecond)));
-    std::vector<Vec3> leftPlaces;
-    std::vector<Vec3> rightPlaces;
-    leftPlaces.reserve(count);
-    rightPlaces.reserve(count);
-    for (std::size_t index = 0; index < count; ++index) {
-        const float time = clip.durationSeconds *
-            static_cast<float>(index) / static_cast<float>(count);
-        const SkinnedPoseMatrices pose = sampleGltfSkinPose(skeleton, clip, time);
-        const auto place = [&](std::size_t node) {
-            return transformPoint(modelFromSource,
-                transformPoint(pose.nodeMatrices[node], Vec3 {}));
-        };
-        if (leftNode) {
-            leftPlaces.push_back(place(*leftNode));
-        }
-        if (rightNode) {
-            rightPlaces.push_back(place(*rightNode));
-        }
-    }
-    if (leftNode) {
-        appendFootfalls(footfalls, true, leftPlaces);
-    }
-    if (rightNode) {
-        appendFootfalls(footfalls, false, rightPlaces);
-    }
-    std::ranges::sort(footfalls, {}, &Footfall::normalizedTime);
-    return footfalls;
-}
-
-std::span<const AnimationUse> footfallAnimationUses()
-{
-    return walkingUses;
-}
-
-std::span<const Footfall> HeroFootfalls::of(
-    CharacterType character, AnimationUse use) const
-{
-    const std::size_t hero = static_cast<std::size_t>(character);
-    const std::optional<std::size_t> index = useIndex(use);
-    if (hero >= footfalls_.size() || !index) {
-        return {};
-    }
-    return footfalls_[hero][*index];
-}
-
-void HeroFootfalls::set(
-    CharacterType character, AnimationUse use, std::vector<Footfall> footfalls)
-{
-    const std::size_t hero = static_cast<std::size_t>(character);
-    const std::optional<std::size_t> index = useIndex(use);
-    if (hero < footfalls_.size() && index) {
-        footfalls_[hero][*index] = std::move(footfalls);
-    }
-}
-
-bool HeroFootfalls::empty() const
-{
-    return std::ranges::all_of(footfalls_, [](const auto& hero) {
-        return std::ranges::all_of(hero, &std::vector<Footfall>::empty);
-    });
-}
-
-HeroFootfallSources heroFootfallSources(
-    const AssetManifest& manifest,
-    const AnimationCatalog& catalog,
-    const std::filesystem::path& assetRoot)
-{
-    HeroFootfallSources sources;
-    sources.heroScale = manifest.tileScale(TileType::Player);
-    for (const CharacterType character : heroes) {
+    HeroSkeletonSources sources;
+    sources.standing = manifest.playerIdleAnimation();
+    for (const CharacterType character : heroCharacters) {
         try {
-            const AssetManifest::Model& model =
-                manifest.model(manifest.characterModel(character));
-            if (model.geometry != ModelGeometry::Skinned) {
+            const RenderModel id = manifest.characterModel(character);
+            const AssetManifest::Model& model = manifest.model(id);
+            // Two heroes may be drawn with one model.
+            if (model.geometry != ModelGeometry::Skinned ||
+                std::ranges::find(sources.heroes, id, &HeroSkeletonSources::Hero::model) !=
+                    sources.heroes.end()) {
                 continue;
             }
             sources.heroes.push_back({
-                .character = character,
-                .model = assetRoot / model.path,
+                .model = id,
+                .file = assetRoot / model.path,
                 .preserveAspectRatio = model.preserveAspectRatio,
                 .preserveSourceScale = model.preserveSourceScale,
                 .rotateHalfTurn = model.rotateHalfTurn,
@@ -219,11 +95,10 @@ HeroFootfallSources heroFootfallSources(
             // The manifest names no model for this hero.
         }
     }
-    for (const AnimationUse use : walkingUses) {
-        const AssetManifest::Animation& animation =
-            manifest.animation(catalog.animation(use));
+    for (std::size_t index = 0; index < manifest.animations().size(); ++index) {
+        const AssetManifest::Animation& animation = manifest.animations()[index];
         sources.clips.push_back({
-            .use = use,
+            .animation = RenderAnimation { static_cast<uint32_t>(index + 1) },
             .file = assetRoot / animation.path,
             .index = animationIndexFromManifestClip(animation.clip),
         });
@@ -231,34 +106,238 @@ HeroFootfallSources heroFootfallSources(
     return sources;
 }
 
-HeroFootfalls loadHeroFootfalls(const HeroFootfallSources& sources)
+HeroSkeletons loadHeroSkeletons(const HeroSkeletonSources& sources)
 {
-    std::vector<GltfAnimationClip> clips;
-    clips.reserve(sources.clips.size());
-    for (const HeroFootfallSources::Clip& clip : sources.clips) {
-        clips.push_back(loadGltfAnimationClip(clip.file, clip.index));
-    }
-    HeroFootfalls footfalls;
-    for (const HeroFootfallSources::Hero& hero : sources.heroes) {
-        const SkinnedMeshData skeleton = loadGltfSkinnedMesh(
-            hero.model,
-            GltfMeshLoadOptions {
-                .preserveAspectRatio = hero.preserveAspectRatio,
-                .preserveSourceScale = hero.preserveSourceScale,
-                .rotateHalfTurn = hero.rotateHalfTurn,
+    HeroSkeletons skeletons;
+    skeletons.standing = sources.standing;
+    for (const HeroSkeletonSources::Clip& clip : sources.clips) {
+        try {
+            skeletons.clips.push_back({
+                .animation = clip.animation,
+                .clip = loadGltfAnimationClip(clip.file, clip.index),
             });
-        for (std::size_t index = 0; index < clips.size(); ++index) {
-            std::vector<Footfall> found = findFootfalls(skeleton, clips[index]);
-            // A hero is drawn scaled about the middle of its tile, and its
-            // feet with it.
-            for (Footfall& footfall : found) {
-                footfall.offset.x *= sources.heroScale;
-                footfall.offset.y *= sources.heroScale;
-            }
-            footfalls.set(hero.character, sources.clips[index].use, std::move(found));
+        } catch (const std::exception&) {
+            // The renderer draws the standing clip in its place, and so does
+            // the tracker.
         }
     }
-    return footfalls;
+    const auto standing = std::ranges::find(
+        skeletons.clips, sources.standing, &HeroSkeletons::Clip::animation);
+    // With no clip to stand in, a hero stands as its file has it at rest.
+    const GltfAnimationClip rest;
+    for (const HeroSkeletonSources::Hero& source : sources.heroes) {
+        const GltfMeshLoadOptions options {
+            .preserveAspectRatio = source.preserveAspectRatio,
+            .preserveSourceScale = source.preserveSourceScale,
+            .rotateHalfTurn = source.rotateHalfTurn,
+        };
+        HeroSkeletons::Hero hero {
+            .model = source.model,
+            .skeleton = loadGltfSkinnedMesh(source.file, options),
+        };
+        const std::optional<std::size_t> left = footNode(hero.skeleton, 'l');
+        const std::optional<std::size_t> right = footNode(hero.skeleton, 'r');
+        if (!left || !right) {
+            continue;
+        }
+        hero.leftFoot = *left;
+        hero.rightFoot = *right;
+        // The same transform the renderer fits the mesh into a tile with:
+        // it decides which way is up and where in the tile the feet are.
+        hero.modelFromSource = makeGltfSourceTransform(
+            hero.skeleton.sourceMinimum, hero.skeleton.sourceMaximum, options).modelFromSource;
+        // Only the bones are wanted from here on.
+        hero.skeleton.vertices = {};
+        hero.skeleton.indices = {};
+        hero.skeleton.materials = {};
+        hero.skeleton.attachments = {};
+        const SkinnedPoseMatrices pose = sampleGltfSkinPose(
+            hero.skeleton, standing != skeletons.clips.end() ? standing->clip : rest, 0.0f);
+        hero.standingHeight = std::max(
+            bonePlace(hero, pose, hero.leftFoot).z, bonePlace(hero, pose, hero.rightFoot).z);
+        if (hero.standingHeight > 0.0f) {
+            skeletons.heroes.push_back(std::move(hero));
+        }
+    }
+    return skeletons;
+}
+
+void FootfallTracker::setSkeletons(HeroSkeletons skeletons)
+{
+    heroes_ = std::move(skeletons.heroes);
+    poses_.clear();
+    // What the renderer's own controller is told, so that a clip that is
+    // missing is stood in for by the same one.
+    poses_.configure(skeletons.standing);
+    for (HeroSkeletons::Clip& clip : skeletons.clips) {
+        poses_.setClip(clip.animation, std::move(clip.clip));
+    }
+    walkers_.clear();
+    landed_.clear();
+}
+
+void FootfallTracker::forget()
+{
+    walkers_.clear();
+}
+
+std::span<const GameplayFeedbackCue> FootfallTracker::update(
+    const RenderFrameData& frame,
+    std::span<const uint64_t> heroesOnGround,
+    std::span<const RenderAnimation> walking,
+    FrameArena& arena)
+{
+    landed_.clear();
+    if (!ready()) {
+        return landed_;
+    }
+    ++frame_;
+    // Every animated tile, as the renderer does it: which clip each instance
+    // is fading from is carried from one frame to the next in there.
+    const FrameArray<AnimationController::InstanceSkinningRequest> requests =
+        poses_.updateInstances(frame, arena);
+    const auto walks = [&](const GltfAnimationClip* clip) {
+        return clip != nullptr && std::ranges::any_of(walking, [&](RenderAnimation animation) {
+            return poses_.hasClip(animation) && &poses_.clip(animation) == clip;
+        });
+    };
+    for (const RenderFrameData::Tile& tile : frame.tiles) {
+        const uint64_t instance = tile.animationInstanceId;
+        if (instance == 0 ||
+            std::ranges::find(heroesOnGround, instance) == heroesOnGround.end()) {
+            continue;
+        }
+        auto walker = std::ranges::find(walkers_, instance, &Walker::instance);
+        if (walker != walkers_.end() && walker->frame == frame_) {
+            // Drawn a second time in this frame. The first is the hero.
+            continue;
+        }
+        const auto request = std::ranges::find_if(requests,
+            [&](const AnimationController::InstanceSkinningRequest& candidate) {
+                return candidate.instanceId == instance && candidate.model == tile.model;
+            });
+        const auto hero = std::ranges::find(heroes_, tile.model, &HeroSkeletons::Hero::model);
+        if (request == requests.end() || hero == heroes_.end()) {
+            continue;
+        }
+        const AnimationController::SkinningRequest& skinning = request->skinning;
+        // A hero is taken up while it walks and followed until it has
+        // stopped. One first seen already fading out of a walk is left
+        // alone: what that walk was is not known, and after an undo it was
+        // a walk backward, whose last foot is not a step either.
+        const bool walkingNow = walks(skinning.toClip);
+        const bool stillWalking = walkingNow || walks(skinning.fromClip);
+        if (walker == walkers_.end() && !walkingNow) {
+            continue;
+        }
+        // The pose, by the calls the renderer makes for it.
+        const SkinnedPoseMatrices pose = skinning.blended()
+            ? sampleGltfSkinPoseBlended(
+                hero->skeleton,
+                *skinning.fromClip,
+                skinning.fromTimeSeconds,
+                *skinning.toClip,
+                skinning.toTimeSeconds,
+                skinning.blend,
+                skinning.fromPlaybackMode,
+                skinning.toPlaybackMode)
+            : sampleGltfSkinPose(
+                hero->skeleton,
+                *skinning.toClip,
+                skinning.toTimeSeconds,
+                skinning.toPlaybackMode);
+        // And the tile's place in the world, by the renderer's own sums:
+        // where the hero stands, how it is turned and leaning, and its size.
+        const ModelTransformPoints points = IsoScenePreparer::modelTransformPoints(tile);
+        const Vec3 across = points.xPoint - points.origin;
+        const Vec3 ahead = points.yPoint - points.origin;
+        const Vec2 middle {
+            points.origin.x + (across.x + ahead.x) * 0.5f,
+            points.origin.y + (across.y + ahead.y) * 0.5f,
+        };
+        const bool seenLastFrame =
+            walker != walkers_.end() && walker->frame + 1 == frame_;
+        if (walker == walkers_.end()) {
+            walkers_.push_back({ .instance = instance });
+            walker = walkers_.end() - 1;
+        }
+        const Vec2 facing = normalize(Vec2 { ahead.x, ahead.y });
+        const Vec2 heading = seenLastFrame
+            ? normalizeOr(middle - walker->middle, facing)
+            : facing;
+        const float grounded = hero->standingHeight * groundedHeights;
+        const float lifted = hero->standingHeight * liftedHeights;
+        const std::array feet { hero->leftFoot, hero->rightFoot };
+        for (std::size_t foot = 0; foot < feet.size(); ++foot) {
+            const Vec3 place = bonePlace(*hero, pose, feet[foot]);
+            bool steps = false;
+            if (!seenLastFrame) {
+                // Nothing is known of where this foot has been.
+                walker->raised[foot] = place.z >= lifted;
+                walker->standing[foot] = !walker->raised[foot];
+            } else if (!walker->raised[foot]) {
+                if (place.z >= lifted) {
+                    walker->raised[foot] = true;
+                    // Pushing off: see the class.
+                    steps = walker->standing[foot] && walker->raised[1 - foot];
+                    walker->standing[foot] = false;
+                }
+            } else if (place.z <= grounded) {
+                walker->raised[foot] = false;
+                steps = true;
+            }
+            if (!steps) {
+                continue;
+            }
+            // A model's right is not the tile's: which side of the hero the
+            // foot is on is read off where the bone is.
+            const float side = place.x < 0.5f ? -1.0f : 1.0f;
+            landed_.push_back({
+                .kind = GameplayFeedback::Footstep,
+                .position = {
+                    points.origin.x + across.x * place.x + ahead.x * place.y,
+                    points.origin.y + across.y * place.x + ahead.y * place.y,
+                    points.origin.z,
+                },
+                .direction = heading,
+                .outward = normalize(Vec2 { across.x, across.y }) * side,
+            });
+        }
+        // The frame after a walk is looked at too, and then no more: a foot
+        // that was in the air as the walk faded out may only arrive in the
+        // first frame drawn without it.
+        if (stillWalking) {
+            walker->frame = frame_;
+        }
+        walker->middle = middle;
+    }
+    std::erase_if(walkers_, [&](const Walker& walker) {
+        return walker.frame != frame_;
+    });
+    return landed_;
+}
+
+void heroesOnGround(
+    const Level& level,
+    const GameplayPresentation& presentation,
+    std::vector<uint64_t>& heroes)
+{
+    constexpr float epsilon = 0.0001f;
+    heroes.clear();
+    for (const GameplayPresentation::PlayerVisual& hero : presentation.players()) {
+        const Vec3 at = hero.motion.renderPosition;
+        if (hero.clipPlaybackRate < 0.0f || std::abs(at.z - std::round(at.z)) > epsilon) {
+            continue;
+        }
+        const std::optional<TileType> support = level.supportingTileAt({
+            static_cast<int>(std::lround(at.x)),
+            static_cast<int>(std::lround(at.y)),
+            static_cast<int>(std::lround(at.z)),
+        });
+        if (support && tileTypeIsGround(*support)) {
+            heroes.push_back(hero.motion.target.id);
+        }
+    }
 }
 
 } // namespace sokoban
