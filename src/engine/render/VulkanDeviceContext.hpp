@@ -10,7 +10,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <future>
+#include <memory>
+#include <optional>
+#include <span>
 #include <string_view>
+#include <vector>
 
 namespace sokoban {
 
@@ -24,6 +29,40 @@ struct VulkanQueueFamilyIndices {
     }
 };
 
+// Owns the Vulkan instance and its validation messenger.
+//
+// An instance needs no window, only the names of the instance extensions
+// SDL's surfaces use, and creating one is among the slower single calls of a
+// launch: the loader reads every driver and layer manifest, and a validating
+// build loads the validation layer. The constructor makes no SDL call, so it
+// can run on another thread while the main one starts input and opens the
+// window; startVulkanInstance does that.
+class VulkanInstance {
+public:
+    explicit VulkanInstance(std::span<const char* const> surfaceExtensions);
+    ~VulkanInstance();
+
+    VulkanInstance(const VulkanInstance&) = delete;
+    VulkanInstance& operator=(const VulkanInstance&) = delete;
+
+    [[nodiscard]] VkInstance handle() const { return instance_; }
+
+private:
+    void destroy() noexcept;
+
+    VkInstance instance_ = VK_NULL_HANDLE;
+    VkDebugUtilsMessengerEXT validationMessenger_ = VK_NULL_HANDLE;
+};
+
+// The instance extensions SDL's surfaces need. Main thread only, and only
+// once SDL has loaded the Vulkan loader, which SDL_Vulkan_LoadLibrary or a
+// Vulkan window does: X11 settles its surface type at that point, and names
+// a different extension before it.
+[[nodiscard]] std::vector<const char*> vulkanSurfaceInstanceExtensions();
+// Begins creating the instance on another thread. The same conditions apply,
+// because the extensions are read here, on the calling thread.
+[[nodiscard]] std::future<std::unique_ptr<VulkanInstance>> startVulkanInstance();
+
 // Owns the Vulkan objects whose lifetime defines a logical device context.
 // Resources created from these handles must be destroyed before this object.
 class VulkanDeviceContext {
@@ -31,12 +70,20 @@ public:
     VulkanDeviceContext(
         SDL_Window* window,
         std::size_t requiredTextureDescriptors = 1);
-    // Resolve the exact content requirement after instance/surface creation,
-    // before selecting hardware. CPU asset discovery can run concurrently;
-    // every Vulkan and SDL operation still runs on the calling thread.
+    // For content whose texture count is still being worked out on another
+    // thread. `resolveTextureDescriptorRequirement` blocks until it is
+    // known, and is called only if a candidate device's own limits could
+    // reject the content. A device whose texture heap is as large as the
+    // configured ceiling holds whatever the ceiling admits, so the count
+    // cannot change which device is chosen: selection does not wait for it,
+    // and the owner must call admitTextureDescriptorRequirement once it has
+    // the count. Every Vulkan and SDL operation here still runs on the
+    // calling thread. `instanceStartup`, when valid, is an instance already
+    // being created by startVulkanInstance.
     VulkanDeviceContext(
         SDL_Window* window,
-        const std::function<std::size_t()>& resolveTextureDescriptorRequirement);
+        const std::function<std::size_t()>& resolveTextureDescriptorRequirement,
+        std::future<std::unique_ptr<VulkanInstance>> instanceStartup = {});
     ~VulkanDeviceContext();
 
     VulkanDeviceContext(const VulkanDeviceContext&) = delete;
@@ -60,6 +107,10 @@ public:
     // the value a sampler uses to mean "off", so callers need no branch.
     [[nodiscard]] float maxSamplerAnisotropy() const;
     [[nodiscard]] uint32_t textureDescriptorCapacity() const;
+    // Throws unless the chosen device's texture heap holds `required` content
+    // textures and the reserves. Reads only what construction fixed, so the
+    // thread that learns the count may call it.
+    void admitTextureDescriptorRequirement(std::size_t required) const;
     [[nodiscard]] bool graphicsTimestampsSupported() const;
     [[nodiscard]] float timestampPeriodNanoseconds() const;
     [[nodiscard]] uint32_t graphicsTimestampValidBits() const;
@@ -70,9 +121,10 @@ public:
     void waitIdle() const;
 
 private:
-    void createInstance();
+    void initialize(
+        const std::function<std::size_t()>* resolveTextureDescriptorRequirement,
+        std::future<std::unique_ptr<VulkanInstance>> instanceStartup);
     void createSurface();
-    void createValidationMessenger();
     void pickPhysicalDevice();
     void createDevice();
     void createCommandPool();
@@ -80,15 +132,19 @@ private:
 
     [[nodiscard]] VulkanQueueFamilyIndices findQueueFamilies(
         VkPhysicalDevice device) const;
-    [[nodiscard]] bool isDeviceSuitable(VkPhysicalDevice device) const;
+    [[nodiscard]] bool isDeviceSuitable(VkPhysicalDevice device);
+    // The content requirement to judge a device with these limits by: the
+    // exact one where it is known or the limits make it matter, and
+    // otherwise the smallest valid one.
+    [[nodiscard]] uint32_t textureDescriptorRequirementFor(
+        const VulkanDeviceFeatureSupport& support);
     [[nodiscard]] VulkanDeviceFeatureSupport queryFeatureSupport(
         VkPhysicalDevice device) const;
     [[nodiscard]] VulkanSceneDepthFormatSelection querySceneDepthFormat(
         VkPhysicalDevice device) const;
 
     SDL_Window* window_ = nullptr;
-    VkInstance instance_ = VK_NULL_HANDLE;
-    VkDebugUtilsMessengerEXT validationMessenger_ = VK_NULL_HANDLE;
+    std::unique_ptr<VulkanInstance> instance_;
     VkSurfaceKHR surface_ = VK_NULL_HANDLE;
     VkPhysicalDevice physicalDevice_ = VK_NULL_HANDLE;
     VkPhysicalDeviceProperties physicalDeviceProperties_ {};
@@ -99,7 +155,12 @@ private:
     VkQueue presentQueue_ = VK_NULL_HANDLE;
     VkCommandPool commandPool_ = VK_NULL_HANDLE;
     VulkanFeatureTier featureTier_ {};
-    uint32_t requiredTextureDescriptors_ = 1;
+    // Unset while device selection has not needed the exact count.
+    std::optional<uint32_t> requiredTextureDescriptors_;
+    // Valid during construction only.
+    const std::function<std::size_t()>* resolveTextureDescriptorRequirement_ =
+        nullptr;
+    std::int64_t textureRequirementWaitMicroseconds_ = 0;
     uint32_t textureDescriptorCapacity_ = 0;
     bool wideLinesSupported_ = false;
     uint32_t graphicsTimestampValidBits_ = 0;

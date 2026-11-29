@@ -14,6 +14,8 @@
 
 namespace sokoban {
 
+class HeroFootfalls;
+
 // Presentation-only state sampled from immutable action transactions. It owns
 // interpolation, animation clocks, facing, and world animation time, but never
 // mutates authoritative gameplay state.
@@ -95,6 +97,13 @@ public:
     {
         animationCatalog_ = catalog;
     }
+    // Where and when each hero's walk puts a foot down, for the dust of its
+    // footsteps. Without them, or without the catalog that says how fast a
+    // clip is played, walking raises none.
+    void setHeroFootfalls(const HeroFootfalls* footfalls)
+    {
+        heroFootfalls_ = footfalls;
+    }
     void resetEntities(const GameState& state);
     void advanceClocks(float dt, bool reversed);
     void updateCameraPitch(
@@ -168,18 +177,21 @@ public:
         const std::vector<plans::PlannedAction::PortalCue>& portals,
         float mechanicalDurationSeconds,
         float activationStepSeconds = config::stepDurationSeconds) const;
-    // The action's physical moments, read off its motion timeline: a stone
-    // shoved off its spot by a hero, and a unit that dropped coming down on
-    // ground. A platform's riders are carried, not dropped, and get none.
+    // The action's physical moments, read off its timeline: a stone shoved
+    // off its spot by a hero, a unit that dropped coming down on ground, and
+    // each foot a walking hero puts down. A platform's riders are carried,
+    // not dropped, and get none. Call it once the action has begun: a foot
+    // comes down ahead of its hero as beginAction has it facing.
     [[nodiscard]] std::vector<GameplayFeedbackCue> buildActionFeedbackCues(
         const Level& level,
         const GameplaySession::Action& action) const;
-    // A hero walked into something that will not move. The session reports
-    // that on every frame a direction is held, so this decides which reports
-    // the hero shows: a press always, a held direction only once after the
-    // hero last moved, so that walking into a wall bumps it and standing
-    // against it does not. A report that arrives while the hero is still
-    // walking waits for it to stop.
+    // A hero walked into something that will not move, and shoves at it: the
+    // push animation, turned to face it, with a lean toward it and back. The
+    // session reports a blocked step on every frame a direction is held, so
+    // this decides which reports the hero shows: a press always, a held
+    // direction only once after the hero last moved, so that walking into a
+    // wall bumps it and standing against it does not. A report that arrives
+    // while the hero is still walking waits for it to stop.
     void noteBlockedStep(
         const GameState& state,
         EntityId controller,
@@ -191,6 +203,11 @@ public:
         const Level& level, const GameState& state);
     // How far a bumping hero is from its cell, along the ground.
     [[nodiscard]] Vec2 stepBumpOffset(EntityId playerId) const;
+    // How far a hero is turned from its own facing toward what it shoves at.
+    // A blocked step is no move, so the rules leave the hero facing as it
+    // was, and whatever it carries with it: the turn is drawn on the hero
+    // alone, for as long as the shove, and then unwinds.
+    [[nodiscard]] float stepBumpFacingOffsetRadians(EntityId playerId) const;
     // `worldState` is the session's current state, used to create and remove
     // visuals. Deliberately not taken from `action.before`: see the definition.
     void beginAction(
@@ -255,6 +272,15 @@ private:
         EntityId playerId = invalidEntityId;
         MoveDirection direction = MoveDirection::Up;
         float ageSeconds = 0.0f;
+        // Something stood in the way to shove at. A hero that leans out past
+        // the edge of the board only leans.
+        bool pushes = false;
+        // The push clip's own clock when the shove began, so that the clip
+        // goes on from where the last push left it.
+        float pushClipStartSeconds = 0.0f;
+        // Quarter turns from the hero's facing round to the obstacle, the
+        // short way: -1 to 2.
+        int turnsToObstacle = 0;
     };
 
     struct BlockedStepReport {
@@ -262,6 +288,11 @@ private:
         MoveDirection direction = MoveDirection::Up;
     };
 
+    // Shows each shoving hero its push animation, or stands it down once
+    // the shove is over.
+    void applyStepBumpAnimations();
+    // Ends a hero's bump before its time.
+    void endStepBump(EntityId playerId);
     static void setImmediatePosition(EntityVisual& visual, Vec3 target);
     [[nodiscard]] EntityVisual* findMotionVisual(EntityTarget target);
     [[nodiscard]] AnimatedActorVisual* findAnimatedVisual(EntityTarget target);
@@ -294,6 +325,7 @@ private:
     std::size_t rockScratchCount_ = 0;
     std::uint8_t nextRockScratchPattern_ = 0;
     const AnimationCatalog* animationCatalog_ = nullptr;
+    const HeroFootfalls* heroFootfalls_ = nullptr;
     // Where a reversed action's timeline is sampled from. The only piece of
     // per-action state the presentation keeps; three sibling members were
     // written on every action and never read once, so they are gone.

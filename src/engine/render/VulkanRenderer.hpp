@@ -128,6 +128,10 @@ public:
     // textureCatalogStartup lets the caller begin texture discovery before
     // the renderer exists; it must describe this assetRoot and a manifest
     // equal to `manifest`. Left empty, the renderer starts discovery itself.
+    //
+    // instanceStartup is a Vulkan instance the caller began creating with
+    // startVulkanInstance, so that it overlaps window start-up. Left empty,
+    // the renderer creates one.
     VulkanRenderer(
         SDL_Window* window,
         std::filesystem::path assetRoot,
@@ -143,7 +147,8 @@ public:
         bool recorderScratchReuseEnabled = true,
         bool showFailureDialogs = true,
         bool waterCellCacheEnabled = true,
-        std::future<RuntimeTextureCatalog> textureCatalogStartup = {});
+        std::future<RuntimeTextureCatalog> textureCatalogStartup = {},
+        std::future<std::unique_ptr<VulkanInstance>> instanceStartup = {});
     ~VulkanRenderer();
 
     VulkanRenderer(const VulkanRenderer&) = delete;
@@ -433,6 +438,12 @@ private:
     void shutdownDebugUi();
     void registerGameViewportTexture(RenderResourceSet& resources);
     void releaseGameViewportTexture(RenderResourceSet& resources);
+    // Takes the catalog from the task discovering it, waiting if it has not
+    // finished, and returns its texture count. Construction calls this from
+    // one thread at a time: from device selection, when a GPU's limits make
+    // the count matter, and from the startup task that builds model
+    // resources, which begins only after the device exists.
+    std::size_t joinTextureCatalog();
     void logRenderConfiguration() const;
     void reportFatalFailure(VulkanFailure failure) noexcept;
     [[nodiscard]] VkSampleCountFlagBits sampleCountForMode(AntiAliasingMode mode) const;

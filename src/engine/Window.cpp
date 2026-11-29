@@ -2,9 +2,12 @@
 #include "engine/Log.hpp"
 
 #include <SDL3/SDL.h>
+#include <SDL3/SDL_vulkan.h>
 
 #include <chrono>
 #include <stdexcept>
+#include <string>
+#include <utility>
 
 namespace sokoban {
 namespace {
@@ -19,19 +22,57 @@ void syncWindow(SDL_Window* window, const char* operation)
 
 } // namespace
 
-Window::Window(const std::string& title, int width, int height)
+Window::Window(
+    const std::string& title,
+    int width,
+    int height,
+    const std::function<void()>& videoReady)
 {
-    const auto started = std::chrono::steady_clock::now();
+    using Clock = std::chrono::steady_clock;
+    const Clock::time_point started = Clock::now();
 #if !SOKOBAN_ENABLE_DEBUG_UI
     // The native field draws preedit while SDL and the OS keep ownership of
     // candidate selection. Developer builds also host ImGui text fields and
     // use the OS composition display.
     SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "composition");
 #endif
-    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
+    // Video and gamepads start apart. The log can then tell which of them a
+    // slow start belongs to, and work that needs only video begins between
+    // the two instead of after both.
+    if (!SDL_Init(SDL_INIT_VIDEO)) {
         throw std::runtime_error(std::string("SDL_Init failed: ") + SDL_GetError());
     }
-    const auto initialized = std::chrono::steady_clock::now();
+    // A constructor that throws gets no destructor, so from here each
+    // failure shuts SDL down itself, after reading the error it will clear.
+    const auto failure = [](const char* operation) {
+        std::string message =
+            std::string(operation) + " failed: " + SDL_GetError();
+        SDL_Quit();
+        return std::runtime_error(std::move(message));
+    };
+    const Clock::time_point videoInitialized = Clock::now();
+
+    // The window below would load the Vulkan loader anyway. Loading it first
+    // lets videoReady ask SDL which instance extensions its surfaces need,
+    // which SDL answers correctly only once the loader is in.
+    if (!SDL_Vulkan_LoadLibrary(nullptr)) {
+        throw failure("SDL_Vulkan_LoadLibrary");
+    }
+    const Clock::time_point loaderLoaded = Clock::now();
+    if (videoReady) {
+        try {
+            videoReady();
+        } catch (...) {
+            SDL_Quit();
+            throw;
+        }
+    }
+    const Clock::time_point videoReadyReturned = Clock::now();
+
+    if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
+        throw failure("SDL_Init");
+    }
+    const Clock::time_point gamepadInitialized = Clock::now();
 
     window_ = SDL_CreateWindow(
         title.c_str(),
@@ -40,20 +81,22 @@ Window::Window(const std::string& title, int width, int height)
         SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
 
     if (!window_) {
-        SDL_Quit();
-        throw std::runtime_error(std::string("SDL_CreateWindow failed: ") + SDL_GetError());
+        throw failure("SDL_CreateWindow");
     }
-    const auto created = std::chrono::steady_clock::now();
+    const Clock::time_point created = Clock::now();
+    const auto microseconds = [](Clock::time_point from, Clock::time_point to) {
+        return std::chrono::duration_cast<std::chrono::microseconds>(
+            to - from).count();
+    };
     log::info(log::Category::Application)
-        << "Window startup phases (us): sdl-init="
-        << std::chrono::duration_cast<std::chrono::microseconds>(
-               initialized - started).count()
-        << " create="
-        << std::chrono::duration_cast<std::chrono::microseconds>(
-               created - initialized).count()
-        << " total="
-        << std::chrono::duration_cast<std::chrono::microseconds>(
-               created - started).count();
+        << "Window startup phases (us): sdl-video="
+        << microseconds(started, videoInitialized)
+        << " vulkan-loader=" << microseconds(videoInitialized, loaderLoaded)
+        << " video-ready=" << microseconds(loaderLoaded, videoReadyReturned)
+        << " sdl-gamepad="
+        << microseconds(videoReadyReturned, gamepadInitialized)
+        << " create=" << microseconds(gamepadInitialized, created)
+        << " total=" << microseconds(started, created);
 }
 
 Window::~Window()
@@ -61,6 +104,8 @@ Window::~Window()
     if (window_) {
         SDL_DestroyWindow(window_);
     }
+    // The constructor's own hold on the loader; the window had another.
+    SDL_Vulkan_UnloadLibrary();
     SDL_Quit();
 }
 

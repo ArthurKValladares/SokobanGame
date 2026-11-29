@@ -8,10 +8,10 @@
 namespace sokoban::config {
 
 // What the world does back when something is done to it: dust where a stone
-// is shoved off its spot and where a unit lands from a drop, and a lean into
-// whatever a hero walks into that will not move. It is drawn and nothing
-// else. No rule reads it, undo does not replay it, and a checkpoint does not
-// carry it.
+// is shoved off its spot, where a unit lands from a drop and under a walking
+// hero's feet, and a shove at whatever a hero walks into that will not move.
+// It is drawn and nothing else. No rule reads it, undo does not replay it,
+// and a checkpoint does not carry it.
 inline constexpr bool actionFeedbackEnabled = true;
 
 // Drawn by tools/make_dust_puffs.py: plain soft puffs in the style of the
@@ -25,7 +25,8 @@ SOKOBAN_TUNING_SECTION(actionFeedbackTuning,
     "Action feedback", "src/engine/ActionFeedbackConfig.hpp", "actionFeedback");
 
 // How far a blocked hero leans toward the obstacle, in tiles, and how long
-// the lean and the way back take together.
+// the lean and the way back take together. The hero shoves at the obstacle
+// for that long too, with the push animation.
 SOKOBAN_TUNABLE_FLOAT(actionFeedbackTuning, actionFeedbackBumpDistance, 0.1f, 0.0f, 0.3f);
 SOKOBAN_TUNABLE_FLOAT(actionFeedbackTuning, actionFeedbackBumpSeconds, 0.22f, 0.05f, 0.6f);
 // The dust is not lit, so its colour is what is seen: the ground's own pale
@@ -37,5 +38,8 @@ SOKOBAN_TUNABLE_FLOAT(actionFeedbackTuning, actionFeedbackDustSize, 1.0f, 0.2f, 
 // How long the longest-lived puff of a landing hangs in the air. The other
 // effects are shorter by fixed shares.
 SOKOBAN_TUNABLE_FLOAT(actionFeedbackTuning, actionFeedbackDustSeconds, 0.6f, 0.1f, 2.0f);
+// Scales the puff under each footstep on top of the size above. Zero leaves
+// walking without dust.
+SOKOBAN_TUNABLE_FLOAT(actionFeedbackTuning, actionFeedbackFootstepSize, 1.0f, 0.0f, 3.0f);
 
 } // namespace sokoban::config

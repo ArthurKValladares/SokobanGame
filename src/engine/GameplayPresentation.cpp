@@ -2,6 +2,7 @@
 
 #include "engine/ActionFeedbackConfig.hpp"
 #include "engine/ElevatorVisuals.hpp"
+#include "engine/Footfalls.hpp"
 #include "engine/PresentationTransactionBuilder.hpp"
 #include "engine/ParticleConfig.hpp"
 #include "engine/RockScratchConfig.hpp"
@@ -13,6 +14,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <optional>
 #include <ranges>
 
@@ -454,6 +456,10 @@ void appendControlTracks(
     }
 }
 
+// How long a hero takes to turn back from what it shoved at: as long as the
+// shove takes to fade into standing, so the two read as one movement.
+constexpr float stepBumpSettleSeconds = config::playerAnimationFadeSeconds;
+
 AnimationUse playerRestAnimation(const GameState::Player& player)
 {
     return player.dead ? AnimationUse::PlayerDeadIdle : AnimationUse::PlayerIdle;
@@ -545,6 +551,21 @@ float robotSignedTravel(
         previousEnd = track->to;
     }
     return travel * config::robotDriveClipSecondsPerTile;
+}
+
+// The way a hero drawn with that many quarter turns faces, along the ground.
+Vec2 facingVector(uint32_t quarterTurns)
+{
+    switch (quarterTurns % 4U) {
+    case 1:
+        return { -1.0f, 0.0f };
+    case 2:
+        return { 0.0f, -1.0f };
+    case 3:
+        return { 1.0f, 0.0f };
+    default:
+        return { 0.0f, 1.0f };
+    }
 }
 
 uint32_t facingQuarterTurns(MoveDirection direction)
@@ -639,8 +660,10 @@ void GameplayPresentation::advanceClocks(float dt, bool reversed)
     for (StepBump& bump : stepBumps_) {
         bump.ageSeconds += recoilStep;
     }
+    applyStepBumpAnimations();
     std::erase_if(stepBumps_, [](const StepBump& bump) {
-        return bump.ageSeconds >= config::actionFeedbackBumpSeconds;
+        return bump.ageSeconds >=
+            config::actionFeedbackBumpSeconds + stepBumpSettleSeconds;
     });
 }
 
@@ -1087,14 +1110,11 @@ std::vector<GameplayFeedbackCue> GameplayPresentation::startDueStepBumps(
     const Vec2 heading { static_cast<float>(offset.x), static_cast<float>(offset.y) };
     for (const std::size_t index : heroes) {
         const EntityId id = players_[index].motion.target.id;
-        std::erase_if(stepBumps_, [id](const StepBump& bump) {
-            return bump.playerId == id;
-        });
-        stepBumps_.push_back({ id, report.direction, 0.0f });
+        endStepBump(id);
 
-        // Dust only where there is something to raise it from and something
-        // to raise it against: a hero that leans out past the end of the
-        // board meets air.
+        // A hero shoves at what is in its way, and raises dust only where
+        // there is something to raise it from as well: one that leans out
+        // past the end of the board meets air, and only leans.
         const GridPosition3 cell = state.players[index].cell;
         const GridPosition3 ahead { cell.x + offset.x, cell.y + offset.y, cell.z };
         const auto support = level.supportingTileAt(cell);
@@ -1105,6 +1125,17 @@ std::vector<GameplayFeedbackCue> GameplayPresentation::startDueStepBumps(
                 std::ranges::any_of(state.players, [&](const auto& other) {
                     return !other.dead && other.cell == ahead;
                 }));
+        // The turn to the obstacle is the short way round, and a half turn
+        // goes the same way every time.
+        const int turns = (static_cast<int>(facingQuarterTurns(report.direction)) -
+            static_cast<int>(players_[index].facingQuarterTurns % 4U) + 5) % 4 - 1;
+        stepBumps_.push_back({
+            .playerId = id,
+            .direction = report.direction,
+            .pushes = met,
+            .pushClipStartSeconds = players_[index].clipTimeFor(AnimationUse::PlayerPush),
+            .turnsToObstacle = met ? turns : 0,
+        });
         if (support && tileTypeIsGround(*support) && met) {
             const Vec3 at = players_[index].motion.renderPosition;
             cues.push_back({
@@ -1115,7 +1146,72 @@ std::vector<GameplayFeedbackCue> GameplayPresentation::startDueStepBumps(
             });
         }
     }
+    applyStepBumpAnimations();
     return cues;
+}
+
+void GameplayPresentation::applyStepBumpAnimations()
+{
+    for (const StepBump& bump : stepBumps_) {
+        if (!bump.pushes) {
+            continue;
+        }
+        const auto visual = std::ranges::find_if(players_, [&](const PlayerVisual& player) {
+            return player.motion.target.id == bump.playerId;
+        });
+        if (visual == players_.end()) {
+            continue;
+        }
+        if (bump.ageSeconds < config::actionFeedbackBumpSeconds) {
+            // Set from the bump's own age on every frame, not left to run:
+            // anything that settles the board in the meantime puts every
+            // hero back at rest, this one included.
+            selectAnimationSample(*visual, AnimationUse::PlayerPush,
+                bump.pushClipStartSeconds + bump.ageSeconds);
+            visual->animationFallbackUse.reset();
+            visual->clipPlaybackRate = 1.0f;
+            visual->animationLoops = true;
+            visual->animationCrossfades = true;
+        } else if (visual->animationUse == AnimationUse::PlayerPush) {
+            setRestAnimation(*visual, AnimationUse::PlayerIdle);
+        }
+    }
+}
+
+void GameplayPresentation::endStepBump(EntityId playerId)
+{
+    const auto bump = std::ranges::find(stepBumps_, playerId, &StepBump::playerId);
+    if (bump == stepBumps_.end()) {
+        return;
+    }
+    const auto visual = std::ranges::find_if(players_, [&](const PlayerVisual& player) {
+        return player.motion.target.id == playerId;
+    });
+    // Whatever ends the shove early finds the hero standing, not pushing: an
+    // action that animates the hero says so itself, and one that only moves
+    // it would otherwise leave it pushing at nothing.
+    if (bump->pushes && visual != players_.end() &&
+        visual->animationUse == AnimationUse::PlayerPush) {
+        setRestAnimation(*visual, AnimationUse::PlayerIdle);
+    }
+    stepBumps_.erase(bump);
+}
+
+float GameplayPresentation::stepBumpFacingOffsetRadians(EntityId playerId) const
+{
+    const auto bump = std::ranges::find(stepBumps_, playerId, &StepBump::playerId);
+    if (bump == stepBumps_.end() || bump->turnsToObstacle == 0) {
+        return 0.0f;
+    }
+    // Round to the obstacle at once, as a hero turns to walk, and back to
+    // where the rules have it facing while the shove fades into standing.
+    const float settling = std::clamp(
+        (bump->ageSeconds - config::actionFeedbackBumpSeconds) / stepBumpSettleSeconds,
+        0.0f,
+        1.0f);
+    const float turned = 1.0f - settling * settling * (3.0f - 2.0f * settling);
+    return static_cast<float>(bump->turnsToObstacle) *
+        (std::numbers::pi_v<float> * 0.5f) * turned;
 }
 
 Vec2 GameplayPresentation::stepBumpOffset(EntityId playerId) const
@@ -1746,14 +1842,22 @@ void GameplayPresentation::beginAction(
         : 0.0f;
     if (action.reversed) {
         // Rewinding takes back whatever the hero was about to show.
-        stepBumps_.clear();
+        while (!stepBumps_.empty()) {
+            endStepBump(stepBumps_.back().playerId);
+        }
         stepBumpArmed_.clear();
         pendingBlockedStep_.reset();
     } else {
         for (std::size_t index = 0; index < action.before.players.size(); ++index) {
             const EntityTarget target = playerTarget(action.before.players[index], index);
-            if (std::ranges::none_of(action.presentation.motions,
+            const bool moves = std::ranges::any_of(action.presentation.motions,
+                [&](const auto& track) { return track.target == target; });
+            // The action has the hero now, and its own animation with it.
+            if (moves || std::ranges::any_of(action.presentation.animations,
                     [&](const auto& track) { return track.target == target; })) {
+                endStepBump(target.id);
+            }
+            if (!moves) {
                 continue;
             }
             // A hero that goes somewhere may bump into what stops it next,
@@ -2244,6 +2348,8 @@ void GameplayPresentation::syncToGameState(const GameState& state)
         setImmediatePosition(
             minecarts_[index], toVec3(state.minecarts[index].cell));
     }
+    // Every hero was just put at rest. One in the middle of a shove is not.
+    applyStepBumpAnimations();
 }
 
 std::vector<GameplaySoundCue> GameplayPresentation::buildActionSoundCues(
@@ -2483,6 +2589,119 @@ std::vector<GameplayFeedbackCue> GameplayPresentation::buildActionFeedbackCues(
                 .strength = weight * std::clamp(0.55f + 0.225f * drop, 0.0f, 1.0f),
                 .triggerSeconds = track.startSeconds + track.durationSeconds,
             });
+        }
+    }
+
+    // Footsteps. A walking clip keeps its phase from one step to the next, so
+    // when a foot comes down is no property of the step: it is wherever the
+    // segment's own clip clock crosses one of the hero's footfalls in that
+    // clip. The pose drawn at that moment is the one with the foot arriving.
+    if (animationCatalog_ == nullptr || heroFootfalls_ == nullptr) {
+        return cues;
+    }
+    for (const ActionAnimationTrack& animation : action.presentation.animations) {
+        if (animation.target.kind != EntityKind::Player) {
+            continue;
+        }
+        // Whose feet: each hero's model sits in its tile in its own way.
+        CharacterType character = level.character();
+        for (std::size_t index = 0; index < action.before.players.size(); ++index) {
+            if (playerTarget(action.before.players[index], index) == animation.target) {
+                character = action.before.players[index].character.value_or(character);
+                break;
+            }
+        }
+        // A foot lands ahead of the hero as the hero is drawn facing, which
+        // is the way it travels unless something else is moving it: a hero
+        // shoved along by another keeps the facing it had. Read after
+        // beginAction has turned the heroes this action turns.
+        const auto walker = std::ranges::find_if(players_, [&](const PlayerVisual& player) {
+            return player.motion.target == animation.target;
+        });
+        for (const ActionAnimationSegment& segment : animation.segments) {
+            if (!segment.loops || !(segment.durationSeconds > epsilon) ||
+                std::ranges::find(footfallAnimationUses(), segment.use) ==
+                    footfallAnimationUses().end()) {
+                continue;
+            }
+            const float speed = animationCatalog_->effectiveSpeed(segment.use);
+            const float clipSeconds = animationCatalog_->clipDuration(
+                animationCatalog_->animation(segment.use));
+            if (!(speed > 0.0f) || !(clipSeconds > 0.0f)) {
+                continue;
+            }
+            // One loop of the clip, on the clock the segment is written in.
+            const float loopSeconds = clipSeconds / speed;
+            // A segment holds this many footfalls of one foot at the most;
+            // counting them keeps a clock too large to step by one loop from
+            // going round for ever.
+            const int loops = static_cast<int>(std::min(
+                std::ceil(segment.durationSeconds / loopSeconds) + 1.0f, 256.0f));
+            for (const Footfall& footfall : heroFootfalls_->of(character, segment.use)) {
+                const float firstLoop = std::ceil(
+                    segment.clipStartSeconds / loopSeconds - footfall.normalizedTime);
+                for (int loop = 0; loop < loops; ++loop) {
+                    const float since =
+                        (firstLoop + static_cast<float>(loop) + footfall.normalizedTime) *
+                            loopSeconds - segment.clipStartSeconds;
+                    if (since >= segment.durationSeconds) {
+                        break;
+                    }
+                    if (since < 0.0f) {
+                        continue;
+                    }
+                    const float at = segment.startSeconds + since;
+                    // Dust only for a foot that lands on ground while its
+                    // hero walks: not in the air over a drop, on a ladder,
+                    // or riding something.
+                    for (const ActionMotionTrack& track : motions) {
+                        if (!(track.target == animation.target) ||
+                            track.durationSeconds <= epsilon || track.arcHeight > 0.0f ||
+                            carried(track)) {
+                            continue;
+                        }
+                        const Vec3 travel = track.to - track.from;
+                        const float along = std::abs(travel.x) + std::abs(travel.y);
+                        const float distance = gridDistance(track.from, track.to);
+                        if (along <= epsilon || travel.z > epsilon) {
+                            continue;
+                        }
+                        const float secondsPerTile = track.durationSeconds / distance;
+                        const float walked = at - track.startSeconds;
+                        if (walked < 0.0f || walked >= along * secondsPerTile) {
+                            continue;
+                        }
+                        const Vec3 position = interpolateGridMotion(
+                            track.from, track.to, walked, secondsPerTile);
+                        if (!onGround(position)) {
+                            continue;
+                        }
+                        const Vec2 heading { travel.x / along, travel.y / along };
+                        const Vec2 forward = walker != players_.end()
+                            ? facingVector(walker->facingQuarterTurns)
+                            : heading;
+                        // The model is authored facing south, where its
+                        // right is east: turned with the hero, its right
+                        // stays a quarter turn round from its forward.
+                        const Vec2 right { forward.y, -forward.x };
+                        const Vec2 foot = footfall.offset;
+                        const float side = foot.x < 0.0f ? -1.0f : 1.0f;
+                        cues.push_back({
+                            .kind = GameplayFeedback::Footstep,
+                            .position = {
+                                position.x + 0.5f + forward.x * foot.y + right.x * foot.x,
+                                position.y + 0.5f + forward.y * foot.y + right.y * foot.x,
+                                position.z },
+                            .direction = heading,
+                            .outward = { right.x * side, right.y * side },
+                            .velocity = { heading.x / secondsPerTile,
+                                heading.y / secondsPerTile },
+                            .triggerSeconds = at,
+                        });
+                        break;
+                    }
+                }
+            }
         }
     }
     return cues;

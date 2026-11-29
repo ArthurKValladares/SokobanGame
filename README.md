@@ -59,9 +59,10 @@ pipeline, and a headless editor model exposed through ImGui developer tools.
 - A board grid that is part of the terrain: on painted ground the borders
   between cells are jagged joints between flagstones, in the ground's own
   colour, instead of ruled lines. The Maker keeps a plain editing grid.
-- Action feedback: dust where a stone is shoved off its spot and where a
-  stone or a hero lands from a drop, and a short lean into whatever will not
-  move when a hero walks into it.
+- Action feedback: dust where a stone is shoved off its spot, where a stone
+  or a hero lands from a drop and at a walking hero's foot as it comes down,
+  timed and placed from each hero's own skeleton, and a shove at whatever
+  will not move when a hero walks into it.
 - Colored point lights attachable to mesh decorations, with per-light local
   offset, intensity, range, and omnidirectional shadows that add to the sun.
 
@@ -490,7 +491,13 @@ animation catalog loading, font and input-prompt preparation, and runtime
 texture discovery; the startup JSON retains these in `AssetPhasesMicroseconds`.
 Validation, the manifest and texture discovery run on workers while the
 window is created, so `content-wait` and `manifest-wait` report how long the
-main thread actually waited for them.
+main thread actually waited for them. The Vulkan instance is created on a
+worker during gamepad start-up and window creation, and device selection
+does not wait for texture discovery on a GPU whose limits exceed the
+texture heap ceiling; `instance` and `texture-requirement-wait` in the
+device line, and `texture-catalog-wait` in the renderer line, report what
+was waited for. `Window startup phases` separates `sdl-video`,
+`vulkan-loader`, `sdl-gamepad` and window creation.
 Discovery reads GLB JSON and compressed-texture metadata without loading mesh
 or mip payloads. The Vulkan startup benchmark separately measures CPU decoding
 and upload through the point where all requested assets are resident. Its

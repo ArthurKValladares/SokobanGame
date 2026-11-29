@@ -4,13 +4,21 @@
 
 #include <SDL3/SDL_video.h>
 
+#include <functional>
 #include <string>
 
 namespace sokoban {
 
 class Window {
 public:
-    Window(const std::string& title, int width, int height);
+    // `videoReady`, when set, runs once SDL's video subsystem and the Vulkan
+    // loader are up, before the slower input start-up and the window itself.
+    // Work it hands to another thread overlaps both.
+    Window(
+        const std::string& title,
+        int width,
+        int height,
+        const std::function<void()>& videoReady = {});
     ~Window();
 
     Window(const Window&) = delete;

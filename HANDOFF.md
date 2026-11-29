@@ -166,24 +166,45 @@ remains release-signoff work in
   Windows or run on a hardware GPU. A fragment of painted ground pays about
   thirty integer hashes unless it is far from every border; that cost was
   not measured, since lavapipe's timings say nothing about a GPU's.
-- Action feedback, 2026-11-27: built and run the same way on top of
-  `4b166317`. All 144 tests passed, the new `action_feedback` among them, and
-  `python_regressions` with the dust sprites' checks. `--require-validation`
-  runs of a new game, and of levels 5 and 7 with MSAA off and at four samples,
-  reported no error, and neither did a run of each of those levels that played
-  five keys. `action_feedback` covers which actions raise a cue and when,
-  which blocked steps a hero shows, and that a cue becomes particles;
-  `asset_requirements` that a level warms the sprites its manifest declares;
-  `command_line` the key script. Nothing checks the look. That was judged in
-  1280 by 720 software captures of a push, of a stone and of a hero landing
-  from a ledge and of a hero walking into a wall, played by `--evidence-moves`
-  on two three-row boards made for it and not kept, where a tile is about 140
-  pixels wide: one still for each moment, two for the push, and never in
-  motion. So the timing is a first guess, and so is how the lean feels under a
-  hand; `ActionFeedbackConfig.hpp` has the tunables for both. No sound was
-  added. Not built on Windows or run on a hardware GPU. Every level keeps four
-  256 by 256 sprites resident for it; a push is six particles, a bump four and
-  a landing six to eleven.
+- Action feedback, 2026-11-28: the dust of pushes and landings and the bump
+  are in `fc18a3b3`; the footsteps and the shove were built and run the same
+  way on top of it. All 145 tests passed, `action_feedback` and `footfalls`
+  among them, and `python_regressions` with the dust sprites' checks.
+  `--require-validation` runs of a new game, and of levels 5 and 7 with MSAA
+  off and at four samples, reported no error, and neither did a run of each of
+  those levels that played five keys. The launch overlap work reached the
+  folder while this was being checked: with it merged in, all 145 tests passed
+  again and the two runs that played keys were repeated without error.
+  `action_feedback` covers which actions raise a cue and when, where a
+  footstep's cue is and which side its dust leaves on, which blocked steps a
+  hero shows and what a shove does to its animation and its drawn facing, and
+  that a cue becomes particles; `footfalls` that every shipped hero has its
+  own footfalls for the three walking clips, read as the game reads them, and
+  that a knight's and a lorekeeper's toes are on the ground at each, where the
+  table says; `asset_requirements` that a level warms the sprites its manifest
+  declares; `command_line` the key script. Nothing checks the look. That was
+  judged in 1280 by 720 software captures played by `--evidence-moves` on
+  boards made for it and not kept, where a tile is 110 to 140 pixels wide:
+  stills of a push, of a stone and of a hero landing from a ledge, and every
+  frame in order of a walk ending at a wall, of a shove at a wall to the
+  hero's side, and of a knight running three tiles each of the four ways. The
+  footsteps were first placed at the hero's middle from a foot called down two
+  frames early; the owner's recording of a knight running away from the camera
+  showed each puff a tenth of a second before the shoe that raised it came out
+  from behind the hero, and faded by then. In the same view the puff now comes
+  out beside that shoe, within a frame of it. One run that drew the puffs over
+  everything, not kept, had the near foot's puff on its shoe on the frame the
+  shoe landed. Running across the view, the puff of the foot nearer the camera
+  shows at the shoe as it lands and the other foot's three or four frames
+  later, from behind the hero; running toward the camera only a trace shows
+  behind the helmet. Only the knight was looked at, and the other eight heroes
+  rest on the test. Frame by frame is not at speed, so the timing of the shove
+  is a first guess, and so is how it feels under a hand;
+  `ActionFeedbackConfig.hpp` has the tunables. A footstep's puff is hard to
+  find at that size on ground in the sun and was sized for a larger display.
+  No sound was added. Not built on Windows or run on a hardware GPU. Every
+  level keeps four 256 by 256 sprites resident for the dust; a push is six
+  particles, a bump four, a landing six to eleven and a footstep one.
 - Heroes pushing heroes, 2026-11-27: built as `headless-tests` on Ubuntu
   24.04 with GCC 13, on top of the uncommitted action feedback work, with
   `-DSDL_X11=OFF -DSDL_UNIX_CONSOLE_BUILD=ON` because that machine lacked
@@ -200,6 +221,23 @@ remains release-signoff work in
   the game open yet. Every recorded solution still replays, but any hero
   with push power can now move any other hero, so screens with several
   heroes may have solutions their recordings do not use.
+- Launch overlap, 2026-11-28: the Vulkan instance created on a worker, the
+  deferred texture requirement and the split window phases were built on
+  Ubuntu 24.04 with GCC 13 and lavapipe as `ci-debug`, warnings as errors,
+  on top of `fc18a3b3` and the uncommitted action feedback and footfall
+  work. All 145 tests passed, as they did on that tree before the change,
+  and seven `--require-validation` launches of a new game exited cleanly.
+  The changed engine files were also compiled, not linked or run, with the
+  `ci-release` flags. Not built on Windows, and the gain there is
+  unmeasured. Linux shows the mechanism and little of the gain: lavapipe
+  creates an instance in about 65 ms and Xvfb opens a window in 27, so
+  there is not much to overlap. In one launch each, device setup took
+  60 ms where it had taken 194: the main thread waited 23 ms for the
+  instance where it had spent 108 creating it, and nothing for the texture
+  count where it had waited 69. The Windows log of 2026-11-24 had 150 to
+  165 ms of instance creation and 336 to 379 ms of texture wait on the
+  launch path. A launch with `--save-directory` writes the phase lines to
+  `log.txt` in that directory.
 - Linux, 2026-11-19: every CI preset was built and run on Ubuntu 24.04 with
   GCC 13, Clang 18 and lavapipe: `ci-debug` with its 240-frame validation
   capture, `ci-release`, `ci-dev-fast`, `headless-tests`, `ci-sanitize` with
@@ -883,19 +921,56 @@ and no access to source or staged content.
   still plays the push.
 - Action feedback is what the world does back when something is done to it:
   dust where a hero shoves or drags a stone off its spot, dust where a stone,
-  a hero or an enemy lands from a drop, and a short lean into whatever a hero
-  walks into that will not move. It is drawn and nothing else. No rule reads
-  it, an action running backward raises none, and neither a checkpoint nor the
-  input log carries it. `GameplayPresentation::buildActionFeedbackCues` reads
-  a started action's motion tracks and returns `GameplayFeedbackCue`s. They
-  ride on the scheduler's in-flight action beside its sound cues, come back
-  from `GameplaySession::takeReadyFeedback` when the action's clock reaches
-  them, leave `GameplayLoop::update` in `UpdateResult::feedback`, and
+  a hero or an enemy lands from a drop, a little dust under a walking hero's
+  feet, and a shove at whatever a hero walks into that will not move. It is
+  drawn and nothing else. No rule reads it, an action running backward raises
+  none, and neither a checkpoint nor the input log carries it.
+  `GameplayPresentation::buildActionFeedbackCues` reads a started action's
+  motion and animation tracks and returns `GameplayFeedbackCue`s. They ride on
+  the scheduler's in-flight action beside its sound cues, come back from
+  `GameplaySession::takeReadyFeedback` when the action's clock reaches them,
+  leave `GameplayLoop::update` in `UpdateResult::feedback`, and
   `ActionFeedbackEffects` turns each into particles. A push raises dust once,
   where the stone sets off, and only from ground. A landing raises it only on
   ground: not for a unit that sinks in water or falls off the board, that
   climbed down a ladder, or that an elevator or a minecart carried down. Its
   strength grows with the unit's weight and the height of the drop.
+- A footstep's dust leaves the ground when the foot touches it and where it
+  touches, and only the animation and the model know either. The clip's
+  length, the catalog's speeds and the phase a walk carries over from one step
+  to the next all move the moment. The place is under the hero, and how far
+  ahead of its tile's middle depends on how each hero's model is fitted into
+  its tile: nothing for the knight, an eighth of a tile for the lorekeeper. So
+  footfalls are read off the bones and nothing about them is stored in the
+  assets. `findFootfalls` in `Footfalls.hpp` finds, for one skeleton and one
+  clip, the moment each foot bone comes back down after swinging clear, to
+  within a twentieth of its swing of the lowest it goes, and where it is then;
+  `loadHeroFootfalls` does that for every hero's model and the clips of
+  `player.move`, `player.push` and `player.pull`, and scales the places as the
+  manifest scales the hero. `Application` runs it on another thread at
+  startup, so that no frame waits on a model file, and again when the
+  animation editor binds a walking use to another clip; until the first read
+  is in, a second or so, walking raises no dust. `buildActionFeedbackCues`
+  puts a cue wherever a walking segment's own clip clock crosses one of that
+  hero's footfalls while it walks on ground: not in the air over a drop, on a
+  ladder, thrown or carried. `GameplayLoop` calls it after `beginAction`,
+  because the foot is placed as the hero is drawn facing, which is not always
+  the way it travels. A cue is taken on the first frame after its moment, by
+  which time a running hero has moved on, so a footstep's cue carries the
+  hero's velocity and `takeReadyFeedback` moves it on by however late it is
+  handed over: the puff is first drawn where the foot is drawn on that frame.
+  The cue also names the foot's outer side, `outward`, and
+  `ActionFeedbackEffects` raises the puff at that edge of the shoe: raised at
+  the bone it is inside the shoe, and unseen until the hero has left it
+  behind. A running hero covers a fifteenth of a tile a frame, so all four
+  matter. A moment two frames early, a place at the tile's middle, a cue not
+  moved on or a puff inside the shoe each leave the dust visibly behind the
+  step. What nothing helps is that the dust stays where it rose while the
+  hero runs on, and that a foot comes down under the hero: walking away from
+  the camera the puff comes out from behind the hero beside the foot that
+  kicks up, and walking toward the camera the hero hides nearly all of it. A
+  presentation without a catalog or without `HeroFootfalls` walks without
+  dust.
 - A step that cannot be taken at all is the planner's `Impossible`, fresh or
   remembered, and `GameplaySession::takeBlockedSteps` returns those since it
   was last asked, one for each controller and direction. A step refused
@@ -903,11 +978,21 @@ and no access to source or staged content.
   on every frame, so `GameplayPresentation::noteBlockedStep` picks the reports
   a hero shows: a press always, a held direction only if the hero has moved
   since its last bump, which is what makes walking into a wall bump it once
-  and standing against it not at all. The lean waits until the heroes
-  concerned have stopped, and moves only what is drawn: `stepBumpOffset`,
-  which `RenderFrameBuilder` adds to the hero's tile position. Its puff of
-  dust needs ground under the hero and something on the board in the way, so
-  leaning out over the board's edge raises none.
+  and standing against it not at all. The bump waits until the heroes
+  concerned have stopped. Then the hero shoves: the push animation for
+  `actionFeedbackBumpSeconds`, a lean toward the obstacle and back
+  (`stepBumpOffset`), and a turn to face it (`stepBumpFacingOffsetRadians`),
+  which unwinds while the push fades back into standing. All three are added
+  to the hero's own tile in `RenderFrameBuilder` and to nothing else. A
+  blocked step is no move, so the state's `facing` and the visual's
+  `facingQuarterTurns` stay as they were: what a hero carries turns with
+  those, and `carrierFacingOffset` draws the difference between them on its
+  riders. Do not make the turn stick by writing either. Any action that moves
+  or animates the hero ends its bump at once (`endStepBump`), and
+  `syncToGameState`, which puts every hero at rest, puts a shoving one back
+  into its push. The puff of dust needs ground under the hero and something on
+  the board in the way; with nothing in the way, as past the board's edge, the
+  hero only leans.
 - The dust is ordinary particles: unlit, tinted by `actionFeedbackDustColor`,
   depth-tested and never on top. Its four sprites, `DustPuff01` to
   `DustPuff04`, are drawn by `tools/make_dust_puffs.py`, and the
@@ -1536,14 +1621,44 @@ worker logs its own phase; `content-wait` and `manifest-wait` are how long
 the main thread stood still for them, which is the part that costs launch
 time. Texture discovery reads the worker's manifest and `assetManifest_` is
 a copy of it, so nothing may change the manifest between that copy and
-renderer construction. Join discovery before physical-device selection,
-preserving the exact descriptor requirement and stable texture identities.
-A renderer that is not handed a discovery future starts its own, as the
-tests do. SDL and Vulkan initialization still run on the main thread.
-Window, instance, application first-frame and UI subphase logs distinguish
-driver waits from asset work. Compare binaries under the same complete
-executable path: vendor Vulkan layers can behave differently for renamed
-diagnostic executables.
+renderer construction.
+
+Device selection waits for discovery only when it has to. The texture heap
+is sized from the device's limits and the configured ceiling, never from
+the content; the content's texture count only decides whether a device is
+admitted. A device whose heap reaches the ceiling holds whatever the
+ceiling admits, so the count cannot change which such device is chosen.
+`VulkanDeviceContext` therefore asks for the count, and blocks on it, only
+for a device whose own limits bound the heap, and otherwise logs
+`texture-requirement-wait=0 (deferred)`. The renderer's startup task joins
+discovery just before model resources, the first thing to need the
+catalog, and calls `admitTextureDescriptorRequirement` there.
+`texture-catalog-wait` in the renderer's phase line is how long that task
+waited; it costs launch time only if it outlasts the swapchain and
+pipelines being built beside it. Content too large for the ceiling itself
+fits no device, and now fails at that admission with an error naming the
+counts instead of as unsupported hardware. Texture identities are
+unaffected: they come from the catalog, which model resources still
+receive whole. A renderer that is not handed a discovery future starts its
+own, as the tests do.
+
+The Vulkan instance is created on a worker (`startVulkanInstance`). `Window`
+runs its `videoReady` callback as soon as SDL video and the Vulkan loader
+are up, and the application starts the instance from it, so creation
+overlaps gamepad start-up and window creation; `instance=` in the device
+phase line is what the main thread still waited for it. The task is handed
+the surface extension names and makes no SDL call. Read those names only
+after SDL has loaded the loader: X11 settles on its Xlib or XCB surface at
+that point and names a different extension before it. Everything else in
+SDL and Vulkan initialization stays on the main thread, and gamepad
+start-up has to: on Windows it initializes COM on the calling thread for
+DirectInput and Windows.Gaming.Input, and uses those objects from the main
+thread afterwards. `Window startup phases` reports `sdl-video`,
+`vulkan-loader`, `sdl-gamepad` and `create` separately. Window, instance,
+application first-frame and UI subphase logs distinguish driver waits from
+asset work. Compare binaries under the same complete executable path:
+vendor Vulkan layers can behave differently for renamed diagnostic
+executables.
 
 Asset requests have three priorities. `Visible` is what a frame draws, and
 `drawFrame` asks for its own exact set every frame. `Upcoming`

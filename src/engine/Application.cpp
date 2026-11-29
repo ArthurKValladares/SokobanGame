@@ -306,7 +306,11 @@ Application::Application(ApplicationOptions options)
     , manifestStartup_(startManifestLoad(contentRootStartup_))
     , textureCatalogStartup_(
           startTextureCatalog(contentRootStartup_, manifestStartup_))
-    , window_("Sokoban 3D", config::windowWidth, config::windowHeight)
+    , window_("Sokoban 3D", config::windowWidth, config::windowHeight,
+          // Creating the Vulkan instance needs video and nothing else, and
+          // is as slow as the gamepad start-up and window creation that
+          // follow, so it runs on another thread beside them.
+          [this] { vulkanInstanceStartup_ = startVulkanInstance(); })
     , startupWindowConfigured_(
           configureStartupWindow(window_, playerProfile_, options.smokeFrames != 0))
     , assetRoot_(
@@ -353,7 +357,8 @@ Application::Application(ApplicationOptions options)
           options.recorderScratchReuseEnabled,
           options.showFailureDialogs,
           options.waterCellCacheEnabled,
-          std::move(textureCatalogStartup_))
+          std::move(textureCatalogStartup_),
+          std::move(vulkanInstanceStartup_))
     , ui_(uiFont_)
     , audioSystem_(audioStartup_.get())
     , mirrorSwapParticleEffect_(
@@ -449,6 +454,8 @@ Application::Application(ApplicationOptions options)
     presentationSettings_.normalize();
     presentation_.setAnimationCatalog(&animationCatalog_);
     screenPreviewPresentation_.setAnimationCatalog(&animationCatalog_);
+    presentation_.setHeroFootfalls(&heroFootfalls_);
+    startHeroFootfalls();
     checkStartupClose(window_);
     // The title needs no world assets. Speculative work starts after the first
     // draw, using the saved screen or the nearby selectable puzzles only.
@@ -1053,6 +1060,56 @@ void Application::configurePlaytest(GameplaySession& session, GameplayPresentati
     session.setStepDurationSeconds(gameplaySession_.stepDurationSeconds());
     session.setStepRates(gameplaySession_.stepRates());
     presentation.setAnimationCatalog(&animationCatalog_);
+    presentation.setHeroFootfalls(&heroFootfalls_);
+}
+
+std::vector<RenderAnimation> Application::walkingClips() const
+{
+    std::vector<RenderAnimation> clips;
+    for (const AnimationUse use : footfallAnimationUses()) {
+        clips.push_back(animationCatalog_.animation(use));
+    }
+    return clips;
+}
+
+void Application::startHeroFootfalls()
+{
+    heroFootfallClips_ = walkingClips();
+    // The manifest and the catalog are read here, on this thread. The task
+    // only opens the files they name.
+    try {
+        heroFootfallsLoading_ = std::async(std::launch::async,
+            [sources = heroFootfallSources(assetManifest_, animationCatalog_, assetRoot_)] {
+                return loadHeroFootfalls(sources);
+            });
+    } catch (const std::exception& error) {
+        // Dust is something the game can do without.
+        heroFootfalls_ = {};
+        log::warning(log::Category::Application)
+            << "Footsteps raise no dust: " << error.what();
+    }
+}
+
+void Application::pollHeroFootfalls()
+{
+    if (heroFootfallsLoading_.valid()) {
+        if (heroFootfallsLoading_.wait_for(std::chrono::seconds(0)) !=
+            std::future_status::ready) {
+            return;
+        }
+        try {
+            heroFootfalls_ = heroFootfallsLoading_.get();
+        } catch (const std::exception& error) {
+            // Dust is something the game can do without.
+            heroFootfalls_ = {};
+            log::warning(log::Category::Application)
+                << "Footsteps raise no dust: " << error.what();
+        }
+    }
+    // Not while a read is still out: starting another would wait for it.
+    if (walkingClips() != heroFootfallClips_) {
+        startHeroFootfalls();
+    }
 }
 
 void Application::ensureLevelAssets(const Level& level)
@@ -1758,6 +1815,7 @@ void Application::update(
     const VulkanRenderer::PreparedFrame* previousRenderFrame)
 {
     screenPreviewActive_ = false;
+    pollHeroFootfalls();
     if (maker_.playing()) {
         updateMakerPlaytest(dt, input);
         return;

@@ -111,6 +111,20 @@ struct VulkanSceneDepthFormatSelection {
     uint32_t importedReserve,
     uint32_t configuredCeiling,
     uint32_t otherCombinedImageSamplers);
+// The same decision for a heap whose size is already known: content needs
+// its own descriptors and both reserves.
+[[nodiscard]] VulkanTextureHeapCapacity admitVulkanTextureHeapRequirement(
+    uint32_t available,
+    uint32_t required,
+    uint32_t editorReserve,
+    uint32_t importedReserve);
+// Whether judging a device needs the content's exact texture count. A heap
+// as large as the configured ceiling is not bounded by the device at all:
+// content the ceiling admits fits every such device and content it rejects
+// fits none, so the count cannot change which of them is chosen. Selection
+// can go ahead without it and admit the content once it is known.
+[[nodiscard]] bool vulkanTextureHeapNeedsExactRequirement(
+    const VulkanTextureHeapCapacity& capacity, uint32_t configuredCeiling);
 [[nodiscard]] std::string vulkanTextureHeapCapacityFailureMessage(
     const VulkanTextureHeapCapacity& capacity);
 [[nodiscard]] VulkanSceneDepthFormatSelection chooseVulkanSceneDepthFormat(

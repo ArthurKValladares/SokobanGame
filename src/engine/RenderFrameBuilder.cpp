@@ -1651,8 +1651,11 @@ void appendGameplayEntities(
                 visual.motion.renderPosition,
                 input.presentation.worldAnimationTimeSeconds());
         }
-        // A hero that walked into something leans toward it for a moment.
+        // A hero that walked into something turns to it and leans toward it
+        // for a moment.
         const Vec2 bump = input.presentation.stepBumpOffset(visual.motion.target.id);
+        const float bumpTurn =
+            input.presentation.stepBumpFacingOffsetRadians(visual.motion.target.id);
         RenderFrameData::Tile playerTile {
             .cell = state.players[playerIndex].cell,
             .position = {
@@ -1684,11 +1687,11 @@ void appendGameplayEntities(
             // The presentation already faces the hero where a rotator is
             // turning it; unwind that until the action has played out.
             .modelRotationQuarterTurns = visual.facingQuarterTurns,
-            .modelRotationOffsetRadians =
-                carrier ? carrierFacingOffset(input, *carrier, turnProgress)
+            .modelRotationOffsetRadians = bumpTurn +
+                (carrier ? carrierFacingOffset(input, *carrier, turnProgress)
                     : -static_cast<float>(quarterTurnDeltaAt(
                           state.players, input.projectedState.players, playerIndex)) *
-                          quarterTurnRadians * (1.0f - turnProgress),
+                          quarterTurnRadians * (1.0f - turnProgress)),
         };
         applyTileScale(
             playerTile,

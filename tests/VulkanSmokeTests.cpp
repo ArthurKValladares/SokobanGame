@@ -9,6 +9,7 @@
 #include "engine/RenderFrameBuilder.hpp"
 #include "engine/TileThumbnailBake.hpp"
 #include "engine/render/RenderAssetRequirements.hpp"
+#include "engine/render/RendererConfig.hpp"
 #include "engine/render/FrameRetirementQueue.hpp"
 #include "engine/render/RuntimeTextureCatalog.hpp"
 #include "engine/render/VulkanDeviceContext.hpp"
@@ -34,6 +35,7 @@
 #include <cstddef>
 #include <exception>
 #include <filesystem>
+#include <functional>
 #include <iostream>
 #include <limits>
 #include <memory>
@@ -2615,6 +2617,59 @@ void exerciseAnimatedSkyClouds()
               << "; disabled, top-down and opaque geometry remain intact\n";
 }
 
+// A launch begins the instance on another thread before its window exists,
+// and gives device selection a way to wait for the content's texture count
+// in place of the count.
+void exerciseOverlappedDeviceStartup(SDL_Window* window)
+{
+    int resolutions = 0;
+    const std::function<std::size_t()> resolveContentTextures =
+        [&resolutions] {
+            ++resolutions;
+            return std::size_t { 3 };
+        };
+    sokoban::VulkanDeviceContext deviceContext(
+        window, resolveContentTextures, sokoban::startVulkanInstance());
+    if (!deviceContext.instance() || !deviceContext.device()) {
+        throw std::runtime_error(
+            "A device context did not adopt the instance started for it");
+    }
+    // Only a device whose own limits bound the heap is judged by the count;
+    // whichever was chosen here, it must have been asked at most once.
+    const uint32_t capacity = deviceContext.textureDescriptorCapacity();
+    const int expectedResolutions =
+        capacity < sokoban::config::textureDescriptorCapacityCeiling ? 1 : 0;
+    if (resolutions != expectedResolutions) {
+        throw std::runtime_error(
+            "Device selection resolved the content texture count " +
+            std::to_string(resolutions) + " times with a heap of " +
+            std::to_string(capacity));
+    }
+
+    const std::size_t reserves =
+        sokoban::config::editorTextureDescriptorReserve +
+        sokoban::config::importedTextureDescriptorReserve;
+    deviceContext.admitTextureDescriptorRequirement(3);
+    deviceContext.admitTextureDescriptorRequirement(0);
+    deviceContext.admitTextureDescriptorRequirement(capacity - reserves);
+    bool rejected = false;
+    try {
+        deviceContext.admitTextureDescriptorRequirement(
+            capacity - reserves + 1);
+    } catch (const std::runtime_error& error) {
+        rejected = std::string_view(error.what()).find(
+            "content descriptors") != std::string_view::npos;
+    }
+    if (!rejected) {
+        throw std::runtime_error(
+            "Content one texture too large for the heap was admitted late");
+    }
+    submitNoOp(deviceContext);
+    std::cout << "Overlapped device startup: instance adopted, texture count "
+              << (resolutions == 0 ? "deferred" : "resolved during selection")
+              << ", heap " << capacity << '\n';
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -2670,6 +2725,9 @@ int main(int argc, char** argv)
                 << " requested_animations=" << metrics.requestedAnimations
                 << '\n';
             return 0;
+        }
+        if (argc == 1) {
+            exerciseOverlappedDeviceStartup(window.get());
         }
         sokoban::VulkanDeviceContext deviceContext(window.get());
         if (argc == 2 &&

@@ -6,6 +6,7 @@
 #include "engine/AssetManifest.hpp"
 #include "engine/AudioSystem.hpp"
 #include "engine/ActionFeedbackEffects.hpp"
+#include "engine/Footfalls.hpp"
 #include "engine/MirrorParticleEffect.hpp"
 #include "engine/ParticleSystem.hpp"
 #include "engine/TurretParticleEffect.hpp"
@@ -121,6 +122,9 @@ private:
     void appendEvidenceEffects(RenderFrameData& frame);
     void loadCurrentScreen();
     void openTitleScreen();
+    [[nodiscard]] std::vector<RenderAnimation> walkingClips() const;
+    void startHeroFootfalls();
+    void pollHeroFootfalls();
     [[nodiscard]] std::vector<SaveSlotInfo> saveSlotInfos() const;
     [[nodiscard]] bool switchSaveSlot(int slot);
     void deleteSaveSlot(int slot);
@@ -298,6 +302,11 @@ private:
     std::shared_future<std::filesystem::path> contentRootStartup_;
     std::shared_future<std::shared_ptr<const AssetManifest>> manifestStartup_;
     std::future<RuntimeTextureCatalog> textureCatalogStartup_;
+    // Begun from inside window_'s construction, as soon as video is up, and
+    // handed to renderer_. Declared before the window so that it exists by
+    // then; the task makes no SDL call, so it does not matter that an
+    // abandoned launch joins it after the window has shut SDL down.
+    std::future<std::unique_ptr<VulkanInstance>> vulkanInstanceStartup_;
     Window window_;
     // Initialization barrier: applies the profile's window mode before the
     // renderer member constructs its first swapchain.
@@ -323,6 +332,15 @@ private:
     ParticleEffectDefinition witchSwapParticleEffect_;
     ParticleEffectDefinition crystalChangeParticleEffect_;
     ActionFeedbackEffects actionFeedbackEffects_;
+    // Every hero's footfalls, read off the skeletons on another thread so
+    // that no frame waits on a model file. Walking raises no dust until the
+    // first read is in, a second or so after startup, and when the animation
+    // editor binds a walking use to another clip they are read again. The
+    // presentations hold the address of the member, whose contents change
+    // only between frames.
+    HeroFootfalls heroFootfalls_;
+    std::future<HeroFootfalls> heroFootfallsLoading_;
+    std::vector<RenderAnimation> heroFootfallClips_;
     TurretParticleEffects turretParticleEffects_;
     TurretFlameSystem turretFlames_;
     Level level_;

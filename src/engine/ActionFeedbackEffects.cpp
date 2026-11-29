@@ -13,6 +13,14 @@ namespace {
 // How far above the ground a puff starts. A billboard leans back with the
 // camera, and one that starts on the ground has its lower edge under it.
 constexpr float dustLift = 0.1f;
+// A footstep's puff is small and has to sit at the foot: lifted as far as
+// the others, it would hang over the heel from above and behind it.
+constexpr float footstepLift = 0.06f;
+// A shoe is drawn round the bone a footstep is measured at. A puff raised
+// at the bone is inside the shoe, and is not seen until the hero has run on
+// and left it behind, which looks like dust raised late. It comes out from
+// under the shoe's outer edge instead, about this far from the bone.
+constexpr float footstepSoleEdge = 0.05f;
 
 // The box of velocities whose speed along `heading` lies in `along`, to its
 // right in `across`, and upward in `up`. The heading is one of the four grid
@@ -64,23 +72,28 @@ void ActionFeedbackEffects::puff(
     Vec2 initialSize,
     Vec2 finalSize,
     float lifetimeShare,
-    float opacityShare) const
+    float opacityShare,
+    float spawnRadius,
+    float paled) const
 {
     const float size = config::actionFeedbackDustSize;
     const float seconds = config::actionFeedbackDustSeconds * lifetimeShare;
+    const auto pale = [&](float channel) {
+        return channel + (1.0f - channel) * std::clamp(paled, 0.0f, 1.0f);
+    };
     particles.emit(origin, {
         .textures = textures_,
         .color = {
-            config::actionFeedbackDustColor.x,
-            config::actionFeedbackDustColor.y,
-            config::actionFeedbackDustColor.z,
+            pale(config::actionFeedbackDustColor.x),
+            pale(config::actionFeedbackDustColor.y),
+            pale(config::actionFeedbackDustColor.z),
             std::clamp(config::actionFeedbackDustOpacity * opacityShare, 0.0f, 1.0f),
         },
         .particleCount = count,
         .lifetimeSeconds = { seconds * 0.65f, seconds },
         .initialSize = { initialSize.x * size, initialSize.y * size },
         .finalSize = { finalSize.x * size, finalSize.y * size },
-        .spawnRadius = 0.05f,
+        .spawnRadius = spawnRadius,
         .minimumVelocity = minimumVelocity,
         .maximumVelocity = maximumVelocity,
         .minimumAngularVelocity = -1.2f,
@@ -165,6 +178,27 @@ void ActionFeedbackEffects::emit(
                 { 0.1f, 0.15f }, { 0.22f, 0.3f }, 0.6f, 0.8f);
         }
         break;
+    case GameplayFeedback::Footstep: {
+        // One small puff where the foot came down, low to the ground and
+        // staying nearly where it rose: the foot is what moves on. It is
+        // there to be noticed once and then not again. A puff this small in
+        // the dust's own colour is lost against ground in the sun, so it is
+        // paler than the rest.
+        const float grown = config::actionFeedbackFootstepSize;
+        if (!(grown > 0.0f)) {
+            break;
+        }
+        const VelocityBox box = velocityBox(heading, { -0.12f, 0.04f },
+            { -0.06f, 0.06f }, { 0.08f, 0.2f });
+        puff(particles,
+            { cue.position.x + cue.outward.x * footstepSoleEdge,
+                cue.position.y + cue.outward.y * footstepSoleEdge,
+                cue.position.z + footstepLift },
+            1, box.minimum, box.maximum,
+            { 0.11f * grown, 0.15f * grown }, { 0.24f * grown, 0.32f * grown },
+            0.6f, 0.9f, 0.015f, 0.5f);
+        break;
+    }
     }
 }
 

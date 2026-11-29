@@ -297,7 +297,8 @@ VulkanRenderer::VulkanRenderer(
     bool recorderScratchReuseEnabled,
     bool showFailureDialogs,
     bool waterCellCacheEnabled,
-    std::future<RuntimeTextureCatalog> textureCatalogStartup)
+    std::future<RuntimeTextureCatalog> textureCatalogStartup,
+    std::future<std::unique_ptr<VulkanInstance>> instanceStartup)
     : window_(window)
     , assetRoot_(std::move(assetRoot))
     , catalogStartup_(textureCatalogStartup.valid()
@@ -306,11 +307,11 @@ VulkanRenderer::VulkanRenderer(
                 return collectTimedRuntimeTextureCatalog(assetRoot_, manifest);
             }))
     , deviceContext_(window, [this] {
-          // Instance creation needs no content metadata. Join only when the
-          // exact requirement is needed for descriptor-aware GPU selection.
-          runtimeTextureCatalog_ = catalogStartup_.get();
-          return runtimeTextureCatalog_.textures().size();
-      })
+          // Asked only when a candidate GPU's own limits could reject the
+          // content. Otherwise the scan keeps running through device,
+          // swapchain and UI setup, and the startup task below joins it.
+          return joinTextureCatalog();
+      }, std::move(instanceStartup))
     , reconfigurationQueue_({
           .antiAliasing = antiAliasingMode,
           .renderScalePercent = renderScalePercent,
@@ -365,11 +366,13 @@ VulkanRenderer::VulkanRenderer(
     activeSampleCount_ = sampleCountForMode(antiAliasingMode);
     std::int64_t shadowResourcesMicroseconds = 0;
     std::int64_t uiResourcesMicroseconds = 0;
+    std::int64_t textureCatalogWaitMicroseconds = 0;
     std::int64_t modelResourcesMicroseconds = 0;
     std::future<void> startupPrerequisites = std::async(
         std::launch::async,
         [this, &manifest, &uiFont, assetLoadingBudget,
             &shadowResourcesMicroseconds, &uiResourcesMicroseconds,
+            &textureCatalogWaitMicroseconds,
             &modelResourcesMicroseconds] {
             const auto started = StartupClock::now();
             auto resourceStarted = started;
@@ -391,6 +394,17 @@ VulkanRenderer::VulkanRenderer(
                 loadRgbaImage(assetRoot_ / config::titleBackgroundPath));
             now = StartupClock::now();
             uiResourcesMicroseconds =
+                std::chrono::duration_cast<std::chrono::microseconds>(
+                    now - resourceStarted).count();
+            resourceStarted = now;
+            // Model resources are the first thing to need the catalog, and
+            // this task reaches them last, which gives the scan the longest
+            // run. Device selection has usually not waited for the count, so
+            // the content is admitted here.
+            deviceContext_.admitTextureDescriptorRequirement(
+                joinTextureCatalog());
+            now = StartupClock::now();
+            textureCatalogWaitMicroseconds =
                 std::chrono::duration_cast<std::chrono::microseconds>(
                     now - resourceStarted).count();
             resourceStarted = now;
@@ -447,6 +461,7 @@ VulkanRenderer::VulkanRenderer(
         << pipelineCacheMicroseconds
         << " shadow-resources=" << shadowResourcesMicroseconds
         << " ui-resources=" << uiResourcesMicroseconds
+        << " texture-catalog-wait=" << textureCatalogWaitMicroseconds
         << " model-resources=" << modelResourcesMicroseconds
         << " render-resources=" << renderResourcesMicroseconds
         << " gpu-profiler=" << gpuProfilerMicroseconds
@@ -454,6 +469,14 @@ VulkanRenderer::VulkanRenderer(
         << " debug-ui=" << debugUiMicroseconds
         << " thumbnails=" << thumbnailMicroseconds
         << " total=" << totalMicroseconds;
+}
+
+std::size_t VulkanRenderer::joinTextureCatalog()
+{
+    if (catalogStartup_.valid()) {
+        runtimeTextureCatalog_ = catalogStartup_.get();
+    }
+    return runtimeTextureCatalog_.textures().size();
 }
 
 VulkanRenderer::~VulkanRenderer()

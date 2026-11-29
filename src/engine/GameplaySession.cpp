@@ -1217,6 +1217,12 @@ std::vector<GameplayFeedbackCue> GameplaySession::takeReadyFeedback()
             if (!cue.emitted && action->elapsedSeconds + 0.0005f >= cue.triggerSeconds) {
                 cue.emitted = true;
                 ready.push_back(cue);
+                // Its moment was up to a frame ago. Whatever raised it has
+                // kept moving since.
+                const float late =
+                    std::max(action->elapsedSeconds - cue.triggerSeconds, 0.0f);
+                ready.back().position.x += cue.velocity.x * late;
+                ready.back().position.y += cue.velocity.y * late;
             }
         }
     }

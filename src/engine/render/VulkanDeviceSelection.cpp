@@ -114,6 +114,16 @@ VulkanTextureHeapCapacity chooseVulkanTextureHeapCapacity(
         remaining(support.maxPerStageDescriptorSamplers),
         remaining(support.maxDescriptorSetSamplers),
     });
+    return admitVulkanTextureHeapRequirement(
+        available, required, editorReserve, importedReserve);
+}
+
+VulkanTextureHeapCapacity admitVulkanTextureHeapRequirement(
+    uint32_t available,
+    uint32_t required,
+    uint32_t editorReserve,
+    uint32_t importedReserve)
+{
     const uint64_t requested = static_cast<uint64_t>(required) +
         editorReserve + importedReserve;
     return {
@@ -124,6 +134,12 @@ VulkanTextureHeapCapacity chooseVulkanTextureHeapCapacity(
         .capacity = available,
         .supported = required > 0 && requested <= available,
     };
+}
+
+bool vulkanTextureHeapNeedsExactRequirement(
+    const VulkanTextureHeapCapacity& capacity, uint32_t configuredCeiling)
+{
+    return capacity.available < configuredCeiling;
 }
 
 std::string vulkanTextureHeapCapacityFailureMessage(

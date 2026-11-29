@@ -389,6 +389,54 @@ int main()
             sceneExhaustedHeap.available == 0,
         "a limit smaller than scene usage leaves no texture-heap capacity");
 
+    // Content counted after the device was chosen is admitted against the
+    // heap that device was given, by the same rule.
+    const auto exactFit =
+        sokoban::admitVulkanTextureHeapRequirement(120, 96, 8, 16);
+    CHECK_MESSAGE(exactFit.supported && exactFit.required == 96 &&
+            exactFit.available == 120 && exactFit.capacity == 120,
+        "content and both reserves may fill a known heap exactly");
+    const auto oneOver =
+        sokoban::admitVulkanTextureHeapRequirement(120, 97, 8, 16);
+    CHECK_MESSAGE(!oneOver.supported &&
+            sokoban::vulkanTextureHeapCapacityFailureMessage(oneOver)
+                    .find("97 content") != std::string::npos,
+        "late admission rejects and reports like device selection");
+    CHECK_MESSAGE(
+        !sokoban::admitVulkanTextureHeapRequirement(120, 0, 8, 16).supported,
+        "late admission still needs at least one content descriptor");
+
+    // Device selection waits for the content's count only where a device's
+    // own limits bound its heap. One as large as the configured ceiling
+    // holds whatever the ceiling admits.
+    CHECK_MESSAGE(
+        sokoban::vulkanTextureHeapNeedsExactRequirement(boundedHeap, 256),
+        "a heap bounded by device limits needs the exact content count");
+    auto roomySupport = releaseFeatureSupport();
+    roomySupport.maxPerStageDescriptorSampledImages = 1U << 20U;
+    roomySupport.maxDescriptorSetSampledImages = 1U << 20U;
+    roomySupport.maxPerStageDescriptorSamplers = 1U << 20U;
+    roomySupport.maxDescriptorSetSamplers = 1U << 20U;
+    const auto roomyHeap = sokoban::chooseVulkanTextureHeapCapacity(
+        roomySupport, 1, 8, 16, 256, 8);
+    CHECK_MESSAGE(roomyHeap.supported && roomyHeap.capacity == 256 &&
+            !sokoban::vulkanTextureHeapNeedsExactRequirement(roomyHeap, 256),
+        "a heap bounded only by the ceiling does not need the count to be chosen");
+    roomySupport.maxDescriptorSetSamplers = 264;
+    CHECK_MESSAGE(
+        !sokoban::vulkanTextureHeapNeedsExactRequirement(
+            sokoban::chooseVulkanTextureHeapCapacity(
+                roomySupport, 1, 8, 16, 256, 8),
+            256),
+        "a limit that leaves exactly the ceiling does not bound the heap");
+    roomySupport.maxDescriptorSetSamplers = 263;
+    CHECK_MESSAGE(
+        sokoban::vulkanTextureHeapNeedsExactRequirement(
+            sokoban::chooseVulkanTextureHeapCapacity(
+                roomySupport, 1, 8, 16, 256, 8),
+            256),
+        "one descriptor below the ceiling is a device-bounded heap");
+
     CHECK_MESSAGE(
         sokoban::vulkanDebug::validationMessageLogLevel(
             VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) ==

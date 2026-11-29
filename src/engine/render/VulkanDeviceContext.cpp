@@ -14,9 +14,12 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <future>
 #include <limits>
+#include <memory>
 #include <ranges>
 #include <set>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -66,22 +69,158 @@ bool supportsValidationLayer()
         });
 }
 
+[[nodiscard]] uint32_t checkedTextureDescriptorRequirement(std::size_t required)
+{
+    if (required > std::numeric_limits<uint32_t>::max()) {
+        throw std::runtime_error(
+            "Texture descriptor requirement is outside the supported range");
+    }
+    // Content with no textures still needs a heap to bind.
+    return std::max(static_cast<uint32_t>(required), 1U);
+}
+
 } // namespace
 
-VulkanDeviceContext::VulkanDeviceContext(
-    SDL_Window* window,
-    std::size_t requiredTextureDescriptors)
-    : VulkanDeviceContext(window, [requiredTextureDescriptors] {
-          return requiredTextureDescriptors;
-      })
+VulkanInstance::VulkanInstance(std::span<const char* const> surfaceExtensions)
 {
+    auto phaseStarted = std::chrono::steady_clock::now();
+    const auto finishPhase = [&phaseStarted]() {
+        const auto now = std::chrono::steady_clock::now();
+        const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
+            now - phaseStarted).count();
+        phaseStarted = now;
+        return elapsed;
+    };
+    const VkApplicationInfo appInfo {
+        .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
+        .pApplicationName = "Sokoban 3D",
+        .applicationVersion = VK_MAKE_API_VERSION(0, 0, 1, 0),
+        .pEngineName = "Sokoban Engine",
+        .engineVersion = VK_MAKE_API_VERSION(0, 0, 1, 0),
+        .apiVersion = VK_API_VERSION_1_3,
+    };
+
+    std::vector<const char*> extensions(
+        surfaceExtensions.begin(), surfaceExtensions.end());
+    std::vector<const char*> layers = validationLayers();
+    if (!layers.empty() && !supportsValidationLayer()) {
+        log::warning(log::Category::Rendering)
+            << "VK_LAYER_KHRONOS_validation is unavailable; Vulkan validation is disabled";
+        layers.clear();
+    }
+    const bool enableDebugUtils =
+        !layers.empty() && vulkanDebug::debugUtilsExtensionAvailable();
+    if (!layers.empty() && !enableDebugUtils) {
+        log::warning(log::Category::Rendering)
+            << "VK_EXT_debug_utils is unavailable; Vulkan validation messages will not be captured";
+    }
+    if (enableDebugUtils) {
+        extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+    }
+    const VkDebugUtilsMessengerCreateInfoEXT debugCreateInfo =
+        vulkanDebug::validationMessengerCreateInfo();
+    const auto validationProbesMicroseconds = finishPhase();
+
+    const VkInstanceCreateInfo createInfo {
+        .sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
+        .pNext = enableDebugUtils ? &debugCreateInfo : nullptr,
+        .pApplicationInfo = &appInfo,
+        .enabledLayerCount = static_cast<uint32_t>(layers.size()),
+        .ppEnabledLayerNames = layers.data(),
+        .enabledExtensionCount = static_cast<uint32_t>(extensions.size()),
+        .ppEnabledExtensionNames = extensions.data(),
+    };
+    vkCheck(
+        vkCreateInstance(&createInfo, nullptr, &instance_),
+        "vkCreateInstance failed");
+    const auto instanceMicroseconds = finishPhase();
+    if (enableDebugUtils) {
+        const VkResult messengerResult = vulkanDebug::createValidationMessenger(
+            instance_, debugCreateInfo, validationMessenger_);
+        if (messengerResult != VK_SUCCESS) {
+            destroy();
+            vkCheck(messengerResult, "vkCreateDebugUtilsMessengerEXT failed");
+        }
+        vulkanDebug::initializeObjectNaming(instance_);
+    }
+    const auto validationMessengerMicroseconds = finishPhase();
+    log::info(log::Category::Rendering)
+        << "Vulkan instance startup phases (us): validation-probes="
+        << validationProbesMicroseconds
+        << " vk-create-instance=" << instanceMicroseconds
+        << " validation-messenger=" << validationMessengerMicroseconds;
+}
+
+VulkanInstance::~VulkanInstance()
+{
+    destroy();
+}
+
+void VulkanInstance::destroy() noexcept
+{
+    if (!instance_) {
+        return;
+    }
+    vulkanDebug::shutdownObjectNaming();
+#ifdef SOKOBAN_ENABLE_TEST_HOOKS
+    // Keep the hook at the end of device teardown, before an enabled
+    // validation messenger is destroyed. The application integration test
+    // uses it to prove that main observes errors emitted during destruction.
+    vulkanDebug::injectTeardownValidationErrorIfRequestedForTesting();
+#endif
+    vulkanDebug::destroyValidationMessenger(instance_, validationMessenger_);
+    validationMessenger_ = VK_NULL_HANDLE;
+    vkDestroyInstance(instance_, nullptr);
+    instance_ = VK_NULL_HANDLE;
+}
+
+std::vector<const char*> vulkanSurfaceInstanceExtensions()
+{
+    uint32_t count = 0;
+    const char* const* extensions = SDL_Vulkan_GetInstanceExtensions(&count);
+    if (!extensions) {
+        throw std::runtime_error(
+            std::string("SDL_Vulkan_GetInstanceExtensions failed: ") +
+            SDL_GetError());
+    }
+    return { extensions, extensions + count };
+}
+
+std::future<std::unique_ptr<VulkanInstance>> startVulkanInstance()
+{
+    // SDL's video calls belong to this thread. The names are string
+    // literals inside SDL, so the task can keep the pointers.
+    return std::async(std::launch::async,
+        [extensions = vulkanSurfaceInstanceExtensions()] {
+            return std::make_unique<VulkanInstance>(extensions);
+        });
 }
 
 VulkanDeviceContext::VulkanDeviceContext(
     SDL_Window* window,
-    const std::function<std::size_t()>& resolveTextureDescriptorRequirement)
+    std::size_t requiredTextureDescriptors)
+    : window_(window)
+    , requiredTextureDescriptors_(
+          checkedTextureDescriptorRequirement(requiredTextureDescriptors))
+{
+    initialize(nullptr, {});
+}
+
+VulkanDeviceContext::VulkanDeviceContext(
+    SDL_Window* window,
+    const std::function<std::size_t()>& resolveTextureDescriptorRequirement,
+    std::future<std::unique_ptr<VulkanInstance>> instanceStartup)
     : window_(window)
 {
+    initialize(
+        &resolveTextureDescriptorRequirement, std::move(instanceStartup));
+}
+
+void VulkanDeviceContext::initialize(
+    const std::function<std::size_t()>* resolveTextureDescriptorRequirement,
+    std::future<std::unique_ptr<VulkanInstance>> instanceStartup)
+{
+    resolveTextureDescriptorRequirement_ = resolveTextureDescriptorRequirement;
     try {
         using StartupClock = std::chrono::steady_clock;
         const StartupClock::time_point started = StartupClock::now();
@@ -94,24 +233,26 @@ VulkanDeviceContext::VulkanDeviceContext(
             phaseStarted = now;
             return elapsed;
         };
-        createInstance();
+        // What this thread spends on the instance: the whole creation, or
+        // only the wait for one that was started earlier.
+        instance_ = instanceStartup.valid()
+            ? instanceStartup.get()
+            : std::make_unique<VulkanInstance>(
+                  vulkanSurfaceInstanceExtensions());
+        if (!instance_) {
+            throw std::runtime_error("Vulkan instance startup produced none");
+        }
         const auto instanceMicroseconds = finishPhase();
         createSurface();
         const auto surfaceMicroseconds = finishPhase();
-        const std::size_t requiredTextureDescriptors =
-            resolveTextureDescriptorRequirement();
-        if (requiredTextureDescriptors > std::numeric_limits<uint32_t>::max()) {
-            throw std::runtime_error(
-                "Texture descriptor requirement is outside the supported range");
-        }
-        requiredTextureDescriptors_ = std::max(
-            static_cast<uint32_t>(requiredTextureDescriptors), 1U);
-        const auto textureRequirementMicroseconds = finishPhase();
         pickPhysicalDevice();
-        const auto physicalDeviceMicroseconds = finishPhase();
+        // Selection waits for the content's texture count only when a
+        // device's limits make it matter; that wait is reported apart.
+        const auto physicalDeviceMicroseconds =
+            finishPhase() - textureRequirementWaitMicroseconds_;
         createDevice();
         const auto logicalDeviceMicroseconds = finishPhase();
-        memoryAllocator_.create(instance_, physicalDevice_, device_);
+        memoryAllocator_.create(instance_->handle(), physicalDevice_, device_);
         const auto allocatorMicroseconds = finishPhase();
         createCommandPool();
         const auto commandPoolMicroseconds = finishPhase();
@@ -122,16 +263,20 @@ VulkanDeviceContext::VulkanDeviceContext(
             << "Vulkan device startup phases (us): instance="
             << instanceMicroseconds
             << " surface=" << surfaceMicroseconds
-            << " texture-requirement-wait=" << textureRequirementMicroseconds
+            << " texture-requirement-wait="
+            << textureRequirementWaitMicroseconds_
+            << (requiredTextureDescriptors_ ? "" : " (deferred)")
             << " physical-device=" << physicalDeviceMicroseconds
             << " logical-device=" << logicalDeviceMicroseconds
             << " allocator=" << allocatorMicroseconds
             << " command-pool=" << commandPoolMicroseconds
             << " total=" << totalMicroseconds;
     } catch (...) {
+        resolveTextureDescriptorRequirement_ = nullptr;
         destroy();
         throw;
     }
+    resolveTextureDescriptorRequirement_ = nullptr;
 }
 
 VulkanDeviceContext::~VulkanDeviceContext()
@@ -142,7 +287,7 @@ VulkanDeviceContext::~VulkanDeviceContext()
 
 VkInstance VulkanDeviceContext::instance() const
 {
-    return instance_;
+    return instance_ ? instance_->handle() : VK_NULL_HANDLE;
 }
 
 VkSurfaceKHR VulkanDeviceContext::surface() const
@@ -286,107 +431,22 @@ void VulkanDeviceContext::waitIdle() const
     }
 }
 
-void VulkanDeviceContext::createInstance()
-{
-    auto phaseStarted = std::chrono::steady_clock::now();
-    const auto finishPhase = [&phaseStarted]() {
-        const auto now = std::chrono::steady_clock::now();
-        const auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
-            now - phaseStarted).count();
-        phaseStarted = now;
-        return elapsed;
-    };
-    const VkApplicationInfo appInfo {
-        .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
-        .pApplicationName = "Sokoban 3D",
-        .applicationVersion = VK_MAKE_API_VERSION(0, 0, 1, 0),
-        .pEngineName = "Sokoban Engine",
-        .engineVersion = VK_MAKE_API_VERSION(0, 0, 1, 0),
-        .apiVersion = VK_API_VERSION_1_3,
-    };
-
-    uint32_t sdlExtensionCount = 0;
-    const char* const* sdlExtensions =
-        SDL_Vulkan_GetInstanceExtensions(&sdlExtensionCount);
-    if (!sdlExtensions) {
-        throw std::runtime_error(
-            std::string("SDL_Vulkan_GetInstanceExtensions failed: ") +
-            SDL_GetError());
-    }
-    std::vector<const char*> extensions(
-        sdlExtensions, sdlExtensions + sdlExtensionCount);
-    const auto sdlExtensionsMicroseconds = finishPhase();
-
-    std::vector<const char*> layers = validationLayers();
-    if (!layers.empty() && !supportsValidationLayer()) {
-        log::warning(log::Category::Rendering)
-            << "VK_LAYER_KHRONOS_validation is unavailable; Vulkan validation is disabled";
-        layers.clear();
-    }
-    const bool enableDebugUtils =
-        !layers.empty() && vulkanDebug::debugUtilsExtensionAvailable();
-    if (!layers.empty() && !enableDebugUtils) {
-        log::warning(log::Category::Rendering)
-            << "VK_EXT_debug_utils is unavailable; Vulkan validation messages will not be captured";
-    }
-    if (enableDebugUtils) {
-        extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
-    }
-    const VkDebugUtilsMessengerCreateInfoEXT debugCreateInfo =
-        vulkanDebug::validationMessengerCreateInfo();
-    const auto validationProbesMicroseconds = finishPhase();
-
-    const VkInstanceCreateInfo createInfo {
-        .sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
-        .pNext = enableDebugUtils ? &debugCreateInfo : nullptr,
-        .pApplicationInfo = &appInfo,
-        .enabledLayerCount = static_cast<uint32_t>(layers.size()),
-        .ppEnabledLayerNames = layers.data(),
-        .enabledExtensionCount = static_cast<uint32_t>(extensions.size()),
-        .ppEnabledExtensionNames = extensions.data(),
-    };
-    vkCheck(
-        vkCreateInstance(&createInfo, nullptr, &instance_),
-        "vkCreateInstance failed");
-    const auto instanceMicroseconds = finishPhase();
-    if (enableDebugUtils) {
-        createValidationMessenger();
-    }
-    const auto validationMessengerMicroseconds = finishPhase();
-    log::info(log::Category::Rendering)
-        << "Vulkan instance startup phases (us): sdl-extensions="
-        << sdlExtensionsMicroseconds
-        << " validation-probes=" << validationProbesMicroseconds
-        << " vk-create-instance=" << instanceMicroseconds
-        << " validation-messenger=" << validationMessengerMicroseconds;
-}
-
 void VulkanDeviceContext::createSurface()
 {
     if (!SDL_Vulkan_CreateSurface(
-            window_, instance_, nullptr, &surface_)) {
+            window_, instance_->handle(), nullptr, &surface_)) {
         throw std::runtime_error(
             std::string("SDL_Vulkan_CreateSurface failed: ") +
             SDL_GetError());
     }
 }
 
-void VulkanDeviceContext::createValidationMessenger()
-{
-    const VkDebugUtilsMessengerCreateInfoEXT createInfo =
-        vulkanDebug::validationMessengerCreateInfo();
-    vkCheck(
-        vulkanDebug::createValidationMessenger(
-            instance_, createInfo, validationMessenger_),
-        "vkCreateDebugUtilsMessengerEXT failed");
-    vulkanDebug::initializeObjectNaming(instance_);
-}
-
 void VulkanDeviceContext::pickPhysicalDevice()
 {
     uint32_t deviceCount = 0;
     vkCheck(
-        vkEnumeratePhysicalDevices(instance_, &deviceCount, nullptr),
+        vkEnumeratePhysicalDevices(
+            instance_->handle(), &deviceCount, nullptr),
         "vkEnumeratePhysicalDevices failed");
     if (deviceCount == 0) {
         showVulkanFailureDialog(window_, VulkanFailure::UnsupportedHardware);
@@ -397,7 +457,7 @@ void VulkanDeviceContext::pickPhysicalDevice()
     std::vector<VkPhysicalDevice> devices(deviceCount);
     vkCheck(
         vkEnumeratePhysicalDevices(
-            instance_, &deviceCount, devices.data()),
+            instance_->handle(), &deviceCount, devices.data()),
         "vkEnumeratePhysicalDevices failed");
 
     int bestScore = std::numeric_limits<int>::min();
@@ -440,11 +500,21 @@ void VulkanDeviceContext::pickPhysicalDevice()
     const VulkanTextureHeapCapacity textureHeap =
         chooseVulkanTextureHeapCapacity(
             support,
-            requiredTextureDescriptors_,
+            requiredTextureDescriptors_.value_or(1U),
             config::editorTextureDescriptorReserve,
             config::importedTextureDescriptorReserve,
             config::textureDescriptorCapacityCeiling,
             sceneSingleImageBindings);
+    // A device judged before another one made the count known was judged
+    // without it. Hold the choice to the count now that there is one.
+    if (!textureHeap.supported) {
+        log::warning(log::Category::Rendering)
+            << "Rejecting Vulkan GPU " << physicalDeviceProperties_.deviceName
+            << ": " << vulkanTextureHeapCapacityFailureMessage(textureHeap);
+        showVulkanFailureDialog(window_, VulkanFailure::UnsupportedHardware);
+        throw std::runtime_error(std::string(vulkanFailureMessage(
+            VulkanFailure::UnsupportedHardware)));
+    }
     textureDescriptorCapacity_ = textureHeap.capacity;
     featureTier_ = chooseVulkanFeatureTier(
         support,
@@ -574,23 +644,11 @@ void VulkanDeviceContext::destroy() noexcept
         device_ = VK_NULL_HANDLE;
     }
     if (surface_) {
-        SDL_Vulkan_DestroySurface(instance_, surface_, nullptr);
+        SDL_Vulkan_DestroySurface(instance_->handle(), surface_, nullptr);
         surface_ = VK_NULL_HANDLE;
     }
-    if (instance_) {
-        vulkanDebug::shutdownObjectNaming();
-#ifdef SOKOBAN_ENABLE_TEST_HOOKS
-        // Keep the hook at the end of device teardown, before an enabled
-        // validation messenger is destroyed. The application integration test
-        // uses it to prove that main observes errors emitted during destruction.
-        vulkanDebug::injectTeardownValidationErrorIfRequestedForTesting();
-#endif
-        vulkanDebug::destroyValidationMessenger(
-            instance_, validationMessenger_);
-        validationMessenger_ = VK_NULL_HANDLE;
-        vkDestroyInstance(instance_, nullptr);
-        instance_ = VK_NULL_HANDLE;
-    }
+    // After everything made from it; this also ends validation capture.
+    instance_.reset();
 }
 
 VulkanQueueFamilyIndices VulkanDeviceContext::findQueueFamilies(
@@ -623,13 +681,59 @@ VulkanQueueFamilyIndices VulkanDeviceContext::findQueueFamilies(
     return indices;
 }
 
-bool VulkanDeviceContext::isDeviceSuitable(VkPhysicalDevice device) const
+uint32_t VulkanDeviceContext::textureDescriptorRequirementFor(
+    const VulkanDeviceFeatureSupport& support)
+{
+    if (requiredTextureDescriptors_) {
+        return *requiredTextureDescriptors_;
+    }
+    constexpr uint32_t smallestRequirement = 1;
+    if (!resolveTextureDescriptorRequirement_ ||
+        !vulkanTextureHeapNeedsExactRequirement(
+            chooseVulkanTextureHeapCapacity(
+                support,
+                smallestRequirement,
+                config::editorTextureDescriptorReserve,
+                config::importedTextureDescriptorReserve,
+                config::textureDescriptorCapacityCeiling,
+                sceneSingleImageBindings),
+            config::textureDescriptorCapacityCeiling)) {
+        // Left to admitTextureDescriptorRequirement.
+        return smallestRequirement;
+    }
+    const auto started = std::chrono::steady_clock::now();
+    requiredTextureDescriptors_ = checkedTextureDescriptorRequirement(
+        (*resolveTextureDescriptorRequirement_)());
+    textureRequirementWaitMicroseconds_ +=
+        std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now() - started).count();
+    return *requiredTextureDescriptors_;
+}
+
+void VulkanDeviceContext::admitTextureDescriptorRequirement(
+    std::size_t required) const
+{
+    const VulkanTextureHeapCapacity textureHeap =
+        admitVulkanTextureHeapRequirement(
+            textureDescriptorCapacity_,
+            checkedTextureDescriptorRequirement(required),
+            config::editorTextureDescriptorReserve,
+            config::importedTextureDescriptorReserve);
+    if (!textureHeap.supported) {
+        throw std::runtime_error(
+            std::string("Vulkan GPU ") + physicalDeviceProperties_.deviceName +
+            " cannot hold this content: " +
+            vulkanTextureHeapCapacityFailureMessage(textureHeap));
+    }
+}
+
+bool VulkanDeviceContext::isDeviceSuitable(VkPhysicalDevice device)
 {
     const VulkanDeviceFeatureSupport support = queryFeatureSupport(device);
     const VulkanTextureHeapCapacity textureHeap =
         chooseVulkanTextureHeapCapacity(
             support,
-            requiredTextureDescriptors_,
+            textureDescriptorRequirementFor(support),
             config::editorTextureDescriptorReserve,
             config::importedTextureDescriptorReserve,
             config::textureDescriptorCapacityCeiling,

@@ -21,9 +21,11 @@ public:
     void emit(ParticleSystem& particles, const GameplayFeedbackCue& cue) const;
 
 private:
-    // A few puffs from one spot, each with a velocity somewhere in the box
-    // between the two given, in tiles a second. Sizes are ranges in tiles;
-    // the shares scale the configured lifetime and opacity.
+    // A few puffs from one spot, or from within `spawnRadius` of it, each
+    // with a velocity somewhere in the box between the two given, in tiles a
+    // second. Sizes are ranges in tiles; the shares scale the configured
+    // lifetime and opacity, and `paled` is how far the dust's colour is taken
+    // toward white.
     void puff(
         ParticleSystem& particles,
         Vec3 origin,
@@ -33,7 +35,9 @@ private:
         Vec2 initialSize,
         Vec2 finalSize,
         float lifetimeShare,
-        float opacityShare) const;
+        float opacityShare,
+        float spawnRadius = 0.05f,
+        float paled = 0.0f) const;
 
     std::vector<RenderTexture> textures_;
 };

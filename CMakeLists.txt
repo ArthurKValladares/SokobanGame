@@ -588,6 +588,7 @@ add_library(sokoban_core STATIC
     src/engine/DecorationMeshCatalog.cpp
     src/engine/EditorInteraction.cpp
     src/engine/FileLock.cpp
+    src/engine/Footfalls.cpp
     src/engine/FrameArena.cpp
     src/engine/GameplayPresentation.cpp
     src/engine/GameplayLoop.cpp
@@ -1578,6 +1579,11 @@ if(SOKOBAN_BUILD_TESTS)
         LIBS sokoban_core
         ASSETS_ENV
         SOURCES tests/ActionFeedbackTests.cpp
+    )
+    sokoban_add_test(NAME footfalls
+        LIBS sokoban_core
+        ASSETS_ENV
+        SOURCES tests/FootfallTests.cpp
     )
     sokoban_add_test(NAME atmospheric_audio
         LIBS sokoban_core
