@@ -36,9 +36,8 @@ Window::Window(
     // use the OS composition display.
     SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "composition");
 #endif
-    // Video and gamepads start apart. The log can then tell which of them a
-    // slow start belongs to, and work that needs only video begins between
-    // the two instead of after both.
+    // Video, gamepads and the Vulkan loader start apart, so that the log
+    // can tell which of them a slow start belongs to.
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         throw std::runtime_error(std::string("SDL_Init failed: ") + SDL_GetError());
     }
@@ -52,13 +51,6 @@ Window::Window(
     };
     const Clock::time_point videoInitialized = Clock::now();
 
-    // The window below would load the Vulkan loader anyway. Loading it first
-    // lets videoReady ask SDL which instance extensions its surfaces need,
-    // which SDL answers correctly only once the loader is in.
-    if (!SDL_Vulkan_LoadLibrary(nullptr)) {
-        throw failure("SDL_Vulkan_LoadLibrary");
-    }
-    const Clock::time_point loaderLoaded = Clock::now();
     if (videoReady) {
         try {
             videoReady();
@@ -73,6 +65,17 @@ Window::Window(
         throw failure("SDL_Init");
     }
     const Clock::time_point gamepadInitialized = Clock::now();
+
+    // The window below would load the Vulkan loader anyway; this only gives
+    // it a line of its own. The call enumerates instance extensions, which
+    // is slow the first time a process asks. The application has a worker
+    // ask first, from videoReady, when it starts the Vulkan instance, and
+    // gamepads come before the loader here to give that worker time: a call
+    // made while it is still at work waits for it.
+    if (!SDL_Vulkan_LoadLibrary(nullptr)) {
+        throw failure("SDL_Vulkan_LoadLibrary");
+    }
+    const Clock::time_point loaderLoaded = Clock::now();
 
     window_ = SDL_CreateWindow(
         title.c_str(),
@@ -91,11 +94,11 @@ Window::Window(
     log::info(log::Category::Application)
         << "Window startup phases (us): sdl-video="
         << microseconds(started, videoInitialized)
-        << " vulkan-loader=" << microseconds(videoInitialized, loaderLoaded)
-        << " video-ready=" << microseconds(loaderLoaded, videoReadyReturned)
+        << " video-ready=" << microseconds(videoInitialized, videoReadyReturned)
         << " sdl-gamepad="
         << microseconds(videoReadyReturned, gamepadInitialized)
-        << " create=" << microseconds(gamepadInitialized, created)
+        << " vulkan-loader=" << microseconds(gamepadInitialized, loaderLoaded)
+        << " create=" << microseconds(loaderLoaded, created)
         << " total=" << microseconds(started, created);
 }
 

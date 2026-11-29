@@ -121,13 +121,58 @@ std::shared_future<std::shared_ptr<const AssetManifest>> startManifestLoad(
         }).share();
 }
 
-std::future<RuntimeTextureCatalog> startTextureCatalog(
+std::shared_future<std::shared_ptr<StartupAssets>> startStartupAssetLoad(
     std::shared_future<std::filesystem::path> validatedRoot,
     std::shared_future<std::shared_ptr<const AssetManifest>> manifest)
 {
     return std::async(std::launch::async,
         [validatedRoot = std::move(validatedRoot),
             manifest = std::move(manifest)] {
+            const std::filesystem::path& root = validatedRoot.get();
+            const AssetManifest& assets = *manifest.get();
+            const auto timed = [](std::string_view phase, auto&& load) {
+                const auto started = std::chrono::steady_clock::now();
+                auto result = load();
+                log::info(log::Category::Application)
+                    << "Asset startup phase (us): " << phase << '='
+                    << microsecondsSince(started);
+                return result;
+            };
+            // The font first: the renderer needs it before anything needs
+            // the other two.
+            FontAtlas font = timed("font-atlas", [&root] {
+                return FontAtlas::loadDefault(root);
+            });
+            AnimationCatalog animations =
+                timed("animation-catalog", [&root, &assets] {
+                    return AnimationCatalog::loadFromFile(
+                        root / "animation_catalog.json", assets);
+                });
+            InputPromptCatalog inputPrompts =
+                timed("input-prompts", [&root, &assets] {
+                    return InputPromptCatalog(root, assets);
+                });
+            return std::make_shared<StartupAssets>(StartupAssets {
+                .animations = std::move(animations),
+                .font = std::move(font),
+                .inputPrompts = std::move(inputPrompts),
+            });
+        }).share();
+}
+
+std::future<RuntimeTextureCatalog> startTextureCatalog(
+    std::shared_future<std::filesystem::path> validatedRoot,
+    std::shared_future<std::shared_ptr<const AssetManifest>> manifest,
+    std::shared_future<std::shared_ptr<StartupAssets>> startupAssets)
+{
+    return std::async(std::launch::async,
+        [validatedRoot = std::move(validatedRoot),
+            manifest = std::move(manifest),
+            startupAssets = std::move(startupAssets)] {
+            // Discovery fills the task workers, and the small files load
+            // far slower beside it than before it. Only waits: whether they
+            // loaded is for the main thread to find out.
+            startupAssets.wait();
             return collectTimedRuntimeTextureCatalog(
                 validatedRoot.get(), *manifest.get());
         });
@@ -145,19 +190,6 @@ decltype(auto) joinAssetStartup(
     log::info(log::Category::Application)
         << "Asset startup phase (us): " << phase << '='
         << microsecondsSince(started);
-    checkStartupClose(window);
-    return result;
-}
-
-template<class Load>
-auto timedAssetStartup(const Window& window, std::string_view phase, Load&& load)
-{
-    const auto started = std::chrono::steady_clock::now();
-    auto result = std::forward<Load>(load)();
-    log::info(log::Category::Application)
-        << "Asset startup phase (us): " << phase << '='
-        << std::chrono::duration_cast<std::chrono::microseconds>(
-               std::chrono::steady_clock::now() - started).count();
     checkStartupClose(window);
     return result;
 }
@@ -304,12 +336,15 @@ Application::Application(ApplicationOptions options)
     , playerProfile_(saveSlots_.loadActiveProfile())
     , contentRootStartup_(startContentValidation(options))
     , manifestStartup_(startManifestLoad(contentRootStartup_))
-    , textureCatalogStartup_(
-          startTextureCatalog(contentRootStartup_, manifestStartup_))
+    , startupAssetsStartup_(
+          startStartupAssetLoad(contentRootStartup_, manifestStartup_))
+    , textureCatalogStartup_(startTextureCatalog(
+          contentRootStartup_, manifestStartup_, startupAssetsStartup_))
     , window_("Sokoban 3D", config::windowWidth, config::windowHeight,
-          // Creating the Vulkan instance needs video and nothing else, and
-          // is as slow as the gamepad start-up and window creation that
-          // follow, so it runs on another thread beside them.
+          // The loader's first call and instance creation need nothing of
+          // SDL and take about as long as the gamepad start-up and window
+          // creation that follow video, so they run on another thread
+          // beside those.
           [this] { vulkanInstanceStartup_ = startVulkanInstance(); })
     , startupWindowConfigured_(
           configureStartupWindow(window_, playerProfile_, options.smokeFrames != 0))
@@ -320,16 +355,11 @@ Application::Application(ApplicationOptions options)
     , audioStartup_(std::async(std::launch::async, [this] {
           return std::make_unique<AudioSystem>(assetRoot_, assetManifest_);
       }))
-    , animationCatalog_(timedAssetStartup(window_, "animation-catalog", [this] {
-          return AnimationCatalog::loadFromFile(
-              assetRoot_ / "animation_catalog.json", assetManifest_);
-      }))
-    , uiFont_(timedAssetStartup(window_, "font-atlas", [this] {
-          return FontAtlas::loadDefault(assetRoot_);
-      }))
-    , inputPrompts_(timedAssetStartup(window_, "input-prompts", [this] {
-          return InputPromptCatalog(assetRoot_, assetManifest_);
-      }))
+    , startupAssets_(joinAssetStartup(
+          window_, "startup-assets-wait", startupAssetsStartup_))
+    , animationCatalog_(std::move(startupAssets_->animations))
+    , uiFont_(std::move(startupAssets_->font))
+    , inputPrompts_(std::move(startupAssets_->inputPrompts))
     , renderer_(
           window_.nativeHandle(),
           assetRoot_,
@@ -404,6 +434,9 @@ Application::Application(ApplicationOptions options)
     , evidenceWaterDisabled_(options.evidenceWaterDisabled)
     , evidenceWaterReflectionsDisabled_(options.evidenceWaterReflectionsDisabled)
 {
+    // Emptied into animationCatalog_, uiFont_ and inputPrompts_ above.
+    startupAssets_.reset();
+    startupAssetsStartup_ = {};
     checkStartupClose(window_);
     log::info(log::Category::Persistence)
         << saveSlots_.progressStatus();

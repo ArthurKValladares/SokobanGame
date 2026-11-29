@@ -489,15 +489,17 @@ device, swapchain, render-resource, pipeline, audio, and renderer phases. Its
 `Asset startup phase (us)` logs also measure content validation, manifest and
 animation catalog loading, font and input-prompt preparation, and runtime
 texture discovery; the startup JSON retains these in `AssetPhasesMicroseconds`.
-Validation, the manifest and texture discovery run on workers while the
-window is created, so `content-wait` and `manifest-wait` report how long the
-main thread actually waited for them. The Vulkan instance is created on a
-worker during gamepad start-up and window creation, and device selection
-does not wait for texture discovery on a GPU whose limits exceed the
-texture heap ceiling; `instance` and `texture-requirement-wait` in the
-device line, and `texture-catalog-wait` in the renderer line, report what
-was waited for. `Window startup phases` separates `sdl-video`,
-`vulkan-loader`, `sdl-gamepad` and window creation.
+Validation, the manifest, the font atlas, animation catalog and input
+prompts, and texture discovery run on workers while SDL starts and the
+window is created, so `content-wait`, `manifest-wait` and
+`startup-assets-wait` report how long the main thread actually waited for
+them. The Vulkan instance is created on a worker during gamepad start-up
+and window creation, the loader's first call included, and device
+selection does not wait for texture discovery on a GPU whose
+limits exceed the texture heap ceiling; `instance` and
+`texture-requirement-wait` in the device line, and `texture-catalog-wait`
+in the renderer line, report what was waited for. `Window startup phases`
+separates `sdl-video`, `sdl-gamepad`, `vulkan-loader` and window creation.
 Discovery reads GLB JSON and compressed-texture metadata without loading mesh
 or mip payloads. The Vulkan startup benchmark separately measures CPU decoding
 and upload through the point where all requested assets are resident. Its

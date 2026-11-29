@@ -11,9 +11,12 @@ namespace sokoban {
 
 class Window {
 public:
-    // `videoReady`, when set, runs once SDL's video subsystem and the Vulkan
-    // loader are up, before the slower input start-up and the window itself.
-    // Work it hands to another thread overlaps both.
+    // `videoReady`, when set, runs once SDL's video subsystem is up, before
+    // the slower gamepad start-up and the window itself. Work it hands to
+    // another thread overlaps both. It runs after video and not before so
+    // that SDL has declared the process's DPI awareness, which Windows
+    // fixes at the first call that depends on it, before anything else
+    // loads a graphics driver.
     Window(
         const std::string& title,
         int width,

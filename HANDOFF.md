@@ -256,7 +256,21 @@ remains release-signoff work in
   now makes itself. `out\build-launch-check.cmd` configures and builds
   `dev` inside the Visual Studio environment and makes the two launches;
   `cmake --build` on `out/dev` from a shell without that environment makes
-  CMake discard the cache and the object files.
+  CMake discard the cache and the object files. Later that day the small
+  startup files moved onto the worker chain and the instance worker took
+  over the loader's first call, built as `ci-debug` on Ubuntu 24.04 with
+  GCC 13 and lavapipe on top of `466c6094`: all 145 tests passed, as they
+  did before the change, and nine `--require-validation` launches exited
+  cleanly. Clang 18 read the changed sources with their `ci-debug` flags
+  and `-Wshorten-64-to-32 -Wimplicit-int-conversion
+  -Wimplicit-float-conversion` and raised nothing, and the changed engine
+  files compiled, without linking, with the `ci-release` flags. That step
+  has not been built on Windows and its gain is unmeasured. Two cores and
+  a software rasterizer show none of it, having no idle core for the
+  workers: construction took 1.71 to 1.98 s against 1.75 to 1.79. On the
+  laptop, expect `texture-catalog-wait` and `prerequisite-wait` to stop
+  being zero, because with the small files off the main thread the worker
+  chain is what a launch waits for.
 - Narrowing gate, 2026-11-29: `-Wshorten-64-to-32` joined the Clang warnings
   after the owner's MSVC build stopped on a `size_t` passed as a `uint32_t`.
   Clang 18 raised it nowhere in the tree: every first-party source was read
@@ -1651,14 +1665,25 @@ emits first-frame plus Vulkan/audio subphase timings. The comprehensive
 performance runner records matched cold/warm application launches. Collect a
 fresh baseline when changing those paths.
 
-Package validation, the manifest parse and runtime texture discovery start
-before the platform window exists and run on workers
-(`Application::contentRootStartup_` and the two futures after it). Each
-worker logs its own phase; `content-wait` and `manifest-wait` are how long
-the main thread stood still for them, which is the part that costs launch
-time. Texture discovery reads the worker's manifest and `assetManifest_` is
-a copy of it, so nothing may change the manifest between that copy and
-renderer construction.
+Package validation, the manifest parse, the small startup files and runtime
+texture discovery start before the platform window exists and run on
+workers, one after another (`Application::contentRootStartup_` and the three futures after
+it). Each worker logs its own phase; `content-wait`, `manifest-wait` and
+`startup-assets-wait` are how long the main thread stood still for them,
+which is the part that costs launch time. The later stages read the
+worker's manifest and `assetManifest_` is a copy of it, so nothing may
+change the manifest between that copy and renderer construction.
+
+The small startup files are the font atlas, the animation catalog and the
+input prompt regions (`StartupAssets`). They load before texture discovery
+and not beside it, because discovery takes every task worker for about half
+a second of a Debug launch and whatever parses beside it takes many times
+as long as it does alone: the input prompts needed 12 ms by themselves and
+90 to 300 ms on the main thread beside discovery. A load added to launch
+belongs in that stage, or after discovery, and not on the main thread
+between the window and the renderer. The whole chain now bounds a launch:
+model resources cannot be built before discovery ends, and discovery
+cannot start before validation and the manifest have finished.
 
 Device selection waits for discovery only when it has to. The texture heap
 is sized from the device's limits and the configured ceiling, never from
@@ -1680,22 +1705,34 @@ receive whole. A renderer that is not handed a discovery future starts its
 own, as the tests do.
 
 The Vulkan instance is created on a worker (`startVulkanInstance`). `Window`
-runs its `videoReady` callback as soon as SDL video and the Vulkan loader
-are up, and the application starts the instance from it, so creation
-overlaps gamepad start-up and window creation; `instance=` in the device
-phase line is what the main thread still waited for it. The task is handed
-the surface extension names and makes no SDL call. Read those names only
-after SDL has loaded the loader: X11 settles on its Xlib or XCB surface at
-that point and names a different extension before it. Everything else in
-SDL and Vulkan initialization stays on the main thread, and gamepad
-start-up has to: on Windows it initializes COM on the calling thread for
-DirectInput and Windows.Gaming.Input, and uses those objects from the main
-thread afterwards. `Window startup phases` reports `sdl-video`,
-`vulkan-loader`, `sdl-gamepad` and `create` separately. Window, instance,
-application first-frame and UI subphase logs distinguish driver waits from
-asset work. Compare binaries under the same complete executable path:
-vendor Vulkan layers can behave differently for renamed diagnostic
-executables.
+runs its `videoReady` callback as soon as SDL video is up and the
+application starts the worker from it. The loader's first call of a
+process reads the driver and layer manifests and loads the drivers, 86 ms
+on the owner's laptop, and creating the instance took about 75 ms more;
+together they are about as long as the gamepad start-up and window
+creation that follow video, which they now overlap. `instance=` in the
+device phase line is what the main thread still waited. The task makes no
+SDL call. It cannot ask SDL which surface extension it will use, because
+X11 only settles that once SDL has loaded the loader, so it enables every
+window-system surface extension the loader offers
+(`availableVulkanSurfaceInstanceExtensions`). `VulkanDeviceContext` checks
+the instance against what SDL then asks for and creates another if one is
+missing; add a new platform's extension to that list or it pays for two
+instances. Do not start the worker before video: SDL declares the
+process's DPI awareness there, Windows fixes it at the first call that
+depends on it, and what a graphics driver does while it loads is not ours
+to know. `Window` starts video, then gamepads, then the loader, then the
+window, and reports each in `Window startup phases`. Gamepads go before
+the loader on purpose: SDL's loader call waits for the worker while it is
+inside the loader, and gamepad start-up is the time the worker needs.
+Everything else in SDL and Vulkan
+initialization stays on the main thread, and gamepad start-up has to: on
+Windows it initializes COM on the calling thread for DirectInput and
+Windows.Gaming.Input, and uses those objects from the main thread
+afterwards. Window, instance, application first-frame and UI subphase logs
+distinguish driver waits from asset work. Compare binaries under the same
+complete executable path: vendor Vulkan layers can behave differently for
+renamed diagnostic executables.
 
 Asset requests have three priorities. `Visible` is what a frame draws, and
 `drawFrame` asks for its own exact set every frame. `Upcoming`

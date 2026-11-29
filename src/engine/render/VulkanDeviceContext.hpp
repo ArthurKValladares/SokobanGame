@@ -14,6 +14,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -31,14 +32,15 @@ struct VulkanQueueFamilyIndices {
 
 // Owns the Vulkan instance and its validation messenger.
 //
-// An instance needs no window, only the names of the instance extensions
-// SDL's surfaces use, and creating one is among the slower single calls of a
-// launch: the loader reads every driver and layer manifest, and a validating
-// build loads the validation layer. The constructor makes no SDL call, so it
-// can run on another thread while the main one starts input and opens the
-// window; startVulkanInstance does that.
+// An instance needs no window and nothing of SDL, and bringing one up is
+// among the slower pieces of a launch: the loader's first call reads every
+// driver and layer manifest and loads the drivers, and creation then loads
+// the validation layer of a validating build. startVulkanInstance does all
+// of it on another thread, so a launch can begin it as soon as SDL's video
+// subsystem is up and have it overlap gamepad start-up and the window.
 class VulkanInstance {
 public:
+    // Enables `surfaceExtensions`, and debug utilities when validating.
     explicit VulkanInstance(std::span<const char* const> surfaceExtensions);
     ~VulkanInstance();
 
@@ -46,12 +48,15 @@ public:
     VulkanInstance& operator=(const VulkanInstance&) = delete;
 
     [[nodiscard]] VkInstance handle() const { return instance_; }
+    // Whether every one of `extensions` was enabled at creation.
+    [[nodiscard]] bool enables(std::span<const char* const> extensions) const;
 
 private:
     void destroy() noexcept;
 
     VkInstance instance_ = VK_NULL_HANDLE;
     VkDebugUtilsMessengerEXT validationMessenger_ = VK_NULL_HANDLE;
+    std::vector<std::string> enabledExtensions_;
 };
 
 // The instance extensions SDL's surfaces need. Main thread only, and only
@@ -59,8 +64,13 @@ private:
 // Vulkan window does: X11 settles its surface type at that point, and names
 // a different extension before it.
 [[nodiscard]] std::vector<const char*> vulkanSurfaceInstanceExtensions();
-// Begins creating the instance on another thread. The same conditions apply,
-// because the extensions are read here, on the calling thread.
+// VK_KHR_surface and every window-system surface extension the loader
+// offers. SDL will ask for one of them, but only says which once it has a
+// video driver; an instance created with all of them does not have to wait
+// for that. Makes no SDL call. Any thread.
+[[nodiscard]] std::vector<const char*> availableVulkanSurfaceInstanceExtensions();
+// Begins creating an instance with those extensions on another thread.
+// Needs nothing of SDL, so it does not have to wait for a window.
 [[nodiscard]] std::future<std::unique_ptr<VulkanInstance>> startVulkanInstance();
 
 // Owns the Vulkan objects whose lifetime defines a logical device context.
@@ -79,7 +89,8 @@ public:
     // and the owner must call admitTextureDescriptorRequirement once it has
     // the count. Every Vulkan and SDL operation here still runs on the
     // calling thread. `instanceStartup`, when valid, is an instance already
-    // being created by startVulkanInstance.
+    // being created by startVulkanInstance; one that turns out to lack an
+    // extension SDL's surface needs is replaced.
     VulkanDeviceContext(
         SDL_Window* window,
         const std::function<std::size_t()>& resolveTextureDescriptorRequirement,

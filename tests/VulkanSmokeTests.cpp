@@ -36,10 +36,12 @@
 #include <exception>
 #include <filesystem>
 #include <functional>
+#include <future>
 #include <iostream>
 #include <limits>
 #include <memory>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -2622,6 +2624,40 @@ void exerciseAnimatedSkyClouds()
 // in place of the count.
 void exerciseOverlappedDeviceStartup(SDL_Window* window)
 {
+    // Started without asking SDL anything, the instance must still have
+    // whichever surface extensions SDL goes on to ask for.
+    const std::vector<const char*> required =
+        sokoban::vulkanSurfaceInstanceExtensions();
+    {
+        const std::unique_ptr<sokoban::VulkanInstance> early =
+            sokoban::startVulkanInstance().get();
+        const std::array<const char*, 1> unknown { "VK_SOKOBAN_not_an_extension" };
+        if (!early || required.empty() || !early->enables(required) ||
+            early->enables(unknown)) {
+            throw std::runtime_error(
+                "An instance started ahead of SDL does not report the "
+                "surface extensions SDL needs");
+        }
+    }
+    // One that lacks them is replaced rather than used: a surface could not
+    // be created on it.
+    {
+        const std::function<std::size_t()> oneTexture = [] {
+            return std::size_t { 1 };
+        };
+        sokoban::VulkanDeviceContext replaced(
+            window, oneTexture,
+            std::async(std::launch::deferred, [] {
+                return std::make_unique<sokoban::VulkanInstance>(
+                    std::span<const char* const> {});
+            }));
+        if (!replaced.instance() || !replaced.surface() || !replaced.device()) {
+            throw std::runtime_error(
+                "A device context kept an instance without surface extensions");
+        }
+        submitNoOp(replaced);
+    }
+
     int resolutions = 0;
     const std::function<std::size_t()> resolveContentTextures =
         [&resolutions] {

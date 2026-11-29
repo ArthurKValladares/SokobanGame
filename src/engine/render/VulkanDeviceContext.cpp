@@ -22,6 +22,7 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #ifndef SOKOBAN_ENABLE_DEBUG_UI
@@ -102,6 +103,8 @@ VulkanInstance::VulkanInstance(std::span<const char* const> surfaceExtensions)
 
     std::vector<const char*> extensions(
         surfaceExtensions.begin(), surfaceExtensions.end());
+    enabledExtensions_.assign(
+        surfaceExtensions.begin(), surfaceExtensions.end());
     std::vector<const char*> layers = validationLayers();
     if (!layers.empty() && !supportsValidationLayer()) {
         log::warning(log::Category::Rendering)
@@ -174,6 +177,60 @@ void VulkanInstance::destroy() noexcept
     instance_ = VK_NULL_HANDLE;
 }
 
+bool VulkanInstance::enables(std::span<const char* const> extensions) const
+{
+    return std::ranges::all_of(extensions, [this](const char* extension) {
+        return std::ranges::any_of(enabledExtensions_,
+            [extension](const std::string& enabled) {
+                return enabled == extension;
+            });
+    });
+}
+
+std::vector<const char*> availableVulkanSurfaceInstanceExtensions()
+{
+    // Every surface extension SDL's video drivers ask for. Naming one the
+    // loader does not offer costs nothing; missing one that SDL goes on to
+    // ask for only means the device context creates the instance again.
+    static constexpr std::array<const char*, 8> surfaceExtensions {
+        VK_KHR_SURFACE_EXTENSION_NAME,
+        "VK_KHR_win32_surface",
+        "VK_KHR_xlib_surface",
+        "VK_KHR_xcb_surface",
+        "VK_KHR_wayland_surface",
+        "VK_EXT_metal_surface",
+        "VK_MVK_macos_surface",
+        "VK_KHR_android_surface",
+    };
+    // The loader's first call of a process. It reads the driver and layer
+    // manifests and loads the drivers, which is most of what makes a first
+    // instance slow, so it belongs on the thread creating the instance.
+    uint32_t count = 0;
+    vkCheck(
+        vkEnumerateInstanceExtensionProperties(nullptr, &count, nullptr),
+        "vkEnumerateInstanceExtensionProperties failed");
+    std::vector<VkExtensionProperties> offered(count);
+    // The set can change between the two calls; a short read is still valid.
+    const VkResult listed = vkEnumerateInstanceExtensionProperties(
+        nullptr, &count, offered.data());
+    if (listed != VK_INCOMPLETE) {
+        vkCheck(listed, "vkEnumerateInstanceExtensionProperties failed");
+    }
+    offered.resize(count);
+
+    std::vector<const char*> available;
+    for (const char* extension : surfaceExtensions) {
+        if (std::ranges::any_of(offered,
+                [extension](const VkExtensionProperties& properties) {
+                    return std::string_view(properties.extensionName) ==
+                        extension;
+                })) {
+            available.push_back(extension);
+        }
+    }
+    return available;
+}
+
 std::vector<const char*> vulkanSurfaceInstanceExtensions()
 {
     uint32_t count = 0;
@@ -188,12 +245,10 @@ std::vector<const char*> vulkanSurfaceInstanceExtensions()
 
 std::future<std::unique_ptr<VulkanInstance>> startVulkanInstance()
 {
-    // SDL's video calls belong to this thread. The names are string
-    // literals inside SDL, so the task can keep the pointers.
-    return std::async(std::launch::async,
-        [extensions = vulkanSurfaceInstanceExtensions()] {
-            return std::make_unique<VulkanInstance>(extensions);
-        });
+    return std::async(std::launch::async, [] {
+        return std::make_unique<VulkanInstance>(
+            availableVulkanSurfaceInstanceExtensions());
+    });
 }
 
 VulkanDeviceContext::VulkanDeviceContext(
@@ -235,12 +290,21 @@ void VulkanDeviceContext::initialize(
         };
         // What this thread spends on the instance: the whole creation, or
         // only the wait for one that was started earlier.
-        instance_ = instanceStartup.valid()
-            ? instanceStartup.get()
-            : std::make_unique<VulkanInstance>(
-                  vulkanSurfaceInstanceExtensions());
+        if (instanceStartup.valid()) {
+            instance_ = instanceStartup.get();
+        }
+        // An instance started ahead of SDL enabled every surface extension
+        // it knew of. SDL has a window by now and says which it needs.
+        const std::vector<const char*> surfaceExtensions =
+            vulkanSurfaceInstanceExtensions();
+        if (instance_ && !instance_->enables(surfaceExtensions)) {
+            log::warning(log::Category::Rendering)
+                << "The Vulkan instance started early lacks a surface "
+                   "extension SDL needs; creating another";
+            instance_.reset();
+        }
         if (!instance_) {
-            throw std::runtime_error("Vulkan instance startup produced none");
+            instance_ = std::make_unique<VulkanInstance>(surfaceExtensions);
         }
         const auto instanceMicroseconds = finishPhase();
         createSurface();

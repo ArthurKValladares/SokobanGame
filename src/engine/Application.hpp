@@ -93,6 +93,15 @@ struct ApplicationTimingEventWatchState {
 
 struct ApplicationStartupCancelled {};
 
+// The small files a launch reads before it can build its renderer and UI.
+// A worker loads them between the manifest and texture discovery; see the
+// startup futures in Application.
+struct StartupAssets {
+    AnimationCatalog animations;
+    FontAtlas font;
+    InputPromptCatalog inputPrompts;
+};
+
 #if SOKOBAN_ENABLE_DEBUG_UI
 class ApplicationTools;
 namespace solution { struct SolveToStore; }
@@ -293,14 +302,22 @@ private:
     // gameplay consequences.
     SaveSlotManager saveSlots_;
     PlayerProfile playerProfile_;
-    // Package validation, the manifest parse and texture discovery only read
-    // files, so they run on workers while the platform window, and later the
-    // Vulkan instance, are created. Declared before the window so they start
-    // first; each is joined where its result is needed. Texture discovery
-    // reads the worker's own manifest, which assetManifest_ is copied from,
-    // so it never observes the member being constructed.
+    // Package validation, the manifest parse, the small startup files and
+    // texture discovery only read files, so they run on workers, one after
+    // another, while SDL starts and the window and device are created.
+    // Declared before the window so they start first; each is joined where
+    // its result is needed. The later ones read the worker's own manifest,
+    // which assetManifest_ is copied from, so they never observe the member
+    // being constructed.
+    //
+    // The small files go before texture discovery because discovery takes
+    // every task worker for about half a second of a Debug launch, and
+    // whatever parses beside it takes many times as long as it does alone:
+    // the input prompts needed 12 ms on the main thread by themselves and
+    // 90 to 300 ms beside discovery.
     std::shared_future<std::filesystem::path> contentRootStartup_;
     std::shared_future<std::shared_ptr<const AssetManifest>> manifestStartup_;
+    std::shared_future<std::shared_ptr<StartupAssets>> startupAssetsStartup_;
     std::future<RuntimeTextureCatalog> textureCatalogStartup_;
     // Begun from inside window_'s construction, as soon as video is up, and
     // handed to renderer_. Declared before the window so that it exists by
@@ -318,6 +335,9 @@ private:
     // content startup. Start them as soon as the manifest is available, then
     // join at the member's normal lifetime position.
     std::future<std::unique_ptr<AudioSystem>> audioStartup_;
+    // Joined here and emptied into the three members after it, which other
+    // members hold references to. Released once construction is over.
+    std::shared_ptr<StartupAssets> startupAssets_;
     AnimationCatalog animationCatalog_;
     FontAtlas uiFont_;
     InputPromptCatalog inputPrompts_;
