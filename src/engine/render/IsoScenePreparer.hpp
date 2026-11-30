@@ -238,6 +238,15 @@ struct PreparedParticle {
     bool drawOnTop = false;
     int32_t drawOrder = 0;
     std::optional<RenderFrameData::FlameStream> flameStream;
+    // x selects a tube (1) or curved wisp (2). yz remap U around a tube or
+    // V along the complete wisp; w scales density.
+    Vec4 flameSurface {};
+    Vec3 flameAxis {};
+    // Axial normal component at the two rings bounding a rounded cap patch.
+    Vec2 flameCapT {};
+    // Distance remaining at each ring, and the length of the impact dissolve.
+    // A zero length leaves portal joins and freely advancing tips untouched.
+    Vec3 flameImpact {};
 };
 
 // Persistent, Vulkan-free identity and world bounds for one source

@@ -516,6 +516,11 @@
       "path": "custom/textures/ground_splat_overworld_9.png",
       "filter": "linear",
       "colorSpace": "linear"
+    },
+    {
+      "name": "FlameSpark",
+      "path": "kenney_particle-pack/PNG (Transparent)/trace_02.png",
+      "filter": "linear"
     }
   ],
   "models": [

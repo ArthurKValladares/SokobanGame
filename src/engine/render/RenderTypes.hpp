@@ -295,6 +295,7 @@ struct RenderFrameData {
     static constexpr std::size_t waterSurfaceCapacity = 8192;
     static constexpr std::size_t isoFaceCapacity = 65536;
     static constexpr std::size_t particleCapacity = 8192;
+    static constexpr std::size_t flameVolumeCapacity = 512;
     // One volume per visible overworld screen in the degenerate one-cell
     // layout. Matching tileCapacity keeps overview fog complete whenever the
     // composed map itself still fits in a render frame.
@@ -590,6 +591,9 @@ struct RenderFrameData {
         // Dynamic entities set this even when they are not animated. Zero
         // lets scene preparation fall back to the authored cell/model slot.
         uint64_t renderableId = 0;
+        // An impacted actor is restored over the fire after translucent
+        // effects, while the board's opaque depth still occludes it.
+        bool flameForeground = false;
         bool animationLoops = true;
         // False requests a hard clip transition for semantic discontinuities
         // such as reviving during undo. The actor identity and GPU resources
@@ -713,6 +717,29 @@ struct RenderFrameData {
         bool operator==(const FlameStream&) const = default;
     };
 
+    // A flame occupies a tube in the world. The preparer builds its rounded,
+    // animated shell independently of the camera, retaining path-space flow
+    // across portal segments.
+    struct FlameVolume {
+        Vec3 start {};
+        Vec3 end {};
+        float radius = 0.36f;
+        FlameStream flow {};
+        Vec4 color { 1.0f, 1.0f, 1.0f, 1.0f };
+        float emissiveStrength = 3.2f;
+        bool impactEnd = false;
+        bool drawOnTop = false;
+    };
+
+    // A single curved tongue of fire. Particle::position is its first point;
+    // these two points finish a quadratic Bezier curve in world space.
+    struct FlameWisp {
+        Vec3 control {};
+        Vec3 end {};
+
+        bool operator==(const FlameWisp&) const = default;
+    };
+
     struct Particle {
         Vec3 position {};
         Vec2 size { 1.0f, 1.0f };
@@ -735,6 +762,9 @@ struct RenderFrameData {
         bool drawOnTop = false;
         int32_t drawOrder = 0;
         std::optional<FlameStream> flameStream;
+        // One joined, tapered strip follows this whole curve. Its width is
+        // size.x; the flow and soft edges never restart at the strip's joins.
+        std::optional<FlameWisp> flameWisp;
     };
 
     struct GridOverlay {
@@ -828,6 +858,7 @@ struct RenderFrameData {
         , waterSurfaces(arena, waterSurfaceCapacity)
         , isoFaces(arena, isoFaceCapacity)
         , particles(arena, particleCapacity)
+        , flameVolumes(arena, flameVolumeCapacity)
         , overworldFogVolumes(arena, overworldFogVolumeCapacity)
     {
     }
@@ -897,6 +928,7 @@ struct RenderFrameData {
     FrameArray<WaterSurface> waterSurfaces;
     FrameArray<IsoFace> isoFaces;
     FrameArray<Particle> particles;
+    FrameArray<FlameVolume> flameVolumes;
     FrameArray<OverworldFogVolume> overworldFogVolumes;
 #if SOKOBAN_ENABLE_DEBUG_UI
     bool showOccludedEntities = false;
@@ -956,6 +988,8 @@ struct RenderFrameData {
             RenderFrameData::isoFaceCapacity) +
         arenaBytesFor<RenderFrameData::Particle>(
             RenderFrameData::particleCapacity) +
+        arenaBytesFor<RenderFrameData::FlameVolume>(
+            RenderFrameData::flameVolumeCapacity) +
         arenaBytesFor<RenderFrameData::OverworldFogVolume>(
             RenderFrameData::overworldFogVolumeCapacity)
 #if SOKOBAN_ENABLE_DEBUG_UI

@@ -482,14 +482,27 @@ void testRenderFrameTakesAllCollectionStorageInOneArena()
     CHECK(frame.waterSurfaces.arenaBacked());
     CHECK(frame.isoFaces.arenaBacked());
     CHECK(frame.particles.arenaBacked());
+    CHECK(frame.flameVolumes.arenaBacked());
     CHECK(arena.bytesUsed() > 0);
     CHECK(!arena.exhausted());
+    frame.particles.push_back({
+        .position = { 1.0f, 2.0f, 3.0f }, .size = { 0.2f, 1.0f },
+        .color = { 1.0f, 1.0f, 1.0f, 0.5f },
+        .flameStream = sokoban::RenderFrameData::FlameStream {},
+        .flameWisp = sokoban::RenderFrameData::FlameWisp {
+            .control = { 2.0f, 2.0f, 4.0f }, .end = { 3.0f, 2.0f, 3.0f } },
+    });
 
     sokoban::RenderFrameData copy = frame;
     CHECK(!copy.tiles.arenaBacked());
     CHECK(!copy.waterSurfaces.arenaBacked());
     CHECK(!copy.isoFaces.arenaBacked());
     CHECK(!copy.particles.arenaBacked());
+    CHECK(!copy.flameVolumes.arenaBacked());
+    CHECK(copy.particles.size() == 1);
+    CHECK(copy.particles.front().flameWisp == frame.particles.front().flameWisp);
+    copy.particles.front().flameWisp->control.x = 9.0f;
+    CHECK(frame.particles.front().flameWisp->control.x == 2.0f);
 }
 
 } // namespace

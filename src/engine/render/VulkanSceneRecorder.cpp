@@ -689,6 +689,14 @@ public:
             previewFrameData && previewScene
                 ? ordinarySceneDrawInstanceReserve(*previewFrameData, *previewScene) : 0,
             uiDrawData.commands.size());
+        // Flame targets have one additional opaque silhouette replay. Keep
+        // its entries available when point shadows borrow the instance buffer.
+        pointShadowDrawInstanceReserve_ += static_cast<uint64_t>(std::ranges::count(
+            frameData.tiles, true, &RenderFrameData::Tile::flameForeground));
+        if (previewFrameData) {
+            pointShadowDrawInstanceReserve_ += static_cast<uint64_t>(std::ranges::count(
+                previewFrameData->tiles, true, &RenderFrameData::Tile::flameForeground));
+        }
     }
 
     // Writes the per-view uniforms, begins the command buffer and records
@@ -3359,6 +3367,7 @@ private:
             content != SceneContent::MirrorPreviewOnly &&
             !scene.particles.empty()) {
             drawParticles(commandBuffer, scene, profileParticles);
+            drawFlameForegroundModels(commandBuffer, scene, frameData, content);
         }
     }
 
@@ -4056,6 +4065,71 @@ private:
         return opaqueMeshOutlinesDrawn;
     }
 
+    void drawFlameForegroundModels(
+        VkCommandBuffer commandBuffer,
+        const PreparedRenderScene& scene,
+        const RenderFrameData& frameData,
+        SceneContent content)
+    {
+        if (!swapchain_.depthView() || std::ranges::none_of(scene.opaqueModelIndices,
+                [&](std::size_t index) { return frameData.tiles[index].flameForeground; })) {
+            return;
+        }
+        SOKOBAN_PROFILE_SCOPE("Renderer.Record flame foreground");
+        VulkanSceneRecorder::Scratch transientScratch;
+        VulkanSceneRecorder::Scratch& scratch = scratchReuseEnabled_ ? scratch_ : transientScratch;
+        collectModelCandidates(scene, frameData, false, content, scratch.modelCandidates);
+        std::erase_if(scratch.modelCandidates, [&](const RecorderModelCandidate& candidate) {
+            const auto& tile = frameData.tiles[candidate.tileIndex];
+            // Replaying a blended target would accumulate its opacity twice.
+            // Only solid surfaces can replace the fire under their silhouette.
+            return !tile.flameForeground || tile.color.w < 1.0f ||
+                tile.effect == RenderSurfaceEffect::MirrorEnergy ||
+                tile.effect == RenderSurfaceEffect::LinkedObjectAura;
+        });
+        buildModelDraws(frameData, true, scratch.modelCandidates, scratch.modelDraws);
+        if (scratch.modelDraws.empty()) return;
+
+        // The same pose and material were drawn in the opaque pass. Replacing
+        // just these visible pixels keeps the target readable through fire,
+        // while the existing depth still hides it behind foreground scenery.
+        vkCmdSetDepthTestEnable(commandBuffer, VK_TRUE);
+        vkCmdSetDepthWriteEnable(commandBuffer, VK_FALSE);
+        VkPipeline boundPipeline = VK_NULL_HANDLE;
+        VkCullModeFlags boundCullMode = VK_CULL_MODE_NONE;
+        VkFrontFace boundFrontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
+        for (const RecorderModelDraw& draw : scratch.modelDraws) {
+            const auto raster = modelRasterPolicy(configuration_.modelBackfaceCulling,
+                configuration_.wireframeEnabled, draw.materialPolicy);
+            const VkCullModeFlags cullMode = raster.cullBackFaces
+                ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE;
+            if (cullMode != boundCullMode) {
+                vkCmdSetCullMode(commandBuffer, cullMode);
+                boundCullMode = cullMode;
+            }
+            const VkFrontFace frontFace = raster.clockwiseFrontFace
+                ? VK_FRONT_FACE_CLOCKWISE : VK_FRONT_FACE_COUNTER_CLOCKWISE;
+            if (frontFace != boundFrontFace) {
+                vkCmdSetFrontFace(commandBuffer, frontFace);
+                boundFrontFace = frontFace;
+            }
+            if (draw.pipeline != boundPipeline) {
+                vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, draw.pipeline);
+                ++stats_.pipelineBinds;
+                boundPipeline = draw.pipeline;
+            }
+            const uint32_t instance = writeDrawInstance(draw.constants);
+            drawModel(commandBuffer, draw.mesh, 1,
+                draw.skinned ? draw.mesh.firstInstance : instance, instance);
+        }
+        if (boundCullMode != VK_CULL_MODE_NONE) {
+            vkCmdSetCullMode(commandBuffer, VK_CULL_MODE_NONE);
+        }
+        if (boundFrontFace != VK_FRONT_FACE_COUNTER_CLOCKWISE) {
+            vkCmdSetFrontFace(commandBuffer, VK_FRONT_FACE_COUNTER_CLOCKWISE);
+        }
+    }
+
     // Particles keep the blend order they were prepared in. Runs split only
     // where the depth mode changes or draw instances stop being consecutive.
     void drawParticles(
@@ -4316,7 +4390,12 @@ private:
             .vertices = quadVertices(particle.vertices, worldSpaceQuad),
             .passData = {
                 surfaceData,
-                nineSlice.targetExtentAndSourcePixelScale,
+                particle.flameStream ? particle.flameSurface
+                                     : nineSlice.targetExtentAndSourcePixelScale,
+                Vec4 { particle.flameAxis.x, particle.flameAxis.y,
+                    particle.flameAxis.z, particle.flameCapT.x },
+                Vec4 { particle.flameCapT.y, particle.flameImpact.x,
+                    particle.flameImpact.y, particle.flameImpact.z },
             },
             .color = {
                 particle.color.x * emission,

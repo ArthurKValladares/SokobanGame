@@ -52,11 +52,13 @@ inline constexpr float gateCornerParticleEmissiveStrength = 2.8f;
 inline constexpr float gateCornerParticleSize = 0.38f;
 inline constexpr uint32_t gateCornerParticleCount = 8;
 
-// The connected fire surface creates its flowing billows in the shader.
+// World-space fire tubes carry flowing billows; bounded, sampled embers peel
+// away from the stream and scatter at its impact without particle buildup.
 inline constexpr std::string_view turretGlowTextureName = "ParticleGlow";
+inline constexpr std::string_view turretSparkTextureName = "FlameSpark";
 inline constexpr Vec4 turretFlameCoreColor { 1.0f, 0.86f, 0.20f, 0.96f };
 inline constexpr float turretFlameEmissiveStrength = 3.2f;
-inline constexpr float turretFlameWidth = 0.72f;
+inline constexpr float turretFlameWidth = 0.46f;
 // Preserve the laser's initial origin-to-destination travel time.
 inline constexpr float turretFlameGrowthSeconds = 0.08f;
 inline constexpr float turretFlameAfterImpactSeconds = 0.08f;
@@ -64,7 +66,10 @@ inline constexpr float turretFlameAfterImpactSeconds = 0.08f;
 inline constexpr float turretMuzzleForwardOffset = 0.52f;
 inline constexpr float turretMuzzleElevation = 0.64f;
 inline constexpr float turretTargetElevation = 0.58f;
-inline constexpr bool turretParticlesDrawOnTop = true;
+inline constexpr bool turretParticlesDrawOnTop = false;
+inline constexpr uint32_t turretFlameEmbersPerSegment = 8;
+inline constexpr uint32_t turretFlameImpactEmbers = 24;
+inline constexpr uint32_t turretFlameImpactTongues = 6;
 
 inline constexpr float turretRecoilDurationSeconds = 0.20f;
 inline constexpr float turretRecoilDistance = 0.12f;

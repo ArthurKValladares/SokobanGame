@@ -244,6 +244,8 @@ RenderAssetRequirements renderActionAssetRequirementsForLevel(
         // The flame's first front can arrive before demand-driven streaming.
         requirements.requireTexture(
             manifest.textureIdByName(config::turretGlowTextureName));
+        requirements.requireTexture(
+            manifest.findTextureIdByName(config::turretSparkTextureName));
     }
     return requirements;
 }

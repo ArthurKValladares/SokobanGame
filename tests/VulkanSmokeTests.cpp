@@ -46,6 +46,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -2231,6 +2232,156 @@ void exerciseNativeGroundBypassesLegacyProcessing(SDL_Window* window)
               << " cap patches with identical legacy settings on/off and no processed ground resources\n";
 }
 
+void exerciseFlameForeground(const std::optional<std::filesystem::path>& outputDirectory = std::nullopt)
+{
+    using namespace sokoban;
+    const auto require = [](bool condition, const char* message) {
+        if (!condition) throw std::runtime_error(message);
+    };
+    const auto assetRoot = std::filesystem::path(SOKOBAN_VULKAN_TEST_ASSETS);
+    const auto manifest = AssetManifest::loadFromFile(assetRoot / "manifest.json");
+    auto font = FontAtlas::loadDefault(assetRoot);
+    ScopedTestDirectory temporary("flame-foreground");
+    const SdlWindow window(384, 384);
+    VulkanRenderer renderer(window.get(), assetRoot, temporary.path() / "cache.bin",
+        manifest, font, AntiAliasingMode::None, 100,
+        { .vsync = false }, {}, false, true, true, false);
+    UiDrawData ui;
+    ui.viewportSize = { 384, 384 };
+    const auto makeFrame = [&](bool actor, bool fire, bool replay, bool wall) {
+        RenderFrameData frame;
+        frame.viewMode = RenderViewMode::Isometric3D;
+        frame.levelWidth = frame.levelHeight = 4;
+        frame.levelDepth = 3;
+        frame.cameraExtent = RenderFrameData::CameraExtent { 0, 0, 0, 4, 4, 3 };
+        frame.cameraOverride = RenderFrameData::CameraOverride {
+            .position = { 2.2f, -4.5f, 5.0f },
+            .forward = Vec3 { 2.0f, 1.7f, 1.3f } - Vec3 { 2.2f, -4.5f, 5.0f },
+            .verticalFovDegrees = 36.0f,
+        };
+        frame.skyCloudsEnabled = false;
+        frame.outputTransform.bloomEnabled = false;
+        frame.lighting.ambient = { .color = { 1, 1, 1 }, .intensity = 1 };
+        frame.lighting.sun.intensity = 0;
+        frame.lighting.shadows.enabled = false;
+        frame.lighting.ambientOcclusion.enabled = false;
+        frame.tiles.push_back({ .position = { 0, 0 }, .size = { 4, 4 },
+            .color = { 0.04f, 0.12f, 0.28f, 1 }, .height = 0.85f, .showGrid = false });
+        // A real opaque ground model lies behind the jet. Replaying all
+        // opaque models after particles would erase the flame over this tile.
+        auto ground = tileVisual(TileType::Ground, { 0, 1, 0 }, manifest, {});
+        ground.showGrid = false;
+        ground.interactionOutline = false;
+        frame.tiles.push_back(ground);
+        if (actor) {
+            frame.tiles.push_back({
+                .cell = { 2, 1, 1 }, .position = { 2, 1 }, .size = { 1, 1 },
+                .color = { 1, 1, 1, 1 }, .baseElevation = 1, .height = 1,
+                .showGrid = false, .affectsCameraFit = false,
+                .model = manifest.modelIdByName("Knight"),
+                .animation = manifest.animationIdByName("RogueIdle"),
+                .animationInstanceId = 1, .renderableId = 1, .flameForeground = replay,
+                .animationTimeSeconds = 0.25f,
+            });
+        }
+        if (fire) {
+            // Deliberately overlap the front of the actor's silhouette, so
+            // ordinary world-depth testing alone cannot satisfy this check.
+            frame.flameVolumes.push_back({ .start = { 0.5f, 1.5f, 1.5f },
+                .end = { 3.75f, 1.5f, 1.5f }, .radius = 0.60f,
+                .flow = { .timeSeconds = 1.2f, .pathLength = 3.25f, .seed = 7.3f } });
+        }
+        if (wall) {
+            frame.tiles.push_back({ .position = { 0, 0 }, .size = { 4, 2 },
+                .color = { 0.11f, 0.30f, 0.16f, 1 }, .baseElevation = 0.9f,
+                .height = 3.0f, .showGrid = false });
+        }
+        return frame;
+    };
+    renderer.waitForAssets(renderAssetRequirementsForFrame(makeFrame(true, true, true, false)));
+    const auto capture = [&](bool actor, bool fire, bool replay, bool wall) {
+        renderer.beginDebugUiFrame();
+        const auto prepared = renderer.prepareFrame(makeFrame(actor, fire, replay, wall));
+        renderer.drawFrame(prepared, ui);
+        require(!renderer.hasFatalFailure(), "Flame foreground fixture failed to render");
+        require(renderer.renderStats().unavailableModels == 0,
+            "Flame foreground fixture did not load its production models");
+        return renderer.captureRenderedFrame();
+    };
+    const auto background = capture(false, false, false, false);
+    const auto actor = capture(true, false, false, false);
+    const auto obscured = capture(true, true, false, false);
+    const auto readable = capture(true, true, true, false);
+    const auto channelDelta = [](const ImageData& a, const ImageData& b, std::size_t pixel) {
+        int delta = 0;
+        for (std::size_t channel = 0; channel < 3; ++channel) {
+            delta = std::max(delta, std::abs(std::to_integer<int>(a.rgba[pixel * 4 + channel]) -
+                std::to_integer<int>(b.rgba[pixel * 4 + channel])));
+        }
+        return delta;
+    };
+    require(background.width == readable.width && background.height == readable.height,
+        "Flame foreground fixture changed its capture extent");
+    std::vector<uint8_t> actorMask(std::size_t(actor.width) * actor.height);
+    for (std::size_t pixel = 0; pixel < actorMask.size(); ++pixel) {
+        actorMask[pixel] = static_cast<uint8_t>(channelDelta(background, actor, pixel) > 12);
+    }
+    std::size_t obscuredActorPixels = 0;
+    std::size_t restoredActorPixels = 0;
+    std::size_t visibleFlamePixels = 0;
+    std::size_t changedExteriorPixels = 0;
+    for (uint32_t y = 1; y + 1 < actor.height; ++y) {
+        for (uint32_t x = 1; x + 1 < actor.width; ++x) {
+            bool interior = true;
+            bool exterior = true;
+            for (int dy = -1; dy <= 1; ++dy) {
+                for (int dx = -1; dx <= 1; ++dx) {
+                    const auto adjacent = static_cast<std::size_t>(static_cast<int>(y) + dy) *
+                        actor.width + static_cast<std::size_t>(static_cast<int>(x) + dx);
+                    interior = interior && actorMask[adjacent] != 0;
+                    exterior = exterior && actorMask[adjacent] == 0;
+                }
+            }
+            const std::size_t pixel = std::size_t(y) * actor.width + x;
+            if (interior && channelDelta(actor, obscured, pixel) > 8) {
+                ++obscuredActorPixels;
+                restoredActorPixels += channelDelta(actor, readable, pixel) <= 2;
+            }
+            if (exterior) {
+                visibleFlamePixels += channelDelta(background, readable, pixel) > 8;
+                changedExteriorPixels += channelDelta(obscured, readable, pixel) > 2;
+            }
+        }
+    }
+    std::cout << "Flame foreground: restored actor=" << restoredActorPixels << '/'
+              << obscuredActorPixels << ", visible exterior flame=" << visibleFlamePixels
+              << ", repainted exterior=" << changedExteriorPixels << '\n';
+    require(obscuredActorPixels > 30,
+        "Flame foreground control did not obscure the actor's interior");
+    require(restoredActorPixels * 100 >= obscuredActorPixels * 98,
+        "Flame foreground did not restore the target's opaque silhouette");
+    require(visibleFlamePixels > 200 && changedExteriorPixels == 0,
+        "Flame foreground replay repainted scenery or erased fire outside the actor");
+    const auto hidden = capture(true, true, true, true);
+    const auto wallOnly = capture(false, true, false, true);
+    require(hidden.rgba == wallOnly.rgba,
+        "Flame foreground target showed through an opaque foreground wall");
+    if (outputDirectory) {
+        std::filesystem::create_directories(*outputDirectory);
+        for (const auto& [name, image] : std::array {
+                std::pair { "actor.png", &actor }, std::pair { "obscured.png", &obscured },
+                std::pair { "readable.png", &readable }, std::pair { "occluded.png", &hidden } }) {
+            std::vector<uint8_t> pixels(image->rgba.size());
+            std::transform(image->rgba.begin(), image->rgba.end(), pixels.begin(),
+                [](std::byte value) { return std::to_integer<uint8_t>(value); });
+            writeRgbaPng(*outputDirectory / name, image->width, image->height, pixels);
+        }
+    }
+    renderer.waitIdle();
+    require(vulkanDebug::validationErrorCount() == 0,
+        "Vulkan validation reported a flame foreground rendering error");
+}
+
 void exerciseAnimatedGroundDebris(const std::optional<std::filesystem::path>& outputDirectory)
 {
     using namespace sokoban;
@@ -2713,6 +2864,11 @@ int main(int argc, char** argv)
     try {
         const SdlVideo video;
         const SdlWindow window;
+        if ((argc == 2 || argc == 3) && std::string_view(argv[1]) == "--flame-foreground") {
+            exerciseFlameForeground(argc == 3
+                ? std::optional<std::filesystem::path>(argv[2]) : std::nullopt);
+            return 0;
+        }
         if ((argc == 2 || argc == 3) && std::string_view(argv[1]) == "--ground-debris") {
             exerciseAnimatedGroundDebris(argc == 3
                 ? std::optional<std::filesystem::path>(argv[2]) : std::nullopt);
@@ -2834,6 +2990,7 @@ int main(int argc, char** argv)
         exerciseRendererAssetPublicationBudget(window.get());
         exerciseGroundRimDrawBudgetFallback(window.get());
         exerciseNativeGroundBypassesLegacyProcessing(window.get());
+        exerciseFlameForeground();
         exerciseAnimatedSkyClouds();
         std::cout << "Vulkan hidden-surface smoke test passed\n";
         return 0;

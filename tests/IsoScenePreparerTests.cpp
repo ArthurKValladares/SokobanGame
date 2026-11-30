@@ -212,6 +212,10 @@ void checkPreparationOutputsMatch(
         CHECK(expected.particles[index].drawOrder ==
               actual.particles[index].drawOrder);
         CHECK(expected.particles[index].flameStream == actual.particles[index].flameStream);
+        CHECK(expected.particles[index].flameSurface == actual.particles[index].flameSurface);
+        CHECK(expected.particles[index].flameAxis == actual.particles[index].flameAxis);
+        CHECK(expected.particles[index].flameCapT == actual.particles[index].flameCapT);
+        CHECK(expected.particles[index].flameImpact == actual.particles[index].flameImpact);
     }
 }
 
@@ -241,6 +245,10 @@ void testParallelAuxiliaryPreparationMatchesSerialOutput()
             .drawOnTop = true,
         },
     };
+    frame.flameVolumes.push_back({
+        .start = { 0.5f, 1.5f, 0.7f }, .end = { 2.5f, 1.5f, 0.7f },
+        .flow = { .timeSeconds = 1.0f, .pathLength = 2.0f }, .impactEnd = true,
+    });
 
     IsoScenePreparer serialPreparer;
     IsoScenePreparer parallelPreparer;
@@ -2293,6 +2301,190 @@ void testParticlesBecomeSortedTranslucentBillboardsOnly()
     CHECK(scene.shadowModelIndices.empty());
 }
 
+void testFlameVolumesKeepWorldGeometryAcrossCameraChanges()
+{
+    TEST("flameVolumesKeepWorldGeometryAcrossCameraChanges");
+    using namespace sokoban;
+    RenderFrameData frame;
+    frame.viewMode = RenderViewMode::Isometric3D;
+    frame.levelWidth = frame.levelHeight = 5;
+    frame.levelDepth = 2;
+    const RenderFrameData::FlameVolume volume {
+        .start = { 0.5f, 1.5f, 1.0f }, .end = { 3.5f, 1.5f, 1.0f },
+        .radius = 0.36f,
+        .flow = { .timeSeconds = 2.5f, .pathOffset = 0.7f,
+            .pathLength = 3.0f, .seed = 17.0f },
+        .impactEnd = true,
+    };
+    frame.flameVolumes.push_back(volume);
+    const auto first = prepareScene(frame, { 1280.0f, 720.0f });
+    frame.cameraYawDegrees = 80.0f;
+    frame.cameraPitchDegrees = 72.0f;
+    const auto rotated = prepareScene(frame, { 1280.0f, 720.0f });
+    CHECK(first.particles.size() > 16);
+    CHECK(first.particles.size() <= 16 * 36);
+    CHECK(first.particles.size() == rotated.particles.size());
+    CHECK(first.pickFaceIndices.empty());
+    CHECK(first.shadowFaces.empty());
+    bool extendsToBothSides = false;
+    bool extendsAboveAndBelow = false;
+    std::size_t capFaces = 0;
+    for (const auto& face : first.particles) {
+        CHECK(!face.drawOnTop);
+        CHECK(face.texture.isNone());
+        CHECK(face.flameStream.has_value());
+        CHECK(face.flameAxis == Vec3(1.0f, 0.0f, 0.0f));
+        CHECK(face.flameSurface.x == 1.0f);
+        CHECK(face.flameSurface.y >= 0.0f);
+        CHECK(face.flameSurface.y + face.flameSurface.z <= 1.0f);
+        CHECK(face.flameCapT.x >= 0.0f);
+        CHECK(face.flameCapT.y <= 1.0f);
+        CHECK(face.flameCapT.y >= face.flameCapT.x);
+        CHECK(near(face.flameImpact.z, 0.52f));
+        CHECK(face.flameImpact.x >= face.flameImpact.y);
+        CHECK(face.flameImpact.y >= 0.0f);
+        const auto sameFace = std::ranges::find_if(rotated.particles, [&](const auto& other) {
+            return other.vertices == face.vertices && other.flameSurface == face.flameSurface;
+        });
+        CHECK(sameFace != rotated.particles.end());
+        for (const auto& point : face.vertices) {
+            CHECK(point.x >= volume.start.x - 0.0001f);
+            CHECK(point.x <= volume.end.x + 0.0001f);
+        }
+        extendsToBothSides = extendsToBothSides || face.vertices[0].y < volume.start.y - 0.2f;
+        extendsAboveAndBelow = extendsAboveAndBelow || face.vertices[0].z < volume.start.z - 0.2f;
+        if (length(face.vertices[2] - volume.end) < 0.0001f &&
+            length(face.vertices[3] - volume.end) < 0.0001f) {
+            ++capFaces;
+            CHECK(length(face.vertices[0] - face.vertices[1]) > 0.0001f);
+            CHECK(face.flameCapT.y == 1.0f);
+            CHECK(face.flameCapT.x > 0.0f);
+            CHECK(face.flameImpact.y == 0.0f);
+        }
+    }
+    CHECK(extendsToBothSides);
+    CHECK(extendsAboveAndBelow);
+    CHECK(capFaces == 16);
+
+    auto freeTip = volume;
+    freeTip.impactEnd = false;
+    frame.flameVolumes.clear();
+    frame.flameVolumes.push_back(freeTip);
+    const auto freeScene = prepareScene(frame, { 1280.0f, 720.0f });
+    CHECK(std::ranges::all_of(freeScene.particles, [](const auto& face) {
+        return face.flameImpact.z == 0.0f;
+    }));
+
+    frame.flameVolumes.clear();
+    frame.flameVolumes.push_back({ .start = volume.start, .end = volume.start });
+    frame.flameVolumes.push_back({ .start = volume.start, .end = volume.end, .radius = 0.0f });
+    CHECK(prepareScene(frame, { 1280.0f, 720.0f }).particles.empty());
+}
+
+void testDenseFlameVolumesShareABoundedGeometryBudget()
+{
+    TEST("denseFlameVolumesShareABoundedGeometryBudget");
+    using namespace sokoban;
+    RenderFrameData frame;
+    frame.viewMode = RenderViewMode::Isometric3D;
+    frame.levelWidth = 128;
+    frame.levelHeight = 8;
+    frame.levelDepth = 2;
+    for (std::size_t index = 0; index < RenderFrameData::flameVolumeCapacity; ++index) {
+        frame.flameVolumes.push_back({
+            .start = { 0.5f, 1.5f, 1.0f }, .end = { 100.5f, 1.5f, 1.0f },
+            .flow = { .timeSeconds = 1.0f, .pathLength = 100.0f,
+                .seed = static_cast<float>(index) },
+            .impactEnd = true,
+        });
+    }
+    const auto scene = prepareScene(frame, { 1280.0f, 720.0f });
+    CHECK(scene.particles.size() <= 24576);
+    CHECK(scene.particles.size() >= RenderFrameData::flameVolumeCapacity * 16 * 3);
+    CHECK(std::ranges::count_if(scene.particles, [](const auto& face) {
+        return face.flameCapT.y == 1.0f;
+    }) == static_cast<std::ptrdiff_t>(RenderFrameData::flameVolumeCapacity * 16));
+}
+
+void testCurvedFlameWispsShareEdgesAndFlowAcrossCameraChanges()
+{
+    TEST("curvedFlameWispsShareEdgesAndFlowAcrossCameraChanges");
+    using namespace sokoban;
+    RenderFrameData frame;
+    frame.viewMode = RenderViewMode::Isometric3D;
+    frame.levelWidth = frame.levelHeight = 5;
+    frame.levelDepth = 3;
+    const Vec3 start { 1.0f, 1.5f, 1.1f };
+    const RenderFrameData::FlameWisp curve {
+        .control = { 1.4f, 1.5f, 3.2f }, .end = { 2.7f, 1.9f, 1.6f },
+    };
+    frame.particles.push_back({
+        .position = start, .size = { 0.28f, 1.0f },
+        .color = { 1.0f, 0.8f, 0.2f, 0.58f }, .emissiveStrength = 2.0f,
+        .drawOrder = 1,
+        .flameStream = RenderFrameData::FlameStream {
+            .timeSeconds = 2.0f, .pathOffset = 7.5f, .pathLength = 3.0f, .seed = 11.0f },
+        .flameWisp = curve,
+    });
+    auto first = prepareScene(frame, { 1280.0f, 720.0f });
+    frame.cameraYawDegrees = 80.0f;
+    frame.cameraPitchDegrees = 72.0f;
+    auto rotated = prepareScene(frame, { 1280.0f, 720.0f });
+    const auto alongCurve = [](const PreparedParticle& left, const PreparedParticle& right) {
+        return left.flameSurface.y < right.flameSurface.y;
+    };
+    std::ranges::sort(first.particles, alongCurve);
+    std::ranges::sort(rotated.particles, alongCurve);
+    CHECK(first.particles.size() == 20);
+    CHECK(first.particles.size() == rotated.particles.size());
+    CHECK(first.shadowFaces.empty());
+    CHECK(first.pickFaceIndices.empty());
+    for (std::size_t index = 0; index < first.particles.size(); ++index) {
+        const auto& face = first.particles[index];
+        CHECK(face.flameSurface.x == 2.0f);
+        CHECK(face.flameStream.has_value());
+        CHECK(face.texture.isNone());
+        CHECK(!face.drawOnTop);
+        CHECK(face.drawOrder == 1);
+        CHECK(near(face.flameStream->timeSeconds, 2.0f));
+        CHECK(near(face.flameStream->seed, 11.0f));
+        CHECK(near(face.color.w, 0.58f));
+        CHECK(near(face.emissiveStrength, 2.0f));
+        for (const auto& point : face.vertices) {
+            CHECK(std::isfinite(point.x) && std::isfinite(point.y) && std::isfinite(point.z));
+        }
+        if (index < rotated.particles.size()) {
+            const auto& other = rotated.particles[index];
+            // The ribbon faces the camera; its centerline stays on the same
+            // world curve, including its exact start and impact tip.
+            CHECK(length((face.vertices[0] + face.vertices[1]) * 0.5f -
+                (other.vertices[0] + other.vertices[1]) * 0.5f) < 0.0001f);
+            CHECK(length((face.vertices[2] + face.vertices[3]) * 0.5f -
+                (other.vertices[2] + other.vertices[3]) * 0.5f) < 0.0001f);
+        }
+        if (index > 0) {
+            const auto& previous = first.particles[index - 1];
+            CHECK(face.vertices[0] == previous.vertices[3]);
+            CHECK(face.vertices[1] == previous.vertices[2]);
+            CHECK(near(face.flameSurface.y,
+                previous.flameSurface.y + previous.flameSurface.z));
+            CHECK(near(face.flameStream->pathOffset,
+                previous.flameStream->pathOffset + previous.flameStream->pathLength));
+        }
+    }
+    if (!first.particles.empty()) {
+        CHECK(first.particles.front().vertices[0] == start);
+        CHECK(first.particles.front().vertices[1] == start);
+        CHECK(near(first.particles.front().flameStream->pathOffset, 7.5f));
+        CHECK(first.particles.back().vertices[2] == curve.end);
+        CHECK(first.particles.back().vertices[3] == curve.end);
+        CHECK(near(first.particles.back().flameSurface.y +
+            first.particles.back().flameSurface.z, 1.0f));
+    }
+    frame.particles.front().flameWisp = RenderFrameData::FlameWisp { start, start };
+    CHECK(prepareScene(frame, { 1280.0f, 720.0f }).particles.empty());
+}
+
 void testProceduralFlameRetainsItsFlowWithoutATexture()
 {
     using namespace sokoban;
@@ -3439,6 +3631,9 @@ int main()
     testParticlesBecomeSortedTranslucentBillboardsOnly();
     testParticleRibbonFollowsTheProjectedWorldPath();
     testProceduralFlameRetainsItsFlowWithoutATexture();
+    testFlameVolumesKeepWorldGeometryAcrossCameraChanges();
+    testDenseFlameVolumesShareABoundedGeometryBudget();
+    testCurvedFlameWispsShareEdgesAndFlowAcrossCameraChanges();
     testAuthoredModelTransformSupportsPivotRotationAndNonUniformScale();
 
     if (failures == 0) {

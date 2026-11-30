@@ -1,6 +1,8 @@
 #include "TestHarness.hpp"
 
 #include "engine/ParticleSystem.hpp"
+#include "engine/GameplayPresentation.hpp"
+#include "engine/ParticleConfig.hpp"
 #include "engine/TurretParticleEffect.hpp"
 
 #include <algorithm>
@@ -156,53 +158,53 @@ void testFlameGrowsThenStaysActiveAndFlickersUntilSightlineClears()
     RenderFrameData frame;
     const auto render = [&] {
         frame.particles.clear();
+        frame.flameVolumes.clear();
         flames.appendRenderData(frame, flameEffects());
     };
     flames.update(level, state, 0.0f);
     render();
-    CHECK(frame.particles.empty());
+    CHECK(frame.flameVolumes.empty());
     flames.update(level, state, 0.04f);
     render();
-    CHECK(!frame.particles.empty());
-    CHECK(std::ranges::all_of(frame.particles, [](const auto& particle) {
-        return particle.position.x < 3.4f;
+    CHECK(!frame.flameVolumes.empty());
+    CHECK(std::ranges::all_of(frame.flameVolumes, [](const auto& volume) {
+        return volume.end.x < 3.4f && !volume.impactEnd;
     }));
-    CHECK(std::ranges::count_if(frame.particles, [](const auto& particle) {
-        return particle.texture == RenderTexture { 14 };
-    }) == 1); // No impact bloom before arrival.
     flames.update(level, state, 0.04f);
     render();
-    CHECK(std::ranges::any_of(frame.particles, [](const auto& particle) {
-        return particle.texture == RenderTexture { 14 } && near(particle.position.x, 5.5f);
+    CHECK(std::ranges::any_of(frame.flameVolumes, [](const auto& volume) {
+        return volume.impactEnd && near(volume.end.x, 5.5f) &&
+            near(volume.end.z, 1.0f + config::turretTargetElevation);
     }));
     const auto particleCount = frame.particles.size();
-    CHECK(frame.particles.front().flameStream.has_value());
-    const auto firstFlow = frame.particles.front().flameStream;
+    CHECK(frame.flameVolumes.size() == 1);
+    const auto firstFlow = frame.flameVolumes.front().flow;
     flames.update(level, state, 10.0f);
     render();
     CHECK(frame.particles.size() == particleCount);
-    CHECK(frame.particles.front().flameStream != firstFlow);
-    CHECK(frame.particles.front().flameStream->timeSeconds > 10.0f);
+    CHECK(frame.flameVolumes.front().flow != firstFlow);
+    CHECK(frame.flameVolumes.front().flow.timeSeconds > 10.0f);
+    CHECK(!frame.flameVolumes.front().drawOnTop);
     // Clear the rock without moving the turret. Empty space is not a target.
     state.movables[1].cell = { 5, 1, 1 };
     flames.update(level, state, 0.01f);
     render();
-    CHECK(frame.particles.empty());
+    CHECK(frame.flameVolumes.empty());
     // Reacquiring the rock starts at the nozzle again.
     state.movables[1].cell = { 2, 0, 1 };
     flames.update(level, state, 0.0f);
     render();
-    CHECK(frame.particles.empty());
+    CHECK(frame.flameVolumes.empty());
     flames.update(level, state, 0.08f);
     render();
-    CHECK(!frame.particles.empty());
-    CHECK(std::ranges::all_of(frame.particles, [](const auto& particle) {
-        return particle.position.x <= 2.5f;
+    CHECK(!frame.flameVolumes.empty());
+    CHECK(std::ranges::all_of(frame.flameVolumes, [](const auto& volume) {
+        return volume.end.x <= 2.5f;
     }));
     state.movables[0].dead = true;
     flames.update(level, state, 0.0f);
     render();
-    CHECK(frame.particles.empty());
+    CHECK(frame.flameVolumes.empty());
 }
 
 void testFlameStopsAtWallAndRestartsAfterRotation()
@@ -216,18 +218,19 @@ void testFlameStopsAtWallAndRestartsAfterRotation()
     flames.update(level, state, 0.08f);
     RenderFrameData frame;
     flames.appendRenderData(frame, flameEffects());
-    CHECK(!frame.particles.empty());
-    CHECK(std::ranges::all_of(frame.particles, [](const auto& particle) {
-        return particle.position.x <= 2.0f;
+    CHECK(!frame.flameVolumes.empty());
+    CHECK(std::ranges::all_of(frame.flameVolumes, [](const auto& volume) {
+        return volume.end.x <= 2.0f;
     }));
     state.movables[0].quarterTurns = 1; // Turns away from the wall.
     flames.update(level, state, 0.1f);
     frame.particles.clear();
+    frame.flameVolumes.clear();
     flames.appendRenderData(frame, flameEffects());
-    CHECK(frame.particles.empty());
+    CHECK(frame.flameVolumes.empty());
     flames.reset();
     flames.appendRenderData(frame, flameEffects());
-    CHECK(frame.particles.empty());
+    CHECK(frame.flameVolumes.empty());
 }
 
 void testFlameStartsBetweenTheRenderedBarrelsInEveryDirection()
@@ -250,14 +253,11 @@ void testFlameStartsBetweenTheRenderedBarrelsInEveryDirection()
                 .size = { scale, scale }, .baseElevation = 1.2f, .height = scale,
                 .renderableId = 42, .modelRotationQuarterTurns = turn });
             flames.appendRenderData(frame, flameEffects());
-            const auto jet = std::ranges::find_if(frame.particles, [](const auto& particle) {
-                return particle.flameStream.has_value();
-            });
-            CHECK(jet != frame.particles.end());
-            if (jet == frame.particles.end()) {
+            CHECK(frame.flameVolumes.size() == 1);
+            if (frame.flameVolumes.empty()) {
                 continue;
             }
-            const Vec3 start = jet->position - jet->billboardAlignment * (jet->size.y * 0.5f);
+            const Vec3 start = frame.flameVolumes.front().start;
             // Measured from the front rims of the two authored barrels.
             const float forward = 0.4979431f * scale;
             const float lateral = 0.0001996f * scale;
@@ -290,23 +290,326 @@ void testFlameFrontTraversesPortalSegmentsInOrderAndLethalShotsExpire()
     flames.update(empty, {}, 0.02f);
     RenderFrameData frame;
     flames.appendRenderData(frame, flameEffects());
-    CHECK(!frame.particles.empty());
-    CHECK(std::ranges::all_of(frame.particles, [](const auto& particle) {
-        return particle.position.y < 1.0f;
+    CHECK(frame.flameVolumes.size() == 1);
+    CHECK(std::ranges::all_of(frame.flameVolumes, [](const auto& volume) {
+        return volume.start.y < 1.0f && volume.end.y < 1.0f && !volume.impactEnd;
     }));
     flames.update(empty, {}, 0.06f);
     frame.particles.clear();
+    frame.flameVolumes.clear();
     flames.appendRenderData(frame, flameEffects());
-    CHECK(std::ranges::any_of(frame.particles, [](const auto& particle) {
-        return particle.position.y > 3.0f;
+    CHECK(frame.flameVolumes.size() == 2);
+    CHECK(std::ranges::any_of(frame.flameVolumes, [](const auto& volume) {
+        return volume.start.y > 3.0f && volume.end.y > 3.0f && volume.impactEnd;
     }));
     CHECK(std::ranges::any_of(frame.particles, [](const auto& particle) {
-        return particle.texture == RenderTexture { 14 } && near(particle.position.x, 8.5f);
-    }));
+        return particle.flameWisp && particle.position.y > 3.0f;
+    })); // Contact wisps, with no detached endpoint glow.
     flames.update(empty, {}, 0.1f);
     frame.particles.clear();
+    frame.flameVolumes.clear();
     flames.appendRenderData(frame, flameEffects());
-    CHECK(frame.particles.empty());
+    CHECK(frame.flameVolumes.empty());
+}
+
+void testFlameContactUsesRenderedMuzzleAndTargetTransforms()
+{
+    TEST("flame connects the rendered muzzle to the target center through scale and motion");
+    const Level level = Level::loadFromLayers({ { "........", "........" },
+        { "e   R   ", " C      " } }, "rendered flame contact");
+    const auto state = rules::initialState(level);
+    TurretFlameSystem flames;
+    flames.update(level, state, 0.0f);
+    flames.update(level, state, 0.08f);
+    RenderFrameData frame;
+    frame.tiles.push_back({ .cell = state.movables[0].cell,
+        .position = { 0.1f, 0.1f }, .size = { 0.8f, 0.8f },
+        .baseElevation = 1.1f, .height = 0.8f,
+        .renderableId = state.movables[0].id, .modelRotationQuarterTurns = 3 });
+    frame.tiles.push_back({ .cell = state.movables[1].cell,
+        .position = { 4.05f, 0.05f }, .size = { 0.9f, 0.9f },
+        .baseElevation = 1.0f, .height = 0.9f,
+        .renderableId = state.movables[1].id });
+    const auto render = [&] {
+        frame.particles.clear();
+        frame.flameVolumes.clear();
+        flames.appendRenderData(frame, flameEffects());
+        CHECK(frame.flameVolumes.size() == 1);
+    };
+    const auto targetCenter = [&] {
+        const auto& tile = frame.tiles[1];
+        return Vec3 { tile.position.x + tile.size.x * 0.5f,
+            tile.position.y + tile.size.y * 0.5f,
+            tile.baseElevation + tile.height * config::turretTargetElevation };
+    };
+    render();
+    if (frame.flameVolumes.empty()) return;
+    const auto first = frame.flameVolumes.front();
+    CHECK(near(first.start.z, 1.1f + 0.8f * 0.8496013f));
+    CHECK(length(first.end - targetCenter()) < 0.0001f);
+
+    // Rendering can move ahead of the gameplay cells. Contact follows the
+    // actual tile transform immediately, even without another flame update.
+    frame.tiles[1].position.x += 0.35f;
+    frame.tiles[1].position.y += 0.12f;
+    frame.tiles[1].baseElevation += 0.07f;
+    render();
+    if (frame.flameVolumes.empty()) return;
+    const auto moved = frame.flameVolumes.front();
+    CHECK(near(moved.end.x - first.end.x, 0.35f));
+    CHECK(near(moved.end.y - first.end.y, 0.12f));
+    CHECK(near(moved.end.z - first.end.z, 0.07f));
+    CHECK(length(moved.end - targetCenter()) < 0.0001f);
+
+    // Enlarge around the same horizontal center: contact follows the scaled
+    // torso height while its horizontal aim remains centered.
+    frame.tiles[1].position = { 4.25f, 0.02f };
+    frame.tiles[1].size = { 1.2f, 1.2f };
+    frame.tiles[1].height = 1.2f;
+    render();
+    if (frame.flameVolumes.empty()) return;
+    const auto scaled = frame.flameVolumes.front();
+    CHECK(near(scaled.end.x, moved.end.x));
+    CHECK(near(scaled.end.y, moved.end.y));
+    CHECK(scaled.end.z > moved.end.z);
+    CHECK(length(scaled.end - targetCenter()) < 0.0001f);
+}
+
+void testContactWispsAndSparksStartOnArrivalAndRemainBounded()
+{
+    TEST("contact wisps and sparks appear on arrival without an endpoint glow or particle buildup");
+    const Level level = Level::loadFromLayers({ { "........", "........" },
+        { "e   R   ", " C      " } }, "flame contact particles");
+    const auto state = rules::initialState(level);
+    const TurretParticleEffects effects {
+        .glowTexture = RenderTexture { 14 }, .sparkTexture = RenderTexture { 15 },
+    };
+    TurretFlameSystem flames;
+    RenderFrameData frame;
+    const auto render = [&] {
+        frame.particles.clear();
+        frame.flameVolumes.clear();
+        flames.appendRenderData(frame, effects);
+    };
+    const auto wisps = [&] {
+        return std::ranges::count_if(frame.particles, [](const auto& particle) {
+            return particle.flameWisp.has_value();
+        });
+    };
+    const auto sparks = [&] {
+        return std::ranges::count(frame.particles, effects.sparkTexture,
+            &RenderFrameData::Particle::texture);
+    };
+    const auto checkMuzzleGlow = [&] {
+        CHECK(std::ranges::count(frame.particles, 2,
+            &RenderFrameData::Particle::drawOrder) == 1);
+        if (frame.flameVolumes.empty()) return;
+        CHECK(std::ranges::all_of(frame.particles, [&](const auto& particle) {
+            return particle.drawOrder != 2 ||
+                (particle.texture == effects.glowTexture &&
+                    length(particle.position - frame.flameVolumes.front().start) < 0.0001f);
+        }));
+    };
+    flames.update(level, state, 0.0f);
+    flames.update(level, state, 0.04f);
+    render();
+    CHECK(frame.flameVolumes.size() == 1);
+    CHECK(wisps() == 0);
+    CHECK(sparks() == 0);
+    checkMuzzleGlow();
+
+    flames.update(level, state, 0.04f);
+    render();
+    CHECK(wisps() > 0);
+    CHECK(sparks() > 0);
+    checkMuzzleGlow();
+    const auto arrivedWisps = wisps();
+    const auto arrivedSparks = sparks();
+    const auto arrivedParticles = frame.particles.size();
+    for (const float elapsed : { 10.0f, 60.0f, 600.0f }) {
+        flames.update(level, state, elapsed);
+        render();
+        CHECK(frame.flameVolumes.size() == 1);
+        CHECK(frame.particles.size() == arrivedParticles);
+        CHECK(wisps() == arrivedWisps);
+        CHECK(sparks() == arrivedSparks);
+        checkMuzzleGlow();
+        CHECK(std::ranges::all_of(frame.particles, [](const auto& particle) {
+            const auto finite = [](Vec3 point) {
+                return std::isfinite(point.x) && std::isfinite(point.y) && std::isfinite(point.z);
+            };
+            return finite(particle.position) && particle.size.x > 0.0f &&
+                particle.size.y > 0.0f && !particle.drawOnTop &&
+                (!particle.flameWisp || (particle.flameStream &&
+                    finite(particle.flameWisp->control) && finite(particle.flameWisp->end)));
+        }));
+    }
+}
+
+GameplaySession::Action flameMotion(const GameState& state, EntityTarget target,
+    Vec3 from, Vec3 to)
+{
+    return { .before = state, .after = state, .durationSeconds = 1.0f,
+        .presentation = { .durationSeconds = 1.0f,
+            .motions = { { .target = target, .from = from, .to = to,
+                .durationSeconds = 1.0f } } } };
+}
+
+void testFlameTracksAnInterpolatedTargetDuringAShotHold()
+{
+    TEST("flame follows a moving target every frame without replaying its startup");
+    const Level level = Level::loadFromLayers({ { "........", "........" },
+        { "e   R   ", " C      " } }, "moving flame target");
+    const auto state = rules::initialState(level);
+    const auto& turret = state.movables[0];
+    const auto& rock = state.movables[1];
+    GameplayPresentation presentation;
+    presentation.resetEntities(state);
+    TurretFlameSystem flames;
+    flames.update(level, state, 0.0f, &presentation);
+    flames.update(level, state, 0.08f, &presentation);
+    const auto action = flameMotion(state, { EntityKind::Movable, rock.id },
+        { 4.0f, 0.0f, 1.0f }, { 5.0f, 0.0f, 1.0f });
+    presentation.beginAction(action, state);
+    // Retaining a lethal volley may not freeze a still visible moving target.
+    flames.triggerShot({ .turret = { EntityKind::Movable, turret.id },
+        .target = { EntityKind::Movable, rock.id }, .turretCell = turret.cell,
+        .targetCell = rock.cell, .direction = MoveDirection::Right }, 0.08f);
+    for (const float sample : { 0.25f, 0.70f }) {
+        presentation.seekAction(action, sample);
+        flames.update(level, state, 0.01f, &presentation);
+        RenderFrameData frame;
+        flames.appendRenderData(frame, flameEffects());
+        CHECK(frame.flameVolumes.size() == 1);
+        if (frame.flameVolumes.empty()) continue;
+        const auto& volume = frame.flameVolumes.front();
+        const Vec3 center = presentation.movables()[1].renderPosition +
+            Vec3 { 0.5f, 0.5f, config::turretTargetElevation };
+        CHECK(length(volume.end - center) < 0.0001f);
+        CHECK(volume.impactEnd);
+        CHECK(volume.flow.timeSeconds > 0.08f);
+    }
+}
+
+void testFlameRetargetsABlockerCrossingItsRenderedPath()
+{
+    TEST("an interpolated crossing blocker immediately clips a mature flame");
+    const Level level = Level::loadFromLayers({ { "........", "........", "........" },
+        { "e     R ", "   R    ", " C      " } }, "crossing flame target");
+    const auto state = rules::initialState(level);
+    const auto& crossing = state.movables[2];
+    GameplayPresentation presentation;
+    presentation.resetEntities(state);
+    TurretFlameSystem flames;
+    flames.update(level, state, 0.0f, &presentation);
+    flames.update(level, state, 0.08f, &presentation);
+    const auto action = flameMotion(state, { EntityKind::Movable, crossing.id },
+        { 3.0f, 1.0f, 1.0f }, { 3.0f, 0.0f, 1.0f });
+    presentation.beginAction(action, state);
+    presentation.seekAction(action, 0.8f);
+    flames.update(level, state, 0.01f, &presentation);
+    RenderFrameData frame;
+    flames.appendRenderData(frame, flameEffects());
+    CHECK(frame.flameVolumes.size() == 1);
+    if (!frame.flameVolumes.empty()) {
+        const Vec3 center = presentation.movables()[2].renderPosition +
+            Vec3 { 0.5f, 0.5f, config::turretTargetElevation };
+        CHECK(length(frame.flameVolumes.front().end - center) < 0.0001f);
+        CHECK(frame.flameVolumes.front().impactEnd);
+        CHECK(frame.flameVolumes.front().flow.timeSeconds > 0.08f);
+    }
+    // Seeking the same track back out of the ray reveals the farther blocker
+    // immediately, although both authoritative cells are unchanged.
+    presentation.seekAction(action, 0.0f);
+    flames.update(level, state, 0.01f, &presentation);
+    frame.particles.clear();
+    frame.flameVolumes.clear();
+    flames.appendRenderData(frame, flameEffects());
+    CHECK(frame.flameVolumes.size() == 1);
+    if (!frame.flameVolumes.empty()) {
+        CHECK(near(frame.flameVolumes.front().end.x, 6.5f));
+        CHECK(frame.flameVolumes.front().impactEnd);
+    }
+}
+
+void testShotHoldRetainsOnlyRemovedTargets()
+{
+    TEST("shot hold retains a removed target but clears when a living target leaves");
+    const Level level = Level::loadFromLayers({ { "........", "........" },
+        { "e   R   ", " C      " } }, "held flame target");
+    auto state = rules::initialState(level);
+    const auto shot = rules::TurretShot {
+        .turret = { EntityKind::Movable, state.movables[0].id },
+        .target = { EntityKind::Movable, state.movables[1].id },
+        .turretCell = state.movables[0].cell, .targetCell = state.movables[1].cell,
+        .direction = MoveDirection::Right,
+    };
+    TurretFlameSystem flames;
+    flames.update(level, state, 0.0f);
+    flames.update(level, state, 0.08f);
+    flames.triggerShot(shot, 0.08f);
+    state.movables[1].cell.y = 1;
+    flames.update(level, state, 0.01f);
+    RenderFrameData frame;
+    flames.appendRenderData(frame, flameEffects());
+    CHECK(frame.flameVolumes.empty());
+
+    state.movables[1].cell.y = 0;
+    flames.update(level, state, 0.0f);
+    flames.update(level, state, 0.08f);
+    flames.triggerShot(shot, 0.08f);
+    state.movables[1].dead = true;
+    flames.update(level, state, 0.01f);
+    // The source can still animate after its target disappears. Keep the
+    // retained impact at the last target center while tracking this muzzle.
+    frame.tiles.push_back({ .cell = state.movables[0].cell,
+        .position = { 0.1f, 0.1f }, .size = { 0.8f, 0.8f },
+        .baseElevation = 1.1f, .height = 0.8f,
+        .renderableId = state.movables[0].id, .modelRotationQuarterTurns = 3 });
+    flames.appendRenderData(frame, flameEffects());
+    CHECK(frame.flameVolumes.size() == 1);
+    if (!frame.flameVolumes.empty()) {
+        CHECK(length(frame.flameVolumes.front().end -
+            Vec3 { 4.5f, 0.5f, 1.0f + config::turretTargetElevation }) < 0.0001f);
+        CHECK(near(frame.flameVolumes.front().start.z, 1.1f + 0.8f * 0.8496013f));
+        CHECK(frame.flameVolumes.front().impactEnd);
+    }
+    flames.update(level, state, 0.30f);
+    frame.particles.clear();
+    frame.flameVolumes.clear();
+    flames.appendRenderData(frame, flameEffects());
+    CHECK(frame.flameVolumes.empty());
+}
+
+void testMovingTurretKeepsItsFlameAttachedBeforeArrival()
+{
+    TEST("a moving turret keeps firing from its interpolated muzzle");
+    const Level level = Level::loadFromLayers({ { "........", "........" },
+        { "e     R ", " C      " } }, "moving flame source");
+    const auto state = rules::initialState(level);
+    GameplayPresentation presentation;
+    presentation.resetEntities(state);
+    TurretFlameSystem flames;
+    flames.update(level, state, 0.0f, &presentation);
+    flames.update(level, state, 0.08f, &presentation);
+    const auto action = flameMotion(state, { EntityKind::Movable, state.movables[0].id },
+        { 0.0f, 0.0f, 1.0f }, { 1.0f, 0.0f, 1.0f });
+    presentation.beginAction(action, state);
+    for (const float sample : { 0.3f, 0.7f }) {
+        presentation.seekAction(action, sample);
+        CHECK(presentation.movables()[0].moving);
+        flames.update(level, state, 0.01f, &presentation);
+        RenderFrameData frame;
+        flames.appendRenderData(frame, flameEffects());
+        CHECK(frame.flameVolumes.size() == 1);
+        if (frame.flameVolumes.empty()) continue;
+        CHECK(near(frame.flameVolumes.front().start.x,
+            presentation.movables()[0].renderPosition.x + 0.5f +
+                config::turretMuzzleForwardOffset));
+        CHECK(near(frame.flameVolumes.front().end.x, 6.5f));
+        CHECK(frame.flameVolumes.front().impactEnd);
+        CHECK(frame.flameVolumes.front().flow.timeSeconds > 0.08f);
+    }
 }
 
 void testFullLengthRibbonStaysVisibleUntilItsLifetimeEnds()
@@ -449,6 +752,12 @@ int main()
     testFlameStopsAtWallAndRestartsAfterRotation();
     testFlameStartsBetweenTheRenderedBarrelsInEveryDirection();
     testFlameFrontTraversesPortalSegmentsInOrderAndLethalShotsExpire();
+    testFlameContactUsesRenderedMuzzleAndTargetTransforms();
+    testContactWispsAndSparksStartOnArrivalAndRemainBounded();
+    testFlameTracksAnInterpolatedTargetDuringAShotHold();
+    testFlameRetargetsABlockerCrossingItsRenderedPath();
+    testShotHoldRetainsOnlyRemovedTargets();
+    testMovingTurretKeepsItsFlameAttachedBeforeArrival();
     testRibbonRemainsOneConnectedMovingTracer();
     testFullLengthRibbonStaysVisibleUntilItsLifetimeEnds();
     testFullLengthRibbonGrowsFromItsOriginThenHolds();

@@ -211,7 +211,9 @@ void main()
     // interprets passData[0].x as a material-buffer index.
     if (materialMode == DRAW_MODE_FLAME_STREAM) {
         outColor = flameStreamColor(vec2(inFaceCoordU, inFaceCoordV),
-            draw.passData[0], draw.color);
+            draw.passData[0], draw.color, draw.passData[1], draw.passData[2].xyz,
+            vec2(draw.passData[2].w, draw.passData[3].x), draw.passData[3].yzw,
+            inWorldPosition);
         return;
     }
     if (materialMode == DRAW_MODE_RESIZE_PREVIEW) {

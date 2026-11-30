@@ -25,8 +25,10 @@ int main()
                 particle.size.y > 0.0f && particle.color.w > 0.0f;
         }));
         if (std::string_view(scenario) == "turret-volley") {
-            CHECK(std::ranges::any_of(frame.particles, [](const auto& particle) {
-                return particle.billboardAlignmentUsesY;
+            CHECK(!frame.flameVolumes.empty());
+            CHECK(std::ranges::all_of(frame.flameVolumes, [](const auto& volume) {
+                return volume.radius > 0.0f && !volume.drawOnTop &&
+                    sokoban::length(volume.end - volume.start) > 0.0f;
             }));
         }
         if (std::string_view(scenario) == "portals" ||
@@ -58,12 +60,15 @@ int main()
         }
         const auto frozenCount = frame.particles.size();
         const auto frozenFaceCount = frame.isoFaces.size();
+        const auto frozenVolumeCount = frame.flameVolumes.size();
         frame.tiles.clear();
         frame.particles.clear();
         frame.isoFaces.clear();
+        frame.flameVolumes.clear();
         fixture.append(frame, manifest, scenario, 8);
         CHECK(frame.particles.size() == frozenCount);
         CHECK(frame.isoFaces.size() == frozenFaceCount);
+        CHECK(frame.flameVolumes.size() == frozenVolumeCount);
     }
     {
         sokoban::RockScratchEvidenceFixture fixture;

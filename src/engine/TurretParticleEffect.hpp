@@ -12,6 +12,7 @@ class GameplayPresentation;
 
 struct TurretParticleEffects {
     RenderTexture glowTexture = noTexture;
+    RenderTexture sparkTexture = noTexture;
 };
 
 [[nodiscard]] TurretParticleEffects makeTurretParticleEffects(
@@ -36,6 +37,9 @@ private:
         GridPosition3 origin {};
         MoveDirection direction = MoveDirection::Up;
         std::vector<rules::TurretRaySegment> segments;
+        std::optional<Vec3> muzzleFallbackPosition;
+        std::optional<Vec3> impactPosition;
+        std::optional<EntityTarget> impactTarget;
         float ageSeconds = 0.0f;
         float shotHoldSeconds = 0.0f;
         bool visible = false;

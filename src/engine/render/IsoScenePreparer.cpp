@@ -1210,6 +1210,165 @@ void visitGroundChunkPickFaces(const PreparedRenderScene& scene, Visit&& visit)
 
 } // namespace
 
+static void appendFlameWisp(
+    const RenderFrameData::Particle& source,
+    const IsoRenderLayout& layout,
+    std::vector<PreparedParticle>& particles,
+    int sections)
+{
+    const auto& curve = *source.flameWisp;
+    if (length(curve.control - source.position) + length(curve.end - curve.control) <
+        0.0001f) {
+        return;
+    }
+    // Every section shares its complete end edge with the next one. Building
+    // separate billboards for curve chords leaves angular gaps and restarts
+    // their feathering at each join.
+    Vec3 previousCenter = source.position;
+    Vec3 previousLeft = source.position;
+    Vec3 previousRight = source.position;
+    Vec3 previousAcross = layout.cameraRight;
+    float traveled = 0.0f;
+    for (int section = 1; section <= sections; ++section) {
+        const float t = static_cast<float>(section) / static_cast<float>(sections);
+        const float oneMinusT = 1.0f - t;
+        const Vec3 center = section == sections ? curve.end :
+            source.position * (oneMinusT * oneMinusT) +
+            curve.control * (2.0f * oneMinusT * t) + curve.end * (t * t);
+        const Vec3 tangent = (curve.control - source.position) * oneMinusT +
+            (curve.end - curve.control) * t;
+        Vec3 across = cross(tangent, layout.cameraPosition - center);
+        if (dot(across, across) < 0.000001f) {
+            across = previousAcross;
+        } else {
+            across = normalize(across);
+            if (section > 1 && dot(across, previousAcross) < 0.0f) across = -across;
+        }
+        const float profile = section == sections ? 0.0f :
+            std::pow(std::max(std::sin(pi * t), 0.0f), 0.65f) * (1.0f - 0.35f * t);
+        const Vec3 halfWidth = across * (source.size.x * 0.5f * profile);
+        const Vec3 left = center - halfWidth;
+        const Vec3 right = center + halfWidth;
+        const float distance = length(center - previousCenter);
+        auto flow = *source.flameStream;
+        flow.pathOffset += traveled;
+        flow.pathLength = distance;
+        particles.push_back({
+            .vertices = { previousLeft, previousRight, right, left },
+            .color = source.color,
+            .emissiveStrength = source.emissiveStrength,
+            .depth = dot((previousCenter + center) * 0.5f - layout.cameraPosition,
+                layout.cameraForward),
+            .drawOnTop = source.drawOnTop,
+            .drawOrder = source.drawOrder,
+            .flameStream = flow,
+            .flameSurface = { 2.0f, static_cast<float>(section - 1) /
+                static_cast<float>(sections), 1.0f / static_cast<float>(sections), 1.0f },
+        });
+        previousCenter = center;
+        previousLeft = left;
+        previousRight = right;
+        previousAcross = across;
+        traveled += distance;
+    }
+}
+
+static void appendFlameVolume(
+    const RenderFrameData::FlameVolume& source,
+    const IsoRenderLayout& layout,
+    std::vector<PreparedParticle>& particles,
+    int maximumRings)
+{
+    const Vec3 delta = source.end - source.start;
+    const float distance = length(delta);
+    if (distance < 0.0001f || source.radius <= 0.0f || source.color.w <= 0.0f) {
+        return;
+    }
+    const Vec3 axis = delta / distance;
+    const Vec3 reference = std::abs(axis.z) < 0.92f
+        ? Vec3 { 0.0f, 0.0f, 1.0f } : Vec3 { 0.0f, 1.0f, 0.0f };
+    const Vec3 right = normalize(cross(axis, reference));
+    const Vec3 up = cross(axis, right);
+    constexpr int sides = 16;
+    const int capRings = maximumRings < 6 ? 2 : 4;
+    const float capLength = std::min(distance * 0.35f,
+        source.radius * (source.impactEnd ? 0.35f : 0.9f));
+    const float bodyLength = distance - capLength;
+    const float impactFadeLength = source.impactEnd ? std::min(0.52f, distance * 0.58f) : 0.0f;
+    const int bodyRings = std::clamp(static_cast<int>(std::ceil(bodyLength / 0.33f)),
+        1, maximumRings - capRings);
+    const int rings = bodyRings + capRings;
+    // Fixed ring storage bounds CPU work even for an unusually long ray.
+    std::array<Vec3, sides> previous {};
+    float previousAlong = 0.0f;
+    float previousCapT = 0.0f;
+    for (int ring = 0; ring <= rings; ++ring) {
+        const float along = ring == rings ? distance : ring <= bodyRings
+            ? bodyLength * static_cast<float>(ring) / static_cast<float>(bodyRings)
+            : bodyLength + capLength * static_cast<float>(ring - bodyRings) /
+                static_cast<float>(capRings);
+        const float path = source.flow.pathOffset + along;
+        const float nozzleT = std::clamp(path / 0.65f, 0.0f, 1.0f);
+        const float nozzle = lerp(0.47f, 1.0f, nozzleT * nozzleT * (3.0f - 2.0f * nozzleT));
+        const float capT = ring == rings ? 1.0f :
+            std::clamp((along - bodyLength) / capLength, 0.0f, 1.0f);
+        const float rounded = std::sqrt(std::max(1.0f - capT * capT, 0.0f));
+        const float shoulder = source.impactEnd
+            ? 1.0f + 0.07f * std::clamp(1.0f - (distance - along) /
+                (source.radius * 2.5f), 0.0f, 1.0f)
+            : 1.0f;
+        const float impact = source.impactEnd
+            ? std::clamp(1.0f - (distance - along) / impactFadeLength, 0.0f, 1.0f)
+            : 0.0f;
+        const float advected = path - source.flow.timeSeconds * 4.2f;
+        const float sway = source.radius * 0.055f * nozzleT * rounded;
+        const Vec3 center = ring == rings ? source.end : source.start + axis * along +
+            right * (sway * std::sin(advected * 3.8f + source.flow.seed)) +
+            up * (sway * std::sin(advected * 4.7f + source.flow.seed * 1.3f));
+        std::array<Vec3, sides> current {};
+        for (int side = 0; side < sides; ++side) {
+            const float phi = 2.0f * pi * static_cast<float>(side) /
+                static_cast<float>(sides);
+            const float lobe = 1.0f + 0.13f * std::sin(advected * 5.1f + phi * 3.0f +
+                source.flow.seed) + 0.07f * std::sin(advected * 8.3f - phi * 2.0f) +
+                impact * (0.08f * std::sin(advected * 6.3f + phi * 3.0f) +
+                    0.04f * std::sin(advected * 9.7f - phi * 5.0f));
+            const float radius = source.radius * nozzle * rounded * shoulder * lobe;
+            current[side] = center + (right * std::cos(phi) + up * std::sin(phi)) * radius;
+        }
+        if (ring != 0) {
+            for (int side = 0; side < sides; ++side) {
+                const int next = (side + 1) % sides;
+                const std::array<Vec3, 4> vertices {
+                    previous[side], previous[next], current[next], current[side],
+                };
+                const Vec3 centerOfFace = (vertices[0] + vertices[1] + vertices[2] +
+                    vertices[3]) * 0.25f;
+                auto flow = source.flow;
+                flow.pathOffset += previousAlong;
+                flow.pathLength = along - previousAlong;
+                particles.push_back({
+                    .vertices = vertices,
+                    .color = source.color,
+                    .emissiveStrength = source.emissiveStrength,
+                    .depth = dot(centerOfFace - layout.cameraPosition, layout.cameraForward),
+                    .drawOnTop = source.drawOnTop,
+                    .flameStream = flow,
+                    .flameSurface = { 1.0f, static_cast<float>(side) /
+                        static_cast<float>(sides), 1.0f / static_cast<float>(sides), 1.0f },
+                    .flameAxis = axis,
+                    .flameCapT = { previousCapT, capT },
+                    .flameImpact = { distance - previousAlong, distance - along,
+                        impactFadeLength },
+                });
+            }
+        }
+        previous = current;
+        previousAlong = along;
+        previousCapT = capT;
+    }
+}
+
 static void prepareAuxiliaryGeometry(
     const RenderFrameData& frameData,
     const GroundRimSurfaceCache& groundRimSurfaces,
@@ -1242,9 +1401,18 @@ static void prepareAuxiliaryGeometry(
 
     if (frameData.viewMode == RenderViewMode::Isometric3D) {
         SOKOBAN_PROFILE_SCOPE("Renderer.Prepare particles");
+        const auto wispCount = static_cast<std::size_t>(std::ranges::count_if(
+            frameData.particles, [](const auto& particle) { return particle.flameWisp.has_value(); }));
+        constexpr std::size_t wispFaceBudget = 16384;
+        const int wispSections = static_cast<int>(std::clamp(wispFaceBudget /
+            std::max(wispCount, std::size_t { 1 }), std::size_t { 2 }, std::size_t { 20 }));
         for (const RenderFrameData::Particle& source : frameData.particles) {
             if ((source.texture.isNone() && !source.flameStream) || source.color.w <= 0.0f ||
                 source.size.x <= 0.0f || source.size.y <= 0.0f) {
+                continue;
+            }
+            if (source.flameWisp && source.flameStream) {
+                appendFlameWisp(source, isoLayout, particles, wispSections);
                 continue;
             }
             float projectedAlignmentX = 0.0f;
@@ -1329,6 +1497,17 @@ static void prepareAuxiliaryGeometry(
                 .flameStream = source.flameStream,
             };
             particles.push_back(particle);
+        }
+        // Leave most of the draw-instance buffer for the board, its shadows
+        // and UI even when an editor or stress fixture fills the flame array.
+        // Normal scenes retain the full geometry; dense scenes share a fixed
+        // face budget by reducing axial detail before reducing roundness.
+        constexpr std::size_t flameFaceBudget = 24576;
+        const std::size_t flameCount = std::max(frameData.flameVolumes.size(), std::size_t { 1 });
+        const int maximumFlameRings = static_cast<int>(std::clamp(
+            flameFaceBudget / flameCount / 16, std::size_t { 3 }, std::size_t { 36 }));
+        for (const auto& volume : frameData.flameVolumes) {
+            appendFlameVolume(volume, isoLayout, particles, maximumFlameRings);
         }
         if (particles.size() > 1) {
             SOKOBAN_PROFILE_SCOPE("Renderer.Sort particles");
