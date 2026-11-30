@@ -812,6 +812,13 @@ std::optional<Vec3> worldPointInQuad(
 
 } // namespace
 
+Vec3 isoCameraPosition(const RenderFrameData& frameData)
+{
+    // The fit needs an extent, and any will do: the camera is placed before
+    // the frame is fitted to what it is drawn into.
+    return calculateIsoLayout(frameData, { 1.0f, 1.0f }).cameraPosition;
+}
+
 Vec3 IsoScenePreparer::projectIsoPoint(
     const IsoRenderLayout& layout,
     Vec2 renderExtent,

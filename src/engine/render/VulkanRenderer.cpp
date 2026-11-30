@@ -380,6 +380,9 @@ VulkanRenderer::VulkanRenderer(
                 deviceContext_.memoryAllocator(),
                 deviceContext_.device(),
                 shadowFormat_);
+            cloudLightPass_.create(
+                deviceContext_.memoryAllocator(),
+                deviceContext_.device());
             auto now = StartupClock::now();
             shadowResourcesMicroseconds =
                 std::chrono::duration_cast<std::chrono::microseconds>(
@@ -509,6 +512,7 @@ VulkanRenderer::~VulkanRenderer()
     uiResources_.destroy();
 
     shadowPass_.destroy();
+    cloudLightPass_.destroy();
     gpuProfiler_.destroy();
     pipelineCache_.destroy();
 }
@@ -990,6 +994,7 @@ void VulkanRenderer::drawFrame(
             .gpuProfiler = gpuProfiler_,
             .swapchain = *activeResources_.swapchain,
             .shadowPass = shadowPass_,
+            .cloudLightPass = cloudLightPass_,
             .ssaoPass = *activeResources_.ssaoPass,
             .atmospherePass = *activeResources_.atmospherePass,
             .bloomPass = *activeResources_.bloomPass,
@@ -2094,6 +2099,10 @@ VulkanSceneDescriptors::Resources VulkanRenderer::descriptorResources(
         .titleBackground = {
             .sampler = uiResources_.sampler(),
             .imageView = uiResources_.titleBackgroundImageView(),
+        },
+        .cloudLight = {
+            .sampler = cloudLightPass_.sampler(),
+            .imageView = cloudLightPass_.imageView(),
         },
         .modelTextures = modelResources_.textures(),
         .skinning = modelResources_.skinningBuffer(),

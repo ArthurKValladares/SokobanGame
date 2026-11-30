@@ -66,8 +66,14 @@ than the layer's opacity. Analytic gradients keep the lighting smooth during
 motion.
 Clouds and the atmosphere's broad color variation are anchored at fixed world
 heights, preserving depth during camera movement; each cloud bank drifts
-independently. Coverage, opacity, haze and both shading colors are set per layer
-in the sky shader and can be adjusted with shader hot reload.
+independently. Haze and both shading colors are set per layer in the sky
+shader. The shapes are not: each bank's height, scale, drift, coverage and
+opacity, and the cloud function itself, live in
+[`SkyCloudLayer.glsl`](../shaders/include/SkyCloudLayer.glsl), because the
+cloud light is cut from the same clouds. Both files can be adjusted with
+shader hot reload; a change to `SkyCloudLayer.glsl` also belongs in its CPU
+twin, [`SkyCloudLayer.hpp`](../src/engine/render/SkyCloudLayer.hpp), which
+the `sky_cloud_layer` test holds to it.
 
 ## Island mist and light shafts
 
@@ -108,44 +114,61 @@ noise controls match the fog of war's.
 
 ## Cloud light
 
-The sun is broken up as if clouds were passing overhead. A slow, drifting
-pattern of gaps dims the sunlight wherever a cloud stands in its way, on the
-ground and in the air alike, so soft pools of light cross the board and the
-mist's even glow separates into shafts. The pattern is laid out along the
-sun's rays: a shaft in the air comes down on the pool of light it belongs
-to, and both lean with the sun's tilt.
+The sun is broken up by the clouds the sky draws. It gets through wherever
+the picture shows a way through all three cloud banks, and is dimmed where a
+cloud stands behind, on the ground and in the air alike. So the pools of
+light on the board and the shafts in the mist have the clouds' own outlines,
+start in the gaps you can see between them, and drift exactly as they do:
+there is one cloud function, and the light is cut from its result.
+
+The light is laid out along the sun's rays: a shaft in the air comes down on
+the pool of light it belongs to, and both lean with the sun's tilt. Where a
+ray crosses the height of the level's floor, it takes the sky's answer for
+the clouds drawn behind that point. A shaft therefore begins in the gap it
+is seen through and streams away from the sun from there, and a cloud's
+shadow on the board lies a little down-sun of the cloud, by the board's
+height.
+
+That makes the light a thing of the view, like the picture of the clouds it
+follows: the clouds lie far below the islands, so when the camera moves, the
+clouds behind a tile change, and its light with them. In play the camera
+rests, and the light moves only as the clouds drift. During a camera move
+the pools slide over the board together with the clouds behind it.
 
 Only the sun is dimmed. Ambient fill, point lights and cast shadows stay as
 they are, and nothing on the board is ever brighter than it is under an open
-sun. The board gets the broad pattern at a low strength, because a pool of
-light strong enough to notice at a glance could be mistaken for something
-that matters to the puzzle. The air gets the same pattern at a much higher
-strength, with finer breaks inside the gaps that split one broad beam into
-several narrow rays. The fog of war is lit like the ground under it.
+sun. The board takes the clouds at a low strength, because a pool of light
+strong enough to notice at a glance could be mistaken for something that
+matters to the puzzle. The air takes them at a much higher strength. The fog
+of war is lit like the ground under it.
+
+Most of the sky is open, and air that glowed evenly in all of it would hide
+the clouds it comes past and show no shaft at all. So the air keeps its full
+light only beside a cloud, and a share of it, **Medium Open Sky**, far out
+in the open. What shows is a bright shaft along each cloud's edge, streaming
+away from it down-sun, with the deeper sky left dark between. The board
+takes every gap whole and keeps broad, calm pools.
 
 The shafts show wherever there is air thick enough to show them, which is
 the island mist, beside and below the level. With **Island Mist** off only
 the pools on the board remain. The atmosphere above the board is a thin
 layer seen from overhead and draws no beam over the puzzle: raising
-**Atmosphere Density** hazes the board long before one shows. These clouds
-are not the ones drawn in the sky below the islands; the two patterns drift
-independently.
+**Atmosphere Density** hazes the board long before one shows. A frame that
+draws no sky has no clouds, and an open sun.
 
-Toggle **Cloud Light** in the **Lighting** panel. Its values are tunables in
-[`CloudLightConfig.hpp`](../src/engine/render/CloudLightConfig.hpp), under
-**Tuning > Cloud light**.
+Toggle **Cloud Light** in the **Lighting** panel. Its strengths are tunables
+in [`CloudLightConfig.hpp`](../src/engine/render/CloudLightConfig.hpp), under
+**Tuning > Cloud light**. Its shapes, size and drift are the clouds': tune
+those in [`SkyCloudLayer.glsl`](../shaders/include/SkyCloudLayer.glsl), and
+the sky and the light change together. The wind that sways the grass and
+carries the motes blows the way the nearest cloud bank drifts.
 
 | Control | Effect | Default |
 | --- | --- | --- |
 | Surface Strength | How much of the sun a cloud takes from the board. Keep it low. | 0.3 |
 | Medium Strength | The same for the mist and the atmosphere. This is what separates the shafts. | 0.85 |
 | Medium Gain | How much brighter the air glows inside a gap, which gives back part of what the clouds take. | 1.35 |
-| Scale | Clouds per world unit. 0.09 puts a gap every eleven tiles or so. | 0.09 |
-| Coverage | Share of the sky under cloud. | 0.46 |
-| Softness | How far a cloud's edge spreads, as a share of the sky. Small values give hard-edged pools. | 0.2 |
-| Detail Scale, Detail Strength | Frequency and depth of the finer breaks the air sees. | 0.6, 0.9 |
-| Detail Stretch | How round those breaks are. Lower values draw them out along the line of sight, into cleaner rays. | 0.2 |
-| Drift Speed, Drift Direction Degrees | How fast the clouds travel, in world units per second, and which way. | 0.35, 25 |
+| Medium Open Sky | The share of a gap's light the air keeps far from any cloud. Lower values make the shafts beside the clouds stand out; 1 lets every gap glow evenly. | 0.4 |
 
 An evidence capture freezes the effect clock, so it shows the clouds where
 they start unless `--evidence-animate` is given.
@@ -177,12 +200,12 @@ to act on, so the defaults keep them tiny, slow and faint. Toggle
 
 ## Wind
 
-Grass and foliage sway. Gusts cross the board the way the cloud light drifts,
-one after another, and a blade leans downwind as each passes, a little more
-at its tip than along its length and not at all at its root. A quick flutter
-across the wind keeps neighbouring blades from moving as one. Today the grass
-of the tile decorations sways and the crowns of their moss give a little;
-stones and everything else stand still.
+Grass and foliage sway. Gusts cross the board the way the nearest clouds
+drift, one after another, and a blade leans downwind as each passes, a
+little more at its tip than along its length and not at all at its root. A
+quick flutter across the wind keeps neighbouring blades from moving as one.
+Today the grass of the tile decorations sways and the crowns of their moss
+give a little; stones and everything else stand still.
 
 A model takes part by carrying a `_WIND` weight on its vertices, zero where it
 is planted and up to one where it moves the most, which the

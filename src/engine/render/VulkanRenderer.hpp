@@ -17,6 +17,7 @@
 #include "engine/render/VulkanDeviceContext.hpp"
 #include "engine/render/VulkanDiagnostics.hpp"
 #include "engine/render/VulkanAtmospherePass.hpp"
+#include "engine/render/VulkanCloudLightPass.hpp"
 #include "engine/render/VulkanBloomPass.hpp"
 #include "engine/render/VulkanGpuProfiler.hpp"
 #include "engine/render/VulkanGroundChunkCache.hpp"
@@ -462,6 +463,7 @@ private:
     VkFormat depthFormat_ = VK_FORMAT_D32_SFLOAT;
     VkFormat shadowFormat_ = VK_FORMAT_D32_SFLOAT;
     VulkanShadowPass shadowPass_;
+    VulkanCloudLightPass cloudLightPass_;
     VulkanThumbnailPass thumbnailPass_;
     VulkanUiResources uiResources_;
 

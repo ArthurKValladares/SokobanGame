@@ -32,6 +32,9 @@ pipeline, and a headless editor model exposed through ImGui developer tools.
   shorelines, tile borders, and submerged-entity rendering.
 - Floating-island sky with three procedural cloud layers, independent gentle
   drift and world-space camera parallax beneath puzzle and overworld screens.
+  The sun is cut by those same clouds: pools of light on the board and shafts
+  in the mist under it take the outlines of the clouds behind them and drift
+  with them.
 - Unequal floating-island debris rocks with varied three-dimensional placement
   and subtle independent bobbing, including matching animated shadows.
 - Vulkan shadows, SSAO, MSAA, internal render scaling, deferred renderer

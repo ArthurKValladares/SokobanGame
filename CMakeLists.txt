@@ -796,6 +796,7 @@ set_source_files_properties(${SOKOBAN_VENDOR_IMPLEMENTATION_SOURCES}
 if(NOT SOKOBAN_HEADLESS_TESTS_ONLY)
 add_library(sokoban_render_vulkan STATIC
     src/engine/render/VulkanAtmospherePass.cpp
+    src/engine/render/VulkanCloudLightPass.cpp
     src/engine/render/VulkanBloomPass.cpp
     src/engine/render/VulkanRenderer.cpp
     src/engine/render/VulkanDeviceContext.cpp
@@ -1827,6 +1828,13 @@ if(SOKOBAN_BUILD_TESTS)
     sokoban_add_test(NAME scene_draw_lanes
         LIBS sokoban_core
         SOURCES tests/SceneDrawLanesTests.cpp
+    )
+    # Reads SkyCloudLayer.glsl as text and compares its constants to the CPU
+    # twin's, as draw_mode does for DrawMode.glsl.
+    sokoban_add_test(NAME sky_cloud_layer
+        LIBS sokoban_core
+        SOURCES tests/SkyCloudLayerTests.cpp
+        DEFINITIONS SOKOBAN_TEST_SHADER_INCLUDE_DIR="${SHADER_INCLUDE_DIR}"
     )
     sokoban_add_test(NAME ambient_motes
         LIBS sokoban_core

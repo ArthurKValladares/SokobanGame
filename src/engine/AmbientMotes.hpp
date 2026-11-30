@@ -41,12 +41,13 @@ struct AmbientMoteField {
 // many it added. Nothing is stored between frames: a mote is a function of
 // its cell in a lattice that drifts with the wind and of the time, so the
 // same moment always gives the same motes, and the field can move or change
-// size without a mote jumping. clouds is the frame's cloud light, which
-// decides how much of each mote shows.
+// size without a mote jumping. clouds is the frame's cloud light, as seen
+// from the camera at eye, which decides how much of each mote shows.
 uint32_t appendAmbientMotes(
     RenderFrameData& frame,
     const AmbientMoteField& field,
     const CloudLightLanes& clouds,
+    Vec3 eye,
     RenderTexture texture,
     float timeSeconds);
 

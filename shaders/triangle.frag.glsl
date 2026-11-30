@@ -349,7 +349,7 @@ void main()
             draw.sunDirectionAndAmbientGreen.w,
             draw.sunRadianceAndAmbientBlue.w);
         // Everything that stands between this surface and the sun: what the
-        // shadow map recorded, and the clouds overhead.
+        // shadow map recorded, and the sky's clouds.
         float shadow = shadowFactor(inShadowPosition, lambertDiffuse) *
             cloudLightOnSurface(inWorldPosition);
         float skyFill = smoothstep(-0.35, 1.0, normal.z);

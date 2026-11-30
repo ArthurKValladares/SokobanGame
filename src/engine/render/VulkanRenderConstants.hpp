@@ -2,20 +2,22 @@
 
 #include "engine/Math.hpp"
 #include "engine/render/RenderTypes.hpp"
+#include "engine/render/SceneDrawLanes.hpp"
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <type_traits>
 
 namespace sokoban {
 
 // Scene descriptor set bindings that hold a single image each: the shadow map,
-// the sampled scene color copy, the post-processing inputs, and the scene
-// target itself, which the tonemap pass reads. The model texture array is the
-// remaining binding. Kept here so the descriptor pool sizing and the device
-// sampled-image limit check agree on the count.
-inline constexpr uint32_t sceneSingleImageBindings = 12;
+// the sampled scene color copy, the post-processing inputs, the scene target
+// itself, which the tonemap pass reads, and the cloud light map. The model
+// texture array is the remaining binding. Kept here so the descriptor pool
+// sizing and the device sampled-image limit check agree on the count.
+inline constexpr uint32_t sceneSingleImageBindings = 13;
 
 struct PointLightUniform {
     Vec4 positionAndRange {};
@@ -81,9 +83,8 @@ struct SceneFrameUniform {
     // The cloud light, exactly as cloudLightLanes in SceneDrawLanes.hpp
     // returns it. All zero when it is off.
     Vec4 cloudLightProjection {};
-    Vec4 cloudLightShape {};
+    Vec4 cloudLightMapArea {};
     Vec4 cloudLightStrength {};
-    Vec4 cloudLightRays {};
     // The wind that sways grass and foliage; windLanes in SceneDrawLanes.hpp.
     Vec4 windDirectionAndTime {};
     Vec4 windSway {};
@@ -103,10 +104,10 @@ static_assert(offsetof(WaterContactUniform, halfExtentAndRadius) == 16);
 static_assert(offsetof(SceneFrameUniform, waterContacts) == 9296);
 static_assert(offsetof(SceneFrameUniform, waterContactMeta) == 10320);
 static_assert(offsetof(SceneFrameUniform, cloudLightProjection) == 10336);
-static_assert(offsetof(SceneFrameUniform, cloudLightRays) == 10384);
-static_assert(offsetof(SceneFrameUniform, windSway) == 10416);
-static_assert(offsetof(SceneFrameUniform, groundSeamTint) == 10448);
-static_assert(sizeof(SceneFrameUniform) == 10464);
+static_assert(offsetof(SceneFrameUniform, cloudLightStrength) == 10368);
+static_assert(offsetof(SceneFrameUniform, windSway) == 10400);
+static_assert(offsetof(SceneFrameUniform, groundSeamTint) == 10432);
+static_assert(sizeof(SceneFrameUniform) == 10448);
 
 // The camera and sun transforms a frame renders through, in the form the
 // uniform buffer wants them. Built by the recorder from the prepared scene's
@@ -117,8 +118,9 @@ struct SceneCamera {
     Mat4 shadowFromWorld {};
     Vec3 position {};
     float nearPlane = 0.0f;
-    // Unit vector along the line of sight through the middle of the view.
-    Vec3 forward { 0.0f, 0.0f, -1.0f };
+    // The rectangle the cloud light map was drawn over for this view. A
+    // view the map was not drawn for has none, and no cloud light.
+    std::optional<CloudLightMapArea> cloudLightMap;
 };
 
 // What the w of a corner in GpuDrawInstance::vertices means.

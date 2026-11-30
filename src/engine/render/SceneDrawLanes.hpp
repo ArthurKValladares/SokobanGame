@@ -2,6 +2,7 @@
 
 #include "engine/Math.hpp"
 #include "engine/render/RenderTypes.hpp"
+#include "engine/render/SkyCloudLayer.hpp"
 
 #include <algorithm>
 #include <array>
@@ -140,59 +141,37 @@ struct SunAmbientLanes {
 // The frame-wide lanes of the cloud light, as SceneFrame.glsl declares them
 // and CloudLight.glsl reads them.
 //
-// The pattern is laid out along the sun's rays: every shader evaluates it
+// The light is laid out along the sun's rays: every shader looks it up
 // where the ray through its own position crosses height zero, so a shaft in
 // the air and the pool of light under it are one piece. `projection.xy` is
 // what gets a position there, per unit of its height. A sun close to the
 // horizon would stretch that without limit, so the sun counts as no lower
 // than lowestCloudLightSunHeight here; below it shafts and pools part
-// company a little rather than the pattern smearing across the level.
+// company a little rather than the light smearing across the level.
+//
+// What is looked up there is the cloud light map: for a place on height
+// zero, how much of the sky beyond the clouds the camera sees through it.
+// The renderer draws that once a frame over the rectangle `mapArea` names,
+// with the function the sky draws its clouds with.
 struct CloudLightLanes {
-    // xy as above; z = pattern frequency, w = detail frequency.
+    // xy as above; z = the view's effect clock, which the clouds drift by.
     Vec4 projection {};
-    // xy = how far the clouds have drifted, z = coverage, w = edge softness.
-    Vec4 shape {};
-    // x = dimming on surfaces, y = strength of the detail the air sees. Zero
-    // in both when the cloud light is off, which is what the shaders test.
+    // xy = the minimum corner of the rectangle the map covers, zw = one
+    // over its size.
+    Vec4 mapArea {};
+    // x = dimming on surfaces. Zero when the cloud light is off, which is
+    // what the shaders test. y = the share of a gap's light the air keeps
+    // far from any cloud.
     Vec4 strength {};
-    // xy = the unit direction along which the detail is drawn out into rays,
-    // z = how much lower its frequency is that way. See cloudLightRayAxis.
-    Vec4 rays { 1.0f, 0.0f, 1.0f, 0.0f };
 };
 
 inline constexpr float lowestCloudLightSunHeight = 0.2f;
 
-// The direction, in the pattern's own plane, that the camera's line of sight
-// sweeps along as it passes through the air: a step of `cameraForward` moves
-// a point's pattern coordinate by this. A ray of sight gathers the light of
-// everything along that sweep, so detail that is short that way averages
-// out before it reaches the eye, and detail drawn out that way arrives
-// whole. z of the result is zero when sight runs along the sun's own rays
-// and there is no sweep to speak of; then the detail should stay round.
-[[nodiscard]] inline Vec3 cloudLightRayAxis(
-    Vec2 projection,
-    Vec3 cameraForward)
+// What slides a position along its sun ray to height zero, per unit of its
+// height.
+[[nodiscard]] inline Vec2 cloudLightProjection(
+    const RenderFrameData::Lighting& lighting)
 {
-    const Vec2 sweep {
-        cameraForward.x + cameraForward.z * projection.x,
-        cameraForward.y + cameraForward.z * projection.y,
-    };
-    const float length = std::sqrt(sweep.x * sweep.x + sweep.y * sweep.y);
-    if (length <= 0.0001f) {
-        return { 1.0f, 0.0f, 0.0f };
-    }
-    return { sweep.x / length, sweep.y / length, length };
-}
-
-[[nodiscard]] inline CloudLightLanes cloudLightLanes(
-    const RenderFrameData::Lighting& lighting,
-    float effectAnimationTimeSeconds,
-    Vec3 cameraForward)
-{
-    const RenderFrameData::Lighting::CloudLight& clouds = lighting.cloudLight;
-    if (!clouds.enabled) {
-        return {};
-    }
     // The fallback and the normalization the lit shaders apply to the sun.
     Vec3 sun = lighting.sun.direction;
     const float length =
@@ -201,109 +180,166 @@ inline constexpr float lowestCloudLightSunHeight = 0.2f;
         ? Vec3 { sun.x / length, sun.y / length, sun.z / length }
         : Vec3 { 0.0f, 0.0f, 1.0f };
     const float height = std::max(sun.z, lowestCloudLightSunHeight);
-    const Vec2 projection { -sun.x / height, -sun.y / height };
-    const Vec3 rayAxis = cloudLightRayAxis(projection, cameraForward);
-    // Full stretch once the sweep is a quarter of a unit per unit of sight,
-    // easing back to round detail as the sweep vanishes, so the rays do not
-    // snap to an arbitrary direction as a camera swings past the sun's.
-    const float stretch = clouds.detailStretch +
-        (1.0f - clouds.detailStretch) *
-            (1.0f - std::clamp(rayAxis.z * 4.0f, 0.0f, 1.0f));
+    return { -sun.x / height, -sun.y / height };
+}
+
+// The rectangle of height zero the cloud light map covers.
+struct CloudLightMapArea {
+    Vec2 minimum {};
+    Vec2 maximum {};
+};
+
+// How far above a level's top something may still stand and ask for its
+// sun, and the share of the map, at each edge, that CloudLight.glsl fades
+// to an open sun.
+inline constexpr float cloudLightMapHeadroom = 2.0f;
+inline constexpr float cloudLightMapBorder = 1.0f / 16.0f;
+
+// The rectangle the map has to cover for a board: the places on height zero
+// of everything that asks, which is the board from its floor to a little
+// over its top and, when there is island mist, the air the mist reaches
+// around the board and under it. A point's place is its own, moved along
+// the sun's slope by its height, so the rectangle leans the way the sun
+// does. The faded border is added outside all of that.
+[[nodiscard]] inline CloudLightMapArea cloudLightMapArea(
+    const RenderFrameData::Lighting& lighting,
+    Vec2 boardMinimum,
+    Vec2 boardMaximum,
+    float levelTop)
+{
+    const RenderFrameData::Lighting::IslandMist& mist = lighting.islandMist;
+    const float reach = mist.enabled ? std::max(mist.reach, 0.0f) : 0.0f;
+    const float lowest = mist.enabled
+        ? std::min(mist.topHeight - std::max(mist.depth, 0.0f), 0.0f)
+        : 0.0f;
+    const float highest = std::max(levelTop, 0.0f) + cloudLightMapHeadroom;
+    const Vec2 slope = cloudLightProjection(lighting);
+    CloudLightMapArea area {
+        .minimum = {
+            boardMinimum.x - reach +
+                std::min(lowest * slope.x, highest * slope.x),
+            boardMinimum.y - reach +
+                std::min(lowest * slope.y, highest * slope.y),
+        },
+        .maximum = {
+            boardMaximum.x + reach +
+                std::max(lowest * slope.x, highest * slope.x),
+            boardMaximum.y + reach +
+                std::max(lowest * slope.y, highest * slope.y),
+        },
+    };
+    // The border is a share of the whole, so of what is asked for it is
+    // border / (1 - 2 border) at each edge.
+    constexpr float padding =
+        cloudLightMapBorder / (1.0f - 2.0f * cloudLightMapBorder);
+    const Vec2 pad {
+        std::max(area.maximum.x - area.minimum.x, 1.0f) * padding,
+        std::max(area.maximum.y - area.minimum.y, 1.0f) * padding,
+    };
+    area.minimum = { area.minimum.x - pad.x, area.minimum.y - pad.y };
+    area.maximum = { area.maximum.x + pad.x, area.maximum.y + pad.y };
+    return area;
+}
+
+[[nodiscard]] inline CloudLightLanes cloudLightLanes(
+    const RenderFrameData::Lighting& lighting,
+    float effectAnimationTimeSeconds,
+    const CloudLightMapArea& area)
+{
+    const RenderFrameData::Lighting::CloudLight& clouds = lighting.cloudLight;
+    if (!clouds.enabled) {
+        return {};
+    }
+    const Vec2 slope = cloudLightProjection(lighting);
     return CloudLightLanes {
         .projection = {
-            projection.x,
-            projection.y,
-            std::max(clouds.scale, 0.0f),
-            std::max(clouds.detailScale, 0.0f),
+            slope.x,
+            slope.y,
+            effectAnimationTimeSeconds,
+            0.0f,
         },
-        .shape = {
-            clouds.driftVelocity.x * effectAnimationTimeSeconds,
-            clouds.driftVelocity.y * effectAnimationTimeSeconds,
-            std::clamp(clouds.coverage, 0.0f, 1.0f),
-            std::max(clouds.softness, 0.0f),
+        .mapArea = {
+            area.minimum.x,
+            area.minimum.y,
+            1.0f / std::max(area.maximum.x - area.minimum.x, 0.001f),
+            1.0f / std::max(area.maximum.y - area.minimum.y, 0.001f),
         },
         .strength = {
             std::clamp(clouds.surfaceStrength, 0.0f, 1.0f),
-            std::clamp(clouds.detailStrength, 0.0f, 1.0f),
+            std::clamp(clouds.mediumOpenSky, 0.0f, 1.0f),
             0.0f,
-            0.0f,
-        },
-        .rays = {
-            rayAxis.x,
-            rayAxis.y,
-            std::clamp(stretch, 0.05f, 1.0f),
             0.0f,
         },
     };
 }
 
+// Whether a frame's cloud light map holds clouds at all. The light is cut
+// by the clouds the sky draws, so a frame without a 3D sky has an open sun
+// however its lighting is set.
+[[nodiscard]] inline bool cloudLightDrawsClouds(const RenderFrameData& frame)
+{
+    return frame.lighting.cloudLight.enabled && frame.skyCloudsEnabled &&
+        frame.viewMode == RenderViewMode::Isometric3D;
+}
+
 // CloudLight.glsl's function of the same name: where the sun ray through a
-// world position crosses height zero, less the clouds' drift.
+// world position crosses height zero.
 [[nodiscard]] inline Vec2 cloudLightCoordinate(
     const CloudLightLanes& lanes,
     Vec3 worldPosition)
 {
     return {
-        worldPosition.x + worldPosition.z * lanes.projection.x - lanes.shape.x,
-        worldPosition.y + worldPosition.z * lanes.projection.y - lanes.shape.y,
+        worldPosition.x + worldPosition.z * lanes.projection.x,
+        worldPosition.y + worldPosition.z * lanes.projection.y,
     };
 }
 
-// CloudLight.glsl's cloudLightHashBits, cloudLightNoise and cloudLightGap, for
-// what has to know on the CPU where the sun falls. The hash is the same
-// integer arithmetic; the rest agrees with the shader to rounding. One with
-// the cloud light off, as in the shader.
-[[nodiscard]] inline float cloudLightHash(int32_t x, int32_t y)
+// What cloud_light_map.frag.glsl writes to red for one place on height
+// zero: how much of the sky beyond the clouds a camera at `eye` sees
+// through it. (Its green, how close a cloud stands, only the air reads,
+// and nothing on the CPU needs.) The
+// map holds this at its texels and the shaders read between them, so the
+// two agree to the width of a texel at a cloud's edge and closely elsewhere.
+[[nodiscard]] inline float cloudLightOpening(
+    const CloudLightLanes& lanes,
+    Vec3 eye,
+    Vec2 coordinate)
 {
-    uint32_t h = (static_cast<uint32_t>(x) * 0x8da6b343u) ^
-        (static_cast<uint32_t>(y) * 0xd8163841u);
-    h ^= h >> 16;
-    h *= 0x7feb352du;
-    h ^= h >> 15;
-    h *= 0x846ca68bu;
-    h ^= h >> 16;
-    return static_cast<float>(h >> 8) * (1.0f / 16777216.0f);
-}
-
-[[nodiscard]] inline float cloudLightNoise(Vec2 position)
-{
-    const float floorX = std::floor(position.x);
-    const float floorY = std::floor(position.y);
-    const auto cellX = static_cast<int32_t>(floorX);
-    const auto cellY = static_cast<int32_t>(floorY);
-    const auto blend = [](float local) {
-        return local * local * local * (local * (local * 6.0f - 15.0f) + 10.0f);
-    };
-    const float blendX = blend(position.x - floorX);
-    const float blendY = blend(position.y - floorY);
-    const auto mix = [](float from, float to, float amount) {
-        return from + (to - from) * amount;
-    };
-    const float lower = mix(
-        cloudLightHash(cellX, cellY), cloudLightHash(cellX + 1, cellY), blendX);
-    const float upper = mix(
-        cloudLightHash(cellX, cellY + 1), cloudLightHash(cellX + 1, cellY + 1), blendX);
-    return mix(lower, upper, blendY);
-}
-
-[[nodiscard]] inline float cloudLightGap(const CloudLightLanes& lanes, Vec2 coordinate)
-{
-    if (lanes.projection.z <= 0.0f) {
+    Vec3 ray { coordinate.x - eye.x, coordinate.y - eye.y, -eye.z };
+    const float length =
+        std::sqrt(ray.x * ray.x + ray.y * ray.y + ray.z * ray.z);
+    if (length <= 0.0001f) {
         return 1.0f;
     }
-    const Vec2 position {
-        coordinate.x * lanes.projection.z, coordinate.y * lanes.projection.z };
-    const Vec2 turned {
-        (0.8f * position.x - 0.6f * position.y) * 2.03f + 17.3f,
-        (0.6f * position.x + 0.8f * position.y) * 2.03f - 9.1f,
+    ray = { ray.x / length, ray.y / length, ray.z / length };
+    // No finest erosion, as in the map.
+    return skyClouds::opening(eye, ray, lanes.projection.z, 0.0f);
+}
+
+// CloudLight.glsl's cloudLightGap, for what has to know on the CPU where
+// the sun falls: one for open sky, zero under a cloud no light gets
+// through, and one outside the map and with the cloud light off, as in the
+// shader. `eye` is the camera the frame is drawn from.
+[[nodiscard]] inline float cloudLightGap(
+    const CloudLightLanes& lanes,
+    Vec3 eye,
+    Vec2 coordinate)
+{
+    if (lanes.mapArea.z <= 0.0f || lanes.mapArea.w <= 0.0f) {
+        return 1.0f;
+    }
+    const Vec2 uv {
+        (coordinate.x - lanes.mapArea.x) * lanes.mapArea.z,
+        (coordinate.y - lanes.mapArea.y) * lanes.mapArea.w,
     };
-    float pattern = cloudLightNoise(position) * 0.68f + cloudLightNoise(turned) * 0.32f;
-    pattern = std::clamp((pattern - 0.5f) * 2.0f + 0.5f, 0.0f, 1.0f);
-    const float coverage = lanes.shape.z;
-    const float softness = std::max(lanes.shape.w, 0.001f);
-    const float t = std::clamp(
-        (pattern - (coverage - softness)) / (2.0f * softness), 0.0f, 1.0f);
-    return t * t * (3.0f - 2.0f * t);
+    const float fromEdge = std::min(
+        std::min(uv.x, 1.0f - uv.x), std::min(uv.y, 1.0f - uv.y));
+    const float inside =
+        std::clamp(fromEdge / cloudLightMapBorder, 0.0f, 1.0f);
+    if (inside <= 0.0f) {
+        return 1.0f;
+    }
+    return 1.0f + (cloudLightOpening(lanes, eye, coordinate) - 1.0f) * inside;
 }
 
 // The frame lanes WindSway.glsl reads, in SceneFrame.glsl's order. All zero
@@ -400,11 +436,10 @@ struct BloomMix {
 
 // What the cloud light does to the sun inside one participating medium: how
 // much a cloud takes away, and how much brighter a gap glows. The air uses
-// its own strength and gain, and sees the finer breaks that make rays. A
-// medium dense enough to be read as a surface takes the light as a surface
-// does: the surfaces' strength, the broad pattern only and no lift. It says
-// so with cloudLightGainOfASurface, which no real gain can be. Off, it is
-// no dimming at all, which is what the shader tests.
+// its own strength and gain. A medium dense enough to be read as a surface
+// takes the light as a surface does: the surfaces' strength and no lift. It
+// says so with cloudLightGainOfASurface, which no real gain can be. Off, it
+// is no dimming at all, which is what the shader tests.
 struct CloudLightMedium {
     float strength = 0.0f;
     float gain = 1.0f;

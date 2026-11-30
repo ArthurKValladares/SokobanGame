@@ -19,6 +19,7 @@
 #include "engine/render/GroundSeamConfig.hpp"
 #include "engine/render/IslandMistConfig.hpp"
 #include "engine/render/LightingConfig.hpp"
+#include "engine/render/SkyCloudLayer.hpp"
 #include "engine/Rules.hpp"
 #include "engine/render/SceneConfig.hpp"
 #include "engine/render/WaterConfig.hpp"
@@ -718,20 +719,7 @@ void testCloudLightFollowsItsSwitchAndItsTunables()
     CHECK(near(clouds.surfaceStrength, config::cloudLightSurfaceStrength));
     CHECK(near(clouds.mediumStrength, config::cloudLightMediumStrength));
     CHECK(near(clouds.mediumGain, config::cloudLightMediumGain));
-    CHECK(near(clouds.scale, config::cloudLightScale));
-    CHECK(near(clouds.coverage, config::cloudLightCoverage));
-    CHECK(near(clouds.softness, config::cloudLightSoftness));
-    CHECK(near(clouds.detailScale, config::cloudLightDetailScale));
-    CHECK(near(clouds.detailStrength, config::cloudLightDetailStrength));
-    CHECK(near(clouds.detailStretch, config::cloudLightDetailStretch));
-    // Speed and heading arrive as one velocity.
-    const float speed = std::sqrt(
-        clouds.driftVelocity.x * clouds.driftVelocity.x +
-        clouds.driftVelocity.y * clouds.driftVelocity.y);
-    CHECK(near(speed, config::cloudLightDriftSpeed));
-    CHECK(near(
-        std::atan2(clouds.driftVelocity.y, clouds.driftVelocity.x),
-        degreesToRadians(config::cloudLightDriftDirectionDegrees)));
+    CHECK(near(clouds.mediumOpenSky, config::cloudLightMediumOpenSky));
     // The board is a puzzle first: a cloud never takes most of its sun, and
     // never as much as it takes from the air.
     CHECK(clouds.surfaceStrength <= 0.5f);
@@ -759,10 +747,12 @@ void testWindFollowsItsSwitchAndItsTunables()
     CHECK(near(wind.gustLength, config::windGustLength));
     CHECK(near(wind.gustSpeed, config::windGustSpeed));
     CHECK(near(wind.flutter, config::windFlutter));
-    // One wind: the grass leans the way the cloud light drifts.
+    // One wind: the grass leans the way the clouds under the island drift,
+    // which is against the way their bank's own places slide.
+    const skyClouds::Bank& nearest = skyClouds::banks[skyClouds::nearestBank];
     CHECK(near(
         std::atan2(wind.direction.y, wind.direction.x),
-        degreesToRadians(config::cloudLightDriftDirectionDegrees)));
+        std::atan2(-nearest.wind.y, -nearest.wind.x)));
     CHECK(near(
         wind.direction.x * wind.direction.x + wind.direction.y * wind.direction.y, 1.0f));
     // The board is a puzzle first: a tip never travels far enough to be

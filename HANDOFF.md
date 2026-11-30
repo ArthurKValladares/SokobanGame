@@ -94,12 +94,34 @@ remains release-signoff work in
   Neither has had a synchronization-validation run, which needs the SDK's
   layer; neither adds an image or a barrier of its own. The mist costs one
   quarter-resolution integration of 24 steps and one full-resolution
-  composite of nine taps a frame. The cloud light adds two noise lookups to
-  every lit surface fragment and three to every step the atmosphere and
-  the mist march. Only a software rasterizer has timed any of it, so read
-  **Global** and **Bounded volumes** under the atmosphere in the profiler on
-  real hardware, with **Cloud Light** on and off, before trusting the
-  defaults.
+  composite of nine taps a frame. Only a software rasterizer has timed any
+  of it, so read **Global** and **Bounded volumes** under the atmosphere in
+  the profiler on real hardware before trusting the defaults. The cloud
+  light as built then is gone; the entry below describes the one that
+  replaced it.
+- Cloud light cut from the sky's clouds, 2026-11-30: built as `ci-debug` on
+  Ubuntu 24.04 with GCC 13, with Ubuntu's Vulkan 1.3.275 headers and shaderc
+  2023.8 in place of the pinned SDK, and run on lavapipe. All 146 tests
+  passed, `sky_cloud_layer` being the new one, and `--require-validation`
+  runs of a new game and of levels 5 and 7 reported no error. The changed
+  C++ sources passed the Clang syntax check with the `ci-sanitize` flags.
+  It has not been built with MSVC or run on a hardware GPU, and it has had
+  no synchronization-validation run, which needs the SDK's layer. That
+  matters more than it did for the cloud light it replaces, because this
+  one adds an image, a render pass and two barriers of its own: the cloud
+  light map, transitioned and cleared at the start of every frame. The
+  barriers follow the atmosphere target's, and the ordinary validation
+  layer accepted every layout. It costs one 512 by 512 draw of the three
+  cloud banks a frame, about a twentieth of what the sky itself costs at
+  2880 by 1800, and in exchange a lit fragment and a step through the
+  mist each read one texel where they worked out two and three noise
+  lookups. The shafts' look is a judgement made on software captures at
+  1280 by 720: the owner has not seen it on the game's own display. No
+  hardware has timed either; the map's draw is recorded with the frame setup,
+  outside every profiler phase. `cloud_light` checks on a sheet at height zero
+  that the sun is whole on at least 98 pixels in 100 with open sky behind them
+  and dimmed on 97 in 100 with a cloud behind, at two times four minutes
+  apart; lavapipe measured 99.8 and 99.5.
 - Fog-of-war and outline fixes, 2026-11-26: the shadow-free fog of war, the
   blurred-solid depth and the outlines resting on the floor were built and
   run the same way, on top of `1f9c071a`. All 141 tests passed, and
@@ -1337,10 +1359,23 @@ and no access to source or staged content.
   negative world Z heights and the shared effect animation clock for parallax
   and drift. It writes zero ambient-mask alpha and no depth, and is present
   in water refraction, atmosphere and world transitions. Thumbnail and animation
-  preview studio frames disable `skyCloudsEnabled`. Shader colors are linear;
-  tuning lives in `shaders/sky_clouds.frag.glsl` and supports shader hot reload.
+  preview studio frames disable `skyCloudsEnabled`. Shader colors are linear.
+  The colours and the haze are tuned in `shaders/sky_clouds.frag.glsl`; the
+  banks' heights, scales, drift, coverage and opacity and the cloud function
+  itself are in `shaders/include/SkyCloudLayer.glsl`, which the cloud light
+  map shares. Both support shader hot reload.
   Noise corners use integer coordinates and hashing so neighboring cells agree
   exactly; floating hashes can introduce seams through multiply-add contraction.
+- `src/engine/render/SkyCloudLayer.hpp` is the CPU twin of
+  `SkyCloudLayer.glsl`: the same banks and the same function without the
+  slopes, for what has to know on the CPU where the clouds stand. Change
+  one and change the other. `sky_cloud_layer` reads the shader's named
+  constants out of its text and compares them, and fails on a constant the
+  twin does not know; the offsets written into the function's body are not
+  named and not compared, so `cloud_light` holds the twin's share of open
+  sun on a sheet to the rendered one's at two times. A hot reload changes
+  the sky and the light together but not the twin, so the motes and the
+  wind's heading follow only after a rebuild.
 - Set 0 contains scene/frame resources. Set 1 contains the variable-count
   sampled-texture heap and is the only binding in that set.
 - Manifest textures own stable low descriptor indices. Discovered glTF textures
@@ -1444,10 +1479,10 @@ and no access to source or staged content.
   share is in `DrawInstanceBudget.hpp`.
 - A shader that samples after a per-fragment branch, early return or loop
   exit names its mip level with `textureLod`. An implicit level of detail is
-  undefined there. The shadow maps and the atmosphere target have one level,
-  so the lookups in `DirectionalShadow.glsl`, `PointShadow.glsl`,
-  `atmosphere.frag.glsl` and `atmosphere_composite.frag.glsl` ask for level
-  zero.
+  undefined there. The shadow maps, the atmosphere target and the cloud
+  light map have one level, so the lookups in `DirectionalShadow.glsl`,
+  `PointShadow.glsl`, `CloudLight.glsl`, `atmosphere.frag.glsl` and
+  `atmosphere_composite.frag.glsl` ask for level zero.
 - The island mist is a second, bounded medium that hangs below the level, so
   the sun has air to draw shafts in beside the island and under it.
   `RenderFrameData::Lighting::IslandMist` carries it and is off by default:
@@ -1495,57 +1530,104 @@ and no access to source or staged content.
   scissor for that reach. Change the dither, the weights and the margin
   together. The island mist needs its 24 samples: at 12 the shafts' edges
   stair-step.
-- The cloud light breaks the sun up as if clouds passed overhead: a drifting
-  pattern of gaps that dims the sun on surfaces and in the air, so pools of
-  light cross the board and the mist's glow separates into shafts.
+- The cloud light breaks the sun up with the clouds the sky draws. The sun
+  gets through where the picture shows a way through all three banks and is
+  dimmed where a cloud stands behind, on surfaces and in the air, so the
+  pools on the board and the shafts in the mist have the clouds' outlines,
+  start in the gaps between them and drift as they do.
   `RenderFrameData::Lighting::CloudLight` carries it and is off by default,
   like the island mist: a frame that builds its own lighting has none, and
   `AnimationPreviewScene` turns it off.
-  `PresentationSettings::renderLighting` fills it from the tunables in
-  `CloudLightConfig.hpp`, behind the Lighting panel's **Cloud Light**
-  switch. `cloudLightLanes` in `SceneDrawLanes.hpp` packs it into four lanes
-  of `SceneFrameUniform`, and `shaders/include/CloudLight.glsl` reads them.
-  All four are zero when it is off, and the shaders test the strengths. The
-  wind's two lanes and the ground seams' two follow them and the block is
-  10464 bytes now. A lane added to it goes in three places: the struct,
-  `SceneFrame.glsl`, and the member lists in `GpuAbiTests.cpp`, where
-  `gpu_abi` compares the two.
-- Every shader evaluates the cloud pattern where the sun ray through its own
-  position crosses height zero (`cloudLightCoordinate`, with a CPU reference
-  of the same name), so a shaft in the air and the pool under it are one
-  piece. The sun counts as no lower than `lowestCloudLightSunHeight` there.
-  The clouds drift by the view's effect clock, which
-  `VulkanSceneDescriptors::updateFrame` takes as its last argument; the main
-  view and the preview each pass their own. An evidence run freezes that
-  clock, so its captures show the pattern where it starts unless
-  `--evidence-animate` is given.
+  `PresentationSettings::renderLighting` fills its four values from the
+  tunables in `CloudLightConfig.hpp`, behind the Lighting panel's **Cloud
+  Light** switch. It has no shape, size or drift of its own to set: those
+  are the clouds', in `SkyCloudLayer.glsl`.
+- The clouds reach the light through the cloud light map, a 512 by 512
+  `R8G8_UNORM` target that `VulkanCloudLightPass` owns. A texel stands for
+  a place on height zero. Its red holds how much of the sky beyond the
+  clouds the camera sees through that place: `cloud_light_map.frag.glsl`
+  asks `skyCloudOpening`, which multiplies up what each bank leaves along
+  that line of sight, with the function, the clock and the camera the sky
+  is drawn with. So at height zero the light is the sky's own answer for
+  the pixel behind. It leaves out the banks' finest erosion, which is
+  smaller than a texel. Its green holds how close that line of sight
+  passes to a cloud, from the height of the clump the cloud is cut from:
+  one at the outline, zero where the clump ends, some way out into the
+  open sky. The map is a thing of the view: when the camera moves, the
+  clouds behind a place change and its light with them. That is what the
+  owner asked for, the light and the picture of the clouds in step, and it
+  cannot be had from clouds 26 units and more below the level without it.
+- `recordFrameSetup` records the map on every frame, straight after the
+  swapchain setup. The scene pipelines name it at set 0, binding 18,
+  whether or not a draw reads it, so it must be shader-readable before any
+  of them runs: with the cloud light off, in a flat view, or in a frame that
+  draws no sky (`cloudLightDrawsClouds`), the pass still clears it to an
+  open sun and publishes it. A frame without a sky has no clouds to cut its
+  light with, whatever its lighting says. The map is drawn for the main
+  view. A preview that brings its own frame gets no rectangle in its
+  `SceneCamera` and so no cloud light; both views' descriptor sets name the
+  one image.
+- `cloudLightLanes` in `SceneDrawLanes.hpp` packs three lanes of
+  `SceneFrameUniform`, and `shaders/include/CloudLight.glsl` reads them:
+  the sun's slope with the view's effect clock, the rectangle the map
+  covers, and the surfaces' strength with the air's share of open sky. All
+  three are zero when the light is off, and the shaders test the strength.
+  The wind's two lanes and the
+  ground seams' two follow them and the block is 10448 bytes now. A lane
+  added to it goes in three places: the struct, `SceneFrame.glsl`, and the
+  member lists in `GpuAbiTests.cpp`, where `gpu_abi` compares the two.
+- Every shader reads the map where the sun ray through its own position
+  crosses height zero (`cloudLightCoordinate`, with a CPU reference of the
+  same name), so a shaft in the air and the pool under it are one piece,
+  and a surface above height zero wears its cloud's shadow a little
+  down-sun of the cloud. The sun counts as no lower than
+  `lowestCloudLightSunHeight` there. `cloudLightMapArea` chooses the
+  rectangle: `framedBoardArea` from the floor to `cloudLightMapHeadroom`
+  over the level's top and, with island mist, the air the mist reaches
+  around and under it, each moved along the sun's slope by its height, plus
+  the sixteenth at each edge that `cloudLightGap` fades to an open sun so
+  that nothing beyond the map is streaked with its edge. Something that
+  takes the sun from outside that box, taller or farther, needs the box
+  grown. `scene_draw_lanes` checks that the box's corners land in the
+  unfaded part. The clouds drift by the view's effect clock, which
+  `VulkanSceneDescriptors::updateFrame` takes as its second to last
+  argument. An evidence run freezes that clock, so its captures show the
+  clouds where they start unless `--evidence-animate` is given.
 - The cloud light dims the sun's direct term and nothing else.
   `triangle.frag.glsl` and `GroundSplatFragment.glsl` multiply their shadow
   factor by `cloudLightOnSurface`; ambient light, point lights and water,
   which has no sun term, are untouched. A surface is never brighter than
-  under an open sun, and it sees the broad pattern only. A new lit shader
-  that takes the sun should do the same. A medium calls `cloudLightInMedium`
-  with its own strength and gain, which `cloudLightMedium` chooses and the
-  recorder passes in `volumeProfile.z` and `.w`. The atmosphere and the
-  island mist get the medium strength and the gain. They also see finer
-  breaks inside the gaps, drawn out along `cloudLightRayAxis`, the direction
-  a line of sight sweeps across the pattern, because round breaks average
-  out along a ray of sight. That needs `SceneCamera::forward`, which
-  `cameraFor` fills from the iso layout. The fog of war, whose
+  under an open sun. A new lit shader that takes the sun should do the
+  same. A medium calls `cloudLightInMedium` with its own strength and gain,
+  which `cloudLightMedium` chooses and the recorder passes in
+  `volumeProfile.z` and `.w`. The atmosphere and the island mist get the
+  medium strength and the gain. They also keep a gap's full light only
+  beside a cloud, by the map's green, and `mediumOpenSky` of it far out in
+  open sky: three quarters and more of the sky is open, and an even glow
+  in all of it hid the clouds behind it and showed no shaft, where the
+  held-back one shows a shaft along each cloud's edge. Surfaces take a gap
+  whole, and so does the CPU twin, which has no need of the green. The fog
+  of war, whose
   `AtmosphereVolumeStyle` sets `readsAsSurface`, is lit as the ground under
-  it is: the surface strength, the broad pattern only and no gain. It says
-  so by passing `cloudLightGainOfASurface`, zero, where a real gain is never
-  below one.
-- `cloudLightGap` spreads its two octaves about one half by 2, and the
-  detail's single octave by 1.45, so that each value is close to its own
-  percentile and **Coverage** is a share of the sky. Change the octave
-  weights and the spreads together. The `cloud_light` regression
-  (`sokoban_preview_rendering_tests --cloud-light`, captures in
-  `out/cloud-light-evidence`) checks that a cloud never brightens the island
-  or, without gain, the mist; that part of each is dimmed and part keeps its
-  full sun; that the pattern moves with time; and that the gain lifts the
-  gaps. It sets its own values, so retuning the header does not move it.
-  `scene_draw_lanes` covers the lanes.
+  it is: the surface strength and no gain. It says so by passing
+  `cloudLightGainOfASurface`, zero, where a real gain is never below one.
+- `cloudLightGap(lanes, eye, coordinate)` in `SceneDrawLanes.hpp` is the CPU
+  twin of the shader's lookup: it asks `SkyCloudLayer.hpp` what the map
+  holds for a place, from the camera the frame is drawn from, with the
+  same faded border. `isoCameraPosition` gives that camera before a scene
+  is prepared; it does not depend on the size of the window. The
+  `cloud_light` regression (`sokoban_preview_rendering_tests --cloud-light`,
+  captures in `out/cloud-light-evidence`) checks that a cloud never
+  brightens the island or, without gain, the mist; that part of each is
+  dimmed and part keeps its full sun; that the light moves with time; that
+  the gain lifts the gaps; that holding the open sky back dims the mist far
+  from the clouds, keeps it beside them and leaves the island alone; that a
+  frame without a sky is not dimmed; and,
+  on a sheet lying on height zero, that the sun is whole where the sky
+  behind a pixel is open and dimmed where a cloud is drawn there. The sheet
+  has no height because the camera's fit follows the tiles: a slab would
+  frame the level differently from the empty sky it is compared with. It
+  sets its own strengths, so retuning the header does not move it.
 - The fog of war takes no cast shadows. It reads as a cover, and a shadow
   inside it showed as a dark hole beside every cliff and tall object, so
   `atmosphereConstants` turns the shadow map off for a medium whose style
@@ -1605,8 +1687,9 @@ and no access to source or staged content.
   width is in texels, so it is narrower on a larger display.
 - The wind sways whatever a model marks for it, today the grass of the tile
   decorations and, a little, the crowns of their moss. `RenderFrameData::Lighting::Wind` carries
-  it and is off by default, like the cloud light, whose heading it takes:
-  `PresentationSettings::renderLighting` fills it from the tunables in
+  it and is off by default, like the cloud light. It blows the way the
+  nearest cloud bank drifts, `skyClouds::windHeading`:
+  `PresentationSettings::renderLighting` fills the rest from the tunables in
   `WindConfig.hpp`, behind the Lighting panel's **Wind** switch. `windLanes`
   in `SceneDrawLanes.hpp` packs it into two lanes of
   `SceneFrameUniform` and `shaders/include/WindSway.glsl` reads them. A gust
@@ -1651,7 +1734,8 @@ and no access to source or staged content.
   function of the time and of its cell in a lattice that drifts with the
   wind, so the field can move or resize without a mote jumping, and each one
   fades at the faces of its box. It asks `cloudLightGap`, the CPU twin of the
-  shader's function in `SceneDrawLanes.hpp`, how much sun reaches it. Motes
+  shader's function in `SceneDrawLanes.hpp`, how much sun reaches it, with
+  the lanes and the camera the renderer will draw the frame with. Motes
   are ordinary particles: depth-tested, never on top, and covered by the fog
   of war like anything else drawn without depth. Their texture reaches the
   renderer through the frame's own requirements, and a mote sets

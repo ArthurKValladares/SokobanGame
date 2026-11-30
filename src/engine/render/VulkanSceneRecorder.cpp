@@ -7,6 +7,7 @@
 #include "engine/render/BloomConfig.hpp"
 #include "engine/render/VulkanDebugUtils.hpp"
 #include "engine/render/VulkanAtmospherePass.hpp"
+#include "engine/render/VulkanCloudLightPass.hpp"
 #include "engine/render/VulkanBloomPass.hpp"
 #include "engine/render/VulkanGpuProfiler.hpp"
 #include "engine/render/MirrorConfig.hpp"
@@ -445,6 +446,7 @@ public:
         , gpuProfiler_(resources.gpuProfiler)
         , swapchain_(resources.swapchain)
         , shadowPass_(resources.shadowPass)
+        , cloudLightPass_(resources.cloudLightPass)
         , ssaoPass_(resources.ssaoPass)
         , atmospherePass_(resources.atmospherePass)
         , bloomPass_(resources.bloomPass)
@@ -708,16 +710,28 @@ public:
         // The camera the whole frame renders through. Built here rather than
         // in the descriptor class so that nothing below the recorder has to
         // know what an isometric layout is.
-        const auto cameraFor = [](const PreparedRenderScene& source) {
+        const auto cameraFor = [](
+            const PreparedRenderScene& source,
+            std::optional<CloudLightMapArea> cloudLightMap) {
             return SceneCamera {
                 .clipFromWorld =
                     isoClipFromWorld(source.isoLayout, source.renderExtent),
                 .shadowFromWorld = shadowClipFromWorld(source.shadowLayout),
                 .position = source.isoLayout.cameraPosition,
                 .nearPlane = std::max(source.isoLayout.nearestDepth, 0.001f),
-                .forward = source.isoLayout.cameraForward,
+                .cloudLightMap = cloudLightMap,
             };
         };
+        // The cloud light map is drawn for the main view, over the board
+        // that view frames and the air the island mist hangs in around it.
+        // A preview that brings its own frame is another view of another
+        // scene: the map does not cover it, and it has no cloud light.
+        const FramedBoardArea framedBoard = framedBoardArea(frameData);
+        const CloudLightMapArea cloudLightMap = cloudLightMapArea(
+            frameData.lighting,
+            framedBoard.minimum,
+            framedBoard.maximum,
+            static_cast<float>(frameData.levelDepth));
         const auto ripplesFor = [](const RenderFrameData& source) {
             return std::span<const RenderFrameData::WaterRipple>(
                 source.waterRipples.data(),
@@ -732,7 +746,7 @@ public:
         descriptors_.updateFrame(
             configuration_.descriptorFrameIndex,
             frameData.lighting,
-            cameraFor(scene),
+            cameraFor(scene, cloudLightMap),
             false,
             ripplesFor(frameData),
             scratchesFor(frameData),
@@ -743,7 +757,9 @@ public:
         descriptors_.updateFrame(
             configuration_.descriptorFrameIndex,
             previewFrameData ? previewFrameData->lighting : frameData.lighting,
-            cameraFor(previewScene ? *previewScene : scene),
+            previewScene
+                ? cameraFor(*previewScene, std::nullopt)
+                : cameraFor(scene, cloudLightMap),
             true,
             ripplesFor(previewFrameData ? *previewFrameData : frameData),
             scratchesFor(previewFrameData ? *previewFrameData : frameData),
@@ -771,6 +787,20 @@ public:
         vulkanDebug::beginLabel(
             device_, commandBuffer, "Swapchain setup", { 0.3f, 0.7f, 1.0f, 1.0f });
         swapchain_.beginFrame(commandBuffer, imageIndex, stats_);
+        vulkanDebug::endLabel(device_, commandBuffer);
+        // The scene pipelines name the cloud light map whether or not a
+        // draw reads it, so it is published here, on every frame and
+        // before any of them can run. Its clouds are the sky's: a frame
+        // that draws no sky has an open sun.
+        vulkanDebug::beginLabel(
+            device_, commandBuffer, "Cloud light map", { 1.0f, 0.8f, 0.5f, 1.0f });
+        cloudLightPass_.record(
+            commandBuffer,
+            pipelines_.cloudLightMap(),
+            pipelines_.layout(),
+            descriptors_.set(configuration_.descriptorFrameIndex),
+            cloudLightDrawsClouds(frameData),
+            stats_);
         vulkanDebug::endLabel(device_, commandBuffer);
         setupTimeTelemetry_.record(elapsedMilliseconds(setupStart));
     }
@@ -5120,6 +5150,7 @@ private:
     VulkanGpuProfiler& gpuProfiler_;
     VulkanSwapchainResources& swapchain_;
     VulkanShadowPass& shadowPass_;
+    VulkanCloudLightPass& cloudLightPass_;
     bool previewDescriptor_ = false;
     VulkanSsaoPass& ssaoPass_;
     VulkanAtmospherePass& atmospherePass_;

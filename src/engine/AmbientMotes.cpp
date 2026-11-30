@@ -4,8 +4,8 @@
 #include "engine/AssetManifest.hpp"
 #include "engine/ParticleConfig.hpp"
 #include "engine/PresentationSettings.hpp"
-#include "engine/render/CloudLightConfig.hpp"
 #include "engine/render/IsoScenePreparer.hpp"
+#include "engine/render/SkyCloudLayer.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -57,7 +57,7 @@ AmbientMoteField ambientMoteField(const RenderFrameData& frame)
 {
     const FramedBoardArea board = framedBoardArea(frame);
     const float reach = std::max(config::ambientMotesReach, 0.0f);
-    const float windRadians = degreesToRadians(config::cloudLightDriftDirectionDegrees);
+    const Vec2 wind = skyClouds::windHeading();
     const float drift = std::max(config::ambientMotesDriftSpeed, 0.0f);
     return {
         .minimum = {
@@ -78,8 +78,8 @@ AmbientMoteField ambientMoteField(const RenderFrameData& frame)
         .glow = std::max(config::ambientMotesGlow, 0.0f),
         .shadeVisibility = std::clamp(config::ambientMotesShadeVisibility, 0.0f, 1.0f),
         .driftVelocity = {
-            std::cos(windRadians) * drift,
-            std::sin(windRadians) * drift,
+            wind.x * drift,
+            wind.y * drift,
             config::ambientMotesRiseSpeed,
         },
         .wanderRadius = std::max(config::ambientMotesWanderRadius, 0.0f),
@@ -93,6 +93,7 @@ uint32_t appendAmbientMotes(
     RenderFrameData& frame,
     const AmbientMoteField& field,
     const CloudLightLanes& clouds,
+    Vec3 eye,
     RenderTexture texture,
     float timeSeconds)
 {
@@ -153,7 +154,7 @@ uint32_t appendAmbientMotes(
                 }
                 // Dust shows where the light catches it.
                 const float sun = cloudLightGap(
-                    clouds, cloudLightCoordinate(clouds, position));
+                    clouds, eye, cloudLightCoordinate(clouds, position));
                 const float light =
                     field.shadeVisibility + (1.0f - field.shadeVisibility) * sun;
                 const float twinkle = 0.7f + 0.3f * std::sin(
@@ -190,11 +191,25 @@ uint32_t appendAmbientLife(
     if (!settings.lighting.ambientMotesEnabled) {
         return 0;
     }
+    // The light the renderer will draw this frame with: the same map
+    // rectangle, the same clock, and the camera the frame is seen from,
+    // which does not depend on the size of the window.
+    const FramedBoardArea board = framedBoardArea(frame);
+    const CloudLightLanes clouds = cloudLightDrawsClouds(frame)
+        ? cloudLightLanes(
+            frame.lighting,
+            frame.effectAnimationTimeSeconds,
+            cloudLightMapArea(
+                frame.lighting,
+                board.minimum,
+                board.maximum,
+                static_cast<float>(frame.levelDepth)))
+        : CloudLightLanes {};
     return appendAmbientMotes(
         frame,
         ambientMoteField(frame),
-        cloudLightLanes(
-            frame.lighting, frame.effectAnimationTimeSeconds, { 0.0f, 0.0f, -1.0f }),
+        clouds,
+        isoCameraPosition(frame),
         manifest.findTextureIdByName(config::turretGlowTextureName),
         frame.effectAnimationTimeSeconds);
 }

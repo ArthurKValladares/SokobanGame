@@ -75,6 +75,7 @@ public:
     // otherwise trivial fragment.
     [[nodiscard]] VkPipeline sceneOpaque() const { return sceneOpaque_; }
     [[nodiscard]] VkPipeline skyClouds() const { return skyClouds_; }
+    [[nodiscard]] VkPipeline cloudLightMap() const { return cloudLightMap_; }
     [[nodiscard]] VkPipeline groundSplatOpaque() const
     {
         return groundSplatOpaque_;
@@ -197,6 +198,7 @@ private:
     VkPipeline scene_ = VK_NULL_HANDLE;
     VkPipeline sceneOpaque_ = VK_NULL_HANDLE;
     VkPipeline skyClouds_ = VK_NULL_HANDLE;
+    VkPipeline cloudLightMap_ = VK_NULL_HANDLE;
     VkPipeline groundSplatOpaque_ = VK_NULL_HANDLE;
     VkPipeline groundChunkOpaque_ = VK_NULL_HANDLE;
     VkPipeline modelOpaque_ = VK_NULL_HANDLE;

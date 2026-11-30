@@ -2968,11 +2968,12 @@ void verifyIslandMist(SDL_Window* window, const std::filesystem::path& root,
         "Vulkan validation reported an island mist rendering error");
 }
 
-// The island mist fixture again, with clouds passing over its sun. The
-// pattern is finer than the game's so that the small island holds both a
-// gap and a cloud, and the surfaces' share is larger so that both are
-// plain in an 8-bit capture.
-RenderFrameData cloudLightScene(bool clouds, float timeSeconds, float mediumGain, bool sky = false)
+// The island mist fixture again, under the sky's clouds. The surfaces' share
+// is larger than the game's so that a cloud is plain in an 8-bit capture.
+// The light is cut by the clouds the sky draws, so the sky is on. A gap
+// glows evenly unless a capture asks for the shafts beside the clouds.
+RenderFrameData cloudLightScene(bool clouds, float timeSeconds, float mediumGain,
+    bool sky = true, float mediumOpenSky = 1.0f)
 {
     RenderFrameData frame = islandMistScene(true, true, sky);
     frame.effectAnimationTimeSeconds = timeSeconds;
@@ -2981,14 +2982,37 @@ RenderFrameData cloudLightScene(bool clouds, float timeSeconds, float mediumGain
         .surfaceStrength = 0.5f,
         .mediumStrength = 0.9f,
         .mediumGain = mediumGain,
-        .scale = 0.2f,
-        .coverage = 0.5f,
-        .softness = 0.2f,
-        .detailScale = 0.6f,
-        .detailStrength = 0.9f,
-        .detailStretch = 0.2f,
-        .driftVelocity = { 0.35f, 0.15f },
+        .mediumOpenSky = mediumOpenSky,
     };
+    return frame;
+}
+
+// One sheet that fills the view, lying on height zero, where a surface
+// reads the cloud light map at the very place it stands on: the place the
+// camera sees the sky through, were the sheet not there. It has no height,
+// so that the camera frames the level alike with it and without. No mist,
+// so that nothing but the sheet's own light changes.
+RenderFrameData cloudLightSheet(bool sheet, bool clouds, float timeSeconds)
+{
+    RenderFrameData frame = islandMistScene(false, false, true);
+    frame.viewportCamera.reset();
+    frame.effectAnimationTimeSeconds = timeSeconds;
+    frame.lighting.cloudLight = {
+        .enabled = clouds,
+        .surfaceStrength = 0.5f,
+        .mediumStrength = 0.9f,
+        .mediumGain = 1.0f,
+    };
+    frame.tiles.clear();
+    if (sheet) {
+        frame.tiles.push_back({
+            .position = { 0.0f, 0.0f },
+            .size = { 8.0f, 6.0f },
+            .color = { 0.72f, 0.58f, 0.44f, 1.0f },
+            .height = 0.0f,
+            .showGrid = false,
+        });
+    }
     return frame;
 }
 
@@ -2998,6 +3022,7 @@ void verifyCloudLight(SDL_Window* window, const std::filesystem::path& root,
     VulkanRenderer renderer(window, root, cache, manifest, font,
         AntiAliasingMode::None, 100, { .vsync = false }, {}, false, true, true, false);
     UiContext ui(font);
+    Vec3 eye {};
     const auto captureFrame = [&](const RenderFrameData& frame) {
         for (int repeat = 0; repeat < 3; ++repeat) {
             ui.beginFrame({ 640, 360 }, {}, false, false);
@@ -3006,26 +3031,33 @@ void verifyCloudLight(SDL_Window* window, const std::filesystem::path& root,
 #if SOKOBAN_ENABLE_DEBUG_UI
             ImGui::Render();
 #endif
-            renderer.drawFrame(renderer.prepareFrame(frame), ui.drawData());
+            auto prepared = renderer.prepareFrame(frame);
+            eye = prepared.cameraPosition;
+            renderer.drawFrame(std::move(prepared), ui.drawData());
             verify(!renderer.hasFatalFailure(), "Cloud light fixture failed to render");
         }
         return renderer.captureRenderedFrame();
     };
-    // Without mist, to tell the island from the air around it.
+    // Without mist or sky, to tell the island from the air around it, and
+    // without mist under the sky, to tell what the mist adds.
     const ImageData bare = captureFrame(islandMistScene(false, true, false));
+    const ImageData skyOnly = captureFrame(islandMistScene(false, true, true));
     const ImageData clear = captureFrame(cloudLightScene(false, 0.0f, 1.0f));
     const ImageData cloudy = captureFrame(cloudLightScene(true, 0.0f, 1.0f));
-    const ImageData later = captureFrame(cloudLightScene(true, 30.0f, 1.0f));
+    const ImageData later = captureFrame(cloudLightScene(true, 90.0f, 1.0f));
     const ImageData lifted = captureFrame(cloudLightScene(true, 0.0f, 1.5f));
+    // The air keeping its full light only beside a cloud.
+    const ImageData shafted = captureFrame(cloudLightScene(true, 0.0f, 1.0f, true, 0.4f));
+    // A frame that draws no sky has no clouds to cut its light with.
+    const ImageData skylessClear = captureFrame(cloudLightScene(false, 0.0f, 1.0f, false));
+    const ImageData skylessCloudy = captureFrame(cloudLightScene(true, 0.0f, 1.0f, false));
     const auto evidence = std::filesystem::current_path() / "out" / "cloud-light-evidence";
     std::filesystem::create_directories(evidence);
     saveRippleEvidence(evidence / "clear.png", clear);
     saveRippleEvidence(evidence / "cloudy.png", cloudy);
-    saveRippleEvidence(evidence / "cloudy-30s-later.png", later);
+    saveRippleEvidence(evidence / "cloudy-90s-later.png", later);
     saveRippleEvidence(evidence / "cloudy-with-gain.png", lifted);
-    // For the eye only: the same over the real sky.
-    saveRippleEvidence(evidence / "sky-clear.png", captureFrame(cloudLightScene(false, 0.0f, 1.0f, true)));
-    saveRippleEvidence(evidence / "sky-cloudy.png", captureFrame(cloudLightScene(true, 0.0f, 1.35f, true)));
+    saveRippleEvidence(evidence / "cloudy-with-shafts.png", shafted);
 
     const uint32_t width = clear.width;
     const uint32_t height = clear.height;
@@ -3050,13 +3082,20 @@ void verifyCloudLight(SDL_Window* window, const std::filesystem::path& root,
     uint64_t islandDimmed = 0;
     uint64_t islandOpen = 0;
     uint64_t islandMoved = 0;
+    uint64_t skylessChanged = 0;
     uint64_t mistPixels = 0;
     uint64_t mistBrighter = 0;
     uint64_t mistDimmed = 0;
     uint64_t mistOpen = 0;
     uint64_t mistLifted = 0;
+    uint64_t islandShafted = 0;
+    uint64_t shaftBrighter = 0;
+    uint64_t shaftDimmed = 0;
+    uint64_t shaftKept = 0;
     for (uint32_t y = 0; y < height; ++y) {
         for (uint32_t x = 0; x < width; ++x) {
+            skylessChanged += std::abs(
+                luminance(skylessCloudy, x, y) - luminance(skylessClear, x, y)) > 1;
             const int before = luminance(clear, x, y);
             const int after = luminance(cloudy, x, y);
             if (island(x, y)) {
@@ -3066,10 +3105,12 @@ void verifyCloudLight(SDL_Window* window, const std::filesystem::path& root,
                 islandDimmed += before - after >= 5;
                 islandOpen += std::abs(before - after) <= 1;
                 islandMoved += std::abs(luminance(later, x, y) - after) >= 4;
+                // A surface takes a gap whole, wherever its clouds are.
+                islandShafted += std::abs(luminance(shafted, x, y) - after) > 1;
                 continue;
             }
             // Air the mist visibly lights when nothing breaks the sun up.
-            if (before - luminance(bare, x, y) < 8) {
+            if (before - luminance(skyOnly, x, y) < 8) {
                 continue;
             }
             ++mistPixels;
@@ -3077,6 +3118,10 @@ void verifyCloudLight(SDL_Window* window, const std::filesystem::path& root,
             mistDimmed += before - after >= 4;
             mistOpen += std::abs(before - after) <= 2;
             mistLifted += luminance(lifted, x, y) >= before + 3;
+            const int shafts = luminance(shafted, x, y);
+            shaftBrighter += shafts > after + 1;
+            shaftDimmed += after - shafts >= 4;
+            shaftKept += std::abs(after - shafts) <= 1;
         }
     }
     std::cout << "island pixels=" << islandPixels << " brighter=" << islandBrighter
@@ -3084,7 +3129,10 @@ void verifyCloudLight(SDL_Window* window, const std::filesystem::path& root,
               << " moved=" << islandMoved
               << ", mist pixels=" << mistPixels << " brighter=" << mistBrighter
               << " dimmed=" << mistDimmed << " open=" << mistOpen
-              << " lifted=" << mistLifted << '\n';
+              << " lifted=" << mistLifted
+              << ", shafts: island=" << islandShafted << " brighter=" << shaftBrighter
+              << " dimmed=" << shaftDimmed << " kept=" << shaftKept
+              << ", skyless changed=" << skylessChanged << '\n';
     verify(islandPixels > 4000 && mistPixels > 20000,
         "Cloud light fixture did not frame an island in lit mist");
     verify(islandBrighter == 0, "A cloud made a surface brighter than its open sun");
@@ -3098,6 +3146,123 @@ void verifyCloudLight(SDL_Window* window, const std::filesystem::path& root,
     verify(mistDimmed > mistPixels / 7, "No cloud dimmed the sun in the mist");
     verify(mistOpen > mistPixels / 50, "No gap left the mist its full sun");
     verify(mistLifted > mistPixels / 50, "The medium gain did not brighten the gaps");
+    verify(islandShafted == 0,
+        "The share of open sky the air keeps changed the light on a surface");
+    verify(shaftBrighter == 0,
+        "Holding the open sky back made the mist brighter somewhere");
+    verify(shaftDimmed > mistPixels / 4,
+        "The mist far from any cloud kept the whole of its gap's light");
+    verify(shaftKept > mistPixels / 20,
+        "No mist beside a cloud kept its light as a shaft");
+    verify(skylessChanged == 0,
+        "A frame without a sky had its sun cut by clouds it does not draw");
+
+    // The light is the clouds: on a surface at height zero, the sun is
+    // dimmed exactly where the sky shows a cloud behind that pixel and is
+    // whole where the sky is open there, and it stays so as the clouds
+    // drift. The sky is drawn without the sheet to see what is behind it.
+    //
+    // The sky is classed by its brightness. Its open depths are its darkest
+    // part by a wide margin, and every bank is brighter; the pixels between
+    // the two classes are thin cloud and edges, which the map holds a little
+    // softer than the sky draws them, and are left out. A cloud counts as
+    // one from well above the depths, where even the far bank's haze is
+    // thick enough to take a visible share of the sun.
+    const auto verifySheet = [&](float timeSeconds, const char* name) {
+        const ImageData sky = captureFrame(cloudLightSheet(false, false, timeSeconds));
+        const ImageData open = captureFrame(cloudLightSheet(true, false, timeSeconds));
+        const ImageData shaded = captureFrame(cloudLightSheet(true, true, timeSeconds));
+        const Vec3 sheetEye = eye;
+        saveRippleEvidence(evidence / (std::string("sheet-sky-") + name + ".png"), sky);
+        saveRippleEvidence(evidence / (std::string("sheet-") + name + ".png"), shaded);
+        std::array<uint32_t, 256> histogram {};
+        for (uint32_t y = 0; y < height; ++y) {
+            for (uint32_t x = 0; x < width; ++x) {
+                ++histogram[static_cast<std::size_t>(luminance(sky, x, y))];
+            }
+        }
+        // The darkest twentieth of the sky is open depths.
+        int depths = 0;
+        for (uint64_t seen = 0; depths < 255; ++depths) {
+            seen += histogram[static_cast<std::size_t>(depths)];
+            if (seen >= uint64_t(width) * height / 20) {
+                break;
+            }
+        }
+        uint64_t openSky = 0;
+        uint64_t openAndLit = 0;
+        uint64_t cloudSky = 0;
+        uint64_t cloudAndDimmed = 0;
+        uint64_t sheetPixels = 0;
+        uint64_t sheetLit = 0;
+        // Away from the frame's edge, where the sheet's own edge is.
+        for (uint32_t y = 40; y + 40 < height; ++y) {
+            for (uint32_t x = 60; x + 60 < width; ++x) {
+                // The sheet, not the sky past it: a pixel the sheet
+                // changed the colour of.
+                int changed = 0;
+                for (std::size_t c = 0; c < 3; ++c) {
+                    changed = std::max(changed,
+                        std::abs(channel(open, x, y, c) - channel(sky, x, y, c)));
+                }
+                if (changed < 12) {
+                    continue;
+                }
+                const int lit = luminance(open, x, y);
+                const int now = luminance(shaded, x, y);
+                const bool whole = lit - now <= 2;
+                ++sheetPixels;
+                sheetLit += whole;
+                const int behind = luminance(sky, x, y);
+                if (behind <= depths + 3) {
+                    ++openSky;
+                    openAndLit += whole;
+                } else if (behind >= depths + 60) {
+                    ++cloudSky;
+                    cloudAndDimmed += lit - now >= 3;
+                }
+            }
+        }
+        // The CPU twin, asked about the sheet's own rectangle from the camera the
+        // frame was drawn from.
+        RenderFrameData::Lighting lighting = cloudLightSheet(true, true, timeSeconds).lighting;
+        const CloudLightLanes lanes = cloudLightLanes(lighting, timeSeconds, {
+            .minimum = { -40.0f, -40.0f },
+            .maximum = { 48.0f, 46.0f },
+        });
+        uint64_t twinOpen = 0;
+        constexpr uint64_t twinSamples = 80 * 60;
+        for (uint64_t index = 0; index < twinSamples; ++index) {
+            const Vec2 place {
+                (static_cast<float>(index % 80) + 0.5f) * 0.1f,
+                (static_cast<float>(index / 80) + 0.5f) * 0.1f,
+            };
+            // What two steps of an 8-bit capture can still tell from whole.
+            twinOpen += cloudLightGap(lanes, sheetEye, place) > 0.96f;
+        }
+        const double sheetOpenShare =
+            sheetPixels > 0 ? double(sheetLit) / double(sheetPixels) : 0.0;
+        const double twinOpenShare = double(twinOpen) / double(twinSamples);
+        std::cout << "sheet at " << name << ": pixels=" << sheetPixels
+                  << " open sky=" << openSky << " lit there=" << openAndLit
+                  << ", cloud=" << cloudSky << " dimmed there=" << cloudAndDimmed
+                  << ", whole sun share=" << sheetOpenShare
+                  << " twin=" << twinOpenShare << '\n';
+        verify(sheetPixels > 60000, "Cloud light sheet does not fill the view");
+        verify(openSky > 3000 && cloudSky > 3000,
+            "Cloud light sheet has no open sky or no cloud behind it");
+        verify(openAndLit * 100 >= openSky * 98,
+            "The sun was dimmed where the sky behind is open");
+        verify(cloudAndDimmed * 100 >= cloudSky * 97,
+            "The sun was whole where a cloud stands behind");
+        // The twin is asked about the sheet's own rectangle, the capture
+        // about its pixels, which the perspective weighs a little toward
+        // the camera: the shares agree closely, not exactly.
+        verify(std::abs(sheetOpenShare - twinOpenShare) < 0.06,
+            "The CPU twin of the cloud light disagrees with the map");
+    };
+    verifySheet(0.0f, "start");
+    verifySheet(240.0f, "240s-later");
     verify(vulkanDebug::validationErrorCount() == 0,
         "Vulkan validation reported a cloud light rendering error");
 }

@@ -6,6 +6,7 @@
 #include "engine/AmbientMotes.hpp"
 #include "engine/AmbientMotesConfig.hpp"
 #include "engine/render/SceneDrawLanes.hpp"
+#include "engine/render/SkyCloudLayer.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -38,7 +39,11 @@ AmbientMoteField field()
     };
 }
 
-// A cloud light with hard-edged clouds over half the sky, straight overhead.
+// Where a camera would stand to look at the field.
+constexpr Vec3 eye { 4.0f, 22.0f, 26.0f };
+
+// A cloud light under a sun straight overhead, with a map that covers the
+// field and a wide margin of air around it.
 CloudLightLanes clouds()
 {
     RenderFrameData::Lighting lighting;
@@ -48,18 +53,18 @@ CloudLightLanes clouds()
         .surfaceStrength = 0.5f,
         .mediumStrength = 0.9f,
         .mediumGain = 1.0f,
-        .scale = 0.2f,
-        .coverage = 0.5f,
-        .softness = 0.02f,
     };
-    return cloudLightLanes(lighting, 0.0f, { 0.0f, 0.0f, -1.0f });
+    return cloudLightLanes(lighting, 0.0f, {
+        .minimum = { -60.0f, -60.0f },
+        .maximum = { 70.0f, 70.0f },
+    });
 }
 
 std::vector<RenderFrameData::Particle> motesAt(
     const AmbientMoteField& where, const CloudLightLanes& light, float time)
 {
     RenderFrameData frame;
-    appendAmbientMotes(frame, where, light, glow, time);
+    appendAmbientMotes(frame, where, light, eye, glow, time);
     return { frame.particles.begin(), frame.particles.end() };
 }
 
@@ -124,18 +129,18 @@ void testTheNumberFollowsTheDensity()
 void testNothingIsDrawnWithoutATextureAnOpacityOrABox()
 {
     RenderFrameData frame;
-    CHECK(appendAmbientMotes(frame, field(), {}, noTexture, 1.0f) == 0);
+    CHECK(appendAmbientMotes(frame, field(), {}, eye, noTexture, 1.0f) == 0);
     AmbientMoteField clear = field();
     clear.opacity = 0.0f;
-    CHECK(appendAmbientMotes(frame, clear, {}, glow, 1.0f) == 0);
+    CHECK(appendAmbientMotes(frame, clear, {}, eye, glow, 1.0f) == 0);
     AmbientMoteField flat = field();
     flat.maximum.z = flat.minimum.z;
-    CHECK(appendAmbientMotes(frame, flat, {}, glow, 1.0f) == 0);
+    CHECK(appendAmbientMotes(frame, flat, {}, eye, glow, 1.0f) == 0);
     CHECK(frame.particles.empty());
 
     AmbientMoteField few = field();
     few.limit = 5;
-    CHECK(appendAmbientMotes(frame, few, {}, glow, 1.0f) == 5);
+    CHECK(appendAmbientMotes(frame, few, {}, eye, glow, 1.0f) == 5);
     CHECK(frame.particles.size() == 5);
 }
 
@@ -171,62 +176,66 @@ void testAMoteMovesSlowlyAndWithTheWind()
 void testTheSunShowsTheMotes()
 {
     // With no cloud light a mote is as bright as the box lets it be. With
-    // clouds, the motes under them keep only the shade's share, and the
-    // brightness of each agrees with the gap over its own head.
+    // clouds, the motes behind which a cloud stands keep less, down to the
+    // shade's share, and the brightness of each agrees with the gap the
+    // camera sees behind it.
     const CloudLightLanes light = clouds();
+    // A field wide enough to hold clouds and open sky both.
     AmbientMoteField where = field();
+    where.minimum = { -30.0f, -30.0f, -1.0f };
+    where.maximum = { 40.0f, 40.0f, 1.0f };
     where.wanderRadius = 0.0f;
     const auto motes = motesAt(where, light, 5.0f);
     CHECK(!motes.empty());
     std::size_t lit = 0;
     std::size_t shaded = 0;
     for (const auto& mote : motes) {
-        const float sun = cloudLightGap(light, cloudLightCoordinate(light, mote.position));
+        const float sun = cloudLightGap(
+            light, eye, cloudLightCoordinate(light, mote.position));
         const float expected = where.shadeVisibility + (1.0f - where.shadeVisibility) * sun;
         CHECK(std::abs(mote.emissiveStrength - where.glow * expected) < 1e-4f);
         lit += sun > 0.99f ? 1 : 0;
-        shaded += sun < 0.01f ? 1 : 0;
+        shaded += sun < 0.6f ? 1 : 0;
     }
-    CHECK(lit > motes.size() / 5);
-    CHECK(shaded > motes.size() / 5);
+    CHECK(lit > motes.size() / 8);
+    CHECK(shaded > motes.size() / 8);
 
     for (const auto& mote : motesAt(where, {}, 5.0f)) {
         CHECK(std::abs(mote.emissiveStrength - where.glow) < 1e-5f);
     }
 }
 
-void testTheCloudGapOnTheCpuIsAShareOfTheSky()
+void testTheCloudGapOnTheCpuIsAShareOfTheSun()
 {
     // Off: open sky everywhere.
-    CHECK(cloudLightGap({}, { 3.0f, -8.0f }) == 1.0f);
+    CHECK(cloudLightGap({}, eye, { 3.0f, -8.0f }) == 1.0f);
 
-    // On: always a share between none and all, about half the sky open at
-    // half coverage, and the same answer along one sun ray.
+    // On: always a share between none and all, and the same answer along
+    // one sun ray.
     const CloudLightLanes light = clouds();
-    std::size_t open = 0;
     constexpr std::size_t samples = 4000;
     for (std::size_t i = 0; i < samples; ++i) {
         const Vec2 at {
             static_cast<float>(i % 80) * 1.37f - 50.0f,
             static_cast<float>(i / 80) * 1.91f - 40.0f,
         };
-        const float gap = cloudLightGap(light, at);
+        const float gap = cloudLightGap(light, eye, at);
         CHECK(gap >= 0.0f && gap <= 1.0f);
-        open += gap > 0.5f ? 1 : 0;
     }
-    CHECK(open > samples * 4 / 10 && open < samples * 6 / 10);
 
     RenderFrameData::Lighting slanted;
     slanted.sun.direction = { 0.4f, -0.3f, 0.8f };
-    slanted.cloudLight = { .enabled = true, .surfaceStrength = 0.3f, .scale = 0.2f,
-        .coverage = 0.5f, .softness = 0.2f };
-    const CloudLightLanes lanes = cloudLightLanes(slanted, 9.0f, { 0.0f, 0.0f, -1.0f });
+    slanted.cloudLight = { .enabled = true, .surfaceStrength = 0.3f };
+    const CloudLightLanes lanes = cloudLightLanes(slanted, 9.0f, {
+        .minimum = { -60.0f, -60.0f },
+        .maximum = { 70.0f, 70.0f },
+    });
     const Vec3 low { 2.0f, 5.0f, 0.5f };
     const Vec3 high {
         low.x + 0.4f / 0.8f * 3.0f, low.y - 0.3f / 0.8f * 3.0f, low.z + 3.0f };
     CHECK(std::abs(
-        cloudLightGap(lanes, cloudLightCoordinate(lanes, low)) -
-        cloudLightGap(lanes, cloudLightCoordinate(lanes, high))) < 1e-3f);
+        cloudLightGap(lanes, eye, cloudLightCoordinate(lanes, low)) -
+        cloudLightGap(lanes, eye, cloudLightCoordinate(lanes, high))) < 1e-3f);
 }
 
 void testTheTunablesMakeAFieldAroundTheBoard()
@@ -247,6 +256,10 @@ void testTheTunablesMakeAFieldAroundTheBoard()
         where.driftVelocity.x * where.driftVelocity.x +
         where.driftVelocity.y * where.driftVelocity.y);
     CHECK(std::abs(speed - config::ambientMotesDriftSpeed) < 1e-5f);
+    // And with the clouds: one wind carries both.
+    const Vec2 wind = skyClouds::windHeading();
+    CHECK(std::abs(where.driftVelocity.x - wind.x * speed) < 1e-5f);
+    CHECK(std::abs(where.driftVelocity.y - wind.y * speed) < 1e-5f);
 }
 
 } // namespace
@@ -259,7 +272,7 @@ int main()
     testNothingIsDrawnWithoutATextureAnOpacityOrABox();
     testAMoteMovesSlowlyAndWithTheWind();
     testTheSunShowsTheMotes();
-    testTheCloudGapOnTheCpuIsAShareOfTheSky();
+    testTheCloudGapOnTheCpuIsAShareOfTheSun();
     testTheTunablesMakeAFieldAroundTheBoard();
 
     if (failures == 0) {

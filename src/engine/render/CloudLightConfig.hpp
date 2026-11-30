@@ -14,12 +14,16 @@ inline constexpr bool cloudLightEnabled = true;
 SOKOBAN_TUNING_SECTION(cloudLightTuning,
     "Cloud light", "src/engine/render/CloudLightConfig.hpp", "cloudLight");
 
-// Sunlight broken up as if by clouds passing overhead: a slow, drifting
-// pattern of gaps that dims the sun wherever a cloud stands in its way. It is
-// the same pattern for every surface and every medium, and it is laid out
-// along the sun's rays, so the bright pools on the ground sit exactly where
-// the shafts in the air come down. Only the sun is dimmed. Ambient light,
-// point lights and cast shadows are left as they are.
+// Sunlight broken up by the clouds the sky draws. The sun gets through
+// wherever the picture shows a way through the clouds and is dimmed where
+// one stands behind, for every surface and every medium, laid out along the
+// sun's rays, so the bright pools on the ground sit exactly where the shafts
+// in the air come down. Only the sun is dimmed. Ambient light, point lights
+// and cast shadows are left as they are.
+//
+// There is nothing here for the pattern's size, its shapes or its drift:
+// those are the clouds' own, and are tuned where the sky is, in
+// shaders/include/SkyCloudLayer.glsl.
 //
 // How much darker a surface gets under a cloud. Keep this low: the board is a
 // puzzle first, and pools of light that are strong enough to notice at a
@@ -31,44 +35,20 @@ SOKOBAN_TUNABLE_FLOAT(
 // than the surfaces do.
 SOKOBAN_TUNABLE_FLOAT(
     cloudLightTuning, cloudLightMediumStrength, 0.85f, 0.0f, 1.0f);
-// How much brighter the air glows inside a gap. Breaking the light up takes
-// more than half of it away, and this gives part of that back where it still
-// falls, so the mist keeps most of the brightness it was tuned to and the
-// shafts gain contrast. The surfaces get no such lift: a board is never
-// brighter than its sun.
+// How much brighter the air glows inside a gap. The clouds take a good part
+// of the sun away, and this gives some of that back where it still falls,
+// so the mist keeps most of the brightness it was tuned to and the shafts
+// gain contrast. The surfaces get no such lift: a board is never brighter
+// than its sun.
 SOKOBAN_TUNABLE_FLOAT(
     cloudLightTuning, cloudLightMediumGain, 1.35f, 1.0f, 3.0f);
-
-// Size of the pattern, in clouds per world unit: 0.09 puts a gap every
-// eleven tiles or so, one or two to a board.
-SOKOBAN_TUNABLE_FLOAT(cloudLightTuning, cloudLightScale, 0.09f, 0.01f, 1.0f);
-// The share of the sky the clouds take up. At 0.5 gaps and clouds divide it
-// evenly; lower values let more light through.
-SOKOBAN_TUNABLE_FLOAT(cloudLightTuning, cloudLightCoverage, 0.46f, 0.0f, 1.0f);
-// How far a cloud's edge spreads to either side, as a share of the sky too.
-// Small values give hard-edged pools; at 0.2 about two fifths of the sky is
-// edge, and the pools fade in and out rather than arrive.
-SOKOBAN_TUNABLE_FLOAT(cloudLightTuning, cloudLightSoftness, 0.2f, 0.01f, 0.5f);
-
-// Finer breaks inside the pattern, seen by the air only. They split a pool's
-// one broad beam into several narrow ones, which is what reads as rays. The
-// surfaces never get them, so the board keeps its broad, calm pools.
+// The share of a gap's light the air keeps far from any cloud. Beside a
+// cloud it keeps all of it. Most of the sky is open, and an even glow in
+// all of it hides the clouds it comes past and shows no shaft at all; held
+// back out in the open, the light that is left stands along each cloud's
+// edge and streams away from it down-sun, which is what reads as rays. At 1
+// every gap glows evenly. The surfaces always take a gap whole.
 SOKOBAN_TUNABLE_FLOAT(
-    cloudLightTuning, cloudLightDetailScale, 0.6f, 0.01f, 4.0f);
-SOKOBAN_TUNABLE_FLOAT(
-    cloudLightTuning, cloudLightDetailStrength, 0.9f, 0.0f, 1.0f);
-// The breaks are drawn out along the direction the camera looks across the
-// sun's rays, by one over this: at 1 they are round, and the air between the
-// camera and the board averages most of them away; at 0.2 each is five
-// times as long as it is wide and survives as one clean ray.
-SOKOBAN_TUNABLE_FLOAT(
-    cloudLightTuning, cloudLightDetailStretch, 0.2f, 0.05f, 1.0f);
-
-// How fast the clouds travel, in world units per second, and which way, in
-// degrees from +X toward +Y.
-SOKOBAN_TUNABLE_FLOAT(
-    cloudLightTuning, cloudLightDriftSpeed, 0.35f, 0.0f, 4.0f);
-SOKOBAN_TUNABLE_FLOAT(
-    cloudLightTuning, cloudLightDriftDirectionDegrees, 25.0f, -180.0f, 180.0f);
+    cloudLightTuning, cloudLightMediumOpenSky, 0.4f, 0.0f, 1.0f);
 
 } // namespace sokoban::config

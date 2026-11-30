@@ -76,6 +76,10 @@ public:
         ImageBinding uiFont;
         ImageBinding uiCurves;
         ImageBinding titleBackground;
+        // The cloud light map, which every lit scene shader and the
+        // volumetric pass read. Both views' sets name the one map; the
+        // preview has no cloud light of its own and does not sample it.
+        ImageBinding cloudLight;
         std::vector<VulkanModelResources::TextureView> modelTextures;
         VulkanModelResources::SkinningBufferView skinning;
         VulkanModelResources::DrawInstanceBufferView drawInstances;
@@ -112,7 +116,8 @@ public:
         std::span<const RenderFrameData::RockScratch> rockScratches = {},
         std::span<const RenderFrameData::Tile> waterContactTiles = {},
         std::span<const RenderFrameData::WaterSurface> waterContactSurfaces = {},
-        // The view's effect clock, which is what the cloud light drifts by.
+        // The view's effect clock, which is what the clouds, and the cloud
+        // light with them, drift by.
         float effectAnimationTimeSeconds = 0.0f,
         // The view's grid, for the seams painted ground draws it as.
         const RenderFrameData::GridOverlay& gridOverlay = {}) const;

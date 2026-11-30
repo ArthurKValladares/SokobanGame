@@ -42,16 +42,15 @@ layout(std140, set = 0, binding = 7) uniform SceneFrame
     vec4 waterContactMeta;
     // The cloud light; see CloudLight.glsl.
     // xy slides a position along its sun ray to height zero, per unit of
-    // height. z = pattern frequency, w = detail frequency, per world unit.
+    // height. z = the view's effect clock, which the clouds drift by.
     vec4 cloudLightProjection;
-    // xy = how far the clouds have drifted, z = coverage, w = edge softness.
-    vec4 cloudLightShape;
-    // x = dimming on surfaces, y = strength of the detail the air sees. A
-    // medium's own dimming arrives with that medium's draw.
+    // The rectangle of height zero the cloud light map covers: xy = its
+    // minimum corner, zw = one over its size.
+    vec4 cloudLightMapArea;
+    // x = dimming on surfaces; zero when the cloud light is off. A medium's
+    // own dimming arrives with that medium's draw. y = the share of a gap's
+    // light the air keeps far from any cloud.
     vec4 cloudLightStrength;
-    // xy = unit direction the detail is drawn out along, z = how much lower
-    // its frequency is that way.
-    vec4 cloudLightRays;
     // The wind that sways grass and foliage (WindSway.glsl).
     // xy = unit direction the wind blows toward, z = the view's effect clock.
     vec4 windDirectionAndTime;

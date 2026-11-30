@@ -5,6 +5,7 @@
 #include "engine/render/GpuSkinning.hpp"
 #include "engine/render/VulkanDebugUtils.hpp"
 #include "engine/render/ShaderCatalog.hpp"
+#include "engine/render/VulkanCloudLightPass.hpp"
 #include "engine/render/VulkanRenderConstants.hpp"
 #include "engine/render/VulkanResourceUtils.hpp"
 #include "engine/render/VulkanSceneDescriptors.hpp"
@@ -277,6 +278,8 @@ void VulkanPipelineFactory::create(CreateInfo createInfo)
         const VkShaderModule portalEnergyFrag =
             shaderModule(shaderCatalog::portalEnergyFrag);
         const VkShaderModule skyCloudsFrag = shaderModule(shaderCatalog::skyCloudsFrag);
+        const VkShaderModule cloudLightMapFrag =
+            shaderModule(shaderCatalog::cloudLightMapFrag);
         const VkShaderModule groundChunkVert =
             shaderModule(shaderCatalog::groundChunkVert);
         const VkShaderModule groundChunkShadowVert =
@@ -397,6 +400,10 @@ void VulkanPipelineFactory::create(CreateInfo createInfo)
             groundChunkShadowVert, VertexLayout::GroundChunkPosition);
         skinnedModelShadow_ = createShadowPipeline(
             skinnedModelShadowVert, VertexLayout::SkinnedMeshPosition);
+        // The clouds' openings for the cloud light, drawn before anything
+        // that takes the sun.
+        cloudLightMap_ = createPostProcessPipeline(
+            fullscreenVert, cloudLightMapFrag, VulkanCloudLightPass::format);
         ssao_ = createPostProcessPipeline(
             fullscreenVert, ssaoFrag, VK_FORMAT_R8_UNORM);
         ssaoComposite_ = createPostProcessPipeline(
@@ -455,6 +462,7 @@ void VulkanPipelineFactory::create(CreateInfo createInfo)
             std::pair { modelShadow_, "Model shadow pipeline" },
             std::pair { groundChunkShadow_, "Ground chunk sun shadow pipeline" },
             std::pair { skinnedModelShadow_, "Skinned model shadow pipeline" },
+            std::pair { cloudLightMap_, "Cloud light map pipeline" },
             std::pair { ssao_, "SSAO pipeline" },
             std::pair { ssaoComposite_, "SSAO composite pipeline" },
             std::pair { atmosphere_, "Volumetric atmosphere pipeline" },
@@ -509,6 +517,7 @@ void VulkanPipelineFactory::destroy()
             mirrorEnergyModel_, skinnedModel_, skinnedModelOpaque_,
             skinnedMirrorEnergyModel_,
             shadow_, modelShadow_, skinnedModelShadow_,
+            cloudLightMap_,
             ssao_, ssaoComposite_, atmosphere_, atmosphereComposite_,
             atmosphereCompositeMultisample_,
             bloomExtract_, bloomBlur_, bloomWideHorizontal_, bloomWideVertical_,
@@ -552,6 +561,7 @@ void VulkanPipelineFactory::destroy()
     shadow_ = VK_NULL_HANDLE;
     modelShadow_ = VK_NULL_HANDLE;
     skinnedModelShadow_ = VK_NULL_HANDLE;
+    cloudLightMap_ = VK_NULL_HANDLE;
     ssao_ = VK_NULL_HANDLE;
     ssaoComposite_ = VK_NULL_HANDLE;
     atmosphere_ = VK_NULL_HANDLE;

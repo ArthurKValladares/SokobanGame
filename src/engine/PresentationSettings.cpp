@@ -7,6 +7,7 @@
 #include "engine/render/IslandMistConfig.hpp"
 #include "engine/render/LightingConfig.hpp"
 #include "engine/render/SceneConfig.hpp"
+#include "engine/render/SkyCloudLayer.hpp"
 #include "engine/render/WaterConfig.hpp"
 #include "engine/render/WindConfig.hpp"
 
@@ -320,28 +321,13 @@ RenderFrameData::Lighting PresentationSettings::renderLighting() const
             .mediumStrength = std::clamp(
                 config::cloudLightMediumStrength, 0.0f, 1.0f),
             .mediumGain = std::max(config::cloudLightMediumGain, 1.0f),
-            .scale = std::max(config::cloudLightScale, 0.0f),
-            .coverage = std::clamp(config::cloudLightCoverage, 0.0f, 1.0f),
-            .softness = std::max(config::cloudLightSoftness, 0.0f),
-            .detailScale = std::max(config::cloudLightDetailScale, 0.0f),
-            .detailStrength = std::clamp(
-                config::cloudLightDetailStrength, 0.0f, 1.0f),
-            .detailStretch = std::clamp(
-                config::cloudLightDetailStretch, 0.05f, 1.0f),
-            .driftVelocity = {
-                config::cloudLightDriftSpeed * std::cos(degreesToRadians(
-                    config::cloudLightDriftDirectionDegrees)),
-                config::cloudLightDriftSpeed * std::sin(degreesToRadians(
-                    config::cloudLightDriftDirectionDegrees)),
-            },
+            .mediumOpenSky = std::clamp(
+                config::cloudLightMediumOpenSky, 0.0f, 1.0f),
         },
         // The grass leans the way the clouds drift: one wind for all of it.
         .wind = {
             .enabled = lighting.windEnabled,
-            .direction = {
-                std::cos(degreesToRadians(config::cloudLightDriftDirectionDegrees)),
-                std::sin(degreesToRadians(config::cloudLightDriftDirectionDegrees)),
-            },
+            .direction = skyClouds::windHeading(),
             .swayAmplitude = std::max(config::windSwayAmplitude, 0.0f),
             .gustLength = std::max(config::windGustLength, 0.01f),
             .gustSpeed = std::max(config::windGustSpeed, 0.0f),

@@ -371,7 +371,7 @@ void main()
         float scatteredFraction = 1.0 - stepTransmittance;
 
         // The sun reaches a sample past whatever the shadow map recorded
-        // and past the clouds overhead, as it does a surface.
+        // and past the sky's clouds, as it does a surface.
         vec3 directRadiance = pc.sunRadianceAndStrength.rgb *
             sunPhase * sunVisibility(samplePosition) *
             cloudLightInMedium(

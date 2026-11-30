@@ -23,6 +23,7 @@ class VulkanSceneDescriptors;
 class VulkanShadowPass;
 class VulkanSsaoPass;
 class VulkanAtmospherePass;
+class VulkanCloudLightPass;
 class VulkanBloomPass;
 class VulkanWaterCellCache;
 class VulkanSwapchainResources;
@@ -48,6 +49,7 @@ public:
         VulkanGpuProfiler& gpuProfiler;
         VulkanSwapchainResources& swapchain;
         VulkanShadowPass& shadowPass;
+        VulkanCloudLightPass& cloudLightPass;
         VulkanSsaoPass& ssaoPass;
         VulkanAtmospherePass& atmospherePass;
         VulkanBloomPass& bloomPass;

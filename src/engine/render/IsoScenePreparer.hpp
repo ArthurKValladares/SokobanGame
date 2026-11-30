@@ -81,6 +81,12 @@ struct FramedBoardArea {
 };
 [[nodiscard]] FramedBoardArea framedBoardArea(const RenderFrameData& frameData);
 
+// Where the camera stands for a frame. It follows from the frame alone and
+// not from the size of what the frame is drawn into, so whatever has to
+// agree with the renderer about the view can ask before a scene is
+// prepared.
+[[nodiscard]] Vec3 isoCameraPosition(const RenderFrameData& frameData);
+
 // The sun's orthographic shadow transform, as a matrix. Same relationship to
 // projectShadowPoint that isoClipFromWorld has to projectIsoPointToClip, with
 // one caveat that matters: projectShadowPoint *clamps* the depth it returns to
