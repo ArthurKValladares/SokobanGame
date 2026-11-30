@@ -15,6 +15,11 @@ inline constexpr float minimumFootstepIntervalSeconds = 0.01f;
 inline constexpr float maximumFootstepIntervalSeconds = 1.0f;
 inline constexpr int maximumFootstepsPerUpdate = 4;
 
+// Each sound set can overlap this many independent one-shots. Decoded PCM is
+// shared; playback cursors are allocated at startup and reused without work on
+// the audio callback or allocations when an action requests a sound.
+inline constexpr int maximumOneShotVoicesPerSet = 8;
+
 // Smooth proximity gains across teleports, hero switches and frame boundaries.
 inline constexpr float atmosphereResponseSeconds = 0.06f;
 

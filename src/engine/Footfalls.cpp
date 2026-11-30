@@ -181,6 +181,17 @@ void FootfallTracker::forget()
     walkers_.clear();
 }
 
+bool FootfallTracker::tracks(RenderModel model, RenderAnimation animation) const
+{
+    return poses_.hasClip(animation) &&
+        std::ranges::find(heroes_, model, &HeroSkeletons::Hero::model) != heroes_.end();
+}
+
+bool FootfallTracker::following(uint64_t instance) const
+{
+    return std::ranges::find(walkers_, instance, &Walker::instance) != walkers_.end();
+}
+
 std::span<const GameplayFeedbackCue> FootfallTracker::update(
     const RenderFrameData& frame,
     std::span<const uint64_t> heroesOnGround,
@@ -301,6 +312,7 @@ std::span<const GameplayFeedbackCue> FootfallTracker::update(
                 },
                 .direction = heading,
                 .outward = normalize(Vec2 { across.x, across.y }) * side,
+                .entity = EntityTarget { EntityKind::Player, instance },
             });
         }
         // The frame after a walk is looked at too, and then no more: a foot

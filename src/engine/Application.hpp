@@ -140,12 +140,11 @@ private:
     void openTitleScreen();
     void startHeroSkeletons();
     void pollHeroSkeletons();
-    // Raises the dust of every foot that comes down in a frame whose tiles
-    // are built. Before the frame's particles are added to it, so that the
-    // dust is drawn in the frame the foot lands in.
-    void raiseFootstepDust(
+    // Foot contacts drive sound and optional dust from the same rendered pose.
+    void presentFootfalls(
         const RenderFrameData& frame,
         const Level& level,
+        const GameplaySession& session,
         const GameplayPresentation& presentation,
         ParticleSystem& particles,
         FrameArena& arena);
@@ -270,7 +269,7 @@ private:
         GameplayPresentation& presentation, ParticleSystem& particles,
         TurretFlameSystem& turretFlames, const GameplayLoop::UpdateResult& result,
         const GameplayLoop::InputFrame& input, float dt);
-    void updateGameplayAudio(float dt, const GameplaySession& session,
+    void updateGameplayAudio(float dt, const Level& level, const GameplaySession& session,
         const GameplayPresentation& presentation);
     [[nodiscard]] bool handleNativeTextInputEvent(const SDL_Event& event);
     [[nodiscard]] bool nativeTextFocused() const;
@@ -367,13 +366,12 @@ private:
     ParticleEffectDefinition witchSwapParticleEffect_;
     ParticleEffectDefinition crystalChangeParticleEffect_;
     ActionFeedbackEffects actionFeedbackEffects_;
-    // Finds the footsteps in the frames being drawn. The heroes' skeletons
-    // and clips it poses are read on another thread, so that no frame waits
-    // on a model file; walking raises no dust until they are in, a second
-    // or so after startup.
+    // Finds foot contacts for audio and dust in the frames being drawn.
+    // Skeletons load off-thread; audio uses a grounded cadence until ready.
     FootfallTracker footfalls_;
     std::future<HeroSkeletons> heroSkeletonsLoading_;
     std::vector<uint64_t> footfallHeroes_;
+    bool footstepAudioActive_ = false;
     TurretParticleEffects turretParticleEffects_;
     TurretFlameSystem turretFlames_;
     Level level_;

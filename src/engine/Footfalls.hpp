@@ -109,6 +109,9 @@ public:
     // Until it has the skeletons it finds nothing.
     void setSkeletons(HeroSkeletons skeletons);
     [[nodiscard]] bool ready() const { return !heroes_.empty(); }
+    // Audio retains a grounded cadence while a model/clip has no pose data.
+    [[nodiscard]] bool tracks(RenderModel model, RenderAnimation animation) const;
+    [[nodiscard]] bool following(uint64_t instance) const;
 
     // Forgets where every foot was, for when the board is replaced: the next
     // frame starts from wherever the feet are in it and reports none of them.

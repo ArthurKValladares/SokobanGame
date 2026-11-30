@@ -292,6 +292,7 @@ std::optional<OptionsAction> activateRow(
     case OptionsMenuRowId::Display:
     case OptionsMenuRowId::MasterVolume:
     case OptionsMenuRowId::MusicVolume:
+    case OptionsMenuRowId::SoundVolume:
     case OptionsMenuRowId::BindingDevice:
     case OptionsMenuRowId::EditorControlsSection:
     default:
@@ -344,6 +345,9 @@ std::optional<OptionsAction> adjustRow(
         break;
     case OptionsMenuRowId::MusicVolume:
         settings.audio.musicVolume += direction < 0 ? -0.05f : 0.05f;
+        break;
+    case OptionsMenuRowId::SoundVolume:
+        settings.audio.soundVolume += direction < 0 ? -0.05f : 0.05f;
         break;
     case OptionsMenuRowId::AmbientOcclusionStrength:
         if (!settings.video.ambientOcclusion) {
@@ -688,7 +692,7 @@ void appendGraphicsRows(
     };
 }
 
-// The audio page's master and music volume sliders.
+// The audio page's master, music and sound-effects volume sliders.
 void appendAudioRows(
     FrameArray<OptionsMenuRow>& rows,
     const UserSettings& settings)
@@ -705,6 +709,12 @@ void appendAudioRows(
             .kind = OptionsMenuRowKind::Slider,
             .label = "Music volume",
             .sliderValue = settings.audio.musicVolume,
+        },
+        {
+            .id = OptionsMenuRowId::SoundVolume,
+            .kind = OptionsMenuRowKind::Slider,
+            .label = "Sound effects volume",
+            .sliderValue = settings.audio.soundVolume,
         },
         {
             .id = OptionsMenuRowId::Back,
@@ -1004,6 +1014,9 @@ OptionsMenuReduction reduceOptionsMenu(
                     break;
                 case OptionsMenuRowId::MusicVolume:
                     settings.audio.musicVolume = slider.value;
+                    break;
+                case OptionsMenuRowId::SoundVolume:
+                    settings.audio.soundVolume = slider.value;
                     break;
                 case OptionsMenuRowId::AmbientOcclusionStrength:
                     if (!settings.video.ambientOcclusion) {

@@ -390,7 +390,7 @@ if (ImGui::CollapsingHeader("Audio")) {
     }
     float footstepInterval = context.audio.footstepIntervalSeconds();
     if (ImGui::DragFloat(
-            "Footstep Interval",
+            "Fallback Footstep Interval",
             &footstepInterval,
             0.005f,
             config::minimumFootstepIntervalSeconds,
@@ -398,9 +398,9 @@ if (ImGui::CollapsingHeader("Audio")) {
             "%.3f s")) {
         context.audio.setFootstepIntervalSeconds(footstepInterval);
     }
-    ImGui::TextDisabled("Footsteps while walking; a looping stone drag while pushing.");
+    ImGui::TextDisabled("Footsteps follow foot contacts; stones scrape only on ground.");
     if (!context.audio.available()) {
-        ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.3f, 1.0f), "Audio unavailable (no device or missing files).");
+        ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.3f, 1.0f), "Audio unavailable (no output device).");
     }
 }
 }

@@ -12,6 +12,7 @@
 #include <fstream>
 #include <iostream>
 #include <limits>
+#include <vector>
 
 namespace {
 
@@ -163,15 +164,213 @@ void testStartupAudioUsesUnicodePaths()
     log::reset();
 }
 
+void writePlaybackFixture(const std::filesystem::path& path)
+{
+    // A quarter second of quiet, nonzero PCM lets offline rendering verify
+    // playback and scheduling without a device, wall-clock sleeps or assets.
+    constexpr std::uint32_t sampleCount = 12000;
+    std::vector<unsigned char> wave(44 + sampleCount * 2);
+    const auto put16 = [&](std::size_t offset, std::uint16_t value) {
+        wave[offset] = static_cast<unsigned char>(value);
+        wave[offset + 1] = static_cast<unsigned char>(value >> 8);
+    };
+    const auto put32 = [&](std::size_t offset, std::uint32_t value) {
+        put16(offset, static_cast<std::uint16_t>(value));
+        put16(offset + 2, static_cast<std::uint16_t>(value >> 16));
+    };
+    const auto putText = [&](std::size_t offset, std::string_view value) {
+        std::ranges::copy(value, wave.begin() + static_cast<std::ptrdiff_t>(offset));
+    };
+    putText(0, "RIFF"); put32(4, 36 + sampleCount * 2); putText(8, "WAVE");
+    putText(12, "fmt "); put32(16, 16); put16(20, 1); put16(22, 1);
+    put32(24, 48000); put32(28, 96000); put16(32, 2); put16(34, 16);
+    putText(36, "data"); put32(40, sampleCount * 2);
+    for (std::uint32_t index = 0; index < sampleCount; ++index) {
+        const auto sample = static_cast<std::int16_t>(index % 48 < 24 ? 2048 : -2048);
+        put16(44 + index * 2, static_cast<std::uint16_t>(sample));
+    }
+    std::ofstream file(path, std::ios::binary);
+    file.write(reinterpret_cast<const char*>(wave.data()),
+        static_cast<std::streamsize>(wave.size()));
+    CHECK(file.good());
+}
+
+AssetManifest playbackManifest(bool includeFootsteps = true)
+{
+    const std::string footsteps = includeFootsteps
+        ? R"({"name":"footsteps","files":["tone.wav"],"volume":0.4},)" : "";
+    // The manifest validates gameplay bindings even though this fixture only
+    // loads audio. These metadata paths are never opened by AudioSystem.
+    return AssetManifest::parse(R"({"format":1,"textures":[],
+        "models":[{"name":"Hero","path":"hero.glb","geometry":"skinned","role":"player"}],
+        "animations":[
+          {"name":"Idle","path":"hero.glb","role":"player-idle"},
+          {"name":"Move","path":"hero.glb","role":"player-move"},
+          {"name":"Push","path":"hero.glb","role":"player-push"},
+          {"name":"Death","path":"hero.glb","role":"player-death"},
+          {"name":"DeadIdle","path":"hero.glb","role":"player-dead-idle"}],
+        "tiles":[],"sounds":[)" + footsteps + R"(
+        {"name":"pulse","files":["tone.wav"],"volume":0.8},
+        {"name":"stone-drag","files":["tone.wav"]},
+        {"name":"minecart-travel","files":["tone.wav"]},
+        {"name":"elevator-moving","files":["tone.wav"]}],"music":[]})");
+}
+
+std::size_t occupiedVoices(const std::vector<audioTest::VoiceSnapshot>& voices)
+{
+    return static_cast<std::size_t>(std::ranges::count(voices, true,
+        &audioTest::VoiceSnapshot::occupied));
+}
+
+float sampleEnergy(const std::vector<float>& samples)
+{
+    float energy = 0.0f;
+    for (const float sample : samples) {
+        energy += sample * sample;
+    }
+    return energy;
+}
+
+void testOneShotOverlapCapAndReuse()
+{
+    TEST("oneShotOverlapCapAndReuse");
+    const ScopedTestDirectory temp("sokoban-audio-pool");
+    writePlaybackFixture(temp.path() / "tone.wav");
+    const auto manifest = playbackManifest();
+    AudioSystem audio(temp.path(), manifest, audioTest::NoDevice {});
+    audio.setMasterVolume(1.0f);
+    CHECK(audio.available());
+    audio.playOneShot("pulse");
+    CHECK(sampleEnergy(audio.renderFramesForTest(512)) > 0.0f);
+    const auto before = audio.voicesForTest("pulse");
+    CHECK(before[0].cursorFrame > 0);
+    audio.playOneShot("pulse");
+    auto voices = audio.voicesForTest("pulse");
+    CHECK(occupiedVoices(voices) == 2);
+    CHECK(voices[0].request == before[0].request);
+    CHECK(voices[0].cursorFrame == before[0].cursorFrame);
+    CHECK(voices[1].cursorFrame == 0);
+    for (int request = 2; request < config::maximumOneShotVoicesPerSet; ++request) {
+        audio.playOneShot("pulse");
+    }
+    audio.playOneShot("pulse");
+    voices = audio.voicesForTest("pulse");
+    CHECK(occupiedVoices(voices) == config::maximumOneShotVoicesPerSet);
+    CHECK(voices[0].request == config::maximumOneShotVoicesPerSet + 1);
+    CHECK(voices[1].request == 2);
+    static_cast<void>(audio.renderFramesForTest(24000));
+    CHECK(occupiedVoices(audio.voicesForTest("pulse")) == 0);
+    audio.playOneShot("pulse");
+    CHECK(occupiedVoices(audio.voicesForTest("pulse")) == 1);
+    CHECK(sampleEnergy(audio.renderFramesForTest(512)) > 0.0f);
+
+    // Loop playback uses its own cursor: triggering a one-shot with the same
+    // set must neither turn off nor reset the requested loop.
+    audio.setLoopingSound("pulse", true, 0.5f);
+    audio.playOneShot("pulse");
+    CHECK(audio.loopRequestedForTest("pulse"));
+    audio.setLoopingSound("pulse", false);
+    CHECK(!audio.loopRequestedForTest("pulse"));
+    CHECK(occupiedVoices(audio.voicesForTest("pulse")) == 2);
+    // Destruction below releases active pooled cursors and a fading loop.
+}
+
+void testDelayedReservationsAndLiveVolumes()
+{
+    TEST("delayedReservationsAndLiveVolumes");
+    const ScopedTestDirectory temp("sokoban-audio-delay");
+    writePlaybackFixture(temp.path() / "tone.wav");
+    const auto manifest = playbackManifest(false);
+    AudioSystem audio(temp.path(), manifest, audioTest::NoDevice {});
+    CHECK(audio.available()); // Availability must not depend on a footstep bank.
+    audio.setMasterVolume(1.0f);
+    const SoundSource source { .position = Vec3 { 2.0f, 3.0f, 1.0f },
+        .material = SoundMaterial::Metal, .intensity = 0.25f };
+    audio.playOneShot("pulse", 0.1f, source);
+    audio.setSoundVolume(0.5f);
+    auto voices = audio.voicesForTest("pulse");
+    CHECK(occupiedVoices(voices) == 1);
+    CHECK(std::abs(voices[0].volume - 0.1f) < 0.00001f);
+    CHECK(voices[0].source.position == source.position);
+    CHECK(voices[0].source.material == SoundMaterial::Metal);
+    const auto silent = audio.renderFramesForTest(2400);
+    CHECK(silent.size() == 4800);
+    CHECK(sampleEnergy(silent) == 0.0f);
+    audio.playOneShot("pulse");
+    voices = audio.voicesForTest("pulse");
+    CHECK(occupiedVoices(voices) == 2);
+    CHECK(voices[0].request == 1);
+    CHECK(voices[0].cursorFrame == 0);
+    CHECK(voices[1].request == 2);
+    CHECK(sampleEnergy(audio.renderFramesForTest(3000)) > 0.0f);
+    CHECK(audio.voicesForTest("pulse")[0].cursorFrame > 0);
+    for (int request = 2; request < config::maximumOneShotVoicesPerSet; ++request) {
+        audio.playOneShot("pulse", 0.5f);
+    }
+    CHECK(occupiedVoices(audio.voicesForTest("pulse")) == config::maximumOneShotVoicesPerSet);
+    audio.stopOneShots();
+    CHECK(occupiedVoices(audio.voicesForTest("pulse")) == 0);
+    CHECK(sampleEnergy(audio.renderFramesForTest(48000)) == 0.0f);
+    audio.playOneShot("pulse", 0.5f);
+    audio.setAtmosphericLevel(Level::loadFromDefinition({
+        .layers = { { "." }, { "C" } },
+    }, "replacement audio world"));
+    CHECK(occupiedVoices(audio.voicesForTest("pulse")) == 0);
+    CHECK(sampleEnergy(audio.renderFramesForTest(48000)) == 0.0f);
+    audio.playOneShot("pulse", 0.5f);
+    // Tear down while a future request still owns a reservation.
+}
+
+void testFootstepPoolAndSuspendedMovement()
+{
+    TEST("footstepPoolAndSuspendedMovement");
+    const ScopedTestDirectory temp("sokoban-audio-footsteps");
+    writePlaybackFixture(temp.path() / "tone.wav");
+    const auto manifest = playbackManifest();
+    AudioSystem audio(temp.path(), manifest, audioTest::NoDevice {});
+    audio.playFootstep({ .intensity = 0.5f });
+    audio.playFootstep();
+    audio.setSoundVolume(0.5f);
+    audio.setFootstepVolume(0.2f);
+    auto voices = audio.voicesForTest("footsteps");
+    CHECK(occupiedVoices(voices) == 2);
+    CHECK(std::abs(voices[0].volume - 0.05f) < 0.00001f);
+    CHECK(std::abs(voices[1].volume - 0.1f) < 0.00001f);
+    audio.update(0.016f, true, true, true, true);
+    CHECK(audio.loopRequestedForTest("stone-drag"));
+    CHECK(audio.loopRequestedForTest("minecart-travel"));
+    CHECK(audio.loopRequestedForTest("elevator-moving"));
+    const auto before = occupiedVoices(audio.voicesForTest("footsteps"));
+    audio.update(0.0f, true, true, true, true);
+    CHECK(!audio.loopRequestedForTest("stone-drag"));
+    CHECK(!audio.loopRequestedForTest("minecart-travel"));
+    CHECK(!audio.loopRequestedForTest("elevator-moving"));
+    CHECK(occupiedVoices(audio.voicesForTest("footsteps")) == before);
+    audio.update(-0.1f, true, true, true, true);
+    CHECK(occupiedVoices(audio.voicesForTest("footsteps")) == before);
+    audio.update(0.016f, true, false);
+    CHECK(occupiedVoices(audio.voicesForTest("footsteps")) == before + 1);
+    audio.stopOneShots();
+    CHECK(occupiedVoices(audio.voicesForTest("footsteps")) == 0);
+}
+
 } // namespace
 
 int main()
 {
-    testDistanceAndTuning();
-    testNearestTileMixingAndReset();
-    testCoveredSourcesAndPortals();
-    testListenerUsesAnimatedControlledHero();
-    testStartupAudioUsesUnicodePaths();
+    try {
+        testDistanceAndTuning();
+        testNearestTileMixingAndReset();
+        testCoveredSourcesAndPortals();
+        testListenerUsesAnimatedControlledHero();
+        testStartupAudioUsesUnicodePaths();
+        testOneShotOverlapCapAndReuse();
+        testDelayedReservationsAndLiveVolumes();
+        testFootstepPoolAndSuspendedMovement();
+    } catch (const std::exception& error) {
+        std::cerr << "FAIL [" << currentTest << "]: " << error.what() << '\n';
+        return 1;
+    }
     if (failures != 0) {
         return 1;
     }

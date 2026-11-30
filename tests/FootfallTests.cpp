@@ -184,6 +184,10 @@ void testAFootIsFoundOnTheFrameItComesDown()
     TEST("aFootIsFoundOnTheFrameItComesDown");
     Frames frames(skeletonsWith(walk()));
     CHECK(frames.tracker.ready());
+    CHECK(frames.tracker.tracks(heroModel, walkClip));
+    CHECK(!frames.tracker.following(7));
+    CHECK(!frames.tracker.tracks(heroModel, RenderAnimation { 999 }));
+    CHECK(!frames.tracker.tracks(RenderModel { 999 }, walkClip));
     // Two loops of the clip. The left foot comes down for half a second and
     // is within a quarter of its standing height of the ground seven eighths
     // of the way: 0.4375 seconds in, which the frame at 0.45 is the first
@@ -195,6 +199,7 @@ void testAFootIsFoundOnTheFrameItComesDown()
         }
     }
     CHECK(steps.size() == 4);
+    CHECK(frames.tracker.following(7));
     if (steps.size() == 4) {
         CHECK(steps[0].first == 27);
         CHECK(steps[1].first == 87);
@@ -204,6 +209,7 @@ void testAFootIsFoundOnTheFrameItComesDown()
             const GameplayFeedbackCue& cue = steps[index].second;
             const bool left = index % 2 == 0;
             CHECK(cue.kind == GameplayFeedback::Footstep);
+            CHECK(cue.entity == std::optional<EntityTarget>({ EntityKind::Player, 7 }));
             // Where the bone is in the tile, on the ground the tile stands
             // on and not at the bone's own height.
             checkAt(cue, { 2.0f + (left ? leftAcross : rightAcross), 3.0f + ahead, 1.0f },

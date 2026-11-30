@@ -1,0 +1,291 @@
+#include "TestHarness.hpp"
+
+#include "engine/GameplayAudioMotion.hpp"
+#include "engine/GameplayPresentation.hpp"
+
+#include <algorithm>
+#include <array>
+#include <iostream>
+
+namespace {
+
+using namespace sokoban;
+
+constexpr EntityTarget hero { EntityKind::Player, 7 };
+constexpr EntityTarget object { EntityKind::Movable, 8 };
+
+Level groundLevel(
+    std::optional<TileType> surface = std::nullopt,
+    std::optional<TileType> support = std::nullopt)
+{
+    Level::Definition definition {
+        .layers = { { "......" }, { "C     " }, { "      " } },
+    };
+    if (surface) definition.layers[1][0][1] = tileTypeToChar(*surface);
+    if (support) definition.layers[0][0][1] = tileTypeToChar(*support);
+    return Level::loadFromDefinition(definition, "audio contact test");
+}
+
+struct Scene {
+    GameplayPresentation presentation;
+    std::array<ActionScheduler::InFlight, 1> actions;
+
+    Scene(TileType objectType = TileType::Rock)
+    {
+        auto& plan = actions[0].plan;
+        plan.before.players.push_back({ .id = hero.id, .cell = { 0, 0, 1 } });
+        plan.before.movables.push_back(
+            {
+                .id = object.id,
+                .type = objectType,
+                .cell = { 1, 0, 1 },
+            });
+        plan.after = plan.before;
+        plan.durationSeconds = 1.0f;
+        plan.presentation.durationSeconds = 1.0f;
+        plan.presentation.motions = {
+            { .target = hero,
+              .from = { 0, 0, 1 },
+              .to = { 1, 0, 1 },
+              .durationSeconds = 1 },
+            { .target = object,
+              .from = { 1, 0, 1 },
+              .to = { 2, 0, 1 },
+              .durationSeconds = 1 },
+        };
+        plan.presentation.animations.push_back(
+            {
+                .target = hero,
+                .initialUse = AnimationUse::PlayerMove,
+            });
+    }
+
+    void sample(float seconds = 0.25f)
+    {
+        auto& action = actions[0];
+        action.elapsedSeconds = seconds;
+        presentation.resetEntities(action.plan.before);
+        presentation.beginAction(action.plan, action.plan.before);
+        presentation.seekAction(action.plan, std::max(seconds, 0.0f));
+    }
+
+    std::vector<uint64_t> walkers(const Level& level) const
+    {
+        std::vector<uint64_t> result;
+        walkingHeroesOnGround(level, presentation, actions, result);
+        return result;
+    }
+
+    bool scrapes(const Level& level) const
+    {
+        return stonesScrapingGround(level, presentation, actions);
+    }
+};
+
+void testGroundedWalkingAndStoneMotion()
+{
+    TEST("groundedWalkingAndStoneMotion");
+    Scene scene;
+    scene.sample();
+    const Level level = groundLevel();
+    CHECK(scene.walkers(level) == std::vector<uint64_t> { hero.id });
+    // No pushing flag or pushing animation: autonomous stone contact counts.
+    CHECK(scene.scrapes(level));
+    scene.sample(1.0f);
+    CHECK(!scene.scrapes(level));
+}
+
+void testNonStonePushesDoNotScrape()
+{
+    TEST("nonStonePushesDoNotScrape");
+    const Level level = groundLevel();
+    for (const auto type : { TileType::RobotNorth,
+                             TileType::MirrorNorthWest,
+                             TileType::Ice,
+                             TileType::LilyPad,
+                             TileType::TurretNorth }) {
+        Scene scene(type);
+        scene.actions[0].plan.playerPushing = true;
+        scene.actions[0].plan.presentation.animations[0].initialUse =
+            AnimationUse::PlayerPush;
+        scene.sample();
+        CHECK(!scene.scrapes(level));
+    }
+    for (const auto type : { TileType::Rock,
+                             TileType::RoundRock,
+                             TileType::Crystal,
+                             TileType::SkippingCrystal }) {
+        Scene scene(type);
+        scene.sample();
+        CHECK(scene.scrapes(level));
+    }
+}
+
+void testIceBeltsWaterAndUnsupportedContact()
+{
+    TEST("iceBeltsWaterAndUnsupportedContact");
+    Scene scene;
+    scene.sample(0.75f);
+    for (const auto surface : { TileType::ConveyorRight }) {
+        const Level level = groundLevel(surface);
+        CHECK(scene.walkers(level).empty());
+    }
+    scene.sample(0.25f);
+    for (const auto surface : { TileType::ConveyorRight }) {
+        CHECK(!scene.scrapes(groundLevel(surface)));
+    }
+    for (const auto support : { TileType::Water, TileType::Air }) {
+        CHECK(!scene.scrapes(groundLevel(std::nullopt, support)));
+    }
+    // Fallen ice is a dynamic floor in the unit's cell, rather than a
+    // static tile remaining in the authored level grid.
+    scene.actions[0].plan.before.movables.push_back(
+        {
+            .id = 9,
+            .type = TileType::Ice,
+            .cell = { 1, 0, 1 },
+            .fallen = true,
+        });
+    scene.sample(0.75f);
+    CHECK(scene.walkers(groundLevel()).empty());
+    scene.sample(0.25f);
+    CHECK(!scene.scrapes(groundLevel()));
+}
+
+void testGroundContactEndsWhenFallingBegins()
+{
+    TEST("groundContactEndsWhenFallingBegins");
+    Scene scene;
+    auto& track = scene.actions[0].plan.presentation.motions[1];
+    track.to = { 2, 0, -1 };
+    track.durationSeconds = 3.0f;
+    scene.actions[0].plan.presentation.durationSeconds = 3.0f;
+    const Level level = groundLevel();
+    scene.sample(0.2f);
+    CHECK(scene.scrapes(level));
+    scene.sample(1.5f);
+    CHECK(!scene.scrapes(level));
+}
+
+void testPlatformAndRobotRidersStaySilent()
+{
+    TEST("platformAndRobotRidersStaySilent");
+    const Level level = groundLevel();
+    for (const auto kind : { EntityKind::Elevator,
+                             EntityKind::Minecart,
+                             EntityKind::Movable,
+                             EntityKind::Player }) {
+        Scene scene;
+        const float carrierZ = kind == EntityKind::Minecart ? 1.0f : 0.0f;
+        auto& motions = scene.actions[0].plan.presentation.motions;
+        motions[0].from = { 1, 0, 1 };
+        motions[0].to = { 2, 0, 1 };
+        motions.push_back(
+            {
+                .target = { kind, 99 },
+                .from = { 1, 0, carrierZ },
+                .to = { 2, 0, carrierZ },
+                .durationSeconds = 1,
+            });
+        scene.sample();
+        CHECK(scene.walkers(level).empty());
+        CHECK(!scene.scrapes(level));
+    }
+}
+
+void testReverseDeferredAndAirborneMotionStaySilent()
+{
+    TEST("reverseDeferredAndAirborneMotionStaySilent");
+    const Level level = groundLevel();
+    Scene reverse;
+    reverse.actions[0].plan.reversed = true;
+    reverse.sample();
+    CHECK(reverse.walkers(level).empty());
+    CHECK(!reverse.scrapes(level));
+    Scene deferred;
+    deferred.sample(-0.25f);
+    CHECK(deferred.walkers(level).empty());
+    CHECK(!deferred.scrapes(level));
+    Scene airborne;
+    for (auto& motion : airborne.actions[0].plan.presentation.motions)
+        motion.arcHeight = 0.2f;
+    airborne.sample();
+    CHECK(airborne.walkers(level).empty());
+    CHECK(!airborne.scrapes(level));
+}
+
+void testSlidingHeroDoesNotWalkOnArrivalGround()
+{
+    TEST("slidingHeroDoesNotWalkOnArrivalGround");
+    Scene scene;
+    scene.actions[0].plan.before.players[0].sliding = MoveDirection::Right;
+    scene.sample();
+    CHECK(scene.walkers(groundLevel()).empty());
+}
+
+void testBeltDepartureStaysSilentOnArrivalGround()
+{
+    TEST("beltDepartureStaysSilentOnArrivalGround");
+    Scene scene;
+    scene.actions[0].plan.presentation.motions[0].from = { 1, 0, 1 };
+    scene.actions[0].plan.presentation.motions[0].to = { 2, 0, 1 };
+    scene.actions[0].plan.before.players[0].cell = { 1, 0, 1 };
+    scene.sample(0.75f);
+    CHECK(scene.walkers(groundLevel(TileType::ConveyorRight)).empty());
+}
+
+void testIndependentLowerFloorMotionDoesNotCarryAStone()
+{
+    TEST("independentLowerFloorMotionDoesNotCarryAStone");
+    Scene scene;
+    scene.actions[0].plan.presentation.motions.push_back(
+        {
+            .target = { EntityKind::Elevator, 99 },
+            .from = { 1, 0, -1 },
+            .to = { 2, 0, -1 },
+            .durationSeconds = 1,
+        });
+    scene.sample();
+    CHECK(scene.scrapes(groundLevel()));
+}
+
+void testStationaryGesturesCannotExtendFootsteps()
+{
+    TEST("stationaryGesturesCannotExtendFootsteps");
+    Scene scene;
+    scene.actions[0].plan.presentation.motions.erase(
+        scene.actions[0].plan.presentation.motions.begin());
+    auto& animation = scene.actions[0].plan.presentation.animations[0];
+    animation.initialUse = AnimationUse::PlayerPush;
+    scene.sample();
+    CHECK(scene.walkers(groundLevel()).empty());
+    animation.initialUse = AnimationUse::PlayerIdle;
+    scene.sample();
+    // The pose tracker can retain the last contact of a previously tracked
+    // walk fading to idle. Application rejects idle heroes it never followed.
+    CHECK(scene.walkers(groundLevel()) == std::vector<uint64_t> { hero.id });
+}
+
+} // namespace
+
+int main()
+{
+    testGroundedWalkingAndStoneMotion();
+    testNonStonePushesDoNotScrape();
+    testIceBeltsWaterAndUnsupportedContact();
+    testGroundContactEndsWhenFallingBegins();
+    testPlatformAndRobotRidersStaySilent();
+    testReverseDeferredAndAirborneMotionStaySilent();
+    testSlidingHeroDoesNotWalkOnArrivalGround();
+    testBeltDepartureStaysSilentOnArrivalGround();
+    testIndependentLowerFloorMotionDoesNotCarryAStone();
+    testStationaryGesturesCannotExtendFootsteps();
+    if (failures == 0) {
+        std::cout << "GameplayAudioMotionTests: " << checks
+                  << " checks passed\n";
+        return 0;
+    }
+    std::cerr << "GameplayAudioMotionTests: " << failures << " of " << checks
+              << " checks failed\n";
+    return 1;
+}

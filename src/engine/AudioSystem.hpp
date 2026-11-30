@@ -3,9 +3,12 @@
 #include "engine/AssetManifest.hpp"
 #include "engine/AudioConfig.hpp"
 #include "engine/AtmosphericAudio.hpp"
+#include "engine/GameplaySound.hpp"
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
+#include <cmath>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -15,6 +18,21 @@
 #include <vector>
 
 namespace sokoban {
+
+#if SOKOBAN_ENABLE_TEST_HOOKS
+namespace audioTest {
+struct NoDevice { };
+
+struct VoiceSnapshot {
+    bool occupied = false;
+    std::uint64_t request = 0;
+    std::uint64_t startFrame = 0;
+    std::uint64_t cursorFrame = 0;
+    float volume = 0.0f;
+    SoundSource source;
+};
+} // namespace audioTest
+#endif
 
 // Pure footstep timing: while walking, one footstep is due immediately and
 // then one per interval. Stopping resets the phase so the next walk starts
@@ -26,7 +44,7 @@ struct FootstepCadence {
     // so a frame hitch cannot queue a burst).
     [[nodiscard]] int update(float dt, bool walking)
     {
-        if (!walking) {
+        if (!walking || !(dt > 0.0f) || !std::isfinite(dt)) {
             walking_ = false;
             timer_ = 0.0f;
             return 0;
@@ -63,7 +81,7 @@ private:
 
 // Sound-effect playback built on miniaudio. Owns the audio device/engine and
 // the gameplay footstep orchestration. Construction never throws: if no audio
-// device or sound file is available the system degrades to silence and
+// device is available the system degrades to silence and
 // reports available() == false.
 class AudioSystem {
 public:
@@ -71,15 +89,25 @@ public:
     // and per-level music entries are loaded relative to it. The manifest must
     // outlive this object.
     AudioSystem(std::filesystem::path audioRoot, const AssetManifest& manifest);
+#if SOKOBAN_ENABLE_TEST_HOOKS
+    // Runs the same loaders and playback paths, with deterministic offline PCM
+    // rendering instead of an output device.
+    AudioSystem(std::filesystem::path audioRoot, const AssetManifest& manifest,
+        audioTest::NoDevice);
+    [[nodiscard]] std::vector<float> renderFramesForTest(std::size_t frameCount);
+    [[nodiscard]] std::vector<audioTest::VoiceSnapshot> voicesForTest(
+        std::string_view soundSetName) const;
+    [[nodiscard]] bool loopRequestedForTest(std::string_view soundSetName) const;
+#endif
     ~AudioSystem();
 
     AudioSystem(const AudioSystem&) = delete;
     AudioSystem& operator=(const AudioSystem&) = delete;
 
-    // Advances gameplay audio. While the player is walking (or pushing), a
-    // footstep variation plays on the cadence interval. While a stone is being
-    // pushed, a randomly chosen stone-drag loop plays seamlessly and fades out
-    // when the push ends. Cart and elevator loops follow visible platform
+    // Advances gameplay audio. playerWalking enables only the grounded cadence
+    // fallback; pose contacts use playFootstep directly. pushingStone means an
+    // actual stone is scraping ground, independently of its movement cause.
+    // Its random drag loop fades out when contact ends. Cart/elevator loops follow
     // travel and fade out while stationary or when gameplay is suspended.
     // An absent listener (menus, transitions, editor, suspension) stops ambient
     // loops. Distance uses grid units, including vertical separation.
@@ -92,7 +120,14 @@ public:
     // Plays a decoded, non-looping variation from a manifest sound set. Delay
     // aligns turret audio with the scheduled muzzle effect. Footstep and
     // stone-drag and atmospheric sets are reserved for their orchestrators.
-    void playOneShot(std::string_view soundSetName, float delaySeconds = 0.0f);
+    void playOneShot(std::string_view soundSetName, float delaySeconds = 0.0f,
+        const SoundSource& source = {});
+    // Animation contact events and the cadence fallback share the bounded
+    // footstep pool. Source metadata is retained for later mix policies.
+    void playFootstep(const SoundSource& source = {});
+    // Cancels audible effects and delayed reservations after rewinds or a
+    // world replacement. Music and movement/atmosphere loops keep their fades.
+    void stopOneShots();
     // One shared loop per set stays phase-continuous while any matching
     // platform moves, or for a family of atmospheric tiles. Gain multiplies
     // the set/SFX volumes and stays intact when those settings change.
@@ -134,7 +169,8 @@ public:
 private:
     struct EngineHandle;
 
-    void playFootstep();
+    AudioSystem(std::filesystem::path audioRoot, const AssetManifest& manifest,
+        bool noDevice);
     void startStoneDrag();
     void stopStoneDrag();
 
@@ -150,7 +186,6 @@ private:
     // Seeded from the manifest's sound-set volumes in the constructor.
     float footstepVolume_ = 1.0f;
     float stoneDragVolume_ = 1.0f;
-    int lastFootstepIndex_ = -1;
     int lastDragIndex_ = -1;
     bool pushing_ = false;
 };

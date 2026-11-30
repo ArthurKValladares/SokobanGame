@@ -47,6 +47,7 @@ enum class OptionsMenuRowId : uint8_t {
     Display,
     MasterVolume,
     MusicVolume,
+    SoundVolume,
     BindingDevice,
 #define SOKOBAN_INPUT_ACTION(id, ...) id,
 #include "engine/InputActions.def"

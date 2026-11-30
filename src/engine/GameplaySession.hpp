@@ -99,7 +99,7 @@ public:
     // caused by movement become ready only after that movement leg has
     // finished; stationary volleys remain ready at action start.
     [[nodiscard]] std::vector<TurretShotEvent> takeReadyTurretShots();
-    [[nodiscard]] std::vector<GameplaySound> takeReadySounds();
+    [[nodiscard]] std::vector<GameplaySoundEvent> takeReadySounds();
     void setActionSoundCues(std::size_t actionId, std::vector<GameplaySoundCue> cues);
     // Delivered as the sound cues are: once, when the action reaches them,
     // and never by an action running backward.

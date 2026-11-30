@@ -348,7 +348,7 @@ void emptyGameplayResultBookkeeping(int readyPolls)
     sokoban::GameplayLoop::UpdateResult result;
     for (int poll = 0; poll < readyPolls; ++poll) {
         std::vector<sokoban::GameplaySession::TurretShotEvent> shots;
-        std::vector<sokoban::GameplaySound> sounds;
+        std::vector<sokoban::GameplaySoundEvent> sounds;
     }
 }
 

@@ -1176,9 +1176,9 @@ void GameplaySession::setActionSoundCues(
     }
 }
 
-std::vector<GameplaySound> GameplaySession::takeReadySounds()
+std::vector<GameplaySoundEvent> GameplaySession::takeReadySounds()
 {
-    std::vector<GameplaySound> ready;
+    std::vector<GameplaySoundEvent> ready;
     for (const auto& current : scheduler_.inFlight()) {
         auto* action = scheduler_.find(current.id);
         if (action->plan.reversed || action->elapsedSeconds < 0.0f) {
@@ -1187,7 +1187,7 @@ std::vector<GameplaySound> GameplaySession::takeReadySounds()
         for (auto& cue : action->soundCues) {
             if (!cue.emitted && action->elapsedSeconds >= cue.triggerSeconds) {
                 cue.emitted = true;
-                ready.push_back(cue.sound);
+                ready.push_back({ cue.sound, cue.source });
             }
         }
     }

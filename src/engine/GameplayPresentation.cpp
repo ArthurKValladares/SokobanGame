@@ -2389,8 +2389,11 @@ std::vector<GameplaySoundCue> GameplayPresentation::buildActionSoundCues(
             const bool wasOpen = rules::isGateOpen(level, before, gate);
             const bool open = rules::isGateOpen(level, after, gate);
             if (wasOpen != open) {
-                cues.push_back({ open ? GameplaySound::GateOpen
-                                     : GameplaySound::GateClose, legStart });
+                cues.push_back({
+                    .sound = open ? GameplaySound::GateOpen : GameplaySound::GateClose,
+                    .triggerSeconds = legStart,
+                    .source = { .position = toVec3(gate.cell), .material = SoundMaterial::Metal },
+                });
             }
         }
         // Rules resolve boarding and platform travel together. Recover the
@@ -2406,8 +2409,12 @@ std::vector<GameplaySoundCue> GameplayPresentation::buildActionSoundCues(
                 const bool wasPressed = rules::isPressurePlateActive(level, from, plate);
                 const bool pressed = rules::isPressurePlateActive(level, to, plate);
                 if (wasPressed != pressed) {
-                    cues.push_back({ pressed ? GameplaySound::PressurePlatePress
-                                            : GameplaySound::PressurePlateRelease, time });
+                    cues.push_back({
+                        .sound = pressed ? GameplaySound::PressurePlatePress
+                                         : GameplaySound::PressurePlateRelease,
+                        .triggerSeconds = time,
+                        .source = { .position = toVec3(plate), .material = SoundMaterial::Metal },
+                    });
                 }
             }
         };
@@ -2420,7 +2427,12 @@ std::vector<GameplaySoundCue> GameplayPresentation::buildActionSoundCues(
         if (pulse) {
             engagementBefore.activeButtons.clear();
             for (std::size_t button = 0; button < after.activeButtons.size(); ++button) {
-                cues.push_back({ GameplaySound::ButtonPress, legStart });
+                cues.push_back({
+                    .sound = GameplaySound::ButtonPress,
+                    .triggerSeconds = legStart,
+                    .source = { .position = toVec3(after.activeButtons[button]),
+                        .material = SoundMaterial::Metal },
+                });
             }
         }
         // A toggle has one mechanical click in either direction. Reuse the
@@ -2429,14 +2441,22 @@ std::vector<GameplaySoundCue> GameplayPresentation::buildActionSoundCues(
             if (tileTypeIsLever(level.plateAt(source).value_or(TileType::Air)) &&
                 rules::isPressurePlateActive(level, before, source) !=
                     rules::isPressurePlateActive(level, after, source)) {
-                cues.push_back({ GameplaySound::ButtonPress, legStart });
+                cues.push_back({
+                    .sound = GameplaySound::ButtonPress,
+                    .triggerSeconds = legStart,
+                    .source = { .position = toVec3(source), .material = SoundMaterial::Metal },
+                });
             }
         }
         for (const auto& rotator : level.rotators()) {
             if (!rules::isRotatorEngaged(level, engagementBefore, rotator) &&
                 rules::isRotatorEngaged(level, settled, rotator) &&
                 rules::isPressurePlateActive(level, settled, rotator.cell)) {
-                cues.push_back({ GameplaySound::RotatorTurn, legStart + stepSeconds });
+                cues.push_back({
+                    .sound = GameplaySound::RotatorTurn,
+                    .triggerSeconds = legStart + stepSeconds,
+                    .source = { .position = toVec3(rotator.cell), .material = SoundMaterial::Metal },
+                });
             }
         }
         legStart = legEnd;
@@ -2455,8 +2475,12 @@ std::vector<GameplaySoundCue> GameplayPresentation::buildActionSoundCues(
                 length(motion.to - motion.from) > 0.001f) {
                 // Match MinecartGateVisuals: opening begins when the cart
                 // reaches 0.95 tiles from the barrier on its incoming segment.
-                cues.push_back({ GameplaySound::MinecartGateOpen,
-                    motion.startSeconds + motion.durationSeconds * 0.05f });
+                cues.push_back({
+                    .sound = GameplaySound::MinecartGateOpen,
+                    .triggerSeconds = motion.startSeconds + motion.durationSeconds * 0.05f,
+                    .source = { .position = toVec3(destination), .entity = motion.target,
+                        .material = SoundMaterial::Metal },
+                });
             }
         }
         if (portals.empty()) {
@@ -2485,7 +2509,12 @@ std::vector<GameplaySoundCue> GameplayPresentation::buildActionSoundCues(
                        static_cast<float>(exit.y) * 0.5f, 0.0f };
             if (length(previous->to - mouth) < 0.001f &&
                 length(motion.from - emerged) < 0.001f) {
-                cues.push_back({ GameplaySound::PortalTravel, motion.startSeconds });
+                cues.push_back({
+                    .sound = GameplaySound::PortalTravel,
+                    .triggerSeconds = motion.startSeconds,
+                    .source = { .position = toVec3(portal.transit.exit),
+                        .entity = portal.transit.target, .material = SoundMaterial::Unknown },
+                });
                 break;
             }
         }

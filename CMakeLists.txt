@@ -597,6 +597,7 @@ add_library(sokoban_core STATIC
     src/engine/FileLock.cpp
     src/engine/Footfalls.cpp
     src/engine/FrameArena.cpp
+    src/engine/GameplayAudioMotion.cpp
     src/engine/GameplayPresentation.cpp
     src/engine/GameplayLoop.cpp
     src/engine/GameplaySession.cpp
@@ -1598,6 +1599,10 @@ if(SOKOBAN_BUILD_TESTS)
         LIBS sokoban_core
         SOURCES tests/AtmosphericAudioTests.cpp
         DEFINITIONS SOKOBAN_ENABLE_TEST_HOOKS=1
+    )
+    sokoban_add_test(NAME gameplay_audio_motion
+        LIBS sokoban_core
+        SOURCES tests/GameplayAudioMotionTests.cpp
     )
     sokoban_add_test(NAME frame_pacing
         LIBS sokoban_core

@@ -13,6 +13,7 @@
 #endif
 
 #include "engine/ActionFeedbackConfig.hpp"
+#include "engine/GameplayAudioMotion.hpp"
 #include "engine/ParticleConfig.hpp"
 #include "engine/PerformanceFixtures.hpp"
 #include "engine/GroundTileGeometry.hpp"
@@ -1132,9 +1133,9 @@ void Application::startHeroSkeletons()
                 return loadHeroSkeletons(sources);
             });
     } catch (const std::exception& error) {
-        // Dust is something the game can do without.
+        // Grounded cadence remains available when pose data cannot be read.
         log::warning(log::Category::Application)
-            << "Footsteps raise no dust: " << error.what();
+            << "Foot contact tracking unavailable; using audio cadence: " << error.what();
     }
 }
 
@@ -1148,20 +1149,21 @@ void Application::pollHeroSkeletons()
     try {
         footfalls_.setSkeletons(heroSkeletonsLoading_.get());
     } catch (const std::exception& error) {
-        // Dust is something the game can do without.
+        // Grounded cadence remains available when pose data cannot be read.
         log::warning(log::Category::Application)
-            << "Footsteps raise no dust: " << error.what();
+            << "Foot contact tracking unavailable; using audio cadence: " << error.what();
     }
 }
 
-void Application::raiseFootstepDust(
+void Application::presentFootfalls(
     const RenderFrameData& frame,
     const Level& level,
+    const GameplaySession& session,
     const GameplayPresentation& presentation,
     ParticleSystem& particles,
     FrameArena& arena)
 {
-    if (!config::actionFeedbackEnabled || !footfalls_.ready()) {
+    if (!footfalls_.ready()) {
         return;
     }
     // Asked of the catalog every frame: the animation editor can bind a use
@@ -1171,10 +1173,29 @@ void Application::raiseFootstepDust(
         animationCatalog_.animation(AnimationUse::PlayerPush),
         animationCatalog_.animation(AnimationUse::PlayerPull),
     };
-    heroesOnGround(level, presentation, footfallHeroes_);
+    footfallHeroes_.clear();
+    if (footstepAudioActive_) {
+        walkingHeroesOnGround(level, presentation, session.inFlight(), footfallHeroes_);
+        std::erase_if(footfallHeroes_, [&](uint64_t id) {
+            const auto hero = std::ranges::find_if(presentation.players(),
+                [id](const auto& candidate) { return candidate.motion.target.id == id; });
+            // A stationary shove/spell can use a walking clip. Only an actual
+            // walk already followed by the tracker gets its final idle contact.
+            return hero != presentation.players().end() && !hero->motion.moving &&
+                !footfalls_.following(id);
+        });
+    }
     for (const GameplayFeedbackCue& cue :
          footfalls_.update(frame, footfallHeroes_, walking, arena)) {
-        actionFeedbackEffects_.emit(particles, cue);
+        if (config::actionFeedbackEnabled) {
+            actionFeedbackEffects_.emit(particles, cue);
+        }
+        audioSystem_->playFootstep({
+            .position = cue.position - Vec3 { 0.5f, 0.5f, 0.0f },
+            .entity = cue.entity,
+            .material = SoundMaterial::Stone,
+            .intensity = cue.strength,
+        });
     }
 }
 
@@ -1187,11 +1208,13 @@ void Application::ensureLevelAssets(const Level& level)
 
 void Application::setAtmosphere(const Level& level)
 {
+    footfalls_.forget();
     audioSystem_->setAtmosphericLevel(level);
 }
 
 void Application::restoreAtmosphere()
 {
+    footfalls_.forget();
     audioSystem_->setAtmosphericLevel(level_);
 }
 
@@ -1872,7 +1895,7 @@ void Application::updateMakerPlaytest(float dt, const InputRouter::Frame& input)
     board.solved |= result.draftSolved;
     presentGameplayEffects(board.level, session, presentation, board.particles,
         board.turretFlames, result, input.gameplay, dt);
-    updateGameplayAudio(dt, session, presentation);
+    updateGameplayAudio(dt, board.level, session, presentation);
 }
 
 void Application::update(
@@ -1880,6 +1903,7 @@ void Application::update(
     const InputRouter::Frame& input,
     const VulkanRenderer::PreparedFrame* previousRenderFrame)
 {
+    footstepAudioActive_ = false;
     screenPreviewActive_ = false;
     pollHeroSkeletons();
     if (maker_.playing()) {
@@ -2088,7 +2112,7 @@ void Application::update(
         checkpointCurrentScreen(true);
     }
 
-    updateGameplayAudio(dt, gameplaySession_, presentation_);
+    updateGameplayAudio(dt, level_, gameplaySession_, presentation_);
     audioSystem_->playMusicForLevel(
         campaign_.inOverworld() ? 0 : campaign_.currentLevel(),
         gameplaySession_.activeHeroCharacter());
@@ -2100,7 +2124,13 @@ void Application::presentGameplayEffects(const Level& level, const GameplaySessi
     const GameplayLoop::InputFrame& input, float dt)
 {
     if (result.mirrorActivated) {
-        audioSystem_->playOneShot("mirror-swap");
+        SoundSource source;
+        if (!result.mirrorSwapDestinations.empty()) {
+            const auto cell = result.mirrorSwapDestinations.front();
+            source.position = Vec3 { static_cast<float>(cell.x),
+                static_cast<float>(cell.y), static_cast<float>(cell.z) };
+        }
+        audioSystem_->playOneShot("mirror-swap", 0.0f, source);
         for (GridPosition3 destination :
              result.mirrorSwapDestinations) {
             particles.emit(
@@ -2138,6 +2168,7 @@ void Application::presentGameplayEffects(const Level& level, const GameplaySessi
     }
     if (input.undoPressed || input.undoDown || input.restartPressed) {
         turretFlames.reset();
+        audioSystem_->stopOneShots();
     }
     turretFlames.update(level, session.state(), session.readingLectern() ? 0.0f : dt,
         &presentation);
@@ -2148,28 +2179,35 @@ void Application::presentGameplayEffects(const Level& level, const GameplaySessi
             shot.shot.turret.id,
             shot.shot.direction);
     }
-    for (const auto sound : result.sounds) {
-        audioSystem_->playOneShot(soundSetName(sound));
+    for (const auto& event : result.sounds) {
+        audioSystem_->playOneShot(soundSetName(event.sound), 0.0f, event.source);
     }
 }
 
-void Application::updateGameplayAudio(float dt, const GameplaySession& session,
+void Application::updateGameplayAudio(float dt, const Level& level, const GameplaySession& session,
     const GameplayPresentation& presentation)
 {
-    bool playerMoving = false;
-    bool pushing = false;
-    for (const GameplayPresentation::PlayerVisual& player :
-         presentation.players()) {
-        playerMoving |= player.motion.moving;
-        pushing |= player.motion.moving &&
-            (player.animationUse == AnimationUse::PlayerPush ||
-                player.animationUse == AnimationUse::PlayerPull);
+    footstepAudioActive_ = dt > 0.0f && !session.readingLectern();
+    walkingHeroesOnGround(level, presentation, session.inFlight(), footfallHeroes_);
+    bool fallbackWalking = false;
+    for (std::size_t index = 0; index < session.state().players.size(); ++index) {
+        const auto& player = session.state().players[index];
+        const EntityId id = resolvedEntityId(EntityKind::Player, player.id, index);
+        if (std::ranges::find(footfallHeroes_, id) == footfallHeroes_.end()) continue;
+        const auto hero = std::ranges::find_if(presentation.players(),
+            [id](const auto& candidate) { return candidate.motion.target.id == id; });
+        if (hero == presentation.players().end() || !hero->motion.moving) continue;
+        fallbackWalking |= !footfalls_.tracks(
+            assetManifest_.characterModel(player.character.value_or(level.character())),
+            animationCatalog_.animation(hero->animationUse));
     }
     const bool minecartMoving = std::ranges::any_of(
         presentation.minecarts(), [](const auto& cart) { return cart.moving; });
     const bool elevatorMoving = std::ranges::any_of(
         presentation.elevators(), [](const auto& elevator) { return elevator.moving; });
-    audioSystem_->update(dt, playerMoving, pushing, minecartMoving, elevatorMoving,
+    audioSystem_->update(dt, fallbackWalking && footstepAudioActive_,
+        footstepAudioActive_ && stonesScrapingGround(level, presentation, session.inFlight()),
+        minecartMoving && footstepAudioActive_, elevatorMoving && footstepAudioActive_,
         AtmosphericAudio::listenerPosition(session.state(), presentation,
             session.activeHeroController()));
 }
@@ -3873,7 +3911,7 @@ RenderFrameData Application::buildMakerPlaytestFrame(FrameArena& arena)
         .projectedInvalidMirrorEntities = session.invalidMirrorPreview(level, true).entities,
         .groundGeometryCache = &board.groundGeometry,
     }, arena);
-    raiseFootstepDust(frame, level, presentation, board.particles, arena);
+    presentFootfalls(frame, level, session, presentation, board.particles, arena);
     board.particles.appendRenderData(frame);
     board.turretFlames.appendRenderData(frame, turretParticleEffects_);
     return frame;
@@ -4115,7 +4153,7 @@ void Application::finishGameplayFrame(RenderFrameData& frame, const RenderedOver
             playerProfile_.overworldDiscovery.screens,
             overworldFogReveal_);
     }
-    raiseFootstepDust(frame, level_, presentation_, particleSystem_,
+    presentFootfalls(frame, level_, gameplaySession_, presentation_, particleSystem_,
         renderFrameArenas_[renderFrameArenaIndex_]);
     particleSystem_.appendRenderData(frame);
     turretFlames_.appendRenderData(frame, turretParticleEffects_);

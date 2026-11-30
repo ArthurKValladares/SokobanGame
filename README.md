@@ -1579,10 +1579,25 @@ missing sound files do not block builds; staging warns and skips missing sound
 files. Other required assets and sound path containment remain validated.
 
 Gameplay sounds include portal travel, gates opening/closing, minecart gate opening, rotator turns,
-pressure plate press/release, button pulses, and the manifest's `laser` effect
-at turret muzzle flash time. `minecart-travel` and `elevator-moving` loop only
+pressure plate press/release, button pulses, lever toggles, and mirror activation.
+`minecart-travel` and `elevator-moving` loop only
 while their platforms visibly move, with short start/stop fades. One-shot
 mechanic cues are transient and do not replay from undo or saved history.
+They carry their source position, entity identity when applicable, material,
+and intensity through scheduling and playback. Each sound set has eight
+independent playback voices sharing decoded sample data; a full pool replaces
+its oldest request. Loop playback uses separate cursors. Undo, restart and
+world replacement cancel active and delayed one-shots.
+
+Footsteps follow the same rendered foot contacts as walking dust, independently
+of whether dust is enabled. A grounded movement cadence remains available while
+a hero's skeleton or animation data is unavailable. Carried, sliding, airborne
+and reversed movement does not generate footsteps. Stone dragging follows actual
+stone and crystal motion in contact with ground, including movement caused by
+mechanisms; other pushed objects, ice, water and platform rides do not use the
+stone scrape. Options > Audio exposes separate master, music and sound-effects
+volume controls, saved in the shared settings profile.
+
 The original WAV effects in `assets/custom/audio/` can be regenerated with
 `python tools/generate_mechanic_audio.py` (NumPy required); both movement loops
 use periodic synthesis for seamless playback.

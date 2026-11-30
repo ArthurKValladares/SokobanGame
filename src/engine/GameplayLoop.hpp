@@ -57,7 +57,7 @@ public:
         std::vector<GridPosition3> witchSwapDestinations;
         std::vector<GridPosition3> crystalPuffs;
         std::vector<TurretShotPresentation> turretShots;
-        std::vector<GameplaySound> sounds;
+        std::vector<GameplaySoundEvent> sounds;
         // Dust and the like that became due this update: the cues of the
         // actions in flight, and the bumps of heroes that walked into
         // something. Application turns them into particles.

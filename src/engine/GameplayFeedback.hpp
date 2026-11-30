@@ -1,8 +1,10 @@
 #pragma once
 
+#include "engine/EntityId.hpp"
 #include "engine/Math.hpp"
 
 #include <cstdint>
+#include <optional>
 
 namespace sokoban {
 
@@ -42,6 +44,7 @@ struct GameplayFeedbackCue {
     float strength = 1.0f;
     float triggerSeconds = 0.0f;
     bool emitted = false;
+    std::optional<EntityTarget> entity;
 
     bool operator==(const GameplayFeedbackCue&) const = default;
 };

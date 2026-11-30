@@ -587,6 +587,9 @@ void testLeversClickOnceInEitherDirectionAndStaySilentWhileLatched()
             if (!cues.empty()) {
                 CHECK(cues.front().sound == GameplaySound::ButtonPress);
                 CHECK(cues.front().triggerSeconds == 0.0f);
+                CHECK(cues.front().source.position == Vec3({ 1, 1, 1 }));
+                CHECK(cues.front().source.material == SoundMaterial::Metal);
+                CHECK(!cues.front().source.entity);
             }
         }
         CHECK(soundCues(on, on).empty());

@@ -735,6 +735,98 @@ void testOptionsNavigationAndSettings()
     CHECK(menu.page() == sokoban::OptionsMenu::Page::Main);
 }
 
+void testAudioOptionsExposeAndAdjustSoundEffects()
+{
+    TEST("audioOptionsExposeAndAdjustSoundEffects");
+    using namespace sokoban;
+    UserSettings settings;
+    settings.audio.soundVolume = 0.6f;
+    OptionsMenu menu;
+    menu.open();
+    CHECK(!menu.dispatch(settings,
+        options::intent::ActivateRow { OptionsMenuRowId::Audio }));
+
+    const auto rows = optionsMenuRows(menu.state(), settings);
+    CHECK(rows.size() == 4);
+    CHECK(rows[0].id == OptionsMenuRowId::MasterVolume);
+    CHECK(rows[1].id == OptionsMenuRowId::MusicVolume);
+    CHECK(rows[2].id == OptionsMenuRowId::SoundVolume);
+    CHECK(rows[2].kind == OptionsMenuRowKind::Slider);
+    CHECK(rows[2].label == "Sound effects volume");
+    CHECK(rows[2].sliderValue == settings.audio.soundVolume);
+    CHECK(rows[2].sliderMinimum == 0.0f);
+    CHECK(rows[2].sliderMaximum == 1.0f);
+    CHECK(rows.back().id == OptionsMenuRowId::Back);
+
+    // Keyboard and controller navigation share these semantic inputs.
+    CHECK(!menu.handleInput(settings, { .down = true }));
+    CHECK(!menu.handleInput(settings, { .down = true }));
+    CHECK(menu.selectedRow() == 2);
+    const auto quieter = menu.handleInput(settings, { .left = true });
+    CHECK(settingsChanged(quieter));
+    applySettingsChange(quieter, settings);
+    checkNear(settings.audio.soundVolume, 0.55f, "sound-effects volume step");
+    const auto louder = menu.handleInput(settings, { .right = true });
+    CHECK(settingsChanged(louder));
+    applySettingsChange(louder, settings);
+    checkNear(settings.audio.soundVolume, 0.6f, "sound-effects reverse step");
+    CHECK(settings.audio.masterVolume == config::masterVolume);
+    CHECK(settings.audio.musicVolume == config::musicVolume);
+    CHECK(!menu.handleInput(settings, { .confirm = true }));
+
+    for (const float value : { 0.37f, -0.5f, 1.5f }) {
+        const auto reduction = reduceOptionsMenu(menu.state(), settings,
+            options::intent::SetSlider { OptionsMenuRowId::SoundVolume, value });
+        CHECK(settingsChanged(reduction.action));
+        applySettingsChange(reduction.action, settings);
+        checkNear(settings.audio.soundVolume, std::clamp(value, 0.0f, 1.0f),
+            "sound-effects slider uses normalized settings");
+        CHECK(settings.audio.masterVolume == config::masterVolume);
+        CHECK(settings.audio.musicVolume == config::musicVolume);
+    }
+    CHECK(!reduceOptionsMenu(menu.state(), settings,
+        options::intent::SetSlider { OptionsMenuRowId::SoundVolume, 1.0f }).action);
+    CHECK(!menu.handleInput(settings, { .right = true }));
+
+    // Exercise the rendered slider and reducer together, so pointer input
+    // cannot silently fall through to a different volume setting.
+    settings.audio.soundVolume = 0.6f;
+    const FontAtlas font = FontAtlas::load(fontPath);
+    UiContext ui(font);
+    OptionsMenuView view;
+    constexpr Vec2 viewport { 1280.0f, 720.0f };
+    ui.beginFrame(viewport, {}, false, false);
+    CHECK(!view.draw(ui, viewport, menu.state(), settings));
+    ui.endFrame();
+    const auto knob = std::ranges::find_if(ui.drawData().commands,
+        [](const UiDrawCommand& command) {
+            return command.kind == UiDrawKind::Solid &&
+                command.color == Vec4 { 0.62f, 0.93f, 0.84f, 1.0f };
+        });
+    CHECK(knob != ui.drawData().commands.end());
+    if (knob == ui.drawData().commands.end()) {
+        return;
+    }
+    const Vec2 press = knob->rect.position +
+        Vec2 { knob->rect.size.x * 0.25f, knob->rect.size.y * 0.5f };
+    ui.beginFrame(viewport, press, true, true);
+    const auto pointerIntent = view.draw(ui, viewport, menu.state(), settings);
+    ui.endFrame();
+    const auto* slider = pointerIntent
+        ? std::get_if<options::intent::SetSlider>(&*pointerIntent) : nullptr;
+    CHECK(slider && slider->row == OptionsMenuRowId::SoundVolume && slider->commit);
+    if (slider == nullptr) {
+        return;
+    }
+    const auto pointerChange = menu.dispatch(settings, *pointerIntent);
+    CHECK(settingsChanged(pointerChange));
+    applySettingsChange(pointerChange, settings);
+    CHECK(settings.audio.soundVolume < 0.6f);
+    CHECK(settings.audio.soundVolume == slider->value);
+    CHECK(settings.audio.masterVolume == config::masterVolume);
+    CHECK(settings.audio.musicVolume == config::musicVolume);
+}
+
 void testFrameRateStepperPreservesSemanticValues()
 {
     TEST("frameRateStepperPreservesSemanticValues");
@@ -2304,6 +2396,7 @@ int main()
     testOptionsOverflowScrolling();
     testControlsSearchFiltersRemappableActions();
     testOptionsNavigationAndSettings();
+    testAudioOptionsExposeAndAdjustSoundEffects();
     testFrameRateStepperPreservesSemanticValues();
     testControlsRemapping();
     testOptionsReducerAndDeclarativeRows();

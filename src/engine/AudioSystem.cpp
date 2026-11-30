@@ -9,8 +9,10 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <limits>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace sokoban {
@@ -22,6 +24,24 @@ constexpr unsigned int dragFadeOutMilliseconds = 40;
 
 constexpr unsigned int musicCrossfadeMilliseconds = 600;
 
+struct OneShotVoice {
+    // Each slot has a cursor for each variation. These copies share the
+    // resource manager's decoded PCM; none is initialized during playback.
+    std::vector<ma_sound> sounds;
+    std::vector<int> loaded;
+    int activeVariation = -1;
+    ma_uint64 startFrame = 0;
+    std::uint64_t request = 0;
+    float intensity = 1.0f;
+    SoundSource source;
+};
+
+struct OneShotPool {
+    std::array<OneShotVoice, config::maximumOneShotVoicesPerSet> voices;
+    std::uint64_t nextRequest = 1;
+    int lastPlayed = -1;
+};
+
 } // namespace
 
 struct AudioSystem::EngineHandle {
@@ -30,7 +50,7 @@ struct AudioSystem::EngineHandle {
         float volume = 1.0f;
         std::vector<ma_sound> sounds;
         std::vector<int> loaded;
-        int lastPlayed = -1;
+        OneShotPool pool;
         int activeLoop = -1;
         bool loopRequested = false;
         float loopGain = 1.0f;
@@ -39,10 +59,12 @@ struct AudioSystem::EngineHandle {
 
     ma_engine engine {};
     bool engineInitialized = false;
+    bool noDevice = false;
     // Fully decoded at load; addresses must stay stable after init, so the
     // vector is sized once and never reallocated.
     std::vector<ma_sound> footstepSounds;
     std::vector<int> loadedFootsteps;
+    OneShotPool footstepPool;
     std::vector<ma_sound> stoneDragSounds;
     std::vector<int> loadedStoneDrags;
     int activeStoneDrag = -1;
@@ -99,6 +121,136 @@ void loadSoundSet(
     }
 }
 
+void initializePool(ma_engine& engine, const std::vector<ma_sound>& originals,
+    const std::vector<int>& loaded, OneShotPool& pool)
+{
+    if (loaded.empty()) {
+        return;
+    }
+    for (auto& voice : pool.voices) {
+        voice.sounds.resize(originals.size());
+        voice.loaded.reserve(loaded.size());
+        for (const int index : loaded) {
+            const auto slot = static_cast<std::size_t>(index);
+            const auto result = ma_sound_init_copy(&engine, &originals[slot],
+                MA_SOUND_FLAG_NO_SPATIALIZATION, nullptr, &voice.sounds[slot]);
+            if (result == MA_SUCCESS) {
+                voice.loaded.push_back(index);
+            } else {
+                log::warning(log::Category::Audio)
+                    << "Audio: failed to allocate playback voice ("
+                    << ma_result_description(result) << ')';
+            }
+        }
+    }
+}
+
+void uninitializePool(OneShotPool& pool)
+{
+    for (auto& voice : pool.voices) {
+        for (const int index : voice.loaded) {
+            ma_sound_uninit(&voice.sounds[static_cast<std::size_t>(index)]);
+        }
+    }
+}
+
+void stopPool(OneShotPool& pool)
+{
+    for (auto& voice : pool.voices) {
+        if (voice.activeVariation >= 0) {
+            auto& sound = voice.sounds[static_cast<std::size_t>(voice.activeVariation)];
+            ma_sound_stop(&sound);
+            ma_sound_reset_start_time(&sound);
+            ma_sound_reset_stop_time_and_fade(&sound);
+            voice.activeVariation = -1;
+            voice.startFrame = 0;
+            voice.source = {};
+        }
+    }
+}
+
+bool voiceOccupied(const OneShotVoice& voice, ma_uint64 currentFrame)
+{
+    if (voice.activeVariation < 0) {
+        return false;
+    }
+    // A scheduled start can be reported as stopped until its start time. It
+    // still reserves the slot and must not be reused as an inactive voice.
+    const auto& sound = voice.sounds[static_cast<std::size_t>(voice.activeVariation)];
+    return currentFrame < voice.startFrame ||
+        (ma_sound_is_playing(&sound) == MA_TRUE && ma_sound_at_end(&sound) == MA_FALSE);
+}
+
+void setPoolVolume(OneShotPool& pool, float volume)
+{
+    for (auto& voice : pool.voices) {
+        if (voice.activeVariation >= 0) {
+            ma_sound_set_volume(
+                &voice.sounds[static_cast<std::size_t>(voice.activeVariation)],
+                volume * voice.intensity);
+        }
+    }
+}
+
+void playFromPool(ma_engine& engine, OneShotPool& pool, std::mt19937& random,
+    float volume, float delaySeconds, const SoundSource& source)
+{
+    const float intensity = std::isfinite(source.intensity)
+        ? std::clamp(source.intensity, 0.0f, 1.0f) : 1.0f;
+    if (intensity <= 0.0f) {
+        return;
+    }
+    const ma_uint64 now = ma_engine_get_time_in_pcm_frames(&engine);
+    OneShotVoice* selected = nullptr;
+    for (auto& voice : pool.voices) {
+        if (voice.loaded.empty()) {
+            continue;
+        }
+        if (!voiceOccupied(voice, now)) {
+            selected = &voice;
+            break;
+        }
+        // Oldest request wins ties by slot order. Reserved delayed starts are
+        // bounded by the same cap as audible voices.
+        if (selected == nullptr || voice.request < selected->request) {
+            selected = &voice;
+        }
+    }
+    if (selected == nullptr) {
+        return;
+    }
+    if (selected->activeVariation >= 0) {
+        ma_sound_stop(&selected->sounds[static_cast<std::size_t>(selected->activeVariation)]);
+    }
+    const auto& loaded = selected->loaded;
+    int pick = loaded[random() % loaded.size()];
+    if (loaded.size() > 1) {
+        while (pick == pool.lastPlayed) {
+            pick = loaded[random() % loaded.size()];
+        }
+    }
+    pool.lastPlayed = pick;
+    selected->activeVariation = pick;
+    selected->request = pool.nextRequest++;
+    selected->intensity = intensity;
+    selected->source = source;
+    const float delay = std::isfinite(delaySeconds) ? std::max(delaySeconds, 0.0f) : 0.0f;
+    const double delayFrames = static_cast<double>(delay) * ma_engine_get_sample_rate(&engine);
+    constexpr auto lastFrame = std::numeric_limits<ma_uint64>::max();
+    selected->startFrame = delayFrames >= static_cast<double>(lastFrame - now)
+        ? lastFrame : now + static_cast<ma_uint64>(delayFrames);
+
+    ma_sound& sound = selected->sounds[static_cast<std::size_t>(pick)];
+    ma_sound_stop(&sound);
+    ma_sound_reset_stop_time_and_fade(&sound);
+    ma_sound_set_fade_in_milliseconds(&sound, 1.0f, 1.0f, 0);
+    ma_sound_set_looping(&sound, MA_FALSE);
+    ma_sound_set_volume(&sound, volume * intensity);
+    ma_sound_seek_to_pcm_frame(&sound, 0);
+    ma_sound_set_start_time_in_pcm_frames(&sound, selected->startFrame);
+    ma_sound_start(&sound);
+}
+
 } // namespace
 
 #if SOKOBAN_ENABLE_TEST_HOOKS
@@ -126,18 +278,39 @@ std::size_t audioTest::loadStartupSounds(
 #endif
 
 AudioSystem::AudioSystem(std::filesystem::path audioRoot, const AssetManifest& manifest)
+    : AudioSystem(std::move(audioRoot), manifest, false)
+{
+}
+
+#if SOKOBAN_ENABLE_TEST_HOOKS
+AudioSystem::AudioSystem(std::filesystem::path audioRoot, const AssetManifest& manifest,
+    audioTest::NoDevice)
+    : AudioSystem(std::move(audioRoot), manifest, true)
+{
+}
+#endif
+
+AudioSystem::AudioSystem(std::filesystem::path audioRoot, const AssetManifest& manifest,
+    bool noDevice)
     : engine_(std::make_unique<EngineHandle>())
     , audioRoot_(std::move(audioRoot))
     , manifest_(&manifest)
     , random_(std::random_device {}())
 {
     const auto startupStarted = std::chrono::steady_clock::now();
-    if (ma_engine_init(nullptr, &engine_->engine) != MA_SUCCESS) {
+    auto engineConfig = ma_engine_config_init();
+    if (noDevice) {
+        engineConfig.noDevice = MA_TRUE;
+        engineConfig.channels = 2;
+        engineConfig.sampleRate = 48000;
+    }
+    if (ma_engine_init(&engineConfig, &engine_->engine) != MA_SUCCESS) {
         log::warning(log::Category::Audio)
             << "Audio disabled: audio engine initialization failed";
         return;
     }
     engine_->engineInitialized = true;
+    engine_->noDevice = noDevice;
     ma_engine_set_volume(&engine_->engine, masterVolume_);
     footstepVolume_ = std::clamp(manifest.soundSetVolume("footsteps"), 0.0f, 1.0f);
     stoneDragVolume_ = std::clamp(manifest.soundSetVolume("stone-drag"), 0.0f, 1.0f);
@@ -147,6 +320,8 @@ AudioSystem::AudioSystem(std::filesystem::path audioRoot, const AssetManifest& m
         manifest.soundSet("footsteps"),
         engine_->footstepSounds, engine_->loadedFootsteps,
         MA_SOUND_FLAG_DECODE);
+    initializePool(engine_->engine, engine_->footstepSounds,
+        engine_->loadedFootsteps, engine_->footstepPool);
     loadSoundSet(
         engine_->engine, audioRoot_,
         manifest.soundSet("stone-drag"),
@@ -169,6 +344,8 @@ AudioSystem::AudioSystem(std::filesystem::path audioRoot, const AssetManifest& m
             oneShot.sounds,
             oneShot.loaded,
             MA_SOUND_FLAG_DECODE);
+        initializePool(engine_->engine, oneShot.sounds,
+            oneShot.loaded, oneShot.pool);
     }
     // Music is streamed rather than fully decoded; tracks are long and only
     // one plays at a time. Slot i mirrors manifest.musicTracks()[i].
@@ -195,6 +372,7 @@ AudioSystem::~AudioSystem()
     }
     // Stop the output device before releasing streamed tracks and effects.
     (void)ma_engine_stop(&engine_->engine);
+    uninitializePool(engine_->footstepPool);
     for (int index : engine_->loadedFootsteps) {
         ma_sound_uninit(&engine_->footstepSounds[static_cast<size_t>(index)]);
     }
@@ -202,6 +380,7 @@ AudioSystem::~AudioSystem()
         ma_sound_uninit(&engine_->stoneDragSounds[static_cast<size_t>(index)]);
     }
     for (EngineHandle::OneShotSoundSet& set : engine_->oneShotSoundSets) {
+        uninitializePool(set.pool);
         for (int index : set.loaded) {
             ma_sound_uninit(&set.sounds[static_cast<size_t>(index)]);
         }
@@ -261,11 +440,92 @@ bool AudioSystem::soundPreviewPlaying() const
 
 bool AudioSystem::available() const
 {
-    return engine_->engineInitialized && !engine_->loadedFootsteps.empty();
+    return engine_->engineInitialized;
 }
+
+#if SOKOBAN_ENABLE_TEST_HOOKS
+std::vector<float> AudioSystem::renderFramesForTest(std::size_t frameCount)
+{
+    if (!engine_->engineInitialized || !engine_->noDevice) {
+        return {};
+    }
+    const auto channels = ma_engine_get_channels(&engine_->engine);
+    std::vector<float> samples(frameCount * channels);
+    std::size_t totalFramesRead = 0;
+    // A device normally supplies the graph's processing period. With no
+    // device, a long offline read otherwise becomes one oversized callback:
+    // a future voice can be skipped when it lies beyond the first pre-mix
+    // chunk. Feed callback-sized blocks without prefetching extra frames.
+    constexpr std::size_t offlineCallbackFrames = 256;
+    while (totalFramesRead < frameCount) {
+        const auto framesToRead = std::min(offlineCallbackFrames,
+            frameCount - totalFramesRead);
+        ma_uint64 framesRead = 0;
+        if (ma_engine_read_pcm_frames(&engine_->engine,
+                samples.data() + totalFramesRead * channels, framesToRead,
+                &framesRead) != MA_SUCCESS) {
+            return {};
+        }
+        if (framesRead == 0) {
+            break;
+        }
+        totalFramesRead += static_cast<std::size_t>(framesRead);
+    }
+    samples.resize(totalFramesRead * channels);
+    return samples;
+}
+
+std::vector<audioTest::VoiceSnapshot> AudioSystem::voicesForTest(
+    std::string_view soundSetName) const
+{
+    const OneShotPool* pool = nullptr;
+    if (soundSetName == "footsteps") {
+        pool = &engine_->footstepPool;
+    } else {
+        const auto found = std::ranges::find(engine_->oneShotSoundSets, soundSetName,
+            &EngineHandle::OneShotSoundSet::name);
+        if (found != engine_->oneShotSoundSets.end()) {
+            pool = &found->pool;
+        }
+    }
+    if (pool == nullptr || !engine_->engineInitialized) {
+        return {};
+    }
+    std::vector<audioTest::VoiceSnapshot> snapshots;
+    snapshots.reserve(pool->voices.size());
+    const auto now = ma_engine_get_time_in_pcm_frames(&engine_->engine);
+    for (const auto& voice : pool->voices) {
+        audioTest::VoiceSnapshot snapshot;
+        snapshot.occupied = voiceOccupied(voice, now);
+        snapshot.request = voice.request;
+        snapshot.startFrame = voice.startFrame;
+        snapshot.source = voice.source;
+        if (voice.activeVariation >= 0) {
+            const auto& sound = voice.sounds[static_cast<std::size_t>(voice.activeVariation)];
+            ma_uint64 cursor = 0;
+            (void)ma_sound_get_cursor_in_pcm_frames(&sound, &cursor);
+            snapshot.cursorFrame = cursor;
+            snapshot.volume = ma_sound_get_volume(&sound);
+        }
+        snapshots.push_back(snapshot);
+    }
+    return snapshots;
+}
+
+bool AudioSystem::loopRequestedForTest(std::string_view soundSetName) const
+{
+    if (soundSetName == "stone-drag") {
+        return pushing_ && engine_->activeStoneDrag >= 0;
+    }
+    const auto found = std::ranges::find(engine_->oneShotSoundSets, soundSetName,
+        &EngineHandle::OneShotSoundSet::name);
+    return found != engine_->oneShotSoundSets.end() && found->loopRequested;
+}
+#endif
 
 void AudioSystem::setAtmosphericLevel(const Level& level)
 {
+    stopOneShots();
     for (const auto& set : engine_->oneShotSoundSets) {
         if (set.atmosphere) {
             setLoopingSound(set.name, false);
@@ -277,13 +537,16 @@ void AudioSystem::setAtmosphericLevel(const Level& level)
 void AudioSystem::update(float dt, bool playerWalking, bool pushingStone,
     bool minecartMoving, bool elevatorMoving, std::optional<Vec3> atmosphereListener)
 {
-    setLoopingSound("minecart-travel", minecartMoving && dt > 0.0f);
-    setLoopingSound("elevator-moving", elevatorMoving && dt > 0.0f);
+    const bool advancing = dt > 0.0f && std::isfinite(dt);
+    playerWalking = playerWalking && advancing;
+    pushingStone = pushingStone && advancing;
+    setLoopingSound("minecart-travel", minecartMoving && advancing);
+    setLoopingSound("elevator-moving", elevatorMoving && advancing);
     for (const auto& set : engine_->oneShotSoundSets) {
         if (!set.atmosphere) {
             continue;
         }
-        const float target = atmosphereListener && dt > 0.0f && std::isfinite(dt)
+        const float target = atmosphereListener && advancing
             ? atmosphere_.gain(*atmosphereListener, *set.atmosphere) : 0.0f;
         if (target <= 0.0f) {
             setLoopingSound(set.name, false);
@@ -310,7 +573,8 @@ void AudioSystem::update(float dt, bool playerWalking, bool pushingStone,
     }
 }
 
-void AudioSystem::playOneShot(std::string_view soundSetName, float delaySeconds)
+void AudioSystem::playOneShot(std::string_view soundSetName, float delaySeconds,
+    const SoundSource& source)
 {
     if (!engine_->engineInitialized) {
         return;
@@ -325,24 +589,8 @@ void AudioSystem::playOneShot(std::string_view soundSetName, float delaySeconds)
         return;
     }
 
-    int pick = found->loaded[random_() % found->loaded.size()];
-    if (found->loaded.size() > 1) {
-        while (pick == found->lastPlayed) {
-            pick = found->loaded[random_() % found->loaded.size()];
-        }
-    }
-    found->lastPlayed = pick;
-
-    ma_sound& sound = found->sounds[static_cast<size_t>(pick)];
-    ma_sound_reset_stop_time_and_fade(&sound);
-    ma_sound_set_fade_in_milliseconds(&sound, 1.0f, 1.0f, 0);
-    ma_sound_set_looping(&sound, MA_FALSE);
-    ma_sound_set_volume(&sound, soundVolume_ * found->volume);
-    ma_sound_seek_to_pcm_frame(&sound, 0);
-    ma_sound_set_start_time_in_milliseconds(
-        &sound, ma_engine_get_time_in_milliseconds(&engine_->engine) +
-            static_cast<ma_uint64>(std::max(delaySeconds, 0.0f) * 1000.0f));
-    ma_sound_start(&sound);
+    playFromPool(engine_->engine, found->pool, random_,
+        soundVolume_ * found->volume, delaySeconds, source);
 }
 
 void AudioSystem::setLoopingSound(std::string_view soundSetName, bool playing, float gain)
@@ -393,21 +641,24 @@ void AudioSystem::setLoopingSound(std::string_view soundSetName, bool playing, f
     ma_sound_start(&sound);
 }
 
-void AudioSystem::playFootstep()
+void AudioSystem::playFootstep(const SoundSource& source)
 {
-    const auto& loaded = engine_->loadedFootsteps;
-    int pick = loaded[random_() % loaded.size()];
-    if (static_cast<int>(loaded.size()) > 1) {
-        while (pick == lastFootstepIndex_) {
-            pick = loaded[random_() % loaded.size()];
-        }
+    if (engine_->engineInitialized) {
+        playFromPool(engine_->engine, engine_->footstepPool, random_,
+            soundVolume_ * footstepVolume_, 0.0f, source);
     }
-    lastFootstepIndex_ = pick;
+}
 
-    ma_sound& sound = engine_->footstepSounds[static_cast<size_t>(pick)];
-    ma_sound_set_volume(&sound, soundVolume_ * footstepVolume_);
-    ma_sound_seek_to_pcm_frame(&sound, 0);
-    ma_sound_start(&sound);
+void AudioSystem::stopOneShots()
+{
+    if (!engine_->engineInitialized) {
+        return;
+    }
+    stopPool(engine_->footstepPool);
+    for (auto& set : engine_->oneShotSoundSets) {
+        stopPool(set.pool);
+    }
+    static_cast<void>(cadence_.update(0.0f, false));
 }
 
 void AudioSystem::startStoneDrag()
@@ -516,6 +767,9 @@ void AudioSystem::setMusicVolume(float volume)
 void AudioSystem::setFootstepVolume(float volume)
 {
     footstepVolume_ = std::clamp(volume, 0.0f, 1.0f);
+    if (engine_->engineInitialized) {
+        setPoolVolume(engine_->footstepPool, soundVolume_ * footstepVolume_);
+    }
 }
 
 void AudioSystem::setSoundVolume(float volume)
@@ -526,13 +780,16 @@ void AudioSystem::setSoundVolume(float volume)
         ma_sound_set_volume(&engine_->previewSound, soundVolume_ * engine_->previewVolume);
     }
 #endif
-    if (engine_->engineInitialized && engine_->activeStoneDrag >= 0) {
-        ma_sound_set_volume(
-            &engine_->stoneDragSounds[static_cast<size_t>(engine_->activeStoneDrag)],
-            soundVolume_ * stoneDragVolume_);
+    if (engine_->engineInitialized) {
+        for (const int index : engine_->loadedStoneDrags) {
+            ma_sound_set_volume(&engine_->stoneDragSounds[static_cast<std::size_t>(index)],
+                soundVolume_ * stoneDragVolume_);
+        }
     }
     if (engine_->engineInitialized) {
+        setPoolVolume(engine_->footstepPool, soundVolume_ * footstepVolume_);
         for (EngineHandle::OneShotSoundSet& set : engine_->oneShotSoundSets) {
+            setPoolVolume(set.pool, soundVolume_ * set.volume);
             for (int index : set.loaded) {
                 ma_sound& sound = set.sounds[static_cast<size_t>(index)];
                 ma_sound_set_volume(
@@ -572,10 +829,11 @@ void AudioSystem::applyManifestVolumes()
 void AudioSystem::setStoneDragVolume(float volume)
 {
     stoneDragVolume_ = std::clamp(volume, 0.0f, 1.0f);
-    if (engine_->engineInitialized && engine_->activeStoneDrag >= 0) {
-        ma_sound_set_volume(
-            &engine_->stoneDragSounds[static_cast<size_t>(engine_->activeStoneDrag)],
-            soundVolume_ * stoneDragVolume_);
+    if (engine_->engineInitialized) {
+        for (const int index : engine_->loadedStoneDrags) {
+            ma_sound_set_volume(&engine_->stoneDragSounds[static_cast<std::size_t>(index)],
+                soundVolume_ * stoneDragVolume_);
+        }
     }
 }
 

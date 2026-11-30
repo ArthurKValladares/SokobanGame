@@ -992,7 +992,7 @@ void testPortalIceFallFiresAtStationaryHeroAndUndoesTogether()
             level, session, presentation, {}, 0.01f, false);
         shots += result.turretShots.size();
         portalSounds += static_cast<std::size_t>(std::ranges::count(
-            result.sounds, GameplaySound::PortalTravel));
+            result.sounds, GameplaySound::PortalTravel, &GameplaySoundEvent::sound));
         if (!result.turretShots.empty()) {
             fired = true;
             CHECK(session.state().movables[0].cell == GridPosition3({ 1, 2, 1 }));
@@ -1062,6 +1062,27 @@ void testPortalCrossingsReachTheLivePresentation()
                 Vec3({ 3, 2.5f, 1 }));
             CHECK(action->plan.presentation.motions[1].to == Vec3({ 3, 0, 1 }));
         }
+        const auto portal = std::ranges::find(
+            action->soundCues, GameplaySound::PortalTravel, &GameplaySoundCue::sound);
+        CHECK(portal != action->soundCues.end());
+        if (portal != action->soundCues.end()) {
+            CHECK(portal->source.position == Vec3({ 3, 2, 1 }));
+            CHECK(portal->source.entity == EntityTarget({
+                EntityKind::Player, session.state().players[0].id }));
+            CHECK(portal->source.material == SoundMaterial::Unknown);
+        }
+    }
+    const auto arrived = GameplayLoop::update(
+        level, session, presentation, {}, 2.0f, false);
+    const auto travel = std::ranges::find(
+        arrived.sounds, GameplaySound::PortalTravel, &GameplaySoundEvent::sound);
+    CHECK(travel != arrived.sounds.end());
+    if (travel != arrived.sounds.end()) {
+        // The arrival sound stays at the portal even after the hero has
+        // walked farther along the same scheduled action.
+        CHECK(travel->source.position == Vec3({ 3, 2, 1 }));
+        CHECK(travel->source.entity == EntityTarget({
+            EntityKind::Player, session.state().players[0].id }));
     }
 }
 
@@ -1154,15 +1175,72 @@ void testPressurePlateSoundsAreEdgesAndUndoIsSilent()
     presentation.resetEntities(session.state());
     const auto pressed = GameplayLoop::update(level, session, presentation,
         { .right = { .pressed = true } }, 0.15f, false);
-    CHECK(std::ranges::count(pressed.sounds, GameplaySound::PressurePlatePress) == 1);
+    CHECK(std::ranges::count(pressed.sounds,
+        GameplaySound::PressurePlatePress, &GameplaySoundEvent::sound) == 1);
+    if (!pressed.sounds.empty()) {
+        CHECK(pressed.sounds.front().source.position == Vec3({ 1, 0, 1 }));
+        CHECK(!pressed.sounds.front().source.entity);
+        CHECK(pressed.sounds.front().source.material == SoundMaterial::Metal);
+        CHECK(pressed.sounds.front().source.intensity == 1.0f);
+    }
     CHECK(GameplayLoop::update(level, session, presentation, {}, 0.2f, false).sounds.empty());
     const auto released = GameplayLoop::update(level, session, presentation,
         { .right = { .pressed = true } }, 0.15f, false);
-    CHECK(std::ranges::count(released.sounds, GameplaySound::PressurePlateRelease) == 1);
+    CHECK(std::ranges::count(released.sounds,
+        GameplaySound::PressurePlateRelease, &GameplaySoundEvent::sound) == 1);
+    if (!released.sounds.empty()) {
+        CHECK(released.sounds.front().source.position == Vec3({ 1, 0, 1 }));
+    }
     const auto undone = GameplayLoop::update(level, session, presentation,
         { .undoPressed = true }, 0.4f, false);
     CHECK(undone.sounds.empty());
     CHECK(session.state().players[0].cell == GridPosition3({ 1, 0, 1 }));
+}
+
+void testScheduledSoundRetainsItsSourceAndUndoIsSilent()
+{
+    TEST("scheduledSoundRetainsItsSourceAndUndoIsSilent");
+    const auto level = makeLevel({ { "...." }, { "C   " } });
+    GameplaySession session;
+    session.reset(level);
+    session.setStepDurationSeconds(0.2f);
+    session.queueMove(MoveDirection::Right);
+    CHECK(session.tryStartNextAction(level, {}));
+    CHECK(session.inFlight().size() == 1);
+    if (session.inFlight().empty()) return;
+
+    const SoundSource source {
+        .position = Vec3 { 2.5f, 1.25f, 3.0f },
+        .entity = EntityTarget { EntityKind::Player, session.state().players[0].id },
+        .material = SoundMaterial::Crystal,
+        .intensity = 0.37f,
+    };
+    const auto installCue = [&] {
+        session.setActionSoundCues(session.inFlight().front().id, {
+            { .sound = GameplaySound::PortalTravel,
+                .triggerSeconds = 0.05f, .source = source },
+        });
+    };
+    installCue();
+    CHECK(session.takeReadySounds().empty());
+    session.advanceActiveAction(0.05f);
+    const auto ready = session.takeReadySounds();
+    CHECK(ready.size() == 1);
+    if (!ready.empty()) {
+        CHECK(ready.front().sound == GameplaySound::PortalTravel);
+        CHECK(ready.front().source == source);
+    }
+    CHECK(session.takeReadySounds().empty());
+    session.advanceActiveAction(0.2f);
+    session.completeActiveAction();
+    session.queueUndo();
+    CHECK(session.tryStartNextAction(level, {}));
+    CHECK(!session.inFlight().empty());
+    if (session.inFlight().empty()) return;
+    CHECK(session.inFlight().front().plan.reversed);
+    installCue();
+    session.advanceActiveAction(0.1f);
+    CHECK(session.takeReadySounds().empty());
 }
 
 void testEveryButtonPulseHasOneSound()
@@ -1181,16 +1259,28 @@ void testEveryButtonPulseHasOneSound()
     for (int pulse = 0; pulse < 2; ++pulse) {
         const auto result = GameplayLoop::update(level, session, presentation,
             { .interactPressed = true }, 0.15f, false);
-        CHECK(std::ranges::count(result.sounds, GameplaySound::ButtonPress) == 1);
-        CHECK(std::ranges::count(result.sounds, GameplaySound::GateOpen) == (pulse == 0 ? 1 : 0));
-        CHECK(std::ranges::count(result.sounds, GameplaySound::GateClose) == 0);
+        CHECK(std::ranges::count(result.sounds,
+            GameplaySound::ButtonPress, &GameplaySoundEvent::sound) == 1);
+        CHECK(std::ranges::count(result.sounds,
+            GameplaySound::GateOpen, &GameplaySoundEvent::sound) == (pulse == 0 ? 1 : 0));
+        CHECK(std::ranges::count(result.sounds,
+            GameplaySound::GateClose, &GameplaySoundEvent::sound) == 0);
+        const auto button = std::ranges::find(
+            result.sounds, GameplaySound::ButtonPress, &GameplaySoundEvent::sound);
+        if (button != result.sounds.end()) {
+            CHECK(button->source.position == Vec3({ 0, 0, 1 }));
+            CHECK(button->source.material == SoundMaterial::Metal);
+            CHECK(!button->source.entity);
+        }
         CHECK(!result.mirrorActivated);
         CHECK(GameplayLoop::update(level, session, presentation, {}, 0.1f, false).sounds.empty());
     }
     const auto expired = GameplayLoop::update(level, session, presentation,
         { .right = { .pressed = true } }, 0.15f, false);
-    CHECK(std::ranges::count(expired.sounds, GameplaySound::GateClose) == 1);
-    CHECK(std::ranges::count(expired.sounds, GameplaySound::GateOpen) == 0);
+    CHECK(std::ranges::count(expired.sounds,
+        GameplaySound::GateClose, &GameplaySoundEvent::sound) == 1);
+    CHECK(std::ranges::count(expired.sounds,
+        GameplaySound::GateOpen, &GameplaySoundEvent::sound) == 0);
 }
 
 void testGateSoundsFollowOpenState()
@@ -1211,15 +1301,21 @@ void testGateSoundsFollowOpenState()
             { .right = { .pressed = true } }, 0.01f, false);
         const auto onPress = startOpen ? GameplaySound::GateClose : GameplaySound::GateOpen;
         const auto onRelease = startOpen ? GameplaySound::GateOpen : GameplaySound::GateClose;
-        CHECK(std::ranges::count(pressed.sounds, onPress) == 1);
-        CHECK(std::ranges::count(pressed.sounds, onRelease) == 0);
+        CHECK(std::ranges::count(pressed.sounds, onPress, &GameplaySoundEvent::sound) == 1);
+        CHECK(std::ranges::count(pressed.sounds, onRelease, &GameplaySoundEvent::sound) == 0);
+        const auto gate = std::ranges::find(pressed.sounds, onPress, &GameplaySoundEvent::sound);
+        if (gate != pressed.sounds.end()) {
+            CHECK(gate->source.position == Vec3({ 3, 0, 1 }));
+            CHECK(gate->source.material == SoundMaterial::Metal);
+            CHECK(!gate->source.entity);
+        }
         const auto landed = GameplayLoop::update(level, session, presentation, {}, 0.2f, false);
-        CHECK(std::ranges::count(landed.sounds, onPress) == 0);
+        CHECK(std::ranges::count(landed.sounds, onPress, &GameplaySoundEvent::sound) == 0);
         CHECK(rules::isGateOpen(level, session.state(), level.gates()[0]) != startOpen);
         const auto released = GameplayLoop::update(level, session, presentation,
             { .left = { .pressed = true } }, 0.15f, false);
-        CHECK(std::ranges::count(released.sounds, onRelease) == 1);
-        CHECK(std::ranges::count(released.sounds, onPress) == 0);
+        CHECK(std::ranges::count(released.sounds, onRelease, &GameplaySoundEvent::sound) == 1);
+        CHECK(std::ranges::count(released.sounds, onPress, &GameplaySoundEvent::sound) == 0);
         CHECK(rules::isGateOpen(level, session.state(), level.gates()[0]) == startOpen);
         CHECK(GameplayLoop::update(level, session, presentation, {}, 0.2f, false).sounds.empty());
         const auto undone = GameplayLoop::update(level, session, presentation,
@@ -1243,13 +1339,17 @@ void testBlockedGateDoesNotPlayClosingSound()
     presentation.resetEntities(session.state());
     const auto opened = GameplayLoop::update(level, session, presentation,
         { .left = { .pressed = true } }, 0.15f, false);
-    CHECK(std::ranges::count(opened.sounds, GameplaySound::GateOpen) == 1);
+    CHECK(std::ranges::count(opened.sounds,
+        GameplaySound::GateOpen, &GameplaySoundEvent::sound) == 1);
     CHECK(session.state().movables[0].cell == GridPosition3({ 3, 0, 1 }));
     const auto released = GameplayLoop::update(level, session, presentation,
         { .right = { .pressed = true } }, 0.15f, false);
-    CHECK(std::ranges::count(released.sounds, GameplaySound::PressurePlateRelease) == 1);
-    CHECK(std::ranges::count(released.sounds, GameplaySound::GateClose) == 0);
-    CHECK(std::ranges::count(released.sounds, GameplaySound::GateOpen) == 0);
+    CHECK(std::ranges::count(released.sounds,
+        GameplaySound::PressurePlateRelease, &GameplaySoundEvent::sound) == 1);
+    CHECK(std::ranges::count(released.sounds,
+        GameplaySound::GateClose, &GameplaySoundEvent::sound) == 0);
+    CHECK(std::ranges::count(released.sounds,
+        GameplaySound::GateOpen, &GameplaySoundEvent::sound) == 0);
     CHECK(rules::isGateOpen(level, session.state(), level.gates()[0]));
 }
 
@@ -1268,7 +1368,14 @@ void testRotatorSoundRequiresAnActualTurn()
     presentation.resetEntities(session.state());
     const auto result = GameplayLoop::update(level, session, presentation,
         { .left = { .pressed = true } }, 0.15f, false);
-    CHECK(std::ranges::count(result.sounds, GameplaySound::RotatorTurn) == 1);
+    CHECK(std::ranges::count(result.sounds,
+        GameplaySound::RotatorTurn, &GameplaySoundEvent::sound) == 1);
+    const auto rotator = std::ranges::find(
+        result.sounds, GameplaySound::RotatorTurn, &GameplaySoundEvent::sound);
+    if (rotator != result.sounds.end()) {
+        CHECK(rotator->source.position == Vec3({ 3, 0, 1 }));
+        CHECK(rotator->source.material == SoundMaterial::Metal);
+    }
     CHECK(GameplayLoop::update(level, session, presentation, {}, 0.2f, false).sounds.empty());
 }
 
@@ -1289,14 +1396,21 @@ void testMinecartGateSoundFollowsTheMovingCart()
     presentation.resetEntities(session.state());
     const auto started = GameplayLoop::update(level, session, presentation,
         { .right = { .pressed = true } }, 0.01f, false);
-    CHECK(std::ranges::count(started.sounds, GameplaySound::MinecartGateOpen) == 0);
+    CHECK(std::ranges::count(started.sounds,
+        GameplaySound::MinecartGateOpen, &GameplaySoundEvent::sound) == 0);
     CHECK(!presentation.minecarts()[0].moving);
     std::size_t gateSounds = 0;
     bool observedTravel = false;
     for (int frame = 0; frame < 100; ++frame) {
         const auto result = GameplayLoop::update(level, session, presentation, {}, 0.01f, false);
         gateSounds += static_cast<std::size_t>(std::ranges::count(
-            result.sounds, GameplaySound::MinecartGateOpen));
+            result.sounds, GameplaySound::MinecartGateOpen, &GameplaySoundEvent::sound));
+        for (const auto& sound : result.sounds) {
+            if (sound.sound != GameplaySound::MinecartGateOpen) continue;
+            CHECK(sound.source.position == Vec3({ 3, 0, 1 }));
+            CHECK(sound.source.entity == presentation.minecarts()[0].target);
+            CHECK(sound.source.material == SoundMaterial::Metal);
+        }
         observedTravel |= presentation.minecarts()[0].moving;
     }
     CHECK(gateSounds == 1);
@@ -1332,30 +1446,37 @@ void testButtonMinecartAnimatesRiderRepeatedPulsesAndUndo()
     };
 
     const auto started = update({ .interactPressed = true }, 0.01f);
-    CHECK(std::ranges::count(started.sounds, GameplaySound::ButtonPress) == 1);
-    CHECK(std::ranges::count(started.sounds, GameplaySound::MinecartGateOpen) == 0);
+    CHECK(std::ranges::count(started.sounds,
+        GameplaySound::ButtonPress, &GameplaySoundEvent::sound) == 1);
+    CHECK(std::ranges::count(started.sounds,
+        GameplaySound::MinecartGateOpen, &GameplaySoundEvent::sound) == 0);
     CHECK(presentation.minecarts()[0].moving);
     CHECK(presentation.minecarts()[0].renderPosition.x > 2.0f);
     CHECK(presentation.minecarts()[0].renderPosition.x < 3.0f);
     checkRider();
     const auto beforeGate = update({}, 0.11f);
-    CHECK(std::ranges::count(beforeGate.sounds, GameplaySound::MinecartGateOpen) == 0);
+    CHECK(std::ranges::count(beforeGate.sounds,
+        GameplaySound::MinecartGateOpen, &GameplaySoundEvent::sound) == 0);
     checkNear(presentation.minecarts()[0].renderPosition.x, 3.0f,
         "cart reaches intermediate rail cell");
     const auto atGate = update({}, 0.01f);
-    CHECK(std::ranges::count(atGate.sounds, GameplaySound::MinecartGateOpen) == 1);
+    CHECK(std::ranges::count(atGate.sounds,
+        GameplaySound::MinecartGateOpen, &GameplaySoundEvent::sound) == 1);
     CHECK(presentation.minecarts()[0].moving);
     checkRider();
     const auto finished = update({}, 0.25f);
-    CHECK(std::ranges::count(finished.sounds, GameplaySound::MinecartGateOpen) == 0);
+    CHECK(std::ranges::count(finished.sounds,
+        GameplaySound::MinecartGateOpen, &GameplaySoundEvent::sound) == 0);
     CHECK(!presentation.minecarts()[0].moving);
     CHECK(session.state().minecarts[0].cell == GridPosition3({ 5, 0, 1 }));
     CHECK(session.state().players[1].cell == GridPosition3({ 5, 0, 2 }));
 
     // The same occupied button can pulse again and send the cart back.
     const auto repeated = update({ .interactPressed = true }, 0.01f);
-    CHECK(std::ranges::count(repeated.sounds, GameplaySound::ButtonPress) == 1);
-    CHECK(std::ranges::count(repeated.sounds, GameplaySound::MinecartGateOpen) == 1);
+    CHECK(std::ranges::count(repeated.sounds,
+        GameplaySound::ButtonPress, &GameplaySoundEvent::sound) == 1);
+    CHECK(std::ranges::count(repeated.sounds,
+        GameplaySound::MinecartGateOpen, &GameplaySoundEvent::sound) == 1);
     CHECK(presentation.minecarts()[0].moving);
     CHECK(presentation.minecarts()[0].renderPosition.x < 5.0f);
     CHECK(presentation.minecarts()[0].renderPosition.x > 4.0f);
@@ -1431,7 +1552,8 @@ void testButtonElevatorAnimatesItsRider()
     presentation.resetEntities(session.state());
     const auto started = GameplayLoop::update(level, session, presentation,
         { .interactPressed = true }, 0.1f, false);
-    CHECK(std::ranges::count(started.sounds, GameplaySound::ButtonPress) == 1);
+    CHECK(std::ranges::count(started.sounds,
+        GameplaySound::ButtonPress, &GameplaySoundEvent::sound) == 1);
     CHECK(presentation.elevators()[0].moving);
     CHECK(presentation.elevators()[0].renderPosition.z > 0.0f);
     CHECK(presentation.elevators()[0].renderPosition.z < 2.0f);
@@ -1470,9 +1592,9 @@ void testElevatorLoopUsesPlatformMotionOnly()
     for (int frame = 0; frame < 100; ++frame) {
         const auto result = GameplayLoop::update(level, session, presentation, {}, 0.01f, false);
         platePresses += static_cast<std::size_t>(std::ranges::count(
-            result.sounds, GameplaySound::PressurePlatePress));
+            result.sounds, GameplaySound::PressurePlatePress, &GameplaySoundEvent::sound));
         plateReleases += static_cast<std::size_t>(std::ranges::count(
-            result.sounds, GameplaySound::PressurePlateRelease));
+            result.sounds, GameplaySound::PressurePlateRelease, &GameplaySoundEvent::sound));
         observedTravel |= presentation.elevators()[0].moving;
     }
     CHECK(platePresses == 1);
@@ -1987,6 +2109,7 @@ int main()
     testLecternClosesWhenReaderWalksAway();
     testMovingMirrorCopyDoesNotCloseReadersLectern();
     testPressurePlateSoundsAreEdgesAndUndoIsSilent();
+    testScheduledSoundRetainsItsSourceAndUndoIsSilent();
     testEveryButtonPulseHasOneSound();
     testButtonCyclesRepeatWithoutHoldingTheCapDown();
     testLeverMotionPersistsAndReversesThroughUndoAndRestart();

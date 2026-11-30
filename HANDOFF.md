@@ -1083,7 +1083,7 @@ and no access to source or staged content.
   and out again, a shove plays a few frames of the push in place, a turn
   carries the clip's phase across it, and a table of footfalls placed by the
   action's timeline missed steps at each of those; the owner saw them missing.
-  So `Application::raiseFootstepDust` hands the tracker every gameplay frame
+  So `Application::presentFootfalls` hands the tracker every gameplay frame
   once its tiles are built and before its particles are added, in
   `finishGameplayFrame` and in the Maker's playtest frame. The tracker keeps
   an `AnimationController` of its own and feeds it the frame's tiles, as the
@@ -1108,7 +1108,12 @@ and no access to source or staged content.
   shoe, and unseen until the hero has left it behind. Skeletons and clips are
   read once by `loadHeroSkeletons`, on another thread, with their vertices
   dropped; until they are in, a second or so after startup, walking raises no
-  dust. `heroesOnGround` names the heroes whose feet count in a frame: on
+  dust. Audio uses the same contact cues independently of the dust setting,
+  retaining a grounded cadence only for models/clips without pose data.
+  `walkingHeroesOnGround` in `GameplayAudioMotion.hpp`
+  further filters carried, sliding, belt, airborne and reverse travel; an idle
+  tail is retained only for a hero the pose tracker already followed.
+  `heroesOnGround` names the heroes whose feet count in a frame: on
   ground, not in the air, on a ladder or between floors, and not being walked
   backward by an undo. Only a hero drawn in a walking use, or fading out of
   one, is posed, so a hero standing still costs nothing; a hero is taken up
