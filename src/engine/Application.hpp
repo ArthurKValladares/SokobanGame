@@ -193,7 +193,8 @@ private:
     void reloadSourceManifest(const std::filesystem::path& source);
     void reloadSourceAnimationCatalog(const std::filesystem::path& source);
 #endif
-    void handlePuzzleCompleted(const CampaignSession::PuzzleCompleted& completed);
+    void handlePuzzleCompleted(const CampaignSession::PuzzleCompleted& completed,
+        bool campaignWasComplete);
     void beginLevelTransition(std::function<void()> midpointAction);
     void updateLevelTransition(float dt);
     [[nodiscard]] const Level::ScreenSelector* currentOverworldSelector() const;

@@ -173,7 +173,8 @@ public:
         const std::vector<GameState>& legs,
         const std::vector<plans::PlannedAction::PortalCue>& portals,
         float mechanicalDurationSeconds,
-        float activationStepSeconds = config::stepDurationSeconds) const;
+        float activationStepSeconds = config::stepDurationSeconds,
+        std::span<const plans::TurretShotCue> shots = {}) const;
     // The action's physical moments, read off its motion timeline: a stone
     // shoved off its spot by a hero, and a unit that dropped coming down on
     // ground. A platform's riders are carried, not dropped, and get none.

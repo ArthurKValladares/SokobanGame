@@ -3107,6 +3107,174 @@
         "fullVolumeDistanceTiles": 0.0,
         "falloffExponent": 1.0
       }
+    },
+    {
+      "name": "turret-fire",
+      "files": [
+        "custom/audio/turretFire1.wav",
+        "custom/audio/turretFire2.wav"
+      ],
+      "volume": 0.4
+    },
+    {
+      "name": "enemy-attack",
+      "files": [
+        "custom/audio/enemyAttack1.wav",
+        "custom/audio/enemyAttack2.wav"
+      ],
+      "volume": 0.4
+    },
+    {
+      "name": "hero-death",
+      "files": [
+        "custom/audio/heroDeath.wav"
+      ],
+      "volume": 0.45
+    },
+    {
+      "name": "void-fall",
+      "files": [
+        "custom/audio/voidFall.wav"
+      ],
+      "volume": 0.42
+    },
+    {
+      "name": "unit-destroyed",
+      "files": [
+        "custom/audio/unitDestroyed1.wav",
+        "custom/audio/unitDestroyed2.wav"
+      ],
+      "volume": 0.38
+    },
+    {
+      "name": "hero-landing",
+      "files": [
+        "custom/audio/heroLanding1.wav",
+        "custom/audio/heroLanding2.wav"
+      ],
+      "volume": 0.25
+    },
+    {
+      "name": "stone-impact",
+      "files": [
+        "custom/audio/stoneImpact1.wav",
+        "custom/audio/stoneImpact2.wav"
+      ],
+      "volume": 0.36
+    },
+    {
+      "name": "metal-impact",
+      "files": [
+        "custom/audio/metalImpact1.wav",
+        "custom/audio/metalImpact2.wav"
+      ],
+      "volume": 0.32
+    },
+    {
+      "name": "wood-impact",
+      "files": [
+        "custom/audio/woodImpact1.wav",
+        "custom/audio/woodImpact2.wav"
+      ],
+      "volume": 0.32
+    },
+    {
+      "name": "ice-impact",
+      "files": [
+        "custom/audio/iceImpact1.wav",
+        "custom/audio/iceImpact2.wav"
+      ],
+      "volume": 0.32
+    },
+    {
+      "name": "water-splash-light",
+      "files": [
+        "custom/audio/waterSplashLight1.wav",
+        "custom/audio/waterSplashLight2.wav"
+      ],
+      "volume": 0.32
+    },
+    {
+      "name": "water-splash-heavy",
+      "files": [
+        "custom/audio/waterSplashHeavy1.wav",
+        "custom/audio/waterSplashHeavy2.wav"
+      ],
+      "volume": 0.38
+    },
+    {
+      "name": "water-skip",
+      "files": [
+        "custom/audio/waterSkip1.wav",
+        "custom/audio/waterSkip2.wav"
+      ],
+      "volume": 0.28
+    },
+    {
+      "name": "witch-swap",
+      "files": [
+        "custom/audio/witchSwap.wav"
+      ],
+      "volume": 0.42
+    },
+    {
+      "name": "crystal-form",
+      "files": [
+        "custom/audio/crystalForm1.wav",
+        "custom/audio/crystalForm2.wav"
+      ],
+      "volume": 0.34
+    },
+    {
+      "name": "crystal-release",
+      "files": [
+        "custom/audio/crystalRelease1.wav",
+        "custom/audio/crystalRelease2.wav"
+      ],
+      "volume": 0.32
+    },
+    {
+      "name": "wardrobe-change",
+      "files": [
+        "custom/audio/wardrobeChange.wav"
+      ],
+      "volume": 0.32
+    },
+    {
+      "name": "protection-on",
+      "files": [
+        "custom/audio/protectionOn.wav"
+      ],
+      "volume": 0.34
+    },
+    {
+      "name": "protection-off",
+      "files": [
+        "custom/audio/protectionOff.wav"
+      ],
+      "volume": 0.32
+    },
+    {
+      "name": "protection-hit",
+      "files": [
+        "custom/audio/protectionHit1.wav",
+        "custom/audio/protectionHit2.wav"
+      ],
+      "volume": 0.38
+    },
+    {
+      "name": "puzzle-complete",
+      "files": [
+        "custom/audio/puzzleComplete.wav"
+      ],
+      "volume": 0.42
+    },
+    {
+      "name": "campaign-complete",
+      "files": [
+        "custom/audio/campaignComplete.wav"
+      ],
+      "volume": 0.45
     }
   ],
   "music": [

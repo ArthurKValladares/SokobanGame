@@ -1058,6 +1058,17 @@ and no access to source or staged content.
   shoved plays its walk, not the push (`shovedByAnotherHero` in
   `GameplayPresentation.cpp`); one shoved through a rock in a Knight's line
   still plays the push.
+- Gameplay outcome audio is transient. `PhysicalAudio` shares contact calculations
+  with water rings and landing dust; audio stays enabled when dust is disabled.
+  `CombatAudio` follows resolved attack markers, death animations and per-leg
+  turret impacts. `HeroAudio` follows committed crystal, wardrobe and gravity
+  protection visuals. Turret fire is emitted with the authoritative shot event.
+  The scheduler caches presentation leg ends separately from mechanical times,
+  so platform arrivals and late animation tails do not lose or precede cues.
+  Neither those cached ends nor the restart's `silentReset` flag enters saves.
+  A new forward solve emits one puzzle reward; solved checkpoints and undo do
+  not. Completion rewards alone set `SoundSource::survivesWorldChange` so their
+  tails can finish after a screen load. Explicit cancellation still stops them.
 - Action feedback is what the world does back when something is done to it:
   dust where a hero shoves or drags a stone off its spot, dust where a stone,
   a hero or an enemy lands from a drop, a little dust under a walking hero's

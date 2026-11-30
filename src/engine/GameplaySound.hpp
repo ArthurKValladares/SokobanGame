@@ -18,6 +18,28 @@ enum class GameplaySound : uint8_t {
     PressurePlatePress,
     PressurePlateRelease,
     ButtonPress,
+    TurretFire,
+    EnemyAttack,
+    HeroDeath,
+    VoidFall,
+    UnitDestroyed,
+    HeroLanding,
+    StoneImpact,
+    MetalImpact,
+    WoodImpact,
+    IceImpact,
+    WaterSplashLight,
+    WaterSplashHeavy,
+    WaterSkip,
+    WitchSwap,
+    CrystalForm,
+    CrystalRelease,
+    WardrobeChange,
+    ProtectionOn,
+    ProtectionOff,
+    ProtectionHit,
+    PuzzleComplete,
+    CampaignComplete,
 };
 
 enum class SoundMaterial : uint8_t {
@@ -37,6 +59,9 @@ struct SoundSource {
     std::optional<EntityTarget> entity;
     SoundMaterial material = SoundMaterial::Unknown;
     float intensity = 1.0f;
+    // Reward tails can finish over the transition into the next world. Undo
+    // and explicit cancellation still stop them with every other one-shot.
+    bool survivesWorldChange = false;
 
     bool operator==(const SoundSource&) const = default;
 };
@@ -59,6 +84,28 @@ struct GameplaySoundEvent {
     case GameplaySound::PressurePlatePress: return "pressure-plate-press";
     case GameplaySound::PressurePlateRelease: return "pressure-plate-release";
     case GameplaySound::ButtonPress: return "button-press";
+    case GameplaySound::TurretFire: return "turret-fire";
+    case GameplaySound::EnemyAttack: return "enemy-attack";
+    case GameplaySound::HeroDeath: return "hero-death";
+    case GameplaySound::VoidFall: return "void-fall";
+    case GameplaySound::UnitDestroyed: return "unit-destroyed";
+    case GameplaySound::HeroLanding: return "hero-landing";
+    case GameplaySound::StoneImpact: return "stone-impact";
+    case GameplaySound::MetalImpact: return "metal-impact";
+    case GameplaySound::WoodImpact: return "wood-impact";
+    case GameplaySound::IceImpact: return "ice-impact";
+    case GameplaySound::WaterSplashLight: return "water-splash-light";
+    case GameplaySound::WaterSplashHeavy: return "water-splash-heavy";
+    case GameplaySound::WaterSkip: return "water-skip";
+    case GameplaySound::WitchSwap: return "witch-swap";
+    case GameplaySound::CrystalForm: return "crystal-form";
+    case GameplaySound::CrystalRelease: return "crystal-release";
+    case GameplaySound::WardrobeChange: return "wardrobe-change";
+    case GameplaySound::ProtectionOn: return "protection-on";
+    case GameplaySound::ProtectionOff: return "protection-off";
+    case GameplaySound::ProtectionHit: return "protection-hit";
+    case GameplaySound::PuzzleComplete: return "puzzle-complete";
+    case GameplaySound::CampaignComplete: return "campaign-complete";
     }
     return {};
 }

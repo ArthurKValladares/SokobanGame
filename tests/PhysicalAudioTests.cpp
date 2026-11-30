@@ -1,0 +1,463 @@
+#include "TestHarness.hpp"
+
+#include "engine/ElevatorVisuals.hpp"
+#include "engine/GameplayLoop.hpp"
+#include "engine/PhysicalAudio.hpp"
+#include "engine/render/WaterGeometry.hpp"
+
+#include <algorithm>
+#include <array>
+#include <iostream>
+
+namespace {
+
+using namespace sokoban;
+
+Level makeLevel(std::vector<std::vector<std::string>> layers)
+{
+    Level::Definition definition { .layers = std::move(layers) };
+    return Level::loadFromDefinition(definition, "physical audio test");
+}
+
+constexpr EntityTarget rock { EntityKind::Movable, 9 };
+constexpr EntityTarget hero { EntityKind::Player, 7 };
+
+ActionPlan droppingObject(TileType type)
+{
+    ActionPlan action;
+    action.before.movables.push_back(
+        { .id = rock.id, .type = type, .cell = { 1, 0, 3 } });
+    action.after = action.before;
+    action.after.movables[0].cell.z = 1;
+    action.presentation.motions.push_back({
+        .target = rock,
+        .from = { 1, 0, 3 },
+        .to = { 1, 0, 1 },
+        .startSeconds = 0.25f,
+        .durationSeconds = 0.5f,
+    });
+    return action;
+}
+
+std::vector<GameplaySoundCue> sounds(
+    const Level& level,
+    const ActionPlan& action)
+{
+    std::vector<GameplaySoundCue> cues;
+    appendPhysicalSoundCues(cues, level, action, {}, action.durationSeconds);
+    return cues;
+}
+
+std::size_t countSound(
+    const GameplayLoop::UpdateResult& result,
+    GameplaySound sound)
+{
+    return static_cast<std::size_t>(
+        std::ranges::count(result.sounds, sound, &GameplaySoundEvent::sound));
+}
+
+void testSplashSharesLeadingEdgeTimingAndDeliversOnce()
+{
+    TEST("splashSharesLeadingEdgeTimingAndDeliversOnce");
+    const Level level = makeLevel({ { "..W." }, { "CR  " } });
+    GameplaySession session;
+    session.reset(level);
+    session.setStepDurationSeconds(0.25f);
+    GameplayPresentation presentation;
+    presentation.resetEntities(session.state());
+    const auto first = GameplayLoop::update(
+        level,
+        session,
+        presentation,
+        { .right = { .pressed = true } },
+        0.01f,
+        true);
+    CHECK(countSound(first, GameplaySound::WaterSplashHeavy) == 0);
+    CHECK(!session.inFlight().empty());
+    if (session.inFlight().empty()) return;
+    const auto& flight = session.inFlight().front();
+    const auto contacts = waterEntryContacts(
+        level,
+        flight.plan,
+        flight.legs,
+        flight.mechanicalDurationSeconds,
+        session.stepDurationSeconds());
+    CHECK(contacts.size() == 1);
+    if (contacts.empty()) return;
+    const float contactSeconds = contacts[0].triggerSeconds;
+    checkNear(
+        contactSeconds,
+        0.25f * 0.5f / (1.0f + config::sunkenMovableDepthBelowGround),
+        "block leading-edge water contact");
+    CHECK(contacts[0].heavy);
+    const auto impact = GameplayLoop::update(
+        level,
+        session,
+        presentation,
+        {},
+        contactSeconds - 0.01f + 0.001f,
+        true);
+    CHECK(countSound(impact, GameplaySound::WaterSplashHeavy) == 1);
+    const auto splash = std::ranges::find(
+        impact.sounds,
+        GameplaySound::WaterSplashHeavy,
+        &GameplaySoundEvent::sound);
+    CHECK(splash != impact.sounds.end());
+    if (splash != impact.sounds.end()) {
+        CHECK(splash->source.entity == contacts[0].target);
+        CHECK(splash->source.material == SoundMaterial::Water);
+        CHECK(
+            splash->source.position ==
+            contacts[0].position - Vec3({ 0.5f, 0.5f, 0.0f }));
+    }
+    RenderFrameData frame;
+    presentation.appendWaterRippleRenderData(frame);
+    CHECK(frame.waterRippleCount == 1);
+    if (frame.waterRippleCount == 1) {
+        CHECK(frame.waterRipples[0].position == contacts[0].position);
+        checkNear(
+            frame.waterRipples[0].ageSeconds,
+            0.001f,
+            "sound and ripple share impact time");
+    }
+    const auto after =
+        GameplayLoop::update(level, session, presentation, {}, 0.5f, true);
+    CHECK(countSound(after, GameplaySound::WaterSplashHeavy) == 0);
+    const auto undo = GameplayLoop::update(
+        level, session, presentation, { .undoPressed = true }, 0.01f, true);
+    CHECK(countSound(undo, GameplaySound::WaterSplashHeavy) == 0);
+}
+
+void testWaterDropLightHeavyAndStableIdentity()
+{
+    TEST("waterDropLightHeavyAndStableIdentity");
+    const Level level =
+        makeLevel({ { ".W.." }, { "C   " }, { "    " }, { "    " } });
+    ActionPlan action;
+    action.before.players.push_back({ .id = hero.id, .cell = { 1, 0, 3 } });
+    action.before.movables.push_back(
+        { .id = rock.id, .type = TileType::Rock, .cell = { 1, 0, 3 } });
+    action.after = action.before;
+    action.after.players[0].cell.z = 1;
+    action.after.players[0].dead = true;
+    action.after.players[0].drowned = true;
+    action.after.movables[0].cell.z = 1;
+    action.after.movables[0].fallen = true;
+    action.durationSeconds = 1.0f;
+    action.presentation.motions = {
+        { .target = hero,
+          .from = { 1, 0, 3 },
+          .to = { 1, 0, 0 },
+          .durationSeconds = 1 },
+        { .target = rock,
+          .from = { 1, 0, 3 },
+          .to = { 1, 0, 0 },
+          .durationSeconds = 1 },
+    };
+    const auto contacts = waterEntryContacts(level, action, {}, 1.0f);
+    CHECK(contacts.size() == 2);
+    if (contacts.size() != 2) return;
+    checkNear(
+        contacts[0].triggerSeconds,
+        (2.0f + config::waterDepthBelowGround) / 3.0f,
+        "drop meets actual water surface");
+    CHECK(!contacts[0].heavy && contacts[1].heavy);
+    CHECK(contacts[0].intensity < contacts[1].intensity);
+    const auto cues = sounds(level, action);
+    CHECK(
+        std::ranges::count(
+            cues, GameplaySound::WaterSplashLight, &GameplaySoundCue::sound) ==
+        1);
+    CHECK(
+        std::ranges::count(
+            cues, GameplaySound::WaterSplashHeavy, &GameplaySoundCue::sound) ==
+        1);
+    // An already submerged id reordered by an entity insertion is no new entry.
+    action.before = action.after;
+    action.after.movables.insert(
+        action.after.movables.begin(),
+        { .id = 42, .type = TileType::Rock, .cell = { 3, 0, 1 } });
+    CHECK(waterEntryContacts(level, action, {}, 1.0f).empty());
+    action.reversed = true;
+    CHECK(sounds(level, action).empty());
+}
+
+void testSkipsShareRippleTimeAndExcludeMouthsAndMountedLandings()
+{
+    TEST("skipsShareRippleTimeAndExcludeMouthsAndMountedLandings");
+    const Level level = makeLevel({ { ".WW." }, { "C   " }, { "    " } });
+    ActionPlan action;
+    action.before.movables.push_back(
+        { .id = rock.id, .type = TileType::RoundRock, .cell = { 1, 0, 1 } });
+    action.after = action.before;
+    action.presentation.motions = {
+        { .target = rock,
+          .from = { 1, 0, 1 },
+          .to = { 2, 0, 1 },
+          .startSeconds = 0.25f,
+          .durationSeconds = 0.5f,
+          .arcHeight = 0.2f },
+        // A portal mouth ends at the edge rather than a water-cell centre.
+        { .target = rock,
+          .from = { 1, 0, 1 },
+          .to = { 1.5f, 0, 1 },
+          .durationSeconds = 0.25f,
+          .arcHeight = 0.2f },
+        // A rock landing on a lily pad is one layer above exposed water.
+        { .target = rock,
+          .from = { 1, 0, 2 },
+          .to = { 2, 0, 2 },
+          .durationSeconds = 0.5f,
+          .arcHeight = 0.2f },
+    };
+    const auto contacts = waterSkipContacts(level, action);
+    CHECK(contacts.size() == 1);
+    if (contacts.empty()) return;
+    CHECK(contacts[0].skip);
+    checkNear(contacts[0].triggerSeconds, 0.75f, "skip lands at hop end");
+    const auto cues = sounds(level, action);
+    CHECK(cues.size() == 1 && cues[0].sound == GameplaySound::WaterSkip);
+    GameplayPresentation presentation;
+    presentation.scheduleRoundRockSkips(level, action, 0.8f);
+    RenderFrameData frame;
+    presentation.appendWaterRippleRenderData(frame);
+    CHECK(frame.waterRippleCount == 1);
+    if (frame.waterRippleCount == 1) {
+        CHECK(frame.waterRipples[0].position == contacts[0].position);
+        checkNear(
+            frame.waterRipples[0].ageSeconds,
+            0.05f,
+            "skip sound and ring time");
+    }
+    action.reversed = true;
+    CHECK(waterSkipContacts(level, action).empty());
+}
+
+void testWaterEntryIncludesEarlierPlatformLegTravel()
+{
+    TEST("waterEntryIncludesEarlierPlatformLegTravel");
+    const Level level =
+        makeLevel({ { ".W.." }, { "C   " }, { "    " }, { "    " } });
+    ActionPlan action;
+    action.before.movables.push_back(
+        { .id = rock.id, .type = TileType::Rock, .cell = { 0, 0, 1 } });
+    action.before.elevators.push_back({ .cell = { 3, 0, 0 } });
+    GameState first = action.before;
+    first.elevators[0].cell.z = 2;
+    action.after = first;
+    action.after.movables[0].cell.x = 1;
+    action.after.movables[0].fallen = true;
+    const std::vector<GameState> legs { first, action.after };
+    const float platformSeconds =
+        0.25f * config::elevatorSecondsPerLayerPerStep * 2.0f;
+    const float secondStart = 0.25f + platformSeconds;
+    action.presentation.motions.push_back({
+        .target = rock,
+        .from = { 0, 0, 1 },
+        .to = { 1, 0, 0 },
+        .startSeconds = secondStart,
+        .durationSeconds = 0.25f,
+    });
+    const auto ends = physicalActionLegEnds(level, action, legs, 0.5f, 0.25f);
+    CHECK(ends.size() == 2);
+    if (ends.size() == 2)
+        checkNear(
+            ends[1], 0.5f + platformSeconds, "platform travel shifts next leg");
+    const auto contacts = waterEntryContacts(level, action, legs, 0.5f);
+    CHECK(contacts.size() == 1);
+    if (!contacts.empty())
+        checkNear(
+            contacts[0].triggerSeconds,
+            secondStart + 0.0625f,
+            "water contact follows earlier platform travel");
+}
+
+void testLandingMaterialWeightAndSharedDustTiming()
+{
+    TEST("landingMaterialWeightAndSharedDustTiming");
+    const Level level =
+        makeLevel({ { "...." }, { "C   " }, { "    " }, { "    " } });
+    constexpr std::array cases {
+        std::pair { TileType::Rock, GameplaySound::StoneImpact },
+        std::pair { TileType::Crystal, GameplaySound::StoneImpact },
+        std::pair { TileType::RobotNorth, GameplaySound::MetalImpact },
+        std::pair { TileType::TurretNorth, GameplaySound::MetalImpact },
+        std::pair { TileType::MirrorNorthWest, GameplaySound::WoodImpact },
+        std::pair { TileType::LilyPad, GameplaySound::WoodImpact },
+        std::pair { TileType::Ice, GameplaySound::IceImpact },
+    };
+    GameplayPresentation presentation;
+    for (const auto [type, sound] : cases) {
+        const auto action = droppingObject(type);
+        const auto cues = sounds(level, action);
+        const auto dust = presentation.buildActionFeedbackCues(level, action);
+        CHECK(cues.size() == 1 && cues[0].sound == sound);
+        CHECK(dust.size() == 1 && dust[0].kind == GameplayFeedback::Landing);
+        if (cues.empty() || dust.empty()) continue;
+        checkNear(cues[0].triggerSeconds, 0.75f, "landing at exact track end");
+        CHECK(cues[0].triggerSeconds == dust[0].triggerSeconds);
+        CHECK(cues[0].source.intensity == dust[0].strength);
+        CHECK(cues[0].source.entity == rock);
+        CHECK(cues[0].source.position == Vec3({ 1, 0, 1 }));
+        if (type == TileType::Crystal)
+            CHECK(cues[0].source.material == SoundMaterial::Crystal);
+        if (type == TileType::Ice)
+            CHECK(cues[0].source.material == SoundMaterial::Ice);
+    }
+    ActionPlan action;
+    action.before.players.push_back({ .id = hero.id, .cell = { 1, 0, 3 } });
+    action.after = action.before;
+    action.after.players[0].cell.z = 1;
+    action.presentation.motions.push_back({
+        .target = hero,
+        .from = { 1, 0, 3 },
+        .to = { 1, 0, 1 },
+        .durationSeconds = 0.5f,
+    });
+    const auto cues = sounds(level, action);
+    CHECK(cues.size() == 1 && cues[0].sound == GameplaySound::HeroLanding);
+    if (!cues.empty()) CHECK(cues[0].source.intensity < 1.0f);
+}
+
+void testCarriedLadderAndVoidArrivalsDoNotImpactGround()
+{
+    TEST("carriedLadderAndVoidArrivalsDoNotImpactGround");
+    const Level level =
+        makeLevel({ { "...." }, { "C   " }, { "    " }, { "    " } });
+    auto action = droppingObject(TileType::Rock);
+    action.presentation.motions.push_back({
+        .target = { EntityKind::Elevator, 11 },
+        .from = { 1, 0, 2 },
+        .to = { 1, 0, 0 },
+        .startSeconds = 0.25f,
+        .durationSeconds = 0.5f,
+    });
+    CHECK(sounds(level, action).empty());
+    action.presentation.motions.back().from.x = 3;
+    action.presentation.motions.back().to.x = 3;
+    CHECK(sounds(level, action).size() == 1);
+    action.presentation.motions.resize(1);
+    action.presentation.motions[0].to.z = -1;
+    CHECK(sounds(level, action).empty());
+    const Level ladder =
+        makeLevel({ { "...." }, { "C L." }, { "    " }, { "    " } });
+    action = droppingObject(TileType::Rock);
+    action.presentation.motions[0].to = { 2, 0, 1 };
+    CHECK(sounds(ladder, action).empty());
+    action = droppingObject(TileType::Rock);
+    action.reversed = true;
+    CHECK(physicalFeedbackCues(level, action).empty());
+    CHECK(sounds(level, action).empty());
+}
+
+void testProductionLandingTimelineDeliversOnce()
+{
+    TEST("productionLandingTimelineDeliversOnce");
+    const Level level = makeLevel({ { "...." }, { ".   " }, { "C   " } });
+    GameplaySession session;
+    session.reset(level);
+    session.setStepDurationSeconds(0.25f);
+    GameplayPresentation presentation;
+    presentation.resetEntities(session.state());
+    const auto result = GameplayLoop::update(
+        level,
+        session,
+        presentation,
+        { .right = { .pressed = true } },
+        0.5f,
+        true);
+    CHECK(countSound(result, GameplaySound::HeroLanding) == 1);
+    const auto later =
+        GameplayLoop::update(level, session, presentation, {}, 0.5f, true);
+    CHECK(countSound(later, GameplaySound::HeroLanding) == 0);
+}
+
+void testTurretReactionWaitsForElevatorRiderArrival()
+{
+    TEST("turretReactionWaitsForElevatorRiderArrival");
+    const Level level = Level::loadFromDefinition(
+        {
+            .layers = { { "....=." },
+                        { "  CPQ." },
+                        { "     ." },
+                        { "     w" } },
+            .elevators = { { .cell = { 4, 0, 0 },
+                             .pressurePlates = { { 3, 0, 1 } },
+                             .levels = { 0, 2 } } },
+        },
+        "turret reaction after elevator arrival");
+    GameplaySession session;
+    session.reset(level);
+    session.setStepDurationSeconds(0.25f);
+    GameplayPresentation presentation;
+    presentation.resetEntities(session.state());
+    // Walking onto the plate takes one mechanical step. Its elevator then
+    // carries the other hero up two layers into the turret's line of sight.
+    const auto walking = GameplayLoop::update(
+        level,
+        session,
+        presentation,
+        { .right = { .pressed = true } },
+        0.25f,
+        true);
+    CHECK(countSound(walking, GameplaySound::TurretFire) == 0);
+    CHECK(walking.turretShots.empty());
+    CHECK(!session.inFlight().empty());
+    if (session.inFlight().empty()) return;
+    const auto& action = session.inFlight().front();
+    CHECK(!action.turretShots.empty());
+    CHECK(action.presentationLegEnds.size() == 1);
+    const float arrival =
+        0.25f + 0.25f * config::elevatorSecondsPerLayerPerStep * 2.0f;
+    if (!action.presentationLegEnds.empty())
+        checkNear(
+            action.presentationLegEnds[0],
+            arrival,
+            "turret readiness includes elevator travel");
+    const auto riding = GameplayLoop::update(
+        level, session, presentation, {}, arrival - 0.25f - 0.001f, true);
+    CHECK(countSound(riding, GameplaySound::TurretFire) == 0);
+    CHECK(riding.turretShots.empty());
+    const auto arrived =
+        GameplayLoop::update(level, session, presentation, {}, 0.002f, true);
+    CHECK(countSound(arrived, GameplaySound::TurretFire) == 1);
+    CHECK(arrived.turretShots.size() == 1);
+    if (!arrived.turretShots.empty())
+        checkNear(
+            arrived.turretShots[0].impactDelaySeconds,
+            0.0f,
+            "arrival reaction starts without a second wind-up");
+    const auto settled =
+        GameplayLoop::update(level, session, presentation, {}, 2.0f, true);
+    CHECK(countSound(settled, GameplaySound::TurretFire) == 0);
+    const auto undo = GameplayLoop::update(
+        level, session, presentation, { .undoPressed = true }, 2.0f, true);
+    CHECK(countSound(undo, GameplaySound::TurretFire) == 0);
+    CHECK(undo.turretShots.empty());
+}
+
+} // namespace
+
+int main()
+{
+    try {
+        testSplashSharesLeadingEdgeTimingAndDeliversOnce();
+        testWaterDropLightHeavyAndStableIdentity();
+        testSkipsShareRippleTimeAndExcludeMouthsAndMountedLandings();
+        testWaterEntryIncludesEarlierPlatformLegTravel();
+        testLandingMaterialWeightAndSharedDustTiming();
+        testCarriedLadderAndVoidArrivalsDoNotImpactGround();
+        testProductionLandingTimelineDeliversOnce();
+        testTurretReactionWaitsForElevatorRiderArrival();
+    } catch (const std::exception& error) {
+        std::cerr << "FAIL [" << currentTest << "]: " << error.what() << '\n';
+        return 1;
+    }
+    if (failures == 0) {
+        std::cout << "PhysicalAudioTests: " << checks << " checks passed\n";
+        return 0;
+    }
+    std::cerr << "PhysicalAudioTests: " << failures << " of " << checks
+              << " checks failed\n";
+    return 1;
+}

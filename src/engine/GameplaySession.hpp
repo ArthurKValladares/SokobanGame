@@ -268,6 +268,8 @@ public:
     void setActiveActionDuration(float durationSeconds);
     void setActionPresentation(
         std::size_t actionId, ActionPresentationTimeline presentation);
+    void setActionPresentationLegEnds(
+        std::size_t actionId, std::vector<float> legEnds);
     void setActionDuration(std::size_t actionId, float durationSeconds);
 
 private:

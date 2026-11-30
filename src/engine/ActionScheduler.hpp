@@ -66,6 +66,10 @@ public:
         // Per-leg mechanical times, including faster water skips. Transient
         // like legs; an empty list retains the uniform-step timing contract.
         std::vector<float> legDurationsSeconds;
+        // Visible leg ends include platform travel appended by presentation.
+        // Transient; mechanical reservations and persisted history use their
+        // existing clocks, while reaction effects wait for visible arrival.
+        std::vector<float> presentationLegEnds;
         // One-shot presentation events captured while the transient legs were
         // planned. They are consumed only by the live action admission path.
         std::vector<plans::TurretShotCue> turretShots;
@@ -96,6 +100,9 @@ public:
         // has committed and every group is closed, so nothing here is persisted
         // and the save format is untouched.
         std::size_t causalGroup = 0;
+        // Restart is presentation of a reset, not a replay of world outcomes.
+        // Transient: no save/history format field is introduced.
+        bool silentReset = false;
 
         // State after the last mechanical leg boundary this action crossed.
         // Deferred and not-yet-one-leg actions still report `plan.before`.

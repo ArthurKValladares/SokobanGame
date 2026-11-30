@@ -89,6 +89,15 @@ bool actionMovesPlatformRider(const GameplaySession::Action& action, EntityId ro
         changed.changesAny(platformRidersForScheduling(action.after, robot));
 }
 
+float turretPresentationBoundarySeconds(
+    const ActionScheduler::InFlight& action, std::size_t completedLegs)
+{
+    if (completedLegs == 0) return 0.0f;
+    return completedLegs <= action.presentationLegEnds.size()
+        ? action.presentationLegEnds[completedLegs - 1]
+        : action.legBoundarySeconds(completedLegs);
+}
+
 float turretShotTriggerSeconds(
     const ActionScheduler::InFlight& action,
     const plans::TurretShotCue& cue)
@@ -104,12 +113,12 @@ float turretShotTriggerSeconds(
     if (!anyEntityChangedCell(beforeLeg, afterLeg)) {
         // A stationary mutual volley is the action, rather than a reaction to
         // its movement, so it begins at the start of this leg.
-        return action.legBoundarySeconds(cue.legIndex);
+        return turretPresentationBoundarySeconds(action, cue.legIndex);
     }
 
     // Rule resolution observes the destination state, but presentation must
     // not reveal that reaction while the entity is still travelling there.
-    return action.legBoundarySeconds(cue.legIndex + 1);
+    return turretPresentationBoundarySeconds(action, cue.legIndex + 1);
 }
 
 // movementDirection, anyPlayerMoved and firstPlayerMovementDirection now live
@@ -1137,7 +1146,8 @@ GameplaySession::takeReadyTurretShots()
     // Only cue flags change here; the in-flight vector is never resized.
     for (const auto& current : scheduler_.inFlight()) {
         ActionScheduler::InFlight* action = scheduler_.find(current.id);
-        if (action == nullptr || action->elapsedSeconds < 0.0f) {
+        if (action == nullptr || action->plan.reversed || action->silentReset ||
+            action->elapsedSeconds < 0.0f) {
             continue;
         }
         for (plans::TurretShotCue& cue : action->turretShots) {
@@ -1151,7 +1161,8 @@ GameplaySession::takeReadyTurretShots()
             cue.emitted = true;
             // Stationary volleys retain the old wind-up to the end of their
             // leg. A reaction released at a movement boundary begins now.
-            const float legEndSeconds = action->legBoundarySeconds(cue.legIndex + 1);
+            const float legEndSeconds = turretPresentationBoundarySeconds(
+                *action, cue.legIndex + 1);
             ready.push_back({
                 .shot = cue.shot,
                 .impactDelaySeconds = std::max(
@@ -1181,11 +1192,13 @@ std::vector<GameplaySoundEvent> GameplaySession::takeReadySounds()
     std::vector<GameplaySoundEvent> ready;
     for (const auto& current : scheduler_.inFlight()) {
         auto* action = scheduler_.find(current.id);
-        if (action->plan.reversed || action->elapsedSeconds < 0.0f) {
+        if (action->plan.reversed || action->silentReset || action->elapsedSeconds < 0.0f) {
             continue;
         }
         for (auto& cue : action->soundCues) {
-            if (!cue.emitted && action->elapsedSeconds >= cue.triggerSeconds) {
+            // Contact times and action ends sum the same legs in different
+            // orders. Keep a sub-millisecond rounding error from losing a cue.
+            if (!cue.emitted && action->elapsedSeconds + 0.0005f >= cue.triggerSeconds) {
                 cue.emitted = true;
                 ready.push_back({ cue.sound, cue.source });
             }
@@ -1842,6 +1855,7 @@ GameplaySession::StartOutcome GameplaySession::tryStartRestart(
     }
     autoMotionPaused_ = false;
     // A restart begins a fresh attempt; the log describes that attempt only.
+    scheduler_.find(scheduler_.inFlight().front().id)->silentReset = true;
     robotPatrolPauses_.clear();
     robotPatrolActions_.clear();
     inputLog_.clear();
@@ -1920,6 +1934,14 @@ void GameplaySession::setActionPresentation(
             action->plan.presentation.durationSeconds;
         action->elapsedSeconds =
             std::min(action->elapsedSeconds, action->plan.durationSeconds);
+    }
+}
+
+void GameplaySession::setActionPresentationLegEnds(
+    std::size_t actionId, std::vector<float> legEnds)
+{
+    if (auto* action = scheduler_.find(actionId)) {
+        action->presentationLegEnds = std::move(legEnds);
     }
 }
 

@@ -154,10 +154,11 @@ void uninitializePool(OneShotPool& pool)
     }
 }
 
-void stopPool(OneShotPool& pool)
+void stopPool(OneShotPool& pool, bool worldOnly)
 {
     for (auto& voice : pool.voices) {
-        if (voice.activeVariation >= 0) {
+        if (voice.activeVariation >= 0 &&
+            (!worldOnly || !voice.source.survivesWorldChange)) {
             auto& sound = voice.sounds[static_cast<std::size_t>(voice.activeVariation)];
             ma_sound_stop(&sound);
             ma_sound_reset_start_time(&sound);
@@ -525,7 +526,7 @@ bool AudioSystem::loopRequestedForTest(std::string_view soundSetName) const
 
 void AudioSystem::setAtmosphericLevel(const Level& level)
 {
-    stopOneShots();
+    stopOneShots(true);
     for (const auto& set : engine_->oneShotSoundSets) {
         if (set.atmosphere) {
             setLoopingSound(set.name, false);
@@ -651,12 +652,17 @@ void AudioSystem::playFootstep(const SoundSource& source)
 
 void AudioSystem::stopOneShots()
 {
+    stopOneShots(false);
+}
+
+void AudioSystem::stopOneShots(bool worldOnly)
+{
     if (!engine_->engineInitialized) {
         return;
     }
-    stopPool(engine_->footstepPool);
+    stopPool(engine_->footstepPool, worldOnly);
     for (auto& set : engine_->oneShotSoundSets) {
-        stopPool(set.pool);
+        stopPool(set.pool, worldOnly);
     }
     static_cast<void>(cadence_.update(0.0f, false));
 }

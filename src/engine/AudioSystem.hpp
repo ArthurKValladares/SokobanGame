@@ -114,7 +114,7 @@ public:
     void update(float dt, bool playerWalking, bool pushingStone,
         bool minecartMoving = false, bool elevatorMoving = false,
         std::optional<Vec3> atmosphereListener = std::nullopt);
-    // Rebuild emitter positions and stop the previous world's atmosphere.
+    // Rebuild emitters, stop world effects, and retain marked reward tails.
     void setAtmosphericLevel(const Level& level);
 
     // Plays a decoded, non-looping variation from a manifest sound set. Delay
@@ -125,8 +125,8 @@ public:
     // Animation contact events and the cadence fallback share the bounded
     // footstep pool. Source metadata is retained for later mix policies.
     void playFootstep(const SoundSource& source = {});
-    // Cancels audible effects and delayed reservations after rewinds or a
-    // world replacement. Music and movement/atmosphere loops keep their fades.
+    // Cancels every effect and delayed reservation, including reward tails,
+    // after rewind/restart. Music and loops keep their separate fade paths.
     void stopOneShots();
     // One shared loop per set stays phase-continuous while any matching
     // platform moves, or for a family of atmospheric tiles. Gain multiplies
@@ -173,6 +173,7 @@ private:
         bool noDevice);
     void startStoneDrag();
     void stopStoneDrag();
+    void stopOneShots(bool worldOnly);
 
     std::unique_ptr<EngineHandle> engine_;
     std::filesystem::path audioRoot_;

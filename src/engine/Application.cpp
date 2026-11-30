@@ -2364,13 +2364,14 @@ void Application::advanceScreen()
             loadCurrentScreen();
             return;
         }
+        const bool campaignWasComplete = campaign_.allTargetsCompleted(playerProfile_);
         handlePuzzleCompleted(campaign_.completePuzzle(
-            playerProfile_, moveCount, &catalogOverworldLevel()));
+            playerProfile_, moveCount, &catalogOverworldLevel()), campaignWasComplete);
     });
 }
 
 void Application::handlePuzzleCompleted(
-    const CampaignSession::PuzzleCompleted& completed)
+    const CampaignSession::PuzzleCompleted& completed, bool campaignWasComplete)
 {
     auto& checkpoint = playerProfile_.overworldCheckpoint;
     if (!completed.nextPuzzle && overworldMap_ && checkpoint &&
@@ -2387,6 +2388,10 @@ void Application::handlePuzzleCompleted(
         (void)campaign_.startPuzzle(playerProfile_, *completed.nextPuzzle);
     }
     loadCurrentScreen();
+    if (completed.gameCompleted && !campaignWasComplete) {
+        audioSystem_->playOneShot(soundSetName(GameplaySound::CampaignComplete), 0.0f,
+            { .survivesWorldChange = true });
+    }
 }
 
 void Application::beginLevelTransition(

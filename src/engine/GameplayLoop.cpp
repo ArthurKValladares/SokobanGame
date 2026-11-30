@@ -1,5 +1,6 @@
 #include "engine/GameplayLoop.hpp"
 
+#include "engine/PhysicalAudio.hpp"
 #include "engine/Rules.hpp"
 
 #include <algorithm>
@@ -75,11 +76,15 @@ void startPresentation(
             actionId, presentation.reverseDuration(started->plan));
         started = session.findInFlight(actionId);
     }
-    session.setActionSoundCues(
-        actionId,
-        presentation.buildActionSoundCues(
+    session.setActionPresentationLegEnds(actionId, physicalActionLegEnds(
+        level, started->plan, started->legs,
+        started->mechanicalDurationSeconds, session.stepDurationSeconds()));
+    started = session.findInFlight(actionId);
+    session.setActionSoundCues(actionId, started->silentReset
+        ? std::vector<GameplaySoundCue> {}
+        : presentation.buildActionSoundCues(
             level, started->plan, started->legs, started->portalTransits,
-            started->mechanicalDurationSeconds, session.stepDurationSeconds()));
+            started->mechanicalDurationSeconds, session.stepDurationSeconds(), started->turretShots));
     started = session.findInFlight(actionId);
     session.setActionFeedbackCues(
         actionId, presentation.buildActionFeedbackCues(level, started->plan));
@@ -141,10 +146,16 @@ void startNewPresentations(
 
 void appendReadyTurretShots(
     GameplaySession& session,
-    std::vector<GameplayLoop::UpdateResult::TurretShotPresentation>& into)
+    std::vector<GameplayLoop::UpdateResult::TurretShotPresentation>& into,
+    std::vector<GameplaySoundEvent>& sounds)
 {
     for (GameplaySession::TurretShotEvent& event :
          session.takeReadyTurretShots()) {
+        const auto cell = event.shot.turretCell;
+        sounds.push_back({ .sound = GameplaySound::TurretFire,
+            .source = { .position = Vec3 { static_cast<float>(cell.x),
+                static_cast<float>(cell.y), static_cast<float>(cell.z) },
+                .entity = event.shot.turret, .material = SoundMaterial::Metal } });
         into.push_back({
             .shot = std::move(event.shot),
             .impactDelaySeconds = event.impactDelaySeconds,
@@ -206,6 +217,7 @@ GameplayLoop::UpdateResult GameplayLoop::update(
     bool playingDraft)
 {
     UpdateResult result;
+    bool previouslySolved = rules::isAtUnlockedEnd(level, session.state());
     // A restored checkpoint can already satisfy the current End layout.
     if (!playingDraft && !session.moving() && rules::isAtUnlockedEnd(level, session.state())) {
         result.screenSolved = true;
@@ -279,6 +291,12 @@ GameplayLoop::UpdateResult GameplayLoop::update(
                 result.witchSwapped = true;
                 result.witchSwapDestinations =
                     session.lastWitchSwapDestinations();
+                if (!result.witchSwapDestinations.empty()) {
+                    const auto cell = result.witchSwapDestinations.front();
+                    result.sounds.push_back({ .sound = GameplaySound::WitchSwap,
+                        .source = { .position = Vec3 { static_cast<float>(cell.x),
+                            static_cast<float>(cell.y), static_cast<float>(cell.z) } } });
+                }
             }
             startNewPresentations(
                 level,
@@ -286,7 +304,7 @@ GameplayLoop::UpdateResult GameplayLoop::update(
                 presentation,
                 presentedThrough);
         }
-        appendReadyTurretShots(session, result.turretShots);
+        appendReadyTurretShots(session, result.turretShots, result.sounds);
         appendReadySounds(session, result);
         appendReadyFeedback(level, session, presentation, result);
         const auto robotWake = session.timeToNextRobotPatrol();
@@ -308,7 +326,7 @@ GameplayLoop::UpdateResult GameplayLoop::update(
                 shot.impactDelaySeconds - step,
                 0.0f);
         }
-        appendReadyTurretShots(session, result.turretShots);
+        appendReadyTurretShots(session, result.turretShots, result.sounds);
         appendReadySounds(session, result);
         appendReadyFeedback(level, session, presentation, result);
         seekAllInFlight(session, presentation);
@@ -316,6 +334,11 @@ GameplayLoop::UpdateResult GameplayLoop::update(
             continue;
         }
 
+        const bool forwardCompletion = std::ranges::any_of(session.inFlight(),
+            [](const auto& action) {
+                return !action.plan.reversed && !action.silentReset &&
+                    action.elapsedSeconds >= action.plan.durationSeconds;
+            });
         session.completeActiveAction(&result.crystalPuffs);
         presentation.finishAction(session.state());
         // finishAction synchronizes structural changes and committed positions.
@@ -323,7 +346,13 @@ GameplayLoop::UpdateResult GameplayLoop::update(
         // flight, so restore their exact samples before this frame is rendered.
         // This is required even when the completion consumed all remaining time.
         seekAllInFlight(session, presentation);
-        if (rules::isAtUnlockedEnd(level, session.state())) {
+        const bool solvedNow = rules::isAtUnlockedEnd(level, session.state());
+        if (solvedNow && !previouslySolved && forwardCompletion) {
+            result.sounds.push_back({ .sound = GameplaySound::PuzzleComplete,
+                .source = { .survivesWorldChange = true } });
+        }
+        previouslySolved = solvedNow;
+        if (solvedNow) {
             if (playingDraft) {
                 result.draftSolved = true;
             } else {

@@ -90,7 +90,7 @@ bool horizontalContact(
     const GameplayPresentation::EntityVisual& visual,
     const MovingContact& contact)
 {
-    if (!contact.track || contact.action->plan.reversed || !visual.moving ||
+    if (!contact.track || contact.action->plan.reversed || contact.action->silentReset || !visual.moving ||
         contact.track->arcHeight > epsilon)
         return false;
     const Vec3 delta = contact.track->to - contact.track->from;

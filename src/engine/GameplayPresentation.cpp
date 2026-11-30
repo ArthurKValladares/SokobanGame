@@ -1,9 +1,12 @@
 #include "engine/GameplayPresentation.hpp"
 
 #include "engine/ActionFeedbackConfig.hpp"
+#include "engine/CombatAudio.hpp"
+#include "engine/HeroAudio.hpp"
 #include "engine/ElevatorVisuals.hpp"
 #include "engine/PresentationTransactionBuilder.hpp"
 #include "engine/ParticleConfig.hpp"
+#include "engine/PhysicalAudio.hpp"
 #include "engine/RockScratchConfig.hpp"
 #include "engine/RobotVisuals.hpp"
 #include "engine/render/AnimationConfig.hpp"
@@ -662,6 +665,30 @@ void GameplayPresentation::triggerTurretShot(
     });
 }
 
+std::vector<float> physicalActionLegEnds(
+    const Level& level,
+    const ActionPlan& action,
+    const std::vector<GameState>& legs,
+    float mechanicalDurationSeconds,
+    float activationStepSeconds)
+{
+    const std::size_t legCount = std::max<std::size_t>(legs.size(), 1);
+    const auto durations = plans::legDurations(
+        &level, action.before, legs, mechanicalDurationSeconds);
+    std::vector<float> ends;
+    ends.reserve(legCount);
+    float legStart = 0.0f;
+    for (std::size_t leg = 0; leg < legCount; ++leg) {
+        const GameState& before = leg == 0 ? action.before : legs[leg - 1];
+        const GameState& after = legs.empty() ? action.after : legs[leg];
+        const float stepSeconds = durations[leg];
+        legStart += stepSeconds + platformExtraSeconds(
+            platformMoves(before, after, stepSeconds, &level, activationStepSeconds));
+        ends.push_back(legStart);
+    }
+    return ends;
+}
+
 void GameplayPresentation::scheduleWaterEntries(
     const Level& level,
     const GameplaySession::Action& action,
@@ -674,105 +701,18 @@ void GameplayPresentation::scheduleWaterEntries(
         clearWaterRipples();
         return;
     }
-    const std::size_t legCount = std::max<std::size_t>(legs.size(), 1);
-    const auto durations = plans::legDurations(
-        &level, action.before, legs, mechanicalDurationSeconds);
-    float legStart = 0.0f;
-    for (std::size_t leg = 0; leg < legCount; ++leg) {
-        const GameState& before = leg == 0 ? action.before : legs[leg - 1];
-        const GameState& after = legs.empty() ? action.after : legs[leg];
-        const float stepSeconds = durations[leg];
-        const float legEnd = legStart + stepSeconds + platformExtraSeconds(
-            platformMoves(before, after, stepSeconds, &level, activationStepSeconds));
-        const auto schedule = [&](EntityTarget target, GridPosition3 cell) {
-            if (!tileTypeIsWater(level.supportingTileAt(cell).value_or(TileType::Air))) {
-                return;
-            }
-            const float elevation = static_cast<float>(cell.z) -
-                config::waterDepthBelowGround;
-            float contactSeconds = legEnd;
-            // Portals split one entity's motion into physical tracks. Locate
-            // the arrival track, then use the same axis order as grid motion:
-            // horizontal travel precedes downward travel through the surface.
-            for (const ActionMotionTrack& track : action.presentation.motions) {
-                if (track.target != target ||
-                    track.startSeconds + 0.0001f < legStart ||
-                    track.startSeconds > legEnd + 0.0001f ||
-                    track.startSeconds + track.durationSeconds > legEnd + 0.0001f ||
-                    std::abs(track.to.x - static_cast<float>(cell.x)) > 0.0001f ||
-                    std::abs(track.to.y - static_cast<float>(cell.y)) > 0.0001f ||
-                    track.to.z > elevation + 0.0001f) {
-                    continue;
-                }
-                const float distance = gridDistance(track.from, track.to);
-                const float horizontalDistance =
-                    std::abs(track.to.x - track.from.x) +
-                    std::abs(track.to.y - track.from.y);
-                const bool enteringAcrossSurface =
-                    target.kind == EntityKind::Movable &&
-                    horizontalDistance > 0.0001f &&
-                    track.from.z <= static_cast<float>(cell.z) + 0.0001f;
-                // A moving block starts disturbing the cell when its leading
-                // half enters the water. Waiting until it finishes sinking
-                // would fill an isolated water tile before any ring is drawn.
-                // Drops from above still wait to reach the surface elevation.
-                const float contactDistance = enteringAcrossSurface
-                    ? std::max(horizontalDistance - 0.5f, 0.0f)
-                    : horizontalDistance +
-                        std::max(track.from.z - elevation, 0.0f);
-                const float fraction = distance > 0.0001f
-                    ? std::clamp(contactDistance / distance, 0.0f, 1.0f)
-                    : 0.0f;
-                contactSeconds = track.startSeconds +
-                    track.durationSeconds * fraction;
-            }
-            if (waterRippleCount_ == waterRipples_.size()) {
-                // A fixed budget keeps effects bounded even on crowded boards.
-                // Retire the oldest admission when every slot is occupied.
-                std::move(waterRipples_.begin() + 1, waterRipples_.end(),
-                    waterRipples_.begin());
-                --waterRippleCount_;
-            }
-            waterRipples_[waterRippleCount_++] = {
-                .position = {
-                    static_cast<float>(cell.x) + 0.5f,
-                    static_cast<float>(cell.y) + 0.5f,
-                    elevation,
-                },
-                .ageSeconds = elapsedSeconds - contactSeconds,
-            };
+    for (const auto& contact : waterEntryContacts(
+             level, action, legs, mechanicalDurationSeconds, activationStepSeconds)) {
+        if (waterRippleCount_ == waterRipples_.size()) {
+            // Preserve the visual budget by retiring the oldest admission.
+            std::move(waterRipples_.begin() + 1, waterRipples_.end(),
+                waterRipples_.begin());
+            --waterRippleCount_;
+        }
+        waterRipples_[waterRippleCount_++] = {
+            .position = contact.position,
+            .ageSeconds = elapsedSeconds - contact.triggerSeconds,
         };
-        // Stable identities also cover mirror copies added by this action.
-        const auto entries = [&](const auto& from, const auto& to,
-                                 auto targetOf, auto submerged) {
-            for (std::size_t index = 0; index < to.size(); ++index) {
-                if (!submerged(to[index])) {
-                    continue;
-                }
-                const EntityTarget target = targetOf(to[index], index);
-                bool wasSubmerged = false;
-                if (index < from.size() && targetOf(from[index], index) == target) {
-                    wasSubmerged = submerged(from[index]);
-                } else {
-                    for (std::size_t prior = 0; prior < from.size(); ++prior) {
-                        if (targetOf(from[prior], prior) == target) {
-                            wasSubmerged = submerged(from[prior]);
-                            break;
-                        }
-                    }
-                }
-                if (!wasSubmerged) {
-                    schedule(target, to[index].cell);
-                }
-            }
-        };
-        entries(before.players, after.players, playerTarget,
-            [](const auto& player) { return player.drowned; });
-        entries(before.movables, after.movables, movableTarget,
-            [](const auto& movable) { return movable.fallen; });
-        entries(before.enemies, after.enemies, enemyTarget,
-            [](const auto& enemy) { return enemy.fallen; });
-        legStart = legEnd;
     }
 }
 
@@ -784,31 +724,14 @@ void GameplayPresentation::scheduleRoundRockSkips(
         clearWaterRipples();
         return;
     }
-    for (const auto& track : action.presentation.motions) {
-        if (track.arcHeight <= 0.0f || track.target.kind != EntityKind::Movable ||
-            track.durationSeconds <= 0.0f) continue;
-        const auto rock = std::ranges::find_if(action.before.movables,
-            [&](const auto& movable) {
-                const auto index = static_cast<std::size_t>(&movable - action.before.movables.data());
-                return movableTarget(movable, index) == track.target;
-            });
-        if (rock == action.before.movables.end() || !tileTypeIsSkippingStone(rock->type)) continue;
-        const GridPosition3 cell {
-            static_cast<int>(std::lround(track.to.x)),
-            static_cast<int>(std::lround(track.to.y)),
-            static_cast<int>(std::lround(track.to.z)),
-        };
-        // Portal mouths and mounted landings do not strike exposed water.
-        if (std::abs(track.to.x - static_cast<float>(cell.x)) > 0.001f ||
-            std::abs(track.to.y - static_cast<float>(cell.y)) > 0.001f ||
-            !tileTypeIsWater(level.supportingTileAt(cell).value_or(TileType::Air))) continue;
-        const float age = elapsedSeconds - track.startSeconds - track.durationSeconds;
+    for (const auto& contact : waterSkipContacts(level, action)) {
+        const float age = elapsedSeconds - contact.triggerSeconds;
         if (age >= config::waterImpactRippleLifetimeSeconds) continue;
         constexpr std::size_t pendingCapacity = 4096;
-        if (roundRockRipples_.size() == pendingCapacity) roundRockRipples_.erase(roundRockRipples_.begin());
+        if (roundRockRipples_.size() == pendingCapacity)
+            roundRockRipples_.erase(roundRockRipples_.begin());
         roundRockRipples_.push_back({
-            .position = { track.to.x + 0.5f, track.to.y + 0.5f,
-                static_cast<float>(cell.z) - config::waterDepthBelowGround },
+            .position = contact.position,
             .ageSeconds = age,
             .radiusScale = 0.35f,
             .intensity = 0.75f,
@@ -1440,9 +1363,12 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentation(
         platformSeconds += extra;
         legStart += stepDuration + extra;
     }
-    // The action's own duration is authoritative: rounding across legs must not
-    // shorten or stretch it. Only platform travel lengthens it.
-    timeline.durationSeconds = action.durationSeconds + platformSeconds;
+    // Mechanical leg boundaries still determine travel and platform offsets.
+    // A late attack or its dependent death can outlast that travel: retain
+    // the resolved animation ends so the action reaches their contact cues
+    // and finishes the poses it already scheduled.
+    timeline.durationSeconds = std::max(
+        timeline.durationSeconds, action.durationSeconds + platformSeconds);
     return timeline;
 }
 
@@ -2366,7 +2292,8 @@ std::vector<GameplaySoundCue> GameplayPresentation::buildActionSoundCues(
     const std::vector<GameState>& legs,
     const std::vector<plans::PlannedAction::PortalCue>& portals,
     float mechanicalDurationSeconds,
-    float activationStepSeconds) const
+    float activationStepSeconds,
+    std::span<const plans::TurretShotCue> shots) const
 {
     std::vector<GameplaySoundCue> cues;
     if (action.reversed) {
@@ -2519,6 +2446,12 @@ std::vector<GameplaySoundCue> GameplayPresentation::buildActionSoundCues(
             }
         }
     }
+    const auto legEnds = physicalActionLegEnds(
+        level, action, legs, mechanicalDurationSeconds, activationStepSeconds);
+    appendPhysicalSoundCues(cues, level, action, legs,
+        mechanicalDurationSeconds, activationStepSeconds);
+    appendCombatSoundCues(cues, level, action, animationCatalog_, shots, legEnds, legs);
+    appendHeroSoundCues(cues, level, action, legs);
     std::ranges::stable_sort(cues, {}, &GameplaySoundCue::triggerSeconds);
     return cues;
 }
@@ -2527,108 +2460,8 @@ std::vector<GameplayFeedbackCue> GameplayPresentation::buildActionFeedbackCues(
     const Level& level,
     const GameplaySession::Action& action) const
 {
-    std::vector<GameplayFeedbackCue> cues;
-    if (!config::actionFeedbackEnabled || action.reversed) {
-        return cues;
-    }
-    constexpr float epsilon = 0.0001f;
-    const auto& motions = action.presentation.motions;
-    // A rider's track is its platform's, moved over: the same times and the
-    // same travel. That is what tells being carried down from dropping.
-    const auto carried = [&](const ActionMotionTrack& track) {
-        return std::ranges::any_of(motions, [&](const ActionMotionTrack& carrier) {
-            return (carrier.target.kind == EntityKind::Elevator ||
-                    carrier.target.kind == EntityKind::Minecart) &&
-                std::abs(carrier.startSeconds - track.startSeconds) < epsilon &&
-                std::abs(carrier.durationSeconds - track.durationSeconds) < epsilon &&
-                length((carrier.to - carrier.from) - (track.to - track.from)) < epsilon;
-        });
-    };
-    const auto movableOf = [&](EntityTarget target) -> const GameState::Movable* {
-        for (std::size_t index = 0; index < action.before.movables.size(); ++index) {
-            if (movableTarget(action.before.movables[index], index) == target) {
-                return &action.before.movables[index];
-            }
-        }
-        return nullptr;
-    };
-    const auto onGround = [&](Vec3 position) {
-        const GridPosition3 cell {
-            static_cast<int>(std::lround(position.x)),
-            static_cast<int>(std::lround(position.y)),
-            static_cast<int>(std::lround(position.z)),
-        };
-        const auto support = level.supportingTileAt(cell);
-        return std::abs(position.z - std::round(position.z)) < epsilon &&
-            support && tileTypeIsGround(*support);
-    };
-    for (std::size_t index = 0; index < motions.size(); ++index) {
-        const ActionMotionTrack& track = motions[index];
-        if (track.durationSeconds <= epsilon ||
-            (track.target.kind != EntityKind::Player &&
-                track.target.kind != EntityKind::Movable &&
-                track.target.kind != EntityKind::Enemy)) {
-            continue;
-        }
-        const GameState::Movable* movable = track.target.kind == EntityKind::Movable
-            ? movableOf(track.target) : nullptr;
-        if (track.target.kind == EntityKind::Movable &&
-            (movable == nullptr || movable->dead)) {
-            continue;
-        }
-        const Vec3 travel = track.to - track.from;
-        const float along = std::abs(travel.x) + std::abs(travel.y);
-        const Vec2 heading = along > epsilon
-            ? Vec2 { travel.x / along, travel.y / along } : Vec2 {};
-
-        // A stone a hero shoves or drags grinds the ground it leaves. Only
-        // where it sets off: the scratches follow it the rest of the way.
-        const bool axisAligned =
-            (std::abs(travel.x) > epsilon) != (std::abs(travel.y) > epsilon);
-        const bool firstOfItsUnit = std::ranges::none_of(
-            motions.begin(), motions.begin() + static_cast<std::ptrdiff_t>(index),
-            [&](const ActionMotionTrack& earlier) {
-                return earlier.target == track.target;
-            });
-        if ((action.playerPushing || action.playerPulling) && movable != nullptr &&
-            tileTypeIsStone(movable->type) && !movable->fallen && axisAligned &&
-            travel.z <= epsilon && firstOfItsUnit && onGround(track.from)) {
-            cues.push_back({
-                .kind = GameplayFeedback::PushOff,
-                .position = { track.from.x + 0.5f, track.from.y + 0.5f, track.from.z },
-                .direction = heading,
-                .triggerSeconds = track.startSeconds,
-            });
-        }
-
-        // Motion runs along the ground and then down, so a track that ends
-        // lower than it began ends with the unit coming down. One that ends
-        // sunk in water or below the board came down on no ground, and a
-        // hero who ends on a ladder climbed down it.
-        const float drop = track.from.z - track.to.z;
-        const GridPosition3 arrival {
-            static_cast<int>(std::lround(track.to.x)),
-            static_cast<int>(std::lround(track.to.y)),
-            static_cast<int>(std::lround(track.to.z)),
-        };
-        const bool climbedDown = level.inBounds(arrival) &&
-            level.tileAt(static_cast<uint32_t>(arrival.x),
-                static_cast<uint32_t>(arrival.y),
-                static_cast<uint32_t>(arrival.z)) == TileType::Ladder;
-        if (drop > 0.5f && track.to.z > -epsilon && onGround(track.to) &&
-            !climbedDown && !carried(track)) {
-            const float weight = movable == nullptr ? 0.55f
-                : tileTypeIsStone(movable->type) ? 1.0f : 0.8f;
-            cues.push_back({
-                .kind = GameplayFeedback::Landing,
-                .position = { track.to.x + 0.5f, track.to.y + 0.5f, track.to.z },
-                .direction = heading,
-                .strength = weight * std::clamp(0.55f + 0.225f * drop, 0.0f, 1.0f),
-                .triggerSeconds = track.startSeconds + track.durationSeconds,
-            });
-        }
-    }
-    return cues;
+    return config::actionFeedbackEnabled ? physicalFeedbackCues(level, action)
+                                        : std::vector<GameplayFeedbackCue> {};
 }
 
 float GameplayPresentation::conveyorBeltScrollOffset(

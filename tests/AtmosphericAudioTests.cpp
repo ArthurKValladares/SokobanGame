@@ -354,6 +354,60 @@ void testFootstepPoolAndSuspendedMovement()
     CHECK(occupiedVoices(audio.voicesForTest("footsteps")) == 0);
 }
 
+void testRewardTailSurvivesWorldReplacement()
+{
+    TEST("rewardTailSurvivesWorldReplacement");
+    const ScopedTestDirectory temp("sokoban-audio-reward-tail");
+    writePlaybackFixture(temp.path() / "tone.wav");
+    const auto manifest = playbackManifest();
+    AudioSystem audio(temp.path(), manifest, audioTest::NoDevice {});
+    audio.setMasterVolume(1.0f);
+    const SoundSource worldSource { .position = Vec3 { 1.0f, 2.0f, 1.0f },
+        .entity = EntityTarget { EntityKind::Movable, 11 },
+        .material = SoundMaterial::Stone, .intensity = 0.5f };
+    const SoundSource rewardSource { .position = Vec3 { 3.0f, 4.0f, 1.0f },
+        .entity = EntityTarget { EntityKind::Player, 22 },
+        .material = SoundMaterial::Crystal, .intensity = 0.75f,
+        .survivesWorldChange = true };
+    audio.playOneShot("pulse", 0.0f, worldSource);
+    audio.playOneShot("pulse", 0.0f, rewardSource);
+    audio.playOneShot("pulse", 0.1f, worldSource);
+    audio.playOneShot("pulse", 0.1f, rewardSource);
+    audio.playFootstep(worldSource);
+    static_cast<void>(audio.renderFramesForTest(512));
+    const auto before = audio.voicesForTest("pulse");
+    CHECK(occupiedVoices(before) == 4);
+    CHECK(before[0].cursorFrame > 0 && before[1].cursorFrame > 0);
+    CHECK(before[2].cursorFrame == 0 && before[3].cursorFrame == 0);
+
+    audio.setAtmosphericLevel(Level::loadFromDefinition({
+        .layers = { { "." }, { "C" } },
+    }, "reward destination world"));
+    const auto after = audio.voicesForTest("pulse");
+    CHECK(!after[0].occupied && !after[2].occupied);
+    CHECK(occupiedVoices(after) == 2);
+    CHECK(occupiedVoices(audio.voicesForTest("footsteps")) == 0);
+    for (const auto index : { 1U, 3U }) {
+        CHECK(after[index].occupied);
+        CHECK(after[index].source == rewardSource);
+        CHECK(after[index].request == before[index].request);
+        CHECK(after[index].startFrame == before[index].startFrame);
+        CHECK(after[index].cursorFrame == before[index].cursorFrame);
+        CHECK(after[index].volume == before[index].volume);
+    }
+    CHECK(sampleEnergy(audio.renderFramesForTest(512)) > 0.0f);
+    const auto continued = audio.voicesForTest("pulse");
+    CHECK(continued[1].cursorFrame > after[1].cursorFrame);
+    CHECK(continued[3].cursorFrame == 0);
+    CHECK(continued[1].source == rewardSource && continued[3].source == rewardSource);
+
+    // Undo/restart cancellation still wins over the reward's transition flag,
+    // including a reward that is reserved but has not begun playing yet.
+    audio.stopOneShots();
+    CHECK(occupiedVoices(audio.voicesForTest("pulse")) == 0);
+    CHECK(sampleEnergy(audio.renderFramesForTest(9600)) == 0.0f);
+}
+
 } // namespace
 
 int main()
@@ -367,6 +421,7 @@ int main()
         testOneShotOverlapCapAndReuse();
         testDelayedReservationsAndLiveVolumes();
         testFootstepPoolAndSuspendedMovement();
+        testRewardTailSurvivesWorldReplacement();
     } catch (const std::exception& error) {
         std::cerr << "FAIL [" << currentTest << "]: " << error.what() << '\n';
         return 1;

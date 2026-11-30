@@ -1580,14 +1580,25 @@ files. Other required assets and sound path containment remain validated.
 
 Gameplay sounds include portal travel, gates opening/closing, minecart gate opening, rotator turns,
 pressure plate press/release, button pulses, lever toggles, and mirror activation.
+Combat adds turret flame bursts, enemy hit accents, hero death, void falls,
+enemy/turret destruction, and protected-hit responses. Landings distinguish
+heroes, stone/crystal, metal, wood and ice; splashes distinguish light and heavy
+units, and skipping stones sound at their water contacts. Water rings and sounds
+share the same contact calculation. Witch exchanges, crystal formation/release,
+wardrobe changes and Cleric gravity-protection changes have distinct cues.
 `minecart-travel` and `elevator-moving` loop only
 while their platforms visibly move, with short start/stop fades. One-shot
 mechanic cues are transient and do not replay from undo or saved history.
 They carry their source position, entity identity when applicable, material,
 and intensity through scheduling and playback. Each sound set has eight
 independent playback voices sharing decoded sample data; a full pool replaces
-its oldest request. Loop playback uses separate cursors. Undo, restart and
-world replacement cancel active and delayed one-shots.
+its oldest request. Loop playback uses separate cursors. Undo and restart cancel
+active and delayed one-shots. World replacement cancels world effects while
+allowing puzzle/campaign completion rewards to finish over the transition.
+Completion sounds play on a new forward solve, and the campaign reward plays
+when the last outstanding target is completed. Loading a solved checkpoint and
+reversing a solve do not replay rewards. Restart uses a transient silent-reset
+flag, so restoring the initial board does not imitate new gameplay outcomes.
 
 Footsteps follow the same rendered foot contacts as walking dust, independently
 of whether dust is enabled. A grounded movement cadence remains available while
@@ -1601,6 +1612,9 @@ volume controls, saved in the shared settings profile.
 The original WAV effects in `assets/custom/audio/` can be regenerated with
 `python tools/generate_mechanic_audio.py` (NumPy required); both movement loops
 use periodic synthesis for seamless playback.
+Combat, impact, spell and completion effects are generated separately with
+`python tools/generate_gameplay_audio.py`; `--check` verifies their deterministic
+PCM without writing files.
 
 Portals and conveyor belts also have atmospheric loops (`portal-ambience` and
 `conveyor-ambience`). They follow the controlled hero's animated position,

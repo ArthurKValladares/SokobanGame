@@ -1,0 +1,445 @@
+#include "TestAssetRoot.hpp"
+#include "TestHarness.hpp"
+
+#include "engine/ActionPlan.hpp"
+#include "engine/AnimationCatalog.hpp"
+#include "engine/AssetManifest.hpp"
+#include "engine/CombatAudio.hpp"
+#include "engine/GameplayLoop.hpp"
+#include "engine/GameplayPresentation.hpp"
+
+#include <algorithm>
+#include <array>
+#include <iostream>
+#include <optional>
+#include <vector>
+
+namespace {
+
+using namespace sokoban;
+
+AnimationCatalog productionCatalog()
+{
+    const auto manifest = AssetManifest::loadFromFile(testAssetRoot() / "manifest.json");
+    return AnimationCatalog::loadFromFile(testAssetRoot() / "animation_catalog.json", manifest);
+}
+
+std::size_t count(const std::vector<GameplaySoundCue>& cues, GameplaySound sound)
+{
+    return static_cast<std::size_t>(std::ranges::count(cues, sound, &GameplaySoundCue::sound));
+}
+
+const GameplaySoundCue* find(const std::vector<GameplaySoundCue>& cues, GameplaySound sound)
+{
+    const auto cue = std::ranges::find(cues, sound, &GameplaySoundCue::sound);
+    return cue == cues.end() ? nullptr : &*cue;
+}
+
+ActionPlan presentedStep(const Level& level, const AnimationCatalog* catalog)
+{
+    const auto before = rules::initialState(level);
+    auto planned = plans::planPlayerStep(level, before, MoveDirection::Right, {}, 0.25f);
+    CHECK(planned.has_value());
+    if (!planned) return {};
+    GameplayPresentation presentation;
+    presentation.setAnimationCatalog(catalog);
+    presentation.resetEntities(before);
+    auto& action = planned->action;
+    action.presentation = presentation.buildActionPresentation(
+        action, planned->legs, &level, &planned->portalTransits,
+        0.25f, planned->crystalChanges);
+    return action;
+}
+
+void testMeleeContactAndDeathFollowTheProductionCatalog()
+{
+    TEST("meleeContactAndDeathFollowTheProductionCatalog");
+    const auto level = Level::loadFromLayers({ { "...." }, { "C N " } }, "combat audio");
+    auto catalog = productionCatalog();
+    catalog.setGlobalSpeed(catalog.animation(AnimationUse::EnemyAttack), 2.0f);
+    catalog.setUseSpeed(AnimationUse::EnemyAttack, 1.5f);
+    const auto action = presentedStep(level, &catalog);
+    CHECK(!action.after.players.empty() && action.after.players[0].dead);
+    std::vector<GameplaySoundCue> cues;
+    appendCombatSoundCues(cues, level, action, &catalog);
+    CHECK(count(cues, GameplaySound::EnemyAttack) == 1);
+    CHECK(count(cues, GameplaySound::HeroDeath) == 1);
+    CHECK(count(cues, GameplaySound::TurretFire) == 0);
+    const float contact = catalog.eventSourceTime(AnimationUse::EnemyAttack, "attack-connected") /
+        catalog.effectiveSpeed(AnimationUse::EnemyAttack);
+    if (const auto* attack = find(cues, GameplaySound::EnemyAttack)) {
+        checkNear(attack->triggerSeconds, contact, "enemy contact follows authored marker and speed");
+        CHECK(attack->source.entity == EntityTarget({ EntityKind::Enemy, action.before.enemies[0].id }));
+        CHECK(attack->source.position == Vec3({ 2, 0, 1 }));
+    }
+    if (const auto* death = find(cues, GameplaySound::HeroDeath)) {
+        checkNear(death->triggerSeconds, contact, "death follows the resolved animation dependency");
+        CHECK(death->source.entity == EntityTarget({ EntityKind::Player, action.before.players[0].id }));
+    }
+}
+
+void testProtectedMeleeContactIsAnImpactInsteadOfDeath()
+{
+    TEST("protectedMeleeContactIsAnImpactInsteadOfDeath");
+    const auto level = Level::loadFromDefinition({
+        .layers = { { "...." }, { "C N " } }, .character = CharacterType::Cleric,
+    }, "protected combat audio");
+    const auto catalog = productionCatalog();
+    const auto action = presentedStep(level, &catalog);
+    CHECK(!action.after.players.empty() && !action.after.players[0].dead);
+    std::vector<GameplaySoundCue> cues;
+    appendCombatSoundCues(cues, level, action, &catalog);
+    CHECK(count(cues, GameplaySound::EnemyAttack) == 1);
+    CHECK(count(cues, GameplaySound::ProtectionHit) == 1);
+    CHECK(count(cues, GameplaySound::HeroDeath) == 0);
+    if (const auto* hit = find(cues, GameplaySound::ProtectionHit)) {
+        checkNear(hit->triggerSeconds,
+            catalog.eventSourceTime(AnimationUse::EnemyAttack, "attack-connected") /
+                catalog.effectiveSpeed(AnimationUse::EnemyAttack),
+            "protection reacts at contact");
+        CHECK(hit->source.position == Vec3({ 1, 0, 1 }));
+        CHECK(hit->source.entity == EntityTarget({ EntityKind::Player, action.before.players[0].id }));
+    }
+}
+
+void testVoidFallsStartAtTheLedgeAndWaterHasNoDuplicateDeath()
+{
+    TEST("voidFallsStartAtTheLedgeAndWaterHasNoDuplicateDeath");
+    const auto catalog = productionCatalog();
+    const auto voidLevel = Level::loadFromLayers({ { ". " }, { "C " } }, "void combat audio");
+    const auto action = presentedStep(voidLevel, &catalog);
+    CHECK(!action.after.players.empty() && action.after.players[0].dead);
+    std::vector<GameplaySoundCue> cues;
+    appendCombatSoundCues(cues, voidLevel, action, &catalog);
+    CHECK(count(cues, GameplaySound::VoidFall) == 1);
+    CHECK(count(cues, GameplaySound::HeroDeath) == 0);
+    if (const auto* fall = find(cues, GameplaySound::VoidFall)) {
+        checkNear(fall->triggerSeconds, 0.25f / 3.0f, "void cue begins when horizontal travel ends");
+        CHECK(fall->source.position == Vec3({ 1, 0, 1 }));
+        CHECK(fall->source.entity == EntityTarget({ EntityKind::Player, action.before.players[0].id }));
+    }
+    const auto waterLevel = Level::loadFromLayers({ { ".W" }, { "C " } }, "water combat audio");
+    const auto drowned = presentedStep(waterLevel, &catalog);
+    CHECK(!drowned.after.players.empty() && drowned.after.players[0].drowned);
+    cues.clear();
+    appendCombatSoundCues(cues, waterLevel, drowned, &catalog);
+    CHECK(cues.empty());
+}
+
+void testTurretVictimsUseTheirExactShotLegBoundary()
+{
+    TEST("turretVictimsUseTheirExactShotLegBoundary");
+    const auto level = Level::loadFromLayers({ { "...." }, { "C   " } }, "shot combat audio");
+    ActionPlan action;
+    action.durationSeconds = 1.5f;
+    action.before.players = { { .id = 10, .cell = { 1, 0, 1 } } };
+    action.before.enemies = { { .id = 20, .cell = { 2, 0, 1 } } };
+    action.before.movables = { { .id = 30, .type = TileType::TurretWest, .cell = { 3, 0, 1 } } };
+    action.after = action.before;
+    action.after.players[0].dead = true;
+    action.after.enemies[0].dead = true;
+    action.after.movables[0].dead = true;
+    // A generic death segment starts at zero; the shot's physical contact is
+    // authoritative for ranged kills and must override this default.
+    action.presentation.animations = { {
+        .target = { EntityKind::Player, 10 },
+        .segments = { { .use = AnimationUse::PlayerDeath, .durationSeconds = 1 } },
+    } };
+    const std::array<plans::TurretShotCue, 3> shots { {
+        { .shot = { .target = { EntityKind::Player, 10 }, .targetCell = { 1, 0, 1 } }, .legIndex = 1 },
+        { .shot = { .target = { EntityKind::Enemy, 20 }, .targetCell = { 2, 0, 1 } }, .legIndex = 1 },
+        { .shot = { .target = { EntityKind::Movable, 30 }, .targetCell = { 3, 0, 1 } }, .legIndex = 1 },
+    } };
+    const std::array legEnds { 0.25f, 0.75f };
+    std::vector<GameplaySoundCue> cues;
+    appendCombatSoundCues(cues, level, action, nullptr, shots, legEnds);
+    CHECK(count(cues, GameplaySound::HeroDeath) == 1);
+    CHECK(count(cues, GameplaySound::UnitDestroyed) == 2);
+    CHECK(count(cues, GameplaySound::TurretFire) == 0);
+    for (const auto& cue : cues) checkNear(cue.triggerSeconds, 0.75f, "ranged victim waits for impact");
+    const auto turret = std::ranges::find_if(cues, [](const auto& cue) {
+        return cue.source.entity == EntityTarget { EntityKind::Movable, 30 };
+    });
+    CHECK(turret != cues.end());
+    if (turret != cues.end()) CHECK(turret->source.material == SoundMaterial::Metal);
+}
+
+void testProtectedTurretContactsCoalesceWithoutAnIdleHum()
+{
+    TEST("protectedTurretContactsCoalesceWithoutAnIdleHum");
+    const auto level = Level::loadFromLayers({ { "...." }, { "C   " } }, "protected shot audio");
+    ActionPlan action;
+    action.before.players = { { .id = 10, .cell = { 1, 0, 1 }, .character = CharacterType::Cleric } };
+    action.after = action.before;
+    const std::array<plans::TurretShotCue, 2> shots { {
+        { .shot = { .target = { EntityKind::Player, 10 }, .targetCell = { 1, 0, 1 } } },
+        { .shot = { .target = { EntityKind::Player, 10 }, .targetCell = { 1, 0, 1 } } },
+    } };
+    const std::array legEnds { 0.6f };
+    std::vector<GameplaySoundCue> cues;
+    appendCombatSoundCues(cues, level, action, nullptr, shots, legEnds);
+    CHECK(count(cues, GameplaySound::ProtectionHit) == 1);
+    CHECK(count(cues, GameplaySound::HeroDeath) == 0);
+    if (const auto* hit = find(cues, GameplaySound::ProtectionHit)) {
+        checkNear(hit->triggerSeconds, 0.6f, "protected turret impact waits for beam arrival");
+        CHECK(hit->source.entity == EntityTarget({ EntityKind::Player, 10 }));
+    }
+    cues.clear();
+    appendCombatSoundCues(cues, level, action);
+    CHECK(cues.empty());
+}
+
+void testEarlierProtectedShotCannotBecomeTheLaterFatalImpact()
+{
+    TEST("earlierProtectedShotCannotBecomeTheLaterFatalImpact");
+    const auto level = Level::loadFromLayers({ { "...." }, { "C   " } }, "changing protection audio");
+    ActionPlan action;
+    action.before.players = { { .id = 10, .cell = { 1, 0, 1 }, .character = CharacterType::Cleric } };
+    action.before.enemies = { { .id = 20, .cell = { 2, 0, 1 } } };
+    GameState protectedLeg = action.before;
+    GameState fatalLeg = protectedLeg;
+    fatalLeg.players[0].character = CharacterType::Knight;
+    fatalLeg.players[0].dead = true;
+    action.after = fatalLeg;
+    action.durationSeconds = 1.0f;
+    action.presentation.animations = { {
+        .target = { EntityKind::Enemy, 20 },
+        .segments = { { .use = AnimationUse::EnemyAttack, .durationSeconds = 0.25f } },
+    } };
+    const std::array<plans::TurretShotCue, 2> shots { {
+        { .shot = { .target = { EntityKind::Player, 10 }, .targetCell = { 1, 0, 1 } } },
+        { .shot = { .target = { EntityKind::Player, 10 }, .targetCell = { 1, 0, 1 } }, .legIndex = 1 },
+    } };
+    const std::array legEnds { 0.25f, 0.75f };
+    const std::array legs { protectedLeg, fatalLeg };
+    std::vector<GameplaySoundCue> cues;
+    appendCombatSoundCues(cues, level, action, nullptr, shots, legEnds, legs);
+    CHECK(count(cues, GameplaySound::ProtectionHit) == 2);
+    CHECK(count(cues, GameplaySound::HeroDeath) == 1);
+    if (const auto* death = find(cues, GameplaySound::HeroDeath)) {
+        checkNear(death->triggerSeconds, 0.75f, "fatal cue uses the later unprotected shot");
+    }
+    const auto protectedMelee = std::ranges::find_if(cues, [](const auto& cue) {
+        return cue.sound == GameplaySound::ProtectionHit && cue.triggerSeconds == 0.0f;
+    });
+    CHECK(protectedMelee != cues.end());
+    const auto protectedShot = std::ranges::find_if(cues, [](const auto& cue) {
+        return cue.sound == GameplaySound::ProtectionHit && cue.triggerSeconds == 0.25f;
+    });
+    CHECK(protectedShot != cues.end());
+}
+
+void testCrushContactsAndStableIdsAvoidFalseRepeatedDeaths()
+{
+    TEST("crushContactsAndStableIdsAvoidFalseRepeatedDeaths");
+    const auto level = Level::loadFromLayers({ { "...." }, { "C   " } }, "crush audio");
+    ActionPlan action;
+    action.durationSeconds = 2.0f;
+    action.before.enemies = { { .id = 20, .cell = { 2, 0, 1 } },
+        { .id = 21, .cell = { 3, 0, 1 }, .dead = true } };
+    action.after.enemies = { action.before.enemies[1], action.before.enemies[0] };
+    action.after.enemies[1].dead = true;
+    action.presentation.motions = { {
+        .target = { EntityKind::Movable, 30 }, .from = { 2, 0, 2 }, .to = { 2, 0, 1 },
+        .startSeconds = 0.5f, .durationSeconds = 0.2f,
+    } };
+    std::vector<GameplaySoundCue> cues;
+    appendCombatSoundCues(cues, level, action);
+    CHECK(count(cues, GameplaySound::UnitDestroyed) == 1);
+    if (const auto* crush = find(cues, GameplaySound::UnitDestroyed)) {
+        checkNear(crush->triggerSeconds, 0.7f, "stationary victim is crushed at incoming contact");
+        CHECK(crush->source.entity == EntityTarget({ EntityKind::Enemy, 20 }));
+    }
+    appendCombatSoundCues(cues, level, action);
+    CHECK(count(cues, GameplaySound::UnitDestroyed) == 1);
+    action.before = action.after;
+    cues.clear();
+    appendCombatSoundCues(cues, level, action);
+    CHECK(cues.empty());
+}
+
+void testCrystallizationAndReverseNeverImitateCombatDeath()
+{
+    TEST("crystallizationAndReverseNeverImitateCombatDeath");
+    const auto level = Level::loadFromLayers({ { "...." }, { "C   " } }, "crystal audio");
+    ActionPlan action;
+    action.before.players = { { .id = 10, .cell = { 1, 0, 1 } } };
+    action.before.enemies = { { .id = 20, .cell = { 2, 0, 1 } } };
+    action.after = action.before;
+    action.after.players[0].dead = true;
+    action.after.enemies[0].dead = true;
+    action.after.movables = {
+        { .id = 10, .type = TileType::Crystal, .cell = { 1, 0, 1 },
+            .crystalOrigin = GameState::CrystalOrigin { .character = CharacterType::Knight } },
+        { .id = 20, .type = TileType::Crystal, .cell = { 2, 0, 1 },
+            .crystalOrigin = GameState::CrystalOrigin {} },
+    };
+    std::vector<GameplaySoundCue> cues;
+    appendCombatSoundCues(cues, level, action);
+    CHECK(cues.empty());
+    action.after.players.clear();
+    action.after.enemies.clear();
+    appendCombatSoundCues(cues, level, action);
+    CHECK(cues.empty());
+    action.after = action.before;
+    action.after.players[0].dead = true;
+    action.after.enemies[0].dead = true;
+    action.reversed = true;
+    cues.push_back({ .sound = GameplaySound::GateOpen });
+    const auto original = cues;
+    appendCombatSoundCues(cues, level, action);
+    CHECK(cues == original);
+}
+
+void testLaterAttackLegsRemainAudibleWhenTheAttackerEventuallyDies()
+{
+    TEST("laterAttackLegsRemainAudibleWhenTheAttackerEventuallyDies");
+    const auto level = Level::loadFromLayers({ { "...." }, { "C   " } }, "multi-leg combat audio");
+    ActionPlan action;
+    action.before.enemies = { { .id = 20, .cell = { 2, 0, 1 } } };
+    action.after = action.before;
+    action.after.enemies[0].dead = true;
+    action.durationSeconds = 2.0f;
+    action.presentation.animations = { {
+        .target = { EntityKind::Enemy, 20 },
+        .segments = {
+            { .use = AnimationUse::EnemyAttack, .durationSeconds = 0.5f },
+            { .use = AnimationUse::EnemyAttack, .startSeconds = 1.0f, .durationSeconds = 0.5f },
+        },
+    } };
+    std::vector<GameplaySoundCue> cues;
+    appendCombatSoundCues(cues, level, action);
+    CHECK(count(cues, GameplaySound::EnemyAttack) == 2);
+    CHECK(count(cues, GameplaySound::UnitDestroyed) == 1);
+}
+
+void testChainedTimelineRetainsLateAnimationEndsWithoutStretchingTravel()
+{
+    TEST("chainedTimelineRetainsLateAnimationEndsWithoutStretchingTravel");
+    const auto level = Level::loadFromLayers(
+        { { ".......", "......." }, { "CI  N #", "     K " } },
+        "late slide combat timeline");
+    const auto catalog = productionCatalog();
+    const auto before = rules::initialState(level);
+    const auto step = plans::planPlayerStep(level, before, MoveDirection::Right, {}, 0.1f);
+    CHECK(step.has_value());
+    if (!step) return;
+    // A normal shove starts the ice block's momentum. In the second slide
+    // leg it pushes the enemy beside the stationary Knight, causing a real
+    // late attack without treating an authored ice block as walkable floor.
+    auto slide = plans::planSlides(level, step->action.after,
+        plans::slidingEntities(step->action.after), {}, 0.1f);
+    CHECK(slide.has_value());
+    if (!slide) return;
+    CHECK(slide->legs.size() > 1);
+    CHECK(slide->action.after.players[1].dead);
+    CHECK(!slide->action.after.players[0].dead);
+    GameplayPresentation presentation;
+    presentation.setAnimationCatalog(&catalog);
+    presentation.resetEntities(slide->action.before);
+    const auto timeline = presentation.buildActionPresentation(
+        slide->action, slide->legs, &level, &slide->portalTransits, 0.1f);
+    float latestAnimationEnd = 0.0f;
+    std::optional<float> attackStart;
+    for (const auto& track : timeline.animations) {
+        for (const auto& segment : track.segments) {
+            latestAnimationEnd = std::max(
+                latestAnimationEnd, segment.startSeconds + segment.durationSeconds);
+            if (segment.use == AnimationUse::EnemyAttack) attackStart = segment.startSeconds;
+        }
+    }
+    CHECK(attackStart.has_value());
+    if (attackStart) checkNear(*attackStart, 0.1f, "late attack retains the second mechanical leg offset");
+    CHECK(latestAnimationEnd > slide->action.durationSeconds);
+    CHECK(timeline.durationSeconds >= latestAnimationEnd);
+    checkNear(slide->action.durationSeconds, 0.1f * static_cast<float>(slide->legs.size()),
+        "planning keeps one mechanical step per leg");
+    for (const auto& track : timeline.motions) {
+        CHECK(track.startSeconds + track.durationSeconds <= slide->action.durationSeconds + 0.0001f);
+    }
+}
+
+void testLateSlideCombatCuesReachTheLiveLoopBeforeCommit()
+{
+    TEST("lateSlideCombatCuesReachTheLiveLoopBeforeCommit");
+    const auto level = Level::loadFromLayers(
+        { { ".......", "......." }, { "CI  N #", "     K " } },
+        "late slide combat audio");
+    const auto catalog = productionCatalog();
+    GameplaySession session;
+    session.reset(level);
+    session.setStepDurationSeconds(0.1f);
+    GameplayPresentation presentation;
+    presentation.setAnimationCatalog(&catalog);
+    presentation.resetEntities(session.state());
+    (void)GameplayLoop::update(level, session, presentation,
+        { .right = { .pressed = true } }, 0.01f, true);
+    const auto slide = std::ranges::find_if(session.inFlight(), [](const auto& action) {
+        return action.legs.size() > 1 && rules::anyPlayerDead(action.plan.after);
+    });
+    CHECK(slide != session.inFlight().end());
+    if (slide == session.inFlight().end()) return;
+    const auto slideId = slide->id;
+    const auto mechanicalDuration = slide->mechanicalDurationSeconds;
+    const auto mechanicalLegs = slide->legDurationsSeconds;
+    const auto* attack = find(slide->soundCues, GameplaySound::EnemyAttack);
+    const auto* death = find(slide->soundCues, GameplaySound::HeroDeath);
+    CHECK(attack != nullptr);
+    CHECK(death != nullptr);
+    if (!attack || !death) return;
+    CHECK(attack->triggerSeconds > mechanicalDuration);
+    CHECK(death->triggerSeconds > mechanicalDuration);
+    CHECK(slide->plan.durationSeconds > death->triggerSeconds);
+
+    std::size_t attacks = 0;
+    std::size_t deaths = 0;
+    for (int frame = 0; frame < 600; ++frame) {
+        const auto result = GameplayLoop::update(level, session, presentation, {}, 0.01f, true);
+        const auto frameAttacks = std::ranges::count(
+            result.sounds, GameplaySound::EnemyAttack, &GameplaySoundEvent::sound);
+        const auto frameDeaths = std::ranges::count(
+            result.sounds, GameplaySound::HeroDeath, &GameplaySoundEvent::sound);
+        attacks += static_cast<std::size_t>(frameAttacks);
+        deaths += static_cast<std::size_t>(frameDeaths);
+        const auto* running = session.findInFlight(slideId);
+        if (frameAttacks || frameDeaths) {
+            // Reaching a contact cannot depend on the action surviving after
+            // commit: it is emitted while the resolved death pose still runs.
+            CHECK(running != nullptr);
+        }
+        if (running) {
+            checkNear(running->mechanicalDurationSeconds, mechanicalDuration,
+                "presentation tail does not move mechanical boundaries");
+            CHECK(running->legDurationsSeconds == mechanicalLegs);
+        }
+        if (!session.moving() && attacks != 0 && deaths != 0) break;
+    }
+    CHECK(attacks == 1);
+    CHECK(deaths == 1);
+    CHECK(!session.moving());
+    CHECK(!session.state().players[0].dead);
+    CHECK(session.state().players[1].dead);
+}
+
+} // namespace
+
+int main()
+{
+    testMeleeContactAndDeathFollowTheProductionCatalog();
+    testProtectedMeleeContactIsAnImpactInsteadOfDeath();
+    testVoidFallsStartAtTheLedgeAndWaterHasNoDuplicateDeath();
+    testTurretVictimsUseTheirExactShotLegBoundary();
+    testProtectedTurretContactsCoalesceWithoutAnIdleHum();
+    testEarlierProtectedShotCannotBecomeTheLaterFatalImpact();
+    testCrushContactsAndStableIdsAvoidFalseRepeatedDeaths();
+    testCrystallizationAndReverseNeverImitateCombatDeath();
+    testLaterAttackLegsRemainAudibleWhenTheAttackerEventuallyDies();
+    testChainedTimelineRetainsLateAnimationEndsWithoutStretchingTravel();
+    testLateSlideCombatCuesReachTheLiveLoopBeforeCommit();
+    if (failures != 0) {
+        std::cerr << failures << " combat audio checks failed\n";
+        return 1;
+    }
+    std::cout << "Combat audio: " << checks << " checks passed\n";
+    return 0;
+}

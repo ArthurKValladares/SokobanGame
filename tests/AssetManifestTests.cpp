@@ -13,10 +13,14 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
+#include <fstream>
 #include <iostream>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace {
 
@@ -493,6 +497,80 @@ void testDecorationMeshCanPreserveAuthoredScale()
         "decoration mesh loading retains authored dimensions");
 }
 
+void testRealGameplayAudio(const std::filesystem::path& root,
+    const sokoban::AssetManifest& manifest)
+{
+    struct RequiredCue {
+        const char* name;
+        std::size_t minimumVariations;
+    };
+    constexpr std::array required {
+        RequiredCue { "turret-fire", 2 }, RequiredCue { "enemy-attack", 2 },
+        RequiredCue { "hero-death", 1 }, RequiredCue { "void-fall", 1 },
+        RequiredCue { "unit-destroyed", 2 }, RequiredCue { "hero-landing", 2 },
+        RequiredCue { "stone-impact", 2 }, RequiredCue { "metal-impact", 2 },
+        RequiredCue { "wood-impact", 2 }, RequiredCue { "ice-impact", 2 },
+        RequiredCue { "water-splash-light", 2 }, RequiredCue { "water-splash-heavy", 2 },
+        RequiredCue { "water-skip", 2 }, RequiredCue { "witch-swap", 1 },
+        RequiredCue { "crystal-form", 2 }, RequiredCue { "crystal-release", 2 },
+        RequiredCue { "wardrobe-change", 1 }, RequiredCue { "protection-on", 1 },
+        RequiredCue { "protection-off", 1 }, RequiredCue { "protection-hit", 2 },
+        RequiredCue { "puzzle-complete", 1 }, RequiredCue { "campaign-complete", 1 },
+    };
+    for (const auto& cue : required) {
+        const auto& files = manifest.soundSet(cue.name);
+        CHECK_MESSAGE(files.size() >= cue.minimumVariations, cue.name);
+        CHECK(manifest.soundSetVolume(cue.name) > 0.0f);
+        CHECK(manifest.soundSetVolume(cue.name) <= 1.0f);
+        std::vector<unsigned char> previousVariation;
+        for (const auto& path : files) {
+            CHECK(path.starts_with("custom/audio/") && path.ends_with(".wav"));
+            CHECK(std::filesystem::is_regular_file(root / path));
+            std::ifstream stream(root / path, std::ios::binary);
+            const std::vector<unsigned char> data(
+                (std::istreambuf_iterator<char>(stream)), std::istreambuf_iterator<char>());
+            CHECK_MESSAGE(data.size() >= 46, path.c_str());
+            if (data.size() < 46) {
+                continue;
+            }
+            const auto u16 = [&](std::size_t offset) -> std::uint32_t {
+                return static_cast<std::uint32_t>(data[offset]) |
+                    (static_cast<std::uint32_t>(data[offset + 1]) << 8);
+            };
+            const auto u32 = [&](std::size_t offset) -> std::uint32_t {
+                return u16(offset) | (u16(offset + 2) << 16);
+            };
+            const auto tag = [&](std::size_t offset) {
+                return std::string(reinterpret_cast<const char*>(data.data() + offset), 4);
+            };
+            CHECK(tag(0) == "RIFF" && tag(8) == "WAVE");
+            CHECK(tag(12) == "fmt " && u32(16) == 16);
+            CHECK(u16(20) == 1 && u16(22) == 1); // PCM, mono.
+            CHECK(u32(24) == 44100 && u16(34) == 16);
+            CHECK(tag(36) == "data" && u32(40) + 44 == data.size());
+            CHECK((data.size() - 44) % 2 == 0);
+            const double seconds = static_cast<double>(data.size() - 44) / 88200.0;
+            CHECK(seconds >= 0.05 && seconds <= 5.0);
+            int peak = 0;
+            double squareSum = 0.0;
+            for (std::size_t offset = 44; offset + 1 < data.size(); offset += 2) {
+                const auto encoded = static_cast<int>(u16(offset));
+                const int sample = encoded >= 32768 ? encoded - 65536 : encoded;
+                peak = std::max(peak, std::abs(sample));
+                squareSum += static_cast<double>(sample) * sample;
+            }
+            CHECK(peak > 0 && peak < 32767);
+            const double rms = std::sqrt(squareSum / ((data.size() - 44) / 2)) / 32768.0;
+            CHECK(rms > 0.001 && rms < 0.5);
+            CHECK(u16(44) == 0 && u16(data.size() - 2) == 0);
+            if (!previousVariation.empty()) {
+                CHECK_MESSAGE(data != previousVariation, "gameplay sound variations contain different PCM");
+            }
+            previousVariation = data;
+        }
+    }
+}
+
 void testRealManifestFile()
 {
     const std::optional<std::filesystem::path> root = configuredTestAssetRoot();
@@ -593,6 +671,7 @@ void testRealManifestFile()
     CHECK_MESSAGE(manifest.soundSet("mirror-swap").size() == 1, "real manifest mirror swap");
     CHECK_MESSAGE(manifest.soundSet("mirror-swap")[0].ends_with("Woosh/woosh1.ogg"),
         "real manifest mirror swap uses woosh1");
+    testRealGameplayAudio(*root, manifest);
     // The material layers are sampled in world-tile UVs that leave 0..1, so
     // they must repeat; without it the ground is smeared edge texels.
     for (std::string_view name : {
