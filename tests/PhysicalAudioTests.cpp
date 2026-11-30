@@ -125,6 +125,7 @@ void testSplashSharesLeadingEdgeTimingAndDeliversOnce()
     CHECK(countSound(after, GameplaySound::WaterSplashHeavy) == 0);
     const auto undo = GameplayLoop::update(
         level, session, presentation, { .undoPressed = true }, 0.01f, true);
+    CHECK(undo.sounds.size() == 1 && undo.sounds.front().sound == GameplaySound::Undo);
     CHECK(countSound(undo, GameplaySound::WaterSplashHeavy) == 0);
 }
 
@@ -432,6 +433,7 @@ void testTurretReactionWaitsForElevatorRiderArrival()
     CHECK(countSound(settled, GameplaySound::TurretFire) == 0);
     const auto undo = GameplayLoop::update(
         level, session, presentation, { .undoPressed = true }, 2.0f, true);
+    CHECK(undo.sounds.size() == 1 && undo.sounds.front().sound == GameplaySound::Undo);
     CHECK(countSound(undo, GameplaySound::TurretFire) == 0);
     CHECK(undo.turretShots.empty());
 }

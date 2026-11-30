@@ -16,6 +16,11 @@ namespace {
 
 using namespace sokoban;
 
+bool onlySound(const GameplayLoop::UpdateResult& result, GameplaySound sound)
+{
+    return result.sounds.size() == 1 && result.sounds.front().sound == sound;
+}
+
 Level makeLevel(const std::vector<std::vector<std::string>>& layers)
 {
     std::vector<std::string> lines;
@@ -1009,8 +1014,9 @@ void testPortalIceFallFiresAtStationaryHeroAndUndoesTogether()
     CHECK(session.state().players[0].dead);
     CHECK(!session.moving());
     CHECK(session.undoCount() == 1);
-    static_cast<void>(GameplayLoop::update(
-        level, session, presentation, { .undoPressed = true }, 0.01f, false));
+    const auto rewind = GameplayLoop::update(
+        level, session, presentation, { .undoPressed = true }, 0.01f, false);
+    CHECK(onlySound(rewind, GameplaySound::Undo));
     for (int frame = 0; frame < 150; ++frame) {
         const auto result = GameplayLoop::update(
             level, session, presentation, {}, 0.01f, false);
@@ -1193,7 +1199,7 @@ void testPressurePlateSoundsAreEdgesAndUndoIsSilent()
     }
     const auto undone = GameplayLoop::update(level, session, presentation,
         { .undoPressed = true }, 0.4f, false);
-    CHECK(undone.sounds.empty());
+    CHECK(onlySound(undone, GameplaySound::Undo));
     CHECK(session.state().players[0].cell == GridPosition3({ 1, 0, 1 }));
 }
 
@@ -1320,7 +1326,7 @@ void testGateSoundsFollowOpenState()
         CHECK(GameplayLoop::update(level, session, presentation, {}, 0.2f, false).sounds.empty());
         const auto undone = GameplayLoop::update(level, session, presentation,
             { .undoPressed = true }, 0.4f, false);
-        CHECK(undone.sounds.empty());
+        CHECK(onlySound(undone, GameplaySound::Undo));
         CHECK(rules::isGateOpen(level, session.state(), level.gates()[0]) != startOpen);
     }
 }
@@ -1486,7 +1492,7 @@ void testButtonMinecartAnimatesRiderRepeatedPulsesAndUndo()
     CHECK(session.playerMoveCount() == 0);
 
     const auto undone = update({ .undoPressed = true }, 0.06f);
-    CHECK(undone.sounds.empty());
+    CHECK(onlySound(undone, GameplaySound::Undo));
     CHECK(presentation.minecarts()[0].moving);
     CHECK(presentation.minecarts()[0].renderPosition.x > 2.0f);
     CHECK(presentation.minecarts()[0].renderPosition.x < 3.0f);

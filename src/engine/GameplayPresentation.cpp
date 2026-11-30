@@ -3,6 +3,7 @@
 #include "engine/ActionFeedbackConfig.hpp"
 #include "engine/CombatAudio.hpp"
 #include "engine/HeroAudio.hpp"
+#include "engine/MechanismAudio.hpp"
 #include "engine/ElevatorVisuals.hpp"
 #include "engine/PresentationTransactionBuilder.hpp"
 #include "engine/ParticleConfig.hpp"
@@ -1045,6 +1046,7 @@ std::vector<GameplayFeedbackCue> GameplayPresentation::startDueStepBumps(
                 .position = { at.x + 0.5f + heading.x * 0.5f,
                     at.y + 0.5f + heading.y * 0.5f, at.z },
                 .direction = heading,
+                .entity = players_[index].motion.target,
             });
         }
     }
@@ -2362,19 +2364,6 @@ std::vector<GameplaySoundCue> GameplayPresentation::buildActionSoundCues(
                 });
             }
         }
-        // A toggle has one mechanical click in either direction. Reuse the
-        // existing control press sound without pressure-plate edge sounds.
-        for (const auto source : level.pressurePlates()) {
-            if (tileTypeIsLever(level.plateAt(source).value_or(TileType::Air)) &&
-                rules::isPressurePlateActive(level, before, source) !=
-                    rules::isPressurePlateActive(level, after, source)) {
-                cues.push_back({
-                    .sound = GameplaySound::ButtonPress,
-                    .triggerSeconds = legStart,
-                    .source = { .position = toVec3(source), .material = SoundMaterial::Metal },
-                });
-            }
-        }
         for (const auto& rotator : level.rotators()) {
             if (!rules::isRotatorEngaged(level, engagementBefore, rotator) &&
                 rules::isRotatorEngaged(level, settled, rotator) &&
@@ -2452,6 +2441,8 @@ std::vector<GameplaySoundCue> GameplayPresentation::buildActionSoundCues(
         mechanicalDurationSeconds, activationStepSeconds);
     appendCombatSoundCues(cues, level, action, animationCatalog_, shots, legEnds, legs);
     appendHeroSoundCues(cues, level, action, legs);
+    appendMechanismSoundCues(cues, level, action, legs,
+        mechanicalDurationSeconds, activationStepSeconds);
     std::ranges::stable_sort(cues, {}, &GameplaySoundCue::triggerSeconds);
     return cues;
 }

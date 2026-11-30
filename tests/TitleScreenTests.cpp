@@ -286,15 +286,65 @@ void testMainTitlePointerActivation()
         return result;
     };
     CHECK(!frame({ .position = makeButton, .down = true, .pressedAt = makeButton }));
+    CHECK(title.takeSounds().empty());
     CHECK(title.selectedRow() == 1);
     CHECK(!frame({ .position = outside, .releasedAt = outside }));
+    CHECK(title.takeSounds().empty());
     CHECK(isAction<title::OpenMaker>(frame({}, { .confirm = true })));
+    CHECK(title.takeSounds() == std::vector<UiSound> { UiSound::Confirm });
     CHECK(isAction<title::OpenMaker>(frame({
         .position = makeButton, .pressedAt = makeButton, .releasedAt = makeButton,
     })));
+    CHECK(title.takeSounds() == std::vector<UiSound> { UiSound::Confirm });
     CHECK(isAction<title::OpenOptions>(frame({
         .position = outside, .pressedAt = optionsButton, .releasedAt = optionsButton,
     })));
+    CHECK(title.takeSounds() == std::vector<UiSound> { UiSound::Confirm });
+}
+
+void testTitleSoundsFollowAcceptedSemanticActions()
+{
+    TEST("titleSoundsFollowAcceptedSemanticActions");
+    using namespace sokoban;
+    const auto font = FontAtlas::load(fontPath);
+    UiContext ui(font);
+    TitleScreen title;
+    title.setSaveSlots({ { .state = SaveSlotState::Ready },
+        { .state = SaveSlotState::Corrupt }, {} }, 0);
+    title.open();
+    const auto draw = [&](TitleScreenInput input = {}) {
+        ui.beginFrame({ 1280, 720 }, {}, false, false);
+        const auto action = title.draw(ui, { 1280, 720 }, input);
+        ui.endFrame();
+        return action;
+    };
+    CHECK(!draw());
+    CHECK(title.takeSounds().empty());
+    CHECK(!draw({ .down = true }));
+    CHECK(title.takeSounds() == std::vector<UiSound> { UiSound::Navigate });
+    CHECK(!draw({ .confirm = true }));
+    CHECK(title.page() == TitleScreen::Page::SaveSlots);
+    CHECK(title.takeSounds() == std::vector<UiSound> { UiSound::Confirm });
+    CHECK(!draw({ .down = true }));
+    CHECK(title.takeSounds() == std::vector<UiSound> { UiSound::Navigate });
+    CHECK(!draw({ .confirm = true })); // Corrupt slot cannot load.
+    CHECK(title.takeSounds().empty());
+    CHECK(!draw({ .right = true }));
+    CHECK(title.takeSounds() == std::vector<UiSound> { UiSound::Navigate });
+    CHECK(!draw({ .confirm = true }));
+    CHECK(title.page() == TitleScreen::Page::SlotDeleteConfirmation);
+    CHECK(title.takeSounds() == std::vector<UiSound> { UiSound::Confirm });
+    title.back();
+    CHECK(title.takeSounds() == std::vector<UiSound> { UiSound::Back });
+    title.setSaveSlotError("Could not delete this slot");
+    CHECK(title.takeSounds() == std::vector<UiSound> { UiSound::Error });
+    title.setSaveSlotError("Could not delete this slot");
+    CHECK(!draw());
+    CHECK(title.takeSounds().empty());
+    title.back();
+    CHECK(title.takeSounds() == std::vector<UiSound> { UiSound::Back });
+    title.back();
+    CHECK(title.takeSounds().empty());
 }
 
 void testOptionsTitleExitRow()
@@ -342,6 +392,7 @@ int main()
 {
     testTitleNavigationAndResults();
     testMainTitlePointerActivation();
+    testTitleSoundsFollowAcceptedSemanticActions();
     testSaveSlotsPage();
     testDamagedSaveSlotBehavior();
     testOptionsTitleExitRow();

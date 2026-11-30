@@ -1234,6 +1234,7 @@ void Application::drawLecternDialog(
                 ? BindingDeviceClass::Gamepad : BindingDeviceClass::Keyboard,
             .gamepad = input_.activeGamepadPresentation(),
         });
+        playUiSounds(dialog.takeSounds());
     }
 }
 
@@ -1396,6 +1397,13 @@ bool Application::drawUiFrame(
     tools_->animationPreviewDebugUi.update(dt, renderer_);
 #endif
     ui_.endFrame();
+    auto uiSounds = titleScreen_.takeSounds();
+    const auto appendUiSounds = [&](const auto& sounds) {
+        uiSounds.insert(uiSounds.end(), sounds.begin(), sounds.end());
+    };
+    appendUiSounds(optionsMenu_.takeSounds());
+    appendUiSounds(maker_.takeSounds());
+    playUiSounds(uiSounds);
     if (!startupReported_) {
         const auto elapsedUs = [](auto start, auto end) {
             return std::chrono::duration_cast<std::chrono::microseconds>(
@@ -1879,6 +1887,7 @@ void Application::updateMakerPlaytest(float dt, const InputRouter::Frame& input)
     const auto result = GameplayLoop::update(
         board.level, session, presentation, input.gameplay, dt, true);
     if (reading && (input.gameplay.interactPressed || input.gameplay.dismissPressed)) {
+        playGameplaySounds(result.sounds);
         audioSystem_->update(dt, false, false);
         return;
     }
@@ -1909,6 +1918,9 @@ void Application::update(
     if (maker_.playing()) {
         updateMakerPlaytest(dt, input);
         return;
+    }
+    if (titleScreen_.isOpen() || maker_.isOpen()) {
+        audioSystem_->playMusicForLevel(0);
     }
 #if !SOKOBAN_ENABLE_DEBUG_UI
     (void)previousRenderFrame;
@@ -2039,6 +2051,7 @@ void Application::update(
         dt,
         editorDraftPlaying);
     if (dismissingLectern) {
+        playGameplaySounds(gameplayResult.sounds);
         audioSystem_->update(dt, false, false);
         return;
     }
@@ -2071,6 +2084,9 @@ void Application::update(
                 if (firstVisit && !gameplaySession_.state().players.empty()) {
                     const GridPosition3 entry =
                         gameplaySession_.state().players.front().cell;
+                    audioSystem_->playOneShot(soundSetName(GameplaySound::WorldDiscover), 0.0f,
+                        { .position = Vec3 { static_cast<float>(entry.x),
+                            static_cast<float>(entry.y), static_cast<float>(entry.z) } });
                     overworldFogReveal_ = OverworldFogReveal {
                         .screen = *playerScreen,
                         .origin = {
@@ -2113,9 +2129,6 @@ void Application::update(
     }
 
     updateGameplayAudio(dt, level_, gameplaySession_, presentation_);
-    audioSystem_->playMusicForLevel(
-        campaign_.inOverworld() ? 0 : campaign_.currentLevel(),
-        gameplaySession_.activeHeroCharacter());
 }
 
 void Application::presentGameplayEffects(const Level& level, const GameplaySession& session,
@@ -2168,7 +2181,6 @@ void Application::presentGameplayEffects(const Level& level, const GameplaySessi
     }
     if (input.undoPressed || input.undoDown || input.restartPressed) {
         turretFlames.reset();
-        audioSystem_->stopOneShots();
     }
     turretFlames.update(level, session.state(), session.readingLectern() ? 0.0f : dt,
         &presentation);
@@ -2179,8 +2191,29 @@ void Application::presentGameplayEffects(const Level& level, const GameplaySessi
             shot.shot.turret.id,
             shot.shot.direction);
     }
-    for (const auto& event : result.sounds) {
+    playGameplaySounds(result.sounds);
+}
+
+void Application::playGameplaySounds(std::span<const GameplaySoundEvent> events)
+{
+    if (std::ranges::any_of(events, [](const auto& event) {
+            return event.sound == GameplaySound::Undo || event.sound == GameplaySound::Restart;
+        })) {
+        audioSystem_->stopOneShots();
+    }
+    for (const auto& event : events) {
         audioSystem_->playOneShot(soundSetName(event.sound), 0.0f, event.source);
+    }
+}
+
+void Application::playUiSounds(std::span<const UiSound> sounds)
+{
+    std::array<bool, 256> played {};
+    for (const auto sound : sounds) {
+        const auto index = static_cast<std::size_t>(sound);
+        if (played[index]) continue;
+        played[index] = true;
+        audioSystem_->playOneShot(uiSoundSetName(sound));
     }
 }
 
@@ -2201,15 +2234,16 @@ void Application::updateGameplayAudio(float dt, const Level& level, const Gamepl
             assetManifest_.characterModel(player.character.value_or(level.character())),
             animationCatalog_.animation(hero->animationUse));
     }
-    const bool minecartMoving = std::ranges::any_of(
-        presentation.minecarts(), [](const auto& cart) { return cart.moving; });
-    const bool elevatorMoving = std::ranges::any_of(
-        presentation.elevators(), [](const auto& elevator) { return elevator.moving; });
+    const auto movementLoops = footstepAudioActive_
+        ? movementLoopState(level, presentation, session.inFlight()) : MovementLoopState {};
     audioSystem_->update(dt, fallbackWalking && footstepAudioActive_,
         footstepAudioActive_ && stonesScrapingGround(level, presentation, session.inFlight()),
-        minecartMoving && footstepAudioActive_, elevatorMoving && footstepAudioActive_,
+        movementLoops.minecartTravel, movementLoops.elevatorTravel,
         AtmosphericAudio::listenerPosition(session.state(), presentation,
-            session.activeHeroController()));
+            session.activeHeroController()), movementLoops);
+    audioSystem_->playMusicForLevel(
+        maker_.playing() || campaign_.inOverworld() ? 0 : campaign_.currentLevel(),
+        session.activeHeroCharacter());
 }
 
 void Application::loadCurrentScreen()
@@ -2367,7 +2401,7 @@ void Application::advanceScreen()
         const bool campaignWasComplete = campaign_.allTargetsCompleted(playerProfile_);
         handlePuzzleCompleted(campaign_.completePuzzle(
             playerProfile_, moveCount, &catalogOverworldLevel()), campaignWasComplete);
-    });
+    }, GameplaySound::WorldReturn);
 }
 
 void Application::handlePuzzleCompleted(
@@ -2395,12 +2429,16 @@ void Application::handlePuzzleCompleted(
 }
 
 void Application::beginLevelTransition(
-    std::function<void()> midpointAction)
+    std::function<void()> midpointAction, std::optional<GameplaySound> sound)
 {
     if (!midpointAction || !levelTransition_.start()) {
         return;
     }
     levelTransitionMidpointAction_ = std::move(midpointAction);
+    if (sound) {
+        audioSystem_->playOneShot(soundSetName(*sound), 0.0f,
+            { .survivesWorldChange = true });
+    }
     screenPreviewActive_ = false;
 }
 
@@ -2468,7 +2506,7 @@ bool Application::tryEnterSelector()
         refreshLevelCatalogIfNeeded();
         (void)campaign_.startPuzzle(playerProfile_, target);
         loadCurrentScreen();
-    });
+    }, GameplaySound::WorldEnter);
     return true;
 }
 
@@ -2705,6 +2743,7 @@ void Application::openTitleScreen()
 {
     titleScreen_.setSaveSlots(saveSlotInfos(), saveSlots_.activeSlot());
     titleScreen_.open();
+    audioSystem_->playMusicForLevel(0);
 }
 
 std::vector<SaveSlotInfo> Application::saveSlotInfos() const

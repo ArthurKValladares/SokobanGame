@@ -522,6 +522,20 @@ bool AudioSystem::loopRequestedForTest(std::string_view soundSetName) const
         &EngineHandle::OneShotSoundSet::name);
     return found != engine_->oneShotSoundSets.end() && found->loopRequested;
 }
+
+int AudioSystem::activeMusicForTest() const
+{
+    return engine_->activeMusic;
+}
+
+std::uint64_t AudioSystem::musicCursorForTest() const
+{
+    if (!engine_->engineInitialized || engine_->activeMusic < 0) return 0;
+    ma_uint64 cursor = 0;
+    (void)ma_sound_get_cursor_in_pcm_frames(
+        &engine_->musicSounds[static_cast<std::size_t>(engine_->activeMusic)], &cursor);
+    return cursor;
+}
 #endif
 
 void AudioSystem::setAtmosphericLevel(const Level& level)
@@ -536,13 +550,17 @@ void AudioSystem::setAtmosphericLevel(const Level& level)
 }
 
 void AudioSystem::update(float dt, bool playerWalking, bool pushingStone,
-    bool minecartMoving, bool elevatorMoving, std::optional<Vec3> atmosphereListener)
+    bool minecartMoving, bool elevatorMoving, std::optional<Vec3> atmosphereListener,
+    MovementLoopState movementLoops)
 {
     const bool advancing = dt > 0.0f && std::isfinite(dt);
     playerWalking = playerWalking && advancing;
     pushingStone = pushingStone && advancing;
     setLoopingSound("minecart-travel", minecartMoving && advancing);
     setLoopingSound("elevator-moving", elevatorMoving && advancing);
+    setLoopingSound("robot-travel", movementLoops.robotTravel && advancing);
+    setLoopingSound("ice-slide", movementLoops.iceSlide && advancing);
+    setLoopingSound("lily-drift", movementLoops.lilyDrift && advancing);
     for (const auto& set : engine_->oneShotSoundSets) {
         if (!set.atmosphere) {
             continue;
@@ -728,6 +746,21 @@ void AudioSystem::playMusicForLevel(int level, std::optional<CharacterType> acti
         // Loading already reports missing/undecodable files once. A broken
         // character track keeps the level music rather than muting it.
         target = loadedIndex(manifest_->musicTrackFor(level));
+    }
+    if (target < 0) {
+        // Newly authored levels and unreadable tracks retain a general
+        // soundtrack. Prefer the overworld, then the lowest available level.
+        target = loadedIndex(manifest_->musicTrackFor(0));
+        if (target < 0) {
+            int lowestLevel = std::numeric_limits<int>::max();
+            for (const int index : loaded) {
+                const auto& candidate = tracks[static_cast<std::size_t>(index)];
+                if (!candidate.character && candidate.level < lowestLevel) {
+                    lowestLevel = candidate.level;
+                    target = index;
+                }
+            }
+        }
     }
 
     if (target == engine_->activeMusic) {

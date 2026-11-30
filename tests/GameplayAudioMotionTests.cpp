@@ -266,6 +266,73 @@ void testStationaryGesturesCannotExtendFootsteps()
     CHECK(scene.walkers(groundLevel()) == std::vector<uint64_t> { hero.id });
 }
 
+void testPlatformLoopsRequireForwardActiveTravel()
+{
+    TEST("platformLoopsRequireForwardActiveTravel");
+    const Level level = groundLevel();
+    for (const auto kind : { EntityKind::Minecart, EntityKind::Elevator }) {
+        std::array<ActionScheduler::InFlight, 1> actions;
+        auto& flight = actions[0];
+        auto& plan = flight.plan;
+        const EntityTarget platform { kind, resolvedEntityId(kind, invalidEntityId, 0) };
+        if (kind == EntityKind::Minecart) {
+            plan.before.minecarts.push_back({ .cell = { 0, 0, 1 } });
+        } else {
+            plan.before.elevators.push_back({ .cell = { 0, 0, 0 } });
+        }
+        plan.after = plan.before;
+        if (kind == EntityKind::Minecart) {
+            plan.after.minecarts[0].cell.x = 2;
+        } else {
+            plan.after.elevators[0].cell.z = 2;
+        }
+        plan.durationSeconds = 1.0f;
+        plan.presentation.durationSeconds = 1.0f;
+        plan.presentation.motions.push_back({
+            .target = platform,
+            .from = kind == EntityKind::Minecart ? Vec3 { 0, 0, 1 } : Vec3 { 0, 0, 0 },
+            .to = kind == EntityKind::Minecart ? Vec3 { 2, 0, 1 } : Vec3 { 0, 0, 2 },
+            .startSeconds = 0.25f,
+            .durationSeconds = 0.5f,
+        });
+        GameplayPresentation presentation;
+        const auto sample = [&](float seconds) {
+            flight.elapsedSeconds = seconds;
+            presentation.resetEntities(plan.before);
+            presentation.beginAction(plan, plan.before);
+            presentation.seekAction(plan, std::max(seconds, 0.0f));
+            return movementLoopState(level, presentation, actions);
+        };
+        const auto checkSilent = [&](const MovementLoopState& loops) {
+            CHECK(!loops.minecartTravel);
+            CHECK(!loops.elevatorTravel);
+        };
+
+        const auto moving = sample(0.5f);
+        CHECK(moving.minecartTravel == (kind == EntityKind::Minecart));
+        CHECK(moving.elevatorTravel == (kind == EntityKind::Elevator));
+        if (kind == EntityKind::Elevator) {
+            CHECK(presentation.elevators()[0].renderPosition.z > 0.0f);
+            CHECK(presentation.elevators()[0].renderPosition.z < 2.0f);
+        }
+        // A visible moving sample without an owning admitted action cannot
+        // request a loop; neither can a deferred or stationary track.
+        checkSilent(movementLoopState(level, presentation, {}));
+        checkSilent(sample(-0.1f));
+        checkSilent(sample(0.1f));
+        checkSilent(sample(0.8f));
+        plan.reversed = true;
+        checkSilent(sample(0.5f));
+        plan.reversed = false;
+        flight.silentReset = true;
+        checkSilent(sample(0.5f));
+        flight.silentReset = false;
+        const auto resumed = sample(0.5f);
+        CHECK(resumed.minecartTravel == (kind == EntityKind::Minecart));
+        CHECK(resumed.elevatorTravel == (kind == EntityKind::Elevator));
+    }
+}
+
 } // namespace
 
 int main()
@@ -280,6 +347,7 @@ int main()
     testBeltDepartureStaysSilentOnArrivalGround();
     testIndependentLowerFloorMotionDoesNotCarryAStone();
     testStationaryGesturesCannotExtendFootsteps();
+    testPlatformLoopsRequireForwardActiveTravel();
     if (failures == 0) {
         std::cout << "GameplayAudioMotionTests: " << checks
                   << " checks passed\n";

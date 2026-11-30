@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <utility>
 #include <vector>
 
 namespace sokoban {
@@ -128,7 +129,8 @@ void startNewPresentations(
     const Level& level,
     GameplaySession& session,
     GameplayPresentation& presentation,
-    std::size_t& watermark)
+    std::size_t& watermark,
+    GameplayLoop::UpdateResult& result)
 {
     std::vector<std::size_t> fresh;
     for (const ActionScheduler::InFlight& action : session.inFlight()) {
@@ -141,6 +143,13 @@ void startNewPresentations(
     for (const std::size_t id : fresh) {
         watermark = std::max(watermark, id);
         startPresentation(level, session, presentation, id);
+        const auto* action = session.findInFlight(id);
+        if (!action || (!action->plan.reversed && !action->silentReset)) continue;
+        const auto sound = action->silentReset ? GameplaySound::Restart : GameplaySound::Undo;
+        if (std::ranges::none_of(result.sounds,
+                [sound](const auto& event) { return event.sound == sound; })) {
+            result.sounds.push_back({ .sound = sound });
+        }
     }
 }
 
@@ -186,6 +195,13 @@ void appendReadyFeedback(
     }
     const auto bumps = presentation.startDueStepBumps(level, session.state());
     result.feedback.insert(result.feedback.end(), bumps.begin(), bumps.end());
+    if (!bumps.empty() && std::ranges::none_of(result.sounds,
+            [](const auto& event) { return event.sound == GameplaySound::BlockedBump; })) {
+        const auto& bump = bumps.front();
+        result.sounds.push_back({ .sound = GameplaySound::BlockedBump,
+            .source = { .position = bump.position - Vec3 { 0.5f, 0.5f, 0.0f },
+                .entity = bump.entity, .intensity = bump.strength } });
+    }
 }
 
 // Samples every action in flight at its own elapsed time. Each one clears and
@@ -217,23 +233,43 @@ GameplayLoop::UpdateResult GameplayLoop::update(
     bool playingDraft)
 {
     UpdateResult result;
+    const auto readingAtStart = session.readingLectern();
+    const auto finish = [&]() -> UpdateResult {
+        const auto reading = session.readingLectern();
+        if (reading != readingAtStart) {
+            if (readingAtStart) {
+                result.sounds.push_back({ .sound = GameplaySound::BookClose,
+                    .source = { .position = Vec3 { static_cast<float>(readingAtStart->x),
+                        static_cast<float>(readingAtStart->y), static_cast<float>(readingAtStart->z) },
+                        .material = SoundMaterial::Wood } });
+            }
+            if (reading) {
+                result.sounds.push_back({ .sound = GameplaySound::BookOpen,
+                    .source = { .position = Vec3 { static_cast<float>(reading->x),
+                        static_cast<float>(reading->y), static_cast<float>(reading->z) },
+                        .material = SoundMaterial::Wood } });
+            }
+        }
+        return std::move(result);
+    };
     bool previouslySolved = rules::isAtUnlockedEnd(level, session.state());
     // A restored checkpoint can already satisfy the current End layout.
     if (!playingDraft && !session.moving() && rules::isAtUnlockedEnd(level, session.state())) {
         result.screenSolved = true;
-        return result;
+        return finish();
     }
 
     const bool readingLectern = session.readingLectern().has_value();
     if (readingLectern && (input.interactPressed || input.dismissPressed)) {
         session.dismissLectern();
-        return result;
+        return finish();
     }
     if (!readingLectern && input.cycleHeroPressed) {
         const EntityId before = session.activeHeroController();
         session.cycleActiveHero();
         result.activeHeroChanged =
             session.activeHeroController() != before;
+        if (result.activeHeroChanged) result.sounds.push_back({ .sound = GameplaySound::HeroSelect });
     }
     if (!readingLectern && input.interactPressed) {
         session.queueActivate();
@@ -302,7 +338,7 @@ GameplayLoop::UpdateResult GameplayLoop::update(
                 level,
                 session,
                 presentation,
-                presentedThrough);
+                presentedThrough, result);
         }
         appendReadyTurretShots(session, result.turretShots, result.sounds);
         appendReadySounds(session, result);
@@ -311,7 +347,7 @@ GameplayLoop::UpdateResult GameplayLoop::update(
         if (!session.moving() && !robotWake) {
             presentation.advanceWaterRipples(remainingTime);
             presentation.advanceRockScratches(remainingTime);
-            return result;
+            return finish();
         }
 
         float step = remainingTime;
@@ -359,13 +395,13 @@ GameplayLoop::UpdateResult GameplayLoop::update(
                 result.screenSolved = true;
                 presentation.advanceWaterRipples(remainingTime);
                 presentation.advanceRockScratches(remainingTime);
-                return result;
+                return finish();
             }
         } else {
             result.stateCommitted = true;
         }
     }
-    return result;
+    return finish();
 }
 
 std::optional<MoveDirection> GameplayLoop::pressedVertical(

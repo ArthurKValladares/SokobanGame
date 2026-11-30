@@ -1046,6 +1046,7 @@ OptionsMenuReduction reduceOptionsMenu(
                         std::get_if<GamepadButtonBinding>(&provided.binding);
                     button != nullptr && button->button == "start") {
                     result.state.capturingAction.reset();
+                    result.sound = UiSound::Back;
                     return;
                 }
                 if (bindingDeviceClass(provided.binding) !=
@@ -1057,6 +1058,12 @@ OptionsMenuReduction reduceOptionsMenu(
                     settings.input,
                     *result.state.capturingAction,
                     provided.binding);
+                const auto& bindings =
+                    settings.input.forAction(*result.state.capturingAction);
+                result.sound = std::ranges::find(bindings, provided.binding) !=
+                        bindings.end()
+                    ? UiSound::BindingAccepted
+                    : UiSound::Error;
                 result.state.capturingAction.reset();
                 result.action =
                     changedSettings(std::move(settings), currentSettings);
@@ -1089,6 +1096,61 @@ OptionsMenuReduction reduceOptionsMenu(
         },
         intent);
     normalizeSelection(result.state, currentSettings);
+    if (!result.sound) {
+        if (std::holds_alternative<options::intent::Navigate>(intent)) {
+            if (result.state.selectedRow != currentState.selectedRow)
+                result.sound = UiSound::Navigate;
+        } else if (std::holds_alternative<options::intent::Back>(intent)) {
+            if (!(result.state == currentState)) result.sound = UiSound::Back;
+        } else if (
+            const auto* slider =
+                std::get_if<options::intent::SetSlider>(&intent)) {
+            if (slider->feedback &&
+                (result.action ||
+                 result.state.customRenderScalePreview !=
+                     currentState.customRenderScalePreview))
+                result.sound = UiSound::Adjust;
+        } else if (
+            std::holds_alternative<options::intent::AdjustSelected>(intent) ||
+            std::holds_alternative<options::intent::SelectChoice>(intent) ||
+            std::holds_alternative<options::intent::SetToggle>(intent)) {
+            if (result.action ||
+                result.state.controlsBindingDevice !=
+                    currentState.controlsBindingDevice ||
+                result.state.editorControlsSection !=
+                    currentState.editorControlsSection)
+                result.sound = UiSound::Adjust;
+        } else if (
+            std::holds_alternative<options::intent::ActivateRow>(intent) ||
+            std::holds_alternative<options::intent::ActivateSelected>(intent) ||
+            std::holds_alternative<options::intent::RequestQuitConfirmation>(
+                intent)) {
+            if (result.action || result.state.page != currentState.page ||
+                result.state.capturingAction != currentState.capturingAction) {
+                const auto* activation =
+                    std::get_if<options::intent::ActivateRow>(&intent);
+                const auto row = activation
+                    ? std::optional { activation->row }
+                    : selectedRowId(currentState, currentSettings);
+                const auto rows =
+                    optionsMenuRows(currentState, currentSettings);
+                const auto declaration =
+                    std::ranges::find_if(rows, [&](const auto& candidate) {
+                        return candidate.id == row;
+                    });
+                const bool adjustment = result.action &&
+                    declaration != rows.end() &&
+                    (declaration->kind == OptionsMenuRowKind::Toggle ||
+                     declaration->kind ==
+                         OptionsMenuRowKind::CustomRenderScale);
+                result.sound = row == OptionsMenuRowId::Back ||
+                        row == OptionsMenuRowId::CancelQuit
+                    ? UiSound::Back
+                    : adjustment ? UiSound::Adjust
+                                 : UiSound::Confirm;
+            }
+        }
+    }
     return result;
 }
 
@@ -1160,6 +1222,7 @@ std::optional<OptionsAction> OptionsMenu::dispatch(
 {
     OptionsMenuReduction reduction =
         reduceOptionsMenu(state_, settings, intent);
+    if (reduction.sound) sounds_.push(*reduction.sound);
     state_ = reduction.state;
     return reduction.action;
 }
@@ -1451,7 +1514,9 @@ void drawSliderRow(const OptionsRowDraw& d)
             focused && row.enabled,
             row.enabled,
             d.contentScale)) {
-        intent = options::intent::SetSlider { row.id, value, true };
+        intent = options::intent::SetSlider {
+            row.id, value, true, ui.firstAdjustmentOfGesture()
+        };
     }
     std::string displayValue;
     if (row.sliderDisplay == OptionsMenuSliderDisplay::ExposureEv) {
@@ -1512,12 +1577,15 @@ void drawCustomRenderScaleRow(const OptionsRowDraw& d)
         row.enabled,
         d.contentScale);
     if (sliderChanged) {
-        intent = options::intent::SetSlider { row.id, value, !ui.mouseDown() };
+        intent = options::intent::SetSlider {
+            row.id, value, !ui.mouseDown(), ui.firstAdjustmentOfGesture()
+        };
     } else if (state.customRenderScalePreview && !ui.mouseDown()) {
         intent = options::intent::SetSlider {
             row.id,
             static_cast<float>(*state.customRenderScalePreview) / 100.0f,
             true,
+            false,
         };
     }
     const int percentValue =

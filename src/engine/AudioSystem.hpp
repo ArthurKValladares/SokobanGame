@@ -98,6 +98,8 @@ public:
     [[nodiscard]] std::vector<audioTest::VoiceSnapshot> voicesForTest(
         std::string_view soundSetName) const;
     [[nodiscard]] bool loopRequestedForTest(std::string_view soundSetName) const;
+    [[nodiscard]] int activeMusicForTest() const;
+    [[nodiscard]] std::uint64_t musicCursorForTest() const;
 #endif
     ~AudioSystem();
 
@@ -113,7 +115,8 @@ public:
     // loops. Distance uses grid units, including vertical separation.
     void update(float dt, bool playerWalking, bool pushingStone,
         bool minecartMoving = false, bool elevatorMoving = false,
-        std::optional<Vec3> atmosphereListener = std::nullopt);
+        std::optional<Vec3> atmosphereListener = std::nullopt,
+        MovementLoopState movementLoops = {});
     // Rebuild emitters, stop world effects, and retain marked reward tails.
     void setAtmosphericLevel(const Level& level);
 

@@ -16,6 +16,7 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include <vector>
 
 namespace {
 
@@ -187,6 +188,14 @@ struct Fixture {
         frame({}, { .position = position });
     }
 
+    void clickUi(Vec2 position)
+    {
+        frame(
+            {}, { .position = position, .down = true, .pressedAt = position });
+        frame({}, { .position = position, .releasedAt = position });
+        frame({}, { .position = position });
+    }
+
     [[nodiscard]] UiRect scene() const { return *ui.drawData().sceneViewport; }
 
     TemporaryDirectory directory;
@@ -255,6 +264,112 @@ void testEditsReachTheRecoveryJournal(const FontAtlas& font)
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
     CHECK(fs::exists(journal));
+}
+
+void testEditSoundsCommitOncePerStroke(const FontAtlas& font)
+{
+    TEST("editSoundsCommitOncePerStroke");
+    Fixture fixture(font);
+    auto& maker = fixture.maker;
+    CHECK(maker.takeSounds().empty());
+    maker.session().selectTile(TileType::Wall);
+    InputRouter::Frame held;
+    held.makerEditor.primaryPressed = true;
+    held.makerEditor.primaryDown = true;
+    Vec2 position = FakeHost::cellCenter(fixture.scene(), { 6, 5 });
+    fixture.frame(
+        held, { .position = position, .down = true, .pressedAt = position });
+    CHECK(maker.session().strokeActive());
+    CHECK(maker.takeSounds().empty());
+    held.makerEditor.primaryPressed = false;
+    for (const int x : { 7, 8, 9 }) {
+        position = FakeHost::cellCenter(fixture.scene(), { x, 5 });
+        fixture.frame(held, { .position = position, .down = true });
+        CHECK(maker.takeSounds().empty());
+    }
+    fixture.frame({}, { .position = position, .releasedAt = position });
+    CHECK((maker.takeSounds() == std::vector { UiSound::Adjust }));
+    CHECK(maker.takeSounds().empty());
+    fixture.frame({});
+    CHECK(maker.takeSounds().empty());
+    fixture.click({ 6, 5 }); // Painting the same tile is a no-op.
+    CHECK(maker.takeSounds().empty());
+    fixture.host.sceneReady = false;
+    fixture.click({ 6, 6 });
+    CHECK(maker.takeSounds().empty());
+}
+
+void testSaveLoadAndFailureSounds(const FontAtlas& font)
+{
+    TEST("saveLoadAndFailureSounds");
+    Fixture fixture(font);
+    auto& maker = fixture.maker;
+    InputRouter::Frame save;
+    save.makerEditor.savePressed = true;
+    fixture.frame(save);
+    CHECK((maker.takeSounds() == std::vector { UiSound::Navigate }));
+    CHECK(maker.activeTextEdit() != nullptr);
+    if (!maker.activeTextEdit()) return;
+    maker.activeTextEdit()->setText("invalid/name");
+    SDL_Event submit {};
+    submit.type = SDL_EVENT_KEY_DOWN;
+    submit.key.key = SDLK_RETURN;
+    CHECK(maker.handleTextResult(submit, SdlTextInputResult::Submit)
+              .value_or(false));
+    fixture.frame({});
+    CHECK(maker.dialogOpen());
+    CHECK((maker.takeSounds() == std::vector { UiSound::Error }));
+    fixture.frame({});
+    CHECK(maker.takeSounds().empty());
+    CHECK(maker.activeTextEdit() != nullptr);
+    if (!maker.activeTextEdit()) return;
+    maker.activeTextEdit()->setText("Audio test draft");
+    CHECK(maker.handleTextResult(submit, SdlTextInputResult::Submit)
+              .value_or(false));
+    fixture.frame({});
+    CHECK(!maker.dialogOpen());
+    CHECK((maker.takeSounds() == std::vector { UiSound::Confirm }));
+
+    // The Load button's center in this fixture's compact toolbar.
+    fixture.clickUi({ viewportSize.x - 306.0f, 31.0f });
+    CHECK(maker.dialogOpen());
+    CHECK((maker.takeSounds() == std::vector { UiSound::Navigate }));
+    CHECK(maker.handleTextResult(submit, SdlTextInputResult::Submit)
+              .value_or(false));
+    fixture.frame({});
+    CHECK(!maker.dialogOpen());
+    CHECK((maker.takeSounds() == std::vector { UiSound::Confirm }));
+}
+
+void testPlaytestPanelAndBackSounds(const FontAtlas& font)
+{
+    TEST("playtestPanelAndBackSounds");
+    Fixture fixture(font);
+    auto& maker = fixture.maker;
+    CHECK(!maker.handleBack());
+    CHECK(maker.takeSounds().empty());
+    const auto layout = MakerView::layout(viewportSize, 1.0f);
+    fixture.clickUi(
+        layout.palette.position +
+        Vec2 { 70.0f, layout.palette.size.y - 19.5f });
+    CHECK((maker.takeSounds() == std::vector { UiSound::Navigate }));
+    CHECK(maker.handleBack());
+    CHECK((maker.takeSounds() == std::vector { UiSound::Back }));
+    CHECK(!maker.handleBack());
+    CHECK(maker.takeSounds().empty());
+
+    InputRouter::Frame play;
+    play.toggleMakerPlaytestPressed = true;
+    fixture.frame(play);
+    CHECK(maker.playing());
+    CHECK((maker.takeSounds() == std::vector { UiSound::Confirm }));
+    CHECK(maker.handleBack());
+    CHECK((maker.takeSounds() == std::vector { UiSound::Back }));
+    CHECK(
+        maker.session().newDraft(9, 7)); // A valid edit, but no playable hero.
+    fixture.frame(play);
+    CHECK(!maker.playing());
+    CHECK((maker.takeSounds() == std::vector { UiSound::Error }));
 }
 
 void testBackUnwindsOneLevelAtATime(const FontAtlas& font)
@@ -564,6 +679,9 @@ int main()
     testOpeningCreatesAnEditableSession(font);
     testPointerPaintsThePickedCell(font);
     testEditsReachTheRecoveryJournal(font);
+    testEditSoundsCommitOncePerStroke(font);
+    testSaveLoadAndFailureSounds(font);
+    testPlaytestPanelAndBackSounds(font);
     testBackUnwindsOneLevelAtATime(font);
     testBoardCursorMovesAndUsesTheTool(font);
     testTestPlayBorrowsTheHostAndReturns(font);

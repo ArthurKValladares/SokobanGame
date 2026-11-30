@@ -70,6 +70,8 @@ void TitleScreen::setSaveSlots(std::vector<SaveSlotInfo> slots, int activeSlot)
 
 void TitleScreen::setSaveSlotError(std::string message)
 {
+    if (!message.empty() && message != saveSlotError_)
+        sounds_.push(UiSound::Error);
     saveSlotError_ = std::move(message);
 }
 
@@ -85,6 +87,7 @@ void TitleScreen::back()
     if (!open_ || page_ == Page::Main) {
         return;
     }
+    sounds_.push(UiSound::Back);
     if (page_ == Page::SlotDeleteConfirmation) {
         setPage(Page::SaveSlots);
         return;
@@ -154,15 +157,35 @@ std::optional<TitleAction> TitleScreen::draw(
         ? leftColumn(viewport, 520.0f)
         : menuKit::centeredColumn(viewport, 520.0f);
 
+    const Page previousPage = page_;
+    const int previousRow = selectedRow_;
+    const bool previousColumn = deleteColumnFocused_;
+    std::optional<TitleAction> action;
     switch (page_) {
     case Page::Main:
-        return drawMain(ui, panel, input);
+        action = drawMain(ui, panel, input);
+        break;
     case Page::SaveSlots:
-        return drawSaveSlots(ui, panel, input);
+        action = drawSaveSlots(ui, panel, input);
+        break;
     case Page::SlotDeleteConfirmation:
-        return drawSlotDeleteConfirmation(ui, panel, input);
+        action = drawSlotDeleteConfirmation(ui, panel, input);
+        break;
     }
-    return std::nullopt;
+    if (action) {
+        sounds_.push(UiSound::Confirm);
+    } else if (page_ != previousPage) {
+        sounds_.push(
+            page_ == Page::Main || previousPage == Page::SlotDeleteConfirmation
+                ? UiSound::Back
+                : UiSound::Confirm);
+    } else if (
+        (input.up || input.down || input.left || input.right) &&
+        (selectedRow_ != previousRow ||
+         deleteColumnFocused_ != previousColumn)) {
+        sounds_.push(UiSound::Navigate);
+    }
+    return action;
 }
 
 std::optional<TitleAction> TitleScreen::drawMain(

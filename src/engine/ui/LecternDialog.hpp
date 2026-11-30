@@ -2,6 +2,7 @@
 
 #include "engine/ui/InputPrompts.hpp"
 #include "engine/ui/Ui.hpp"
+#include "engine/ui/UiSound.hpp"
 
 #include <cstddef>
 #include <functional>
@@ -26,6 +27,10 @@ public:
         pageCount_ = 1;
     }
     void turnPage(bool previous, bool next);
+    [[nodiscard]] std::vector<UiSound> takeSounds()
+    {
+        return sounds_.takeSounds();
+    }
     // Preserves paragraphs and splits oversized words so every page fits.
     [[nodiscard]] static std::vector<std::string> wrapText(
         std::string_view text,
@@ -54,6 +59,7 @@ private:
         const PromptContext& context);
 
     std::size_t page_ = 0;
+    UiSoundQueue sounds_;
     std::size_t pageCount_ = 1;
     std::string cachedText_;
     std::vector<std::vector<Run>> lines_;

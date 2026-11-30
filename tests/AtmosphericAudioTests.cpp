@@ -195,7 +195,8 @@ void writePlaybackFixture(const std::filesystem::path& path)
     CHECK(file.good());
 }
 
-AssetManifest playbackManifest(bool includeFootsteps = true)
+AssetManifest playbackManifest(
+    bool includeFootsteps = true, std::string_view musicEntries = {})
 {
     const std::string footsteps = includeFootsteps
         ? R"({"name":"footsteps","files":["tone.wav"],"volume":0.4},)" : "";
@@ -213,7 +214,11 @@ AssetManifest playbackManifest(bool includeFootsteps = true)
         {"name":"pulse","files":["tone.wav"],"volume":0.8},
         {"name":"stone-drag","files":["tone.wav"]},
         {"name":"minecart-travel","files":["tone.wav"]},
-        {"name":"elevator-moving","files":["tone.wav"]}],"music":[]})");
+        {"name":"elevator-moving","files":["tone.wav"]},
+        {"name":"robot-travel","files":["tone.wav"]},
+        {"name":"ice-slide","files":["tone.wav"]},
+        {"name":"lily-drift","files":["tone.wav"]}],"music":[)" +
+        std::string(musicEntries) + "]}");
 }
 
 std::size_t occupiedVoices(const std::vector<audioTest::VoiceSnapshot>& voices)
@@ -408,6 +413,132 @@ void testRewardTailSurvivesWorldReplacement()
     CHECK(sampleEnergy(audio.renderFramesForTest(9600)) == 0.0f);
 }
 
+void testMusicContextFallbackOverrideAndCursorContinuity()
+{
+    TEST("musicContextFallbackOverrideAndCursorContinuity");
+    const ScopedTestDirectory temp("sokoban-audio-music-context");
+    writePlaybackFixture(temp.path() / "tone.wav");
+    const auto manifest = playbackManifest(false, R"(
+        {"level":5,"file":"tone.wav"},
+        {"level":0,"file":"tone.wav"},
+        {"level":2,"file":"tone.wav"},
+        {"character":"bard","file":"tone.wav"},
+        {"character":"cleric","file":"missing.wav"})");
+    AudioSystem audio(temp.path(), manifest, audioTest::NoDevice {});
+    CHECK(audio.activeMusicForTest() == -1);
+    CHECK(audio.musicCursorForTest() == 0);
+    audio.playMusicForLevel(2);
+    CHECK(audio.activeMusicForTest() == 2);
+    static_cast<void>(audio.renderFramesForTest(1024));
+    const auto levelCursor = audio.musicCursorForTest();
+    CHECK(levelCursor > 0);
+    audio.playMusicForLevel(2);
+    CHECK(audio.musicCursorForTest() == levelCursor);
+    static_cast<void>(audio.renderFramesForTest(512));
+    CHECK(audio.musicCursorForTest() > levelCursor);
+
+    // A level without a soundtrack uses the overworld selection. Entering
+    // that same overworld context must retain its current playback phase.
+    audio.playMusicForLevel(99);
+    CHECK(audio.activeMusicForTest() == 1);
+    static_cast<void>(audio.renderFramesForTest(1024));
+    const auto overworldCursor = audio.musicCursorForTest();
+    CHECK(overworldCursor > 0);
+    audio.playMusicForLevel(0);
+    CHECK(audio.activeMusicForTest() == 1);
+    CHECK(audio.musicCursorForTest() == overworldCursor);
+
+    audio.playMusicForLevel(99, CharacterType::Bard);
+    CHECK(audio.activeMusicForTest() == 3);
+    static_cast<void>(audio.renderFramesForTest(1024));
+    const auto bardCursor = audio.musicCursorForTest();
+    CHECK(bardCursor > 0);
+    audio.playMusicForLevel(2, CharacterType::Bard);
+    CHECK(audio.activeMusicForTest() == 3);
+    CHECK(audio.musicCursorForTest() == bardCursor);
+
+    // An unreadable character override first recovers the requested level;
+    // an unscored level then recovers the same general fallback as usual.
+    audio.playMusicForLevel(2, CharacterType::Cleric);
+    CHECK(audio.activeMusicForTest() == 2);
+    audio.playMusicForLevel(2, CharacterType::Knight);
+    CHECK(audio.activeMusicForTest() == 2);
+    audio.playMusicForLevel(99, CharacterType::Cleric);
+    CHECK(audio.activeMusicForTest() == 1);
+}
+
+void testMusicFallbackSkipsMissingFilesAndCharacterOnlyTracks()
+{
+    TEST("musicFallbackSkipsMissingFilesAndCharacterOnlyTracks");
+    const ScopedTestDirectory temp("sokoban-audio-music-fallback");
+    writePlaybackFixture(temp.path() / "tone.wav");
+    const auto manifest = playbackManifest(false, R"(
+        {"character":"bard","file":"tone.wav"},
+        {"level":9,"file":"tone.wav"},
+        {"level":4,"file":"missing-level.wav"},
+        {"level":0,"file":"missing-overworld.wav"},
+        {"level":2,"file":"tone.wav"})");
+    AudioSystem audio(temp.path(), manifest, audioTest::NoDevice {});
+    audio.playMusicForLevel(4);
+    CHECK(audio.activeMusicForTest() == 4); // Lowest loaded level, not first file.
+    static_cast<void>(audio.renderFramesForTest(1024));
+    const auto cursor = audio.musicCursorForTest();
+    CHECK(cursor > 0);
+    audio.playMusicForLevel(99, CharacterType::Knight);
+    CHECK(audio.activeMusicForTest() == 4);
+    CHECK(audio.musicCursorForTest() == cursor);
+    audio.playMusicForLevel(9);
+    CHECK(audio.activeMusicForTest() == 1);
+    audio.playMusicForLevel(99, CharacterType::Bard);
+    CHECK(audio.activeMusicForTest() == 0);
+
+    const auto characterOnly = playbackManifest(false,
+        R"({"character":"bard","file":"tone.wav"})");
+    AudioSystem only(temp.path(), characterOnly, audioTest::NoDevice {});
+    only.playMusicForLevel(99);
+    CHECK(only.activeMusicForTest() == -1);
+    CHECK(only.musicCursorForTest() == 0);
+    only.playMusicForLevel(99, CharacterType::Bard);
+    CHECK(only.activeMusicForTest() == 0);
+    static_cast<void>(only.renderFramesForTest(1024));
+    CHECK(only.musicCursorForTest() > 0);
+    only.playMusicForLevel(99, CharacterType::Knight);
+    CHECK(only.activeMusicForTest() == -1);
+    CHECK(only.musicCursorForTest() == 0);
+}
+
+void testMovementLoopsFollowRequestsAndSuspendTogether()
+{
+    TEST("movementLoopsFollowRequestsAndSuspendTogether");
+    const ScopedTestDirectory temp("sokoban-audio-movement-loops");
+    writePlaybackFixture(temp.path() / "tone.wav");
+    const auto manifest = playbackManifest(false);
+    AudioSystem audio(temp.path(), manifest, audioTest::NoDevice {});
+    audio.setMasterVolume(1.0f);
+    constexpr std::array<std::string_view, 3> names {
+        "robot-travel", "ice-slide", "lily-drift",
+    };
+    const MovementLoopState all { .robotTravel = true, .iceSlide = true, .lilyDrift = true };
+    audio.update(0.016f, false, false, false, false, std::nullopt, all);
+    for (const auto name : names) CHECK(audio.loopRequestedForTest(name));
+    CHECK(sampleEnergy(audio.renderFramesForTest(1024)) > 0.0f);
+    audio.update(0.016f, false, false, false, false, std::nullopt,
+        { .iceSlide = true, .lilyDrift = true });
+    CHECK(!audio.loopRequestedForTest("robot-travel"));
+    CHECK(audio.loopRequestedForTest("ice-slide"));
+    CHECK(audio.loopRequestedForTest("lily-drift"));
+    for (const float dt : { 0.0f, -0.1f, std::numeric_limits<float>::quiet_NaN() }) {
+        audio.update(dt, false, false, false, false, std::nullopt, all);
+        for (const auto name : names) CHECK(!audio.loopRequestedForTest(name));
+    }
+    audio.update(0.016f, false, false, false, false, std::nullopt, all);
+    for (const auto name : names) CHECK(audio.loopRequestedForTest(name));
+    audio.update(0.016f, false, false);
+    for (const auto name : names) CHECK(!audio.loopRequestedForTest(name));
+    static_cast<void>(audio.renderFramesForTest(48000));
+    CHECK(sampleEnergy(audio.renderFramesForTest(512)) == 0.0f);
+}
+
 } // namespace
 
 int main()
@@ -422,6 +553,9 @@ int main()
         testDelayedReservationsAndLiveVolumes();
         testFootstepPoolAndSuspendedMovement();
         testRewardTailSurvivesWorldReplacement();
+        testMusicContextFallbackOverrideAndCursorContinuity();
+        testMusicFallbackSkipsMissingFilesAndCharacterOnlyTracks();
+        testMovementLoopsFollowRequestsAndSuspendTogether();
     } catch (const std::exception& error) {
         std::cerr << "FAIL [" << currentTest << "]: " << error.what() << '\n';
         return 1;

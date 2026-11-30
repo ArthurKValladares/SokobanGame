@@ -336,10 +336,22 @@ void testRoundTripAndMutations(const std::filesystem::path& sourceManifest)
         "all authored tile entries loaded");
     CHECK_MESSAGE(editor.soundSets().size() >= 3, "sound sets loaded, including authoring drafts");
     CHECK_MESSAGE(std::ranges::count_if(editor.musicTracks(),
-        [](const auto& track) { return !track.character; }) == 4, "level music tracks loaded");
+        [](const auto& track) { return !track.character; }) == 8, "level music tracks loaded");
+    for (int level = 0; level <= 7; ++level) {
+        CHECK_MESSAGE(std::ranges::count_if(editor.musicTracks(),
+            [level](const auto& track) {
+                return !track.character && track.level == level;
+            }) == 1, "each campaign soundtrack loaded once");
+    }
+    CHECK_MESSAGE(std::ranges::count_if(editor.musicTracks(),
+        [](const auto& track) { return track.character.has_value(); }) == 1,
+        "character soundtrack loaded separately");
     CHECK_MESSAGE(std::ranges::any_of(editor.musicTracks(), [](const auto& track) {
         return track.character == sokoban::CharacterType::Bard && track.file.ends_with("Alpha Dance.ogg");
     }), "bard soundtrack loaded");
+    CHECK_MESSAGE(editor.musicTracks() ==
+        sokoban::AssetManifest::loadFromFile(sourceManifest).musicTracks(),
+        "all authored soundtrack fields and order loaded unchanged");
     CHECK_MESSAGE(editor.validate(), "unchanged document validates");
 
     auto texture = editor.textures()[0];

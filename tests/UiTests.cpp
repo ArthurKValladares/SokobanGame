@@ -827,6 +827,125 @@ void testAudioOptionsExposeAndAdjustSoundEffects()
     CHECK(settings.audio.musicVolume == config::musicVolume);
 }
 
+void testOptionsSemanticSoundsAndBindingAcceptance()
+{
+    TEST("optionsSemanticSoundsAndBindingAcceptance");
+    using namespace sokoban;
+    OptionsMenu menu;
+    UserSettings settings;
+    menu.open();
+    CHECK(menu.takeSounds().empty());
+    CHECK(!menu.handleInput(settings, { .down = true }));
+    CHECK(menu.takeSounds() == std::vector<UiSound> { UiSound::Navigate });
+    CHECK(!menu.handleInput(settings, { .confirm = true }));
+    CHECK(menu.page() == OptionsMenuPage::Audio);
+    CHECK(menu.takeSounds() == std::vector<UiSound> { UiSound::Confirm });
+    const auto adjusted = menu.handleInput(settings, { .right = true });
+    CHECK(settingsChanged(adjusted));
+    applySettingsChange(adjusted, settings);
+    CHECK(menu.takeSounds() == std::vector<UiSound> { UiSound::Adjust });
+    CHECK(menu.takeSounds().empty());
+    CHECK(!menu.handleInput(settings, { .confirm = true }));
+    CHECK(menu.takeSounds().empty()); // Confirming a slider does nothing.
+    menu.back();
+    CHECK(menu.takeSounds() == std::vector<UiSound> { UiSound::Back });
+
+    // Disabled choices do not claim a successful confirmation/adjustment.
+    const OptionsMenuState graphics { .open = true, .page = OptionsMenuPage::Graphics };
+    const auto disabled = reduceOptionsMenu(graphics, settings,
+        options::intent::SetToggle { OptionsMenuRowId::AllowTearing, true });
+    CHECK(!disabled.action && !disabled.sound);
+    const auto toggledByKey = reduceOptionsMenu(graphics, settings,
+        options::intent::ActivateRow { OptionsMenuRowId::Vsync });
+    const auto toggledByPointer = reduceOptionsMenu(graphics, settings,
+        options::intent::SetToggle { OptionsMenuRowId::Vsync, false });
+    CHECK(toggledByKey.sound == UiSound::Adjust);
+    CHECK(toggledByPointer.sound == toggledByKey.sound);
+
+    CHECK(!menu.dispatch(settings, options::intent::ActivateRow { OptionsMenuRowId::Controls }));
+    CHECK(!menu.dispatch(settings, options::intent::ActivateRow { OptionsMenuRowId::MoveUp }));
+    CHECK(menu.capturingBinding());
+    (void)menu.takeSounds();
+    CHECK(!menu.provideBindingCandidate(settings, GamepadButtonBinding { "east" }));
+    CHECK(menu.takeSounds().empty()); // Inactive input device is ignored.
+    const auto accepted = menu.provideBindingCandidate(settings, KeyboardBinding { "K" });
+    CHECK(settingsChanged(accepted));
+    applySettingsChange(accepted, settings);
+    CHECK(!menu.capturingBinding());
+    CHECK(menu.takeSounds() == std::vector<UiSound> { UiSound::BindingAccepted });
+    CHECK(!menu.dispatch(settings, options::intent::ActivateRow { OptionsMenuRowId::MoveUp }));
+    (void)menu.takeSounds();
+    CHECK(!menu.provideBindingCandidate(settings, KeyboardBinding { "K" }));
+    CHECK(menu.takeSounds() == std::vector<UiSound> { UiSound::BindingAccepted });
+}
+
+void testSliderFeedbackIsOncePerActualPointerAdjustment()
+{
+    TEST("sliderFeedbackIsOncePerActualPointerAdjustment");
+    using namespace sokoban;
+    const FontAtlas font = FontAtlas::load(fontPath);
+    UiContext ui(font);
+    OptionsMenuView view;
+    OptionsMenu menu;
+    UserSettings settings;
+    settings.audio.soundVolume = 0.6f;
+    menu.open();
+    CHECK(!menu.dispatch(settings, options::intent::ActivateRow { OptionsMenuRowId::Audio }));
+    CHECK(!menu.handleInput(settings, { .down = true }));
+    CHECK(!menu.handleInput(settings, { .down = true }));
+    (void)menu.takeSounds();
+    constexpr Vec2 viewport { 1280, 720 };
+    const auto draw = [&](UiPointerInput pointer) {
+        ui.beginFrame(viewport, pointer);
+        const auto intent = view.draw(ui, viewport, menu.state(), settings);
+        ui.endFrame();
+        if (intent) applySettingsChange(menu.dispatch(settings, *intent), settings);
+    };
+    draw({});
+    CHECK(menu.takeSounds().empty());
+    const auto knob = std::ranges::find_if(ui.drawData().commands, [](const auto& command) {
+        return command.kind == UiDrawKind::Solid &&
+            command.color == Vec4 { 0.62f, 0.93f, 0.84f, 1.0f };
+    });
+    CHECK(knob != ui.drawData().commands.end());
+    if (knob == ui.drawData().commands.end()) return;
+    const Vec2 press = knob->rect.position + knob->rect.size * 0.25f;
+    draw({ .position = press, .down = true, .pressedAt = press });
+    CHECK(menu.takeSounds() == std::vector<UiSound> { UiSound::Adjust });
+    const float first = settings.audio.soundVolume;
+    const Vec2 dragged = press - Vec2 { 20, 0 };
+    draw({ .position = dragged, .down = true });
+    CHECK(settings.audio.soundVolume < first);
+    CHECK(menu.takeSounds().empty());
+    draw({ .position = dragged, .releasedAt = dragged });
+    CHECK(menu.takeSounds().empty());
+    const Vec2 next = dragged - Vec2 { 20, 0 };
+    draw({ .position = next, .down = true, .pressedAt = next });
+    CHECK(menu.takeSounds() == std::vector<UiSound> { UiSound::Adjust });
+}
+
+void testBookPageSoundsOnlyActualTurns()
+{
+    TEST("bookPageSoundsOnlyActualTurns");
+    using namespace sokoban;
+    const FontAtlas font = FontAtlas::load(fontPath);
+    UiContext ui(font);
+    LecternDialog dialog;
+    dialog.turnPage(true, false);
+    CHECK(dialog.takeSounds().empty());
+    ui.beginFrame({ 640, 360 }, {}, false, false);
+    dialog.draw(ui, { 640, 360 }, std::string(4000, 'W'));
+    ui.endFrame();
+    CHECK(dialog.takeSounds().empty());
+    dialog.turnPage(false, true);
+    CHECK(dialog.takeSounds() == std::vector<UiSound> { UiSound::PageTurn });
+    dialog.turnPage(true, false);
+    CHECK(dialog.takeSounds() == std::vector<UiSound> { UiSound::PageTurn });
+    dialog.turnPage(true, false);
+    dialog.turnPage(true, true);
+    CHECK(dialog.takeSounds().empty());
+}
+
 void testFrameRateStepperPreservesSemanticValues()
 {
     TEST("frameRateStepperPreservesSemanticValues");
@@ -2397,6 +2516,9 @@ int main()
     testControlsSearchFiltersRemappableActions();
     testOptionsNavigationAndSettings();
     testAudioOptionsExposeAndAdjustSoundEffects();
+    testOptionsSemanticSoundsAndBindingAcceptance();
+    testSliderFeedbackIsOncePerActualPointerAdjustment();
+    testBookPageSoundsOnlyActualTurns();
     testFrameRateStepperPreservesSemanticValues();
     testControlsRemapping();
     testOptionsReducerAndDeclarativeRows();

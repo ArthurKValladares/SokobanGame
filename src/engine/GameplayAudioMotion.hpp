@@ -26,4 +26,11 @@ void walkingHeroesOnGround(
     const GameplayPresentation& presentation,
     std::span<const ActionScheduler::InFlight> actions);
 
+// Continuous movement beds follow actual active physical motion. The caller
+// supplies an empty state while gameplay is paused or a lectern is open.
+[[nodiscard]] MovementLoopState movementLoopState(
+    const Level& level,
+    const GameplayPresentation& presentation,
+    std::span<const ActionScheduler::InFlight> actions);
+
 } // namespace sokoban

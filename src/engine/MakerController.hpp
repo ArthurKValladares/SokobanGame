@@ -30,6 +30,7 @@
 #include "engine/ui/SdlTextInput.hpp"
 #include "engine/ui/Ui.hpp"
 #include "engine/ui/UiColorPicker.hpp"
+#include "engine/ui/UiSound.hpp"
 
 #include <array>
 #include <chrono>
@@ -208,6 +209,11 @@ public:
     [[nodiscard]] bool playing() const { return playtest_.has_value(); }
     // Open and not in Test Play.
     [[nodiscard]] bool editing() const { return open_ && !playtest_; }
+    // Presentation feedback stays outside the editable document and autosaves.
+    [[nodiscard]] std::vector<UiSound> takeSounds()
+    {
+        return sounds_.takeSounds();
+    }
     // A dialog, the help, the map or the toolbar overflow owns the input.
     [[nodiscard]] bool dialogOpen() const;
     [[nodiscard]] bool boardCursorFocused() const
@@ -343,6 +349,12 @@ private:
         Vec2 viewport,
         float scale,
         const InputRouter::Frame& input);
+    void drawEditingWorkspace(
+        Vec2 viewport,
+        float scale,
+        const InputRouter::Frame& input,
+        std::optional<Vec2> wheelPosition);
+    void queueSound(UiSound sound);
     // False when the options menu owns the frame.
     [[nodiscard]] bool beginWorkspaceFrame(WorkspaceFrame& frame);
     void resolveBoardCells(WorkspaceFrame& frame);
@@ -408,7 +420,7 @@ private:
         float scale,
         const MakerViewInput& input);
     void closeOverworldMap();
-    void setPanel(MakerPanel panel);
+    void setPanel(MakerPanel panel, bool feedback = true);
     void refreshProblems(bool force = false);
     [[nodiscard]] bool problemTargetPlayable(std::string_view name);
     void jumpToProblem(const MakerSession::Problem& problem);
@@ -418,6 +430,7 @@ private:
     void openDraftDialog(MakerDraftDialogMode mode, std::string_view name = {});
     void closeDraftDialog();
     void handleDraftDialogAction(const MakerDraftDialogAction& action);
+    void applyDraftDialogAction(const MakerDraftDialogAction& action);
     void refreshSavedLevels();
     [[nodiscard]] std::string_view selectorLabel(
         const Level::ScreenSelector* selector) const;
@@ -465,6 +478,9 @@ private:
     const PresentationSettings& presentationSettings_;
 
     MakerView view_;
+    UiSoundQueue sounds_;
+    uint64_t soundRevision_ = 0;
+    bool handlingDraftAction_ = false;
     MakerPanel panel_ = MakerPanel::Palette;
     MakerDraftStore draftStore_;
     MakerRecoveryStore recoveryStore_;

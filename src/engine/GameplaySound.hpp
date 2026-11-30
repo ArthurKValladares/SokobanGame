@@ -40,6 +40,29 @@ enum class GameplaySound : uint8_t {
     ProtectionHit,
     PuzzleComplete,
     CampaignComplete,
+    BlockedBump,
+    HeroSelect,
+    Undo,
+    Restart,
+    LockEngage,
+    LockRelease,
+    GoalEnter,
+    GoalLeave,
+    LeverOn,
+    LeverOff,
+    MinecartDepart,
+    MinecartArrive,
+    ElevatorDepart,
+    ElevatorArrive,
+    MinecartGateClose,
+    RobotReverse,
+    BardMove,
+    LadderStep,
+    BookOpen,
+    BookClose,
+    WorldEnter,
+    WorldReturn,
+    WorldDiscover,
 };
 
 enum class SoundMaterial : uint8_t {
@@ -52,6 +75,14 @@ enum class SoundMaterial : uint8_t {
     Water,
 };
 
+struct MovementLoopState {
+    bool robotTravel = false;
+    bool iceSlide = false;
+    bool lilyDrift = false;
+    bool minecartTravel = false;
+    bool elevatorTravel = false;
+};
+
 // World-space context is carried with the event, so delayed cues retain the
 // location and identity of the source that scheduled them.
 struct SoundSource {
@@ -59,7 +90,7 @@ struct SoundSource {
     std::optional<EntityTarget> entity;
     SoundMaterial material = SoundMaterial::Unknown;
     float intensity = 1.0f;
-    // Reward tails can finish over the transition into the next world. Undo
+    // Reward and transition tails can finish over a world change. Undo
     // and explicit cancellation still stop them with every other one-shot.
     bool survivesWorldChange = false;
 
@@ -106,6 +137,29 @@ struct GameplaySoundEvent {
     case GameplaySound::ProtectionHit: return "protection-hit";
     case GameplaySound::PuzzleComplete: return "puzzle-complete";
     case GameplaySound::CampaignComplete: return "campaign-complete";
+    case GameplaySound::BlockedBump: return "blocked-bump";
+    case GameplaySound::HeroSelect: return "hero-select";
+    case GameplaySound::Undo: return "undo";
+    case GameplaySound::Restart: return "restart";
+    case GameplaySound::LockEngage: return "lock-engage";
+    case GameplaySound::LockRelease: return "lock-release";
+    case GameplaySound::GoalEnter: return "goal-enter";
+    case GameplaySound::GoalLeave: return "goal-leave";
+    case GameplaySound::LeverOn: return "lever-on";
+    case GameplaySound::LeverOff: return "lever-off";
+    case GameplaySound::MinecartDepart: return "minecart-depart";
+    case GameplaySound::MinecartArrive: return "minecart-arrive";
+    case GameplaySound::ElevatorDepart: return "elevator-depart";
+    case GameplaySound::ElevatorArrive: return "elevator-arrive";
+    case GameplaySound::MinecartGateClose: return "minecart-gate-close";
+    case GameplaySound::RobotReverse: return "robot-reverse";
+    case GameplaySound::BardMove: return "bard-move";
+    case GameplaySound::LadderStep: return "ladder-step";
+    case GameplaySound::BookOpen: return "book-open";
+    case GameplaySound::BookClose: return "book-close";
+    case GameplaySound::WorldEnter: return "world-enter";
+    case GameplaySound::WorldReturn: return "world-return";
+    case GameplaySound::WorldDiscover: return "world-discover";
     }
     return {};
 }

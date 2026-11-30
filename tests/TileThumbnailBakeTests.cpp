@@ -582,10 +582,12 @@ void testLeversClickOnceInEitherDirectionAndStaySilentWhileLatched()
                 .before = before, .after = after, .reversed = reversed,
             }, {}, {}, 0.1f);
         };
-        for (const auto& cues : { soundCues(off, on), soundCues(on, off) }) {
+        for (const auto& [cues, expected] : {
+                 std::pair { soundCues(off, on), GameplaySound::LeverOn },
+                 std::pair { soundCues(on, off), GameplaySound::LeverOff } }) {
             CHECK(cues.size() == 1);
             if (!cues.empty()) {
-                CHECK(cues.front().sound == GameplaySound::ButtonPress);
+                CHECK(cues.front().sound == expected);
                 CHECK(cues.front().triggerSeconds == 0.0f);
                 CHECK(cues.front().source.position == Vec3({ 1, 1, 1 }));
                 CHECK(cues.front().source.material == SoundMaterial::Metal);

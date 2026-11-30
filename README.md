@@ -1579,7 +1579,11 @@ missing sound files do not block builds; staging warns and skips missing sound
 files. Other required assets and sound path containment remain validated.
 
 Gameplay sounds include portal travel, gates opening/closing, minecart gate opening, rotator turns,
-pressure plate press/release, button pulses, lever toggles, and mirror activation.
+pressure plate press/release, button pulses, directional lever toggles, lock
+engagement/release, goal entry/exit, and mirror activation. Carts and elevators
+have departure/arrival accents, cart gates close as the rear clears, robots
+acknowledge blocked reversals, ladder climbing has timed rung contacts, and
+successful Bard aura displacement has its own cue.
 Combat adds turret flame bursts, enemy hit accents, hero death, void falls,
 enemy/turret destruction, and protected-hit responses. Landings distinguish
 heroes, stone/crystal, metal, wood and ice; splashes distinguish light and heavy
@@ -1587,14 +1591,20 @@ units, and skipping stones sound at their water contacts. Water rings and sounds
 share the same contact calculation. Witch exchanges, crystal formation/release,
 wardrobe changes and Cleric gravity-protection changes have distinct cues.
 `minecart-travel` and `elevator-moving` loop only
-while their platforms visibly move, with short start/stop fades. One-shot
+while their platforms visibly move, with short start/stop fades. Robot travel,
+ice sliding and lily-pad drift have separate movement beds, excluding carried,
+airborne, deferred, reversed and restart motion. One-shot
 mechanic cues are transient and do not replay from undo or saved history.
 They carry their source position, entity identity when applicable, material,
 and intensity through scheduling and playback. Each sound set has eight
 independent playback voices sharing decoded sample data; a full pool replaces
-its oldest request. Loop playback uses separate cursors. Undo and restart cancel
-active and delayed one-shots. World replacement cancels world effects while
-allowing puzzle/campaign completion rewards to finish over the transition.
+its oldest request. Loop playback uses separate cursors. Accepted undo and restart
+cancel active and delayed one-shots, then play a single acknowledgement. Holding
+a key without an accepted operation stays quiet. Blocked steps use the visual
+bump's existing repeat throttle; hero switches, book opening/closing and page
+turns acknowledge actual changes. World entry, return and first discovery have
+distinct accents. World replacement cancels world effects while allowing
+completion rewards and transition accents to finish.
 Completion sounds play on a new forward solve, and the campaign reward plays
 when the last outstanding target is completed. Loading a solved checkpoint and
 reversing a solve do not replay rewards. Restart uses a transient silent-reset
@@ -1615,6 +1625,14 @@ use periodic synthesis for seamless playback.
 Combat, impact, spell and completion effects are generated separately with
 `python tools/generate_gameplay_audio.py`; `--check` verifies their deterministic
 PCM without writing files.
+Interaction, UI and movement-bed effects are generated with
+`python tools/generate_feedback_audio.py`; its `--check` also verifies exact PCM.
+
+Title, Options and Maker emit semantic navigation, confirmation, back,
+adjustment, binding acceptance and error sounds through the sound-effects
+volume. Hover, disabled controls and unchanged values stay quiet; pointer
+slider drags sound once on their first value change, and Maker brush strokes
+sound once when a changed stroke commits.
 
 Portals and conveyor belts also have atmospheric loops (`portal-ambience` and
 `conveyor-ambience`). They follow the controlled hero's animated position,
@@ -1637,7 +1655,11 @@ Atmospheric sounds still use the global sound-effects and master volume.
 
 Selecting a bard replaces the level soundtrack with `Alpha Dance.ogg`, using a
 0.6-second crossfade in both directions. Switching to another hero restores
-the level soundtrack, or fades to silence if that level has no music. Repeated
+the level soundtrack. All authored levels 0–7 have assigned tracks. Title and
+Maker editing use the level-0 default; playtests honor the active character.
+Unmapped levels or unreadable tracks fall back to level 0, then the lowest
+loaded general level track; only an entirely unavailable general soundtrack
+fades to silence. Repeated
 requests and rapid switches keep playing tracks' positions and fade levels.
 Character music is declared with `"character": "bard"` instead of `"level"`
 in a manifest music entry. The Music editor's `Character soundtrack` option

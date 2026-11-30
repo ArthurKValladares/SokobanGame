@@ -1,0 +1,382 @@
+#include "TestHarness.hpp"
+
+#include "engine/GameplayAudioMotion.hpp"
+#include "engine/GameplayLoop.hpp"
+#include "engine/MechanismAudio.hpp"
+
+#include <algorithm>
+#include <array>
+#include <iostream>
+#include <string>
+#include <vector>
+
+namespace {
+
+using namespace sokoban;
+
+std::size_t count(const std::vector<GameplaySoundEvent>& sounds, GameplaySound sound)
+{
+    return static_cast<std::size_t>(std::ranges::count(sounds, sound, &GameplaySoundEvent::sound));
+}
+
+std::size_t count(const std::vector<GameplaySoundCue>& sounds, GameplaySound sound)
+{
+    return static_cast<std::size_t>(std::ranges::count(sounds, sound, &GameplaySoundCue::sound));
+}
+
+struct Board {
+    Level level;
+    GameplaySession session;
+    GameplayPresentation presentation;
+
+    explicit Board(Level loaded) : level(std::move(loaded))
+    {
+        session.reset(level);
+        session.setStepDurationSeconds(0.1f);
+        presentation.resetEntities(session.state());
+    }
+
+    GameplayLoop::UpdateResult update(GameplayLoop::InputFrame input = {}, float dt = 0.15f)
+    {
+        return GameplayLoop::update(level, session, presentation, input, dt, true);
+    }
+};
+
+void testLeversAndLocksHaveDirectionalEdgesWithoutLatchedRepetition()
+{
+    TEST("leversAndLocksHaveDirectionalEdgesWithoutLatchedRepetition");
+    Board board(Level::loadFromDefinition({
+        .layers = { { "...." }, { "C  J" } },
+        .lockPlates = { { .cell = { 3, 0, 1 }, .pressurePlates = { { 0, 0, 1 } } } },
+        .plates = { { .cell = { 0, 0, 1 }, .tile = TileType::LeverNorth } },
+    }, "lever lock audio"));
+    const auto on = board.update({ .interactPressed = true }, 0.3f);
+    CHECK(count(on.sounds, GameplaySound::LeverOn) == 1);
+    CHECK(count(on.sounds, GameplaySound::LockEngage) == 1);
+    CHECK(count(on.sounds, GameplaySound::ButtonPress) == 0);
+    const auto quiet = board.update({}, 0.5f);
+    CHECK(count(quiet.sounds, GameplaySound::LeverOn) == 0);
+    CHECK(count(quiet.sounds, GameplaySound::LockEngage) == 0);
+    const auto off = board.update({ .interactPressed = true }, 0.3f);
+    CHECK(count(off.sounds, GameplaySound::LeverOff) == 1);
+    CHECK(count(off.sounds, GameplaySound::LockRelease) == 1);
+    const auto release = std::ranges::find(off.sounds, GameplaySound::LockRelease, &GameplaySoundEvent::sound);
+    if (release != off.sounds.end()) {
+        CHECK(release->source.position == Vec3({ 3, 0, 1 }));
+        CHECK(release->source.material == SoundMaterial::Metal);
+    }
+    const auto undo = board.update({ .undoPressed = true }, 0.5f);
+    CHECK(count(undo.sounds, GameplaySound::LeverOn) == 0);
+    CHECK(count(undo.sounds, GameplaySound::LockEngage) == 0);
+}
+
+void testGoalsSpeakOnOccupancyEdgesAndCoalesceMultipleHeroes()
+{
+    TEST("goalsSpeakOnOccupancyEdgesAndCoalesceMultipleHeroes");
+    Board board(Level::loadFromLayers({ { "....." }, { "CE   " } }, "goal audio"));
+    const auto entered = board.update({ .right = { .pressed = true } });
+    CHECK(count(entered.sounds, GameplaySound::GoalEnter) == 1);
+    CHECK(count(board.update({}, 0.5f).sounds, GameplaySound::GoalEnter) == 0);
+    CHECK(count(board.update({ .right = { .pressed = true } }).sounds, GameplaySound::GoalLeave) == 1);
+
+    const auto level = Level::loadFromLayers(
+        { { "...", "..." }, { "CE ", "KE " } }, "coalesced goal audio");
+    ActionPlan action;
+    action.before = rules::initialState(level);
+    action.after = action.before;
+    for (auto& player : action.after.players) ++player.cell.x;
+    std::vector<GameplaySoundCue> cues;
+    appendMechanismSoundCues(cues, level, action, {}, 0.1f);
+    CHECK(count(cues, GameplaySound::GoalEnter) == 1);
+    action.before = action.after;
+    cues.clear();
+    appendMechanismSoundCues(cues, level, action, {}, 0.1f);
+    CHECK(cues.empty());
+}
+
+void testCartTripHasOneDepartureArrivalAndRearClearGateClose()
+{
+    TEST("cartTripHasOneDepartureArrivalAndRearClearGateClose");
+    Board board(Level::loadFromDefinition({
+        .layers = { { "......" }, { "Q M-g_" } },
+        .plates = { { { 0, 0, 1 }, TileType::Button },
+            { { 2, 0, 1 }, TileType::RailStopEastWest },
+            { { 4, 0, 1 }, TileType::RailStraightEastWest } },
+        .minecarts = { { .cell = { 2, 0, 1 },
+            .pressurePlates = { { 0, 0, 1 } }, .initialDirection = 1 } },
+    }, "cart travel audio"));
+    auto first = board.update({ .interactPressed = true }, 0.01f);
+    std::vector<GameplaySoundEvent> sounds = first.sounds;
+    CHECK(count(sounds, GameplaySound::MinecartDepart) == 1);
+    CHECK(count(sounds, GameplaySound::MinecartArrive) == 0);
+    CHECK(board.session.inFlight().size() == 1);
+    if (!board.session.inFlight().empty()) {
+        const auto& action = board.session.inFlight().front();
+        const auto close = std::ranges::find(
+            action.soundCues, GameplaySound::MinecartGateClose, &GameplaySoundCue::sound);
+        CHECK(close != action.soundCues.end());
+        for (const auto& motion : action.plan.presentation.motions) {
+            if (motion.target.kind == EntityKind::Minecart && motion.from == Vec3({ 4, 0, 1 }) &&
+                close != action.soundCues.end()) {
+                checkNear(close->triggerSeconds, motion.startSeconds + motion.durationSeconds * 0.5f,
+                    "barrier lowers after the cart rear clears");
+                CHECK(close->source.entity == motion.target);
+            }
+        }
+    }
+    for (int frame = 0; frame < 100 && board.session.moving(); ++frame) {
+        const auto result = board.update({}, 0.01f);
+        sounds.insert(sounds.end(), result.sounds.begin(), result.sounds.end());
+    }
+    CHECK(count(sounds, GameplaySound::MinecartDepart) == 1);
+    CHECK(count(sounds, GameplaySound::MinecartArrive) == 1);
+    CHECK(count(sounds, GameplaySound::MinecartGateOpen) == 1);
+    CHECK(count(sounds, GameplaySound::MinecartGateClose) == 1);
+    CHECK(board.session.state().minecarts[0].cell == GridPosition3({ 5, 0, 1 }));
+    const auto quiet = board.update({}, 0.5f);
+    CHECK(count(quiet.sounds, GameplaySound::MinecartArrive) == 0);
+    const auto undo = board.update({ .undoPressed = true }, 0.8f);
+    CHECK(count(undo.sounds, GameplaySound::MinecartDepart) == 0);
+    CHECK(count(undo.sounds, GameplaySound::MinecartGateClose) == 0);
+}
+
+void testElevatorDepartureAndArrivalFollowItsActualPlatformTrack()
+{
+    TEST("elevatorDepartureAndArrivalFollowItsActualPlatformTrack");
+    Board board(Level::loadFromDefinition({
+        .layers = { { "....=." }, { "Q   R " }, { "      " }, { "      " } },
+        .plates = { { { 0, 0, 1 }, TileType::Button } },
+        .elevators = { { .cell = { 4, 0, 0 },
+            .pressurePlates = { { 0, 0, 1 } }, .levels = { 0, 2 } } },
+    }, "elevator travel audio"));
+    auto sounds = board.update({ .interactPressed = true }, 0.01f).sounds;
+    CHECK(count(sounds, GameplaySound::ElevatorDepart) == 1);
+    for (int frame = 0; frame < 100 && board.session.moving(); ++frame) {
+        const auto result = board.update({}, 0.01f);
+        sounds.insert(sounds.end(), result.sounds.begin(), result.sounds.end());
+    }
+    CHECK(count(sounds, GameplaySound::ElevatorDepart) == 1);
+    CHECK(count(sounds, GameplaySound::ElevatorArrive) == 1);
+    const auto arrival = std::ranges::find(sounds, GameplaySound::ElevatorArrive, &GameplaySoundEvent::sound);
+    if (arrival != sounds.end()) {
+        CHECK(arrival->source.position == Vec3({ 4, 0, 2 }));
+        CHECK(arrival->source.entity && arrival->source.entity->kind == EntityKind::Elevator);
+    }
+}
+
+void testRobotReversalAndBardPulseRequireActualRuleOutcomes()
+{
+    TEST("robotReversalAndBardPulseRequireActualRuleOutcomes");
+    Board robot(Level::loadFromLayers({ { "...." }, { "C }#" } }, "robot reversal audio"));
+    const auto reverse = robot.update({}, 0.01f);
+    CHECK(count(reverse.sounds, GameplaySound::RobotReverse) == 1);
+    CHECK(count(robot.update({}, 0.1f).sounds, GameplaySound::RobotReverse) == 0);
+
+    Board bard(Level::loadFromLayers(
+        { { ".....", "....." }, { " B   ", " R   " } }, "bard pulse audio"));
+    CHECK(count(bard.update({ .right = { .pressed = true } }, 0.1f).sounds, GameplaySound::BardMove) == 1);
+    CHECK(bard.session.state().movables[0].cell == GridPosition3({ 2, 1, 1 }));
+    CHECK(count(bard.update({}, 0.3f).sounds, GameplaySound::BardMove) == 0);
+    CHECK(count(bard.update({ .right = { .pressed = true } }, 0.1f).sounds, GameplaySound::BardMove) == 1);
+
+    Board blocked(Level::loadFromLayers(
+        { { "....", "...." }, { " R# ", " B  " } }, "blocked bard aura audio"));
+    CHECK(count(blocked.update({ .right = { .pressed = true } }).sounds, GameplaySound::BardMove) == 0);
+    CHECK(blocked.session.state().players[0].cell == GridPosition3({ 2, 1, 1 }));
+}
+
+std::vector<GameplaySoundCue> mechanismCuesForPlan(const Level& level, plans::PlannedAction plan)
+{
+    GameplayPresentation presentation;
+    presentation.resetEntities(plan.action.before);
+    plan.action.presentation = presentation.buildActionPresentation(
+        plan.action, plan.legs, &level, &plan.portalTransits, 0.1f);
+    std::vector<GameplaySoundCue> cues;
+    appendMechanismSoundCues(cues, level, plan.action, plan.legs, plan.action.durationSeconds, 0.1f);
+    return cues;
+}
+
+void testBardPriorityOverridesBeltAndSlideForActualMovingUnits()
+{
+    TEST("bardPriorityOverridesBeltAndSlideForActualMovingUnits");
+    for (const char token : { 'R', 'I', 'N' }) {
+        std::string units = "     ";
+        units[1] = token;
+        if (token != 'I') units[2] = '>';
+        const auto level = Level::loadFromLayers({
+            { ".....", ".....", ".....", "....." },
+            { units, "     ", " B   ", "     " },
+        }, "bard motion priority audio");
+        const auto initial = rules::initialState(level);
+        // The first real aura pulse puts a rock/enemy onto its belt, or gives
+        // an ice block normal slide momentum. The second pulse overrides it.
+        const auto primed = plans::planPlayerStep(level, initial, MoveDirection::Right, {}, 0.1f);
+        CHECK(primed.has_value());
+        if (!primed) continue;
+        if (token == 'I') {
+            CHECK(primed->action.after.movables[0].sliding == MoveDirection::Right);
+        } else {
+            const auto cell = token == 'N' ? primed->action.after.enemies[0].cell
+                                          : primed->action.after.movables[0].cell;
+            CHECK(rules::conveyorDirectionAt(level, primed->action.after, cell) == MoveDirection::Right);
+        }
+        const auto moved = plans::planPlayerStep(
+            level, primed->action.after, MoveDirection::Down, {}, 0.1f);
+        CHECK(moved.has_value());
+        if (!moved) continue;
+        const auto cell = token == 'N' ? moved->action.after.enemies[0].cell
+                                      : moved->action.after.movables[0].cell;
+        CHECK(cell == GridPosition3({ 2, 1, 1 }));
+        CHECK(count(mechanismCuesForPlan(level, *moved), GameplaySound::BardMove) == 1);
+    }
+}
+
+void testConflictingBardsDoNotClaimAUnitsFallbackSlide()
+{
+    TEST("conflictingBardsDoNotClaimAUnitsFallbackSlide");
+    const auto level = Level::loadFromLayers({
+        { ".....", ".....", ".....", "....." },
+        { "  I  ", " B   ", "   B ", "     " },
+    }, "conflicting bard priority audio");
+    auto before = rules::initialState(level);
+    before.players[0].sliding = MoveDirection::Right;
+    before.players[1].sliding = MoveDirection::Left;
+    before.movables[0].sliding = MoveDirection::Right;
+    const auto after = rules::step(level, before);
+    CHECK(after.players[0].cell == GridPosition3({ 2, 1, 1 }));
+    CHECK(after.players[1].cell == GridPosition3({ 2, 2, 1 }));
+    CHECK(after.movables[0].cell == GridPosition3({ 3, 0, 1 }));
+    plans::PlannedAction plan;
+    plan.action = { .before = before, .after = after, .durationSeconds = 0.1f };
+    plan.legs = { after };
+    CHECK(count(mechanismCuesForPlan(level, plan), GameplaySound::BardMove) == 0);
+}
+
+void testRobotReverseSurvivesASimultaneousLinkedQuarterTurn()
+{
+    TEST("robotReverseSurvivesASimultaneousLinkedQuarterTurn");
+    for (const auto tile : { TileType::RotatorClockwise, TileType::RotatorCounterClockwise }) {
+        const auto level = Level::loadFromDefinition({
+            .layers = { { "....." }, { "CP}# " } },
+            .rotators = { { .cell = { 2, 0, 1 }, .pressurePlates = { { 1, 0, 1 } } } },
+            .plates = { { .cell = { 2, 0, 1 }, .tile = tile } },
+        }, "robot reverse and rotator audio");
+        const auto before = rules::initialState(level);
+        for (const int patrolRate : { 1, 0 }) {
+            const auto after = rules::step(level, before, MoveDirection::Right, { .robot = patrolRate });
+            CHECK(after.movables[0].cell == before.movables[0].cell);
+            GameplayPresentation presentation;
+            presentation.resetEntities(before);
+            ActionPlan action { .before = before, .after = after, .durationSeconds = 0.1f };
+            action.presentation = presentation.buildActionPresentation(action, &level);
+            const auto cues = presentation.buildActionSoundCues(level, action, { after }, {}, 0.1f);
+            CHECK(count(cues, GameplaySound::RobotReverse) == static_cast<std::size_t>(patrolRate));
+            CHECK(count(cues, GameplaySound::RotatorTurn) == 1);
+        }
+    }
+}
+
+void testLadderContactsFollowVerticalTravelAndDoNotRepeatAgainstTheEdge()
+{
+    TEST("ladderContactsFollowVerticalTravelAndDoNotRepeatAgainstTheEdge");
+    Board board(Level::loadFromLayers({ { "..." }, { ".LC" } }, "ladder audio"));
+    CHECK(count(board.update({ .left = { .pressed = true } }).sounds, GameplaySound::LadderStep) == 0);
+    const auto climb = board.update({ .left = { .pressed = true, .down = true } }, 0.6f);
+    CHECK(count(climb.sounds, GameplaySound::LadderStep) == 2);
+    CHECK(board.session.state().players[0].cell == GridPosition3({ 0, 0, 2 }));
+    CHECK(count(board.update({ .left = { .down = true } }, 0.5f).sounds, GameplaySound::LadderStep) == 0);
+    const auto down = board.update({ .right = { .pressed = true } });
+    CHECK(count(down.sounds, GameplaySound::LadderStep) == 2);
+}
+
+struct MovingObject {
+    GameplayPresentation presentation;
+    std::array<ActionScheduler::InFlight, 1> actions;
+
+    explicit MovingObject(TileType type)
+    {
+        auto& action = actions[0];
+        action.plan.before.movables = { { .id = 8, .type = type, .cell = { 1, 0, 1 } } };
+        action.plan.after = action.plan.before;
+        action.plan.after.movables[0].cell.x = 2;
+        action.plan.durationSeconds = 1;
+        action.plan.presentation.durationSeconds = 1;
+        action.plan.presentation.motions = { {
+            .target = { EntityKind::Movable, 8 }, .from = { 1, 0, 1 }, .to = { 2, 0, 1 },
+            .durationSeconds = 1,
+        } };
+    }
+
+    void sample(float time = 0.25f)
+    {
+        auto& action = actions[0];
+        action.elapsedSeconds = time;
+        presentation.resetEntities(action.plan.before);
+        presentation.beginAction(action.plan, action.plan.before);
+        presentation.seekAction(action.plan, std::max(time, 0.0f));
+    }
+};
+
+void testMovementBedsRequireForwardPhysicalMotionAndTheRightSurface()
+{
+    TEST("movementBedsRequireForwardPhysicalMotionAndTheRightSurface");
+    const auto ground = Level::loadFromLayers({ { "....." }, { "C    " } }, "movement bed ground");
+    const auto water = Level::loadFromLayers({ { ".WWWW" }, { "C    " } }, "movement bed water");
+    for (const auto type : { TileType::RobotEast, TileType::Ice, TileType::LilyPad, TileType::Rock }) {
+        MovingObject object(type);
+        object.sample();
+        const auto state = movementLoopState(type == TileType::LilyPad ? water : ground,
+            object.presentation, object.actions);
+        CHECK(state.robotTravel == tileTypeIsRobot(type));
+        CHECK(state.iceSlide == (type == TileType::Ice));
+        CHECK(state.lilyDrift == (type == TileType::LilyPad));
+        object.actions[0].silentReset = true;
+        CHECK(!movementLoopState(water, object.presentation, object.actions).robotTravel);
+        CHECK(!movementLoopState(water, object.presentation, object.actions).iceSlide);
+        CHECK(!movementLoopState(water, object.presentation, object.actions).lilyDrift);
+        object.actions[0].silentReset = false;
+        object.actions[0].plan.reversed = true;
+        object.sample();
+        const auto reverse = movementLoopState(water, object.presentation, object.actions);
+        CHECK(!reverse.robotTravel && !reverse.iceSlide && !reverse.lilyDrift);
+        object.actions[0].plan.reversed = false;
+        object.sample(-0.1f);
+        const auto pending = movementLoopState(water, object.presentation, object.actions);
+        CHECK(!pending.robotTravel && !pending.iceSlide && !pending.lilyDrift);
+        object.sample(1.0f);
+        const auto idle = movementLoopState(water, object.presentation, object.actions);
+        CHECK(!idle.robotTravel && !idle.iceSlide && !idle.lilyDrift);
+    }
+    MovingObject pad(TileType::LilyPad);
+    pad.sample();
+    CHECK(!movementLoopState(ground, pad.presentation, pad.actions).lilyDrift);
+    MovingObject carriedRobot(TileType::RobotEast);
+    carriedRobot.actions[0].plan.presentation.motions.push_back({
+        .target = { EntityKind::Elevator, 99 }, .from = { 1, 0, 0 }, .to = { 2, 0, 0 },
+        .durationSeconds = 1,
+    });
+    carriedRobot.sample();
+    CHECK(!movementLoopState(ground, carriedRobot.presentation, carriedRobot.actions).robotTravel);
+}
+
+} // namespace
+
+int main()
+{
+    testLeversAndLocksHaveDirectionalEdgesWithoutLatchedRepetition();
+    testGoalsSpeakOnOccupancyEdgesAndCoalesceMultipleHeroes();
+    testCartTripHasOneDepartureArrivalAndRearClearGateClose();
+    testElevatorDepartureAndArrivalFollowItsActualPlatformTrack();
+    testRobotReversalAndBardPulseRequireActualRuleOutcomes();
+    testBardPriorityOverridesBeltAndSlideForActualMovingUnits();
+    testConflictingBardsDoNotClaimAUnitsFallbackSlide();
+    testRobotReverseSurvivesASimultaneousLinkedQuarterTurn();
+    testLadderContactsFollowVerticalTravelAndDoNotRepeatAgainstTheEdge();
+    testMovementBedsRequireForwardPhysicalMotionAndTheRightSurface();
+    if (failures != 0) {
+        std::cerr << failures << " mechanism audio checks failed\n";
+        return 1;
+    }
+    std::cout << "Mechanism audio: " << checks << " checks passed\n";
+    return 0;
+}

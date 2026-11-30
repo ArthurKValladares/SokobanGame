@@ -1062,13 +1062,28 @@ and no access to source or staged content.
   with water rings and landing dust; audio stays enabled when dust is disabled.
   `CombatAudio` follows resolved attack markers, death animations and per-leg
   turret impacts. `HeroAudio` follows committed crystal, wardrobe and gravity
-  protection visuals. Turret fire is emitted with the authoritative shot event.
+  protection visuals. `MechanismAudio` follows lock/lever/goal state edges,
+  platform travel boundaries, gate rear clearance, robot reversals, actual Bard
+  aura displacement and ladder rung contacts. `movementLoopState` filters the
+  robot, ice and lily beds against active motion and carrier state.
+  Bard attribution uses resolved motion and state rather than a rule cause
+  marker. A completely blocked secondary Bard whose intent changes no state
+  remains indistinguishable from an inactive Bard when resolving aura conflicts.
+  Turret fire is emitted with the authoritative shot event.
   The scheduler caches presentation leg ends separately from mechanical times,
   so platform arrivals and late animation tails do not lose or precede cues.
   Neither those cached ends nor the restart's `silentReset` flag enters saves.
   A new forward solve emits one puzzle reward; solved checkpoints and undo do
-  not. Completion rewards alone set `SoundSource::survivesWorldChange` so their
-  tails can finish after a screen load. Explicit cancellation still stops them.
+  not. Completion rewards and world-transition accents set
+  `SoundSource::survivesWorldChange` so their tails can finish after a screen
+  load. Explicit cancellation still stops them. Undo/restart acknowledge only
+  newly accepted actions, after cancelling outstanding one-shots; holding undo
+  must not cancel its own tail every frame. Blocked-step audio shares the visual
+  bump throttle. UI components and Maker queue semantic `UiSound`s, drained by
+  Application; no-op controls, hover and repeated pointer/stroke updates are quiet.
+  Music selection falls back to loaded level 0, then the lowest general level;
+  the manifest lookup itself remains exact for editor semantics. Title and Maker
+  editing use the default track, gameplay/playtests retain character overrides.
 - Action feedback is what the world does back when something is done to it:
   dust where a hero shoves or drags a stone off its spot, dust where a stone,
   a hero or an enemy lands from a drop, a little dust under a walking hero's

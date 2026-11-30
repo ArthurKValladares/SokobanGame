@@ -3275,6 +3275,241 @@
         "custom/audio/campaignComplete.wav"
       ],
       "volume": 0.45
+    },
+    {
+      "name": "blocked-bump",
+      "files": [
+        "custom/audio/blockedBump1.wav",
+        "custom/audio/blockedBump2.wav"
+      ],
+      "volume": 0.22
+    },
+    {
+      "name": "hero-select",
+      "files": [
+        "custom/audio/heroSelect.wav"
+      ],
+      "volume": 0.25
+    },
+    {
+      "name": "undo",
+      "files": [
+        "custom/audio/undo.wav"
+      ],
+      "volume": 0.24
+    },
+    {
+      "name": "restart",
+      "files": [
+        "custom/audio/restart.wav"
+      ],
+      "volume": 0.28
+    },
+    {
+      "name": "lock-engage",
+      "files": [
+        "custom/audio/lockEngage.wav"
+      ],
+      "volume": 0.28
+    },
+    {
+      "name": "lock-release",
+      "files": [
+        "custom/audio/lockRelease.wav"
+      ],
+      "volume": 0.28
+    },
+    {
+      "name": "goal-enter",
+      "files": [
+        "custom/audio/goalEnter.wav"
+      ],
+      "volume": 0.28
+    },
+    {
+      "name": "goal-leave",
+      "files": [
+        "custom/audio/goalLeave.wav"
+      ],
+      "volume": 0.25
+    },
+    {
+      "name": "lever-on",
+      "files": [
+        "custom/audio/leverOn.wav"
+      ],
+      "volume": 0.3
+    },
+    {
+      "name": "lever-off",
+      "files": [
+        "custom/audio/leverOff.wav"
+      ],
+      "volume": 0.28
+    },
+    {
+      "name": "minecart-depart",
+      "files": [
+        "custom/audio/minecartDepart.wav"
+      ],
+      "volume": 0.3
+    },
+    {
+      "name": "minecart-arrive",
+      "files": [
+        "custom/audio/minecartArrive.wav"
+      ],
+      "volume": 0.32
+    },
+    {
+      "name": "elevator-depart",
+      "files": [
+        "custom/audio/elevatorDepart.wav"
+      ],
+      "volume": 0.28
+    },
+    {
+      "name": "elevator-arrive",
+      "files": [
+        "custom/audio/elevatorArrive.wav"
+      ],
+      "volume": 0.3
+    },
+    {
+      "name": "minecart-gate-close",
+      "files": [
+        "custom/audio/minecartGateClose.wav"
+      ],
+      "volume": 0.32
+    },
+    {
+      "name": "robot-reverse",
+      "files": [
+        "custom/audio/robotReverse.wav"
+      ],
+      "volume": 0.25
+    },
+    {
+      "name": "bard-move",
+      "files": [
+        "custom/audio/bardMove1.wav",
+        "custom/audio/bardMove2.wav"
+      ],
+      "volume": 0.2
+    },
+    {
+      "name": "ladder-step",
+      "files": [
+        "custom/audio/ladderStep1.wav",
+        "custom/audio/ladderStep2.wav"
+      ],
+      "volume": 0.22
+    },
+    {
+      "name": "robot-travel",
+      "files": [
+        "custom/audio/robotTravelLoop.wav"
+      ],
+      "volume": 0.2
+    },
+    {
+      "name": "ice-slide",
+      "files": [
+        "custom/audio/iceSlideLoop.wav"
+      ],
+      "volume": 0.18
+    },
+    {
+      "name": "lily-drift",
+      "files": [
+        "custom/audio/lilyDriftLoop.wav"
+      ],
+      "volume": 0.18
+    },
+    {
+      "name": "ui-navigate",
+      "files": [
+        "custom/audio/uiNavigate1.wav",
+        "custom/audio/uiNavigate2.wav"
+      ],
+      "volume": 0.17
+    },
+    {
+      "name": "ui-confirm",
+      "files": [
+        "custom/audio/uiConfirm.wav"
+      ],
+      "volume": 0.22
+    },
+    {
+      "name": "ui-back",
+      "files": [
+        "custom/audio/uiBack.wav"
+      ],
+      "volume": 0.2
+    },
+    {
+      "name": "ui-adjust",
+      "files": [
+        "custom/audio/uiAdjust.wav"
+      ],
+      "volume": 0.16
+    },
+    {
+      "name": "ui-error",
+      "files": [
+        "custom/audio/uiError.wav"
+      ],
+      "volume": 0.22
+    },
+    {
+      "name": "ui-binding-accepted",
+      "files": [
+        "custom/audio/uiBindingAccepted.wav"
+      ],
+      "volume": 0.24
+    },
+    {
+      "name": "book-open",
+      "files": [
+        "custom/audio/bookOpen.wav"
+      ],
+      "volume": 0.25
+    },
+    {
+      "name": "book-close",
+      "files": [
+        "custom/audio/bookClose.wav"
+      ],
+      "volume": 0.25
+    },
+    {
+      "name": "book-page",
+      "files": [
+        "custom/audio/bookPage.wav"
+      ],
+      "volume": 0.22
+    },
+    {
+      "name": "world-enter",
+      "files": [
+        "custom/audio/worldEnter.wav"
+      ],
+      "volume": 0.3
+    },
+    {
+      "name": "world-return",
+      "files": [
+        "custom/audio/worldReturn.wav"
+      ],
+      "volume": 0.28
+    },
+    {
+      "name": "world-discover",
+      "files": [
+        "custom/audio/worldDiscover.wav"
+      ],
+      "volume": 0.32
     }
   ],
   "music": [
@@ -3293,6 +3528,26 @@
     {
       "file": "Kenney Game Assets All-in-1 3.5.0/Audio/Music Loops/Loops/Space Cadet.ogg",
       "level": 3
+    },
+    {
+      "file": "Kenney Game Assets All-in-1 3.5.0/Audio/Music Loops/Loops/Flowing Rocks.ogg",
+      "level": 4,
+      "volume": 0.8
+    },
+    {
+      "file": "Kenney Game Assets All-in-1 3.5.0/Audio/Music Loops/Loops/Night at the Beach.ogg",
+      "level": 5,
+      "volume": 0.8
+    },
+    {
+      "file": "Kenney Game Assets All-in-1 3.5.0/Audio/Music Loops/Loops/Mishief Stroll.ogg",
+      "level": 6,
+      "volume": 0.8
+    },
+    {
+      "file": "Kenney Game Assets All-in-1 3.5.0/Audio/Music Loops/Loops/Sad Town.ogg",
+      "level": 7,
+      "volume": 0.8
     },
     {
       "file": "Kenney Game Assets All-in-1 3.5.0/Audio/Music Loops/Loops/Alpha Dance.ogg",

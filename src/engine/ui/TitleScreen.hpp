@@ -3,6 +3,7 @@
 #include "engine/Math.hpp"
 #include "engine/SaveSlotState.hpp"
 #include "engine/ui/MenuKit.hpp"
+#include "engine/ui/UiSound.hpp"
 
 #include <cstdint>
 #include <optional>
@@ -95,6 +96,10 @@ public:
     [[nodiscard]] bool isOpen() const { return open_; }
     [[nodiscard]] Page page() const { return page_; }
     [[nodiscard]] int selectedRow() const { return selectedRow_; }
+    [[nodiscard]] std::vector<UiSound> takeSounds()
+    {
+        return sounds_.takeSounds();
+    }
 
     static void drawBackground(UiContext& ui, Vec2 viewport);
     [[nodiscard]] std::optional<TitleAction> draw(
@@ -134,6 +139,7 @@ private:
     std::vector<SaveSlotInfo> saveSlots_;
     int activeSlot_ = 0;
     std::string saveSlotError_;
+    UiSoundQueue sounds_;
 };
 
 } // namespace sokoban

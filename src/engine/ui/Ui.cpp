@@ -107,6 +107,13 @@ UiContext::UiContext(const FontAtlas& font)
 
 UiContext::~UiContext() = default;
 
+bool UiContext::firstAdjustmentOfGesture()
+{
+    if (adjustmentFeedbackGiven_) return false;
+    adjustmentFeedbackGiven_ = true;
+    return true;
+}
+
 void UiContext::beginFrame(
     Vec2 viewportSize,
     Vec2 mousePosition,
@@ -138,6 +145,7 @@ void UiContext::beginFrame(Vec2 viewportSize, UiPointerInput pointer)
     drawData_.viewportSize = viewportSize;
     clips_.clear();
     pointer_ = pointer;
+    if (pointer_.pressedAt) adjustmentFeedbackGiven_ = false;
     resolvedControls_ = false;
     pointerPressOwnedByControls_ = false;
     if (pointer_.pressedAt || (!pointer_.down && !pointer_.releasedAt)) {

@@ -677,6 +677,7 @@ void MakerController::windowFocusLost()
 
 bool MakerController::handleBack()
 {
+    const auto soundRevision = soundRevision_;
     // While the options menu is open the press is its own, apart from a
     // focused text field, which always gives up focus first.
     const bool own = !host_.optionsOpen();
@@ -688,10 +689,12 @@ bool MakerController::handleBack()
         panPosition_.reset();
     } else if (colorDialog_ && own) {
         colorDialog_->cancelRequested = true;
+        return true;
     } else if (draftDialog_ && own) {
         draftDialog_->inputAction = {
             .command = MakerDraftDialogAction::Command::Cancel
         };
+        return true;
     } else if (host_.textInputFocused()) {
         host_.blurTextInput();
     } else if (playtest_ && own) {
@@ -701,7 +704,7 @@ bool MakerController::handleBack()
     } else if (open_ && own && boardCursor_) {
         clearBoardCursor();
     } else if (open_ && own && panel_ != MakerPanel::Palette) {
-        setPanel(MakerPanel::Palette);
+        setPanel(MakerPanel::Palette, false);
     } else if (open_ && own && session_->selectedLinkEndpoint()) {
         session_->clearLinkSelection();
     } else if (open_ && own && session_->selectedLevelSelectorSource()) {
@@ -721,6 +724,7 @@ bool MakerController::handleBack()
     } else {
         return false;
     }
+    if (soundRevision_ == soundRevision) queueSound(UiSound::Back);
     return true;
 }
 
@@ -873,6 +877,32 @@ void MakerController::drawWorkspace(
         drawPlaytestWorkspace(viewport, scale, input);
         return;
     }
+    const auto* editedSession = session_;
+    const auto revision = session_->editRevision();
+    const auto soundRevision = soundRevision_;
+    drawEditingWorkspace(viewport, scale, input, wheelPosition);
+    // Revisions commit once when a stroke ends. A held drag can cross many
+    // cells and frames without flooding the queue. Save/load/playtest feedback
+    // already describes its action, so it takes precedence over an edit tick.
+    if (!host_.optionsOpen() && session_ == editedSession &&
+        session_->editRevision() != revision &&
+        soundRevision_ == soundRevision) {
+        queueSound(UiSound::Adjust);
+    }
+}
+
+void MakerController::queueSound(UiSound sound)
+{
+    sounds_.push(sound);
+    ++soundRevision_;
+}
+
+void MakerController::drawEditingWorkspace(
+    Vec2 viewport,
+    float scale,
+    const InputRouter::Frame& input,
+    std::optional<Vec2> wheelPosition)
+{
     WorkspaceFrame frame { .input = input,
                            .viewport = viewport,
                            .scale = scale,
@@ -1132,6 +1162,7 @@ void MakerController::drawColorDialog(
     using Command = UiColorPickerAction::Command;
     if (colorDialog_->cancelRequested || action.command == Command::Cancel) {
         closeColorDialog();
+        queueSound(UiSound::Back);
     } else if (action.command == Command::Apply) {
         const bool sameGroup =
             session_->selectedLinkEndpoint() == colorDialog_->endpoint;
@@ -1139,17 +1170,20 @@ void MakerController::drawColorDialog(
             (LevelEditor::sameLinkColor(action.color, colorDialog_->initial) ||
              session_->recolorSelectedLinkGroup(action.color))) {
             closeColorDialog();
+            queueSound(UiSound::Confirm);
         } else {
             const auto status = session_->status();
             colorPicker_.setError(
                 !sameGroup || status.empty()
                     ? "The selected group is unavailable."
                     : status);
+            queueSound(UiSound::Error);
         }
     } else if (
         action.command == Command::CopyHex &&
         !SDL_SetClipboardText(action.hex.c_str())) {
         colorPicker_.setError("Could not copy the color to the clipboard.");
+        queueSound(UiSound::Error);
     }
 }
 
@@ -1223,6 +1257,7 @@ void MakerController::drawCameraDialog(
             detachedCamera_.attach(host_.window());
         else
             closeCameraDialog();
+        queueSound(UiSound::Back);
         return;
     }
     cameraDialog_->angles = action.angles;
@@ -1231,10 +1266,12 @@ void MakerController::drawCameraDialog(
         break;
     case Command::Cancel:
         closeCameraDialog();
+        queueSound(UiSound::Back);
         break;
     case Command::Apply:
         (void)session_->setCameraAngles(action.angles);
         closeCameraDialog();
+        queueSound(UiSound::Confirm);
         break;
     case Command::ToggleDetached:
         if (detachedCamera_.active())
@@ -1287,6 +1324,9 @@ void MakerController::openDraftDialog(
     ui_.cancelPointerInteraction();
     hover_.reset();
     draftDialog_ = std::move(dialog);
+    if (!handlingDraftAction_)
+        queueSound(
+            draftDialog_->error.empty() ? UiSound::Navigate : UiSound::Error);
 }
 
 void MakerController::refreshSavedLevels()
@@ -1518,6 +1558,28 @@ void MakerController::closeDraftDialog()
 }
 
 void MakerController::handleDraftDialogAction(
+    const MakerDraftDialogAction& action)
+{
+    using Command = MakerDraftDialogAction::Command;
+    if (action.command == Command::None) return;
+    const auto mode = draftDialog_->mode;
+    const auto soundRevision = soundRevision_;
+    handlingDraftAction_ = true;
+    applyDraftDialogAction(action);
+    handlingDraftAction_ = false;
+    if (soundRevision_ != soundRevision) return;
+    if (action.command == Command::Cancel) {
+        queueSound(UiSound::Back);
+    } else if (draftDialog_ && !draftDialog_->error.empty()) {
+        queueSound(UiSound::Error);
+    } else if (!draftDialog_) {
+        queueSound(UiSound::Confirm);
+    } else if (draftDialog_->mode != mode) {
+        queueSound(UiSound::Navigate);
+    }
+}
+
+void MakerController::applyDraftDialogAction(
     const MakerDraftDialogAction& action)
 {
     using Command = MakerDraftDialogAction::Command;
@@ -1851,7 +1913,10 @@ void MakerController::startPlaytest()
     } else {
         level = session_->buildPlaytestLevel();
     }
-    if (!level) return;
+    if (!level) {
+        queueSound(UiSound::Error);
+        return;
+    }
 
     auto& playtest = playtest_.emplace();
     playtest.overworld = std::move(world);
@@ -1893,6 +1958,7 @@ void MakerController::startPlaytest()
     ui_.cancelPointerInteraction();
     viewport_.reset();
     hover_.reset();
+    queueSound(UiSound::Confirm);
 }
 
 void MakerController::initializePlaytestBoard(
@@ -1924,6 +1990,7 @@ void MakerController::endPlaytest()
 
 void MakerController::exitPlaytestBoard()
 {
+    queueSound(UiSound::Back);
     auto& playtest = *playtest_;
     if (!playtest.puzzle) {
         endPlaytest();
@@ -2003,9 +2070,11 @@ bool MakerController::tryEnterPlaytestSelector()
     } catch (const std::exception& error) {
         playtest.puzzle.reset();
         playtest.invalidLevels.emplace(target.id, error.what());
+        queueSound(UiSound::Error);
         return false;
     }
     ui_.cancelPointerInteraction();
+    queueSound(UiSound::Confirm);
     return true;
 }
 
@@ -2074,6 +2143,7 @@ void MakerController::toggleOverworld()
     resetViewportFraming();
     ui_.cancelPointerInteraction();
     checkRecovery();
+    queueSound(UiSound::Navigate);
 }
 
 MakerSession& MakerController::ensureOverworldSession()
@@ -2415,6 +2485,7 @@ void MakerController::drawOverworldMap(
         break;
     case Command::Close:
         closeOverworldMap();
+        queueSound(UiSound::Back);
         return;
     case Command::Jump:
         changed = maker.currentScreenId() != action.screen &&
@@ -2436,7 +2507,7 @@ void MakerController::drawOverworldMap(
     if (changed) resetViewportFraming();
 }
 
-void MakerController::setPanel(MakerPanel panel)
+void MakerController::setPanel(MakerPanel panel, bool feedback)
 {
     if (panel_ == panel) return;
     session_->endStroke();
@@ -2449,6 +2520,7 @@ void MakerController::setPanel(MakerPanel panel)
     hover_.reset();
     areaDragAnchor_.reset();
     ui_.cancelPointerInteraction();
+    if (feedback) queueSound(UiSound::Navigate);
 }
 
 bool MakerController::problemTargetPlayable(std::string_view id)
@@ -3262,6 +3334,7 @@ bool MakerController::drawModal(WorkspaceFrame& frame)
             input_.actionPressed(InputAction::MenuBack)) {
             helpOpen_ = false;
             ui_.cancelPointerInteraction();
+            queueSound(UiSound::Back);
         }
         return true;
     }

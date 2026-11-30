@@ -3,6 +3,7 @@
 #include "engine/Math.hpp"
 #include "engine/SettingsTypes.hpp"
 #include "engine/ui/UiScroll.hpp"
+#include "engine/ui/UiSound.hpp"
 #include "engine/ui/UiTextEdit.hpp"
 #include "engine/ui/UiTextField.hpp"
 
@@ -175,6 +176,9 @@ struct SetSlider {
     OptionsMenuRowId row {};
     float value = 0.0f;
     bool commit = true;
+    // A pointer drag changes settings continuously but sounds once, on its
+    // first actual adjustment. Keyboard/controller intents keep the default.
+    bool feedback = true;
 };
 struct ProvideBinding {
     InputBinding binding;
@@ -207,6 +211,7 @@ using OptionsMenuIntent = std::variant<
 struct OptionsMenuReduction {
     OptionsMenuState state;
     std::optional<OptionsAction> action;
+    std::optional<UiSound> sound;
 };
 
 [[nodiscard]] std::vector<OptionsMenuRow> optionsMenuRows(
@@ -253,9 +258,14 @@ public:
         return state_.capturingAction;
     }
     [[nodiscard]] const OptionsMenuState& state() const { return state_; }
+    [[nodiscard]] std::vector<UiSound> takeSounds()
+    {
+        return sounds_.takeSounds();
+    }
 
 private:
     OptionsMenuState state_;
+    UiSoundQueue sounds_;
 };
 
 struct OptionsMenuViewInput {

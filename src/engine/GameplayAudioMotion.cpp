@@ -171,4 +171,89 @@ bool stonesScrapingGround(
     return false;
 }
 
+MovementLoopState movementLoopState(
+    const Level& level,
+    const GameplayPresentation& presentation,
+    std::span<const ActionScheduler::InFlight> actions)
+{
+    MovementLoopState loops;
+    // Platform travel can be vertical. Share only action ownership/lifetime
+    // checks with grounded horizontal motion, then apply its extra contact
+    // rules to walking/sliding units below.
+    const auto activeTrack = [&](const GameplayPresentation::EntityVisual& visual) {
+        const auto contact = motionOf(visual, actions);
+        if (!contact.track || !visual.moving || contact.action->plan.reversed ||
+            contact.action->silentReset || contact.track->arcHeight > epsilon) return MovingContact {};
+        return contact;
+    };
+    const auto activeMotion = [&](const GameplayPresentation::EntityVisual& visual) {
+        const auto contact = activeTrack(visual);
+        if (!contact.track) return MovingContact {};
+        const auto delta = contact.track->to - contact.track->from;
+        if (std::abs(delta.x) + std::abs(delta.y) <= epsilon ||
+            std::abs(visual.renderPosition.z - contact.track->from.z) > epsilon ||
+            carried(contact)) return MovingContact {};
+        return contact;
+    };
+    for (const auto& cart : presentation.minecarts()) {
+        loops.minecartTravel |= activeTrack(cart).track != nullptr;
+    }
+    for (const auto& elevator : presentation.elevators()) {
+        loops.elevatorTravel |= activeTrack(elevator).track != nullptr;
+    }
+    const auto iceAt = [&](const GameState& state, Vec3 position) {
+        const GridPosition3 cell {
+            static_cast<int>(std::lround(position.x)), static_cast<int>(std::lround(position.y)),
+            static_cast<int>(std::lround(position.z)),
+        };
+        return (level.inBounds(cell) && level.tileAt(cell.x, cell.y, cell.z) == TileType::Ice) ||
+            std::ranges::any_of(state.movables, [&](const auto& unit) {
+                return unit.type == TileType::Ice && unit.fallen && unit.cell == cell;
+            });
+    };
+    const auto onWater = [&](Vec3 position) {
+        const GridPosition3 cell {
+            static_cast<int>(std::lround(position.x)), static_cast<int>(std::lround(position.y)),
+            static_cast<int>(std::lround(position.z)),
+        };
+        return tileTypeIsWater(level.supportingTileAt(cell).value_or(TileType::Air));
+    };
+    for (const auto& visual : presentation.movables()) {
+        const auto contact = activeMotion(visual);
+        if (!contact.track) continue;
+        const auto& before = contact.action->plan.before.movables;
+        for (std::size_t index = 0; index < before.size(); ++index) {
+            const auto& unit = before[index];
+            if (resolvedEntityId(EntityKind::Movable, unit.id, index) != visual.target.id ||
+                unit.dead || unit.fallen) continue;
+            loops.robotTravel |= tileTypeIsRobot(unit.type);
+            loops.iceSlide |= unit.type == TileType::Ice ||
+                iceAt(contact.action->plan.before, visual.renderPosition) ||
+                (unit.sliding && iceAt(contact.action->plan.before, contact.track->from));
+            loops.lilyDrift |= unit.type == TileType::LilyPad &&
+                (onWater(visual.renderPosition) || onWater(contact.track->from));
+            break;
+        }
+    }
+    const auto slidingActor = [&](const GameplayPresentation::EntityVisual& visual,
+                                  const auto& units, const MovingContact& contact) {
+        for (std::size_t index = 0; index < units.size(); ++index) {
+            const auto& unit = units[index];
+            if (resolvedEntityId(visual.target.kind, unit.id, index) != visual.target.id || unit.dead) continue;
+            loops.iceSlide |= iceAt(contact.action->plan.before, visual.renderPosition) ||
+                (unit.sliding && iceAt(contact.action->plan.before, contact.track->from));
+            break;
+        }
+    };
+    for (const auto& hero : presentation.players()) {
+        const auto contact = activeMotion(hero.motion);
+        if (contact.track) slidingActor(hero.motion, contact.action->plan.before.players, contact);
+    }
+    for (const auto& enemy : presentation.enemies()) {
+        const auto contact = activeMotion(enemy.motion);
+        if (contact.track) slidingActor(enemy.motion, contact.action->plan.before.enemies, contact);
+    }
+    return loops;
+}
+
 } // namespace sokoban

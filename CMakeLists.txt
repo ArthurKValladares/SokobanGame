@@ -600,6 +600,7 @@ add_library(sokoban_core STATIC
     src/engine/GameplayAudioMotion.cpp
     src/engine/CombatAudio.cpp
     src/engine/HeroAudio.cpp
+    src/engine/MechanismAudio.cpp
     src/engine/PhysicalAudio.cpp
     src/engine/GameplayPresentation.cpp
     src/engine/GameplayLoop.cpp
@@ -1619,6 +1620,14 @@ if(SOKOBAN_BUILD_TESTS)
     sokoban_add_test(NAME hero_audio
         LIBS sokoban_core
         SOURCES tests/HeroAudioTests.cpp
+    )
+    sokoban_add_test(NAME mechanism_audio
+        LIBS sokoban_core
+        SOURCES tests/MechanismAudioTests.cpp
+    )
+    sokoban_add_test(NAME interaction_audio
+        LIBS sokoban_core
+        SOURCES tests/InteractionAudioTests.cpp
     )
     sokoban_add_test(NAME frame_pacing
         LIBS sokoban_core

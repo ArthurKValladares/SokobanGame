@@ -157,6 +157,9 @@ public:
     [[nodiscard]] std::optional<Vec2> dragPosition(
         std::string_view id,
         UiRect rect);
+    // Called only after a slider changed: one feedback event per pointer
+    // gesture, even when the captured drag changes settings every frame.
+    [[nodiscard]] bool firstAdjustmentOfGesture();
 
     // Resolve the active view once, after layout and before drawing controls.
     // Supply unique, stable IDs in paint order and use visibleRect() when
@@ -271,6 +274,7 @@ private:
     // One warning per context, like the arena's own.
     bool reportedDroppedCommands_ = false;
     std::string activeControl_;
+    bool adjustmentFeedbackGiven_ = false;
 };
 
 } // namespace sokoban

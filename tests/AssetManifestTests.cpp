@@ -503,6 +503,7 @@ void testRealGameplayAudio(const std::filesystem::path& root,
     struct RequiredCue {
         const char* name;
         std::size_t minimumVariations;
+        bool loop = false;
     };
     constexpr std::array required {
         RequiredCue { "turret-fire", 2 }, RequiredCue { "enemy-attack", 2 },
@@ -516,6 +517,23 @@ void testRealGameplayAudio(const std::filesystem::path& root,
         RequiredCue { "wardrobe-change", 1 }, RequiredCue { "protection-on", 1 },
         RequiredCue { "protection-off", 1 }, RequiredCue { "protection-hit", 2 },
         RequiredCue { "puzzle-complete", 1 }, RequiredCue { "campaign-complete", 1 },
+        RequiredCue { "blocked-bump", 2 }, RequiredCue { "hero-select", 1 },
+        RequiredCue { "undo", 1 }, RequiredCue { "restart", 1 },
+        RequiredCue { "lock-engage", 1 }, RequiredCue { "lock-release", 1 },
+        RequiredCue { "goal-enter", 1 }, RequiredCue { "goal-leave", 1 },
+        RequiredCue { "lever-on", 1 }, RequiredCue { "lever-off", 1 },
+        RequiredCue { "minecart-depart", 1 }, RequiredCue { "minecart-arrive", 1 },
+        RequiredCue { "elevator-depart", 1 }, RequiredCue { "elevator-arrive", 1 },
+        RequiredCue { "minecart-gate-close", 1 }, RequiredCue { "robot-reverse", 1 },
+        RequiredCue { "bard-move", 2 }, RequiredCue { "ladder-step", 2 },
+        RequiredCue { "robot-travel", 1, true }, RequiredCue { "ice-slide", 1, true },
+        RequiredCue { "lily-drift", 1, true }, RequiredCue { "ui-navigate", 2 },
+        RequiredCue { "ui-confirm", 1 }, RequiredCue { "ui-back", 1 },
+        RequiredCue { "ui-adjust", 1 }, RequiredCue { "ui-error", 1 },
+        RequiredCue { "ui-binding-accepted", 1 }, RequiredCue { "book-open", 1 },
+        RequiredCue { "book-close", 1 }, RequiredCue { "book-page", 1 },
+        RequiredCue { "world-enter", 1 }, RequiredCue { "world-return", 1 },
+        RequiredCue { "world-discover", 1 },
     };
     for (const auto& cue : required) {
         const auto& files = manifest.soundSet(cue.name);
@@ -552,17 +570,36 @@ void testRealGameplayAudio(const std::filesystem::path& root,
             const double seconds = static_cast<double>(data.size() - 44) / 88200.0;
             CHECK(seconds >= 0.05 && seconds <= 5.0);
             int peak = 0;
+            int firstSample = 0;
+            int previousSample = 0;
+            int maximumAdjacentStep = 0;
             double squareSum = 0.0;
             for (std::size_t offset = 44; offset + 1 < data.size(); offset += 2) {
                 const auto encoded = static_cast<int>(u16(offset));
                 const int sample = encoded >= 32768 ? encoded - 65536 : encoded;
                 peak = std::max(peak, std::abs(sample));
                 squareSum += static_cast<double>(sample) * sample;
+                if (offset == 44) {
+                    firstSample = sample;
+                } else {
+                    maximumAdjacentStep = std::max(maximumAdjacentStep,
+                        std::abs(sample - previousSample));
+                }
+                previousSample = sample;
             }
             CHECK(peak > 0 && peak < 32767);
             const double rms = std::sqrt(squareSum / ((data.size() - 44) / 2)) / 32768.0;
             CHECK(rms > 0.001 && rms < 0.5);
-            CHECK(u16(44) == 0 && u16(data.size() - 2) == 0);
+            if (cue.loop) {
+                // A periodic loop may start between zero crossings. Its seam
+                // must be no steeper than ordinary adjacent PCM samples.
+                CHECK(seconds >= 1.0);
+                const int wrapStep = std::abs(firstSample - previousSample);
+                CHECK(wrapStep <= maximumAdjacentStep + 2);
+                CHECK(wrapStep < 1638); // Below 5% of full scale.
+            } else {
+                CHECK(u16(44) == 0 && u16(data.size() - 2) == 0);
+            }
             if (!previousVariation.empty()) {
                 CHECK_MESSAGE(data != previousVariation, "gameplay sound variations contain different PCM");
             }
@@ -772,7 +809,14 @@ void testRealManifestFile()
         "real manifest has last mirror smoke texture");
     CHECK_MESSAGE(!manifest.textureIdByName("LaserBeam").isNone(),
         "real manifest has the turret laser texture");
-    CHECK_MESSAGE(manifest.musicForLevel(3) != nullptr, "real manifest level 3 music");
+    for (int level = 0; level <= 7; ++level) {
+        const auto* track = manifest.musicTrackFor(level);
+        CHECK_MESSAGE(track != nullptr, "every campaign level has a soundtrack");
+        if (track != nullptr) {
+            CHECK(track->level == level && !track->character);
+            CHECK(std::filesystem::is_regular_file(*root / track->file));
+        }
+    }
     CHECK_MESSAGE(!manifest.modelForTile(sokoban::TileType::Wall).isCube(), "real manifest wall model");
     constexpr std::array wallTiles {
         sokoban::TileType::Wall, sokoban::TileType::WallStone02,

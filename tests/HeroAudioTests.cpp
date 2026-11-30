@@ -16,6 +16,11 @@ std::size_t count(const GameplayLoop::UpdateResult& result, GameplaySound sound)
         std::ranges::count(result.sounds, sound, &GameplaySoundEvent::sound));
 }
 
+bool onlySound(const GameplayLoop::UpdateResult& result, GameplaySound sound)
+{
+    return result.sounds.size() == 1 && result.sounds.front().sound == sound;
+}
+
 struct Play {
     GameplaySession session;
     GameplayPresentation presentation;
@@ -47,7 +52,7 @@ void testWitchExchangeIsOnceAndUndoIsSilent()
     CHECK(count(swap, GameplaySound::WitchSwap) == 1);
     CHECK(swap.witchSwapped);
     CHECK(count(play.update(level), GameplaySound::WitchSwap) == 0);
-    CHECK(play.update(level, { .undoPressed = true }, 1.0f).sounds.empty());
+    CHECK(onlySound(play.update(level, { .undoPressed = true }, 1.0f), GameplaySound::Undo));
 }
 
 void testCrystalFormationAndReleaseFollowThePuff()
@@ -93,7 +98,7 @@ void testWardrobeArrivalAndRestartAreDistinct()
     const auto changed = play.update(level);
     CHECK(count(changed, GameplaySound::WardrobeChange) == 1);
     CHECK(play.session.state().players[0].character == CharacterType::Knight);
-    CHECK(play.update(level, { .restartPressed = true }, 1.0f).sounds.empty());
+    CHECK(onlySound(play.update(level, { .restartPressed = true }, 1.0f), GameplaySound::Restart));
     CHECK(play.session.state().players[0].character != CharacterType::Knight);
 }
 
@@ -154,7 +159,7 @@ void testCompletionRewardsOnlyNewForwardSolves()
         &GameplaySoundEvent::sound);
     CHECK(reward != solved.sounds.end() && reward->source.survivesWorldChange);
     CHECK(play.update(level).sounds.empty());
-    CHECK(play.update(level, { .undoPressed = true }, 1.0f).sounds.empty());
+    CHECK(onlySound(play.update(level, { .undoPressed = true }, 1.0f), GameplaySound::Undo));
     CHECK(
         count(
             play.update(level, { .right = { .pressed = true } }),
@@ -178,7 +183,7 @@ void testTurretFireUsesTheAuthoritativeShotEvents()
         count(result, GameplaySound::TurretFire) == result.turretShots.size());
     CHECK(count(result, GameplaySound::HeroDeath) == 1);
     CHECK(count(play.update(level), GameplaySound::TurretFire) == 0);
-    CHECK(play.update(level, { .undoPressed = true }, 1.0f).sounds.empty());
+    CHECK(onlySound(play.update(level, { .undoPressed = true }, 1.0f), GameplaySound::Undo));
 }
 
 void testVisibleCharacterChangesWaitForLongAnimationCompletion()

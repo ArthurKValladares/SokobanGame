@@ -39,6 +39,7 @@
 #include "engine/ui/SdlTextInput.hpp"
 #include "engine/ui/TitleScreen.hpp"
 #include "engine/ui/LecternDialog.hpp"
+#include "engine/ui/UiSound.hpp"
 
 #include <array>
 #include <chrono>
@@ -49,6 +50,7 @@
 #include <future>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -195,7 +197,8 @@ private:
 #endif
     void handlePuzzleCompleted(const CampaignSession::PuzzleCompleted& completed,
         bool campaignWasComplete);
-    void beginLevelTransition(std::function<void()> midpointAction);
+    void beginLevelTransition(std::function<void()> midpointAction,
+        std::optional<GameplaySound> sound = std::nullopt);
     void updateLevelTransition(float dt);
     [[nodiscard]] const Level::ScreenSelector* currentOverworldSelector() const;
     [[nodiscard]] bool tryEnterSelector();
@@ -272,6 +275,8 @@ private:
         const GameplayLoop::InputFrame& input, float dt);
     void updateGameplayAudio(float dt, const Level& level, const GameplaySession& session,
         const GameplayPresentation& presentation);
+    void playGameplaySounds(std::span<const GameplaySoundEvent> events);
+    void playUiSounds(std::span<const UiSound> sounds);
     [[nodiscard]] bool handleNativeTextInputEvent(const SDL_Event& event);
     [[nodiscard]] bool nativeTextFocused() const;
     void blurNativeTextInput();

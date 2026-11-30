@@ -31,8 +31,10 @@ float boundedFontSize(float proportional, float minimum, float maximum)
 void LecternDialog::turnPage(bool previous, bool next)
 {
     if (previous == next) return;
+    const std::size_t oldPage = page_;
     if (previous && page_ > 0) --page_;
     if (next && page_ + 1 < pageCount_) ++page_;
+    if (page_ != oldPage) sounds_.push(UiSound::PageTurn);
 }
 
 std::vector<std::string> LecternDialog::wrapText(
