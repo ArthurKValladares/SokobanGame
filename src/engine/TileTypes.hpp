@@ -424,10 +424,6 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
 {
     return type >= TileType::RobotNorth && type <= TileType::RobotWest;
 }
-[[nodiscard]] constexpr bool tileTypeIsMovablePlatform(TileType type)
-{
-    return tileTypeIsRobot(type) || type == TileType::LilyPad;
-}
 // Clockwise turns from north, matching the robot's initial travel heading.
 [[nodiscard]] std::optional<uint32_t> robotOrientationQuarterTurns(TileType type);
 [[nodiscard]] constexpr CharacterType characterForStartTile(

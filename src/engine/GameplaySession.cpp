@@ -1605,7 +1605,7 @@ bool GameplaySession::actionUsesMovingPlatformSupport(const Action& action) cons
         for (std::size_t index = 0; index < count; ++index) {
             const auto& before = moving.plan.before.movables[index];
             const auto& after = moving.plan.after.movables[index];
-            if (!tileTypeIsMovablePlatform(before.type) ||
+            if (!tileTypeIsMovableObject(before.type) ||
                 (before.cell.x == after.cell.x && before.cell.y == after.cell.y)) continue;
             const EntityId robot = resolvedEntityId(EntityKind::Movable, before.id, index);
             // A new plan must not board the old top of a platform already on

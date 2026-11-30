@@ -401,6 +401,55 @@ void testPushMetadata()
     CHECK(session.activeAction().after.movables[0].cell == cell(3, 0, 1));
 }
 
+void testPushedRockCarriesStackThroughCommitRestoreAndUndo()
+{
+    TEST("pushedRockCarriesStackThroughCommitRestoreAndUndo");
+    const Level level = makeLevel({ { "....." }, { "CR   " },
+        { " R   " }, { " C   " } });
+    GameplaySession session;
+    session.reset(level);
+    const GameState initial = session.state();
+
+    for (int x = 2; x <= 3; ++x) {
+        session.queueMove(MoveDirection::Right);
+        const bool started = session.tryStartNextAction(level, {});
+        CHECK(started);
+        if (!started) return;
+        CHECK(session.inFlight().size() == 1);
+        CHECK(session.activeAction().playerPushing);
+        CHECK(session.activeAction().after.players[0].cell == cell(x - 1, 0, 1));
+        CHECK(session.activeAction().after.movables[0].cell == cell(x, 0, 1));
+        CHECK(session.activeAction().after.movables[1].cell == cell(x, 0, 2));
+        CHECK(session.activeAction().after.players[1].cell == cell(x, 0, 3));
+        CHECK(session.state().movables[0].cell == cell(x - 1, 0, 1));
+        CHECK(session.state().players[1].cell == cell(x - 1, 0, 3));
+        finishAction(session);
+        CHECK(session.state().movables[0].cell == cell(x, 0, 1));
+        CHECK(session.state().movables[1].cell == cell(x, 0, 2));
+        CHECK(session.state().players[1].cell == cell(x, 0, 3));
+        CHECK(!rules::anyPlayerDead(session.state()));
+    }
+    CHECK(session.playerMoveCount() == 2);
+    CHECK(session.undoCount() == 2);
+
+    GameplaySession restored;
+    CHECK(restored.restore(level, session.snapshot()));
+    CHECK(restored.state() == session.state());
+    for (int x = 2; x >= 1; --x) {
+        restored.queueUndo();
+        const bool started = restored.tryStartNextAction(level, {});
+        CHECK(started);
+        if (!started) return;
+        CHECK(restored.activeAction().reversed);
+        finishAction(restored);
+        CHECK(restored.state().movables[0].cell == cell(x, 0, 1));
+        CHECK(restored.state().movables[1].cell == cell(x, 0, 2));
+        CHECK(restored.state().players[1].cell == cell(x, 0, 3));
+    }
+    CHECK(restored.state() == initial);
+    CHECK(restored.playerMoveCount() == 0);
+}
+
 void testPaladinCanShoveClericFromBankToBank()
 {
     TEST("Paladin can shove a protected Cleric from solid ground across a gap");
@@ -2449,6 +2498,36 @@ void testBoardingCannotUseTheOldTopOfAnAlreadyMovingRobot()
     CHECK(session.activeAction().after.players[0].cell == cell(1, 0, 1));
 }
 
+void testBoardingCannotUseTheOldTopOfAMovingRock()
+{
+    TEST("boardingCannotUseTheOldTopOfAMovingRock");
+    const Level level = makeLevel({ { "......", "......" },
+        { "CR>   ", "......" }, { "      ", "  C   " } });
+    GameplaySession session;
+    session.reset(level);
+    // Put the rock on the conveyor, which occupies the same cell as its rider.
+    session.queueMove(MoveDirection::Right);
+    const bool pushed = session.tryStartNextAction(level, {});
+    CHECK(pushed);
+    if (!pushed) return;
+    finishAction(session);
+    session.cycleActiveHero();
+    const bool riding = session.tryStartNextAction(level, {});
+    CHECK(riding);
+    if (!riding) return;
+    session.advanceActiveAction(session.stepDurationSeconds() * 0.25f);
+    session.queueMove(MoveDirection::Up);
+    CHECK(!session.tryStartNextAction(level, {}));
+    CHECK(session.inFlight().size() == 1);
+    CHECK(session.state().players[1].cell == cell(2, 1, 2));
+    finishAction(session);
+    CHECK(session.state().movables[0].cell == cell(3, 0, 1));
+    const bool boarded = session.tryStartNextAction(level, {});
+    CHECK(boarded);
+    if (!boarded) return;
+    CHECK(session.activeAction().after.players[1].cell == cell(2, 0, 1));
+}
+
 void testStreamCarriesPadAndRiderThroughRestoreAndUndo()
 {
     TEST("streamCarriesPadAndRiderThroughRestoreAndUndo");
@@ -2737,6 +2816,7 @@ int main()
     testRobotDwellsAreIndependentAndForcedPushKeepsNormalTiming();
     testRobotTimingUsesLiveTuningWithoutRetimingAnAdmittedMove();
     testBoardingCannotUseTheOldTopOfAnAlreadyMovingRobot();
+    testBoardingCannotUseTheOldTopOfAMovingRock();
     testCyclicSlideSnapshotRestoresReachableEndpointAndRejectsUnreachableEndpoint();
     testLongFiniteSlideSnapshotRestoresAcrossPlannerContinuations();
     testSnapshotReplayStepBudgetAcceptsExactLimitAndRejectsNextStep();
@@ -2763,6 +2843,7 @@ int main()
     testAuthoredHeroesMoveIndependentlyAndCycleInPlacementOrder();
     testActiveHeroCharacterFollowsSelectionAndCopies();
     testPushMetadata();
+    testPushedRockCarriesStackThroughCommitRestoreAndUndo();
     testUndoRoundTrip();
     testCompletedActionTelemetryTracksLongUndoLoop();
     testContiguousUndoWalksOriginalHistory();

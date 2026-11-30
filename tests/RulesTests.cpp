@@ -1324,6 +1324,93 @@ void testPushRock()
     CHECK(!rules::hasPendingMotion(level, pushed));
 }
 
+void testPushedBlocksCarryTheirWholeStack()
+{
+    TEST("pushedBlocksCarryTheirWholeStack");
+    for (const auto character : { CharacterType::Rogue, CharacterType::Knight }) {
+        const Level level = makeLevel({ { "....." }, { "CR   " },
+            { " R   " }, { " C   " } }, character);
+        for (const auto type : { TileType::Rock, TileType::RoundRock, TileType::Crystal,
+                 TileType::SkippingCrystal, TileType::Ice, TileType::MirrorNorthWest,
+                 TileType::TurretNorth }) {
+            auto before = rules::initialState(level);
+            before.movables[0].type = type;
+            before.players[1].facing = MoveDirection::Up;
+            const auto after = rules::scopedStep(level, before, MoveDirection::Right, {},
+                { .actors = { before.players[0].id } });
+            CHECK(after.players[0].cell == cell(1, 0, 1));
+            CHECK(after.movables[0].cell == cell(2, 0, 1));
+            CHECK(after.movables[1].cell == cell(2, 0, 2));
+            CHECK(after.players[1].cell == cell(2, 0, 3));
+            CHECK(after.players[1].facing == MoveDirection::Up);
+            CHECK(!after.players[1].dead);
+            CHECK(!after.movables[0].fallen);
+            CHECK(!after.movables[1].fallen);
+        }
+    }
+
+    // A Knight moves adjacent stacks farthest first, making room for every rider.
+    const Level chain = makeLevel({ { "....." }, { "CRR  " }, { " CC  " } },
+        CharacterType::Knight);
+    const auto before = rules::initialState(chain);
+    const auto after = rules::scopedStep(chain, before, MoveDirection::Right, {},
+        { .actors = { before.players[0].id } });
+    CHECK(after.players[0].cell == cell(1, 0, 1));
+    CHECK(after.movables[0].cell == cell(2, 0, 1));
+    CHECK(after.movables[1].cell == cell(3, 0, 1));
+    CHECK(after.players[1].cell == cell(2, 0, 2));
+    CHECK(after.players[2].cell == cell(3, 0, 2));
+    CHECK(!rules::anyPlayerDead(after));
+}
+
+void testPushedBlockRiderObstructionsKeepTheStackStill()
+{
+    TEST("pushedBlockRiderObstructionsKeepTheStackStill");
+    for (const auto character : { CharacterType::Rogue, CharacterType::Knight }) {
+        for (const auto& layers : {
+                 Level::LayerRows { { "...." }, { "CR  " }, { " R# " }, { " C  " } },
+                 Level::LayerRows { { "...." }, { "CR  " }, { " R  " }, { " C# " } },
+                 Level::LayerRows { { "...." }, { "CR  " }, { " RR " }, { " C  " } },
+             }) {
+            const Level level = makeLevel(layers, character);
+            const auto before = rules::initialState(level);
+            CHECK(rules::scopedStep(level, before, MoveDirection::Right, {},
+                { .actors = { before.players[0].id } }) == before);
+        }
+    }
+
+    // A rider on an enabled lock plate anchors its supporting block too.
+    const Level locked = Level::loadFromDefinition({
+        .layers = { { "...." }, { "CR  " }, { " C  " } },
+        .lockPlates = { { .cell = cell(1, 0, 2), .startEnabled = true } },
+        .plates = { { .cell = cell(1, 0, 2), .tile = TileType::LockPlate } },
+    }, "locked rock rider");
+    const auto before = rules::initialState(locked);
+    CHECK(rules::scopedStep(locked, before, MoveDirection::Right, {},
+        { .actors = { before.players[0].id } }) == before);
+}
+
+void testRoundRockCarriesRiderOntoPadWithHeadroom()
+{
+    TEST("roundRockCarriesRiderOntoPadWithHeadroom");
+    for (const auto character : { CharacterType::Rogue, CharacterType::Knight }) {
+        const Level clear = makeLevel({ { "..WWW" }, { "C\\$  " },
+            { " C   " }, { "     " } }, character);
+        const auto before = rules::initialState(clear);
+        const auto boarded = rules::scopedStep(clear, before, MoveDirection::Right, {},
+            { .actors = { before.players[0].id } });
+        CHECK(boarded.movables[0].cell == cell(2, 0, 2));
+        CHECK(boarded.players[1].cell == cell(2, 0, 3));
+        CHECK(!boarded.players[1].dead);
+
+        const Level blocked = makeLevel({ { "..WWW" }, { "C\\$  " },
+            { " C   " }, { "  #  " } }, character);
+        const auto blockedBefore = rules::initialState(blocked);
+        CHECK(rules::scopedStep(blocked, blockedBefore, MoveDirection::Right, {},
+            { .actors = { blockedBefore.players[0].id } }) == blockedBefore);
+    }
+}
+
 void testPushBlocked()
 {
     TEST("pushBlocked");
@@ -6216,6 +6303,9 @@ int main()
     testDecorativeTileDoesNotBlockMovement();
     testStepIsPure();
     testPushRock();
+    testPushedBlocksCarryTheirWholeStack();
+    testPushedBlockRiderObstructionsKeepTheStackStill();
+    testRoundRockCarriesRiderOntoPadWithHeadroom();
     testPushBlocked();
     testLinkedObjectsRepeatSuccessfulMovesWhenAble();
     testBlockedAndDifferentlyColoredLinkedObjectsStayPut();

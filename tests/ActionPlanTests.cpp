@@ -9,6 +9,7 @@
 
 #include "engine/ActionPlan.hpp"
 #include "engine/Reservation.hpp"
+#include "engine/StateDelta.hpp"
 
 #include <algorithm>
 #include <ranges>
@@ -68,6 +69,63 @@ void testPlayerStepPlansAPush()
     // The session owns the running total, so the planner leaves it alone.
     CHECK(planned->action.playerMoveCountBefore == 0);
     CHECK(planned->action.playerMoveCountAfter == 0);
+}
+
+void testRockPushPlansAndReservesTheWholeStack()
+{
+    TEST("rockPushPlansAndReservesTheWholeStack");
+    const Level level = makeLevel({
+        { "....." },
+        { "CR   " },
+        { " R   " },
+        { " C   " },
+    });
+    const GameState before = rules::initialState(level);
+    const auto planned = plans::planPlayerStep(
+        level, before, MoveDirection::Right, {}, 0.25f,
+        rules::playerControllerId(before, 0));
+    CHECK(planned.has_value());
+    if (!planned) {
+        return;
+    }
+    const GameState& after = planned->action.after;
+    CHECK(planned->legs.size() == 1);
+    CHECK(planned->action.playerPushing);
+    CHECK(after.players[0].cell == cell(1, 0, 1));
+    CHECK(after.movables[0].cell == cell(2, 0, 1));
+    CHECK(after.movables[1].cell == cell(2, 0, 2));
+    CHECK(after.players[1].cell == cell(2, 0, 3));
+    auto expectedRider = before.players[1];
+    expectedRider.cell = cell(2, 0, 3);
+    CHECK(after.players[1] == expectedRider);
+    CHECK(!rules::anyPlayerDead(after));
+
+    const StateDelta delta = StateDelta::between(before, after);
+    CHECK(delta.changedEntityCount() == 4);
+    CHECK(delta.players.size() == 2);
+    CHECK(delta.movables.size() == 2);
+    const auto changedIds = delta.changedEntityIds();
+    for (const EntityId id : { before.players[0].id, before.players[1].id,
+             before.movables[0].id, before.movables[1].id }) {
+        CHECK(std::ranges::find(changedIds, id) != changedIds.end());
+    }
+
+    const auto claims = plans::reservationsFor(*planned);
+    for (int z = 1; z <= 3; ++z) {
+        for (int x = 1; x <= 2; ++x) {
+            CHECK(std::ranges::any_of(claims.cells, [&](const Reservation& claim) {
+                return claim.cell == cell(x, 0, z) && claim.firstStep == 0 &&
+                    (x == 1 || !claim.lastStep.has_value());
+            }));
+        }
+    }
+
+    const ActionPlan reverse = plans::inverted(planned->action);
+    CHECK(reverse.before == after);
+    CHECK(reverse.after == before);
+    GameState restored = after;
+    StateDelta::between(reverse.before, reverse.after).applyTo(restored);
+    CHECK(restored == before);
 }
 
 void testPlayerStepWithoutMovementHasNoPlan()
@@ -1199,6 +1257,7 @@ int main()
     testBeltRidersFollowEachOtherDownOneBelt();
     testOutcomeSurvivesAnyChangeOutsideItsClaims();
     testPlayerStepPlansAPush();
+    testRockPushPlansAndReservesTheWholeStack();
     testPlayerStepWithoutMovementHasNoPlan();
     testPlanningIsPureAndRepeatable();
     testWalkingWithoutPushing();

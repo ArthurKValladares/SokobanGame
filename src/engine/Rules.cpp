@@ -1399,7 +1399,7 @@ std::vector<LiveUnitAt> stackAbove(const GameState& state, GridPosition3 cell)
 std::vector<LiveUnitAt> platformRiders(const GameState& state, std::size_t index)
 {
     const auto& movable = state.movables[index];
-    return tileTypeIsMovablePlatform(movable.type)
+    return tileTypeIsMovableObject(movable.type)
         ? stackAbove(state, movable.cell) : std::vector<LiveUnitAt> {};
 }
 
@@ -4388,13 +4388,16 @@ private:
     [[nodiscard]] bool canCarryPlatformRiders(
         std::size_t index, GridPosition3 target, bool preserveElevation = false) const
     {
-        if (!tileTypeIsMovablePlatform(after_.movables[index].type)) {
+        if (!tileTypeIsMovableObject(after_.movables[index].type)) {
             return true;
         }
         for (const LiveUnitAt rider : platformRiders(after_, index)) {
             if (status_[entityIndexForUnit(rider)].movedThisMicro) {
                 return false;
             }
+        }
+        if (roundRockPadAt(index, target)) {
+            ++target.z;
         }
         const auto landing = preserveElevation ? target
             : movableFallTarget(level_, after_, index, target).cell;
@@ -4446,7 +4449,7 @@ private:
                 setUnitCell(trial, rider, riderLanding(from, fall.cell, unitCell(trial, rider)));
             }
         } else if (unit.kind == EntityKind::Movable &&
-            tileTypeIsMovablePlatform(trial.movables[unit.index].type)) {
+            tileTypeIsMovableObject(trial.movables[unit.index].type)) {
             if (!platformRidersCanMove(level_, trial, unit.index, fall.cell, target.z)) {
                 return false;
             }
