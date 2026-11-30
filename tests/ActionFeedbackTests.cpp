@@ -92,9 +92,9 @@ struct Board {
         return presentation.stepBumpOffset(presentation.players()[0].motion.target.id);
     }
 
-    [[nodiscard]] float bumpTurn() const
+    [[nodiscard]] float shoveTurn() const
     {
-        return presentation.stepBumpFacingOffsetRadians(
+        return presentation.shoveFacingOffsetRadians(
             presentation.players()[0].motion.target.id);
     }
 
@@ -536,13 +536,13 @@ void testBlockedHeroShovesAtWhatStopsIt()
     const GameState before = board.session.state();
     const uint32_t facing = board.presentation.players()[0].facingQuarterTurns;
     CHECK(board.animation() == AnimationUse::PlayerIdle);
-    CHECK(board.bumpTurn() == 0.0f);
+    CHECK(board.shoveTurn() == 0.0f);
 
     // The hero stands facing the camera. The wall is to its right as the
     // board lies, a quarter turn anticlockwise from where it faces.
     (void)board.update(pressRight, frameSeconds);
     CHECK(board.animation() == AnimationUse::PlayerPush);
-    checkNear(board.bumpTurn(), -quarterTurn, "turned to the wall at once");
+    checkNear(board.shoveTurn(), -quarterTurn, "turned to the wall at once");
     const float clipStart = board.presentation.players()[0].clipTimeSeconds;
 
     // It pushes for as long as the bump lasts, the clip running, and anything
@@ -551,7 +551,7 @@ void testBlockedHeroShovesAtWhatStopsIt()
     for (int frame = 1; frame < bumpFrames; ++frame) {
         (void)board.update(holdRight, frameSeconds);
         CHECK(board.animation() == AnimationUse::PlayerPush);
-        checkNear(board.bumpTurn(), -quarterTurn, "turned for the whole shove");
+        checkNear(board.shoveTurn(), -quarterTurn, "turned for the whole shove");
         if (frame == 4) {
             board.presentation.finishAction(board.session.state());
             CHECK(board.animation() == AnimationUse::PlayerPush);
@@ -561,39 +561,60 @@ void testBlockedHeroShovesAtWhatStopsIt()
     CHECK(board.presentation.players()[0].animationLoops);
     CHECK(board.presentation.players()[0].animationCrossfades);
 
-    // Then it stands again, and turns back while the push fades out of it.
+    // Then it stands again, and goes on facing the wall it shoved at: with
+    // the direction still held, with it let go, and when the board is put
+    // at rest.
     (void)board.update(holdRight, 2.0f * frameSeconds);
     CHECK(board.animation() == AnimationUse::PlayerIdle);
     CHECK(board.bumpOffset() == Vec2());
-    float last = board.bumpTurn();
-    CHECK(last < 0.0f && last > -quarterTurn);
-    for (int frame = 0; frame < 12; ++frame) {
-        (void)board.update(holdRight, frameSeconds);
-        CHECK(board.bumpTurn() >= last);
-        last = board.bumpTurn();
+    for (int frame = 0; frame < 120; ++frame) {
+        (void)board.update(frame < 30 ? holdRight : GameplayLoop::InputFrame {}, frameSeconds);
+        checkNear(board.shoveTurn(), -quarterTurn, "still turned to the wall");
+        CHECK(board.animation() == AnimationUse::PlayerIdle);
     }
-    CHECK(board.bumpTurn() == 0.0f);
-    CHECK(board.animation() == AnimationUse::PlayerIdle);
+    board.presentation.finishAction(board.session.state());
+    checkNear(board.shoveTurn(), -quarterTurn, "turned to the wall at rest");
 
     // None of it was a turn as far as the rules or the hero's own facing go:
     // what a hero carries turns with those.
     CHECK(board.session.state() == before);
     CHECK(board.presentation.players()[0].facingQuarterTurns == facing);
 
-    // A step that can be taken takes the hero out of a shove at once.
+    // A step that can be taken takes the hero out of a shove at once, and
+    // gives it the facing of the step.
     (void)board.update(pressRight, frameSeconds);
     (void)board.update(holdRight, frameSeconds);
     CHECK(board.animation() == AnimationUse::PlayerPush);
     (void)board.update(pressDown, frameSeconds);
     CHECK(board.session.moving());
     CHECK(board.animation() == AnimationUse::PlayerMove);
-    CHECK(board.bumpTurn() == 0.0f);
+    CHECK(board.shoveTurn() == 0.0f);
     CHECK(board.bumpOffset() == Vec2());
     for (int frame = 0; frame < 40; ++frame) {
         (void)board.update({}, frameSeconds);
+        CHECK(board.shoveTurn() == 0.0f);
     }
     CHECK(board.animation() == AnimationUse::PlayerIdle);
     CHECK(board.session.state().players[0].cell == GridPosition3({ 0, 1, 1 }));
+
+    // A shove the other way is half a turn from where the last one left the
+    // hero looking, and a restart takes the turn with everything else.
+    Board turning(makeLevel({ { "....." }, { "#C#  " } }));
+    const GameplayLoop::InputFrame pressLeft { .left = { .pressed = true, .down = true } };
+    (void)turning.update(pressRight, frameSeconds);
+    checkNear(turning.shoveTurn(), -quarterTurn, "turned to the wall on the right");
+    for (int frame = 0; frame < 40; ++frame) {
+        (void)turning.update({}, frameSeconds);
+    }
+    (void)turning.update(pressLeft, frameSeconds);
+    CHECK(turning.animation() == AnimationUse::PlayerPush);
+    checkNear(turning.shoveTurn(), quarterTurn, "turned to the wall on the left");
+    for (int frame = 0; frame < 40; ++frame) {
+        (void)turning.update({}, frameSeconds);
+    }
+    checkNear(turning.shoveTurn(), quarterTurn, "and left that way");
+    turning.presentation.resetEntities(turning.session.state());
+    CHECK(turning.shoveTurn() == 0.0f);
 
     // And so does going back: the wall above is shoved at, and undo, which
     // moves the hero, ends it.
@@ -607,7 +628,7 @@ void testBlockedHeroShovesAtWhatStopsIt()
     CHECK(rewound.animation() == AnimationUse::PlayerPush);
     (void)rewound.update({ .undoPressed = true }, frameSeconds);
     CHECK(rewound.session.moving());
-    CHECK(rewound.bumpTurn() == 0.0f);
+    CHECK(rewound.shoveTurn() == 0.0f);
     CHECK(rewound.bumpOffset() == Vec2());
     for (int frame = 0; frame < 40; ++frame) {
         (void)rewound.update({}, frameSeconds);
@@ -646,6 +667,49 @@ void testShoveIsDrawnOnTheHeroAlone()
     checkNear(shoving.modelRotationOffsetRadians, -quarterTurn, "drawn turned to the wall");
     CHECK(shoving.position.x > standing.position.x + 0.02f);
     checkNear(shoving.position.y, standing.position.y, "leaning straight at it");
+
+    // When the shove is over the hero is back on its cell, and still drawn
+    // facing the wall, on top of a facing that has not changed.
+    for (int frame = 0; frame < 60; ++frame) {
+        (void)board.update({}, frameSeconds);
+    }
+    const RenderFrameData::Tile left = heroTile();
+    CHECK(left.modelRotationQuarterTurns == standing.modelRotationQuarterTurns);
+    checkNear(left.modelRotationOffsetRadians, -quarterTurn, "left facing the wall");
+    checkNear(left.position.x, standing.position.x, "back on its cell");
+    checkNear(left.position.y, standing.position.y, "back on its cell");
+}
+
+void testAHeroLeftAloneGoesOnFacingWhatItShoved()
+{
+    TEST("aHeroLeftAloneGoesOnFacingWhatItShoved");
+    // Two heroes, each under its own control. The first shoves at the wall
+    // beside it; then the other one walks.
+    Board board(makeLevel({ { ".....", "....." }, { "C#   ", "  C  " } }));
+    CHECK(board.session.state().players.size() == 2);
+    (void)board.update(pressRight, frameSeconds);
+    CHECK(board.animation() == AnimationUse::PlayerPush);
+    checkNear(board.shoveTurn(), -quarterTurn, "turned to the wall");
+    for (int frame = 0; frame < 40; ++frame) {
+        (void)board.update({}, frameSeconds);
+    }
+    const GridPosition3 walkerStart = board.session.state().players[1].cell;
+    (void)board.update({ .cycleHeroPressed = true }, frameSeconds);
+    (void)board.update(pressRight, frameSeconds);
+    CHECK(board.session.moving());
+    for (int frame = 0; frame < 40; ++frame) {
+        (void)board.update({}, frameSeconds);
+        // An action that has nothing to do with the first hero leaves it
+        // looking at its wall.
+        checkNear(board.shoveTurn(), -quarterTurn, "still turned to the wall");
+    }
+    CHECK(board.session.state().players[1].cell != walkerStart);
+    CHECK(board.session.state().players[0].cell == GridPosition3({ 0, 0, 1 }));
+
+    // Taking that action back takes the turn back too: rewinding puts the
+    // board as it was, and the hero as the rules have it.
+    (void)board.update({ .undoPressed = true }, frameSeconds);
+    CHECK(board.shoveTurn() == 0.0f);
 }
 
 void testHeldDirectionBumpsWhenTheWalkEndsAtAWall()
@@ -669,13 +733,14 @@ void testHeldDirectionBumpsWhenTheWalkEndsAtAWall()
     CHECK(bumps == 1);
     CHECK(board.session.state().players[0].cell == GridPosition3({ 2, 0, 1 }));
 
-    // It walked up to the wall, so it shoves at it without turning.
+    // It walked up to the wall, so it shoves at it without turning, and is
+    // left facing the way it already faced.
     Board walker(makeLevel({ { "....." }, { "C  # " } }));
     (void)walker.update(pressRight, frameSeconds);
     bool shoved = false;
     for (int frame = 0; frame < 60; ++frame) {
         (void)walker.update(holdRight, frameSeconds);
-        CHECK(walker.bumpTurn() == 0.0f);
+        CHECK(walker.shoveTurn() == 0.0f);
         shoved = shoved || (!walker.session.moving() &&
             walker.animation() == AnimationUse::PlayerPush);
     }
@@ -719,7 +784,7 @@ void testLeaningOffTheBoardRaisesNoDust()
     CHECK(board.bumpOffset().x < 0.0f);
     // And nothing to shove at or turn to.
     CHECK(board.animation() == AnimationUse::PlayerIdle);
-    CHECK(board.bumpTurn() == 0.0f);
+    CHECK(board.shoveTurn() == 0.0f);
 }
 
 void testSessionReportsBlockedStepsWithoutKeepingThem()
@@ -907,6 +972,7 @@ int main()
     testWalkingIntoAWallBumpsOncePerPress();
     testBlockedHeroShovesAtWhatStopsIt();
     testShoveIsDrawnOnTheHeroAlone();
+    testAHeroLeftAloneGoesOnFacingWhatItShoved();
     testHeldDirectionBumpsWhenTheWalkEndsAtAWall();
     testTurningAwayBeforeTheWallCancelsItsBump();
     testLeaningOffTheBoardRaisesNoDust();

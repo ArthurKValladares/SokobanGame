@@ -82,6 +82,12 @@ public:
 
     struct PlayerVisual : AnimatedActorVisual {
         uint32_t facingQuarterTurns = 0;
+        // The way a hero stands turned since it last shoved at something
+        // that would not move. A blocked step is no move and leaves
+        // facingQuarterTurns alone, and whatever the hero carries with it,
+        // so this is drawn on the hero only, on top of its facing, until an
+        // action next touches the hero.
+        std::optional<MoveDirection> shovedToward;
     };
 
     struct EnemyVisual : AnimatedActorVisual {
@@ -175,12 +181,13 @@ public:
         const Level& level,
         const GameplaySession::Action& action) const;
     // A hero walked into something that will not move, and shoves at it: the
-    // push animation, turned to face it, with a lean toward it and back. The
-    // session reports a blocked step on every frame a direction is held, so
-    // this decides which reports the hero shows: a press always, a held
-    // direction only once after the hero last moved, so that walking into a
-    // wall bumps it and standing against it does not. A report that arrives
-    // while the hero is still walking waits for it to stop.
+    // push animation, turned to face it, with a lean toward it and back. It
+    // stays turned that way when the shove is over. The session reports a
+    // blocked step on every frame a direction is held, so this decides
+    // which reports the hero shows: a press always, a held direction only
+    // once after the hero last moved, so that walking into a wall bumps it
+    // and standing against it does not. A report that arrives while the
+    // hero is still walking waits for it to stop.
     void noteBlockedStep(
         const GameState& state,
         EntityId controller,
@@ -192,11 +199,13 @@ public:
         const Level& level, const GameState& state);
     // How far a bumping hero is from its cell, along the ground.
     [[nodiscard]] Vec2 stepBumpOffset(EntityId playerId) const;
-    // How far a hero is turned from its own facing toward what it shoves at.
-    // A blocked step is no move, so the rules leave the hero facing as it
-    // was, and whatever it carries with it: the turn is drawn on the hero
-    // alone, for as long as the shove, and then unwinds.
-    [[nodiscard]] float stepBumpFacingOffsetRadians(EntityId playerId) const;
+    // How far a hero stands turned from its own facing toward what it last
+    // shoved at. A blocked step is no move, so the rules leave the hero
+    // facing as it was, and whatever it carries with it: the turn is drawn
+    // on the hero alone. It lasts until an action moves the hero, animates
+    // it or changes it, which gives the hero its facing back, or until the
+    // board is rewound or reset.
+    [[nodiscard]] float shoveFacingOffsetRadians(EntityId playerId) const;
     // `worldState` is the session's current state, used to create and remove
     // visuals. Deliberately not taken from `action.before`: see the definition.
     void beginAction(
@@ -267,9 +276,6 @@ private:
         // The push clip's own clock when the shove began, so that the clip
         // goes on from where the last push left it.
         float pushClipStartSeconds = 0.0f;
-        // Quarter turns from the hero's facing round to the obstacle, the
-        // short way: -1 to 2.
-        int turnsToObstacle = 0;
     };
 
     struct BlockedStepReport {

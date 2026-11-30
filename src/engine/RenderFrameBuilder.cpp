@@ -1651,11 +1651,11 @@ void appendGameplayEntities(
                 visual.motion.renderPosition,
                 input.presentation.worldAnimationTimeSeconds());
         }
-        // A hero that walked into something turns to it and leans toward it
-        // for a moment.
+        // A hero that walked into something leans toward it for a moment,
+        // and stands turned to it until it next does something.
         const Vec2 bump = input.presentation.stepBumpOffset(visual.motion.target.id);
         const float bumpTurn =
-            input.presentation.stepBumpFacingOffsetRadians(visual.motion.target.id);
+            input.presentation.shoveFacingOffsetRadians(visual.motion.target.id);
         RenderFrameData::Tile playerTile {
             .cell = state.players[playerIndex].cell,
             .position = {

@@ -237,6 +237,21 @@ remains release-signoff work in
   sprites resident for the dust; a push is six particles, a bump four, a
   landing six to eleven and a footstep one. A walking hero costs one more pose
   of its skeleton a frame on the processor, beside the one the renderer makes.
+- A hero left facing what it shoved at, 2026-11-30: built as `ci-debug` on
+  Ubuntu 24.04 with GCC 13 and run on lavapipe. All 146 tests passed, and
+  Clang 18 took the three changed sources with the `ci-sanitize` warnings.
+  `action_feedback` covers that the hero stays turned after the shove,
+  through a held direction, a released one and a board put at rest; that
+  neither the state nor the visual's facing changed; that a step, a shove
+  the other way, an undo and a restart each do what the contract below
+  says; and that another hero's action leaves it turned. A
+  `--require-validation` run of a board made for it and not kept, played
+  by `--evidence-moves`, reported no error, and its frames show a knight
+  turn to the wall at its side, stand facing it for a second after the
+  shove, and face the way it walks when it next takes a step. Not built
+  with MSVC, and not seen at speed. A hero carrying another unit was not
+  looked at: by the contract it turns under what it carries, which stays
+  as the rules have it.
 - Heroes pushing heroes, 2026-11-27: built as `headless-tests` on Ubuntu
   24.04 with GCC 13, on top of the uncommitted action feedback work, with
   `-DSDL_X11=OFF -DSDL_UNIX_CONSOLE_BUILD=ON` because that machine lacked
@@ -1117,18 +1132,28 @@ and no access to source or staged content.
   and standing against it not at all. The bump waits until the heroes
   concerned have stopped. Then the hero shoves: the push animation for
   `actionFeedbackBumpSeconds`, a lean toward the obstacle and back
-  (`stepBumpOffset`), and a turn to face it (`stepBumpFacingOffsetRadians`),
-  which unwinds while the push fades back into standing. All three are added
-  to the hero's own tile in `RenderFrameBuilder` and to nothing else. A
-  blocked step is no move, so the state's `facing` and the visual's
-  `facingQuarterTurns` stay as they were: what a hero carries turns with
-  those, and `carrierFacingOffset` draws the difference between them on its
-  riders. Do not make the turn stick by writing either. Any action that moves
-  or animates the hero ends its bump at once (`endStepBump`), and
+  (`stepBumpOffset`), and a turn to face it (`shoveFacingOffsetRadians`).
+  All three are added to the hero's own tile in `RenderFrameBuilder` and to
+  nothing else. The lean and the push end with the shove. The turn does
+  not: the owner asked that a hero be left facing what it pushed at. It is
+  `PlayerVisual::shovedToward`, the way the hero looks, drawn as an offset
+  from its facing. A blocked step is no move, so the state's `facing` and
+  the visual's `facingQuarterTurns` stay as they were: what a hero carries
+  turns with those, `carrierFacingOffset` draws the difference between
+  them on its riders, and a recorded solution holds no blocked step to turn
+  anything by. Do not make the turn stick by writing either. So a hero
+  that carries something turns under it, and the turn is not in a saved
+  game. `beginAction` takes the turn away from a hero the action moves,
+  changes in any way, gives an animation other than standing, or whose
+  controller acts, which is every case where the action says where the
+  hero faces; a hero the action only keeps standing goes on looking at its
+  wall. Rewinding and resetting take it from everyone. Any action that
+  moves or animates the hero ends its bump at once (`endStepBump`), and
   `syncToGameState`, which puts every hero at rest, puts a shoving one back
-  into its push. The puff of dust needs ground under the hero and something on
-  the board in the way; with nothing in the way, as past the board's edge, the
-  hero only leans.
+  into its push and leaves a turned one turned. The puff of dust needs
+  ground under the hero and something on the board in the way; with nothing
+  in the way, as past the board's edge, the hero only leans, and does not
+  turn.
 - The dust is ordinary particles: unlit, tinted by `actionFeedbackDustColor`,
   depth-tested and never on top. Its four sprites, `DustPuff01` to
   `DustPuff04`, are drawn by `tools/make_dust_puffs.py`, and the

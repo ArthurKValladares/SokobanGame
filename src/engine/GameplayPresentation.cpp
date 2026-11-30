@@ -455,10 +455,6 @@ void appendControlTracks(
     }
 }
 
-// How long a hero takes to turn back from what it shoved at: as long as the
-// shove takes to fade into standing, so the two read as one movement.
-constexpr float stepBumpSettleSeconds = config::playerAnimationFadeSeconds;
-
 AnimationUse playerRestAnimation(const GameState::Player& player)
 {
     return player.dead ? AnimationUse::PlayerDeadIdle : AnimationUse::PlayerIdle;
@@ -644,10 +640,10 @@ void GameplayPresentation::advanceClocks(float dt, bool reversed)
     for (StepBump& bump : stepBumps_) {
         bump.ageSeconds += recoilStep;
     }
+    // A shove that has run its time has just been stood down, and is over.
     applyStepBumpAnimations();
     std::erase_if(stepBumps_, [](const StepBump& bump) {
-        return bump.ageSeconds >=
-            config::actionFeedbackBumpSeconds + stepBumpSettleSeconds;
+        return bump.ageSeconds >= config::actionFeedbackBumpSeconds;
     });
 }
 
@@ -1109,17 +1105,16 @@ std::vector<GameplayFeedbackCue> GameplayPresentation::startDueStepBumps(
                 std::ranges::any_of(state.players, [&](const auto& other) {
                     return !other.dead && other.cell == ahead;
                 }));
-        // The turn to the obstacle is the short way round, and a half turn
-        // goes the same way every time.
-        const int turns = (static_cast<int>(facingQuarterTurns(report.direction)) -
-            static_cast<int>(players_[index].facingQuarterTurns % 4U) + 5) % 4 - 1;
         stepBumps_.push_back({
             .playerId = id,
             .direction = report.direction,
             .pushes = met,
             .pushClipStartSeconds = players_[index].clipTimeFor(AnimationUse::PlayerPush),
-            .turnsToObstacle = met ? turns : 0,
         });
+        if (met) {
+            // The hero turns to what it shoves at, and stays turned to it.
+            players_[index].shovedToward = report.direction;
+        }
         if (support && tileTypeIsGround(*support) && met) {
             const Vec3 at = players_[index].motion.renderPosition;
             cues.push_back({
@@ -1181,21 +1176,19 @@ void GameplayPresentation::endStepBump(EntityId playerId)
     stepBumps_.erase(bump);
 }
 
-float GameplayPresentation::stepBumpFacingOffsetRadians(EntityId playerId) const
+float GameplayPresentation::shoveFacingOffsetRadians(EntityId playerId) const
 {
-    const auto bump = std::ranges::find(stepBumps_, playerId, &StepBump::playerId);
-    if (bump == stepBumps_.end() || bump->turnsToObstacle == 0) {
+    const auto visual = std::ranges::find_if(players_, [&](const PlayerVisual& player) {
+        return player.motion.target.id == playerId;
+    });
+    if (visual == players_.end() || !visual->shovedToward) {
         return 0.0f;
     }
-    // Round to the obstacle at once, as a hero turns to walk, and back to
-    // where the rules have it facing while the shove fades into standing.
-    const float settling = std::clamp(
-        (bump->ageSeconds - config::actionFeedbackBumpSeconds) / stepBumpSettleSeconds,
-        0.0f,
-        1.0f);
-    const float turned = 1.0f - settling * settling * (3.0f - 2.0f * settling);
-    return static_cast<float>(bump->turnsToObstacle) *
-        (std::numbers::pi_v<float> * 0.5f) * turned;
+    // Round to the obstacle at once, as a hero turns to walk. The turn is
+    // the short way round, and a half turn goes the same way every time.
+    const int turns = (static_cast<int>(facingQuarterTurns(*visual->shovedToward)) -
+        static_cast<int>(visual->facingQuarterTurns % 4U) + 5) % 4 - 1;
+    return static_cast<float>(turns) * (std::numbers::pi_v<float> * 0.5f);
 }
 
 Vec2 GameplayPresentation::stepBumpOffset(EntityId playerId) const
@@ -1825,9 +1818,13 @@ void GameplayPresentation::beginAction(
         ? action.presentation.durationSeconds
         : 0.0f;
     if (action.reversed) {
-        // Rewinding takes back whatever the hero was about to show.
+        // Rewinding takes back whatever the hero was about to show, and the
+        // way it turned to shove with it.
         while (!stepBumps_.empty()) {
             endStepBump(stepBumps_.back().playerId);
+        }
+        for (PlayerVisual& player : players_) {
+            player.shovedToward.reset();
         }
         stepBumpArmed_.clear();
         pendingBlockedStep_.reset();
@@ -1836,10 +1833,34 @@ void GameplayPresentation::beginAction(
             const EntityTarget target = playerTarget(action.before.players[index], index);
             const bool moves = std::ranges::any_of(action.presentation.motions,
                 [&](const auto& track) { return track.target == target; });
+            const auto animation = std::ranges::find(
+                action.presentation.animations, target, &ActionAnimationTrack::target);
+            const bool animates = animation != action.presentation.animations.end();
             // The action has the hero now, and its own animation with it.
-            if (moves || std::ranges::any_of(action.presentation.animations,
-                    [&](const auto& track) { return track.target == target; })) {
+            if (moves || animates) {
                 endStepBump(target.id);
+            }
+            // And its facing: a hero the action moves, changes in any way
+            // or gives something to do no longer stands turned to what it
+            // last shoved at. One that only stands by goes on looking at
+            // it, and an action keeps every hero standing with a track of
+            // its own, so that is not what tells them apart.
+            const bool acts = animates &&
+                std::ranges::any_of(animation->segments, [](const auto& segment) {
+                    return segment.use != AnimationUse::PlayerIdle &&
+                        segment.use != AnimationUse::PlayerDeadIdle;
+                });
+            const auto afterIndex = matchingIndex<EntityKind::Player>(
+                action.before.players, index, action.after.players);
+            if (moves || acts || !afterIndex ||
+                !(action.after.players[*afterIndex] == action.before.players[index])) {
+                const auto visual = std::ranges::find_if(players_,
+                    [&](const PlayerVisual& candidate) {
+                        return candidate.motion.target == target;
+                    });
+                if (visual != players_.end()) {
+                    visual->shovedToward.reset();
+                }
             }
             if (!moves) {
                 continue;
@@ -1921,8 +1942,11 @@ void GameplayPresentation::beginAction(
                     return candidate.motion.target == target;
                 });
             if (visual != players_.end()) {
+                // Every hero of a controller that acts faces the way it
+                // acts, the ones that stay where they are too.
                 visual->facingQuarterTurns =
                     facingQuarterTurns(*action.facingDirection);
+                visual->shovedToward.reset();
             }
         }
     }
