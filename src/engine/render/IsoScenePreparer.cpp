@@ -812,6 +812,45 @@ std::optional<Vec3> worldPointInQuad(
 
 } // namespace
 
+IsoRenderLayout isoRenderLayout(
+    const RenderFrameData& frameData, Vec2 renderExtent)
+{
+    return calculateIsoLayout(frameData, renderExtent);
+}
+
+std::optional<FramedBoardArea> visiblePlaneArea(
+    const IsoRenderLayout& layout, Vec2 renderExtent, float planeHeight)
+{
+    constexpr float viewportOverscan = 1.02f;
+    FramedBoardArea area {
+        .minimum = {
+            std::numeric_limits<float>::max(),
+            std::numeric_limits<float>::max(),
+        },
+        .maximum = {
+            std::numeric_limits<float>::lowest(),
+            std::numeric_limits<float>::lowest(),
+        },
+    };
+    for (Vec2 clipCorner : std::array<Vec2, 4> {
+             Vec2 { -viewportOverscan, -viewportOverscan },
+             Vec2 { viewportOverscan, -viewportOverscan },
+             Vec2 { viewportOverscan, viewportOverscan },
+             Vec2 { -viewportOverscan, viewportOverscan },
+         }) {
+        const auto point =
+            worldPointOnIsoPlane(layout, renderExtent, clipCorner, planeHeight);
+        if (!point) {
+            return std::nullopt;
+        }
+        area.minimum.x = std::min(area.minimum.x, point->x);
+        area.minimum.y = std::min(area.minimum.y, point->y);
+        area.maximum.x = std::max(area.maximum.x, point->x);
+        area.maximum.y = std::max(area.maximum.y, point->y);
+    }
+    return area;
+}
+
 Vec3 isoCameraPosition(const RenderFrameData& frameData)
 {
     // The fit needs an extent, and any will do: the camera is placed before

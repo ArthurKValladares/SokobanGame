@@ -702,6 +702,7 @@ add_library(sokoban_core STATIC
     src/engine/render/UploadRingAllocator.cpp
     src/engine/render/RendererReconfiguration.cpp
     src/engine/render/IsoScenePreparer.cpp
+    src/engine/render/IslandShadow.cpp
 )
 add_library(Sokoban::core ALIAS sokoban_core)
 target_include_directories(sokoban_core PUBLIC src)
@@ -1427,6 +1428,10 @@ if(SOKOBAN_BUILD_TESTS)
             COMMAND sokoban_preview_rendering_tests --cloud-light
         )
         set_tests_properties(cloud_light PROPERTIES LABELS "vulkan;render" TIMEOUT 60)
+        add_test(NAME island_shadow_render
+            COMMAND sokoban_preview_rendering_tests --island-shadow
+        )
+        set_tests_properties(island_shadow_render PROPERTIES LABELS "vulkan;render" TIMEOUT 60)
         add_test(NAME robot_animation
             COMMAND sokoban_preview_rendering_tests --robot-animation
         )
@@ -1874,6 +1879,13 @@ if(SOKOBAN_BUILD_TESTS)
     sokoban_add_test(NAME effect_lights
         LIBS sokoban_core
         SOURCES tests/EffectLightsTests.cpp
+    )
+    # Reads IslandShadow.glsl and SceneFrame.glsl to hold the grid's size to
+    # the lanes', as sky_cloud_layer does for the clouds' constants.
+    sokoban_add_test(NAME island_shadow
+        LIBS sokoban_core
+        SOURCES tests/IslandShadowTests.cpp
+        DEFINITIONS SOKOBAN_TEST_SHADER_INCLUDE_DIR="${SHADER_INCLUDE_DIR}"
     )
     sokoban_add_test(NAME water_cell_cache
         LIBS sokoban_core

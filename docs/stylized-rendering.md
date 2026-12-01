@@ -106,6 +106,7 @@ what you settle on.
 | Depth Falloff | How quickly the mist thins downward. Higher values give short, crisp shadows close under the island; lower values give long, soft shafts. | 0.35 |
 | Depth | How far down the layer is marched. Keep it near 3 / falloff or deeper. | 10 |
 | Reach | Distance outside the level over which the mist fades out. | 10 |
+| Shadow Softening | How far the edge of a shadow spreads for each tile it lies under the top of the mist. The island's shadow is crisp against its underside and soft far below; at 0 it is hard all the way down. | 0.15 |
 | Sample Count | Steps per ray. Below about 20 the shafts' edges stair-step. | 24 |
 
 The camera looks across the sun's rays rather than along them, so
@@ -254,6 +255,33 @@ Toggle **Effect Lights** in the **Lighting** panel. The tunables are in
 | Flame Flicker | How far the light dips, as a share, while the fire burns. | 0.18 |
 | Portal Intensity, Range | The same for a portal, in its link colour. | 1.3, 2.6 |
 | Gate Intensity, Range | The same for a closed gate cell, in its colour. | 0.9, 2.4 |
+
+## Island shadow
+
+The island casts a shadow on the sea of cloud under it: a soft dark patch on
+the nearest bank of clouds, down-sun of the board, in the shape of the
+ground and the cliffs. A share of it falls on the two banks beneath and on
+the air between them, so the patch stays in one piece where the nearest bank
+has a gap. Heroes, rocks and decorations do not add to it.
+
+The patch is not where the sun really puts it. The nearest bank is 26 tiles
+under the board, and its true shadow lies more than thirty tiles down-sun of
+the island, which no camera of the game's ever shows. **Drop** is how far
+under the board the shadow is drawn instead: the smaller it is, the closer
+the patch keeps to the island. On a board that fills the view only the
+patch's edge shows, along the board's down-sun sides; zoomed out, with sky
+all round, the whole patch does.
+
+Toggle **Island Shadow** in the **Lighting** panel. The tunables are in
+[`IslandShadowConfig.hpp`](../src/engine/render/IslandShadowConfig.hpp),
+under **Tuning > Island shadow**.
+
+| Control | Effect | Default |
+| --- | --- | --- |
+| Strength | How much of its light the nearest bank loses where the shadow is whole. | 0.65 |
+| Below | The share of that the banks and the air under it lose. At 0 the shadow shows only where the nearest bank has cloud. | 0.5 |
+| Drop | How far under the board the shadow is drawn, in tiles. 26 is the nearest bank's own depth, and out of the picture. | 2.5 |
+| Softness | The width of the shadow's soft edge, in tiles. | 1.8 |
 
 ## Bloom
 

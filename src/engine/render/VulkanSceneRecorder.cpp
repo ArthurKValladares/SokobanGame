@@ -199,6 +199,9 @@ struct AtmosphereVolumeStyle {
     // crosses it at a slant gathers no more of it than a vertical one. At
     // zero it is measured along the ray, as a real medium's is.
     float verticalThickness = 0.0f;
+    // How far the sun's shadow spreads in the medium for each world unit
+    // under its base height. See sunVisibility in atmosphere.frag.glsl.
+    float shadowSoftening = 0.0f;
     // A medium dense enough to be read as a surface takes the cloud light as
     // a surface does: at the surfaces' strength, and without the rays.
     bool readsAsSurface = false;
@@ -461,6 +464,8 @@ public:
 #endif
         , configuration_(configuration)
         , pointShadowFaceCache_(recorder.pointShadowFaceCache_)
+        , islandShadow_(recorder.islandShadow_)
+        , previewIslandShadow_(recorder.previewIslandShadow_)
         , pointShadowModelStateScratch_(
               recorder.pointShadowModelStateScratch_)
         , pointShadowCacheEnabled_(recorder.pointShadowCacheEnabled_)
@@ -719,8 +724,16 @@ public:
         // in the descriptor class so that nothing below the recorder has to
         // know what an isometric layout is.
         const auto cameraFor = [](
+            const RenderFrameData& sourceFrame,
             const PreparedRenderScene& source,
-            std::optional<CloudLightMapArea> cloudLightMap) {
+            std::optional<CloudLightMapArea> cloudLightMap,
+            IslandShadowCache& islandShadow) {
+            // The island's shadow covers what this view sees of the plane
+            // it is drawn on, as far as the board's shadow can reach.
+            const std::optional<FramedBoardArea> shadowPlane = visiblePlaneArea(
+                source.isoLayout, source.renderExtent,
+                islandShadowPlaneHeight(sourceFrame.lighting));
+            const FramedBoardArea board = framedBoardArea(sourceFrame);
             return SceneCamera {
                 .clipFromWorld =
                     isoClipFromWorld(source.isoLayout, source.renderExtent),
@@ -728,6 +741,14 @@ public:
                 .position = source.isoLayout.cameraPosition,
                 .nearPlane = std::max(source.isoLayout.nearestDepth, 0.001f),
                 .cloudLightMap = cloudLightMap,
+                .islandShadow = islandShadow.lanes(sourceFrame,
+                    islandShadowView(board.minimum, board.maximum,
+                        shadowPlane
+                            ? std::optional<IslandShadowView> { {
+                                .minimum = shadowPlane->minimum,
+                                .maximum = shadowPlane->maximum,
+                            } }
+                            : std::nullopt)),
             };
         };
         // The cloud light map is drawn for the main view, over the board
@@ -754,7 +775,7 @@ public:
         descriptors_.updateFrame(
             configuration_.descriptorFrameIndex,
             frameData.lighting,
-            cameraFor(scene, cloudLightMap),
+            cameraFor(frameData, scene, cloudLightMap, islandShadow_),
             false,
             ripplesFor(frameData),
             scratchesFor(frameData),
@@ -766,8 +787,9 @@ public:
             configuration_.descriptorFrameIndex,
             previewFrameData ? previewFrameData->lighting : frameData.lighting,
             previewScene
-                ? cameraFor(*previewScene, std::nullopt)
-                : cameraFor(scene, cloudLightMap),
+                ? cameraFor(*previewFrameData, *previewScene, std::nullopt,
+                    previewIslandShadow_)
+                : cameraFor(frameData, scene, cloudLightMap, islandShadow_),
             true,
             ripplesFor(previewFrameData ? *previewFrameData : frameData),
             scratchesFor(previewFrameData ? *previewFrameData : frameData),
@@ -1943,6 +1965,7 @@ private:
             // screen, where rays run flatter, and with every degree a
             // level's camera is pitched away from straight down.
             .verticalThickness = 1.0f,
+            .shadowSoftening = mist.shadowSoftening,
             .noiseScale = mist.noiseScale,
             .noiseStrength = mist.noiseStrength,
             .noiseOffset =
@@ -2098,7 +2121,7 @@ private:
             static_cast<float>(integrationExtent.width),
             static_cast<float>(integrationExtent.height),
             multisampleComposite ? 1.0f : 0.0f,
-            0.0f,
+            volume != nullptr ? std::max(style.shadowSoftening, 0.0f) : 0.0f,
         };
         const CloudLightMedium clouds =
             cloudLightMedium(lighting, style.readsAsSurface);
@@ -5245,6 +5268,8 @@ private:
 #endif
     const VulkanSceneRecorder::FrameConfiguration& configuration_;
     PointShadowFaceCache& pointShadowFaceCache_;
+    IslandShadowCache& islandShadow_;
+    IslandShadowCache& previewIslandShadow_;
     std::array<std::vector<PointShadowModelState>,
         RenderFrameData::pointLightCapacity>& pointShadowModelStateScratch_;
     bool pointShadowCacheEnabled_ = true;

@@ -642,6 +642,10 @@ if (ImGui::CollapsingHeader("Lighting")) {
     ImGui::TextDisabled(
         "Flames, portals and energy gates light what stands near them.\n"
         "Brightness, reach and how many: Tuning > Effect lights.");
+    ImGui::Checkbox("Island Shadow", &lighting.islandShadowEnabled);
+    ImGui::TextDisabled(
+        "The island's shadow on the clouds under it, down-sun of the board.\n"
+        "Strength, softness and how far it stands off: Tuning > Island shadow.");
 
     ImGui::Checkbox("Shadows", &lighting.shadowsEnabled);
     ImGui::BeginDisabled(!lighting.shadowsEnabled);

@@ -72,6 +72,8 @@ pipeline, and a headless editor model exposed through ImGui developer tools.
 - Lights that light: a turret's flame, a portal and a closed energy gate
   each light the ground, the walls, the heroes and the air near them in
   their own colour.
+- The island's shadow on the sea of cloud: a soft dark patch on the clouds
+  down-sun of the board.
 
 ## Cleric
 

@@ -18,6 +18,7 @@
 #include "engine/render/CloudLightConfig.hpp"
 #include "engine/render/GroundSeamConfig.hpp"
 #include "engine/render/IslandMistConfig.hpp"
+#include "engine/render/IslandShadowConfig.hpp"
 #include "engine/render/LightingConfig.hpp"
 #include "engine/render/SkyCloudLayer.hpp"
 #include "engine/Rules.hpp"
@@ -686,6 +687,7 @@ void testIslandMistFollowsItsSwitchAndItsTunables()
     CHECK(near(mist.depth, config::islandMistDepth));
     CHECK(near(mist.depthFalloff, config::islandMistDepthFalloff));
     CHECK(near(mist.reach, config::islandMistReach));
+    CHECK(near(mist.shadowSoftening, config::islandMistShadowSoftening));
     CHECK(near(mist.noiseScale, config::islandMistNoiseScale));
     CHECK(near(mist.noiseStrength, config::islandMistNoiseStrength));
     CHECK(near(mist.noiseSpeed, config::islandMistNoiseSpeed));
@@ -734,6 +736,36 @@ void testCloudLightFollowsItsSwitchAndItsTunables()
     CHECK(!settings.renderLighting().islandMist.enabled);
     // A frame that builds its own lighting has none unless it asks.
     CHECK(!RenderFrameData::Lighting {}.cloudLight.enabled);
+}
+
+void testIslandShadowFollowsItsSwitchAndItsTunables()
+{
+    TEST("islandShadowFollowsItsSwitchAndItsTunables");
+    PresentationSettings settings;
+    CHECK(settings.lighting.islandShadowEnabled == config::islandShadowEnabled);
+    const RenderFrameData::Lighting::IslandShadow shadow =
+        settings.renderLighting().islandShadow;
+    CHECK(shadow.enabled == config::islandShadowEnabled);
+    CHECK(near(shadow.strength, config::islandShadowStrength));
+    CHECK(near(shadow.below, config::islandShadowBelow));
+    CHECK(near(shadow.drop, config::islandShadowDrop));
+    CHECK(near(shadow.softness, config::islandShadowSoftness));
+    // The clouds under the nearest bank take a share of the shadow, never
+    // more than the bank it lies on.
+    CHECK(shadow.below <= 1.0f);
+    // The drop is what keeps the shadow in the picture: at the nearest
+    // bank's own depth no camera of the game's sees it.
+    CHECK(shadow.drop < -skyClouds::banks.back().height);
+
+    settings.lighting.islandShadowEnabled = false;
+    CHECK(!settings.renderLighting().islandShadow.enabled);
+    // Independent of the board's own shadows and of the cloud light.
+    settings.lighting.islandShadowEnabled = true;
+    settings.lighting.shadowsEnabled = false;
+    settings.lighting.cloudLightEnabled = false;
+    CHECK(settings.renderLighting().islandShadow.enabled);
+    // A frame that builds its own lighting has none unless it asks.
+    CHECK(!RenderFrameData::Lighting {}.islandShadow.enabled);
 }
 
 void testWindFollowsItsSwitchAndItsTunables()
@@ -7755,6 +7787,7 @@ int main()
     testAnimationPreviewBuildsIsolatedStage();
     testIslandMistFollowsItsSwitchAndItsTunables();
     testCloudLightFollowsItsSwitchAndItsTunables();
+    testIslandShadowFollowsItsSwitchAndItsTunables();
     testWindFollowsItsSwitchAndItsTunables();
     testGroundSeamsFollowTheirSwitchAndTheirTunables();
     testSettingsNormalizeAndConvert();

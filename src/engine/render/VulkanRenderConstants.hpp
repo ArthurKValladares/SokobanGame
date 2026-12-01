@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/Math.hpp"
+#include "engine/render/IslandShadow.hpp"
 #include "engine/render/RenderTypes.hpp"
 #include "engine/render/SceneDrawLanes.hpp"
 
@@ -18,6 +19,20 @@ namespace sokoban {
 // texture array is the remaining binding. Kept here so the descriptor pool
 // sizing and the device sampled-image limit check agree on the count.
 inline constexpr uint32_t sceneSingleImageBindings = 13;
+
+// Four explicit 32-bit integer lanes with the size and alignment of a GLSL
+// uvec4 under std140 and std430. Keeping this separate from Math.hpp avoids
+// making an integer GPU transport type look like general-purpose engine
+// math.
+struct alignas(16) GpuMaterialUint4 {
+    uint32_t x = 0;
+    uint32_t y = 0;
+    uint32_t z = 0;
+    uint32_t w = 0;
+};
+
+static_assert(sizeof(GpuMaterialUint4) == 16);
+static_assert(alignof(GpuMaterialUint4) == 16);
 
 struct PointLightUniform {
     Vec4 positionAndRange {};
@@ -92,6 +107,11 @@ struct SceneFrameUniform {
     // SceneDrawLanes.hpp. All zero when the grid is plain lines.
     Vec4 groundSeamShape {};
     Vec4 groundSeamTint {};
+    // The island's shadow on the clouds, exactly as islandShadowLanes in
+    // IslandShadow.hpp returns it. All zero when there is none.
+    Vec4 islandShadowArea {};
+    Vec4 islandShadowPlane {};
+    std::array<GpuMaterialUint4, islandShadowGridLanes> islandShadowGrid {};
 };
 
 static_assert(sizeof(PointLightUniform) == 48);
@@ -107,7 +127,12 @@ static_assert(offsetof(SceneFrameUniform, cloudLightProjection) == 10336);
 static_assert(offsetof(SceneFrameUniform, cloudLightStrength) == 10368);
 static_assert(offsetof(SceneFrameUniform, windSway) == 10400);
 static_assert(offsetof(SceneFrameUniform, groundSeamTint) == 10432);
-static_assert(sizeof(SceneFrameUniform) == 10448);
+static_assert(offsetof(SceneFrameUniform, islandShadowArea) == 10448);
+static_assert(offsetof(SceneFrameUniform, islandShadowGrid) == 10480);
+static_assert(sizeof(SceneFrameUniform) == 12016);
+// The grid travels as words and arrives as lanes of four.
+static_assert(sizeof(IslandShadowLanes::grid) ==
+    sizeof(SceneFrameUniform::islandShadowGrid));
 
 // The camera and sun transforms a frame renders through, in the form the
 // uniform buffer wants them. Built by the recorder from the prepared scene's
@@ -121,6 +146,8 @@ struct SceneCamera {
     // The rectangle the cloud light map was drawn over for this view. A
     // view the map was not drawn for has none, and no cloud light.
     std::optional<CloudLightMapArea> cloudLightMap;
+    // The island's shadow on the clouds, for what this view sees.
+    IslandShadowLanes islandShadow {};
 };
 
 // What the w of a corner in GpuDrawInstance::vertices means.
@@ -334,19 +361,6 @@ inline constexpr uint32_t drawInstanceDiscardSlot =
     return required <= available &&
         ordinaryReserve <= available - required;
 }
-
-// Four explicit 32-bit integer lanes with the size and alignment of a GLSL
-// uvec4 under std430. Keeping this separate from Math.hpp avoids making an
-// integer GPU transport type look like general-purpose engine math.
-struct alignas(16) GpuMaterialUint4 {
-    uint32_t x = 0;
-    uint32_t y = 0;
-    uint32_t z = 0;
-    uint32_t w = 0;
-};
-
-static_assert(sizeof(GpuMaterialUint4) == 16);
-static_assert(alignof(GpuMaterialUint4) == 16);
 
 // One glTF material, in the exact std430 form the shaders read. Every member
 // is one aligned 16-byte lane; the offset assertions below are the CPU side of

@@ -31,6 +31,10 @@ layout(push_constant) uniform PushConstants
     layout(offset = 176) vec4 heightAndDistance;
     layout(offset = 192) vec4 shadowOptions;
     layout(offset = 208) vec4 ambientRadiance;
+    // xy = the size of the target the medium is marched into, z is the
+    // composite's (atmosphere_composite.frag.glsl). w = how far the sun's
+    // shadow spreads in this medium for each world unit under its base
+    // height; see sunVisibility.
     layout(offset = 224) vec4 targetExtent;
     // x = how quickly the medium thins below its base height, per world unit.
     // y = how far its thickness is measured straight down (1) rather than
@@ -53,15 +57,23 @@ vec3 reconstructWorldPosition(vec2 uv, float depth)
     return world.xyz / max(abs(world.w), 0.000001) * sign(world.w);
 }
 
-float bayer4x4(ivec2 pixel)
+// How far into its own step each sample of a pixel's march stands.
+//
+// The composite gives the four parities of a texel (even or odd column,
+// even or odd row) the same weight wherever a pixel falls. An offset that
+// depends on the parities alone is therefore taken out by it altogether,
+// and what is left is four samples to the step, evenly spread. A longer
+// pattern is not taken out: the 4x4 one that was here left the differences
+// within each parity on the screen as a weave sixteen pixels across,
+// plainest along the edge of a shadow.
+//
+// atmosphereMarchDither in AtmosphereMath.cpp is the CPU reference. Change
+// this, the composite's weights and atmosphereIntegrationRect together.
+float marchDither(ivec2 pixel)
 {
-    const float values[16] = float[16](
-         0.0,  8.0,  2.0, 10.0,
-        12.0,  4.0, 14.0,  6.0,
-         3.0, 11.0,  1.0,  9.0,
-        15.0,  7.0, 13.0,  5.0);
-    ivec2 wrapped = pixel & ivec2(3);
-    return (values[wrapped.y * 4 + wrapped.x] + 0.5) / 16.0;
+    const float order[4] = float[4](0.0, 2.0, 3.0, 1.0);
+    ivec2 parity = pixel & ivec2(1);
+    return (order[parity.y * 2 + parity.x] + 0.5) / 4.0;
 }
 
 float fogNoiseHash(vec3 position)
@@ -115,34 +127,69 @@ float phaseFunction(float cosine)
         (denominator * sqrt(denominator));
 }
 
-float sunVisibility(vec3 worldPosition)
+// How many times within one step of the march the sun's shadow is asked
+// for. The map answers yes or no, and the medium's own steps are long: half
+// a tile or more of the mist under the island. Asked once a step, the edge
+// of a shadow is as coarse as the steps are.
+const int sunShadowTaps = 4;
+
+// The share of the sun that reaches one step of the march, from `start` to
+// `start + along`. The taps are spread along the step, each as far into its
+// own quarter as `jitter` says, and across the sun's rays: a tap stands off
+// the ray by up to `targetExtent.w` for each unit it lies under the
+// medium's base height, turned by `turn` of a full circle. So a shadow's
+// edge is crisp against what casts it and widens on the way down, as the
+// island's does through the mist under it. A medium above its base height
+// has no widening, and only the spread along the step.
+float sunVisibility(vec3 start, vec3 along, float jitter, float turn)
 {
     if (pc.shadowOptions.x <= 0.5) {
         return 1.0;
     }
-    vec4 projected = frame.shadowFromWorld * vec4(worldPosition, 1.0);
-    if (abs(projected.w) <= 0.0001) {
-        return 1.0;
+    // The sun's view is a parallel one: a world unit across its rays is
+    // this much of the map, whichever way it lies.
+    mat4 m = frame.shadowFromWorld;
+    vec2 mapPerUnit = 0.5 * vec2(
+        length(vec3(m[0][0], m[1][0], m[2][0])),
+        length(vec3(m[0][1], m[1][1], m[2][1])));
+    float angle = 6.28318530718 * turn;
+    vec2 aside = vec2(cos(angle), sin(angle));
+    float shadowed = 0.0;
+    for (int tap = 0; tap < sunShadowTaps; ++tap) {
+        vec3 worldPosition = start +
+            along * ((float(tap) + jitter) / float(sunShadowTaps));
+        vec4 projected = frame.shadowFromWorld * vec4(worldPosition, 1.0);
+        if (abs(projected.w) <= 0.0001) {
+            continue;
+        }
+        vec3 shadowCoord = projected.xyz / projected.w;
+        // Inner taps and outer ones by turns, a quarter turn apart, so
+        // that over a few steps they fill a disc.
+        float reach = max(pc.targetExtent.w, 0.0) *
+            max(pc.heightAndDistance.y - worldPosition.z, 0.0) *
+            sqrt((float(tap) + 0.5) / float(sunShadowTaps));
+        vec2 uv = shadowCoord.xy * 0.5 + 0.5 + aside * reach * mapPerUnit;
+        aside = vec2(-aside.y, aside.x);
+        if (any(lessThan(uv, vec2(0.0))) ||
+            any(greaterThan(uv, vec2(1.0))) ||
+            shadowCoord.z < 0.0) {
+            continue;
+        }
+        // The sun's depth range ends just past the scene, but a shadow does
+        // not. A sample beyond that range is farther down the light ray
+        // than every caster the map recorded there, so the far plane itself
+        // is the depth to compare: shadowed wherever the map holds a caster
+        // at all, lit where it was only cleared. That carries the island's
+        // shadow on through the air below it. Surfaces treat such a point
+        // as lit instead (see DirectionalShadow.glsl), which suits them,
+        // because none lies there.
+        float receiverDepth = min(shadowCoord.z, 1.0);
+        float closestDepth = textureLod(shadowMap, uv, 0.0).r;
+        shadowed += receiverDepth - max(pc.shadowOptions.z, 0.0) >
+            closestDepth ? 1.0 : 0.0;
     }
-    vec3 shadowCoord = projected.xyz / projected.w;
-    vec2 uv = shadowCoord.xy * 0.5 + 0.5;
-    if (any(lessThan(uv, vec2(0.0))) ||
-        any(greaterThan(uv, vec2(1.0))) ||
-        shadowCoord.z < 0.0) {
-        return 1.0;
-    }
-    // The sun's depth range ends just past the scene, but a shadow does not.
-    // A sample beyond that range is farther down the light ray than every
-    // caster the map recorded there, so the far plane itself is the depth to
-    // compare: shadowed wherever the map holds a caster at all, lit where it
-    // was only cleared. That carries the island's shadow on through the air
-    // below it. Surfaces treat such a point as lit instead (see
-    // DirectionalShadow.glsl), which suits them, because none lies there.
-    float receiverDepth = min(shadowCoord.z, 1.0);
-    float closestDepth = textureLod(shadowMap, uv, 0.0).r;
-    float shadowed = receiverDepth - max(pc.shadowOptions.z, 0.0) >
-        closestDepth ? 1.0 : 0.0;
-    return 1.0 - shadowed * clamp(pc.shadowOptions.y, 0.0, 1.0);
+    return 1.0 - shadowed / float(sunShadowTaps) *
+        clamp(pc.shadowOptions.y, 0.0, 1.0);
 }
 
 float pointLightVisibility(
@@ -279,7 +326,10 @@ void main()
     int activeSampleCount = clamp(
         int(pc.heightAndDistance.w + 0.5), 1, maximumSampleCount);
     float stepLength = rayLength / float(activeSampleCount);
-    float jitter = bayer4x4(pixel);
+    float jitter = marchDither(pixel);
+    // The same four values dealt to the parities another way turn the
+    // sun's shadow taps, so no two of a pixel's neighbours share both.
+    float shadowTurn = marchDither(pixel.yx + ivec2(1, 0));
     float transmittance = 1.0;
     vec3 inScattering = vec3(0.0);
     vec3 sunDirection = length(pc.sunDirectionAndAnisotropy.xyz) > 0.0001
@@ -373,7 +423,13 @@ void main()
         // The sun reaches a sample past whatever the shadow map recorded
         // and past the sky's clouds, as it does a surface.
         vec3 directRadiance = pc.sunRadianceAndStrength.rgb *
-            sunPhase * sunVisibility(samplePosition) *
+            sunPhase *
+            sunVisibility(
+                camera + rayDirection *
+                    (rayStart + float(sampleIndex) * stepLength),
+                rayDirection * stepLength,
+                jitter,
+                fract(shadowTurn + float(sampleIndex) * 0.61803399)) *
             cloudLightInMedium(
                 samplePosition, pc.volumeProfile.z, pc.volumeProfile.w);
         directRadiance += pointLightRadiance(samplePosition, rayDirection);

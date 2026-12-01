@@ -69,6 +69,14 @@ AtmosphereReconstructionWeights atmosphereReconstructionWeights(
     };
 }
 
+float atmosphereMarchDither(int32_t x, int32_t y) noexcept
+{
+    constexpr std::array<float, 4> order { 0.0f, 2.0f, 3.0f, 1.0f };
+    const std::size_t parity =
+        static_cast<std::size_t>(y & 1) * 2U + static_cast<std::size_t>(x & 1);
+    return (order[parity] + 0.5f) / 4.0f;
+}
+
 std::optional<AtmosphereScreenRect> projectAtmosphereVolumeToScreen(
     const Mat4& clipFromWorld,
     Vec3 minimum,

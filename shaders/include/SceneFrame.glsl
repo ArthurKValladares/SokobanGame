@@ -3,7 +3,7 @@
 
 // Camera and lighting for the whole frame. Mirrors SceneFrameUniform and
 // PointLightUniform in VulkanRenderConstants.hpp, whose static_asserts pin the
-// 10464-byte, 48-byte, and 32-byte sizes.
+// 12016-byte, 48-byte, and 32-byte sizes.
 struct PointLightData
 {
     vec4 positionAndRange;
@@ -66,6 +66,17 @@ layout(std140, set = 0, binding = 7) uniform SceneFrame
     // rgb = what the ground's colour is multiplied by in the crevice,
     // a = how much paler a stone's worn rim is.
     vec4 groundSeamTint;
+    // The island's shadow on the clouds; see IslandShadow.glsl.
+    // xy = the place of the grid's minimum corner, z = one over the size of
+    // a node, w = how much of its light the nearest bank loses in full
+    // shadow; zero when there is no shadow.
+    vec4 islandShadowArea;
+    // xy slides a position along its sun ray to height zero, per unit of
+    // height. z = the height of the plane the shadow is drawn on. w = the
+    // share of the shadow the banks and the air under the nearest take.
+    vec4 islandShadowPlane;
+    // The grid's nodes, a byte each, row by row.
+    uvec4 islandShadowGrid[96];
 } frame;
 
 #endif

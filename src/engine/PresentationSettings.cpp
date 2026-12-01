@@ -6,6 +6,7 @@
 #include "engine/render/CloudLightConfig.hpp"
 #include "engine/render/GroundSeamConfig.hpp"
 #include "engine/render/IslandMistConfig.hpp"
+#include "engine/render/IslandShadowConfig.hpp"
 #include "engine/render/LightingConfig.hpp"
 #include "engine/render/SceneConfig.hpp"
 #include "engine/render/SkyCloudLayer.hpp"
@@ -53,6 +54,7 @@ PresentationSettings::PresentationSettings()
           .ambientMotesEnabled = config::ambientMotesEnabled,
           .windEnabled = config::windEnabled,
           .effectLightsEnabled = config::effectLightsEnabled,
+          .islandShadowEnabled = config::islandShadowEnabled,
           .shadowsEnabled = config::shadowsEnabled,
           .shadowOpacity = config::shadowOpacity,
           .shadowBias = config::shadowBias,
@@ -306,6 +308,8 @@ RenderFrameData::Lighting PresentationSettings::renderLighting() const
             .depth = std::max(config::islandMistDepth, 0.0f),
             .depthFalloff = std::max(config::islandMistDepthFalloff, 0.0f),
             .reach = std::max(config::islandMistReach, 0.0f),
+            .shadowSoftening =
+                std::max(config::islandMistShadowSoftening, 0.0f),
             .noiseScale = std::max(config::islandMistNoiseScale, 0.0f),
             .noiseStrength = std::max(config::islandMistNoiseStrength, 0.0f),
             .noiseSpeed = config::islandMistNoiseSpeed,
@@ -334,6 +338,13 @@ RenderFrameData::Lighting PresentationSettings::renderLighting() const
             .gustLength = std::max(config::windGustLength, 0.01f),
             .gustSpeed = std::max(config::windGustSpeed, 0.0f),
             .flutter = std::clamp(config::windFlutter, 0.0f, 1.0f),
+        },
+        .islandShadow = {
+            .enabled = lighting.islandShadowEnabled,
+            .strength = std::clamp(config::islandShadowStrength, 0.0f, 1.0f),
+            .below = std::clamp(config::islandShadowBelow, 0.0f, 1.0f),
+            .drop = std::max(config::islandShadowDrop, 0.0f),
+            .softness = std::max(config::islandShadowSoftness, 0.0f),
         },
         .specularStrength = lighting.specularStrength,
         .modelShadowReceive = lighting.modelShadowReceive,

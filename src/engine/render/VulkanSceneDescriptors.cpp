@@ -788,6 +788,14 @@ void VulkanSceneDescriptors::updateFrame(
     const GroundSeamLanes seams = groundSeamLanes(gridOverlay);
     uniform.groundSeamShape = seams.shape;
     uniform.groundSeamTint = seams.tint;
+    uniform.islandShadowArea = camera.islandShadow.area;
+    uniform.islandShadowPlane = camera.islandShadow.plane;
+    for (std::size_t lane = 0; lane < uniform.islandShadowGrid.size(); ++lane) {
+        const uint32_t* const words = &camera.islandShadow.grid[lane * 4U];
+        uniform.islandShadowGrid[lane] = {
+            words[0], words[1], words[2], words[3],
+        };
+    }
     std::memcpy(
         frameBuffers_[internalSetIndex].mapped(),
         &uniform,

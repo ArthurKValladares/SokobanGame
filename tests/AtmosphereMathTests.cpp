@@ -2,6 +2,7 @@
 
 #include "engine/render/AtmosphereMath.hpp"
 
+#include <array>
 #include <cmath>
 #include <iostream>
 
@@ -115,6 +116,64 @@ void testReconstructionWeightsCancelTheIntegrationDither()
     CHECK(near(atmosphereReconstructionWeights(3.0f).third, 0.5f));
 }
 
+void testTheMarchDitherIsOneTheReconstructionTakesOut()
+{
+    TEST("theMarchDitherIsOneTheReconstructionTakesOut");
+    // The middles of the four quarters of a step, one to each parity.
+    std::array<bool, 4> dealt {};
+    for (int y = 0; y < 2; ++y) {
+        for (int x = 0; x < 2; ++x) {
+            const float quarter = atmosphereMarchDither(x, y) * 4.0f - 0.5f;
+            CHECK(near(quarter, std::round(quarter)));
+            const long index = std::lround(quarter);
+            CHECK(index >= 0 && index < 4);
+            if (index >= 0 && index < 4) {
+                CHECK(!dealt[static_cast<std::size_t>(index)]);
+                dealt[static_cast<std::size_t>(index)] = true;
+            }
+        }
+    }
+    // It knows nothing of a texel but its parities.
+    for (int y = -5; y < 9; ++y) {
+        for (int x = -5; x < 9; ++x) {
+            CHECK(atmosphereMarchDither(x, y) ==
+                atmosphereMarchDither(x & 1, y & 1));
+        }
+    }
+    // Wherever a pixel falls among the texels, the three by three it is
+    // reconstructed from bring it the middle of a step and nothing of the
+    // pattern. The 4x4 dither this replaced left up to an eighth of a step
+    // behind, and that was the weave in the mist under the island.
+    for (int originY = 0; originY < 2; ++originY) {
+        for (int originX = 0; originX < 2; ++originX) {
+            for (int stepY = 0; stepY <= 8; ++stepY) {
+                for (int stepX = 0; stepX <= 8; ++stepX) {
+                    const AtmosphereReconstructionWeights across =
+                        atmosphereReconstructionWeights(
+                            static_cast<float>(stepX) / 8.0f);
+                    const AtmosphereReconstructionWeights down =
+                        atmosphereReconstructionWeights(
+                            static_cast<float>(stepY) / 8.0f);
+                    const std::array<float, 3> acrossWeights {
+                        across.first, across.second, across.third };
+                    const std::array<float, 3> downWeights {
+                        down.first, down.second, down.third };
+                    float reconstructed = 0.0f;
+                    for (int y = 0; y < 3; ++y) {
+                        for (int x = 0; x < 3; ++x) {
+                            reconstructed +=
+                                acrossWeights[static_cast<std::size_t>(x)] *
+                                downWeights[static_cast<std::size_t>(y)] *
+                                atmosphereMarchDither(originX + x, originY + y);
+                        }
+                    }
+                    CHECK(near(reconstructed, 0.5f));
+                }
+            }
+        }
+    }
+}
+
 void testVolumeProjectionProducesConservativePixelBounds()
 {
     TEST("volumeProjectionProducesConservativePixelBounds");
@@ -174,6 +233,7 @@ int main()
     testDepthFalloffThinsAMediumBelowItsBase();
     testIslandMistHangsBelowAndAroundTheLevel();
     testReconstructionWeightsCancelTheIntegrationDither();
+    testTheMarchDitherIsOneTheReconstructionTakesOut();
     testVolumeProjectionProducesConservativePixelBounds();
     testVolumeProjectionFallsBackAtNearPlane();
 

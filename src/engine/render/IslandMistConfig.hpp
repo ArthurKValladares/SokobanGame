@@ -54,6 +54,13 @@ SOKOBAN_TUNABLE_FLOAT(
 // outside it. A shadow travels about 1.3 units sideways per unit of depth
 // with the default sun, so a short reach cuts the shafts off.
 SOKOBAN_TUNABLE_FLOAT(islandMistTuning, islandMistReach, 10.0f, 1.0f, 64.0f);
+// How far the edge of a shadow in the mist spreads for each tile it lies
+// under the mist's top. The island's shadow is crisp against its underside
+// and soft far below it; at 0 it is as hard at the bottom of the mist as at
+// the top. The mist is marched in few, long steps into a small target, so a
+// hard edge also shows those: some spread is what keeps the shaft smooth.
+SOKOBAN_TUNABLE_FLOAT(
+    islandMistTuning, islandMistShadowSoftening, 0.15f, 0.0f, 0.6f);
 
 // Slow world-space billows, the same fields the fog of war uses. Strength
 // stays below one so the noise thins the mist without tearing holes in it.

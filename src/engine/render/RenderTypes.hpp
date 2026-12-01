@@ -456,6 +456,10 @@ struct RenderFrameData {
             float depth = 0.0f;
             float depthFalloff = 0.0f;
             float reach = 0.0f;
+            // How far the edge of the sun's shadow spreads in the mist for
+            // each world unit under topHeight: crisp against the island,
+            // soft far below it.
+            float shadowSoftening = 0.0f;
             // World-space noise: per-unit frequency, relative strength, and
             // drift in noise units per second. The colour field changes
             // value only, never hue.
@@ -530,6 +534,27 @@ struct RenderFrameData {
             float flutter = 0.0f;
         };
         Wind wind {};
+
+        // The island's shadow on the sea of cloud under it: a soft dark
+        // patch on the sky's nearest bank, down-sun of the board, in the
+        // shape of what the frame's tiles hide of the sun. Off unless asked
+        // for, like the cloud light. islandShadowLanes in IslandShadow.hpp
+        // works the shape out and sky_clouds.frag.glsl draws it.
+        struct IslandShadow {
+            bool enabled = false;
+            // How much of its light the nearest bank loses where the shadow
+            // is whole, and the share of that the banks and the air under
+            // it lose.
+            float strength = 0.0f;
+            float below = 0.0f;
+            // How far under height zero the plane lies that the shadow is
+            // drawn on. The nearest bank's own depth puts the shadow where
+            // the sun does, which no camera of the game's sees.
+            float drop = 0.0f;
+            // The width of the shadow's soft edge, in world units.
+            float softness = 1.0f;
+        };
+        IslandShadow islandShadow {};
         float specularStrength = 0.0f;
         float modelShadowReceive = 0.0f;
         Stylization stylization {};

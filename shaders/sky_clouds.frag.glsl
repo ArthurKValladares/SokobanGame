@@ -3,6 +3,7 @@
 
 #include "SceneFrame.glsl"
 #include "SkyCloudLayer.glsl"
+#include "IslandShadow.glsl"
 
 layout(location = 0) out vec4 outColor;
 
@@ -57,8 +58,15 @@ float atmosphereNoise(vec2 p)
     return a + (b - a) * u.x + (c - a) * u.y + k * u.x * u.y;
 }
 
+// What the island's shadow leaves of a colour: `amount` of the way to the
+// cool dark of unlit cloud.
+vec3 inIslandShadow(vec3 color, vec3 shade, float amount)
+{
+    return mix(color, shade * 0.55, amount);
+}
+
 vec3 compositeCloudBank(vec3 below, vec3 camera, vec3 ray, int bank,
-    float haze, vec3 shade, vec3 lit)
+    float haze, vec3 shade, vec3 lit, float islandShadow)
 {
     float visibility = skyCloudVisibility(ray);
     if (visibility <= 0.0 || camera.z <= skyCloudBankHeight[bank]) {
@@ -89,6 +97,7 @@ vec3 compositeCloudBank(vec3 below, vec3 camera, vec3 ray, int bank,
     // while preserving a trace of peach light and blue-violet shadow.
     float gray = dot(color, vec3(0.2126, 0.7152, 0.0722));
     color = mix(color, vec3(gray), 0.22);
+    color = inIslandShadow(color, shade, islandShadow);
     return mix(below, color, alpha);
 }
 
@@ -137,15 +146,21 @@ void main()
     float horizon = pow(1.0 - abs(ray.z), 3.0);
     vec3 sky = mix(vec3(0.25, 0.29, 0.53), vec3(0.68, 0.52, 0.61), horizon);
     sky = lowerAtmosphere(sky, camera, ray) * 0.43 + nightStars(ray);
+    // The island's shadow lies on the nearest bank, and a share of it on
+    // what shows through that bank's gaps, so the patch stays in one piece.
+    float islandShadow = islandShadowAlongRay(camera, ray) *
+        frame.islandShadowArea.w;
+    float islandShadowBelow = islandShadow * frame.islandShadowPlane.w;
+    sky = inIslandShadow(sky, sky, islandShadowBelow);
     // A muted distant bank, darker blue-violet middle clouds, and peach-lit
     // nearer puffs, in SkyCloudLayer.glsl's order. Broken coverage leaves
     // the deep atmosphere visible.
     sky = compositeCloudBank(sky, camera, ray, 0, 0.55,
-        vec3(0.27, 0.28, 0.49), vec3(0.66, 0.56, 0.61));
+        vec3(0.27, 0.28, 0.49), vec3(0.66, 0.56, 0.61), islandShadowBelow);
     sky = compositeCloudBank(sky, camera, ray, 1, 0.18,
-        vec3(0.18, 0.20, 0.42), vec3(0.54, 0.44, 0.53));
+        vec3(0.18, 0.20, 0.42), vec3(0.54, 0.44, 0.53), islandShadowBelow);
     sky = compositeCloudBank(sky, camera, ray, 2, 0.05,
-        vec3(0.34, 0.32, 0.55), vec3(0.95, 0.71, 0.58));
+        vec3(0.34, 0.32, 0.55), vec3(0.95, 0.71, 0.58), islandShadow);
     // Scene alpha is the ambient-occlusion mask, never background opacity.
     outColor = vec4(sky, 0.0);
 }

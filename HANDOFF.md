@@ -277,6 +277,61 @@ remains release-signoff work in
   not measured. `tests/PhysicalAudioTests.cpp` at `e3da2e0e` did not
   build under GCC (`-Werror=range-loop-construct`); it takes its pairs by
   reference now.
+- Island shadow on the cloud sea, 2026-11-30: built as `ci-debug` on
+  Ubuntu 24.04 with GCC 13 on top of `08807631` and run on lavapipe. All
+  155 tests passed, and Clang 18 took the ten sources that changed or
+  include what did with the `ci-sanitize` warnings. `island_shadow` covers
+  which tiles cast; the shadow's shape and soft edge under a sun overhead;
+  a slanting sun, a wall's top and a slab in the air; the drop; the view a
+  grid is given; that a pan leaves every node two views share as it was;
+  the larger nodes of a wide view; what the cache keeps and what makes it
+  fill again; and the grid's size against `IslandShadow.glsl` and
+  `SceneFrame.glsl`. It prints what a fill costs: about 0.4 ms in this
+  unoptimized build for an island of 3,258 tiles. `island_shadow_render`
+  (`sokoban_preview_rendering_tests --island-shadow`, evidence in
+  `out/island-shadow-evidence`) draws two slabs under the sky with the
+  shadow at full strength and asks the CPU twin about the ray of every
+  sky pixel: of the 177,081 the twin calls open none changed, all 7,756
+  it calls whole shadow lost a third of their light or more, and no pixel
+  of the slabs changed. `--require-validation` runs at four samples of
+  `level3/screen4` and `level5/screen4` reported no error. Those two
+  screens were looked at against the same frames without the shadow, at
+  1280 by 720 and drawn in software, and so was the fixture. On both
+  screens the board fills the view, and what shows is the cloud under the
+  board's near and right-hand edges gone from pale peach to a duller
+  blue-violet, a pixel's three channels losing 50 between them at the
+  most; the fixture, with sky all round, shows a whole soft patch
+  down-sun of its slabs. Whether the edge alone reads as a shadow at the
+  game's own size, and how the patch looks while the overworld's camera
+  pans, was not seen. The defaults (strength 0.65, below 0.5, drop 2.5,
+  softness 1.8) were chosen from three rounds of such captures. Not built
+  with MSVC and not run on a hardware GPU: the sky reads nine nodes of
+  the grid for nearly every pixel of the view, and what that costs there
+  is not measured.
+- Smoother shadows in the mist, 2026-12-01: on the owner's display the
+  island's shadow through the mist had a dotted weave and stepped edges.
+  Built as `ci-debug` on Ubuntu 24.04 with GCC 13 on top of the island
+  shadow above and run on lavapipe. All 155 tests passed, and Clang 18
+  took the five changed sources with the `ci-sanitize` warnings.
+  `atmosphere_math` holds `atmosphereMarchDither` to a texel's parities
+  and shows that the composite's weights take it out whole.
+  `--require-validation` runs at four samples reported no error on
+  `level5/screen4` and on a board made for it and not kept: an island
+  three tiles square with open sky under it, as in the owner's picture.
+  On that board the weave was measured as how far the mean difference
+  from a 17-pixel blur spreads over the sixteen places a pixel can have
+  in the old dither's tile, on the sum of the three channels. Inside the
+  shadow it fell from 0.58 of a level to 0.09, and in open mist from 0.28
+  to 0.02; with one shadow tap a step in place of four it is 0.36 inside
+  the shadow. `level5/screen4`, whose board fills the view, changed by
+  six levels at the most. All of it was looked at in 1280 by 720 software
+  captures enlarged three times, and as the difference from a nine-pixel
+  blur enlarged twenty-four times, in which only the capture's own 8-bit
+  steps are left. Not built with MSVC, not run on a hardware GPU and not
+  seen on the owner's display. Every medium now reads the shadow map four
+  times a step where it read it once, 96 reads to a quarter-resolution
+  pixel for the mist and 64 for the atmosphere, and no hardware has timed
+  that. `islandMistShadowSoftening` at 0.15 is a first guess.
 - Heroes pushing heroes, 2026-11-27: built as `headless-tests` on Ubuntu
   24.04 with GCC 13, on top of the uncommitted action feedback work, with
   `-DSDL_X11=OFF -DSDL_UNIX_CONSOLE_BUILD=ON` because that machine lacked
@@ -1604,13 +1659,28 @@ and no access to source or staged content.
 - `atmosphere_composite.frag.glsl` reconstructs the quarter-resolution medium
   from a 3x3 texel neighbourhood with per-axis weights `(1 - f) / 2`, `1 / 2`
   and `f / 2`. Every parity of texel gets the same weight, which cancels the
-  integration pass's 4x4 ordered dither; the bilinear weights used before
-  left it visible as a weave in any medium dense enough to see.
-  `atmosphereReconstructionWeights` is the CPU reference, and
+  integration pass's dither; the bilinear weights used before left it
+  visible as a weave in any medium dense enough to see. The dither,
+  `marchDither` in `atmosphere.frag.glsl`, is two texels square: it deals
+  the middles of a step's four quarters to the four parities, so the
+  weights take all of it out. It was 4x4 once, and the differences within
+  each parity stayed on the screen as a weave sixteen pixels across,
+  plainest in the island's shadow through the mist. Do not lengthen it
+  again without widening the weights to match. `atmosphereMarchDither` and
+  `atmosphereReconstructionWeights` are the CPU references, and
   `atmosphereIntegrationRect` keeps two integration texels around a volume's
   scissor for that reach. Change the dither, the weights and the margin
   together. The island mist needs its 24 samples: at 12 the shafts' edges
   stair-step.
+- A medium asks for the sun's shadow four times a step (`sunShadowTaps` in
+  `sunVisibility`), the taps spread along the step: the map answers yes or
+  no and a step of the mist is half a tile or more, so asked once a step a
+  shadow's edge is as coarse as the steps. In the island mist the taps
+  also stand off the ray, across the sun's rays, by
+  `islandMistShadowSoftening` for each tile they lie under the mist's top:
+  the island's shadow is crisp against its underside and soft far below.
+  The value reaches the shader in `targetExtent.w`; a medium with no
+  volume has none, and one above its base height none either.
 - The cloud light breaks the sun up with the clouds the sky draws. The sun
   gets through where the picture shows a way through all three banks and is
   dimmed where a cloud stands behind, on surfaces and in the air, so the
@@ -1869,6 +1939,49 @@ and no access to source or staged content.
   eight were each firing a long one. The evidence point lights
   (`appendEvidencePointLights`) run after it and replace every light in
   the frame.
+- The island casts a shadow on the sea of cloud: a soft dark patch on the
+  sky's nearest bank, down-sun of the board. The sky is a picture drawn
+  behind the board by `sky_clouds.frag.glsl` and knows nothing of the
+  board, so the frame tells it. `islandShadowLanes` in `IslandShadow.cpp`
+  fills a grid of 48 by 32 nodes with how much of the sun the island keeps
+  from each and softens it; the lanes carry it in `SceneFrameUniform`
+  (`islandShadowArea`, `islandShadowPlane` and `islandShadowGrid`, a byte
+  to the node); `IslandShadow.glsl` reads it with a quadratic B-spline,
+  and `islandShadowCover` and `islandShadowAlongRay` are its CPU twins.
+  The grid lies over places on height zero, as the cloud light's map
+  does: a point's place is where its sun ray comes down
+  (`cloudLightProjection`), so a node is a sun ray, and a cliff's top
+  casts further than its foot. The island is the tiles that stand still:
+  no `renderableId`, no `animationInstanceId`, no `modelTransform`, and
+  nothing the sun's shadow map leaves out either. Heroes and rocks are
+  left out so that the grid is not filled again while they move:
+  `IslandShadowCache`, one to a view in `VulkanSceneRecorder`, fills it
+  only when the island, the sun, a setting or the grid's own place has
+  changed. The grid covers what the view sees of the shadow's plane
+  (`visiblePlaneArea`) and the soft edge round that. Its nodes are a tile
+  across and stand on a lattice of their own size, so a pan changes none
+  of them, and they double in size when a view sees more of the plane
+  than 48 by 32 of them cover. The Lighting panel's **Island Shadow**
+  switch gates it, and `IslandShadowConfig.hpp` has its strength, the
+  share the banks and the air under the nearest take, its drop and its
+  softness.
+- The island's shadow is not drawn where the sun puts it, and that is on
+  purpose. The nearest bank is 26 tiles under the board
+  (`skyCloudBankHeight`) and the sun stands 52 degrees off the vertical,
+  so the true shadow lies more than thirty tiles down-sun of the island.
+  The game's cameras look down at the board from thirty degrees off the
+  vertical and never have that in the picture: what they show of the bank
+  beside the board is the cloud some fifteen tiles behind it. So the
+  shadow is drawn as on a plane `islandShadowDrop` tiles under the board:
+  the sky asks for the place of the point where its ray meets that plane,
+  not the bank. That keeps the patch beside the island, and leaning the
+  way the sun does from every side. What it costs is the parallax: under
+  a moving camera the patch moves as something that near would, and the
+  clouds it darkens as something 26 tiles down. Set the drop to 26 and
+  the shadow is the true one. On a board that fills the view only the
+  patch's edge shows, along the board's down-sun sides; a view with sky
+  all round an island, as the `island_shadow_render` fixture has, shows
+  the whole of it.
 - On painted ground the board's grid is drawn as the joints between
   flagstones instead of as lines: one stone to a cell, and between two of
   them a narrow crevice in the ground's own colour that wanders, chips at

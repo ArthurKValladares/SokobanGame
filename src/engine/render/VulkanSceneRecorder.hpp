@@ -2,6 +2,7 @@
 
 #include "engine/render/IsoScenePreparer.hpp"
 #include "engine/render/FrameTimeTelemetry.hpp"
+#include "engine/render/IslandShadow.hpp"
 #include "engine/render/PointShadowFaceCache.hpp"
 #include "engine/render/RenderTypes.hpp"
 #include "engine/ui/Ui.hpp"
@@ -137,6 +138,10 @@ private:
     bool pointShadowCacheEnabled_ = true;
     bool scratchReuseEnabled_ = true;
     mutable PointShadowFaceCache pointShadowFaceCache_;
+    // The island's shadow on the clouds, for the main view and for a
+    // preview that brings its own frame.
+    mutable IslandShadowCache islandShadow_;
+    mutable IslandShadowCache previewIslandShadow_;
     mutable std::array<std::vector<PointShadowModelState>,
         RenderFrameData::pointLightCapacity> pointShadowModelStateScratch_;
     mutable std::unique_ptr<Scratch> scratch_;

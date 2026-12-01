@@ -51,11 +51,12 @@ struct AtmosphereVolumeBounds {
 // is fract(position - 0.5).
 //
 // The integration pass offsets each pixel's samples along the ray by an
-// ordered dither whose strongest component alternates from one texel to the
-// next. These weights give the odd and the even texels half of the total
-// each, wherever the output pixel falls, so that component cancels instead
-// of surviving the upsample as a visible weave. Plain bilinear weights
-// cannot do that: at a texel centre they take a single sample.
+// ordered dither that alternates from one texel to the next
+// (atmosphereMarchDither). These weights give the odd and the even texels
+// half of the total each, wherever the output pixel falls, so the dither
+// cancels instead of surviving the upsample as a visible weave. Plain
+// bilinear weights cannot do that: at a texel centre they take a single
+// sample.
 struct AtmosphereReconstructionWeights {
     float first = 0.0f;
     float second = 0.0f;
@@ -63,6 +64,15 @@ struct AtmosphereReconstructionWeights {
 };
 [[nodiscard]] AtmosphereReconstructionWeights
 atmosphereReconstructionWeights(float fraction) noexcept;
+
+// How far into its own step each sample of an integration texel's march
+// stands, zero to one: marchDither in atmosphere.frag.glsl. It depends on
+// nothing but whether the texel's column and row are even or odd, and deals
+// the middles of the four quarters of a step to those four parities. That
+// is the pattern atmosphereReconstructionWeights takes out whole. One with
+// a longer period is not taken out, and what is left of it shows as a weave
+// in the medium, plainest along the edge of a shadow.
+[[nodiscard]] float atmosphereMarchDither(int32_t x, int32_t y) noexcept;
 
 struct AtmosphereScreenRect {
     uint32_t x = 0;

@@ -48,6 +48,9 @@ public:
         // And for the light the glowing things throw and
         // EffectLightConfig.hpp.
         bool effectLightsEnabled = false;
+        // And for the island's shadow on the clouds and
+        // IslandShadowConfig.hpp.
+        bool islandShadowEnabled = false;
         bool shadowsEnabled = false;
         float shadowOpacity = 0.0f;
         float shadowBias = 0.0f;

@@ -81,6 +81,18 @@ struct FramedBoardArea {
 };
 [[nodiscard]] FramedBoardArea framedBoardArea(const RenderFrameData& frameData);
 
+// The camera a frame is drawn through into a target of `renderExtent`
+// pixels, as the renderer works it out, for whoever has to agree with it
+// about where a pixel looks.
+[[nodiscard]] IsoRenderLayout isoRenderLayout(
+    const RenderFrameData& frameData, Vec2 renderExtent);
+
+// The rectangle of a level plane a view sees, in world units: what its four
+// corners' rays meet of the plane at `planeHeight`, with a little to spare.
+// Nothing when a corner's ray never comes down to the plane.
+[[nodiscard]] std::optional<FramedBoardArea> visiblePlaneArea(
+    const IsoRenderLayout& layout, Vec2 renderExtent, float planeHeight);
+
 // Where the camera stands for a frame. It follows from the frame alone and
 // not from the size of what the frame is drawn into, so whatever has to
 // agree with the renderer about the view can ask before a scene is

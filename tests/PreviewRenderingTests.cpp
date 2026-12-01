@@ -11,6 +11,8 @@
 #include "engine/RenderFrameBuilder.hpp"
 #include "engine/RockScratchConfig.hpp"
 #include "engine/TileThumbnailBake.hpp"
+#include "engine/render/IslandShadow.hpp"
+#include "engine/render/IsoScenePreparer.hpp"
 #include "engine/render/PngWriter.hpp"
 #include "engine/render/RenderAssetRequirements.hpp"
 #include "engine/render/SceneConfig.hpp"
@@ -3267,6 +3269,149 @@ void verifyCloudLight(SDL_Window* window, const std::filesystem::path& root,
         "Vulkan validation reported a cloud light rendering error");
 }
 
+// The island mist fixture without its mist: a small island with sky all
+// round it, so the whole of its shadow is in the picture. The shadow is as
+// dark as it goes, on every bank and on the air, so that an 8-bit capture
+// shows it under open sky as plainly as on a cloud.
+RenderFrameData islandShadowScene(bool shadow)
+{
+    RenderFrameData frame = islandMistScene(false, true, true);
+    frame.lighting.islandShadow = {
+        .enabled = shadow,
+        .strength = 1.0f,
+        .below = 1.0f,
+        .drop = 5.0f,
+        .softness = 1.5f,
+    };
+    return frame;
+}
+
+void verifyIslandShadow(SDL_Window* window, const std::filesystem::path& root,
+    FontAtlas& font, const AssetManifest& manifest, const std::filesystem::path& cache)
+{
+    VulkanRenderer renderer(window, root, cache, manifest, font,
+        AntiAliasingMode::None, 100, { .vsync = false }, {}, false, true, true, false);
+    UiContext ui(font);
+    Vec3 eye {};
+    const auto captureFrame = [&](const RenderFrameData& frame) {
+        for (int repeat = 0; repeat < 3; ++repeat) {
+            ui.beginFrame({ 640, 360 }, {}, false, false);
+            ui.endFrame();
+            renderer.beginDebugUiFrame();
+#if SOKOBAN_ENABLE_DEBUG_UI
+            ImGui::Render();
+#endif
+            auto prepared = renderer.prepareFrame(frame);
+            eye = prepared.cameraPosition;
+            renderer.drawFrame(std::move(prepared), ui.drawData());
+            verify(!renderer.hasFatalFailure(), "Island shadow fixture failed to render");
+        }
+        return renderer.captureRenderedFrame();
+    };
+    // Without a sky, to tell the island from the sky around it.
+    const ImageData bare = captureFrame(islandMistScene(false, true, false));
+    const ImageData plain = captureFrame(islandShadowScene(false));
+    const ImageData shaded = captureFrame(islandShadowScene(true));
+    const auto evidence = std::filesystem::current_path() / "out" / "island-shadow-evidence";
+    std::filesystem::create_directories(evidence);
+    saveRippleEvidence(evidence / "plain.png", plain);
+    saveRippleEvidence(evidence / "shaded.png", shaded);
+
+    const uint32_t width = plain.width;
+    const uint32_t height = plain.height;
+    verify(shaded.width == width && shaded.height == height &&
+            bare.width == width && bare.height == height,
+        "Island shadow captures disagree about their size");
+    const auto channel = [&](const ImageData& image, uint32_t x, uint32_t y, std::size_t c) {
+        return std::to_integer<int>(image.rgba[(std::size_t(y) * width + x) * 4 + c]);
+    };
+    const auto luminance = [&](const ImageData& image, uint32_t x, uint32_t y) {
+        return (channel(image, x, y, 0) * 2 + channel(image, x, y, 1) * 5 +
+            channel(image, x, y, 2)) / 8;
+    };
+    // The backdrop without a sky is one flat colour, so the island is every
+    // pixel that differs from the corner.
+    const auto island = [&](uint32_t x, uint32_t y) {
+        for (std::size_t c = 0; c < 3; ++c) {
+            if (std::abs(channel(bare, x, y, c) - channel(bare, 0, 0, c)) > 4) {
+                return true;
+            }
+        }
+        return false;
+    };
+
+    // What the CPU twin says of each pixel: the grid the frame brought, read
+    // along the ray the sky shader looks down for that pixel.
+    const RenderFrameData scene = islandShadowScene(true);
+    const Vec2 extent { static_cast<float>(width), static_cast<float>(height) };
+    const IsoRenderLayout layout = isoRenderLayout(scene, extent);
+    const std::optional<FramedBoardArea> seen = visiblePlaneArea(
+        layout, extent, islandShadowPlaneHeight(scene.lighting));
+    verify(seen.has_value(), "Island shadow fixture does not look down on the plane");
+    const IslandShadowLanes lanes = islandShadowLanes(
+        scene, { .minimum = seen->minimum, .maximum = seen->maximum });
+    const Mat4 worldFromClip = inverse(isoClipFromWorld(layout, extent));
+
+    uint64_t islandPixels = 0;
+    uint64_t changedIslandPixels = 0;
+    uint64_t openPixels = 0;
+    uint64_t changedOpenPixels = 0;
+    uint64_t shadowPixels = 0;
+    uint64_t darkenedShadowPixels = 0;
+    for (uint32_t y = 0; y < height; ++y) {
+        for (uint32_t x = 0; x < width; ++x) {
+            int changed = 0;
+            for (std::size_t c = 0; c < 3; ++c) {
+                changed = std::max(changed,
+                    std::abs(channel(shaded, x, y, c) - channel(plain, x, y, c)));
+            }
+            if (island(x, y)) {
+                ++islandPixels;
+                changedIslandPixels += changed > 1;
+                continue;
+            }
+            const Vec4 farPoint = transform(worldFromClip, Vec4 {
+                (static_cast<float>(x) + 0.5f) / extent.x * 2.0f - 1.0f,
+                1.0f - (static_cast<float>(y) + 0.5f) / extent.y * 2.0f,
+                0.999f,
+                1.0f,
+            });
+            const Vec3 ray = normalize(Vec3 {
+                farPoint.x / farPoint.w - eye.x,
+                farPoint.y / farPoint.w - eye.y,
+                farPoint.z / farPoint.w - eye.z,
+            });
+            const float cover = islandShadowAlongRay(lanes, eye, ray);
+            if (cover <= 0.0f) {
+                ++openPixels;
+                changedOpenPixels += changed > 1;
+            } else if (cover > 0.9f && luminance(plain, x, y) >= 24) {
+                // Whole shadow takes 45% of the sky's light, banks and air
+                // alike. A third is what the capture has to show.
+                ++shadowPixels;
+                darkenedShadowPixels +=
+                    luminance(shaded, x, y) * 3 <= luminance(plain, x, y) * 2;
+            }
+        }
+    }
+    std::cout << "island pixels=" << islandPixels << " changed=" << changedIslandPixels
+              << ", open sky=" << openPixels << " changed=" << changedOpenPixels
+              << ", whole shadow=" << shadowPixels
+              << " darkened=" << darkenedShadowPixels << '\n';
+    verify(islandPixels > 4000, "Island shadow fixture did not frame an island");
+    verify(changedIslandPixels == 0,
+        "The island's shadow on the clouds changed pixels of the island");
+    verify(openPixels > 50000, "Island shadow fixture has too little open sky");
+    verify(changedOpenPixels * 1000 <= openPixels,
+        "The sky changed where the CPU twin says the island casts no shadow");
+    verify(shadowPixels > 3000,
+        "The island's whole shadow is not in the picture");
+    verify(darkenedShadowPixels * 100 >= shadowPixels * 98,
+        "The sky is not darkened where the CPU twin says the shadow is whole");
+    verify(vulkanDebug::validationErrorCount() == 0,
+        "Vulkan validation reported an island shadow rendering error");
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -3322,6 +3467,11 @@ int main(int argc, char** argv)
         if (argc > 1 && std::string_view(argv[1]) == "--cloud-light") {
             verifyCloudLight(window.get(), root, font, manifest, temp.path() / "cache.bin");
             std::cout << "Cloud light GPU regression passed\n";
+            return 0;
+        }
+        if (argc > 1 && std::string_view(argv[1]) == "--island-shadow") {
+            verifyIslandShadow(window.get(), root, font, manifest, temp.path() / "cache.bin");
+            std::cout << "Island shadow GPU regression passed\n";
             return 0;
         }
         if (argc > 1 && std::string_view(argv[1]) == "--robot-animation") {

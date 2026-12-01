@@ -448,6 +448,9 @@ std::vector<ExpectedBlock> expectedBlocks()
                 offsetof(SceneFrameUniform, windSway),
                 offsetof(SceneFrameUniform, groundSeamShape),
                 offsetof(SceneFrameUniform, groundSeamTint),
+                offsetof(SceneFrameUniform, islandShadowArea),
+                offsetof(SceneFrameUniform, islandShadowPlane),
+                offsetof(SceneFrameUniform, islandShadowGrid),
             },
             // A uniform block: its members sit directly in the block.
             .elementStride = std::nullopt,
@@ -456,7 +459,8 @@ std::vector<ExpectedBlock> expectedBlocks()
             // that broke that would silently move every light after the first.
             .memberArrayStrides = { { 3u, byteSize<PointLightUniform>() },
                 { 5u, byteSize<Vec4>() }, { 8u, byteSize<RockScratchUniform>() },
-                { 10u, byteSize<Vec4>() }, { 11u, byteSize<WaterContactUniform>() } },
+                { 10u, byteSize<Vec4>() }, { 11u, byteSize<WaterContactUniform>() },
+                { 22u, byteSize<GpuMaterialUint4>() } },
             .memberKinds = {
                 SOKOBAN_MEMBER_KIND(SceneFrameUniform, clipFromWorld),
                 SOKOBAN_MEMBER_KIND(SceneFrameUniform, shadowFromWorld),
@@ -478,6 +482,9 @@ std::vector<ExpectedBlock> expectedBlocks()
                 SOKOBAN_MEMBER_KIND(SceneFrameUniform, windSway),
                 SOKOBAN_MEMBER_KIND(SceneFrameUniform, groundSeamShape),
                 SOKOBAN_MEMBER_KIND(SceneFrameUniform, groundSeamTint),
+                SOKOBAN_MEMBER_KIND(SceneFrameUniform, islandShadowArea),
+                SOKOBAN_MEMBER_KIND(SceneFrameUniform, islandShadowPlane),
+                SOKOBAN_MEMBER_KIND(SceneFrameUniform, islandShadowGrid),
             },
         },
         ExpectedBlock {

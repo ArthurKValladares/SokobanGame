@@ -100,14 +100,15 @@ void main()
     // the pixel, and it always gives the even and the odd texels half the
     // weight each.
     //
-    // The integration pass offsets each pixel's samples along the ray by a
-    // 4x4 ordered dither. In that matrix the four parities of a texel (even
-    // or odd column, even or odd row) each hold offsets from a different
-    // quarter of one step. Equal weight on every parity therefore turns the
-    // dither into four evenly spread extra samples per step. The plain
-    // bilinear weights used before took a single texel at each texel centre,
-    // which left the pattern visible as a weave in any medium dense enough
-    // to see.
+    // The integration pass offsets each pixel's samples along the ray by an
+    // ordered dither two texels square: each of the four parities of a
+    // texel (even or odd column, even or odd row) holds the middle of a
+    // different quarter of one step. Equal weight on every parity therefore
+    // turns the dither into four evenly spread samples per step and leaves
+    // none of it in the picture. The plain bilinear weights used before
+    // took a single texel at each texel centre, which left the pattern
+    // visible as a weave in any medium dense enough to see; so does a
+    // dither with a longer period than the two texels these weights span.
     //
     // atmosphereReconstructionWeights in AtmosphereMath.cpp is the CPU
     // reference, and atmosphereIntegrationRect keeps the integration scissor
