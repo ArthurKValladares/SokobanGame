@@ -489,6 +489,31 @@ int main()
         sokoban::vulkanTimestampDeltaMilliseconds(1, 2, 0.0f, 64) == 0.0,
         "unavailable timestamps report no duration");
 
+    // A machine without timestamp support still emits explicit unavailable
+    // records, bounded even when its consumer stops polling.
+    sokoban::VulkanGpuProfiler unsupportedProfiler;
+    unsupportedProfiler.markSubmitted(0, 99);
+    CHECK_MESSAGE(unsupportedProfiler.completedFrames().empty(),
+        "disabled raw capture retains no frame samples");
+    unsupportedProfiler.setFrameCaptureEnabled(true);
+    for (uint64_t frameId = 100; frameId < 165; ++frameId) {
+        unsupportedProfiler.markSubmitted(0, frameId);
+    }
+    const auto unsupportedSamples = unsupportedProfiler.completedFrames();
+    CHECK_MESSAGE(unsupportedSamples.size() == 64 &&
+            unsupportedProfiler.droppedFrameSamples() == 1,
+        "raw GPU frame buffering is bounded and reports dropped samples");
+    CHECK_MESSAGE(unsupportedSamples.front().frameId == 100 &&
+            unsupportedSamples.back().frameId == 163 &&
+            !unsupportedSamples.front().available &&
+            unsupportedSamples.front().availablePhaseMask == 0,
+        "unsupported GPU samples preserve frame IDs without inventing zero timings");
+    unsupportedProfiler.setFrameCaptureEnabled(false);
+    unsupportedProfiler.clearCompletedFrames();
+    unsupportedProfiler.markSubmitted(0, 200);
+    CHECK_MESSAGE(unsupportedProfiler.completedFrames().empty(),
+        "stopped raw capture remains empty after draining");
+
     const auto cacheIdentity = pipelineCacheIdentity();
     const std::array<std::byte, 4> cachePayload {
         std::byte { 0x01 }, std::byte { 0x00 },

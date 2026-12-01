@@ -1,13 +1,13 @@
 #include "engine/Application.hpp"
 
 #include "engine/Profiler.hpp"
+#include "engine/EffectLights.hpp"
 #if SOKOBAN_ENABLE_DEBUG_UI
 #include "engine/ApplicationTools.hpp"
 #include "engine/AtomicFile.hpp"
 #include "engine/ContentPipeline.hpp"
 #include "engine/DebugUi.hpp"
 #include "engine/DevSession.hpp"
-#include "engine/EffectLights.hpp"
 #include "engine/LevelProjectStore.hpp"
 #include "engine/SolutionStore.hpp"
 #include <imgui.h>
@@ -461,6 +461,11 @@ Application::Application(ApplicationOptions options)
     , evidenceWaterDisabled_(options.evidenceWaterDisabled)
     , evidenceWaterReflectionsDisabled_(options.evidenceWaterReflectionsDisabled)
 {
+    performanceSessionRoot_ = options.performanceSessionDirectory.empty()
+        ? saveSlots_.directory() / "profiling" / "sessions"
+        : std::filesystem::path(options.performanceSessionDirectory);
+    performanceToggleRequested_ = !options.performanceSessionDirectory.empty();
+    sessionLaunchArguments_ = std::move(options.launchArguments);
     // Emptied into animationCatalog_, uiFont_ and inputPrompts_ above.
     startupAssets_.reset();
     startupAssetsStartup_ = {};
@@ -566,6 +571,7 @@ Application::Application(ApplicationOptions options)
         });
     });
     DebugUi::addTab("Profiler", [this] {
+        drawPerformanceSessionControls();
         tools_->profilerDebugUi.draw(renderer_);
     });
     if (const std::optional<DevSession> session =
@@ -721,6 +727,7 @@ Application::Application(ApplicationOptions options)
 
 Application::~Application()
 {
+    stopPerformanceSession(std::uncaught_exceptions() == 0);
     // Playback runs on its own thread. Release it before waiting on saves
     // or graphics work, including exits before the run loop.
     audioSystem_.reset();
@@ -1705,8 +1712,24 @@ bool Application::run()
             optionsMenu_.state().page == OptionsMenuPage::QuitConfirmation;
     };
     while (running_) {
+        // File setup and final GPU-query draining happen between measurement
+        // windows, never in a frame being recorded.
+        servicePerformanceSession(renderedFrames + 1);
         const bool wasConfirmingQuit = confirmingQuit();
         const auto applicationFrameStart = std::chrono::steady_clock::now();
+        std::optional<SessionFrame> sessionFrame;
+        if (performanceSession_.active()) {
+            sessionFrame.emplace();
+            sessionFrame->frameId = renderedFrames + 1;
+            sessionFrame->elapsedSeconds = std::chrono::duration<double>(
+                applicationFrameStart - performanceSessionStarted_).count();
+            if (sessionFrame->frameId > performanceFirstFrame_) {
+                sessionFrame->intervalFrameId = renderedFrames;
+                sessionFrame->frameIntervalMilliseconds =
+                    std::chrono::duration<double, std::milli>(
+                        applicationFrameStart - previousFrameStart).count();
+            }
+        }
         if (renderedFrames > 0 && !evidenceSceneCaptured_) {
             applicationIntervalTelemetry_.record(
                 std::chrono::duration<double, std::milli>(
@@ -1722,6 +1745,14 @@ bool Application::run()
         input_.beginFrame();
 
         pumpEvents();
+#if SOKOBAN_ENABLE_DEBUG_UI
+        if (input_.keyPressed(SDL_SCANCODE_F8)) {
+            performanceToggleRequested_ = true;
+        }
+        if (input_.keyPressed(SDL_SCANCODE_F9)) {
+            performanceMarkerRequested_ = true;
+        }
+#endif
 
         const auto eventsFinished = std::chrono::steady_clock::now();
         handleBackAction();
@@ -1813,11 +1844,51 @@ bool Application::run()
             renderer_.drawFrame(
                 *preparedRenderFrame_,
                 ui_.drawData(),
-                developerWorkspaceVisible);
+                developerWorkspaceVisible,
+                renderedFrames + 1);
         }
+        const auto renderFinished = std::chrono::steady_clock::now();
         // Publish CPU work before deliberate pacing and evidence readback.
         // The application telemetry also includes the profiler's processing.
         CpuProfiler::instance().endFrame();
+        const auto profilerFinished = std::chrono::steady_clock::now();
+        if (sessionFrame) {
+            const auto milliseconds = [](auto elapsed) {
+                return std::chrono::duration<double, std::milli>(elapsed).count();
+            };
+            sessionFrame->applicationMilliseconds = milliseconds(
+                profilerFinished - applicationFrameStart);
+            sessionFrame->updateMilliseconds = milliseconds(uiStart - updateStart);
+            sessionFrame->uiMilliseconds = milliseconds(buildStart - uiStart);
+            sessionFrame->buildMilliseconds = milliseconds(renderStart - buildStart);
+            sessionFrame->rendererMilliseconds = milliseconds(renderFinished - renderStart);
+            sessionFrame->profilerMilliseconds = milliseconds(profilerFinished - renderFinished);
+            if (renderer_.submittedApplicationFrameId() == sessionFrame->frameId) {
+                sessionFrame->stats = renderer_.lastFrameStats();
+            }
+            const bool campaignView = campaign_.gameLoaded() && !maker_.isOpen();
+            sessionFrame->level = campaignView && !campaign_.inOverworld()
+                ? campaign_.currentLevel() : -1;
+            sessionFrame->screen = campaignView
+                ? campaign_.inOverworld() ? static_cast<int>(campaign_.activeOverworldScreen())
+                    : campaign_.currentScreen()
+                : -1;
+            sessionFrame->context = maker_.isOpen() ? "maker"
+                : optionsMenu_.isOpen() ? "menu"
+                : titleScreen_.isOpen() ? "title"
+                : developerWorkspaceVisible ? "developer_workspace"
+                : campaign_.inOverworld() ? "overworld" : "gameplay";
+#if SOKOBAN_ENABLE_DEBUG_UI
+            if (!maker_.isOpen() && (tools_->levelEditor.editingDocument() || tools_->levelEditor.playingDraft())) {
+                sessionFrame->level = -1;
+                sessionFrame->screen = -1;
+                sessionFrame->context = tools_->levelEditor.playingDraft() ? "draft_playtest" : "developer_editor";
+            }
+#endif
+            sessionFrame->recorderMilliseconds =
+                std::chrono::duration<double, std::milli>(
+                    std::chrono::steady_clock::now() - profilerFinished).count();
+        }
         if (!evidenceSceneCaptured_) {
             applicationFrameTelemetry_.record(
                 std::chrono::duration<double, std::milli>(
@@ -1847,18 +1918,39 @@ bool Application::run()
         if (running_) {
             serviceUpcomingAssetPrefetch();
             const auto pacingStart = std::chrono::steady_clock::now();
+            if (sessionFrame) {
+                sessionFrame->postRenderMilliseconds =
+                    std::chrono::duration<double, std::milli>(pacingStart - profilerFinished).count()
+                    - sessionFrame->recorderMilliseconds;
+            }
             framePacer_.pace();
             applicationPacingTelemetry_.record(
                 std::chrono::duration<double, std::milli>(
                     std::chrono::steady_clock::now() - pacingStart).count());
+            if (sessionFrame) {
+                sessionFrame->framePacingMilliseconds =
+                    std::chrono::duration<double, std::milli>(
+                        std::chrono::steady_clock::now() - pacingStart).count();
+            }
+        }
+        if (sessionFrame) {
+            // Include post-render work such as transition prefetch planning.
+            // Deliberate pacing and capture snapshot/collection are separate.
+            sessionFrame->applicationMilliseconds =
+                std::chrono::duration<double, std::milli>(
+                    std::chrono::steady_clock::now() - applicationFrameStart).count()
+                - std::max(0.0, sessionFrame->framePacingMilliseconds)
+                - sessionFrame->recorderMilliseconds;
+            recordPerformanceFrame(std::move(*sessionFrame));
         }
     }
+    stopPerformanceSession();
     audioSystem_.reset();
     log::debug(log::Category::Application) << "Audio stopped for shutdown.";
 #if SOKOBAN_ENABLE_DEBUG_UI
     observeEditorLevelSaves();
 #endif
-    return !renderer_.hasFatalFailure();
+    return !renderer_.hasFatalFailure() && !performanceSessionFailed_;
 }
 
 void Application::updateMakerPlaytest(float dt, const InputRouter::Frame& input)

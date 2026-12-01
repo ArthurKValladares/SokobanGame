@@ -10,6 +10,7 @@
 #include <functional>
 #include <iomanip>
 #include <limits>
+#include <locale>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -363,6 +364,13 @@ bool CpuProfiler::exportChromeTrace(
             }
             return false;
         }
+        output.imbue(std::locale::classic());
+        output << std::setprecision(std::numeric_limits<double>::max_digits10);
+        // Subtract the clock epoch while it is still an integer. Absolute
+        // steady-clock timestamps lose short event offsets when formatted as
+        // doubles, and all frames must share one origin to remain aligned.
+        const int64_t traceOriginMicroseconds =
+            frames.empty() ? 0 : frames.front().traceStartMicroseconds;
         output << "{\n\"displayTimeUnit\":\"ms\",\n\"traceEvents\":[\n";
         bool first = true;
         std::map<uint32_t, std::string> threadNames;
@@ -380,19 +388,21 @@ bool CpuProfiler::exportChromeTrace(
                    << jsonEscaped(name) << "\"}}";
         }
         for (const CpuProfileFrame& frame : frames) {
+            const int64_t frameStartMicroseconds =
+                frame.traceStartMicroseconds - traceOriginMicroseconds;
             if (!first) output << ",\n";
             first = false;
             output << "{\"name\":\"Frame " << frame.frameIndex
                    << "\",\"cat\":\"frame\",\"ph\":\"X\","
                    << "\"pid\":1,\"tid\":0,\"ts\":"
-                   << frame.traceStartMicroseconds << ",\"dur\":"
+                   << frameStartMicroseconds << ",\"dur\":"
                    << frame.durationMilliseconds * 1000.0 << '}';
             for (const CpuProfileEvent& event : frame.events) {
                 output << ",\n{\"name\":\"" << jsonEscaped(event.name)
                        << "\",\"cat\":\"cpu\",\"ph\":\"X\","
                        << "\"pid\":1,\"tid\":" << event.threadIndex
                        << ",\"ts\":"
-                       << static_cast<double>(frame.traceStartMicroseconds) +
+                       << static_cast<double>(frameStartMicroseconds) +
                               event.startMilliseconds * 1000.0
                        << ",\"dur\":"
                        << event.durationMilliseconds * 1000.0 << '}';

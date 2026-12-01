@@ -30,6 +30,9 @@ public:
     void reset() noexcept;
     void record(double milliseconds) noexcept;
     [[nodiscard]] FrameTimeSummary summary() const;
+    // Raw capture reads avoid sorting a rolling history for every phase.
+    [[nodiscard]] bool hasSamples() const noexcept { return sampleCount_ != 0; }
+    [[nodiscard]] double latestMilliseconds() const noexcept { return latestMilliseconds_; }
 
 private:
     std::array<double, historyCapacity> samples_ {};

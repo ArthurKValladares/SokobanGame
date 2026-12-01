@@ -699,6 +699,7 @@ void VulkanRenderer::runAssetMaintenance(
             assetPublicationLimits_, pendingFrameMask());
     const double assetPublicationMilliseconds =
         elapsedMilliseconds(assetPublicationStart);
+    assetPublishedInLastFrame_ = publication.publications != 0;
     if (publication.publications != 0) {
         assetPublicationEventTimeTelemetry_.record(
             assetPublicationMilliseconds);
@@ -790,7 +791,7 @@ void VulkanRenderer::trackAssetStreaming(
 // is bound to the image, and nothing here proves an earlier present on a
 // different image has stopped waiting.
 void VulkanRenderer::submitAndPresent(
-    const FrameResources& frame, uint32_t imageIndex)
+    const FrameResources& frame, uint32_t imageIndex, uint64_t applicationFrameId)
 {
     SOKOBAN_PROFILE_SCOPE("Renderer.Submit and present");
     VkSemaphoreSubmitInfo waitSemaphore {
@@ -842,7 +843,8 @@ void VulkanRenderer::submitAndPresent(
         "vkQueueSubmit2 failed");
     frameResourceTracker_.markSubmitted(
         currentFrame_, activeResourceGeneration_);
-    gpuProfiler_.markSubmitted(currentFrame_);
+    gpuProfiler_.markSubmitted(currentFrame_, applicationFrameId);
+    submittedApplicationFrameId_ = applicationFrameId;
     if (lastSubmittedFrame_.swapchain != activeResources_.swapchain) {
         lastSubmittedFrame_.swapchain = activeResources_.swapchain;
     }
@@ -864,12 +866,14 @@ void VulkanRenderer::submitAndPresent(
 void VulkanRenderer::drawFrame(
     const PreparedFrame& preparedFrame,
     const UiDrawData& uiDrawData,
-    bool developerWorkspaceVisible)
+    bool developerWorkspaceVisible,
+    uint64_t applicationFrameId)
 {
     SOKOBAN_PROFILE_SCOPE("Renderer.Draw frame");
     if (fatalFailure_) {
         return;
     }
+    lastCpuFrameCompleted_ = false;
     const auto cpuFrameStart = std::chrono::steady_clock::now();
     try {
     const auto assetSchedulingStart = std::chrono::steady_clock::now();
@@ -1102,10 +1106,15 @@ void VulkanRenderer::drawFrame(
     lastStats_.waterCellCacheEnabled = activeResources_.waterCellCache->enabled();
     lastStats_.waterCellCacheRebuilds = activeResources_.waterCellCache->rebuilds();
     lastStats_.waterCellCacheBytes = activeResources_.waterCellCache->bytes();
-    submitAndPresent(frame, imageIndex);
+    const VkPresentModeKHR submittedPresentMode = activeResources_.swapchain->presentMode();
+    lastStats_.fifoPresentationEnabled = submittedPresentMode == VK_PRESENT_MODE_FIFO_KHR ||
+        submittedPresentMode == VK_PRESENT_MODE_FIFO_RELAXED_KHR;
+    lastStats_.sceneDepthBits = vulkanDepthFormatBits(depthFormat_);
+    submitAndPresent(frame, imageIndex, applicationFrameId);
 
     cpuFrameTimeTelemetry_.record(std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - cpuFrameStart).count());
+    lastCpuFrameCompleted_ = true;
     lastStats_.assetPublications = assetPublications_;
     lastStats_.assetPublicationFrames = assetPublicationFrames_;
     const VulkanModelResources::LoadingStats loadingStats =
@@ -1755,6 +1764,70 @@ RenderStats VulkanRenderer::renderStats() const
     return stats;
 }
 
+RenderStats VulkanRenderer::lastFrameStats() const
+{
+    RenderStats stats = lastStats_;
+    // Submission can succeed before present reports a fatal error. Preserve
+    // this frame's workload counters, but do not attach older completed CPU
+    // telemetry to its newly submitted application ID.
+    if (!lastCpuFrameCompleted_) {
+        return stats;
+    }
+    const auto latest = [](const FrameTimeTelemetry& telemetry) {
+        return RenderPhaseTiming {
+            .available = telemetry.hasSamples(),
+            .samples = telemetry.hasSamples() ? 1U : 0U,
+            .latestMilliseconds = telemetry.latestMilliseconds(),
+        };
+    };
+    stats.scenePreparationTiming = latest(scenePreparationTimeTelemetry_);
+    stats.cpuFrameTiming = latest(cpuFrameTimeTelemetry_);
+    stats.assetSchedulingTiming = latest(assetSchedulingTimeTelemetry_);
+    stats.frameFenceWaitTiming = latest(frameFenceWaitTimeTelemetry_);
+    stats.assetMaintenanceTiming = latest(assetMaintenanceTimeTelemetry_);
+    stats.imageAcquisitionTiming = latest(imageAcquisitionTimeTelemetry_);
+    stats.commandRecordingTiming = latest(commandRecordingTimeTelemetry_);
+    stats.submitPresentTiming = latest(submitPresentTimeTelemetry_);
+    stats.assetPublicationEventTiming = assetPublishedInLastFrame_
+        ? latest(assetPublicationEventTimeTelemetry_) : RenderPhaseTiming {};
+    sceneRecorder_.populateLatestTimingStats(stats);
+    return stats;
+}
+
+void VulkanRenderer::setGpuFrameCaptureEnabled(bool enabled)
+{
+    gpuProfiler_.setFrameCaptureEnabled(enabled);
+}
+
+std::span<const GpuFrameSample> VulkanRenderer::completedGpuFrames() const
+{
+    return gpuProfiler_.completedFrames();
+}
+
+void VulkanRenderer::clearCompletedGpuFrames()
+{
+    gpuProfiler_.clearCompletedFrames();
+}
+
+uint64_t VulkanRenderer::droppedGpuFrameSamples() const
+{
+    return gpuProfiler_.droppedFrameSamples();
+}
+
+void VulkanRenderer::finishGpuFrameCapture()
+{
+    gpuProfiler_.setFrameCaptureEnabled(false);
+    for (uint32_t index = 0; index < frames_.size(); ++index) {
+        if (!gpuProfiler_.hasCapturedFrame(index)) {
+            continue;
+        }
+        vkCheck(vkWaitForFences(deviceContext_.device(), 1,
+                    &frames_[index].inFlight, VK_TRUE, UINT64_MAX),
+            "vkWaitForFences GPU capture completion failed");
+        gpuProfiler_.collectCompletedFrame(index);
+    }
+}
+
 #if SOKOBAN_ENABLE_DEBUG_UI
 const RenderStats& VulkanRenderer::debugRenderStats() const
 {
@@ -1910,6 +1983,16 @@ VulkanModelResources::LoadingStats VulkanRenderer::assetLoadingStats() const
 std::string_view VulkanRenderer::physicalDeviceName() const
 {
     return deviceContext_.physicalDeviceProperties().deviceName;
+}
+
+uint32_t VulkanRenderer::physicalDeviceDriverVersion() const
+{
+    return deviceContext_.physicalDeviceProperties().driverVersion;
+}
+
+uint32_t VulkanRenderer::physicalDeviceApiVersion() const
+{
+    return deviceContext_.physicalDeviceProperties().apiVersion;
 }
 
 const char* VulkanRenderer::physicalDeviceTypeName() const

@@ -27,6 +27,7 @@
 #include "engine/LevelCatalog.hpp"
 #include "engine/Math.hpp"
 #include "engine/PresentationSettings.hpp"
+#include "engine/PerformanceSessionRecorder.hpp"
 #include "engine/PlayerProfile.hpp"
 #include "engine/SettingsCoordinator.hpp"
 #include "engine/Time.hpp"
@@ -86,6 +87,7 @@ struct ApplicationOptions : LaunchOptions {
     std::filesystem::path evidenceOutputDirectory;
     // Level document to open in the editor; see CommandLineOptions.
     std::filesystem::path editDocument;
+    std::vector<std::string> launchArguments;
 };
 
 struct ApplicationTimingEventWatchState {
@@ -135,6 +137,13 @@ public:
 #endif
 
 private:
+    void servicePerformanceSession(uint64_t nextFrameId);
+    void stopPerformanceSession(bool complete = true) noexcept;
+    void collectPerformanceGpuFrames();
+    void recordPerformanceFrame(SessionFrame frame);
+#if SOKOBAN_ENABLE_DEBUG_UI
+    void drawPerformanceSessionControls();
+#endif
     void captureEvidenceScene();
     void finishEvidenceCapture();
     void appendEvidenceEffects(RenderFrameData& frame);
@@ -448,6 +457,19 @@ private:
     void saveDevSession() const;
 #endif
     std::filesystem::path evidenceOutputDirectory_;
+    PerformanceSessionRecorder performanceSession_;
+    std::filesystem::path performanceSessionRoot_;
+    std::vector<std::string> sessionLaunchArguments_;
+    std::chrono::steady_clock::time_point performanceSessionStarted_ {};
+    std::chrono::steady_clock::time_point performanceMemorySampled_ {};
+    std::array<uint64_t, 18> performanceContext_ {};
+    uint64_t performanceFirstFrame_ = 0;
+    uint64_t performanceLastFrame_ = 0;
+    bool performanceToggleRequested_ = false;
+    bool performanceMarkerRequested_ = false;
+    bool performanceContextRecorded_ = false;
+    bool performanceSessionFailed_ = false;
+    std::string performanceSessionMessage_;
     RenderStats evidenceStats_ {};
     int evidenceLevel_ = -1;
     int evidenceScreen_ = 0;

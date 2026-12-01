@@ -292,7 +292,7 @@ void submitNoOp(sokoban::VulkanDeviceContext& deviceContext)
 {
     sokoban::VulkanGpuProfiler profiler;
     profiler.create(deviceContext.device(), deviceContext.timestampPeriodNanoseconds(),
-        deviceContext.graphicsTimestampValidBits(), 1);
+        deviceContext.graphicsTimestampValidBits(), 3);
     const VkCommandBufferAllocateInfo allocationInfo {
         .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
         .commandPool = deviceContext.commandPool(),
@@ -323,6 +323,16 @@ void submitNoOp(sokoban::VulkanDeviceContext& deviceContext)
     profiler.beginPhase(commandBuffer, 0, sokoban::VulkanGpuPhase::Scene);
     profiler.endPhase(commandBuffer, 0, sokoban::VulkanGpuPhase::Scene);
     profiler.endFrame(commandBuffer, 0);
+    // Distinct query slots are deliberately collected out of order below.
+    // They must keep their original application IDs, including an incomplete
+    // timestamp pair and a capture enabled after an older submission.
+    profiler.beginFrame(commandBuffer, 1);
+    profiler.beginPhase(commandBuffer, 1, sokoban::VulkanGpuPhase::Scene);
+    profiler.endPhase(commandBuffer, 1, sokoban::VulkanGpuPhase::Scene);
+    profiler.endFrame(commandBuffer, 1);
+    profiler.beginFrame(commandBuffer, 2);
+    profiler.beginPhase(commandBuffer, 2, sokoban::VulkanGpuPhase::Scene);
+    profiler.endPhase(commandBuffer, 2, sokoban::VulkanGpuPhase::Scene);
     if (const VkResult result = vkEndCommandBuffer(commandBuffer);
         result != VK_SUCCESS) {
         vkFreeCommandBuffers(
@@ -372,14 +382,36 @@ void submitNoOp(sokoban::VulkanDeviceContext& deviceContext)
             std::to_string(waitResult));
     }
     if (profiler.supported()) {
-        profiler.markSubmitted(0);
+        profiler.markSubmitted(0, 101);
+        profiler.setFrameCaptureEnabled(true);
+        profiler.markSubmitted(1, 202);
+        profiler.markSubmitted(2, 303);
+        profiler.setFrameCaptureEnabled(false);
         profiler.collectCompletedFrame(0);
+        profiler.collectCompletedFrame(2);
+        profiler.collectCompletedFrame(1);
         const auto frame = profiler.frameTimeSummary();
         const auto scene = profiler.phaseTimeSummary(sokoban::VulkanGpuPhase::Scene);
         const auto absent = profiler.phaseTimeSummary(sokoban::VulkanGpuPhase::AtmosphereVolumes);
-        if (frame.sampleCount != 1 || scene.sampleCount != 1 ||
-            absent.sampleCount != 1 || absent.maximumMilliseconds != 0.0) {
+        if (frame.sampleCount != 2 || scene.sampleCount != 2 ||
+            absent.sampleCount != 2 || absent.maximumMilliseconds != 0.0) {
             throw std::runtime_error("Optional GPU phases suppressed completed frame timestamps");
+        }
+        const auto samples = profiler.completedFrames();
+        const uint64_t sceneBit = uint64_t { 1 } <<
+            static_cast<uint32_t>(sokoban::VulkanGpuPhase::Scene);
+        if (samples.size() != 2 || samples[0].frameId != 303 || samples[0].available ||
+            samples[0].executedPhaseMask != sceneBit ||
+            samples[0].availablePhaseMask != sceneBit ||
+            samples[1].frameId != 202 || !samples[1].available ||
+            samples[1].executedPhaseMask != sceneBit ||
+            samples[1].availablePhaseMask != sceneBit || profiler.hasCapturedFrame(2)) {
+            throw std::runtime_error("Raw GPU samples lost submission IDs or availability");
+        }
+        profiler.clearCompletedFrames();
+        profiler.collectCompletedFrame(1);
+        if (!profiler.completedFrames().empty()) {
+            throw std::runtime_error("A completed GPU slot emitted a duplicate raw sample");
         }
     }
 }

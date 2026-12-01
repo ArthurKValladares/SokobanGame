@@ -45,6 +45,7 @@
 #include <future>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -161,7 +162,8 @@ public:
     void drawFrame(
         const PreparedFrame& frame,
         const UiDrawData& uiDrawData,
-        bool developerWorkspaceVisible = false);
+        bool developerWorkspaceVisible = false,
+        uint64_t applicationFrameId = 0);
     // Queues missing content and returns immediately. Ready assets are
     // published incrementally during drawFrame().
     void preloadAssets(const RenderAssetRequirements& requirements);
@@ -271,12 +273,29 @@ public:
     [[nodiscard]] std::string_view fatalFailureMessage() const;
     [[nodiscard]] AntiAliasingMode antiAliasingMode() const;
     [[nodiscard]] RenderStats renderStats() const;
+    // Cheap raw snapshot: CPU timings contain only available/samples/latest,
+    // with no rolling summaries, GPU timestamps or memory sampling. Check the
+    // submitted application ID to distinguish a skipped draw from a new one.
+    [[nodiscard]] RenderStats lastFrameStats() const;
+    [[nodiscard]] uint64_t submittedApplicationFrameId() const
+    {
+        return submittedApplicationFrameId_;
+    }
+    void setGpuFrameCaptureEnabled(bool enabled);
+    [[nodiscard]] std::span<const GpuFrameSample> completedGpuFrames() const;
+    void clearCompletedGpuFrames();
+    [[nodiscard]] uint64_t droppedGpuFrameSamples() const;
+    // One explicit stop boundary: wait only for captured frame slots, then
+    // collect late results. No extra synchronization occurs during capture.
+    void finishGpuFrameCapture();
 #if SOKOBAN_ENABLE_DEBUG_UI
     // Shared by diagnostics panels until the next beginDebugUiFrame().
     [[nodiscard]] const RenderStats& debugRenderStats() const;
 #endif
     [[nodiscard]] VulkanModelResources::LoadingStats assetLoadingStats() const;
     [[nodiscard]] std::string_view physicalDeviceName() const;
+    [[nodiscard]] uint32_t physicalDeviceDriverVersion() const;
+    [[nodiscard]] uint32_t physicalDeviceApiVersion() const;
     [[nodiscard]] const char* physicalDeviceTypeName() const;
     [[nodiscard]] const char* presentModeName() const;
     void setAntiAliasingMode(AntiAliasingMode mode);
@@ -348,7 +367,8 @@ private:
     void trackAssetStreaming(
         const VulkanModelResources::LoadingStats& stats);
     // The submit and the present, with the semaphores that order them.
-    void submitAndPresent(const FrameResources& frame, uint32_t imageIndex);
+    void submitAndPresent(
+        const FrameResources& frame, uint32_t imageIndex, uint64_t applicationFrameId);
     // renderFinished deliberately does not live here: it is indexed by
     // swapchain image, not by frame slot. See SwapchainPresentSemaphores.
 
@@ -512,6 +532,9 @@ private:
     std::optional<VulkanFailure> fatalFailure_;
     PresentationPolicy presentationPolicy_ {};
     RenderStats lastStats_ {};
+    uint64_t submittedApplicationFrameId_ = 0;
+    bool lastCpuFrameCompleted_ = false;
+    bool assetPublishedInLastFrame_ = false;
 #if SOKOBAN_ENABLE_DEBUG_UI
     mutable std::optional<RenderStats> debugStats_;
     mutable MemoryStatsSample debugMemoryStats_ {};

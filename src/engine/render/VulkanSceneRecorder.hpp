@@ -109,6 +109,8 @@ public:
     // Summaries sort the fixed timing histories. Keep that diagnostic work
     // out of the recording hot path and perform it only for a stats consumer.
     void populateTimingStats(RenderStats& stats) const;
+    // Only .available, .samples and .latestMilliseconds are populated.
+    void populateLatestTimingStats(RenderStats& stats) const;
 
     void setPointShadowCacheEnabled(bool enabled)
     {

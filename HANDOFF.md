@@ -1,6 +1,6 @@
 # Sokoban 3D handoff
 
-Updated 2026-11-27. This file describes current operating guidance, implementation
+Updated 2026-12-01. This file describes current operating guidance, implementation
 contracts and known limitations. [README.md](README.md) covers player controls,
 authoring formats, supported commands and packaging.
 
@@ -35,6 +35,24 @@ remains release-signoff work in
 
 ## Current validation and limitations
 
+- Offline performance-session comparison uses
+  `tools/compare_performance_sessions.py` (Python standard library). It joins GPU
+  samples by original frame identity inside each recording, matches scene/settings
+  cohorts across recordings, compares exact raw statistics and repeated-run
+  variation, and writes Markdown/JSON reports with explicit compatibility and
+  integrity findings. See [comparison usage and verdicts](docs/performance-sessions.md#comparing-recordings).
+- Gameplay performance sessions, 2026-12-01: native MSVC Debug and optimized
+  developer builds pass the profiler, session-recorder, CLI, telemetry and Vulkan
+  correlation checks. RTX 4060 Laptop captures exported 240 optimized and 120
+  validation-enabled Debug application/GPU frame pairs, including final in-flight
+  results, with no dropped or failed records. The complete Debug CTest run has
+  one failure: `scene_preparation_allocations`, on idle/moving/held gameplay
+  updates. An isolated allocation executable with the original HEAD profiler
+  object reproduces the same counts; this is not a full clean-HEAD rebuild.
+  Player Release compilation of the changed application, recorder and renderer
+  sources passed with developer tools off and warnings as errors; no Release
+  link/runtime test was performed. See [performance sessions](docs/performance-sessions.md)
+  for capture controls, output schema and timing/integrity definitions.
 - Windows, 2026-11-24: the owner built `de8fba92` with MSVC 19.51 and
   reported that the build works. `dev-asan-check` passed all 139 tests at that
   commit, its first complete run. Later that day the owner built the `dev`

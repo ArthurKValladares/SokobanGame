@@ -457,6 +457,18 @@ void testGroundRimControls()
 
 int main()
 {
+    {
+        TEST("ordinary gameplay session recording");
+        const auto normal = parse({ "--performance-session", "capture folder" });
+        CHECK(!normal.malformed);
+        CHECK(normal.performanceSessionDirectory == "capture folder");
+        CHECK(normal.smokeFrames == 0 && normal.evidenceOutputDirectory.empty());
+        CHECK(parse({ "--performance-session" }).malformed);
+        CHECK(parse({ "--performance-session", "" }).malformed);
+        CHECK(parse({ "--performance-session", "--continue" }).malformed);
+        const auto bounded = parse({ "--performance-session", "captures", "--smoke-frames", "12" });
+        CHECK(!bounded.malformed && bounded.smokeFrames == 12);
+    }
     testEmptyIsANormalRun();
     testFlags();
     testMalformedInput();

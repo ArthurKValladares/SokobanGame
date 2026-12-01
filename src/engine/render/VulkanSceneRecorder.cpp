@@ -5318,4 +5318,24 @@ void VulkanSceneRecorder::populateTimingStats(RenderStats& stats) const
         outputTimeTelemetry_.summary());
 }
 
+void VulkanSceneRecorder::populateLatestTimingStats(RenderStats& stats) const
+{
+    const auto latest = [](const FrameTimeTelemetry& telemetry) {
+        return RenderPhaseTiming {
+            .available = telemetry.hasSamples(),
+            .samples = telemetry.hasSamples() ? 1U : 0U,
+            .latestMilliseconds = telemetry.latestMilliseconds(),
+        };
+    };
+    stats.recorderSetupTiming = latest(setupTimeTelemetry_);
+    stats.gameCommandRecordingTiming = latest(gameTimeTelemetry_);
+    stats.shadowCommandRecordingTiming = latest(shadowTimeTelemetry_);
+    stats.sceneCommandRecordingTiming = latest(sceneTimeTelemetry_);
+    stats.ssaoCommandRecordingTiming = latest(ssaoTimeTelemetry_);
+    stats.atmosphereCommandRecordingTiming = latest(atmosphereTimeTelemetry_);
+    stats.previewCommandRecordingTiming = stats.scenePreparations > 1
+        ? latest(previewTimeTelemetry_) : RenderPhaseTiming {};
+    stats.outputCommandRecordingTiming = latest(outputTimeTelemetry_);
+}
+
 } // namespace sokoban

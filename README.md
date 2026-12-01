@@ -457,6 +457,33 @@ engine implementation files.
 
 ### Performance suites
 
+To record an ordinary gameplay session on this machine, use an optimized build:
+
+```powershell
+.\out\dev-fast\RelWithDebInfo\sokoban.exe --performance-session out\profiling
+```
+
+Each run creates a unique session folder with `summary.md`, `manifest.json`,
+`frames.jsonl`, and `events.jsonl`. Quit normally to finish the report and collect
+the remaining GPU measurements. Developer builds also provide **Record gameplay
+session** in the Profiler tab; **F8** starts/stops recording and **F9** adds a
+marker. These controls work independently of CPU trace pause/clear. Without a
+CLI destination, recordings go under `profiling/sessions` in the save directory.
+See [performance session recording](docs/performance-sessions.md) for the schema,
+timing definitions, integrity indicators and agent workflow.
+
+Compare two recorded sessions without launching the game:
+
+```powershell
+python tools/compare_performance_sessions.py --before out\profiling\session-BEFORE --after out\profiling\session-AFTER --output out\comparison
+```
+
+This writes `comparison.md` and `comparison.json`, with raw timing deltas,
+per-scene/settings checks, workload and memory counters, and repeated-run
+variation. Repeat `--before` and `--after` for independent captures. Incomplete or
+mismatched captures produce an explicit inconclusive report; see the recording
+guide for selection, thresholds and exit codes.
+
 Performance measurements are kept out of CTest because absolute timings are
 hardware, thermal, and power-state dependent. Build and run the dedicated
 suite in an optimized configuration instead:

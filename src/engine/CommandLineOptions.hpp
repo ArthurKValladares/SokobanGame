@@ -141,6 +141,15 @@ struct CommandLineOptions : LaunchOptions {
                 return reject("--save-directory needs a path");
             }
             options.saveDirectory = std::string(arguments[++index]);
+        } else if (argument == "--performance-session") {
+            if (index + 1 >= arguments.size()) {
+                return reject("--performance-session needs a directory");
+            }
+            options.performanceSessionDirectory = std::string(arguments[++index]);
+            if (options.performanceSessionDirectory.empty() ||
+                options.performanceSessionDirectory.starts_with("--")) {
+                return reject("--performance-session needs a non-empty directory");
+            }
         } else if (argument == "--evidence-output") {
             if (index + 1 >= arguments.size()) {
                 return reject("--evidence-output needs a directory");
@@ -355,6 +364,7 @@ inline constexpr std::string_view commandLineUsage =
     "[--level <index> [--screen <index>] | --edit <level document>] "
     "[--smoke-frames <positive integer>] "
     "[--save-directory <path>] [--require-validation] "
+    "[--performance-session <directory>] "
     "[--ground-chunks] [--disable-ground-meshoptimizer] "
     "[--texture-residency-kib <1..16777216>] "
     "[--serial-scene-preparation] "

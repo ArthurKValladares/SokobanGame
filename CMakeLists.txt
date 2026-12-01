@@ -630,6 +630,7 @@ add_library(sokoban_core STATIC
     src/engine/AmbientMotes.cpp
     src/engine/EffectLights.cpp
     src/engine/PerformanceAnalysis.cpp
+    src/engine/PerformanceSessionRecorder.cpp
     src/engine/TurretParticleEffect.cpp
     src/engine/PresentationSettings.cpp
     src/engine/PlayerProfile.cpp
@@ -885,6 +886,7 @@ set(SOKOBAN_APPLICATION_SOURCES
     src/main.cpp
     src/engine/Application.cpp
     src/engine/ApplicationEvidence.cpp
+    src/engine/ApplicationPerformance.cpp
 )
 if(SOKOBAN_ENABLE_DEVELOPER_TOOLS)
     list(APPEND SOKOBAN_APPLICATION_SOURCES
@@ -994,9 +996,40 @@ target_link_libraries(sokoban PRIVATE
     sokoban_render_vulkan
 )
 
+# Provenance for locally recorded gameplay. These values describe configure
+# time explicitly; source exports without .git keep an honest unknown value.
+set(SOKOBAN_PROFILE_REVISION "unknown")
+set(SOKOBAN_PROFILE_DIRTY "unknown")
+find_package(Git QUIET)
+if(Git_FOUND)
+    execute_process(COMMAND "${GIT_EXECUTABLE}" rev-parse HEAD
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+        OUTPUT_VARIABLE _profile_revision OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_QUIET RESULT_VARIABLE _profile_git_result)
+    if(_profile_git_result EQUAL 0)
+        set(SOKOBAN_PROFILE_REVISION "${_profile_revision}")
+        execute_process(COMMAND "${GIT_EXECUTABLE}" status --porcelain --untracked-files=no
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+            OUTPUT_VARIABLE _profile_dirty OUTPUT_STRIP_TRAILING_WHITESPACE
+            ERROR_QUIET RESULT_VARIABLE _profile_git_result)
+        if(_profile_git_result EQUAL 0)
+            if(_profile_dirty STREQUAL "")
+                set(SOKOBAN_PROFILE_DIRTY "false")
+            else()
+                set(SOKOBAN_PROFILE_DIRTY "true")
+            endif()
+        endif()
+    endif()
+endif()
+
 target_compile_definitions(sokoban PRIVATE
     SDL_MAIN_USE_CALLBACKS=0
     SOKOBAN_GAME_VERSION="${PROJECT_VERSION}"
+    SOKOBAN_PROFILE_REVISION="${SOKOBAN_PROFILE_REVISION}"
+    SOKOBAN_PROFILE_DIRTY="${SOKOBAN_PROFILE_DIRTY}"
+    SOKOBAN_PROFILE_CONFIG="$<CONFIG>"
+    SOKOBAN_PROFILE_COMPILER="${CMAKE_CXX_COMPILER_ID}-${CMAKE_CXX_COMPILER_VERSION}"
+    SOKOBAN_PROFILE_SANITIZERS=$<BOOL:${SOKOBAN_ENABLE_SANITIZERS}>
     "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:SOKOBAN_SOURCE_LEVEL_DIR=\"${LEVEL_SOURCE_DIR}\">"
     "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:SOKOBAN_SOURCE_ASSET_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/assets\">"
     "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:SOKOBAN_SOURCE_ROOT_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}\">"
@@ -1660,6 +1693,10 @@ if(SOKOBAN_BUILD_TESTS)
     sokoban_add_test(NAME performance_analysis
         LIBS sokoban_core
         SOURCES tests/PerformanceAnalysisTests.cpp
+    )
+    sokoban_add_test(NAME performance_session
+        LIBS sokoban_core sokoban_json
+        SOURCES tests/PerformanceSessionRecorderTests.cpp
     )
     sokoban_add_test(NAME scene_preparation_allocations
         STANDALONE TARGET sokoban_scene_preparation_allocation_tests

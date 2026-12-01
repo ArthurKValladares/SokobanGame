@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <exception>
 #include <filesystem>
+#include <span>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -28,7 +29,8 @@ namespace {
 
 // Owns the application lifetime so every return destroys the renderer before
 // main reads process-wide validation diagnostics or shuts logging down.
-int runApplication(const sokoban::CommandLineOptions& options)
+int runApplication(const sokoban::CommandLineOptions& options,
+    std::span<const std::string_view> arguments)
 {
     // The shared launch switches are copied as one block; only the fields
     // main converts or derives are set by hand.
@@ -39,6 +41,9 @@ int runApplication(const sokoban::CommandLineOptions& options)
     applicationOptions.evidenceOutputDirectory =
         options.evidenceOutputDirectory;
     applicationOptions.editDocument = options.editDocument;
+    for (const auto argument : arguments) {
+        applicationOptions.launchArguments.emplace_back(argument);
+    }
     sokoban::Application app { std::move(applicationOptions) };
 #if SOKOBAN_ENABLE_DEBUG_UI
     // Renders every tile through the normal frame path and saves the result as
@@ -126,7 +131,7 @@ int main(int argc, char** argv)
             return 2;
         }
 #endif
-        exitCode = runApplication(options);
+        exitCode = runApplication(options, arguments);
     } catch (const sokoban::ApplicationStartupCancelled&) {
         sokoban::log::info(sokoban::log::Category::Application)
             << "Startup cancelled by a window close request.";

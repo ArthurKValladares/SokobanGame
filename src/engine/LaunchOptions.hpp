@@ -24,6 +24,9 @@ struct LaunchOptions {
     // buildRenderFrame returns an empty RenderFrameData while no game is
     // loaded, so no tiles, models, shadows or SSAO are recorded at all.
     std::uint64_t smokeFrames = 0;
+    // Opt-in capture of the ordinary gameplay loop. A unique session folder
+    // is created under this root; does not change simulation or presentation.
+    std::string performanceSessionDirectory;
     // Evidence runs archive the last normal frame, a filtered SSAO debug
     // frame, and timing statistics after a smoke run. The scale override
     // keeps separate runs comparable without reading or rewriting a user

@@ -60,6 +60,8 @@ void VulkanGpuProfiler::create(
     timestampValidBits_ = timestampValidBits;
     frameCount_ = frameCount;
     submitted_.assign(frameCount, false);
+    submittedFrameIds_.assign(frameCount, 0);
+    capturedFrames_.assign(frameCount, false);
     recordedPhases_.assign(frameCount, 0);
     vulkanDebug::setObjectName(
         device_, VK_OBJECT_TYPE_QUERY_POOL, queryPool_, "GPU frame timestamps");
@@ -80,6 +82,11 @@ void VulkanGpuProfiler::destroy() noexcept
         telemetry.reset();
     }
     submitted_.clear();
+    submittedFrameIds_.clear();
+    capturedFrames_.clear();
+    frameCaptureEnabled_ = false;
+    completedFrames_.clear();
+    droppedFrameSamples_ = 0;
     recordedPhases_.clear();
 }
 
@@ -105,33 +112,52 @@ void VulkanGpuProfiler::collectCompletedFrame(uint32_t frameIndex)
     if (result != VK_SUCCESS && result != VK_NOT_READY) {
         vkCheck(result, "vkGetQueryPoolResults timestamp profiler failed");
     }
-    if (timestamps[0].available && timestamps[1].available) {
-        frameTimeTelemetry_.record(vulkanTimestampDeltaMilliseconds(
+    GpuFrameSample sample {
+        .frameId = submittedFrameIds_[frameIndex],
+        .available = timestamps[0].available && timestamps[1].available,
+        .executedPhaseMask = recordedPhases_[frameIndex],
+    };
+    if (sample.available) {
+        sample.frameMilliseconds = vulkanTimestampDeltaMilliseconds(
             timestamps[0].value,
             timestamps[1].value,
             timestampPeriodNanoseconds_,
-            timestampValidBits_));
-        for (uint32_t phaseIndex = 0;
-             phaseIndex < phaseCount_;
-             ++phaseIndex) {
-            const uint32_t queryIndex = 2 + phaseIndex * 2;
-            if ((recordedPhases_[frameIndex] & (uint64_t { 1 } << phaseIndex)) == 0) {
-                phaseTimeTelemetry_[phaseIndex].record(0.0);
-                continue;
-            }
-            if (!timestamps[queryIndex].available ||
-                !timestamps[queryIndex + 1].available) {
-                continue;
-            }
-            phaseTimeTelemetry_[phaseIndex].record(
-                vulkanTimestampDeltaMilliseconds(
-                    timestamps[queryIndex].value,
-                    timestamps[queryIndex + 1].value,
-                    timestampPeriodNanoseconds_,
-                    timestampValidBits_));
-        }
-        submitted_[frameIndex] = false;
+            timestampValidBits_);
+        frameTimeTelemetry_.record(sample.frameMilliseconds);
     }
+    for (uint32_t phaseIndex = 0;
+         phaseIndex < phaseCount_;
+         ++phaseIndex) {
+        const uint32_t queryIndex = 2 + phaseIndex * 2;
+        if ((sample.executedPhaseMask & (uint64_t { 1 } << phaseIndex)) == 0) {
+            if (sample.available) {
+                phaseTimeTelemetry_[phaseIndex].record(0.0);
+            }
+            continue;
+        }
+        if (!timestamps[queryIndex].available ||
+            !timestamps[queryIndex + 1].available) {
+            continue;
+        }
+        sample.phaseMilliseconds[phaseIndex] =
+            vulkanTimestampDeltaMilliseconds(
+                timestamps[queryIndex].value,
+                timestamps[queryIndex + 1].value,
+                timestampPeriodNanoseconds_,
+                timestampValidBits_);
+        sample.availablePhaseMask |= uint64_t { 1 } << phaseIndex;
+        if (sample.available) {
+            phaseTimeTelemetry_[phaseIndex].record(sample.phaseMilliseconds[phaseIndex]);
+        }
+    }
+    // The caller has waited for this slot's fence. Missing queries are a
+    // completed, unavailable sample, not a reason to attach a later frame's
+    // query results to this ID when the slot is reused.
+    if (capturedFrames_[frameIndex]) {
+        retainCompletedFrame(sample);
+    }
+    submitted_[frameIndex] = false;
+    capturedFrames_[frameIndex] = false;
 }
 
 void VulkanGpuProfiler::beginFrame(
@@ -202,11 +228,38 @@ void VulkanGpuProfiler::endFrame(
         firstQuery(frameIndex) + 1);
 }
 
-void VulkanGpuProfiler::markSubmitted(uint32_t frameIndex)
+void VulkanGpuProfiler::markSubmitted(uint32_t frameIndex, uint64_t applicationFrameId)
 {
     if (supported() && frameIndex < frameCount_) {
         submitted_[frameIndex] = true;
+        submittedFrameIds_[frameIndex] = applicationFrameId;
+        capturedFrames_[frameIndex] = frameCaptureEnabled_;
+    } else if (!supported() && frameCaptureEnabled_) {
+        retainCompletedFrame({ .frameId = applicationFrameId });
     }
+}
+
+void VulkanGpuProfiler::setFrameCaptureEnabled(bool enabled)
+{
+    if (enabled && !frameCaptureEnabled_) {
+        completedFrames_.reserve(completedFrameCapacity_);
+        droppedFrameSamples_ = 0;
+    }
+    frameCaptureEnabled_ = enabled;
+}
+
+bool VulkanGpuProfiler::hasCapturedFrame(uint32_t frameIndex) const
+{
+    return frameIndex < frameCount_ && submitted_[frameIndex] && capturedFrames_[frameIndex];
+}
+
+void VulkanGpuProfiler::retainCompletedFrame(const GpuFrameSample& sample)
+{
+    if (completedFrames_.size() == completedFrameCapacity_) {
+        ++droppedFrameSamples_;
+        return;
+    }
+    completedFrames_.push_back(sample);
 }
 
 FrameTimeSummary VulkanGpuProfiler::frameTimeSummary() const
