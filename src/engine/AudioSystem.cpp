@@ -439,6 +439,11 @@ bool AudioSystem::soundPreviewPlaying() const
 }
 #endif
 
+void AudioSystem::setRandomSeed(uint32_t seed)
+{
+    random_.seed(seed);
+}
+
 bool AudioSystem::available() const
 {
     return engine_->engineInitialized;

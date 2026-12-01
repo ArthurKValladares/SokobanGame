@@ -106,6 +106,10 @@ struct Solution {
 // links and direction, object/portal groups and plates authored beneath units.
 // Decorations and selectors do not affect a solution and are left out.
 [[nodiscard]] std::uint64_t levelDigest(const Level::Definition& definition);
+// Complete mechanical state, including the selected controller and ambient
+// motion policy. Uses the solution codec's canonical field and entity order.
+[[nodiscard]] std::uint64_t stateDigest(const GameState& state,
+    EntityId activeHeroController, bool automaticMotionPaused);
 [[nodiscard]] std::string digestText(std::uint64_t digest);
 
 [[nodiscard]] std::string serialize(const Solution& solution);

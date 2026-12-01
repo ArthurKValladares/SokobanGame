@@ -767,6 +767,14 @@ std::uint64_t levelDigest(const Level::Definition& definition)
     return hash;
 }
 
+std::uint64_t stateDigest(const GameState& state,
+    EntityId activeHeroController, bool automaticMotionPaused)
+{
+    std::uint64_t hash = 0xcbf29ce484222325ULL;
+    hashBytes(hash, stateJson(state, activeHeroController, automaticMotionPaused).dump());
+    return hash;
+}
+
 std::string digestText(std::uint64_t digest)
 {
     std::array<char, 17> text { };

@@ -53,6 +53,15 @@
 namespace sokoban {
 namespace {
 
+PlayerProfile solutionRouteProfile(const ApplicationOptions& options)
+{
+    PlayerProfile profile;
+    if (options.solutionRouteSettings) profile.settings = *options.solutionRouteSettings;
+    // Solution frame deltas already describe simulation time.
+    profile.settings.gameplay.simulationSpeed = 1.0f;
+    return profile;
+}
+
 ScreenSelectorViewState makerSelectorState(const PuzzleCatalog& catalog, LevelLocation target)
 {
     if (!catalog.findScreen(target)) return {};
@@ -89,7 +98,8 @@ std::shared_future<std::filesystem::path> startContentValidation(
     std::filesystem::path root = runtimeContentRootPath();
     std::filesystem::path sourceLevelRoot;
 #if SOKOBAN_ENABLE_DEBUG_UI
-    if (options.smokeFrames == 0 && options.evidenceOutputDirectory.empty()) {
+    if (options.smokeFrames == 0 && options.evidenceOutputDirectory.empty() &&
+        options.recordRoute.empty() && options.replayRoute.empty() && options.solutionRoute.empty()) {
         sourceLevelRoot = SOKOBAN_SOURCE_LEVEL_DIR;
     }
 #else
@@ -355,7 +365,9 @@ Application::Application(ApplicationOptions options)
           options.saveDirectoryOverride.empty()
               ? SaveStore::preferencePath("Sokoban3D", "Sokoban3D")
               : options.saveDirectoryOverride)
-    , playerProfile_(saveSlots_.loadActiveProfile())
+    , playerProfile_(!options.solutionRoute.empty() ? solutionRouteProfile(options) : options.routeReplay
+          ? decodePlayerProfile(options.routeReplay->initialProfile).profile
+          : saveSlots_.loadActiveProfile())
     , contentRootStartup_(startContentValidation(options))
     , manifestStartup_(startManifestLoad(contentRootStartup_))
     , startupAssetsStartup_(
@@ -444,6 +456,13 @@ Application::Application(ApplicationOptions options)
 #endif
     , evidenceOutputDirectory_(
           std::move(options.evidenceOutputDirectory))
+    , routeRecordPath_(options.recordRoute)
+    , routeReplay_(std::move(options.routeReplay))
+    , routeFrameLimit_(options.routeFrames)
+    , routeMoves_(std::move(options.routeMoves))
+    , solutionRoutePath_(options.solutionRoute)
+    , solutionsDirectory_(options.solutionsDirectory)
+    , solutionRouteUsesEditorSettings_(options.solutionRouteSettings.has_value())
     , evidenceLevel_(options.evidenceLevel)
     , evidenceScreen_(options.evidenceScreen)
     , evidenceEffects_(std::move(options.evidenceEffects))
@@ -574,11 +593,26 @@ Application::Application(ApplicationOptions options)
         drawPerformanceSessionControls();
         tools_->profilerDebugUi.draw(renderer_);
     });
+    DebugUi::addTab("Performance Routes", [this] {
+        const bool unsaved = tools_->levelEditor.hasUnsavedDocuments() || tools_->overworldMapEditor.dirty() ||
+            tools_->splatPainter.dirty() || tools_->assetManifestEditor.dirty() || tools_->animationCatalogEditor.dirty();
+        tools_->solutionRouteDebugUi.draw({
+            .levelsRoot = SOKOBAN_SOURCE_LEVEL_DIR,
+            .solutionsRoot = std::filesystem::path(SOKOBAN_SOURCE_LEVEL_DIR).parent_path() / "solutions",
+            .routesRoot = std::filesystem::path(SOKOBAN_SOURCE_LEVEL_DIR).parent_path() / "profiling" / "routes",
+            .animations = &animationCatalog_,
+            .run = [this](std::filesystem::path path) { requestedSolutionRoute_ = std::move(path); },
+            .runPending = !requestedSolutionRoute_.empty(),
+            .runAvailable = !unsaved,
+            .status = unsaved ? "Save or discard unsaved editor changes before starting an isolated route run." : "",
+        });
+    });
     if (const std::optional<DevSession> session =
             loadDevSession(devSessionPath_)) {
         tools_->resumeOnLaunch = session->resumeOnLaunch;
     }
     DebugUi::addMenu("Session", [this] {
+        if (ImGui::MenuItem("Performance Routes...")) DebugUi::requestTabFocus("Performance Routes");
         const LevelEditor& editor = tools_->levelEditor;
         if ((editor.editingDocument() || editor.playingDraft()) &&
             ImGui::MenuItem("Resume Campaign")) {
@@ -727,6 +761,7 @@ Application::Application(ApplicationOptions options)
 
 Application::~Application()
 {
+    finishGameplayRoute(std::uncaught_exceptions() == 0);
     stopPerformanceSession(std::uncaught_exceptions() == 0);
     // Playback runs on its own thread. Release it before waiting on saves
     // or graphics work, including exits before the run loop.
@@ -846,6 +881,9 @@ void Application::applyLaunchRequest()
     }
 #else
     if (startLocation || !editDocument.empty()) {
+        if (gameplayRouteMode()) {
+            throw std::runtime_error("Route --level selection requires a build with developer tools");
+        }
         log::warning(log::Category::Application)
             << "--level and --edit need a Debug build with developer tools; "
                "ignoring them.";
@@ -868,6 +906,9 @@ void Application::applyLaunchRequest()
 #if SOKOBAN_ENABLE_DEBUG_UI
     if (startLocation) {
         if (!campaign_.screenExists(startLocation->level, startLocation->screen)) {
+            if (gameplayRouteMode()) {
+                throw std::runtime_error("The requested route starting level/screen does not exist");
+            }
             log::warning(log::Category::Application)
                 << "--level " << startLocation->level << " --screen "
                 << startLocation->screen << " does not exist";
@@ -1262,7 +1303,7 @@ bool Application::drawUiFrame(
 #if SOKOBAN_ENABLE_DEBUG_UI
     bool developerWorkspaceVisible =
         (evidenceOutputDirectory_.empty() || evidenceDebugUi_) &&
-        !shellMenuOpen();
+        !shellMenuOpen() && !gameplayRouteMode();
     if (!developerWorkspaceVisible) {
         tools_->releaseDetachedCameraMouse(window_.nativeHandle());
         renderer_.setGameViewportDisplay(std::nullopt);
@@ -1334,21 +1375,23 @@ bool Application::drawUiFrame(
                 preparedRenderFrame_ ? &*preparedRenderFrame_ : nullptr);
         }
 #if SOKOBAN_ENABLE_DEBUG_UI
-        tools_->drawShaderHotReloadOverlay(renderer_);
-        tools_->drawDraftExitConfirmation();
-        tools_->drawBrushPreview(
-            renderer_,
-            preparedRenderFrame_ ? &*preparedRenderFrame_ : nullptr);
-        tools_->drawDecorationGizmo(
-            renderer_,
-            preparedRenderFrame_ ? &*preparedRenderFrame_ : nullptr,
-            input_.mousePosition(),
-            window_.size(),
-            window_.sizeInPixels(),
-            renderer_.wantsMouseCapture());
-        tools_->drawSelectorLabels(
-            renderer_,
-            preparedRenderFrame_ ? &*preparedRenderFrame_ : nullptr);
+        if (!gameplayRouteMode()) {
+            tools_->drawShaderHotReloadOverlay(renderer_);
+            tools_->drawDraftExitConfirmation();
+            tools_->drawBrushPreview(
+                renderer_,
+                preparedRenderFrame_ ? &*preparedRenderFrame_ : nullptr);
+            tools_->drawDecorationGizmo(
+                renderer_,
+                preparedRenderFrame_ ? &*preparedRenderFrame_ : nullptr,
+                input_.mousePosition(),
+                window_.size(),
+                window_.sizeInPixels(),
+                renderer_.wantsMouseCapture());
+            tools_->drawSelectorLabels(
+                renderer_,
+                preparedRenderFrame_ ? &*preparedRenderFrame_ : nullptr);
+        }
 #endif
     }
 
@@ -1513,7 +1556,13 @@ void Application::finishSmokeRunIfDue(std::uint64_t renderedFrames)
 // the command line asked for.
 void Application::startLaunch()
 {
-    if (smokeFrames_ > 0) {
+    if (!solutionRoutePath_.empty()) {
+        // Route initialization loads each authored start directly.
+        startNewGame();
+    } else if (gameplayRouteMode()) {
+        launchContinue_ = true;
+        applyLaunchRequest();
+    } else if (smokeFrames_ > 0) {
         // Nobody is here to press New Game, and the title screen draws no
         // world behind it, so a smoke run that stayed on the title would
         // never record a tile, model, shadow or AO pass.
@@ -1538,6 +1587,7 @@ void Application::startLaunch()
 // Serviced between frames, where no ImGui or UI frame is open.
 void Application::serviceDeveloperTools(std::uint64_t renderedFrames)
 {
+    if (gameplayRouteMode()) return;
     if (tools_->bakeThumbnailsRequested) {
         tools_->bakeThumbnailsRequested = false;
         (void)bakeTileThumbnails();
@@ -1563,6 +1613,20 @@ void Application::pumpEvents()
     SOKOBAN_PROFILE_SCOPE("Application.Events");
     SDL_Event event {};
     while (SDL_PollEvent(&event)) {
+        if (gameplayRouteMode()) {
+            if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED ||
+                (event.type == SDL_EVENT_KEY_DOWN && event.key.scancode == SDL_SCANCODE_F10)) {
+                routeStopRequested_ = true;
+                if (routePlaybackMode()) failGameplayRoute("Replay aborted by the operator", true);
+                continue;
+            }
+            // Replay owns controls; OS/window events still reach the renderer.
+            if (routePlaybackMode() && (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP ||
+                event.type == SDL_EVENT_MOUSE_MOTION || event.type == SDL_EVENT_MOUSE_BUTTON_DOWN ||
+                event.type == SDL_EVENT_MOUSE_BUTTON_UP || event.type == SDL_EVENT_MOUSE_WHEEL ||
+                event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || event.type == SDL_EVENT_GAMEPAD_BUTTON_UP ||
+                event.type == SDL_EVENT_GAMEPAD_AXIS_MOTION)) continue;
+        }
         if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
             ui_.cancelPointerInteraction();
             maker_.windowFocusLost();
@@ -1702,6 +1766,7 @@ bool Application::run()
             std::chrono::steady_clock::now() - startupStarted_).count();
     const auto launchStart = std::chrono::steady_clock::now();
     startLaunch();
+    initializeGameplayRoute();
     checkStartupClose(window_);
     const auto launchFinished = std::chrono::steady_clock::now();
     std::uint64_t renderedFrames = 0;
@@ -1712,9 +1777,14 @@ bool Application::run()
             optionsMenu_.state().page == OptionsMenuPage::QuitConfirmation;
     };
     while (running_) {
+        if (solutionRouteNextSegment_) startSolutionRouteSegment();
         // File setup and final GPU-query draining happen between measurement
         // windows, never in a frame being recorded.
         servicePerformanceSession(renderedFrames + 1);
+        if (routePlaybackMode() && !performanceSession_.active()) {
+            failGameplayRoute("Replay performance recording could not remain active");
+            break;
+        }
         const bool wasConfirmingQuit = confirmingQuit();
         const auto applicationFrameStart = std::chrono::steady_clock::now();
         std::optional<SessionFrame> sessionFrame;
@@ -1740,22 +1810,37 @@ bool Application::run()
         framePacer_.beginFrame();
 #if SOKOBAN_ENABLE_DEBUG_UI
         serviceDeveloperTools(renderedFrames);
+        if (!requestedSolutionRoute_.empty()) {
+            CpuProfiler::instance().endFrame();
+            break;
+        }
 #endif
         const auto eventsStart = std::chrono::steady_clock::now();
         input_.beginFrame();
 
         pumpEvents();
+        if (gameplayRouteMode() && routeStopRequested_) {
+            CpuProfiler::instance().endFrame();
+            break;
+        }
 #if SOKOBAN_ENABLE_DEBUG_UI
-        if (input_.keyPressed(SDL_SCANCODE_F8)) {
+        if (!gameplayRouteMode() && input_.keyPressed(SDL_SCANCODE_F8)) {
             performanceToggleRequested_ = true;
         }
-        if (input_.keyPressed(SDL_SCANCODE_F9)) {
+        if (!gameplayRouteMode() && input_.keyPressed(SDL_SCANCODE_F9)) {
             performanceMarkerRequested_ = true;
         }
 #endif
 
         const auto eventsFinished = std::chrono::steady_clock::now();
-        handleBackAction();
+        if (!routePlaybackMode()) {
+            if (gameplayRouteMode() && inputRouter_.backAction(input_, inputRoutingContext()) != InputRouter::BackAction::None) {
+                failGameplayRoute("Shell/menu navigation is outside gameplay routes; stop with F10 first");
+                CpuProfiler::instance().endFrame();
+                break;
+            }
+            handleBackAction();
+        }
 
         InputRouter::Frame routedInput =
             inputRouter_.routeFrame(input_, inputRoutingContext());
@@ -1777,15 +1862,20 @@ bool Application::run()
             }
         }
 #if SOKOBAN_ENABLE_DEBUG_UI
-        handleDraftPlaybackShortcuts(routedInput);
+        if (!gameplayRouteMode()) handleDraftPlaybackShortcuts(routedInput);
 #endif
         const float measuredDt = frameTimer_.tick(simulationTiming_);
         // Animated evidence advances by a fixed step, independent of GPU speed.
         // Otherwise freeze the scene for the existing image A/B workflow.
-        const float wallClockDt = evidenceOutputDirectory_.empty()
+        float wallClockDt = evidenceOutputDirectory_.empty()
             ? measuredDt
             : (evidenceAnimate_ && renderedFrames + 1 < smokeFrames_ ? 1.0f / 60.0f : 0.0f);
-        const float dt = SimulationTiming::scaledDelta(
+        prepareGameplayRouteInput(routedInput, wallClockDt);
+        if (!routeFailure_.empty()) {
+            CpuProfiler::instance().endFrame();
+            break;
+        }
+        const float dt = solutionRoutePlan_ ? wallClockDt : SimulationTiming::scaledDelta(
             wallClockDt,
             settingsCoordinator_.userSettings().gameplay.simulationSpeed);
         maker_.updateDetachedCamera(wallClockDt);
@@ -1852,6 +1942,8 @@ bool Application::run()
         // The application telemetry also includes the profiler's processing.
         CpuProfiler::instance().endFrame();
         const auto profilerFinished = std::chrono::steady_clock::now();
+        // Verification is capture overhead, outside application timing scopes.
+        (void)finishGameplayRouteFrame(routedInput, wallClockDt);
         if (sessionFrame) {
             const auto milliseconds = [](auto elapsed) {
                 return std::chrono::duration<double, std::milli>(elapsed).count();
@@ -1944,13 +2036,14 @@ bool Application::run()
             recordPerformanceFrame(std::move(*sessionFrame));
         }
     }
-    stopPerformanceSession();
+    finishGameplayRoute();
+    stopPerformanceSession(routeFailure_.empty());
     audioSystem_.reset();
     log::debug(log::Category::Application) << "Audio stopped for shutdown.";
 #if SOKOBAN_ENABLE_DEBUG_UI
     observeEditorLevelSaves();
 #endif
-    return !renderer_.hasFatalFailure() && !performanceSessionFailed_;
+    return !renderer_.hasFatalFailure() && !performanceSessionFailed_ && routeFailure_.empty();
 }
 
 void Application::updateMakerPlaytest(float dt, const InputRouter::Frame& input)
@@ -2142,7 +2235,7 @@ void Application::update(
         presentation_,
         gameplayInput,
         dt,
-        editorDraftPlaying);
+        solutionRoutePlan_ ? solutionRoutePlan_->segments[solutionRouteSegment_].playingDraft : editorDraftPlaying);
     if (dismissingLectern) {
         playGameplaySounds(gameplayResult.sounds);
         audioSystem_->update(dt, false, false);
@@ -2194,7 +2287,7 @@ void Application::update(
     presentGameplayEffects(level_, gameplaySession_, presentation_, particleSystem_,
         turretFlames_, gameplayResult, input.gameplay, dt);
 #if SOKOBAN_ENABLE_DEBUG_UI
-    if (gameplayResult.draftSolved) {
+    if (!solutionRoutePlan_ && gameplayResult.draftSolved) {
         tools_->levelEditor.markDraftSolved();
     }
     if (solveCapture_ && (solveCapture_->playingDraft ? gameplayResult.draftSolved
@@ -2208,7 +2301,7 @@ void Application::update(
                "Play Draft starts the screen at its authored state and captures the full solve.";
     }
 #endif
-    if (gameplayResult.screenSolved) {
+    if (gameplayResult.screenSolved && !solutionRoutePlan_) {
         advanceScreen();
     } else if (!editorDraftPlaying && gameplayResult.stateCommitted &&
         campaign_.deferCheckpoint()) {

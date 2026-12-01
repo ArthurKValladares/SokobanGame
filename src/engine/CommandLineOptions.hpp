@@ -24,7 +24,8 @@ namespace sokoban {
 // fields here are the ones main.cpp acts on or converts first.
 struct CommandLineOptions : LaunchOptions {
     // Roots saves, diagnostics and the pipeline cache here instead of the
-    // preference path.
+    // preference path. Route replay reserves a fresh scratch child of this root;
+    // recording uses the directory directly, with normal save behavior.
     std::string saveDirectory;
     // Fail rather than run when the Vulkan validation layer is not active.
     bool requireValidation = false;
@@ -60,6 +61,7 @@ struct CommandLineOptions : LaunchOptions {
     bool evidencePointLightSpecified = false;
     bool evidencePointLightStressSpecified = false;
     bool evidenceScreenSpecified = false;
+    bool evidenceOptionSpecified = false;
     bool startScreenSpecified = false;
     const auto reject = [&options](std::string message) {
         options.malformed = true;
@@ -69,6 +71,7 @@ struct CommandLineOptions : LaunchOptions {
 
     for (std::size_t index = 0; index < arguments.size(); ++index) {
         const std::string_view argument = arguments[index];
+        evidenceOptionSpecified = evidenceOptionSpecified || argument.starts_with("--evidence-");
         if (argument == "--bake-tile-thumbnails") {
             options.bakeTileThumbnails = true;
         } else if (argument == "--require-validation") {
@@ -98,6 +101,43 @@ struct CommandLineOptions : LaunchOptions {
             options.continueGame = true;
         } else if (argument == "--title") {
             options.showTitle = true;
+        } else if (argument == "--solution-route" || argument == "--solutions-directory") {
+            if (index + 1 >= arguments.size() || arguments[index + 1].empty() ||
+                arguments[index + 1].starts_with("--")) {
+                return reject(std::string(argument) + " needs a non-empty path");
+            }
+            (argument == "--solution-route" ? options.solutionRoute : options.solutionsDirectory) = arguments[++index];
+        } else if (argument == "--record-route" || argument == "--replay-route") {
+            if (index + 1 >= arguments.size()) {
+                return reject(std::string(argument) + " needs a route file");
+            }
+            const std::string_view path = arguments[++index];
+            if (path.empty() || path.starts_with("--")) {
+                return reject(std::string(argument) + " needs a non-empty route file");
+            }
+            (argument == "--record-route" ? options.recordRoute : options.replayRoute) = path;
+        } else if (argument == "--route-frames") {
+            if (index + 1 >= arguments.size()) {
+                return reject("--route-frames needs a frame count");
+            }
+            const std::string_view value = arguments[++index];
+            std::uint64_t frames = 0;
+            const auto parsed = std::from_chars(value.data(), value.data() + value.size(), frames);
+            if (parsed.ec != std::errc {} || parsed.ptr != value.data() + value.size() ||
+                frames == 0 || frames > 216'000) {
+                return reject("--route-frames wants an integer from 1 to 216000, got '" +
+                    std::string(value) + "'");
+            }
+            options.routeFrames = frames;
+        } else if (argument == "--route-moves") {
+            auto moves = index + 1 < arguments.size()
+                ? parseEvidenceMoves(arguments[index + 1]) : std::nullopt;
+            if (!moves) {
+                return reject("--route-moves needs a script such as 40:R,55:R*30,120:Z "
+                    "(zero-based frame, U, D, L, R or Z, optionally * and held frames)");
+            }
+            options.routeMoves = std::move(*moves);
+            ++index;
         } else if (argument == "--level" || argument == "--screen" ||
             argument == "--evidence-level" || argument == "--evidence-screen") {
             if (index + 1 >= arguments.size()) {
@@ -282,6 +322,42 @@ struct CommandLineOptions : LaunchOptions {
             return reject("Unknown argument '" + std::string(argument) + "'");
         }
     }
+    const bool recordingRoute = !options.recordRoute.empty();
+    const bool replayingRoute = !options.replayRoute.empty();
+    const bool solutionRoute = !options.solutionRoute.empty();
+    if (solutionRoute && (recordingRoute || replayingRoute)) {
+        return reject("--solution-route cannot be combined with recorded gameplay routes");
+    }
+    if (!options.solutionsDirectory.empty() && !solutionRoute) {
+        return reject("--solutions-directory requires --solution-route");
+    }
+    if (recordingRoute && replayingRoute) {
+        return reject("--record-route and --replay-route are mutually exclusive");
+    }
+    if ((recordingRoute || replayingRoute || solutionRoute) && (options.smokeRun() || evidenceOptionSpecified ||
+            options.showTitle || !options.editDocument.empty() || options.bakeTileThumbnails)) {
+        return reject("Route modes cannot be combined with --smoke-frames, evidence options, "
+            "--title, --edit, or --bake-tile-thumbnails");
+    }
+    if ((replayingRoute || solutionRoute) && (options.continueGame || options.startLocationRequested() || startScreenSpecified)) {
+        return reject("Route playback restores its own start; do not combine it with --continue, --level, or --screen");
+    }
+    if (options.routeFrames != 0 && !recordingRoute) {
+        return reject("--route-frames requires --record-route");
+    }
+    if (!options.routeMoves.empty()) {
+        if (!recordingRoute || options.routeFrames == 0) {
+            return reject("--route-moves requires --record-route and --route-frames");
+        }
+        for (const auto& move : options.routeMoves) {
+            if (move.frame >= options.routeFrames || move.heldFrames > options.routeFrames - move.frame) {
+                return reject("--route-moves extends beyond --route-frames");
+            }
+        }
+    }
+    if (recordingRoute) {
+        options.continueGame = true;
+    }
     if (startScreenSpecified && options.startLevel < 0) {
         return reject("--screen requires --level");
     }
@@ -365,6 +441,8 @@ inline constexpr std::string_view commandLineUsage =
     "[--smoke-frames <positive integer>] "
     "[--save-directory <path>] [--require-validation] "
     "[--performance-session <directory>] "
+    "[--record-route <file> [--route-frames <1..216000> [--route-moves <script>]] | --replay-route <file>] "
+    "[--solution-route <file> [--solutions-directory <directory>]] "
     "[--ground-chunks] [--disable-ground-meshoptimizer] "
     "[--texture-residency-kib <1..16777216>] "
     "[--serial-scene-preparation] "

@@ -55,6 +55,58 @@ const Level::Definition circlingPadDefinition {
     },
 };
 
+void testStateDigestTracksMechanicalStateAndController()
+{
+    TEST("stateDigestTracksMechanicalStateAndController");
+    const auto level = Level::loadFromDefinition(walkAndPushDefinition, "state digest");
+    const auto state = rules::initialState(level);
+    const auto controller = rules::playerControllerId(state, 0);
+    const auto digest = solution::stateDigest(state, controller, false);
+    CHECK(solution::stateDigest(GameState(state), controller, false) == digest);
+    CHECK(solution::stateDigest(state, invalidEntityId, false) != digest);
+    CHECK(solution::stateDigest(state, controller, true) != digest);
+    const auto changed = [&](auto mutate) {
+        auto other = state;
+        mutate(other);
+        CHECK(solution::stateDigest(other, controller, false) != digest);
+    };
+    changed([](auto& other) { ++other.players[0].cell.x; });
+    changed([](auto& other) { ++other.players[0].abilityGrants.pushPower; });
+    changed([](auto& other) { other.players[0].sliding = MoveDirection::Left; });
+    changed([](auto& other) {
+        other.players[0].facing = other.players[0].facing == MoveDirection::Left
+            ? MoveDirection::Right : MoveDirection::Left;
+    });
+    changed([](auto& other) { other.movables[0].dead = true; });
+    changed([](auto& other) {
+        other.movables[0].crystalOrigin = GameState::CrystalOrigin {
+            .character = CharacterType::Ranger,
+            .controller = 17,
+        };
+    });
+    changed([](auto& other) { other.enemies.push_back({ .id = 17, .cell = { 1, 1, 1 } }); });
+    changed([](auto& other) {
+        other.turnedMirrors.push_back({ .cell = { 1, 1, 1 }, .quarterTurns = 1 });
+    });
+    changed([](auto& other) { other.elevators.push_back({ .cell = { 1, 1, 1 }, .phase = 1 }); });
+    changed([](auto& other) { other.minecarts.push_back({ .cell = { 1, 1, 1 }, .phase = 1 }); });
+    changed([](auto& other) {
+        other.wardrobes.push_back({ .cell = { 1, 1, 1 }, .character = CharacterType::Ranger });
+    });
+    changed([](auto& other) { other.activeButtons.push_back({ 1, 1, 1 }); });
+    changed([](auto& other) { other.activeLevers.push_back({ 1, 1, 1 }); });
+
+    solution::Solution recording {
+        .levelDigest = solution::levelDigest(walkAndPushDefinition),
+        .recordedFor = "state digest",
+        .steps = { { .input = Input::Right, .state = state,
+            .activeHeroController = controller } },
+    };
+    const auto parsed = solution::parse(solution::serialize(recording));
+    CHECK(solution::stateDigest(parsed.steps[0].state,
+        parsed.steps[0].activeHeroController, parsed.steps[0].automaticMotionPaused) == digest);
+}
+
 void testDruidTransformationAndUndoPreserveHeroOrder()
 {
     TEST("druidTransformationAndUndoPreserveHeroOrder");
@@ -1058,6 +1110,7 @@ void testCurrentCampaignHasCompletePassingSolutionCoverage()
 int main()
 {
     try {
+        testStateDigestTracksMechanicalStateAndController();
         testDruidTransformationAndUndoPreserveHeroOrder();
         testRobotPatrolRecordsFiniteBeatsAndReplaysReversals();
         testStaggeredRobotPatrolsSettleAndResumeOnEachInput();

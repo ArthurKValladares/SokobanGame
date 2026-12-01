@@ -14,6 +14,8 @@
 #include "engine/CampaignSession.hpp"
 #include "engine/DetachedCamera.hpp"
 #include "engine/GameplayLoop.hpp"
+#include "engine/GameplayRoute.hpp"
+#include "engine/SolutionRoute.hpp"
 #include "engine/GameplayPresentation.hpp"
 #include "engine/GroundGeometry.hpp"
 #include "engine/GroundLevelGeometry.hpp"
@@ -88,6 +90,8 @@ struct ApplicationOptions : LaunchOptions {
     // Level document to open in the editor; see CommandLineOptions.
     std::filesystem::path editDocument;
     std::vector<std::string> launchArguments;
+    std::shared_ptr<const GameplayRoute> routeReplay;
+    std::optional<UserSettings> solutionRouteSettings;
 };
 
 struct ApplicationTimingEventWatchState {
@@ -129,6 +133,8 @@ public:
     Application& operator=(const Application&) = delete;
 
     [[nodiscard]] bool run();
+    [[nodiscard]] const std::filesystem::path& requestedSolutionRoute() const { return requestedSolutionRoute_; }
+    [[nodiscard]] UserSettings routeLaunchSettings() const { return settingsCoordinator_.userSettings(); }
 #if SOKOBAN_ENABLE_DEBUG_UI
     // Renders each tile type through the normal frame path and writes the
     // captured result to the source and staged asset trees. Returns false if
@@ -137,6 +143,23 @@ public:
 #endif
 
 private:
+    [[nodiscard]] bool gameplayRouteMode() const {
+        return !routeRecordPath_.empty() || routePlaybackMode();
+    }
+    [[nodiscard]] bool routePlaybackMode() const {
+        return static_cast<bool>(routeReplay_) || !solutionRoutePath_.empty();
+    }
+    void initializeSolutionRoute();
+    void startSolutionRouteSegment();
+    void prepareSolutionRouteInput(InputRouter::Frame& input, float& seconds);
+    void finishSolutionRouteFrame();
+    void finishSolutionRoute(bool complete);
+    void initializeGameplayRoute();
+    void prepareGameplayRouteInput(InputRouter::Frame& input, float& wallSeconds);
+    [[nodiscard]] double finishGameplayRouteFrame(const InputRouter::Frame& input, float wallSeconds);
+    void finishGameplayRoute(bool complete = true) noexcept;
+    void failGameplayRoute(std::string reason, bool aborted = false);
+    [[nodiscard]] std::string gameplayRouteStateFingerprint() const;
     void servicePerformanceSession(uint64_t nextFrameId);
     void stopPerformanceSession(bool complete = true) noexcept;
     void collectPerformanceGpuFrames();
@@ -193,7 +216,7 @@ private:
     // source tree (source reloads, recorded solutions).
     [[nodiscard]] bool developerFilesWritable() const
     {
-        return smokeFrames_ == 0 && evidenceOutputDirectory_.empty();
+        return smokeFrames_ == 0 && evidenceOutputDirectory_.empty() && !gameplayRouteMode();
     }
     void configureSourceWatcher();
     void reloadSourceLevels(const std::vector<std::filesystem::path>& sources);
@@ -457,6 +480,31 @@ private:
     void saveDevSession() const;
 #endif
     std::filesystem::path evidenceOutputDirectory_;
+    std::filesystem::path routeRecordPath_;
+    std::shared_ptr<const GameplayRoute> routeReplay_;
+    std::unique_ptr<GameplayRoute> routeRecording_;
+    uint64_t routeFrameLimit_ = 0;
+    std::vector<EvidenceMove> routeMoves_;
+    uint64_t routeFramesCompleted_ = 0;
+    UserSettings routeUserSettings_;
+    Vec2 routeWindowPixels_ {};
+    std::string routeIdentity_;
+    std::string routeActualState_;
+    std::string routeFailure_;
+    bool routeInitialized_ = false;
+    bool routeFinalized_ = false;
+    bool routeStopRequested_ = false;
+    bool routeAborted_ = false;
+    std::filesystem::path solutionRoutePath_;
+    std::filesystem::path solutionsDirectory_;
+    bool solutionRouteUsesEditorSettings_ = false;
+    std::unique_ptr<SolutionRoutePlan> solutionRoutePlan_;
+    std::size_t solutionRouteSegment_ = 0;
+    std::size_t solutionRouteFrame_ = 0;
+    std::size_t solutionRouteCompleted_ = 0;
+    std::string solutionRouteActualEnds_;
+    bool solutionRouteNextSegment_ = false;
+    std::filesystem::path requestedSolutionRoute_;
     PerformanceSessionRecorder performanceSession_;
     std::filesystem::path performanceSessionRoot_;
     std::vector<std::string> sessionLaunchArguments_;

@@ -143,6 +143,55 @@ def make_session(root, name, values=(10.0,), *, ids=None, scenes=None,
     return directory
 
 
+def attach_replay(directory, *, metadata=None, result=None):
+    """Add the replay-only metadata and the single final verification event."""
+    manifest = json.loads((directory / "manifest.json").read_text())
+    count = manifest["records"]["frames"]["written"]
+    fields = {
+        "route_mode": "replay", "route_id": "0123456789abcdef",
+        "route_content_fingerprint": "1111111111111111",
+        "route_initial_state_fingerprint": "2222222222222222",
+        "route_settings_fingerprint": "3333333333333333",
+        "route_timing_policy": "recorded_delta_v1", "route_asset_policy": "normal_streaming_v1",
+        "route_expected_frames": str(count),
+    }
+    fields.update(metadata or {})
+    manifest["metadata"].extend({"key": key, "value": value} for key, value in fields.items())
+    outcome = {
+        "route_id": fields["route_id"], "status": "verified",
+        "expected_frames": int(fields["route_expected_frames"]), "actual_frames": count,
+        "expected_final_state": "4444444444444444", "actual_final_state": "4444444444444444",
+        "reason": "",
+    }
+    outcome.update(result or {})
+    events = [json.loads(line) for line in (directory / "events.jsonl").read_text().splitlines()]
+    events.append({"type": "event", "frame_id": count, "elapsed_s": count / 60.0,
+                   "kind": "route_result", "detail": json.dumps(outcome), "truncated": False})
+    _write_jsonl(directory / "events.jsonl", events)
+    manifest["records"]["events"].update(accepted=len(events), written=len(events))
+    _write_json(directory / "manifest.json", manifest)
+    return directory
+
+
+def rewrite_events(directory, events):
+    """Keep record counts valid when testing semantic event damage."""
+    _write_jsonl(directory / "events.jsonl", events)
+    manifest = json.loads((directory / "manifest.json").read_text())
+    manifest["records"]["events"].update(accepted=len(events), written=len(events))
+    _write_json(directory / "manifest.json", manifest)
+
+
+def attach_solution_replay(directory, *, metadata=None, result=None):
+    fields = {
+        "route_mode": "solution_replay", "route_timing_policy": "solution_frames_v1",
+        "route_solutions_fingerprint": "5555555555555555", "route_solution_count": "2",
+    }
+    fields.update(metadata or {})
+    outcome = {"expected_solutions": 2, "completed_solutions": 2}
+    outcome.update(result or {})
+    return attach_replay(directory, metadata=fields, result=outcome)
+
+
 class SessionLoaderTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix="sokoban-session-tests-")
@@ -520,6 +569,247 @@ class SessionComparisonTests(unittest.TestCase):
         self.assertEqual(group["metrics"]["application"]["after"]["value"], 8.0)
 
 
+class SessionReplayComparisonTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory(prefix="sokoban-replay-comparison-")
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        self.before = attach_replay(make_session(self.root, "before", [20.0] * 4))
+
+    def compare(self, after, **options):
+        options.setdefault("min_samples", 1)
+        return comparison.compare_sessions([self.before], [after], comparison.ComparisonOptions(**options))
+
+    def assert_unverified(self, result):
+        self.assertEqual(result["overall"]["verdict"], "inconclusive")
+        self.assertFalse(result["route_provenance"]["verified"])
+        self.assertTrue(any(issue["severity"] == "error" and issue["code"].startswith("route_")
+                            for issue in result["issues"]))
+
+    def test_verified_matching_replay_reports_proof_without_timing_confidence_claim(self):
+        after = attach_replay(make_session(self.root, "after", [10.0] * 4))
+        result = self.compare(after)
+        self.assertEqual(result["overall"]["verdict"], "observed_improvement")
+        provenance = result["route_provenance"]
+        self.assertEqual(provenance["mode"], "verified_replay")
+        self.assertTrue(provenance["verified"])
+        self.assertTrue(all(proof["verified"] and proof["complete_frame_sequence"]
+                            for proof in provenance["sessions"]))
+        self.assertEqual(provenance["sessions"][1]["result"]["actual_frames"], 4)
+        self.assertIn("not timing confidence", provenance["note"])
+        markdown = comparison.render_markdown(result)
+        self.assertIn("Replay provenance", markdown)
+        self.assertIn("0123456789abcdef", markdown)
+        self.assertIn("1111111111111111 / 2222222222222222 / 3333333333333333", markdown)
+        self.assertIn("recorded_delta_v1", markdown)
+        self.assertIn("normal_streaming_v1", markdown)
+        self.assertIn("4444444444444444 / 4444444444444444", markdown)
+        self.assertEqual(result["groups"][0]["metrics"]["application"]["evidence"], "single_run_observation")
+
+    def test_ordinary_capture_keeps_existing_nonroute_behavior(self):
+        before = make_session(self.root, "ordinary-before", [20.0] * 4)
+        after = make_session(self.root, "ordinary-after", [10.0] * 4)
+        result = comparison.compare_sessions([before], [after], comparison.ComparisonOptions(min_samples=1))
+        self.assertEqual(result["route_provenance"]["mode"], "ordinary")
+        self.assertEqual(result["overall"]["verdict"], "observed_improvement")
+        self.assertFalse(any(issue["code"].startswith("route_") for issue in result["issues"]))
+
+    def test_mixed_replay_and_ordinary_capture_cannot_claim_a_winner(self):
+        self.assert_unverified(self.compare(make_session(self.root, "ordinary-after", [1.0] * 4)))
+
+    def test_every_route_identity_field_must_match(self):
+        mismatches = {
+            "route_mode": "record", "route_id": "abcdef0123456789",
+            "route_content_fingerprint": "aaaaaaaaaaaaaaaa",
+            "route_initial_state_fingerprint": "bbbbbbbbbbbbbbbb",
+            "route_settings_fingerprint": "cccccccccccccccc",
+            "route_timing_policy": "fixed_delta_v1", "route_asset_policy": "prewarmed_v1",
+            "route_expected_frames": "5",
+        }
+        for key, value in mismatches.items():
+            with self.subTest(key=key):
+                after = attach_replay(make_session(self.root, key, [1.0] * 4), metadata={key: value})
+                self.assert_unverified(self.compare(after))
+
+    def test_missing_route_metadata_is_not_silently_treated_as_ordinary(self):
+        for key in comparison.ROUTE_METADATA:
+            with self.subTest(key=key):
+                after = attach_replay(make_session(self.root, f"missing-{key}", [1.0] * 4))
+                manifest = json.loads((after / "manifest.json").read_text())
+                manifest["metadata"] = [field for field in manifest["metadata"] if field["key"] != key]
+                _write_json(after / "manifest.json", manifest)
+                self.assert_unverified(self.compare(after))
+
+    def test_diverged_aborted_and_mismatched_result_proof_cannot_claim_a_winner(self):
+        invalid_results = [
+            {"status": "diverged", "reason": "state mismatch at frame 2"},
+            {"status": "aborted", "reason": "closed early"},
+            {"route_id": "ffffffffffffffff"}, {"actual_frames": 3},
+            {"expected_frames": 5}, {"actual_frames": True},
+            {"expected_frames": "4"}, {"actual_final_state": "ffffffffffffffff"},
+            {"expected_final_state": 42, "actual_final_state": 42},
+            {"expected_final_state": "not-a-fingerprint"},
+            {"expected_final_state": "ffffffffffffffff", "actual_final_state": "ffffffffffffffff"},
+        ]
+        for index, invalid in enumerate(invalid_results):
+            with self.subTest(result=invalid):
+                after = attach_replay(make_session(self.root, f"bad-result-{index}", [1.0] * 4), result=invalid)
+                self.assert_unverified(self.compare(after))
+
+    def test_result_event_must_be_single_complete_strict_json_object(self):
+        for damage in ("missing", "duplicate", "truncated", "malformed", "nonobject", "duplicate_key", "nan"):
+            with self.subTest(damage=damage):
+                after = attach_replay(make_session(self.root, f"event-{damage}", [1.0] * 4))
+                events = [json.loads(line) for line in (after / "events.jsonl").read_text().splitlines()]
+                if damage == "missing":
+                    events.pop()
+                elif damage == "duplicate":
+                    events.append(copy.deepcopy(events[-1]))
+                elif damage == "truncated":
+                    events[-1]["truncated"] = True
+                elif damage == "malformed":
+                    events[-1]["detail"] = "{"
+                elif damage == "nonobject":
+                    events[-1]["detail"] = "[]"
+                elif damage == "duplicate_key":
+                    events[-1]["detail"] = events[-1]["detail"][:-1] + ',"status":"verified"}'
+                elif damage == "nan":
+                    events[-1]["detail"] = events[-1]["detail"].replace('"actual_frames": 4', '"actual_frames": NaN')
+                rewrite_events(after, events)
+                self.assert_unverified(self.compare(after))
+
+    def test_capture_must_contain_the_full_replay_frame_sequence(self):
+        for name, ids, expected in (("late-start", range(101, 105), "4"),
+                                    ("stopped-early", range(1, 5), "5")):
+            with self.subTest(name=name):
+                after = attach_replay(make_session(self.root, name, [1.0] * 4, ids=ids),
+                                      metadata={"route_expected_frames": expected},
+                                      result={"expected_frames": int(expected), "actual_frames": int(expected)})
+                result = self.compare(after)
+                self.assert_unverified(result)
+                self.assertIn("route_capture_incomplete", {issue["code"] for issue in result["issues"]})
+
+    def test_route_result_must_be_at_the_final_capture_frame(self):
+        after = attach_replay(make_session(self.root, "early-result", [1.0] * 4))
+        events = [json.loads(line) for line in (after / "events.jsonl").read_text().splitlines()]
+        events[-1]["frame_id"] = 3
+        rewrite_events(after, events)
+        result = self.compare(after)
+        self.assert_unverified(result)
+        self.assertIn("route_result_invalid", {issue["code"] for issue in result["issues"]})
+
+    def test_every_replay_frame_must_have_submitted_renderer_work(self):
+        after = attach_replay(make_session(self.root, "skipped-render", [1.0] * 4))
+        rows = [json.loads(line) for line in (after / "frames.jsonl").read_text().splitlines()]
+        rows[1]["workload"]["renderer_frame_id"] = 0
+        _write_jsonl(after / "frames.jsonl", rows)
+        result = self.compare(after)
+        self.assert_unverified(result)
+        self.assertIn("route_capture_incomplete", {issue["code"] for issue in result["issues"]})
+
+    def test_filtered_statistics_still_require_complete_unfiltered_replay_proof(self):
+        after = attach_replay(make_session(self.root, "after-warmup", [10.0] * 4))
+        result = self.compare(after, warmup_frames=2)
+        self.assertTrue(result["route_provenance"]["verified"])
+        self.assertEqual(result["groups"][0]["metrics"]["application"]["after"]["samples"], 2)
+
+
+class SolutionReplayComparisonTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory(prefix="sokoban-solution-replay-")
+        self.addCleanup(self.temporary.cleanup)
+        self.root = Path(self.temporary.name)
+        self.before = attach_solution_replay(make_session(self.root, "before", [20.0] * 4))
+
+    def compare(self, after):
+        return comparison.compare_sessions([self.before], [after], comparison.ComparisonOptions(min_samples=1))
+
+    def assert_unverified(self, result):
+        self.assertEqual(result["overall"]["verdict"], "inconclusive")
+        self.assertFalse(result["route_provenance"]["verified"])
+        self.assertTrue(any(issue["severity"] == "error" and issue["code"].startswith("route_")
+                            for issue in result["issues"]))
+
+    def test_verified_solution_replay_exposes_selection_and_completed_proof(self):
+        after = attach_solution_replay(make_session(self.root, "after", [10.0] * 4))
+        result = self.compare(after)
+        self.assertEqual(result["overall"]["verdict"], "observed_improvement")
+        self.assertTrue(result["route_provenance"]["verified"])
+        self.assertEqual(result["route_provenance"]["replay_mode"], "solution_replay")
+        proof = result["route_provenance"]["sessions"][1]
+        self.assertEqual(proof["metadata"]["route_solutions_fingerprint"], "5555555555555555")
+        self.assertEqual(proof["result"]["expected_solutions"], 2)
+        self.assertEqual(proof["result"]["completed_solutions"], 2)
+        markdown = comparison.render_markdown(result)
+        self.assertIn("solution_replay", markdown)
+        self.assertIn("solution_frames_v1", markdown)
+        self.assertIn("5555555555555555", markdown)
+        self.assertIn("Completed / expected solutions", markdown)
+        self.assertIn("timed solution frames preserve authored deltas", result["method"]["route"])
+
+    def test_solution_route_id_selection_policy_and_count_must_match(self):
+        mismatches = {
+            "route_id": "aaaaaaaaaaaaaaaa", "route_solutions_fingerprint": "6666666666666666",
+            "route_solution_count": "3", "route_timing_policy": "recorded_delta_v1",
+        }
+        for key, value in mismatches.items():
+            with self.subTest(key=key):
+                after = attach_solution_replay(make_session(self.root, key, [1.0] * 4), metadata={key: value})
+                self.assert_unverified(self.compare(after))
+
+    def test_missing_or_invalid_solution_identity_is_not_verified(self):
+        for key in comparison.SOLUTION_ROUTE_METADATA:
+            with self.subTest(missing=key):
+                after = attach_solution_replay(make_session(self.root, f"missing-{key}", [1.0] * 4))
+                manifest = json.loads((after / "manifest.json").read_text())
+                manifest["metadata"] = [field for field in manifest["metadata"] if field["key"] != key]
+                _write_json(after / "manifest.json", manifest)
+                self.assert_unverified(self.compare(after))
+        invalid = [
+            {"route_solutions_fingerprint": "not-a-hash"},
+            {"route_solutions_fingerprint": "ABCDEF0123456789"},
+            {"route_solution_count": "0"}, {"route_solution_count": "1.5"},
+        ]
+        for index, fields in enumerate(invalid):
+            with self.subTest(invalid=fields):
+                after = attach_solution_replay(make_session(self.root, f"invalid-{index}", [1.0] * 4), metadata=fields)
+                self.assert_unverified(self.compare(after))
+
+    def test_every_selected_solution_must_complete_even_if_status_claims_verified(self):
+        invalid = [
+            {"expected_solutions": 3}, {"completed_solutions": 1},
+            {"completed_solutions": 0}, {"completed_solutions": True},
+            {"expected_solutions": "2"},
+        ]
+        for index, proof in enumerate(invalid):
+            with self.subTest(proof=proof):
+                after = attach_solution_replay(make_session(self.root, f"incomplete-{index}", [1.0] * 4), result=proof)
+                result = self.compare(after)
+                self.assert_unverified(result)
+                self.assertIn("route_solutions_incomplete", {issue["code"] for issue in result["issues"]})
+        after = attach_solution_replay(make_session(self.root, "missing-count-proof", [1.0] * 4))
+        events = [json.loads(line) for line in (after / "events.jsonl").read_text().splitlines()]
+        outcome = json.loads(events[-1]["detail"])
+        outcome.pop("completed_solutions")
+        events[-1]["detail"] = json.dumps(outcome)
+        rewrite_events(after, events)
+        self.assert_unverified(self.compare(after))
+
+    def test_solution_replay_and_recorded_input_replay_cannot_be_mixed(self):
+        after = attach_replay(make_session(self.root, "recorded-input-after", [1.0] * 4))
+        self.assert_unverified(self.compare(after))
+
+    def test_divergence_and_truncated_solution_replay_proof_are_rejected(self):
+        after = attach_solution_replay(make_session(self.root, "diverged", [1.0] * 4),
+                                       result={"status": "diverged", "completed_solutions": 1})
+        self.assert_unverified(self.compare(after))
+        after = attach_solution_replay(make_session(self.root, "truncated", [1.0] * 4))
+        events = [json.loads(line) for line in (after / "events.jsonl").read_text().splitlines()]
+        events[-1]["truncated"] = True
+        rewrite_events(after, events)
+        self.assert_unverified(self.compare(after))
+
+
 class SessionComparisonCliTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix="sokoban-comparison-cli-")
@@ -597,6 +887,19 @@ class SessionComparisonCliTests(unittest.TestCase):
         invalid = self.run_cli("--asset-cohort", "unknown", output="bad-asset-filter")
         self.assertEqual(invalid.returncode, 2)
         self.assertNotIn("Traceback", invalid.stderr)
+
+    def test_cli_solution_replay_writes_selection_and_completion_evidence(self):
+        attach_solution_replay(self.before)
+        attach_solution_replay(self.after)
+        process = self.run_cli(output="solution-proof")
+        self.assertEqual(process.returncode, 0, process.stderr)
+        report = json.loads((self.root / "solution-proof" / "comparison.json").read_text())
+        self.assertTrue(report["route_provenance"]["verified"])
+        self.assertEqual(report["route_provenance"]["replay_mode"], "solution_replay")
+        self.assertEqual(report["route_provenance"]["sessions"][1]["result"]["completed_solutions"], 2)
+        markdown = (self.root / "solution-proof" / "comparison.md").read_text()
+        self.assertIn("5555555555555555", markdown)
+        self.assertIn("Completed / expected solutions", markdown)
 
 
 if __name__ == "__main__":

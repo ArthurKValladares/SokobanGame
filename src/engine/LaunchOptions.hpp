@@ -27,6 +27,16 @@ struct LaunchOptions {
     // Opt-in capture of the ordinary gameplay loop. A unique session folder
     // is created under this root; does not change simulation or presentation.
     std::string performanceSessionDirectory;
+    // Portable ordinary-gameplay route. Recording uses the normal selected save;
+    // replay restores the route's own initial profile in a fresh scratch child.
+    std::string recordRoute;
+    std::string replayRoute;
+    // Zero records until stopped. A bounded recording exits after this count.
+    std::uint64_t routeFrames = 0;
+    std::vector<EvidenceMove> routeMoves;
+    // A small saved selection of puzzle solutions, replayed in listed order.
+    std::string solutionRoute;
+    std::string solutionsDirectory;
     // Evidence runs archive the last normal frame, a filtered SSAO debug
     // frame, and timing statistics after a smoke run. The scale override
     // keeps separate runs comparable without reading or rewriting a user

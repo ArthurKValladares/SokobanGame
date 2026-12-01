@@ -74,7 +74,8 @@ A skipped phase differs from a phase whose query could not be collected.
   `frame_pacing`: separate CPU wall-time regions. Post-render work includes
   upcoming-asset prefetch planning. Renderer time includes blocking driver calls.
 - `recorder_collection`: current frame's snapshot and collection CPU cost before
-  its final enqueue. This excludes the worker's serialization and disk writes.
+  its final enqueue, including route state verification when enabled. This
+  excludes the worker's serialization and disk writes.
 - `cpu_phases_ms`: the current renderer frame's raw latest phase measurements,
   not rolling-window averages. Failed/skipped work can be unavailable.
 - GPU `frame_ms` and phase durations measure submitted GPU work. CPU and GPU
@@ -111,8 +112,215 @@ recording machine and configuration, not another machine's performance.
 For agent investigations, start with the summary and manifest, select relevant
 frame IDs, then read the matching CPU/GPU rows and nearby context events. Use a
 repeatable route and the same resolution, settings, build configuration and
-hardware power state when comparing changes. Full-session replay remains a
-separate future tool.
+hardware power state when comparing changes. Gameplay routes below repeat
+recorded controls and simulation deltas separately from collecting metrics.
+
+## Recording and replaying gameplay routes
+
+A route stores semantic gameplay controls, view controls and the simulation
+delta for every rendered frame. Replay runs them through the real application,
+including overworld crossings, selector entry, puzzle completion and world
+transitions. Use the same route on the original and changed builds to control
+the sequence of gameplay work while measuring each build's actual CPU/GPU times.
+
+Recording continues the selected save, or starts a new game if it is empty.
+It can update that save's progress and settings through normal persistence.
+Use an explicit save directory for a disposable recording fixture:
+
+```powershell
+# Play with keyboard/gamepad controls; F10 or closing the window saves and exits.
+.\out\dev-fast\RelWithDebInfo\sokoban.exe --record-route out\routes\walk.route.json --save-directory out\route-record-state
+
+# A bounded scripted fixture; use a different route filename for every capture.
+.\out\dev-fast\RelWithDebInfo\sokoban.exe --record-route out\routes\scripted.route.json --route-frames 360 --route-moves "40:R,55:R*30,120:Z" --save-directory out\route-script-state
+```
+
+`--route-frames` accepts 1 through 216000 and exits after that many frames.
+Without it, F10/window close ends recording; reaching the 216000-frame maximum
+also finishes normally. At least one rendered frame is required. The optional
+`--route-moves` script requires a bounded recording. Entries use zero-based route
+frame numbers, `U`, `D`, `L`, `R`, or `Z` for undo, and optional `*N` to hold the
+control for N frames including the first press. Every entry must fit inside
+`--route-frames`. Scripts combine with live routed input, so leave controls alone
+when creating a scripted fixture. Developer builds can also use `--level` and
+`--screen` to select the recording's initial puzzle; an invalid selection fails.
+
+Before frame one, recording reloads a checkpoint boundary, resets presentation
+and particle/audio randomness, and resolves hero skeleton data. It captures the
+resulting initial progress/settings rather than an arbitrary in-flight visual
+moment. The controls cover directional pressed/held states, undo pressed/held,
+restart, hero cycling, interaction, lectern dismissal, and held top-down view,
+overworld map and selector preview.
+
+Replay restores the route's own initial profile in a new scratch save directory,
+ignores live gameplay controls, and exits automatically at its final frame:
+
+```powershell
+# Run on the original build, then repeat on the changed build with the same file.
+.\out\dev-fast\RelWithDebInfo\sokoban.exe --replay-route out\routes\scripted.route.json --performance-session out\route-before
+.\out\dev-fast\RelWithDebInfo\sokoban.exe --replay-route out\routes\scripted.route.json --performance-session out\route-after
+```
+
+Replay leaves the selected normal save untouched. Its scratch data, logs and
+caches go under `<performance-output>/replay-state/replay-*`. If
+`--save-directory` is supplied during replay, it names the parent for a new
+`replay-*` child, not a save directory to load or overwrite. Scratch directories
+remain available for inspection. Without `--performance-session`, replay writes
+captures under `profiling/route-sessions` in the working directory. Each replay
+still creates a unique `session-*` metrics folder. F10/window close aborts replay
+and produces a failing exit status, not a verified shorter run.
+
+The timing policy is `recorded_delta_v1`. Each frame retains the original
+sanitized wall-clock simulation delta, including zero, before simulation-speed
+scaling. Values are finite and between zero and the engine's 0.1-second float
+limit. Replay uses these exact float values and the restored simulation-speed
+setting; it does not force 1/60-second steps or advance simulation according to
+the new build's measured FPS. Actual rendering, waits, pacing and elapsed real
+time are still measured normally. State-verification work is reported as
+recorder overhead and excluded from application work timings.
+
+Frame intervals still include verification and collection. That extra CPU work
+can shift GPU submission, overlap and wait timing even when subtracted from
+application costs. Compare equally instrumented replays and inspect
+`recorder_collection`; the tool does not reconstruct uninstrumented performance.
+
+Routes require the same initial settings, window pixel dimensions and recorded
+starting state. Per-frame checks cover committed/projected gameplay state,
+active hero, world location, action progress, presentation clocks, transitions
+and particle/ribbon counts. The first mismatch stops replay with expected/actual
+fingerprints and a failing exit status. `events.jsonl` contains a `route_result`
+event with route ID, verified/diverged/aborted status, frame counts and expected
+and actual final-state fingerprints. Interrupted or divergent replay makes its
+performance capture incomplete.
+
+Version 1 route JSON uses schema `sokoban.gameplay.route`, a frame count and a
+canonical payload fingerprint. Files contain 1–216000 frames, with a 16 MiB
+initial-profile limit and 64 MiB total-file limit. The file is published complete
+and an existing destination is never overwritten. Fingerprints are 64-bit
+FNV-1a change detectors, not security signatures. Content identity hashes sorted
+relative paths and actual bytes of `manifest.json`, `animation_catalog.json` and
+all `.scr`/`.json` files under the staged `levels/` tree. Shader, model and texture
+payloads are deliberately excluded so rendering optimizations can reuse a route;
+matching route identity does not establish identical pixels or visual quality.
+
+Route mode hides the developer workspace and suspends source/shader watching.
+Title/options navigation, Maker/editor use, live tuning/settings changes and
+pointer actions, including lectern page buttons, are unsupported. Stop recording
+before opening menus; unsupported interaction or a window-size change fails
+instead of silently omitting actions. A frame that cannot be submitted for
+rendering also fails the route. Routes cannot be combined with smoke/evidence
+mode, `--title`, `--edit` or thumbnail baking. Replay supplies its own start, so
+`--continue`, `--level` and `--screen` cannot accompany `--replay-route`.
+
+Asset loading remains asynchronous (`normal_streaming_v1`). Matching controls
+and state do not force assets to become resident on identical frame numbers,
+prewarm every future screen, or control driver/OS caches, GPU clocks and thermal
+state. Inspect streaming events and model-availability cohorts when a route
+crosses loading boundaries. Use a matching cache/warmup policy and repeat both
+builds; do not infer visual equivalence or timing confidence from verification.
+
+## Solution performance routes
+
+A solution route renders an ordered selection of puzzle screens using their
+recorded solutions. This provides repeatable gameplay work without first making
+a frame-by-frame input recording. In the developer workspace, open **Performance
+Routes**, give the route a name, select and order its level/screens, and choose a
+random seed. Saved definitions live in the source project's `profiling/routes`
+library. The same tab is available from **Session → Performance Routes...**. Use the
+same definition and solution files for both builds.
+
+The editor shows solution availability/errors per screen, supports selecting
+all available screens or none, and provides Up/Down controls for playback order.
+The random seed is an advanced field. Editor names also serve as filenames:
+use 1–64 ASCII letters, digits, `-` or `_`, starting with a letter or digit.
+**Save** updates the current route; changing its name renames the managed file.
+**Save As** creates a separate route without replacing an existing destination.
+**Delete** asks for confirmation and removes only that route definition.
+
+**Run saved route** requires a valid saved definition with no unsaved route
+edits. It does not save automatically. Other unsaved level, map, texture,
+manifest or animation edits must also be saved or discarded first. Running
+closes and destroys the editor application before starting the isolated
+performance run; completing the route exits the game rather than returning to
+the editor.
+
+The CLI can run a saved definition and choose a solution directory explicitly:
+
+```powershell
+.\out\dev-fast\RelWithDebInfo\sokoban.exe --solution-route profiling\routes\campaign.json --solutions-directory solutions --performance-session out\solution-before
+.\out\dev-fast\RelWithDebInfo\sokoban.exe --solution-route profiling\routes\campaign.json --solutions-directory solutions --performance-session out\solution-after
+```
+
+Agents can also create the small definition directly. For example:
+
+```json
+{
+  "schema": "sokoban.performance.solution_route",
+  "schema_version": 1,
+  "name": "campaign",
+  "random_seed": 1397705551,
+  "screens": [{"level": 0, "screen": 0}, {"level": 6, "screen": 0}]
+}
+```
+
+Selections are explicit, ordered and unique. Level checkboxes select the current
+available screens in that level; newly added screens are not silently included
+in an existing route. Each screen resolves its canonical
+`solutions/level<L>-screen<S>.solution` file. Definitions never copy or modify
+the source solutions.
+
+`--solutions-directory` is optional: developer builds default to the source
+project's `solutions` directory, while player builds default to `solutions` under
+the working directory. A CLI solution run starts a fresh profile with default
+user/video settings; it does not load a selected normal save. An editor launch
+copies its current user/video settings into the isolated run. Simulation speed
+is set to 1 because compiled frame deltas already represent final simulation
+time. Compare captures with matching effective settings, resolution and hardware.
+
+Both launch methods create a new `replay-*` scratch directory and leave normal
+saved progress outside the run. The scratch-parent and default metrics-output
+rules are the same as recorded-input replay above. In particular,
+`--save-directory` selects the parent of a new scratch child, not a profile to
+load or overwrite.
+
+Playback uses the production `GameplayLoop`. Its `solution_frames_v1` policy
+preserves the solution format's semantics:
+
+- Legacy format-2 inputs compile into 1/60-second simulation steps, admitting the
+  next input at settlement boundaries with the production robot-admission policy.
+  A robot's remaining dwell can require a shorter final waiting step.
+- Timed format-3 solutions preserve each authored simulation delta and their
+  `playingDraft` policy. They are not resampled to 60 Hz. Concurrent input timing
+  can be part of what makes a recorded solution valid.
+
+Preflight compiles the exact rendered frame count and expected mechanical state
+for every frame. Runtime verifies those states while drawing the real game, and
+must complete every selected solution. A missing, stale, failing or divergent
+solution cannot produce a verified performance comparison. Actual CPU/GPU costs,
+waits and frame intervals are measured normally; simulated playback time does
+not depend on the measured FPS.
+
+Each puzzle starts fresh at its authored state. The runner jumps directly to
+the next selected screen between application-frame measurement windows; it does
+not navigate the overworld or measure natural inter-screen transitions. Raw
+start-to-start intervals can include this setup gap; the comparison excludes
+intervals crossing a cohort boundary. Use a recorded-input gameplay route when
+overworld navigation or normal transition costs are the workload of interest.
+
+Solution captures declare `route_mode: solution_replay`,
+`route_timing_policy: solution_frames_v1`, and the normal asynchronous asset
+policy. Their route ID binds the ordered selection, exact solution bytes and
+playback policy. `route_solutions_fingerprint` identifies the selected solution
+bytes, and `route_solution_count` states how many must complete. The single final
+`route_result` includes expected/completed solution counts, frame counts and
+expected/actual aggregate final-state fingerprints in selection order.
+
+The comparison requires matching solution provenance, complete rendered frames
+1 through N and proof that every selected solution finished. Solution replays
+and recorded-input replays are separate policies and cannot be mixed into one
+verified comparison. This verification controls recorded mechanical work; it
+does not prove pixel equivalence or statistical timing confidence. The same
+streaming, instrumentation overhead, hardware and repeated-run limits apply.
 
 ## Comparing recordings
 
@@ -190,7 +398,26 @@ qualify conditional-phase costs. For repeated captures on both sides, overlappin
 ranges of per-run statistics make an above-threshold change uncertain. This is
 a variability heuristic, not a significance test. A single pair is always labeled
 as an observed difference and cannot establish causation. Unrecorded camera/input,
-content/tuning, thermal/power state and dirty-source identity still need control.
+content/tuning, thermal/power state and dirty-source identity still need control
+for ordinary captures.
+
+For replay comparisons, pass the exact metrics folders produced by repeated runs
+of the same route:
+
+```powershell
+python tools/compare_performance_sessions.py --before out\route-before\session-BEFORE --after out\route-after\session-AFTER --output out\route-comparison
+```
+
+Replace the session placeholders with the emitted folder names. The comparison
+checks matching route/content/start/settings/delta/asset-policy provenance,
+complete rendered frames 1 through N, exactly one verified final result, and
+matching final-state fingerprints. Missing, different or unverified replay proof
+blocks an overall winner. Reports expose this evidence in `route_provenance` and
+the Markdown replay-proof tables. Ordinary captures remain supported without
+claiming verified replay. Verification narrows recorded-input/start/content
+uncertainty; all existing hardware, workload, sample, coverage and variability
+checks still apply. Measure both builds by replaying; a route-recording metrics
+session is not a verified replay baseline.
 
 Exit code 0 means a report was generated, including inconclusive reports. Invalid
 arguments, unreadable/unsupported captures and output errors return 2. Add

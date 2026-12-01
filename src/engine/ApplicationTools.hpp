@@ -17,6 +17,7 @@
 #include "engine/InputRouter.hpp"
 #include "engine/ShaderHotReload.hpp"
 #include "engine/SolutionStore.hpp"
+#include "engine/SolutionRouteDebugUi.hpp"
 #include "engine/SourceWatcher.hpp"
 #include "engine/SplatPainter.hpp"
 #include "engine/TuningDebugUi.hpp"
@@ -186,6 +187,7 @@ public:
         Vec2 viewportSize);
 
     ApplicationDebugUi applicationDebugUi;
+    SolutionRouteDebugUi solutionRouteDebugUi;
     ProfilerDebugUi profilerDebugUi;
     LogDebugUi logDebugUi;
     TuningDebugUi tuningDebugUi { SOKOBAN_SOURCE_ROOT_DIR };

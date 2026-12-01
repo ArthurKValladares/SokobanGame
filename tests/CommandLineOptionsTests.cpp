@@ -453,6 +453,110 @@ void testGroundRimControls()
     CHECK(sokoban::commandLineUsage.find("[--disable-ground-rim]") != std::string_view::npos);
 }
 
+void testGameplayRoutes()
+{
+    TEST("gameplay route launch options");
+    const auto ordinary = parse({});
+    CHECK(ordinary.recordRoute.empty() && ordinary.replayRoute.empty());
+    CHECK(ordinary.routeFrames == 0 && ordinary.routeMoves.empty());
+
+    const auto recording = parse({ "--record-route", "route folder/route.json" });
+    CHECK(!recording.malformed && recording.recordRoute == "route folder/route.json");
+    CHECK(recording.continueGame && recording.routeFrames == 0 && recording.routeMoves.empty());
+    CHECK(recording.smokeFrames == 0 && recording.evidenceOutputDirectory.empty());
+    const auto bounded = parse({ "--route-frames", "216000", "--level", "5", "--screen", "3",
+        "--record-route", "route.json", "--continue", "--performance-session", "captures",
+        "--save-directory", "scratch-parent", "--require-validation", "--serial-scene-preparation" });
+    CHECK(!bounded.malformed && bounded.routeFrames == 216'000);
+    CHECK(bounded.continueGame && bounded.startLevel == 5 && bounded.startScreen == 3);
+    CHECK(bounded.saveDirectory == "scratch-parent" && bounded.performanceSessionDirectory == "captures");
+    CHECK(bounded.requireValidation && !bounded.parallelScenePreparationEnabled);
+    const auto scripted = parse({ "--record-route", "route.json", "--route-frames", "10",
+        "--route-moves", "0:U,1:D*3,4:L,5:R*4,9:Z" });
+    CHECK(!scripted.malformed && scripted.routeMoves.size() == 5);
+    CHECK(scripted.routeMoves.front() == sokoban::EvidenceMove({ 0, 'U', 1 }));
+    CHECK(scripted.routeMoves.back() == sokoban::EvidenceMove({ 9, 'Z', 1 }));
+    const auto single = parse({ "--record-route", "route.json", "--route-frames", "1",
+        "--route-moves", "0:R" });
+    CHECK(!single.malformed && single.routeFrames == 1);
+    const auto replay = parse({ "--replay-route", "route folder/route.json",
+        "--performance-session", "captures", "--save-directory", "scratch-parent" });
+    CHECK(!replay.malformed && replay.replayRoute == "route folder/route.json");
+    CHECK(!replay.continueGame && replay.recordRoute.empty() && replay.routeFrames == 0);
+
+    for (const auto flag : { "--record-route", "--replay-route" }) {
+        CHECK(parse({ flag }).malformed);
+        CHECK(parse({ flag, "" }).malformed);
+        CHECK(parse({ flag, "--continue" }).malformed);
+    }
+    CHECK(parse({ "--record-route", "a", "--replay-route", "b" }).malformed);
+    CHECK(parse({ "--route-frames", "10" }).malformed);
+    CHECK(parse({ "--record-route", "route.json", "--route-frames" }).malformed);
+    for (const auto count : { "", "0", "-1", "+2", "216001", "12x", "18446744073709551616" }) {
+        CHECK(parse({ "--record-route", "route.json", "--route-frames", count }).malformed);
+    }
+    CHECK(parse({ "--route-moves", "0:R" }).malformed);
+    CHECK(parse({ "--record-route", "route.json", "--route-moves", "0:R" }).malformed);
+    CHECK(parse({ "--record-route", "route.json", "--route-frames", "10", "--route-moves" }).malformed);
+    for (const auto script : { "", "0:I", "0:R,", "0:R*0", "10:R", "9:R*2",
+            "18446744073709551615:R", "1:R*18446744073709551615", "0:R*18446744073709551616" }) {
+        CHECK(parse({ "--record-route", "route.json", "--route-frames", "10", "--route-moves", script }).malformed);
+    }
+    for (const auto routeFlag : { "--record-route", "--replay-route" }) {
+        for (const auto incompatible : { "--title", "--bake-tile-thumbnails",
+                "--evidence-disable-ao", "--evidence-disable-vsync", "--evidence-disable-frustum-culling",
+                "--evidence-water", "--evidence-debug-ui", "--evidence-disable-profiler", "--evidence-animate",
+                "--evidence-disable-water", "--evidence-disable-water-reflections", "--evidence-point-light",
+                "--evidence-point-light-stress", "--evidence-ground-rim-fixture" }) {
+            CHECK(parse({ routeFlag, "route.json", incompatible }).malformed);
+        }
+        for (const auto& arguments : {
+                std::vector<std::string_view> { "--smoke-frames", "10" },
+                { "--edit", "level.scr" }, { "--evidence-output", "evidence" },
+                { "--evidence-render-scale", "50" }, { "--evidence-msaa", "1" },
+                { "--evidence-level", "5" }, { "--evidence-screen", "3" },
+                { "--evidence-effects", "portals" }, { "--evidence-moves", "0:R" } }) {
+            std::vector<std::string_view> combined { routeFlag, "route.json" };
+            combined.insert(combined.end(), arguments.begin(), arguments.end());
+            CHECK(sokoban::parseCommandLine(combined).malformed);
+        }
+    }
+    CHECK(parse({ "--replay-route", "route.json", "--continue" }).malformed);
+    CHECK(parse({ "--replay-route", "route.json", "--level", "5" }).malformed);
+    CHECK(parse({ "--replay-route", "route.json", "--screen", "3" }).malformed);
+    CHECK(parse({ "--replay-route", "route.json", "--route-frames", "10" }).malformed);
+    CHECK(parse({ "--replay-route", "route.json", "--route-moves", "0:R" }).malformed);
+    CHECK(sokoban::commandLineUsage.find("--record-route") != std::string_view::npos);
+    CHECK(sokoban::commandLineUsage.find("--replay-route") != std::string_view::npos);
+}
+
+void testSolutionRoutes()
+{
+    TEST("solution route launch options");
+    const auto run = parse({ "--solution-route", "routes/short.json", "--solutions-directory", "solutions",
+        "--performance-session", "captures", "--save-directory", "scratch", "--serial-scene-preparation" });
+    CHECK(!run.malformed && run.solutionRoute == "routes/short.json" && run.solutionsDirectory == "solutions");
+    CHECK(!run.continueGame && run.smokeFrames == 0 && !run.parallelScenePreparationEnabled);
+    for (const auto flag : { "--solution-route", "--solutions-directory" }) {
+        CHECK(parse({ flag }).malformed);
+        CHECK(parse({ flag, "" }).malformed);
+        CHECK(parse({ flag, "--continue" }).malformed);
+    }
+    CHECK(parse({ "--solutions-directory", "solutions" }).malformed);
+    for (const auto flag : { "--continue", "--title", "--bake-tile-thumbnails", "--evidence-animate" }) {
+        CHECK(parse({ "--solution-route", "route.json", flag }).malformed);
+    }
+    for (const auto& arguments : {
+            std::vector<std::string_view> { "--record-route", "tape.json" },
+            { "--replay-route", "tape.json" }, { "--route-frames", "3" }, { "--route-moves", "0:R" },
+            { "--smoke-frames", "10" }, { "--level", "0" }, { "--screen", "0" },
+            { "--edit", "level.scr" }, { "--evidence-output", "capture" } }) {
+        std::vector<std::string_view> combined { "--solution-route", "route.json" };
+        combined.insert(combined.end(), arguments.begin(), arguments.end());
+        CHECK(sokoban::parseCommandLine(combined).malformed);
+    }
+}
+
 } // namespace
 
 int main()
@@ -478,6 +582,8 @@ int main()
     testEvidenceMoves();
     testGroundChunkControls();
     testGroundRimControls();
+    testGameplayRoutes();
+    testSolutionRoutes();
     if (failures != 0) {
         std::cerr << "CommandLineOptionsTests: " << failures
                   << " CHECK_MESSAGE(s) failed\n";

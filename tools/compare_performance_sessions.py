@@ -13,6 +13,7 @@ import html
 import json
 import math
 from pathlib import Path
+import re
 import statistics
 import sys
 from typing import Sequence
@@ -56,6 +57,13 @@ CURRENT_MEMORY = (
     "geometryArenaUsedBytes", "geometryArenaReservedBytes", "gpuDeviceLocalBytes", "gpuHostVisibleBytes",
 )
 PRIMARY_METRICS = ("application", "gpu_frame")
+ROUTE_METADATA = (
+    "route_mode", "route_id", "route_content_fingerprint",
+    "route_initial_state_fingerprint", "route_settings_fingerprint",
+    "route_timing_policy", "route_asset_policy", "route_expected_frames",
+)
+SOLUTION_ROUTE_METADATA = ("route_solutions_fingerprint", "route_solution_count")
+ROUTE_TIMING_POLICIES = {"replay": "recorded_delta_v1", "solution_replay": "solution_frames_v1"}
 METHOD = {
     "percentiles": "p50 is the exact median; p95/p99 use nearest rank ceil(p*n), from raw selected samples.",
     "repeats": "Median of per-recording statistics, with range and median absolute deviation. Each run has equal weight.",
@@ -64,7 +72,8 @@ METHOD = {
     "groups": "Scene, context, observed settings and current model-availability cohort. IDs are joined only within a recording.",
     "gpu_phases": "Executed, available samples only; execution/skip/missing coverage is separate. Inclusive phases overlap.",
     "memory": "Max sampled current usage per recording. Lifetime peaks/cumulative counters are excluded; short peaks can be missed.",
-    "limits": "Recordings lack complete content, camera/input, tuning, thermal/power and exact dirty-build fingerprints. Matching fields cannot prove identical workloads or causation.",
+    "route": "Verified replay requires matching route/content/start/settings/timestep/asset-policy provenance, exactly one verified result at frame N, matching final state and complete rendered frames 1..N. Solution replay also requires matching selected-solution fingerprint/count and proof that every solution completed. Legacy solution steps use 1/60 seconds; timed solution frames preserve authored deltas and playingDraft policy. Verification narrows recorded workload uncertainty, not timing confidence.",
+    "limits": "Ordinary captures lack verified route provenance. Verified replay narrows recorded input/content/start/settings/timestep uncertainty, but does not establish timing confidence, pixel equivalence, causation, thermal/power equivalence or an exact dirty-build fingerprint. Existing workload and measurement-coverage checks still apply.",
 }
 
 
@@ -290,6 +299,145 @@ def _compatibility(sessions: list[SessionData]) -> list[dict]:
     return issues
 
 
+def _route_result_object(pairs: list[tuple[str, object]]) -> dict:
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Duplicate route result key: {key}")
+        result[key] = value
+    return result
+
+
+def _route_constant(value: str) -> object:
+    raise ValueError(f"Invalid route result numeric constant: {value}")
+
+
+def _route_frame_count(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and 0 < value < (1 << 64)
+
+
+def _route_compatibility(sessions: list[SessionData]) -> tuple[list[dict], dict]:
+    """Validate replay proof independently of timing estimates or frame pairing."""
+    declared = [any(key.startswith("route_") for key in session.metadata)
+                or any(event.get("kind") == "route_result" for event in session.events)
+                for session in sessions]
+    if not any(declared):
+        return [], {"mode": "ordinary", "verified": False, "sessions": [],
+                    "note": "No verified replay provenance was declared; ordinary capture checks apply."}
+    issues = []
+    proofs = []
+    for session in sessions:
+        metadata = {key: session.metadata.get(key) for key in ROUTE_METADATA + SOLUTION_ROUTE_METADATA}
+        solution_replay = metadata["route_mode"] == "solution_replay"
+        proof = {"path": str(session.path), "metadata": metadata, "result": None,
+                 "captured_frames": len(session.frames), "verified": False}
+        proofs.append(proof)
+        start_issues = len(issues)
+
+        def fail(code: str, message: str) -> None:
+            issues.append(_issue(code, "error", f"{session.path.name}: {message}"))
+
+        if metadata["route_mode"] not in ROUTE_TIMING_POLICIES:
+            fail("route_mode_mismatch", "Every compared capture must declare replay or solution_replay when route provenance is present.")
+        if not solution_replay and any(metadata[key] is not None for key in SOLUTION_ROUTE_METADATA):
+            fail("route_mode_mismatch", "Selected-solution provenance requires route_mode=solution_replay.")
+        required = ROUTE_METADATA + (SOLUTION_ROUTE_METADATA if solution_replay else ())
+        missing = [key for key in required if not isinstance(metadata[key], str)
+                   or metadata[key].strip().lower() in ("", "unknown", "unavailable", "none", "null")]
+        if missing:
+            fail("route_metadata_missing", "Missing replay provenance: " + ", ".join(missing))
+        timing_policy = ROUTE_TIMING_POLICIES.get(metadata["route_mode"])
+        if timing_policy is not None and metadata["route_timing_policy"] != timing_policy:
+            fail("route_timing_policy_mismatch", f"Replay timing policy must be {timing_policy} for this route mode.")
+        expected_solutions = None
+        if solution_replay:
+            fingerprint = metadata["route_solutions_fingerprint"]
+            if not isinstance(fingerprint, str) or not re.fullmatch(r"[0-9a-f]{16}", fingerprint):
+                fail("route_metadata_invalid", "route_solutions_fingerprint must contain sixteen lower-case hex characters.")
+            solutions_text = metadata["route_solution_count"]
+            expected_solutions = int(solutions_text) if isinstance(solutions_text, str) and re.fullmatch(r"[1-9][0-9]{0,19}", solutions_text) else None
+            if not _route_frame_count(expected_solutions):
+                expected_solutions = None
+                fail("route_metadata_invalid", "route_solution_count must be a positive uint64 decimal count.")
+        expected_text = metadata["route_expected_frames"]
+        expected = int(expected_text) if isinstance(expected_text, str) and re.fullmatch(r"[1-9][0-9]{0,19}", expected_text) else None
+        if not _route_frame_count(expected):
+            expected = None
+            fail("route_metadata_invalid", "route_expected_frames must be a positive uint64 decimal count.")
+        frames_complete = expected is not None and len(session.frames) == expected and all(
+            frame["frame_id"] == index for index, frame in enumerate(session.frames, 1))
+        rendered_complete = all(
+            isinstance(frame.get("workload", {}).get("renderer_frame_id"), int)
+            and not isinstance(frame["workload"]["renderer_frame_id"], bool)
+            and frame["workload"]["renderer_frame_id"] > 0 for frame in session.frames)
+        proof["complete_frame_sequence"] = frames_complete and rendered_complete
+        if not proof["complete_frame_sequence"]:
+            fail("route_capture_incomplete", "Replay capture must contain every fully rendered application frame from 1 through route_expected_frames.")
+        results = [event for event in session.events if event.get("kind") == "route_result"]
+        if len(results) != 1:
+            fail("route_result_invalid", f"Expected exactly one route_result event; found {len(results)}.")
+        else:
+            event = results[0]
+            if not _route_frame_count(event.get("frame_id")) or event["frame_id"] != expected:
+                fail("route_result_invalid", "route_result must occur at the final expected application frame N.")
+            if event.get("truncated") is not False:
+                fail("route_result_invalid", "route_result must explicitly be untruncated.")
+            try:
+                detail = event.get("detail")
+                if not isinstance(detail, str):
+                    raise ValueError("route_result detail must be a JSON object string")
+                result = json.loads(detail, object_pairs_hook=_route_result_object,
+                                    parse_constant=_route_constant)
+                if not isinstance(result, dict):
+                    raise ValueError("route_result detail must contain an object")
+            except (ValueError, TypeError, RecursionError) as error:
+                fail("route_result_invalid", f"Invalid route_result detail: {error}")
+            else:
+                # Copy only contract fields into the report. A malformed field
+                # remains diagnostic rather than leaking nonfinite JSON values.
+                proof["result"] = {key: result.get(key) for key in (
+                    "route_id", "status", "expected_frames", "actual_frames",
+                    "expected_final_state", "actual_final_state", "reason",
+                    "expected_solutions", "completed_solutions")
+                    if isinstance(result.get(key), (str, int)) and not isinstance(result.get(key), bool)}
+                if result.get("route_id") != metadata["route_id"]:
+                    fail("route_result_invalid", "route_result route_id does not match replay metadata.")
+                if result.get("status") != "verified":
+                    fail("route_replay_unverified", "Replay did not finish with verified status.")
+                if not isinstance(result.get("reason"), str):
+                    fail("route_result_invalid", "route_result reason must be text.")
+                if not (_route_frame_count(result.get("expected_frames"))
+                        and _route_frame_count(result.get("actual_frames"))
+                        and expected == result["expected_frames"] == result["actual_frames"]):
+                    fail("route_result_invalid", "Replay expected/actual frame counts must match route_expected_frames.")
+                if solution_replay and not (
+                        _route_frame_count(result.get("expected_solutions"))
+                        and _route_frame_count(result.get("completed_solutions"))
+                        and expected_solutions == result["expected_solutions"] == result["completed_solutions"]):
+                    fail("route_solutions_incomplete", "Expected/completed solution counts must match route_solution_count.")
+                if not solution_replay and any(key in result for key in ("expected_solutions", "completed_solutions")):
+                    fail("route_mode_mismatch", "Solution completion proof requires route_mode=solution_replay.")
+                hashes = [result.get(key) for key in ("expected_final_state", "actual_final_state")]
+                valid_hashes = all(isinstance(value, str) and re.fullmatch(r"[0-9a-fA-F]+", value) for value in hashes)
+                if not valid_hashes or hashes[0].lower() != hashes[1].lower():
+                    fail("route_final_state_mismatch", "Replay final state fingerprints are missing, invalid or different.")
+        proof["verified"] = len(issues) == start_issues
+    compared_fields = ROUTE_METADATA + (SOLUTION_ROUTE_METADATA if any(
+        session.metadata.get("route_mode") == "solution_replay" for session in sessions) else ())
+    for key in compared_fields:
+        values = [session.metadata.get(key) for session in sessions]
+        if len(set(values)) > 1:
+            issues.append(_issue("route_metadata_mismatch", "error", f"Replay provenance differs: {key}."))
+    final_states = {value.lower() for proof in proofs if proof["result"] is not None
+                    and isinstance(value := proof["result"].get("expected_final_state"), str)}
+    if len(final_states) > 1:
+        issues.append(_issue("route_final_state_mismatch", "error", "Expected replay final state fingerprints differ between captures."))
+    verified = not issues
+    return issues, {"mode": "verified_replay" if verified else "unverified_replay",
+                    "replay_mode": sessions[0].metadata.get("route_mode") if verified else None,
+                    "verified": verified, "sessions": proofs, "note": METHOD["route"]}
+
+
 def compare_sessions(before: Sequence[SessionData | Path | str], after: Sequence[SessionData | Path | str],
                      options: ComparisonOptions | None = None) -> dict:
     options = options or ComparisonOptions()
@@ -307,6 +455,8 @@ def compare_sessions(before: Sequence[SessionData | Path | str], after: Sequence
         if len({session.path.resolve() for session in side}) != len(side):
             raise ValueError("A recording cannot be repeated within one side; use independent captures.")
     issues = _compatibility(first + second)
+    route_issues, route_provenance = _route_compatibility(first + second)
+    issues.extend(route_issues)
     if {session.path.resolve() for session in first} & {session.path.resolve() for session in second}:
         issues.append(_issue("same_recording", "warning", "The same recording occurs on both sides; this is a sanity comparison, not independent evidence."))
     if len(first) < 2 or len(second) < 2:
@@ -376,6 +526,7 @@ def compare_sessions(before: Sequence[SessionData | Path | str], after: Sequence
     return {"schema": "sokoban.performance.comparison", "schema_version": 1,
             "overall": {"verdict": verdict, "note": "Verdict considers application and GPU frame costs in every selected matching cohort; no pooled session average is used."},
             "options": asdict(options), "method": METHOD, "issues": issues,
+            "route_provenance": route_provenance,
             "metadata_changes": {key: {"before": list(dict.fromkeys(run.metadata.get(key) for run in first)),
                                        "after": list(dict.fromkeys(run.metadata.get(key) for run in second))}
                                  for key in sorted(set().union(*(run.metadata.keys() for run in first + second)))
@@ -399,6 +550,24 @@ def render_markdown(comparison: dict) -> str:
             build = run["metadata"].get("build_configuration", "unknown")
             revision = run["metadata"].get("source_revision_at_configure", "unknown")
             lines.append(f"| {side} | {_md(run['path'])} | {_md(build)} / {_md(revision)} | {run['recorded_frames']} / {run['selected_frames']} | {run['selected_span_seconds']:.3f} |")
+    provenance = comparison["route_provenance"]
+    lines.extend(["", "## Replay provenance", "", _md(provenance["mode"]).replace("_", " "), "", provenance["note"]])
+    if provenance["sessions"]:
+        lines.extend(["", "| Recording | Mode / route ID | Outcome | Captured / expected / actual frames | Completed / expected solutions | Proof |",
+                      "|---|---|---|---:|---:|---|"])
+        for proof in provenance["sessions"]:
+            result = proof["result"] or {}
+            lines.append(f"| {_md(proof['path'])} | {_md(proof['metadata'].get('route_mode'))} / {_md(proof['metadata'].get('route_id'))} | {_md(result.get('status', 'missing'))} | {proof['captured_frames']} / {_md(proof['metadata'].get('route_expected_frames'))} / {_md(result.get('actual_frames', 'missing'))} | {_md(result.get('completed_solutions', '-'))} / {_md(proof['metadata'].get('route_solution_count') or '-')} | {'verified' if proof['verified'] else 'unverified'} |")
+        lines.extend(["", "| Recording | Content / initial state / settings / selected-solutions fingerprints | Timing / asset policy | Expected / actual final state |",
+                      "|---|---|---|---|"])
+        for proof in provenance["sessions"]:
+            metadata = proof["metadata"]
+            result = proof["result"] or {}
+            fingerprints = " / ".join(str(metadata.get(key, "missing")) for key in (
+                "route_content_fingerprint", "route_initial_state_fingerprint", "route_settings_fingerprint"))
+            if metadata.get("route_mode") == "solution_replay":
+                fingerprints += " / " + str(metadata.get("route_solutions_fingerprint", "missing"))
+            lines.append(f"| {_md(proof['path'])} | {_md(fingerprints)} | {_md(metadata.get('route_timing_policy'))} / {_md(metadata.get('route_asset_policy'))} | {_md(result.get('expected_final_state', 'missing'))} / {_md(result.get('actual_final_state', 'missing'))} |")
     lines.extend(["", "## Checks and limitations", ""])
     for issue in comparison["issues"]:
         lines.append(f"- **{issue['severity']} / {_md(issue['code'])}:** {_md(issue['message'])}")

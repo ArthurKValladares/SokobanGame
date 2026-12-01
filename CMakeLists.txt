@@ -631,6 +631,8 @@ add_library(sokoban_core STATIC
     src/engine/EffectLights.cpp
     src/engine/PerformanceAnalysis.cpp
     src/engine/PerformanceSessionRecorder.cpp
+    src/engine/GameplayRoute.cpp
+    src/engine/SolutionRoute.cpp
     src/engine/TurretParticleEffect.cpp
     src/engine/PresentationSettings.cpp
     src/engine/PlayerProfile.cpp
@@ -887,6 +889,8 @@ set(SOKOBAN_APPLICATION_SOURCES
     src/engine/Application.cpp
     src/engine/ApplicationEvidence.cpp
     src/engine/ApplicationPerformance.cpp
+    src/engine/ApplicationRoute.cpp
+    src/engine/ApplicationSolutionRoute.cpp
 )
 if(SOKOBAN_ENABLE_DEVELOPER_TOOLS)
     list(APPEND SOKOBAN_APPLICATION_SOURCES
@@ -897,6 +901,7 @@ if(SOKOBAN_ENABLE_DEVELOPER_TOOLS)
         "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/AssetManifestDebugUi.cpp>"
         "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/LogDebugUi.cpp>"
         "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/ProfilerDebugUi.cpp>"
+        "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/SolutionRouteDebugUi.cpp>"
         "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/TuningDebugUi.cpp>"
     )
 endif()
@@ -994,6 +999,7 @@ target_link_libraries(sokoban PRIVATE
     sokoban_core
     sokoban_ui
     sokoban_render_vulkan
+    sokoban_json
 )
 
 # Provenance for locally recorded gameplay. These values describe configure
@@ -1697,6 +1703,15 @@ if(SOKOBAN_BUILD_TESTS)
     sokoban_add_test(NAME performance_session
         LIBS sokoban_core sokoban_json
         SOURCES tests/PerformanceSessionRecorderTests.cpp
+    )
+    sokoban_add_test(NAME gameplay_route
+        LIBS sokoban_core sokoban_json
+        SOURCES tests/GameplayRouteTests.cpp
+    )
+    sokoban_add_test(NAME solution_route
+        LIBS sokoban_core sokoban_json
+        SOURCES tests/SolutionRouteTests.cpp
+        DEFINITIONS SOKOBAN_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
     )
     sokoban_add_test(NAME scene_preparation_allocations
         STANDALONE TARGET sokoban_scene_preparation_allocation_tests

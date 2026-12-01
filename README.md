@@ -472,6 +472,41 @@ CLI destination, recordings go under `profiling/sessions` in the save directory.
 See [performance session recording](docs/performance-sessions.md) for the schema,
 timing definitions, integrity indicators and agent workflow.
 
+For repeatable gameplay measurements, open **Session → Performance Routes...**
+in a developer build. Create a named route, select whole levels or individual
+puzzle screens with available solutions, order them, and save. **Run saved
+route** closes the current editor session and plays every selected solution in
+an isolated profiling session. Save or discard unsaved editor documents first.
+Definitions live in `profiling/routes`; agents can run one on each build:
+
+```powershell
+.\out\dev-fast\RelWithDebInfo\sokoban.exe --solution-route profiling\routes\campaign.json --performance-session out\route-before
+# Rebuild the candidate, then run the same definition and solution files.
+.\out\dev-fast\RelWithDebInfo\sokoban.exe --solution-route profiling\routes\campaign.json --performance-session out\route-after
+```
+
+Playback verifies each rendered frame against preflight and requires all chosen
+puzzles to finish. Missing or stale solutions fail the run. See
+[solution routes](docs/performance-sessions.md#solution-performance-routes)
+for timing policies, settings, save isolation and comparison proof.
+
+For a custom workload involving overworld travel or manual play, raw input
+recording remains available:
+
+```powershell
+.\out\dev-fast\RelWithDebInfo\sokoban.exe --record-route out\routes\walk.route.json --save-directory out\route-record-state
+.\out\dev-fast\RelWithDebInfo\sokoban.exe --replay-route out\routes\walk.route.json --performance-session out\route-before
+# Rebuild the candidate, then replay the same file into a separate output root.
+.\out\dev-fast\RelWithDebInfo\sokoban.exe --replay-route out\routes\walk.route.json --performance-session out\route-after
+```
+
+F10 or window close finishes recording; replay exits at its final verified
+frame. Recording uses and updates its selected save normally; replay restores
+the route's profile into new scratch saves. The example records into disposable
+save data. Routes preserve recorded simulation deltas and check state on every
+frame. See [gameplay routes](docs/performance-sessions.md#recording-and-replaying-gameplay-routes)
+for bounded/scripted captures, supported controls, content identity and limits.
+
 Compare two recorded sessions without launching the game:
 
 ```powershell

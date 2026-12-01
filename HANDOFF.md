@@ -35,6 +35,15 @@ remains release-signoff work in
 
 ## Current validation and limitations
 
+- Solution performance routes, 2026-12-01: native MSVC Debug and optimized
+  developer builds pass focused route, solution, editor, CLI and recorder
+  checks. All 30 current solutions compile into 17504 rendered gameplay frames
+  and independently replay with matching mechanical proofs. RTX 4060 Laptop
+  runs of a mixed legacy/timed selection each verified 372 CPU/GPU frames and
+  both completed solutions; the comparison loader accepts their matching
+  provenance. The actual debug-menu create/select/save/run workflow also
+  completed an isolated capture. Player-mode source compilation passed; no
+  player-mode link/runtime check was performed.
 - Offline performance-session comparison uses
   `tools/compare_performance_sessions.py` (Python standard library). It joins GPU
   samples by original frame identity inside each recording, matches scene/settings
@@ -698,6 +707,70 @@ For shipping artifacts and human GPU acceptance, follow
 [`packaging/ReleaseValidation.md`](packaging/ReleaseValidation.md). A package is
 acceptable only after the bounded package gate succeeds from a fresh extraction
 and the required real-device checks are recorded.
+
+## Gameplay route contracts
+
+- Solution-based routes are the primary selection workflow: **Session →
+  Performance Routes...** edits named, ordered level/screen selections in
+  `profiling/routes`. `--solution-route <file>` runs a definition headlessly
+  with respect to input (the real game still renders). A missing, stale or
+  failing solution rejects the whole plan. Discovery never reconciles or
+  rewrites `solutions/`.
+- `SolutionRoute` preflight compiles production GameplayLoop inputs, deltas,
+  robot-admission policy and complete mechanical/in-flight state fingerprints.
+  Legacy format 2 advances at 1/60 s around settled inputs; format 3 preserves
+  authored deltas and draft/campaign win semantics. The versioned policy is
+  `solution_frames_v1`. Every puzzle begins at its authored state; setup and
+  direct jumps between puzzles are outside measured frame work.
+- Each solution route run reserves fresh scratch saves, suppresses ordinary
+  campaign advancement/solution recording, and completes all selected puzzles
+  before producing verified proof. UI launches destroy the editor's Application
+  before constructing the isolated benchmark, and carry current user settings;
+  CLI launches use default settings. Playback deltas are final simulation time,
+  so simulation speed is fixed to 1. Unsaved editor work blocks UI launch.
+- Solution proof declares `route_mode=solution_replay`, exact selected solution
+  bytes, expected frames and solution count. `route_result` additionally proves
+  expected/completed solutions and an ordered aggregate of final state hashes.
+  Comparison requires the same verified workload and preserves its hardware,
+  settings, streaming-cohort, sample and variability checks.
+- `--record-route` records the selected campaign save after reloading a normalized
+  checkpoint boundary; ordinary progress persistence remains active. Replay
+  restores the embedded current-format profile in a newly reserved `replay-*`
+  save directory. A replay `--save-directory` names the scratch parent, never a
+  normal save to resume or replace. See [route usage](docs/performance-sessions.md#recording-and-replaying-gameplay-routes).
+- Route version 1 preserves all fourteen gameplay pressed/held flags and three
+  held view flags. It records sanitized wall-clock deltas before simulation-speed
+  scaling, including zero, and reuses that exact float stream during replay.
+  It does not substitute a fixed 1/60-second step. Keep the timing-policy label
+  `recorded_delta_v1` coupled to these semantics.
+- The route origin resets presentation and particle/audio RNG state, resolves
+  hero skeleton readiness and preserves starting progress/settings. Per-frame
+  checks cover logical/projected world state, actions and selected presentation
+  state. Divergence, early replay exit, changed settings/window dimensions or
+  failed rendering must fail the run and leave an incomplete metrics capture.
+- Recordings stop with F10/window close, `--route-frames`, or the 216000-frame
+  ceiling. Valid files contain at least one frame. `--route-moves` uses the
+  evidence move syntax with zero-based route frames and requires a bounded
+  recording. Pointer/menu/editor/tuning interaction is unsupported; lectern page
+  buttons must fail explicitly rather than disappear from the input stream.
+  Route mode hides developer UI and suspends source/shader watching.
+- `GameplayRoute` validates strict schema/profile data, bit masks, durations,
+  count and payload fingerprints. Limits are 216000 frames, 16 MiB of initial
+  profile text and 64 MiB per file. Publish a complete route without replacing
+  an existing path; the current writer uses durable sibling staging followed by
+  atomic no-overwrite hard-link publication, requiring filesystem hard links.
+- Content identity hashes sorted relative names and actual bytes of staged
+  level `.scr`/`.json` files, the manifest and animation catalog. Shader/model/
+  texture payloads remain outside that identity so their optimization can reuse
+  routes. Verification is not pixel-equivalence evidence. Asynchronous streaming
+  remains active (`normal_streaming_v1`); residency and cache state need separate
+  analysis.
+- Replay captures declare route identity/start/settings/content/timing/asset
+  provenance and one final `route_result` event. The comparison tool requires
+  matching verified proof and complete rendered frames 1..N before attributing
+  that provenance; hardware, sample, workload and variability checks still apply.
+  Route hashing/verification is capture overhead excluded from application CPU
+  costs, but remains in frame intervals and can perturb submission and waits.
 
 ## Persistence and authoring contracts
 

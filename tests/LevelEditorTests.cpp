@@ -1298,8 +1298,10 @@ void testOpeningScreensPreservesIndependentDraftsAndUndoHistory()
     CHECK(editor.saveDocument(second));
 
     CHECK(editor.openDocument(first));
+    CHECK(!editor.hasUnsavedDocuments());
     editor.setCell({ 2, 2, 1 }, TileType::Wall);
     CHECK(editor.dirty());
+    CHECK(editor.hasUnsavedDocuments());
     CHECK(editor.hasInProgressDraft(first));
 
     CHECK(editor.openDocument(second));
@@ -1307,6 +1309,8 @@ void testOpeningScreensPreservesIndependentDraftsAndUndoHistory()
     CHECK(editor.documentLayers()[1][2][2] ==
         tileTypeToChar(TileType::Air));
     CHECK(editor.hasInProgressDraft(first));
+    CHECK(!editor.dirty());
+    CHECK(editor.hasUnsavedDocuments());
     editor.setCell({ 3, 3, 1 }, TileType::Decorative);
     CHECK(editor.hasInProgressDraft(second));
 
@@ -1324,6 +1328,7 @@ void testOpeningScreensPreservesIndependentDraftsAndUndoHistory()
         tileTypeToChar(TileType::Decorative));
     CHECK(editor.saveDocument(second));
     CHECK(!editor.hasInProgressDraft(second));
+    CHECK(!editor.hasUnsavedDocuments());
 }
 
 void testUndoAfterSaveKeepsTheRevertedBoardAsADraft()

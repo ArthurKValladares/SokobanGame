@@ -368,6 +368,7 @@ public:
     [[nodiscard]] bool layerLocked() const;
     [[nodiscard]] bool showOverworldNeighbors() const;
     [[nodiscard]] bool dirty() const;
+    [[nodiscard]] bool hasUnsavedDocuments() const;
     [[nodiscard]] bool hasInProgressDraft(
         const std::filesystem::path& path) const;
     [[nodiscard]] const std::vector<std::string>& documentRows() const;

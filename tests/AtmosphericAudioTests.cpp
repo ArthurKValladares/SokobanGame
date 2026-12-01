@@ -164,7 +164,7 @@ void testStartupAudioUsesUnicodePaths()
     log::reset();
 }
 
-void writePlaybackFixture(const std::filesystem::path& path)
+void writePlaybackFixture(const std::filesystem::path& path, std::int16_t amplitude = 2048)
 {
     // A quarter second of quiet, nonzero PCM lets offline rendering verify
     // playback and scheduling without a device, wall-clock sleeps or assets.
@@ -186,7 +186,7 @@ void writePlaybackFixture(const std::filesystem::path& path)
     put32(24, 48000); put32(28, 96000); put16(32, 2); put16(34, 16);
     putText(36, "data"); put32(40, sampleCount * 2);
     for (std::uint32_t index = 0; index < sampleCount; ++index) {
-        const auto sample = static_cast<std::int16_t>(index % 48 < 24 ? 2048 : -2048);
+        const auto sample = static_cast<std::int16_t>(index % 48 < 24 ? amplitude : -amplitude);
         put16(44 + index * 2, static_cast<std::uint16_t>(sample));
     }
     std::ofstream file(path, std::ios::binary);
@@ -196,7 +196,8 @@ void writePlaybackFixture(const std::filesystem::path& path)
 }
 
 AssetManifest playbackManifest(
-    bool includeFootsteps = true, std::string_view musicEntries = {})
+    bool includeFootsteps = true, std::string_view musicEntries = {},
+    std::string_view pulseFiles = R"("tone.wav")")
 {
     const std::string footsteps = includeFootsteps
         ? R"({"name":"footsteps","files":["tone.wav"],"volume":0.4},)" : "";
@@ -211,7 +212,7 @@ AssetManifest playbackManifest(
           {"name":"Death","path":"hero.glb","role":"player-death"},
           {"name":"DeadIdle","path":"hero.glb","role":"player-dead-idle"}],
         "tiles":[],"sounds":[)" + footsteps + R"(
-        {"name":"pulse","files":["tone.wav"],"volume":0.8},
+        {"name":"pulse","files":[)" + std::string(pulseFiles) + R"(],"volume":0.8},
         {"name":"stone-drag","files":["tone.wav"]},
         {"name":"minecart-travel","files":["tone.wav"]},
         {"name":"elevator-moving","files":["tone.wav"]},
@@ -234,6 +235,30 @@ float sampleEnergy(const std::vector<float>& samples)
         energy += sample * sample;
     }
     return energy;
+}
+
+void testSeededVariationSelectionIsRepeatable()
+{
+    TEST("seededVariationSelectionIsRepeatable");
+    const ScopedTestDirectory temp("sokoban-audio-seed");
+    writePlaybackFixture(temp.path() / "tone.wav", 2048);
+    writePlaybackFixture(temp.path() / "tone2.wav", 1024);
+    writePlaybackFixture(temp.path() / "tone3.wav", 512);
+    const auto manifest = playbackManifest(true, {},
+        R"("tone.wav","tone2.wav","tone3.wav")");
+    AudioSystem first(temp.path(), manifest, audioTest::NoDevice {});
+    AudioSystem same(temp.path(), manifest, audioTest::NoDevice {});
+    AudioSystem different(temp.path(), manifest, audioTest::NoDevice {});
+    first.setRandomSeed(1);
+    same.setRandomSeed(1);
+    different.setRandomSeed(2);
+    first.playOneShot("pulse");
+    same.playOneShot("pulse");
+    different.playOneShot("pulse");
+    const auto samples = first.renderFramesForTest(1024);
+    CHECK(sampleEnergy(samples) > 0.0f);
+    CHECK(samples == same.renderFramesForTest(1024));
+    CHECK(samples != different.renderFramesForTest(1024));
 }
 
 void testOneShotOverlapCapAndReuse()
@@ -549,6 +574,7 @@ int main()
         testCoveredSourcesAndPortals();
         testListenerUsesAnimatedControlledHero();
         testStartupAudioUsesUnicodePaths();
+        testSeededVariationSelectionIsRepeatable();
         testOneShotOverlapCapAndReuse();
         testDelayedReservationsAndLiveVolumes();
         testFootstepPoolAndSuspendedMovement();

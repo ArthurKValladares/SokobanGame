@@ -4616,6 +4616,13 @@ bool LevelEditor::dirty() const
     return documentDirty(document_);
 }
 
+bool LevelEditor::hasUnsavedDocuments() const
+{
+    return dirty() || std::ranges::any_of(drafts_, [this](const auto& draft) {
+        return documentDirty(draft.second.document);
+    });
+}
+
 bool LevelEditor::hasInProgressDraft(
     const std::filesystem::path& path) const
 {

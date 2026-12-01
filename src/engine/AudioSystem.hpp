@@ -168,6 +168,8 @@ public:
     // after AssetManifest::adoptLiveFields).
     void applyManifestVolumes();
     [[nodiscard]] bool available() const;
+    // Seed variation selection before a fresh route issues playback requests.
+    void setRandomSeed(uint32_t seed);
 
 private:
     struct EngineHandle;

@@ -94,12 +94,41 @@ void Application::servicePerformanceSession(uint64_t nextFrameId)
         { "requested_vsync", video.vsync ? "true" : "false" },
         { "frame_rate_limit", std::to_string(video.frameRateLimit) },
         { "analysis_budget_source", video.frameRateLimit > 0 ? "frame_rate_limit" : "60_hz_reference" },
-        { "simulation", evidenceOutputDirectory_.empty() ? "ordinary_wall_clock"
+        { "simulation", solutionRoutePlan_ ? "solution_frames_v1" : routeReplay_ ? "route_recorded_delta_v1" : evidenceOutputDirectory_.empty() ? "ordinary_wall_clock"
             : evidenceAnimate_ ? "evidence_fixed_60_hz" : "evidence_frozen" },
         { "memory_sampling", "at most 4 Hz; frame_id identifies the sampling boundary" },
         { "cpu_instrumentation_at_start", CpuProfiler::instance().enabled() ? "enabled" : "disabled" },
         { "cpu_capture_paused_at_start", CpuProfiler::instance().paused() ? "true" : "false" },
     };
+    if (routeReplay_) {
+        metadata.fields.insert(metadata.fields.end(), {
+            { "route_mode", "replay" },
+            { "route_id", routeIdentity_ },
+            { "route_content_fingerprint", routeReplay_->contentFingerprint },
+            { "route_initial_state_fingerprint", routeReplay_->initialStateFingerprint },
+            { "route_settings_fingerprint", routeReplay_->settingsFingerprint },
+            { "route_timing_policy", "recorded_delta_v1" },
+            { "route_expected_frames", std::to_string(routeReplay_->frames.size()) },
+            { "route_asset_policy", "normal_streaming_v1" },
+        });
+    } else if (solutionRoutePlan_) {
+        metadata.fields.insert(metadata.fields.end(), {
+            { "route_mode", "solution_replay" },
+            { "route_id", routeIdentity_ },
+            { "route_content_fingerprint", solutionRoutePlan_->contentFingerprint },
+            { "route_initial_state_fingerprint", routeActualState_ },
+            { "route_settings_fingerprint", gameplayRouteTextFingerprint(
+                playerProfile_.settingsOnly().serializeForSave(ProfileSections::SettingsOnly)) },
+            { "route_timing_policy", std::string(solutionRoutePlaybackPolicy) },
+            { "route_expected_frames", std::to_string(solutionRoutePlan_->frameCount) },
+            { "route_asset_policy", "normal_streaming_v1" },
+            { "route_solutions_fingerprint", solutionRoutePlan_->solutionsFingerprint },
+            { "route_solution_count", std::to_string(solutionRoutePlan_->segments.size()) },
+            { "route_name", solutionRoutePlan_->route.name },
+            { "route_definition", std::filesystem::absolute(solutionRoutePath_).string() },
+            { "route_settings_source", solutionRouteUsesEditorSettings_ ? "editor_snapshot" : "defaults" },
+        });
+    }
     std::ostringstream commandLine;
     commandLine.imbue(std::locale::classic());
     for (const auto& argument : sessionLaunchArguments_) {
@@ -107,6 +136,7 @@ void Application::servicePerformanceSession(uint64_t nextFrameId)
         commandLine << std::quoted(argument);
     }
     metadata.fields.emplace_back("launch_arguments", commandLine.str());
+    metadata.fields.emplace_back("launch_arguments_scope", "original_process");
     std::string error;
     if (!performanceSession_.start(performanceSessionRoot_, metadata, &error)) {
         performanceSessionMessage_ = "Session capture could not start: " + error;
