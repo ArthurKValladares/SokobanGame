@@ -45,6 +45,9 @@ public:
         bool ambientMotesEnabled = false;
         // And for the wind in the grass and WindConfig.hpp.
         bool windEnabled = false;
+        // And for the light the glowing things throw and
+        // EffectLightConfig.hpp.
+        bool effectLightsEnabled = false;
         bool shadowsEnabled = false;
         float shadowOpacity = 0.0f;
         float shadowBias = 0.0f;

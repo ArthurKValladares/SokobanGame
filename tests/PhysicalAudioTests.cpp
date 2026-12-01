@@ -288,7 +288,7 @@ void testLandingMaterialWeightAndSharedDustTiming()
         std::pair { TileType::Ice, GameplaySound::IceImpact },
     };
     GameplayPresentation presentation;
-    for (const auto [type, sound] : cases) {
+    for (const auto& [type, sound] : cases) {
         const auto action = droppingObject(type);
         const auto cues = sounds(level, action);
         const auto dust = presentation.buildActionFeedbackCues(level, action);

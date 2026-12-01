@@ -7,6 +7,7 @@
 #include "engine/ContentPipeline.hpp"
 #include "engine/DebugUi.hpp"
 #include "engine/DevSession.hpp"
+#include "engine/EffectLights.hpp"
 #include "engine/LevelProjectStore.hpp"
 #include "engine/SolutionStore.hpp"
 #include <imgui.h>
@@ -3958,6 +3959,7 @@ RenderFrameData Application::buildMakerPlaytestFrame(FrameArena& arena)
     presentFootfalls(frame, level, session, presentation, board.particles, arena);
     board.particles.appendRenderData(frame);
     board.turretFlames.appendRenderData(frame, turretParticleEffects_);
+    appendEffectLights(frame, presentationSettings_);
     return frame;
 }
 
@@ -4201,6 +4203,8 @@ void Application::finishGameplayFrame(RenderFrameData& frame, const RenderedOver
         renderFrameArenas_[renderFrameArenaIndex_]);
     particleSystem_.appendRenderData(frame);
     turretFlames_.appendRenderData(frame, turretParticleEffects_);
+    // Once everything that glows is in the frame, the flames last.
+    appendEffectLights(frame, presentationSettings_);
     frame.levelTransitionAmount = levelTransition_.amount();
     if (evidenceWaterEnabled_) {
         appendEvidenceWaterFixture(frame);

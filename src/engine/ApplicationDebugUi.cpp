@@ -638,6 +638,10 @@ if (ImGui::CollapsingHeader("Lighting")) {
     ImGui::TextDisabled(
         "Gusts that sway the grass and moss of the tile decorations.\n"
         "Strength and gusts: Tuning > Wind.");
+    ImGui::Checkbox("Effect Lights", &lighting.effectLightsEnabled);
+    ImGui::TextDisabled(
+        "Flames, portals and energy gates light what stands near them.\n"
+        "Brightness, reach and how many: Tuning > Effect lights.");
 
     ImGui::Checkbox("Shadows", &lighting.shadowsEnabled);
     ImGui::BeginDisabled(!lighting.shadowsEnabled);

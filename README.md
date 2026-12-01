@@ -69,6 +69,9 @@ pipeline, and a headless editor model exposed through ImGui developer tools.
   facing it.
 - Colored point lights attachable to mesh decorations, with per-light local
   offset, intensity, range, and omnidirectional shadows that add to the sun.
+- Lights that light: a turret's flame, a portal and a closed energy gate
+  each light the ground, the walls, the heroes and the air near them in
+  their own colour.
 
 ## Cleric
 
@@ -966,9 +969,11 @@ during gameplay and do not alter level bounds, rules, support, or camera fit.
 An optional `light` object attaches a point light in the decoration's local
 space, so its offset follows the mesh's scale and XYZ rotation. Up to eight
 visible point lights are active in one rendered view; each has independent
-color, intensity, range, shadow bias, and shadow opacity. Point-light shadow
-bias is measured in world units and is automatically increased at grazing
-surface angles to suppress shadow acne without erasing distant shadows.
+color, intensity, range, shadow bias, and shadow opacity. The lights of
+flames, portals and gates take what the decorations leave of the eight and
+cast no shadows. Point-light shadow bias is measured in world units and is
+automatically increased at grazing surface angles to suppress shadow acne
+without erasing distant shadows.
 
 ## Level Editor
 

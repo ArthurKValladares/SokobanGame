@@ -1,6 +1,7 @@
 #include "engine/PresentationSettings.hpp"
 
 #include "engine/AmbientMotesConfig.hpp"
+#include "engine/EffectLightConfig.hpp"
 #include "engine/AssetManifest.hpp"
 #include "engine/render/CloudLightConfig.hpp"
 #include "engine/render/GroundSeamConfig.hpp"
@@ -51,6 +52,7 @@ PresentationSettings::PresentationSettings()
           .cloudLightEnabled = config::cloudLightEnabled,
           .ambientMotesEnabled = config::ambientMotesEnabled,
           .windEnabled = config::windEnabled,
+          .effectLightsEnabled = config::effectLightsEnabled,
           .shadowsEnabled = config::shadowsEnabled,
           .shadowOpacity = config::shadowOpacity,
           .shadowBias = config::shadowBias,

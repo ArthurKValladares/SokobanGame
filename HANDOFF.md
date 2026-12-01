@@ -252,6 +252,31 @@ remains release-signoff work in
   with MSVC, and not seen at speed. A hero carrying another unit was not
   looked at: by the contract it turns under what it carries, which stays
   as the rules have it.
+- Lights that light, 2026-11-30: built as `ci-debug` on Ubuntu 24.04 with
+  GCC 13 on top of `e3da2e0e` and run on lavapipe. All 153 tests passed,
+  and Clang 18 took the eight sources that changed or include what did
+  with the `ci-sanitize` warnings. `effect_lights` covers where each
+  kind's light stands and its colour, brightness and reach; a jet that
+  grows, fades, flickers, passes through a portal or is long enough for
+  two lights, and that one becomes two without a jump; a gate half
+  closed, open or an enemy's, and a row of cells sharing a light; that
+  the frame's own lights stay, the order in which the kinds keep theirs
+  and that the choice follows neither a flame's flicker nor chance; and
+  the fade at the edge of the view. `--require-validation` runs at four
+  samples reported no error on a board made for it and not kept (a turret
+  firing along a row into a wall, two portals, a row of three gate
+  cells), on level 5 as it opens (a gate), on `level5/screen4` (a jet
+  through a pair of portals onto an ice block) and on `level3/screen4`,
+  whose turrets have nothing to fire at. The board was captured with the
+  switch on and off: the ground along the flame gains warm light, the
+  ground at each doorway violet and the ground around the gates teal.
+  Those frames, at 1280 by 720 and drawn in software, are all that was
+  looked at, so each kind's brightness and reach is a first guess, and
+  the flicker was not seen in motion. Not built with MSVC and not run on
+  a hardware GPU: what up to eight more unshadowed lights cost there is
+  not measured. `tests/PhysicalAudioTests.cpp` at `e3da2e0e` did not
+  build under GCC (`-Werror=range-loop-construct`); it takes its pairs by
+  reference now.
 - Heroes pushing heroes, 2026-11-27: built as `headless-tests` on Ubuntu
   24.04 with GCC 13, on top of the uncommitted action feedback work, with
   `-DSDL_X11=OFF -DSDL_UNIX_CONSOLE_BUILD=ON` because that machine lacked
@@ -1799,6 +1824,51 @@ and no access to source or staged content.
   streams in rather than drawing it with the fallback, as a white square. So
   on a level that loads that texture for nothing else the motes appear a few
   frames after the level does.
+- The things that glow light what stands near them. `appendEffectLights`
+  in `EffectLights.cpp` gives a frame a point light for each stretch of a
+  turret's flame, each portal and each closed energy gate, after the lights
+  the level's decorations brought, which keep their places. It asks nothing
+  of the code that draws them: it finds a flame in `frame.flameVolumes`, a
+  portal by the one `PortalEnergy` face of its doorway, whose normal points
+  out of the portal's cell, and a gate by the first tile of its run of
+  `GateEnergy` or `EnemyGateEnergy` tiles, the shell, whose alpha over
+  `gateEnergyShellAlpha` is how far the gate has closed. Change how one of
+  those is drawn and `effect_lights`, which fills its frames with
+  `appendGateEffect` and `appendPortalVisual`, says whether the light still
+  finds it. A new glowing thing lights when it is added there. It has to
+  run after everything that glows is in the frame, and the flames come
+  last: `Application::finishGameplayFrame` and the Maker's playtest frame
+  call it after `turretFlames.appendRenderData`, and
+  `RenderFrameBuilder::buildEditor` after the frame is built. The Lighting
+  panel's **Effect Lights** switch gates it, and `EffectLightConfig.hpp`
+  has each kind's brightness and reach and `effectLightsLimit`.
+- An effect light casts no shadow, and that is on purpose: a point light
+  that does takes the whole frame's ground off its chunks
+  (`prepareGroundChunkDraws`) and renders a cube of shadow maps. So the
+  light of a flame passes through a wall beside it. A frame has
+  `pointLightCapacity`, eight, and the glowing things take what the
+  decorations left of them, or fewer if `effectLightsLimit` is lowered:
+  every lit fragment and every step through a medium tests each light, so
+  that is the number to lower should they cost too much. With more glowing
+  things than room, flames keep their lights first, then portals, then
+  gates, the brightest of a kind first and then by place, so that a view at
+  rest always chooses the same ones. Brightest means while burning
+  steadily: a flame's flicker is kept out of the choice, or two fires would
+  trade a light many times a second. Gate cells that touch and share a
+  colour share one light. A jet of fire longer than three and a half tiles
+  has two, the second of which comes after every other thing's first, and
+  over half a tile either side of that length the one becomes two by
+  degrees, so a jet that grows or is cut short has no length at which its
+  light jumps. A light fades as its place leaves `framedBoardArea` and is
+  dark its own range outside it, so one that leaves the view does not go
+  out at once. Nothing is kept between frames, though, so when there are
+  more glowing things in and around the view than lights for them, the one
+  that takes a freed slot arrives at its full strength. The shipped screen
+  that could ask for the most is `level3/screen4`: a turret's jet burns
+  while something stands in its line, and its four turrets would take all
+  eight were each firing a long one. The evidence point lights
+  (`appendEvidencePointLights`) run after it and replace every light in
+  the frame.
 - On painted ground the board's grid is drawn as the joints between
   flagstones instead of as lines: one stone to a cell, and between two of
   them a narrow crevice in the ground's own colour that wanders, chips at

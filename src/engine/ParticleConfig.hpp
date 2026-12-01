@@ -37,6 +37,8 @@ inline constexpr Vec4 witchSwapSmokeColor { 0.72f, 0.18f, 0.94f, 0.78f };
 // giving the barrier a readable silhouette instead of a lattice of dots.
 inline constexpr std::string_view gateParticleTextureName = "ParticleGlow";
 inline constexpr float gateEnergyShellAlpha = 0.30f;
+// An enemy gate's shell is nearly opaque.
+inline constexpr float enemyGateEnergyShellAlpha = 0.86f;
 inline constexpr float gateEnergyCoreAlpha = 0.12f;
 inline constexpr float gateEnergyEdgeAlpha = 0.88f;
 // A closed gate is a solid block, so its shell and rails fill the whole

@@ -67,7 +67,9 @@ inline void appendGateEffect(
         { 1.0f - shellInset * 2.0f, 1.0f - shellInset * 2.0f },
         z + shellInset,
         1.0f - shellInset * 2.0f,
-        gate.enemyGate ? 0.86f : config::gateEnergyShellAlpha);
+        gate.enemyGate
+            ? config::enemyGateEnergyShellAlpha
+            : config::gateEnergyShellAlpha);
     appendEnergyBox(
         { x + 0.12f, y + 0.12f },
         { 0.76f, 0.76f },

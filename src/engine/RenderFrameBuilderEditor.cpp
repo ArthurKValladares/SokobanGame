@@ -1,6 +1,7 @@
 #include "engine/RenderFrameBuilder.hpp"
 
 #include "engine/AmbientMotes.hpp"
+#include "engine/EffectLights.hpp"
 #include "engine/AnimationCatalog.hpp"
 #include "engine/CliffWallGeometry.hpp"
 #include "engine/ElevatorVisuals.hpp"
@@ -1711,6 +1712,7 @@ RenderFrameData RenderFrameBuilder::buildEditor(const EditorInput& input)
     if (input.ambientLife) {
         appendAmbientLife(frame, input.manifest, input.settings);
     }
+    appendEffectLights(frame, input.settings);
     return frame;
 }
 
@@ -1722,6 +1724,7 @@ RenderFrameData RenderFrameBuilder::buildEditor(
     if (input.ambientLife) {
         appendAmbientLife(frame, input.manifest, input.settings);
     }
+    appendEffectLights(frame, input.settings);
     return frame;
 }
 

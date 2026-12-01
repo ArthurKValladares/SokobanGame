@@ -628,6 +628,7 @@ add_library(sokoban_core STATIC
     src/engine/MiniaudioImpl.cpp
     src/engine/ParticleSystem.cpp
     src/engine/AmbientMotes.cpp
+    src/engine/EffectLights.cpp
     src/engine/PerformanceAnalysis.cpp
     src/engine/TurretParticleEffect.cpp
     src/engine/PresentationSettings.cpp
@@ -1869,6 +1870,10 @@ if(SOKOBAN_BUILD_TESTS)
     sokoban_add_test(NAME ambient_motes
         LIBS sokoban_core
         SOURCES tests/AmbientMotesTests.cpp
+    )
+    sokoban_add_test(NAME effect_lights
+        LIBS sokoban_core
+        SOURCES tests/EffectLightsTests.cpp
     )
     sokoban_add_test(NAME water_cell_cache
         LIBS sokoban_core

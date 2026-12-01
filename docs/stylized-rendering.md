@@ -226,6 +226,35 @@ one moment of a gust unless `--evidence-animate` is given.
 | Gust Speed | How fast a gust crosses the board, in tiles per second. | 1.8 |
 | Flutter | Share of the sway that is a quick sideways tremble. | 0.25 |
 
+## Effect lights
+
+The things that glow light what stands near them. A turret's flame throws a
+warm, flickering light along its jet; a portal lights the ground at its
+doorway in its link colour; a closed energy gate lights its surroundings in
+its own colour, and goes dark as it opens. The light falls on the ground,
+the walls and blocks, the heroes and the air, like any point light.
+
+These lights cast no shadows, so a flame's light passes through a wall
+beside it. That keeps them cheap: a shadowed point light costs a cube of
+shadow maps and takes the ground off its fast path for the frame. A view
+draws at most eight point lights. A level's decoration lights come first
+and the glowing things share what is left: flames first, then portals, then
+gates. A row of gate cells counts as one light, and a long jet of fire as
+two.
+
+Toggle **Effect Lights** in the **Lighting** panel. The tunables are in
+[`EffectLightConfig.hpp`](../src/engine/EffectLightConfig.hpp), under
+**Tuning > Effect lights**.
+
+| Control | Effect | Default |
+| --- | --- | --- |
+| Limit | The most lights the glowing things may take of a view's eight. Lower it if they cost too much. | 8 |
+| Flame Color | The colour of the light a flame throws. The fire keeps its own colours. | warm orange |
+| Flame Intensity, Range | How bright the light is one tile from the fire, and where it has faded to nothing. | 2.2, 3.2 |
+| Flame Flicker | How far the light dips, as a share, while the fire burns. | 0.18 |
+| Portal Intensity, Range | The same for a portal, in its link colour. | 1.3, 2.6 |
+| Gate Intensity, Range | The same for a closed gate cell, in its colour. | 0.9, 2.4 |
+
 ## Bloom
 
 Bloom has two scales. A tight core, a few pixels wide, keeps a highlight
