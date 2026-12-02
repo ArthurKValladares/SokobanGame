@@ -34,7 +34,7 @@ struct Group {
     }
 };
 
-inline constexpr std::array<Group, 18> groups {{
+inline constexpr std::array<Group, 19> groups {{
     { "Ground", { TileType::Ground, TileType::GroundRock02,
                   TileType::GroundRock03, TileType::GroundRock04,
                   TileType::GroundRock05, TileType::GroundRock06,
@@ -49,8 +49,12 @@ inline constexpr std::array<Group, 18> groups {{
                     TileType::ConveyorDown, TileType::ConveyorLeft }, 4, true },
     { "Water Stream", { TileType::StreamUp, TileType::StreamRight,
                         TileType::StreamDown, TileType::StreamLeft }, 4, true },
-    { "Mirror", { TileType::MirrorNorthWest, TileType::MirrorNorthEast,
-                  TileType::MirrorSouthWest, TileType::MirrorSouthEast }, 4, true },
+    { "Mirror", { TileType::PlainMirrorNorthWest, TileType::PlainMirrorNorthEast,
+                  TileType::PlainMirrorSouthWest, TileType::PlainMirrorSouthEast }, 4, true },
+    { "Magic Mirror", { TileType::MagicMirrorNorthWest,
+                        TileType::MagicMirrorNorthEast,
+                        TileType::MagicMirrorSouthWest,
+                        TileType::MagicMirrorSouthEast }, 4, true },
     { "Turret", { TileType::TurretNorth, TileType::TurretEast,
                   TileType::TurretSouth, TileType::TurretWest }, 4, true },
     { "Robot", { TileType::RobotNorth, TileType::RobotEast,

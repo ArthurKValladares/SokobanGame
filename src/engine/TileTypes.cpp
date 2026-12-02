@@ -20,8 +20,10 @@ TileType rotateTileType(TileType type, int quarterTurns)
                  TileType::ConveyorDown, TileType::ConveyorLeft },
              std::array { TileType::StreamUp, TileType::StreamRight,
                  TileType::StreamDown, TileType::StreamLeft },
-             std::array { TileType::MirrorNorthWest, TileType::MirrorNorthEast,
-                 TileType::MirrorSouthEast, TileType::MirrorSouthWest },
+             std::array { TileType::MagicMirrorNorthWest, TileType::MagicMirrorNorthEast,
+                 TileType::MagicMirrorSouthEast, TileType::MagicMirrorSouthWest },
+             std::array { TileType::PlainMirrorNorthWest, TileType::PlainMirrorNorthEast,
+                 TileType::PlainMirrorSouthEast, TileType::PlainMirrorSouthWest },
              std::array { TileType::TurretNorth, TileType::TurretEast,
                  TileType::TurretSouth, TileType::TurretWest },
              std::array { TileType::RobotNorth, TileType::RobotEast,
@@ -88,7 +90,18 @@ std::string_view tileTypeName(TileType type)
 
 std::string_view tileTypeDisplayName(TileType type)
 {
-    return type == TileType::WardrobeCrystalDruid ? "Druid" : tileTypeName(type);
+    switch (type) {
+    case TileType::WardrobeCrystalDruid: return "Druid";
+    case TileType::MagicMirrorNorthWest: return "Magic Mirror North-West";
+    case TileType::MagicMirrorNorthEast: return "Magic Mirror North-East";
+    case TileType::MagicMirrorSouthWest: return "Magic Mirror South-West";
+    case TileType::MagicMirrorSouthEast: return "Magic Mirror South-East";
+    case TileType::PlainMirrorNorthWest: return "Mirror North-West";
+    case TileType::PlainMirrorNorthEast: return "Mirror North-East";
+    case TileType::PlainMirrorSouthWest: return "Mirror South-West";
+    case TileType::PlainMirrorSouthEast: return "Mirror South-East";
+    default: return tileTypeName(type);
+    }
 }
 
 std::optional<TileType> tileTypeFromName(std::string_view name)
@@ -247,10 +260,7 @@ bool tileTypeIsConveyor(TileType type)
 
 bool tileTypeIsMirror(TileType type)
 {
-    return type == TileType::MirrorNorthWest ||
-        type == TileType::MirrorNorthEast ||
-        type == TileType::MirrorSouthWest ||
-        type == TileType::MirrorSouthEast;
+    return tileTypeIsMagicMirror(type) || tileTypeIsPlainMirror(type);
 }
 
 bool tileTypeIsTurret(TileType type)
@@ -378,11 +388,11 @@ bool tileTypeAffectsCameraFit(TileType type)
 
 std::optional<uint32_t> mirrorOrientationQuarterTurns(TileType type)
 {
-    switch (type) {
-    case TileType::MirrorNorthWest: return 0;
-    case TileType::MirrorNorthEast: return 1;
-    case TileType::MirrorSouthEast: return 2;
-    case TileType::MirrorSouthWest: return 3;
+    switch (magicMirrorTileFor(type)) {
+    case TileType::MagicMirrorNorthWest: return 0;
+    case TileType::MagicMirrorNorthEast: return 1;
+    case TileType::MagicMirrorSouthEast: return 2;
+    case TileType::MagicMirrorSouthWest: return 3;
     default: return std::nullopt;
     }
 }

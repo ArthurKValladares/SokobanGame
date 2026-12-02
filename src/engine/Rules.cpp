@@ -680,18 +680,21 @@ TileType rotateMirrorTile(TileType tile, int quarterTurns)
 {
     // Clockwise order: the corner a mirror faces turns NW, NE, SE, SW.
     constexpr std::array clockwise {
-        TileType::MirrorNorthWest,
-        TileType::MirrorNorthEast,
-        TileType::MirrorSouthEast,
-        TileType::MirrorSouthWest,
+        TileType::MagicMirrorNorthWest,
+        TileType::MagicMirrorNorthEast,
+        TileType::MagicMirrorSouthEast,
+        TileType::MagicMirrorSouthWest,
     };
-    const auto found = std::ranges::find(clockwise, tile);
+    // A turn keeps a mirror's kind, so a plain one is turned as the magic
+    // mirror facing the same corner and handed back plain.
+    const auto found = std::ranges::find(clockwise, magicMirrorTileFor(tile));
     if (found == clockwise.end()) {
         return tile;
     }
     const int index = static_cast<int>(found - clockwise.begin());
-    return clockwise[static_cast<std::size_t>(
+    const TileType turned = clockwise[static_cast<std::size_t>(
         ((index + quarterTurns) % 4 + 4) % 4)];
+    return tileTypeIsPlainMirror(tile) ? plainMirrorTileFor(turned) : turned;
 }
 
 uint8_t mirrorQuarterTurnsAt(const GameState& state, GridPosition3 cell)
@@ -743,16 +746,23 @@ std::optional<TileType> mirrorTileAt(
     return std::nullopt;
 }
 
+std::optional<TileType> magicMirrorTileAt(
+    const Level& level, const GameState& state, GridPosition3 cell)
+{
+    const std::optional<TileType> mirror = mirrorTileAt(level, state, cell);
+    return mirror && tileTypeIsMagicMirror(*mirror) ? mirror : std::nullopt;
+}
+
 std::optional<MirrorFaces> mirrorFaces(TileType tile)
 {
-    switch (tile) {
-    case TileType::MirrorNorthWest:
+    switch (magicMirrorTileFor(tile)) {
+    case TileType::MagicMirrorNorthWest:
         return MirrorFaces { { 0, -1 }, { -1, 0 } };
-    case TileType::MirrorNorthEast:
+    case TileType::MagicMirrorNorthEast:
         return MirrorFaces { { 0, -1 }, { 1, 0 } };
-    case TileType::MirrorSouthWest:
+    case TileType::MagicMirrorSouthWest:
         return MirrorFaces { { 0, 1 }, { -1, 0 } };
-    case TileType::MirrorSouthEast:
+    case TileType::MagicMirrorSouthEast:
         return MirrorFaces { { 0, 1 }, { 1, 0 } };
     default:
         return std::nullopt;
@@ -2438,7 +2448,9 @@ MirrorOutputPath mirrorOutputPath(
             cell = { cell.x + ray.x, cell.y + ray.y, cell.z };
         }
         result.path.cells.push_back(cell);
-        if (const auto tile = mirrorTileAt(level, state, cell)) {
+        // Only a magic mirror passes a reflection on. A plain one is in the
+        // way, which entityBlocksSight finds below.
+        if (const auto tile = magicMirrorTileAt(level, state, cell)) {
             const auto rays = mirrorRays(*tile);
             const GridPosition incoming { -ray.x, -ray.y };
             if (incoming == rays->first || incoming == rays->second) {
@@ -2471,7 +2483,7 @@ std::optional<int> firstUnitOnRay(
     for (const auto cell : portalRayPath(level, mirror, ray, distance).cells) {
         ++step;
         if (!cellAllowsEntity(level, state, cell) ||
-            mirrorTileAt(level, state, cell)) {
+            magicMirrorTileAt(level, state, cell)) {
             break;
         }
         // Ignore the source's original cell during chained reflections.
@@ -2513,7 +2525,7 @@ std::vector<MirrorHit> nearestMirrors(
                     continue;
                 }
                 const std::optional<TileType> mirrorTile =
-                    mirrorTileAt(level, state, mirror);
+                    magicMirrorTileAt(level, state, mirror);
                 const std::optional<MirrorRays> rays =
                     mirrorTile ? mirrorRays(*mirrorTile) : std::nullopt;
                 if (!rays) {

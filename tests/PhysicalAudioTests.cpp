@@ -283,7 +283,7 @@ void testLandingMaterialWeightAndSharedDustTiming()
         std::pair { TileType::Crystal, GameplaySound::StoneImpact },
         std::pair { TileType::RobotNorth, GameplaySound::MetalImpact },
         std::pair { TileType::TurretNorth, GameplaySound::MetalImpact },
-        std::pair { TileType::MirrorNorthWest, GameplaySound::WoodImpact },
+        std::pair { TileType::MagicMirrorNorthWest, GameplaySound::WoodImpact },
         std::pair { TileType::LilyPad, GameplaySound::WoodImpact },
         std::pair { TileType::Ice, GameplaySound::IceImpact },
     };

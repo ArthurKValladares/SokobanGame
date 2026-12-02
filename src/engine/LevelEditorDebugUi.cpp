@@ -878,6 +878,16 @@ constexpr auto paletteDefinitions = [] {
     const auto gate = std::ranges::find(definitions, TileType::Gate, &TileTypeDefinition::type);
     const auto enemyGate = std::ranges::find(definitions, TileType::EnemyGate, &TileTypeDefinition::type);
     std::rotate(gate + 1, enemyGate, enemyGate + 1);
+    // Likewise the two kinds of mirror, the plain one first.
+    const auto magicMirror = std::ranges::find(
+        definitions, TileType::MagicMirrorNorthWest, &TileTypeDefinition::type);
+    const auto plainMirror = std::ranges::find(
+        definitions, TileType::PlainMirrorNorthWest, &TileTypeDefinition::type);
+    if (plainMirror < magicMirror) {
+        std::rotate(plainMirror, plainMirror + 4, magicMirror);
+    } else {
+        std::rotate(magicMirror, plainMirror, plainMirror + 4);
+    }
     return definitions;
 }();
 
@@ -1098,7 +1108,7 @@ void drawLinkColorControls(LevelEditor& editor, const InputBindings& bindings)
         "moves when their own path is clear.");
     ImGui::TextWrapped(
         "Activate pulses every button and toggles every lever occupied by a living hero, and activates "
-        "all eligible mirrors together. Button pulses last through the next "
+        "all eligible magic mirrors together. Button pulses last through the next "
         "game step; repeated presses trigger devices again without stepping off. "
         "A lever stays on or off until activated again.");
     Vec3 paintColor = editor.activeLinkColor();

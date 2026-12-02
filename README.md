@@ -11,15 +11,17 @@ pipeline, and a headless editor model exposed through ImGui developer tools.
   plates, lock plates, elevators, minecarts and rail gates, goals, undo, restart,
   multi-screen levels, and completion tracking.
 - Paladin, Ranger, Knight, Thief, Druid, Witch, Bard and Cleric heroes with distinct movement abilities,
-  switchable hero control, and pushable mirrors that create hero copies.
+  switchable hero control, and pushable magic mirrors that create hero copies.
 - Ice, ladders, conveyors, floating lily pads, directional water streams,
-  falling, configurable water layers, and four
-  directional mirror types that reflect organic units: characters and crystals.
+  falling, configurable water layers, and two kinds of pushable mirror in four
+  directions each: the Magic Mirror reflects organic units (characters and
+  crystals) as well as beams of light, and the plain Mirror reflects beams
+  only.
 - Four color-paired edge portals transport heroes and movable units from
   their front, rotating movement and sightlines to the exit orientation while
   preserving slide or conveyor momentum. Swirling sparks mark the front.
 - Beams of light from pushable emitters. A beam passes through terrain and
-  organic units, is turned by mirrors and stopped by everything else, and a
+  organic units, is turned by mirrors of either kind and stopped by everything else, and a
   hero standing in one has its power: in a green beam, walking through
   whatever terrain the beam itself passes through.
 - Animated enemies that track and attack adjacent players, participate in
@@ -196,7 +198,7 @@ stores them in `src/engine/ui/LecternConfig.hpp` for future builds. If the
 minimum exceeds the maximum, the minimum takes precedence.
 
 Space is Activate: it pulses every button and toggles every lever occupied by a living hero, and
-activates all eligible mirrors together, across all characters and copies.
+activates all eligible magic mirrors together, across all characters and copies.
 Buttons use `b`, `y`, `z`, and `~` for north, east, south, and west edge
 placements in screen grids, and share the pressure plates' link colors. Each
 round button sits on a raised metal pedestal facing the center of its tile.
@@ -846,7 +848,7 @@ Common tile symbols:
 | `I` | Ice | `L` | Ladder |
 | `W` | Legacy explicit water | | |
 | `$` | Lily pad | `' " ,` and backtick | Water streams (up, right, down, left) |
-| `^ v > <` | Conveyors | `1 2 3 4` | Mirror orientations |
+| `^ v > <` | Conveyors | `1 2 3 4` | Magic mirror orientations; a plain mirror adds an `@mirror` record |
 | `D` | Decorative block | `N` | Enemy |
 | `t j T l` | Lecterns facing north/east/south/west | `M` | Minecart |
 | `g` | Minecart gate | `! _` | Rail stops (north/south, east/west) |
@@ -1008,10 +1010,21 @@ and loose blocks cannot. A block loaded onto a cart also stops it at the gate.
 A cart parked inside a gate holds it open until it departs. Gates need no
 pressure links, and removing one leaves its rail in place.
 
+There are two kinds of mirror. Both are pushable units facing one corner of
+their cell, both turn a beam of light between the two sides they face, both
+are turned by a Rotator, and both press a pressure plate while standing on
+it. They differ in what Activate does. The **Magic Mirror**, in an ornate
+silver frame around glass that glows in bands of color, also reflects organic
+units; it is the mirror the game had before there were two. The plain
+**Mirror**, in a wooden frame around flat pale glass, reflects light and
+nothing else: Activate does nothing to it, and to a magic mirror's reflection
+it is a solid object like a rock.
+
 Characters (heroes and enemies), Crystal, and Skipping Crystal are organic;
-organic-only effects share this classification. Mirrors are pushable units and
-reflect only organic units from their current position. Other objects can still
-block their rays. Each mirror reflects only the closest visible organic unit
+organic-only effects share this classification. Magic mirrors
+reflect only organic units from their current position. Other objects,
+plain mirrors among them, can still
+block their rays. Each magic mirror reflects only the closest visible organic unit
 across its two rays. Equally close units conflict and cannot swap. Red rays mark
 conflicts and other invalid reflections,
 including blocked sightlines and destinations. A mirror on a Rotator is turned
@@ -1034,9 +1047,9 @@ from the emitter. What a beam meets decides what happens to it:
 
 - Terrain (ground, walls and cliffs) and organic units (heroes, enemies and
   crystals) do not stop it.
-- A mirror turns a beam that enters one of the two sides it faces out through
-  the other, and stops one that hits its back. A beam and Activate's
-  reflection use the same two sides of a mirror.
+- A mirror, plain or magic, turns a beam that enters one of the two sides it
+  faces out through the other, and stops one that hits its back. A beam and
+  Activate's reflection use the same two sides of a magic mirror.
 - A portal's front carries it to the paired portal, as it carries a turret's
   fire.
 - Every other unit (rocks, ice, turrets, robots, lily pads and other emitters)
@@ -1938,3 +1951,16 @@ that faces the same way (`n`, `e`, `s` or `w`) plus a
 names the beam and its power. The editor writes these records automatically.
 The emitter's model, with the arrow on its top that points the way it casts,
 is generated by `tools/make_beam_emitter_model.py`.
+
+Mirror authoring: Mirror and Magic Mirror are two brushes in both editors,
+and Rotate chooses the corner each faces. In a screen file `1`, `2`, `3` and
+`4` are magic mirrors facing north-west, north-east, south-west and
+south-east, as they always were. A plain mirror is the same symbol plus an
+`@mirror {"cell":[x,y,z],"kind":"plain"}` record before the layers. The editor
+writes these records automatically. In saves, recorded solutions and
+`assets/manifest.json` a magic mirror keeps the name it had before there were
+two kinds, `Mirror North-West` and so on, and a plain one is
+`Plain Mirror North-West`; the editors show them as Magic Mirror and Mirror.
+Both models are generated by `tools/make_mirror_models.py`: the pane leans
+back on a plinth with a leg behind it, so the back, which stops a beam, can
+be told from the glass at any angle.

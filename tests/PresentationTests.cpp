@@ -2717,7 +2717,7 @@ void testMirrorOnPlatesDrawsPlateAndTurns()
     CHECK(coveredPlate != idleFrame.tiles.end() &&
         near(coveredPlate->color.y, gateColor.y));
     CHECK(tileAt(idleFrame, { 3, 0, 1 }, manifest.modelForTile(
-        TileType::MirrorNorthWest)) != idleFrame.tiles.end());
+        TileType::MagicMirrorNorthWest)) != idleFrame.tiles.end());
     CHECK(tileAt(idleFrame, { 5, 0, 1 }, manifest.modelIdByName("RotatorGear")) !=
         idleFrame.tiles.end());
 
@@ -2744,7 +2744,7 @@ void testMirrorOnPlatesDrawsPlateAndTurns()
         .settings = {},
     });
     const RenderModel mirrorModel =
-        manifest.modelForTile(TileType::MirrorNorthWest);
+        manifest.modelForTile(TileType::MagicMirrorNorthWest);
     const auto idleMirror = tileAt(idleFrame, { 5, 0, 1 }, mirrorModel);
     const auto turningMirror = tileAt(turningFrame, { 5, 0, 1 }, mirrorModel);
     const auto untouchedMirror = tileAt(turningFrame, { 3, 0, 1 }, mirrorModel);
@@ -2778,7 +2778,7 @@ void testMirrorOnPlatesDrawsPlateAndTurns()
     const auto turnedMirror = tileAt(pressedFrame, { 5, 0, 1 }, mirrorModel);
     CHECK(turnedMirror != pressedFrame.tiles.end() &&
         turnedMirror->modelRotationQuarterTurns ==
-            *mirrorOrientationQuarterTurns(TileType::MirrorNorthEast));
+            *mirrorOrientationQuarterTurns(TileType::MagicMirrorNorthEast));
 }
 
 void testGameplayEndsStayActiveAcrossPressurePlateChanges()
@@ -7694,7 +7694,7 @@ void testInteractionOutlinesFollowGameplayRoles()
     CHECK(!RenderFrameData::Tile {}.interactionOutline);
     for (const TileType type : {
              TileType::Player, TileType::Knight, TileType::Enemy,
-             TileType::Rock, TileType::Ice, TileType::MirrorSouthEast,
+             TileType::Rock, TileType::Ice, TileType::MagicMirrorSouthEast,
              TileType::TurretWest, TileType::PressurePlate,
              TileType::ButtonEast, TileType::LeverWest,
              TileType::RotatorClockwise, TileType::LockPlate,

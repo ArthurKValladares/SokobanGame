@@ -204,7 +204,7 @@ void testWhatStopsOrTurnsABeamEndsItsRun()
     // carrying on where the first left off along the path.
     Layers mirrored { { "....", "....", "...." }, { "Q   ", "    ", "    " } };
     place(mirrored, cell(0, 1), emitter(east));
-    place(mirrored, cell(2, 1), TileType::MirrorNorthWest);
+    place(mirrored, cell(2, 1), TileType::MagicMirrorNorthWest);
     const Level mirror = makeLevel(mirrored);
     beams.update(mirror, rules::initialState(mirror), 0.0f);
     CHECK(beams.runs().size() == 2);

@@ -148,8 +148,11 @@ void testAssetPathsAreUniqueAndTidy()
     // Names come from the display name, so multi-word tiles read sensibly.
     CHECK(tileThumbnails::assetPathFor(TileType::ConveyorUp) ==
         "custom/thumbnails/tile_conveyor_up.png");
-    CHECK(tileThumbnails::assetPathFor(TileType::MirrorNorthWest) ==
+    // A magic mirror keeps the file a mirror always had; see TileTypes.hpp.
+    CHECK(tileThumbnails::assetPathFor(TileType::MagicMirrorNorthWest) ==
         "custom/thumbnails/tile_mirror_north_west.png");
+    CHECK(tileThumbnails::assetPathFor(TileType::PlainMirrorNorthWest) ==
+        "custom/thumbnails/tile_plain_mirror_north_west.png");
 }
 
 void testDrawablePaletteTilesAreBaked()
@@ -845,19 +848,32 @@ void testLecternsBakeAllCardinalDirections()
 void testMirrorsBakeAtTheirOwnOrientation()
 {
     TEST("mirrorsBakeAtTheirOwnOrientation");
-    // The four mirrors share one model and differ only by rotation, so
-    // baking them all unrotated would produce four identical pictures.
-    std::set<uint32_t> turns;
-    for (const TileType mirror : {
-             TileType::MirrorNorthWest, TileType::MirrorNorthEast,
-             TileType::MirrorSouthWest, TileType::MirrorSouthEast }) {
-        const RenderFrameData frame =
-            tileThumbnails::buildBakeFrame(
-                mirror, testManifest(), testSettings());
-        turns.insert(frame.tiles.back().modelRotationQuarterTurns);
-        CHECK(frame.tiles.back().modelRotationOffsetRadians != 0.0f);
+    // The four mirrors of a kind share one model and differ only by
+    // rotation, so baking them all unrotated would produce four identical
+    // pictures.
+    for (const auto& kind : {
+             std::array { TileType::MagicMirrorNorthWest, TileType::MagicMirrorNorthEast,
+                 TileType::MagicMirrorSouthWest, TileType::MagicMirrorSouthEast },
+             std::array { TileType::PlainMirrorNorthWest, TileType::PlainMirrorNorthEast,
+                 TileType::PlainMirrorSouthWest, TileType::PlainMirrorSouthEast } }) {
+        std::set<uint32_t> turns;
+        for (const TileType mirror : kind) {
+            CHECK(tileThumbnails::shouldBake(mirror));
+            const RenderFrameData frame =
+                tileThumbnails::buildBakeFrame(
+                    mirror, testManifest(), testSettings());
+            turns.insert(frame.tiles.back().modelRotationQuarterTurns);
+            CHECK(frame.tiles.back().modelRotationOffsetRadians != 0.0f);
+            // Both kinds are drawn in their own materials, untinted.
+            CHECK(frame.tiles.back().color == (Vec4 { 1.0f, 1.0f, 1.0f, 1.0f }));
+            // A plain mirror turns as the magic one facing its corner does.
+            const RenderFrameData magic = tileThumbnails::buildBakeFrame(
+                magicMirrorTileFor(mirror), testManifest(), testSettings());
+            CHECK(frame.tiles.back().modelRotationQuarterTurns ==
+                magic.tiles.back().modelRotationQuarterTurns);
+        }
+        CHECK(turns.size() == 4);
     }
-    CHECK(turns.size() == 4);
 }
 
 void testConveyorsBakeRotatedAndAtBeltHeight()

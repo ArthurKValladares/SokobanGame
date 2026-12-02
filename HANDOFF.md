@@ -10,7 +10,7 @@ Sokoban 3D is a C++20, SDL3, Vulkan 1.3 project. Runtime content is declared by
 `assets/manifest.json`, staged by `sokoban_content`, and validated against
 `content.index` at startup.
 
-Gameplay includes six puzzle hero types, pushable mirrors and copies, linked movable
+Gameplay includes six puzzle hero types, pushable mirrors of two kinds and hero copies, linked movable
 objects, portals, buttons, persistent levers, rotators, lock plates, elevators, minecarts,
 lecterns, and beams of light from pushable emitters. Green is the one beam color so far. Gameplay and solution replay share the production action planner.
 Developer builds expose transactional level/asset/animation editors, live tuning,
@@ -35,6 +35,34 @@ remains release-signoff work in
 
 ## Current validation and limitations
 
+- Two kinds of mirror, 2026-12-02. Not built with MSVC and not run on a GPU.
+  Built as `ci-debug` on Ubuntu 24.04 with GCC 13 on top of `3c2987d0` and
+  run on lavapipe. All 160 tests pass, in two full runs with nothing else
+  running; a first run beside another job timed `vulkan_smoke` out, as that
+  two-core renderer does. Clang 18 took every changed source with the
+  `ci-sanitize` warnings. `rules` covers the plain mirror: Activate reflects
+  nothing in one of any facing, hero or crystal, and warns of nothing; one
+  standing between a hero and a magic mirror hides them from each other, and
+  one standing where a chained reflection would turn voids the activation;
+  it keeps its kind when pushed and when a rotator turns it. Returning every
+  mirror from `magicMirrorTileAt` fails 60 of those checks. `beams` runs the
+  face-and-back table over all eight mirrors and holds a board of plain,
+  magic and mixed mirrors to one trace. `level` covers the `@mirror`
+  record's round trip and its errors, and that the symbols `1` to `4`, the
+  raw ids and the stored names of the old mirrors are what they were. All 30
+  recorded solutions replay unchanged: no shipped board has a plain mirror.
+  The look was judged in 1280x720 lavapipe captures of a board made for it
+  and not kept (both kinds in all four facings, two emitters, a beam turned
+  by each kind) against the owner's two reference pictures, and in the baked
+  thumbnails; a `--require-validation` run of that board at four samples
+  reported no error. The eight mirror thumbnails were baked on lavapipe;
+  `--bake-tile-thumbnails` on a GPU replaces them, and should be run to
+  bring them in line with the rest. Under Xvfb the bake needs a window
+  manager (`openbox` served), because bake mode honours the profile's
+  fullscreen setting and nothing else acknowledges it. Limits: no shipped
+  level uses a plain mirror; both kinds still sound of wood when pushed,
+  though the magic one is now silver on crystal; `PictureFrameLargeA`, the
+  old mirror model, is still in the manifest with no tile using it.
 - Beams, 2026-12-02, in two passes. The owner built and ran the first on
   Windows and sent it back with two things to change, which are the second
   pass: terrain a beam lights is no longer drawn as glass, and a beam now
@@ -1222,8 +1250,9 @@ and no access to source or staged content.
   `GameState`, the profile and the solution format hold nothing of them and
   undo, restart and replay need no care. `meet` there is the one place that
   says what a beam does at a cell: terrain, organic units and open cells
-  are lit, a mirror turns it between the two sides `mirrorFaces` names
-  (the sides Activate reflects between) and stops it at its back, a portal
+  are lit, a mirror of either kind turns it between the two sides
+  `mirrorFaces` names (the sides Activate reflects between in a magic
+  mirror) and stops it at its back, a portal
   carries it on, and every other unit and solid thing stops it. Give a new
   tile or unit its answer there. A beam's power is asked of the trace:
   `beamAdmitsHero` is the green one, consulted by `resolvePlayer` only when
@@ -1297,10 +1326,37 @@ and no access to source or staged content.
   `turnedMirrors`/`StateDelta::mirrors` path supports static-mirror compatibility.
   Rules resolve orientation through `rules::mirrorTileAt`; callers must use
   live state for moved mirrors.
+- There are two kinds of mirror, and they differ in one thing. A magic
+  mirror (`MagicMirror*`) reflects organic units on Activate; a plain one
+  (`PlainMirror*`) does not. Everything else is shared and asks
+  `tileTypeIsMirror`: both are pushed, turned by rotators, press plates and
+  turn beams. The difference lives in `rules::magicMirrorTileAt`, which is
+  what the three places that build a reflection ask (`nearestMirrors`,
+  `mirrorOutputPath`, `firstUnitOnRay`); a beam asks `mirrorTileAt`. So to a
+  reflection a plain mirror is a solid unit like a rock: it blocks a
+  sightline and a landing cell and passes nothing on. Give a new mirror
+  behaviour its answer in one of those two functions, not at a call site.
+  `magicMirrorTileFor` and `plainMirrorTileFor` map a mirror to the other
+  kind facing the same corner; orientation and faces are computed on the
+  magic tile.
+- The magic mirrors are the mirrors the game had before the split, and
+  everything stored about them is unchanged so that screens, saves and
+  recorded solutions read as they did: raw ids 22 to 25, the grid symbols
+  `1` to `4`, and the stored names `Mirror North-West` and so on, which is
+  also what the manifest's tile entries and the thumbnail file names use.
+  Only the enumerators were renamed. The plain mirrors are appended, are
+  stored as `Plain Mirror ...`, and in a screen file are the magic mirror's
+  symbol plus an `@mirror {"cell":[x,y,z],"kind":"plain"}` record
+  (`parseWithPlainMirrors`), as an emitter is a turret plus `@beam`.
+  `tileTypeDisplayName` gives what a person reads, `Magic Mirror ...` and
+  `Mirror ...`; the palettes take their names from
+  `editorTilePalette::groups`. Do not rename the stored names: a solution
+  file is rejected unless it re-serializes to itself, and the profile reader
+  matches the table exactly.
 - Completion requires every living hero on an End and every End occupied by a
   hero. Pressure plates drive devices; a rock or mirror on an End cannot satisfy
   completion. Space/Activate pulses all buttons and toggles all levers occupied
-  by living heroes, and activates eligible mirrors together. Button pulses
+  by living heroes, and activates eligible magic mirrors together. Button pulses
   expire after the next step; lever signals persist until toggled again.
   Both states belong in deltas and replay expectations.
 - Levers, buttons and pressure plates animate through ordinary action
@@ -2179,6 +2235,27 @@ and no access to source or staged content.
   until it is longer than it is wide. And the emitter's model has an arrow
   on its top pointing the way its lens faces, since from the game's camera
   the lens itself is often out of sight.
+- The two mirrors are the models `Mirror` and `MagicMirror`, written by
+  `tools/make_mirror_models.py`, and the owner asked for them to differ in
+  two ways that a change must keep: the magic mirror's frame is the more
+  ornate, and its glass the brighter. The plain one is a walnut frame with
+  a round-arched head around flat pale glass that is lit only faintly from
+  within; the magic one is a silver frame with a pointed head, horns, a
+  crest and stones, on pale crystal, around glass whose embedded texture
+  is both its color and its emission, so it reaches the bloom. Both are
+  authored facing north (-y) at source scale, and every mirror is drawn
+  with `mirrorModelRotationOffsetRadians` on top of its quarter turns,
+  which is what sets the glass toward a corner. The pane leans back so the
+  camera, looking steeply down, sees glass and not only the frame's top
+  edge; it is placed so that the glass still crosses the middle of the
+  cell at `beamElevation`, where a beam turns. A leg behind the pane and a
+  board across its back mark the side that stops a beam. The plinth lies
+  along the pane, not square to the cell, because the leaning pane's foot
+  is off the cell's diagonal and overhangs a square one. The silver is
+  barely metallic: the renderer has no surroundings for a metal to
+  reflect, and a true one drew as dark blue. The mirrors' entries in the
+  tile table are white because, like the emitters, they are drawn in their
+  own materials; the old picture-frame mirror was tinted by its entry.
 - A beam changes nothing about how terrain is drawn. The first version
   drew terrain a green beam lit as tinted glass, to show a hero inside it,
   and the owner had it taken out: cliffs must look as they always do. What

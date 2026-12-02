@@ -628,14 +628,16 @@ void directionalFamiliesUseOneBrushAndRotateWithoutPickers()
             CHECK(std::ranges::any_of(displayed.icons, [&](const EditorPanel::Icon& icon) {
                 return icon.tile == expected;
             }));
-            CHECK(displayed.text.find(tileTypeName(expected)) != std::string::npos);
+            // The name the editor shows, which for the two kinds of mirror
+            // is not the name they are stored under.
+            CHECK(displayed.text.find(tileTypeDisplayName(expected)) != std::string::npos);
             // A rotated brush still selects the same family and opens no menu.
             panel.clickIcon(expected);
             CHECK(panel.editor.selectedTile() == expected);
             CHECK(std::ranges::none_of(panel.frame().icons, iconIsInPopup));
         }
     }
-    CHECK(families == 13);
+    CHECK(families == 14);
     CHECK(panel.shows("A lever stays on or off until activated again."));
 }
 

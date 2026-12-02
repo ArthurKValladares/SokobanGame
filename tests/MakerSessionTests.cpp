@@ -2297,8 +2297,8 @@ void testRemainingMovablesFollowConnectedRock()
     constexpr std::array followers {
         TileType::RobotNorth, TileType::RobotEast, TileType::RobotSouth, TileType::RobotWest,
         TileType::TurretNorth, TileType::TurretEast, TileType::TurretSouth, TileType::TurretWest,
-        TileType::MirrorNorthWest, TileType::MirrorNorthEast,
-        TileType::MirrorSouthEast, TileType::MirrorSouthWest, TileType::LilyPad,
+        TileType::MagicMirrorNorthWest, TileType::MagicMirrorNorthEast,
+        TileType::MagicMirrorSouthEast, TileType::MagicMirrorSouthWest, TileType::LilyPad,
     };
     for (const auto tile : followers) {
         const std::string context(tileTypeName(tile));

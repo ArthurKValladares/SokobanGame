@@ -182,10 +182,10 @@ void testDocumentCommandsAndUndo()
         TileType::Decorative);
 
     const std::array mirrorTypes {
-        TileType::MirrorNorthWest,
-        TileType::MirrorNorthEast,
-        TileType::MirrorSouthWest,
-        TileType::MirrorSouthEast,
+        TileType::MagicMirrorNorthWest,
+        TileType::MagicMirrorNorthEast,
+        TileType::MagicMirrorSouthWest,
+        TileType::MagicMirrorSouthEast,
     };
     for (std::size_t x = 0; x < mirrorTypes.size(); ++x) {
         editor.setSelectedTile(mirrorTypes[x]);
@@ -607,8 +607,8 @@ void testUnitsAndMirrorsStackOnPlates()
     CHECK(editor.setCell(rotatorCell, TileType::RotatorClockwise));
     const Vec3 linkColor = editor.rotators()[0].color;
     CHECK(editor.linkedPressurePlates(linkColor) == Plates { plate });
-    CHECK(editor.setCell(rotatorCell, TileType::MirrorNorthWest));
-    CHECK(top(rotatorCell) == TileType::MirrorNorthWest);
+    CHECK(editor.setCell(rotatorCell, TileType::MagicMirrorNorthWest));
+    CHECK(top(rotatorCell) == TileType::MagicMirrorNorthWest);
     const std::vector<Level::Plate> expectedPlates {
         { .cell = rotatorCell, .tile = TileType::RotatorClockwise },
     };
@@ -617,9 +617,9 @@ void testUnitsAndMirrorsStackOnPlates()
     CHECK(editor.rotators().size() == 1);
     CHECK(editor.rotators()[0].color == linkColor);
     // Repainting a movable mirror gives it the active object link color.
-    CHECK(editor.setCell(rotatorCell, TileType::MirrorNorthWest));
+    CHECK(editor.setCell(rotatorCell, TileType::MagicMirrorNorthWest));
     // Once linked, painting the same stack again changes nothing.
-    CHECK(!editor.setCell(rotatorCell, TileType::MirrorNorthWest));
+    CHECK(!editor.setCell(rotatorCell, TileType::MagicMirrorNorthWest));
     // Replacing the occupant keeps the plate.
     CHECK(editor.setCell(rotatorCell, TileType::Rock));
     CHECK(top(rotatorCell) == TileType::Rock);
@@ -4559,10 +4559,14 @@ void testGroupedPalettePreservesDirectionalBrushes()
             CHECK(editorTilePalette::groupFor(variant) == &group);
             // Picker captions strip only the family name, retaining the
             // distinct direction, including rail axes and rotator turns.
-            CHECK(tileTypeName(variant).starts_with(group.name));
+            // The mirrors are stored under names older than their two kinds
+            // ("Mirror ..." is the magic one), so theirs is the shown name.
+            const std::string_view caption = tileTypeIsMirror(variant)
+                ? tileTypeDisplayName(variant) : tileTypeName(variant);
+            CHECK(caption.starts_with(group.name));
             CHECK(variant == TileType::Ground || variant == TileType::Wall ||
                 variant == TileType::CliffWall ||
-                tileTypeName(variant).size() > group.name.size() + 1);
+                caption.size() > group.name.size() + 1);
             editor.setSelectedTile(variant);
             CHECK(editor.selectedTile() == variant);
             CHECK(editor.recentTiles().front() == variant);
@@ -4990,8 +4994,8 @@ void testDirectionalBrushesRotateTheirTileTypes()
             TileType::ConveyorDown, TileType::ConveyorLeft },
         std::array { TileType::StreamUp, TileType::StreamRight,
             TileType::StreamDown, TileType::StreamLeft },
-        std::array { TileType::MirrorNorthWest, TileType::MirrorNorthEast,
-            TileType::MirrorSouthEast, TileType::MirrorSouthWest },
+        std::array { TileType::MagicMirrorNorthWest, TileType::MagicMirrorNorthEast,
+            TileType::MagicMirrorSouthEast, TileType::MagicMirrorSouthWest },
         std::array { TileType::TurretNorth, TileType::TurretEast,
             TileType::TurretSouth, TileType::TurretWest },
         std::array { TileType::RobotNorth, TileType::RobotEast,

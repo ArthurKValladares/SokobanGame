@@ -163,11 +163,18 @@ inline constexpr Entry levelSelector {
         return { "A pushable block that makes units slide across its top.",
                  "Leave a clear run for sliding and room to push the block.",
                  "slippery frozen momentum" };
-    case TileType::MirrorNorthWest:
+    case TileType::PlainMirrorNorthWest:
+        return { "A pushable mirror that turns a beam of light a quarter "
+                 "turn between its two faces. Its back stops the beam.",
+                 "Rotate to aim both faces. It reflects light only: Activate "
+                 "does nothing to it.",
+                 "reflection reflect light ray beam bounce turn glass" };
+    case TileType::MagicMirrorNorthWest:
         return { "Use Activate to reflect organic units between the "
-                 "mirror's two rays.",
+                 "mirror's two rays. It turns beams of light as a mirror "
+                 "does.",
                  "Rotate to aim both rays and leave the reflected cell clear.",
-                 "reflection clone copy duplicate swap" };
+                 "reflection clone copy duplicate swap enchanted beam light" };
     case TileType::RobotNorth:
         return {
             "A pushable platform that patrols and reverses when blocked.",

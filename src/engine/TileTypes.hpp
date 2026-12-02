@@ -39,10 +39,14 @@ enum class TileType : uint8_t {
     ConveyorDown,
     ConveyorRight,
     ConveyorLeft,
-    MirrorNorthWest,
-    MirrorNorthEast,
-    MirrorSouthWest,
-    MirrorSouthEast,
+    // The mirrors that reflect organic units on Activate, as well as beams.
+    // These were the only mirrors before PlainMirror* existed, which is why
+    // they keep the raw ids, the grid symbols 1-4 and the stored names
+    // "Mirror ..." that screens, saves and recorded solutions already use.
+    MagicMirrorNorthWest,
+    MagicMirrorNorthEast,
+    MagicMirrorSouthWest,
+    MagicMirrorSouthEast,
     Decorative,
     Enemy,
     TurretNorth,
@@ -156,6 +160,14 @@ enum class TileType : uint8_t {
     BeamEmitterGreenEast,
     BeamEmitterGreenSouth,
     BeamEmitterGreenWest,
+    // Ordinary mirrors: they turn beams exactly as magic mirrors do and are
+    // pushed and rotated like them, but Activate reflects nothing in them.
+    // In the same corner order as the magic mirrors. Screen files encode
+    // these through @mirror records.
+    PlainMirrorNorthWest,
+    PlainMirrorNorthEast,
+    PlainMirrorSouthWest,
+    PlainMirrorSouthEast,
     Count,
 };
 
@@ -210,6 +222,42 @@ enum class BeamColor : uint8_t {
 [[nodiscard]] constexpr std::optional<BeamColor> beamColorFromName(std::string_view name)
 {
     return name == "green" ? std::optional<BeamColor>(BeamColor::Green) : std::nullopt;
+}
+
+// The two kinds of mirror share everything but what Activate does: only a
+// magic mirror reflects organic units. tileTypeIsMirror is true of both.
+[[nodiscard]] constexpr bool tileTypeIsMagicMirror(TileType tile)
+{
+    return tile >= TileType::MagicMirrorNorthWest &&
+        tile <= TileType::MagicMirrorSouthEast;
+}
+
+[[nodiscard]] constexpr bool tileTypeIsPlainMirror(TileType tile)
+{
+    return tile >= TileType::PlainMirrorNorthWest &&
+        tile <= TileType::PlainMirrorSouthEast;
+}
+
+// The mirror of the other kind facing the same corner. Any other tile is
+// returned as it is, as is a mirror already of the kind asked for.
+[[nodiscard]] constexpr TileType magicMirrorTileFor(TileType tile)
+{
+    return tileTypeIsPlainMirror(tile)
+        ? static_cast<TileType>(
+              static_cast<uint32_t>(TileType::MagicMirrorNorthWest) +
+              static_cast<uint32_t>(tile) -
+              static_cast<uint32_t>(TileType::PlainMirrorNorthWest))
+        : tile;
+}
+
+[[nodiscard]] constexpr TileType plainMirrorTileFor(TileType tile)
+{
+    return tileTypeIsMagicMirror(tile)
+        ? static_cast<TileType>(
+              static_cast<uint32_t>(TileType::PlainMirrorNorthWest) +
+              static_cast<uint32_t>(tile) -
+              static_cast<uint32_t>(TileType::MagicMirrorNorthWest))
+        : tile;
 }
 
 [[nodiscard]] constexpr bool tileTypeIsGate(TileType tile)
@@ -300,7 +348,8 @@ enum class TileProperty : uint8_t {
     // it without gaining plate stacking/activation semantics.
     Surface = 1U << 1U,
     // Characters and crystal items share eligibility for organic-only effects,
-    // including mirror reflection. Ordinary stone and machinery are excluded.
+    // including magic mirror reflection. Ordinary stone and machinery are
+    // excluded.
     Organic = 1U << 2U,
 };
 
@@ -350,10 +399,10 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
     TileTypeDefinition { TileType::ConveyorDown, 'v', "Conveyor Down", { 0.22f, 0.56f, 0.95f, 1.0f } },
     TileTypeDefinition { TileType::ConveyorRight, '>', "Conveyor Right", { 0.22f, 0.56f, 0.95f, 1.0f } },
     TileTypeDefinition { TileType::ConveyorLeft, '<', "Conveyor Left", { 0.22f, 0.56f, 0.95f, 1.0f } },
-    TileTypeDefinition { TileType::MirrorNorthWest, '1', "Mirror North-West", { 0.72f, 0.90f, 1.0f, 1.0f } },
-    TileTypeDefinition { TileType::MirrorNorthEast, '2', "Mirror North-East", { 0.72f, 0.90f, 1.0f, 1.0f } },
-    TileTypeDefinition { TileType::MirrorSouthWest, '3', "Mirror South-West", { 0.72f, 0.90f, 1.0f, 1.0f } },
-    TileTypeDefinition { TileType::MirrorSouthEast, '4', "Mirror South-East", { 0.72f, 0.90f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::MagicMirrorNorthWest, '1', "Mirror North-West", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::MagicMirrorNorthEast, '2', "Mirror North-East", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::MagicMirrorSouthWest, '3', "Mirror South-West", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::MagicMirrorSouthEast, '4', "Mirror South-East", { 1.0f, 1.0f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::Decorative, 'D', "Decorative Block", { 0.32f, 0.58f, 0.48f, 1.0f } },
     TileTypeDefinition { TileType::Enemy, 'N', "Enemy", { 0.75f, 0.18f, 0.12f, 1.0f }, {}, TileProperty::Organic },
     TileTypeDefinition { TileType::TurretNorth, 'n', "Turret North", { 0.72f, 0.48f, 0.16f, 1.0f } },
@@ -435,6 +484,10 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
     TileTypeDefinition { TileType::BeamEmitterGreenEast, '\x10', "Green Beam Emitter East", { 0.20f, 1.0f, 0.42f, 1.0f } },
     TileTypeDefinition { TileType::BeamEmitterGreenSouth, '\x11', "Green Beam Emitter South", { 0.20f, 1.0f, 0.42f, 1.0f } },
     TileTypeDefinition { TileType::BeamEmitterGreenWest, '\x12', "Green Beam Emitter West", { 0.20f, 1.0f, 0.42f, 1.0f } },
+    TileTypeDefinition { TileType::PlainMirrorNorthWest, '\x13', "Plain Mirror North-West", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::PlainMirrorNorthEast, '\x14', "Plain Mirror North-East", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::PlainMirrorSouthWest, '\x15', "Plain Mirror South-West", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::PlainMirrorSouthEast, '\x16', "Plain Mirror South-East", { 1.0f, 1.0f, 1.0f, 1.0f } },
 };
 
 [[nodiscard]] const std::array<TileTypeDefinition, tileTypeCount>& tileTypeDefinitions();
@@ -442,6 +495,9 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
 [[nodiscard]] std::optional<TileType> charToTileType(char character);
 [[nodiscard]] std::string_view tileTypeName(TileType type);
 // UI labels may differ from the unique names used by assets and saved data.
+// The mirrors are one such case: a magic mirror is stored as "Mirror ..."
+// and shown as "Magic Mirror ...", and a plain one is stored as
+// "Plain Mirror ..." and shown as "Mirror ...".
 [[nodiscard]] std::string_view tileTypeDisplayName(TileType type);
 // Clockwise visual turns. Directional tiles encode their orientation in the
 // tile type; other tiles retain their type and can use authored rotation data.
@@ -486,6 +542,7 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
 [[nodiscard]] bool tileTypeIsSurfaceEntity(TileType type);
 [[nodiscard]] bool tileTypeIsPlayerStart(TileType type);
 [[nodiscard]] bool tileTypeIsConveyor(TileType type);
+// Either kind of mirror: see tileTypeIsMagicMirror.
 [[nodiscard]] bool tileTypeIsMirror(TileType type);
 [[nodiscard]] bool tileTypeIsTurret(TileType type);
 [[nodiscard]] constexpr bool tileTypeIsRobot(TileType type)

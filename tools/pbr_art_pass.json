@@ -2395,6 +2395,18 @@
       "ownership": "retained",
       "source": "custom/models/beam_emitter_green.glb",
       "skip": "Native procedural PBR and emissive materials; regenerate with make_beam_emitter_model.py."
+    },
+    {
+      "name": "Mirror",
+      "ownership": "retained",
+      "source": "custom/models/mirror.glb",
+      "skip": "Native procedural PBR and emissive materials; regenerate with make_mirror_models.py."
+    },
+    {
+      "name": "MagicMirror",
+      "ownership": "retained",
+      "source": "custom/models/magic_mirror.glb",
+      "skip": "Native procedural PBR and emissive materials with an embedded glass texture; regenerate with make_mirror_models.py."
     }
   ],
   "attachments": [

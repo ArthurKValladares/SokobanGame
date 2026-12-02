@@ -306,8 +306,8 @@ void clericGravityProtection(const Level& level, const GameState& state,
 // anything that is not a turret.
 [[nodiscard]] std::optional<MoveDirection> turretDirection(
     const GameState::Movable& movable);
-// A mirror tile turned by `quarterTurns` clockwise quarter turns; any other
-// tile is returned unchanged.
+// A mirror tile turned by `quarterTurns` clockwise quarter turns, keeping its
+// kind (magic or plain); any other tile is returned unchanged.
 [[nodiscard]] TileType rotateMirrorTile(TileType tile, int quarterTurns);
 // Quarter turns rotators have applied to the mirror at `cell` (0 if none).
 [[nodiscard]] uint8_t mirrorQuarterTurnsAt(
@@ -317,13 +317,19 @@ void clericGravityProtection(const Level& level, const GameState& state,
 void setMirrorQuarterTurns(
     GameState& state, GridPosition3 cell, uint8_t quarterTurns);
 // The mirror tile currently at `cell`, including rotator turns. Empty when
-// the cell holds no mirror.
+// the cell holds no mirror. Either kind of mirror answers: this is what a
+// beam asks.
 [[nodiscard]] std::optional<TileType> mirrorTileAt(
+    const Level& level, const GameState& state, GridPosition3 cell);
+// The same for magic mirrors only, which is what Activate asks. To a
+// reflection a plain mirror is one more solid unit: it reflects nothing,
+// passes nothing on, and blocks a sightline as a rock does.
+[[nodiscard]] std::optional<TileType> magicMirrorTileAt(
     const Level& level, const GameState& state, GridPosition3 cell);
 // The two sides a mirror reflects between, as offsets from its cell toward
 // the neighbours it faces. What arrives through one leaves through the other;
-// anything arriving from another side meets the mirror's back. Empty for a
-// tile that is not a mirror.
+// anything arriving from another side meets the mirror's back. The same for
+// both kinds of mirror. Empty for a tile that is not a mirror.
 struct MirrorFaces {
     GridPosition first {};
     GridPosition second {};
@@ -514,8 +520,9 @@ struct InvalidMirrorPreview {
 [[nodiscard]] std::optional<GameState> activate(
     const Level& level, const GameState& state);
 
-// Each mirror reflects the closest visible live unit across its two rays;
-// equally close units conflict. All reflections form one atomic transaction.
+// Each magic mirror reflects the closest visible live unit across its two
+// rays; equally close units conflict. Plain mirrors take no part. All
+// reflections form one atomic transaction.
 // Returns no state when nothing is reflected or any
 // reflected destination/chain is invalid.
 [[nodiscard]] std::optional<GameState> activateMirrors(

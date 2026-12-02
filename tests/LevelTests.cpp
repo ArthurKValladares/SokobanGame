@@ -278,6 +278,92 @@ void testCrystalAuthoringPreservesLegacySymbols()
     }, "matching rock tile");
 }
 
+void testPlainMirrorsAreMirrorRecordsOverTheMirrorSymbols()
+{
+    TEST("plainMirrorsAreMirrorRecordsOverTheMirrorSymbols");
+    // The four symbols a mirror has always had are still the magic mirrors,
+    // so every screen written before plain mirrors existed reads as it did.
+    CHECK(charToTileType('1') == TileType::MagicMirrorNorthWest);
+    CHECK(charToTileType('2') == TileType::MagicMirrorNorthEast);
+    CHECK(charToTileType('3') == TileType::MagicMirrorSouthWest);
+    CHECK(charToTileType('4') == TileType::MagicMirrorSouthEast);
+    // So are their stored names, which saves and recorded solutions hold,
+    // and the ids those names stand for.
+    CHECK(tileTypeName(TileType::MagicMirrorNorthWest) == "Mirror North-West");
+    CHECK(tileTypeFromName("Mirror South-East") == TileType::MagicMirrorSouthEast);
+    CHECK(static_cast<int>(TileType::MagicMirrorNorthWest) == 22);
+    CHECK(tileTypeFromName("Plain Mirror South-East") == TileType::PlainMirrorSouthEast);
+    // What a player reads is the other way about.
+    CHECK(tileTypeDisplayName(TileType::MagicMirrorNorthWest) == "Magic Mirror North-West");
+    CHECK(tileTypeDisplayName(TileType::PlainMirrorNorthWest) == "Mirror North-West");
+    CHECK(tileTypeDisplayName(TileType::PlainMirrorSouthEast) == "Mirror South-East");
+
+    Level::Definition definition {
+        .layers = { { "......" }, { "Q1234." }, { "      " } } };
+    definition.layers[1][0][2] = tileTypeToChar(TileType::PlainMirrorNorthEast);
+    definition.layers[1][0][4] = tileTypeToChar(TileType::PlainMirrorSouthEast);
+    definition.layers[2][0][5] = tileTypeToChar(TileType::PlainMirrorSouthWest);
+    const auto lines = Level::serializeDefinition(definition);
+    // On disk a plain mirror is a record over the magic mirror facing the
+    // same corner, so the grid stays printable and still shows the mirror.
+    for (const auto& line : lines) {
+        for (const char character : line) {
+            CHECK(static_cast<unsigned char>(character) >= 0x20);
+        }
+    }
+    const auto has = [&](const std::string& line) {
+        return std::ranges::find(lines, line) != lines.end();
+    };
+    CHECK(has(R"(@mirror {"cell":[2,0,1],"kind":"plain"})"));
+    CHECK(has(R"(@mirror {"cell":[4,0,1],"kind":"plain"})"));
+    CHECK(has(R"(@mirror {"cell":[5,0,2],"kind":"plain"})"));
+    CHECK(std::ranges::count_if(lines, [](const std::string& line) {
+        return line.starts_with("@mirror ");
+    }) == 3);
+    CHECK(has("Q1234."));
+    CHECK(has("     3"));
+    CHECK(Level::parseDefinition(lines, "plain mirrors") == definition);
+    CHECK(Level::serializeDefinition(Level::parseDefinition(lines, "plain mirrors")) == lines);
+
+    const auto level = Level::loadFromLines(lines, "plain mirrors");
+    CHECK(level.movableTiles().size() == 5);
+    CHECK(level.movableTiles()[0].type == TileType::MagicMirrorNorthWest);
+    CHECK(level.movableTiles()[1].type == TileType::PlainMirrorNorthEast);
+    CHECK(level.movableTiles()[2].type == TileType::MagicMirrorSouthWest);
+    CHECK(level.movableTiles()[3].type == TileType::PlainMirrorSouthEast);
+    CHECK(level.movableTiles()[4].type == TileType::PlainMirrorSouthWest);
+
+    // A screen without records is written as it always was.
+    const Level::Definition magic { .layers = { { "....." }, { "Q1234" } } };
+    CHECK(std::ranges::none_of(Level::serializeDefinition(magic),
+        [](const std::string& line) { return line.starts_with("@mirror "); }));
+    // Single-layer saves must still include a layer header before metadata.
+    Level::Definition single { .layers = { { "Q " } } };
+    single.layers[0][0][1] = tileTypeToChar(TileType::PlainMirrorNorthWest);
+    CHECK(Level::parseDefinition(Level::serializeDefinition(single), "single mirror") == single);
+
+    // No mirror under the record, a kind nobody makes, a cell off the board,
+    // the same cell twice, and records that are not what a record is.
+    const std::vector<std::string> board { "@layer 0", "..", "@layer 1", "Q1" };
+    const auto rejected = [&](std::vector<std::string> records, std::string_view expected,
+                              std::vector<std::string> grid = {}) {
+        if (grid.empty()) grid = board;
+        records.insert(records.end(), grid.begin(), grid.end());
+        checkThrowsContaining([&] {
+            (void)Level::parseDefinition(records, "bad mirror");
+        }, expected);
+    };
+    rejected({ R"(@mirror {"cell":[1,0,1],"kind":"plain"})" }, "matching mirror tile",
+        { "@layer 0", "..", "@layer 1", "QR" });
+    rejected({ R"(@mirror {"cell":[1,0,1],"kind":"silvered"})" }, "Unknown mirror kind");
+    rejected({ R"(@mirror {"cell":[7,0,1],"kind":"plain"})" }, "outside screen");
+    rejected({ R"(@mirror {"cell":[1,0,1],"kind":"plain"})",
+        R"(@mirror {"cell":[1,0,1],"kind":"plain"})" }, "Duplicate mirror cell");
+    rejected({ R"(@mirror {"cell":[1,0,1]})" }, "Invalid mirror metadata");
+    rejected({ R"(@mirror [1,0,1])" }, "Invalid mirror metadata");
+    rejected({ R"(@mirror {"cell":[1,0],"kind":"plain"})" }, "three integers");
+}
+
 void testCameraMetadataRoundTripAndValidation()
 {
     TEST("cameraMetadataRoundTripAndValidation");
@@ -1206,14 +1292,14 @@ void testPlatePropertyAndCoveredPlateRecords()
     }
     for (const TileType other : {
              TileType::Ground, TileType::Wall, TileType::Gate,
-             TileType::Rock, TileType::MirrorNorthWest, TileType::Rogue,
+             TileType::Rock, TileType::MagicMirrorNorthWest, TileType::Rogue,
          }) {
         CHECK(!tileTypeIsPlate(other));
     }
     for (const TileType occupant : {
              TileType::Rock, TileType::Ice, TileType::Enemy,
              TileType::TurretEast, TileType::Knight, TileType::Player,
-             TileType::MirrorSouthEast,
+             TileType::MagicMirrorSouthEast,
          }) {
         CHECK(tileTypeCanStandOnPlate(occupant));
     }
@@ -2029,6 +2115,7 @@ int main()
     testRobotHeadingsRoundTripAsMovableUnits();
     testRoundRocksRoundTripAsLinkedMovableUnits();
     testCrystalAuthoringPreservesLegacySymbols();
+    testPlainMirrorsAreMirrorRecordsOverTheMirrorSymbols();
     testCameraMetadataRoundTripAndValidation();
     testCharacterMetadataRoundTripAndLegacyDefault();
     testWardrobeVariantsRoundTripAndRemainTraversable();

@@ -2607,6 +2607,16 @@
       "name": "BeamEmitterGreen",
       "path": "custom/models/beam_emitter_green.glb",
       "preserveSourceScale": true
+    },
+    {
+      "name": "Mirror",
+      "path": "custom/models/mirror.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MagicMirror",
+      "path": "custom/models/magic_mirror.glb",
+      "preserveSourceScale": true
     }
   ],
   "animations": [
@@ -2729,19 +2739,19 @@
     },
     {
       "tile": "Mirror North-West",
-      "model": "PictureFrameLargeA"
+      "model": "MagicMirror"
     },
     {
       "tile": "Mirror North-East",
-      "model": "PictureFrameLargeA"
+      "model": "MagicMirror"
     },
     {
       "tile": "Mirror South-West",
-      "model": "PictureFrameLargeA"
+      "model": "MagicMirror"
     },
     {
       "tile": "Mirror South-East",
-      "model": "PictureFrameLargeA"
+      "model": "MagicMirror"
     },
     {
       "tile": "Decorative Block"
@@ -3007,6 +3017,22 @@
     {
       "tile": "Green Beam Emitter West",
       "model": "BeamEmitterGreen"
+    },
+    {
+      "tile": "Plain Mirror North-West",
+      "model": "Mirror"
+    },
+    {
+      "tile": "Plain Mirror North-East",
+      "model": "Mirror"
+    },
+    {
+      "tile": "Plain Mirror South-West",
+      "model": "Mirror"
+    },
+    {
+      "tile": "Plain Mirror South-East",
+      "model": "Mirror"
     }
   ],
   "sounds": [

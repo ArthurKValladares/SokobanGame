@@ -14,6 +14,7 @@
 #include <iostream>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -246,8 +247,11 @@ void testABeamStopsAtEverythingElse()
 void testMirrorsTurnABeamAtAFaceAndStopItAtTheirBack()
 {
     TEST("mirrorsTurnABeamAtAFaceAndStopItAtTheirBack");
-    for (const TileType mirror : { TileType::MirrorNorthWest, TileType::MirrorNorthEast,
-             TileType::MirrorSouthWest, TileType::MirrorSouthEast }) {
+    // Both kinds of mirror: light makes no difference between them.
+    for (const TileType mirror : { TileType::MagicMirrorNorthWest, TileType::MagicMirrorNorthEast,
+             TileType::MagicMirrorSouthWest, TileType::MagicMirrorSouthEast,
+             TileType::PlainMirrorNorthWest, TileType::PlainMirrorNorthEast,
+             TileType::PlainMirrorSouthWest, TileType::PlainMirrorSouthEast }) {
         const rules::MirrorFaces faces = *rules::mirrorFaces(mirror);
         for (const MoveDirection direction : directions) {
             // The emitter stands two cells from the mirror, facing it.
@@ -296,7 +300,7 @@ void testMirrorsTurnABeamAtAFaceAndStopItAtTheirBack()
     // A mirror a rotator has turned reflects by where it faces now.
     Layers layers { { "....", "....", "...." }, { "Q   ", "    ", "    " } };
     place(layers, cell(0, 1), emitter(MoveDirection::Right));
-    place(layers, cell(2, 1), TileType::MirrorNorthWest);
+    place(layers, cell(2, 1), TileType::MagicMirrorNorthWest);
     const Level level = makeLevel(layers);
     GameState state = rules::initialState(level);
     rules::BeamTrace trace = rules::traceBeams(level, state);
@@ -312,6 +316,52 @@ void testMirrorsTurnABeamAtAFaceAndStopItAtTheirBack()
     CHECK(trace.segments[0].end == rules::BeamEnd::Blocked);
 }
 
+void testAPlainMirrorCarriesABeamExactlyAsAMagicOneDoes()
+{
+    TEST("aPlainMirrorCarriesABeamExactlyAsAMagicOneDoes");
+    // The square of four mirrors that leads a beam back to its emitter, and
+    // a mirror standing with its back to a second beam: once all magic, once
+    // all plain, once mixed. The three traces are the same trace.
+    const std::array corners {
+        std::pair { cell(1, 3), TileType::MagicMirrorNorthEast },
+        std::pair { cell(1, 1), TileType::MagicMirrorSouthEast },
+        std::pair { cell(3, 1), TileType::MagicMirrorSouthWest },
+        std::pair { cell(3, 3), TileType::MagicMirrorNorthWest },
+        std::pair { cell(5, 4), TileType::MagicMirrorNorthEast },
+    };
+    const auto traced = [&](auto plain) {
+        Layers layers {
+            { "......", "......", "......", "......", "......" },
+            { "Q     ", "      ", "      ", "      ", "      " },
+        };
+        place(layers, cell(2, 3), emitter(MoveDirection::Left));
+        place(layers, cell(0, 4), emitter(MoveDirection::Right));
+        for (std::size_t index = 0; index < corners.size(); ++index) {
+            place(layers, corners[index].first, plain(index)
+                ? plainMirrorTileFor(corners[index].second) : corners[index].second);
+        }
+        const Level level = makeLevel(layers);
+        GameState state = rules::initialState(level);
+        // Turned by hand as a rotator would, and back, to show a plain
+        // mirror answers by where it faces now.
+        const std::size_t first = movableAt(state, cell(1, 3));
+        state.movables[first].quarterTurns = 2;
+        CHECK(rules::traceBeams(level, state).segments.front().end ==
+            rules::BeamEnd::Blocked);
+        state.movables[first].quarterTurns = 0;
+        return rules::traceBeams(level, state);
+    };
+    const rules::BeamTrace magic = traced([](std::size_t) { return false; });
+    CHECK(magic.segments.size() > 4);
+    CHECK(std::ranges::any_of(magic.segments, [](const rules::BeamSegment& segment) {
+        return segment.end == rules::BeamEnd::Mirror;
+    }));
+    CHECK(magic.segments.back().end == rules::BeamEnd::Blocked);
+    CHECK(magic.segments.back().to == cell(5, 4));
+    CHECK(traced([](std::size_t) { return true; }) == magic);
+    CHECK(traced([](std::size_t index) { return index % 2 == 0; }) == magic);
+}
+
 void testABeamThatComesBackRoundEndsOnItsOwnEmitter()
 {
     TEST("aBeamThatComesBackRoundEndsOnItsOwnEmitter");
@@ -325,10 +375,10 @@ void testABeamThatComesBackRoundEndsOnItsOwnEmitter()
         { ".....", ".....", ".....", ".....", "....." },
         { "Q    ", "     ", "     ", "     ", "     " },
     };
-    place(layers, cell(1, 3), TileType::MirrorNorthEast);
-    place(layers, cell(1, 1), TileType::MirrorSouthEast);
-    place(layers, cell(3, 1), TileType::MirrorSouthWest);
-    place(layers, cell(3, 3), TileType::MirrorNorthWest);
+    place(layers, cell(1, 3), TileType::MagicMirrorNorthEast);
+    place(layers, cell(1, 1), TileType::MagicMirrorSouthEast);
+    place(layers, cell(3, 1), TileType::MagicMirrorSouthWest);
+    place(layers, cell(3, 3), TileType::MagicMirrorNorthWest);
     place(layers, cell(2, 3), emitter(MoveDirection::Left));
     const Level level = makeLevel(layers);
     const GameState state = rules::initialState(level);
@@ -487,7 +537,7 @@ void testAHeroInAGreenBeamWalksThroughTerrainItCrosses()
         { "  #  ", "  #  ", "   C " },
     };
     place(turned, cell(0, 2), emitter(MoveDirection::Right));
-    place(turned, cell(2, 2), TileType::MirrorNorthWest);
+    place(turned, cell(2, 2), TileType::MagicMirrorNorthWest);
     const Level level4 = makeLevel(turned);
     GameState climbing = rules::initialState(level4);
     CHECK(rules::traceBeams(level4, climbing).segments.size() == 2);
@@ -679,6 +729,7 @@ int main()
     testABeamPassesTerrainAndEverythingOrganic();
     testABeamStopsAtEverythingElse();
     testMirrorsTurnABeamAtAFaceAndStopItAtTheirBack();
+    testAPlainMirrorCarriesABeamExactlyAsAMagicOneDoes();
     testABeamThatComesBackRoundEndsOnItsOwnEmitter();
     testABeamFollowsItsEmitter();
     testAHeroInAGreenBeamWalksThroughTerrainItCrosses();

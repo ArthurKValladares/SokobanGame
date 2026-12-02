@@ -83,9 +83,10 @@ constexpr std::array overworldTiles {
     TileType::WardrobeCrystalDruid,
 };
 constexpr std::array objects {
-    TileType::RoundRock, TileType::Crystal,         TileType::SkippingCrystal,
-    TileType::Ice,       TileType::MirrorNorthWest, TileType::RobotNorth,
-    TileType::Enemy,
+    TileType::RoundRock,            TileType::Crystal,
+    TileType::SkippingCrystal,      TileType::Ice,
+    TileType::PlainMirrorNorthWest, TileType::MagicMirrorNorthWest,
+    TileType::RobotNorth,           TileType::Enemy,
 };
 constexpr std::array mechanisms {
     TileType::PressurePlate,

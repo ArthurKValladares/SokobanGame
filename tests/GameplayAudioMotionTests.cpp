@@ -100,7 +100,7 @@ void testNonStonePushesDoNotScrape()
     TEST("nonStonePushesDoNotScrape");
     const Level level = groundLevel();
     for (const auto type : { TileType::RobotNorth,
-                             TileType::MirrorNorthWest,
+                             TileType::MagicMirrorNorthWest,
                              TileType::Ice,
                              TileType::LilyPad,
                              TileType::TurretNorth }) {

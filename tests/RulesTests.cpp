@@ -1331,7 +1331,7 @@ void testPushedBlocksCarryTheirWholeStack()
         const Level level = makeLevel({ { "....." }, { "CR   " },
             { " R   " }, { " C   " } }, character);
         for (const auto type : { TileType::Rock, TileType::RoundRock, TileType::Crystal,
-                 TileType::SkippingCrystal, TileType::Ice, TileType::MirrorNorthWest,
+                 TileType::SkippingCrystal, TileType::Ice, TileType::MagicMirrorNorthWest,
                  TileType::TurretNorth }) {
             auto before = rules::initialState(level);
             before.movables[0].type = type;
@@ -2918,9 +2918,9 @@ void testUnitsAuthoredOnPlatesUseThem()
 void testMirrorsPushAndReflectFromTheirCurrentCell()
 {
     TEST("mirrorsPushAndReflectFromTheirCurrentCell");
-    for (const TileType type : { TileType::MirrorNorthWest,
-             TileType::MirrorNorthEast, TileType::MirrorSouthWest,
-             TileType::MirrorSouthEast }) {
+    for (const TileType type : { TileType::MagicMirrorNorthWest,
+             TileType::MagicMirrorNorthEast, TileType::MagicMirrorSouthWest,
+             TileType::MagicMirrorSouthEast }) {
         std::string row = "C";
         row += tileTypeToChar(type);
         row += "  #";
@@ -3005,7 +3005,7 @@ void testMirrorOnRotatorTurnsAndReflectsDifferently()
     CHECK(level.plateAt(cell(2, 2, 1)) == TileType::RotatorClockwise);
     GameState state = rules::initialState(level);
     CHECK(rules::mirrorTileAt(level, state, cell(2, 2, 1)) ==
-        TileType::MirrorNorthWest);
+        TileType::MagicMirrorNorthWest);
     // As authored, the hero north of the mirror is reflected west.
     const std::optional<GameState> westward = rules::activateMirrors(level, state);
     CHECK(westward && westward->players[0].cell == cell(0, 2, 1));
@@ -3015,7 +3015,7 @@ void testMirrorOnRotatorTurnsAndReflectsDifferently()
     CHECK(state.players[0].cell == cell(0, 0, 1));
     CHECK(rules::mirrorQuarterTurnsAt(state, cell(2, 2, 1)) == 1);
     CHECK(rules::mirrorTileAt(level, state, cell(2, 2, 1)) ==
-        TileType::MirrorNorthEast);
+        TileType::MagicMirrorNorthEast);
     CHECK(state.movables[0].quarterTurns == 1);
 
     // Turned clockwise, it now reflects the same hero east.
@@ -3031,10 +3031,10 @@ void testMirrorOnRotatorTurnsAndReflectsDifferently()
         state = rules::step(level, state, MoveDirection::Left);
     }
     CHECK(state.turnedMirrors.empty());
-    CHECK(rules::rotateMirrorTile(TileType::MirrorSouthWest, 1) ==
-        TileType::MirrorNorthWest);
-    CHECK(rules::rotateMirrorTile(TileType::MirrorNorthWest, -1) ==
-        TileType::MirrorSouthWest);
+    CHECK(rules::rotateMirrorTile(TileType::MagicMirrorSouthWest, 1) ==
+        TileType::MagicMirrorNorthWest);
+    CHECK(rules::rotateMirrorTile(TileType::MagicMirrorNorthWest, -1) ==
+        TileType::MagicMirrorSouthWest);
     CHECK(rules::rotateMirrorTile(TileType::Rock, 1) == TileType::Rock);
 }
 
@@ -3583,7 +3583,7 @@ void testMinecartGateAdmitsCartsAndCharactersAndRejectsBlocks()
             }
         }
         for (TileType block : { TileType::Rock, TileType::Ice,
-                 TileType::TurretEast, TileType::MirrorNorthWest }) {
+                 TileType::TurretEast, TileType::MagicMirrorNorthWest }) {
             for (int height : { 0, 1 }) {
                 GameState loaded = start;
                 loaded.movables.push_back({
@@ -3605,7 +3605,7 @@ void testMinecartGateAdmitsCartsAndCharactersAndRejectsBlocks()
     CHECK(rules::step(walking, walker, MoveDirection::Right).players[0].cell ==
         walker.players[0].cell);
     for (TileType block : { TileType::Rock, TileType::Ice,
-             TileType::TurretEast, TileType::MirrorNorthWest }) {
+             TileType::TurretEast, TileType::MagicMirrorNorthWest }) {
         std::string row = "C g";
         row[1] = tileTypeToChar(block);
         const Level pushing = Level::loadFromDefinition(
@@ -4070,6 +4070,195 @@ void testEveryMirrorOrientationReflectsBothWays()
     }
 }
 
+void testPlainMirrorsReflectNothingOnActivate()
+{
+    TEST("plainMirrorsReflectNothingOnActivate");
+    // The two cells each magic mirror reflects a hero between, as in the
+    // test above. A plain mirror facing the same corner leaves the hero in
+    // both, and has no reflection to warn about either.
+    struct Case {
+        TileType mirror;
+        GridPosition3 first;
+        GridPosition3 second;
+    };
+    const std::vector<Case> cases {
+        { TileType::MagicMirrorNorthWest, cell(2, 0, 1), cell(0, 2, 1) },
+        { TileType::MagicMirrorNorthEast, cell(2, 0, 1), cell(4, 2, 1) },
+        { TileType::MagicMirrorSouthWest, cell(2, 4, 1), cell(0, 2, 1) },
+        { TileType::MagicMirrorSouthEast, cell(2, 4, 1), cell(4, 2, 1) },
+    };
+    for (const Case& test : cases) {
+        const TileType plain = plainMirrorTileFor(test.mirror);
+        CHECK(tileTypeIsPlainMirror(plain));
+        CHECK(!tileTypeIsMagicMirror(plain));
+        CHECK(tileTypeIsMirror(plain));
+        CHECK(magicMirrorTileFor(plain) == test.mirror);
+        for (const bool crystal : { false, true }) {
+            std::vector<std::string> mirrorLayer(5, "     ");
+            mirrorLayer[2][2] = tileTypeToChar(plain);
+            mirrorLayer[static_cast<std::size_t>(test.first.y)]
+                [static_cast<std::size_t>(test.first.x)] = 'C';
+            if (crystal) {
+                mirrorLayer[static_cast<std::size_t>(test.second.y)]
+                    [static_cast<std::size_t>(test.second.x)] =
+                        tileTypeToChar(TileType::Crystal);
+            }
+            const Level level = makeLevel({
+                { ".....", ".....", ".....", ".....", "....." },
+                mirrorLayer,
+            });
+            GameState state = rules::initialState(level);
+            CHECK(rules::mirrorTileAt(level, state, cell(2, 2, 1)) == plain);
+            CHECK(!rules::magicMirrorTileAt(level, state, cell(2, 2, 1)));
+            CHECK(!rules::previewMirrorActivation(level, state));
+            CHECK(!rules::activateMirrors(level, state));
+            CHECK(!rules::activate(level, state));
+            const auto invalid = rules::previewInvalidMirrors(level, state);
+            CHECK(invalid.entities.empty());
+            CHECK(invalid.beamSegments.empty());
+
+            // The other way round.
+            state.players[0].cell = test.second;
+            for (GameState::Movable& movable : state.movables) {
+                if (tileTypeIsCrystal(movable.type)) {
+                    movable.cell = test.first;
+                }
+            }
+            CHECK(!rules::previewMirrorActivation(level, state));
+            CHECK(!rules::activateMirrors(level, state));
+            CHECK(rules::previewInvalidMirrors(level, state).entities.empty());
+        }
+        // The magic mirror the plain one was made from still answers both.
+        CHECK(rules::mirrorFaces(plain).has_value());
+        const auto plainFaces = rules::mirrorFaces(plain);
+        const auto magicFaces = rules::mirrorFaces(test.mirror);
+        CHECK(plainFaces && magicFaces &&
+            plainFaces->first == magicFaces->first &&
+            plainFaces->second == magicFaces->second);
+    }
+}
+
+void testPlainMirrorKeepsItsKindThroughPushesAndTurns()
+{
+    TEST("plainMirrorKeepsItsKindThroughPushesAndTurns");
+    for (const TileType type : { TileType::PlainMirrorNorthWest,
+             TileType::PlainMirrorNorthEast, TileType::PlainMirrorSouthWest,
+             TileType::PlainMirrorSouthEast }) {
+        // Turning is the magic mirror's turning, kind for kind.
+        for (int turns = -4; turns <= 4; ++turns) {
+            CHECK(rules::rotateMirrorTile(type, turns) == plainMirrorTileFor(
+                rules::rotateMirrorTile(magicMirrorTileFor(type), turns)));
+            CHECK(rotateTileType(type, turns) == plainMirrorTileFor(
+                rotateTileType(magicMirrorTileFor(type), turns)));
+        }
+        CHECK(mirrorOrientationQuarterTurns(type) ==
+            mirrorOrientationQuarterTurns(magicMirrorTileFor(type)));
+        CHECK(tileTypeIsMovableObject(type));
+        CHECK(tileTypeOccupiesLevelCell(type));
+        CHECK(!tileTypeIsOrganic(type));
+
+        std::string row = "C";
+        row += tileTypeToChar(type);
+        row += "  #";
+        const Level level = Level::loadFromLayers(
+            { { "....." }, { row } }, "pushable plain mirror");
+        GameState before = rules::initialState(level);
+        CHECK(before.movables.size() == 1);
+        CHECK(before.movables[0].type == type);
+        before.movables[0].quarterTurns = 1;
+        const GameState pushed = rules::step(level, before, MoveDirection::Right);
+        CHECK(pushed.players[0].cell == cell(1, 0, 1));
+        CHECK(pushed.movables[0].cell == cell(2, 0, 1));
+        CHECK(rules::mirrorTileAt(level, pushed, cell(2, 0, 1)) ==
+            rules::rotateMirrorTile(type, 1));
+        CHECK(!rules::magicMirrorTileAt(level, pushed, cell(2, 0, 1)));
+        const StateDelta delta = StateDelta::between(before, pushed);
+        GameState undone = pushed;
+        delta.inverted().applyTo(undone);
+        CHECK(undone == before);
+    }
+    CHECK(rules::rotateMirrorTile(TileType::PlainMirrorSouthWest, 1) ==
+        TileType::PlainMirrorNorthWest);
+    CHECK(rules::rotateMirrorTile(TileType::PlainMirrorNorthWest, -1) ==
+        TileType::PlainMirrorSouthWest);
+
+    // A rotator plate turns a plain mirror as it turns a magic one.
+    const Level level = Level::loadFromDefinition({
+        .layers = {
+            { ".....", ".....", ".....", ".....", "....." },
+            { "P C  ", "     ", std::string("  ") +
+                tileTypeToChar(TileType::PlainMirrorNorthWest) + "  ",
+                "     ", "     " },
+        },
+        .rotators = { Level::Rotator {
+            .cell = cell(2, 2, 1),
+            .pressurePlates = { cell(0, 0, 1) },
+        } },
+        .plates = { Level::Plate {
+            .cell = cell(2, 2, 1),
+            .tile = TileType::RotatorClockwise,
+        } },
+    }, "plain mirror on rotator");
+    GameState state = rules::initialState(level);
+    state = rules::step(level, state, MoveDirection::Left);
+    state = rules::step(level, state, MoveDirection::Left);
+    CHECK(rules::mirrorQuarterTurnsAt(state, cell(2, 2, 1)) == 1);
+    CHECK(rules::mirrorTileAt(level, state, cell(2, 2, 1)) ==
+        TileType::PlainMirrorNorthEast);
+}
+
+void testPlainMirrorIsSolidToAMagicMirrorsReflection()
+{
+    TEST("plainMirrorIsSolidToAMagicMirrorsReflection");
+    // The board of the chained reflection: a hero sent east into one magic
+    // mirror, down into a second, and on to the far side.
+    const std::vector<std::string> ground {
+        "................", "................", "................", "................" };
+    const Level chained = makeLevel({
+        ground,
+        { "                ", "C       3       ", "        2       ", "                " },
+    });
+    CHECK(rules::activateMirrors(chained, rules::initialState(chained)).has_value());
+
+    // With a plain mirror as the second, there is nothing to carry the hero
+    // on: it stands where the hero would land, and the activation is void.
+    std::string relay = "        2       ";
+    relay[8] = tileTypeToChar(TileType::PlainMirrorNorthEast);
+    const Level broken = makeLevel({
+        ground,
+        { "                ", "C       3       ", relay, "                " },
+    });
+    const GameState state = rules::initialState(broken);
+    CHECK(!rules::previewMirrorActivation(broken, state));
+    CHECK(!rules::activateMirrors(broken, state));
+
+    // Between a hero and a magic mirror it hides the one from the other,
+    // whichever way it faces, and is not itself reflected.
+    for (const TileType plain : { TileType::PlainMirrorNorthWest,
+             TileType::PlainMirrorNorthEast, TileType::PlainMirrorSouthWest,
+             TileType::PlainMirrorSouthEast }) {
+        std::string row = "C   3  ";
+        row[2] = tileTypeToChar(plain);
+        const Level hidden = makeLevel({
+            { ".......", ".......", "......." },
+            { "       ", row, "       " },
+        });
+        const GameState before = rules::initialState(hidden);
+        CHECK(!rules::previewMirrorActivation(hidden, before));
+        CHECK(!rules::activateMirrors(hidden, before));
+        CHECK(rules::previewInvalidMirrors(hidden, before).entities.empty());
+    }
+
+    // Beyond the reflected cell it changes nothing.
+    const Level clear = makeLevel({
+        { ".......", ".......", ".......", ".......", ".......", ".......", "......." },
+        { "       ", "C   3  ", "       ", "       ", "       ", "       ",
+            std::string("    ") + tileTypeToChar(TileType::PlainMirrorNorthWest) + "  " },
+    });
+    const auto reflected = rules::activateMirrors(clear, rules::initialState(clear));
+    CHECK(reflected && reflected->players[0].cell == cell(4, 5, 1));
+}
+
 Level makeCrystalMirrorLevel(std::vector<std::vector<std::string>> layers)
 {
     for (auto& layer : layers)
@@ -4153,8 +4342,10 @@ void testNonOrganicMovablesStillOccludeMirrorRays()
     TEST("nonOrganicMovablesStillOccludeMirrorRays");
     for (const auto& definition : tileTypeDefinitions()) {
         const TileType blocker = definition.type;
+        // A magic mirror in the way passes the reflection on. A plain one is
+        // as solid to it as a rock.
         if (!tileTypeIsMovableObject(blocker) || tileTypeIsCrystal(blocker) ||
-            tileTypeIsMirror(blocker)) {
+            tileTypeIsMagicMirror(blocker)) {
             continue;
         }
         for (const bool blockOutput : { false, true }) {
@@ -6462,6 +6653,9 @@ int main()
     testHeadOnSlidesStopWithoutOverlap();
     testEveryLinkedPressurePlateMustHaveLiveOccupant();
     testEveryMirrorOrientationReflectsBothWays();
+    testPlainMirrorsReflectNothingOnActivate();
+    testPlainMirrorKeepsItsKindThroughPushesAndTurns();
+    testPlainMirrorIsSolidToAMagicMirrorsReflection();
     testMirrorsOnlyReflectOrganicMovables();
     testMirrorsReflectEveryHeroCharacter();
     testNonOrganicMovablesStillOccludeMirrorRays();

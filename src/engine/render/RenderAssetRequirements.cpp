@@ -228,8 +228,9 @@ RenderAssetRequirements renderActionAssetRequirementsForLevel(
         requirements.requireTexture(
             manifest.textureIdByName(config::gateParticleTextureName));
     }
+    // Only a magic mirror swaps anything, so only it raises the smoke.
     if (std::ranges::any_of(level.movableTiles(), [](const auto& movable) {
-            return tileTypeIsMirror(movable.type);
+            return tileTypeIsMagicMirror(movable.type);
         })) {
         for (std::string_view textureName : config::mirrorSwapSmokeTextureNames) {
             requirements.requireTexture(manifest.textureIdByName(textureName));
