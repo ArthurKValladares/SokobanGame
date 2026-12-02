@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/Math.hpp"
+#include "engine/EffectMetrics.hpp"
 #include "engine/render/RenderTypes.hpp"
 
 #include <cstddef>
@@ -9,6 +10,8 @@
 #include <vector>
 
 namespace sokoban {
+
+enum class ParticleEffectCategory : uint8_t { Generic, Smoke };
 
 struct ParticleEffectDefinition {
     std::vector<RenderTexture> textures;
@@ -42,6 +45,7 @@ struct ParticleEffectDefinition {
     // mode. This is for layered effects whose visual stacking must not vary
     // with camera direction.
     int32_t drawOrder = 0;
+    ParticleEffectCategory category = ParticleEffectCategory::Generic;
 };
 
 // A reusable line emitter built from ordinary particles. Each path-aligned
@@ -100,6 +104,10 @@ public:
         float delaySeconds = 0.0f);
     void update(float dt);
     void reset();
+    // Call once per application frame, including paused frames. update() can
+    // run zero or multiple times and deliberately does not reset emissions.
+    void beginMetricsFrame() noexcept { frameMetrics_ = {}; }
+    [[nodiscard]] EffectMetrics metrics() const noexcept;
 
     void appendRenderData(RenderFrameData& frame) const;
     [[nodiscard]] std::size_t activeParticleCount() const
@@ -155,6 +163,7 @@ private:
     std::mt19937 random_;
     std::vector<Particle> particles_;
     std::vector<Ribbon> ribbons_;
+    EffectMetrics frameMetrics_ {};
 };
 
 } // namespace sokoban

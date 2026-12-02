@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -18,6 +19,9 @@ struct CpuProfileEvent {
     uint16_t depth = 0;
     double startMilliseconds = 0.0;
     double durationMilliseconds = 0.0;
+    // Scope's original beginFrame ID. A completed worker scope can be drained
+    // into a later snapshot; its timestamps still describe its actual lifetime.
+    uint64_t originFrameIndex = 0;
 };
 
 struct CpuProfileThread {
@@ -43,6 +47,28 @@ struct CpuProfileFrame {
     std::vector<CpuHotPath> hotPaths;
 };
 
+enum class CpuProfileAvailability {
+    available, disabled, paused, instrumentationDisabled, notCaptured
+};
+
+struct CpuProfileSnapshot {
+    CpuProfileFrame frame; // hotPaths is intentionally empty.
+    CpuProfileAvailability availability = CpuProfileAvailability::notCaptured;
+    uint64_t sourceEvents = 0;
+    uint64_t truncatedEvents = 0;
+    uint64_t truncatedNames = 0;
+    uint64_t truncatedThreads = 0;
+    double effectScopeMaximumMilliseconds = -1.0;
+    std::string effectScopeName;
+    uint64_t effectScopeOriginFrameIndex = 0;
+};
+
+[[nodiscard]] const char* cpuProfileAvailabilityName(CpuProfileAvailability value) noexcept;
+// Shared exporter for live history and independently retained session outliers.
+// frame_id is the snapshot association; origin_frame_id is the scope's start.
+[[nodiscard]] bool exportCpuChromeTrace(const std::filesystem::path& path,
+    std::span<const CpuProfileFrame> frames, std::string* error = nullptr) noexcept;
+
 // Thread-aware, bounded CPU timeline recorder. Scope completion is the only
 // hot-path synchronization: each thread writes to its own small buffer, while
 // endFrame drains those buffers after the application has joined its per-frame
@@ -62,9 +88,16 @@ public:
 
     void beginFrame(uint64_t frameIndex);
     void endFrame();
+    // Start a fresh application lifetime before IDs restart. Clear pending
+    // completions and reject scopes that started in any preceding lifetime.
+    void beginCaptureEpoch();
     void setCurrentThreadName(const char* name);
 
     [[nodiscard]] CpuProfileFrame latestFrame() const;
+    // Exact-ID lookup, bounded to 1024 events / 64 thread names / 128-byte names.
+    // If truncated, retain longest scopes. Never copies the hot-path analysis.
+    [[nodiscard]] CpuProfileSnapshot snapshotFrame(uint64_t frameIndex,
+        std::size_t maximumEvents = 1024) const;
     [[nodiscard]] std::vector<CpuProfileFrame> capturedFrames() const;
     void clearCapture();
     // Writes Chrome/Perfetto trace-event JSON. Returns false and optionally
@@ -85,12 +118,14 @@ private:
     void* beginEvent(
         const char* name,
         uint64_t& frameIndex,
+        uint64_t& captureEpoch,
         int64_t& startNanoseconds,
         uint16_t& depth) noexcept;
     void endEvent(
         void* buffer,
         const char* name,
         uint64_t frameIndex,
+        uint64_t captureEpoch,
         int64_t startNanoseconds,
         uint16_t depth) noexcept;
 
@@ -109,6 +144,7 @@ private:
     const char* name_ = nullptr;
     void* buffer_ = nullptr;
     uint64_t frameIndex_ = 0;
+    uint64_t captureEpoch_ = 0;
     int64_t startNanoseconds_ = 0;
     uint16_t depth_ = 0;
 };

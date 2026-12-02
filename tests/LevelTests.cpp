@@ -6,6 +6,7 @@
 #include "engine/Solution.hpp"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -1170,6 +1171,25 @@ void testObjectLinksRoundTripAndValidateMovableCells()
     }, "before '@layer 0'");
 }
 
+void testOrganicPropertyIdentifiesCharactersAndCrystals()
+{
+    TEST("organicPropertyIdentifiesCharactersAndCrystals");
+    constexpr std::array organicTypes {
+        TileType::Player, TileType::Rogue, TileType::Knight, TileType::Druid,
+        TileType::Witch, TileType::Bard, TileType::Cleric, TileType::Ranger,
+        TileType::CrystalDruid, TileType::Enemy,
+        TileType::Crystal, TileType::SkippingCrystal,
+    };
+    for (const auto& definition : tileTypeDefinitions()) {
+        const bool expected = std::ranges::find(organicTypes, definition.type) !=
+            organicTypes.end();
+        CHECK(tileTypeIsOrganic(definition.type) == expected);
+        CHECK(tileTypeHasProperty(definition.type, TileProperty::Organic) == expected);
+        CHECK(hasProperty(definition.properties, TileProperty::Organic) == expected);
+    }
+    CHECK(!tileTypeIsOrganic(TileType::Count));
+}
+
 void testPlatePropertyAndCoveredPlateRecords()
 {
     TEST("platePropertyAndCoveredPlateRecords");
@@ -2024,6 +2044,7 @@ int main()
     testLinkGroupNameValidation();
     testGateStartOpenRoundTrips();
     testObjectLinksRoundTripAndValidateMovableCells();
+    testOrganicPropertyIdentifiesCharactersAndCrystals();
     testPlatePropertyAndCoveredPlateRecords();
     testParserRejectsMalformedStructure();
     testLevelValidationErrors();

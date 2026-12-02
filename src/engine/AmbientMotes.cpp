@@ -4,6 +4,7 @@
 #include "engine/AssetManifest.hpp"
 #include "engine/ParticleConfig.hpp"
 #include "engine/PresentationSettings.hpp"
+#include "engine/Profiler.hpp"
 #include "engine/render/IsoScenePreparer.hpp"
 #include "engine/render/SkyCloudLayer.hpp"
 
@@ -97,6 +98,7 @@ uint32_t appendAmbientMotes(
     RenderTexture texture,
     float timeSeconds)
 {
+    SOKOBAN_PROFILE_SCOPE("Effects.Ambient motes");
     if (texture.isNone() || field.density <= 0.0f || field.opacity <= 0.0f ||
         field.size <= 0.0f || field.limit == 0 ||
         field.maximum.x <= field.minimum.x || field.maximum.y <= field.minimum.y ||

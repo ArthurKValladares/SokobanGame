@@ -239,6 +239,9 @@ enum class TileProperty : uint8_t {
     // Thin traversable floor geometry. Plates imply this visually; rails use
     // it without gaining plate stacking/activation semantics.
     Surface = 1U << 1U,
+    // Characters and crystal items share eligibility for organic-only effects,
+    // including mirror reflection. Ordinary stone and machinery are excluded.
+    Organic = 1U << 2U,
 };
 
 [[nodiscard]] constexpr TileProperty operator|(TileProperty left, TileProperty right)
@@ -273,12 +276,12 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
     TileTypeDefinition { TileType::Gate, 'G', "Gate", { 1.0f, 0.72f, 0.12f, 0.82f }, { 1.0f, 0.72f, 0.12f, 0.0f } },
     TileTypeDefinition { TileType::RotatorClockwise, ')', "Rotator Clockwise", { 0.24f, 0.62f, 0.92f, 1.0f }, {}, TileProperty::Plate },
     TileTypeDefinition { TileType::RotatorCounterClockwise, '(', "Rotator Counter-Clockwise", { 0.24f, 0.62f, 0.92f, 1.0f }, {}, TileProperty::Plate },
-    TileTypeDefinition { TileType::Player, 'C', "Player", { 0.0f, 1.0f, 0.15f, 1.0f } },
-    TileTypeDefinition { TileType::Rogue, 'Q', "Paladin", { 0.0f, 1.0f, 0.15f, 1.0f } },
-    TileTypeDefinition { TileType::Knight, 'K', "Knight", { 0.25f, 0.55f, 1.0f, 1.0f } },
-    TileTypeDefinition { TileType::Druid, 'U', "Thief", { 0.35f, 0.72f, 0.28f, 1.0f } },
-    TileTypeDefinition { TileType::Witch, 'H', "Witch", { 0.62f, 0.25f, 0.82f, 1.0f } },
-    TileTypeDefinition { TileType::Bard, 'B', "Bard", { 0.94f, 0.44f, 0.82f, 1.0f } },
+    TileTypeDefinition { TileType::Player, 'C', "Player", { 0.0f, 1.0f, 0.15f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::Rogue, 'Q', "Paladin", { 0.0f, 1.0f, 0.15f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::Knight, 'K', "Knight", { 0.25f, 0.55f, 1.0f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::Druid, 'U', "Thief", { 0.35f, 0.72f, 0.28f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::Witch, 'H', "Witch", { 0.62f, 0.25f, 0.82f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::Bard, 'B', "Bard", { 0.94f, 0.44f, 0.82f, 1.0f }, {}, TileProperty::Organic },
     TileTypeDefinition { TileType::Rock, 'R', "Rock", { 1.0f, 1.0f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::Ice, 'I', "Ice", { 0.18f, 0.80f, 0.76f, 1.0f } },
     TileTypeDefinition { TileType::Water, 'W', "Water", { 0.08f, 0.34f, 0.78f, 1.0f } },
@@ -292,7 +295,7 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
     TileTypeDefinition { TileType::MirrorSouthWest, '3', "Mirror South-West", { 0.72f, 0.90f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::MirrorSouthEast, '4', "Mirror South-East", { 0.72f, 0.90f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::Decorative, 'D', "Decorative Block", { 0.32f, 0.58f, 0.48f, 1.0f } },
-    TileTypeDefinition { TileType::Enemy, 'N', "Enemy", { 0.75f, 0.18f, 0.12f, 1.0f } },
+    TileTypeDefinition { TileType::Enemy, 'N', "Enemy", { 0.75f, 0.18f, 0.12f, 1.0f }, {}, TileProperty::Organic },
     TileTypeDefinition { TileType::TurretNorth, 'n', "Turret North", { 0.72f, 0.48f, 0.16f, 1.0f } },
     TileTypeDefinition { TileType::TurretEast, 'e', "Turret East", { 0.72f, 0.48f, 0.16f, 1.0f } },
     TileTypeDefinition { TileType::TurretSouth, 's', "Turret South", { 0.72f, 0.48f, 0.16f, 1.0f } },
@@ -359,12 +362,12 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
     TileTypeDefinition { TileType::StreamDown, ',', "Water Stream Down", { 0.08f, 0.34f, 0.78f, 1.0f } },
     TileTypeDefinition { TileType::StreamLeft, '`', "Water Stream Left", { 0.08f, 0.34f, 0.78f, 1.0f } },
     TileTypeDefinition { TileType::RoundRock, '\\', "Round Rock", { 1.0f, 1.0f, 1.0f, 1.0f } },
-    TileTypeDefinition { TileType::Crystal, '\x01', "Crystal", { 1.0f, 1.0f, 1.0f, 0.84f } },
-    TileTypeDefinition { TileType::SkippingCrystal, '\x02', "Skipping Crystal", { 1.0f, 1.0f, 1.0f, 0.84f } },
-    TileTypeDefinition { TileType::Cleric, '\x03', "Cleric", { 1.0f, 0.82f, 0.24f, 1.0f } },
+    TileTypeDefinition { TileType::Crystal, '\x01', "Crystal", { 1.0f, 1.0f, 1.0f, 0.84f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::SkippingCrystal, '\x02', "Skipping Crystal", { 1.0f, 1.0f, 1.0f, 0.84f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::Cleric, '\x03', "Cleric", { 1.0f, 0.82f, 0.24f, 1.0f }, {}, TileProperty::Organic },
     TileTypeDefinition { TileType::WardrobeCleric, '\x04', "Wardrobe Cleric", { 1.0f, 1.0f, 1.0f, 1.0f } },
-    TileTypeDefinition { TileType::Ranger, '\x05', "Ranger", { 0.32f, 0.60f, 0.28f, 1.0f } },
-    TileTypeDefinition { TileType::CrystalDruid, '\x07', "Druid", { 0.35f, 0.72f, 0.28f, 1.0f } },
+    TileTypeDefinition { TileType::Ranger, '\x05', "Ranger", { 0.32f, 0.60f, 0.28f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::CrystalDruid, '\x07', "Druid", { 0.35f, 0.72f, 0.28f, 1.0f }, {}, TileProperty::Organic },
     TileTypeDefinition { TileType::WardrobeCrystalDruid, '\x08', "Wardrobe Druid", { 1.0f, 1.0f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::WardrobeRanger, '\x06', "Wardrobe Ranger", { 1.0f, 1.0f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::EnemyGate, '\x0e', "Enemy Gate", { 1.0f, 0.025f, 0.68f, 0.92f }, { 1.0f, 0.025f, 0.68f, 0.0f } },
@@ -383,6 +386,7 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
 [[nodiscard]] std::optional<TileType> tileTypeFromName(std::string_view name);
 [[nodiscard]] TileProperty tileTypeProperties(TileType type);
 [[nodiscard]] bool tileTypeHasProperty(TileType type, TileProperty property);
+[[nodiscard]] bool tileTypeIsOrganic(TileType type);
 // Pressure plates, rotators and Ends: see TileProperty::Plate.
 [[nodiscard]] bool tileTypeIsPlate(TileType type);
 [[nodiscard]] constexpr bool tileTypeIsButton(TileType type)

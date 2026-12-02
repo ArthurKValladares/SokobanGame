@@ -4079,24 +4079,97 @@ Level makeCrystalMirrorLevel(std::vector<std::vector<std::string>> layers)
     return makeLevel(layers);
 }
 
-void testOnlyCrystalsReflectThroughMirrors()
+void testMirrorsOnlyReflectOrganicMovables()
 {
-    TEST("onlyCrystalsReflectThroughMirrors");
-    for (const auto type : { TileType::Rock, TileType::RoundRock,
-             TileType::Crystal, TileType::SkippingCrystal }) {
+    TEST("mirrorsOnlyReflectOrganicMovables");
+    for (const auto& definition : tileTypeDefinitions()) {
+        const TileType type = definition.type;
+        if (!tileTypeIsMovableObject(type)) {
+            continue;
+        }
+        for (const bool blockedOutput : { false, true }) {
+            std::vector<std::vector<std::string>> layers {
+                { ".....", ".....", ".....", ".....", "....." },
+                { "C    ", "     ", "  3  ", "     ", "     " },
+            };
+            layers[1][3][2] = tileTypeToChar(type);
+            if (blockedOutput) {
+                layers[1][2][1] = '#';
+            }
+            const auto level = makeLevel(layers);
+            const auto before = rules::initialState(level);
+            const auto preview = rules::previewMirrorActivation(level, before);
+            const auto after = rules::activateMirrors(level, before);
+            const auto invalid = rules::previewInvalidMirrors(level, before);
+            if (tileTypeIsCrystal(type) && !blockedOutput) {
+                CHECK(preview && preview->entities.size() == 1);
+                CHECK(preview && preview->after.movables[1].cell == cell(1, 2, 1));
+                CHECK(preview && after && preview->after == *after);
+            } else {
+                CHECK(!preview);
+                CHECK(!after);
+            }
+            if (tileTypeIsCrystal(type) && blockedOutput) {
+                CHECK(invalid.entities.size() == 1);
+                CHECK(!invalid.beamSegments.empty());
+            } else {
+                CHECK(invalid.entities.empty());
+                CHECK(invalid.beamSegments.empty());
+            }
+            CHECK(rules::invalidMirrorBeamSegments(level, before) == invalid.beamSegments);
+        }
+    }
+}
+
+void testMirrorsReflectEveryHeroCharacter()
+{
+    TEST("mirrorsReflectEveryHeroCharacter");
+    for (const auto character : { CharacterType::Lorekeeper, CharacterType::Rogue,
+             CharacterType::Knight, CharacterType::Druid, CharacterType::Witch,
+             CharacterType::Bard, CharacterType::Cleric, CharacterType::Ranger,
+             CharacterType::CrystalDruid }) {
         std::vector<std::vector<std::string>> layers {
             { ".....", ".....", ".....", ".....", "....." },
-            { "C    ", "     ", "  3  ", "  R  ", "     " },
+            { "     ", "     ", "  3  ", "     ", "     " },
         };
-        layers[1][3][2] = tileTypeToChar(type);
-        const auto level = makeLevel(layers);
+        layers[1][3][2] = tileTypeToChar(character == CharacterType::Lorekeeper
+            ? TileType::Player : startTileForCharacter(character));
+        const auto level = makeLevel(layers, character);
         const auto before = rules::initialState(level);
+        const auto preview = rules::previewMirrorActivation(level, before);
+        CHECK(preview && preview->entities.size() == 1);
+        CHECK(preview && preview->entities[0].player);
+        CHECK(preview && preview->after.players[0].cell == cell(1, 2, 1));
+        CHECK(preview && preview->after.players[0].character == character);
         const auto after = rules::activateMirrors(level, before);
-        if (tileTypeIsCrystal(type)) {
-            CHECK(after.has_value());
-            CHECK(after && after->movables[1].cell == cell(1, 2, 1));
-        } else {
-            CHECK(!after || after->movables[1].cell == before.movables[1].cell);
+        CHECK(preview && after && preview->after == *after);
+        CHECK(rules::previewInvalidMirrors(level, before).entities.empty());
+        CHECK(rules::invalidMirrorBeamSegments(level, before).empty());
+    }
+}
+
+void testNonOrganicMovablesStillOccludeMirrorRays()
+{
+    TEST("nonOrganicMovablesStillOccludeMirrorRays");
+    for (const auto& definition : tileTypeDefinitions()) {
+        const TileType blocker = definition.type;
+        if (!tileTypeIsMovableObject(blocker) || tileTypeIsCrystal(blocker) ||
+            tileTypeIsMirror(blocker)) {
+            continue;
+        }
+        for (const bool blockOutput : { false, true }) {
+            std::vector<std::vector<std::string>> layers {
+                { ".....", ".....", ".....", ".....", "....." },
+                { "C    ", "     ", "  3  ", "     ", "     " },
+            };
+            layers[1][4][2] = tileTypeToChar(TileType::Crystal);
+            layers[1][blockOutput ? 2 : 3][blockOutput ? 1 : 2] = tileTypeToChar(blocker);
+            const auto level = makeLevel(layers);
+            const auto before = rules::initialState(level);
+            CHECK(!rules::previewMirrorActivation(level, before));
+            CHECK(!rules::activateMirrors(level, before));
+            CHECK(rules::previewInvalidMirrors(level, before).entities.empty());
+            CHECK(rules::invalidMirrorBeamSegments(level, before).empty());
         }
     }
 }
@@ -6389,7 +6462,9 @@ int main()
     testHeadOnSlidesStopWithoutOverlap();
     testEveryLinkedPressurePlateMustHaveLiveOccupant();
     testEveryMirrorOrientationReflectsBothWays();
-    testOnlyCrystalsReflectThroughMirrors();
+    testMirrorsOnlyReflectOrganicMovables();
+    testMirrorsReflectEveryHeroCharacter();
+    testNonOrganicMovablesStillOccludeMirrorRays();
     testMirrorReflectsMovablesAndStopsAtNearestEntity();
     testMirrorOnlyReflectsClosestUnitAcrossBothRays();
     testMirrorEquallyCloseUnitsConflict();

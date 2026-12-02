@@ -2824,11 +2824,8 @@ std::optional<MirrorActivationPreview> previewActivationImpl(
     }
 
     for (std::size_t i = 0; reflect && i < state.movables.size(); ++i) {
-        // Mirrors are reflectors, even though they now move as units.
         if (state.movables[i].fallen || state.movables[i].dead ||
-            tileTypeIsMirror(state.movables[i].type) ||
-            state.movables[i].type == TileType::Rock ||
-            state.movables[i].type == TileType::RoundRock ||
+            !tileTypeIsOrganic(state.movables[i].type) ||
             isUnitLocked(level, state, state.movables[i].cell)) {
             continue;
         }
@@ -3087,8 +3084,7 @@ InvalidMirrorPreview previewInvalidMirrors(
     for (std::size_t i = 0; i < state.movables.size(); ++i) {
         const auto& movable = state.movables[i];
         if (!movable.fallen && !movable.dead &&
-            !tileTypeIsMirror(movable.type) &&
-            movable.type != TileType::Rock && movable.type != TileType::RoundRock) {
+            tileTypeIsOrganic(movable.type)) {
             inspect({ .movableIndex = i, .start = movable.cell }, i, false);
         }
     }

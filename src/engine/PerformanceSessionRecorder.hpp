@@ -1,5 +1,7 @@
 #pragma once
 
+#include "engine/Profiler.hpp"
+#include "engine/EffectMetrics.hpp"
 #include "engine/render/GpuFrameSample.hpp"
 #include "engine/render/RenderTypes.hpp"
 
@@ -43,6 +45,8 @@ struct SessionFrame {
     double profilerMilliseconds = -1.0;
     double framePacingMilliseconds = -1.0;
     double recorderMilliseconds = -1.0;
+    EffectMetrics effects;
+    bool effectsAvailable = false;
     // Only latest CPU phase values are exported. Rolling GPU timing summaries
     // are deliberately excluded: delayed GPU records carry their original ID.
     RenderStats stats;
@@ -66,12 +70,17 @@ struct PerformanceSessionStatus {
     SessionRecordCounts gpuFrames;
     SessionRecordCounts events;
     SessionRecordCounts memorySamples;
+    // Optional diagnostics have independent integrity; dropping a scope
+    // snapshot does not discard an otherwise complete numeric frame log.
+    SessionRecordCounts cpuFrames;
     std::size_t queueDepth = 0;
     std::size_t queueCapacity = 0;
     uint64_t invalidMetrics = 0;
     bool active = false;
     bool complete = false;
     bool writeFailed = false;
+    bool traceWriteFailed = false;
+    std::string traceError;
     std::string error;
 };
 
@@ -82,6 +91,9 @@ struct PerformanceSessionStatus {
 // histograms. No history grows with session duration.
 class PerformanceSessionRecorder {
 public:
+    static constexpr std::size_t outlierFramesPerMetric = 8;
+    static constexpr std::size_t recentCpuFrameCapacity = 96;
+    static constexpr std::size_t queuedCpuFrameCapacity = 16;
     // Zero deliberately rejects all records; useful to exercise overload paths.
     explicit PerformanceSessionRecorder(std::size_t queueCapacity = 512);
     ~PerformanceSessionRecorder();
@@ -92,6 +104,9 @@ public:
     [[nodiscard]] bool start(const std::filesystem::path& root,
         const SessionMetadata& metadata, std::string* error = nullptr) noexcept;
     [[nodiscard]] bool recordFrame(const SessionFrame& frame) noexcept;
+    // Submit the exact just-ended application frame before collecting delayed
+    // GPU samples. Only bounded scopes are retained, never hot-path tables.
+    [[nodiscard]] bool recordCpuFrame(CpuProfileSnapshot snapshot) noexcept;
     [[nodiscard]] bool recordGpuFrame(const GpuFrameSample& frame) noexcept;
     [[nodiscard]] bool recordEvent(uint64_t frameId, std::string_view kind,
         std::string_view detail, double elapsedSeconds = -1.0) noexcept;

@@ -35,6 +35,15 @@ double nanosecondsToMilliseconds(int64_t nanoseconds) noexcept
     return static_cast<double>(nanoseconds) / 1'000'000.0;
 }
 
+std::string boundedProfileName(const std::string& source, std::size_t maximum)
+{
+    std::size_t count = std::min(source.size(), maximum);
+    if (count < source.size()) {
+        while (count > 0 && (static_cast<unsigned char>(source[count]) & 0xc0U) == 0x80U) --count;
+    }
+    return source.substr(0, count);
+}
+
 std::string jsonEscaped(const std::string& input)
 {
     std::ostringstream output;
@@ -64,6 +73,7 @@ std::string jsonEscaped(const std::string& input)
 struct RawCpuEvent {
     const char* name = nullptr;
     uint64_t frameIndex = 0;
+    uint64_t captureEpoch = 0;
     int64_t startNanoseconds = 0;
     int64_t endNanoseconds = 0;
     uint16_t depth = 0;
@@ -81,6 +91,7 @@ struct CpuThreadBuffer {
 struct ThreadLocalProfileState {
     CpuThreadBuffer* buffer = nullptr;
     uint16_t depth = 0;
+    uint64_t captureEpoch = 0;
 };
 
 thread_local ThreadLocalProfileState localState;
@@ -163,6 +174,9 @@ struct CpuProfiler::Impl {
     std::atomic<bool> enabled { SOKOBAN_ENABLE_DEBUG_UI != 0 };
     std::atomic<bool> paused { false };
     std::atomic<uint64_t> activeFrame { 0 };
+    std::atomic<uint64_t> attemptedFrame { 0 };
+    std::atomic<bool> attemptedFrameCaptured { false };
+    std::atomic<uint64_t> captureEpoch { 1 };
     std::atomic<int64_t> frameStartNanoseconds { 0 };
     mutable std::mutex registryMutex;
     std::vector<std::unique_ptr<CpuThreadBuffer>> threadBuffers;
@@ -244,6 +258,8 @@ bool CpuProfiler::paused() const noexcept
 
 void CpuProfiler::beginFrame(uint64_t frameIndex)
 {
+    impl_->attemptedFrame.store(frameIndex, std::memory_order_release);
+    impl_->attemptedFrameCaptured.store(false, std::memory_order_release);
     if (!enabled() || paused() || frameIndex == 0) {
         impl_->activeFrame.store(0, std::memory_order_release);
         return;
@@ -251,6 +267,23 @@ void CpuProfiler::beginFrame(uint64_t frameIndex)
     const int64_t start = nowNanoseconds();
     impl_->frameStartNanoseconds.store(start, std::memory_order_release);
     impl_->activeFrame.store(frameIndex, std::memory_order_release);
+}
+
+void CpuProfiler::beginCaptureEpoch()
+{
+    impl_->activeFrame.store(0, std::memory_order_release);
+    impl_->captureEpoch.fetch_add(1, std::memory_order_acq_rel);
+    impl_->attemptedFrame.store(0, std::memory_order_release);
+    impl_->attemptedFrameCaptured.store(false, std::memory_order_release);
+    const std::scoped_lock captureLock(impl_->captureMutex);
+    impl_->captureHead = 0;
+    impl_->captureCount = 0;
+    const std::scoped_lock registryLock(impl_->registryMutex);
+    for (const auto& ownedBuffer : impl_->threadBuffers) {
+        const std::scoped_lock bufferLock(ownedBuffer->mutex);
+        ownedBuffer->events.clear();
+        ownedBuffer->droppedEvents = 0;
+    }
 }
 
 void CpuProfiler::endFrame()
@@ -283,6 +316,10 @@ void CpuProfiler::endFrame()
             buffer.droppedEvents = 0;
             auto event = buffer.events.begin();
             while (event != buffer.events.end()) {
+                if (event->captureEpoch != impl_->captureEpoch.load(std::memory_order_acquire)) {
+                    event = buffer.events.erase(event);
+                    continue;
+                }
                 // Long-running worker tasks can cross a frame boundary. They
                 // become visible in the first snapshot taken after they
                 // finish instead of being silently discarded.
@@ -298,6 +335,7 @@ void CpuProfiler::endFrame()
                         event->startNanoseconds - frameStart);
                     output.durationMilliseconds = nanosecondsToMilliseconds(
                         event->endNanoseconds - event->startNanoseconds);
+                    output.originFrameIndex = event->frameIndex;
                 }
                 if (event->frameIndex <= frameIndex) {
                     event = buffer.events.erase(event);
@@ -311,6 +349,7 @@ void CpuProfiler::endFrame()
     buildHotPaths(frame, impl_->analysisArena);
     impl_->captureHead = (impl_->captureHead + 1) % capturedFrameCapacity;
     impl_->captureCount = std::min(impl_->captureCount + 1, capturedFrameCapacity);
+    impl_->attemptedFrameCaptured.store(true, std::memory_order_release);
 }
 
 void CpuProfiler::setCurrentThreadName(const char* name)
@@ -326,6 +365,112 @@ CpuProfileFrame CpuProfiler::latestFrame() const
     return impl_->captureCount == 0
         ? CpuProfileFrame {}
         : impl_->captured[(impl_->captureHead + capturedFrameCapacity - 1) % capturedFrameCapacity];
+}
+
+const char* cpuProfileAvailabilityName(CpuProfileAvailability value) noexcept
+{
+    switch (value) {
+    case CpuProfileAvailability::available: return "available";
+    case CpuProfileAvailability::disabled: return "disabled";
+    case CpuProfileAvailability::paused: return "paused";
+    case CpuProfileAvailability::instrumentationDisabled: return "instrumentation_disabled";
+    default: return "not_captured";
+    }
+}
+
+CpuProfileSnapshot CpuProfiler::snapshotFrame(uint64_t frameIndex,
+    std::size_t maximumEvents) const
+{
+    CpuProfileSnapshot result;
+    result.frame.frameIndex = frameIndex;
+    const std::scoped_lock lock(impl_->captureMutex);
+    const CpuProfileFrame* source = nullptr;
+    if (!SOKOBAN_ENABLE_DEBUG_UI || !enabled() || paused()) {
+        result.availability = !SOKOBAN_ENABLE_DEBUG_UI ? CpuProfileAvailability::instrumentationDisabled
+            : !enabled() ? CpuProfileAvailability::disabled : CpuProfileAvailability::paused;
+        return result;
+    }
+    if (impl_->attemptedFrame.load(std::memory_order_acquire) == frameIndex &&
+        !impl_->attemptedFrameCaptured.load(std::memory_order_acquire)) return result;
+    // IDs can restart when the debug UI creates a fresh application in the
+    // same process. Always prefer the newest completed frame with this ID.
+    for (std::size_t offset = 0; offset < impl_->captureCount; ++offset) {
+        const auto& candidate = impl_->captured[(impl_->captureHead + capturedFrameCapacity - 1 - offset) % capturedFrameCapacity];
+        if (candidate.frameIndex == frameIndex) {
+            source = &candidate;
+            break;
+        }
+    }
+    if (!source) {
+        result.availability = !SOKOBAN_ENABLE_DEBUG_UI
+            ? CpuProfileAvailability::instrumentationDisabled
+            : !enabled() ? CpuProfileAvailability::disabled
+            : paused() ? CpuProfileAvailability::paused : CpuProfileAvailability::notCaptured;
+        return result;
+    }
+    // A shipping binary has no macro-instrumented scopes, even if frame timing
+    // is enabled programmatically. Do not advertise a complete empty CPU trace.
+    result.availability = SOKOBAN_ENABLE_DEBUG_UI ? CpuProfileAvailability::available
+        : CpuProfileAvailability::instrumentationDisabled;
+    result.frame.durationMilliseconds = source->durationMilliseconds;
+    result.frame.traceStartMicroseconds = source->traceStartMicroseconds;
+    result.frame.droppedEvents = source->droppedEvents;
+    result.sourceEvents = source->events.size();
+    const std::size_t count = std::min({ maximumEvents, std::size_t { 1024 }, source->events.size() });
+    result.truncatedEvents = source->events.size() - count;
+    std::vector<const CpuProfileEvent*> selected;
+    selected.reserve(count);
+    const auto longer = [](const CpuProfileEvent* left, const CpuProfileEvent* right) {
+        return left->durationMilliseconds > right->durationMilliseconds;
+    };
+    for (const auto& event : source->events) {
+        if ((event.name.starts_with("Effects.") ||
+             event.name == "Renderer.Prepare flame volumes" ||
+             event.name == "Renderer.Prepare particles" ||
+             event.name == "Renderer.Record flame foreground") &&
+            event.durationMilliseconds > result.effectScopeMaximumMilliseconds) {
+            result.effectScopeMaximumMilliseconds = event.durationMilliseconds;
+            result.effectScopeName = boundedProfileName(event.name, 128);
+            result.effectScopeOriginFrameIndex = event.originFrameIndex;
+        }
+        if (selected.size() < count) {
+            selected.push_back(&event);
+            std::push_heap(selected.begin(), selected.end(), longer);
+        } else if (count != 0 && event.durationMilliseconds > selected.front()->durationMilliseconds) {
+            std::pop_heap(selected.begin(), selected.end(), longer);
+            selected.back() = &event;
+            std::push_heap(selected.begin(), selected.end(), longer);
+        }
+    }
+    std::sort(selected.begin(), selected.end(), [](const auto* left, const auto* right) {
+        return std::tie(left->threadIndex, left->startMilliseconds, left->depth) <
+            std::tie(right->threadIndex, right->startMilliseconds, right->depth);
+    });
+    result.frame.events.reserve(count);
+    for (const auto* event : selected) {
+        CpuProfileEvent bounded;
+        bounded.name = boundedProfileName(event->name, 128);
+        bounded.threadIndex = event->threadIndex;
+        bounded.depth = event->depth;
+        bounded.startMilliseconds = event->startMilliseconds;
+        bounded.durationMilliseconds = event->durationMilliseconds;
+        bounded.originFrameIndex = event->originFrameIndex;
+        if (event->name.size() > 128) {
+            ++result.truncatedNames;
+        }
+        result.frame.events.push_back(std::move(bounded));
+    }
+    result.truncatedThreads = source->threads.size() - std::min(source->threads.size(), std::size_t { 64 });
+    for (std::size_t index = 0; index < std::min(source->threads.size(), std::size_t { 64 }); ++index) {
+        CpuProfileThread bounded;
+        bounded.index = source->threads[index].index;
+        bounded.name = boundedProfileName(source->threads[index].name, 64);
+        if (source->threads[index].name.size() > 64) {
+            ++result.truncatedNames;
+        }
+        result.frame.threads.push_back(std::move(bounded));
+    }
+    return result;
 }
 
 std::vector<CpuProfileFrame> CpuProfiler::capturedFrames() const
@@ -353,7 +498,21 @@ bool CpuProfiler::exportChromeTrace(
     std::string* error) const noexcept
 {
     try {
-        const std::vector<CpuProfileFrame> frames = capturedFrames();
+        const auto frames = capturedFrames();
+        return exportCpuChromeTrace(path, frames, error);
+    } catch (const std::exception& exception) {
+        if (error) *error = exception.what();
+        return false;
+    } catch (...) {
+        if (error) *error = "Unknown CPU trace snapshot failure";
+        return false;
+    }
+}
+
+bool exportCpuChromeTrace(const std::filesystem::path& path,
+    std::span<const CpuProfileFrame> frames, std::string* error) noexcept
+{
+    try {
         if (path.has_parent_path()) {
             std::filesystem::create_directories(path.parent_path());
         }
@@ -396,7 +555,8 @@ bool CpuProfiler::exportChromeTrace(
                    << "\",\"cat\":\"frame\",\"ph\":\"X\","
                    << "\"pid\":1,\"tid\":0,\"ts\":"
                    << frameStartMicroseconds << ",\"dur\":"
-                   << frame.durationMilliseconds * 1000.0 << '}';
+                   << frame.durationMilliseconds * 1000.0
+                   << ",\"args\":{\"frame_id\":" << frame.frameIndex << "}}";
             for (const CpuProfileEvent& event : frame.events) {
                 output << ",\n{\"name\":\"" << jsonEscaped(event.name)
                        << "\",\"cat\":\"cpu\",\"ph\":\"X\","
@@ -405,7 +565,9 @@ bool CpuProfiler::exportChromeTrace(
                        << static_cast<double>(frameStartMicroseconds) +
                               event.startMilliseconds * 1000.0
                        << ",\"dur\":"
-                       << event.durationMilliseconds * 1000.0 << '}';
+                       << event.durationMilliseconds * 1000.0
+                       << ",\"args\":{\"frame_id\":" << frame.frameIndex
+                       << ",\"origin_frame_id\":" << event.originFrameIndex << "}}";
             }
         }
         output << "\n]}\n";
@@ -430,17 +592,24 @@ bool CpuProfiler::exportChromeTrace(
 void* CpuProfiler::beginEvent(
     const char*,
     uint64_t& frameIndex,
+    uint64_t& captureEpoch,
     int64_t& startNanoseconds,
     uint16_t& depth) noexcept
 {
     if (!enabled() || paused()) {
         return nullptr;
     }
+    captureEpoch = impl_->captureEpoch.load(std::memory_order_acquire);
     frameIndex = impl_->activeFrame.load(std::memory_order_acquire);
     if (frameIndex == 0) {
         return nullptr;
     }
     CpuThreadBuffer* buffer = impl_->bufferForCurrentThread();
+    if (captureEpoch != impl_->captureEpoch.load(std::memory_order_acquire)) return nullptr;
+    if (localState.captureEpoch != captureEpoch) {
+        localState.captureEpoch = captureEpoch;
+        localState.depth = 0;
+    }
     depth = localState.depth++;
     startNanoseconds = nowNanoseconds();
     return buffer;
@@ -450,25 +619,28 @@ void CpuProfiler::endEvent(
     void* opaqueBuffer,
     const char* name,
     uint64_t frameIndex,
+    uint64_t captureEpoch,
     int64_t startNanoseconds,
     uint16_t depth) noexcept
 {
     if (!opaqueBuffer) {
         return;
     }
-    if (localState.depth != 0) {
+    if (localState.captureEpoch == captureEpoch && localState.depth != 0) {
         --localState.depth;
     }
     auto& buffer = *static_cast<CpuThreadBuffer*>(opaqueBuffer);
     const RawCpuEvent event {
         .name = name,
         .frameIndex = frameIndex,
+        .captureEpoch = captureEpoch,
         .startNanoseconds = startNanoseconds,
         .endNanoseconds = nowNanoseconds(),
         .depth = depth,
     };
     try {
         const std::scoped_lock lock(buffer.mutex);
+        if (captureEpoch != impl_->captureEpoch.load(std::memory_order_acquire)) return;
         if (buffer.events.size() < eventsPerThreadCapacity) {
             buffer.events.push_back(event);
         } else {
@@ -476,7 +648,7 @@ void CpuProfiler::endEvent(
         }
     } catch (...) {
         const std::scoped_lock lock(buffer.mutex);
-        ++buffer.droppedEvents;
+        if (captureEpoch == impl_->captureEpoch.load(std::memory_order_acquire)) ++buffer.droppedEvents;
     }
 }
 
@@ -484,13 +656,13 @@ CpuProfileScope::CpuProfileScope(const char* name) noexcept
     : name_(name)
 {
     buffer_ = CpuProfiler::instance().beginEvent(
-        name_, frameIndex_, startNanoseconds_, depth_);
+        name_, frameIndex_, captureEpoch_, startNanoseconds_, depth_);
 }
 
 CpuProfileScope::~CpuProfileScope()
 {
     CpuProfiler::instance().endEvent(
-        buffer_, name_, frameIndex_, startNanoseconds_, depth_);
+        buffer_, name_, frameIndex_, captureEpoch_, startNanoseconds_, depth_);
 }
 
 CpuProfileFrameScope::CpuProfileFrameScope(uint64_t frameIndex)

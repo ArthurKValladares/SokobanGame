@@ -1541,12 +1541,15 @@ static void prepareAuxiliaryGeometry(
         // and UI even when an editor or stress fixture fills the flame array.
         // Normal scenes retain the full geometry; dense scenes share a fixed
         // face budget by reducing axial detail before reducing roundness.
-        constexpr std::size_t flameFaceBudget = 24576;
-        const std::size_t flameCount = std::max(frameData.flameVolumes.size(), std::size_t { 1 });
-        const int maximumFlameRings = static_cast<int>(std::clamp(
-            flameFaceBudget / flameCount / 16, std::size_t { 3 }, std::size_t { 36 }));
-        for (const auto& volume : frameData.flameVolumes) {
-            appendFlameVolume(volume, isoLayout, particles, maximumFlameRings);
+        {
+            SOKOBAN_PROFILE_SCOPE("Renderer.Prepare flame volumes");
+            constexpr std::size_t flameFaceBudget = 24576;
+            const std::size_t flameCount = std::max(frameData.flameVolumes.size(), std::size_t { 1 });
+            const int maximumFlameRings = static_cast<int>(std::clamp(
+                flameFaceBudget / flameCount / 16, std::size_t { 3 }, std::size_t { 36 }));
+            for (const auto& volume : frameData.flameVolumes) {
+                appendFlameVolume(volume, isoLayout, particles, maximumFlameRings);
+            }
         }
         if (particles.size() > 1) {
             SOKOBAN_PROFILE_SCOPE("Renderer.Sort particles");

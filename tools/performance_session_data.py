@@ -196,6 +196,7 @@ def _validate_frame(session: SessionData, row: dict[str, Any], location: str) ->
     _metric_map(session, row, "timings_ms", location)
     _metric_map(session, row, "cpu_phases_ms", location)
     _metric_map(session, row, "workload", location, counts=True)
+    _metric_map(session, row, "effects", location, counts=True)
     for key in ("gpu_timestamps_supported", "fifo_presentation"):
         if key in row and not isinstance(row[key], bool):
             _issue(session, "invalid_row", f"{location}.{key}: expected a boolean")

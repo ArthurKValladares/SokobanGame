@@ -6,6 +6,7 @@
 #include "engine/AssetManifest.hpp"
 #include "engine/AudioSystem.hpp"
 #include "engine/ActionFeedbackEffects.hpp"
+#include "engine/EffectMetrics.hpp"
 #include "engine/Footfalls.hpp"
 #include "engine/MirrorParticleEffect.hpp"
 #include "engine/ParticleSystem.hpp"
@@ -506,6 +507,7 @@ private:
     bool solutionRouteNextSegment_ = false;
     std::filesystem::path requestedSolutionRoute_;
     PerformanceSessionRecorder performanceSession_;
+    std::optional<EffectMetrics> frameEffectMetrics_;
     std::filesystem::path performanceSessionRoot_;
     std::vector<std::string> sessionLaunchArguments_;
     std::chrono::steady_clock::time_point performanceSessionStarted_ {};

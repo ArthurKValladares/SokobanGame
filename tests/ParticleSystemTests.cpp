@@ -3,6 +3,7 @@
 #include "engine/ParticleSystem.hpp"
 #include "engine/GameplayPresentation.hpp"
 #include "engine/ParticleConfig.hpp"
+#include "engine/Profiler.hpp"
 #include "engine/TurretParticleEffect.hpp"
 
 #include <algorithm>
@@ -67,6 +68,51 @@ void testBurstSimulationAndRenderData()
 
     particles.update(0.25f);
     CHECK(particles.activeParticleCount() == 0);
+}
+
+void testFrameEmissionMetricsIncludeDelayedAndTrailSamples()
+{
+    TEST("effect counters cover accepted frame emissions independently of update calls");
+    ParticleSystem particles(7);
+    auto generic = fixedEffect();
+    generic.lifetimeSeconds = { 2.0f, 2.0f };
+    auto smoke = generic;
+    smoke.category = ParticleEffectCategory::Smoke;
+    particles.beginMetricsFrame();
+    particles.emit({}, generic);
+    particles.emit({}, smoke, 0.5f);
+    particles.emitTrail({}, { 1.0f, 0.0f, 0.0f },
+        { .particle = smoke, .spacing = 0.5f, .speed = 1.0f });
+    particles.emitRibbon({}, { 1.0f, 0.0f, 0.0f },
+        { .texture = RenderTexture { 2 }, .lifetimeSeconds = 2.0f, .fullLength = true });
+    particles.emit({}, {});
+    auto noParticles = smoke;
+    noParticles.particleCount = 0;
+    particles.emit({}, noParticles);
+    particles.emitRibbon({}, {}, {});
+    const auto metrics = particles.metrics();
+    CHECK(metrics.activeParticles == 11);
+    CHECK(metrics.activeRibbons == 1);
+    CHECK(metrics.emittedParticles == 11);
+    CHECK(metrics.emittedSmokeParticles == 7);
+    CHECK(metrics.emittedRibbons == 1);
+    particles.update(0.25f);
+    particles.update(0.25f);
+    CHECK(particles.metrics().emittedParticles == 11);
+    CHECK(particles.metrics().emittedSmokeParticles == 7);
+    particles.beginMetricsFrame();
+    CHECK(particles.metrics().activeParticles == 11);
+    CHECK(particles.metrics().activeRibbons == 1);
+    CHECK(particles.metrics().emittedParticles == 0);
+    CHECK(particles.metrics().emittedSmokeParticles == 0);
+    CHECK(particles.metrics().emittedRibbons == 0);
+    particles.update(3.0f);
+    CHECK(particles.metrics().activeParticles == 0);
+    CHECK(particles.metrics().activeRibbons == 0);
+    particles.emit({}, smoke);
+    particles.reset();
+    CHECK(particles.metrics().activeParticles == 0);
+    CHECK(particles.metrics().emittedSmokeParticles == 0);
 }
 
 void testEmptyEffectsAndReset()
@@ -146,6 +192,85 @@ void testTrailSamplesAppearAlongTheLineAtProjectileSpeed()
 TurretParticleEffects flameEffects()
 {
     return { .glowTexture = RenderTexture { 14 } };
+}
+
+void testFlameMetricsCountOwnedRenderPrimitives()
+{
+    TEST("flame metrics distinguish retained jets and appended source geometry");
+    const Level level = Level::loadFromLayers({ { ".......", "......." },
+        { "e .  R ", " C     " } }, "flame metrics");
+    auto state = rules::initialState(level);
+    TurretFlameSystem flames;
+    flames.beginMetricsFrame();
+    flames.update(level, state, 0.0f);
+    flames.update(level, state, 0.08f);
+    RenderFrameData frame;
+    frame.particles.push_back({});
+    frame.flameVolumes.push_back({});
+    flames.appendRenderData(frame, flameEffects());
+    const auto metrics = flames.metrics();
+    CHECK(metrics.activeFlameJets == 1);
+    CHECK(metrics.renderedFlameVolumes == 1);
+    CHECK(metrics.renderedFlameParticles == frame.particles.size() - 1);
+    CHECK(metrics.renderedFlameParticles > 0);
+    CHECK(metrics.emittedParticles == 0);
+    CHECK(metrics.emittedSmokeParticles == 0);
+    ParticleSystem particles(7);
+    particles.emit({}, fixedEffect());
+    const auto combined = combineEffectMetrics(particles.metrics(), metrics);
+    CHECK(combined.activeParticles == 4);
+    CHECK(combined.emittedParticles == 4);
+    CHECK(combined.activeFlameJets == 1);
+    CHECK(combined.renderedFlameVolumes == 1);
+    flames.beginMetricsFrame();
+    CHECK(flames.metrics().activeFlameJets == 1);
+    CHECK(flames.metrics().renderedFlameVolumes == 0);
+    CHECK(flames.metrics().renderedFlameParticles == 0);
+    flames.appendRenderData(frame, flameEffects());
+    flames.appendRenderData(frame, flameEffects());
+    CHECK(flames.metrics().renderedFlameVolumes == 2);
+    CHECK(flames.metrics().renderedFlameParticles == metrics.renderedFlameParticles * 2);
+    state.movables[0].dead = true;
+    flames.beginMetricsFrame();
+    flames.update(level, state, 0.0f);
+    flames.appendRenderData(frame, flameEffects());
+    CHECK(flames.metrics().activeFlameJets == 0);
+    CHECK(flames.metrics().renderedFlameVolumes == 0);
+    CHECK(flames.metrics().renderedFlameParticles == 0);
+    flames.reset();
+    CHECK(flames.metrics().activeFlameJets == 0);
+}
+
+void testEffectCpuScopeCoverage()
+{
+#if SOKOBAN_ENABLE_DEBUG_UI
+    TEST("CPU traces distinguish flame update and render assembly from particle simulation");
+    auto& profiler = CpuProfiler::instance();
+    const bool wasEnabled = profiler.enabled();
+    const bool wasPaused = profiler.paused();
+    profiler.setEnabled(true);
+    profiler.setPaused(false);
+    profiler.beginFrame(900001);
+    {
+        ParticleSystem particles(7);
+        particles.emit({}, fixedEffect());
+        particles.update(0.01f);
+        RenderFrameData frame;
+        particles.appendRenderData(frame);
+        TurretFlameSystem flames;
+        flames.update({}, {}, 0.01f);
+        flames.appendRenderData(frame, flameEffects());
+    }
+    profiler.endFrame();
+    const auto frame = profiler.latestFrame();
+    for (const auto name : { "Effects.Emit particle burst", "Effects.Particle update",
+             "Effects.Particle render data", "Effects.Flame update", "Effects.Flame render data" }) {
+        CHECK(std::ranges::any_of(frame.events,
+            [&](const auto& event) { return event.name == name && event.durationMilliseconds >= 0.0; }));
+    }
+    profiler.setPaused(wasPaused);
+    profiler.setEnabled(wasEnabled);
+#endif
 }
 
 void testFlameGrowsThenStaysActiveAndFlickersUntilSightlineClears()
@@ -745,10 +870,13 @@ void testRibbonRemainsOneConnectedMovingTracer()
 int main()
 {
     testBurstSimulationAndRenderData();
+    testFrameEmissionMetricsIncludeDelayedAndTrailSamples();
     testEmptyEffectsAndReset();
     testDelayedParticlesDoNotAgeOrMoveBeforeTheyAppear();
     testTrailSamplesAppearAlongTheLineAtProjectileSpeed();
     testFlameGrowsThenStaysActiveAndFlickersUntilSightlineClears();
+    testFlameMetricsCountOwnedRenderPrimitives();
+    testEffectCpuScopeCoverage();
     testFlameStopsAtWallAndRestartsAfterRotation();
     testFlameStartsBetweenTheRenderedBarrelsInEveryDirection();
     testFlameFrontTraversesPortalSegmentsInOrderAndLethalShotsExpire();

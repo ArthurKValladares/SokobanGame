@@ -200,6 +200,16 @@ void Application::stopPerformanceSession(bool complete) noexcept
 void Application::recordPerformanceFrame(SessionFrame frame)
 {
     const auto collectionStart = std::chrono::steady_clock::now();
+    try {
+        (void)performanceSession_.recordCpuFrame(CpuProfiler::instance().snapshotFrame(frame.frameId));
+    } catch (...) {
+        // Optional diagnostic history must not stop an intact numeric capture.
+        CpuProfileSnapshot missing;
+        missing.frame.frameIndex = frame.frameId;
+        (void)performanceSession_.recordCpuFrame(std::move(missing));
+        (void)performanceSession_.recordEvent(frame.frameId, "cpu_trace_snapshot_failed",
+            "CPU diagnostic snapshot could not be copied", frame.elapsedSeconds);
+    }
     performanceLastFrame_ = frame.frameId;
     const auto& stats = frame.stats;
     const auto& video = settingsCoordinator_.userSettings().video;
@@ -272,6 +282,8 @@ void Application::recordPerformanceFrame(SessionFrame frame)
 #if SOKOBAN_ENABLE_DEBUG_UI
 void Application::drawPerformanceSessionControls()
 {
+    ImGui::TextWrapped("Sessions retain bounded slow-frame CPU trace windows and correlated GPU phase costs. "
+        "Use analyze_performance_outliers.py for exact slowest-5%%/1%% metrics and frame context.");
     const bool recording = performanceFirstFrame_ != 0;
     if (ImGui::Button(recording ? "Stop session recording (F8)" : "Record gameplay session (F8)")) {
         performanceToggleRequested_ = true;

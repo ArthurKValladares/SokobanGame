@@ -2,6 +2,7 @@
 
 #include "engine/ActionFeedbackConfig.hpp"
 #include "engine/AssetManifest.hpp"
+#include "engine/Profiler.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -104,6 +105,7 @@ void ActionFeedbackEffects::puff(
 void ActionFeedbackEffects::emit(
     ParticleSystem& particles, const GameplayFeedbackCue& cue) const
 {
+    SOKOBAN_PROFILE_SCOPE("Effects.Action feedback");
     if (!config::actionFeedbackEnabled || textures_.empty()) {
         return;
     }

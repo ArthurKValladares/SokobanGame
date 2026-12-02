@@ -1760,6 +1760,7 @@ void Application::reportStartup(const FirstFrameTimes& times)
 
 bool Application::run()
 {
+    CpuProfiler::instance().beginCaptureEpoch();
     checkStartupClose(window_);
     startupConstructionMicroseconds_ =
         std::chrono::duration_cast<std::chrono::microseconds>(
@@ -1778,6 +1779,16 @@ bool Application::run()
     };
     while (running_) {
         if (solutionRouteNextSegment_) startSolutionRouteSegment();
+        particleSystem_.beginMetricsFrame();
+        turretFlames_.beginMetricsFrame();
+        if (auto* playtest = maker_.playtest()) {
+            playtest->board.particles.beginMetricsFrame();
+            playtest->board.turretFlames.beginMetricsFrame();
+            if (playtest->puzzle) {
+                playtest->puzzle->board.particles.beginMetricsFrame();
+                playtest->puzzle->board.turretFlames.beginMetricsFrame();
+            }
+        }
         // File setup and final GPU-query draining happen between measurement
         // windows, never in a frame being recorded.
         servicePerformanceSession(renderedFrames + 1);
@@ -1958,6 +1969,8 @@ bool Application::run()
             if (renderer_.submittedApplicationFrameId() == sessionFrame->frameId) {
                 sessionFrame->stats = renderer_.lastFrameStats();
             }
+            sessionFrame->effectsAvailable = frameEffectMetrics_.has_value();
+            if (frameEffectMetrics_) sessionFrame->effects = *frameEffectMetrics_;
             const bool campaignView = campaign_.gameLoaded() && !maker_.isOpen();
             sessionFrame->level = campaignView && !campaign_.inOverworld()
                 ? campaign_.currentLevel() : -1;
@@ -4144,12 +4157,14 @@ RenderFrameData Application::buildMakerPlaytestFrame(FrameArena& arena)
     presentFootfalls(frame, level, session, presentation, board.particles, arena);
     board.particles.appendRenderData(frame);
     board.turretFlames.appendRenderData(frame, turretParticleEffects_);
+    frameEffectMetrics_ = combineEffectMetrics(board.particles.metrics(), board.turretFlames.metrics());
     appendEffectLights(frame, presentationSettings_);
     return frame;
 }
 
 RenderFrameData Application::buildRenderFrame(const InputRouter::Frame& input)
 {
+    frameEffectMetrics_.reset();
     FrameArena& arena = beginRenderFrameArena();
     if (maker_.playing()) {
         return buildMakerPlaytestFrame(arena);
@@ -4388,6 +4403,9 @@ void Application::finishGameplayFrame(RenderFrameData& frame, const RenderedOver
         renderFrameArenas_[renderFrameArenaIndex_]);
     particleSystem_.appendRenderData(frame);
     turretFlames_.appendRenderData(frame, turretParticleEffects_);
+    if (evidenceEffects_.empty()) {
+        frameEffectMetrics_ = combineEffectMetrics(particleSystem_.metrics(), turretFlames_.metrics());
+    }
     // Once everything that glows is in the frame, the flames last.
     appendEffectLights(frame, presentationSettings_);
     frame.levelTransitionAmount = levelTransition_.amount();

@@ -35,6 +35,7 @@ ParticleEffectDefinition makeSwapParticleEffect(
             config::mirrorSwapSmokeMaximumAngularVelocity,
         .drawOnTop = config::mirrorSwapSmokeDrawOnTop,
     };
+    effect.category = ParticleEffectCategory::Smoke;
     effect.textures.reserve(config::mirrorSwapSmokeTextureNames.size());
     for (std::string_view name : config::mirrorSwapSmokeTextureNames) {
         effect.textures.push_back(manifest.textureIdByName(name));
@@ -68,6 +69,7 @@ ParticleEffectDefinition makeCrystalChangeParticleEffect(
 {
     auto effect = makeSwapParticleEffect(manifest, { 0.80f, 0.86f, 0.82f, 0.62f });
     effect.particleCount = 4;
+    effect.category = ParticleEffectCategory::Generic;
     effect.lifetimeSeconds = { 0.25f, 0.45f };
     effect.initialSize = { 0.20f, 0.32f };
     effect.finalSize = { 0.42f, 0.62f };

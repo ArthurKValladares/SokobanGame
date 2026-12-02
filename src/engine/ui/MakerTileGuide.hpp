@@ -164,7 +164,8 @@ inline constexpr Entry levelSelector {
                  "Leave a clear run for sliding and room to push the block.",
                  "slippery frozen momentum" };
     case TileType::MirrorNorthWest:
-        return { "Use Activate to reflect units between the mirror's two rays.",
+        return { "Use Activate to reflect organic units between the "
+                 "mirror's two rays.",
                  "Rotate to aim both rays and leave the reflected cell clear.",
                  "reflection clone copy duplicate swap" };
     case TileType::RobotNorth:

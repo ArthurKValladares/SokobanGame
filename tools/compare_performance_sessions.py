@@ -20,8 +20,10 @@ from typing import Sequence
 
 try:
     from .performance_session_data import SessionData, finite_metric, load_session, settings_signature
+    from .performance_session_statistics import STATISTICS, TAIL_DIVISORS, metric_statistics
 except ImportError:
     from performance_session_data import SessionData, finite_metric, load_session, settings_signature
+    from performance_session_statistics import STATISTICS, TAIL_DIVISORS, metric_statistics
 
 
 @dataclass(frozen=True)
@@ -51,6 +53,10 @@ WORKLOAD_COUNTERS = WORKLOAD_DESCRIPTORS + (
     "visibleRenderables", "culledRenderables", "unavailableModels", "particleDrawCalls",
     "pointShadowCubeFacesRendered", "pointShadowCubeFacesReused", "recorderScratchGrowths",
 )
+EFFECT_COUNTERS = (
+    "activeFlameJets", "renderedFlameVolumes", "renderedFlameParticles",
+    "activeParticles", "activeRibbons", "emittedParticles", "emittedSmokeParticles", "emittedRibbons",
+)
 CURRENT_MEMORY = (
     "processResidentBytes", "processPrivateBytes", "frameArenaReservedBytes",
     "gpuMemoryAllocationBytes", "gpuMemoryBlockBytes", "gpuImageBytes", "gpuBufferBytes",
@@ -66,6 +72,7 @@ SOLUTION_ROUTE_METADATA = ("route_solutions_fingerprint", "route_solution_count"
 ROUTE_TIMING_POLICIES = {"replay": "recorded_delta_v1", "solution_replay": "solution_frames_v1"}
 METHOD = {
     "percentiles": "p50 is the exact median; p95/p99 use nearest rank ceil(p*n), from raw selected samples.",
+    "tails": "tail5_mean/tail1_mean average exactly the largest ceil(N/20) / ceil(N/100) valid frame times. Higher milliseconds are slower. Tail sample counts are explicit; percentile ties never enlarge the selected top K.",
     "repeats": "Median of per-recording statistics, with range and median absolute deviation. Each run has equal weight.",
     "delta": "after - before; negative timing/memory deltas indicate lower observed cost. Percent is null for a zero baseline.",
     "evidence": "Observed differences only. Non-overlapping repeated-run ranges are a heuristic, not a statistical significance test.",
@@ -82,19 +89,7 @@ def _issue(code: str, severity: str, message: str) -> dict:
 
 
 def _statistics(values: list[float], budget: float | None = None) -> dict:
-    ordered = sorted(values)
-    if not ordered:
-        return {}
-    result = {
-        "mean": statistics.fmean(ordered), "p50": statistics.median(ordered),
-        "p95": ordered[math.ceil(len(ordered) * 0.95) - 1],
-        "p99": ordered[math.ceil(len(ordered) * 0.99) - 1], "max": ordered[-1],
-        "min": ordered[0], "samples": len(ordered),
-    }
-    if budget is not None:
-        result["over_budget_count"] = sum(value > budget for value in ordered)
-        result["over_budget_fraction"] = result["over_budget_count"] / len(ordered)
-    return result
+    return metric_statistics(values, budget)
 
 
 def _group_key(session: SessionData, frame: dict) -> tuple:
@@ -151,6 +146,9 @@ def _run_groups(session: SessionData, options: ComparisonOptions) -> tuple[dict,
         for name in WORKLOAD_COUNTERS:
             if (number := finite_metric(frame.get("workload", {}).get(name))) is not None:
                 metrics["counter." + name].append(number)
+        for name in EFFECT_COUNTERS:
+            if (number := finite_metric(frame.get("effects", {}).get(name))) is not None:
+                metrics["counter.effects." + name].append(number)
         gpu = session.gpu_frames.get(frame_id)
         frame_coverage = group["coverage"]["gpu_frame"]
         if frame.get("workload", {}).get("renderer_frame_id", 0):
@@ -208,7 +206,16 @@ def _aggregate(runs: list[dict], name: str, statistic: str) -> dict | None:
               "run_values": values, "min": min(values), "max": max(values),
               "mad": statistics.median(abs(value - median) for value in values),
               "statistics": {key: statistics.median(row[key] for row in descriptions)
-                             for key in ("mean", "p50", "p95", "p99", "max")}}
+                             for key in STATISTICS},
+              "tail_samples": {key: sum(row[key.replace("mean", "samples")] for row in descriptions)
+                               for key in TAIL_DIVISORS},
+              "tail_samples_per_run": {key: [row[key.replace("mean", "samples")] for row in descriptions]
+                                       for key in TAIL_DIVISORS},
+              "statistic": chosen}
+    selected_counts = [row[chosen.replace("mean", "samples")] if chosen in TAIL_DIVISORS else row["samples"]
+                       for row in descriptions]
+    result["statistic_samples"] = sum(selected_counts)
+    result["minimum_statistic_samples_per_run"] = min(selected_counts)
     if "over_budget_fraction" in descriptions[0]:
         result["over_budget_fraction"] = statistics.median(row["over_budget_fraction"] for row in descriptions)
     if not name.startswith(("counter.", "memory.")):
@@ -443,7 +450,7 @@ def compare_sessions(before: Sequence[SessionData | Path | str], after: Sequence
     options = options or ComparisonOptions()
     if not before or not after:
         raise ValueError("At least one recording is required on each side.")
-    if options.warmup_frames < 0 or options.min_samples < 1 or options.statistic not in ("mean", "p50", "p95", "p99", "max"):
+    if options.warmup_frames < 0 or options.min_samples < 1 or options.statistic not in STATISTICS:
         raise ValueError("Invalid warmup, minimum sample count or statistic.")
     if any(not math.isfinite(value) or value < 0 for value in (options.relative_threshold, options.absolute_threshold_ms)):
         raise ValueError("Thresholds must be finite and nonnegative.")
@@ -479,11 +486,18 @@ def compare_sessions(before: Sequence[SessionData | Path | str], after: Sequence
             notes.append(_issue("unknown_settings", "warning", "Observed settings or model availability are missing."))
         if len(old) != len(first) or len(new) != len(second):
             notes.append(_issue("partial_run_coverage", "warning", "This cohort is absent from some recordings; repeated-run evidence is incomplete."))
-        for descriptor in WORKLOAD_DESCRIPTORS:
+        unknown_effects = []
+        for descriptor in WORKLOAD_DESCRIPTORS + tuple("effects." + name for name in EFFECT_COUNTERS):
             name = "counter." + descriptor
+            if descriptor.startswith("effects.") and any(
+                    run["stats"].get(name, {}).get("samples", 0) != run["frames"] for run in old + new):
+                unknown_effects.append(descriptor.removeprefix("effects."))
+                continue
             a, b = _aggregate(old, name, "p50"), _aggregate(new, name, "p50")
             if not a or not b:
-                if descriptor in ("preparedModels", "preparedParticles") or bool(a) != bool(b):
+                if descriptor.startswith("effects."):
+                    unknown_effects.append(descriptor.removeprefix("effects."))
+                elif descriptor in ("preparedModels", "preparedParticles") or bool(a) != bool(b):
                     notes.append(_issue("workload_mismatch", "warning", f"{descriptor} density measurements are missing on at least one side."))
                 continue
             differences = [stat for stat in ("mean", "p50", "p95", "p99")
@@ -492,6 +506,10 @@ def compare_sessions(before: Sequence[SessionData | Path | str], after: Sequence
             if differences:
                 details = ", ".join(f"{stat} {a['statistics'][stat]:g} -> {b['statistics'][stat]:g}" for stat in differences)
                 notes.append(_issue("workload_mismatch", "warning", f"{descriptor} distribution differs ({details}); object/effect density may differ."))
+        if unknown_effects:
+            notes.append(_issue("effect_counts_unavailable", "warning",
+                                "Some effect counters were not captured on both sides: " + ", ".join(unknown_effects)
+                                + ". Missing effect counts remain unknown; existing workload checks still apply."))
         shares = []
         for mappings, infos in ((before_groups, before_info), (after_groups, after_info)):
             shares.append(statistics.median(mapping.get(key, {}).get("frames", 0) / max(1, info["selected_frames"])
@@ -571,7 +589,7 @@ def render_markdown(comparison: dict) -> str:
     lines.extend(["", "## Checks and limitations", ""])
     for issue in comparison["issues"]:
         lines.append(f"- **{issue['severity']} / {_md(issue['code'])}:** {_md(issue['message'])}")
-    lines.extend(["", "Raw p50 is the median; p95/p99 use nearest rank. Sparse samples cannot establish a stable tail. Run ranges/MAD are in JSON; range overlap is a heuristic, not a significance test.",
+    lines.extend(["", "Raw p50 is the median; p95/p99 use nearest rank. Tail means average exactly the slowest ceil(N/20) or ceil(N/100) measured frame times. Tail sample counts are explicit; a small tail cannot characterize rare hitches reliably. Run ranges/MAD are in JSON; range overlap is a heuristic, not a significance test.",
                   "Coverage below 90% or a change over 5 percentage points is uncertain. GPU phase execution-rate changes also qualify conditional costs. Missing timings are never zero.",
                   "Memory uses sampled current-usage maxima, with a 1 MiB absolute threshold. Workload counters are descriptive. CPU/GPU times and inclusive parent/child phases must not be added.", ""])
     for number, group in enumerate(comparison["groups"], 1):
@@ -603,6 +621,8 @@ def render_markdown(comparison: dict) -> str:
                 delta = f"{row['delta']:+.4f}" if row["delta"] is not None else "—"
                 percent = f"{row['percent']:+.2f}%" if row["percent"] is not None else "—"
                 samples = f"{first['samples'] if first else 0} / {second['samples'] if second else 0}"
+                if first and second and first["statistic"] in TAIL_DIVISORS:
+                    samples += f" (tail {first['statistic_samples']} / {second['statistic_samples']})"
                 assessment = row["verdict"].replace('_', ' ')
                 if row["verdict"] == "uncertain":
                     assessment += ": " + row["evidence"].replace('_', ' ')
@@ -636,7 +656,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--output", required=True, type=Path, help="New comparison output directory.")
     parser.add_argument("--warmup-frames", type=int, default=0, help="Explicitly exclude this many initial CPU frames in each recording.")
     parser.add_argument("--min-samples", type=int, default=120)
-    parser.add_argument("--statistic", choices=("mean", "p50", "p95", "p99", "max"), default="p95")
+    parser.add_argument("--statistic", choices=STATISTICS, default="p95",
+                        help="Duration statistic; tail5_mean/tail1_mean average the slowest 5%%/1%% with exact top-K counts.")
     parser.add_argument("--threshold-percent", type=float, default=2.0)
     parser.add_argument("--threshold-ms", type=float, default=0.1)
     parser.add_argument("--context", action="append", default=[])

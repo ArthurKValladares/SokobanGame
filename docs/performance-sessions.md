@@ -322,6 +322,76 @@ verified comparison. This verification controls recorded mechanical work; it
 does not prove pixel equivalence or statistical timing confidence. The same
 streaming, instrumentation overhead, hardware and repeated-run limits apply.
 
+## Repeating benchmarks automatically
+
+Use the benchmark runner to replay the same route on two built executables,
+collect independent captures and generate the existing guarded comparison:
+
+```powershell
+python tools/run_performance_benchmarks.py --before-exe "C:\builds\baseline\sokoban.exe" --after-exe "C:\builds\candidate\sokoban.exe" --solution-route profiling\routes\effects.json --solutions-directory solutions --runs 5 --warmup-runs 1 --output out\effects-benchmark --statistic tail5_mean
+```
+
+Use `--replay-route PATH` for an input-recorded gameplay route instead of
+`--solution-route PATH`. The route and output paths are resolved when the runner
+starts. Each executable uses its own adjacent runtime assets. Set `--before-cwd`
+and `--after-cwd` when the builds need explicit working directories. Paths with
+spaces are supported; arguments are passed directly to each process. Additional
+game options use repeatable `--common-arg`, `--before-arg` and `--after-arg`; use
+the equals form for values beginning with `--`, for example
+`--common-arg=--require-validation` when deliberately benchmarking validation.
+The runner owns the replay, selected-solution, capture and scratch-save arguments.
+
+`--runs` is the number of **measured runs per executable**, default three.
+`--warmup-runs` defaults to one per executable; these are complete verified
+processes whose captures remain available but never enter the comparison.
+Pairs alternate order: before/after, after/before, before/after, and so on, including
+the warmup pairs. With one warmup pair, the first measured pair runs after/before.
+Only one game process runs at a time. Every launch gets a separate scratch
+save directory and capture root under the new benchmark output directory.
+Ordinary player saves are not used. A fresh process resets in-process state;
+warmups can affect operating-system and driver caches without guaranteeing that
+all background assets are settled during measured gameplay.
+
+The runner snapshots the route and the selected solution files once and checks
+the consumed snapshots throughout the batch. Original source files can be edited
+after the snapshot without changing the experiment; their original identities
+remain in the manifest. It also records and rechecks the executables, prefix
+command files such as launcher scripts, and
+discovered runtime assets. Full inventory hashing reads every runtime asset and
+can warm filesystem caches; this workflow makes no cold-cache claim. A change to
+these checked files fails the batch instead of combining measurements from
+different inputs. Before and after builds have separate provenance; their intended
+implementation differences remain visible. Existing route, workload, settings,
+hardware and measurement-coverage checks still decide whether their recorded
+performance is comparable.
+
+Use `--timeout-seconds` to bound each process, default 600 seconds, and
+`--cooldown-seconds` to wait between launches, default zero. The output directory
+must be new. It contains an atomic `manifest.json`, append-only `journal.jsonl`,
+input snapshots, per-run stdout/stderr logs and capture directories. The journal
+records progress before and after launches so an interrupted batch leaves useful
+evidence. Timeout, nonzero exit, missing/multiple captures, incomplete capture,
+failed replay verification or changed inputs stop further launches. Completed
+runs and failed-run logs remain; a partial batch does not produce a winning
+before/after comparison.
+
+A successful batch writes `benchmark.md` and
+`comparison/comparison.md` plus `comparison/comparison.json`. Each capture has
+equal weight. The comparison reports per-run timing values, ranges and median
+absolute deviations, including slowest-5%/1% tail means when selected. Overlapping
+repeated-run ranges can make an observed change uncertain. The runner forwards
+the existing comparison filters, minimum sample and materiality thresholds;
+automation does not bypass the integrity, route-proof, workload or variability
+guards described below. A completed batch can therefore have an inconclusive
+comparison. Inspect both the batch status and comparison verdict.
+
+Exit code 0 means the complete batch and reports were produced, including an
+inconclusive comparison. A failed batch or invalid invocation returns 2; Ctrl+C
+terminates the current owned process, records cancellation and returns 130. Add
+`--fail-on-regression` to return 1 for an overall observed regression; mixed or
+inconclusive comparisons still require inspection. The runner uses existing
+executables and does not build or modify either checkout.
+
 ## Comparing recordings
 
 The comparison tool needs Python 3.11 or newer and only the standard library.
@@ -358,7 +428,8 @@ from that cohort's interval statistics.
 For each matching cohort, reports include:
 
 - Application, renderer CPU phases, GPU frame and GPU phase durations; raw-sample
-  mean, median, p95, p99 and maximum; frame-budget miss rates and signed deltas.
+  mean, median, p95, p99, maximum and mean of the slowest 5%/1%; frame-budget miss
+  rates and signed deltas.
 - Descriptive per-frame workload counters, including draw calls, triangles,
   objects and particles. Lower draw counts are allowed as an optimization result.
 - Maximum sampled current memory usage per run. Process/GPU lifetime peaks and
@@ -366,8 +437,15 @@ For each matching cohort, reports include:
 - Sample counts, per-run values/ranges/MAD, measurement coverage, changed metadata,
   integrity checks and unmatched scene/settings groups.
 
-The default comparison statistic is p95. Use `--statistic mean|p50|p95|p99|max`
-to change it. Median is exact, including averaging the middle two values; p95 and
+The default comparison statistic is p95. Use
+`--statistic mean|p50|p95|p99|max|tail5_mean|tail1_mean` to change it. Higher frame
+times are slower. `tail5_mean` averages exactly the largest `ceil(N/20)` valid
+samples; `tail1_mean` uses `ceil(N/100)`. These are means across the slowest frames,
+whereas p95/p99 are boundary values. Ties do not enlarge the selected tail. Reports
+include the actual tail sample counts per run: 120 frames provide only six samples
+for the 5% mean and two for the 1% mean. The minimum-sample guard still applies to
+the whole valid population, so inspect the tail counts and collect longer routes.
+Median is exact, including averaging the middle two values; p95 and
 p99 use nearest rank `ceil(p * sample_count)` on the original samples. With repeated
 captures the displayed value is the median of per-run statistics, not a pooled
 distribution dominated by the longest run. Collect long, repeatable routes for
@@ -391,6 +469,13 @@ positive overall conclusion. Object/effect density differences above 10% in
 mean/median/tails invalidate that cohort; scene-mixture shifts above ten percentage
 points prevent a whole-selection verdict. These differences may be intended
 behavior changes, so numeric deltas remain available for inspection.
+
+New captures also carry per-frame `effects` counts for active flame jets, rendered
+flame volumes/billboards, active particles/ribbons and emitted particles, smoke
+particles and ribbons. When all compared frames have these counters, their density
+distributions participate in the same workload checks. Older captures or contexts
+without effect data retain their existing checks and report an explicit unknown
+effect-density warning. Missing counts are never treated as zero.
 
 Timing coverage below 90%, or a before/after difference over five percentage
 points, makes a metric uncertain. Changed GPU phase execution rates similarly
@@ -433,3 +518,81 @@ first retained CPU frame, with integer clock-epoch subtraction and full numeric
 precision. A scope crossing into the retained history can start before zero.
 This timeline covers at most 240 CPU frames; JSONL session data covers the whole
 recording and does not claim to contain every CPU scope.
+
+## Exact slow-frame tails and linked context
+
+Analyze one completed capture to find its costly situations:
+
+```powershell
+python tools/analyze_performance_outliers.py --session out\gameplay-profile\session-EXACT --output out\outlier-analysis
+python tools/analyze_performance_outliers.py --session out\gameplay-profile\session-EXACT --output out\particle-outliers --metric application --metric gpu.scene_particles --top-frames 20 --neighbors 2
+```
+
+Replace the session placeholder with the emitted unique directory. The output
+directory must be outside that capture; existing report artifacts are not
+overwritten. The tool uses only the Python standard library and writes
+`outliers.md` plus schema-versioned `outliers.json`. By default it analyzes
+application CPU time, start-to-start intervals and whole GPU-frame time. Repeat
+`--metric` to choose recorded timing names, `cpu.PHASE` or `gpu.PHASE`. The same
+`--warmup-frames`, repeatable `--context`, `--level`, `--screen` and
+`--asset-cohort` filters select the population. `--top-frames` is bounded to 200
+and `--neighbors` to ten captured rows on either side.
+
+The report computes exact p95/p99/max and slowest-5%/1% means from all valid
+selected raw samples, with counts and every tail sample's original application
+frame ID. Equal-duration samples use ascending culprit-frame ID then row-frame ID
+to select exactly the requested top K. Unavailable GPU queries, skipped phases
+and null timings are excluded with coverage counts. A partial GPU phase remains
+usable when its own query pair completed even if whole-frame timestamps did not.
+The report includes the highest-cost examples and links to nearby CPU/GPU phase
+durations, effect/workload counts, context changes, events, and preceding streaming
+and memory observations with their original sample times. Low cadence samples
+provide context; they do not establish exactly when a resource upload or memory
+peak occurred.
+
+An interval is measured between starts: its JSON row identifies the ending frame,
+while `interval_frame_id` identifies the preceding frame whose work it contains.
+The analyzer preserves both IDs and attaches that preceding frame's CPU/GPU/context
+data. Filters apply to the preceding frame. Intervals crossing scene changes are
+kept and explicitly show the ending row's context, since transition setup may be
+the expensive work. Intervals whose immediately preceding captured row is missing
+are excluded as unattributable. Comparison cohorts continue to exclude intervals
+that cross a selection or cohort boundary.
+
+New captures additionally write an optional `outliers.json` index and
+`outliers.trace.json` Chrome/Perfetto trace **inside the capture directory**. These
+are source diagnostics, distinct from the analyzer's output files. The recorder
+retains eight examples for each of application time, intervals, GPU-frame time,
+the `scene_particles` GPU phase and the longest individual effect-related CPU scope,
+plus one neighboring CPU snapshot on either side. The archive retains at most 120
+selected frames, 1024 longest scopes per snapshot and 65536 exported CPU events.
+The recent snapshot history is 96 frames and its queue is bounded. Slow GPU query
+completion, queue loss or insufficient history can leave an example without CPU
+scopes. Per-frame statuses and truncation/drop counts remain explicit.
+
+The analyzer links the trace and index and reports how many of **each exact tail**
+have retained CPU snapshots, and how many are complete. A bounded top-eight archive
+does not contain all slowest-5%/1% frames. The report validates frame markers and
+retained CPU-scope counts against the index; a frame marker is not a CPU scope.
+Never derive full-session CPU-scope percentiles from this selected subset. Numeric
+capture integrity and optional diagnostic loss are reported separately, so a
+missing or damaged trace does not discard valid numeric timings. Damaged numeric
+captures still produce an explicitly incomplete analysis. Exit code 0 means a
+report was generated; argument, unreadable-schema and output errors return 2.
+
+In the trace, `args.frame_id` identifies the snapshot that collected a scope;
+`args.origin_frame_id` identifies its starting frame. Worker scopes can complete
+in a later frame, and overlapping scopes must not be summed as independent frame
+costs. The CPU trace frame window ends after rendering, before post-render asset
+prefetch, pacing and profiler processing. Its duration therefore differs from
+application CPU time and start-to-start intervals. Inspect numeric
+`post_render_work`, `profiler`, `frame_pacing` and `recorder_collection` alongside
+the trace. GPU phases remain structured durations keyed by original frame ID;
+there is no CPU/GPU clock alignment in these artifacts.
+
+Use effect CPU scopes and counts to inspect smoke/flame-heavy examples.
+`gpu.scene_particles` includes flames and other particles and cannot isolate a
+flame batch's GPU cost. Counts describe source primitives before renderer
+culling/tessellation/readiness. Flame billboards are regenerated stateless geometry,
+and `emittedSmokeParticles` is an explicitly tagged subset of ordinary particle
+emissions; neither is an independent GPU cost measurement.

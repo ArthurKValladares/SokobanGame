@@ -89,6 +89,96 @@ void testPauseAndBoundedHistory()
     CHECK_MESSAGE(frames.front().frameIndex == 4, "history drops oldest frames");
 }
 
+void testBoundedExactSnapshot()
+{
+    TEST("exact CPU snapshots retain longest scopes and report unavailable capture");
+    auto& profiler = sokoban::CpuProfiler::instance();
+    profiler.setEnabled(true);
+    profiler.setPaused(false);
+    profiler.clearCapture();
+    const std::string threadName = std::string(63, 't') + "\xf0\x9f\x98\x80";
+    const std::string scopeName = "Effects." + std::string(119, 's') + "\xf0\x9f\x98\x80";
+    profiler.setCurrentThreadName(threadName.c_str());
+    profiler.beginFrame(7100);
+    for (int index = 0; index < 4; ++index) {
+        sokoban::CpuProfileScope small("Small");
+    }
+    {
+        sokoban::CpuProfileScope longest(scopeName.c_str());
+        waitBriefly();
+    }
+    profiler.endFrame();
+    profiler.beginFrame(7101);
+    profiler.endFrame();
+    const auto snapshot = profiler.snapshotFrame(7100, 1);
+    CHECK(snapshot.availability == sokoban::CpuProfileAvailability::available);
+    CHECK(snapshot.frame.frameIndex == 7100);
+    CHECK(snapshot.sourceEvents == 5 && snapshot.truncatedEvents == 4);
+    CHECK(snapshot.frame.events.size() == 1);
+    CHECK(snapshot.frame.hotPaths.empty());
+    CHECK(snapshot.frame.events.front().name == scopeName.substr(0, 127));
+    CHECK(snapshot.frame.events.front().originFrameIndex == 7100);
+    CHECK(snapshot.effectScopeName == scopeName.substr(0, 127));
+    CHECK(snapshot.effectScopeMaximumMilliseconds > 0.0);
+    CHECK(snapshot.truncatedNames >= 2);
+    CHECK(std::ranges::any_of(snapshot.frame.threads, [&](const auto& thread) {
+        return thread.name == threadName.substr(0, 63);
+    }));
+    CHECK(profiler.snapshotFrame(7099).availability == sokoban::CpuProfileAvailability::notCaptured);
+    profiler.setPaused(true);
+    CHECK(profiler.snapshotFrame(7099).availability == sokoban::CpuProfileAvailability::paused);
+    profiler.setPaused(false);
+    profiler.setEnabled(false);
+    CHECK(profiler.snapshotFrame(7099).availability == sokoban::CpuProfileAvailability::disabled);
+    CHECK(profiler.snapshotFrame(7100).availability == sokoban::CpuProfileAvailability::disabled);
+    profiler.setEnabled(true);
+    profiler.beginFrame(7100);
+    { sokoban::CpuProfileScope repeated("Fresh application"); }
+    profiler.endFrame();
+    const auto repeated = profiler.snapshotFrame(7100);
+    CHECK(repeated.sourceEvents == 1);
+    CHECK(repeated.frame.events.front().name == "Fresh application");
+    profiler.setEnabled(false);
+    profiler.beginFrame(7100);
+    profiler.setEnabled(true); // Enabled by UI after this frame had begun.
+    profiler.endFrame();
+    CHECK(profiler.snapshotFrame(7100).availability == sokoban::CpuProfileAvailability::notCaptured);
+}
+
+void testCaptureEpochDropsPreviousApplicationScopes()
+{
+    TEST("capture epochs reject buffered and in-flight scopes from preceding applications");
+    auto& profiler = sokoban::CpuProfiler::instance();
+    profiler.setEnabled(true);
+    profiler.setPaused(false);
+    profiler.beginCaptureEpoch();
+    profiler.beginFrame(8100);
+    auto completedLate = std::make_unique<sokoban::CpuProfileScope>("Old buffered");
+    profiler.endFrame();
+    profiler.beginFrame(8101);
+    auto stillRunning = std::make_unique<sokoban::CpuProfileScope>("Old in-flight");
+    profiler.endFrame();
+    completedLate.reset(); // Completion buffered after the last frame drain.
+    profiler.beginCaptureEpoch();
+    CHECK(profiler.capturedFrames().empty());
+    profiler.beginFrame(1);
+    {
+        sokoban::CpuProfileScope outer("New outer");
+        stillRunning.reset(); // Must not decrement the new epoch's depth.
+        sokoban::CpuProfileScope inner("New inner");
+    }
+    profiler.endFrame();
+    const auto snapshot = profiler.snapshotFrame(1);
+    CHECK(snapshot.sourceEvents == 2);
+    CHECK(std::ranges::none_of(snapshot.frame.events, [](const auto& event) { return event.name.starts_with("Old"); }));
+    CHECK(std::ranges::any_of(snapshot.frame.events, [](const auto& event) { return event.name == "New outer" && event.depth == 0; }));
+    CHECK(std::ranges::any_of(snapshot.frame.events, [](const auto& event) { return event.name == "New inner" && event.depth == 1; }));
+    // Previously buffered frame IDs also cannot leak when the new app reaches them.
+    profiler.beginFrame(8100);
+    profiler.endFrame();
+    CHECK(profiler.snapshotFrame(8100).sourceEvents == 0);
+}
+
 void testWorkerAndCrossFrameScopes()
 {
     sokoban::CpuProfiler& profiler = sokoban::CpuProfiler::instance();
@@ -232,6 +322,8 @@ int main()
 {
     testNestedScopesAndHotPaths();
     testPauseAndBoundedHistory();
+    testBoundedExactSnapshot();
+    testCaptureEpochDropsPreviousApplicationScopes();
     testWorkerAndCrossFrameScopes();
     testTraceExportPreservesRelativeTimings();
     if (failures == 0) {

@@ -1,4 +1,5 @@
 #include "engine/EffectLights.hpp"
+#include "engine/Profiler.hpp"
 
 #include "engine/EffectLightConfig.hpp"
 #include "engine/ParticleConfig.hpp"
@@ -292,6 +293,7 @@ EffectLightSetup effectLightSetup()
 
 uint32_t appendEffectLights(RenderFrameData& frame, const EffectLightSetup& setup)
 {
+    SOKOBAN_PROFILE_SCOPE("Effects.Dynamic lights");
     RenderFrameData::Lighting& lighting = frame.lighting;
     const std::size_t taken =
         std::min(lighting.pointLightCount, RenderFrameData::pointLightCapacity);

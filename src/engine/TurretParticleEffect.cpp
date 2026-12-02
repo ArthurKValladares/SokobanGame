@@ -3,6 +3,7 @@
 #include "engine/AssetManifest.hpp"
 #include "engine/GameplayPresentation.hpp"
 #include "engine/ParticleConfig.hpp"
+#include "engine/Profiler.hpp"
 #include "engine/TurretRayTrace.hpp"
 #include "engine/render/IsoScenePreparer.hpp"
 
@@ -222,6 +223,7 @@ TurretParticleEffects makeTurretParticleEffects(const AssetManifest& manifest)
 void TurretFlameSystem::update(const Level& level, const GameState& state, float dt,
     const GameplayPresentation* presentation)
 {
+    SOKOBAN_PROFILE_SCOPE("Effects.Flame update");
     dt = std::max(dt, 0.0f);
     for (auto& stream : streams_) {
         stream.ageSeconds += dt;
@@ -364,6 +366,7 @@ void TurretFlameSystem::update(const Level& level, const GameState& state, float
 
 void TurretFlameSystem::triggerShot(const rules::TurretShot& shot, float impactDelaySeconds)
 {
+    SOKOBAN_PROFILE_SCOPE("Effects.Flame shot");
     auto segments = shot.beamSegments;
     if (segments.empty()) {
         segments.push_back({ .from = shot.turretCell, .to = shot.targetCell });
@@ -385,6 +388,9 @@ void TurretFlameSystem::triggerShot(const rules::TurretShot& shot, float impactD
 void TurretFlameSystem::appendRenderData(RenderFrameData& frame,
     const TurretParticleEffects& effects) const
 {
+    SOKOBAN_PROFILE_SCOPE("Effects.Flame render data");
+    const std::size_t initialVolumes = frame.flameVolumes.size();
+    const std::size_t initialParticles = frame.particles.size();
     for (const auto& stream : streams_) {
         const Vec3 muzzle = muzzlePosition(frame, stream.turret, stream.origin, stream.direction,
             stream.muzzleFallbackPosition);
@@ -475,11 +481,21 @@ void TurretFlameSystem::appendRenderData(RenderFrameData& frame,
                 .drawOrder = 2 });
         }
     }
+    frameMetrics_.renderedFlameVolumes += frame.flameVolumes.size() - initialVolumes;
+    frameMetrics_.renderedFlameParticles += frame.particles.size() - initialParticles;
 }
 
 void TurretFlameSystem::reset()
 {
     streams_.clear();
+    frameMetrics_ = {};
+}
+
+EffectMetrics TurretFlameSystem::metrics() const noexcept
+{
+    EffectMetrics result = frameMetrics_;
+    result.activeFlameJets = static_cast<uint64_t>(streams_.size());
+    return result;
 }
 
 } // namespace sokoban

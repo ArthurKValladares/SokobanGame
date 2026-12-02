@@ -5,12 +5,15 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <iterator>
 #include <limits>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -40,6 +43,202 @@ std::vector<Json> readLines(const std::filesystem::path& path)
         rows.push_back(Json::parse(line));
     }
     return rows;
+}
+
+sokoban::CpuProfileSnapshot cpuSnapshot(uint64_t frameId, std::size_t events = 1)
+{
+    sokoban::CpuProfileSnapshot snapshot;
+    snapshot.availability = sokoban::CpuProfileAvailability::available;
+    snapshot.sourceEvents = events;
+    snapshot.frame.frameIndex = frameId;
+    snapshot.frame.durationMilliseconds = 3.0;
+    snapshot.frame.traceStartMicroseconds = 9'000'000'000'000 + static_cast<int64_t>(frameId) * 1000;
+    snapshot.frame.threads.push_back({ 0, "Test main" });
+    for (std::size_t index = 0; index < events; ++index) {
+        sokoban::CpuProfileEvent event;
+        event.name = "Scope";
+        event.startMilliseconds = -0.25;
+        event.durationMilliseconds = 0.5;
+        event.originFrameIndex = frameId > 1 ? frameId - 1 : frameId;
+        snapshot.frame.events.push_back(std::move(event));
+    }
+    return snapshot;
+}
+
+void drainCpuSnapshots(sokoban::PerformanceSessionRecorder& recorder, uint64_t count)
+{
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (recorder.status().cpuFrames.written < count) {
+        if (std::chrono::steady_clock::now() >= deadline) throw std::runtime_error("CPU snapshot writer did not drain");
+        std::this_thread::yield();
+    }
+}
+
+const Json& indexedFrame(const Json& index, uint64_t frameId)
+{
+    for (const auto& frame : index["cpu_frames"]) {
+        if (frame["frame_id"] == frameId) return frame;
+    }
+    throw std::runtime_error("Missing expected outlier CPU frame " + std::to_string(frameId));
+}
+
+const Json& candidateFor(const Json& index, std::string_view metric, uint64_t frameId)
+{
+    for (const auto& candidate : index["candidates"]) {
+        if (candidate["metric"] == std::string(metric) && candidate["frame_id"] == frameId) return candidate;
+    }
+    throw std::runtime_error("Missing expected outlier candidate " + std::to_string(frameId));
+}
+
+void testWholeSessionOutlierScopes()
+{
+    TEST("whole-session CPU/effect/interval/GPU outliers retain exact IDs and honest missing history");
+    ScopedTestDirectory temporary("sokoban-performance-outliers");
+    sokoban::PerformanceSessionRecorder recorder(8192);
+    CHECK(recorder.start(temporary.path(), {}));
+    for (uint64_t frameId = 1; frameId <= 500; ++frameId) {
+        auto snapshot = cpuSnapshot(frameId);
+        if (frameId == 100) {
+            snapshot.sourceEvents = 10;
+            snapshot.truncatedEvents = 9;
+            snapshot.frame.droppedEvents = 2;
+            snapshot.effectScopeMaximumMilliseconds = 20.0;
+            snapshot.effectScopeName = "Effects.Flame update";
+            snapshot.effectScopeOriginFrameIndex = 99;
+        }
+        if (frameId == 400) snapshot.availability = sokoban::CpuProfileAvailability::disabled;
+        CHECK(recorder.recordCpuFrame(std::move(snapshot)));
+        sokoban::SessionFrame frame;
+        frame.frameId = frameId;
+        frame.applicationMilliseconds = frameId == 10 ? 1000.0 : frameId == 400 ? 900.0 : 1.0;
+        frame.intervalFrameId = frameId - 1;
+        frame.frameIntervalMilliseconds = frameId == 300 ? 99.0 : -1.0;
+        frame.effectsAvailable = frameId == 100;
+        frame.effects.activeFlameJets = 3;
+        frame.effects.emittedSmokeParticles = 7;
+        CHECK(recorder.recordFrame(frame));
+        if (frameId == 35 || frameId == 205 || frameId == 500) {
+            sokoban::GpuFrameSample gpu;
+            gpu.frameId = frameId == 35 ? 30 : frameId == 205 ? 200 : 13;
+            gpu.available = frameId != 205;
+            gpu.frameMilliseconds = frameId == 35 ? 20.0 : 19.0;
+            if (frameId == 205) {
+                gpu.executedPhaseMask = uint64_t { 1 } << 7;
+                gpu.availablePhaseMask = gpu.executedPhaseMask;
+                gpu.phaseMilliseconds[7] = 9.0;
+            }
+            CHECK(recorder.recordGpuFrame(gpu));
+        }
+        // Keep this deterministic without depending on disk/thread speed or
+        // intentionally triggering the independent diagnostic queue limit.
+        drainCpuSnapshots(recorder, frameId);
+    }
+    recorder.stop();
+    CHECK(recorder.status().complete && !recorder.status().traceWriteFailed);
+    const auto output = recorder.outputDirectory();
+    const auto index = readJson(output / "outliers.json");
+    CHECK(index["schema"] == "sokoban.performance.outliers");
+    CHECK(indexedFrame(index, 10)["complete"] == true);
+    CHECK(indexedFrame(index, 30)["trace_available"] == true);
+    CHECK(indexedFrame(index, 13)["trace_available"] == false);
+    CHECK(indexedFrame(index, 13)["status"] == "history_unavailable");
+    CHECK(indexedFrame(index, 100)["complete"] == false);
+    CHECK(indexedFrame(index, 100)["truncated_events"] == 9);
+    CHECK(indexedFrame(index, 100)["dropped_events"] == 2);
+    CHECK(indexedFrame(index, 400)["status"] == "disabled");
+    CHECK(indexedFrame(index, 400)["trace_available"] == false);
+    CHECK(candidateFor(index, "start_to_start_interval", 299)["row_frame_id"] == 300);
+    CHECK(candidateFor(index, "gpu_frame", 30)["gpu_frame_ms"] == 20.0);
+    CHECK(candidateFor(index, "gpu.scene_particles", 200)["gpu_frame_ms"].is_null());
+    CHECK(candidateFor(index, "gpu.scene_particles", 200)["ms"] == 9.0);
+    CHECK(candidateFor(index, "cpu_effect_scope_max", 100)["scope_name"] == "Effects.Flame update");
+    CHECK(candidateFor(index, "cpu_effect_scope_max", 100)["scope_origin_frame_id"] == 99);
+    CHECK(index["cpu_frames"].size() <= 120);
+    const auto trace = readJson(output / "outliers.trace.json");
+    bool oldSpike = false;
+    bool originalWorkerFrame = false;
+    for (const auto& event : trace["traceEvents"]) {
+        if (event.value("cat", "") == "cpu") {
+            CHECK(event["args"].contains("frame_id"));
+            CHECK(event["args"].contains("origin_frame_id"));
+            if (event["args"]["frame_id"] == 10) oldSpike = true;
+            if (event["args"]["frame_id"] == 30 && event["args"]["origin_frame_id"] == 29) originalWorkerFrame = true;
+        }
+        CHECK(event.value("cat", "") != "gpu");
+    }
+    CHECK(oldSpike && originalWorkerFrame);
+    const auto rows = readLines(output / "frames.jsonl");
+    CHECK(rows.front()["effects"].is_null());
+    bool effectCounts = false;
+    for (const auto& row : rows) {
+        if (row["type"] == "frame" && row["frame_id"] == 100) {
+            effectCounts = row["effects"]["activeFlameJets"] == 3 && row["effects"]["emittedSmokeParticles"] == 7;
+        }
+    }
+    CHECK(effectCounts);
+}
+
+void testOutlierCapsAndReplacement()
+{
+    TEST("outlier candidates replace old windows and global trace event cap is explicit");
+    ScopedTestDirectory temporary("sokoban-performance-outlier-caps");
+    sokoban::PerformanceSessionRecorder recorder(8192);
+    CHECK(recorder.start(temporary.path(), {}));
+    for (uint64_t frameId = 1; frameId <= 260; ++frameId) {
+        CHECK(recorder.recordCpuFrame(cpuSnapshot(frameId, 1024)));
+        sokoban::SessionFrame frame;
+        frame.frameId = frameId;
+        // Initial low-valued candidates must disappear as better ones arrive.
+        frame.applicationMilliseconds = frameId % 10 == 0 && frameId <= 80 ? 100.0 + static_cast<double>(frameId) : 1.0;
+        frame.intervalFrameId = frameId - 1;
+        frame.frameIntervalMilliseconds = frameId > 100 && frameId <= 171 && frameId % 10 == 1 ? 50.0 : -1.0;
+        CHECK(recorder.recordFrame(frame));
+        if (frameId >= 190 && frameId <= 260 && frameId % 10 == 0) {
+            sokoban::GpuFrameSample gpu;
+            gpu.frameId = frameId;
+            gpu.available = true;
+            gpu.frameMilliseconds = 25.0;
+            CHECK(recorder.recordGpuFrame(gpu));
+        }
+        drainCpuSnapshots(recorder, frameId);
+    }
+    recorder.stop();
+    const auto index = readJson(recorder.outputDirectory() / "outliers.json");
+    CHECK(index["cpu_frames"].size() <= 120);
+    CHECK(index["candidates"].size() == 24);
+    CHECK(std::ranges::none_of(index["cpu_frames"], [](const auto& frame) { return frame["frame_id"] == 1; }));
+    std::size_t retainedEvents = 0;
+    bool outputTruncation = false;
+    for (const auto& frame : index["cpu_frames"]) {
+        retainedEvents += frame["retained_events"].template get<std::size_t>();
+        if (frame.contains("output_truncated_events") && frame["output_truncated_events"] != 0) {
+            outputTruncation = true;
+            CHECK(frame["complete"] == false);
+        }
+    }
+    CHECK(retainedEvents == 65'536);
+    CHECK(outputTruncation);
+    const auto trace = readJson(recorder.outputDirectory() / "outliers.trace.json");
+    const auto scopeCount = std::ranges::count_if(trace["traceEvents"], [](const auto& event) { return event.value("cat", "") == "cpu"; });
+    CHECK(scopeCount == 65'536);
+}
+
+void testOptionalTraceFailure()
+{
+    TEST("optional trace artifact failure preserves numeric capture integrity");
+    ScopedTestDirectory temporary("sokoban-performance-trace-error");
+    sokoban::PerformanceSessionRecorder recorder;
+    CHECK(recorder.start(temporary.path(), {}));
+    CHECK(recorder.recordFrame({}));
+    CHECK(std::filesystem::create_directory(recorder.outputDirectory() / "outliers.trace.json"));
+    recorder.stop();
+    CHECK(recorder.status().complete);
+    CHECK(!recorder.status().writeFailed);
+    CHECK(recorder.status().traceWriteFailed);
+    CHECK(!recorder.status().traceError.empty());
+    const auto manifest = readJson(recorder.outputDirectory() / "manifest.json");
+    CHECK(manifest["complete"] == true);
+    CHECK(manifest["outlier_diagnostics"]["write_failed"] == true);
 }
 
 void testFlushAndDelayedGpuCorrelation()
@@ -272,6 +471,9 @@ int main()
         testWholeSessionAndUniqueOutput();
         testOverloadAndIncompleteCapture();
         testWriteFailuresAreVisible();
+        testWholeSessionOutlierScopes();
+        testOutlierCapsAndReplacement();
+        testOptionalTraceFailure();
     } catch (const std::exception& exception) {
         std::cerr << "Performance session test exception: " << exception.what() << '\n';
         return 1;

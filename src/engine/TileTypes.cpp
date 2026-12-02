@@ -140,6 +140,11 @@ bool tileTypeHasProperty(TileType type, TileProperty property)
     return hasProperty(tileTypeProperties(type), property);
 }
 
+bool tileTypeIsOrganic(TileType type)
+{
+    return tileTypeHasProperty(type, TileProperty::Organic);
+}
+
 bool tileTypeIsPlate(TileType type)
 {
     return tileTypeHasProperty(type, TileProperty::Plate);

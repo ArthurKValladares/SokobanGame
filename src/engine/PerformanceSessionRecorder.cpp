@@ -13,7 +13,9 @@
 #include <iomanip>
 #include <limits>
 #include <locale>
+#include <map>
 #include <mutex>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <thread>
@@ -29,12 +31,22 @@ constexpr std::size_t maximumContextBytes = 256;
 constexpr std::size_t maximumEventKindBytes = 64;
 constexpr std::size_t maximumEventDetailBytes = 2048;
 constexpr std::size_t worstFrameCapacity = 16;
+constexpr std::size_t maximumTraceEvents = 65'536;
 constexpr double histogramBucketMilliseconds = 0.125;
 constexpr std::size_t histogramBucketCount = 4096;
 
 bool validMetric(double value)
 {
     return std::isfinite(value) && value >= 0.0;
+}
+
+std::string boundedTraceName(const std::string& source, std::size_t maximum)
+{
+    auto count = std::min(source.size(), maximum);
+    if (count < source.size()) {
+        while (count > 0 && (static_cast<unsigned char>(source[count]) & 0xc0U) == 0x80U) --count;
+    }
+    return source.substr(0, count);
 }
 
 void jsonString(std::ostream& out, std::string_view value)
@@ -194,7 +206,7 @@ struct SessionEvent {
     bool truncated = false;
 };
 
-using Record = std::variant<SessionFrame, GpuFrameSample, SessionEvent, SessionMemory>;
+using Record = std::variant<SessionFrame, GpuFrameSample, SessionEvent, SessionMemory, CpuProfileSnapshot>;
 
 SessionRecordCounts& recordCounts(PerformanceSessionStatus& status, std::size_t index)
 {
@@ -202,7 +214,8 @@ SessionRecordCounts& recordCounts(PerformanceSessionStatus& status, std::size_t 
     case 0: return status.frames;
     case 1: return status.gpuFrames;
     case 2: return status.events;
-    default: return status.memorySamples;
+    case 3: return status.memorySamples;
+    default: return status.cpuFrames;
     }
 }
 
@@ -218,6 +231,27 @@ struct WorstFrame {
     int level = -1;
     int screen = -1;
 };
+
+struct TraceCandidate {
+    uint64_t frameId = 0;
+    uint64_t rowFrameId = 0;
+    double milliseconds = 0.0;
+    GpuFrameSample gpu;
+    std::string scopeName;
+    uint64_t scopeOriginFrameId = 0;
+};
+
+constexpr std::array<std::string_view, 5> traceMetricNames {
+    "application", "start_to_start_interval", "gpu_frame", "gpu.scene_particles", "cpu_effect_scope_max"
+};
+
+std::set<uint64_t> neighboringFrames(uint64_t frameId)
+{
+    std::set<uint64_t> result { frameId };
+    if (frameId > 1) result.insert(frameId - 1);
+    if (frameId < std::numeric_limits<uint64_t>::max()) result.insert(frameId + 1);
+    return result;
+}
 
 void writeCounts(std::ostream& out, const SessionRecordCounts& counts)
 {
@@ -270,6 +304,16 @@ struct PerformanceSessionRecorder::Impl {
     uint64_t observedResidentBytes = 0;
     uint64_t observedGpuAllocationBytes = 0;
     uint64_t observedArenaReservedBytes = 0;
+    std::size_t queuedCpuFrames = 0;
+    std::array<std::vector<TraceCandidate>, traceMetricNames.size()> traceCandidates;
+    std::map<uint64_t, std::shared_ptr<CpuProfileSnapshot>> recentCpuFrames;
+    std::deque<uint64_t> recentCpuOrder;
+    std::map<uint64_t, std::shared_ptr<CpuProfileSnapshot>> retainedCpuFrames;
+    std::set<uint64_t> wantedCpuFrames;
+    uint64_t firstCpuFrame = 0;
+    uint64_t lastCpuFrame = 0;
+    std::size_t exportedTraceFrames = 0;
+    std::size_t exportedTraceEvents = 0;
 
     [[nodiscard]] PerformanceSessionStatus snapshot() const
     {
@@ -289,6 +333,13 @@ struct PerformanceSessionRecorder::Impl {
         }
     }
 
+    void failTrace(std::string message)
+    {
+        std::lock_guard lock(mutex);
+        state.traceWriteFailed = true;
+        if (state.traceError.empty()) state.traceError = std::move(message);
+    }
+
     bool enqueue(Record&& record) noexcept
     {
         try {
@@ -297,11 +348,13 @@ struct PerformanceSessionRecorder::Impl {
                 return false;
             }
             SessionRecordCounts& counts = recordCounts(state, record.index());
-            if (state.writeFailed || queue.size() >= queueCapacity) {
+            if (state.writeFailed || queue.size() >= queueCapacity ||
+                (record.index() == 4 && queuedCpuFrames >= PerformanceSessionRecorder::queuedCpuFrameCapacity)) {
                 ++counts.dropped;
                 return false;
             }
             queue.push_back(std::move(record));
+            if (queue.back().index() == 4) ++queuedCpuFrames;
             ++counts.accepted;
             available.notify_one();
             return true;
@@ -344,6 +397,8 @@ struct PerformanceSessionRecorder::Impl {
         writeCounts(out, current.events);
         out << ",\"memory_samples\":";
         writeCounts(out, current.memorySamples);
+        out << ",\"cpu_trace_snapshots\":";
+        writeCounts(out, current.cpuFrames);
         out << "},\n\"metadata\":[";
         for (std::size_t index = 0; index < metadata.fields.size(); ++index) {
             if (index != 0) {
@@ -364,7 +419,13 @@ struct PerformanceSessionRecorder::Impl {
             jsonString(out, gpuFramePhases[index].name);
             out << ",\"parent_index\":" << gpuFramePhases[index].parentIndex << '}';
         }
-        out << "],\n\"semantics\":{"
+        out << "],\n\"outlier_diagnostics\":{\"index_file\":\"outliers.json\","
+               "\"trace_file\":\"outliers.trace.json\",\"write_failed\":"
+            << (current.traceWriteFailed ? "true" : "false") << ",\"error\":";
+        jsonString(out, current.traceError);
+        out << ",\"exported_cpu_frames\":" << exportedTraceFrames
+            << ",\"exported_cpu_events\":" << exportedTraceEvents
+            << "},\n\"semantics\":{"
                "\"frame_ids\":\"Application frame IDs; gpu_frame rows arrive later and retain the submitted frame ID.\","
                "\"timings\":\"Milliseconds; null means unavailable. CPU phases are per-frame latest values, never rolling averages.\","
                "\"application\":\"Includes waits and profiler, excludes frame pacing and session recording.\","
@@ -373,7 +434,8 @@ struct PerformanceSessionRecorder::Impl {
                "\"gpu_phases\":\"Nested inclusive regions overlap. Do not add parent and child times. Unexecuted and unavailable phases differ. GPU frame includes work outside named phases.\","
                "\"memory\":\"Low-rate samples in bytes; process and GPU lifetime peaks can predate capture. Arena reservations are already included in process memory.\","
                "\"summary\":\"Whole session, successfully written rows only. Bounded 0.125 ms histogram; quantiles are bucket upper bounds below 511.875 ms, overflow uses exact observed maximum.\","
-               "\"integrity\":\"complete requires clean stop, successful flushes and no queue drops. Written counts are provisional if a later flush fails.\"}}\n";
+               "\"outlier_traces\":\"Top eight application, preceding interval, available GPU frame, GPU scene-particle and maximum individual CPU effect-scope candidates, with one CPU neighbor on either side. CPU frame windows end after rendering, before post-render work, profiler processing, session collection and pacing. Bounded scope snapshots and recent history; coverage and truncation are explicit. This is not every slowest-five-percent frame. GPU durations have no invented CPU-clock alignment.\","
+               "\"integrity\":\"complete requires clean stop, successful numeric-log flushes and no numeric-record queue drops. Optional CPU trace snapshots and artifacts have separate integrity. Written counts are provisional if a later flush fails.\"}}\n";
         out.flush();
         if (!out) {
             throw std::runtime_error("Could not flush performance manifest");
@@ -470,7 +532,20 @@ struct PerformanceSessionRecorder::Impl {
         SESSION_COUNT(groundRimSurfaceCacheRebuilds);
         SESSION_COUNT(waterCellCacheRebuilds);
 #undef SESSION_COUNT
-        frames << "},\"gpu_timestamps_supported\":"
+        frames << "},\"effects\":";
+        if (frame.effectsAvailable) {
+            frames << "{\"activeFlameJets\":" << frame.effects.activeFlameJets
+                   << ",\"renderedFlameVolumes\":" << frame.effects.renderedFlameVolumes
+                   << ",\"renderedFlameParticles\":" << frame.effects.renderedFlameParticles
+                   << ",\"activeParticles\":" << frame.effects.activeParticles
+                   << ",\"activeRibbons\":" << frame.effects.activeRibbons
+                   << ",\"emittedParticles\":" << frame.effects.emittedParticles
+                   << ",\"emittedSmokeParticles\":" << frame.effects.emittedSmokeParticles
+                   << ",\"emittedRibbons\":" << frame.effects.emittedRibbons << '}';
+        } else {
+            frames << "null";
+        }
+        frames << ",\"gpu_timestamps_supported\":"
                << (frame.stats.gpuTimestampsSupported ? "true" : "false")
                << ",\"fifo_presentation\":"
                << (frame.stats.fifoPresentationEnabled ? "true" : "false")
@@ -562,6 +637,10 @@ struct PerformanceSessionRecorder::Impl {
 
     void summarize(const SessionFrame& frame)
     {
+        retainCandidate(0, { frame.frameId, frame.frameId, frame.applicationMilliseconds });
+        if (frame.intervalFrameId != 0) {
+            retainCandidate(1, { frame.intervalFrameId, frame.frameId, frame.frameIntervalMilliseconds });
+        }
         for (std::size_t index = 0; index < applicationTimings.size(); ++index) {
             applicationDistributions[index].record(frame.*applicationTimings[index].value,
                 metadata.targetFrameMilliseconds);
@@ -593,6 +672,27 @@ struct PerformanceSessionRecorder::Impl {
 
     void summarize(const GpuFrameSample& sample)
     {
+        if (sample.available) {
+            TraceCandidate candidate;
+            candidate.frameId = sample.frameId;
+            candidate.rowFrameId = sample.frameId;
+            candidate.milliseconds = sample.frameMilliseconds;
+            candidate.gpu = sample;
+            retainCandidate(2, std::move(candidate));
+        }
+        for (std::size_t index = 0; index < gpuFramePhaseCount; ++index) {
+            const uint64_t bit = uint64_t { 1 } << index;
+            if (gpuFramePhases[index].name == "scene_particles" &&
+                (sample.executedPhaseMask & sample.availablePhaseMask & bit) != 0) {
+                TraceCandidate candidate;
+                candidate.frameId = sample.frameId;
+                candidate.rowFrameId = sample.frameId;
+                candidate.milliseconds = sample.phaseMilliseconds[index];
+                candidate.gpu = sample;
+                retainCandidate(3, std::move(candidate));
+                break;
+            }
+        }
         if (!sample.available) {
             ++gpuUnavailable;
         } else {
@@ -620,6 +720,69 @@ struct PerformanceSessionRecorder::Impl {
 
     static void summarize(const SessionEvent&) {}
 
+    void refreshRetainedCpuFrames()
+    {
+        wantedCpuFrames.clear();
+        for (const auto& candidates : traceCandidates) {
+            for (const auto& candidate : candidates) {
+                const auto neighbors = neighboringFrames(candidate.frameId);
+                wantedCpuFrames.insert(neighbors.begin(), neighbors.end());
+            }
+        }
+        for (auto item = retainedCpuFrames.begin(); item != retainedCpuFrames.end();) {
+            if (!wantedCpuFrames.contains(item->first)) item = retainedCpuFrames.erase(item);
+            else ++item;
+        }
+        for (const auto frameId : wantedCpuFrames) {
+            if (const auto found = recentCpuFrames.find(frameId); found != recentCpuFrames.end()) {
+                retainedCpuFrames.try_emplace(frameId, found->second);
+            }
+        }
+    }
+
+    void retainCandidate(std::size_t metric, TraceCandidate candidate)
+    {
+        if (candidate.frameId == 0 || !validMetric(candidate.milliseconds)) return;
+        auto& candidates = traceCandidates[metric];
+        if (std::ranges::any_of(candidates, [&](const auto& item) {
+            return item.frameId == candidate.frameId;
+        })) return;
+        const auto position = std::find_if(candidates.begin(), candidates.end(), [&](const auto& item) {
+            return candidate.milliseconds > item.milliseconds;
+        });
+        if (position == candidates.end() && candidates.size() == PerformanceSessionRecorder::outlierFramesPerMetric) return;
+        candidates.insert(position, std::move(candidate));
+        if (candidates.size() > PerformanceSessionRecorder::outlierFramesPerMetric) candidates.pop_back();
+        refreshRetainedCpuFrames();
+    }
+
+    void summarize(CpuProfileSnapshot& snapshot)
+    {
+        const uint64_t frameId = snapshot.frame.frameIndex;
+        if (frameId == 0 || recentCpuFrames.contains(frameId)) return;
+        if (firstCpuFrame == 0) firstCpuFrame = frameId;
+        firstCpuFrame = std::min(firstCpuFrame, frameId);
+        lastCpuFrame = std::max(lastCpuFrame, frameId);
+        const auto owned = std::make_shared<CpuProfileSnapshot>(std::move(snapshot));
+        recentCpuFrames.emplace(frameId, owned);
+        recentCpuOrder.push_back(frameId);
+        if (wantedCpuFrames.contains(frameId)) retainedCpuFrames[frameId] = owned;
+        if (owned->availability == CpuProfileAvailability::available &&
+            validMetric(owned->effectScopeMaximumMilliseconds)) {
+            TraceCandidate candidate;
+            candidate.frameId = frameId;
+            candidate.rowFrameId = frameId;
+            candidate.milliseconds = owned->effectScopeMaximumMilliseconds;
+            candidate.scopeName = owned->effectScopeName;
+            candidate.scopeOriginFrameId = owned->effectScopeOriginFrameIndex;
+            retainCandidate(4, std::move(candidate));
+        }
+        while (recentCpuOrder.size() > PerformanceSessionRecorder::recentCpuFrameCapacity) {
+            recentCpuFrames.erase(recentCpuOrder.front());
+            recentCpuOrder.pop_front();
+        }
+    }
+
     void run() noexcept
     {
         while (true) {
@@ -633,6 +796,7 @@ struct PerformanceSessionRecorder::Impl {
                 }
                 record = std::move(queue.front());
                 queue.pop_front();
+                if (record.index() == 4) --queuedCpuFrames;
                 alreadyFailed = state.writeFailed;
             }
             bool succeeded = false;
@@ -647,19 +811,21 @@ struct PerformanceSessionRecorder::Impl {
                             writeGpuFrame(item, invalid);
                         } else if constexpr (std::is_same_v<Item, SessionEvent>) {
                             writeEvent(item, invalid);
-                        } else {
+                        } else if constexpr (std::is_same_v<Item, SessionMemory>) {
                             writeMemory(item, invalid);
                         }
                     }, record);
                     if (!frames || !events) {
                         throw std::runtime_error("Performance record write failed");
                     }
-                    std::visit([&](const auto& item) { summarize(item); }, record);
+                    std::visit([&](auto& item) { summarize(item); }, record);
                     succeeded = true;
                 } catch (const std::exception& exception) {
-                    fail(exception.what());
+                    if (record.index() == 4) failTrace(exception.what());
+                    else fail(exception.what());
                 } catch (...) {
-                    fail("Unknown performance record write failure");
+                    if (record.index() == 4) failTrace("Unknown CPU trace snapshot failure");
+                    else fail("Unknown performance record write failure");
                 }
             }
             {
@@ -687,6 +853,169 @@ struct PerformanceSessionRecorder::Impl {
             << " | " << value.maximum << " | " << value.overBudget << " |\n";
     }
 
+    void writeOutliers()
+    {
+        // Prioritize candidate centers round-robin across metrics before their
+        // neighbors. A global output cap must not silently favor early frames.
+        std::vector<uint64_t> priority;
+        std::set<uint64_t> prioritized;
+        for (std::size_t rank = 0; rank < PerformanceSessionRecorder::outlierFramesPerMetric; ++rank) {
+            for (const auto& candidates : traceCandidates) {
+                if (rank < candidates.size() && prioritized.insert(candidates[rank].frameId).second) {
+                    priority.push_back(candidates[rank].frameId);
+                }
+            }
+        }
+        for (const auto frameId : wantedCpuFrames) {
+            if (prioritized.insert(frameId).second) priority.push_back(frameId);
+        }
+        std::vector<CpuProfileFrame> traceFrames;
+        std::map<uint64_t, std::size_t> eventCounts;
+        std::size_t remaining = maximumTraceEvents;
+        for (const auto frameId : priority) {
+            const auto found = retainedCpuFrames.find(frameId);
+            if (found == retainedCpuFrames.end() ||
+                found->second->availability != CpuProfileAvailability::available) continue;
+            const auto& source = found->second->frame;
+            CpuProfileFrame output;
+            output.frameIndex = source.frameIndex;
+            output.durationMilliseconds = source.durationMilliseconds;
+            output.droppedEvents = source.droppedEvents;
+            output.traceStartMicroseconds = source.traceStartMicroseconds;
+            output.threads = source.threads;
+            const auto count = std::min(remaining, source.events.size());
+            // Snapshots already select the longest scopes when needed. The
+            // additional global cap is reported separately for every frame.
+            output.events.assign(source.events.begin(), source.events.begin() + static_cast<std::ptrdiff_t>(count));
+            eventCounts.emplace(frameId, count);
+            remaining -= count;
+            traceFrames.push_back(std::move(output));
+        }
+        std::sort(traceFrames.begin(), traceFrames.end(), [](const auto& left, const auto& right) {
+            return left.traceStartMicroseconds < right.traceStartMicroseconds;
+        });
+        std::string traceError;
+        if (!exportCpuChromeTrace(directory / "outliers.trace.json", traceFrames, &traceError)) {
+            throw std::runtime_error(traceError);
+        }
+        exportedTraceFrames = traceFrames.size();
+        exportedTraceEvents = maximumTraceEvents - remaining;
+        std::ofstream out;
+        initializeStream(out, directory / "outliers.json");
+        const auto current = snapshot();
+        const auto writeIds = [](std::ostream& stream, const auto& ids) {
+            bool first = true;
+            stream << '[';
+            for (const auto id : ids) {
+                if (!first) stream << ',';
+                first = false;
+                stream << id;
+            }
+            stream << ']';
+        };
+        out << "{\"schema\":\"sokoban.performance.outliers\",\"schema_version\":1,"
+               "\"trace_file\":\"outliers.trace.json\",\"policy\":{\"top_k_per_metric\":"
+            << PerformanceSessionRecorder::outlierFramesPerMetric
+            << ",\"neighbors_before\":1,\"neighbors_after\":1,\"recent_cpu_frames\":"
+            << PerformanceSessionRecorder::recentCpuFrameCapacity
+            << ",\"max_queued_cpu_snapshots\":" << PerformanceSessionRecorder::queuedCpuFrameCapacity
+            << ",\"max_events_per_frame\":1024,\"max_selected_cpu_frames\":120,"
+               "\"max_archived_events\":122880,\"max_exported_events\":" << maximumTraceEvents
+            << ",\"max_threads_per_frame\":64,\"max_scope_name_bytes\":128,\"max_thread_name_bytes\":64},"
+               "\"snapshot_records\":";
+        writeCounts(out, current.cpuFrames);
+        out << ",\"semantics\":\"CPU scopes are associated with the frame that drained their completion. "
+               "origin_frame_id identifies their starting frame; cross-frame timestamps are preserved. "
+               "CPU frame windows end after rendering, before post-render work, profiler processing, session collection and pacing. "
+               "GPU timings remain durations on their original application frame ID, without fabricated CPU clock alignment. "
+               "A top-K archive is not the whole slowest five or one percent; unavailable history is never a measured zero.\","
+               "\"candidates\":[";
+        bool firstCandidate = true;
+        uint64_t ignoredInvalid = 0;
+        for (std::size_t metric = 0; metric < traceCandidates.size(); ++metric) {
+            for (const auto& candidate : traceCandidates[metric]) {
+                if (!firstCandidate) out << ',';
+                firstCandidate = false;
+                out << "{\"metric\":";
+                jsonString(out, traceMetricNames[metric]);
+                out << ",\"frame_id\":" << candidate.frameId
+                    << ",\"row_frame_id\":" << candidate.rowFrameId
+                    << ",\"ms\":" << candidate.milliseconds << ",\"window_frame_ids\":";
+                const auto neighbors = neighboringFrames(candidate.frameId);
+                writeIds(out, neighbors);
+                std::vector<uint64_t> availableFrames;
+                for (const auto frameId : neighbors) {
+                    if (eventCounts.contains(frameId)) availableFrames.push_back(frameId);
+                }
+                out << ",\"trace_frame_ids\":";
+                writeIds(out, availableFrames);
+                if (metric == 4) {
+                    out << ",\"scope_name\":";
+                    jsonString(out, candidate.scopeName);
+                    out << ",\"scope_origin_frame_id\":" << candidate.scopeOriginFrameId;
+                }
+                if (metric == 2 || metric == 3) {
+                    out << ",\"gpu_frame_ms\":";
+                    jsonMetric(out, candidate.gpu.available ? candidate.gpu.frameMilliseconds : -1.0, ignoredInvalid);
+                    out << ",\"gpu_phases\":[";
+                    for (std::size_t index = 0; index < gpuFramePhaseCount; ++index) {
+                        if (index != 0) out << ',';
+                        const uint64_t bit = uint64_t { 1 } << index;
+                        const bool executed = (candidate.gpu.executedPhaseMask & bit) != 0;
+                        const bool availablePhase = executed && (candidate.gpu.availablePhaseMask & bit) != 0;
+                        out << "{\"index\":" << index << ",\"executed\":" << (executed ? "true" : "false")
+                            << ",\"available\":" << (availablePhase ? "true" : "false") << ",\"ms\":";
+                        jsonMetric(out, availablePhase ? candidate.gpu.phaseMilliseconds[index] : -1.0, ignoredInvalid);
+                        out << '}';
+                    }
+                    out << ']';
+                }
+                out << '}';
+            }
+        }
+        out << "],\"cpu_frames\":[";
+        bool firstFrame = true;
+        for (const auto frameId : wantedCpuFrames) {
+            if (!firstFrame) out << ',';
+            firstFrame = false;
+            out << "{\"frame_id\":" << frameId;
+            const auto found = retainedCpuFrames.find(frameId);
+            if (found == retainedCpuFrames.end()) {
+                const char* missing = current.cpuFrames.accepted == 0 && current.cpuFrames.dropped == 0
+                    ? "snapshot_not_recorded" : firstCpuFrame != 0 &&
+                        (frameId < firstCpuFrame || frameId > lastCpuFrame)
+                    ? "outside_capture" : "history_unavailable";
+                out << ",\"status\":";
+                jsonString(out, missing);
+                out << ",\"trace_available\":false,\"complete\":false,\"source_events\":null,"
+                       "\"retained_events\":0,\"truncated_events\":null,\"dropped_events\":null}";
+                continue;
+            }
+            const auto& source = *found->second;
+            const auto count = eventCounts.contains(frameId) ? eventCounts.at(frameId) : 0;
+            const auto outputTruncated = source.frame.events.size() - count;
+            const bool traceAvailable = eventCounts.contains(frameId);
+            const bool complete = traceAvailable && source.truncatedEvents == 0 && outputTruncated == 0 &&
+                source.frame.droppedEvents == 0 && source.truncatedNames == 0 && source.truncatedThreads == 0;
+            out << ",\"status\":";
+            jsonString(out, cpuProfileAvailabilityName(source.availability));
+            out << ",\"trace_available\":" << (traceAvailable ? "true" : "false")
+                << ",\"complete\":" << (complete ? "true" : "false")
+                << ",\"source_events\":" << source.sourceEvents
+                << ",\"retained_events\":" << count
+                << ",\"truncated_events\":" << source.truncatedEvents + outputTruncated
+                << ",\"output_truncated_events\":" << outputTruncated
+                << ",\"dropped_events\":" << source.frame.droppedEvents
+                << ",\"truncated_names\":" << source.truncatedNames
+                << ",\"truncated_threads\":" << source.truncatedThreads << '}';
+        }
+        out << "]}\n";
+        out.flush();
+        if (!out) throw std::runtime_error("Could not flush performance outlier index");
+        out.close();
+        if (!out) throw std::runtime_error("Could not close performance outlier index");
+    }
+
     void writeSummary()
     {
         const auto current = snapshot();
@@ -708,6 +1037,7 @@ struct PerformanceSessionRecorder::Impl {
         countRow("GPU frames", current.gpuFrames);
         countRow("Events", current.events);
         countRow("Memory samples", current.memorySamples);
+        countRow("Optional CPU scope snapshots", current.cpuFrames);
         out << "\nCPU rows and GPU rows are asynchronous streams joined by application frame ID. "
                "Their counts can differ because timestamps are unsupported, pending, unavailable, "
                "or dropped. Missing GPU rows are never zero-cost frames. "
@@ -737,6 +1067,20 @@ struct PerformanceSessionRecorder::Impl {
             const auto& frame = worstFrames[index];
             out << "| " << frame.frameId << " | " << frame.milliseconds << " | "
                 << frame.level << " | " << frame.screen << " |\n";
+        }
+        out << "\n## Bounded outlier traces\n\n"
+               "[outliers.json](outliers.json) indexes the top eight frames for application work, "
+               "start-to-start interval (the preceding frame), GPU frame time, GPU scene particles "
+               "and the largest individual CPU effect scope. Each requests one CPU frame on either side. "
+               "[outliers.trace.json](outliers.trace.json) contains available CPU scopes with frame IDs. "
+               "These are selected outliers across the full session, not every slowest-five-percent frame. "
+               "Snapshot/event caps, dropped scopes and missing or delayed history are explicit in the index. "
+               "CPU frame windows exclude post-render work, profiler processing, session collection and pacing. "
+               "GPU phase durations remain structured data; no GPU clock alignment is invented.\n";
+        if (current.traceWriteFailed) {
+            out << "\nOptional trace write error: ";
+            jsonString(out, current.traceError);
+            out << '\n';
         }
         out << "\n## Memory\n\n"
             << "- Written low-rate samples: " << memorySamples
@@ -863,6 +1207,61 @@ bool PerformanceSessionRecorder::recordGpuFrame(const GpuFrameSample& frame) noe
     return impl_->enqueue(Record { frame });
 }
 
+bool PerformanceSessionRecorder::recordCpuFrame(CpuProfileSnapshot snapshot) noexcept
+{
+    try {
+        CpuProfileSnapshot bounded;
+        bounded.availability = snapshot.availability;
+        bounded.frame.frameIndex = snapshot.frame.frameIndex;
+        bounded.frame.durationMilliseconds = snapshot.frame.durationMilliseconds;
+        bounded.frame.traceStartMicroseconds = snapshot.frame.traceStartMicroseconds;
+        bounded.frame.droppedEvents = snapshot.frame.droppedEvents;
+        const auto count = std::min(snapshot.frame.events.size(), std::size_t { 1024 });
+        if (snapshot.frame.events.size() > count) {
+            std::partial_sort(snapshot.frame.events.begin(), snapshot.frame.events.begin() + static_cast<std::ptrdiff_t>(count),
+                snapshot.frame.events.end(), [](const auto& left, const auto& right) {
+                    return left.durationMilliseconds > right.durationMilliseconds;
+                });
+        }
+        bounded.sourceEvents = std::max(snapshot.sourceEvents,
+            static_cast<uint64_t>(snapshot.frame.events.size()) + snapshot.truncatedEvents);
+        bounded.truncatedEvents = snapshot.truncatedEvents + snapshot.frame.events.size() - count;
+        bounded.truncatedNames = snapshot.truncatedNames;
+        bounded.truncatedThreads = snapshot.truncatedThreads;
+        bounded.effectScopeMaximumMilliseconds = snapshot.effectScopeMaximumMilliseconds;
+        bounded.effectScopeName = boundedTraceName(snapshot.effectScopeName, 128);
+        bounded.effectScopeOriginFrameIndex = snapshot.effectScopeOriginFrameIndex;
+        bounded.frame.events.reserve(count);
+        for (std::size_t index = 0; index < count; ++index) {
+            const auto& source = snapshot.frame.events[index];
+            CpuProfileEvent event;
+            event.name = boundedTraceName(source.name, 128);
+            event.threadIndex = source.threadIndex;
+            event.depth = source.depth;
+            event.startMilliseconds = source.startMilliseconds;
+            event.durationMilliseconds = source.durationMilliseconds;
+            event.originFrameIndex = source.originFrameIndex;
+            if (source.name.size() > 128) ++bounded.truncatedNames;
+            bounded.frame.events.push_back(std::move(event));
+        }
+        const auto threads = std::min(snapshot.frame.threads.size(), std::size_t { 64 });
+        bounded.truncatedThreads += snapshot.frame.threads.size() - threads;
+        bounded.frame.threads.reserve(threads);
+        for (std::size_t index = 0; index < threads; ++index) {
+            const auto& source = snapshot.frame.threads[index];
+            CpuProfileThread thread;
+            thread.index = source.index;
+            thread.name = boundedTraceName(source.name, 64);
+            if (source.name.size() > 64) ++bounded.truncatedNames;
+            bounded.frame.threads.push_back(std::move(thread));
+        }
+        return impl_->enqueue(Record { std::move(bounded) });
+    } catch (...) {
+        impl_->recordAllocationDrop(4);
+        return false;
+    }
+}
+
 bool PerformanceSessionRecorder::recordEvent(uint64_t frameId, std::string_view kind,
     std::string_view detail, double elapsedSeconds) noexcept
 {
@@ -912,6 +1311,13 @@ void PerformanceSessionRecorder::stop(bool complete) noexcept
         std::lock_guard lock(impl_->mutex);
         impl_->state.active = false;
         impl_->state.complete = complete && !impl_->state.writeFailed && droppedCount(impl_->state) == 0;
+    }
+    try {
+        impl_->writeOutliers();
+    } catch (const std::exception& exception) {
+        impl_->failTrace(exception.what());
+    } catch (...) {
+        impl_->failTrace("Unknown performance outlier artifact write failure");
     }
     try {
         impl_->writeSummary();

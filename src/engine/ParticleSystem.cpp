@@ -1,4 +1,5 @@
 #include "engine/ParticleSystem.hpp"
+#include "engine/Profiler.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -21,6 +22,7 @@ void ParticleSystem::emit(
     const ParticleEffectDefinition& effect,
     float delaySeconds)
 {
+    SOKOBAN_PROFILE_SCOPE("Effects.Emit particle burst");
     if (effect.textures.empty() || effect.particleCount == 0) {
         return;
     }
@@ -83,6 +85,10 @@ void ParticleSystem::emit(
             .drawOnTop = effect.drawOnTop,
             .drawOrder = effect.drawOrder,
         });
+        ++frameMetrics_.emittedParticles;
+        if (effect.category == ParticleEffectCategory::Smoke) {
+            ++frameMetrics_.emittedSmokeParticles;
+        }
     }
 }
 
@@ -92,6 +98,7 @@ void ParticleSystem::emitTrail(
     const ParticleTrailDefinition& trail,
     float delaySeconds)
 {
+    SOKOBAN_PROFILE_SCOPE("Effects.Emit particle trail");
     const Vec3 delta {
         end.x - start.x,
         end.y - start.y,
@@ -132,6 +139,7 @@ void ParticleSystem::emitRibbon(
     const ParticleRibbonDefinition& ribbon,
     float delaySeconds)
 {
+    SOKOBAN_PROFILE_SCOPE("Effects.Emit particle ribbon");
     const Vec3 delta = end - start;
     const float distance = length(delta);
     if (ribbon.texture.isNone() || distance <= 0.0001f ||
@@ -160,10 +168,12 @@ void ParticleSystem::emitRibbon(
         .drawOnTop = ribbon.drawOnTop,
         .drawOrder = ribbon.drawOrder,
     });
+    ++frameMetrics_.emittedRibbons;
 }
 
 void ParticleSystem::update(float dt)
 {
+    SOKOBAN_PROFILE_SCOPE("Effects.Particle update");
     dt = std::max(dt, 0.0f);
     for (Particle& particle : particles_) {
         const float previousAge = particle.ageSeconds;
@@ -195,10 +205,20 @@ void ParticleSystem::reset()
 {
     particles_.clear();
     ribbons_.clear();
+    frameMetrics_ = {};
+}
+
+EffectMetrics ParticleSystem::metrics() const noexcept
+{
+    EffectMetrics result = frameMetrics_;
+    result.activeParticles = static_cast<uint64_t>(particles_.size());
+    result.activeRibbons = static_cast<uint64_t>(ribbons_.size());
+    return result;
 }
 
 void ParticleSystem::appendRenderData(RenderFrameData& frame) const
 {
+    SOKOBAN_PROFILE_SCOPE("Effects.Particle render data");
     frame.particles.reserve(
         frame.particles.size() + particles_.size() + ribbons_.size());
     for (const Particle& particle : particles_) {

@@ -14,7 +14,7 @@ pipeline, and a headless editor model exposed through ImGui developer tools.
   switchable hero control, and pushable mirrors that create hero copies.
 - Ice, ladders, conveyors, floating lily pads, directional water streams,
   falling, configurable water layers, and four
-  directional mirror types that can reflect players and movable units.
+  directional mirror types that reflect organic units: characters and crystals.
 - Four color-paired edge portals transport heroes and movable units from
   their front, rotating movement and sightlines to the exit orientation while
   preserving slide or conveyor momentum. Swirling sparks mark the front.
@@ -472,6 +472,21 @@ CLI destination, recordings go under `profiling/sessions` in the save directory.
 See [performance session recording](docs/performance-sessions.md) for the schema,
 timing definitions, integrity indicators and agent workflow.
 
+For hitch investigations, analyze an exact session folder:
+
+```powershell
+python tools/analyze_performance_outliers.py --session out\profiling\session-RUN --output out\outliers
+```
+
+The report calculates exact p95/p99 and the mean of the slowest 5% and 1% of
+frames, then joins slow frames to CPU/GPU costs, neighboring frames, streaming
+events and effect counts. Sessions retain bounded CPU trace windows for severe
+application, interval, GPU, particle and effect-scope outliers in
+`outliers.trace.json`; `outliers.json` describes trace coverage and missing data.
+Flame and particle measurements help locate expensive effects without treating
+shared GPU particle time as a flame-only measurement. Comparisons also accept
+`--statistic tail5_mean` or `--statistic tail1_mean`.
+
 For repeatable gameplay measurements, open **Session → Performance Routes...**
 in a developer build. Create a named route, select whole levels or individual
 puzzle screens with available solutions, order them, and save. **Run saved
@@ -506,6 +521,20 @@ the route's profile into new scratch saves. The example records into disposable
 save data. Routes preserve recorded simulation deltas and check state on every
 frame. See [gameplay routes](docs/performance-sessions.md#recording-and-replaying-gameplay-routes)
 for bounded/scripted captures, supported controls, content identity and limits.
+
+To collect repeated before/after measurements automatically, supply both built
+executables and a saved route:
+
+```powershell
+python tools/run_performance_benchmarks.py --before-exe out\before\sokoban.exe --after-exe out\after\sokoban.exe --solution-route profiling\routes\campaign.json --solutions-directory solutions --runs 3 --warmup-runs 1 --output out\benchmarks\campaign-change
+```
+
+The runner alternates sequential before/after pairs, excludes discarded warmup
+launches, verifies the route and build inputs, and writes `benchmark.md`, a
+durable manifest/journal, per-run captures/logs, and a comparison showing
+individual run values, ranges and MAD. Failed or interrupted runs retain their
+evidence and stop the experiment. See [repeated benchmark runs](docs/performance-sessions.md#repeating-benchmarks-automatically)
+for options, exit codes, cache policy and variability limits.
 
 Compare two recorded sessions without launching the game:
 
@@ -975,9 +1004,12 @@ and loose blocks cannot. A block loaded onto a cart also stops it at the gate.
 A cart parked inside a gate holds it open until it departs. Gates need no
 pressure links, and removing one leaves its rail in place.
 
-Mirrors are pushable units and reflect from their current position. Each mirror
-reflects only the closest visible unit across its two rays. Equally close units
-conflict and cannot swap. Red rays mark conflicts and other invalid reflections,
+Characters (heroes and enemies), Crystal, and Skipping Crystal are organic;
+organic-only effects share this classification. Mirrors are pushable units and
+reflect only organic units from their current position. Other objects can still
+block their rays. Each mirror reflects only the closest visible organic unit
+across its two rays. Equally close units conflict and cannot swap. Red rays mark
+conflicts and other invalid reflections,
 including blocked sightlines and destinations. A mirror on a Rotator is turned
 by it, changing the corners it reflects between. A mirror presses a pressure
 plate while standing on it. Pushing a mirror off an

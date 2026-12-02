@@ -35,6 +35,21 @@ remains release-signoff work in
 
 ## Current validation and limitations
 
+- Repeated benchmark runner, 2026-12-01: real subprocess regression tests cover
+  alternating order, discarded warmups, save isolation, route proof, timeouts,
+  cancellation and provenance changes. An RTX 4060 Laptop control experiment
+  completed eight verified launches of the same optimized executable, including
+  a discarded warmup per side and three measured runs per side. Its comparison
+  remained inconclusive under run-to-run variability; no optimization was being
+  tested. The bundle retains all captures, logs and comparison evidence.
+- Slow-frame diagnostics, 2026-12-01: MSVC Debug/optimized developer builds and
+  focused profiler, recorder, particle and analysis checks pass. A 360-frame
+  flamethrower workload on the RTX 4060 Laptop wrote correlated CPU/GPU rows,
+  flame source counts and retained CPU trace scopes without dropped records;
+  optimized replay verified the same gameplay workload. Offline analysis joins
+  those artifacts and reports exact tails with explicit trace coverage. Player
+  mode source compilation passed with warnings as errors; no player link/runtime
+  check was performed.
 - Solution performance routes, 2026-12-01: native MSVC Debug and optimized
   developer builds pass focused route, solution, editor, CLI and recorder
   checks. All 30 current solutions compile into 17504 rendered gameplay frames
@@ -707,6 +722,63 @@ For shipping artifacts and human GPU acceptance, follow
 [`packaging/ReleaseValidation.md`](packaging/ReleaseValidation.md). A package is
 acceptable only after the bounded package gate succeeds from a fresh extraction
 and the required real-device checks are recorded.
+
+## Repeated benchmark contracts
+
+- `tools/run_performance_benchmarks.py` accepts explicit before/after executable
+  paths and a solution or recorded-input route. Runs are sequential AB/BA pairs,
+  including warmups in the alternating schedule. Each launch gets its own
+  capture root and fresh save/cache parent. Discarded warmups are verified and
+  retained, but never enter the measured comparison.
+- Freeze route bytes and selected solution files once and pass absolute snapshot
+  paths to both builds. Editing an original afterward cannot change the workload;
+  changing consumed snapshots, command-input scripts, executables, adjacent
+  libraries or runtime assets fails the experiment. Runtime assets come from
+  `assets/` beside each executable, independently of cwd.
+- Preserve full SHA-256 inventories before/after every launch, relevant runtime
+  environment controls, argv, cwd, exit codes, UTC times and logs. Full hashing
+  warms filesystem pages. Warmups cannot preserve another process's GPU assets
+  or its isolated per-run pipeline cache; no cold-cache claim is made.
+- Output roots are new and exclusive. Fsync the append-only journal and atomically
+  publish manifest transitions. A failed/timeout/cancelled process or invalid
+  capture stops remaining runs and forbids a comparison of a successful subset.
+  A killed runner leaves an unfinished manifest/journal for diagnosis; runs are
+  not silently retried or resumed.
+- Require clean process exit, exactly one complete capture and matching verified
+  replay provenance for every warmup and measurement. Final comparison retains
+  all hardware/settings, sample, cohort, workload and measurement guards. Each
+  run has equal weight; median/range/MAD and overlapping run ranges describe
+  variability, not statistical significance. A completed benchmark can still
+  produce an inconclusive performance verdict.
+
+## Performance outlier contracts
+
+- Raw session rows are the statistical population. `tail5_mean` and `tail1_mean`
+  average exactly the largest `ceil(N/20)` and `ceil(N/100)` valid durations;
+  higher frame times are slower. Never infer full-session scope percentiles from
+  selected CPU traces. `tools/analyze_performance_outliers.py` writes exact tail
+  IDs, neighbors and diagnostic links; comparison keeps its existing guards.
+- Session `outliers.json` and `outliers.trace.json` retain bounded top-eight
+  examples for application time, intervals, GPU frame time, shared GPU particle
+  time and the largest individual effect CPU scope. Each requests adjacent CPU
+  frames. Missing/truncated history and optional diagnostic failure remain
+  explicit and separate from numeric capture integrity.
+- Preserve both interval IDs: the metric row ends the interval;
+  `interval_frame_id` identifies the preceding frame. Delayed GPU rows retain
+  their original submitted ID. CPU trace `frame_id` is the collecting snapshot,
+  while `origin_frame_id` identifies a scope's starting frame. GPU durations have
+  no fabricated CPU clock alignment.
+- Call `CpuProfiler::beginCaptureEpoch()` at Application run startup. The editor
+  and isolated route runner can reuse frame IDs within one process; epochs reject
+  old buffered/in-flight scopes and preserve new nesting depth.
+- CPU trace windows end after rendering, before post-render maintenance,
+  profiler processing, capture collection and pacing. These costs still appear
+  in numeric regions/intervals. Copying snapshots is recorder overhead.
+- Effect counts describe the actual main gameplay/Maker source primitives,
+  before culling, tessellation or texture readiness. Unmeasured views serialize
+  null. Reset emission/render counters once per frame, including pauses. Flames
+  share GPU particle batches and lighting with other effects; do not label
+  `scene_particles` as flame-only GPU milliseconds.
 
 ## Gameplay route contracts
 

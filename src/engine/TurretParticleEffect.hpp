@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/Rules.hpp"
+#include "engine/EffectMetrics.hpp"
 #include "engine/render/RenderTypes.hpp"
 
 #include <vector>
@@ -30,6 +31,8 @@ public:
     void appendRenderData(RenderFrameData& frame,
         const TurretParticleEffects& effects) const;
     void reset();
+    void beginMetricsFrame() noexcept { frameMetrics_ = {}; }
+    [[nodiscard]] EffectMetrics metrics() const noexcept;
 
 private:
     struct Stream {
@@ -46,6 +49,7 @@ private:
     };
 
     std::vector<Stream> streams_;
+    mutable EffectMetrics frameMetrics_ {};
 };
 
 } // namespace sokoban
