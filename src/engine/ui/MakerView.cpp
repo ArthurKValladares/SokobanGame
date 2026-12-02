@@ -100,6 +100,7 @@ constexpr std::array mechanisms {
     TileType::Elevator,
     TileType::PortalNorth,
     TileType::TurretNorth,
+    TileType::BeamEmitterGreenNorth,
 };
 constexpr std::array rail {
     TileType::RailStraightNorthSouth, TileType::RailCornerNorthEast,

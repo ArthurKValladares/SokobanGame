@@ -90,6 +90,7 @@ void Application::initializeGameplayRoute()
     particleSystem_ = ParticleSystem(seedValue);
     audioSystem_->setRandomSeed(seedValue);
     turretFlames_.reset();
+    beams_.reset();
     if (heroSkeletonsLoading_.valid()) {
         // Readiness must not decide which route frame first emits foot dust.
         footfalls_.setSkeletons(heroSkeletonsLoading_.get());

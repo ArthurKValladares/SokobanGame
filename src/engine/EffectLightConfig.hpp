@@ -47,4 +47,10 @@ SOKOBAN_TUNABLE_FLOAT(effectLightsTuning, effectLightPortalRange, 2.6f, 0.5f, 10
 SOKOBAN_TUNABLE_FLOAT(effectLightsTuning, effectLightGateIntensity, 0.9f, 0.0f, 12.0f);
 SOKOBAN_TUNABLE_FLOAT(effectLightsTuning, effectLightGateRange, 2.4f, 0.5f, 10.0f);
 
+// A beam of light, in its own colour. One light stands for a run of the
+// beam and two for a long one, as for a flame, and its range grows with the
+// length it stands for.
+SOKOBAN_TUNABLE_FLOAT(effectLightsTuning, effectLightBeamIntensity, 1.0f, 0.0f, 12.0f);
+SOKOBAN_TUNABLE_FLOAT(effectLightsTuning, effectLightBeamRange, 2.2f, 0.5f, 10.0f);
+
 } // namespace sokoban::config

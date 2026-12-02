@@ -1,6 +1,6 @@
 # Sokoban 3D handoff
 
-Updated 2026-12-01. This file describes current operating guidance, implementation
+Updated 2026-12-02. This file describes current operating guidance, implementation
 contracts and known limitations. [README.md](README.md) covers player controls,
 authoring formats, supported commands and packaging.
 
@@ -11,8 +11,8 @@ Sokoban 3D is a C++20, SDL3, Vulkan 1.3 project. Runtime content is declared by
 `content.index` at startup.
 
 Gameplay includes six puzzle hero types, pushable mirrors and copies, linked movable
-objects, portals, buttons, persistent levers, rotators, lock plates, elevators, minecarts, and
-lecterns. Gameplay and solution replay share the production action planner.
+objects, portals, buttons, persistent levers, rotators, lock plates, elevators, minecarts,
+lecterns, and beams of light from pushable emitters. Green is the one beam color so far. Gameplay and solution replay share the production action planner.
 Developer builds expose transactional level/asset/animation editors, live tuning,
 shader reload, profiling and source watching.
 
@@ -35,6 +35,47 @@ remains release-signoff work in
 
 ## Current validation and limitations
 
+- Beams, 2026-12-02, in two passes. The owner built and ran the first on
+  Windows and sent it back with two things to change, which are the second
+  pass: terrain a beam lights is no longer drawn as glass, and a beam now
+  says which way it is going (see the renderer contracts). The second pass
+  has not been built with MSVC or run on a GPU. It was built as `ci-debug`
+  on Ubuntu 24.04 with GCC 13 on top of `bb090d98` and run on lavapipe. All
+  160 tests pass. On that two-core software renderer `vulkan_smoke` and
+  `rock_scratches` meet their limits only when run one at a time, as they do
+  without this change, and in the first pass `atmospheric_audio` hung in one
+  full run and in 3 of 166 runs alone: the job thread of miniaudio's
+  resource manager spinning in `ma_slot_allocator_alloc` while the test
+  waits to open a music stream, code this change does not touch and a thing
+  to watch for elsewhere. Clang 18 took every changed source with the
+  `ci-sanitize` warnings. `beams` covers the trace (what a beam passes, what
+  stops it and where, both sides and the back of each mirror, a pair of
+  portals, a beam led back to its own emitter, an emitter pushed, turned or
+  sunk), the record's round trip and its errors, the green power (into,
+  through and out of lit terrain, along a stretch a mirror turned, between
+  two beams that cross, not for a pushed rock or a shoved hero), the hero
+  that dies where the light is cut, in and out of a step's scope, and that a
+  step which moves a beam raises the flag that makes its action run alone.
+  `beam_effects` covers where the ribbons, their terrain stretches, their
+  lights and the touches stand, that the clock alone moves the sparks, and
+  that every trail points down its beam from behind the sprite that draws
+  it, which itself moves that way. `--require-validation` runs at one and
+  four samples reported no error on a board made for it and not kept (three
+  emitters, a crystal, a mirror, walls, cliffs and a ground block in the
+  light, a hero stepping into a lit wall). All 30 recorded solutions replay
+  unchanged: no shipped board has an emitter. The look was judged in
+  1280x720 lavapipe captures against the reference picture and the owner's
+  screenshot, and the streaks first in a copy of the shader run on the CPU;
+  how they read in motion on a GPU is for the owner to say, and
+  `beamFlowSpeed` and `beamStreakStrength` are there to set it. The four
+  emitter thumbnails were baked on lavapipe, and the copies handed over hold
+  a content-credentials chunk (`caBX`) the bake does not write, which
+  `--bake-tile-thumbnails` on a GPU replaces. Limits: the editors draw an
+  emitter but not its beam, which shows in play and playtest; the power
+  covers terrain only, so a crystal or a character the beam passes is to a
+  hero in it what it always was; a hero inside terrain is hidden by it,
+  marked only by the cloud the light raises; no shipped level uses an
+  emitter.
 - Repeated benchmark runner, 2026-12-01: real subprocess regression tests cover
   alternating order, discarded warmups, save isolation, route proof, timeouts,
   cancellation and provenance changes. An RTX 4060 Laptop control experiment
@@ -860,6 +901,12 @@ and the required real-device checks are recorded.
   fresh. A decoded valid profile remains usable if promotion cannot be
   persisted. Unsupported future formats remain preserved and do not fall
   through to an older writer.
+- A beam emitter has no printable symbol. In memory its four tiles are the
+  control characters `\x0f` to `\x12`; in a screen file it is the turret
+  facing the same way plus a `@beam` record, read by
+  `parseWithBeamEmitters` and written by `serializeDefinition`, as
+  `@crystal` and `@cleric` do for theirs. A level without an emitter is
+  written exactly as before.
 - Puzzle source writes use durable atomic replacement. Runtime mirrors and
   package-index refresh have explicit outcomes, and a committed source with a
   stale mirror stays dirty and retryable.
@@ -1170,6 +1217,27 @@ and no access to source or staged content.
 - Ends always render active. Pressure plates control linked devices, while
   completion requires every hero on an End and every End occupied by a hero;
   there is no separate end-unlock query or state.
+- Beams are derived, never stored. `rules::traceBeams` in `Beams.cpp` reads
+  them from the level and the state each time they are wanted, so
+  `GameState`, the profile and the solution format hold nothing of them and
+  undo, restart and replay need no care. `meet` there is the one place that
+  says what a beam does at a cell: terrain, organic units and open cells
+  are lit, a mirror turns it between the two sides `mirrorFaces` names
+  (the sides Activate reflects between) and stops it at its back, a portal
+  carries it on, and every other unit and solid thing stops it. Give a new
+  tile or unit its answer there. A beam's power is asked of the trace:
+  `beamAdmitsHero` is the green one, consulted by `resolvePlayer` only when
+  the cell would otherwise refuse the hero, so nothing changes on a board
+  without an emitter. `applySupportChanges` kills a hero that
+  `heroesLostInTerrain` finds, in the loop that closes gates, which is how
+  cutting the light and closing a gate come to the same end. A beam's reach
+  is not local, so `PressurePlateActivityTracker` sets
+  `pressurePlateActivityChanged` when `beamsChanged` does, and
+  `GameplaySession` does the same for undo and restart: an action that
+  changes what any beam lights is scheduled alone. Read that flag as "a
+  signal crossed the board". A new color is a `BeamColor`, four emitter
+  tiles, its name in `beamColorName`, its colors in `BeamConfig.hpp` and
+  its power beside `beamAdmitsHero`.
 - `StateDelta` owns canonical player, movable, and enemy entity order, append,
   and overlap interpretation. Scheduling and gameplay validation must use it
   instead of rebuilding changed-ID lists.
@@ -2059,9 +2127,12 @@ and no access to source or staged content.
   frames after the level does.
 - The things that glow light what stands near them. `appendEffectLights`
   in `EffectLights.cpp` gives a frame a point light for each stretch of a
-  turret's flame, each portal and each closed energy gate, after the lights
+  turret's flame, each run of a beam, each portal and each closed energy
+  gate, after the lights
   the level's decorations brought, which keep their places. It asks nothing
   of the code that draws them: it finds a flame in `frame.flameVolumes`, a
+  beam by the ribbon among `frame.particles` that carries a `beamStream`,
+  whose `lightLength` is how much of it is light on the board, a
   portal by the one `PortalEnergy` face of its doorway, whose normal points
   out of the portal's cell, and a gate by the first tile of its run of
   `GateEnergy` or `EnemyGateEnergy` tiles, the shell, whose alpha over
@@ -2071,10 +2142,52 @@ and no access to source or staged content.
   finds it. A new glowing thing lights when it is added there. It has to
   run after everything that glows is in the frame, and the flames come
   last: `Application::finishGameplayFrame` and the Maker's playtest frame
-  call it after `turretFlames.appendRenderData`, and
+  call it after `turretFlames.appendRenderData` and the beams' own, and
   `RenderFrameBuilder::buildEditor` after the frame is built. The Lighting
   panel's **Effect Lights** switch gates it, and `EffectLightConfig.hpp`
   has each kind's brightness and reach and `effectLightsLimit`.
+- A beam is drawn from the board, and nothing of it is kept between
+  frames. `BeamEffectSystem` (`BeamEffects.cpp`) traces the state each
+  frame, with every unit in the cell nearest to where it is drawn, so a
+  beam is cut when the rock arrives and not when its push begins; `update`
+  must be given the presentation for that. A run is one particle with a
+  `beamStream` and no texture: `IsoScenePreparer` makes it a quad that
+  turns about the run's own axis to face the camera, and
+  `DrawMaterialMode::BeamStream` draws it with `beamStreamColor` in
+  `BeamStream.glsl` (`DRAW_MODE_BEAM_STREAM` in `DrawMode.glsl` mirrors the
+  mode, and `writeParticleInstance` packs its lanes). The scene target is
+  float and blended by alpha, so that shader keeps its alpha at or below
+  one. The sparks, motes and clouds are ordinary textured particles placed
+  by the system's clock alone, like the turret's flame, so a paused or
+  replayed frame is the same frame; `RenderAssetRequirements` asks for
+  their textures on a level with an emitter. The look is tuned in the
+  **Beams** tuning section (`BeamConfig.hpp`).
+- A beam must say which way it is going, in a still frame as well as a
+  moving one; the owner asked for that after the first version, a bar of
+  glow that could have been going either way. Four things say it, and a
+  change to the look has to keep them. In `BeamStream.glsl`, streaks run
+  down the ribbon away from the emitter, each with a bright bead at its
+  head and a thin tail behind (`beamStreaks`), the middle lanes outrunning
+  the outer ones; and out of an emitter the ribbon opens as from a nozzle,
+  narrow and white at the lens. Their pace and strength are the tunables
+  `beamFlowSpeed` and `beamStreakStrength`, carried in
+  `BeamStream::flowSpeed` and `streakStrength` to `passData[2].yz`. The
+  streaks need a body in the beam's own colour to show against, which is
+  why its pale heart is narrow. In `BeamEffects.cpp`, the motes and the
+  chips of the spray at the lens each draw a trail behind them
+  (`appendTrail`); a trail points the way its sprite moves and is left out
+  until it is longer than it is wide. And the emitter's model has an arrow
+  on its top pointing the way its lens faces, since from the game's camera
+  the lens itself is often out of sight.
+- A beam changes nothing about how terrain is drawn. The first version
+  drew terrain a green beam lit as tinted glass, to show a hero inside it,
+  and the owner had it taken out: cliffs must look as they always do. What
+  shows that a beam is inside terrain is the beam: a stretch of a run
+  inside terrain is drawn a second time over the scene, faintly
+  (`beamInTerrainOpacity`), and so is the cloud of a unit touched there,
+  which is all that marks a hero walking through a wall. Showing the hero
+  itself would need a pass that draws a unit over what hides it; the
+  editor's `showOccludedEntities` is one, compiled only with the debug UI.
 - An effect light casts no shadow, and that is on purpose: a point light
   that does takes the whole frame's ground off its chunks
   (`prepareGroundChunkDraws`) and renders a cube of shadow maps. So the
@@ -2084,12 +2197,13 @@ and no access to source or staged content.
   every lit fragment and every step through a medium tests each light, so
   that is the number to lower should they cost too much. With more glowing
   things than room, flames keep their lights first, then portals, then
-  gates, the brightest of a kind first and then by place, so that a view at
+  beams, then gates, the brightest of a kind first and then by place, so that a view at
   rest always chooses the same ones. Brightest means while burning
   steadily: a flame's flicker is kept out of the choice, or two fires would
   trade a light many times a second. Gate cells that touch and share a
   colour share one light. A jet of fire longer than three and a half tiles
-  has two, the second of which comes after every other thing's first, and
+  has two, as has a run of a beam that long, the second of which comes
+  after every other thing's first, and
   over half a tile either side of that length the one becomes two by
   degrees, so a jet that grows or is cut short has no length at which its
   light jumps. A light fades as its place leaves `framedBoardArea` and is

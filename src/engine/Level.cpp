@@ -1508,6 +1508,55 @@ Level::Definition parseWithCrystals(
     return result;
 }
 
+[[nodiscard]] bool isBeamEmitterLine(const std::string& line)
+{
+    return line.starts_with("@beam ");
+}
+
+// Beam emitters follow the crystals: named metadata on disk over a printable
+// placeholder, and unique byte tokens in editor rows. The placeholder is the
+// turret that faces the way the emitter casts, so a screen file still shows
+// where each beam starts out.
+Level::Definition parseWithBeamEmitters(
+    const std::vector<std::string>& lines,
+    std::string_view sourceName)
+{
+    const std::string source(sourceName);
+    std::vector<std::string> gridLines;
+    std::vector<std::pair<GridPosition3, BeamColor>> emitters;
+    for (const auto& line : lines) {
+        if (!isBeamEmitterLine(line)) {
+            gridLines.push_back(line);
+            continue;
+        }
+        try {
+            const Json object = Json::parse(line.substr(6));
+            const auto cell = parseLinkedCell(object.at("cell"), "cell", sourceName, "Beam");
+            const auto color = beamColorFromName(object.at("color").get<std::string>());
+            if (!color) {
+                throw std::runtime_error("Unknown beam color: " + source);
+            }
+            if (std::ranges::any_of(emitters, [&](const auto& entry) { return entry.first == cell; }))
+                throw std::runtime_error("Duplicate beam emitter cell: " + source);
+            emitters.emplace_back(cell, *color);
+        } catch (const Json::exception& error) {
+            throw std::runtime_error("Invalid beam metadata: " + std::string(error.what()));
+        }
+    }
+    Level::Definition result = Level::parseDefinition(gridLines, sourceName);
+    for (const auto& [cell, color] : emitters) {
+        if (!definitionContains(result, cell))
+            throw std::runtime_error("Beam emitter cell outside screen: " + source);
+        char& token = result.layers[cell.z][cell.y][cell.x];
+        const auto placeholder = charToTileType(token).value_or(TileType::Air);
+        if (!tileTypeIsTurret(placeholder))
+            throw std::runtime_error("Beam metadata requires matching turret tile: " + source);
+        token = tileTypeToChar(beamEmitterTile(color,
+            static_cast<uint32_t>(placeholder) - static_cast<uint32_t>(TileType::TurretNorth)));
+    }
+    return result;
+}
+
 // Records that only a file with '@layer' sections may carry.
 [[nodiscard]] bool needsLayerSections(const std::string& line)
 {
@@ -1772,6 +1821,9 @@ Level::Definition Level::parseDefinition(
     if (std::ranges::any_of(lines, isCrystalLine)) {
         return parseWithCrystals(lines, sourceName);
     }
+    if (std::ranges::any_of(lines, isBeamEmitterLine)) {
+        return parseWithBeamEmitters(lines, sourceName);
+    }
     const bool layered = std::ranges::any_of(lines, [](const std::string& line) {
         return line.starts_with(layerPrefix);
     });
@@ -1852,6 +1904,7 @@ std::vector<std::string> Level::serializeDefinition(
     Definition disk = definition;
     std::vector<std::string> namedHeroes;
     std::vector<std::string> crystals;
+    std::vector<std::string> beamEmitters;
     bool convertedEnemyGates = false;
     for (std::size_t z = 0; z < disk.layers.size(); ++z) {
         for (std::size_t y = 0; y < disk.layers[z].size(); ++y) {
@@ -1876,6 +1929,14 @@ std::vector<std::string> Level::serializeDefinition(
                     token = tileTypeToChar(wardrobe ? TileType::WardrobeLorekeeper : TileType::Player);
                     continue;
                 }
+                if (const auto beam = beamColorForTile(type)) {
+                    Json object { { "cell", { x, y, z } }, { "color", beamColorName(*beam) } };
+                    beamEmitters.push_back("@beam " + object.dump());
+                    token = tileTypeToChar(static_cast<TileType>(
+                        static_cast<uint32_t>(TileType::TurretNorth) +
+                        *beamEmitterOrientationQuarterTurns(type)));
+                    continue;
+                }
                 if (!tileTypeIsCrystal(type)) continue;
                 const bool skipping = type == TileType::SkippingCrystal;
                 Json object { { "cell", { x, y, z } }, { "skipping", skipping } };
@@ -1884,11 +1945,13 @@ std::vector<std::string> Level::serializeDefinition(
             }
         }
     }
-    if (convertedEnemyGates || !crystals.empty() || !namedHeroes.empty()) {
+    if (convertedEnemyGates || !crystals.empty() || !namedHeroes.empty() ||
+        !beamEmitters.empty()) {
         auto lines = serializeDefinition(disk);
         if (disk.layers.size() == 1 && std::ranges::none_of(lines,
                 [](const std::string& line) { return line.starts_with(layerPrefix); }))
             lines.insert(lines.begin(), "@layer 0");
+        lines.insert(lines.begin(), beamEmitters.begin(), beamEmitters.end());
         lines.insert(lines.begin(), crystals.begin(), crystals.end());
         lines.insert(lines.begin(), namedHeroes.begin(), namedHeroes.end());
         return lines;

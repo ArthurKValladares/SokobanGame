@@ -2,6 +2,7 @@
 
 #include "engine/AmbientMotes.hpp"
 #include "engine/AnimationCatalog.hpp"
+#include "engine/Beams.hpp"
 #include "engine/CliffWallGeometry.hpp"
 #include "engine/ControlVisuals.hpp"
 #include "engine/ElevatorVisuals.hpp"
@@ -46,6 +47,9 @@ uint32_t movableModelQuarterTurns(const GameState::Movable& movable)
         return facingQuarterTurns(*direction);
     }
     if (const auto direction = rules::turretDirection(movable)) {
+        return facingQuarterTurns(*direction);
+    }
+    if (const auto direction = rules::beamEmitterDirection(movable)) {
         return facingQuarterTurns(*direction);
     }
     return (mirrorOrientationQuarterTurns(movable.type).value_or(0) +
@@ -330,6 +334,8 @@ StaticRenderCell staticRenderCellFor(
                     ? facingQuarterTurns(*rules::conveyorDirectionForTile(tile))
                     : rules::robotDirectionForTile(tile)
                     ? facingQuarterTurns(*rules::robotDirectionForTile(tile))
+                    : rules::beamEmitterDirectionForTile(tile)
+                    ? facingQuarterTurns(*rules::beamEmitterDirectionForTile(tile))
                     : (rules::turretDirectionForTile(tile)
                             ? facingQuarterTurns(
                                   *rules::turretDirectionForTile(tile))
@@ -1802,7 +1808,8 @@ void appendGameplayEntities(
             continue;
         }
 
-        Vec4 color = tileTypeIsTurret(movable.type) || tileTypeIsRobot(movable.type)
+        Vec4 color = tileTypeIsTurret(movable.type) || tileTypeIsRobot(movable.type) ||
+                tileTypeIsBeamEmitter(movable.type)
             ? Vec4 { 1.0f, 1.0f, 1.0f, 1.0f }
             : tileColor(movable.type);
         if (movable.type == TileType::Ice) {

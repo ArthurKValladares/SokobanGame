@@ -149,8 +149,68 @@ enum class TileType : uint8_t {
     WardrobeCrystalDruid,
     // Named @gate metadata keeps the on-disk grid printable.
     EnemyGate,
+    // Pushable casters of a beam of light. The tile type carries both the
+    // beam's color and its authored direction, so neither needs a field in
+    // GameState. Screen files encode these through @beam records.
+    BeamEmitterGreenNorth,
+    BeamEmitterGreenEast,
+    BeamEmitterGreenSouth,
+    BeamEmitterGreenWest,
     Count,
 };
+
+// Beams differ by color, and each color grants its own power to a hero
+// standing in it (see rules::traceBeams). Append new colors: emitters are
+// stored by tile type, four per color in this order.
+enum class BeamColor : uint8_t {
+    Green,
+};
+
+[[nodiscard]] constexpr bool tileTypeIsBeamEmitter(TileType tile)
+{
+    return tile >= TileType::BeamEmitterGreenNorth &&
+        tile <= TileType::BeamEmitterGreenWest;
+}
+
+[[nodiscard]] constexpr std::optional<BeamColor> beamColorForTile(TileType tile)
+{
+    return tileTypeIsBeamEmitter(tile)
+        ? std::optional<BeamColor>(BeamColor::Green) : std::nullopt;
+}
+
+// Clockwise turns from north: the direction an authored emitter casts in.
+[[nodiscard]] constexpr std::optional<uint32_t> beamEmitterOrientationQuarterTurns(
+    TileType tile)
+{
+    return tileTypeIsBeamEmitter(tile)
+        ? std::optional<uint32_t>((static_cast<uint32_t>(tile) -
+              static_cast<uint32_t>(TileType::BeamEmitterGreenNorth)) % 4U)
+        : std::nullopt;
+}
+
+// The emitter of `color` casting `quarterTurns` clockwise turns from north.
+[[nodiscard]] constexpr TileType beamEmitterTile(BeamColor color, uint32_t quarterTurns)
+{
+    switch (color) {
+    case BeamColor::Green:
+        break;
+    }
+    return static_cast<TileType>(
+        static_cast<uint32_t>(TileType::BeamEmitterGreenNorth) + quarterTurns % 4U);
+}
+
+[[nodiscard]] constexpr std::string_view beamColorName(BeamColor color)
+{
+    switch (color) {
+    case BeamColor::Green: return "green";
+    }
+    return "green";
+}
+
+[[nodiscard]] constexpr std::optional<BeamColor> beamColorFromName(std::string_view name)
+{
+    return name == "green" ? std::optional<BeamColor>(BeamColor::Green) : std::nullopt;
+}
 
 [[nodiscard]] constexpr bool tileTypeIsGate(TileType tile)
 {
@@ -371,6 +431,10 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
     TileTypeDefinition { TileType::WardrobeCrystalDruid, '\x08', "Wardrobe Druid", { 1.0f, 1.0f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::WardrobeRanger, '\x06', "Wardrobe Ranger", { 1.0f, 1.0f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::EnemyGate, '\x0e', "Enemy Gate", { 1.0f, 0.025f, 0.68f, 0.92f }, { 1.0f, 0.025f, 0.68f, 0.0f } },
+    TileTypeDefinition { TileType::BeamEmitterGreenNorth, '\x0f', "Green Beam Emitter North", { 0.20f, 1.0f, 0.42f, 1.0f } },
+    TileTypeDefinition { TileType::BeamEmitterGreenEast, '\x10', "Green Beam Emitter East", { 0.20f, 1.0f, 0.42f, 1.0f } },
+    TileTypeDefinition { TileType::BeamEmitterGreenSouth, '\x11', "Green Beam Emitter South", { 0.20f, 1.0f, 0.42f, 1.0f } },
+    TileTypeDefinition { TileType::BeamEmitterGreenWest, '\x12', "Green Beam Emitter West", { 0.20f, 1.0f, 0.42f, 1.0f } },
 };
 
 [[nodiscard]] const std::array<TileTypeDefinition, tileTypeCount>& tileTypeDefinitions();

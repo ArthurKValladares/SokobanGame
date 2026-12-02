@@ -195,6 +195,7 @@ enum class DrawMaterialMode : uint8_t {
     FlameStream = 8,
     ResizePreview = 9,
     UiColorGradient = 10,
+    BeamStream = 11,
 };
 
 // The lane is a float because every other lane of that vec4 is one; the shader

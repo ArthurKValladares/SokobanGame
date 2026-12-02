@@ -1446,7 +1446,8 @@ static void prepareAuxiliaryGeometry(
         const int wispSections = static_cast<int>(std::clamp(wispFaceBudget /
             std::max(wispCount, std::size_t { 1 }), std::size_t { 2 }, std::size_t { 20 }));
         for (const RenderFrameData::Particle& source : frameData.particles) {
-            if ((source.texture.isNone() && !source.flameStream) || source.color.w <= 0.0f ||
+            if ((source.texture.isNone() && !source.flameStream && !source.beamStream) ||
+                source.color.w <= 0.0f ||
                 source.size.x <= 0.0f || source.size.y <= 0.0f) {
                 continue;
             }
@@ -1511,7 +1512,9 @@ static void prepareAuxiliaryGeometry(
             // A long fire ribbon must meet its real world-space endpoints.
             // Flattening its length into the camera plane moves the nozzle
             // and target after perspective projection, even at the right center.
-            const Vec3 up = source.flameStream && source.billboardAlignmentUsesY
+            // A beam of light is held to its endpoints the same way.
+            const Vec3 up = (source.flameStream || source.beamStream) &&
+                    source.billboardAlignmentUsesY
                 ? normalize(source.billboardAlignment) * (source.size.y * 0.5f)
                 : billboardUp;
             const Vec3 diagonal = add(right, up);
@@ -1534,6 +1537,8 @@ static void prepareAuxiliaryGeometry(
                 .drawOnTop = source.drawOnTop,
                 .drawOrder = source.drawOrder,
                 .flameStream = source.flameStream,
+                .beamStream = source.beamStream,
+                .beamWidth = source.beamStream ? source.size.x : 0.0f,
             };
             particles.push_back(particle);
         }

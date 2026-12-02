@@ -1,5 +1,6 @@
 #include "engine/GameplaySession.hpp"
 
+#include "engine/Beams.hpp"
 #include "engine/PresentationTransactionBuilder.hpp"
 #include "engine/Reservation.hpp"
 #include "engine/StateDelta.hpp"
@@ -13,6 +14,16 @@
 
 namespace sokoban {
 namespace {
+
+// What an action with endpoints but no rule events of its own, an undo or a
+// restart, changes beyond the cells its units cross: the plates it presses
+// or releases and the beams it moves, cuts or frees.
+bool worldSignalsChanged(
+    const Level& level, const GameState& before, const GameState& after)
+{
+    return rules::pressurePlateActivityChanged(level, before, after) ||
+        rules::beamsChanged(level, before, after);
+}
 
 bool countsAsPlayerMove(const GameState& before, const GameState& after)
 {
@@ -1818,7 +1829,7 @@ GameplaySession::StartOutcome GameplaySession::tryStartUndoMove(const Level& lev
     if (!actionAdmissionAllows(action)) {
         return StartOutcome::Impossible;
     }
-    if (!beginAction(level, action, rules::pressurePlateActivityChanged(
+    if (!beginAction(level, action, worldSignalsChanged(
             level, action.before, action.after))) {
         return StartOutcome::Refused;
     }
@@ -1849,7 +1860,7 @@ GameplaySession::StartOutcome GameplaySession::tryStartRestart(
     if (!actionAdmissionAllows(*action)) {
         return StartOutcome::Impossible;
     }
-    if (!beginAction(level, *action, rules::pressurePlateActivityChanged(
+    if (!beginAction(level, *action, worldSignalsChanged(
             level, action->before, action->after))) {
         return StartOutcome::Refused;
     }

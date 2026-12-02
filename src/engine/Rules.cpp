@@ -1,4 +1,6 @@
 #include "engine/Rules.hpp"
+
+#include "engine/Beams.hpp"
 #include "engine/TurretRayTrace.hpp"
 
 #include <algorithm>
@@ -15,7 +17,8 @@ namespace {
 
 // Compare against the immutable input rather than copying every intermediate
 // board. Once a physical plate differs, later reactions cannot undo the fact
-// that this action changed a signal along the way.
+// that this action changed a signal along the way. A beam is such a signal
+// too: what it lights decides collision and survival along its whole path.
 struct PressurePlateActivityTracker {
     const Level& level;
     const GameState& before;
@@ -24,7 +27,8 @@ struct PressurePlateActivityTracker {
     void observe(const GameState& state) const
     {
         if (changed != nullptr && !*changed) {
-            *changed = pressurePlateActivityChanged(level, before, state);
+            *changed = pressurePlateActivityChanged(level, before, state) ||
+                beamsChanged(level, before, state);
         }
     }
 };
@@ -737,6 +741,22 @@ std::optional<TileType> mirrorTileAt(
         return rotateMirrorTile(mirror->type, mirror->quarterTurns);
     }
     return std::nullopt;
+}
+
+std::optional<MirrorFaces> mirrorFaces(TileType tile)
+{
+    switch (tile) {
+    case TileType::MirrorNorthWest:
+        return MirrorFaces { { 0, -1 }, { -1, 0 } };
+    case TileType::MirrorNorthEast:
+        return MirrorFaces { { 0, -1 }, { 1, 0 } };
+    case TileType::MirrorSouthWest:
+        return MirrorFaces { { 0, 1 }, { -1, 0 } };
+    case TileType::MirrorSouthEast:
+        return MirrorFaces { { 0, 1 }, { 1, 0 } };
+    default:
+        return std::nullopt;
+    }
 }
 
 std::size_t elevatorStopIndex(std::size_t stopCount, uint8_t phase)
@@ -1734,6 +1754,14 @@ SupportChanges applySupportChanges(
         if (crushOverloadedHero(level, state, plateActivity, changes, impacts)) {
             changed = true;
         }
+        // A hero is inside terrain only by a green beam's power. When that
+        // beam no longer lights the cell the terrain closes on the hero, as
+        // a gate does. A death can release a plate and so move a gate that
+        // was holding another beam back, which is why this is in the loop.
+        for (const std::size_t lost : heroesLostInTerrain(level, state)) {
+            crushHeroAndDropStack(level, state, lost, plateActivity, changes, impacts);
+            changed = true;
+        }
     }
     return changes;
 }
@@ -2227,10 +2255,7 @@ bool hasPendingMotion(const Level& level, const GameState& state, bool includeRo
 
 namespace {
 
-struct MirrorRays {
-    GridPosition first {};
-    GridPosition second {};
-};
+using MirrorRays = MirrorFaces;
 
 struct MirrorHit {
     GridPosition3 cell {};
@@ -2243,18 +2268,7 @@ struct MirrorHit {
 
 std::optional<MirrorRays> mirrorRays(TileType tile)
 {
-    switch (tile) {
-    case TileType::MirrorNorthWest:
-        return MirrorRays { { 0, -1 }, { -1, 0 } };
-    case TileType::MirrorNorthEast:
-        return MirrorRays { { 0, -1 }, { 1, 0 } };
-    case TileType::MirrorSouthWest:
-        return MirrorRays { { 0, 1 }, { -1, 0 } };
-    case TileType::MirrorSouthEast:
-        return MirrorRays { { 0, 1 }, { 1, 0 } };
-    default:
-        return std::nullopt;
-    }
+    return mirrorFaces(tile);
 }
 
 struct PortalRayPath {
@@ -4700,7 +4714,11 @@ private:
             anyMovement = true;
             return true;
         }
-        if (!cellAllowsEntity(level_, after_, target)) {
+        // Terrain stops a hero unless a green beam lights both the hero and
+        // the cell: its power carries whoever stands in it through whatever
+        // the beam itself passes through.
+        if (!cellAllowsEntity(level_, after_, target) &&
+            !beamAdmitsHero(level_, after_, playerCell(after_, playerIndex), target)) {
             playerSliding(after_, playerIndex) = std::nullopt;
             status.done = true;
             status.resolved = true;

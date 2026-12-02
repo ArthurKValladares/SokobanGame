@@ -584,6 +584,8 @@ add_library(sokoban_core STATIC
     src/engine/AssetManifestEditor.cpp
     src/engine/AtmosphericAudio.cpp
     src/engine/AudioSystem.cpp
+    src/engine/BeamEffects.cpp
+    src/engine/Beams.cpp
     src/engine/CampaignSession.cpp
     src/engine/BoardLayout.cpp
     src/engine/ContentPipeline.cpp
@@ -1524,6 +1526,10 @@ if(SOKOBAN_BUILD_TESTS)
         LIBS sokoban_core
         SOURCES tests/RulesTests.cpp
     )
+    sokoban_add_test(NAME beams
+        LIBS sokoban_core
+        SOURCES tests/BeamsTests.cpp
+    )
     sokoban_add_test(NAME level
         LIBS sokoban_core
         SOURCES tests/LevelTests.cpp
@@ -1931,6 +1937,10 @@ if(SOKOBAN_BUILD_TESTS)
     sokoban_add_test(NAME effect_lights
         LIBS sokoban_core
         SOURCES tests/EffectLightsTests.cpp
+    )
+    sokoban_add_test(NAME beam_effects
+        LIBS sokoban_core
+        SOURCES tests/BeamEffectsTests.cpp
     )
     # Reads IslandShadow.glsl and SceneFrame.glsl to hold the grid's size to
     # the lanes', as sky_cloud_layer does for the clouds' constants.

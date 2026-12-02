@@ -1,0 +1,136 @@
+#pragma once
+
+#include "engine/Rules.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <vector>
+
+namespace sokoban::rules {
+
+// Beams of light.
+//
+// A beam emitter is a pushable unit that casts one beam along its facing,
+// along the layer it stands on. Nothing about a beam is stored: like a gate's
+// openness it is a function of the level and the state, traced when asked
+// for, so pushing an emitter, turning a mirror or sliding a rock across a
+// beam changes it in the same step and undo needs no record of it.
+//
+// What a beam meets decides what it does:
+//   - terrain (ground, walls, cliffs) and organic units (heroes, enemies,
+//     crystals; see TileProperty::Organic) do not stop it;
+//   - a mirror turns a beam that enters one of its two faces a quarter turn,
+//     out through the other, and stops one that hits its back;
+//   - a portal's front carries it to the paired portal, as it carries a
+//     turret's fire;
+//   - every other unit (rocks, ice, turrets, robots, lily pads, other
+//     emitters) and every other solid thing (a closed gate, a minecart or its
+//     gate, an elevator platform, a lectern) stops it.
+//
+// A hero standing in a beam has that color's power. Green: the hero may walk
+// into terrain the same beam passes through, and stand inside it for as long
+// as a green beam lights that cell (see beamAdmitsHero and beamHoldsHero).
+
+// What ends one straight run of a beam.
+enum class BeamEnd : uint8_t {
+    // Left the board with nothing in its way.
+    Open,
+    // Turned by a mirror. The next segment starts at the mirror's cell.
+    Mirror,
+    // Entered a portal. The next segment starts at the exit portal's edge.
+    Portal,
+    // Stopped at the near face of whatever stands in `to`.
+    Blocked,
+};
+
+// One straight run. Endpoints use MirrorBeamSegment's convention: a cell and
+// an edge offset, the point being the cell's centre moved half a tile along
+// the offset. A run starts on an emitter's front face, at a mirror's centre
+// or on a portal's edge.
+struct BeamSegment {
+    BeamColor color = BeamColor::Green;
+    // Index in GameState::movables of the emitter this beam comes from.
+    std::size_t emitter = 0;
+    MoveDirection direction = MoveDirection::Up;
+    GridPosition3 from {};
+    GridPosition fromEdge {};
+    GridPosition3 to {};
+    GridPosition toEdge {};
+    BeamEnd end = BeamEnd::Open;
+    // Index of the mirror that turned the beam or of the unit that stopped
+    // it. Empty when the level's own geometry stopped it.
+    std::optional<std::size_t> endMovable;
+    // The path of an unbroken beam closes on itself through mirrors or
+    // portals. The trace stops where it would start to repeat.
+    bool loops = false;
+
+    bool operator==(const BeamSegment&) const = default;
+};
+
+struct BeamCell {
+    GridPosition3 cell {};
+    BeamColor color = BeamColor::Green;
+    MoveDirection direction = MoveDirection::Up;
+    // Index in BeamTrace::segments of the run that lights this cell.
+    std::size_t segment = 0;
+    // Solid terrain the beam passes through.
+    bool terrain = false;
+
+    bool operator==(const BeamCell&) const = default;
+};
+
+struct BeamTrace {
+    // In emitter order, each beam's segments in the order light travels.
+    std::vector<BeamSegment> segments;
+    // Every cell a beam lights, in the same order. Emitter, mirror and
+    // blocking cells are not lit; a cell two beams cross is listed twice.
+    std::vector<BeamCell> cells;
+
+    [[nodiscard]] bool empty() const { return segments.empty(); }
+    bool operator==(const BeamTrace&) const = default;
+};
+
+[[nodiscard]] std::optional<MoveDirection> beamEmitterDirectionForTile(TileType tile);
+// The direction a live emitter casts: its authored direction turned by the
+// quarter turns rotators, carriers and portals have applied. Empty for
+// anything that is not an emitter.
+[[nodiscard]] std::optional<MoveDirection> beamEmitterDirection(
+    const GameState::Movable& movable);
+// Whether any emitter is casting. A sunken emitter is dark.
+[[nodiscard]] bool hasLiveBeamEmitter(const GameState& state);
+
+[[nodiscard]] BeamTrace traceBeams(const Level& level, const GameState& state);
+
+[[nodiscard]] bool beamLights(
+    const BeamTrace& trace, GridPosition3 cell, BeamColor color);
+
+// Solid terrain as beams and their powers see it: ground, walls and cliffs
+// where the live board has them. Platforms, gates and furniture are not.
+[[nodiscard]] bool cellIsBeamTerrain(
+    const Level& level, const GameState& state, GridPosition3 cell);
+
+// The green power. A hero standing at `from` may step into the terrain at
+// `to` when a green beam lights both cells.
+[[nodiscard]] bool beamAdmitsHero(
+    const BeamTrace& trace, GridPosition3 from, GridPosition3 to);
+// The same question without a trace in hand: traces only when the board has
+// an emitter and `to` is terrain.
+[[nodiscard]] bool beamAdmitsHero(
+    const Level& level, const GameState& state,
+    GridPosition3 from, GridPosition3 to);
+
+// Whether two boards differ in what their beams light. A beam reaches as far
+// as a pressure plate's signal does: moving one thing across it changes what
+// a hero may walk through, and whether one lives, anywhere along its path.
+// Actions that change a beam are therefore held exclusive, like actions that
+// change a plate (see ActionReservations::pressurePlateActivityChanged).
+[[nodiscard]] bool beamsChanged(
+    const Level& level, const GameState& before, const GameState& after);
+
+// Players alive inside terrain that no green beam lights any more. The rules
+// kill them where they stand, as a closing gate kills what is in its cell.
+[[nodiscard]] std::vector<std::size_t> heroesLostInTerrain(
+    const Level& level, const GameState& state);
+
+} // namespace sokoban::rules

@@ -39,6 +39,7 @@ layout(location = 0) out vec4 outColor;
 #include "SceneFrame.glsl"
 #include "PbrLighting.glsl"
 #include "FlameStream.glsl"
+#include "BeamStream.glsl"
 
 // Entry zero is reserved as the published-nothing fallback: an untextured
 // white surface. A base of zero means the model has not published, and its
@@ -214,6 +215,12 @@ void main()
             draw.passData[0], draw.color, draw.passData[1], draw.passData[2].xyz,
             vec2(draw.passData[2].w, draw.passData[3].x), draw.passData[3].yzw,
             inWorldPosition);
+        return;
+    }
+    // A beam of light is procedural too, and unlit: it is the light.
+    if (materialMode == DRAW_MODE_BEAM_STREAM) {
+        outColor = beamStreamColor(vec2(inFaceCoordU, inFaceCoordV),
+            draw.passData[0], draw.color, draw.passData[1], draw.passData[2].xyz);
         return;
     }
     if (materialMode == DRAW_MODE_RESIZE_PREVIEW) {

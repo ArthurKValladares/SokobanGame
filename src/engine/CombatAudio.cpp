@@ -37,7 +37,9 @@ SoundMaterial materialOf(TileType type)
     if (tileTypeIsCrystal(type)) return SoundMaterial::Crystal;
     if (tileTypeIsStone(type)) return SoundMaterial::Stone;
     if (type == TileType::Ice) return SoundMaterial::Ice;
-    if (tileTypeIsTurret(type) || tileTypeIsRobot(type)) return SoundMaterial::Metal;
+    if (tileTypeIsTurret(type) || tileTypeIsRobot(type) || tileTypeIsBeamEmitter(type)) {
+        return SoundMaterial::Metal;
+    }
     return SoundMaterial::Unknown;
 }
 

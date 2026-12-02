@@ -23,6 +23,7 @@
 #include "engine/ParticleSystem.hpp"
 #include "engine/PresentationSettings.hpp"
 #include "engine/ScreenSelectorState.hpp"
+#include "engine/BeamEffects.hpp"
 #include "engine/TurretParticleEffect.hpp"
 #include "engine/render/RenderTypes.hpp"
 #include "engine/ui/LecternDialog.hpp"
@@ -153,6 +154,7 @@ public:
         GroundGeometryCache groundGeometry;
         ParticleSystem particles;
         TurretFlameSystem turretFlames;
+        BeamEffectSystem beams;
         LecternDialog lecternDialog;
         bool solved = false;
     };

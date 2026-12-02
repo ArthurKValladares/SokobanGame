@@ -4404,6 +4404,32 @@ private:
             nineSlice = nineSliceDrawData(
                 particle.textureNineSlice, { quadWidth, quadHeight });
         }
+        if (particle.beamStream) {
+            // A beam owns its lanes as fire does: where it is along its path
+            // in passData[0], how its ends close in passData[1], and its
+            // width and its streaks in passData[2] (see BeamStream.glsl).
+            const RenderFrameData::BeamStream& beam = *particle.beamStream;
+            const GpuDrawInstance constants {
+                .vertices = quadVertices(particle.vertices, worldSpaceQuad),
+                .passData = {
+                    Vec4 { beam.timeSeconds, beam.pathOffset, beam.pathLength, beam.seed },
+                    Vec4 { beam.startFade, beam.endFade, beam.startFlare, beam.endFlare },
+                    Vec4 { particle.beamWidth, beam.flowSpeed, beam.streakStrength, 0.0f },
+                    Vec4 {},
+                },
+                .color = {
+                    particle.color.x * emission,
+                    particle.color.y * emission,
+                    particle.color.z * emission,
+                    particle.color.w,
+                },
+                .materialOptions = { 0.0f, 1.0f, 1.0f, 0.0f },
+                .textureOptions = {
+                    shaderValue(DrawMaterialMode::BeamStream), 0.0f, 0.0f, 1.0f,
+                },
+            };
+            return writeDrawInstance(constants);
+        }
         const Vec4 surfaceData = particle.flameStream
             ? Vec4 { particle.flameStream->timeSeconds,
                   particle.flameStream->pathOffset, particle.flameStream->pathLength,

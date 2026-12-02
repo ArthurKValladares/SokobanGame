@@ -4580,7 +4580,8 @@ void testGroupedPalettePreservesDirectionalBrushes()
             tileTypeIsPortal(definition.type) || tileTypeIsRail(definition.type) ||
             tileTypeIsRotator(definition.type) || tileTypeIsLectern(definition.type) ||
             tileTypeIsWardrobe(definition.type) || tileTypeIsButton(definition.type) ||
-            tileTypeIsLever(definition.type) || tileTypeIsRobot(definition.type);
+            tileTypeIsLever(definition.type) || tileTypeIsRobot(definition.type) ||
+            tileTypeIsBeamEmitter(definition.type);
         CHECK(membership[static_cast<std::size_t>(definition.type)] ==
             (directional ? 1 : 0));
     }

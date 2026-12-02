@@ -439,6 +439,7 @@ Application::Application(ApplicationOptions options)
     , actionFeedbackEffects_(assetManifest_)
     , turretParticleEffects_(
           makeTurretParticleEffects(assetManifest_))
+    , beamEffectTextures_(makeBeamEffectTextures(assetManifest_))
     , settingsCoordinator_(playerProfile_, presentationSettings_)
 #if SOKOBAN_ENABLE_DEBUG_UI
     , tools_(std::make_unique<ApplicationTools>())
@@ -2102,7 +2103,7 @@ void Application::updateMakerPlaytest(float dt, const InputRouter::Frame& input)
     if (result.draftSolved && playtest.puzzle) playtest.progress.recordCompletion(playtest.puzzle->id);
     board.solved |= result.draftSolved;
     presentGameplayEffects(board.level, session, presentation, board.particles,
-        board.turretFlames, result, input.gameplay, dt);
+        board.turretFlames, board.beams, result, input.gameplay, dt);
     updateGameplayAudio(dt, board.level, session, presentation);
 }
 
@@ -2298,7 +2299,7 @@ void Application::update(
         }
     }
     presentGameplayEffects(level_, gameplaySession_, presentation_, particleSystem_,
-        turretFlames_, gameplayResult, input.gameplay, dt);
+        turretFlames_, beams_, gameplayResult, input.gameplay, dt);
 #if SOKOBAN_ENABLE_DEBUG_UI
     if (!solutionRoutePlan_ && gameplayResult.draftSolved) {
         tools_->levelEditor.markDraftSolved();
@@ -2332,7 +2333,8 @@ void Application::update(
 
 void Application::presentGameplayEffects(const Level& level, const GameplaySession& session,
     GameplayPresentation& presentation, ParticleSystem& particles,
-    TurretFlameSystem& turretFlames, const GameplayLoop::UpdateResult& result,
+    TurretFlameSystem& turretFlames, BeamEffectSystem& beams,
+    const GameplayLoop::UpdateResult& result,
     const GameplayLoop::InputFrame& input, float dt)
 {
     if (result.mirrorActivated) {
@@ -2390,6 +2392,10 @@ void Application::presentGameplayEffects(const Level& level, const GameplaySessi
             shot.shot.turret.id,
             shot.shot.direction);
     }
+    // Beams are traced from where things are drawn, so after the
+    // presentation has taken this frame's step.
+    beams.update(level, session.state(), session.readingLectern() ? 0.0f : dt,
+        &presentation);
     playGameplaySounds(result.sounds);
 }
 
@@ -2577,6 +2583,7 @@ bool Application::applyLevel(
         gameplaySession_.activeHeroCharacter());
     particleSystem_.reset();
     turretFlames_.reset();
+    beams_.reset();
     footfalls_.forget();
     campaign_.markWorldLoaded();
     return restored;
@@ -4157,6 +4164,7 @@ RenderFrameData Application::buildMakerPlaytestFrame(FrameArena& arena)
     presentFootfalls(frame, level, session, presentation, board.particles, arena);
     board.particles.appendRenderData(frame);
     board.turretFlames.appendRenderData(frame, turretParticleEffects_);
+    board.beams.appendRenderData(frame, beamEffectTextures_);
     frameEffectMetrics_ = combineEffectMetrics(board.particles.metrics(), board.turretFlames.metrics());
     appendEffectLights(frame, presentationSettings_);
     return frame;
@@ -4403,6 +4411,7 @@ void Application::finishGameplayFrame(RenderFrameData& frame, const RenderedOver
         renderFrameArenas_[renderFrameArenaIndex_]);
     particleSystem_.appendRenderData(frame);
     turretFlames_.appendRenderData(frame, turretParticleEffects_);
+    beams_.appendRenderData(frame, beamEffectTextures_);
     if (evidenceEffects_.empty()) {
         frameEffectMetrics_ = combineEffectMetrics(particleSystem_.metrics(), turretFlames_.metrics());
     }

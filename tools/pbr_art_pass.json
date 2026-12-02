@@ -2389,6 +2389,12 @@
       "ownership": "retained",
       "source": "custom/models/fences/fence_post_04.glb",
       "skip": "Native modular fence geometry and materials authored by tools/make_fence_models.py."
+    },
+    {
+      "name": "BeamEmitterGreen",
+      "ownership": "retained",
+      "source": "custom/models/beam_emitter_green.glb",
+      "skip": "Native procedural PBR and emissive materials; regenerate with make_beam_emitter_model.py."
     }
   ],
   "attachments": [

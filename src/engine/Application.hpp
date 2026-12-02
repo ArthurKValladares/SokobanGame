@@ -5,6 +5,7 @@
 #include "engine/ShellFlow.hpp"
 #include "engine/AssetManifest.hpp"
 #include "engine/AudioSystem.hpp"
+#include "engine/BeamEffects.hpp"
 #include "engine/ActionFeedbackEffects.hpp"
 #include "engine/EffectMetrics.hpp"
 #include "engine/Footfalls.hpp"
@@ -304,7 +305,8 @@ private:
     void drawLectern(LecternDialog& dialog, const Level& level, GridPosition3 cell, Vec2 viewport) override;
     void presentGameplayEffects(const Level& level, const GameplaySession& session,
         GameplayPresentation& presentation, ParticleSystem& particles,
-        TurretFlameSystem& turretFlames, const GameplayLoop::UpdateResult& result,
+        TurretFlameSystem& turretFlames, BeamEffectSystem& beams,
+        const GameplayLoop::UpdateResult& result,
         const GameplayLoop::InputFrame& input, float dt);
     void updateGameplayAudio(float dt, const Level& level, const GameplaySession& session,
         const GameplayPresentation& presentation);
@@ -413,6 +415,8 @@ private:
     bool footstepAudioActive_ = false;
     TurretParticleEffects turretParticleEffects_;
     TurretFlameSystem turretFlames_;
+    BeamEffectTextures beamEffectTextures_;
+    BeamEffectSystem beams_;
     Level level_;
     PuzzleCatalog puzzleCatalog_;
     std::optional<OverworldMap> overworldMap_;

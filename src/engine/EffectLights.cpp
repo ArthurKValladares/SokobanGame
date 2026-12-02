@@ -17,10 +17,12 @@ namespace {
 
 // In the order they give way to each other when a frame runs out of lights.
 enum class Glow : uint8_t {
-    // The second light of a long jet of fire, which every other glowing
-    // thing's first light comes before.
+    // The second light of a long beam or a long jet of fire, which every
+    // other glowing thing's first light comes before.
+    BeamReach,
     FlameReach,
     Gate,
+    Beam,
     Portal,
     Flame,
 };
@@ -146,6 +148,43 @@ void collectFlames(
         light(Glow::Flame, flameLightPlace +
             (longFlameFarLightPlace - flameLightPlace) * split, 1.0f);
         light(Glow::FlameReach, longFlameNearLightPlace, split);
+    }
+}
+
+void collectBeams(
+    const RenderFrameData& frame, const EffectLightSetup& setup, Candidates& out)
+{
+    // A run of a beam is a ribbon among the particles (BeamEffectSystem),
+    // from one end of its direction to the other, and says itself how much
+    // of that length is light on the board.
+    for (const RenderFrameData::Particle& particle : frame.particles) {
+        if (!particle.beamStream || particle.beamStream->lightLength < 0.05f) {
+            continue;
+        }
+        const Vec3 direction = normalize(particle.billboardAlignment);
+        const Vec3 start = particle.position - direction * (particle.size.y * 0.5f);
+        const float length = std::min(particle.beamStream->lightLength, particle.size.y);
+        const float intensity = setup.beamIntensity *
+            std::clamp(particle.color.w, 0.0f, 1.0f) * std::min(length, 1.0f);
+        // As for a flame: one light for a short run, two by degrees for a
+        // long one, each reaching further the more beam it stands for.
+        const float t = std::clamp(
+            (length - (longFlame - longFlameBlend)) / (2.0f * longFlameBlend),
+            0.0f, 1.0f);
+        const float split = t * t * (3.0f - 2.0f * t);
+        const float range = setup.beamRange + length * (1.0f - 0.5f * split) / 3.0f;
+        const auto light = [&](Glow kind, float place, float share) {
+            out.add({
+                .kind = kind,
+                .position = start + direction * (length * place),
+                .color = hue({ particle.color.x, particle.color.y, particle.color.z }),
+                .intensity = intensity * share,
+                .range = range,
+            });
+        };
+        light(Glow::Beam, flameLightPlace +
+            (longFlameFarLightPlace - flameLightPlace) * split, 1.0f);
+        light(Glow::BeamReach, longFlameNearLightPlace, split);
     }
 }
 
@@ -288,6 +327,8 @@ EffectLightSetup effectLightSetup()
         .portalRange = config::effectLightPortalRange,
         .gateIntensity = config::effectLightGateIntensity,
         .gateRange = config::effectLightGateRange,
+        .beamIntensity = config::effectLightBeamIntensity,
+        .beamRange = config::effectLightBeamRange,
     };
 }
 
@@ -305,6 +346,7 @@ uint32_t appendEffectLights(RenderFrameData& frame, const EffectLightSetup& setu
 
     Candidates candidates;
     collectFlames(frame, setup, candidates);
+    collectBeams(frame, setup, candidates);
     collectPortals(frame, setup, candidates);
     collectGates(frame, setup, candidates);
     mergeGates(candidates);

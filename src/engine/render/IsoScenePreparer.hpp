@@ -259,6 +259,10 @@ struct PreparedParticle {
     // Distance remaining at each ring, and the length of the impact dissolve.
     // A zero length leaves portal joins and freely advancing tips untouched.
     Vec3 flameImpact {};
+    // A run of a beam of light, and the ribbon's width in tiles so that the
+    // shader's detail keeps its proportions whatever the run's length.
+    std::optional<RenderFrameData::BeamStream> beamStream;
+    float beamWidth = 0.0f;
 };
 
 // Persistent, Vulkan-free identity and world bounds for one source

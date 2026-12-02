@@ -250,6 +250,13 @@ inline constexpr Entry levelSelector {
                  "its line of sight.",
                  "Rotate to aim along a clear row or column.",
                  "laser hazard gun shoot cannon" };
+    case TileType::BeamEmitterGreenNorth:
+        return { "A pushable caster of a green beam. A hero standing in the "
+                 "beam can pass through whatever terrain the beam passes "
+                 "through.",
+                 "Rotate to aim it. Mirrors turn the beam; rocks and other "
+                 "machines stop it.",
+                 "light ray beamcaster lantern phase ghost" };
     case TileType::RailStraightNorthSouth:
         return { "A straight piece of minecart track.",
                  "Rotate to connect its ends to neighboring track.",

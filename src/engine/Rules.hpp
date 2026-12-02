@@ -320,6 +320,15 @@ void setMirrorQuarterTurns(
 // the cell holds no mirror.
 [[nodiscard]] std::optional<TileType> mirrorTileAt(
     const Level& level, const GameState& state, GridPosition3 cell);
+// The two sides a mirror reflects between, as offsets from its cell toward
+// the neighbours it faces. What arrives through one leaves through the other;
+// anything arriving from another side meets the mirror's back. Empty for a
+// tile that is not a mirror.
+struct MirrorFaces {
+    GridPosition first {};
+    GridPosition second {};
+};
+[[nodiscard]] std::optional<MirrorFaces> mirrorFaces(TileType tile);
 
 // Elevator cycles. With n stops the phase runs 0..2n-3: phases below n are
 // stops 0..n-1 travelling forward, later phases come back down the list, so

@@ -3,6 +3,7 @@
 #include "engine/AmbientMotes.hpp"
 #include "engine/EffectLights.hpp"
 #include "engine/AnimationCatalog.hpp"
+#include "engine/Beams.hpp"
 #include "engine/CliffWallGeometry.hpp"
 #include "engine/ElevatorVisuals.hpp"
 #include "engine/GateEffect.hpp"
@@ -1755,7 +1756,7 @@ RenderFrameData::Tile tileVisual(
     Vec4 color = tileColor(tile);
     if (tileTypeIsPlayerStart(tile) || tile == TileType::Enemy ||
         tileTypeIsTurret(tile) || tileTypeIsRobot(tile) || tile == TileType::Ladder ||
-        tile == TileType::LilyPad) {
+        tile == TileType::LilyPad || tileTypeIsBeamEmitter(tile)) {
         color = { 1.0f, 1.0f, 1.0f, 1.0f };
     }
     if (tile == TileType::Ice) {
@@ -1823,6 +1824,8 @@ RenderFrameData::Tile tileVisual(
             ? facingQuarterTurns(*rules::conveyorDirectionForTile(tile))
             : rules::robotDirectionForTile(tile)
             ? facingQuarterTurns(*rules::robotDirectionForTile(tile))
+            : rules::beamEmitterDirectionForTile(tile)
+            ? facingQuarterTurns(*rules::beamEmitterDirectionForTile(tile))
             : (rules::turretDirectionForTile(tile)
                     ? facingQuarterTurns(*rules::turretDirectionForTile(tile))
                     : railOrientationQuarterTurns(tile).value_or(

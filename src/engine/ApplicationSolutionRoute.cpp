@@ -55,6 +55,7 @@ void Application::startSolutionRouteSegment()
     particleSystem_ = ParticleSystem(solutionRoutePlan_->route.randomSeed);
     audioSystem_->setRandomSeed(solutionRoutePlan_->route.randomSeed);
     turretFlames_.reset();
+    beams_.reset();
     footfalls_.forget();
     solutionRouteFrame_ = 0;
     solutionRouteNextSegment_ = false;

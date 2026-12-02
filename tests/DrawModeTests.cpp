@@ -81,6 +81,7 @@ const std::vector<Expected>& expectedModes()
         { "DRAW_MODE_FLAME_STREAM", DrawMaterialMode::FlameStream },
         { "DRAW_MODE_RESIZE_PREVIEW", DrawMaterialMode::ResizePreview },
         { "DRAW_MODE_UI_COLOR_GRADIENT", DrawMaterialMode::UiColorGradient },
+        { "DRAW_MODE_BEAM_STREAM", DrawMaterialMode::BeamStream },
     };
     return modes;
 }

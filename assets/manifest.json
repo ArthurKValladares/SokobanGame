@@ -521,6 +521,11 @@
       "name": "FlameSpark",
       "path": "kenney_particle-pack/PNG (Transparent)/trace_02.png",
       "filter": "linear"
+    },
+    {
+      "name": "BeamSparkle",
+      "path": "kenney_particle-pack/PNG (Transparent)/star_07.png",
+      "filter": "linear"
     }
   ],
   "models": [
@@ -2597,6 +2602,11 @@
       "name": "TileDecorationFencePost04",
       "path": "custom/models/fences/fence_post_04.glb",
       "preserveSourceScale": true
+    },
+    {
+      "name": "BeamEmitterGreen",
+      "path": "custom/models/beam_emitter_green.glb",
+      "preserveSourceScale": true
     }
   ],
   "animations": [
@@ -2981,6 +2991,22 @@
     {
       "tile": "Cliff Wall 02",
       "model": "CliffWallIslandB"
+    },
+    {
+      "tile": "Green Beam Emitter North",
+      "model": "BeamEmitterGreen"
+    },
+    {
+      "tile": "Green Beam Emitter East",
+      "model": "BeamEmitterGreen"
+    },
+    {
+      "tile": "Green Beam Emitter South",
+      "model": "BeamEmitterGreen"
+    },
+    {
+      "tile": "Green Beam Emitter West",
+      "model": "BeamEmitterGreen"
     }
   ],
   "sounds": [

@@ -26,6 +26,8 @@ TileType rotateTileType(TileType type, int quarterTurns)
                  TileType::TurretSouth, TileType::TurretWest },
              std::array { TileType::RobotNorth, TileType::RobotEast,
                  TileType::RobotSouth, TileType::RobotWest },
+             std::array { TileType::BeamEmitterGreenNorth, TileType::BeamEmitterGreenEast,
+                 TileType::BeamEmitterGreenSouth, TileType::BeamEmitterGreenWest },
              std::array { TileType::ButtonNorth, TileType::ButtonEast,
                  TileType::ButtonSouth, TileType::ButtonWest },
              std::array { TileType::LeverNorth, TileType::LeverEast,
@@ -192,7 +194,8 @@ bool tileTypeOccupiesLevelCell(TileType type)
 {
     return tileTypeIsPlayerStart(type) || tileTypeIsStone(type) || type == TileType::LilyPad ||
         type == TileType::Ice || type == TileType::Enemy ||
-        tileTypeIsTurret(type) || tileTypeIsMirror(type) || tileTypeIsRobot(type);
+        tileTypeIsTurret(type) || tileTypeIsMirror(type) || tileTypeIsRobot(type) ||
+        tileTypeIsBeamEmitter(type);
 }
 
 bool tileTypeIsSolidBlock(TileType type)
@@ -280,7 +283,8 @@ std::optional<uint32_t> lecternOrientationQuarterTurns(TileType type)
 bool tileTypeIsMovableObject(TileType type)
 {
     return tileTypeIsStone(type) || type == TileType::Ice || type == TileType::LilyPad ||
-        tileTypeIsTurret(type) || tileTypeIsMirror(type) || tileTypeIsRobot(type);
+        tileTypeIsTurret(type) || tileTypeIsMirror(type) || tileTypeIsRobot(type) ||
+        tileTypeIsBeamEmitter(type);
 }
 
 bool tileTypeIsDecorative(TileType type)

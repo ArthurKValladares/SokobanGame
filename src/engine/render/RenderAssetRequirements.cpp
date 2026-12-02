@@ -7,6 +7,7 @@
 #include "engine/ActionFeedbackConfig.hpp"
 #include "engine/AnimationCatalog.hpp"
 #include "engine/AssetManifest.hpp"
+#include "engine/BeamConfig.hpp"
 #include "engine/CampaignSession.hpp"
 #include "engine/Level.hpp"
 #include "engine/OverworldMap.hpp"
@@ -246,6 +247,18 @@ RenderAssetRequirements renderActionAssetRequirementsForLevel(
             manifest.textureIdByName(config::turretGlowTextureName));
         requirements.requireTexture(
             manifest.findTextureIdByName(config::turretSparkTextureName));
+    }
+    if (std::ranges::any_of(level.movableTiles(), [](const auto& movable) {
+            return tileTypeIsBeamEmitter(movable.type);
+        })) {
+        // A beam is lit from the first frame, and its sparks with it.
+        requirements.requireTexture(
+            manifest.findTextureIdByName(config::beamGlowTextureName));
+        requirements.requireTexture(
+            manifest.findTextureIdByName(config::beamSparkleTextureName));
+        for (std::string_view textureName : config::beamCloudTextureNames) {
+            requirements.requireTexture(manifest.findTextureIdByName(textureName));
+        }
     }
     return requirements;
 }

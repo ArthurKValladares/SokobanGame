@@ -756,6 +756,38 @@ struct RenderFrameData {
         bool drawOnTop = false;
     };
 
+    // One straight run of a beam of light, drawn as a ribbon turned toward
+    // the camera. The shader gives it a hot core, a soft coloured body and
+    // streaks that travel away from the emitter; `pathOffset` keeps those
+    // running on from one run to the next past a mirror or a portal.
+    struct BeamStream {
+        float timeSeconds = 0.0f;
+        // Distance along the whole beam at which this run starts, and the
+        // run's own length, both in tiles.
+        float pathOffset = 0.0f;
+        float pathLength = 1.0f;
+        float seed = 0.0f;
+        // Lengths over which the run fades in at its start and out at its
+        // end. Zero leaves a clean cut for a join at a mirror or a portal.
+        float startFade = 0.0f;
+        float endFade = 0.0f;
+        // How strongly the run flares where it starts and where it stops:
+        // an emitter's mouth, and whatever the beam breaks on.
+        float startFlare = 0.0f;
+        float endFlare = 0.0f;
+        // How much of the run, from its start, lights what stands near it
+        // (see appendEffectLights). Nought for a run that is only a picture
+        // of light, as the one drawn over terrain is, and for the stretch a
+        // beam runs on over the sky.
+        float lightLength = 0.0f;
+        // The streaks that run down the beam and say which way it goes: how
+        // fast, against their usual pace, and how strongly they show.
+        float flowSpeed = 1.0f;
+        float streakStrength = 1.0f;
+
+        bool operator==(const BeamStream&) const = default;
+    };
+
     // A single curved tongue of fire. Particle::position is its first point;
     // these two points finish a quadratic Bezier curve in world space.
     struct FlameWisp {
@@ -790,6 +822,9 @@ struct RenderFrameData {
         // One joined, tapered strip follows this whole curve. Its width is
         // size.x; the flow and soft edges never restart at the strip's joins.
         std::optional<FlameWisp> flameWisp;
+        // A run of a beam of light. It needs no texture: billboardAlignment
+        // is its direction, size.x its width and size.y its length.
+        std::optional<BeamStream> beamStream;
     };
 
     struct GridOverlay {

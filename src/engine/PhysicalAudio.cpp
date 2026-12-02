@@ -33,7 +33,8 @@ SoundMaterial materialOf(const GameState::Movable& movable)
         return SoundMaterial::Crystal;
     if (tileTypeIsStone(movable.type)) return SoundMaterial::Stone;
     if (movable.type == TileType::Ice) return SoundMaterial::Ice;
-    if (tileTypeIsRobot(movable.type) || tileTypeIsTurret(movable.type))
+    if (tileTypeIsRobot(movable.type) || tileTypeIsTurret(movable.type) ||
+        tileTypeIsBeamEmitter(movable.type))
         return SoundMaterial::Metal;
     return SoundMaterial::Wood;
 }
