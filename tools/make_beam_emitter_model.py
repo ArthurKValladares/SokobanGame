@@ -54,6 +54,12 @@ COLORS = {
         "glass_emission": (.04, 1.0, .26),
         "lens_emission": (.42, 1.0, .58),
     },
+    "orange": {
+        "glass": (.420, .095, .012),
+        "glass_emission": (1.0, .25, .025),
+        "lens": (1.0, .82, .61),
+        "lens_emission": (1.0, .54, .19),
+    },
 }
 
 
@@ -161,10 +167,10 @@ def emitter(color):
         "Frame": material("Frame", (.105, .112, .130), .70, .46),
         "Glass": emissive("Glass", palette["glass"], palette["glass_emission"], .85),
         "LensRing": material("LensRing", (.300, .315, .345), .80, .34),
-        "LensCore": emissive("LensCore", (.80, .95, .84), palette["lens_emission"], 6.0),
+        "LensCore": emissive("LensCore", palette.get("lens", (.80, .95, .84)), palette["lens_emission"], 6.0),
         # Paler and brighter than the glass it lies on, and no brighter than
         # it needs to be: a lit shape this size blooms.
-        "Arrow": emissive("Arrow", (.80, .95, .84), palette["lens_emission"], 2.4),
+        "Arrow": emissive("Arrow", palette.get("lens", (.80, .95, .84)), palette["lens_emission"], 2.4),
     }
     return meshes, materials
 

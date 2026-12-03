@@ -8,6 +8,7 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdlib>
+#include <limits>
 #include <ranges>
 #include <utility>
 #include <vector>
@@ -427,10 +428,11 @@ std::optional<GridPosition3> playerLadderClimbTarget(
     const Level& level,
     const GameState& state,
     std::size_t playerIndex,
-    MoveDirection direction)
+    MoveDirection direction,
+    int stepDistance)
 {
     const GridPosition3 current = playerCell(state, playerIndex);
-    const GridPosition3 flatTarget = movementTarget(current, direction);
+    const GridPosition3 flatTarget = movementTarget(current, direction, stepDistance);
     if (!level.inBounds(flatTarget) || !level.inBounds(current)) {
         return std::nullopt;
     }
@@ -540,12 +542,19 @@ std::optional<std::size_t> carryingPlayer(
     return supportingHero(level, state, cell);
 }
 
-GridPosition3 movementTarget(GridPosition3 origin, MoveDirection direction)
+GridPosition3 movementTarget(
+    GridPosition3 origin, MoveDirection direction, int stepDistance)
 {
     const GridPosition offset = directionOffset(direction);
+    const auto advance = [stepDistance](int coordinate, int axis) {
+        return static_cast<int>(std::clamp(
+            static_cast<int64_t>(coordinate) + static_cast<int64_t>(axis) * stepDistance,
+            static_cast<int64_t>(std::numeric_limits<int>::min()) + 1,
+            static_cast<int64_t>(std::numeric_limits<int>::max())));
+    };
     return {
-        origin.x + offset.x,
-        origin.y + offset.y,
+        advance(origin.x, offset.x),
+        advance(origin.y, offset.y),
         origin.z,
     };
 }
@@ -3400,6 +3409,7 @@ private:
         bool movedThisMicro = false;
         bool turnedTurretThisMicro = false;
         bool inputDriven = false; // player only
+        int stepDistance = 1;
         bool usedProjectedClericProtection = false;
         bool crystallized = false;
         EntityId crystalRestorer = invalidEntityId;
@@ -3606,11 +3616,12 @@ private:
 
     [[nodiscard]] GridPosition3 movementDestination(
         GridPosition3 origin,
-        MoveDirection direction) const
+        MoveDirection direction,
+        int stepDistance = 1) const
     {
         const auto crossing =
             level_.portalCrossing(origin, directionOffset(direction));
-        return crossing ? crossing->exit : movementTarget(origin, direction);
+        return crossing ? crossing->exit : movementTarget(origin, direction, stepDistance);
     }
 
     [[nodiscard]] bool portalEntryClear(
@@ -3680,11 +3691,12 @@ private:
     [[nodiscard]] bool portalCarriesMomentum(
         GridPosition3 origin,
         MoveDirection direction,
-        const std::optional<MoveDirection>& sliding) const
+        const std::optional<MoveDirection>& sliding,
+        int stepDistance = 1) const
     {
         return (level_.portalCrossing(origin, directionOffset(direction)) ||
                 level_.portalCrossing(
-                    movementTarget(origin, direction),
+                    movementTarget(origin, direction, stepDistance),
                     directionOffset(direction))) &&
             (sliding.has_value() ||
              conveyorDirectionAt(level_, after_, origin).has_value());
@@ -3714,7 +3726,8 @@ private:
 
     [[nodiscard]] std::optional<ChainEntity> visibleMovableForWitch(
         std::size_t playerIndex,
-        MoveDirection direction) const
+        MoveDirection direction,
+        int stepDistance) const
     {
         GridPosition3 current = playerCell(after_, playerIndex);
         std::vector<std::pair<GridPosition3, MoveDirection>> visited;
@@ -3743,7 +3756,7 @@ private:
                 current = crossing->exit;
                 direction = rotateDirection(direction, crossing->quarterTurns);
             } else {
-                current = movementTarget(current, direction);
+                current = movementTarget(current, direction, stepDistance);
             }
             if (!cellAllowsEntity(level_, after_, current)) {
                 return std::nullopt;
@@ -3758,7 +3771,7 @@ private:
     }
 
     [[nodiscard]] std::optional<GridPosition3> lilyPadBoardTarget(
-        std::size_t playerIndex, MoveDirection direction) const
+        std::size_t playerIndex, MoveDirection direction, int stepDistance) const
     {
         const GridPosition3 from = playerCell(after_, playerIndex);
         // Boarding is a local shore step. An occupied portal exit retains
@@ -3766,7 +3779,7 @@ private:
         if (level_.portalCrossing(from, directionOffset(direction))) {
             return std::nullopt;
         }
-        const GridPosition3 adjacent = movementTarget(from, direction);
+        const GridPosition3 adjacent = movementTarget(from, direction, stepDistance);
         const auto* pad = movableAt(after_, adjacent);
         const auto support = level_.supportingTileAt(adjacent);
         if (pad == nullptr || pad->type != TileType::LilyPad ||
@@ -3930,6 +3943,7 @@ private:
             status.movedThisMicro = false;
             status.turnedTurretThisMicro = false;
             status.inputDriven = false;
+            status.stepDistance = 1;
             status.usedProjectedClericProtection = false;
             status.bardDirection.reset();
             status.bardMoveBudget = 0;
@@ -3963,6 +3977,7 @@ private:
                         movementIntentForPlayer(playerIndex)) {
                     status.intent = movement->direction;
                     status.inputDriven = movement->inputDriven;
+                    status.stepDistance = heroStepDistance(level_, after_, playerIndex);
                 }
             } else if (isEnemy(i)) {
                 const std::size_t enemyIndex = enemyIndexForEntity(i);
@@ -4022,16 +4037,18 @@ private:
             }
 
             if (status.intent) {
-                status.target = movementDestination(cellOf(i), *status.intent);
+                status.target = movementDestination(
+                    cellOf(i), *status.intent, status.stepDistance);
                 if (isPlayer(i) && status.inputDriven) {
                     const std::size_t playerIndex =
                         playerIndexForEntity(i);
-                    const auto boarding = lilyPadBoardTarget(playerIndex, *status.intent);
+                    const auto boarding = lilyPadBoardTarget(
+                        playerIndex, *status.intent, status.stepDistance);
                     if (boarding) {
                         status.target = boarding;
                     } else if (after_.players[playerIndex].abilities(level_.character()).has(CharacterAbility::Swap)) {
                         status.witchSwapTarget = visibleMovableForWitch(
-                            playerIndex, *status.intent);
+                            playerIndex, *status.intent, status.stepDistance);
                     }
                     if (status.witchSwapTarget) {
                         const ChainEntity swap = *status.witchSwapTarget;
@@ -4044,7 +4061,8 @@ private:
                                 level_,
                                 after_,
                                 playerIndex,
-                                *status.intent)
+                                *status.intent,
+                                status.stepDistance)
                                 .value_or(*status.target);
                     }
                 }
@@ -5938,7 +5956,8 @@ private:
         std::size_t entityIndex,
         MoveDirection direction,
         GridPosition3 target,
-        const FallResult* simultaneousLanding = nullptr)
+        const FallResult* simultaneousLanding = nullptr,
+        int stepDistance = 1)
     {
         const std::size_t playerIndex = playerIndexForEntity(entityIndex);
         const GridPosition3 from = playerCell(after_, playerIndex);
@@ -5948,7 +5967,8 @@ private:
         const bool portalMomentum = portalCarriesMomentum(
             playerCell(after_, playerIndex),
             direction,
-            playerSliding(after_, playerIndex));
+            playerSliding(after_, playerIndex),
+            stepDistance);
         const MoveDirection outgoing =
             outgoingDirection(playerCell(after_, playerIndex), direction);
         recordPortalTransit(
@@ -5974,7 +5994,8 @@ private:
             (!fell && !playerDead(after_, playerIndex) &&
              (portalMomentum || isIceFloor(level_, after_, fall.cell)) &&
              cellAllowsEntity(
-                 level_, after_, movementDestination(fall.cell, direction)))
+                 level_, after_, movementDestination(fall.cell, direction,
+                     heroStepDistance(level_, after_, playerIndex))))
             ? std::optional<MoveDirection>(direction)
             : std::nullopt;
         if (!fell && !playerDead(after_, playerIndex)) {
@@ -6029,7 +6050,8 @@ private:
             }
         }
 
-        applyPlayerMove(entityIndex, direction, target, resolvedFall);
+        applyPlayerMove(entityIndex, direction, target, resolvedFall,
+            status_[entityIndex].stepDistance);
         if (!pulled) {
             return;
         }

@@ -827,7 +827,7 @@ GameplaySession::Action undoActionFromJson(
         const std::string motionContext = presentationContext +
             ".motions[" + std::to_string(i) + "]";
         rejectUnknownProperties(encoded, {
-            "target", "from", "to", "startSeconds", "durationSeconds", "arcHeight",
+            "target", "from", "to", "startSeconds", "durationSeconds", "arcHeight", "teleport",
         }, motionContext);
         ActionMotionTrack motion {
             .target = entityTargetFromJson(
@@ -849,6 +849,9 @@ GameplaySession::Action undoActionFromJson(
             if (motion.arcHeight < 0.0f) {
                 fail(motionContext, "motion arc height must be non-negative");
             }
+        }
+        if (encoded.contains("teleport")) {
+            motion.teleport = boolProperty(encoded, "teleport", motionContext);
         }
         if (motion.startSeconds < 0.0f || motion.durationSeconds < 0.0f ||
             motion.startSeconds + motion.durationSeconds >
@@ -977,7 +980,7 @@ OrderedJson undoActionToJson(const GameplaySession::Action& action)
     OrderedJson& motions = presentation["motions"] =
         arrayWithCapacity(action.presentation.motions.size());
     for (const ActionMotionTrack& motion : action.presentation.motions) {
-        OrderedJson item = objectWithCapacity(6);
+        OrderedJson item = objectWithCapacity(7);
         item["target"] = entityTargetToJson(motion.target);
         item["from"] = vec3ToJson(motion.from);
         item["to"] = vec3ToJson(motion.to);
@@ -985,6 +988,9 @@ OrderedJson undoActionToJson(const GameplaySession::Action& action)
         item["durationSeconds"] = motion.durationSeconds;
         if (motion.arcHeight != 0.0f) {
             item["arcHeight"] = motion.arcHeight;
+        }
+        if (motion.teleport) {
+            item["teleport"] = true;
         }
         motions.push_back(std::move(item));
     }

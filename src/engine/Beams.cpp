@@ -1,6 +1,7 @@
 #include "engine/Beams.hpp"
 
 #include <algorithm>
+#include <limits>
 #include <utility>
 
 namespace sokoban::rules {
@@ -205,6 +206,26 @@ bool beamLights(const BeamTrace& trace, GridPosition3 cell, BeamColor color)
     return std::ranges::any_of(trace.cells, [&](const BeamCell& lit) {
         return lit.color == color && lit.cell == cell;
     });
+}
+
+int heroStepDistance(
+    const Level& level, const GameState& state, std::size_t playerIndex)
+{
+    const auto& player = state.players[playerIndex];
+    int distance = player.abilities(level.character()).stepDistance;
+    if (player.dead || !std::ranges::any_of(state.movables, [](const auto& unit) {
+            return !unit.dead && !unit.fallen &&
+                beamColorForTile(unit.type) == BeamColor::Orange;
+        })) {
+        return distance;
+    }
+    for (const BeamCell& lit : traceBeams(level, state).cells) {
+        if (lit.color == BeamColor::Orange && lit.cell == player.cell) {
+            constexpr int maximum = std::numeric_limits<int>::max();
+            distance = distance > maximum / 2 ? maximum : distance * 2;
+        }
+    }
+    return distance;
 }
 
 bool cellIsBeamTerrain(

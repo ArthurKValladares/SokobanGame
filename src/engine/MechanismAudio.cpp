@@ -125,7 +125,7 @@ void ladderCues(std::vector<GameplaySoundCue>& cues, const Level& level,
 {
     for (const auto& motion : action.presentation.motions) {
         if (motion.target.kind != EntityKind::Player || motion.durationSeconds <= epsilon ||
-            motion.arcHeight > epsilon) continue;
+            motion.teleport || motion.arcHeight > epsilon) continue;
         const Vec3 delta = motion.to - motion.from;
         const float vertical = std::abs(delta.z);
         if (vertical < epsilon) continue;

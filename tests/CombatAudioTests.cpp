@@ -102,6 +102,39 @@ void testProtectedMeleeContactIsAnImpactInsteadOfDeath()
     }
 }
 
+void testTeleportContactSoundsUseOnlyTheEndpoints()
+{
+    TEST("teleportContactSoundsUseOnlyTheEndpoints");
+    const auto level = Level::loadFromLayers(
+        { { "...." }, { "C   " } }, "teleport combat audio");
+    for (const float contact : { 0.25f, 0.5f, 0.75f }) {
+        ActionPlan action;
+        action.durationSeconds = 1.0f;
+        action.before.players = { { .id = 10, .cell = { 0, 0, 1 } } };
+        action.after = action.before;
+        action.after.players[0].cell = { 2, 0, 1 };
+        action.after.players[0].dead = true;
+        action.presentation.motions = { {
+            .target = { EntityKind::Player, 10 },
+            .from = { 0, 0, 1 },
+            .to = { 2, 0, 1 },
+            .durationSeconds = 1.0f,
+            .teleport = true,
+        } };
+        action.presentation.animations = { {
+            .target = { EntityKind::Player, 10 },
+            .segments = { { .use = AnimationUse::PlayerDeath,
+                .startSeconds = contact, .durationSeconds = 0.1f } },
+        } };
+        std::vector<GameplaySoundCue> cues;
+        appendCombatSoundCues(cues, level, action);
+        CHECK(count(cues, GameplaySound::HeroDeath) == 1);
+        if (const auto* death = find(cues, GameplaySound::HeroDeath)) {
+            CHECK(death->source.position == Vec3({ contact < 0.5f ? 0.0f : 2.0f, 0, 1 }));
+        }
+    }
+}
+
 void testVoidFallsStartAtTheLedgeAndWaterHasNoDuplicateDeath()
 {
     TEST("voidFallsStartAtTheLedgeAndWaterHasNoDuplicateDeath");
@@ -427,6 +460,7 @@ int main()
 {
     testMeleeContactAndDeathFollowTheProductionCatalog();
     testProtectedMeleeContactIsAnImpactInsteadOfDeath();
+    testTeleportContactSoundsUseOnlyTheEndpoints();
     testVoidFallsStartAtTheLedgeAndWaterHasNoDuplicateDeath();
     testTurretVictimsUseTheirExactShotLegBoundary();
     testProtectedTurretContactsCoalesceWithoutAnIdleHum();

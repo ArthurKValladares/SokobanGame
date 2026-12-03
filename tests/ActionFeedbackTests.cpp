@@ -5,9 +5,11 @@
 #include "engine/ActionFeedbackEffects.hpp"
 #include "engine/AnimationCatalog.hpp"
 #include "engine/AssetManifest.hpp"
+#include "engine/BeamConfig.hpp"
 #include "engine/Footfalls.hpp"
 #include "engine/FrameArena.hpp"
 #include "engine/GameplayLoop.hpp"
+#include "engine/PhysicalAudio.hpp"
 #include "engine/PresentationSettings.hpp"
 #include "engine/RenderFrameBuilder.hpp"
 #include "engine/render/AnimationConfig.hpp"
@@ -636,6 +638,27 @@ void testBlockedHeroShovesAtWhatStopsIt()
     CHECK(rewound.animation() == AnimationUse::PlayerIdle);
 }
 
+void testLongStepBumpsAtItsDestination()
+{
+    TEST("longStepBumpsAtItsDestination");
+    std::vector<std::vector<std::string>> layers {
+        { ".....", "....." }, { "     ", "C #  " },
+    };
+    layers[1][0][0] = tileTypeToChar(TileType::BeamEmitterOrangeSouth);
+    Board board(Level::loadFromDefinition(
+        { .layers = layers }, "long step bump"));
+    const auto feedback = board.update(pressRight, frameSeconds);
+    CHECK(count(feedback, GameplayFeedback::Bump) == 1);
+    CHECK(board.animation() == AnimationUse::PlayerPush);
+    CHECK(!board.session.moving());
+    const auto bump = std::ranges::find(feedback, GameplayFeedback::Bump,
+        &GameplayFeedbackCue::kind);
+    if (bump != feedback.end()) {
+        checkNear(bump->position.x, 2.0f, "long step bump x");
+        checkNear(bump->position.y, 1.5f, "long step bump y");
+    }
+}
+
 void testShoveIsDrawnOnTheHeroAlone()
 {
     TEST("shoveIsDrawnOnTheHeroAlone");
@@ -961,10 +984,108 @@ void testDustUsesTheSpritesAManifestDeclares()
     CHECK(!used.empty() && used.front() == partial.textureIdByName("DustPuff03"));
 }
 
+void testTeleportRaisesAShortElectricPoof(const AssetManifest& manifest)
+{
+    TEST("teleportRaisesAShortElectricPoof");
+    const ActionFeedbackEffects effects(manifest);
+    const Vec3 at { 4.5f, 2.5f, 1.0f };
+    const Vec3 orange = config::beamLightColor(BeamColor::Orange);
+    ParticleSystem particles(7U);
+    effects.emit(particles, {
+        .kind = GameplayFeedback::Teleport, .position = at, .color = orange });
+    RenderFrameData early;
+    particles.appendRenderData(early);
+    CHECK(particles.activeRibbonCount() > 1);
+    CHECK(particles.activeParticleCount() > 1);
+    bool hasPoof = false;
+    bool hasSpark = false;
+    bool hasElectricBranch = false;
+    for (const auto& particle : early.particles) {
+        CHECK(!particle.texture.isNone());
+        CHECK(!particle.drawOnTop);
+        CHECK(particle.position.z > at.z);
+        CHECK(std::abs(particle.position.x - at.x) < 0.7f);
+        CHECK(std::abs(particle.position.y - at.y) < 0.7f);
+        CHECK(particle.color.x == orange.x);
+        CHECK(particle.color.y == orange.y);
+        CHECK(particle.color.z == orange.z);
+        CHECK(particle.emissiveStrength > 1.0f);
+        hasElectricBranch |= particle.billboardAlignmentUsesY;
+        hasPoof |= particle.color.w < 0.7f && particle.size.x >= 0.35f;
+        hasSpark |= !particle.billboardAlignmentUsesY &&
+            length(particle.billboardAlignment) > 0.5f;
+    }
+    CHECK(hasPoof && hasSpark && hasElectricBranch);
+
+    particles.update(0.05f);
+    RenderFrameData fading;
+    particles.appendRenderData(fading);
+    CHECK(!fading.particles.empty());
+    CHECK(!early.particles.empty() &&
+        fading.particles.front().color.w < early.particles.front().color.w);
+    particles.update(config::actionFeedbackTeleportSeconds + 0.1f);
+    CHECK(particles.activeParticleCount() == 0);
+    CHECK(particles.activeRibbonCount() == 0);
+
+    // The cue carries the color; this is the same effect in another light.
+    const Vec3 blue { 0.10f, 0.40f, 1.0f };
+    effects.emit(particles, {
+        .kind = GameplayFeedback::Teleport, .position = at, .color = blue });
+    RenderFrameData recolored;
+    particles.appendRenderData(recolored);
+    CHECK(!recolored.particles.empty());
+    for (const auto& particle : recolored.particles) {
+        CHECK(particle.color.x == blue.x && particle.color.y == blue.y &&
+            particle.color.z == blue.z);
+    }
+
+    // Missing sprites do not create untextured quads in older manifests.
+    ParticleSystem missing(7U);
+    ActionFeedbackEffects().emit(missing, {
+        .kind = GameplayFeedback::Teleport, .position = at, .color = orange });
+    CHECK(missing.activeParticleCount() == 0);
+    CHECK(missing.activeRibbonCount() == 0);
+}
+
+void testTeleportDoesNotImitateAPhysicalLanding()
+{
+    TEST("teleportDoesNotImitateAPhysicalLanding");
+    const Level level = makeLevel({ { "...." }, { "C   " }, { "    " }, { "    " } });
+    ActionPlan action;
+    action.before = rules::initialState(level);
+    action.after = action.before;
+    const EntityTarget hero { EntityKind::Player, action.before.players[0].id };
+    action.presentation.motions.push_back({
+        .target = hero,
+        .from = { 0, 0, 3 }, .to = { 2, 0, 1 },
+        .durationSeconds = 0.2f,
+        .teleport = true,
+    });
+    CHECK(physicalFeedbackCues(level, action).empty());
+
+    // A real descent is still a physical landing after the teleport.
+    action.presentation.motions.push_back({
+        .target = hero,
+        .from = { 2, 0, 3 }, .to = { 2, 0, 1 },
+        .startSeconds = 0.2f,
+        .durationSeconds = 0.1f,
+    });
+    const auto landed = physicalFeedbackCues(level, action);
+    CHECK(landed.size() == 1);
+    if (landed.size() == 1) {
+        CHECK(landed[0].kind == GameplayFeedback::Landing);
+        CHECK(landed[0].position == (Vec3 { 2.5f, 0.5f, 1.0f }));
+        checkNear(landed[0].triggerSeconds, 0.3f, "teleport fall landing time");
+    }
+    action.reversed = true;
+    CHECK(physicalFeedbackCues(level, action).empty());
+}
+
 } // namespace
 
 int main()
 {
+    testLongStepBumpsAtItsDestination();
     testPushedStoneRaisesDustWhereItSetsOff();
     testStoneAndHeroLandWithDustFromADrop();
     testStoneSinkingInWaterRaisesNoLandingDust();
@@ -982,6 +1103,9 @@ int main()
     testAWalkingHeroRaisesDustWhereItsFeetAreDrawn(shipped);
     testFeetInTheAirOrWalkedBackwardRaiseNoDust(shipped);
     testDustUsesTheSpritesAManifestDeclares();
+    testTeleportRaisesAShortElectricPoof(
+        AssetManifest::loadFromFile(testAssetRoot() / "manifest.json"));
+    testTeleportDoesNotImitateAPhysicalLanding();
 
     if (failures == 0) {
         std::cout << "ActionFeedbackTests: " << checks << " checks passed\n";

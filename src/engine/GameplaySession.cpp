@@ -1397,14 +1397,15 @@ GameplaySession::StartOutcome GameplaySession::tryStartPlayerStep(
 {
     if (!level.lecterns().empty()) {
         const GameState& current = planningState();
-        const GridPosition offset = rules::directionOffset(input);
         for (std::size_t i = 0; i < current.players.size(); ++i) {
             const auto& player = current.players[i];
             if (player.dead || rules::playerControllerId(current, i) != controller ||
                 rules::isUnitLocked(level, current, player.cell)) continue;
-            const GridPosition3 destination {
-                player.cell.x + offset.x, player.cell.y + offset.y, player.cell.z,
-            };
+            const auto portal = level.portalCrossing(
+                player.cell, rules::directionOffset(input));
+            const GridPosition3 destination = portal ? portal->exit
+                : rules::movementTarget(player.cell, input,
+                      rules::heroStepDistance(level, current, i));
             if (level.lecternAt(destination)) {
                 // Buffered bumps wait until every animation has committed,
                 // so the reading box opens over a settled world.
@@ -1549,10 +1550,22 @@ GameplaySession::StartOutcome GameplaySession::planPlayerStep(
     if (readingLectern_) {
         const auto& destination = scheduler_.projectedStateView();
         const auto hero = std::ranges::find(destination.players, readingHero_, &GameState::Player::id);
-        if (hero == destination.players.end() || hero->dead ||
-            hero->cell.z != readingLectern_->z ||
-            std::abs(hero->cell.x - readingLectern_->x) +
-                std::abs(hero->cell.y - readingLectern_->y) != 1) {
+        const auto canReachLectern = [&] {
+            if (hero == destination.players.end() || hero->dead) return false;
+            const auto index = static_cast<std::size_t>(hero - destination.players.begin());
+            const int distance = rules::heroStepDistance(level, destination, index);
+            return std::ranges::any_of(
+                std::array { MoveDirection::Up, MoveDirection::Right,
+                    MoveDirection::Down, MoveDirection::Left },
+                [&](MoveDirection direction) {
+                    const auto portal = level.portalCrossing(
+                        hero->cell, rules::directionOffset(direction));
+                    const auto target = portal ? portal->exit
+                        : rules::movementTarget(hero->cell, direction, distance);
+                    return target == *readingLectern_;
+                });
+        };
+        if (!canReachLectern()) {
             // Close as the admitted move starts, without suppressing held
             // movement. A blocked move or a distant mirror copy cannot close it.
             readingLectern_.reset();

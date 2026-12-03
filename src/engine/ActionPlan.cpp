@@ -66,13 +66,17 @@ std::optional<MoveDirection> movementDirection(
     const GameState& after,
     MoveDirection playerInput)
 {
-    for (const GameState::Player& player : before.players) {
+    for (std::size_t playerIndex = 0; playerIndex < before.players.size(); ++playerIndex) {
+        const GameState::Player& player = before.players[playerIndex];
         const auto abilities = player.abilities(level.character());
         if (abilities.pushPower == 0) {
             continue;
         }
-        const GridPosition3 pushCell =
-            rules::movementTarget(player.cell, playerInput);
+        const auto portal = level.portalCrossing(
+            player.cell, rules::directionOffset(playerInput));
+        const GridPosition3 pushCell = portal ? portal->exit
+            : rules::movementTarget(player.cell, playerInput,
+                  rules::heroStepDistance(level, before, playerIndex));
         const std::size_t count =
             std::min(before.movables.size(), after.movables.size());
         for (std::size_t i = 0; i < count; ++i) {

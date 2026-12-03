@@ -458,6 +458,7 @@ void testActiveScreenCheckpointRoundTrip()
                     .to = { 2.0f, 0.0f, 1.0f },
                     .durationSeconds = 0.15f,
                     .arcHeight = 0.18f,
+                    .teleport = true,
                 },
                 {
                     .target = {
@@ -587,6 +588,28 @@ void testActiveScreenCheckpointRoundTrip()
     CHECK_MESSAGE(!current["progress"]["activeScreen"]["session"]["undoStack"][0]
             ["presentation"]["motions"][1].contains("arcHeight"),
         "straight motion omits the optional arc height");
+    CHECK_MESSAGE(current["progress"]["activeScreen"]["session"]["undoStack"][0]
+            ["presentation"]["motions"][0]["teleport"].get<bool>(),
+        "undo persists instantaneous motion instead of restoring a walk");
+    CHECK_MESSAGE(!current["progress"]["activeScreen"]["session"]["undoStack"][0]
+            ["presentation"]["motions"][1].contains("teleport"),
+        "ordinary motion omits the optional teleport flag");
+    nlohmann::json oldMotion = current;
+    oldMotion["progress"]["activeScreen"]["session"]["undoStack"][0]
+        ["presentation"]["motions"][0].erase("teleport");
+    auto expectedOldMotion = profile;
+    expectedOldMotion.activeScreen->session.undoStack[0].presentation.motions[0].teleport = false;
+    CHECK_MESSAGE(sokoban::decodePlayerProfile(oldMotion.dump()).profile == expectedOldMotion,
+        "existing checkpoints without teleport flags retain continuous motion");
+    for (const nlohmann::json& invalidTeleport : {
+             nlohmann::json(1), nlohmann::json("true"), nlohmann::json(nullptr) }) {
+        nlohmann::json invalid = current;
+        invalid["progress"]["activeScreen"]["session"]["undoStack"][0]
+            ["presentation"]["motions"][0]["teleport"] = invalidTeleport;
+        checkThrows([&] {
+            (void)sokoban::decodePlayerProfile(invalid.dump());
+        }, "checkpoint rejects non-boolean teleport flag");
+    }
     nlohmann::json oldArcs = current;
     oldArcs["progress"]["activeScreen"]["session"]["undoStack"][0]
         ["presentation"]["motions"][0].erase("arcHeight");

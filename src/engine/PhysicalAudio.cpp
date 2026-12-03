@@ -82,7 +82,7 @@ std::vector<WaterContact> waterEntryContacts(
             // This is also the ripple's contact: grid motion crosses the
             // horizontal distance before descending through the water surface.
             for (const ActionMotionTrack& track : action.presentation.motions) {
-                if (track.target != target ||
+                if (track.teleport || track.target != target ||
                     track.startSeconds + epsilon < legStart ||
                     track.startSeconds > legEnd + epsilon ||
                     track.startSeconds + track.durationSeconds >
@@ -181,7 +181,7 @@ std::vector<WaterContact> waterSkipContacts(
     std::vector<WaterContact> contacts;
     if (action.reversed) return contacts;
     for (const auto& track : action.presentation.motions) {
-        if (track.arcHeight <= 0.0f ||
+        if (track.teleport || track.arcHeight <= 0.0f ||
             track.target.kind != EntityKind::Movable ||
             track.durationSeconds <= 0.0f)
             continue;
@@ -254,7 +254,7 @@ std::vector<GameplayFeedbackCue> physicalFeedbackCues(
     };
     for (std::size_t index = 0; index < motions.size(); ++index) {
         const ActionMotionTrack& track = motions[index];
-        if (track.durationSeconds <= epsilon ||
+        if (track.teleport || track.durationSeconds <= epsilon ||
             (track.target.kind != EntityKind::Player &&
              track.target.kind != EntityKind::Movable &&
              track.target.kind != EntityKind::Enemy)) {

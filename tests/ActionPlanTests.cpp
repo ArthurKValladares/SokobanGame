@@ -71,6 +71,31 @@ void testPlayerStepPlansAPush()
     CHECK(planned->action.playerMoveCountAfter == 0);
 }
 
+void testLongStepPushUsesOnlyItsEndpoints()
+{
+    TEST("longStepPushUsesOnlyItsEndpoints");
+    std::vector<std::vector<std::string>> layers {
+        { ".....", "....." }, { "     ", "CRR  " },
+    };
+    layers[1][0][0] = tileTypeToChar(TileType::BeamEmitterOrangeSouth);
+    const Level level = makeLevel(layers);
+    const GameState before = rules::initialState(level);
+    const auto planned = plans::planPlayerStep(
+        level, before, MoveDirection::Right, {}, 0.25f);
+    CHECK(planned.has_value());
+    if (!planned) return;
+    CHECK(planned->action.playerPushing);
+    CHECK(planned->action.after.players[0].cell == cell(2, 1, 1));
+    CHECK(rules::movableAt(planned->action.after, cell(1, 1, 1)) != nullptr);
+    CHECK(rules::movableAt(planned->action.after, cell(3, 1, 1)) != nullptr);
+    CHECK(planned->legs.size() == 1);
+    CHECK(planned->action.durationSeconds == 0.25f);
+    const auto claims = plans::reservationsFor(*planned);
+    CHECK(std::ranges::none_of(claims.cells, [&](const Reservation& claim) {
+        return claim.cell == cell(1, 1, 1);
+    }));
+}
+
 void testRockPushPlansAndReservesTheWholeStack()
 {
     TEST("rockPushPlansAndReservesTheWholeStack");
@@ -1243,6 +1268,7 @@ void testCoastingPadWithoutRockUsesSlowerClockAndStopsInWater()
 
 int main()
 {
+    testLongStepPushUsesOnlyItsEndpoints();
     testLinkedRockCannotPushPadThroughCurrentDuringSkip();
     testRoundRockBoardsPadWithoutOverridingItsCurrent();
     testPushedPadStopsAtStreamBeforeCurrentRide();

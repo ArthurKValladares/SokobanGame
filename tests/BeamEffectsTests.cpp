@@ -538,6 +538,47 @@ void testABeamLightsWhatStandsNearIt()
     CHECK(appendEffectLights(frame, EffectLightSetup { .limit = 0, .beamIntensity = 1.0f }) == 0);
 }
 
+void testOrangeUsesTheSameEffectsInItsOwnColor()
+{
+    TEST("orangeUsesTheSameEffectsInItsOwnColor");
+    Layers layers { { "......" }, { "  C R " } };
+    place(layers, cell(0, 0), emitter(east));
+    const Level green = makeLevel(layers);
+    place(layers, cell(0, 0), beamEmitterTile(BeamColor::Orange, east));
+    const Level orange = makeLevel(layers);
+    BeamEffectSystem greenEffects;
+    BeamEffectSystem orangeEffects;
+    greenEffects.update(green, rules::initialState(green), 0.25f);
+    orangeEffects.update(orange, rules::initialState(orange), 0.25f);
+    CHECK(orangeEffects.runs().size() == greenEffects.runs().size());
+    CHECK(orangeEffects.touches().size() == greenEffects.touches().size());
+    CHECK(!orangeEffects.runs().empty());
+    for (const auto& run : orangeEffects.runs()) CHECK(run.color == BeamColor::Orange);
+    for (const auto& touch : orangeEffects.touches()) CHECK(touch.color == BeamColor::Orange);
+
+    RenderFrameData greenFrame = frameFor(green);
+    RenderFrameData orangeFrame = frameFor(orange);
+    greenEffects.appendRenderData(greenFrame, textures);
+    orangeEffects.appendRenderData(orangeFrame, textures);
+    CHECK(orangeFrame.particles.size() == greenFrame.particles.size());
+    const std::size_t count = std::min(greenFrame.particles.size(), orangeFrame.particles.size());
+    for (std::size_t index = 0; index < count; ++index) {
+        const auto& before = greenFrame.particles[index];
+        const auto& after = orangeFrame.particles[index];
+        CHECK(nearPoint(after.position, before.position));
+        CHECK(after.size == before.size);
+        CHECK(after.texture == before.texture);
+        CHECK(near(after.color.w, before.color.w));
+        CHECK(after.color.x > after.color.y && after.color.y > after.color.z);
+    }
+    CHECK(appendEffectLights(orangeFrame,
+        EffectLightSetup { .limit = 8, .beamIntensity = 1.0f, .beamRange = 2.0f }) > 0);
+    for (std::size_t index = 0; index < orangeFrame.lighting.pointLightCount; ++index) {
+        const Vec3 color = orangeFrame.lighting.pointLights[index].color;
+        CHECK(color.x > color.y && color.y > color.z);
+    }
+}
+
 } // namespace
 
 int main()
@@ -550,6 +591,7 @@ int main()
     testTheClockAloneMovesTheSparks();
     testWhatRunsDownABeamSaysWhichWayItGoes();
     testABeamLightsWhatStandsNearIt();
+    testOrangeUsesTheSameEffectsInItsOwnColor();
 
     if (failures != 0) {
         std::cerr << failures << " of " << checks << " checks failed\n";

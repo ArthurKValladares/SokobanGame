@@ -7,6 +7,7 @@
 #include "engine/AnimationCatalog.hpp"
 #include "engine/AnimationPreviewScene.hpp"
 #include "engine/AssetManifest.hpp"
+#include "engine/BeamConfig.hpp"
 #include "engine/ElevatorVisuals.hpp"
 #include "engine/MinecartGateVisuals.hpp"
 #include "engine/GameplayPresentation.hpp"
@@ -1530,25 +1531,34 @@ void testShovedHeroWalksWhileItsPusherPushes()
 {
     TEST("a hero shoved by another hero walks while the pusher plays the push");
     // The Knight has push power of its own, but this push is the Paladin's.
-    const auto level = Level::loadFromDefinition({
-        .layers = { { "....." }, { "QK   " } },
-    }, "shoved Knight presentation");
-    GameplaySession session;
-    session.reset(level);
-    session.queueMove(MoveDirection::Right);
-    CHECK(session.tryStartNextAction(level, {}));
-    auto action = session.activeAction();
-    CHECK(action.playerPushing);
-    CHECK((action.after.players[1].cell == GridPosition3 { 2, 0, 1 }));
-    const auto animations = testAnimationCatalog();
-    GameplayPresentation presentation;
-    presentation.setAnimationCatalog(&animations);
-    presentation.resetEntities(action.before);
-    action.presentation = presentation.buildActionPresentation(action, &level);
-    presentation.beginAction(action, action.before);
-    presentation.seekAction(action, 0.05f);
-    CHECK(presentation.players()[0].animationUse == AnimationUse::PlayerPush);
-    CHECK(presentation.players()[1].animationUse == AnimationUse::PlayerMove);
+    for (const int distance : { 1, 2 }) {
+        std::vector<std::vector<std::string>> layers {
+            { ".....", "....." }, { "     ", "Q    " },
+        };
+        layers[1][1][distance] = tileTypeToChar(TileType::Knight);
+        if (distance == 2) {
+            layers[1][0][0] = tileTypeToChar(TileType::BeamEmitterOrangeSouth);
+        }
+        const auto level = Level::loadFromDefinition(
+            { .layers = layers }, "shoved Knight presentation");
+        GameplaySession session;
+        session.reset(level);
+        session.queueMove(MoveDirection::Right);
+        CHECK(session.tryStartNextAction(level, {}));
+        auto action = session.activeAction();
+        CHECK(action.playerPushing);
+        CHECK((action.after.players[1].cell == GridPosition3 { distance + 1, 1, 1 }));
+        const auto animations = testAnimationCatalog();
+        GameplayPresentation presentation;
+        presentation.setAnimationCatalog(&animations);
+        presentation.resetEntities(action.before);
+        action.presentation = presentation.buildActionPresentation(action, &level);
+        presentation.beginAction(action, action.before);
+        presentation.seekAction(action, 0.05f);
+        CHECK(presentation.players()[0].animationUse ==
+            (distance == 2 ? AnimationUse::PlayerIdle : AnimationUse::PlayerPush));
+        CHECK(presentation.players()[1].animationUse == AnimationUse::PlayerMove);
+    }
 }
 
 void testBardFrameBuildsAnimatedMusicalAura()
@@ -7000,6 +7010,216 @@ void testEnemyFacingAttackAndAnimationInstances()
     CHECK(near(presentation.players()[0].motion.renderPosition.x, 0.0f));
 }
 
+void testOrangeLongStepsTeleportAndReverseAtTheirEndpoints()
+{
+    TEST("orangeLongStepsTeleportAndReverseAtTheirEndpoints");
+    std::vector<std::vector<std::string>> layers {
+        { ".......", ".......", "......." },
+        { "       ", "       ", " C#    " },
+    };
+    layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterOrangeSouth);
+    const Level level = Level::loadFromDefinition({ .layers = layers }, "orange teleport");
+    const GameState before = rules::initialState(level);
+    GameplaySession::Action action {
+        .before = before,
+        .after = rules::step(level, before, MoveDirection::Right),
+        .durationSeconds = 1.0f,
+        .facingDirection = MoveDirection::Right,
+    };
+    GameplayPresentation presentation;
+    presentation.resetEntities(before);
+    action.presentation = presentation.buildActionPresentation(action, &level);
+    CHECK(action.presentation.motions.size() == 1);
+    if (!action.presentation.motions.empty()) CHECK(action.presentation.motions[0].teleport);
+    presentation.beginAction(action, before);
+    for (const float time : { 0.0f, 0.1f, 0.49f, 0.5f, 0.75f, 1.0f }) {
+        presentation.seekAction(action, time);
+        const auto& hero = presentation.players()[0];
+        CHECK(near(hero.motion.renderPosition.x, time < 0.5f ? 1.0f : 3.0f));
+        CHECK(near(hero.motion.renderPosition.y, 2.0f));
+        CHECK(!hero.motion.moving);
+        CHECK(hero.animationUse == AnimationUse::PlayerIdle);
+    }
+    const auto cues = presentation.buildActionFeedbackCues(level, action);
+    CHECK(cues.size() == 2);
+    bool departure = false;
+    bool arrival = false;
+    for (const auto& cue : cues) {
+        CHECK(cue.kind == GameplayFeedback::Teleport);
+        CHECK(near(cue.triggerSeconds, 0.5f));
+        CHECK(cue.color == config::beamLightColor(BeamColor::Orange));
+        CHECK(near(cue.position.y, 2.5f));
+        departure |= near(cue.position.x, 1.5f);
+        arrival |= near(cue.position.x, 3.5f);
+    }
+    CHECK(departure && arrival);
+    action.reversed = true;
+    presentation.beginAction(action, action.after);
+    presentation.seekAction(action, 0.25f);
+    CHECK(near(presentation.players()[0].motion.renderPosition.x, 3.0f));
+    presentation.seekAction(action, 0.75f);
+    CHECK(near(presentation.players()[0].motion.renderPosition.x, 1.0f));
+    CHECK(!presentation.players()[0].motion.moving);
+    CHECK(presentation.buildActionFeedbackCues(level, action).empty());
+}
+
+void testTeleportingHeroStillPushesTheDestinationRockPhysically()
+{
+    TEST("teleportingHeroStillPushesTheDestinationRockPhysically");
+    std::vector<std::vector<std::string>> layers {
+        { ".....", "....." }, { "     ", "C R  " },
+    };
+    layers[1][0][0] = tileTypeToChar(TileType::BeamEmitterOrangeSouth);
+    const Level level = Level::loadFromDefinition({ .layers = layers }, "teleport push");
+    const GameState before = rules::initialState(level);
+    GameplaySession::Action action {
+        .before = before,
+        .after = rules::step(level, before, MoveDirection::Right),
+        .durationSeconds = 1.0f,
+        .playerPushing = true,
+        .facingDirection = MoveDirection::Right,
+    };
+    GameplayPresentation presentation;
+    presentation.resetEntities(before);
+    action.presentation = presentation.buildActionPresentation(action, &level);
+    const auto rock = std::ranges::find(before.movables, TileType::Rock, &GameState::Movable::type);
+    CHECK(rock != before.movables.end());
+    if (rock == before.movables.end()) return;
+    const EntityTarget target { EntityKind::Movable, rock->id };
+    const auto rockTrack = std::ranges::find(action.presentation.motions, target, &ActionMotionTrack::target);
+    CHECK(rockTrack != action.presentation.motions.end());
+    if (rockTrack != action.presentation.motions.end()) CHECK(!rockTrack->teleport);
+    presentation.beginAction(action, before);
+    presentation.seekAction(action, 0.25f);
+    CHECK(near(presentation.players()[0].motion.renderPosition.x, 0.0f));
+    CHECK(presentation.players()[0].animationUse == AnimationUse::PlayerIdle);
+    const auto rockVisual = std::ranges::find(presentation.movables(), target,
+        &GameplayPresentation::EntityVisual::target);
+    CHECK(rockVisual != presentation.movables().end());
+    if (rockVisual != presentation.movables().end()) {
+        CHECK(near(rockVisual->renderPosition.x, 2.25f));
+        CHECK(rockVisual->moving);
+    }
+    presentation.seekAction(action, 0.75f);
+    CHECK(near(presentation.players()[0].motion.renderPosition.x, 2.0f));
+    CHECK(presentation.players()[0].animationUse == AnimationUse::PlayerIdle);
+}
+
+void testTeleportCarriesRidersWithoutInterpolatingThem()
+{
+    TEST("teleportCarriesRidersWithoutInterpolatingThem");
+    std::vector<std::vector<std::string>> layers {
+        { "......", "......" }, { "      ", " C    " }, { "      ", " R    " },
+    };
+    layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterOrangeSouth);
+    const Level level = Level::loadFromDefinition({ .layers = layers }, "teleport rider");
+    const GameState before = rules::initialState(level);
+    GameplaySession::Action action {
+        .before = before,
+        .after = rules::step(level, before, MoveDirection::Right),
+        .durationSeconds = 1.0f,
+        .facingDirection = MoveDirection::Right,
+    };
+    GameplayPresentation presentation;
+    presentation.resetEntities(before);
+    action.presentation = presentation.buildActionPresentation(action, &level);
+    const auto rock = std::ranges::find(before.movables, TileType::Rock, &GameState::Movable::type);
+    CHECK(rock != before.movables.end());
+    if (rock == before.movables.end()) return;
+    const EntityTarget target { EntityKind::Movable, rock->id };
+    const auto track = std::ranges::find(action.presentation.motions, target, &ActionMotionTrack::target);
+    CHECK(track != action.presentation.motions.end());
+    if (track != action.presentation.motions.end()) CHECK(track->teleport);
+    presentation.beginAction(action, before);
+    for (const float time : { 0.25f, 0.75f }) {
+        presentation.seekAction(action, time);
+        const auto rider = std::ranges::find(presentation.movables(), target,
+            &GameplayPresentation::EntityVisual::target);
+        CHECK(rider != presentation.movables().end());
+        if (rider != presentation.movables().end()) {
+            CHECK(near(rider->renderPosition.x, time < 0.5f ? 1.0f : 3.0f));
+            CHECK(near(rider->renderPosition.z, 2.0f));
+            CHECK(!rider->moving);
+        }
+    }
+}
+
+void testTeleportLegDoesNotReplaceFollowingOrdinaryWalking()
+{
+    TEST("teleportLegDoesNotReplaceFollowingOrdinaryWalking");
+    std::vector<std::vector<std::string>> layers {
+        { "......", "......" }, { "      ", " C    " },
+    };
+    layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterOrangeSouth);
+    const Level level = Level::loadFromDefinition({ .layers = layers }, "teleport chain");
+    const GameState before = rules::initialState(level);
+    const GameState first = rules::step(level, before, MoveDirection::Right);
+    const GameState second = rules::step(level, first, MoveDirection::Right);
+    GameplaySession::Action action {
+        .before = before, .after = second, .durationSeconds = 2.0f,
+        .facingDirection = MoveDirection::Right,
+    };
+    GameplayPresentation presentation;
+    presentation.resetEntities(before);
+    action.presentation = presentation.buildActionPresentation(action,
+        std::vector<GameState> { first, second }, &level);
+    CHECK(action.presentation.motions.size() == 2);
+    if (action.presentation.motions.size() == 2) {
+        CHECK(action.presentation.motions[0].teleport);
+        CHECK(!action.presentation.motions[1].teleport);
+    }
+    presentation.beginAction(action, before);
+    presentation.seekAction(action, 0.75f);
+    CHECK(near(presentation.players()[0].motion.renderPosition.x, 3.0f));
+    CHECK(!presentation.players()[0].motion.moving);
+    presentation.seekAction(action, 1.5f);
+    CHECK(near(presentation.players()[0].motion.renderPosition.x, 3.5f));
+    CHECK(presentation.players()[0].motion.moving);
+    CHECK(presentation.players()[0].animationUse == AnimationUse::PlayerMove);
+}
+
+void testOrangeTeleportReachesTheLedgeBeforeFallingVertically()
+{
+    TEST("orangeTeleportReachesTheLedgeBeforeFallingVertically");
+    std::vector<std::vector<std::string>> layers {
+        { "......", "......" },
+        { " .    ", " .    " },
+        { "      ", " C    " },
+    };
+    layers[2][0][1] = tileTypeToChar(TileType::BeamEmitterOrangeSouth);
+    const Level level = Level::loadFromDefinition({ .layers = layers }, "teleport drop");
+    const GameState before = rules::initialState(level);
+    GameplaySession::Action action {
+        .before = before,
+        .after = rules::step(level, before, MoveDirection::Right),
+        .durationSeconds = 1.0f,
+        .facingDirection = MoveDirection::Right,
+    };
+    CHECK((action.after.players[0].cell == GridPosition3 { 3, 1, 1 }));
+    GameplayPresentation presentation;
+    presentation.resetEntities(before);
+    action.presentation = presentation.buildActionPresentation(action, &level);
+    CHECK(action.presentation.motions.size() == 2);
+    if (action.presentation.motions.size() != 2) return;
+    const auto& jump = action.presentation.motions[0];
+    const auto& fall = action.presentation.motions[1];
+    CHECK(jump.teleport);
+    CHECK(near(jump.from.z, 2.0f) && near(jump.to.z, 2.0f));
+    CHECK(!fall.teleport);
+    CHECK(near(fall.from.x, 3.0f) && near(fall.to.x, 3.0f));
+    CHECK(near(fall.from.z, 2.0f) && near(fall.to.z, 1.0f));
+    presentation.beginAction(action, before);
+    presentation.seekAction(action, 0.1f);
+    CHECK(near(presentation.players()[0].motion.renderPosition.x, 1.0f));
+    presentation.seekAction(action, 0.3f);
+    CHECK(near(presentation.players()[0].motion.renderPosition.x, 3.0f));
+    CHECK(near(presentation.players()[0].motion.renderPosition.z, 2.0f));
+    presentation.seekAction(action, 0.75f);
+    CHECK(near(presentation.players()[0].motion.renderPosition.x, 3.0f));
+    CHECK(near(presentation.players()[0].motion.renderPosition.z, 1.5f));
+    CHECK(presentation.players()[0].animationUse == AnimationUse::PlayerIdle);
+}
+
 void testPortalPresentation()
 {
     TEST("portalPresentationJumpsBetweenTheMouthsAndReverses");
@@ -7773,6 +7993,11 @@ int main()
     testLecternFacingInGameplayEditorAndPreviews();
     testPortalPresentation();
     try {
+    testOrangeLongStepsTeleportAndReverseAtTheirEndpoints();
+    testTeleportingHeroStillPushesTheDestinationRockPhysically();
+    testTeleportCarriesRidersWithoutInterpolatingThem();
+    testTeleportLegDoesNotReplaceFollowingOrdinaryWalking();
+    testOrangeTeleportReachesTheLedgeBeforeFallingVertically();
     testResizePreviewShowsOnlyTheCellsChangedByResize();
     testAuthoredTileRotationsMatchEditorPreviewsAndGameplay();
     testAuthoredMinecartGateRotationTurnsPostsBoomAndPickBounds();

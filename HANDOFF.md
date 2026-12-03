@@ -12,7 +12,9 @@ Sokoban 3D is a C++20, SDL3, Vulkan 1.3 project. Runtime content is declared by
 
 Gameplay includes six puzzle hero types, pushable mirrors of two kinds and hero copies, linked movable
 objects, portals, buttons, persistent levers, rotators, lock plates, elevators, minecarts,
-lecterns, and beams of light from pushable emitters. Green is the one beam color so far. Gameplay and solution replay share the production action planner.
+lecterns, and beams of light from pushable emitters. Green allows terrain phasing;
+each orange beam doubles a hero's step distance. Gameplay and solution replay
+share the production action planner.
 Developer builds expose transactional level/asset/animation editors, live tuning,
 shader reload, profiling and source watching.
 

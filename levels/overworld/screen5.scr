@@ -1,7 +1,3 @@
-@crystal {"cell":[2,4,1],"skipping":false}
-@crystal {"cell":[3,4,1],"skipping":false}
-@crystal {"cell":[5,4,1],"skipping":false}
-@crystal {"cell":[3,6,1],"skipping":false}
 @groundsplat {"base":"GroundGrass","color":[0.25,0.75,0.3499999940395355],"detail":"GroundRock","mask":"GroundSplatMapOverworld5","name":"Ground"}
 @groundsplat {"base":"WallMoss","color":[0.8705882430076599,0.9647058844566345,0.8235294222831726],"detail":"WallSlateRock","mask":"GroundSplatMapOverworld5_1","name":"Ground 2"}
 @groundpaint {"cell":[8,1,1],"splat":"Ground 2"}
@@ -19,6 +15,10 @@
 @groundpaint {"cell":[8,5,1],"splat":"Ground 2"}
 @groundpaint {"cell":[6,6,1],"splat":"Ground 2"}
 @groundpaint {"cell":[8,6,1],"splat":"Ground 2"}
+@tilerotation {"cell":[2,4,1],"quarterTurns":1}
+@tilerotation {"cell":[3,4,1],"quarterTurns":1}
+@tilerotation {"cell":[5,4,1],"quarterTurns":1}
+@tilerotation {"cell":[3,6,1],"quarterTurns":1}
 @lectern {"cell":[4,3,1],"text":"You are not strong enough to push more than one rock at the same time."}
 @lectern {"cell":[0,5,1],"text":"Move with <!Move Up!>, <!Move Left!>, <!Move Down!>, <!Move Right!>"}
 @lectern {"cell":[2,5,1],"text":"You can move into a rock to push them."}

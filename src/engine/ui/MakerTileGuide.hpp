@@ -264,6 +264,12 @@ inline constexpr Entry levelSelector {
                  "Rotate to aim it. Mirrors turn the beam; rocks and other "
                  "machines stop it.",
                  "light ray beamcaster lantern phase ghost" };
+    case TileType::BeamEmitterOrangeNorth:
+        return { "A pushable caster of an orange beam. Each orange beam "
+                 "lighting a hero doubles that hero's step distance.",
+                 "Moves use only the origin and destination. Rotate to aim; "
+                 "mirrors turn the beam and machines stop it.",
+                 "light ray beamcaster lantern orange distance stride teleport" };
     case TileType::RailStraightNorthSouth:
         return { "A straight piece of minecart track.",
                  "Rotate to connect its ends to neighboring track.",

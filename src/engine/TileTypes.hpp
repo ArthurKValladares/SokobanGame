@@ -168,6 +168,10 @@ enum class TileType : uint8_t {
     PlainMirrorNorthEast,
     PlainMirrorSouthWest,
     PlainMirrorSouthEast,
+    BeamEmitterOrangeNorth,
+    BeamEmitterOrangeEast,
+    BeamEmitterOrangeSouth,
+    BeamEmitterOrangeWest,
     Count,
 };
 
@@ -176,52 +180,60 @@ enum class TileType : uint8_t {
 // stored by tile type, four per color in this order.
 enum class BeamColor : uint8_t {
     Green,
+    Orange,
 };
 
 [[nodiscard]] constexpr bool tileTypeIsBeamEmitter(TileType tile)
 {
-    return tile >= TileType::BeamEmitterGreenNorth &&
-        tile <= TileType::BeamEmitterGreenWest;
+    return (tile >= TileType::BeamEmitterGreenNorth &&
+               tile <= TileType::BeamEmitterGreenWest) ||
+        (tile >= TileType::BeamEmitterOrangeNorth &&
+            tile <= TileType::BeamEmitterOrangeWest);
 }
 
 [[nodiscard]] constexpr std::optional<BeamColor> beamColorForTile(TileType tile)
 {
-    return tileTypeIsBeamEmitter(tile)
-        ? std::optional<BeamColor>(BeamColor::Green) : std::nullopt;
+    if (tile >= TileType::BeamEmitterGreenNorth && tile <= TileType::BeamEmitterGreenWest)
+        return BeamColor::Green;
+    if (tile >= TileType::BeamEmitterOrangeNorth && tile <= TileType::BeamEmitterOrangeWest)
+        return BeamColor::Orange;
+    return std::nullopt;
 }
 
 // Clockwise turns from north: the direction an authored emitter casts in.
 [[nodiscard]] constexpr std::optional<uint32_t> beamEmitterOrientationQuarterTurns(
     TileType tile)
 {
-    return tileTypeIsBeamEmitter(tile)
-        ? std::optional<uint32_t>((static_cast<uint32_t>(tile) -
-              static_cast<uint32_t>(TileType::BeamEmitterGreenNorth)) % 4U)
-        : std::nullopt;
+    const auto color = beamColorForTile(tile);
+    if (!color) return std::nullopt;
+    const TileType north = *color == BeamColor::Orange
+        ? TileType::BeamEmitterOrangeNorth : TileType::BeamEmitterGreenNorth;
+    return static_cast<uint32_t>(tile) - static_cast<uint32_t>(north);
 }
 
 // The emitter of `color` casting `quarterTurns` clockwise turns from north.
 [[nodiscard]] constexpr TileType beamEmitterTile(BeamColor color, uint32_t quarterTurns)
 {
-    switch (color) {
-    case BeamColor::Green:
-        break;
-    }
+    const TileType north = color == BeamColor::Orange
+        ? TileType::BeamEmitterOrangeNorth : TileType::BeamEmitterGreenNorth;
     return static_cast<TileType>(
-        static_cast<uint32_t>(TileType::BeamEmitterGreenNorth) + quarterTurns % 4U);
+        static_cast<uint32_t>(north) + quarterTurns % 4U);
 }
 
 [[nodiscard]] constexpr std::string_view beamColorName(BeamColor color)
 {
     switch (color) {
     case BeamColor::Green: return "green";
+    case BeamColor::Orange: return "orange";
     }
     return "green";
 }
 
 [[nodiscard]] constexpr std::optional<BeamColor> beamColorFromName(std::string_view name)
 {
-    return name == "green" ? std::optional<BeamColor>(BeamColor::Green) : std::nullopt;
+    if (name == "green") return BeamColor::Green;
+    if (name == "orange") return BeamColor::Orange;
+    return std::nullopt;
 }
 
 // The two kinds of mirror share everything but what Activate does: only a
@@ -488,6 +500,10 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
     TileTypeDefinition { TileType::PlainMirrorNorthEast, '\x14', "Plain Mirror North-East", { 1.0f, 1.0f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::PlainMirrorSouthWest, '\x15', "Plain Mirror South-West", { 1.0f, 1.0f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::PlainMirrorSouthEast, '\x16', "Plain Mirror South-East", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::BeamEmitterOrangeNorth, '\x17', "Orange Beam Emitter North", { 1.0f, 0.42f, 0.08f, 1.0f } },
+    TileTypeDefinition { TileType::BeamEmitterOrangeEast, '\x18', "Orange Beam Emitter East", { 1.0f, 0.42f, 0.08f, 1.0f } },
+    TileTypeDefinition { TileType::BeamEmitterOrangeSouth, '\x19', "Orange Beam Emitter South", { 1.0f, 0.42f, 0.08f, 1.0f } },
+    TileTypeDefinition { TileType::BeamEmitterOrangeWest, '\x1a', "Orange Beam Emitter West", { 1.0f, 0.42f, 0.08f, 1.0f } },
 };
 
 [[nodiscard]] const std::array<TileTypeDefinition, tileTypeCount>& tileTypeDefinitions();

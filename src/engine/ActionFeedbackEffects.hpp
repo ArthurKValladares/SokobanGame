@@ -9,7 +9,7 @@ namespace sokoban {
 
 class AssetManifest;
 
-// Turns feedback cues into dust. Vulkan-free like the particle system it
+// Turns feedback cues into dust and electric teleport bursts. Vulkan-free like the particle system it
 // feeds: a cue says what happened and where, and this says what that looks
 // like. The puffs are ordinary particles, depth-tested and never on top, so
 // a wall or the stone that raised them hides them as it would hide anything.
@@ -39,7 +39,11 @@ private:
         float spawnRadius = 0.05f,
         float paled = 0.0f) const;
 
+    void teleport(ParticleSystem& particles, const GameplayFeedbackCue& cue) const;
+
     std::vector<RenderTexture> textures_;
+    RenderTexture glowTexture_ = noTexture;
+    RenderTexture sparkleTexture_ = noTexture;
 };
 
 } // namespace sokoban

@@ -1301,6 +1301,9 @@ void testOverworldMakerControls(const FontAtlas& font)
     CHECK(search("level selector").command == MakerCommand::None);
     CHECK(!search("lectern message").tile);
     CHECK(search("objective").tile == TileType::End);
+    CHECK(search("orange distance").tile == TileType::BeamEmitterOrangeNorth);
+    CHECK(makerTileGuide::forTile(TileType::BeamEmitterOrangeWest).description.find(
+        "doubles that hero's step distance") != std::string_view::npos);
 }
 
 void testMakerAreaToolControls(const FontAtlas& font)

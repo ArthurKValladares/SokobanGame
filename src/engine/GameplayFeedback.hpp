@@ -21,6 +21,8 @@ enum class GameplayFeedback : uint8_t {
     // one: it is found in the frame being drawn, by `FootfallTracker`, on the
     // frame the foot as drawn comes down.
     Footstep,
+    // A hero disappears or appears at the endpoint of a longer step.
+    Teleport,
 };
 
 // Transient, action-local timing, exactly as GameplaySoundCue: neither cues
@@ -45,6 +47,8 @@ struct GameplayFeedbackCue {
     float triggerSeconds = 0.0f;
     bool emitted = false;
     std::optional<EntityTarget> entity;
+    // Teleport effects inherit the light that supplied the longer step.
+    Vec3 color { 1.0f, 1.0f, 1.0f };
 
     bool operator==(const GameplayFeedbackCue&) const = default;
 };

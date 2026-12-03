@@ -1,6 +1,7 @@
 #include "engine/GameplayPresentation.hpp"
 
 #include "engine/ActionFeedbackConfig.hpp"
+#include "engine/BeamConfig.hpp"
 #include "engine/CombatAudio.hpp"
 #include "engine/HeroAudio.hpp"
 #include "engine/MechanismAudio.hpp"
@@ -44,7 +45,7 @@ std::optional<std::size_t> matchingIndex(
 // but the push is not its own.
 bool shovedByAnotherHero(
     const GameState& before, const GameState& after,
-    std::size_t index, std::size_t afterIndex)
+    std::size_t index, std::size_t afterIndex, const Level* level)
 {
     const GridPosition3 from = before.players[index].cell;
     const GridPosition3 to = after.players[afterIndex].cell;
@@ -53,10 +54,18 @@ bool shovedByAnotherHero(
     if (std::abs(stepX) + std::abs(stepY) != 1) {
         return false;
     }
-    const GridPosition3 behind { from.x - stepX, from.y - stepY, from.z };
+    const MoveDirection direction = stepX < 0 ? MoveDirection::Left
+        : stepX > 0 ? MoveDirection::Right
+        : stepY < 0 ? MoveDirection::Up : MoveDirection::Down;
     for (std::size_t other = 0; other < before.players.size(); ++other) {
         const GameState::Player& pusher = before.players[other];
-        if (pusher.dead || pusher.cell != behind ||
+        const auto portal = level
+            ? level->portalCrossing(pusher.cell, rules::directionOffset(direction))
+            : std::nullopt;
+        const int distance = level ? rules::heroStepDistance(*level, before, other) : 1;
+        const GridPosition3 pushTarget = portal ? portal->exit
+            : rules::movementTarget(pusher.cell, direction, distance);
+        if (pusher.dead || pushTarget != from ||
             rules::playerControllerId(before, other) ==
                 rules::playerControllerId(before, index)) {
             continue;
@@ -520,7 +529,7 @@ float robotSignedTravel(
     Vec2 heading { static_cast<float>(axis.x), static_cast<float>(axis.y) };
     std::vector<const ActionMotionTrack*> tracks;
     for (const auto& track : action.presentation.motions) {
-        if (track.target == target) tracks.push_back(&track);
+        if (track.target == target && !track.teleport) tracks.push_back(&track);
     }
     std::ranges::stable_sort(tracks, {}, [](const auto* track) { return track->startSeconds; });
     std::optional<Vec3> previousEnd;
@@ -826,7 +835,7 @@ void GameplayPresentation::scheduleRockScratches(
     };
     for (const ActionMotionTrack& track : action.presentation.motions) {
         if (track.target.kind != EntityKind::Movable ||
-            track.durationSeconds <= epsilon) {
+            track.teleport || track.durationSeconds <= epsilon) {
             continue;
         }
         const GameState::Movable* rock = nullptr;
@@ -1020,7 +1029,10 @@ std::vector<GameplayFeedbackCue> GameplayPresentation::startDueStepBumps(
         // there is something to raise it from as well: one that leans out
         // past the end of the board meets air, and only leans.
         const GridPosition3 cell = state.players[index].cell;
-        const GridPosition3 ahead { cell.x + offset.x, cell.y + offset.y, cell.z };
+        const auto portal = level.portalCrossing(cell, offset);
+        const GridPosition3 ahead = portal ? portal->exit
+            : rules::movementTarget(cell, report.direction,
+                  rules::heroStepDistance(level, state, index));
         const auto support = level.supportingTileAt(cell);
         const bool met = level.inBounds(ahead) &&
             (!rules::cellAllowsEntity(level, state, ahead) ||
@@ -1043,8 +1055,8 @@ std::vector<GameplayFeedbackCue> GameplayPresentation::startDueStepBumps(
             const Vec3 at = players_[index].motion.renderPosition;
             cues.push_back({
                 .kind = GameplayFeedback::Bump,
-                .position = { at.x + 0.5f + heading.x * 0.5f,
-                    at.y + 0.5f + heading.y * 0.5f, at.z },
+                .position = { static_cast<float>(ahead.x) + 0.5f - heading.x * 0.5f,
+                    static_cast<float>(ahead.y) + 0.5f - heading.y * 0.5f, at.z },
                 .direction = heading,
                 .entity = players_[index].motion.target,
             });
@@ -1395,6 +1407,56 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentationLeg(
     const float motionDuration = std::max(action.durationSeconds, 0.0f);
     const std::vector<ElevatorMove> elevators =
         platformMoves(action.before, action.after, motionDuration, level, activationStepSeconds);
+    const auto walkedCell = [&](std::size_t index) {
+        const auto afterIndex = matchingIndex<EntityKind::Player>(
+            action.before.players, index, action.after.players);
+        if (!afterIndex) return action.before.players[index].cell;
+        const auto& before = action.before.players[index];
+        const auto& after = action.after.players[*afterIndex];
+        const auto* ride = rideOf(elevators, before.cell, after.cell);
+        return ride ? boardingCell(*ride, after.cell) : after.cell;
+    };
+    std::vector<char> teleportPlayers(action.before.players.size(), 0);
+    if (level) {
+        for (std::size_t index = 0; index < action.before.players.size(); ++index) {
+            const auto& before = action.before.players[index];
+            const auto to = walkedCell(index);
+            const auto direction = before.sliding ? before.sliding : action.facingDirection;
+            const auto crossing = direction
+                ? level->portalCrossing(before.cell, rules::directionOffset(*direction))
+                : std::nullopt;
+            const bool portal = transits
+                ? std::ranges::any_of(*transits, [&](const auto& transit) {
+                    return transit.target == playerTarget(before, index);
+                })
+                : crossing && crossing->exit.x == to.x && crossing->exit.y == to.y;
+            teleportPlayers[index] = !before.dead && !portal &&
+                std::abs(to.x - before.cell.x) + std::abs(to.y - before.cell.y) > 1 &&
+                rules::heroStepDistance(*level, action.before, index) > 1;
+        }
+    }
+    const auto teleportsWithCarrier = [&](GridPosition3 before, GridPosition3 after) {
+        if (!level) return false;
+        const auto carrier = rules::carryingPlayer(*level, action.before, before);
+        if (!carrier || !teleportPlayers[*carrier]) return false;
+        const auto origin = action.before.players[*carrier].cell;
+        const auto destination = walkedCell(*carrier);
+        return after.x - before.x == destination.x - origin.x &&
+            after.y - before.y == destination.y - origin.y;
+    };
+    // A stack follows its carrier through the same discontinuity, including
+    // heroes with ordinary step distance riding above the boosted hero.
+    for (std::size_t pass = 0; pass < teleportPlayers.size(); ++pass) {
+        bool changed = false;
+        for (std::size_t index = 0; index < teleportPlayers.size(); ++index) {
+            if (!teleportPlayers[index] && teleportsWithCarrier(
+                    action.before.players[index].cell, walkedCell(index))) {
+                teleportPlayers[index] = true;
+                changed = true;
+            }
+        }
+        if (!changed) break;
+    }
     // Carries `target` from its boarding cell to `after` once its platform
     // sets off; returns the cell the ordinary motion should end at.
     const auto addRide = [&](EntityTarget target,
@@ -1421,7 +1483,8 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentationLeg(
                                    GridPosition3 after,
                                    Vec3 from,
                                    Vec3 to,
-                                   float arcHeight = 0.0f) {
+                                   float arcHeight = 0.0f,
+                                   bool teleport = false) {
         const auto addSegment = [&](Vec3 start, Vec3 end, float startSeconds, float duration) {
             builder.addMotion({ .target = target,
                                 .from = start,
@@ -1435,6 +1498,17 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentationLeg(
             const float distance = gridDistance(start, end);
             return startSeconds + duration * (1.0f - drop / std::max(distance, 0.001f));
         };
+        if (teleport) {
+            const bool falls = to.z < from.z - 0.0001f;
+            const Vec3 entry { to.x, to.y, std::max(from.z, to.z) };
+            const float jumpDuration = falls ? motionDuration * 0.5f : motionDuration;
+            builder.addMotion({ .target = target, .from = from, .to = entry,
+                .durationSeconds = jumpDuration, .teleport = true });
+            if (falls) {
+                return addSegment(entry, to, jumpDuration, motionDuration - jumpDuration);
+            }
+            return jumpDuration;
+        }
         if (level && transits) {
             std::vector<std::pair<Vec3, Vec3>> physicalLegs;
             Vec3 current = from;
@@ -1532,18 +1606,20 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentationLeg(
         if (moved || transformed) {
             const auto abilities = before.abilities(
                 level ? level->character() : CharacterType::Rogue);
-            const AnimationUse movementUse = transformed ? AnimationUse::PlayerPush
+            const bool teleport = teleportPlayers[index];
+            const AnimationUse movementUse = teleport ? playerRestAnimation(before)
+                : transformed ? AnimationUse::PlayerPush
                 : action.playerPulling
                 ? AnimationUse::PlayerPull
                 : action.playerPushing && abilities.pushPower != 0 &&
-                        !shovedByAnotherHero(action.before, action.after, index, *afterIndex)
+                        !shovedByAnotherHero(action.before, action.after, index, *afterIndex, level)
                     ? AnimationUse::PlayerPush
                     : AnimationUse::PlayerMove;
             if (visual != players_.end()) {
                 movementClipTime = visual->clipTimeFor(movementUse);
             }
             const float fallStart = moved
-                ? addUnitMotion(target, before.cell, walkedTo, from, to) : 0.0f;
+                ? addUnitMotion(target, before.cell, walkedTo, from, to, 0.0f, teleport) : 0.0f;
             static_cast<void>(builder.addAnimation({
                 .target = target,
                 .use = movementUse,
@@ -1592,7 +1668,7 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentationLeg(
                  tileTypeIsWater(level->supportingTileAt(walkedTo).value_or(TileType::Air)));
             addUnitMotion(
                 movableTarget(before, index), before.cell, walkedTo, from, to,
-                skips ? 0.16f : 0.0f);
+                skips ? 0.16f : 0.0f, teleportsWithCarrier(before.cell, walkedTo));
         }
     }
 
@@ -1641,7 +1717,8 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentationLeg(
             diedInVoid(action.before, before.cell, before.dead));
         const Vec3 to = movableRenderTarget(walkedTo, after.fallen, voidDeath);
         if (gridDistance(from, to) > 0.0001f) {
-            addUnitMotion(target, before.cell, walkedTo, from, to);
+            addUnitMotion(target, before.cell, walkedTo, from, to, 0.0f,
+                teleportsWithCarrier(before.cell, walkedTo));
         }
 
         for (std::size_t playerIndex = 0;
@@ -2099,6 +2176,11 @@ void GameplayPresentation::seekAction(
             }
         }
         const float end = track.startSeconds + track.durationSeconds;
+        if (track.teleport) {
+            const float jump = track.startSeconds + track.durationSeconds * 0.5f;
+            setImmediatePosition(*visual, sourceTime < jump ? track.from : track.to);
+            continue;
+        }
         if (sourceTime < track.startSeconds ||
             (action.reversed && sourceTime <= track.startSeconds) ||
             track.durationSeconds <= 0.0f) {
@@ -2451,8 +2533,21 @@ std::vector<GameplayFeedbackCue> GameplayPresentation::buildActionFeedbackCues(
     const Level& level,
     const GameplaySession::Action& action) const
 {
-    return config::actionFeedbackEnabled ? physicalFeedbackCues(level, action)
-                                        : std::vector<GameplayFeedbackCue> {};
+    if (!config::actionFeedbackEnabled || action.reversed) return {};
+    auto cues = physicalFeedbackCues(level, action);
+    for (const auto& motion : action.presentation.motions) {
+        if (!motion.teleport) continue;
+        const float jump = motion.startSeconds + motion.durationSeconds * 0.5f;
+        for (const Vec3 endpoint : { motion.from, motion.to }) {
+            cues.push_back({ .kind = GameplayFeedback::Teleport,
+                .position = endpoint + Vec3 { 0.5f, 0.5f, 0.0f },
+                .triggerSeconds = jump,
+                .entity = motion.target,
+                .color = config::beamLightColor(BeamColor::Orange) });
+        }
+    }
+    std::ranges::stable_sort(cues, {}, &GameplayFeedbackCue::triggerSeconds);
+    return cues;
 }
 
 float GameplayPresentation::conveyorBeltScrollOffset(

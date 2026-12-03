@@ -2,9 +2,11 @@
 
 #include "engine/ActionFeedbackConfig.hpp"
 #include "engine/AssetManifest.hpp"
+#include "engine/BeamConfig.hpp"
 #include "engine/Profiler.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 
@@ -53,6 +55,8 @@ VelocityBox velocityBox(Vec2 heading, Vec2 along, Vec2 across, Vec2 up)
 
 ActionFeedbackEffects::ActionFeedbackEffects(const AssetManifest& manifest)
 {
+    glowTexture_ = manifest.findTextureIdByName(config::beamGlowTextureName);
+    sparkleTexture_ = manifest.findTextureIdByName(config::beamSparkleTextureName);
     // Dust is something the game can do without: a manifest draws it with
     // the sprites it declares, and with none of them draws none.
     textures_.reserve(config::actionFeedbackDustTextureNames.size());
@@ -60,6 +64,96 @@ ActionFeedbackEffects::ActionFeedbackEffects(const AssetManifest& manifest)
         if (const RenderTexture texture = manifest.findTextureIdByName(name);
             !texture.isNone()) {
             textures_.push_back(texture);
+        }
+    }
+}
+
+void ActionFeedbackEffects::teleport(
+    ParticleSystem& particles, const GameplayFeedbackCue& cue) const
+{
+    const float size = config::actionFeedbackTeleportSize;
+    const float seconds = config::actionFeedbackTeleportSeconds;
+    const float radiance = config::actionFeedbackTeleportEmissiveStrength;
+    const Vec3 center { cue.position.x, cue.position.y, cue.position.z + 0.65f * size };
+    const Vec4 color { cue.color.x, cue.color.y, cue.color.z, 1.0f };
+
+    // The soft expanding poof is short enough to leave the arriving hero
+    // visible. The electrical filaments below give it its sharper silhouette.
+    particles.emit(center, {
+        .textures = textures_,
+        .color = { color.x, color.y, color.z, 0.62f },
+        .emissiveStrength = radiance * 0.65f,
+        .particleCount = 6,
+        .lifetimeSeconds = { seconds * 0.7f, seconds },
+        .initialSize = { 0.40f * size, 0.50f * size },
+        .finalSize = { 0.72f * size, 0.90f * size },
+        .spawnRadius = 0.25f * size,
+        .minimumVelocity = { -0.18f * size, -0.18f * size, 0.10f * size },
+        .maximumVelocity = { 0.18f * size, 0.18f * size, 0.30f * size },
+        .minimumAngularVelocity = -1.8f,
+        .maximumAngularVelocity = 1.8f,
+    });
+    if (!glowTexture_.isNone()) {
+        particles.emit(center, {
+            .textures = { glowTexture_ },
+            .color = { color.x, color.y, color.z, 0.8f },
+            .emissiveStrength = radiance,
+            .lifetimeSeconds = { seconds * 0.5f, seconds * 0.65f },
+            .initialSize = { 0.44f * size, 0.58f * size },
+            .finalSize = { 0.78f * size, 0.90f * size },
+        });
+    }
+
+    const float phase = cue.position.x * 1.37f + cue.position.y * 2.13f;
+    for (uint32_t arm = 0; arm < 6; ++arm) {
+        const float angle = phase + static_cast<float>(arm) *
+            2.0f * std::numbers::pi_v<float> / 6.0f;
+        const Vec2 out { std::cos(angle), std::sin(angle) };
+        const Vec2 side { -out.y, out.x };
+        const float lift = static_cast<float>(arm % 3) * 0.11f - 0.11f;
+        const auto point = [&](float radial, float sideways, float vertical) {
+            return Vec3 {
+                center.x + (out.x * radial + side.x * sideways) * size,
+                center.y + (out.y * radial + side.y * sideways) * size,
+                center.z + (lift + vertical) * size,
+            };
+        };
+        const std::array points {
+            point(0.12f, 0.0f, -0.03f), point(0.28f, 0.09f, 0.09f),
+            point(0.43f, -0.08f, 0.01f), point(0.65f, 0.03f, 0.16f),
+        };
+        // Three short pieces make one jagged branch, rather than a straight
+        // radial ray. Each dies in a flash, while the poof finishes fading.
+        for (std::size_t segment = 1; segment < points.size(); ++segment) {
+            particles.emitRibbon(points[segment - 1], points[segment], {
+                .texture = glowTexture_,
+                .color = color,
+                .emissiveStrength = radiance,
+                .width = 0.045f * size,
+                .lifetimeSeconds = seconds * (0.55f + 0.10f * static_cast<float>(arm % 3)),
+                .fullLength = true,
+            });
+        }
+        if (!sparkleTexture_.isNone()) {
+            const VelocityBox box = velocityBox(out,
+                { 0.75f * size, 1.30f * size },
+                { -0.15f * size, 0.15f * size },
+                { 0.10f * size, 0.65f * size });
+            particles.emit(point(0.24f, 0.0f, 0.0f), {
+                .textures = { sparkleTexture_ },
+                .color = color,
+                .emissiveStrength = radiance,
+                .particleCount = 2,
+                .lifetimeSeconds = { seconds * 0.4f, seconds * 0.8f },
+                .initialSize = { 0.06f * size, 0.09f * size },
+                .finalSize = { 0.01f * size, 0.02f * size },
+                .initialSizeScale = { 2.3f, 0.5f },
+                .finalSizeScale = { 1.2f, 0.4f },
+                .billboardAlignment = { out.x, out.y, 0.25f },
+                .spawnRadius = 0.04f * size,
+                .minimumVelocity = box.minimum,
+                .maximumVelocity = box.maximum,
+            });
         }
     }
 }
@@ -106,7 +200,8 @@ void ActionFeedbackEffects::emit(
     ParticleSystem& particles, const GameplayFeedbackCue& cue) const
 {
     SOKOBAN_PROFILE_SCOPE("Effects.Action feedback");
-    if (!config::actionFeedbackEnabled || textures_.empty()) {
+    if (!config::actionFeedbackEnabled ||
+        (cue.kind != GameplayFeedback::Teleport && textures_.empty())) {
         return;
     }
     const float strength = std::clamp(cue.strength, 0.0f, 1.0f);
@@ -114,6 +209,9 @@ void ActionFeedbackEffects::emit(
     const Vec2 right { heading.y, -heading.x };
     const Vec3 ground { cue.position.x, cue.position.y, cue.position.z + dustLift };
     switch (cue.kind) {
+    case GameplayFeedback::Teleport:
+        teleport(particles, cue);
+        break;
     case GameplayFeedback::PushOff:
         // From under the stone's two sides, toward its rear, back the way it
         // came and out to the side: the hero is right behind it and would

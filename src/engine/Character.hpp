@@ -99,6 +99,8 @@ struct CharacterAbilities {
 
     int pushPower = 0;
     uint16_t flags = 0;
+    // Distance covered by one movement attempt, independently of its rate.
+    int stepDistance = 1;
 
     [[nodiscard]] constexpr bool has(CharacterAbility ability) const
     {

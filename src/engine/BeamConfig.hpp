@@ -74,6 +74,7 @@ SOKOBAN_TUNABLE_UINT(beamTuning, beamMirrorSparkles, 6, 0, 32);
 {
     switch (color) {
     case BeamColor::Green: return { 0.10f, 1.0f, 0.30f };
+    case BeamColor::Orange: return { 1.0f, 0.32f, 0.045f };
     }
     return { 1.0f, 1.0f, 1.0f };
 }
@@ -82,6 +83,7 @@ SOKOBAN_TUNABLE_UINT(beamTuning, beamMirrorSparkles, 6, 0, 32);
 {
     switch (color) {
     case BeamColor::Green: return { 0.22f, 0.95f, 0.80f };
+    case BeamColor::Orange: return { 1.0f, 0.43f, 0.14f };
     }
     return { 1.0f, 1.0f, 1.0f };
 }

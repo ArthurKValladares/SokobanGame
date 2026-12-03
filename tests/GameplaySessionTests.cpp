@@ -95,6 +95,41 @@ void testMoveCommitsAfterAnimation()
     CHECK(session.completedActionCount() == 1);
 }
 
+void testLongStepLecternInteractionUsesTheDestination()
+{
+    TEST("longStepLecternInteractionUsesTheDestination");
+    for (const bool destinationBook : { false, true }) {
+        std::vector<std::vector<std::string>> layers {
+            { ".....", ".....", ".....", ".....", "....." },
+            { "     ", "     ", " C   ", "     ", "     " },
+        };
+        layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterOrangeSouth);
+        layers[1][2][destinationBook ? 3 : 2] = tileTypeToChar(TileType::Lectern);
+        const Level level = Level::loadFromDefinition(
+            { .layers = layers }, "long step lectern");
+        GameplaySession session;
+        session.reset(level);
+        const GameState before = session.state();
+        session.queueMove(MoveDirection::Right);
+        if (destinationBook) {
+            CHECK(!session.tryStartNextAction(level, {}));
+            CHECK(session.readingLectern() == cell(3, 2, 1));
+            CHECK(session.state() == before);
+            CHECK(session.playerMoveCount() == 0);
+            session.queueMove(MoveDirection::Down);
+            CHECK(session.tryStartNextAction(level, {}));
+            CHECK(!session.readingLectern());
+            finishAction(session);
+            CHECK(session.state().players[0].cell == cell(1, 4, 1));
+        } else {
+            CHECK(session.tryStartNextAction(level, {}));
+            CHECK(!session.readingLectern());
+            finishAction(session);
+            CHECK(session.state().players[0].cell == cell(3, 2, 1));
+        }
+    }
+}
+
 void testActivateButtonsAndMirrorsIsOneUndoableRestorableAction()
 {
     TEST("activateButtonsAndMirrorsIsOneUndoableRestorableAction");
@@ -2796,6 +2831,7 @@ void testPadCoastAndOrdinarySlideKeepTheirLegClocksWithoutRoundRock()
 
 int main()
 {
+    testLongStepLecternInteractionUsesTheDestination();
     testKnightInterceptsTurretWithClericProtectionThroughUndoAndRestore();
     testKnightPushesProtectedClericOverGapWithUndoAndRestore();
     testPaladinPushesFloatingClericOverWater();

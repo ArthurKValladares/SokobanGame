@@ -17,6 +17,9 @@ struct ActionMotionTrack {
     float durationSeconds = 0.0f;
     // Vertical parabola above the straight path, sampled identically by undo.
     float arcHeight = 0.0f;
+    // An instantaneous jump at the track's midpoint. Its duration retains
+    // the action's cadence; no point between the endpoints is rendered.
+    bool teleport = false;
 
     bool operator==(const ActionMotionTrack& other) const
     {
@@ -24,7 +27,8 @@ struct ActionMotionTrack {
             from.x == other.from.x && from.y == other.from.y && from.z == other.from.z &&
             to.x == other.to.x && to.y == other.to.y && to.z == other.to.z &&
             startSeconds == other.startSeconds &&
-            durationSeconds == other.durationSeconds && arcHeight == other.arcHeight;
+            durationSeconds == other.durationSeconds && arcHeight == other.arcHeight &&
+            teleport == other.teleport;
     }
 };
 

@@ -184,8 +184,10 @@ struct GameState {
 // of its arguments.
 //
 // Time advances in discrete world steps. Within one step, every entity moves
-// at most its per-step rate in tiles (see StepRates; everything defaults to
-// one), and all entities move simultaneously: an entity blocked only by
+// at most its per-step rate in movement attempts (see StepRates). A hero's
+// attempt covers its step distance, which defaults to one tile; only its
+// origin and destination participate in collisions and reactions. All
+// entities move simultaneously: an entity blocked only by
 // another entity that vacates its cell this step still advances.
 namespace rules {
 
@@ -194,10 +196,10 @@ namespace rules {
 [[nodiscard]] std::optional<std::size_t> carryingPlayer(
     const Level& level, const GameState& state, GridPosition3 cell);
 
-// Movement rates in tiles per world step, by movement source. The step
-// algorithm supports any non-negative rate: multi-tile movement resolves as
-// repeated simultaneous one-tile micro-steps, so faster entities still
-// interact correctly with slower ones (blocking, vacating, pushing).
+// Movement attempts per world step, by movement source. The step
+// algorithm supports any non-negative rate: repeated movement resolves as
+// simultaneous micro-steps, each covering the actor's step distance, so faster
+// entities still interact correctly with slower ones (blocking, vacating, pushing).
 struct StepRates {
     int playerMove = 1; // input-driven walking and pushing
     int slide = 1;      // ice-slide momentum (all movable units)
@@ -281,7 +283,12 @@ void clericGravityProtection(const Level& level, const GameState& state,
     const GameState& state, std::size_t playerIndex);
 
 [[nodiscard]] GridPosition directionOffset(MoveDirection direction);
-[[nodiscard]] GridPosition3 movementTarget(GridPosition3 origin, MoveDirection direction);
+// Step distance is distinct from movement rate. It is sampled at a hero's
+// origin for each attempt; things between origin and destination are skipped.
+[[nodiscard]] int heroStepDistance(
+    const Level& level, const GameState& state, std::size_t playerIndex);
+[[nodiscard]] GridPosition3 movementTarget(
+    GridPosition3 origin, MoveDirection direction, int stepDistance = 1);
 [[nodiscard]] std::optional<MoveDirection> conveyorDirectionForTile(TileType tile);
 [[nodiscard]] std::optional<MoveDirection> waterStreamDirectionForTile(TileType tile);
 // A stream occupies the water volume immediately below a floating unit.

@@ -56,6 +56,10 @@ bool crystallized(const ActionPlan& action, EntityId id)
 // downward travel follows it. Portal jumps are separate physical tracks.
 Vec3 sampleTrack(const ActionMotionTrack& track, float time)
 {
+    if (track.teleport) {
+        return time < track.startSeconds + track.durationSeconds * 0.5f
+            ? track.from : track.to;
+    }
     const Vec3 delta = track.to - track.from;
     const float distance = std::abs(delta.x) + std::abs(delta.y) + std::abs(delta.z);
     if (track.durationSeconds <= epsilon || time >= track.startSeconds + track.durationSeconds) {

@@ -32,6 +32,7 @@ namespace sokoban::rules {
 // A hero standing in a beam has that color's power. Green: the hero may walk
 // into terrain the same beam passes through, and stand inside it for as long
 // as a green beam lights that cell (see beamAdmitsHero and beamHoldsHero).
+// Orange: each beam lighting the hero doubles its ordinary step distance.
 
 // What ends one straight run of a beam.
 enum class BeamEnd : uint8_t {

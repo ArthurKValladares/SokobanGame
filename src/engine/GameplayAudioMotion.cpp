@@ -23,7 +23,7 @@ MovingContact motionOf(
 {
     for (const auto& action : actions) {
         for (const auto& track : action.plan.presentation.motions) {
-            if (track.target == visual.target &&
+            if (!track.teleport && track.target == visual.target &&
                 action.elapsedSeconds >= track.startSeconds &&
                 action.elapsedSeconds <
                     track.startSeconds + track.durationSeconds &&

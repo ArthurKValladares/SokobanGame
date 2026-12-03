@@ -42,4 +42,9 @@ SOKOBAN_TUNABLE_FLOAT(actionFeedbackTuning, actionFeedbackDustSeconds, 0.6f, 0.1
 // walking without dust.
 SOKOBAN_TUNABLE_FLOAT(actionFeedbackTuning, actionFeedbackFootstepSize, 1.0f, 0.0f, 3.0f);
 
+// A compact electric burst marks each endpoint of a longer hero step.
+SOKOBAN_TUNABLE_FLOAT(actionFeedbackTuning, actionFeedbackTeleportSeconds, 0.28f, 0.1f, 0.6f);
+SOKOBAN_TUNABLE_FLOAT(actionFeedbackTuning, actionFeedbackTeleportSize, 1.0f, 0.2f, 2.0f);
+SOKOBAN_TUNABLE_FLOAT(actionFeedbackTuning, actionFeedbackTeleportEmissiveStrength, 2.8f, 0.0f, 8.0f);
+
 } // namespace sokoban::config
