@@ -828,8 +828,10 @@ void testHeldDirectionBumpsWhenTheWalkEndsAtAWall()
 void testTurningAwayBeforeTheWallCancelsItsBump()
 {
     TEST("turningAwayBeforeTheWallCancelsItsBump");
-    // The wall is two steps ahead; the hero is told to turn before reaching it.
-    Board board(makeLevel({ { ".....", "....." }, { "C #  ", "     " } }));
+    // Turn away from the eastern wall, then stop at a different wall to the
+    // south. The authored board edge is open air, so it cannot stop the walk.
+    Board board(makeLevel({ { ".....", ".....", "....." },
+        { "C #  ", "     ", " #   " } }));
     (void)board.update(pressRight, 1.0f / 60.0f);
     std::size_t bumps = 0;
     // Held until the step toward the wall is under way, then down instead.
@@ -838,30 +840,44 @@ void testTurningAwayBeforeTheWallCancelsItsBump()
     }
     CHECK(board.session.moving());
     for (int frame = 0; frame < 90; ++frame) {
-        bumps += board.update({ .down = { .pressed = frame == 0, .down = true } },
-            1.0f / 60.0f).size();
+        const auto cues = board.update(
+            { .down = { .pressed = frame == 0, .down = true } }, frameSeconds);
+        for (const auto& cue : cues) {
+            CHECK(cue.kind == GameplayFeedback::Bump);
+            CHECK(cue.direction == Vec2({ 0.0f, 1.0f }));
+            checkNear(cue.position.x, 1.5f, "bump belongs to the southern wall");
+            checkNear(cue.position.y, 2.0f, "bump belongs to the southern wall");
+            ++bumps;
+        }
     }
-    CHECK(bumps <= 1);
-    // Whatever it bumped, it was not the wall it turned away from.
-    CHECK(board.session.state().players[0].cell.y == 1);
+    CHECK(bumps == 1);
+    CHECK(board.session.state().players[0].cell == GridPosition3({ 1, 1, 1 }));
+    CHECK(!board.session.state().players[0].dead);
 }
 
-void testLeaningOffTheBoardRaisesNoDust()
+void testWalkingOffTheBoardFallsWithoutABumpOrDust()
 {
-    TEST("leaningOffTheBoardRaisesNoDust");
-    // The board ends at the hero's left. The step cannot be taken, the hero
-    // leans all the same, and there is nothing there to raise dust against.
+    TEST("walkingOffTheBoardFallsWithoutABumpOrDust");
+    // Open sky permits the step and an unsupported fall. There is no
+    // obstacle to lean against and no surface for a dusty landing.
     Board board(makeLevel({ { ".." }, { "C " } }));
     const GameState before = board.session.state();
     const GameplayLoop::InputFrame pressLeft { .left = { .pressed = true, .down = true } };
-    CHECK(board.update(pressLeft, 1.0f / 60.0f).empty());
+    CHECK(board.update(pressLeft, frameSeconds).empty());
     CHECK(board.session.state() == before);
+    CHECK(board.session.moving());
+    CHECK(board.session.projectedState().players[0].cell == GridPosition3({ -1, 0, 0 }));
+    CHECK(board.session.projectedState().players[0].dead);
+    for (int frame = 0; frame < 60; ++frame) {
+        CHECK(board.update({ .left = { .down = true } }, frameSeconds).empty());
+        CHECK(board.bumpOffset() == Vec2());
+        CHECK(board.shoveTurn() == 0.0f);
+        CHECK(board.animation() != AnimationUse::PlayerPush);
+    }
     CHECK(!board.session.moving());
-    (void)board.update({ .left = { .down = true } }, 2.0f / 60.0f);
-    CHECK(board.bumpOffset().x < 0.0f);
-    // And nothing to shove at or turn to.
-    CHECK(board.animation() == AnimationUse::PlayerIdle);
-    CHECK(board.shoveTurn() == 0.0f);
+    CHECK(board.session.state().players[0].cell == GridPosition3({ -1, 0, 0 }));
+    CHECK(board.session.state().players[0].dead);
+    CHECK(board.session.playerMoveCount() == 1);
 }
 
 void testSessionReportsBlockedStepsWithoutKeepingThem()
@@ -1194,7 +1210,7 @@ int main()
     testAHeroLeftAloneGoesOnFacingWhatItShoved();
     testHeldDirectionBumpsWhenTheWalkEndsAtAWall();
     testTurningAwayBeforeTheWallCancelsItsBump();
-    testLeaningOffTheBoardRaisesNoDust();
+    testWalkingOffTheBoardFallsWithoutABumpOrDust();
     testSessionReportsBlockedStepsWithoutKeepingThem();
     testCuesBecomeDust(AssetManifest::loadFromFile(testAssetRoot() / "manifest.json"));
     const ShippedHeroes shipped(testAssetRoot());

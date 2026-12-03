@@ -154,7 +154,7 @@ void testRobotPatrolRecordsFiniteBeatsAndReplaysReversals()
     TEST("robotPatrolRecordsFiniteBeatsAndReplaysReversals");
     const Level::Definition definition {
         .layers = { { "......", "......", "......" },
-            { "C E   ", "      ", " } #  " } },
+            { "#C E  ", "      ", " } #  " } },
     };
     const Level level = Level::loadFromDefinition(definition, "robot solution");
     const std::vector<Input> inputs { Input::Right, Input::Right };
@@ -168,8 +168,8 @@ void testRobotPatrolRecordsFiniteBeatsAndReplaysReversals()
     CHECK(solution::replay(level, parsed).passed);
 
     solution::Driver waiting(level);
-    CHECK(waiting.apply(Input::Up));
-    CHECK(waiting.state().players[0].cell == GridPosition3({ 0, 0, 1 }));
+    CHECK(waiting.apply(Input::Left));
+    CHECK(waiting.state().players[0].cell == GridPosition3({ 1, 0, 1 }));
     CHECK(waiting.state().movables[0].cell == GridPosition3({ 2, 2, 1 }));
 }
 
@@ -178,9 +178,9 @@ void testStaggeredRobotPatrolsSettleAndResumeOnEachInput()
     TEST("staggeredRobotPatrolsSettleAndResumeOnEachInput");
     const Level::Definition definition {
         .layers = {
-            { "........", "........", "........" },
-            { "       E", " }    # ", " }    # " },
-            { "        ", "        ", " C      " },
+            { "........", "........", "........", "........" },
+            { "       E", " }    # ", " }    # ", "########" },
+            { "        ", "        ", " C      ", "        " },
         },
     };
     const Level level = Level::loadFromDefinition(definition, "staggered robots");

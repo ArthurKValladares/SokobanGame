@@ -276,17 +276,23 @@ void testRobotReverseSurvivesASimultaneousLinkedQuarterTurn()
     }
 }
 
-void testLadderContactsFollowVerticalTravelAndDoNotRepeatAgainstTheEdge()
+void testLadderContactsFollowVerticalTravelAndDoNotRepeatAgainstAWall()
 {
-    TEST("ladderContactsFollowVerticalTravelAndDoNotRepeatAgainstTheEdge");
-    Board board(Level::loadFromLayers({ { "..." }, { ".LC" } }, "ladder audio"));
+    TEST("ladderContactsFollowVerticalTravelAndDoNotRepeatAgainstAWall");
+    // A wall blocks further leftward steps at the ladder's top. The board
+    // edge is open air, so it cannot hold the hero in place for this check.
+    Board board(Level::loadFromLayers(
+        { { "...." }, { "..LC" }, { "#   " } }, "ladder audio"));
     CHECK(count(board.update({ .left = { .pressed = true } }).sounds, GameplaySound::LadderStep) == 0);
     const auto climb = board.update({ .left = { .pressed = true, .down = true } }, 0.6f);
     CHECK(count(climb.sounds, GameplaySound::LadderStep) == 2);
-    CHECK(board.session.state().players[0].cell == GridPosition3({ 0, 0, 2 }));
+    CHECK(board.session.state().players[0].cell == GridPosition3({ 1, 0, 2 }));
     CHECK(count(board.update({ .left = { .down = true } }, 0.5f).sounds, GameplaySound::LadderStep) == 0);
+    CHECK(board.session.state().players[0].cell == GridPosition3({ 1, 0, 2 }));
+    CHECK(!board.session.state().players[0].dead);
     const auto down = board.update({ .right = { .pressed = true } });
     CHECK(count(down.sounds, GameplaySound::LadderStep) == 2);
+    CHECK(board.session.state().players[0].cell == GridPosition3({ 2, 0, 1 }));
 }
 
 struct MovingObject {
@@ -371,7 +377,7 @@ int main()
     testBardPriorityOverridesBeltAndSlideForActualMovingUnits();
     testConflictingBardsDoNotClaimAUnitsFallbackSlide();
     testRobotReverseSurvivesASimultaneousLinkedQuarterTurn();
-    testLadderContactsFollowVerticalTravelAndDoNotRepeatAgainstTheEdge();
+    testLadderContactsFollowVerticalTravelAndDoNotRepeatAgainstAWall();
     testMovementBedsRequireForwardPhysicalMotionAndTheRightSurface();
     if (failures != 0) {
         std::cerr << failures << " mechanism audio checks failed\n";

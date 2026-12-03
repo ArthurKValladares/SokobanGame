@@ -287,17 +287,18 @@ void testARunInsideTerrainIsDrawnOverIt()
 void testLivingThingsInABeamAreTouched()
 {
     TEST("livingThingsInABeamAreTouched");
-    //   row 0:  E . C . N . # .     a hero and an enemy in the beam
+    //   row 0:  E . C * N T # .     organic units in the beam
     //   row 1:  . . Q . . . . .     a hero beside it
     Layers layers { { "........", "........" }, { "  C N # ", "  Q     " } };
     place(layers, cell(0, 0), emitter(east));
     place(layers, cell(3, 0), TileType::Crystal);
+    place(layers, cell(5, 0), TileType::TurretSouth);
     const Level level = makeLevel(layers);
     GameState state = rules::initialState(level);
     BeamEffectSystem beams;
     beams.update(level, state, 0.0f);
-    // The hero, the crystal and the enemy on the axis; not the hero beside.
-    CHECK(beams.touches().size() == 3);
+    // The hero, crystal, enemy and turret on the axis; not the hero beside.
+    CHECK(beams.touches().size() == 4);
     for (const BeamEffectSystem::Touch& touch : beams.touches()) {
         CHECK(near(touch.position.y, 0.5f));
         CHECK(near(touch.position.z, axisHeight));
@@ -313,6 +314,7 @@ void testLivingThingsInABeamAreTouched()
     CHECK(touchedAt(2.5f));
     CHECK(touchedAt(3.5f));
     CHECK(touchedAt(4.5f));
+    CHECK(touchedAt(5.5f));
 
     RenderFrameData bare = frameFor(level);
     BeamEffectSystem empty;
@@ -357,6 +359,19 @@ void testLivingThingsInABeamAreTouched()
     CHECK(std::ranges::none_of(beams.touches(), [&](const auto& touch) {
         return near(touch.position.x, 6.5f);
     }));
+    const auto turret = std::ranges::find_if(state.movables, [](const auto& movable) {
+        return movable.type == TileType::TurretSouth;
+    });
+    CHECK(turret != state.movables.end());
+    if (turret != state.movables.end()) {
+        turret->fallen = true;
+        beams.update(level, state, 0.0f);
+        CHECK(!touchedAt(5.5f));
+        turret->fallen = false;
+        turret->dead = true;
+        beams.update(level, state, 0.0f);
+        CHECK(!touchedAt(5.5f));
+    }
 }
 
 void testTheClockAloneMovesTheSparks()

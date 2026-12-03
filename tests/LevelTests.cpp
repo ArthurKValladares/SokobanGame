@@ -1257,14 +1257,16 @@ void testObjectLinksRoundTripAndValidateMovableCells()
     }, "before '@layer 0'");
 }
 
-void testOrganicPropertyIdentifiesCharactersAndCrystals()
+void testOrganicPropertyIdentifiesCharactersCrystalsAndTurrets()
 {
-    TEST("organicPropertyIdentifiesCharactersAndCrystals");
+    TEST("organicPropertyIdentifiesCharactersCrystalsAndTurrets");
     constexpr std::array organicTypes {
         TileType::Player, TileType::Rogue, TileType::Knight, TileType::Druid,
         TileType::Witch, TileType::Bard, TileType::Cleric, TileType::Ranger,
         TileType::CrystalDruid, TileType::Enemy,
         TileType::Crystal, TileType::SkippingCrystal,
+        TileType::TurretNorth, TileType::TurretEast,
+        TileType::TurretSouth, TileType::TurretWest,
     };
     for (const auto& definition : tileTypeDefinitions()) {
         const bool expected = std::ranges::find(organicTypes, definition.type) !=
@@ -2139,7 +2141,7 @@ int main()
     testLinkGroupNameValidation();
     testGateStartOpenRoundTrips();
     testObjectLinksRoundTripAndValidateMovableCells();
-    testOrganicPropertyIdentifiesCharactersAndCrystals();
+    testOrganicPropertyIdentifiesCharactersCrystalsAndTurrets();
     testPlatePropertyAndCoveredPlateRecords();
     testParserRejectsMalformedStructure();
     testLevelValidationErrors();

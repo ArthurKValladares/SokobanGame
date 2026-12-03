@@ -53,7 +53,7 @@ struct FallResult {
     GridPosition3 cell {};
     bool fallen = false;
     // False when the fall ran out of layers in an all-air column. The cell
-    // stays within the board so deaths can be saved and undone normally.
+    // stops at the bottom layer so deaths can be saved and undone normally.
     bool supported = true;
     std::optional<std::size_t> impactVictim = std::nullopt;
 };
@@ -75,6 +75,33 @@ struct FallImpacts {
 struct LiveUnitAt {
     EntityKind kind = EntityKind::Player;
     std::size_t index = 0;
+};
+
+// An escaping sightline only needs to visit authored terrain (including
+// portals) and the units it can encounter, even though the air is unbounded.
+struct RayBounds {
+    GridPosition min {};
+    GridPosition max {};
+
+    explicit RayBounds(const Level& level)
+        : max { static_cast<int>(level.width()) - 1,
+              static_cast<int>(level.height()) - 1 }
+    {
+    }
+
+    void include(GridPosition3 cell)
+    {
+        min.x = std::min(min.x, cell.x);
+        min.y = std::min(min.y, cell.y);
+        max.x = std::max(max.x, cell.x);
+        max.y = std::max(max.y, cell.y);
+    }
+
+    [[nodiscard]] bool contains(GridPosition3 cell) const
+    {
+        return cell.x >= min.x && cell.y >= min.y &&
+            cell.x <= max.x && cell.y <= max.y;
+    }
 };
 
 std::optional<LiveUnitAt> liveUnitAt(const GameState& state, GridPosition3 cell);
@@ -895,15 +922,8 @@ TileType liveTileAt(
 
 bool staticCellAllowsEntity(const Level& level, GridPosition3 position)
 {
-    if (position.x < 0 ||
-        position.y < 0 ||
-        position.z < 0 ||
-        position.x >= static_cast<int>(level.width()) ||
-        position.y >= static_cast<int>(level.height()) ||
-        position.z > static_cast<int>(level.depth())) {
-        return false;
-    }
-    if (position.z == static_cast<int>(level.depth())) {
+    // Authored bounds limit terrain storage, not movement through open air.
+    if (!level.inBounds(position)) {
         return true;
     }
 
@@ -2075,9 +2095,15 @@ bool turretHasLineOfSight(
     GridPosition3 target,
     std::vector<TurretRaySegment>* segments = nullptr)
 {
+    // All portals are on the authored board. Beyond both the board and the
+    // endpoints, an escaping ray cannot reach its target or turn back.
+    RayBounds bounds(level);
+    bounds.include(turret);
+    bounds.include(target);
     return traceTurretRay(turret, direction, target,
         [&](GridPosition3 cell) {
-            if (!cellAllowsEntity(level, state, cell)) {
+            if (!bounds.contains(cell) ||
+                !cellAllowsEntity(level, state, cell)) {
                 return TurretRayCell::Blocked;
             }
             return movableAt(state, cell) || playerBlocksAt(state, cell) || enemyAt(state, cell)
@@ -3732,6 +3758,14 @@ private:
         int stepDistance) const
     {
         GridPosition3 current = playerCell(after_, playerIndex);
+        RayBounds bounds(level_);
+        bounds.include(current);
+        for (const auto& movable : after_.movables) {
+            if (!movable.dead && !movable.fallen) bounds.include(movable.cell);
+        }
+        for (const auto& enemy : after_.enemies) {
+            if (!enemy.dead && !enemy.fallen) bounds.include(enemy.cell);
+        }
         std::vector<std::pair<GridPosition3, MoveDirection>> visited;
         const auto inspect =
             [&](GridPosition3 cell) -> std::optional<ChainEntity> {
@@ -3760,7 +3794,7 @@ private:
             } else {
                 current = movementTarget(current, direction, stepDistance);
             }
-            if (!cellAllowsEntity(level_, after_, current)) {
+            if (!bounds.contains(current) || !cellAllowsEntity(level_, after_, current)) {
                 return std::nullopt;
             }
             if (const auto entity = inspect(current)) {
@@ -5524,7 +5558,7 @@ private:
                 } else {
                     const auto& movable = after_.movables[target];
                     aliveTarget = target != turretIndex && !movable.dead &&
-                        !movable.fallen && turretDirection(movable).has_value();
+                        !movable.fallen && tileTypeIsOrganic(movable.type);
                 }
                 visible[turretIndex][target] = static_cast<char>(aliveTarget &&
                     turretHasLineOfSight(
@@ -5598,7 +5632,7 @@ private:
                 if (!visible[turretIndex][targetIndex]) {
                     continue;
                 }
-                const bool faceEachOther = turretHasLineOfSight(
+                const bool faceEachOther = targetDirection && turretHasLineOfSight(
                     level_,
                     after_,
                     target.cell,

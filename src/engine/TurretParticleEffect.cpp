@@ -89,6 +89,7 @@ struct FlameBlocker {
     GridPosition3 cell;
     Vec3 center;
     float radius;
+    bool organic;
 };
 
 std::optional<float> blockerDistance(Vec3 from, Vec3 direction, float maximum,
@@ -233,30 +234,47 @@ void TurretFlameSystem::update(const Level& level, const GameState& state, float
     // Collision follows the same interpolated positions as the objects on
     // screen. Gameplay cells remain at an action boundary while they move.
     std::vector<FlameBlocker> blockers;
-    const auto addBlocker = [&](EntityTarget target, GridPosition3 cell, float radius) {
+    int minimumX = 0;
+    int minimumY = 0;
+    int maximumX = static_cast<int>(level.width()) - 1;
+    int maximumY = static_cast<int>(level.height()) - 1;
+    const auto includeInRayBounds = [&](int x, int y) {
+        minimumX = std::min(minimumX, x);
+        minimumY = std::min(minimumY, y);
+        maximumX = std::max(maximumX, x);
+        maximumY = std::max(maximumY, y);
+    };
+    const auto addBlocker = [&](EntityTarget target, GridPosition3 cell, float radius,
+                                bool organic) {
         const Vec3 position = entityPosition(presentation, target, cell);
-        blockers.push_back({ target, cell,
-            position + Vec3 { 0.5f, 0.5f, config::turretTargetElevation }, radius });
+        const Vec3 center = position + Vec3 { 0.5f, 0.5f, config::turretTargetElevation };
+        blockers.push_back({ target, cell, center, radius, organic });
+        includeInRayBounds(cell.x, cell.y);
+        includeInRayBounds(static_cast<int>(std::floor(center.x - radius)),
+            static_cast<int>(std::floor(center.y - radius)));
+        includeInRayBounds(static_cast<int>(std::floor(center.x + radius)),
+            static_cast<int>(std::floor(center.y + radius)));
     };
     for (std::size_t index = 0; index < state.movables.size(); ++index) {
         const auto& movable = state.movables[index];
         if (!movable.dead && !movable.fallen) {
             addBlocker({ EntityKind::Movable,
-                resolvedEntityId(EntityKind::Movable, movable.id, index) }, movable.cell, 0.42f);
+                resolvedEntityId(EntityKind::Movable, movable.id, index) }, movable.cell, 0.42f,
+                tileTypeIsOrganic(movable.type));
         }
     }
     for (std::size_t index = 0; index < state.players.size(); ++index) {
         const auto& player = state.players[index];
         if (!player.dead && !player.drowned) {
             addBlocker({ EntityKind::Player,
-                resolvedEntityId(EntityKind::Player, player.id, index) }, player.cell, 0.32f);
+                resolvedEntityId(EntityKind::Player, player.id, index) }, player.cell, 0.32f, true);
         }
     }
     for (std::size_t index = 0; index < state.enemies.size(); ++index) {
         const auto& enemy = state.enemies[index];
         if (!enemy.dead && !enemy.fallen) {
             addBlocker({ EntityKind::Enemy,
-                resolvedEntityId(EntityKind::Enemy, enemy.id, index) }, enemy.cell, 0.34f);
+                resolvedEntityId(EntityKind::Enemy, enemy.id, index) }, enemy.cell, 0.34f, true);
         }
     }
     for (std::size_t turretIndex = 0; turretIndex < state.movables.size(); ++turretIndex) {
@@ -283,6 +301,12 @@ void TurretFlameSystem::update(const Level& level, const GameState& state, float
         const GridPosition3 origin { static_cast<int>(std::floor(source.x + 0.5f)),
             static_cast<int>(std::floor(source.y + 0.5f)),
             static_cast<int>(std::floor(source.z + 0.5f)) };
+        // Open sky is traversable. Once a ray leaves the board and every
+        // live rendered blocker, it cannot find another target or portal.
+        const int rayMinimumX = std::min(minimumX, origin.x);
+        const int rayMinimumY = std::min(minimumY, origin.y);
+        const int rayMaximumX = std::max(maximumX, origin.x);
+        const int rayMaximumY = std::max(maximumY, origin.y);
         const auto offset = rules::directionOffset(*direction);
         const Vec3 muzzle = source + Vec3 {
             0.5f + static_cast<float>(offset.x) * config::turretMuzzleForwardOffset,
@@ -293,10 +317,11 @@ void TurretFlameSystem::update(const Level& level, const GameState& state, float
         std::vector<rules::TurretRaySegment> segments;
         rules::traceTurretRay(origin, *direction, std::nullopt,
             [&](GridPosition3 cell) {
-                if (!rules::cellAllowsEntity(level, state, cell)) {
-                    // Empty space beyond the board is not a target. Solid
-                    // terrain and closed gates stop fire at their near face.
-                    targetFound = level.inBounds(cell);
+                if (cell.x < rayMinimumX || cell.y < rayMinimumY ||
+                    cell.x > rayMaximumX || cell.y > rayMaximumY ||
+                    !rules::cellAllowsEntity(level, state, cell)) {
+                    // Terrain and closed gates occlude organic targets
+                    // without themselves drawing fire.
                     return rules::TurretRayCell::Blocked;
                 }
                 return rules::TurretRayCell::Open;
@@ -333,7 +358,8 @@ void TurretFlameSystem::update(const Level& level, const GameState& state, float
                 segments.back().toEdge = {};
                 impactPosition = hit->center;
                 impactTarget = hit->target;
-                targetFound = true;
+                targetFound = hit->organic &&
+                    hit->target != EntityTarget { EntityKind::Movable, turretId };
                 break;
             }
             if (index + 1 == segments.size() && targetFound) impactPosition = to;

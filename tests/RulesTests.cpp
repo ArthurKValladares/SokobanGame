@@ -578,6 +578,51 @@ void testLinkedRockCanRemoveProtectionGainedDuringClericShove()
     CHECK(!rules::clericGravityProtection(level, after.state)[1]);
 }
 
+void testKnightPushesClericBeyondEveryBoardEdge()
+{
+    TEST("Knight keeps pushing a protected Cleric beyond every board edge");
+    for (const auto [direction, turret] : {
+             std::pair { MoveDirection::Up, 'n' },
+             std::pair { MoveDirection::Down, 's' },
+             std::pair { MoveDirection::Left, 'w' },
+             std::pair { MoveDirection::Right, 'e' },
+         }) {
+        Level::LayerRows layers { std::vector<std::string>(5, "....."),
+            std::vector<std::string>(5, "     ") };
+        const auto knightStart = rules::movementTarget(cell(2, 2, 1), direction);
+        const auto clericStart = rules::movementTarget(knightStart, direction);
+        layers[1][2][2] = turret;
+        layers[1][knightStart.y][knightStart.x] = 'K';
+        layers[1][clericStart.y][clericStart.x] = 'C';
+        const auto level = makeLevel(layers, CharacterType::Cleric);
+        auto state = rules::initialState(level);
+        const std::size_t knight = state.players[0].character == CharacterType::Knight ? 0 : 1;
+        const std::size_t cleric = 1 - knight;
+        const rules::StepScope scope { .actors = { state.players[knight].id } };
+        for (int step = 1; step <= 16; ++step) {
+            const auto after = rules::scopedStepWithEvents(level, state, direction, {}, scope);
+            CHECK(after.playerPushedAlly);
+            CHECK(after.state.players[knight].cell == rules::movementTarget(knightStart, direction, step));
+            CHECK(after.state.players[cleric].cell == rules::movementTarget(clericStart, direction, step));
+            CHECK(!rules::anyPlayerDead(after.state));
+            CHECK(after.turretShots.size() == 1);
+            CHECK(rules::clericGravityProtection(level, after.state)[knight]);
+            CHECK(rules::clericGravityProtection(level, after.state)[cleric]);
+            auto restored = after.state;
+            StateDelta::between(state, after.state).inverted().applyTo(restored);
+            CHECK(restored == state);
+            state = after.state;
+        }
+        CHECK(!level.inBounds(state.players[knight].cell));
+        CHECK(!level.inBounds(state.players[cleric].cell));
+        // A ray that misses the group must still terminate in the open air.
+        const auto leaving = rules::scopedStep(level, state,
+            rules::rotateDirection(direction, 1), {}, scope);
+        CHECK(leaving.players[knight].dead);
+        CHECK(!leaving.players[cleric].dead);
+    }
+}
+
 void testClericShoveStaysAtomicAndSharingRequiresAnAttack()
 {
     TEST("Cleric shoves stay atomic and an idle group cannot float");
@@ -1267,9 +1312,12 @@ void testStepMovesPlayer()
     CHECK(left.players[0].cell == cell(0, 0, 1));
     CHECK(!left.players[0].dead);
 
-    // Blocked by the wall / by the level edge: the step changes nothing.
+    // A wall blocks movement; the level edge opens into unsupported air.
     CHECK(rules::step(level, state, MoveDirection::Right) == state);
-    CHECK(rules::step(level, state, MoveDirection::Up) == state);
+    const GameState outside = rules::step(level, state, MoveDirection::Up);
+    CHECK(outside.players[0].cell == cell(1, -1, 0));
+    CHECK(outside.players[0].dead);
+    CHECK(!outside.players[0].drowned);
 
     // No input and nothing pending: nothing happens.
     CHECK(rules::step(level, state) == state);
@@ -2704,8 +2752,9 @@ void testRotatorTurnsOccupantOncePerPress()
     CHECK(!rules::hasPendingMotion(level, state));
 
     // Staying on the plate does not keep the rotator turning.
-    state = rules::step(level, state, MoveDirection::Left);
+    state = rules::step(level, state);
     CHECK(state.players[0].cell == cell(0, 0, 1));
+    CHECK(!state.players[0].dead);
     CHECK(state.movables[0].quarterTurns == 1);
 
     // Stepping off and back on turns it again.
@@ -3189,7 +3238,9 @@ void testElevatorCarriesItsRidersAroundTheCycle()
         std::optional<std::size_t>(0));
 
     // Staying on the plate does not move it again.
-    state = rules::step(level, state, MoveDirection::Left);
+    state = rules::step(level, state);
+    CHECK(state.players[0].cell == cell(0, 0, 1));
+    CHECK(!state.players[0].dead);
     CHECK(state.elevators[0].cell == cell(4, 0, 2));
 
     // The top stop puts the rock on the plane above the top layer.
@@ -3748,7 +3799,42 @@ void testPlayerCanFallIntoVoidInsideTheBoard()
     CHECK(fallen.players[0].cell == cell(1, 0, 0));
     CHECK(fallen.players[0].dead);
     CHECK(!fallen.players[0].drowned);
-    CHECK(rules::step(level, initial, MoveDirection::Left) == initial);
+    const GameState outside = rules::step(level, initial, MoveDirection::Left);
+    CHECK(outside.players[0].cell == cell(-1, 0, 0));
+    CHECK(outside.players[0].dead);
+    CHECK(!outside.players[0].drowned);
+}
+
+void testPushBeyondEveryBoardEdgeFallsIntoAir()
+{
+    TEST("pushing blocks and enemies beyond every board edge drops them into air");
+    for (const auto direction : { MoveDirection::Up, MoveDirection::Down,
+             MoveDirection::Left, MoveDirection::Right }) {
+        for (const char unit : { 'R', 'N' }) {
+            Level::LayerRows layers { { "...", "...", "..." }, { "   ", " C ", "   " } };
+            const auto start = rules::movementTarget(cell(1, 1, 1), direction);
+            layers[1][start.y][start.x] = unit;
+            const auto level = makeLevel(layers);
+            const auto before = rules::initialState(level);
+            const auto after = rules::step(level, before, direction);
+            auto destination = rules::movementTarget(start, direction);
+            destination.z = 0;
+            CHECK(after.players[0].cell == start);
+            CHECK(!after.players[0].dead);
+            if (unit == 'R') {
+                CHECK(after.movables[0].cell == destination);
+                CHECK(after.movables[0].dead);
+                CHECK(!after.movables[0].fallen);
+            } else {
+                CHECK(after.enemies[0].cell == destination);
+                CHECK(after.enemies[0].dead);
+                CHECK(!after.enemies[0].fallen);
+            }
+            auto restored = after;
+            StateDelta::between(before, after).inverted().applyTo(restored);
+            CHECK(restored == before);
+        }
+    }
 }
 
 void testSupportedDropIsStillAllowed()
@@ -3909,12 +3995,12 @@ void testZeroRateFreezesSource()
     GameState state = rules::initialState(level);
     state.movables[0].cell = cell(1, 0, 1);
 
-    // Conveyors at zero tiles per step carry nothing, but input still works.
+    // Conveyors at zero tiles per step carry nothing.
     rules::StepRates rates;
     rates.conveyor = 0;
-    const GameState stepped = rules::step(level, state, MoveDirection::Up, rates);
+    const GameState stepped = rules::step(level, state, std::nullopt, rates);
     CHECK(stepped.movables[0].cell == cell(1, 0, 1));
-    CHECK(stepped == state); // up is out of bounds here, so nothing changed
+    CHECK(stepped == state);
 }
 
 void testContestedConveyorDestinationBlocksEveryMover()
@@ -4290,7 +4376,7 @@ void testMirrorsOnlyReflectOrganicMovables()
             const auto preview = rules::previewMirrorActivation(level, before);
             const auto after = rules::activateMirrors(level, before);
             const auto invalid = rules::previewInvalidMirrors(level, before);
-            if (tileTypeIsCrystal(type) && !blockedOutput) {
+            if (tileTypeIsOrganic(type) && !blockedOutput) {
                 CHECK(preview && preview->entities.size() == 1);
                 CHECK(preview && preview->after.movables[1].cell == cell(1, 2, 1));
                 CHECK(preview && after && preview->after == *after);
@@ -4298,7 +4384,7 @@ void testMirrorsOnlyReflectOrganicMovables()
                 CHECK(!preview);
                 CHECK(!after);
             }
-            if (tileTypeIsCrystal(type) && blockedOutput) {
+            if (tileTypeIsOrganic(type) && blockedOutput) {
                 CHECK(invalid.entities.size() == 1);
                 CHECK(!invalid.beamSegments.empty());
             } else {
@@ -4344,7 +4430,7 @@ void testNonOrganicMovablesStillOccludeMirrorRays()
         const TileType blocker = definition.type;
         // A magic mirror in the way passes the reflection on. A plain one is
         // as solid to it as a rock.
-        if (!tileTypeIsMovableObject(blocker) || tileTypeIsCrystal(blocker) ||
+        if (!tileTypeIsMovableObject(blocker) || tileTypeIsOrganic(blocker) ||
             tileTypeIsMagicMirror(blocker)) {
             continue;
         }
@@ -4750,8 +4836,10 @@ void testMirrorClonesMoveIndependentlyAndMerge()
     CHECK(right.players[0].cell == cell(1, 0, 1));
     CHECK(right.players[1].cell == cell(4, 4, 1));
     const auto left = rules::step(level, *split, MoveDirection::Left);
-    CHECK(left.players[0].cell == cell(0, 0, 1));
+    CHECK(left.players[0].cell == cell(-1, 0, 0));
+    CHECK(left.players[0].dead);
     CHECK(left.players[1].cell == cell(3, 4, 1));
+    CHECK(!left.players[1].dead);
     const auto merged = rules::previewMirrorActivation(level, *split);
     CHECK(merged && merged->after.players.size() == 1);
     CHECK(merged && merged->after.players[0].cell == cell(2, 2, 1));
@@ -5026,10 +5114,90 @@ void testTurretKillsAnotherTurretMovedIntoLineOfSight()
     CHECK(entered.players[0].cell == cell(2, 0, 1));
 }
 
+void testTurretsIgnoreMovingBeamEmittersAndOtherNonOrganicItems()
+{
+    TEST("turretsIgnoreMovingBeamEmittersAndOtherNonOrganicItems");
+    std::vector<TileType> targets {
+        TileType::Rock, TileType::RoundRock, TileType::Ice,
+        TileType::MagicMirrorNorthWest, TileType::PlainMirrorNorthWest,
+    };
+    for (const BeamColor color : { BeamColor::Green, BeamColor::Orange,
+             BeamColor::Pink, BeamColor::Blue }) {
+        for (uint32_t turn = 0; turn < 4; ++turn) {
+            targets.push_back(beamEmitterTile(color, turn));
+        }
+    }
+    for (const TileType type : targets) {
+        std::vector<std::vector<std::string>> layers {
+            { "......", "......", "......", "......" },
+            { "      ", "e     ", "      ", "C     " },
+        };
+        layers[1][2][2] = tileTypeToChar(type);
+        const auto level = makeLevel(layers);
+        auto before = rules::initialState(level);
+        auto& target = before.movables[1];
+        target.sliding = MoveDirection::Up;
+        const auto result = rules::scopedStepWithEvents(level, before, std::nullopt,
+            {}, { .actors = { target.id } });
+        CHECK(result.state.movables[1].cell == cell(2, 1, 1));
+        CHECK(!result.state.movables[1].dead);
+        CHECK(!result.state.movables[0].dead);
+        CHECK(result.turretShots.empty());
+    }
+}
+
+void testIgnoredBeamEmittersStillShieldOrganicTargetsFromTurrets()
+{
+    TEST("ignoredBeamEmittersStillShieldOrganicTargetsFromTurrets");
+    for (const BeamColor color : { BeamColor::Green, BeamColor::Orange,
+             BeamColor::Pink, BeamColor::Blue }) {
+        std::vector<std::vector<std::string>> layers {
+            { "......", "......" }, { "      ", "e    C" },
+        };
+        layers[1][1][2] = tileTypeToChar(beamEmitterTile(color, 0));
+        const auto level = makeLevel(layers);
+        const auto before = rules::initialState(level);
+        const auto result = rules::stepWithEvents(level, before, MoveDirection::Left);
+        CHECK(result.state.players[0].cell == cell(4, 1, 1));
+        CHECK(!result.state.players[0].dead);
+        CHECK(!result.state.movables[1].dead);
+        CHECK(result.turretShots.empty());
+    }
+}
+
+void testTurretsShootBothCrystalItemsWhenTheyEnterTheSightline()
+{
+    TEST("turretsShootBothCrystalItemsWhenTheyEnterTheSightline");
+    for (const TileType type : { TileType::Crystal, TileType::SkippingCrystal }) {
+        std::vector<std::vector<std::string>> layers {
+            { "......", "......", "......", "......" },
+            { "      ", "e     ", "      ", "C     " },
+        };
+        layers[1][2][2] = tileTypeToChar(type);
+        const auto level = makeLevel(layers);
+        auto before = rules::initialState(level);
+        before.movables[1].sliding = MoveDirection::Up;
+        const auto result = rules::scopedStepWithEvents(level, before, std::nullopt,
+            {}, { .actors = { before.movables[1].id } });
+        CHECK(result.state.movables[1].cell == cell(2, 1, 1));
+        CHECK(result.state.movables[1].dead);
+        CHECK(!result.state.movables[0].dead);
+        CHECK(result.turretShots.size() == 1);
+        if (!result.turretShots.empty()) {
+            CHECK(result.turretShots[0].target.kind == EntityKind::Movable);
+            CHECK(result.turretShots[0].target.id == before.movables[1].id);
+            CHECK(result.turretShots[0].targetCell == cell(2, 1, 1));
+        }
+        GameState undone = result.state;
+        StateDelta::between(before, result.state).inverted().applyTo(undone);
+        CHECK(undone == before);
+    }
+}
 void testTurretsReactWhenBlockersLeaveTheirSightlines()
 {
     TEST("turretsReactWhenBlockersLeaveTheirSightlines");
-    for (const char target : { 'C', 'N', 'n' }) {
+    for (const char target : { 'C', 'N', 'n', tileTypeToChar(TileType::Crystal),
+             tileTypeToChar(TileType::SkippingCrystal) }) {
         for (const bool conveyor : { false, true }) {
             const Level level = Level::loadFromDefinition({
                 .layers = { { ".....", ".....", "....." },
@@ -6280,8 +6448,10 @@ void testRoundRockSkipsToShoreAndSinksAtBlockers()
     auto edgeState = rules::step(edge, rules::initialState(edge), MoveDirection::Right);
     edgeState = rules::step(edge, edgeState);
     edgeState = rules::step(edge, edgeState);
-    CHECK(edgeState.movables[0].cell == cell(3, 0, 1));
-    CHECK(edgeState.movables[0].fallen);
+    CHECK(edgeState.movables[0].cell == cell(4, 0, 0));
+    CHECK(edgeState.movables[0].dead);
+    CHECK(!edgeState.movables[0].fallen);
+    CHECK(!edgeState.movables[0].sliding);
 }
 
 void testRoundRockRidesLilyPadToShoreOrObstacle()
@@ -6516,6 +6686,7 @@ int main()
     testClericShoveChecksThreatAtLanding();
     testPusherCanFallAfterShovingClericToSafety();
     testLinkedRockCanRemoveProtectionGainedDuringClericShove();
+    testKnightPushesClericBeyondEveryBoardEdge();
     testClericShoveStaysAtomicAndSharingRequiresAnAttack();
     testOnePointOfPushPowerShovesOneHero();
     testHeroesWithoutPushPowerShoveNobody();
@@ -6639,6 +6810,7 @@ int main()
     testLadderClimb();
     testLadderClimbBlockedByMovable();
     testPlayerCanFallIntoVoidInsideTheBoard();
+    testPushBeyondEveryBoardEdgeFallsIntoAir();
     testSupportedDropIsStillAllowed();
     testPushIntoVoidRespectsCapacity();
     testConveyorCanCarryRiderIntoVoid();
@@ -6683,6 +6855,9 @@ int main()
     testRockAndWallBlockTurretLineOfSight();
     testTurretKillsAnEnemyMovedIntoLineOfSight();
     testTurretKillsAnotherTurretMovedIntoLineOfSight();
+    testTurretsIgnoreMovingBeamEmittersAndOtherNonOrganicItems();
+    testIgnoredBeamEmittersStillShieldOrganicTargetsFromTurrets();
+    testTurretsShootBothCrystalItemsWhenTheyEnterTheSightline();
     testMutuallyFacingTurretsDestroyEachOtherWithoutMovement();
     testEmptyScopeIsTheWholeWorldStep();
     testScopeLeavesAmbientMotionAlone();

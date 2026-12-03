@@ -333,10 +333,14 @@ void testRenderedPlayerNeverGoesBackwards()
     // part-way through actions and across completion boundaries rather than
     // neatly on them. That is where the presentation gets resynchronised, and
     // where a whole-world sync can stamp on an action still in flight.
-    const Level level = makeLevel({
-        { "..........", ".........." },
-        { "C         ", "          " },
-    });
+    // Keep every turn on supported ground so falling does not enter this
+    // check of ordinary walking across animation boundaries.
+    std::vector<std::vector<std::string>> layers {
+        std::vector<std::string>(10, ".........."),
+        std::vector<std::string>(10, "          "),
+    };
+    layers[1][0][0] = 'C';
+    const Level level = makeLevel(layers);
     GameplaySession session;
     session.reset(level);
     session.setStepDurationSeconds(0.15f);

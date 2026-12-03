@@ -946,7 +946,7 @@ Gate), it turns the living unit standing on it a quarter turn: clockwise for
 does nothing more, and a plate already pressed when a step begins does not
 fire it. Heroes, rocks, ice blocks, turrets and enemies can all be turned. A
 turned turret fires along its new direction, immediately shooting any hero,
-enemy or turret already standing in that line. A turned enemy keeps
+enemy, crystal or turret already standing in that line. A turned enemy keeps
 that turn only until the board next changes, then goes back to facing the
 nearest hero. A Rotator with no linked
 sources never turns. The plate, its icon (a darker shade of the same color) and
@@ -1021,7 +1021,7 @@ units; it is the mirror the game had before there were two. The plain
 nothing else: Activate does nothing to it, and to a magic mirror's reflection
 it is a solid object like a rock.
 
-Characters (heroes and enemies), Crystal, and Skipping Crystal are organic;
+Characters (heroes and enemies), Crystal, Skipping Crystal, and turrets are organic;
 organic-only effects share this classification. Magic mirrors
 reflect only organic units from their current position. Other objects,
 plain mirrors among them, can still
@@ -1046,14 +1046,14 @@ beam is going shows in the arrow on its emitter's top, in the spray of sparks
 where it leaves the lens, and in the streaks and motes that run down it away
 from the emitter. What a beam meets decides what happens to it:
 
-- Terrain (ground, walls and cliffs) and organic units (heroes, enemies and
-  crystals) do not stop it.
+- Terrain (ground, walls and cliffs) and organic units (heroes, enemies,
+  crystals and turrets) do not stop it.
 - A mirror, plain or magic, turns a beam that enters one of the two sides it
   faces out through the other, and stops one that hits its back. A beam and
   Activate's reflection use the same two sides of a magic mirror.
 - A portal's front carries it to the paired portal, as it carries a turret's
   fire.
-- Every other unit (rocks, ice, turrets, robots, lily pads and other emitters)
+- Every other unit (rocks, ice, robots, lily pads and other emitters)
   and every other solid thing (a closed gate, a minecart or its gate, an
   elevator platform, a lectern) stops it at its near face.
 
@@ -1112,9 +1112,10 @@ powers.
 Because a beam reaches as far as a pressure plate's signal does, an action
 that changes what any beam lights runs alone, like one that changes a plate.
 
-Turrets are pushable movables. A turret shoots a player or enemy whenever that
-unit moves into its cardinal line of sight; walls, rocks, and other live units
-block the shot.
+Turrets are pushable organic movables. They shoot only characters (heroes and
+enemies), crystals and other turrets. Moving into or exposing a clear cardinal
+line of sight triggers a shot. Walls and non-organic objects, including beam
+emitters, block sight without drawing fire.
 
 Paladin and Ranger have one point of push power. Lorekeeper uses the same
 push rules in the overworld. The knight can push any-length contiguous chains containing rocks,

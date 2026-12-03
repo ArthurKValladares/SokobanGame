@@ -51,7 +51,7 @@ public:
         std::vector<Vec2> terrain;
     };
 
-    // Something organic standing in a beam: a hero, an enemy or a crystal.
+    // Something organic in a beam: a hero, enemy, crystal or turret.
     struct Touch {
         BeamColor color = BeamColor::Green;
         // On the beam's axis, beside the unit, and the middle of the unit

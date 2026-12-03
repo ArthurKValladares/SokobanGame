@@ -256,7 +256,7 @@ void testRockPushPlansAndReservesTheWholeStack()
 void testPlayerStepWithoutMovementHasNoPlan()
 {
     TEST("playerStepWithoutMovementHasNoPlan");
-    const Level level = roomWithRock();
+    const Level level = makeLevel({ { "...", "..." }, { " # ", " C " } });
     const GameState state = rules::initialState(level);
     // Into the wall above.
     CHECK(!plans::planPlayerStep(level, state, MoveDirection::Up, {}, 0.25f));

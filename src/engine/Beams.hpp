@@ -19,13 +19,13 @@ namespace sokoban::rules {
 //
 // What a beam meets decides what it does:
 //   - terrain (ground, walls, cliffs) and organic units (heroes, enemies,
-//     crystals; see TileProperty::Organic) do not stop it;
+//     crystals, turrets; see TileProperty::Organic) do not stop it;
 //   - a mirror, plain or magic, turns a beam that enters one of its two
 //     faces a quarter turn, out through the other, and stops one that hits
 //     its back;
 //   - a portal's front carries it to the paired portal, as it carries a
 //     turret's fire;
-//   - every other unit (rocks, ice, turrets, robots, lily pads, other
+//   - every other unit (rocks, ice, robots, lily pads, other
 //     emitters) and every other solid thing (a closed gate, a minecart or its
 //     gate, an elevator platform, a lectern) stops it.
 //

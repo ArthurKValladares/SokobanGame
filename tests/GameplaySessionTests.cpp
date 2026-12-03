@@ -437,7 +437,7 @@ void testKnightInterceptsTurretWithClericProtectionThroughUndoAndRestore()
 
 void testKnightPushesProtectedClericOverGapWithUndoAndRestore()
 {
-    TEST("Knight pushes a protected Cleric over a gap with correct history and checkpoint restore");
+    TEST("Knight pushes a protected Cleric past the board with correct history and checkpoint restore");
     const auto level = Level::loadFromDefinition({
         .layers = { { "....   ..." }, { "e KC      " } },
         .character = CharacterType::Cleric,
@@ -446,7 +446,8 @@ void testKnightPushesProtectedClericOverGapWithUndoAndRestore()
     session.reset(level);
     const auto before = session.state();
     CHECK(session.activeHeroCharacter() == CharacterType::Knight);
-    for (int step = 1; step <= 2; ++step) {
+    constexpr int pushes = 12;
+    for (int step = 1; step <= pushes; ++step) {
         session.queueMove(MoveDirection::Right);
         CHECK(session.tryStartNextAction(level, {}));
         CHECK(session.activeAction().playerPushing);
@@ -454,12 +455,12 @@ void testKnightPushesProtectedClericOverGapWithUndoAndRestore()
         CHECK(!session.projectedState().players[1].dead);
         finishAction(session);
     }
-    CHECK(session.state().players[0].cell == cell(4, 0, 1));
-    CHECK(session.state().players[1].cell == cell(5, 0, 1));
+    CHECK(session.state().players[0].cell == cell(2 + pushes, 0, 1));
+    CHECK(session.state().players[1].cell == cell(3 + pushes, 0, 1));
     GameplaySession restored;
     CHECK(restored.restore(level, session.snapshot()));
     CHECK(restored.state() == session.state());
-    for (int step = 0; step < 2; ++step) {
+    for (int step = 0; step < pushes; ++step) {
         session.queueUndo();
         CHECK(session.tryStartNextAction(level, {}));
         finishAction(session);
@@ -890,8 +891,8 @@ void testBlockedQueuedCommandDoesNotStarveNextCommand()
 {
     TEST("blockedQueuedCommandDoesNotStarveNextCommand");
     const Level level = makeLevel({
-        { "..." },
-        { "C  " },
+        { "...", "..." },
+        { "#  ", "C  " },
     });
     GameplaySession session;
     session.reset(level);
@@ -899,7 +900,7 @@ void testBlockedQueuedCommandDoesNotStarveNextCommand()
     session.queueMove(MoveDirection::Right);
 
     CHECK(session.tryStartNextAction(level, {}));
-    CHECK(session.activeAction().after.players[0].cell == cell(1, 0, 1));
+    CHECK(session.activeAction().after.players[0].cell == cell(1, 1, 1));
 }
 
 void testDeadPlayerDiscardsCommandsUntilUndo()
@@ -2353,7 +2354,7 @@ void testLegacyStaticMirrorsUpgradeOnRestore()
 void testPlanningCachesRefreshAfterWorldAndPolicyChanges()
 {
     TEST("planningCachesRefreshAfterWorldAndPolicyChanges");
-    const Level level = makeLevel({ { "...." }, { "RC  " } });
+    const Level level = makeLevel({ { "....." }, { "#RC  " } });
     GameplaySession session;
     session.reset(level);
     const GameplaySession::Controls left { .horizontalMove = MoveDirection::Left };
@@ -2361,11 +2362,11 @@ void testPlanningCachesRefreshAfterWorldAndPolicyChanges()
     CHECK(!session.tryStartNextAction(level, left));
     session.queueMove(MoveDirection::Right);
     CHECK(session.tryStartNextAction(level, {}));
-    CHECK(session.projectedStateView().players.front().cell == cell(2, 0, 1));
+    CHECK(session.projectedStateView().players.front().cell == cell(3, 0, 1));
     finishAction(session);
     CHECK(session.tryStartNextAction(level, left));
     finishAction(session);
-    CHECK(session.state().players.front().cell == cell(1, 0, 1));
+    CHECK(session.state().players.front().cell == cell(2, 0, 1));
     CHECK(session.projectedStateView() == session.state());
 
     session.setActionAdmissionPolicy([](const GameState&) { return false; });
@@ -2375,11 +2376,11 @@ void testPlanningCachesRefreshAfterWorldAndPolicyChanges()
     session.clearActionAdmissionPolicy();
     CHECK(session.tryStartNextAction(level, right));
     finishAction(session);
-    CHECK(session.state().players.front().cell == cell(2, 0, 1));
+    CHECK(session.state().players.front().cell == cell(3, 0, 1));
     session.reset(level);
     CHECK(session.tryStartNextAction(level, right));
     finishAction(session);
-    CHECK(session.state().players.front().cell == cell(2, 0, 1));
+    CHECK(session.state().players.front().cell == cell(3, 0, 1));
 }
 
 void testPressurePlateChangesSerializeDistantGateMoves()

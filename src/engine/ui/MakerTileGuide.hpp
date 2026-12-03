@@ -253,22 +253,23 @@ inline constexpr Entry levelSelector {
                  "another portal.",
                  "warp teleport doorway transport pair" };
     case TileType::TurretNorth:
-        return { "A pushable turret that fires when a hero or enemy moves into "
-                 "its line of sight.",
-                 "Rotate to aim along a clear row or column.",
+        return { "A pushable turret that targets organic units: characters, "
+                 "crystals and other turrets.",
+                 "Rotate to aim along a clear row or column. Obstacles "
+                 "block its sight without drawing fire.",
                  "laser hazard gun shoot cannon" };
     case TileType::BeamEmitterGreenNorth:
         return { "A pushable caster of a green beam. A hero standing in the "
                  "beam can pass through whatever terrain the beam passes "
                  "through.",
-                 "Rotate to aim it. Mirrors turn the beam; rocks and other "
-                 "machines stop it.",
+                 "Rotate to aim it. Mirrors turn the beam; rocks and "
+                 "emitters stop it.",
                  "light ray beamcaster lantern phase ghost" };
     case TileType::BeamEmitterOrangeNorth:
         return { "A pushable caster of an orange beam. Each orange beam "
                  "lighting a hero doubles that hero's step distance.",
                  "Moves use only the origin and destination. Rotate to aim; "
-                 "mirrors turn the beam and machines stop it.",
+                 "mirrors turn the beam and rocks stop it.",
                  "light ray beamcaster lantern orange distance stride teleport" };
     case TileType::BeamEmitterPinkNorth:
         return { "Walking along its pink-purple beam teleports a hero to "
@@ -282,7 +283,7 @@ inline constexpr Entry levelSelector {
         return { "A pushable caster of a cyan-blue beam. Each blue beam "
                  "lighting a hero adds one point of pushing power.",
                  "Overlapping beams add together while the hero stands in "
-                 "them. Rotate to aim; mirrors turn the beam and machines "
+                 "them. Rotate to aim; mirrors turn the beam and rocks "
                  "stop it.",
                  "light ray beamcaster lantern blue cyan aqua push strength power" };
     case TileType::RailStraightNorthSouth:

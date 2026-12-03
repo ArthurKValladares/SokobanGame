@@ -19,8 +19,9 @@ struct TurretParticleEffects {
 [[nodiscard]] TurretParticleEffects makeTurretParticleEffects(
     const AssetManifest& manifest);
 
-// Continuous streams use gameplay collision and portal traversal. Animation
-// is sampled without accumulating particles, keeping idle flames bounded.
+// Continuous streams target the first organic unit along a ray. Other units
+// and terrain occlude it. Animation is sampled without accumulating particles,
+// keeping idle flames bounded; collision and portals follow gameplay traversal.
 class TurretFlameSystem {
 public:
     void update(const Level& level, const GameState& state, float dt,

@@ -253,6 +253,32 @@ void testABeamStopsAtEverythingElse()
     CHECK(!trace.segments[0].endMovable);
 }
 
+void testEveryBeamColorPassesThroughEveryTurretOrientation()
+{
+    TEST("everyBeamColorPassesThroughEveryTurretOrientation");
+    for (const BeamColor color : { BeamColor::Green, BeamColor::Orange,
+             BeamColor::Pink, BeamColor::Blue }) {
+        for (const TileType turret : { TileType::TurretNorth, TileType::TurretEast,
+                 TileType::TurretSouth, TileType::TurretWest }) {
+            Layers layers { { "........", "........" }, { "        ", "Q       " } };
+            place(layers, cell(0, 0), emitter(MoveDirection::Right, color));
+            place(layers, cell(3, 0), turret);
+            place(layers, cell(6, 0), TileType::Rock);
+            const Level level = makeLevel(layers);
+            const GameState state = rules::initialState(level);
+            const auto trace = rules::traceBeams(level, state);
+            CHECK(trace.segments.size() == 1);
+            if (trace.segments.size() != 1) continue;
+            CHECK(trace.segments[0].end == rules::BeamEnd::Blocked);
+            CHECK(trace.segments[0].to == cell(6, 0));
+            CHECK(trace.segments[0].endMovable == movableAt(state, cell(6, 0)));
+            CHECK(rules::beamLights(trace, cell(3, 0), color));
+            CHECK(rules::beamLights(trace, cell(4, 0), color));
+            CHECK(!rules::beamLights(trace, cell(6, 0), color));
+        }
+    }
+}
+
 void testMirrorsTurnABeamAtAFaceAndStopItAtTheirBack()
 {
     TEST("mirrorsTurnABeamAtAFaceAndStopItAtTheirBack");
@@ -630,9 +656,10 @@ void testTerrainClosesOnAHeroWhenItsBeamIsCut()
     //   row 0:  . Q . .        a second hero above a rock
     //   row 1:  . R . .
     //   row 2:  E . # .        the first hero is inside the wall
+    //   row 3:  . . # .        blocks that hero's shared downward input
     Layers layers {
-        { "....", "....", "...." },
-        { " Q  ", " R  ", "  # " },
+        { "....", "....", "....", "...." },
+        { " Q  ", " R  ", "  # ", "  # " },
     };
     place(layers, cell(0, 2), emitter(MoveDirection::Right));
     const Level level = makeLevel(layers);
@@ -1751,6 +1778,7 @@ int main()
     testABeamRunsToTheEdgeOfTheBoard();
     testABeamPassesTerrainAndEverythingOrganic();
     testABeamStopsAtEverythingElse();
+    testEveryBeamColorPassesThroughEveryTurretOrientation();
     testMirrorsTurnABeamAtAFaceAndStopItAtTheirBack();
     testAPlainMirrorCarriesABeamExactlyAsAMagicOneDoes();
     testABeamThatComesBackRoundEndsOnItsOwnEmitter();
