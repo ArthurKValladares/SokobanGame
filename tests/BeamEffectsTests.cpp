@@ -544,7 +544,7 @@ void testNewColorsUseTheSameEffectsInTheirOwnColors()
     Layers layers { { "......" }, { "  C R " } };
     place(layers, cell(0, 0), emitter(east));
     const Level green = makeLevel(layers);
-    for (const BeamColor color : { BeamColor::Orange, BeamColor::Pink }) {
+    for (const BeamColor color : { BeamColor::Orange, BeamColor::Pink, BeamColor::Blue }) {
         place(layers, cell(0, 0), beamEmitterTile(color, east));
         const Level colored = makeLevel(layers);
         BeamEffectSystem greenEffects;
@@ -563,9 +563,12 @@ void testNewColorsUseTheSameEffectsInTheirOwnColors()
         coloredEffects.appendRenderData(coloredFrame, textures);
         CHECK(coloredFrame.particles.size() == greenFrame.particles.size());
         const auto matchesColor = [color](Vec3 tint) {
-            return color == BeamColor::Orange
-                ? tint.x > tint.y && tint.y > tint.z
-                : tint.x > tint.y && tint.z > tint.y;
+            switch (color) {
+            case BeamColor::Orange: return tint.x > tint.y && tint.y > tint.z;
+            case BeamColor::Pink: return tint.x > tint.y && tint.z > tint.y;
+            case BeamColor::Blue: return tint.y > tint.x && tint.z > tint.x;
+            default: return false;
+            }
         };
         const std::size_t count = std::min(greenFrame.particles.size(), coloredFrame.particles.size());
         for (std::size_t index = 0; index < count; ++index) {

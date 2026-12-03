@@ -1561,6 +1561,33 @@ void testShovedHeroWalksWhileItsPusherPushes()
     }
 }
 
+void testBluePoweredHeroPlaysThePushAnimation()
+{
+    TEST("bluePoweredHeroPlaysThePushAnimation");
+    std::vector<std::vector<std::string>> layers {
+        { ".....", "....." }, { "     ", " CR  " },
+    };
+    layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterBlueSouth);
+    const auto level = Level::loadFromDefinition(
+        { .layers = layers, .character = CharacterType::Cleric },
+        "blue powered Cleric presentation");
+    GameplaySession session;
+    session.reset(level);
+    session.queueMove(MoveDirection::Right);
+    CHECK(session.tryStartNextAction(level, {}));
+    auto action = session.activeAction();
+    CHECK(action.playerPushing);
+    CHECK((action.after.players[0].cell == GridPosition3 { 2, 1, 1 }));
+    const auto animations = testAnimationCatalog();
+    GameplayPresentation presentation;
+    presentation.setAnimationCatalog(&animations);
+    presentation.resetEntities(action.before);
+    action.presentation = presentation.buildActionPresentation(action, &level);
+    presentation.beginAction(action, action.before);
+    presentation.seekAction(action, 0.05f);
+    CHECK(presentation.players()[0].animationUse == AnimationUse::PlayerPush);
+}
+
 void testBardFrameBuildsAnimatedMusicalAura()
 {
     TEST("bardFrameBuildsAnimatedMusicalAura");
@@ -8359,6 +8386,7 @@ int main()
     testClericFrameShowsActiveImmunityOnClericAndAllies();
     testAttackedAllyActivatesClericAura();
     testShovedHeroWalksWhileItsPusherPushes();
+    testBluePoweredHeroPlaysThePushAnimation();
     testSelectorReflectsTargetCompletion();
     testDecorativeTileRendersWithoutChangingCameraExtent();
     testGameplayCameraExtentComesOnlyFromAuthoredLayout();

@@ -283,6 +283,10 @@ void clericGravityProtection(const Level& level, const GameState& state,
     const GameState& state, std::size_t playerIndex);
 
 [[nodiscard]] GridPosition directionOffset(MoveDirection direction);
+// A hero's base abilities and saved grants, with powers from the beams
+// currently lighting its cell. These derived powers are never stored.
+[[nodiscard]] CharacterAbilities heroAbilities(
+    const Level& level, const GameState& state, std::size_t playerIndex);
 // Step distance is distinct from movement rate. It is sampled at a hero's
 // origin for each attempt; things between origin and destination are skipped.
 [[nodiscard]] int heroStepDistance(

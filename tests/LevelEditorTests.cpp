@@ -1948,10 +1948,19 @@ void testInvalidLoadLeavesDocumentUntouched()
     const std::filesystem::path beforePath = editor.documentPath();
     const bool dirtyBefore = editor.dirty();
 
+    constexpr char unknownTile = [] {
+        for (int byte = 255; byte >= 0; --byte) {
+            const char candidate = static_cast<char>(byte);
+            if (!tileTypeDefinitionsContainCharacter(candidate)) return candidate;
+        }
+        return char {};
+    }();
+    static_assert(!tileTypeDefinitionsContainCharacter(unknownTile));
+
     const std::filesystem::path invalidPath = project.root / "invalid.scr";
     {
         std::ofstream file(invalidPath);
-        file << "@layer 0\n....\n\n@layer 1\n" << std::string(4, '\x7f') << '\n';
+        file << "@layer 0\n....\n\n@layer 1\n" << std::string(4, unknownTile) << '\n';
     }
 
     CHECK(!editor.loadDocument(invalidPath));
@@ -5006,6 +5015,8 @@ void testDirectionalBrushesRotateTheirTileTypes()
             TileType::BeamEmitterOrangeSouth, TileType::BeamEmitterOrangeWest },
         std::array { TileType::BeamEmitterPinkNorth, TileType::BeamEmitterPinkEast,
             TileType::BeamEmitterPinkSouth, TileType::BeamEmitterPinkWest },
+        std::array { TileType::BeamEmitterBlueNorth, TileType::BeamEmitterBlueEast,
+            TileType::BeamEmitterBlueSouth, TileType::BeamEmitterBlueWest },
         std::array { TileType::ButtonNorth, TileType::ButtonEast,
             TileType::ButtonSouth, TileType::ButtonWest },
         std::array { TileType::LeverNorth, TileType::LeverEast,

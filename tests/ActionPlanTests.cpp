@@ -96,6 +96,29 @@ void testLongStepPushUsesOnlyItsEndpoints()
     }));
 }
 
+void testBluePoweredPushUsesPushMetadataForANonPushingHero()
+{
+    TEST("bluePoweredPushUsesPushMetadataForANonPushingHero");
+    std::vector<std::vector<std::string>> layers {
+        { ".....", ".....", "....." },
+        { "     ", " CRR ", "     " },
+    };
+    layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterBlueSouth);
+    layers[1][2][1] = tileTypeToChar(TileType::BeamEmitterBlueNorth);
+    const Level level = makeLevel(layers, CharacterType::Cleric);
+    const GameState before = rules::initialState(level);
+    CHECK(before.players[0].abilities(level.character()).pushPower == 0);
+    const auto planned = plans::planPlayerStep(
+        level, before, MoveDirection::Right, {}, 0.25f);
+    CHECK(planned.has_value());
+    if (!planned) return;
+    CHECK(planned->action.playerPushing);
+    CHECK(!planned->action.playerPulling);
+    CHECK(planned->action.after.players[0].cell == cell(2, 1, 1));
+    CHECK(rules::movableAt(planned->action.after, cell(3, 1, 1)) != nullptr);
+    CHECK(rules::movableAt(planned->action.after, cell(4, 1, 1)) != nullptr);
+}
+
 void testPinkEndpointPlanReservesOnlyTheTeleportEndpoints()
 {
     TEST("pinkEndpointPlanReservesOnlyTheTeleportEndpoints");
@@ -1345,6 +1368,7 @@ void testCoastingPadWithoutRockUsesSlowerClockAndStopsInWater()
 
 int main()
 {
+    testBluePoweredPushUsesPushMetadataForANonPushingHero();
     testPinkEndpointPlanReservesOnlyTheTeleportEndpoints();
     testOccupiedPinkEndpointDoesNotProduceAPushPlan();
     testPinkTeleportDoesNotBorrowBardMovementAsPushOrPullEffort();

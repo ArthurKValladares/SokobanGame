@@ -278,6 +278,13 @@ inline constexpr Entry levelSelector {
                  "void kills the hero. Step sideways to leave the beam; "
                  "walking backward returns toward the emitter.",
                  "light ray beamcaster lantern pink purple magenta endpoint teleport" };
+    case TileType::BeamEmitterBlueNorth:
+        return { "A pushable caster of a cyan-blue beam. Each blue beam "
+                 "lighting a hero adds one point of pushing power.",
+                 "Overlapping beams add together while the hero stands in "
+                 "them. Rotate to aim; mirrors turn the beam and machines "
+                 "stop it.",
+                 "light ray beamcaster lantern blue cyan aqua push strength power" };
     case TileType::RailStraightNorthSouth:
         return { "A straight piece of minecart track.",
                  "Rotate to connect its ends to neighboring track.",

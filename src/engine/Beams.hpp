@@ -33,6 +33,7 @@ namespace sokoban::rules {
 // into terrain the same beam passes through, and stand inside it for as long
 // as a green beam lights that cell (see beamAdmitsHero and beamHoldsHero).
 // Orange: each beam lighting the hero doubles its ordinary step distance.
+// Blue: each beam lighting the hero adds one to its pushing power.
 // Pink: walking along the light attempts the connected beam's endpoint,
 // following every mirror and portal turn. An open end sends the hero into the void.
 

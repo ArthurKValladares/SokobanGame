@@ -1690,7 +1690,7 @@ bool crushOverloadedHero(
             (overloaded && state.players[*overloaded].cell.z >= hero.cell.z)) {
             continue;
         }
-        const int capacity = hero.abilities(level.character()).pushPower;
+        const int capacity = heroAbilities(level, state, i).pushPower;
         if (capacity == CharacterAbilities::unlimitedPush) {
             continue;
         }
@@ -4470,7 +4470,7 @@ private:
     {
         const auto& player = after_.players[playerIndex];
         const auto riders = stackAbove(after_, player.cell);
-        const int capacity = player.abilities(level_.character()).pushPower;
+        const int capacity = heroAbilities(level_, after_, playerIndex).pushPower;
         return riders.size() <= static_cast<std::size_t>(capacity) &&
             std::ranges::none_of(riders, [&](LiveUnitAt rider) {
                 return status_[entityIndexForUnit(rider)].movedThisMicro;
@@ -4820,7 +4820,7 @@ private:
             status.resolved = true;
             return true;
         }
-        const auto abilities = after_.players[playerIndex].abilities(level_.character());
+        const auto abilities = heroAbilities(level_, after_, playerIndex);
         if (status.inputDriven && originalMovableCount_ != movableCount_ &&
             abilities.has(CharacterAbility::Crystallize)) {
             const auto victim = liveUnitAt(after_, target);

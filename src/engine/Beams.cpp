@@ -208,24 +208,38 @@ bool beamLights(const BeamTrace& trace, GridPosition3 cell, BeamColor color)
     });
 }
 
-int heroStepDistance(
+CharacterAbilities heroAbilities(
     const Level& level, const GameState& state, std::size_t playerIndex)
 {
     const auto& player = state.players[playerIndex];
-    int distance = player.abilities(level.character()).stepDistance;
+    auto abilities = player.abilities(level.character());
     if (player.dead || !std::ranges::any_of(state.movables, [](const auto& unit) {
-            return !unit.dead && !unit.fallen &&
-                beamColorForTile(unit.type) == BeamColor::Orange;
+            if (unit.dead || unit.fallen) return false;
+            const auto color = beamColorForTile(unit.type);
+            return color == BeamColor::Orange || color == BeamColor::Blue;
         })) {
-        return distance;
+        return abilities;
     }
     for (const BeamCell& lit : traceBeams(level, state).cells) {
-        if (lit.color == BeamColor::Orange && lit.cell == player.cell) {
+        if (lit.cell != player.cell) continue;
+        if (lit.color == BeamColor::Orange) {
             constexpr int maximum = std::numeric_limits<int>::max();
-            distance = distance > maximum / 2 ? maximum : distance * 2;
+            abilities.stepDistance = abilities.stepDistance > maximum / 2
+                ? maximum : abilities.stepDistance * 2;
+        } else if (lit.color == BeamColor::Blue) {
+            if (abilities.pushPower != CharacterAbilities::unlimitedPush) {
+                ++abilities.pushPower;
+            }
+            abilities.grant(CharacterAbility::PushEnemy);
         }
     }
-    return distance;
+    return abilities;
+}
+
+int heroStepDistance(
+    const Level& level, const GameState& state, std::size_t playerIndex)
+{
+    return heroAbilities(level, state, playerIndex).stepDistance;
 }
 
 std::optional<HeroMovementTarget> beamTeleportTarget(

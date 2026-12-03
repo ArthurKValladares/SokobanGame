@@ -68,7 +68,7 @@ std::optional<MoveDirection> movementDirection(
 {
     for (std::size_t playerIndex = 0; playerIndex < before.players.size(); ++playerIndex) {
         const GameState::Player& player = before.players[playerIndex];
-        const auto abilities = player.abilities(level.character());
+        const auto abilities = rules::heroAbilities(level, before, playerIndex);
         if (abilities.pushPower == 0) {
             continue;
         }

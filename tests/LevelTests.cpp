@@ -1543,6 +1543,14 @@ void testParserRejectsMalformedStructure()
 void testLevelValidationErrors()
 {
     TEST("levelValidationErrors");
+    constexpr char unknownTile = [] {
+        for (int byte = 255; byte >= 0; --byte) {
+            const char candidate = static_cast<char>(byte);
+            if (!tileTypeDefinitionsContainCharacter(candidate)) return candidate;
+        }
+        return char {};
+    }();
+    static_assert(!tileTypeDefinitionsContainCharacter(unknownTile));
     checkThrowsContaining([] {
         (void)Level::loadFromLayers({}, "no layers");
     }, "no layers");
@@ -1561,7 +1569,7 @@ void testLevelValidationErrors()
     CHECK(multipleHeroes.playerStarts()[3].character == CharacterType::Witch);
     CHECK(multipleHeroes.playerStarts()[4].character == CharacterType::Bard);
     checkThrowsContaining([] {
-        (void)Level::loadFromLayers({ { "C\x7f" } }, "unknown tile");
+        (void)Level::loadFromLayers({ { std::string("C") + unknownTile } }, "unknown tile");
     }, "Unknown level tile");
     checkThrowsContaining([] {
         (void)Level::loadFromLayers({ { "..." }, { "LC " } }, "unsupported ladder");

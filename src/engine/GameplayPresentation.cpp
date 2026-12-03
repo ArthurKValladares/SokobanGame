@@ -1638,8 +1638,9 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentationLeg(
         const bool transformed = std::ranges::find(
             crystalChanges, target.id, &rules::CrystalChange::actor) != crystalChanges.end();
         if (moved || transformed) {
-            const auto abilities = before.abilities(
-                level ? level->character() : CharacterType::Rogue);
+            const auto abilities = level
+                ? rules::heroAbilities(*level, action.before, index)
+                : before.abilities(CharacterType::Rogue);
             const auto teleport = teleportPlayers[index];
             const AnimationUse movementUse = teleport ? playerRestAnimation(before)
                 : transformed ? AnimationUse::PlayerPush

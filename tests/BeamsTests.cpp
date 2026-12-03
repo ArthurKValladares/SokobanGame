@@ -73,7 +73,8 @@ std::size_t movableAt(const GameState& state, GridPosition3 at)
 void testEmittersAreDirectionalPushableMachines()
 {
     TEST("emittersAreDirectionalPushableMachines");
-    for (const BeamColor color : { BeamColor::Green, BeamColor::Orange, BeamColor::Pink }) {
+    for (const BeamColor color : { BeamColor::Green, BeamColor::Orange,
+             BeamColor::Pink, BeamColor::Blue }) {
         for (std::size_t turns = 0; turns < directions.size(); ++turns) {
             const TileType tile = beamEmitterTile(color, static_cast<uint32_t>(turns));
             CHECK(tileTypeIsBeamEmitter(tile));
@@ -101,10 +102,12 @@ void testEmittersAreDirectionalPushableMachines()
     CHECK(beamColorFromName("green") == BeamColor::Green);
     CHECK(beamColorFromName("orange") == BeamColor::Orange);
     CHECK(beamColorFromName("pink") == BeamColor::Pink);
-    CHECK(!beamColorFromName("blue"));
+    CHECK(beamColorFromName("blue") == BeamColor::Blue);
+    CHECK(!beamColorFromName("mauve"));
     CHECK(beamColorName(BeamColor::Green) == "green");
     CHECK(beamColorName(BeamColor::Orange) == "orange");
     CHECK(beamColorName(BeamColor::Pink) == "pink");
+    CHECK(beamColorName(BeamColor::Blue) == "blue");
 }
 
 void testABeamRunsToTheEdgeOfTheBoard()
@@ -674,6 +677,170 @@ void testTerrainClosesOnAHeroWhenItsBeamIsCut()
     outside.players[1].cell = cell(3, 2);
     outside.movables[movableAt(outside, cell(0, 2))].fallen = true;
     CHECK(rules::heroesLostInTerrain(level, outside).empty());
+}
+
+Layers bluePushLayers(int count, int rocks = 0)
+{
+    Layers layers(2, std::vector<std::string>(5, std::string(9, ' ')));
+    layers[0] = std::vector<std::string>(5, std::string(9, '.'));
+    place(layers, cell(1, 2), TileType::Player);
+    if (count >= 1) place(layers, cell(1, 0), emitter(MoveDirection::Down, BeamColor::Blue));
+    if (count >= 2) place(layers, cell(1, 4), emitter(MoveDirection::Up, BeamColor::Blue));
+    if (count >= 3) place(layers, cell(0, 2), emitter(MoveDirection::Right, BeamColor::Blue));
+    for (int rock = 0; rock < rocks; ++rock) place(layers, cell(2 + rock, 2), TileType::Rock);
+    return layers;
+}
+
+void testBlueBeamsAddToEachHerosExistingPushPower()
+{
+    TEST("blueBeamsAddToEachHerosExistingPushPower");
+    for (const CharacterType character : { CharacterType::Lorekeeper,
+             CharacterType::Rogue, CharacterType::Knight, CharacterType::Druid,
+             CharacterType::Witch, CharacterType::Bard, CharacterType::Cleric,
+             CharacterType::Ranger, CharacterType::CrystalDruid }) {
+        for (int count = 0; count <= 3; ++count) {
+            const Level level = makeLevel(bluePushLayers(count), character);
+            GameState before = rules::initialState(level);
+            before.players[0].character = character;
+            for (const uint8_t grants : { uint8_t { 0 }, uint8_t { 2 },
+                     CharacterAbilityGrants::unlimitedPush }) {
+                before.players[0].abilityGrants.pushPower = grants;
+                const auto ordinary = before.players[0].abilities(level.character());
+                const auto effective = rules::heroAbilities(level, before, 0);
+                CHECK(effective.pushPower ==
+                    (ordinary.pushPower == CharacterAbilities::unlimitedPush
+                        ? CharacterAbilities::unlimitedPush : ordinary.pushPower + count));
+                CHECK(effective.stepDistance == 1);
+                CHECK((effective.flags & ordinary.flags) == ordinary.flags);
+                if (count != 0) CHECK(effective.has(CharacterAbility::PushEnemy));
+                // The light is computed from the live board, never saved as a grant.
+                CHECK(before.players[0].abilityGrants.pushPower == grants);
+                CHECK(before.players[0].abilities(level.character()) == ordinary);
+            }
+        }
+    }
+}
+
+void testBluePowerRaisesTheActualPushLimitAndExpiresOutsideTheLight()
+{
+    TEST("bluePowerRaisesTheActualPushLimitAndExpiresOutsideTheLight");
+    for (const CharacterType character : { CharacterType::Rogue,
+             CharacterType::Cleric, CharacterType::Knight }) {
+        for (int count = 0; count <= 3; ++count) {
+            for (int rocks = 1; rocks <= 5; ++rocks) {
+                const Level level = makeLevel(bluePushLayers(count, rocks), character);
+                GameState before = rules::initialState(level);
+                before.players[0].character = character;
+                const int capacity = rules::heroAbilities(level, before, 0).pushPower;
+                const bool pushes = rocks <= capacity;
+                const GameState after = rules::step(level, before, MoveDirection::Right);
+                CHECK(after.players[0].cell == cell(pushes ? 2 : 1, 2));
+                CHECK(!after.players[0].dead);
+                for (int rock = 0; rock < rocks; ++rock) {
+                    CHECK(after.movables[movableAt(before, cell(2 + rock, 2))].cell ==
+                        cell(2 + rock + (pushes ? 1 : 0), 2));
+                }
+            }
+        }
+    }
+
+    const Level level = makeLevel(bluePushLayers(1, 2));
+    const GameState before = rules::initialState(level);
+    const GameState pushed = rules::step(level, before, MoveDirection::Right);
+    CHECK(pushed.players[0].cell == cell(2, 2));
+    CHECK(rules::heroAbilities(level, pushed, 0).pushPower == 1);
+    const GameState blocked = rules::step(level, pushed, MoveDirection::Right);
+    CHECK(blocked.players[0].cell == pushed.players[0].cell);
+    CHECK(blocked.movables == pushed.movables);
+    CHECK(blocked.players[0].abilityGrants == before.players[0].abilityGrants);
+
+    // An intervening rock, a rotated emitter, or a sunken/destroyed emitter
+    // withdraws the power immediately, without changing any saved ability.
+    for (int interruption = 0; interruption < 4; ++interruption) {
+        GameState dark = before;
+        const std::size_t source = movableAt(dark, cell(1, 0));
+        if (interruption == 0) dark.movables.push_back({ .type = TileType::Rock, .cell = cell(1, 1) });
+        if (interruption == 1) dark.movables[source].quarterTurns = 1;
+        if (interruption == 2) dark.movables[source].fallen = true;
+        if (interruption == 3) dark.movables[source].dead = true;
+        CHECK(rules::beamsChanged(level, before, dark));
+        CHECK(rules::heroAbilities(level, dark, 0).pushPower == 1);
+        CHECK(rules::step(level, dark, MoveDirection::Right).players[0].cell == cell(1, 2));
+    }
+}
+
+void testBluePowerCanPushAnEnemyOrAnIndependentlyControlledHero()
+{
+    TEST("bluePowerCanPushAnEnemyOrAnIndependentlyControlledHero");
+    for (const bool enemy : { false, true }) {
+        Layers layers = bluePushLayers(1);
+        place(layers, cell(2, 2), enemy ? TileType::Enemy : TileType::Knight);
+        const Level level = makeLevel(layers, CharacterType::Cleric);
+        GameState before = rules::initialState(level);
+        before.players[0].character = CharacterType::Cleric;
+        const auto after = rules::scopedStepWithEvents(level, before, MoveDirection::Right,
+            {}, { .actors = { before.players[0].id } });
+        CHECK(after.state.players[0].cell == cell(2, 2));
+        CHECK(!after.state.players[0].dead);
+        if (enemy) {
+            CHECK(after.state.enemies[0].cell == cell(3, 2));
+        } else {
+            CHECK(after.state.players[1].cell == cell(3, 2));
+            CHECK(after.playerPushedAlly);
+        }
+    }
+}
+
+void testBlueAndOrangePowerComposeWithoutChangingPinkOccupancyRules()
+{
+    TEST("blueAndOrangePowerComposeWithoutChangingPinkOccupancyRules");
+    Layers layers = bluePushLayers(1);
+    place(layers, cell(1, 4), emitter(MoveDirection::Up, BeamColor::Orange));
+    place(layers, cell(3, 2), TileType::Rock);
+    place(layers, cell(4, 2), TileType::Rock);
+    const Level level = makeLevel(layers);
+    const GameState before = rules::initialState(level);
+    const auto abilities = rules::heroAbilities(level, before, 0);
+    CHECK(abilities.pushPower == 2);
+    CHECK(abilities.stepDistance == 2);
+    const GameState after = rules::step(level, before, MoveDirection::Right);
+    CHECK(after.players[0].cell == cell(3, 2));
+    CHECK(after.movables[movableAt(before, cell(3, 2))].cell == cell(4, 2));
+    CHECK(after.movables[movableAt(before, cell(4, 2))].cell == cell(5, 2));
+
+    // Even an arbitrarily strong blue boost cannot turn a pink teleport
+    // into a shove of the organic hero occupying its terminal tile.
+    Layers pink = bluePushLayers(2);
+    place(pink, cell(0, 2), emitter(MoveDirection::Right, BeamColor::Pink));
+    place(pink, cell(7, 2), TileType::Knight);
+    place(pink, cell(8, 2), TileType::Rock);
+    const Level pinkLevel = makeLevel(pink);
+    const GameState pinkBefore = rules::initialState(pinkLevel);
+    const auto blocked = rules::scopedStepWithEvents(pinkLevel, pinkBefore,
+        MoveDirection::Right, {}, { .actors = { pinkBefore.players[0].id } });
+    CHECK(blocked.state.players == pinkBefore.players);
+    CHECK(blocked.state.movables == pinkBefore.movables);
+    CHECK(!blocked.playerPushedAlly);
+}
+
+void testBlueBeamsGrantCarryCapacityOnlyWhileTheyLightTheCarrier()
+{
+    TEST("blueBeamsGrantCarryCapacityOnlyWhileTheyLightTheCarrier");
+    Layers layers = bluePushLayers(1);
+    layers.resize(4, std::vector<std::string>(5, std::string(9, ' ')));
+    place(layers, cell(1, 2, 2), TileType::Rock);
+    place(layers, cell(1, 2, 3), TileType::Rock);
+    const Level level = makeLevel(layers);
+    const GameState before = rules::initialState(level);
+    const GameState carried = rules::step(level, before, MoveDirection::Down);
+    CHECK(carried.players[0].cell == cell(1, 3));
+    CHECK(!carried.players[0].dead);
+    CHECK(carried.movables[movableAt(before, cell(1, 2, 2))].cell == cell(1, 3, 2));
+    CHECK(carried.movables[movableAt(before, cell(1, 2, 3))].cell == cell(1, 3, 3));
+
+    const GameState outside = rules::step(level, carried, MoveDirection::Right);
+    CHECK(outside.players[0].cell == cell(2, 3));
+    CHECK(outside.players[0].dead);
 }
 
 void testOrangeBeamsMultiplyTheHerosStepDistance()
@@ -1283,6 +1450,46 @@ Layers foldedPinkLayers(bool plain = false)
     return layers;
 }
 
+void testBlueCountsReflectedBeamInstancesAndContinuesThroughPortals()
+{
+    TEST("blueCountsReflectedBeamInstancesAndContinuesThroughPortals");
+    for (const bool plain : { false, true }) {
+        Layers layers = foldedPinkLayers(plain);
+        place(layers, cell(4, 4), TileType::Air);
+        place(layers, cell(3, 4), TileType::Player);
+        place(layers, cell(0, 4), emitter(MoveDirection::Right, BeamColor::Blue));
+        const Level level = makeLevel(layers);
+        const GameState before = rules::initialState(level);
+        const auto trace = rules::traceBeams(level, before);
+        CHECK(trace.segments.size() == 5);
+        CHECK(std::ranges::count_if(trace.cells, [](const auto& lit) {
+            return lit.cell == cell(3, 4) && lit.color == BeamColor::Blue;
+        }) == 2);
+        // Crossing another run of the same emitter is two instances of light.
+        CHECK(rules::heroAbilities(level, before, 0).pushPower == 3);
+        GameState elsewhere = before;
+        elsewhere.players[0].cell = cell(5, 4);
+        CHECK(rules::heroAbilities(level, elsewhere, 0).pushPower == 2);
+        elsewhere.players[0].cell = cell(5, 5);
+        CHECK(rules::heroAbilities(level, elsewhere, 0).pushPower == 1);
+    }
+
+    Layers layers(2, std::vector<std::string>(4, std::string(9, ' ')));
+    layers[0] = std::vector<std::string>(4, std::string(9, '.'));
+    place(layers, cell(6, 1), TileType::Player);
+    place(layers, cell(0, 3), emitter(MoveDirection::Right, BeamColor::Blue));
+    place(layers, cell(4, 3), TileType::PortalEast);
+    place(layers, cell(6, 0), TileType::PortalNorth);
+    const Level portal = Level::loadFromDefinition({
+        .layers = layers,
+        .portals = { { .cell = cell(4, 3), .color = { 1, 0, 0 } },
+            { .cell = cell(6, 0), .color = { 1, 0, 0 } } },
+    }, "blue portal path");
+    const GameState before = rules::initialState(portal);
+    CHECK(rules::traceBeams(portal, before).segments.size() == 2);
+    CHECK(rules::heroAbilities(portal, before, 0).pushPower == 2);
+}
+
 void testPinkFollowsEveryMirrorToTheTrueEndpoints()
 {
     TEST("pinkFollowsEveryMirrorToTheTrueEndpoints");
@@ -1491,6 +1698,7 @@ void testScreenFilesKeepEmittersAsBeamRecords()
     place(layers, cell(1, 1), emitter(MoveDirection::Left, BeamColor::Orange));
     place(layers, cell(2, 1), emitter(MoveDirection::Right, BeamColor::Pink));
     place(layers, cell(1, 0), emitter(MoveDirection::Down));
+    place(layers, cell(3, 0), emitter(MoveDirection::Left, BeamColor::Blue));
     const Level::Definition definition { .layers = layers };
     const std::vector<std::string> lines = Level::serializeDefinition(definition);
     // On disk an emitter is a record over the turret that faces its way, so
@@ -1508,7 +1716,8 @@ void testScreenFilesKeepEmittersAsBeamRecords()
     CHECK(has(R"(@beam {"cell":[1,1,1],"color":"orange"})"));
     CHECK(has(R"(@beam {"cell":[3,1,1],"color":"orange"})"));
     CHECK(has(R"(@beam {"cell":[2,1,1],"color":"pink"})"));
-    CHECK(has("esR "));
+    CHECK(has(R"(@beam {"cell":[3,0,1],"color":"blue"})"));
+    CHECK(has("esRw"));
     CHECK(has(" wen"));
     const Level::Definition loaded = Level::parseDefinition(lines, "round trip");
     CHECK(loaded.layers == layers);
@@ -1549,6 +1758,12 @@ int main()
     testAHeroInAGreenBeamWalksThroughTerrainItCrosses();
     testThePowerFollowsEveryGreenBeamAndIsTheHerosOwn();
     testTerrainClosesOnAHeroWhenItsBeamIsCut();
+    testBlueBeamsAddToEachHerosExistingPushPower();
+    testBluePowerRaisesTheActualPushLimitAndExpiresOutsideTheLight();
+    testBluePowerCanPushAnEnemyOrAnIndependentlyControlledHero();
+    testBlueAndOrangePowerComposeWithoutChangingPinkOccupancyRules();
+    testBlueBeamsGrantCarryCapacityOnlyWhileTheyLightTheCarrier();
+    testBlueCountsReflectedBeamInstancesAndContinuesThroughPortals();
     testOrangeBeamsMultiplyTheHerosStepDistance();
     testStepDistanceIsResampledForEveryMovementAttempt();
     testOrangeStepsOnlyVisitTheirEndpoints();
