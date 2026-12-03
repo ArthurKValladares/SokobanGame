@@ -72,6 +72,12 @@ COLORS = {
         "lens": (.65, 1.0, 1.0),
         "lens_emission": (.16, 1.0, 1.0),
     },
+    "yellow": {
+        "glass": (.410, .330, .008),
+        "glass_emission": (1.0, .92, .025),
+        "lens": (1.0, .97, .62),
+        "lens_emission": (1.0, .94, .19),
+    },
 }
 
 

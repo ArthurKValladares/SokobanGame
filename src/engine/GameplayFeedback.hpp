@@ -25,6 +25,8 @@ enum class GameplayFeedback : uint8_t {
     Teleport,
     // A teleport's destination rejects the hero before it leaves its cell.
     TeleportBlocked,
+    // Yellow power shattered the stone blocking an ordinary walking attempt.
+    StoneBreak,
 };
 
 // Transient, action-local timing, exactly as GameplaySoundCue: neither cues

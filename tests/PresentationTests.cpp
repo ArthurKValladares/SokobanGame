@@ -1649,6 +1649,38 @@ void testBardFrameBuildsAnimatedMusicalAura()
     }
 }
 
+void testYellowBreakingHeroShowsEffortWithoutPushMetadata()
+{
+    TEST("yellowBreakingHeroShowsEffortWithoutPushMetadata");
+    std::vector<std::vector<std::string>> layers {
+        { ".....", "....." }, { "     ", " CR# " },
+    };
+    layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterYellowSouth);
+    const auto level = Level::loadFromDefinition(
+        { .layers = layers, .character = CharacterType::Cleric }, "yellow breaking effort");
+    GameplaySession session;
+    session.reset(level);
+    session.queueMove(MoveDirection::Right);
+    CHECK(session.tryStartNextAction(level, {}));
+    auto action = session.activeAction();
+    CHECK(!action.playerPushing);
+    CHECK(action.after.players[0].cell == action.before.players[0].cell);
+    const auto animations = testAnimationCatalog();
+    GameplayPresentation presentation;
+    presentation.setAnimationCatalog(&animations);
+    presentation.resetEntities(action.before);
+    action.presentation = presentation.buildActionPresentation(action, &level);
+    const EntityTarget hero { EntityKind::Player, action.before.players[0].id };
+    CHECK(std::ranges::none_of(action.presentation.motions, [&](const auto& motion) {
+        return motion.target == hero;
+    }));
+    presentation.beginAction(action, action.before);
+    presentation.seekAction(action, 0.05f);
+    CHECK(presentation.players()[0].animationUse == AnimationUse::PlayerPush);
+    CHECK(presentation.players()[0].motion.renderPosition == Vec3({ 1, 1, 1 }));
+    CHECK(presentation.stepBumpOffset(hero.id) == Vec2());
+}
+
 void testSelectorReflectsTargetCompletion()
 {
     TEST("selectorReflectsTargetCompletion");
@@ -8387,6 +8419,7 @@ int main()
     testAttackedAllyActivatesClericAura();
     testShovedHeroWalksWhileItsPusherPushes();
     testBluePoweredHeroPlaysThePushAnimation();
+    testYellowBreakingHeroShowsEffortWithoutPushMetadata();
     testSelectorReflectsTargetCompletion();
     testDecorativeTileRendersWithoutChangingCameraExtent();
     testGameplayCameraExtentComesOnlyFromAuthoredLayout();

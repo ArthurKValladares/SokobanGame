@@ -1054,6 +1054,84 @@ void testDustUsesTheSpritesAManifestDeclares()
     CHECK(!used.empty() && used.front() == partial.textureIdByName("DustPuff03"));
 }
 
+void testYellowBreakFeedbackTargetsOnlyTheDestroyedStone()
+{
+    TEST("yellowBreakFeedbackTargetsOnlyTheDestroyedStone");
+    for (const bool longStep : { false, true }) {
+        std::vector<std::vector<std::string>> layers {
+            { "......", "......", "......" },
+            { "      ", longStep ? " C R# " : " CR#  ", "      " },
+        };
+        layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterYellowSouth);
+        if (longStep) layers[1][2][1] = tileTypeToChar(TileType::BeamEmitterOrangeNorth);
+        const auto level = Level::loadFromLayers(layers, "yellow break feedback");
+        const auto before = rules::initialState(level);
+        auto plan = plans::planPlayerStep(level, before, MoveDirection::Right, {}, 0.25f);
+        CHECK(plan.has_value());
+        if (!plan) continue;
+        GameplayPresentation presentation;
+        presentation.resetEntities(before);
+        auto& action = plan->action;
+        action.presentation = presentation.buildActionPresentation(action, &level);
+        const auto cues = presentation.buildActionFeedbackCues(level, action);
+        CHECK(count(cues, GameplayFeedback::StoneBreak) == 1);
+        CHECK(count(cues, GameplayFeedback::PushOff) == 0);
+        CHECK(count(cues, GameplayFeedback::Teleport) == 0);
+        CHECK(action.after.players[0].cell == action.before.players[0].cell);
+        CHECK(action.presentation.motions.empty());
+        const auto shatter = std::ranges::find(cues, GameplayFeedback::StoneBreak,
+            &GameplayFeedbackCue::kind);
+        CHECK(shatter != cues.end());
+        if (shatter != cues.end()) {
+            CHECK(shatter->position == Vec3({ longStep ? 3.5f : 2.5f, 1.5f, 1.0f }));
+            CHECK(shatter->color == config::beamLightColor(BeamColor::Yellow));
+            checkNear(shatter->triggerSeconds, 0.25f,
+                "stone breaks at the end of the stationary effort");
+            CHECK(shatter->entity.has_value());
+        }
+        action.reversed = true;
+        CHECK(presentation.buildActionFeedbackCues(level, action).empty());
+        action.reversed = false;
+        // An ambient ranged kill with no walking input must not produce a
+        // Yellow shatter cue merely because a hero is standing in Yellow.
+        action.facingDirection.reset();
+        CHECK(count(presentation.buildActionFeedbackCues(level, action),
+            GameplayFeedback::StoneBreak) == 0);
+    }
+}
+
+void testYellowBreakRaisesDustAndShortLivedFragments(const AssetManifest& manifest)
+{
+    TEST("yellowBreakRaisesDustAndShortLivedFragments");
+    ParticleSystem particles(7U);
+    const Vec3 at { 2.5f, 1.5f, 1.0f };
+    const Vec3 yellow = config::beamLightColor(BeamColor::Yellow);
+    ActionFeedbackEffects(manifest).emit(particles, {
+        .kind = GameplayFeedback::StoneBreak, .position = at, .color = yellow });
+    RenderFrameData frame;
+    particles.appendRenderData(frame);
+    CHECK(particles.activeParticleCount() > 14);
+    CHECK(particles.activeRibbonCount() == 0);
+    bool dust = false;
+    bool fragment = false;
+    for (const auto& particle : frame.particles) {
+        CHECK(!particle.texture.isNone());
+        CHECK(!particle.drawOnTop);
+        CHECK(particle.position.z > at.z);
+        dust |= particle.texture != manifest.textureIdByName("BeamSparkle");
+        fragment |= particle.texture == manifest.textureIdByName("BeamSparkle") &&
+            particle.color.x == yellow.x && particle.color.y == yellow.y &&
+            particle.color.z == yellow.z;
+    }
+    CHECK(dust);
+    CHECK(fragment);
+    particles.update(0.5f);
+    CHECK(particles.activeParticleCount() == 0);
+    ActionFeedbackEffects().emit(particles, {
+        .kind = GameplayFeedback::StoneBreak, .position = at, .color = yellow });
+    CHECK(particles.activeParticleCount() == 0);
+}
+
 void testTeleportRaisesAShortElectricPoof(const AssetManifest& manifest)
 {
     TEST("teleportRaisesAShortElectricPoof");
@@ -1198,6 +1276,9 @@ void testTeleportDoesNotImitateAPhysicalLanding()
 
 int main()
 {
+    testYellowBreakFeedbackTargetsOnlyTheDestroyedStone();
+    testYellowBreakRaisesDustAndShortLivedFragments(
+        AssetManifest::loadFromFile(testAssetRoot() / "manifest.json"));
     testBlockedPinkTeleportLeansBackAndMarksItsDestination();
     testLongStepBumpsAtItsDestination();
     testPushedStoneRaisesDustWhereItSetsOff();

@@ -609,7 +609,8 @@ void testActiveScreenCheckpointRoundTrip()
     CHECK_MESSAGE(sokoban::decodePlayerProfile(oldColor.dump()).profile == expectedOldColor,
         "existing teleport checkpoints without a beam color retain their legacy effect");
     for (const auto color : { sokoban::BeamColor::Green, sokoban::BeamColor::Orange,
-             sokoban::BeamColor::Pink, sokoban::BeamColor::Blue }) {
+             sokoban::BeamColor::Pink, sokoban::BeamColor::Blue,
+             sokoban::BeamColor::Yellow }) {
         auto colored = profile;
         colored.activeScreen->session.undoStack[0].presentation.motions[0].teleportBeam = color;
         CHECK_MESSAGE(sokoban::decodePlayerProfile(colored.serialize()).profile == colored,

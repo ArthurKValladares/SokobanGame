@@ -239,6 +239,44 @@ void ActionFeedbackEffects::teleportBlocked(
     }
 }
 
+void ActionFeedbackEffects::stoneBreak(
+    ParticleSystem& particles, const GameplayFeedbackCue& cue) const
+{
+    const Vec3 center = cue.position + Vec3 { 0.0f, 0.0f, 0.45f };
+    // A compact dust cloud hides the final intact pose while the bright,
+    // angular fragments fly out of the obstacle's volume.
+    particles.emit(center, {
+        .textures = textures_,
+        .color = { 0.82f, 0.72f, 0.47f, 0.68f },
+        .particleCount = 9,
+        .lifetimeSeconds = { 0.22f, 0.38f },
+        .initialSize = { 0.20f, 0.33f },
+        .finalSize = { 0.50f, 0.72f },
+        .spawnRadius = 0.23f,
+        .minimumVelocity = { -0.45f, -0.45f, 0.20f },
+        .maximumVelocity = { 0.45f, 0.45f, 0.60f },
+        .minimumAngularVelocity = -2.0f,
+        .maximumAngularVelocity = 2.0f,
+    });
+    if (!sparkleTexture_.isNone()) {
+        particles.emit(center, {
+            .textures = { sparkleTexture_ },
+            .color = { cue.color.x, cue.color.y, cue.color.z, 0.95f },
+            .emissiveStrength = 1.8f,
+            .particleCount = 14,
+            .lifetimeSeconds = { 0.16f, 0.34f },
+            .initialSize = { 0.07f, 0.13f },
+            .finalSize = { 0.01f, 0.02f },
+            .initialSizeScale = { 1.8f, 0.6f },
+            .spawnRadius = 0.30f,
+            .minimumVelocity = { -1.8f, -1.8f, 0.35f },
+            .maximumVelocity = { 1.8f, 1.8f, 1.8f },
+            .minimumAngularVelocity = -8.0f,
+            .maximumAngularVelocity = 8.0f,
+        });
+    }
+}
+
 void ActionFeedbackEffects::puff(
     ParticleSystem& particles,
     Vec3 origin,
@@ -283,7 +321,8 @@ void ActionFeedbackEffects::emit(
     SOKOBAN_PROFILE_SCOPE("Effects.Action feedback");
     if (!config::actionFeedbackEnabled ||
         (cue.kind != GameplayFeedback::Teleport &&
-            cue.kind != GameplayFeedback::TeleportBlocked && textures_.empty())) {
+            cue.kind != GameplayFeedback::TeleportBlocked &&
+            cue.kind != GameplayFeedback::StoneBreak && textures_.empty())) {
         return;
     }
     const float strength = std::clamp(cue.strength, 0.0f, 1.0f);
@@ -296,6 +335,9 @@ void ActionFeedbackEffects::emit(
         break;
     case GameplayFeedback::TeleportBlocked:
         teleportBlocked(particles, cue);
+        break;
+    case GameplayFeedback::StoneBreak:
+        stoneBreak(particles, cue);
         break;
     case GameplayFeedback::PushOff:
         // From under the stone's two sides, toward its rear, back the way it

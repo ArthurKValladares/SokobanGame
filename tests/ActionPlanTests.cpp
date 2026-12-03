@@ -146,6 +146,43 @@ void testPinkEndpointPlanReservesOnlyTheTeleportEndpoints()
     }
 }
 
+void testYellowBreakPlanDoesNotReportAPush()
+{
+    TEST("yellowBreakPlanDoesNotReportAPush");
+    std::vector<std::vector<std::string>> layers {
+        { ".....", "....." }, { "     ", " CR# " },
+    };
+    layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterYellowSouth);
+    const auto level = makeLevel(layers);
+    const auto before = rules::initialState(level);
+    const auto planned = plans::planPlayerStep(
+        level, before, MoveDirection::Right, {}, 0.25f);
+    CHECK(planned.has_value());
+    if (!planned) return;
+    CHECK(!planned->action.playerPushing);
+    CHECK(!planned->action.playerPulling);
+    CHECK(planned->action.after.players[0].cell == before.players[0].cell);
+    const auto broken = plans::stoneBrokenByPlayer(level, planned->action, 0);
+    CHECK(broken.has_value());
+    if (broken) {
+        CHECK(before.movables[*broken].type == TileType::Rock);
+        CHECK(planned->action.after.movables[*broken].dead);
+    }
+    CHECK(!plans::stoneBrokenByPlayer(level, plans::inverted(planned->action), 0));
+    // An ambient kill with no walking input is not a Yellow break.
+    auto rangedDeath = planned->action;
+    rangedDeath.facingDirection.reset();
+    CHECK(!plans::stoneBrokenByPlayer(level, rangedDeath, 0));
+    // Entering the newly cleared tile takes a later movement attempt.
+    const auto next = plans::planPlayerStep(level, planned->action.after,
+        MoveDirection::Right, {}, 0.25f);
+    CHECK(next.has_value());
+    if (next) {
+        CHECK(next->action.after.players[0].cell == cell(2, 1, 1));
+        CHECK(!plans::stoneBrokenByPlayer(level, next->action, 0));
+    }
+}
+
 void testOccupiedPinkEndpointDoesNotProduceAPushPlan()
 {
     TEST("occupiedPinkEndpointDoesNotProduceAPushPlan");
@@ -1368,6 +1405,7 @@ void testCoastingPadWithoutRockUsesSlowerClockAndStopsInWater()
 
 int main()
 {
+    testYellowBreakPlanDoesNotReportAPush();
     testBluePoweredPushUsesPushMetadataForANonPushingHero();
     testPinkEndpointPlanReservesOnlyTheTeleportEndpoints();
     testOccupiedPinkEndpointDoesNotProduceAPushPlan();

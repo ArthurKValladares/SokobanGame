@@ -1637,13 +1637,15 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentationLeg(
         const bool moved = gridDistance(from, to) > 0.0001f;
         const bool transformed = std::ranges::find(
             crystalChanges, target.id, &rules::CrystalChange::actor) != crystalChanges.end();
-        if (moved || transformed) {
+        const bool breakingStone = level &&
+            plans::stoneBrokenByPlayer(*level, action, index).has_value();
+        if (moved || transformed || breakingStone) {
             const auto abilities = level
                 ? rules::heroAbilities(*level, action.before, index)
                 : before.abilities(CharacterType::Rogue);
             const auto teleport = teleportPlayers[index];
             const AnimationUse movementUse = teleport ? playerRestAnimation(before)
-                : transformed ? AnimationUse::PlayerPush
+                : transformed || breakingStone ? AnimationUse::PlayerPush
                 : action.playerPulling
                 ? AnimationUse::PlayerPull
                 : action.playerPushing && abilities.pushPower != 0 &&
@@ -2570,6 +2572,21 @@ std::vector<GameplayFeedbackCue> GameplayPresentation::buildActionFeedbackCues(
 {
     if (!config::actionFeedbackEnabled || action.reversed) return {};
     auto cues = physicalFeedbackCues(level, action);
+    for (std::size_t index = 0; index < action.before.players.size(); ++index) {
+        if (const auto broken = plans::stoneBrokenByPlayer(level, action, index)) {
+            const auto& stone = action.before.movables[*broken];
+            const EntityTarget target { EntityKind::Movable,
+                resolvedEntityId(EntityKind::Movable, stone.id, *broken) };
+            if (std::ranges::any_of(cues, [&](const auto& cue) {
+                    return cue.kind == GameplayFeedback::StoneBreak && cue.entity == target;
+                })) continue;
+            cues.push_back({ .kind = GameplayFeedback::StoneBreak,
+                .position = toVec3(stone.cell) + Vec3 { 0.5f, 0.5f, 0.0f },
+                .triggerSeconds = plans::stoneBreakContactSeconds(action, index, stone.cell),
+                .entity = target,
+                .color = config::beamLightColor(BeamColor::Yellow) });
+        }
+    }
     for (const auto& motion : action.presentation.motions) {
         if (!motion.teleport) continue;
         const float jump = motion.startSeconds + motion.durationSeconds * 0.5f;

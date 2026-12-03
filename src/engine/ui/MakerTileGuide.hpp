@@ -286,6 +286,12 @@ inline constexpr Entry levelSelector {
                  "them. Rotate to aim; mirrors turn the beam and rocks "
                  "stop it.",
                  "light ray beamcaster lantern blue cyan aqua push strength power" };
+    case TileType::BeamEmitterYellowNorth:
+        return { "A pushable caster of a yellow beam. A hero in its light "
+                 "breaks a rock or crystal when a normal push cannot move it.",
+                 "Pushing takes priority. When it fails, the targeted stone "
+                 "shatters while the hero stays in place. Rotate to aim.",
+                 "light ray beamcaster lantern yellow gold break smash shatter stone" };
     case TileType::RailStraightNorthSouth:
         return { "A straight piece of minecart track.",
                  "Rotate to connect its ends to neighboring track.",

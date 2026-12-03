@@ -4703,6 +4703,34 @@ private:
         return true;
     }
 
+    // A failed push destroys its first stone and finishes this walking
+    // attempt in place. Riders on that stone use ordinary support rules.
+    [[nodiscard]] bool tryBreakStone(
+        std::size_t entityIndex, MoveDirection direction, GridPosition3 target,
+        const CharacterAbilities& abilities)
+    {
+        if (!status_[entityIndex].inputDriven || !abilities.breaksStones) {
+            return false;
+        }
+        const auto* stone = movableAt(after_, target);
+        if (!stone || !tileTypeIsStone(stone->type)) return false;
+        const std::size_t stoneIndex = static_cast<std::size_t>(stone - after_.movables.data());
+        if (!status_[stoneIndex].resolved) return false;
+        const std::size_t playerIndex = playerIndexForEntity(entityIndex);
+        // A lock prevents displacement, not destruction.
+        killUnitAndQueueDrop(after_, { EntityKind::Movable, stoneIndex }, fallImpacts_);
+        status_[stoneIndex].active = true;
+        status_[stoneIndex].resolved = true;
+        status_[stoneIndex].done = true;
+        plateActivity_.observe(after_);
+        auto& status = status_[entityIndex];
+        ++status.consumed;
+        status.done = true;
+        playerSliding(after_, playerIndex).reset();
+        turnPlayerInPlace(playerIndex, direction);
+        return true;
+    }
+
     [[nodiscard]] bool resolvePlayer(
         std::size_t entityIndex,
         bool& anyMovement)
@@ -4910,6 +4938,11 @@ private:
         }
         const FallResult fall = playerFallTarget(level_, after_, playerIndex, target);
         if (!canCarryPlayerRiders(after_, playerIndex, fall.cell, target.z)) {
+            if (tryBreakStone(entityIndex, direction, target, abilities)) {
+                status.resolved = true;
+                anyMovement = true;
+                return true;
+            }
             return false;
         }
         if (abilities.has(CharacterAbility::Pull)) {
@@ -4939,6 +4972,8 @@ private:
                     std::ranges::any_of(chain, [](LiveUnitAt unit) {
                         return unit.kind == EntityKind::Player;
                     }) && clericGravityProtection(level_, after_)[playerIndex];
+                anyMovement = true;
+            } else if (tryBreakStone(entityIndex, direction, target, abilities)) {
                 anyMovement = true;
             }
             status.resolved = true;
@@ -5014,6 +5049,8 @@ private:
                 status_[blockerIndex].active = true;
                 applyPlayerMoveAndPull(entityIndex, direction, target);
                 status.movedThisMicro = true;
+                anyMovement = true;
+            } else if (tryBreakStone(entityIndex, direction, target, abilities)) {
                 anyMovement = true;
             } else if (playerSliding(after_, playerIndex)) {
                 // Blocked slides stop for good.

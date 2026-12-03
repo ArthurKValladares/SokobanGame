@@ -180,6 +180,10 @@ enum class TileType : uint8_t {
     BeamEmitterBlueEast,
     BeamEmitterBlueSouth,
     BeamEmitterBlueWest,
+    BeamEmitterYellowNorth,
+    BeamEmitterYellowEast,
+    BeamEmitterYellowSouth,
+    BeamEmitterYellowWest,
     Count,
 };
 
@@ -191,6 +195,7 @@ enum class BeamColor : uint8_t {
     Orange,
     Pink,
     Blue,
+    Yellow,
 };
 
 [[nodiscard]] constexpr bool tileTypeIsBeamEmitter(TileType tile)
@@ -202,7 +207,9 @@ enum class BeamColor : uint8_t {
         (tile >= TileType::BeamEmitterPinkNorth &&
             tile <= TileType::BeamEmitterPinkWest) ||
         (tile >= TileType::BeamEmitterBlueNorth &&
-            tile <= TileType::BeamEmitterBlueWest);
+            tile <= TileType::BeamEmitterBlueWest) ||
+        (tile >= TileType::BeamEmitterYellowNorth &&
+            tile <= TileType::BeamEmitterYellowWest);
 }
 
 [[nodiscard]] constexpr std::optional<BeamColor> beamColorForTile(TileType tile)
@@ -215,6 +222,8 @@ enum class BeamColor : uint8_t {
         return BeamColor::Pink;
     if (tile >= TileType::BeamEmitterBlueNorth && tile <= TileType::BeamEmitterBlueWest)
         return BeamColor::Blue;
+    if (tile >= TileType::BeamEmitterYellowNorth && tile <= TileType::BeamEmitterYellowWest)
+        return BeamColor::Yellow;
     return std::nullopt;
 }
 
@@ -224,7 +233,8 @@ enum class BeamColor : uint8_t {
 {
     const auto color = beamColorForTile(tile);
     if (!color) return std::nullopt;
-    const TileType north = *color == BeamColor::Blue ? TileType::BeamEmitterBlueNorth
+    const TileType north = *color == BeamColor::Yellow ? TileType::BeamEmitterYellowNorth
+        : *color == BeamColor::Blue ? TileType::BeamEmitterBlueNorth
         : *color == BeamColor::Pink ? TileType::BeamEmitterPinkNorth
         : *color == BeamColor::Orange ? TileType::BeamEmitterOrangeNorth
                                      : TileType::BeamEmitterGreenNorth;
@@ -234,7 +244,8 @@ enum class BeamColor : uint8_t {
 // The emitter of `color` casting `quarterTurns` clockwise turns from north.
 [[nodiscard]] constexpr TileType beamEmitterTile(BeamColor color, uint32_t quarterTurns)
 {
-    const TileType north = color == BeamColor::Blue ? TileType::BeamEmitterBlueNorth
+    const TileType north = color == BeamColor::Yellow ? TileType::BeamEmitterYellowNorth
+        : color == BeamColor::Blue ? TileType::BeamEmitterBlueNorth
         : color == BeamColor::Pink ? TileType::BeamEmitterPinkNorth
         : color == BeamColor::Orange ? TileType::BeamEmitterOrangeNorth
                                     : TileType::BeamEmitterGreenNorth;
@@ -249,6 +260,7 @@ enum class BeamColor : uint8_t {
     case BeamColor::Orange: return "orange";
     case BeamColor::Pink: return "pink";
     case BeamColor::Blue: return "blue";
+    case BeamColor::Yellow: return "yellow";
     }
     return "green";
 }
@@ -259,6 +271,7 @@ enum class BeamColor : uint8_t {
     if (name == "orange") return BeamColor::Orange;
     if (name == "pink") return BeamColor::Pink;
     if (name == "blue") return BeamColor::Blue;
+    if (name == "yellow") return BeamColor::Yellow;
     return std::nullopt;
 }
 
@@ -537,6 +550,10 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
     TileTypeDefinition { TileType::BeamEmitterBlueEast, '\x7f', "Blue Beam Emitter East", { 0.08f, 0.95f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::BeamEmitterBlueSouth, '\x80', "Blue Beam Emitter South", { 0.08f, 0.95f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::BeamEmitterBlueWest, '\x81', "Blue Beam Emitter West", { 0.08f, 0.95f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::BeamEmitterYellowNorth, '\x82', "Yellow Beam Emitter North", { 1.0f, 0.92f, 0.06f, 1.0f } },
+    TileTypeDefinition { TileType::BeamEmitterYellowEast, '\x83', "Yellow Beam Emitter East", { 1.0f, 0.92f, 0.06f, 1.0f } },
+    TileTypeDefinition { TileType::BeamEmitterYellowSouth, '\x84', "Yellow Beam Emitter South", { 1.0f, 0.92f, 0.06f, 1.0f } },
+    TileTypeDefinition { TileType::BeamEmitterYellowWest, '\x85', "Yellow Beam Emitter West", { 1.0f, 0.92f, 0.06f, 1.0f } },
 };
 
 [[nodiscard]] const std::array<TileTypeDefinition, tileTypeCount>& tileTypeDefinitions();

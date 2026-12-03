@@ -272,6 +272,19 @@ void appendCombatSoundCues(std::vector<GameplaySoundCue>& into,
 {
     if (action.reversed) return;
 
+    // A failed push broken by Yellow has no movable travel track. Match the
+    // direct walking target so turret kills and rocks lost to the void cannot
+    // masquerade as this contact.
+    for (std::size_t index = 0; index < action.before.players.size(); ++index) {
+        if (const auto broken = plans::stoneBrokenByPlayer(level, action, index)) {
+            const auto& stone = action.before.movables[*broken];
+            const EntityTarget target { EntityKind::Movable,
+                resolvedEntityId(EntityKind::Movable, stone.id, *broken) };
+            appendCue(into, GameplaySound::UnitDestroyed, target, toVec3(stone.cell),
+                plans::stoneBreakContactSeconds(action, index, stone.cell), materialOf(stone.type));
+        }
+    }
+
     for (const auto& track : action.presentation.animations) {
         if (track.target.kind != EntityKind::Enemy) continue;
         for (const auto& segment : track.segments) {

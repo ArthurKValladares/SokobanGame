@@ -34,6 +34,7 @@ namespace sokoban::rules {
 // as a green beam lights that cell (see beamAdmitsHero and beamHoldsHero).
 // Orange: each beam lighting the hero doubles its ordinary step distance.
 // Blue: each beam lighting the hero adds one to its pushing power.
+// Yellow: failed ordinary pushes break the directly targeted rock or crystal.
 // Pink: walking along the light attempts the connected beam's endpoint,
 // following every mirror and portal turn. An open end sends the hero into the void.
 

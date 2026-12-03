@@ -95,6 +95,48 @@ void testMoveCommitsAfterAnimation()
     CHECK(session.completedActionCount() == 1);
 }
 
+void testStationaryYellowBreakCompletesBeforeTheNextMoveAndRestores()
+{
+    TEST("stationaryYellowBreakCompletesBeforeTheNextMoveAndRestores");
+    std::vector<std::vector<std::string>> layers {
+        { ".....", "....." }, { "     ", "C R# " },
+    };
+    layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterYellowSouth);
+    layers[1][1][2] = tileTypeToChar(TileType::Crystal);
+    const Level level = makeLevel(layers);
+    GameplaySession session;
+    session.reset(level);
+    // Arrive in Yellow already facing the crystal: the breaking action
+    // itself must hold the hero even without a facing or position change.
+    session.queueMove(MoveDirection::Right);
+    CHECK(session.tryStartNextAction(level, {}));
+    finishAction(session);
+    const GameState beforeBreak = session.state();
+    session.queueMove(MoveDirection::Right);
+    CHECK(session.tryStartNextAction(level, {}));
+    CHECK(session.activeAction().after.players == beforeBreak.players);
+    CHECK(session.takeBlockedSteps().empty());
+    CHECK(session.activeAction().after.movables[1].dead);
+    session.queueMove(MoveDirection::Left);
+    CHECK(!session.tryStartNextAction(level, {}));
+    CHECK(session.inFlight().size() == 1);
+    CHECK(session.state() == beforeBreak);
+    finishAction(session);
+    CHECK(session.state().players == beforeBreak.players);
+    CHECK(session.state().movables[1].dead);
+
+    GameplaySession restored;
+    CHECK(restored.restore(level, session.snapshot()));
+    restored.queueUndo();
+    CHECK(restored.tryStartNextAction(level, {}));
+    finishAction(restored);
+    CHECK(restored.state() == beforeBreak);
+
+    CHECK(session.tryStartNextAction(level, {}));
+    finishAction(session);
+    CHECK(session.state().players[0].cell == cell(0, 1, 1));
+}
+
 void testLongStepLecternInteractionUsesTheDestination()
 {
     TEST("longStepLecternInteractionUsesTheDestination");
@@ -3034,6 +3076,7 @@ void testPadCoastAndOrdinarySlideKeepTheirLegClocksWithoutRoundRock()
 
 int main()
 {
+    testStationaryYellowBreakCompletesBeforeTheNextMoveAndRestores();
     testPinkBlockedReportsIdentifyTheHeroAndAttemptedEndpoint();
     testPinkOpenEndpointDeathPersistsAndUndoesOutsideTheScreen();
     testReflectedPinkEndpointPersistsAndUndoes();

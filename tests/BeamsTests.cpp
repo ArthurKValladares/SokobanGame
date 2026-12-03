@@ -7,6 +7,7 @@
 #include "engine/Level.hpp"
 #include "engine/Rules.hpp"
 #include "engine/Solution.hpp"
+#include "engine/StateDelta.hpp"
 
 #include <algorithm>
 #include <array>
@@ -74,7 +75,7 @@ void testEmittersAreDirectionalPushableMachines()
 {
     TEST("emittersAreDirectionalPushableMachines");
     for (const BeamColor color : { BeamColor::Green, BeamColor::Orange,
-             BeamColor::Pink, BeamColor::Blue }) {
+             BeamColor::Pink, BeamColor::Blue, BeamColor::Yellow }) {
         for (std::size_t turns = 0; turns < directions.size(); ++turns) {
             const TileType tile = beamEmitterTile(color, static_cast<uint32_t>(turns));
             CHECK(tileTypeIsBeamEmitter(tile));
@@ -103,11 +104,13 @@ void testEmittersAreDirectionalPushableMachines()
     CHECK(beamColorFromName("orange") == BeamColor::Orange);
     CHECK(beamColorFromName("pink") == BeamColor::Pink);
     CHECK(beamColorFromName("blue") == BeamColor::Blue);
+    CHECK(beamColorFromName("yellow") == BeamColor::Yellow);
     CHECK(!beamColorFromName("mauve"));
     CHECK(beamColorName(BeamColor::Green) == "green");
     CHECK(beamColorName(BeamColor::Orange) == "orange");
     CHECK(beamColorName(BeamColor::Pink) == "pink");
     CHECK(beamColorName(BeamColor::Blue) == "blue");
+    CHECK(beamColorName(BeamColor::Yellow) == "yellow");
 }
 
 void testABeamRunsToTheEdgeOfTheBoard()
@@ -257,7 +260,7 @@ void testEveryBeamColorPassesThroughEveryTurretOrientation()
 {
     TEST("everyBeamColorPassesThroughEveryTurretOrientation");
     for (const BeamColor color : { BeamColor::Green, BeamColor::Orange,
-             BeamColor::Pink, BeamColor::Blue }) {
+             BeamColor::Pink, BeamColor::Blue, BeamColor::Yellow }) {
         for (const TileType turret : { TileType::TurretNorth, TileType::TurretEast,
                  TileType::TurretSouth, TileType::TurretWest }) {
             Layers layers { { "........", "........" }, { "        ", "Q       " } };
@@ -868,6 +871,288 @@ void testBlueBeamsGrantCarryCapacityOnlyWhileTheyLightTheCarrier()
     const GameState outside = rules::step(level, carried, MoveDirection::Right);
     CHECK(outside.players[0].cell == cell(2, 3));
     CHECK(outside.players[0].dead);
+}
+
+Layers yellowBreakLayers(TileType stone = TileType::Rock, bool blocked = true)
+{
+    Layers layers(2, std::vector<std::string>(5, std::string(9, ' ')));
+    layers[0] = std::vector<std::string>(5, std::string(9, '.'));
+    place(layers, cell(1, 2), TileType::Player);
+    place(layers, cell(1, 0), emitter(MoveDirection::Down, BeamColor::Yellow));
+    place(layers, cell(2, 2), stone);
+    if (blocked) place(layers, cell(3, 2), TileType::Wall);
+    return layers;
+}
+
+void testYellowPushesBeforeBreakingAllFourStoneTypes()
+{
+    TEST("yellowPushesBeforeBreakingAllFourStoneTypes");
+    for (const TileType type : { TileType::Rock, TileType::RoundRock,
+             TileType::Crystal, TileType::SkippingCrystal }) {
+        for (const bool blocked : { false, true }) {
+            const Level level = makeLevel(yellowBreakLayers(type, blocked));
+            const GameState before = rules::initialState(level);
+            const std::size_t stone = movableAt(before, cell(2, 2));
+            CHECK(rules::heroAbilities(level, before, 0).breaksStones);
+            CHECK(!before.players[0].abilities(level.character()).breaksStones);
+            const GameState after = rules::step(level, before, MoveDirection::Right);
+            CHECK(after.players[0].cell == cell(blocked ? 1 : 2, 2));
+            CHECK(!after.players[0].dead);
+            CHECK(after.movables[stone].dead == blocked);
+            CHECK(after.movables[stone].cell == cell(blocked ? 2 : 3, 2));
+            CHECK(after.movables[stone].type == type);
+            CHECK(after.players[0].abilityGrants == before.players[0].abilityGrants);
+            GameState undone = after;
+            StateDelta::between(before, after).inverted().applyTo(undone);
+            CHECK(undone == before);
+        }
+    }
+}
+
+void testYellowBreaksForHeroesWithoutPushPowerAndOnlyTheNearestStone()
+{
+    TEST("yellowBreaksForHeroesWithoutPushPowerAndOnlyTheNearestStone");
+    for (const CharacterType character : { CharacterType::Cleric,
+             CharacterType::Druid, CharacterType::CrystalDruid }) {
+        const Level level = makeLevel(yellowBreakLayers(), character);
+        GameState before = rules::initialState(level);
+        before.players[0].character = character;
+        CHECK(rules::heroAbilities(level, before, 0).pushPower == 0);
+        const GameState after = rules::step(level, before, MoveDirection::Right);
+        CHECK(after.players[0].cell == before.players[0].cell);
+        CHECK(!after.players[0].dead);
+        CHECK(after.movables[movableAt(before, cell(2, 2))].dead);
+    }
+    for (const bool strong : { false, true }) {
+        Layers layers = yellowBreakLayers();
+        place(layers, cell(3, 2), TileType::Crystal);
+        if (strong) place(layers, cell(4, 2), TileType::Wall);
+        const Level level = makeLevel(layers,
+            strong ? CharacterType::Knight : CharacterType::Rogue);
+        const GameState before = rules::initialState(level);
+        const GameState after = rules::step(level, before, MoveDirection::Right);
+        CHECK(after.players[0].cell == before.players[0].cell);
+        CHECK(after.movables[movableAt(before, cell(2, 2))].dead);
+        const auto& farther = after.movables[movableAt(before, cell(3, 2))];
+        CHECK(!farther.dead);
+        CHECK(farther.cell == cell(3, 2));
+    }
+}
+
+void testYellowBreakingFinishesTheWalkingAttemptWithoutEnteringTheClearedTile()
+{
+    TEST("yellowBreakingFinishesTheWalkingAttemptWithoutEnteringTheClearedTile");
+    const Level level = makeLevel(yellowBreakLayers());
+    const GameState before = rules::initialState(level);
+    const GameState broken = rules::step(level, before, MoveDirection::Right,
+        { .playerMove = 3 });
+    CHECK(broken.players[0].cell == before.players[0].cell);
+    CHECK(!broken.players[0].dead);
+    CHECK(broken.players[0].facing == MoveDirection::Right);
+    CHECK(broken.movables[movableAt(before, cell(2, 2))].dead);
+    // Entering the newly empty tile requires a separate movement attempt.
+    const GameState entered = rules::step(level, broken, MoveDirection::Right);
+    CHECK(entered.players[0].cell == cell(2, 2));
+    CHECK(!entered.players[0].dead);
+}
+
+void testYellowPowerIsLiveAndDoesNotBreakNonStoneUnits()
+{
+    TEST("yellowPowerIsLiveAndDoesNotBreakNonStoneUnits");
+    const Level level = makeLevel(yellowBreakLayers());
+    const GameState before = rules::initialState(level);
+    for (int interruption = 0; interruption < 4; ++interruption) {
+        GameState dark = before;
+        const std::size_t source = movableAt(dark, cell(1, 0));
+        if (interruption == 0) dark.movables.push_back({ .type = TileType::Rock, .cell = cell(1, 1) });
+        if (interruption == 1) dark.movables[source].quarterTurns = 1;
+        if (interruption == 2) dark.movables[source].fallen = true;
+        if (interruption == 3) dark.movables[source].dead = true;
+        CHECK(!rules::heroAbilities(level, dark, 0).breaksStones);
+        CHECK(rules::step(level, dark, MoveDirection::Right).players[0].cell == cell(1, 2));
+        CHECK(!rules::step(level, dark, MoveDirection::Right).movables[
+            movableAt(before, cell(2, 2))].dead);
+    }
+    Layers leave = yellowBreakLayers();
+    place(leave, cell(2, 2), TileType::Air);
+    place(leave, cell(3, 2), TileType::Rock);
+    place(leave, cell(4, 2), TileType::Wall);
+    const Level leaving = makeLevel(leave);
+    const GameState outside = rules::step(leaving, rules::initialState(leaving), MoveDirection::Right);
+    CHECK(outside.players[0].cell == cell(2, 2));
+    CHECK(!rules::heroAbilities(leaving, outside, 0).breaksStones);
+    CHECK(rules::step(leaving, outside, MoveDirection::Right).movables == outside.movables);
+    for (const TileType type : { TileType::Ice, TileType::RobotNorth,
+             TileType::PlainMirrorNorthWest, TileType::TurretNorth,
+             TileType::BeamEmitterBlueNorth }) {
+        const Level nonStone = makeLevel(yellowBreakLayers(type), CharacterType::Cleric);
+        GameState state = rules::initialState(nonStone);
+        state.players[0].character = CharacterType::Cleric;
+        const GameState after = rules::scopedStep(nonStone, state, MoveDirection::Right,
+            {}, { .actors = { state.players[0].id } });
+        CHECK(after.players[0].cell == cell(1, 2));
+        CHECK(!after.movables[movableAt(state, cell(2, 2))].dead);
+    }
+}
+
+void testYellowOnlyBreaksOnInputDrivenWalking()
+{
+    TEST("yellowOnlyBreaksOnInputDrivenWalking");
+    for (const bool conveyor : { false, true }) {
+        Layers layers = yellowBreakLayers();
+        if (conveyor) {
+            place(layers, cell(0, 1), TileType::Player);
+            place(layers, cell(1, 2), TileType::ConveyorRight);
+        }
+        const Level level = makeLevel(layers);
+        GameState state = rules::initialState(level);
+        state.players[0].cell = cell(1, 2);
+        if (!conveyor) state.players[0].sliding = MoveDirection::Right;
+        const GameState after = rules::step(level, state);
+        CHECK(after.players[0].cell == cell(1, 2));
+        CHECK(!after.movables[movableAt(state, cell(2, 2))].dead);
+    }
+}
+
+void testYellowRespectsLockedHeroesAndBreaksLockedStones()
+{
+    TEST("yellowRespectsLockedHeroesAndBreaksLockedStones");
+    for (const bool lockHero : { false, true }) {
+        const GridPosition3 locked = cell(lockHero ? 1 : 2, 2);
+        const Level level = Level::loadFromDefinition({
+            .layers = yellowBreakLayers(TileType::Rock, false),
+            .lockPlates = { { .cell = locked, .startEnabled = true } },
+            .plates = { { .cell = locked, .tile = TileType::LockPlate } },
+        }, "yellow locked unit");
+        const GameState before = rules::initialState(level);
+        CHECK(rules::isUnitLocked(level, before, locked));
+        const GameState after = rules::step(level, before, MoveDirection::Right);
+        CHECK(after.players[0].cell == before.players[0].cell);
+        CHECK(after.movables[movableAt(before, cell(2, 2))].dead == !lockHero);
+    }
+}
+
+void testYellowBreakDoesNotRequireCarryingItsStackIntoTheTarget()
+{
+    TEST("yellowBreakDoesNotRequireCarryingItsStackIntoTheTarget");
+    Layers layers = yellowBreakLayers();
+    layers.resize(3, std::vector<std::string>(5, std::string(9, ' ')));
+    place(layers, cell(1, 2, 2), TileType::Rock);
+    place(layers, cell(2, 2, 2), TileType::Rock);
+    const Level level = makeLevel(layers);
+    const GameState before = rules::initialState(level);
+    const GameState after = rules::step(level, before, MoveDirection::Right);
+    CHECK(after.players[0].cell == before.players[0].cell);
+    CHECK(!after.players[0].dead);
+    CHECK(after.movables[movableAt(before, cell(2, 2))].dead);
+    CHECK(after.movables[movableAt(before, cell(1, 2, 2))].cell == cell(1, 2, 2));
+    const auto& targetRider = after.movables[movableAt(before, cell(2, 2, 2))];
+    CHECK(!targetRider.dead);
+    CHECK(targetRider.cell == cell(2, 2));
+}
+
+void testYellowBreakDoesNotPullBehindTheStationaryThief()
+{
+    TEST("yellowBreakDoesNotPullBehindTheStationaryThief");
+    Layers layers = yellowBreakLayers();
+    place(layers, cell(0, 2), TileType::Rock);
+    const Level level = makeLevel(layers, CharacterType::Druid);
+    GameState before = rules::initialState(level);
+    before.players[0].character = CharacterType::Druid;
+    const GameState after = rules::step(level, before, MoveDirection::Right);
+    CHECK(after.players[0].cell == before.players[0].cell);
+    CHECK(after.movables[movableAt(before, cell(2, 2))].dead);
+    const auto& pulled = after.movables[movableAt(before, cell(0, 2))];
+    CHECK(!pulled.dead);
+    CHECK(pulled.cell == cell(0, 2));
+}
+
+void testYellowRemovalDropsRidersInTheStonesColumn()
+{
+    TEST("yellowRemovalDropsRidersInTheStonesColumn");
+    for (const bool withPushPower : { false, true }) {
+        Layers layers = yellowBreakLayers();
+        layers.resize(3, std::vector<std::string>(5, std::string(9, ' ')));
+        place(layers, cell(2, 2, 2), TileType::Rock);
+        const Level level = makeLevel(layers,
+            withPushPower ? CharacterType::Rogue : CharacterType::Cleric);
+        const GameState before = rules::initialState(level);
+        const GameState after = rules::step(level, before, MoveDirection::Right);
+        CHECK(after.movables[movableAt(before, cell(2, 2))].dead);
+        CHECK(after.players[0].cell == before.players[0].cell);
+        CHECK(!after.players[0].dead);
+        const auto& rider = after.movables[movableAt(before, cell(2, 2, 2))];
+        CHECK(!rider.dead);
+        CHECK(!rider.fallen);
+        CHECK(rider.cell == cell(2, 2));
+        GameState undone = after;
+        StateDelta::between(before, after).inverted().applyTo(undone);
+        CHECK(undone == before);
+    }
+}
+
+void testYellowBreaksCrystallizedUnitsWithoutRestoringThem()
+{
+    TEST("yellowBreaksCrystallizedUnitsWithoutRestoringThem");
+    for (const TileType type : { TileType::Crystal, TileType::SkippingCrystal }) {
+        const Level level = makeLevel(yellowBreakLayers(type));
+        GameState before = rules::initialState(level);
+        const std::size_t stone = movableAt(before, cell(2, 2));
+        before.movables[stone].crystalOrigin = GameState::CrystalOrigin {
+            .character = CharacterType::Ranger, .controller = 63,
+            .abilityGrants = { .pushPower = 2 }, .quarterTurns = 1,
+            .facing = MoveDirection::Left,
+        };
+        const GameState after = rules::step(level, before, MoveDirection::Right);
+        CHECK(after.players[0].cell == before.players[0].cell);
+        CHECK(after.players.size() == before.players.size());
+        CHECK(after.enemies == before.enemies);
+        CHECK(after.movables[stone].dead);
+        CHECK(after.movables[stone].crystalOrigin == before.movables[stone].crystalOrigin);
+        GameState undone = after;
+        StateDelta::between(before, after).inverted().applyTo(undone);
+        CHECK(undone == before);
+    }
+}
+
+void testYellowComposesWithLongStepsAndPushPowerButNotPinkTeleportation()
+{
+    TEST("yellowComposesWithLongStepsAndPushPowerButNotPinkTeleportation");
+    Layers orange = yellowBreakLayers();
+    place(orange, cell(1, 4), emitter(MoveDirection::Up, BeamColor::Orange));
+    place(orange, cell(3, 2), TileType::Crystal);
+    place(orange, cell(4, 2), TileType::Wall);
+    const Level longStep = makeLevel(orange);
+    const GameState longBefore = rules::initialState(longStep);
+    const GameState jumped = rules::step(longStep, longBefore, MoveDirection::Right);
+    CHECK(jumped.players[0].cell == longBefore.players[0].cell);
+    CHECK(jumped.movables[movableAt(longBefore, cell(3, 2))].dead);
+    CHECK(!jumped.movables[movableAt(longBefore, cell(2, 2))].dead);
+    CHECK(jumped.movables[movableAt(longBefore, cell(2, 2))].cell == cell(2, 2));
+
+    Layers blue = yellowBreakLayers();
+    place(blue, cell(1, 4), emitter(MoveDirection::Up, BeamColor::Blue));
+    place(blue, cell(3, 2), TileType::Crystal);
+    const Level boosted = makeLevel(blue);
+    const GameState blueBefore = rules::initialState(boosted);
+    const GameState pushed = rules::step(boosted, blueBefore, MoveDirection::Right);
+    CHECK(pushed.players[0].cell == cell(2, 2));
+    CHECK(pushed.movables[movableAt(blueBefore, cell(2, 2))].cell == cell(3, 2));
+    CHECK(pushed.movables[movableAt(blueBefore, cell(3, 2))].cell == cell(4, 2));
+    CHECK(!pushed.movables[movableAt(blueBefore, cell(2, 2))].dead);
+    CHECK(!pushed.movables[movableAt(blueBefore, cell(3, 2))].dead);
+
+    Layers pink = yellowBreakLayers();
+    place(pink, cell(2, 2), TileType::Air);
+    place(pink, cell(3, 2), TileType::Air);
+    place(pink, cell(0, 2), emitter(MoveDirection::Right, BeamColor::Pink));
+    place(pink, cell(6, 2), TileType::Crystal);
+    place(pink, cell(7, 2), TileType::Rock);
+    const Level endpoint = makeLevel(pink);
+    const GameState pinkBefore = rules::initialState(endpoint);
+    const GameState blocked = rules::step(endpoint, pinkBefore, MoveDirection::Right);
+    CHECK(blocked.players == pinkBefore.players);
+    CHECK(blocked.movables == pinkBefore.movables);
 }
 
 void testOrangeBeamsMultiplyTheHerosStepDistance()
@@ -1726,6 +2011,7 @@ void testScreenFilesKeepEmittersAsBeamRecords()
     place(layers, cell(2, 1), emitter(MoveDirection::Right, BeamColor::Pink));
     place(layers, cell(1, 0), emitter(MoveDirection::Down));
     place(layers, cell(3, 0), emitter(MoveDirection::Left, BeamColor::Blue));
+    place(layers, cell(0, 1), emitter(MoveDirection::Down, BeamColor::Yellow));
     const Level::Definition definition { .layers = layers };
     const std::vector<std::string> lines = Level::serializeDefinition(definition);
     // On disk an emitter is a record over the turret that faces its way, so
@@ -1744,8 +2030,9 @@ void testScreenFilesKeepEmittersAsBeamRecords()
     CHECK(has(R"(@beam {"cell":[3,1,1],"color":"orange"})"));
     CHECK(has(R"(@beam {"cell":[2,1,1],"color":"pink"})"));
     CHECK(has(R"(@beam {"cell":[3,0,1],"color":"blue"})"));
+    CHECK(has(R"(@beam {"cell":[0,1,1],"color":"yellow"})"));
     CHECK(has("esRw"));
-    CHECK(has(" wen"));
+    CHECK(has("swen"));
     const Level::Definition loaded = Level::parseDefinition(lines, "round trip");
     CHECK(loaded.layers == layers);
     CHECK(Level::serializeDefinition(loaded) == lines);
@@ -1792,6 +2079,17 @@ int main()
     testBlueAndOrangePowerComposeWithoutChangingPinkOccupancyRules();
     testBlueBeamsGrantCarryCapacityOnlyWhileTheyLightTheCarrier();
     testBlueCountsReflectedBeamInstancesAndContinuesThroughPortals();
+    testYellowPushesBeforeBreakingAllFourStoneTypes();
+    testYellowBreaksForHeroesWithoutPushPowerAndOnlyTheNearestStone();
+    testYellowBreakingFinishesTheWalkingAttemptWithoutEnteringTheClearedTile();
+    testYellowPowerIsLiveAndDoesNotBreakNonStoneUnits();
+    testYellowOnlyBreaksOnInputDrivenWalking();
+    testYellowRespectsLockedHeroesAndBreaksLockedStones();
+    testYellowBreakDoesNotRequireCarryingItsStackIntoTheTarget();
+    testYellowBreakDoesNotPullBehindTheStationaryThief();
+    testYellowRemovalDropsRidersInTheStonesColumn();
+    testYellowBreaksCrystallizedUnitsWithoutRestoringThem();
+    testYellowComposesWithLongStepsAndPushPowerButNotPinkTeleportation();
     testOrangeBeamsMultiplyTheHerosStepDistance();
     testStepDistanceIsResampledForEveryMovementAttempt();
     testOrangeStepsOnlyVisitTheirEndpoints();

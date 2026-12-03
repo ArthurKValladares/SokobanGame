@@ -2104,6 +2104,14 @@ ActionScheduler::Pending GameplaySession::makePending(
         .pressurePlateActivityChanged = pressurePlateActivityChanged,
     };
     ActionReservations reservations = plans::reservationsFor(claimed);
+    // An already-facing hero can break a stone without changing any of its
+    // own state. Hold its cell until that effort finishes, just as a walk
+    // holds its actor, so another input cannot move it during the break.
+    for (std::size_t index = 0; index < action.before.players.size(); ++index) {
+        if (plans::stoneBrokenByPlayer(level, action, index)) {
+            reservations.cells.push_back({ .cell = action.before.players[index].cell });
+        }
+    }
     const GameState* previous = &action.before;
     bool waterMomentum = false;
     for (const GameState& leg : claimed.legs) {

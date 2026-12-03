@@ -371,6 +371,62 @@ void addChanged(
 
 } // namespace
 
+std::optional<std::size_t> stoneBrokenByPlayer(
+    const Level& level, const ActionPlan& action, std::size_t playerIndex)
+{
+    if (action.reversed || !action.facingDirection ||
+        playerIndex >= action.before.players.size()) return std::nullopt;
+    const auto& player = action.before.players[playerIndex];
+    if (player.dead || player.sliding ||
+        !rules::heroAbilities(level, action.before, playerIndex).breaksStones) {
+        return std::nullopt;
+    }
+    const auto attempted = rules::heroMovementTarget(
+        level, action.before, playerIndex, *action.facingDirection);
+    if (attempted.teleportBeam) return std::nullopt;
+    const EntityId playerId = resolvedEntityId(EntityKind::Player, player.id, playerIndex);
+    const auto afterPlayer = std::ranges::find_if(action.after.players, [&](const auto& after) {
+        const auto index = static_cast<std::size_t>(&after - action.after.players.data());
+        return resolvedEntityId(EntityKind::Player, after.id, index) == playerId;
+    });
+    if (afterPlayer == action.after.players.end() ||
+        afterPlayer->cell.x != player.cell.x || afterPlayer->cell.y != player.cell.y ||
+        rules::playerFacing(*afterPlayer) != *action.facingDirection) {
+        return std::nullopt;
+    }
+    for (std::size_t index = 0; index < action.before.movables.size(); ++index) {
+        const auto& before = action.before.movables[index];
+        if (before.dead || before.fallen || !tileTypeIsStone(before.type) ||
+            before.cell != attempted.cell) continue;
+        const EntityId id = resolvedEntityId(EntityKind::Movable, before.id, index);
+        for (std::size_t afterIndex = 0; afterIndex < action.after.movables.size(); ++afterIndex) {
+            const auto& after = action.after.movables[afterIndex];
+            if (resolvedEntityId(EntityKind::Movable, after.id, afterIndex) == id &&
+                after.dead && !after.fallen && after.cell == before.cell) return index;
+        }
+    }
+    return std::nullopt;
+}
+
+float stoneBreakContactSeconds(
+    const ActionPlan& action, std::size_t playerIndex, GridPosition3 stoneCell)
+{
+    const auto& player = action.before.players[playerIndex];
+    const EntityTarget target { EntityKind::Player,
+        resolvedEntityId(EntityKind::Player, player.id, playerIndex) };
+    float contact = std::max(action.durationSeconds, 0.0f);
+    for (const auto& motion : action.presentation.motions) {
+        if (motion.target != target ||
+            std::abs(motion.to.x - static_cast<float>(stoneCell.x)) > 0.001f ||
+            std::abs(motion.to.y - static_cast<float>(stoneCell.y)) > 0.001f ||
+            (std::abs(motion.to.x - motion.from.x) < 0.001f &&
+                std::abs(motion.to.y - motion.from.y) < 0.001f)) continue;
+        contact = std::min(contact, motion.startSeconds + motion.durationSeconds *
+            (motion.teleport ? 0.5f : 1.0f));
+    }
+    return contact;
+}
+
 float stepDurationWeight(
     const Level* level, const GameState& before, const GameState& after)
 {

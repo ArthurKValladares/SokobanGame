@@ -101,6 +101,8 @@ struct CharacterAbilities {
     uint16_t flags = 0;
     // Distance covered by one movement attempt, independently of its rate.
     int stepDistance = 1;
+    // Destroy a directly targeted stone when an ordinary push cannot move it.
+    bool breaksStones = false;
 
     [[nodiscard]] constexpr bool has(CharacterAbility ability) const
     {

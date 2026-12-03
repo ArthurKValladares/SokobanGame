@@ -1305,6 +1305,7 @@ void testOverworldMakerControls(const FontAtlas& font)
     CHECK(search("purple endpoint").tile == TileType::BeamEmitterPinkNorth);
     CHECK(search("blue push").tile == TileType::BeamEmitterBlueNorth);
     CHECK(search("cyan strength").tile == TileType::BeamEmitterBlueNorth);
+    CHECK(search("yellow break").tile == TileType::BeamEmitterYellowNorth);
     CHECK(makerTileGuide::forTile(TileType::BeamEmitterPinkWest).description.find(
         "pink-purple beam") != std::string_view::npos);
     CHECK(makerTileGuide::forTile(TileType::BeamEmitterOrangeWest).description.find(

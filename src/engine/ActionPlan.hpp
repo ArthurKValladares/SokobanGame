@@ -45,6 +45,13 @@ struct ActionPlan {
 // fills those in. Everything else about the action is settled here.
 namespace plans {
 
+// Derive Yellow's successful stationary break from the two boards. This
+// keeps presentation and sound independent of persisted action metadata.
+[[nodiscard]] std::optional<std::size_t> stoneBrokenByPlayer(
+    const Level& level, const ActionPlan& action, std::size_t playerIndex);
+[[nodiscard]] float stoneBreakContactSeconds(
+    const ActionPlan& action, std::size_t playerIndex, GridPosition3 stoneCell);
+
 // Relative time for one resolved leg. Rock-driven lily pads take twice the
 // normal tile time; free water skips take half. Ordinary pushes keep their pace.
 [[nodiscard]] float stepDurationWeight(

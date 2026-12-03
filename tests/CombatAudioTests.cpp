@@ -78,6 +78,35 @@ void testMeleeContactAndDeathFollowTheProductionCatalog()
     }
 }
 
+void testYellowStoneBreakHasOneMaterialDestructionContact()
+{
+    TEST("yellowStoneBreakHasOneMaterialDestructionContact");
+    for (const auto type : { TileType::Rock, TileType::RoundRock,
+             TileType::Crystal, TileType::SkippingCrystal }) {
+        std::vector<std::vector<std::string>> layers {
+            { ".....", "....." }, { "     ", " CR# " },
+        };
+        layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterYellowSouth);
+        layers[1][1][2] = tileTypeToChar(type);
+        const auto level = Level::loadFromLayers(layers, "yellow shatter sound");
+        auto action = presentedStep(level, nullptr);
+        std::vector<GameplaySoundCue> cues;
+        appendCombatSoundCues(cues, level, action);
+        CHECK(count(cues, GameplaySound::UnitDestroyed) == 1);
+        CHECK(count(cues, GameplaySound::VoidFall) == 0);
+        if (const auto* contact = find(cues, GameplaySound::UnitDestroyed)) {
+            checkNear(contact->triggerSeconds, 0.25f, "break sounds at the stationary effort contact");
+            CHECK(contact->source.position == Vec3({ 2, 1, 1 }));
+            CHECK(contact->source.material ==
+                (tileTypeIsCrystal(type) ? SoundMaterial::Crystal : SoundMaterial::Stone));
+        }
+        action.reversed = true;
+        cues.clear();
+        appendCombatSoundCues(cues, level, action);
+        CHECK(cues.empty());
+    }
+}
+
 void testProtectedMeleeContactIsAnImpactInsteadOfDeath()
 {
     TEST("protectedMeleeContactIsAnImpactInsteadOfDeath");
@@ -458,6 +487,7 @@ void testLateSlideCombatCuesReachTheLiveLoopBeforeCommit()
 
 int main()
 {
+    testYellowStoneBreakHasOneMaterialDestructionContact();
     testMeleeContactAndDeathFollowTheProductionCatalog();
     testProtectedMeleeContactIsAnImpactInsteadOfDeath();
     testTeleportContactSoundsUseOnlyTheEndpoints();

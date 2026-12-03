@@ -216,7 +216,8 @@ CharacterAbilities heroAbilities(
     if (player.dead || !std::ranges::any_of(state.movables, [](const auto& unit) {
             if (unit.dead || unit.fallen) return false;
             const auto color = beamColorForTile(unit.type);
-            return color == BeamColor::Orange || color == BeamColor::Blue;
+            return color == BeamColor::Orange || color == BeamColor::Blue ||
+                color == BeamColor::Yellow;
         })) {
         return abilities;
     }
@@ -231,6 +232,8 @@ CharacterAbilities heroAbilities(
                 ++abilities.pushPower;
             }
             abilities.grant(CharacterAbility::PushEnemy);
+        } else if (lit.color == BeamColor::Yellow) {
+            abilities.breaksStones = true;
         }
     }
     return abilities;
