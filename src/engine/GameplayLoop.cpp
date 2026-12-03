@@ -191,9 +191,10 @@ void appendReadyFeedback(
     result.feedback.insert(result.feedback.end(), ready.begin(), ready.end());
     for (const GameplaySession::BlockedStep& blocked : session.takeBlockedSteps()) {
         presentation.noteBlockedStep(
-            session.state(), blocked.controller, blocked.direction, blocked.pressed);
+            session.state(), blocked.controller, blocked.direction, blocked.pressed,
+            blocked.player, blocked.teleportDestination);
     }
-    const auto bumps = presentation.startDueStepBumps(level, session.state());
+    const auto bumps = presentation.startDueStepBumps(level, session.state(), session.inFlight());
     result.feedback.insert(result.feedback.end(), bumps.begin(), bumps.end());
     if (!bumps.empty() && std::ranges::none_of(result.sounds,
             [](const auto& event) { return event.sound == GameplaySound::BlockedBump; })) {

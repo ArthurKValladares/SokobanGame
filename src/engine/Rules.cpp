@@ -3410,6 +3410,8 @@ private:
         bool turnedTurretThisMicro = false;
         bool inputDriven = false; // player only
         int stepDistance = 1;
+        std::optional<HeroMovementTarget> beamJump;
+        bool beamJumpOccupied = false;
         bool usedProjectedClericProtection = false;
         bool crystallized = false;
         EntityId crystalRestorer = invalidEntityId;
@@ -3944,6 +3946,8 @@ private:
             status.turnedTurretThisMicro = false;
             status.inputDriven = false;
             status.stepDistance = 1;
+            status.beamJump.reset();
+            status.beamJumpOccupied = false;
             status.usedProjectedClericProtection = false;
             status.bardDirection.reset();
             status.bardMoveBudget = 0;
@@ -4042,6 +4046,23 @@ private:
                 if (isPlayer(i) && status.inputDriven) {
                     const std::size_t playerIndex =
                         playerIndexForEntity(i);
+                    const auto attempted = heroMovementTarget(
+                        level_, after_, playerIndex, *status.intent);
+                    status.target = attempted.cell;
+                    if (attempted.teleportBeam) {
+                        status.beamJump = attempted;
+                        // A teleport needs a destination that was empty when
+                        // attempted, even if its occupant will move this step.
+                        status.beamJumpOccupied = occupied(attempted.cell);
+                        // Already at this endpoint is no movement intent;
+                        // it must not contest another hero's valid shove.
+                        if (attempted.cell == cellOf(i)) {
+                            status.intent.reset();
+                            status.target.reset();
+                            status.done = true;
+                        }
+                        continue;
+                    }
                     const auto boarding = lilyPadBoardTarget(
                         playerIndex, *status.intent, status.stepDistance);
                     if (boarding) {
@@ -4664,7 +4685,7 @@ private:
 
         const auto crossing = level_.portalCrossing(
             cellOf(entityIndex), directionOffset(direction));
-        if (!status.contested && !status.witchSwapTarget && crossing &&
+        if (!status.contested && !status.witchSwapTarget && !status.beamJump && crossing &&
             target == crossing->exit &&
             occupied(crossing->exit)) {
             return false;
@@ -4673,6 +4694,51 @@ private:
         if (status.contested) {
             cancelAndFinish(entityIndex, true);
             status.resolved = true;
+            return true;
+        }
+        if (status.beamJump) {
+            if (target == cellOf(entityIndex)) {
+                status.done = true;
+                status.resolved = true;
+                return true;
+            }
+            if (status.beamJump->lethal) {
+                // An open beam carries the hero beyond the board, even if
+                // gravity immunity would normally hold it over a gap.
+                const auto riders = stackAbove(after_, cellOf(entityIndex));
+                const FallResult death {
+                    .cell = { target.x, target.y, 0 }, .supported = false,
+                };
+                applyPlayerMove(entityIndex, direction, target, &death, 1, true);
+                for (const LiveUnitAt rider : riders) {
+                    setUnitCell(after_, rider, death.cell);
+                    killUnit(after_, rider);
+                }
+                status.done = true;
+                status.resolved = true;
+                status.movedThisMicro = true;
+                anyMovement = true;
+                return true;
+            }
+            if (status.beamJumpOccupied || occupied(target) ||
+                (!cellAllowsEntity(level_, after_, target) &&
+                    !beamAdmitsHero(level_, after_, cellOf(entityIndex), target))) {
+                status.done = true;
+                status.resolved = true;
+                return true;
+            }
+            const FallResult fall = playerFallTarget(level_, after_, playerIndex, target);
+            if (!canCarryPlayerRiders(after_, playerIndex, fall.cell, target.z)) {
+                status.done = true;
+                status.resolved = true;
+                return true;
+            }
+            // Arrival does not shove, swap, crystallize or pull another unit.
+            // Only the hero and the stack it was already carrying teleport.
+            applyPlayerMove(entityIndex, direction, target, &fall, 1, true);
+            status.resolved = true;
+            status.movedThisMicro = true;
+            anyMovement = true;
             return true;
         }
         if (status.witchSwapTarget && isUnitLocked(level_, after_, target)) {
@@ -5957,21 +6023,22 @@ private:
         MoveDirection direction,
         GridPosition3 target,
         const FallResult* simultaneousLanding = nullptr,
-        int stepDistance = 1)
+        int stepDistance = 1,
+        bool beamTeleport = false)
     {
         const std::size_t playerIndex = playerIndexForEntity(entityIndex);
         const GridPosition3 from = playerCell(after_, playerIndex);
         const auto riders = stackAbove(after_, from);
-        target = transportedLanding(
+        if (!beamTeleport) target = transportedLanding(
             playerCell(after_, playerIndex), direction, target);
-        const bool portalMomentum = portalCarriesMomentum(
+        const bool portalMomentum = !beamTeleport && portalCarriesMomentum(
             playerCell(after_, playerIndex),
             direction,
             playerSliding(after_, playerIndex),
             stepDistance);
-        const MoveDirection outgoing =
-            outgoingDirection(playerCell(after_, playerIndex), direction);
-        recordPortalTransit(
+        const MoveDirection outgoing = beamTeleport ? direction
+            : outgoingDirection(playerCell(after_, playerIndex), direction);
+        if (!beamTeleport) recordPortalTransit(
             EntityKind::Player,
             after_.players[playerIndex].id,
             playerIndex,
@@ -6051,7 +6118,7 @@ private:
         }
 
         applyPlayerMove(entityIndex, direction, target, resolvedFall,
-            status_[entityIndex].stepDistance);
+            status_[entityIndex].stepDistance, status_[entityIndex].beamJump.has_value());
         if (!pulled) {
             return;
         }

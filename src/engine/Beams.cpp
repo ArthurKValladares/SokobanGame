@@ -228,6 +228,86 @@ int heroStepDistance(
     return distance;
 }
 
+std::optional<HeroMovementTarget> beamTeleportTarget(
+    const BeamTrace& trace, GridPosition3 from, MoveDirection direction)
+{
+    const GridPosition travel = directionOffset(direction);
+    std::optional<HeroMovementTarget> selected;
+    std::size_t selectedDistance = std::numeric_limits<std::size_t>::max();
+    for (std::size_t index = 0; index < trace.cells.size(); ++index) {
+        const BeamCell& lit = trace.cells[index];
+        if (lit.color != BeamColor::Pink || lit.cell != from) continue;
+        const GridPosition along = directionOffset(lit.direction);
+        const bool forward = along == travel;
+        if (!forward && (along.x != -travel.x || along.y != -travel.y)) continue;
+
+        // A mirror or portal ends a straight run, not the connected beam.
+        // Runs from one emitter are contiguous and ordered along its path.
+        const auto emitter = trace.segments[lit.segment].emitter;
+        std::size_t firstRun = lit.segment;
+        std::size_t lastRun = lit.segment;
+        while (firstRun > 0 && trace.segments[firstRun - 1].emitter == emitter) --firstRun;
+        while (lastRun + 1 < trace.segments.size() &&
+            trace.segments[lastRun + 1].emitter == emitter) ++lastRun;
+        std::size_t firstCell = index;
+        std::size_t lastCell = index;
+        for (std::size_t endpoint = 0; endpoint < trace.cells.size(); ++endpoint) {
+            if (trace.cells[endpoint].segment >= firstRun &&
+                trace.cells[endpoint].segment <= lastRun) {
+                firstCell = std::min(firstCell, endpoint);
+                lastCell = std::max(lastCell, endpoint);
+            }
+        }
+
+        const BeamSegment& terminal = trace.segments[lastRun];
+        HeroMovementTarget candidate { .cell = from, .teleportBeam = BeamColor::Pink };
+        std::size_t distance = forward ? lastCell - index : index - firstCell;
+        if (forward && terminal.loops) {
+            // A cyclic continuation has no endpoint to arrive at.
+            distance = std::numeric_limits<std::size_t>::max();
+        } else if (forward && terminal.end == BeamEnd::Open) {
+            candidate.cell = movementTarget(terminal.to, terminal.direction);
+            candidate.lethal = true;
+            ++distance;
+        } else {
+            candidate.cell = trace.cells[forward ? lastCell : firstCell].cell;
+        }
+        if (!selected || distance < selectedDistance) {
+            selected = candidate;
+            selectedDistance = distance;
+        }
+    }
+    return selected;
+}
+
+std::optional<HeroMovementTarget> beamTeleportTarget(
+    const Level& level, const GameState& state,
+    GridPosition3 from, MoveDirection direction)
+{
+    if (!std::ranges::any_of(state.movables, [](const auto& unit) {
+            return !unit.dead && !unit.fallen &&
+                beamColorForTile(unit.type) == BeamColor::Pink;
+        })) {
+        return std::nullopt;
+    }
+    return beamTeleportTarget(traceBeams(level, state), from, direction);
+}
+
+HeroMovementTarget heroMovementTarget(
+    const Level& level, const GameState& state, std::size_t playerIndex,
+    MoveDirection direction)
+{
+    const auto from = state.players[playerIndex].cell;
+    if (const auto endpoint = beamTeleportTarget(level, state, from, direction)) {
+        return *endpoint;
+    }
+    if (const auto portal = level.portalCrossing(from, directionOffset(direction))) {
+        return { .cell = portal->exit };
+    }
+    return { .cell = movementTarget(from, direction,
+        heroStepDistance(level, state, playerIndex)) };
+}
+
 bool cellIsBeamTerrain(
     const Level& level, const GameState& state, GridPosition3 cell)
 {

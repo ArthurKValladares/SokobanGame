@@ -130,6 +130,91 @@ void testLongStepLecternInteractionUsesTheDestination()
     }
 }
 
+void testPinkEndpointDoesNotReadTheLecternBeyondIt()
+{
+    TEST("pinkEndpointDoesNotReadTheLecternBeyondIt");
+    for (const int bookX : { 2, 5 }) {
+        std::vector<std::vector<std::string>> layers {
+            { ".......", ".......", "......." },
+            { "       ", "       ", " C     " },
+        };
+        layers[1][2][0] = tileTypeToChar(TileType::BeamEmitterPinkEast);
+        layers[1][2][bookX] = tileTypeToChar(TileType::Lectern);
+        const Level level = Level::loadFromDefinition({ .layers = layers }, "pink lectern endpoint");
+        GameplaySession session;
+        session.reset(level);
+        session.queueMove(MoveDirection::Right);
+        CHECK(session.tryStartNextAction(level, {}) == (bookX == 5));
+        CHECK(!session.readingLectern());
+        if (bookX == 5) finishAction(session);
+        const auto endpoint = session.state();
+        CHECK(endpoint.players[0].cell == cell(bookX - 1, 2, 1));
+        session.queueMove(MoveDirection::Right);
+        CHECK(!session.tryStartNextAction(level, {}));
+        CHECK(!session.readingLectern());
+        CHECK(session.state() == endpoint);
+        // Leaving the beam through its side remains an ordinary local step.
+        session.queueMove(MoveDirection::Up);
+        CHECK(session.tryStartNextAction(level, {}));
+        finishAction(session);
+        CHECK(session.state().players[0].cell == cell(bookX - 1, 1, 1));
+    }
+}
+
+void testPinkBlockedReportsIdentifyTheHeroAndAttemptedEndpoint()
+{
+    TEST("pinkBlockedReportsIdentifyTheHeroAndAttemptedEndpoint");
+    for (const bool sharedCopyMoves : { false, true }) {
+        std::vector<std::vector<std::string>> layers {
+            { ".........", ".........", ".........", ".........", "........." },
+            { "         ", "  C   CR ", "         ", "         ", "         " },
+        };
+        layers[1][1][0] = tileTypeToChar(TileType::BeamEmitterPinkEast);
+        if (sharedCopyMoves) layers[1][3][2] = tileTypeToChar(TileType::Player);
+        const Level level = Level::loadFromDefinition({ .layers = layers }, "pink blocked reports");
+        GameState initial = rules::initialState(level);
+        initial.players[0].character = CharacterType::Knight;
+        const EntityId controller = initial.players[0].controller;
+        if (sharedCopyMoves) initial.players.back().controller = controller;
+        GameplaySession session;
+        session.resetToState(initial, controller);
+        session.queueMove(MoveDirection::Right);
+        CHECK(session.tryStartNextAction(level, {}) == sharedCopyMoves);
+        const auto blocked = session.takeBlockedSteps();
+        CHECK(blocked.size() == 1);
+        if (blocked.size() == 1) {
+            CHECK(blocked[0].controller == controller);
+            CHECK(blocked[0].player == initial.players[0].id);
+            CHECK(blocked[0].direction == MoveDirection::Right);
+            CHECK(blocked[0].pressed);
+            CHECK(blocked[0].teleportDestination == cell(6, 1, 1));
+        }
+        CHECK(session.takeBlockedSteps().empty());
+        if (sharedCopyMoves) {
+            CHECK(session.activeAction().after.players[0].cell == cell(2, 1, 1));
+            CHECK(session.activeAction().after.players.back().cell == cell(3, 3, 1));
+            finishAction(session);
+            CHECK(session.state().players[0].cell == cell(2, 1, 1));
+            CHECK(session.state().players.back().cell == cell(3, 3, 1));
+            CHECK(session.playerMoveCount() == 1);
+        } else {
+            CHECK(session.state() == initial);
+            CHECK(session.playerMoveCount() == 0);
+            const GameplaySession::Controls held { .horizontalMove = MoveDirection::Right };
+            for (int repeat = 0; repeat < 8; ++repeat) {
+                CHECK(!session.tryStartNextAction(level, held));
+            }
+            const auto repeated = session.takeBlockedSteps();
+            CHECK(repeated.size() == 1);
+            if (repeated.size() == 1) {
+                CHECK(repeated[0].player == initial.players[0].id);
+                CHECK(!repeated[0].pressed);
+                CHECK(repeated[0].teleportDestination == cell(6, 1, 1));
+            }
+        }
+    }
+}
+
 void testActivateButtonsAndMirrorsIsOneUndoableRestorableAction()
 {
     TEST("activateButtonsAndMirrorsIsOneUndoableRestorableAction");
@@ -873,6 +958,123 @@ void testLethalWalkCountsAndCanBeUndoneAfterRestore()
         const bool undoStarted = restored.tryStartNextAction(level, {});
         CHECK(undoStarted);
         if (!undoStarted) return;
+        finishAction(restored);
+        CHECK(restored.state() == before);
+        CHECK(restored.playerMoveCount() == 0);
+    }
+}
+
+void testReflectedPinkEndpointPersistsAndUndoes()
+{
+    TEST("reflectedPinkEndpointPersistsAndUndoes");
+    for (const bool open : { false, true }) {
+        std::vector<std::vector<std::string>> layers(
+            2, std::vector<std::string>(7, std::string(9, ' ')));
+        layers[0] = std::vector<std::string>(7, std::string(9, '.'));
+        layers[1][1][2] = tileTypeToChar(TileType::Player);
+        layers[1][1][0] = tileTypeToChar(TileType::BeamEmitterPinkEast);
+        layers[1][1][6] = tileTypeToChar(TileType::PlainMirrorSouthWest);
+        layers[1][5][6] = tileTypeToChar(TileType::PlainMirrorNorthWest);
+        layers[1][5][3] = tileTypeToChar(TileType::PlainMirrorNorthEast);
+        if (!open) layers[1][2][3] = tileTypeToChar(TileType::Rock);
+        const Level level = Level::loadFromDefinition({ .layers = layers }, "reflected pink save");
+        GameplaySession session;
+        session.reset(level);
+        const GameState before = session.state();
+        session.queueMove(MoveDirection::Right);
+        const bool started = session.tryStartNextAction(level, {});
+        CHECK(started);
+        if (!started) continue;
+        finishAction(session);
+        CHECK(session.state().players[0].cell == cell(3, open ? -1 : 3, open ? 0 : 1));
+        CHECK(session.state().players[0].dead == open);
+        CHECK(session.playerMoveCount() == 1);
+        PlayerProfile profile;
+        profile.overworldCheckpoint = PlayerProfile::OverworldCheckpoint {
+            .activeScreen = 1, .session = session.snapshot(),
+        };
+        const auto decoded = decodePlayerProfile(profile.serialize(ProfileSections::ProgressOnly));
+        CHECK(decoded.profile.overworldCheckpoint.has_value());
+        if (!decoded.profile.overworldCheckpoint) continue;
+        GameplaySession restored;
+        CHECK(restored.restore(level, decoded.profile.overworldCheckpoint->session));
+        CHECK(restored.state() == session.state());
+        restored.queueUndo();
+        const bool undoStarted = restored.tryStartNextAction(level, {});
+        CHECK(undoStarted);
+        if (!undoStarted) continue;
+        finishAction(restored);
+        CHECK(restored.state() == before);
+        CHECK(restored.playerMoveCount() == 0);
+    }
+}
+
+void testReflectedPinkRejectionReportsTheFinalEndpoint()
+{
+    TEST("reflectedPinkRejectionReportsTheFinalEndpoint");
+    for (const bool occupied : { false, true }) {
+        std::vector<std::vector<std::string>> layers(
+            2, std::vector<std::string>(7, std::string(9, ' ')));
+        layers[0] = std::vector<std::string>(7, std::string(9, '.'));
+        layers[1][1][2] = tileTypeToChar(TileType::Player);
+        layers[1][3][3] = tileTypeToChar(occupied ? TileType::Player : TileType::Wall);
+        layers[1][1][0] = tileTypeToChar(TileType::BeamEmitterPinkEast);
+        layers[1][1][6] = tileTypeToChar(TileType::PlainMirrorSouthWest);
+        layers[1][5][6] = tileTypeToChar(TileType::PlainMirrorNorthWest);
+        layers[1][5][3] = tileTypeToChar(TileType::PlainMirrorNorthEast);
+        layers[1][2][3] = tileTypeToChar(TileType::Rock);
+        const Level level = Level::loadFromDefinition({ .layers = layers }, "reflected pink blocked report");
+        GameplaySession session;
+        session.reset(level);
+        const GameState before = session.state();
+        session.queueMove(MoveDirection::Right);
+        CHECK(!session.tryStartNextAction(level, {}));
+        CHECK(session.state() == before);
+        CHECK(session.playerMoveCount() == 0);
+        const auto blocked = session.takeBlockedSteps();
+        CHECK(blocked.size() == 1);
+        if (blocked.size() != 1) continue;
+        CHECK(blocked.front().player == before.players[0].id);
+        CHECK(blocked.front().direction == MoveDirection::Right);
+        CHECK(blocked.front().teleportDestination == cell(3, 3, 1));
+    }
+}
+
+void testPinkOpenEndpointDeathPersistsAndUndoesOutsideTheScreen()
+{
+    TEST("pinkOpenEndpointDeathPersistsAndUndoesOutsideTheScreen");
+    for (const bool left : { false, true }) {
+        std::vector<std::vector<std::string>> layers { { "......." }, { "  C    " } };
+        layers[1][0][left ? 6 : 0] = tileTypeToChar(
+            left ? TileType::BeamEmitterPinkWest : TileType::BeamEmitterPinkEast);
+        const Level level = Level::loadFromDefinition({ .layers = layers }, "pink open endpoint save");
+        GameplaySession session;
+        session.reset(level);
+        const GameState before = session.state();
+        session.queueMove(left ? MoveDirection::Left : MoveDirection::Right);
+        const bool started = session.tryStartNextAction(level, {});
+        CHECK(started);
+        if (!started) continue;
+        finishAction(session);
+        CHECK(session.playerMoveCount() == 1);
+        CHECK(session.state().players[0].cell == cell(left ? -1 : 7, 0, 0));
+        CHECK(session.state().players[0].dead);
+        CHECK(!session.state().players[0].drowned);
+        PlayerProfile profile;
+        profile.overworldCheckpoint = PlayerProfile::OverworldCheckpoint {
+            .activeScreen = 1,
+            .session = session.snapshot(),
+        };
+        const auto decoded = decodePlayerProfile(profile.serialize(ProfileSections::ProgressOnly));
+        CHECK(decoded.profile.overworldCheckpoint.has_value());
+        if (!decoded.profile.overworldCheckpoint) continue;
+        GameplaySession restored;
+        CHECK(restored.restore(level, decoded.profile.overworldCheckpoint->session));
+        CHECK(restored.state() == session.state());
+        restored.queueUndo();
+        const bool undoStarted = restored.tryStartNextAction(level, {});
+        CHECK(undoStarted);
+        if (!undoStarted) continue;
         finishAction(restored);
         CHECK(restored.state() == before);
         CHECK(restored.playerMoveCount() == 0);
@@ -2831,6 +3033,11 @@ void testPadCoastAndOrdinarySlideKeepTheirLegClocksWithoutRoundRock()
 
 int main()
 {
+    testPinkBlockedReportsIdentifyTheHeroAndAttemptedEndpoint();
+    testPinkOpenEndpointDeathPersistsAndUndoesOutsideTheScreen();
+    testReflectedPinkEndpointPersistsAndUndoes();
+    testReflectedPinkRejectionReportsTheFinalEndpoint();
+    testPinkEndpointDoesNotReadTheLecternBeyondIt();
     testLongStepLecternInteractionUsesTheDestination();
     testKnightInterceptsTurretWithClericProtectionThroughUndoAndRestore();
     testKnightPushesProtectedClericOverGapWithUndoAndRestore();

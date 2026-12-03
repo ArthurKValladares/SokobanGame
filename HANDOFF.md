@@ -1,6 +1,6 @@
 # Sokoban 3D handoff
 
-Updated 2026-12-02. This file describes current operating guidance, implementation
+Updated 2026-12-03. This file describes current operating guidance, implementation
 contracts and known limitations. [README.md](README.md) covers player controls,
 authoring formats, supported commands and packaging.
 
@@ -13,7 +13,8 @@ Sokoban 3D is a C++20, SDL3, Vulkan 1.3 project. Runtime content is declared by
 Gameplay includes six puzzle hero types, pushable mirrors of two kinds and hero copies, linked movable
 objects, portals, buttons, persistent levers, rotators, lock plates, elevators, minecarts,
 lecterns, and beams of light from pushable emitters. Green allows terrain phasing;
-each orange beam doubles a hero's step distance. Gameplay and solution replay
+each orange beam doubles a hero's step distance, and pink-purple beams teleport
+heroes toward their endpoints. Gameplay and solution replay
 share the production action planner.
 Developer builds expose transactional level/asset/animation editors, live tuning,
 shader reload, profiling and source watching.

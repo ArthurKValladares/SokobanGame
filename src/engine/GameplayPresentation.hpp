@@ -193,11 +193,14 @@ public:
         const GameState& state,
         EntityId controller,
         MoveDirection direction,
-        bool pressed);
+        bool pressed,
+        EntityId player = invalidEntityId,
+        std::optional<GridPosition3> teleportDestination = std::nullopt);
     // Starts the bump of every hero whose report is due, and returns a cue
     // for each: where hero and obstacle meet.
     [[nodiscard]] std::vector<GameplayFeedbackCue> startDueStepBumps(
-        const Level& level, const GameState& state);
+        const Level& level, const GameState& state,
+        std::span<const ActionScheduler::InFlight> actions = {});
     // How far a bumping hero is from its cell, along the ground.
     [[nodiscard]] Vec2 stepBumpOffset(EntityId playerId) const;
     // How far a hero stands turned from its own facing toward what it last
@@ -272,7 +275,7 @@ private:
         MoveDirection direction = MoveDirection::Up;
         float ageSeconds = 0.0f;
         // Something stood in the way to shove at. A hero that leans out past
-        // the edge of the board only leans.
+        // the edge of the board, or failing a teleport, only leans.
         bool pushes = false;
         // The push clip's own clock when the shove began, so that the clip
         // goes on from where the last push left it.
@@ -282,6 +285,8 @@ private:
     struct BlockedStepReport {
         EntityId controller = invalidEntityId;
         MoveDirection direction = MoveDirection::Up;
+        EntityId player = invalidEntityId;
+        std::optional<GridPosition3> teleportDestination;
     };
 
     // Shows each shoving hero its push animation, or stands it down once
@@ -311,7 +316,7 @@ private:
     // Heroes that have moved since they last bumped: the ones a held
     // direction may bump again.
     std::vector<EntityId> stepBumpArmed_;
-    std::optional<BlockedStepReport> pendingBlockedStep_;
+    std::vector<BlockedStepReport> pendingBlockedSteps_;
     std::array<RenderFrameData::WaterRipple,
         RenderFrameData::waterRippleCapacity> waterRipples_ {};
     std::size_t waterRippleCount_ = 0;

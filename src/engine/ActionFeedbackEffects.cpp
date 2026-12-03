@@ -158,6 +158,87 @@ void ActionFeedbackEffects::teleport(
     }
 }
 
+void ActionFeedbackEffects::teleportBlocked(
+    ParticleSystem& particles, const GameplayFeedbackCue& cue) const
+{
+    const float size = config::actionFeedbackTeleportBlockedSize;
+    const float seconds = config::actionFeedbackTeleportBlockedSeconds;
+    const float radiance = config::actionFeedbackTeleportBlockedEmissiveStrength;
+    const Vec3 red = config::actionFeedbackTeleportBlockedColor;
+    const Vec4 color { red.x, red.y, red.z, 0.9f };
+    const Vec3 center { cue.position.x, cue.position.y, cue.position.z + 0.65f * size };
+    // This marks a rejected destination, rather than matter arriving there.
+    // Drawing over the world keeps the failure visible inside solid terrain.
+    if (!glowTexture_.isNone()) {
+        particles.emit(center, {
+            .textures = { glowTexture_ },
+            .color = { red.x, red.y, red.z, 0.5f },
+            .emissiveStrength = radiance,
+            .lifetimeSeconds = { seconds * 0.7f, seconds },
+            .initialSize = { 0.38f * size, 0.45f * size },
+            .finalSize = { 0.78f * size, 0.90f * size },
+            .drawOnTop = true,
+        });
+    }
+    particles.emit(center, {
+        .textures = textures_,
+        .color = { red.x, red.y, red.z, 0.45f },
+        .emissiveStrength = radiance * 0.4f,
+        .particleCount = 3,
+        .lifetimeSeconds = { seconds * 0.7f, seconds },
+        .initialSize = { 0.22f * size, 0.30f * size },
+        .finalSize = { 0.42f * size, 0.55f * size },
+        .spawnRadius = 0.24f * size,
+        .minimumVelocity = { -0.12f * size, -0.12f * size, 0.08f * size },
+        .maximumVelocity = { 0.12f * size, 0.12f * size, 0.22f * size },
+        .minimumAngularVelocity = -1.2f,
+        .maximumAngularVelocity = 1.2f,
+        .drawOnTop = true,
+    });
+    constexpr uint32_t pieces = 8;
+    const float turn = 2.0f * std::numbers::pi_v<float> / static_cast<float>(pieces);
+    const float phase = cue.position.x * 1.37f + cue.position.y * 2.13f;
+    for (uint32_t piece = 0; piece < pieces; ++piece) {
+        const float angle = phase + static_cast<float>(piece) * turn;
+        const Vec2 out { std::cos(angle), std::sin(angle) };
+        const auto ringPoint = [&](float at) {
+            return center + Vec3 {
+                std::cos(at) * 0.48f * size, std::sin(at) * 0.48f * size, 0.0f };
+        };
+        // Gaps in the ring and sparks spreading from it read as rejection,
+        // distinct from the filled poof of a successful teleport.
+        particles.emitRibbon(ringPoint(angle), ringPoint(angle + turn * 0.65f), {
+            .texture = glowTexture_,
+            .color = color,
+            .emissiveStrength = radiance,
+            .width = 0.045f * size,
+            .lifetimeSeconds = seconds * 0.8f,
+            .fullLength = true,
+            .drawOnTop = true,
+        });
+        if (!sparkleTexture_.isNone()) {
+            const VelocityBox box = velocityBox(out,
+                { 0.4f * size, 0.75f * size },
+                { -0.10f * size, 0.10f * size },
+                { 0.08f * size, 0.35f * size });
+            particles.emit(ringPoint(angle), {
+                .textures = { sparkleTexture_ },
+                .color = color,
+                .emissiveStrength = radiance,
+                .lifetimeSeconds = { seconds * 0.65f, seconds },
+                .initialSize = { 0.06f * size, 0.09f * size },
+                .finalSize = { 0.01f * size, 0.02f * size },
+                .initialSizeScale = { 2.0f, 0.55f },
+                .finalSizeScale = { 1.0f, 0.4f },
+                .billboardAlignment = { out.x, out.y, 0.25f },
+                .minimumVelocity = box.minimum,
+                .maximumVelocity = box.maximum,
+                .drawOnTop = true,
+            });
+        }
+    }
+}
+
 void ActionFeedbackEffects::puff(
     ParticleSystem& particles,
     Vec3 origin,
@@ -201,7 +282,8 @@ void ActionFeedbackEffects::emit(
 {
     SOKOBAN_PROFILE_SCOPE("Effects.Action feedback");
     if (!config::actionFeedbackEnabled ||
-        (cue.kind != GameplayFeedback::Teleport && textures_.empty())) {
+        (cue.kind != GameplayFeedback::Teleport &&
+            cue.kind != GameplayFeedback::TeleportBlocked && textures_.empty())) {
         return;
     }
     const float strength = std::clamp(cue.strength, 0.0f, 1.0f);
@@ -211,6 +293,9 @@ void ActionFeedbackEffects::emit(
     switch (cue.kind) {
     case GameplayFeedback::Teleport:
         teleport(particles, cue);
+        break;
+    case GameplayFeedback::TeleportBlocked:
+        teleportBlocked(particles, cue);
         break;
     case GameplayFeedback::PushOff:
         // From under the stone's two sides, toward its rear, back the way it

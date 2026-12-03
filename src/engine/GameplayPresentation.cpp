@@ -21,6 +21,7 @@
 #include <numbers>
 #include <optional>
 #include <ranges>
+#include <utility>
 
 namespace sokoban {
 namespace {
@@ -59,12 +60,9 @@ bool shovedByAnotherHero(
         : stepY < 0 ? MoveDirection::Up : MoveDirection::Down;
     for (std::size_t other = 0; other < before.players.size(); ++other) {
         const GameState::Player& pusher = before.players[other];
-        const auto portal = level
-            ? level->portalCrossing(pusher.cell, rules::directionOffset(direction))
-            : std::nullopt;
-        const int distance = level ? rules::heroStepDistance(*level, before, other) : 1;
-        const GridPosition3 pushTarget = portal ? portal->exit
-            : rules::movementTarget(pusher.cell, direction, distance);
+        const GridPosition3 pushTarget = level
+            ? rules::heroMovementTarget(*level, before, other, direction).cell
+            : rules::movementTarget(pusher.cell, direction);
         if (pusher.dead || pushTarget != from ||
             rules::playerControllerId(before, other) ==
                 rules::playerControllerId(before, index)) {
@@ -625,7 +623,7 @@ void GameplayPresentation::resetEntities(const GameState& state)
     turretRecoils_.clear();
     stepBumps_.clear();
     stepBumpArmed_.clear();
-    pendingBlockedStep_.reset();
+    pendingBlockedSteps_.clear();
     clearWaterRipples();
     clearRockScratches();
     syncToGameState(state);
@@ -971,7 +969,9 @@ void GameplayPresentation::noteBlockedStep(
     const GameState& state,
     EntityId controller,
     MoveDirection direction,
-    bool pressed)
+    bool pressed,
+    EntityId player,
+    std::optional<GridPosition3> teleportDestination)
 {
     if (!config::actionFeedbackEnabled) {
         return;
@@ -985,6 +985,7 @@ void GameplayPresentation::noteBlockedStep(
         }
         const EntityId id =
             resolvedEntityId(EntityKind::Player, state.players[index].id, index);
+        if (player != invalidEntityId && id != player) continue;
         heroes.push_back(id);
         armed |= std::ranges::find(stepBumpArmed_, id) != stepBumpArmed_.end();
     }
@@ -994,72 +995,87 @@ void GameplayPresentation::noteBlockedStep(
     std::erase_if(stepBumpArmed_, [&](EntityId id) {
         return std::ranges::find(heroes, id) != heroes.end();
     });
-    pendingBlockedStep_ = BlockedStepReport { controller, direction };
+    const BlockedStepReport report { controller, direction, player, teleportDestination };
+    const auto pending = std::ranges::find_if(pendingBlockedSteps_, [&](const auto& candidate) {
+        return candidate.controller == controller && candidate.direction == direction &&
+            candidate.player == player;
+    });
+    if (pending == pendingBlockedSteps_.end()) pendingBlockedSteps_.push_back(report);
+    else *pending = report;
 }
 
 std::vector<GameplayFeedbackCue> GameplayPresentation::startDueStepBumps(
-    const Level& level, const GameState& state)
+    const Level& level, const GameState& state,
+    std::span<const ActionScheduler::InFlight> actions)
 {
     std::vector<GameplayFeedbackCue> cues;
-    if (!pendingBlockedStep_) {
-        return cues;
-    }
-    const BlockedStepReport report = *pendingBlockedStep_;
-    std::vector<std::size_t> heroes;
-    for (std::size_t index = 0;
-         index < state.players.size() && index < players_.size(); ++index) {
-        if (state.players[index].dead ||
-            rules::playerControllerId(state, index) != report.controller) {
+    if (pendingBlockedSteps_.empty()) return cues;
+    const auto reports = std::exchange(pendingBlockedSteps_, {});
+    for (const auto& report : reports) {
+        std::vector<std::size_t> heroes;
+        bool busy = false;
+        for (std::size_t index = 0;
+             index < state.players.size() && index < players_.size(); ++index) {
+            const auto target = players_[index].motion.target;
+            if (state.players[index].dead ||
+                rules::playerControllerId(state, index) != report.controller ||
+                (report.player != invalidEntityId && target.id != report.player)) continue;
+            // Teleport visuals deliberately never report moving. Wait for
+            // their transaction to commit before showing a later rejection.
+            busy |= players_[index].motion.moving || std::ranges::any_of(actions,
+                [&](const auto& action) {
+                    return std::ranges::any_of(action.plan.presentation.motions,
+                        [&](const auto& motion) { return motion.target == target; });
+                });
+            heroes.push_back(index);
+        }
+        if (busy) {
+            pendingBlockedSteps_.push_back(report);
             continue;
         }
-        if (players_[index].motion.moving) {
-            // Still on the way to whatever is in the way.
-            return cues;
-        }
-        heroes.push_back(index);
-    }
-    pendingBlockedStep_.reset();
-    const GridPosition offset = rules::directionOffset(report.direction);
-    const Vec2 heading { static_cast<float>(offset.x), static_cast<float>(offset.y) };
-    for (const std::size_t index : heroes) {
-        const EntityId id = players_[index].motion.target.id;
-        endStepBump(id);
-
-        // A hero shoves at what is in its way, and raises dust only where
-        // there is something to raise it from as well: one that leans out
-        // past the end of the board meets air, and only leans.
-        const GridPosition3 cell = state.players[index].cell;
-        const auto portal = level.portalCrossing(cell, offset);
-        const GridPosition3 ahead = portal ? portal->exit
-            : rules::movementTarget(cell, report.direction,
-                  rules::heroStepDistance(level, state, index));
-        const auto support = level.supportingTileAt(cell);
-        const bool met = level.inBounds(ahead) &&
-            (!rules::cellAllowsEntity(level, state, ahead) ||
-                rules::movableAt(state, ahead) != nullptr ||
-                rules::enemyAt(state, ahead) != nullptr ||
-                std::ranges::any_of(state.players, [&](const auto& other) {
-                    return !other.dead && other.cell == ahead;
-                }));
-        stepBumps_.push_back({
-            .playerId = id,
-            .direction = report.direction,
-            .pushes = met,
-            .pushClipStartSeconds = players_[index].clipTimeFor(AnimationUse::PlayerPush),
-        });
-        if (met) {
-            // The hero turns to what it shoves at, and stays turned to it.
-            players_[index].shovedToward = report.direction;
-        }
-        if (support && tileTypeIsGround(*support) && met) {
-            const Vec3 at = players_[index].motion.renderPosition;
-            cues.push_back({
-                .kind = GameplayFeedback::Bump,
-                .position = { static_cast<float>(ahead.x) + 0.5f - heading.x * 0.5f,
-                    static_cast<float>(ahead.y) + 0.5f - heading.y * 0.5f, at.z },
-                .direction = heading,
-                .entity = players_[index].motion.target,
+        const GridPosition offset = rules::directionOffset(report.direction);
+        const Vec2 heading { static_cast<float>(offset.x), static_cast<float>(offset.y) };
+        for (const std::size_t index : heroes) {
+            const EntityId id = players_[index].motion.target.id;
+            endStepBump(id);
+            const auto attempted = rules::heroMovementTarget(level, state, index, report.direction);
+            const bool teleport = report.teleportDestination.has_value() ||
+                (report.player == invalidEntityId && attempted.teleportBeam == BeamColor::Pink);
+            const GridPosition3 cell = state.players[index].cell;
+            const GridPosition3 ahead = report.teleportDestination.value_or(attempted.cell);
+            const auto support = level.supportingTileAt(cell);
+            const bool met = !teleport && ahead != cell && level.inBounds(ahead) &&
+                (!rules::cellAllowsEntity(level, state, ahead) ||
+                    rules::movableAt(state, ahead) != nullptr ||
+                    rules::enemyAt(state, ahead) != nullptr ||
+                    std::ranges::any_of(state.players, [&](const auto& other) {
+                        return !other.dead && other.cell == ahead;
+                    }));
+            stepBumps_.push_back({
+                .playerId = id,
+                .direction = report.direction,
+                .pushes = met,
+                .pushClipStartSeconds = players_[index].clipTimeFor(AnimationUse::PlayerPush),
             });
+            if (met || teleport) players_[index].shovedToward = report.direction;
+            if (teleport) {
+                cues.push_back({
+                    .kind = GameplayFeedback::TeleportBlocked,
+                    .position = toVec3(ahead) + Vec3 { 0.5f, 0.5f, 0.0f },
+                    .direction = heading,
+                    .entity = players_[index].motion.target,
+                    .color = config::actionFeedbackTeleportBlockedColor,
+                });
+            } else if (support && tileTypeIsGround(*support) && met) {
+                const Vec3 at = players_[index].motion.renderPosition;
+                cues.push_back({
+                    .kind = GameplayFeedback::Bump,
+                    .position = { static_cast<float>(ahead.x) + 0.5f - heading.x * 0.5f,
+                        static_cast<float>(ahead.y) + 0.5f - heading.y * 0.5f, at.z },
+                    .direction = heading,
+                    .entity = players_[index].motion.target,
+                });
+            }
         }
     }
     applyStepBumpAnimations();
@@ -1416,7 +1432,7 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentationLeg(
         const auto* ride = rideOf(elevators, before.cell, after.cell);
         return ride ? boardingCell(*ride, after.cell) : after.cell;
     };
-    std::vector<char> teleportPlayers(action.before.players.size(), 0);
+    std::vector<std::optional<BeamColor>> teleportPlayers(action.before.players.size());
     if (level) {
         for (std::size_t index = 0; index < action.before.players.size(); ++index) {
             const auto& before = action.before.players[index];
@@ -1430,29 +1446,47 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentationLeg(
                     return transit.target == playerTarget(before, index);
                 })
                 : crossing && crossing->exit.x == to.x && crossing->exit.y == to.y;
-            teleportPlayers[index] = !before.dead && !portal &&
-                std::abs(to.x - before.cell.x) + std::abs(to.y - before.cell.y) > 1 &&
-                rules::heroStepDistance(*level, action.before, index) > 1;
+            const int displacement =
+                std::abs(to.x - before.cell.x) + std::abs(to.y - before.cell.y);
+            if (before.dead || (displacement == 0 && to.z == before.cell.z)) continue;
+            const auto attempted = direction && !before.sliding
+                ? std::optional(rules::heroMovementTarget(*level, action.before, index, *direction))
+                : std::nullopt;
+            const auto afterIndex = matchingIndex<EntityKind::Player>(
+                action.before.players, index, action.after.players);
+            if (attempted && attempted->teleportBeam &&
+                attempted->cell.x == to.x && attempted->cell.y == to.y &&
+                afterIndex && !shovedByAnotherHero(
+                    action.before, action.after, index, *afterIndex, level)) {
+                teleportPlayers[index] = attempted->teleportBeam;
+            } else if (!portal && displacement > 1 &&
+                rules::heroStepDistance(*level, action.before, index) > 1) {
+                teleportPlayers[index] = BeamColor::Orange;
+            }
         }
     }
-    const auto teleportsWithCarrier = [&](GridPosition3 before, GridPosition3 after) {
-        if (!level) return false;
+    const auto teleportsWithCarrier = [&](GridPosition3 before, GridPosition3 after)
+        -> std::optional<BeamColor> {
+        if (!level) return std::nullopt;
         const auto carrier = rules::carryingPlayer(*level, action.before, before);
-        if (!carrier || !teleportPlayers[*carrier]) return false;
+        if (!carrier || !teleportPlayers[*carrier]) return std::nullopt;
         const auto origin = action.before.players[*carrier].cell;
         const auto destination = walkedCell(*carrier);
-        return after.x - before.x == destination.x - origin.x &&
-            after.y - before.y == destination.y - origin.y;
+        if (after.x - before.x == destination.x - origin.x &&
+            after.y - before.y == destination.y - origin.y) return teleportPlayers[*carrier];
+        return std::nullopt;
     };
     // A stack follows its carrier through the same discontinuity, including
     // heroes with ordinary step distance riding above the boosted hero.
     for (std::size_t pass = 0; pass < teleportPlayers.size(); ++pass) {
         bool changed = false;
         for (std::size_t index = 0; index < teleportPlayers.size(); ++index) {
-            if (!teleportPlayers[index] && teleportsWithCarrier(
-                    action.before.players[index].cell, walkedCell(index))) {
-                teleportPlayers[index] = true;
-                changed = true;
+            if (!teleportPlayers[index]) {
+                if (const auto color = teleportsWithCarrier(
+                        action.before.players[index].cell, walkedCell(index))) {
+                    teleportPlayers[index] = color;
+                    changed = true;
+                }
             }
         }
         if (!changed) break;
@@ -1484,7 +1518,7 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentationLeg(
                                    Vec3 from,
                                    Vec3 to,
                                    float arcHeight = 0.0f,
-                                   bool teleport = false) {
+                                   std::optional<BeamColor> teleport = std::nullopt) {
         const auto addSegment = [&](Vec3 start, Vec3 end, float startSeconds, float duration) {
             builder.addMotion({ .target = target,
                                 .from = start,
@@ -1503,7 +1537,7 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentationLeg(
             const Vec3 entry { to.x, to.y, std::max(from.z, to.z) };
             const float jumpDuration = falls ? motionDuration * 0.5f : motionDuration;
             builder.addMotion({ .target = target, .from = from, .to = entry,
-                .durationSeconds = jumpDuration, .teleport = true });
+                .durationSeconds = jumpDuration, .teleport = true, .teleportBeam = teleport });
             if (falls) {
                 return addSegment(entry, to, jumpDuration, motionDuration - jumpDuration);
             }
@@ -1606,7 +1640,7 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentationLeg(
         if (moved || transformed) {
             const auto abilities = before.abilities(
                 level ? level->character() : CharacterType::Rogue);
-            const bool teleport = teleportPlayers[index];
+            const auto teleport = teleportPlayers[index];
             const AnimationUse movementUse = teleport ? playerRestAnimation(before)
                 : transformed ? AnimationUse::PlayerPush
                 : action.playerPulling
@@ -1832,7 +1866,7 @@ void GameplayPresentation::beginAction(
             player.shovedToward.reset();
         }
         stepBumpArmed_.clear();
-        pendingBlockedStep_.reset();
+        pendingBlockedSteps_.clear();
     } else {
         for (std::size_t index = 0; index < action.before.players.size(); ++index) {
             const EntityTarget target = playerTarget(action.before.players[index], index);
@@ -1875,10 +1909,10 @@ void GameplayPresentation::beginAction(
             if (std::ranges::find(stepBumpArmed_, target.id) == stepBumpArmed_.end()) {
                 stepBumpArmed_.push_back(target.id);
             }
-            if (pendingBlockedStep_ && pendingBlockedStep_->controller ==
-                    rules::playerControllerId(action.before, index)) {
-                pendingBlockedStep_.reset();
-            }
+            std::erase_if(pendingBlockedSteps_, [&](const auto& report) {
+                return report.player != invalidEntityId ? report.player == target.id
+                    : report.controller == rules::playerControllerId(action.before, index);
+            });
         }
     }
     for (std::size_t index = 0; index < movables_.size(); ++index) {
@@ -2543,7 +2577,7 @@ std::vector<GameplayFeedbackCue> GameplayPresentation::buildActionFeedbackCues(
                 .position = endpoint + Vec3 { 0.5f, 0.5f, 0.0f },
                 .triggerSeconds = jump,
                 .entity = motion.target,
-                .color = config::beamLightColor(BeamColor::Orange) });
+                .color = config::beamLightColor(motion.teleportBeam.value_or(BeamColor::Orange)) });
         }
     }
     std::ranges::stable_sort(cues, {}, &GameplayFeedbackCue::triggerSeconds);

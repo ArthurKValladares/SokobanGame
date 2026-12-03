@@ -459,6 +459,7 @@ void testActiveScreenCheckpointRoundTrip()
                     .durationSeconds = 0.15f,
                     .arcHeight = 0.18f,
                     .teleport = true,
+                    .teleportBeam = sokoban::BeamColor::Pink,
                 },
                 {
                     .target = {
@@ -594,11 +595,49 @@ void testActiveScreenCheckpointRoundTrip()
     CHECK_MESSAGE(!current["progress"]["activeScreen"]["session"]["undoStack"][0]
             ["presentation"]["motions"][1].contains("teleport"),
         "ordinary motion omits the optional teleport flag");
+    CHECK_MESSAGE(current["progress"]["activeScreen"]["session"]["undoStack"][0]
+            ["presentation"]["motions"][0]["teleportBeam"] == "pink",
+        "undo persists the teleport beam color for its endpoint effects");
+    CHECK_MESSAGE(!current["progress"]["activeScreen"]["session"]["undoStack"][0]
+            ["presentation"]["motions"][1].contains("teleportBeam"),
+        "ordinary motion omits the optional teleport beam color");
+    nlohmann::json oldColor = current;
+    oldColor["progress"]["activeScreen"]["session"]["undoStack"][0]
+        ["presentation"]["motions"][0].erase("teleportBeam");
+    auto expectedOldColor = profile;
+    expectedOldColor.activeScreen->session.undoStack[0].presentation.motions[0].teleportBeam.reset();
+    CHECK_MESSAGE(sokoban::decodePlayerProfile(oldColor.dump()).profile == expectedOldColor,
+        "existing teleport checkpoints without a beam color retain their legacy effect");
+    for (const auto color : { sokoban::BeamColor::Green, sokoban::BeamColor::Orange,
+             sokoban::BeamColor::Pink }) {
+        auto colored = profile;
+        colored.activeScreen->session.undoStack[0].presentation.motions[0].teleportBeam = color;
+        CHECK_MESSAGE(sokoban::decodePlayerProfile(colored.serialize()).profile == colored,
+            "known teleport beam colors round trip deterministically");
+    }
+    for (const nlohmann::json& invalidColor : {
+             nlohmann::json("mauve"), nlohmann::json(1), nlohmann::json(nullptr) }) {
+        nlohmann::json invalid = current;
+        invalid["progress"]["activeScreen"]["session"]["undoStack"][0]
+            ["presentation"]["motions"][0]["teleportBeam"] = invalidColor;
+        checkThrows([&] {
+            (void)sokoban::decodePlayerProfile(invalid.dump());
+        }, "checkpoint rejects unknown or non-string teleport beam color");
+    }
+    nlohmann::json colorWithoutTeleport = current;
+    colorWithoutTeleport["progress"]["activeScreen"]["session"]["undoStack"][0]
+        ["presentation"]["motions"][0]["teleport"] = false;
+    checkThrows([&] {
+        (void)sokoban::decodePlayerProfile(colorWithoutTeleport.dump());
+    }, "checkpoint rejects a beam color on continuous motion");
     nlohmann::json oldMotion = current;
     oldMotion["progress"]["activeScreen"]["session"]["undoStack"][0]
         ["presentation"]["motions"][0].erase("teleport");
+    oldMotion["progress"]["activeScreen"]["session"]["undoStack"][0]
+        ["presentation"]["motions"][0].erase("teleportBeam");
     auto expectedOldMotion = profile;
     expectedOldMotion.activeScreen->session.undoStack[0].presentation.motions[0].teleport = false;
+    expectedOldMotion.activeScreen->session.undoStack[0].presentation.motions[0].teleportBeam.reset();
     CHECK_MESSAGE(sokoban::decodePlayerProfile(oldMotion.dump()).profile == expectedOldMotion,
         "existing checkpoints without teleport flags retain continuous motion");
     for (const nlohmann::json& invalidTeleport : {

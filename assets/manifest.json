@@ -2614,6 +2614,11 @@
       "preserveSourceScale": true
     },
     {
+      "name": "BeamEmitterPink",
+      "path": "custom/models/beam_emitter_pink.glb",
+      "preserveSourceScale": true
+    },
+    {
       "name": "Mirror",
       "path": "custom/models/mirror.glb",
       "preserveSourceScale": true
@@ -3038,6 +3043,22 @@
     {
       "tile": "Orange Beam Emitter West",
       "model": "BeamEmitterOrange"
+    },
+    {
+      "tile": "Pink Beam Emitter North",
+      "model": "BeamEmitterPink"
+    },
+    {
+      "tile": "Pink Beam Emitter East",
+      "model": "BeamEmitterPink"
+    },
+    {
+      "tile": "Pink Beam Emitter South",
+      "model": "BeamEmitterPink"
+    },
+    {
+      "tile": "Pink Beam Emitter West",
+      "model": "BeamEmitterPink"
     },
     {
       "tile": "Plain Mirror North-West",

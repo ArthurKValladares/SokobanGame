@@ -7220,6 +7220,332 @@ void testOrangeTeleportReachesTheLedgeBeforeFallingVertically()
     CHECK(presentation.players()[0].animationUse == AnimationUse::PlayerIdle);
 }
 
+void testPinkEndpointsTeleportEvenWhenTheyAreOneTileAway()
+{
+    TEST("pinkEndpointsTeleportEvenWhenTheyAreOneTileAway");
+    for (const int destination : { 3, 5 }) {
+        std::vector<std::vector<std::string>> layers {
+            { "........", "........" }, { "        ", "  C     " },
+        };
+        layers[1][1][0] = tileTypeToChar(TileType::BeamEmitterPinkEast);
+        layers[1][1][destination + 1] = tileTypeToChar(TileType::Rock);
+        if (destination == 5) layers[1][1][3] = tileTypeToChar(TileType::Wall);
+        const Level level = Level::loadFromDefinition({ .layers = layers }, "pink endpoint pose");
+        const GameState before = rules::initialState(level);
+        GameplaySession::Action action {
+            .before = before,
+            .after = rules::step(level, before, MoveDirection::Right),
+            .durationSeconds = 1.0f,
+            .facingDirection = MoveDirection::Right,
+        };
+        CHECK((action.after.players[0].cell == GridPosition3 { destination, 1, 1 }));
+        GameplayPresentation presentation;
+        presentation.resetEntities(before);
+        action.presentation = presentation.buildActionPresentation(action, &level);
+        CHECK(action.presentation.motions.size() == 1);
+        if (action.presentation.motions.size() != 1) continue;
+        const auto& jump = action.presentation.motions.front();
+        CHECK(jump.teleport);
+        CHECK(jump.teleportBeam == BeamColor::Pink);
+        presentation.beginAction(action, before);
+        for (const float time : { 0.0f, 0.1f, 0.49f, 0.5f, 0.75f, 1.0f }) {
+            presentation.seekAction(action, time);
+            const auto& hero = presentation.players()[0];
+            CHECK(near(hero.motion.renderPosition.x,
+                time < 0.5f ? 2.0f : static_cast<float>(destination)));
+            CHECK(near(hero.motion.renderPosition.y, 1.0f));
+            CHECK(!hero.motion.moving);
+            CHECK(hero.animationUse == AnimationUse::PlayerIdle);
+        }
+        const auto cues = presentation.buildActionFeedbackCues(level, action);
+        CHECK(cues.size() == 2);
+        bool departure = false;
+        bool arrival = false;
+        for (const auto& cue : cues) {
+            CHECK(cue.kind == GameplayFeedback::Teleport);
+            CHECK(near(cue.triggerSeconds, 0.5f));
+            CHECK(cue.color == config::beamLightColor(BeamColor::Pink));
+            CHECK(cue.color != config::beamLightColor(BeamColor::Orange));
+            departure |= near(cue.position.x, 2.5f);
+            arrival |= near(cue.position.x, static_cast<float>(destination) + 0.5f);
+        }
+        CHECK(departure && arrival);
+        action.reversed = true;
+        presentation.beginAction(action, action.after);
+        presentation.seekAction(action, 0.25f);
+        CHECK(near(presentation.players()[0].motion.renderPosition.x,
+            static_cast<float>(destination)));
+        presentation.seekAction(action, 0.75f);
+        CHECK(near(presentation.players()[0].motion.renderPosition.x, 2.0f));
+        CHECK(!presentation.players()[0].motion.moving);
+        CHECK(presentation.buildActionFeedbackCues(level, action).empty());
+    }
+}
+
+void testPinkTeleportColorFollowsCarriedRiders()
+{
+    TEST("pinkTeleportColorFollowsCarriedRiders");
+    std::vector<std::vector<std::string>> layers {
+        { "........", "........" }, { "        ", "  C   R " }, { "        ", "  R     " },
+    };
+    layers[1][1][0] = tileTypeToChar(TileType::BeamEmitterPinkEast);
+    const Level level = Level::loadFromDefinition({ .layers = layers }, "pink rider pose");
+    const GameState before = rules::initialState(level);
+    GameplaySession::Action action {
+        .before = before,
+        .after = rules::step(level, before, MoveDirection::Right),
+        .durationSeconds = 1.0f,
+        .facingDirection = MoveDirection::Right,
+    };
+    const auto rock = std::ranges::find_if(before.movables, [](const auto& unit) {
+        return unit.type == TileType::Rock && unit.cell.z == 2;
+    });
+    CHECK(rock != before.movables.end());
+    if (rock == before.movables.end()) return;
+    const EntityTarget riderTarget { EntityKind::Movable, rock->id };
+    GameplayPresentation presentation;
+    presentation.resetEntities(before);
+    action.presentation = presentation.buildActionPresentation(action, &level);
+    const auto riderTrack = std::ranges::find(action.presentation.motions,
+        riderTarget, &ActionMotionTrack::target);
+    CHECK(riderTrack != action.presentation.motions.end());
+    if (riderTrack == action.presentation.motions.end()) return;
+    CHECK(riderTrack->teleport);
+    CHECK(riderTrack->teleportBeam == BeamColor::Pink);
+    presentation.beginAction(action, before);
+    for (const float time : { 0.25f, 0.75f }) {
+        presentation.seekAction(action, time);
+        const auto rider = std::ranges::find(presentation.movables(), riderTarget,
+            &GameplayPresentation::EntityVisual::target);
+        CHECK(rider != presentation.movables().end());
+        if (rider == presentation.movables().end()) continue;
+        CHECK(near(rider->renderPosition.x, time < 0.5f ? 2.0f : 5.0f));
+        CHECK(near(rider->renderPosition.z, 2.0f));
+        CHECK(!rider->moving);
+    }
+    const auto cues = presentation.buildActionFeedbackCues(level, action);
+    CHECK(cues.size() == 4);
+    for (const auto& cue : cues) {
+        CHECK(cue.kind == GameplayFeedback::Teleport);
+        CHECK(cue.color == config::beamLightColor(BeamColor::Pink));
+    }
+}
+
+void testPinkOpenEndTeleportsBeforeItsVoidFall()
+{
+    TEST("pinkOpenEndTeleportsBeforeItsVoidFall");
+    std::vector<std::vector<std::string>> layers {
+        { ".......", "......." }, { "       ", "  C    " },
+    };
+    layers[1][1][0] = tileTypeToChar(TileType::BeamEmitterPinkEast);
+    const Level level = Level::loadFromDefinition({ .layers = layers }, "pink open end pose");
+    const GameState before = rules::initialState(level);
+    GameplaySession::Action action {
+        .before = before,
+        .after = rules::step(level, before, MoveDirection::Right),
+        .durationSeconds = 1.0f,
+        .facingDirection = MoveDirection::Right,
+    };
+    CHECK(action.after.players[0].dead);
+    CHECK(!action.after.players[0].drowned);
+    GameplayPresentation presentation;
+    presentation.resetEntities(before);
+    action.presentation = presentation.buildActionPresentation(action, &level);
+    CHECK(action.presentation.motions.size() == 2);
+    if (action.presentation.motions.size() != 2) return;
+    const auto& jump = action.presentation.motions[0];
+    const auto& fall = action.presentation.motions[1];
+    CHECK(jump.teleport);
+    CHECK(jump.teleportBeam == BeamColor::Pink);
+    CHECK(near(jump.to.x, 7.0f));
+    CHECK(near(jump.from.z, jump.to.z));
+    CHECK(!fall.teleport);
+    CHECK(near(fall.from.x, 7.0f) && near(fall.to.x, 7.0f));
+    CHECK(fall.to.z < fall.from.z);
+    presentation.beginAction(action, before);
+    const float jumpTime = jump.startSeconds + jump.durationSeconds * 0.5f;
+    presentation.seekAction(action, jumpTime * 0.5f);
+    CHECK(near(presentation.players()[0].motion.renderPosition.x, 2.0f));
+    presentation.seekAction(action, (jumpTime + fall.startSeconds) * 0.5f);
+    CHECK(near(presentation.players()[0].motion.renderPosition.x, 7.0f));
+    CHECK(near(presentation.players()[0].motion.renderPosition.z, jump.to.z));
+    presentation.seekAction(action, fall.startSeconds + fall.durationSeconds * 0.5f);
+    CHECK(near(presentation.players()[0].motion.renderPosition.x, 7.0f));
+    CHECK(presentation.players()[0].motion.renderPosition.z < jump.to.z);
+    const auto cues = presentation.buildActionFeedbackCues(level, action);
+    CHECK(std::ranges::count(cues, GameplayFeedback::Teleport, &GameplayFeedbackCue::kind) == 2);
+    for (const auto& cue : cues) {
+        if (cue.kind == GameplayFeedback::Teleport) {
+            CHECK(near(cue.triggerSeconds, jumpTime));
+            CHECK(cue.color == config::beamLightColor(BeamColor::Pink));
+        }
+    }
+}
+
+void testReflectedPinkBeamTeleportsDirectlyToItsTrueEndpoint()
+{
+    TEST("reflectedPinkBeamTeleportsDirectlyToItsTrueEndpoint");
+    for (const int scenario : { 0, 1, 2 }) {
+        const bool open = scenario == 1;
+        const bool backward = scenario == 2;
+        std::vector<std::vector<std::string>> layers(
+            2, std::vector<std::string>(7, std::string(9, ' ')));
+        layers[0] = std::vector<std::string>(7, std::string(9, '.'));
+        layers[1][1][2] = tileTypeToChar(TileType::Player);
+        layers[1][1][0] = tileTypeToChar(TileType::BeamEmitterPinkEast);
+        layers[1][1][6] = tileTypeToChar(TileType::PlainMirrorSouthWest);
+        layers[1][5][6] = tileTypeToChar(TileType::PlainMirrorNorthWest);
+        layers[1][5][3] = tileTypeToChar(TileType::PlainMirrorNorthEast);
+        if (!open) layers[1][2][3] = tileTypeToChar(TileType::Rock);
+        const Level level = Level::loadFromDefinition({ .layers = layers }, "reflected pink pose");
+        GameState before = rules::initialState(level);
+        if (backward) before.players[0].cell = { 6, 3, 1 };
+        const auto origin = before.players[0].cell;
+        const MoveDirection direction = backward ? MoveDirection::Up : MoveDirection::Right;
+        const GridPosition3 destination = backward ? GridPosition3 { 1, 1, 1 }
+            : open ? GridPosition3 { 3, -1, 0 } : GridPosition3 { 3, 3, 1 };
+        GameplaySession::Action action {
+            .before = before,
+            .after = rules::step(level, before, direction),
+            .durationSeconds = 1.0f,
+            .facingDirection = direction,
+        };
+        CHECK(action.after.players[0].cell == destination);
+        CHECK(action.after.players[0].dead == open);
+        GameplayPresentation presentation;
+        presentation.resetEntities(before);
+        action.presentation = presentation.buildActionPresentation(action, &level);
+        CHECK(action.presentation.motions.size() == (open ? 2U : 1U));
+        if (action.presentation.motions.empty()) continue;
+        const auto& jump = action.presentation.motions.front();
+        CHECK(jump.teleport);
+        CHECK(jump.teleportBeam == BeamColor::Pink);
+        CHECK(near(jump.to.x, static_cast<float>(destination.x)));
+        CHECK(near(jump.to.y, static_cast<float>(destination.y)));
+        CHECK(near(jump.to.z, static_cast<float>(origin.z)));
+        const float jumpTime = jump.startSeconds + jump.durationSeconds * 0.5f;
+        presentation.beginAction(action, before);
+        presentation.seekAction(action, jumpTime * 0.5f);
+        CHECK(near(presentation.players()[0].motion.renderPosition.x, static_cast<float>(origin.x)));
+        CHECK(near(presentation.players()[0].motion.renderPosition.y, static_cast<float>(origin.y)));
+        presentation.seekAction(action,
+            (jumpTime + jump.startSeconds + jump.durationSeconds) * 0.5f);
+        CHECK(near(presentation.players()[0].motion.renderPosition.x, static_cast<float>(destination.x)));
+        CHECK(near(presentation.players()[0].motion.renderPosition.y, static_cast<float>(destination.y)));
+        CHECK(!presentation.players()[0].motion.moving);
+        CHECK(presentation.players()[0].animationUse == AnimationUse::PlayerIdle);
+        const auto cues = presentation.buildActionFeedbackCues(level, action);
+        CHECK(std::ranges::count(cues, GameplayFeedback::Teleport, &GameplayFeedbackCue::kind) == 2);
+        bool arrival = false;
+        for (const auto& cue : cues) {
+            if (cue.kind != GameplayFeedback::Teleport) continue;
+            CHECK(cue.color == config::beamLightColor(BeamColor::Pink));
+            CHECK(near(cue.triggerSeconds, jumpTime));
+            arrival |= near(cue.position.x, static_cast<float>(destination.x) + 0.5f) &&
+                near(cue.position.y, static_cast<float>(destination.y) + 0.5f);
+        }
+        CHECK(arrival);
+        action.reversed = true;
+        presentation.beginAction(action, action.after);
+        presentation.seekAction(action, 0.1f);
+        CHECK(near(presentation.players()[0].motion.renderPosition.x, static_cast<float>(destination.x)));
+        CHECK(near(presentation.players()[0].motion.renderPosition.y, static_cast<float>(destination.y)));
+        presentation.seekAction(action, 0.9f);
+        CHECK(near(presentation.players()[0].motion.renderPosition.x, static_cast<float>(origin.x)));
+        CHECK(near(presentation.players()[0].motion.renderPosition.y, static_cast<float>(origin.y)));
+        CHECK(presentation.buildActionFeedbackCues(level, action).empty());
+    }
+}
+
+void testReflectedPinkBlockedFeedbackMarksTheFinalEndpoint()
+{
+    TEST("reflectedPinkBlockedFeedbackMarksTheFinalEndpoint");
+    std::vector<std::vector<std::string>> layers(
+        2, std::vector<std::string>(7, std::string(9, ' ')));
+    layers[0] = std::vector<std::string>(7, std::string(9, '.'));
+    layers[1][1][2] = tileTypeToChar(TileType::Player);
+    layers[1][3][3] = tileTypeToChar(TileType::Player);
+    layers[1][1][0] = tileTypeToChar(TileType::BeamEmitterPinkEast);
+    layers[1][1][6] = tileTypeToChar(TileType::PlainMirrorSouthWest);
+    layers[1][5][6] = tileTypeToChar(TileType::PlainMirrorNorthWest);
+    layers[1][5][3] = tileTypeToChar(TileType::PlainMirrorNorthEast);
+    layers[1][2][3] = tileTypeToChar(TileType::Rock);
+    const Level level = Level::loadFromDefinition({ .layers = layers }, "reflected pink rejection");
+    const auto state = rules::initialState(level);
+    GameplayPresentation presentation;
+    presentation.resetEntities(state);
+    presentation.noteBlockedStep(state, rules::playerControllerId(state, 0), MoveDirection::Right, true);
+    const auto cues = presentation.startDueStepBumps(level, state);
+    CHECK(cues.size() == 1);
+    if (cues.size() == 1) {
+        CHECK(cues.front().kind == GameplayFeedback::TeleportBlocked);
+        CHECK((cues.front().position == Vec3 { 3.5f, 3.5f, 1.0f }));
+    }
+    CHECK(presentation.players()[0].animationUse == AnimationUse::PlayerIdle);
+}
+
+void testPinkPortalEndpointTeleportsVerticallyAtTheSameXY()
+{
+    TEST("pinkPortalEndpointTeleportsVerticallyAtTheSameXY");
+    std::vector<std::vector<std::string>> layers {
+        { "....", "....", "...." },
+        { "    ", " Co ", "    " },
+        { "    ", " .. ", "    " },
+        { "    ", " qR ", "    " },
+    };
+    layers[1][1][0] = tileTypeToChar(TileType::BeamEmitterPinkEast);
+    const Level level = Level::loadFromDefinition({
+        .layers = layers,
+        .portals = {
+            { .cell = { 2, 1, 1 }, .color = { 0.2f, 0.4f, 1.0f } },
+            { .cell = { 1, 1, 3 }, .color = { 0.2f, 0.4f, 1.0f } },
+        },
+    }, "vertical pink endpoint pose");
+    const GameState before = rules::initialState(level);
+    GameplaySession::Action action {
+        .before = before,
+        .after = rules::step(level, before, MoveDirection::Right),
+        .durationSeconds = 1.0f,
+        .facingDirection = MoveDirection::Right,
+    };
+    CHECK((before.players[0].cell == GridPosition3 { 1, 1, 1 }));
+    CHECK((action.after.players[0].cell == GridPosition3 { 1, 1, 3 }));
+    CHECK(!action.after.players[0].dead);
+
+    GameplayPresentation presentation;
+    presentation.resetEntities(before);
+    action.presentation = presentation.buildActionPresentation(action, &level);
+    CHECK(action.presentation.motions.size() == 1);
+    if (action.presentation.motions.size() != 1) return;
+    const auto& jump = action.presentation.motions.front();
+    CHECK(jump.teleport);
+    CHECK(jump.teleportBeam == BeamColor::Pink);
+    CHECK((jump.from == Vec3 { 1.0f, 1.0f, 1.0f }));
+    CHECK((jump.to == Vec3 { 1.0f, 1.0f, 3.0f }));
+    const float jumpTime = jump.startSeconds + jump.durationSeconds * 0.5f;
+    presentation.beginAction(action, before);
+    for (const float time : { 0.25f, 0.75f }) {
+        presentation.seekAction(action, time);
+        CHECK((presentation.players()[0].motion.renderPosition ==
+            Vec3 { 1.0f, 1.0f, time < jumpTime ? 1.0f : 3.0f }));
+        CHECK(!presentation.players()[0].motion.moving);
+        CHECK(presentation.players()[0].animationUse == AnimationUse::PlayerIdle);
+    }
+    const auto cues = presentation.buildActionFeedbackCues(level, action);
+    CHECK(std::ranges::count(cues, GameplayFeedback::Teleport, &GameplayFeedbackCue::kind) == 2);
+    bool departure = false;
+    bool arrival = false;
+    for (const auto& cue : cues) {
+        if (cue.kind != GameplayFeedback::Teleport) continue;
+        CHECK(cue.color == config::beamLightColor(BeamColor::Pink));
+        CHECK(near(cue.triggerSeconds, jumpTime));
+        departure |= cue.position == Vec3 { 1.5f, 1.5f, 1.0f };
+        arrival |= cue.position == Vec3 { 1.5f, 1.5f, 3.0f };
+    }
+    CHECK(departure);
+    CHECK(arrival);
+}
+
 void testPortalPresentation()
 {
     TEST("portalPresentationJumpsBetweenTheMouthsAndReverses");
@@ -7998,6 +8324,12 @@ int main()
     testTeleportCarriesRidersWithoutInterpolatingThem();
     testTeleportLegDoesNotReplaceFollowingOrdinaryWalking();
     testOrangeTeleportReachesTheLedgeBeforeFallingVertically();
+    testPinkEndpointsTeleportEvenWhenTheyAreOneTileAway();
+    testPinkTeleportColorFollowsCarriedRiders();
+    testPinkOpenEndTeleportsBeforeItsVoidFall();
+    testReflectedPinkBeamTeleportsDirectlyToItsTrueEndpoint();
+    testReflectedPinkBlockedFeedbackMarksTheFinalEndpoint();
+    testPinkPortalEndpointTeleportsVerticallyAtTheSameXY();
     testResizePreviewShowsOnlyTheCellsChangedByResize();
     testAuthoredTileRotationsMatchEditorPreviewsAndGameplay();
     testAuthoredMinecartGateRotationTurnsPostsBoomAndPickBounds();

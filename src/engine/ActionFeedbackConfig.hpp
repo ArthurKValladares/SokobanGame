@@ -47,4 +47,11 @@ SOKOBAN_TUNABLE_FLOAT(actionFeedbackTuning, actionFeedbackTeleportSeconds, 0.28f
 SOKOBAN_TUNABLE_FLOAT(actionFeedbackTuning, actionFeedbackTeleportSize, 1.0f, 0.2f, 2.0f);
 SOKOBAN_TUNABLE_FLOAT(actionFeedbackTuning, actionFeedbackTeleportEmissiveStrength, 2.8f, 0.0f, 8.0f);
 
+// The destination of a rejected teleport flashes red, even when the beam
+// supplying the attempt is another color.
+SOKOBAN_TUNABLE_COLOR3(actionFeedbackTuning, actionFeedbackTeleportBlockedColor, 1.0f, 0.04f, 0.025f);
+SOKOBAN_TUNABLE_FLOAT(actionFeedbackTuning, actionFeedbackTeleportBlockedSeconds, 0.24f, 0.1f, 0.6f);
+SOKOBAN_TUNABLE_FLOAT(actionFeedbackTuning, actionFeedbackTeleportBlockedSize, 1.0f, 0.2f, 2.0f);
+SOKOBAN_TUNABLE_FLOAT(actionFeedbackTuning, actionFeedbackTeleportBlockedEmissiveStrength, 2.2f, 0.0f, 8.0f);
+
 } // namespace sokoban::config

@@ -611,10 +611,12 @@ void directionalFamiliesUseOneBrushAndRotateWithoutPickers()
     EditorPanel panel(LevelEditor::Tool::Tiles);
     std::size_t families = 0;
     bool rotatedOrangeEmitter = false;
+    bool rotatedPinkEmitter = false;
     for (const auto& group : editorTilePalette::groups) {
         if (!group.rotationOnly) continue;
         ++families;
         rotatedOrangeEmitter |= group.contains(TileType::BeamEmitterOrangeNorth);
+        rotatedPinkEmitter |= group.contains(TileType::BeamEmitterPinkNorth);
         panel.editor.setSelectedTile(TileType::Ground);
         panel.clickIcon(group.tiles.front());
         CHECK(panel.editor.selectedTile() == group.tiles.front());
@@ -639,8 +641,9 @@ void directionalFamiliesUseOneBrushAndRotateWithoutPickers()
             CHECK(std::ranges::none_of(panel.frame().icons, iconIsInPopup));
         }
     }
-    CHECK(families == 15);
+    CHECK(families == 16);
     CHECK(rotatedOrangeEmitter);
+    CHECK(rotatedPinkEmitter);
     CHECK(panel.shows("A lever stays on or off until activated again."));
 }
 

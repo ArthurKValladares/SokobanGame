@@ -33,6 +33,8 @@ namespace sokoban::rules {
 // into terrain the same beam passes through, and stand inside it for as long
 // as a green beam lights that cell (see beamAdmitsHero and beamHoldsHero).
 // Orange: each beam lighting the hero doubles its ordinary step distance.
+// Pink: walking along the light attempts the connected beam's endpoint,
+// following every mirror and portal turn. An open end sends the hero into the void.
 
 // What ends one straight run of a beam.
 enum class BeamEnd : uint8_t {
@@ -106,6 +108,19 @@ struct BeamTrace {
 
 [[nodiscard]] bool beamLights(
     const BeamTrace& trace, GridPosition3 cell, BeamColor color);
+
+// The requested direction selects forward or backward on the local run.
+// Forward follows this emitter's entire path through mirrors and portals to
+// its final lit tile, or to the first off-board tile for an open end. Backward
+// follows the path back to its first lit tile. A cyclic forward path blocks.
+// Perpendicular movement is not redirected; crossing another beam never
+// switches paths. Multiple aligned paths choose the endpoint nearest along
+// the recorded light path, rather than by straight-line distance.
+[[nodiscard]] std::optional<HeroMovementTarget> beamTeleportTarget(
+    const BeamTrace& trace, GridPosition3 from, MoveDirection direction);
+[[nodiscard]] std::optional<HeroMovementTarget> beamTeleportTarget(
+    const Level& level, const GameState& state,
+    GridPosition3 from, MoveDirection direction);
 
 // Solid terrain as beams and their powers see it: ground, walls and cliffs
 // where the live board has them. Platforms, gates and furniture are not.

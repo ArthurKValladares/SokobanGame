@@ -172,6 +172,10 @@ enum class TileType : uint8_t {
     BeamEmitterOrangeEast,
     BeamEmitterOrangeSouth,
     BeamEmitterOrangeWest,
+    BeamEmitterPinkNorth,
+    BeamEmitterPinkEast,
+    BeamEmitterPinkSouth,
+    BeamEmitterPinkWest,
     Count,
 };
 
@@ -181,6 +185,7 @@ enum class TileType : uint8_t {
 enum class BeamColor : uint8_t {
     Green,
     Orange,
+    Pink,
 };
 
 [[nodiscard]] constexpr bool tileTypeIsBeamEmitter(TileType tile)
@@ -188,7 +193,9 @@ enum class BeamColor : uint8_t {
     return (tile >= TileType::BeamEmitterGreenNorth &&
                tile <= TileType::BeamEmitterGreenWest) ||
         (tile >= TileType::BeamEmitterOrangeNorth &&
-            tile <= TileType::BeamEmitterOrangeWest);
+            tile <= TileType::BeamEmitterOrangeWest) ||
+        (tile >= TileType::BeamEmitterPinkNorth &&
+            tile <= TileType::BeamEmitterPinkWest);
 }
 
 [[nodiscard]] constexpr std::optional<BeamColor> beamColorForTile(TileType tile)
@@ -197,6 +204,8 @@ enum class BeamColor : uint8_t {
         return BeamColor::Green;
     if (tile >= TileType::BeamEmitterOrangeNorth && tile <= TileType::BeamEmitterOrangeWest)
         return BeamColor::Orange;
+    if (tile >= TileType::BeamEmitterPinkNorth && tile <= TileType::BeamEmitterPinkWest)
+        return BeamColor::Pink;
     return std::nullopt;
 }
 
@@ -206,16 +215,18 @@ enum class BeamColor : uint8_t {
 {
     const auto color = beamColorForTile(tile);
     if (!color) return std::nullopt;
-    const TileType north = *color == BeamColor::Orange
-        ? TileType::BeamEmitterOrangeNorth : TileType::BeamEmitterGreenNorth;
+    const TileType north = *color == BeamColor::Pink ? TileType::BeamEmitterPinkNorth
+        : *color == BeamColor::Orange ? TileType::BeamEmitterOrangeNorth
+                                     : TileType::BeamEmitterGreenNorth;
     return static_cast<uint32_t>(tile) - static_cast<uint32_t>(north);
 }
 
 // The emitter of `color` casting `quarterTurns` clockwise turns from north.
 [[nodiscard]] constexpr TileType beamEmitterTile(BeamColor color, uint32_t quarterTurns)
 {
-    const TileType north = color == BeamColor::Orange
-        ? TileType::BeamEmitterOrangeNorth : TileType::BeamEmitterGreenNorth;
+    const TileType north = color == BeamColor::Pink ? TileType::BeamEmitterPinkNorth
+        : color == BeamColor::Orange ? TileType::BeamEmitterOrangeNorth
+                                    : TileType::BeamEmitterGreenNorth;
     return static_cast<TileType>(
         static_cast<uint32_t>(north) + quarterTurns % 4U);
 }
@@ -225,6 +236,7 @@ enum class BeamColor : uint8_t {
     switch (color) {
     case BeamColor::Green: return "green";
     case BeamColor::Orange: return "orange";
+    case BeamColor::Pink: return "pink";
     }
     return "green";
 }
@@ -233,6 +245,7 @@ enum class BeamColor : uint8_t {
 {
     if (name == "green") return BeamColor::Green;
     if (name == "orange") return BeamColor::Orange;
+    if (name == "pink") return BeamColor::Pink;
     return std::nullopt;
 }
 
@@ -504,6 +517,10 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
     TileTypeDefinition { TileType::BeamEmitterOrangeEast, '\x18', "Orange Beam Emitter East", { 1.0f, 0.42f, 0.08f, 1.0f } },
     TileTypeDefinition { TileType::BeamEmitterOrangeSouth, '\x19', "Orange Beam Emitter South", { 1.0f, 0.42f, 0.08f, 1.0f } },
     TileTypeDefinition { TileType::BeamEmitterOrangeWest, '\x1a', "Orange Beam Emitter West", { 1.0f, 0.42f, 0.08f, 1.0f } },
+    TileTypeDefinition { TileType::BeamEmitterPinkNorth, '\x1b', "Pink Beam Emitter North", { 1.0f, 0.12f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::BeamEmitterPinkEast, '\x1c', "Pink Beam Emitter East", { 1.0f, 0.12f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::BeamEmitterPinkSouth, '\x1d', "Pink Beam Emitter South", { 1.0f, 0.12f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::BeamEmitterPinkWest, '\x1e', "Pink Beam Emitter West", { 1.0f, 0.12f, 1.0f, 1.0f } },
 };
 
 [[nodiscard]] const std::array<TileTypeDefinition, tileTypeCount>& tileTypeDefinitions();

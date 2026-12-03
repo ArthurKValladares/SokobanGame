@@ -270,6 +270,14 @@ inline constexpr Entry levelSelector {
                  "Moves use only the origin and destination. Rotate to aim; "
                  "mirrors turn the beam and machines stop it.",
                  "light ray beamcaster lantern orange distance stride teleport" };
+    case TileType::BeamEmitterPinkNorth:
+        return { "Walking along its pink-purple beam teleports a hero to "
+                 "its endpoint through every mirror turn and portal.",
+                 "An invalid or occupied endpoint blocks movement; teleporting "
+                 "never pushes another unit. An open end into the "
+                 "void kills the hero. Step sideways to leave the beam; "
+                 "walking backward returns toward the emitter.",
+                 "light ray beamcaster lantern pink purple magenta endpoint teleport" };
     case TileType::RailStraightNorthSouth:
         return { "A straight piece of minecart track.",
                  "Rotate to connect its ends to neighboring track.",

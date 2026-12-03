@@ -5004,6 +5004,8 @@ void testDirectionalBrushesRotateTheirTileTypes()
             TileType::BeamEmitterGreenSouth, TileType::BeamEmitterGreenWest },
         std::array { TileType::BeamEmitterOrangeNorth, TileType::BeamEmitterOrangeEast,
             TileType::BeamEmitterOrangeSouth, TileType::BeamEmitterOrangeWest },
+        std::array { TileType::BeamEmitterPinkNorth, TileType::BeamEmitterPinkEast,
+            TileType::BeamEmitterPinkSouth, TileType::BeamEmitterPinkWest },
         std::array { TileType::ButtonNorth, TileType::ButtonEast,
             TileType::ButtonSouth, TileType::ButtonWest },
         std::array { TileType::LeverNorth, TileType::LeverEast,

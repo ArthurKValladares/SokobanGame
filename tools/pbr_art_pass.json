@@ -2403,6 +2403,12 @@
       "skip": "Native procedural PBR and emissive materials; regenerate with make_beam_emitter_model.py."
     },
     {
+      "name": "BeamEmitterPink",
+      "ownership": "retained",
+      "source": "custom/models/beam_emitter_pink.glb",
+      "skip": "Native procedural PBR and emissive materials; regenerate with make_beam_emitter_model.py."
+    },
+    {
       "name": "Mirror",
       "ownership": "retained",
       "source": "custom/models/mirror.glb",

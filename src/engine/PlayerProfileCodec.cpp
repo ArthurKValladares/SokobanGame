@@ -828,6 +828,7 @@ GameplaySession::Action undoActionFromJson(
             ".motions[" + std::to_string(i) + "]";
         rejectUnknownProperties(encoded, {
             "target", "from", "to", "startSeconds", "durationSeconds", "arcHeight", "teleport",
+            "teleportBeam",
         }, motionContext);
         ActionMotionTrack motion {
             .target = entityTargetFromJson(
@@ -852,6 +853,16 @@ GameplaySession::Action undoActionFromJson(
         }
         if (encoded.contains("teleport")) {
             motion.teleport = boolProperty(encoded, "teleport", motionContext);
+        }
+        if (encoded.contains("teleportBeam")) {
+            const auto& color = requiredProperty(encoded, "teleportBeam", motionContext);
+            if (!color.is_string()) {
+                fail(motionContext, "teleport beam color must be a string");
+            }
+            motion.teleportBeam = beamColorFromName(color.template get<std::string>());
+            if (!motion.teleport || !motion.teleportBeam) {
+                fail(motionContext, "teleport beam color requires a teleport and a known color");
+            }
         }
         if (motion.startSeconds < 0.0f || motion.durationSeconds < 0.0f ||
             motion.startSeconds + motion.durationSeconds >
@@ -980,7 +991,7 @@ OrderedJson undoActionToJson(const GameplaySession::Action& action)
     OrderedJson& motions = presentation["motions"] =
         arrayWithCapacity(action.presentation.motions.size());
     for (const ActionMotionTrack& motion : action.presentation.motions) {
-        OrderedJson item = objectWithCapacity(7);
+        OrderedJson item = objectWithCapacity(8);
         item["target"] = entityTargetToJson(motion.target);
         item["from"] = vec3ToJson(motion.from);
         item["to"] = vec3ToJson(motion.to);
@@ -991,6 +1002,9 @@ OrderedJson undoActionToJson(const GameplaySession::Action& action)
         }
         if (motion.teleport) {
             item["teleport"] = true;
+        }
+        if (motion.teleportBeam) {
+            item["teleportBeam"] = beamColorName(*motion.teleportBeam);
         }
         motions.push_back(std::move(item));
     }

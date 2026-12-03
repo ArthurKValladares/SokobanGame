@@ -40,6 +40,7 @@ private:
         float paled = 0.0f) const;
 
     void teleport(ParticleSystem& particles, const GameplayFeedbackCue& cue) const;
+    void teleportBlocked(ParticleSystem& particles, const GameplayFeedbackCue& cue) const;
 
     std::vector<RenderTexture> textures_;
     RenderTexture glowTexture_ = noTexture;

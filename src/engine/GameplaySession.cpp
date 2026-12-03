@@ -1056,7 +1056,8 @@ bool GameplaySession::tryStartNextAction(const Level& level, const Controls& con
 
         const auto readingBeforeCommand = readingLectern_;
         const StartOutcome outcome = runCommand(level, command, controls);
-        if (outcome == StartOutcome::Impossible && command.type == CommandType::Move) {
+        if ((outcome == StartOutcome::Impossible || outcome == StartOutcome::Started) &&
+            command.type == CommandType::Move) {
             // Whatever this command found blocked, it found for a press.
             for (BlockedStep& blocked : blockedSteps_) {
                 blocked.pressed |= blocked.controller == command.controller &&
@@ -1247,13 +1248,32 @@ std::vector<GameplayFeedbackCue> GameplaySession::takeReadyFeedback()
     return ready;
 }
 
-void GameplaySession::noteBlockedStep(EntityId controller, MoveDirection direction)
+void GameplaySession::noteBlockedStep(
+    const Level& level, EntityId controller, MoveDirection direction)
 {
-    const BlockedStep blocked { controller, direction, false };
-    if (std::ranges::none_of(blockedSteps_, [&](const BlockedStep& noted) {
-            return noted.controller == controller && noted.direction == direction;
-        })) {
-        blockedSteps_.push_back(blocked);
+    const auto& current = planningState();
+    for (std::size_t index = 0; index < current.players.size(); ++index) {
+        const auto& hero = current.players[index];
+        if (hero.dead || rules::playerControllerId(current, index) != controller) continue;
+        std::optional<GridPosition3> destination;
+        if (!hero.sliding) {
+            const auto attempted = rules::heroMovementTarget(level, current, index, direction);
+            if (attempted.teleportBeam == BeamColor::Pink) destination = attempted.cell;
+        }
+        noteBlockedStep({ controller, direction, false,
+            resolvedEntityId(EntityKind::Player, hero.id, index), destination });
+    }
+}
+
+void GameplaySession::noteBlockedStep(BlockedStep blocked)
+{
+    const auto noted = std::ranges::find_if(blockedSteps_, [&](const BlockedStep& existing) {
+        return existing.player == blocked.player && existing.direction == blocked.direction;
+    });
+    if (noted == blockedSteps_.end()) blockedSteps_.push_back(blocked);
+    else {
+        noted->pressed |= blocked.pressed;
+        noted->teleportDestination = blocked.teleportDestination;
     }
 }
 
@@ -1401,11 +1421,8 @@ GameplaySession::StartOutcome GameplaySession::tryStartPlayerStep(
             const auto& player = current.players[i];
             if (player.dead || rules::playerControllerId(current, i) != controller ||
                 rules::isUnitLocked(level, current, player.cell)) continue;
-            const auto portal = level.portalCrossing(
-                player.cell, rules::directionOffset(input));
-            const GridPosition3 destination = portal ? portal->exit
-                : rules::movementTarget(player.cell, input,
-                      rules::heroStepDistance(level, current, i));
+            const GridPosition3 destination =
+                rules::heroMovementTarget(level, current, i, input).cell;
             if (level.lecternAt(destination)) {
                 // Buffered bumps wait until every animation has committed,
                 // so the reading box opens over a settled world.
@@ -1423,14 +1440,14 @@ GameplaySession::StartOutcome GameplaySession::tryStartPlayerStep(
         // A remembered answer is still an answer: the hero is as blocked on
         // the second press as on the first.
         if (failed.outcome == StartOutcome::Impossible) {
-            noteBlockedStep(controller, input);
+            noteBlockedStep(level, controller, input);
         }
         return failed.outcome;
     }
     const StartOutcome outcome = planPlayerStep(level, input, controller);
     failed = { stamp, controller, outcome, outcome != StartOutcome::Started };
     if (outcome == StartOutcome::Impossible) {
-        noteBlockedStep(controller, input);
+        noteBlockedStep(level, controller, input);
     }
     return outcome;
 }
@@ -1547,21 +1564,37 @@ GameplaySession::StartOutcome GameplaySession::planPlayerStep(
         autoMotionPaused_ = wasPaused;
         return StartOutcome::Refused;
     }
+    // Mirror copies share an input, not an outcome: one can teleport while
+    // another is blocked. Report only the copies whose pink attempt failed,
+    // and retain the endpoint from the same board that planned that attempt.
+    const auto& before = step->action.before;
+    for (std::size_t index = 0; index < before.players.size(); ++index) {
+        const auto& hero = before.players[index];
+        if (hero.dead || hero.sliding ||
+            rules::playerControllerId(before, index) != controller) continue;
+        const auto attempted = rules::heroMovementTarget(level, before, index, input);
+        if (attempted.teleportBeam != BeamColor::Pink) continue;
+        const EntityId id = resolvedEntityId(EntityKind::Player, hero.id, index);
+        const auto after = std::ranges::find_if(afterStep.players, [&](const auto& candidate) {
+            const auto other = static_cast<std::size_t>(&candidate - afterStep.players.data());
+            return resolvedEntityId(EntityKind::Player, candidate.id, other) == id;
+        });
+        if (after != afterStep.players.end() && after->cell == hero.cell) {
+            noteBlockedStep({ controller, input, true, id, attempted.cell });
+        }
+    }
     if (readingLectern_) {
         const auto& destination = scheduler_.projectedStateView();
         const auto hero = std::ranges::find(destination.players, readingHero_, &GameState::Player::id);
         const auto canReachLectern = [&] {
             if (hero == destination.players.end() || hero->dead) return false;
             const auto index = static_cast<std::size_t>(hero - destination.players.begin());
-            const int distance = rules::heroStepDistance(level, destination, index);
             return std::ranges::any_of(
                 std::array { MoveDirection::Up, MoveDirection::Right,
                     MoveDirection::Down, MoveDirection::Left },
                 [&](MoveDirection direction) {
-                    const auto portal = level.portalCrossing(
-                        hero->cell, rules::directionOffset(direction));
-                    const auto target = portal ? portal->exit
-                        : rules::movementTarget(hero->cell, direction, distance);
+                    const auto target =
+                        rules::heroMovementTarget(level, destination, index, direction).cell;
                     return target == *readingLectern_;
                 });
         };

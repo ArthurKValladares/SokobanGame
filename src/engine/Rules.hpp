@@ -287,6 +287,18 @@ void clericGravityProtection(const Level& level, const GameState& state,
 // origin for each attempt; things between origin and destination are skipped.
 [[nodiscard]] int heroStepDistance(
     const Level& level, const GameState& state, std::size_t playerIndex);
+// A walking attempt's destination before collision, pushing and gravity.
+// Pink light replaces the ordinary step with its directional endpoint.
+struct HeroMovementTarget {
+    GridPosition3 cell {};
+    std::optional<BeamColor> teleportBeam;
+    bool lethal = false;
+
+    bool operator==(const HeroMovementTarget&) const = default;
+};
+[[nodiscard]] HeroMovementTarget heroMovementTarget(
+    const Level& level, const GameState& state, std::size_t playerIndex,
+    MoveDirection direction);
 [[nodiscard]] GridPosition3 movementTarget(
     GridPosition3 origin, MoveDirection direction, int stepDistance = 1);
 [[nodiscard]] std::optional<MoveDirection> conveyorDirectionForTile(TileType tile);

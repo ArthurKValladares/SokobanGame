@@ -107,18 +107,22 @@ public:
     void setActionFeedbackCues(
         std::size_t actionId, std::vector<GameplayFeedbackCue> cues);
 
-    // A step the heroes of one controller could not take: there was no plan
-    // to make, so nothing was started and nothing changed.
+    // A hero could not take its requested step. A shared controller can
+    // still admit the steps of its other copies.
     struct BlockedStep {
         EntityId controller = invalidEntityId;
         MoveDirection direction = MoveDirection::Up;
         // The attempt answered a press. A direction that is merely held down
         // is tried again on every frame, and reports again on every frame.
         bool pressed = false;
+        EntityId player = invalidEntityId;
+        // Captured when the attempt is planned, so feedback cannot drift to
+        // a different endpoint while another action is still being drawn.
+        std::optional<GridPosition3> teleportDestination;
 
         bool operator==(const BlockedStep&) const = default;
     };
-    // The blocked steps since the last call, one for each controller and
+    // The blocked steps since the last call, one for each hero and
     // direction. Presentation decides which of them the hero shows; a
     // session nobody asks holds at most that handful.
     [[nodiscard]] std::vector<BlockedStep> takeBlockedSteps();
@@ -378,7 +382,8 @@ private:
     };
     [[nodiscard]] PlanningStamp planningStamp(const Level& level) const;
     uint64_t planningPolicyRevision_ = 1;
-    void noteBlockedStep(EntityId controller, MoveDirection direction);
+    void noteBlockedStep(const Level& level, EntityId controller, MoveDirection direction);
+    void noteBlockedStep(BlockedStep blocked);
     std::vector<BlockedStep> blockedSteps_;
     std::array<FailedPlanningAttempt, 4> failedPlayerAttempts_;
     FailedPlanningAttempt failedAmbientAttempt_;

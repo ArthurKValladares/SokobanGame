@@ -23,6 +23,8 @@ enum class GameplayFeedback : uint8_t {
     Footstep,
     // A hero disappears or appears at the endpoint of a longer step.
     Teleport,
+    // A teleport's destination rejects the hero before it leaves its cell.
+    TeleportBlocked,
 };
 
 // Transient, action-local timing, exactly as GameplaySoundCue: neither cues

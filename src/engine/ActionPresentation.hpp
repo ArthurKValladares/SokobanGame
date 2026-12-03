@@ -3,6 +3,7 @@
 #include "engine/AnimationCatalog.hpp"
 #include "engine/EntityId.hpp"
 #include "engine/Math.hpp"
+#include "engine/TileTypes.hpp"
 
 #include <optional>
 #include <vector>
@@ -20,6 +21,8 @@ struct ActionMotionTrack {
     // An instantaneous jump at the track's midpoint. Its duration retains
     // the action's cadence; no point between the endpoints is rendered.
     bool teleport = false;
+    // Absent on older orange-step timelines; retained for colored effects.
+    std::optional<BeamColor> teleportBeam;
 
     bool operator==(const ActionMotionTrack& other) const
     {
@@ -28,7 +31,7 @@ struct ActionMotionTrack {
             to.x == other.to.x && to.y == other.to.y && to.z == other.to.z &&
             startSeconds == other.startSeconds &&
             durationSeconds == other.durationSeconds && arcHeight == other.arcHeight &&
-            teleport == other.teleport;
+            teleport == other.teleport && teleportBeam == other.teleportBeam;
     }
 };
 

@@ -73,7 +73,7 @@ std::size_t movableAt(const GameState& state, GridPosition3 at)
 void testEmittersAreDirectionalPushableMachines()
 {
     TEST("emittersAreDirectionalPushableMachines");
-    for (const BeamColor color : { BeamColor::Green, BeamColor::Orange }) {
+    for (const BeamColor color : { BeamColor::Green, BeamColor::Orange, BeamColor::Pink }) {
         for (std::size_t turns = 0; turns < directions.size(); ++turns) {
             const TileType tile = beamEmitterTile(color, static_cast<uint32_t>(turns));
             CHECK(tileTypeIsBeamEmitter(tile));
@@ -100,9 +100,11 @@ void testEmittersAreDirectionalPushableMachines()
     CHECK(!rules::beamEmitterDirection({ .type = TileType::Rock }));
     CHECK(beamColorFromName("green") == BeamColor::Green);
     CHECK(beamColorFromName("orange") == BeamColor::Orange);
-    CHECK(!beamColorFromName("purple"));
+    CHECK(beamColorFromName("pink") == BeamColor::Pink);
+    CHECK(!beamColorFromName("blue"));
     CHECK(beamColorName(BeamColor::Green) == "green");
     CHECK(beamColorName(BeamColor::Orange) == "orange");
+    CHECK(beamColorName(BeamColor::Pink) == "pink");
 }
 
 void testABeamRunsToTheEdgeOfTheBoard()
@@ -1013,6 +1015,473 @@ void testOrangeWitchStepsSkipIntermediateUnitsAndTerrain()
     }
 }
 
+void testPinkWalkingChoosesBothEndsOfAnUnbentBeam()
+{
+    TEST("pinkWalkingChoosesBothEndsOfAnUnbentBeam");
+    for (const MoveDirection direction : directions) {
+        Layers layers(2, std::vector<std::string>(7, std::string(7, ' ')));
+        layers[0] = std::vector<std::string>(7, std::string(7, '.'));
+        layers[1][3][3] = 'C';
+        const GridPosition3 origin = cell(3, 3);
+        const MoveDirection reverse = rules::rotateDirection(direction, 2);
+        place(layers, rules::movementTarget(origin, reverse, 3), emitter(direction, BeamColor::Pink));
+        place(layers, rules::movementTarget(origin, direction, 3), TileType::Rock);
+        const Level level = makeLevel(layers);
+        const GameState before = rules::initialState(level);
+        for (const MoveDirection travel : { direction, reverse }) {
+            const GameState after = rules::step(level, before, travel);
+            CHECK(after.players[0].cell == rules::movementTarget(origin, travel, 2));
+            CHECK(!after.players[0].dead);
+            CHECK(after.movables == before.movables);
+        }
+        GameState atEnd = before;
+        atEnd.players[0].cell = rules::movementTarget(origin, direction, 2);
+        CHECK(rules::step(level, atEnd, direction).players[0].cell == atEnd.players[0].cell);
+        // A direction with no matching pink run remains an ordinary exit.
+        const MoveDirection sideways = rules::rotateDirection(direction, 1);
+        CHECK(rules::step(level, before, sideways).players[0].cell ==
+            rules::movementTarget(origin, sideways));
+    }
+}
+
+void testPinkEndpointValidationHasNoShorterFallback()
+{
+    TEST("pinkEndpointValidationHasNoShorterFallback");
+    for (const TileType terrain : { TileType::Wall, TileType::Ground }) {
+        for (const bool green : { false, true }) {
+            Layers layers { { ".......", ".......", "......." },
+                { "       ", "       ", "  C   R" } };
+            place(layers, cell(0, 2), emitter(MoveDirection::Right, BeamColor::Pink));
+            place(layers, cell(5, 2), terrain);
+            if (green) {
+                place(layers, cell(2, 0), emitter(MoveDirection::Down));
+                place(layers, cell(5, 0), emitter(MoveDirection::Down));
+            }
+            const Level level = makeLevel(layers);
+            const GameState before = rules::initialState(level);
+            const GameState after = rules::step(level, before, MoveDirection::Right);
+            CHECK(after.players[0].cell == cell(green ? 5 : 2, 2));
+            CHECK(!after.players[0].dead);
+            CHECK(after.movables == before.movables);
+        }
+    }
+
+    // Crystals are organic, so they can occupy a lit endpoint. Teleporting
+    // cannot push them, even with the Knight's unlimited push capacity.
+    for (const CharacterType character : { CharacterType::Rogue, CharacterType::Knight,
+             CharacterType::Cleric }) {
+        Layers layers { { ".........", ".........", "........." },
+            { "         ", "         ", "  C   R  " } };
+        place(layers, cell(0, 2), emitter(MoveDirection::Right, BeamColor::Pink));
+        place(layers, cell(5, 2), TileType::Crystal);
+        const Level level = makeLevel(layers, character);
+        GameState before = rules::initialState(level);
+        before.players[0].character = character;
+        const GameState after = rules::step(level, before, MoveDirection::Right);
+        CHECK(after == before);
+    }
+}
+
+void testPinkTeleportIgnoresTheMiddleAndOverridesOtherWalkTargets()
+{
+    TEST("pinkTeleportIgnoresTheMiddleAndOverridesOtherWalkTargets");
+    for (const TileType middle : { TileType::Wall, TileType::PressurePlate,
+             TileType::ConveyorLeft, TileType::Crystal }) {
+        Layers layers { { "........", "........", "........" },
+            { "        ", "        ", " C     R" } };
+        place(layers, cell(0, 2), emitter(MoveDirection::Right, BeamColor::Pink));
+        place(layers, cell(3, 2), middle);
+        place(layers, cell(4, 2, 0), TileType::Water);
+        place(layers, cell(5, 2, 0), TileType::Air);
+        const Level level = makeLevel(layers);
+        const GameState before = rules::initialState(level);
+        const auto after = rules::stepWithEvents(level, before, MoveDirection::Right);
+        CHECK(after.state.players[0].cell == cell(6, 2));
+        CHECK(!after.state.players[0].dead);
+        CHECK(!after.pressurePlateActivityChanged);
+        CHECK(after.state.movables == before.movables);
+    }
+    for (const CharacterType character : { CharacterType::Rogue, CharacterType::Witch }) {
+        Layers layers { { "..........", "..........", ".........." },
+            { "          ", "          ", "  C     R " } };
+        place(layers, cell(0, 2), emitter(MoveDirection::Right, BeamColor::Pink));
+        place(layers, cell(2, 0), emitter(MoveDirection::Down, BeamColor::Orange));
+        place(layers, cell(4, 2), TileType::Crystal);
+        const Level level = makeLevel(layers, character);
+        GameState before = rules::initialState(level);
+        before.players[0].character = character;
+        CHECK(rules::heroStepDistance(level, before, 0) == 2);
+        const GameState after = rules::step(level, before, MoveDirection::Right);
+        CHECK(after.players[0].cell == cell(7, 2));
+        CHECK(after.movables == before.movables);
+    }
+}
+
+void testHeroAlreadyAtPinkEndpointBlocksAnotherTeleport()
+{
+    TEST("heroAlreadyAtPinkEndpointBlocksAnotherTeleport");
+    Layers layers { { ".........", ".........", "........." },
+        { "         ", "         ", "  C  CR  " } };
+    place(layers, cell(0, 2), emitter(MoveDirection::Right, BeamColor::Pink));
+    const Level level = makeLevel(layers);
+    GameState before = rules::initialState(level);
+    before.players[0].character = CharacterType::Knight;
+    before.players[1].character = CharacterType::Rogue;
+    CHECK(before.players[0].abilities(level.character()).pushPower ==
+        CharacterAbilities::unlimitedPush);
+    CHECK(rules::heroMovementTarget(level, before, 0, MoveDirection::Right).cell == cell(5, 2));
+    CHECK(rules::heroMovementTarget(level, before, 1, MoveDirection::Right).cell == cell(5, 2));
+
+    // Both heroes receive Right. Neither has a valid teleport, and the
+    // Knight's push capacity cannot turn teleport arrival into a shove.
+    const auto after = rules::stepWithEvents(level, before, MoveDirection::Right);
+    CHECK(after.state == before);
+    CHECK(!after.playerPushedAlly);
+}
+
+void testPinkTeleportCannotDisplaceOrTransformAnEndpointOccupant()
+{
+    TEST("pinkTeleportCannotDisplaceOrTransformAnEndpointOccupant");
+    for (const CharacterType character : { CharacterType::Knight,
+             CharacterType::Witch, CharacterType::CrystalDruid }) {
+        for (int kind = 0; kind < 3; ++kind) {
+            Layers layers { { "..........", "..........", ".........." },
+                { "          ", "          ", "  C    R  " } };
+            place(layers, cell(0, 2), emitter(MoveDirection::Right, BeamColor::Pink));
+            if (kind == 2) place(layers, cell(6, 2), TileType::Crystal);
+            const Level level = makeLevel(layers, character);
+            GameState before = rules::initialState(level);
+            before.players[0].character = character;
+            if (kind == 0) {
+                before.players.push_back({ .id = 99, .cell = cell(6, 2),
+                    .character = CharacterType::Rogue, .controller = 99 });
+            } else if (kind == 1) {
+                before.enemies.push_back({ .id = 99, .cell = cell(6, 2) });
+            }
+            CHECK(rules::heroMovementTarget(level, before, 0, MoveDirection::Right).cell == cell(6, 2));
+            const auto after = rules::scopedStepWithEvents(level, before, MoveDirection::Right,
+                {}, { .actors = { before.players[0].id } });
+            CHECK(after.state == before);
+            CHECK(!after.playerPushedAlly);
+            CHECK(after.crystalChanges.empty());
+        }
+    }
+}
+
+void testOccupiedPinkEndpointStillBlocksWhenItsHeroVacates()
+{
+    TEST("occupiedPinkEndpointStillBlocksWhenItsHeroVacates");
+    Layers layers { { "..........", "..........", ".........." },
+        { "          ", "          ", "  C   CR  " } };
+    place(layers, cell(0, 2), emitter(MoveDirection::Right, BeamColor::Pink));
+    const Level level = makeLevel(layers);
+    GameState before = rules::initialState(level);
+    // Resolve the vacating hero first to prove this is based on occupancy
+    // when the teleport is attempted, not on entity iteration order.
+    std::swap(before.players[0], before.players[1]);
+    before.players[0].sliding = MoveDirection::Up;
+    before.players[1].character = CharacterType::Knight;
+    const GameState after = rules::step(level, before, MoveDirection::Right);
+    CHECK(after.players[0].cell == cell(6, 1));
+    CHECK(after.players[1].cell == cell(2, 2));
+    CHECK(after.movables == before.movables);
+}
+
+void testPinkTeleportLeavesTheThiefsAdjacentRockBehind()
+{
+    TEST("pinkTeleportLeavesTheThiefsAdjacentRockBehind");
+    Layers layers { { "........", "........", "........" },
+        { "        ", "        ", "  CR    " } };
+    place(layers, cell(0, 2), emitter(MoveDirection::Right, BeamColor::Pink));
+    const Level level = makeLevel(layers, CharacterType::Druid);
+    GameState before = rules::initialState(level);
+    before.players[0].character = CharacterType::Druid;
+    // The rock is behind the thief when heading back toward the emitter;
+    // an ordinary leftward step would pull it into the vacated origin.
+    const GameState after = rules::step(level, before, MoveDirection::Left);
+    CHECK(after.players[0].cell == cell(1, 2));
+    CHECK(after.movables == before.movables);
+}
+
+void testPinkOpenEndsKillInsteadOfBlockingAtTheScreenEdge()
+{
+    TEST("pinkOpenEndsKillInsteadOfBlockingAtTheScreenEdge");
+    for (const MoveDirection direction : directions) {
+        Layers layers(2, std::vector<std::string>(7, std::string(7, ' ')));
+        layers[0] = std::vector<std::string>(7, std::string(7, '.'));
+        layers[1][3][3] = 'C';
+        place(layers, rules::movementTarget(cell(3, 3), rules::rotateDirection(direction, 2), 3),
+            emitter(direction, BeamColor::Pink));
+        const Level level = makeLevel(layers);
+        const GameState before = rules::initialState(level);
+        const auto target = rules::heroMovementTarget(level, before, 0, direction);
+        CHECK(target.lethal);
+        CHECK(!level.inBounds(target.cell));
+        const GameState after = rules::step(level, before, direction);
+        CHECK(after.players[0].dead);
+        CHECK(!after.players[0].drowned);
+        CHECK(after.movables == before.movables);
+    }
+
+    // An attacked Cleric's gravity immunity cannot make the outside-screen
+    // endpoint safe. Nor can a carried unit turn this death into a blocked move.
+    Layers layers { { ".......", ".......", "......." },
+        { "       ", "       ", "  C    " }, { "       ", "       ", "  R    " } };
+    place(layers, cell(0, 2), emitter(MoveDirection::Right, BeamColor::Pink));
+    const Level level = makeLevel(layers, CharacterType::Cleric);
+    GameState before = rules::initialState(level);
+    before.players[0].character = CharacterType::Cleric;
+    before.enemies.push_back({ .id = 99, .cell = cell(2, 1) });
+    CHECK(rules::clericGravityProtection(level, before)[0]);
+    const GameState after = rules::scopedStep(level, before, MoveDirection::Right,
+        {}, { .actors = { before.players[0].id } });
+    CHECK(after.players[0].dead);
+    CHECK(!after.players[0].drowned);
+}
+
+void testPinkOnlyChangesInputDrivenWalking()
+{
+    TEST("pinkOnlyChangesInputDrivenWalking");
+    for (const bool sliding : { false, true }) {
+        Layers layers { { "........", "........", "........" },
+            { "        ", " C      ", "       R" } };
+        place(layers, cell(0, 2), emitter(MoveDirection::Right, BeamColor::Pink));
+        if (!sliding) place(layers, cell(2, 2), TileType::ConveyorRight);
+        const Level level = makeLevel(layers);
+        GameState before = rules::initialState(level);
+        before.players[0].cell = cell(2, 2);
+        if (sliding) before.players[0].sliding = MoveDirection::Right;
+        CHECK(rules::step(level, before).players[0].cell == cell(3, 2));
+    }
+
+    Layers layers { { ".......", ".......", "......." },
+        { "       ", "       ", " C C  R" } };
+    place(layers, cell(1, 0), emitter(MoveDirection::Down, BeamColor::Orange));
+    place(layers, cell(2, 2), emitter(MoveDirection::Right, BeamColor::Pink));
+    const Level level = makeLevel(layers);
+    const GameState before = rules::initialState(level);
+    const GameState after = rules::scopedStep(level, before, MoveDirection::Right,
+        {}, { .actors = { before.players[0].id } });
+    CHECK(after.players[0].cell == cell(3, 2));
+    CHECK(after.players[1].cell == cell(4, 2));
+}
+
+Layers foldedPinkLayers(bool plain = false)
+{
+    Layers layers(2, std::vector<std::string>(9, std::string(11, ' ')));
+    layers[0] = std::vector<std::string>(9, std::string(11, '.'));
+    place(layers, cell(4, 4), TileType::Player);
+    place(layers, cell(0, 4), emitter(MoveDirection::Right, BeamColor::Pink));
+    for (const auto& [at, mirror] : {
+             std::pair { cell(7, 4), TileType::MagicMirrorNorthWest },
+             std::pair { cell(7, 1), TileType::MagicMirrorSouthWest },
+             std::pair { cell(3, 1), TileType::MagicMirrorSouthEast },
+             std::pair { cell(3, 7), TileType::MagicMirrorNorthEast } }) {
+        place(layers, at, plain ? plainMirrorTileFor(mirror) : mirror);
+    }
+    place(layers, cell(9, 7), TileType::Rock);
+    return layers;
+}
+
+void testPinkFollowsEveryMirrorToTheTrueEndpoints()
+{
+    TEST("pinkFollowsEveryMirrorToTheTrueEndpoints");
+    // East, north, west, south, then east: the endpoint lies below and to
+    // the right of the first leg, rather than next to its first mirror.
+    for (const bool plain : { false, true }) {
+        for (const bool mirrorBack : { false, true }) {
+            Layers layers = foldedPinkLayers(plain);
+            if (mirrorBack) place(layers, cell(9, 7), TileType::PlainMirrorNorthEast);
+            const Level level = makeLevel(layers);
+            const GameState initial = rules::initialState(level);
+            const auto trace = rules::traceBeams(level, initial);
+            CHECK(trace.segments.size() == 5);
+            if (trace.segments.size() != 5) continue;
+            CHECK(trace.segments.back().end == rules::BeamEnd::Blocked);
+            CHECK(trace.segments.back().to == cell(9, 7));
+            for (const auto& [origin, along] : {
+                     std::pair { cell(4, 4), MoveDirection::Right },
+                     std::pair { cell(7, 2), MoveDirection::Up },
+                     std::pair { cell(5, 1), MoveDirection::Left },
+                     std::pair { cell(3, 5), MoveDirection::Down },
+                     std::pair { cell(6, 7), MoveDirection::Right } }) {
+                GameState before = initial;
+                before.players[0].cell = origin;
+                for (const bool forward : { false, true }) {
+                    const MoveDirection travel = forward ? along : rules::rotateDirection(along, 2);
+                    const auto target = rules::heroMovementTarget(level, before, 0, travel);
+                    CHECK(target.cell == (forward ? cell(8, 7) : cell(1, 4)));
+                    CHECK(target.teleportBeam == BeamColor::Pink);
+                    CHECK(!target.lethal);
+                    const GameState after = rules::step(level, before, travel);
+                    CHECK(after.players[0].cell == target.cell);
+                    CHECK(!after.players[0].dead);
+                    CHECK(after.movables == before.movables);
+                }
+            }
+            CHECK(rules::step(level, initial, MoveDirection::Down).players[0].cell == cell(4, 5));
+            GameState atEnd = initial;
+            atEnd.players[0].cell = cell(8, 7);
+            CHECK(rules::step(level, atEnd, MoveDirection::Right) == atEnd);
+            atEnd.players[0].cell = cell(1, 4);
+            CHECK(rules::step(level, atEnd, MoveDirection::Left) == atEnd);
+        }
+    }
+}
+
+void testPinkValidatesTheDistantTerminalInsteadOfAnIntermediateLeg()
+{
+    TEST("pinkValidatesTheDistantTerminalInsteadOfAnIntermediateLeg");
+    for (const TileType terrain : { TileType::Wall, TileType::Ground }) {
+        Layers layers = foldedPinkLayers();
+        place(layers, cell(8, 7), terrain);
+        const Level level = makeLevel(layers);
+        const GameState before = rules::initialState(level);
+        CHECK(rules::heroMovementTarget(level, before, 0, MoveDirection::Right).cell == cell(8, 7));
+        CHECK(rules::step(level, before, MoveDirection::Right) == before);
+    }
+    for (const bool hero : { false, true }) {
+        Layers layers = foldedPinkLayers();
+        if (!hero) place(layers, cell(8, 7), TileType::Crystal);
+        const Level level = makeLevel(layers);
+        GameState before = rules::initialState(level);
+        before.players[0].character = CharacterType::Knight;
+        if (hero) before.players.push_back({ .id = 99, .cell = cell(8, 7),
+            .character = CharacterType::Rogue, .controller = 99 });
+        CHECK(rules::heroMovementTarget(level, before, 0, MoveDirection::Right).cell == cell(8, 7));
+        CHECK(rules::scopedStep(level, before, MoveDirection::Right,
+            {}, { .actors = { before.players[0].id } }) == before);
+    }
+}
+
+void testPinkOpenTerminalUsesTheFinalMirrorsDirection()
+{
+    TEST("pinkOpenTerminalUsesTheFinalMirrorsDirection");
+    Layers layers = foldedPinkLayers();
+    // Remove the last turn: the terminal ray goes south, although the hero
+    // starts on an eastbound ray and presses Right.
+    place(layers, cell(3, 7), TileType::Air);
+    const Level level = makeLevel(layers);
+    const GameState before = rules::initialState(level);
+    const auto target = rules::heroMovementTarget(level, before, 0, MoveDirection::Right);
+    CHECK(target.cell == cell(3, 9));
+    CHECK(target.lethal);
+    const GameState after = rules::step(level, before, MoveDirection::Right);
+    CHECK((after.players[0].cell == GridPosition3 { 3, 9, 0 }));
+    CHECK(after.players[0].dead && !after.players[0].drowned);
+    CHECK(after.movables == before.movables);
+}
+
+void testPinkBackwardEndpointCanFollowAnEmptyInitialMirrorSegment()
+{
+    TEST("pinkBackwardEndpointCanFollowAnEmptyInitialMirrorSegment");
+    Layers layers { { ".......", ".......", ".......", ".......", "......." },
+        { "       ", "   C  R", "       ", "       ", "       " } };
+    place(layers, cell(0, 3), emitter(MoveDirection::Right, BeamColor::Pink));
+    place(layers, cell(1, 3), TileType::PlainMirrorNorthWest);
+    place(layers, cell(1, 1), TileType::MagicMirrorSouthEast);
+    const Level level = makeLevel(layers);
+    const GameState before = rules::initialState(level);
+    const auto trace = rules::traceBeams(level, before);
+    CHECK(trace.segments.size() == 3);
+    CHECK(!trace.cells.empty());
+    if (!trace.cells.empty()) CHECK(trace.cells.front().segment == 1);
+    CHECK(rules::heroMovementTarget(level, before, 0, MoveDirection::Left).cell == cell(1, 2));
+    CHECK(rules::step(level, before, MoveDirection::Left).players[0].cell == cell(1, 2));
+}
+
+void testPinkFollowsTheSameEmitterAtGeometricCrossings()
+{
+    TEST("pinkFollowsTheSameEmitterAtGeometricCrossings");
+    Layers layers = foldedPinkLayers();
+    place(layers, cell(4, 0), emitter(MoveDirection::Down, BeamColor::Pink));
+    place(layers, cell(4, 8), TileType::Rock);
+    const Level level = makeLevel(layers);
+    const GameState before = rules::initialState(level);
+    for (const auto& [direction, destination] : {
+             std::pair { MoveDirection::Right, cell(8, 7) },
+             std::pair { MoveDirection::Left, cell(1, 4) },
+             std::pair { MoveDirection::Down, cell(4, 7) },
+             std::pair { MoveDirection::Up, cell(4, 1) } }) {
+        CHECK(rules::heroMovementTarget(level, before, 0, direction).cell == destination);
+        CHECK(rules::step(level, before, direction).players[0].cell == destination);
+    }
+}
+
+void testPinkContinuesThroughPortalsInsteadOfStoppingAtTheirMouths()
+{
+    TEST("pinkContinuesThroughPortalsInsteadOfStoppingAtTheirMouths");
+    for (const int blockerY : { 1, 2 }) {
+        Layers layers(2, std::vector<std::string>(4, std::string(9, ' ')));
+        layers[0] = std::vector<std::string>(4, std::string(9, '.'));
+        place(layers, cell(2, 3), TileType::Player);
+        place(layers, cell(0, 3), emitter(MoveDirection::Right, BeamColor::Pink));
+        place(layers, cell(4, 3), TileType::PortalEast);
+        place(layers, cell(6, 0), TileType::PortalNorth);
+        place(layers, cell(6, blockerY), TileType::Rock);
+        const Level level = Level::loadFromDefinition({
+            .layers = layers,
+            .portals = { { .cell = cell(4, 3), .color = { 1, 0, 0 } },
+                { .cell = cell(6, 0), .color = { 1, 0, 0 } } },
+        }, "pink portal path");
+        const GameState before = rules::initialState(level);
+        const auto arrived = rules::stepWithEvents(level, before, MoveDirection::Right);
+        CHECK(arrived.state.players[0].cell == cell(6, blockerY - 1));
+        CHECK(arrived.portalTransits.empty());
+        CHECK(!arrived.state.players[0].dead);
+        GameState atExit = before;
+        atExit.players[0].cell = cell(6, blockerY - 1);
+        const auto returned = rules::stepWithEvents(level, atExit, MoveDirection::Up);
+        CHECK(returned.state.players[0].cell == cell(1, 3));
+        CHECK(returned.portalTransits.empty());
+    }
+}
+
+void testPinkDoesNotInventATerminalForALoopedTrace()
+{
+    TEST("pinkDoesNotInventATerminalForALoopedTrace");
+    const Level level = makeLevel(foldedPinkLayers());
+    const GameState state = rules::initialState(level);
+    auto trace = rules::traceBeams(level, state);
+    CHECK(!trace.segments.empty());
+    if (trace.segments.empty()) return;
+    // The trace's loop marker means there is no forward terminal. It must
+    // not turn the final visited mirror into a destination or a void death.
+    trace.segments.back().end = rules::BeamEnd::Mirror;
+    trace.segments.back().loops = true;
+    const auto forward = rules::beamTeleportTarget(trace, cell(4, 4), MoveDirection::Right);
+    CHECK(forward.has_value());
+    if (forward) {
+        CHECK(forward->cell == cell(4, 4));
+        CHECK(forward->teleportBeam == BeamColor::Pink);
+        CHECK(!forward->lethal);
+    }
+    const auto backward = rules::beamTeleportTarget(trace, cell(4, 4), MoveDirection::Left);
+    CHECK(backward.has_value());
+    if (backward) CHECK(backward->cell == cell(1, 4));
+}
+
+void testPinkEndpointFollowsTheLiveEmitterAndVoidSupport()
+{
+    TEST("pinkEndpointFollowsTheLiveEmitterAndVoidSupport");
+    Layers layers { { ".......", ".......", "......." },
+        { "       ", "       ", "  C   R" } };
+    place(layers, cell(0, 2), emitter(MoveDirection::Right, BeamColor::Pink));
+    const Level level = makeLevel(layers);
+    const GameState before = rules::initialState(level);
+    CHECK(rules::step(level, before, MoveDirection::Right).players[0].cell == cell(5, 2));
+    GameState turned = before;
+    turned.movables[movableAt(before, cell(0, 2))].quarterTurns = 1;
+    CHECK(rules::beamsChanged(level, before, turned));
+    CHECK(rules::step(level, turned, MoveDirection::Right).players[0].cell == cell(3, 2));
+
+    place(layers, cell(5, 2, 0), TileType::Air);
+    const Level hole = makeLevel(layers);
+    const GameState falling = rules::step(hole, rules::initialState(hole), MoveDirection::Right);
+    CHECK(falling.players[0].dead);
+    CHECK(!falling.players[0].drowned);
+}
+
 void testScreenFilesKeepEmittersAsBeamRecords()
 {
     TEST("screenFilesKeepEmittersAsBeamRecords");
@@ -1020,6 +1489,7 @@ void testScreenFilesKeepEmittersAsBeamRecords()
     place(layers, cell(0, 0), emitter(MoveDirection::Right));
     place(layers, cell(3, 1), emitter(MoveDirection::Up, BeamColor::Orange));
     place(layers, cell(1, 1), emitter(MoveDirection::Left, BeamColor::Orange));
+    place(layers, cell(2, 1), emitter(MoveDirection::Right, BeamColor::Pink));
     place(layers, cell(1, 0), emitter(MoveDirection::Down));
     const Level::Definition definition { .layers = layers };
     const std::vector<std::string> lines = Level::serializeDefinition(definition);
@@ -1037,8 +1507,9 @@ void testScreenFilesKeepEmittersAsBeamRecords()
     CHECK(has(R"(@beam {"cell":[1,0,1],"color":"green"})"));
     CHECK(has(R"(@beam {"cell":[1,1,1],"color":"orange"})"));
     CHECK(has(R"(@beam {"cell":[3,1,1],"color":"orange"})"));
+    CHECK(has(R"(@beam {"cell":[2,1,1],"color":"pink"})"));
     CHECK(has("esR "));
-    CHECK(has(" w n"));
+    CHECK(has(" wen"));
     const Level::Definition loaded = Level::parseDefinition(lines, "round trip");
     CHECK(loaded.layers == layers);
     CHECK(Level::serializeDefinition(loaded) == lines);
@@ -1089,6 +1560,23 @@ int main()
     testOrangeStepsRetainOriginPortalTravel();
     testOrangeStepsDoNotIncreasePassiveShoves();
     testOrangeWitchStepsSkipIntermediateUnitsAndTerrain();
+    testPinkWalkingChoosesBothEndsOfAnUnbentBeam();
+    testPinkEndpointValidationHasNoShorterFallback();
+    testPinkTeleportIgnoresTheMiddleAndOverridesOtherWalkTargets();
+    testHeroAlreadyAtPinkEndpointBlocksAnotherTeleport();
+    testPinkTeleportCannotDisplaceOrTransformAnEndpointOccupant();
+    testOccupiedPinkEndpointStillBlocksWhenItsHeroVacates();
+    testPinkTeleportLeavesTheThiefsAdjacentRockBehind();
+    testPinkOpenEndsKillInsteadOfBlockingAtTheScreenEdge();
+    testPinkOnlyChangesInputDrivenWalking();
+    testPinkFollowsEveryMirrorToTheTrueEndpoints();
+    testPinkValidatesTheDistantTerminalInsteadOfAnIntermediateLeg();
+    testPinkOpenTerminalUsesTheFinalMirrorsDirection();
+    testPinkBackwardEndpointCanFollowAnEmptyInitialMirrorSegment();
+    testPinkFollowsTheSameEmitterAtGeometricCrossings();
+    testPinkContinuesThroughPortalsInsteadOfStoppingAtTheirMouths();
+    testPinkDoesNotInventATerminalForALoopedTrace();
+    testPinkEndpointFollowsTheLiveEmitterAndVoidSupport();
     testScreenFilesKeepEmittersAsBeamRecords();
 
     if (failures != 0) {

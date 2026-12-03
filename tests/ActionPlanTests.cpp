@@ -96,6 +96,83 @@ void testLongStepPushUsesOnlyItsEndpoints()
     }));
 }
 
+void testPinkEndpointPlanReservesOnlyTheTeleportEndpoints()
+{
+    TEST("pinkEndpointPlanReservesOnlyTheTeleportEndpoints");
+    std::vector<std::vector<std::string>> layers {
+        { "......." }, { " C    R" },
+    };
+    layers[1][0][0] = tileTypeToChar(TileType::BeamEmitterPinkEast);
+    layers[1][0][3] = tileTypeToChar(TileType::Crystal);
+    const Level level = makeLevel(layers);
+    const GameState before = rules::initialState(level);
+    const auto planned = plans::planPlayerStep(
+        level, before, MoveDirection::Right, {}, 0.25f);
+    CHECK(planned.has_value());
+    if (!planned) return;
+    CHECK(planned->action.after.players[0].cell == cell(5, 0, 1));
+    CHECK(!planned->action.playerPushing);
+    CHECK(planned->action.after.movables == before.movables);
+    CHECK(planned->legs.size() == 1);
+    CHECK(planned->action.durationSeconds == 0.25f);
+    const auto claims = plans::reservationsFor(*planned);
+    for (int x = 2; x < 5; ++x) {
+        CHECK(std::ranges::none_of(claims.cells, [&](const Reservation& claim) {
+            return claim.cell == cell(x, 0, 1);
+        }));
+    }
+}
+
+void testOccupiedPinkEndpointDoesNotProduceAPushPlan()
+{
+    TEST("occupiedPinkEndpointDoesNotProduceAPushPlan");
+    std::vector<std::vector<std::string>> layers {
+        { "........." }, { "  C  CR  " },
+    };
+    layers[1][0][0] = tileTypeToChar(TileType::BeamEmitterPinkEast);
+    const Level level = makeLevel(layers);
+    GameState before = rules::initialState(level);
+    before.players[0].character = CharacterType::Knight;
+    CHECK(before.players[0].abilities(level.character()).pushPower ==
+        CharacterAbilities::unlimitedPush);
+    CHECK(!plans::planPlayerStep(level, before, MoveDirection::Right, {}, 0.25f));
+}
+
+void testPinkTeleportDoesNotBorrowBardMovementAsPushOrPullEffort()
+{
+    TEST("pinkTeleportDoesNotBorrowBardMovementAsPushOrPullEffort");
+    for (const bool pulling : { false, true }) {
+        std::vector<std::vector<std::string>> layers {
+            { "..........", "..........", ".........." },
+            { pulling ? "   C      " : "      C   ", "          ",
+                pulling ? "   C   R  " : "  C    R  " },
+        };
+        layers[1][2][0] = tileTypeToChar(TileType::BeamEmitterPinkEast);
+        layers[1][2][pulling ? 2 : 6] = tileTypeToChar(TileType::Crystal);
+        const Level level = makeLevel(layers);
+        GameState before = rules::initialState(level);
+        before.players[0].character = CharacterType::Bard;
+        before.players[1].character = pulling ? CharacterType::Druid : CharacterType::Knight;
+        // One player plan drives a control group, so both heroes must share
+        // input for the Bard and the teleporter to act simultaneously.
+        before.players[1].controller = before.players[0].controller;
+        const auto planned = plans::planPlayerStep(
+            level, before, MoveDirection::Right, {}, 0.25f);
+        CHECK(planned.has_value());
+        if (!planned) continue;
+        CHECK(!planned->action.playerPushing);
+        CHECK(!planned->action.playerPulling);
+        CHECK(planned->action.after.players[1].cell == cell(pulling ? 6 : 2, 2, 1));
+        const auto crystal = std::ranges::find(before.movables, TileType::Crystal,
+            &GameState::Movable::type);
+        CHECK(crystal != before.movables.end());
+        if (crystal != before.movables.end()) {
+            const auto index = static_cast<std::size_t>(crystal - before.movables.begin());
+            CHECK(planned->action.after.movables[index].cell == cell(pulling ? 3 : 7, 2, 1));
+        }
+    }
+}
+
 void testRockPushPlansAndReservesTheWholeStack()
 {
     TEST("rockPushPlansAndReservesTheWholeStack");
@@ -1268,6 +1345,9 @@ void testCoastingPadWithoutRockUsesSlowerClockAndStopsInWater()
 
 int main()
 {
+    testPinkEndpointPlanReservesOnlyTheTeleportEndpoints();
+    testOccupiedPinkEndpointDoesNotProduceAPushPlan();
+    testPinkTeleportDoesNotBorrowBardMovementAsPushOrPullEffort();
     testLongStepPushUsesOnlyItsEndpoints();
     testLinkedRockCannotPushPadThroughCurrentDuringSkip();
     testRoundRockBoardsPadWithoutOverridingItsCurrent();

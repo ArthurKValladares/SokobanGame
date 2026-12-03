@@ -22,6 +22,7 @@
 #include <filesystem>
 #include <iostream>
 #include <numbers>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -659,6 +660,59 @@ void testLongStepBumpsAtItsDestination()
     }
 }
 
+void testBlockedPinkTeleportLeansBackAndMarksItsDestination()
+{
+    TEST("blockedPinkTeleportLeansBackAndMarksItsDestination");
+    for (const bool wall : { false, true }) {
+        std::vector<std::vector<std::string>> layers {
+            { "........", "........" }, { "        ", wall ? " K   #R " : " K   QR " },
+        };
+        layers[1][1][0] = tileTypeToChar(TileType::BeamEmitterPinkEast);
+        Board board(Level::loadFromDefinition({ .layers = layers }, "pink blocked feedback"));
+        const GameState before = board.session.state();
+        CHECK(before.players[0].abilities(board.level.character()).pushPower ==
+            CharacterAbilities::unlimitedPush);
+        const auto pressed = board.update(pressRight, frameSeconds);
+        CHECK(count(pressed, GameplayFeedback::TeleportBlocked) == 1);
+        CHECK(count(pressed, GameplayFeedback::Teleport) == 0);
+        CHECK(count(pressed, GameplayFeedback::Bump) == 0);
+        const auto rejected = std::ranges::find(pressed, GameplayFeedback::TeleportBlocked,
+            &GameplayFeedbackCue::kind);
+        if (rejected != pressed.end()) {
+            CHECK(rejected->position == (Vec3 { 5.5f, 1.5f, 1.0f }));
+            CHECK(rejected->direction == (Vec2 { 1.0f, 0.0f }));
+            CHECK(rejected->color == config::actionFeedbackTeleportBlockedColor);
+            CHECK(rejected->entity == std::optional(EntityTarget {
+                EntityKind::Player, before.players[0].id }));
+        }
+        CHECK(board.animation() == AnimationUse::PlayerIdle);
+        CHECK(board.session.state() == before);
+        CHECK(board.session.playerMoveCount() == 0);
+        CHECK(!board.session.moving());
+        float furthest = 0.0f;
+        std::size_t repeats = 0;
+        for (int frame = 0; frame < 60; ++frame) {
+            repeats += count(board.update(holdRight, frameSeconds), GameplayFeedback::TeleportBlocked);
+            const auto offset = board.bumpOffset();
+            CHECK(offset.x >= 0.0f && offset.y == 0.0f);
+            CHECK(board.animation() == AnimationUse::PlayerIdle);
+            furthest = std::max(furthest, offset.x);
+        }
+        CHECK(furthest > config::actionFeedbackBumpDistance * 0.8f);
+        CHECK(furthest <= config::actionFeedbackBumpDistance + 0.0001f);
+        CHECK(board.bumpOffset() == Vec2());
+        CHECK(repeats == 0);
+        CHECK(board.session.state() == before);
+        CHECK(board.session.playerMoveCount() == 0);
+        CHECK(board.update({}, frameSeconds).empty());
+        CHECK(count(board.update(pressRight, frameSeconds), GameplayFeedback::TeleportBlocked) == 1);
+        (void)board.update(holdRight, frameSeconds);
+        CHECK(board.bumpOffset().x > 0.0f);
+        board.presentation.resetEntities(board.session.state());
+        CHECK(board.bumpOffset() == Vec2());
+    }
+}
+
 void testShoveIsDrawnOnTheHeroAlone()
 {
     TEST("shoveIsDrawnOnTheHeroAlone");
@@ -1047,6 +1101,49 @@ void testTeleportRaisesAShortElectricPoof(const AssetManifest& manifest)
     CHECK(missing.activeRibbonCount() == 0);
 }
 
+void testBlockedTeleportFlashesRedAtTheRejectedCell(const AssetManifest& manifest)
+{
+    TEST("blockedTeleportFlashesRedAtTheRejectedCell");
+    ParticleSystem particles(7U);
+    const Vec3 at { 5.5f, 1.5f, 1.0f };
+    ActionFeedbackEffects(manifest).emit(particles, {
+        .kind = GameplayFeedback::TeleportBlocked,
+        .position = at,
+        // A rejected destination is red even though its beam is pink.
+        .color = config::beamLightColor(BeamColor::Pink),
+    });
+    RenderFrameData early;
+    particles.appendRenderData(early);
+    CHECK(particles.activeParticleCount() > 0);
+    CHECK(particles.activeRibbonCount() > 0);
+    CHECK(!early.particles.empty());
+    for (const auto& particle : early.particles) {
+        CHECK(!particle.texture.isNone());
+        CHECK(particle.drawOnTop);
+        CHECK(particle.position.z > at.z);
+        CHECK(std::abs(particle.position.x - at.x) < 0.7f);
+        CHECK(std::abs(particle.position.y - at.y) < 0.7f);
+        CHECK(particle.color.x == config::actionFeedbackTeleportBlockedColor.x);
+        CHECK(particle.color.y == config::actionFeedbackTeleportBlockedColor.y);
+        CHECK(particle.color.z == config::actionFeedbackTeleportBlockedColor.z);
+        CHECK(particle.color.x > particle.color.y * 4.0f);
+        CHECK(particle.color.x > particle.color.z * 4.0f);
+    }
+    particles.update(0.05f);
+    RenderFrameData fading;
+    particles.appendRenderData(fading);
+    CHECK(!fading.particles.empty());
+    CHECK(!early.particles.empty() && !fading.particles.empty() &&
+        fading.particles.front().color.w < early.particles.front().color.w);
+    particles.update(config::actionFeedbackTeleportBlockedSeconds + 0.1f);
+    CHECK(particles.activeParticleCount() == 0);
+    CHECK(particles.activeRibbonCount() == 0);
+    ActionFeedbackEffects().emit(particles, {
+        .kind = GameplayFeedback::TeleportBlocked, .position = at });
+    CHECK(particles.activeParticleCount() == 0);
+    CHECK(particles.activeRibbonCount() == 0);
+}
+
 void testTeleportDoesNotImitateAPhysicalLanding()
 {
     TEST("teleportDoesNotImitateAPhysicalLanding");
@@ -1085,6 +1182,7 @@ void testTeleportDoesNotImitateAPhysicalLanding()
 
 int main()
 {
+    testBlockedPinkTeleportLeansBackAndMarksItsDestination();
     testLongStepBumpsAtItsDestination();
     testPushedStoneRaisesDustWhereItSetsOff();
     testStoneAndHeroLandWithDustFromADrop();
@@ -1104,6 +1202,8 @@ int main()
     testFeetInTheAirOrWalkedBackwardRaiseNoDust(shipped);
     testDustUsesTheSpritesAManifestDeclares();
     testTeleportRaisesAShortElectricPoof(
+        AssetManifest::loadFromFile(testAssetRoot() / "manifest.json"));
+    testBlockedTeleportFlashesRedAtTheRejectedCell(
         AssetManifest::loadFromFile(testAssetRoot() / "manifest.json"));
     testTeleportDoesNotImitateAPhysicalLanding();
 

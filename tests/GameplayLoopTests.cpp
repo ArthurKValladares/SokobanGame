@@ -32,6 +32,41 @@ Level makeLevel(const std::vector<std::vector<std::string>>& layers)
     return Level::loadFromLines(lines, "gameplay loop test");
 }
 
+void testHeldPinkTeleportRejectsOnlyAfterTheSuccessfulJumpCommits()
+{
+    TEST("heldPinkTeleportRejectsOnlyAfterTheSuccessfulJumpCommits");
+    std::vector<std::vector<std::string>> layers {
+        { ".......", "......." }, { "       ", " C    R" },
+    };
+    layers[1][1][0] = tileTypeToChar(TileType::BeamEmitterPinkEast);
+    const Level level = Level::loadFromDefinition({ .layers = layers }, "pink held teleport feedback");
+    GameplaySession session;
+    session.reset(level);
+    session.setStepDurationSeconds(0.2f);
+    GameplayPresentation presentation;
+    presentation.resetEntities(session.state());
+    std::size_t rejected = 0;
+    bool sawActiveTeleport = false;
+    for (int frame = 0; frame < 50; ++frame) {
+        const auto update = GameplayLoop::update(level, session, presentation,
+            { .right = { .pressed = frame == 0, .down = true } }, 1.0f / 60.0f, false);
+        sawActiveTeleport |= session.moving() && !presentation.players()[0].motion.moving;
+        for (const auto& cue : update.feedback) {
+            if (cue.kind != GameplayFeedback::TeleportBlocked) continue;
+            ++rejected;
+            CHECK(!session.moving());
+            CHECK(session.state().players[0].cell == GridPosition3({ 5, 1, 1 }));
+            CHECK(cue.entity == presentation.players()[0].motion.target);
+            checkNear(cue.position.x, 5.5f, "held pink rejection endpoint x");
+            checkNear(cue.position.y, 1.5f, "held pink rejection endpoint y");
+        }
+    }
+    CHECK(sawActiveTeleport);
+    CHECK(rejected == 1);
+    CHECK(session.playerMoveCount() == 1);
+    CHECK(session.state().players[0].cell == GridPosition3({ 5, 1, 1 }));
+}
+
 void testRobotCarriesHeroWithSmoothMotionAndFrameCatchUp()
 {
     TEST("robotCarriesHeroWithSmoothMotionAndFrameCatchUp");
@@ -2063,6 +2098,7 @@ void testPulledRockLeavesScratchesInMovementOrder()
 
 int main()
 {
+    testHeldPinkTeleportRejectsOnlyAfterTheSuccessfulJumpCommits();
     TEST("lecternReadingPausesWithoutSpendingAMove");
     const Level bookLevel = Level::loadFromDefinition({
         .layers = { { "...." }, { "CT R" } },

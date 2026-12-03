@@ -72,11 +72,10 @@ std::optional<MoveDirection> movementDirection(
         if (abilities.pushPower == 0) {
             continue;
         }
-        const auto portal = level.portalCrossing(
-            player.cell, rules::directionOffset(playerInput));
-        const GridPosition3 pushCell = portal ? portal->exit
-            : rules::movementTarget(player.cell, playerInput,
-                  rules::heroStepDistance(level, before, playerIndex));
+        const auto attempted =
+            rules::heroMovementTarget(level, before, playerIndex, playerInput);
+        if (attempted.teleportBeam) continue;
+        const GridPosition3 pushCell = attempted.cell;
         const std::size_t count =
             std::min(before.movables.size(), after.movables.size());
         for (std::size_t i = 0; i < count; ++i) {
@@ -107,7 +106,8 @@ std::optional<MoveDirection> movementDirection(
 [[nodiscard]] bool derivePlayerPulling(
     const Level& level,
     const GameState& before,
-    const GameState& after)
+    const GameState& after,
+    std::optional<MoveDirection> playerInput)
 {
     const std::size_t playerCount =
         std::min(before.players.size(), after.players.size());
@@ -120,6 +120,10 @@ std::optional<MoveDirection> movementDirection(
          ++playerIndex) {
         if (!before.players[playerIndex].abilities(level.character())
                  .has(CharacterAbility::Pull)) {
+            continue;
+        }
+        if (playerInput && !before.players[playerIndex].sliding &&
+            rules::heroMovementTarget(level, before, playerIndex, *playerInput).teleportBeam) {
             continue;
         }
         const std::optional<MoveDirection> direction = movementDirection(
@@ -323,7 +327,7 @@ void addChanged(
     }
     if (plans::anyPlayerMoved(plan.before, planned.legs.front())) {
         plan.playerPulling =
-            derivePlayerPulling(level, plan.before, planned.legs.front());
+            derivePlayerPulling(level, plan.before, planned.legs.front(), playerInput);
     }
     if (!playerInput) {
         // Nothing was driving a facing, so take it from whoever moved - a
