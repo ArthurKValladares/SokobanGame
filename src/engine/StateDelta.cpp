@@ -1,6 +1,7 @@
 #include "engine/StateDelta.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <utility>
 
@@ -244,6 +245,16 @@ StateDelta StateDelta::between(
     if (before.activeLevers != after.activeLevers) {
         delta.levers = LeverChange { before.activeLevers, after.activeLevers };
     }
+    for (const GridPosition3 cell : before.unlockedGates) {
+        if (std::ranges::find(after.unlockedGates, cell) == after.unlockedGates.end()) {
+            delta.gateUnlocks.push_back({ .cell = cell, .before = true });
+        }
+    }
+    for (const GridPosition3 cell : after.unlockedGates) {
+        if (std::ranges::find(before.unlockedGates, cell) == before.unlockedGates.end()) {
+            delta.gateUnlocks.push_back({ .cell = cell, .after = true });
+        }
+    }
     return delta;
 }
 
@@ -257,6 +268,19 @@ void StateDelta::applyTo(GameState& state) const
     }
     if (levers) {
         state.activeLevers = levers->after;
+    }
+    for (const GateUnlockChange& change : gateUnlocks) {
+        const auto found = std::ranges::find(state.unlockedGates, change.cell);
+        if (change.after && found == state.unlockedGates.end()) {
+            state.unlockedGates.push_back(change.cell);
+        } else if (!change.after && found != state.unlockedGates.end()) {
+            state.unlockedGates.erase(found);
+        }
+    }
+    if (!gateUnlocks.empty()) {
+        std::ranges::sort(state.unlockedGates, {}, [](GridPosition3 cell) {
+            return std::array { cell.z, cell.y, cell.x };
+        });
     }
     for (const MirrorChange& change : mirrors) {
         rules::setMirrorQuarterTurns(state, change.cell, change.after);
@@ -318,6 +342,12 @@ StateDelta StateDelta::inverted() const
             .after = change.before,
         });
     }
+    std::vector<GateUnlockChange> invertedGateUnlocks;
+    invertedGateUnlocks.reserve(gateUnlocks.size());
+    for (const GateUnlockChange& change : gateUnlocks) {
+        invertedGateUnlocks.push_back({
+            .cell = change.cell, .before = change.after, .after = change.before });
+    }
     return {
         .players = invert(players),
         .movables = invert(movables),
@@ -332,6 +362,7 @@ StateDelta StateDelta::inverted() const
         .levers = levers
             ? std::optional<LeverChange> { { levers->after, levers->before } }
             : std::nullopt,
+        .gateUnlocks = std::move(invertedGateUnlocks),
     };
 }
 
@@ -339,7 +370,7 @@ bool StateDelta::empty() const
 {
     return players.empty() && movables.empty() && enemies.empty() &&
         mirrors.empty() && elevators.empty() && minecarts.empty() &&
-        wardrobes.empty() && !buttons && !levers;
+        wardrobes.empty() && !buttons && !levers && gateUnlocks.empty();
 }
 
 std::size_t StateDelta::changedEntityCount() const

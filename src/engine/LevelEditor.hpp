@@ -443,7 +443,8 @@ public:
     [[nodiscard]] std::vector<LinkGroup> linkGroups() const;
     // Derived document data retained until its exact source records change.
     [[nodiscard]] const std::vector<LinkGroup>& linkGroupsView() const;
-    enum class LinkEndpointKind : uint8_t { Source, Device, Portal, Object };
+    // GateColor endpoints are fixed red beam references, not signal sources.
+    enum class LinkEndpointKind : uint8_t { Source, Device, Portal, Object, GateColor };
     struct LinkEndpoint {
         GridPosition3 cell;
         LinkEndpointKind kind;

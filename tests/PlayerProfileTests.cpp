@@ -441,6 +441,7 @@ void testActiveScreenCheckpointRoundTrip()
     after.minecarts.push_back({ .cell = { 5, 3, 0 }, .phase = 257 });
     after.activeButtons = { { 2, 1, 1 }, { 4, 1, 1 } };
     after.activeLevers = { { 1, 1, 1 }, { 3, 1, 1 } };
+    after.unlockedGates = { { 2, 1, 1 }, { 4, 1, 1 } };
 
     sokoban::GameplaySession::Action move {
         .before = before,
@@ -543,6 +544,8 @@ void testActiveScreenCheckpointRoundTrip()
         "undo stack round-trips");
     CHECK_MESSAGE(decoded.profile.activeScreen->session.state == after,
         "exact committed game state round-trips");
+    CHECK_MESSAGE(decoded.profile.activeScreen->session.state.unlockedGates == after.unlockedGates,
+        "permanent gate unlocks round-trip in the committed checkpoint");
 
     TemporaryDirectory directory;
     sokoban::SaveStore store(directory.path());
@@ -562,6 +565,21 @@ void testActiveScreenCheckpointRoundTrip()
     }
 
     const nlohmann::json current = nlohmann::json::parse(serialized);
+    for (const auto& invalidGates : {
+             nlohmann::json { { 2, 1, 1 }, { 2, 1, 1 } },
+             nlohmann::json { { 4, 1, 1 }, { 2, 1, 1 } },
+             nlohmann::json { { -1, 1, 1 } }, nlohmann::json(true) }) {
+        auto invalid = current;
+        invalid["progress"]["activeScreen"]["session"]["state"]["unlockedGates"] = invalidGates;
+        checkThrows([&] { (void)sokoban::decodePlayerProfile(invalid.dump()); },
+            "checkpoint rejects duplicate, unordered, negative or non-array gate unlocks");
+    }
+    auto oldUnlocks = current;
+    oldUnlocks["progress"]["activeScreen"]["session"]["state"].erase("unlockedGates");
+    auto expectedOldUnlocks = profile;
+    expectedOldUnlocks.activeScreen->session.state.unlockedGates.clear();
+    CHECK_MESSAGE(sokoban::decodePlayerProfile(oldUnlocks.dump()).profile == expectedOldUnlocks,
+        "existing checkpoints without unlocked gates retain an empty set");
     CHECK_MESSAGE(current["progress"]["activeScreen"]["session"]["state"]
             .contains("players"),
         "checkpoint state uses the players array");
@@ -610,7 +628,7 @@ void testActiveScreenCheckpointRoundTrip()
         "existing teleport checkpoints without a beam color retain their legacy effect");
     for (const auto color : { sokoban::BeamColor::Green, sokoban::BeamColor::Orange,
              sokoban::BeamColor::Pink, sokoban::BeamColor::Blue,
-             sokoban::BeamColor::Yellow }) {
+             sokoban::BeamColor::Yellow, sokoban::BeamColor::Red }) {
         auto colored = profile;
         colored.activeScreen->session.undoStack[0].presentation.motions[0].teleportBeam = color;
         CHECK_MESSAGE(sokoban::decodePlayerProfile(colored.serialize()).profile == colored,

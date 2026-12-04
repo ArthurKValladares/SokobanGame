@@ -615,6 +615,7 @@ void directionalFamiliesUseOneBrushAndRotateWithoutPickers()
     bool rotatedPinkEmitter = false;
     bool rotatedBlueEmitter = false;
     bool rotatedYellowEmitter = false;
+    bool rotatedRedEmitter = false;
     for (const auto& group : editorTilePalette::groups) {
         if (!group.rotationOnly) continue;
         ++families;
@@ -622,6 +623,7 @@ void directionalFamiliesUseOneBrushAndRotateWithoutPickers()
         rotatedPinkEmitter |= group.contains(TileType::BeamEmitterPinkNorth);
         rotatedBlueEmitter |= group.contains(TileType::BeamEmitterBlueNorth);
         rotatedYellowEmitter |= group.contains(TileType::BeamEmitterYellowNorth);
+        rotatedRedEmitter |= group.contains(TileType::BeamEmitterRedNorth);
         panel.editor.setSelectedTile(TileType::Ground);
         panel.clickIcon(group.tiles.front());
         CHECK(panel.editor.selectedTile() == group.tiles.front());
@@ -646,11 +648,12 @@ void directionalFamiliesUseOneBrushAndRotateWithoutPickers()
             CHECK(std::ranges::none_of(panel.frame().icons, iconIsInPopup));
         }
     }
-    CHECK(families == 18);
+    CHECK(families == 19);
     CHECK(rotatedOrangeEmitter);
     CHECK(rotatedPinkEmitter);
     CHECK(rotatedBlueEmitter);
     CHECK(rotatedYellowEmitter);
+    CHECK(rotatedRedEmitter);
     CHECK(panel.shows("A lever stays on or off until activated again."));
 }
 

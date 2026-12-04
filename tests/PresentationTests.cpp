@@ -1681,6 +1681,73 @@ void testYellowBreakingHeroShowsEffortWithoutPushMetadata()
     CHECK(presentation.stepBumpOffset(hero.id) == Vec2());
 }
 
+void testRedUnlockShowsStationaryEffortAndAReversibleGateFade()
+{
+    TEST("redUnlockShowsStationaryEffortAndAReversibleGateFade");
+    for (const bool longStep : { false, true }) {
+        std::vector<std::vector<std::string>> layers {
+            { "......", "......", "......" },
+            { "      ", longStep ? " C G  " : " CG   ", "      " },
+        };
+        const GridPosition3 gateCell { longStep ? 3 : 2, 1, 1 };
+        layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterRedSouth);
+        if (longStep) layers[1][2][1] = tileTypeToChar(TileType::BeamEmitterOrangeNorth);
+        const auto level = Level::loadFromDefinition({
+            .layers = layers,
+            .gates = { { .cell = gateCell, .color = { 1, 0, 0 } } },
+            .character = CharacterType::Cleric,
+        }, "stationary red gate fade");
+        GameplaySession session;
+        session.reset(level);
+        session.setStepDurationSeconds(0.25f);
+        session.queueMove(MoveDirection::Right);
+        CHECK(session.tryStartNextAction(level, {}));
+        CHECK(session.takeBlockedSteps().empty());
+        auto action = session.activeAction();
+        const auto animations = testAnimationCatalog();
+        GameplayPresentation presentation;
+        presentation.setAnimationCatalog(&animations);
+        presentation.resetEntities(action.before);
+        const auto opacity = [&](const GameState& before, const GameState& after, bool moving) {
+            const auto frame = RenderFrameBuilder::buildGameplay({
+                .manifest = testManifest(), .level = level, .state = before,
+                .moving = moving, .projectedState = after,
+                .presentation = presentation, .settings = {},
+            });
+            const auto energy = std::ranges::find_if(frame.tiles, [&](const auto& tile) {
+                return tile.cell == gateCell && tile.effect == RenderSurfaceEffect::GateEnergy;
+            });
+            return energy == frame.tiles.end() ? 0.0f : energy->color.w;
+        };
+        const float closed = opacity(action.before, action.before, false);
+        CHECK(closed > 0.0f);
+        action.presentation = presentation.buildActionPresentation(action, &level);
+        const EntityTarget hero { EntityKind::Player, action.before.players[0].id };
+        CHECK(std::ranges::none_of(action.presentation.motions, [&](const auto& motion) {
+            return motion.target == hero;
+        }));
+        presentation.beginAction(action, action.before);
+        presentation.seekAction(action, action.durationSeconds * 0.5f);
+        CHECK(presentation.players()[0].animationUse == AnimationUse::PlayerPush);
+        CHECK(presentation.players()[0].motion.renderPosition == Vec3({ 1, 1, 1 }));
+        CHECK(presentation.stepBumpOffset(hero.id) == Vec2());
+        CHECK(near(presentation.controlActivation(gateCell).value_or(-1.0f), 0.5f));
+        CHECK(near(opacity(action.before, action.after, true), closed * 0.5f));
+        CHECK(presentation.buildActionFeedbackCues(level, action).empty());
+        presentation.seekAction(action, action.durationSeconds);
+        CHECK(near(opacity(action.before, action.after, true), 0.0f));
+
+        auto undo = plans::inverted(action);
+        presentation.resetEntities(undo.before);
+        presentation.beginAction(undo, undo.before);
+        presentation.seekAction(undo, undo.durationSeconds * 0.5f);
+        CHECK(near(presentation.controlActivation(gateCell).value_or(-1.0f), 0.5f));
+        CHECK(near(opacity(undo.before, undo.after, true), closed * 0.5f));
+        presentation.seekAction(undo, undo.durationSeconds);
+        CHECK(near(opacity(undo.before, undo.after, true), closed));
+    }
+}
+
 void testSelectorReflectsTargetCompletion()
 {
     TEST("selectorReflectsTargetCompletion");
@@ -8420,6 +8487,7 @@ int main()
     testShovedHeroWalksWhileItsPusherPushes();
     testBluePoweredHeroPlaysThePushAnimation();
     testYellowBreakingHeroShowsEffortWithoutPushMetadata();
+    testRedUnlockShowsStationaryEffortAndAReversibleGateFade();
     testSelectorReflectsTargetCompletion();
     testDecorativeTileRendersWithoutChangingCameraExtent();
     testGameplayCameraExtentComesOnlyFromAuthoredLayout();

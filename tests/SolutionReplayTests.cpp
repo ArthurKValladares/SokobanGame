@@ -95,6 +95,7 @@ void testStateDigestTracksMechanicalStateAndController()
     });
     changed([](auto& other) { other.activeButtons.push_back({ 1, 1, 1 }); });
     changed([](auto& other) { other.activeLevers.push_back({ 1, 1, 1 }); });
+    changed([](auto& other) { other.unlockedGates.push_back({ 1, 1, 1 }); });
 
     solution::Solution recording {
         .levelDigest = solution::levelDigest(walkAndPushDefinition),
@@ -309,6 +310,36 @@ void testLeverStateSurvivesSolutionRoundTrip()
     const auto parsed = solution::parse(text);
     CHECK(parsed == recording.solution);
     CHECK(solution::replay(level, parsed).passed);
+}
+
+void testRedGateUnlockStateSurvivesSolutionRoundTrip()
+{
+    TEST("redGateUnlockStateSurvivesSolutionRoundTrip");
+    Level::Definition definition {
+        .layers = { { ".....", "....." }, { "     ", "QGE  " } },
+        .gates = { { .cell = { 1, 1, 1 }, .color = { 1, 0, 0 } } },
+    };
+    definition.layers[1][0][0] = tileTypeToChar(TileType::BeamEmitterRedSouth);
+    const auto level = Level::loadFromDefinition(definition, "red gate solution");
+    const std::vector<Input> inputs { Input::Right, Input::Right, Input::Right };
+    const auto recording = solution::record(level, definition, inputs, "red gate solution");
+    CHECK_MESSAGE(recording.solved, recording.error.c_str());
+    CHECK(recording.solution.steps.size() == 3);
+    if (recording.solution.steps.size() != 3) return;
+    CHECK(recording.solution.steps[0].state.players[0].cell == GridPosition3({ 0, 1, 1 }));
+    for (const auto& step : recording.solution.steps) {
+        CHECK(step.state.unlockedGates == std::vector<GridPosition3>({ { 1, 1, 1 } }));
+    }
+    const auto text = solution::serialize(recording.solution);
+    CHECK(text.find("\"unlockedGates\"") != std::string::npos);
+    const auto parsed = solution::parse(text);
+    CHECK(parsed == recording.solution);
+    CHECK(solution::replay(level, parsed).passed);
+    auto legacyEmpty = recording.solution;
+    for (auto& step : legacyEmpty.steps) step.state.unlockedGates.clear();
+    const auto legacyText = solution::serialize(legacyEmpty);
+    CHECK(legacyText.find("\"unlockedGates\"") == std::string::npos);
+    CHECK(solution::parse(legacyText) == legacyEmpty);
 }
 
 void testDigestTracksGameplayContentOnly()
@@ -1110,6 +1141,7 @@ void testCurrentCampaignHasCompletePassingSolutionCoverage()
 int main()
 {
     try {
+        testRedGateUnlockStateSurvivesSolutionRoundTrip();
         testStateDigestTracksMechanicalStateAndController();
         testDruidTransformationAndUndoPreserveHeroOrder();
         testRobotPatrolRecordsFiniteBeatsAndReplaysReversals();

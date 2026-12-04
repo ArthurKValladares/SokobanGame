@@ -193,6 +193,9 @@ inline constexpr Row connectionRows[] {
     { "Wire a device",
       "Choose Connect, click a device such as a gate, then click a signal "
       "source such as a pressure plate." },
+    { "Color a red gate",
+      "In Connect, click a regular gate and a red beam emitter in either "
+      "order. The gate turns red and keeps its existing signal connections." },
     { "Pair portals",
       "In Connect, click two unpaired portals. In an overworld, the other "
       "portal can be on a visible neighboring screen." },

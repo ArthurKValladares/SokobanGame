@@ -392,11 +392,18 @@ void verifyMakerVariationMenus(SDL_Window* window, const std::filesystem::path& 
         const Vec2 green = beamPanel.position + Vec2 { 29, 73 };
         const Vec2 orange = beamPanel.position + Vec2 { 77, 73 };
         const Vec2 blue = beamPanel.position + Vec2 { 173, 73 };
+        const Vec2 red = beamPanel.position + Vec2 { 276, 80 };
+        const Vec2 redRight = red + Vec2 { 13, 0 };
         verify(channel(green, 1) > channel(green, 0) + 25 &&
                 channel(orange, 0) > channel(orange, 2) + 25 &&
-                channel(blue, 2) > channel(blue, 0) + 25,
+                channel(blue, 2) > channel(blue, 0) + 25 &&
+                channel(red, 0) > channel(red, 1) + 25 &&
+                channel(redRight, 0) > channel(redRight, 1) + 25,
             "Beam color swatches are not visibly distinct in the GPU capture");
         save("beam-colors.png", beams);
+        const auto redAction = click(redRight);
+        verify(redAction.tile == TileType::BeamEmitterRedWest,
+            "The right side of the red beam swatch is clipped or cannot be selected");
         const auto orangeAction = click(beamPanel.position + Vec2 { 84, 80 });
         verify(orangeAction.tile == TileType::BeamEmitterOrangeWest,
             "Beam color selection did not retain the chosen direction");

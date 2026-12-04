@@ -23,7 +23,17 @@ LevelEditor::LinkEndpointKind connectionTargetKind(
     using Kind = LevelEditor::LinkEndpointKind;
     if (kind == Kind::Source) return Kind::Device;
     if (kind == Kind::Device) return Kind::Source;
+    if (kind == Kind::GateColor) return Kind::Device;
     return kind;
+}
+
+bool compatibleConnectionKinds(
+    LevelEditor::LinkEndpointKind first,
+    LevelEditor::LinkEndpointKind second)
+{
+    using Kind = LevelEditor::LinkEndpointKind;
+    return second == connectionTargetKind(first) ||
+        (first == Kind::Device && second == Kind::GateColor);
 }
 
 Level::Definition emptyOverworldComponent(
@@ -899,12 +909,12 @@ bool MakerSession::connectCell(GridPosition3 cell)
     const auto clicked = linkTargetAt(cell);
     if (!clicked) {
         clearLinkSelection();
-        status_ = "Select a source, device, portal, or movable object.";
+        status_ = "Select a source, device, portal, movable object, or red beam emitter.";
         return false;
     }
     const auto selected = selectedLinkEndpoint();
     if (clicked == selected) return true;
-    if (!selected || clicked->kind != connectionTargetKind(selected->kind))
+    if (!selected || !compatibleConnectionKinds(selected->kind, clicked->kind))
         return selectLinkEndpoint(*clicked);
     if (overworld() && clicked->kind == LevelEditor::LinkEndpointKind::Portal) {
         (void)connectOverworldPortals(selected->cell, clicked->cell);
@@ -914,8 +924,10 @@ bool MakerSession::connectCell(GridPosition3 cell)
     editor_.clearStatus();
     if (editor_.connectLinkEndpoints(*selected, *clicked)) {
         updateUnsavedChanges();
-        // Keep the device selected so adding another source is one click.
-        if (clicked->kind == LevelEditor::LinkEndpointKind::Device)
+        // Keep the device selected for adding sources, or keep the red
+        // emitter selected for coloring more gates.
+        if (clicked->kind == LevelEditor::LinkEndpointKind::Device &&
+            selected->kind != LevelEditor::LinkEndpointKind::GateColor)
             selectedLinkEndpoint_ = *clicked;
     }
     status_ = editor_.status();
@@ -938,6 +950,11 @@ std::optional<LevelEditor::LinkEndpoint> MakerSession::linkTargetAt(
         if (onNeighbor) return std::nullopt;
     }
     if (selected) {
+        const LevelEditor::LinkEndpoint gateColor {
+            cell, LevelEditor::LinkEndpointKind::GateColor
+        };
+        if (selected->kind == LevelEditor::LinkEndpointKind::Device &&
+            editor_.hasLinkEndpoint(gateColor)) return gateColor;
         const LevelEditor::LinkEndpoint target {
             cell, connectionTargetKind(selected->kind)
         };

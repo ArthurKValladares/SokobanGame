@@ -137,6 +137,73 @@ void testStationaryYellowBreakCompletesBeforeTheNextMoveAndRestores()
     CHECK(session.state().players[0].cell == cell(0, 1, 1));
 }
 
+void testRedGateUnlockSurvivesLeavingLightRestoreUndoAndRestart()
+{
+    TEST("redGateUnlockSurvivesLeavingLightRestoreUndoAndRestart");
+    Level::Definition definition {
+        .layers = { { ".......", ".......", "......." },
+            { "       ", " QG GE ", " G     " } },
+        .gates = {
+            { .cell = cell(2, 1, 1), .color = { 1, 0, 0 } },
+            { .cell = cell(4, 1, 1), .color = { 1, 0, 0 } },
+            { .cell = cell(1, 2, 1), .color = { 0, 0, 1 } },
+        },
+    };
+    definition.layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterRedSouth);
+    definition.layers[1][2][5] = tileTypeToChar(TileType::EnemyGate);
+    definition.gates.push_back({ .cell = cell(5, 2, 1), .color = { 1, 0, 0 },
+        .enemyGate = true });
+    const Level level = Level::loadFromDefinition(definition, "red gate checkpoint");
+    GameplaySession session;
+    session.reset(level);
+    const auto before = session.state();
+    session.queueMove(MoveDirection::Right);
+    CHECK(session.tryStartNextAction(level, {}));
+    CHECK(session.takeBlockedSteps().empty());
+    CHECK(session.activeAction().after.players[0].cell == before.players[0].cell);
+    CHECK(session.activeAction().after.unlockedGates ==
+        std::vector<GridPosition3> { cell(2, 1, 1) });
+    CHECK(session.state() == before);
+    session.queueMove(MoveDirection::Right);
+    CHECK(!session.tryStartNextAction(level, {}));
+    CHECK(session.inFlight().size() == 1);
+    finishAction(session);
+    CHECK(session.state().players[0].cell == before.players[0].cell);
+    CHECK(rules::isGateOpen(level, session.state(), *level.gateAt(cell(2, 1, 1))));
+    const auto checkpoint = session.snapshot();
+    GameplaySession restored;
+    CHECK(restored.restore(level, checkpoint));
+    CHECK(restored.state() == session.state());
+    restored.queueUndo();
+    CHECK(restored.tryStartNextAction(level, {}));
+    finishAction(restored);
+    CHECK(restored.state() == before);
+
+    for (const auto& cells : std::vector<std::vector<GridPosition3>> {
+             { cell(2, 1, 1), cell(2, 1, 1) },
+             { cell(4, 1, 1), cell(2, 1, 1) },
+             { cell(1, 2, 1) }, { cell(5, 2, 1) }, { cell(99, 99, 1) },
+             { cell(2, 1, 1), cell(4, 1, 1) } }) {
+        auto invalid = checkpoint;
+        invalid.state.unlockedGates = cells;
+        invalid.undoStack.back().after.unlockedGates = cells;
+        GameplaySession target;
+        target.reset(level);
+        const auto untouched = target.snapshot();
+        CHECK(!target.restore(level, invalid));
+        CHECK(target.snapshot() == untouched);
+    }
+    CHECK(session.tryStartNextAction(level, {}));
+    finishAction(session);
+    CHECK(session.state().players[0].cell == cell(2, 1, 1));
+    CHECK(session.state().unlockedGates == checkpoint.state.unlockedGates);
+    CHECK(rules::isGateOpen(level, session.state(), *level.gateAt(cell(2, 1, 1))));
+    session.queueRestart();
+    CHECK(session.tryStartNextAction(level, {}));
+    finishAction(session);
+    CHECK(session.state() == before);
+}
+
 void testLongStepLecternInteractionUsesTheDestination()
 {
     TEST("longStepLecternInteractionUsesTheDestination");
@@ -3076,6 +3143,7 @@ void testPadCoastAndOrdinarySlideKeepTheirLegClocksWithoutRoundRock()
 
 int main()
 {
+    testRedGateUnlockSurvivesLeavingLightRestoreUndoAndRestart();
     testStationaryYellowBreakCompletesBeforeTheNextMoveAndRestores();
     testPinkBlockedReportsIdentifyTheHeroAndAttemptedEndpoint();
     testPinkOpenEndpointDeathPersistsAndUndoesOutsideTheScreen();

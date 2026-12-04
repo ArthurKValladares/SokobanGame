@@ -703,6 +703,102 @@ void testCompactVariationMenuScrolling(const FontAtlas& font)
     CHECK(view.closeVariationMenu());
 }
 
+void testBeamColorMenuFitsEverySwatch(const FontAtlas& font)
+{
+    TEST("makerBeamColorMenuShowsAndSelectsAllColorsAtEveryScale");
+    struct Display {
+        Vec2 viewport;
+        float scale;
+    };
+    constexpr std::array displays {
+        Display { { 1280, 900 }, 1.0f },
+        Display { { 640, 360 }, 1.0f },
+        Display { { 560, 720 }, 2.0f },
+    };
+    for (const auto& [viewport, scale] : displays) {
+        const auto layout = MakerView::layout(viewport, scale);
+        UiContext ui(font);
+        MakerView view;
+        MakerViewState state { .brush = TileType::BeamEmitterBlueWest };
+        const auto draw = [&](UiPointerInput pointer = {}, MakerViewInput input = {}) {
+            ui.beginFrame(viewport, pointer);
+            const auto action = view.draw(ui, layout, state, input);
+            ui.endFrame();
+            return action;
+        };
+        const auto click = [&](Vec2 point) {
+            return draw({ .position = point, .pressedAt = point, .releasedAt = point });
+        };
+        (void)draw();
+        CHECK(view.focusTileSearch());
+        view.activeTextEdit()->setText("beam orange");
+        (void)draw();
+        view.blurTileSearch();
+        const auto openMenu = [&]() {
+            (void)draw();
+            std::optional<Vec2> dot;
+            for (const auto& command : ui.drawData().commands) {
+                const Vec2 center = command.rect.position + command.rect.size * 0.5f;
+                if (command.kind == UiDrawKind::Solid && command.clip &&
+                    command.color == tileColor(state.brush) &&
+                    command.rect.size == Vec2 { 14, 14 } * scale &&
+                    ui.contains(*command.clip, center))
+                    dot = center;
+            }
+            CHECK(dot.has_value());
+            if (!dot) return false;
+            (void)click(*dot);
+            CHECK(view.variationMenuOpen());
+            // Opening is applied at the end of the palette frame. Read the
+            // popup's draw commands on its first visible frame.
+            (void)draw();
+            return view.variationMenuOpen();
+        };
+        if (!openMenu()) continue;
+
+        for (const auto color : makerPaletteVariants::beamColors) {
+            const auto tile = beamEmitterTile(color, 3);
+            std::optional<UiDrawCommand> swatch;
+            for (const auto& command : ui.drawData().commands) {
+                if (command.kind == UiDrawKind::Solid && command.clip &&
+                    command.color == tileColor(tile) &&
+                    command.cornerRadius == command.rect.size.x * 0.5f)
+                    swatch = command;
+            }
+            CHECK(swatch.has_value());
+            if (!swatch) continue;
+            const auto fits = [](UiRect inner, UiRect outer) {
+                constexpr float tolerance = 0.01f;
+                return inner.position.x + tolerance >= outer.position.x &&
+                    inner.position.y + tolerance >= outer.position.y &&
+                    inner.position.x + inner.size.x <=
+                        outer.position.x + outer.size.x + tolerance &&
+                    inner.position.y + inner.size.y <=
+                        outer.position.y + outer.size.y + tolerance;
+            };
+            CHECK(fits(swatch->rect, *swatch->clip));
+            CHECK(fits(swatch->rect, { {}, viewport }));
+            Vec2 point = swatch->rect.position + swatch->rect.size * 0.5f;
+            // The last color must be clickable near its right edge, too.
+            if (color == BeamColor::Red)
+                point.x = swatch->rect.position.x + swatch->rect.size.x - 1.0f;
+            const auto selected = click(point);
+            CHECK(selected.tile == tile);
+            if (selected.tile) state.brush = *selected.tile;
+            CHECK(view.variationMenuOpen());
+        }
+
+        CHECK(view.closeVariationMenu());
+        if (!openMenu()) continue;
+        for (std::size_t index = 1;
+             index < makerPaletteVariants::beamColors.size();
+             ++index)
+            (void)draw({}, { .navigation = { .next = true } });
+        const auto keyboardRed = draw({}, { .navigation = { .activate = true } });
+        CHECK(keyboardRed.tile == TileType::BeamEmitterRedWest);
+    }
+}
+
 void testRotationOnlyTileHasNoSubmenu(const FontAtlas& font)
 {
     TEST("makerRotationOnlyTilesDoNotOpenVariationMenus");
@@ -766,7 +862,7 @@ void testPaletteVariantCatalog()
     CHECK(tileFamily(TileType::WardrobeKnight) == TileType::WardrobeRogue);
     CHECK(tileVariants(TileType::WardrobeRogue).size() == 9);
     const auto beams = tileVariants(TileType::BeamEmitterGreenNorth);
-    CHECK(beams.size() == 20);
+    CHECK(beams.size() == 24);
     for (const auto color : beamColors) {
         for (uint32_t turns = 0; turns < 4; ++turns)
             CHECK(std::ranges::count(beams, beamEmitterTile(color, turns)) == 1);
@@ -1594,6 +1690,7 @@ void testOverworldMakerControls(const FontAtlas& font)
     CHECK(search("blue push").tile == TileType::BeamEmitterBlueNorth);
     CHECK(search("cyan strength").tile == TileType::BeamEmitterBlueNorth);
     CHECK(search("yellow break").tile == TileType::BeamEmitterYellowNorth);
+    CHECK(search("crimson beam").tile == TileType::BeamEmitterRedNorth);
     CHECK(makerTileGuide::forTile(TileType::BeamEmitterPinkWest).description.find(
         "pink-purple beam") != std::string_view::npos);
     CHECK(makerTileGuide::forTile(TileType::BeamEmitterOrangeWest).description.find(
@@ -1923,6 +2020,7 @@ int main()
     testDecorationPalette(font);
     testPaletteVariationMenus(font);
     testCompactVariationMenuScrolling(font);
+    testBeamColorMenuFitsEverySwatch(font);
     testPaletteVariantCatalog();
     testRotationOnlyTileHasNoSubmenu(font);
     testPaletteGroupCollapse(font);

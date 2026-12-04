@@ -111,6 +111,7 @@ constexpr std::array mechanisms {
     TileType::BeamEmitterPinkNorth,
     TileType::BeamEmitterBlueNorth,
     TileType::BeamEmitterYellowNorth,
+    TileType::BeamEmitterRedNorth,
 };
 constexpr std::array rail {
     TileType::RailStraightNorthSouth, TileType::RailCornerNorthEast,
@@ -1965,12 +1966,6 @@ MakerViewAction MakerView::drawVariationMenu(
         bool selected = false;
         bool orientation = false;
     };
-    const float scale = std::min(
-        layout.scale, std::max(0.1f, (layout.toolbar.size.x - 16.0f) / 274.0f));
-    const float cell = 42.0f * scale;
-    const float pitch = 50.0f * scale;
-    const float inset = 16.0f * scale;
-    const float width = 274.0f * scale;
     const bool decorating = variationDecoration_.has_value();
     const bool fence = variationDecoration_ == TileDecorations::Style::Fence;
     const TileType current =
@@ -1978,6 +1973,20 @@ MakerViewAction MakerView::drawVariationMenu(
         ? state.brush
         : variationTile_.value_or(state.brush);
     const bool beam = !decorating && tileTypeIsBeamEmitter(current);
+    const auto beamSwatches = makerPaletteVariants::beamSwatches(current);
+    const float wantedWidth = beam
+        ? std::max(
+              274.0f,
+              32.0f + static_cast<float>(beamSwatches.size() - 1) * 48.0f +
+                  40.0f)
+        : 274.0f;
+    const float scale = std::min(
+        layout.scale,
+        std::max(0.1f, (layout.toolbar.size.x - 16.0f) / wantedWidth));
+    const float cell = 42.0f * scale;
+    const float pitch = 50.0f * scale;
+    const float inset = 16.0f * scale;
+    const float width = wantedWidth * scale;
     const auto variants = decorating
         ? std::vector<TileType> {}
         : makerPaletteVariants::tileVariants(current);
@@ -2094,9 +2103,8 @@ MakerViewAction MakerView::drawVariationMenu(
         }
     } else if (beam) {
         sectionLabels.emplace_back(42.0f * scale, "Color");
-        const auto swatches = makerPaletteVariants::beamSwatches(current);
-        for (std::size_t index = 0; index < swatches.size(); ++index) {
-            const auto tile = swatches[index];
+        for (std::size_t index = 0; index < beamSwatches.size(); ++index) {
+            const auto tile = beamSwatches[index];
             options.push_back(
                 { .bounds = { panel.position +
                                   Vec2 { inset +

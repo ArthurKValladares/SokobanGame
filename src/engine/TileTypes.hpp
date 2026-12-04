@@ -184,6 +184,10 @@ enum class TileType : uint8_t {
     BeamEmitterYellowEast,
     BeamEmitterYellowSouth,
     BeamEmitterYellowWest,
+    BeamEmitterRedNorth,
+    BeamEmitterRedEast,
+    BeamEmitterRedSouth,
+    BeamEmitterRedWest,
     Count,
 };
 
@@ -196,6 +200,7 @@ enum class BeamColor : uint8_t {
     Pink,
     Blue,
     Yellow,
+    Red,
 };
 
 [[nodiscard]] constexpr bool tileTypeIsBeamEmitter(TileType tile)
@@ -209,7 +214,9 @@ enum class BeamColor : uint8_t {
         (tile >= TileType::BeamEmitterBlueNorth &&
             tile <= TileType::BeamEmitterBlueWest) ||
         (tile >= TileType::BeamEmitterYellowNorth &&
-            tile <= TileType::BeamEmitterYellowWest);
+            tile <= TileType::BeamEmitterYellowWest) ||
+        (tile >= TileType::BeamEmitterRedNorth &&
+            tile <= TileType::BeamEmitterRedWest);
 }
 
 [[nodiscard]] constexpr std::optional<BeamColor> beamColorForTile(TileType tile)
@@ -224,6 +231,8 @@ enum class BeamColor : uint8_t {
         return BeamColor::Blue;
     if (tile >= TileType::BeamEmitterYellowNorth && tile <= TileType::BeamEmitterYellowWest)
         return BeamColor::Yellow;
+    if (tile >= TileType::BeamEmitterRedNorth && tile <= TileType::BeamEmitterRedWest)
+        return BeamColor::Red;
     return std::nullopt;
 }
 
@@ -233,7 +242,8 @@ enum class BeamColor : uint8_t {
 {
     const auto color = beamColorForTile(tile);
     if (!color) return std::nullopt;
-    const TileType north = *color == BeamColor::Yellow ? TileType::BeamEmitterYellowNorth
+    const TileType north = *color == BeamColor::Red ? TileType::BeamEmitterRedNorth
+        : *color == BeamColor::Yellow ? TileType::BeamEmitterYellowNorth
         : *color == BeamColor::Blue ? TileType::BeamEmitterBlueNorth
         : *color == BeamColor::Pink ? TileType::BeamEmitterPinkNorth
         : *color == BeamColor::Orange ? TileType::BeamEmitterOrangeNorth
@@ -244,7 +254,8 @@ enum class BeamColor : uint8_t {
 // The emitter of `color` casting `quarterTurns` clockwise turns from north.
 [[nodiscard]] constexpr TileType beamEmitterTile(BeamColor color, uint32_t quarterTurns)
 {
-    const TileType north = color == BeamColor::Yellow ? TileType::BeamEmitterYellowNorth
+    const TileType north = color == BeamColor::Red ? TileType::BeamEmitterRedNorth
+        : color == BeamColor::Yellow ? TileType::BeamEmitterYellowNorth
         : color == BeamColor::Blue ? TileType::BeamEmitterBlueNorth
         : color == BeamColor::Pink ? TileType::BeamEmitterPinkNorth
         : color == BeamColor::Orange ? TileType::BeamEmitterOrangeNorth
@@ -261,6 +272,7 @@ enum class BeamColor : uint8_t {
     case BeamColor::Pink: return "pink";
     case BeamColor::Blue: return "blue";
     case BeamColor::Yellow: return "yellow";
+    case BeamColor::Red: return "red";
     }
     return "green";
 }
@@ -272,6 +284,7 @@ enum class BeamColor : uint8_t {
     if (name == "pink") return BeamColor::Pink;
     if (name == "blue") return BeamColor::Blue;
     if (name == "yellow") return BeamColor::Yellow;
+    if (name == "red") return BeamColor::Red;
     return std::nullopt;
 }
 
@@ -554,6 +567,10 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
     TileTypeDefinition { TileType::BeamEmitterYellowEast, '\x83', "Yellow Beam Emitter East", { 1.0f, 0.92f, 0.06f, 1.0f } },
     TileTypeDefinition { TileType::BeamEmitterYellowSouth, '\x84', "Yellow Beam Emitter South", { 1.0f, 0.92f, 0.06f, 1.0f } },
     TileTypeDefinition { TileType::BeamEmitterYellowWest, '\x85', "Yellow Beam Emitter West", { 1.0f, 0.92f, 0.06f, 1.0f } },
+    TileTypeDefinition { TileType::BeamEmitterRedNorth, '\x86', "Red Beam Emitter North", { 1.0f, 0.06f, 0.04f, 1.0f } },
+    TileTypeDefinition { TileType::BeamEmitterRedEast, '\x87', "Red Beam Emitter East", { 1.0f, 0.06f, 0.04f, 1.0f } },
+    TileTypeDefinition { TileType::BeamEmitterRedSouth, '\x88', "Red Beam Emitter South", { 1.0f, 0.06f, 0.04f, 1.0f } },
+    TileTypeDefinition { TileType::BeamEmitterRedWest, '\x89', "Red Beam Emitter West", { 1.0f, 0.06f, 0.04f, 1.0f } },
 };
 
 [[nodiscard]] const std::array<TileTypeDefinition, tileTypeCount>& tileTypeDefinitions();

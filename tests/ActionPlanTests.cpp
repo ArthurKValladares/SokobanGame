@@ -183,6 +183,49 @@ void testYellowBreakPlanDoesNotReportAPush()
     }
 }
 
+void testRedUnlockPlansAnInPlaceActionBeforeWalkingThroughTheGate()
+{
+    TEST("redUnlockPlansAnInPlaceActionBeforeWalkingThroughTheGate");
+    for (const bool longStep : { false, true }) {
+        std::vector<std::vector<std::string>> layers {
+            { "......", "......", "......" },
+            { "      ", longStep ? " C G  " : " CG   ", "      " },
+        };
+        const GridPosition3 gateCell { longStep ? 3 : 2, 1, 1 };
+        layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterRedSouth);
+        if (longStep) layers[1][2][1] = tileTypeToChar(TileType::BeamEmitterOrangeNorth);
+        const auto level = Level::loadFromDefinition({
+            .layers = layers,
+            .gates = { { .cell = gateCell, .color = { 1, 0, 0 } } },
+        }, "red gate unlock plan");
+        const auto before = rules::initialState(level);
+        const auto planned = plans::planPlayerStep(
+            level, before, MoveDirection::Right, {}, 0.25f);
+        CHECK(planned.has_value());
+        if (!planned) continue;
+        CHECK(planned->action.after.players[0].cell == before.players[0].cell);
+        CHECK(!planned->action.playerPushing);
+        CHECK(!planned->action.playerPulling);
+        CHECK(planned->pressurePlateActivityChanged);
+        CHECK(plans::redGateUnlockedByPlayer(level, planned->action, 0) == gateCell);
+        CHECK(!plans::redGateUnlockedByPlayer(level, plans::inverted(planned->action), 0));
+        auto ambient = planned->action;
+        ambient.facingDirection.reset();
+        CHECK(!plans::redGateUnlockedByPlayer(level, ambient, 0));
+        auto moved = planned->action;
+        moved.after.players[0].cell = gateCell;
+        CHECK(!plans::redGateUnlockedByPlayer(level, moved, 0));
+
+        const auto entered = plans::planPlayerStep(
+            level, planned->action.after, MoveDirection::Right, {}, 0.25f);
+        CHECK(entered.has_value());
+        if (entered) {
+            CHECK(entered->action.after.players[0].cell == gateCell);
+            CHECK(!plans::redGateUnlockedByPlayer(level, entered->action, 0));
+        }
+    }
+}
+
 void testOccupiedPinkEndpointDoesNotProduceAPushPlan()
 {
     TEST("occupiedPinkEndpointDoesNotProduceAPushPlan");
@@ -1405,6 +1448,7 @@ void testCoastingPadWithoutRockUsesSlowerClockAndStopsInWater()
 
 int main()
 {
+    testRedUnlockPlansAnInPlaceActionBeforeWalkingThroughTheGate();
     testYellowBreakPlanDoesNotReportAPush();
     testBluePoweredPushUsesPushMetadataForANonPushingHero();
     testPinkEndpointPlanReservesOnlyTheTeleportEndpoints();

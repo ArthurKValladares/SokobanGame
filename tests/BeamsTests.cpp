@@ -75,7 +75,7 @@ void testEmittersAreDirectionalPushableMachines()
 {
     TEST("emittersAreDirectionalPushableMachines");
     for (const BeamColor color : { BeamColor::Green, BeamColor::Orange,
-             BeamColor::Pink, BeamColor::Blue, BeamColor::Yellow }) {
+             BeamColor::Pink, BeamColor::Blue, BeamColor::Yellow, BeamColor::Red }) {
         for (std::size_t turns = 0; turns < directions.size(); ++turns) {
             const TileType tile = beamEmitterTile(color, static_cast<uint32_t>(turns));
             CHECK(tileTypeIsBeamEmitter(tile));
@@ -105,12 +105,14 @@ void testEmittersAreDirectionalPushableMachines()
     CHECK(beamColorFromName("pink") == BeamColor::Pink);
     CHECK(beamColorFromName("blue") == BeamColor::Blue);
     CHECK(beamColorFromName("yellow") == BeamColor::Yellow);
+    CHECK(beamColorFromName("red") == BeamColor::Red);
     CHECK(!beamColorFromName("mauve"));
     CHECK(beamColorName(BeamColor::Green) == "green");
     CHECK(beamColorName(BeamColor::Orange) == "orange");
     CHECK(beamColorName(BeamColor::Pink) == "pink");
     CHECK(beamColorName(BeamColor::Blue) == "blue");
     CHECK(beamColorName(BeamColor::Yellow) == "yellow");
+    CHECK(beamColorName(BeamColor::Red) == "red");
 }
 
 void testABeamRunsToTheEdgeOfTheBoard()
@@ -260,7 +262,7 @@ void testEveryBeamColorPassesThroughEveryTurretOrientation()
 {
     TEST("everyBeamColorPassesThroughEveryTurretOrientation");
     for (const BeamColor color : { BeamColor::Green, BeamColor::Orange,
-             BeamColor::Pink, BeamColor::Blue, BeamColor::Yellow }) {
+             BeamColor::Pink, BeamColor::Blue, BeamColor::Yellow, BeamColor::Red }) {
         for (const TileType turret : { TileType::TurretNorth, TileType::TurretEast,
                  TileType::TurretSouth, TileType::TurretWest }) {
             Layers layers { { "........", "........" }, { "        ", "Q       " } };
@@ -871,6 +873,176 @@ void testBlueBeamsGrantCarryCapacityOnlyWhileTheyLightTheCarrier()
     const GameState outside = rules::step(level, carried, MoveDirection::Right);
     CHECK(outside.players[0].cell == cell(2, 3));
     CHECK(outside.players[0].dead);
+}
+
+Level::Definition redGateDefinition(Vec3 color = { 1, 0, 0 }, bool lit = true,
+    bool startOpen = false, bool enemyGate = false,
+    CharacterType character = CharacterType::Rogue)
+{
+    Level::Definition definition;
+    definition.layers = Layers(2, std::vector<std::string>(5, std::string(9, ' ')));
+    definition.layers[0] = std::vector<std::string>(5, std::string(9, '.'));
+    place(definition.layers, cell(1, 2), TileType::Player);
+    place(definition.layers, cell(2, 2), enemyGate ? TileType::EnemyGate : TileType::Gate);
+    if (lit) place(definition.layers, cell(1, 0), emitter(MoveDirection::Down, BeamColor::Red));
+    if (enemyGate) place(definition.layers, cell(8, 4), TileType::Enemy);
+    definition.gates = { { .cell = cell(2, 2), .color = color,
+        .startOpen = startOpen, .enemyGate = enemyGate } };
+    definition.character = character;
+    return definition;
+}
+
+Level redGateRoom(Vec3 color = { 1, 0, 0 }, bool lit = true,
+    bool startOpen = false, bool enemyGate = false,
+    CharacterType character = CharacterType::Rogue)
+{
+    return Level::loadFromDefinition(
+        redGateDefinition(color, lit, startOpen, enemyGate, character), "red gate room");
+}
+
+void testRedUnlocksOneGateWithoutMovingAndRequiresAnotherAttemptToEnter()
+{
+    TEST("redUnlocksOneGateWithoutMovingAndRequiresAnotherAttemptToEnter");
+    for (const auto character : { CharacterType::Rogue, CharacterType::Knight,
+             CharacterType::Druid, CharacterType::CrystalDruid, CharacterType::Witch,
+             CharacterType::Cleric, CharacterType::Bard, CharacterType::Ranger }) {
+        const Level level = redGateRoom({ 1, 0, 0 }, true, false, false, character);
+        const auto before = rules::initialState(level);
+        CHECK(!rules::isGateOpen(level, before, level.gates()[0]));
+        CHECK(rules::heroAbilities(level, before, 0).unlocksRedGates);
+        const auto opened = rules::stepWithEvents(level, before, MoveDirection::Right,
+            { .playerMove = 3 });
+        CHECK(opened.state.players[0].cell == before.players[0].cell);
+        CHECK(opened.state.players[0].facing == MoveDirection::Right);
+        CHECK(opened.state.unlockedGates == std::vector<GridPosition3> { cell(2, 2) });
+        CHECK(rules::isGateOpen(level, opened.state, level.gates()[0]));
+        CHECK(opened.pressurePlateActivityChanged);
+        CHECK(rules::cellAllowsEntity(level, opened.state, cell(2, 2)));
+        const auto entered = rules::step(level, opened.state, MoveDirection::Right);
+        CHECK(entered.players[0].cell == cell(2, 2));
+        CHECK(rules::isGateOpen(level, entered, level.gates()[0]));
+        // Withdrawing the light cannot undo the unlocked gate. A moving
+        // Bard can carry the emitter along, so turn the source off explicitly.
+        auto dark = entered;
+        dark.movables[0].dead = true;
+        CHECK(!rules::heroAbilities(level, dark, 0).unlocksRedGates);
+        CHECK(rules::isGateOpen(level, dark, level.gates()[0]));
+        auto undone = opened.state;
+        StateDelta::between(before, opened.state).inverted().applyTo(undone);
+        CHECK(undone == before);
+    }
+}
+
+void testRedSelectsRedRegularGatesAndLeavesOpenGatesAsOrdinarySteps()
+{
+    TEST("redSelectsRedRegularGatesAndLeavesOpenGatesAsOrdinarySteps");
+    for (const Vec3 color : { Vec3 { 1, 0, 0 }, Vec3 { .4f, .05f, .03f },
+             Vec3 { 1, .72f, .12f }, Vec3 { 1, .04f, .8f }, Vec3 { 0, 1, 0 },
+             Vec3 { 0, 0, 1 }, Vec3 { 1, 1, 1 }, Vec3 {} }) {
+        const Level level = redGateRoom(color);
+        const auto before = rules::initialState(level);
+        const auto after = rules::step(level, before, MoveDirection::Right);
+        const bool red = color.x > 0 && color.y < .1f && color.z < .1f;
+        CHECK(rules::redBeamCanUnlockGate(level.gates()[0]) == red);
+        CHECK(after.unlockedGates.size() == (red ? 1 : 0));
+        CHECK(after.players[0].cell == before.players[0].cell);
+        CHECK(rules::isGateOpen(level, after, level.gates()[0]) == red);
+    }
+    for (const bool enemyGate : { false, true }) {
+        const Level level = redGateRoom({ 1, 0, 0 }, false, false, enemyGate);
+        const auto before = rules::initialState(level);
+        CHECK(rules::step(level, before, MoveDirection::Right).unlockedGates.empty());
+    }
+    const Level enemy = redGateRoom({ 1, 0, 0 }, true, false, true);
+    CHECK(rules::step(enemy, rules::initialState(enemy), MoveDirection::Right).unlockedGates.empty());
+    const Level open = redGateRoom({ 1, 0, 0 }, true, true);
+    const auto entered = rules::step(open, rules::initialState(open), MoveDirection::Right);
+    CHECK(entered.players[0].cell == cell(2, 2));
+    CHECK(entered.unlockedGates.empty());
+}
+
+void testRedNeedsLivePowerAndDirectInput()
+{
+    TEST("redNeedsLivePowerAndDirectInput");
+    const Level level = redGateRoom();
+    const auto before = rules::initialState(level);
+    for (const bool slide : { false, true }) {
+        auto state = before;
+        if (slide) state.players[0].sliding = MoveDirection::Right;
+        else state.movables[0].quarterTurns = 1;
+        const auto after = rules::step(level, state, slide ? std::nullopt
+            : std::optional(MoveDirection::Right));
+        CHECK(after.unlockedGates.empty());
+        CHECK(after.players[0].cell == before.players[0].cell);
+    }
+    auto frozenDefinition = redGateDefinition();
+    frozenDefinition.lockPlates = { { .cell = cell(1, 2), .startEnabled = true } };
+    frozenDefinition.plates = { { .cell = cell(1, 2), .tile = TileType::LockPlate } };
+    const auto frozen = Level::loadFromDefinition(frozenDefinition, "red locked hero");
+    CHECK(rules::step(frozen, rules::initialState(frozen), MoveDirection::Right).unlockedGates.empty());
+}
+
+void testRedUsesTheOrangeDestinationAndDropsGateRidersNormally()
+{
+    TEST("redUsesTheOrangeDestinationAndDropsGateRidersNormally");
+    auto definition = redGateDefinition();
+    place(definition.layers, cell(2, 2), TileType::Wall);
+    place(definition.layers, cell(3, 2), TileType::Gate);
+    definition.gates[0].cell = cell(3, 2);
+    place(definition.layers, cell(1, 4), emitter(MoveDirection::Up, BeamColor::Orange));
+    const auto longStep = Level::loadFromDefinition(definition, "red long step");
+    const auto before = rules::initialState(longStep);
+    const auto unlocked = rules::step(longStep, before, MoveDirection::Right);
+    CHECK(unlocked.players[0].cell == before.players[0].cell);
+    CHECK(unlocked.unlockedGates == std::vector<GridPosition3> { cell(3, 2) });
+    CHECK(rules::step(longStep, unlocked, MoveDirection::Right).players[0].cell == cell(3, 2));
+
+    definition = redGateDefinition();
+    definition.layers.resize(3, std::vector<std::string>(5, std::string(9, ' ')));
+    place(definition.layers, cell(2, 2, 2), TileType::Rock);
+    const auto support = Level::loadFromDefinition(definition, "red gate support");
+    const auto supported = rules::initialState(support);
+    const auto dropped = rules::step(support, supported, MoveDirection::Right);
+    CHECK(dropped.players[0].cell == supported.players[0].cell);
+    CHECK(dropped.movables[movableAt(supported, cell(2, 2, 2))].cell == cell(2, 2));
+    CHECK(rules::isGateOpen(support, dropped, support.gates()[0]));
+}
+
+void testRedCannotUnlockDuringAConveyorRideOrPinkTeleport()
+{
+    TEST("redCannotUnlockDuringAConveyorRideOrPinkTeleport");
+    auto definition = redGateDefinition();
+    place(definition.layers, cell(1, 2), TileType::ConveyorRight);
+    place(definition.layers, cell(1, 3), TileType::Player);
+    const auto conveyor = Level::loadFromDefinition(definition, "red passive gate attempt");
+    auto rider = rules::initialState(conveyor);
+    rider.players[0].cell = cell(1, 2);
+    const auto carried = rules::step(conveyor, rider);
+    CHECK(carried.players[0].cell == rider.players[0].cell);
+    CHECK(carried.unlockedGates.empty());
+    definition = redGateDefinition();
+    place(definition.layers, cell(0, 2), emitter(MoveDirection::Right, BeamColor::Pink));
+    const auto pink = Level::loadFromDefinition(definition, "red and pink gate attempt");
+    const auto before = rules::initialState(pink);
+    const auto blocked = rules::step(pink, before, MoveDirection::Right);
+    CHECK(blocked.players == before.players);
+    CHECK(blocked.unlockedGates.empty());
+}
+
+void testRedUnlockOverridesAnInvertedGatesLinkedSignal()
+{
+    TEST("redUnlockOverridesAnInvertedGatesLinkedSignal");
+    auto definition = redGateDefinition({ 1, 0, 0 }, true, true);
+    place(definition.layers, cell(8, 0), TileType::Rock);
+    definition.plates = { { .cell = cell(8, 0), .tile = TileType::PressurePlate } };
+    definition.gates[0].pressurePlates = { cell(8, 0) };
+    const auto level = Level::loadFromDefinition(definition, "red inverted gate");
+    const auto before = rules::initialState(level);
+    CHECK(!rules::isGateOpen(level, before, level.gates()[0]));
+    const auto after = rules::step(level, before, MoveDirection::Right);
+    CHECK(after.players[0].cell == before.players[0].cell);
+    CHECK(after.unlockedGates.size() == 1);
+    CHECK(rules::isGateOpen(level, after, level.gates()[0]));
 }
 
 Layers yellowBreakLayers(TileType stone = TileType::Rock, bool blocked = true)
@@ -2012,6 +2184,7 @@ void testScreenFilesKeepEmittersAsBeamRecords()
     place(layers, cell(1, 0), emitter(MoveDirection::Down));
     place(layers, cell(3, 0), emitter(MoveDirection::Left, BeamColor::Blue));
     place(layers, cell(0, 1), emitter(MoveDirection::Down, BeamColor::Yellow));
+    place(layers, cell(2, 0), emitter(MoveDirection::Down, BeamColor::Red));
     const Level::Definition definition { .layers = layers };
     const std::vector<std::string> lines = Level::serializeDefinition(definition);
     // On disk an emitter is a record over the turret that faces its way, so
@@ -2031,7 +2204,8 @@ void testScreenFilesKeepEmittersAsBeamRecords()
     CHECK(has(R"(@beam {"cell":[2,1,1],"color":"pink"})"));
     CHECK(has(R"(@beam {"cell":[3,0,1],"color":"blue"})"));
     CHECK(has(R"(@beam {"cell":[0,1,1],"color":"yellow"})"));
-    CHECK(has("esRw"));
+    CHECK(has(R"(@beam {"cell":[2,0,1],"color":"red"})"));
+    CHECK(has("essw"));
     CHECK(has("swen"));
     const Level::Definition loaded = Level::parseDefinition(lines, "round trip");
     CHECK(loaded.layers == layers);
@@ -2061,6 +2235,12 @@ void testScreenFilesKeepEmittersAsBeamRecords()
 
 int main()
 {
+    testRedUnlocksOneGateWithoutMovingAndRequiresAnotherAttemptToEnter();
+    testRedSelectsRedRegularGatesAndLeavesOpenGatesAsOrdinarySteps();
+    testRedNeedsLivePowerAndDirectInput();
+    testRedUsesTheOrangeDestinationAndDropsGateRidersNormally();
+    testRedCannotUnlockDuringAConveyorRideOrPinkTeleport();
+    testRedUnlockOverridesAnInvertedGatesLinkedSignal();
     testEmittersAreDirectionalPushableMachines();
     testABeamRunsToTheEdgeOfTheBoard();
     testABeamPassesTerrainAndEverythingOrganic();

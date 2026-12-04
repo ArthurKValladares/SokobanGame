@@ -196,7 +196,8 @@ inline constexpr Entry levelSelector {
         return { "A solid barrier that normally opens when all linked sources "
                  "are active.",
                  "Place in a passage. Use Connect to choose a plate, button, "
-                 "or lever.",
+                 "or lever. Painting it red also allows a hero in red light "
+                 "to unlock it.",
                  "door bridge trapdoor switch barrier" };
     case TileType::EnemyGate:
         return { "A barrier that normally opens once all enemies and turrets "
@@ -292,6 +293,13 @@ inline constexpr Entry levelSelector {
                  "Pushing takes priority. When it fails, the targeted stone "
                  "shatters while the hero stays in place. Rotate to aim.",
                  "light ray beamcaster lantern yellow gold break smash shatter stone" };
+    case TileType::BeamEmitterRedNorth:
+        return { "A pushable caster of a red beam. A hero in its light can "
+                 "unlock a closed regular gate painted red.",
+                 "Walk toward the gate to unlock it while staying in place. "
+                 "Another input enters it. It stays open until undo or restart; "
+                 "enemy gates cannot be unlocked this way.",
+                 "light ray beamcaster lantern red crimson unlock gate key open" };
     case TileType::RailStraightNorthSouth:
         return { "A straight piece of minecart track.",
                  "Rotate to connect its ends to neighboring track.",

@@ -26,6 +26,8 @@ std::optional<ActionScheduler::Rejection> ActionScheduler::ownershipConflict(
             !action.plan.after.activeButtons.empty() ||
             plan.before.activeLevers != plan.after.activeLevers ||
             action.plan.before.activeLevers != action.plan.after.activeLevers ||
+            plan.before.unlockedGates != plan.after.unlockedGates ||
+            action.plan.before.unlockedGates != action.plan.after.unlockedGates ||
             StateDelta::between(action.plan.before, action.plan.after)
                 .changesAny(wanted)) {
             return Rejection {

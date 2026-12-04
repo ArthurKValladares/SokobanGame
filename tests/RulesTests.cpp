@@ -5122,7 +5122,7 @@ void testTurretsIgnoreMovingBeamEmittersAndOtherNonOrganicItems()
         TileType::MagicMirrorNorthWest, TileType::PlainMirrorNorthWest,
     };
     for (const BeamColor color : { BeamColor::Green, BeamColor::Orange,
-             BeamColor::Pink, BeamColor::Blue, BeamColor::Yellow }) {
+             BeamColor::Pink, BeamColor::Blue, BeamColor::Yellow, BeamColor::Red }) {
         for (uint32_t turn = 0; turn < 4; ++turn) {
             targets.push_back(beamEmitterTile(color, turn));
         }
@@ -5150,7 +5150,7 @@ void testIgnoredBeamEmittersStillShieldOrganicTargetsFromTurrets()
 {
     TEST("ignoredBeamEmittersStillShieldOrganicTargetsFromTurrets");
     for (const BeamColor color : { BeamColor::Green, BeamColor::Orange,
-             BeamColor::Pink, BeamColor::Blue, BeamColor::Yellow }) {
+             BeamColor::Pink, BeamColor::Blue, BeamColor::Yellow, BeamColor::Red }) {
         std::vector<std::vector<std::string>> layers {
             { "......", "......" }, { "      ", "e    C" },
         };

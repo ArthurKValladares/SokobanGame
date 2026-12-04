@@ -34,7 +34,7 @@ struct Group {
     }
 };
 
-inline constexpr std::array<Group, 23> groups {{
+inline constexpr std::array<Group, 24> groups {{
     { "Ground", { TileType::Ground, TileType::GroundRock02,
                   TileType::GroundRock03, TileType::GroundRock04,
                   TileType::GroundRock05, TileType::GroundRock06,
@@ -79,6 +79,10 @@ inline constexpr std::array<Group, 23> groups {{
                                TileType::BeamEmitterYellowEast,
                                TileType::BeamEmitterYellowSouth,
                                TileType::BeamEmitterYellowWest }, 4, true },
+    { "Red Beam Emitter", { TileType::BeamEmitterRedNorth,
+                            TileType::BeamEmitterRedEast,
+                            TileType::BeamEmitterRedSouth,
+                            TileType::BeamEmitterRedWest }, 4, true },
     { "Portal", { TileType::PortalNorth, TileType::PortalEast,
                   TileType::PortalSouth, TileType::PortalWest }, 4, true },
     { "Button", { TileType::ButtonNorth, TileType::ButtonEast,

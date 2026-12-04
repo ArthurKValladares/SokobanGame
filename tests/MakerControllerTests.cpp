@@ -1,6 +1,7 @@
 #include "TestHarness.hpp"
 
 #include "engine/AssetManifest.hpp"
+#include "engine/BeamConfig.hpp"
 #include "engine/Input.hpp"
 #include "engine/InputRouter.hpp"
 #include "engine/MakerController.hpp"
@@ -613,6 +614,46 @@ void testTileVariationPopupOwnsBoardInput(const FontAtlas& font)
     CHECK(session.editor().tileRotationQuarterTurns({ 8, 6, 1 }) == 2);
 }
 
+void testConnectRedEmitterColorsGatesInEitherOrder(const FontAtlas& font)
+{
+    TEST("connectRedEmitterColorsGatesInEitherOrder");
+    using Kind = LevelEditor::LinkEndpointKind;
+    Fixture fixture(font);
+    auto& session = fixture.maker.session();
+    auto& editor = session.editor();
+    const GridPosition3 emitter { 4, 4, 1 }, first { 6, 4, 1 }, second { 8, 4, 1 };
+    const auto paint = [&](GridPosition3 cell, TileType tile) {
+        session.selectTile(tile);
+        CHECK(session.beginStroke({ cell.x, cell.y }));
+        CHECK(session.endStroke());
+    };
+    paint(emitter, TileType::PressurePlate);
+    paint(emitter, TileType::BeamEmitterRedEast);
+    paint(first, TileType::Gate);
+    paint(second, TileType::Gate);
+    session.setTool(MakerSession::Tool::Connect);
+    fixture.frame({});
+    fixture.click({ emitter.x, emitter.y });
+    CHECK(session.selectedLinkEndpoint() == LevelEditor::LinkEndpoint({ emitter, Kind::GateColor }));
+    fixture.click({ first.x, first.y });
+    const Vec3 red = config::beamLightColor(BeamColor::Red);
+    CHECK(editor.linkEndpointColor({ first, Kind::Device }) == red);
+    CHECK(editor.linkSourcesForDevice(first).empty());
+    CHECK(session.selectedLinkEndpoint() == LevelEditor::LinkEndpoint({ emitter, Kind::GateColor }));
+    CHECK(session.undo());
+    CHECK(editor.linkEndpointColor({ first, Kind::Device }) != red);
+    CHECK(session.redo());
+    CHECK(editor.linkEndpointColor({ first, Kind::Device }) == red);
+    session.clearLinkSelection();
+    fixture.click({ second.x, second.y });
+    CHECK(session.selectedLinkEndpoint() == LevelEditor::LinkEndpoint({ second, Kind::Device }));
+    fixture.click({ emitter.x, emitter.y });
+    CHECK(editor.linkEndpointColor({ second, Kind::Device }) == red);
+    CHECK(editor.linkSourcesForDevice(second).empty());
+    CHECK(editor.objectLinks().empty());
+    CHECK(!fixture.maker.dialogOpen());
+}
+
 void testDecorationGhostDoesNotPreviewTerrainDeletion(const FontAtlas& font)
 {
     TEST("decorationGhostDoesNotPreviewTerrainDeletion");
@@ -858,6 +899,7 @@ int main()
     testEditFrameShowsTheBoardBeingEdited(font);
     testDecorationPalettePaintAndErase(font);
     testTileVariationPopupOwnsBoardInput(font);
+    testConnectRedEmitterColorsGatesInEitherOrder(font);
     testDecorationGhostDoesNotPreviewTerrainDeletion(font);
     testViewportPanLimit();
     testPanningAndZoomingKeepTheBoardOnScreen(font);

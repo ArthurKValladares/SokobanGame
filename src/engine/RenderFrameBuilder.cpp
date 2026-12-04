@@ -1124,6 +1124,9 @@ void appendGameplayWorld(
                 ? smoothProgress
                 : 1.0f - smoothProgress;
         }
+        if (const auto openness = input.presentation.controlActivation(gate.cell)) {
+            closedOpacity = 1.0f - std::clamp(*openness, 0.0f, 1.0f);
+        }
         appendGateEffect(
             frame,
             gate,

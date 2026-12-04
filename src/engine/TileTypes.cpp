@@ -38,6 +38,8 @@ TileType rotateTileType(TileType type, int quarterTurns)
                  TileType::BeamEmitterBlueSouth, TileType::BeamEmitterBlueWest },
              std::array { TileType::BeamEmitterYellowNorth, TileType::BeamEmitterYellowEast,
                  TileType::BeamEmitterYellowSouth, TileType::BeamEmitterYellowWest },
+             std::array { TileType::BeamEmitterRedNorth, TileType::BeamEmitterRedEast,
+                 TileType::BeamEmitterRedSouth, TileType::BeamEmitterRedWest },
              std::array { TileType::ButtonNorth, TileType::ButtonEast,
                  TileType::ButtonSouth, TileType::ButtonWest },
              std::array { TileType::LeverNorth, TileType::LeverEast,

@@ -125,6 +125,13 @@ struct StateDelta {
         bool operator==(const LeverChange&) const = default;
     };
     std::optional<LeverChange> levers;
+    struct GateUnlockChange {
+        GridPosition3 cell {};
+        bool before = false;
+        bool after = false;
+        bool operator==(const GateUnlockChange&) const = default;
+    };
+    std::vector<GateUnlockChange> gateUnlocks;
 };
 
 } // namespace sokoban

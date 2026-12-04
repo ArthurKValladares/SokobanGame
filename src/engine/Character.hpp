@@ -103,6 +103,8 @@ struct CharacterAbilities {
     int stepDistance = 1;
     // Destroy a directly targeted stone when an ordinary push cannot move it.
     bool breaksStones = false;
+    // Unlock a closed red gate with a walking attempt while staying in place.
+    bool unlocksRedGates = false;
 
     [[nodiscard]] constexpr bool has(CharacterAbility ability) const
     {

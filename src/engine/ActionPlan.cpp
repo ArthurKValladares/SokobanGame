@@ -1,5 +1,7 @@
 #include "engine/ActionPlan.hpp"
 
+#include "engine/Beams.hpp"
+
 #include <algorithm>
 #include <cstddef>
 #include <utility>
@@ -404,6 +406,36 @@ std::optional<std::size_t> stoneBrokenByPlayer(
             if (resolvedEntityId(EntityKind::Movable, after.id, afterIndex) == id &&
                 after.dead && !after.fallen && after.cell == before.cell) return index;
         }
+    }
+    return std::nullopt;
+}
+
+std::optional<GridPosition3> redGateUnlockedByPlayer(
+    const Level& level, const ActionPlan& action, std::size_t playerIndex)
+{
+    if (action.reversed || !action.facingDirection ||
+        playerIndex >= action.before.players.size()) return std::nullopt;
+    const auto& player = action.before.players[playerIndex];
+    if (player.dead || player.sliding ||
+        !rules::heroAbilities(level, action.before, playerIndex).unlocksRedGates) {
+        return std::nullopt;
+    }
+    const auto attempted = rules::heroMovementTarget(
+        level, action.before, playerIndex, *action.facingDirection);
+    if (attempted.teleportBeam) return std::nullopt;
+    const auto* gate = level.gateAt(attempted.cell);
+    if (!gate || !rules::redBeamCanUnlockGate(*gate) ||
+        rules::isGateOpen(level, action.before, *gate) ||
+        std::ranges::find(action.before.unlockedGates, gate->cell) !=
+            action.before.unlockedGates.end() ||
+        std::ranges::find(action.after.unlockedGates, gate->cell) ==
+            action.after.unlockedGates.end()) return std::nullopt;
+    const EntityId playerId = resolvedEntityId(EntityKind::Player, player.id, playerIndex);
+    for (std::size_t index = 0; index < action.after.players.size(); ++index) {
+        const auto& after = action.after.players[index];
+        if (resolvedEntityId(EntityKind::Player, after.id, index) == playerId &&
+            after.cell.x == player.cell.x && after.cell.y == player.cell.y &&
+            rules::playerFacing(after) == *action.facingDirection) return gate->cell;
     }
     return std::nullopt;
 }

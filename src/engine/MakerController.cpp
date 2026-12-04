@@ -337,7 +337,8 @@ std::optional<LinkEndpoint> otherMakerLinkEndpoint(
     for (const auto kind : { LinkKind::Object,
                              LinkKind::Source,
                              LinkKind::Device,
-                             LinkKind::Portal }) {
+                             LinkKind::Portal,
+                             LinkKind::GateColor }) {
         LinkEndpoint endpoint { current.cell, kind };
         if (endpoint != current && editor.hasLinkEndpoint(endpoint))
             return endpoint;
@@ -375,6 +376,10 @@ void populateMakerLinkInspector(
                 view.peers.push_back(peer);
         }
     };
+    if (endpoint.kind == LinkKind::GateColor) {
+        view.inspector.detail = "Click a regular gate to color it red. This emitter's color is fixed.";
+        return;
+    }
     if (endpoint.kind == LinkKind::Portal) {
         view.inspector.kind = Kind::Portal;
         std::size_t pairNumber = 0;
@@ -454,6 +459,8 @@ void populateMakerLinkInspector(
           "successful moves."
         : source
         ? "Click a device to connect it to this signal source."
+        : makerLinkTile(editor, endpoint) == TileType::Gate
+        ? "Click a pressure plate, button, or lever to drive this gate, or a red beam emitter to color it red."
         : "Click a pressure plate, button, or lever to drive this device.";
     if (endpoint.kind == LinkKind::Device &&
         makerLinkTile(editor, endpoint) == TileType::Elevator) {
@@ -2952,7 +2959,7 @@ void MakerController::buildLinkOverlay(WorkspaceFrame& frame)
     const LevelEditor& editor = maker.editor();
     if (frame.connecting) {
         frame.wiring.inspector.detail =
-            "Select a device, signal source, portal, or movable object on the "
+            "Select a device, signal source, portal, movable object, or red beam emitter on the "
             "board.";
         if (frame.selectedLink) {
             if (maker.overworld() &&
@@ -2986,6 +2993,7 @@ void MakerController::buildLinkOverlay(WorkspaceFrame& frame)
         const auto highlight = [](LinkKind kind) -> Vec4 {
             if (kind == LinkKind::Portal) return { 0.68f, 0.79f, 1.0f, 1.0f };
             if (kind == LinkKind::Object) return { 1.0f, 0.76f, 0.45f, 1.0f };
+            if (kind == LinkKind::GateColor) return { 1.0f, 0.12f, 0.10f, 1.0f };
             return { 0.54f, 0.86f, 0.77f, 1.0f };
         };
         if (frame.selectedLink) {

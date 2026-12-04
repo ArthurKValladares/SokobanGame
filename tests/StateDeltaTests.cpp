@@ -241,6 +241,52 @@ void testDeltaOfEqualStatesChangesNothing()
     CHECK(live == untouched);
 }
 
+void testGateUnlockDeltasMergeAndInvertWithoutLosingOtherChanges()
+{
+    TEST("gateUnlockDeltasMergeAndInvertWithoutLosingOtherChanges");
+    const GridPosition3 first = cell(2, 1, 1);
+    const GridPosition3 second = cell(4, 1, 1);
+    const GridPosition3 third = cell(1, 2, 1);
+    GameState before = twoPlayersAndARock();
+    before.unlockedGates = { first };
+    GameState changed = before;
+    changed.unlockedGates = { second };
+    const auto delta = StateDelta::between(before, changed);
+    CHECK(!delta.empty());
+    CHECK(delta.changedEntityCount() == 0);
+    CHECK(delta.gateUnlocks.size() == 2);
+    GameState exact = before;
+    delta.applyTo(exact);
+    CHECK(exact == changed);
+    delta.inverted().applyTo(exact);
+    CHECK(exact == before);
+
+    GameState concurrent = before;
+    concurrent.unlockedGates.push_back(third);
+    concurrent.players[1].cell.x += 1;
+    const GameState otherAction = concurrent;
+    delta.applyTo(concurrent);
+    CHECK(concurrent.unlockedGates == std::vector<GridPosition3>({ second, third }));
+    CHECK(concurrent.players == otherAction.players);
+    delta.inverted().applyTo(concurrent);
+    CHECK(concurrent == otherAction);
+
+    GameState left = before;
+    left.unlockedGates.push_back(second);
+    GameState right = before;
+    right.unlockedGates.push_back(third);
+    GameState merged = before;
+    StateDelta::between(before, right).applyTo(merged);
+    StateDelta::between(before, left).applyTo(merged);
+    CHECK(merged.unlockedGates == std::vector<GridPosition3>({ first, second, third }));
+    const auto restart = StateDelta::between(merged, GameState {});
+    GameState cleared = merged;
+    restart.applyTo(cleared);
+    CHECK(cleared == GameState {});
+    restart.inverted().applyTo(cleared);
+    CHECK(cleared == merged);
+}
+
 void testWardrobeChangesApplyAndInvert()
 {
     TEST("wardrobeChangesApplyAndInvert");
@@ -272,6 +318,7 @@ void testWardrobeChangesApplyAndInvert()
 
 int main()
 {
+    testGateUnlockDeltasMergeAndInvertWithoutLosingOtherChanges();
     testUnchangedEntitiesAreAbsent();
     testApplyingReproducesAfter();
     testChangedEntityIdsUseOneCanonicalOrder();

@@ -6,6 +6,7 @@
 #include "engine/LevelEditor.hpp"
 #include "engine/EditorTilePalette.hpp"
 #include "engine/AssetManifest.hpp"
+#include "engine/BeamConfig.hpp"
 #include "engine/OverworldMapEditor.hpp"
 #include "engine/TileTypes.hpp"
 
@@ -723,6 +724,64 @@ void testGateStartOpenIsAnUndoableGateSetting()
     CHECK(editor.gates().size() == 1);
     CHECK(editor.gates()[0].cell == moved);
     CHECK(editor.gates()[0].startOpen);
+}
+
+void testRedEmitterColorsGateWithoutChangingSignalWires()
+{
+    TEST("redEmitterColorsGateWithoutChangingSignalWires");
+    using Kind = LevelEditor::LinkEndpointKind;
+    TemporaryProject project;
+    LevelEditor editor;
+    editor.enableExplicitLinkEditing();
+    editor.initialize(project.source, project.runtime, 0, 0);
+    editor.newDocument(8, 3, false);
+    const GridPosition3 emitter { 0, 1, 1 }, gate { 2, 1, 1 }, otherGate { 3, 1, 1 };
+    const GridPosition3 source { 4, 1, 1 }, enemy { 5, 1, 1 }, elevator { 6, 1, 1 };
+    const GridPosition3 otherBeam { 7, 1, 1 };
+    CHECK(editor.setCell(emitter, TileType::PressurePlate));
+    CHECK(editor.setCell(emitter, TileType::BeamEmitterRedEast));
+    CHECK(editor.setCell(gate, TileType::Gate));
+    CHECK(editor.setCell(otherGate, TileType::Gate));
+    CHECK(editor.setCell(source, TileType::PressurePlate));
+    CHECK(editor.setCell(enemy, TileType::EnemyGate));
+    CHECK(editor.setCell(elevator, TileType::Elevator));
+    CHECK(editor.setCell(otherBeam, TileType::BeamEmitterBlueEast));
+    CHECK(editor.connectLinkEndpoints({ source, Kind::Source }, { gate, Kind::Device }));
+    CHECK(editor.connectLinkEndpoints({ source, Kind::Source }, { otherGate, Kind::Device }));
+    CHECK(editor.connectLinkEndpoints({ source, Kind::Source }, { elevator, Kind::Device }));
+    const auto before = editor.documentDefinition();
+    const Vec3 red = config::beamLightColor(BeamColor::Red);
+    CHECK(editor.linkEndpointAt(emitter) == LevelEditor::LinkEndpoint({ emitter, Kind::GateColor }));
+    CHECK(editor.linkEndpointAt(otherBeam) == LevelEditor::LinkEndpoint({ otherBeam, Kind::Object }));
+    CHECK(editor.hasLinkEndpoint({ emitter, Kind::Object }));
+    CHECK(!editor.hasLinkEndpoint({ otherBeam, Kind::GateColor }));
+    CHECK(editor.linkEndpointColor({ emitter, Kind::GateColor }) == red);
+    CHECK(editor.connectLinkEndpoints({ emitter, Kind::GateColor }, { gate, Kind::Device }));
+    auto expected = before;
+    std::ranges::find(expected.gates, gate, &Level::Gate::cell)->color = red;
+    CHECK(editor.documentDefinition() == expected);
+    CHECK(editor.linkSourcesForDevice(gate) == std::vector<GridPosition3> { source });
+
+    // The beam is a fixed color reference, not an editable link group.
+    CHECK(!editor.assignLinkEndpoint({ emitter, Kind::GateColor }, editor.gates()[1].color));
+    CHECK(!editor.createLinkGroup({ emitter, Kind::GateColor }, "Beam group"));
+    CHECK(!editor.recolorLinkGroup({ emitter, Kind::GateColor }, { 0.0f, 0.0f, 1.0f }));
+    CHECK(!editor.disconnectLinkEndpoint({ emitter, Kind::GateColor }));
+    CHECK(!editor.connectLinkEndpoints({ emitter, Kind::GateColor }, { enemy, Kind::Device }));
+    CHECK(!editor.connectLinkEndpoints({ emitter, Kind::GateColor }, { elevator, Kind::Device }));
+    CHECK(!editor.connectLinkEndpoints({ emitter, Kind::GateColor }, { source, Kind::Source }));
+    CHECK(!editor.connectLinkEndpoints({ emitter, Kind::GateColor }, { gate, Kind::Device }));
+    CHECK(editor.documentDefinition() == expected);
+    CHECK(editor.tryUndoEdit());
+    CHECK(editor.documentDefinition() == before);
+    CHECK(editor.tryRedoEdit());
+    CHECK(editor.documentDefinition() == expected);
+    CHECK(editor.connectLinkEndpoints({ otherGate, Kind::Device }, { emitter, Kind::GateColor }));
+    std::ranges::find(expected.gates, otherGate, &Level::Gate::cell)->color = red;
+    CHECK(editor.documentDefinition() == expected);
+    const auto path = project.source / "red-gates.scr";
+    CHECK(editor.saveDocument(path).sourceSaved());
+    CHECK(Level::loadDefinitionFromFile(path) == expected);
 }
 
 void testEnemyGateEditingPersistsAndIgnoresPlateColors()
@@ -5024,6 +5083,8 @@ void testDirectionalBrushesRotateTheirTileTypes()
             TileType::BeamEmitterBlueSouth, TileType::BeamEmitterBlueWest },
         std::array { TileType::BeamEmitterYellowNorth, TileType::BeamEmitterYellowEast,
             TileType::BeamEmitterYellowSouth, TileType::BeamEmitterYellowWest },
+        std::array { TileType::BeamEmitterRedNorth, TileType::BeamEmitterRedEast,
+            TileType::BeamEmitterRedSouth, TileType::BeamEmitterRedWest },
         std::array { TileType::ButtonNorth, TileType::ButtonEast,
             TileType::ButtonSouth, TileType::ButtonWest },
         std::array { TileType::LeverNorth, TileType::LeverEast,
@@ -5908,6 +5969,7 @@ int main()
     testMovableObjectsJoinColorGroupsAndKeepLinksWhenMoved();
     testElevatorStopsPersistAndFollowEditorCommands();
     testGateStartOpenIsAnUndoableGateSetting();
+    testRedEmitterColorsGateWithoutChangingSignalWires();
     testMinecartRequiresStopAndPersistsRouteDirection();
     testMinecartGateStacksOnRailsAndSurvivesEditing();
     testUnitsAndMirrorsStackOnPlates();

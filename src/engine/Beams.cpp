@@ -208,6 +208,13 @@ bool beamLights(const BeamTrace& trace, GridPosition3 cell, BeamColor color)
     });
 }
 
+bool redBeamCanUnlockGate(const Level::Gate& gate)
+{
+    return !gate.enemyGate && gate.color.x > 0.0f &&
+        gate.color.x >= 2.0f * gate.color.y &&
+        gate.color.x >= 2.0f * gate.color.z;
+}
+
 CharacterAbilities heroAbilities(
     const Level& level, const GameState& state, std::size_t playerIndex)
 {
@@ -217,7 +224,7 @@ CharacterAbilities heroAbilities(
             if (unit.dead || unit.fallen) return false;
             const auto color = beamColorForTile(unit.type);
             return color == BeamColor::Orange || color == BeamColor::Blue ||
-                color == BeamColor::Yellow;
+                color == BeamColor::Yellow || color == BeamColor::Red;
         })) {
         return abilities;
     }
@@ -234,6 +241,8 @@ CharacterAbilities heroAbilities(
             abilities.grant(CharacterAbility::PushEnemy);
         } else if (lit.color == BeamColor::Yellow) {
             abilities.breaksStones = true;
+        } else if (lit.color == BeamColor::Red) {
+            abilities.unlocksRedGates = true;
         }
     }
     return abilities;

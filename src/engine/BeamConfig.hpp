@@ -78,6 +78,7 @@ SOKOBAN_TUNABLE_UINT(beamTuning, beamMirrorSparkles, 6, 0, 32);
     case BeamColor::Pink: return { 1.0f, 0.06f, 1.0f };
     case BeamColor::Blue: return { 0.025f, 0.95f, 1.0f };
     case BeamColor::Yellow: return { 1.0f, 0.92f, 0.025f };
+    case BeamColor::Red: return { 1.0f, 0.035f, 0.025f };
     }
     return { 1.0f, 1.0f, 1.0f };
 }
@@ -90,6 +91,7 @@ SOKOBAN_TUNABLE_UINT(beamTuning, beamMirrorSparkles, 6, 0, 32);
     case BeamColor::Pink: return { 1.0f, 0.22f, 0.94f };
     case BeamColor::Blue: return { 0.16f, 0.83f, 1.0f };
     case BeamColor::Yellow: return { 1.0f, 0.86f, 0.16f };
+    case BeamColor::Red: return { 1.0f, 0.16f, 0.12f };
     }
     return { 1.0f, 1.0f, 1.0f };
 }

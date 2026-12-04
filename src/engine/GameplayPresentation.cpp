@@ -464,6 +464,22 @@ void appendControlTracks(
             pressureEdge(cell, settled, action.after, motionSeconds, platformSeconds);
         }
     }
+    // Red can open a gate while every unit stays still, so motion progress
+    // cannot supply its fade. Record this mechanical transition explicitly;
+    // the same track runs backward on undo.
+    for (const auto& gate : level.gates()) {
+        const bool wasUnlocked = std::ranges::find(action.before.unlockedGates, gate.cell) !=
+            action.before.unlockedGates.end();
+        const bool unlocked = std::ranges::find(action.after.unlockedGates, gate.cell) !=
+            action.after.unlockedGates.end();
+        if (wasUnlocked == unlocked) continue;
+        const bool wasOpen = rules::isGateOpen(level, action.before, gate);
+        const bool open = rules::isGateOpen(level, action.after, gate);
+        if (wasOpen != open) {
+            add(gate.cell, wasOpen ? 1.0f : 0.0f, open ? 1.0f : 0.0f,
+                0.0f, motionSeconds);
+        }
+    }
 }
 
 AnimationUse playerRestAnimation(const GameState::Player& player)
@@ -1639,13 +1655,15 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentationLeg(
             crystalChanges, target.id, &rules::CrystalChange::actor) != crystalChanges.end();
         const bool breakingStone = level &&
             plans::stoneBrokenByPlayer(*level, action, index).has_value();
-        if (moved || transformed || breakingStone) {
+        const bool unlockingRedGate = level &&
+            plans::redGateUnlockedByPlayer(*level, action, index).has_value();
+        if (moved || transformed || breakingStone || unlockingRedGate) {
             const auto abilities = level
                 ? rules::heroAbilities(*level, action.before, index)
                 : before.abilities(CharacterType::Rogue);
             const auto teleport = teleportPlayers[index];
             const AnimationUse movementUse = teleport ? playerRestAnimation(before)
-                : transformed || breakingStone ? AnimationUse::PlayerPush
+                : transformed || breakingStone || unlockingRedGate ? AnimationUse::PlayerPush
                 : action.playerPulling
                 ? AnimationUse::PlayerPull
                 : action.playerPushing && abilities.pushPower != 0 &&

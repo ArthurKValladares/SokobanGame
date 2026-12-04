@@ -17,7 +17,8 @@ inline constexpr std::array beamColors { BeamColor::Green,
                                          BeamColor::Orange,
                                          BeamColor::Pink,
                                          BeamColor::Blue,
-                                         BeamColor::Yellow };
+                                         BeamColor::Yellow,
+                                         BeamColor::Red };
 
 // Palette families affect presentation only. Every option still chooses an
 // exact authored tile, including its color, material variant and direction.

@@ -94,6 +94,41 @@ void testGoalsSpeakOnOccupancyEdgesAndCoalesceMultipleHeroes()
     CHECK(cues.empty());
 }
 
+void testRedUnlockHasOneGateOpenSoundWithoutMovementOrBlockedFeedback()
+{
+    TEST("redUnlockHasOneGateOpenSoundWithoutMovementOrBlockedFeedback");
+    std::vector<std::vector<std::string>> layers {
+        { ".....", "....." }, { "     ", " CG  " },
+    };
+    layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterRedSouth);
+    Board board(Level::loadFromDefinition({
+        .layers = layers,
+        .gates = { { .cell = { 2, 1, 1 }, .color = { 1, 0, 0 } } },
+    }, "red gate opening audio"));
+    auto first = board.update({ .right = { .pressed = true } }, 0.01f);
+    std::vector<GameplaySoundEvent> sounds = first.sounds;
+    CHECK(count(sounds, GameplaySound::GateOpen) == 1);
+    CHECK(first.feedback.empty());
+    CHECK(board.session.projectedState().players[0].cell == GridPosition3({ 1, 1, 1 }));
+    for (int frame = 0; frame < 100 && board.session.moving(); ++frame) {
+        auto step = board.update({}, 0.01f);
+        sounds.insert(sounds.end(), step.sounds.begin(), step.sounds.end());
+        CHECK(step.feedback.empty());
+    }
+    CHECK(board.session.state().players[0].cell == GridPosition3({ 1, 1, 1 }));
+    CHECK(count(sounds, GameplaySound::GateOpen) == 1);
+    CHECK(count(sounds, GameplaySound::BlockedBump) == 0);
+    CHECK(count(board.update({}, 0.3f).sounds, GameplaySound::GateOpen) == 0);
+    const auto entered = board.update({ .right = { .pressed = true } }, 0.3f);
+    CHECK(board.session.state().players[0].cell == GridPosition3({ 2, 1, 1 }));
+    CHECK(count(entered.sounds, GameplaySound::GateOpen) == 0);
+    const auto back = board.update({ .undoPressed = true }, 0.3f);
+    CHECK(count(back.sounds, GameplaySound::GateClose) == 0);
+    const auto locked = board.update({ .undoPressed = true }, 0.3f);
+    CHECK(count(locked.sounds, GameplaySound::GateClose) == 0);
+    CHECK(!rules::isGateOpen(board.level, board.session.state(), board.level.gates()[0]));
+}
+
 void testCartTripHasOneDepartureArrivalAndRearClearGateClose()
 {
     TEST("cartTripHasOneDepartureArrivalAndRearClearGateClose");
@@ -369,6 +404,7 @@ void testMovementBedsRequireForwardPhysicalMotionAndTheRightSurface()
 
 int main()
 {
+    testRedUnlockHasOneGateOpenSoundWithoutMovementOrBlockedFeedback();
     testLeversAndLocksHaveDirectionalEdgesWithoutLatchedRepetition();
     testGoalsSpeakOnOccupancyEdgesAndCoalesceMultipleHeroes();
     testCartTripHasOneDepartureArrivalAndRearClearGateClose();

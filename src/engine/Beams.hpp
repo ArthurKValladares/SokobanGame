@@ -35,6 +35,7 @@ namespace sokoban::rules {
 // Orange: each beam lighting the hero doubles its ordinary step distance.
 // Blue: each beam lighting the hero adds one to its pushing power.
 // Yellow: failed ordinary pushes break the directly targeted rock or crystal.
+// Red: attempting to walk into a closed red gate unlocks it in place.
 // Pink: walking along the light attempts the connected beam's endpoint,
 // following every mirror and portal turn. An open end sends the hero into the void.
 
@@ -110,6 +111,10 @@ struct BeamTrace {
 
 [[nodiscard]] bool beamLights(
     const BeamTrace& trace, GridPosition3 cell, BeamColor color);
+
+// Red-tinted regular gates accept Red power. Linked colors can be shaded;
+// enemy gates keep their own condition regardless of their authored color.
+[[nodiscard]] bool redBeamCanUnlockGate(const Level::Gate& gate);
 
 // The requested direction selects forward or backward on the local run.
 // Forward follows this emitter's entire path through mirrors and portals to

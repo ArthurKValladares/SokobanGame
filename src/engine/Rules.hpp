@@ -175,6 +175,9 @@ struct GameState {
     // Levers latch until another Activate action toggles them off. Cells are
     // stored in Level::pressurePlates() order, independent of hero order.
     std::vector<GridPosition3> activeLevers;
+    // Gates permanently opened by Red light, in Level::gates() (z/y/x) order.
+    // This state survives leaving the light and is restored by undo/restart.
+    std::vector<GridPosition3> unlockedGates;
 
     bool operator==(const GameState&) const = default;
 };

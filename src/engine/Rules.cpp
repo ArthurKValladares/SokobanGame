@@ -1164,6 +1164,9 @@ bool pressurePlateActivityChanged(
     const GameState& before,
     const GameState& after)
 {
+    // An unlocked gate changes collision, support and sightlines globally,
+    // just as a linked source changing state does.
+    if (before.unlockedGates != after.unlockedGates) return true;
     for (const GridPosition3 plate : level.pressurePlates()) {
         if (level.plateAt(plate).value_or(TileType::Air) ==
                 TileType::PressurePlate &&
@@ -1207,6 +1210,10 @@ bool isGateOpen(
     const GameState& state,
     const Level::Gate& gate)
 {
+    if (redBeamCanUnlockGate(gate) &&
+        std::ranges::find(state.unlockedGates, gate.cell) != state.unlockedGates.end()) {
+        return true;
+    }
     // A closed gate is a solid block. Rocks and ice blocks cannot be
     // destroyed, so one standing in the cell holds the gate open until it
     // leaves. Heroes, enemies and turrets can die: the gate closes on them
@@ -4731,6 +4738,36 @@ private:
         return true;
     }
 
+    [[nodiscard]] bool tryUnlockRedGate(
+        std::size_t entityIndex, MoveDirection direction, GridPosition3 target,
+        const CharacterAbilities& abilities)
+    {
+        if (!status_[entityIndex].inputDriven || !abilities.unlocksRedGates) return false;
+        const auto* gate = level_.gateAt(target);
+        if (!gate || !redBeamCanUnlockGate(*gate) || isGateOpen(level_, after_, *gate)) {
+            return false;
+        }
+        // Gate records are in canonical level order, independent of which
+        // hero opened each gate or which action finished first.
+        std::vector<GridPosition3> unlocked;
+        unlocked.reserve(after_.unlockedGates.size() + 1);
+        for (const auto& candidate : level_.gates()) {
+            if (candidate.cell == target ||
+                std::ranges::find(after_.unlockedGates, candidate.cell) != after_.unlockedGates.end()) {
+                unlocked.push_back(candidate.cell);
+            }
+        }
+        after_.unlockedGates = std::move(unlocked);
+        auto& status = status_[entityIndex];
+        ++status.consumed;
+        status.done = true;
+        const auto playerIndex = playerIndexForEntity(entityIndex);
+        playerSliding(after_, playerIndex).reset();
+        turnPlayerInPlace(playerIndex, direction);
+        plateActivity_.observe(after_);
+        return true;
+    }
+
     [[nodiscard]] bool resolvePlayer(
         std::size_t entityIndex,
         bool& anyMovement)
@@ -4872,6 +4909,12 @@ private:
             anyMovement = true;
             return true;
         }
+        const auto abilities = heroAbilities(level_, after_, playerIndex);
+        if (tryUnlockRedGate(entityIndex, direction, target, abilities)) {
+            status.resolved = true;
+            anyMovement = true;
+            return true;
+        }
         // Terrain stops a hero unless a green beam lights both the hero and
         // the cell: its power carries whoever stands in it through whatever
         // the beam itself passes through.
@@ -4882,7 +4925,6 @@ private:
             status.resolved = true;
             return true;
         }
-        const auto abilities = heroAbilities(level_, after_, playerIndex);
         if (status.inputDriven && originalMovableCount_ != movableCount_ &&
             abilities.has(CharacterAbility::Crystallize)) {
             const auto victim = liveUnitAt(after_, target);

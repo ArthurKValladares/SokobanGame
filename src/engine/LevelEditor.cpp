@@ -2,6 +2,7 @@
 #include "engine/LevelAssetAssociations.hpp"
 
 #include "engine/AtomicFile.hpp"
+#include "engine/BeamConfig.hpp"
 #include "engine/ContentPipeline.hpp"
 #include "engine/CliffWallGeometry.hpp"
 #include "engine/OverworldMapEditor.hpp"
@@ -3641,6 +3642,9 @@ std::optional<LevelEditor::LinkEndpoint> LevelEditor::linkEndpointAt(GridPositio
     if (tileTypeIsMinecart(authoredTileAt(cell))) {
         return LinkEndpoint { cell, LinkEndpointKind::Device };
     }
+    if (hasLinkEndpoint({ cell, LinkEndpointKind::GateColor })) {
+        return LinkEndpoint { cell, LinkEndpointKind::GateColor };
+    }
     for (const auto kind : { LinkEndpointKind::Object, LinkEndpointKind::Source,
              LinkEndpointKind::Device, LinkEndpointKind::Portal }) {
         if (hasLinkEndpoint({ cell, kind })) return LinkEndpoint { cell, kind };
@@ -3659,6 +3663,8 @@ bool LevelEditor::hasLinkEndpoint(LinkEndpoint endpoint) const
             tileTypeIsRotator(plate) || tileTypeIsLockPlate(plate);
     case LinkEndpointKind::Portal: return tileTypeIsPortal(plate);
     case LinkEndpointKind::Object: return tileTypeIsMovableObject(top);
+    case LinkEndpointKind::GateColor:
+        return tileTypeIsBeamEmitter(top) && beamColorForTile(top) == BeamColor::Red;
     }
     return false;
 }
@@ -3684,6 +3690,9 @@ std::optional<Vec3> LevelEditor::linkEndpointColor(LinkEndpoint endpoint) const
         return colorOf(document_.minecarts);
     case LinkEndpointKind::Portal: return colorOf(document_.portals);
     case LinkEndpointKind::Object: return objectLinkColorAt(endpoint.cell);
+    case LinkEndpointKind::GateColor:
+        return hasLinkEndpoint(endpoint)
+            ? std::optional { config::beamLightColor(BeamColor::Red) } : std::nullopt;
     }
     return std::nullopt;
 }
@@ -3810,6 +3819,7 @@ void LevelEditor::updateLinkEndpoint(LinkEndpoint endpoint, Vec3 color)
     }
     case LinkEndpointKind::Portal: recolorOrInsert(document_.portals); break;
     case LinkEndpointKind::Object: recolorOrInsert(document_.objectLinks); break;
+    case LinkEndpointKind::GateColor: break;
     }
 }
 
@@ -3840,7 +3850,24 @@ bool LevelEditor::connectLinkEndpoints(LinkEndpoint first, LinkEndpoint second)
     const auto firstColor = linkEndpointColor(first);
     const auto secondColor = linkEndpointColor(second);
     auto before = captureBeforeDocumentChange();
-    if (first.kind == Kind::Portal && second.kind == Kind::Portal) {
+    if (first.kind == Kind::GateColor || second.kind == Kind::GateColor) {
+        const auto gate = first.kind == Kind::GateColor ? second : first;
+        const auto found = std::ranges::find(document_.gates, gate.cell, &Level::Gate::cell);
+        if (gate.kind != Kind::Device || authoredTileAt(gate.cell) != TileType::Gate ||
+            found == document_.gates.end() || found->enemyGate) {
+            document_.status = "Connect a red beam emitter to a regular gate to color it red.";
+            return false;
+        }
+        const Vec3 red = config::beamLightColor(BeamColor::Red);
+        if (sameColor(found->color, red)) {
+            document_.status = "This gate is already red.";
+            return false;
+        }
+        // Color is an authored gate setting here. Keep actual signal wires
+        // and other members of its existing group exactly as they are.
+        found->color = red;
+        document_.status = "Colored gate red.";
+    } else if (first.kind == Kind::Portal && second.kind == Kind::Portal) {
         if (portalIsPaired(first) || portalIsPaired(second)) {
             document_.status = "Disconnect an assigned portal before making a new pair.";
             return false;
@@ -3863,7 +3890,7 @@ bool LevelEditor::connectLinkEndpoints(LinkEndpoint first, LinkEndpoint second)
         const auto source = first.kind == Kind::Source ? first : second;
         const auto device = first.kind == Kind::Device ? first : second;
         if (source.kind != Kind::Source || device.kind != Kind::Device) {
-            document_.status = "Connect a source to a device, two portals, or two movable objects.";
+            document_.status = "Connect a source to a device, two portals, two movable objects, or a red beam emitter to a gate.";
             return false;
         }
         const auto sourceColor = linkEndpointColor(source);
@@ -3921,6 +3948,7 @@ bool LevelEditor::disconnectLinkEndpoint(LinkEndpoint endpoint)
     case LinkEndpointKind::Object:
         std::erase_if(document_.objectLinks, [&](const auto& object) { return object.cell == endpoint.cell; });
         break;
+    case LinkEndpointKind::GateColor: return false;
     case LinkEndpointKind::Portal:
         if (!portalIsPaired(endpoint)) return false;
         updateLinkEndpoint(endpoint, unusedLinkColor());
@@ -3949,6 +3977,7 @@ bool LevelEditor::disconnectLinkEndpoint(LinkEndpoint endpoint)
 bool LevelEditor::assignLinkEndpoint(LinkEndpoint endpoint, Vec3 color)
 {
     if (!explicitLinkEditing_ || !hasLinkEndpoint(endpoint) || endpoint.kind == LinkEndpointKind::Portal ||
+        endpoint.kind == LinkEndpointKind::GateColor ||
         !validLinkColor(color)) return false;
     const auto kind = endpoint.kind == LinkEndpointKind::Object
         ? Level::LinkGroupKind::Object : Level::LinkGroupKind::Device;
@@ -3967,7 +3996,8 @@ bool LevelEditor::assignLinkEndpoint(LinkEndpoint endpoint, Vec3 color)
 
 bool LevelEditor::createLinkGroup(LinkEndpoint endpoint, std::string name)
 {
-    if (!explicitLinkEditing_ || !hasLinkEndpoint(endpoint) || endpoint.kind == LinkEndpointKind::Portal) return false;
+    if (!explicitLinkEditing_ || !hasLinkEndpoint(endpoint) || endpoint.kind == LinkEndpointKind::Portal ||
+        endpoint.kind == LinkEndpointKind::GateColor) return false;
     const auto kind = endpoint.kind == LinkEndpointKind::Object
         ? Level::LinkGroupKind::Object : Level::LinkGroupKind::Device;
     if (!Level::isValidLinkGroupName(name)) {
@@ -4021,7 +4051,7 @@ bool LevelEditor::setLinkGroupName(Level::LinkGroupKind kind, Vec3 color, std::s
 
 bool LevelEditor::recolorLinkGroup(LinkEndpoint endpoint, Vec3 color)
 {
-    if (!explicitLinkEditing_ || !hasLinkEndpoint(endpoint)) return false;
+    if (!explicitLinkEditing_ || !hasLinkEndpoint(endpoint) || endpoint.kind == LinkEndpointKind::GateColor) return false;
     if (!validLinkColor(color)) {
         document_.status = "Enter a valid group color.";
         return false;

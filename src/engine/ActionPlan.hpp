@@ -51,6 +51,10 @@ namespace plans {
     const Level& level, const ActionPlan& action, std::size_t playerIndex);
 [[nodiscard]] float stoneBreakContactSeconds(
     const ActionPlan& action, std::size_t playerIndex, GridPosition3 stoneCell);
+// Red's gate unlock is a stationary input action, independent of plate
+// changes that happen to open other gates during the same action.
+[[nodiscard]] std::optional<GridPosition3> redGateUnlockedByPlayer(
+    const Level& level, const ActionPlan& action, std::size_t playerIndex);
 
 // Relative time for one resolved leg. Rock-driven lily pads take twice the
 // normal tile time; free water skips take half. Ordinary pushes keep their pace.

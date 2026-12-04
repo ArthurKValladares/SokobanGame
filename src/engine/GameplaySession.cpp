@@ -25,6 +25,18 @@ bool worldSignalsChanged(
         rules::beamsChanged(level, before, after);
 }
 
+bool validUnlockedGates(const Level& level, const GameState& state)
+{
+    std::size_t next = 0;
+    for (const GridPosition3 cell : state.unlockedGates) {
+        while (next < level.gates().size() && level.gates()[next].cell != cell) ++next;
+        if (next == level.gates().size() ||
+            !rules::redBeamCanUnlockGate(level.gates()[next])) return false;
+        ++next;
+    }
+    return true;
+}
+
 bool countsAsPlayerMove(const GameState& before, const GameState& after)
 {
     return plans::anyPlayerMoved(before, after) ||
@@ -862,11 +874,14 @@ bool GameplaySession::restore(
 
     Snapshot normalized = snapshot;
     normalizeLegacySnapshot(normalized, level);
+    if (!validUnlockedGates(level, normalized.state)) return false;
 
     GameState expectedState = rules::initialState(level);
     int expectedMoveCount = 0;
     for (Action& action : normalized.undoStack) {
         if (action.reversed ||
+            !validUnlockedGates(level, action.before) ||
+            !validUnlockedGates(level, action.after) ||
             action.playerMoveCountBefore < 0 ||
             action.playerMoveCountAfter < 0 ||
             !reconcileLegacyFacing(action.before, expectedState) ||
@@ -2108,7 +2123,8 @@ ActionScheduler::Pending GameplaySession::makePending(
     // own state. Hold its cell until that effort finishes, just as a walk
     // holds its actor, so another input cannot move it during the break.
     for (std::size_t index = 0; index < action.before.players.size(); ++index) {
-        if (plans::stoneBrokenByPlayer(level, action, index)) {
+        if (plans::stoneBrokenByPlayer(level, action, index) ||
+            plans::redGateUnlockedByPlayer(level, action, index)) {
             reservations.cells.push_back({ .cell = action.before.players[index].cell });
         }
     }

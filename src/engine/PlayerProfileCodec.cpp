@@ -7,6 +7,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <initializer_list>
@@ -318,7 +319,7 @@ GameState gameStateFromJson(const Json& value, std::string_view context)
 {
     rejectUnknownProperties(
         value,
-        { "players", "movables", "enemies", "turnedMirrors", "elevators", "minecarts", "wardrobes", "activeButtons", "activeLevers" },
+        { "players", "movables", "enemies", "turnedMirrors", "elevators", "minecarts", "wardrobes", "activeButtons", "activeLevers", "unlockedGates" },
         context);
     GameState state;
     const Json& players = requiredProperty(value, "players", context);
@@ -560,12 +561,30 @@ GameState gameStateFromJson(const Json& value, std::string_view context)
             state.activeLevers.push_back(cell);
         }
     }
+    if (value.contains("unlockedGates")) {
+        const Json& gates = value["unlockedGates"];
+        if (!gates.is_array()) fail(context, "property 'unlockedGates' must be an array");
+        for (const Json& gate : gates) {
+            const GridPosition3 cell = positionFromJson(gate, context);
+            if (cell.x < 0 || cell.y < 0 || cell.z < 0) {
+                fail(context, "unlocked gate coordinates must not be negative");
+            }
+            if (!state.unlockedGates.empty()) {
+                const auto previous = state.unlockedGates.back();
+                if (std::array { cell.z, cell.y, cell.x } <=
+                    std::array { previous.z, previous.y, previous.x }) {
+                    fail(context, "unlocked gates must be unique and in z/y/x order");
+                }
+            }
+            state.unlockedGates.push_back(cell);
+        }
+    }
     return state;
 }
 
 OrderedJson gameStateToJson(const GameState& state)
 {
-    OrderedJson result = objectWithCapacity(9);
+    OrderedJson result = objectWithCapacity(10);
     OrderedJson& players = result["players"] = arrayWithCapacity(state.players.size());
     for (const GameState::Player& player : state.players) {
         OrderedJson item = objectWithCapacity(10);
@@ -678,6 +697,13 @@ OrderedJson gameStateToJson(const GameState& state)
             arrayWithCapacity(state.activeLevers.size());
         for (const GridPosition3 cell : state.activeLevers) {
             levers.push_back(positionToJson(cell));
+        }
+    }
+    if (!state.unlockedGates.empty()) {
+        OrderedJson& gates = result["unlockedGates"] =
+            arrayWithCapacity(state.unlockedGates.size());
+        for (const GridPosition3 cell : state.unlockedGates) {
+            gates.push_back(positionToJson(cell));
         }
     }
     return result;

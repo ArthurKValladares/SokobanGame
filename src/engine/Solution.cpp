@@ -247,6 +247,13 @@ Json stateJson(
     for (const auto lever : state.activeLevers) {
         result["activeLevers"].push_back(cellJson(lever));
     }
+    // Omit the empty set so existing state digests and recordings are stable.
+    if (!state.unlockedGates.empty()) {
+        result["unlockedGates"] = Json::array();
+        for (const auto gate : state.unlockedGates) {
+            result["unlockedGates"].push_back(cellJson(gate));
+        }
+    }
     return result;
 }
 
@@ -361,6 +368,22 @@ void parseState(const Json& value, GameState& output,
                 throw std::runtime_error("state has a duplicate active lever");
             }
             state.activeLevers.push_back(cell);
+        }
+    }
+    if (value.contains("unlockedGates")) {
+        for (const auto& item : array("unlockedGates")) {
+            const GridPosition3 cell = parseCell(item);
+            if (cell.x < 0 || cell.y < 0 || cell.z < 0) {
+                throw std::runtime_error("state has negative unlocked gate coordinates");
+            }
+            if (!state.unlockedGates.empty()) {
+                const auto previous = state.unlockedGates.back();
+                if (std::array { cell.z, cell.y, cell.x } <=
+                    std::array { previous.z, previous.y, previous.x }) {
+                    throw std::runtime_error("state unlocked gates must be unique and in z/y/x order");
+                }
+            }
+            state.unlockedGates.push_back(cell);
         }
     }
     // Reject unknown fields and coercions, rather than silently losing state.

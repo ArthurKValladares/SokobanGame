@@ -560,7 +560,7 @@ void testNewColorsUseTheSameEffectsInTheirOwnColors()
     place(layers, cell(0, 0), emitter(east));
     const Level green = makeLevel(layers);
     for (const BeamColor color : { BeamColor::Orange, BeamColor::Pink, BeamColor::Blue,
-             BeamColor::Yellow }) {
+             BeamColor::Yellow, BeamColor::Red }) {
         place(layers, cell(0, 0), beamEmitterTile(color, east));
         const Level colored = makeLevel(layers);
         BeamEffectSystem greenEffects;
@@ -584,6 +584,7 @@ void testNewColorsUseTheSameEffectsInTheirOwnColors()
             case BeamColor::Pink: return tint.x > tint.y && tint.z > tint.y;
             case BeamColor::Blue: return tint.y > tint.x && tint.z > tint.x;
             case BeamColor::Yellow: return tint.x > tint.z && tint.y > tint.z;
+            case BeamColor::Red: return tint.x > tint.y && tint.x > tint.z;
             default: return false;
             }
         };
