@@ -1754,8 +1754,15 @@ void LevelEditorDebugUi::drawTileDecorationPalette(
             return callbacks.assetManifest().findModelIdByName(model).has_value();
         });
     ImGui::TextUnformatted("Style");
+    const float styleRightEdge = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
     for (const auto style : TileDecorations::styles) {
-        if (style != TileDecorations::styles.front()) ImGui::SameLine();
+        if (style != TileDecorations::styles.front()) {
+            const float radioWidth = ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x +
+                ImGui::CalcTextSize(TileDecorations::styleLabel(style).data()).x;
+            if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + radioWidth <= styleRightEdge) {
+                ImGui::SameLine();
+            }
+        }
         if (ImGui::RadioButton(TileDecorations::styleLabel(style).data(), brush.style == style)) {
             brush.style = style;
             changed = true;

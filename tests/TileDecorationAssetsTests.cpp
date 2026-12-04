@@ -4,6 +4,7 @@
 #include "engine/AssetManifest.hpp"
 #include "engine/ContentPipeline.hpp"
 #include "engine/Level.hpp"
+#include "engine/TileDecorations.hpp"
 #include "engine/render/GltfMesh.hpp"
 #include "engine/render/RenderAssetRequirements.hpp"
 #include "engine/render/RuntimeTextureCatalog.hpp"
@@ -214,7 +215,9 @@ void testGameReadyTileDecorations()
     CHECK(std::ranges::count_if(manifest.models(), [](const auto& model) {
         return model.name.starts_with("TileDecoration") &&
             !model.name.starts_with("TileDecorationFence");
-    }) == 48);
+    }) == std::ranges::count_if(TileDecorations::catalog, [](const auto& entry) {
+        return entry.style != TileDecorations::Style::Fence;
+    }));
     const Level level = Level::loadFromLayers({ { "." }, { "C" } },
         "tile decorations", std::nullopt, decorations);
     const RenderAssetRequirements requirements = renderAssetRequirementsForLevel(level, manifest);

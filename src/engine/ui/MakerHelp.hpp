@@ -33,11 +33,16 @@ inline constexpr Row boardRows[] {
       "The tile guide shows placement rules.",
       {},
       "Ctrl+F" },
+    { "Choose a variation",
+      "Click the dot at the bottom right of a palette entry to open its "
+      "variations. Choose a mesh thumbnail or Random; beam colors use "
+      "swatches. Use Rotate to change direction. Back closes the menu." },
     { "Paint",
       "Choose a tile and click the board to place it on the active layer. Drag "
       "to paint multiple cells." },
     { "Rotate",
-      "Press to turn the selected tile brush clockwise before placing it.",
+      "Press to turn the selected tile or decoration brush clockwise before "
+      "placing it.",
       InputAction::EditorRotateTile },
     { "Move",
       "Hold the key and click a tile, then its destination. Release the key to "
@@ -65,6 +70,25 @@ inline constexpr Row boardRows[] {
       {},
       {},
       true },
+};
+
+inline constexpr Row decorationRows[] {
+    { "Choose a decoration",
+      "Open Decorations in the palette and choose Grass, Pebbles, Moss, Fallen "
+      "Leaves, or Fence. Search also finds these brushes." },
+    { "Layout and variation",
+      "Click the brush's variation dot. Edge icons show the four layouts; "
+      "choose a mesh variation or Random in the same menu. Rotate turns the "
+      "brush before placement." },
+    { "Paint decorations",
+      "Click a surface or drag across several cells. Decorations are saved "
+      "with the draft and do not change movement or puzzle rules." },
+    { "Fences",
+      "Paint an exposed stone or cliff wall edge. Rotate chooses the side; "
+      "neighboring sections join and share posts automatically." },
+    { "Erase decorations",
+      "With a decoration brush selected, use Erase or hold the delete binding "
+      "while painting. Each drag is one edit you can undo." },
 };
 
 inline constexpr Row layerRows[] {
@@ -253,6 +277,7 @@ inline constexpr Row overworldRows[] {
 
 inline constexpr Section sections[] {
     { "Editing the board", boardRows },
+    { "Decorations", decorationRows },
     { "Viewport", viewportRows },
     { "Area tools", areaRows },
     { "Layers and history", layerRows },

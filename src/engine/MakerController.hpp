@@ -2,6 +2,7 @@
 
 #include "engine/AnimationCatalog.hpp"
 #include "engine/AssetManifest.hpp"
+#include "engine/BeamEffects.hpp"
 #include "engine/CameraAngles.hpp"
 #include "engine/DetachedCamera.hpp"
 #include "engine/FrameArena.hpp"
@@ -23,7 +24,6 @@
 #include "engine/ParticleSystem.hpp"
 #include "engine/PresentationSettings.hpp"
 #include "engine/ScreenSelectorState.hpp"
-#include "engine/BeamEffects.hpp"
 #include "engine/TurretParticleEffect.hpp"
 #include "engine/render/RenderTypes.hpp"
 #include "engine/ui/LecternDialog.hpp"
@@ -262,6 +262,10 @@ public:
     [[nodiscard]] bool toolbarOverflowOpen() const
     {
         return view_.toolbarOverflowOpen();
+    }
+    [[nodiscard]] bool variationMenuOpen() const
+    {
+        return view_.variationMenuOpen();
     }
     [[nodiscard]] bool textFocused() const;
     void blurTextFields();

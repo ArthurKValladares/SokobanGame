@@ -2343,6 +2343,102 @@
       "skip": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
     },
     {
+      "name": "TileDecorationLeavesEdge01",
+      "ownership": "retained",
+      "source": "custom/models/tile_decorations/tile_leaves_edge_01.glb",
+      "skip": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationLeavesEdge02",
+      "ownership": "retained",
+      "source": "custom/models/tile_decorations/tile_leaves_edge_02.glb",
+      "skip": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationLeavesEdge03",
+      "ownership": "retained",
+      "source": "custom/models/tile_decorations/tile_leaves_edge_03.glb",
+      "skip": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationLeavesEdge04",
+      "ownership": "retained",
+      "source": "custom/models/tile_decorations/tile_leaves_edge_04.glb",
+      "skip": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationLeavesCorner01",
+      "ownership": "retained",
+      "source": "custom/models/tile_decorations/tile_leaves_corner_01.glb",
+      "skip": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationLeavesCorner02",
+      "ownership": "retained",
+      "source": "custom/models/tile_decorations/tile_leaves_corner_02.glb",
+      "skip": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationLeavesCorner03",
+      "ownership": "retained",
+      "source": "custom/models/tile_decorations/tile_leaves_corner_03.glb",
+      "skip": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationLeavesCorner04",
+      "ownership": "retained",
+      "source": "custom/models/tile_decorations/tile_leaves_corner_04.glb",
+      "skip": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationLeavesStrip01",
+      "ownership": "retained",
+      "source": "custom/models/tile_decorations/tile_leaves_strip_01.glb",
+      "skip": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationLeavesStrip02",
+      "ownership": "retained",
+      "source": "custom/models/tile_decorations/tile_leaves_strip_02.glb",
+      "skip": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationLeavesStrip03",
+      "ownership": "retained",
+      "source": "custom/models/tile_decorations/tile_leaves_strip_03.glb",
+      "skip": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationLeavesStrip04",
+      "ownership": "retained",
+      "source": "custom/models/tile_decorations/tile_leaves_strip_04.glb",
+      "skip": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationLeavesEnd01",
+      "ownership": "retained",
+      "source": "custom/models/tile_decorations/tile_leaves_end_01.glb",
+      "skip": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationLeavesEnd02",
+      "ownership": "retained",
+      "source": "custom/models/tile_decorations/tile_leaves_end_02.glb",
+      "skip": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationLeavesEnd03",
+      "ownership": "retained",
+      "source": "custom/models/tile_decorations/tile_leaves_end_03.glb",
+      "skip": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationLeavesEnd04",
+      "ownership": "retained",
+      "source": "custom/models/tile_decorations/tile_leaves_end_04.glb",
+      "skip": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
       "name": "TileDecorationFenceSlats01",
       "ownership": "retained",
       "source": "custom/models/fences/fence_slats_01.glb",

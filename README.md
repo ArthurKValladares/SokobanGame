@@ -63,7 +63,7 @@ pipeline, and a headless editor model exposed through ImGui developer tools.
 - Manifest-backed mesh decorations with free translation, Euler rotation, and
   non-uniform scale; they render without participating in gameplay or camera
   framing.
-- Tile Decorations palette with grass, pebbles and moss, four edge layouts, four
+- Tile Decorations palette with grass, pebbles, moss and fallen leaves, four edge layouts, four
   variations per layout, and quarter-turn rotation for tile-sized placement.
   The grass sways in the wind, and the moss gives a little.
 - A board grid that is part of the terrain: on painted ground the borders
@@ -1171,6 +1171,31 @@ flames, portals and gates take what the decorations leave of the eight and
 cast no shadows. Point-light shadow bias is measured in world units and is
 automatically increased at grazing surface angles to suppress shadow acne
 without erasing distant shadows.
+
+## Maker Decorations
+
+Choose **Make** on the title screen. Tiles and decorations with variations have
+a small dot at the bottom right of their palette entry. Click the dot to open
+the variation menu, then choose a mesh thumbnail or **Random**. Ground, stone
+walls and cliff walls offer Random mesh selection, keeping the brush's rotation.
+Random places the mesh shown in the preview, then chooses the next mesh after a
+successful placement.
+Beam emitters use color swatches. **Rotate** (`R` by default) changes direction;
+tiles whose only alternatives are rotations have no variation menu. Back closes
+the menu.
+
+Expand **Decorations** and choose **Grass**, **Pebbles**, **Moss**, **Fallen Leaves**,
+or **Fence**; the palette search finds them too. Their variation menus show
+one tile-edge icon for each of the four layouts, plus four mesh versions and
+**Random**. Changing layouts keeps the current rotation. Use **Rotate** to turn
+the brush before placement. Click a surface or drag across cells to paint.
+
+Fences attach to exposed stone or cliff wall faces. Their layout is one edge;
+their variation menu contains mesh choices only. Rotate the brush to choose its
+side. Neighboring sections join and share posts automatically. With a decoration
+brush selected, use **Erase** or hold the delete
+binding while painting to remove decorations. Each drag is one undo step.
+Decorations remain in saved drafts and Test Play without changing puzzle rules.
 
 ## Level Editor
 

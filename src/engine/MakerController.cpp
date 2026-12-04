@@ -1,6 +1,7 @@
 #include "engine/MakerController.hpp"
 
 #include "engine/CampaignSession.hpp"
+#include "engine/EditorTilePalette.hpp"
 #include "engine/Log.hpp"
 #include "engine/RenderFrameBuilder.hpp"
 #include "engine/Rules.hpp"
@@ -547,6 +548,7 @@ struct MakerController::WorkspaceFrame {
     bool projectionReady = false;
     bool modalOpen = false;
     bool toolbarOverflowOpen = false;
+    bool variationMenuOpen = false;
     bool boardAvailable = false;
     bool showingProblems = false;
     bool navigating = false;
@@ -628,6 +630,7 @@ void MakerController::close()
     if (draftDialog_) closeDraftDialog();
     if (colorDialog_) closeColorDialog();
     (void)view_.closeToolbarOverflow();
+    (void)view_.closeVariationMenu();
     clearBoardCursor();
     host_.blurTextInput();
     session_->endStroke();
@@ -653,7 +656,7 @@ bool MakerController::dialogOpen() const
 {
     return draftDialog_.has_value() || colorDialog_.has_value() || helpOpen_ ||
         cameraDialog_.has_value() || overworldMapOpen_ ||
-        view_.toolbarOverflowOpen();
+        view_.toolbarOverflowOpen() || view_.variationMenuOpen();
 }
 
 void MakerController::updateAutosave()
@@ -669,6 +672,7 @@ void MakerController::updateDetachedCamera(float dt)
 void MakerController::windowFocusLost()
 {
     panPosition_.reset();
+    (void)view_.closeVariationMenu();
     if (open_) {
         session_->endStroke();
         session_->cancelMove();
@@ -695,6 +699,9 @@ bool MakerController::handleBack()
             .command = MakerDraftDialogAction::Command::Cancel
         };
         return true;
+    } else if (open_ && own && view_.closeVariationMenu()) {
+        ui_.cancelPointerInteraction();
+        hover_.reset();
     } else if (host_.textInputFocused()) {
         host_.blurTextInput();
     } else if (playtest_ && own) {
@@ -736,6 +743,7 @@ void MakerController::releaseCameraMouse()
 void MakerController::prepareForQuitConfirmation()
 {
     detachedCamera_.releaseMouse(host_.window());
+    (void)view_.closeVariationMenu();
     if (draftDialog_) draftDialog_->inputAction = {};
     if (colorDialog_) {
         colorDialog_->tabNavigation = {};
@@ -772,6 +780,7 @@ UiRect MakerController::textCaret() const
 
 bool MakerController::handleTextPress(Vec2 position, bool extendSelection)
 {
+    if (view_.variationMenuOpen()) return false;
     if (colorDialog_)
         return colorPicker_.handleTextPress(ui_, position, extendSelection);
     return draftDialog_
@@ -782,7 +791,7 @@ bool MakerController::handleTextPress(Vec2 position, bool extendSelection)
 bool MakerController::searchShortcutAvailable() const
 {
     return (!draftDialog_ || isMakerDraftPicker(draftDialog_->mode)) &&
-        !colorDialog_;
+        !colorDialog_ && !view_.variationMenuOpen();
 }
 
 UiTextEdit* MakerController::searchTextEdit()
@@ -794,6 +803,7 @@ UiTextEdit* MakerController::searchTextEdit()
 
 bool MakerController::focusSearch()
 {
+    if (view_.closeVariationMenu()) ui_.cancelPointerInteraction();
     const bool draftPicker =
         draftDialog_ && isMakerDraftPicker(draftDialog_->mode);
     return draftPicker ? view_.focusDraftSearch() : view_.focusTileSearch();
@@ -947,11 +957,13 @@ RenderFrameData MakerController::buildEditFrame(
     const bool ordering =
         maker.tool() == MakerSession::Tool::ConnectSelectors && !moving &&
         mode == MakerSession::StrokeMode::Brush;
-    auto hoverCell = inspecting || view_.tileSearchFocused() || connecting ||
-            ordering || (!moving && makerAreaMode(maker.tool()))
+    auto hoverCell = inspecting || view_.tileSearchFocused() ||
+            view_.variationMenuOpen() || connecting || ordering ||
+            (!moving && makerAreaMode(maker.tool()))
         ? std::nullopt
         : hover_;
     if (hoverCell && !erasing && !moving && !maker.placingSelector() &&
+        !maker.placingTileDecoration() &&
         makerScreenContains(editor, *hoverCell) &&
         !editor.tilePlacementError(*hoverCell, editor.selectedTile()).empty()) {
         hoverCell.reset();
@@ -1039,6 +1051,10 @@ RenderFrameData MakerController::buildEditFrame(
             };
         }
     }
+    const auto decorationPreviews =
+        hoverCell && maker.placingTileDecoration() && !erasing && !moving
+        ? maker.decorationPlacementPreviews(*hoverCell)
+        : std::vector<Level::Decoration> {};
     RenderFrameData frame = RenderFrameBuilder::buildEditor(
         {
             .manifest = assetManifest_,
@@ -1047,7 +1063,8 @@ RenderFrameData MakerController::buildEditFrame(
             .ambientLife = true,
             .animations = environment.animations,
             .hoverCell = hoverCell,
-            .deleting = erasing,
+            .deleting = erasing &&
+                (!maker.placingTileDecoration() || selectingMoveSource),
             .selectingMoveSource = selectingMoveSource,
             .allowBoardExpansion = false,
             .worldAnimationTimeSeconds = environment.worldAnimationTimeSeconds,
@@ -1064,12 +1081,13 @@ RenderFrameData MakerController::buildEditFrame(
                 maker.tool() == MakerSession::Tool::Connect &&
                 maker.linkLayerIsolated(),
             .linkColorPreview = linkColorPreview,
-            .allowOverworldScreenExpansion =
-                maker.overworld() && maker.showNeighbors(),
+            .allowOverworldScreenExpansion = maker.overworld() &&
+                maker.showNeighbors() && !maker.placingTileDecoration(),
             .previewOverworldSelector =
                 !inspecting && maker.placingSelector() && !moving && !erasing,
             .pickOverworldPortals = maker.overworld(),
             .pickOverworldSelectors = maker.overworld(),
+            .decorationPreviews = decorationPreviews,
         },
         arena);
     if (cameraDialog_) {
@@ -2444,7 +2462,9 @@ void MakerController::activateBoardCursor(
             (void)maker.clickLevelSelectorConnection(cell);
             return;
         case MakerSession::Tool::Paint:
-            if (maker.overworld() && openOverworldItem(cell, true)) return;
+            if (maker.overworld() && !maker.placingTileDecoration() &&
+                openOverworldItem(cell, true))
+                return;
             break;
         case MakerSession::Tool::Erase:
             break;
@@ -2510,6 +2530,7 @@ void MakerController::drawOverworldMap(
 void MakerController::setPanel(MakerPanel panel, bool feedback)
 {
     if (panel_ == panel) return;
+    (void)view_.closeVariationMenu();
     session_->endStroke();
     session_->cancelMove();
     if (panel_ == MakerPanel::Properties) session_->clearTileInspection();
@@ -2681,7 +2702,9 @@ bool MakerController::beginWorkspaceFrame(WorkspaceFrame& frame)
     frame.modalOpen = draftDialog_ || colorDialog_ || helpOpen_ ||
         cameraDialog_ || overworldMapOpen_;
     frame.toolbarOverflowOpen = view_.toolbarOverflowOpen();
-    frame.boardAvailable = !frame.modalOpen && !frame.toolbarOverflowOpen;
+    frame.variationMenuOpen = view_.variationMenuOpen();
+    frame.boardAvailable = !frame.modalOpen && !frame.toolbarOverflowOpen &&
+        !frame.variationMenuOpen;
     frame.showingProblems = panel_ == MakerPanel::Problems;
     if (frame.showingProblems && !frame.modalOpen) refreshProblems();
     frame.navigating = updateViewportNavigation(
@@ -2689,7 +2712,8 @@ bool MakerController::beginWorkspaceFrame(WorkspaceFrame& frame)
         frame.scene,
         frame.wheelPosition,
         frame.boardAvailable);
-    frame.canPick = frame.projectionReady && !frame.navigating;
+    frame.canPick =
+        frame.projectionReady && !frame.navigating && frame.boardAvailable;
     if (frame.navigating) hover_.reset();
     frame.inspecting = panel_ == MakerPanel::Properties;
     return true;
@@ -3151,11 +3175,21 @@ void MakerController::resolvePlacementHint(WorkspaceFrame& frame)
         !makerScreenContains(editor, *hover_) &&
         !makerOverworldCellAt(maker, *hover_);
     frame.placementError = frame.showPlacementHint &&
-            !maker.placingSelector() && makerScreenContains(editor, *hover_)
+            !maker.placingSelector() && !maker.placingTileDecoration() &&
+            makerScreenContains(editor, *hover_)
         ? editor.tilePlacementError(*hover_, frame.brush)
         : std::string_view {};
+    if (frame.showPlacementHint && maker.placingTileDecoration() &&
+        maker.decorationPlacementPreviews(*hover_).empty()) {
+        frame.placementError =
+            editor.tileDecorationBrush().style == TileDecorations::Style::Fence
+            ? "Choose an exposed stone or cliff wall edge. Existing fence "
+              "sections are already filled."
+            : "Place tile decorations on a board surface.";
+    }
     if (frame.hoveredSelector && frame.painting && !frame.moving &&
-        !keys.pickModifier && !maker.strokeActive() &&
+        !maker.placingTileDecoration() && !keys.pickModifier &&
+        !maker.strokeActive() &&
         hoverStrokeMode == MakerSession::StrokeMode::Brush) {
         frame.selectorHint = std::string(selectorLabel(frame.hoveredSelector)) +
             "  \xc2\xb7  Click to attach a level";
@@ -3179,6 +3213,13 @@ std::string_view MakerController::placementHint(
     if (!frame.selectorHint.empty()) return frame.selectorHint;
     if (!frame.showPlacementHint) return frame.coveredLinkHint;
     if (!frame.placementError.empty()) return frame.placementError;
+    if (maker.placingTileDecoration()) {
+        return editor.tileDecorationBrush().style ==
+                TileDecorations::Style::Fence
+            ? "Drag to add fence sections. Rotate to choose the wall edge."
+            : "Drag to add tile decorations. Erase removes decorations from "
+              "the surface.";
+    }
     if (frame.newOverworldScreen)
         return "Paint here to create an overworld screen.";
     if (maker.placingSelector())
@@ -3261,6 +3302,13 @@ void MakerController::drawWorkspaceView(WorkspaceFrame& frame)
         .tileThumbnail =
             [this](TileType tile) { return host_.tileThumbnail(tile); },
     };
+    if (frame.variationMenuOpen) {
+        frame.viewInput.navigation.previous |=
+            navigationKeys_.up.pressed || navigationKeys_.left.pressed;
+        frame.viewInput.navigation.next |=
+            navigationKeys_.down.pressed || navigationKeys_.right.pressed;
+        frame.viewInput.navigation.activate |= navigationKeys_.activatePressed;
+    }
     frame.action = view_.draw(ui_, frame.layout, {
         .brush = frame.brush,
         .quarterTurns = editor.selectedTileQuarterTurns(),
@@ -3308,6 +3356,9 @@ void MakerController::drawWorkspaceView(WorkspaceFrame& frame)
         .boardCursorFocused = boardCursor_.has_value(),
         .boardCursorOutline = frame.cursorOutline,
         .boardCursorHint = frame.cursorCell ? boardCursorHint() : std::string_view {},
+        .tileDecoration = maker.placingTileDecoration()
+            ? std::optional { editor.tileDecorationBrush() } : std::nullopt,
+        .randomTileVariation = maker.randomTileVariation(),
     }, frame.viewInput);
 }
 
@@ -3444,6 +3495,45 @@ bool MakerController::applyCommand(WorkspaceFrame& frame)
     MakerSession& maker = *session_;
     const LevelEditor& editor = maker.editor();
     const auto& keys = frame.input.makerEditor;
+    const auto applyPaletteAction = [&] {
+        std::optional<uint32_t> rotation;
+        bool retainRandom = false;
+        if (frame.action.tile && !maker.placingTileDecoration()) {
+            const auto* previousGroup =
+                editorTilePalette::groupFor(editor.selectedTile());
+            if (previousGroup && !previousGroup->rotationOnly &&
+                previousGroup->contains(*frame.action.tile)) {
+                rotation = editor.selectedTileQuarterTurns();
+                retainRandom = maker.randomTileVariation();
+            }
+        }
+        if (frame.action.tile) maker.selectTile(*frame.action.tile);
+        if (rotation && !maker.placingTileDecoration()) {
+            const auto desired = *rotation % 4;
+            const auto current = editor.selectedTileQuarterTurns();
+            const auto steps = (desired + 4 - current) % 4;
+            for (uint32_t step = 0; step < steps; ++step)
+                maker.rotateTile();
+        }
+        if (frame.action.tileDecoration)
+            maker.selectTileDecoration(*frame.action.tileDecoration);
+        if (frame.action.randomTileVariation || retainRandom)
+            maker.setRandomTileVariation(
+                frame.action.randomTileVariation.value_or(retainRandom));
+        if ((frame.action.tile || frame.action.tileDecoration) &&
+            frame.connecting && maker.linkLayerIsolated())
+            viewport_.reset();
+    };
+    if (frame.variationMenuOpen || view_.variationMenuOpen()) {
+        maker.endStroke();
+        maker.cancelMove();
+        if (!frame.variationMenuOpen) host_.refreshTextInput();
+        hover_.reset();
+        areaDragAnchor_.reset();
+        applyPaletteAction();
+        if (keys.rotateTilePressed) maker.rotateTile();
+        return true;
+    }
     if (frame.navigating || view_.toolbarOverflowOpen() ||
         (frame.toolbarOverflowOpen &&
          frame.action.command == MakerCommand::None))
@@ -3452,7 +3542,8 @@ bool MakerController::applyCommand(WorkspaceFrame& frame)
     const MakerCommand command = frame.action.command == MakerCommand::None
         ? makerShortcutCommand(frame.input, maker)
         : frame.action.command;
-    if (command == MakerCommand::None && !frame.action.tile) {
+    if (command == MakerCommand::None && !frame.action.tile &&
+        !frame.action.tileDecoration && !frame.action.randomTileVariation) {
         if (keys.toggleLayerLockPressed) {
             maker.toggleLayerLock();
             viewport_.reset();
@@ -3665,6 +3756,31 @@ bool MakerController::applyCommand(WorkspaceFrame& frame)
     case MakerCommand::Rotate:
         if (!frame.inspecting) maker.rotateTile();
         break;
+    case MakerCommand::NextDecorationLayout:
+        if (maker.placingTileDecoration() &&
+            editor.tileDecorationBrush().style !=
+                TileDecorations::Style::Fence) {
+            auto brush = editor.tileDecorationBrush();
+            brush.layout = static_cast<TileDecorations::Layout>(
+                (static_cast<unsigned>(brush.layout) + 1) %
+                TileDecorations::layouts.size());
+            maker.selectTileDecoration(brush);
+        }
+        break;
+    case MakerCommand::NextDecorationVariant:
+        if (maker.placingTileDecoration()) {
+            auto brush = editor.tileDecorationBrush();
+            if (brush.randomVariation) {
+                brush.randomVariation = false;
+                brush.variant = 0;
+            } else if (brush.variant + 1 < TileDecorations::variantCount) {
+                ++brush.variant;
+            } else {
+                brush.randomVariation = true;
+            }
+            maker.selectTileDecoration(brush);
+        }
+        break;
     case MakerCommand::LayerDown:
     case MakerCommand::LayerUp:
         maker.stepLayer(command == MakerCommand::LayerDown ? -1 : 1);
@@ -3778,10 +3894,7 @@ bool MakerController::applyCommand(WorkspaceFrame& frame)
     case MakerCommand::ReturnToMaker:
         break;
     }
-    if (frame.action.tile) {
-        maker.selectTile(*frame.action.tile);
-        if (frame.connecting && maker.linkLayerIsolated()) viewport_.reset();
-    }
+    applyPaletteAction();
     if (!viewport_) {
         hover_.reset();
         return true;
@@ -3898,6 +4011,7 @@ void MakerController::handleBoardPointer(WorkspaceFrame& frame)
         return;
     }
     if (maker.overworld() && tool == MakerSession::Tool::Paint &&
+        !maker.placingTileDecoration() &&
         frame.strokeMode == MakerSession::StrokeMode::Brush &&
         !maker.strokeActive() && ui_.clicked(frame.scene)) {
         if (const auto cell = pickBoardCell(frame, *ui_.mousePressPosition());

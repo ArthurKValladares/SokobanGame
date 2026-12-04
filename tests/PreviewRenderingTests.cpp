@@ -1,6 +1,7 @@
 #include "ScopedTestDirectory.hpp"
 #include "GroundGpuFixture.hpp"
 #include "engine/AssetManifest.hpp"
+#include "engine/EditorTilePalette.hpp"
 #include "engine/FrameArena.hpp"
 #include "engine/GateEffect.hpp"
 #include "engine/GroundGeometry.hpp"
@@ -21,6 +22,7 @@
 #include "engine/render/VulkanRenderer.hpp"
 #include "engine/render/WaterGeometry.hpp"
 #include "engine/ui/FontAtlas.hpp"
+#include "engine/ui/MakerView.hpp"
 #include "engine/ui/SelectorPrompt.hpp"
 #include "engine/ui/Ui.hpp"
 
@@ -106,6 +108,8 @@ double difference(const ImageData& left, const ImageData& right,
     }
     return double(total) / (double(xEnd - xBegin) * double(yEnd - yBegin) * 3.0);
 }
+
+void saveRippleEvidence(const std::filesystem::path& path, const ImageData& image);
 
 ImageData verifyPreview(SDL_Window* window, const std::filesystem::path& root,
     FontAtlas& font, const AssetManifest& manifest, const std::filesystem::path& cache,
@@ -231,6 +235,215 @@ void verifyMakerThumbnail(SDL_Window* window, const std::filesystem::path& root,
         "Rounding changed the thumbnail interior");
     verify(vulkanDebug::validationErrorCount() == 0,
         "Vulkan validation reported a native thumbnail error");
+}
+
+void verifyMakerVariationMenus(SDL_Window* window, const std::filesystem::path& root,
+    FontAtlas& font, const AssetManifest& manifest, const std::filesystem::path& cache,
+    const std::optional<std::filesystem::path>& evidence = std::nullopt)
+{
+    if (evidence) std::filesystem::create_directories(*evidence);
+    const auto save = [&](std::string_view name, const ImageData& image) {
+        if (evidence) saveRippleEvidence(*evidence / name, image);
+    };
+    // Rendering the real Maker UI to the renderer's capture target also works
+    // when the Windows desktop cannot be captured by UI automation.
+    for (const Vec2 requested : { Vec2 { 1280, 900 }, Vec2 { 640, 360 } }) {
+        verify(SDL_SetWindowSize(window, static_cast<int>(requested.x),
+            static_cast<int>(requested.y)), SDL_GetError());
+        SDL_PumpEvents();
+        VulkanRenderer renderer(window, root, cache, manifest, font,
+            AntiAliasingMode::None, 100, { .vsync = false }, {}, false, true, true, false);
+        const auto extent = renderer.renderExtent();
+        const Vec2 viewport { static_cast<float>(extent.width), static_cast<float>(extent.height) };
+        verify(viewport == requested, "Maker variation capture has the wrong extent");
+        const auto layout = MakerView::layout(viewport);
+        UiContext ui(font);
+        MakerView view;
+        MakerSession maker;
+        const PresentationSettings settings;
+        auto sceneFrame = RenderFrameBuilder::buildEditor({
+            .manifest = manifest, .editor = maker.editor(), .settings = settings,
+            .allowBoardExpansion = false,
+        });
+        sceneFrame.skyCloudsEnabled = false;
+        renderer.waitForAssets(renderAssetRequirementsForFrame(sceneFrame));
+        MakerViewState state {
+            .brush = maker.editor().selectedTile(),
+            .layer = maker.editor().activeLayer(),
+            .layerCount = maker.editor().documentDepth(),
+            .draftName = "Variation preview",
+        };
+        const auto draw = [&](UiPointerInput pointer = {}, MakerViewInput input = {}) {
+            input.tileThumbnail = [&](TileType tile) { return renderer.makerTileThumbnail(tile); };
+            ui.beginFrame(viewport, pointer);
+            ui.setSceneViewport(layout.board);
+            const auto action = view.draw(ui, layout, state, input);
+            ui.endFrame();
+            renderer.beginDebugUiFrame();
+            renderer.drawFrame(renderer.prepareFrame(sceneFrame), ui.drawData(), true);
+            verify(!renderer.hasFatalFailure(), "Maker variation UI failed to render");
+            if (action.tile) {
+                state.brush = *action.tile;
+                state.tileDecoration.reset();
+            }
+            if (action.tileDecoration) state.tileDecoration = action.tileDecoration;
+            if (action.randomTileVariation) state.randomTileVariation = *action.randomTileVariation;
+            return action;
+        };
+        const auto capture = [&] {
+            for (int repeat = 0; repeat < 3; ++repeat) (void)draw();
+            return renderer.captureRenderedFrame();
+        };
+        const auto click = [&](Vec2 point) {
+            return draw({ .position = point, .pressedAt = point, .releasedAt = point });
+        };
+        const auto search = [&](std::string_view query) {
+            verify(view.focusTileSearch(), "Maker variation search could not take focus");
+            auto* edit = view.activeTextEdit();
+            verify(edit != nullptr, "Maker variation search has no text editor");
+            edit->setText(query);
+            (void)draw();
+            view.blurTileSearch();
+        };
+        const auto panelBounds = [&] {
+            const auto panel = std::ranges::find_if(ui.drawData().commands,
+                [](const UiDrawCommand& command) {
+                    return command.kind == UiDrawKind::Solid &&
+                        command.color == Vec4(0.025f, 0.032f, 0.031f, 1) &&
+                        command.cornerRadius == 14.0f;
+                });
+            verify(panel != ui.drawData().commands.end(), "Maker variation panel was not drawn");
+            return panel->rect;
+        };
+        (void)draw();
+        state.tileDecoration = TileDecorations::Brush {
+            .style = TileDecorations::Style::Grass, .quarterTurns = 1,
+        };
+        search("grass decorations");
+        const Vec2 dot = layout.palette.position + Vec2 { layout.palette.size.x - 31, 135 };
+        (void)click(dot);
+        verify(view.variationMenuOpen(), "Grass variation dot did not open its popup");
+        const ImageData grass = capture();
+        const auto panel = panelBounds();
+        verify(panel.position.x >= 0 && panel.position.y >= 0 &&
+                panel.position.x + panel.size.x <= viewport.x &&
+                panel.position.y + panel.size.y <= viewport.y,
+            "Maker variation popup extends past the viewport");
+        if (requested.x < 1000) {
+            save("compact-orientations.png", grass);
+            // Four layout choices and five mesh choices fit this viewport.
+            // Keyboard navigation can still reach Random without changing rotation.
+            for (int option = 0; option < 8; ++option)
+                (void)draw({}, { .navigation = { .next = true } });
+            const auto random = draw({}, { .navigation = { .activate = true } });
+            verify(random.tileDecoration && random.tileDecoration->randomVariation,
+                "Compact Maker popup could not select Random");
+            verify(random.tileDecoration->quarterTurns == 1,
+                "Choosing Random changed the decoration brush's manual rotation");
+            save("compact-random.png", capture());
+            continue;
+        }
+        save("grass-orientations.png", grass);
+        const Vec2 cornerChoice = panel.position + Vec2 { 87, 81 };
+        const auto corner = click(cornerChoice);
+        verify(corner.tileDecoration &&
+                corner.tileDecoration->layout == TileDecorations::Layout::Corner &&
+                corner.tileDecoration->quarterTurns == 1,
+            "Grass layout icon did not select the pictured corner while keeping rotation");
+        const ImageData selectedCorner = capture();
+        const auto x = static_cast<uint32_t>(cornerChoice.x);
+        const auto y = static_cast<uint32_t>(cornerChoice.y);
+        verify(difference(grass, selectedCorner, x - 18, y - 18, x + 18, y + 18) > 2.0,
+            "Selected decoration layout has no visible GPU feedback");
+        save("grass-corner-east.png", selectedCorner);
+        verify(view.closeVariationMenu(), "Grass variation popup could not close");
+
+        state.tileDecoration = TileDecorations::Brush {
+            .style = TileDecorations::Style::Fence, .quarterTurns = 3,
+        };
+        search("fence");
+        (void)click(dot);
+        verify(view.variationMenuOpen(), "Fence variation dot did not open its popup");
+        (void)capture();
+        const auto fencePanel = panelBounds();
+        verify(fencePanel.size.y < 150,
+            "Fence variation popup still contains redundant layout or rotation controls");
+        const auto randomFence = click(fencePanel.position + Vec2 { 228, 80 });
+        verify(randomFence.tileDecoration && randomFence.tileDecoration->randomVariation &&
+                randomFence.tileDecoration->quarterTurns == 3,
+            "Fence Random choice did not keep the manual rotation");
+        save("fence-mesh.png", capture());
+        verify(view.closeVariationMenu(), "Fence variation popup could not close");
+
+        state.tileDecoration.reset();
+        state.brush = TileType::BeamEmitterBlueWest;
+        search("beam orange");
+        (void)click(dot);
+        verify(view.variationMenuOpen(), "Beam variation dot did not open its popup");
+        const ImageData beams = capture();
+        const auto beamPanel = panelBounds();
+        verify(beamPanel.size.y < 150,
+            "Beam variation popup still contains redundant direction controls");
+        const auto channel = [&](Vec2 point, std::size_t color) {
+            const std::size_t index = (static_cast<std::size_t>(point.y) * beams.width +
+                static_cast<std::size_t>(point.x)) * 4 + color;
+            return std::to_integer<int>(beams.rgba[index]);
+        };
+        const Vec2 green = beamPanel.position + Vec2 { 29, 73 };
+        const Vec2 orange = beamPanel.position + Vec2 { 77, 73 };
+        const Vec2 blue = beamPanel.position + Vec2 { 173, 73 };
+        verify(channel(green, 1) > channel(green, 0) + 25 &&
+                channel(orange, 0) > channel(orange, 2) + 25 &&
+                channel(blue, 2) > channel(blue, 0) + 25,
+            "Beam color swatches are not visibly distinct in the GPU capture");
+        save("beam-colors.png", beams);
+        const auto orangeAction = click(beamPanel.position + Vec2 { 84, 80 });
+        verify(orangeAction.tile == TileType::BeamEmitterOrangeWest,
+            "Beam color selection did not retain the chosen direction");
+        verify(view.closeVariationMenu(), "Beam variation popup could not close");
+
+        state.brush = TileType::GroundRock04;
+        state.quarterTurns = 2;
+        search("ground");
+        (void)click(dot);
+        verify(view.variationMenuOpen(), "Ground variation dot did not open its popup");
+        const auto* ground = editorTilePalette::groupFor(TileType::Ground);
+        verify(ground != nullptr, "Ground variants are missing from the tile palette");
+        bool loaded = false;
+        for (int frame = 0; frame < 100 && !loaded; ++frame) {
+            loaded = std::ranges::all_of(ground->variants(), [&](TileType tile) {
+                return !renderer.makerTileThumbnail(tile).isNone();
+            });
+            (void)draw();
+            if (!loaded) SDL_Delay(5);
+        }
+        verify(loaded, "Ground variant thumbnails did not finish loading");
+        const ImageData groundImage = capture();
+        const auto groundPanel = panelBounds();
+        verify(std::ranges::count_if(ui.drawData().commands, [&](const UiDrawCommand& command) {
+            return command.kind == UiDrawKind::TextureImage &&
+                ui.contains(groundPanel, command.rect.position + command.rect.size * 0.5f);
+        }) >= 10, "Ground variation popup did not draw all ten staged thumbnails");
+        save("ground-variations.png", groundImage);
+        const auto randomGround = click(groundPanel.position + Vec2 { 137, 181 });
+        verify(randomGround.randomTileVariation == true &&
+                randomGround.tile == TileType::GroundRock04,
+            "Ground variation popup could not select the Random mesh brush");
+        save("ground-random.png", capture());
+        const auto fixedGround = click(groundPanel.position + Vec2 { 87, 81 });
+        verify(fixedGround.randomTileVariation == false &&
+                fixedGround.tile == TileType::GroundRock02,
+            "Choosing a fixed ground mesh did not disable Random");
+        verify(view.closeVariationMenu(), "Ground variation popup could not close");
+
+        state.brush = TileType::ConveyorLeft;
+        search("conveyor");
+        const auto conveyor = click(dot);
+        verify(!view.variationMenuOpen() && conveyor.tile == TileType::ConveyorLeft,
+            "A rotation-only tile still has a variation submenu");
+    }
+    verify(vulkanDebug::validationErrorCount() == 0,
+        "Vulkan validation reported a Maker variation popup error");
 }
 
 void verifyMakerOverworldProjection(VulkanRenderer& renderer,
@@ -3429,7 +3642,14 @@ int main(int argc, char** argv)
         ScopedTestDirectory temp("preview-rendering");
         if (argc > 1 && std::string_view(argv[1]) == "--maker-thumbnail") {
             verifyMakerThumbnail(window.get(), root, font, manifest, temp.path() / "cache.bin");
+            verifyMakerVariationMenus(window.get(), root, font, manifest, temp.path() / "variation-cache.bin");
             std::cout << "Maker thumbnail GPU regression passed\n";
+            return 0;
+        }
+        if (argc > 1 && std::string_view(argv[1]) == "--maker-variations") {
+            verifyMakerVariationMenus(window.get(), root, font, manifest, temp.path() / "variation-cache.bin",
+                argc > 2 ? std::optional<std::filesystem::path>(argv[2]) : std::nullopt);
+            std::cout << "Maker variation popup GPU regression passed\n";
             return 0;
         }
         if (argc > 1 && std::string_view(argv[1]) == "--thumbnail-studio") {

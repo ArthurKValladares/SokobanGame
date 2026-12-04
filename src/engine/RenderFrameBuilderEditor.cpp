@@ -1675,7 +1675,10 @@ private:
         }
 
         if (!input_.hoverDecoration && input_.hoverCell) {
-            const auto previews = input_.editor.decorationPlacementPreviews(*input_.hoverCell);
+            const auto automatic = input_.decorationPreviews
+                ? std::vector<Level::Decoration> {}
+                : input_.editor.decorationPlacementPreviews(*input_.hoverCell);
+            const auto previews = input_.decorationPreviews.value_or(automatic);
             if (std::ranges::all_of(previews, [this](const auto& preview) {
                     return input_.manifest.findModelIdByName(preview.model).has_value();
                 })) {

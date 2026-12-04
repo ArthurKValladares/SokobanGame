@@ -3213,6 +3213,7 @@ InputRouter::RoutingContext Application::inputRoutingContext() const
         .mouseCaptured = renderer_.wantsMouseCapture(),
         .nativeTextEditing = nativeTextFocused(),
         .makerDialogOpen = maker_.dialogOpen(),
+        .makerVariationMenuOpen = maker_.variationMenuOpen(),
         .makerBoardFocused = maker_.boardCursorFocused(),
     };
 #if SOKOBAN_ENABLE_DEBUG_UI

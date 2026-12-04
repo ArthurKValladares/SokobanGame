@@ -8,6 +8,7 @@
 #include "engine/ui/FontAtlas.hpp"
 #include "engine/ui/Ui.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <filesystem>
@@ -197,6 +198,17 @@ struct Fixture {
     }
 
     [[nodiscard]] UiRect scene() const { return *ui.drawData().sceneViewport; }
+
+    [[nodiscard]] std::optional<UiRect> variationPanel() const
+    {
+        for (const auto& command : ui.drawData().commands) {
+            if (command.kind == UiDrawKind::Solid &&
+                command.cornerRadius >= 10.0f &&
+                command.color == Vec4(0.025f, 0.032f, 0.031f, 1.0f))
+                return command.rect;
+        }
+        return std::nullopt;
+    }
 
     TemporaryDirectory directory;
     AssetManifest manifest;
@@ -479,6 +491,164 @@ void testTestPlayBorrowsTheHostAndReturns(const FontAtlas& font)
     CHECK(host.textBlurs > 0);
 }
 
+void testDecorationPalettePaintAndErase(const FontAtlas& font)
+{
+    TEST("decorationPalettePaintAndErase");
+    Fixture fixture(font);
+    auto& maker = fixture.maker;
+    auto& session = maker.session();
+    const auto palette = MakerView::layout(viewportSize).palette;
+    CHECK(maker.focusSearch());
+    CHECK(maker.activeTextEdit() != nullptr);
+    if (!maker.activeTextEdit()) return;
+    maker.activeTextEdit()->setText("fallen leaves");
+    fixture.frame({});
+    fixture.clickUi(palette.position + Vec2 { 60.0f, 132.0f });
+    CHECK(session.placingTileDecoration());
+    CHECK(
+        session.editor().tileDecorationBrush().style ==
+        TileDecorations::Style::Leaves);
+    maker.blurTextFields();
+
+    InputRouter::Frame rotate;
+    rotate.makerEditor.rotateTilePressed = true;
+    fixture.frame(rotate);
+    CHECK(session.editor().tileDecorationBrush().quarterTurns == 1);
+
+    fixture.clickUi(palette.position + Vec2 { palette.size.x - 31.0f, 135.0f });
+    CHECK(maker.dialogOpen());
+    const auto popup = fixture.variationPanel();
+    CHECK(popup.has_value());
+    if (!popup) return;
+    fixture.clickUi(popup->position + Vec2 { 87, 81 });
+    CHECK(
+        session.editor().tileDecorationBrush().layout ==
+        TileDecorations::Layout::Corner);
+    CHECK(session.editor().tileDecorationBrush().quarterTurns == 1);
+    fixture.clickUi(popup->position + Vec2 { 228, 148 });
+    CHECK(session.editor().tileDecorationBrush().randomVariation);
+    fixture.clickUi(popup->position + Vec2 { 132, 148 });
+    CHECK(!session.editor().tileDecorationBrush().randomVariation);
+    CHECK(session.editor().tileDecorationBrush().variant == 2);
+    CHECK(maker.handleBack());
+    CHECK(!maker.dialogOpen());
+    fixture.frame(rotate);
+    CHECK(session.editor().tileDecorationBrush().quarterTurns == 2);
+
+    constexpr GridPosition cell { 2, 2 };
+    const TileType before = tileAt(session, { cell.x, cell.y, 1 });
+    fixture.click(cell);
+    CHECK(session.editor().decorations().size() == 1);
+    CHECK(tileAt(session, { cell.x, cell.y, 1 }) == before);
+    InputRouter::Frame erase;
+    erase.makerEditor.cycleToolPressed = true;
+    fixture.frame(erase);
+    CHECK(session.tool() == MakerSession::Tool::Erase);
+    CHECK(session.placingTileDecoration());
+    fixture.click(cell);
+    CHECK(session.editor().decorations().empty());
+    CHECK(tileAt(session, { cell.x, cell.y, 1 }) == before);
+    CHECK(session.undo());
+    CHECK(session.editor().decorations().size() == 1);
+}
+
+void testTileVariationPopupOwnsBoardInput(const FontAtlas& font)
+{
+    TEST("tileVariationPopupOwnsBoardInput");
+    Fixture fixture(font);
+    auto& maker = fixture.maker;
+    auto& session = maker.session();
+    session.selectTile(TileType::Ground);
+    InputRouter::Frame rotate;
+    rotate.makerEditor.rotateTilePressed = true;
+    fixture.frame(rotate);
+    CHECK(session.editor().selectedTileQuarterTurns() == 1);
+    InputRouter::Frame focus;
+    focus.makerBoard.togglePressed = true;
+    fixture.frame(focus);
+    CHECK(maker.boardCursorFocused());
+    const auto layout = MakerView::layout(viewportSize);
+    const Vec2 dot = layout.palette.position +
+        Vec2 { layout.palette.size.x - 31.0f, 135.0f };
+    fixture.clickUi(dot);
+    CHECK(maker.dialogOpen());
+    CHECK(session.editor().selectedTile() == TileType::Ground);
+    const auto popup = fixture.variationPanel();
+    CHECK(popup.has_value());
+    if (!popup) return;
+    const auto revision = session.editRevision();
+    InputRouter::Frame activate;
+    activate.makerBoard.activatePressed = true;
+    fixture.frame(activate);
+    CHECK(session.editRevision() == revision);
+    fixture.frame(rotate);
+    CHECK(maker.dialogOpen());
+    CHECK(session.editor().selectedTileQuarterTurns() == 2);
+    fixture.clickUi(popup->position + Vec2 { 187, 81 });
+    CHECK(session.editor().selectedTile() == TileType::GroundRock04);
+    fixture.clickUi(popup->position + Vec2 { 137, 81 });
+    CHECK(session.editor().selectedTile() == TileType::GroundRock03);
+    CHECK(session.editor().selectedTileQuarterTurns() == 2);
+    fixture.clickUi(popup->position + Vec2 { 187, 81 });
+    CHECK(session.editor().selectedTile() == TileType::GroundRock04);
+    CHECK(session.editor().selectedTileQuarterTurns() == 2);
+    fixture.clickUi(popup->position + Vec2 { 137, 181 });
+    CHECK(session.randomTileVariation());
+    CHECK(session.editor().selectedTileQuarterTurns() == 2);
+    fixture.clickUi(popup->position + Vec2 { 187, 81 });
+    CHECK(!session.randomTileVariation());
+    CHECK(maker.handleBack());
+    CHECK(!maker.dialogOpen() && maker.boardCursorFocused());
+    CHECK(maker.handleBack());
+    CHECK(!maker.boardCursorFocused());
+
+    fixture.clickUi(dot);
+    CHECK(maker.dialogOpen());
+    // Dismissing on the board owns the entire gesture, including release.
+    fixture.clickUi(fixture.scene().position + fixture.scene().size * 0.9f);
+    CHECK(!maker.dialogOpen());
+    CHECK(session.editRevision() == revision);
+    fixture.click({ 8, 6 });
+    CHECK(tileAt(session, { 8, 6, 1 }) == TileType::GroundRock04);
+    CHECK(session.editor().tileRotationQuarterTurns({ 8, 6, 1 }) == 2);
+}
+
+void testDecorationGhostDoesNotPreviewTerrainDeletion(const FontAtlas& font)
+{
+    TEST("decorationGhostDoesNotPreviewTerrainDeletion");
+    Fixture fixture(font);
+    fixture.manifest = AssetManifest::loadFromFile(
+        fs::path(SOKOBAN_TEST_ASSET_DIR) / "manifest.json");
+    auto& maker = fixture.maker;
+    auto& session = maker.session();
+    session.selectTileDecoration({ .style = TileDecorations::Style::Leaves });
+    const Vec2 position = FakeHost::cellCenter(fixture.scene(), { 2, 2 });
+    fixture.frame({}, { .position = position });
+    FrameArena arena("decoration preview test frame", 32U * 1024U * 1024U);
+    const auto model = fixture.manifest.findModelIdByName(
+        TileDecorations::modelName(session.editor().tileDecorationBrush()));
+    CHECK(model.has_value());
+    if (!model) return;
+    const auto paintedFrame = maker.buildEditFrame({}, arena, {});
+    CHECK(std::ranges::count_if(paintedFrame.tiles, [&](const auto& tile) {
+              return tile.isEditorPreview && tile.model == *model;
+          }) == 1);
+
+    InputRouter::Frame deleting;
+    deleting.makerEditor.deleting = true;
+    fixture.frame(deleting, { .position = position });
+    const auto shortcutEraseFrame = maker.buildEditFrame(deleting, arena, {});
+    CHECK(std::ranges::none_of(shortcutEraseFrame.tiles, [](const auto& tile) {
+        return tile.isEditorPreview;
+    }));
+    session.setTool(MakerSession::Tool::Erase);
+    fixture.frame({}, { .position = position });
+    const auto eraseFrame = maker.buildEditFrame({}, arena, {});
+    CHECK(std::ranges::none_of(eraseFrame.tiles, [](const auto& tile) {
+        return tile.isEditorPreview;
+    }));
+}
+
 void testEditFrameShowsTheBoardBeingEdited(const FontAtlas& font)
 {
     TEST("editFrameShowsTheBoardBeingEdited");
@@ -686,6 +856,9 @@ int main()
     testBoardCursorMovesAndUsesTheTool(font);
     testTestPlayBorrowsTheHostAndReturns(font);
     testEditFrameShowsTheBoardBeingEdited(font);
+    testDecorationPalettePaintAndErase(font);
+    testTileVariationPopupOwnsBoardInput(font);
+    testDecorationGhostDoesNotPreviewTerrainDeletion(font);
     testViewportPanLimit();
     testPanningAndZoomingKeepTheBoardOnScreen(font);
     std::cout << "MakerControllerTests: " << checks - failures << " of "

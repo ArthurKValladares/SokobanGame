@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only audit of the Blender tile-decoration catalog and its 48 GLBs.
+"""Read-only audit of the Blender tile-decoration catalog and its 64 GLBs.
 
 Checks the catalog, the layouts' footprints and border contact, the meshes
 and their embedded palettes, and the _WIND weights the game's wind reads.
@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CATALOG = ROOT / "assets/custom/source/tile_decorations/catalog.json"
 DEFAULT_MODELS = ROOT / "assets/custom/models/tile_decorations"
 CONFIGURATIONS = {"edge": 1, "corner": 3, "strip": 5, "end": 11}
-STYLES = ("pebbles", "grass", "moss")
+STYLES = ("pebbles", "grass", "moss", "leaves")
 COMPONENTS = {5120: ("b", 1), 5121: ("B", 1), 5122: ("h", 2),
               5123: ("H", 2), 5125: ("I", 4), 5126: ("f", 4)}
 WIDTHS = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4,
@@ -255,10 +255,12 @@ def audit_model(path, entry):
                 _, rows = glb.accessor(accessor)
                 require(len(rows) == len(positions), f"{key} vertex count mismatch")
             # _WIND is what the game's wind moves a vertex by: 0 holds still
-            # and 1 sways the most. Stones carry none; grass and moss must,
-            # with every vertex that is in the ground holding still.
-            if entry["style"] == "pebbles":
-                require("_WIND" not in attributes, "Stones do not sway: unexpected _WIND weights")
+            # and 1 sways the most. Stones and fallen leaves carry none;
+            # grass and moss must carry weights, with every vertex that is
+            # in the ground holding still.
+            if entry["style"] in ("pebbles", "leaves"):
+                require("_WIND" not in attributes,
+                        "Resting decorations do not sway: unexpected _WIND weights")
             else:
                 require("_WIND" in attributes, "Missing _WIND weights")
                 wind_item, weights = glb.accessor(attributes["_WIND"])
@@ -317,6 +319,8 @@ def audit_model(path, entry):
             f"Decoration height exceeds intended surface range: {lower[2]}..{upper[2]}")
     if entry["style"] == "moss":
         require(upper[2] <= 0.05+TOLERANCE, "Moss must remain a low cushion against the tile")
+    if entry["style"] == "leaves":
+        require(upper[2] <= 0.025+TOLERANCE, "Fallen leaves must lie close to the tile surface")
     bounds = entry.get("bounds")
     if isinstance(bounds, dict):
         expected_min = bounds.get("min", bounds.get("minimum"))
@@ -351,8 +355,9 @@ def audit_model(path, entry):
 def audit(catalog_path, models_path):
     catalog = json.loads(catalog_path.read_text(encoding="utf-8-sig"))
     entries = catalog.get("assets") if isinstance(catalog, dict) else catalog
-    require(isinstance(entries, list) and len(entries) == 48, "Expected exactly 48 catalog assets")
     expected = {(style, config, variant) for style in STYLES for config in CONFIGURATIONS for variant in range(1, 5)}
+    require(isinstance(entries, list) and len(entries) == len(expected),
+            f"Expected exactly {len(expected)} catalog assets")
     seen, paths, identifiers, reports, errors, warnings = set(), set(), set(), [], [], []
     for entry in entries:
         label = entry.get("id", "<unnamed>") if isinstance(entry, dict) else "<invalid>"

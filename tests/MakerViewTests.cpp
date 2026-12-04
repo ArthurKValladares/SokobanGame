@@ -5,6 +5,7 @@
 #include "engine/ui/FontAtlas.hpp"
 #include "engine/ui/UiDialog.hpp"
 #include "engine/ui/MakerHelp.hpp"
+#include "engine/ui/MakerPaletteVariants.hpp"
 #include "engine/ui/MakerTileGuide.hpp"
 #include "engine/ui/MakerView.hpp"
 #include "engine/ui/UiColorValues.hpp"
@@ -487,6 +488,293 @@ void testPaletteSearchFiltersWithinGroups(const FontAtlas& font)
     CHECK(visibleTileSwatches(ui, layout) == unfiltered);
 }
 
+void testDecorationPalette(const FontAtlas& font)
+{
+    TEST("makerDecorationPaletteSearchAndBrushControls");
+    constexpr Vec2 viewport { 1280.0f, 900.0f };
+    const MakerLayout layout = MakerView::layout(viewport);
+    UiContext ui(font);
+    MakerView view;
+    MakerViewState state;
+    const auto draw = [&](UiPointerInput pointer = {}, MakerViewInput input = {}) {
+        ui.beginFrame(viewport, pointer);
+        const auto action = view.draw(ui, layout, state, input);
+        ui.endFrame();
+        return action;
+    };
+    const auto click = [&](Vec2 point, MakerViewInput input = {}) {
+        return draw({ .position = point, .pressedAt = point, .releasedAt = point }, input);
+    };
+    const auto search = [&](std::string_view query) {
+        CHECK(view.focusTileSearch());
+        auto* edit = view.activeTextEdit();
+        CHECK(edit != nullptr);
+        if (edit) edit->setText(query);
+        (void)draw();
+        view.blurTileSearch();
+    };
+    (void)draw();
+    const std::array queries { "pebbles", "grass decorations", "moss", "fallen leaves", "railing" };
+    for (std::size_t i = 0; i < queries.size(); ++i) {
+        search(queries[i]);
+        const Vec2 row = layout.palette.position + Vec2 { 60.0f, 132.0f };
+        const auto selected = click(row);
+        CHECK(!selected.tile && selected.command == MakerCommand::None);
+        CHECK(selected.tileDecoration.has_value());
+        if (selected.tileDecoration) {
+            CHECK(selected.tileDecoration->style == TileDecorations::styles[i]);
+            CHECK(selected.tileDecoration->variant == 0);
+            CHECK(selected.tileDecoration->quarterTurns == 0);
+        }
+        CHECK(!click(row, { .interactive = false }).tileDecoration);
+    }
+
+    state.tileDecoration = TileDecorations::Brush {
+        TileDecorations::Style::Grass, TileDecorations::Layout::Corner, 3, 2, true,
+    };
+    search("fallen leaves");
+    const auto leaves = click(layout.palette.position + Vec2 { 60.0f, 132.0f });
+    CHECK(leaves.tileDecoration.has_value());
+    if (leaves.tileDecoration) {
+        auto expected = *state.tileDecoration;
+        expected.style = TileDecorations::Style::Leaves;
+        CHECK(*leaves.tileDecoration == expected);
+    }
+
+    search("fence");
+    const auto fence = click(layout.palette.position + Vec2 { 60.0f, 132.0f });
+    CHECK(fence.tileDecoration.has_value());
+    if (fence.tileDecoration) {
+        CHECK(fence.tileDecoration->style == TileDecorations::Style::Fence);
+        CHECK(fence.tileDecoration->layout == TileDecorations::Layout::Edge);
+        CHECK(fence.tileDecoration->quarterTurns == 2);
+        CHECK(fence.tileDecoration->variant == 3 && fence.tileDecoration->randomVariation);
+        state.tileDecoration = fence.tileDecoration;
+    }
+
+    state.tileDecoration.reset();
+    search("decorations");
+    const auto first = click(layout.palette.position + Vec2 { 60.0f, 132.0f });
+    CHECK(first.tileDecoration.has_value());
+    if (first.tileDecoration) CHECK(first.tileDecoration->style == TileDecorations::Style::Pebbles);
+    CHECK(draw({}, { .navigation = { .next = true } }).command == MakerCommand::None);
+    CHECK(draw({}, { .navigation = { .next = true } }).command == MakerCommand::None);
+    const auto keyboard = draw({}, { .navigation = { .activate = true } });
+    CHECK(keyboard.tileDecoration.has_value());
+    if (keyboard.tileDecoration) CHECK(keyboard.tileDecoration->style == TileDecorations::Style::Grass);
+
+    state.tileDecoration = TileDecorations::Brush {};
+    for (Vec2 size : { Vec2 { 640, 480 }, Vec2 { 1280, 720 } }) {
+        ui.beginFrame(size, UiPointerInput {});
+        const MakerLayout compact = MakerView::layout(size);
+        (void)view.draw(ui, compact, state);
+        ui.endFrame();
+        CHECK(std::ranges::all_of(ui.drawData().commands, [&](const UiDrawCommand& command) {
+            return leavesBoardClear(command, compact);
+        }));
+    }
+}
+
+void testPaletteVariationMenus(const FontAtlas& font)
+{
+    TEST("makerVariationDotsChooseLayoutsMeshesAndColors");
+    constexpr Vec2 viewport { 1280, 900 };
+    const auto layout = MakerView::layout(viewport);
+    UiContext ui(font);
+    MakerView view;
+    MakerViewState state;
+    const auto draw = [&](UiPointerInput pointer = {}, MakerViewInput input = {}) {
+        ui.beginFrame(viewport, pointer);
+        const auto action = view.draw(ui, layout, state, input);
+        ui.endFrame();
+        return action;
+    };
+    const auto click = [&](Vec2 point) {
+        return draw({ .position = point, .pressedAt = point, .releasedAt = point });
+    };
+    const auto search = [&](std::string_view query) {
+        CHECK(view.focusTileSearch());
+        view.activeTextEdit()->setText(query);
+        (void)draw();
+        view.blurTileSearch();
+    };
+    const Vec2 dot = layout.palette.position + Vec2 { layout.palette.size.x - 31, 135 };
+    // This viewport leaves sufficient room for the anchored popup beside the palette.
+    const Vec2 popup { dot.x + 19, dot.y - 21 };
+    (void)draw();
+    search("fallen leaves");
+    const auto opened = click(dot);
+    CHECK(view.variationMenuOpen());
+    CHECK(opened.tileDecoration && opened.tileDecoration->style == TileDecorations::Style::Leaves);
+    state.tileDecoration = opened.tileDecoration;
+    state.tileDecoration->quarterTurns = 1;
+    const auto corner = click(popup + Vec2 { 87, 81 });
+    CHECK(corner.tileDecoration.has_value());
+    if (corner.tileDecoration) {
+        CHECK(corner.tileDecoration->layout == TileDecorations::Layout::Corner);
+        CHECK(corner.tileDecoration->quarterTurns == 1);
+        state.tileDecoration = corner.tileDecoration;
+    }
+    CHECK(view.variationMenuOpen());
+    const auto random = click(popup + Vec2 { 228, 148 });
+    CHECK(random.tileDecoration && random.tileDecoration->randomVariation);
+    if (random.tileDecoration) state.tileDecoration = random.tileDecoration;
+    const auto third = click(popup + Vec2 { 132, 148 });
+    CHECK(third.tileDecoration && third.tileDecoration->variant == 2 && !third.tileDecoration->randomVariation);
+    // Closing consumes the outside click instead of activating another palette row.
+    const auto outside = click(layout.board.position + layout.board.size * 0.8f);
+    CHECK(!view.variationMenuOpen());
+    CHECK(!outside.tile && !outside.tileDecoration && outside.command == MakerCommand::None);
+
+    state.tileDecoration.reset();
+    state.brush = TileType::GroundRock04;
+    state.quarterTurns = 2;
+    search("ground");
+    CHECK(click(dot).tile == TileType::GroundRock04);
+    CHECK(view.variationMenuOpen());
+    const auto ground = click(popup + Vec2 { 87, 81 });
+    CHECK(ground.tile == TileType::GroundRock02);
+    CHECK(ground.randomTileVariation == false);
+    if (ground.tile) state.brush = *ground.tile;
+    const auto randomGround = click(popup + Vec2 { 137, 181 });
+    CHECK(randomGround.tile == TileType::GroundRock02);
+    CHECK(randomGround.randomTileVariation == true);
+    state.randomTileVariation = true;
+    const auto fixedGround = click(popup + Vec2 { 187, 81 });
+    CHECK(fixedGround.tile == TileType::GroundRock04);
+    CHECK(fixedGround.randomTileVariation == false);
+    CHECK(view.closeVariationMenu());
+    CHECK(!view.closeVariationMenu());
+
+    state.brush = TileType::BeamEmitterBlueWest;
+    state.randomTileVariation = false;
+    search("beam orange");
+    CHECK(click(dot).tile == TileType::BeamEmitterBlueWest);
+    const auto orange = click(popup + Vec2 { 84, 80 });
+    CHECK(orange.tile == TileType::BeamEmitterOrangeWest);
+    if (orange.tile) state.brush = *orange.tile;
+    // Beam menus contain colors only; directions remain the Rotate action.
+    const auto belowColors = click(popup + Vec2 { 37, 149 });
+    CHECK(!belowColors.tile && !view.variationMenuOpen());
+    CHECK(!view.closeVariationMenu());
+
+    state.tileDecoration = TileDecorations::Brush { .style = TileDecorations::Style::Fence,
+        .quarterTurns = 3 };
+    search("fence");
+    (void)click(dot);
+    CHECK(view.variationMenuOpen());
+    const auto randomFence = click(popup + Vec2 { 228, 80 });
+    CHECK(randomFence.tileDecoration && randomFence.tileDecoration->randomVariation);
+    CHECK(randomFence.tileDecoration && randomFence.tileDecoration->quarterTurns == 3);
+    CHECK(view.closeVariationMenu());
+}
+
+void testCompactVariationMenuScrolling(const FontAtlas& font)
+{
+    TEST("makerCompactVariationMenuFitsAllLayoutAndMeshChoices");
+    constexpr Vec2 viewport { 640, 360 };
+    const auto layout = MakerView::layout(viewport);
+    UiContext ui(font);
+    MakerView view;
+    MakerViewState state { .tileDecoration = TileDecorations::Brush {} };
+    const auto draw = [&](UiPointerInput pointer = {}, MakerViewInput input = {}) {
+        ui.beginFrame(viewport, pointer);
+        const auto action = view.draw(ui, layout, state, input);
+        ui.endFrame();
+        return action;
+    };
+    (void)draw();
+    CHECK(view.focusTileSearch());
+    view.activeTextEdit()->setText("grass decorations");
+    (void)draw();
+    view.blurTileSearch();
+    const Vec2 dot = layout.palette.position + Vec2 { layout.palette.size.x - 31, 135 };
+    (void)draw({ .position = dot, .pressedAt = dot, .releasedAt = dot });
+    CHECK(view.variationMenuOpen());
+    // Four layouts and five mesh choices all fit without repeated rotations.
+    for (int index = 0; index < 8; ++index)
+        (void)draw({}, { .navigation = { .next = true } });
+    const auto random = draw({}, { .navigation = { .activate = true } });
+    CHECK(random.tileDecoration && random.tileDecoration->randomVariation);
+    CHECK(std::ranges::all_of(ui.drawData().commands, [&](const UiDrawCommand& command) {
+        if (!command.clip) return true;
+        return command.clip->position.y >= 0 && command.clip->position.y + command.clip->size.y <= viewport.y;
+    }));
+    CHECK(view.closeVariationMenu());
+}
+
+void testRotationOnlyTileHasNoSubmenu(const FontAtlas& font)
+{
+    TEST("makerRotationOnlyTilesDoNotOpenVariationMenus");
+    constexpr Vec2 viewport { 1280, 900 };
+    const auto layout = MakerView::layout(viewport);
+    UiContext ui(font);
+    MakerView view;
+    MakerViewState state { .brush = TileType::ConveyorRight };
+    const auto textureFor = [](TileType tile) {
+        return RenderTexture { static_cast<uint32_t>(tile) + 1 };
+    };
+    const auto draw = [&](UiPointerInput pointer = {}) {
+        ui.beginFrame(viewport, pointer);
+        const auto action = view.draw(ui, layout, state,
+            { .tileThumbnail = textureFor });
+        ui.endFrame();
+        return action;
+    };
+    (void)draw();
+    CHECK(view.focusTileSearch());
+    view.activeTextEdit()->setText("conveyor");
+    (void)draw();
+    view.blurTileSearch();
+    const auto picture = std::ranges::find_if(ui.drawData().commands,
+        [&](const UiDrawCommand& command) {
+            return command.kind == UiDrawKind::TextureImage &&
+                command.texture == textureFor(TileType::ConveyorRight) &&
+                command.rect.size == Vec2 { 28, 28 } && command.clip &&
+                ui.contains(*command.clip, command.rect.position + command.rect.size * 0.5f);
+        });
+    CHECK(picture != ui.drawData().commands.end());
+    if (picture == ui.drawData().commands.end()) return;
+    const Vec2 formerDot { layout.palette.position.x + layout.palette.size.x - 31,
+        picture->rect.position.y + 17 };
+    const auto selected = draw({ .position = formerDot, .pressedAt = formerDot,
+        .releasedAt = formerDot });
+    CHECK(selected.tile == TileType::ConveyorRight);
+    CHECK(!view.variationMenuOpen());
+}
+
+void testPaletteVariantCatalog()
+{
+    TEST("makerPaletteFamiliesRetainExactTileVariants");
+    using namespace makerPaletteVariants;
+    for (const auto& group : editorTilePalette::groups) {
+        const auto family = tileFamily(group.tiles[0]);
+        for (const auto tile : group.variants()) {
+            CHECK(tileFamily(tile) == family);
+            const auto variants = tileVariants(family);
+            CHECK(std::ranges::find(variants, tile) != variants.end());
+            CHECK(hasTileVariants(tile) ==
+                (tileTypeIsBeamEmitter(tile) || !group.rotationOnly));
+        }
+    }
+    CHECK(supportsRandomTileVariation(TileType::Ground));
+    CHECK(supportsRandomTileVariation(TileType::WallStone03));
+    CHECK(supportsRandomTileVariation(TileType::CliffWall02));
+    CHECK(!supportsRandomTileVariation(TileType::RotatorClockwise));
+    CHECK(!supportsRandomTileVariation(TileType::WardrobeKnight));
+    CHECK(!supportsRandomTileVariation(TileType::BeamEmitterGreenNorth));
+    CHECK(tileFamily(TileType::WardrobeKnight) == TileType::WardrobeRogue);
+    CHECK(tileVariants(TileType::WardrobeRogue).size() == 9);
+    const auto beams = tileVariants(TileType::BeamEmitterGreenNorth);
+    CHECK(beams.size() == 20);
+    for (const auto color : beamColors) {
+        for (uint32_t turns = 0; turns < 4; ++turns)
+            CHECK(std::ranges::count(beams, beamEmitterTile(color, turns)) == 1);
+    }
+    for (const auto swatch : beamSwatches(TileType::BeamEmitterPinkEast))
+        CHECK(beamEmitterOrientationQuarterTurns(swatch) == 1);
+}
+
 void testPaletteGroupCollapse(const FontAtlas& font)
 {
     TEST("makerPaletteGroupCollapseSeparatesNormalAndSearchState");
@@ -605,7 +893,7 @@ void testPaletteSelectsDistinctObjectsAndRotators(const FontAtlas& font)
     const std::array crystals { TileType::Crystal, TileType::SkippingCrystal };
     const std::array rotators { TileType::RotatorClockwise, TileType::RotatorCounterClockwise };
     searchAndSelect("objects crystal", crystals);
-    searchAndSelect("mechanisms rotator", rotators);
+    searchAndSelect("mechanisms rotator", std::span(rotators).first(1));
     searchAndSelect("counter-clockwise", std::span(rotators).last(1));
 }
 
@@ -1291,7 +1579,7 @@ void testOverworldMakerControls(const FontAtlas& font)
     CHECK(search("wardrobe paladin").tile == TileType::WardrobeRogue);
     CHECK(makerTileGuide::name(TileType::WardrobeCrystalDruid, true) == "Wardrobe Druid");
     CHECK(search("wardrobe druid").tile == TileType::WardrobeCrystalDruid);
-    CHECK(!search("wardrobe lorekeeper").tile);
+    CHECK(search("wardrobe lorekeeper").tile == TileType::WardrobeLorekeeper);
     CHECK(search("lectern message").tile == TileType::LecternNorth);
     const auto selector = search("level selector");
     CHECK(selector.command == MakerCommand::PaintSelector && !selector.tile);
@@ -1632,6 +1920,11 @@ int main()
     testHelpDialog(font);
     testCameraDialog(font);
     testPaletteSearchFiltersWithinGroups(font);
+    testDecorationPalette(font);
+    testPaletteVariationMenus(font);
+    testCompactVariationMenuScrolling(font);
+    testPaletteVariantCatalog();
+    testRotationOnlyTileHasNoSubmenu(font);
     testPaletteGroupCollapse(font);
     testPaletteSelectsDistinctObjectsAndRotators(font);
     testPaletteThumbnailsAndBoardGuide(font);

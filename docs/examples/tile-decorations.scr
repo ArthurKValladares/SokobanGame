@@ -48,16 +48,32 @@
 @decoration {"model":"TileDecorationMossEnd02","position":[21.5,7.5,1],"rotation":[0,0,0],"scale":[1,1,1]}
 @decoration {"model":"TileDecorationMossEnd03","position":[23.5,7.5,1],"rotation":[0,0,0],"scale":[1,1,1]}
 @decoration {"model":"TileDecorationMossEnd04","position":[25.5,7.5,1],"rotation":[0,0,0],"scale":[1,1,1]}
+@decoration {"model":"TileDecorationLeavesEdge01","position":[28.5,1.5,1],"rotation":[0,0,0],"scale":[1,1,1]}
+@decoration {"model":"TileDecorationLeavesEdge02","position":[30.5,1.5,1],"rotation":[0,0,0],"scale":[1,1,1]}
+@decoration {"model":"TileDecorationLeavesEdge03","position":[32.5,1.5,1],"rotation":[0,0,0],"scale":[1,1,1]}
+@decoration {"model":"TileDecorationLeavesEdge04","position":[34.5,1.5,1],"rotation":[0,0,0],"scale":[1,1,1]}
+@decoration {"model":"TileDecorationLeavesCorner01","position":[28.5,3.5,1],"rotation":[0,0,0],"scale":[1,1,1]}
+@decoration {"model":"TileDecorationLeavesCorner02","position":[30.5,3.5,1],"rotation":[0,0,0],"scale":[1,1,1]}
+@decoration {"model":"TileDecorationLeavesCorner03","position":[32.5,3.5,1],"rotation":[0,0,0],"scale":[1,1,1]}
+@decoration {"model":"TileDecorationLeavesCorner04","position":[34.5,3.5,1],"rotation":[0,0,0],"scale":[1,1,1]}
+@decoration {"model":"TileDecorationLeavesStrip01","position":[28.5,5.5,1],"rotation":[0,0,0],"scale":[1,1,1]}
+@decoration {"model":"TileDecorationLeavesStrip02","position":[30.5,5.5,1],"rotation":[0,0,0],"scale":[1,1,1]}
+@decoration {"model":"TileDecorationLeavesStrip03","position":[32.5,5.5,1],"rotation":[0,0,0],"scale":[1,1,1]}
+@decoration {"model":"TileDecorationLeavesStrip04","position":[34.5,5.5,1],"rotation":[0,0,0],"scale":[1,1,1]}
+@decoration {"model":"TileDecorationLeavesEnd01","position":[28.5,7.5,1],"rotation":[0,0,0],"scale":[1,1,1]}
+@decoration {"model":"TileDecorationLeavesEnd02","position":[30.5,7.5,1],"rotation":[0,0,0],"scale":[1,1,1]}
+@decoration {"model":"TileDecorationLeavesEnd03","position":[32.5,7.5,1],"rotation":[0,0,0],"scale":[1,1,1]}
+@decoration {"model":"TileDecorationLeavesEnd04","position":[34.5,7.5,1],"rotation":[0,0,0],"scale":[1,1,1]}
 
 @layer 0
                            
- . . . .  . . . .  . . . . 
+ . . . .  . . . .  . . . .  . . . .
                            
- . . . .  . . . .  . . . . 
+ . . . .  . . . .  . . . .  . . . .
                            
- . . . .  . . . .  . . . . 
+ . . . .  . . . .  . . . .  . . . .
                            
- . . . .  . . . .  . . . . 
+ . . . .  . . . .  . . . .  . . . .
                            
        ....                
                            

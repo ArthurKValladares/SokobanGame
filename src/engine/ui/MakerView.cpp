@@ -3,6 +3,7 @@
 #include "engine/EditorTilePalette.hpp"
 #include "engine/ui/LecternDialog.hpp"
 #include "engine/ui/MakerHelp.hpp"
+#include "engine/ui/MakerPaletteVariants.hpp"
 #include "engine/ui/MakerTileGuide.hpp"
 #include "engine/ui/UiColorValues.hpp"
 #include "engine/ui/UiControls.hpp"
@@ -83,10 +84,14 @@ constexpr std::array overworldTiles {
     TileType::WardrobeCrystalDruid,
 };
 constexpr std::array objects {
-    TileType::RoundRock,            TileType::Crystal,
-    TileType::SkippingCrystal,      TileType::Ice,
-    TileType::PlainMirrorNorthWest, TileType::MagicMirrorNorthWest,
-    TileType::RobotNorth,           TileType::Enemy,
+    TileType::RoundRock,
+    TileType::Crystal,
+    TileType::SkippingCrystal,
+    TileType::Ice,
+    TileType::PlainMirrorNorthWest,
+    TileType::MagicMirrorNorthWest,
+    TileType::RobotNorth,
+    TileType::Enemy,
 };
 constexpr std::array mechanisms {
     TileType::PressurePlate,
@@ -126,17 +131,21 @@ constexpr std::array groups {
     TileGroup { "Objects", objects },
     TileGroup { "Mechanisms", mechanisms },
     TileGroup { "Rails", rail },
+    TileGroup { "Decorations", {} },
 };
 constexpr std::size_t charactersSection = 2;
 constexpr std::size_t overworldSection = 3;
+constexpr std::size_t decorationsSection = 7;
 constexpr std::size_t paletteTileCount = basics.size() + terrain.size() +
     characters.size() + objects.size() + mechanisms.size() + rail.size() +
-    overworldTiles.size() + 1;
+    overworldTiles.size() + 1 + TileDecorations::styles.size();
 constexpr UiControlId firstTileId = 100;
 constexpr UiControlId firstPaletteSectionId = firstTileId - groups.size();
 constexpr std::size_t paletteRowCapacity = paletteTileCount + groups.size();
 constexpr UiControlId selectorTileId = firstTileId + tileTypeCount;
+constexpr UiControlId firstDecorationId = selectorTileId + 1;
 constexpr UiControlId firstLinkGroupId = 100;
+constexpr UiControlId firstVariationDotId = 10000;
 
 UiControlId commandId(MakerCommand command)
 {
@@ -150,9 +159,8 @@ UiControlId tileId(TileType tile)
 
 bool selectedTile(TileType tile, TileType brush)
 {
-    const auto* group = editorTilePalette::groupFor(tile);
-    return tile == brush ||
-        (group && group->rotationOnly && group->contains(brush));
+    return makerPaletteVariants::tileFamily(tile) ==
+        makerPaletteVariants::tileFamily(brush);
 }
 
 struct ToolbarControl {
@@ -686,6 +694,7 @@ struct PaletteRow {
     std::size_t section;
     std::optional<TileType> tile;
     bool selector = false;
+    std::optional<TileDecorations::Style> decoration;
 };
 
 struct DraftDialogCopy {
@@ -816,6 +825,63 @@ void drawSelectorThumbnail(UiContext& ui, UiRect bounds)
         { 0.10f, 0.46f, 0.39f, 1.0f });
 }
 
+void drawDecorationThumbnail(
+    UiContext& ui,
+    UiRect bounds,
+    TileDecorations::Style style)
+{
+    const float scale = std::min(bounds.size.x, bounds.size.y) / 28.0f;
+    ui.rect(bounds, { 0.17f, 0.23f, 0.20f, 1.0f }, 4.0f * scale);
+    const auto shape = [&](Vec2 position, Vec2 size, Vec4 color, float radius) {
+        ui.rect(
+            { bounds.position + position * scale, size * scale },
+            color,
+            radius * scale);
+    };
+    if (style == TileDecorations::Style::Fence) {
+        const Vec4 wood { 0.65f, 0.44f, 0.24f, 1.0f };
+        shape({ 4, 5 }, { 4, 20 }, wood, 1);
+        shape({ 20, 5 }, { 4, 20 }, wood, 1);
+        shape({ 6, 10 }, { 16, 3 }, wood, 1);
+        shape({ 6, 18 }, { 16, 3 }, wood, 1);
+    } else if (style == TileDecorations::Style::Grass) {
+        constexpr std::array heights { 10.0f, 16.0f, 12.0f, 19.0f, 13.0f };
+        for (std::size_t i = 0; i < heights.size(); ++i) {
+            shape(
+                { 5.0f + static_cast<float>(i) * 4.0f, 25.0f - heights[i] },
+                { 2.5f, heights[i] },
+                { 0.40f, 0.69f, 0.25f, 1.0f },
+                1);
+        }
+    } else {
+        const Vec4 color = style == TileDecorations::Style::Pebbles
+            ? Vec4 { 0.64f, 0.67f, 0.61f, 1.0f }
+            : style == TileDecorations::Style::Moss
+            ? Vec4 { 0.46f, 0.60f, 0.22f, 1.0f }
+            : Vec4 { 0.83f, 0.46f, 0.18f, 1.0f };
+        shape({ 4, 18 }, { 8, 6 }, color, 3);
+        shape({ 13, 16 }, { 7, 5 }, color, 2.5f);
+        shape({ 18, 21 }, { 6, 4 }, color, 2);
+        shape({ 6, 10 }, { 6, 4 }, color, 2);
+    }
+}
+
+std::string_view decorationDescription(TileDecorations::Style style)
+{
+    return style == TileDecorations::Style::Fence
+        ? "Wooden fences join their posts along exposed stone or cliff wall "
+          "edges."
+        : "Surface details decorate tile edges without changing movement.";
+}
+
+std::string_view decorationHint(TileDecorations::Style style)
+{
+    return style == TileDecorations::Style::Fence
+        ? "Paint a wall edge. Rotate to choose its side. Erase removes fences."
+        : "Choose layout and variation, then paint. Rotate turns the edges. "
+          "Erase removes details.";
+}
+
 void drawTileGuide(
     UiContext& ui,
     UiRect panel,
@@ -823,7 +889,8 @@ void drawTileGuide(
     TileType tile,
     const MakerViewInput& input,
     bool overworld,
-    bool selector)
+    bool selector,
+    std::optional<TileDecorations::Style> decoration = {})
 {
     const auto entry = selector ? makerTileGuide::levelSelector
                                 : makerTileGuide::forTile(tile, overworld);
@@ -832,12 +899,15 @@ void drawTileGuide(
     const float iconSize = 30.0f * scale;
     const Vec2 header = panel.position + Vec2 { 2.0f, 7.0f } * scale;
     const UiRect icon { header, { iconSize, iconSize } };
-    if (selector)
+    if (decoration)
+        drawDecorationThumbnail(ui, icon, *decoration);
+    else if (selector)
         drawSelectorThumbnail(ui, icon);
     else
         drawTileThumbnail(ui, icon, tile, 20.0f * scale, input);
-    const auto label = selector ? makerTileGuide::levelSelectorName
-                                : makerTileGuide::name(tile, overworld);
+    const auto label = decoration ? TileDecorations::styleLabel(*decoration)
+        : selector                ? makerTileGuide::levelSelectorName
+                                  : makerTileGuide::name(tile, overworld);
     ui.text(
         header + Vec2 { 38.0f, 3.0f } * scale,
         label,
@@ -856,7 +926,7 @@ void drawTileGuide(
     const float descriptionHeight = drawWrappedText(
         ui,
         { copy, { copyWidth, copyHeight } },
-        entry.description,
+        decoration ? decorationDescription(*decoration) : entry.description,
         ink,
         bodySize);
     const float hintOffset = descriptionHeight + 4.0f * scale;
@@ -864,7 +934,7 @@ void drawTileGuide(
         ui,
         { copy + Vec2 { 0.0f, hintOffset },
           { copyWidth, copyHeight - hintOffset } },
-        entry.placementHint,
+        decoration ? decorationHint(*decoration) : entry.placementHint,
         accentInk,
         bodySize);
     ui.popClip();
@@ -1857,7 +1927,7 @@ void MakerView::drawTileSearch(
                                  .enabled = input.interactive,
                                  .extendSelection = input.extendTextSelection,
                                  .pressAlreadyHandled = pressHandled,
-                                 .placeholder = "Search tiles (Ctrl+F)",
+                                 .placeholder = "Search palette (Ctrl+F)",
                                  .textSize = searchTextSize_,
                              })
                          .caret;
@@ -1868,6 +1938,332 @@ void MakerView::drawTileSearch(
 bool MakerView::closeToolbarOverflow()
 {
     return std::exchange(toolbarOverflowOpen_, false);
+}
+
+bool MakerView::closeVariationMenu()
+{
+    const bool open = variationMenuOpen();
+    variationTile_.reset();
+    variationDecoration_.reset();
+    variationFocus_ = 0;
+    return open;
+}
+
+MakerViewAction MakerView::drawVariationMenu(
+    UiContext& ui,
+    const MakerLayout& layout,
+    const MakerViewState& state,
+    const MakerViewInput& input)
+{
+    struct Option {
+        UiRect bounds;
+        std::optional<TileType> tile;
+        std::optional<TileDecorations::Brush> decoration;
+        std::optional<bool> randomVariation;
+        std::optional<Vec4> color;
+        std::string label;
+        bool selected = false;
+        bool orientation = false;
+    };
+    const float scale = std::min(
+        layout.scale, std::max(0.1f, (layout.toolbar.size.x - 16.0f) / 274.0f));
+    const float cell = 42.0f * scale;
+    const float pitch = 50.0f * scale;
+    const float inset = 16.0f * scale;
+    const float width = 274.0f * scale;
+    const bool decorating = variationDecoration_.has_value();
+    const bool fence = variationDecoration_ == TileDecorations::Style::Fence;
+    const TileType current =
+        variationTile_ && selectedTile(*variationTile_, state.brush)
+        ? state.brush
+        : variationTile_.value_or(state.brush);
+    const bool beam = !decorating && tileTypeIsBeamEmitter(current);
+    const auto variants = decorating
+        ? std::vector<TileType> {}
+        : makerPaletteVariants::tileVariants(current);
+    const bool randomMeshes = !decorating &&
+        makerPaletteVariants::supportsRandomTileVariation(current);
+    const std::size_t variantRows =
+        (variants.size() + (randomMeshes ? 1U : 0U) + 3) / 4;
+    const float wantedHeight = decorating ? (fence ? 126.0f : 194.0f) * scale
+        : beam                            ? 126.0f * scale
+               : (94.0f + static_cast<float>(variantRows) * 50.0f) * scale;
+    const float viewportHeight = layout.footer.position.y;
+    const float height = std::min(
+        wantedHeight,
+        std::max(
+            100.0f * scale,
+            viewportHeight - layout.toolbar.size.y - 16.0f * scale));
+    const UiRect panel {
+        { std::clamp(
+              variationAnchor_.position.x + variationAnchor_.size.x +
+                  8.0f * scale,
+              8.0f * scale,
+              std::max(
+                  8.0f * scale, layout.toolbar.size.x - width - 8.0f * scale)),
+          std::clamp(
+              variationAnchor_.position.y - 10.0f * scale,
+              layout.toolbar.size.y + 8.0f * scale,
+              std::max(
+                  layout.toolbar.size.y + 8.0f * scale,
+                  viewportHeight - height - 8.0f * scale)) },
+        { width, height },
+    };
+    const UiRect close { panel.position +
+                             Vec2 { width - 35.0f * scale, 10.0f * scale },
+                         Vec2 { 25.0f, 25.0f } * scale };
+    const auto press = ui.mousePressPosition();
+    if (press && !ui.contains(panel, *press)) {
+        const std::array regions { UiControlRegion {
+            1, { {}, ui.drawData().viewportSize }, false, false } };
+        (void)ui.resolveControls("Maker variations", regions, 0);
+        closeVariationMenu();
+        ui.cancelPointerInteraction();
+        return {};
+    }
+    ui.rect(
+        { panel.position + Vec2 { 3, 5 } * scale, panel.size },
+        { 0, 0, 0, 0.38f },
+        15.0f * scale);
+    ui.rect(panel, { 0.025f, 0.032f, 0.031f, 1 }, 14.0f * scale);
+    ui.rect(
+        { panel.position + Vec2 { 1, 1 } * scale,
+          panel.size - Vec2 { 2, 2 } * scale },
+        { 0.006f, 0.009f, 0.009f, 1 },
+        13.0f * scale);
+    const auto title = decorating
+        ? TileDecorations::styleLabel(*variationDecoration_)
+        : makerPaletteVariants::tileFamilyLabel(current);
+    ui.text(
+        panel.position + Vec2 { 16, 13 } * scale,
+        title,
+        ink,
+        fitLabel(ui, title, 17.0f * scale, width - 62.0f * scale));
+    const UiRect content { panel.position + Vec2 { 8, 42 } * scale,
+                           { width - 16.0f * scale,
+                             std::max(0.0f, height - 68.0f * scale) } };
+    std::vector<std::pair<float, std::string_view>> sectionLabels;
+    std::vector<Option> options;
+    options.reserve(24);
+    const auto bounds = [&](float y, std::size_t column) {
+        return UiRect { panel.position +
+                            Vec2 { inset + static_cast<float>(column) * pitch,
+                                   y },
+                        Vec2 { cell, cell } };
+    };
+    if (decorating) {
+        auto brush = state.tileDecoration.value_or(TileDecorations::Brush {});
+        brush.style = *variationDecoration_;
+        if (!fence) {
+            sectionLabels.emplace_back(42.0f * scale, "Layout");
+            for (std::size_t layoutIndex = 0;
+                 layoutIndex < TileDecorations::layouts.size();
+                 ++layoutIndex) {
+                auto choice = brush;
+                choice.layout = TileDecorations::layouts[layoutIndex];
+                options.push_back(
+                    { .bounds = bounds(60.0f * scale, layoutIndex),
+                      .decoration = choice,
+                      .label = std::string(
+                          TileDecorations::layoutLabel(choice.layout)),
+                      .selected = choice.layout == brush.layout,
+                      .orientation = true });
+            }
+        }
+        const float y = (fence ? 42.0f : 110.0f) * scale;
+        sectionLabels.emplace_back(y, "Mesh variation");
+        for (uint8_t variant = 0; variant <= TileDecorations::variantCount;
+             ++variant) {
+            auto choice = brush;
+            choice.variant = variant % TileDecorations::variantCount;
+            choice.randomVariation = variant == TileDecorations::variantCount;
+            options.push_back(
+                { .bounds = { panel.position +
+                                  Vec2 { inset +
+                                             static_cast<float>(variant) *
+                                                 48.0f * scale,
+                                         y + 18.0f * scale },
+                              Vec2 { 40, 40 } * scale },
+                  .decoration = choice,
+                  .label = choice.randomVariation
+                      ? "Random"
+                      : "Variation " + std::to_string(variant + 1),
+                  .selected = choice.randomVariation
+                      ? brush.randomVariation
+                      : !brush.randomVariation && brush.variant == variant });
+        }
+    } else if (beam) {
+        sectionLabels.emplace_back(42.0f * scale, "Color");
+        const auto swatches = makerPaletteVariants::beamSwatches(current);
+        for (std::size_t index = 0; index < swatches.size(); ++index) {
+            const auto tile = swatches[index];
+            options.push_back(
+                { .bounds = { panel.position +
+                                  Vec2 { inset +
+                                             static_cast<float>(index) * 48.0f *
+                                                 scale,
+                                         60.0f * scale },
+                              Vec2 { 40, 40 } * scale },
+                  .tile = tile,
+                  .color = makerPaletteVariants::tileSwatchColor(tile),
+                  .label =
+                      std::string(makerPaletteVariants::tileVariantLabel(tile)),
+                  .selected = tile == current });
+        }
+    } else {
+        sectionLabels.emplace_back(
+            42.0f * scale, randomMeshes ? "Mesh variation" : "Variation");
+        for (std::size_t index = 0; index < variants.size(); ++index) {
+            const auto tile = variants[index];
+            options.push_back(
+                { .bounds = bounds(
+                      (60.0f + static_cast<float>(index / 4) * 50.0f) * scale,
+                      index % 4),
+                  .tile = tile,
+                  .randomVariation =
+                      randomMeshes ? std::optional { false } : std::nullopt,
+                  .label =
+                      std::string(makerPaletteVariants::tileVariantLabel(tile)),
+                  .selected = tile == current &&
+                      !(randomMeshes && state.randomTileVariation) });
+        }
+        if (randomMeshes) {
+            options.push_back(
+                { .bounds = bounds(
+                      (60.0f +
+                       static_cast<float>(variants.size() / 4) * 50.0f) *
+                          scale,
+                      variants.size() % 4),
+                  .tile = current,
+                  .randomVariation = true,
+                  .label = "Random",
+                  .selected = state.randomTileVariation });
+        }
+    }
+    variationScroll_.setExtents(
+        content.size.y / scale, (wantedHeight - 68.0f * scale) / scale);
+    variationScroll_.scrollWheel(ui, panel, input.wheelY, input.wheelPosition);
+    UiNavigation navigation = input.navigation;
+    if (!ui.mousePressPosition() && !ui.mouseDown() &&
+        navigation.previous != navigation.next) {
+        const std::size_t count = options.size() + 1;
+        const std::size_t currentIndex = variationFocus_ >= 100
+            ? std::min<std::size_t>(variationFocus_ - 99, options.size())
+            : 0;
+        const std::size_t next = navigation.next
+            ? (currentIndex + 1) % count
+            : (currentIndex + count - 1) % count;
+        variationFocus_ = next == 0 ? 2 : 99 + next;
+        if (next != 0) {
+            const auto& target = options[next - 1].bounds;
+            const float top = (target.position.y - content.position.y) / scale;
+            variationScroll_.reveal(top, top + target.size.y / scale);
+        }
+        navigation.previous = navigation.next = false;
+    }
+    const float scroll = variationScroll_.offset() * scale;
+    for (auto& option : options)
+        option.bounds.position.y -= scroll;
+    ui.pushClip(content);
+    for (const auto& [top, label] : sectionLabels)
+        ui.text(
+            panel.position + Vec2 { inset, top - scroll },
+            label,
+            mutedInk,
+            12.0f * scale);
+    ui.popClip();
+    variationScroll_.drawScrollbar(
+        ui,
+        "maker.variation.scroll",
+        { { panel.position.x + width - 8.0f * scale, content.position.y },
+          { 4.0f * scale, content.size.y } });
+    std::vector<UiControlRegion> regions;
+    regions.reserve(options.size() + 2);
+    regions.push_back({ 1, { {}, ui.drawData().viewportSize }, false, false });
+    regions.push_back({ 2, close });
+    ui.pushClip(content);
+    for (std::size_t index = 0; index < options.size(); ++index)
+        regions.push_back(
+            { 100 + index, ui.visibleRect(options[index].bounds) });
+    ui.popClip();
+    const auto interaction = ui.resolveControls(
+        "Maker variations", regions, variationFocus_, navigation);
+    variationFocus_ = interaction.focused;
+    if (uiControls::button(ui, interaction, 2, close, "\xc3\x97")) {
+        closeVariationMenu();
+        ui.cancelPointerInteraction();
+        return {};
+    }
+    MakerViewAction result;
+    std::string_view hint = "R rotates. Click outside to close.";
+    ui.pushClip(content);
+    for (std::size_t index = 0; index < options.size(); ++index) {
+        const auto& option = options[index];
+        const auto id = 100 + index;
+        const bool focused = interaction.focused == id;
+        const bool highlighted = focused || interaction.hovered == id;
+        const float radius =
+            option.color ? option.bounds.size.x * 0.5f : 7.0f * scale;
+        ui.rect(
+            option.bounds,
+            option.selected   ? accentInk
+                : highlighted ? mutedInk
+                              : Vec4 { 0.035f, 0.047f, 0.046f, 1 },
+            radius);
+        ui.rect(
+            { option.bounds.position + Vec2 { 1.5f, 1.5f } * scale,
+              option.bounds.size - Vec2 { 3, 3 } * scale },
+            option.selected ? Vec4 { 0.025f, 0.10f, 0.085f, 1 }
+                            : Vec4 { 0.012f, 0.018f, 0.019f, 1 },
+            radius - scale);
+        const UiRect icon { option.bounds.position + Vec2 { 4, 4 } * scale,
+                            option.bounds.size - Vec2 { 8, 8 } * scale };
+        if (option.randomVariation.value_or(false)) {
+            ui.centeredText(icon, "Random", accentInk, 10.0f * scale);
+        } else if (option.color) {
+            ui.rect(icon, *option.color, icon.size.x * 0.5f);
+        } else if (option.decoration && option.orientation) {
+            makerPaletteVariants::drawDecorationOrientation(
+                ui, icon, *option.decoration, option.selected);
+        } else if (option.decoration) {
+            ui.centeredText(
+                icon,
+                option.decoration->randomVariation
+                    ? "Random"
+                    : std::to_string(option.decoration->variant + 1),
+                makerPaletteVariants::decorationColor(option.decoration->style),
+                (option.decoration->randomVariation ? 9.0f : 21.0f) * scale);
+        } else if (option.tile) {
+            drawTileThumbnail(ui, icon, *option.tile, 24.0f * scale, input);
+        }
+        if (option.selected) {
+            const UiRect check {
+                option.bounds.position +
+                    Vec2 { option.bounds.size.x - 15.0f * scale, 0 },
+                Vec2 { 15, 15 } * scale
+            };
+            ui.rect(check, background, 7.0f * scale);
+            makerPaletteVariants::drawSelectionCheck(ui, check, ink);
+        }
+        if (interaction.hovered == id || focused) hint = option.label;
+        if (interaction.activated == id) {
+            result.tile = option.tile;
+            result.tileDecoration = option.decoration;
+            result.randomTileVariation = option.randomVariation;
+            if (result.tile) variationTile_ = result.tile;
+            ui.cancelPointerInteraction();
+        }
+    }
+    ui.popClip();
+    const UiRect hintBounds { panel.position +
+                                  Vec2 { inset, height - 21.0f * scale },
+                              { width - inset * 2, 16.0f * scale } };
+    ui.centeredText(
+        hintBounds,
+        hint,
+        mutedInk,
+        fitLabel(ui, hint, 11.0f * scale, hintBounds.size.x));
+    return result;
 }
 
 MakerViewAction MakerView::drawToolbarOverflow(
@@ -2012,6 +2408,10 @@ MakerViewAction MakerView::draw(
     const MakerViewInput& input)
 {
     drawChrome(ui, layout);
+    if (!input.interactive || state.panel != MakerPanel::Palette ||
+        state.linkInspector)
+        closeVariationMenu();
+    const bool variationsWereOpen = variationMenuOpen();
     if (state.area.outline && !state.linkInspector) {
         drawAreaOutline(
             ui,
@@ -2023,7 +2423,8 @@ MakerViewAction MakerView::draw(
         layout.toolbar.size.x >= toolbarOverflowWidth * layout.scale)
         closeToolbarOverflow();
     MakerViewInput editorInput = input;
-    editorInput.interactive = input.interactive && !toolbarOverflowOpen_;
+    editorInput.interactive =
+        input.interactive && !toolbarOverflowOpen_ && !variationsWereOpen;
     if (editorInput.interactive && state.boardCursorOutline) {
         drawAreaOutline(
             ui,
@@ -2065,12 +2466,20 @@ MakerViewAction MakerView::draw(
     } else if (state.status.empty() && !inspecting) {
         std::string toolLabel = state.linkInspector ? "Connect"
             : state.erasing
-            ? "Erase"
+            ? (state.tileDecoration ? "Erase Decorations" : "Erase")
+            : state.tileDecoration
+            ? std::string(
+                  TileDecorations::styleLabel(state.tileDecoration->style))
             : std::string(makerTileGuide::name(state.brush, state.overworld));
-        if (!state.linkInspector && !state.erasing && state.quarterTurns != 0) {
-            toolLabel +=
-                "  " + std::to_string(state.quarterTurns * 90) + "\xc2\xb0";
+        const uint32_t quarterTurns = state.tileDecoration
+            ? state.tileDecoration->quarterTurns
+            : state.quarterTurns;
+        if (!state.linkInspector && !state.erasing && quarterTurns != 0) {
+            toolLabel += "  " + std::to_string(quarterTurns * 90) + "\xc2\xb0";
         }
+        if (state.randomTileVariation && !state.tileDecoration &&
+            !state.linkInspector && !state.erasing)
+            toolLabel += " / Random";
         leftWidth = std::min(210.0f * scale, layout.footer.size.x * 0.32f);
         ui.pushClip(
             { layout.footer.position, { leftWidth, layout.footer.size.y } });
@@ -2103,8 +2512,10 @@ MakerViewAction MakerView::draw(
         ? "Click a connected region to fill it"
         : state.area.mode == MakerAreaViewState::Mode::Paste
         ? "Click to paste. Esc cancels."
-        : state.erasing         ? "Drag to erase"
+        : state.erasing && state.tileDecoration ? "Drag to erase decorations"
+        : state.erasing                         ? "Drag to erase"
         : state.placingSelector ? "Click to place a Level Selector"
+        : state.tileDecoration  ? "Drag to paint decorations"
         : state.overworld       ? "Paint beyond the edge to add a screen"
                                 : "Drag to paint";
     ui.text(
@@ -2122,6 +2533,7 @@ MakerViewAction MakerView::draw(
         mutedInk,
         footerText);
     ui.popClip();
+    if (variationsWereOpen) return drawVariationMenu(ui, layout, state, input);
     if (toolbarOverflowOpen_)
         return drawToolbarOverflow(ui, layout, state, input);
     if (result.command == MakerCommand::ToggleToolbarOverflow) {
@@ -2259,7 +2671,9 @@ MakerViewAction MakerView::drawEditorControls(
         bool hasMatches = false;
         const auto appendTile = [&](UiControlId id,
                                     std::optional<TileType> tile,
-                                    bool selector) {
+                                    bool selector,
+                                    std::optional<TileDecorations::Style>
+                                        decoration = {}) {
             if (!hasMatches) {
                 rows[rowCount++] = { firstPaletteSectionId + index,
                                      { { list.position.x, y },
@@ -2270,12 +2684,14 @@ MakerViewAction MakerView::drawEditorControls(
                 hasMatches = true;
             }
             if (collapsedSections[index]) return;
-            rows[rowCount++] = { id,
-                                 { { list.position.x, y },
-                                   { list.size.x, tileHeight * scale } },
-                                 index,
-                                 tile,
-                                 selector };
+            rows[rowCount++] = {
+                id,
+                { { list.position.x, y }, { list.size.x, tileHeight * scale } },
+                index,
+                tile,
+                selector,
+                decoration
+            };
             y += (tileHeight + tileGap) * scale;
         };
         const auto tiles = state.overworld && index == charactersSection
@@ -2283,11 +2699,28 @@ MakerViewAction MakerView::drawEditorControls(
             : groups[index].tiles;
         for (TileType tile : tiles) {
             if (state.overworld && tile == TileType::End) continue;
+            if (makerPaletteVariants::tileFamily(tile) != tile) continue;
+            const auto variants = makerPaletteVariants::tileVariants(tile);
             if (searching &&
-                !makerTileGuide::matches(
-                    tile, groups[index].label, query, state.overworld))
+                !std::ranges::any_of(variants, [&](TileType variant) {
+                    return makerTileGuide::matches(
+                        variant, groups[index].label, query, state.overworld);
+                }))
                 continue;
-            appendTile(tileId(tile), tile, false);
+            auto displayed =
+                selectedTile(tile, state.brush) ? state.brush : tile;
+            if (searching && !selectedTile(tile, state.brush)) {
+                const auto match =
+                    std::ranges::find_if(variants, [&](TileType variant) {
+                        return makerTileGuide::matches(
+                            variant,
+                            groups[index].label,
+                            query,
+                            state.overworld);
+                    });
+                if (match != variants.end()) displayed = *match;
+            }
+            appendTile(tileId(tile), displayed, false);
         }
         if (index == overworldSection) {
             const auto& entry = makerTileGuide::levelSelector;
@@ -2299,6 +2732,24 @@ MakerViewAction MakerView::drawEditorControls(
             if (!searching || matchesSearchTerms(fields, query))
                 appendTile(selectorTileId, std::nullopt, true);
         }
+        if (index == decorationsSection) {
+            for (std::size_t style = 0; style < TileDecorations::styles.size();
+                 ++style) {
+                const auto value = TileDecorations::styles[style];
+                const std::string_view aliases =
+                    value == TileDecorations::Style::Fence
+                    ? "fences railing barrier wood"
+                    : value == TileDecorations::Style::Leaves
+                    ? "leaves fallen autumn litter foliage"
+                    : "foliage surface details";
+                const std::array fields { TileDecorations::styleLabel(value),
+                                          groups[index].label,
+                                          aliases };
+                if (!searching || matchesSearchTerms(fields, query))
+                    appendTile(
+                        firstDecorationId + style, std::nullopt, false, value);
+            }
+        }
         if (hasMatches) y += groupGap * scale;
     }
     // Keep the scroll offset in logical units across monitor scale changes.
@@ -2309,7 +2760,8 @@ MakerViewAction MakerView::drawEditorControls(
             ui, layout.palette, input.wheelY, input.wheelPosition);
     }
 
-    std::array<UiControlRegion, controls.size() + paletteRowCapacity> regions;
+    std::array<UiControlRegion, controls.size() + paletteRowCapacity * 2>
+        regions;
     std::size_t regionCount = 0;
     for (const auto& control : controls) {
         regions[regionCount++] = { commandId(control.command),
@@ -2324,15 +2776,19 @@ MakerViewAction MakerView::drawEditorControls(
         !ui.mouseDown()) {
         // Resolve the complete palette's navigation before its clipped
         // pointer regions are submitted, so offscreen rows can receive focus.
-        std::array<UiControlId, controls.size() + paletteRowCapacity>
+        std::array<UiControlId, controls.size() + paletteRowCapacity * 2>
             focusOrder;
         std::size_t focusCount = 0;
         for (const auto& control : controls) {
             if (control.enabled && control.bounds.size.x > 0.0f)
                 focusOrder[focusCount++] = commandId(control.command);
         }
-        for (const auto& row : paletteRows)
+        for (const auto& row : paletteRows) {
             focusOrder[focusCount++] = row.id;
+            if (row.decoration ||
+                (row.tile && makerPaletteVariants::hasTileVariants(*row.tile)))
+                focusOrder[focusCount++] = firstVariationDotId + row.id;
+        }
         const auto order = std::span(focusOrder).first(focusCount);
         const auto current = std::ranges::find(order, focus_);
         if (!order.empty()) {
@@ -2342,8 +2798,11 @@ MakerViewAction MakerView::drawEditorControls(
             const auto next = navigation.next
                 ? (index + 1) % order.size()
                 : (index + order.size() - 1) % order.size();
+            const auto targetId = order[next] >= firstVariationDotId
+                ? order[next] - firstVariationDotId
+                : order[next];
             const auto target =
-                std::ranges::find(paletteRows, order[next], &PaletteRow::id);
+                std::ranges::find(paletteRows, targetId, &PaletteRow::id);
             if (target != paletteRows.end()) {
                 const float top =
                     (target->bounds.position.y - list.position.y) / scale;
@@ -2360,6 +2819,16 @@ MakerViewAction MakerView::drawEditorControls(
     for (auto& row : paletteRows) {
         row.bounds.position.y -= scroll;
         regions[regionCount++] = { row.id, ui.visibleRect(row.bounds) };
+        if (row.decoration ||
+            (row.tile && makerPaletteVariants::hasTileVariants(*row.tile))) {
+            const UiRect dot {
+                row.bounds.position + row.bounds.size -
+                    Vec2 { 24.0f, 24.0f } * scale,
+                Vec2 { 22.0f, 22.0f } * scale,
+            };
+            regions[regionCount++] = { firstVariationDotId + row.id,
+                                       ui.visibleRect(dot) };
+        }
     }
     ui.popClip();
 
@@ -2384,14 +2853,15 @@ MakerViewAction MakerView::drawEditorControls(
     if (paletteRows.empty()) {
         ui.text(
             list.position + Vec2 { 2.0f, 6.0f } * scale,
-            "No matching tiles",
+            "No matching tiles or decorations",
             mutedInk,
             15.0f * scale);
     }
-    for (const auto& [id, bounds, section, tile, selector] : paletteRows) {
+    for (const auto& [id, bounds, section, tile, selector, decoration] :
+         paletteRows) {
         const auto visible = ui.visibleRect(bounds);
         if (visible.size.y <= 0.0f) continue;
-        if (!tile && !selector) {
+        if (!tile && !selector && !decoration) {
             const bool collapsed = collapsedSections[section];
             const bool toggled = uiControls::button(
                 ui,
@@ -2415,9 +2885,11 @@ MakerViewAction MakerView::drawEditorControls(
             continue;
         }
         const bool selected = !state.erasing &&
-            (selector
-                 ? state.placingSelector
-                 : !state.placingSelector && selectedTile(*tile, state.brush));
+            (decoration ? state.tileDecoration &&
+                     state.tileDecoration->style == *decoration
+                 : selector ? state.placingSelector
+                            : !state.placingSelector && !state.tileDecoration &&
+                     selectedTile(*tile, state.brush));
         if (uiControls::button(
                 ui,
                 bounds,
@@ -2430,19 +2902,46 @@ MakerViewAction MakerView::drawEditorControls(
                     .activate = interaction.activated == id,
                     .contentScale = 0.72f * scale,
                 })) {
-            if (selector)
+            if (decoration) {
+                auto brush =
+                    state.tileDecoration.value_or(TileDecorations::Brush {});
+                brush.style = *decoration;
+                if (*decoration == TileDecorations::Style::Fence)
+                    brush.layout = TileDecorations::Layout::Edge;
+                result.tileDecoration = brush;
+            } else if (selector)
                 result.command = MakerCommand::PaintSelector;
-            else
+            else {
                 result.tile = tile;
+                if (searching &&
+                    !makerTileGuide::matches(
+                        *tile, groups[section].label, query, state.overworld)) {
+                    const auto variants =
+                        makerPaletteVariants::tileVariants(*tile);
+                    const auto match =
+                        std::ranges::find_if(variants, [&](TileType variant) {
+                            return makerTileGuide::matches(
+                                variant,
+                                groups[section].label,
+                                query,
+                                state.overworld);
+                        });
+                    if (match != variants.end()) result.tile = *match;
+                }
+            }
         }
         const UiRect icon { bounds.position + Vec2 { 4.0f, 2.0f } * scale,
                             Vec2 { 28.0f, 28.0f } * scale };
-        if (selector)
+        if (decoration)
+            drawDecorationThumbnail(ui, icon, *decoration);
+        else if (selector)
             drawSelectorThumbnail(ui, icon);
         else
             drawTileThumbnail(ui, icon, *tile, 16.0f * scale, input);
-        const auto label = selector
-            ? makerTileGuide::levelSelectorName
+        const auto label = decoration ? TileDecorations::styleLabel(*decoration)
+            : selector                ? makerTileGuide::levelSelectorName
+            : makerPaletteVariants::hasTileVariants(*tile)
+            ? makerPaletteVariants::tileFamilyLabel(*tile)
             : makerTileGuide::name(*tile, state.overworld);
         ui.text(
             bounds.position + Vec2 { 37.0f, 6.0f } * scale,
@@ -2452,13 +2951,54 @@ MakerViewAction MakerView::drawEditorControls(
                 ui,
                 label,
                 16.0f * scale,
-                std::max(0.0f, bounds.size.x - 40.0f * scale)));
+                std::max(0.0f, bounds.size.x - 68.0f * scale)));
+        if (decoration ||
+            (tile && makerPaletteVariants::hasTileVariants(*tile))) {
+            const UiRect dot {
+                bounds.position + bounds.size - Vec2 { 24.0f, 24.0f } * scale,
+                Vec2 { 22.0f, 22.0f } * scale,
+            };
+            const auto dotId = firstVariationDotId + id;
+            const bool active =
+                interaction.hovered == dotId || interaction.focused == dotId;
+            const Vec4 color = decoration
+                ? makerPaletteVariants::decorationColor(*decoration)
+                : makerPaletteVariants::tileSwatchColor(*tile).value_or(
+                      accentInk);
+            ui.rect(dot, active ? ink : background, dot.size.x * 0.5f);
+            ui.rect(
+                { dot.position + Vec2 { 4, 4 } * scale,
+                  dot.size - Vec2 { 8, 8 } * scale },
+                color,
+                7.0f * scale);
+            if (interaction.activated == dotId) {
+                variationTile_ = tile;
+                variationDecoration_ = decoration;
+                variationAnchor_ = dot;
+                variationFocus_ = 100;
+                variationScroll_ = {};
+                blurTileSearch();
+                ui.cancelPointerInteraction();
+                if (decoration) {
+                    auto brush = state.tileDecoration.value_or(
+                        TileDecorations::Brush {});
+                    brush.style = *decoration;
+                    if (*decoration == TileDecorations::Style::Fence)
+                        brush.layout = TileDecorations::Layout::Edge;
+                    result.tileDecoration = brush;
+                } else
+                    result.tile = tile;
+            }
+        }
     }
     ui.popClip();
 
     TileType inspected = state.erasing ? TileType::Air : state.brush;
     bool inspectingSelector = state.placingSelector && !state.erasing;
-    if (state.hovered) {
+    std::optional<TileDecorations::Style> inspectingDecoration =
+        state.tileDecoration ? std::optional { state.tileDecoration->style }
+                             : std::nullopt;
+    if (state.hovered && !inspectingDecoration) {
         inspected = state.boardTile.value_or(inspected);
         if (state.boardTile) inspectingSelector = false;
     } else if (input.interactive && !searchFocused_) {
@@ -2467,9 +3007,11 @@ MakerViewAction MakerView::drawEditorControls(
         const auto inspectedRow =
             std::ranges::find(paletteRows, inspectId, &PaletteRow::id);
         if (inspectedRow != paletteRows.end() &&
-            (inspectedRow->tile || inspectedRow->selector)) {
+            (inspectedRow->tile || inspectedRow->selector ||
+             inspectedRow->decoration)) {
             inspected = inspectedRow->tile.value_or(inspected);
             inspectingSelector = inspectedRow->selector;
+            inspectingDecoration = inspectedRow->decoration;
         }
     }
     if (guideSize > 0.0f) {
@@ -2481,7 +3023,8 @@ MakerViewAction MakerView::drawEditorControls(
             inspected,
             input,
             state.overworld,
-            inspectingSelector);
+            inspectingSelector,
+            inspectingDecoration);
     }
     if (!state.placementHint.empty()) {
         drawPlacementHint(

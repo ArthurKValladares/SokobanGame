@@ -1,6 +1,7 @@
 #include "engine/MakerSession.hpp"
 
 #include "engine/EditorInteraction.hpp"
+#include "engine/EditorTilePalette.hpp"
 #include "engine/MakerDraftStore.hpp"
 #include "engine/MakerRecoveryStore.hpp"
 
@@ -188,6 +189,16 @@ void MakerSession::setTool(Tool tool)
     }
     placingSelector_ = false;
     tool_ = tool;
+    if (tool != Tool::Paint && tool != Tool::Erase)
+        placingTileDecoration_ = false;
+    if (placingTileDecoration_) {
+        if (tool == Tool::Erase)
+            editor_.cancelDecorationPlacement();
+        else
+            editor_.setTileDecorationBrush(editor_.tileDecorationBrush());
+    } else {
+        editor_.setTool(LevelEditor::Tool::Tiles);
+    }
 }
 
 void MakerSession::selectTile(TileType tile)
@@ -196,6 +207,8 @@ void MakerSession::selectTile(TileType tile)
         status_ = "End tiles are only available in puzzle levels.";
         return;
     }
+    placingTileDecoration_ = false;
+    randomTileVariation_ = false;
     if (tile == TileType::Air) {
         setTool(Tool::Erase);
         return;
@@ -207,9 +220,61 @@ void MakerSession::selectTile(TileType tile)
         overworld() && tileTypeIsPlayerStart(tile) ? TileType::Player : tile);
 }
 
+void MakerSession::setRandomTileVariation(bool enabled)
+{
+    endStroke();
+    const auto* group = editorTilePalette::groupFor(editor_.selectedTile());
+    randomTileVariation_ = enabled && !placingTileDecoration_ && group &&
+        group->count > 1 && !group->rotationOnly &&
+        editorTilePalette::isTerrain(editor_.selectedTile());
+}
+
+void MakerSession::advanceRandomTileVariation()
+{
+    if (!randomTileVariation_) return;
+    const auto* group = editorTilePalette::groupFor(editor_.selectedTile());
+    if (!group || group->count < 2 || group->rotationOnly ||
+        !editorTilePalette::isTerrain(editor_.selectedTile())) {
+        randomTileVariation_ = false;
+        return;
+    }
+    const auto variants = group->variants();
+    const auto selected = std::ranges::find(variants, editor_.selectedTile());
+    if (selected == variants.end()) return;
+    std::uniform_int_distribution<std::size_t> step(1, variants.size() - 1);
+    const auto next = (static_cast<std::size_t>(selected - variants.begin()) +
+                       step(tileVariationRandom_)) %
+        variants.size();
+    const auto turns = editor_.selectedTileQuarterTurns();
+    editor_.setSelectedTile(variants[next]);
+    editor_.rotateSelectedTile(static_cast<int>(turns));
+}
+
+bool MakerSession::paintRandomRegionCells(std::span<const GridPosition3> cells)
+{
+    if (!editor_.beginStroke()) return false;
+    for (const auto cell : cells) {
+        if (editor_.paintCell(cell)) advanceRandomTileVariation();
+    }
+    return editor_.endStroke();
+}
+
+void MakerSession::selectTileDecoration(TileDecorations::Brush brush)
+{
+    setTool(Tool::Paint);
+    clearSelection();
+    clearTileInspection();
+    editor_.clearDecorationSelection();
+    placingTileDecoration_ = true;
+    randomTileVariation_ = false;
+    editor_.setTileDecorationBrush(brush);
+}
+
 bool MakerSession::selectRecentTile(std::size_t slot)
 {
     if (!editor_.selectRecentTile(slot)) return false;
+    placingTileDecoration_ = false;
+    randomTileVariation_ = false;
     setTool(
         tool_ == Tool::SelectArea || tool_ == Tool::FloodFill ? tool_
                                                               : Tool::Paint);
@@ -245,7 +310,11 @@ bool MakerSession::pickTile(GridPosition3 cell)
         cell = target->local;
     }
     const bool picked = editor_.pickTile(cell).has_value();
-    if (picked) setTool(Tool::Paint);
+    if (picked) {
+        placingTileDecoration_ = false;
+        randomTileVariation_ = false;
+        setTool(Tool::Paint);
+    }
     status_ = editor_.status();
     return picked;
 }
@@ -254,7 +323,12 @@ void MakerSession::rotateTile()
 {
     endStroke();
     status_.clear();
-    editor_.rotateSelectedTile();
+    if (placingTileDecoration_) {
+        editor_.rotateTileDecorationBrush();
+        if (tool_ == Tool::Erase) editor_.cancelDecorationPlacement();
+    } else {
+        editor_.rotateSelectedTile();
+    }
 }
 
 void MakerSession::stepLayer(int delta)
@@ -518,7 +592,18 @@ bool MakerSession::fillSelection()
     if (!area) return false;
     endStroke();
     editor_.clearStatus();
-    if (!editor_.fillRegion(area->min, area->max)) {
+    bool changed = false;
+    if (randomTileVariation_) {
+        std::vector<GridPosition3> cells;
+        for (int y = area->min.y; y <= area->max.y; ++y) {
+            for (int x = area->min.x; x <= area->max.x; ++x)
+                cells.push_back({ x, y, area->min.z });
+        }
+        changed = paintRandomRegionCells(cells);
+    } else {
+        changed = editor_.fillRegion(area->min, area->max);
+    }
+    if (!changed) {
         status_ = editor_.status().empty()
             ? "Selection already matches the brush."
             : editor_.status();
@@ -556,7 +641,49 @@ bool MakerSession::floodFill(GridPosition3 cell)
     }
     endStroke();
     editor_.clearStatus();
-    if (!editor_.floodFill(cell)) {
+    bool changed = false;
+    if (randomTileVariation_) {
+        const auto kindAt = [&](GridPosition3 position) {
+            const auto tile =
+                charToTileType(editor_.documentLayers()[position.z][position.y]
+                                                       [position.x])
+                    .value_or(TileType::Air);
+            return tile == TileType::Air &&
+                    editor_.waterLayer() == static_cast<uint32_t>(position.z)
+                ? TileType::Water
+                : tile;
+        };
+        const auto target = kindAt(cell);
+        const auto width = static_cast<std::size_t>(editor_.documentWidth());
+        std::vector<bool> visited(width * editor_.documentHeight());
+        visited[cell.y * width + cell.x] = true;
+        std::vector<GridPosition3> cells { cell };
+        constexpr std::array<GridPosition, 4> neighbors { {
+            { -1, 0 },
+            { 1, 0 },
+            { 0, -1 },
+            { 0, 1 },
+        } };
+        for (std::size_t index = 0; index < cells.size(); ++index) {
+            const auto current = cells[index];
+            for (const auto delta : neighbors) {
+                const GridPosition3 adjacent {
+                    current.x + delta.x,
+                    current.y + delta.y,
+                    current.z,
+                };
+                if (!regionContains(adjacent)) continue;
+                const auto mark = adjacent.y * width + adjacent.x;
+                if (!visited[mark] && kindAt(adjacent) == target)
+                    cells.push_back(adjacent);
+                visited[mark] = true;
+            }
+        }
+        changed = paintRandomRegionCells(cells);
+    } else {
+        changed = editor_.floodFill(cell);
+    }
+    if (!changed) {
         status_ = editor_.status().empty()
             ? "This area already matches the brush."
             : editor_.status();
@@ -1296,6 +1423,8 @@ void MakerSession::toggleNeighbors()
 void MakerSession::selectLevelSelectorBrush()
 {
     if (!overworld()) return;
+    placingTileDecoration_ = false;
+    randomTileVariation_ = false;
     setTool(Tool::Paint);
     cancelMove();
     placingSelector_ = true;
@@ -1869,9 +1998,11 @@ void MakerSession::replaceOverworld(
     currentScreen_ = preferredScreen;
     editor_.setHistoryLimits({ .maxRecords = 0 });
     restoreCurrentOverworldScreen();
+    placingTileDecoration_ = false;
     setTool(Tool::Paint);
     placingSelector_ = false;
     editor_.setSelectedTile(TileType::Wall);
+    randomTileVariation_ = false;
     draftName_ = std::move(name);
     draftId_.reset();
     unsavedChanges_ = false;
@@ -2528,6 +2659,43 @@ std::optional<GridPosition3> MakerSession::previewCell(
     GridPosition3 cell,
     StrokeMode mode) const
 {
+    if (placingTileDecoration_) {
+        if (overworld()) {
+            const auto address = overworldCell(cell);
+            if (!address || address->screen == 0) return std::nullopt;
+            const auto& definition = *overworldDefinition(address->screen);
+            if (editor_.layerLocked() &&
+                editor_.activeLayer() >= definition.layers.size())
+                return std::nullopt;
+            if (address->screen == currentScreen_) {
+                const auto target =
+                    editor_.resolveEditTarget(address->local, false, false);
+                return GridPosition3 { cell.x, cell.y, target.z };
+            }
+            const auto component = std::ranges::find(
+                overworld_->components,
+                address->screen,
+                &OverworldComponent::screen);
+            if (!neighborPreview_ ||
+                neighborPreview_->screen != address->screen ||
+                neighborPreview_->definition != component->definition) {
+                neighborPreview_.emplace();
+                neighborPreview_->screen = address->screen;
+                neighborPreview_->definition = component->definition;
+                neighborPreview_->editor.loadOverworldDraft(
+                    definition, address->screen);
+            }
+            auto& neighbor = neighborPreview_->editor;
+            neighbor.setLayerLocked(editor_.layerLocked());
+            neighbor.setActiveLayer(static_cast<int>(editor_.activeLayer()));
+            neighbor.setTool(LevelEditor::Tool::TileDecorations);
+            const auto target =
+                neighbor.resolveEditTarget(address->local, false, false);
+            return GridPosition3 { cell.x, cell.y, target.z };
+        }
+        if (!previewCell(xy(cell))) return std::nullopt;
+        return editor_.resolveEditTarget(cell, false, false);
+    }
     if (overworld()) {
         const auto address = overworldCell(cell);
         if (!address) return std::nullopt;
@@ -2596,6 +2764,39 @@ std::optional<GridPosition3> MakerSession::previewCell(
     if (cell.z < 0 || std::cmp_greater_equal(cell.z, editor_.documentDepth()))
         return std::nullopt;
     return cell;
+}
+
+std::vector<Level::Decoration> MakerSession::decorationPlacementPreviews(
+    GridPosition3 surfaceCell) const
+{
+    if (!placingTileDecoration_ || tool_ != Tool::Paint) return {};
+    if (!overworld()) return editor_.decorationPlacementPreviews(surfaceCell);
+    const auto address = overworldCell(surfaceCell);
+    if (!address || address->screen == 0) return {};
+    if (address->screen == currentScreen_)
+        return editor_.decorationPlacementPreviews(address->local);
+    const auto component = std::ranges::find(
+        overworld_->components, address->screen, &OverworldComponent::screen);
+    if (!neighborPreview_ || neighborPreview_->screen != address->screen ||
+        neighborPreview_->definition != component->definition) {
+        neighborPreview_.emplace();
+        neighborPreview_->screen = address->screen;
+        neighborPreview_->definition = component->definition;
+        neighborPreview_->editor.loadOverworldDraft(
+            *component->definition, address->screen);
+    }
+    auto& neighbor = neighborPreview_->editor;
+    neighbor.setLayerLocked(editor_.layerLocked());
+    neighbor.setActiveLayer(static_cast<int>(editor_.activeLayer()));
+    neighbor.setTileDecorationBrush(editor_.tileDecorationBrush(), true);
+    auto previews = neighbor.decorationPlacementPreviews(address->local);
+    for (auto& decoration : previews) {
+        decoration.position.x +=
+            static_cast<float>(surfaceCell.x - address->local.x);
+        decoration.position.y +=
+            static_cast<float>(surfaceCell.y - address->local.y);
+    }
+    return previews;
 }
 
 bool MakerSession::beginStroke(GridPosition3 cell, StrokeMode mode)
@@ -2735,11 +2936,82 @@ bool MakerSession::visitCell(GridPosition3 cell)
     status_.clear();
     const bool deleting = strokeMode_ == StrokeMode::Delete ||
         (strokeMode_ == StrokeMode::Brush && tool_ == Tool::Erase);
-    const bool changed =
-        deleting ? editor_.eraseCell(*target) : editor_.paintCell(*target);
-    if (!changed) {
+    const bool changed = placingTileDecoration_
+        ? editTileDecorations(editor_, *target, deleting)
+        : deleting ? editor_.eraseCell(*target)
+                   : editor_.paintCell(*target);
+    if (!changed && status_.empty()) {
         status_ = editor_.status();
     }
+    if (changed && !placingTileDecoration_ && !deleting)
+        advanceRandomTileVariation();
+    return changed;
+}
+
+bool MakerSession::editTileDecorations(
+    LevelEditor& editor,
+    GridPosition3 surfaceCell,
+    bool deleting)
+{
+    if (!deleting) return editor.placeDecoration(surfaceCell);
+    const auto brush = editor_.tileDecorationBrush();
+    const bool fences = brush.style == TileDecorations::Style::Fence;
+    const float elevation = static_cast<float>(
+        surfaceCell.z - (fences && !editor.layerLocked() ? 1 : 0));
+    const auto nearby = [&](const Level::Decoration& decoration) {
+        const auto position = decoration.position;
+        const float margin = fences ? 0.12f : 0.0f;
+        return std::abs(position.z - elevation) < 0.001f &&
+            position.x >= static_cast<float>(surfaceCell.x) - margin &&
+            position.x <= static_cast<float>(surfaceCell.x + 1) + margin &&
+            position.y >= static_cast<float>(surfaceCell.y) - margin &&
+            position.y <= static_cast<float>(surfaceCell.y + 1) + margin;
+    };
+    bool changed = false;
+    for (std::size_t i = editor.decorations().size(); i-- > 0;) {
+        const auto& decoration = editor.decorations()[i];
+        if (!nearby(decoration)) continue;
+        const bool remove = fences
+            ? TileDecorations::isFenceSlats(decoration.model)
+            : TileDecorations::isTileDecoration(decoration.model) &&
+                !TileDecorations::isFenceSlats(decoration.model) &&
+                !TileDecorations::isFencePost(decoration.model);
+        if (remove && editor.selectDecoration(i))
+            changed = editor.deleteSelectedDecoration() || changed;
+    }
+    if (fences) {
+        for (std::size_t i = editor.decorations().size(); i-- > 0;) {
+            const auto& post = editor.decorations()[i];
+            if (!TileDecorations::isFencePost(post.model) || !nearby(post))
+                continue;
+            const bool used = std::ranges::any_of(
+                editor.decorations(), [&](const Level::Decoration& section) {
+                    if (!TileDecorations::isFenceSlats(section.model) ||
+                        std::abs(section.position.z - post.position.z) >=
+                            0.001f)
+                        return false;
+                    const float yaw =
+                        degreesToRadians(section.rotationDegrees.z);
+                    const Vec2 halfSpan {
+                        std::cos(yaw) * section.scale.x * 0.5f,
+                        std::sin(yaw) * section.scale.x * 0.5f
+                    };
+                    const Vec2 center { section.position.x,
+                                        section.position.y };
+                    const Vec2 position { post.position.x, post.position.y };
+                    const Vec2 first = center - halfSpan - position;
+                    const Vec2 second = center + halfSpan - position;
+                    return dot(first, first) < 0.000001f ||
+                        dot(second, second) < 0.000001f;
+                });
+            if (!used && editor.selectDecoration(i))
+                changed = editor.deleteSelectedDecoration() || changed;
+        }
+    }
+    editor.clearDecorationSelection();
+    editor.setTileDecorationBrush(brush, true);
+    if (tool_ == Tool::Erase) editor.cancelDecorationPlacement();
+    if (!changed) status_ = "No tile decorations to erase here.";
     return changed;
 }
 
@@ -2795,6 +3067,13 @@ bool MakerSession::visitOverworldCell(GridPosition3 cell)
         otherEditor->setSelectedTile(editor_.selectedTile());
         otherEditor->rotateSelectedTile(
             static_cast<int>(editor_.selectedTileQuarterTurns()));
+        if (placingTileDecoration_) {
+            otherEditor->setLayerLocked(editor_.layerLocked());
+            otherEditor->setActiveLayer(
+                static_cast<int>(editor_.activeLayer()));
+            otherEditor->setTileDecorationBrush(
+                editor_.tileDecorationBrush(), true);
+        }
     }
     LevelEditor& editor = otherEditor ? *otherEditor : editor_;
     editor.clearStatus();
@@ -2803,7 +3082,11 @@ bool MakerSession::visitOverworldCell(GridPosition3 cell)
     const bool selectorPlacement = !deleting && placingSelector_;
     bool changed = false;
     std::optional<Level::SelectorRef> deletedSelector;
-    if (deleting) {
+    if (placingTileDecoration_) {
+        changed = editTileDecorations(editor, address.local, deleting);
+        if (changed && otherEditor && !deleting)
+            editor_.setTileDecorationBrush(editor.tileDecorationBrush(), true);
+    } else if (deleting) {
         const auto& selectors = editor.selectors();
         const auto selector = std::ranges::find(
             selectors, address.local, &Level::ScreenSelector::cell);
@@ -2846,10 +3129,12 @@ bool MakerSession::visitOverworldCell(GridPosition3 cell)
         pruneSelectorConnections(
             { { deletedSelector->screen, deletedSelector->id } });
 
-    if (!deleting && !selectorPlacement &&
+    if (!deleting && !selectorPlacement && !placingTileDecoration_ &&
         editor.selectedTile() == TileType::Player) {
         removeOverworldPlayerFromOtherScreens(address.screen);
     }
+    if (!deleting && !selectorPlacement && !placingTileDecoration_)
+        advanceRandomTileVariation();
     return true;
 }
 

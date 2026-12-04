@@ -1089,10 +1089,11 @@ void LevelEditor::setSelectedDecorationModel(std::string modelName)
     document_.tool = Tool::Decorations;
 }
 
-void LevelEditor::setTileDecorationBrush(TileDecorations::Brush brush)
+void LevelEditor::setTileDecorationBrush(TileDecorations::Brush brush,
+    bool preserveVariant)
 {
     brush = TileDecorations::normalized(brush);
-    if (brush.randomVariation) {
+    if (brush.randomVariation && !preserveVariant) {
         if (document_.tileDecorationBrush.randomVariation) {
             // Style, layout, orientation and resume actions retain the next
             // variant already shown by the placement preview.

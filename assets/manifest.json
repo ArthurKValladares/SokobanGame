@@ -2564,6 +2564,86 @@
       "preserveSourceScale": true
     },
     {
+      "name": "TileDecorationLeavesEdge01",
+      "path": "custom/models/tile_decorations/tile_leaves_edge_01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationLeavesEdge02",
+      "path": "custom/models/tile_decorations/tile_leaves_edge_02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationLeavesEdge03",
+      "path": "custom/models/tile_decorations/tile_leaves_edge_03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationLeavesEdge04",
+      "path": "custom/models/tile_decorations/tile_leaves_edge_04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationLeavesCorner01",
+      "path": "custom/models/tile_decorations/tile_leaves_corner_01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationLeavesCorner02",
+      "path": "custom/models/tile_decorations/tile_leaves_corner_02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationLeavesCorner03",
+      "path": "custom/models/tile_decorations/tile_leaves_corner_03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationLeavesCorner04",
+      "path": "custom/models/tile_decorations/tile_leaves_corner_04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationLeavesStrip01",
+      "path": "custom/models/tile_decorations/tile_leaves_strip_01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationLeavesStrip02",
+      "path": "custom/models/tile_decorations/tile_leaves_strip_02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationLeavesStrip03",
+      "path": "custom/models/tile_decorations/tile_leaves_strip_03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationLeavesStrip04",
+      "path": "custom/models/tile_decorations/tile_leaves_strip_04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationLeavesEnd01",
+      "path": "custom/models/tile_decorations/tile_leaves_end_01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationLeavesEnd02",
+      "path": "custom/models/tile_decorations/tile_leaves_end_02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationLeavesEnd03",
+      "path": "custom/models/tile_decorations/tile_leaves_end_03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationLeavesEnd04",
+      "path": "custom/models/tile_decorations/tile_leaves_end_04.glb",
+      "preserveSourceScale": true
+    },
+    {
       "name": "TileDecorationFenceSlats01",
       "path": "custom/models/fences/fence_slats_01.glb",
       "preserveSourceScale": true

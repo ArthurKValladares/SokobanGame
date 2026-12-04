@@ -2362,6 +2362,303 @@ void testPortalFacingsPairAndCrossInEitherOrder()
     }
 }
 
+void testTileDecorationStrokesAndPersistence()
+{
+    TEST("makerTileDecorationStrokesAndPersistence");
+    TemporaryDraftDirectory directory;
+    MakerDraftStore store(directory.root);
+    MakerSession maker;
+    CHECK(maker.newDraft(6, 4));
+    maker.selectTileDecoration({ .style = TileDecorations::Style::Leaves,
+        .layout = TileDecorations::Layout::Corner, .variant = 2, .quarterTurns = 1 });
+    CHECK(maker.placingTileDecoration());
+    CHECK(maker.editor().tool() == LevelEditor::Tool::TileDecorations);
+    const auto surface = maker.previewCell({ 2, 1, 0 }, MakerSession::StrokeMode::Brush);
+    CHECK((surface == GridPosition3 { 2, 1, 1 }));
+    const auto preview = maker.decorationPlacementPreviews(*surface);
+    CHECK(preview.size() == 1);
+    if (preview.empty()) return;
+    CHECK(preview.front().model == "TileDecorationLeavesCorner03");
+    CHECK(preview.front().position == Vec3(2.5f, 1.5f, 1.0f));
+    CHECK(preview.front().rotationDegrees.z == 90.0f);
+    const auto revision = maker.editRevision();
+    CHECK(maker.beginStroke({ 1, 1 }));
+    CHECK(maker.continueStroke(GridPosition { 3, 1 }));
+    CHECK(maker.endStroke());
+    CHECK(maker.editor().decorations().size() == 3);
+    CHECK(maker.hasUnsavedChanges() && maker.editRevision() > revision);
+    CHECK(maker.undo());
+    CHECK(maker.editor().decorations().empty());
+    CHECK(maker.redo());
+    CHECK(maker.editor().decorations().size() == 3);
+    maker.rotateTile();
+    CHECK(maker.editor().tileDecorationBrush().quarterTurns == 2);
+    maker.setTool(MakerSession::Tool::Erase);
+    CHECK(maker.placingTileDecoration() && !maker.editor().placingDecoration());
+    CHECK(maker.beginStroke({ 2, 1 }));
+    CHECK(maker.endStroke());
+    CHECK(maker.editor().decorations().size() == 2);
+    CHECK(tileAt(maker, { 2, 1, 0 }) == TileType::Ground);
+    maker.setTool(MakerSession::Tool::Paint);
+    CHECK(maker.editor().placingDecoration());
+    CHECK(maker.beginStroke({ 1, 1, 1 }, MakerSession::StrokeMode::Delete));
+    CHECK(maker.endStroke());
+    CHECK(maker.editor().decorations().size() == 1);
+    const auto savedDecorations = maker.editor().decorations();
+    CHECK(maker.saveDraft(store, "Decorated") == MakerSession::SaveDraftResult::Saved);
+    MakerSession loaded;
+    CHECK(loaded.loadDraft(store, "Decorated"));
+    CHECK(loaded.editor().decorations() == savedDecorations);
+    MakerSession recovered;
+    CHECK(recovered.restoreRecovery(maker.recoverySnapshot()));
+    CHECK(recovered.editor().decorations() == savedDecorations);
+    maker.selectTile(TileType::Wall);
+    CHECK(!maker.placingTileDecoration());
+    CHECK(maker.editor().tool() == LevelEditor::Tool::Tiles);
+}
+
+void testFencePaintingErasingAndSharedPosts()
+{
+    TEST("makerFencePaintingErasingAndSharedPosts");
+    MakerSession maker;
+    CHECK(maker.newDraft(6, 4));
+    maker.selectTile(TileType::Wall);
+    CHECK(maker.beginStroke({ 2, 1 }));
+    CHECK(maker.continueStroke(GridPosition { 3, 1 }));
+    CHECK(maker.endStroke());
+    maker.selectTileDecoration({ .style = TileDecorations::Style::Fence });
+    CHECK(maker.decorationPlacementPreviews({ 1, 2, 1 }).empty());
+    CHECK(maker.beginStroke({ 2, 1 }));
+    CHECK(maker.continueStroke(GridPosition { 3, 1 }));
+    CHECK(maker.endStroke());
+    CHECK(maker.editor().decorations().size() == 5);
+    const auto allFences = maker.editor().decorations();
+    CHECK(maker.beginStroke({ 2, 1 }));
+    CHECK(!maker.endStroke());
+    CHECK(maker.editor().decorations() == allFences);
+    maker.setTool(MakerSession::Tool::Erase);
+    CHECK(maker.beginStroke({ 2, 1 }));
+    CHECK(maker.endStroke());
+    CHECK(maker.editor().decorations().size() == 3);
+    CHECK(std::ranges::count_if(maker.editor().decorations(), [](const auto& decoration) {
+        return TileDecorations::isFencePost(decoration.model);
+    }) == 2);
+    CHECK(tileAt(maker, { 2, 1, 1 }) == TileType::Wall);
+    CHECK(maker.undo());
+    CHECK(maker.editor().decorations() == allFences);
+    CHECK(maker.redo());
+    CHECK(maker.editor().decorations().size() == 3);
+    maker.toggleLayerLock();
+    CHECK(maker.beginStroke({ 3, 1 }));
+    CHECK(maker.endStroke());
+    CHECK(maker.editor().decorations().empty());
+}
+
+void testDecorationPaintingAcrossOverworldNeighbors()
+{
+    TEST("makerDecorationPaintingAcrossOverworldNeighbors");
+    TemporaryDraftDirectory directory;
+    MakerDraftStore store(directory.root);
+    MakerSession maker;
+    CHECK(maker.newOverworldDraft(4, 3));
+    maker.selectTile(TileType::Wall);
+    CHECK(maker.beginStroke({ 4, 1 }));
+    CHECK(maker.endStroke());
+    const auto east = maker.overworldLayout().screens.back().id;
+    maker.selectTileDecoration({ .style = TileDecorations::Style::Grass,
+        .randomVariation = true });
+    const auto brush = maker.editor().tileDecorationBrush();
+    const auto surface = maker.previewCell({ 4, 1, 1 }, MakerSession::StrokeMode::Brush);
+    CHECK((surface == GridPosition3 { 4, 1, 2 }));
+    const auto previews = maker.decorationPlacementPreviews(*surface);
+    CHECK(previews.size() == 1);
+    if (previews.empty()) return;
+    CHECK(maker.decorationPlacementPreviews(*surface) == previews);
+    CHECK(maker.editor().tileDecorationBrush() == brush);
+    CHECK(previews.front().position == Vec3(4.5f, 1.5f, 2.0f));
+    CHECK(maker.beginStroke({ 4, 1 }));
+    CHECK(maker.endStroke());
+    const auto& placed = maker.overworldDefinition(east)->decorations;
+    CHECK(placed.size() == 1);
+    CHECK(placed.front().model == previews.front().model);
+    CHECK(placed.front().position == Vec3(0.5f, 1.5f, 2.0f));
+    CHECK(maker.editor().tileDecorationBrush().randomVariation);
+    CHECK(maker.editor().tileDecorationBrush().variant != brush.variant);
+    CHECK(!maker.beginStroke({ 8, 1 }));
+    CHECK(maker.overworldLayout().screens.size() == 2);
+    CHECK(maker.undo());
+    CHECK(maker.overworldDefinition(east)->decorations.empty());
+    CHECK(maker.redo());
+    CHECK(maker.overworldDefinition(east)->decorations.size() == 1);
+    CHECK(maker.saveDraft(store, "Decorated world") == MakerSession::SaveDraftResult::Saved);
+    MakerSession loaded;
+    CHECK(loaded.newOverworldDraft(4, 3));
+    CHECK(loaded.loadDraft(store, "Decorated world"));
+    CHECK(loaded.overworldDefinition(east)->decorations ==
+        maker.overworldDefinition(east)->decorations);
+    maker.setTool(MakerSession::Tool::Erase);
+    CHECK(maker.beginStroke({ 4, 1 }));
+    CHECK(maker.endStroke());
+    CHECK(maker.overworldDefinition(east)->decorations.empty());
+    CHECK(tileAt(*maker.overworldDefinition(east), { 0, 1, 1 }) == TileType::Wall);
+}
+
+void testRandomTileMeshStrokesKeepRotationAndHistory()
+{
+    TEST("makerRandomTileMeshStrokesKeepRotationAndHistory");
+    MakerSession maker;
+    CHECK(maker.newDraft(8, 4));
+    maker.selectTile(TileType::WallStone03);
+    maker.rotateTile();
+    maker.rotateTile();
+    maker.setRandomTileVariation(true);
+    CHECK(maker.randomTileVariation());
+    const auto first = maker.editor().selectedTile();
+    CHECK(first == TileType::WallStone03);
+    CHECK(maker.beginStroke({ 1, 1 }));
+    CHECK(tileAt(maker, { 1, 1, 1 }) == first);
+    const auto second = maker.editor().selectedTile();
+    CHECK(second != first && tileTypeIsWall(second));
+    CHECK(maker.continueStroke(GridPosition { 2, 1 }));
+    CHECK(tileAt(maker, { 2, 1, 1 }) == second);
+    const auto third = maker.editor().selectedTile();
+    CHECK(third != second && tileTypeIsWall(third));
+    CHECK(maker.continueStroke(GridPosition { 3, 1 }));
+    CHECK(tileAt(maker, { 3, 1, 1 }) == third);
+    CHECK(maker.endStroke());
+    for (int x = 1; x <= 3; ++x)
+        CHECK(maker.editor().tileRotationQuarterTurns({ x, 1, 1 }) == 2);
+    CHECK(maker.editor().selectedTileQuarterTurns() == 2);
+    const auto painted = maker.editor().documentDefinition();
+    const auto next = maker.editor().selectedTile();
+    CHECK(maker.undo());
+    for (int x = 1; x <= 3; ++x)
+        CHECK(tileAt(maker, { x, 1, 1 }) == TileType::Air);
+    CHECK(maker.redo());
+    CHECK(maker.editor().documentDefinition() == painted);
+    CHECK(maker.randomTileVariation() && maker.editor().selectedTile() == next);
+    maker.rotateTile();
+    CHECK(maker.randomTileVariation() && maker.editor().selectedTileQuarterTurns() == 3);
+    maker.selectTile(TileType::WallStone02);
+    CHECK(!maker.randomTileVariation());
+    maker.setRandomTileVariation(true);
+    CHECK(maker.pickTile({ 1, 1, 1 }));
+    CHECK(!maker.randomTileVariation());
+    maker.setRandomTileVariation(true);
+    CHECK(maker.selectRecentTile(0));
+    CHECK(!maker.randomTileVariation());
+}
+
+void testRandomTileMeshEligibilityAndNoOpPlacement()
+{
+    TEST("makerRandomTileMeshEligibilityAndNoOpPlacement");
+    MakerSession maker;
+    CHECK(maker.newDraft(5, 4));
+    for (const auto tile : { TileType::Rogue, TileType::ConveyorUp,
+             TileType::RotatorClockwise, TileType::WardrobeKnight,
+             TileType::BeamEmitterGreenNorth, TileType::Rock }) {
+        maker.selectTile(tile);
+        maker.setRandomTileVariation(true);
+        CHECK(!maker.randomTileVariation());
+    }
+    maker.selectTile(TileType::CliffWall02);
+    CHECK(maker.beginStroke({ 2, 1 }));
+    CHECK(maker.endStroke());
+    maker.setRandomTileVariation(true);
+    const auto next = maker.editor().selectedTile();
+    CHECK(maker.beginStroke({ 2, 1 }));
+    CHECK(!maker.endStroke());
+    CHECK(maker.editor().selectedTile() == next);
+    CHECK(!maker.beginStroke({ -1, 1 }));
+    CHECK(maker.editor().selectedTile() == next);
+    maker.setTool(MakerSession::Tool::Erase);
+    CHECK(maker.beginStroke({ 2, 1 }));
+    CHECK(maker.endStroke());
+    CHECK(maker.randomTileVariation() && maker.editor().selectedTile() == next);
+    maker.selectTileDecoration({});
+    CHECK(!maker.randomTileVariation());
+}
+
+void testRandomTileMeshRegionTools()
+{
+    TEST("makerRandomTileMeshRegionTools");
+    MakerSession maker;
+    CHECK(maker.newDraft(6, 4));
+    maker.selectTile(TileType::GroundRock02);
+    maker.rotateTile();
+    maker.setRandomTileVariation(true);
+    maker.setTool(MakerSession::Tool::SelectArea);
+    CHECK(maker.selectArea({ 1, 1, 1 }, { 3, 1, 1 }));
+    const auto first = maker.editor().selectedTile();
+    CHECK(maker.fillSelection());
+    CHECK(tileAt(maker, { 1, 1, 1 }) == first);
+    CHECK(tileAt(maker, { 1, 1, 1 }) != tileAt(maker, { 2, 1, 1 }));
+    CHECK(tileAt(maker, { 2, 1, 1 }) != tileAt(maker, { 3, 1, 1 }));
+    for (int x = 1; x <= 3; ++x)
+        CHECK(maker.editor().tileRotationQuarterTurns({ x, 1, 1 }) == 1);
+    CHECK(maker.undo());
+    CHECK(tileAt(maker, { 1, 1, 1 }) == TileType::Air);
+    CHECK(tileAt(maker, { 3, 1, 1 }) == TileType::Air);
+
+    maker.selectTile(TileType::Wall);
+    maker.setTool(MakerSession::Tool::Paint);
+    CHECK(maker.beginStroke({ 2, 0 }));
+    CHECK(maker.continueStroke(GridPosition { 2, 3 }));
+    CHECK(maker.endStroke());
+    maker.selectTile(TileType::CliffWall);
+    maker.setRandomTileVariation(true);
+    maker.setTool(MakerSession::Tool::FloodFill);
+    CHECK(maker.floodFill({ 0, 0, 1 }));
+    bool firstMesh = false;
+    bool secondMesh = false;
+    for (int y = 0; y < 4; ++y) {
+        for (int x = 0; x < 2; ++x) {
+            const auto tile = tileAt(maker, { x, y, 1 });
+            CHECK(tileTypeIsCliffWall(tile));
+            firstMesh |= tile == TileType::CliffWall;
+            secondMesh |= tile == TileType::CliffWall02;
+        }
+        CHECK(tileAt(maker, { 2, y, 1 }) == TileType::Wall);
+        CHECK(tileAt(maker, { 3, y, 1 }) == TileType::Air);
+    }
+    CHECK(firstMesh && secondMesh);
+    CHECK(maker.undo());
+    CHECK(tileAt(maker, { 0, 0, 1 }) == TileType::Air);
+    CHECK(tileAt(maker, { 2, 0, 1 }) == TileType::Wall);
+}
+
+void testRandomTileMeshesAcrossOverworldScreens()
+{
+    TEST("makerRandomTileMeshesAcrossOverworldScreens");
+    MakerSession maker;
+    CHECK(maker.newOverworldDraft(4, 3));
+    maker.selectTile(TileType::WallStone02);
+    maker.rotateTile();
+    maker.setRandomTileVariation(true);
+    const auto first = maker.editor().selectedTile();
+    CHECK(maker.beginStroke({ 4, 1 }));
+    const auto next = maker.editor().selectedTile();
+    CHECK(next != first && maker.editor().selectedTileQuarterTurns() == 1);
+    CHECK(maker.continueStroke(GridPosition { 5, 1 }));
+    CHECK(maker.endStroke());
+    const auto east = maker.overworldLayout().screens.back().id;
+    const auto* definition = maker.overworldDefinition(east);
+    CHECK(definition != nullptr);
+    if (!definition) return;
+    CHECK(tileAt(*definition, { 0, 1, 1 }) == first);
+    CHECK(tileAt(*definition, { 1, 1, 1 }) == next);
+    CHECK(definition->tileRotations.size() == 2);
+    CHECK(std::ranges::all_of(definition->tileRotations, [](const auto& rotation) {
+        return rotation.quarterTurns == 1;
+    }));
+    CHECK(maker.randomTileVariation());
+    CHECK(maker.undo());
+    CHECK(maker.overworldLayout().screens.size() == 1);
+    CHECK(maker.redo());
+    CHECK(tileAt(*maker.overworldDefinition(east), { 0, 1, 1 }) == first);
+    CHECK(tileAt(*maker.overworldDefinition(east), { 1, 1, 1 }) == next);
+}
+
 void testResizeDraftAcceptsEmptyEdgesAndExistingLargeBoards()
 {
     TEST("makerResizeDraftAcceptsEmptyEdgesAndExistingLargeBoards");
@@ -2439,6 +2736,13 @@ int main()
     testWiredElevatorMovesBetweenMakerStops();
     testRemainingMovablesFollowConnectedRock();
     testPortalFacingsPairAndCrossInEitherOrder();
+    testTileDecorationStrokesAndPersistence();
+    testFencePaintingErasingAndSharedPosts();
+    testDecorationPaintingAcrossOverworldNeighbors();
+    testRandomTileMeshStrokesKeepRotationAndHistory();
+    testRandomTileMeshEligibilityAndNoOpPlacement();
+    testRandomTileMeshRegionTools();
+    testRandomTileMeshesAcrossOverworldScreens();
     if (failures != 0) {
         std::cerr << "MakerSessionTests: " << failures << " failures of " << checks << " checks\n";
         return 1;

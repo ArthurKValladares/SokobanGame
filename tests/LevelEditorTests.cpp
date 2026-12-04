@@ -2173,7 +2173,7 @@ void testDecorationTransformSessionCoalescesUndoAndCanCancel()
 void testTileDecorationCatalogAndSurfacePlacement()
 {
     TEST("tileDecorationCatalogAndSurfacePlacement");
-    CHECK(TileDecorations::catalog.size() == 52);
+    CHECK(TileDecorations::catalog.size() == 68);
     for (std::size_t index = 0; index < TileDecorations::catalog.size(); ++index) {
         const auto& entry = TileDecorations::catalog[index];
         const TileDecorations::Brush brush {
@@ -2938,56 +2938,61 @@ void testRandomTileDecorationBrushChangesKeepPendingVariant()
     CHECK(!editor.tileDecorationBrush().randomVariation);
 }
 
-void testMossBrushPlacementAndRoundTrip()
+void testMossAndLeavesBrushPlacementAndRoundTrip()
 {
-    TEST("mossBrushPlacementAndRoundTrip");
-    TemporaryProject project;
-    auto editor = makeEditor(project);
-    editor.newDocument(5, 3, false);
-    editor.setActiveLayer(1);
-    editor.setLayerLocked(true);
-    editor.setTileDecorationBrush({
-        TileDecorations::Style::Moss, TileDecorations::Layout::Edge, 0, 0, true,
-    });
-    for (std::size_t index = 0; index < TileDecorations::layouts.size(); ++index) {
-        auto brush = editor.tileDecorationBrush();
-        brush.layout = TileDecorations::layouts[index];
-        editor.setTileDecorationBrush(brush);
-        editor.rotateTileDecorationBrush();
-        const GridPosition3 target { static_cast<int>(index), 1, 0 };
-        const auto preview = editor.decorationPlacementPreview(target);
-        CHECK(preview.has_value());
-        if (!preview) return;
-        CHECK(preview->model.starts_with("TileDecorationMoss"));
-        CHECK(preview->position.z == 1.0f);
-        CHECK(preview->rotationDegrees.z == static_cast<float>(((index + 1) % 4) * 90));
-        CHECK(!editor.placeDecoration({ -1, 1, 0 }));
-        CHECK(editor.decorationPlacementPreview(target) == preview);
-        CHECK(editor.placeDecoration(target));
-        CHECK(editor.decorations().back() == *preview);
-        CHECK(!editor.selectedDecorationIndex());
-        const auto next = editor.decorationPlacementPreview(target);
-        CHECK(next && next->model != preview->model);
-    }
+    TEST("mossAndLeavesBrushPlacementAndRoundTrip");
+    for (const auto& [style, prefix] : {
+             std::pair { TileDecorations::Style::Moss, "TileDecorationMoss" },
+             std::pair { TileDecorations::Style::Leaves, "TileDecorationLeaves" },
+         }) {
+        TemporaryProject project;
+        auto editor = makeEditor(project);
+        editor.newDocument(5, 3, false);
+        editor.setActiveLayer(1);
+        editor.setLayerLocked(true);
+        editor.setTileDecorationBrush({
+            style, TileDecorations::Layout::Edge, 0, 0, true,
+        });
+        for (std::size_t index = 0; index < TileDecorations::layouts.size(); ++index) {
+            auto brush = editor.tileDecorationBrush();
+            brush.layout = TileDecorations::layouts[index];
+            editor.setTileDecorationBrush(brush);
+            editor.rotateTileDecorationBrush();
+            const GridPosition3 target { static_cast<int>(index), 1, 0 };
+            const auto preview = editor.decorationPlacementPreview(target);
+            CHECK(preview.has_value());
+            if (!preview) return;
+            CHECK(preview->model.starts_with(prefix));
+            CHECK(preview->position.z == 1.0f);
+            CHECK(preview->rotationDegrees.z == static_cast<float>(((index + 1) % 4) * 90));
+            CHECK(!editor.placeDecoration({ -1, 1, 0 }));
+            CHECK(editor.decorationPlacementPreview(target) == preview);
+            CHECK(editor.placeDecoration(target));
+            CHECK(editor.decorations().back() == *preview);
+            CHECK(!editor.selectedDecorationIndex());
+            const auto next = editor.decorationPlacementPreview(target);
+            CHECK(next && next->model != preview->model);
+        }
 
-    const auto placed = editor.decorations();
-    const auto path = project.source / "level0" / "screen0.scr";
-    CHECK(editor.saveDocument(path));
-    CHECK(Level::loadFromFile(path).decorations() == placed);
-    CHECK(Level::loadFromFile(project.runtime / "level0" / "screen0.scr").decorations() == placed);
-    auto loaded = makeEditor(project);
-    CHECK(loaded.decorations() == placed);
-    CHECK(loaded.selectDecoration(0));
-    CHECK(loaded.tool() == LevelEditor::Tool::TileDecorations);
-    loaded.setTileDecorationBrush({
-        TileDecorations::Style::Moss, TileDecorations::Layout::End, 3, 2,
-    });
-    const auto fixed = loaded.decorationPlacementPreview({ 4, 1, 1 });
-    CHECK(fixed && fixed->model == "TileDecorationMossEnd04");
-    CHECK(fixed && fixed->rotationDegrees.z == 180.0f);
-    CHECK(loaded.placeDecoration({ 4, 1, 1 }));
-    CHECK(loaded.decorations().back() == *fixed);
-    CHECK(loaded.decorationPlacementPreview({ 4, 1, 1 }) == fixed);
+        const auto placed = editor.decorations();
+        const auto path = project.source / "level0" / "screen0.scr";
+        CHECK(editor.saveDocument(path));
+        CHECK(Level::loadFromFile(path).decorations() == placed);
+        CHECK(Level::loadFromFile(project.runtime / "level0" / "screen0.scr").decorations() == placed);
+        auto loaded = makeEditor(project);
+        CHECK(loaded.decorations() == placed);
+        CHECK(loaded.selectDecoration(0));
+        CHECK(loaded.tool() == LevelEditor::Tool::TileDecorations);
+        loaded.setTileDecorationBrush({
+            style, TileDecorations::Layout::End, 3, 2,
+        });
+        const auto fixed = loaded.decorationPlacementPreview({ 4, 1, 1 });
+        CHECK(fixed && fixed->model == std::string(prefix) + "End04");
+        CHECK(fixed && fixed->rotationDegrees.z == 180.0f);
+        CHECK(loaded.placeDecoration({ 4, 1, 1 }));
+        CHECK(loaded.decorations().back() == *fixed);
+        CHECK(loaded.decorationPlacementPreview({ 4, 1, 1 }) == fixed);
+    }
 }
 
 void testDecorationPlacementRequiresExplicitSelection()
@@ -5945,7 +5950,7 @@ int main()
     testRandomizeFencesChangesOnlyVariantsAsOneUndoStep();
     testRandomTileDecorationPreviewMatchesEachPlacement();
     testRandomTileDecorationBrushChangesKeepPendingVariant();
-    testMossBrushPlacementAndRoundTrip();
+    testMossAndLeavesBrushPlacementAndRoundTrip();
     testDecorationPlacementRequiresExplicitSelection();
     testDecorationPlacementHonorsLockedLayerAndPendingVariation();
     testDecorationLayerLockProtectsSelectionAndTransformBoundaries();

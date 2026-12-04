@@ -140,6 +140,8 @@ struct MakerViewState { // NOLINT(clang-analyzer-optin.performance.Padding)
     bool boardCursorFocused = false;
     std::optional<MakerAreaViewState::Outline> boardCursorOutline;
     std::string_view boardCursorHint;
+    std::optional<TileDecorations::Brush> tileDecoration;
+    bool randomTileVariation = false;
 };
 
 struct MakerViewInput {
@@ -212,6 +214,8 @@ enum class MakerCommand : uint8_t {
     JumpToProblem,
     ToggleBoardCursor,
     ToggleToolbarOverflow,
+    NextDecorationLayout,
+    NextDecorationVariant,
 };
 
 struct MakerViewAction {
@@ -221,6 +225,8 @@ struct MakerViewAction {
     std::optional<uint32_t> layer;
     std::optional<uint8_t> minecartDirection;
     std::optional<std::size_t> problem;
+    std::optional<TileDecorations::Brush> tileDecoration;
+    std::optional<bool> randomTileVariation;
 };
 
 enum class MakerDraftDialogMode : uint8_t {
@@ -353,6 +359,11 @@ public:
         return toolbarOverflowOpen_;
     }
     bool closeToolbarOverflow();
+    [[nodiscard]] bool variationMenuOpen() const
+    {
+        return variationTile_.has_value() || variationDecoration_.has_value();
+    }
+    bool closeVariationMenu();
     [[nodiscard]] MakerCommand drawPlaytest(
         UiContext& ui,
         const MakerLayout& layout,
@@ -441,9 +452,14 @@ private:
         const MakerLayout& layout,
         const MakerViewState& state,
         const MakerViewInput& input);
+    [[nodiscard]] MakerViewAction drawVariationMenu(
+        UiContext& ui,
+        const MakerLayout& layout,
+        const MakerViewState& state,
+        const MakerViewInput& input);
 
     UiScroll paletteScroll_;
-    using PaletteSections = std::array<bool, 7>;
+    using PaletteSections = std::array<bool, 8>;
     PaletteSections collapsedPaletteSections_ {};
     PaletteSections collapsedSearchSections_ {};
     UiScroll linkScroll_;
@@ -454,6 +470,11 @@ private:
     UiScroll toolbarOverflowScroll_;
     UiControlId toolbarOverflowFocus_ = 0;
     bool toolbarOverflowOpen_ = false;
+    std::optional<TileType> variationTile_;
+    std::optional<TileDecorations::Style> variationDecoration_;
+    UiRect variationAnchor_;
+    UiControlId variationFocus_ = 0;
+    UiScroll variationScroll_;
     UiControlId focus_ = 0;
     UiControlId cameraDialogFocus_ = 0;
     UiControlId overworldMapFocus_ = 0;

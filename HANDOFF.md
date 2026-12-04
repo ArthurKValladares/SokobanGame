@@ -619,7 +619,8 @@ Known limitations:
 - Text supports the configured fallback scripts; color emoji, bitmap-only
   fonts and a localization-resource system are not implemented. Additional
   scripts need licensed fallback fonts.
-- The Maker has no player documentation in [README.md](README.md) yet.
+- Maker decoration controls are documented in [README.md](README.md); the
+  in-game Help covers the remaining Maker controls.
 
 Ground kit. `assets/custom/source/ground_modules/README.md` is the authoring
 reference for the 240 native bodies and 310 caps: revisions, editable groups,
@@ -1104,6 +1105,21 @@ and no access to source or staged content.
 - Suites: `maker_session`, `maker_draft_store`, `maker_recovery_store`,
   `maker_autosave_writer`, `maker_view` and `maker_controller` run headless;
   `maker_thumbnail_gpu` and `maker_wiring_projection` need a device.
+- Palette variations. Tiles and decorations with alternatives expose a dot at
+  the bottom right of their palette entry. Its popup uses tile thumbnails and
+  color swatches for beam emitters. Art-only ground, stone wall and cliff wall
+  meshes offer Random without changing rotation. Decoration popups show four
+  tile-edge layout icons, four mesh versions and Random; fence popups contain
+  only mesh choices. The remappable Rotate action owns rotation, so tiles with
+  only directional alternatives have no submenu. Layout changes preserve the
+  brush's rotation. The popup owns pointer and keyboard navigation until
+  dismissal.
+- Decorations. The palette exposes tile decoration brushes for grass, pebbles,
+  moss, fallen leaves and fences. Brush choices configure placement through
+  `LevelEditor`; fences use one rotated edge and assemble shared posts against
+  exposed stone or cliff walls. Maker
+  paint and erase strokes retain the usual undo grouping, save/autosave and
+  Test Play paths. Decoration edits leave gameplay tiles intact.
 
 ## Developer iteration contracts
 

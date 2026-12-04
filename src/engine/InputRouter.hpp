@@ -55,6 +55,7 @@ public:
         bool mouseCaptured = false;
         bool nativeTextEditing = false;
         bool makerDialogOpen = false;
+        bool makerVariationMenuOpen = false;
         bool makerBoardFocused = false;
         // The pointer is over the game viewport with no active widget,
         // text input, popup or modal. Passive palette focus may still set

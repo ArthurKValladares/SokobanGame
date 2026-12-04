@@ -18,6 +18,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -859,45 +860,54 @@ void decorationListsAndInspectorsRespectLayerLock()
     CHECK(panel.editor.decorations().size() == 4);
 }
 
-void mossPaletteOffersEveryLayoutAndVariation()
+void mossAndLeavesPaletteOffersEveryLayoutAndVariation()
 {
-    TEST("mossPaletteOffersEveryLayoutAndVariation");
-    EditorPanel panel(LevelEditor::Tool::TileDecorations);
-    panel.clickToolControl("Moss");
-    CHECK(panel.editor.tileDecorationBrush().style == TileDecorations::Style::Moss);
-    for (const auto& [label, name] : {
-             std::pair { "One edge", "Edge" },
-             std::pair { "Two adjacent edges", "Corner" },
-             std::pair { "Two opposite edges", "Strip" },
-             std::pair { "Three edges", "End" },
+    TEST("mossAndLeavesPaletteOffersEveryLayoutAndVariation");
+    for (const auto& [style, styleLabel, prefix] : {
+             std::tuple { TileDecorations::Style::Moss, "Moss", "TileDecorationMoss" },
+             std::tuple { TileDecorations::Style::Leaves, "Fallen Leaves", "TileDecorationLeaves" },
          }) {
-        panel.clickToolControl(label);
-        for (int variant = 1; variant <= 4; ++variant) {
-            const std::string variation = "Variation " + std::to_string(variant);
-            panel.clickToolControl(variation.c_str());
-            const std::string expected = "TileDecorationMoss" + std::string(name) +
-                "0" + std::to_string(variant);
-            CHECK(panel.editor.selectedTileDecorationModel() == expected);
-            CHECK(!panel.editor.tileDecorationBrush().randomVariation);
-            CHECK(panel.editor.placingDecoration());
+        EditorPanel panel(LevelEditor::Tool::TileDecorations);
+        panel.clickToolControl(styleLabel);
+        CHECK(panel.editor.tileDecorationBrush().style == style);
+        for (const auto& [label, name] : {
+                 std::pair { "One edge", "Edge" },
+                 std::pair { "Two adjacent edges", "Corner" },
+                 std::pair { "Two opposite edges", "Strip" },
+                 std::pair { "Three edges", "End" },
+             }) {
+            panel.clickToolControl(label);
+            for (int variant = 1; variant <= 4; ++variant) {
+                const std::string variation = "Variation " + std::to_string(variant);
+                panel.clickToolControl(variation.c_str());
+                const std::string expected = std::string(prefix) + std::string(name) +
+                    "0" + std::to_string(variant);
+                CHECK(panel.editor.selectedTileDecorationModel() == expected);
+                CHECK(!panel.editor.tileDecorationBrush().randomVariation);
+                CHECK(panel.editor.placingDecoration());
+            }
         }
+        panel.clickToolControl("Rotate Right");
+        CHECK(panel.editor.tileDecorationBrush().quarterTurns == 1);
+        CHECK(panel.shows("Edges: North + East + South"));
+        for (uint8_t turns = 2; turns <= 4; ++turns) {
+            panel.clickToolControl("Rotate Right");
+            CHECK(panel.editor.tileDecorationBrush().quarterTurns == turns % 4);
+        }
+        panel.clickToolControl("Random");
+        CHECK(panel.editor.tileDecorationBrush().randomVariation);
+        const auto preview = panel.editor.decorationPlacementPreview({ 3, 2, 1 });
+        CHECK(preview.has_value());
+        CHECK(panel.editor.placeDecoration({ 3, 2, 1 }));
+        if (preview) CHECK(panel.editor.decorations().back() == *preview);
+        CHECK(panel.editor.decorations().back().model.starts_with(std::string(prefix) + "End"));
+        CHECK(!panel.editor.selectedDecorationIndex());
+        if (preview) CHECK(panel.editor.selectedTileDecorationModel() != preview->model);
+        panel.clickPlacedDecoration(0);
+        CHECK(panel.editor.selectedDecorationIndex() == 0U);
+        CHECK(panel.editor.tool() == LevelEditor::Tool::TileDecorations);
+        CHECK(panel.shows(std::string("Transform: ") + prefix + "End"));
     }
-    panel.clickToolControl("Rotate Right");
-    CHECK(panel.editor.tileDecorationBrush().quarterTurns == 1);
-    CHECK(panel.shows("Edges: North + East + South"));
-    panel.clickToolControl("Random");
-    CHECK(panel.editor.tileDecorationBrush().randomVariation);
-    const auto preview = panel.editor.decorationPlacementPreview({ 3, 2, 1 });
-    CHECK(preview.has_value());
-    CHECK(panel.editor.placeDecoration({ 3, 2, 1 }));
-    if (preview) CHECK(panel.editor.decorations().back() == *preview);
-    CHECK(panel.editor.decorations().back().model.starts_with("TileDecorationMossEnd"));
-    CHECK(!panel.editor.selectedDecorationIndex());
-    if (preview) CHECK(panel.editor.selectedTileDecorationModel() != preview->model);
-    panel.clickPlacedDecoration(0);
-    CHECK(panel.editor.selectedDecorationIndex() == 0U);
-    CHECK(panel.editor.tool() == LevelEditor::Tool::TileDecorations);
-    CHECK(panel.shows("Transform: TileDecorationMossEnd"));
 }
 
 void fencePaletteBuildsSeparatePartsAndKeepsRandomPreviewStable()
@@ -1060,7 +1070,7 @@ int main()
         terrainRandomizeButtonsKeepAssignmentsAndUndo();
         tileDecorationTabChoosesBrushAndKeepsPlacedListsSeparate();
         decorationListsAndInspectorsRespectLayerLock();
-        mossPaletteOffersEveryLayoutAndVariation();
+        mossAndLeavesPaletteOffersEveryLayoutAndVariation();
         fencePaletteBuildsSeparatePartsAndKeepsRandomPreviewStable();
         incompleteFenceKitDoesNotEnablePlacement();
         hiddenDockedTabsDeferTheirCallbacks();

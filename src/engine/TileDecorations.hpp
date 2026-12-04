@@ -7,10 +7,12 @@
 
 namespace sokoban::TileDecorations {
 
-enum class Style : uint8_t { Pebbles, Grass, Moss, Fence };
+enum class Style : uint8_t { Pebbles, Grass, Moss, Fence, Leaves };
 enum class Layout : uint8_t { Edge, Corner, Strip, End };
 
-inline constexpr std::array styles { Style::Pebbles, Style::Grass, Style::Moss, Style::Fence };
+inline constexpr std::array styles {
+    Style::Pebbles, Style::Grass, Style::Moss, Style::Leaves, Style::Fence,
+};
 inline constexpr std::array layouts {
     Layout::Edge, Layout::Corner, Layout::Strip, Layout::End,
 };
@@ -34,7 +36,7 @@ struct Entry {
     std::string_view model;
 };
 
-inline constexpr std::array<Entry, 52> catalog {{
+inline constexpr std::array<Entry, 68> catalog {{
     { Style::Pebbles, Layout::Edge, 0, "TileDecorationPebblesEdge01" },
     { Style::Pebbles, Layout::Edge, 1, "TileDecorationPebblesEdge02" },
     { Style::Pebbles, Layout::Edge, 2, "TileDecorationPebblesEdge03" },
@@ -83,6 +85,22 @@ inline constexpr std::array<Entry, 52> catalog {{
     { Style::Moss, Layout::End, 1, "TileDecorationMossEnd02" },
     { Style::Moss, Layout::End, 2, "TileDecorationMossEnd03" },
     { Style::Moss, Layout::End, 3, "TileDecorationMossEnd04" },
+    { Style::Leaves, Layout::Edge, 0, "TileDecorationLeavesEdge01" },
+    { Style::Leaves, Layout::Edge, 1, "TileDecorationLeavesEdge02" },
+    { Style::Leaves, Layout::Edge, 2, "TileDecorationLeavesEdge03" },
+    { Style::Leaves, Layout::Edge, 3, "TileDecorationLeavesEdge04" },
+    { Style::Leaves, Layout::Corner, 0, "TileDecorationLeavesCorner01" },
+    { Style::Leaves, Layout::Corner, 1, "TileDecorationLeavesCorner02" },
+    { Style::Leaves, Layout::Corner, 2, "TileDecorationLeavesCorner03" },
+    { Style::Leaves, Layout::Corner, 3, "TileDecorationLeavesCorner04" },
+    { Style::Leaves, Layout::Strip, 0, "TileDecorationLeavesStrip01" },
+    { Style::Leaves, Layout::Strip, 1, "TileDecorationLeavesStrip02" },
+    { Style::Leaves, Layout::Strip, 2, "TileDecorationLeavesStrip03" },
+    { Style::Leaves, Layout::Strip, 3, "TileDecorationLeavesStrip04" },
+    { Style::Leaves, Layout::End, 0, "TileDecorationLeavesEnd01" },
+    { Style::Leaves, Layout::End, 1, "TileDecorationLeavesEnd02" },
+    { Style::Leaves, Layout::End, 2, "TileDecorationLeavesEnd03" },
+    { Style::Leaves, Layout::End, 3, "TileDecorationLeavesEnd04" },
     { Style::Fence, Layout::Edge, 0, "TileDecorationFenceSlats01" },
     { Style::Fence, Layout::Edge, 1, "TileDecorationFenceSlats02" },
     { Style::Fence, Layout::Edge, 2, "TileDecorationFenceSlats03" },
@@ -127,6 +145,7 @@ inline constexpr std::array<std::string_view, variantCount> fencePostModels {
     case Style::Pebbles: return "Pebbles";
     case Style::Grass: return "Grass";
     case Style::Moss: return "Moss";
+    case Style::Leaves: return "Fallen Leaves";
     case Style::Fence: return "Fence";
     }
     return "Grass";
@@ -146,7 +165,8 @@ inline constexpr std::array<std::string_view, variantCount> fencePostModels {
 [[nodiscard]] constexpr Brush normalized(Brush brush)
 {
     if (brush.style != Style::Pebbles && brush.style != Style::Grass &&
-        brush.style != Style::Moss && brush.style != Style::Fence) {
+        brush.style != Style::Moss && brush.style != Style::Leaves &&
+        brush.style != Style::Fence) {
         brush.style = Style::Grass;
     }
     if (brush.layout != Layout::Edge && brush.layout != Layout::Corner &&

@@ -7,6 +7,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <random>
 #include <set>
 #include <span>
 #include <string>
@@ -178,6 +179,21 @@ public:
     bool setCameraAngles(std::optional<CameraAngles> angles);
     void setTool(Tool tool);
     void selectTile(TileType tile);
+    [[nodiscard]] bool randomTileVariation() const
+    {
+        return randomTileVariation_;
+    }
+    // Uses the selected art mesh as the next stable placement preview.
+    void setRandomTileVariation(bool enabled);
+    void selectTileDecoration(TileDecorations::Brush brush);
+    [[nodiscard]] bool placingTileDecoration() const
+    {
+        return placingTileDecoration_;
+    }
+    // The cell is a resolved surface from previewCell. Neighbor previews use
+    // coordinates relative to the active screen, like the board cursor.
+    [[nodiscard]] std::vector<Level::Decoration> decorationPlacementPreviews(
+        GridPosition3 surfaceCell) const;
     bool selectRecentTile(std::size_t slot);
     bool pickTile(GridPosition3 cell);
     void rotateTile();
@@ -349,6 +365,12 @@ private:
     void restoreCurrentOverworldScreen();
     void replaceDraft(Level::Definition definition, std::string name);
     bool visitCell(GridPosition3 cell);
+    bool editTileDecorations(
+        LevelEditor& editor,
+        GridPosition3 surfaceCell,
+        bool deleting);
+    void advanceRandomTileVariation();
+    bool paintRandomRegionCells(std::span<const GridPosition3> cells);
     void updateUnsavedChanges();
 
     LevelEditor editor_;
@@ -381,6 +403,9 @@ private:
     uint64_t savedOverworldRevision_ = 0;
     bool showNeighbors_ = true;
     bool placingSelector_ = false;
+    bool placingTileDecoration_ = false;
+    bool randomTileVariation_ = false;
+    std::mt19937 tileVariationRandom_ { std::random_device {}() };
 };
 
 } // namespace sokoban

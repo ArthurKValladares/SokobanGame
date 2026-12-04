@@ -160,6 +160,9 @@ public:
         bool previewOverworldSelector = false;
         bool pickOverworldPortals = false;
         bool pickOverworldSelectors = false;
+        // The Maker resolves decoration surfaces across neighboring screens.
+        // An empty override also suppresses placement while using its eraser.
+        std::optional<std::span<const Level::Decoration>> decorationPreviews;
     };
 
     [[nodiscard]] static RenderFrameData buildGameplay(const GameplayInput& input);

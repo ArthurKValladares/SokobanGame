@@ -292,6 +292,11 @@ InputRouter::Frame InputRouter::routeFrame(
             if (areaAction != makerAreaActions.end()) frame.makerAreaAction = *areaAction;
         }
     }
+    if (makerActive && !context.makerPlaying && context.makerVariationMenuOpen &&
+        !context.optionsOpen && !context.nativeTextEditing &&
+        !context.keyboardCaptured && !context.lecternOpen) {
+        frame.makerEditor.rotateTilePressed = input.actionPressed(InputAction::EditorRotateTile);
+    }
 
     if ((context.editorEditing || context.draftPlaying) && !shellOpen &&
         !context.keyboardCaptured && !context.nativeTextEditing) {

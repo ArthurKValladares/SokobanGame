@@ -140,7 +140,10 @@ public:
     // active layer when the layer is locked). Returns the picked tile.
     std::optional<TileType> pickTile(GridPosition3 pickedCell);
     void setSelectedDecorationModel(std::string modelName);
-    void setTileDecorationBrush(TileDecorations::Brush brush);
+    // Transferring a live brush between Maker screens preserves its already
+    // chosen random preview rather than rolling another variant.
+    void setTileDecorationBrush(TileDecorations::Brush brush,
+        bool preserveVariant = false);
     void rotateTileDecorationBrush(int quarterTurns = 1);
     [[nodiscard]] const TileDecorations::Brush& tileDecorationBrush() const;
     [[nodiscard]] std::string_view selectedTileDecorationModel() const;

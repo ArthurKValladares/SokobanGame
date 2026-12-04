@@ -32,7 +32,7 @@ scene = bpy.data.scenes.new(SCENE_NAME)
 bpy.context.window.scene = scene
 scene.unit_settings.system = 'METRIC'
 scene.unit_settings.scale_length = 1
-assets_collection = bpy.data.collections.new('Decoration assets | 48 meshes')
+assets_collection = bpy.data.collections.new('Decoration assets | 64 meshes')
 display_collection = bpy.data.collections.new('Presentation | do not export')
 scene.collection.children.link(assets_collection)
 scene.collection.children.link(display_collection)
@@ -65,11 +65,18 @@ PALETTES = {
     'moss': [((.22,.44,.08), (.40,.65,.13)), ((.25,.47,.08), (.45,.69,.14)),
              ((.19,.40,.08), (.36,.60,.12)), ((.48,.66,.19), (.70,.81,.35)),
              ((.22,.44,.08), (.40,.65,.13)), ((.25,.47,.08), (.45,.69,.14)),
-             ((.19,.40,.08), (.36,.60,.12)), ((.48,.66,.19), (.70,.81,.35))]}
-BANDS = {'pebbles': .16, 'grass': .21, 'moss': .26}
+             ((.19,.40,.08), (.36,.60,.12)), ((.48,.66,.19), (.70,.81,.35))],
+    # Fresh broad leaves, close to the meadow palette with a soft lime ridge.
+    'leaves': [((.30,.51,.085), (.59,.78,.18)), ((.34,.55,.09), (.65,.82,.21)),
+               ((.27,.47,.07), (.53,.73,.15)), ((.30,.51,.085), (.59,.78,.18)),
+               ((.34,.55,.09), (.65,.82,.21)), ((.27,.47,.07), (.53,.73,.15)),
+               ((.30,.51,.085), (.59,.78,.18)), ((.34,.55,.09), (.65,.82,.21))]}
+BANDS = {'pebbles': .16, 'grass': .21, 'moss': .26, 'leaves': .21}
 # How close two pieces may come, as a share of their sizes: stones and leaves
 # keep clear ground between them, and clumps of moss nearly touch.
-CROWDING = {'pebbles': 1.15, 'grass': .9, 'moss': .9}
+CROWDING = {'pebbles': 1.15, 'grass': .9, 'moss': .9, 'leaves': .88}
+# Apply after placement so changing leaf size never reruns the scatter.
+FALLEN_LEAF_SCALE = 1.5625
 
 
 def palette_image(style):
@@ -106,7 +113,7 @@ def palette_image(style):
 def palette_material(style):
     image = palette_image(style)
     mat = solid_material('TileDetails_' + style, (.6,.6,.6),
-                         {'pebbles':.91,'grass':.85,'moss':.94}[style])
+                         {'pebbles':.91,'grass':.85,'moss':.94,'leaves':.88}[style])
     tex = mat.node_tree.nodes.new('ShaderNodeTexImage')
     tex.image = image
     tex.interpolation = 'Linear'
@@ -137,10 +144,26 @@ class MeshBuilder:
         self.lifts.extend([lift] * len(verts))
         self.smooth.extend([smooth] * len(faces))
 
-    def add(self, patch, place):
+    def add(self, patch, place, *, scale=1):
         """Append another builder's islands, each vertex moved by place(x, y, z)."""
         offset = len(self.vertices)
-        self.vertices.extend(place(*vertex) for vertex in patch.vertices)
+        vertices = [place(*vertex) for vertex in patch.vertices]
+        if scale != 1:
+            # Enlarge an accepted piece without changing placement decisions,
+            # RNG consumption, headings or counts. Border pieces grow inward
+            # from their contacted edge; other pieces grow about their center.
+            pivot = []
+            for axis in (0, 1):
+                low = min(v[axis] for v in vertices)
+                high = max(v[axis] for v in vertices)
+                center = (low + high) / 2
+                minimum = (scale * high - .5) / (scale - 1)
+                maximum = (scale * low + .5) / (scale - 1)
+                pivot.append(max(minimum, min(maximum, center)))
+            vertices = [(min(.5, max(-.5, pivot[0] + (x-pivot[0])*scale)),
+                         min(.5, max(-.5, pivot[1] + (y-pivot[1])*scale)),
+                         z * scale) for x, y, z in vertices]
+        self.vertices.extend(vertices)
         self.faces.extend(tuple(i + offset for i in face) for face in patch.faces)
         for name in ('swatches', 'shades', 'winds', 'lifts', 'smooth'):
             getattr(self, name).extend(getattr(patch, name))
@@ -332,6 +355,63 @@ def grass_sprig(builder, rng):
              profile=(.7, 1), thickness=.3, arch=.5, wind=1)
 
 
+def fallen_leaf(builder, rng, size=1):
+    """A broad resting leaf: rounded shoulders, pointed tip and a shallow fold.
+
+    Diamond sections close the underside as well as the top. The small curl
+    and asymmetric outline keep the leaves organic without upright blades,
+    transparent cards, vein textures or wind weights.
+    """
+    length = rng.uniform(.072, .104) * size
+    width = length * rng.uniform(.47, .62)
+    heading = rng.uniform(0, math.tau)
+    cos_r, sin_r = math.cos(heading), math.sin(heading)
+    curl = rng.uniform(.003, .008) * size
+    twist = rng.uniform(-.002, .002) * size
+    bend = rng.uniform(-.07, .07) * length
+    swatch = rng.choice((0, 0, 1, 2))
+    verts, shades = [], []
+
+    def point(u, across, z):
+        x = (u - .5) * length
+        y = across + bend * math.sin(math.pi * u)
+        return (x * cos_r - y * sin_r, x * sin_r + y * cos_r, z)
+
+    # The foot touches the supporting surface. Both ends curl very slightly;
+    # the broad middle rests flat instead of growing up out of the tile.
+    verts.append(point(0, 0, .0005 * size))
+    shades.append(.34)
+    for u, profile in ((.15,.57), (.37,1), (.63,.96), (.84,.58)):
+        half = width * .5 * profile
+        rise = .001 * size + curl * u ** 3
+        ridge = .0055 * size * math.sin(math.pi * u)
+        skew = rng.uniform(.92, 1.08)
+        verts.extend((point(u, -half * skew, rise - twist),
+                      point(u, 0, rise + ridge),
+                      point(u, half / skew, rise + twist),
+                      point(u, 0, rise - .004 * size)))
+        # A quiet lighter midrib uses the same palette ramp as the leaf.
+        shades.extend((.48 + .12*u, .78 + .12*u, .52 + .12*u, .16))
+    tip = len(verts)
+    verts.append(point(1, 0, .001 * size + curl))
+    shades.append(.74)
+    faces = []
+    for j in range(4):
+        faces.append((0, 1 + (j+1)%4, 1 + j))
+    for ring in range(3):
+        a, b = 1 + ring*4, 1 + (ring+1)*4
+        for j in range(4):
+            faces.append((a+j, a+(j+1)%4, b+(j+1)%4, b+j))
+    for j in range(4):
+        faces.append((13+j, 13+(j+1)%4, tip))
+    builder.island(verts, faces, [swatch] * len(faces), shades,
+                   smooth=True, lift=.68)
+
+
+def small_fallen_leaf(builder, rng):
+    fallen_leaf(builder, rng, rng.uniform(.5, .7))
+
+
 def moss_clump(builder, rng):
     """A few lumps of moss grown into one another, running along the border."""
     lumps = []
@@ -391,6 +471,9 @@ def style_pieces(style, rng):
                 [grass_leaf] * rng.choice((6, 7, 8)) + [grass_sprig] * rng.choice((1, 2, 2)))
     if style == 'moss':
         return [moss_clump] * rng.choice((2, 3, 3)), [moss_dot] * rng.choice((1, 2, 3))
+    if style == 'leaves':
+        return ([fallen_leaf] * rng.choice((9, 10, 11)),
+                [small_fallen_leaf] * rng.choice((3, 4, 5)))
     return [pebble] * rng.choice((5, 6, 7)), [small_pebble] * rng.choice((1, 2, 3))
 
 
@@ -405,7 +488,8 @@ def plant_corner(builder, style, edge, rng, placed, reserved):
     patch = make_patch(large[0], rng)
     low, high = patch.bounds()
     t, inset = .5 - high[0], -low[1]
-    builder.add(patch, edge_placement(edge, t, inset))
+    builder.add(patch, edge_placement(edge, t, inset),
+                scale=FALLEN_LEAF_SCALE if style == 'leaves' else 1)
     placed.append((edge_point(edge, t, inset), max(high[0] - low[0], high[1] - low[1]) / 2))
     # Neither border spreads its own run over the corner.
     reserved[edge][1] = high[0] - low[0]
@@ -456,7 +540,8 @@ def scatter_edge(builder, style, edge, edges, rng, placed, reserved):
                 # Later attempts settle for a tighter fit rather than a gap.
                 if not fits(center, radius * (1 if attempt < 200 else .6)):
                     continue
-                builder.add(patch, edge_placement(edge, t, inset))
+                builder.add(patch, edge_placement(edge, t, inset),
+                            scale=FALLEN_LEAF_SCALE if style == 'leaves' else 1)
                 placed.append((center, radius))
                 touching = True
                 break
@@ -539,18 +624,19 @@ def label(text, location, size, bold=False, mat=ink):
 
 tile_mats={'pebbles':solid_material('Presentation | sandstone',(.57,.44,.26)),
            'grass':solid_material('Presentation | meadow',(.39,.46,.18)),
-           'moss':solid_material('Presentation | moss stone',(.50,.49,.32))}
+           'moss':solid_material('Presentation | moss stone',(.50,.49,.32)),
+           'leaves':solid_material('Presentation | leaf stone',(.57,.53,.39))}
 board_mat=solid_material('Presentation | warm paper',(.80,.79,.70))
 display_box('Catalog backdrop',(8,3.7,-.18),(19.1,9.8,.10),board_mat,.08)
 label('T I L E   D E T A I L S',(8,7.75,-.119),.36,True)
 label('Pebbles, meadow grass & moss  /  modular edge dressing',(8,7.30,-.119),.16,False,secondary)
-for style,offset in [('pebbles',0),('grass',6.0),('moss',12.0)]:
+for style,offset in [('pebbles',0),('grass',6.0),('moss',12.0),('leaves',18.0)]:
     label(style.upper(),(offset+1.95,6.65,-.119),.24,True)
     label('four variations per layout',(offset+1.95,6.33,-.119),.115,False,secondary)
 
 catalog=[]
 objects=[]
-for style_index,style in enumerate(('pebbles','grass','moss')):
+for style_index,style in enumerate(('pebbles','grass','moss','leaves')):
     for row,(config,mask,edges,title) in enumerate(CONFIGS):
         for variation in range(4):
             rng=random.Random(44071+style_index*17003+row*713+variation*101)
@@ -581,7 +667,7 @@ for style_index,style in enumerate(('pebbles','grass','moss')):
                             'bounds':{'min':[min(p[i] for p in coords) for i in range(3)],
                                       'max':[max(p[i] for p in coords) for i in range(3)]}})
 
-label('48 MESHES     /     1 × 1 TILE     /     ROTATE IN QUARTER TURNS',(8,-.86,-.119),.14,True,secondary)
+label('64 MESHES     /     1 × 1 TILE     /     ROTATE IN QUARTER TURNS',(8,-.86,-.119),.14,True,secondary)
 
 # Soft orthographic studio lighting, set up in the native file for re-rendering.
 world=bpy.data.worlds.new('TileDetails | studio')
@@ -646,7 +732,7 @@ for obj in objects:
     record['vertex_count']=sum(exported['accessors'][p['attributes']['POSITION']]['count']
                                for m in exported['meshes'] for p in m['primitives'])
 
-manifest={'version':1,'revision':'Dotted pebbles, leaf trails and moss lumps; wind weights on foliage',
+manifest={'version':1,'revision':'Pebbles, grass, moss and resting fallen leaves; wind weights on living foliage',
           'tile_size':1,'coordinates':'Blender X/Y horizontal, Z up; origin at tile center and surface',
           'north':'-Y','placement_z':0,'preserveSourceScale':True,
           'configurations':{name:{'edge_mask':mask,'edges':[('N','E','S','W')[i] for i in edges]}
@@ -655,6 +741,9 @@ manifest={'version':1,'revision':'Dotted pebbles, leaf trails and moss lumps; wi
 (KIT/'catalog.json').write_text(json.dumps(manifest,indent=2)+'\n',encoding='utf-8',newline='\n')
 bpy.ops.object.select_all(action='DESELECT')
 bpy.context.view_layer.objects.active=objects[0]
+# Share the same four-style presentations with in-place source refreshes.
+import runpy
+runpy.run_path(str(ROOT/'tools/present_tile_decorations.py'))
 for screen in bpy.data.screens:
     for area in screen.areas:
         if area.type=='VIEW_3D':

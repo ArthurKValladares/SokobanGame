@@ -1159,6 +1159,12 @@ void testMakerEditorShortcutsRespectContext()
     context.nativeTextEditing = false;
     context.makerDialogOpen = true;
     checkBlocked();
+    context.makerVariationMenuOpen = true;
+    const auto variation = router.routeFrame(input, context);
+    CHECK(variation.makerEditor.rotateTilePressed);
+    CHECK(!variation.makerEditor.moving && !variation.makerEditor.deleting);
+    CHECK(!variation.makerEditor.savePressed && !variation.toggleMakerPlaytestPressed);
+    context.makerVariationMenuOpen = false;
     context.makerDialogOpen = false;
     context.optionsOpen = true;
     checkBlocked();
