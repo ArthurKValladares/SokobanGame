@@ -118,6 +118,7 @@ struct MakerViewState { // NOLINT(clang-analyzer-optin.performance.Padding)
     std::optional<GridPosition3> hovered;
     std::string_view status;
     std::string_view draftName;
+    std::string_view campaignName;
     bool unsavedChanges = false;
     std::string_view placementHint;
     bool placementBlocked = false;
@@ -130,6 +131,7 @@ struct MakerViewState { // NOLINT(clang-analyzer-optin.performance.Padding)
     bool layerLocked = false;
     bool overworld = false;
     bool showNeighbors = true;
+    bool showScreenBoundaries = false;
     GridPosition overworldScreen {};
     bool placingSelector = false;
     bool hasMultipleOverworldScreens = false;
@@ -189,6 +191,7 @@ enum class MakerCommand : uint8_t {
     Camera,
     ToggleOverworldMode,
     ToggleOverworldNeighbors,
+    ToggleOverworldScreenBoundaries,
     PreviousOverworldScreen,
     NextOverworldScreen,
     PaintSelector,
@@ -223,6 +226,7 @@ enum class MakerCommand : uint8_t {
     NextDecorationVariant,
     SetLighting,
     EditLightingMood,
+    Campaigns,
 };
 
 struct MakerViewAction {
@@ -255,6 +259,13 @@ enum class MakerDraftDialogMode : uint8_t {
     RecoverAutosave,
     DiscardAutosave,
     DeleteDraft,
+    Campaigns,
+    OpenCampaign,
+    NewCampaign,
+    RenameCampaign,
+    CampaignFromOverworld,
+    NameCampaignPuzzle,
+    ConfirmRemoveCampaign,
 };
 
 struct MakerDraftDialogState {
@@ -274,6 +285,9 @@ struct MakerDraftDialogState {
     bool canRecoverAutosave = true;
     bool otherAutosaveAvailable = false;
     bool missingSelectorTarget = false;
+    std::string_view campaignName;
+    std::string_view campaignStatus;
+    bool bundledCampaign = false;
 };
 
 struct MakerDraftDialogAction {
@@ -283,7 +297,13 @@ struct MakerDraftDialogAction {
         Submit,
         Rename,
         Discard,
-        Delete
+        Delete,
+        NewCampaign,
+        CampaignFromOverworld,
+        OpenCampaign,
+        SaveCampaign,
+        SubmitCampaign,
+        StandaloneDrafts,
     };
     Command command = Command::None;
     std::string name;
@@ -507,7 +527,7 @@ private:
     float draftNameTextSize_ = 0.0f;
     bool draftNameFocused_ = false;
     bool draftNamePressHandled_ = false;
-    bool draftNameAllowsEmpty_ = false;
+    MakerDraftDialogMode draftMode_ = MakerDraftDialogMode::Save;
     bool draftUsesPicker_ = false;
     UiControlId draftDialogFocus_ = 0;
     UiSearchPicker draftPicker_;

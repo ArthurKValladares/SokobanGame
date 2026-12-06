@@ -134,6 +134,22 @@ void testTitleResults()
         sokoban::ShellTitleAction { sokoban::title::OpenMaker {} },
         { .gameLoaded = true, .titleOpen = true })));
 
+    const auto selection = flow.handle(
+        sokoban::ShellTitleAction { sokoban::title::SelectCampaign { "garden" } },
+        { .gameLoaded = true, .titleOpen = true });
+    const auto* selected = commandAt<sokoban::shell::SelectCampaign>(selection, 0);
+    CHECK(selection.size() == 1 && selected && selected->id == "garden");
+    const auto removal = flow.handle(
+        sokoban::ShellTitleAction { sokoban::title::RemoveCampaign { "garden" } },
+        { .gameLoaded = true, .titleOpen = true });
+    const auto* removed = commandAt<sokoban::shell::RemoveCampaign>(removal, 0);
+    CHECK(removal.size() == 1 && removed && removed->id == "garden");
+    const auto rename = flow.handle(
+        sokoban::ShellTitleAction { sokoban::title::RenameCampaign { "garden", "Winter Garden" } },
+        { .gameLoaded = true, .titleOpen = true });
+    const auto* renamed = commandAt<sokoban::shell::RenameCampaign>(rename, 0);
+    CHECK(rename.size() == 1 && renamed && renamed->id == "garden" && renamed->name == "Winter Garden");
+
     // Options from the title does not carry pause context.
     {
         const std::vector<ShellCommand> commands = flow.handle(

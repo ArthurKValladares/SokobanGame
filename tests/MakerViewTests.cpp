@@ -1,5 +1,6 @@
 #include "TestHarness.hpp"
 
+#include "engine/CampaignLibrary.hpp"
 #include "engine/InputBindings.hpp"
 #include "engine/MakerSession.hpp"
 #include "engine/ui/FontAtlas.hpp"
@@ -1343,6 +1344,53 @@ void testDraftRowActionsAndRecoveryDialogs(const FontAtlas& font)
     CHECK(draw({ .mode = Mode::RecoverAutosave, .canRecoverAutosave = false }, {}, { .activate = true }).command != Command::Submit);
 }
 
+void testCampaignManagementOnSmallViewport(const FontAtlas& font)
+{
+    TEST("campaignManagementOnSmallViewport");
+    using Command = MakerDraftDialogAction::Command;
+    using Mode = MakerDraftDialogMode;
+    constexpr Vec2 viewport { 360.0f, 240.0f };
+    UiContext ui(font);
+    MakerView view;
+    const auto draw = [&](const MakerDraftDialogState& state, UiPointerInput pointer, UiNavigation navigation = {}) {
+        ui.beginFrame(viewport, pointer);
+        const auto action = view.drawDraftDialog(ui, viewport, 1.0f, state, { .navigation = navigation });
+        ui.endFrame();
+        return action.command;
+    };
+    const auto click = [](Vec2 p) { return UiPointerInput { .position = p, .pressedAt = p, .releasedAt = p }; };
+    const auto manager = UiDialogLayout::centered(viewport, 1.0f, { 500, 589 }, 617);
+    const Vec2 rename = manager.content.position + Vec2 { 120, 51 + 41 * 6 } * manager.scale;
+    const Vec2 remove = manager.content.position + Vec2 { 120, 51 + 41 * 7 } * manager.scale;
+    view.beginDraftDialog(Mode::Campaigns);
+    CHECK(draw({ .mode = Mode::Campaigns }, click(rename)) == Command::None);
+    CHECK(draw({ .mode = Mode::Campaigns }, click(remove)) == Command::None);
+    for (bool bundled : { false, true }) {
+        const std::string_view name = bundled ? "Official Campaign" : "Moon Garden";
+        view.beginDraftDialog(Mode::Campaigns);
+        CHECK(draw({ .mode = Mode::Campaigns, .campaignName = name, .bundledCampaign = bundled },
+                   click(rename)) == Command::Rename);
+        view.beginDraftDialog(Mode::RenameCampaign, name);
+        auto* field = view.activeDraftNameEdit();
+        CHECK(field && field->text() == name);
+        if (!field) return;
+        field->setText("");
+        CHECK(view.submitDraftName().command == Command::None);
+        view.beginDraftDialog(Mode::Campaigns);
+        CHECK(draw({ .mode = Mode::Campaigns, .campaignName = name, .bundledCampaign = bundled },
+                   click(remove)) == Command::Delete);
+        const MakerDraftDialogState confirmation {
+            .mode = Mode::ConfirmRemoveCampaign, .pendingName = name, .bundledCampaign = bundled
+        };
+        view.beginDraftDialog(Mode::ConfirmRemoveCampaign);
+        CHECK(draw(confirmation, {}, { .activate = true }) == Command::Cancel);
+        view.beginDraftDialog(Mode::ConfirmRemoveCampaign);
+        const auto dialog = UiDialogLayout::centered(viewport, 1.0f, { 510, 286 }, 316);
+        const auto button = dialog.footerButton(166);
+        CHECK(draw(confirmation, click(button.position + button.size * 0.5f)) == Command::Submit);
+    }
+}
+
 void testNewDraftDialog(const FontAtlas& font)
 {
     TEST("makerNewDraftSelectsBoardSizeAndSafelyConfirms");
@@ -1411,6 +1459,72 @@ void testNewDraftDialog(const FontAtlas& font)
     const auto maximum = draw(picker, click(create));
     CHECK(maximum.command == Command::Submit);
     CHECK(maximum.width == MakerSession::maxDraftDimension);
+}
+
+void testNewCampaignScreenDimensions(const FontAtlas& font)
+{
+    TEST("makerNewCampaignCombinesNameAndScreenDimensions");
+    using Mode = MakerDraftDialogMode;
+    using Command = MakerDraftDialogAction::Command;
+    constexpr Vec2 viewport { 360.0f, 240.0f };
+    UiContext ui(font);
+    MakerView view;
+    const auto layout = UiDialogLayout::centered(viewport, 1.0f, { 510, 370 }, 400);
+    const auto draw = [&](UiPointerInput pointer = {}, UiNavigation navigation = {}, std::string_view error = {}) {
+        ui.beginFrame(viewport, pointer);
+        const auto action = view.drawDraftDialog(ui, viewport, 1.0f,
+            { .mode = Mode::NewCampaign, .error = error }, { .navigation = navigation });
+        ui.endFrame();
+        return action;
+    };
+    const auto click = [](Vec2 p) { return UiPointerInput { .position = p, .pressedAt = p, .releasedAt = p }; };
+    view.beginDraftDialog(Mode::NewCampaign);
+    auto* field = view.activeDraftNameEdit();
+    CHECK(field);
+    if (!field) return;
+    const UiRect create = layout.footerButton(110);
+    const auto pressCreate = click(create.position + create.size * 0.5f);
+    CHECK(draw(pressCreate).command == Command::None);
+    const Vec2 nameField = layout.panel.position + Vec2 { 50, 103 } * layout.scale;
+    (void)draw(click(nameField));
+    CHECK(view.activeDraftNameEdit() == field);
+    field->setText("My campaign");
+    const auto initial = view.submitDraftName();
+    CHECK(initial.width == CampaignLibrary::defaultScreenWidth && initial.height == CampaignLibrary::defaultScreenHeight);
+
+    const auto point = [&](float xFromRight, float yFromTop) {
+        return Vec2 { layout.content.position.x + layout.content.size.x - xFromRight * layout.scale,
+                      layout.panel.position.y + yFromTop * layout.scale };
+    };
+    CHECK(draw(click(point(18, 182))).command == Command::None);  // Width +
+    CHECK(draw(click(point(102, 228))).command == Command::None); // Height -
+    const auto selected = draw(pressCreate);
+    CHECK(selected.command == Command::Submit && selected.name == "My campaign");
+    CHECK(selected.width == initial.width + 1 && selected.height == initial.height - 1);
+    (void)draw({}, {}, "A campaign with this name already exists.");
+    (void)draw(click(nameField));
+    CHECK(view.draftNameFocused());
+    field->setText("Another name");
+    const auto retried = view.submitDraftName();
+    CHECK(retried.command == Command::Submit && retried.name == "Another name");
+    CHECK(retried.width == selected.width && retried.height == selected.height);
+
+    view.beginDraftDialog(Mode::NewCampaign, "Gamepad");
+    (void)draw({}, { .next = true, .activate = true }); // Name -> Width -
+    CHECK(!view.draftNameFocused());
+    (void)draw({}, { .next = true }); // Width +
+    (void)draw({}, { .next = true }); // Height -
+    (void)draw({}, { .next = true, .activate = true }); // Height +
+    (void)draw({}, { .next = true }); // Cancel
+    const auto gamepad = draw({}, { .next = true, .activate = true }); // Create
+    CHECK(gamepad.command == Command::Submit && gamepad.name == "Gamepad");
+    CHECK(gamepad.width == initial.width - 1 && gamepad.height == initial.height + 1);
+    (void)draw({}, { .next = true }); // Return to Name
+    CHECK(view.draftNameFocused());
+
+    view.beginDraftDialog(Mode::CampaignFromOverworld, "Copy");
+    const auto copy = view.submitDraftName();
+    CHECK(copy.command == Command::Submit && copy.name == "Copy" && copy.width == 0 && copy.height == 0);
 }
 
 void testResizeBoardDialog(const FontAtlas& font)
@@ -1651,17 +1765,23 @@ void testOverworldMakerControls(const FontAtlas& font)
     };
     const Vec2 modeButton = layout.palette.position + Vec2 { layout.palette.size.x - 55.0f, 23.0f };
     const Vec2 neighborsButton { viewport.x - 75.0f, 70.0f };
+    const Vec2 boundariesButton = layout.footer.position + Vec2 { 210.0f, 17.0f };
     const Vec2 firstTile = layout.palette.position + Vec2 { 100.0f, 132.0f };
     const Vec2 previous = layout.footer.position + Vec2 { 25.0f, 17.0f };
     const Vec2 next = layout.footer.position + Vec2 { 55.0f, 17.0f };
 
     CHECK(click(modeButton).command == MakerCommand::ToggleOverworldMode);
     CHECK(click(neighborsButton).command == MakerCommand::ResizeBoard);
+    CHECK(click(boundariesButton).command == MakerCommand::None);
     CHECK(state.showNeighbors);
     state.overworld = true;
+    CHECK(!state.showScreenBoundaries);
+    CHECK(click(boundariesButton).command == MakerCommand::ToggleOverworldScreenBoundaries);
     CHECK(click(neighborsButton).command == MakerCommand::ToggleOverworldNeighbors);
     state.showNeighbors = false;
     CHECK(click(neighborsButton).command == MakerCommand::ToggleOverworldNeighbors);
+    state.showScreenBoundaries = true;
+    CHECK(click(boundariesButton).command == MakerCommand::ToggleOverworldScreenBoundaries);
     CHECK(click(previous).command == MakerCommand::None);
     state.hasMultipleOverworldScreens = true;
     CHECK(click(previous).command == MakerCommand::PreviousOverworldScreen);
@@ -1934,9 +2054,10 @@ void testMakerToolbarOverflow(const FontAtlas& font)
 
     constexpr Vec2 narrow { 360.0f, 240.0f };
     const auto narrowLayout = MakerView::layout(narrow);
+    MakerViewState narrowState;
     const auto navigate = [&](UiPointerInput pointer, UiNavigation navigation = {}) {
         ui.beginFrame(narrow, pointer);
-        const auto action = view.draw(ui, narrowLayout, {}, { .navigation = navigation });
+        const auto action = view.draw(ui, narrowLayout, narrowState, { .navigation = navigation });
         ui.endFrame();
         return action.command;
     };
@@ -1946,6 +2067,23 @@ void testMakerToolbarOverflow(const FontAtlas& font)
     CHECK(navigate({}) == MakerCommand::None);
     for (int i = 0; i < 7; ++i) CHECK(navigate({}, { .next = true }) == MakerCommand::None);
     CHECK(navigate({}, { .activate = true }) == MakerCommand::ToggleBoardCursor);
+    CHECK(!view.toolbarOverflowOpen());
+    CHECK(
+        navigate({ .position = narrowMore,
+                   .pressedAt = narrowMore,
+                   .releasedAt = narrowMore }) == MakerCommand::None);
+    CHECK(navigate({}) == MakerCommand::None);
+    for (int i = 0; i < 8; ++i)
+        CHECK(navigate({}, { .next = true }) == MakerCommand::None);
+    CHECK(navigate({}, { .activate = true }) == MakerCommand::Campaigns);
+    CHECK(!view.toolbarOverflowOpen());
+    narrowState.overworld = true;
+    CHECK(navigate({ .position = narrowMore, .pressedAt = narrowMore,
+        .releasedAt = narrowMore }) == MakerCommand::None);
+    CHECK(navigate({}) == MakerCommand::None);
+    CHECK(navigate({}, { .previous = true }) == MakerCommand::None);
+    CHECK(navigate({}, { .previous = true }) == MakerCommand::None);
+    CHECK(navigate({}, { .activate = true }) == MakerCommand::ToggleOverworldScreenBoundaries);
     CHECK(!view.toolbarOverflowOpen());
 }
 
@@ -2038,7 +2176,9 @@ int main()
     testDraftSaveDialog(font);
     testDraftLoadDialog(font);
     testDraftRowActionsAndRecoveryDialogs(font);
+    testCampaignManagementOnSmallViewport(font);
     testNewDraftDialog(font);
+    testNewCampaignScreenDimensions(font);
     testResizeBoardDialog(font);
     testLinkInspectorNativeControls(font);
     testLinkLayerAndElevatorControls(font);

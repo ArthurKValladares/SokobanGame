@@ -2,9 +2,9 @@
 
 #include "engine/Profiler.hpp"
 #include "engine/EffectLights.hpp"
+#include "engine/AtomicFile.hpp"
 #if SOKOBAN_ENABLE_DEBUG_UI
 #include "engine/ApplicationTools.hpp"
-#include "engine/AtomicFile.hpp"
 #include "engine/ContentPipeline.hpp"
 #include "engine/DebugUi.hpp"
 #include "engine/DevSession.hpp"
@@ -52,6 +52,26 @@
 
 namespace sokoban {
 namespace {
+
+CampaignInfo initialCampaign(const CampaignLibrary& library, const std::filesystem::path& saves,
+    const ApplicationOptions& options)
+{
+    // Capture and replay tools fingerprint the staged content package.
+    if (options.smokeFrames || !options.evidenceOutputDirectory.empty() ||
+        !options.recordRoute.empty() || !options.replayRoute.empty() || !options.solutionRoute.empty()) {
+        return library.shipped();
+    }
+    std::ifstream marker(saves / "active-campaign.txt");
+    std::string id;
+    if (std::getline(marker, id) && !id.empty()) {
+        try {
+            return library.get(id);
+        } catch (const std::exception& error) {
+            log::warning(log::Category::Persistence) << "Could not reopen campaign: " << error.what();
+        }
+    }
+    return library.get(CampaignLibrary::defaultId);
+}
 
 PlayerProfile solutionRouteProfile(const ApplicationOptions& options)
 {
@@ -361,10 +381,12 @@ bool SDLCALL simulationTimingEventWatch(void* userdata, SDL_Event* event)
 } // namespace
 
 Application::Application(ApplicationOptions options)
-    : saveSlots_(
-          options.saveDirectoryOverride.empty()
+    : saveDirectory_(options.saveDirectoryOverride.empty()
               ? SaveStore::preferencePath("Sokoban3D", "Sokoban3D")
               : options.saveDirectoryOverride)
+    , campaignLibrary_(saveDirectory_, runtimeContentRootPath() / "levels")
+    , activeCampaign_(initialCampaign(campaignLibrary_, saveDirectory_, options))
+    , saveSlots_(saveDirectory_, campaignProgressDirectory(saveDirectory_, activeCampaign_))
     , playerProfile_(!options.solutionRoute.empty() ? solutionRouteProfile(options) : options.routeReplay
           ? decodePlayerProfile(options.routeReplay->initialProfile).profile
           : saveSlots_.loadActiveProfile())
@@ -493,7 +515,19 @@ Application::Application(ApplicationOptions options)
     log::info(log::Category::Persistence)
         << saveSlots_.progressStatus();
     const auto levelCatalogStart = std::chrono::steady_clock::now();
-    buildLevelCatalog();
+    std::string campaignLoadError;
+    try {
+        buildLevelCatalog();
+    } catch (const std::exception& error) {
+        if (activeCampaign_.levelsRoot == assetRoot_ / "levels") throw;
+        log::warning(log::Category::Gameplay)
+            << "Could not load " << activeCampaign_.name << ". Opening the shipped campaign: " << error.what();
+        activeCampaign_ = campaignLibrary_.shipped();
+        saveSlots_ = SaveSlotManager(saveDirectory_);
+        playerProfile_ = saveSlots_.loadActiveProfile();
+        buildLevelCatalog();
+        campaignLoadError = "The selected campaign could not be loaded. The shipped campaign is available.";
+    }
     restoreProfileLocation();
     log::info(log::Category::Application)
         << "Asset startup phase (us): level-catalog="
@@ -544,6 +578,7 @@ Application::Application(ApplicationOptions options)
     // The title needs no world assets. Speculative work starts after the first
     // draw, using the saved screen or the nearby selectable puzzles only.
     openTitleScreen();
+    if (!campaignLoadError.empty()) titleScreen_.setCampaignError(std::move(campaignLoadError));
 
 #if SOKOBAN_ENABLE_DEBUG_UI
     const auto toolsStartupStart = std::chrono::steady_clock::now();
@@ -980,15 +1015,23 @@ bool Application::bakeTileThumbnails()
 }
 #endif
 
+bool Application::titleCampaignRenameOpen() const
+{
+    return titleScreen_.isOpen() && titleScreen_.page() == TitleScreen::Page::CampaignRename &&
+        !maker_.isOpen() && !optionsMenu_.isOpen();
+}
+
 bool Application::nativeTextFocused() const
 {
     if (maker_.editing() && !optionsMenu_.isOpen()) return maker_.textFocused();
+    if (titleCampaignRenameOpen()) return titleScreen_.textFocused();
     return optionsMenuView_.controlsSearchFocused(optionsMenu_.state());
 }
 
 void Application::blurNativeTextInput()
 {
     maker_.blurTextFields();
+    titleScreen_.blurTextField();
     optionsMenuView_.blurControlsSearch();
     nativeTextInput_.setTarget(nullptr, nullptr);
 }
@@ -997,14 +1040,23 @@ void Application::updateNativeTextInput()
 {
     const bool makerInteractive =
         maker_.editing() && maker_.textFieldsAvailable() && !optionsMenu_.isOpen();
-    auto* target = makerInteractive ? maker_.activeTextEdit()
-        : optionsMenuView_.activeTextEdit(optionsMenu_.state());
+    UiTextEdit* target = nullptr;
+    UiRect caret {};
+    if (makerInteractive) {
+        target = maker_.activeTextEdit();
+        caret = maker_.textCaret();
+    } else if (titleCampaignRenameOpen()) {
+        target = titleScreen_.activeTextEdit();
+        caret = titleScreen_.textInputArea();
+    } else {
+        target = optionsMenuView_.activeTextEdit(optionsMenu_.state());
+        caret = optionsMenuView_.textCaret();
+    }
     SDL_Rect area {};
     if (target) {
         const Vec2 size = window_.size();
         const Vec2 pixels = window_.sizeInPixels();
         if (pixels.x > 0.0f && pixels.y > 0.0f) {
-            const UiRect caret = makerInteractive ? maker_.textCaret() : optionsMenuView_.textCaret();
             const Vec2 position = scaleUiPosition(caret.position, pixels, size);
             const Vec2 extent = scaleUiPosition(caret.size, pixels, size);
             area = {
@@ -1021,23 +1073,24 @@ void Application::updateNativeTextInput()
 bool Application::handleNativeTextInputEvent(const SDL_Event& event)
 {
     const auto& options = optionsMenu_.state();
-    // The Maker's fields and the options search share the one native text
-    // input; whichever is on screen and interactive owns the event.
     const bool makerInteractive = maker_.editing() && !options.open;
+    const bool titleRename = titleCampaignRenameOpen();
     if (makerInteractive && (!maker_.textFieldsAvailable() || maker_.toolbarOverflowOpen())) return false;
-    if ((options.open || makerInteractive) && event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+    if ((options.open || makerInteractive || titleRename) && event.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
         event.button.button == SDL_BUTTON_LEFT &&
         event.button.windowID == SDL_GetWindowID(window_.nativeHandle())) {
         const Vec2 position = scaleUiPosition({ event.button.x, event.button.y },
             window_.size(), window_.sizeInPixels());
         const bool extend = (SDL_GetModState() & SDL_KMOD_SHIFT) != 0;
-        const bool focusChanged = makerInteractive ? maker_.handleTextPress(position, extend)
-            : optionsMenuView_.handleControlsSearchPress(ui_, options, position, extend);
+        bool focusChanged;
+        if (makerInteractive) focusChanged = maker_.handleTextPress(position, extend);
+        else if (titleRename) focusChanged = titleScreen_.handleTextPress(ui_, position, extend);
+        else focusChanged = optionsMenuView_.handleControlsSearchPress(ui_, options, position, extend);
         if (focusChanged) {
             updateNativeTextInput();
         }
     }
-    if ((!makerInteractive || maker_.searchShortcutAvailable()) &&
+    if ((options.open || (makerInteractive && maker_.searchShortcutAvailable())) &&
         event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat &&
         event.key.scancode == SDL_SCANCODE_F &&
         (event.key.mod & SDL_KMOD_CTRL) != 0 &&
@@ -1057,6 +1110,10 @@ bool Application::handleNativeTextInputEvent(const SDL_Event& event)
     const auto result = nativeTextInput_.handleEvent(event);
     if (makerInteractive) {
         if (const auto consumed = maker_.handleTextResult(event, result)) return *consumed;
+    }
+    if (titleRename && (result == SdlTextInputResult::Submit || result == SdlTextInputResult::Blur)) {
+        titleScreen_.handleTextResult(event, result);
+        return true;
     }
     if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST ||
         result == SdlTextInputResult::Submit || result == SdlTextInputResult::Blur) {
@@ -1708,7 +1765,7 @@ void Application::handleBackAction()
     case InputRouter::BackAction::ShellBack:
         // The Maker unwinds its own state one level at a time; the shell
         // gets the press only when nothing there is left to close.
-        if (!maker_.handleBack()) handleShellEvent(ShellBackPressed {});
+        if (titleCampaignRenameOpen() || !maker_.handleBack()) handleShellEvent(ShellBackPressed {});
         break;
     case InputRouter::BackAction::None:
         break;
@@ -2482,13 +2539,16 @@ void Application::loadCurrentScreen()
         ? Level::loadFromDefinition(*puzzleDefinition, pathText(path))
         : catalogOverworldLevel();
 
+    const bool shippedLevels = campaignLibrary_.usesShippedLevels(activeCampaign_);
     const bool restored = applyLevel(
         std::move(loadedLevel),
         restore.snapshot ? &*restore.snapshot : nullptr,
-        location,
+        shippedLevels ? location : std::nullopt,
         campaign_.inOverworld() && overworldMap_.has_value());
-    gameplayGroundGeometrySource_ = (campaign_.inOverworld() && overworldMap_
-        ? path / "layout.json" : path).lexically_relative(assetRoot_ / "levels");
+    if (shippedLevels) {
+        gameplayGroundGeometrySource_ = (campaign_.inOverworld() && overworldMap_
+            ? path / "layout.json" : path).lexically_relative(activeCampaign_.levelsRoot);
+    }
     if (restore.checkpointMatched && !restored) {
         log::warning(log::Category::Persistence)
             << "Discarded invalid gameplay checkpoint for "
@@ -2502,7 +2562,7 @@ void Application::loadCurrentScreen()
     campaign_.finishWorldLoad(playerProfile_);
 #if SOKOBAN_ENABLE_DEBUG_UI
     draftWorldLoaded_ = false;
-    if (location && developerFilesWritable()) {
+    if (location && developerFilesWritable() && shippedLevels) {
         const auto& state = gameplaySession_.state();
         const EntityId firstController = state.players.empty()
             ? invalidEntityId : rules::playerControllerId(state, 0);
@@ -2704,11 +2764,11 @@ bool Application::tryEnterSelector()
         return false;
     }
     if (campaign_.selectorViewState(
-            playerProfile_, *sharedSelector->target).status ==
+            playerProfile_, *sharedSelector->target, sharedSelector->id).status ==
         ScreenSelectorStatus::Unavailable) {
         log::debug(log::Category::Gameplay)
             << "Selector " << sharedSelector->id
-            << " is not playable until the previous screen is solved";
+            << " has an unfinished prerequisite";
         return false;
     }
 
@@ -2735,7 +2795,7 @@ bool Application::updateScreenPreview(bool requested, float dt)
         !campaign_.screenExists(
             selector->target->level, selector->target->screen) ||
         campaign_.selectorViewState(
-            playerProfile_, *selector->target).status ==
+            playerProfile_, *selector->target, selector->id).status ==
             ScreenSelectorStatus::Unavailable) {
         return false;
     }
@@ -2754,7 +2814,7 @@ bool Application::updateScreenPreview(bool requested, float dt)
             previewGroundGeometryStore_.invalidate();
             previewGroundGeometrySource_ = screenPath(
                 selector->target->level, selector->target->screen)
-                .lexically_relative(assetRoot_ / "levels");
+                .lexically_relative(activeCampaign_.levelsRoot);
         } catch (const std::exception& error) {
             log::error(log::Category::Gameplay)
                 << "Could not preview screen "
@@ -2781,6 +2841,7 @@ Application::buildScreenPreviewRenderFrame(FrameArena& arena) const
 
     const GameState& projectedState = screenPreviewSession_.projectedStateView();
     const auto& activationPreview = screenPreviewSession_.activationPreview(*screenPreviewLevel_);
+    const bool shippedLevels = campaignLibrary_.usesShippedLevels(activeCampaign_);
     RenderFrameData frame = RenderFrameBuilder::buildGameplay({
         .manifest = assetManifest_,
         .level = *screenPreviewLevel_,
@@ -2796,6 +2857,7 @@ Application::buildScreenPreviewRenderFrame(FrameArena& arena) const
             screenPreviewPresentation_.conveyorBeltScrollOffset(
                 screenPreviewSession_.stepDurationSeconds()),
         .levelLocation = screenPreviewTarget_,
+        .useNumberedGroundMaps = shippedLevels,
         .selectorState = [this](LevelLocation target) {
             return campaign_.selectorViewState(playerProfile_, target);
         },
@@ -2806,7 +2868,7 @@ Application::buildScreenPreviewRenderFrame(FrameArena& arena) const
         .groundGeometryCache = &previewGroundGeometryCache_,
         .moodLibrary = &maker_.moodLibrary(),
     }, arena);
-    if (presentationSettings_.geometry.smoothGroundRim &&
+    if (shippedLevels && presentationSettings_.geometry.smoothGroundRim &&
         presentationSettings_.geometry.processGroundGeometry) {
         frame.processedGroundArtifact = previewGroundGeometryStore_.get(
             previewGroundGeometrySource_, *screenPreviewLevel_, assetManifest_,
@@ -2837,7 +2899,7 @@ void Application::drawSelectorPrompt(
         !campaign_.screenExists(
             selector->target->level, selector->target->screen) ||
         campaign_.selectorViewState(
-            playerProfile_, *selector->target).status ==
+            playerProfile_, *selector->target, selector->id).status ==
             ScreenSelectorStatus::Unavailable ||
         presentation_.players().empty()) {
         return;
@@ -2955,9 +3017,123 @@ void Application::drawScreenPreviewOverlay(Vec2 viewport)
 
 void Application::openTitleScreen()
 {
+    refreshCampaignList();
     titleScreen_.setSaveSlots(saveSlotInfos(), saveSlots_.activeSlot());
     titleScreen_.open();
     audioSystem_->playMusicForLevel(0);
+}
+
+void Application::refreshCampaignList()
+{
+    try {
+        std::vector<TitleCampaignInfo> entries;
+        for (const auto& info : campaignLibrary_.list()) {
+            entries.push_back({ info.id, info.name, !info.bundled || campaignLibrary_.hasLocalChanges(info.id) });
+        }
+        titleScreen_.setCampaigns(std::move(entries), activeCampaign_.id);
+    } catch (const std::exception& error) {
+        titleScreen_.setCampaignError(error.what());
+    }
+}
+
+void Application::activateCampaign(CampaignInfo incoming, const std::function<void()>& commit)
+{
+    if (incoming.id == activeCampaign_.id && incoming.levelsRoot == activeCampaign_.levelsRoot) {
+        commit();
+        activeCampaign_.name = std::move(incoming.name);
+        return;
+    }
+    auto content = loadCampaignContent(incoming.levelsRoot);
+    if (campaign_.gameLoaded()) checkpointCurrentScreen(true);
+    else persistProfile(true);
+    if (!saveSlots_.flush().allPersisted()) {
+        throw std::runtime_error("Could not finish saving the current campaign.");
+    }
+
+    const auto directory = campaignProgressDirectory(saveDirectory_, incoming);
+    std::optional<SaveSlotManager> incomingSlots;
+    PlayerProfile profile = playerProfile_;
+    if (directory != saveSlots_.progressDirectory()) {
+        incomingSlots.emplace(saveDirectory_, directory);
+        profile = incomingSlots->loadForCampaignSwitch(playerProfile_);
+    }
+    content.session.resetForProfile(profile);
+
+    // The replacement is ready and the outgoing progress writer is idle. A failed
+    // selection or removal can still leave the outgoing campaign active.
+    commit();
+    if (incomingSlots) saveSlots_ = std::move(*incomingSlots);
+    playerProfile_ = std::move(profile);
+    activeCampaign_ = std::move(incoming);
+    installCampaignContent(std::move(content));
+    levelTransition_ = {};
+    levelTransitionMidpointAction_ = {};
+    screenPreviewActive_ = false;
+    screenPreviewLevel_.reset();
+    screenPreviewTarget_.reset();
+    overworldFogReveal_.reset();
+    overworldOverviewProgress_ = 0.0f;
+    overworldTransitionPlanner_.cancel();
+    renderer_.cancelQueuedAssetPrefetches();
+    upcomingAssetPrefetchPending_ = true;
+#if SOKOBAN_ENABLE_DEBUG_UI
+    solveCapture_.reset();
+    draftWorldLoaded_ = false;
+    tools_->levelEditor.setEditingDocument(false);
+    tools_->levelEditor.setPlayingDraft(false);
+#endif
+}
+
+void Application::selectCampaign(std::string_view id)
+{
+    try {
+        activateCampaign(campaignLibrary_.get(id), [&] {
+            if (id != activeCampaign_.id) {
+                std::filesystem::create_directories(saveDirectory_);
+                atomicFile::write(saveDirectory_ / "active-campaign.txt", std::string(id) + '\n');
+            }
+        });
+        titleScreen_.setCampaignError({});
+        openTitleScreen();
+    } catch (const std::exception& error) {
+        titleScreen_.setCampaignError(error.what());
+        log::warning(log::Category::Gameplay) << "Could not select campaign: " << error.what();
+    }
+}
+
+void Application::renameCampaign(std::string_view id, std::string_view name)
+{
+    const CampaignInfo renamed = campaignLibrary_.rename(id, name);
+    if (activeCampaign_.id == renamed.id) activeCampaign_.name = renamed.name;
+    maker_.campaignRenamed(renamed.id, renamed.name);
+    refreshCampaignList();
+}
+
+void Application::removeCampaign(std::string_view id)
+{
+    const std::string targetId(id);
+    const auto remove = [&] {
+        maker_.leaveCampaignForRemoval(targetId);
+        campaignLibrary_.remove(targetId);
+    };
+    if (targetId == activeCampaign_.id) {
+        const bool restoringShipped = targetId == CampaignLibrary::defaultId;
+        activateCampaign(restoringShipped ? campaignLibrary_.shipped()
+                                          : campaignLibrary_.get(CampaignLibrary::defaultId), remove);
+        if (!restoringShipped) {
+            // A missing campaign ID also resolves to default at startup, including
+            // if the process stops between deleting the campaign and updating this marker.
+            try {
+                atomicFile::write(saveDirectory_ / "active-campaign.txt", activeCampaign_.id + '\n');
+            } catch (const std::exception& error) {
+                log::warning(log::Category::Persistence) << "Could not update the active campaign marker: " << error.what();
+            }
+        }
+    } else {
+        remove();
+    }
+    refreshCampaignList();
+    titleScreen_.setSaveSlots(saveSlotInfos(), saveSlots_.activeSlot());
 }
 
 std::vector<SaveSlotInfo> Application::saveSlotInfos() const
@@ -3097,7 +3273,26 @@ void Application::executeShellCommand(const ShellCommand& command)
         [&](const shell::OpenTitle&) { openTitleScreen(); },
         [&](const shell::TitleBack&) { titleScreen_.back(); },
         [&](const shell::OpenMaker&) { maker_.open(); },
-        [&](const shell::CloseMaker&) { maker_.close(); },
+        [&](const shell::CloseMaker&) {
+            maker_.close();
+            selectCampaign(activeCampaign_.id);
+        },
+        [&](const shell::SelectCampaign& action) { selectCampaign(action.id); },
+        [&](const shell::RenameCampaign& action) {
+            try {
+                renameCampaign(action.id, action.name);
+                titleScreen_.campaignRenamed();
+            } catch (const std::exception& error) {
+                titleScreen_.setCampaignError(error.what());
+            }
+        },
+        [&](const shell::RemoveCampaign& action) {
+            try {
+                removeCampaign(action.id);
+            } catch (const std::exception& error) {
+                titleScreen_.setCampaignError(error.what());
+            }
+        },
         [&](const shell::StartNewGame&) { startNewGame(); },
         [&](const shell::StartNewGameOnSlot& start) {
             (void)executeNewGameOnSlot(
@@ -3254,12 +3449,12 @@ std::filesystem::path Application::screenPath(
 
 std::filesystem::path Application::overworldPath() const
 {
-    return assetRoot_ / "levels" / "overworld.scr";
+    return activeCampaign_.levelsRoot / "overworld.scr";
 }
 
 std::filesystem::path Application::overworldRoot() const
 {
-    return assetRoot_ / "levels" / "overworld";
+    return activeCampaign_.levelsRoot / "overworld";
 }
 
 const Level& Application::catalogOverworldLevel() const
@@ -3285,39 +3480,15 @@ void Application::refreshLevelCatalogIfNeeded()
 
 void Application::buildLevelCatalog()
 {
-    PuzzleCatalog puzzleCatalog = loadPuzzleCatalog(assetRoot_ / "levels");
-    std::vector<int> screenCounts = puzzleCatalog.screenCounts();
-    std::optional<OverworldMap> overworld;
-    std::optional<Level> legacyOverworld;
-    std::vector<OverworldScreenId> screenIds;
-    const std::filesystem::path layoutPath = overworldRoot() / "layout.json";
-    if (std::filesystem::is_regular_file(layoutPath)) {
-        overworld.emplace(OverworldMap::load(overworldRoot()));
-        overworld->validatePuzzleSelectors(
-            screenCounts, OverworldValidationMode::Structural);
-        screenIds.reserve(overworld->screens().size());
-        for (const OverworldScreenRuntime& screen : overworld->screens()) {
-            screenIds.push_back(screen.id);
-        }
-    } else {
-        legacyOverworld.emplace(Level::loadFromFile(overworldPath()));
-        screenIds.push_back(1);
-        for (const auto& selector : legacyOverworld->selectors()) {
-            if (selector.target && !puzzleCatalog.findScreen(*selector.target)) {
-                throw std::runtime_error("overworld selector " + std::to_string(selector.id) +
-                    " targets a puzzle outside the staged catalog");
-            }
-        }
-    }
+    installCampaignContent(loadCampaignContent(activeCampaign_.levelsRoot, campaign_));
+}
 
-    campaign_.setLevelScreenCounts(std::move(screenCounts));
-    campaign_.setOverworldSelectors(
-        (overworld ? overworld->level() : *legacyOverworld).selectors());
-    campaign_.setOverworldTopology(overworld ? overworld->fingerprint() : 0,
-        std::move(screenIds), overworld ? overworld->startScreen() : 1);
-    puzzleCatalog_ = std::move(puzzleCatalog);
-    overworldMap_ = std::move(overworld);
-    legacyOverworld_ = std::move(legacyOverworld);
+void Application::installCampaignContent(CampaignContent content)
+{
+    puzzleCatalog_ = std::move(content.puzzles);
+    overworldMap_ = std::move(content.overworld);
+    legacyOverworld_ = std::move(content.legacyOverworld);
+    campaign_ = std::move(content.session);
     levelCatalogStale_ = false;
 }
 
@@ -3361,6 +3532,7 @@ void Application::serviceUpcomingAssetPrefetch()
 #endif
         // Overworld plans are queued ahead of the puzzles, which the player
         // reaches only through the overworld.
+        const bool shippedLevels = campaignLibrary_.usesShippedLevels(activeCampaign_);
         try {
             if (campaign_.gameLoaded()) {
                 if (campaign_.inOverworld() && overworldMap_) {
@@ -3372,7 +3544,7 @@ void Application::serviceUpcomingAssetPrefetch()
                     // replans from the new screen.
                     renderer_.preloadAssets(overworldTransitionPlanner_.begin(
                         *overworldMap_, campaign_.activeOverworldScreen(),
-                        assetManifest_, &animationCatalog_));
+                        assetManifest_, &animationCatalog_, shippedLevels));
                 }
             } else if (campaign_.inOverworld()) {
                 // Still on the title, and Continue or New Game opens the
@@ -3382,7 +3554,7 @@ void Application::serviceUpcomingAssetPrefetch()
                 renderer_.preloadAssets(overworldMap_
                     ? renderAssetRequirementsForOverworldNeighborhood(
                           *overworldMap_, campaign_.activeOverworldScreen(),
-                          assetManifest_, &animationCatalog_)
+                          assetManifest_, &animationCatalog_, shippedLevels)
                     : renderAssetRequirementsForLevel(
                           catalogOverworldLevel(), assetManifest_,
                           std::nullopt, &animationCatalog_));
@@ -3427,12 +3599,13 @@ void Application::prefetchUpcomingPuzzleAssets()
             campaign_, playerProfile_, overworldMap_ ? &*overworldMap_ : nullptr);
     }
     RenderAssetRequirements requirements;
+    const bool shippedLevels = campaignLibrary_.usesShippedLevels(activeCampaign_);
     for (LevelLocation target : targets) {
         try {
             requirements.merge(renderAssetRequirementsForLevel(
                 Level::loadFromFile(screenPath(target.level, target.screen)),
                 assetManifest_,
-                target,
+                shippedLevels ? std::optional { target } : std::nullopt,
                 &animationCatalog_));
         } catch (const std::exception& error) {
             log::warning(log::Category::Assets)
@@ -3612,7 +3785,7 @@ void Application::observeEditorLevelPublications()
     }
     editorLevelPublicationRevision_ = levelRevision;
     editorOverworldPublicationRevision_ = overworldRevision;
-    invalidateLevelCatalog();
+    if (activeCampaign_.levelsRoot == assetRoot_ / "levels") invalidateLevelCatalog();
 }
 
 void Application::invalidateLevelCatalog()
@@ -3701,7 +3874,7 @@ void Application::reloadSourceLevels(
     if (!result.succeeded) {
         throw std::runtime_error(result.message);
     }
-    invalidateLevelCatalog();
+    if (activeCampaign_.levelsRoot == runtimeLevels) invalidateLevelCatalog();
     // A saved draft may now match a recording waiting in solutions/drafts/.
     tools_->requestSolutionReconcile();
 
@@ -3723,7 +3896,7 @@ void Application::reloadSourceLevels(
         }
     }
 
-    if (!campaign_.gameLoaded() || campaign_.inOverworld() ||
+    if (activeCampaign_.levelsRoot != runtimeLevels || !campaign_.gameLoaded() || campaign_.inOverworld() ||
         editor.editingDocument() || editor.playingDraft() || levelTransition_.active()) {
         return;
     }
@@ -4157,6 +4330,7 @@ RenderFrameData Application::buildMakerPlaytestFrame(FrameArena& arena)
         .cameraOffset = worldView ? worldView->cameraOffset : Vec2 {},
         .visibleCell = std::move(visibleCell),
         .groundSplatRegions = splats,
+        .useNumberedGroundMaps = false,
         .selectorInstanceState = [this, world](const Level::ScreenSelector& selector) -> std::optional<ScreenSelectorViewState> {
             if (!world) return std::nullopt;
             const auto* runtime = MakerLevelProgress::findSelector(world->selectors(), selector.id);
@@ -4382,8 +4556,13 @@ RenderFrameData Application::buildGameplayFrame(FrameArena& arena, float beltScr
             ? std::nullopt
             : std::optional<LevelLocation> { campaign_.location() },
 #endif
+        .useNumberedGroundMaps = overworld.editorDraftPlaying || campaignLibrary_.usesShippedLevels(activeCampaign_),
         .selectorState = [this](LevelLocation target) {
             return campaign_.selectorViewState(playerProfile_, target);
+        },
+        .selectorInstanceState = [this, &overworld](const Level::ScreenSelector& flag) -> std::optional<ScreenSelectorViewState> {
+            if (!overworld.map || !overworld.map->layout().authoredSelectorOrder || !flag.target) return std::nullopt;
+            return campaign_.selectorViewState(playerProfile_, *flag.target, flag.id);
         },
         .cachedActivationPreviews = true,
         .activationPreview = activationPreview ? &*activationPreview : nullptr,

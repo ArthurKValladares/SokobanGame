@@ -278,8 +278,10 @@ template <typename FindTextureByName>
 template <typename FindTextureByName>
 [[nodiscard]] GroundSplatTextures groundSplatTexturesForOverworldScreen(
     FindTextureByName findTextureByName,
-    uint32_t screenId)
+    uint32_t screenId, bool useNumberedGroundMaps = true)
 {
+    if (!useNumberedGroundMaps)
+        return groundSplatTexturesForScreen(findTextureByName, std::nullopt);
     char name[64] {};
     std::snprintf(name, sizeof(name), "GroundSplatMapOverworld%u", screenId);
     const RenderTexture screenMap = findTextureByName(std::string_view(name));

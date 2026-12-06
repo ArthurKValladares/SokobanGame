@@ -21,6 +21,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -1502,6 +1503,43 @@ void testDebugEditorControlBindings()
 }
 #endif
 
+void testLineQuads()
+{
+    TEST("lineQuadsUsePixelThicknessAndRespectClipping");
+    using namespace sokoban;
+    const FontAtlas font = FontAtlas::load(fontPath);
+    UiContext ui(font);
+    ui.beginFrame({ 200, 120 }, {});
+    const UiRect clip { { 20, 20 }, { 100, 60 } };
+    ui.pushClip(clip);
+    constexpr Vec4 color { 1, 0.5f, 0, 1 };
+
+    ui.line({ 0, 25 }, { 80, 25 }, color, 4);
+    ui.line({ 60, 60 }, { 30, 20 }, color, 10);
+    ui.line({ 0, 0 }, { 5, 0 }, color, 4);
+    ui.line({ 35, 30 }, { 35, 30 }, color, 4);
+    ui.line({ 30, 30 }, { 40, 30 }, color, 0);
+    ui.line({ 30, 30 }, { std::numeric_limits<float>::infinity(), 30 }, color, 4);
+    ui.line({ 30, 30 }, { 40, 30 }, color, std::numeric_limits<float>::quiet_NaN());
+    ui.popClip();
+    ui.endFrame();
+
+    const auto& commands = ui.drawData().commands;
+    CHECK(commands.size() == 2);
+    if (commands.size() != 2) return;
+    for (const auto& command : commands) {
+        CHECK(command.kind == UiDrawKind::Line);
+        CHECK(command.clip == clip);
+        CHECK(command.color == color);
+    }
+    CHECK((commands[0].rect == UiRect { { 0, 23 }, { 80, 4 } }));
+    CHECK((commands[0].lineCorners == std::array<Vec2, 4> {
+        Vec2 { 0, 23 }, { 80, 23 }, { 80, 27 }, { 0, 27 } }));
+    CHECK((commands[1].rect == UiRect { { 26, 17 }, { 38, 46 } }));
+    CHECK((commands[1].lineCorners == std::array<Vec2, 4> {
+        Vec2 { 56, 63 }, { 26, 23 }, { 34, 17 }, { 64, 57 } }));
+}
+
 void testNestedClips()
 {
     TEST("nestedClipsConstrainDrawingAndHitTesting");
@@ -2497,6 +2535,7 @@ int main()
     testFontAtlasAndText();
     testShapedTextAndScalableIcons();
     testNestedClips();
+    testLineQuads();
     testControlFocusAndPointerCapture();
     testUiFrameArenaCommandBudget();
     testReusableControls();

@@ -4,6 +4,7 @@
 #include "engine/AssetManifest.hpp"
 #include "engine/BeamEffects.hpp"
 #include "engine/CameraAngles.hpp"
+#include "engine/CampaignLibrary.hpp"
 #include "engine/DetachedCamera.hpp"
 #include "engine/FrameArena.hpp"
 #include "engine/GameplayPresentation.hpp"
@@ -100,6 +101,8 @@ public:
     // The shell and the text-input service shared with the options menu.
     [[nodiscard]] virtual bool optionsOpen() = 0;
     virtual void requestBack() = 0;
+    virtual void removeCampaign(std::string_view id) = 0;
+    virtual void renameCampaign(std::string_view id, std::string_view name) = 0;
     [[nodiscard]] virtual bool textInputFocused() = 0;
     virtual void blurTextInput() = 0;
     // Re-reads which text field is focused after the Maker moved the focus.
@@ -196,7 +199,8 @@ public:
         InputState& input,
         const AssetManifest& assetManifest,
         const PresentationSettings& presentationSettings,
-        const std::filesystem::path& saveDirectory);
+        const std::filesystem::path& saveDirectory,
+        std::filesystem::path bundledLevelsRoot = {});
 
     MakerController(const MakerController&) = delete;
     MakerController& operator=(const MakerController&) = delete;
@@ -204,6 +208,9 @@ public:
     // Shell commands.
     void open();
     void close();
+    // Finish outstanding journal writes and release this campaign's workspace.
+    void leaveCampaignForRemoval(std::string_view id);
+    void campaignRenamed(std::string_view id, std::string_view name);
     // Reattaches the camera and writes both sessions' autosaves. Call before
     // the window goes away.
     void shutdown();
@@ -334,6 +341,8 @@ private:
         MakerDraftDialogMode mode;
         std::vector<std::string> names;
         std::vector<MakerDraftStore::SavedLevel> levelRows;
+        std::vector<CampaignInfo> campaigns;
+        std::string campaignToRemove;
         std::string pendingName;
         std::string error;
         MakerDraftDialogAction inputAction;
@@ -345,7 +354,7 @@ private:
         bool missingSelectorTarget = false;
         std::optional<std::string> savedLevelId;
         std::optional<MakerRecoveryKind> recoveryKind;
-        UiNavigation pickerNavigation;
+        UiNavigation keyboardNavigation;
     };
     struct ColorDialog {
         LevelEditor::LinkEndpoint endpoint;
@@ -444,6 +453,10 @@ private:
     void closeDraftDialog();
     void handleDraftDialogAction(const MakerDraftDialogAction& action);
     void applyDraftDialogAction(const MakerDraftDialogAction& action);
+    void handleCampaignAction(const MakerDraftDialogAction& action);
+    void confirmCampaignRemoval(std::string_view id, std::string_view name);
+    void switchWorkspace(std::optional<CampaignInfo> campaign, bool promptForRecovery = true);
+    void saveCampaign(std::string_view puzzleName = {});
     void refreshSavedLevels();
     [[nodiscard]] std::string_view selectorLabel(
         const Level::ScreenSelector* selector) const;
@@ -495,12 +508,17 @@ private:
     uint64_t soundRevision_ = 0;
     bool handlingDraftAction_ = false;
     MakerPanel panel_ = MakerPanel::Palette;
+    std::filesystem::path standaloneRoot_;
+    CampaignLibrary campaignLibrary_;
+    std::optional<CampaignInfo> campaign_;
+    std::string campaignStatus_;
     MakerDraftStore draftStore_;
     MakerRecoveryStore recoveryStore_;
     MoodLibrary moodLibrary_;
     // Journal writes run on this writer's thread. Flush it before using
     // recoveryStore_ directly.
-    MakerAutosaveWriter autosaveWriter_ { recoveryStore_ };
+    std::optional<MakerAutosaveWriter> autosaveWriter_ { std::in_place,
+                                                         recoveryStore_ };
     std::vector<MakerDraftStore::SavedLevel> savedLevels_;
     std::vector<std::string> retiredLevelNames_;
     std::array<AutosaveSlot, 2> autosaves_;
@@ -521,6 +539,7 @@ private:
     std::optional<Playtest> playtest_;
     std::optional<UiRect> viewport_;
     MakerViewportCamera viewportCamera_;
+    bool showScreenBoundaries_ = false;
     std::optional<Vec2> panPosition_;
     std::optional<GridPosition3> hover_;
     std::optional<GridPosition3> areaDragAnchor_;

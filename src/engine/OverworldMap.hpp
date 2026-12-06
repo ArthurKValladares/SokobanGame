@@ -37,6 +37,9 @@ struct OverworldLayout {
     uint32_t screenWidth = 0;
     uint32_t screenHeight = 0;
     std::vector<OverworldScreenSpec> screens;
+    // Legacy layouts unlock numbered screens in sequence. Maker campaigns
+    // store their unlock order on individual flags, including independent flags.
+    bool authoredSelectorOrder = false;
 
     bool operator==(const OverworldLayout&) const = default;
 };

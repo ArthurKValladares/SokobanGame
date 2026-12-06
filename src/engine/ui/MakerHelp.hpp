@@ -235,6 +235,21 @@ inline constexpr Row draftRows[] {
       "tile or screen." },
     { "New Draft",
       "Choose the board's width and height to start a fresh draft." },
+    { "Campaigns",
+      "Choose the width and height in tiles for each overworld screen when "
+      "creating a campaign. Switch between its overworld and puzzles using "
+      "the palette header. Save keeps a working draft. Save "
+      "Campaign for Play updates the version available on the title screen. "
+      "Rename Campaign changes the name in Maker and on the title screen." },
+    { "Start from an overworld",
+      "In a standalone overworld, choose Campaigns and Create from This "
+      "Overworld "
+      "to copy the map and the puzzles attached to its selectors." },
+    { "Delete a campaign",
+      "Open the campaign in Maker, then choose Campaigns and Delete Campaign. "
+      "This removes its working drafts and play saves. For the Official Campaign, "
+      "Restore Shipped Campaign restores its original name and levels, discards "
+      "local edits, and keeps your play saves." },
     { "Resize Board",
       "Blue shows added cells. Red shows cells that will be removed. Confirm a "
       "resize that cuts off tiles." },
@@ -274,6 +289,9 @@ inline constexpr Row overworldRows[] {
     { "Show Neighbors",
       "Neighbors are visible by default. Turn them off to focus on one screen. "
       "Use the arrows in the footer to browse screens." },
+    { "Show Screen Boundaries",
+      "Outline each visible overworld screen. Use the button next to Map, or "
+      "open More in a narrow window." },
     { "Overworld map",
       "Open Map in the footer and click a screen to jump to it. Use Move and "
       "click an empty slot, or choose Delete and confirm. Undo and Redo work "

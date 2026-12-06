@@ -50,6 +50,15 @@ void reduceTitle(
         [&](const title::DeleteSlot& deleteSlot) {
             commands.push_back(shell::DeleteSlot { deleteSlot.slot });
         },
+        [&](const title::SelectCampaign& selected) {
+            commands.push_back(shell::SelectCampaign { selected.id });
+        },
+        [&](const title::RemoveCampaign& removed) {
+            commands.push_back(shell::RemoveCampaign { removed.id });
+        },
+        [&](const title::RenameCampaign& renamed) {
+            commands.push_back(shell::RenameCampaign { renamed.id, renamed.name });
+        },
         [&](const title::OpenMaker&) {
             commands.push_back(shell::OpenMaker {});
         },

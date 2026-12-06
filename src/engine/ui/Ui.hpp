@@ -67,6 +67,7 @@ enum class UiDrawKind : uint8_t {
     TextureImage,
     SceneImage,
     ColorGradient,
+    Line,
 };
 
 struct UiDrawCommand {
@@ -82,7 +83,11 @@ struct UiDrawCommand {
     float fontSize = 0.0f; // Requested display size, for UI diagnostics.
     float cornerRadius = 0.0f;
     std::optional<UiRect> clip {}; // In UI viewport coordinates.
-    std::array<Vec3, 4> gradientColors {};
+    // Kind-specific data shares the same space in the per-frame command arena.
+    union {
+        std::array<Vec3, 4> gradientColors {};
+        std::array<Vec2, 4> lineCorners;
+    };
 };
 
 // A mixed line uses the same advance, baseline and draw order for text and
@@ -182,6 +187,7 @@ public:
     void setSceneViewport(UiRect rect);
 
     void rect(UiRect rect, Vec4 color, float cornerRadius = 0.0f);
+    void line(Vec2 from, Vec2 to, Vec4 color, float thickness);
     // Interpolates the sRGB corners in reading order before display conversion.
     void colorGradient(UiRect rect, std::array<Vec3, 4> corners);
     void image(

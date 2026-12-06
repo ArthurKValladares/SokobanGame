@@ -1294,6 +1294,23 @@ void testMakerDraftDialogAcceptsGamepadWithNameFocused()
     }).maker.activate);
 }
 
+void testTitleRenameRoutesGamepadWhileTyping()
+{
+    TEST("titleRenameRoutesGamepadWhileTyping");
+    using namespace sokoban;
+    InputState input(false);
+    InputRouter router;
+    const InputRouter::RoutingContext dialog { .titleOpen = true, .nativeTextEditing = true };
+    input.beginFrame();
+    pressKey(router, input, SDL_SCANCODE_SPACE);
+    CHECK(!router.routeFrame(input, dialog).title.confirm);
+
+    input.beginFrame();
+    (void)router.routeEvent(gamepadButtonEvent(SDL_EVENT_GAMEPAD_BUTTON_DOWN,
+        SDL_GAMEPAD_BUTTON_SOUTH), input, {});
+    CHECK(router.routeFrame(input, dialog).title.confirm);
+}
+
 void testEditorModifiersPassUiKeyboardCapture()
 {
     TEST("editorModifiersPassUiKeyboardCapture");
@@ -1335,6 +1352,7 @@ int main()
     testMakerBoardCursorOwnsEditingInput();
     testMakerPlaytestRoutesIsolatedGameplay();
     testMakerDraftDialogAcceptsGamepadWithNameFocused();
+    testTitleRenameRoutesGamepadWhileTyping();
     testBindingCaptureSynchronizesGamepadButtonStateWithoutAnEdge();
     testBindingCaptureSynchronizesAxisStateWithoutAnEdge();
     testModalFrameRouting();

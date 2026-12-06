@@ -74,13 +74,14 @@ void testTitleNavigationAndResults()
     CHECK(rightmostGlyph > 0.0f);
     CHECK(rightmostGlyph < 640.0f);
 
-    // Active slot has a save: Continue, Save Slot, Make, Options, Quit.
+    // Active slot has a save: Continue, Save Slot, Make, Options, Campaign Browser, Quit.
     CHECK(isAction<sokoban::title::Continue>(draw({ .confirm = true })));
     draw({ .down = true });
     draw({ .down = true });
     CHECK(isAction<sokoban::title::OpenMaker>(draw({ .confirm = true })));
     draw({ .down = true });
     CHECK(isAction<sokoban::title::OpenOptions>(draw({ .confirm = true })));
+    draw({ .down = true });
     draw({ .down = true });
     CHECK(isAction<sokoban::title::Quit>(draw({ .confirm = true })));
 
@@ -92,6 +93,7 @@ void testTitleNavigationAndResults()
     viewport = { 640.0f, 360.0f };
     title.open();
     CHECK(isAction<sokoban::title::Quit>(draw({ .up = true, .confirm = true })));
+    draw({ .up = true });
     CHECK(isAction<sokoban::title::OpenOptions>(draw({ .up = true, .confirm = true })));
     CHECK(isAction<sokoban::title::OpenMaker>(draw({ .up = true, .confirm = true })));
     viewport = { 1280.0f, 720.0f };
@@ -116,12 +118,13 @@ void testTitleNavigationAndResults()
     const auto* pickSlot = actionAs<sokoban::title::NewGameOnSlot>(pick);
     CHECK(pickSlot != nullptr && pickSlot->slot == 1);
 
-    // With no saves, the rows are New Game, Make, Options, Quit.
+    // With no saves, the rows are New Game, Make, Options, Campaign Browser, Quit.
     title.open();
     draw({ .down = true });
     CHECK(isAction<sokoban::title::OpenMaker>(draw({ .confirm = true })));
     draw({ .down = true });
     CHECK(isAction<sokoban::title::OpenOptions>(draw({ .confirm = true })));
+    draw({ .down = true });
     draw({ .down = true });
     CHECK(isAction<sokoban::title::Quit>(draw({ .confirm = true })));
 
@@ -131,6 +134,190 @@ void testTitleNavigationAndResults()
     CHECK(title.page() == sokoban::TitleScreen::Page::SaveSlots);
     title.back();
     CHECK(title.page() == sokoban::TitleScreen::Page::Main);
+}
+
+void testInstalledCampaignBrowser()
+{
+    using namespace sokoban;
+    const FontAtlas font = FontAtlas::load(fontPath);
+    UiContext ui(font);
+    TitleScreen title;
+    title.setCampaigns({ { "default", "Original" }, { "a", "Garden" }, { "b", "Garden" },
+        { "c", "Mountain" }, { "d", "Ice" }, { "e", "Glass" } }, "a");
+    constexpr Vec2 viewport { 640, 360 };
+    const auto draw = [&](TitleScreenInput input = {}) {
+        ui.beginFrame(viewport, {}, false, false);
+        const auto result = title.draw(ui, viewport, input);
+        ui.endFrame();
+        return result;
+    };
+    title.open();
+    draw({ .up = true });
+    draw({ .up = true, .confirm = true });
+    CHECK(title.page() == TitleScreen::Page::Campaigns);
+    const auto active = draw({ .confirm = true });
+    CHECK(actionAs<title::SelectCampaign>(active) && actionAs<title::SelectCampaign>(active)->id == "a");
+    const auto sameName = draw({ .down = true, .confirm = true });
+    CHECK(actionAs<title::SelectCampaign>(sameName) && actionAs<title::SelectCampaign>(sameName)->id == "b");
+    title.setCampaignError("Campaign files could not be opened.");
+    CHECK(title.page() == TitleScreen::Page::Campaigns);
+    draw({ .down = true });
+    draw({ .down = true });
+    CHECK(!draw({ .down = true, .confirm = true })); // Next page
+    const auto last = draw({ .confirm = true });
+    CHECK(actionAs<title::SelectCampaign>(last) && actionAs<title::SelectCampaign>(last)->id == "e");
+    CHECK(!draw({ .down = true, .confirm = true })); // Previous page
+    const auto first = draw({ .confirm = true });
+    CHECK(actionAs<title::SelectCampaign>(first) && actionAs<title::SelectCampaign>(first)->id == "default");
+    title.back();
+    CHECK(title.page() == TitleScreen::Page::Main);
+}
+
+void testCampaignRemovalConfirmation()
+{
+    using namespace sokoban;
+    const FontAtlas font = FontAtlas::load(fontPath);
+    UiContext ui(font);
+    TitleScreen title;
+    std::vector<TitleCampaignInfo> campaigns {
+        { "default", "Official Campaign", false }, { "a", "Garden" }, { "b", "Garden" },
+        { "c", "Mountain" }, { "d", "Ice" }, { "e", "Glass" }
+    };
+    title.setCampaigns(campaigns, "a");
+    constexpr Vec2 viewport { 640, 360 };
+    const auto draw = [&](TitleScreenInput input = {}, UiPointerInput pointer = {}) {
+        ui.beginFrame(viewport, pointer);
+        const auto result = title.draw(ui, viewport, input);
+        ui.endFrame();
+        return result;
+    };
+    title.open();
+    draw({ .up = true });
+    draw({ .up = true, .confirm = true });
+    CHECK(title.page() == TitleScreen::Page::Campaigns);
+
+    // Mouse opens the duplicate-named third row without selecting it for play.
+    constexpr Vec2 deleteThird { 515, 155 };
+    CHECK(!draw({}, { .position = deleteThird, .pressedAt = deleteThird, .releasedAt = deleteThird }));
+    CHECK(title.page() == TitleScreen::Page::CampaignRemovalConfirmation);
+    CHECK(!draw({ .confirm = true })); // Cancel has initial focus.
+    CHECK(title.page() == TitleScreen::Page::Campaigns);
+    const auto sameRow = draw({ .confirm = true });
+    CHECK(actionAs<title::SelectCampaign>(sameRow) && actionAs<title::SelectCampaign>(sameRow)->id == "b");
+
+    CHECK(!draw({ .right = true, .confirm = true }));
+    title.back();
+    CHECK(title.page() == TitleScreen::Page::Campaigns);
+    CHECK(!draw({ .right = true, .confirm = true }));
+    CHECK(title.page() == TitleScreen::Page::CampaignRemovalConfirmation);
+    const auto remove = draw({ .down = true, .confirm = true });
+    CHECK(actionAs<title::RemoveCampaign>(remove) && actionAs<title::RemoveCampaign>(remove)->id == "b");
+    CHECK(title.page() == TitleScreen::Page::Campaigns);
+
+    // A disappearing target cannot turn into its former neighbor.
+    CHECK(!draw({ .right = true, .confirm = true }));
+    campaigns.erase(campaigns.begin() + 2);
+    title.setCampaigns(campaigns, "a");
+    CHECK(title.page() == TitleScreen::Page::Campaigns);
+    const auto clean = draw({ .up = true, .confirm = true });
+    CHECK(actionAs<title::SelectCampaign>(clean) && actionAs<title::SelectCampaign>(clean)->id == "default");
+    CHECK(isAction<title::SelectCampaign>(draw({ .right = true, .confirm = true })));
+    campaigns.front().canRemove = true;
+    title.setCampaigns(campaigns, "a");
+    CHECK(!draw({ .right = true, .confirm = true }));
+    CHECK(title.page() == TitleScreen::Page::CampaignRemovalConfirmation);
+    const auto restore = draw({ .down = true, .confirm = true });
+    CHECK(actionAs<title::RemoveCampaign>(restore) && actionAs<title::RemoveCampaign>(restore)->id == "default");
+}
+
+void testCampaignRename()
+{
+    using namespace sokoban;
+    const FontAtlas font = FontAtlas::load(fontPath);
+    UiContext ui(font);
+    TitleScreen title;
+    std::vector<TitleCampaignInfo> campaigns {
+        { "default", "Official Campaign", false }, { "a", "Garden" }, { "b", "Garden" }
+    };
+    title.setCampaigns(campaigns, "a");
+    constexpr Vec2 viewport { 640, 360 };
+    const auto draw = [&](TitleScreenInput input = {}, UiPointerInput pointer = {}) {
+        ui.beginFrame(viewport, pointer);
+        const auto result = title.draw(ui, viewport, input);
+        ui.endFrame();
+        return result;
+    };
+    const auto click = [&](Vec2 point) {
+        return draw({}, { .position = point, .pressedAt = point, .releasedAt = point });
+    };
+    const auto key = [&](SDL_Keycode keycode, SdlTextInputResult result) {
+        SDL_Event event {};
+        event.type = SDL_EVENT_KEY_DOWN;
+        event.key.key = keycode;
+        title.handleTextResult(event, result);
+    };
+    title.open();
+    draw({ .up = true });
+    draw({ .up = true, .confirm = true });
+
+    // Select Rename on the second Garden without changing the active campaign.
+    CHECK(!click({ 125, 155 }));
+    CHECK(title.page() == TitleScreen::Page::CampaignRename);
+    CHECK(title.textFocused());
+    auto* edit = title.activeTextEdit();
+    CHECK(edit && edit->selectedText() == "Garden");
+    if (!edit) return;
+    draw();
+    CHECK(title.textInputArea().size.y > 0);
+    constexpr Vec2 nameStart { 104, 82 }, nameEnd { 250, 82 };
+    draw({}, { .position = nameStart, .down = true, .pressedAt = nameStart });
+    draw({}, { .position = nameEnd, .releasedAt = nameEnd });
+    CHECK(edit->selectedText() == "Garden");
+    edit->setText("  ");
+    key(SDLK_RETURN, SdlTextInputResult::Submit);
+    const auto invalid = draw();
+    const auto* attempt = actionAs<title::RenameCampaign>(invalid);
+    CHECK(attempt && attempt->id == "b" && attempt->name == "  ");
+    title.setCampaignError("Enter a campaign name.");
+    draw();
+    CHECK(title.activeTextEdit() == edit && edit->text() == "  ");
+    edit->setText("Jardim de Inverno");
+    key(SDLK_TAB, SdlTextInputResult::Blur);
+    CHECK(!title.textFocused());
+    const auto save = draw({ .confirm = true });
+    const auto* rename = actionAs<title::RenameCampaign>(save);
+    CHECK(rename && rename->id == "b" && rename->name == "Jardim de Inverno");
+    campaigns[2].name = "Jardim de Inverno";
+    std::swap(campaigns[1], campaigns[2]);
+    title.setCampaigns(campaigns, "a");
+    title.campaignRenamed();
+    const auto selected = draw({ .confirm = true });
+    CHECK(actionAs<title::SelectCampaign>(selected) && actionAs<title::SelectCampaign>(selected)->id == "b");
+
+    // The shipped campaign can be renamed even before it has local edits.
+    draw({ .up = true });
+    draw({ .left = true, .confirm = true });
+    CHECK(title.textFocused() && edit->text() == "Official Campaign");
+    edit->setText("New name");
+    key(SDLK_ESCAPE, SdlTextInputResult::Blur);
+    CHECK(title.page() == TitleScreen::Page::Campaigns);
+    draw({ .left = true, .confirm = true });
+    CHECK(title.textFocused() && edit->text() == "Official Campaign");
+    edit->setText("Meu mundo");
+    const auto shipped = draw({ .down = true, .confirm = true });
+    const auto* renamedShipped = actionAs<title::RenameCampaign>(shipped);
+    CHECK(renamedShipped && renamedShipped->id == "default" && renamedShipped->name == "Meu mundo");
+    CHECK(!click({ 450, 148 })); // Cancel
+    CHECK(title.page() == TitleScreen::Page::Campaigns);
+
+    // A refresh may remove the campaign while its name is being edited.
+    draw({ .down = true });
+    draw({ .left = true, .confirm = true });
+    CHECK(title.textFocused() && edit->text() == "Jardim de Inverno");
+    campaigns.erase(campaigns.begin() + 1);
+    title.setCampaigns(campaigns, "a");
+    CHECK(title.page() == TitleScreen::Page::Campaigns && !title.activeTextEdit());
+    CHECK(!draw());
 }
 
 void testSaveSlotsPage()
@@ -391,6 +578,9 @@ void testOptionsTitleExitRow()
 int main()
 {
     testTitleNavigationAndResults();
+    testInstalledCampaignBrowser();
+    testCampaignRemovalConfirmation();
+    testCampaignRename();
     testMainTitlePointerActivation();
     testTitleSoundsFollowAcceptedSemanticActions();
     testSaveSlotsPage();

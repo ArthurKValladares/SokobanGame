@@ -4,6 +4,7 @@
 #include "engine/ui/OptionsMenu.hpp"
 #include "engine/ui/TitleScreen.hpp"
 
+#include <string>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -59,6 +60,16 @@ struct SwitchSlot {
 struct DeleteSlot {
     int slot = 0;
 };
+struct SelectCampaign {
+    std::string id;
+};
+struct RemoveCampaign {
+    std::string id;
+};
+struct RenameCampaign {
+    std::string id;
+    std::string name;
+};
 struct OpenOptions {
     bool pauseContext = false;
 };
@@ -83,6 +94,9 @@ using ShellCommand = std::variant<
     shell::StartNewGameOnSlot,
     shell::SwitchSlot,
     shell::DeleteSlot,
+    shell::SelectCampaign,
+    shell::RemoveCampaign,
+    shell::RenameCampaign,
     shell::OpenOptions,
     shell::CloseOptions,
     shell::OptionsBack,

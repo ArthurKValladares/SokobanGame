@@ -391,10 +391,10 @@ IsoRenderLayout calculateIsoLayout(
         std::numeric_limits<float>::lowest(),
     };
     float nearestDepth = frameData.cameraOverride
-        ? 0.05f
+        ? config::freeCameraNearDistance
         : std::numeric_limits<float>::max();
     float farthestDepth = frameData.cameraOverride
-        ? 0.05f
+        ? config::freeCameraNearDistance
         : std::numeric_limits<float>::lowest();
 
     // The depth range and the on-screen fit are separate questions and must

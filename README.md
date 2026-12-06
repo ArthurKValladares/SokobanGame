@@ -1238,6 +1238,54 @@ cast no shadows. Point-light shadow bias is measured in world units and is
 automatically increased at grazing surface angles to suppress shadow acne
 without erasing distant shadows.
 
+## Campaigns in Maker
+
+A campaign contains one overworld and its puzzle screens. Choose **Campaign
+Browser** on the title screen to select a campaign on this device, then use
+**New Game** or **Continue**. Each campaign has three play slots. Settings are
+shared, and the Official Campaign uses your existing saves.
+
+1. Open **Make → Campaigns → Create Campaign**. Enter a name and choose the
+   width and height of each overworld screen in tiles. The default is 5 × 3.
+   Each dimension can range from 1 to 64. New neighboring screens use the same
+   size, and puzzles have their own dimensions. Choose **Open Campaign** to
+   edit an existing campaign, including the Official Campaign. To start from
+   a standalone overworld, open it and choose **Create from This Overworld**.
+   Maker keeps its screen dimensions and copies each puzzle referenced by its flags.
+2. In **Puzzle**, use **New Draft** or **Load** to work on the campaign's puzzles.
+   Save a puzzle by name, switch to **Overworld**, and assign it to a
+   **Level Selector**. Use **Order** to connect prerequisite flags and
+   **Test Play** to try the route. Existing multi-screen levels keep their
+   grouping. Each new puzzle becomes its own level.
+   In the overworld editor, **Show Screen Boundaries** outlines the active
+   screen and any visible neighbors. On narrow windows, open **More** to find it.
+3. **Save** keeps working drafts. **Campaigns → Save Campaign for Play**
+   updates the playable copy in the title-screen browser. If a map or puzzle
+   fails validation, the previous playable copy stays available. Editing the
+   Official Campaign saves a local version under the game's save directory.
+
+Progress follows a campaign across edits and added puzzles. If removing a
+puzzle changes the numbered screen list, the revised campaign gets fresh slots
+so an old completion cannot unlock a different puzzle.
+
+Choose **Rename** beside a campaign in the title-screen **Campaign Browser**, or
+open it in Maker and choose **Campaigns → Rename Campaign**. The new name appears
+immediately. The campaign keeps its levels, working drafts, and play saves. You
+can also rename the Official Campaign on this device and use **Restore** to
+restore its original name and shipped content.
+
+To delete a custom campaign, use **Delete** beside its name in the title-screen
+**Campaign Browser**, or open it in Maker and choose **Campaigns → Delete Campaign**.
+Confirming removes its playable copies, working drafts, and all its play saves
+from this device. Deleting the active campaign switches play to the Official
+Campaign. For the Official Campaign, **Restore Shipped Campaign** discards local
+edits and keeps its play saves.
+
+**Online sharing is a stub.** **Submit Campaign** shows the local submission
+status. The **Online catalog** section of the browser is reserved for future
+downloads. Both await a campaign server. Campaign creation, selection, and play
+work offline today.
+
 ## Maker Decorations
 
 Choose **Make** on the title screen. Tiles and decorations with variations have

@@ -54,14 +54,21 @@ public:
     explicit SaveSlotManager(
         std::filesystem::path directory,
         std::chrono::milliseconds writeDelay = std::chrono::seconds(2));
+    SaveSlotManager(
+        std::filesystem::path settingsDirectory,
+        std::filesystem::path progressDirectory,
+        std::chrono::milliseconds writeDelay = std::chrono::seconds(2));
 
     // Loads the marker's slot merged with the shared settings file. When the
     // settings file does not exist yet, a pre-split combined save's settings
     // are adopted and written; a genuinely fresh install writes nothing.
     [[nodiscard]] PlayerProfile loadActiveProfile();
+    // Requires readable incoming progress and retains live application settings.
+    [[nodiscard]] PlayerProfile loadForCampaignSwitch(const PlayerProfile& currentProfile) const;
 
     [[nodiscard]] int activeSlot() const { return activeSlot_; }
     [[nodiscard]] const std::filesystem::path& directory() const { return directory_; }
+    [[nodiscard]] const std::filesystem::path& progressDirectory() const { return progressDirectory_; }
 
     // One summary per slot; the active slot summarizes `activeProfile`
     // (live, possibly unsaved). Non-active slots decode their files once and
@@ -103,6 +110,7 @@ public:
     [[nodiscard]] AsyncSaveStore::Diagnostics settingsDiagnostics() const;
 
 private:
+    [[nodiscard]] PlayerProfile loadSlotForSwitch(int slot, const PlayerProfile& currentProfile) const;
     [[nodiscard]] static SlotSummary summarize(
         const PlayerProfile& profile,
         int levelCount);
@@ -117,6 +125,7 @@ private:
     void writeActiveSlotMarker(int slot) const;
 
     std::filesystem::path directory_;
+    std::filesystem::path progressDirectory_;
     // Decoded summaries for non-active slots, keyed by slot; nullopt entries
     // are decoded on demand. Cleared on switchTo/deleteSlot.
     mutable std::vector<std::optional<SlotSummary>> summaryCache_ =

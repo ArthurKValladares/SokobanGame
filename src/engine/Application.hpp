@@ -14,6 +14,8 @@
 #include "engine/TurretParticleEffect.hpp"
 #include "engine/OverworldView.hpp"
 #include "engine/CampaignSession.hpp"
+#include "engine/CampaignLibrary.hpp"
+#include "engine/CampaignContent.hpp"
 #include "engine/DetachedCamera.hpp"
 #include "engine/GameplayLoop.hpp"
 #include "engine/GameplayRoute.hpp"
@@ -174,6 +176,11 @@ private:
     void appendEvidenceEffects(RenderFrameData& frame);
     void loadCurrentScreen();
     void openTitleScreen();
+    void refreshCampaignList();
+    void selectCampaign(std::string_view id);
+    void activateCampaign(CampaignInfo incoming, const std::function<void()>& commit);
+    void renameCampaign(std::string_view id, std::string_view name) override;
+    void removeCampaign(std::string_view id) override;
     void startHeroSkeletons();
     void pollHeroSkeletons();
     // Foot contacts drive sound and optional dust from the same rendered pose.
@@ -258,6 +265,7 @@ private:
     // invalidate it, and the next world load adopts it at a safe boundary.
     void refreshLevelCatalogIfNeeded();
     void buildLevelCatalog();
+    void installCampaignContent(CampaignContent content);
     void restoreProfileLocation();
     // Plans what to load ahead of need: a title screen's world, the screens
     // an overworld crossing brings into view, then the puzzles in reach.
@@ -313,6 +321,7 @@ private:
     void playGameplaySounds(std::span<const GameplaySoundEvent> events);
     void playUiSounds(std::span<const UiSound> sounds);
     [[nodiscard]] bool handleNativeTextInputEvent(const SDL_Event& event);
+    [[nodiscard]] bool titleCampaignRenameOpen() const;
     [[nodiscard]] bool nativeTextFocused() const;
     void blurNativeTextInput();
     void updateNativeTextInput();
@@ -355,6 +364,9 @@ private:
     // Owns slot stores, the shared settings store, the marker, and every
     // other disk decision; Application owns the live profile and the
     // gameplay consequences.
+    std::filesystem::path saveDirectory_;
+    CampaignLibrary campaignLibrary_;
+    CampaignInfo activeCampaign_;
     SaveSlotManager saveSlots_;
     PlayerProfile playerProfile_;
     // Package validation, the manifest parse, the small startup files and
@@ -547,6 +559,7 @@ private:
     // After the save slots, UI, input and asset data it is constructed from.
     MakerController maker_ {
         *this, ui_, input_, assetManifest_, presentationSettings_, saveSlots_.directory(),
+        assetRoot_ / "levels",
     };
     SdlTextInput nativeTextInput_;
     // Pure shell routing; Application executes the commands it emits.

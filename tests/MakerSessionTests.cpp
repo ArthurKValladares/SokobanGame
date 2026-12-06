@@ -6,6 +6,7 @@
 #include "engine/MakerSession.hpp"
 #include "engine/MoodLibrary.hpp"
 #include "engine/Rules.hpp"
+#include "engine/ui/MakerScreenBoundaries.hpp"
 
 #include <algorithm>
 #include <array>
@@ -92,6 +93,61 @@ void testPaintingAcrossOverworldSeam()
     CHECK(maker.selectOverworldScreen(eastern.id));
     CHECK(maker.currentScreenSlot() == eastern.slot);
     CHECK(tileAt(maker, { 0, 3, 1 }) == TileType::Wall);
+}
+
+void testVisibleOverworldScreenBoundaries()
+{
+    TEST("visibleOverworldScreenBoundaries");
+    const OverworldSlot active { -4, 8 };
+    OverworldLayout layout {
+        .screenWidth = 9, .screenHeight = 7,
+        .screens = {
+            { 1, {}, active }, { 2, {}, { -3, 8 } }, { 3, {}, { -3, 7 } },
+            { 4, {}, { -2, 8 } }, // Outside the visible neighborhood.
+        },
+    };
+    using Edge = std::pair<GridPosition, GridPosition>;
+    const auto edges = [&](bool neighbors) {
+        std::vector<Edge> result;
+        forEachMakerScreenBoundary(layout, active, neighbors, [&](GridPosition from, GridPosition to) {
+            result.emplace_back(from, to);
+        });
+        return result;
+    };
+    const auto single = edges(false);
+    CHECK(single.size() == 4);
+    CHECK(std::ranges::count(single, Edge { { 0, 0 }, { 9, 0 } }) == 1);
+    CHECK(std::ranges::count(single, Edge { { 9, 0 }, { 9, 7 } }) == 1);
+    CHECK(std::ranges::count(single, Edge { { 0, 7 }, { 9, 7 } }) == 1);
+    CHECK(std::ranges::count(single, Edge { { 0, 0 }, { 0, 7 } }) == 1);
+
+    const auto sparse = edges(true);
+    CHECK(sparse.size() == 10);
+    for (const auto& edge : sparse) CHECK(std::ranges::count(sparse, edge) == 1);
+    CHECK(std::ranges::count(sparse, Edge { { 9, 0 }, { 9, 7 } }) == 1);
+    CHECK(std::ranges::count(sparse, Edge { { 9, -7 }, { 18, -7 } }) == 1);
+    CHECK(std::ranges::count(sparse, Edge { { 0, -7 }, { 9, -7 } }) == 0);
+    CHECK(std::ranges::count(sparse, Edge { { 18, 0 }, { 27, 0 } }) == 0);
+
+    layout.screens.clear();
+    for (int y = -1; y <= 1; ++y)
+        for (int x = -1; x <= 1; ++x)
+            layout.screens.push_back({ .slot = { active.x + x, active.y + y } });
+    const auto full = edges(true);
+    CHECK(full.size() == 24);
+    for (const auto& edge : full) CHECK(std::ranges::count(full, edge) == 1);
+
+    const auto plane = planeFromPointNormal({}, { 1.0f, 0.0f, 0.0f });
+    Vec3 from { -2.0f, 1.0f, 1.0f }, to { 2.0f, 3.0f, 1.0f };
+    CHECK(clipMakerBoundaryToNearPlane(from, to, plane));
+    CHECK((from == Vec3 { 0.0f, 2.0f, 1.0f }));
+    std::swap(from, to);
+    to = { -2.0f, 1.0f, 1.0f };
+    CHECK(clipMakerBoundaryToNearPlane(from, to, plane));
+    CHECK((to == Vec3 { 0.0f, 2.0f, 1.0f }));
+    from.x = -1.0f;
+    to.x = -2.0f;
+    CHECK(!clipMakerBoundaryToNearPlane(from, to, plane));
 }
 
 void testOverworldLorekeeperAndMetadata()
@@ -2758,6 +2814,7 @@ void testResizeDraftAcceptsEmptyEdgesAndExistingLargeBoards()
 int main()
 {
     testPaintingAcrossOverworldSeam();
+    testVisibleOverworldScreenBoundaries();
     testOverworldLorekeeperAndMetadata();
     testLockedOverworldLayerDoesNotFallBackInNeighbors();
     testLevelSelectorAttachmentsAndUnlockLinks();

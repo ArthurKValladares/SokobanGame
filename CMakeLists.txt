@@ -586,6 +586,7 @@ add_library(sokoban_core STATIC
     src/engine/AudioSystem.cpp
     src/engine/BeamEffects.cpp
     src/engine/Beams.cpp
+    src/engine/CampaignContent.cpp
     src/engine/CampaignSession.cpp
     src/engine/BoardLayout.cpp
     src/engine/ContentPipeline.cpp
@@ -621,6 +622,7 @@ add_library(sokoban_core STATIC
     src/engine/MakerAutosaveWriter.cpp
     src/engine/MakerDraftCodec.cpp
     src/engine/MakerDraftStore.cpp
+    src/engine/CampaignLibrary.cpp
     src/engine/MoodLibrary.cpp
     src/engine/MakerRecoveryStore.cpp
     src/engine/MakerSession.cpp
@@ -1748,6 +1750,11 @@ if(SOKOBAN_BUILD_TESTS)
         LIBS sokoban_core
         SOURCES tests/MoodLibraryTests.cpp
         DEFINITIONS SOKOBAN_ENABLE_TEST_HOOKS=1
+    )
+    sokoban_add_test(NAME campaign_library
+        LIBS sokoban_core
+        SOURCES tests/CampaignLibraryTests.cpp
+        DEFINITIONS "SOKOBAN_TEST_LEVELS=\"${CMAKE_CURRENT_SOURCE_DIR}/levels\""
     )
     sokoban_add_test(NAME maker_draft_store
         LIBS sokoban_core

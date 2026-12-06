@@ -9,8 +9,12 @@
 #include "engine/Level.hpp"
 #include "engine/OverworldMap.hpp"
 #include "engine/ParticleConfig.hpp"
+#include "engine/RenderFrameBuilder.hpp"
+#include "engine/Rules.hpp"
 #include "engine/render/RenderAssetRequirements.hpp"
 
+#include <algorithm>
+#include <array>
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
@@ -781,6 +785,88 @@ void testOverworldPrefetchUsesOnlySelectableActiveScreenTargets()
         (std::vector<LevelLocation> { { 2, 0 } }));
 }
 
+void testCustomCampaignGroundMasks()
+{
+    TEST("customCampaignGroundMasks");
+    const AssetManifest& manifest = overworldTestManifest();
+    const RenderTexture shared = manifest.textureIdByName("GroundSplatMap");
+    const RenderTexture painted = manifest.textureIdByName("GroundSplatMap2_0");
+    const Level::Definition plain { .layers = { { ".." }, { "C " } } };
+    const Level::Definition neighbor {
+        .layers = { { ".." }, { "  " } },
+        .groundSplats = {
+            { .name = "Grass", .base = "GroundGrass", .detail = "GroundRock", .mask = "GroundSplatMap" },
+            { .name = "Path", .base = "GroundRock", .detail = "GroundGrass", .mask = "GroundSplatMap2_0",
+              .color = { 1, 0, 0 } },
+        },
+        .groundPaint = { { .cell = { 1, 0, 0 }, .splat = "Path" } },
+    };
+    const OverworldMap map = OverworldMap::load({}, OverworldDraftOverride {
+        .layout = OverworldLayout {
+            .format = 3, .screenWidth = 2, .screenHeight = 1,
+            .screens = {
+                { .id = 1, .file = "screen1.scr", .slot = { 0, 0 } },
+                { .id = 2, .file = "screen2.scr", .slot = { 1, 0 } },
+            },
+        },
+        .definitions = { { .screen = 1, .definition = plain }, { .screen = 2, .definition = neighbor } },
+    });
+    for (const auto& requirements : {
+            renderAssetRequirementsForOverworldNeighborhood(map, 1, manifest, nullptr, false),
+            renderAssetRequirementsForOverworldTransitions(map, 1, manifest, nullptr, false) }) {
+        CHECK(requirements.contains(shared));
+        CHECK(requirements.contains(painted));
+        CHECK(!requirements.contains(manifest.textureIdByName("GroundSplatMapOverworld1")));
+        CHECK(!requirements.contains(manifest.textureIdByName("GroundSplatMapOverworld2")));
+    }
+
+    const auto hasPaintedPath = [&](const RenderFrameData& frame) {
+        return std::ranges::any_of(frame.tiles, [&](const auto& tile) {
+            return tile.cell == GridPosition3 { 3, 0, 0 } && tile.groundSplat &&
+                tile.groundSplat->splatMap == painted;
+        });
+    };
+    PresentationSettings settings;
+    const GameState state = rules::initialState(map.level());
+    GameplayPresentation presentation;
+    presentation.resetEntities(state);
+    const std::array regions {
+        RenderFrameBuilder::GameplayInput::GroundSplatRegion { 1, { 0, 0 }, 2, 1, &plain },
+        RenderFrameBuilder::GameplayInput::GroundSplatRegion { 2, { 2, 0 }, 2, 1, &neighbor },
+    };
+    RenderFrameBuilder::GameplayInput gameplay {
+        .manifest = manifest, .level = map.level(), .state = state, .projectedState = state,
+        .presentation = presentation, .settings = settings, .groundSplatRegions = regions,
+        .useNumberedGroundMaps = false,
+    };
+    const RenderFrameData world = RenderFrameBuilder::buildGameplay(gameplay);
+    CHECK(world.groundSplatRegionCount == 2);
+    CHECK(world.groundSplatRegions[0].textures.splatMap == shared);
+    CHECK(world.groundSplatRegions[1].textures.splatMap == shared);
+    CHECK(hasPaintedPath(world));
+
+    gameplay.groundSplatRegions = {};
+    gameplay.levelLocation = LevelLocation { 0, 0 };
+    CHECK(RenderFrameBuilder::buildGameplay(gameplay).groundSplat.splatMap == shared);
+    gameplay.useNumberedGroundMaps = true;
+    CHECK(RenderFrameBuilder::buildGameplay(gameplay).groundSplat.splatMap ==
+        manifest.textureIdByName("GroundSplatMap0_0"));
+
+    LevelEditor editor;
+    editor.loadOverworldDraft(plain, 1);
+    const std::array neighbors {
+        RenderFrameBuilder::EditorInput::OverworldNeighbor { 2, { 2, 0 }, 2, 1, &neighbor },
+    };
+    const RenderFrameData preview = RenderFrameBuilder::buildEditor({
+        .manifest = manifest, .editor = editor, .settings = settings, .overworldScreen = 1,
+        .useNumberedGroundMaps = false, .overworldNeighbors = neighbors,
+    });
+    CHECK(preview.groundSplat.splatMap == shared);
+    CHECK(preview.groundSplatRegionCount == 1);
+    CHECK(preview.groundSplatRegions[0].textures.splatMap == shared);
+    CHECK(hasPaintedPath(preview));
+}
+
 void testOverworldNeighborhoodRequirementsStopAtTheVisibleScreens()
 {
     TEST("overworldNeighborhoodRequirementsStopAtTheVisibleScreens");
@@ -1027,6 +1113,7 @@ int main()
     testPerScreenSplatMapsAreSelectedAndFallBack();
     testPuzzlePrefetchOnlyPlansImmediateSuccessor();
     testOverworldPrefetchUsesOnlySelectableActiveScreenTargets();
+    testCustomCampaignGroundMasks();
     testOverworldNeighborhoodRequirementsStopAtTheVisibleScreens();
     testOverworldTransitionRequirementsReachOneCrossingAhead();
     testOverworldTransitionRequirementsCrossOneSeam();

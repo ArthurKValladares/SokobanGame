@@ -22,6 +22,24 @@ void CampaignSession::setOverworldTargets(std::vector<LevelLocation> targets)
     targets.erase(std::unique(targets.begin(), targets.end()), targets.end());
     validateOverworldTargets(targets);
     overworldTargets_ = std::move(targets);
+    authoredOrder_.reset();
+}
+
+void CampaignSession::setAuthoredSelectorOrder(std::span<const OverworldSelectorRuntime> selectors)
+{
+    std::vector<FlagOrder> order;
+    order.reserve(selectors.size());
+    for (const auto& flag : selectors) {
+        if (!flag.target) continue;
+        FlagOrder entry { flag.runtimeId, *flag.target, {} };
+        for (const auto id : flag.prerequisites) {
+            const auto source = std::ranges::lower_bound(selectors, id, {}, &OverworldSelectorRuntime::runtimeId);
+            entry.prerequisites.push_back(source != selectors.end() && source->runtimeId == id
+                ? source->target : std::nullopt);
+        }
+        order.push_back(std::move(entry));
+    }
+    authoredOrder_ = std::move(order);
 }
 
 void CampaignSession::setOverworldSelectors(
@@ -73,6 +91,9 @@ void CampaignSession::setOverworldTopology(
 bool CampaignSession::restoreProfileLocation(PlayerProfile& profile)
 {
     clearRunState();
+    // Browsing campaigns and save slots must leave an unplayed slot empty.
+    // New Game records discovery when the player actually enters this world.
+    if (profile.worldContext == PlayerProfile::WorldContext::Overworld && profile.progressEmpty()) return true;
     const bool overworldCheckpointValid =
         validateOverworldCheckpoint(profile);
     synchronizeOverworldDiscovery(profile);
@@ -133,10 +154,11 @@ bool CampaignSession::startPuzzle(
 bool CampaignSession::enterSelector(
     PlayerProfile& profile,
     LevelLocation target,
-    const GameplaySession::Snapshot& overworldSnapshot)
+    const GameplaySession::Snapshot& overworldSnapshot,
+    std::optional<uint32_t> selectorId)
 {
     if (!inOverworld_ || !screenExists(target.level, target.screen) ||
-        profile.selectorStatus(target) ==
+        selectorViewState(profile, target, selectorId).status ==
             ScreenSelectorStatus::Unavailable) {
         return false;
     }
@@ -313,7 +335,7 @@ std::optional<LevelLocation> CampaignSession::resolvePuzzleExit(
     }
     if (const auto next = findNext(*selector);
         next != selectors.end() &&
-        screenExists(next->target->level, next->target->screen)) {
+        selectorViewState(profile, *next->target, next->id).status != ScreenSelectorStatus::Unavailable) {
         return next->target;
     }
 
@@ -428,6 +450,11 @@ bool CampaignSession::allTargetsCompleted(const PlayerProfile& profile) const
     if (overworldTargets_.empty()) {
         return false;
     }
+    if (authoredOrder_) {
+        return std::ranges::all_of(overworldTargets_, [&](LevelLocation target) {
+            return profile.screenCompleted(target);
+        });
+    }
     for (int level = 0; level < levelCount(); ++level) {
         for (int screen = 0; screen < screenCount(level); ++screen) {
             const LevelLocation required { .level = level, .screen = screen };
@@ -443,15 +470,33 @@ bool CampaignSession::allTargetsCompleted(const PlayerProfile& profile) const
 
 ScreenSelectorViewState CampaignSession::selectorViewState(
     const PlayerProfile& profile,
-    LevelLocation location) const
+    LevelLocation location, std::optional<uint32_t> selectorId) const
 {
-    return {
-        .status = screenExists(location.level, location.screen)
-            ? profile.selectorStatus(location)
-            : ScreenSelectorStatus::Unavailable,
-        .lastScreenInLevel = screenExists(location.level, location.screen) &&
-            location.screen == screenCount(location.level) - 1,
+    if (!screenExists(location.level, location.screen)) return {};
+    ScreenSelectorViewState state {
+        .status = profile.selectorStatus(location),
+        .lastScreenInLevel = location.screen == screenCount(location.level) - 1,
     };
+    if (!authoredOrder_) return state;
+
+    const auto playable = [&](const FlagOrder& flag) {
+        return flag.target == location &&
+            std::ranges::all_of(flag.prerequisites, [&](const auto& prerequisite) {
+                return prerequisite && profile.screenCompleted(*prerequisite);
+            });
+    };
+    bool available;
+    if (selectorId) {
+        const auto flag = std::ranges::lower_bound(*authoredOrder_, *selectorId, {}, &FlagOrder::id);
+        available = flag != authoredOrder_->end() && flag->id == *selectorId && playable(*flag);
+    } else {
+        available = std::ranges::any_of(*authoredOrder_, playable);
+    }
+    state.status = ScreenSelectorStatus::Unavailable;
+    if (available) {
+        state.status = profile.screenCompleted(location) ? ScreenSelectorStatus::Solved : ScreenSelectorStatus::Playable;
+    }
+    return state;
 }
 
 bool CampaignSession::screenExists(int level, int screen) const

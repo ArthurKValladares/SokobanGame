@@ -683,8 +683,9 @@ private:
                   [&manifest = input_.manifest](std::string_view name) {
                       return manifest.findTextureIdByName(name);
                   },
-                  *input_.overworldScreen)
-            : groundSplatTextures(input_.manifest, input_.levelLocation);
+                  *input_.overworldScreen, input_.useNumberedGroundMaps)
+            : groundSplatTextures(input_.manifest,
+                  input_.useNumberedGroundMaps ? input_.levelLocation : std::nullopt);
         frame.waterAnimationTimeSeconds = input_.worldAnimationTimeSeconds;
         frame.effectAnimationTimeSeconds = input_.worldAnimationTimeSeconds;
         frame.animationTransitionTimeSeconds =
@@ -1011,7 +1012,7 @@ private:
                         [&manifest = input_.manifest](std::string_view name) {
                             return manifest.findTextureIdByName(name);
                         },
-                        neighbor.screen),
+                        neighbor.screen, input_.useNumberedGroundMaps),
                 };
             }
 

@@ -969,10 +969,10 @@ file there after editing it. Three renderer files are clean under it too:
 see the note at the top of `.clang-format` before changing that.
 
 The Maker is the player-facing editor behind **Make** on the title screen, in
-every build configuration. It edits one puzzle draft or one overworld draft at
-a time. It is not the developer level editor: it uses `LevelEditor` as its
-document model, but has its own UI, its own storage under the save directory,
-and no access to source or staged content.
+every build configuration. It edits puzzle and overworld drafts, either
+standalone or in a campaign workspace, using `LevelEditor` as its document
+model. `CampaignLibrary` reads the bundled levels and stores user projects and
+local edits to the bundled campaign under the save directory.
 
 - Layers. `MakerSession` (`sokoban_core`) is the document: tools, strokes,
   selection, undo, problems, save and load. `ui/MakerView` draws the
@@ -992,10 +992,26 @@ and no access to source or staged content.
   `loadDraft` create and load overworlds. `restoreRecovery` refuses an
   autosave of the other kind. Create the overworld session through
   `MakerController::ensureOverworldSession`.
-- Storage. `maker-drafts/` and `maker-recovery/` in the save directory hold
-  everything. Nothing is written to source or staged content and nothing
-  here is in `content.index`. Every write is an `atomicFile` replacement
-  under that directory's lock file (`.writer.lock`, `.recovery.lock`).
+- Standalone storage. `maker-drafts/` and `maker-recovery/` hold the user's
+  standalone documents and journals. A campaign gets the same pair under
+  `campaign-workspaces/<id>/`. Working puzzle IDs keep selectors attached
+  through renames. Saving for play writes a complete numbered levels tree
+  and resolves flags to campaign-local level and screen addresses. The
+  campaign's `campaigns/<id>/campaign.json` stores its display name and selects
+  the installed revision. A rename updates that name in place. A local name for
+  the original shipped levels uses a null revision and an empty progress key.
+  An overworld layout with `authoredSelectorOrder` uses each flag's explicit
+  prerequisites. Importing the original campaign translates its numbered
+  unlock sequence into those links. Saved campaigns refer to named assets in
+  the installed game catalog. Screens with no authored ground material use
+  the default ground, regardless of which other campaign shares their number.
+- Play storage. `active-campaign.txt` identifies the title selection. Original
+  official progress keeps its historical filenames. Other campaigns use
+  `campaign-progress/<id>/` for their slots and active-slot marker. A changed
+  puzzle address mapping starts a separate progress directory. Audio, inputs,
+  and other settings still use the global settings store.
+- Submit and the online catalog are UI stubs pending a server. The local
+  campaign browser lists playable campaigns from `CampaignLibrary`.
 - Names. A draft name is 1 to 64 bytes of UTF-8 with no control characters,
   slashes, or leading or trailing spaces (`MakerDraftStore::maxNameBytes`).
   A name never appears in a path as text: file names carry its bytes in

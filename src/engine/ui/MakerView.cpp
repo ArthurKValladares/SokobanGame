@@ -1,5 +1,6 @@
 #include "engine/ui/MakerView.hpp"
 
+#include "engine/CampaignLibrary.hpp"
 #include "engine/EditorTilePalette.hpp"
 #include "engine/ui/LecternDialog.hpp"
 #include "engine/ui/MakerHelp.hpp"
@@ -28,6 +29,7 @@ constexpr float wideToolbarHeight = 62.0f;
 constexpr float wideToolbarWidth = 1370.0f;
 constexpr float toolbarOverflowWidth = 640.0f;
 constexpr float footerHeight = 34.0f;
+constexpr float screenBoundariesWidth = 160.0f;
 constexpr float tileHeight = 32.0f;
 constexpr float tileGap = 4.0f;
 constexpr float groupHeight = 28.0f;
@@ -60,6 +62,7 @@ constexpr UiControlId widthDecreaseId = 3;
 constexpr UiControlId widthIncreaseId = 4;
 constexpr UiControlId heightDecreaseId = 5;
 constexpr UiControlId heightIncreaseId = 6;
+constexpr UiControlId campaignNameId = 8;
 
 constexpr std::array basics {
     TileType::Ground,
@@ -179,7 +182,7 @@ struct ToolbarControl {
     bool inOverflow = false;
 };
 
-constexpr std::size_t toolbarControlCount = 36;
+constexpr std::size_t toolbarControlCount = 38;
 constexpr std::size_t linkActionCapacity = 7;
 
 void drawColorSwatch(UiContext& ui, UiRect bounds, Vec3 color, float scale)
@@ -288,6 +291,15 @@ std::array<ToolbarControl, toolbarControlCount> toolbarControls(
                             resize.position.y },
                           { cameraWidth, height } };
     const float toolsStart = wide ? 222.0f * scale : inset;
+    const float campaignEnd = (wide ? toolsStart : newDraft.position.x) - gap;
+    // At intermediate widths the first column holds the title above its menu.
+    const bool stackCampaigns = !wide && campaignEnd < 206.0f * scale;
+    const UiRect campaignButton = stackCampaigns
+        ? UiRect { { inset, 30.0f * scale },
+                   { std::min(96.0f * scale, campaignEnd - inset),
+                     19.0f * scale } }
+        : UiRect { { campaignEnd - 96.0f * scale, help.position.y },
+                   { 96.0f * scale, height } };
     const float toolsEnd = camera.position.x - (wide ? 16.0f : 6.0f) * scale;
     const float toolsWidth = std::max(0.0f, toolsEnd - toolsStart);
     const float y = (wide ? 14.0f : 53.0f) * scale;
@@ -459,7 +471,10 @@ std::array<ToolbarControl, toolbarControlCount> toolbarControls(
                                                              : "Resize" },
         { MakerCommand::NewDraft, newDraft, "New Draft" },
         { MakerCommand::Save, save, "Save" },
-        { MakerCommand::Load, load, "Load" },
+        { MakerCommand::Load,
+          load,
+          "Load",
+          state.campaignName.empty() || !state.overworld },
         { MakerCommand::TestPlay, test, "Test Play", true, true },
         { MakerCommand::Back, back, "Back" },
         { MakerCommand::Help, help, "?" },
@@ -542,7 +557,24 @@ std::array<ToolbarControl, toolbarControlCount> toolbarControls(
           std::nullopt,
           narrow && state.showViewportControls && !cursorFits },
         { MakerCommand::OverworldMap, overworldMap, "Map", state.overworld },
+        { MakerCommand::ToggleOverworldScreenBoundaries,
+          state.overworld && !narrow
+              ? UiRect { screenNavStart + Vec2 { 120.0f * scale, 0.0f },
+                         { screenBoundariesWidth * scale, screenNavSize.y } }
+              : UiRect {},
+          "Show Screen Boundaries",
+          state.overworld,
+          state.showScreenBoundaries,
+          std::nullopt,
+          state.overworld && narrow },
         { MakerCommand::ToggleToolbarOverflow, {}, "More", narrow },
+        { MakerCommand::Campaigns,
+          narrow ? UiRect {} : campaignButton,
+          "Campaigns",
+          true,
+          false,
+          std::nullopt,
+          narrow },
     } };
     if (!narrow) return controls;
 
@@ -675,13 +707,15 @@ void drawTitle(
     const MakerLayout& layout,
     float right,
     std::string_view title,
-    Vec4 color = ink)
+    Vec4 color = ink,
+    bool stacked = false)
 {
     const float scale = layout.scale;
     ui.pushClip(
         { {},
           { std::max(0.0f, right - margin * scale), layout.toolbar.size.y } });
-    const Vec2 position = Vec2 { margin + 4.0f, 17.0f } * scale;
+    const Vec2 position =
+        Vec2 { margin + 4.0f, stacked ? 1.0f : 17.0f } * scale;
     ui.text(
         position,
         title,
@@ -709,13 +743,31 @@ struct DraftDialogCopy {
     std::string_view scope;
 };
 
-DraftDialogCopy draftDialogCopy(MakerDraftDialogMode mode, bool overworld)
+DraftDialogCopy draftDialogCopy(MakerDraftDialogMode mode, bool overworld, bool bundledCampaign)
 {
     switch (mode) {
     case MakerDraftDialogMode::Save:
         return { "Save Draft", "Save", "Maker Draft Save" };
     case MakerDraftDialogMode::Load:
         return { "Load Draft", "Load", "Maker Draft Load" };
+    case MakerDraftDialogMode::Campaigns:
+        return { "Campaigns", "", "Maker Campaigns" };
+    case MakerDraftDialogMode::OpenCampaign:
+        return { "Open Campaign", "Edit", "Maker Open Campaign" };
+    case MakerDraftDialogMode::NewCampaign:
+        return { "Create Campaign", "Create", "Maker New Campaign" };
+    case MakerDraftDialogMode::RenameCampaign:
+        return { "Rename Campaign", "Rename", "Maker Rename Campaign" };
+    case MakerDraftDialogMode::CampaignFromOverworld:
+        return { "Campaign from This Overworld",
+                 "Create",
+                 "Maker Campaign from Overworld" };
+    case MakerDraftDialogMode::NameCampaignPuzzle:
+        return { "Save Puzzle in Campaign", "Save", "Maker Campaign Puzzle" };
+    case MakerDraftDialogMode::ConfirmRemoveCampaign:
+        return { bundledCampaign ? "Restore Shipped Campaign?" : "Delete Campaign?",
+                 bundledCampaign ? "Restore" : "Delete",
+                 "Maker Remove Campaign" };
     case MakerDraftDialogMode::Overwrite:
         return { "Replace Draft?", "Replace", "Maker Draft Overwrite" };
     case MakerDraftDialogMode::Discard:
@@ -763,6 +815,10 @@ DraftDialogCopy draftDialogCopy(MakerDraftDialogMode mode, bool overworld)
 bool nameDialog(MakerDraftDialogMode mode)
 {
     return mode == MakerDraftDialogMode::Save ||
+        mode == MakerDraftDialogMode::NewCampaign ||
+        mode == MakerDraftDialogMode::RenameCampaign ||
+        mode == MakerDraftDialogMode::CampaignFromOverworld ||
+        mode == MakerDraftDialogMode::NameCampaignPuzzle ||
         mode == MakerDraftDialogMode::RenameDraft ||
         mode == MakerDraftDialogMode::NameLinkGroup ||
         mode == MakerDraftDialogMode::RenameLinkGroup ||
@@ -2570,15 +2626,19 @@ MakerViewAction MakerView::draw(
     const bool inspecting = state.panel == MakerPanel::Properties;
     float leftWidth = 0.0f;
     if (state.overworld) {
-        leftWidth = std::min(258.0f * scale, layout.footer.size.x * 0.43f);
-        const float screenLeft = (margin + 121.0f) * scale;
+        const float boundariesSpace = layout.toolbar.size.x >= toolbarOverflowWidth * scale
+            ? (screenBoundariesWidth + 6.0f) * scale : 0.0f;
+        const float screenLeft = (margin + 121.0f) * scale + boundariesSpace;
+        const std::string screenLabel = "Screen " + std::to_string(state.overworldScreen.x) +
+            ", " + std::to_string(state.overworldScreen.y);
+        leftWidth = std::min(screenLeft + ui.measureText(screenLabel, footerText).x + footerInset,
+            layout.footer.size.x * 0.43f + boundariesSpace);
         ui.pushClip({ { screenLeft, layout.footer.position.y },
                       { std::max(0.0f, leftWidth - screenLeft),
                         layout.footer.size.y } });
         ui.text(
             { screenLeft, footerY },
-            "Screen " + std::to_string(state.overworldScreen.x) + ", " +
-                std::to_string(state.overworldScreen.y),
+            screenLabel,
             accentInk,
             footerText);
         ui.popClip();
@@ -2607,6 +2667,8 @@ MakerViewAction MakerView::draw(
     }
     std::string sessionLabel =
         state.draftName.empty() ? "Untitled" : std::string(state.draftName);
+    if (!state.campaignName.empty())
+        sessionLabel = std::string(state.campaignName) + " / " + sessionLabel;
     if (state.unsavedChanges) {
         sessionLabel += "  \xc2\xb7  Unsaved";
     }
@@ -2615,8 +2677,8 @@ MakerViewAction MakerView::draw(
             std::to_string(state.hovered->y) + "  \xc2\xb7  " + sessionLabel;
     }
     const float sessionWidth = ui.measureText(sessionLabel, footerText).x;
-    const float rightWidth = std::min(
-        sessionWidth + footerInset * 2.0f, layout.footer.size.x * 0.52f);
+    const float rightWidth = std::min({ sessionWidth + footerInset * 2.0f,
+        layout.footer.size.x * 0.52f, layout.footer.size.x - leftWidth });
     const float statusWidth =
         std::max(0.0f, layout.footer.size.x - leftWidth - rightWidth);
     ui.pushClip({ { leftWidth, layout.footer.position.y },
@@ -2690,7 +2752,11 @@ MakerViewAction MakerView::drawEditorControls(
                    workspace.palette.position.y + layout.palette.size.y },
                  { workspace.palette.size.x, scale } });
     float titleEnd = layout.toolbar.size.x;
+    bool stackedTitle = false;
     for (const auto& control : controls) {
+        if (control.command == MakerCommand::Campaigns &&
+            control.bounds.size.x > 0.0f)
+            stackedTitle = control.bounds.position.y > 14.0f * scale;
         if (control.bounds.size.x > 0.0f &&
             control.bounds.position.y == 14.0f * scale) {
             titleEnd = std::min(titleEnd, control.bounds.position.x);
@@ -2702,7 +2768,9 @@ MakerViewAction MakerView::drawEditorControls(
         titleEnd,
         state.overworld
             ? (titleEnd >= 210.0f * scale ? "Overworld Maker" : "Overworld")
-            : (titleEnd >= 210.0f * scale ? "Sokoban Maker" : "Maker"));
+            : (titleEnd >= 210.0f * scale ? "Sokoban Maker" : "Maker"),
+        ink,
+        stackedTitle);
     if (state.panel != MakerPanel::Palette || state.linkInspector) {
         blurTileSearch();
         searchHitBounds_ = {};
@@ -4021,20 +4089,27 @@ void MakerView::beginDraftDialog(
     draftNameBounds_ = {};
     draftNamePressHandled_ = false;
     draftDialogFocus_ = 0;
-    draftNameAllowsEmpty_ = mode == MakerDraftDialogMode::LecternText;
+    draftMode_ = mode;
     draftUsesPicker_ = mode == MakerDraftDialogMode::Load ||
+        mode == MakerDraftDialogMode::OpenCampaign ||
         mode == MakerDraftDialogMode::SelectorTarget;
     if (nameDialog(mode)) {
+        const bool lectern = mode == MakerDraftDialogMode::LecternText;
         draftNameField_ = {};
-        draftNameEdit_ = UiTextEdit(
-            draftNameAllowsEmpty_ ? std::numeric_limits<std::size_t>::max()
-                                  : 256U);
+        draftNameEdit_ = UiTextEdit(lectern ? std::numeric_limits<std::size_t>::max() : 256U);
         draftNameEdit_.setText(initialName);
-        if (!draftNameAllowsEmpty_) draftNameEdit_.selectAll();
+        if (!lectern) draftNameEdit_.selectAll();
         draftNameFocused_ = true;
         draftDialogFocus_ = draftSubmitId;
+        if (mode == MakerDraftDialogMode::NewCampaign) {
+            draftWidth_ = CampaignLibrary::defaultScreenWidth;
+            draftHeight_ = CampaignLibrary::defaultScreenHeight;
+            draftDialogFocus_ = campaignNameId;
+        }
     } else if (draftUsesPicker_) {
         draftPicker_.open(initialName);
+    } else if (mode == MakerDraftDialogMode::ConfirmRemoveCampaign) {
+        draftDialogFocus_ = draftCancelId;
     } else if (mode == MakerDraftDialogMode::RecoverAutosave) {
         draftDialogFocus_ = draftSubmitId;
     } else if (mode == MakerDraftDialogMode::NewDraft) {
@@ -4084,7 +4159,7 @@ bool MakerView::handleDraftNamePress(
     draftNamePressHandled_ = true;
     if (ui.contains(draftNameBounds_, position)) {
         draftNameFocused_ = true;
-        draftDialogFocus_ = draftSubmitId;
+        draftDialogFocus_ = draftMode_ == MakerDraftDialogMode::NewCampaign ? campaignNameId : draftSubmitId;
         draftNameField_.placeCaret(
             ui,
             draftNameBounds_,
@@ -4102,10 +4177,15 @@ bool MakerView::handleDraftNamePress(
 MakerDraftDialogAction MakerView::submitDraftName() const
 {
     if (draftUsesPicker_ ||
-        (!draftNameAllowsEmpty_ && draftNameEdit_.text().empty()) ||
+        (draftMode_ != MakerDraftDialogMode::LecternText && draftNameEdit_.text().empty()) ||
         !draftNameEdit_.composition().text.empty())
         return {};
-    return { MakerDraftDialogAction::Command::Submit, draftNameEdit_.text() };
+    MakerDraftDialogAction action { MakerDraftDialogAction::Command::Submit, draftNameEdit_.text() };
+    if (draftMode_ == MakerDraftDialogMode::NewCampaign) {
+        action.width = draftWidth_;
+        action.height = draftHeight_;
+    }
+    return action;
 }
 
 MakerDraftDialogAction MakerView::drawDraftDialog(
@@ -4119,8 +4199,91 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
     const bool enterName = nameDialog(state.mode);
     const bool chooseTarget =
         state.mode == MakerDraftDialogMode::SelectorTarget;
-    const DraftDialogCopy copy = draftDialogCopy(state.mode, state.overworld);
-    if (state.mode == MakerDraftDialogMode::Load || chooseTarget) {
+    const bool chooseCampaign =
+        state.mode == MakerDraftDialogMode::OpenCampaign;
+    const DraftDialogCopy copy = draftDialogCopy(state.mode, state.overworld, state.bundledCampaign);
+    if (state.mode == MakerDraftDialogMode::Campaigns) {
+        const auto dialog =
+            UiDialogLayout::centered(viewport, scale, { 500, 589 }, 617);
+        if (dialog.scale <= 0.0f) return {};
+        const bool inCampaign = !state.campaignName.empty();
+        dialog.draw(ui, copy.title);
+        const auto& bounds = dialog.content;
+        const float unit = dialog.scale;
+        const std::string location = inCampaign
+            ? "Editing " + std::string(state.campaignName)
+            : "Editing standalone drafts";
+        ui.text(
+            bounds.position,
+            location,
+            ink,
+            fitLabel(ui, location, 19.0f * unit, bounds.size.x));
+        struct Action {
+            Command command;
+            std::string_view label;
+            bool enabled;
+        };
+        const std::array actions {
+            Action { Command::NewCampaign, "Create Campaign", true },
+            Action { Command::CampaignFromOverworld,
+                     "Create from This Overworld",
+                     !inCampaign && state.overworld },
+            Action { Command::OpenCampaign, "Open Campaign", true },
+            Action {
+                Command::SaveCampaign, "Save Campaign for Play", inCampaign },
+            Action { Command::SubmitCampaign, "Submit Campaign", inCampaign },
+            Action { Command::StandaloneDrafts,
+                     "Return to Standalone Drafts",
+                     inCampaign },
+            Action { Command::Rename, "Rename Campaign", inCampaign },
+            Action { Command::Delete,
+                     state.bundledCampaign ? "Restore Shipped Campaign" : "Delete Campaign",
+                     inCampaign },
+            Action { Command::Cancel, "Back", true },
+        };
+        std::array<UiControlRegion, actions.size()> regions;
+        for (std::size_t i = 0; i < actions.size(); ++i) {
+            UiRect button = i + 1 == actions.size()
+                ? dialog.footerButton(96)
+                : UiRect { bounds.position +
+                               Vec2 { 0.0f,
+                                      (34.0f + 41.0f * static_cast<float>(i)) *
+                                          unit },
+                           { bounds.size.x, 34.0f * unit } };
+            regions[i] = { static_cast<UiControlId>(i + 1),
+                           button,
+                           actions[i].enabled };
+        }
+        auto navigation = input.navigation;
+        if (ui.mousePressPosition()) navigation = {};
+        const auto interaction = ui.resolveControls(
+            copy.scope, regions, draftDialogFocus_, navigation);
+        draftDialogFocus_ = interaction.focused;
+        for (std::size_t i = 0; i < actions.size(); ++i) {
+            const auto& row = regions[i];
+            if (uiControls::button(
+                    ui,
+                    row.bounds,
+                    actions[i].label,
+                    { .tone = actions[i].command == Command::Delete ? uiControls::ButtonTone::Danger
+                                                                   : uiControls::ButtonTone::Normal,
+                      .focused = interaction.focused == row.id,
+                      .activate = interaction.activated == row.id,
+                      .enabled = row.enabled,
+                      .contentScale = 0.8f * unit }))
+                return { .command = actions[i].command };
+        }
+        drawWrappedText(
+            ui,
+            { bounds.position + Vec2 { 0, 370 * unit },
+              { bounds.size.x, 88 * unit } },
+            state.error.empty() ? state.campaignStatus : state.error,
+            state.error.empty() ? mutedInk : errorInk,
+            16 * unit);
+        return {};
+    }
+    if (state.mode == MakerDraftDialogMode::Load || chooseTarget ||
+        chooseCampaign) {
         const float height = chooseTarget ? 490.0f : 432.0f;
         const auto dialog = UiDialogLayout::centered(
             viewport,
@@ -4156,15 +4319,20 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
                     ? "Detach level"
                     : "",
                 .description = description,
-                .placeholder = chooseTarget ? "Search saved levels"
-                                            : "Search saved drafts",
-                .emptyMessage = chooseTarget ? "No saved levels yet."
-                                             : "No saved drafts yet.",
-                .noMatchesMessage = chooseTarget ? "No matching levels."
-                                                 : "No matching drafts.",
+                .placeholder = chooseCampaign ? "Search campaigns"
+                    : chooseTarget            ? "Search saved levels"
+                                              : "Search saved drafts",
+                .emptyMessage = chooseCampaign ? "No campaigns available."
+                    : chooseTarget             ? "No saved levels yet."
+                                               : "No saved drafts yet.",
+                .noMatchesMessage = chooseCampaign ? "No matching campaigns."
+                    : chooseTarget                 ? "No matching levels."
+                                                   : "No matching drafts.",
                 .error = state.error,
-                .rowRenameLabel = chooseTarget ? "" : "Rename",
-                .rowDeleteLabel = chooseTarget ? "" : "Delete",
+                .rowRenameLabel =
+                    chooseTarget || chooseCampaign ? "" : "Rename",
+                .rowDeleteLabel =
+                    chooseTarget || chooseCampaign ? "" : "Delete",
                 .selectEmptyChoiceInitially = state.missingSelectorTarget,
             },
             {
@@ -4189,20 +4357,23 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
         return {};
     }
     const bool resize = state.mode == MakerDraftDialogMode::ResizeBoard;
+    const bool newCampaign = state.mode == MakerDraftDialogMode::NewCampaign;
     const bool chooseDimensions =
-        resize || state.mode == MakerDraftDialogMode::NewDraft;
+        newCampaign || resize || state.mode == MakerDraftDialogMode::NewDraft;
     const bool discardForNew = state.mode == MakerDraftDialogMode::DiscardNew;
     const bool crop = state.mode == MakerDraftDialogMode::ConfirmCrop;
     const bool deleteLayer =
         state.mode == MakerDraftDialogMode::ConfirmDeleteLayer;
     const bool deleteDraft = state.mode == MakerDraftDialogMode::DeleteDraft;
+    const bool removeCampaign = state.mode == MakerDraftDialogMode::ConfirmRemoveCampaign;
     const bool recovering = state.mode == MakerDraftDialogMode::RecoverAutosave;
     const bool discardingAutosave =
         state.mode == MakerDraftDialogMode::DiscardAutosave;
     const bool previewingResize = resize || crop;
     const bool confirmation = !enterName && !chooseDimensions;
-    const bool tallConfirmation = deleteLayer || deleteDraft || recovering;
-    const float preferredHeight = chooseDimensions ? 278.0f
+    const bool tallConfirmation = deleteLayer || deleteDraft || recovering || removeCampaign;
+    const float preferredHeight = newCampaign ? 370.0f
+        : chooseDimensions                        ? 278.0f
         : tallConfirmation                         ? 286.0f
                                                    : 230.0f;
     const UiRect previewPanel = previewingResize
@@ -4255,10 +4426,18 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
 
     if (enterName) {
         const bool saveDraft = state.mode == MakerDraftDialogMode::Save ||
-            state.mode == MakerDraftDialogMode::RenameDraft;
+            state.mode == MakerDraftDialogMode::RenameDraft ||
+            state.mode == MakerDraftDialogMode::NameCampaignPuzzle;
+        const bool campaignName =
+            state.mode == MakerDraftDialogMode::NewCampaign ||
+            state.mode == MakerDraftDialogMode::RenameCampaign ||
+            state.mode == MakerDraftDialogMode::CampaignFromOverworld;
         const bool lectern = state.mode == MakerDraftDialogMode::LecternText;
         const std::string_view label = lectern
             ? R"(Message (use \n for a new line))"
+            : campaignName ? "Campaign name"
+            : state.mode == MakerDraftDialogMode::NameCampaignPuzzle
+            ? "Puzzle name"
             : saveDraft ? (state.overworld ? "Overworld name" : "Draft name")
                         : "Group name";
         const UiRect labelBounds { { contentX,
@@ -4277,7 +4456,7 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
             press && !pressHandled) {
             if (ui.contains(draftNameBounds_, *press)) {
                 draftNameFocused_ = true;
-                draftDialogFocus_ = draftSubmitId;
+                draftDialogFocus_ = newCampaign ? campaignNameId : draftSubmitId;
             } else {
                 blurDraftName();
             }
@@ -4295,11 +4474,16 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
                         .pressAlreadyHandled = pressHandled,
                         .placeholder = lectern
                             ? "Write the message for this lectern"
-                            : saveDraft ? "Name this draft"
-                                        : "Name this group",
+                            : campaignName ? "Name this campaign"
+                            : saveDraft   ? "Name this draft"
+                                          : "Name this group",
                         .textSize = draftNameTextSize_,
                     })
                 .caret;
+        if (newCampaign) {
+            ui.text({ contentX, panel.position.y + 138.0f * scale },
+                "Overworld screen size (tiles)", mutedInk, 15.0f * scale);
+        }
     } else if (confirmation) {
         std::string message;
         if (recovering) {
@@ -4315,6 +4499,13 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
         } else if (discardingAutosave) {
             message = "Remove the autosave for " +
                 std::string(state.pendingName) + "?";
+        } else if (removeCampaign) {
+            const auto name = "\xe2\x80\x9c" + std::string(state.pendingName) + "\xe2\x80\x9d";
+            message = state.bundledCampaign
+                ? "Restore " + name + " to its shipped name and levels? This removes its local edits and "
+                  "working drafts. Your play saves are kept."
+                : "Permanently delete " + name + " from this device? This removes the playable "
+                  "campaign, its working drafts, and all its play saves.";
         } else if (deleteDraft) {
             message = std::string(
                           state.overworld ? "Delete the saved overworld "
@@ -4379,9 +4570,7 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
     }
 
     const bool submitEnabled =
-        (chooseDimensions || confirmation ||
-         (enterName &&
-          (draftNameAllowsEmpty_ || !draftNameEdit_.text().empty()))) &&
+        (!enterName || state.mode == MakerDraftDialogMode::LecternText || !draftNameEdit_.text().empty()) &&
         (!recovering || state.canRecoverAutosave);
     UiNavigation navigation = input.navigation;
     if (ui.mousePressPosition()) navigation = {};
@@ -4389,7 +4578,8 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
         !submitEnabled && draftDialogFocus_ == draftSubmitId &&
         !navigation.previous && !navigation.next;
     if (waitingForName) navigation.activate = false;
-    FrameArray<UiControlRegion> regions(ui.frameArena(), 6);
+    FrameArray<UiControlRegion> regions(ui.frameArena(), 7);
+    if (newCampaign) regions.push_back({ campaignNameId, draftNameBounds_ });
     const auto dimensionButton = [&](float y, bool increase) -> UiRect {
         if (resize) {
             return { { contentX + contentWidth -
@@ -4402,8 +4592,8 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
                    panel.position.y + y * scale },
                  { 36.0f * scale, 34.0f * scale } };
     };
-    const float widthRow = resize ? 63.0f : 65.0f;
-    const float heightRow = resize ? 125.0f : 111.0f;
+    const float widthRow = newCampaign ? 165.0f : resize ? 63.0f : 65.0f;
+    const float heightRow = newCampaign ? 211.0f : resize ? 125.0f : 111.0f;
     const std::array dimensionButtons {
         UiControlRegion { widthDecreaseId, dimensionButton(widthRow, false) },
         UiControlRegion { widthIncreaseId, dimensionButton(widthRow, true) },
@@ -4467,6 +4657,10 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
         interaction.activated != 0) {
         draftDialogFocus_ = interaction.focused;
     }
+    if (newCampaign && (navigation.next || navigation.previous || interaction.activated == campaignNameId)) {
+        if (draftDialogFocus_ == campaignNameId) draftNameFocused_ = true;
+        else blurDraftName();
+    }
 
     if (previewingResize) {
         const auto drawSwatch =
@@ -4486,7 +4680,8 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
         drawSwatch(crop ? 157.0f : 218.0f, addedTileInk, "Added ground");
     }
     const float errorY = panel.position.y +
-        (resize                 ? 241.0f
+        (newCampaign            ? 255.0f
+             : resize           ? 241.0f
              : tallConfirmation ? 190.0f
              : crop             ? 178.0f
              : chooseDimensions ? 155.0f

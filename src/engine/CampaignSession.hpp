@@ -6,6 +6,7 @@
 #include "engine/PlayerProfile.hpp"
 
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace sokoban {
@@ -35,6 +36,9 @@ public:
     void setLevelScreenCounts(std::vector<int> screenCounts);
     void setOverworldTargets(std::vector<LevelLocation> targets);
     void setOverworldSelectors(const std::vector<Level::ScreenSelector>& selectors);
+    // In an authored campaign, each flag has its own prerequisites. Several
+    // flags may point at the same puzzle and share its completion record.
+    void setAuthoredSelectorOrder(std::span<const OverworldSelectorRuntime> selectors);
     void setOverworldTopology(
         uint64_t fingerprint,
         std::vector<OverworldScreenId> screens,
@@ -49,7 +53,8 @@ public:
     [[nodiscard]] bool enterSelector(
         PlayerProfile& profile,
         LevelLocation target,
-        const GameplaySession::Snapshot& overworldSnapshot);
+        const GameplaySession::Snapshot& overworldSnapshot,
+        std::optional<uint32_t> selectorId = std::nullopt);
     // Activation policy shared by runtime and headless tests: every player
     // must be alive and occupy the same selector cell.
     [[nodiscard]] static const Level::ScreenSelector* selectorForInteraction(
@@ -96,7 +101,8 @@ public:
         const PlayerProfile& profile) const;
     [[nodiscard]] ScreenSelectorViewState selectorViewState(
         const PlayerProfile& profile,
-        LevelLocation location) const;
+        LevelLocation location,
+        std::optional<uint32_t> selectorId = std::nullopt) const;
     [[nodiscard]] bool screenExists(int level, int screen) const;
     [[nodiscard]] int levelCount() const;
     [[nodiscard]] int screenCount(int level) const;
@@ -146,6 +152,12 @@ private:
 
     std::vector<int> levelScreenCounts_;
     std::vector<LevelLocation> overworldTargets_;
+    struct FlagOrder {
+        uint32_t id;
+        LevelLocation target;
+        std::vector<std::optional<LevelLocation>> prerequisites;
+    };
+    std::optional<std::vector<FlagOrder>> authoredOrder_;
     // Screen 1/fingerprint 0 is the temporary identity of the legacy
     // levels/overworld.scr path. Application replaces this with map metadata
     // when runtime integration switches to OverworldMap.

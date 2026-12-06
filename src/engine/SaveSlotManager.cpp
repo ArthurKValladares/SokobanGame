@@ -92,14 +92,23 @@ void recoverActiveSlotMarker(const std::filesystem::path& marker)
 SaveSlotManager::SaveSlotManager(
     std::filesystem::path directory,
     std::chrono::milliseconds writeDelay)
-    : directory_(std::move(directory))
+    : SaveSlotManager(directory, directory, writeDelay)
+{
+}
+
+SaveSlotManager::SaveSlotManager(
+    std::filesystem::path settingsDirectory,
+    std::filesystem::path progressDirectory,
+    std::chrono::milliseconds writeDelay)
+    : directory_(std::move(settingsDirectory))
+    , progressDirectory_(std::move(progressDirectory))
     , writeDelay_(writeDelay)
     , activeSlot_(readActiveSlotMarker())
     , store_(std::make_unique<AsyncSaveStore>(
           directory_, writeDelay_, "settings", ProfileSections::SettingsOnly))
 {
     progressChannel_ = store_->addChannel(
-        directory_, slotFileStem(activeSlot_), ProfileSections::ProgressOnly);
+        progressDirectory_, slotFileStem(activeSlot_), ProfileSections::ProgressOnly);
 }
 
 PlayerProfile SaveSlotManager::loadActiveProfile()
@@ -173,7 +182,7 @@ SaveSlotManager::SlotSummary SaveSlotManager::inspectSlotSummary(
     int levelCount) const
 {
     const SaveStore::InspectionResult inspection =
-        SaveStore(directory_, slotFileStem(slot), ProfileSections::ProgressOnly)
+        SaveStore(progressDirectory_, slotFileStem(slot), ProfileSections::ProgressOnly)
             .inspect();
     if (inspection.profile) {
         SlotSummary summary = summarize(*inspection.profile, levelCount);
@@ -202,7 +211,7 @@ SaveSlotManager::SlotSummary SaveSlotManager::inspectSlotSummary(
     std::span<const LevelLocation> targets) const
 {
     const SaveStore::InspectionResult inspection =
-        SaveStore(directory_, slotFileStem(slot), ProfileSections::ProgressOnly)
+        SaveStore(progressDirectory_, slotFileStem(slot), ProfileSections::ProgressOnly)
             .inspect();
     if (inspection.profile) {
         SlotSummary summary = summarize(*inspection.profile, targets);
@@ -285,22 +294,20 @@ std::vector<SaveSlotManager::SlotSummary> SaveSlotManager::slotSummaries(
     return slots;
 }
 
-std::optional<PlayerProfile> SaveSlotManager::switchTo(
-    int slot,
-    const PlayerProfile& currentProfile)
+PlayerProfile SaveSlotManager::loadForCampaignSwitch(const PlayerProfile& currentProfile) const
 {
-    if (slot < 0 || slot >= slotCount || slot == activeSlot_) {
-        return std::nullopt;
-    }
+    return loadSlotForSwitch(activeSlot_, currentProfile);
+}
 
-    const int previousSlot = activeSlot_;
-    const std::string incomingStem = slotFileStem(slot);
-
+PlayerProfile SaveSlotManager::loadSlotForSwitch(
+    int slot,
+    const PlayerProfile& currentProfile) const
+{
     // Prepare the incoming profile before changing any live state. Loading
     // may recover a backup or migrate an old profile, but cannot repoint the
     // active asynchronous save channel.
     SaveStore incomingStore(
-        directory_, incomingStem, ProfileSections::ProgressOnly);
+        progressDirectory_, slotFileStem(slot), ProfileSections::ProgressOnly);
     const SaveStore::InspectionResult inspection = incomingStore.inspect();
     if (inspection.disposition ==
         SaveStore::InspectionDisposition::Corrupt) {
@@ -337,10 +344,21 @@ std::optional<PlayerProfile> SaveSlotManager::switchTo(
     }
     PlayerProfile profile = std::move(loaded.profile);
     profile.adoptSettingsFrom(currentProfile);
+    return profile;
+}
 
+std::optional<PlayerProfile> SaveSlotManager::switchTo(
+    int slot, const PlayerProfile& currentProfile)
+{
+    if (slot < 0 || slot >= slotCount || slot == activeSlot_) {
+        return std::nullopt;
+    }
+    const int previousSlot = activeSlot_;
+    const std::string incomingStem = slotFileStem(slot);
+    PlayerProfile profile = loadSlotForSwitch(slot, currentProfile);
     const AsyncSaveStore::PersistenceResult outgoingPersistence =
         store_->replaceChannel(
-            progressChannel_, directory_, incomingStem,
+            progressChannel_, progressDirectory_, incomingStem,
             ProfileSections::ProgressOnly);
     switch (outgoingPersistence.outcome) {
     case AsyncSaveStore::PersistenceOutcome::Persisted:
@@ -358,7 +376,7 @@ std::optional<PlayerProfile> SaveSlotManager::switchTo(
     } catch (...) {
         const AsyncSaveStore::PersistenceResult restoration =
             store_->replaceChannel(
-                progressChannel_, directory_, slotFileStem(previousSlot),
+                progressChannel_, progressDirectory_, slotFileStem(previousSlot),
                 ProfileSections::ProgressOnly);
         if (restoration.outcome !=
             AsyncSaveStore::PersistenceOutcome::Persisted) {
@@ -387,7 +405,7 @@ SaveSlotManager::DeleteResult SaveSlotManager::deleteSlot(int slot)
     if (slot == activeSlot_) {
         deletion = store_->deleteProfile(progressChannel_);
     } else {
-        SaveStore store(directory_, slotFileStem(slot));
+        SaveStore store(progressDirectory_, slotFileStem(slot));
         deletion = store.deleteProfile();
     }
     if (!deletion.succeeded) {
@@ -451,7 +469,7 @@ AsyncSaveStore::Diagnostics SaveSlotManager::settingsDiagnostics() const
 
 int SaveSlotManager::readActiveSlotMarker() const
 {
-    const std::filesystem::path marker = directory_ / activeSlotMarkerName;
+    const std::filesystem::path marker = progressDirectory_ / activeSlotMarkerName;
     recoverActiveSlotMarker(marker);
     return validMarkerSlot(marker).value_or(0);
 }
@@ -459,14 +477,14 @@ int SaveSlotManager::readActiveSlotMarker() const
 void SaveSlotManager::writeActiveSlotMarker(int slot) const
 {
     std::error_code error;
-    std::filesystem::create_directories(directory_, error);
+    std::filesystem::create_directories(progressDirectory_, error);
     if (error) {
         throw std::runtime_error(
-            "cannot create save directory " + directory_.string() + ": " +
+            "cannot create save directory " + progressDirectory_.string() + ": " +
             error.message());
     }
     atomicFile::write(
-        directory_ / activeSlotMarkerName,
+        progressDirectory_ / activeSlotMarkerName,
         std::to_string(slot + 1) + '\n');
 }
 

@@ -379,6 +379,16 @@ void requireSelectedModuleBodies(
     }
 }
 
+void requireAuthoredGroundSplats(RenderAssetRequirements& requirements,
+    const AssetManifest& manifest, std::span<const Level::GroundSplat> splats)
+{
+    const auto find = [&](std::string_view name) { return manifest.findTextureIdByName(name); };
+    for (const auto& splat : splats) {
+        requirements.requireGroundSplat(groundSplatTexturesForMaterials(find,
+            splat.base, splat.detail, find(splat.mask), splat.texture2, splat.texture3));
+    }
+}
+
 // Everything a level needs except the bodies its native ground and cliff
 // cells select, which requireSelectedModuleBodies adds for a given drawn
 // set. `includeCell`, when set, limits the board, its movable objects and its
@@ -432,12 +442,7 @@ RenderAssetRequirements levelAssetRequirements(
         location);
     requirements.requireGroundSplat(splat);
     requirements.requireTexture(manifest.findTextureIdByName(groundRockSideTextureName));
-    for (const Level::GroundSplat& authored : level.groundSplats()) {
-        requirements.requireGroundSplat(groundSplatTexturesForMaterials(
-            [&manifest](std::string_view name) { return manifest.findTextureIdByName(name); },
-            authored.base, authored.detail, manifest.findTextureIdByName(authored.mask),
-            authored.texture2, authored.texture3));
-    }
+    requireAuthoredGroundSplats(requirements, manifest, level.groundSplats());
 
     for (uint32_t z = 0; z < level.depth(); ++z) {
         for (uint32_t y = 0; y < level.height(); ++y) {
@@ -577,7 +582,7 @@ RenderAssetRequirements levelAssetRequirements(
     const OverworldMap& map,
     const AssetManifest& manifest,
     std::span<const OverworldScreenId> screens,
-    const AnimationCatalog* animations)
+    const AnimationCatalog* animations, bool useNumberedGroundMaps)
 {
     const CellFilter onScreens = [&map, screens](GridPosition3 cell) {
         const std::optional<OverworldScreenId> owner = map.screenAt(cell);
@@ -588,12 +593,14 @@ RenderAssetRequirements levelAssetRequirements(
     // Composed frames sample one map per visible screen rather than only the
     // shared one the level-wide set names.
     for (const OverworldScreenId screen : screens) {
-        requirements.requireGroundSplat(
-            groundSplatTexturesForOverworldScreen(
+        if (useNumberedGroundMaps) {
+            requirements.requireGroundSplat(groundSplatTexturesForOverworldScreen(
                 [&manifest](std::string_view name) {
                     return manifest.findTextureIdByName(name);
-                },
-                screen));
+                }, screen));
+        }
+        if (const auto* component = map.screen(screen))
+            requireAuthoredGroundSplats(requirements, manifest, component->definition.groundSplats);
     }
     return requirements;
 }
@@ -659,7 +666,7 @@ RenderAssetRequirements renderAssetRequirementsForOverworldNeighborhood(
     const OverworldMap& map,
     uint32_t activeScreen,
     const AssetManifest& manifest,
-    const AnimationCatalog* animations)
+    const AnimationCatalog* animations, bool useNumberedGroundMaps)
 {
     const std::vector<OverworldScreenId> visible =
         sortedNeighborhood(map, activeScreen);
@@ -667,7 +674,7 @@ RenderAssetRequirements renderAssetRequirementsForOverworldNeighborhood(
         return {};
     }
     RenderAssetRequirements requirements =
-        overworldContent(map, manifest, visible, animations);
+        overworldContent(map, manifest, visible, animations, useNumberedGroundMaps);
     requirements.merge(
         overworldBodies(overworldModules(map, manifest), visible, manifest));
     return requirements;
@@ -696,7 +703,7 @@ RenderAssetRequirements OverworldTransitionAssetPlanner::begin(
     const OverworldMap& map,
     uint32_t activeScreen,
     const AssetManifest& manifest,
-    const AnimationCatalog* animations)
+    const AnimationCatalog* animations, bool useNumberedGroundMaps)
 {
     State& state = *state_;
     state.queued.clear();
@@ -735,7 +742,7 @@ RenderAssetRequirements OverworldTransitionAssetPlanner::begin(
     }
     // step() takes from the back; resolve in the order they were found.
     std::ranges::reverse(state.queued);
-    requirements.merge(overworldContent(map, manifest, reachable, animations));
+    requirements.merge(overworldContent(map, manifest, reachable, animations, useNumberedGroundMaps));
     return requirements;
 }
 
@@ -778,11 +785,11 @@ RenderAssetRequirements renderAssetRequirementsForOverworldTransitions(
     const OverworldMap& map,
     uint32_t activeScreen,
     const AssetManifest& manifest,
-    const AnimationCatalog* animations)
+    const AnimationCatalog* animations, bool useNumberedGroundMaps)
 {
     OverworldTransitionAssetPlanner planner;
     RenderAssetRequirements requirements =
-        planner.begin(map, activeScreen, manifest, animations);
+        planner.begin(map, activeScreen, manifest, animations, useNumberedGroundMaps);
     while (planner.pending()) {
         requirements.merge(planner.step(map, manifest));
     }

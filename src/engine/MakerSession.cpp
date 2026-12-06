@@ -1893,6 +1893,7 @@ void MakerSession::recordOverworldChange(OverworldState before)
 
 OverworldDraftOverride MakerSession::overworldDraft() const
 {
+    if (!overworld_) return {};
     OverworldDraftOverride result { .layout = overworld_->layout };
     result.definitions.reserve(overworld_->components.size());
     for (const auto& component : overworld_->components) {

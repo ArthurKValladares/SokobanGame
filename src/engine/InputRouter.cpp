@@ -245,15 +245,15 @@ InputRouter::Frame InputRouter::routeFrame(
             .handleGemPressed = input.actionPressed(InputAction::HandleGem),
         };
     }
+    const bool gamepadActive = input.activeDevice() == ActiveInputDevice::Gamepad;
     if (context.titleOpen && !context.optionsOpen && !makerActive &&
-        !context.nativeTextEditing) {
+        (!context.nativeTextEditing || gamepadActive)) {
         frame.title = { up, down, left, right, confirm };
     }
     if (context.optionsOpen && !context.nativeTextEditing) {
         frame.options = { up, down, left, right, confirm };
     }
-    const bool makerDialogGamepad = context.makerDialogOpen &&
-        input.activeDevice() == ActiveInputDevice::Gamepad;
+    const bool makerDialogGamepad = context.makerDialogOpen && gamepadActive;
     const bool makerShortcuts = makerActive && !context.optionsOpen &&
         !context.makerDialogOpen && !context.nativeTextEditing &&
         !context.keyboardCaptured && !context.lecternOpen;

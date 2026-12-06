@@ -720,7 +720,8 @@ RenderFrameData initializeGameplayFrame(
     frame.cameraExtentTransitionProgress =
         input.cameraExtentTransitionProgress;
     frame.cameraOffset = input.cameraOffset;
-    frame.groundSplat = groundSplatTextures(input.manifest, input.levelLocation);
+    frame.groundSplat = groundSplatTextures(input.manifest,
+        input.useNumberedGroundMaps ? input.levelLocation : std::nullopt);
     frame.groundRockSideTexture = input.manifest.findTextureIdByName(groundRockSideTextureName);
     for (const RenderFrameBuilder::GameplayInput::GroundSplatRegion& source :
          input.groundSplatRegions) {
@@ -736,7 +737,7 @@ RenderFrameData initializeGameplayFrame(
                 [&input](std::string_view name) {
                     return input.manifest.findTextureIdByName(name);
                 },
-                source.screenId),
+                source.screenId, input.useNumberedGroundMaps),
         };
     }
     frame.waterAnimationTimeSeconds =

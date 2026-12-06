@@ -204,6 +204,25 @@ void testLayoutRoundTripIsCanonical()
     CHECK(loadOverworldLayout(project.root / "layout.json") == loaded);
 }
 
+void testOneTileScreenCanEnterItsStartingPuzzle()
+{
+    TEST("oneTileScreenCanEnterItsStartingPuzzle");
+    TestProject project("one_tile");
+    const LevelLocation puzzle { 0, 0 };
+    project.writeLayout({ .screenWidth = 1, .screenHeight = 1,
+        .screens = { { .id = 1, .file = "screen1.scr" } },
+        .authoredSelectorOrder = true });
+    project.writeScreen(1, {
+        .layers = { { "." }, { "C" } },
+        .selectors = { { .id = 1, .cell = { 0, 0, 1 }, .target = puzzle } },
+    });
+    const OverworldMap map = OverworldMap::load(project.root);
+    GameplaySession session;
+    session.reset(map.level());
+    const auto* flag = CampaignSession::selectorForInteraction(map.level(), session);
+    CHECK(flag && flag->target == puzzle);
+}
+
 void testCompositionAndGameplayCrossASeam()
 {
     TEST("compositionAndGameplayCrossASeam");
@@ -814,6 +833,7 @@ int main()
     testCameraAndLightingRemainSpecificToEachOverworldScreen();
     testLightingEditsPreserveOverworldFingerprint();
     testLayoutRoundTripIsCanonical();
+    testOneTileScreenCanEnterItsStartingPuzzle();
     testCompositionAndGameplayCrossASeam();
     testNegativeSlotsNormalizeWithoutChangingIdentity();
     testObjectLinkColorsStayLocalToTheirAuthoredScreen();

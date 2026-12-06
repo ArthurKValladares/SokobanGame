@@ -19,6 +19,7 @@ inline constexpr float cameraFitScale = 1.92f;
 // Model meshes may extend beyond their logical tile transform. Keep the depth
 // clip planes outside the authored level volume without changing its framing.
 inline constexpr float cameraDepthPaddingTiles = 1.0f;
+inline constexpr float freeCameraNearDistance = 0.05f;
 
 static_assert(cameraPitchDegrees > 0.0f && cameraPitchDegrees < 90.0f);
 static_assert(cameraPitchTransitionSeconds >= 0.0f);

@@ -4,6 +4,7 @@
 #include "engine/BeamConfig.hpp"
 #include "engine/Input.hpp"
 #include "engine/InputRouter.hpp"
+#include "engine/LevelCatalog.hpp"
 #include "engine/MakerController.hpp"
 #include "engine/PresentationSettings.hpp"
 #include "engine/ui/FontAtlas.hpp"
@@ -13,9 +14,11 @@
 #include <chrono>
 #include <cmath>
 #include <filesystem>
+#include <functional>
 #include <iostream>
 #include <limits>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -57,6 +60,8 @@ struct FakeHost final : MakerHost {
     static constexpr float cellSize = 24.0f;
 
     MakerController* maker = nullptr;
+    std::function<void(std::string_view)> removeFromLibrary;
+    std::function<CampaignInfo(std::string_view, std::string_view)> renameInLibrary;
     bool sceneReady = true;
     bool options = false;
     int backRequests = 0;
@@ -129,6 +134,16 @@ struct FakeHost final : MakerHost {
 
     bool optionsOpen() override { return options; }
     void requestBack() override { ++backRequests; }
+    void removeCampaign(std::string_view id) override
+    {
+        maker->leaveCampaignForRemoval(id);
+        removeFromLibrary(id);
+    }
+    void renameCampaign(std::string_view id, std::string_view name) override
+    {
+        const auto renamed = renameInLibrary(id, name);
+        maker->campaignRenamed(renamed.id, renamed.name);
+    }
     bool textInputFocused() override
     {
         return maker->editing() && maker->textFocused();
@@ -231,6 +246,36 @@ void testOpeningCreatesAnEditableSession(const FontAtlas& font)
     CHECK(!maker.session().overworld());
     CHECK(fixture.ui.drawData().sceneViewport.has_value());
     CHECK(!fixture.ui.drawData().commands.empty());
+}
+
+void testScreenBoundariesAreAnOverworldViewSetting(const FontAtlas& font)
+{
+    TEST("screenBoundariesAreAnOverworldViewSetting");
+    Fixture fixture(font);
+    const auto layout = MakerView::layout(viewportSize);
+    const Vec2 switchMode = layout.palette.position + Vec2 { layout.palette.size.x - 40, 22 };
+    const Vec2 boundaries { 215, viewportSize.y - 17 };
+    const auto visible = [&] {
+        return std::ranges::any_of(fixture.ui.drawData().commands, [](const auto& command) {
+            return command.kind == UiDrawKind::Line;
+        });
+    };
+
+    fixture.clickUi(switchMode);
+    CHECK(fixture.maker.session().overworld());
+    CHECK(!visible());
+    fixture.clickUi(boundaries);
+    CHECK(visible());
+    CHECK(!fixture.maker.session().hasUnsavedChanges());
+    CHECK(!fixture.maker.session().canUndo());
+    fixture.clickUi(switchMode);
+    CHECK(!fixture.maker.session().overworld());
+    CHECK(!visible());
+    fixture.clickUi(switchMode);
+    fixture.frame({});
+    CHECK(visible());
+    fixture.clickUi(boundaries);
+    CHECK(!visible());
 }
 
 void testPointerPaintsThePickedCell(const FontAtlas& font)
@@ -536,6 +581,209 @@ void testSaveLoadAndFailureSounds(const FontAtlas& font)
     fixture.frame({});
     CHECK(!maker.dialogOpen());
     CHECK((maker.takeSounds() == std::vector { UiSound::Confirm }));
+}
+
+void testCampaignAuthoringKeepsBothWorkspaces(const FontAtlas& font)
+{
+    TEST("campaignAuthoringKeepsBothWorkspaces");
+    Fixture fixture(font);
+    auto& maker = fixture.maker;
+    fixture.click({ 2, 2 });
+    CHECK(maker.session().hasUnsavedChanges());
+
+    const auto manager =
+        UiDialogLayout::centered(viewportSize, 1.0f, { 500, 589 }, 617);
+    const auto choose = [&](int row) {
+        fixture.clickUi(
+            manager.content.position + Vec2 { 110, 51.0f + 41.0f * row });
+    };
+    const auto submitText = [&](std::string_view text) {
+        auto* field = maker.activeTextEdit();
+        CHECK(field != nullptr);
+        if (!field) return;
+        field->setText(std::string(text));
+        SDL_Event submit {};
+        submit.type = SDL_EVENT_KEY_DOWN;
+        submit.key.key = SDLK_RETURN;
+        CHECK(maker.handleTextResult(submit, SdlTextInputResult::Submit)
+                  .value_or(false));
+        fixture.frame({});
+    };
+    constexpr Vec2 campaigns { 700, 31 };
+    fixture.clickUi(campaigns);
+    CHECK(maker.dialogOpen());
+    choose(0);
+    auto* campaignName = maker.activeTextEdit();
+    CHECK(campaignName);
+    if (!campaignName) return;
+    campaignName->setText("Moon Garden");
+    const auto tab = [&] {
+        SDL_Event key {};
+        key.type = SDL_EVENT_KEY_DOWN;
+        key.key.key = SDLK_TAB;
+        const auto result = maker.textFocused() ? SdlTextInputResult::Blur : SdlTextInputResult::Ignored;
+        CHECK(maker.handleTextResult(key, result).value_or(false));
+        fixture.frame({});
+    };
+    InputRouter::Frame enter;
+    enter.navigationKeys.activatePressed = true;
+    tab(); // Width minus
+    tab(); // Width plus
+    fixture.frame(enter);
+    tab(); // Height minus
+    fixture.frame(enter);
+    tab(); // Height plus
+    tab(); // Cancel
+    tab(); // Create
+    fixture.frame(enter);
+    CHECK(!maker.dialogOpen());
+    CHECK(maker.session().overworld());
+    if (!maker.session().overworld()) return;
+    CHECK(maker.session().draftName() == "Overworld");
+    CHECK(maker.session().overworldLayout().screenWidth == 6);
+    CHECK(maker.session().overworldLayout().screenHeight == 2);
+
+    CampaignLibrary library(fixture.directory.root, {});
+    const auto created = library.list().back();
+    fixture.host.renameInLibrary = [&](std::string_view id, std::string_view name) {
+        CHECK(id == created.id);
+        return library.rename(id, name);
+    };
+    const auto layout = MakerView::layout(viewportSize);
+    const Vec2 switchMode =
+        layout.palette.position + Vec2 { layout.palette.size.x - 40, 22 };
+    fixture.clickUi(switchMode);
+    CHECK(!maker.session().overworld());
+    CHECK(maker.session().newDraft(3, 3));
+    maker.session().selectTile(TileType::Knight);
+    CHECK(maker.session().beginStroke({ 0, 0 }));
+    maker.session().endStroke();
+    maker.session().selectTile(TileType::End);
+    CHECK(maker.session().beginStroke({ 2, 2 }));
+    maker.session().endStroke();
+
+    const auto puzzleRevision = maker.session().editRevision();
+    fixture.clickUi(campaigns);
+    choose(6); // Rename the campaign while the puzzle has unsaved edits.
+    auto* name = maker.activeTextEdit();
+    CHECK(name && name->text() == "Moon Garden");
+    if (!name) return;
+    name->setText("Canceled name");
+    CHECK(maker.handleBack());
+    fixture.frame({});
+    CHECK(library.get(created.id).name == "Moon Garden");
+    choose(6);
+    submitText("Official Campaign");
+    CHECK(library.get(created.id).name == "Moon Garden");
+    name = maker.activeTextEdit();
+    CHECK(name && name->text() == "Official Campaign");
+    submitText("Moon Orchid");
+    CHECK(library.get(created.id).name == "Moon Orchid");
+    choose(6);
+    name = maker.activeTextEdit();
+    CHECK(name && name->text() == "Moon Orchid");
+    CHECK(maker.handleBack());
+    fixture.frame({});
+    CHECK(maker.handleBack());
+    fixture.frame({});
+    CHECK(!maker.dialogOpen());
+    CHECK(maker.session().editRevision() == puzzleRevision);
+    CHECK(maker.session().hasUnsavedChanges());
+    CHECK(maker.session().draftName().empty());
+    fixture.clickUi(switchMode);
+    CHECK(maker.session().overworld());
+
+    fixture.clickUi(campaigns);
+    choose(3); // Save for play includes the inactive, unnamed puzzle.
+    submitText("Second Room");
+    const auto campaignsOnDisk = library.list();
+    CHECK(campaignsOnDisk.size() == 2);
+    const auto saved =
+        std::ranges::find(campaignsOnDisk, "Moon Orchid", &CampaignInfo::name);
+    if (saved == campaignsOnDisk.end()) return;
+    CHECK(loadPuzzleCatalog(saved->levelsRoot).levels.size() == 2);
+    const auto playableRoot = saved->levelsRoot;
+    choose(4); // Online submission only displays its availability.
+    CHECK(library.get(saved->id).levelsRoot == playableRoot);
+    CHECK(maker.dialogOpen());
+    choose(5); // Standalone working edits are offered for recovery.
+    CHECK(maker.dialogOpen());
+    InputRouter::Frame accept;
+    accept.maker.activate = true;
+    fixture.frame(accept);
+    CHECK(!maker.dialogOpen());
+    CHECK(!maker.session().overworld());
+    CHECK(maker.session().hasUnsavedChanges());
+    CHECK(tileAt(maker.session(), { 2, 2, 1 }) == TileType::Wall);
+
+    fixture.clickUi(campaigns);
+    choose(2);
+    submitText("Moon Orchid");
+    CHECK(!maker.dialogOpen());
+    CHECK(maker.session().overworld());
+    if (!maker.session().overworld()) return;
+    CHECK(maker.session().draftName() == "Overworld");
+
+    int removalAttempts = 0;
+    fixture.host.removeFromLibrary = [&](std::string_view id) {
+        CHECK(id == saved->id);
+        if (++removalAttempts == 1) throw std::runtime_error("Campaign files are busy.");
+        library.remove(id);
+    };
+    fixture.clickUi(campaigns);
+    choose(7);
+    fixture.frame(accept); // Confirm defaults to Cancel.
+    CHECK(removalAttempts == 0);
+    CHECK(library.get(saved->id).levelsRoot == playableRoot);
+
+    choose(7);
+    InputRouter::Frame confirm;
+    confirm.navigationKeys.right.pressed = true;
+    confirm.navigationKeys.activatePressed = true;
+    fixture.frame(confirm);
+    CHECK(removalAttempts == 1);
+    CHECK(maker.dialogOpen());
+    CHECK(!maker.session().overworld());
+    CHECK(library.get(saved->id).levelsRoot == playableRoot);
+    fixture.frame(confirm); // Retry the same ID after detaching its workspace.
+    CHECK(removalAttempts == 2);
+    CHECK(library.list().size() == 1);
+    CHECK(library.list().front().id == CampaignLibrary::defaultId);
+    CHECK(maker.dialogOpen());
+    fixture.frame(accept); // The standalone recovery journal is still available.
+    CHECK(!maker.dialogOpen());
+    CHECK(tileAt(maker.session(), { 2, 2, 1 }) == TileType::Wall);
+    CHECK(!fs::exists(fixture.directory.root / "campaign-workspaces" / saved->id));
+
+    // Browser deletion can detach a closed Maker with no campaign dialog.
+    fixture.clickUi(campaigns);
+    choose(0);
+    submitText("Harbor");
+    CHECK(maker.session().overworld());
+    CHECK(maker.session().overworldLayout().screenWidth == CampaignLibrary::defaultScreenWidth);
+    CHECK(maker.session().overworldLayout().screenHeight == CampaignLibrary::defaultScreenHeight);
+    const auto harbor = library.list().back();
+    CHECK(harbor.name == "Harbor");
+    maker.close();
+    const auto renamed = library.rename(harbor.id, "New Harbor");
+    maker.campaignRenamed(renamed.id, renamed.name);
+    maker.open();
+    fixture.frame({});
+    fixture.clickUi(campaigns);
+    choose(6);
+    name = maker.activeTextEdit();
+    CHECK(name && name->text() == "New Harbor");
+    maker.close();
+    maker.leaveCampaignForRemoval(harbor.id);
+    CHECK(!maker.dialogOpen());
+    library.remove(harbor.id);
+    maker.open();
+    CHECK(maker.dialogOpen());
+    fixture.frame(accept);
+    CHECK(!maker.session().overworld());
+    CHECK(tileAt(maker.session(), { 2, 2, 1 }) == TileType::Wall);
+    maker.shutdown();
+    CHECK(!fs::exists(fixture.directory.root / "campaign-workspaces" / harbor.id));
 }
 
 void testPlaytestPanelAndBackSounds(const FontAtlas& font)
@@ -1072,6 +1320,7 @@ int main()
     const auto font = sokoban::FontAtlas::loadDefault(
         std::filesystem::path(SOKOBAN_TEST_ASSET_DIR));
     testOpeningCreatesAnEditableSession(font);
+    testScreenBoundariesAreAnOverworldViewSetting(font);
     testPointerPaintsThePickedCell(font);
     testScreenLightingFromProperties(font);
     testNamedMoodEditor(font);
@@ -1079,6 +1328,7 @@ int main()
     testEditsReachTheRecoveryJournal(font);
     testEditSoundsCommitOncePerStroke(font);
     testSaveLoadAndFailureSounds(font);
+    testCampaignAuthoringKeepsBothWorkspaces(font);
     testPlaytestPanelAndBackSounds(font);
     testBackUnwindsOneLevelAtATime(font);
     testBoardCursorMovesAndUsesTheTool(font);

@@ -3,7 +3,10 @@
 #include "engine/Math.hpp"
 #include "engine/SaveSlotState.hpp"
 #include "engine/ui/MenuKit.hpp"
+#include "engine/ui/SdlTextInput.hpp"
 #include "engine/ui/UiSound.hpp"
+#include "engine/ui/UiTextEdit.hpp"
+#include "engine/ui/UiTextField.hpp"
 
 #include <cstdint>
 #include <optional>
@@ -21,6 +24,12 @@ struct SaveSlotInfo {
     bool completed = false; // every distinct selector target is complete
     int currentLevel = 0; // retained for legacy callers
     int completedLevels = 0; // completed selector targets
+};
+
+struct TitleCampaignInfo {
+    std::string id;
+    std::string name;
+    bool canRemove = true;
 };
 
 struct TitleScreenInput {
@@ -50,6 +59,16 @@ struct SwitchSlot {
 struct DeleteSlot {
     int slot = 0;
 };
+struct SelectCampaign {
+    std::string id;
+};
+struct RemoveCampaign {
+    std::string id;
+};
+struct RenameCampaign {
+    std::string id;
+    std::string name;
+};
 struct OpenMaker { };
 struct OpenOptions { };
 struct Quit { };
@@ -62,6 +81,9 @@ using TitleAction = std::variant<
     title::NewGameOnSlot,
     title::SwitchSlot,
     title::DeleteSlot,
+    title::SelectCampaign,
+    title::RemoveCampaign,
+    title::RenameCampaign,
     title::OpenMaker,
     title::OpenOptions,
     title::Quit>;
@@ -78,11 +100,28 @@ public:
         Main,
         SaveSlots,
         SlotDeleteConfirmation,
+        Campaigns,
+        CampaignRemovalConfirmation,
+        CampaignRename,
     };
 
     void open();
     // Slot summaries shown on the Save Slots page; activeSlot is 0-based.
     void setSaveSlots(std::vector<SaveSlotInfo> slots, int activeSlot);
+    void setCampaigns(
+        std::vector<TitleCampaignInfo> campaigns,
+        std::string activeId);
+    void setCampaignError(std::string message);
+    void campaignRenamed();
+    [[nodiscard]] bool textFocused() const { return renameFocused_; }
+    [[nodiscard]] UiTextEdit* activeTextEdit()
+    {
+        return renameFocused_ ? &renameEdit_ : nullptr;
+    }
+    [[nodiscard]] UiRect textInputArea() const { return renameCaret_; }
+    bool handleTextPress(UiContext& ui, Vec2 position, bool extend);
+    void handleTextResult(const SDL_Event& event, SdlTextInputResult result);
+    void blurTextField();
     // A recoverable persistence failure shown while the player remains on
     // the Save Slots page. An empty message clears the notice.
     void setSaveSlotError(std::string message);
@@ -121,6 +160,18 @@ private:
         UiContext& ui,
         UiRect panel,
         const TitleScreenInput& input);
+    [[nodiscard]] std::optional<TitleAction> drawCampaigns(
+        UiContext& ui,
+        UiRect panel,
+        const TitleScreenInput& input);
+    [[nodiscard]] std::optional<TitleAction> drawCampaignRemovalConfirmation(
+        UiContext& ui,
+        UiRect panel,
+        const TitleScreenInput& input);
+    [[nodiscard]] std::optional<TitleAction> drawCampaignRename(
+        UiContext& ui,
+        UiRect panel,
+        const TitleScreenInput& input);
     [[nodiscard]] std::optional<TitleAction> drawSlotDeleteConfirmation(
         UiContext& ui,
         UiRect panel,
@@ -135,10 +186,23 @@ private:
     int pendingDeleteSlot_ = -1;
     Page page_ = Page::Main;
     int selectedRow_ = 0;
-    UiControlId mainFocus_ = 0;
+    UiControlId focus_ = 0;
     std::vector<SaveSlotInfo> saveSlots_;
     int activeSlot_ = 0;
     std::string saveSlotError_;
+    std::vector<TitleCampaignInfo> campaigns_;
+    std::optional<std::size_t> activeCampaign_;
+    std::size_t campaignPage_ = 0;
+    std::string pendingCampaignId_;
+    std::string campaignError_;
+    UiTextEdit renameEdit_;
+    UiTextField renameField_;
+    UiRect renameBounds_ {};
+    UiRect renameCaret_ {};
+    float renameTextSize_ = 20.0f;
+    bool renameFocused_ = false;
+    bool renamePressHandled_ = false;
+    bool renameSubmit_ = false;
     UiSoundQueue sounds_;
 };
 

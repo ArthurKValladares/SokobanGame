@@ -148,11 +148,14 @@ OrderedJson layoutToJson(OverworldLayout layout)
             { "slot", { screen.slot.x, screen.slot.y } },
         });
     }
-    return {
+    OrderedJson result {
         { "format", layout.format },
         { "screenSize", { layout.screenWidth, layout.screenHeight } },
         { "screens", std::move(screens) },
     };
+    // Keep legacy layouts byte-identical for existing save fingerprints.
+    if (layout.authoredSelectorOrder) result["authoredSelectorOrder"] = true;
+    return result;
 }
 
 void validateBasicLayout(const OverworldLayout& layout)
@@ -367,11 +370,16 @@ uint64_t fnvAppend(uint64_t hash, std::string_view text)
 
 // Use the original on-disk representation for checkpoint and discovery keys.
 // In a single-layer screen the lighting record can also introduce @layer 0.
-std::vector<std::string> topologyLines(const Level::Definition& definition)
+std::vector<std::string> topologyLines(const Level::Definition& definition, bool authoredOrder)
 {
-    if (!definition.lighting) return Level::serializeDefinition(definition);
+    if (!definition.lighting && !authoredOrder) return Level::serializeDefinition(definition);
     auto topology = definition;
     topology.lighting.reset();
+    // Gates use current campaign progress. Changing a gate does not change
+    // the board or invalidate the player's saved position on it.
+    if (authoredOrder) {
+        for (auto& flag : topology.selectors) flag.prerequisites.clear();
+    }
     return Level::serializeDefinition(topology);
 }
 
@@ -380,11 +388,13 @@ uint64_t mapFingerprint(
     const std::vector<OverworldScreenRuntime>& screens)
 {
     uint64_t hash = 14695981039346656037ULL;
-    hash = fnvAppend(hash, layoutToJson(layout).dump());
+    auto topologyLayout = layoutToJson(layout);
+    topologyLayout.erase("authoredSelectorOrder");
+    hash = fnvAppend(hash, topologyLayout.dump());
     for (const OverworldScreenRuntime& screen : screens) {
         hash = fnvAppend(hash, "\nscreen:");
         hash = fnvAppend(hash, std::to_string(screen.id));
-        for (const std::string& line : topologyLines(screen.definition)) {
+        for (const std::string& line : topologyLines(screen.definition, layout.authoredSelectorOrder)) {
             hash = fnvAppend(hash, "\n");
             hash = fnvAppend(hash, line);
         }
@@ -433,10 +443,11 @@ OverworldLayout loadOverworldLayout(const std::filesystem::path& path)
         const Json root = Json::parse(file);
         rejectUnknownProperties(
             root,
-            { "format", "screenSize", "screens" },
+            { "format", "screenSize", "screens", "authoredSelectorOrder" },
             source);
 
         OverworldLayout layout;
+        layout.authoredSelectorOrder = root.value("authoredSelectorOrder", false);
         layout.format = integer(
             required(root, "format", source), source + ".format");
         const Json& screenSize = required(root, "screenSize", source);
@@ -955,7 +966,7 @@ void OverworldMap::validatePuzzleSelectors(
         }
         const std::size_t level =
             static_cast<std::size_t>(selector.target->level);
-        if (ownerByLevel[level] &&
+        if (!layout_.authoredSelectorOrder && ownerByLevel[level] &&
             *ownerByLevel[level] != selector.screen) {
             throw std::runtime_error(
                 "puzzle level " + std::to_string(selector.target->level) +

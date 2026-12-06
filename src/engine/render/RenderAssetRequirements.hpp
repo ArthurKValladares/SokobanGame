@@ -70,7 +70,8 @@ private:
     const OverworldMap& map,
     uint32_t activeScreen,
     const AssetManifest& manifest,
-    const AnimationCatalog* animations = nullptr);
+    const AnimationCatalog* animations = nullptr,
+    bool useNumberedGroundMaps = true);
 // What one seam crossing from `activeScreen` can bring into view: for every
 // screen sharing an edge with it, what is drawn while the view slides there
 // and once that screen is the active one. Each of those draws a different
@@ -94,7 +95,8 @@ public:
         const OverworldMap& map,
         uint32_t activeScreen,
         const AssetManifest& manifest,
-        const AnimationCatalog* animations = nullptr);
+        const AnimationCatalog* animations = nullptr,
+        bool useNumberedGroundMaps = true);
     [[nodiscard]] bool pending() const;
     // Resolves one more drawn set. A map other than the one begin() saw
     // abandons the plan and yields nothing.
@@ -115,7 +117,8 @@ private:
     const OverworldMap& map,
     uint32_t activeScreen,
     const AssetManifest& manifest,
-    const AnimationCatalog* animations = nullptr);
+    const AnimationCatalog* animations = nullptr,
+    bool useNumberedGroundMaps = true);
 // For editors, where the level-wide set is not enough: painting one cell can
 // change the body its neighbours select, and a body that is not loaded yet
 // leaves its cell empty until it is. The first reports which native ground

@@ -22,6 +22,7 @@
 #include "engine/render/VulkanRenderer.hpp"
 #include "engine/render/WaterGeometry.hpp"
 #include "engine/ui/FontAtlas.hpp"
+#include "engine/ui/MakerScreenBoundaries.hpp"
 #include "engine/ui/MakerView.hpp"
 #include "engine/ui/SelectorPrompt.hpp"
 #include "engine/ui/Ui.hpp"
@@ -454,7 +455,7 @@ void verifyMakerVariationMenus(SDL_Window* window, const std::filesystem::path& 
 }
 
 void verifyMakerOverworldProjection(VulkanRenderer& renderer,
-    const AssetManifest& manifest, UiRect viewport)
+    const AssetManifest& manifest, UiRect viewport, FontAtlas& font)
 {
     MakerSession maker;
     verify(maker.newOverworldDraft(9, 7), "Could not create the overworld fixture");
@@ -496,13 +497,38 @@ void verifyMakerOverworldProjection(VulkanRenderer& renderer,
     const std::array neighbors { RenderFrameBuilder::EditorInput::OverworldNeighbor {
         .screen = adjacent->id, .origin = { 9, 0 }, .width = 9, .height = 7, .definition = definition,
     } };
-    const auto shown = RenderFrameBuilder::buildEditor({
+    auto shown = RenderFrameBuilder::buildEditor({
         .manifest = manifest, .editor = maker.editor(), .settings = settings,
         .allowBoardExpansion = false, .overworldScreen = maker.currentScreenId(), .overworldNeighbors = neighbors,
     });
     verify(std::ranges::any_of(shown.tiles, [&](const RenderFrameData::Tile& tile) {
         return tile.cell == newCell && !tile.pickOnly && !tile.isEditorPreview;
     }), "The new screen's tile was not included in its neighboring editor frame");
+
+    shown.cameraExtent = RenderFrameData::CameraExtent { 0, 0, 0, 18, 7, 2 };
+    const auto twoScreens = renderer.prepareFrame(std::move(shown));
+    const auto project = [&](Vec3 point) { return renderer.projectToPixels(twoScreens, point, viewport); };
+    const auto extent = renderer.renderExtent();
+    const Vec2 size { static_cast<float>(extent.width), static_cast<float>(extent.height) };
+    UiContext ui(font);
+    ui.beginFrame(size, UiPointerInput {});
+    ui.rect({ {}, size }, { 0, 0, 0, 1 });
+    drawMakerScreenBoundaries(ui, viewport, maker, 1.0f, project);
+    ui.endFrame();
+    renderer.beginDebugUiFrame();
+    renderer.drawFrame(twoScreens, ui.drawData(), true);
+    const auto image = renderer.captureRenderedFrame();
+    const auto greenAt = [&](Vec3 point) {
+        const auto pixel = project(point);
+        verify(pixel && pixel->x >= 0 && pixel->y >= 0 &&
+            pixel->x < image.width && pixel->y < image.height, "Projected boundary sample is outside the capture");
+        const auto index = static_cast<std::size_t>(pixel->y) * image.width + static_cast<std::size_t>(pixel->x);
+        return std::to_integer<int>(image.rgba.at(4 * index + 1));
+    };
+    for (const float y : { 1.5f, 3.5f, 5.5f }) {
+        verify(greenAt({ 9.0f, y, 1.0f }) > 100, "The shared screen boundary is missing in the GPU capture");
+        verify(greenAt({ 8.0f, y, 1.0f }) < 10, "The boundary covers a grid line inside the screen");
+    }
     const auto playtest = maker.buildOverworldPlaytestMap();
     verify(playtest && playtest->screens().size() == 2 &&
             playtest->level().tileAt(newCell.x, newCell.y, newCell.z) == TileType::Wall,
@@ -776,7 +802,7 @@ void verifyMakerWiringProjection(SDL_Window* window, const std::filesystem::path
     verify(!editor.dirty() && editor.documentDefinition() == committed &&
             afterPreview.undoRecords == history.undoRecords && afterPreview.redoRecords == history.redoRecords,
         "Live preview changed the Maker document or its edit history");
-    verifyMakerOverworldProjection(renderer, manifest, nativeViewport);
+    verifyMakerOverworldProjection(renderer, manifest, nativeViewport, font);
     verifyMakerOverworldNeighborPicking(renderer, manifest, nativeViewport);
     verifyMakerViewportNavigation(renderer, manifest, nativeViewport);
     verify(vulkanDebug::validationErrorCount() == 0,

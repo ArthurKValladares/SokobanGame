@@ -366,6 +366,29 @@ void UiContext::rect(UiRect rectValue, Vec4 color, float cornerRadius)
     });
 }
 
+void UiContext::line(Vec2 from, Vec2 to, Vec4 color, float thickness)
+{
+    const Vec2 delta = to - from;
+    const float distance = std::hypot(delta.x, delta.y);
+    if (!std::isfinite(distance) || distance <= 0.0f ||
+        !std::isfinite(thickness) || thickness <= 0.0f || color.w <= 0.0f)
+        return;
+
+    const Vec2 direction = delta / distance;
+    const Vec2 normal = Vec2 { -direction.y, direction.x } * (0.5f * thickness);
+    const Vec2 extent { std::abs(normal.x), std::abs(normal.y) };
+    const Vec2 low = Vec2 { std::min(from.x, to.x), std::min(from.y, to.y) } - extent;
+    const Vec2 high = Vec2 { std::max(from.x, to.x), std::max(from.y, to.y) } + extent;
+    const UiRect bounds { low, high - low };
+    if (!std::isfinite(bounds.size.x) || !std::isfinite(bounds.size.y)) return;
+    pushCommand({
+        .kind = UiDrawKind::Line,
+        .rect = bounds,
+        .color = color,
+        .lineCorners = { from - normal, to - normal, to + normal, from + normal },
+    });
+}
+
 void UiContext::colorGradient(UiRect rectValue, std::array<Vec3, 4> corners)
 {
     if (rectValue.size.x <= 0.0f || rectValue.size.y <= 0.0f) return;

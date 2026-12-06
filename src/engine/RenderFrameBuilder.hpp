@@ -91,6 +91,9 @@ public:
         // shared map, which is also what draft playback outside a campaign
         // gets.
         std::optional<LevelLocation> levelLocation;
+        // Numbered fallback masks belong to the original level package.
+        // Independent campaigns can reuse its numeric screen addresses.
+        bool useNumberedGroundMaps = true;
         std::function<ScreenSelectorViewState(LevelLocation)> selectorState;
         std::function<std::optional<ScreenSelectorViewState>(const Level::ScreenSelector&)> selectorInstanceState;
         // Live callers cache the owning rules result across presentation frames.
@@ -149,6 +152,7 @@ public:
         // than the shared fallback; unset for scratch documents.
         std::optional<LevelLocation> levelLocation;
         std::optional<OverworldScreenId> overworldScreen;
+        bool useNumberedGroundMaps = true;
         // Optional read-only context around the actively edited overworld
         // screen. Origins are relative to the active screen's local origin.
         std::span<const OverworldNeighbor> overworldNeighbors;

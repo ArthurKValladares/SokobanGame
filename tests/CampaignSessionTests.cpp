@@ -1,6 +1,12 @@
 #include "TestHarness.hpp"
+#include "ScopedTestDirectory.hpp"
 
+#include "engine/CampaignLibrary.hpp"
+#include "engine/CampaignContent.hpp"
 #include "engine/CampaignSession.hpp"
+#include "engine/LevelCatalog.hpp"
+#include "engine/MakerDraftStore.hpp"
+#include "engine/SaveSlotManager.hpp"
 
 #include <array>
 #include <iostream>
@@ -33,6 +39,7 @@ void testCatalogAndProfileRestore()
     CHECK(campaign.screenCount(0) == 2);
     CHECK(campaign.overworldTargets().size() == 3);
     CHECK(campaign.restoreProfileLocation(profile));
+    CHECK(profile.progressEmpty());
     CHECK(campaign.inOverworld());
     CHECK(!campaign.startPuzzle(profile, { 2, 0 }));
     CHECK(campaign.startPuzzle(profile, { 0, 1 }));
@@ -110,6 +117,34 @@ void testSelectorInteractionRequiresAllLivingPlayersTogether()
     state.players[1].dead = false;
     state.players[1].cell = { 2, 0, 1 };
     CHECK(CampaignSession::selectorForInteraction(level, state) == nullptr);
+}
+
+void testAuthoredOrderAppliesToIndividualFlags()
+{
+    TEST("authoredOrderAppliesToIndividualFlags");
+    CampaignSession campaign = configuredCampaign();
+    const LevelLocation first { 0, 0 };
+    const LevelLocation second { 0, 1 };
+    const LevelLocation other { 1, 0 };
+    const std::array flags {
+        OverworldSelectorRuntime { .runtimeId = 1, .target = first, .prerequisites = { 2, 3 } },
+        OverworldSelectorRuntime { .runtimeId = 2, .target = second },
+        OverworldSelectorRuntime { .runtimeId = 3, .target = other },
+        OverworldSelectorRuntime { .runtimeId = 4, .target = first },
+    };
+    campaign.setAuthoredSelectorOrder(flags);
+    PlayerProfile profile;
+    CHECK(campaign.selectorViewState(profile, second, 2).status == ScreenSelectorStatus::Playable);
+    CHECK(campaign.selectorViewState(profile, first, 1).status == ScreenSelectorStatus::Unavailable);
+    CHECK(campaign.selectorViewState(profile, first, 4).status == ScreenSelectorStatus::Playable);
+    CHECK(!campaign.enterSelector(profile, first, {}, 1));
+    profile.recordScreenCompletion(second, 1, 1.0);
+    CHECK(campaign.selectorViewState(profile, first, 1).status == ScreenSelectorStatus::Unavailable);
+    profile.recordScreenCompletion(other, 1, 1.0);
+    CHECK(campaign.selectorViewState(profile, first, 1).status == ScreenSelectorStatus::Playable);
+    profile.recordScreenCompletion(first, 1, 1.0);
+    CHECK(campaign.selectorViewState(profile, first, 4).status == ScreenSelectorStatus::Solved);
+    CHECK(campaign.allTargetsCompleted(profile));
 }
 
 void testSelectorWorksDuringAnUnrelatedPatrol()
@@ -489,12 +524,91 @@ void testPuzzleOnlyTimingAndDeferredCheckpoint()
     CHECK(!campaign.updateDeferredCheckpoint(1.0f, false, true));
 }
 
+void testPlayPublishedCampaignAndReloadProgress()
+{
+    TEST("playPublishedCampaignAndReloadProgress");
+    const ScopedTestDirectory temporary("sokoban-campaign-play");
+    const auto& saves = temporary.path();
+    const CampaignLibrary library(saves, saves / "bundled");
+    const auto first = library.create("Garden");
+    const auto other = library.create("Island");
+    MakerDraftStore drafts(library.openWorkspace(first) / "maker-drafts");
+    const auto puzzleId = drafts.listLevels().at(0).id;
+    auto definition = drafts.loadById(puzzleId);
+    definition.layers.at(1).at(1) = " C  E";
+    (void)drafts.saveById(puzzleId, definition);
+    const auto revision = library.publish(first);
+    const auto installed = library.get(first.id);
+    CHECK(installed.levelsRoot != first.levelsRoot);
+    CHECK(installed.levelsRoot == revision.levelsRoot);
+    auto content = loadCampaignContent(installed.levelsRoot);
+    const auto& catalog = content.puzzles;
+    const auto& world = content.overworld.value().level();
+    auto& campaign = content.session;
+    PlayerProfile profile;
+    campaign.startNewGame(profile);
+    GameplaySession gameplay;
+    gameplay.reset(world);
+    campaign.finishWorldLoad(profile);
+    const auto stepRight = [&](const Level& level) {
+        gameplay.queueMove(MoveDirection::Right);
+        CHECK(gameplay.tryStartNextAction(level, {}));
+        gameplay.advanceActiveAction(gameplay.stepDurationSeconds());
+        gameplay.completeActiveAction();
+    };
+    CHECK(CampaignSession::selectorForInteraction(world, gameplay) == nullptr);
+    stepRight(world);
+    const auto* flag = CampaignSession::selectorForInteraction(world, gameplay);
+    CHECK(flag && flag->target);
+    if (!flag || !flag->target) return;
+    const auto target = *flag->target;
+    CHECK(campaign.enterSelector(profile, target, gameplay.snapshot(), flag->id));
+    const auto* path = catalog.findScreen(campaign.location());
+    CHECK(path != nullptr);
+    if (!path) return;
+    const auto puzzle = Level::loadFromFile(*path);
+    gameplay.reset(puzzle);
+    campaign.finishWorldLoad(profile);
+    CHECK(!rules::isAtUnlockedEnd(puzzle, gameplay.state()));
+    stepRight(puzzle);
+    stepRight(puzzle);
+    CHECK(!rules::isAtUnlockedEnd(puzzle, gameplay.state()));
+    stepRight(puzzle);
+    CHECK(rules::isAtUnlockedEnd(puzzle, gameplay.state()));
+    const auto result = campaign.completePuzzle(profile, gameplay.playerMoveCount(), &world);
+    CHECK(result.gameCompleted && !result.nextPuzzle && result.moves == 3);
+    CHECK(campaign.inOverworld());
+    const auto restore = campaign.prepareWorldLoad(profile);
+    CHECK(restore.checkpointMatched && restore.snapshot);
+    if (!restore.snapshot) return;
+    CHECK(gameplay.restore(world, *restore.snapshot, true));
+    CHECK(CampaignSession::selectorForInteraction(world, gameplay) == flag);
+    campaign.finishWorldLoad(profile);
+    campaign.writeCheckpoint(profile, gameplay.snapshot());
+    {
+        SaveSlotManager slots(saves, campaignProgressDirectory(saves, installed));
+        slots.saveProgress(profile, true);
+        CHECK(slots.flush().allPersisted());
+    }
+
+    SaveSlotManager otherSlots(saves, campaignProgressDirectory(saves, other));
+    CHECK(otherSlots.loadActiveProfile().progressEmpty());
+    SaveSlotManager reopened(saves, campaignProgressDirectory(saves, library.get(first.id)));
+    auto saved = reopened.loadActiveProfile();
+    auto resumed = loadCampaignContent(installed.levelsRoot).session;
+    CHECK(resumed.restoreProfileLocation(saved));
+    CHECK(resumed.inOverworld() && resumed.allTargetsCompleted(saved));
+    CHECK(resumed.selectorViewState(saved, target, flag->id).status == ScreenSelectorStatus::Solved);
+    CHECK(resumed.prepareWorldLoad(saved).snapshot == gameplay.snapshot());
+}
+
 } // namespace
 
 int main()
 {
     try {
     testCatalogAndProfileRestore();
+    testAuthoredOrderAppliesToIndividualFlags();
     testIncompleteOverworldTargetsRemainRepairable();
     testSelectorInteractionRequiresAllLivingPlayersTogether();
     testSelectorWorksDuringAnUnrelatedPatrol();
@@ -506,6 +620,7 @@ int main()
     testChainedReturnStopsBeforeBlockedSelector();
     testOverworldReturnMovesSharedParty();
     testPuzzleOnlyTimingAndDeferredCheckpoint();
+    testPlayPublishedCampaignAndReloadProgress();
     } catch (const std::exception& error) {
         std::cerr << "UNCAUGHT: " << error.what() << '\n';
         return 1;

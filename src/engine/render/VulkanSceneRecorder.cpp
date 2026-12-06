@@ -90,10 +90,9 @@ static_assert(static_cast<uint32_t>(DrawMaterialMode::GltfMaterial)
     case UiDrawKind::ColorGradient:
         return DrawMaterialMode::UiColorGradient;
     case UiDrawKind::Solid:
+    case UiDrawKind::Line:
         break;
     }
-    // Solid never reaches here: it returns through drawFace above, which uses
-    // no texture at all.
     return DrawMaterialMode::Untextured;
 }
 
@@ -5214,13 +5213,20 @@ private:
                 (command.rect.position.y +
                  command.rect.size.y) /
                 viewportSize.y;
-        const std::array vertices {
-            Vec3 { left, top, 0.0f },
-            Vec3 { right, top, 0.0f },
-            Vec3 { right, bottom, 0.0f },
-            Vec3 { left, bottom, 0.0f },
-        };
-        if (command.kind == UiDrawKind::Solid && command.cornerRadius <= 0.0f) {
+        if (command.kind == UiDrawKind::Line ||
+            (command.kind == UiDrawKind::Solid && command.cornerRadius <= 0.0f)) {
+            std::array vertices {
+                Vec3 { left, top, 0.0f },
+                Vec3 { right, top, 0.0f },
+                Vec3 { right, bottom, 0.0f },
+                Vec3 { left, bottom, 0.0f },
+            };
+            if (command.kind == UiDrawKind::Line) {
+                std::ranges::transform(command.lineCorners, vertices.begin(), [viewportSize](Vec2 point) {
+                    return Vec3 { 2.0f * (point.x / viewportSize.x) - 1.0f,
+                        1.0f - 2.0f * (point.y / viewportSize.y), 0.0f };
+                });
+            }
             return drawFace(
                 vertices,
                 command.color,

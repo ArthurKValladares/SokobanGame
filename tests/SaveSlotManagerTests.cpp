@@ -62,6 +62,34 @@ void testFreshInstallWritesNothing()
     CHECK_MESSAGE(directoryEmpty(directory.path()), "fresh install writes no files");
 }
 
+void testCampaignProgressUsesSeparateSlotsAndSharedSettings()
+{
+    TemporaryDirectory directory;
+    const auto customRoot = directory.path() / "campaign-progress" / "test";
+    sokoban::SaveSlotManager original(directory.path(), instantWrites);
+    auto profile = profileWithProgress(2);
+    profile.settings.audio.musicVolume = 0.4f;
+    original.saveProgress(profile, true);
+    original.saveSettings(profile, true);
+    CHECK(original.flush().allPersisted());
+    {
+        sokoban::SaveSlotManager custom(directory.path(), customRoot, instantWrites);
+        const auto empty = custom.loadActiveProfile();
+        CHECK(empty.progressEmpty());
+        CHECK(empty.settings.audio.musicVolume == 0.4f);
+        CHECK(custom.switchTo(1, empty).has_value());
+        custom.saveProgress(profileWithProgress(4), true);
+        CHECK(custom.flush().allPersisted());
+        CHECK(custom.slotSummaries(profileWithProgress(4), 5).front().state == sokoban::SaveSlotState::Empty);
+    }
+    sokoban::SaveSlotManager reopened(directory.path(), customRoot, instantWrites);
+    CHECK(reopened.activeSlot() == 1);
+    CHECK(reopened.loadActiveProfile().currentLevel == 4);
+    CHECK(reopened.deleteSlot(1).succeeded);
+    CHECK(original.activeSlot() == 0);
+    CHECK(original.loadActiveProfile().currentLevel == 2);
+}
+
 void testUnsupportedActiveDataStopsLoading()
 {
     TemporaryDirectory directory;
@@ -737,6 +765,7 @@ void testFailedActiveDeletionRetainsItsPendingSnapshot()
 int main()
 {
     testFreshInstallWritesNothing();
+    testCampaignProgressUsesSeparateSlotsAndSharedSettings();
     testUnsupportedActiveDataStopsLoading();
     testInterruptedActiveSlotMarkerRecovery();
     testOverworldTargetSummaries();

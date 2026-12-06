@@ -127,6 +127,8 @@ public:
     }
     [[nodiscard]] OverworldSlot currentScreenSlot() const;
     [[nodiscard]] const OverworldLayout& overworldLayout() const;
+    // Captures all screens of the currently open overworld.
+    [[nodiscard]] OverworldDraftOverride overworldDraft() const;
     [[nodiscard]] const Level::Definition* overworldDefinition(
         OverworldScreenId screen) const;
     bool selectOverworldScreen(OverworldScreenId screen);
@@ -323,7 +325,6 @@ private:
         LevelEditor editor;
     };
 
-    [[nodiscard]] OverworldDraftOverride overworldDraft() const;
     [[nodiscard]] bool validateOverworldEdit(
         const OverworldDraftOverride& draft);
     void replaceOverworld(OverworldDraftOverride draft, std::string name);
