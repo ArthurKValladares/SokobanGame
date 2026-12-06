@@ -468,6 +468,7 @@ void appendStaticTiles(
                     tileTypeIsRotator(cell.tile) ||
                     tileTypeIsLockPlate(cell.tile) ||
                     cell.tile == TileType::GemReceiver ||
+                    tileTypeIsPowerup(cell.tile) ||
                     tileTypeIsElevator(cell.tile) ||
                     tileTypeIsMinecart(cell.tile)) {
                     // Gates, rotators and moving platforms are drawn by
@@ -1103,6 +1104,35 @@ void appendGameplayWorld(
                 input.presentation.worldAnimationTimeSeconds()));
     }
     appendCoveredStaticSurfaces(frame, input);
+    const auto glow = input.manifest.findTextureIdByName("ParticleGlow");
+    const float powerupTime = input.presentation.worldAnimationTimeSeconds();
+    for (const auto& powerup : input.level.powerups()) {
+        if (std::ranges::find(state.collectedPowerups, powerup.cell) != state.collectedPowerups.end() ||
+            (input.visibleCell && !input.visibleCell(powerup.cell))) continue;
+        auto item = tileVisual(powerup.type, powerup.cell, input.manifest, input.settings);
+        applyAuthoredTileRotation(item, input.level.tileRotationQuarterTurns(powerup.cell));
+        item.color = { 1, 1, 1, 1 };
+        item.showGrid = false;
+        frame.tiles.push_back(item);
+        if (glow.isNone()) continue;
+        // Small warm embers make the sword pickup readable against the
+        // ground without covering its blade or leather backing.
+        for (int spark = 0; spark < 10; ++spark) {
+            const float seed = static_cast<float>(spark);
+            const float age = std::fmod(powerupTime * 0.55f + seed * 0.618034f, 1.0f);
+            const float angle = seed * 2.399963f + powerupTime * 0.3f;
+            const float radius = 0.22f + seed * 0.018f;
+            frame.particles.push_back({
+                .position = { static_cast<float>(powerup.cell.x) + 0.5f + std::cos(angle) * radius,
+                    static_cast<float>(powerup.cell.y) + 0.5f + std::sin(angle) * radius,
+                    static_cast<float>(powerup.cell.z) + 0.07f + age * 0.40f },
+                .size = { 0.045f, 0.045f },
+                .color = { 1.0f, 0.75f, 0.18f, std::sin(age * pi) * 0.8f },
+                .emissiveStrength = 2.5f,
+                .texture = glow,
+            });
+        }
+    }
     // Receivers keep their authored open frame and claw heights instead of
     // compressing into a pressure-plate pad. Every receiver is drawn once,
     // including the ones retained underneath a movable in @plate metadata.

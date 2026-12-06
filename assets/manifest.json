@@ -719,6 +719,11 @@
       "rotateHalfTurn": true
     },
     {
+      "name": "PowerupForcePush",
+      "path": "custom/models/powerup_force_push.glb",
+      "preserveSourceScale": true
+    },
+    {
       "name": "Barbarian",
       "path": "custom/pbr/models/Barbarian.glb",
       "geometry": "skinned",
@@ -3072,6 +3077,10 @@
     {
       "tile": "Wardrobe Engineer",
       "model": "Wardrobe"
+    },
+    {
+      "tile": "Force Push",
+      "model": "PowerupForcePush"
     },
     {
       "tile": "Rotator Clockwise",

@@ -37,6 +37,17 @@ bool validUnlockedGates(const Level& level, const GameState& state)
     return true;
 }
 
+bool validCollectedPowerups(const Level& level, const GameState& state)
+{
+    std::size_t next = 0;
+    for (const GridPosition3 cell : state.collectedPowerups) {
+        while (next < level.powerups().size() && level.powerups()[next].cell != cell) ++next;
+        if (next == level.powerups().size()) return false;
+        ++next;
+    }
+    return true;
+}
+
 bool countsAsPlayerMove(const GameState& before, const GameState& after)
 {
     return plans::anyPlayerMoved(before, after) ||
@@ -882,7 +893,8 @@ bool GameplaySession::restore(
 
     Snapshot normalized = snapshot;
     normalizeLegacySnapshot(normalized, level);
-    if (!validUnlockedGates(level, normalized.state)) return false;
+    if (!validUnlockedGates(level, normalized.state) ||
+        !validCollectedPowerups(level, normalized.state)) return false;
 
     GameState expectedState = rules::initialState(level);
     int expectedMoveCount = 0;
@@ -890,6 +902,8 @@ bool GameplaySession::restore(
         if (action.reversed ||
             !validUnlockedGates(level, action.before) ||
             !validUnlockedGates(level, action.after) ||
+            !validCollectedPowerups(level, action.before) ||
+            !validCollectedPowerups(level, action.after) ||
             action.playerMoveCountBefore < 0 ||
             action.playerMoveCountAfter < 0 ||
             !reconcileLegacyFacing(action.before, expectedState) ||
@@ -1862,6 +1876,7 @@ GameplaySession::StartOutcome GameplaySession::planActivationAction(const Level&
         lastMirrorSwapDestinations_.push_back(entity.destination);
     }
     Action action = plans::fromMirrorPreview(current, *activation);
+    if (!activation->forcePushPlayers.empty()) action.durationSeconds = stepDurationSeconds_;
     action.playerMoveCountBefore = playerMoveCount_;
     action.playerMoveCountAfter = playerMoveCount_;
     if (!actionAdmissionAllows(action)) {

@@ -184,6 +184,8 @@ struct GameState {
     // Gates permanently opened by Red light, in Level::gates() (z/y/x) order.
     // This state survives leaving the light and is restored by undo/restart.
     std::vector<GridPosition3> unlockedGates;
+    // Collected floor items, in authored z/y/x order for this screen only.
+    std::vector<GridPosition3> collectedPowerups {};
 
     bool operator==(const GameState&) const = default;
 };
@@ -273,6 +275,9 @@ struct StepResult {
 };
 
 [[nodiscard]] GameState initialState(const Level& level);
+// Grant a floor item's power to the living hero occupying it and mark that
+// item collected. Returns whether any item was collected.
+bool collectPowerups(const Level& level, GameState& state);
 
 [[nodiscard]] bool anyPlayerDead(const GameState& state);
 
@@ -527,6 +532,10 @@ struct MirrorActivationPreview {
     GameState after;
     std::vector<MirrorEntityPreview> entities;
     bool pressurePlateActivityChanged = false;
+    // Force Push uses the same Activate transaction, but its displaced units
+    // have no mirror beam path. Identities include cascade blocks and riders.
+    std::vector<EntityId> forcePushedMovables {};
+    std::vector<EntityId> forcePushPlayers {};
 
     bool operator==(const MirrorActivationPreview&) const = default;
 };
@@ -545,7 +554,8 @@ struct InvalidMirrorPreview {
     const GameState& state);
 
 // One Activate transaction: pulse occupied buttons, toggle occupied levers,
-// and reflect eligible units, using the same starting board for eligibility.
+// reflect eligible units, and Force Push adjacent movables, using the same
+// starting board for eligibility.
 [[nodiscard]] std::optional<MirrorActivationPreview> previewActivation(
     const Level& level, const GameState& state);
 // Attempted reflection paths that cannot execute, including blocked incoming

@@ -661,6 +661,20 @@ void testRealManifestFile()
     CHECK(!engineerMesh.jointNodeIndices.empty());
     CHECK(manifest.tileVisual(sokoban::TileType::WardrobeEngineer).model ==
         manifest.modelIdByName("Wardrobe"));
+    const auto forcePush = manifest.modelForTile(sokoban::TileType::PowerupForcePush);
+    const auto& forcePushModel = manifest.model(forcePush);
+    CHECK(forcePushModel.name == "PowerupForcePush");
+    CHECK(forcePushModel.path == "custom/models/powerup_force_push.glb");
+    CHECK(forcePushModel.preserveSourceScale);
+    const auto forcePushMesh = sokoban::loadGltfMesh(*root / forcePushModel.path,
+        { .preserveSourceScale = true });
+    CHECK(!forcePushMesh.vertices.empty() && !forcePushMesh.indices.empty());
+    CHECK(forcePushMesh.materials.size() >= 5);
+    for (const auto& vertex : forcePushMesh.vertices) {
+        CHECK(vertex.position.x >= 0.0f && vertex.position.x <= 1.0f);
+        CHECK(vertex.position.y >= 0.0f && vertex.position.y <= 1.0f);
+        CHECK(vertex.position.z >= 0.0f && vertex.position.z < 0.4f);
+    }
     CHECK_MESSAGE(
         manifest.characterModel(sokoban::CharacterType::Witch) ==
             manifest.modelIdByName("Witch"),

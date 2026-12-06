@@ -58,6 +58,7 @@ const AssetManifest& testManifest(bool components = false)
         { "name": "Druid", "path": "druid.glb", "geometry": "skinned" },
         { "name": "Ranger", "path": "ranger.glb", "geometry": "skinned" },
         { "name": "Engineer", "path": "engineer.glb", "geometry": "skinned" },
+        { "name": "PowerupForcePush", "path": "powerup_force_push.glb", "preserveSourceScale": true },
         { "name": "Wardrobe", "path": "wardrobe.glb", "preserveSourceScale": true },
         { "name": "Robot", "path": "robot.glb", "geometry": "skinned", "preserveSourceScale": true },
         { "name": "CliffWallIslandA", "path": "cliff_a.glb", "preserveSourceScale": true },
@@ -73,6 +74,7 @@ const AssetManifest& testManifest(bool components = false)
       ],
       "tiles": [
         { "tile": "Wall", "model": "Bricks" },
+        { "tile": "Force Push", "model": "PowerupForcePush" },
         { "tile": "Robot North", "model": "Robot" },
         { "tile": "Robot East", "model": "Robot" },
         { "tile": "Robot South", "model": "Robot" },
@@ -171,6 +173,7 @@ void testDrawablePaletteTilesAreBaked()
     CHECK(tileThumbnails::shouldBake(TileType::Witch));
     CHECK(tileThumbnails::shouldBake(TileType::Bard));
     CHECK(tileThumbnails::shouldBake(TileType::Cleric));
+    CHECK(tileThumbnails::shouldBake(TileType::PowerupForcePush));
 }
 
 // Pass active gameplay effects to check that studio lighting is independent.

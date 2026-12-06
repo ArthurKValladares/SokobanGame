@@ -134,7 +134,7 @@ struct CommandLineOptions : LaunchOptions {
                 ? parseEvidenceMoves(arguments[index + 1]) : std::nullopt;
             if (!moves) {
                 return reject("--route-moves needs a script such as 40:R,55:R*30,120:Z "
-                    "(zero-based frame, U, D, L, R, Z or G, optionally * and held frames)");
+                    "(zero-based frame, U, D, L, R, Z, G or A, optionally * and held frames)");
             }
             options.routeMoves = std::move(*moves);
             ++index;
@@ -265,7 +265,7 @@ struct CommandLineOptions : LaunchOptions {
                 ? parseEvidenceMoves(arguments[index + 1]) : std::nullopt;
             if (!moves) {
                 return reject("--evidence-moves needs a script such as 40:R,55:R*30,120:Z "
-                    "(frame, then U, D, L, R, Z or G, then optionally * and the frames it is held)");
+                    "(frame, then U, D, L, R, Z, G or A, then optionally * and the frames it is held)");
             }
             options.evidenceMoves = std::move(*moves);
             ++index;

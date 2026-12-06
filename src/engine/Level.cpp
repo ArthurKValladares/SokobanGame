@@ -928,6 +928,13 @@ std::string serializePlate(const Level::Plate& plate)
     if (!tileTypeIsPlate(plate.tile) && !tileTypeIsRail(plate.tile)) {
         throw std::runtime_error("Cannot serialize a plate record for a non-plate tile");
     }
+    if (tileTypeIsPowerup(plate.tile)) {
+        const Json object {
+            { "cell", { plate.cell.x, plate.cell.y, plate.cell.z } },
+            { "type", "force-push" },
+        };
+        return "@powerup " + object.dump();
+    }
     // Retain the original spelling for the north placement so unchanged
     // legacy screens keep their serialized content and map fingerprints.
     const auto name = plate.tile == TileType::ButtonNorth
@@ -1557,6 +1564,59 @@ Level::Definition parseWithGemPieces(
     return result;
 }
 
+[[nodiscard]] bool isPowerupLine(const std::string& line)
+{
+    return line.starts_with("@powerup ");
+}
+
+// Named collectibles preserve printable screen rows. An uncovered item uses
+// Decorative as its disk placeholder; beneath a unit it uses the ordinary
+// covered-surface record so editor moves, regions and undo retain it.
+Level::Definition parseWithPowerups(
+    const std::vector<std::string>& lines,
+    std::string_view sourceName)
+{
+    const std::string source(sourceName);
+    std::vector<std::string> gridLines;
+    CellTiles powerups;
+    for (const auto& line : lines) {
+        if (!isPowerupLine(line)) {
+            gridLines.push_back(line);
+            continue;
+        }
+        try {
+            const Json object = Json::parse(line.substr(9));
+            if (object.at("type") != "force-push") {
+                throw std::runtime_error("Unknown powerup type: " + source);
+            }
+            const auto cell = parseLinkedCell(object.at("cell"), "cell", sourceName, "Powerup");
+            if (std::ranges::any_of(powerups, [&](const auto& entry) { return entry.first == cell; })) {
+                throw std::runtime_error("Duplicate powerup cell: " + source);
+            }
+            powerups.emplace_back(cell, TileType::PowerupForcePush);
+        } catch (const Json::exception& error) {
+            throw std::runtime_error("Invalid powerup metadata: " + std::string(error.what()));
+        }
+    }
+    Level::Definition result = Level::parseDefinition(gridLines, sourceName);
+    for (const auto& [cell, type] : powerups) {
+        if (!definitionContains(result, cell)) {
+            throw std::runtime_error("Powerup cell outside screen: " + source);
+        }
+        char& token = result.layers[cell.z][cell.y][cell.x];
+        const auto top = charToTileType(token).value_or(TileType::Air);
+        if (top == TileType::Decorative) {
+            token = tileTypeToChar(type);
+        } else if (tileTypeCanCoverSurface(top, type)) {
+            result.plates.push_back({ cell, type });
+        } else {
+            throw std::runtime_error("Powerup metadata requires a Decorative placeholder or a unit: " + source);
+        }
+    }
+    canonicalizePlates(result.plates, sourceName);
+    return result;
+}
+
 [[nodiscard]] bool isBeamEmitterLine(const std::string& line)
 {
     return line.starts_with("@beam ");
@@ -1920,6 +1980,9 @@ Level::Definition Level::parseDefinition(
     if (std::ranges::any_of(lines, isGemPieceLine)) {
         return parseWithGemPieces(lines, sourceName);
     }
+    if (std::ranges::any_of(lines, isPowerupLine)) {
+        return parseWithPowerups(lines, sourceName);
+    }
     if (std::ranges::any_of(lines, isBeamEmitterLine)) {
         return parseWithBeamEmitters(lines, sourceName);
     }
@@ -2007,6 +2070,7 @@ std::vector<std::string> Level::serializeDefinition(
     std::vector<std::string> namedHeroes;
     std::vector<std::string> crystals;
     std::vector<std::string> gemPieces;
+    std::vector<std::string> powerups;
     std::vector<std::string> beamEmitters;
     std::vector<std::string> plainMirrors;
     bool convertedEnemyGates = false;
@@ -2055,6 +2119,12 @@ std::vector<std::string> Level::serializeDefinition(
                     token = tileTypeToChar(receiver ? TileType::PressurePlate : TileType::Rock);
                     continue;
                 }
+                if (tileTypeIsPowerup(type)) {
+                    const Json object { { "cell", { x, y, z } }, { "type", "force-push" } };
+                    powerups.push_back("@powerup " + object.dump());
+                    token = tileTypeToChar(TileType::Decorative);
+                    continue;
+                }
                 if (!tileTypeIsCrystal(type)) continue;
                 const bool skipping = type == TileType::SkippingCrystal;
                 Json object { { "cell", { x, y, z } }, { "skipping", skipping } };
@@ -2064,7 +2134,7 @@ std::vector<std::string> Level::serializeDefinition(
         }
     }
     if (convertedEnemyGates || !crystals.empty() || !namedHeroes.empty() ||
-        !beamEmitters.empty() || !plainMirrors.empty() || !gemPieces.empty()) {
+        !beamEmitters.empty() || !plainMirrors.empty() || !gemPieces.empty() || !powerups.empty()) {
         auto lines = serializeDefinition(disk);
         if (disk.layers.size() == 1 && std::ranges::none_of(lines,
                 [](const std::string& line) { return line.starts_with(layerPrefix); }))
@@ -2073,6 +2143,7 @@ std::vector<std::string> Level::serializeDefinition(
         lines.insert(lines.begin(), beamEmitters.begin(), beamEmitters.end());
         lines.insert(lines.begin(), crystals.begin(), crystals.end());
         lines.insert(lines.begin(), gemPieces.begin(), gemPieces.end());
+        lines.insert(lines.begin(), powerups.begin(), powerups.end());
         lines.insert(lines.begin(), namedHeroes.begin(), namedHeroes.end());
         return lines;
     }
@@ -2531,6 +2602,9 @@ Level Level::loadFromLayers(
                 }
                 if (plate == TileType::GemReceiver) {
                     level.gemReceivers_.push_back(position);
+                }
+                if (tileTypeIsPowerup(plate)) {
+                    level.powerups_.push_back({ position, plate });
                 }
                 if (plate == TileType::End) {
                     level.ends_.push_back(position);

@@ -383,6 +383,8 @@ void testEvidenceMoves()
         std::vector<EvidenceMove> { { .frame = 7, .key = 'D', .heldFrames = 2 } }));
     CHECK((sokoban::parseEvidenceMoves("20:G") ==
         std::vector<EvidenceMove> { { .frame = 20, .key = 'G' } }));
+    CHECK((sokoban::parseEvidenceMoves("40:A") ==
+        std::vector<EvidenceMove> { { .frame = 40, .key = 'A' } }));
     for (const std::string_view script : { "", "40", "40:", ":R", "40:X", "40:r",
              "40R", "-1:R", "40:R*", "40:R*0", "40:R*x", "40:R30", "40:R,",
              ",40:R", "40:R,,41:L", "40:R 41:L", " 40:R" }) {

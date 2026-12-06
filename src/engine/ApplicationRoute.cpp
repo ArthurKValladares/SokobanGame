@@ -180,6 +180,7 @@ void Application::prepareGameplayRouteInput(InputRouter::Frame& input, float& wa
         case 'R': keys.right = { pressed, true }; break;
         case 'Z': keys.undoPressed = pressed; keys.undoDown = true; break;
         case 'G': keys.handleGemPressed = pressed; break;
+        case 'A': keys.interactPressed = pressed; break;
         default: break;
         }
     }

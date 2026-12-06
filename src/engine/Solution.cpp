@@ -259,6 +259,12 @@ Json stateJson(
             result["unlockedGates"].push_back(cellJson(gate));
         }
     }
+    if (!state.collectedPowerups.empty()) {
+        result["collectedPowerups"] = Json::array();
+        for (const auto powerup : state.collectedPowerups) {
+            result["collectedPowerups"].push_back(cellJson(powerup));
+        }
+    }
     return result;
 }
 
@@ -396,6 +402,22 @@ void parseState(const Json& value, GameState& output,
                 }
             }
             state.unlockedGates.push_back(cell);
+        }
+    }
+    if (value.contains("collectedPowerups")) {
+        for (const auto& item : array("collectedPowerups")) {
+            const GridPosition3 cell = parseCell(item);
+            if (cell.x < 0 || cell.y < 0 || cell.z < 0) {
+                throw std::runtime_error("state has negative collected powerup coordinates");
+            }
+            if (!state.collectedPowerups.empty()) {
+                const auto previous = state.collectedPowerups.back();
+                if (std::array { cell.z, cell.y, cell.x } <=
+                    std::array { previous.z, previous.y, previous.x }) {
+                    throw std::runtime_error("state collected powerups must be unique and in z/y/x order");
+                }
+            }
+            state.collectedPowerups.push_back(cell);
         }
     }
     // Reject unknown fields and coercions, rather than silently losing state.

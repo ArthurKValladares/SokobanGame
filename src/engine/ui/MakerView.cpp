@@ -121,6 +121,7 @@ constexpr std::array rail {
     TileType::RailStopNorthSouth,     TileType::Minecart,
     TileType::MinecartGate,
 };
+constexpr std::array powerups { TileType::PowerupForcePush };
 
 struct TileGroup {
     std::string_view label;
@@ -135,13 +136,14 @@ constexpr std::array groups {
     TileGroup { "Objects", objects },
     TileGroup { "Mechanisms", mechanisms },
     TileGroup { "Rails", rail },
+    TileGroup { "Powerups", powerups },
     TileGroup { "Decorations", {} },
 };
 constexpr std::size_t charactersSection = 2;
 constexpr std::size_t overworldSection = 3;
-constexpr std::size_t decorationsSection = 7;
+constexpr std::size_t decorationsSection = 8;
 constexpr std::size_t paletteTileCount = basics.size() + terrain.size() +
-    characters.size() + objects.size() + mechanisms.size() + rail.size() +
+    characters.size() + objects.size() + mechanisms.size() + rail.size() + powerups.size() +
     overworldTiles.size() + 1 + TileDecorations::styles.size();
 constexpr UiControlId firstTileId = 100;
 constexpr UiControlId firstPaletteSectionId = firstTileId - groups.size();

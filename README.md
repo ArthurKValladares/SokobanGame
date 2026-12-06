@@ -1084,6 +1084,23 @@ Choose **Engineer** or **Wardrobe > Engineer** in either editor, or use
 `@character engineer` for a generic player start. See
 [engineer.scr](docs/examples/engineer.scr) for two gems and two empty receivers.
 
+Force Push is a collectible powerup available to every character. Walk over
+the sword to collect it, then press **Activate** (`Space` or the controller's
+south button by default) while facing an adjacent movable. The hero stays in
+place, and the target jumps forward to the first cell where it can land,
+passing over walls and other invalid cells. If another movable occupies that
+landing cell, it is Force Pushed first, so a line of blocks can jump together.
+A push with no valid destination leaves the entire chain unchanged.
+
+The power belongs to the character that collected it for the rest of the
+current puzzle screen. Wardrobe changes and mirror copies retain the grant.
+Undo restores the pickup and its grant together; restart restores the screen's
+authored powerups. Starting another screen clears the power. Choose
+**Force Push** in the Maker's Powerups palette, or author
+`@powerup {"cell":[x,y,z],"type":"force-push"}` over a `D` grid cell.
+The same metadata can put a powerup under a hero or another occupant. See
+[force_push.scr](docs/examples/force_push.scr) for a two-rock chain across walls.
+
 A hero standing in a beam has that color's power.
 In a green beam a hero may walk into terrain that a green beam lights, and on
 through it for as long as each step starts and ends in the light: along the

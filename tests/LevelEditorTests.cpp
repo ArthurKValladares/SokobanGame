@@ -747,6 +747,43 @@ void testGemsAndReceiversKeepStacksThroughEditingAndSaving()
     CHECK(loaded.documentDefinition() == moved);
 }
 
+void testPowerupsKeepFloorPlacementThroughEditingAndSaving()
+{
+    TEST("powerupsKeepFloorPlacementThroughEditingAndSaving");
+    TemporaryProject project;
+    LevelEditor editor = makeEditor(project);
+    editor.newDocument(7, 3, false);
+    const GridPosition3 hero { 1, 1, 1 }, rock { 3, 1, 1 }, empty { 5, 1, 1 };
+    CHECK(editor.setCell(hero, TileType::Rogue));
+    CHECK(editor.setCell(hero, TileType::PowerupForcePush));
+    CHECK(editor.setCell(rock, TileType::PowerupForcePush));
+    CHECK(editor.setCell(rock, TileType::Rock));
+    CHECK(editor.setCell(empty, TileType::PowerupForcePush));
+    CHECK(editor.coveredPlates().size() == 2);
+    CHECK(editor.documentPlateAt(hero) == TileType::PowerupForcePush);
+    CHECK(editor.documentPlateAt(rock) == TileType::PowerupForcePush);
+    CHECK(editor.pickTile(empty) == TileType::PowerupForcePush);
+    CHECK(!editor.linkEndpointAt(empty));
+    CHECK(editor.pressurePlateColors().empty());
+    const auto authored = editor.documentDefinition();
+    const auto path = project.source / "powerups.scr";
+    CHECK(editor.saveDocument(path).sourceSaved());
+    LevelEditor loaded = makeEditor(project);
+    CHECK(loaded.loadDocument(path, false));
+    CHECK(loaded.documentDefinition() == authored);
+    CHECK(loaded.documentToLevel().powerups().size() == 3);
+    CHECK(loaded.eraseCell(hero));
+    CHECK(loaded.documentLayers()[1][1][1] == tileTypeToChar(TileType::PowerupForcePush));
+    CHECK(loaded.tryUndoEdit());
+    CHECK(loaded.documentDefinition() == authored);
+    CHECK(loaded.beginMove(rock));
+    CHECK(loaded.moveObject(empty));
+    CHECK(loaded.documentLayers()[1][1][3] == tileTypeToChar(TileType::PowerupForcePush));
+    CHECK(loaded.documentPlateAt(empty) == TileType::PowerupForcePush);
+    CHECK(loaded.tryUndoEdit());
+    CHECK(loaded.documentDefinition() == authored);
+}
+
 void testGateStartOpenIsAnUndoableGateSetting()
 {
     TEST("gateStartOpenIsAnUndoableGateSetting");
@@ -6039,6 +6076,7 @@ int main()
     testMinecartGateStacksOnRailsAndSurvivesEditing();
     testUnitsAndMirrorsStackOnPlates();
     testGemsAndReceiversKeepStacksThroughEditingAndSaving();
+    testPowerupsKeepFloorPlacementThroughEditingAndSaving();
     testTileValidationAndMultipleHeroPlacement();
     testAddLayerBelowShiftsContentAndWaterAndIsUndoable();
     testSaveLoadAndRuntimeMirror();

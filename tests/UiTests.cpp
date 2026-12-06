@@ -1188,7 +1188,7 @@ void testSelectorPromptShowsInteractAndPreviewBindings()
         sokoban::BindingDeviceClass::Gamepad) == "A");
     CHECK(sokoban::SelectorPrompt::bindingLabel(
         bindings, sokoban::InputAction::PreviewScreen,
-        sokoban::BindingDeviceClass::Keyboard) == "V");
+              sokoban::BindingDeviceClass::Keyboard) == "B");
     CHECK(sokoban::SelectorPrompt::bindingLabel(
         bindings, sokoban::InputAction::PreviewScreen,
         sokoban::BindingDeviceClass::Gamepad) == "RB");

@@ -194,6 +194,7 @@ enum class TileType : uint8_t {
     GemReceiver,
     Engineer,
     WardrobeEngineer,
+    PowerupForcePush,
     Count,
 };
 
@@ -581,6 +582,7 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
     TileTypeDefinition { TileType::GemReceiver, '\x8b', "Gem Receiver", { 1.0f, 1.0f, 1.0f, 1.0f }, { 1.0f, 1.0f, 1.0f, 1.0f }, TileProperty::Plate },
     TileTypeDefinition { TileType::Engineer, '\x8c', "Engineer", { 0.94f, 0.64f, 0.22f, 1.0f }, {}, TileProperty::Organic },
     TileTypeDefinition { TileType::WardrobeEngineer, '\x8d', "Wardrobe Engineer", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::PowerupForcePush, '\x8e', "Force Push", { 1.0f, 1.0f, 1.0f, 1.0f }, {}, TileProperty::Plate },
 };
 
 [[nodiscard]] const std::array<TileTypeDefinition, tileTypeCount>& tileTypeDefinitions();
@@ -602,6 +604,12 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
 [[nodiscard]] bool tileTypeIsOrganic(TileType type);
 // Pressure plates, rotators and Ends: see TileProperty::Plate.
 [[nodiscard]] bool tileTypeIsPlate(TileType type);
+// Collectible floor items share surface authoring with plates, without
+// becoming signal sources or physical occupants.
+[[nodiscard]] constexpr bool tileTypeIsPowerup(TileType type)
+{
+    return type == TileType::PowerupForcePush;
+}
 [[nodiscard]] constexpr bool tileTypeIsButton(TileType type)
 {
     return type == TileType::ButtonNorth || type == TileType::ButtonEast ||

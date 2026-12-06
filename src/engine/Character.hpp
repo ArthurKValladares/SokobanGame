@@ -98,6 +98,7 @@ enum class CharacterAbility : uint16_t {
     PushableAlly = 1 << 6,
     PushEnemy = 1 << 7,
     Crystallize = 1 << 8,
+    ForcePush = 1 << 9,
 };
 
 struct CharacterAbilities {
@@ -125,10 +126,10 @@ struct CharacterAbilities {
     bool operator==(const CharacterAbilities&) const = default;
 };
 
-// Saved additive grants use one byte for push power and nine bits for flags.
+// Saved additive grants use one byte for push power and ten bits for flags.
 struct CharacterAbilityGrants {
     static constexpr uint8_t unlimitedPush = 255;
-    static constexpr uint32_t maxPacked = (1U << 17) - 1;
+    static constexpr uint32_t maxPacked = (1U << 18) - 1;
 
     uint8_t pushPower = 0;
     uint16_t flags = 0;

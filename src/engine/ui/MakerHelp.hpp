@@ -217,6 +217,10 @@ inline constexpr Row connectionRows[] {
 };
 
 inline constexpr Row draftRows[] {
+    { "Powerups",
+      "Choose an item in Powerups and place it on a walking path. A hero "
+      "collects it by stepping over it; its ability lasts for this puzzle "
+      "screen. Force Push uses Activate to launch the adjacent object ahead." },
     { "Problems",
       "Open Problems below the palette to check player starts, portal pairs, "
       "device wiring, and Level Selector links. Select an issue to jump to its "

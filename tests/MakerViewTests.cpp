@@ -1691,6 +1691,7 @@ void testOverworldMakerControls(const FontAtlas& font)
     CHECK(!search("lectern message").tile);
     CHECK(search("objective").tile == TileType::End);
     CHECK(search("carry collect pickup").tile == TileType::Engineer);
+    CHECK(search("powerup force push").tile == TileType::PowerupForcePush);
     CHECK(search("orange distance").tile == TileType::BeamEmitterOrangeNorth);
     CHECK(search("purple endpoint").tile == TileType::BeamEmitterPinkNorth);
     CHECK(search("cyan push").tile == TileType::BeamEmitterBlueNorth);

@@ -767,9 +767,11 @@ ActionPlan fromMirrorPreview(
     return {
         .before = before,
         .after = preview.after,
-        // Instant: the mirror's own presentation timeline drives the visuals,
-        // and is installed after the action starts.
-        .durationSeconds = 0.0f,
+        // A force cast has its own stationary effort and object travel. A
+        // mirror-only activation retains its instantaneous mechanical step.
+        .durationSeconds = preview.forcePushPlayers.empty()
+            ? 0.0f : config::stepDurationSeconds,
+        .playerPushing = !preview.forcePushPlayers.empty(),
     };
 }
 

@@ -158,6 +158,79 @@ void testEngineerGemInventoryCommitsRestoresUndoesAndRestarts()
     CHECK(session.playerMoveCount() == 0);
 }
 
+void testForcePushPickupActivationRestoreUndoAndScreenReset()
+{
+    TEST("forcePushPickupActivationRestoreUndoAndScreenReset");
+    Level::Definition definition {
+        .layers = { { "......", "......" }, { "C R#  ", "      " } },
+        .character = CharacterType::Engineer,
+    };
+    definition.layers[1][0][1] = tileTypeToChar(TileType::PowerupForcePush);
+    definition.layers[1][0][4] = tileTypeToChar(TileType::PowerupForcePush);
+    const Level level = Level::loadFromDefinition(definition, "force push session");
+    GameplaySession session;
+    session.reset(level);
+    const auto initial = session.state();
+    session.queueMove(MoveDirection::Right);
+    CHECK(session.tryStartNextAction(level, {}));
+    finishAction(session);
+    CHECK(session.state().players[0].abilities(level.character()).has(CharacterAbility::ForcePush));
+    CHECK(session.state().collectedPowerups == std::vector<GridPosition3> { cell(1, 0, 1) });
+    const auto collected = session.snapshot();
+    GameplaySession restored;
+    CHECK(restored.restore(level, collected));
+    CHECK(restored.snapshot() == collected);
+
+    for (const auto& cells : std::vector<std::vector<GridPosition3>> {
+             { cell(1, 0, 1), cell(1, 0, 1) },
+             { cell(4, 0, 1), cell(1, 0, 1) },
+             { cell(0, 1, 1) }, { cell(99, 99, 1) },
+             { cell(1, 0, 1), cell(4, 0, 1) } }) {
+        auto invalid = collected;
+        invalid.state.collectedPowerups = cells;
+        invalid.undoStack.back().after.collectedPowerups = cells;
+        GameplaySession target;
+        target.reset(level);
+        const auto untouched = target.snapshot();
+        CHECK(!target.restore(level, invalid));
+        CHECK(target.snapshot() == untouched);
+    }
+    auto invalidGrant = collected;
+    invalidGrant.state.players[0].abilityGrants.flags = 0;
+    invalidGrant.undoStack.back().after.players[0].abilityGrants.flags = 0;
+    CHECK(!restored.restore(level, invalidGrant));
+    CHECK(restored.snapshot() == collected);
+
+    session.queueActivate();
+    CHECK(session.tryStartNextAction(level, {}));
+    finishAction(session);
+    CHECK(session.state().players[0].cell == cell(1, 0, 1));
+    CHECK(session.state().movables[0].cell == cell(4, 0, 1));
+    CHECK(session.state().collectedPowerups == collected.state.collectedPowerups);
+    const auto pushed = session.snapshot();
+    CHECK(restored.restore(level, pushed));
+    CHECK(restored.snapshot() == pushed);
+    restored.queueUndo();
+    CHECK(restored.tryStartNextAction(level, {}));
+    finishAction(restored);
+    CHECK(restored.state() == collected.state);
+    restored.queueUndo();
+    CHECK(restored.tryStartNextAction(level, {}));
+    finishAction(restored);
+    CHECK(restored.state() == initial);
+
+    session.queueRestart();
+    CHECK(session.tryStartNextAction(level, {}));
+    finishAction(session);
+    CHECK(session.state() == initial);
+    const Level nextScreen = Level::loadFromDefinition({
+        .layers = { { "..." }, { "C  " } }, .character = CharacterType::Engineer,
+    }, "screen without powerup");
+    restored.reset(nextScreen);
+    CHECK(restored.state().collectedPowerups.empty());
+    CHECK(!restored.state().players[0].abilities(nextScreen.character()).has(CharacterAbility::ForcePush));
+}
+
 void testStationaryYellowBreakCompletesBeforeTheNextMoveAndRestores()
 {
     TEST("stationaryYellowBreakCompletesBeforeTheNextMoveAndRestores");
@@ -3207,6 +3280,7 @@ void testPadCoastAndOrdinarySlideKeepTheirLegClocksWithoutRoundRock()
 int main()
 {
     testEngineerGemInventoryCommitsRestoresUndoesAndRestarts();
+    testForcePushPickupActivationRestoreUndoAndScreenReset();
     testRedGateUnlockSurvivesLeavingLightRestoreUndoAndRestart();
     testStationaryYellowBreakCompletesBeforeTheNextMoveAndRestores();
     testPinkBlockedReportsIdentifyTheHeroAndAttemptedEndpoint();

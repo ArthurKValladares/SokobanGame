@@ -110,6 +110,53 @@ void testEngineerGemActionsAndInventorySurviveSolutionReplay()
     CHECK(solution::replay(level, parsedTimed).passed);
 }
 
+void testForcePushConsumptionAndGrantSurviveSolutionReplay()
+{
+    TEST("forcePushConsumptionAndGrantSurviveSolutionReplay");
+    Level::Definition definition {
+        .layers = { { "......", "......" }, { "C R#  ", "     E" } },
+        .character = CharacterType::Engineer,
+    };
+    definition.layers[1][0][1] = tileTypeToChar(TileType::PowerupForcePush);
+    const Level level = Level::loadFromDefinition(definition, "force push solution");
+    const std::vector<Input> inputs {
+        Input::Right, Input::Interact, Input::Down,
+        Input::Right, Input::Right, Input::Right, Input::Right,
+    };
+    const auto recording = solution::record(level, definition, inputs, "force push solution");
+    CHECK_MESSAGE(recording.solved, recording.error.c_str());
+    if (!recording.solved) return;
+    CHECK(recording.solution.steps[0].state.collectedPowerups ==
+        std::vector<GridPosition3>({ { 1, 0, 1 } }));
+    CHECK(recording.solution.steps[0].state.players[0].abilities(level.character()).has(CharacterAbility::ForcePush));
+    CHECK(recording.solution.steps[1].state.movables[0].cell == GridPosition3({ 4, 0, 1 }));
+    const auto text = solution::serialize(recording.solution);
+    CHECK(text.find("collectedPowerups") != std::string::npos);
+    const auto parsed = solution::parse(text);
+    CHECK(parsed == recording.solution);
+    CHECK(solution::replay(level, parsed).passed);
+    for (const auto& cells : std::vector<std::vector<GridPosition3>> {
+             { { 1, 0, 1 }, { 1, 0, 1 } }, { { 3, 0, 1 }, { 1, 0, 1 } },
+             { { -1, 0, 1 } } }) {
+        auto invalid = recording.solution;
+        invalid.steps[0].state.collectedPowerups = cells;
+        checkThrows([&] { (void)solution::parse(solution::serialize(invalid)); },
+            "solution state rejects duplicate, unordered or negative consumed powerup cells");
+    }
+    auto changed = recording.solution;
+    changed.steps[0].state.collectedPowerups = { { 2, 0, 1 } };
+    CHECK(!solution::replay(level, changed).passed);
+
+    auto direct = definition;
+    direct.layers[1][0][1] = ' ';
+    CHECK(solution::levelDigest(direct) != solution::levelDigest(definition));
+    auto covered = direct;
+    covered.plates.push_back({ .cell = { 0, 0, 1 }, .tile = TileType::PowerupForcePush });
+    CHECK(solution::levelDigest(covered) != solution::levelDigest(direct));
+    CHECK(solution::levelDigest(Level::parseDefinition(Level::serializeDefinition(covered), "covered powerup digest")) ==
+        solution::levelDigest(covered));
+}
+
 void testStateDigestTracksMechanicalStateAndController()
 {
     TEST("stateDigestTracksMechanicalStateAndController");
@@ -151,6 +198,7 @@ void testStateDigestTracksMechanicalStateAndController()
     changed([](auto& other) { other.activeButtons.push_back({ 1, 1, 1 }); });
     changed([](auto& other) { other.activeLevers.push_back({ 1, 1, 1 }); });
     changed([](auto& other) { other.unlockedGates.push_back({ 1, 1, 1 }); });
+    changed([](auto& other) { other.collectedPowerups.push_back({ 1, 1, 1 }); });
 
     solution::Solution recording {
         .levelDigest = solution::levelDigest(walkAndPushDefinition),
@@ -1197,6 +1245,7 @@ int main()
 {
     try {
         testEngineerGemActionsAndInventorySurviveSolutionReplay();
+        testForcePushConsumptionAndGrantSurviveSolutionReplay();
         testRedGateUnlockStateSurvivesSolutionRoundTrip();
         testStateDigestTracksMechanicalStateAndController();
         testDruidTransformationAndUndoPreserveHeroOrder();

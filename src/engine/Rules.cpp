@@ -533,7 +533,31 @@ GameState initialState(const Level& level)
         });
     }
 
+    (void)collectPowerups(level, state);
     return state;
+}
+
+bool collectPowerups(const Level& level, GameState& state)
+{
+    bool collected = false;
+    for (const auto& powerup : level.powerups()) {
+        if (std::ranges::find(state.collectedPowerups, powerup.cell) != state.collectedPowerups.end()) continue;
+        const auto player = std::ranges::find_if(state.players, [&](const auto& hero) {
+            return !hero.dead && hero.cell == powerup.cell;
+        });
+        if (player == state.players.end()) continue;
+        if (powerup.type == TileType::PowerupForcePush) {
+            player->abilityGrants.grant(CharacterAbility::ForcePush);
+            state.collectedPowerups.push_back(powerup.cell);
+            collected = true;
+        }
+    }
+    if (collected) {
+        std::ranges::sort(state.collectedPowerups, [](auto first, auto second) {
+            return std::array { first.z, first.y, first.x } < std::array { second.z, second.y, second.x };
+        });
+    }
+    return collected;
 }
 
 bool anyPlayerDead(const GameState& state)
@@ -2866,13 +2890,134 @@ ActivationSignals activationSignals(const Level& level, const GameState& state)
     return result;
 }
 
+// Force Push moves across fixed terrain without treating the intervening
+// cells as swept volume. The first cell that admits a movable is mandatory:
+// another movable there joins the cascade, while a hero or enemy blocks it.
+bool forcePushMovable(
+    const Level& level, GameState& state, std::size_t index,
+    MoveDirection direction, std::vector<std::size_t>& moved,
+    std::span<const EntityId> alreadyMoved, FallImpacts& impacts,
+    const PressurePlateActivityTracker& plateActivity)
+{
+    auto& movable = state.movables[index];
+    if (movable.dead || movable.fallen || isUnitLocked(level, state, movable.cell) ||
+        std::ranges::find(moved, index) != moved.end() ||
+        std::ranges::find(alreadyMoved, resolvedEntityId(EntityKind::Movable, movable.id, index)) != alreadyMoved.end()) return false;
+    const GridPosition3 from = movable.cell;
+    const auto riders = platformRiders(state, index);
+    GridPosition3 target = movementTarget(from, direction);
+    const auto inBoard = [&](GridPosition3 cell) {
+        return cell.x >= 0 && cell.y >= 0 && cell.z >= 0 &&
+            cell.x < static_cast<int>(level.width()) &&
+            cell.y < static_cast<int>(level.height()) &&
+            cell.z <= static_cast<int>(level.depth());
+    };
+    const auto fixedAt = [&](GridPosition3 cell) {
+        return !cellAllowsEntity(level, state, cell) ||
+            (movableAt(state, cell) && isUnitLocked(level, state, cell));
+    };
+    while (inBoard(target) && fixedAt(target)) {
+        target = movementTarget(target, direction);
+    }
+    if (!inBoard(target) || playerBlocksAt(state, target) || enemyAt(state, target)) return false;
+    if (const auto* blocker = movableAt(state, target)) {
+        const auto blockerIndex = static_cast<std::size_t>(blocker - state.movables.data());
+        if (!forcePushMovable(level, state, blockerIndex, direction, moved, alreadyMoved, impacts, plateActivity)) return false;
+    }
+    const auto fall = movableFallTarget(level, state, index, target);
+    if (!ridersCanMove(level, state, riders, from, fall.cell, target.z)) return false;
+    impacts.record(fall);
+    movable.cell = fall.cell;
+    const bool skipping = tileTypeIsSkippingStone(movable.type) && isUnfilledWater(level, state, fall.cell);
+    movable.fallen = fall.fallen && !skipping;
+    movable.dead = !fall.supported;
+    const bool fell = fall.cell.z != target.z || movable.fallen || movable.dead;
+    const auto nextPortal = level.portalCrossing(fall.cell, directionOffset(direction));
+    const auto nextCell = nextPortal ? nextPortal->exit : movementTarget(fall.cell, direction);
+    movable.sliding = !movable.dead && (skipping ||
+            (!fell && (movable.type == TileType::Ice || isIceFloor(level, state, fall.cell)) &&
+                cellAllowsEntity(level, state, nextCell)))
+        ? std::optional(direction) : std::nullopt;
+    moved.push_back(index);
+    for (const auto rider : riders) {
+        const auto destination = riderLanding(from, fall.cell, unitCell(state, rider));
+        setUnitCell(state, rider, destination);
+        switch (rider.kind) {
+        case EntityKind::Player: {
+            auto& player = state.players[rider.index];
+            player.sliding.reset();
+            const auto wardrobe = std::ranges::find(state.wardrobes, destination, &GameState::Wardrobe::cell);
+            if (wardrobe != state.wardrobes.end()) {
+                const auto previous = player.character.value_or(level.character());
+                player.character = wardrobe->character;
+                wardrobe->character = previous;
+            }
+            break;
+        }
+        case EntityKind::Movable:
+            state.movables[rider.index].sliding.reset();
+            if (std::ranges::find(moved, rider.index) == moved.end()) moved.push_back(rider.index);
+            break;
+        case EntityKind::Enemy: state.enemies[rider.index].sliding.reset(); break;
+        default: break;
+        }
+    }
+    if (movable.dead) queueUnsupportedRiders(state, fall.cell, impacts);
+    plateActivity.observe(state);
+    return true;
+}
+
+struct ForcePushResult {
+    std::vector<EntityId> movables;
+    std::vector<EntityId> players;
+};
+
+ForcePushResult applyForcePushes(
+    const Level& level, const GameState& before, GameState& after,
+    FallImpacts& impacts, bool& signalChanged)
+{
+    ForcePushResult result;
+    for (std::size_t actor = 0; actor < before.players.size(); ++actor) {
+        const auto& player = before.players[actor];
+        if (player.dead || !player.abilities(level.character()).has(CharacterAbility::ForcePush)) continue;
+        const auto direction = playerFacing(player);
+        const auto* originalTarget = movableAt(before, movementTarget(player.cell, direction));
+        if (!originalTarget) continue;
+        const auto index = static_cast<std::size_t>(originalTarget - before.movables.data());
+        // Mirrors and earlier successful casters own their already-displaced
+        // targets. They cannot receive a second displacement in this action.
+        if (index >= after.movables.size() || after.movables[index] != *originalTarget ||
+            std::ranges::find(result.movables,
+                resolvedEntityId(EntityKind::Movable, originalTarget->id, index)) != result.movables.end()) continue;
+        GameState trial = after;
+        std::vector<std::size_t> moved;
+        FallImpacts trialImpacts;
+        bool trialSignalsChanged = false;
+        const PressurePlateActivityTracker tracker { level, before, &trialSignalsChanged };
+        if (!forcePushMovable(level, trial, index, direction, moved, result.movables, trialImpacts, tracker)) continue;
+        if (!liveCellsAreUnique(level, trial)) continue;
+        after = std::move(trial);
+        signalChanged = signalChanged || trialSignalsChanged;
+        impacts.victims.insert(impacts.victims.end(), trialImpacts.victims.begin(), trialImpacts.victims.end());
+        impacts.lostSupports.insert(impacts.lostSupports.end(),
+            trialImpacts.lostSupports.begin(), trialImpacts.lostSupports.end());
+        result.players.push_back(resolvedEntityId(EntityKind::Player, player.id, actor));
+        for (const auto movedIndex : moved) {
+            const auto id = resolvedEntityId(EntityKind::Movable, after.movables[movedIndex].id, movedIndex);
+            if (std::ranges::find(result.movables, id) == result.movables.end()) result.movables.push_back(id);
+        }
+    }
+    return result;
+}
+
 std::optional<MirrorActivationPreview> previewActivationImpl(
     const Level& level,
     const GameState& state,
     const GameState& signals,
     bool reflect,
     bool pulse,
-    bool toggled = false)
+    bool toggled = false,
+    bool forcePush = false)
 {
     GameState after = signals;
     auto clericProtection = clericGravityProtection(level, state);
@@ -3051,7 +3196,7 @@ std::optional<MirrorActivationPreview> previewActivationImpl(
         }
     }
 
-    if ((!anyReflected && !pulse && !toggled) || !liveCellsAreUnique(level, after)) {
+    if (!liveCellsAreUnique(level, after)) {
         return std::nullopt;
     }
 
@@ -3094,7 +3239,13 @@ std::optional<MirrorActivationPreview> previewActivationImpl(
         after.enemies[i].fallen = fall.fallen;
     }
 
-    if (!liveCellsAreUnique(level, after) || (!pulse && !toggled && after == state)) {
+    ForcePushResult force;
+    if (forcePush) {
+        force = applyForcePushes(level, state, after, impacts, pressurePlateActivityChanged);
+    }
+    (void)collectPowerups(level, after);
+    if ((!anyReflected && !pulse && !toggled && force.players.empty()) ||
+        !liveCellsAreUnique(level, after) || (!pulse && !toggled && after == state)) {
         return std::nullopt;
     }
     // Reflected units can open or close gates, dropping whatever rests on
@@ -3125,6 +3276,7 @@ std::optional<MirrorActivationPreview> previewActivationImpl(
     if (!dropLostClericProtection(level, after, clericProtection, impacts).empty()) {
         (void)applySupportChanges(level, after, gatesOpen, plateActivity, impacts);
     }
+    (void)collectPowerups(level, after);
     for (MirrorEntityPreview& entity : entities) {
         if (entity.player) {
             entity.destination = playerCell(after, entity.resultPlayerIndex);
@@ -3141,6 +3293,8 @@ std::optional<MirrorActivationPreview> previewActivationImpl(
         .after = std::move(after),
         .entities = std::move(entities),
         .pressurePlateActivityChanged = pressurePlateActivityChanged,
+        .forcePushedMovables = std::move(force.movables),
+        .forcePushPlayers = std::move(force.players),
     };
 }
 
@@ -3157,12 +3311,11 @@ std::optional<MirrorActivationPreview> previewActivation(
 {
     const ActivationSignals signals = activationSignals(level, state);
     auto preview = previewActivationImpl(
-        level, state, signals.state, true, signals.pulse, signals.toggled);
-    // An invalid reflection has no eligible mirror transaction, but must not
-    // discard independent switches occupied by other heroes.
-    if (!preview && (signals.pulse || signals.toggled)) {
+        level, state, signals.state, true, signals.pulse, signals.toggled, true);
+    // Invalid reflections do not discard independent switches or Force Push.
+    if (!preview) {
         preview = previewActivationImpl(
-            level, state, signals.state, false, signals.pulse, signals.toggled);
+            level, state, signals.state, false, signals.pulse, signals.toggled, true);
     }
     return preview;
 }
@@ -3328,6 +3481,7 @@ std::optional<GameState> handleGem(
     }
     resolveEnemyAttacks(level, after, impacts);
     (void)applySupportChanges(level, after, gatesOpen, plateActivity, impacts);
+    (void)collectPowerups(level, after);
     return after;
 }
 
@@ -3494,7 +3648,9 @@ public:
                 settleBlocked();
                 suppressBardInfluences_ = false;
             }
+            (void)collectPowerups(level_, after_);
             anyMovement = resolveSupportChanges() || anyMovement;
+            (void)collectPowerups(level_, after_);
             if (anyMovement) {
                 // A shove can first use the aura and then lose it to linked
                 // movement before reactions sample the board.
@@ -3531,6 +3687,7 @@ public:
             resolveReactions();
         }
         finishCrystalChanges();
+        (void)collectPowerups(level_, after_);
     }
 
     [[nodiscard]] bool playerPushedAlly() const { return playerPushedAlly_; }

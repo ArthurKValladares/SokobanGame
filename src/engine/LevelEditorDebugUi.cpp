@@ -892,7 +892,7 @@ constexpr auto paletteDefinitions = [] {
 }();
 
 enum class PaletteSection : uint8_t {
-    Water, Terrain, Characters, Minecart, Hazards, Activators, Rocks, Miscellaneous
+    Water, Terrain, Characters, Minecart, Hazards, Activators, Rocks, Powerups, Miscellaneous
 };
 
 PaletteSection paletteSectionFor(TileType tile)
@@ -905,6 +905,9 @@ PaletteSection paletteSectionFor(TileType tile)
     }
     if (tileTypeIsPlayerStart(tile)) {
         return PaletteSection::Characters;
+    }
+    if (tileTypeIsPowerup(tile)) {
+        return PaletteSection::Powerups;
     }
     if (tileTypeIsRail(tile) || tileTypeIsMinecart(tile) || tile == TileType::MinecartGate) {
         return PaletteSection::Minecart;
@@ -1048,6 +1051,7 @@ void drawPaletteSections(LevelEditor& editor, const LevelEditorDebugUi::Callback
              std::pair { "Hazards", PaletteSection::Hazards },
              std::pair { "Activators", PaletteSection::Activators },
              std::pair { "Rocks", PaletteSection::Rocks },
+             std::pair { "Powerups", PaletteSection::Powerups },
              std::pair { "Miscelaneous", PaletteSection::Miscellaneous },
          }) {
         if (ImGui::CollapsingHeader(label, ImGuiTreeNodeFlags_DefaultOpen)) {
@@ -1083,6 +1087,9 @@ void drawSelectedTileNotes(const LevelEditor& editor)
     }
     if (editor.selectedTile() == TileType::GemReceiver) {
         ImGui::TextWrapped("Every gem receiver must contain a gem for beams to turn on. Paint a receiver beneath a gem, or a gem on a receiver, in either order. Receivers need no signal links; levels with no receivers keep their beams on.");
+    }
+    if (tileTypeIsPowerup(editor.selectedTile())) {
+        ImGui::TextWrapped("A hero collects a powerup automatically by walking over it. Force Push lasts for this puzzle screen: use Activate while facing an adjacent movable object to launch it until blocked. Paint beneath a hero or object in either order; the item remains on the floor.");
     }
     if (editor.selectedTile() == TileType::LilyPad) {
         ImGui::TextWrapped("Lily pads can be placed only on water. Click a water surface to float a pad above it. Place riders on the layer above the pad, or board from shore. Water streams carry the pad and its riders together when their path is clear.");

@@ -23,6 +23,7 @@
 #include "engine/render/LightingConfig.hpp"
 #include "engine/render/SkyCloudLayer.hpp"
 #include "engine/Rules.hpp"
+#include "engine/StateDelta.hpp"
 #include "engine/render/SceneConfig.hpp"
 #include "engine/render/WaterConfig.hpp"
 #include "engine/render/WaterContactGeometry.hpp"
@@ -89,6 +90,7 @@ const AssetManifest& testManifest()
       ],
       "models": [
         { "name": "Stone", "path": "stone.gltf" },
+        { "name": "PowerupForcePush", "path": "force-push.glb", "preserveSourceScale": true },
         { "name": "RoundRock", "path": "round-rock.glb" },
         { "name": "Ladder", "path": "ladder.glb", "preserveSourceScale": true },
         { "name": "Glass", "path": "glass.gltf" },
@@ -195,6 +197,7 @@ const AssetManifest& testManifest()
         { "tile": "Wall", "model": "Bricks" },
         { "tile": "Ladder", "model": "Ladder" },
         { "tile": "Rock", "model": "Stone" },
+        { "tile": "Force Push", "model": "PowerupForcePush" },
         { "tile": "Round Rock", "model": "RoundRock" },
         { "tile": "Ice", "model": "Glass" },
         { "tile": "Conveyor Up", "model": "Conveyor" },
@@ -5379,6 +5382,83 @@ void testPlayerCopiesRenderAndInterpolateTogether()
         }) == 2);
 }
 
+void testForcePushPresentationKeepsTheCasterStationary()
+{
+    TEST("forcePushPresentationKeepsTheCasterStationary");
+    const auto level = Level::loadFromLayers({ { "......." }, { "CR#R#  " } },
+        "Force Push cast presentation");
+    auto before = rules::initialState(level);
+    before.players[0].abilityGrants.grant(CharacterAbility::ForcePush);
+    before.players[0].facing = MoveDirection::Right;
+    const auto preview = rules::previewActivation(level, before);
+    CHECK(preview.has_value());
+    if (!preview) return;
+    auto action = plans::fromMirrorPreview(before, *preview);
+    CHECK(action.durationSeconds > 0.0f);
+    CHECK(action.playerPushing);
+    CHECK(!action.facingDirection);
+    CHECK(action.after.players[0].cell == before.players[0].cell);
+    const auto animations = testAnimationCatalog();
+    GameplayPresentation presentation;
+    presentation.setAnimationCatalog(&animations);
+    presentation.resetEntities(before);
+    action.presentation = presentation.buildActionPresentation(action, &level);
+    CHECK(std::ranges::none_of(action.presentation.motions, [&](const auto& motion) {
+        return motion.target == EntityTarget { EntityKind::Player, before.players[0].id };
+    }));
+    CHECK(std::ranges::count_if(action.presentation.motions, [](const auto& motion) {
+        return motion.target.kind == EntityKind::Movable && motion.teleport &&
+            motion.teleportBeam == BeamColor::Blue;
+    }) == 2);
+    presentation.beginAction(action, before);
+    presentation.seekAction(action, action.durationSeconds * 0.25f);
+    CHECK(presentation.players()[0].animationUse == AnimationUse::PlayerPush);
+    CHECK(presentation.players()[0].motion.renderPosition == Vec3({ 0, 0, 1 }));
+    const auto undo = plans::inverted(action);
+    CHECK(undo.presentation == action.presentation);
+
+    // A hero standing on the block travels through the same discontinuity,
+    // rather than walking over the wall while its support phases beneath it.
+    before.players.push_back({ .id = 50, .cell = { 1, 0, 2 },
+        .character = CharacterType::Rogue, .controller = 50 });
+    const auto withRider = rules::previewActivation(level, before);
+    CHECK(withRider.has_value());
+    if (!withRider) return;
+    auto ride = plans::fromMirrorPreview(before, *withRider);
+    presentation.resetEntities(before);
+    ride.presentation = presentation.buildActionPresentation(ride, &level);
+    CHECK(std::ranges::any_of(ride.presentation.motions, [](const auto& motion) {
+        return motion.target == EntityTarget { EntityKind::Player, 50 } &&
+            motion.teleport && motion.teleportBeam == BeamColor::Blue;
+    }));
+}
+
+void testPowerupDisappearsWhenCollectedAndReturnsOnUndo()
+{
+    TEST("powerupDisappearsWhenCollectedAndReturnsOnUndo");
+    auto layers = Level::LayerRows { { "...." }, { "C   " } };
+    layers[1][0][1] = tileTypeToChar(TileType::PowerupForcePush);
+    const auto level = Level::loadFromLayers(layers, "powerup rendering");
+    const auto before = rules::initialState(level);
+    const auto after = rules::step(level, before, MoveDirection::Right);
+    GameplayPresentation presentation;
+    const auto countItems = [&](const GameState& state) {
+        presentation.resetEntities(state);
+        const auto frame = RenderFrameBuilder::buildGameplay({
+            .manifest = testManifest(), .level = level, .state = state,
+            .projectedState = state, .presentation = presentation, .settings = {},
+        });
+        return std::ranges::count(frame.tiles, testManifest().modelIdByName("PowerupForcePush"),
+            &RenderFrameData::Tile::model);
+    };
+    CHECK(countItems(before) == 1);
+    CHECK(after.players[0].abilities(level.character()).has(CharacterAbility::ForcePush));
+    CHECK(countItems(after) == 0);
+    auto restored = after;
+    StateDelta::between(before, after).inverted().applyTo(restored);
+    CHECK(countItems(restored) == 1);
+}
+
 void testEngineerGemPlacementAppearsOnlyAtItsReceiver()
 {
     TEST("engineerGemPlacementAppearsOnlyAtItsReceiver");
@@ -8600,6 +8680,8 @@ int main()
     testCarriedObjectsRenderWithTheirHeroTurn();
     testPlayerCopiesShareTheInputFacing();
     testEngineerGemPlacementAppearsOnlyAtItsReceiver();
+    testForcePushPresentationKeepsTheCasterStationary();
+    testPowerupDisappearsWhenCollectedAndReturnsOnUndo();
     testBlockedEngineerCopyKeepsItsOwnFacing();
     testInactiveHeroesKeepTheirFacing();
     testMirrorDuplicationPreviewsEveryDestination();

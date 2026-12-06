@@ -423,6 +423,7 @@ void testActiveScreenCheckpointRoundTrip()
     after.players[0].abilityGrants.pushPower = 2;
     after.players[0].abilityGrants.grant(sokoban::CharacterAbility::Pull);
     after.players[0].abilityGrants.grant(sokoban::CharacterAbility::Crystallize);
+    after.players[0].abilityGrants.grant(sokoban::CharacterAbility::ForcePush);
     after.movables.front().quarterTurns = 1;
     after.movables.front().type = sokoban::TileType::Crystal;
     after.movables.front().crystalOrigin = sokoban::GameState::CrystalOrigin {
@@ -442,6 +443,7 @@ void testActiveScreenCheckpointRoundTrip()
     after.activeButtons = { { 2, 1, 1 }, { 4, 1, 1 } };
     after.activeLevers = { { 1, 1, 1 }, { 3, 1, 1 } };
     after.unlockedGates = { { 2, 1, 1 }, { 4, 1, 1 } };
+    after.collectedPowerups = { { 1, 1, 1 }, { 3, 1, 1 } };
 
     sokoban::GameplaySession::Action move {
         .before = before,
@@ -546,6 +548,8 @@ void testActiveScreenCheckpointRoundTrip()
         "exact committed game state round-trips");
     CHECK_MESSAGE(decoded.profile.activeScreen->session.state.unlockedGates == after.unlockedGates,
         "permanent gate unlocks round-trip in the committed checkpoint");
+    CHECK_MESSAGE(decoded.profile.activeScreen->session.state.collectedPowerups == after.collectedPowerups,
+        "consumed powerups round-trip in the committed checkpoint");
 
     TemporaryDirectory directory;
     sokoban::SaveStore store(directory.path());
@@ -565,6 +569,18 @@ void testActiveScreenCheckpointRoundTrip()
     }
 
     const nlohmann::json current = nlohmann::json::parse(serialized);
+    const auto position = [](int x) {
+        return nlohmann::json { { "x", x }, { "y", 1 }, { "z", 1 } };
+    };
+    for (const auto& invalidPowerups : {
+             nlohmann::json::array({ position(1), position(1) }),
+             nlohmann::json::array({ position(3), position(1) }),
+             nlohmann::json::array({ position(-1) }), nlohmann::json(true) }) {
+        auto invalid = current;
+        invalid["progress"]["activeScreen"]["session"]["state"]["collectedPowerups"] = invalidPowerups;
+        checkThrows([&] { (void)sokoban::decodePlayerProfile(invalid.dump()); },
+            "checkpoint rejects duplicate, unordered, negative or non-array consumed powerups");
+    }
     for (const auto& invalidGates : {
              nlohmann::json { { 2, 1, 1 }, { 2, 1, 1 } },
              nlohmann::json { { 4, 1, 1 }, { 2, 1, 1 } },

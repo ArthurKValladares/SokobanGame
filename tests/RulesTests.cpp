@@ -35,6 +35,224 @@ GridPosition3 cell(int x, int y, int z)
     return { x, y, z };
 }
 
+GameState forcePushState(const Level& level)
+{
+    auto state = rules::initialState(level);
+    state.players[0].abilityGrants.grant(CharacterAbility::ForcePush);
+    state.players[0].facing = MoveDirection::Right;
+    return state;
+}
+
+void testForcePushPickupAndNearestValidDestination()
+{
+    TEST("Force Push is collected by walking and Activate sends only the adjacent movable");
+    auto layers = Level::LayerRows { { "......." }, { "C R##  " } };
+    layers[1][0][1] = tileTypeToChar(TileType::PowerupForcePush);
+    const auto level = makeLevel(layers, CharacterType::Engineer);
+    const auto before = rules::initialState(level);
+    CHECK(before.collectedPowerups.empty());
+    const auto pickedUp = rules::step(level, before, MoveDirection::Right);
+    CHECK(pickedUp.collectedPowerups == std::vector<GridPosition3> { cell(1, 0, 1) });
+    CHECK(pickedUp.players[0].abilities(level.character()).has(CharacterAbility::ForcePush));
+    CHECK(pickedUp.players[0].abilities(level.character()).pushPower == 0);
+    auto collectedAgain = pickedUp;
+    CHECK(!rules::collectPowerups(level, collectedAgain));
+    CHECK(rules::step(level, pickedUp, MoveDirection::Right) == pickedUp);
+    const auto activated = rules::previewActivation(level, pickedUp);
+    CHECK(activated.has_value());
+    if (!activated) return;
+    CHECK(activated->after.players == pickedUp.players);
+    CHECK(activated->after.movables[0].cell == cell(5, 0, 1));
+    CHECK(activated->forcePushPlayers == std::vector<EntityId> { pickedUp.players[0].id });
+    CHECK(activated->forcePushedMovables == std::vector<EntityId> { pickedUp.movables[0].id });
+    CHECK(activated->after.players[0].abilities(level.character()).has(CharacterAbility::ForcePush));
+    auto undone = activated->after;
+    StateDelta::between(pickedUp, activated->after).inverted().applyTo(undone);
+    CHECK(undone == pickedUp);
+    StateDelta::between(before, pickedUp).inverted().applyTo(undone);
+    CHECK(undone == before);
+    CHECK(rules::initialState(level) == before);
+
+    TEST("Force Push stops at the first empty valid cell and requires an adjacent target");
+    const auto ordinary = makeLevel({ { "......" }, { "CR #  " } });
+    const auto nearby = rules::activate(ordinary, forcePushState(ordinary));
+    CHECK(nearby && nearby->movables[0].cell == cell(2, 0, 1));
+    const auto distant = makeLevel({ { "......" }, { "C R   " } });
+    CHECK(!rules::activate(distant, forcePushState(distant)));
+    auto wrongFacing = forcePushState(ordinary);
+    wrongFacing.players[0].facing = MoveDirection::Down;
+    CHECK(!rules::activate(ordinary, wrongFacing));
+}
+
+void testForcePushCascadesAndFailuresAreAtomic()
+{
+    TEST("Force Push cascades from the first valid cell across separate walls");
+    const auto level = makeLevel({ { "......." }, { "CR#R#  " } });
+    const auto before = forcePushState(level);
+    const auto result = rules::previewActivation(level, before);
+    CHECK(result.has_value());
+    if (!result) return;
+    CHECK(result->after.players == before.players);
+    CHECK(result->after.movables[0].cell == cell(3, 0, 1));
+    CHECK(result->after.movables[1].cell == cell(5, 0, 1));
+    CHECK(result->forcePushedMovables.size() == 2);
+    const auto blocked = makeLevel({ { "....." }, { "CR#R#" } });
+    CHECK(!rules::activate(blocked, forcePushState(blocked)));
+    const auto heroBlocked = makeLevel({ { "...." }, { "CRQ " } });
+    CHECK(!rules::activate(heroBlocked, forcePushState(heroBlocked)));
+    const auto enemyBlocked = makeLevel({ { "...." }, { "CRN " } });
+    CHECK(!rules::activate(enemyBlocked, forcePushState(enemyBlocked)));
+
+    TEST("Force Push skips a locked destination block but cannot launch a locked target");
+    const auto locked = Level::loadFromDefinition({
+        .layers = { { "......" }, { "CR R  " } },
+        .lockPlates = { { .cell = cell(3, 0, 1), .startEnabled = true } },
+        .plates = { { .cell = cell(3, 0, 1), .tile = TileType::LockPlate } },
+    }, "Force Push locked destination");
+    auto launch = forcePushState(locked);
+    launch.movables[0].cell = cell(2, 0, 1);
+    launch.players[0].cell = cell(1, 0, 1);
+    const auto overLocked = rules::activate(locked, launch);
+    CHECK(overLocked && overLocked->movables[0].cell == cell(4, 0, 1));
+    CHECK(overLocked && overLocked->movables[1] == launch.movables[1]);
+    launch.players[0].cell = cell(2, 0, 1);
+    launch.movables[0].cell = cell(0, 0, 1);
+    CHECK(!rules::activate(locked, launch));
+}
+
+void testPowerupCollectionIncludesFastTravelAndInitialOccupants()
+{
+    TEST("Powerup pickup records intermediate fast walking cells and initial occupants");
+    auto layers = Level::LayerRows { { "......" }, { "C     " } };
+    layers[1][0][1] = tileTypeToChar(TileType::PowerupForcePush);
+    const auto level = makeLevel(layers);
+    const auto fast = rules::step(level, rules::initialState(level), MoveDirection::Right,
+        { .playerMove = 3 });
+    CHECK(fast.players[0].cell == cell(3, 0, 1));
+    CHECK(fast.players[0].abilities(level.character()).has(CharacterAbility::ForcePush));
+    CHECK(fast.collectedPowerups == std::vector<GridPosition3> { cell(1, 0, 1) });
+    const auto occupied = Level::loadFromDefinition({
+        .layers = { { "...." }, { "C   " } },
+        .plates = { { .cell = cell(0, 0, 1), .tile = TileType::PowerupForcePush } },
+    }, "initial powerup occupant");
+    const auto initial = rules::initialState(occupied);
+    CHECK(initial.players[0].abilities(occupied.character()).has(CharacterAbility::ForcePush));
+    CHECK(initial.collectedPowerups == std::vector<GridPosition3> { cell(0, 0, 1) });
+
+    TEST("Activate collects a powerup reached by a linked minecart rider");
+    auto cartLayers = Level::LayerRows { { "....." }, { " CM-_" }, { "  R  " }, { "     " } };
+    cartLayers[3][0][4] = tileTypeToChar(TileType::PowerupForcePush);
+    const auto cart = Level::loadFromDefinition({
+        .layers = cartLayers,
+        .plates = { { .cell = cell(1, 0, 1), .tile = TileType::Button },
+            { .cell = cell(2, 0, 1), .tile = TileType::RailStopEastWest } },
+        .minecarts = { { .cell = cell(2, 0, 1),
+            .pressurePlates = { cell(1, 0, 1) }, .initialDirection = 1 } },
+    }, "powerup on cart arrival");
+    auto board = rules::initialState(cart);
+    board.players.push_back({ .id = 50, .cell = cell(2, 0, 3),
+        .character = CharacterType::Rogue, .controller = 50 });
+    const auto arrival = rules::activate(cart, board);
+    CHECK(arrival.has_value());
+    CHECK(arrival && arrival->players[1].cell == cell(4, 0, 3));
+    CHECK(arrival && arrival->players[1].abilities(cart.character()).has(CharacterAbility::ForcePush));
+    CHECK(arrival && arrival->collectedPowerups == std::vector<GridPosition3> { cell(4, 0, 3) });
+}
+
+void testForcePushSupportsMovableKindsGravityAndRiders()
+{
+    TEST("Force Push accepts every movable kind without changing its identity or facing");
+    for (const auto type : { TileType::Rock, TileType::RoundRock, TileType::Ice,
+             TileType::Gem, TileType::Crystal, TileType::SkippingCrystal,
+             TileType::TurretNorth, TileType::MagicMirrorNorthWest,
+             TileType::BeamEmitterGreenEast, TileType::RobotEast }) {
+        const auto level = makeLevel({ { "......" }, { "CR#   " } });
+        auto before = forcePushState(level);
+        before.movables[0].type = type;
+        before.movables[0].quarterTurns = 2;
+        const auto result = rules::activate(level, before);
+        CHECK(result.has_value());
+        if (!result) continue;
+        CHECK(result->movables[0].id == before.movables[0].id);
+        CHECK(result->movables[0].type == type);
+        CHECK(result->movables[0].quarterTurns == 2);
+        CHECK(result->movables[0].cell == cell(3, 0, 1));
+    }
+
+    TEST("Force Push does not seed blocked ice momentum");
+    const auto icy = makeLevel({ { "......" }, { "CR# # " } });
+    auto iceBefore = forcePushState(icy);
+    iceBefore.movables[0].type = TileType::Ice;
+    const auto iceStopped = rules::activate(icy, iceBefore);
+    CHECK(iceStopped && iceStopped->movables[0].cell == cell(3, 0, 1));
+    CHECK(iceStopped && !iceStopped->movables[0].sliding);
+    CHECK(iceStopped && !rules::hasPendingMotion(icy, *iceStopped));
+
+    TEST("Force Push carries a block's riders and resolves its destination fall");
+    const auto level = makeLevel({ { "......." }, { ".. #   " }, { "CR#    " }, { "       " } });
+    auto before = forcePushState(level);
+    before.players.push_back({ .id = 50, .cell = cell(1, 0, 3),
+        .character = CharacterType::Rogue, .controller = 50 });
+    const auto result = rules::activate(level, before);
+    CHECK(result.has_value());
+    CHECK(result && result->movables[0].cell == cell(3, 0, 2));
+    CHECK(result && result->players[1].cell == cell(3, 0, 3));
+    CHECK(result && result->players[0] == before.players[0]);
+
+    const auto fallLevel = makeLevel({ { "......" }, { "..    " }, { "CR#   " } });
+    const auto fallen = rules::activate(fallLevel, forcePushState(fallLevel));
+    CHECK(fallen && fallen->movables[0].cell == cell(3, 0, 1));
+    CHECK(fallen && !fallen->movables[0].dead);
+}
+
+void testForcePushComposesWithSwitchesAndMirrors()
+{
+    TEST("Force Push and occupied buttons share Activate");
+    const auto level = Level::loadFromDefinition({
+        .layers = { { "......" }, { "CR# G " } },
+        .gates = { { .cell = cell(4, 0, 1), .pressurePlates = { cell(0, 0, 1) } } },
+        .plates = { { .cell = cell(0, 0, 1), .tile = TileType::Button } },
+    }, "Force Push button");
+    const auto result = rules::previewActivation(level, forcePushState(level));
+    CHECK(result && result->after.movables[0].cell == cell(3, 0, 1));
+    CHECK(result && !result->after.activeButtons.empty());
+    CHECK(result && rules::isGateOpen(level, result->after, level.gates()[0]));
+
+    TEST("Force Push releases physical plates and marks global signal activity");
+    const auto plate = Level::loadFromDefinition({
+        .layers = { { "......" }, { "CR# G " } },
+        .gates = { { .cell = cell(4, 0, 1), .pressurePlates = { cell(1, 0, 1) } } },
+        .plates = { { .cell = cell(1, 0, 1), .tile = TileType::PressurePlate } },
+    }, "Force Push plate release");
+    const auto plateBefore = forcePushState(plate);
+    CHECK(rules::isGateOpen(plate, plateBefore, plate.gates()[0]));
+    const auto released = rules::previewActivation(plate, plateBefore);
+    CHECK(released && released->pressurePlateActivityChanged);
+    CHECK(released && !rules::isGateOpen(plate, released->after, plate.gates()[0]));
+
+    TEST("Force Push succeeds independently of a valid or invalid mirror transaction");
+    for (const bool invalidMirror : { false, true }) {
+        auto layers = Level::LayerRows {
+            { ".......", ".......", ".......", ".......", "......." },
+            { "  3    ", "       ", "  C    ", "       ", "  2    " },
+        };
+        if (invalidMirror) layers[1][0][0] = '#';
+        const auto mirrors = makeLevel(layers);
+        auto state = rules::initialState(mirrors);
+        state.players.push_back({ .id = 50, .cell = cell(0, 3, 1),
+            .character = CharacterType::Engineer, .controller = 50, .facing = MoveDirection::Right });
+        state.players[1].abilityGrants.grant(CharacterAbility::ForcePush);
+        state.movables.push_back({ .id = 100, .type = TileType::Rock, .cell = cell(1, 3, 1) });
+        const auto activated = rules::previewActivation(mirrors, state);
+        CHECK(activated.has_value());
+        if (!activated) continue;
+        CHECK(activated->after.movables.back().cell == cell(2, 3, 1));
+        CHECK(activated->after.players.size() == (invalidMirror ? 2U : 3U));
+        CHECK(activated->forcePushPlayers == std::vector<EntityId> { 50 });
+        CHECK(activated->entities.empty() == invalidMirror);
+    }
+}
+
 void testEngineerWalksThroughGemsAndTurnsOnlyByMoving()
 {
     TEST("Engineer walks through gems, cannot push, and keeps its heading when blocked");
@@ -6863,6 +7081,11 @@ void testEngineerInventorySurvivesCrystalsAndMirrorMerging()
 
 int main()
 {
+    testForcePushPickupAndNearestValidDestination();
+    testForcePushCascadesAndFailuresAreAtomic();
+    testPowerupCollectionIncludesFastTravelAndInitialOccupants();
+    testForcePushSupportsMovableKindsGravityAndRiders();
+    testForcePushComposesWithSwitchesAndMirrors();
     testEngineerWalksThroughGemsAndTurnsOnlyByMoving();
     testEngineerCarriesSeveralGemsAndPlacesOnlyInEmptySlots();
     testEngineerPickupWithdrawsGemPoweredTerrainProtection();

@@ -132,6 +132,14 @@ struct StateDelta {
         bool operator==(const GateUnlockChange&) const = default;
     };
     std::vector<GateUnlockChange> gateUnlocks;
+    struct PowerupCollectionChange {
+        GridPosition3 cell {};
+        bool before = false;
+        bool after = false;
+        bool operator==(const PowerupCollectionChange&) const = default;
+    };
+    // Key consumed pickups by cell so independent collections compose.
+    std::vector<PowerupCollectionChange> powerupCollections;
 };
 
 } // namespace sokoban

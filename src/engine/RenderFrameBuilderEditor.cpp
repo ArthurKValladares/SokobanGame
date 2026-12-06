@@ -1788,7 +1788,7 @@ RenderFrameData::Tile tileVisual(
     const bool elevator = tileTypeIsElevator(tile);
     // Edge controls keep their authored compact footprint and edge placement
     // inside a unit tile transform, just like the other source-scale models.
-    const float tileSize = rail || edgeControl || tile == TileType::GemReceiver
+    const float tileSize = rail || edgeControl || tile == TileType::GemReceiver || tileTypeIsPowerup(tile)
         ? 1.0f
         : rotator
         ? config::rotatorPlateWidthDepth
@@ -1827,7 +1827,7 @@ RenderFrameData::Tile tileVisual(
         // Conveyors are the reason this is shared: they are neither a surface
         // entity nor a solid block, so anything that only tests those two ends
         // up drawing them flat.
-        .height = tile == TileType::Ladder || edgeControl || tile == TileType::GemReceiver
+        .height = tile == TileType::Ladder || edgeControl || tile == TileType::GemReceiver || tileTypeIsPowerup(tile)
             ? 1.0f
             : rotator
             ? config::rotatorPlateHeight
@@ -1844,7 +1844,8 @@ RenderFrameData::Tile tileVisual(
                               tileTypeIsWardrobe(tile)
                             ? 1.0f
                             : 0.0f)),
-        .pickHeight = tile == TileType::GemReceiver
+        .pickHeight = tileTypeIsPowerup(tile)
+            ? std::optional { 0.34f } : tile == TileType::GemReceiver
             ? std::optional { 0.14f } : std::nullopt,
         .blurBehind = tile == TileType::Ice || tileTypeIsCrystal(tile),
         .showGrid = !tileTypeIsPlayerStart(tile) && tile != TileType::LilyPad,

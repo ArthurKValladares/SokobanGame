@@ -1,0 +1,12 @@
+@character engineer
+@powerup {"cell":[1,1,1],"type":"force-push"}
+
+@layer 0
+........
+........
+........
+
+@layer 1
+#      #
+CDR#R# E
+#      #

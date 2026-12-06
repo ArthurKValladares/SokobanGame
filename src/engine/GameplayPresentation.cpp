@@ -1444,6 +1444,11 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentationLeg(
 {
     PresentationTransactionBuilder builder(animationCatalog_);
     const float motionDuration = std::max(action.durationSeconds, 0.0f);
+    // Walking pushes carry a heading. Stationary Force Push is part of
+    // Activate; recover its exact participants from the same pure preview.
+    const auto forceActivation = level && action.playerPushing && !action.facingDirection
+        ? rules::previewActivation(*level, action.before)
+        : std::nullopt;
     const std::vector<ElevatorMove> elevators =
         platformMoves(action.before, action.after, motionDuration, level, activationStepSeconds);
     const auto walkedCell = [&](std::size_t index) {
@@ -1487,6 +1492,30 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentationLeg(
                 teleportPlayers[index] = BeamColor::Orange;
             }
         }
+    }
+    const auto forceCarrierJump = [&](GridPosition3 before, GridPosition3 after)
+        -> std::optional<BeamColor> {
+        if (!forceActivation || std::abs(after.x - before.x) + std::abs(after.y - before.y) <= 1)
+            return std::nullopt;
+        for (std::size_t index = 0; index < action.before.movables.size(); ++index) {
+            const auto& carrier = action.before.movables[index];
+            if (carrier.dead || carrier.fallen || carrier.cell.x != before.x ||
+                carrier.cell.y != before.y || carrier.cell.z >= before.z ||
+                std::ranges::find(forceActivation->forcePushedMovables,
+                    movableTarget(carrier, index).id) == forceActivation->forcePushedMovables.end()) continue;
+            const auto afterIndex = matchingIndex<EntityKind::Movable>(
+                action.before.movables, index, action.after.movables);
+            if (!afterIndex) continue;
+            const auto destination = action.after.movables[*afterIndex].cell;
+            if (destination.x - carrier.cell.x == after.x - before.x &&
+                destination.y - carrier.cell.y == after.y - before.y &&
+                destination.z - carrier.cell.z == after.z - before.z) return BeamColor::Blue;
+        }
+        return std::nullopt;
+    };
+    for (std::size_t index = 0; index < teleportPlayers.size(); ++index) {
+        if (const auto jump = forceCarrierJump(action.before.players[index].cell, walkedCell(index)))
+            teleportPlayers[index] = jump;
     }
     const auto teleportsWithCarrier = [&](GridPosition3 before, GridPosition3 after)
         -> std::optional<BeamColor> {
@@ -1664,13 +1693,15 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentationLeg(
             plans::stoneBrokenByPlayer(*level, action, index).has_value();
         const bool unlockingRedGate = level &&
             plans::redGateUnlockedByPlayer(*level, action, index).has_value();
-        if (moved || transformed || breakingStone || unlockingRedGate) {
+        const bool forcePushing = forceActivation && std::ranges::find(
+            forceActivation->forcePushPlayers, target.id) != forceActivation->forcePushPlayers.end();
+        if (moved || transformed || breakingStone || unlockingRedGate || forcePushing) {
             const auto abilities = level
                 ? rules::heroAbilities(*level, action.before, index)
                 : before.abilities(CharacterType::Rogue);
             const auto teleport = teleportPlayers[index];
             const AnimationUse movementUse = teleport ? playerRestAnimation(before)
-                : transformed || breakingStone || unlockingRedGate ? AnimationUse::PlayerPush
+                : transformed || breakingStone || unlockingRedGate || forcePushing ? AnimationUse::PlayerPush
                 : action.playerPulling
                 ? AnimationUse::PlayerPull
                 : action.playerPushing && abilities.pushPower != 0 &&
@@ -1732,9 +1763,16 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentationLeg(
                 (before.cell.x != walkedTo.x || before.cell.y != walkedTo.y) &&
                 (tileTypeIsWater(level->supportingTileAt(before.cell).value_or(TileType::Air)) ||
                  tileTypeIsWater(level->supportingTileAt(walkedTo).value_or(TileType::Air)));
+            const auto forced = forceActivation && std::ranges::find(
+                forceActivation->forcePushedMovables, movableTarget(before, index).id) !=
+                    forceActivation->forcePushedMovables.end();
+            const auto forceJump = forced &&
+                    std::abs(before.cell.x - walkedTo.x) + std::abs(before.cell.y - walkedTo.y) > 1
+                ? std::optional(BeamColor::Blue) : std::nullopt;
             addUnitMotion(
                 movableTarget(before, index), before.cell, walkedTo, from, to,
-                skips ? 0.16f : 0.0f, teleportsWithCarrier(before.cell, walkedTo));
+                skips ? 0.16f : 0.0f,
+                forceJump ? forceJump : teleportsWithCarrier(before.cell, walkedTo));
         }
     }
 
@@ -1783,8 +1821,9 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentationLeg(
             diedInVoid(action.before, before.cell, before.dead));
         const Vec3 to = movableRenderTarget(walkedTo, after.fallen, voidDeath);
         if (gridDistance(from, to) > 0.0001f) {
+            const auto forceJump = forceCarrierJump(before.cell, walkedTo);
             addUnitMotion(target, before.cell, walkedTo, from, to, 0.0f,
-                teleportsWithCarrier(before.cell, walkedTo));
+                forceJump ? forceJump : teleportsWithCarrier(before.cell, walkedTo));
         }
 
         for (std::size_t playerIndex = 0;
@@ -2611,6 +2650,14 @@ std::vector<GameplayFeedbackCue> GameplayPresentation::buildActionFeedbackCues(
 {
     if (!config::actionFeedbackEnabled || action.reversed) return {};
     auto cues = physicalFeedbackCues(level, action);
+    for (const auto cell : action.after.collectedPowerups) {
+        if (std::ranges::find(action.before.collectedPowerups, cell) !=
+            action.before.collectedPowerups.end()) continue;
+        cues.push_back({ .kind = GameplayFeedback::Teleport,
+            .position = toVec3(cell) + Vec3 { 0.5f, 0.5f, 0.10f },
+            .triggerSeconds = action.durationSeconds,
+            .color = { 1.0f, 0.75f, 0.16f } });
+    }
     for (std::size_t index = 0; index < action.before.players.size(); ++index) {
         if (const auto broken = plans::stoneBrokenByPlayer(level, action, index)) {
             const auto& stone = action.before.movables[*broken];

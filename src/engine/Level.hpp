@@ -142,6 +142,13 @@ public:
         bool operator==(const Plate&) const = default;
     };
 
+    struct Powerup {
+        GridPosition3 cell {};
+        TileType type = TileType::PowerupForcePush;
+
+        bool operator==(const Powerup&) const = default;
+    };
+
     // Level-editor bookkeeping, never read by gameplay. In the editor a
     // pressure plate drives every gate, rotator, lock plate and elevator of its color;
     // saving turns those color groups into the explicit `pressurePlates`
@@ -429,6 +436,9 @@ public:
     // Every gem receiver, including receivers authored beneath a unit.
     // These are global beam-power sockets, independent of signal-source wires.
     [[nodiscard]] const std::vector<GridPosition3>& gemReceivers() const { return gemReceivers_; }
+    // Authored collectibles in canonical layer/row/column order, including
+    // those placed beneath an initial unit. Consumption belongs to GameState.
+    [[nodiscard]] const std::vector<Powerup>& powerups() const { return powerups_; }
     [[nodiscard]] const std::vector<Gate>& gates() const { return gates_; }
     [[nodiscard]] const Gate* gateAt(GridPosition3 cell) const;
     [[nodiscard]] const Gate* gateForPressurePlate(GridPosition3 cell) const;
@@ -490,6 +500,7 @@ private:
     std::vector<GridPosition3> enemyStarts_;
     std::vector<GridPosition3> pressurePlates_;
     std::vector<GridPosition3> gemReceivers_;
+    std::vector<Powerup> powerups_;
     std::vector<Gate> gates_;
     std::vector<Rotator> rotators_;
     std::vector<LockPlate> lockPlates_;

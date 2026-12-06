@@ -144,6 +144,11 @@ inline constexpr Entry levelSelector {
                  "Push or carry one onto every gem receiver to power all beams. Gems "
                  "are non-organic, so turrets do not target them.",
                  "jewel gemstone sapphire blue receiver socket slot power" };
+    case TileType::PowerupForcePush:
+        return { "Grants Force Push when a hero walks over it, for this puzzle screen.",
+                 "Use Activate while facing an adjacent movable object to "
+                 "launch it until it hits an obstacle.",
+                 "powerup pickup collect sword force push launch shove upgrade" };
     case TileType::SkippingCrystal:
         return { "A pushable crystal that skips across water.",
                  "Place on shore and leave a straight path across the water.",

@@ -609,6 +609,51 @@ void testRangerStartsAndWardrobesRoundTrip()
     CHECK(Level::parseDefinition(druidSerialized, "druid round trip") == definition);
 }
 
+void testPowerupsRoundTripAndRemainWalkable()
+{
+    TEST("powerupsRoundTripAndRemainWalkable");
+    Level::Definition definition {
+        .layers = { { "....." }, { "CCR D" } },
+        .plates = { { { 0, 0, 1 }, TileType::PowerupForcePush },
+                    { { 2, 0, 1 }, TileType::PowerupForcePush } },
+    };
+    definition.layers[1][0][4] = tileTypeToChar(TileType::PowerupForcePush);
+    const auto lines = Level::serializeDefinition(definition);
+    CHECK(std::ranges::count_if(lines, [](const auto& line) {
+        return line.starts_with("@powerup ");
+    }) == 3);
+    CHECK(std::ranges::none_of(lines, [](const auto& line) {
+        return line.find('\x8e') != std::string::npos;
+    }));
+    CHECK(Level::parseDefinition(lines, "powerup round trip") == definition);
+    const auto level = Level::loadFromDefinition(definition, "powerup tiles");
+    CHECK(level.powerups() == (std::vector<Level::Powerup> {
+        { { 0, 0, 1 }, TileType::PowerupForcePush },
+        { { 2, 0, 1 }, TileType::PowerupForcePush },
+        { { 4, 0, 1 }, TileType::PowerupForcePush },
+    }));
+    CHECK(level.isWalkable({ 0, 0, 1 }));
+    CHECK(level.isWalkable({ 4, 0, 1 }));
+    CHECK(level.movableTiles().size() == 1);
+    CHECK(!tileTypeIsMovableObject(TileType::PowerupForcePush));
+    CHECK(!tileTypeSupportsEntity(TileType::PowerupForcePush));
+    CHECK(!tileTypeIsSignalSource(TileType::PowerupForcePush));
+    CHECK(level.pressurePlates().empty());
+    checkThrowsContaining([] {
+        (void)Level::parseDefinition({ "@powerup {\"cell\":[1,0,1],\"type\":\"unknown\"}",
+            "@layer 0", "..", "@layer 1", "CD" }, "bad powerup type");
+    }, "Unknown powerup");
+    checkThrowsContaining([] {
+        (void)Level::parseDefinition({ "@powerup {\"cell\":[1,0,1],\"type\":\"force-push\"}",
+            "@powerup {\"cell\":[1,0,1],\"type\":\"force-push\"}",
+            "@layer 0", "..", "@layer 1", "CD" }, "duplicate powerup");
+    }, "Duplicate powerup");
+    checkThrowsContaining([] {
+        (void)Level::parseDefinition({ "@powerup {\"cell\":[1,0,1],\"type\":\"force-push\"}",
+            "@layer 0", "..", "@layer 1", "C#" }, "powerup on wall");
+    }, "placeholder or a unit");
+}
+
 void testEngineerStartsAndWardrobesRoundTrip()
 {
     TEST("engineerStartsAndWardrobesRoundTrip");
@@ -2164,6 +2209,7 @@ int main()
     testClericStartsAndWardrobesRoundTrip();
     testRangerStartsAndWardrobesRoundTrip();
     testEngineerStartsAndWardrobesRoundTrip();
+    testPowerupsRoundTripAndRemainWalkable();
     TEST("lecternMetadata");
     const Level::Definition lecternDefinition {
         .layers = { { "..." }, { "CT " } },

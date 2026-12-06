@@ -198,6 +198,11 @@ RenderAssetRequirements renderActionAssetRequirementsForLevel(
     requireUse(AnimationUse::PlayerPull, manifest.playerPullAnimation());
     requireUse(AnimationUse::PlayerDeath, manifest.playerDeathAnimation());
     requireUse(AnimationUse::PlayerDeadIdle, manifest.playerDeadIdleAnimation());
+    if (!level.powerups().empty()) {
+        requirements.requireTexture(manifest.findTextureIdByName("ParticleGlow"));
+        requirements.requireTexture(manifest.findTextureIdByName(config::beamGlowTextureName));
+        requirements.requireTexture(manifest.findTextureIdByName(config::beamSparkleTextureName));
+    }
     requireUse(
         AnimationUse::MirrorPreviewPlayerIdle,
         manifest.playerIdleAnimation());

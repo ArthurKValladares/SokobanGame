@@ -319,7 +319,7 @@ GameState gameStateFromJson(const Json& value, std::string_view context)
 {
     rejectUnknownProperties(
         value,
-        { "players", "movables", "enemies", "turnedMirrors", "elevators", "minecarts", "wardrobes", "activeButtons", "activeLevers", "unlockedGates" },
+        { "players", "movables", "enemies", "turnedMirrors", "elevators", "minecarts", "wardrobes", "activeButtons", "activeLevers", "unlockedGates", "collectedPowerups" },
         context);
     GameState state;
     const Json& players = requiredProperty(value, "players", context);
@@ -581,6 +581,24 @@ GameState gameStateFromJson(const Json& value, std::string_view context)
             state.unlockedGates.push_back(cell);
         }
     }
+    if (value.contains("collectedPowerups")) {
+        const Json& powerups = value["collectedPowerups"];
+        if (!powerups.is_array()) fail(context, "property 'collectedPowerups' must be an array");
+        for (const Json& powerup : powerups) {
+            const GridPosition3 cell = positionFromJson(powerup, context);
+            if (cell.x < 0 || cell.y < 0 || cell.z < 0) {
+                fail(context, "collected powerup coordinates must not be negative");
+            }
+            if (!state.collectedPowerups.empty()) {
+                const auto previous = state.collectedPowerups.back();
+                if (std::array { cell.z, cell.y, cell.x } <=
+                    std::array { previous.z, previous.y, previous.x }) {
+                    fail(context, "collected powerups must be unique and in z/y/x order");
+                }
+            }
+            state.collectedPowerups.push_back(cell);
+        }
+    }
     std::vector<EntityId> carriedGemIds;
     const auto validateInventory = [&](const auto& inventory) {
         for (const EntityId id : inventory) {
@@ -725,6 +743,13 @@ OrderedJson gameStateToJson(const GameState& state)
             arrayWithCapacity(state.unlockedGates.size());
         for (const GridPosition3 cell : state.unlockedGates) {
             gates.push_back(positionToJson(cell));
+        }
+    }
+    if (!state.collectedPowerups.empty()) {
+        OrderedJson& powerups = result["collectedPowerups"] =
+            arrayWithCapacity(state.collectedPowerups.size());
+        for (const GridPosition3 cell : state.collectedPowerups) {
+            powerups.push_back(positionToJson(cell));
         }
     }
     return result;

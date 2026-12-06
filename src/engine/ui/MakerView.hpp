@@ -459,7 +459,7 @@ private:
         const MakerViewInput& input);
 
     UiScroll paletteScroll_;
-    using PaletteSections = std::array<bool, 8>;
+    using PaletteSections = std::array<bool, 9>;
     PaletteSections collapsedPaletteSections_ {};
     PaletteSections collapsedSearchSections_ {};
     UiScroll linkScroll_;

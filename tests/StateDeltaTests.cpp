@@ -314,11 +314,57 @@ void testWardrobeChangesApplyAndInvert()
     CHECK(state == before);
 }
 
+void testPowerupCollectionDeltasMergeAndInvertWithoutClobberingOtherPickups()
+{
+    TEST("powerupCollectionDeltasMergeAndInvertWithoutClobberingOtherPickups");
+    const GridPosition3 first = cell(2, 1, 1);
+    const GridPosition3 second = cell(4, 1, 1);
+    const GridPosition3 third = cell(1, 2, 1);
+    GameState before = twoPlayersAndARock();
+    before.collectedPowerups = { first };
+    GameState changed = before;
+    changed.collectedPowerups = { second };
+    const auto delta = StateDelta::between(before, changed);
+    CHECK(!delta.empty());
+    CHECK(delta.changedEntityCount() == 0);
+    CHECK(delta.powerupCollections.size() == 2);
+    GameState exact = before;
+    delta.applyTo(exact);
+    CHECK(exact == changed);
+    delta.inverted().applyTo(exact);
+    CHECK(exact == before);
+
+    GameState concurrent = before;
+    concurrent.collectedPowerups.push_back(third);
+    concurrent.players[1].cell.x += 1;
+    const GameState otherAction = concurrent;
+    delta.applyTo(concurrent);
+    CHECK(concurrent.collectedPowerups == std::vector<GridPosition3>({ second, third }));
+    CHECK(concurrent.players == otherAction.players);
+    delta.inverted().applyTo(concurrent);
+    CHECK(concurrent == otherAction);
+
+    GameState left = before;
+    left.collectedPowerups.push_back(second);
+    GameState right = before;
+    right.collectedPowerups.push_back(third);
+    GameState merged = before;
+    StateDelta::between(before, right).applyTo(merged);
+    StateDelta::between(before, left).applyTo(merged);
+    CHECK(merged.collectedPowerups == std::vector<GridPosition3>({ first, second, third }));
+    const auto restart = StateDelta::between(merged, GameState {});
+    restart.applyTo(merged);
+    CHECK(merged == GameState {});
+    restart.inverted().applyTo(merged);
+    CHECK(merged.collectedPowerups == std::vector<GridPosition3>({ first, second, third }));
+}
+
 } // namespace
 
 int main()
 {
     testGateUnlockDeltasMergeAndInvertWithoutLosingOtherChanges();
+    testPowerupCollectionDeltasMergeAndInvertWithoutClobberingOtherPickups();
     testUnchangedEntitiesAreAbsent();
     testApplyingReproducesAfter();
     testChangedEntityIdsUseOneCanonicalOrder();

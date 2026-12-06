@@ -255,6 +255,16 @@ StateDelta StateDelta::between(
             delta.gateUnlocks.push_back({ .cell = cell, .after = true });
         }
     }
+    for (const GridPosition3 cell : before.collectedPowerups) {
+        if (std::ranges::find(after.collectedPowerups, cell) == after.collectedPowerups.end()) {
+            delta.powerupCollections.push_back({ .cell = cell, .before = true });
+        }
+    }
+    for (const GridPosition3 cell : after.collectedPowerups) {
+        if (std::ranges::find(before.collectedPowerups, cell) == before.collectedPowerups.end()) {
+            delta.powerupCollections.push_back({ .cell = cell, .after = true });
+        }
+    }
     return delta;
 }
 
@@ -279,6 +289,19 @@ void StateDelta::applyTo(GameState& state) const
     }
     if (!gateUnlocks.empty()) {
         std::ranges::sort(state.unlockedGates, {}, [](GridPosition3 cell) {
+            return std::array { cell.z, cell.y, cell.x };
+        });
+    }
+    for (const PowerupCollectionChange& change : powerupCollections) {
+        const auto found = std::ranges::find(state.collectedPowerups, change.cell);
+        if (change.after && found == state.collectedPowerups.end()) {
+            state.collectedPowerups.push_back(change.cell);
+        } else if (!change.after && found != state.collectedPowerups.end()) {
+            state.collectedPowerups.erase(found);
+        }
+    }
+    if (!powerupCollections.empty()) {
+        std::ranges::sort(state.collectedPowerups, {}, [](GridPosition3 cell) {
             return std::array { cell.z, cell.y, cell.x };
         });
     }
@@ -348,6 +371,12 @@ StateDelta StateDelta::inverted() const
         invertedGateUnlocks.push_back({
             .cell = change.cell, .before = change.after, .after = change.before });
     }
+    std::vector<PowerupCollectionChange> invertedPowerupCollections;
+    invertedPowerupCollections.reserve(powerupCollections.size());
+    for (const PowerupCollectionChange& change : powerupCollections) {
+        invertedPowerupCollections.push_back({
+            .cell = change.cell, .before = change.after, .after = change.before });
+    }
     return {
         .players = invert(players),
         .movables = invert(movables),
@@ -363,6 +392,7 @@ StateDelta StateDelta::inverted() const
             ? std::optional<LeverChange> { { levers->after, levers->before } }
             : std::nullopt,
         .gateUnlocks = std::move(invertedGateUnlocks),
+        .powerupCollections = std::move(invertedPowerupCollections),
     };
 }
 
@@ -370,7 +400,8 @@ bool StateDelta::empty() const
 {
     return players.empty() && movables.empty() && enemies.empty() &&
         mirrors.empty() && elevators.empty() && minecarts.empty() &&
-        wardrobes.empty() && !buttons && !levers && gateUnlocks.empty();
+        wardrobes.empty() && !buttons && !levers && gateUnlocks.empty() &&
+        powerupCollections.empty();
 }
 
 std::size_t StateDelta::changedEntityCount() const
