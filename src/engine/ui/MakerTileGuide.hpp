@@ -119,6 +119,12 @@ inline constexpr Entry levelSelector {
                  "crystals to restore them.",
                  "Leave space for the Druid to approach a hero or enemy.",
                  "crystallize transform petrify player start spawn" };
+    case TileType::Engineer:
+        return { "Walks through gems and carries several at once, but cannot "
+                 "push or turn without walking.",
+                 "Use Pick up / place gem while standing on a gem or an "
+                 "empty gem receiver.",
+                 "carry collect pickup gemstone jewel player start spawn" };
     case TileType::Rock:
         return { "A pushable block that can hold a pressure plate down.",
                  "Leave room for a push. Use Connect to make two stones move "
@@ -133,6 +139,11 @@ inline constexpr Entry levelSelector {
         return { "A pushable crystal block.",
                  "Place above a solid surface with room for a push.",
                  "crystal rock block" };
+    case TileType::Gem:
+        return { "A pushable blue gem that fills a gem receiver.",
+                 "Push or carry one onto every gem receiver to power all beams. Gems "
+                 "are non-organic, so turrets do not target them.",
+                 "jewel gemstone sapphire blue receiver socket slot power" };
     case TileType::SkippingCrystal:
         return { "A pushable crystal that skips across water.",
                  "Place on shore and leave a straight path across the water.",
@@ -192,6 +203,13 @@ inline constexpr Entry levelSelector {
                  "Place where a hero or object can stand. Use Connect to wire "
                  "it to a device.",
                  "weight switch trigger sensor pressure" };
+    case TileType::GemReceiver:
+        return { "A socket activated only by a gem. All receivers must be "
+                 "filled for the level's beams to shine.",
+                 "Place on a supported path, then push a gem onto it. Gems "
+                 "and receivers stack in either painting order. No wiring "
+                 "is needed; levels without receivers keep beams on.",
+                 "gem slot socket jewel receptacle beam power activator" };
     case TileType::Gate:
         return { "A solid barrier that normally opens when all linked sources "
                  "are active.",

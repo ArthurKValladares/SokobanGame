@@ -19,6 +19,7 @@ enum class CharacterType : uint8_t {
     Cleric,
     Ranger,
     CrystalDruid,
+    Engineer,
 };
 
 [[nodiscard]] constexpr std::string_view characterTypeName(
@@ -43,6 +44,8 @@ enum class CharacterType : uint8_t {
         return "ranger";
     case CharacterType::CrystalDruid:
         return "crystal-druid";
+    case CharacterType::Engineer:
+        return "engineer";
     }
     return "paladin";
 }
@@ -76,6 +79,9 @@ enum class CharacterType : uint8_t {
     }
     if (name == "crystal-druid") {
         return CharacterType::CrystalDruid;
+    }
+    if (name == "engineer") {
+        return CharacterType::Engineer;
     }
     return std::nullopt;
 }
@@ -166,6 +172,8 @@ struct CharacterAbilityGrants {
         break;
     case CharacterType::CrystalDruid:
         abilities.grant(CharacterAbility::Crystallize);
+        break;
+    case CharacterType::Engineer:
         break;
     case CharacterType::Witch:
         abilities.pushPower = 1;

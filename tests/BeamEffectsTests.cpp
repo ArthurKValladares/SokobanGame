@@ -107,6 +107,34 @@ void testNoEmitterDrawsNothing()
     CHECK(frame.particles.empty());
 }
 
+void testReceiverPowerRemovesAndRestoresAllBeamEffects()
+{
+    TEST("receiverPowerRemovesAndRestoresAllBeamEffects");
+    Layers layers { { "......", "......" }, { "      ", "C     " } };
+    place(layers, cell(0, 0), emitter(east));
+    place(layers, cell(3, 1), TileType::GemReceiver);
+    const Level level = makeLevel(layers);
+    const GameState empty = rules::initialState(level);
+    GameState filled = empty;
+    filled.movables.push_back({ .id = 1000, .type = TileType::Gem, .cell = cell(3, 1) });
+    BeamEffectSystem beams;
+    for (const bool enabled : { true, false, true }) {
+        beams.update(level, enabled ? filled : empty, 0.2f);
+        auto frame = frameFor(level);
+        beams.appendRenderData(frame, textures);
+        if (!enabled) {
+            CHECK(beams.runs().empty());
+            CHECK(beams.touches().empty());
+            CHECK(frame.particles.empty());
+            CHECK(appendEffectLights(frame,
+                EffectLightSetup { .limit = 8, .beamIntensity = 1.0f, .beamRange = 2.0f }) == 0);
+        } else {
+            CHECK(beams.runs().size() == 1);
+            CHECK(!ribbons(frame, false).empty());
+        }
+    }
+}
+
 void testARunLeavesTheLensAndRunsOnPastTheBoard()
 {
     TEST("aRunLeavesTheLensAndRunsOnPastTheBoard");
@@ -611,6 +639,7 @@ void testNewColorsUseTheSameEffectsInTheirOwnColors()
 int main()
 {
     testNoEmitterDrawsNothing();
+    testReceiverPowerRemovesAndRestoresAllBeamEffects();
     testARunLeavesTheLensAndRunsOnPastTheBoard();
     testWhatStopsOrTurnsABeamEndsItsRun();
     testARunInsideTerrainIsDrawnOverIt();

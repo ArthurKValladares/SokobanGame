@@ -35,6 +35,8 @@ public:
         // selector.
         bool interactPressed = false;
         bool dismissPressed = false;
+        // Engineer's pickup/place action, independent of world activation.
+        bool handleGemPressed = false;
 
         bool operator==(const InputFrame&) const = default;
     };

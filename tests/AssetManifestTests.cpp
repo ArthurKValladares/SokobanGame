@@ -651,6 +651,16 @@ void testRealManifestFile()
     CHECK(manifest.model(druid).path ==
         "KayKit Adventurers 2.0/Characters/gltf/Druid.glb");
     CHECK(!sokoban::loadGltfSkinnedMesh(*root / manifest.model(druid).path).vertices.empty());
+    const auto engineer = manifest.characterModel(sokoban::CharacterType::Engineer);
+    const auto& engineerModel = manifest.model(engineer);
+    CHECK(engineerModel.path ==
+        "KayKit Adventurers 2.0/Characters/gltf/Engineer.glb");
+    CHECK(engineerModel.preserveAspectRatio && engineerModel.rotateHalfTurn);
+    const auto engineerMesh = sokoban::loadGltfSkinnedMesh(*root / engineerModel.path);
+    CHECK(!engineerMesh.vertices.empty());
+    CHECK(!engineerMesh.jointNodeIndices.empty());
+    CHECK(manifest.tileVisual(sokoban::TileType::WardrobeEngineer).model ==
+        manifest.modelIdByName("Wardrobe"));
     CHECK_MESSAGE(
         manifest.characterModel(sokoban::CharacterType::Witch) ==
             manifest.modelIdByName("Witch"),

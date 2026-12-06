@@ -73,7 +73,7 @@ constexpr std::array terrain {
 };
 constexpr std::array characters {
     TileType::Rogue, TileType::Knight, TileType::Druid,  TileType::Witch,
-    TileType::Bard,  TileType::Cleric, TileType::Ranger,
+    TileType::Bard,  TileType::Cleric, TileType::Ranger, TileType::Engineer,
 };
 constexpr std::array overworldCharacters { TileType::Player };
 constexpr std::array overworldTiles {
@@ -82,9 +82,11 @@ constexpr std::array overworldTiles {
     TileType::WardrobeWitch,        TileType::WardrobeBard,
     TileType::WardrobeCleric,       TileType::WardrobeRanger,
     TileType::WardrobeCrystalDruid,
+    TileType::WardrobeEngineer,
 };
 constexpr std::array objects {
     TileType::RoundRock,
+    TileType::Gem,
     TileType::Crystal,
     TileType::SkippingCrystal,
     TileType::Ice,
@@ -95,6 +97,7 @@ constexpr std::array objects {
 };
 constexpr std::array mechanisms {
     TileType::PressurePlate,
+    TileType::GemReceiver,
     TileType::Gate,
     TileType::EnemyGate,
     TileType::LockPlate,

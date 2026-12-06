@@ -63,17 +63,18 @@ void testInputWireContract()
         .undoPressed = true, .undoDown = false,
         .restartPressed = true, .cycleHeroPressed = false,
         .interactPressed = true, .dismissPressed = false,
+        .handleGemPressed = true,
     };
     source.showTopDownView = true;
     source.showOverworldMap = false;
     source.previewScreen = true;
     const auto packed = sokoban::packGameplayRouteInput(source);
-    CHECK(packed.gameplay == (1U | 8U | 16U | 128U | 256U | 1024U | 4096U));
+    CHECK(packed.gameplay == (1U | 8U | 16U | 128U | 256U | 1024U | 4096U | 16384U));
     CHECK(packed.views == 5U);
     const auto restored = sokoban::unpackGameplayRouteInput(packed);
     CHECK(restored.gameplay == source.gameplay);
     CHECK(restored.showTopDownView && !restored.showOverworldMap && restored.previewScreen);
-    for (uint32_t bit = 0; bit < 14; ++bit) {
+    for (uint32_t bit = 0; bit < 15; ++bit) {
         const sokoban::GameplayRouteInput input { 1U << bit, 7U };
         CHECK(sokoban::packGameplayRouteInput(sokoban::unpackGameplayRouteInput(input)) == input);
     }
@@ -91,7 +92,7 @@ void testInputWireContract()
     CHECK(!gameplayOnly.title.confirm && !gameplayOnly.options.confirm);
     CHECK(!gameplayOnly.pointer.primaryDown && !gameplayOnly.editor.savePressed);
     CHECK(!gameplayOnly.toggleMakerPlaytestPressed);
-    checkThrows([] { (void)sokoban::unpackGameplayRouteInput({ 1U << 14U, 0 }); },
+    checkThrows([] { (void)sokoban::unpackGameplayRouteInput({ 1U << 15U, 0 }); },
         "unknown gameplay bits are rejected");
     checkThrows([] { (void)sokoban::unpackGameplayRouteInput({ 0, 8 }); },
         "unknown view bits are rejected");

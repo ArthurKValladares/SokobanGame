@@ -1,0 +1,23 @@
+@character paladin
+@gem {"cell":[3,1,1]}
+@gem {"cell":[7,4,1]}
+@gemreceiver {"cell":[5,1,1]}
+@plate {"cell":[7,4,1],"tile":"Gem Receiver"}
+@beam {"cell":[0,3,1],"color":"green"}
+@beam {"cell":[8,5,1],"color":"blue"}
+
+@layer 0
+..........
+..........
+..........
+..........
+..........
+..........
+
+@layer 1
+          
+ C R P    
+          
+e     #   
+       R  
+        n 

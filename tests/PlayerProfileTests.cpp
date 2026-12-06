@@ -1918,6 +1918,51 @@ void testRobotCheckpointPersistsHeadingAndUndoHistory()
     CHECK(restored.state() == session.state());
 }
 
+void testEngineerInventoryProfileValidation()
+{
+    TEST("Engineer inventory round-trips and rejects malformed gem ownership");
+    sokoban::GameState state;
+    state.players.push_back({ .id = 1, .cell = { 0, 0, 1 },
+        .character = sokoban::CharacterType::Engineer, .controller = 1,
+        .carriedGems = { 2, 3 } });
+    state.movables.push_back({ .id = 2, .type = sokoban::TileType::Gem,
+        .cell = { 1, 0, 1 }, .dead = true });
+    state.movables.push_back({ .id = 3, .type = sokoban::TileType::Gem,
+        .cell = { 2, 0, 1 }, .dead = true, .quarterTurns = 2 });
+    sokoban::GameplaySession session;
+    session.resetToState(state, 1);
+    sokoban::PlayerProfile profile;
+    profile.worldContext = sokoban::PlayerProfile::WorldContext::Puzzle;
+    profile.activeScreen = sokoban::PlayerProfile::ActiveScreen {
+        .level = 0, .screen = 0, .session = session.snapshot(),
+    };
+    const auto encoded = nlohmann::json::parse(profile.serialize());
+    const auto decoded = sokoban::decodePlayerProfile(encoded.dump());
+    CHECK(decoded.profile.activeScreen && decoded.profile.activeScreen->session.state == state);
+    for (const auto& invalid : { nlohmann::json { 2, 2 }, nlohmann::json { 999 },
+             nlohmann::json { 0 }, nlohmann::json { -1 }, nlohmann::json { "2" },
+             nlohmann::json(true) }) {
+        auto document = encoded;
+        document["progress"]["activeScreen"]["session"]["state"]["players"][0]["carriedGems"] = invalid;
+        checkThrows([&] { (void)sokoban::decodePlayerProfile(document.dump()); },
+            "duplicate, dangling, zero, negative, non-integer or non-array gem inventory rejected");
+    }
+    for (const char* property : { "dead", "fallen" }) {
+        auto document = encoded;
+        document["progress"]["activeScreen"]["session"]["state"]["movables"][0][property] =
+            std::string_view(property) == "fallen";
+        checkThrows([&] { (void)sokoban::decodePlayerProfile(document.dump()); },
+            "carried gem must be hidden and not sunken");
+    }
+    auto shared = encoded;
+    auto& players = shared["progress"]["activeScreen"]["session"]["state"]["players"];
+    players.push_back(players[0]);
+    players[1]["id"] = 4;
+    players[1]["controller"] = 4;
+    checkThrows([&] { (void)sokoban::decodePlayerProfile(shared.dump()); },
+        "two players cannot own the same gem");
+}
+
 int main(int argc, char** argv)
 {
     try {
@@ -1927,6 +1972,7 @@ int main(int argc, char** argv)
             return 0;
         }
         testRobotCheckpointPersistsHeadingAndUndoHistory();
+        testEngineerInventoryProfileValidation();
         testRoundTripAndBests();
         testReachedScreensAndProgressReset();
         testSectionedSerialization();

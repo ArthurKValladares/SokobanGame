@@ -190,6 +190,9 @@ inline constexpr Row viewportRows[] {
 };
 
 inline constexpr Row connectionRows[] {
+    { "Power beams",
+      "Push a gem onto every Gem Receiver to turn all beams on. Receivers "
+      "need no wiring. Removing any gem turns the beams off." },
     { "Wire a device",
       "Choose Connect, click a device such as a gate, then click a signal "
       "source such as a pressure plate." },

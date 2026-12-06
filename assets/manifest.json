@@ -712,6 +712,13 @@
       "rotateHalfTurn": true
     },
     {
+      "name": "Engineer",
+      "path": "KayKit Adventurers 2.0/Characters/gltf/Engineer.glb",
+      "geometry": "skinned",
+      "preserveAspectRatio": true,
+      "rotateHalfTurn": true
+    },
+    {
       "name": "Barbarian",
       "path": "custom/pbr/models/Barbarian.glb",
       "geometry": "skinned",
@@ -2714,6 +2721,51 @@
       "preserveSourceScale": true
     },
     {
+      "name": "Gem",
+      "path": "custom/models/gem.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "GemReceiver",
+      "path": "custom/models/gem_receiver.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "GemReceiverActive",
+      "path": "custom/models/gem_receiver_active.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BeamEmitterGreenOff",
+      "path": "custom/models/beam_emitter_green_off.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BeamEmitterOrangeOff",
+      "path": "custom/models/beam_emitter_orange_off.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BeamEmitterPinkOff",
+      "path": "custom/models/beam_emitter_pink_off.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BeamEmitterBlueOff",
+      "path": "custom/models/beam_emitter_blue_off.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BeamEmitterYellowOff",
+      "path": "custom/models/beam_emitter_yellow_off.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BeamEmitterRedOff",
+      "path": "custom/models/beam_emitter_red_off.glb",
+      "preserveSourceScale": true
+    },
+    {
       "name": "Mirror",
       "path": "custom/models/mirror.glb",
       "preserveSourceScale": true
@@ -2821,6 +2873,12 @@
     },
     {
       "tile": "Skipping Crystal", "model": "SkippingCrystal", "scale": 0.93
+    },
+    {
+      "tile": "Gem", "model": "Gem"
+    },
+    {
+      "tile": "Gem Receiver", "model": "GemReceiver"
     },
     {
       "tile": "Ice",
@@ -3009,6 +3067,10 @@
     },
     {
       "tile": "Wardrobe Cleric",
+      "model": "Wardrobe"
+    },
+    {
+      "tile": "Wardrobe Engineer",
       "model": "Wardrobe"
     },
     {

@@ -32,6 +32,36 @@ Level makeLevel(const std::vector<std::vector<std::string>>& layers)
     return Level::loadFromLines(lines, "gameplay loop test");
 }
 
+void testEngineerGemInputIsSeparateFromActivate()
+{
+    TEST("engineerGemInputIsSeparateFromActivate");
+    const Level level = Level::loadFromLines({
+        "@character engineer", "@gem {\"cell\":[1,0,1]}",
+        "@gemreceiver {\"cell\":[2,0,1]}",
+        "@layer 0", "....", "@layer 1", "CRP ",
+    }, "engineer input loop");
+    GameplaySession session;
+    session.reset(level);
+    GameplayPresentation presentation;
+    presentation.resetEntities(session.state());
+    const auto update = [&](GameplayLoop::InputFrame input) {
+        return GameplayLoop::update(level, session, presentation, input, 0.5f, true);
+    };
+    (void)update({ .right = { .pressed = true } });
+    const auto onGem = session.state();
+    (void)update({ .interactPressed = true });
+    CHECK(session.state() == onGem);
+    (void)update({ .handleGemPressed = true });
+    CHECK(session.state().players[0].carriedGems.size() == 1);
+    CHECK(session.state().movables[0].dead);
+    (void)update({ .right = { .pressed = true } });
+    (void)update({ .interactPressed = true });
+    CHECK(!rules::gemReceiversFilled(level, session.state()));
+    (void)update({ .handleGemPressed = true });
+    CHECK(session.state().players[0].carriedGems.empty());
+    CHECK(rules::gemReceiversFilled(level, session.state()));
+}
+
 void testHeldPinkTeleportRejectsOnlyAfterTheSuccessfulJumpCommits()
 {
     TEST("heldPinkTeleportRejectsOnlyAfterTheSuccessfulJumpCommits");
@@ -2102,6 +2132,7 @@ void testPulledRockLeavesScratchesInMovementOrder()
 
 int main()
 {
+    testEngineerGemInputIsSeparateFromActivate();
     testHeldPinkTeleportRejectsOnlyAfterTheSuccessfulJumpCommits();
     TEST("lecternReadingPausesWithoutSpendingAMove");
     const Level bookLevel = Level::loadFromDefinition({

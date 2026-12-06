@@ -35,6 +35,113 @@ GridPosition3 cell(int x, int y, int z)
     return { x, y, z };
 }
 
+void testEngineerWalksThroughGemsAndTurnsOnlyByMoving()
+{
+    TEST("Engineer walks through gems, cannot push, and keeps its heading when blocked");
+    auto layers = Level::LayerRows { { ".....", ".....", "....." },
+        { " #   ", " CR  ", "     " } };
+    layers[1][2][1] = tileTypeToChar(TileType::Gem);
+    const auto level = makeLevel(layers, CharacterType::Engineer);
+    auto state = rules::initialState(level);
+    state.players[0].facing = MoveDirection::Down;
+    CHECK(rules::heroAbilities(level, state, 0).pushPower == 0);
+    CHECK(rules::step(level, state, MoveDirection::Up) == state);
+    CHECK(rules::step(level, state, MoveDirection::Right) == state);
+    const auto walked = rules::step(level, state, MoveDirection::Down);
+    CHECK(walked.players[0].cell == cell(1, 2, 1));
+    CHECK(rules::movableAt(walked, cell(1, 2, 1)) != nullptr);
+    const auto turned = rules::step(level, walked, MoveDirection::Left);
+    CHECK(turned.players[0].cell == cell(0, 2, 1));
+    CHECK(rules::playerFacing(turned.players[0]) == MoveDirection::Left);
+    CHECK(turned.movables == state.movables);
+
+    state.players[0].character = CharacterType::Cleric;
+    CHECK(rules::step(level, state, MoveDirection::Down).players[0].cell == state.players[0].cell);
+}
+
+void testEngineerCarriesSeveralGemsAndPlacesOnlyInEmptySlots()
+{
+    TEST("Engineer carries several exact gem identities and places them one at a time");
+    auto layers = Level::LayerRows { { "......" }, { "C     " } };
+    layers[1][0][1] = tileTypeToChar(TileType::Gem);
+    layers[1][0][2] = tileTypeToChar(TileType::Gem);
+    layers[1][0][4] = tileTypeToChar(TileType::GemReceiver);
+    layers[1][0][5] = tileTypeToChar(TileType::GemReceiver);
+    const auto level = makeLevel(layers, CharacterType::Engineer);
+    const auto before = rules::initialState(level);
+    CHECK(!rules::handleGem(level, before));
+    const auto atFirst = rules::step(level, before, MoveDirection::Right);
+    CHECK(!rules::activate(level, atFirst));
+    const auto first = rules::handleGem(level, atFirst);
+    CHECK(first.has_value());
+    if (!first) return;
+    const auto firstId = before.movables[0].id;
+    const auto secondId = before.movables[1].id;
+    CHECK(first->players[0].carriedGems == std::vector<EntityId> { firstId });
+    CHECK(first->movables.size() == before.movables.size());
+    CHECK(first->movables[0].dead);
+    auto restored = *first;
+    StateDelta::between(atFirst, *first).inverted().applyTo(restored);
+    CHECK(restored == atFirst);
+    const auto atSecond = rules::step(level, *first, MoveDirection::Right);
+    const auto second = rules::handleGem(level, atSecond);
+    CHECK(second.has_value());
+    if (!second) return;
+    CHECK((second->players[0].carriedGems == std::vector<EntityId> { firstId, secondId }));
+    const auto emptyFloor = rules::step(level, *second, MoveDirection::Right);
+    CHECK(!rules::handleGem(level, emptyFloor));
+    const auto atSlot = rules::step(level, emptyFloor, MoveDirection::Right);
+    const auto placed = rules::handleGem(level, atSlot);
+    CHECK(placed.has_value());
+    if (!placed) return;
+    CHECK(placed->players[0].carriedGems == std::vector<EntityId> { firstId });
+    CHECK(placed->movables[0].dead);
+    CHECK(!placed->movables[1].dead);
+    CHECK(placed->movables[1].id == secondId);
+    CHECK(placed->movables[1].cell == cell(4, 0, 1));
+    CHECK(rules::isGemReceiverActive(level, *placed, cell(4, 0, 1)));
+    const auto atOtherSlot = rules::step(level, *placed, MoveDirection::Right);
+    const auto final = rules::handleGem(level, atOtherSlot);
+    CHECK(final && final->players[0].carriedGems.empty());
+    CHECK(final && rules::gemReceiversFilled(level, *final));
+    const auto pickedBackUp = rules::handleGem(level, *placed);
+    CHECK(pickedBackUp && pickedBackUp->players[0].carriedGems.size() == 2);
+    CHECK(pickedBackUp && !rules::isGemReceiverActive(level, *pickedBackUp, cell(4, 0, 1)));
+    restored = *placed;
+    StateDelta::between(atSlot, *placed).inverted().applyTo(restored);
+    CHECK(restored == atSlot);
+
+    auto blocked = atSlot;
+    blocked.movables.push_back({ .id = 100, .type = TileType::Rock, .cell = cell(4, 0, 1) });
+    CHECK(!rules::handleGem(level, blocked));
+    auto otherHero = atFirst;
+    otherHero.players[0].character = CharacterType::Rogue;
+    CHECK(!rules::handleGem(level, otherHero));
+    CHECK(!rules::handleGem(level, atFirst, 999));
+    CHECK(rules::handleGem(level, atFirst, rules::playerControllerId(atFirst, 0)).has_value());
+}
+
+void testEngineerPickupWithdrawsGemPoweredTerrainProtection()
+{
+    TEST("Engineer pickup immediately disables receiver beams and terrain protection");
+    auto layers = Level::LayerRows { { "......", "......" }, { "C     ", "   #  " } };
+    layers[1][0][1] = tileTypeToChar(TileType::Gem);
+    layers[1][1][0] = tileTypeToChar(TileType::BeamEmitterGreenEast);
+    const auto level = Level::loadFromDefinition({ .layers = layers,
+        .plates = { { .cell = cell(1, 0, 1), .tile = TileType::GemReceiver } },
+        .character = CharacterType::Engineer }, "Engineer beam power");
+    auto state = rules::initialState(level);
+    state.players[0].cell = cell(1, 0, 1);
+    state.players.push_back({ .id = 50, .cell = cell(3, 1, 1),
+        .character = CharacterType::Rogue, .controller = 50 });
+    CHECK(rules::gemReceiversFilled(level, state));
+    const auto handled = rules::handleGem(level, state);
+    CHECK(handled.has_value());
+    CHECK(handled && handled->players[1].dead);
+    CHECK(handled && !handled->players[0].dead);
+    CHECK(handled && !rules::gemReceiversFilled(level, *handled));
+}
+
 Level enemyGateLevel(Level::LayerRows layers, GridPosition3 gate,
     bool startOpen = false, CharacterType character = CharacterType::Rogue)
 {
@@ -6665,10 +6772,102 @@ void testRockDrivenPadTimingRecognizesTurningPortalShove()
     CHECK(rules::lilyPadDrivenByRock(level, before, after, padIndex));
 }
 
+void testEngineerGemOverlapWorksWithLaddersPowersAndPlatforms()
+{
+    TEST("Engineer passes gems while climbing and with extra push power");
+    auto ladderLayers = Level::LayerRows { { "..." }, { ".LC" }, { "   " } };
+    ladderLayers[2][0][0] = tileTypeToChar(TileType::Gem);
+    const auto ladder = makeLevel(ladderLayers, CharacterType::Engineer);
+    auto onLadder = rules::step(ladder, rules::initialState(ladder), MoveDirection::Left);
+    const auto climbed = rules::step(ladder, onLadder, MoveDirection::Left);
+    CHECK(climbed.players[0].cell == cell(0, 0, 2));
+    CHECK(climbed.movables[0].cell == cell(0, 0, 2));
+    auto layers = Level::LayerRows { { "...." }, { "C   " } };
+    layers[1][0][1] = tileTypeToChar(TileType::Gem);
+    const auto powered = makeLevel(layers, CharacterType::Engineer);
+    auto strong = rules::initialState(powered);
+    strong.players[0].abilityGrants.pushPower = 2;
+    const auto walked = rules::step(powered, strong, MoveDirection::Right);
+    CHECK(walked.players[0].cell == cell(1, 0, 1));
+    CHECK(walked.movables[0].cell == cell(1, 0, 1));
+
+    TEST("Engineer and a gem sharing a cell both ride minecarts");
+    const auto cart = makeOpenMinecartLevel();
+    auto board = rules::initialState(cart);
+    board.movables[0].type = TileType::Gem;
+    board.players.push_back({ .id = 50, .cell = board.movables[0].cell,
+        .character = CharacterType::Engineer, .controller = 50 });
+    const auto rode = rules::scopedStep(cart, board, MoveDirection::Right, {},
+        { .actors = { board.players[0].id } });
+    CHECK(rode.minecarts[0].cell == cell(4, 0, 1));
+    CHECK(rode.players[1].cell == cell(4, 0, 2));
+    CHECK(rode.movables[0].cell == cell(4, 0, 2));
+    CHECK(!rode.players[1].dead && !rode.movables[0].dead);
+
+    TEST("Engineer and a gem sharing a cell both ride elevators");
+    const auto elevator = makeElevatorLevel({ 0, 2 });
+    board = rules::initialState(elevator);
+    board.movables[0].type = TileType::Gem;
+    board.players[0].cell = cell(1, 0, 1);
+    board.players.push_back({ .id = 50, .cell = board.movables[0].cell,
+        .character = CharacterType::Engineer, .controller = 50 });
+    const auto lifted = rules::scopedStep(elevator, board, MoveDirection::Left, {},
+        { .actors = { board.players[0].id } });
+    CHECK(lifted.elevators[0].cell == cell(4, 0, 2));
+    CHECK(lifted.players[1].cell == cell(4, 0, 3));
+    CHECK(lifted.movables[0].cell == cell(4, 0, 3));
+}
+
+void testEngineerInventorySurvivesCrystalsAndMirrorMerging()
+{
+    TEST("Engineer gem inventory survives crystallization and restoration");
+    const auto level = makeLevel({ { "....." }, { "QC   " } }, CharacterType::CrystalDruid);
+    auto before = rules::initialState(level);
+    before.players[0].character = CharacterType::Engineer;
+    before.players[0].carriedGems = { 100 };
+    before.movables.push_back({ .id = 100, .type = TileType::Gem,
+        .cell = cell(4, 0, 1), .dead = true });
+    const rules::StepScope scope { .actors = { before.players[1].id } };
+    const auto crystal = rules::scopedStep(level, before, MoveDirection::Left, {}, scope);
+    CHECK(crystal.players.size() == 1);
+    CHECK(crystal.movables.size() == 2);
+    CHECK(crystal.movables.back().crystalOrigin.has_value());
+    CHECK(crystal.movables.back().crystalOrigin &&
+        crystal.movables.back().crystalOrigin->carriedGems == std::vector<EntityId> { 100 });
+    const auto restored = rules::scopedStep(level, crystal, MoveDirection::Left, {}, scope);
+    CHECK(restored.players.size() == 2);
+    CHECK(restored.players.back().carriedGems == std::vector<EntityId> { 100 });
+    CHECK(restored.movables[0] == before.movables[0]);
+
+    TEST("Mirror copies retain one physical inventory and merging combines their gems");
+    const auto mirrors = makeLevel({
+        { ".....", ".....", ".....", ".....", "....." },
+        { "  3  ", "     ", "  C  ", "     ", "  2  " },
+    }, CharacterType::Engineer);
+    before = rules::initialState(mirrors);
+    before.players[0].carriedGems = { 100 };
+    before.movables.push_back({ .id = 100, .type = TileType::Gem, .dead = true });
+    before.movables.push_back({ .id = 101, .type = TileType::Gem, .dead = true });
+    auto split = rules::activateMirrors(mirrors, before);
+    CHECK(split && split->players.size() == 2);
+    if (!split || split->players.size() != 2) return;
+    CHECK(split->players[0].carriedGems == std::vector<EntityId> { 100 });
+    CHECK(split->players[1].carriedGems.empty());
+    split->players[1].carriedGems = { 101 };
+    const auto merged = rules::activateMirrors(mirrors, *split);
+    CHECK(merged && merged->players.size() == 1);
+    CHECK((merged && merged->players[0].carriedGems == std::vector<EntityId> { 100, 101 }));
+}
+
 } // namespace
 
 int main()
 {
+    testEngineerWalksThroughGemsAndTurnsOnlyByMoving();
+    testEngineerCarriesSeveralGemsAndPlacesOnlyInEmptySlots();
+    testEngineerPickupWithdrawsGemPoweredTerrainProtection();
+    testEngineerGemOverlapWorksWithLaddersPowersAndPlatforms();
+    testEngineerInventorySurvivesCrystalsAndMirrorMerging();
     testEnemyGatesCountLivingEnemiesAndTurrets();
     testEnemyGatesReactToDeathsAndCrystallizationInTheSameStep();
     testClericCannotPushAndResistsAttacks();

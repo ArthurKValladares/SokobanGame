@@ -55,6 +55,61 @@ const Level::Definition circlingPadDefinition {
     },
 };
 
+void testEngineerGemActionsAndInventorySurviveSolutionReplay()
+{
+    TEST("engineerGemActionsAndInventorySurviveSolutionReplay");
+    const auto definition = Level::parseDefinition({
+        "@character engineer",
+        "@gem {\"cell\":[1,0,1]}", "@gem {\"cell\":[2,0,1]}",
+        "@gemreceiver {\"cell\":[3,0,1]}", "@gemreceiver {\"cell\":[4,0,1]}",
+        "@layer 0", ".......", "@layer 1", "CRRPP E",
+    }, "engineer solution");
+    const auto level = Level::loadFromDefinition(definition, "engineer solution");
+    const std::vector<Input> inputs {
+        Input::Right, Input::HandleGem, Input::Right, Input::HandleGem,
+        Input::Right, Input::HandleGem, Input::Right, Input::HandleGem,
+        Input::Right, Input::Right,
+    };
+    const auto recording = solution::record(level, definition, inputs, "engineer solution");
+    CHECK_MESSAGE(recording.solved, recording.error.c_str());
+    if (!recording.solved) return;
+    const auto& holding = recording.solution.steps[3].state;
+    CHECK(holding.players[0].carriedGems.size() == 2);
+    auto changed = holding;
+    std::ranges::reverse(changed.players[0].carriedGems);
+    CHECK(solution::stateDigest(holding, holding.players[0].controller, false) !=
+        solution::stateDigest(changed, changed.players[0].controller, false));
+    const auto text = solution::serialize(recording.solution);
+    CHECK(text.find("handleGem") != std::string::npos);
+    CHECK(text.find("carriedGems") != std::string::npos);
+    const auto parsed = solution::parse(text);
+    CHECK(parsed == recording.solution);
+    CHECK(solution::replay(level, parsed).passed);
+    for (const auto& inventory : { std::vector<EntityId> { 0 },
+             std::vector<EntityId> { holding.players[0].carriedGems[0],
+                 holding.players[0].carriedGems[0] } }) {
+        auto malformed = recording.solution;
+        malformed.steps[3].state.players[0].carriedGems = inventory;
+        checkThrows([&] { (void)solution::parse(solution::serialize(malformed)); },
+            "invalid carried gem identities are rejected by the solution codec");
+    }
+
+    std::vector<solution::TimedFrame> frames;
+    for (const auto input : inputs) {
+        solution::TimedFrame frame { .elapsedSeconds = 0.5f };
+        if (input == Input::Right) frame.input.right.pressed = true;
+        else frame.input.handleGemPressed = true;
+        frames.push_back(frame);
+    }
+    const auto timed = solution::recordTimed(level, definition, frames, "engineer timed solution");
+    CHECK_MESSAGE(timed.solved, timed.error.c_str());
+    if (!timed.solved) return;
+    const auto parsedTimed = solution::parse(solution::serialize(timed.solution));
+    CHECK(parsedTimed == timed.solution);
+    CHECK(parsedTimed.timed->frames[1].input.handleGemPressed);
+    CHECK(solution::replay(level, parsedTimed).passed);
+}
+
 void testStateDigestTracksMechanicalStateAndController()
 {
     TEST("stateDigestTracksMechanicalStateAndController");
@@ -1141,6 +1196,7 @@ void testCurrentCampaignHasCompletePassingSolutionCoverage()
 int main()
 {
     try {
+        testEngineerGemActionsAndInventorySurviveSolutionReplay();
         testRedGateUnlockStateSurvivesSolutionRoundTrip();
         testStateDigestTracksMechanicalStateAndController();
         testDruidTransformationAndUndoPreserveHeroOrder();

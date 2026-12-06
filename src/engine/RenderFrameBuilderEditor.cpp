@@ -4,6 +4,7 @@
 #include "engine/EffectLights.hpp"
 #include "engine/AnimationCatalog.hpp"
 #include "engine/Beams.hpp"
+#include "engine/GemVisuals.hpp"
 #include "engine/CliffWallGeometry.hpp"
 #include "engine/ElevatorVisuals.hpp"
 #include "engine/GateEffect.hpp"
@@ -49,6 +50,26 @@ namespace {
 constexpr Vec4 resizeRemovedColor { 0.94f, 0.07f, 0.09f, 0.56f };
 constexpr Vec4 resizeAddedColor { 0.05f, 0.33f, 0.98f, 0.56f };
 
+bool authoredGemReceiversFilled(
+    const Level::LayerRows& layers, const std::vector<Level::Plate>& covered)
+{
+    const char receiver = tileTypeToChar(TileType::GemReceiver);
+    for (const auto& layer : layers) {
+        for (const auto& row : layer) {
+            if (row.find(receiver) != std::string::npos) return false;
+        }
+    }
+    for (const auto& plate : covered) {
+        if (plate.tile != TileType::GemReceiver) continue;
+        const auto cell = plate.cell;
+        if (cell.z < 0 || std::cmp_greater_equal(cell.z, layers.size()) ||
+            cell.y < 0 || std::cmp_greater_equal(cell.y, layers[cell.z].size()) ||
+            cell.x < 0 || std::cmp_greater_equal(cell.x, layers[cell.z][cell.y].size()) ||
+            layers[cell.z][cell.y][cell.x] != tileTypeToChar(TileType::Gem)) return false;
+    }
+    return true;
+}
+
 class EditorFrameBuild {
 public:
     explicit EditorFrameBuild(
@@ -62,6 +83,7 @@ public:
         , waterLayer_(input.editor.waterLayer())
         , layerLocked_((input.editor.layerLocked() || input.isolateActiveLayer) && !input.resizePreviewSize)
     {
+        beamsPowered_ = authoredGemReceiversFilled(layers_, input.editor.coveredPlates());
     }
 
     [[nodiscard]] RenderFrameData build()
@@ -838,6 +860,15 @@ private:
 
         RenderFrameData::Tile renderTile = tileVisual(
             tile, cell, input_.manifest, input_.settings);
+        if (tileTypeIsBeamEmitter(tile)) {
+            renderTile.model = beamEmitterModel(input_.manifest, tile,
+                authoredGemReceiversFilled(definition.layers, definition.plates));
+        }
+        if (tile == TileType::GemReceiver) {
+            renderTile.model = gemReceiverModel(input_.manifest,
+                charToTileType(definition.layers[localCell.z][localCell.y][localCell.x]) ==
+                    TileType::Gem);
+        }
         if (tileTypeIsPlayerStart(tile)) {
             renderTile.model = input_.manifest.characterModel(
                 characterForStartTile(
@@ -1224,6 +1255,13 @@ private:
         // looking different from the tile the editor draws.
         RenderFrameData::Tile renderTile = tileVisual(
             tile, { x, y, z }, input_.manifest, input_.settings);
+        if (tileTypeIsBeamEmitter(tile)) {
+            renderTile.model = beamEmitterModel(input_.manifest, tile, beamsPowered_);
+        }
+        if (tile == TileType::GemReceiver) {
+            renderTile.model = gemReceiverModel(input_.manifest,
+                !preview && documentTileAt({ x, y, z }) == TileType::Gem);
+        }
         if (tileTypeIsPortal(tile)) {
             const auto portal = std::ranges::find(
                 input_.editor.portals(),
@@ -1706,6 +1744,7 @@ private:
     uint32_t layerCount_ = 0;
     std::optional<uint32_t> waterLayer_;
     bool layerLocked_ = false;
+    bool beamsPowered_ = true;
 };
 
 } // namespace
@@ -1749,7 +1788,7 @@ RenderFrameData::Tile tileVisual(
     const bool elevator = tileTypeIsElevator(tile);
     // Edge controls keep their authored compact footprint and edge placement
     // inside a unit tile transform, just like the other source-scale models.
-    const float tileSize = rail || edgeControl
+    const float tileSize = rail || edgeControl || tile == TileType::GemReceiver
         ? 1.0f
         : rotator
         ? config::rotatorPlateWidthDepth
@@ -1788,7 +1827,7 @@ RenderFrameData::Tile tileVisual(
         // Conveyors are the reason this is shared: they are neither a surface
         // entity nor a solid block, so anything that only tests those two ends
         // up drawing them flat.
-        .height = tile == TileType::Ladder || edgeControl
+        .height = tile == TileType::Ladder || edgeControl || tile == TileType::GemReceiver
             ? 1.0f
             : rotator
             ? config::rotatorPlateHeight
@@ -1805,6 +1844,8 @@ RenderFrameData::Tile tileVisual(
                               tileTypeIsWardrobe(tile)
                             ? 1.0f
                             : 0.0f)),
+        .pickHeight = tile == TileType::GemReceiver
+            ? std::optional { 0.14f } : std::nullopt,
         .blurBehind = tile == TileType::Ice || tileTypeIsCrystal(tile),
         .showGrid = !tileTypeIsPlayerStart(tile) && tile != TileType::LilyPad,
         .affectsCameraFit = tileTypeAffectsCameraFit(tile),

@@ -273,6 +273,13 @@ bool matchesForwardTransition(
         }
     }
 
+    const auto matchesGemAction = [&](std::optional<EntityId> controller) {
+        const auto handled = rules::handleGem(level, action.before, controller);
+        return handled && action.playerMoveCountAfter == action.playerMoveCountBefore &&
+            reconcileLegacyFacing(action.after, *handled);
+    };
+    if (matchesGemAction(std::nullopt)) return true;
+
     // Whole world first, and unchanged. Every save written before actions were
     // planned per entity is validated by exactly the replay it always was -
     // `rules::step` is `scopedStep` with an empty scope, which is what this is.
@@ -295,6 +302,7 @@ bool matchesForwardTransition(
             continue;
         }
         triedControllers.push_back(controller);
+        if (matchesGemAction(controller)) return true;
         rules::StepScope scope;
         for (std::size_t j = 0; j < action.before.players.size(); ++j) {
             const auto& player = action.before.players[j];
@@ -968,6 +976,11 @@ void GameplaySession::queueActivate()
     enqueue({ .type = CommandType::Activate });
 }
 
+void GameplaySession::queueHandleGem()
+{
+    enqueue({ .type = CommandType::HandleGem, .controller = activeHeroController_ });
+}
+
 void GameplaySession::queueUndo()
 {
     enqueue({ .type = CommandType::Undo });
@@ -1030,6 +1043,8 @@ GameplaySession::StartOutcome GameplaySession::runCommand(
         return tryStartRestart(level);
     case CommandType::Activate:
         return tryStartActivationAction(level);
+    case CommandType::HandleGem:
+        return tryStartGemAction(level, command.controller);
     case CommandType::Move:
         break;
     }
@@ -1862,6 +1877,28 @@ GameplaySession::StartOutcome GameplaySession::planActivationAction(const Level&
         ++mirrorActivationSequence_;
     }
     inputLog_.push_back(PlayerInput::Interact);
+    return StartOutcome::Started;
+}
+
+GameplaySession::StartOutcome GameplaySession::tryStartGemAction(
+    const Level& level, EntityId controller)
+{
+    const GameState& current = planningState();
+    auto handled = rules::handleGem(level, current, controller);
+    if (!handled) return StartOutcome::Impossible;
+    Action action {
+        .before = current,
+        .after = std::move(*handled),
+        .durationSeconds = stepDurationSeconds_,
+        .playerMoveCountBefore = playerMoveCount_,
+        .playerMoveCountAfter = playerMoveCount_,
+    };
+    if (!actionAdmissionAllows(action)) return StartOutcome::Impossible;
+    if (!beginAction(level, action, worldSignalsChanged(level, action.before, action.after))) {
+        return StartOutcome::Refused;
+    }
+    autoMotionPaused_ = false;
+    inputLog_.push_back(PlayerInput::HandleGem);
     return StartOutcome::Started;
 }
 

@@ -3,6 +3,7 @@
 #include "engine/AmbientMotes.hpp"
 #include "engine/AnimationCatalog.hpp"
 #include "engine/Beams.hpp"
+#include "engine/GemVisuals.hpp"
 #include "engine/CliffWallGeometry.hpp"
 #include "engine/ControlVisuals.hpp"
 #include "engine/ElevatorVisuals.hpp"
@@ -466,6 +467,7 @@ void appendStaticTiles(
                     tileTypeIsGate(cell.tile) ||
                     tileTypeIsRotator(cell.tile) ||
                     tileTypeIsLockPlate(cell.tile) ||
+                    cell.tile == TileType::GemReceiver ||
                     tileTypeIsElevator(cell.tile) ||
                     tileTypeIsMinecart(cell.tile)) {
                     // Gates, rotators and moving platforms are drawn by
@@ -911,6 +913,7 @@ void appendCoveredStaticSurfaces(
             static_cast<uint32_t>(cell.y),
             static_cast<uint32_t>(cell.z));
         if (tileTypeIsRotator(plate.tile) || tileTypeIsLockPlate(plate.tile) ||
+            plate.tile == TileType::GemReceiver ||
             (input.visibleCell && !input.visibleCell(cell)) ||
             (!tileTypeIsMinecart(occupant) && occupant != TileType::MinecartGate)) {
             continue;
@@ -1100,6 +1103,18 @@ void appendGameplayWorld(
                 input.presentation.worldAnimationTimeSeconds()));
     }
     appendCoveredStaticSurfaces(frame, input);
+    // Receivers keep their authored open frame and claw heights instead of
+    // compressing into a pressure-plate pad. Every receiver is drawn once,
+    // including the ones retained underneath a movable in @plate metadata.
+    for (const GridPosition3 cell : input.level.gemReceivers()) {
+        if (input.visibleCell && !input.visibleCell(cell)) continue;
+        auto receiver = tileVisual(TileType::GemReceiver, cell,
+            input.manifest, input.settings);
+        const float activation = input.presentation.controlActivation(cell).value_or(
+            rules::isGemReceiverActive(input.level, state, cell) ? 1.0f : 0.0f);
+        receiver.model = gemReceiverModel(input.manifest, activation >= 0.5f);
+        frame.tiles.push_back(receiver);
+    }
     appendDecorations(
         frame,
         input.level.decorations(),
@@ -1793,7 +1808,7 @@ void appendGameplayEntities(
             movable.fallen &&
             !input.projectedState.movables[movableIndex].fallen;
         const bool reviving =
-            input.moving && movable.dead &&
+            input.moving && movable.dead && movable.type != TileType::Gem &&
             movableIndex < input.projectedState.movables.size() &&
             !input.projectedState.movables[movableIndex].dead;
         if (movable.dead && !reviving) {
@@ -1853,7 +1868,10 @@ void appendGameplayEntities(
             .affectsCameraFit = false,
             .interactionOutline = tileTypeHasInteractionOutline(movable.type),
             .facetedInteractionOutline = tileTypeIsCrystal(movable.type),
-            .model = input.manifest.modelForTile(movable.type),
+            .model = tileTypeIsBeamEmitter(movable.type)
+                ? beamEmitterModel(input.manifest, movable.type,
+                      rules::gemReceiversFilled(input.level, state))
+                : input.manifest.modelForTile(movable.type),
             .animation = tileTypeIsRobot(movable.type)
                 ? robotDriveAnimation(input.manifest) : noAnimation,
             .animationInstanceId = tileTypeIsRobot(movable.type)

@@ -20,6 +20,7 @@ Only Python's standard library is required. Re-running produces identical GLBs.
 from __future__ import annotations
 
 import math
+import copy
 
 from make_energy_plate_models import OUTPUT_DIRECTORY, material, write_glb
 from make_rotator_models import Primitive
@@ -203,6 +204,20 @@ def main():
     for color in COLORS:
         meshes, materials = emitter(color)
         write_glb(OUTPUT_DIRECTORY / f"beam_emitter_{color}.glb", meshes, materials,
+                  generator="tools/make_beam_emitter_model.py")
+        # The cage keeps its metal finish when unpowered. Glass, lens and
+        # pointer retain their color but stop glowing, making receivers'
+        # level-wide power condition visible even at the emitter itself.
+        unpowered = copy.deepcopy(materials)
+        for name in ("Glass", "LensCore", "Arrow"):
+            surface = unpowered[name]
+            surface.pop("emissiveFactor", None)
+            surface.pop("extensions", None)
+            base = surface["pbrMetallicRoughness"]["baseColorFactor"]
+            strength = .45 if name == "Glass" else .32
+            surface["pbrMetallicRoughness"]["baseColorFactor"] = [
+                *(component * strength for component in base[:3]), base[3]]
+        write_glb(OUTPUT_DIRECTORY / f"beam_emitter_{color}_off.glb", meshes, unpowered,
                   generator="tools/make_beam_emitter_model.py")
 
 

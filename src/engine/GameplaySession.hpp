@@ -27,6 +27,7 @@ enum class PlayerInput : std::uint8_t {
     CycleHero,
     Interact,
     Undo,
+    HandleGem,
 };
 
 // Headless orchestration for one playable screen. This owns command buffering,
@@ -80,6 +81,7 @@ public:
 
     void queueMove(MoveDirection direction);
     void queueActivate();
+    void queueHandleGem();
     void queueMirror() { queueActivate(); }
     void queueUndo();
     void queueRestart();
@@ -285,6 +287,7 @@ private:
         Activate,
         Undo,
         Restart,
+        HandleGem,
     };
 
     struct Command {
@@ -349,6 +352,7 @@ private:
     [[nodiscard]] StartOutcome planAmbientMotion(const Level& level);
     [[nodiscard]] StartOutcome tryStartActivationAction(const Level& level);
     [[nodiscard]] StartOutcome planActivationAction(const Level& level);
+    [[nodiscard]] StartOutcome tryStartGemAction(const Level& level, EntityId controller);
     [[nodiscard]] StartOutcome tryStartUndoMove(const Level& level);
     [[nodiscard]] StartOutcome tryStartRestart(const Level& level);
     [[nodiscard]] StartOutcome tryStartHeldDirection(

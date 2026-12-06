@@ -242,6 +242,7 @@ InputRouter::Frame InputRouter::routeFrame(
             .cycleHeroPressed = input.actionPressed(InputAction::CycleHero),
             .interactPressed = confirm,
             .dismissPressed = input.actionPressed(InputAction::MenuBack),
+            .handleGemPressed = input.actionPressed(InputAction::HandleGem),
         };
     }
     if (context.titleOpen && !context.optionsOpen && !makerActive &&

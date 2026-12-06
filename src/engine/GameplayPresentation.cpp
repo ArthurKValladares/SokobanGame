@@ -442,7 +442,10 @@ void appendControlTracks(
         add(cell, wasPressed ? 1.0f : 0.0f, pressed ? 1.0f : 0.0f,
             edgeStart, travel);
     };
-    for (const GridPosition3 cell : level.pressurePlates()) {
+    auto pressureCells = level.pressurePlates();
+    pressureCells.insert(pressureCells.end(), level.gemReceivers().begin(),
+        level.gemReceivers().end());
+    for (const GridPosition3 cell : pressureCells) {
         const TileType tile = level.plateAt(cell).value_or(TileType::Air);
         if (tileTypeIsButton(tile)) {
             // Each Activate is a fresh physical cycle, including consecutive
@@ -1073,7 +1076,11 @@ std::vector<GameplayFeedbackCue> GameplayPresentation::startDueStepBumps(
                 .pushes = met,
                 .pushClipStartSeconds = players_[index].clipTimeFor(AnimationUse::PlayerPush),
             });
-            if (met || teleport) players_[index].shovedToward = report.direction;
+            if ((met || teleport) &&
+                state.players[index].character.value_or(level.character()) !=
+                    CharacterType::Engineer) {
+                players_[index].shovedToward = report.direction;
+            }
             if (teleport) {
                 cues.push_back({
                     .kind = GameplayFeedback::TeleportBlocked,
@@ -1703,6 +1710,10 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentationLeg(
             action.before.movables, index, action.after.movables);
         if (!afterIndex) continue;
         const GameState::Movable& after = action.after.movables[*afterIndex];
+        // Inventory gems keep their indexed entity while off the board. A
+        // placement appears at the receiver, without travelling from the
+        // cell where the gem was originally picked up.
+        if (before.type == TileType::Gem && (before.dead || after.dead)) continue;
         const bool voidDeath = diedInVoid(action.after, after.cell, after.dead);
         const GridPosition3 walkedTo = addRide(
             movableTarget(before, index), before.cell, after.cell, after.fallen, voidDeath);
@@ -1996,6 +2007,13 @@ void GameplayPresentation::beginAction(
             }
             const EntityTarget target = playerTarget(
                 action.before.players[index], index);
+            const auto& before = action.before.players[index];
+            const auto afterIndex = matchingIndex<EntityKind::Player>(
+                action.before.players, index, action.after.players);
+            if (before.character == CharacterType::Engineer &&
+                (!afterIndex || before.cell == action.after.players[*afterIndex].cell)) {
+                continue;
+            }
             const auto visual = std::ranges::find_if(
                 players_,
                 [&](const PlayerVisual& candidate) {
@@ -2466,8 +2484,11 @@ std::vector<GameplaySoundCue> GameplayPresentation::buildActionSoundCues(
         // boarding pose so a plate can press, start its elevator, and release
         // when the rider leaves it, all within the same world-step leg.
         const GameState settled = boardingState(before, after, moves);
+        auto pressureCells = level.pressurePlates();
+        pressureCells.insert(pressureCells.end(), level.gemReceivers().begin(),
+            level.gemReceivers().end());
         const auto plateEdges = [&](const GameState& from, const GameState& to, float time) {
-            for (const auto plate : level.pressurePlates()) {
+            for (const auto plate : pressureCells) {
                 const TileType tile = level.plateAt(plate).value_or(TileType::Air);
                 if (tileTypeIsButton(tile) || tileTypeIsLever(tile)) {
                     continue;

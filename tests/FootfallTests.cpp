@@ -556,10 +556,10 @@ void testShippedHeroesStepInEveryWalkingClip(const std::filesystem::path& root)
     const AssetManifest manifest = AssetManifest::loadFromFile(root / "manifest.json");
     const HeroSkeletonSources sources = heroSkeletonSources(manifest, root);
     // Every character a level can name, and every clip the manifest has.
-    CHECK(sources.heroes.size() == 9);
+    CHECK(sources.heroes.size() == 10);
     CHECK(sources.clips.size() == manifest.animations().size());
     const HeroSkeletons skeletons = loadHeroSkeletons(sources);
-    CHECK(skeletons.heroes.size() == 9);
+    CHECK(skeletons.heroes.size() == 10);
     CHECK(skeletons.clips.size() == sources.clips.size());
     CHECK(skeletons.standing == manifest.playerIdleAnimation());
 

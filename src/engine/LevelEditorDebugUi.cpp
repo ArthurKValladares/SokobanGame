@@ -912,10 +912,10 @@ PaletteSection paletteSectionFor(TileType tile)
     if (tileTypeIsTurret(tile) || tile == TileType::Enemy) {
         return PaletteSection::Hazards;
     }
-    if (tileTypeIsSignalSource(tile)) {
+    if (tileTypeIsSignalSource(tile) || tile == TileType::GemReceiver) {
         return PaletteSection::Activators;
     }
-    if (tileTypeIsStone(tile) || tile == TileType::Ice) {
+    if (tileTypeIsStone(tile) || tile == TileType::Ice || tile == TileType::Gem) {
         return PaletteSection::Rocks;
     }
     return PaletteSection::Miscellaneous;
@@ -1078,6 +1078,12 @@ void drawSelectedTileNotes(const LevelEditor& editor)
     if (editor.selectedTile() == TileType::RoundRock) {
         ImGui::TextWrapped("Round rocks push like ordinary rocks on land. Over water they skip to shore or sink when blocked, becoming stepping stones. They ride lily pads at a quarter of skipping speed. Passing beside a pad sends it away perpendicular to the rock's travel. Driven pads stop before shore or an obstacle, with riders staying aboard.");
     }
+    if (editor.selectedTile() == TileType::Gem) {
+        ImGui::TextWrapped("Gems are pushable, non-organic objects. Push one onto each gem receiver to power every beam in the level. Only gems fill receivers; ordinary rocks and crystals do not.");
+    }
+    if (editor.selectedTile() == TileType::GemReceiver) {
+        ImGui::TextWrapped("Every gem receiver must contain a gem for beams to turn on. Paint a receiver beneath a gem, or a gem on a receiver, in either order. Receivers need no signal links; levels with no receivers keep their beams on.");
+    }
     if (editor.selectedTile() == TileType::LilyPad) {
         ImGui::TextWrapped("Lily pads can be placed only on water. Click a water surface to float a pad above it. Place riders on the layer above the pad, or board from shore. Water streams carry the pad and its riders together when their path is clear.");
     }
@@ -1085,7 +1091,7 @@ void drawSelectedTileNotes(const LevelEditor& editor)
         ImGui::TextWrapped("Water streams can be placed only on water. Click an existing water surface to paint a current; Rotate chooses its exit direction. Feed a stream from either side to make a smooth corner automatically. Streams carry floating lily pads like conveyors; unprotected units still sink in water.");
     }
     ImGui::TextWrapped(
-        "Plates (Pressure, Buttons, Levers, End, Rotators, Lock Plates, Rail Stops) stack with units and mirrors; "
+        "Plates (Pressure, Gem Receivers, Buttons, Levers, End, Rotators, Lock Plates, Rail Stops) stack with units and mirrors; "
         "a Minecart can only stack on a Rail Stop. A Minecart Gate stacks on "
         "any rail and lifts for passing carts and their character riders; "
         "loose blocks cannot pass, even aboard a cart. Paint "

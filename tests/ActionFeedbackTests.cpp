@@ -117,6 +117,25 @@ constexpr GameplayLoop::InputFrame pressDown { .down = { .pressed = true, .down 
 constexpr float frameSeconds = 1.0f / 60.0f;
 constexpr float quarterTurn = std::numbers::pi_v<float> * 0.5f;
 
+void testEngineerKeepsFacingWhenBlocked()
+{
+    TEST("engineerKeepsFacingWhenBlocked");
+    for (const char obstacle : { '#', 'R' }) {
+        std::string row = "C  ";
+        row[1] = obstacle;
+        Board board(makeLevel({ { "...", "..." }, { row, "   " } }, "engineer"));
+        const auto facing = board.presentation.players()[0].facingQuarterTurns;
+        (void)board.update(pressRight, frameSeconds);
+        CHECK(board.shoveTurn() == 0.0f);
+        CHECK(board.presentation.players()[0].facingQuarterTurns == facing);
+        CHECK(rules::playerFacing(board.session.state().players[0]) == MoveDirection::Down);
+        (void)board.update({}, 0.3f);
+        (void)board.update(pressDown, 0.3f);
+        CHECK(board.session.state().players[0].cell == GridPosition3({ 0, 1, 1 }));
+        CHECK(board.shoveTurn() == 0.0f);
+    }
+}
+
 std::size_t count(const std::vector<GameplayFeedbackCue>& cues, GameplayFeedback kind)
 {
     return static_cast<std::size_t>(std::ranges::count(cues, kind, &GameplayFeedbackCue::kind));
@@ -1276,6 +1295,7 @@ void testTeleportDoesNotImitateAPhysicalLanding()
 
 int main()
 {
+    testEngineerKeepsFacingWhenBlocked();
     testYellowBreakFeedbackTargetsOnlyTheDestroyedStone();
     testYellowBreakRaisesDustAndShortLivedFragments(
         AssetManifest::loadFromFile(testAssetRoot() / "manifest.json"));

@@ -215,7 +215,7 @@ bool tileTypeCanCoverSurface(TileType occupant, TileType surface)
 
 bool tileTypeOccupiesLevelCell(TileType type)
 {
-    return tileTypeIsPlayerStart(type) || tileTypeIsStone(type) || type == TileType::LilyPad ||
+    return tileTypeIsPlayerStart(type) || tileTypeIsStone(type) || type == TileType::Gem || type == TileType::LilyPad ||
         type == TileType::Ice || type == TileType::Enemy ||
         tileTypeIsTurret(type) || tileTypeIsMirror(type) || tileTypeIsRobot(type) ||
         tileTypeIsBeamEmitter(type);
@@ -257,7 +257,8 @@ bool tileTypeIsPlayerStart(TileType type)
     return type == TileType::Player || type == TileType::Rogue ||
         type == TileType::Knight || type == TileType::Druid ||
         type == TileType::Witch || type == TileType::Bard || type == TileType::Cleric ||
-        type == TileType::Ranger || type == TileType::CrystalDruid;
+        type == TileType::Ranger || type == TileType::CrystalDruid ||
+        type == TileType::Engineer;
 }
 
 bool tileTypeIsConveyor(TileType type)
@@ -302,7 +303,7 @@ std::optional<uint32_t> lecternOrientationQuarterTurns(TileType type)
 
 bool tileTypeIsMovableObject(TileType type)
 {
-    return tileTypeIsStone(type) || type == TileType::Ice || type == TileType::LilyPad ||
+    return tileTypeIsStone(type) || type == TileType::Gem || type == TileType::Ice || type == TileType::LilyPad ||
         tileTypeIsTurret(type) || tileTypeIsMirror(type) || tileTypeIsRobot(type) ||
         tileTypeIsBeamEmitter(type);
 }

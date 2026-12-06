@@ -109,7 +109,8 @@ inline constexpr std::array<Group, 24> groups {{
                      TileType::WardrobeBard,
                      TileType::WardrobeCleric,
                      TileType::WardrobeRanger,
-                     TileType::WardrobeCrystalDruid }, 9 },
+                     TileType::WardrobeCrystalDruid,
+                     TileType::WardrobeEngineer }, 10 },
 }};
 
 [[nodiscard]] constexpr bool isTerrain(TileType tile)

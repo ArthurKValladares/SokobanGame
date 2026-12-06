@@ -54,6 +54,10 @@ struct GameState {
         // authored turns applied. Carried units turn by changes in this heading.
         std::optional<MoveDirection> facing;
 
+        // Gem identities in pickup order. Held gems remain indexed in movables
+        // with dead set, so they do not occupy or render in the world.
+        std::vector<EntityId> carriedGems {};
+
         [[nodiscard]] constexpr CharacterAbilities abilities(
             CharacterType fallback) const
         {
@@ -80,6 +84,8 @@ struct GameState {
         CharacterAbilityGrants abilityGrants {};
         uint8_t quarterTurns = 0;
         std::optional<MoveDirection> facing;
+
+        std::vector<EntityId> carriedGems {};
 
         bool operator==(const CrystalOrigin&) const = default;
     };
@@ -430,14 +436,21 @@ struct MirrorFaces {
 [[nodiscard]] bool lilyPadDrivenByRock(const Level& level,
     const GameState& before, const GameState& after, std::size_t padIndex);
 
+// Gem receivers accept only a live, non-sunken gem in their own cell.
+[[nodiscard]] bool isGemReceiverActive(
+    const Level& level, const GameState& state, GridPosition3 cell);
+// All receivers power every beam together. Without receivers, beams are on.
+[[nodiscard]] bool gemReceiversFilled(const Level& level, const GameState& state);
+
 // A pressure plate is pressed by a live hero, movable or enemy, or a mirror
-// standing on it. Buttons pulse; levers supply input while latched on.
+// standing on it. Gem receivers accept only gems. Buttons pulse; levers
+// supply input while latched on.
 [[nodiscard]] bool isPressurePlateActive(
     const Level& level,
     const GameState& state,
     GridPosition3 plate);
 
-// Physical pressure plates only: buttons and levers have explicit signal
+// Physical pressure plates and gem receivers: buttons and levers have explicit signal
 // state. Useful when an action has endpoints but no intermediate rule events.
 [[nodiscard]] bool pressurePlateActivityChanged(
     const Level& level,
@@ -545,6 +558,13 @@ struct InvalidMirrorPreview {
     const Level& level, const GameState& state);
 [[nodiscard]] std::optional<GameState> activate(
     const Level& level, const GameState& state);
+
+// Engineers pick up the live gem underfoot, or place their most recently
+// picked-up gem into an empty receiver underfoot. An optional controller
+// restricts the transaction to that independently controlled hero group.
+[[nodiscard]] std::optional<GameState> handleGem(
+    const Level& level, const GameState& state,
+    std::optional<EntityId> controller = std::nullopt);
 
 // Each magic mirror reflects the closest visible live unit across its two
 // rays; equally close units conflict. Plain mirrors take no part. All

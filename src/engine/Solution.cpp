@@ -31,6 +31,7 @@ constexpr std::array inputNames {
     std::pair { Input::CycleHero, std::string_view("cycle") },
     std::pair { Input::Interact, std::string_view("interact") },
     std::pair { Input::Undo, std::string_view("undo") },
+    std::pair { Input::HandleGem, std::string_view("handleGem") },
 };
 
 // Two minutes of game time after one input is far beyond any settle this
@@ -60,6 +61,7 @@ auto frameControls(Frame& input)
         std::pair { 'Z', &input.undoPressed }, std::pair { 'z', &input.undoDown },
         std::pair { 'S', &input.restartPressed }, std::pair { 'C', &input.cycleHeroPressed },
         std::pair { 'I', &input.interactPressed }, std::pair { 'X', &input.dismissPressed },
+        std::pair { 'G', &input.handleGemPressed },
     };
 }
 
@@ -186,6 +188,9 @@ Json stateJson(
             result["players"].back()["abilityGrants"] = grants;
         }
         if (player.facing) result["players"].back()["facing"] = directionJson(player.facing);
+        if (!player.carriedGems.empty()) {
+            result["players"].back()["carriedGems"] = player.carriedGems;
+        }
     }
     for (const auto& movable : state.movables) {
         result["movables"].push_back(
@@ -298,6 +303,13 @@ void parseState(const Json& value, GameState& output,
                 .abilityGrants = CharacterAbilityGrants::unpack(grants),
                 .facing = item.contains("facing") ? parseDirection(item.at("facing")) : std::nullopt,
             });
+        if (item.contains("carriedGems")) {
+            const auto& inventory = item.at("carriedGems");
+            if (!inventory.is_array() || inventory.empty()) {
+                throw std::runtime_error("state carriedGems must be a non-empty array");
+            }
+            state.players.back().carriedGems = carriedGemsFromJson(inventory);
+        }
     }
     for (const auto& item : array("movables")) {
         const auto type = tileTypeFromName(item.at("type").get<std::string>());
@@ -1121,6 +1133,9 @@ bool Driver::apply(Input input)
         break;
     case Input::Interact:
         session_.queueActivate();
+        break;
+    case Input::HandleGem:
+        session_.queueHandleGem();
         break;
     case Input::Undo:
         session_.queueUndo();

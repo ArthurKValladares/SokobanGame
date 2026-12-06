@@ -2523,6 +2523,54 @@
       "skip": "Native procedural PBR and emissive materials; regenerate with make_beam_emitter_model.py."
     },
     {
+      "name": "Gem",
+      "ownership": "retained",
+      "source": "custom/models/gem.glb",
+      "skip": "Native faceted sapphire materials; regenerate with make_gem_models.py."
+    },
+    {
+      "name": "GemReceiver",
+      "ownership": "retained",
+      "source": "custom/models/gem_receiver.glb",
+      "skip": "Native bronze frame and blue inlays; regenerate with make_gem_models.py."
+    },
+    {
+      "name": "GemReceiverActive",
+      "ownership": "retained",
+      "source": "custom/models/gem_receiver_active.glb",
+      "skip": "Occupied receiver shares geometry with GemReceiver; regenerate with make_gem_models.py."
+    },
+    {
+      "name": "BeamEmitterGreenOff", "ownership": "retained",
+      "source": "custom/models/beam_emitter_green_off.glb",
+      "skip": "Unpowered native materials; regenerate with make_beam_emitter_model.py."
+    },
+    {
+      "name": "BeamEmitterOrangeOff", "ownership": "retained",
+      "source": "custom/models/beam_emitter_orange_off.glb",
+      "skip": "Unpowered native materials; regenerate with make_beam_emitter_model.py."
+    },
+    {
+      "name": "BeamEmitterPinkOff", "ownership": "retained",
+      "source": "custom/models/beam_emitter_pink_off.glb",
+      "skip": "Unpowered native materials; regenerate with make_beam_emitter_model.py."
+    },
+    {
+      "name": "BeamEmitterBlueOff", "ownership": "retained",
+      "source": "custom/models/beam_emitter_blue_off.glb",
+      "skip": "Unpowered native materials; regenerate with make_beam_emitter_model.py."
+    },
+    {
+      "name": "BeamEmitterYellowOff", "ownership": "retained",
+      "source": "custom/models/beam_emitter_yellow_off.glb",
+      "skip": "Unpowered native materials; regenerate with make_beam_emitter_model.py."
+    },
+    {
+      "name": "BeamEmitterRedOff", "ownership": "retained",
+      "source": "custom/models/beam_emitter_red_off.glb",
+      "skip": "Unpowered native materials; regenerate with make_beam_emitter_model.py."
+    },
+    {
       "name": "Mirror",
       "ownership": "retained",
       "source": "custom/models/mirror.glb",

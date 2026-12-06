@@ -29,7 +29,7 @@ namespace sokoban {
 // from zero, and held down for `heldFrames` frames in all.
 struct EvidenceMove {
     uint64_t frame = 0;
-    // U, D, L or R for a direction, Z for undo.
+    // U, D, L or R for a direction, Z for undo, G for gem pickup/place.
     char key = 'R';
     uint64_t heldFrames = 1;
 
@@ -61,7 +61,7 @@ struct EvidenceMove {
             return std::nullopt;
         }
         move.key = entry[colon + 1];
-        if (std::string_view("UDLRZ").find(move.key) == std::string_view::npos) {
+        if (std::string_view("UDLRZG").find(move.key) == std::string_view::npos) {
             return std::nullopt;
         }
         const std::string_view held = entry.substr(colon + 2);

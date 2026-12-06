@@ -14,12 +14,13 @@ namespace sokoban {
 inline constexpr std::size_t gameplayRouteMaximumFrames = 216'000;
 inline constexpr std::size_t gameplayRouteMaximumProfileBytes = 16 * 1024 * 1024;
 inline constexpr std::size_t gameplayRouteMaximumFileBytes = 64 * 1024 * 1024;
-inline constexpr uint32_t gameplayRouteGameplayMask = (1U << 14U) - 1U;
+inline constexpr uint32_t gameplayRouteGameplayMask = (1U << 15U) - 1U;
 inline constexpr uint32_t gameplayRouteViewMask = 7U;
 
 struct GameplayRouteInput {
     // In order: up pressed/down, down pressed/down, left pressed/down,
-    // right pressed/down, undo pressed/down, restart, cycle, interact, dismiss.
+    // right pressed/down, undo pressed/down, restart, cycle, interact, dismiss,
+    // handle gem. Append new controls to preserve earlier route bits.
     uint32_t gameplay = 0;
     // Held top-down view, overworld map, selector preview, in that order.
     uint32_t views = 0;

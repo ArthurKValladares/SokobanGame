@@ -188,6 +188,12 @@ enum class TileType : uint8_t {
     BeamEmitterRedEast,
     BeamEmitterRedSouth,
     BeamEmitterRedWest,
+    // Beam-power puzzle pieces. Gems are non-organic pushable units;
+    // receivers are floor plates whose occupancy is checked globally.
+    Gem,
+    GemReceiver,
+    Engineer,
+    WardrobeEngineer,
     Count,
 };
 
@@ -571,6 +577,10 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
     TileTypeDefinition { TileType::BeamEmitterRedEast, '\x87', "Red Beam Emitter East", { 1.0f, 0.06f, 0.04f, 1.0f } },
     TileTypeDefinition { TileType::BeamEmitterRedSouth, '\x88', "Red Beam Emitter South", { 1.0f, 0.06f, 0.04f, 1.0f } },
     TileTypeDefinition { TileType::BeamEmitterRedWest, '\x89', "Red Beam Emitter West", { 1.0f, 0.06f, 0.04f, 1.0f } },
+    TileTypeDefinition { TileType::Gem, '\x8a', "Gem", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::GemReceiver, '\x8b', "Gem Receiver", { 1.0f, 1.0f, 1.0f, 1.0f }, { 1.0f, 1.0f, 1.0f, 1.0f }, TileProperty::Plate },
+    TileTypeDefinition { TileType::Engineer, '\x8c', "Engineer", { 0.94f, 0.64f, 0.22f, 1.0f }, {}, TileProperty::Organic },
+    TileTypeDefinition { TileType::WardrobeEngineer, '\x8d', "Wardrobe Engineer", { 1.0f, 1.0f, 1.0f, 1.0f } },
 };
 
 [[nodiscard]] const std::array<TileTypeDefinition, tileTypeCount>& tileTypeDefinitions();
@@ -646,6 +656,7 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
     case TileType::Cleric: return CharacterType::Cleric;
     case TileType::Ranger: return CharacterType::Ranger;
     case TileType::CrystalDruid: return CharacterType::CrystalDruid;
+    case TileType::Engineer: return CharacterType::Engineer;
     default: return legacyCharacter;
     }
 }
@@ -659,6 +670,7 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
     case CharacterType::Cleric: return TileType::Cleric;
     case CharacterType::Ranger: return TileType::Ranger;
     case CharacterType::CrystalDruid: return TileType::CrystalDruid;
+    case CharacterType::Engineer: return TileType::Engineer;
     default: return TileType::Rogue;
     }
 }
@@ -666,7 +678,8 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
 {
     return (type >= TileType::WardrobeLorekeeper &&
         type <= TileType::WardrobeBard) || type == TileType::WardrobeCleric ||
-        type == TileType::WardrobeRanger || type == TileType::WardrobeCrystalDruid;
+        type == TileType::WardrobeRanger || type == TileType::WardrobeCrystalDruid ||
+        type == TileType::WardrobeEngineer;
 }
 [[nodiscard]] constexpr std::optional<CharacterType> wardrobeCharacterForTile(
     TileType type)
@@ -681,6 +694,7 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
     case TileType::WardrobeCleric: return CharacterType::Cleric;
     case TileType::WardrobeRanger: return CharacterType::Ranger;
     case TileType::WardrobeCrystalDruid: return CharacterType::CrystalDruid;
+    case TileType::WardrobeEngineer: return CharacterType::Engineer;
     default: return std::nullopt;
     }
 }
@@ -697,6 +711,7 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
     case CharacterType::Cleric: return TileType::WardrobeCleric;
     case CharacterType::Ranger: return TileType::WardrobeRanger;
     case CharacterType::CrystalDruid: return TileType::WardrobeCrystalDruid;
+    case CharacterType::Engineer: return TileType::WardrobeEngineer;
     }
     return TileType::WardrobeLorekeeper;
 }

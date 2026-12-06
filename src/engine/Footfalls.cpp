@@ -29,6 +29,7 @@ constexpr std::array heroCharacters {
     CharacterType::Cleric,
     CharacterType::Ranger,
     CharacterType::CrystalDruid,
+    CharacterType::Engineer,
 };
 
 // Heights a foot bone is judged by, as multiples of the height it is at when

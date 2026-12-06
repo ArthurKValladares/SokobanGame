@@ -139,7 +139,8 @@ Use an explicit save directory for a disposable recording fixture:
 Without it, F10/window close ends recording; reaching the 216000-frame maximum
 also finishes normally. At least one rendered frame is required. The optional
 `--route-moves` script requires a bounded recording. Entries use zero-based route
-frame numbers, `U`, `D`, `L`, `R`, or `Z` for undo, and optional `*N` to hold the
+frame numbers, `U`, `D`, `L`, `R`, `Z` for undo, or `G` for gem pickup/place,
+and optional `*N` to hold the
 control for N frames including the first press. Every entry must fit inside
 `--route-frames`. Scripts combine with live routed input, so leave controls alone
 when creating a scripted fixture. Developer builds can also use `--level` and

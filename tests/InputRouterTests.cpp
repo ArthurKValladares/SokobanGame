@@ -221,6 +221,7 @@ void testModalFrameRouting()
     pressKey(router, input, SDL_SCANCODE_T);
     pressKey(router, input, SDL_SCANCODE_TAB);
     pressKey(router, input, SDL_SCANCODE_V);
+    pressKey(router, input, SDL_SCANCODE_B);
     pressKey(router, input, SDL_SCANCODE_Q);
     pressKey(router, input, SDL_SCANCODE_SPACE);
 
@@ -232,6 +233,7 @@ void testModalFrameRouting()
     CHECK(!frame.title.up);
     CHECK(!frame.gameplay.up.pressed);
     CHECK(!frame.gameplay.interactPressed);
+    CHECK(!frame.gameplay.handleGemPressed);
     CHECK(!frame.gameplay.cycleHeroPressed);
     CHECK(!frame.showTopDownView);
     CHECK(!frame.showOverworldMap);
@@ -243,6 +245,7 @@ void testModalFrameRouting()
     CHECK(!frame.options.up);
     CHECK(!frame.gameplay.up.pressed);
     CHECK(!frame.gameplay.interactPressed);
+    CHECK(!frame.gameplay.handleGemPressed);
     CHECK(!frame.gameplay.cycleHeroPressed);
     CHECK(!frame.showTopDownView);
     CHECK(!frame.showOverworldMap);
@@ -252,6 +255,7 @@ void testModalFrameRouting()
     CHECK(frame.gameplay.up.pressed);
     CHECK(frame.gameplay.up.down);
     CHECK(frame.gameplay.interactPressed);
+    CHECK(frame.gameplay.handleGemPressed);
     CHECK(frame.gameplay.cycleHeroPressed);
     CHECK(frame.showTopDownView);
     CHECK(frame.showOverworldMap);
@@ -1217,7 +1221,7 @@ void testMakerPlaytestRoutesIsolatedGameplay()
     input.beginFrame();
     for (const SDL_Scancode key : { SDL_SCANCODE_W, SDL_SCANCODE_D,
              SDL_SCANCODE_Z, SDL_SCANCODE_R, SDL_SCANCODE_Q, SDL_SCANCODE_SPACE,
-             SDL_SCANCODE_T, SDL_SCANCODE_TAB, SDL_SCANCODE_V, SDL_SCANCODE_F5,
+             SDL_SCANCODE_T, SDL_SCANCODE_TAB, SDL_SCANCODE_V, SDL_SCANCODE_B, SDL_SCANCODE_F5,
              SDL_SCANCODE_ESCAPE }) {
         pressKey(router, input, key);
     }
@@ -1242,6 +1246,7 @@ void testMakerPlaytestRoutesIsolatedGameplay()
     CHECK(playtest.gameplay.up.pressed && playtest.gameplay.right.down);
     CHECK(playtest.gameplay.undoPressed && playtest.gameplay.restartPressed);
     CHECK(playtest.gameplay.cycleHeroPressed && playtest.gameplay.interactPressed);
+    CHECK(playtest.gameplay.handleGemPressed);
     CHECK(playtest.showTopDownView);
     CHECK(!playtest.showOverworldMap && !playtest.previewScreen);
     CHECK(!playtest.title.confirm && !playtest.maker.activate);

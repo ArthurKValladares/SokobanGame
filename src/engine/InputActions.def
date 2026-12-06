@@ -34,7 +34,7 @@ SOKOBAN_INPUT_ACTION(EditorDeleteTile, "editorDeleteTile", "Delete tile (hold)",
 SOKOBAN_INPUT_ACTION(EditorMoveTile, "editorMoveTile", "Move tile object (hold)", "", Editor, EditorEditing, 2,
     KeyboardBinding { "M" })
 SOKOBAN_INPUT_ACTION(PreviewScreen, "previewScreen", "Preview screen", "", Gameplay, Controls, 10,
-    KeyboardBinding { "V" }, GamepadButtonBinding { "rightshoulder" })
+    KeyboardBinding { "B" }, GamepadButtonBinding { "rightshoulder" })
 SOKOBAN_INPUT_ACTION(CycleHero, "cycleHero", "Cycle active hero", "", Gameplay, Controls, 6,
     KeyboardBinding { "Q" }, GamepadButtonBinding { "leftshoulder" })
 // Held modifiers accept either side of the keyboard.
@@ -120,3 +120,6 @@ SOKOBAN_INPUT_ACTION(MakerBoardLeft, "makerBoardLeft", "Maker: board cursor left
 SOKOBAN_INPUT_ACTION(MakerBoardRight, "makerBoardRight", "Maker: board cursor right", "", Editor, EditorEditing, 27,
     KeyboardBinding { "Right" }, GamepadButtonBinding { "dpright" },
     GamepadAxisBinding { "leftx", AxisDirection::Positive })
+SOKOBAN_INPUT_ACTION(HandleGem, "handleGem", "Pick up / place gem", "Handle gem", Gameplay, Controls, 11,
+    KeyboardBinding { "V" },
+    GamepadAxisBinding { "righttrigger", AxisDirection::Positive, 0.5f })

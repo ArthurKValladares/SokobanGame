@@ -28,7 +28,7 @@ const GameState::Movable* movableOf(const GameState& state, EntityTarget target)
 
 SoundMaterial materialOf(const GameState::Movable& movable)
 {
-    if (movable.type == TileType::Crystal ||
+    if (movable.type == TileType::Gem || movable.type == TileType::Crystal ||
         movable.type == TileType::SkippingCrystal)
         return SoundMaterial::Crystal;
     if (tileTypeIsStone(movable.type)) return SoundMaterial::Stone;

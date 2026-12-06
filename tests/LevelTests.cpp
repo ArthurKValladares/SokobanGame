@@ -278,6 +278,74 @@ void testCrystalAuthoringPreservesLegacySymbols()
     }, "matching rock tile");
 }
 
+void testGemsAndReceiversRoundTripWithoutChangingLegacySymbols()
+{
+    TEST("gemsAndReceiversRoundTripWithoutChangingLegacySymbols");
+    CHECK(charToTileType('R') == TileType::Rock);
+    CHECK(charToTileType('P') == TileType::PressurePlate);
+    CHECK(tileTypeFromName("Gem") == TileType::Gem);
+    CHECK(tileTypeFromName("Gem Receiver") == TileType::GemReceiver);
+    CHECK(tileTypeIsMovableObject(TileType::Gem));
+    CHECK(tileTypeOccupiesLevelCell(TileType::Gem));
+    CHECK(!tileTypeIsOrganic(TileType::Gem));
+    CHECK(!tileTypeIsStone(TileType::Gem));
+    CHECK(tileTypeIsPlate(TileType::GemReceiver));
+    CHECK(tileTypeAllowsEntity(TileType::GemReceiver));
+    CHECK(!tileTypeIsSignalSource(TileType::GemReceiver));
+    CHECK(tileTypeCanCoverSurface(TileType::Gem, TileType::GemReceiver));
+
+    Level::Definition definition {
+        .layers = { { "......" }, { "QRPP R" } },
+        .plates = {
+            { .cell = { 1, 0, 1 }, .tile = TileType::GemReceiver },
+            { .cell = { 5, 0, 1 }, .tile = TileType::PressurePlate },
+        },
+    };
+    definition.layers[1][0][1] = tileTypeToChar(TileType::Gem);
+    definition.layers[1][0][2] = tileTypeToChar(TileType::GemReceiver);
+    definition.layers[1][0][5] = tileTypeToChar(TileType::Gem);
+    const auto lines = Level::serializeDefinition(definition);
+    CHECK(Level::parseDefinition(lines, "gem puzzle") == definition);
+    for (const auto& line : lines) {
+        for (const char character : line)
+            CHECK(static_cast<unsigned char>(character) >= 0x20 &&
+                static_cast<unsigned char>(character) <= 0x7e);
+    }
+    CHECK(std::ranges::find(lines, R"(@gem {"cell":[1,0,1]})") != lines.end());
+    CHECK(std::ranges::find(lines, R"(@gemreceiver {"cell":[2,0,1]})") != lines.end());
+    CHECK(std::ranges::find(lines, R"(@plate {"cell":[1,0,1],"tile":"Gem Receiver"})") != lines.end());
+    const Level level = Level::loadFromLines(lines, "gem puzzle");
+    CHECK(level.movableTiles().size() == 2);
+    CHECK(level.movableTiles()[0].type == TileType::Gem);
+    CHECK(level.movableTiles()[1].type == TileType::Gem);
+    CHECK(level.gemReceivers() == std::vector<GridPosition3>({ { 1, 0, 1 }, { 2, 0, 1 } }));
+    CHECK(level.pressurePlates() == std::vector<GridPosition3>({ { 3, 0, 1 }, { 5, 0, 1 } }));
+    CHECK(level.plateAt({ 1, 0, 1 }) == TileType::GemReceiver);
+    CHECK(level.tileAt(1, 0, 1) == TileType::GemReceiver);
+    CHECK(level.isWalkable({ 1, 0, 1 }));
+
+    definition.layers = { { "QR" } };
+    definition.plates.clear();
+    definition.layers[0][0][1] = tileTypeToChar(TileType::Gem);
+    CHECK(Level::parseDefinition(Level::serializeDefinition(definition), "single gem layer") == definition);
+    definition.layers[0][0][1] = tileTypeToChar(TileType::GemReceiver);
+    CHECK(Level::parseDefinition(Level::serializeDefinition(definition), "single receiver layer") == definition);
+
+    checkThrowsContaining([] {
+        (void)Level::parseDefinition({ R"(@gem {"cell":[1,0,0]})", "@layer 0", "QP" }, "bad gem");
+    }, "requires a rock tile");
+    checkThrowsContaining([] {
+        (void)Level::parseDefinition({ R"(@gemreceiver {"cell":[1,0,0]})", "@layer 0", "QR" }, "bad receiver");
+    }, "requires a pressure plate tile");
+    checkThrowsContaining([] {
+        (void)Level::parseDefinition({ R"(@gem {"cell":[1,0,0]})", R"(@gem {"cell":[1,0,0]})",
+            "@layer 0", "QR" }, "duplicate gem");
+    }, "Duplicate gem piece cell");
+    checkThrowsContaining([] {
+        (void)Level::parseDefinition({ R"(@gemreceiver {"cell":[2,0,0]})", "@layer 0", "QP" }, "outside receiver");
+    }, "outside screen");
+}
+
 void testPlainMirrorsAreMirrorRecordsOverTheMirrorSymbols()
 {
     TEST("plainMirrorsAreMirrorRecordsOverTheMirrorSymbols");
@@ -539,6 +607,45 @@ void testRangerStartsAndWardrobesRoundTrip()
         return line.starts_with("@druid ");
     }) == 2);
     CHECK(Level::parseDefinition(druidSerialized, "druid round trip") == definition);
+}
+
+void testEngineerStartsAndWardrobesRoundTrip()
+{
+    TEST("engineerStartsAndWardrobesRoundTrip");
+    Level::Definition definition { .layers = { { "...." }, { "CC00" } } };
+    definition.layers[1][0][0] = tileTypeToChar(TileType::Engineer);
+    definition.layers[1][0][2] = tileTypeToChar(TileType::WardrobeEngineer);
+    const auto serialized = Level::serializeDefinition(definition);
+    CHECK(std::ranges::count_if(serialized, [](const auto& line) {
+        return line.starts_with("@engineer ");
+    }) == 2);
+    CHECK(std::ranges::none_of(serialized, [](const auto& line) {
+        return line.find('\x8c') != std::string::npos || line.find('\x8d') != std::string::npos;
+    }));
+    CHECK(Level::parseDefinition(serialized, "engineer round trip") == definition);
+    const auto level = Level::loadFromDefinition(definition, "engineer tiles");
+    CHECK(level.playerStarts()[0].character == CharacterType::Engineer);
+    CHECK(level.playerStarts()[1].character == CharacterType::Rogue);
+    CHECK(level.wardrobes()[0].character == CharacterType::Engineer);
+    CHECK(level.isWalkable({ 2, 0, 1 }));
+    CHECK(tileTypeIsOrganic(TileType::Engineer));
+    CHECK(baseCharacterAbilities(CharacterType::Engineer).pushPower == 0);
+    CHECK(characterTypeName(CharacterType::Engineer) == "engineer");
+    const auto legacy = Level::loadFromLines(
+        { "@character engineer", "@layer 0", "....", "@layer 1", "C   " },
+        "legacy Engineer");
+    CHECK(legacy.character() == CharacterType::Engineer);
+    CHECK(legacy.playerStarts()[0].character == CharacterType::Engineer);
+
+    checkThrowsContaining([] {
+        (void)Level::parseDefinition({ "@engineer {\"cell\":[0,0,1]}",
+            "@engineer {\"cell\":[0,0,1]}", "@layer 0", "...", "@layer 1", "C  " },
+            "duplicate Engineer");
+    }, "Duplicate engineer");
+    checkThrowsContaining([] {
+        (void)Level::parseDefinition({ "@engineer {\"cell\":[1,0,1]}",
+            "@layer 0", "...", "@layer 1", "CR " }, "Engineer on rock");
+    }, "matching player");
 }
 
 void testWardrobeVariantsRoundTripAndRemainTraversable()
@@ -1263,7 +1370,7 @@ void testOrganicPropertyIdentifiesCharactersCrystalsAndTurrets()
     constexpr std::array organicTypes {
         TileType::Player, TileType::Rogue, TileType::Knight, TileType::Druid,
         TileType::Witch, TileType::Bard, TileType::Cleric, TileType::Ranger,
-        TileType::CrystalDruid, TileType::Enemy,
+        TileType::CrystalDruid, TileType::Engineer, TileType::Enemy,
         TileType::Crystal, TileType::SkippingCrystal,
         TileType::TurretNorth, TileType::TurretEast,
         TileType::TurretSouth, TileType::TurretWest,
@@ -2056,6 +2163,7 @@ int main()
     testEnemyGateMetadataRoundTripAndValidation();
     testClericStartsAndWardrobesRoundTrip();
     testRangerStartsAndWardrobesRoundTrip();
+    testEngineerStartsAndWardrobesRoundTrip();
     TEST("lecternMetadata");
     const Level::Definition lecternDefinition {
         .layers = { { "..." }, { "CT " } },
@@ -2125,6 +2233,7 @@ int main()
     testRobotHeadingsRoundTripAsMovableUnits();
     testRoundRocksRoundTripAsLinkedMovableUnits();
     testCrystalAuthoringPreservesLegacySymbols();
+    testGemsAndReceiversRoundTripWithoutChangingLegacySymbols();
     testPlainMirrorsAreMirrorRecordsOverTheMirrorSymbols();
     testCameraMetadataRoundTripAndValidation();
     testCharacterMetadataRoundTripAndLegacyDefault();

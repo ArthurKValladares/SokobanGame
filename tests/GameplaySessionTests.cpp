@@ -95,6 +95,69 @@ void testMoveCommitsAfterAnimation()
     CHECK(session.completedActionCount() == 1);
 }
 
+void testEngineerGemInventoryCommitsRestoresUndoesAndRestarts()
+{
+    TEST("engineerGemInventoryCommitsRestoresUndoesAndRestarts");
+    const Level level = Level::loadFromLines({
+        "@character engineer",
+        "@gem {\"cell\":[1,0,1]}",
+        "@gem {\"cell\":[2,0,1]}",
+        "@gemreceiver {\"cell\":[3,0,1]}",
+        "@gemreceiver {\"cell\":[4,0,1]}",
+        "@layer 0", ".......", "@layer 1", "CRRPP  ",
+    }, "engineer inventory session");
+    GameplaySession session;
+    session.reset(level);
+    const auto initial = session.state();
+    const auto moveRight = [&] {
+        session.queueMove(MoveDirection::Right);
+        CHECK(session.tryStartNextAction(level, {}));
+        finishAction(session);
+    };
+    const auto handleGem = [&] {
+        const auto before = session.state();
+        session.queueHandleGem();
+        CHECK(session.tryStartNextAction(level, {}));
+        CHECK(session.state() == before);
+        finishAction(session);
+        CHECK(session.inputLog().back() == PlayerInput::HandleGem);
+    };
+    moveRight();
+    handleGem();
+    moveRight();
+    handleGem();
+    CHECK(session.state().players[0].carriedGems.size() == 2);
+    CHECK(session.playerMoveCount() == 2);
+    const auto inventory = session.state().players[0].carriedGems;
+    const auto held = session.snapshot();
+    GameplaySession restored;
+    CHECK(restored.restore(level, held));
+    CHECK(restored.snapshot() == held);
+
+    moveRight();
+    handleGem();
+    CHECK(session.state().players[0].carriedGems == std::vector<EntityId> { inventory.front() });
+    CHECK(rules::isGemReceiverActive(level, session.state(), { 3, 0, 1 }));
+    CHECK(session.playerMoveCount() == 3);
+    const auto placed = session.snapshot();
+    CHECK(restored.restore(level, placed));
+    restored.queueUndo();
+    CHECK(restored.tryStartNextAction(level, {}));
+    finishAction(restored);
+    CHECK(restored.state().players[0].carriedGems == inventory);
+    CHECK(!rules::isGemReceiverActive(level, restored.state(), { 3, 0, 1 }));
+
+    moveRight();
+    handleGem();
+    CHECK(session.state().players[0].carriedGems.empty());
+    CHECK(rules::gemReceiversFilled(level, session.state()));
+    session.queueRestart();
+    CHECK(session.tryStartNextAction(level, {}));
+    finishAction(session);
+    CHECK(session.state() == initial);
+    CHECK(session.playerMoveCount() == 0);
+}
+
 void testStationaryYellowBreakCompletesBeforeTheNextMoveAndRestores()
 {
     TEST("stationaryYellowBreakCompletesBeforeTheNextMoveAndRestores");
@@ -3143,6 +3206,7 @@ void testPadCoastAndOrdinarySlideKeepTheirLegClocksWithoutRoundRock()
 
 int main()
 {
+    testEngineerGemInventoryCommitsRestoresUndoesAndRestarts();
     testRedGateUnlockSurvivesLeavingLightRestoreUndoAndRestart();
     testStationaryYellowBreakCompletesBeforeTheNextMoveAndRestores();
     testPinkBlockedReportsIdentifyTheHeroAndAttemptedEndpoint();

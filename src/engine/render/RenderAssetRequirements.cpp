@@ -1,6 +1,7 @@
 #include "engine/render/RenderAssetRequirements.hpp"
 #include "engine/CliffWallGeometry.hpp"
 #include "engine/ControlVisuals.hpp"
+#include "engine/GemVisuals.hpp"
 #include "engine/GroundTileGeometry.hpp"
 #include "engine/render/SelectorRenderConfig.hpp"
 
@@ -451,6 +452,9 @@ RenderAssetRequirements levelAssetRequirements(
                 }
                 const TileType tile = level.tileAt(x, y, z);
                 requirements.requireModel(manifest.modelForTile(tile));
+                if (tile == TileType::GemReceiver) {
+                    requirements.requireModel(gemReceiverModel(manifest, true));
+                }
                 if (const auto parts = controlModelParts(manifest, tile)) {
                     requirements.requireModel(parts->base);
                     requirements.requireModel(parts->moving);
@@ -468,6 +472,9 @@ RenderAssetRequirements levelAssetRequirements(
                 });
                 if (plate && *plate != tile) {
                     requirements.requireModel(manifest.modelForTile(*plate));
+                    if (*plate == TileType::GemReceiver) {
+                        requirements.requireModel(gemReceiverModel(manifest, true));
+                    }
                     if (const auto parts = controlModelParts(manifest, *plate)) {
                         requirements.requireModel(parts->base);
                         requirements.requireModel(parts->moving);
@@ -491,6 +498,9 @@ RenderAssetRequirements levelAssetRequirements(
     for (const Level::MovableTile& movable : level.movableTiles()) {
         if (included(movable.position)) {
             requirements.requireModel(manifest.modelForTile(movable.type));
+            if (tileTypeIsBeamEmitter(movable.type)) {
+                requirements.requireModel(beamEmitterModel(manifest, movable.type, false));
+            }
         }
     }
     for (const Level::Decoration& decoration : level.decorations()) {

@@ -139,6 +139,7 @@ GameplayLoop::InputFrame inputFor(solution::Input input)
     case solution::Input::Right: result.right.pressed = true; break;
     case solution::Input::CycleHero: result.cycleHeroPressed = true; break;
     case solution::Input::Interact: result.interactPressed = true; break;
+    case solution::Input::HandleGem: result.handleGemPressed = true; break;
     case solution::Input::Undo: result.undoPressed = true; break;
     }
     return result;

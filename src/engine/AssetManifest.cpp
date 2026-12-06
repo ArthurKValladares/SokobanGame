@@ -803,6 +803,8 @@ RenderModel AssetManifest::characterModel(CharacterType character) const
         return modelIdByName("Ranger");
     case CharacterType::CrystalDruid:
         return modelIdByName("Druid");
+    case CharacterType::Engineer:
+        return modelIdByName("Engineer");
     }
     return playerModel_;
 }

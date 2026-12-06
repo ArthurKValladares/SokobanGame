@@ -275,6 +275,9 @@ GameplayLoop::UpdateResult GameplayLoop::update(
     if (!readingLectern && input.interactPressed) {
         session.queueActivate();
     }
+    if (!readingLectern && input.handleGemPressed) {
+        session.queueHandleGem();
+    }
     if (!readingLectern && input.undoPressed) {
         session.queueUndo();
     }

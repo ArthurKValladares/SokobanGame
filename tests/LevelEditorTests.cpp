@@ -692,6 +692,61 @@ void testUnitsAndMirrorsStackOnPlates()
     CHECK(!mover.moveObject({ 4, 1, 1 }));
 }
 
+void testGemsAndReceiversKeepStacksThroughEditingAndSaving()
+{
+    TEST("gemsAndReceiversKeepStacksThroughEditingAndSaving");
+    TemporaryProject project;
+    LevelEditor editor;
+    editor.enableExplicitLinkEditing();
+    editor.initialize(project.source, project.runtime, 0, 0);
+    editor.newDocument(7, 3, false);
+    const GridPosition3 first { 1, 1, 1 }, second { 3, 1, 1 }, empty { 5, 1, 1 };
+    // Both painting orders preserve the receiver beneath the gem.
+    CHECK(editor.setCell(first, TileType::GemReceiver));
+    CHECK(editor.setCell(first, TileType::Gem));
+    CHECK(editor.setCell(second, TileType::Gem));
+    CHECK(editor.setCell(second, TileType::GemReceiver));
+    CHECK(editor.setCell(empty, TileType::GemReceiver));
+    CHECK(editor.coveredPlates().size() == 2);
+    CHECK(editor.documentPlateAt(first) == TileType::GemReceiver);
+    CHECK(editor.documentPlateAt(second) == TileType::GemReceiver);
+    CHECK(editor.documentPlateAt(empty) == TileType::GemReceiver);
+    CHECK(editor.documentLayers()[1][1][1] == tileTypeToChar(TileType::Gem));
+    CHECK(editor.documentLayers()[1][1][3] == tileTypeToChar(TileType::Gem));
+    CHECK(!editor.linkEndpointAt(empty));
+    CHECK(editor.pressurePlateColors().empty());
+    CHECK(editor.pickTile(first) == TileType::Gem);
+    CHECK(editor.pickTile(empty) == TileType::GemReceiver);
+    const auto authored = editor.documentDefinition();
+    const auto path = project.source / "gems.scr";
+    CHECK(editor.saveDocument(path).sourceSaved());
+    LevelEditor loaded;
+    loaded.enableExplicitLinkEditing();
+    loaded.initialize(project.source, project.runtime, 0, 0);
+    CHECK(loaded.loadDocument(path, false));
+    CHECK(loaded.documentDefinition() == authored);
+    CHECK(loaded.documentToLevel().tileAt(1, 1, 1) == TileType::GemReceiver);
+    CHECK(loaded.documentToLevel().tileAt(3, 1, 1) == TileType::GemReceiver);
+    CHECK(loaded.documentToLevel().tileAt(5, 1, 1) == TileType::GemReceiver);
+    CHECK(loaded.beginMove(first));
+    CHECK(loaded.moveObject(empty));
+    CHECK(loaded.documentLayers()[1][1][1] == tileTypeToChar(TileType::GemReceiver));
+    CHECK(loaded.documentLayers()[1][1][5] == tileTypeToChar(TileType::Gem));
+    CHECK(loaded.documentPlateAt(empty) == TileType::GemReceiver);
+    const auto moved = loaded.documentDefinition();
+    CHECK(loaded.tryUndoEdit());
+    CHECK(loaded.documentDefinition() == authored);
+    CHECK(loaded.tryRedoEdit());
+    CHECK(loaded.documentDefinition() == moved);
+    CHECK(loaded.eraseCell(empty));
+    CHECK(loaded.documentLayers()[1][1][5] == tileTypeToChar(TileType::GemReceiver));
+    CHECK(loaded.eraseCell(empty));
+    CHECK(loaded.documentLayers()[1][1][5] == tileTypeToChar(TileType::Air));
+    CHECK(loaded.tryUndoEdit());
+    CHECK(loaded.tryUndoEdit());
+    CHECK(loaded.documentDefinition() == moved);
+}
+
 void testGateStartOpenIsAnUndoableGateSetting()
 {
     TEST("gateStartOpenIsAnUndoableGateSetting");
@@ -1103,6 +1158,16 @@ void testCharacterSelectionPersistsAndIsUndoable()
     cleric.setCharacter(CharacterType::Rogue);
     CHECK(cleric.tryUndoEdit());
     CHECK(cleric.character() == CharacterType::Cleric);
+    cleric.setCharacter(CharacterType::Engineer);
+    CHECK(cleric.character() == CharacterType::Engineer);
+    CHECK(cleric.saveDocument(sourcePath));
+    CHECK(readFile(sourcePath).find("@engineer ") != std::string::npos);
+    LevelEditor engineer = makeEditor(project);
+    CHECK(engineer.loadDocument(sourcePath));
+    CHECK(engineer.documentToLevel().playerStarts()[0].character == CharacterType::Engineer);
+    engineer.setCharacter(CharacterType::Knight);
+    CHECK(engineer.tryUndoEdit());
+    CHECK(engineer.character() == CharacterType::Engineer);
 }
 
 void testAtomicSaveFailuresPreserveCommittedFilesAndExposeMirrorStaleness()
@@ -5973,6 +6038,7 @@ int main()
     testMinecartRequiresStopAndPersistsRouteDirection();
     testMinecartGateStacksOnRailsAndSurvivesEditing();
     testUnitsAndMirrorsStackOnPlates();
+    testGemsAndReceiversKeepStacksThroughEditingAndSaving();
     testTileValidationAndMultipleHeroPlacement();
     testAddLayerBelowShiftsContentAndWaterAndIsUndoable();
     testSaveLoadAndRuntimeMirror();

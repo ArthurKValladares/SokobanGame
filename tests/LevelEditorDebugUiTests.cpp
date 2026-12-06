@@ -504,6 +504,25 @@ void roundRockBrushAppearsInRocksAndExplainsWaterBehavior()
     CHECK(std::ranges::none_of(panel.frame().icons, iconIsInPopup));
 }
 
+void gemsAndReceiversHaveSelectableBrushesAndExplainBeamPower()
+{
+    TEST("gemsAndReceiversHaveSelectableBrushesAndExplainBeamPower");
+    EditorPanel panel(LevelEditor::Tool::Tiles);
+    const auto frame = panel.frame();
+    for (const auto tile : { TileType::Gem, TileType::GemReceiver }) {
+        CHECK(std::ranges::count_if(frame.icons, [&](const EditorPanel::Icon& icon) {
+            return !iconIsInPopup(icon) && icon.tile == tile;
+        }) == 1);
+    }
+    panel.clickIcon(TileType::Gem);
+    CHECK(panel.editor.selectedTile() == TileType::Gem);
+    CHECK(panel.shows("Gems are pushable, non-organic objects."));
+    panel.clickIcon(TileType::GemReceiver);
+    CHECK(panel.editor.selectedTile() == TileType::GemReceiver);
+    CHECK(panel.shows("Every gem receiver must contain a gem for beams to turn on."));
+    CHECK(std::ranges::none_of(panel.frame().icons, iconIsInPopup));
+}
+
 void waterTilesSectionOffersLilyPadsAndDirectionalStreams()
 {
     TEST("waterTilesSectionOffersLilyPadsAndDirectionalStreams");
@@ -1067,6 +1086,7 @@ int main()
         terrainSectionCollapsesWithWallsAndDecorativeBlocks();
         waterTilesSectionOffersLilyPadsAndDirectionalStreams();
         roundRockBrushAppearsInRocksAndExplainsWaterBehavior();
+        gemsAndReceiversHaveSelectableBrushesAndExplainBeamPower();
         terrainPickersKeepEveryStyleAndRecentBrushes();
         directionalFamiliesUseOneBrushAndRotateWithoutPickers();
         rotateControlKeepsArtAndBehaviorVariants();

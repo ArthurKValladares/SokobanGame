@@ -1410,7 +1410,7 @@ using CellTiles = std::vector<std::pair<GridPosition3, TileType>>;
 [[nodiscard]] bool isNamedHeroLine(const std::string& line)
 {
     return line.starts_with("@ranger ") || line.starts_with("@cleric ") ||
-        line.starts_with("@druid ");
+        line.starts_with("@druid ") || line.starts_with("@engineer ");
 }
 
 // Named hero records keep the grid printable. The editor uses distinct
@@ -1425,12 +1425,14 @@ Level::Definition parseWithNamedHeroes(
     for (const auto& line : lines) {
         const bool ranger = line.starts_with("@ranger ");
         const bool druid = line.starts_with("@druid ");
-        if (!ranger && !druid && !line.starts_with("@cleric ")) {
+        const bool engineer = line.starts_with("@engineer ");
+        if (!ranger && !druid && !engineer && !line.starts_with("@cleric ")) {
             heroGridLines.push_back(line);
             continue;
         }
         const auto hero = ranger ? CharacterType::Ranger
-            : druid ? CharacterType::CrystalDruid : CharacterType::Cleric;
+            : druid ? CharacterType::CrystalDruid
+            : engineer ? CharacterType::Engineer : CharacterType::Cleric;
         const auto name = druid ? std::string_view("druid") : characterTypeName(hero);
         try {
             const Json object = Json::parse(line.substr(name.size() + 2));
@@ -1503,6 +1505,53 @@ Level::Definition parseWithCrystals(
         const auto expected = type == TileType::Crystal ? TileType::Rock : TileType::RoundRock;
         if (token != tileTypeToChar(expected))
             throw std::runtime_error("Crystal metadata requires matching rock tile: " + source);
+        token = tileTypeToChar(type);
+    }
+    return result;
+}
+
+[[nodiscard]] bool isGemPieceLine(const std::string& line)
+{
+    return line.starts_with("@gem ") || line.starts_with("@gemreceiver ");
+}
+
+// Keep authored rows printable without reassigning any existing symbol.
+// A covered receiver already has a named @plate record; uncovered ones
+// use the pressure-plate symbol, and gems use the rock symbol on disk.
+Level::Definition parseWithGemPieces(
+    const std::vector<std::string>& lines,
+    std::string_view sourceName)
+{
+    const std::string source(sourceName);
+    std::vector<std::string> gridLines;
+    CellTiles pieces;
+    for (const auto& line : lines) {
+        if (!isGemPieceLine(line)) {
+            gridLines.push_back(line);
+            continue;
+        }
+        try {
+            const bool receiver = line.starts_with("@gemreceiver ");
+            const Json object = Json::parse(line.substr(receiver ? 13 : 5));
+            const auto cell = parseLinkedCell(object.at("cell"), "cell", sourceName,
+                receiver ? "Gem receiver" : "Gem");
+            if (std::ranges::any_of(pieces, [&](const auto& entry) { return entry.first == cell; }))
+                throw std::runtime_error("Duplicate gem piece cell: " + source);
+            pieces.emplace_back(cell, receiver ? TileType::GemReceiver : TileType::Gem);
+        } catch (const Json::exception& error) {
+            throw std::runtime_error("Invalid gem metadata: " + std::string(error.what()));
+        }
+    }
+    Level::Definition result = Level::parseDefinition(gridLines, sourceName);
+    for (const auto& [cell, type] : pieces) {
+        if (!definitionContains(result, cell))
+            throw std::runtime_error("Gem piece cell outside screen: " + source);
+        char& token = result.layers[cell.z][cell.y][cell.x];
+        const auto expected = type == TileType::Gem ? TileType::Rock : TileType::PressurePlate;
+        if (token != tileTypeToChar(expected))
+            throw std::runtime_error(type == TileType::Gem
+                ? "Gem metadata requires a rock tile: " + source
+                : "Gem receiver metadata requires a pressure plate tile: " + source);
         token = tileTypeToChar(type);
     }
     return result;
@@ -1706,7 +1755,7 @@ bool readPresentationRecord(const RecordLine& line, Level::Definition& definitio
             throw std::runtime_error(
                 "Invalid character metadata; expected '@character lorekeeper', "
                 "'@character paladin', '@character knight', '@character thief', "
-                "'@character witch', '@character bard', '@character cleric', '@character ranger', or '@character crystal-druid': " + line.source);
+                "'@character witch', '@character bard', '@character cleric', '@character ranger', '@character crystal-druid', or '@character engineer': " + line.source);
         }
         return true;
     }
@@ -1868,6 +1917,9 @@ Level::Definition Level::parseDefinition(
     if (std::ranges::any_of(lines, isCrystalLine)) {
         return parseWithCrystals(lines, sourceName);
     }
+    if (std::ranges::any_of(lines, isGemPieceLine)) {
+        return parseWithGemPieces(lines, sourceName);
+    }
     if (std::ranges::any_of(lines, isBeamEmitterLine)) {
         return parseWithBeamEmitters(lines, sourceName);
     }
@@ -1954,6 +2006,7 @@ std::vector<std::string> Level::serializeDefinition(
     Definition disk = definition;
     std::vector<std::string> namedHeroes;
     std::vector<std::string> crystals;
+    std::vector<std::string> gemPieces;
     std::vector<std::string> beamEmitters;
     std::vector<std::string> plainMirrors;
     bool convertedEnemyGates = false;
@@ -1969,7 +2022,8 @@ std::vector<std::string> Level::serializeDefinition(
                 }
                 if (type == TileType::Cleric || type == TileType::WardrobeCleric ||
                     type == TileType::Ranger || type == TileType::WardrobeRanger ||
-                    type == TileType::CrystalDruid || type == TileType::WardrobeCrystalDruid) {
+                    type == TileType::CrystalDruid || type == TileType::WardrobeCrystalDruid ||
+                    type == TileType::Engineer || type == TileType::WardrobeEngineer) {
                     const bool wardrobe = tileTypeIsWardrobe(type);
                     const auto hero = wardrobeCharacterForTile(type)
                         .value_or(characterForStartTile(type));
@@ -1994,6 +2048,13 @@ std::vector<std::string> Level::serializeDefinition(
                     token = tileTypeToChar(magicMirrorTileFor(type));
                     continue;
                 }
+                if (type == TileType::Gem || type == TileType::GemReceiver) {
+                    Json object { { "cell", { x, y, z } } };
+                    const bool receiver = type == TileType::GemReceiver;
+                    gemPieces.push_back(std::string(receiver ? "@gemreceiver " : "@gem ") + object.dump());
+                    token = tileTypeToChar(receiver ? TileType::PressurePlate : TileType::Rock);
+                    continue;
+                }
                 if (!tileTypeIsCrystal(type)) continue;
                 const bool skipping = type == TileType::SkippingCrystal;
                 Json object { { "cell", { x, y, z } }, { "skipping", skipping } };
@@ -2003,7 +2064,7 @@ std::vector<std::string> Level::serializeDefinition(
         }
     }
     if (convertedEnemyGates || !crystals.empty() || !namedHeroes.empty() ||
-        !beamEmitters.empty() || !plainMirrors.empty()) {
+        !beamEmitters.empty() || !plainMirrors.empty() || !gemPieces.empty()) {
         auto lines = serializeDefinition(disk);
         if (disk.layers.size() == 1 && std::ranges::none_of(lines,
                 [](const std::string& line) { return line.starts_with(layerPrefix); }))
@@ -2011,6 +2072,7 @@ std::vector<std::string> Level::serializeDefinition(
         lines.insert(lines.begin(), plainMirrors.begin(), plainMirrors.end());
         lines.insert(lines.begin(), beamEmitters.begin(), beamEmitters.end());
         lines.insert(lines.begin(), crystals.begin(), crystals.end());
+        lines.insert(lines.begin(), gemPieces.begin(), gemPieces.end());
         lines.insert(lines.begin(), namedHeroes.begin(), namedHeroes.end());
         return lines;
     }
@@ -2466,6 +2528,9 @@ Level Level::loadFromLayers(
                     : *tile;
                 if (tileTypeIsSignalSource(plate)) {
                     level.pressurePlates_.push_back(position);
+                }
+                if (plate == TileType::GemReceiver) {
+                    level.gemReceivers_.push_back(position);
                 }
                 if (plate == TileType::End) {
                     level.ends_.push_back(position);

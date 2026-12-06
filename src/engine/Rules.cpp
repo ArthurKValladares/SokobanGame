@@ -105,6 +105,7 @@ struct RayBounds {
 };
 
 std::optional<LiveUnitAt> liveUnitAt(const GameState& state, GridPosition3 cell);
+std::vector<LiveUnitAt> liveUnitsAt(const GameState& state, GridPosition3 cell);
 std::vector<LiveUnitAt> stackAbove(const GameState& state, GridPosition3 cell);
 void rotateUnit(GameState& state, LiveUnitAt unit, int turns);
 void killUnitAndQueueDrop(GameState& state, LiveUnitAt unit, FallImpacts& impacts);
@@ -232,6 +233,16 @@ bool playerBlocksAt(
     std::optional<std::size_t> ignoredPlayer = std::nullopt)
 {
     return blockingPlayerAt(state, position, ignoredPlayer).has_value();
+}
+
+const GameState::Movable* movableBlockingPlayerAt(
+    const Level& level, const GameState& state, GridPosition3 cell,
+    std::size_t playerIndex)
+{
+    const auto* movable = movableAt(state, cell);
+    return movable && movable->type == TileType::Gem &&
+            state.players[playerIndex].character.value_or(level.character()) == CharacterType::Engineer
+        ? nullptr : movable;
 }
 
 // Walks an entity down from `position` until something can hold it. The
@@ -417,7 +428,8 @@ std::optional<GridPosition3> ladderClimbTarget(
     const Level& level,
     const GameState& state,
     GridPosition3 ladderCell,
-    GridPosition3 groundCell)
+    GridPosition3 groundCell,
+    std::size_t playerIndex)
 {
     if (ladderCell.z != groundCell.z ||
         !level.inBounds(ladderCell) ||
@@ -438,7 +450,7 @@ std::optional<GridPosition3> ladderClimbTarget(
     if (!cellAllowsEntity(level, state, topCell)) {
         return std::nullopt;
     }
-    if (movableAt(state, topCell) != nullptr) {
+    if (movableBlockingPlayerAt(level, state, topCell, playerIndex) != nullptr) {
         return std::nullopt;
     }
     if (playerBlocksAt(state, topCell)) {
@@ -465,7 +477,7 @@ std::optional<GridPosition3> playerLadderClimbTarget(
     }
 
     if (tileAt(level, current) == TileType::Ladder) {
-        return ladderClimbTarget(level, state, current, flatTarget);
+        return ladderClimbTarget(level, state, current, flatTarget, playerIndex);
     }
 
     return std::nullopt;
@@ -1141,11 +1153,29 @@ bool lilyPadDrivenByRock(const Level& level,
     return false;
 }
 
+bool isGemReceiverActive(
+    const Level& level, const GameState& state, GridPosition3 cell)
+{
+    if (level.plateAt(cell) != TileType::GemReceiver) return false;
+    const auto* gem = movableAt(state, cell);
+    return gem != nullptr && gem->type == TileType::Gem;
+}
+
+bool gemReceiversFilled(const Level& level, const GameState& state)
+{
+    return std::ranges::all_of(level.gemReceivers(), [&](GridPosition3 cell) {
+        return isGemReceiverActive(level, state, cell);
+    });
+}
+
 bool isPressurePlateActive(
     const Level& level,
     const GameState& state,
     GridPosition3 plate)
 {
+    if (level.plateAt(plate) == TileType::GemReceiver) {
+        return isGemReceiverActive(level, state, plate);
+    }
     if (tileTypeIsButton(level.plateAt(plate).value_or(TileType::Air))) {
         return std::ranges::find(state.activeButtons, plate) !=
             state.activeButtons.end();
@@ -1167,6 +1197,10 @@ bool pressurePlateActivityChanged(
     // An unlocked gate changes collision, support and sightlines globally,
     // just as a linked source changing state does.
     if (before.unlockedGates != after.unlockedGates) return true;
+    for (const auto cell : level.gemReceivers()) {
+        if (isGemReceiverActive(level, before, cell) !=
+            isGemReceiverActive(level, after, cell)) return true;
+    }
     for (const GridPosition3 plate : level.pressurePlates()) {
         if (level.plateAt(plate).value_or(TileType::Air) ==
                 TileType::PressurePlate &&
@@ -1351,6 +1385,9 @@ RotatedOccupants applyRotatorActivations(
             }
         };
         rotate(*occupant);
+        for (const auto unit : liveUnitsAt(state, rotator.cell)) {
+            if (unit.kind != occupant->kind || unit.index != occupant->index) rotate(unit);
+        }
         if (occupant->kind == EntityKind::Player) {
             for (const auto rider : stackAbove(state, rotator.cell)) rotate(rider);
         }
@@ -1450,15 +1487,31 @@ bool anyUnitIn(const GameState& state, GridPosition3 cell)
         fallenEnemyAt(state, cell) != nullptr;
 }
 
+std::vector<LiveUnitAt> liveUnitsAt(const GameState& state, GridPosition3 cell)
+{
+    std::vector<LiveUnitAt> result;
+    if (const auto first = liveUnitAt(state, cell)) result.push_back(*first);
+    // Engineer and gem are the only permitted shared-cell pair.
+    if (!result.empty() && result.front().kind == EntityKind::Player) {
+        for (std::size_t i = 0; i < state.movables.size(); ++i) {
+            const auto& movable = state.movables[i];
+            if (!movable.dead && !movable.fallen && movable.type == TileType::Gem && movable.cell == cell) {
+                result.push_back({ EntityKind::Movable, i });
+            }
+        }
+    }
+    return result;
+}
+
 std::vector<LiveUnitAt> stackAbove(const GameState& state, GridPosition3 cell)
 {
     std::vector<LiveUnitAt> riders;
     for (++cell.z; ; ++cell.z) {
-        const auto rider = liveUnitAt(state, cell);
-        if (!rider) {
+        const auto occupants = liveUnitsAt(state, cell);
+        if (occupants.empty()) {
             return riders;
         }
-        riders.push_back(*rider);
+        riders.insert(riders.end(), occupants.begin(), occupants.end());
     }
 }
 
@@ -1681,11 +1734,13 @@ bool dropStackAbove(
     bool dropped = false;
     // Visit the original column bottom first. Higher units can land on a
     // rider that just fell, including one that now fills a water cell.
-    for (++support.z; auto rider = liveUnitAt(state, support); ++support.z) {
-        if (dropUnit(level, state, *rider, impacts)) {
-            plateActivity.observe(state);
-            changes.dropped.add(*rider);
-            dropped = true;
+    for (++support.z; liveUnitAt(state, support); ++support.z) {
+        for (const auto rider : liveUnitsAt(state, support)) {
+            if (dropUnit(level, state, rider, impacts)) {
+                plateActivity.observe(state);
+                changes.dropped.add(rider);
+                dropped = true;
+            }
         }
     }
     return dropped;
@@ -1852,18 +1907,19 @@ ElevatorRiders applyElevatorActivations(
 
         // The stack standing on the platform, bottom first.
         std::vector<LiveUnitAt> stack;
+        int stackHeight = 0;
         // The plane above the top layer holds units too (see
         // staticCellAllowsEntity), so the stack may reach z == depth.
         for (GridPosition3 cell { from.x, from.y, from.z + 1 };
              cell.z <= static_cast<int>(level.depth());
              ++cell.z) {
-            const std::optional<LiveUnitAt> unit = liveUnitAt(state, cell);
-            if (!unit) {
+            const auto occupants = liveUnitsAt(state, cell);
+            if (occupants.empty()) {
                 break;
             }
-            stack.push_back(*unit);
+            stack.insert(stack.end(), occupants.begin(), occupants.end());
+            ++stackHeight;
         }
-        const int stackHeight = static_cast<int>(stack.size());
 
         // Cells the moving column sweeps into: above the stack going up,
         // below the platform going down.
@@ -1988,16 +2044,18 @@ MinecartRiders applyMinecartActivations(
         // to work; either form may have a contiguous stack above it.
         const int firstRiderHeight = liveUnitAt(state, from) ? 0 : 1;
         std::vector<LiveUnitAt> stack;
+        int stackHeight = 0;
         for (GridPosition3 cell {
                  from.x, from.y, from.z + firstRiderHeight,
              };
              cell.z <= static_cast<int>(level.depth());
              ++cell.z) {
-            const std::optional<LiveUnitAt> unit = liveUnitAt(state, cell);
-            if (!unit) {
+            const auto occupants = liveUnitsAt(state, cell);
+            if (occupants.empty()) {
                 break;
             }
-            stack.push_back(*unit);
+            stack.insert(stack.end(), occupants.begin(), occupants.end());
+            ++stackHeight;
         }
 
         bool blocked = std::ranges::any_of(stack, [&](LiveUnitAt unit) {
@@ -2021,7 +2079,7 @@ MinecartRiders applyMinecartActivations(
                 break;
             }
             for (int height = firstRiderHeight;
-                 height < firstRiderHeight + static_cast<int>(stack.size());
+                 height < firstRiderHeight + stackHeight;
                  ++height) {
                 const GridPosition3 riderCell {
                     railCell.x, railCell.y, railCell.z + height,
@@ -2735,7 +2793,7 @@ std::optional<std::vector<ReflectedPath>> reflectedPathsForEntity(
     return results;
 }
 
-bool liveCellsAreUnique(const GameState& state)
+bool liveCellsAreUnique(const Level& level, const GameState& state)
 {
     std::vector<GridPosition3> occupied;
     for (std::size_t i = 0; i < state.players.size(); ++i) {
@@ -2752,7 +2810,12 @@ bool liveCellsAreUnique(const GameState& state)
             continue;
         }
         if (std::ranges::find(occupied, movable.cell) != occupied.end()) {
-            return false;
+            const auto hero = blockingPlayerAt(state, movable.cell);
+            if (movable.type != TileType::Gem || !hero ||
+                state.players[*hero].character.value_or(level.character()) != CharacterType::Engineer ||
+                std::ranges::count(occupied, movable.cell) != 1) {
+                return false;
+            }
         }
         occupied.push_back(movable.cell);
     }
@@ -2970,6 +3033,8 @@ std::optional<MirrorActivationPreview> previewActivationImpl(
                 merged.push_back(player);
             } else {
                 remapped[i] = static_cast<std::size_t>(existing - merged.begin());
+                existing->carriedGems.insert(existing->carriedGems.end(),
+                    player.carriedGems.begin(), player.carriedGems.end());
             }
         }
         after.players = std::move(merged);
@@ -2986,7 +3051,7 @@ std::optional<MirrorActivationPreview> previewActivationImpl(
         }
     }
 
-    if ((!anyReflected && !pulse && !toggled) || !liveCellsAreUnique(after)) {
+    if ((!anyReflected && !pulse && !toggled) || !liveCellsAreUnique(level, after)) {
         return std::nullopt;
     }
 
@@ -3029,7 +3094,7 @@ std::optional<MirrorActivationPreview> previewActivationImpl(
         after.enemies[i].fallen = fall.fallen;
     }
 
-    if (!liveCellsAreUnique(after) || (!pulse && !toggled && after == state)) {
+    if (!liveCellsAreUnique(level, after) || (!pulse && !toggled && after == state)) {
         return std::nullopt;
     }
     // Reflected units can open or close gates, dropping whatever rests on
@@ -3206,6 +3271,64 @@ std::optional<GameState> activateMirrors(
         return std::nullopt;
     }
     return std::move(preview->after);
+}
+
+std::optional<GameState> handleGem(
+    const Level& level, const GameState& state, std::optional<EntityId> controller)
+{
+    if (anyPlayerDead(state)) return std::nullopt;
+    GameState after = state;
+    bool changed = false;
+    for (std::size_t index = 0; index < after.players.size(); ++index) {
+        auto& player = after.players[index];
+        if (player.dead || player.character.value_or(level.character()) != CharacterType::Engineer ||
+            (controller && playerControllerId(state, index) != *controller) ||
+            isUnitLocked(level, state, player.cell)) {
+            continue;
+        }
+        if (const auto* underfoot = movableAt(after, player.cell)) {
+            if (underfoot->type != TileType::Gem) continue;
+            const auto gemIndex = static_cast<std::size_t>(underfoot - after.movables.data());
+            auto& gem = after.movables[gemIndex];
+            gem.id = resolvedEntityId(EntityKind::Movable, gem.id, gemIndex);
+            player.carriedGems.push_back(gem.id);
+            gem.dead = true;
+            gem.sliding.reset();
+            changed = true;
+        } else if (!player.carriedGems.empty() &&
+            level.plateAt(player.cell) == TileType::GemReceiver &&
+            !enemyAt(after, player.cell)) {
+            const auto gem = std::ranges::find_if(after.movables, [&](const auto& candidate) {
+                return candidate.id == player.carriedGems.back() &&
+                    candidate.type == TileType::Gem && candidate.dead && !candidate.fallen;
+            });
+            if (gem == after.movables.end()) continue;
+            gem->cell = player.cell;
+            gem->dead = false;
+            gem->sliding.reset();
+            player.carriedGems.pop_back();
+            changed = true;
+        }
+    }
+    if (!changed) return std::nullopt;
+
+    // Removing or installing a gem changes receiver signals immediately, with
+    // the same gate, platform and lost-beam consequences as Activate.
+    const PressurePlateActivityTracker plateActivity { level, state };
+    auto gatesOpen = gateOpenness(level, state);
+    auto clericProtection = clericGravityProtection(level, state);
+    FallImpacts impacts;
+    (void)applySupportChanges(level, after, gatesOpen, plateActivity, impacts);
+    (void)applyRotatorActivations(level, after, rotatorEngagement(level, state));
+    (void)applyElevatorActivations(level, after, elevatorEngagement(level, state), plateActivity);
+    (void)applyMinecartActivations(level, after, minecartEngagement(level, state), plateActivity);
+    (void)applySupportChanges(level, after, gatesOpen, plateActivity, impacts);
+    if (!dropLostClericProtection(level, after, clericProtection, impacts).empty()) {
+        (void)applySupportChanges(level, after, gatesOpen, plateActivity, impacts);
+    }
+    resolveEnemyAttacks(level, after, impacts);
+    (void)applySupportChanges(level, after, gatesOpen, plateActivity, impacts);
+    return after;
 }
 
 namespace {
@@ -3502,6 +3625,7 @@ private:
                     .quarterTurns = origin.quarterTurns,
                     .abilityGrants = origin.abilityGrants,
                     .facing = origin.facing,
+                    .carriedGems = origin.carriedGems,
                 });
                 const auto fall = playerFallTarget(
                     level_, after_, after_.players.size() - 1, crystal.cell);
@@ -3553,6 +3677,7 @@ private:
                 .abilityGrants = player.abilityGrants,
                 .quarterTurns = player.quarterTurns,
                 .facing = player.facing,
+                .carriedGems = player.carriedGems,
             };
             if (player.character.value_or(level_.character()) == CharacterType::Ranger) {
                 rock.type = TileType::SkippingCrystal;
@@ -3686,6 +3811,12 @@ private:
     {
         return movableAt(after_, cell) || playerBlocksAt(after_, cell) ||
             enemyAt(after_, cell);
+    }
+
+    [[nodiscard]] bool occupiedForPlayer(GridPosition3 cell, std::size_t index) const
+    {
+        return movableBlockingPlayerAt(level_, after_, cell, index) ||
+            playerBlocksAt(after_, cell) || enemyAt(after_, cell);
     }
 
     [[nodiscard]] GridPosition3 transportedLanding(
@@ -4094,7 +4225,7 @@ private:
                         status.beamJump = attempted;
                         // A teleport needs a destination that was empty when
                         // attempted, even if its occupant will move this step.
-                        status.beamJumpOccupied = occupied(attempted.cell);
+                        status.beamJumpOccupied = occupiedForPlayer(attempted.cell, playerIndex);
                         // Already at this endpoint is no movement intent;
                         // it must not contest another hero's valid shove.
                         if (attempted.cell == cellOf(i)) {
@@ -4786,7 +4917,7 @@ private:
             cellOf(entityIndex), directionOffset(direction));
         if (!status.contested && !status.witchSwapTarget && !status.beamJump && crossing &&
             target == crossing->exit &&
-            occupied(crossing->exit)) {
+            occupiedForPlayer(crossing->exit, playerIndex)) {
             return false;
         }
 
@@ -4819,7 +4950,7 @@ private:
                 anyMovement = true;
                 return true;
             }
-            if (status.beamJumpOccupied || occupied(target) ||
+            if (status.beamJumpOccupied || occupiedForPlayer(target, playerIndex) ||
                 (!cellAllowsEntity(level_, after_, target) &&
                     !beamAdmitsHero(level_, after_, cellOf(entityIndex), target))) {
                 status.done = true;
@@ -4963,7 +5094,8 @@ private:
         // like a block or an enemy. One hero with room behind it is shoved
         // here; a longer line is left to the chain push below.
         const std::vector<LiveUnitAt> chain =
-            blockingPlayer || (pushes && abilities.pushPower > 1)
+            blockingPlayer || (pushes && abilities.pushPower > 1 &&
+                (!movableAt(after_, target) || movableBlockingPlayerAt(level_, after_, target, playerIndex)))
             ? pushChainAt(target, direction, playerIndex)
             : std::vector<LiveUnitAt> {};
         if (blockingPlayer) {
@@ -5041,7 +5173,7 @@ private:
             status.resolved = true;
             return true;
         }
-        if (const GameState::Movable* blocker = movableAt(after_, target)) {
+        if (const GameState::Movable* blocker = movableBlockingPlayerAt(level_, after_, target, playerIndex)) {
             const auto blockerIndex =
                 static_cast<std::size_t>(blocker - after_.movables.data());
             if (!status_[blockerIndex].resolved) {
@@ -5163,7 +5295,7 @@ private:
         const auto normalPusherFall = unprotectedPlayerFallTarget(level_, trial, pusherIndex, target);
         const auto pusherFall = pusherProtected
             ? FallResult { .cell = target } : normalPusherFall;
-        if (!previewLanding(pusherIndex, pusherFall, target.z) || !liveCellsAreUnique(trial)) {
+        if (!previewLanding(pusherIndex, pusherFall, target.z) || !liveCellsAreUnique(level_, trial)) {
             return true;
         }
         applyPlayerMove(allyEntity, direction, destination, &allyFall);
@@ -5361,7 +5493,7 @@ private:
                 trial.enemies[unit.index].dead = !fall.supported;
             }
         }
-        if (!shielded.empty() && !liveCellsAreUnique(trial)) {
+        if (!shielded.empty() && !liveCellsAreUnique(level_, trial)) {
             return false;
         }
 
@@ -6064,6 +6196,9 @@ private:
 
     bool turnPlayerInPlace(std::size_t index, MoveDirection direction)
     {
+        if (after_.players[index].character.value_or(level_.character()) == CharacterType::Engineer) {
+            return false;
+        }
         status_[entityIndexForPlayer(index)].inputDirection = direction;
         const int turns = facePlayer(index, direction);
         if (turns == 0) {

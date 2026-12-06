@@ -71,6 +71,116 @@ std::size_t movableAt(const GameState& state, GridPosition3 at)
     return state.movables.size();
 }
 
+void testAllReceiversPowerEveryBeamColorAndOnlyAcceptGems()
+{
+    TEST("allReceiversPowerEveryBeamColorAndOnlyAcceptGems");
+    const auto first = cell(4, 3), second = cell(5, 3);
+    for (const auto color : { BeamColor::Green, BeamColor::Orange, BeamColor::Pink,
+             BeamColor::Blue, BeamColor::Yellow, BeamColor::Red }) {
+        Layers layers { { ".......", ".......", ".......", "......." },
+            { "       ", " C     ", "       ", "       " } };
+        place(layers, cell(0, 1), emitter(MoveDirection::Right, color));
+        place(layers, first, TileType::Gem);
+        place(layers, second, TileType::GemReceiver);
+        const Level level = Level::loadFromDefinition({
+            .layers = layers,
+            .plates = { { .cell = first, .tile = TileType::GemReceiver } },
+            .character = CharacterType::Rogue,
+        }, "gem power");
+        const GameState before = rules::initialState(level);
+        CHECK(level.gemReceivers().size() == 2);
+        CHECK(rules::isGemReceiverActive(level, before, first));
+        CHECK(!rules::isGemReceiverActive(level, before, second));
+        CHECK(!rules::gemReceiversFilled(level, before));
+        CHECK(rules::traceBeams(level, before).empty());
+        CHECK(rules::heroAbilities(level, before, 0) == before.players[0].abilities(level.character()));
+
+        GameState filled = before;
+        filled.movables.push_back({ .id = 1000, .type = TileType::Gem, .cell = second });
+        CHECK(rules::gemReceiversFilled(level, filled));
+        CHECK(rules::isPressurePlateActive(level, filled, second));
+        CHECK(rules::beamLights(rules::traceBeams(level, filled), cell(1, 1), color));
+        CHECK(rules::beamsChanged(level, before, filled));
+        CHECK(rules::pressurePlateActivityChanged(level, before, filled));
+        for (const auto wrong : { TileType::Rock, TileType::RoundRock, TileType::Crystal,
+                 TileType::SkippingCrystal, TileType::Ice, TileType::TurretNorth }) {
+            GameState other = filled;
+            other.movables.back().type = wrong;
+            CHECK(!rules::isGemReceiverActive(level, other, second));
+            CHECK(!rules::isPressurePlateActive(level, other, second));
+            CHECK(rules::traceBeams(level, other).empty());
+        }
+        for (int condition = 0; condition < 3; ++condition) {
+            GameState absent = filled;
+            if (condition == 0) absent.movables.back().dead = true;
+            if (condition == 1) absent.movables.back().fallen = true;
+            if (condition == 2) ++absent.movables.back().cell.z;
+            CHECK(!rules::gemReceiversFilled(level, absent));
+        }
+        GameState occupied = before;
+        occupied.players[0].cell = second;
+        CHECK(!rules::isPressurePlateActive(level, occupied, second));
+        occupied.enemies.push_back({ .cell = second });
+        CHECK(!rules::isPressurePlateActive(level, occupied, second));
+    }
+}
+
+void testPushingGemsSwitchesBeamsAndUndoRestoresTheirPower()
+{
+    TEST("pushingGemsSwitchesBeamsAndUndoRestoresTheirPower");
+    Layers layers { { "......", "......", "......" },
+        { "      ", "C     ", "      " } };
+    place(layers, cell(0, 0), emitter(MoveDirection::Right));
+    place(layers, cell(1, 1), TileType::Gem);
+    place(layers, cell(2, 1), TileType::GemReceiver);
+    const Level level = makeLevel(layers);
+    const GameState before = rules::initialState(level);
+    const auto on = rules::stepWithEvents(level, before, MoveDirection::Right);
+    CHECK(on.state.players[0].cell == cell(1, 1));
+    CHECK(rules::isGemReceiverActive(level, on.state, cell(2, 1)));
+    CHECK(!rules::traceBeams(level, on.state).empty());
+    CHECK(on.pressurePlateActivityChanged);
+    const auto off = rules::stepWithEvents(level, on.state, MoveDirection::Right);
+    CHECK(off.state.players[0].cell == cell(2, 1));
+    const auto* gem = rules::movableAt(off.state, cell(3, 1));
+    CHECK(gem != nullptr);
+    if (gem) CHECK(gem->type == TileType::Gem);
+    CHECK(rules::traceBeams(level, off.state).empty());
+    CHECK(off.pressurePlateActivityChanged);
+    GameState restored = off.state;
+    StateDelta::between(on.state, off.state).inverted().applyTo(restored);
+    CHECK(restored == on.state);
+    CHECK(rules::gemReceiversFilled(level, restored));
+    StateDelta::between(before, on.state).inverted().applyTo(restored);
+    CHECK(restored == before);
+    CHECK(rules::traceBeams(level, restored).empty());
+}
+
+void testRemovingAGemWithdrawsGreenSupportAcrossTheLevel()
+{
+    TEST("removingAGemWithdrawsGreenSupportAcrossTheLevel");
+    Layers layers { { "......", "......", "......", "......" },
+        { "      ", " C    ", "      ", "   #  " } };
+    place(layers, cell(0, 3), emitter(MoveDirection::Right));
+    place(layers, cell(2, 1), TileType::Gem);
+    const Level level = Level::loadFromDefinition({
+        .layers = layers,
+        .plates = { { .cell = cell(2, 1), .tile = TileType::GemReceiver } },
+        .character = CharacterType::Rogue,
+    }, "gem green support");
+    GameState before = rules::initialState(level);
+    before.players.push_back({ .id = 50, .cell = cell(3, 3),
+        .character = CharacterType::Rogue, .controller = 50 });
+    CHECK(rules::heroesLostInTerrain(level, before).empty());
+    const auto off = rules::scopedStepWithEvents(level, before, MoveDirection::Right,
+        {}, { .actors = { before.players[0].id } });
+    CHECK(!rules::gemReceiversFilled(level, off.state));
+    CHECK(off.state.players[1].dead);
+    CHECK(off.state.players[1].cell == cell(3, 3));
+    CHECK(!off.state.players[0].dead);
+    CHECK(off.pressurePlateActivityChanged);
+}
+
 void testEmittersAreDirectionalPushableMachines()
 {
     TEST("emittersAreDirectionalPushableMachines");
@@ -1154,7 +1264,7 @@ void testYellowPowerIsLiveAndDoesNotBreakNonStoneUnits()
     CHECK(outside.players[0].cell == cell(2, 2));
     CHECK(!rules::heroAbilities(leaving, outside, 0).breaksStones);
     CHECK(rules::step(leaving, outside, MoveDirection::Right).movables == outside.movables);
-    for (const TileType type : { TileType::Ice, TileType::RobotNorth,
+    for (const TileType type : { TileType::Gem, TileType::Ice, TileType::RobotNorth,
              TileType::PlainMirrorNorthWest, TileType::TurretNorth,
              TileType::BeamEmitterBlueNorth }) {
         const Level nonStone = makeLevel(yellowBreakLayers(type), CharacterType::Cleric);
@@ -2235,6 +2345,9 @@ void testScreenFilesKeepEmittersAsBeamRecords()
 
 int main()
 {
+    testAllReceiversPowerEveryBeamColorAndOnlyAcceptGems();
+    testPushingGemsSwitchesBeamsAndUndoRestoresTheirPower();
+    testRemovingAGemWithdrawsGreenSupportAcrossTheLevel();
     testRedUnlocksOneGateWithoutMovingAndRequiresAnotherAttemptToEnter();
     testRedSelectsRedRegularGatesAndLeavesOpenGatesAsOrdinarySteps();
     testRedNeedsLivePowerAndDirectInput();

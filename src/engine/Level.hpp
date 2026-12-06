@@ -426,6 +426,9 @@ public:
         std::size_t left, std::size_t right) const;
     [[nodiscard]] const std::vector<GridPosition3>& enemyStarts() const { return enemyStarts_; }
     [[nodiscard]] const std::vector<GridPosition3>& pressurePlates() const { return pressurePlates_; }
+    // Every gem receiver, including receivers authored beneath a unit.
+    // These are global beam-power sockets, independent of signal-source wires.
+    [[nodiscard]] const std::vector<GridPosition3>& gemReceivers() const { return gemReceivers_; }
     [[nodiscard]] const std::vector<Gate>& gates() const { return gates_; }
     [[nodiscard]] const Gate* gateAt(GridPosition3 cell) const;
     [[nodiscard]] const Gate* gateForPressurePlate(GridPosition3 cell) const;
@@ -486,6 +489,7 @@ private:
     std::vector<Portal> portals_;
     std::vector<GridPosition3> enemyStarts_;
     std::vector<GridPosition3> pressurePlates_;
+    std::vector<GridPosition3> gemReceivers_;
     std::vector<Gate> gates_;
     std::vector<Rotator> rotators_;
     std::vector<LockPlate> lockPlates_;

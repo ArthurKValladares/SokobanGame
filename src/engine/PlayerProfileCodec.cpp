@@ -333,7 +333,7 @@ GameState gameStateFromJson(const Json& value, std::string_view context)
         const Json& item = players[i];
         rejectUnknownProperties(
             item,
-            { "id", "cell", "character", "controller", "dead", "drowned", "sliding", "quarterTurns", "abilityGrants", "facing" },
+            { "id", "cell", "character", "controller", "dead", "drowned", "sliding", "quarterTurns", "abilityGrants", "facing", "carriedGems" },
             playerContext);
         std::optional<CharacterType> character;
         const Json& encodedCharacter =
@@ -371,6 +371,8 @@ GameState gameStateFromJson(const Json& value, std::string_view context)
             .abilityGrants = CharacterAbilityGrants::unpack(static_cast<uint32_t>(abilityGrants)),
             .facing = item.contains("facing")
                 ? directionFromJson(item.at("facing"), playerContext + ".facing") : std::nullopt,
+            .carriedGems = item.contains("carriedGems")
+                ? carriedGemsFromJson(item.at("carriedGems")) : std::vector<EntityId> {},
         });
     }
 
@@ -579,6 +581,24 @@ GameState gameStateFromJson(const Json& value, std::string_view context)
             state.unlockedGates.push_back(cell);
         }
     }
+    std::vector<EntityId> carriedGemIds;
+    const auto validateInventory = [&](const auto& inventory) {
+        for (const EntityId id : inventory) {
+            const auto gem = std::ranges::find_if(state.movables, [&](const auto& movable) {
+                return movable.id == id && movable.type == TileType::Gem &&
+                    movable.dead && !movable.fallen && !movable.sliding;
+            });
+            if (gem == state.movables.end() ||
+                std::ranges::find(carriedGemIds, id) != carriedGemIds.end()) {
+                fail(context, "carried gems need unique identities of hidden gems");
+            }
+            carriedGemIds.push_back(id);
+        }
+    };
+    for (const auto& player : state.players) validateInventory(player.carriedGems);
+    for (const auto& movable : state.movables) {
+        if (movable.crystalOrigin) validateInventory(movable.crystalOrigin->carriedGems);
+    }
     return state;
 }
 
@@ -608,6 +628,7 @@ OrderedJson gameStateToJson(const GameState& state)
         if (player.facing) {
             item["facing"] = directionName(*player.facing);
         }
+        if (!player.carriedGems.empty()) item["carriedGems"] = player.carriedGems;
         players.push_back(std::move(item));
     }
     OrderedJson& movables = result["movables"] =

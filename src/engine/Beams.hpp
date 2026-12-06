@@ -12,7 +12,8 @@ namespace sokoban::rules {
 // Beams of light.
 //
 // A beam emitter is a pushable unit that casts one beam along its facing,
-// along the layer it stands on. Nothing about a beam is stored: like a gate's
+// along the layer it stands on while every gem receiver holds a gem. Levels
+// without receivers keep their beams on. Nothing about a beam is stored: like a gate's
 // openness it is a function of the level and the state, traced when asked
 // for, so pushing an emitter, turning a mirror or sliding a rock across a
 // beam changes it in the same step and undo needs no record of it.
@@ -104,7 +105,8 @@ struct BeamTrace {
 // anything that is not an emitter.
 [[nodiscard]] std::optional<MoveDirection> beamEmitterDirection(
     const GameState::Movable& movable);
-// Whether any emitter is casting. A sunken emitter is dark.
+// Whether any live emitter exists. Receiver power is checked by traceBeams;
+// a sunken emitter is dark regardless of receiver occupancy.
 [[nodiscard]] bool hasLiveBeamEmitter(const GameState& state);
 
 [[nodiscard]] BeamTrace traceBeams(const Level& level, const GameState& state);

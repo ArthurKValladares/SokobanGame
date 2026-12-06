@@ -162,6 +162,7 @@ const AssetManifest& testManifest()
           "material": { "mode": "texture", "texture": "Tex" }
         },
         { "name": "Cleric", "path": "cleric.glb", "geometry": "skinned" },
+        { "name": "Engineer", "path": "engineer.glb", "geometry": "skinned" },
         {
           "name": "Enemy",
           "path": "enemy.glb",
@@ -5378,6 +5379,76 @@ void testPlayerCopiesRenderAndInterpolateTogether()
         }) == 2);
 }
 
+void testEngineerGemPlacementAppearsOnlyAtItsReceiver()
+{
+    TEST("engineerGemPlacementAppearsOnlyAtItsReceiver");
+    const auto level = Level::loadFromDefinition({
+        .layers = { { "....." }, { "C    " } },
+        .character = CharacterType::Engineer,
+    }, "Engineer inventory presentation");
+    GameState before = rules::initialState(level);
+    before.players[0].cell = { 4, 0, 1 };
+    before.players[0].carriedGems.push_back(7);
+    before.movables.push_back({
+        .id = 7, .type = TileType::Gem, .cell = { 1, 0, 1 }, .dead = true,
+    });
+    auto after = before;
+    after.players[0].carriedGems.clear();
+    after.movables[0].dead = false;
+    after.movables[0].cell = after.players[0].cell;
+    GameplayPresentation presentation;
+    presentation.resetEntities(before);
+    GameplaySession::Action place { .before = before, .after = after,
+        .durationSeconds = 0.25f };
+    place.presentation = presentation.buildActionPresentation(place, &level);
+    CHECK(std::ranges::none_of(place.presentation.motions, [](const auto& motion) {
+        return motion.target == EntityTarget { EntityKind::Movable, 7 };
+    }));
+    presentation.beginAction(place, before);
+    presentation.seekAction(place, 0.125f);
+    const auto frameFor = [&](const GameState& state, bool moving) {
+        return RenderFrameBuilder::buildGameplay({
+            .manifest = testManifest(), .level = level, .state = state,
+            .moving = moving, .projectedState = after,
+            .presentation = presentation, .settings = {},
+        });
+    };
+    const auto during = frameFor(before, true);
+    CHECK(std::ranges::none_of(during.tiles, [](const auto& tile) {
+        return tile.renderableId == 7;
+    }));
+    presentation.finishAction(after);
+    const auto settled = frameFor(after, false);
+    const auto gem = std::ranges::find(settled.tiles, uint64_t { 7 },
+        &RenderFrameData::Tile::renderableId);
+    CHECK(gem != settled.tiles.end());
+    if (gem != settled.tiles.end()) CHECK(gem->position == Vec2({ 4, 0 }));
+}
+
+void testBlockedEngineerCopyKeepsItsOwnFacing()
+{
+    TEST("blockedEngineerCopyKeepsItsOwnFacing");
+    const auto level = Level::loadFromDefinition({
+        .layers = { { "....", "...." }, { "C   ", "  # " } },
+        .character = CharacterType::Engineer,
+    }, "Engineer copy facing");
+    auto before = rules::initialState(level);
+    before.players.push_back({
+        .cell = { 1, 1, 1 }, .character = CharacterType::Engineer,
+        .controller = before.players[0].controller,
+    });
+    auto after = before;
+    after.players[0].cell = { 1, 0, 1 };
+    GameplaySession::Action action { .before = before, .after = after,
+        .durationSeconds = 0.25f, .facingDirection = MoveDirection::Right };
+    GameplayPresentation presentation;
+    presentation.resetEntities(before);
+    action.presentation = presentation.buildActionPresentation(action, &level);
+    presentation.beginAction(action, before);
+    CHECK(presentation.players()[0].facingQuarterTurns == 3);
+    CHECK(presentation.players()[1].facingQuarterTurns == 0);
+}
+
 void testPlayerCopiesShareTheInputFacing()
 {
     TEST("playerCopiesShareTheInputFacing");
@@ -8528,6 +8599,8 @@ int main()
     testPlayerCopiesRenderAndInterpolateTogether();
     testCarriedObjectsRenderWithTheirHeroTurn();
     testPlayerCopiesShareTheInputFacing();
+    testEngineerGemPlacementAppearsOnlyAtItsReceiver();
+    testBlockedEngineerCopyKeepsItsOwnFacing();
     testInactiveHeroesKeepTheirFacing();
     testMirrorDuplicationPreviewsEveryDestination();
     testMirrorCloneMergeShowsOneGhostAndSyncsSurvivor();

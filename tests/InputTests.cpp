@@ -58,7 +58,11 @@ void testDefaultKeyboardBindings()
     CHECK(input.keyBoundToAction(
         SDL_SCANCODE_TAB, sokoban::InputAction::ShowOverworldMap));
     CHECK(input.keyBoundToAction(
-        SDL_SCANCODE_V, sokoban::InputAction::PreviewScreen));
+        SDL_SCANCODE_B, sokoban::InputAction::PreviewScreen));
+    CHECK(input.keyBoundToAction(
+        SDL_SCANCODE_V, sokoban::InputAction::HandleGem));
+    CHECK(!input.keyBoundToAction(
+        SDL_SCANCODE_V, sokoban::InputAction::MenuConfirm));
     CHECK(input.keyBoundToAction(
         SDL_SCANCODE_Q, sokoban::InputAction::CycleHero));
     CHECK(input.keyBoundToAction(
@@ -98,6 +102,15 @@ void testDefaultKeyboardBindings()
         SDL_GAMEPAD_AXIS_LEFT_TRIGGER, 24000));
     CHECK(input.actionPressed(sokoban::InputAction::ShowOverworldMap));
     CHECK(input.actionDown(sokoban::InputAction::ShowOverworldMap));
+
+    input.beginFrame();
+    input.handleEvent(keyEvent(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_V));
+    CHECK(input.actionPressed(sokoban::InputAction::HandleGem));
+    CHECK(!input.actionPressed(sokoban::InputAction::MenuConfirm));
+    CHECK(!input.actionPressed(sokoban::InputAction::PreviewScreen));
+    input.beginFrame();
+    input.handleEvent(gamepadAxisEvent(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, 24000));
+    CHECK(input.actionPressed(sokoban::InputAction::HandleGem));
 }
 
 void testActionRegistry()
@@ -151,6 +164,26 @@ void testMenuConfirmBindings()
         SDL_EVENT_GAMEPAD_BUTTON_DOWN,
         SDL_GAMEPAD_BUTTON_SOUTH));
     CHECK(input.actionPressed(sokoban::InputAction::MenuConfirm));
+}
+
+void testGemActionRebindsIndependentlyOfActivate()
+{
+    TEST("gemActionRebindsIndependentlyOfActivate");
+    using namespace sokoban;
+    auto bindings = defaultInputBindings();
+    assignBinding(bindings, InputAction::HandleGem, KeyboardBinding { "G" });
+    InputState input(false);
+    input.setBindings(bindings);
+    input.beginFrame();
+    input.handleEvent(keyEvent(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_V));
+    CHECK(!input.actionPressed(InputAction::HandleGem));
+    input.handleEvent(keyEvent(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_G));
+    CHECK(input.actionPressed(InputAction::HandleGem));
+    CHECK(!input.actionPressed(InputAction::MenuConfirm));
+    input.beginFrame();
+    input.handleEvent(keyEvent(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_SPACE));
+    CHECK(input.actionPressed(InputAction::MenuConfirm));
+    CHECK(!input.actionPressed(InputAction::HandleGem));
 }
 
 void testKeyboardRemapping()
@@ -488,6 +521,7 @@ int main()
     testActionRegistry();
     testDefaultKeyboardBindings();
     testMenuConfirmBindings();
+    testGemActionRebindsIndependentlyOfActivate();
     testKeyboardRemapping();
     testEditorBindingsMayReuseGameplayKeys();
     testTileAndGizmoRotationMayShareBindings();

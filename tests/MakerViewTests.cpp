@@ -860,7 +860,7 @@ void testPaletteVariantCatalog()
     CHECK(!supportsRandomTileVariation(TileType::WardrobeKnight));
     CHECK(!supportsRandomTileVariation(TileType::BeamEmitterGreenNorth));
     CHECK(tileFamily(TileType::WardrobeKnight) == TileType::WardrobeRogue);
-    CHECK(tileVariants(TileType::WardrobeRogue).size() == 9);
+    CHECK(tileVariants(TileType::WardrobeRogue).size() == 10);
     const auto beams = tileVariants(TileType::BeamEmitterGreenNorth);
     CHECK(beams.size() == 24);
     for (const auto color : beamColors) {
@@ -987,8 +987,12 @@ void testPaletteSelectsDistinctObjectsAndRotators(const FontAtlas& font)
         }
     };
     const std::array crystals { TileType::Crystal, TileType::SkippingCrystal };
+    const std::array gems { TileType::Gem };
+    const std::array receivers { TileType::GemReceiver };
     const std::array rotators { TileType::RotatorClockwise, TileType::RotatorCounterClockwise };
     searchAndSelect("objects crystal", crystals);
+    searchAndSelect("objects gemstone", gems);
+    searchAndSelect("mechanisms gem socket", receivers);
     searchAndSelect("mechanisms rotator", std::span(rotators).first(1));
     searchAndSelect("counter-clockwise", std::span(rotators).last(1));
 }
@@ -1675,6 +1679,7 @@ void testOverworldMakerControls(const FontAtlas& font)
     CHECK(search("wardrobe paladin").tile == TileType::WardrobeRogue);
     CHECK(makerTileGuide::name(TileType::WardrobeCrystalDruid, true) == "Wardrobe Druid");
     CHECK(search("wardrobe druid").tile == TileType::WardrobeCrystalDruid);
+    CHECK(search("wardrobe engineer").tile == TileType::WardrobeEngineer);
     CHECK(search("wardrobe lorekeeper").tile == TileType::WardrobeLorekeeper);
     CHECK(search("lectern message").tile == TileType::LecternNorth);
     const auto selector = search("level selector");
@@ -1685,9 +1690,10 @@ void testOverworldMakerControls(const FontAtlas& font)
     CHECK(search("level selector").command == MakerCommand::None);
     CHECK(!search("lectern message").tile);
     CHECK(search("objective").tile == TileType::End);
+    CHECK(search("carry collect pickup").tile == TileType::Engineer);
     CHECK(search("orange distance").tile == TileType::BeamEmitterOrangeNorth);
     CHECK(search("purple endpoint").tile == TileType::BeamEmitterPinkNorth);
-    CHECK(search("blue push").tile == TileType::BeamEmitterBlueNorth);
+    CHECK(search("cyan push").tile == TileType::BeamEmitterBlueNorth);
     CHECK(search("cyan strength").tile == TileType::BeamEmitterBlueNorth);
     CHECK(search("yellow break").tile == TileType::BeamEmitterYellowNorth);
     CHECK(search("crimson beam").tile == TileType::BeamEmitterRedNorth);

@@ -189,6 +189,7 @@ bool hasLiveBeamEmitter(const GameState& state)
 BeamTrace traceBeams(const Level& level, const GameState& state)
 {
     BeamTrace trace;
+    if (!gemReceiversFilled(level, state)) return trace;
     for (std::size_t index = 0; index < state.movables.size(); ++index) {
         const GameState::Movable& movable = state.movables[index];
         const std::optional<MoveDirection> direction = beamEmitterDirection(movable);
