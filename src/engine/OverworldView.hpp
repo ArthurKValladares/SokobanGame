@@ -17,6 +17,7 @@ namespace sokoban {
 // the destination becomes active only after gameplay commits the action.
 struct OverworldView {
     OverworldScreenId sourceScreen = 0;
+    std::optional<ScreenLighting> lighting;
     std::optional<OverworldScreenId> destinationScreen;
     float transitionProgress = 0.0f;
     RenderFrameData::CameraExtent cameraExtent;

@@ -221,6 +221,9 @@ void validateComponentDefinition(
     std::optional<uint32_t> expectedWaterLayer)
 {
     const std::string name = spec.file.generic_string();
+    if (definition.lighting && !definition.lighting->valid()) {
+        throw std::runtime_error("overworld screen " + name + " has invalid lighting");
+    }
     if (definition.layers.empty()) {
         throw std::runtime_error("overworld screen " + name + " has no layers");
     }
@@ -362,6 +365,16 @@ uint64_t fnvAppend(uint64_t hash, std::string_view text)
     return hash;
 }
 
+// Use the original on-disk representation for checkpoint and discovery keys.
+// In a single-layer screen the lighting record can also introduce @layer 0.
+std::vector<std::string> topologyLines(const Level::Definition& definition)
+{
+    if (!definition.lighting) return Level::serializeDefinition(definition);
+    auto topology = definition;
+    topology.lighting.reset();
+    return Level::serializeDefinition(topology);
+}
+
 uint64_t mapFingerprint(
     const OverworldLayout& layout,
     const std::vector<OverworldScreenRuntime>& screens)
@@ -371,8 +384,7 @@ uint64_t mapFingerprint(
     for (const OverworldScreenRuntime& screen : screens) {
         hash = fnvAppend(hash, "\nscreen:");
         hash = fnvAppend(hash, std::to_string(screen.id));
-        for (const std::string& line :
-             Level::serializeDefinition(screen.definition)) {
+        for (const std::string& line : topologyLines(screen.definition)) {
             hash = fnvAppend(hash, "\n");
             hash = fnvAppend(hash, line);
         }

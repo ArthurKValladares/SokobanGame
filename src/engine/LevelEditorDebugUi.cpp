@@ -2,6 +2,7 @@
 
 #include "engine/EditorTilePalette.hpp"
 #include "engine/AssetManifest.hpp"
+#include "engine/MoodLibrary.hpp"
 #include "engine/Rules.hpp"
 #include "engine/Profiler.hpp"
 #include "engine/TileTypes.hpp"
@@ -31,6 +32,7 @@
 
 #if SOKOBAN_ENABLE_DEBUG_UI
 #include <imgui.h>
+#include <imgui_internal.h>
 #include <imgui_stdlib.h>
 #endif
 
@@ -151,12 +153,198 @@ bool containsInsensitive(std::string_view value, std::string_view filter)
     std::ranges::transform(loweredFilter, loweredFilter.begin(), lower);
     return loweredValue.find(loweredFilter) != std::string::npos;
 }
+
+void drawScreenAngle(LevelEditor& editor, const char* label, float& value,
+    float minimum, float maximum, const auto& apply)
+{
+    const bool changed = ImGui::SliderFloat(label, &value, minimum, maximum,
+        "%.1f deg", ImGuiSliderFlags_AlwaysClamp);
+    if (ImGui::IsItemActivated()) {
+        (void)editor.beginStroke();
+    }
+    if (changed) {
+        apply();
+    }
+    if (ImGui::IsItemDeactivated()) {
+        editor.endStroke();
+    }
+}
+
+// User-defined names can contain ImGui's "##" label delimiter.
+bool selectLibraryMood(const NamedLightingMood& mood, bool selected)
+{
+    const ImVec2 labelPosition = ImGui::GetCursorScreenPos();
+    ImGui::PushID(&mood);
+    const bool chosen = ImGui::Selectable("##libraryMood", selected);
+    if (selected) ImGui::SetItemDefaultFocus();
+    ImGui::GetWindowDrawList()->AddText(labelPosition, ImGui::GetColorU32(ImGuiCol_Text),
+        mood.name.c_str());
+    ImGui::PopID();
+    return chosen;
+}
 #endif
 
 } // namespace
 
+#if SOKOBAN_ENABLE_DEBUG_UI
+void LevelEditorDebugUi::drawScreenLighting(LevelEditor& editor, const ScreenLighting& defaults,
+    MoodLibrary* library, const LightingPalette& defaultPalette)
+{
+    if (!ImGui::CollapsingHeader("Screen Lighting")) {
+        moodDraft_.reset();
+        return;
+    }
+    const auto& authored = editor.lighting();
+    if (moodDraft_ && (moodDraft_->documentIdentity != editor.documentIdentity() ||
+            moodDraft_->original != authored || !library || !editor.editingDocument())) {
+        moodDraft_.reset();
+    }
+    ScreenLighting lighting = authored.value_or(defaults);
+    const auto apply = [&](std::optional<ScreenLighting> value) {
+        moodDraft_.reset();
+        editor.setLighting(value);
+        editor.setEditingDocument(true);
+    };
+    ImGui::BeginDisabled(moodDraft_.has_value());
+    const bool customPreview = authored && lighting.customMood.has_value();
+    const char* preview = customPreview ? nullptr : authored ? lighting.moodName().data() : "Default";
+    if (ImGui::BeginCombo("Mood", preview, customPreview ? ImGuiComboFlags_CustomPreview : 0)) {
+        for (const LightingMood mood : lightingMoods) {
+            const bool selected = authored && !lighting.customMood && mood == lighting.mood;
+            if (ImGui::Selectable(lightingMoodName(mood).data(), selected) && !selected) {
+                lighting.mood = mood;
+                lighting.customMood.reset();
+                apply(lighting);
+            }
+            if (selected) ImGui::SetItemDefaultFocus();
+        }
+        if (library && !library->entries().empty()) {
+            ImGui::Separator();
+            for (const NamedLightingMood& mood : library->entries()) {
+                if (selectLibraryMood(mood, lighting.customMood == mood)) {
+                    lighting.customMood = mood;
+                    apply(lighting);
+                }
+            }
+        }
+        ImGui::EndCombo();
+    }
+    if (customPreview && ImGui::BeginComboPreview()) {
+        ImGui::TextUnformatted(lighting.moodName().data());
+        ImGui::EndComboPreview();
+    }
+    ImGui::EndDisabled();
+    if (library) {
+        if (moodDraft_) {
+            drawMoodEditor(editor, *library);
+        } else if (ImGui::Button("Customize Mood")) {
+            const LightingPalette palette = authored ? lighting.palette() : defaultPalette;
+            const std::string name = lighting.customMood ? lighting.customMood->name : std::string {};
+            lighting.customMood = NamedLightingMood { "Preview", palette };
+            moodDraft_.emplace(MoodDraft { .documentIdentity = editor.documentIdentity(),
+                .original = authored, .preview = lighting, .name = name,
+                .lastDrawFrame = ImGui::GetFrameCount() });
+            editor.setEditingDocument(true);
+        }
+    }
+    ImGui::BeginDisabled(moodDraft_.has_value());
+    const auto applyAngles = [&] { apply(lighting); };
+    drawScreenAngle(editor, "Sun Azimuth", lighting.sunAzimuthDegrees,
+        config::minimumSunAzimuthDegrees, config::maximumSunAzimuthDegrees, applyAngles);
+    drawScreenAngle(editor, "Sun Tilt", lighting.sunTiltDegrees,
+        config::minimumSunTiltDegrees, config::maximumSunTiltDegrees, applyAngles);
+    ImGui::SetItemTooltip("0 degrees places the sun directly overhead.");
+    ImGui::BeginDisabled(!authored);
+    if (ImGui::Button("Reset Lighting to Default")) {
+        apply(std::nullopt);
+    }
+    ImGui::EndDisabled();
+    ImGui::EndDisabled();
+}
+
+void LevelEditorDebugUi::drawMoodEditor(LevelEditor& editor, MoodLibrary& library)
+{
+    MoodDraft& draft = *moodDraft_;
+    draft.lastDrawFrame = ImGui::GetFrameCount();
+    LightingPalette& palette = draft.preview.customMood->palette;
+    const auto match = std::ranges::find_if(lightingMoods, [&](LightingMood mood) {
+        return palette == paletteFor(mood);
+    });
+    if (ImGui::BeginCombo("Start From", match == lightingMoods.end()
+            ? "Custom" : lightingMoodName(*match).data())) {
+        for (const LightingMood mood : lightingMoods) {
+            if (ImGui::Selectable(lightingMoodName(mood).data(), match != lightingMoods.end() && mood == *match)) {
+                draft.preview.mood = mood;
+                palette = paletteFor(mood);
+            }
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::InputText("Mood Name", &draft.name);
+    const auto color = [](const char* label, Vec3& value, float maximum = 1.0f) {
+        ImGuiColorEditFlags flags = ImGuiColorEditFlags_Float | ImGuiColorEditFlags_DisplayRGB;
+        if (maximum > 1.0f) flags |= ImGuiColorEditFlags_HDR;
+        if (ImGui::ColorEdit3(label, &value.x, flags)) {
+            value = { std::clamp(value.x, 0.0f, maximum), std::clamp(value.y, 0.0f, maximum),
+                std::clamp(value.z, 0.0f, maximum) };
+        }
+    };
+    const LightingPalette previous = palette;
+    color("Sun Color", palette.sunColor);
+    ImGui::SliderFloat("Sun Intensity", &palette.sunIntensity, 0.0f, config::maximumSunIntensity,
+        "%.2f", ImGuiSliderFlags_AlwaysClamp);
+    color("Ambient Color", palette.ambientColor);
+    ImGui::SliderFloat("Ambient Intensity", &palette.ambientIntensity, 0.0f,
+        config::maximumAmbientLightIntensity, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+    color("Atmosphere Color", palette.atmosphereColor);
+    color("Sky Tint", palette.skyTint, LightingPalette::maximumSkyTint);
+    if (!palette.valid()) palette = previous;
+    const bool known = std::ranges::any_of(library.entries(), [&](const NamedLightingMood& mood) {
+        return sameLightingMoodName(mood.name, draft.name);
+    });
+    const bool validName = NamedLightingMood::validName(draft.name);
+    if (!draft.name.empty() && !validName) {
+        ImGui::TextWrapped("Choose a name other than a built-in preset, up to 64 bytes, "
+            "without leading or trailing spaces.");
+    }
+    ImGui::BeginDisabled(!validName);
+    const bool save = ImGui::Button(known ? "Update & Apply Mood" : "Save & Apply Mood");
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel Mood Edits")) {
+        moodDraft_.reset();
+        return;
+    }
+    if (save) {
+        const NamedLightingMood mood { draft.name, palette };
+        if (library.save(mood)) {
+            draft.preview.customMood = mood;
+            editor.setLighting(draft.preview);
+            moodDraft_.reset();
+            return;
+        }
+        draft.status = library.status();
+    }
+    if (!draft.status.empty()) ImGui::TextWrapped("%s", draft.status.c_str());
+}
+#endif
+
+std::optional<ScreenLighting> LevelEditorDebugUi::lightingPreview(const LevelEditor& editor) const
+{
+#if SOKOBAN_ENABLE_DEBUG_UI
+    if (moodDraft_ && editor.editingDocument() && moodDraft_->documentIdentity == editor.documentIdentity() &&
+        moodDraft_->original == editor.lighting() && moodDraft_->lastDrawFrame == ImGui::GetFrameCount()) {
+        return moodDraft_->preview;
+    }
+#else
+    (void)editor;
+#endif
+    return std::nullopt;
+}
+
 void LevelEditorDebugUi::initialize(const LevelEditor& editor)
 {
+    moodDraft_.reset();
     syncDocumentPath(editor);
     browserRootBuffer_ = editor.browserRoot().string();
     requestedWidth_ = editor.requestedWidth();
@@ -170,7 +358,10 @@ void LevelEditorDebugUi::draw(
     OverworldMapEditor& overworldEditor,
     SplatPainter& painter,
     const InputBindings& bindings,
-    const Callbacks& callbacks)
+    const Callbacks& callbacks,
+    ScreenLighting defaultLighting,
+    MoodLibrary* moodLibrary,
+    const LightingPalette& defaultPalette)
 {
 #if SOKOBAN_ENABLE_DEBUG_UI
     SOKOBAN_PROFILE_SCOPE("Editor.Draw panel");
@@ -266,28 +457,14 @@ void LevelEditorDebugUi::draw(
     if (ImGui::CollapsingHeader(
             "Screen Camera", ImGuiTreeNodeFlags_DefaultOpen)) {
         CameraAngles angles = editor.cameraAngles().value_or(CameraAngles {});
-        const auto editAngle = [&] (
-            const char* label, float& value, float minimum, float maximum) {
-            const bool changed = ImGui::SliderFloat(
-                label, &value, minimum, maximum, "%.1f deg",
-                ImGuiSliderFlags_AlwaysClamp);
-            if (ImGui::IsItemActivated()) {
-                (void)editor.beginStroke();
-            }
-            if (changed) {
-                editor.setCameraAngles(angles);
-            }
-            if (ImGui::IsItemDeactivated()) {
-                editor.endStroke();
-            }
-        };
-        editAngle(
-            "Tilt", angles.pitchDegrees, 0.0f, CameraAngles::maximumPitchDegrees);
+        const auto apply = [&] { editor.setCameraAngles(angles); };
+        drawScreenAngle(editor, "Tilt", angles.pitchDegrees, 0.0f,
+            CameraAngles::maximumPitchDegrees, apply);
         if (ImGui::IsItemHovered()) {
             ImGui::SetTooltip(
                 "0 degrees looks straight down; larger angles lower the camera.");
         }
-        editAngle("Rotation", angles.yawDegrees, -180.0f, 180.0f);
+        drawScreenAngle(editor, "Rotation", angles.yawDegrees, -180.0f, 180.0f, apply);
         ImGui::BeginDisabled(!editor.cameraAngles());
         if (ImGui::Button("Reset Camera To Default")) {
             editor.endStroke();
@@ -296,6 +473,7 @@ void LevelEditorDebugUi::draw(
         ImGui::EndDisabled();
         ImGui::TextDisabled("Saved with this screen. Preview updates live.");
     }
+    drawScreenLighting(editor, defaultLighting, moodLibrary, defaultPalette);
 
     ImGui::Separator();
     ImGui::Text("Layer %d of %d", static_cast<int>(editor.activeLayer()) + 1, static_cast<int>(editor.documentDepth()));
@@ -493,6 +671,9 @@ void LevelEditorDebugUi::draw(
     (void)painter;
     (void)bindings;
     (void)callbacks;
+    (void)defaultLighting;
+    (void)moodLibrary;
+    (void)defaultPalette;
 #endif
 }
 

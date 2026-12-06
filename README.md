@@ -768,6 +768,21 @@ provides **Tilt**, **Rotation**, and **Reset Camera To Default** controls; chang
 preview immediately and are saved with the screen. Gameplay, draft play, and
 screen previews use the authored angles, and the top-down control temporarily
 sets pitch to zero before returning to the authored tilt.
+An optional `@lighting {"azimuth":-122.5,"tilt":52,"mood":"golden-hour"}`
+record sets the sun direction and lighting mood for one screen. Azimuth ranges
+from -180 to 180 degrees around the board. Tilt ranges from -90 to 90 degrees,
+with zero directly overhead. Mood accepts `daylight`, `golden-hour`, `overcast`,
+or `moonlight`. Open **Properties → Screen lighting** in Maker or **Screen Lighting**
+in the ImGui level editor to preview changes on the board. Reset the lighting
+to remove the record and use the current presentation lighting again.
+
+Both editors let you start from a preset or saved mood and adjust the sun and
+ambient colors and intensities, atmosphere color, and sky tint. Saving applies
+the named mood to the current screen and adds it to your local mood library.
+Each screen stores a copy in its `@lighting` record under `customMood`, so it
+keeps its look when shared or exported. To use a revised library mood on a
+previously saved screen, select it again on that screen.
+
 Any number of `@decoration` directives may reference manifest model names and
 provide authored transforms. Each Gate tile has an accompanying `@gate`
 directive that identifies its cell, the pressure plates, buttons or levers that drive it, and its

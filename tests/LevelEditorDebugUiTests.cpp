@@ -7,6 +7,7 @@
 #include "engine/DebugUi.hpp"
 #include "engine/EditorTilePalette.hpp"
 #include "engine/LevelEditorDebugUi.hpp"
+#include "engine/MoodLibrary.hpp"
 
 #if SOKOBAN_ENABLE_DEBUG_UI
 #include <imgui.h>
@@ -181,7 +182,7 @@ public:
         icons_.clear();
         // Respect collapsed sections while recording their visible text.
         ImGui::LogToBuffer(0);
-        ui_.draw(editor, overworld_, painter, bindings_, callbacks_);
+        ui_.draw(editor, overworld_, painter, bindings_, callbacks_, {}, &moodLibrary_, defaultPalette);
         Frame result { .text = context_->LogBuffer.c_str(), .icons = icons_ };
         if (buttonId != 0 && context_->NavId == buttonId && context_->NavIdIsAlive) {
             const ImRect rect = ImGui::WindowRectRelToAbs(targetWindow,
@@ -228,6 +229,27 @@ public:
         if (!located.buttonCenter) throw std::runtime_error("Missing texture combo choice");
         clickAt(*located.buttonCenter);
     }
+
+    void chooseSavedMood(std::size_t index)
+    {
+        click("Mood");
+        (void)frame();
+        ImGuiWindow* popup = ImGui::FindWindowByName("##Combo_00");
+        if (!popup || !popup->Active) throw std::runtime_error("Missing mood combo");
+        const ImGuiID scope = popup->GetID(&moodLibrary_.entries().at(index));
+        const auto located = frame(nullptr, Widget { ImHashStr("##libraryMood", 0, scope), popup });
+        if (!located.buttonCenter) throw std::runtime_error("Missing saved mood menu entry");
+        clickAt(*located.buttonCenter);
+    }
+
+    void typeText(const char* text)
+    {
+        ImGui::GetIO().AddInputCharactersUTF8(text);
+        (void)frame();
+    }
+
+    std::optional<ScreenLighting> lightingPreview() const { return ui_.lightingPreview(editor); }
+    const MoodLibrary& moodLibrary() const { return moodLibrary_; }
 
     void clickToolTab(const char* label)
     {
@@ -311,6 +333,7 @@ public:
     }
 
     LevelEditor editor;
+    LightingPalette defaultPalette;
     SplatPainter painter;
     int resumeCampaignCalls = 0;
     int addCalls = 0;
@@ -338,6 +361,7 @@ private:
     ImGuiContext* previousContext_;
     ImGuiContext* context_;
     ScopedTestDirectory project_ { "splat-ui-regression" };
+    MoodLibrary moodLibrary_ { project_.path() / "moods.json" };
     AssetManifest manifest_;
     OverworldMapEditor overworld_;
     LevelEditorDebugUi ui_;
@@ -360,6 +384,84 @@ void resumeCampaignIsAvailableFromEditorAndDraft()
     panel.click("Resume Campaign");
     CHECK(panel.resumeCampaignCalls == 2);
     CHECK(!panel.shows("Resume Campaign"));
+}
+
+void screenLightingControlsEditTheDraft()
+{
+    TEST("screenLightingControlsEditTheDraft");
+    EditorPanel panel;
+    panel.editor.setEditingDocument(false);
+    panel.click("Screen Lighting");
+    CHECK(!panel.editor.lighting());
+    panel.chooseComboItem("Mood", "Moonlight");
+    const ScreenLighting moonlight { .mood = LightingMood::Moonlight };
+    CHECK(panel.editor.lighting() == moonlight);
+    CHECK(panel.editor.editingDocument());
+
+    panel.click("Sun Azimuth");
+    const auto turned = panel.editor.lighting();
+    CHECK(turned && turned->sunAzimuthDegrees != moonlight.sunAzimuthDegrees);
+    CHECK(turned && turned->mood == moonlight.mood);
+    CHECK(panel.editor.tryUndoEdit());
+    CHECK(panel.editor.lighting() == moonlight);
+
+    panel.click("Sun Tilt");
+    const auto tilted = panel.editor.lighting();
+    CHECK(tilted && tilted->sunTiltDegrees != moonlight.sunTiltDegrees);
+    panel.click("Reset Lighting to Default");
+    CHECK(!panel.editor.lighting());
+    CHECK(panel.editor.tryUndoEdit());
+    CHECK(panel.editor.lighting() == tilted);
+}
+
+void customMoodPreviewSaveReuseAndCancel()
+{
+    TEST("customMoodPreviewSaveReuseAndCancel");
+    EditorPanel panel;
+    panel.defaultPalette.sunIntensity = 0.75f;
+    panel.click("Screen Lighting");
+    panel.click("Customize Mood");
+    CHECK(panel.lightingPreview()->palette() == panel.defaultPalette);
+    panel.chooseComboItem("Start From", "Golden hour");
+    CHECK(panel.lightingPreview()->palette() == paletteFor(LightingMood::GoldenHour));
+    CHECK(panel.lightingPreview()->palette().skyTint.x > 1.0f);
+    panel.click("Sun Intensity");
+    CHECK(panel.lightingPreview()->palette().sunIntensity != paletteFor(LightingMood::GoldenHour).sunIntensity);
+    CHECK(!panel.editor.lighting());
+    panel.click("Cancel Mood Edits");
+    CHECK(!panel.lightingPreview());
+    CHECK(!panel.editor.lighting());
+    CHECK(panel.moodLibrary().entries().empty());
+
+    panel.click("Customize Mood");
+    panel.chooseComboItem("Start From", "Moonlight");
+    panel.click("Ambient Intensity");
+    const LightingPalette edited = panel.lightingPreview()->palette();
+    panel.click("Mood Name");
+    panel.typeText("Blue ##mist");
+    panel.click("Save & Apply Mood");
+    const NamedLightingMood expected { "Blue ##mist", edited };
+    CHECK(!panel.lightingPreview());
+    CHECK(panel.editor.lighting() && panel.editor.lighting()->customMood == expected);
+    CHECK(panel.moodLibrary().entries() == std::vector<NamedLightingMood> { expected });
+    CHECK(panel.shows("Blue ##mist"));
+    CHECK(panel.editor.tryUndoEdit());
+    CHECK(!panel.editor.lighting());
+    panel.chooseSavedMood(0);
+    CHECK(panel.editor.lighting() && panel.editor.lighting()->customMood == expected);
+    panel.click("Customize Mood");
+    panel.chooseComboItem("Start From", "Overcast");
+    panel.click("Update & Apply Mood");
+    CHECK(panel.moodLibrary().entries().size() == 1);
+    CHECK(panel.moodLibrary().entries().front().palette == paletteFor(LightingMood::Overcast));
+    CHECK(panel.editor.lighting()->palette() == paletteFor(LightingMood::Overcast));
+
+    panel.click("Customize Mood");
+    panel.chooseComboItem("Start From", "Daylight");
+    panel.editor.newDocument(3, 3, false);
+    CHECK(!panel.lightingPreview());
+    CHECK(!panel.shows("Cancel Mood Edits"));
+    CHECK(!panel.editor.lighting());
 }
 
 void addSplatKeepsMaskPaintingAvailable()
@@ -1079,6 +1181,8 @@ int main()
 #if SOKOBAN_ENABLE_DEBUG_UI
     try {
         resumeCampaignIsAvailableFromEditorAndDraft();
+        screenLightingControlsEditTheDraft();
+        customMoodPreviewSaveReuseAndCancel();
         addSplatKeepsMaskPaintingAvailable();
         brushSelectsEveryRgbaTextureLayer();
         selectingCustomMaskUsesPreparedCopy();

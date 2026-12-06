@@ -117,6 +117,7 @@ public:
     void stepActiveLayer(int delta);
     void setWaterLayer(std::optional<uint32_t> layer);
     void setCameraAngles(std::optional<CameraAngles> angles);
+    void setLighting(std::optional<ScreenLighting> lighting);
     void setCharacter(CharacterType character);
     void setLayerLocked(bool locked);
     // The L shortcut; reports the new state in status().
@@ -367,6 +368,8 @@ public:
     [[nodiscard]] uint32_t activeLayer() const;
     [[nodiscard]] std::optional<uint32_t> waterLayer() const;
     [[nodiscard]] std::optional<CameraAngles> cameraAngles() const;
+    [[nodiscard]] const std::optional<ScreenLighting>& lighting() const { return document_.lighting; }
+    [[nodiscard]] uint64_t documentIdentity() const { return document_.identity; }
     [[nodiscard]] CharacterType character() const;
     [[nodiscard]] bool layerLocked() const;
     [[nodiscard]] bool showOverworldNeighbors() const;

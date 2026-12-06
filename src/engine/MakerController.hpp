@@ -20,6 +20,7 @@
 #include "engine/MakerSession.hpp"
 #include "engine/MakerViewportCamera.hpp"
 #include "engine/Math.hpp"
+#include "engine/MoodLibrary.hpp"
 #include "engine/OverworldMap.hpp"
 #include "engine/ParticleSystem.hpp"
 #include "engine/PresentationSettings.hpp"
@@ -27,6 +28,7 @@
 #include "engine/TurretParticleEffect.hpp"
 #include "engine/render/RenderTypes.hpp"
 #include "engine/ui/LecternDialog.hpp"
+#include "engine/ui/MakerMoodDialog.hpp"
 #include "engine/ui/MakerView.hpp"
 #include "engine/ui/SdlTextInput.hpp"
 #include "engine/ui/Ui.hpp"
@@ -225,6 +227,11 @@ public:
     // The session being edited. Valid once the Maker has been opened.
     [[nodiscard]] MakerSession& session() { return *session_; }
     [[nodiscard]] const MakerSession& session() const { return *session_; }
+    [[nodiscard]] MoodLibrary& moodLibrary() { return moodLibrary_; }
+    [[nodiscard]] const MoodLibrary& moodLibrary() const
+    {
+        return moodLibrary_;
+    }
 
     // One frame of the workspace: layout, picking, overlays, the view, the
     // command it returned and the pointer on the board.
@@ -490,6 +497,7 @@ private:
     MakerPanel panel_ = MakerPanel::Palette;
     MakerDraftStore draftStore_;
     MakerRecoveryStore recoveryStore_;
+    MoodLibrary moodLibrary_;
     // Journal writes run on this writer's thread. Flush it before using
     // recoveryStore_ directly.
     MakerAutosaveWriter autosaveWriter_ { recoveryStore_ };
@@ -507,6 +515,7 @@ private:
     std::optional<DraftDialog> draftDialog_;
     UiColorPicker colorPicker_;
     std::optional<ColorDialog> colorDialog_;
+    std::optional<MakerMoodDialog> moodDialog_;
     std::optional<CameraDialog> cameraDialog_;
     DetachedCamera detachedCamera_;
     std::optional<Playtest> playtest_;

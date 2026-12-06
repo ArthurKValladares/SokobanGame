@@ -177,6 +177,7 @@ public:
     // puzzles and an overworld session restores overworlds.
     [[nodiscard]] bool restoreRecovery(MakerRecoverySnapshot snapshot);
     bool setCameraAngles(std::optional<CameraAngles> angles);
+    bool setLighting(std::optional<ScreenLighting> lighting);
     void setTool(Tool tool);
     void selectTile(TileType tile);
     [[nodiscard]] bool randomTileVariation() const

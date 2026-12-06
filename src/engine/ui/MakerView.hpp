@@ -3,6 +3,7 @@
 #include "engine/CameraAngles.hpp"
 #include "engine/MakerSession.hpp"
 #include "engine/OverworldMap.hpp"
+#include "engine/ScreenLighting.hpp"
 #include "engine/TileTypes.hpp"
 #include "engine/ui/Ui.hpp"
 #include "engine/ui/UiScroll.hpp"
@@ -97,6 +98,9 @@ struct MakerPropertyPanel {
     std::string_view minecartRoute;
     std::optional<bool> elevatorStopOnLayer;
     std::string_view elevatorStops;
+    ScreenLighting lighting;
+    bool hasScreenLighting = false;
+    std::span<const NamedLightingMood> savedMoods;
 };
 
 // Built once per frame. The fields are grouped by what they describe, and
@@ -216,6 +220,8 @@ enum class MakerCommand : uint8_t {
     ToggleToolbarOverflow,
     NextDecorationLayout,
     NextDecorationVariant,
+    SetLighting,
+    EditLightingMood,
 };
 
 struct MakerViewAction {
@@ -227,6 +233,7 @@ struct MakerViewAction {
     std::optional<std::size_t> problem;
     std::optional<TileDecorations::Brush> tileDecoration;
     std::optional<bool> randomTileVariation;
+    std::optional<ScreenLighting> lighting;
 };
 
 enum class MakerDraftDialogMode : uint8_t {

@@ -623,6 +623,95 @@ void testAuthoredCameraAnglesReachGameplayAndEditorFrames()
     CHECK(reset.cameraYawDegrees == config::cameraYawDegrees);
 }
 
+void testScreenLightingReachesGameplayAndEditorFrames()
+{
+    TEST("screenLightingReachesGameplayAndEditorFrames");
+    const ScreenLighting moonlight {
+        .sunAzimuthDegrees = 90.0f, .sunTiltDegrees = 30.0f, .mood = LightingMood::Moonlight,
+    };
+    const Level level = Level::loadFromDefinition({
+        .layers = { { "C." } },
+        .lighting = moonlight,
+    }, "screen lighting");
+    GameplaySession session;
+    session.reset(level);
+    GameplayPresentation presentation;
+    presentation.resetEntities(session.state());
+    PresentationSettings settings;
+    settings.lighting.shadowsEnabled = false;
+    RenderFrameBuilder::GameplayInput input {
+        .manifest = testManifest(), .level = level, .state = session.state(),
+        .projectedState = session.state(), .presentation = presentation, .settings = settings,
+    };
+    const auto played = RenderFrameBuilder::buildGameplay(input).lighting;
+    CHECK(near(played.sun.direction.x, 0.0f));
+    CHECK(near(played.sun.direction.y, 0.5f));
+    CHECK(near(played.sun.direction.z, std::sqrt(0.75f)));
+    CHECK(played.sun.color.z > played.sun.color.x);
+    CHECK(played.sun.intensity < config::sunIntensity);
+    CHECK(played.skyTint.z > played.skyTint.x);
+    CHECK(played.skySunDirection == played.sun.direction);
+    CHECK(!played.shadows.enabled);
+
+    input.overworldLighting = ScreenLighting { .mood = LightingMood::GoldenHour };
+    const auto golden = RenderFrameBuilder::buildGameplay(input).lighting;
+    CHECK(golden.sun.color.x > golden.sun.color.z);
+    CHECK(golden.sun.intensity > played.sun.intensity);
+    CHECK(golden.sun.direction != played.sun.direction);
+
+    TemporaryEditorProject project;
+    LevelEditor editor;
+    editor.initialize(project.source, project.runtime, 0, 0);
+    editor.newDocument(4, 3, false);
+    const RenderFrameBuilder::EditorInput editorInput {
+        .manifest = testManifest(), .editor = editor, .settings = settings,
+    };
+    editor.setLighting(moonlight);
+    const auto preview = RenderFrameBuilder::buildEditor(editorInput).lighting;
+    CHECK(preview.sun.direction == played.sun.direction);
+    CHECK(preview.sun.color == played.sun.color);
+    CHECK(preview.ambient.color == played.ambient.color);
+    CHECK(preview.atmosphere.color == played.atmosphere.color);
+    CHECK(preview.skyTint == played.skyTint);
+    const NamedLightingMood custom { "Rose haze", {
+        .sunColor = { 0.85f, 0.50f, 0.43f }, .sunIntensity = 0.7f,
+        .ambientColor = { 0.40f, 0.48f, 0.90f }, .ambientIntensity = 0.38f,
+        .atmosphereColor = { 0.70f, 0.53f, 0.76f }, .skyTint = { 1.35f, 0.82f, 0.92f },
+    } };
+    auto customLight = moonlight;
+    customLight.customMood = custom;
+    auto customInput = editorInput;
+    customInput.lightingPreview = customLight;
+    const auto live = RenderFrameBuilder::buildEditor(customInput).lighting;
+    CHECK(editor.lighting() == moonlight);
+    input.overworldLighting = customLight;
+    const auto saved = RenderFrameBuilder::buildGameplay(input).lighting;
+    for (const auto* frame : { &live, &saved }) {
+        CHECK(frame->sun.direction == played.sun.direction);
+        CHECK(frame->sun.color == custom.palette.sunColor);
+        CHECK(frame->sun.intensity == custom.palette.sunIntensity);
+        CHECK(frame->ambient.color == custom.palette.ambientColor);
+        CHECK(frame->ambient.intensity == custom.palette.ambientIntensity);
+        CHECK(frame->atmosphere.color == custom.palette.atmosphereColor);
+        CHECK(frame->skyTint == custom.palette.skyTint);
+    }
+    editor.setLighting(ScreenLighting { .mood = LightingMood::Overcast });
+    const auto overcast = RenderFrameBuilder::buildEditor(editorInput).lighting;
+    CHECK(overcast.ambient.intensity > played.ambient.intensity);
+    CHECK(overcast.sun.intensity < golden.sun.intensity);
+    editor.setLighting(ScreenLighting {});
+    const auto daylight = RenderFrameBuilder::buildEditor(editorInput).lighting;
+    CHECK(daylight.sun.color == config::sunColor);
+    CHECK(daylight.ambient.color == config::ambientLightColor);
+
+    settings.lighting.sunColor = { 0.3f, 0.8f, 0.5f };
+    editor.setLighting(std::nullopt);
+    const auto inherited = RenderFrameBuilder::buildEditor(editorInput).lighting;
+    CHECK(inherited.sun.color == settings.lighting.sunColor);
+    CHECK(inherited.sun.direction == settings.sunDirection());
+    CHECK(inherited.skyTint == daylight.skyTint);
+}
+
 void testAnimationPreviewBuildsIsolatedStage()
 {
     TEST("animationPreviewBuildsIsolatedStage");
@@ -8618,6 +8707,7 @@ int main()
     testCameraPitchTransition();
     testCameraYawTransitionTakesShortestTurn();
     testAuthoredCameraAnglesReachGameplayAndEditorFrames();
+    testScreenLightingReachesGameplayAndEditorFrames();
     testAnimationPreviewBuildsIsolatedStage();
     testIslandMistFollowsItsSwitchAndItsTunables();
     testCloudLightFollowsItsSwitchAndItsTunables();

@@ -1337,6 +1337,34 @@ void testScreenCameraAnglesFollowTheDraft()
     CHECK(!reopened.editor().cameraAngles());
 }
 
+void testMakerLightingFollowsTheDraft()
+{
+    TEST("makerLightingFollowsTheDraft");
+    TemporaryDraftDirectory directory;
+    MakerDraftStore store(directory.root);
+    MakerSession maker;
+    const ScreenLighting overcast { 36.0f, 60.0f, LightingMood::Overcast,
+        NamedLightingMood { "River fog", { .atmosphereColor = { 0.20f, 0.43f, 0.30f } } } };
+    CHECK(!maker.setLighting(ScreenLighting { .sunTiltDegrees = 95.0f }));
+    CHECK(!maker.hasUnsavedChanges());
+    CHECK(maker.setLighting(overcast));
+    CHECK(!maker.setLighting(overcast));
+    CHECK(maker.hasUnsavedChanges());
+    CHECK(maker.undo());
+    CHECK(!maker.editor().lighting());
+    CHECK(!maker.hasUnsavedChanges());
+    CHECK(maker.redo());
+    CHECK(maker.saveDraft(store, "Cloudy") == MakerSession::SaveDraftResult::Saved);
+
+    MakerSession reopened;
+    CHECK(reopened.loadDraft(store, "Cloudy"));
+    CHECK(reopened.editor().lighting() == overcast);
+    const auto level = reopened.buildPlaytestLevel();
+    CHECK(level && level->lighting() == overcast);
+    CHECK(reopened.newDraft(7, 3));
+    CHECK(!reopened.editor().lighting());
+}
+
 void testSaveCollisionPreservesDraftAndHistory()
 {
     TEST("makerSaveCollisionPreservesDraftAndHistory");
@@ -2717,6 +2745,7 @@ int main()
     testRecoverDraftsKeepsSavedIdentityAndActiveScreen();
     testDeletingSavedDraftKeepsTheWorkingBoard();
     testScreenCameraAnglesFollowTheDraft();
+    testMakerLightingFollowsTheDraft();
     testSaveCollisionPreservesDraftAndHistory();
     testNewDraftStartsWithBlankBoardAndHistory();
     testNewDraftValidatesDimensionsBeforeReplacingBoard();

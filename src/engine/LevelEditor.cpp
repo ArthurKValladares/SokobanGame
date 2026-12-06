@@ -853,6 +853,19 @@ void LevelEditor::setCameraAngles(std::optional<CameraAngles> angles)
     recordDocumentChange(std::move(before));
 }
 
+void LevelEditor::setLighting(std::optional<ScreenLighting> lighting)
+{
+    if (lighting && !lighting->valid()) {
+        document_.status = "Invalid screen lighting.";
+        return;
+    }
+    if (document_.lighting == lighting) return;
+    auto before = captureBeforeDocumentChange();
+    document_.lighting = lighting;
+    document_.status = lighting ? "Screen lighting updated." : "Screen lighting reset to default.";
+    recordDocumentChange(std::move(before));
+}
+
 void LevelEditor::setCharacter(CharacterType character)
 {
     if (editingOverworld()) {
@@ -5999,6 +6012,8 @@ std::size_t LevelEditor::snapshotStorageBytes(const DocumentVersion& snapshot)
         add(value.capacity(), sizeof(value[0]));
         add(1, sizeof(value[0]));
     };
+    if (snapshot.lighting && snapshot.lighting->customMood)
+        string(snapshot.lighting->customMood->name);
     vector(snapshot.layers);
     for (const auto& layer : snapshot.layers) {
         vector(layer);

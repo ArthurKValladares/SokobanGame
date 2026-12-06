@@ -2636,6 +2636,10 @@ private:
             static_cast<float>(renderArea.extent.height),
         };
         sky.passData[1].x = frameData.effectAnimationTimeSeconds;
+        const Vec3 sun = frameData.lighting.skySunDirection;
+        const Vec3 tint = frameData.lighting.skyTint;
+        sky.passData[2] = { sun.x, sun.y, sun.z, 0.0f };
+        sky.passData[3] = { tint.x, tint.y, tint.z, 0.0f };
         vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
             pipelines_.skyClouds());
         ++stats_.pipelineBinds;

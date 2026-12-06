@@ -682,7 +682,8 @@ RenderFrameData initializeGameplayFrame(
     const CameraAngles angles = input.level.cameraAngles().value_or(CameraAngles {});
     frame.cameraPitchDegrees = input.cameraPitchDegrees.value_or(angles.pitchDegrees);
     frame.cameraYawDegrees = input.cameraYawDegrees.value_or(angles.yawDegrees);
-    frame.lighting = input.settings.renderLighting();
+    frame.lighting = input.settings.renderLighting(
+        input.overworldLighting ? input.overworldLighting : input.level.lighting());
     frame.gridOverlay = input.settings.renderGridOverlay();
     frame.outputTransform = input.settings.renderOutputTransform();
     frame.waterRendering = input.settings.water;

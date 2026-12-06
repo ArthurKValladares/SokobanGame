@@ -3,6 +3,7 @@
 #include "TestHarness.hpp"
 
 #include "engine/Level.hpp"
+#include "engine/LightingMoodJson.hpp"
 #include "engine/Solution.hpp"
 
 #include <algorithm>
@@ -16,6 +17,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -476,6 +478,81 @@ void testCameraMetadataRoundTripAndValidation()
         invalid.cameraAngles = boundary;
         CHECK(Level::parseDefinition(Level::serializeDefinition(invalid), "boundary") == invalid);
     }
+}
+
+void testScreenLightingRecord()
+{
+    TEST("screenLightingRecord");
+    Level::Definition definition { .layers = { { "C." } } };
+    CHECK(!Level::loadFromLines({ "C." }, "legacy screen").lighting());
+    for (const auto mood : lightingMoods) {
+        definition.lighting = ScreenLighting { -142.5f, 72.25f, mood };
+        const auto lines = Level::serializeDefinition(definition);
+        CHECK(lines.front().starts_with("@lighting "));
+        CHECK(Level::parseDefinition(lines, "screen lighting") == definition);
+        CHECK(Level::loadFromLines(lines, "screen lighting").lighting() == definition.lighting);
+    }
+    for (const std::string payload : {
+            R"({"azimuth":0,"tilt":0,"mood":"unknown"})",
+            R"({"azimuth":181,"tilt":0,"mood":"daylight"})",
+            R"({"azimuth":0,"tilt":-91,"mood":"daylight"})",
+            R"({"azimuth":false,"tilt":0,"mood":"overcast"})",
+            R"({"azimuth":0,"tilt":1e100,"mood":"moonlight"})",
+            R"({"azimuth":0,"tilt":0})" }) {
+        checkThrowsContaining([&] {
+            (void)Level::parseDefinition({ "@lighting " + payload, "@layer 0", "C." }, "bad record");
+        }, "lighting");
+    }
+    const auto record = Level::serializeDefinition(definition).front();
+    checkThrowsContaining([&] {
+        (void)Level::parseDefinition({ record, record, "@layer 0", "C." }, "duplicate");
+    }, "more than one '@lighting'");
+    definition.lighting->sunTiltDegrees = std::numeric_limits<float>::quiet_NaN();
+    checkThrowsContaining([&] { (void)Level::serializeDefinition(definition); }, "lighting");
+    checkThrowsContaining([&] { (void)Level::loadFromDefinition(definition, "invalid"); }, "lighting");
+}
+
+void testCustomLightingSnapshotRoundTripAndValidation()
+{
+    TEST("customLightingSnapshotRoundTripAndValidation");
+    const NamedLightingMood lantern {
+        .name = "Lantern glow",
+        .palette = {
+            .sunColor = { 1, 0.4f, 0.2f }, .sunIntensity = 2.25f,
+            .ambientColor = { 0.5f, 0.25f, 0.1f }, .ambientIntensity = 0.4f,
+            .atmosphereColor = { 0.3f, 0.1f, 0.05f }, .skyTint = { 1.4f, 0.6f, 0.3f },
+        },
+    };
+    const nlohmann::json encoded = lantern;
+    CHECK(encoded.get<NamedLightingMood>() == lantern);
+    Level::Definition definition {
+        .layers = { { "C." } },
+        .lighting = ScreenLighting { 90, -40, LightingMood::GoldenHour, lantern },
+    };
+    const auto lines = Level::serializeDefinition(definition);
+    const auto level = Level::loadFromLines(lines, "standalone screen");
+    CHECK(level.lighting() == definition.lighting);
+    CHECK(level.lighting()->palette() == lantern.palette);
+    CHECK(level.lighting()->moodName() == lantern.name);
+    definition.lighting->customMood.reset();
+    CHECK(Level::serializeDefinition(definition).front().find("customMood") == std::string::npos);
+
+    for (const auto name : { "", " Day", "overCAST", "Golden hour", "bad\nname", "bad\xff" }) {
+        CHECK(!NamedLightingMood::validName(name));
+    }
+    CHECK(!NamedLightingMood::validName(std::string(NamedLightingMood::maxNameBytes + 1, 'a')));
+    for (const auto& [field, value] : std::vector<std::pair<std::string, nlohmann::json>> {
+             { "sunIntensity", 4.1f }, { "ambientIntensity", -1 }, { "ambientColor", { 0, 1 } },
+             { "sunColor", { true, 0, 1 } }, { "atmosphereColor", { 0, 0, 1.1f } },
+             { "skyTint", { 2.01f, 1, 1 } } }) {
+        auto invalid = encoded;
+        invalid.at("palette")[field] = value;
+        checkThrowsContaining([&] { (void)invalid.get<NamedLightingMood>(); }, "lighting");
+    }
+    definition.lighting->customMood = lantern;
+    definition.lighting->customMood->palette.skyTint.x = std::numeric_limits<float>::quiet_NaN();
+    checkThrowsContaining([&] { (void)Level::serializeDefinition(definition); }, "lighting");
+    checkThrowsContaining([&] { (void)nlohmann::json(*definition.lighting->customMood); }, "lighting");
 }
 
 void testCharacterMetadataRoundTripAndLegacyDefault()
@@ -2282,6 +2359,8 @@ int main()
     testGemsAndReceiversRoundTripWithoutChangingLegacySymbols();
     testPlainMirrorsAreMirrorRecordsOverTheMirrorSymbols();
     testCameraMetadataRoundTripAndValidation();
+    testScreenLightingRecord();
+    testCustomLightingSnapshotRoundTripAndValidation();
     testCharacterMetadataRoundTripAndLegacyDefault();
     testWardrobeVariantsRoundTripAndRemainTraversable();
     testStoneWallVariantsRoundTripAndSupportUnits();

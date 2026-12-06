@@ -2299,6 +2299,18 @@ bool MakerSession::setCameraAngles(std::optional<CameraAngles> angles)
     return changed;
 }
 
+bool MakerSession::setLighting(std::optional<ScreenLighting> lighting)
+{
+    const auto previous = editor_.lighting();
+    if (previous == lighting) return false;
+    if (!lighting || lighting->valid()) endStroke();
+    editor_.setLighting(lighting);
+    status_ = editor_.status();
+    const bool changed = editor_.lighting() != previous;
+    if (changed) updateUnsavedChanges();
+    return changed;
+}
+
 void MakerSession::replaceDraft(Level::Definition definition, std::string name)
 {
     editor_.loadDraft(std::move(definition));

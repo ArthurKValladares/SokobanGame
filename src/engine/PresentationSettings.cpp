@@ -24,7 +24,49 @@ float clampedTileScale(float scale)
     return std::clamp(scale, config::minTileScale, config::maxTileScale);
 }
 
+Vec3 directionFromSunAngles(float azimuthDegrees, float tiltDegrees)
+{
+    const float azimuth = degreesToRadians(azimuthDegrees);
+    const float tilt = degreesToRadians(tiltDegrees);
+    const float horizontalLength = std::sin(tilt);
+    return {
+        horizontalLength * std::cos(azimuth),
+        horizontalLength * std::sin(azimuth),
+        std::cos(tilt),
+    };
+}
+
 } // namespace
+
+LightingPalette paletteFor(LightingMood mood)
+{
+    switch (mood) {
+    case LightingMood::GoldenHour:
+        return {
+            .sunColor = { 1.0f, 0.42f, 0.18f }, .sunIntensity = 1.75f,
+            .ambientColor = { 0.52f, 0.30f, 0.56f }, .ambientIntensity = 0.58f,
+            .atmosphereColor = { 0.82f, 0.43f, 0.32f },
+            .skyTint = { 1.12f, 0.78f, 0.59f },
+        };
+    case LightingMood::Overcast:
+        return {
+            .sunColor = { 0.78f, 0.85f, 0.94f }, .sunIntensity = 0.60f,
+            .ambientColor = { 0.60f, 0.69f, 0.80f }, .ambientIntensity = 0.82f,
+            .atmosphereColor = { 0.57f, 0.66f, 0.75f },
+            .skyTint = { 0.78f, 0.89f, 0.95f },
+        };
+    case LightingMood::Moonlight:
+        return {
+            .sunColor = { 0.43f, 0.61f, 1.0f }, .sunIntensity = 0.65f,
+            .ambientColor = { 0.33f, 0.35f, 0.65f }, .ambientIntensity = 0.44f,
+            .atmosphereColor = { 0.20f, 0.26f, 0.55f },
+            .skyTint = { 0.29f, 0.39f, 0.68f },
+        };
+    case LightingMood::Daylight:
+        return {};
+    }
+    return {};
+}
 
 PresentationSettings::PresentationSettings()
     : lighting {
@@ -241,23 +283,31 @@ float PresentationSettings::tileScale(TileType type) const
     return index < tileScales_.size() ? clampedTileScale(tileScales_[index]) : 1.0f;
 }
 
-Vec3 PresentationSettings::sunDirection() const
+LightingPalette PresentationSettings::lightingPalette() const
 {
-    const float azimuth = degreesToRadians(lighting.sunAzimuthDegrees);
-    const float tilt = degreesToRadians(lighting.sunTiltDegrees);
-    const float horizontalLength = std::sin(tilt);
     return {
-        horizontalLength * std::cos(azimuth),
-        horizontalLength * std::sin(azimuth),
-        std::cos(tilt),
+        .sunColor = lighting.sunColor,
+        .sunIntensity = lighting.sunIntensity,
+        .ambientColor = lighting.ambientColor,
+        .ambientIntensity = lighting.ambientIntensity,
+        .atmosphereColor = lighting.atmosphereColor,
     };
 }
 
-RenderFrameData::Lighting PresentationSettings::renderLighting() const
+Vec3 PresentationSettings::sunDirection() const
 {
-    return {
+    return directionFromSunAngles(
+        lighting.sunAzimuthDegrees, lighting.sunTiltDegrees);
+}
+
+RenderFrameData::Lighting PresentationSettings::renderLighting(
+    const std::optional<ScreenLighting>& screen) const
+{
+    RenderFrameData::Lighting frame {
         .sun = {
-            .direction = sunDirection(),
+            .direction = screen
+                ? directionFromSunAngles(screen->sunAzimuthDegrees, screen->sunTiltDegrees)
+                : sunDirection(),
             .color = lighting.sunColor,
             .intensity = lighting.sunIntensity,
         },
@@ -350,6 +400,16 @@ RenderFrameData::Lighting PresentationSettings::renderLighting() const
         .modelShadowReceive = lighting.modelShadowReceive,
         .stylization = lighting.stylization,
     };
+    if (screen) {
+        const LightingPalette palette = screen->palette();
+        frame.sun.color = palette.sunColor;
+        frame.sun.intensity = palette.sunIntensity;
+        frame.ambient = { .color = palette.ambientColor, .intensity = palette.ambientIntensity };
+        frame.atmosphere.color = palette.atmosphereColor;
+        frame.skySunDirection = frame.sun.direction;
+        frame.skyTint = palette.skyTint;
+    }
+    return frame;
 }
 
 RenderFrameData::GridOverlay PresentationSettings::renderGridOverlay() const

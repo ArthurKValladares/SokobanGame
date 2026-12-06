@@ -736,7 +736,10 @@ Application::Application(ApplicationOptions options)
                     assetManifest_,
                     renderer_);
             },
-            });
+            }, {
+                .sunAzimuthDegrees = presentationSettings_.lighting.sunAzimuthDegrees,
+                .sunTiltDegrees = presentationSettings_.lighting.sunTiltDegrees,
+            }, &maker_.moodLibrary(), presentationSettings_.lightingPalette());
         tools_->drawSolutionPanel();
     });
     DebugUi::addTab("Animation", [this] {
@@ -3932,6 +3935,7 @@ RenderFrameData Application::buildEditorRenderFrame(
             };
         },
         .groundGeometryCache = &editorGroundGeometryCache_,
+        .lightingPreview = tools_->levelEditorDebugUi.lightingPreview(tools_->levelEditor),
     }, arena);
 }
 #endif
@@ -4142,6 +4146,7 @@ RenderFrameData Application::buildMakerPlaytestFrame(FrameArena& arena)
         .animations = &animationCatalog_,
         .conveyorBeltScrollOffset = presentation.conveyorBeltScrollOffset(
             session.stepDurationSeconds()),
+        .overworldLighting = worldView ? worldView->lighting : std::nullopt,
         .cameraPitchDegrees = presentation.cameraPitchDegrees(),
         .cameraYawDegrees = presentation.cameraYawDegrees(),
         .cameraExtent = worldView ? std::optional { worldView->cameraExtent } : std::nullopt,
@@ -4338,6 +4343,7 @@ RenderFrameData Application::buildGameplayFrame(FrameArena& arena, float beltScr
         .ambientLife = true,
         .animations = &animationCatalog_,
         .conveyorBeltScrollOffset = beltScrollOffset,
+        .overworldLighting = overworldView ? overworldView->lighting : std::nullopt,
         .cameraPitchDegrees = presentation_.cameraPitchDegrees(),
         .cameraYawDegrees = presentation_.cameraYawDegrees(),
         .cameraExtent = overworldView

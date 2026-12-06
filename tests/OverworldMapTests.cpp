@@ -134,14 +134,16 @@ void move(GameplaySession& session, const Level& level, MoveDirection direction)
     finishAction(session);
 }
 
-void testCameraAnglesRemainSpecificToEachOverworldScreen()
+void testCameraAndLightingRemainSpecificToEachOverworldScreen()
 {
-    TEST("cameraAnglesRemainSpecificToEachOverworldScreen");
+    TEST("cameraAndLightingRemainSpecificToEachOverworldScreen");
     TestProject project("camera_angles");
     auto west = westDefinition();
     auto east = eastDefinition();
     west.cameraAngles = CameraAngles { 45.0f, 90.0f };
     east.cameraAngles = CameraAngles { 60.0f, -90.0f };
+    west.lighting = ScreenLighting { 50.0f, 60.0f, LightingMood::Moonlight };
+    east.lighting = ScreenLighting { -10.0f, 70.0f, LightingMood::GoldenHour };
     project.writeLayout(eastWestLayout());
     project.writeScreen(1, west);
     project.writeScreen(2, east);
@@ -149,14 +151,39 @@ void testCameraAnglesRemainSpecificToEachOverworldScreen()
     CHECK(map.screen(1)->definition.cameraAngles == west.cameraAngles);
     CHECK(map.screen(2)->definition.cameraAngles == east.cameraAngles);
     CHECK(!map.level().cameraAngles());
+    CHECK(map.screen(1)->definition.lighting == west.lighting);
+    CHECK(map.screen(2)->definition.lighting == east.lighting);
+    CHECK(!map.level().lighting());
 
     east.cameraAngles.reset();
+    east.lighting.reset();
     const auto draft = OverworldMap::load(project.root, OverworldDraftOverride {
         .definitions = { { .screen = 2, .definition = east } },
     });
     CHECK(draft.screen(1)->definition.cameraAngles == west.cameraAngles);
     CHECK(!draft.screen(2)->definition.cameraAngles);
     CHECK(map.screen(2)->definition.cameraAngles.has_value());
+    CHECK(draft.screen(1)->definition.lighting == west.lighting);
+    CHECK(!draft.screen(2)->definition.lighting);
+}
+
+void testLightingEditsPreserveOverworldFingerprint()
+{
+    TEST("lightingEditsPreserveOverworldFingerprint");
+    TestProject project("lighting_checkpoint");
+    project.writeLayout(eastWestLayout());
+    auto west = westDefinition();
+    auto east = eastDefinition();
+    // This single-layer component gains an explicit @layer header only when lit.
+    east.layers.resize(1);
+    project.writeScreen(1, west);
+    project.writeScreen(2, east);
+    const auto original = OverworldMap::load(project.root).fingerprint();
+    west.lighting = ScreenLighting { 50.0f, 60.0f, LightingMood::Moonlight };
+    east.lighting = ScreenLighting { -40.0f, 30.0f, LightingMood::Overcast };
+    project.writeScreen(1, west);
+    project.writeScreen(2, east);
+    CHECK(OverworldMap::load(project.root).fingerprint() == original);
 }
 
 void testLayoutRoundTripIsCanonical()
@@ -300,7 +327,9 @@ void testActionAdmissionAndCameraTransition()
 {
     TEST("actionAdmissionAndCameraTransition");
     TestProject project("view_transition");
-    project.writeScreen(1, westDefinition());
+    auto west = westDefinition();
+    west.lighting = ScreenLighting { .mood = LightingMood::Moonlight };
+    project.writeScreen(1, west);
     project.writeScreen(2, eastDefinition());
     project.writeLayout(eastWestLayout());
     const OverworldMap map = OverworldMap::load(project.root);
@@ -313,6 +342,10 @@ void testActionAdmissionAndCameraTransition()
     const OverworldView halfway = calculateOverworldView(
         map, 1, committed, projected, { 2.5f, 1.0f, 1.0f });
     CHECK(halfway.sourceScreen == 1);
+    CHECK(halfway.lighting == west.lighting);
+    const auto arrived = calculateOverworldView(
+        map, 2, projected, projected, { 3.0f, 1.0f, 1.0f });
+    CHECK(!arrived.lighting);
     CHECK(halfway.destinationScreen ==
         std::optional<OverworldScreenId> { 2 });
     CHECK(std::abs(halfway.transitionProgress - 0.5f) < 0.0001f);
@@ -778,7 +811,8 @@ int main()
         CHECK(map.level().lecternAt({ 4, 1, 1 })->text == east.lecterns[0].text);
         CHECK(map.level().tileAt(4, 1, 1) == TileType::LecternWest);
     }
-    testCameraAnglesRemainSpecificToEachOverworldScreen();
+    testCameraAndLightingRemainSpecificToEachOverworldScreen();
+    testLightingEditsPreserveOverworldFingerprint();
     testLayoutRoundTripIsCanonical();
     testCompositionAndGameplayCrossASeam();
     testNegativeSlotsNormalizeWithoutChangingIdentity();

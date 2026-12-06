@@ -4,6 +4,7 @@
 #include "engine/CameraAngles.hpp"
 #include "engine/Math.hpp"
 #include "engine/LevelLocation.hpp"
+#include "engine/ScreenLighting.hpp"
 #include "engine/TileTypes.hpp"
 
 #include <cstddef>
@@ -13,6 +14,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace sokoban {
@@ -311,6 +313,7 @@ public:
         LayerRows layers;
         std::optional<uint32_t> waterLayer;
         std::optional<CameraAngles> cameraAngles;
+        std::optional<ScreenLighting> lighting;
         std::vector<Decoration> decorations;
         std::vector<ScreenSelector> selectors;
         std::vector<Lectern> lecterns;
@@ -470,6 +473,8 @@ public:
     [[nodiscard]] const std::vector<GridPosition3>& ends() const { return ends_; }
     [[nodiscard]] std::optional<uint32_t> waterLayer() const { return waterLayer_; }
     [[nodiscard]] std::optional<CameraAngles> cameraAngles() const { return cameraAngles_; }
+    [[nodiscard]] const std::optional<ScreenLighting>& lighting() const & { return lighting_; }
+    [[nodiscard]] std::optional<ScreenLighting> lighting() && { return std::move(lighting_); }
     [[nodiscard]] const std::vector<Decoration>& decorations() const { return decorations_; }
     [[nodiscard]] const std::vector<ScreenSelector>& selectors() const { return selectors_; }
     [[nodiscard]] const ScreenSelector* selectorAt(GridPosition3 cell) const;
@@ -512,6 +517,7 @@ private:
     std::vector<TileType> tiles_;
     std::optional<uint32_t> waterLayer_;
     std::optional<CameraAngles> cameraAngles_;
+    std::optional<ScreenLighting> lighting_;
     std::vector<Decoration> decorations_;
     std::vector<ScreenSelector> selectors_;
     std::vector<Lectern> lecterns_;

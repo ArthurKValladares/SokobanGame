@@ -1,5 +1,6 @@
 #include "engine/Level.hpp"
 
+#include "engine/LightingMoodJson.hpp"
 #include "engine/PathText.hpp"
 
 #include <nlohmann/json.hpp>
@@ -24,6 +25,7 @@ namespace {
 constexpr std::string_view layerPrefix = "@layer ";
 constexpr std::string_view waterPrefix = "@water ";
 constexpr std::string_view cameraPrefix = "@camera ";
+constexpr std::string_view lightingPrefix = "@lighting ";
 constexpr std::string_view characterPrefix = "@character ";
 constexpr std::string_view decorationPrefix = "@decoration ";
 constexpr std::string_view lecternPrefix = "@lectern ";
@@ -78,6 +80,56 @@ CameraAngles parseCameraAngles(
     } catch (const Json::exception& error) {
         throw std::runtime_error(
             "Invalid camera JSON in " + std::string(sourceName) +
+            ": " + error.what());
+    }
+}
+
+constexpr std::string_view lightingMoodId(LightingMood mood)
+{
+    switch (mood) {
+    case LightingMood::Daylight: return "daylight";
+    case LightingMood::GoldenHour: return "golden-hour";
+    case LightingMood::Overcast: return "overcast";
+    case LightingMood::Moonlight: return "moonlight";
+    }
+    return {};
+}
+
+void validateLighting(const ScreenLighting& lighting, std::string_view sourceName)
+{
+    if (!lighting.valid()) {
+        throw std::runtime_error(
+            "Screen lighting requires a valid mood, azimuth in [-180, 180] and "
+            "tilt in [-90, 90]: " + std::string(sourceName));
+    }
+}
+
+ScreenLighting parseLighting(std::string_view payload, std::string_view sourceName)
+{
+    try {
+        const Json object = Json::parse(payload);
+        const auto moodId = object.at("mood").get<std::string>();
+        const auto mood = std::ranges::find(lightingMoods, moodId, lightingMoodId);
+        if (mood == lightingMoods.end()) {
+            throw std::runtime_error("Unknown lighting mood '" + moodId + "': " +
+                std::string(sourceName));
+        }
+        if (!object.at("azimuth").is_number() || !object.at("tilt").is_number()) {
+            throw std::runtime_error("Screen lighting angles must be numbers: " +
+                std::string(sourceName));
+        }
+        ScreenLighting lighting {
+            .sunAzimuthDegrees = object.at("azimuth").get<float>(),
+            .sunTiltDegrees = object.at("tilt").get<float>(),
+            .mood = *mood,
+        };
+        if (const auto custom = object.find("customMood"); custom != object.end()) {
+            lighting.customMood = custom->get<NamedLightingMood>();
+        }
+        validateLighting(lighting, sourceName);
+        return lighting;
+    } catch (const Json::exception& error) {
+        throw std::runtime_error("Invalid lighting JSON in " + std::string(sourceName) +
             ": " + error.what());
     }
 }
@@ -1718,6 +1770,7 @@ Level::Definition parseWithPlainMirrors(
 {
     return line.starts_with(waterPrefix) ||
         line.starts_with(cameraPrefix) ||
+        line.starts_with(lightingPrefix) ||
         line.starts_with(characterPrefix) ||
         line.starts_with(decorationPrefix) ||
         line.starts_with(selectorPrefix) ||
@@ -1784,7 +1837,7 @@ void readGroundRecord(
     }
 }
 
-// Tile rotations, ground, camera and character: how the screen looks and who
+// Tile rotations, ground, camera, lighting and character: how the screen looks and who
 // plays it. Returns whether the line was one of them.
 bool readPresentationRecord(const RecordLine& line, Level::Definition& definition)
 {
@@ -1803,6 +1856,14 @@ bool readPresentationRecord(const RecordLine& line, Level::Definition& definitio
                 "Level contains more than one '@camera' directive: " + line.source);
         }
         definition.cameraAngles = parseCameraAngles(*body, line.sourceName);
+        return true;
+    }
+    if (const auto body = line.body(lightingPrefix, "Lighting")) {
+        if (definition.lighting) {
+            throw std::runtime_error(
+                "Level contains more than one '@lighting' directive: " + line.source);
+        }
+        definition.lighting = parseLighting(*body, line.sourceName);
         return true;
     }
     if (const auto body = line.body(characterPrefix, "Character")) {
@@ -2150,7 +2211,7 @@ std::vector<std::string> Level::serializeDefinition(
     validateGroundSplats(definition, "serialized level");
     validateTileRotations(definition, "serialized level");
     if (definition.layers.size() == 1 && !definition.character &&
-        !definition.waterLayer && !definition.cameraAngles &&
+        !definition.waterLayer && !definition.cameraAngles && !definition.lighting &&
         definition.decorations.empty() &&
         definition.selectors.empty() && definition.lecterns.empty() && definition.gates.empty() &&
         definition.rotators.empty() && definition.lockPlates.empty() &&
@@ -2205,6 +2266,17 @@ std::vector<std::string> Level::serializeDefinition(
             { "yaw", definition.cameraAngles->yawDegrees },
         };
         lines.push_back(std::string(cameraPrefix) + object.dump());
+    }
+    if (definition.lighting) {
+        validateLighting(*definition.lighting, "serialized level");
+        Json object {
+            { "azimuth", definition.lighting->sunAzimuthDegrees },
+            { "tilt", definition.lighting->sunTiltDegrees },
+            { "mood", lightingMoodId(definition.lighting->mood) },
+        };
+        if (definition.lighting->customMood)
+            object["customMood"] = *definition.lighting->customMood;
+        lines.push_back(std::string(lightingPrefix) + object.dump());
     }
     if (definition.character) {
         lines.push_back(
@@ -2313,18 +2385,7 @@ std::vector<std::string> Level::serializeDefinition(
     for (const Decoration& decoration : definition.decorations) {
         lines.push_back(serializeDecoration(decoration));
     }
-    if (definition.character || definition.waterLayer ||
-        definition.cameraAngles ||
-        !definition.decorations.empty() || !definition.selectors.empty() ||
-        !definition.lecterns.empty() ||
-        !definition.gates.empty() || !definition.rotators.empty() ||
-        !definition.lockPlates.empty() ||
-        !definition.elevators.empty() || !definition.minecarts.empty() ||
-        !definition.objectLinks.empty() || !definition.portals.empty() ||
-        !definition.linkColors.empty() || !definition.linkGroupNames.empty() ||
-        !definition.plates.empty() ||
-        !definition.groundSplats.empty() || !definition.groundPaint.empty() ||
-        !definition.tileRotations.empty()) {
+    if (!lines.empty()) {
         lines.emplace_back();
     }
     for (size_t layer = 0; layer < definition.layers.size(); ++layer) {
@@ -2357,6 +2418,9 @@ Level Level::loadFromDefinition(
     if (definition.cameraAngles) {
         validateCameraAngles(*definition.cameraAngles, sourceName);
     }
+    if (definition.lighting) {
+        validateLighting(*definition.lighting, sourceName);
+    }
     Level level = loadFromLayers(
         definition.layers,
         sourceName,
@@ -2374,6 +2438,7 @@ Level Level::loadFromDefinition(
         definition.lockPlates,
         definition.lecterns);
     level.cameraAngles_ = definition.cameraAngles;
+    level.lighting_ = definition.lighting;
     validateGroundSplats(definition, sourceName);
     validateTileRotations(definition, sourceName);
     level.groundSplats_ = definition.groundSplats;

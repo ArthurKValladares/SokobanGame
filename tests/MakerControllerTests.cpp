@@ -256,6 +256,110 @@ void testPointerPaintsThePickedCell(const FontAtlas& font)
     CHECK(tileAt(maker.session(), { 7, 5, target.z }) == TileType::Air);
 }
 
+void testScreenLightingFromProperties(const FontAtlas& font)
+{
+    TEST("screenLightingFromProperties");
+    Fixture fixture(font);
+    fixture.settings.lighting.sunAzimuthDegrees = 24.0f;
+    fixture.settings.lighting.sunTiltDegrees = 88.0f;
+    auto& session = fixture.maker.session();
+    const auto& editor = session.editor();
+    fixture.clickUi({ 173.0f, 654.0f }); // Properties
+    fixture.clickUi({ 75.0f, 242.0f }); // Explicit daylight
+    CHECK(
+        editor.lighting() ==
+        (ScreenLighting { 24.0f, 88.0f, LightingMood::Daylight }));
+    CHECK(session.undo());
+    CHECK(!editor.lighting());
+    fixture.clickUi({ 187.0f, 242.0f }); // Golden hour
+    ScreenLighting expected { 24.0f, 88.0f, LightingMood::GoldenHour };
+    CHECK(editor.lighting() == expected);
+    CHECK(session.hasUnsavedChanges());
+    InputRouter::Frame nextMood;
+    nextMood.maker = { .next = true, .activate = true };
+    fixture.frame(nextMood);
+    expected.mood = LightingMood::Overcast;
+    CHECK(editor.lighting() == expected);
+    fixture.clickUi({ 187.0f, 335.0f }); // Azimuth +
+    expected.sunAzimuthDegrees += 15.0f;
+    CHECK(editor.lighting() == expected);
+    fixture.clickUi({ 187.0f, 394.0f }); // Tilt +
+    expected.sunTiltDegrees = config::maximumSunTiltDegrees;
+    CHECK(editor.lighting() == expected);
+    const auto revision = session.editRevision();
+    fixture.clickUi({ 187.0f, 394.0f });
+    CHECK(session.editRevision() == revision);
+    fixture.clickUi({ 100.0f, 429.0f }); // Use default lighting
+    CHECK(!editor.lighting());
+    CHECK(session.undo());
+    CHECK(editor.lighting() == expected);
+}
+
+void testNamedMoodEditor(const FontAtlas& font)
+{
+    TEST("namedMoodEditor");
+    Fixture fixture(font);
+    auto& maker = fixture.maker;
+    auto& session = maker.session();
+    const auto& editor = session.editor();
+    fixture.clickUi({ 173.0f, 654.0f }); // Properties
+    const auto open = [&] {
+        fixture.clickUi({ 100.0f, 464.0f }); // Edit mood
+        CHECK(maker.dialogOpen());
+    };
+    const auto name = [&](std::string_view text) {
+        fixture.clickUi({ 96.0f, 182.0f });
+        auto* edit = maker.activeTextEdit();
+        CHECK(edit != nullptr);
+        if (edit) edit->setText(text);
+    };
+    constexpr Vec2 save { 196.0f, 616.0f };
+    const auto revision = session.editRevision();
+    open();
+    fixture.clickUi({ 196.0f, 264.0f }); // Moonlight preset
+    FrameArena arena("custom mood preview", 32U * 1024U * 1024U);
+    {
+        const auto preview = maker.buildEditFrame({}, arena, {});
+        CHECK(
+            preview.lighting.sun.color ==
+            paletteFor(LightingMood::Moonlight).sunColor);
+    }
+    CHECK(!editor.lighting() && session.editRevision() == revision);
+    CHECK(maker.handleBack());
+    fixture.frame({});
+    CHECK(!maker.dialogOpen() && maker.moodLibrary().entries().empty());
+
+    open();
+    fixture.clickUi({ 196.0f, 230.0f }); // Golden hour preset
+    fixture.clickUi({ 196.0f, 352.0f }); // Sky tint
+    fixture.clickUi({ 249.0f, 402.0f }); // Increase red beyond 1.0
+    name("Daylight");
+    fixture.clickUi(save);
+    CHECK(maker.dialogOpen() && !editor.lighting());
+    name("Amber");
+    fixture.clickUi(save);
+    CHECK(!maker.dialogOpen());
+    CHECK(maker.moodLibrary().entries().size() == 1);
+    if (!editor.lighting() || !editor.lighting()->customMood) {
+        CHECK(false);
+        return;
+    }
+    const auto amber = *editor.lighting();
+    CHECK(amber.customMood->name == "Amber");
+    CHECK(
+        amber.palette().ambientColor ==
+        paletteFor(LightingMood::GoldenHour).ambientColor);
+    CHECK(
+        amber.palette().skyTint.x >
+        paletteFor(LightingMood::GoldenHour).skyTint.x);
+    CHECK(session.editRevision() == revision + 1);
+    fixture.clickUi({ 100.0f, 429.0f }); // Default lighting
+    CHECK(!editor.lighting());
+    fixture.clickUi({ 100.0f, 522.0f }); // Saved Amber
+    CHECK(
+        editor.lighting() && editor.lighting()->customMood == amber.customMood);
+}
+
 void testEditsReachTheRecoveryJournal(const FontAtlas& font)
 {
     TEST("editsReachTheRecoveryJournal");
@@ -889,6 +993,8 @@ int main()
         std::filesystem::path(SOKOBAN_TEST_ASSET_DIR));
     testOpeningCreatesAnEditableSession(font);
     testPointerPaintsThePickedCell(font);
+    testScreenLightingFromProperties(font);
+    testNamedMoodEditor(font);
     testEditsReachTheRecoveryJournal(font);
     testEditSoundsCommitOncePerStroke(font);
     testSaveLoadAndFailureSounds(font);

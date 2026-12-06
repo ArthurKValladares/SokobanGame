@@ -1,9 +1,11 @@
 #pragma once
 
+#include "engine/ScreenLighting.hpp"
 #include "engine/TileTypes.hpp"
 #include "engine/render/RenderTypes.hpp"
 
 #include <array>
+#include <optional>
 
 namespace sokoban {
 
@@ -94,7 +96,9 @@ public:
     void setTileScale(TileType type, float scale);
     [[nodiscard]] float tileScale(TileType type) const;
     [[nodiscard]] Vec3 sunDirection() const;
-    [[nodiscard]] RenderFrameData::Lighting renderLighting() const;
+    [[nodiscard]] LightingPalette lightingPalette() const;
+    [[nodiscard]] RenderFrameData::Lighting renderLighting(
+        const std::optional<ScreenLighting>& screen = std::nullopt) const;
     [[nodiscard]] RenderFrameData::GridOverlay renderGridOverlay() const;
     [[nodiscard]] RenderFrameData::OutputTransform renderOutputTransform() const;
 

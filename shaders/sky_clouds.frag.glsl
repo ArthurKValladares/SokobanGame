@@ -14,6 +14,8 @@ layout(push_constant) uniform PushConstants
     mat4 worldFromClip;
     layout(offset = 64) vec4 viewport;
     layout(offset = 80) vec4 animation;
+    layout(offset = 96) vec4 sunDirection;
+    layout(offset = 112) vec4 skyTint;
 } pc;
 
 vec3 nightStars(vec3 ray)
@@ -88,7 +90,7 @@ vec3 compositeCloudBank(vec3 below, vec3 camera, vec3 ray, int bank,
     float alpha = cover * visibility;
 
     vec3 normal = normalize(vec3(-(relief * 0.8 + textureSlope * 1.35), 1.0));
-    vec3 sun = normalize(vec3(-0.55, -0.45, 0.70));
+    vec3 sun = normalize(pc.sunDirection.xyz);
     float light = clamp(dot(normal, sun), 0.0, 1.0);
     vec3 color = mix(shade, lit, 0.24 + light * 0.76);
     // Thin wisps blend into lavender air; the distant sea loses contrast.
@@ -115,7 +117,7 @@ vec3 lowerAtmosphere(vec3 sky, vec3 camera, vec3 ray)
     // Overlapping weights avoid visible bands between the atmosphere strata.
     vec3 weights = vec3((1.0 - depth) * (1.0 - depth),
         2.0 * depth * (1.0 - depth), depth * depth);
-    vec2 sunDirection = normalize(vec2(-0.55, -0.45));
+    vec2 sunDirection = pc.sunDirection.xy / max(length(pc.sunDirection.xy), 0.0001);
     vec3 air = vec3(0.0);
     for (int layer = 0; layer < 3; ++layer) {
         float layerDepth = float(layer) * 0.5;
@@ -162,5 +164,5 @@ void main()
     sky = compositeCloudBank(sky, camera, ray, 2, 0.05,
         vec3(0.34, 0.32, 0.55), vec3(0.95, 0.71, 0.58), islandShadow);
     // Scene alpha is the ambient-occlusion mask, never background opacity.
-    outColor = vec4(sky, 0.0);
+    outColor = vec4(sky * pc.skyTint.rgb, 0.0);
 }

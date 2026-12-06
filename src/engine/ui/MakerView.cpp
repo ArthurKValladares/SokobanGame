@@ -1414,6 +1414,107 @@ MakerViewAction drawLinkInspector(
     return result;
 }
 
+void appendScreenLightingControls(
+    UiPropertyInspector& inspector,
+    const MakerPropertyPanel& properties,
+    std::vector<std::pair<UiControlId, MakerViewAction>>& actions)
+{
+    // Tile property controls occupy IDs below 200 in the same focus scope.
+    UiControlId nextId = 200;
+    using Tone = uiControls::ButtonTone;
+    const auto control = [&](std::string_view label,
+                             std::optional<ScreenLighting> value,
+                             bool enabled,
+                             Tone tone = Tone::Normal) {
+        const auto id = nextId++;
+        actions.emplace_back(
+            id,
+            MakerViewAction { .command = MakerCommand::SetLighting,
+                              .lighting = value });
+        return UiPropertyInspector::Action { id, label, tone, enabled };
+    };
+
+    inspector.heading("Screen lighting");
+    if (properties.lighting.customMood)
+        inspector.note("Mood (" + properties.lighting.customMood->name + ")");
+    else
+        inspector.note(
+            properties.hasScreenLighting ? "Mood" : "Mood (default)");
+    std::array<UiPropertyInspector::Action, lightingMoods.size()> moods;
+    for (std::size_t i = 0; i < moods.size(); ++i) {
+        auto lighting = properties.lighting;
+        lighting.mood = lightingMoods[i];
+        lighting.customMood.reset();
+        moods[i] = control(
+            lightingMoodName(lighting.mood),
+            lighting,
+            true,
+            properties.hasScreenLighting && !properties.lighting.customMood &&
+                    properties.lighting.mood == lighting.mood
+                ? Tone::Accent
+                : Tone::Normal);
+    }
+    inspector.actionRow(moods);
+
+    const auto angleRow = [&](const char* name,
+                              float ScreenLighting::* member,
+                              float minimum,
+                              float maximum,
+                              float step) {
+        const float current = properties.lighting.*member;
+        char heading[64];
+        std::snprintf(
+            heading,
+            sizeof(heading),
+            "%s %.1f\xc2\xb0",
+            name,
+            static_cast<double>(current));
+        inspector.note(heading);
+        auto lower = properties.lighting;
+        auto higher = properties.lighting;
+        lower.*member = std::max(minimum, current - step);
+        higher.*member = std::min(maximum, current + step);
+        const auto amount = std::to_string(static_cast<int>(step)) + "\xc2\xb0";
+        const auto minus = "-" + amount;
+        const auto plus = "+" + amount;
+        inspector.actionRow(std::array {
+            control(minus, lower, current > minimum),
+            control(plus, higher, current < maximum),
+        });
+    };
+    angleRow(
+        "Sun azimuth",
+        &ScreenLighting::sunAzimuthDegrees,
+        config::minimumSunAzimuthDegrees,
+        config::maximumSunAzimuthDegrees,
+        15.0f);
+    angleRow(
+        "Sun tilt",
+        &ScreenLighting::sunTiltDegrees,
+        config::minimumSunTiltDegrees,
+        config::maximumSunTiltDegrees,
+        5.0f);
+    inspector.action(control(
+        "Use default lighting", std::nullopt, properties.hasScreenLighting));
+    const auto editId = commandId(MakerCommand::EditLightingMood);
+    actions.emplace_back(
+        editId, MakerViewAction { .command = MakerCommand::EditLightingMood });
+    inspector.action({ editId, "Edit mood..." });
+    if (!properties.savedMoods.empty()) {
+        inspector.heading("Saved moods");
+        for (const auto& mood : properties.savedMoods) {
+            auto lighting = properties.lighting;
+            lighting.customMood = mood;
+            inspector.action(control(
+                mood.name,
+                lighting,
+                true,
+                properties.lighting.customMood == mood ? Tone::Accent
+                                                       : Tone::Normal));
+        }
+    }
+}
+
 MakerViewAction drawMakerDetailsPanel(
     UiContext& ui,
     const MakerLayout& layout,
@@ -1579,6 +1680,7 @@ MakerViewAction drawMakerDetailsPanel(
                 inspector.note("This tile has no adjustable properties.");
             }
         }
+        appendScreenLightingControls(inspector, properties, actions);
     }
 
     std::vector<UiControlRegion> regions;

@@ -149,6 +149,7 @@ OverworldView calculateOverworldView(
     const uint32_t screenHeight = map.layout().screenHeight;
     OverworldView view {
         .sourceScreen = activeScreen,
+        .lighting = active->definition.lighting,
         .cameraExtent = {
             .originX = active->origin.x,
             .originY = active->origin.y,

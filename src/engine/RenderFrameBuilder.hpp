@@ -70,6 +70,8 @@ public:
         bool ambientLife = false;
         const AnimationCatalog* animations = nullptr;
         float conveyorBeltScrollOffset = 0.0f;
+        // A composed overworld takes its lighting from the active component.
+        std::optional<ScreenLighting> overworldLighting;
         std::optional<float> cameraPitchDegrees;
         std::optional<float> cameraYawDegrees;
         // Optional authored viewport. Composed overworlds provide the current
@@ -163,6 +165,8 @@ public:
         // The Maker resolves decoration surfaces across neighboring screens.
         // An empty override also suppresses placement while using its eraser.
         std::optional<std::span<const Level::Decoration>> decorationPreviews;
+        // A palette being adjusted before the user applies it to the screen.
+        std::optional<ScreenLighting> lightingPreview;
     };
 
     [[nodiscard]] static RenderFrameData buildGameplay(const GameplayInput& input);

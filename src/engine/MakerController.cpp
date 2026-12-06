@@ -616,6 +616,7 @@ MakerController::MakerController(
     , presentationSettings_(presentationSettings)
     , draftStore_(saveDirectory / "maker-drafts")
     , recoveryStore_(saveDirectory / "maker-recovery")
+    , moodLibrary_(saveDirectory / "lighting-moods.json")
 {
 }
 
@@ -640,6 +641,7 @@ void MakerController::close()
     (void)view_.closeVariationMenu();
     clearBoardCursor();
     host_.blurTextInput();
+    moodDialog_.reset();
     session_->endStroke();
     updateAutosave(*session_, true);
     session_->cancelMove();
@@ -661,9 +663,10 @@ void MakerController::shutdown()
 
 bool MakerController::dialogOpen() const
 {
-    return draftDialog_.has_value() || colorDialog_.has_value() || helpOpen_ ||
-        cameraDialog_.has_value() || overworldMapOpen_ ||
-        view_.toolbarOverflowOpen() || view_.variationMenuOpen();
+    return draftDialog_.has_value() || colorDialog_.has_value() ||
+        moodDialog_.has_value() || helpOpen_ || cameraDialog_.has_value() ||
+        overworldMapOpen_ || view_.toolbarOverflowOpen() ||
+        view_.variationMenuOpen();
 }
 
 void MakerController::updateAutosave()
@@ -700,6 +703,9 @@ bool MakerController::handleBack()
         panPosition_.reset();
     } else if (colorDialog_ && own) {
         colorDialog_->cancelRequested = true;
+        return true;
+    } else if (moodDialog_ && own) {
+        moodDialog_->requestCancel();
         return true;
     } else if (draftDialog_ && own) {
         draftDialog_->inputAction = {
@@ -752,6 +758,7 @@ void MakerController::prepareForQuitConfirmation()
     detachedCamera_.releaseMouse(host_.window());
     (void)view_.closeVariationMenu();
     if (draftDialog_) draftDialog_->inputAction = {};
+    if (moodDialog_) moodDialog_->clearCancelRequest();
     if (colorDialog_) {
         colorDialog_->tabNavigation = {};
         colorDialog_->cancelRequested = false;
@@ -763,12 +770,14 @@ bool MakerController::textFocused() const
 {
     if (helpOpen_ || cameraDialog_) return false;
     if (colorDialog_) return colorPicker_.textFocused();
+    if (moodDialog_) return moodDialog_->nameFocused();
     return draftDialog_ ? view_.draftNameFocused() : view_.tileSearchFocused();
 }
 
 void MakerController::blurTextFields()
 {
     colorPicker_.blurText();
+    if (moodDialog_) moodDialog_->blurName();
     view_.blurTileSearch();
     view_.blurDraftName();
 }
@@ -776,18 +785,22 @@ void MakerController::blurTextFields()
 UiTextEdit* MakerController::activeTextEdit()
 {
     if (colorDialog_) return colorPicker_.activeTextEdit();
+    if (moodDialog_) return moodDialog_->activeEdit();
     return draftDialog_ ? view_.activeDraftNameEdit() : view_.activeTextEdit();
 }
 
 UiRect MakerController::textCaret() const
 {
     if (colorDialog_) return colorPicker_.textCaret();
+    if (moodDialog_) return moodDialog_->caret();
     return draftDialog_ ? view_.draftNameCaret() : view_.textCaret();
 }
 
 bool MakerController::handleTextPress(Vec2 position, bool extendSelection)
 {
     if (view_.variationMenuOpen()) return false;
+    if (moodDialog_)
+        return moodDialog_->handleTextPress(ui_, position, extendSelection);
     if (colorDialog_)
         return colorPicker_.handleTextPress(ui_, position, extendSelection);
     return draftDialog_
@@ -798,7 +811,7 @@ bool MakerController::handleTextPress(Vec2 position, bool extendSelection)
 bool MakerController::searchShortcutAvailable() const
 {
     return (!draftDialog_ || isMakerDraftPicker(draftDialog_->mode)) &&
-        !colorDialog_ && !view_.variationMenuOpen();
+        !colorDialog_ && !moodDialog_ && !view_.variationMenuOpen();
 }
 
 UiTextEdit* MakerController::searchTextEdit()
@@ -835,6 +848,16 @@ std::optional<bool> MakerController::handleTextResult(
     SdlTextInputResult result)
 {
     const bool consumed = result != SdlTextInputResult::Ignored;
+    if (moodDialog_ &&
+        (result == SdlTextInputResult::Submit ||
+         result == SdlTextInputResult::Blur)) {
+        moodDialog_->blurName();
+        if (result == SdlTextInputResult::Blur &&
+            event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_ESCAPE)
+            moodDialog_->requestCancel();
+        host_.refreshTextInput();
+        return true;
+    }
     if (colorDialog_) {
         const bool keyDown = event.type == SDL_EVENT_KEY_DOWN &&
             !event.key.repeat &&
@@ -1095,6 +1118,9 @@ RenderFrameData MakerController::buildEditFrame(
             .pickOverworldPortals = maker.overworld(),
             .pickOverworldSelectors = maker.overworld(),
             .decorationPreviews = decorationPreviews,
+            .lightingPreview = moodDialog_
+                ? std::optional { moodDialog_->preview() }
+                : std::nullopt,
         },
         arena);
     if (cameraDialog_) {
@@ -2706,8 +2732,8 @@ bool MakerController::beginWorkspaceFrame(WorkspaceFrame& frame)
         panPosition_.reset();
         return false;
     }
-    frame.modalOpen = draftDialog_ || colorDialog_ || helpOpen_ ||
-        cameraDialog_ || overworldMapOpen_;
+    frame.modalOpen = draftDialog_ || colorDialog_ || moodDialog_ ||
+        helpOpen_ || cameraDialog_ || overworldMapOpen_;
     frame.toolbarOverflowOpen = view_.toolbarOverflowOpen();
     frame.variationMenuOpen = view_.variationMenuOpen();
     frame.boardAvailable = !frame.modalOpen && !frame.toolbarOverflowOpen &&
@@ -3238,6 +3264,7 @@ std::string_view MakerController::placementHint(
 
 void MakerController::buildPropertyPanel(WorkspaceFrame& frame)
 {
+    if (!frame.inspecting) return;
     if (frame.properties) {
         std::size_t directionCount = 0;
         for (std::size_t direction = 0;
@@ -3272,6 +3299,13 @@ void MakerController::buildPropertyPanel(WorkspaceFrame& frame)
             .elevatorStops = frame.elevatorStops,
         };
     }
+    const auto lighting = session_->editor().lighting();
+    frame.propertyPanel.hasScreenLighting = lighting.has_value();
+    frame.propertyPanel.savedMoods = moodLibrary_.entries();
+    frame.propertyPanel.lighting = lighting.value_or(ScreenLighting {
+        .sunAzimuthDegrees = presentationSettings_.lighting.sunAzimuthDegrees,
+        .sunTiltDegrees = presentationSettings_.lighting.sunTiltDegrees,
+    });
 }
 
 void MakerController::resolveFrameRegion(WorkspaceFrame& frame)
@@ -3356,7 +3390,7 @@ void MakerController::drawWorkspaceView(WorkspaceFrame& frame)
         .propertyPanel = frame.propertyPanel,
         .topDown = viewportCamera_.topDown(),
         .canFrameSelection = frame.frameRegion.has_value(),
-        .showViewportControls = !cameraDialog_ &&
+        .showViewportControls = !cameraDialog_ && !moodDialog_ &&
             !(draftDialog_ && showsMakerResizePreview(draftDialog_->mode)),
         .problems = frame.showingProblems ? std::span<const MakerSession::Problem>(problems_) :
             std::span<const MakerSession::Problem> {},
@@ -3399,6 +3433,52 @@ bool MakerController::drawModal(WorkspaceFrame& frame)
     }
     if (colorDialog_) {
         drawColorDialog(frame.viewport, frame.scale, frame.viewInput);
+        return true;
+    }
+    if (moodDialog_) {
+        const bool focused = moodDialog_->nameFocused();
+        const auto action = moodDialog_->draw(
+            ui_,
+            frame.layout.palette,
+            frame.viewport,
+            frame.scale,
+            frame.viewInput.navigation,
+            frame.viewInput.extendTextSelection,
+            moodLibrary_.entries());
+        if (action == MakerMoodDialog::Action::None) {
+            if (focused != moodDialog_->nameFocused()) host_.refreshTextInput();
+            return true;
+        }
+        if (action == MakerMoodDialog::Action::Save) {
+            auto named = moodDialog_->namedMood();
+            if (!NamedLightingMood::validName(named.name)) {
+                const bool reserved = std::ranges::any_of(
+                    lightingMoods, [&](LightingMood preset) {
+                        return sameLightingMoodName(
+                            named.name, lightingMoodName(preset));
+                    });
+                moodDialog_->setError(
+                    reserved ? "Preset names are reserved. Choose another name."
+                             : "Avoid control characters and spaces at the "
+                               "ends of the name.");
+                queueSound(UiSound::Error);
+                return true;
+            }
+            if (!moodLibrary_.save(named)) {
+                moodDialog_->setError(moodLibrary_.status());
+                queueSound(UiSound::Error);
+                return true;
+            }
+            auto lighting = moodDialog_->preview();
+            lighting.customMood = std::move(named);
+            (void)maker.setLighting(std::move(lighting));
+        }
+        host_.blurTextInput();
+        ui_.cancelPointerInteraction();
+        moodDialog_.reset();
+        queueSound(
+            action == MakerMoodDialog::Action::Save ? UiSound::Confirm
+                                                    : UiSound::Back);
         return true;
     }
     if (cameraDialog_) {
@@ -3849,6 +3929,22 @@ bool MakerController::applyCommand(WorkspaceFrame& frame)
             (void)maker.setInspectedMinecartDirection(
                 *frame.action.minecartDirection);
         break;
+    case MakerCommand::SetLighting:
+        (void)maker.setLighting(frame.action.lighting);
+        break;
+    case MakerCommand::EditLightingMood: {
+        maker.endStroke();
+        maker.cancelMove();
+        host_.blurTextInput();
+        ui_.cancelPointerInteraction();
+        hover_.reset();
+        const auto& panel = frame.propertyPanel;
+        moodDialog_.emplace(
+            panel.lighting,
+            panel.hasScreenLighting ? panel.lighting.palette()
+                                    : presentationSettings_.lightingPalette());
+        return true;
+    }
     case MakerCommand::ToggleElevatorStop:
         if (frame.inspecting)
             (void)maker.toggleInspectedElevatorStop();

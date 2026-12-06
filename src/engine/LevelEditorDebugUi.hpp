@@ -19,6 +19,7 @@
 namespace sokoban {
 
 class AssetManifest;
+class MoodLibrary;
 
 // ImGui adapter for LevelEditor. This class owns presentation-only state and
 // delegates every editor operation to the headless model.
@@ -63,13 +64,20 @@ public:
         OverworldMapEditor& overworldEditor,
         SplatPainter& painter,
         const InputBindings& bindings,
-        const Callbacks& callbacks);
+        const Callbacks& callbacks,
+        ScreenLighting defaultLighting = {},
+        MoodLibrary* moodLibrary = nullptr,
+        const LightingPalette& defaultPalette = {});
+    [[nodiscard]] std::optional<ScreenLighting> lightingPreview(const LevelEditor& editor) const;
     // Refreshes the Path field after a save or load made outside this panel
     // (the Ctrl+S shortcut).
     void syncDocumentPath(const LevelEditor& editor);
     [[nodiscard]] bool showDebugView() const { return showDebugView_; }
 
 private:
+    void drawScreenLighting(LevelEditor& editor, const ScreenLighting& defaults,
+        MoodLibrary* library, const LightingPalette& defaultPalette);
+    void drawMoodEditor(LevelEditor& editor, MoodLibrary& library);
     void drawGroundPaintTab(LevelEditor& editor, SplatPainter& painter, const Callbacks& callbacks);
     void drawTilePalette(
         LevelEditor& editor,
@@ -118,6 +126,15 @@ private:
     std::string decorationFilter_;
     std::string decorationRegistrationStatus_;
     std::string groundPaintActionStatus_;
+    struct MoodDraft {
+        uint64_t documentIdentity;
+        std::optional<ScreenLighting> original;
+        ScreenLighting preview;
+        std::string name;
+        std::string status;
+        int lastDrawFrame = -1;
+    };
+    std::optional<MoodDraft> moodDraft_;
     std::optional<LevelEditor::Tool> selectedToolTab_;
     // The link group (by color) the Links section recolors.
     std::optional<Vec3> selectedLinkGroup_;

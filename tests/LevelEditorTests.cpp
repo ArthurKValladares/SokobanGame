@@ -156,6 +156,37 @@ void testPerScreenCameraEditingAndPersistence()
     CHECK(editor.cameraAngles() == secondAngles);
 }
 
+void testPerScreenLightingEditingAndPersistence()
+{
+    TEST("perScreenLightingEditingAndPersistence");
+    TemporaryProject project;
+    LevelEditor editor = makeEditor(project);
+    const auto first = project.source / "level0" / "screen0.scr";
+    const auto second = project.source / "level0" / "screen1.scr";
+    const ScreenLighting dusk { -100.0f, 75.0f, LightingMood::GoldenHour,
+        NamedLightingMood { "Embers", { .sunIntensity = 2.6f } } };
+    const ScreenLighting night { 35.0f, 45.0f, LightingMood::Moonlight };
+    editor.newDocument(4, 3, false);
+    editor.setLighting(dusk);
+    CHECK(editor.saveDocument(first));
+    CHECK(Level::loadFromFile(project.runtime / "level0" / "screen0.scr").lighting() == dusk);
+    editor.newDocument(4, 3, false);
+    CHECK(!editor.lighting());
+    editor.setLighting(night);
+    CHECK(editor.saveDocument(second));
+    CHECK(editor.openDocument(first));
+    CHECK(editor.lighting() == dusk);
+    editor.setLighting(std::nullopt);
+    CHECK(editor.dirty());
+    CHECK(editor.tryUndoEdit());
+    CHECK(editor.lighting() == dusk);
+    CHECK(editor.tryRedoEdit());
+    CHECK(editor.saveDocument(first));
+    CHECK(!Level::loadFromFile(first).lighting());
+    CHECK(editor.openDocument(second));
+    CHECK(editor.lighting() == night);
+}
+
 void testDocumentCommandsAndUndo()
 {
     TEST("documentCommandsAndUndo");
@@ -6059,6 +6090,7 @@ int main()
     testButtonPlacementsKeepLinksThroughRotationStackingAndSave();
     testLeverPlacementsKeepLinksThroughConversionRotationAndSave();
     testPerScreenCameraEditingAndPersistence();
+    testPerScreenLightingEditingAndPersistence();
     testLockPlateEditor();
     testPortalColorGroups();
     testGroundSplatEditing();

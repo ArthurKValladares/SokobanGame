@@ -509,6 +509,10 @@ struct RenderFrameData {
 
         DirectionalLight sun {};
         AmbientLight ambient {};
+        // The painted sky has its own original key light. Authored screens
+        // shade the cloud banks with the board's sun and tint the sky by mood.
+        Vec3 skySunDirection { -0.55f, -0.45f, 0.70f };
+        Vec3 skyTint { 1.0f, 1.0f, 1.0f };
         std::array<PointLight, pointLightCapacity> pointLights {};
         std::size_t pointLightCount = 0;
         Shadows shadows {};

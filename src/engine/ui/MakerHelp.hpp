@@ -116,6 +116,14 @@ inline constexpr Row layerRows[] {
 };
 
 inline constexpr Row propertyRows[] {
+    { "Screen lighting",
+      "In Properties, choose a mood and adjust the sun's azimuth and tilt. "
+      "At zero tilt the sun is directly overhead. Choose Use default lighting "
+      "to restore the game's lighting for this screen." },
+    { "Custom moods",
+      "Choose Edit mood to preview sun, ambient, atmosphere and sky "
+      "colors. Name the mood and choose Save & apply to use it on this screen. "
+      "Choose it under Saved moods to use it on another screen." },
     { "Inspect a tile",
       "Open Properties below the palette and click a placed tile to see its "
       "settings." },
@@ -291,7 +299,7 @@ inline constexpr Section sections[] {
     { "Viewport", viewportRows },
     { "Area tools", areaRows },
     { "Layers and history", layerRows },
-    { "Tile properties", propertyRows },
+    { "Screen and tile properties", propertyRows },
     { "Connections", connectionRows },
     { "Drafts and test play", draftRows },
     { "Overworld editing", overworldRows },

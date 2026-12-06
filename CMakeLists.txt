@@ -611,6 +611,7 @@ add_library(sokoban_core STATIC
     src/engine/InputBindings.cpp
     src/engine/LevelTransition.cpp
     src/engine/Level.cpp
+    src/engine/ScreenLighting.cpp
     src/engine/LevelCatalog.cpp
     src/engine/OverworldMap.cpp
     src/engine/OverworldMapEditor.cpp
@@ -620,6 +621,7 @@ add_library(sokoban_core STATIC
     src/engine/MakerAutosaveWriter.cpp
     src/engine/MakerDraftCodec.cpp
     src/engine/MakerDraftStore.cpp
+    src/engine/MoodLibrary.cpp
     src/engine/MakerRecoveryStore.cpp
     src/engine/MakerSession.cpp
     src/engine/LevelProjectStore.cpp
@@ -755,6 +757,7 @@ add_subdirectory(cmake/text)
 add_library(sokoban_ui STATIC
     src/engine/InputRouter.cpp
     src/engine/MakerController.cpp
+    src/engine/ui/MakerMoodDialog.cpp
     src/engine/ShellFlow.cpp
     src/engine/ui/FontAtlas.cpp
     src/engine/ui/TextLayout.cpp
@@ -1740,6 +1743,11 @@ if(SOKOBAN_BUILD_TESTS)
     sokoban_add_test(NAME maker_session
         LIBS sokoban_core
         SOURCES tests/MakerSessionTests.cpp
+    )
+    sokoban_add_test(NAME mood_library
+        LIBS sokoban_core
+        SOURCES tests/MoodLibraryTests.cpp
+        DEFINITIONS SOKOBAN_ENABLE_TEST_HOOKS=1
     )
     sokoban_add_test(NAME maker_draft_store
         LIBS sokoban_core
