@@ -161,7 +161,8 @@ public:
     [[nodiscard]] SaveDraftResult saveDraft(
         const MakerDraftStore& store,
         std::string_view name,
-        bool overwrite = false);
+        bool overwrite = false,
+        const MoodLibrary* library = nullptr);
     [[nodiscard]] bool loadDraft(
         const MakerDraftStore& store,
         std::string_view name);

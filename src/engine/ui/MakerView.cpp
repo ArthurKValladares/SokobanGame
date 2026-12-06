@@ -1436,7 +1436,11 @@ void appendScreenLightingControls(
 
     inspector.heading("Screen lighting");
     if (properties.lighting.customMood)
-        inspector.note("Mood (" + properties.lighting.customMood->name + ")");
+        inspector.note(
+            "Mood (" +
+            (properties.linkedMood ? properties.linkedMood->name
+                                   : properties.lighting.customMood->name) +
+            ")");
     else
         inspector.note(
             properties.hasScreenLighting ? "Mood" : "Mood (default)");
@@ -1504,13 +1508,13 @@ void appendScreenLightingControls(
         inspector.heading("Saved moods");
         for (const auto& mood : properties.savedMoods) {
             auto lighting = properties.lighting;
-            lighting.customMood = mood;
+            const bool selected = properties.linkedMood == &mood;
+            if (!selected) lighting.customMood = mood;
             inspector.action(control(
                 mood.name,
                 lighting,
                 true,
-                properties.lighting.customMood == mood ? Tone::Accent
-                                                       : Tone::Normal));
+                selected ? Tone::Accent : Tone::Normal));
         }
     }
 }

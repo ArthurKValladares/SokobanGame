@@ -10,6 +10,7 @@
 namespace sokoban {
 
 class AssetManifest;
+class MoodLibrary;
 
 // Mutable presentation tuning initialized from focused render configuration.
 // Debug UI and future settings screens edit this object; frame
@@ -98,7 +99,8 @@ public:
     [[nodiscard]] Vec3 sunDirection() const;
     [[nodiscard]] LightingPalette lightingPalette() const;
     [[nodiscard]] RenderFrameData::Lighting renderLighting(
-        const std::optional<ScreenLighting>& screen = std::nullopt) const;
+        const std::optional<ScreenLighting>& screen = std::nullopt,
+        const MoodLibrary* moodLibrary = nullptr) const;
     [[nodiscard]] RenderFrameData::GridOverlay renderGridOverlay() const;
     [[nodiscard]] RenderFrameData::OutputTransform renderOutputTransform() const;
 

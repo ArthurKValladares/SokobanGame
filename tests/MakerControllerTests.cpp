@@ -360,6 +360,86 @@ void testNamedMoodEditor(const FontAtlas& font)
         editor.lighting() && editor.lighting()->customMood == amber.customMood);
 }
 
+void testLinkedMoodTracksLibrary(const FontAtlas& font)
+{
+    TEST("linkedMoodTracksLibrary");
+    Fixture fixture(font);
+    auto& maker = fixture.maker;
+    auto& session = maker.session();
+    const auto& editor = session.editor();
+    const auto overcast = paletteFor(LightingMood::Overcast);
+    const auto moonlight = paletteFor(LightingMood::Moonlight);
+    CHECK(maker.moodLibrary().save({ "Preview", overcast }));
+    if (maker.moodLibrary().entries().empty()) return;
+    const ScreenLighting authored {
+        .sunAzimuthDegrees = 17.0f,
+        .sunTiltDegrees = -37.0f,
+        .customMood =
+            NamedLightingMood { "preview", paletteFor(LightingMood::Daylight) },
+    };
+    auto otherScreen = authored;
+    otherScreen.sunAzimuthDegrees = -80.0f;
+    otherScreen.sunTiltDegrees = 12.0f;
+    MakerDraftStore drafts(fixture.directory.root / "maker-drafts");
+    MakerSession otherSession;
+    CHECK(otherSession.setLighting(otherScreen));
+    CHECK(
+        otherSession.saveDraft(drafts, "Other screen") ==
+        MakerSession::SaveDraftResult::Saved);
+    CHECK(session.setLighting(authored));
+    const auto revision = session.editRevision();
+    const auto direction =
+        fixture.settings.renderLighting(authored).sun.direction;
+    FrameArena arena("linked mood preview", 64U * 1024U * 1024U);
+    const auto sun = [&] {
+        arena.reset();
+        return maker.buildEditFrame({}, arena, {}).lighting.sun;
+    };
+    fixture.clickUi({ 173.0f, 654.0f }); // Properties
+    fixture.clickUi(
+        { 100.0f, 522.0f }); // Already linked under different capitalization
+    CHECK(session.editRevision() == revision);
+    CHECK(editor.lighting() == authored);
+    CHECK(sun().color == overcast.sunColor);
+    constexpr Vec2 openMood { 100.0f, 464.0f };
+    fixture.clickUi(openMood);
+    CHECK(maker.dialogOpen());
+    CHECK(sun().color == overcast.sunColor);
+    fixture.clickUi({ 96.0f, 182.0f }); // Name follows the library's spelling
+    CHECK(
+        maker.activeTextEdit() && maker.activeTextEdit()->text() == "Preview");
+    constexpr Vec2 moonlightButton { 196.0f, 264.0f };
+    fixture.clickUi(moonlightButton);
+    CHECK(sun().color == moonlight.sunColor);
+    CHECK(sun().direction == direction);
+    CHECK(maker.moodLibrary().entries().front().palette == overcast);
+    CHECK(maker.handleBack());
+    fixture.frame({});
+    CHECK(sun().color == overcast.sunColor);
+    CHECK(editor.lighting() == authored && session.editRevision() == revision);
+
+    fixture.clickUi(openMood);
+    fixture.clickUi(moonlightButton);
+    fixture.clickUi({ 196.0f, 616.0f }); // Update & apply
+    CHECK(!maker.dialogOpen());
+    CHECK(maker.moodLibrary().entries().front().palette == moonlight);
+    CHECK(editor.lighting() == authored && session.editRevision() == revision);
+    fixture.clickUi({ 100.0f, 429.0f }); // Remove the link from the screen
+    CHECK(!editor.lighting());
+    CHECK(session.undo());
+    CHECK(editor.lighting() == authored);
+    fixture.clickUi(openMood);
+    CHECK(sun().color == moonlight.sunColor);
+    CHECK(sun().direction == direction);
+    CHECK(maker.handleBack());
+    fixture.frame({});
+    CHECK(session.loadDraft(drafts, "Other screen"));
+    CHECK(sun().color == moonlight.sunColor);
+    CHECK(
+        sun().direction ==
+        fixture.settings.renderLighting(otherScreen).sun.direction);
+}
+
 void testEditsReachTheRecoveryJournal(const FontAtlas& font)
 {
     TEST("editsReachTheRecoveryJournal");
@@ -995,6 +1075,7 @@ int main()
     testPointerPaintsThePickedCell(font);
     testScreenLightingFromProperties(font);
     testNamedMoodEditor(font);
+    testLinkedMoodTracksLibrary(font);
     testEditsReachTheRecoveryJournal(font);
     testEditSoundsCommitOncePerStroke(font);
     testSaveLoadAndFailureSounds(font);

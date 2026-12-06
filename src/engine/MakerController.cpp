@@ -1121,6 +1121,7 @@ RenderFrameData MakerController::buildEditFrame(
             .lightingPreview = moodDialog_
                 ? std::optional { moodDialog_->preview() }
                 : std::nullopt,
+            .moodLibrary = &moodLibrary_,
         },
         arena);
     if (cameraDialog_) {
@@ -1926,7 +1927,7 @@ void MakerController::applyDraftDialogAction(
         dialog.mode == MakerDraftDialogMode::Overwrite) {
         const bool overwrite = dialog.mode == MakerDraftDialogMode::Overwrite ||
             name == maker.draftName();
-        switch (maker.saveDraft(draftStore_, name, overwrite)) {
+        switch (maker.saveDraft(draftStore_, name, overwrite, &moodLibrary_)) {
         case MakerSession::SaveDraftResult::Saved:
             if (!maker.overworld()) refreshSavedLevels();
             updateAutosave(maker, true);
@@ -3302,6 +3303,9 @@ void MakerController::buildPropertyPanel(WorkspaceFrame& frame)
     const auto lighting = session_->editor().lighting();
     frame.propertyPanel.hasScreenLighting = lighting.has_value();
     frame.propertyPanel.savedMoods = moodLibrary_.entries();
+    if (lighting && lighting->customMood)
+        frame.propertyPanel.linkedMood =
+            moodLibrary_.find(lighting->customMood->name);
     frame.propertyPanel.lighting = lighting.value_or(ScreenLighting {
         .sunAzimuthDegrees = presentationSettings_.lighting.sunAzimuthDegrees,
         .sunTiltDegrees = presentationSettings_.lighting.sunTiltDegrees,
@@ -3469,9 +3473,13 @@ bool MakerController::drawModal(WorkspaceFrame& frame)
                 queueSound(UiSound::Error);
                 return true;
             }
-            auto lighting = moodDialog_->preview();
-            lighting.customMood = std::move(named);
-            (void)maker.setLighting(std::move(lighting));
+            const auto& current = maker.editor().lighting();
+            if (!current || !current->customMood ||
+                !sameLightingMoodName(current->customMood->name, named.name)) {
+                auto lighting = moodDialog_->preview();
+                lighting.customMood = std::move(named);
+                (void)maker.setLighting(std::move(lighting));
+            }
         }
         host_.blurTextInput();
         ui_.cancelPointerInteraction();
@@ -3939,10 +3947,12 @@ bool MakerController::applyCommand(WorkspaceFrame& frame)
         ui_.cancelPointerInteraction();
         hover_.reset();
         const auto& panel = frame.propertyPanel;
-        moodDialog_.emplace(
-            panel.lighting,
-            panel.hasScreenLighting ? panel.lighting.palette()
-                                    : presentationSettings_.lightingPalette());
+        auto source = panel.lighting;
+        if (panel.linkedMood) source.customMood = *panel.linkedMood;
+        const auto palette = panel.hasScreenLighting
+            ? source.palette()
+            : presentationSettings_.lightingPalette();
+        moodDialog_.emplace(std::move(source), palette);
         return true;
     }
     case MakerCommand::ToggleElevatorStop:

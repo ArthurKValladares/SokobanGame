@@ -548,6 +548,8 @@ Application::Application(ApplicationOptions options)
 #if SOKOBAN_ENABLE_DEBUG_UI
     const auto toolsStartupStart = std::chrono::steady_clock::now();
     DebugUi::initialize();
+    tools_->levelEditor.setMoodLibrary(&maker_.moodLibrary());
+    tools_->overworldMapEditor.setMoodLibrary(&maker_.moodLibrary());
     tools_->initialize(
         SOKOBAN_SOURCE_LEVEL_DIR,
         SOKOBAN_SOURCE_ASSET_DIR,
@@ -2802,6 +2804,7 @@ Application::buildScreenPreviewRenderFrame(FrameArena& arena) const
         .invalidMirrorBeams = screenPreviewSession_.invalidMirrorBeams(*screenPreviewLevel_),
         .invalidMirrorEntities = screenPreviewSession_.invalidMirrorPreview(*screenPreviewLevel_).entities,
         .groundGeometryCache = &previewGroundGeometryCache_,
+        .moodLibrary = &maker_.moodLibrary(),
     }, arena);
     if (presentationSettings_.geometry.smoothGroundRim &&
         presentationSettings_.geometry.processGroundGeometry) {
@@ -3936,6 +3939,7 @@ RenderFrameData Application::buildEditorRenderFrame(
         },
         .groundGeometryCache = &editorGroundGeometryCache_,
         .lightingPreview = tools_->levelEditorDebugUi.lightingPreview(tools_->levelEditor),
+        .moodLibrary = &maker_.moodLibrary(),
     }, arena);
 }
 #endif
@@ -4168,6 +4172,7 @@ RenderFrameData Application::buildMakerPlaytestFrame(FrameArena& arena)
         .invalidMirrorEntities = session.invalidMirrorPreview(level).entities,
         .projectedInvalidMirrorEntities = session.invalidMirrorPreview(level, true).entities,
         .groundGeometryCache = &board.groundGeometry,
+        .moodLibrary = &maker_.moodLibrary(),
     }, arena);
     presentFootfalls(frame, level, session, presentation, board.particles, arena);
     board.particles.appendRenderData(frame);
@@ -4389,6 +4394,7 @@ RenderFrameData Application::buildGameplayFrame(FrameArena& arena, float beltScr
         .invalidMirrorEntities = gameplaySession_.invalidMirrorPreview(level_).entities,
         .projectedInvalidMirrorEntities = gameplaySession_.invalidMirrorPreview(level_, true).entities,
         .groundGeometryCache = &gameplayGroundGeometryCache_,
+        .moodLibrary = &maker_.moodLibrary(),
     }, arena);
     finishGameplayFrame(frame, overworld);
     return frame;

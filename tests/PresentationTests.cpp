@@ -10,6 +10,7 @@
 #include "engine/BeamConfig.hpp"
 #include "engine/ElevatorVisuals.hpp"
 #include "engine/MinecartGateVisuals.hpp"
+#include "engine/MoodLibrary.hpp"
 #include "engine/GameplayPresentation.hpp"
 #include "engine/ParticleConfig.hpp"
 #include "engine/RockScratchConfig.hpp"
@@ -710,6 +711,77 @@ void testScreenLightingReachesGameplayAndEditorFrames()
     CHECK(inherited.sun.color == settings.lighting.sunColor);
     CHECK(inherited.sun.direction == settings.sunDirection());
     CHECK(inherited.skyTint == daylight.skyTint);
+}
+
+void testUpdatingNamedMoodRelightsLoadedScreens()
+{
+    TEST("updatingNamedMoodRelightsLoadedScreens");
+    TemporaryEditorProject project;
+    MoodLibrary library(project.root / "moods.json");
+    const LightingPalette embedded = paletteFor(LightingMood::Daylight);
+    const ScreenLighting eastLighting { .sunAzimuthDegrees = 0.0f, .sunTiltDegrees = 45.0f,
+        .customMood = NamedLightingMood { "Winter sky", embedded } };
+    const ScreenLighting westLighting { .sunAzimuthDegrees = 180.0f, .sunTiltDegrees = 60.0f,
+        .customMood = NamedLightingMood { "WINTER SKY", embedded } };
+    const auto puzzle = [](const ScreenLighting& lighting) {
+        return Level::loadFromDefinition({ .layers = { { "C." } }, .lighting = lighting }, "named mood");
+    };
+    const Level east = puzzle(eastLighting);
+    const Level west = puzzle(westLighting);
+    GameplaySession session;
+    session.reset(east);
+    GameplayPresentation presentation;
+    presentation.resetEntities(session.state());
+    const PresentationSettings settings;
+    const auto play = [&](const Level& level) {
+        return RenderFrameBuilder::buildGameplay({
+            .manifest = testManifest(), .level = level, .state = session.state(),
+            .projectedState = session.state(), .presentation = presentation, .settings = settings,
+            .moodLibrary = &library,
+        }).lighting;
+    };
+    LevelEditor editor;
+    editor.initialize(project.source, project.runtime, 0, 0);
+    editor.newDocument(4, 3, false);
+    editor.setLighting(westLighting);
+    RenderFrameBuilder::EditorInput edit {
+        .manifest = testManifest(), .editor = editor, .settings = settings, .moodLibrary = &library,
+    };
+    const auto checkScreens = [&](const LightingPalette& expected) {
+        const auto eastFrame = play(east);
+        const auto westFrame = play(west);
+        const auto editorFrame = RenderFrameBuilder::buildEditor(edit).lighting;
+        CHECK(eastFrame.sun.direction == settings.renderLighting(eastLighting).sun.direction);
+        CHECK(westFrame.sun.direction == settings.renderLighting(westLighting).sun.direction);
+        CHECK(eastFrame.sun.direction != westFrame.sun.direction);
+        CHECK(editorFrame.sun.direction == westFrame.sun.direction);
+        for (const auto* frame : { &eastFrame, &westFrame, &editorFrame }) {
+            CHECK(frame->sun.color == expected.sunColor);
+            CHECK(frame->sun.intensity == expected.sunIntensity);
+            CHECK(frame->ambient.color == expected.ambientColor);
+            CHECK(frame->ambient.intensity == expected.ambientIntensity);
+            CHECK(frame->atmosphere.color == expected.atmosphereColor);
+            CHECK(frame->skyTint == expected.skyTint);
+        }
+    };
+    checkScreens(embedded);
+    const LightingPalette first = paletteFor(LightingMood::GoldenHour);
+    CHECK(library.save({ "Winter sky", first }));
+    checkScreens(first);
+    const LightingPalette updated = paletteFor(LightingMood::Moonlight);
+    CHECK(library.save({ "Winter sky", updated }));
+    checkScreens(updated);
+
+    // A draft using the same name previews its local values until applied.
+    edit.lightingPreview = westLighting;
+    edit.lightingPreview->customMood->palette = paletteFor(LightingMood::Overcast);
+    CHECK(RenderFrameBuilder::buildEditor(edit).lighting.skyTint == edit.lightingPreview->customMood->palette.skyTint);
+    CHECK(play(east).skyTint == updated.skyTint);
+    CHECK(play(west).skyTint == updated.skyTint);
+    edit.lightingPreview.reset();
+    checkScreens(updated);
+    CHECK(east.lighting() == eastLighting && west.lighting() == westLighting);
+    CHECK(editor.lighting() == westLighting);
 }
 
 void testAnimationPreviewBuildsIsolatedStage()
@@ -8708,6 +8780,7 @@ int main()
     testCameraYawTransitionTakesShortestTurn();
     testAuthoredCameraAnglesReachGameplayAndEditorFrames();
     testScreenLightingReachesGameplayAndEditorFrames();
+    testUpdatingNamedMoodRelightsLoadedScreens();
     testAnimationPreviewBuildsIsolatedStage();
     testIslandMistFollowsItsSwitchAndItsTunables();
     testCloudLightFollowsItsSwitchAndItsTunables();

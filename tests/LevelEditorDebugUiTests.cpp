@@ -454,10 +454,17 @@ void customMoodPreviewSaveReuseAndCancel()
     panel.click("Update & Apply Mood");
     CHECK(panel.moodLibrary().entries().size() == 1);
     CHECK(panel.moodLibrary().entries().front().palette == paletteFor(LightingMood::Overcast));
-    CHECK(panel.editor.lighting()->palette() == paletteFor(LightingMood::Overcast));
-
     panel.click("Customize Mood");
+    CHECK(panel.lightingPreview()->palette() == paletteFor(LightingMood::Overcast));
     panel.chooseComboItem("Start From", "Daylight");
+    panel.click("Cancel Mood Edits");
+    panel.chooseSavedMood(0);
+    // Updating the shared palette and reselecting the current link do not add
+    // local history. Undo goes back to the previous screen lighting.
+    CHECK(panel.editor.tryUndoEdit());
+    CHECK(!panel.editor.lighting());
+    panel.chooseSavedMood(0);
+    panel.click("Customize Mood");
     panel.editor.newDocument(3, 3, false);
     CHECK(!panel.lightingPreview());
     CHECK(!panel.shows("Cancel Mood Edits"));

@@ -101,6 +101,7 @@ struct MakerPropertyPanel {
     ScreenLighting lighting;
     bool hasScreenLighting = false;
     std::span<const NamedLightingMood> savedMoods;
+    const NamedLightingMood* linkedMood = nullptr;
 };
 
 // Built once per frame. The fields are grouped by what they describe, and

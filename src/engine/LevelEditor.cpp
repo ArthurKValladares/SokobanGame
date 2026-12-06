@@ -1556,27 +1556,31 @@ bool LevelEditor::documentDirty(const Document& document) const
 }
 
 LevelEditor::SavedDocument& LevelEditor::noteSavedDocument(
-    const std::filesystem::path& path)
+    const std::filesystem::path& path, const MoodLibrary* library)
 {
     const auto key = draftKey(path);
-    if (draftKey(document_.loadedPath) != key) {
-        // Saving to a new path moves every version of the active document.
-        // Undoing its creation or load still restores the previous document.
-        const auto bindPath = [&](DocumentVersion& snapshot) {
+    const bool moved = draftKey(document_.loadedPath) != key;
+    const bool refreshed = refreshScreenMood(document_.lighting, library);
+    if (moved || refreshed) {
+        // Undo/redo keeps the current path and the saved fallback for a linked mood.
+        const auto bindSavedVersion = [&](DocumentVersion& snapshot) {
             if (snapshot.identity == document_.identity) {
-                snapshot.loadedPath = path;
-                snapshot.filePath = path;
+                if (moved) {
+                    snapshot.loadedPath = path;
+                    snapshot.filePath = path;
+                }
+                if (refreshed) refreshScreenMood(snapshot.lighting, library);
             }
         };
         for (EditHistory* history : { &editHistory_, &redoHistory_ }) {
             for (EditActionRecord& record : *history) {
-                bindPath(record.before);
-                bindPath(record.after);
+                bindSavedVersion(record.before);
+                bindSavedVersion(record.after);
                 record.retainedBytes = recordStorageBytes(record);
             }
         }
-        if (strokeBefore_) bindPath(*strokeBefore_);
-        if (decorationTransformBefore_) bindPath(*decorationTransformBefore_);
+        if (strokeBefore_) bindSavedVersion(*strokeBefore_);
+        if (decorationTransformBefore_) bindSavedVersion(*decorationTransformBefore_);
         trimHistory();
     }
     document_.loadedPath = path;
@@ -5197,10 +5201,10 @@ bool LevelEditor::removeOverworldPlayer(Level::Definition& definition)
     return removePlayerTiles(definition.layers, definition.plates, definition.tileRotations);
 }
 
-void LevelEditor::markDraftSaved()
+void LevelEditor::markDraftSaved(const MoodLibrary* library)
 {
     if (document_.loadedPath.empty()) {
-        noteSavedDocument({});
+        noteSavedDocument({}, library);
     }
 }
 
@@ -5329,8 +5333,9 @@ LevelEditor::SaveResult LevelEditor::saveDocument(
                 (std::filesystem::path(levelDirectoryName(puzzle->level)) /
                     screenFilename(puzzle->screen)).generic_string());
         }
-        serialized = Level::serializeDefinition(linkedDefinition(
-            overworld ? document_.character : std::nullopt));
+        auto definition = linkedDefinition(overworld ? document_.character : std::nullopt);
+        refreshScreenMood(definition.lighting, moodLibrary_);
+        serialized = Level::serializeDefinition(definition);
         if (!overworld) {
             const Level playable = Level::loadFromLines(serialized, sourcePath.string());
             if (puzzle && !playable.selectors().empty()) {
@@ -5359,7 +5364,7 @@ LevelEditor::SaveResult LevelEditor::saveDocument(
             return {};
         }
         if (!applyProjectMutation(
-                [relative, serialized, documentContainsPlayer](
+                [relative, serialized, documentContainsPlayer, library = moodLibrary_](
                     const std::filesystem::path& root) {
                     if (documentContainsPlayer) {
                         const OverworldLayout layout = loadOverworldLayout(
@@ -5379,6 +5384,7 @@ LevelEditor::SaveResult LevelEditor::saveDocument(
                             const bool changed = removePlayerTiles(
                                 definition.layers, definition.plates, definition.tileRotations);
                             if (changed) {
+                                refreshScreenMood(definition.lighting, library);
                                 writeScreenRows(
                                     other,
                                     Level::serializeDefinition(definition));
@@ -5389,7 +5395,7 @@ LevelEditor::SaveResult LevelEditor::saveDocument(
                 })) {
             return {};
         }
-        noteSavedDocument(sourcePath);
+        noteSavedDocument(sourcePath, moodLibrary_);
         document_.status =
             "Saved overworld screen and validated the complete map.";
         return { .outcome = SaveResult::Outcome::Saved };
@@ -5417,7 +5423,7 @@ LevelEditor::SaveResult LevelEditor::saveDocument(
     // mirror fails. Keep the document dirty in that case so Save retries the
     // mirror, but accurately record where this in-memory document was saved.
     invalidateBrowserSnapshots();
-    SavedDocument& saved = noteSavedDocument(sourcePath);
+    SavedDocument& saved = noteSavedDocument(sourcePath, moodLibrary_);
 
     const std::filesystem::path mirrorPath = runtimeMirrorPath(sourcePath);
     if (!mirrorPath.empty()) {

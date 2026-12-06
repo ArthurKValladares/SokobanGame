@@ -1,5 +1,6 @@
 #include "engine/OverworldMapEditor.hpp"
 
+#include "engine/MoodLibrary.hpp"
 #include "engine/TileTypes.hpp"
 
 #include <algorithm>
@@ -453,7 +454,7 @@ bool OverworldMapEditor::save()
     const LevelProjectStore::Result result = LevelProjectStore::transact(
         projectLevelRoot_,
         runtimeLevelRoot_,
-        [draft](const std::filesystem::path& root) {
+        [&draft, library = moodLibrary_](const std::filesystem::path& root) {
             const std::filesystem::path overworldRoot = root / "overworld";
             const std::filesystem::path deletedRoot = overworldRoot / "Deleted";
             std::filesystem::create_directories(overworldRoot);
@@ -489,12 +490,12 @@ bool OverworldMapEditor::save()
             for (const DraftScreen& screen : draft.screens) {
                 const std::filesystem::path activePath =
                     overworldRoot / screen.spec.file;
-                // The staged project already contains every existing
-                // component. Preserve it in case LevelEditor saved newer tile
-                // work after this topology model was loaded. Only new and
-                // restored screens need their in-memory definition written.
-                if (!std::filesystem::is_regular_file(activePath)) {
-                    writeDefinition(activePath, screen.definition);
+                // Existing components may have newer tile edits in the staged project.
+                const bool existing = std::filesystem::is_regular_file(activePath);
+                if (existing && (!library || library->entries().empty())) continue;
+                auto definition = existing ? Level::loadDefinitionFromFile(activePath) : screen.definition;
+                if (refreshScreenMood(definition.lighting, library) || !existing) {
+                    writeDefinition(activePath, definition);
                 }
             }
             writeOverworldLayout(

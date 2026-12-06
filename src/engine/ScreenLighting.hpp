@@ -12,6 +12,8 @@
 
 namespace sokoban {
 
+class MoodLibrary;
+
 enum class LightingMood : uint8_t { Daylight, GoldenHour, Overcast, Moonlight };
 
 inline constexpr std::array lightingMoods {
@@ -63,7 +65,7 @@ struct ScreenLighting {
     // Signed tilt away from straight overhead, as in PresentationSettings.
     float sunTiltDegrees = config::sunTiltDegrees;
     LightingMood mood = LightingMood::Daylight;
-    // A saved snapshot travels with the screen, independent of its author's mood library.
+    // The name links to a library mood. Its embedded palette travels with the screen.
     std::optional<NamedLightingMood> customMood;
 
     [[nodiscard]] std::string_view moodName() const
@@ -88,5 +90,8 @@ struct ScreenLighting {
 
     bool operator==(const ScreenLighting&) const = default;
 };
+
+// Update the portable fallback for an explicit save, preserving this screen's sun position.
+bool refreshScreenMood(std::optional<ScreenLighting>& lighting, const MoodLibrary* library);
 
 } // namespace sokoban

@@ -1,4 +1,5 @@
 #include "engine/LightingMoodJson.hpp"
+#include "engine/MoodLibrary.hpp"
 
 #include <algorithm>
 #include <stdexcept>
@@ -51,6 +52,16 @@ bool sameLightingMoodName(std::string_view left, std::string_view right)
         return ch >= 'A' && ch <= 'Z' ? static_cast<char>(ch + ('a' - 'A')) : ch;
     };
     return std::ranges::equal(left, right, {}, lowerAscii, lowerAscii);
+}
+
+bool refreshScreenMood(std::optional<ScreenLighting>& lighting, const MoodLibrary* library)
+{
+    if (!library || !lighting || !lighting->customMood) return false;
+    auto& fallback = *lighting->customMood;
+    const auto& current = library->resolve(fallback);
+    if (current == fallback) return false;
+    fallback = current;
+    return true;
 }
 
 bool NamedLightingMood::validName(std::string_view name)

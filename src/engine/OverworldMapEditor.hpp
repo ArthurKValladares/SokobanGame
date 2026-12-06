@@ -28,6 +28,7 @@ public:
         const std::filesystem::path& projectLevelRoot,
         std::optional<std::filesystem::path> runtimeLevelRoot = std::nullopt);
     [[nodiscard]] bool reload();
+    void setMoodLibrary(const MoodLibrary* library) { moodLibrary_ = library; }
 
     [[nodiscard]] bool loaded() const { return loaded_; }
     [[nodiscard]] bool dirty() const;
@@ -113,6 +114,7 @@ private:
     std::vector<State> redo_;
     std::string status_;
     bool loaded_ = false;
+    const MoodLibrary* moodLibrary_ = nullptr;
     uint64_t runtimePublicationRevision_ = 0;
 };
 

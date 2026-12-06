@@ -279,13 +279,20 @@ MakerMoodDialog::Action MakerMoodDialog::draw(
         });
     button(cancelId, "Cancel");
     button(saveId, updating ? "Update & apply" : "Save & apply", true);
-    const UiRect errorBounds = bounds(0, 454, width, 35);
-    if (!error_.empty()) {
-        ui.pushClip(errorBounds);
-        auto position = errorBounds.position;
+    const UiRect messageBounds = bounds(0, 454, width, 35);
+    if (!error_.empty() || updating) {
+        ui.pushClip(messageBounds);
+        auto position = messageBounds.position;
+        const std::string_view message = error_.empty()
+            ? std::string_view("Updates apply to every screen using this mood.")
+            : std::string_view(error_);
         for (const auto& line :
-             ui.wrapText(error_, errorBounds.size.x, 13.0f * scale)) {
-            ui.text(position, line, errorInk, 13.0f * scale);
+             ui.wrapText(message, messageBounds.size.x, 13.0f * scale)) {
+            ui.text(
+                position,
+                line,
+                error_.empty() ? muted : errorInk,
+                13.0f * scale);
             position.y += 15.0f * scale;
         }
         ui.popClip();

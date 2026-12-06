@@ -3,6 +3,7 @@
 #include "engine/AmbientMotesConfig.hpp"
 #include "engine/EffectLightConfig.hpp"
 #include "engine/AssetManifest.hpp"
+#include "engine/MoodLibrary.hpp"
 #include "engine/render/CloudLightConfig.hpp"
 #include "engine/render/GroundSeamConfig.hpp"
 #include "engine/render/IslandMistConfig.hpp"
@@ -301,7 +302,7 @@ Vec3 PresentationSettings::sunDirection() const
 }
 
 RenderFrameData::Lighting PresentationSettings::renderLighting(
-    const std::optional<ScreenLighting>& screen) const
+    const std::optional<ScreenLighting>& screen, const MoodLibrary* moodLibrary) const
 {
     RenderFrameData::Lighting frame {
         .sun = {
@@ -401,7 +402,8 @@ RenderFrameData::Lighting PresentationSettings::renderLighting(
         .stylization = lighting.stylization,
     };
     if (screen) {
-        const LightingPalette palette = screen->palette();
+        const LightingPalette palette = screen->customMood && moodLibrary
+            ? moodLibrary->resolve(*screen->customMood).palette : screen->palette();
         frame.sun.color = palette.sunColor;
         frame.sun.intensity = palette.sunIntensity;
         frame.ambient = { .color = palette.ambientColor, .intensity = palette.ambientIntensity };

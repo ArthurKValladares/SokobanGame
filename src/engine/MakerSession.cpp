@@ -2148,23 +2148,36 @@ bool MakerSession::resizeDraft(uint32_t width, uint32_t height, bool allowCrop)
 MakerSession::SaveDraftResult MakerSession::saveDraft(
     const MakerDraftStore& store,
     std::string_view name,
-    bool overwrite)
+    bool overwrite,
+    const MoodLibrary* library)
 {
     endStroke();
     try {
         std::string savedName(name);
         if (overworld()) {
-            store.saveOverworld(savedName, overworldDraft(), overwrite);
+            auto draft = overworldDraft();
+            for (auto& component : draft.definitions)
+                refreshScreenMood(component.definition.lighting, library);
+            store.saveOverworld(savedName, draft, overwrite);
+            // overworldDraft preserves component order. Keep the existing shared
+            // definition for screens whose portable copy did not change.
+            for (std::size_t index = 0; index < draft.definitions.size(); ++index) {
+                auto& current = overworld_->components[index].definition;
+                auto& saved = draft.definitions[index].definition;
+                if (saved.lighting != current->lighting)
+                    current = std::make_shared<const Level::Definition>(std::move(saved));
+            }
             savedOverworldRevision_ = overworld_->revision;
         } else {
-            const auto definition = editor_.documentDefinition();
+            auto definition = editor_.documentDefinition();
+            refreshScreenMood(definition.lighting, library);
             auto saved = overwrite && draftId_ && savedName == draftName_
                 ? store.saveById(*draftId_, definition)
                 : store.save(savedName, definition, overwrite);
             savedName = std::move(saved.name);
             draftId_ = std::move(saved.id);
         }
-        editor_.markDraftSaved();
+        editor_.markDraftSaved(library);
         draftName_ = std::move(savedName);
         unsavedChanges_ = false;
         needsSave_ = false;

@@ -4,6 +4,7 @@
 #include "TestHarness.hpp"
 
 #include "engine/LevelEditor.hpp"
+#include "engine/MoodLibrary.hpp"
 #include "engine/EditorTilePalette.hpp"
 #include "engine/AssetManifest.hpp"
 #include "engine/BeamConfig.hpp"
@@ -185,6 +186,39 @@ void testPerScreenLightingEditingAndPersistence()
     CHECK(!Level::loadFromFile(first).lighting());
     CHECK(editor.openDocument(second));
     CHECK(editor.lighting() == night);
+}
+
+void testSaveRefreshesLinkedMoodOnlyOnTheSavedScreen()
+{
+    TEST("saveRefreshesLinkedMoodOnlyOnTheSavedScreen");
+    TemporaryProject project;
+    MoodLibrary library(project.root / "moods.json");
+    LevelEditor editor = makeEditor(project);
+    editor.setMoodLibrary(&library);
+    const auto first = project.source / "level0/screen0.scr";
+    const auto other = project.source / "level0/screen1.scr";
+    const ScreenLighting original { 32, -41, LightingMood::Daylight,
+        NamedLightingMood { "Aurora", { .sunIntensity = 1.2f } } };
+    auto revised = original;
+    revised.customMood->palette.sunIntensity = 2.7f;
+    editor.newDocument(4, 3, false);
+    editor.setLighting(original);
+    CHECK(editor.saveDocument(other));
+    CHECK(editor.saveDocument(first));
+    CHECK(library.save(*revised.customMood));
+    CHECK(!editor.dirty());
+    editor.setWaterLayer(0);
+    CHECK(editor.saveDocument(first));
+    CHECK(editor.lighting() == revised);
+    CHECK(Level::loadFromFile(first).lighting() == revised);
+    CHECK(Level::loadFromFile(project.runtime / "level0/screen0.scr").lighting() == revised);
+    CHECK(Level::loadFromFile(other).lighting() == original);
+    CHECK(!editor.reloadFromDisk());
+    CHECK(editor.tryUndoEdit());
+    CHECK(!editor.waterLayer());
+    CHECK(editor.lighting() == revised);
+    CHECK(editor.tryRedoEdit());
+    CHECK(!editor.dirty());
 }
 
 void testDocumentCommandsAndUndo()
@@ -6091,6 +6125,7 @@ int main()
     testLeverPlacementsKeepLinksThroughConversionRotationAndSave();
     testPerScreenCameraEditingAndPersistence();
     testPerScreenLightingEditingAndPersistence();
+    testSaveRefreshesLinkedMoodOnlyOnTheSavedScreen();
     testLockPlateEditor();
     testPortalColorGroups();
     testGroundSplatEditing();

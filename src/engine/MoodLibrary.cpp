@@ -14,7 +14,7 @@
 namespace sokoban {
 namespace {
 
-auto findMood(std::vector<NamedLightingMood>& moods, std::string_view name)
+auto findMood(auto& moods, std::string_view name)
 {
     return std::ranges::find_if(moods, [&](const NamedLightingMood& mood) {
         return sameLightingMoodName(mood.name, name);
@@ -51,6 +51,18 @@ MoodLibrary::MoodLibrary(std::filesystem::path path)
     } catch (const std::exception& error) {
         status_ = std::string("Could not load moods: ") + error.what();
     }
+}
+
+const NamedLightingMood* MoodLibrary::find(std::string_view name) const
+{
+    const auto entry = findMood(entries_, name);
+    return entry == entries_.end() ? nullptr : &*entry;
+}
+
+const NamedLightingMood& MoodLibrary::resolve(const NamedLightingMood& embedded) const
+{
+    const auto* saved = find(embedded.name);
+    return saved ? *saved : embedded;
 }
 
 bool MoodLibrary::save(const NamedLightingMood& mood)

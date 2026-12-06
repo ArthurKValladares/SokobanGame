@@ -118,6 +118,7 @@ public:
     void setWaterLayer(std::optional<uint32_t> layer);
     void setCameraAngles(std::optional<CameraAngles> angles);
     void setLighting(std::optional<ScreenLighting> lighting);
+    void setMoodLibrary(const MoodLibrary* library) { moodLibrary_ = library; }
     void setCharacter(CharacterType character);
     void setLayerLocked(bool locked);
     // The L shortcut; reports the new state in status().
@@ -177,7 +178,7 @@ public:
     void loadOverworldDraft(Level::Definition definition, OverworldScreenId screen);
     static bool removeOverworldPlayer(Level::Definition& definition);
     // Track the saved contents of a standalone draft without binding a path.
-    void markDraftSaved();
+    void markDraftSaved(const MoodLibrary* library = nullptr);
     [[nodiscard]] SaveResult saveDocument(const std::filesystem::path& path);
     // The loaded file changed outside the editor (a text editor, a merge).
     // Reloads it when there are no unsaved edits, and clears the history,
@@ -612,7 +613,7 @@ private:
     [[nodiscard]] Level::Definition linkedDefinition(
         const Level::Definition& authored, std::optional<CharacterType> character) const;
     [[nodiscard]] bool documentDirty(const Document& document) const;
-    SavedDocument& noteSavedDocument(const std::filesystem::path& path);
+    SavedDocument& noteSavedDocument(const std::filesystem::path& path, const MoodLibrary* library = nullptr);
     void cacheActiveDraft();
     void noteRecentTile(TileType tile);
     [[nodiscard]] static std::filesystem::path draftKey(
@@ -653,6 +654,7 @@ private:
     mutable std::vector<Level::Minecart> cachedRouteMinecarts_;
     mutable std::vector<std::optional<Level::MinecartRoute>> cachedMinecartRoutes_;
     Document document_;
+    const MoodLibrary* moodLibrary_ = nullptr;
     struct BrowserSnapshot {
         std::vector<LevelDirectory> levels;
         std::chrono::steady_clock::time_point refreshedAt;

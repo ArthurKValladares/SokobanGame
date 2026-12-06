@@ -779,9 +779,10 @@ to remove the record and use the current presentation lighting again.
 Both editors let you start from a preset or saved mood and adjust the sun and
 ambient colors and intensities, atmosphere color, and sky tint. Saving applies
 the named mood to the current screen and adds it to your local mood library.
-Each screen stores a copy in its `@lighting` record under `customMood`, so it
-keeps its look when shared or exported. To use a revised library mood on a
-previously saved screen, select it again on that screen.
+Updating a saved mood changes the palette on every screen using that name,
+including screens saved before the update. Each screen keeps its own sun
+azimuth and tilt. A saved screen also carries a fallback palette in its
+`@lighting` record for use when its named mood is absent from the local library.
 
 Any number of `@decoration` directives may reference manifest model names and
 provide authored transforms. Each Gate tile has an accompanying `@gate`

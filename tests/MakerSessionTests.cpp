@@ -4,6 +4,7 @@
 #include "engine/MakerDraftStore.hpp"
 #include "engine/MakerRecoveryStore.hpp"
 #include "engine/MakerSession.hpp"
+#include "engine/MoodLibrary.hpp"
 #include "engine/Rules.hpp"
 
 #include <algorithm>
@@ -1361,8 +1362,48 @@ void testMakerLightingFollowsTheDraft()
     CHECK(reopened.editor().lighting() == overcast);
     const auto level = reopened.buildPlaytestLevel();
     CHECK(level && level->lighting() == overcast);
+    MoodLibrary library(directory.root / "moods.json");
+    auto updated = overcast;
+    updated.customMood->palette.skyTint = { 0.5f, 1.3f, 0.8f };
+    CHECK(library.save(*updated.customMood));
+    CHECK(reopened.saveDraft(store, "Cloudy", true, &library) == MakerSession::SaveDraftResult::Saved);
+    CHECK(store.load("Cloudy").lighting == updated);
+    CHECK(reopened.editor().lighting() == updated);
     CHECK(reopened.newDraft(7, 3));
     CHECK(!reopened.editor().lighting());
+}
+
+void testMakerWorldSaveRefreshesEveryLinkedScreen()
+{
+    TEST("makerWorldSaveRefreshesEveryLinkedScreen");
+    TemporaryDraftDirectory directory;
+    const MakerDraftStore store(directory.root);
+    MoodLibrary library(directory.root / "moods.json");
+    MakerSession maker;
+    CHECK(maker.newOverworldDraft(9, 7));
+    maker.selectTile(TileType::Wall);
+    CHECK(maker.beginStroke({ 9, 3 }));
+    CHECK(maker.endStroke());
+    if (maker.overworldLayout().screens.size() != 2) {
+        CHECK(false);
+        return;
+    }
+    const auto neighbor = maker.overworldLayout().screens.back().id;
+    const NamedLightingMood old { "Silver", { .sunIntensity = 0.6f } };
+    const NamedLightingMood updated { "Silver", { .sunIntensity = 1.8f } };
+    CHECK(maker.setLighting(ScreenLighting { 11, 22, LightingMood::Daylight, old }));
+    CHECK(maker.selectOverworldScreen(neighbor));
+    CHECK(maker.setLighting(ScreenLighting { 33, 44, LightingMood::Daylight, old }));
+    CHECK(library.save(updated));
+    CHECK(maker.saveDraft(store, "Linked", false, &library) == MakerSession::SaveDraftResult::Saved);
+    const auto draft = store.loadOverworld("Linked");
+    for (const auto& component : draft.definitions) {
+        const auto expected = component.screen == neighbor
+            ? ScreenLighting { 33, 44, LightingMood::Daylight, updated }
+            : ScreenLighting { 11, 22, LightingMood::Daylight, updated };
+        CHECK(component.definition.lighting == expected);
+        CHECK(maker.overworldDefinition(component.screen)->lighting == expected);
+    }
 }
 
 void testSaveCollisionPreservesDraftAndHistory()
@@ -2746,6 +2787,7 @@ int main()
     testDeletingSavedDraftKeepsTheWorkingBoard();
     testScreenCameraAnglesFollowTheDraft();
     testMakerLightingFollowsTheDraft();
+    testMakerWorldSaveRefreshesEveryLinkedScreen();
     testSaveCollisionPreservesDraftAndHistory();
     testNewDraftStartsWithBlankBoardAndHistory();
     testNewDraftValidatesDimensionsBeforeReplacingBoard();

@@ -683,7 +683,7 @@ RenderFrameData initializeGameplayFrame(
     frame.cameraPitchDegrees = input.cameraPitchDegrees.value_or(angles.pitchDegrees);
     frame.cameraYawDegrees = input.cameraYawDegrees.value_or(angles.yawDegrees);
     frame.lighting = input.settings.renderLighting(
-        input.overworldLighting ? input.overworldLighting : input.level.lighting());
+        input.overworldLighting ? input.overworldLighting : input.level.lighting(), input.moodLibrary);
     frame.gridOverlay = input.settings.renderGridOverlay();
     frame.outputTransform = input.settings.renderOutputTransform();
     frame.waterRendering = input.settings.water;

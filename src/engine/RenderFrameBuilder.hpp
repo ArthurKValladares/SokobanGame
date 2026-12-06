@@ -17,6 +17,7 @@ namespace sokoban {
 
 class AnimationCatalog;
 class GroundGeometryCache;
+class MoodLibrary;
 
 // How a tile type looks: footprint, height, colour, model, rotation and scale.
 //
@@ -101,6 +102,7 @@ public:
         std::span<const rules::MirrorEntityPreview> invalidMirrorEntities;
         std::span<const rules::MirrorEntityPreview> projectedInvalidMirrorEntities;
         GroundGeometryCache* groundGeometryCache = nullptr;
+        const MoodLibrary* moodLibrary = nullptr;
     };
 
     struct EditorInput {
@@ -167,6 +169,7 @@ public:
         std::optional<std::span<const Level::Decoration>> decorationPreviews;
         // A palette being adjusted before the user applies it to the screen.
         std::optional<ScreenLighting> lightingPreview;
+        const MoodLibrary* moodLibrary = nullptr;
     };
 
     [[nodiscard]] static RenderFrameData buildGameplay(const GameplayInput& input);

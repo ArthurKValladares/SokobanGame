@@ -1,6 +1,7 @@
 #include "TestHarness.hpp"
 
 #include "engine/OverworldMapEditor.hpp"
+#include "engine/MoodLibrary.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -206,6 +207,18 @@ void testTopologyDraftPreservesNewerComponentSaves()
     CHECK(draft.screen(1) &&
         draft.screen(1)->definition.layers[1][2][2] == '#');
 
+    // A different editor has saved tiles and a linked mood since this editor opened.
+    const auto path = project.source / "overworld/screen1.scr";
+    auto external = sokoban::Level::loadDefinitionFromFile(path);
+    external.lighting = sokoban::ScreenLighting { 55.0f, -20.0f, sokoban::LightingMood::Daylight,
+        sokoban::NamedLightingMood { "Aurora", {} } };
+    std::string contents;
+    for (const auto& line : sokoban::Level::serializeDefinition(external)) contents += line + '\n';
+    TemporaryProject::write(path, contents);
+    sokoban::MoodLibrary library(project.root / "moods.json");
+    external.lighting->customMood->palette.sunIntensity = 3.25f;
+    CHECK(library.save(*external.lighting->customMood));
+    editor.setMoodLibrary(&library);
     CHECK(editor.save());
     const sokoban::Level::Definition saved =
         sokoban::Level::loadDefinitionFromFile(
@@ -215,6 +228,8 @@ void testTopologyDraftPreservesNewerComponentSaves()
         sokoban::Level::loadDefinitionFromFile(
             project.runtime / "overworld/screen1.scr");
     CHECK(mirrored.layers[1][2][2] == '#');
+    CHECK(saved.lighting == external.lighting);
+    CHECK(mirrored.lighting == external.lighting);
 }
 
 void testGroundMaskMigrationSurvivesTopologyHistory()

@@ -200,6 +200,9 @@ void LevelEditorDebugUi::drawScreenLighting(LevelEditor& editor, const ScreenLig
         moodDraft_.reset();
     }
     ScreenLighting lighting = authored.value_or(defaults);
+    if (lighting.customMood && library) {
+        lighting.customMood = library->resolve(*lighting.customMood);
+    }
     const auto apply = [&](std::optional<ScreenLighting> value) {
         moodDraft_.reset();
         editor.setLighting(value);
@@ -221,7 +224,9 @@ void LevelEditorDebugUi::drawScreenLighting(LevelEditor& editor, const ScreenLig
         if (library && !library->entries().empty()) {
             ImGui::Separator();
             for (const NamedLightingMood& mood : library->entries()) {
-                if (selectLibraryMood(mood, lighting.customMood == mood)) {
+                const bool selected = lighting.customMood &&
+                    sameLightingMoodName(lighting.customMood->name, mood.name);
+                if (selectLibraryMood(mood, selected) && !selected) {
                     lighting.customMood = mood;
                     apply(lighting);
                 }
@@ -299,9 +304,8 @@ void LevelEditorDebugUi::drawMoodEditor(LevelEditor& editor, MoodLibrary& librar
     color("Atmosphere Color", palette.atmosphereColor);
     color("Sky Tint", palette.skyTint, LightingPalette::maximumSkyTint);
     if (!palette.valid()) palette = previous;
-    const bool known = std::ranges::any_of(library.entries(), [&](const NamedLightingMood& mood) {
-        return sameLightingMoodName(mood.name, draft.name);
-    });
+    const bool known = library.find(draft.name) != nullptr;
+    if (known) ImGui::TextWrapped("Updating this mood changes every screen that uses it.");
     const bool validName = NamedLightingMood::validName(draft.name);
     if (!draft.name.empty() && !validName) {
         ImGui::TextWrapped("Choose a name other than a built-in preset, up to 64 bytes, "
@@ -318,8 +322,11 @@ void LevelEditorDebugUi::drawMoodEditor(LevelEditor& editor, MoodLibrary& librar
     if (save) {
         const NamedLightingMood mood { draft.name, palette };
         if (library.save(mood)) {
-            draft.preview.customMood = mood;
-            editor.setLighting(draft.preview);
+            const auto& current = editor.lighting();
+            if (!current || !current->customMood || !sameLightingMoodName(current->customMood->name, mood.name)) {
+                draft.preview.customMood = mood;
+                editor.setLighting(draft.preview);
+            }
             moodDraft_.reset();
             return;
         }
