@@ -1170,6 +1170,7 @@ RenderFrameData MakerController::buildEditFrame(
             .settings = presentationSettings_,
             .ambientLife = true,
             .animations = environment.animations,
+            .showDebugView = showDebugView_,
             .hoverCell = hoverCell,
             .hoverDecoration = editingDecorations ? hoveredMesh_ : std::nullopt,
             .deleting = erasing &&
@@ -1921,7 +1922,7 @@ void MakerController::applyAutosaveResults()
     }
 }
 
-bool MakerController::openOverworldItem(GridPosition3 cell, bool selectorsOnly)
+bool MakerController::openBoardItem(GridPosition3 cell, bool selectorsOnly)
 {
     if (const auto* selector = session_->levelSelectorAt(cell)) {
         refreshSavedLevels();
@@ -1937,23 +1938,18 @@ bool MakerController::openOverworldItem(GridPosition3 cell, bool selectorsOnly)
             MakerDraftDialogMode::SelectorTarget,
             saved ? std::string_view(saved->name) : std::string_view {});
         auto& dialog = *draftDialog_;
-        dialog.overworldItem = cell;
+        dialog.itemCell = cell;
         dialog.legacySelectorTarget = legacyTarget;
         dialog.missingSelectorTarget = missingTarget;
         if (missingTarget && previousName) dialog.pendingName = *previousName;
         return true;
     }
     if (selectorsOnly) return false;
-    const auto located = makerOverworldCellAt(*session_, cell);
-    if (!located) return false;
-    const auto& definition = located->definition;
-    const auto local = located->local;
-    const auto atCell = [&](const auto& item) { return item.cell == local; };
-    const auto lectern = std::ranges::find_if(definition.lecterns, atCell);
-    if (lectern == definition.lecterns.end()) return false;
+    const auto* lectern = session_->lecternAt(cell);
+    if (!lectern) return false;
     openDraftDialog(
         MakerDraftDialogMode::LecternText, makerLecternField(lectern->text));
-    draftDialog_->overworldItem = cell;
+    draftDialog_->itemCell = cell;
     return true;
 }
 
@@ -2192,10 +2188,10 @@ void MakerController::applyDraftDialogAction(
         dialog.mode == MakerDraftDialogMode::SelectorTarget) {
         bool changed = dialog.mode == MakerDraftDialogMode::LecternText &&
             action.name == dialog.pendingName;
-        if (!changed && dialog.overworldItem) {
+        if (!changed && dialog.itemCell) {
             if (dialog.mode == MakerDraftDialogMode::LecternText) {
-                changed = maker.editOverworldLectern(
-                    *dialog.overworldItem, makerLecternText(action.name));
+                changed = maker.editLectern(
+                    *dialog.itemCell, makerLecternText(action.name));
             } else {
                 try {
                     const auto saved = action.puzzleId.empty()
@@ -2211,12 +2207,12 @@ void MakerController::applyDraftDialogAction(
                     const auto id =
                         saved ? std::optional { saved->id } : std::nullopt;
                     const auto* selector =
-                        maker.levelSelectorAt(*dialog.overworldItem);
+                        maker.levelSelectorAt(*dialog.itemCell);
                     changed = selector && !selector->target &&
                         selector->draftId == id && selector->draftName == name;
                     if (!changed)
                         changed = maker.attachSelectorLevel(
-                            *dialog.overworldItem, name, id);
+                            *dialog.itemCell, name, id);
                 } catch (const std::exception& error) {
                     dialog.error = error.what();
                     return;
@@ -2816,7 +2812,7 @@ void MakerController::activateBoardCursor(
     auto& maker = *session_;
     const auto& keys = input.makerEditor;
     if (input.makerBoard.contextPressed) {
-        if (maker.overworld()) (void)openOverworldItem(cell);
+        (void)openBoardItem(cell);
         return;
     }
     if (panel_ == MakerPanel::Properties) {
@@ -2857,7 +2853,7 @@ void MakerController::activateBoardCursor(
             return;
         case MakerSession::Tool::Paint:
             if (maker.overworld() && !maker.placingTileDecoration() &&
-                openOverworldItem(cell, true))
+                openBoardItem(cell, true))
                 return;
             break;
         case MakerSession::Tool::Erase:
@@ -3771,6 +3767,7 @@ void MakerController::drawWorkspaceView(WorkspaceFrame& frame)
         .overworld = maker.overworld(),
         .showNeighbors = maker.showNeighbors(),
         .showScreenBoundaries = maker.overworld() && showScreenBoundaries_,
+        .showDebugView = showDebugView_,
         .overworldScreen = maker.overworld() ? GridPosition { maker.currentScreenSlot().x, maker.currentScreenSlot().y }
                                             : GridPosition {},
         .placingSelector = maker.placingSelector(),
@@ -4202,6 +4199,9 @@ bool MakerController::applyCommand(WorkspaceFrame& frame)
     case MakerCommand::ToggleOverworldScreenBoundaries:
         if (maker.overworld()) showScreenBoundaries_ = !showScreenBoundaries_;
         return true;
+    case MakerCommand::ToggleDebugView:
+        showDebugView_ = !showDebugView_;
+        return true;
     case MakerCommand::PreviousOverworldScreen:
     case MakerCommand::NextOverworldScreen: {
         const auto& screens = maker.overworldLayout().screens;
@@ -4590,8 +4590,8 @@ void MakerController::handleBoardPointer(WorkspaceFrame& frame)
             return;
         }
     }
-    if (maker.overworld() && keys.secondaryPressed && frame.hovered &&
-        openOverworldItem(*frame.hovered)) {
+    if (keys.secondaryPressed && frame.hovered && ui_.hovered(frame.scene) &&
+        openBoardItem(*frame.hovered)) {
         return;
     }
 
@@ -4676,7 +4676,7 @@ void MakerController::handleBoardPointer(WorkspaceFrame& frame)
         frame.strokeMode == MakerSession::StrokeMode::Brush &&
         !maker.strokeActive() && ui_.clicked(frame.scene)) {
         if (const auto cell = pickBoardCell(frame, *ui_.mousePressPosition());
-            cell && openOverworldItem(*cell, true))
+            cell && openBoardItem(*cell, true))
             return;
     }
 

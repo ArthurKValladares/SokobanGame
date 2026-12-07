@@ -2242,22 +2242,39 @@ bool MakerSession::attachSelectorLevel(
     return true;
 }
 
-bool MakerSession::editOverworldLectern(GridPosition3 cell, std::string text)
+const Level::Lectern* MakerSession::lecternAt(GridPosition3 cell) const
+{
+    const auto* records = &editor_.lecterns();
+    if (overworld()) {
+        const auto address = overworldCell(cell);
+        const auto* definition = address ? overworldDefinition(address->screen) : nullptr;
+        if (!definition) return nullptr;
+        records = &definition->lecterns;
+        cell = address->local;
+    }
+    const auto index = recordIndex(*records, cell);
+    return index ? &(*records)[*index] : nullptr;
+}
+
+bool MakerSession::editLectern(GridPosition3 cell, std::string text)
 {
     endStroke();
     const auto address = overworldCell(cell);
-    if (!address || address->screen == 0) return false;
-    auto definition = *overworldDefinition(address->screen);
-    const auto lectern = std::ranges::find(
-        definition.lecterns, address->local, &Level::Lectern::cell);
-    if (lectern == definition.lecterns.end()) return false;
-    if (lectern->text == text) return true;
+    if (overworld() && (!address || address->screen == 0)) return false;
+    const auto* neighbor = address && address->screen != currentScreen_
+        ? overworldDefinition(address->screen) : nullptr;
+    const auto& records = neighbor ? neighbor->lecterns : editor_.lecterns();
+    const auto index = recordIndex(records, address ? address->local : cell);
+    if (!index) return false;
+    if (records[*index].text == text) return true;
+    if (!neighbor)
+        return finishEditorEdit(editor_.setLecternText(*index, std::move(text)));
     auto before = *overworld_;
-    lectern->text = std::move(text);
+    auto definition = *neighbor;
+    definition.lecterns[*index].text = std::move(text);
     (void)updateOverworldDefinition(address->screen, std::move(definition));
-    if (address->screen == currentScreen_) restoreCurrentOverworldScreen();
     recordOverworldChange(std::move(before));
-    status_ = "Updated lectern text";
+    status_ = "Updated lectern text.";
     return true;
 }
 

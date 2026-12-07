@@ -1432,15 +1432,18 @@ void verifyInteractionOutlines(SDL_Window* window, const std::filesystem::path& 
         }
         return frame;
     };
-    const auto captureFrame = [&](const RenderFrameData& frame) {
+    const auto captureFrame = [&](const RenderFrameData& frame, std::optional<UiRect> sceneViewport = {}) {
         for (int repeat = 0; repeat < 3; ++repeat) {
             ui.beginFrame({ 640, 360 }, {}, false, false);
+            if (sceneViewport) ui.setSceneViewport(*sceneViewport);
             ui.endFrame();
             renderer.beginDebugUiFrame();
 #if SOKOBAN_ENABLE_DEBUG_UI
             ImGui::Render();
 #endif
-            renderer.drawFrame(renderer.prepareFrame(frame), ui.drawData());
+            // Coordinate labels are UI. Compose them into the display image
+            // for readback, as in the native Maker thumbnail fixture.
+            renderer.drawFrame(renderer.prepareFrame(frame), ui.drawData(), sceneViewport.has_value());
             verify(!renderer.hasFatalFailure(), "Interaction outline fixture failed to render");
         }
         return renderer.captureRenderedFrame();
@@ -1596,7 +1599,6 @@ void verifyInteractionOutlines(SDL_Window* window, const std::filesystem::path& 
         }
     }
 
-#if SOKOBAN_ENABLE_DEBUG_UI
     const auto verifyDebugSilhouette = [&](TileType type, const std::string& label) {
         RenderFrameData debugFrame = makeFrame(false);
         debugFrame.tiles.erase(debugFrame.tiles.end() - 1);
@@ -1668,7 +1670,20 @@ void verifyInteractionOutlines(SDL_Window* window, const std::filesystem::path& 
         verifyDebugSilhouette(TileType::End, "occluded-end" + suffix);
         verifyDebugSilhouette(TileType::Knight, "occluded-knight" + suffix);
     }
-#endif
+    // A long label at the board's center should fill this narrow inset while
+    // leaving the editor panels on both sides untouched.
+    constexpr UiRect inset { {420, 96}, {80, 160} };
+    auto labelFrame = makeFrame(false);
+    const auto baseline = captureFrame(labelFrame, inset);
+    labelFrame.debugItemLabels.push_back({ {2, 2, 1}, {123, 456, 789} });
+    const auto labeled = captureFrame(labelFrame, inset);
+    const auto x = [&](uint32_t value) { return value * baseline.width / 640U; };
+    const auto y = [&](uint32_t value) { return value * baseline.height / 360U; };
+    verify(difference(baseline, labeled, x(420), y(96), x(500), y(176)) > 1.0,
+        "Maker debug coordinate label missed its projected board position");
+    verify(difference(baseline, labeled, 0, 0, x(420), baseline.height) == 0.0 &&
+            difference(baseline, labeled, x(500), 0, baseline.width, baseline.height) == 0.0,
+        "Maker debug coordinate label leaked outside the scene viewport");
     verify(vulkanDebug::validationErrorCount() == 0,
         "Vulkan validation reported an interaction outline rendering error");
 }

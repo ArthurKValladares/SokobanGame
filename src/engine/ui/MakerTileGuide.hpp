@@ -350,10 +350,7 @@ inline constexpr Entry levelSelector {
     case TileType::LecternNorth:
         return {
             "A stand that opens its authored text when a hero walks into it.",
-            overworld
-                ? "Rotate to choose its facing. Right-click to edit the text."
-                : "Place on an accessible path and rotate to choose its "
-                  "facing.",
+            "Rotate to choose its facing. Right-click to edit the text.",
             "book sign text message instructions"
         };
     default:

@@ -869,7 +869,6 @@ struct RenderFrameData {
         Seams seams {};
     };
 
-#if SOKOBAN_ENABLE_DEBUG_UI
     struct DebugItemLink {
         enum class Style : uint8_t { Dots, Arrows, BidirectionalArrows, Sightline, Stop };
         Vec3 from {};
@@ -885,7 +884,6 @@ struct RenderFrameData {
         static constexpr std::size_t textCapacity = 40;
         bool operator==(const DebugItemLabel&) const = default;
     };
-#endif
 
     struct OutputTransform {
         float exposureEv = defaultExposureEv;
@@ -1003,14 +1001,12 @@ struct RenderFrameData {
     FrameArray<Particle> particles;
     FrameArray<FlameVolume> flameVolumes;
     FrameArray<OverworldFogVolume> overworldFogVolumes;
-#if SOKOBAN_ENABLE_DEBUG_UI
     bool showOccludedEntities = false;
     // Separate draw-only geometry: it never participates in picking, camera
     // fitting, shadows or gameplay. Allocated only when the visualizer is on.
     FrameArray<Tile> debugItemOutlines;
     FrameArray<DebugItemLink> debugItemLinks;
     FrameArray<DebugItemLabel> debugItemLabels;
-#endif
     GroundSplatTextures groundSplat {};
     struct PaintedGroundMask {
         GroundBlendMask mask;
@@ -1081,14 +1077,11 @@ private:
         arenaBytesFor<RenderFrameData::FlameVolume>(
             RenderFrameData::flameVolumeCapacity) +
         arenaBytesFor<RenderFrameData::OverworldFogVolume>(
-            RenderFrameData::overworldFogVolumeCapacity)
-#if SOKOBAN_ENABLE_DEBUG_UI
-        + arenaBytesFor<RenderFrameData::Tile>(RenderFrameData::tileCapacity)
-        + arenaBytesFor<RenderFrameData::DebugItemLink>(
-            RenderFrameData::debugItemLinkCapacity)
-        + arenaBytesFor<RenderFrameData::DebugItemLabel>(RenderFrameData::tileCapacity)
-#endif
-        ;
+            RenderFrameData::overworldFogVolumeCapacity) +
+        arenaBytesFor<RenderFrameData::Tile>(RenderFrameData::tileCapacity) +
+        arenaBytesFor<RenderFrameData::DebugItemLink>(
+            RenderFrameData::debugItemLinkCapacity) +
+        arenaBytesFor<RenderFrameData::DebugItemLabel>(RenderFrameData::tileCapacity);
 }
 
 struct RenderPhaseTiming {

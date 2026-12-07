@@ -293,6 +293,53 @@ void testScreenBoundariesAreAnOverworldViewSetting(const FontAtlas& font)
     CHECK(!visible());
 }
 
+void testDebugViewTogglesEditorOverlays(const FontAtlas& font)
+{
+    TEST("debugViewTogglesEditorOverlays");
+    Fixture fixture(font);
+    auto& maker = fixture.maker;
+    auto& puzzle = maker.session();
+    CHECK(puzzle.newDraft(6, 4));
+    constexpr GridPosition3 turret {1, 2, 1};
+    puzzle.selectTile(TileType::TurretEast);
+    fixture.click({turret.x, turret.y});
+    const auto definition = puzzle.editor().documentDefinition();
+    const auto revision = puzzle.editRevision();
+
+    FrameArena arena("Maker debug view", renderFrameArenaBytes());
+    const auto build = [&] {
+        arena.reset();
+        return maker.buildEditFrame({}, arena, {});
+    };
+    const auto palette = MakerView::layout(viewportSize).palette;
+    const auto layers = palette.position + Vec2 {70, palette.size.y - 19};
+    const auto toggle = palette.position + Vec2 {100, 159};
+    CHECK(!build().showOccludedEntities);
+    fixture.clickUi(layers);
+    fixture.clickUi(toggle);
+    {
+        const auto frame = build();
+        CHECK(frame.showOccludedEntities);
+        CHECK(std::ranges::any_of(frame.debugItemLabels, [&](const auto& label) { return label.cell == turret; }));
+        CHECK(std::ranges::any_of(frame.debugItemLinks, [](const auto& link) {
+            return link.style == RenderFrameData::DebugItemLink::Style::Sightline;
+        }));
+    }
+    const auto switchMode = palette.position + Vec2 {palette.size.x - 40, 22};
+    fixture.clickUi(switchMode);
+    CHECK(maker.session().overworld() && build().showOccludedEntities);
+    CHECK(!maker.session().hasUnsavedChanges() && !maker.session().canUndo());
+    fixture.clickUi(switchMode);
+    fixture.clickUi(layers);
+    fixture.clickUi(toggle);
+    {
+        const auto frame = build();
+        CHECK(!frame.showOccludedEntities && frame.debugItemLabels.empty() && frame.debugItemLinks.empty());
+    }
+    CHECK(puzzle.editRevision() == revision && puzzle.editor().documentDefinition() == definition);
+    CHECK(puzzle.undo() && tileAt(puzzle, turret) == TileType::Air && !puzzle.canUndo());
+}
+
 void testPointerPaintsThePickedCell(const FontAtlas& font)
 {
     TEST("pointerPaintsThePickedCell");
@@ -1226,6 +1273,63 @@ void testBackUnwindsOneLevelAtATime(const FontAtlas& font)
     CHECK(fixture.host.backRequests == 0);
 }
 
+void testPuzzleLecternAndWardrobeThroughMaker(const FontAtlas& font)
+{
+    TEST("puzzleLecternAndWardrobeThroughMaker");
+    Fixture fixture(font);
+    auto& maker = fixture.maker;
+    auto& session = maker.session();
+    CHECK(session.newDraft(5, 5));
+    const auto panel = MakerView::layout(viewportSize).palette;
+    const auto choose = [&](std::string_view name) {
+        CHECK(maker.focusSearch());
+        auto* search = maker.activeTextEdit();
+        CHECK(search);
+        if (!search) return;
+        search->setText(std::string(name));
+        fixture.frame({});
+        fixture.clickUi(panel.position + Vec2 {60, 132});
+    };
+
+    choose("Wardrobe Engineer");
+    fixture.click({1, 2});
+    CHECK(tileAt(session, {1, 2, 1}) == TileType::WardrobeEngineer);
+    choose("Lectern");
+    InputRouter::Frame rotate;
+    rotate.makerEditor.rotateTilePressed = true;
+    fixture.frame(rotate);
+    fixture.click({2, 2});
+    CHECK(tileAt(session, {2, 2, 1}) == TileType::LecternEast);
+
+    // The mouse opens the text field on the placed lectern.
+    InputRouter::Frame inspect;
+    inspect.makerEditor.secondaryPressed = true;
+    const auto center = FakeHost::cellCenter(fixture.scene(), {2, 2});
+    fixture.frame(inspect, {.position = center});
+    CHECK(maker.dialogOpen() && maker.activeTextEdit());
+    if (!maker.activeTextEdit()) return;
+    maker.activeTextEdit()->setText(R"(Find the wardrobe.\nThen return.)");
+    SDL_Event enter {};
+    enter.type = SDL_EVENT_KEY_DOWN;
+    enter.key.key = SDLK_RETURN;
+    CHECK(maker.handleTextResult(enter, SdlTextInputResult::Submit).value_or(false));
+    fixture.frame({});
+    CHECK(!maker.dialogOpen());
+    const auto* lectern = session.lecternAt({2, 2, 1});
+    CHECK(lectern && lectern->text == "Find the wardrobe.\nThen return.");
+
+    // The keyboard/controller context action reopens the same message.
+    InputRouter::Frame focus;
+    focus.makerBoard.togglePressed = true;
+    fixture.frame(focus, {.position = center});
+    InputRouter::Frame context;
+    context.makerBoard.contextPressed = true;
+    fixture.frame(context);
+    CHECK(maker.dialogOpen() && maker.activeTextEdit());
+    if (maker.activeTextEdit())
+        CHECK(maker.activeTextEdit()->text() == R"(Find the wardrobe.\nThen return.)");
+}
+
 void testBoardCursorMovesAndUsesTheTool(const FontAtlas& font)
 {
     TEST("boardCursorMovesAndUsesTheTool");
@@ -1690,6 +1794,7 @@ int main()
         std::filesystem::path(SOKOBAN_TEST_ASSET_DIR));
     testOpeningCreatesAnEditableSession(font);
     testScreenBoundariesAreAnOverworldViewSetting(font);
+    testDebugViewTogglesEditorOverlays(font);
     testPointerPaintsThePickedCell(font);
     testGroundPaintThroughMaker(font);
     testMeshAndLightThroughMaker(font);
@@ -1704,6 +1809,7 @@ int main()
     testCampaignAuthoringKeepsBothWorkspaces(font);
     testPlaytestPanelAndBackSounds(font);
     testBackUnwindsOneLevelAtATime(font);
+    testPuzzleLecternAndWardrobeThroughMaker(font);
     testBoardCursorMovesAndUsesTheTool(font);
     testTestPlayBorrowsTheHostAndReturns(font);
     testEditFrameShowsTheBoardBeingEdited(font);

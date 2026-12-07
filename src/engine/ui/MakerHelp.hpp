@@ -73,6 +73,10 @@ inline constexpr Row boardRows[] {
       {},
       {},
       true },
+    { "Lecterns and wardrobes",
+      "Find them in Objects when editing a puzzle or in Overworld when editing "
+      "the map. Right-click a placed lectern to edit its message. Use the "
+      "wardrobe's variation dot to choose a character." },
 };
 
 inline constexpr Row groundPaintRows[] {
@@ -148,6 +152,10 @@ inline constexpr Row layerRows[] {
     { "Lock to layer",
       "Show and edit only the active layer. Press again to show all layers.",
       InputAction::EditorToggleLayerLock },
+    { "Show Debug View",
+      "Open Layers to reveal hidden pieces, links between mechanisms, movement "
+      "paths, turret sightlines and object coordinates. Use Show Only This Layer "
+      "to inspect one layer at a time." },
     { "Undo",
       "Undo the last edit. Moving a tile or dragging across the board counts "
       "as one edit.",
@@ -340,9 +348,6 @@ inline constexpr Row overworldRows[] {
     { "Lorekeeper",
       "The overworld has one player start. Choose Lorekeeper in Characters to "
       "place it." },
-    { "Overworld tiles",
-      "Wardrobes change the active character. Right-click a lectern to edit "
-      "its message." },
     { "Level Selectors",
       "Place a Level Selector on a path and click it to attach any saved puzzle. "
       "Default Puzzles lists puzzles used by the default campaign. Saved Puzzles "

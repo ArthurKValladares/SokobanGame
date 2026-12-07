@@ -160,11 +160,12 @@ controllers fall back to the generic glyph set.
 ## Lecterns and Activate
 
 Lecterns are fixed blocks that open a reading box when a hero walks into them.
-Click **Lectern** in the editor's tile palette, then press `R` or click
-**Rotate** to choose North, East, South, or West before painting
-the stand. Replacing an existing lectern with another direction preserves its
-text and supports undo/redo. The eyedropper and Recent tiles retain the direction.
-Select the stand in the **Lecterns** section to enter its text.
+In Maker, choose **Objects → Lectern** in a puzzle or **Overworld → Lectern**
+on an overworld map. Press `R` or click **Rotate** to choose its facing before
+placing it. Right-click the stand to edit its text. In the ImGui editor,
+select the stand in the **Lecterns** section. Repainting a lectern in another
+direction preserves its message and supports undo/redo.
+The eyedropper and Recent tiles retain the direction.
 Text supports line breaks, wraps to the box, and uses pages when needed.
 Use the page buttons to change pages. Walk
 away from the lectern to close the box, or use Activate or Back (Escape by
@@ -1356,6 +1357,10 @@ Beam emitters use color swatches. **Rotate** (`R` by default) changes direction;
 tiles whose only alternatives are rotations have no variation menu. Back closes
 the menu.
 
+In a puzzle, choose **Objects → Wardrobe** and use its variation dot to pick
+the character inside. You can also search for a specific wardrobe by name,
+such as **Wardrobe Engineer**. A hero who enters it swaps characters with it.
+
 Expand **Decorations** and choose **Grass**, **Pebbles**, **Moss**, **Fallen Leaves**,
 or **Fence**; the palette search finds them too. Their variation menus show
 one tile-edge icon for each of the four layouts, plus four mesh versions and
@@ -1385,6 +1390,13 @@ even with the layer lock on. Ground and walls get new mesh and rotation choices
 while preserving paint, terrain joins, and stone or cliff wall families. Fence
 posts and slats keep their positions, rotations, scales, and attached lights.
 One **Undo** restores the previous variations.
+
+In either Maker editor, open **Layers → Show Debug View** to inspect the
+current screen. Amber silhouettes reveal hidden pieces. Colored links show
+which mechanisms are connected. Lines show turret sightlines, arrows show
+travel directions, and circles mark stops. Configurable objects show their grid
+coordinates. **Show Only This Layer** narrows the view to the active layer.
+Use **Hide Debug View** to return to the normal editing view.
 
 ## Level Editor
 

@@ -315,13 +315,11 @@ void VulkanPipelineFactory::create(CreateInfo createInfo)
         outlineBox_ = createScenePipeline(
             outlineBoxVert, outlineFrag, VertexLayout::None,
             createInfo.sampleCount, createInfo.depthFormat, sceneFormat, false);
-#if SOKOBAN_ENABLE_DEBUG_UI
         const VkShaderModule debugLinkFrag = shaderModule(shaderCatalog::debugLinkFrag);
         const VkShaderModule debugLinkVert = shaderModule(shaderCatalog::debugLinkVert);
         debugLink_ = createScenePipeline(
             debugLinkVert, debugLinkFrag, VertexLayout::None,
             createInfo.sampleCount, createInfo.depthFormat, sceneFormat, false);
-#endif
 
         scene_ = createScenePipeline(
             triangleVert, triangleFrag, VertexLayout::None,
@@ -438,9 +436,7 @@ void VulkanPipelineFactory::create(CreateInfo createInfo)
             std::pair { outline_, "Item outline pipeline" },
             std::pair { outlineSkinned_, "Item skinned outline pipeline" },
             std::pair { outlineBox_, "Item box outline pipeline" },
-#if SOKOBAN_ENABLE_DEBUG_UI
             std::pair { debugLink_, "Dotted item link pipeline" },
-#endif
             std::pair { scene_, "Scene pipeline" },
             std::pair { sceneOpaque_, "Scene pipeline (opaque)" },
             std::pair { skyClouds_, "Layered sky clouds pipeline" },
@@ -523,9 +519,7 @@ void VulkanPipelineFactory::destroy()
             bloomExtract_, bloomBlur_, bloomWideHorizontal_, bloomWideVertical_,
             worldTransition_, tonemap_,
             outline_, outlineSkinned_, outlineBox_,
-#if SOKOBAN_ENABLE_DEBUG_UI
             debugLink_,
-#endif
         };
         for (VkPipeline pipeline : pipelines) {
             if (pipeline) {
@@ -576,9 +570,7 @@ void VulkanPipelineFactory::destroy()
     outline_ = VK_NULL_HANDLE;
     outlineSkinned_ = VK_NULL_HANDLE;
     outlineBox_ = VK_NULL_HANDLE;
-#if SOKOBAN_ENABLE_DEBUG_UI
     debugLink_ = VK_NULL_HANDLE;
-#endif
     layout_ = VK_NULL_HANDLE;
     shadowFormat_ = VK_FORMAT_UNDEFINED;
     pipelineCache_ = VK_NULL_HANDLE;

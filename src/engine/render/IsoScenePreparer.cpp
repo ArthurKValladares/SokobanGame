@@ -2363,12 +2363,9 @@ void IsoScenePreparer::prepare(
     scene.hasTranslucentContent =
         !scene.translucentFaceIndices.empty() ||
         !scene.translucentModelIndices.empty() ||
-        !scene.particles.empty()
-#if SOKOBAN_ENABLE_DEBUG_UI
-        || !frameData.debugItemOutlines.empty() || !frameData.debugItemLinks.empty()
-        || (frameData.showOccludedEntities && frameData.viewMode == RenderViewMode::Isometric3D)
-#endif
-        ;
+        !scene.particles.empty() ||
+        !frameData.debugItemOutlines.empty() || !frameData.debugItemLinks.empty() ||
+        (frameData.showOccludedEntities && frameData.viewMode == RenderViewMode::Isometric3D);
 }
 
 namespace {

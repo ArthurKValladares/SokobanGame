@@ -361,7 +361,7 @@ private:
         MakerMeshField meshField {};
         uint32_t layer = 0;
         MakerSession::LayerLoss layerLoss;
-        std::optional<GridPosition3> overworldItem;
+        std::optional<GridPosition3> itemCell;
         bool legacySelectorTarget = false;
         bool missingSelectorTarget = false;
         std::optional<std::string> savedLevelId;
@@ -473,7 +473,7 @@ private:
     void refreshProblems(bool force = false);
     [[nodiscard]] bool problemTargetPlayable(std::string_view name);
     void jumpToProblem(const MakerSession::Problem& problem);
-    [[nodiscard]] bool openOverworldItem(
+    [[nodiscard]] bool openBoardItem(
         GridPosition3 cell,
         bool selectorsOnly = false);
     void openDraftDialog(MakerDraftDialogMode mode, std::string_view name = {});
@@ -577,6 +577,7 @@ private:
     std::optional<UiRect> viewport_;
     MakerViewportCamera viewportCamera_;
     bool showScreenBoundaries_ = false;
+    bool showDebugView_ = false;
     std::optional<Vec2> panPosition_;
     std::optional<GridPosition3> hover_;
     std::optional<GridPosition3> areaDragAnchor_;

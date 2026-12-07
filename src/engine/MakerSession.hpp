@@ -155,7 +155,8 @@ public:
     void clearLevelSelectorSource();
     [[nodiscard]] std::vector<SelectorConnection> levelSelectorConnections()
         const;
-    bool editOverworldLectern(GridPosition3 cell, std::string text);
+    [[nodiscard]] const Level::Lectern* lecternAt(GridPosition3 cell) const;
+    bool editLectern(GridPosition3 cell, std::string text);
     [[nodiscard]] std::size_t resizeTileLossCount(
         uint32_t width,
         uint32_t height) const;

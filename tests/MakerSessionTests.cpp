@@ -187,7 +187,7 @@ void testOverworldLorekeeperAndMetadata()
     maker.selectTile(TileType::LecternNorth);
     CHECK(maker.beginStroke({ 4, 3 }));
     CHECK(maker.endStroke());
-    CHECK(maker.editOverworldLectern({ 4, 3, 1 }, "Welcome to the overworld."));
+    CHECK(maker.editLectern({ 4, 3, 1 }, "Welcome to the overworld."));
     CHECK(maker.editor().lecterns().size() == 1);
     if (maker.editor().lecterns().size() != 1) return;
     CHECK(maker.editor().lecterns().front().text == "Welcome to the overworld.");
@@ -209,10 +209,56 @@ void testOverworldLorekeeperAndMetadata()
     CHECK(reopened.newOverworldDraft(9, 7));
     CHECK(reopened.loadDraft(store, "New Overworld"));
     CHECK(reopened.currentScreenId() == west.id);
+    const GridPosition3 neighboringBook { 13, 3, 1 };
+    const auto* lectern = reopened.lecternAt(neighboringBook);
+    CHECK(lectern && lectern->text == "Welcome to the overworld.");
+    CHECK(reopened.editLectern(neighboringBook, "From the west."));
+    CHECK(reopened.undo());
     CHECK(reopened.selectOverworldScreen(1));
     CHECK(reopened.editor().lecterns().size() == 1);
     CHECK(reopened.editor().selectors().size() == 1);
     CHECK(!reopened.hasUnsavedChanges());
+}
+
+void testPuzzleLecternAndWardrobe()
+{
+    TEST("makerPuzzleLecternAndWardrobe");
+    TemporaryDraftDirectory directory;
+    const MakerDraftStore store(directory.root);
+    MakerSession maker;
+    CHECK(maker.newDraft(6, 3));
+    const auto place = [&](TileType tile, GridPosition cell) {
+        maker.selectTile(tile);
+        CHECK(maker.beginStroke(cell));
+        CHECK(maker.endStroke());
+    };
+    place(TileType::Player, { 0, 1 });
+    place(TileType::End, { 5, 1 });
+    place(TileType::WardrobeEngineer, { 2, 1 });
+    place(TileType::LecternEast, { 3, 1 });
+    const GridPosition3 book { 3, 1, 1 };
+    const GridPosition3 wardrobe { 2, 1, 1 };
+    const std::string text = "Take the stairs.\nChange clothes first.";
+    CHECK(!maker.lecternAt(wardrobe) && !maker.editLectern(wardrobe, text));
+    CHECK(maker.editLectern(book, text));
+    const auto revision = maker.editRevision();
+    CHECK(maker.editLectern(book, text) && maker.editRevision() == revision);
+    CHECK(maker.undo());
+    CHECK(maker.lecternAt(book) && maker.lecternAt(book)->text.empty());
+    CHECK(maker.undo() && !maker.lecternAt(book));
+    CHECK(maker.redo() && maker.redo());
+    CHECK(maker.lecternAt(book) && maker.lecternAt(book)->text == text);
+
+    CHECK(maker.saveDraft(store, "Changing room") == MakerSession::SaveDraftResult::Saved);
+    MakerSession loaded;
+    CHECK(loaded.loadDraft(store, "Changing room"));
+    CHECK(loaded.lecternAt(book) && loaded.lecternAt(book)->text == text);
+    const auto level = loaded.buildPlaytestLevel();
+    CHECK(level.has_value());
+    if (!level) return;
+    CHECK(level->authoredTileAt(book.x, book.y, book.z) == TileType::LecternEast);
+    CHECK(level->lecternAt(book) && level->lecternAt(book)->text == text);
+    CHECK(level->wardrobeAt(wardrobe) && level->wardrobeAt(wardrobe)->character == CharacterType::Engineer);
 }
 
 void testLockedOverworldLayerDoesNotFallBackInNeighbors()
@@ -3237,6 +3283,7 @@ int main()
     testPaintingAcrossOverworldSeam();
     testVisibleOverworldScreenBoundaries();
     testOverworldLorekeeperAndMetadata();
+    testPuzzleLecternAndWardrobe();
     testLockedOverworldLayerDoesNotFallBackInNeighbors();
     testLevelSelectorAttachmentsAndUnlockLinks();
     testOverworldPortalsPairAcrossScreens();

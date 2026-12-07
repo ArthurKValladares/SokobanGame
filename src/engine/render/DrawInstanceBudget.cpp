@@ -35,7 +35,6 @@ uint64_t ordinarySceneDrawInstanceReserve(
     }
     reserve = saturatedAdd(reserve, scene.particles.size());
     reserve = saturatedAdd(reserve, frame.waterSurfaces.size());
-#if SOKOBAN_ENABLE_DEBUG_UI
     if (frame.showOccludedEntities && frame.viewMode == RenderViewMode::Isometric3D) {
         reserve = saturatedAdd(reserve, static_cast<uint64_t>(
             std::ranges::count(frame.tiles, true, &RenderFrameData::Tile::interactionOutline)));
@@ -44,7 +43,6 @@ uint64_t ordinarySceneDrawInstanceReserve(
     reserve = saturatedAdd(reserve, frame.debugItemLinks.size());
     reserve = saturatedAdd(reserve, saturatedMultiply(frame.debugItemLabels.size(),
         RenderFrameData::DebugItemLabel::textCapacity + 1ULL));
-#endif
     if (frame.viewMode == RenderViewMode::TopDown2D) {
         reserve = saturatedAdd(reserve, frame.tiles.size());
         reserve = saturatedAdd(reserve,

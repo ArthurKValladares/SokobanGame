@@ -91,9 +91,7 @@ public:
         RenderFrameData frame = initializeEditorFrame();
         appendOverworldNeighbors(frame);
         appendEditorLayers(frame);
-#if SOKOBAN_ENABLE_DEBUG_UI
         appendDebugView(frame);
-#endif
         if (input_.resizePreviewSize) {
             appendResizeFill(frame);
         } else {
@@ -251,7 +249,6 @@ private:
         }
     }
 
-#if SOKOBAN_ENABLE_DEBUG_UI
     void appendDebugView(RenderFrameData& frame) const
     {
         if (!input_.showDebugView) {
@@ -580,7 +577,6 @@ private:
                 static_cast<float>(selector.cell.z) + 1.0f });
         }
     }
-#endif
 
     [[nodiscard]] std::optional<GridPosition3> pendingTileMoveSource() const
     {

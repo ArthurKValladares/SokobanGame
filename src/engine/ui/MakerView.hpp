@@ -181,6 +181,7 @@ struct MakerViewState { // NOLINT(clang-analyzer-optin.performance.Padding)
     bool overworld = false;
     bool showNeighbors = true;
     bool showScreenBoundaries = false;
+    bool showDebugView = false;
     GridPosition overworldScreen {};
     bool placingSelector = false;
     bool hasMultipleOverworldScreens = false;
@@ -286,6 +287,7 @@ enum class MakerCommand : uint8_t {
     RandomizeRocks,
     RandomizeWalls,
     RandomizeFences,
+    ToggleDebugView,
 };
 
 struct MakerViewAction {

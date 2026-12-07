@@ -647,8 +647,15 @@ void testPaletteVariationMenus(const FontAtlas& font)
     CHECK(view.closeVariationMenu());
     CHECK(!view.closeVariationMenu());
 
-    state.brush = TileType::BeamEmitterBlueWest;
+    state.brush = TileType::WardrobeWitch;
     state.randomTileVariation = false;
+    search("Objects wardrobe");
+    CHECK(click(dot).tile == TileType::WardrobeWitch);
+    CHECK(view.variationMenuOpen());
+    CHECK(click(popup + Vec2 { 37, 81 }).tile == TileType::WardrobeLorekeeper);
+    CHECK(view.closeVariationMenu());
+
+    state.brush = TileType::BeamEmitterBlueWest;
     search("beam orange");
     CHECK(click(dot).tile == TileType::BeamEmitterBlueWest);
     const auto orange = click(popup + Vec2 { 84, 80 });
@@ -1880,11 +1887,14 @@ void testOverworldMakerControls(const FontAtlas& font)
         return click(firstTile);
     };
     CHECK(search("lorekeeper player").tile == TileType::Player);
-    for (const auto& character : characterRoster) {
-        const std::string wardrobeName = "Wardrobe " + std::string(character.displayName);
-        CHECK(makerTileGuide::name(character.wardrobeTile, true) == wardrobeName);
-        CHECK_MESSAGE(search(wardrobeName).tile == character.wardrobeTile, wardrobeName.c_str());
-    }
+    const auto checkWardrobes = [&] {
+        for (const auto& character : characterRoster) {
+            const std::string wardrobeName = "Wardrobe " + std::string(character.displayName);
+            CHECK(makerTileGuide::name(character.wardrobeTile, state.overworld) == wardrobeName);
+            CHECK_MESSAGE(search(wardrobeName).tile == character.wardrobeTile, wardrobeName.c_str());
+        }
+    };
+    checkWardrobes();
     state.brush = TileType::WardrobeLorekeeper;
     CHECK(search(" wardrobe WITCH ").tile == TileType::WardrobeWitch);
     state.brush = TileType::Ground;
@@ -1904,7 +1914,9 @@ void testOverworldMakerControls(const FontAtlas& font)
         }
     }
     CHECK(search("level selector").command == MakerCommand::None);
-    CHECK(!search("lectern message").tile);
+    CHECK(search("Objects lectern message").tile == TileType::LecternNorth);
+    CHECK(search("Objects wardrobe ranger").tile == TileType::WardrobeRanger);
+    checkWardrobes();
     CHECK(search("objective").tile == TileType::End);
     CHECK(search("carry collect pickup").tile == TileType::Engineer);
     CHECK(search("powerup force push").tile == TileType::PowerupForcePush);
@@ -1984,11 +1996,20 @@ void testMakerLayersAndProperties(const FontAtlas& font)
     CHECK(click({ 157.0f, 162.0f }).command == MakerCommand::AddLayerBelow);
     CHECK(click({ 104.0f, 196.0f }).command == MakerCommand::ToggleWaterLayer);
     CHECK(click({ 104.0f, 232.0f }).command == MakerCommand::ToggleLayerLock);
-    CHECK(click({ 104.0f, 266.0f }).command == MakerCommand::DeleteLayer);
-    const auto selectLayer = click({ 104.0f, 303.0f });
+    CHECK(!state.showDebugView);
+    CHECK(click({ 104.0f, 266.0f }).command == MakerCommand::ToggleDebugView);
+    state.showDebugView = true;
+    state.overworld = true;
+    ui.beginFrame(viewport, {});
+    const auto hideDebug = view.draw(ui, layout, state, { .navigation = { .activate = true } });
+    ui.endFrame();
+    CHECK(hideDebug.command == MakerCommand::ToggleDebugView);
+    state.overworld = false;
+    CHECK(click({ 104.0f, 303.0f }).command == MakerCommand::DeleteLayer);
+    const auto selectLayer = click({ 104.0f, 338.0f });
     CHECK(selectLayer.command == MakerCommand::SelectLayer && selectLayer.layer == 2);
     state.layerPanel.canDelete = false;
-    CHECK(click({ 104.0f, 266.0f }).command == MakerCommand::None);
+    CHECK(click({ 104.0f, 303.0f }).command == MakerCommand::None);
     CHECK(click({ 33.0f, 414.0f }).command == MakerCommand::ShowPalette);
     CHECK(!view.focusTileSearch());
 

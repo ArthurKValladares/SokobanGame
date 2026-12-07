@@ -3268,7 +3268,6 @@ void testEditorLinkColorPreviewTintsSceneByGroupAndScope()
     CHECK(!editor.canUndo());
 }
 
-#if SOKOBAN_ENABLE_DEBUG_UI
 void testEditorOccludedEntityVisualization()
 {
     TEST("editorOccludedEntityVisualization");
@@ -3583,7 +3582,6 @@ void testEditorDebugRoutesAndSightlines()
         return link.from.z <= 2.0f && link.to.z <= 2.0f;
     }));
 }
-#endif
 
 void testRotatedEnemyFacesHeroAgainOnNextAction()
 {
@@ -8341,9 +8339,7 @@ void testLecternFacingInGameplayEditorAndPreviews()
 
         const auto editorFrame = RenderFrameBuilder::buildEditor({
             .manifest = manifest, .editor = editor, .settings = {},
-#if SOKOBAN_ENABLE_DEBUG_UI
             .showDebugView = true,
-#endif
         });
         checkTile(editorFrame.tiles, source, expectedTurns[direction], "editor lectern");
         const auto definition = editor.documentDefinition();
@@ -8834,12 +8830,10 @@ int main()
     testGameplayEndsStayActiveAcrossPressurePlateChanges();
     testEditorDrawsPlatesBeneathTheirOccupants();
     testEditorLinkColorPreviewTintsSceneByGroupAndScope();
-#if SOKOBAN_ENABLE_DEBUG_UI
     testEditorOccludedEntityVisualization();
     testEditorLinkedItemVisualization();
     testEditorDebugCoordinateLabels();
     testEditorDebugRoutesAndSightlines();
-#endif
     testRotatedEnemyFacesHeroAgainOnNextAction();
     testScaledEditorEdgeBlocksRemainPickable();
     testEditorFrameProvidesInvisibleExpansionBorderAndPreview();

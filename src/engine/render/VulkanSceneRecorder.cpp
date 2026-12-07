@@ -31,9 +31,9 @@
 #include "engine/render/VulkanShadowPass.hpp"
 #include "engine/render/VulkanSsaoPass.hpp"
 #include "engine/render/VulkanSwapchainResources.hpp"
+#include "engine/ui/FontAtlas.hpp"
 
 #if SOKOBAN_ENABLE_DEBUG_UI
-#include "engine/ui/FontAtlas.hpp"
 #include <imgui.h>
 #include <imgui_impl_vulkan.h>
 #endif
@@ -116,6 +116,13 @@ static_assert(static_cast<uint32_t>(DrawMaterialMode::GltfMaterial)
             static_cast<uint32_t>(std::max(0, bottom - top)),
         },
     };
+}
+
+[[nodiscard]] std::optional<VkRect2D> sceneDestination(const UiDrawData& ui, VkExtent2D target)
+{
+    if (!ui.sceneViewport) return std::nullopt;
+    if (ui.viewportSize.x <= 0.0f || ui.viewportSize.y <= 0.0f) return VkRect2D {};
+    return uiScissor(*ui.sceneViewport, ui.viewportSize, target);
 }
 
 double elapsedMilliseconds(std::chrono::steady_clock::time_point start)
@@ -402,7 +409,6 @@ struct VulkanSceneRecorder::Scratch {
     }
 };
 
-#if SOKOBAN_ENABLE_DEBUG_UI
 struct VulkanSceneRecorder::DebugLabelFont {
     std::array<FontGlyph, 95> glyphs;
     float pixelHeight = 0.0f;
@@ -422,7 +428,6 @@ void VulkanSceneRecorder::setDebugLabelFont(const FontAtlas& font)
     debugLabelFont_->ascent = font.ascent();
     debugLabelFont_->lineHeight = font.lineHeight();
 }
-#endif
 
 VulkanSceneRecorder::VulkanSceneRecorder()
     : scratch_(std::make_unique<Scratch>())
@@ -465,9 +470,7 @@ public:
         , models_(resources.modelResources)
         , groundChunks_(resources.groundChunkResources)
         , uiResources_(resources.uiResources)
-#if SOKOBAN_ENABLE_DEBUG_UI
         , debugLabelFont_(recorder.debugLabelFont_.get())
-#endif
         , configuration_(configuration)
         , pointShadowFaceCache_(recorder.pointShadowFaceCache_)
         , islandShadow_(recorder.islandShadow_)
@@ -1018,15 +1021,8 @@ public:
                 true,
                 true);
         } else {
-            std::optional<VkRect2D> sceneDestination;
-            if (uiDrawData.sceneViewport) {
-                sceneDestination = uiDrawData.viewportSize.x > 0.0f &&
-                    uiDrawData.viewportSize.y > 0.0f
-                    ? uiScissor(*uiDrawData.sceneViewport, uiDrawData.viewportSize, extent)
-                    : VkRect2D {};
-            }
             swapchain_.upscaleSceneToSwapchain(
-                commandBuffer, imageIndex, stats_, sceneDestination);
+                commandBuffer, imageIndex, stats_, sceneDestination(uiDrawData, extent));
             recordOverlayRendering(
                 commandBuffer,
                 swapchain_.image(imageIndex),
@@ -2539,11 +2535,9 @@ private:
                 options.content != SceneContent::MirrorPreviewOnly) {
                 drawBlurredSolidDepth(commandBuffer, scene, frameData);
             }
-#if SOKOBAN_ENABLE_DEBUG_UI
             if (translucentPass && options.content != SceneContent::MirrorPreviewOnly) {
                 drawDebugView(commandBuffer, scene, frameData);
             }
-#endif
         } else {
             drawTopDownTiles(commandBuffer, frameData, scene, options);
         }
@@ -2938,7 +2932,6 @@ private:
         return boundPipeline != VK_NULL_HANDLE;
     }
 
-#if SOKOBAN_ENABLE_DEBUG_UI
     void drawDebugOutlineTile(
         VkCommandBuffer commandBuffer,
         const RenderFrameData::Tile& tile,
@@ -3145,31 +3138,35 @@ private:
         flush();
         vkCmdSetDepthTestEnable(commandBuffer, swapchain_.depthView() ? VK_TRUE : VK_FALSE);
     }
-#endif
 
-#if SOKOBAN_ENABLE_DEBUG_UI
     void drawDebugCoordinateLabels(
         VkCommandBuffer commandBuffer,
         const VulkanSceneRecorder::SceneInput& input,
-        Vec2 viewport)
+        VkExtent2D targetExtent,
+        VkRect2D sceneRect)
     {
-        if (!debugLabelFont_ || debugLabelFont_->pixelHeight <= 0.0f) { return; }
+        if (sceneRect.extent.width == 0 || sceneRect.extent.height == 0 ||
+            debugLabelFont_->pixelHeight <= 0.0f) { return; }
         const auto& font = *debugLabelFont_;
         constexpr float fontSize = 32.0f;
         const float scale = fontSize / font.pixelHeight;
+        const Vec2 viewport { static_cast<float>(targetExtent.width), static_cast<float>(targetExtent.height) };
         const Mat4 clipFromWorld = isoClipFromWorld(input.prepared.isoLayout, input.prepared.renderExtent);
         const RenderFrameData::Lighting unlit {};
         const auto draw = [&](const UiDrawCommand& command) {
             drawQuadRun(commandBuffer, drawUiRect(command, viewport, unlit), 1);
         };
+        vkCmdSetScissor(commandBuffer, 0, 1, &sceneRect);
         for (const auto& label : input.frameData.debugItemLabels) {
             const Vec4 clip = transform(clipFromWorld, toVec4(label.position, 1.0f));
             if (clip.w <= 0.00001f || clip.z < 0.0f || clip.z > clip.w ||
                 std::abs(clip.x) > clip.w || std::abs(clip.y) > clip.w) {
                 continue;
             }
-            const Vec2 anchor { (clip.x / clip.w * 0.5f + 0.5f) * viewport.x,
-                (0.5f - clip.y / clip.w * 0.5f) * viewport.y };
+            const Vec2 anchor {
+                static_cast<float>(sceneRect.offset.x) + (clip.x / clip.w * 0.5f + 0.5f) * static_cast<float>(sceneRect.extent.width),
+                static_cast<float>(sceneRect.offset.y) + (0.5f - clip.y / clip.w * 0.5f) * static_cast<float>(sceneRect.extent.height),
+            };
             std::array<char, RenderFrameData::DebugItemLabel::textCapacity> text {};
             std::snprintf(text.data(), text.size(), "(%d, %d, %d)",
                 label.cell.x, label.cell.y, label.cell.z);
@@ -3199,8 +3196,9 @@ private:
                 cursor += glyph.advance * scale;
             }
         }
+        const VkRect2D fullTarget { {0, 0}, targetExtent };
+        vkCmdSetScissor(commandBuffer, 0, 1, &fullTarget);
     }
-#endif
 
     void recordOverlayRendering(
         VkCommandBuffer commandBuffer,
@@ -3217,13 +3215,8 @@ private:
 #if !SOKOBAN_ENABLE_DEBUG_UI
         renderImGui = false;
 #endif
-        bool hasDebugLabels = false;
-#if SOKOBAN_ENABLE_DEBUG_UI
-        hasDebugLabels = renderGameUi && debugScene && debugLabelFont_ &&
+        const bool hasDebugLabels = renderGameUi && debugScene && debugLabelFont_ &&
             !debugScene->frameData.debugItemLabels.empty();
-#else
-        (void)debugScene;
-#endif
         const bool hasGameUi =
             renderGameUi &&
             !uiDrawData.commands.empty() &&
@@ -3237,12 +3230,10 @@ private:
 
         if (hasGameUi || hasDebugLabels) {
             bindUiPassState(commandBuffer, targetExtent);
-#if SOKOBAN_ENABLE_DEBUG_UI
             if (hasDebugLabels) {
-                drawDebugCoordinateLabels(commandBuffer, *debugScene,
-                    { static_cast<float>(targetExtent.width), static_cast<float>(targetExtent.height) });
+                drawDebugCoordinateLabels(commandBuffer, *debugScene, targetExtent,
+                    sceneDestination(uiDrawData, targetExtent).value_or(VkRect2D { {0, 0}, targetExtent }));
             }
-#endif
             if (hasGameUi) {
                 drawGameUi(commandBuffer, uiDrawData, targetExtent);
             }
@@ -5377,9 +5368,7 @@ private:
     VulkanModelResources& models_;
     VulkanGroundChunkCache& groundChunks_;
     VulkanUiResources& uiResources_;
-#if SOKOBAN_ENABLE_DEBUG_UI
     const VulkanSceneRecorder::DebugLabelFont* debugLabelFont_ = nullptr;
-#endif
     const VulkanSceneRecorder::FrameConfiguration& configuration_;
     PointShadowFaceCache& pointShadowFaceCache_;
     IslandShadowCache& islandShadow_;

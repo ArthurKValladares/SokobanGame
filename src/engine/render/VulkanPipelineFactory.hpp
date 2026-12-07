@@ -119,9 +119,7 @@ public:
     [[nodiscard]] VkPipeline outline() const { return outline_; }
     [[nodiscard]] VkPipeline outlineSkinned() const { return outlineSkinned_; }
     [[nodiscard]] VkPipeline outlineBox() const { return outlineBox_; }
-#if SOKOBAN_ENABLE_DEBUG_UI
     [[nodiscard]] VkPipeline debugLink() const { return debugLink_; }
-#endif
 
 private:
     enum class VertexLayout : uint8_t {
@@ -232,9 +230,7 @@ private:
     VkPipeline outline_ = VK_NULL_HANDLE;
     VkPipeline outlineSkinned_ = VK_NULL_HANDLE;
     VkPipeline outlineBox_ = VK_NULL_HANDLE;
-#if SOKOBAN_ENABLE_DEBUG_UI
     VkPipeline debugLink_ = VK_NULL_HANDLE;
-#endif
 };
 
 } // namespace sokoban

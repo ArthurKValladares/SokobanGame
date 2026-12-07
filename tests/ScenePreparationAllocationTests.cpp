@@ -622,9 +622,7 @@ void testEditorFrameAllocations()
         arena.reset();
         const auto frame = RenderFrameBuilder::buildEditor({
             .manifest = manifest, .editor = editor, .settings = {},
-#if SOKOBAN_ENABLE_DEBUG_UI
             .showDebugView = true,
-#endif
             .overworldNeighbors = neighbors,
         }, arena);
         CHECK(frame.tiles.arenaBacked());

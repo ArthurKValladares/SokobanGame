@@ -85,7 +85,7 @@ constexpr auto characters = [] {
 }();
 constexpr std::array overworldCharacters { characterDefinition(CharacterType::Lorekeeper).startTile };
 // The wardrobe family row exposes all roster wardrobes through its variant picker.
-constexpr std::array overworldTiles { TileType::LecternNorth, TileType::WardrobeRogue };
+constexpr std::array furnishings { TileType::LecternNorth, TileType::WardrobeRogue };
 constexpr std::array objects {
     TileType::RoundRock,
     TileType::Gem,
@@ -134,7 +134,7 @@ constexpr std::array groups {
     TileGroup { "Basics", basics },
     TileGroup { "Terrain", terrain },
     TileGroup { "Characters", characters },
-    TileGroup { "Overworld", overworldTiles },
+    TileGroup { "Overworld", furnishings },
     TileGroup { "Objects", objects },
     TileGroup { "Mechanisms", mechanisms },
     TileGroup { "Rails", rail },
@@ -144,6 +144,7 @@ constexpr std::array groups {
 constexpr std::size_t charactersSection = 2;
 constexpr std::size_t terrainSection = 1;
 constexpr std::size_t overworldSection = 3;
+constexpr std::size_t objectsSection = 4;
 constexpr std::size_t decorationsSection = 8;
 
 struct PaletteTool {
@@ -177,7 +178,7 @@ constexpr std::array paletteTools {
 
 constexpr std::size_t paletteTileCount = basics.size() + terrain.size() +
     characters.size() + objects.size() + mechanisms.size() + rail.size() + powerups.size() +
-    overworldTiles.size() + 1 + TileDecorations::styles.size() + paletteTools.size();
+    furnishings.size() + 1 + TileDecorations::styles.size() + paletteTools.size();
 constexpr UiControlId firstTileId = 100;
 constexpr UiControlId firstPaletteSectionId = firstTileId - groups.size();
 constexpr std::size_t paletteRowCapacity = paletteTileCount + groups.size();
@@ -1942,6 +1943,11 @@ MakerViewAction drawMakerDetailsPanel(
             true,
             state.layerLocked ? Tone::Accent : Tone::Normal);
         button(
+            state.showDebugView ? "Hide Debug View" : "Show Debug View",
+            { .command = MakerCommand::ToggleDebugView },
+            true,
+            state.showDebugView ? Tone::Accent : Tone::Normal);
+        button(
             "Delete Layer",
             { .command = MakerCommand::DeleteLayer },
             state.layerPanel.canDelete,
@@ -3207,12 +3213,9 @@ MakerViewAction MakerView::drawEditorControls(
             };
             y += (tileHeight + tileGap) * scale;
         };
-        const auto tiles = state.overworld && index == charactersSection
-            ? std::span<const TileType> { overworldCharacters }
-            : groups[index].tiles;
-        for (TileType tile : tiles) {
-            if (state.overworld && tile == TileType::End) continue;
-            if (makerPaletteVariants::tileFamily(tile) != tile) continue;
+        const auto appendTile = [&](TileType tile) {
+            if (state.overworld && tile == TileType::End) return;
+            if (makerPaletteVariants::tileFamily(tile) != tile) return;
             const auto variants = makerPaletteVariants::tileVariants(tile);
             const bool selected = selectedTile(tile, state.brush);
             auto displayed = selected ? state.brush : tile;
@@ -3227,11 +3230,18 @@ MakerViewAction MakerView::drawEditorControls(
                     const auto match = std::ranges::find_if(variants, [&](TileType variant) {
                         return makerTileGuide::matches(variant, groups[index].label, query, state.overworld);
                     });
-                    if (match == variants.end()) continue;
+                    if (match == variants.end()) return;
                     if (!selected) displayed = *match;
                 }
             }
             appendRow(tileId(tile), displayed, false);
+        };
+        const auto tiles = state.overworld && index == charactersSection
+            ? std::span<const TileType> { overworldCharacters }
+            : groups[index].tiles;
+        for (const auto tile : tiles) appendTile(tile);
+        if (!state.overworld && index == objectsSection) {
+            for (const auto tile : furnishings) appendTile(tile);
         }
         if (index == overworldSection) {
             const auto& entry = makerTileGuide::levelSelector;
