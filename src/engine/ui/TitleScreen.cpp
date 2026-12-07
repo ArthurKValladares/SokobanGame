@@ -427,7 +427,7 @@ std::optional<TitleAction> TitleScreen::drawMain(
     drawCampaignName(
         ui,
         subtitle,
-        activeCampaign_ ? campaigns_[*activeCampaign_].name
+        activeCampaign_ ? std::string_view(campaigns_[*activeCampaign_].name)
                         : "a tile-pushing puzzle",
         { 0.62f, 0.67f, 0.65f, 1.0f },
         18.0f * verticalScale);
@@ -627,7 +627,7 @@ std::optional<TitleAction> TitleScreen::drawCampaigns(
     }
     if (!campaignError_.empty() || campaigns_.empty()) {
         drawCampaignNotice(ui, tree.rect(notice),
-            campaignError_.empty() ? "No installed campaigns" : campaignError_, scale);
+            campaignError_.empty() ? "No installed campaigns" : std::string_view(campaignError_), scale);
     }
     if (paginated) {
         const auto pageButton = [&](UiControlId id,
@@ -811,7 +811,7 @@ std::optional<TitleAction> TitleScreen::drawSaveSlots(
     drawCampaignName(
         ui,
         tree.rect(page.subtitle),
-        activeCampaign_ ? campaigns_[*activeCampaign_].name : "Local progress",
+        activeCampaign_ ? std::string_view(campaigns_[*activeCampaign_].name) : "Local progress",
         { 0.62f, 0.67f, 0.65f, 1.0f },
         16.0f);
 
@@ -845,10 +845,12 @@ std::optional<TitleAction> TitleScreen::drawSaveSlots(
             slotRect.size.x -= deleteWidth + deleteGap;
         }
 
+        char slotLabel[32];
+        std::snprintf(slotLabel, sizeof(slotLabel), "Slot %zu", i + 1);
         if (uiControls::button(
                 ui,
                 slotRect,
-                "Slot " + std::to_string(i + 1),
+                slotLabel,
                 {
                     .tone = active ? ButtonTone::Accent : ButtonTone::Normal,
                     .focused = slotFocused,

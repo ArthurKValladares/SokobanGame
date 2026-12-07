@@ -196,6 +196,7 @@ public:
         bool pressed,
         EntityId player = invalidEntityId,
         std::optional<GridPosition3> teleportDestination = std::nullopt);
+    [[nodiscard]] bool hasPendingStepBumps() const { return !pendingBlockedSteps_.empty(); }
     // Starts the bump of every hero whose report is due, and returns a cue
     // for each: where hero and obstacle meet.
     [[nodiscard]] std::vector<GameplayFeedbackCue> startDueStepBumps(

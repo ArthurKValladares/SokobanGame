@@ -25,13 +25,12 @@ inline constexpr Entry levelSelector {
     TileType tile,
     bool overworld = false)
 {
-    if (overworld && tile == TileType::Player) return "Lorekeeper";
+    if (overworld && tile == TileType::Player) return characterDefinition(CharacterType::Lorekeeper).displayName;
     if (tile == TileType::PressurePlate) return "Pressure Plate";
     if (const auto* group = editorTilePalette::groupFor(tile);
         group && group->rotationOnly) {
         return group->name;
     }
-    if (tileTypeIsWardrobe(tile)) return tileTypeName(tile);
     return tileTypeDisplayName(tile);
 }
 
@@ -89,7 +88,7 @@ inline constexpr Entry levelSelector {
         return { "A hero who can push a whole chain of obstacles.",
                  "Leave room at the far end of the chain.",
                  "heavy strength shove player start spawn" };
-    case TileType::Druid:
+    case TileType::Thief:
         return {
             "A hero who pulls the object directly behind them as they move.",
             "Leave room for the Thief to walk past the object and pull it.",
@@ -114,7 +113,7 @@ inline constexpr Entry levelSelector {
                  "crystal when crystallized.",
                  heroStart,
                  "player start spawn" };
-    case TileType::CrystalDruid:
+    case TileType::Druid:
         return { "Bumps heroes and enemies into crystal form, and bumps "
                  "crystals to restore them.",
                  "Leave space for the Druid to approach a hero or enemy.",

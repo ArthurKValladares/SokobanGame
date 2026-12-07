@@ -72,9 +72,6 @@ void Application::prepareSolutionRouteInput(InputRouter::Frame& input, float& se
     input = {};
     input.gameplay = frame.input;
     seconds = frame.elapsedSeconds;
-    auto rates = gameplaySession_.stepRates();
-    rates.robot = frame.robotStepRate;
-    gameplaySession_.setStepRates(rates);
 }
 
 void Application::finishSolutionRouteFrame()

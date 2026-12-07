@@ -36,7 +36,7 @@ void testTitleNavigationAndResults()
     sokoban::UiContext ui(font);
     sokoban::TitleScreen title;
     title.setSaveSlots({
-        { .state = sokoban::SaveSlotState::Ready, .currentLevel = 1 },
+        { .state = sokoban::SaveSlotState::Ready },
         {},
         {},
     }, 0);
@@ -101,7 +101,7 @@ void testTitleNavigationAndResults()
     // Active slot empty but another save exists: New Game starts here.
     title.setSaveSlots({
         {},
-        { .state = sokoban::SaveSlotState::Ready, .currentLevel = 0 },
+        { .state = sokoban::SaveSlotState::Ready },
         {},
     }, 0);
     title.open();
@@ -329,14 +329,12 @@ void testSaveSlotsPage()
         {
             .state = sokoban::SaveSlotState::Ready,
             .completed = false,
-            .currentLevel = 2,
             .completedLevels = 2,
         },
         {},
         {
             .state = sokoban::SaveSlotState::Ready,
             .completed = true,
-            .currentLevel = 0,
             .completedLevels = 4,
         },
     }, 0);
@@ -416,7 +414,7 @@ void testDamagedSaveSlotBehavior()
     title.setSaveSlots({
         {},
         { .state = sokoban::SaveSlotState::Corrupt },
-        { .state = sokoban::SaveSlotState::Recoverable, .currentLevel = 2 },
+        { .state = sokoban::SaveSlotState::Recoverable },
     }, 0);
     title.open();
 

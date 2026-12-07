@@ -23,23 +23,6 @@
 namespace sokoban::solution {
 namespace {
 
-constexpr std::array inputNames {
-    std::pair { Input::Up, std::string_view("up") },
-    std::pair { Input::Down, std::string_view("down") },
-    std::pair { Input::Left, std::string_view("left") },
-    std::pair { Input::Right, std::string_view("right") },
-    std::pair { Input::CycleHero, std::string_view("cycle") },
-    std::pair { Input::Interact, std::string_view("interact") },
-    std::pair { Input::Undo, std::string_view("undo") },
-    std::pair { Input::HandleGem, std::string_view("handleGem") },
-};
-
-// Two minutes of game time after one input is far beyond any settle this
-// game has; running past it means the world never comes to rest.
-constexpr float maximumSettleSeconds = 120.0f;
-// Also guard zero-duration or otherwise non-advancing action cycles.
-constexpr int maximumSettleTransitions = 10'000;
-
 constexpr float maximumTimedFrameSeconds = SimulationTiming::maximumDeltaSeconds *
     config::simulationSpeedSliderMaximum;
 
@@ -139,19 +122,6 @@ uint8_t parseTurns(const Json& value)
     return turns;
 }
 
-// Version 1 recordings use these identifiers in saved states and digests.
-std::string_view solutionCharacterName(CharacterType character)
-{
-    switch (character) {
-    case CharacterType::Rogue:
-        return "rogue";
-    case CharacterType::Druid:
-        return "druid";
-    default:
-        return characterTypeName(character);
-    }
-}
-
 Json stateJson(
     const GameState& state,
     EntityId activeController,
@@ -163,7 +133,6 @@ Json stateJson(
         { "players", Json::array() },
         { "movables", Json::array() },
         { "enemies", Json::array() },
-        { "turnedMirrors", Json::array() },
         { "elevators", Json::array() },
         { "minecarts", Json::array() },
         { "wardrobes", Json::array() },
@@ -176,7 +145,7 @@ Json stateJson(
                 { "id", player.id },
                 { "cell", cellJson(player.cell) },
                 { "character",
-                  player.character ? Json(solutionCharacterName(*player.character))
+                  player.character ? Json(characterTypeName(*player.character))
                                    : Json(nullptr) },
                 { "controller", player.controller },
                 { "dead", player.dead },
@@ -204,7 +173,8 @@ Json stateJson(
                 { "quarterTurns", movable.quarterTurns },
             });
         if (movable.crystalOrigin) {
-            result["movables"].back()["crystalOrigin"] = crystalOriginToJson<Json>(*movable.crystalOrigin);
+            result["movables"].back()["crystalOrigin"] = crystalOriginToJson<Json>(
+                *movable.crystalOrigin);
         }
     }
     for (const auto& enemy : state.enemies) {
@@ -216,13 +186,6 @@ Json stateJson(
                 { "fallen", enemy.fallen },
                 { "sliding", directionJson(enemy.sliding) },
                 { "quarterTurns", enemy.quarterTurns },
-            });
-    }
-    for (const auto& mirror : state.turnedMirrors) {
-        result["turnedMirrors"].push_back(
-            {
-                { "cell", cellJson(mirror.cell) },
-                { "quarterTurns", mirror.quarterTurns },
             });
     }
     for (const auto& elevator : state.elevators) {
@@ -243,7 +206,7 @@ Json stateJson(
         result["wardrobes"].push_back(
             {
                 { "cell", cellJson(wardrobe.cell) },
-                { "character", solutionCharacterName(wardrobe.character) },
+                { "character", characterTypeName(wardrobe.character) },
             });
     }
     for (const auto button : state.activeButtons) {
@@ -252,7 +215,6 @@ Json stateJson(
     for (const auto lever : state.activeLevers) {
         result["activeLevers"].push_back(cellJson(lever));
     }
-    // Omit the empty set so existing state digests and recordings are stable.
     if (!state.unlockedGates.empty()) {
         result["unlockedGates"] = Json::array();
         for (const auto gate : state.unlockedGates) {
@@ -346,11 +308,6 @@ void parseState(const Json& value, GameState& output,
                 .quarterTurns = parseTurns(item.at("quarterTurns")),
             });
     }
-    for (const auto& item : array("turnedMirrors")) {
-        state.turnedMirrors.push_back(
-            { .cell = parseCell(item.at("cell")),
-              .quarterTurns = parseTurns(item.at("quarterTurns")) });
-    }
     for (const auto& item : array("elevators")) {
         state.elevators.push_back(
             { .cell = parseCell(item.at("cell")),
@@ -361,32 +318,26 @@ void parseState(const Json& value, GameState& output,
             { .cell = parseCell(item.at("cell")),
               .phase = exactInteger<uint16_t>(item.at("phase")) });
     }
-    const bool hasWardrobes = value.contains("wardrobes");
-    if (hasWardrobes) {
-        for (const auto& item : array("wardrobes")) {
-            const std::optional<CharacterType> character =
-                characterTypeFromName(item.at("character").get<std::string>());
-            if (!character) {
-                throw std::runtime_error("state has an unknown wardrobe character");
-            }
-            state.wardrobes.push_back({
-                .cell = parseCell(item.at("cell")),
-                .character = *character,
-            });
+    for (const auto& item : array("wardrobes")) {
+        const std::optional<CharacterType> character =
+            characterTypeFromName(item.at("character").get<std::string>());
+        if (!character) {
+            throw std::runtime_error("state has an unknown wardrobe character");
         }
+        state.wardrobes.push_back({
+            .cell = parseCell(item.at("cell")),
+            .character = *character,
+        });
     }
     for (const auto& item : array("activeButtons")) {
         state.activeButtons.push_back(parseCell(item));
     }
-    const bool hasLevers = value.contains("activeLevers");
-    if (hasLevers) {
-        for (const auto& item : array("activeLevers")) {
-            const GridPosition3 cell = parseCell(item);
-            if (std::ranges::find(state.activeLevers, cell) != state.activeLevers.end()) {
-                throw std::runtime_error("state has a duplicate active lever");
-            }
-            state.activeLevers.push_back(cell);
+    for (const auto& item : array("activeLevers")) {
+        const GridPosition3 cell = parseCell(item);
+        if (std::ranges::find(state.activeLevers, cell) != state.activeLevers.end()) {
+            throw std::runtime_error("state has a duplicate active lever");
         }
+        state.activeLevers.push_back(cell);
     }
     if (value.contains("unlockedGates")) {
         for (const auto& item : array("unlockedGates")) {
@@ -421,17 +372,7 @@ void parseState(const Json& value, GameState& output,
         }
     }
     // Reject unknown fields and coercions, rather than silently losing state.
-    Json canonical = stateJson(
-        state, activeHeroController, automaticMotionPaused);
-    // Recorded solutions created before wardrobes existed have no such key.
-    // Preserve that canonical legacy form while still rejecting every other
-    // unknown field or coercion.
-    if (!hasWardrobes) {
-        canonical.erase("wardrobes");
-    }
-    if (!hasLevers) {
-        canonical.erase("activeLevers");
-    }
+    const Json canonical = stateJson(state, activeHeroController, automaticMotionPaused);
     if (canonical != value) {
         throw std::runtime_error(
             "state contains unknown or noncanonical fields");
@@ -439,218 +380,7 @@ void parseState(const Json& value, GameState& output,
     output = std::move(state);
 }
 
-char kindLetter(EntityChange::Kind kind)
-{
-    switch (kind) {
-    case EntityChange::Kind::Player:
-        return 'p';
-    case EntityChange::Kind::Movable:
-        return 'm';
-    case EntityChange::Kind::Enemy:
-        return 'e';
-    }
-    return '?';
-}
-
-std::string_view kindWord(EntityChange::Kind kind)
-{
-    switch (kind) {
-    case EntityChange::Kind::Player:
-        return "player";
-    case EntityChange::Kind::Movable:
-        return "movable";
-    case EntityChange::Kind::Enemy:
-        return "enemy";
-    }
-    return "entity";
-}
-
-std::string cellText(GridPosition3 cell)
-{
-    return "(" + std::to_string(cell.x) + ", " + std::to_string(cell.y) + ", " +
-        std::to_string(cell.z) + ")";
-}
-
-std::string describe(const EntityChange& change)
-{
-    std::string text = cellText(change.cell);
-    if (change.dead) {
-        text += ", dead";
-    }
-    if (change.fallen) {
-        text += ", fallen";
-    }
-    if (change.drowned) {
-        text += ", drowned";
-    }
-    return text;
-}
-
-std::string label(const EntityChange& change)
-{
-    return std::string(kindWord(change.kind)) + " " + std::to_string(change.id);
-}
-
-std::vector<EntityChange> snapshotEntities(const GameState& state)
-{
-    std::vector<EntityChange> entities;
-    entities.reserve(
-        state.players.size() + state.movables.size() + state.enemies.size());
-    for (const GameState::Player& player : state.players) {
-        entities.push_back(
-            {
-                .kind = EntityChange::Kind::Player,
-                .id = player.id,
-                .cell = player.cell,
-                .dead = player.dead,
-                .drowned = player.drowned,
-            });
-    }
-    for (const GameState::Movable& movable : state.movables) {
-        entities.push_back(
-            {
-                .kind = EntityChange::Kind::Movable,
-                .id = movable.id,
-                .cell = movable.cell,
-                .dead = movable.dead,
-                .fallen = movable.fallen,
-            });
-    }
-    for (const GameState::Enemy& enemy : state.enemies) {
-        entities.push_back(
-            {
-                .kind = EntityChange::Kind::Enemy,
-                .id = enemy.id,
-                .cell = enemy.cell,
-                .dead = enemy.dead,
-                .fallen = enemy.fallen,
-            });
-    }
-    return entities;
-}
-
-int parseInt(std::string_view text, std::size_t line)
-{
-    int value = 0;
-    const auto [end, error] =
-        std::from_chars(text.data(), text.data() + text.size(), value);
-    if (error != std::errc { } || end != text.data() + text.size()) {
-        throw std::runtime_error(
-            "solution line " + std::to_string(line) + ": '" +
-            std::string(text) + "' is not a number");
-    }
-    return value;
-}
-
-// `m7=3,4,1+dead+fallen`
-EntityChange parseChange(std::string_view token, std::size_t line)
-{
-    const auto fail = [&](const std::string& why) -> EntityChange {
-        throw std::runtime_error(
-            "solution line " + std::to_string(line) + ": change '" +
-            std::string(token) + "' " + why);
-    };
-    const std::size_t equals = token.find('=');
-    if (token.size() < 4 || equals == std::string_view::npos || equals < 2) {
-        return fail("must look like m7=3,4,1");
-    }
-    EntityChange change;
-    switch (token.front()) {
-    case 'p':
-        change.kind = EntityChange::Kind::Player;
-        break;
-    case 'm':
-        change.kind = EntityChange::Kind::Movable;
-        break;
-    case 'e':
-        change.kind = EntityChange::Kind::Enemy;
-        break;
-    default:
-        return fail("has an unknown entity kind");
-    }
-    const std::string_view id = token.substr(1, equals - 1);
-    const auto [idEnd, idError] =
-        std::from_chars(id.data(), id.data() + id.size(), change.id);
-    if (idError != std::errc { } || idEnd != id.data() + id.size() ||
-        change.id == invalidEntityId) {
-        return fail("has an invalid entity id");
-    }
-    std::string_view rest = token.substr(equals + 1);
-    std::string_view flags;
-    if (const std::size_t plus = rest.find('+');
-        plus != std::string_view::npos) {
-        flags = rest.substr(plus);
-        rest = rest.substr(0, plus);
-    }
-    std::array<int, 3> coordinates { };
-    for (std::size_t axis = 0; axis < coordinates.size(); ++axis) {
-        const std::size_t comma = rest.find(',');
-        if ((axis < 2) == (comma == std::string_view::npos)) {
-            return fail("needs three coordinates");
-        }
-        coordinates[axis] = parseInt(rest.substr(0, comma), line);
-        rest = comma == std::string_view::npos ? std::string_view { }
-                                               : rest.substr(comma + 1);
-    }
-    change.cell = { coordinates[0], coordinates[1], coordinates[2] };
-    while (!flags.empty()) {
-        flags.remove_prefix(1);
-        const std::size_t next = flags.find('+');
-        const std::string_view flag = flags.substr(0, next);
-        if (flag == "dead") {
-            change.dead = true;
-        } else if (flag == "fallen") {
-            change.fallen = true;
-        } else if (flag == "drowned") {
-            change.drowned = true;
-        } else {
-            return fail("has an unknown flag");
-        }
-        flags = next == std::string_view::npos ? std::string_view { }
-                                               : flags.substr(next);
-    }
-    return change;
-}
-
-std::string changeToken(const EntityChange& change)
-{
-    std::string token(1, kindLetter(change.kind));
-    token += std::to_string(change.id) + "=" + std::to_string(change.cell.x) +
-        "," + std::to_string(change.cell.y) + "," +
-        std::to_string(change.cell.z);
-    if (change.dead) {
-        token += "+dead";
-    }
-    if (change.fallen) {
-        token += "+fallen";
-    }
-    if (change.drowned) {
-        token += "+drowned";
-    }
-    return token;
-}
-
 } // namespace
-
-std::string_view inputName(Input input)
-{
-    for (const auto& [candidate, name] : inputNames) {
-        if (candidate == input) {
-            return name;
-        }
-    }
-    return "?";
-}
-
-std::optional<Input> inputFromName(std::string_view name)
-{
-    for (const auto& [input, candidate] : inputNames) {
-        if (candidate == name) {
-            return input;
-        }
-    }
-    return std::nullopt;
-}
 
 std::uint64_t levelDigest(const Level::Definition& definition)
 {
@@ -676,7 +406,7 @@ std::uint64_t levelDigest(const Level::Definition& definition)
     hashBytes(
         hash,
         definition.character
-            ? std::string(solutionCharacterName(*definition.character))
+            ? std::string(characterTypeName(*definition.character))
             : std::string("default"));
     // Rotator links decide which plates turn which units. Hashed only when
     // present so digests of screens without rotators stay unchanged.
@@ -809,11 +539,7 @@ std::uint64_t levelDigest(const Level::Definition& definition)
         return cellOrder(plate.cell);
     });
     for (const Level::Plate& plate : plates) {
-        // The original button now appears as "Button North" in the editor.
-        // Keep its preexisting digest spelling so recorded solutions still
-        // match unchanged screens containing a covered legacy button.
-        const auto name = plate.tile == TileType::ButtonNorth
-            ? std::string_view("Button") : tileTypeName(plate.tile);
+        const auto name = tileTypeName(plate.tile);
         hashBytes(
             hash,
             "@plate " + std::to_string(plate.cell.x) + "," +
@@ -847,52 +573,33 @@ std::string serialize(const Solution& solution)
 {
     std::string text =
         "# Sokoban 3D recorded solution. Replayed by the solution_replay "
-        "test;\n# see README.md > Solutions. ";
-    text += solution.timed
-        ? "Simulation time and controls per frame, then the winning state.\nformat 3\n"
-        : "One input per step, then what it changed and its complete settled state.\nformat 2\n";
+        "test;\n# see README.md > Solutions. Simulation time and controls per frame, "
+        "then the winning state.\nformat 6\n";
     text += "level-digest " + digestText(solution.levelDigest) + "\n";
     if (!solution.recordedFor.empty()) {
         text += "recorded-for " + solution.recordedFor + "\n";
     }
-    if (const auto& run = solution.timed) {
-        if (!run->playingDraft) text += "mode campaign\n";
-        for (const TimedFrame& frame : run->frames) {
-            std::array<char, 32> seconds;
-            const auto [end, error] = std::to_chars(
-                seconds.data(), seconds.data() + seconds.size(), frame.elapsedSeconds);
-            if (error != std::errc {}) {
-                throw std::runtime_error("cannot write the timed frame duration");
-            }
-            text += "frame ";
-            text.append(seconds.data(), end);
-            std::string controls;
-            for (const auto& [code, active] : frameControls(frame.input)) {
-                if (*active) controls += code;
-            }
-            if (!controls.empty()) text += " " + controls;
-            text += '\n';
+    const auto& run = solution.run;
+    text += run.playingDraft ? "mode draft\n" : "mode campaign\n";
+    for (const TimedFrame& frame : run.frames) {
+        std::array<char, 32> seconds;
+        const auto [end, error] = std::to_chars(
+            seconds.data(), seconds.data() + seconds.size(), frame.elapsedSeconds);
+        if (error != std::errc {}) {
+            throw std::runtime_error("cannot write the timed frame duration");
         }
-        text += "win " + std::to_string(run->inputCount) + "\nstate " +
-            stateJson(run->finalState, run->activeHeroController, run->automaticMotionPaused).dump() +
-            '\n';
-        return text;
-    }
-    for (const Step& step : solution.steps) {
-        text += "step ";
-        text += inputName(step.input);
-        for (const EntityChange& change : step.changes) {
-            text += " " + changeToken(change);
+        text += "frame ";
+        text.append(seconds.data(), end);
+        std::string controls;
+        for (const auto& [code, active] : frameControls(frame.input)) {
+            if (*active) controls += code;
         }
-        text += "\n";
-        text += "state " +
-            stateJson(
-                step.state,
-                step.activeHeroController,
-                step.automaticMotionPaused)
-                .dump() +
-            "\n";
+        if (!controls.empty()) text += " " + controls;
+        text += '\n';
     }
+    text += "win " + std::to_string(run.inputCount) + "\nstate " +
+        stateJson(run.finalState, run.activeHeroController, run.automaticMotionPaused).dump() +
+        '\n';
     return text;
 }
 
@@ -922,6 +629,7 @@ Solution parse(std::string_view text)
             throw std::runtime_error(
                 "solution line " + std::to_string(lineNumber) + ": " + why);
         };
+        if (!sawFormat && keyword != "format") fail("expected a format line");
         if (needsState && keyword != "state") {
             fail("expected a state line");
         }
@@ -932,17 +640,15 @@ Solution parse(std::string_view text)
             std::string version;
             words >> version;
             if (sawFormat) fail("duplicate format line");
-            if (version == "3") {
-                if (!solution.steps.empty()) fail("timed recordings use frame lines");
-                solution.timed.emplace();
-            } else if (version != "2") {
-                fail("unsupported format '" + version + "'; expected 2 or 3");
-            }
+            if (version != "6") fail("unsupported format '" + version + "'; expected 6");
+            if (words >> version) fail("unexpected format data");
             sawFormat = true;
         } else if (keyword == "level-digest") {
             if (sawDigest) fail("duplicate level-digest line");
             std::string digest;
+            std::string extra;
             words >> digest;
+            if (words >> extra) fail("unexpected level-digest data");
             std::uint64_t value = 0;
             const auto [end, error] = std::from_chars(
                 digest.data(), digest.data() + digest.size(), value, 16);
@@ -955,7 +661,7 @@ Solution parse(std::string_view text)
         } else if (keyword == "recorded-for") {
             std::getline(words >> std::ws, solution.recordedFor);
         } else if (keyword == "mode") {
-            if (!solution.timed || sawMode || !solution.timed->frames.empty()) {
+            if (sawMode || !solution.run.frames.empty()) {
                 fail("mode may appear once before the first timed frame");
             }
             std::string mode;
@@ -964,25 +670,10 @@ Solution parse(std::string_view text)
             if ((mode != "campaign" && mode != "draft") || (words >> extra)) {
                 fail("expected campaign or draft mode");
             }
-            solution.timed->playingDraft = mode == "draft";
+            solution.run.playingDraft = mode == "draft";
             sawMode = true;
-        } else if (keyword == "step") {
-            if (solution.timed) fail("timed recordings use frame lines");
-            std::string name;
-            words >> name;
-            const std::optional<Input> input = inputFromName(name);
-            if (!input) {
-                fail("unknown input '" + name + "'");
-            }
-            Step step { .input = *input };
-            std::string token;
-            while (words >> token) {
-                step.changes.push_back(parseChange(token, lineNumber));
-            }
-            solution.steps.push_back(std::move(step));
-            needsState = true;
         } else if (keyword == "frame") {
-            if (!solution.timed) fail("frame requires format 3");
+            if (!sawDigest || !sawMode) fail("frame requires a level digest and playback mode");
             TimedFrame frame;
             std::string seconds;
             words >> seconds;
@@ -1005,15 +696,15 @@ Solution parse(std::string_view text)
             }
             std::string extra;
             if (words >> extra) fail("unexpected frame data");
-            solution.timed->frames.push_back(frame);
+            solution.run.frames.push_back(frame);
         } else if (keyword == "win") {
-            if (!solution.timed || solution.timed->frames.empty()) {
+            if (solution.run.frames.empty()) {
                 fail("win must follow at least one timed frame");
             }
             std::string count;
             words >> count;
             const auto [end, error] = std::from_chars(
-                count.data(), count.data() + count.size(), solution.timed->inputCount);
+                count.data(), count.data() + count.size(), solution.run.inputCount);
             std::string extra;
             if (error != std::errc {} || end != count.data() + count.size() || (words >> extra)) {
                 fail("invalid winning input count");
@@ -1021,17 +712,13 @@ Solution parse(std::string_view text)
             sawWin = true;
             needsState = true;
         } else if (keyword == "state") {
-            if (!needsState) fail("state must immediately follow a step or win line");
+            if (!needsState) fail("state must immediately follow a win line");
             std::string payload;
             std::getline(words >> std::ws, payload);
             try {
                 const Json state = Json::parse(payload);
-                if (auto& run = solution.timed) {
-                    parseState(state, run->finalState, run->activeHeroController, run->automaticMotionPaused);
-                } else {
-                    Step& step = solution.steps.back();
-                    parseState(state, step.state, step.activeHeroController, step.automaticMotionPaused);
-                }
+                auto& run = solution.run;
+                parseState(state, run.finalState, run.activeHeroController, run.automaticMotionPaused);
             } catch (const std::exception& error) {
                 fail(std::string("invalid state: ") + error.what());
             }
@@ -1048,7 +735,7 @@ Solution parse(std::string_view text)
         throw std::runtime_error(
             "solution is missing its final state line");
     }
-    if (solution.timed && !sawWin) {
+    if (!sawWin) {
         throw std::runtime_error("timed solution is missing its win line");
     }
     return solution;
@@ -1058,181 +745,6 @@ std::string fileNameFor(LevelLocation location)
 {
     return "level" + std::to_string(location.level) + "-screen" +
         std::to_string(location.screen) + ".solution";
-}
-
-Driver::Driver(const Level& level)
-    : level_(level)
-{
-    session_.reset(level_);
-}
-
-bool Driver::settled() const
-{
-    // Pending motion counts only when it can run: after an undo, slides and
-    // belts wait for the next step, and while a hero is dead nothing runs.
-    return !session_.moving() &&
-        (rules::anyPlayerDead(session_.state()) ||
-         session_.automaticMotionPaused() ||
-         !rules::hasPendingMotion(level_, session_.state(), false));
-}
-
-bool Driver::runUntilSettled()
-{
-    float elapsedSeconds = 0.0f;
-    // Recorded inputs advance discrete beats. Finish the previous tile's
-    // pause before admitting the next beat, even when the input is blocked.
-    while (!session_.moving()) {
-        const auto robotWake = session_.timeToNextRobotPatrol();
-        if (!robotWake) break;
-        elapsedSeconds += *robotWake;
-        if (elapsedSeconds > maximumSettleSeconds) return false;
-        session_.advanceActiveAction(*robotWake);
-    }
-    const auto originalRates = session_.stepRates();
-    struct RestoreRates {
-        GameplaySession& session;
-        rules::StepRates rates;
-        ~RestoreRates() { session.setStepRates(rates); }
-    } restoreRates { session_, originalRates };
-    for (int transition = 0; transition < maximumSettleTransitions;
-         ++transition) {
-        // Patrol motors repeat indefinitely. Only the initial admission batch
-        // may start them; otherwise staggered tile pauses can keep one motor
-        // running forever while another waits. Finite slides and belts still
-        // settle completely before the next recorded input.
-        if (transition > 0 && settled()) {
-            return true;
-        }
-        // This is GameplayLoop's mechanical core without presentation work:
-        // admit everything that can run concurrently, advance exactly to the
-        // next completion, commit it, and repeat from the new world state.
-        while (session_.tryStartNextAction(level_, { })) { }
-        if (transition == 0) {
-            auto settlingRates = originalRates;
-            settlingRates.robot = 0;
-            session_.setStepRates(settlingRates);
-        }
-        if (settled()) {
-            return true;
-        }
-        if (!session_.moving()) {
-            // A blocked belt or a current at a bank retains its direction,
-            // but has no action to run. The admission pass has already tried
-            // every source, so this idle state is a settled endpoint.
-            return true;
-        }
-        const float step = session_.timeToNextCompletion();
-        elapsedSeconds += step;
-        if (elapsedSeconds > maximumSettleSeconds) {
-            return false;
-        }
-        session_.advanceActiveAction(step);
-        if (!session_.anyActionComplete()) {
-            return false;
-        }
-        session_.completeActiveAction();
-    }
-    return settled();
-}
-
-bool Driver::apply(Input input)
-{
-    switch (input) {
-    case Input::Up:
-        session_.queueMove(MoveDirection::Up);
-        break;
-    case Input::Down:
-        session_.queueMove(MoveDirection::Down);
-        break;
-    case Input::Left:
-        session_.queueMove(MoveDirection::Left);
-        break;
-    case Input::Right:
-        session_.queueMove(MoveDirection::Right);
-        break;
-    case Input::CycleHero:
-        session_.cycleActiveHero();
-        break;
-    case Input::Interact:
-        session_.queueActivate();
-        break;
-    case Input::HandleGem:
-        session_.queueHandleGem();
-        break;
-    case Input::Undo:
-        session_.queueUndo();
-        break;
-    }
-    return runUntilSettled();
-}
-
-bool Driver::solved() const
-{
-    return rules::isAtUnlockedEnd(level_, session_.state());
-}
-
-bool Driver::anyPlayerDead() const
-{
-    return rules::anyPlayerDead(session_.state());
-}
-
-std::vector<EntityChange> changesBetween(
-    const GameState& before,
-    const GameState& after)
-{
-    const std::vector<EntityChange> previous = snapshotEntities(before);
-    std::vector<EntityChange> changes;
-    for (const EntityChange& entity : snapshotEntities(after)) {
-        const auto match =
-            std::ranges::find_if(previous, [&](const EntityChange& candidate) {
-                return candidate.kind == entity.kind &&
-                    candidate.id == entity.id;
-            });
-        if (match == previous.end() || !(*match == entity)) {
-            changes.push_back(entity);
-        }
-    }
-    return changes;
-}
-
-Recording record(
-    const Level& level,
-    const Level::Definition& definition,
-    std::span<const Input> inputs,
-    std::string recordedFor)
-{
-    Recording recording;
-    recording.solution.levelDigest = levelDigest(definition);
-    recording.solution.recordedFor = std::move(recordedFor);
-    Driver driver(level);
-    for (std::size_t index = 0; index < inputs.size(); ++index) {
-        const GameState before = driver.state();
-        if (!driver.apply(inputs[index])) {
-            recording.error =
-                "step " + std::to_string(index + 1) + " never came to rest";
-            return recording;
-        }
-        recording.solution.steps.push_back(
-            {
-                .input = inputs[index],
-                .changes = changesBetween(before, driver.state()),
-                .state = driver.state(),
-                .activeHeroController = driver.activeHeroController(),
-                .automaticMotionPaused = driver.automaticMotionPaused(),
-            });
-        if (driver.solved() && index + 1 < inputs.size()) {
-            recording.error = "solved after step " + std::to_string(index + 1) +
-                " of " + std::to_string(inputs.size());
-            return recording;
-        }
-    }
-    if (!driver.solved()) {
-        recording.error = "the inputs do not solve the screen when each "
-                          "one is allowed to finish before the next";
-        return recording;
-    }
-    recording.solved = true;
-    return recording;
 }
 
 namespace {
@@ -1288,9 +800,40 @@ std::string describeStateMismatch(const Json& expected, const Json& actual)
     return "state " + path + " should be " + valueAt(expected) + " but is " + valueAt(actual);
 }
 
-ReplayReport replayTimed(const Level& level, const TimedRun& expected,
-    const AnimationCatalog* animations)
+} // namespace
+
+Recording recordTimed(
+    const Level& level,
+    const Level::Definition& definition,
+    std::span<const TimedFrame> frames,
+    std::string recordedFor,
+    const AnimationCatalog* animations,
+    bool playingDraft)
 {
+    auto result = playTimed(level, frames, animations, playingDraft);
+    if (!result.error.empty()) return { .error = std::move(result.error) };
+    const auto usedFrames = frames.first(result.winningFrame);
+    result.run.frames.assign(usedFrames.begin(), usedFrames.end());
+    return {
+        .solved = true,
+        .solution = {
+            .levelDigest = levelDigest(definition),
+            .recordedFor = std::move(recordedFor),
+            .run = std::move(result.run),
+        },
+    };
+}
+
+std::optional<AnimationCatalog> loadReplayAnimationCatalog(const std::filesystem::path& assetsRoot)
+{
+    if (!std::filesystem::exists(assetsRoot)) return std::nullopt;
+    const AssetManifest manifest = AssetManifest::loadFromFile(assetsRoot / "manifest.json");
+    return AnimationCatalog::loadFromFile(assetsRoot / "animation_catalog.json", manifest);
+}
+
+ReplayReport replay(const Level& level, const Solution& solution, const AnimationCatalog* animations)
+{
+    const auto& expected = solution.run;
     const auto result = playTimed(level, expected.frames, animations, expected.playingDraft);
     if (!result.error.empty()) return { .message = result.error };
     const std::string where = "frame " + std::to_string(result.winningFrame) + " of " +
@@ -1311,132 +854,6 @@ ReplayReport replayTimed(const Level& level, const TimedRun& expected,
             stateJson(actual.finalState, actual.activeHeroController, actual.automaticMotionPaused)) };
     }
     return { .passed = true, .message = "solved in " + std::to_string(expected.inputCount) + " inputs" };
-}
-
-} // namespace
-
-Recording recordTimed(
-    const Level& level,
-    const Level::Definition& definition,
-    std::span<const TimedFrame> frames,
-    std::string recordedFor,
-    const AnimationCatalog* animations,
-    bool playingDraft)
-{
-    auto result = playTimed(level, frames, animations, playingDraft);
-    if (!result.error.empty()) return { .error = std::move(result.error) };
-    const auto usedFrames = frames.first(result.winningFrame);
-    result.run.frames.assign(usedFrames.begin(), usedFrames.end());
-    return {
-        .solved = true,
-        .solution = {
-            .levelDigest = levelDigest(definition),
-            .recordedFor = std::move(recordedFor),
-            .timed = std::move(result.run),
-        },
-    };
-}
-
-std::optional<AnimationCatalog> loadReplayAnimationCatalog(const std::filesystem::path& assetsRoot)
-{
-    if (!std::filesystem::exists(assetsRoot)) return std::nullopt;
-    const AssetManifest manifest = AssetManifest::loadFromFile(assetsRoot / "manifest.json");
-    return AnimationCatalog::loadFromFile(assetsRoot / "animation_catalog.json", manifest);
-}
-
-ReplayReport replay(const Level& level, const Solution& solution, const AnimationCatalog* animations)
-{
-    if (solution.timed) return replayTimed(level, *solution.timed, animations);
-    Driver driver(level);
-    for (std::size_t index = 0; index < solution.steps.size(); ++index) {
-        const Step& step = solution.steps[index];
-        const std::string where = "step " + std::to_string(index + 1) + " of " +
-            std::to_string(solution.steps.size()) + " (" +
-            std::string(inputName(step.input)) + ")";
-        const GameState before = driver.state();
-        if (!driver.apply(step.input)) {
-            return { .message = where + ": the world never came to rest" };
-        }
-        const std::vector<EntityChange> actual =
-            changesBetween(before, driver.state());
-        const std::vector<EntityChange> current =
-            snapshotEntities(driver.state());
-        for (const EntityChange& expected : step.changes) {
-            const auto found = std::ranges::find_if(
-                current, [&](const EntityChange& candidate) {
-                    return candidate.kind == expected.kind &&
-                        candidate.id == expected.id;
-                });
-            if (found == current.end()) {
-                return {
-                    .message =
-                        where + ": " + label(expected) + " no longer exists",
-                };
-            }
-            if (!(*found == expected)) {
-                return {
-                    .message = where + ": " + label(expected) +
-                        " should be at " + describe(expected) + " but is at " +
-                        describe(*found),
-                };
-            }
-        }
-        for (const EntityChange& change : actual) {
-            const bool expected = std::ranges::any_of(
-                step.changes, [&](const EntityChange& candidate) {
-                    return candidate.kind == change.kind &&
-                        candidate.id == change.id;
-                });
-            if (!expected) {
-                return {
-                    .message = where + ": " + label(change) +
-                        " unexpectedly changed to " + describe(change),
-                };
-            }
-        }
-        // Older recordings leave movement facing unspecified. Their replay
-        // supplies it, while explicit headings in current recordings must match.
-        GameState expected = step.state;
-        for (std::size_t i = 0; i < expected.players.size() && i < driver.state().players.size(); ++i) {
-            if (!expected.players[i].facing) expected.players[i].facing = driver.state().players[i].facing;
-        }
-        for (std::size_t i = 0; i < expected.movables.size() && i < driver.state().movables.size(); ++i) {
-            auto& origin = expected.movables[i].crystalOrigin;
-            const auto& actualOrigin = driver.state().movables[i].crystalOrigin;
-            if (origin && actualOrigin && !origin->facing) origin->facing = actualOrigin->facing;
-        }
-        if (expected != driver.state() ||
-            step.activeHeroController != driver.activeHeroController() ||
-            step.automaticMotionPaused != driver.automaticMotionPaused()) {
-            const Json expectedState = stateJson(
-                expected,
-                step.activeHeroController,
-                step.automaticMotionPaused);
-            const Json currentState = stateJson(
-                driver.state(),
-                driver.activeHeroController(),
-                driver.automaticMotionPaused());
-            return { .message = where + ": " + describeStateMismatch(expectedState, currentState) };
-        }
-        if (driver.solved() && index + 1 < solution.steps.size()) {
-            return {
-                .message = where + ": the screen is already solved, " +
-                    std::to_string(solution.steps.size() - index - 1) +
-                    " steps early",
-            };
-        }
-    }
-    if (!driver.solved()) {
-        return {
-            .message = "every step matched, but the screen is not solved "
-                       "at the end",
-        };
-    }
-    return {
-        .passed = true,
-        .message =
-            "solved in " + std::to_string(solution.steps.size()) + " steps",
-    };
 }
 
 } // namespace sokoban::solution

@@ -22,7 +22,7 @@
       "duration": 1.0666667222976685
     },
     {
-      "animation": "DruidPull",
+      "animation": "ThiefPull",
       "speed": 1.0,
       "duration": 1.0666667222976685
     },
@@ -60,7 +60,7 @@
     },
     {
       "id": "player.pull",
-      "animation": "DruidPull",
+      "animation": "ThiefPull",
       "speed": 1.0
     },
     {

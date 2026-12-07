@@ -1,7 +1,6 @@
 #include "engine/PlayerProfile.hpp"
 
 #include "engine/CrystalOriginJson.hpp"
-#include "engine/Rules.hpp"
 #include "engine/render/RenderResolution.hpp"
 
 #include <nlohmann/json.hpp>
@@ -17,9 +16,8 @@
 #include <type_traits>
 #include <utility>
 
-// Serialization and strict current-format parsing for PlayerProfile. Older
-// formats are not migrated (see currentPlayerProfileFormat); the model itself
-// lives in PlayerProfile.cpp.
+// Serialization and versioned parsing for PlayerProfile. The model lives in
+// PlayerProfile.cpp.
 //
 // Save-slot files carry only progress and the shared settings.json
 // carries only settings (ProfileSections selects the shape at serialize
@@ -150,9 +148,7 @@ uint64_t unsignedIntegerProperty(
     return static_cast<uint64_t>(number);
 }
 
-// Rotator quarter turns were added without a format change: absent means the
-// unit was never turned, and the value is written only when non-zero, so
-// documents for screens without rotators are byte-for-byte unchanged.
+// Zero quarter turns are omitted from the saved state.
 template <typename Json>
 uint8_t quarterTurnsProperty(const Json& object, std::string_view context)
 {
@@ -210,23 +206,32 @@ float floatProperty(
 }
 
 template <typename Json>
+double nonNegativeDoubleProperty(
+    const Json& object,
+    std::string_view key,
+    std::string_view context)
+{
+    const Json& value = requiredProperty(object, key, context);
+    if (!value.is_number()) {
+        fail(context, "property '" + std::string(key) + "' must be a number");
+    }
+    const double result = value.template get<double>();
+    if (!std::isfinite(result) || result < 0.0) {
+        fail(context, "property '" + std::string(key) + "' must be finite and non-negative");
+    }
+    return result;
+}
+
+template <typename Json>
 std::optional<double> optionalNonNegativeDouble(
     const Json& object,
     std::string_view key,
     std::string_view context)
 {
-    const auto found = object.find(key);
-    if (found == object.end()) {
+    if (!object.contains(key)) {
         return std::nullopt;
     }
-    if (!found->is_number()) {
-        fail(context, "property '" + std::string(key) + "' must be a number");
-    }
-    const double result = found->template get<double>();
-    if (!std::isfinite(result) || result < 0.0) {
-        fail(context, "property '" + std::string(key) + "' must be finite and non-negative");
-    }
-    return result;
+    return nonNegativeDoubleProperty(object, key, context);
 }
 
 template <typename Json>
@@ -319,7 +324,7 @@ GameState gameStateFromJson(const Json& value, std::string_view context)
 {
     rejectUnknownProperties(
         value,
-        { "players", "movables", "enemies", "turnedMirrors", "elevators", "minecarts", "wardrobes", "activeButtons", "activeLevers", "unlockedGates", "collectedPowerups" },
+        { "players", "movables", "enemies", "elevators", "minecarts", "wardrobes", "activeButtons", "activeLevers", "unlockedGates", "collectedPowerups" },
         context);
     GameState state;
     const Json& players = requiredProperty(value, "players", context);
@@ -397,11 +402,7 @@ GameState gameStateFromJson(const Json& value, std::string_view context)
             requiredProperty(item, "cell", movableContext),
             movableContext + ".cell");
         movable.fallen = boolProperty(item, "fallen", movableContext);
-        // `dead` was added when turrets became destructible. Older profiles
-        // predate that state and therefore load every movable alive.
-        movable.dead = item.contains("dead")
-            ? boolProperty(item, "dead", movableContext)
-            : false;
+        movable.dead = boolProperty(item, "dead", movableContext);
         movable.sliding = directionFromJson(
             requiredProperty(item, "sliding", movableContext),
             movableContext + ".sliding");
@@ -431,37 +432,10 @@ GameState gameStateFromJson(const Json& value, std::string_view context)
             .fallen = boolProperty(item, "fallen", enemyContext),
             .dead = boolProperty(item, "dead", enemyContext),
         };
-        if (item.contains("sliding")) {
-            enemy.sliding = directionFromJson(
-                item["sliding"], enemyContext + ".sliding");
-        }
+        enemy.sliding = directionFromJson(
+            requiredProperty(item, "sliding", enemyContext), enemyContext + ".sliding");
         enemy.quarterTurns = quarterTurnsProperty(item, enemyContext);
         state.enemies.push_back(enemy);
-    }
-    // Written only when a rotator has turned a mirror.
-    if (value.contains("turnedMirrors")) {
-        const Json& mirrors = value["turnedMirrors"];
-        if (!mirrors.is_array()) {
-            fail(context, "property 'turnedMirrors' must be an array");
-        }
-        for (std::size_t i = 0; i < mirrors.size(); ++i) {
-            const std::string mirrorContext = std::string(context) +
-                ".turnedMirrors[" + std::to_string(i) + "]";
-            const Json& item = mirrors[i];
-            rejectUnknownProperties(
-                item, { "cell", "quarterTurns" }, mirrorContext);
-            const GridPosition3 cell = positionFromJson(
-                requiredProperty(item, "cell", mirrorContext),
-                mirrorContext + ".cell");
-            const uint8_t quarterTurns =
-                quarterTurnsProperty(item, mirrorContext);
-            if (quarterTurns == 0 ||
-                rules::mirrorQuarterTurnsAt(state, cell) != 0) {
-                fail(mirrorContext,
-                    "turned mirrors need distinct cells and 1-3 quarter turns");
-            }
-            rules::setMirrorQuarterTurns(state, cell, quarterTurns);
-        }
     }
     // Written only for screens with moving platforms: one entry per authored
     // platform, in level order. Restore validates the values by replay.
@@ -683,16 +657,6 @@ OrderedJson gameStateToJson(const GameState& state)
             item["quarterTurns"] = enemy.quarterTurns;
         }
         enemies.push_back(std::move(item));
-    }
-    if (!state.turnedMirrors.empty()) {
-        OrderedJson& mirrors = result["turnedMirrors"] =
-            arrayWithCapacity(state.turnedMirrors.size());
-        for (const GameState::TurnedMirror& mirror : state.turnedMirrors) {
-            OrderedJson item = objectWithCapacity(2);
-            item["cell"] = positionToJson(mirror.cell);
-            item["quarterTurns"] = mirror.quarterTurns;
-            mirrors.push_back(std::move(item));
-        }
     }
     if (!state.elevators.empty()) {
         OrderedJson& elevators = result["elevators"] =
@@ -1012,39 +976,35 @@ GameplaySession::Action undoActionFromJson(
         }
         action.presentation.animations.push_back(std::move(track));
     }
-    // Older checkpoints have no control tracks. Their exact settled states
-    // still restore, and their recorded actor timelines remain usable.
-    if (presentation.contains("controls")) {
-        const Json& controls = presentation["controls"];
-        if (!controls.is_array()) {
-            fail(presentationContext, "property 'controls' must be an array");
+    const Json& controls = requiredProperty(presentation, "controls", presentationContext);
+    if (!controls.is_array()) {
+        fail(presentationContext, "property 'controls' must be an array");
+    }
+    for (std::size_t i = 0; i < controls.size(); ++i) {
+        const Json& encoded = controls[i];
+        const std::string controlContext = presentationContext +
+            ".controls[" + std::to_string(i) + "]";
+        rejectUnknownProperties(encoded, {
+            "cell", "from", "to", "startSeconds", "durationSeconds",
+        }, controlContext);
+        ActionControlTrack control {
+            .cell = positionFromJson(
+                requiredProperty(encoded, "cell", controlContext), controlContext + ".cell"),
+            .from = floatProperty(encoded, "from", controlContext),
+            .to = floatProperty(encoded, "to", controlContext),
+            .startSeconds = floatProperty(encoded, "startSeconds", controlContext),
+            .durationSeconds = floatProperty(encoded, "durationSeconds", controlContext),
+        };
+        if (control.from < 0.0f || control.from > 1.0f ||
+            control.to < 0.0f || control.to > 1.0f) {
+            fail(controlContext, "control activation must be between zero and one");
         }
-        for (std::size_t i = 0; i < controls.size(); ++i) {
-            const Json& encoded = controls[i];
-            const std::string controlContext = presentationContext +
-                ".controls[" + std::to_string(i) + "]";
-            rejectUnknownProperties(encoded, {
-                "cell", "from", "to", "startSeconds", "durationSeconds",
-            }, controlContext);
-            ActionControlTrack control {
-                .cell = positionFromJson(
-                    requiredProperty(encoded, "cell", controlContext), controlContext + ".cell"),
-                .from = floatProperty(encoded, "from", controlContext),
-                .to = floatProperty(encoded, "to", controlContext),
-                .startSeconds = floatProperty(encoded, "startSeconds", controlContext),
-                .durationSeconds = floatProperty(encoded, "durationSeconds", controlContext),
-            };
-            if (control.from < 0.0f || control.from > 1.0f ||
-                control.to < 0.0f || control.to > 1.0f) {
-                fail(controlContext, "control activation must be between zero and one");
-            }
-            if (control.startSeconds < 0.0f || control.durationSeconds < 0.0f ||
-                control.startSeconds + control.durationSeconds >
-                    action.presentation.durationSeconds + 0.0001f) {
-                fail(controlContext, "control track is outside the timeline");
-            }
-            action.presentation.controls.push_back(control);
+        if (control.startSeconds < 0.0f || control.durationSeconds < 0.0f ||
+            control.startSeconds + control.durationSeconds >
+                action.presentation.durationSeconds + 0.0001f) {
+            fail(controlContext, "control track is outside the timeline");
         }
+        action.presentation.controls.push_back(control);
     }
     return action;
 }
@@ -1386,46 +1346,14 @@ void parseProgressSection(PlayerProfile& profile, const Json& progress)
 {
     rejectUnknownProperties(
         progress,
-        { "unlockedLevel", "currentLevel", "currentScreen", "levels",
+        { "currentLevel", "currentScreen",
           "screens", "activeScreen", "overworldCheckpoint",
           "overworldDiscovery", "worldContext" },
         "progress");
-    profile.unlockedLevel =
-        nonNegativeIntegerProperty(progress, "unlockedLevel", "progress");
     profile.currentLevel =
         nonNegativeIntegerProperty(progress, "currentLevel", "progress");
     profile.currentScreen =
         nonNegativeIntegerProperty(progress, "currentScreen", "progress");
-
-    const Json& levels = requiredProperty(progress, "levels", "progress");
-    if (!levels.is_array()) {
-        fail("progress", "property 'levels' must be an array");
-    }
-    for (std::size_t i = 0; i < levels.size(); ++i) {
-        const std::string context = "progress.levels[" + std::to_string(i) + "]";
-        const Json& item = levels[i];
-        rejectUnknownProperties(
-            item,
-            { "level", "completed", "reachedScreens", "bestMoves", "bestTimeSeconds" },
-            context);
-        PlayerProfile::LevelProgress level;
-        level.level = nonNegativeIntegerProperty(item, "level", context);
-        level.completed = boolProperty(item, "completed", context);
-        level.reachedScreens =
-            optionalNonNegativeInteger(item, "reachedScreens", context).value_or(0);
-        level.bestMoves = optionalNonNegativeInteger(item, "bestMoves", context);
-        level.bestTimeSeconds =
-            optionalNonNegativeDouble(item, "bestTimeSeconds", context);
-        if (!level.completed && (level.bestMoves || level.bestTimeSeconds)) {
-            fail(context, "incomplete levels cannot have completion bests");
-        }
-        if (std::ranges::any_of(profile.levels, [&](const auto& existing) {
-                return existing.level == level.level;
-            })) {
-            fail(context, "duplicate level " + std::to_string(level.level));
-        }
-        profile.levels.push_back(level);
-    }
 
     const Json& screens = requiredProperty(progress, "screens", "progress");
     if (!screens.is_array()) {
@@ -1544,18 +1472,15 @@ void parseProgressSection(PlayerProfile& profile, const Json& progress)
         requiredProperty(progress, "activeScreen", "progress");
     if (!activeScreen.is_null()) {
         rejectUnknownProperties(activeScreen, {
-            "level", "screen", "completedLevelMoveCount",
-            "levelElapsedSeconds", "session",
+            "level", "screen", "levelElapsedSeconds", "session",
         }, "progress.activeScreen");
         PlayerProfile::ActiveScreen checkpoint;
         checkpoint.level = nonNegativeIntegerProperty(
             activeScreen, "level", "progress.activeScreen");
         checkpoint.screen = nonNegativeIntegerProperty(
             activeScreen, "screen", "progress.activeScreen");
-        checkpoint.completedLevelMoveCount = nonNegativeIntegerProperty(
-            activeScreen, "completedLevelMoveCount", "progress.activeScreen");
-        checkpoint.levelElapsedSeconds = optionalNonNegativeDouble(
-            activeScreen, "levelElapsedSeconds", "progress.activeScreen").value_or(0.0);
+        checkpoint.levelElapsedSeconds = nonNegativeDoubleProperty(
+            activeScreen, "levelElapsedSeconds", "progress.activeScreen");
         checkpoint.session = sessionSnapshotFromJson<RetainHistory>(
             requiredProperty(activeScreen, "session", "progress.activeScreen"),
             "progress.activeScreen.session");
@@ -1584,30 +1509,10 @@ void parseSettingsSection(PlayerProfile& profile, const Json& settings)
         { "gameplay", "audio", "video", "input" },
         "settings");
 
-    // Older settings documents from this same development format predate the
-    // gameplay section. They retain the default 1x simulation speed.
-    if (settings.contains("gameplay")) {
-        const Json& gameplay = requiredProperty(
-            settings, "gameplay", "settings");
-        rejectUnknownProperties(
-            gameplay,
-            { "simulationSpeed", "simulationSpeedPercent" },
-            "settings.gameplay");
-        if (gameplay.contains("simulationSpeed")) {
-            profile.settings.gameplay.simulationSpeed = floatProperty(
-                gameplay,
-                "simulationSpeed",
-                "settings.gameplay");
-        } else if (gameplay.contains("simulationSpeedPercent")) {
-            // Compatibility with the first simulation-speed settings build.
-            profile.settings.gameplay.simulationSpeed =
-                static_cast<float>(nonNegativeIntegerProperty(
-                    gameplay,
-                    "simulationSpeedPercent",
-                    "settings.gameplay")) /
-                100.0f;
-        }
-    }
+    const Json& gameplay = requiredProperty(settings, "gameplay", "settings");
+    rejectUnknownProperties(gameplay, { "simulationSpeed" }, "settings.gameplay");
+    profile.settings.gameplay.simulationSpeed =
+        floatProperty(gameplay, "simulationSpeed", "settings.gameplay");
 
     const Json& audio = requiredProperty(settings, "audio", "settings");
     rejectUnknownProperties(
@@ -1655,16 +1560,12 @@ void parseSettingsSection(PlayerProfile& profile, const Json& settings)
         video, "windowWidth", "settings.video");
     profile.settings.video.windowHeight = nonNegativeIntegerProperty(
         video, "windowHeight", "settings.video");
-    // Settings written before maximized window support preserve their saved
-    // fixed size; only a genuinely fresh profile adopts the new default.
-    profile.settings.video.windowMaximized = video.contains("windowMaximized")
-        ? boolProperty(video, "windowMaximized", "settings.video")
-        : false;
+    profile.settings.video.windowMaximized =
+        boolProperty(video, "windowMaximized", "settings.video");
 
     profile.settings.input = inputBindingsFromJson(
         requiredProperty(settings, "input", "settings"),
         "settings.input");
-
 }
 
 template <bool RetainHistory, typename Json>
@@ -1701,10 +1602,8 @@ std::string PlayerProfile::serialize(ProfileSections sections, bool validate) co
     // copying them can duplicate an entire long undo history.
     PlayerProfile normalized;
     if (sections != ProfileSections::SettingsOnly) {
-        normalized.unlockedLevel = unlockedLevel;
         normalized.currentLevel = currentLevel;
         normalized.currentScreen = currentScreen;
-        normalized.levels = levels;
         normalized.screens = screens;
         normalized.overworldDiscovery = overworldDiscovery;
         normalized.worldContext = worldContext;
@@ -1726,8 +1625,7 @@ std::string PlayerProfile::serialize(ProfileSections sections, bool validate) co
 
     if (sections != ProfileSections::SettingsOnly) {
         if (normalizedActiveScreen &&
-            (normalizedActiveScreen->completedLevelMoveCount < 0 ||
-                !std::isfinite(normalizedActiveScreen->levelElapsedSeconds) ||
+            (!std::isfinite(normalizedActiveScreen->levelElapsedSeconds) ||
                 normalizedActiveScreen->levelElapsedSeconds < 0.0)) {
             throw std::runtime_error(
                 "player profile active screen checkpoint is invalid");
@@ -1747,26 +1645,9 @@ std::string PlayerProfile::serialize(ProfileSections sections, bool validate) co
                 "player profile overworld checkpoint has no active screen");
         }
 
-        OrderedJson& progress = root["progress"] = objectWithCapacity(9);
-        progress["unlockedLevel"] = normalized.unlockedLevel;
+        OrderedJson& progress = root["progress"] = objectWithCapacity(7);
         progress["currentLevel"] = normalized.currentLevel;
         progress["currentScreen"] = normalized.currentScreen;
-
-        OrderedJson& levelItems = progress["levels"] =
-            arrayWithCapacity(normalized.levels.size());
-        for (const LevelProgress& level : normalized.levels) {
-            OrderedJson item = objectWithCapacity(5);
-            item["level"] = level.level;
-            item["completed"] = level.completed;
-            item["reachedScreens"] = level.reachedScreens;
-            if (level.bestMoves) {
-                item["bestMoves"] = *level.bestMoves;
-            }
-            if (level.bestTimeSeconds) {
-                item["bestTimeSeconds"] = *level.bestTimeSeconds;
-            }
-            levelItems.push_back(std::move(item));
-        }
 
         OrderedJson& screenItems = progress["screens"] =
             arrayWithCapacity(normalized.screens.size());
@@ -1786,11 +1667,9 @@ std::string PlayerProfile::serialize(ProfileSections sections, bool validate) co
 
         OrderedJson& activeScreenJson = progress["activeScreen"];
         if (normalizedActiveScreen) {
-            activeScreenJson = objectWithCapacity(5);
+            activeScreenJson = objectWithCapacity(4);
             activeScreenJson["level"] = normalizedActiveScreen->level;
             activeScreenJson["screen"] = normalizedActiveScreen->screen;
-            activeScreenJson["completedLevelMoveCount"] =
-                normalizedActiveScreen->completedLevelMoveCount;
             activeScreenJson["levelElapsedSeconds"] =
                 normalizedActiveScreen->levelElapsedSeconds;
             activeScreenJson["session"] =

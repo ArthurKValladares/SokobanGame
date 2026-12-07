@@ -6,12 +6,15 @@
 
 #include "engine/AtomicFile.hpp"
 #include "engine/GameplayLoop.hpp"
+#include "engine/GameplayRoute.hpp"
 #include "engine/Level.hpp"
 #include "engine/LevelCatalog.hpp"
 #include "engine/LevelEditor.hpp"
 #include "engine/Solution.hpp"
 #include "engine/SolutionCoverage.hpp"
 #include "engine/SolutionStore.hpp"
+
+#include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <array>
@@ -35,7 +38,28 @@
 namespace {
 
 using namespace sokoban;
-using solution::Input;
+
+std::vector<solution::TimedFrame> timedMoves(
+    std::span<const PlayerInput> inputs, float elapsed = config::stepDurationSeconds)
+{
+    std::vector<solution::TimedFrame> frames;
+    frames.reserve(inputs.size());
+    for (const PlayerInput input : inputs) {
+        solution::TimedFrame frame { .elapsedSeconds = elapsed };
+        switch (input) {
+        case PlayerInput::Up: frame.input.up.pressed = true; break;
+        case PlayerInput::Down: frame.input.down.pressed = true; break;
+        case PlayerInput::Left: frame.input.left.pressed = true; break;
+        case PlayerInput::Right: frame.input.right.pressed = true; break;
+        case PlayerInput::CycleHero: frame.input.cycleHeroPressed = true; break;
+        case PlayerInput::Interact: frame.input.interactPressed = true; break;
+        case PlayerInput::HandleGem: frame.input.handleGemPressed = true; break;
+        case PlayerInput::Undo: frame.input.undoPressed = true; break;
+        }
+        frames.push_back(frame);
+    }
+    return frames;
+}
 
 const Level::Definition walkAndPushDefinition {
     .layers = {
@@ -61,53 +85,36 @@ void testEngineerGemActionsAndInventorySurviveSolutionReplay()
     const auto definition = Level::parseDefinition({
         "@character engineer",
         "@gem {\"cell\":[1,0,1]}", "@gem {\"cell\":[2,0,1]}",
-        "@gemreceiver {\"cell\":[3,0,1]}", "@gemreceiver {\"cell\":[4,0,1]}",
-        "@layer 0", ".......", "@layer 1", "CRRPP E",
+        "@layer 0", ".......", "@layer 1", "CRR   E",
     }, "engineer solution");
     const auto level = Level::loadFromDefinition(definition, "engineer solution");
-    const std::vector<Input> inputs {
-        Input::Right, Input::HandleGem, Input::Right, Input::HandleGem,
-        Input::Right, Input::HandleGem, Input::Right, Input::HandleGem,
-        Input::Right, Input::Right,
+    const std::array inputs {
+        PlayerInput::Right, PlayerInput::HandleGem, PlayerInput::Right, PlayerInput::HandleGem,
+        PlayerInput::Right, PlayerInput::Right, PlayerInput::Right, PlayerInput::Right,
     };
-    const auto recording = solution::record(level, definition, inputs, "engineer solution");
+    const auto recording = solution::recordTimed(level, definition, timedMoves(inputs, 0.5f), "engineer solution");
     CHECK_MESSAGE(recording.solved, recording.error.c_str());
     if (!recording.solved) return;
-    const auto& holding = recording.solution.steps[3].state;
-    CHECK(holding.players[0].carriedGems.size() == 2);
-    auto changed = holding;
-    std::ranges::reverse(changed.players[0].carriedGems);
-    CHECK(solution::stateDigest(holding, holding.players[0].controller, false) !=
-        solution::stateDigest(changed, changed.players[0].controller, false));
-    const auto text = solution::serialize(recording.solution);
-    CHECK(text.find("handleGem") != std::string::npos);
-    CHECK(text.find("carriedGems") != std::string::npos);
-    const auto parsed = solution::parse(text);
+    const auto parsed = solution::parse(solution::serialize(recording.solution));
     CHECK(parsed == recording.solution);
+    CHECK(parsed.run.frames[1].input.handleGemPressed);
     CHECK(solution::replay(level, parsed).passed);
+    const auto& holding = parsed.run.finalState;
+    if (holding.players.at(0).carriedGems.size() != 2) {
+        CHECK_MESSAGE(false, "the Engineer carries both collected gems to the exit");
+        return;
+    }
+    auto reordered = holding;
+    std::ranges::reverse(reordered.players[0].carriedGems);
+    CHECK(solution::stateDigest(holding, parsed.run.activeHeroController, false) !=
+        solution::stateDigest(reordered, parsed.run.activeHeroController, false));
     for (const auto& inventory : { std::vector<EntityId> { 0 },
-             std::vector<EntityId> { holding.players[0].carriedGems[0],
-                 holding.players[0].carriedGems[0] } }) {
-        auto malformed = recording.solution;
-        malformed.steps[3].state.players[0].carriedGems = inventory;
+             std::vector<EntityId> { holding.players[0].carriedGems[0], holding.players[0].carriedGems[0] } }) {
+        auto malformed = parsed;
+        malformed.run.finalState.players[0].carriedGems = inventory;
         checkThrows([&] { (void)solution::parse(solution::serialize(malformed)); },
             "invalid carried gem identities are rejected by the solution codec");
     }
-
-    std::vector<solution::TimedFrame> frames;
-    for (const auto input : inputs) {
-        solution::TimedFrame frame { .elapsedSeconds = 0.5f };
-        if (input == Input::Right) frame.input.right.pressed = true;
-        else frame.input.handleGemPressed = true;
-        frames.push_back(frame);
-    }
-    const auto timed = solution::recordTimed(level, definition, frames, "engineer timed solution");
-    CHECK_MESSAGE(timed.solved, timed.error.c_str());
-    if (!timed.solved) return;
-    const auto parsedTimed = solution::parse(solution::serialize(timed.solution));
-    CHECK(parsedTimed == timed.solution);
-    CHECK(parsedTimed.timed->frames[1].input.handleGemPressed);
-    CHECK(solution::replay(level, parsedTimed).passed);
 }
 
 void testForcePushConsumptionAndGrantSurviveSolutionReplay()
@@ -119,17 +126,17 @@ void testForcePushConsumptionAndGrantSurviveSolutionReplay()
     };
     definition.layers[1][0][1] = tileTypeToChar(TileType::PowerupForcePush);
     const Level level = Level::loadFromDefinition(definition, "force push solution");
-    const std::vector<Input> inputs {
-        Input::Right, Input::Interact, Input::Down,
-        Input::Right, Input::Right, Input::Right, Input::Right,
+    const std::vector<PlayerInput> inputs {
+        PlayerInput::Right, PlayerInput::Interact, PlayerInput::Down,
+        PlayerInput::Right, PlayerInput::Right, PlayerInput::Right, PlayerInput::Right,
     };
-    const auto recording = solution::record(level, definition, inputs, "force push solution");
+    const auto recording = solution::recordTimed(level, definition, timedMoves(inputs, 0.5f), "force push solution");
     CHECK_MESSAGE(recording.solved, recording.error.c_str());
     if (!recording.solved) return;
-    CHECK(recording.solution.steps[0].state.collectedPowerups ==
+    CHECK(recording.solution.run.finalState.collectedPowerups ==
         std::vector<GridPosition3>({ { 1, 0, 1 } }));
-    CHECK(recording.solution.steps[0].state.players[0].abilities(level.character()).has(CharacterAbility::ForcePush));
-    CHECK(recording.solution.steps[1].state.movables[0].cell == GridPosition3({ 4, 0, 1 }));
+    CHECK(recording.solution.run.finalState.players[0].abilities(level.character()).has(CharacterAbility::ForcePush));
+    CHECK(recording.solution.run.finalState.movables[0].cell == GridPosition3({ 4, 0, 1 }));
     const auto text = solution::serialize(recording.solution);
     CHECK(text.find("collectedPowerups") != std::string::npos);
     const auto parsed = solution::parse(text);
@@ -139,12 +146,12 @@ void testForcePushConsumptionAndGrantSurviveSolutionReplay()
              { { 1, 0, 1 }, { 1, 0, 1 } }, { { 3, 0, 1 }, { 1, 0, 1 } },
              { { -1, 0, 1 } } }) {
         auto invalid = recording.solution;
-        invalid.steps[0].state.collectedPowerups = cells;
+        invalid.run.finalState.collectedPowerups = cells;
         checkThrows([&] { (void)solution::parse(solution::serialize(invalid)); },
             "solution state rejects duplicate, unordered or negative consumed powerup cells");
     }
     auto changed = recording.solution;
-    changed.steps[0].state.collectedPowerups = { { 2, 0, 1 } };
+    changed.run.finalState.collectedPowerups = { { 2, 0, 1 } };
     CHECK(!solution::replay(level, changed).passed);
 
     auto direct = definition;
@@ -187,9 +194,6 @@ void testStateDigestTracksMechanicalStateAndController()
         };
     });
     changed([](auto& other) { other.enemies.push_back({ .id = 17, .cell = { 1, 1, 1 } }); });
-    changed([](auto& other) {
-        other.turnedMirrors.push_back({ .cell = { 1, 1, 1 }, .quarterTurns = 1 });
-    });
     changed([](auto& other) { other.elevators.push_back({ .cell = { 1, 1, 1 }, .phase = 1 }); });
     changed([](auto& other) { other.minecarts.push_back({ .cell = { 1, 1, 1 }, .phase = 1 }); });
     changed([](auto& other) {
@@ -203,159 +207,138 @@ void testStateDigestTracksMechanicalStateAndController()
     solution::Solution recording {
         .levelDigest = solution::levelDigest(walkAndPushDefinition),
         .recordedFor = "state digest",
-        .steps = { { .input = Input::Right, .state = state,
-            .activeHeroController = controller } },
+        .run = { .frames = timedMoves(std::array { PlayerInput::Right }), .inputCount = 1,
+            .finalState = state, .activeHeroController = controller },
     };
     const auto parsed = solution::parse(solution::serialize(recording));
-    CHECK(solution::stateDigest(parsed.steps[0].state,
-        parsed.steps[0].activeHeroController, parsed.steps[0].automaticMotionPaused) == digest);
+    CHECK(solution::stateDigest(parsed.run.finalState,
+        parsed.run.activeHeroController, parsed.run.automaticMotionPaused) == digest);
 }
 
-void testDruidTransformationAndUndoPreserveHeroOrder()
+void testDruidTransformationSurvivesSolutionReplay()
 {
-    TEST("druidTransformationAndUndoPreserveHeroOrder");
-    const auto definition = Level::parseDefinition({
+    TEST("druidTransformationSurvivesSolutionReplay");
+    const auto puzzle = Level::parseDefinition({
         "@ranger {\"cell\":[0,0,1]}",
         "@druid {\"cell\":[1,0,1]}",
         "@layer 0", ".....",
-        "@layer 1", "CC  Q",
-    }, "druid undo");
-    const auto level = Level::loadFromDefinition(definition, "druid undo");
-    solution::Driver driver(level);
-    const auto before = driver.state();
-    CHECK(driver.apply(Input::CycleHero));
-    CHECK(driver.apply(Input::Left));
-    CHECK(driver.state().players.size() == 2);
-    CHECK(driver.state().movables.size() == 1);
-    CHECK(driver.state().movables[0].type == TileType::SkippingCrystal);
-    const auto petrified = driver.state();
-    CHECK(driver.apply(Input::Left));
-    CHECK(driver.state().movables.empty());
-    CHECK(driver.state().players.back() == before.players[0]);
-    CHECK(driver.apply(Input::Undo));
-    CHECK(driver.state() == petrified);
-    CHECK(driver.apply(Input::Undo));
-    CHECK(driver.state() == before);
-
-    auto puzzle = definition;
-    puzzle.layers[1][0] = "CC E ";
-    puzzle.layers[1][0][0] = tileTypeToChar(TileType::Ranger);
-    puzzle.layers[1][0][1] = tileTypeToChar(TileType::CrystalDruid);
+        "@layer 1", "CC E ",
+    }, "druid solution");
     const auto puzzleLevel = Level::loadFromDefinition(puzzle, "druid solution");
-    const std::vector<Input> inputs {
-        Input::CycleHero, Input::Left, Input::Right, Input::Right,
+    const std::array inputs {
+        PlayerInput::CycleHero, PlayerInput::Left, PlayerInput::Left, PlayerInput::Undo,
+        PlayerInput::Undo, PlayerInput::Left, PlayerInput::Right, PlayerInput::Right,
     };
-    const auto recording = solution::record(puzzleLevel, puzzle, inputs, "druid solution");
+    const auto frames = timedMoves(inputs, 0.5f);
+    GameplaySession session;
+    session.reset(puzzleLevel);
+    GameplayPresentation presentation;
+    presentation.resetEntities(session.state());
+    const auto advance = [&](const solution::TimedFrame& frame) {
+        (void)GameplayLoop::update(puzzleLevel, session, presentation, frame.input, frame.elapsedSeconds, true);
+    };
+    const auto original = session.state();
+    advance(frames[0]);
+    advance(frames[1]);
+    const auto petrified = session.state();
+    advance(frames[2]);
+    CHECK(session.state().movables.empty());
+    CHECK(session.state().players.back() == original.players.front());
+    advance(frames[3]);
+    CHECK(session.state() == petrified);
+    advance(frames[4]);
+    CHECK(session.state() == original);
+
+    const auto recording = solution::recordTimed(puzzleLevel, puzzle, frames, "druid solution");
     CHECK_MESSAGE(recording.solved, recording.error.c_str());
     if (recording.solved) {
         const auto parsed = solution::parse(solution::serialize(recording.solution));
+        CHECK(parsed.run.finalState.movables.size() == 1);
+        CHECK(parsed.run.finalState.movables.at(0).type == TileType::SkippingCrystal);
+        const auto& origin = parsed.run.finalState.movables.at(0).crystalOrigin;
+        CHECK(origin && origin->character == CharacterType::Ranger);
         CHECK(solution::replay(puzzleLevel, parsed).passed);
-    }
-}
-
-void testRobotPatrolRecordsFiniteBeatsAndReplaysReversals()
-{
-    TEST("robotPatrolRecordsFiniteBeatsAndReplaysReversals");
-    const Level::Definition definition {
-        .layers = { { "......", "......", "......" },
-            { "#C E  ", "      ", " } #  " } },
-    };
-    const Level level = Level::loadFromDefinition(definition, "robot solution");
-    const std::vector<Input> inputs { Input::Right, Input::Right };
-    const auto recording = solution::record(level, definition, inputs, "robot solution");
-    CHECK_MESSAGE(recording.solved, recording.error.c_str());
-    if (recording.solution.steps.size() != 2) return;
-    CHECK(recording.solution.steps[0].state.movables[0].cell == GridPosition3({ 2, 2, 1 }));
-    CHECK(recording.solution.steps[1].state.movables[0].quarterTurns == 2);
-    const auto parsed = solution::parse(solution::serialize(recording.solution));
-    CHECK(parsed == recording.solution);
-    CHECK(solution::replay(level, parsed).passed);
-
-    solution::Driver waiting(level);
-    CHECK(waiting.apply(Input::Left));
-    CHECK(waiting.state().players[0].cell == GridPosition3({ 1, 0, 1 }));
-    CHECK(waiting.state().movables[0].cell == GridPosition3({ 2, 2, 1 }));
-}
-
-void testStaggeredRobotPatrolsSettleAndResumeOnEachInput()
-{
-    TEST("staggeredRobotPatrolsSettleAndResumeOnEachInput");
-    const Level::Definition definition {
-        .layers = {
-            { "........", "........", "........", "........" },
-            { "       E", " }    # ", " }    # ", "########" },
-            { "        ", "        ", " C      ", "        " },
-        },
-    };
-    const Level level = Level::loadFromDefinition(definition, "staggered robots");
-    solution::Driver driver(level);
-
-    // Stepping off the second robot delays its motor admission. If motors
-    // keep restarting during settling, their staggered moves and short pauses
-    // overlap forever and this input never reaches an idle boundary.
-    CHECK(driver.apply(Input::Right));
-    CHECK(driver.state().players[0].cell == GridPosition3({ 2, 2, 1 }));
-    CHECK(driver.state().movables[0].cell == GridPosition3({ 2, 1, 1 }));
-    CHECK(driver.state().movables[1].cell == GridPosition3({ 1, 2, 1 }));
-
-    // A blocked input still advances one patrol beat, including a one-unit
-    // shove of the hero. The previous tile's pause must neither skip a beat
-    // nor leave robot rates disabled after the preceding input settles.
-    for (int beat = 1; beat <= 3; ++beat) {
-        CHECK(driver.apply(Input::Down));
-        CHECK(driver.state().movables[0].cell == GridPosition3({ 2 + beat, 1, 1 }));
-        CHECK(driver.state().movables[1].cell == GridPosition3({ 1 + beat, 2, 1 }));
-        CHECK(driver.state().players[0].cell == GridPosition3({ 2 + beat, 2, 1 }));
     }
 }
 
 void testRecordSerializeParse()
 {
-    TEST("recordSerializeParse");
-    const Level level =
-        Level::loadFromDefinition(walkAndPushDefinition, "solution test");
-    const std::vector<Input> inputs {
-        Input::Right, Input::Right, Input::Down, Input::Up,
-        Input::Right, Input::Right, Input::Right,
+    TEST("timed solution control frames and final state round trip");
+    const auto level = Level::loadFromDefinition(walkAndPushDefinition, "solution test");
+    const std::array inputs {
+        PlayerInput::Right, PlayerInput::Right, PlayerInput::Down, PlayerInput::Up,
+        PlayerInput::Right, PlayerInput::Right, PlayerInput::Right,
     };
-    const solution::Recording recording = solution::record(
-        level, walkAndPushDefinition, inputs, "test level");
+    auto frames = timedMoves(inputs);
+    const auto recording = solution::recordTimed(level, walkAndPushDefinition, frames, "test level", nullptr, false);
     CHECK_MESSAGE(recording.solved, recording.error.c_str());
-    CHECK(recording.solution.steps.size() == inputs.size());
-    if (recording.solution.steps.size() == inputs.size()) {
-        // The push moves the hero and the rock.
-        CHECK(recording.solution.steps[2].changes.size() == 2);
-        CHECK(recording.solution.steps[0].changes.size() == 1);
-    }
-
-    const std::string text = solution::serialize(recording.solution);
-    CHECK(text.find("step down p") != std::string::npos);
-    const solution::Solution parsed = solution::parse(text);
+    if (!recording.solved) return;
+    const auto parsed = solution::parse(solution::serialize(recording.solution));
     CHECK(parsed == recording.solution);
+    CHECK(parsed.run.frames == frames);
+    CHECK(parsed.run.inputCount == inputs.size());
+    CHECK(parsed.run.finalState.movables.at(0).cell == GridPosition3({ 2, 2, 1 }));
     CHECK(solution::replay(level, parsed).passed);
 
-    // Stopping short and solving early are both refused.
-    const std::vector<Input> shortInputs(inputs.begin(), inputs.end() - 1);
-    CHECK(!solution::record(level, walkAndPushDefinition, shortInputs, "")
-               .solved);
-    std::vector<Input> longInputs = inputs;
-    longInputs.push_back(Input::Left);
-    const solution::Recording tooLong =
-        solution::record(level, walkAndPushDefinition, longInputs, "");
-    CHECK(!tooLong.solved);
-    CHECK(tooLong.error.find("solved after step 7 of 8") != std::string::npos);
+    frames.pop_back();
+    CHECK(!solution::recordTimed(level, walkAndPushDefinition, frames, "incomplete").solved);
+    const auto text = solution::serialize(parsed);
+    const auto mode = text.find("mode campaign\n");
+    auto missingMode = text;
+    missingMode.erase(mode, std::string_view("mode campaign\n").size());
+    checkThrows([&] { (void)solution::parse(missingMode); }, "a timed recording requires a playback mode");
+    auto duplicateMode = text;
+    duplicateMode.insert(mode, "mode draft\n");
+    checkThrows([&] { (void)solution::parse(duplicateMode); }, "playback mode must be unique");
+    for (const auto version : { 2, 3, 4, 5 }) {
+        auto obsolete = text;
+        obsolete.replace(obsolete.find("format 6"), 8, "format " + std::to_string(version));
+        checkThrows([&] { (void)solution::parse(obsolete); }, "obsolete recordings require migration");
+    }
+}
 
-    checkThrows([] {
-        (void)solution::parse("format 1\nlevel-digest 0000000000000000\n"
-                              "step jump\n");
-    }, "unknown inputs are rejected");
-    checkThrows([] {
-        (void)solution::parse("format 1\nstep up\n");
-    }, "a solution needs its level digest");
-    checkThrows([] {
-        (void)solution::parse("format 1\nlevel-digest 0000000000000000\n"
-                              "step up p1=1,2\n");
-    }, "changes need three coordinates");
+void testCanonicalCharacterNamesInRecordings()
+{
+    TEST("canonical hero names survive in players, wardrobes and crystal origins");
+    Level::Definition definition { .layers = { { "..." }, { "C E" } } };
+    const std::string levelFields = "@layer 0\n...\n@layer 1\nC E\n@water none";
+    CHECK(solution::digestText(solution::levelDigest(definition)) ==
+        gameplayRouteTextFingerprint(levelFields + "default"));
+    definition.character = CharacterType::Thief;
+    CHECK(solution::digestText(solution::levelDigest(definition)) ==
+        gameplayRouteTextFingerprint(levelFields + "thief"));
+    definition.character = CharacterType::Druid;
+    CHECK(solution::digestText(solution::levelDigest(definition)) ==
+        gameplayRouteTextFingerprint(levelFields + "druid"));
+
+    GameState state;
+    state.players = { { .id = 1, .character = CharacterType::Thief },
+                      { .id = 2, .character = CharacterType::Druid }, { .id = 5 } };
+    state.wardrobes = { { .character = CharacterType::Druid }, { .character = CharacterType::Thief } };
+    state.movables = {
+        { .id = 3, .type = TileType::Crystal,
+          .crystalOrigin = GameState::CrystalOrigin { .character = CharacterType::Druid } },
+        { .id = 4, .type = TileType::Crystal, .crystalOrigin = GameState::CrystalOrigin {} },
+    };
+    const solution::Solution recording { .run = { .frames = timedMoves(std::array { PlayerInput::Right }),
+        .inputCount = 1, .finalState = state } };
+    const auto text = solution::serialize(recording);
+    const auto encoded = nlohmann::json::parse(text.substr(text.find("\nstate ") + 7));
+    CHECK(encoded["players"][0]["character"] == "thief");
+    CHECK(encoded["players"][1]["character"] == "druid");
+    CHECK(encoded["players"][2]["character"].is_null());
+    CHECK(encoded["wardrobes"][0]["character"] == "druid");
+    CHECK(encoded["wardrobes"][1]["character"] == "thief");
+    CHECK(encoded["movables"][0]["crystalOrigin"]["character"] == "druid");
+    CHECK(encoded["movables"][1]["crystalOrigin"]["character"].is_null());
+    CHECK(solution::parse(text) == recording);
+    CHECK(solution::digestText(solution::stateDigest(state, recording.run.activeHeroController, false)) ==
+        gameplayRouteTextFingerprint(encoded.dump()));
+    auto obsolete = encoded;
+    obsolete["movables"][0]["crystalOrigin"]["character"] = "crystal-druid";
+    const auto statePrefix = text.substr(0, text.find("\nstate ") + 7);
+    checkThrows([&] { (void)solution::parse(statePrefix + obsolete.dump()); },
+        "the current recording rejects an obsolete name inside a crystal origin");
 }
 
 void testWardrobeStateSurvivesSolutionRoundTrip()
@@ -369,18 +352,13 @@ void testWardrobeStateSurvivesSolutionRoundTrip()
         .character = CharacterType::Lorekeeper,
     };
     const Level level = Level::loadFromDefinition(definition, "wardrobe solution");
-    const std::vector<Input> inputs { Input::Right, Input::Right };
-    const solution::Recording recording = solution::record(
-        level,
-        definition,
-        inputs,
-        "wardrobe solution");
+    const std::vector<PlayerInput> inputs { PlayerInput::Right, PlayerInput::Right };
+    const auto recording = solution::recordTimed(level, definition, timedMoves(inputs), "wardrobe solution");
     CHECK_MESSAGE(recording.solved, recording.error.c_str());
-    CHECK(recording.solution.steps.size() == 2);
-    if (recording.solution.steps.size() != 2) return;
-    CHECK(recording.solution.steps[0].state.players[0].character ==
+    if (!recording.solved) return;
+    CHECK(recording.solution.run.finalState.players[0].character ==
         CharacterType::Rogue);
-    CHECK(recording.solution.steps[0].state.wardrobes[0].character ==
+    CHECK(recording.solution.run.finalState.wardrobes[0].character ==
         CharacterType::Lorekeeper);
 
     const std::string text = solution::serialize(recording.solution);
@@ -399,15 +377,12 @@ void testLeverStateSurvivesSolutionRoundTrip()
         .plates = { { { 0, 0, 1 }, TileType::LeverWest } },
     };
     const Level level = Level::loadFromDefinition(definition, "lever solution");
-    const std::vector<Input> inputs { Input::Interact, Input::Interact,
-        Input::Interact, Input::Right, Input::Right, Input::Right };
-    const auto recording = solution::record(level, definition, inputs, "lever solution");
+    const std::vector<PlayerInput> inputs { PlayerInput::Interact, PlayerInput::Interact,
+        PlayerInput::Interact, PlayerInput::Right, PlayerInput::Right, PlayerInput::Right };
+    const auto recording = solution::recordTimed(level, definition, timedMoves(inputs, 0.5f), "lever solution");
     CHECK_MESSAGE(recording.solved, recording.error.c_str());
-    CHECK(recording.solution.steps.size() == inputs.size());
-    if (recording.solution.steps.size() != inputs.size()) return;
-    CHECK(recording.solution.steps[0].state.activeLevers.size() == 1);
-    CHECK(recording.solution.steps[1].state.activeLevers.empty());
-    CHECK(recording.solution.steps[5].state.activeLevers.size() == 1);
+    if (!recording.solved) return;
+    CHECK(recording.solution.run.finalState.activeLevers.size() == 1);
     const std::string text = solution::serialize(recording.solution);
     CHECK(text.find("\"activeLevers\"") != std::string::npos);
     const auto parsed = solution::parse(text);
@@ -424,25 +399,16 @@ void testRedGateUnlockStateSurvivesSolutionRoundTrip()
     };
     definition.layers[1][0][0] = tileTypeToChar(TileType::BeamEmitterRedSouth);
     const auto level = Level::loadFromDefinition(definition, "red gate solution");
-    const std::vector<Input> inputs { Input::Right, Input::Right, Input::Right };
-    const auto recording = solution::record(level, definition, inputs, "red gate solution");
+    const std::vector<PlayerInput> inputs { PlayerInput::Right, PlayerInput::Right, PlayerInput::Right };
+    const auto recording = solution::recordTimed(level, definition, timedMoves(inputs, 0.5f), "red gate solution");
     CHECK_MESSAGE(recording.solved, recording.error.c_str());
-    CHECK(recording.solution.steps.size() == 3);
-    if (recording.solution.steps.size() != 3) return;
-    CHECK(recording.solution.steps[0].state.players[0].cell == GridPosition3({ 0, 1, 1 }));
-    for (const auto& step : recording.solution.steps) {
-        CHECK(step.state.unlockedGates == std::vector<GridPosition3>({ { 1, 1, 1 } }));
-    }
+    if (!recording.solved) return;
+    CHECK(recording.solution.run.finalState.unlockedGates == std::vector<GridPosition3>({ { 1, 1, 1 } }));
     const auto text = solution::serialize(recording.solution);
     CHECK(text.find("\"unlockedGates\"") != std::string::npos);
     const auto parsed = solution::parse(text);
     CHECK(parsed == recording.solution);
     CHECK(solution::replay(level, parsed).passed);
-    auto legacyEmpty = recording.solution;
-    for (auto& step : legacyEmpty.steps) step.state.unlockedGates.clear();
-    const auto legacyText = solution::serialize(legacyEmpty);
-    CHECK(legacyText.find("\"unlockedGates\"") == std::string::npos);
-    CHECK(solution::parse(legacyText) == legacyEmpty);
 }
 
 void testDigestTracksGameplayContentOnly()
@@ -495,60 +461,15 @@ void testDigestTracksGameplayContentOnly()
     CHECK(solution::levelDigest(gated) != gatedDigest);
 }
 
-void testLegacyCoveredButtonKeepsRecordedSolutionDigest()
+void testCoveredButtonDigestSurvivesLevelRoundTrip()
 {
-    TEST("legacyCoveredButtonKeepsRecordedSolutionDigest");
+    TEST("covered button digest survives level round trip");
     const auto definition = Level::parseDefinition({
         "@plate {\"cell\":[0,0,1],\"tile\":\"Button\"}",
         "@layer 0", "...", "@layer 1", "Q E",
-    }, "legacy covered button");
-    // FNV-1a digest of this screen before the directional button names were
-    // introduced, including the original '@plate 0,0,1:Button' spelling.
-    constexpr std::uint64_t legacyDigest = 0xd2de77cf99b1263fULL;
-    CHECK(solution::levelDigest(definition) == legacyDigest);
-    const auto saved = Level::parseDefinition(
-        Level::serializeDefinition(definition), "saved covered button");
-    CHECK(solution::levelDigest(saved) == legacyDigest);
-    const Level level = Level::loadFromDefinition(saved, "covered button replay");
-    const std::vector<Input> inputs { Input::Right, Input::Right };
-    const auto recording = solution::record(level, saved, inputs, "legacy button");
-    CHECK(recording.solved);
-    CHECK(recording.solution.levelDigest == legacyDigest);
-    CHECK(solution::replay(level, recording.solution).passed);
-}
-
-void testReplayFailuresNameTheStepAndEntity()
-{
-    TEST("replayFailuresNameTheStepAndEntity");
-    const Level level =
-        Level::loadFromDefinition(walkAndPushDefinition, "solution test");
-    const std::vector<Input> inputs {
-        Input::Right, Input::Right, Input::Down, Input::Up,
-        Input::Right, Input::Right, Input::Right,
-    };
-    const solution::Solution recorded = solution::record(
-        level, walkAndPushDefinition, inputs, "").solution;
-
-    // A rule change as the replay sees it: the rock no longer moves.
-    Level::Definition walled = walkAndPushDefinition;
-    walled.layers[1][2] = "  #   ";
-    const Level blocked = Level::loadFromDefinition(walled, "blocked");
-    const solution::ReplayReport report = solution::replay(blocked, recorded);
-    CHECK(!report.passed);
-    CHECK_MESSAGE(report.message.find("step 3 of 7 (down)") !=
-            std::string::npos,
-        report.message.c_str());
-    CHECK_MESSAGE(report.message.find("should be at") != std::string::npos,
-        report.message.c_str());
-
-    // Something moving that the recording did not expect is named too.
-    solution::Solution silent = recorded;
-    silent.steps[0].changes.clear();
-    const solution::ReplayReport unexpected = solution::replay(level, silent);
-    CHECK(!unexpected.passed);
-    CHECK_MESSAGE(unexpected.message.find("unexpectedly changed") !=
-            std::string::npos,
-        unexpected.message.c_str());
+    }, "covered button");
+    const auto saved = Level::parseDefinition(Level::serializeDefinition(definition), "saved covered button");
+    CHECK(solution::levelDigest(saved) == solution::levelDigest(definition));
 }
 
 void writeScreen(
@@ -572,9 +493,9 @@ void writeText(const std::filesystem::path& path, std::string_view text)
 solution::Solution coverageWalkSolution()
 {
     const Level level = Level::loadFromDefinition(coverageWalkDefinition, "coverage walk");
-    const std::vector<Input> inputs { Input::Right, Input::Right };
+    const std::vector<PlayerInput> inputs { PlayerInput::Right, PlayerInput::Right };
     const auto recording =
-        solution::record(level, coverageWalkDefinition, inputs, "coverage walk");
+        solution::recordTimed(level, coverageWalkDefinition, timedMoves(inputs), "coverage walk");
     CHECK_MESSAGE(recording.solved, recording.error.c_str());
     return recording.solution;
 }
@@ -609,9 +530,9 @@ std::string readText(const std::filesystem::path& path)
     return text.str();
 }
 
-std::size_t stepsIn(const std::filesystem::path& path)
+std::size_t inputCountIn(const std::filesystem::path& path)
 {
-    return solution::parse(readText(path)).stepCount();
+    return solution::parse(readText(path)).run.inputCount;
 }
 
 bool hasKind(
@@ -621,24 +542,6 @@ bool hasKind(
     return std::ranges::any_of(changes, [kind](const auto& change) {
         return change.kind == kind;
     });
-}
-
-std::vector<solution::TimedFrame> timedMoves(std::span<const Input> inputs)
-{
-    std::vector<solution::TimedFrame> frames;
-    frames.reserve(inputs.size());
-    for (const Input input : inputs) {
-        solution::TimedFrame frame { .elapsedSeconds = config::stepDurationSeconds };
-        switch (input) {
-        case Input::Up: frame.input.up.pressed = true; break;
-        case Input::Down: frame.input.down.pressed = true; break;
-        case Input::Left: frame.input.left.pressed = true; break;
-        case Input::Right: frame.input.right.pressed = true; break;
-        default: throw std::runtime_error("test fixture expects movement inputs");
-        }
-        frames.push_back(frame);
-    }
-    return frames;
 }
 
 void testTimedSolveReplaysAndStoresWhileCurrentKeepsMoving()
@@ -660,10 +563,7 @@ void testTimedSolveReplaysAndStoresWhileCurrentKeepsMoving()
     const Level& level = *playable;
     const auto definition = editor.documentDefinition();
     CHECK(solution::levelDigest(definition) == solution::levelDigest(circlingPadDefinition));
-    const std::vector<Input> inputs { Input::Right, Input::Right };
-    const auto legacy = solution::record(level, definition, inputs, "circling lily pad");
-    CHECK(!legacy.solved);
-    CHECK(legacy.error.find("step 1 never came to rest") != std::string::npos);
+    const std::vector<PlayerInput> inputs { PlayerInput::Right, PlayerInput::Right };
 
     constexpr std::size_t winningFrameCount = 18;
     std::vector<solution::TimedFrame> frames(winningFrameCount + 1);
@@ -694,42 +594,39 @@ void testTimedSolveReplaysAndStoresWhileCurrentKeepsMoving()
 
     const auto recorded = solution::recordTimed(level, definition, frames, "screen0.scr (draft)");
     CHECK_MESSAGE(recorded.solved, recorded.error.c_str());
-    CHECK(recorded.solution.timed.has_value());
-    if (!recorded.solution.timed) return;
-    CHECK(recorded.solution.stepCount() == inputs.size());
-    CHECK(recorded.solution.timed->frames.size() == winningFrameCount);
-    CHECK(recorded.solution.timed->finalState == session.state());
+    CHECK(recorded.solution.run.inputCount == inputs.size());
+    CHECK(recorded.solution.run.frames.size() == winningFrameCount);
+    CHECK(recorded.solution.run.finalState == session.state());
 
     const std::string text = solution::serialize(recorded.solution);
-    CHECK(text.find("format 3\n") != std::string::npos);
+    CHECK(text.find("format 6\n") != std::string::npos);
     const auto parsed = solution::parse(text);
     CHECK(parsed == recorded.solution);
     CHECK(solution::replay(level, parsed).passed);
-    if (!parsed.timed) return;
 
     auto changed = parsed;
-    changed.timed->finalState.movables[0].cell = { 0, 1, 1 };
+    changed.run.finalState.movables[0].cell = { 0, 1, 1 };
     const auto wrongState = solution::replay(level, changed);
     CHECK(!wrongState.passed);
     CHECK(wrongState.message.find("frame 18") != std::string::npos);
     changed = parsed;
-    changed.timed->frames[6].input.right.pressed = false;
+    changed.run.frames[6].input.right.pressed = false;
     CHECK(!solution::replay(level, changed).passed);
     changed = parsed;
-    ++changed.timed->inputCount;
+    ++changed.run.inputCount;
     CHECK(!solution::replay(level, changed).passed);
 
     const auto changes = solution::reconcileStore(levels, solutions,
         solution::SolveToStore { "screen0.scr (draft)", definition, frames });
     CHECK(std::ranges::any_of(changes, [&](const auto& change) {
-        return change.kind == solution::StoreChange::Kind::Saved && change.steps == inputs.size();
+        return change.kind == solution::StoreChange::Kind::Saved && change.inputCount == inputs.size();
     }));
     const auto file = solutions / solution::fileNameFor({ 0, 0 });
     CHECK(std::filesystem::is_regular_file(file));
     if (!std::filesystem::is_regular_file(file)) return;
     const auto stored = solution::parse(readText(file));
     CHECK(stored.recordedFor == "level0/screen0");
-    CHECK(stored.timed == parsed.timed);
+    CHECK(stored.run == parsed.run);
     const auto coverage = solution::auditCoverage(levels, solutions);
     CHECK(coverage.passed());
     CHECK(coverage.screens == 1 && coverage.replayed == 1);
@@ -749,10 +646,9 @@ void testTimedSolveReplaysAndStoresWhileCurrentKeepsMoving()
     const auto draftProof = solution::parse(draftText);
     CHECK(solution::replay(draftLevel, draftProof).passed);
     CHECK(solution::parse(readText(file)) == stored);
-    if (!draftProof.timed) return;
 
     auto invalidDraft = draftProof;
-    ++invalidDraft.timed->inputCount;
+    ++invalidDraft.run.inputCount;
     writeText(draftFile, solution::serialize(invalidDraft));
     writeScreen(screen, draft);
     CHECK(!hasKind(solution::reconcileStore(levels, solutions), solution::StoreChange::Kind::Moved));
@@ -765,7 +661,7 @@ void testTimedSolveReplaysAndStoresWhileCurrentKeepsMoving()
     const auto promoted = solution::parse(readText(file));
     CHECK(promoted.recordedFor == "level0/screen0");
     CHECK(promoted.levelDigest == draftDigest);
-    CHECK(promoted.timed == draftProof.timed);
+    CHECK(promoted.run == draftProof.run);
     CHECK(solution::auditCoverage(levels, solutions).passed());
 }
 
@@ -820,15 +716,13 @@ void testCampaignTimedSolveStopsOnWinningCommit()
     CHECK(std::filesystem::is_regular_file(file));
     if (!std::filesystem::is_regular_file(file)) return;
     const auto stored = solution::parse(readText(file));
-    CHECK(stored.timed.has_value());
-    if (!stored.timed) return;
-    CHECK(stored.stepCount() == 2);
-    CHECK(stored.timed->frames.size() == winningFrameCount);
-    CHECK(stored.timed->finalState == campaign);
-    CHECK(!stored.timed->playingDraft);
+    CHECK(stored.run.inputCount == 2);
+    CHECK(stored.run.frames.size() == winningFrameCount);
+    CHECK(stored.run.finalState == campaign);
+    CHECK(!stored.run.playingDraft);
     CHECK(solution::replay(level, stored).passed);
     auto wrongMode = stored;
-    wrongMode.timed->playingDraft = true;
+    wrongMode.run.playingDraft = true;
     CHECK(!solution::replay(level, wrongMode).passed);
     CHECK(solution::auditCoverage(levels, solutions).passed());
 }
@@ -850,19 +744,18 @@ void testStoreRejectsIncompleteTimedCapture()
     CHECK(hasKind(solution::reconcileStore(levels, solutions, solve),
         solution::StoreChange::Kind::NotRecorded));
     CHECK(!std::filesystem::exists(file));
-    solve.frames = timedMoves(std::array { Input::Right });
+    solve.frames = timedMoves(std::array { PlayerInput::Right });
     CHECK(hasKind(solution::reconcileStore(levels, solutions, solve),
         solution::StoreChange::Kind::NotRecorded));
     CHECK(!std::filesystem::exists(file));
 
-    solve.frames = timedMoves(std::array { Input::Right, Input::Right });
+    solve.frames = timedMoves(std::array { PlayerInput::Right, PlayerInput::Right });
     CHECK(hasKind(solution::reconcileStore(levels, solutions, solve),
         solution::StoreChange::Kind::Saved));
     CHECK(std::filesystem::is_regular_file(file));
     if (!std::filesystem::is_regular_file(file)) return;
     const auto stored = solution::parse(readText(file));
-    CHECK(stored.timed.has_value());
-    CHECK(stored.stepCount() == 2);
+    CHECK(stored.run.inputCount == 2);
     CHECK(solution::replay(level, stored).passed);
 }
 
@@ -879,42 +772,42 @@ void testStoreKeepsOneShortestRecordingPerScreen()
         solutions / solution::fileNameFor({ .level = 0, .screen = 0 });
     writeScreen(screen, walkAndPushDefinition);
 
-    const std::vector<Input> shortest {
-        Input::Right, Input::Right, Input::Down, Input::Up,
-        Input::Right, Input::Right, Input::Right,
+    const std::vector<PlayerInput> shortest {
+        PlayerInput::Right, PlayerInput::Right, PlayerInput::Down, PlayerInput::Up,
+        PlayerInput::Right, PlayerInput::Right, PlayerInput::Right,
     };
-    std::vector<Input> longer { Input::Right, Input::Left };
+    std::vector<PlayerInput> longer { PlayerInput::Right, PlayerInput::Left };
     longer.insert(longer.end(), shortest.begin(), shortest.end());
 
     // A longer solve is saved when nothing is stored yet...
     auto changes = solution::reconcileStore(levels, solutions,
         solution::SolveToStore { "screen0.scr", walkAndPushDefinition, timedMoves(longer) });
     CHECK(hasKind(changes, Kind::Saved));
-    CHECK(stepsIn(screenFile) == longer.size());
+    CHECK(inputCountIn(screenFile) == longer.size());
     // ...replaced by a shorter one, which is then kept over a longer one.
     changes = solution::reconcileStore(levels, solutions,
         solution::SolveToStore { "screen0.scr", walkAndPushDefinition, timedMoves(shortest) });
     CHECK(hasKind(changes, Kind::Saved));
-    CHECK(stepsIn(screenFile) == shortest.size());
+    CHECK(inputCountIn(screenFile) == shortest.size());
     changes = solution::reconcileStore(levels, solutions,
         solution::SolveToStore { "screen0.scr", walkAndPushDefinition, timedMoves(longer) });
     CHECK(hasKind(changes, Kind::KeptExisting));
     CHECK(!hasKind(changes, Kind::Saved));
-    CHECK(stepsIn(screenFile) == shortest.size());
+    CHECK(inputCountIn(screenFile) == shortest.size());
 
     // A solve that does not replay is reported and stores nothing.
     changes = solution::reconcileStore(levels, solutions,
         solution::SolveToStore { "screen0.scr", walkAndPushDefinition,
-            timedMoves(std::array { Input::Right }) });
+            timedMoves(std::array { PlayerInput::Right }) });
     CHECK(hasKind(changes, Kind::NotRecorded));
 
     // A draft that is not on disk waits in drafts/...
     Level::Definition draft = walkAndPushDefinition;
     draft.layers[1][0] = "C     ";
     draft.layers[1][2] = "     E";
-    const std::vector<Input> draftInputs {
-        Input::Down, Input::Down, Input::Right, Input::Right,
-        Input::Right, Input::Right, Input::Right,
+    const std::vector<PlayerInput> draftInputs {
+        PlayerInput::Down, PlayerInput::Down, PlayerInput::Right, PlayerInput::Right,
+        PlayerInput::Right, PlayerInput::Right, PlayerInput::Right,
     };
     changes = solution::reconcileStore(levels, solutions,
         solution::SolveToStore { "screen0.scr (draft)", draft, timedMoves(draftInputs) });
@@ -922,14 +815,14 @@ void testStoreKeepsOneShortestRecordingPerScreen()
     const std::filesystem::path draftFile = solutions / "drafts" /
         (solution::digestText(solution::levelDigest(draft)) + ".solution");
     CHECK(std::filesystem::is_regular_file(draftFile));
-    CHECK(stepsIn(screenFile) == shortest.size());
+    CHECK(inputCountIn(screenFile) == shortest.size());
 
     // ...and takes the screen's file once the draft is saved. The old
     // recording is parked in drafts/ rather than lost.
     writeScreen(screen, draft);
     changes = solution::reconcileStore(levels, solutions);
     CHECK(hasKind(changes, Kind::Moved));
-    CHECK(stepsIn(screenFile) == draftInputs.size());
+    CHECK(inputCountIn(screenFile) == draftInputs.size());
     CHECK(!std::filesystem::exists(draftFile));
     const std::filesystem::path parked = solutions / "drafts" /
         (solution::digestText(solution::levelDigest(walkAndPushDefinition)) +
@@ -939,7 +832,7 @@ void testStoreKeepsOneShortestRecordingPerScreen()
     // Undoing the edit brings the original recording back.
     writeScreen(screen, walkAndPushDefinition);
     changes = solution::reconcileStore(levels, solutions);
-    CHECK(stepsIn(screenFile) == shortest.size());
+    CHECK(inputCountIn(screenFile) == shortest.size());
     CHECK(std::filesystem::is_regular_file(draftFile));
     CHECK(!std::filesystem::exists(parked));
 
@@ -953,10 +846,10 @@ void testStorePrefersPassingRecordingsOverShorterInvalidOnes()
     using Kind = solution::StoreChange::Kind;
     const auto level = Level::loadFromDefinition(coverageWalkDefinition, "coverage walk");
     auto invalid = coverageWalkSolution();
-    invalid.steps.front().changes.clear();
+    ++invalid.run.finalState.players.at(0).cell.x;
     CHECK(!solution::replay(level, invalid).passed);
     const auto invalidText = solution::serialize(invalid);
-    const std::vector<Input> longer { Input::Right, Input::Left, Input::Right, Input::Right };
+    const std::vector<PlayerInput> longer { PlayerInput::Right, PlayerInput::Left, PlayerInput::Right, PlayerInput::Right };
 
     for (const bool savedScreen : { false, true }) {
         ScopedTestDirectory temp("sokoban-solution-store-verify");
@@ -980,7 +873,7 @@ void testStorePrefersPassingRecordingsOverShorterInvalidOnes()
         CHECK(!hasKind(changes, Kind::KeptExisting));
         const auto passing = readText(path);
         CHECK(solution::replay(level, solution::parse(passing)).passed);
-        CHECK(stepsIn(path) == longer.size());
+        CHECK(inputCountIn(path) == longer.size());
 
         if (savedScreen) {
             // Reconcile-only must promote a passing draft even when the
@@ -999,8 +892,8 @@ void testStoreRestoresOriginalsWhenPublicationFails()
     TEST("storeRestoresOriginalsWhenPublicationFails");
     const Level::Definition revised { .layers = { { "...." }, { "C  E" } } };
     const auto level = Level::loadFromDefinition(revised, "revised coverage walk");
-    const std::vector<Input> inputs { Input::Right, Input::Right, Input::Right };
-    const auto recording = solution::record(level, revised, inputs, "draft");
+    const std::vector<PlayerInput> inputs { PlayerInput::Right, PlayerInput::Right, PlayerInput::Right };
+    const auto recording = solution::recordTimed(level, revised, timedMoves(inputs), "draft");
     CHECK_MESSAGE(recording.solved, recording.error.c_str());
     const auto original = coverageWalkSolution();
     const auto originalText = solution::serialize(original);
@@ -1086,9 +979,7 @@ void testCoverageRejectsMatchingDigestWithInvalidReplay()
     const auto solutions = temp.path() / "solutions";
     writeScreen(screenFilePath(levelDirectoryPath(levels, 0), 0), coverageWalkDefinition);
     auto invalid = coverageWalkSolution();
-    CHECK(!invalid.steps.empty());
-    if (invalid.steps.empty()) return;
-    invalid.steps[0].changes.clear();
+    ++invalid.run.finalState.players.at(0).cell.x;
     writeText(solutions / solution::fileNameFor({ 0, 0 }), solution::serialize(invalid));
     writeText(solutions / "zz-passing.solution", solution::serialize(coverageWalkSolution()));
 
@@ -1097,8 +988,8 @@ void testCoverageRejectsMatchingDigestWithInvalidReplay()
     CHECK(report.screens == 1 && report.replayed == 0 && report.drafts == 0);
     CHECK(report.errors.size() == 1);
     CHECK(hasDiagnostic(report.errors, "level0/screen0 (level0-screen0.solution)"));
-    CHECK(hasDiagnostic(report.errors, "step 1 of 2 (right)"));
-    CHECK(hasDiagnostic(report.errors, "unexpectedly changed"));
+    CHECK(hasDiagnostic(report.errors, "frame 2 of 2"));
+    CHECK(hasDiagnostic(report.errors, "should be 3 but is 2"));
 
     // A draft exempts missing coverage, not a matching recording that now
     // disagrees with the rules.
@@ -1107,8 +998,8 @@ void testCoverageRejectsMatchingDigestWithInvalidReplay()
     const auto exempted = solution::auditCoverage(levels, solutions);
     CHECK(!exempted.passed());
     CHECK(exempted.screens == 1 && exempted.replayed == 0 && exempted.drafts == 1);
-    CHECK(hasDiagnostic(exempted.errors, "step 1 of 2 (right)"));
-    CHECK(hasDiagnostic(exempted.errors, "unexpectedly changed"));
+    CHECK(hasDiagnostic(exempted.errors, "frame 2 of 2"));
+    CHECK(hasDiagnostic(exempted.errors, "should be 3 but is 2"));
 }
 
 void testCoverageDraftMustMatchCurrentScreenAndHaveReason()
@@ -1248,15 +1139,13 @@ int main()
         testForcePushConsumptionAndGrantSurviveSolutionReplay();
         testRedGateUnlockStateSurvivesSolutionRoundTrip();
         testStateDigestTracksMechanicalStateAndController();
-        testDruidTransformationAndUndoPreserveHeroOrder();
-        testRobotPatrolRecordsFiniteBeatsAndReplaysReversals();
-        testStaggeredRobotPatrolsSettleAndResumeOnEachInput();
+        testDruidTransformationSurvivesSolutionReplay();
         testRecordSerializeParse();
+        testCanonicalCharacterNamesInRecordings();
         testWardrobeStateSurvivesSolutionRoundTrip();
         testLeverStateSurvivesSolutionRoundTrip();
         testDigestTracksGameplayContentOnly();
-        testLegacyCoveredButtonKeepsRecordedSolutionDigest();
-        testReplayFailuresNameTheStepAndEntity();
+        testCoveredButtonDigestSurvivesLevelRoundTrip();
         testTimedSolveReplaysAndStoresWhileCurrentKeepsMoving();
         testCampaignTimedSolveStopsOnWinningCommit();
         testStoreRejectsIncompleteTimedCapture();

@@ -7,20 +7,11 @@
 
 namespace sokoban {
 
-// Keep this translation unit's settings projection coupled to the versioned
-// UserSettings layout used by profile copy/adoption operations.
 void PlayerProfile::normalize()
 {
-    unlockedLevel = std::max(unlockedLevel, 0);
-    // Levels unlock independently through the overworld. The legacy
-    // unlockedLevel field may be lower than the selected puzzle's level.
     currentLevel = std::max(currentLevel, 0);
     currentScreen = std::max(currentScreen, 0);
     settings.normalize();
-    for (LevelProgress& level : levels) {
-        level.reachedScreens = std::max(level.reachedScreens, 0);
-    }
-    std::ranges::sort(levels, {}, &LevelProgress::level);
     for (ScreenProgress& screen : screens) {
         screen.level = std::max(screen.level, 0);
         screen.screen = std::max(screen.screen, 0);
@@ -43,13 +34,6 @@ void PlayerProfile::normalize()
     }
 }
 
-void PlayerProfile::setCurrentLevel(int level)
-{
-    currentLevel = std::clamp(level, 0, std::max(unlockedLevel, 0));
-    currentScreen = 0;
-    activeScreen.reset();
-}
-
 void PlayerProfile::setCurrentScreen(int level, int screen)
 {
     const int normalizedLevel = std::max(level, 0);
@@ -61,56 +45,10 @@ void PlayerProfile::setCurrentScreen(int level, int screen)
     currentScreen = normalizedScreen;
 }
 
-void PlayerProfile::recordLevelCompletion(
-    int level,
-    int moves,
-    std::optional<double> completionTimeSeconds,
-    bool unlockNextLevel,
-    bool recordBests)
-{
-    if (level < 0 || moves < 0 ||
-        (completionTimeSeconds &&
-            (!std::isfinite(*completionTimeSeconds) || *completionTimeSeconds < 0.0))) {
-        throw std::invalid_argument("invalid level completion metrics");
-    }
-
-    auto found = std::ranges::find(levels, level, &LevelProgress::level);
-    if (found == levels.end()) {
-        levels.push_back({ .level = level });
-        found = std::prev(levels.end());
-    }
-    found->completed = true;
-    if (recordBests && (!found->bestMoves || moves < *found->bestMoves)) {
-        found->bestMoves = moves;
-    }
-    if (recordBests && completionTimeSeconds &&
-        (!found->bestTimeSeconds || *completionTimeSeconds < *found->bestTimeSeconds)) {
-        found->bestTimeSeconds = completionTimeSeconds;
-    }
-    unlockedLevel = std::max(unlockedLevel, level + (unlockNextLevel ? 1 : 0));
-    normalize();
-}
-
-void PlayerProfile::recordReachedScreen(int level, int screen)
-{
-    if (level < 0 || screen < 0) {
-        return;
-    }
-    auto found = std::ranges::find(levels, level, &LevelProgress::level);
-    if (found == levels.end()) {
-        levels.push_back({ .level = level });
-        found = std::prev(levels.end());
-    }
-    found->reachedScreens = std::max(found->reachedScreens, screen + 1);
-    normalize();
-}
-
 void PlayerProfile::resetProgress()
 {
-    unlockedLevel = 0;
     currentLevel = 0;
     currentScreen = 0;
-    levels.clear();
     screens.clear();
     activeScreen.reset();
     overworldCheckpoint.reset();
@@ -121,12 +59,10 @@ void PlayerProfile::resetProgress()
 
 bool PlayerProfile::progressEmpty() const
 {
-    return levels.empty() &&
-        screens.empty() &&
+    return screens.empty() &&
         !activeScreen &&
         !overworldCheckpoint &&
         overworldDiscovery.screens.empty() &&
-        unlockedLevel == 0 &&
         currentLevel == 0 &&
         currentScreen == 0;
 }
@@ -142,12 +78,6 @@ void PlayerProfile::adoptSettingsFrom(const PlayerProfile& other)
 {
     settings = other.settings;
     normalize();
-}
-
-const PlayerProfile::LevelProgress* PlayerProfile::progressForLevel(int level) const
-{
-    const auto found = std::ranges::find(levels, level, &LevelProgress::level);
-    return found == levels.end() ? nullptr : &*found;
 }
 
 void PlayerProfile::recordScreenCompletion(
@@ -200,14 +130,8 @@ const PlayerProfile::ScreenProgress* PlayerProfile::progressForScreen(
 
 bool PlayerProfile::screenCompleted(LevelLocation location) const
 {
-    if (const ScreenProgress* progress = progressForScreen(location)) {
-        return progress->completed;
-    }
-    // A migrated sequential completion means every screen in that level was
-    // necessarily traversed. This preserves old formats whose reached-screen
-    // count predates that field and therefore cannot enumerate the screens.
-    const LevelProgress* legacy = progressForLevel(location.level);
-    return legacy != nullptr && legacy->completed;
+    const ScreenProgress* progress = progressForScreen(location);
+    return progress && progress->completed;
 }
 
 ScreenSelectorStatus PlayerProfile::selectorStatus(

@@ -182,6 +182,18 @@
       "skip": "Vendor-authored skinned character with embedded materials."
     },
     {
+      "name": "Engineer",
+      "ownership": "retained",
+      "source": "KayKit Adventurers 2.0/Characters/gltf/Engineer.glb",
+      "skip": "Vendor-authored skinned character with embedded materials."
+    },
+    {
+      "name": "PowerupForcePush",
+      "ownership": "retained",
+      "source": "custom/models/powerup_force_push.glb",
+      "skip": "Native pickup geometry and materials authored by tools/make_powerup_models.py."
+    },
+    {
       "name": "Thief",
       "ownership": "retained",
       "source": "KayKit Adventurers 2.0/Characters/gltf/Rogue_Hooded.glb",

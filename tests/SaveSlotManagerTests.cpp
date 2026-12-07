@@ -8,6 +8,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <array>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -24,6 +25,9 @@ namespace {
 using TemporaryDirectory = ScopedTestDirectory;
 
 constexpr auto instantWrites = std::chrono::milliseconds(0);
+constexpr std::array<sokoban::LevelLocation, 5> puzzleTargets {{
+    { 0, 0 }, { 1, 0 }, { 2, 0 }, { 3, 0 }, { 4, 0 },
+}};
 
 [[nodiscard]] bool directoryEmpty(const std::filesystem::path& path)
 {
@@ -34,9 +38,10 @@ constexpr auto instantWrites = std::chrono::milliseconds(0);
 [[nodiscard]] sokoban::PlayerProfile profileWithProgress(int level)
 {
     sokoban::PlayerProfile profile;
-    profile.unlockedLevel = level;
     profile.setCurrentScreen(level, 0);
-    profile.recordReachedScreen(level, 0);
+    profile.overworldDiscovery.screens.push_back(1);
+    for (int completed = 0; completed < level; ++completed)
+        profile.recordScreenCompletion({ completed, 0 }, 3, 1.0);
     profile.normalize();
     return profile;
 }
@@ -80,7 +85,7 @@ void testCampaignProgressUsesSeparateSlotsAndSharedSettings()
         CHECK(custom.switchTo(1, empty).has_value());
         custom.saveProgress(profileWithProgress(4), true);
         CHECK(custom.flush().allPersisted());
-        CHECK(custom.slotSummaries(profileWithProgress(4), 5).front().state == sokoban::SaveSlotState::Empty);
+        CHECK(custom.slotSummaries(profileWithProgress(4), puzzleTargets).front().state == sokoban::SaveSlotState::Empty);
     }
     sokoban::SaveSlotManager reopened(directory.path(), customRoot, instantWrites);
     CHECK(reopened.activeSlot() == 1);
@@ -131,7 +136,7 @@ void testUnsupportedActiveDataStopsLoading()
             inactivePath, std::ios::binary | std::ios::trunc);
         inactiveStream << future;
     }
-    CHECK_MESSAGE(inactiveManager.slotSummaries(active, 4)[1].state ==
+    CHECK_MESSAGE(inactiveManager.slotSummaries(active, puzzleTargets)[1].state ==
             sokoban::SaveSlotState::Unavailable,
         "unsupported inactive profile is presented as unavailable");
     bool switchThrew = false;
@@ -206,8 +211,6 @@ void testOverworldTargetSummaries()
         "summary counts completed selector targets");
     CHECK_MESSAGE(!summaries[0].completed,
         "one unsolved target keeps slot incomplete");
-    CHECK_MESSAGE(summaries[0].currentLevel == -1,
-        "overworld slot has no current puzzle level");
 
     profile.recordScreenCompletion({ 1, 0 }, 2, 1.0);
     summaries = manager.slotSummaries(profile, targets);
@@ -236,7 +239,7 @@ void testSharedSettingsWinOverSlotCopies()
     const sokoban::PlayerProfile merged = manager.loadActiveProfile();
     CHECK_MESSAGE(merged.settings.audio.musicVolume == 0.9f,
         "shared settings win over slot copy");
-    CHECK_MESSAGE(merged.unlockedLevel == 1, "slot progress still intact");
+    CHECK_MESSAGE(merged.currentLevel == 1, "slot progress still intact");
 }
 
 void testObsoleteSavesStartFresh()
@@ -268,7 +271,7 @@ void testObsoleteSavesStartFresh()
         "the active slot and shared settings were set aside");
 
     const std::vector<sokoban::SaveSlotManager::SlotSummary> summaries =
-        manager.slotSummaries(profile, 4);
+        manager.slotSummaries(profile, puzzleTargets);
     CHECK_MESSAGE(summaries[1].state == sokoban::SaveSlotState::Empty,
         "an obsolete inactive slot shows as empty");
     const std::optional<sokoban::PlayerProfile> switched =
@@ -296,12 +299,12 @@ void testSummariesSwitchingAndDeletion()
     }
 
     std::vector<sokoban::SaveSlotManager::SlotSummary> summaries =
-        manager.slotSummaries(active, 4);
+        manager.slotSummaries(active, puzzleTargets);
     CHECK_MESSAGE(summaries.size() == 3, "three slot summaries");
     CHECK_MESSAGE(summaries[0].state == sokoban::SaveSlotState::Empty,
         "live empty profile summarizes as empty");
     CHECK_MESSAGE(summaries[1].state == sokoban::SaveSlotState::Ready &&
-            summaries[1].currentLevel == 2,
+            summaries[1].completedLevels == 2,
         "on-disk slot summarized from its file");
     CHECK_MESSAGE(summaries[2].state == sokoban::SaveSlotState::Corrupt,
         "corrupt slot is reported as corrupt");
@@ -321,11 +324,11 @@ void testSummariesSwitchingAndDeletion()
 
     // The regression that shipped: a reset live profile must read as empty.
     active = profileWithProgress(1);
-    CHECK_MESSAGE(manager.slotSummaries(active, 4)[0].state ==
+    CHECK_MESSAGE(manager.slotSummaries(active, puzzleTargets)[0].state ==
             sokoban::SaveSlotState::Ready,
         "live progress summarizes as non-empty");
     active.resetProgress();
-    CHECK_MESSAGE(manager.slotSummaries(active, 4)[0].state ==
+    CHECK_MESSAGE(manager.slotSummaries(active, puzzleTargets)[0].state ==
             sokoban::SaveSlotState::Empty,
         "reset live profile summarizes as empty again");
 
@@ -338,7 +341,7 @@ void testSummariesSwitchingAndDeletion()
     std::optional<sokoban::PlayerProfile> switched = manager.switchTo(1, active);
     CHECK_MESSAGE(switched.has_value(), "switch to slot 2 succeeds");
     CHECK_MESSAGE(manager.activeSlot() == 1, "active slot updated");
-    CHECK_MESSAGE(switched->unlockedLevel == 2, "slot 2 progress loaded");
+    CHECK_MESSAGE(switched->currentLevel == 2, "slot 2 progress loaded");
     CHECK_MESSAGE(switched->settings.audio.musicVolume == 0.33f, "live settings carried over");
 
     // The marker survives into a new manager instance.
@@ -384,8 +387,8 @@ void testSummaryCacheInvalidation()
         sokoban::SaveStore s2(directory.path(), "profile-slot3");
         CHECK_MESSAGE(s2.save(profileWithProgress(1)), "slot 3 seeded");
     }
-    CHECK_MESSAGE(manager.slotSummaries(active, 4)[1].currentLevel == 2, "slot 2 decoded");
-    CHECK_MESSAGE(manager.slotSummaries(active, 4)[2].currentLevel == 1, "slot 3 decoded");
+    CHECK_MESSAGE(manager.slotSummaries(active, puzzleTargets)[1].completedLevels == 2, "slot 2 decoded");
+    CHECK_MESSAGE(manager.slotSummaries(active, puzzleTargets)[2].completedLevels == 1, "slot 3 decoded");
 
     // An external overwrite of a cached non-active slot is intentionally not
     // reflected: only this process mutates slots during a run.
@@ -393,7 +396,7 @@ void testSummaryCacheInvalidation()
         sokoban::SaveStore s1(directory.path(), "profile-slot2");
         CHECK_MESSAGE(s1.save(profileWithProgress(3)), "slot 2 overwritten externally");
     }
-    CHECK_MESSAGE(manager.slotSummaries(active, 4)[1].currentLevel == 2, "cache reused");
+    CHECK_MESSAGE(manager.slotSummaries(active, puzzleTargets)[1].completedLevels == 2, "cache reused");
 
     // The real update path: write the active slot, then switch away. The
     // switch invalidates the cache so the now-non-active slot 0 reflects its
@@ -405,23 +408,23 @@ void testSummaryCacheInvalidation()
         "progress save reports durable completion before switching");
     std::optional<sokoban::PlayerProfile> switched = manager.switchTo(1, active);
     CHECK_MESSAGE(switched.has_value(), "switch to slot 2");
-    CHECK_MESSAGE(manager.slotSummaries(*switched, 4)[0].currentLevel == 1,
+    CHECK_MESSAGE(manager.slotSummaries(*switched, puzzleTargets)[0].completedLevels == 1,
         "switched-away slot reflects its saved progress");
     // Slot 2 (now the freshly-decoded on-disk value) shows the external write.
-    CHECK_MESSAGE(manager.slotSummaries(*switched, 4)[1].currentLevel == 3,
+    CHECK_MESSAGE(manager.slotSummaries(*switched, puzzleTargets)[1].completedLevels == 3,
         "switch invalidation re-decodes each non-active slot");
 
     // Deleting a non-active slot invalidates just that entry to empty.
-    CHECK_MESSAGE(manager.slotSummaries(*switched, 4)[2].currentLevel == 1,
+    CHECK_MESSAGE(manager.slotSummaries(*switched, puzzleTargets)[2].completedLevels == 1,
         "slot 3 primed before delete");
     CHECK_MESSAGE(manager.deleteSlot(2).succeeded, "slot 3 deletion succeeds");
-    CHECK_MESSAGE(manager.slotSummaries(*switched, 4)[2].state ==
+    CHECK_MESSAGE(manager.slotSummaries(*switched, puzzleTargets)[2].state ==
             sokoban::SaveSlotState::Empty,
         "delete invalidates the slot's cached summary");
-    CHECK_MESSAGE(manager.slotSummaries(*switched, 4)[0].currentLevel == 1,
+    CHECK_MESSAGE(manager.slotSummaries(*switched, puzzleTargets)[0].completedLevels == 1,
         "delete leaves other cached summaries intact");
 
-    // A changed level count invalidates completed flags across the board.
+    // A changed selector target list invalidates completed flags across the board.
     // Fresh directory so no active-slot marker bleeds in; slot 1 stays
     // non-active (the cached-decode path).
     TemporaryDirectory levelCountDir;
@@ -429,16 +432,16 @@ void testSummaryCacheInvalidation()
     const sokoban::PlayerProfile freshActive = fresh.loadActiveProfile();
     {
         sokoban::PlayerProfile complete;
-        complete.recordLevelCompletion(0, 5, 1.0, true);
-        complete.recordLevelCompletion(1, 5, 1.0, true);
+        complete.recordScreenCompletion({ 0, 0 }, 5, 1.0);
+        complete.recordScreenCompletion({ 1, 0 }, 5, 1.0);
         complete.normalize();
         sokoban::SaveStore s(levelCountDir.path(), "profile-slot2");
         CHECK_MESSAGE(s.save(complete), "slot 2 completed 0 and 1");
     }
-    CHECK_MESSAGE(fresh.slotSummaries(freshActive, 2)[1].completed,
-        "2-level catalog marks the slot complete");
-    CHECK_MESSAGE(!fresh.slotSummaries(freshActive, 5)[1].completed,
-        "5-level catalog re-evaluates completion");
+    CHECK_MESSAGE(fresh.slotSummaries(freshActive, std::span(puzzleTargets).first(2))[1].completed,
+        "two-target campaign marks the slot complete");
+    CHECK_MESSAGE(!fresh.slotSummaries(freshActive, puzzleTargets)[1].completed,
+        "five-target campaign re-evaluates completion");
 }
 
 void testSlotInspectionIsNonMutating()
@@ -460,11 +463,11 @@ void testSlotInspectionIsNonMutating()
     sokoban::SaveSlotManager manager(directory.path(), instantWrites);
     const sokoban::PlayerProfile active = manager.loadActiveProfile();
     const std::vector<sokoban::SaveSlotManager::SlotSummary> summaries =
-        manager.slotSummaries(active, 4);
+        manager.slotSummaries(active, puzzleTargets);
 
     CHECK_MESSAGE(summaries[1].state == sokoban::SaveSlotState::Recoverable,
         "valid backup is reported as recoverable");
-    CHECK_MESSAGE(summaries[1].currentLevel == 1,
+    CHECK_MESSAGE(summaries[1].completedLevels == 1,
         "recoverable summary comes from backup");
     CHECK_MESSAGE(summaries[2].state == sokoban::SaveSlotState::Unavailable,
         "non-file save path is reported as unavailable");
@@ -606,7 +609,7 @@ void testDeletionFailurePreservesSummaryAndFiles()
         sokoban::SaveStore second(directory.path(), "profile-slot2");
         CHECK_MESSAGE(second.save(profileWithProgress(1)), "slot 2 seeded for delete failure");
     }
-    CHECK_MESSAGE(manager.slotSummaries(active, 4)[1].state ==
+    CHECK_MESSAGE(manager.slotSummaries(active, puzzleTargets)[1].state ==
             sokoban::SaveSlotState::Ready,
         "slot 2 summary is primed before deletion failure");
 
@@ -630,7 +633,7 @@ void testDeletionFailurePreservesSummaryAndFiles()
     CHECK_MESSAGE(std::filesystem::is_regular_file(
             directory.path() / "profile-slot2.deleted"),
         "deletion marker remains while cleanup is pending");
-    CHECK_MESSAGE(manager.slotSummaries(active, 4)[1].state ==
+    CHECK_MESSAGE(manager.slotSummaries(active, puzzleTargets)[1].state ==
             sokoban::SaveSlotState::Empty,
         "committed deletion immediately empties the cached summary");
 
@@ -700,7 +703,7 @@ void testDeletionMarkerFailurePreservesTheSlot()
     CHECK_MESSAGE(!result.succeeded, "uncommitted deletion reports failure");
     CHECK_MESSAGE(std::filesystem::is_regular_file(slot.primaryPath()),
         "marker failure leaves the primary save intact");
-    CHECK_MESSAGE(manager.slotSummaries(active, 4)[1].state ==
+    CHECK_MESSAGE(manager.slotSummaries(active, puzzleTargets)[1].state ==
             sokoban::SaveSlotState::Ready,
         "marker failure preserves the saved-slot summary");
 }

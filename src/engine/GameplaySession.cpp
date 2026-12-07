@@ -25,6 +25,22 @@ bool worldSignalsChanged(
         rules::beamsChanged(level, before, after);
 }
 
+EntityId checkpointController(const GameState& state, EntityId selected)
+{
+    if (state.players.empty()) return invalidEntityId;
+    EntityId fallback = rules::playerControllerId(state, 0);
+    bool foundLiving = false;
+    for (std::size_t i = 0; i < state.players.size(); ++i) {
+        const EntityId controller = rules::playerControllerId(state, i);
+        if (controller == selected) return selected;
+        if (!foundLiving && !state.players[i].dead) {
+            fallback = controller;
+            foundLiving = true;
+        }
+    }
+    return fallback;
+}
+
 bool validUnlockedGates(const Level& level, const GameState& state)
 {
     std::size_t next = 0;
@@ -158,49 +174,11 @@ float turretShotTriggerSeconds(
 // movementDirection, anyPlayerMoved and firstPlayerMovementDirection now live
 // in plans:: alongside the planners that need them.
 
-// A checkpoint written before facing was saved leaves the field unset.
-// Recover it from the validated transition and keep all recorded values exact.
-bool reconcileLegacyFacing(GameState& saved, const GameState& replayed)
-{
-    if (saved == replayed) {
-        return true;
-    }
-    const auto matchingPlayer = [](
-        GameState::Player recorded, const GameState::Player& actual) {
-        if (!recorded.facing) {
-            recorded.facing = actual.facing;
-        }
-        return recorded == actual;
-    };
-    const auto matchingMovable = [](
-        GameState::Movable recorded, const GameState::Movable& actual) {
-        if (recorded.crystalOrigin && actual.crystalOrigin &&
-            !recorded.crystalOrigin->facing) {
-            recorded.crystalOrigin->facing = actual.crystalOrigin->facing;
-        }
-        return recorded == actual;
-    };
-    if (!std::ranges::equal(saved.players, replayed.players, matchingPlayer) ||
-        !std::ranges::equal(saved.movables, replayed.movables, matchingMovable)) {
-        return false;
-    }
-
-    // Compare the rest of GameState through its exact equality operator.
-    GameState upgraded = saved;
-    upgraded.players = replayed.players;
-    upgraded.movables = replayed.movables;
-    if (upgraded != replayed) {
-        return false;
-    }
-    saved = std::move(upgraded);
-    return true;
-}
-
 // Replays the entry forward under `scope` and reports whether it lands exactly
 // where it claims to, for some input the player could have given.
 bool replayMatches(
     const Level& level,
-    GameplaySession::Action& action,
+    const GameplaySession::Action& action,
     const rules::StepRates& rates,
     const rules::StepScope& scope)
 {
@@ -224,10 +202,9 @@ bool replayMatches(
         if (action.playerMoveCountAfter != expectedMoveCount) {
             return false;
         }
-        // Saves written before slides were chained hold one step per action,
-        // so a single step still has to be accepted. Newer saves hold the whole
-        // chain, which is what replaying the plan produces.
-        if (reconcileLegacyFacing(action.after, current)) {
+        // A scheduled step may settle immediately or carry slide momentum
+        // into the rest of the action.
+        if (action.after == current) {
             return true;
         }
         if (!plans::anySlideMomentum(current)) {
@@ -248,7 +225,7 @@ bool replayMatches(
              ++steps) {
             GameState next =
                 rules::scopedStep(level, current, std::nullopt, rates, scope);
-            if (reconcileLegacyFacing(action.after, next)) {
+            if (action.after == next) {
                 return true;
             }
             if (next == current || next == checkpoint) {
@@ -266,11 +243,9 @@ bool replayMatches(
 }
 
 bool matchesForwardTransition(
-    const Level& level,
-    GameplaySession::Action& action,
-    const rules::StepRates& rates)
+    const Level& level, const GameState& initial,
+    const GameplaySession::Action& action, const rules::StepRates& rates)
 {
-    const GameState initial = rules::initialState(level);
     if (!rules::anyPlayerDead(action.before) && !(action.before == initial) &&
         action.after == initial && action.playerMoveCountAfter == 0) {
         return true;
@@ -279,23 +254,9 @@ bool matchesForwardTransition(
     if (const std::optional<GameState> reflected =
             rules::activate(level, action.before)) {
         if (action.playerMoveCountAfter == action.playerMoveCountBefore &&
-            reconcileLegacyFacing(action.after, *reflected)) {
+            action.after == *reflected) {
             return true;
         }
-    }
-
-    const auto matchesGemAction = [&](std::optional<EntityId> controller) {
-        const auto handled = rules::handleGem(level, action.before, controller);
-        return handled && action.playerMoveCountAfter == action.playerMoveCountBefore &&
-            reconcileLegacyFacing(action.after, *handled);
-    };
-    if (matchesGemAction(std::nullopt)) return true;
-
-    // Whole world first, and unchanged. Every save written before actions were
-    // planned per entity is validated by exactly the replay it always was -
-    // `rules::step` is `scopedStep` with an empty scope, which is what this is.
-    if (replayMatches(level, action, rates, rules::StepScope {})) {
-        return true;
     }
 
     // Input belongs to one controller group. A gate closing can also change
@@ -313,7 +274,10 @@ bool matchesForwardTransition(
             continue;
         }
         triedControllers.push_back(controller);
-        if (matchesGemAction(controller)) return true;
+        if (action.playerMoveCountAfter == action.playerMoveCountBefore) {
+            const auto handled = rules::handleGem(level, action.before, controller);
+            if (handled && action.after == *handled) return true;
+        }
         rules::StepScope scope;
         for (std::size_t j = 0; j < action.before.players.size(); ++j) {
             const auto& player = action.before.players[j];
@@ -328,28 +292,11 @@ bool matchesForwardTransition(
         }
     }
 
-    // Then scoped, for entries a concurrent schedule produced.
-    //
-    // An entry no longer holds a whole-world transition: it holds what one
-    // action changed, and that action moved the entities it was answerable for
-    // while others moved theirs. Replaying the whole world would step
-    // bystanders that this action never touched and land somewhere else, so an
-    // otherwise sound save would be rejected.
-    //
-    // This is weaker than the whole-world check - a single entity replayed
-    // under a scope naming only itself is close to asking whether it could have
-    // moved at all - and that is the price of concurrency. What it still
-    // catches is an entry whose claimed outcome the rules would never produce
-    // from its starting state, and the chain check around it still pins every
-    // entry to the one before it and the last to the saved state.
-    // Deliberately keyed off the delta rather than positions: an entry is
-    // stored as a change replayed onto the running chain, so this is the same
-    // actor set the scheduler committed.
+    // A concurrent action commits just the entities it changed. Replay that
+    // set so independent actors do not advance a second time.
     std::vector<EntityId> changed =
         StateDelta::between(action.before, action.after).changedEntityIds();
     if (changed.empty()) {
-        // An empty scope means the whole world, which the branch above already
-        // tried; an action that changed nothing is not a transition anyway.
         return false;
     }
     rules::StepScope scope { .actors = std::move(changed) };
@@ -366,102 +313,6 @@ bool matchesForwardTransition(
     }
     scope.deferLilyPadStreamRides = true;
     return replayMatches(level, action, rates, scope);
-}
-
-void normalizeLegacyPlayers(GameState& state, const Level& level)
-{
-    if (state.players.empty()) {
-        return;
-    }
-    const EntityId legacyController = resolvedEntityId(
-        EntityKind::Player, state.players.front().id, 0);
-    for (GameState::Player& player : state.players) {
-        if (!player.character) {
-            player.character = level.character();
-        }
-        if (player.controller == invalidEntityId) {
-            // Before authored multi-hero levels, every player beyond the first
-            // was a mirror copy and shared one input.
-            player.controller = legacyController;
-        }
-    }
-}
-
-void normalizeLegacySnapshot(
-    GameplaySession::Snapshot& snapshot, const Level& level)
-{
-    const GameState initial = rules::initialState(level);
-    const auto upgradeWardrobes = [&initial](GameState& state) {
-        if (state.wardrobes.empty() && !initial.wardrobes.empty()) {
-            state.wardrobes = initial.wardrobes;
-        }
-    };
-    const std::size_t mirrorCount = std::ranges::count_if(
-        initial.movables, [](const GameState::Movable& unit) {
-            return tileTypeIsMirror(unit.type);
-        });
-    const auto upgradeMirrors = [&](GameState& state) {
-        if (mirrorCount == 0 ||
-            state.movables.size() + mirrorCount != initial.movables.size() ||
-            std::ranges::any_of(state.movables, [](const auto& unit) {
-                return tileTypeIsMirror(unit.type);
-            })) {
-            return;
-        }
-        // Adding mirrors to the authored entity order shifts object, enemy,
-        // and copied-hero ids. Apply the same mapping to every history state.
-        const EntityId playerCount = static_cast<EntityId>(initial.players.size());
-        const EntityId oldMovableCount = static_cast<EntityId>(state.movables.size());
-        const auto remap = [&](EntityId id) -> EntityId {
-            if (id == invalidEntityId || id <= playerCount) {
-                return id;
-            }
-            const EntityId oldIndex = id - playerCount - 1;
-            if (oldIndex < oldMovableCount) {
-                EntityId index = 0;
-                for (const auto& unit : initial.movables) {
-                    if (!tileTypeIsMirror(unit.type) && index++ == oldIndex) {
-                        return unit.id;
-                    }
-                }
-            }
-            return id + static_cast<EntityId>(mirrorCount);
-        };
-        for (auto& hero : state.players) {
-            hero.id = remap(hero.id);
-            hero.controller = remap(hero.controller);
-        }
-        for (auto& enemy : state.enemies) {
-            enemy.id = remap(enemy.id);
-        }
-        std::vector<GameState::Movable> upgraded;
-        upgraded.reserve(initial.movables.size());
-        std::size_t oldIndex = 0;
-        for (const auto& authored : initial.movables) {
-            if (tileTypeIsMirror(authored.type)) {
-                auto mirror = authored;
-                mirror.quarterTurns = rules::mirrorQuarterTurnsAt(state, mirror.cell);
-                upgraded.push_back(mirror);
-            } else {
-                auto unit = state.movables[oldIndex++];
-                unit.id = remap(unit.id);
-                upgraded.push_back(unit);
-            }
-        }
-        state.movables = std::move(upgraded);
-        state.turnedMirrors.clear();
-    };
-    upgradeMirrors(snapshot.state);
-    upgradeWardrobes(snapshot.state);
-    normalizeLegacyPlayers(snapshot.state, level);
-    for (GameplaySession::Action& action : snapshot.undoStack) {
-        upgradeMirrors(action.before);
-        upgradeMirrors(action.after);
-        upgradeWardrobes(action.before);
-        upgradeWardrobes(action.after);
-        normalizeLegacyPlayers(action.before, level);
-        normalizeLegacyPlayers(action.after, level);
-    }
 }
 
 std::vector<GridPosition3> witchSwapDestinations(
@@ -748,7 +599,6 @@ GameplaySession::Snapshot GameplaySession::snapshot() const
         .undoStack = undoHistory_,
         .playerMoveCount = playerMoveCount_,
         .automaticMotionPaused = autoMotionPaused_,
-        .activeHeroController = activeHeroController_,
     };
 
     // A completed action may have been planned against the current leg of an
@@ -807,6 +657,9 @@ GameplaySession::Snapshot GameplaySession::snapshot() const
         result.state = result.undoStack.back().after;
     }
 
+    // A restored crystal can become selectable during an animation before
+    // its action commits. Save a controller present on the captured board.
+    result.activeHeroController = checkpointController(result.state, activeHeroController_);
     for (Action& action : result.undoStack) {
         action.durationSeconds = config::stepDurationSeconds;
         action.reversed = false;
@@ -848,7 +701,7 @@ bool moveBetweenOverworldSelectors(
         });
 }
 
-bool matchesOverworldReturn(const Level& level, ActionPlan& action)
+bool matchesOverworldReturn(const Level& level, const ActionPlan& action)
 {
     if (action.playerMoveCountBefore != action.playerMoveCountAfter ||
         action.before.players.empty() || action.after.players.empty()) {
@@ -861,7 +714,7 @@ bool matchesOverworldReturn(const Level& level, ActionPlan& action)
     }
     GameState expected = action.before;
     return moveBetweenOverworldSelectors(level, expected, *from, *to) &&
-        reconcileLegacyFacing(action.after, expected);
+        action.after == expected;
 }
 
 } // namespace
@@ -891,14 +744,15 @@ bool GameplaySession::restore(
         return false;
     }
 
-    Snapshot normalized = snapshot;
-    normalizeLegacySnapshot(normalized, level);
-    if (!validUnlockedGates(level, normalized.state) ||
-        !validCollectedPowerups(level, normalized.state)) return false;
+    if (!validUnlockedGates(level, snapshot.state) ||
+        !validCollectedPowerups(level, snapshot.state)) return false;
 
-    GameState expectedState = rules::initialState(level);
+    GameState initial = rules::initialState(level);
+    if (checkpointController(snapshot.state, snapshot.activeHeroController) !=
+        snapshot.activeHeroController) return false;
+    const GameState* expectedState = &initial;
     int expectedMoveCount = 0;
-    for (Action& action : normalized.undoStack) {
+    for (const Action& action : snapshot.undoStack) {
         if (action.reversed ||
             !validUnlockedGates(level, action.before) ||
             !validUnlockedGates(level, action.after) ||
@@ -906,21 +760,21 @@ bool GameplaySession::restore(
             !validCollectedPowerups(level, action.after) ||
             action.playerMoveCountBefore < 0 ||
             action.playerMoveCountAfter < 0 ||
-            !reconcileLegacyFacing(action.before, expectedState) ||
+            action.before != *expectedState ||
             action.playerMoveCountBefore != expectedMoveCount ||
             (!(allowOverworldReturns && matchesOverworldReturn(level, action)) &&
-             !matchesForwardTransition(level, action, stepRates_))) {
+             !matchesForwardTransition(level, initial, action, stepRates_))) {
             return false;
         }
-        expectedState = action.after;
+        expectedState = &action.after;
         expectedMoveCount = action.playerMoveCountAfter;
     }
-    if (!reconcileLegacyFacing(normalized.state, expectedState) ||
-        normalized.playerMoveCount != expectedMoveCount) {
+    if (snapshot.state != *expectedState ||
+        snapshot.playerMoveCount != expectedMoveCount) {
         return false;
     }
 
-    scheduler_.reset(normalized.state, stepDurationSeconds_);
+    scheduler_.reset(snapshot.state, stepDurationSeconds_);
     robotPatrolPauses_.clear();
     robotPatrolActions_.clear();
     failedAmbientAttempt_.valid = false;
@@ -929,10 +783,8 @@ bool GameplaySession::restore(
     readingLectern_.reset();
     readingHero_ = invalidEntityId;
     waitingForMoveRelease_ = false;
-    // The stack was just validated against a replay from here, so it is exactly
-    // the anchor the chain is built on.
-    undoBaseState_ = rules::initialState(level);
-    undoHistory_ = normalized.undoStack;
+    undoBaseState_ = std::move(initial);
+    undoHistory_ = snapshot.undoStack;
     // Nothing is in flight after a restore, so every group is closed and no
     // later action can fold into one of these. Distinct ids say exactly that.
     undoGroups_.clear();
@@ -941,25 +793,13 @@ bool GameplaySession::restore(
         undoGroups_.push_back(nextCausalGroup_++);
     }
     completedActionCount_ = 0;
-    playerMoveCount_ = normalized.playerMoveCount;
-    const bool activeControllerExists = std::ranges::any_of(
-        normalized.state.players,
-        [&](const GameState::Player& player) {
-            const std::size_t index = static_cast<std::size_t>(
-                &player - normalized.state.players.data());
-            return rules::playerControllerId(normalized.state, index) ==
-                normalized.activeHeroController;
-        });
-    activeHeroController_ = activeControllerExists
-        ? normalized.activeHeroController
-        : normalized.state.players.empty()
-            ? invalidEntityId
-            : rules::playerControllerId(normalized.state, 0);
+    playerMoveCount_ = snapshot.playerMoveCount;
+    activeHeroController_ = snapshot.activeHeroController;
     mirrorActivationSequence_ = 0;
     lastMirrorSwapDestinations_.clear();
     witchSwapSequence_ = 0;
     lastWitchSwapDestinations_.clear();
-    autoMotionPaused_ = normalized.automaticMotionPaused;
+    autoMotionPaused_ = snapshot.automaticMotionPaused;
     inputLog_.clear();
     return true;
 }
@@ -1274,6 +1114,12 @@ void GameplaySession::setActionFeedbackCues(
 std::vector<GameplayFeedbackCue> GameplaySession::takeReadyFeedback()
 {
     std::vector<GameplayFeedbackCue> ready;
+    appendReadyFeedback(ready);
+    return ready;
+}
+
+void GameplaySession::appendReadyFeedback(std::vector<GameplayFeedbackCue>& ready)
+{
     for (const auto& current : scheduler_.inFlight()) {
         auto* action = scheduler_.find(current.id);
         if (action->plan.reversed || action->elapsedSeconds < 0.0f) {
@@ -1289,7 +1135,6 @@ std::vector<GameplayFeedbackCue> GameplaySession::takeReadyFeedback()
             }
         }
     }
-    return ready;
 }
 
 void GameplaySession::noteBlockedStep(

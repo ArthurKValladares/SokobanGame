@@ -11,193 +11,6 @@
 
 namespace sokoban {
 
-enum class TileType : uint8_t {
-    Air,
-    Ground,
-    Wall,
-    End,
-    PressurePlate,
-    Gate,
-    // Surface plates that turn whatever stands on them a quarter turn each
-    // time their linked pressure plates become fully pressed.
-    RotatorClockwise,
-    RotatorCounterClockwise,
-    // Legacy generic player start. New puzzle documents author a concrete
-    // Paladin, Knight, Thief, Witch, Bard, or Cleric tile; overworld documents retain
-    // this tile for backwards compatibility with their single Lorekeeper.
-    Player,
-    Rogue,
-    Knight,
-    Druid,
-    Witch,
-    Bard,
-    Rock,
-    Ice,
-    Water,
-    Ladder,
-    ConveyorUp,
-    ConveyorDown,
-    ConveyorRight,
-    ConveyorLeft,
-    // The mirrors that reflect organic units on Activate, as well as beams.
-    // These were the only mirrors before PlainMirror* existed, which is why
-    // they keep the raw ids, the grid symbols 1-4 and the stored names
-    // "Mirror ..." that screens, saves and recorded solutions already use.
-    MagicMirrorNorthWest,
-    MagicMirrorNorthEast,
-    MagicMirrorSouthWest,
-    MagicMirrorSouthEast,
-    Decorative,
-    Enemy,
-    TurretNorth,
-    TurretEast,
-    TurretSouth,
-    TurretWest,
-    // A moving platform. It is a solid block on the layer it rests on, so
-    // units stand on top of it; each time its linked pressure plates become
-    // fully pressed it carries itself and whatever stands on it to the next
-    // stop in its authored list of layers (see Level::Elevator).
-    Elevator,
-    // Minecart track pieces. Each orientation is a tile type so screen files
-    // stay a compact character grid while all variants share three models.
-    RailStraightNorthSouth,
-    RailStraightEastWest,
-    RailCornerNorthEast,
-    RailCornerSouthEast,
-    RailCornerSouthWest,
-    RailCornerNorthWest,
-    RailStopNorthSouth,
-    RailStopEastWest,
-    // A moving platform authored on top of a Rail Stop (the stop is retained
-    // in an @plate record). Units may occupy and ride in the cart's cell.
-    Minecart,
-    PortalNorth,
-    PortalEast,
-    PortalSouth,
-    PortalWest,
-    LockPlate,
-    Button,
-    ButtonNorth = Button,
-    // A rail-mounted barrier that admits carts and their character riders.
-    MinecartGate,
-    // Fixed reading stand; walking into it opens its authored text.
-    Lectern,
-    LecternSouth = Lectern,
-    // Ground keeps its square collision volume and splat-painted top. These
-    // brushes select different compatible faceted cliff-side profiles.
-    GroundRock02,
-    GroundRock03,
-    GroundRock04,
-    GroundRock05,
-    GroundRock06,
-    GroundRock07,
-    GroundRock08,
-    GroundRock09,
-    GroundRock10,
-    LecternNorth,
-    LecternEast,
-    LecternWest,
-    WardrobeLorekeeper,
-    WardrobeRogue,
-    WardrobeKnight,
-    WardrobeDruid,
-    WardrobeWitch,
-    WardrobeBard,
-    // Stone wall brushes share a solid cell but retain their authored model.
-    // The original Wall and '#' remain the first variant for existing levels.
-    WallStone02,
-    WallStone03,
-    WallStone04,
-    WallStone05,
-    WallStone06,
-    WallStone07,
-    WallStone08,
-    // The two cliff styles select modular bodies from neighbouring cliff
-    // occupancy and retain the same paintable splat top as ground.
-    CliffWall,
-    CliffWall02,
-    // Edge-mounted buttons face the center of their owning cell. The original
-    // Button and 'b' remain the north placement for existing screen files.
-    ButtonEast,
-    ButtonSouth,
-    ButtonWest,
-    // Edge-mounted levers retain their on/off signal until activated again.
-    LeverNorth,
-    LeverEast,
-    LeverSouth,
-    LeverWest,
-    // Autonomous pushable platforms. Orientation is both the patrol axis and
-    // the initial heading; blocked robots reverse along that same axis.
-    RobotNorth,
-    RobotEast,
-    RobotSouth,
-    RobotWest,
-    // Pushable floating support; units ride on the layer above the leaf.
-    LilyPad,
-    // Directional water volumes, on the same layer as ordinary Water.
-    StreamUp,
-    StreamRight,
-    StreamDown,
-    StreamLeft,
-    // A rounded stone skips across water and can ride a floating lily pad.
-    RoundRock,
-    // Internal row tokens; screen files encode these through @crystal records.
-    Crystal,
-    SkippingCrystal,
-    // Encoded as named @cleric metadata on disk; printable symbols are full.
-    Cleric,
-    WardrobeCleric,
-    Ranger,
-    WardrobeRanger,
-    CrystalDruid,
-    WardrobeCrystalDruid,
-    // Named @gate metadata keeps the on-disk grid printable.
-    EnemyGate,
-    // Pushable casters of a beam of light. The tile type carries both the
-    // beam's color and its authored direction, so neither needs a field in
-    // GameState. Screen files encode these through @beam records.
-    BeamEmitterGreenNorth,
-    BeamEmitterGreenEast,
-    BeamEmitterGreenSouth,
-    BeamEmitterGreenWest,
-    // Ordinary mirrors: they turn beams exactly as magic mirrors do and are
-    // pushed and rotated like them, but Activate reflects nothing in them.
-    // In the same corner order as the magic mirrors. Screen files encode
-    // these through @mirror records.
-    PlainMirrorNorthWest,
-    PlainMirrorNorthEast,
-    PlainMirrorSouthWest,
-    PlainMirrorSouthEast,
-    BeamEmitterOrangeNorth,
-    BeamEmitterOrangeEast,
-    BeamEmitterOrangeSouth,
-    BeamEmitterOrangeWest,
-    BeamEmitterPinkNorth,
-    BeamEmitterPinkEast,
-    BeamEmitterPinkSouth,
-    BeamEmitterPinkWest,
-    BeamEmitterBlueNorth,
-    BeamEmitterBlueEast,
-    BeamEmitterBlueSouth,
-    BeamEmitterBlueWest,
-    BeamEmitterYellowNorth,
-    BeamEmitterYellowEast,
-    BeamEmitterYellowSouth,
-    BeamEmitterYellowWest,
-    BeamEmitterRedNorth,
-    BeamEmitterRedEast,
-    BeamEmitterRedSouth,
-    BeamEmitterRedWest,
-    // Beam-power puzzle pieces. Gems are non-organic pushable units;
-    // receivers are floor plates whose occupancy is checked globally.
-    Gem,
-    GemReceiver,
-    Engineer,
-    WardrobeEngineer,
-    PowerupForcePush,
-    Count,
-};
-
 // Beams differ by color, and each color grants its own power to a hero
 // standing in it (see rules::traceBeams). Append new colors: emitters are
 // stored by tile type, four per color in this order.
@@ -445,6 +258,20 @@ struct TileTypeDefinition {
     TileProperty properties = TileProperty::None;
 };
 
+[[nodiscard]] constexpr TileTypeDefinition heroStartDefinition(
+    CharacterType type, char symbol, Vec4 color)
+{
+    const auto& hero = characterDefinition(type);
+    const auto name = hero.startTile == TileType::Player ? "Player" : hero.displayName;
+    return { hero.startTile, symbol, name, color, {}, TileProperty::Organic };
+}
+
+[[nodiscard]] constexpr TileTypeDefinition wardrobeDefinition(CharacterType type, char symbol)
+{
+    const auto& hero = characterDefinition(type);
+    return { hero.wardrobeTile, symbol, hero.wardrobeName, { 1.0f, 1.0f, 1.0f, 1.0f } };
+}
+
 inline constexpr auto tileTypeCount = static_cast<std::size_t>(TileType::Count);
 inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitionTable {
     TileTypeDefinition { TileType::Air, ' ', "Air", { 0.0f, 0.0f, 0.0f, 0.0f } },
@@ -455,12 +282,12 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
     TileTypeDefinition { TileType::Gate, 'G', "Gate", { 1.0f, 0.72f, 0.12f, 0.82f }, { 1.0f, 0.72f, 0.12f, 0.0f } },
     TileTypeDefinition { TileType::RotatorClockwise, ')', "Rotator Clockwise", { 0.24f, 0.62f, 0.92f, 1.0f }, {}, TileProperty::Plate },
     TileTypeDefinition { TileType::RotatorCounterClockwise, '(', "Rotator Counter-Clockwise", { 0.24f, 0.62f, 0.92f, 1.0f }, {}, TileProperty::Plate },
-    TileTypeDefinition { TileType::Player, 'C', "Player", { 0.0f, 1.0f, 0.15f, 1.0f }, {}, TileProperty::Organic },
-    TileTypeDefinition { TileType::Rogue, 'Q', "Paladin", { 0.0f, 1.0f, 0.15f, 1.0f }, {}, TileProperty::Organic },
-    TileTypeDefinition { TileType::Knight, 'K', "Knight", { 0.25f, 0.55f, 1.0f, 1.0f }, {}, TileProperty::Organic },
-    TileTypeDefinition { TileType::Druid, 'U', "Thief", { 0.35f, 0.72f, 0.28f, 1.0f }, {}, TileProperty::Organic },
-    TileTypeDefinition { TileType::Witch, 'H', "Witch", { 0.62f, 0.25f, 0.82f, 1.0f }, {}, TileProperty::Organic },
-    TileTypeDefinition { TileType::Bard, 'B', "Bard", { 0.94f, 0.44f, 0.82f, 1.0f }, {}, TileProperty::Organic },
+    heroStartDefinition(CharacterType::Lorekeeper, 'C', { 0.0f, 1.0f, 0.15f, 1.0f }),
+    heroStartDefinition(CharacterType::Rogue, 'Q', { 0.0f, 1.0f, 0.15f, 1.0f }),
+    heroStartDefinition(CharacterType::Knight, 'K', { 0.25f, 0.55f, 1.0f, 1.0f }),
+    heroStartDefinition(CharacterType::Thief, 'U', { 0.35f, 0.72f, 0.28f, 1.0f }),
+    heroStartDefinition(CharacterType::Witch, 'H', { 0.62f, 0.25f, 0.82f, 1.0f }),
+    heroStartDefinition(CharacterType::Bard, 'B', { 0.94f, 0.44f, 0.82f, 1.0f }),
     TileTypeDefinition { TileType::Rock, 'R', "Rock", { 1.0f, 1.0f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::Ice, 'I', "Ice", { 0.18f, 0.80f, 0.76f, 1.0f } },
     TileTypeDefinition { TileType::Water, 'W', "Water", { 0.08f, 0.34f, 0.78f, 1.0f } },
@@ -509,12 +336,12 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
     TileTypeDefinition { TileType::LecternNorth, 't', "Lectern North", { 1.0f, 1.0f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::LecternEast, 'j', "Lectern East", { 1.0f, 1.0f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::LecternWest, 'l', "Lectern West", { 1.0f, 1.0f, 1.0f, 1.0f } },
-    TileTypeDefinition { TileType::WardrobeLorekeeper, '0', "Wardrobe Lorekeeper", { 1.0f, 1.0f, 1.0f, 1.0f } },
-    TileTypeDefinition { TileType::WardrobeRogue, '9', "Wardrobe Paladin", { 1.0f, 1.0f, 1.0f, 1.0f } },
-    TileTypeDefinition { TileType::WardrobeKnight, '+', "Wardrobe Knight", { 1.0f, 1.0f, 1.0f, 1.0f } },
-    TileTypeDefinition { TileType::WardrobeDruid, '*', "Wardrobe Thief", { 1.0f, 1.0f, 1.0f, 1.0f } },
-    TileTypeDefinition { TileType::WardrobeWitch, '/', "Wardrobe Witch", { 1.0f, 1.0f, 1.0f, 1.0f } },
-    TileTypeDefinition { TileType::WardrobeBard, '?', "Wardrobe Bard", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    wardrobeDefinition(CharacterType::Lorekeeper, '0'),
+    wardrobeDefinition(CharacterType::Rogue, '9'),
+    wardrobeDefinition(CharacterType::Knight, '+'),
+    wardrobeDefinition(CharacterType::Thief, '*'),
+    wardrobeDefinition(CharacterType::Witch, '/'),
+    wardrobeDefinition(CharacterType::Bard, '?'),
     TileTypeDefinition { TileType::WallStone02, 'd', "Wall Stone 02", { 1.0f, 1.0f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::WallStone03, 'f', "Wall Stone 03", { 1.0f, 1.0f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::WallStone04, 'h', "Wall Stone 04", { 1.0f, 1.0f, 1.0f, 1.0f } },
@@ -543,12 +370,12 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
     TileTypeDefinition { TileType::RoundRock, '\\', "Round Rock", { 1.0f, 1.0f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::Crystal, '\x01', "Crystal", { 1.0f, 1.0f, 1.0f, 0.84f }, {}, TileProperty::Organic },
     TileTypeDefinition { TileType::SkippingCrystal, '\x02', "Skipping Crystal", { 1.0f, 1.0f, 1.0f, 0.84f }, {}, TileProperty::Organic },
-    TileTypeDefinition { TileType::Cleric, '\x03', "Cleric", { 1.0f, 0.82f, 0.24f, 1.0f }, {}, TileProperty::Organic },
-    TileTypeDefinition { TileType::WardrobeCleric, '\x04', "Wardrobe Cleric", { 1.0f, 1.0f, 1.0f, 1.0f } },
-    TileTypeDefinition { TileType::Ranger, '\x05', "Ranger", { 0.32f, 0.60f, 0.28f, 1.0f }, {}, TileProperty::Organic },
-    TileTypeDefinition { TileType::CrystalDruid, '\x07', "Druid", { 0.35f, 0.72f, 0.28f, 1.0f }, {}, TileProperty::Organic },
-    TileTypeDefinition { TileType::WardrobeCrystalDruid, '\x08', "Wardrobe Druid", { 1.0f, 1.0f, 1.0f, 1.0f } },
-    TileTypeDefinition { TileType::WardrobeRanger, '\x06', "Wardrobe Ranger", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    heroStartDefinition(CharacterType::Cleric, '\x03', { 1.0f, 0.82f, 0.24f, 1.0f }),
+    wardrobeDefinition(CharacterType::Cleric, '\x04'),
+    heroStartDefinition(CharacterType::Ranger, '\x05', { 0.32f, 0.60f, 0.28f, 1.0f }),
+    heroStartDefinition(CharacterType::Druid, '\x07', { 0.35f, 0.72f, 0.28f, 1.0f }),
+    wardrobeDefinition(CharacterType::Druid, '\x08'),
+    wardrobeDefinition(CharacterType::Ranger, '\x06'),
     TileTypeDefinition { TileType::EnemyGate, '\x0e', "Enemy Gate", { 1.0f, 0.025f, 0.68f, 0.92f }, { 1.0f, 0.025f, 0.68f, 0.0f } },
     TileTypeDefinition { TileType::BeamEmitterGreenNorth, '\x0f', "Green Beam Emitter North", { 0.20f, 1.0f, 0.42f, 1.0f } },
     TileTypeDefinition { TileType::BeamEmitterGreenEast, '\x10', "Green Beam Emitter East", { 0.20f, 1.0f, 0.42f, 1.0f } },
@@ -580,8 +407,8 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
     TileTypeDefinition { TileType::BeamEmitterRedWest, '\x89', "Red Beam Emitter West", { 1.0f, 0.06f, 0.04f, 1.0f } },
     TileTypeDefinition { TileType::Gem, '\x8a', "Gem", { 1.0f, 1.0f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::GemReceiver, '\x8b', "Gem Receiver", { 1.0f, 1.0f, 1.0f, 1.0f }, { 1.0f, 1.0f, 1.0f, 1.0f }, TileProperty::Plate },
-    TileTypeDefinition { TileType::Engineer, '\x8c', "Engineer", { 0.94f, 0.64f, 0.22f, 1.0f }, {}, TileProperty::Organic },
-    TileTypeDefinition { TileType::WardrobeEngineer, '\x8d', "Wardrobe Engineer", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    heroStartDefinition(CharacterType::Engineer, '\x8c', { 0.94f, 0.64f, 0.22f, 1.0f }),
+    wardrobeDefinition(CharacterType::Engineer, '\x8d'),
     TileTypeDefinition { TileType::PowerupForcePush, '\x8e', "Force Push", { 1.0f, 1.0f, 1.0f, 1.0f }, {}, TileProperty::Plate },
 };
 
@@ -641,7 +468,6 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
 [[nodiscard]] bool tileTypeAllowsEntity(TileType type);
 // Thin floor-level tiles drawn as flat slabs; currently exactly the plates.
 [[nodiscard]] bool tileTypeIsSurfaceEntity(TileType type);
-[[nodiscard]] bool tileTypeIsPlayerStart(TileType type);
 [[nodiscard]] bool tileTypeIsConveyor(TileType type);
 // Either kind of mirror: see tileTypeIsMagicMirror.
 [[nodiscard]] bool tileTypeIsMirror(TileType type);
@@ -652,77 +478,57 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
 }
 // Clockwise turns from north, matching the robot's initial travel heading.
 [[nodiscard]] std::optional<uint32_t> robotOrientationQuarterTurns(TileType type);
+inline constexpr auto startCharactersByTile = [] {
+    std::array<std::optional<CharacterType>, tileTypeCount> characters {};
+    for (const auto& hero : characterRoster) {
+        characters[static_cast<std::size_t>(hero.startTile)] = hero.type;
+    }
+    return characters;
+}();
+
+inline constexpr auto wardrobeCharactersByTile = [] {
+    std::array<std::optional<CharacterType>, tileTypeCount> characters {};
+    for (const auto& hero : characterRoster) {
+        characters[static_cast<std::size_t>(hero.wardrobeTile)] = hero.type;
+    }
+    return characters;
+}();
+
+[[nodiscard]] constexpr bool tileTypeIsPlayerStart(TileType tile)
+{
+    const auto index = static_cast<std::size_t>(tile);
+    return index < tileTypeCount && startCharactersByTile[index].has_value();
+}
+
+// The generic player tile in old puzzles inherits the level's character.
 [[nodiscard]] constexpr CharacterType characterForStartTile(
     TileType tile, CharacterType legacyCharacter = CharacterType::Rogue)
 {
-    switch (tile) {
-    case TileType::Rogue: return CharacterType::Rogue;
-    case TileType::Knight: return CharacterType::Knight;
-    case TileType::Druid: return CharacterType::Druid;
-    case TileType::Witch: return CharacterType::Witch;
-    case TileType::Bard: return CharacterType::Bard;
-    case TileType::Cleric: return CharacterType::Cleric;
-    case TileType::Ranger: return CharacterType::Ranger;
-    case TileType::CrystalDruid: return CharacterType::CrystalDruid;
-    case TileType::Engineer: return CharacterType::Engineer;
-    default: return legacyCharacter;
-    }
+    if (tile == TileType::Player || !tileTypeIsPlayerStart(tile)) return legacyCharacter;
+    return *startCharactersByTile[static_cast<std::size_t>(tile)];
 }
+
 [[nodiscard]] constexpr TileType startTileForCharacter(CharacterType character)
 {
-    switch (character) {
-    case CharacterType::Knight: return TileType::Knight;
-    case CharacterType::Druid: return TileType::Druid;
-    case CharacterType::Witch: return TileType::Witch;
-    case CharacterType::Bard: return TileType::Bard;
-    case CharacterType::Cleric: return TileType::Cleric;
-    case CharacterType::Ranger: return TileType::Ranger;
-    case CharacterType::CrystalDruid: return TileType::CrystalDruid;
-    case CharacterType::Engineer: return TileType::Engineer;
-    default: return TileType::Rogue;
-    }
+    return characterDefinition(character).startTile;
 }
-[[nodiscard]] constexpr bool tileTypeIsWardrobe(TileType type)
+
+[[nodiscard]] constexpr std::optional<CharacterType> wardrobeCharacterForTile(TileType tile)
 {
-    return (type >= TileType::WardrobeLorekeeper &&
-        type <= TileType::WardrobeBard) || type == TileType::WardrobeCleric ||
-        type == TileType::WardrobeRanger || type == TileType::WardrobeCrystalDruid ||
-        type == TileType::WardrobeEngineer;
+    const auto index = static_cast<std::size_t>(tile);
+    return index < tileTypeCount ? wardrobeCharactersByTile[index] : std::nullopt;
 }
-[[nodiscard]] constexpr std::optional<CharacterType> wardrobeCharacterForTile(
-    TileType type)
+
+[[nodiscard]] constexpr bool tileTypeIsWardrobe(TileType tile)
 {
-    switch (type) {
-    case TileType::WardrobeLorekeeper: return CharacterType::Lorekeeper;
-    case TileType::WardrobeRogue: return CharacterType::Rogue;
-    case TileType::WardrobeKnight: return CharacterType::Knight;
-    case TileType::WardrobeDruid: return CharacterType::Druid;
-    case TileType::WardrobeWitch: return CharacterType::Witch;
-    case TileType::WardrobeBard: return CharacterType::Bard;
-    case TileType::WardrobeCleric: return CharacterType::Cleric;
-    case TileType::WardrobeRanger: return CharacterType::Ranger;
-    case TileType::WardrobeCrystalDruid: return CharacterType::CrystalDruid;
-    case TileType::WardrobeEngineer: return CharacterType::Engineer;
-    default: return std::nullopt;
-    }
+    return wardrobeCharacterForTile(tile).has_value();
 }
-[[nodiscard]] constexpr TileType wardrobeTileForCharacter(
-    CharacterType character)
+
+[[nodiscard]] constexpr TileType wardrobeTileForCharacter(CharacterType character)
 {
-    switch (character) {
-    case CharacterType::Lorekeeper: return TileType::WardrobeLorekeeper;
-    case CharacterType::Rogue: return TileType::WardrobeRogue;
-    case CharacterType::Knight: return TileType::WardrobeKnight;
-    case CharacterType::Druid: return TileType::WardrobeDruid;
-    case CharacterType::Witch: return TileType::WardrobeWitch;
-    case CharacterType::Bard: return TileType::WardrobeBard;
-    case CharacterType::Cleric: return TileType::WardrobeCleric;
-    case CharacterType::Ranger: return TileType::WardrobeRanger;
-    case CharacterType::CrystalDruid: return TileType::WardrobeCrystalDruid;
-    case CharacterType::Engineer: return TileType::WardrobeEngineer;
-    }
-    return TileType::WardrobeLorekeeper;
+    return characterDefinition(character).wardrobeTile;
 }
+
 [[nodiscard]] constexpr bool tileTypeIsLectern(TileType type)
 {
     return type == TileType::LecternSouth || type == TileType::LecternNorth ||

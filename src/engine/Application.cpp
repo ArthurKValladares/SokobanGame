@@ -3186,7 +3186,6 @@ std::vector<SaveSlotInfo> Application::saveSlotInfos() const
         slots.push_back({
             .state = summary.state,
             .completed = summary.completed,
-            .currentLevel = summary.currentLevel,
             .completedLevels = summary.completedLevels,
         });
     }

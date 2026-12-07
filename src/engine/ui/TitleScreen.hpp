@@ -22,7 +22,6 @@ struct UiRect;
 struct SaveSlotInfo {
     SaveSlotState state = SaveSlotState::Empty;
     bool completed = false; // every distinct selector target is complete
-    int currentLevel = 0; // retained for legacy callers
     int completedLevels = 0; // completed selector targets
 };
 

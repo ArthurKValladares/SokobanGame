@@ -187,13 +187,15 @@ void appendReadyFeedback(
     GameplayPresentation& presentation,
     GameplayLoop::UpdateResult& result)
 {
-    const auto ready = session.takeReadyFeedback();
-    result.feedback.insert(result.feedback.end(), ready.begin(), ready.end());
-    for (const GameplaySession::BlockedStep& blocked : session.takeBlockedSteps()) {
-        presentation.noteBlockedStep(
-            session.state(), blocked.controller, blocked.direction, blocked.pressed,
-            blocked.player, blocked.teleportDestination);
+    session.appendReadyFeedback(result.feedback);
+    if (session.hasBlockedSteps()) {
+        for (const GameplaySession::BlockedStep& blocked : session.takeBlockedSteps()) {
+            presentation.noteBlockedStep(
+                session.state(), blocked.controller, blocked.direction, blocked.pressed,
+                blocked.player, blocked.teleportDestination);
+        }
     }
+    if (!presentation.hasPendingStepBumps()) return;
     const auto bumps = presentation.startDueStepBumps(level, session.state(), session.inFlight());
     result.feedback.insert(result.feedback.end(), bumps.begin(), bumps.end());
     if (!bumps.empty() && std::ranges::none_of(result.sounds,
@@ -235,7 +237,7 @@ GameplayLoop::UpdateResult GameplayLoop::update(
 {
     UpdateResult result;
     const auto readingAtStart = session.readingLectern();
-    const auto finish = [&]() -> UpdateResult {
+    const auto appendLecternSounds = [&]() {
         const auto reading = session.readingLectern();
         if (reading != readingAtStart) {
             if (readingAtStart) {
@@ -251,19 +253,19 @@ GameplayLoop::UpdateResult GameplayLoop::update(
                         .material = SoundMaterial::Wood } });
             }
         }
-        return std::move(result);
     };
     bool previouslySolved = rules::isAtUnlockedEnd(level, session.state());
     // A restored checkpoint can already satisfy the current End layout.
     if (!playingDraft && !session.moving() && rules::isAtUnlockedEnd(level, session.state())) {
         result.screenSolved = true;
-        return finish();
+        return result;
     }
 
     const bool readingLectern = session.readingLectern().has_value();
     if (readingLectern && (input.interactPressed || input.dismissPressed)) {
         session.dismissLectern();
-        return finish();
+        appendLecternSounds();
+        return result;
     }
     if (!readingLectern && input.cycleHeroPressed) {
         const EntityId before = session.activeHeroController();
@@ -351,7 +353,8 @@ GameplayLoop::UpdateResult GameplayLoop::update(
         if (!session.moving() && !robotWake) {
             presentation.advanceWaterRipples(remainingTime);
             presentation.advanceRockScratches(remainingTime);
-            return finish();
+            appendLecternSounds();
+            return result;
         }
 
         float step = remainingTime;
@@ -399,13 +402,15 @@ GameplayLoop::UpdateResult GameplayLoop::update(
                 result.screenSolved = true;
                 presentation.advanceWaterRipples(remainingTime);
                 presentation.advanceRockScratches(remainingTime);
-                return finish();
+                appendLecternSounds();
+                return result;
             }
         } else {
             result.stateCommitted = true;
         }
     }
-    return finish();
+    appendLecternSounds();
+    return result;
 }
 
 std::optional<MoveDirection> GameplayLoop::pressedVertical(

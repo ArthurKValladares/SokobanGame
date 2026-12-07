@@ -146,10 +146,11 @@ value, including values above 10x. Rendering and editor input stay at normal
 speed while gameplay, animation, transitions, timers, and particle effects
 advance from the same scaled simulation clock.
 
-Saves and settings are not migrated between profile formats while the game is
-in early development. When a build changes the format, files from older
-builds are renamed to `<name>.obsolete-format-<N>-<stamp>` in the save
-directory and the game starts fresh. Keyboard and Controller tabs show and remap their
+Profile format 41 stores current settings, per-screen progress and checkpoints.
+On load, earlier versions are renamed to `<name>.obsolete-format-<N>-<stamp>`
+in the save directory and the game starts fresh.
+
+Keyboard and Controller tabs show and remap their
 respective bindings independently. Binding rows and contextual gameplay
 prompts use Kenney Input Prompts glyphs. SDL3 identifies the active controller
 and supplies its physical face-button labels, so Xbox, PlayStation, Nintendo
@@ -750,12 +751,15 @@ PDB belongs in the separately retained Symbols ZIP.
 
 ## Level Format
 
-Screens are text `.scr` files containing sequential `@layer N` sections. An
-authored screen can declare `@character paladin`, `@character knight`,
-`@character thief`, `@character witch`, `@character bard`, `@character cleric`,
-`@character ranger`, or `@character crystal-druid`.
-The default is Paladin. Existing files can use `rogue` for Paladin and
-`druid` for Thief. An `@ranger {"cell":[x,y,z]}` record turns a `C` tile
+Screens are text `.scr` files containing sequential `@layer N` sections.
+`@character` selects the hero for generic player starts (`C`) and defaults
+to Paladin. Its values are `lorekeeper`, `paladin`, `knight`, `thief`,
+`witch`, `bard`, `cleric`, `ranger`, `druid`, and `engineer`. The reader
+also accepts `rogue` for Paladin and `crystal-druid` for Druid.
+In older screens that used `@character druid` for the pulling
+Thief, change that line to `@character thief`. The screen format has no
+version marker to distinguish the old spelling from today's Druid.
+An `@ranger {"cell":[x,y,z]}` record turns a `C` tile
 into an explicit Ranger start. Add `"wardrobe":true` to target a wardrobe
 placeholder (`0`) at that cell. Use `@druid` with the same fields for Druid.
 An optional `@water N` directive makes Air on that layer resolve to Water and
@@ -1915,41 +1919,17 @@ restored. Smoke and evidence runs leave the store untouched.
 
 The `solution_replay` audit is read-only and runs in the required CI test
 configurations. It fails for missing, stale, malformed, or failing recordings.
-Existing format 2 recordings compare the changes and settled state after each
-input. New recordings use format 3, which replays the controls and elapsed
-simulation time frame by frame and compares the state on the first winning frame.
+Format 6 records the draft or campaign mode, the controls and elapsed
+simulation time for each frame, and the input count and full mechanical state on
+the first winning frame. The verifier plays the frames through the gameplay loop
+and checks the winner's state, active hero controller and automatic-motion setting.
 
-For an unfinished screen, `solutions/coverage.json` can exempt missing
-coverage. Each exception names the level and screen, the current gameplay
-digest, and a nonempty reason. A gameplay edit or removal of the screen
-invalidates the exception. A failing replay still fails the audit.
-
-A format-2 recording has this shape.
-
-```text
-format 2
-level-digest a7799b56118fdd89
-recorded-for level0/screen0
-step up p1=6,4,2
-state {"activeButtons":[],"activeHeroController":1,"activeLevers":[],"automaticMotionPaused":false,"elevators":[],"enemies":[],"minecarts":[],"movables":[],"players":[{"cell":[6,4,2],"character":"rogue","controller":1,"dead":false,"drowned":false,"id":1,"quarterTurns":0,"sliding":null}],"turnedMirrors":[]}
-step up p1=6,3,2
-state {"activeButtons":[],"activeHeroController":1,"activeLevers":[],"automaticMotionPaused":false,"elevators":[],"enemies":[],"minecarts":[],"movables":[],"players":[{"cell":[6,3,2],"character":"rogue","controller":1,"dead":false,"drowned":false,"id":1,"quarterTurns":0,"sliding":null}],"turnedMirrors":[]}
-```
-
-Each `step` is one input (`up`, `down`, `left`, `right`, `cycle`,
-`interact`, `undo`) followed by what it changed: `p` players, `m` movable
-blocks and `e` enemies, each `id=x,y,z` with `+dead`, `+fallen` or
-`+drowned` when that changed. The digest covers the gameplay layers, water
-and hero, gate links and start state, device links/stops, object and portal
-groups, and covered plates. Decorations and camera angles do not affect it,
-so re-decorating a screen keeps its solution. Each step must be followed by
-one complete JSON `state` line. It preserves entity identity, type, controller,
-position, death flags, slide momentum and rotation, mirror turns,
-elevator/minecart positions and phases, button pulses, persistent on-lever
-cells in `activeLevers`, the active hero, and automatic-motion pause state.
-Existing format-2 recordings without `activeLevers` load with every lever off.
-Format 2 is required. Play through the screen again to replace a legacy
-recording or one invalidated by a gameplay change.
+Each recording has a gameplay digest covering the screen layout, characters,
+devices and their links. Camera and decoration edits preserve the digest.
+See [the first campaign recording](solutions/level0-screen0.solution) for a
+complete example.
+Play through the screen again to replace a recording invalidated by a
+gameplay change.
 
 ## Content Pipeline
 

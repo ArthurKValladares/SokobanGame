@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -1016,7 +1017,10 @@ struct RenderFrameData {
         // Prepared frames keep their descriptor until their CPU frame lease ends.
         std::shared_ptr<const RenderTexture> texture;
     };
-    std::vector<PaintedGroundMask> paintedGroundMasks;
+    [[nodiscard]] std::span<PaintedGroundMask> paintedGroundMasks();
+    [[nodiscard]] std::span<const PaintedGroundMask> paintedGroundMasks() const;
+    // Returns the one-based tile binding, or zero for an unpainted mask.
+    [[nodiscard]] uint32_t registerPaintedGroundMask(const GroundBlendMask& mask);
     float requestedGroundRimWidth = 0.0f;
     float requestedGroundRimDepth = 0.0f;
     // Owning optional build output. Exact resolved geometry keys gate reuse;
@@ -1052,6 +1056,14 @@ struct RenderFrameData {
     // Fullscreen close/reveal amount for world replacement. Kept in the
     // prepared frame so command recording never reaches back into Application.
     float levelTransitionAmount = 0.0f;
+
+private:
+    // These image and descriptor leases must run their destructors, including
+    // when a frame is copied out of its arena. Keep one mask per visible
+    // region inline. Additional maps in the same region can grow beyond it.
+    std::array<PaintedGroundMask, groundSplatRegionCapacity> inlineMasks_;
+    std::size_t inlineMaskCount_ = 0;
+    std::optional<std::vector<PaintedGroundMask>> extendedMasks_;
 };
 
 [[nodiscard]] constexpr std::size_t renderFrameArenaBytes()

@@ -861,7 +861,7 @@ void testPaletteVariantCatalog()
     CHECK(!supportsRandomTileVariation(TileType::WardrobeKnight));
     CHECK(!supportsRandomTileVariation(TileType::BeamEmitterGreenNorth));
     CHECK(tileFamily(TileType::WardrobeKnight) == TileType::WardrobeRogue);
-    CHECK(tileVariants(TileType::WardrobeRogue).size() == 10);
+    CHECK(tileVariants(TileType::WardrobeRogue).size() == characterRoster.size());
     const auto beams = tileVariants(TileType::BeamEmitterGreenNorth);
     CHECK(beams.size() == 24);
     for (const auto color : beamColors) {
@@ -1880,17 +1880,29 @@ void testOverworldMakerControls(const FontAtlas& font)
         return click(firstTile);
     };
     CHECK(search("lorekeeper player").tile == TileType::Player);
-    CHECK(search("wardrobe paladin").tile == TileType::WardrobeRogue);
-    CHECK(makerTileGuide::name(TileType::WardrobeCrystalDruid, true) == "Wardrobe Druid");
-    CHECK(search("wardrobe druid").tile == TileType::WardrobeCrystalDruid);
-    CHECK(search("wardrobe engineer").tile == TileType::WardrobeEngineer);
-    CHECK(search("wardrobe lorekeeper").tile == TileType::WardrobeLorekeeper);
+    for (const auto& character : characterRoster) {
+        const std::string wardrobeName = "Wardrobe " + std::string(character.displayName);
+        CHECK(makerTileGuide::name(character.wardrobeTile, true) == wardrobeName);
+        CHECK_MESSAGE(search(wardrobeName).tile == character.wardrobeTile, wardrobeName.c_str());
+    }
+    state.brush = TileType::WardrobeLorekeeper;
+    CHECK(search(" wardrobe WITCH ").tile == TileType::WardrobeWitch);
+    state.brush = TileType::Ground;
     CHECK(search("lectern message").tile == TileType::LecternNorth);
     const auto selector = search("level selector");
     CHECK(selector.command == MakerCommand::PaintSelector && !selector.tile);
     CHECK(!search("objective").tile);
     CHECK(!search("swaps witch").tile);
     state.overworld = false;
+    for (const auto& character : characterRoster) {
+        const auto match = search("Characters " + std::string(character.displayName));
+        if (character.type == CharacterType::Lorekeeper) {
+            CHECK(!match.tile);
+        } else {
+            CHECK(makerTileGuide::name(character.startTile) == character.displayName);
+            CHECK_MESSAGE(match.tile == character.startTile, character.displayName.data());
+        }
+    }
     CHECK(search("level selector").command == MakerCommand::None);
     CHECK(!search("lectern message").tile);
     CHECK(search("objective").tile == TileType::End);

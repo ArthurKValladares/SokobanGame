@@ -2,8 +2,8 @@
 
 #include "engine/AtomicFile.hpp"
 
+#include <algorithm>
 #include <fstream>
-#include <ranges>
 #include <stdexcept>
 #include <string>
 #include <system_error>
@@ -134,75 +134,17 @@ PlayerProfile SaveSlotManager::loadActiveProfile()
 
 SaveSlotManager::SlotSummary SaveSlotManager::summarize(
     const PlayerProfile& profile,
-    int levelCount)
-{
-    SlotSummary summary;
-    summary.state = profile.progressEmpty()
-        ? SaveSlotState::Empty
-        : SaveSlotState::Ready;
-    summary.currentLevel = profile.currentLevel;
-    for (const PlayerProfile::LevelProgress& level : profile.levels) {
-        summary.completedLevels += level.completed ? 1 : 0;
-    }
-    summary.completed = levelCount > 0 && [&] {
-        for (const int level : std::views::iota(0, levelCount)) {
-            const PlayerProfile::LevelProgress* progress =
-                profile.progressForLevel(level);
-            if (progress == nullptr || !progress->completed) {
-                return false;
-            }
-        }
-        return true;
-    }();
-    return summary;
-}
-
-SaveSlotManager::SlotSummary SaveSlotManager::summarize(
-    const PlayerProfile& profile,
     std::span<const LevelLocation> targets)
 {
     SlotSummary summary;
     summary.state = profile.progressEmpty()
         ? SaveSlotState::Empty
         : SaveSlotState::Ready;
-    summary.currentLevel = profile.worldContext ==
-            PlayerProfile::WorldContext::Puzzle
-        ? profile.currentLevel
-        : -1;
     for (LevelLocation target : targets) {
         summary.completedLevels += profile.screenCompleted(target) ? 1 : 0;
     }
     summary.completed = !targets.empty() &&
         summary.completedLevels == static_cast<int>(targets.size());
-    return summary;
-}
-
-SaveSlotManager::SlotSummary SaveSlotManager::inspectSlotSummary(
-    int slot,
-    int levelCount) const
-{
-    const SaveStore::InspectionResult inspection =
-        SaveStore(progressDirectory_, slotFileStem(slot), ProfileSections::ProgressOnly)
-            .inspect();
-    if (inspection.profile) {
-        SlotSummary summary = summarize(*inspection.profile, levelCount);
-        if (inspection.disposition ==
-            SaveStore::InspectionDisposition::BackupValid) {
-            summary.state = SaveSlotState::Recoverable;
-        }
-        return summary;
-    }
-
-    SlotSummary summary;
-    if (inspection.disposition == SaveStore::InspectionDisposition::Corrupt) {
-        summary.state = SaveSlotState::Corrupt;
-    } else if (
-        inspection.disposition ==
-            SaveStore::InspectionDisposition::StorageUnavailable ||
-        inspection.disposition ==
-            SaveStore::InspectionDisposition::UnsupportedFormat) {
-        summary.state = SaveSlotState::Unavailable;
-    }
     return summary;
 }
 
@@ -237,44 +179,11 @@ SaveSlotManager::SlotSummary SaveSlotManager::inspectSlotSummary(
 
 std::vector<SaveSlotManager::SlotSummary> SaveSlotManager::slotSummaries(
     const PlayerProfile& activeProfile,
-    int levelCount) const
-{
-    if (summaryCacheLevelCount_ != levelCount) {
-        // A different level set invalidates every cached completed flag.
-        summaryCache_.assign(slotCount, std::nullopt);
-        summaryCacheLevelCount_ = levelCount;
-        summaryCacheUsesTargets_ = false;
-        summaryCacheTargets_.clear();
-    }
-
-    std::vector<SlotSummary> slots;
-    slots.reserve(slotCount);
-    for (int slot = 0; slot < slotCount; ++slot) {
-        if (slot == activeSlot_) {
-            // The active slot's progress is live and unsaved; never cached.
-            slots.push_back(summarize(activeProfile, levelCount));
-            continue;
-        }
-        std::optional<SlotSummary>& cached =
-            summaryCache_[static_cast<std::size_t>(slot)];
-        if (!cached) {
-            cached = inspectSlotSummary(slot, levelCount);
-        }
-        slots.push_back(*cached);
-    }
-    return slots;
-}
-
-std::vector<SaveSlotManager::SlotSummary> SaveSlotManager::slotSummaries(
-    const PlayerProfile& activeProfile,
     std::span<const LevelLocation> targets) const
 {
-    const std::vector<LevelLocation> targetKey(targets.begin(), targets.end());
-    if (!summaryCacheUsesTargets_ || summaryCacheTargets_ != targetKey) {
+    if (!std::ranges::equal(summaryCacheTargets_, targets)) {
         summaryCache_.assign(slotCount, std::nullopt);
-        summaryCacheTargets_ = targetKey;
-        summaryCacheUsesTargets_ = true;
-        summaryCacheLevelCount_ = -1;
+        summaryCacheTargets_.assign(targets.begin(), targets.end());
     }
 
     std::vector<SlotSummary> slots;
@@ -304,7 +213,7 @@ PlayerProfile SaveSlotManager::loadSlotForSwitch(
     const PlayerProfile& currentProfile) const
 {
     // Prepare the incoming profile before changing any live state. Loading
-    // may recover a backup or migrate an old profile, but cannot repoint the
+    // may recover a backup, but cannot repoint the
     // active asynchronous save channel.
     SaveStore incomingStore(
         progressDirectory_, slotFileStem(slot), ProfileSections::ProgressOnly);

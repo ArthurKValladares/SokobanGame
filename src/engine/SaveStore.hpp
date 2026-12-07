@@ -23,7 +23,7 @@ public:
         SetAsideObsolete,
         RecoveredInterruptedWrite,
         RecoveredBackup,
-        // The profile decoded successfully, but migration or backup repair
+        // The profile decoded successfully, but backup repair
         // could not be persisted. `profile` contains the usable data and the
         // original valid file remains available for a later retry.
         LoadedWithPersistenceError,

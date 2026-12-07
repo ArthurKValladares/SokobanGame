@@ -745,7 +745,7 @@ class SolutionReplayComparisonTests(unittest.TestCase):
         self.assertIn("solution_frames_v1", markdown)
         self.assertIn("5555555555555555", markdown)
         self.assertIn("Completed / expected solutions", markdown)
-        self.assertIn("timed solution frames preserve authored deltas", result["method"]["route"])
+        self.assertIn("recorded simulation deltas and draft or campaign mode", result["method"]["route"])
 
     def test_solution_route_id_selection_policy_and_count_must_match(self):
         mismatches = {

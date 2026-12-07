@@ -1,5 +1,9 @@
 #pragma once
 
+#include "engine/TileType.hpp"
+
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <optional>
@@ -7,83 +11,95 @@
 
 namespace sokoban {
 
-// A character selects the rendered model and the player's base abilities.
-// Rogue and Druid are the internal identities for Paladin and Thief.
+// Keep the existing numeric identities when renaming characters.
 enum class CharacterType : uint8_t {
     Lorekeeper,
     Rogue,
     Knight,
-    Druid,
+    Thief,
     Witch,
     Bard,
     Cleric,
     Ranger,
-    CrystalDruid,
+    Druid,
     Engineer,
+    Count,
 };
 
-[[nodiscard]] constexpr std::string_view characterTypeName(
-    CharacterType character)
-{
-    switch (character) {
-    case CharacterType::Lorekeeper:
-        return "lorekeeper";
-    case CharacterType::Rogue:
-        return "paladin";
-    case CharacterType::Knight:
-        return "knight";
-    case CharacterType::Druid:
-        return "thief";
-    case CharacterType::Witch:
-        return "witch";
-    case CharacterType::Bard:
-        return "bard";
-    case CharacterType::Cleric:
-        return "cleric";
-    case CharacterType::Ranger:
-        return "ranger";
-    case CharacterType::CrystalDruid:
-        return "crystal-druid";
-    case CharacterType::Engineer:
-        return "engineer";
+struct CharacterDefinition {
+    CharacterType type;
+    std::string_view name;
+    std::string_view displayName;
+    TileType startTile;
+    TileType wardrobeTile;
+    std::string_view wardrobeName;
+};
+
+inline constexpr std::array characterRoster {
+    CharacterDefinition { CharacterType::Lorekeeper, "lorekeeper", "Lorekeeper",
+        TileType::Player, TileType::WardrobeLorekeeper, "Wardrobe Lorekeeper" },
+    CharacterDefinition { CharacterType::Rogue, "paladin", "Paladin",
+        TileType::Rogue, TileType::WardrobeRogue, "Wardrobe Paladin" },
+    CharacterDefinition { CharacterType::Knight, "knight", "Knight",
+        TileType::Knight, TileType::WardrobeKnight, "Wardrobe Knight" },
+    CharacterDefinition { CharacterType::Thief, "thief", "Thief",
+        TileType::Thief, TileType::WardrobeThief, "Wardrobe Thief" },
+    CharacterDefinition { CharacterType::Witch, "witch", "Witch",
+        TileType::Witch, TileType::WardrobeWitch, "Wardrobe Witch" },
+    CharacterDefinition { CharacterType::Bard, "bard", "Bard",
+        TileType::Bard, TileType::WardrobeBard, "Wardrobe Bard" },
+    CharacterDefinition { CharacterType::Cleric, "cleric", "Cleric",
+        TileType::Cleric, TileType::WardrobeCleric, "Wardrobe Cleric" },
+    CharacterDefinition { CharacterType::Ranger, "ranger", "Ranger",
+        TileType::Ranger, TileType::WardrobeRanger, "Wardrobe Ranger" },
+    CharacterDefinition { CharacterType::Druid, "druid", "Druid",
+        TileType::Druid, TileType::WardrobeDruid, "Wardrobe Druid" },
+    CharacterDefinition { CharacterType::Engineer, "engineer", "Engineer",
+        TileType::Engineer, TileType::WardrobeEngineer, "Wardrobe Engineer" },
+};
+
+// Every character has exactly one row, in enum order, and owns both its tiles.
+static_assert([] {
+    if (characterRoster.size() != static_cast<std::size_t>(CharacterType::Count)) return false;
+    std::array<bool, static_cast<std::size_t>(TileType::Count)> usedTiles {};
+    for (std::size_t i = 0; i < characterRoster.size(); ++i) {
+        const auto& hero = characterRoster[i];
+        if (static_cast<std::size_t>(hero.type) != i) return false;
+        for (const auto tile : { hero.startTile, hero.wardrobeTile }) {
+            const auto index = static_cast<std::size_t>(tile);
+            if (index >= usedTiles.size() || usedTiles[index]) return false;
+            usedTiles[index] = true;
+        }
     }
-    return "paladin";
+    return true;
+}());
+
+[[nodiscard]] constexpr const CharacterDefinition& characterDefinition(CharacterType type)
+{
+    const auto index = static_cast<std::size_t>(type);
+    return characterRoster[index < characterRoster.size()
+        ? index : static_cast<std::size_t>(CharacterType::Rogue)];
 }
 
-[[nodiscard]] constexpr std::optional<CharacterType> characterTypeFromName(
-    std::string_view name)
+[[nodiscard]] constexpr std::string_view characterTypeName(CharacterType type)
 {
-    if (name == "lorekeeper") {
-        return CharacterType::Lorekeeper;
-    }
-    if (name == "paladin" || name == "rogue") {
-        return CharacterType::Rogue;
-    }
-    if (name == "knight") {
-        return CharacterType::Knight;
-    }
-    if (name == "thief" || name == "druid") {
-        return CharacterType::Druid;
-    }
-    if (name == "witch") {
-        return CharacterType::Witch;
-    }
-    if (name == "bard") {
-        return CharacterType::Bard;
-    }
-    if (name == "cleric") {
-        return CharacterType::Cleric;
-    }
-    if (name == "ranger") {
-        return CharacterType::Ranger;
-    }
-    if (name == "crystal-druid") {
-        return CharacterType::CrystalDruid;
-    }
-    if (name == "engineer") {
-        return CharacterType::Engineer;
+    return characterDefinition(type).name;
+}
+
+[[nodiscard]] constexpr std::optional<CharacterType> characterTypeFromName(std::string_view name)
+{
+    for (const auto& hero : characterRoster) {
+        if (hero.name == name) return hero.type;
     }
     return std::nullopt;
+}
+
+// Level files and asset manifests can also refer to these heroes by their old names.
+[[nodiscard]] constexpr std::optional<CharacterType> authoredCharacterTypeFromName(std::string_view name)
+{
+    if (name == "rogue") return CharacterType::Rogue;
+    if (name == "crystal-druid") return CharacterType::Druid;
+    return characterTypeFromName(name);
 }
 
 enum class CharacterAbility : uint16_t {
@@ -168,13 +184,14 @@ struct CharacterAbilityGrants {
         abilities.grant(CharacterAbility::PushEnemy);
         abilities.grant(CharacterAbility::PushAlly);
         break;
-    case CharacterType::Druid:
+    case CharacterType::Thief:
         abilities.grant(CharacterAbility::Pull);
         break;
-    case CharacterType::CrystalDruid:
+    case CharacterType::Druid:
         abilities.grant(CharacterAbility::Crystallize);
         break;
     case CharacterType::Engineer:
+    case CharacterType::Count:
         break;
     case CharacterType::Witch:
         abilities.pushPower = 1;

@@ -2,6 +2,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <fstream>
@@ -499,7 +500,7 @@ static void parseSounds(const Json& root, AssetManifest& manifest)
     }
 }
 
-static void parseMusic(const Json& root, AssetManifest& manifest)
+static void parseMusic(const Json& root, AssetManifest& manifest, int format)
 {
     const Json& music = optionalArray(root, "music", "root");
     manifest.music_.reserve(music.size());
@@ -513,7 +514,10 @@ static void parseMusic(const Json& root, AssetManifest& manifest)
             if (musicJson.contains("level")) {
                 fail(context, "choose either 'level' or 'character' for a music track");
             }
-            track.character = characterTypeFromName(requiredString(musicJson, "character", context));
+            const auto name = requiredString(musicJson, "character", context);
+            // Format 1 used "druid" for the pulling hero.
+            track.character = format == 1 && name == "druid"
+                ? CharacterType::Thief : authoredCharacterTypeFromName(name);
             if (!track.character) {
                 fail(context, "unknown character soundtrack");
             }
@@ -544,12 +548,9 @@ AssetManifest AssetManifest::parse(std::string_view text)
     rejectUnknownProperties(root, {
         "format", "textures", "models", "animations", "tiles", "sounds", "music",
     }, "root");
-    const Json& format = requiredProperty(root, "format", "root");
-    const bool formatIsOne = format.is_number_unsigned()
-        ? format.get<uint64_t>() == 1
-        : format.is_number_integer() && format.get<int64_t>() == 1;
-    if (!formatIsOne) {
-        fail("root", "property 'format' must be the integer 1");
+    const int format = requiredNonNegativeInt(root, "format", "root");
+    if (format != 1 && format != 2) {
+        fail("root", "property 'format' must be 1 or 2");
     }
 
     AssetManifest manifest;
@@ -558,7 +559,7 @@ AssetManifest AssetManifest::parse(std::string_view text)
     AssetManifestJsonParser::parseAnimations(root, manifest);
     AssetManifestJsonParser::parseTiles(root, manifest);
     AssetManifestJsonParser::parseSounds(root, manifest);
-    AssetManifestJsonParser::parseMusic(root, manifest);
+    AssetManifestJsonParser::parseMusic(root, manifest, format);
     manifest.validateAndResolve();
     return manifest;
 }
@@ -753,10 +754,14 @@ RenderModel AssetManifest::modelIdByName(std::string_view name) const
 
 RenderAnimation AssetManifest::animationIdByName(std::string_view name) const
 {
-    for (std::size_t i = 0; i < animations_.size(); ++i) {
-        if (animations_[i].name == name) {
-            return RenderAnimation { static_cast<uint32_t>(i + 1) };
-        }
+    auto animation = std::ranges::find(animations_, name, &Animation::name);
+    if (animation == animations_.end() && (name == "DruidPull" || name == "ThiefPull")) {
+        // Catalogs can be authored separately from the manifest that names the clip.
+        const auto alias = name == "DruidPull" ? "ThiefPull" : "DruidPull";
+        animation = std::ranges::find(animations_, alias, &Animation::name);
+    }
+    if (animation != animations_.end()) {
+        return RenderAnimation { static_cast<uint32_t>(animation - animations_.begin() + 1) };
     }
     throw std::runtime_error("asset manifest: unknown animation '" + std::string(name) + "'");
 }
@@ -784,29 +789,8 @@ const AssetManifest::TileVisual& AssetManifest::tileVisual(TileType type) const
 
 RenderModel AssetManifest::characterModel(CharacterType character) const
 {
-    switch (character) {
-    case CharacterType::Lorekeeper:
-        return modelIdByName("Lorekeeper");
-    case CharacterType::Rogue:
-        return playerModel_;
-    case CharacterType::Knight:
-        return modelIdByName("Knight");
-    case CharacterType::Druid:
-        return modelIdByName("Thief");
-    case CharacterType::Witch:
-        return modelIdByName("Witch");
-    case CharacterType::Bard:
-        return modelIdByName("Bard");
-    case CharacterType::Cleric:
-        return modelIdByName("Cleric");
-    case CharacterType::Ranger:
-        return modelIdByName("Ranger");
-    case CharacterType::CrystalDruid:
-        return modelIdByName("Druid");
-    case CharacterType::Engineer:
-        return modelIdByName("Engineer");
-    }
-    return playerModel_;
+    if (character == CharacterType::Rogue) return playerModel_;
+    return modelIdByName(characterDefinition(character).displayName);
 }
 
 RenderTexture AssetManifest::addTexture(Texture texture)

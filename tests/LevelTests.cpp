@@ -591,14 +591,19 @@ void testCharacterMetadataRoundTripAndLegacyDefault()
     CHECK(Level::loadFromDefinition(parsed, "knight").character() ==
         CharacterType::Knight);
 
-    Level::Definition druidDefinition = definition;
+    auto thiefDefinition = definition;
+    thiefDefinition.character = CharacterType::Thief;
+    const auto thiefSerialized = Level::serializeDefinition(thiefDefinition);
+    CHECK(thiefSerialized[0] == "@character thief");
+    CHECK(Level::loadFromLines(thiefSerialized, "thief").character() == CharacterType::Thief);
+
+    auto druidDefinition = definition;
     druidDefinition.character = CharacterType::Druid;
-    const std::vector<std::string> druidSerialized =
-        Level::serializeDefinition(druidDefinition);
-    CHECK(druidSerialized[0] == "@character thief");
-    auto legacyDruid = druidSerialized;
-    legacyDruid[0] = "@character druid";
-    CHECK(Level::parseDefinition(legacyDruid, "legacy druid") == druidDefinition);
+    auto druidSerialized = Level::serializeDefinition(druidDefinition);
+    CHECK(druidSerialized[0] == "@character druid");
+    CHECK(Level::loadFromLines(druidSerialized, "druid").character() == CharacterType::Druid);
+    druidSerialized[0] = "@character crystal-druid";
+    CHECK(Level::parseDefinition(druidSerialized, "legacy druid name") == druidDefinition);
 
     auto paladinDefinition = definition;
     paladinDefinition.character = CharacterType::Rogue;
@@ -609,8 +614,6 @@ void testCharacterMetadataRoundTripAndLegacyDefault()
     paladinSerialized[0] = "@character rogue";
     CHECK(Level::parseDefinition(paladinSerialized, "legacy rogue") ==
         paladinDefinition);
-    CHECK(Level::parseDefinition(druidSerialized, "druid round trip") ==
-        druidDefinition);
 
     Level::Definition witchDefinition = definition;
     witchDefinition.character = CharacterType::Witch;
@@ -692,13 +695,26 @@ void testRangerStartsAndWardrobesRoundTrip()
         { "@character ranger", "@layer 0", "C." }, "ranger directive");
     CHECK(legacyStart.character == CharacterType::Ranger);
 
-    definition.layers[1][0][1] = tileTypeToChar(TileType::CrystalDruid);
-    definition.layers[1][0][3] = tileTypeToChar(TileType::WardrobeCrystalDruid);
+    definition.layers[1][0][1] = tileTypeToChar(TileType::Druid);
+    definition.layers[1][0][3] = tileTypeToChar(TileType::WardrobeDruid);
     const auto druidSerialized = Level::serializeDefinition(definition);
     CHECK(std::ranges::count_if(druidSerialized, [](const auto& line) {
         return line.starts_with("@druid ");
     }) == 2);
     CHECK(Level::parseDefinition(druidSerialized, "druid round trip") == definition);
+
+    const auto mixed = Level::loadFromLines({
+        "@character thief",
+        R"(@druid {"cell":[1,0,1]})",
+        R"(@druid {"cell":[3,0,1],"wardrobe":true})",
+        "@layer 0", "....", "@layer 1", "CC*0"
+    }, "Thief and Druid starts and wardrobes");
+    CHECK(mixed.playerStarts().size() == 2);
+    CHECK(mixed.playerStarts().at(0).character == CharacterType::Thief);
+    CHECK(mixed.playerStarts().at(1).character == CharacterType::Druid);
+    CHECK(mixed.wardrobes().size() == 2);
+    CHECK(mixed.wardrobes().at(0).character == CharacterType::Thief);
+    CHECK(mixed.wardrobes().at(1).character == CharacterType::Druid);
 }
 
 void testPowerupsRoundTripAndRemainWalkable()
@@ -805,7 +821,7 @@ void testWardrobeVariantsRoundTripAndRemainTraversable()
         CharacterType::Lorekeeper,
         CharacterType::Rogue,
         CharacterType::Knight,
-        CharacterType::Druid,
+        CharacterType::Thief,
         CharacterType::Witch,
         CharacterType::Bard,
     };
@@ -1505,9 +1521,9 @@ void testOrganicPropertyIdentifiesCharactersCrystalsAndTurrets()
 {
     TEST("organicPropertyIdentifiesCharactersCrystalsAndTurrets");
     constexpr std::array organicTypes {
-        TileType::Player, TileType::Rogue, TileType::Knight, TileType::Druid,
+        TileType::Player, TileType::Rogue, TileType::Knight, TileType::Thief,
         TileType::Witch, TileType::Bard, TileType::Cleric, TileType::Ranger,
-        TileType::CrystalDruid, TileType::Engineer, TileType::Enemy,
+        TileType::Druid, TileType::Engineer, TileType::Enemy,
         TileType::Crystal, TileType::SkippingCrystal,
         TileType::TurretNorth, TileType::TurretEast,
         TileType::TurretSouth, TileType::TurretWest,
@@ -1811,7 +1827,7 @@ void testLevelValidationErrors()
     CHECK(multipleHeroes.playerStarts().size() == 5);
     CHECK(multipleHeroes.playerStarts()[0].character == CharacterType::Rogue);
     CHECK(multipleHeroes.playerStarts()[1].character == CharacterType::Knight);
-    CHECK(multipleHeroes.playerStarts()[2].character == CharacterType::Druid);
+    CHECK(multipleHeroes.playerStarts()[2].character == CharacterType::Thief);
     CHECK(multipleHeroes.playerStarts()[3].character == CharacterType::Witch);
     CHECK(multipleHeroes.playerStarts()[4].character == CharacterType::Bard);
     checkThrowsContaining([] {

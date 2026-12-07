@@ -1466,10 +1466,27 @@ using CellTiles = std::vector<std::pair<GridPosition3, TileType>>;
         static_cast<std::size_t>(cell.x) < definition.layers[cell.z][cell.y].size();
 }
 
-[[nodiscard]] bool isNamedHeroLine(const std::string& line)
+// Hero tiles with printable ASCII symbols stay in the grid. Other heroes use
+// named records over generic player or wardrobe placeholders.
+[[nodiscard]] bool needsNamedHeroToken(char token)
 {
-    return line.starts_with("@ranger ") || line.starts_with("@cleric ") ||
-        line.starts_with("@druid ") || line.starts_with("@engineer ");
+    const auto value = static_cast<unsigned char>(token);
+    return value < 0x20 || value > 0x7e;
+}
+
+[[nodiscard]] const CharacterDefinition* namedHeroForLine(std::string_view line)
+{
+    if (!line.starts_with('@')) return nullptr;
+    const auto space = line.find(' ');
+    if (space == std::string_view::npos) return nullptr;
+    const auto hero = std::ranges::find(characterRoster, line.substr(1, space - 1),
+        &CharacterDefinition::name);
+    if (hero == characterRoster.end()) return nullptr;
+    if (!needsNamedHeroToken(tileTypeToChar(hero->startTile)) &&
+        !needsNamedHeroToken(tileTypeToChar(hero->wardrobeTile))) {
+        return nullptr;
+    }
+    return &*hero;
 }
 
 // Named hero records keep the grid printable. The editor uses distinct
@@ -1482,17 +1499,12 @@ Level::Definition parseWithNamedHeroes(
     CellTiles namedHeroes;
     std::vector<std::string> heroGridLines;
     for (const auto& line : lines) {
-        const bool ranger = line.starts_with("@ranger ");
-        const bool druid = line.starts_with("@druid ");
-        const bool engineer = line.starts_with("@engineer ");
-        if (!ranger && !druid && !engineer && !line.starts_with("@cleric ")) {
+        const auto* hero = namedHeroForLine(line);
+        if (!hero) {
             heroGridLines.push_back(line);
             continue;
         }
-        const auto hero = ranger ? CharacterType::Ranger
-            : druid ? CharacterType::CrystalDruid
-            : engineer ? CharacterType::Engineer : CharacterType::Cleric;
-        const auto name = druid ? std::string_view("druid") : characterTypeName(hero);
+        const auto name = hero->name;
         try {
             const Json object = Json::parse(line.substr(name.size() + 2));
             const auto cell = parseLinkedCell(object.at("cell"), "cell", sourceName, name);
@@ -1501,7 +1513,7 @@ Level::Definition parseWithNamedHeroes(
                 throw std::runtime_error("Duplicate " + std::string(name) + " cell: " + source);
             }
             const auto tile = object.value("wardrobe", false)
-                ? wardrobeTileForCharacter(hero) : startTileForCharacter(hero);
+                ? hero->wardrobeTile : hero->startTile;
             namedHeroes.emplace_back(cell, tile);
         } catch (const Json::exception& error) {
             throw std::runtime_error("Invalid " + std::string(name) +
@@ -1873,12 +1885,14 @@ bool readPresentationRecord(const RecordLine& line, Level::Definition& definitio
             throw std::runtime_error(
                 "Level contains more than one '@character' directive: " + line.source);
         }
-        definition.character = characterTypeFromName(*body);
+        definition.character = authoredCharacterTypeFromName(*body);
         if (!definition.character) {
-            throw std::runtime_error(
-                "Invalid character metadata; expected '@character lorekeeper', "
-                "'@character paladin', '@character knight', '@character thief', "
-                "'@character witch', '@character bard', '@character cleric', '@character ranger', '@character crystal-druid', or '@character engineer': " + line.source);
+            std::string expected;
+            for (const auto& hero : characterRoster) {
+                if (!expected.empty()) expected += ", ";
+                expected += "'@character " + std::string(hero.name) + "'";
+            }
+            throw std::runtime_error("Invalid character metadata; expected " + expected + ": " + line.source);
         }
         return true;
     }
@@ -2034,7 +2048,7 @@ Level::Definition Level::parseDefinition(
     }
     // Hero and crystal records are taken out first; each of these parses the
     // remaining lines through this function again.
-    if (std::ranges::any_of(lines, isNamedHeroLine)) {
+    if (std::ranges::any_of(lines, namedHeroForLine)) {
         return parseWithNamedHeroes(lines, sourceName);
     }
     if (std::ranges::any_of(lines, isCrystalLine)) {
@@ -2147,17 +2161,13 @@ std::vector<std::string> Level::serializeDefinition(
                     convertedEnemyGates = true;
                     continue;
                 }
-                if (type == TileType::Cleric || type == TileType::WardrobeCleric ||
-                    type == TileType::Ranger || type == TileType::WardrobeRanger ||
-                    type == TileType::CrystalDruid || type == TileType::WardrobeCrystalDruid ||
-                    type == TileType::Engineer || type == TileType::WardrobeEngineer) {
+                if (needsNamedHeroToken(token) &&
+                    (tileTypeIsPlayerStart(type) || tileTypeIsWardrobe(type))) {
                     const bool wardrobe = tileTypeIsWardrobe(type);
                     const auto hero = wardrobeCharacterForTile(type)
                         .value_or(characterForStartTile(type));
                     Json object { { "cell", { x, y, z } }, { "wardrobe", wardrobe } };
-                    const auto name = hero == CharacterType::CrystalDruid
-                        ? std::string_view("druid") : characterTypeName(hero);
-                    namedHeroes.push_back("@" + std::string(name) + " " + object.dump());
+                    namedHeroes.push_back("@" + std::string(characterTypeName(hero)) + " " + object.dump());
                     token = tileTypeToChar(wardrobe ? TileType::WardrobeLorekeeper : TileType::Player);
                     continue;
                 }
@@ -2706,12 +2716,7 @@ Level Level::loadFromLayers(
 
     if (level.playerStarts_.empty()) {
         throw std::runtime_error(
-            "Level is missing a hero start tile ('" +
-            std::string(1, tileTypeToChar(TileType::Rogue)) + "' or '" +
-            std::string(1, tileTypeToChar(TileType::Knight)) + "' or '" +
-            std::string(1, tileTypeToChar(TileType::Druid)) + "' or '" +
-            std::string(1, tileTypeToChar(TileType::Witch)) + "' or '" +
-            std::string(1, tileTypeToChar(TileType::Bard)) + "'): " + source);
+            "Level is missing a hero start tile: " + source);
     }
 
     for (const Gate& gate : level.gates_) {

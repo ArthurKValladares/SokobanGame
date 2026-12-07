@@ -1465,15 +1465,61 @@ void testSnapshotRestoresExactStateAndUndoStack()
     CHECK(restored.completedActionCount() == 1);
 }
 
-void testPreFacingCheckpointRecoversHeroAndCrystalHistory()
+void testCheckpointKeepsAUsableHeroAfterCrystallization()
 {
-    TEST("preFacingCheckpointRecoversHeroAndCrystalHistory");
+    TEST("checkpointKeepsAUsableHeroAfterCrystallization");
+    const Level level = Level::loadFromLines({
+        "@ranger {\"cell\":[0,0,1]}",
+        "@druid {\"cell\":[1,0,1]}",
+        "@layer 0", "...",
+        "@layer 1", "CC ",
+    }, "crystallized hero selection");
+    GameplaySession original;
+    original.reset(level);
+    const EntityId ranger = original.activeHeroController();
+    original.cycleActiveHero();
+    const EntityId druid = original.activeHeroController();
+    original.queueMove(MoveDirection::Left);
+    original.cycleActiveHero();
+    CHECK(original.activeHeroController() == ranger);
+    CHECK(original.tryStartNextAction(level, {}));
+    finishAction(original);
+    const auto saved = original.snapshot();
+    CHECK(saved.state.players.size() == 1);
+    CHECK(original.activeHeroCharacter() == CharacterType::Druid);
+    CHECK(saved.activeHeroController == druid);
+
+    // Animation can expose the returning Ranger before the restoring action
+    // commits. Saving at that boundary still captures the crystallized board.
+    original.queueMove(MoveDirection::Left);
+    CHECK(original.tryStartNextAction(level, {}));
+    original.advanceActiveAction(original.activeActionDuration());
+    original.cycleActiveHero();
+    CHECK(original.activeHeroController() == ranger);
+    CHECK(original.snapshot() == saved);
+    original.completeActiveAction();
+    CHECK(original.activeHeroCharacter() == CharacterType::Ranger);
+
+    GameplaySession restored;
+    CHECK(restored.restore(level, saved));
+    CHECK(restored.snapshot() == saved);
+    auto invalid = saved;
+    invalid.activeHeroController = ranger;
+    CHECK(!restored.restore(level, invalid));
+    invalid.activeHeroController = invalidEntityId;
+    CHECK(!restored.restore(level, invalid));
+    CHECK(restored.snapshot() == saved);
+}
+
+void testCheckpointPreservesHeroAndCrystalFacing()
+{
+    TEST("checkpointPreservesHeroAndCrystalFacing");
     const Level level = Level::loadFromLines({
         "@ranger {\"cell\":[0,0,1]}",
         "@druid {\"cell\":[2,0,1]}",
         "@layer 0", ".....",
         "@layer 1", "C C  ",
-    }, "pre-facing checkpoint");
+    }, "crystal facing checkpoint");
     GameplaySession original;
     original.reset(level);
     original.queueMove(MoveDirection::Right);
@@ -1494,29 +1540,13 @@ void testPreFacingCheckpointRecoversHeroAndCrystalHistory()
     if (crystals.size() != 1 || !crystals.front().crystalOrigin) return;
     CHECK(crystals.front().crystalOrigin->facing == MoveDirection::Right);
 
-    const auto omitFacing = [](GameState& state) {
-        for (auto& player : state.players) {
-            player.facing.reset();
-        }
-        for (auto& movable : state.movables) {
-            if (movable.crystalOrigin) {
-                movable.crystalOrigin->facing.reset();
-            }
-        }
-    };
-    auto legacy = saved;
-    omitFacing(legacy.state);
-    for (auto& action : legacy.undoStack) {
-        omitFacing(action.before);
-        omitFacing(action.after);
-    }
     PlayerProfile profile;
     profile.overworldCheckpoint = PlayerProfile::OverworldCheckpoint {
         .activeScreen = 1,
-        .session = legacy,
+        .session = saved,
     };
     const auto encoded = profile.serialize(ProfileSections::ProgressOnly);
-    CHECK(encoded.find("\"facing\"") == std::string::npos);
+    CHECK(encoded.find("\"facing\"") != std::string::npos);
     const auto decoded = decodePlayerProfile(encoded);
     CHECK(decoded.profile.overworldCheckpoint.has_value());
     if (!decoded.profile.overworldCheckpoint) return;
@@ -1525,13 +1555,13 @@ void testPreFacingCheckpointRecoversHeroAndCrystalHistory()
     CHECK(restored.restore(level, decoded.profile.overworldCheckpoint->session));
     CHECK(restored.snapshot() == saved);
 
-    auto corrupted = legacy;
+    auto corrupted = saved;
     corrupted.undoStack[0].after.players.front().facing = MoveDirection::Left;
     CHECK(!restored.restore(level, corrupted));
-    corrupted = legacy;
+    corrupted = saved;
     corrupted.undoStack[1].after.movables.front().crystalOrigin->facing = MoveDirection::Up;
     CHECK(!restored.restore(level, corrupted));
-    corrupted = legacy;
+    corrupted = saved;
     corrupted.undoStack[1].after.movables.front().quarterTurns = 1;
     CHECK(!restored.restore(level, corrupted));
     CHECK(restored.snapshot() == saved);
@@ -1955,15 +1985,7 @@ void testBeltCarriesARiderOneActionPerStep()
     CHECK(session.playerMoveCount() == 1);
 }
 
-// Plays a fixed input script to completion and returns everything a trace
-// should be judged on.
-struct ScriptedRun {
-    GameState finalState;
-    std::vector<GameplaySession::Action> committed;
-    int playerMoveCount = 0;
-};
-
-[[nodiscard]] ScriptedRun runScript(
+[[nodiscard]] GameplaySession::Snapshot runScript(
     const Level& level, const std::vector<MoveDirection>& script)
 {
     GameplaySession session;
@@ -1973,12 +1995,7 @@ struct ScriptedRun {
         session.queueMove(input);
         runUntilIdle(session, level);
     }
-    const GameplaySession::Snapshot snapshot = session.snapshot();
-    return {
-        snapshot.state,
-        snapshot.undoStack,
-        snapshot.playerMoveCount,
-    };
+    return session.snapshot();
 }
 
 void testGoldenTraceIsReproducible()
@@ -2007,33 +2024,21 @@ void testGoldenTraceIsReproducible()
         MoveDirection::Left,
     };
 
-    const ScriptedRun first = runScript(level, script);
-    const ScriptedRun second = runScript(level, script);
+    const auto first = runScript(level, script);
+    const auto second = runScript(level, script);
 
-    // The whole plan sequence, compared exactly. `ActionPlan` has a defaulted
-    // `operator==`, so this covers endpoints, move counts, push flags and
-    // presentation together.
-    CHECK(first.committed == second.committed);
-    CHECK(first.finalState == second.finalState);
-    CHECK(first.playerMoveCount == second.playerMoveCount);
+    CHECK(first == second);
 
     // Guards against the comparison passing because nothing happened.
-    CHECK(first.committed.size() > 1);
+    CHECK(first.undoStack.size() > 1);
     CHECK(first.playerMoveCount > 1);
     // The push really did set a slide off, so the trace covers the interesting
     // path rather than five plain steps.
-    CHECK(first.finalState.movables[0].cell == cell(6, 0, 1));
+    CHECK(first.state.movables[0].cell == cell(6, 0, 1));
 
     // A trace is only worth recording if it is also a valid history.
     GameplaySession restored;
-    CHECK(restored.restore(
-        level,
-        GameplaySession::Snapshot {
-            .state = first.finalState,
-            .undoStack = first.committed,
-            .playerMoveCount = first.playerMoveCount,
-            .automaticMotionPaused = false,
-        }));
+    CHECK(restored.restore(level, first));
 }
 
 void testQueuedCommandsGoAheadOfAmbientMotion()
@@ -2546,54 +2551,6 @@ void testMirrorPushCommitsRestoresAndUndoes()
     CHECK(restored.tryStartNextAction(level, {}));
     finishAction(restored);
     CHECK(restored.state() == initial);
-}
-
-void testLegacyStaticMirrorsUpgradeOnRestore()
-{
-    TEST("legacyStaticMirrorsUpgradeOnRestore");
-    const Level level = makeLevel({ { "......" }, { "C1R N " } });
-    GameplaySession session;
-    session.reset(level);
-    auto legacy = session.snapshot();
-    legacy.state.movables.erase(legacy.state.movables.begin());
-    legacy.state.movables[0].id = 2;
-    legacy.state.enemies[0].id = 3;
-    CHECK(session.restore(level, legacy));
-    CHECK(session.state() == rules::initialState(level));
-
-    const Level rotatedLevel = Level::loadFromDefinition({
-        .layers = { { "....." }, { "PC 1R" } },
-        .rotators = { Level::Rotator {
-            .cell = cell(3, 0, 1),
-            .pressurePlates = { cell(0, 0, 1) },
-        } },
-        .plates = { Level::Plate {
-            .cell = cell(3, 0, 1), .tile = TileType::RotatorClockwise,
-        } },
-    }, "legacy rotated mirror history");
-    session.reset(rotatedLevel);
-    session.queueMove(MoveDirection::Left);
-    CHECK(session.tryStartNextAction(rotatedLevel, {}));
-    finishAction(session);
-    const GameState turned = session.state();
-    legacy = session.snapshot();
-    const auto downgrade = [](GameState& state) {
-        const uint8_t turns = state.movables[0].quarterTurns;
-        state.movables.erase(state.movables.begin());
-        state.movables[0].id = 2;
-        rules::setMirrorQuarterTurns(state, cell(3, 0, 1), turns);
-    };
-    downgrade(legacy.state);
-    for (auto& action : legacy.undoStack) {
-        downgrade(action.before);
-        downgrade(action.after);
-    }
-    CHECK(session.restore(rotatedLevel, legacy));
-    CHECK(session.state() == turned);
-    session.queueUndo();
-    CHECK(session.tryStartNextAction(rotatedLevel, {}));
-    finishAction(session);
-    CHECK(session.state() == rules::initialState(rotatedLevel));
 }
 
 void testPlanningCachesRefreshAfterWorldAndPolicyChanges()
@@ -3351,7 +3308,8 @@ int main()
     testNewMoveAfterUndoCreatesCleanHistoryBranch();
     testPlayerMoveCountTracksUndoAndRestart();
     testSnapshotRestoresExactStateAndUndoStack();
-    testPreFacingCheckpointRecoversHeroAndCrystalHistory();
+    testCheckpointKeepsAUsableHeroAfterCrystallization();
+    testCheckpointPreservesHeroAndCrystalFacing();
     testResetClearsUndoStackForNewScreen();
     testSnapshotRestoreAcceptsRestartHistory();
     testInvalidSnapshotIsRejectedWithoutMutation();
@@ -3359,7 +3317,6 @@ int main()
     testMirrorDuplicationIsInstantUndoableAndRestorable();
     testMirrorCloneMovementAndMergeRestoreUndo();
     testMirrorPushCommitsRestoresAndUndoes();
-    testLegacyStaticMirrorsUpgradeOnRestore();
 
     if (failures == 0) {
         std::cout << "GameplaySessionTests: " << checks << " checks passed\n";

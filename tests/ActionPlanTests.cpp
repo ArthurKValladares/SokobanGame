@@ -255,7 +255,7 @@ void testPinkTeleportDoesNotBorrowBardMovementAsPushOrPullEffort()
         const Level level = makeLevel(layers);
         GameState before = rules::initialState(level);
         before.players[0].character = CharacterType::Bard;
-        before.players[1].character = pulling ? CharacterType::Druid : CharacterType::Knight;
+        before.players[1].character = pulling ? CharacterType::Thief : CharacterType::Knight;
         // One player plan drives a control group, so both heroes must share
         // input for the Bard and the teleporter to act simultaneously.
         before.players[1].controller = before.players[0].controller;
@@ -396,9 +396,9 @@ void testKnightEnemyPushUsesThePushPresentation()
     }
 }
 
-void testDruidPullIsPlannedAsPulling()
+void testThiefPullIsPlannedAsPulling()
 {
-    TEST("druidPullIsPlannedAsPulling");
+    TEST("thiefPullIsPlannedAsPulling");
     const Level level = makeLevel({
         { "...." },
         { "RU  " },
@@ -1474,7 +1474,7 @@ int main()
     testPlanningIsPureAndRepeatable();
     testWalkingWithoutPushing();
     testKnightEnemyPushUsesThePushPresentation();
-    testDruidPullIsPlannedAsPulling();
+    testThiefPullIsPlannedAsPulling();
     testWitchSwapDoesNotUseThePushPresentation();
     testRestartPlan();
     testInvertedSwapsEndpointsAndCounts();

@@ -406,7 +406,7 @@ struct SolutionRouteDebugUi::Impl {
                         ImGui::TextUnformatted(label.c_str());
                         ImGui::SameLine();
                         if (source.available()) {
-                            ImGui::TextDisabled("%s, %zu inputs", source.timed ? "Timed solution" : "Legacy solution", source.inputs);
+                            ImGui::TextDisabled("%zu inputs", source.inputs);
                             showHelp(pathText(source.solutionFile));
                         } else {
                             ImGui::TextColored({ 1.0f, 0.65f, 0.3f, 1.0f }, "Unavailable");

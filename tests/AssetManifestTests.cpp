@@ -243,7 +243,7 @@ void testSyntaxAndSchemaFailures()
     checkThrows([&] { (void)AssetManifest::parse("{]"); }, "malformed JSON");
     checkThrows([&] { (void)AssetManifest::parse("[]"); }, "root must be object");
     checkThrows([&] { (void)AssetManifest::parse("{}"); }, "format is required");
-    checkThrows([&] { (void)AssetManifest::parse(R"({"format":2})"); }, "unsupported format");
+    checkJsonThrows([](Json& json) { json["format"] = 3; }, "unsupported format");
 
     checkJsonThrows([](Json& json) { json["bogus"] = true; }, "unknown root property");
     checkJsonThrows([](Json& json) { json["textures"] = "wrong"; }, "array type enforced");
@@ -627,7 +627,7 @@ void testRealManifestFile()
             manifest.modelIdByName("Knight"),
         "real manifest resolves the knight character model");
     CHECK_MESSAGE(
-        manifest.characterModel(sokoban::CharacterType::Druid) ==
+        manifest.characterModel(sokoban::CharacterType::Thief) ==
             manifest.modelIdByName("Thief"),
         "real manifest resolves the thief character model");
     CHECK_MESSAGE(
@@ -647,7 +647,7 @@ void testRealManifestFile()
     CHECK(manifest.model(ranger).path ==
         "KayKit Adventurers 2.0/Characters/gltf/Ranger.glb");
     CHECK(!sokoban::loadGltfSkinnedMesh(*root / manifest.model(ranger).path).vertices.empty());
-    const auto druid = manifest.characterModel(sokoban::CharacterType::CrystalDruid);
+    const auto druid = manifest.characterModel(sokoban::CharacterType::Druid);
     CHECK(manifest.model(druid).path ==
         "KayKit Adventurers 2.0/Characters/gltf/Druid.glb");
     CHECK(!sokoban::loadGltfSkinnedMesh(*root / manifest.model(druid).path).vertices.empty());
@@ -725,8 +725,8 @@ void testRealManifestFile()
         "shared idle animation samples a complete bard pose");
     CHECK_MESSAGE(
         manifest.playerPullAnimation() ==
-            manifest.animationIdByName("DruidPull"),
-        "real manifest resolves the druid pull animation");
+            manifest.animationIdByName("ThiefPull"),
+        "real manifest resolves the thief pull animation");
     CHECK_MESSAGE(manifest.soundSet("footsteps").size() == 5, "real manifest footsteps");
     CHECK_MESSAGE(manifest.soundSet("stone-drag").size() == 4, "real manifest drags");
     CHECK_MESSAGE(manifest.soundSet("mirror-swap").size() == 1, "real manifest mirror swap");
@@ -1132,6 +1132,20 @@ void testCharacterSoundtracks()
     rejects([](Json& music) { music.back().erase("character"); }, "music needs a selector");
     json["music"].back()["character"] = "rogue";
     CHECK(!manifest.adoptLiveFields(sokoban::AssetManifest::parse(json.dump())));
+}
+
+void testPullAnimationNameAliases()
+{
+    TEST("pullAnimationNameAliases");
+    Json json = Json::parse(validManifest);
+    auto& animations = json["animations"];
+    animations.push_back({ { "name", "DruidPull" }, { "path", "old.glb" } });
+    auto manifest = sokoban::AssetManifest::parse(json.dump());
+    CHECK(manifest.animation(manifest.animationIdByName("ThiefPull")).path == "old.glb");
+    animations.push_back({ { "name", "ThiefPull" }, { "path", "new.glb" } });
+    manifest = sokoban::AssetManifest::parse(json.dump());
+    CHECK(manifest.animation(manifest.animationIdByName("DruidPull")).path == "old.glb");
+    CHECK(manifest.animation(manifest.animationIdByName("ThiefPull")).path == "new.glb");
 }
 
 void testAtmosphericSchema()
@@ -1651,6 +1665,7 @@ int main()
     testLiveFieldsAdoptOnlyWhenNothingStructuralChanged();
     testAtmosphericSchema();
     testCharacterSoundtracks();
+    testPullAnimationNameAliases();
 
     if (failures != 0) {
         std::cerr << failures << " asset manifest checks failed\n";

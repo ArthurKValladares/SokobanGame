@@ -79,7 +79,7 @@ METHOD = {
     "groups": "Scene, context, observed settings and current model-availability cohort. IDs are joined only within a recording.",
     "gpu_phases": "Executed, available samples only; execution/skip/missing coverage is separate. Inclusive phases overlap.",
     "memory": "Max sampled current usage per recording. Lifetime peaks/cumulative counters are excluded; short peaks can be missed.",
-    "route": "Verified replay requires matching route/content/start/settings/timestep/asset-policy provenance, exactly one verified result at frame N, matching final state and complete rendered frames 1..N. Solution replay also requires matching selected-solution fingerprint/count and proof that every solution completed. Legacy solution steps use 1/60 seconds; timed solution frames preserve authored deltas and playingDraft policy. Verification narrows recorded workload uncertainty, not timing confidence.",
+    "route": "Verified replay requires matching route/content/start/settings/timestep/asset-policy provenance, exactly one verified result at frame N, matching final state and complete rendered frames 1..N. Solution replay also requires matching selected-solution fingerprint/count and proof that every solution completed. Solution frames preserve the recorded simulation deltas and draft or campaign mode. Verification narrows recorded workload uncertainty, not timing confidence.",
     "limits": "Ordinary captures lack verified route provenance. Verified replay narrows recorded input/content/start/settings/timestep uncertainty, but does not establish timing confidence, pixel equivalence, causation, thermal/power equivalence or an exact dirty-build fingerprint. Existing workload and measurement-coverage checks still apply.",
 }
 

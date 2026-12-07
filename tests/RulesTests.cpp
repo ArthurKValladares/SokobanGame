@@ -433,7 +433,7 @@ void testEnemyGatesReactToDeathsAndCrystallizationInTheSameStep()
     TEST("enemy gates react to crystallization and restoration");
     for (const bool startOpen : { false, true }) {
         const auto level = enemyGateLevel({ { "....." }, { "CNG  " } },
-            cell(2, 0, 1), startOpen, CharacterType::CrystalDruid);
+            cell(2, 0, 1), startOpen, CharacterType::Druid);
         const auto initial = rules::initialState(level);
         const auto crystal = rules::step(level, initial, MoveDirection::Right);
         CHECK(crystal.enemies.empty());
@@ -818,7 +818,7 @@ void testPushPowerCanShoveProtectedClericAcrossLethalTerrain()
             }
 
             auto thief = initial;
-            thief.players[0].character = CharacterType::Druid;
+            thief.players[0].character = CharacterType::Thief;
             const auto blocked = rules::scopedStepWithEvents(
                 level, thief, MoveDirection::Right, {}, pusher);
             CHECK(!blocked.playerPushedAlly);
@@ -1035,7 +1035,7 @@ void testOnePointOfPushPowerShovesOneHero()
 void testHeroesWithoutPushPowerShoveNobody()
 {
     TEST("a Cleric or a Thief still cannot shove a hero");
-    for (const auto character : { CharacterType::Cleric, CharacterType::Druid }) {
+    for (const auto character : { CharacterType::Cleric, CharacterType::Thief }) {
         const auto level = makeLevel({ { "....." }, { "CK   " } }, character);
         const auto initial = rules::initialState(level);
         CHECK(initial.players[0].abilities(level.character()).pushPower == 0);
@@ -1858,7 +1858,7 @@ void testDruidCrystallizesLivingUnitsWithoutPushing()
     const Level enemies = makeLevel({
         { "....." },
         { "RCNN " },
-    }, CharacterType::CrystalDruid);
+    }, CharacterType::Druid);
     const auto initial = rules::initialState(enemies);
     CHECK(initial.players[0].abilities(enemies.character()).pushPower == 0);
     CHECK(rules::step(enemies, initial, MoveDirection::Left) == initial);
@@ -1881,7 +1881,7 @@ void testDruidCrystallizesLivingUnitsWithoutPushing()
     const Level heroes = makeLevel({
         { "....." },
         { "QC Q " },
-    }, CharacterType::CrystalDruid);
+    }, CharacterType::Druid);
     auto heroesBefore = rules::initialState(heroes);
     const rules::StepScope scope { .actors = { heroesBefore.players[1].id } };
     const auto ordinary = rules::scopedStep(heroes, heroesBefore, MoveDirection::Left, {}, scope);
@@ -1902,7 +1902,7 @@ void testDruidCrystallizesLivingUnitsWithoutPushing()
     const Level transported = makeLevel({
         { ".....", "....." },
         { " C QQ", "     " },
-    }, CharacterType::CrystalDruid);
+    }, CharacterType::Druid);
     auto transportState = rules::initialState(transported);
     transportState.players[1].character = CharacterType::Ranger;
     transportState.players[1].quarterTurns = 3;
@@ -1925,7 +1925,7 @@ void testDruidCrystallizesLivingUnitsWithoutPushing()
     const Level natural = makeLevel({
         { "..." },
         { "CR " },
-    }, CharacterType::CrystalDruid);
+    }, CharacterType::Druid);
     auto naturalCrystal = rules::initialState(natural);
     naturalCrystal.movables[0].type = TileType::Crystal;
     CHECK(rules::step(natural, naturalCrystal, MoveDirection::Right) == naturalCrystal);
@@ -2008,7 +2008,7 @@ void testHeroCarryCapacityAndCrushing()
     const rules::StepScope lowerPusher { .actors = { initial.players[1].id } };
     const rules::StepScope upperPusher { .actors = { initial.players[2].id } };
 
-    for (const CharacterType character : { CharacterType::Druid, CharacterType::CrystalDruid }) {
+    for (const CharacterType character : { CharacterType::Thief, CharacterType::Druid }) {
         GameState weak = initial;
         weak.players[0].character = character;
         const auto crushed = rules::scopedStep(level, weak, MoveDirection::Right, {}, lowerPusher);
@@ -2284,15 +2284,15 @@ void testKnightCanPushAnEnemyButStillSuffersItsAttack()
     CHECK(pushed.players[0].dead);
 }
 
-void testDruidCompulsivelyPullsTrailingMovables()
+void testThiefCompulsivelyPullsTrailingMovables()
 {
-    TEST("druidCompulsivelyPullsTrailingMovables");
+    TEST("thiefCompulsivelyPullsTrailingMovables");
     const Level level = makeLevel({
         { "...." },
         { "RU  " },
     });
     const GameState initial = rules::initialState(level);
-    CHECK(initial.players[0].character == CharacterType::Druid);
+    CHECK(initial.players[0].character == CharacterType::Thief);
 
     const GameState pulled = rules::step(
         level, initial, MoveDirection::Right);
@@ -2312,7 +2312,7 @@ void testDruidCompulsivelyPullsTrailingMovables()
     });
     GameState conveyorState = rules::initialState(conveyor);
     conveyorState.players[0].cell = cell(2, 0, 1);
-    conveyorState.players[0].character = CharacterType::Druid;
+    conveyorState.players[0].character = CharacterType::Thief;
     conveyorState.movables.push_back({
         .id = 99,
         .type = TileType::Rock,
@@ -3398,13 +3398,12 @@ void testMirrorOnRotatorTurnsAndReflectsDifferently()
     const std::optional<GameState> eastward = rules::activateMirrors(level, north);
     CHECK(eastward && eastward->players[0].cell == cell(4, 2, 1));
 
-    // Four presses bring it back to its authored orientation, and the list
-    // of turned mirrors is empty again.
+    // Four presses restore the authored orientation.
     for (int press = 0; press < 3; ++press) {
         state = rules::step(level, state, MoveDirection::Right);
         state = rules::step(level, state, MoveDirection::Left);
     }
-    CHECK(state.turnedMirrors.empty());
+    CHECK(rules::mirrorQuarterTurnsAt(state, cell(2, 2, 1)) == 0);
     CHECK(rules::rotateMirrorTile(TileType::MagicMirrorSouthWest, 1) ==
         TileType::MagicMirrorNorthWest);
     CHECK(rules::rotateMirrorTile(TileType::MagicMirrorNorthWest, -1) ==
@@ -3446,32 +3445,18 @@ void testStateDeltaCarriesMirrorTurns()
 {
     TEST("stateDeltaCarriesMirrorTurns");
     GameState before;
-    before.players.push_back({ .id = 1, .cell = cell(0, 0, 1) });
-    rules::setMirrorQuarterTurns(before, cell(3, 0, 1), 2);
+    before.movables.push_back({ .id = 1, .type = TileType::MagicMirrorNorthEast,
+        .cell = cell(3, 0, 1), .quarterTurns = 2 });
     GameState after = before;
-    after.players[0].cell = cell(1, 0, 1);
-    rules::setMirrorQuarterTurns(after, cell(3, 0, 1), 3);
-    rules::setMirrorQuarterTurns(after, cell(1, 1, 1), 1);
-    rules::setMirrorQuarterTurns(after, cell(0, 1, 1), 2);
-    CHECK(after.turnedMirrors.size() == 3);
-    // Sorted by layer, then row, then column.
-    CHECK(after.turnedMirrors[0].cell == cell(3, 0, 1));
-    CHECK(after.turnedMirrors[1].cell == cell(0, 1, 1));
-    CHECK(after.turnedMirrors[2].cell == cell(1, 1, 1));
+    after.movables.front().quarterTurns = 3;
 
     const StateDelta delta = StateDelta::between(before, after);
-    CHECK(delta.mirrors.size() == 3);
-    CHECK(delta.changedEntityCount() == 1);
+    CHECK(delta.movables.size() == 1);
     GameState applied = before;
     delta.applyTo(applied);
     CHECK(applied == after);
     delta.inverted().applyTo(applied);
     CHECK(applied == before);
-
-    GameState reset = after;
-    rules::setMirrorQuarterTurns(reset, cell(1, 1, 1), 0);
-    CHECK(reset.turnedMirrors.size() == 2);
-    CHECK(rules::mirrorQuarterTurnsAt(reset, cell(1, 1, 1)) == 0);
 }
 
 // Layer 0 holds the elevator platform at x=4 with a rock riding it at
@@ -4725,9 +4710,9 @@ void testMirrorsReflectEveryHeroCharacter()
 {
     TEST("mirrorsReflectEveryHeroCharacter");
     for (const auto character : { CharacterType::Lorekeeper, CharacterType::Rogue,
-             CharacterType::Knight, CharacterType::Druid, CharacterType::Witch,
+             CharacterType::Knight, CharacterType::Thief, CharacterType::Witch,
              CharacterType::Bard, CharacterType::Cleric, CharacterType::Ranger,
-             CharacterType::CrystalDruid }) {
+             CharacterType::Druid }) {
         std::vector<std::vector<std::string>> layers {
             { ".....", ".....", ".....", ".....", "....." },
             { "     ", "     ", "  3  ", "     ", "     " },
@@ -6000,7 +5985,7 @@ void testPortals()
     CHECK(rider.players[0].cell == cell(5, 5, 4));
     CHECK(rider.players[0].sliding == MoveDirection::Up);
 
-    TEST("knightChainStopsAtPortalAndDruidFollowerEntersVacatedTile");
+    TEST("knightChainStopsAtPortalAndThiefFollowerEntersVacatedTile");
     auto knight = rules::initialState(level);
     knight.players[0].cell = { 0, 2, 1 };
     knight.players[0].character = CharacterType::Knight;
@@ -6012,11 +5997,11 @@ void testPortals()
     CHECK(chain.movables[0].cell == cell(2, 2, 1));
     CHECK(chain.movables[1].cell == cell(5, 5, 4));
     CHECK(chain.movables[2].cell == cell(3, 2, 1));
-    auto druid = rules::initialState(level);
-    druid.players[0].cell = { 2, 2, 1 };
-    druid.players[0].character = CharacterType::Druid;
-    druid.movables.push_back({ .cell = { 1, 2, 1 } });
-    const auto pulled = rules::step(level, druid, MoveDirection::Right);
+    auto thief = rules::initialState(level);
+    thief.players[0].cell = { 2, 2, 1 };
+    thief.players[0].character = CharacterType::Thief;
+    thief.movables.push_back({ .cell = { 1, 2, 1 } });
+    const auto pulled = rules::step(level, thief, MoveDirection::Right);
     CHECK(pulled.players[0].cell == cell(5, 5, 4));
     CHECK(pulled.movables[0].cell == cell(2, 2, 1));
     auto enemy = rules::initialState(level);
@@ -6142,7 +6127,7 @@ void testLockPlatesHoldAndReleaseUnits()
         CHECK(after.players[0].cell == cell(0, 0, 1));
     }
     for (const CharacterType character : { CharacterType::Rogue, CharacterType::Knight,
-            CharacterType::Druid, CharacterType::Witch, CharacterType::Bard }) {
+            CharacterType::Thief, CharacterType::Witch, CharacterType::Bard }) {
         const Level level = Level::loadFromDefinition({
             .layers = { { "...." }, { " CR " } },
             .lockPlates = { Level::LockPlate {
@@ -6212,15 +6197,15 @@ void testLockPlatesHoldAndReleaseUnits()
         { .playerMove = 3 });
     CHECK(entered.players[0].cell == cell(1, 0, 1));
     CHECK(rules::step(entry, entered, MoveDirection::Left).players[0].cell == cell(1, 0, 1));
-    // Knight chains stay atomic, and a druid may walk without pulling a locked follower.
-    for (const CharacterType character : { CharacterType::Knight, CharacterType::Druid,
+    // Knight chains stay atomic, and a thief may walk without pulling a locked follower.
+    for (const CharacterType character : { CharacterType::Knight, CharacterType::Thief,
             CharacterType::Witch }) {
         const Level level = Level::loadFromDefinition({
-            .layers = { { "......" }, { character == CharacterType::Druid ? " RC   " : " CRR  " } },
+            .layers = { { "......" }, { character == CharacterType::Thief ? " RC   " : " CRR  " } },
             .lockPlates = { Level::LockPlate {
-                .cell = cell(character == CharacterType::Druid ? 1 : 3, 0, 1),
+                .cell = cell(character == CharacterType::Thief ? 1 : 3, 0, 1),
                 .startEnabled = true } },
-            .plates = { { .cell = cell(character == CharacterType::Druid ? 1 : 3, 0, 1),
+            .plates = { { .cell = cell(character == CharacterType::Thief ? 1 : 3, 0, 1),
                 .tile = TileType::LockPlate } },
             .character = character,
         }, "forced lock");
@@ -6228,7 +6213,7 @@ void testLockPlatesHoldAndReleaseUnits()
         if (character == CharacterType::Witch) { state.movables[0].cell = cell(3, 0, 1); state.movables.pop_back(); }
         const auto after = rules::step(level, state, MoveDirection::Right);
         CHECK(after.movables == state.movables);
-        CHECK(after.players[0].cell == (character == CharacterType::Druid ? cell(3, 0, 1) : cell(1, 0, 1)));
+        CHECK(after.players[0].cell == (character == CharacterType::Thief ? cell(3, 0, 1) : cell(1, 0, 1)));
     }
 }
 
@@ -6401,7 +6386,7 @@ void testEveryHeroBoardsFloatingPadsFromShoreAndDismounts()
 {
     TEST("everyHeroBoardsFloatingPadsFromShoreAndDismounts");
     for (const auto hero : { CharacterType::Rogue, CharacterType::Knight,
-            CharacterType::Druid, CharacterType::Witch, CharacterType::Bard }) {
+            CharacterType::Thief, CharacterType::Witch, CharacterType::Bard }) {
         Level::Definition definition {
             .layers = { { ".WW." }, { "C$$ " }, { "    " } }, .character = hero };
         if (hero == CharacterType::Bard) {
@@ -7039,7 +7024,7 @@ void testEngineerGemOverlapWorksWithLaddersPowersAndPlatforms()
 void testEngineerInventorySurvivesCrystalsAndMirrorMerging()
 {
     TEST("Engineer gem inventory survives crystallization and restoration");
-    const auto level = makeLevel({ { "....." }, { "QC   " } }, CharacterType::CrystalDruid);
+    const auto level = makeLevel({ { "....." }, { "QC   " } }, CharacterType::Druid);
     auto before = rules::initialState(level);
     before.players[0].character = CharacterType::Engineer;
     before.players[0].carriedGems = { 100 };
@@ -7179,7 +7164,7 @@ int main()
     testOpeningGateDropsRockOntoKnight();
     testKnightChainPushIsAtomicWhenItsTailIsBlocked();
     testKnightCanPushAnEnemyButStillSuffersItsAttack();
-    testDruidCompulsivelyPullsTrailingMovables();
+    testThiefCompulsivelyPullsTrailingMovables();
     testWitchCompulsivelySwapsWithVisibleMovables();
     testWitchSwapUsesNearestTargetAndRequiresClearSight();
     testBardMovesNearbyMovableUnitsInItsDirection();

@@ -19,19 +19,6 @@
 namespace sokoban {
 namespace {
 
-constexpr std::array heroCharacters {
-    CharacterType::Lorekeeper,
-    CharacterType::Rogue,
-    CharacterType::Knight,
-    CharacterType::Druid,
-    CharacterType::Witch,
-    CharacterType::Bard,
-    CharacterType::Cleric,
-    CharacterType::Ranger,
-    CharacterType::CrystalDruid,
-    CharacterType::Engineer,
-};
-
 // Heights a foot bone is judged by, as multiples of the height it is at when
 // its hero stands. At or below the first it is on the ground; it has to rise
 // past the second before coming down counts as a step, so a foot that
@@ -75,9 +62,9 @@ HeroSkeletonSources heroSkeletonSources(
 {
     HeroSkeletonSources sources;
     sources.standing = manifest.playerIdleAnimation();
-    for (const CharacterType character : heroCharacters) {
+    for (const auto& character : characterRoster) {
         try {
-            const RenderModel id = manifest.characterModel(character);
+            const RenderModel id = manifest.characterModel(character.type);
             const AssetManifest::Model& model = manifest.model(id);
             // Two heroes may be drawn with one model.
             if (model.geometry != ModelGeometry::Skinned ||

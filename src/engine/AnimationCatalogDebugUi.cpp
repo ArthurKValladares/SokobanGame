@@ -22,7 +22,7 @@ RenderModel previewModelForUse(
 {
     switch (use) {
     case AnimationUse::PlayerPull:
-        return manifest.characterModel(CharacterType::Druid);
+        return manifest.characterModel(CharacterType::Thief);
     case AnimationUse::EnemyIdle:
     case AnimationUse::EnemyAttack:
     case AnimationUse::EditorEnemyIdle:

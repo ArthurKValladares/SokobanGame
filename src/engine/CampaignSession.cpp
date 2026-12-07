@@ -413,7 +413,6 @@ void CampaignSession::writeCheckpoint(
         profile.activeScreen = PlayerProfile::ActiveScreen {
             .level = current_.level,
             .screen = current_.screen,
-            .completedLevelMoveCount = 0,
             .levelElapsedSeconds = puzzleElapsedSeconds_,
             .session = std::move(snapshot),
         };

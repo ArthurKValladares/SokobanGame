@@ -343,6 +343,52 @@ void testLazyAndArenaFrameArrayAllocations()
     });
 }
 
+void testPaintedGroundMaskFrameStorage()
+{
+    using namespace sokoban;
+    const auto makeMask = [](std::byte red) {
+        return GroundBlendMask::fromImage({
+            .width = 1, .height = 1,
+            .rgba = { red, std::byte{}, std::byte{}, std::byte{255} },
+        });
+    };
+    const auto first = makeMask(std::byte{12});
+    const auto second = makeMask(std::byte{24});
+    FrameArena arena("painted ground", renderFrameArenaBytes());
+    checkNoFrameAllocations("painted_ground_masks", [&] {
+        arena.reset();
+        RenderFrameData frame(arena);
+        CHECK(frame.registerPaintedGroundMask({}) == 0);
+        CHECK(frame.registerPaintedGroundMask(first) == 1);
+        CHECK(frame.registerPaintedGroundMask(second) == 2);
+        CHECK(frame.registerPaintedGroundMask(first) == 1);
+        CHECK(frame.paintedGroundMasks().size() == 2);
+    });
+
+    RenderFrameData retained;
+    std::weak_ptr<const RenderTexture> descriptor;
+    {
+        arena.reset();
+        RenderFrameData frame(arena);
+        for (std::size_t i = 0; i <= RenderFrameData::groundSplatRegionCapacity; ++i) {
+            CHECK(frame.registerPaintedGroundMask(makeMask(static_cast<std::byte>(i))) == i + 1);
+        }
+        auto& last = frame.paintedGroundMasks().back();
+        last.texture = std::make_shared<RenderTexture>(RenderTexture{7});
+        descriptor = last.texture;
+        retained = frame;
+        last.texture.reset();
+    }
+    arena.reset();
+    CHECK(!descriptor.expired());
+    CHECK(retained.paintedGroundMasks().size() == RenderFrameData::groundSplatRegionCapacity + 1);
+    const auto& last = retained.paintedGroundMasks().back();
+    CHECK(last.mask.image().rgba[0] == static_cast<std::byte>(RenderFrameData::groundSplatRegionCapacity));
+    CHECK(last.texture && *last.texture == RenderTexture{7});
+    retained = {};
+    CHECK(descriptor.expired());
+}
+
 void emptyGameplayResultBookkeeping(int readyPolls)
 {
     sokoban::GameplayLoop::UpdateResult result;
@@ -797,15 +843,12 @@ void testMenuFrameAllocations()
         CHECK(!ui.frameArena().exhausted());
     };
     checkNoFrameAllocations("title_menu", [&] { drawTitle(); });
+    title.setCampaigns({ { .id = "test", .name = "A campaign name longer than a small string" } }, "test");
+    checkNoFrameAllocations("title_menu_with_campaign", [&] { drawTitle(); });
     drawTitle({ .down = true });
     drawTitle({ .confirm = true });
     CHECK(title.page() == TitleScreen::Page::SaveSlots);
-    checkNoFrameAllocations("save_slots_menu", [&] { drawTitle(); }, [&] {
-        for (int slot = 1; slot <= 3; ++slot) {
-            const std::string label = "Slot " + std::to_string(slot);
-            CHECK(label.size() <= smallStringCapacity);
-        }
-    });
+    checkNoFrameAllocations("save_slots_menu", [&] { drawTitle(); });
     drawTitle({ .right = true });
     drawTitle({ .confirm = true });
     CHECK(title.page() == TitleScreen::Page::SlotDeleteConfirmation);
@@ -1114,6 +1157,7 @@ int main()
     std::cout << std::unitbuf;
     testAllocationContractDetectsPayloads();
     testLazyAndArenaFrameArrayAllocations();
+    testPaintedGroundMaskFrameStorage();
     testWarmPreparationAllocationCounts();
     testWarmGroundRimPreparationAllocations();
     testWarmGroundChunkPreparationAllocations();

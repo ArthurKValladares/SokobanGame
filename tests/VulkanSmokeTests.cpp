@@ -2310,7 +2310,7 @@ void exerciseNativeGroundBypassesLegacyProcessing(SDL_Window* window)
         }};
         for (auto& tile : frame.tiles)
             renderFrameParts::applyGroundSplat(frame, tile, manifest, maps, {});
-        require(frame.paintedGroundMasks.size() == 1, "The ground should share its authored mask");
+        require(frame.paintedGroundMasks().size() == 1, "The ground should share its authored mask");
         renderer.beginDebugUiFrame();
         renderer.drawFrame(renderer.prepareFrame(std::move(frame)), ui);
         return renderer.captureRenderedFrame();

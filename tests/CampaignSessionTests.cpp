@@ -343,7 +343,6 @@ void testIndependentCompletionAndAllTargets()
 
     CHECK(campaign.startPuzzle(profile, { 1, 0 }));
     CHECK(profile.currentLevel == 1);
-    CHECK(profile.unlockedLevel == 0);
     campaign.addElapsedTime(3.0f);
     CampaignSession::PuzzleCompleted first =
         campaign.completePuzzle(profile, 4);

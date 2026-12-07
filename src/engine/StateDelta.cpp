@@ -145,31 +145,6 @@ template <typename Entity>
     });
 }
 
-void collectMirrors(
-    const GameState& before,
-    const GameState& after,
-    std::vector<StateDelta::MirrorChange>& changes)
-{
-    const auto note = [&](GridPosition3 cell) {
-        if (std::ranges::any_of(changes, [&](const auto& change) {
-                return change.cell == cell;
-            })) {
-            return;
-        }
-        const uint8_t from = rules::mirrorQuarterTurnsAt(before, cell);
-        const uint8_t to = rules::mirrorQuarterTurnsAt(after, cell);
-        if (from != to) {
-            changes.push_back({ .cell = cell, .before = from, .after = to });
-        }
-    };
-    for (const GameState::TurnedMirror& mirror : before.turnedMirrors) {
-        note(mirror.cell);
-    }
-    for (const GameState::TurnedMirror& mirror : after.turnedMirrors) {
-        note(mirror.cell);
-    }
-}
-
 void collectElevators(
     const GameState& before,
     const GameState& after,
@@ -235,7 +210,6 @@ StateDelta StateDelta::between(
     collect<EntityKind::Movable>(
         before.movables, after.movables, delta.movables);
     collect<EntityKind::Enemy>(before.enemies, after.enemies, delta.enemies);
-    collectMirrors(before, after, delta.mirrors);
     collectElevators(before, after, delta.elevators);
     collectMinecarts(before, after, delta.minecarts);
     collectWardrobes(before, after, delta.wardrobes);
@@ -305,9 +279,6 @@ void StateDelta::applyTo(GameState& state) const
             return std::array { cell.z, cell.y, cell.x };
         });
     }
-    for (const MirrorChange& change : mirrors) {
-        rules::setMirrorQuarterTurns(state, change.cell, change.after);
-    }
     for (const ElevatorChange& change : elevators) {
         if (change.index < state.elevators.size()) {
             state.elevators[change.index] = change.after;
@@ -329,15 +300,6 @@ void StateDelta::applyTo(GameState& state) const
 
 StateDelta StateDelta::inverted() const
 {
-    std::vector<MirrorChange> invertedMirrors;
-    invertedMirrors.reserve(mirrors.size());
-    for (const MirrorChange& change : mirrors) {
-        invertedMirrors.push_back({
-            .cell = change.cell,
-            .before = change.after,
-            .after = change.before,
-        });
-    }
     std::vector<ElevatorChange> invertedElevators;
     invertedElevators.reserve(elevators.size());
     for (const ElevatorChange& change : elevators) {
@@ -381,7 +343,6 @@ StateDelta StateDelta::inverted() const
         .players = invert(players),
         .movables = invert(movables),
         .enemies = invert(enemies),
-        .mirrors = std::move(invertedMirrors),
         .elevators = std::move(invertedElevators),
         .minecarts = std::move(invertedMinecarts),
         .wardrobes = std::move(invertedWardrobes),
@@ -399,7 +360,7 @@ StateDelta StateDelta::inverted() const
 bool StateDelta::empty() const
 {
     return players.empty() && movables.empty() && enemies.empty() &&
-        mirrors.empty() && elevators.empty() && minecarts.empty() &&
+        elevators.empty() && minecarts.empty() &&
         wardrobes.empty() && !buttons && !levers && gateUnlocks.empty() &&
         powerupCollections.empty();
 }

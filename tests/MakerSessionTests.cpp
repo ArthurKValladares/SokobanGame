@@ -505,7 +505,7 @@ void testPuzzleProblemsFollowLiveEdits()
     CHECK(duringStroke.size() == 2 && duringStroke.back().kind == Kind::UnpairedPortal &&
         duringStroke.back().cell == first && !duringStroke.back().screen);
     CHECK(maker.endStroke());
-    maker.selectTile(TileType::CrystalDruid);
+    maker.selectTile(TileType::Druid);
     CHECK(maker.beginStroke(start, MakerSession::StrokeMode::Brush));
     CHECK(maker.problems().size() == 1);
     CHECK(maker.endStroke());

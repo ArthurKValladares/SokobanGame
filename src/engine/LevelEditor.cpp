@@ -168,6 +168,10 @@ void expandLegacyPlayerStarts(Level::Definition& definition)
 {
     const CharacterType character = definition.character.value_or(CharacterType::Rogue);
     const TileType concrete = startTileForCharacter(character);
+    if (concrete == TileType::Player) {
+        // The generic start still needs its screen-wide character directive.
+        return;
+    }
     for (auto& layer : definition.layers) {
         for (auto& row : layer) {
             std::ranges::replace(row, tileTypeToChar(TileType::Player), tileTypeToChar(concrete));
@@ -876,7 +880,9 @@ void LevelEditor::setCharacter(CharacterType character)
     auto before = captureBeforeDocumentChange();
     const TileType replacementType = startTileForCharacter(character);
     const char replacement = tileTypeToChar(replacementType);
-    bool changed = document_.character.has_value();
+    const std::optional<CharacterType> genericCharacter =
+        replacementType == TileType::Player ? std::optional { character } : std::nullopt;
+    bool changed = document_.character != genericCharacter;
     for (std::vector<std::string>& layer : document_.layers) {
         for (std::string& row : layer) {
             for (char& tile : row) {
@@ -889,13 +895,12 @@ void LevelEditor::setCharacter(CharacterType character)
             }
         }
     }
-    document_.character.reset();
+    document_.character = genericCharacter;
     if (!changed) {
         return;
     }
     document_.status = "All placed heroes changed to " +
-        std::string(character == CharacterType::CrystalDruid
-            ? std::string_view("druid") : characterTypeName(character)) + ".";
+        std::string(characterTypeName(character)) + ".";
     recordDocumentChange(std::move(before));
 }
 
@@ -3471,17 +3476,18 @@ CharacterType LevelEditor::character() const
     if (editingOverworld()) {
         return CharacterType::Lorekeeper;
     }
+    const auto genericCharacter = document_.character.value_or(CharacterType::Rogue);
     for (const std::vector<std::string>& layer : document_.layers) {
         for (const std::string& row : layer) {
             for (char encoded : row) {
                 const std::optional<TileType> tile = charToTileType(encoded);
-                if (tile && *tile != TileType::Player && tileTypeIsPlayerStart(*tile)) {
-                    return characterForStartTile(*tile);
+                if (tile && tileTypeIsPlayerStart(*tile)) {
+                    return characterForStartTile(*tile, genericCharacter);
                 }
             }
         }
     }
-    return document_.character.value_or(CharacterType::Rogue);
+    return genericCharacter;
 }
 
 bool LevelEditor::layerLocked() const
@@ -4580,17 +4586,9 @@ bool LevelEditor::setMinecartInitialDirection(
     return true;
 }
 
-Level::Definition LevelEditor::linkedDefinition(
-    std::optional<CharacterType> character) const
-{
-    return linkedDefinition(document_, character);
-}
-
-Level::Definition LevelEditor::linkedDefinition(
-    const Level::Definition& authored, std::optional<CharacterType> character) const
+Level::Definition LevelEditor::linkedDefinition(const Level::Definition& authored) const
 {
     Level::Definition definition = authored;
-    definition.character = character;
     if (explicitLinkEditing_) {
         return definition;
     }
@@ -5301,8 +5299,7 @@ bool LevelEditor::reloadFromDisk()
         // Compare all persisted content in its canonical serialized order.
         // The editor's own saves and reordered records must preserve history,
         // while changes to any metadata must be adopted before the next save.
-        const Level::Definition current =
-            linkedDefinition(document_.character);
+        const Level::Definition current = documentDefinition();
         if (Level::serializeDefinition(onDisk) ==
             Level::serializeDefinition(current)) {
             return false;
@@ -5359,7 +5356,7 @@ LevelEditor::SaveResult LevelEditor::saveDocument(
                 (std::filesystem::path(levelDirectoryName(puzzle->level)) /
                     screenFilename(puzzle->screen)).generic_string());
         }
-        auto definition = linkedDefinition(overworld ? document_.character : std::nullopt);
+        auto definition = documentDefinition();
         refreshScreenMood(definition.lighting, moodLibrary_);
         serialized = Level::serializeDefinition(definition);
         if (!overworld) {
@@ -6124,8 +6121,7 @@ Level LevelEditor::documentToLevel() const
 
 Level::Definition LevelEditor::documentDefinition() const
 {
-    return linkedDefinition(
-        editingOverworld() ? document_.character : std::nullopt);
+    return linkedDefinition(document_);
 }
 
 std::optional<Level::Definition> LevelEditor::definitionForDocument(
@@ -6135,11 +6131,7 @@ std::optional<Level::Definition> LevelEditor::definitionForDocument(
     if (key.empty()) return std::nullopt;
     if (draftKey(document_.loadedPath) == key) return documentDefinition();
     if (const auto draft = drafts_.find(key); draft != drafts_.end()) {
-        const Document& document = draft->second.document;
-        const bool overworld = document.loadedPath.filename() == "overworld.scr" ||
-            overworldScreenIdForPath(document.loadedPath).has_value();
-        return linkedDefinition(document,
-            overworld ? document.character : std::nullopt);
+        return linkedDefinition(draft->second.document);
     }
     try {
         if (std::filesystem::is_regular_file(path)) {

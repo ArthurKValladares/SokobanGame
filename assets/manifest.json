@@ -1,5 +1,5 @@
 {
-  "format": 1,
+  "format": 2,
   "textures": [
     {
       "name": "Knight",
@@ -2806,7 +2806,7 @@
       "role": "player-push"
     },
     {
-      "name": "DruidPull",
+      "name": "ThiefPull",
       "path": "custom/Rig_Medium_Pull.glb",
       "clip": 1,
       "role": "player-pull"

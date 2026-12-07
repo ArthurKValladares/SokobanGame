@@ -797,7 +797,7 @@ void AssetManifestDebugUi::drawMusic(AssetManifestEditor& editor)
     for (std::size_t i = 0; i < editor.musicTracks().size(); ++i) {
         AssetManifest::MusicTrack track = editor.musicTracks()[i];
         const std::string label = track.character
-            ? "Character: " + std::string(characterTypeName(*track.character))
+            ? "Character: " + std::string(characterDefinition(*track.character).displayName)
             : "Level " + std::to_string(track.level);
         ImGui::PushID(static_cast<int>(i));
         const bool open = ImGui::TreeNode("Music", "%s", label.c_str());
@@ -827,8 +827,11 @@ void AssetManifestDebugUi::drawMusic(AssetManifestEditor& editor)
             }
             if (track.character) {
                 int character = static_cast<int>(*track.character);
-                if (ImGui::Combo("Character", &character, "Lorekeeper\0Paladin\0Knight\0Thief\0Witch\0Bard\0Cleric\0Ranger\0Druid\0Engineer\0")) {
-                    track.character = static_cast<CharacterType>(character);
+                const auto characterLabel = [](void*, int index) {
+                    return characterRoster[static_cast<std::size_t>(index)].displayName.data();
+                };
+                if (ImGui::Combo("Character", &character, characterLabel, nullptr, static_cast<int>(characterRoster.size()))) {
+                    track.character = characterRoster[static_cast<std::size_t>(character)].type;
                     changed = true;
                 }
             } else if (ImGui::InputInt("Level", &track.level)) {

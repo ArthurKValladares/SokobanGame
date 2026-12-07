@@ -101,7 +101,6 @@ std::string_view tileTypeName(TileType type)
 std::string_view tileTypeDisplayName(TileType type)
 {
     switch (type) {
-    case TileType::WardrobeCrystalDruid: return "Druid";
     case TileType::MagicMirrorNorthWest: return "Magic Mirror North-West";
     case TileType::MagicMirrorNorthEast: return "Magic Mirror North-East";
     case TileType::MagicMirrorSouthWest: return "Magic Mirror South-West";
@@ -250,15 +249,6 @@ bool tileTypeIsSurfaceEntity(TileType type)
 {
     return tileTypeIsPlate(type) ||
         tileTypeHasProperty(type, TileProperty::Surface);
-}
-
-bool tileTypeIsPlayerStart(TileType type)
-{
-    return type == TileType::Player || type == TileType::Rogue ||
-        type == TileType::Knight || type == TileType::Druid ||
-        type == TileType::Witch || type == TileType::Bard || type == TileType::Cleric ||
-        type == TileType::Ranger || type == TileType::CrystalDruid ||
-        type == TileType::Engineer;
 }
 
 bool tileTypeIsConveyor(TileType type)

@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <limits>
@@ -74,19 +75,17 @@ constexpr std::array terrain {
     TileType::CliffWall, TileType::Ladder,  TileType::Water,
     TileType::StreamUp,  TileType::LilyPad, TileType::Decorative,
 };
-constexpr std::array characters {
-    TileType::Rogue, TileType::Knight, TileType::Druid,  TileType::Witch,
-    TileType::Bard,  TileType::Cleric, TileType::Ranger, TileType::Engineer,
-};
-constexpr std::array overworldCharacters { TileType::Player };
-constexpr std::array overworldTiles {
-    TileType::LecternNorth,         TileType::WardrobeRogue,
-    TileType::WardrobeKnight,       TileType::WardrobeDruid,
-    TileType::WardrobeWitch,        TileType::WardrobeBard,
-    TileType::WardrobeCleric,       TileType::WardrobeRanger,
-    TileType::WardrobeCrystalDruid,
-    TileType::WardrobeEngineer,
-};
+constexpr auto characters = [] {
+    std::array<TileType, characterRoster.size() - 1> tiles {};
+    auto next = tiles.begin();
+    for (const auto& character : characterRoster) {
+        if (character.type != CharacterType::Lorekeeper) *next++ = character.startTile;
+    }
+    return tiles;
+}();
+constexpr std::array overworldCharacters { characterDefinition(CharacterType::Lorekeeper).startTile };
+// The wardrobe family row exposes all roster wardrobes through its variant picker.
+constexpr std::array overworldTiles { TileType::LecternNorth, TileType::WardrobeRogue };
 constexpr std::array objects {
     TileType::RoundRock,
     TileType::Gem,
@@ -3087,7 +3086,18 @@ MakerViewAction MakerView::drawEditorControls(
         renderedOverworld_ = state.overworld;
         collapsedSearchSections_ = {};
     }
-    const bool searching = query.find_first_not_of(" \t") != std::string::npos;
+    const auto firstTerm = query.find_first_not_of(" \t");
+    const bool searching = firstTerm != std::string::npos;
+    const auto trimmedQuery = searching
+        ? std::string_view(query).substr(firstTerm, query.find_last_not_of(" \t") - firstTerm + 1)
+        : std::string_view {};
+    const auto isExactLabel = [&](std::string_view label) {
+        return std::ranges::equal(label, trimmedQuery,
+            [](unsigned char left, unsigned char right) { return std::tolower(left) == std::tolower(right); });
+    };
+    const auto hasExactName = [&](TileType variant) {
+        return isExactLabel(makerTileGuide::name(variant, state.overworld));
+    };
     static_assert(std::tuple_size_v<PaletteSections> == groups.size());
     auto& collapsedSections =
         searching ? collapsedSearchSections_ : collapsedPaletteSections_;
@@ -3129,24 +3139,22 @@ MakerViewAction MakerView::drawEditorControls(
             if (state.overworld && tile == TileType::End) continue;
             if (makerPaletteVariants::tileFamily(tile) != tile) continue;
             const auto variants = makerPaletteVariants::tileVariants(tile);
-            if (searching &&
-                !std::ranges::any_of(variants, [&](TileType variant) {
-                    return makerTileGuide::matches(
-                        variant, groups[index].label, query, state.overworld);
-                }))
-                continue;
-            auto displayed =
-                selectedTile(tile, state.brush) ? state.brush : tile;
-            if (searching && !selectedTile(tile, state.brush)) {
-                const auto match =
-                    std::ranges::find_if(variants, [&](TileType variant) {
-                        return makerTileGuide::matches(
-                            variant,
-                            groups[index].label,
-                            query,
-                            state.overworld);
+            const bool selected = selectedTile(tile, state.brush);
+            auto displayed = selected ? state.brush : tile;
+            if (searching && !hasExactName(displayed)) {
+                const auto exact = std::ranges::find_if(variants, hasExactName);
+                if (exact != variants.end()) {
+                    // A family such as Ground can share its name with its first variant.
+                    if (!selected || !isExactLabel(makerPaletteVariants::tileFamilyLabel(tile))) {
+                        displayed = *exact;
+                    }
+                } else {
+                    const auto match = std::ranges::find_if(variants, [&](TileType variant) {
+                        return makerTileGuide::matches(variant, groups[index].label, query, state.overworld);
                     });
-                if (match != variants.end()) displayed = *match;
+                    if (match == variants.end()) continue;
+                    if (!selected) displayed = *match;
+                }
             }
             appendTile(tileId(tile), displayed, false);
         }

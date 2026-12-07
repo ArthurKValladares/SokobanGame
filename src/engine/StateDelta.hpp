@@ -59,7 +59,7 @@ struct StateDelta {
     [[nodiscard]] StateDelta inverted() const;
 
     [[nodiscard]] bool empty() const;
-    // Entities only; legacy static-mirror turns and platforms have no ids.
+    // Entities only. Platforms have no entity IDs.
     [[nodiscard]] std::size_t changedEntityCount() const;
     // Entity ids use players, movables, enemies order, matching the delta's
     // application order. Appending preserves that order and intentionally
@@ -70,18 +70,8 @@ struct StateDelta {
 
     bool operator==(const StateDelta&) const = default;
 
-    // Legacy static-mirror turns. Live mirrors use movable entity changes.
-    struct MirrorChange {
-        GridPosition3 cell {};
-        uint8_t before = 0;
-        uint8_t after = 0;
-
-        bool operator==(const MirrorChange&) const = default;
-    };
-
-    // Elevator platforms are not entities either. Every elevator is always
-    // present in the state, in Level::elevators() order, so a change is keyed
-    // by that index.
+    // Every elevator is present in Level::elevators() order, so its index
+    // identifies a platform across states.
     struct ElevatorChange {
         std::size_t index = 0;
         GameState::Elevator before;
@@ -109,7 +99,6 @@ struct StateDelta {
     std::vector<Change<GameState::Player>> players;
     std::vector<Change<GameState::Movable>> movables;
     std::vector<Change<GameState::Enemy>> enemies;
-    std::vector<MirrorChange> mirrors;
     std::vector<ElevatorChange> elevators;
     std::vector<MinecartChange> minecarts;
     std::vector<WardrobeChange> wardrobes;

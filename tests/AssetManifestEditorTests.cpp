@@ -13,6 +13,8 @@
 #include "engine/render/RuntimeTextureCatalog.hpp"
 #include "engine/render/TextureSourceLoader.hpp"
 
+#include <nlohmann/json.hpp>
+
 #include <bit>
 #include <cstdint>
 #include <filesystem>
@@ -413,8 +415,32 @@ void testRoundTripAndMutations(const std::filesystem::path& sourceManifest)
     sokoban::AssetManifestEditor reloaded;
     reloaded.initialize(temporary.file());
     CHECK_MESSAGE(reloaded.textures()[0].path == "textures/edited.png", "saved JSON reloads into editor");
-    CHECK_MESSAGE(reloaded.serialize().find("\"format\": 1") != std::string::npos,
+    CHECK_MESSAGE(reloaded.serialize().find("\"format\": 2") != std::string::npos,
         "serialized document keeps format version");
+}
+
+void testLegacyCharacterMusicMigration(const std::filesystem::path& sourceManifest)
+{
+    using sokoban::CharacterType;
+    TemporaryManifest temporary(sourceManifest);
+    auto legacy = nlohmann::json::parse(readFile(temporary.file()));
+    legacy["format"] = 1;
+    legacy["music"] = {
+        { { "character", "druid" }, { "file", "pull.ogg" } },
+        { { "character", "crystal-druid" }, { "file", "transform.ogg" } },
+    };
+    writeFile(temporary.file(), legacy.dump());
+
+    sokoban::AssetManifestEditor editor;
+    editor.initialize(temporary.file());
+    const auto serialized = editor.serialize();
+    const auto updated = nlohmann::json::parse(serialized);
+    CHECK(updated.at("format") == 2);
+    CHECK(updated.at("music").at(0).at("character") == "thief");
+    CHECK(updated.at("music").at(1).at("character") == "druid");
+    const auto manifest = sokoban::AssetManifest::parse(serialized);
+    CHECK(manifest.musicTracks().at(0).character == CharacterType::Thief);
+    CHECK(manifest.musicTracks().at(1).character == CharacterType::Druid);
 }
 
 void testAtmosphericRoundTrip(const std::filesystem::path& sourceManifest)
@@ -1082,6 +1108,7 @@ int main()
     testRoundTripAndMutations(sourceManifest);
     testAtmosphericRoundTrip(sourceManifest);
     testCharacterMusicRoundTrip(sourceManifest);
+    testLegacyCharacterMusicMigration(sourceManifest);
     testCollectionOperations(sourceManifest);
     testInvalidSavePreservesFile(sourceManifest);
     testSavePublishesAStartupValidRuntimeManifest(sourceManifest);

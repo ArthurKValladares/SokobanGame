@@ -1228,18 +1228,24 @@ void testCharacterSelectionPersistsAndIsUndoable()
     CHECK(editor.tryUndoEdit());
     CHECK(editor.character() == CharacterType::Rogue);
 
-    editor.setCharacter(CharacterType::Druid);
-    CHECK(editor.character() == CharacterType::Druid);
+    editor.setCharacter(CharacterType::Thief);
+    CHECK(editor.character() == CharacterType::Thief);
     const std::filesystem::path sourcePath =
         project.source / "level0" / "screen0.scr";
     CHECK(editor.saveDocument(sourcePath));
     CHECK(readFile(sourcePath).find("@character") == std::string::npos);
-    CHECK(readFile(sourcePath).find(tileTypeToChar(TileType::Druid)) !=
+    CHECK(readFile(sourcePath).find(tileTypeToChar(TileType::Thief)) !=
         std::string::npos);
 
     LevelEditor loaded = makeEditor(project);
     CHECK(loaded.loadDocument(sourcePath));
-    CHECK(loaded.character() == CharacterType::Druid);
+    CHECK(loaded.character() == CharacterType::Thief);
+    CHECK(loaded.documentToLevel().character() == CharacterType::Thief);
+
+    loaded.setCharacter(CharacterType::Druid);
+    CHECK(loaded.saveDocument(sourcePath));
+    CHECK(readFile(sourcePath).find("@druid ") != std::string::npos);
+    CHECK(loaded.loadDocument(sourcePath));
     CHECK(loaded.documentToLevel().character() == CharacterType::Druid);
 
     loaded.setCharacter(CharacterType::Witch);
@@ -1270,6 +1276,11 @@ void testCharacterSelectionPersistsAndIsUndoable()
     engineer.setCharacter(CharacterType::Knight);
     CHECK(engineer.tryUndoEdit());
     CHECK(engineer.character() == CharacterType::Engineer);
+    engineer.setCharacter(CharacterType::Lorekeeper);
+    CHECK(engineer.saveDocument(sourcePath));
+    CHECK(readFile(sourcePath).find("@character lorekeeper") != std::string::npos);
+    CHECK(engineer.loadDocument(sourcePath));
+    CHECK(engineer.documentToLevel().character() == CharacterType::Lorekeeper);
 }
 
 void testAtomicSaveFailuresPreserveCommittedFilesAndExposeMirrorStaleness()

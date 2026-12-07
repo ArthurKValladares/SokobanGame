@@ -610,10 +610,7 @@ private:
     // The document as a level definition, with each device's plate list
     // filled in from its color group and the colors of plates that drive
     // nothing kept as editor-only link colors.
-    [[nodiscard]] Level::Definition linkedDefinition(
-        std::optional<CharacterType> character) const;
-    [[nodiscard]] Level::Definition linkedDefinition(
-        const Level::Definition& authored, std::optional<CharacterType> character) const;
+    [[nodiscard]] Level::Definition linkedDefinition(const Level::Definition& authored) const;
     [[nodiscard]] bool documentDirty(const Document& document) const;
     SavedDocument& noteSavedDocument(const std::filesystem::path& path, const MoodLibrary* library = nullptr);
     void cacheActiveDraft();

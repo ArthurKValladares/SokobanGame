@@ -32,7 +32,7 @@ struct StoreChange {
     };
     Kind kind = Kind::Saved;
     std::filesystem::path file;
-    std::size_t steps = 0;
+    std::size_t inputCount = 0;
     std::string message;
 };
 

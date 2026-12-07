@@ -243,7 +243,7 @@ bool AssetManifestEditor::save()
 std::string AssetManifestEditor::serialize() const
 {
     Json root = Json::object();
-    root["format"] = 1;
+    root["format"] = 2;
 
     root["textures"] = Json::array();
     for (const AssetManifest::Texture& texture : textures_) {

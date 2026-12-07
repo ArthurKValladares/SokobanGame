@@ -2079,7 +2079,7 @@ void testRockScratchTimingMatchesLongFrameCatchUp()
 void testPulledRockLeavesScratchesInMovementOrder()
 {
     TEST("pulledRockLeavesScratchesInMovementOrder");
-    // Druid is the hero with the existing compulsory trailing-unit pull.
+    // Thief is the hero with the existing compulsory trailing-unit pull.
     const Level level = makeLevel({ { "....." }, { "RU   " } });
     GameplaySession session;
     session.reset(level);
@@ -2094,7 +2094,7 @@ void testPulledRockLeavesScratchesInMovementOrder()
         presentation.appendRockScratchRenderData(frame);
         return frame;
     };
-    CHECK(session.state().players[0].character == CharacterType::Druid);
+    CHECK(session.state().players[0].character == CharacterType::Thief);
     update({ .right = { .pressed = true } }, 0.05f);
     CHECK(session.activeAction().playerPulling);
     CHECK(!session.activeAction().playerPushing);

@@ -1,0 +1,192 @@
+#pragma once
+
+#include <cstdint>
+
+namespace sokoban {
+
+enum class TileType : uint8_t {
+    Air,
+    Ground,
+    Wall,
+    End,
+    PressurePlate,
+    Gate,
+    // Surface plates that turn whatever stands on them a quarter turn each
+    // time their linked pressure plates become fully pressed.
+    RotatorClockwise,
+    RotatorCounterClockwise,
+    // Generic player start in legacy puzzles and the Lorekeeper start in the overworld.
+    Player,
+    Rogue,
+    Knight,
+    Thief,
+    Witch,
+    Bard,
+    Rock,
+    Ice,
+    Water,
+    Ladder,
+    ConveyorUp,
+    ConveyorDown,
+    ConveyorRight,
+    ConveyorLeft,
+    // The mirrors that reflect organic units on Activate, as well as beams.
+    // These were the only mirrors before PlainMirror* existed, which is why
+    // they keep the raw ids, the grid symbols 1-4 and the stored names
+    // "Mirror ..." that screens, saves and recorded solutions already use.
+    MagicMirrorNorthWest,
+    MagicMirrorNorthEast,
+    MagicMirrorSouthWest,
+    MagicMirrorSouthEast,
+    Decorative,
+    Enemy,
+    TurretNorth,
+    TurretEast,
+    TurretSouth,
+    TurretWest,
+    // A moving platform. It is a solid block on the layer it rests on, so
+    // units stand on top of it; each time its linked pressure plates become
+    // fully pressed it carries itself and whatever stands on it to the next
+    // stop in its authored list of layers (see Level::Elevator).
+    Elevator,
+    // Minecart track pieces. Each orientation is a tile type so screen files
+    // stay a compact character grid while all variants share three models.
+    RailStraightNorthSouth,
+    RailStraightEastWest,
+    RailCornerNorthEast,
+    RailCornerSouthEast,
+    RailCornerSouthWest,
+    RailCornerNorthWest,
+    RailStopNorthSouth,
+    RailStopEastWest,
+    // A moving platform authored on top of a Rail Stop (the stop is retained
+    // in an @plate record). Units may occupy and ride in the cart's cell.
+    Minecart,
+    PortalNorth,
+    PortalEast,
+    PortalSouth,
+    PortalWest,
+    LockPlate,
+    Button,
+    ButtonNorth = Button,
+    // A rail-mounted barrier that admits carts and their character riders.
+    MinecartGate,
+    // Fixed reading stand; walking into it opens its authored text.
+    Lectern,
+    LecternSouth = Lectern,
+    // Ground keeps its square collision volume and splat-painted top. These
+    // brushes select different compatible faceted cliff-side profiles.
+    GroundRock02,
+    GroundRock03,
+    GroundRock04,
+    GroundRock05,
+    GroundRock06,
+    GroundRock07,
+    GroundRock08,
+    GroundRock09,
+    GroundRock10,
+    LecternNorth,
+    LecternEast,
+    LecternWest,
+    WardrobeLorekeeper,
+    WardrobeRogue,
+    WardrobeKnight,
+    WardrobeThief,
+    WardrobeWitch,
+    WardrobeBard,
+    // Stone wall brushes share a solid cell but retain their authored model.
+    // The original Wall and '#' remain the first variant for existing levels.
+    WallStone02,
+    WallStone03,
+    WallStone04,
+    WallStone05,
+    WallStone06,
+    WallStone07,
+    WallStone08,
+    // The two cliff styles select modular bodies from neighbouring cliff
+    // occupancy and retain the same paintable splat top as ground.
+    CliffWall,
+    CliffWall02,
+    // Edge-mounted buttons face the center of their owning cell. The original
+    // Button and 'b' remain the north placement for existing screen files.
+    ButtonEast,
+    ButtonSouth,
+    ButtonWest,
+    // Edge-mounted levers retain their on/off signal until activated again.
+    LeverNorth,
+    LeverEast,
+    LeverSouth,
+    LeverWest,
+    // Autonomous pushable platforms. Orientation is both the patrol axis and
+    // the initial heading; blocked robots reverse along that same axis.
+    RobotNorth,
+    RobotEast,
+    RobotSouth,
+    RobotWest,
+    // Pushable floating support; units ride on the layer above the leaf.
+    LilyPad,
+    // Directional water volumes, on the same layer as ordinary Water.
+    StreamUp,
+    StreamRight,
+    StreamDown,
+    StreamLeft,
+    // A rounded stone skips across water and can ride a floating lily pad.
+    RoundRock,
+    // Internal row tokens; screen files encode these through @crystal records.
+    Crystal,
+    SkippingCrystal,
+    // Encoded as named @cleric metadata on disk; printable symbols are full.
+    Cleric,
+    WardrobeCleric,
+    Ranger,
+    WardrobeRanger,
+    Druid,
+    WardrobeDruid,
+    // Named @gate metadata keeps the on-disk grid printable.
+    EnemyGate,
+    // Pushable casters of a beam of light. The tile type carries both the
+    // beam's color and its authored direction, so neither needs a field in
+    // GameState. Screen files encode these through @beam records.
+    BeamEmitterGreenNorth,
+    BeamEmitterGreenEast,
+    BeamEmitterGreenSouth,
+    BeamEmitterGreenWest,
+    // Ordinary mirrors: they turn beams exactly as magic mirrors do and are
+    // pushed and rotated like them, but Activate reflects nothing in them.
+    // In the same corner order as the magic mirrors. Screen files encode
+    // these through @mirror records.
+    PlainMirrorNorthWest,
+    PlainMirrorNorthEast,
+    PlainMirrorSouthWest,
+    PlainMirrorSouthEast,
+    BeamEmitterOrangeNorth,
+    BeamEmitterOrangeEast,
+    BeamEmitterOrangeSouth,
+    BeamEmitterOrangeWest,
+    BeamEmitterPinkNorth,
+    BeamEmitterPinkEast,
+    BeamEmitterPinkSouth,
+    BeamEmitterPinkWest,
+    BeamEmitterBlueNorth,
+    BeamEmitterBlueEast,
+    BeamEmitterBlueSouth,
+    BeamEmitterBlueWest,
+    BeamEmitterYellowNorth,
+    BeamEmitterYellowEast,
+    BeamEmitterYellowSouth,
+    BeamEmitterYellowWest,
+    BeamEmitterRedNorth,
+    BeamEmitterRedEast,
+    BeamEmitterRedSouth,
+    BeamEmitterRedWest,
+    // Beam-power puzzle pieces. Gems are non-organic pushable units;
+    // receivers are floor plates whose occupancy is checked globally.
+    Gem,
+    GemReceiver,
+    Engineer,
+    WardrobeEngineer,
+    PowerupForcePush,
+    Count,
+};
+
+} // namespace sokoban

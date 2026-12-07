@@ -44,7 +44,7 @@ void writeScreen(const std::filesystem::path& path, const Level::Definition& def
 struct Fixtures {
     std::filesystem::path levels;
     std::filesystem::path solutions;
-    solution::Solution timed;
+    solution::Solution campaign;
 
     explicit Fixtures(const std::filesystem::path& root)
         : levels(root / "levels"), solutions(root / "solutions")
@@ -53,20 +53,20 @@ struct Fixtures {
         const auto level = Level::loadFromDefinition(definition, "route fixture");
         writeScreen(screenFilePath(levelDirectoryPath(levels, 0), 0), definition);
         writeScreen(screenFilePath(levelDirectoryPath(levels, 0), 1), definition);
-        const std::vector<solution::Input> steps { solution::Input::Right, solution::Input::Right };
-        const auto legacy = solution::record(level, definition, steps, "fixture legacy");
-        if (!legacy.solved) throw std::runtime_error(legacy.error);
-        writeText(solutions / solution::fileNameFor({ 0, 0 }), solution::serialize(legacy.solution));
         std::vector<solution::TimedFrame> frames(100);
         for (auto& frame : frames) {
             frame.input.right.down = true;
             frame.elapsedSeconds = 0.02f;
         }
         frames.front().input.right.pressed = true;
-        const auto recording = solution::recordTimed(level, definition, frames, "fixture timed", nullptr, false);
+        const auto draft = solution::recordTimed(level, definition, frames, "draft fixture", nullptr, true);
+        if (!draft.solved) throw std::runtime_error(draft.error);
+        writeText(solutions / solution::fileNameFor({ 0, 0 }), solution::serialize(draft.solution));
+        frames.front().elapsedSeconds = 0.01f;
+        const auto recording = solution::recordTimed(level, definition, frames, "campaign fixture", nullptr, false);
         if (!recording.solved) throw std::runtime_error(recording.error);
-        timed = recording.solution;
-        writeText(solutions / solution::fileNameFor({ 0, 1 }), solution::serialize(timed));
+        campaign = recording.solution;
+        writeText(solutions / solution::fileNameFor({ 0, 1 }), solution::serialize(campaign));
     }
 };
 
@@ -85,9 +85,6 @@ void verifyRenderedFrames(const SolutionRoutePlan& plan, const std::filesystem::
         presentation.setAnimationCatalog(animations);
         presentation.resetEntities(session.state());
         for (const auto& frame : segment.frames) {
-            auto rates = session.stepRates();
-            rates.robot = frame.robotStepRate;
-            session.setStepRates(rates);
             presentation.advanceClocks(frame.elapsedSeconds,
                 session.moving() && session.activeAction().reversed);
             (void)GameplayLoop::update(level, session, presentation, frame.input,
@@ -146,23 +143,23 @@ void testDefinitionAndManagedLibrary()
 
 void testCompilationAndSourceIdentity()
 {
-    TEST("legacy and timed solutions compile to actual gameplay frames in selected order");
+    TEST("campaign and draft solutions compile to their recorded gameplay frames in selected order");
     ScopedTestDirectory temp("sokoban-solution-route-compiler");
     Fixtures fixture(temp.path());
     const SolutionRoute route { .name = "Mixed", .screens = { { 0, 1 }, { 0, 0 } } };
     const auto sources = scanSolutionRouteSources(fixture.levels, fixture.solutions);
     CHECK(sources.size() == 2 && sources[0].available() && sources[1].available());
-    CHECK(!sources[0].timed && sources[1].timed);
+    CHECK(sources[1].inputs == fixture.campaign.run.inputCount);
     const auto plan = compileSolutionRoute(route, fixture.levels, fixture.solutions);
     CHECK(plan.segments.size() == 2 && plan.frameCount > 0);
     CHECK(plan.segments[0].location == LevelLocation({ 0, 1 }));
     CHECK(!plan.segments[0].playingDraft && plan.segments[1].playingDraft);
-    CHECK(plan.segments[0].frames.size() == fixture.timed.timed->frames.size());
+    CHECK(plan.segments[0].frames.size() == fixture.campaign.run.frames.size());
     for (std::size_t i = 0; i < plan.segments[0].frames.size(); ++i) {
-        CHECK(plan.segments[0].frames[i].elapsedSeconds == fixture.timed.timed->frames[i].elapsedSeconds);
-        CHECK(plan.segments[0].frames[i].input == fixture.timed.timed->frames[i].input);
+        CHECK(plan.segments[0].frames[i].elapsedSeconds == fixture.campaign.run.frames[i].elapsedSeconds);
+        CHECK(plan.segments[0].frames[i].input == fixture.campaign.run.frames[i].input);
     }
-    for (const auto& frame : plan.segments[1].frames) CHECK(frame.elapsedSeconds == 1.0f / 60.0f);
+    for (const auto& frame : plan.segments[1].frames) CHECK(frame.elapsedSeconds == 0.02f);
     verifyRenderedFrames(plan, fixture.levels);
     CHECK(compileSolutionRoute(route, fixture.levels, fixture.solutions).fingerprint == plan.fingerprint);
     auto renamed = route;
@@ -189,7 +186,7 @@ void testCompilationAndSourceIdentity()
 
 void testEveryCurrentSolutionCompilesAndReplays()
 {
-    TEST("all shipped solution formats compile and replay with actual animation timings");
+    TEST("all shipped solutions compile and replay with actual animation timings");
     const std::filesystem::path root = SOKOBAN_TEST_SOURCE_DIR;
     const auto animations = solution::loadReplayAnimationCatalog(root / "assets");
     CHECK(animations.has_value());

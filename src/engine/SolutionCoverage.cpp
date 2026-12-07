@@ -6,7 +6,6 @@
 
 #include <nlohmann/json.hpp>
 
-#include <algorithm>
 #include <charconv>
 #include <exception>
 #include <fstream>
@@ -116,7 +115,7 @@ CoverageReport auditCoverage(
         }
     }
     std::optional<AnimationCatalog> animations;
-    if (std::ranges::any_of(recordings, [](const auto& entry) { return entry.second.timed.has_value(); })) {
+    if (!recordings.empty()) {
         try {
             animations = loadReplayAnimationCatalog(levelsRoot.parent_path() / "assets");
         } catch (const std::exception& error) {

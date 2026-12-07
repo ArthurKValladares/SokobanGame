@@ -837,9 +837,9 @@ void testBlueBeamsAddToEachHerosExistingPushPower()
 {
     TEST("blueBeamsAddToEachHerosExistingPushPower");
     for (const CharacterType character : { CharacterType::Lorekeeper,
-             CharacterType::Rogue, CharacterType::Knight, CharacterType::Druid,
+             CharacterType::Rogue, CharacterType::Knight, CharacterType::Thief,
              CharacterType::Witch, CharacterType::Bard, CharacterType::Cleric,
-             CharacterType::Ranger, CharacterType::CrystalDruid }) {
+             CharacterType::Ranger, CharacterType::Druid }) {
         for (int count = 0; count <= 3; ++count) {
             const Level level = makeLevel(bluePushLayers(count), character);
             GameState before = rules::initialState(level);
@@ -1014,7 +1014,7 @@ void testRedUnlocksOneGateWithoutMovingAndRequiresAnotherAttemptToEnter()
 {
     TEST("redUnlocksOneGateWithoutMovingAndRequiresAnotherAttemptToEnter");
     for (const auto character : { CharacterType::Rogue, CharacterType::Knight,
-             CharacterType::Druid, CharacterType::CrystalDruid, CharacterType::Witch,
+             CharacterType::Thief, CharacterType::Druid, CharacterType::Witch,
              CharacterType::Cleric, CharacterType::Bard, CharacterType::Ranger }) {
         const Level level = redGateRoom({ 1, 0, 0 }, true, false, false, character);
         const auto before = rules::initialState(level);
@@ -1195,7 +1195,7 @@ void testYellowBreaksForHeroesWithoutPushPowerAndOnlyTheNearestStone()
 {
     TEST("yellowBreaksForHeroesWithoutPushPowerAndOnlyTheNearestStone");
     for (const CharacterType character : { CharacterType::Cleric,
-             CharacterType::Druid, CharacterType::CrystalDruid }) {
+             CharacterType::Thief, CharacterType::Druid }) {
         const Level level = makeLevel(yellowBreakLayers(), character);
         GameState before = rules::initialState(level);
         before.players[0].character = character;
@@ -1338,9 +1338,9 @@ void testYellowBreakDoesNotPullBehindTheStationaryThief()
     TEST("yellowBreakDoesNotPullBehindTheStationaryThief");
     Layers layers = yellowBreakLayers();
     place(layers, cell(0, 2), TileType::Rock);
-    const Level level = makeLevel(layers, CharacterType::Druid);
+    const Level level = makeLevel(layers, CharacterType::Thief);
     GameState before = rules::initialState(level);
-    before.players[0].character = CharacterType::Druid;
+    before.players[0].character = CharacterType::Thief;
     const GameState after = rules::step(level, before, MoveDirection::Right);
     CHECK(after.players[0].cell == before.players[0].cell);
     CHECK(after.movables[movableAt(before, cell(2, 2))].dead);
@@ -1472,9 +1472,9 @@ void testStepDistanceIsResampledForEveryMovementAttempt()
 {
     TEST("stepDistanceIsResampledForEveryMovementAttempt");
     for (const CharacterType character : { CharacterType::Lorekeeper,
-             CharacterType::Rogue, CharacterType::Knight, CharacterType::Druid,
+             CharacterType::Rogue, CharacterType::Knight, CharacterType::Thief,
              CharacterType::Witch, CharacterType::Bard, CharacterType::Cleric,
-             CharacterType::Ranger, CharacterType::CrystalDruid }) {
+             CharacterType::Ranger, CharacterType::Druid }) {
         CHECK(baseCharacterAbilities(character).stepDistance == 1);
     }
 
@@ -1593,9 +1593,9 @@ void testOrangeStepsUseOrdinaryDestinationPushRules()
     // Pulling keeps its local source and one-tile displacement.
     Layers pulling { { ".......", ".......", "......." }, { "       ", "       ", " RC    " } };
     place(pulling, cell(2, 0), emitter(MoveDirection::Down, BeamColor::Orange));
-    const Level thief = makeLevel(pulling, CharacterType::Druid);
+    const Level thief = makeLevel(pulling, CharacterType::Thief);
     GameState pullBefore = rules::initialState(thief);
-    pullBefore.players[0].character = CharacterType::Druid;
+    pullBefore.players[0].character = CharacterType::Thief;
     const GameState pulled = rules::step(thief, pullBefore, MoveDirection::Right);
     CHECK(pulled.players[0].cell == cell(4, 2));
     CHECK(pulled.movables[movableAt(pullBefore, cell(1, 2))].cell == cell(2, 2));
@@ -1904,7 +1904,7 @@ void testPinkTeleportCannotDisplaceOrTransformAnEndpointOccupant()
 {
     TEST("pinkTeleportCannotDisplaceOrTransformAnEndpointOccupant");
     for (const CharacterType character : { CharacterType::Knight,
-             CharacterType::Witch, CharacterType::CrystalDruid }) {
+             CharacterType::Witch, CharacterType::Druid }) {
         for (int kind = 0; kind < 3; ++kind) {
             Layers layers { { "..........", "..........", ".........." },
                 { "          ", "          ", "  C    R  " } };
@@ -1954,9 +1954,9 @@ void testPinkTeleportLeavesTheThiefsAdjacentRockBehind()
     Layers layers { { "........", "........", "........" },
         { "        ", "        ", "  CR    " } };
     place(layers, cell(0, 2), emitter(MoveDirection::Right, BeamColor::Pink));
-    const Level level = makeLevel(layers, CharacterType::Druid);
+    const Level level = makeLevel(layers, CharacterType::Thief);
     GameState before = rules::initialState(level);
-    before.players[0].character = CharacterType::Druid;
+    before.players[0].character = CharacterType::Thief;
     // The rock is behind the thief when heading back toward the emitter;
     // an ordinary leftward step would pull it into the vacated origin.
     const GameState after = rules::step(level, before, MoveDirection::Left);

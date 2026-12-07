@@ -31,7 +31,6 @@ struct SolutionRouteSource {
     LevelLocation location;
     std::filesystem::path solutionFile;
     std::string label;
-    bool timed = false;
     std::size_t inputs = 0;
     std::string error;
 
@@ -63,12 +62,8 @@ void removeSolutionRoute(const std::filesystem::path& directory, std::string_vie
 
 struct SolutionRouteFrame {
     GameplayLoop::InputFrame input;
-    // Final simulation delta, not a wall-clock value to scale again. Legacy
-    // playback uses 1/60 s; timed solutions keep every authored delta exactly.
+    // Simulation time passed to GameplayLoop when the solution was recorded.
     float elapsedSeconds = 0.0f;
-    // Format-2 solutions admit one robot batch per input, then allow its finite
-    // consequences to settle. The runtime applies this policy before update().
-    int robotStepRate = 1;
     std::string stateFingerprint;
 };
 

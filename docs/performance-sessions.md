@@ -285,15 +285,9 @@ rules are the same as recorded-input replay above. In particular,
 `--save-directory` selects the parent of a new scratch child, not a profile to
 load or overwrite.
 
-Playback uses the production `GameplayLoop`. Its `solution_frames_v1` policy
-preserves the solution format's semantics:
-
-- Legacy format-2 inputs compile into 1/60-second simulation steps, admitting the
-  next input at settlement boundaries with the production robot-admission policy.
-  A robot's remaining dwell can require a shorter final waiting step.
-- Timed format-3 solutions preserve each authored simulation delta and their
-  `playingDraft` policy. They are not resampled to 60 Hz. Concurrent input timing
-  can be part of what makes a recorded solution valid.
+Playback uses the production `GameplayLoop`. The `solution_frames_v1`
+policy uses the simulation delta and controls from each format-6 frame and
+the recording's draft or campaign mode. This preserves concurrent input timing.
 
 Preflight compiles the exact rendered frame count and expected mechanical state
 for every frame. Runtime verifies those states while drawing the real game, and
@@ -316,6 +310,11 @@ playback policy. `route_solutions_fingerprint` identifies the selected solution
 bytes, and `route_solution_count` states how many must complete. The single final
 `route_result` includes expected/completed solution counts, frame counts and
 expected/actual aggregate final-state fingerprints in selection order.
+
+The format-6 solution conversion changed the selected-solution bytes and
+state fingerprints. Capture a fresh baseline when comparing these recordings.
+Recorded-input routes embed a player profile and must be recorded again
+when its format changes.
 
 The comparison requires matching solution provenance, complete rendered frames
 1 through N and proof that every selected solution finished. Solution replays

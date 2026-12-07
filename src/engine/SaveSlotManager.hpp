@@ -28,7 +28,6 @@ public:
     struct SlotSummary {
         SaveSlotState state = SaveSlotState::Empty;
         bool completed = false;
-        int currentLevel = 0; // Legacy summary compatibility.
         int completedLevels = 0; // Selector targets in overworld mode.
     };
 
@@ -59,9 +58,7 @@ public:
         std::filesystem::path progressDirectory,
         std::chrono::milliseconds writeDelay = std::chrono::seconds(2));
 
-    // Loads the marker's slot merged with the shared settings file. When the
-    // settings file does not exist yet, a pre-split combined save's settings
-    // are adopted and written; a genuinely fresh install writes nothing.
+    // Loads the active slot and applies shared settings, or defaults if absent.
     [[nodiscard]] PlayerProfile loadActiveProfile();
     // Requires readable incoming progress and retains live application settings.
     [[nodiscard]] PlayerProfile loadForCampaignSwitch(const PlayerProfile& currentProfile) const;
@@ -75,9 +72,6 @@ public:
     // are cached - only this process writes them, so the cache is refreshed
     // solely by switchTo/deleteSlot (which is why saving the active slot
     // needs no invalidation).
-    [[nodiscard]] std::vector<SlotSummary> slotSummaries(
-        const PlayerProfile& activeProfile,
-        int levelCount) const;
     // Overworld progression summary. `targets` must contain each distinct
     // selector target once; duplicate selectors intentionally share one
     // completion record.
@@ -113,11 +107,7 @@ private:
     [[nodiscard]] PlayerProfile loadSlotForSwitch(int slot, const PlayerProfile& currentProfile) const;
     [[nodiscard]] static SlotSummary summarize(
         const PlayerProfile& profile,
-        int levelCount);
-    [[nodiscard]] static SlotSummary summarize(
-        const PlayerProfile& profile,
         std::span<const LevelLocation> targets);
-    [[nodiscard]] SlotSummary inspectSlotSummary(int slot, int levelCount) const;
     [[nodiscard]] SlotSummary inspectSlotSummary(
         int slot,
         std::span<const LevelLocation> targets) const;
@@ -130,9 +120,7 @@ private:
     // are decoded on demand. Cleared on switchTo/deleteSlot.
     mutable std::vector<std::optional<SlotSummary>> summaryCache_ =
         std::vector<std::optional<SlotSummary>>(slotCount);
-    mutable int summaryCacheLevelCount_ = -1;
     mutable std::vector<LevelLocation> summaryCacheTargets_;
-    mutable bool summaryCacheUsesTargets_ = false;
     std::chrono::milliseconds writeDelay_;
     int activeSlot_ = 0; // 0-based
     // One worker serves both channels: settings (0, shared across slots) and

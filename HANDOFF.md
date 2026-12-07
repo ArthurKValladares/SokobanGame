@@ -862,9 +862,8 @@ and the required real-device checks are recorded.
   failing solution rejects the whole plan. Discovery never reconciles or
   rewrites `solutions/`.
 - `SolutionRoute` preflight compiles production GameplayLoop inputs, deltas,
-  robot-admission policy and complete mechanical/in-flight state fingerprints.
-  Legacy format 2 advances at 1/60 s around settled inputs; format 3 preserves
-  authored deltas and draft/campaign win semantics. The versioned policy is
+  and mechanical state fingerprints for each frame. Format 6 preserves the
+  recorded timing and draft or campaign win semantics. The timing policy is
   `solution_frames_v1`. Every puzzle begins at its authored state; setup and
   direct jumps between puzzles are outside measured frame work.
 - Each solution route run reserves fresh scratch saves, suppresses ordinary
@@ -926,13 +925,15 @@ and the required real-device checks are recorded.
   may request snapshots through the documented synchronized boundary. Flush and
   channel replacement return revisions and a typed durable/retryable outcome;
   an empty queue is not evidence that bytes reached storage.
-- Player profiles are not migrated (see `currentPlayerProfileFormat`). Bump
-  the format whenever the document shape or meaning changes; `SaveStore`
-  renames older-format artifacts to `.obsolete-format-<N>-<stamp>` before
-  loading, inspection reports such slots as empty, and the player starts
-  fresh. A decoded valid profile remains usable if promotion cannot be
-  persisted. Unsupported future formats remain preserved and do not fall
-  through to an older writer.
+- The player profile reader accepts format 41. Bump `currentPlayerProfileFormat`
+  when the document shape or meaning changes. `SaveStore` renames older files
+  to `.obsolete-format-<N>-<stamp>`.
+  A decoded valid profile remains usable if promotion cannot be persisted.
+  Future formats stay on disk for a compatible build.
+- `characterRoster` in `engine/Character.hpp` defines each hero's canonical
+  name, display name, start tile and wardrobe. Keep enum values and grid
+  symbols stable because stored content uses them. The level reader accepts
+  `@character druid` for Druid and `@character thief` for Thief.
 - A beam emitter has no printable symbol. In memory its four tiles are the
   control characters `\x0f` to `\x12`; in a screen file it is the turret
   facing the same way plus a `@beam` record, read by
@@ -1214,13 +1215,10 @@ local edits to the bundled campaign under the save directory.
   modifiers fire, for held and pressed queries alike. Capture records a chord
   on the non-modifier key's press and a lone modifier key on its release.
 
-- Recorded solutions (`engine/Solution.hpp`, `solutions/`) use format 2.
-  Each input carries its complete settled GameState, active hero controller
-  and automatic-motion pause state. Update the solution state codec and its
-  field-mutation/round-trip tests whenever GameState changes. Old formats are
-  rejected and must be re-recorded through the current Driver.
-  `activeLevers` records the cells of levers left on; missing means empty in
-  existing format-2 recordings. New recordings emit it even when empty.
+- Recorded solutions (`engine/Solution.hpp`, `solutions/`) use format 6.
+  The recording stores the mode, each frame's controls and elapsed simulation
+  time, and the complete state on the first winning frame. Update the state
+  codec and its round-trip tests whenever GameState changes.
   The `solution_replay` gate requires matching, passing recordings for all
   current screens by default. `solutions/coverage.json` allows only explicit
   unfinished-screen exceptions pinned to a gameplay digest and a reason;
@@ -1231,15 +1229,10 @@ local edits to the bundled campaign under the save directory.
   gate/rotator/lock links, elevator/minecart records, object/portal groups,
   and covered-plate records on screens that have them).
   If gameplay starts reading another part of the definition, add it to the
-  digest. A replay applies each input with `solution::Driver` and waits for
-  it and every slide, conveyor and enemy reaction to settle before the next
-  one, so recordings do not depend on frame timing. The driver uses the same
-  `GameplaySession` planner/scheduler as the game but advances directly between
-  mechanical completion boundaries. Keep this headless path free of
-  presentation-frame work. Developer builds record a player's campaign or
-  draft clear through the same driver. `solution::auditCoverage` replays those
-  files in `solution_replay` without writing to the store. Bump `format` and
-  record fresh playthroughs when the text format changes.
+  digest. Use the canonical character names for level and state fingerprints.
+  Developer builds record a player's campaign or draft clear as timed frames.
+  `solution::auditCoverage` replays the files in `solution_replay` without
+  writing to the store.
 - `solution::reconcileStore` (`engine/SolutionStore.hpp`) is the only code
   that decides where a recording lives: one `level<L>-screen<S>.solution`
   per current screen holding the shortest run (ties keep the file in
@@ -1365,8 +1358,7 @@ local edits to the bundled campaign under the save directory.
   `startOpen` is written to `@gate` only when true, and solution digests hash
   it only for start-open gates, so older digests are unchanged.
 - Live mirrors are movable entities: position and rotation travel in
-  `GameState::movables` and `StateDelta::movables`. The cell-keyed
-  `turnedMirrors`/`StateDelta::mirrors` path supports static-mirror compatibility.
+  `GameState::movables` and `StateDelta::movables`.
   Rules resolve orientation through `rules::mirrorTileAt`; callers must use
   live state for moved mirrors.
 - There are two kinds of mirror, and they differ in one thing. A magic
@@ -1404,16 +1396,16 @@ local edits to the bundled campaign under the save directory.
   Both states belong in deltas and replay expectations.
 - Levers, buttons and pressure plates animate through ordinary action
   timelines. Control travel is recorded for chained movement, concurrent
-  actions, undo/restart and profile persistence, and a profile without
-  control tracks restores the settled poses. Lever and button cycles take
+  actions, undo/restart and profile persistence. An empty control track
+  array restores the settled poses. Lever and button cycles take
   0.22 seconds; pressure travel takes up to 0.12 seconds, including zero-time
   mirror actions. Gameplay draws the generator's fixed and moving component
   pairs with affine model transforms; editor previews and thumbnails keep the
   combined models.
 - Buttons and levers use N/E/S/W edge placements facing the owning cell's
   center. Button characters are `b`, `y`, `z`, `~`; lever characters are `%`,
-  `&`, `[`, `]`. The original Button value, `b`, legacy `Button` plate spelling
-  and solution digest remain north-compatible. Append new enum variants to
+  `&`, `[`, `]`. The `b` tile and the `Button` spelling in level files both
+  designate Button North. Solution digests use the full tile name. Append new enum variants to
   preserve existing raw tile IDs. Use `buttonOrientationQuarterTurns` and
   `leverOrientationQuarterTurns` from the north-edge asset orientation.
 - Signal-source links are authored by color, and only in the editor.

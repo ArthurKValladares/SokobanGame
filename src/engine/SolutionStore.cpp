@@ -114,9 +114,9 @@ const Stored* bestRecording(
         if (entry.solution.levelDigest != digest) {
             continue;
         }
-        const std::size_t steps = entry.solution.stepCount();
-        if ((best == nullptr || steps < best->solution.stepCount() ||
-                (steps == best->solution.stepCount() &&
+        const std::size_t inputCount = entry.solution.run.inputCount;
+        if ((best == nullptr || inputCount < best->solution.run.inputCount ||
+                (inputCount == best->solution.run.inputCount &&
                     entry.path == preferredPath)) &&
             replay(level, entry.solution, animations).passed) {
             best = &entry;
@@ -251,9 +251,7 @@ std::vector<StoreChange> reconcileStore(
     for (Stored& draft : readRecordings(draftsDir)) {
         stored.push_back(std::move(draft));
     }
-    const bool needsAnimations = (solve && !solve->frames.empty()) || std::ranges::any_of(stored, [](const Stored& entry) {
-        return entry.solution.timed.has_value();
-    });
+    const bool needsAnimations = (solve && !solve->frames.empty()) || !stored.empty();
     const auto animations = needsAnimations
         ? loadReplayAnimationCatalog(levelsRoot.parent_path() / "assets") : std::nullopt;
 
@@ -297,7 +295,7 @@ std::vector<StoreChange> reconcileStore(
         }
         verifiedDigests.insert(digest);
         if (hasCandidate && (best == nullptr ||
-                candidate->stepCount() < best->solution.stepCount())) {
+                candidate->run.inputCount < best->solution.run.inputCount)) {
             layout[target] = { .solution = *candidate, .source = {} };
             return;
         }
@@ -311,7 +309,7 @@ std::vector<StoreChange> reconcileStore(
             changes.push_back({
                 .kind = StoreChange::Kind::KeptExisting,
                 .file = target,
-                .steps = best->solution.stepCount(),
+                .inputCount = best->solution.run.inputCount,
             });
         }
     };
@@ -369,7 +367,7 @@ std::vector<StoreChange> reconcileStore(
             .kind = placed.source.empty() ? StoreChange::Kind::Saved
                                           : StoreChange::Kind::Moved,
             .file = path,
-            .steps = placed.solution.stepCount(),
+            .inputCount = placed.solution.run.inputCount,
             .message = placed.source.empty()
                 ? std::string {}
                 : "from " + placed.source.filename().string(),

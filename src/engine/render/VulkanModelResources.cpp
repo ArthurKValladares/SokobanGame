@@ -2395,18 +2395,19 @@ RenderTexture VulkanModelResources::registerOptionalTexture(const AssetManifest:
 
 void VulkanModelResources::bindPaintedGroundMasks(RenderFrameData& frame, uint32_t pendingFrames)
 {
-    if (frame.paintedGroundMasks.empty()) return;
+    const auto masks = frame.paintedGroundMasks();
+    if (masks.empty()) return;
 
     // Keep matching descriptors first, including masks shared with the preview.
     // A prepared frame retains the handle, so another frame cannot recycle
     // that slot before it has been submitted.
-    for (auto& entry : frame.paintedGroundMasks) {
+    for (auto& entry : masks) {
         const auto match = std::ranges::find_if(groundMaskSlots_, [&](const auto& slot) {
             return slot.mask.sharesImage(entry.mask);
         });
         if (match != groundMaskSlots_.end()) entry.texture = match->descriptor;
     }
-    for (auto& entry : frame.paintedGroundMasks) {
+    for (auto& entry : masks) {
         if (entry.texture) continue;
         auto free = std::ranges::find_if(groundMaskSlots_, [](const auto& slot) {
             return slot.descriptor.use_count() == 1;
@@ -2446,7 +2447,7 @@ void VulkanModelResources::bindPaintedGroundMasks(RenderFrameData& frame, uint32
     }
     for (auto& tile : frame.tiles) {
         if (!tile.paintedGroundMask) continue;
-        const auto& binding = frame.paintedGroundMasks[tile.paintedGroundMask - 1];
+        const auto& binding = masks[tile.paintedGroundMask - 1];
         if (binding.texture) tile.groundSplat->splatMap = *binding.texture;
     }
 }

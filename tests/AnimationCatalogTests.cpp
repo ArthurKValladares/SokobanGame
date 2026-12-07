@@ -12,6 +12,7 @@
 #include <fstream>
 #include <iostream>
 #include <string>
+#include <string_view>
 
 namespace {
 
@@ -56,6 +57,14 @@ void testProductionCatalogIsCompleteAndRoundTrips()
         "effective speed multiplies global and per-use controls");
 
     const std::string serialized = catalog.serialize(manifest);
+    std::string legacy = serialized;
+    for (auto pos = legacy.find("ThiefPull"); pos != std::string::npos; pos = legacy.find("ThiefPull")) {
+        legacy.replace(pos, std::string_view("ThiefPull").size(), "DruidPull");
+    }
+    CHECK(legacy != serialized);
+    const auto migrated = sokoban::AnimationCatalog::parse(legacy, manifest);
+    CHECK(migrated.animation(sokoban::AnimationUse::PlayerPull) == manifest.animationIdByName("ThiefPull"));
+    CHECK(migrated.serialize(manifest) == serialized);
     const sokoban::AnimationCatalog reparsed =
         sokoban::AnimationCatalog::parse(serialized, manifest);
     CHECK_MESSAGE(

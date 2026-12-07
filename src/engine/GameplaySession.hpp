@@ -106,6 +106,7 @@ public:
     // Delivered as the sound cues are: once, when the action reaches them,
     // and never by an action running backward.
     [[nodiscard]] std::vector<GameplayFeedbackCue> takeReadyFeedback();
+    void appendReadyFeedback(std::vector<GameplayFeedbackCue>& ready);
     void setActionFeedbackCues(
         std::size_t actionId, std::vector<GameplayFeedbackCue> cues);
 
@@ -128,6 +129,7 @@ public:
     // direction. Presentation decides which of them the hero shows; a
     // session nobody asks holds at most that handful.
     [[nodiscard]] std::vector<BlockedStep> takeBlockedSteps();
+    [[nodiscard]] bool hasBlockedSteps() const { return !blockedSteps_.empty(); }
 
     [[nodiscard]] const GameState& state() const { return scheduler_.state(); }
     [[nodiscard]] bool moving() const { return !scheduler_.idle(); }

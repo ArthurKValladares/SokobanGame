@@ -2,6 +2,7 @@
 
 #include "engine/TileTypes.hpp"
 
+#include <algorithm>
 #include <array>
 #include <span>
 #include <string_view>
@@ -12,7 +13,7 @@ namespace sokoban::editorTilePalette {
 // variant tile type chosen in the picker or with the eyedropper.
 struct Group {
     std::string_view name;
-    std::array<TileType, groundRockVariantCount> tiles;
+    std::array<TileType, std::max(groundRockVariantCount, characterRoster.size())> tiles;
     std::size_t count;
     // Direction variants remain available to saved screens and the eyedropper,
     // but share one selectable brush in the palette. Rotate changes direction.
@@ -33,6 +34,13 @@ struct Group {
         return false;
     }
 };
+
+[[nodiscard]] constexpr Group wardrobeGroup()
+{
+    Group group { "Wardrobe", {}, characterRoster.size() };
+    std::ranges::transform(characterRoster, group.tiles.begin(), &CharacterDefinition::wardrobeTile);
+    return group;
+}
 
 inline constexpr std::array<Group, 24> groups {{
     { "Ground", { TileType::Ground, TileType::GroundRock02,
@@ -101,16 +109,7 @@ inline constexpr std::array<Group, 24> groups {{
                        TileType::RailCornerNorthWest }, 4, true },
     { "Rail Stop", { TileType::RailStopNorthSouth,
                      TileType::RailStopEastWest }, 2, true },
-    { "Wardrobe", { TileType::WardrobeLorekeeper,
-                     TileType::WardrobeRogue,
-                     TileType::WardrobeKnight,
-                     TileType::WardrobeDruid,
-                     TileType::WardrobeWitch,
-                     TileType::WardrobeBard,
-                     TileType::WardrobeCleric,
-                     TileType::WardrobeRanger,
-                     TileType::WardrobeCrystalDruid,
-                     TileType::WardrobeEngineer }, 10 },
+    wardrobeGroup(),
 }};
 
 [[nodiscard]] constexpr bool isTerrain(TileType tile)

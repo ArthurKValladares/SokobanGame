@@ -168,7 +168,6 @@ void testNewGameOnSlotStopsAfterSwitchFailure()
     sokoban::SaveSlotManager manager(
         directory.path(), std::chrono::milliseconds(0));
     sokoban::PlayerProfile liveProfile = manager.loadActiveProfile();
-    liveProfile.unlockedLevel = 2;
     liveProfile.setCurrentScreen(2, 1);
     const sokoban::PlayerProfile profileBeforeFailure = liveProfile;
     bool titleOpen = true;

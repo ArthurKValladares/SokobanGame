@@ -50,14 +50,7 @@ void applyGroundSplat(
         return;
     }
     const auto& mask = preview == previews.end() ? splat->paintedMask : preview->mask;
-    if (mask) {
-        auto& masks = frame.paintedGroundMasks;
-        const auto found = std::ranges::find_if(masks, [&](const auto& item) {
-            return item.mask.sharesImage(mask);
-        });
-        tile.paintedGroundMask = static_cast<uint32_t>(found - masks.begin()) + 1;
-        if (found == masks.end()) masks.push_back({mask, {}});
-    }
+    tile.paintedGroundMask = frame.registerPaintedGroundMask(mask);
 }
 
 // ---------------------------------------------- Small shared shaping helpers

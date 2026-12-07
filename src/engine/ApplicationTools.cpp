@@ -1300,7 +1300,7 @@ void ApplicationTools::serviceSolutionStore(bool draining)
                 switch (change.kind) {
                 case Kind::Saved:
                     line += "Verified and saved the ";
-                    line += std::to_string(change.steps);
+                    line += std::to_string(change.inputCount);
                     line += "-input solution of ";
                     line += name;
                     if (change.file.parent_path().filename() == "drafts") {
@@ -1317,7 +1317,7 @@ void ApplicationTools::serviceSolutionStore(bool draining)
                     line += "Solved ";
                     line += name;
                     line += ". Kept the stored ";
-                    line += std::to_string(change.steps);
+                    line += std::to_string(change.inputCount);
                     line += "-input solution in ";
                     line += file;
                     line += '.';

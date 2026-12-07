@@ -775,37 +775,7 @@ uint8_t mirrorQuarterTurnsAt(const GameState& state, GridPosition3 cell)
         mirror && tileTypeIsMirror(mirror->type)) {
         return mirror->quarterTurns;
     }
-    const auto found = std::ranges::find(
-        state.turnedMirrors, cell, &GameState::TurnedMirror::cell);
-    return found == state.turnedMirrors.end() ? uint8_t { 0 } : found->quarterTurns;
-}
-
-void setMirrorQuarterTurns(
-    GameState& state, GridPosition3 cell, uint8_t quarterTurns)
-{
-    for (GameState::Movable& mirror : state.movables) {
-        if (!mirror.fallen && !mirror.dead && mirror.cell == cell &&
-            tileTypeIsMirror(mirror.type)) {
-            mirror.quarterTurns = addQuarterTurns(quarterTurns, 0);
-            return;
-        }
-    }
-    std::erase_if(state.turnedMirrors, [&](const GameState::TurnedMirror& mirror) {
-        return mirror.cell == cell;
-    });
-    quarterTurns = addQuarterTurns(quarterTurns, 0);
-    if (quarterTurns == 0) {
-        return;
-    }
-    const auto order = [](GridPosition3 position) {
-        return std::array { position.z, position.y, position.x };
-    };
-    const auto insertAt = std::ranges::upper_bound(
-        state.turnedMirrors,
-        order(cell),
-        {},
-        [&](const GameState::TurnedMirror& mirror) { return order(mirror.cell); });
-    state.turnedMirrors.insert(insertAt, { .cell = cell, .quarterTurns = quarterTurns });
+    return 0;
 }
 
 std::optional<TileType> mirrorTileAt(
@@ -6495,7 +6465,7 @@ private:
         found->character = previous;
     }
 
-    // Druids drag the movable unit immediately behind them into the cell they
+    // Thieves drag the movable unit immediately behind them into the cell they
     // vacate. The pull is part of the same micro-step as the player move, so
     // it is atomic for planning, undo, reservations, and presentation. Pulled
     // objects join the action's causal closure exactly as pushed objects do.

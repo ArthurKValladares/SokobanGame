@@ -1,7 +1,7 @@
 # Model and terrain PBR art pass
 
-The current manifest registers 375 models. The format-2 ownership inventory in
-`tools/pbr_art_pass.json` covers every one: 50 generated PBR variants and 325
+The current manifest registers 426 models. The format-2 ownership inventory in
+`tools/pbr_art_pass.json` covers all 42 generated PBR variants and 384
 retained models owned by other authoring workflows. The barbarian's held axe is
 one additional generated attachment. A retained entry records its exact active
 manifest path and the reason this tool must preserve it.
@@ -20,19 +20,29 @@ local recovery files and are ignored; committed revisions remain in Git history.
 
 | Model family | Registered models | Authoring owner |
 | --- | ---: | --- |
-| Generated PBR variants | 50 | Canonical sources and surface rules in `tools/pbr_art_pass.json`; `tools/make_pbr_art_pass.py` |
+| Generated PBR variants | 42 | Canonical sources and surface rules in `tools/pbr_art_pass.json`; `tools/make_pbr_art_pass.py` |
 | Native modular ground | 240 | `assets/custom/source/ground_modules.blend`; normal export through `tools/sculpt_ground_shoulders.py` |
 | Native cliff walls | 12 | `assets/custom/source/cliff_walls.blend`; Blender export and `tools/finalize_cliff_gltf.py` |
-| Tile decorations | 48 | `assets/custom/source/tile_decorations.blend`; `tools/make_tile_decorations.py` and `tools/update_tile_decorations.py` |
+| Tile decorations | 64 | `assets/custom/source/tile_decorations.blend`; `tools/make_tile_decorations.py` and `tools/update_tile_decorations.py` |
+| Modular fences | 8 | `tools/make_fence_models.py` |
 | Quarry-marble stone walls | 8 | `assets/custom/source/stone_walls.blend`; `tools/make_wall_marble_pbr.py` and `tools/finalize_wall_marble_gltf.py` |
 | Energy plates and activation components | 11 | Native PBR and emissive materials from `tools/make_energy_plate_models.py` |
 | Wardrobe | 1 | Native materials from `tools/make_wardrobe_model.mjs` |
 | Stone | 1 | Artist-painted `assets/custom/source/chunky_boulder.blend` |
-| Lorekeeper | 1 | Vendor-authored skinned character and embedded materials |
+| Round Rock | 1 | Artist-painted `assets/custom/models/round_rock.glb` |
+| Lorekeeper, Paladin, Thief, Druid, Ranger, Cleric and Engineer | 7 | Vendor-authored skinned characters with their original materials |
+| Force Push pickup | 1 | Geometry and materials from `tools/make_powerup_models.py` |
+| Screen selectors | 6 | `tools/make_screen_selector_models.py` |
+| Beam emitters and unpowered variants | 12 | `tools/make_beam_emitter_model.py` |
+| Gem and receiver variants | 3 | `tools/make_gem_models.py` |
+| Mirrors | 2 | `tools/make_mirror_models.py` |
+| Crystal and Skipping Crystal | 2 | `tools/make_crystals.py` |
+| Lily Pad | 1 | `tools/make_lily_pad_model.py` |
+| Robot | 1 | `tools/make_robot_model.py` |
 | Animation reference rigs | 3 | Vendor animation libraries; neutral preview materials |
 
-The generated group includes BricksA, Glass, Conveyor, six screen-selector flags,
-Turret, six characters, furniture and props, rotators, LockPlate, Lectern, Ladder,
+The generated group includes BricksA, Glass, Conveyor, Turret, Knight, Witch,
+Bard, Barbarian, furniture and props, rotators, LockPlate, Lectern, Ladder,
 minecart pieces and ElevatorPlatform. Their active paths are
 `custom/pbr/models/<name>.glb`. The generated axe belongs explicitly to
 `Barbarian` attachment slot 0; publication preserves its node and transform.
@@ -131,9 +141,9 @@ python tools/validate_current_ground.py
 ```
 
 `--check-only` validates complete ownership and the publication plan without
-writing maps, models, inventory or manifest. The checker audits 50 generated
+writing maps, models, inventory or manifest. The checker audits the generated
 models and one generated attachment against their sources, plus the ownership,
-exact manifest paths and readability of 325 retained models. Retained families
+exact manifest paths and readability of every retained model. Retained families
 keep their native layouts; their own validators provide detailed geometry and
 material checks. The regression suite covers ownership conflicts, dry-run safety,
 generated publication and retained-asset preservation in temporary directories.

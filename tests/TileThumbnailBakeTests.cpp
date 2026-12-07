@@ -169,7 +169,7 @@ void testDrawablePaletteTilesAreBaked()
     CHECK(tileThumbnails::shouldBake(TileType::Player));
     CHECK(tileThumbnails::shouldBake(TileType::Rogue));
     CHECK(tileThumbnails::shouldBake(TileType::Knight));
-    CHECK(tileThumbnails::shouldBake(TileType::Druid));
+    CHECK(tileThumbnails::shouldBake(TileType::Thief));
     CHECK(tileThumbnails::shouldBake(TileType::Witch));
     CHECK(tileThumbnails::shouldBake(TileType::Bard));
     CHECK(tileThumbnails::shouldBake(TileType::Cleric));

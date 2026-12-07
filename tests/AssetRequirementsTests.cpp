@@ -847,7 +847,7 @@ void testCustomCampaignGroundMasks()
     CHECK(world.groundSplatRegions[0].textures.splatMap == shared);
     CHECK(world.groundSplatRegions[1].textures.splatMap == shared);
     CHECK(hasPaintedPath(world));
-    CHECK(world.paintedGroundMasks.size() == 1 && world.paintedGroundMasks.front().mask == weights);
+    CHECK(world.paintedGroundMasks().size() == 1 && world.paintedGroundMasks().front().mask == weights);
     CHECK(std::ranges::any_of(world.tiles, [](const auto& tile) {
         return tile.cell == GridPosition3{3, 0, 0} && tile.paintedGroundMask == 1;
     }));
@@ -879,10 +879,11 @@ void testCustomCampaignGroundMasks()
     const auto showsMask = [&](GridPosition3 cell, const GroundBlendMask& mask) {
         return std::ranges::any_of(preview.tiles, [&](const auto& tile) {
             return tile.cell == cell && tile.paintedGroundMask > 0 &&
-                preview.paintedGroundMasks.at(tile.paintedGroundMask - 1).mask == mask;
+                tile.paintedGroundMask <= preview.paintedGroundMasks().size() &&
+                preview.paintedGroundMasks()[tile.paintedGroundMask - 1].mask == mask;
         });
     };
-    CHECK(preview.paintedGroundMasks.size() == 2);
+    CHECK(preview.paintedGroundMasks().size() == 2);
     CHECK(showsMask({3, 0, 0}, live));    // Stroke on an explicitly assigned neighbor tile.
     CHECK(showsMask({0, 0, 0}, weights)); // First stroke on the screen's implicit default.
 }

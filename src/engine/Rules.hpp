@@ -32,9 +32,8 @@ struct GameState {
     struct Player {
         EntityId id = invalidEntityId;
         GridPosition3 cell {};
-        // Authored heroes carry a concrete character. Null is accepted only
-        // while upgrading legacy checkpoints, whose level-wide character is
-        // applied by GameplaySession::restore.
+        // Authored heroes carry a concrete character. A player constructed
+        // without one uses the level's default character.
         std::optional<CharacterType> character;
         // Independently controlled authored heroes use their own id. Mirror
         // copies inherit this value from their source and therefore continue
@@ -125,16 +124,6 @@ struct GameState {
         bool operator==(const Enemy&) const = default;
     };
 
-    // Legacy checkpoint representation for turns of formerly static mirrors.
-    // Live mirrors are Movables; this list is retained for save compatibility.
-    struct TurnedMirror {
-        GridPosition3 cell {};
-        // Clockwise quarter turns (1-3) from the authored mirror tile.
-        uint8_t quarterTurns = 0;
-
-        bool operator==(const TurnedMirror&) const = default;
-    };
-
     // Where an elevator's platform is, one entry per Level::elevators() record
     // in the same order. Screens without elevators have an empty list.
     struct Elevator {
@@ -170,7 +159,6 @@ struct GameState {
     std::vector<Player> players;
     std::vector<Movable> movables;
     std::vector<Enemy> enemies;
-    std::vector<TurnedMirror> turnedMirrors;
     std::vector<Elevator> elevators;
     std::vector<Minecart> minecarts;
     std::vector<Wardrobe> wardrobes;
@@ -349,10 +337,6 @@ struct HeroMovementTarget {
 // Quarter turns rotators have applied to the mirror at `cell` (0 if none).
 [[nodiscard]] uint8_t mirrorQuarterTurnsAt(
     const GameState& state, GridPosition3 cell);
-// Updates a live mirror's orientation, or records a legacy static mirror turn
-// when no live mirror occupies the cell.
-void setMirrorQuarterTurns(
-    GameState& state, GridPosition3 cell, uint8_t quarterTurns);
 // The mirror tile currently at `cell`, including rotator turns. Empty when
 // the cell holds no mirror. Either kind of mirror answers: this is what a
 // beam asks.

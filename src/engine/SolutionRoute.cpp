@@ -9,7 +9,6 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
-#include <cmath>
 #include <fstream>
 #include <iomanip>
 #include <limits>
@@ -25,7 +24,6 @@ namespace {
 using Json = nlohmann::json;
 constexpr std::size_t maximumDefinitionBytes = 1024 * 1024;
 constexpr std::size_t maximumSourceBytes = 64 * 1024 * 1024;
-constexpr float legacyFrameSeconds = 1.0f / 60.0f;
 
 [[noreturn]] void fail(std::string message)
 {
@@ -114,95 +112,32 @@ void appendPart(std::string& into, std::string_view bytes)
     into += bytes;
 }
 
-bool matchesExpected(const solution::Step& expected, const GameplaySession& session)
-{
-    GameState state = expected.state;
-    const auto& actual = session.state();
-    for (std::size_t i = 0; i < state.players.size() && i < actual.players.size(); ++i) {
-        if (!state.players[i].facing) state.players[i].facing = actual.players[i].facing;
-    }
-    for (std::size_t i = 0; i < state.movables.size() && i < actual.movables.size(); ++i) {
-        auto& origin = state.movables[i].crystalOrigin;
-        if (origin && actual.movables[i].crystalOrigin && !origin->facing) origin->facing = actual.movables[i].crystalOrigin->facing;
-    }
-    return state == actual && expected.activeHeroController == session.activeHeroController() &&
-        expected.automaticMotionPaused == session.automaticMotionPaused();
-}
-
-GameplayLoop::InputFrame inputFor(solution::Input input)
-{
-    GameplayLoop::InputFrame result;
-    switch (input) {
-    case solution::Input::Up: result.up.pressed = true; break;
-    case solution::Input::Down: result.down.pressed = true; break;
-    case solution::Input::Left: result.left.pressed = true; break;
-    case solution::Input::Right: result.right.pressed = true; break;
-    case solution::Input::CycleHero: result.cycleHeroPressed = true; break;
-    case solution::Input::Interact: result.interactPressed = true; break;
-    case solution::Input::HandleGem: result.handleGemPressed = true; break;
-    case solution::Input::Undo: result.undoPressed = true; break;
-    }
-    return result;
-}
-
 SolutionRouteSegment compileSegment(LevelLocation location, const Level& level,
     const solution::Solution& recorded, const AnimationCatalog* animations, std::size_t& totalFrames)
 {
-    SolutionRouteSegment segment { .location = location,
-        .playingDraft = recorded.timed ? recorded.timed->playingDraft : true };
+    const auto& run = recorded.run;
+    if (run.frames.empty()) fail(locationText(location) + ": solution has no frames");
+    if (run.frames.size() > solutionRouteMaximumFrames - totalFrames) fail("compiled route exceeds 216000 frames");
+
+    SolutionRouteSegment segment { .location = location, .playingDraft = run.playingDraft };
+    segment.frames.reserve(run.frames.size());
     GameplaySession session;
     session.reset(level);
     GameplayPresentation presentation;
     presentation.setAnimationCatalog(animations);
     presentation.resetEntities(session.state());
-    const auto advance = [&](GameplayLoop::InputFrame input, float seconds, int robotRate) {
-        if (totalFrames >= solutionRouteMaximumFrames) fail("compiled route exceeds 216000 frames");
-        auto rates = session.stepRates();
-        rates.robot = robotRate;
-        session.setStepRates(rates);
-        presentation.advanceClocks(seconds, session.moving() && session.activeAction().reversed);
-        const auto result = GameplayLoop::update(level, session, presentation, input, seconds, segment.playingDraft);
-        segment.frames.push_back({ input, seconds, robotRate, solutionRouteStateFingerprint(session) });
-        ++totalFrames;
-        return result.screenSolved || result.draftSolved;
-    };
-    if (recorded.timed) {
-        const auto& timed = *recorded.timed;
-        for (std::size_t index = 0; index < timed.frames.size(); ++index) {
-            const auto& frame = timed.frames[index];
-            const bool solved = advance(frame.input, frame.elapsedSeconds, 1);
-            if (solved != (index + 1 == timed.frames.size())) fail(locationText(location) + ": timed solution wins on a different frame");
-        }
-        if (session.state() != timed.finalState || session.activeHeroController() != timed.activeHeroController ||
-            session.automaticMotionPaused() != timed.automaticMotionPaused) fail(locationText(location) + ": timed final state diverged");
-    } else {
-        for (std::size_t index = 0; index < recorded.steps.size(); ++index) {
-            // The legacy driver waits out the previous patrol's dwell before
-            // admitting its next input. Render those waiting frames with motors
-            // disabled so no later batch starts while the dwell elapses.
-            float waited = 0.0f;
-            while (!session.moving()) {
-                auto rates = session.stepRates();
-                rates.robot = 1;
-                session.setStepRates(rates);
-                const auto wake = session.timeToNextRobotPatrol();
-                if (!wake) break;
-                const float seconds = std::min(legacyFrameSeconds, *wake);
-                if (!(seconds > 0.0f) || (waited += seconds) > 120.0f) fail(locationText(location) + ": robot dwell did not finish");
-                (void)advance({}, seconds, 0);
-            }
-            (void)advance(inputFor(recorded.steps[index].input), legacyFrameSeconds, 1);
-            std::size_t settlingFrames = 0;
-            while (session.moving() || !matchesExpected(recorded.steps[index], session)) {
-                if (++settlingFrames > 7200) fail(locationText(location) + ": step " + std::to_string(index + 1) + " did not reach its recorded state");
-                (void)advance({}, legacyFrameSeconds, 0);
-            }
-            if (rules::isAtUnlockedEnd(level, session.state()) && index + 1 < recorded.steps.size()) {
-                fail(locationText(location) + ": legacy solution wins before its final step");
-            }
-        }
+    for (const auto& frame : run.frames) {
+        presentation.advanceClocks(frame.elapsedSeconds, session.moving() && session.activeAction().reversed);
+        const auto result = GameplayLoop::update(level, session, presentation, frame.input,
+            frame.elapsedSeconds, segment.playingDraft);
+        segment.frames.push_back({ frame.input, frame.elapsedSeconds, solutionRouteStateFingerprint(session) });
+        const bool finalFrame = segment.frames.size() == run.frames.size();
+        if ((result.screenSolved || result.draftSolved) != finalFrame)
+            fail(locationText(location) + ": solution wins on a different frame");
     }
-    if (segment.frames.empty() || !rules::isAtUnlockedEnd(level, session.state())) fail(locationText(location) + ": solution did not finish the puzzle");
+    if (session.state() != run.finalState || session.activeHeroController() != run.activeHeroController ||
+        session.automaticMotionPaused() != run.automaticMotionPaused) fail(locationText(location) + ": final state diverged");
+    totalFrames += segment.frames.size();
     return segment;
 }
 
@@ -326,8 +261,7 @@ std::vector<SolutionRouteSource> scanSolutionRouteSources(const std::filesystem:
             try {
                 const auto definition = Level::loadDefinitionFromFile(entry.screens[screenIndex]);
                 const auto recorded = solution::parse(readText(source.solutionFile, maximumSourceBytes));
-                source.timed = recorded.timed.has_value();
-                source.inputs = recorded.stepCount();
+                source.inputs = recorded.run.inputCount;
                 if (recorded.levelDigest != solution::levelDigest(definition)) fail("solution belongs to different gameplay content");
                 const auto report = solution::replay(Level::loadFromDefinition(definition, source.label), recorded, animations);
                 if (!report.passed) fail(report.message);
@@ -398,7 +332,7 @@ SolutionRoutePlan compileSolutionRoute(const SolutionRoute& route, const std::fi
             std::ostringstream description;
             description.imbue(std::locale::classic());
             description << std::setprecision(std::numeric_limits<float>::max_digits10) << frame.elapsedSeconds
-                << '|' << frame.robotStepRate << '|' << packGameplayRouteInput({ .gameplay = frame.input }).gameplay << '|' << frame.stateFingerprint;
+                << '|' << packGameplayRouteInput({ .gameplay = frame.input }).gameplay << '|' << frame.stateFingerprint;
             appendPart(identity, description.str());
         }
         plan.segments.push_back(std::move(segment));

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates the druid's arms-back pulling walk animation.
+"""Generates the thief's arms-back pulling walk animation.
 
 The clip uses the same Rig_Medium Walking_B cycle as the other heroes, freezes
 both arm chains toward the object behind the character, and adds a modest
