@@ -7,6 +7,8 @@
 
 namespace sokoban {
 
+struct RenderFrameData;
+
 // CPU references for the two scalar pieces of the volumetric shader. Keeping
 // these explicit makes the physical units and the anisotropy convention
 // testable without a Vulkan device.
@@ -44,6 +46,11 @@ struct AtmosphereVolumeBounds {
     float topHeight,
     float depth,
     float reach) noexcept;
+
+// Resting elevation of the ground fog across the framed portion of the board.
+// Weighs terrain and water by their area inside the frame.
+[[nodiscard]] float groundFogBaseHeight(
+    const RenderFrameData& frame, Vec2 framedMinimum, Vec2 framedMaximum) noexcept;
 
 // One axis of the composite's reconstruction filter: the weights of three
 // neighbouring integration texels, the first of which is

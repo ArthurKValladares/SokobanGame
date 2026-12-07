@@ -210,6 +210,8 @@ public:
     [[nodiscard]] std::optional<Vec3> pickIsoGroundPoint(
         const PreparedFrame& frame,
         Vec2 pixelPosition) const;
+    [[nodiscard]] std::optional<Vec3> pickIsoGroundPoint(
+        const PreparedFrame& frame, Vec2 pixelPosition, UiRect nativeViewport) const;
     // Selects Debug-authored decorations using their transformed mesh bounds.
     // The frame tags only editor decoration models, so gameplay models are
     // never accidentally selectable through this path.

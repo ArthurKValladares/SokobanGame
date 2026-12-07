@@ -26,6 +26,7 @@
 #include "engine/ParticleSystem.hpp"
 #include "engine/PresentationSettings.hpp"
 #include "engine/ScreenSelectorState.hpp"
+#include "engine/SplatCanvas.hpp"
 #include "engine/TurretParticleEffect.hpp"
 #include "engine/render/RenderTypes.hpp"
 #include "engine/ui/LecternDialog.hpp"
@@ -46,6 +47,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 struct SDL_Window;
@@ -77,6 +79,8 @@ public:
     [[nodiscard]] virtual std::optional<GridPosition3> pickCell(
         Vec2 position,
         UiRect scene) = 0;
+    [[nodiscard]] virtual std::optional<Vec3> pickGroundPoint(Vec2 position, UiRect scene) = 0;
+    [[nodiscard]] virtual std::optional<ImageData> loadGroundMask(std::string_view name) = 0;
     // Only portal apertures, including those on visible neighboring screens.
     [[nodiscard]] virtual std::optional<GridPosition3> pickPortalCell(
         Vec2 position,
@@ -340,13 +344,14 @@ private:
     struct DraftDialog {
         MakerDraftDialogMode mode;
         std::vector<std::string> names;
-        std::vector<MakerDraftStore::SavedLevel> levelRows;
+        std::vector<MakerPuzzleRow> puzzles;
         std::vector<CampaignInfo> campaigns;
         std::string campaignToRemove;
         std::string pendingName;
         std::string error;
         MakerDraftDialogAction inputAction;
         std::size_t removedTileCount = 0;
+        std::size_t groundField = 0;
         uint32_t layer = 0;
         MakerSession::LayerLoss layerLoss;
         std::optional<GridPosition3> overworldItem;
@@ -358,6 +363,7 @@ private:
     };
     struct ColorDialog {
         LevelEditor::LinkEndpoint endpoint;
+        std::optional<std::size_t> groundMap;
         Vec3 initial;
         UiNavigation tabNavigation;
         bool cancelRequested = false;
@@ -394,6 +400,10 @@ private:
     // True when the command ended the frame.
     [[nodiscard]] bool applyCommand(WorkspaceFrame& frame);
     void handleBoardPointer(WorkspaceFrame& frame);
+    void handleGroundPaintAction(const MakerGroundPaintAction& action);
+    void submitGroundPaintDialog(std::string_view value);
+    void handleGroundPaintPointer(WorkspaceFrame& frame);
+    void saveWorkingDraft();
 
     [[nodiscard]] std::optional<GridPosition3> pickBoardCell(
         const WorkspaceFrame& frame,
@@ -456,7 +466,10 @@ private:
     void handleCampaignAction(const MakerDraftDialogAction& action);
     void confirmCampaignRemoval(std::string_view id, std::string_view name);
     void switchWorkspace(std::optional<CampaignInfo> campaign, bool promptForRecovery = true);
-    void saveCampaign(std::string_view puzzleName = {});
+    void saveCampaign();
+    void readPuzzleCatalog();
+    [[nodiscard]] std::unordered_set<std::string> currentOverworldPuzzleIds() const;
+    void populatePuzzlePicker(DraftDialog& dialog);
     void refreshSavedLevels();
     [[nodiscard]] std::string_view selectorLabel(
         const Level::ScreenSelector* selector) const;
@@ -508,6 +521,8 @@ private:
     uint64_t soundRevision_ = 0;
     bool handlingDraftAction_ = false;
     MakerPanel panel_ = MakerPanel::Palette;
+    SplatCanvas::Brush groundBrush_;
+    bool paintingGroundMask_ = false;
     std::filesystem::path standaloneRoot_;
     CampaignLibrary campaignLibrary_;
     std::optional<CampaignInfo> campaign_;
@@ -520,6 +535,7 @@ private:
     std::optional<MakerAutosaveWriter> autosaveWriter_ { std::in_place,
                                                          recoveryStore_ };
     std::vector<MakerDraftStore::SavedLevel> savedLevels_;
+    bool puzzleLibraryPrepared_ = false;
     std::vector<std::string> retiredLevelNames_;
     std::array<AutosaveSlot, 2> autosaves_;
     bool recoveryChecked_ = false;

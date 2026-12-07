@@ -40,10 +40,11 @@
 namespace sokoban::renderFrameParts {
 
 void applyGroundSplat(
-    RenderFrameData::Tile& tile, const AssetManifest& manifest,
+    RenderFrameData& frame, RenderFrameData::Tile& tile, const AssetManifest& manifest,
     const std::vector<Level::GroundSplat>& splats,
     const std::vector<Level::GroundPaint>& paint,
-    GridPosition origin = {}, bool showColors = false);
+    GridPosition origin = {}, bool showColors = false, OverworldScreenId screen = 0,
+    std::span<const GroundMaskPreview> previews = {});
 
 // ---------------------------------------------- Small shared shaping helpers
 //

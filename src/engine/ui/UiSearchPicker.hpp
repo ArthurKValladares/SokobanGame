@@ -5,12 +5,20 @@
 #include "engine/ui/UiTextEdit.hpp"
 #include "engine/ui/UiTextField.hpp"
 
+#include <array>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
 
 namespace sokoban {
+
+struct UiSearchPickerEntry {
+    std::string_view label;
+    std::string_view key;
+    std::size_t tab = 0;
+    bool canDelete = true;
+};
 
 struct UiSearchPickerOptions {
     std::string_view scope;
@@ -27,6 +35,8 @@ struct UiSearchPickerOptions {
     std::string_view rowRenameLabel;
     std::string_view rowDeleteLabel;
     bool selectEmptyChoiceInitially = false;
+    std::array<std::string_view, 2> tabs {};
+    std::span<const UiSearchPickerEntry> entries;
 };
 
 struct UiSearchPickerInput {
@@ -44,6 +54,7 @@ struct UiSearchPickerResult {
     // Valid for the lifetime of the choices supplied to draw(). An empty
     // value can be explicitly chosen when emptyChoiceLabel is supplied.
     std::string_view choice;
+    std::string_view key;
 };
 
 class UiSearchPicker {
@@ -76,6 +87,7 @@ private:
     float searchTextSize_ = 0.0f;
     UiControlId focus_ = 0;
     std::size_t selection_ = 0;
+    std::size_t tab_ = 0;
     std::string lastQuery_;
     std::string initialChoice_;
     bool initializeSelection_ = true;

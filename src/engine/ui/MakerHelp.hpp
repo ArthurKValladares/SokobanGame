@@ -72,6 +72,21 @@ inline constexpr Row boardRows[] {
       true },
 };
 
+inline constexpr Row groundPaintRows[] {
+    { "Ground Paint",
+      "Choose Ground Paint in the Terrain palette. Add a splat map and choose "
+      "its four textures under Map settings. The first map supplies the default "
+      "material for ground and cliff tops on this screen." },
+    { "Tile assignments",
+      "Select a map, turn on Paint Tile Assignments, and drag across tiles. "
+      "Show Assignment Colors identifies the map on each surface." },
+    { "Blend mask",
+      "Choose Paint Blend Mask and select the texture to brush onto the ground. "
+      "Radius uses board tiles. Hardness changes the edge and opacity controls "
+      "how strongly each stroke adds texture. Select a value to enter it exactly. "
+      "Undo reverses the stroke. Save the draft to keep your changes." },
+};
+
 inline constexpr Row decorationRows[] {
     { "Choose a decoration",
       "Open Decorations in the palette and choose Grass, Pebbles, Moss, Fallen "
@@ -244,10 +259,11 @@ inline constexpr Row draftRows[] {
     { "Start from an overworld",
       "In a standalone overworld, choose Campaigns and Create from This "
       "Overworld "
-      "to copy the map and the puzzles attached to its selectors." },
+      "to copy the map and include the puzzles attached to its selectors." },
     { "Delete a campaign",
       "Open the campaign in Maker, then choose Campaigns and Delete Campaign. "
-      "This removes its working drafts and play saves. For the Official Campaign, "
+      "This removes its overworld drafts and play saves. Shared puzzle drafts stay "
+      "in the library. For the Official Campaign, "
       "Restore Shipped Campaign restores its original name and levels, discards "
       "local edits, and keeps your play saves." },
     { "Resize Board",
@@ -303,8 +319,9 @@ inline constexpr Row overworldRows[] {
       "Wardrobes change the active character. Right-click a lectern to edit "
       "its message." },
     { "Level Selectors",
-      "Place a Level Selector on a path, click it, and pick a saved puzzle. "
-      "Search by level name to narrow the list." },
+      "Place a Level Selector on a path and click it to attach any saved puzzle. "
+      "Default Puzzles lists puzzles used by the default campaign. Saved Puzzles "
+      "lists the rest. Save Campaign for Play includes puzzles linked to selectors." },
     { "Unlock order",
       "Choose Order. Click the prerequisite first, then the level it unlocks. "
       "Click the same destination again to remove the connection. A level with "
@@ -313,6 +330,7 @@ inline constexpr Row overworldRows[] {
 
 inline constexpr Section sections[] {
     { "Editing the board", boardRows },
+    { "Ground paint", groundPaintRows },
     { "Decorations", decorationRows },
     { "Viewport", viewportRows },
     { "Area tools", areaRows },

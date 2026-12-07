@@ -1,6 +1,7 @@
 #include "TestHarness.hpp"
 
 #include "engine/render/AtmosphereMath.hpp"
+#include "engine/render/RenderTypes.hpp"
 
 #include <array>
 #include <cmath>
@@ -85,6 +86,25 @@ void testIslandMistHangsBelowAndAroundTheLevel()
     CHECK(near(degenerate.maximum.y, 3.0f));
     CHECK(near(degenerate.minimum.z, 0.0f));
     CHECK(near(degenerate.maximum.z, 0.0f));
+}
+
+void testGroundFogUsesTheFramedTerrainAndWaterElevation()
+{
+    TEST("groundFogUsesTheFramedTerrainAndWaterElevation");
+    RenderFrameData frame;
+    frame.cameraExtent = RenderFrameData::CameraExtent { .originZ = 2 };
+    constexpr Vec2 minimum { 2.5f, 1.0f };
+    constexpr Vec2 maximum { 4.0f, 2.0f };
+    CHECK(near(groundFogBaseHeight(frame, minimum, maximum), 3.0f));
+    frame.tiles.push_back({ .position = { 2, 1 }, .baseElevation = 3, .height = 1, .groundTop = true });
+    frame.waterSurfaces.push_back({ .position = { 3, 1 }, .elevation = 1 });
+    // Half a terrain cell lies inside the frame, together with one full water cell.
+    CHECK(near(groundFogBaseHeight(frame, minimum, maximum), 2.0f));
+    frame.tiles.push_back({ .position = { 3, 1 }, .height = 6 });
+    frame.tiles.push_back({ .position = { 3, 1 }, .height = 6, .isEditorPreview = true, .groundTop = true });
+    frame.tiles.push_back({ .position = { 4, 1 }, .height = 6, .groundTop = true });
+    frame.waterSurfaces.push_back({ .position = { 3, 1 }, .elevation = 6, .isEditorPreview = true });
+    CHECK(near(groundFogBaseHeight(frame, minimum, maximum), 2.0f));
 }
 
 void testReconstructionWeightsCancelTheIntegrationDither()
@@ -232,6 +252,7 @@ int main()
     testHeightFalloffKeepsLowFogDense();
     testDepthFalloffThinsAMediumBelowItsBase();
     testIslandMistHangsBelowAndAroundTheLevel();
+    testGroundFogUsesTheFramedTerrainAndWaterElevation();
     testReconstructionWeightsCancelTheIntegrationDither();
     testTheMarchDitherIsOneTheReconstructionTakesOut();
     testVolumeProjectionProducesConservativePixelBounds();

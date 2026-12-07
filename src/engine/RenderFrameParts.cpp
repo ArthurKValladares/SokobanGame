@@ -17,23 +17,45 @@
 namespace sokoban::renderFrameParts {
 
 void applyGroundSplat(
-    RenderFrameData::Tile& tile, const AssetManifest& manifest,
+    RenderFrameData& frame, RenderFrameData::Tile& tile, const AssetManifest& manifest,
     const std::vector<Level::GroundSplat>& splats,
     const std::vector<Level::GroundPaint>& paint,
-    GridPosition origin, bool showColors)
+    GridPosition origin, bool showColors, OverworldScreenId screen,
+    std::span<const GroundMaskPreview> previews)
 {
     if (tile.effect != RenderSurfaceEffect::GroundSplat) return;
     const Level::GroundSplat* splat = Level::groundSplatAt(splats, paint,
         { tile.cell.x - origin.x, tile.cell.y - origin.y, tile.cell.z });
-    if (!splat) return;
-    tile.groundSplat = groundSplatTexturesForMaterials(
-        [&manifest](std::string_view name) { return manifest.findTextureIdByName(name); },
-        splat->base, splat->detail, manifest.findTextureIdByName(splat->mask),
-        splat->texture2, splat->texture3);
+    if (!splat && previews.empty()) return;
+    const auto mapIndex = splat ? static_cast<std::size_t>(splat - splats.data()) : 0;
+    const auto preview = std::ranges::find_if(previews, [&](const GroundMaskPreview& item) {
+        return item.screen == screen && item.mapIndex == mapIndex;
+    });
+    if (splat) {
+        tile.groundSplat = groundSplatTexturesForMaterials(
+            [&manifest](std::string_view name) { return manifest.findTextureIdByName(name); },
+            splat->base, splat->detail, manifest.findTextureIdByName(splat->mask),
+            splat->texture2, splat->texture3);
+    } else if (preview != previews.end()) {
+        const auto* region = frame.groundSplatRegionAt(tile.cell);
+        tile.groundSplat = region ? region->textures : frame.groundSplat;
+    } else {
+        return;
+    }
     tile.groundSplatOrigin = origin;
-    if (showColors) {
+    if (showColors && splat) {
         tile.color = { splat->color.x, splat->color.y, splat->color.z, tile.color.w };
         tile.effect = RenderSurfaceEffect::Standard;
+        return;
+    }
+    const auto& mask = preview == previews.end() ? splat->paintedMask : preview->mask;
+    if (mask) {
+        auto& masks = frame.paintedGroundMasks;
+        const auto found = std::ranges::find_if(masks, [&](const auto& item) {
+            return item.mask.sharesImage(mask);
+        });
+        tile.paintedGroundMask = static_cast<uint32_t>(found - masks.begin()) + 1;
+        if (found == masks.end()) masks.push_back({mask, {}});
     }
 }
 

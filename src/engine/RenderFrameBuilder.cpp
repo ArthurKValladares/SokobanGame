@@ -2551,7 +2551,7 @@ void applyScrollingMaterials(
                     tile.cell.x < region.origin.x + static_cast<int>(region.width) &&
                     tile.cell.y < region.origin.y + static_cast<int>(region.height)) {
                     if (region.definition) {
-                        applyGroundSplat(tile, input.manifest,
+                        applyGroundSplat(frame, tile, input.manifest,
                             region.definition->groundSplats, region.definition->groundPaint, region.origin);
                     }
                     composed = true;
@@ -2559,7 +2559,7 @@ void applyScrollingMaterials(
                 }
             }
             if (!composed) {
-                applyGroundSplat(tile, input.manifest, input.level.groundSplats(), input.level.groundPaint());
+                applyGroundSplat(frame, tile, input.manifest, input.level.groundSplats(), input.level.groundPaint());
             }
         }
         if (!tile.model.isCube() &&

@@ -373,6 +373,8 @@ void VulkanModelResources::destroy()
         // narrow interface: gathering these lines into a texture store's own
         // destroy() would only move the ordering constraint, not remove it.
         skinnedInstances_ = {};
+        for (auto& slot : groundMaskSlots_)
+            textureUploader_.destroyTexture(slot.gpu.image, slot.gpu.sampler);
         for (auto texture = textures_.rbegin(); texture != textures_.rend(); ++texture) {
             textureUploader_.destroyTextureUpload(texture->upload);
             textureUploader_.destroyTexture(
@@ -406,6 +408,7 @@ void VulkanModelResources::destroy()
     animations_.clear();
     textures_.clear();
     textureDefinitions_.clear();
+    groundMaskSlots_.clear();
     modelTextureDependencies_.clear();
     modelMaterialBindings_.clear();
     modelMaterialModes_.clear();
@@ -1823,6 +1826,9 @@ std::vector<VulkanModelResources::TextureView> VulkanModelResources::textures() 
             .sampler = fallbackTexture_.sampler,
         });
     }
+    for (const auto& slot : groundMaskSlots_) {
+        if (slot.mask) result[slot.descriptor->index()] = {slot.gpu.image.view, slot.gpu.sampler};
+    }
     return result;
 }
 
@@ -2385,6 +2391,77 @@ RenderTexture VulkanModelResources::registerOptionalTexture(const AssetManifest:
     slot.sourceBytes = sourceBytes;
     slot.estimatedPreparedBytes = estimatedPreparedBytes;
     return RenderTexture { *index + 1 };
+}
+
+void VulkanModelResources::bindPaintedGroundMasks(RenderFrameData& frame, uint32_t pendingFrames)
+{
+    if (frame.paintedGroundMasks.empty()) return;
+
+    // Keep matching descriptors first, including masks shared with the preview.
+    // A prepared frame retains the handle, so another frame cannot recycle
+    // that slot before it has been submitted.
+    for (auto& entry : frame.paintedGroundMasks) {
+        const auto match = std::ranges::find_if(groundMaskSlots_, [&](const auto& slot) {
+            return slot.mask.sharesImage(entry.mask);
+        });
+        if (match != groundMaskSlots_.end()) entry.texture = match->descriptor;
+    }
+    for (auto& entry : frame.paintedGroundMasks) {
+        if (entry.texture) continue;
+        auto free = std::ranges::find_if(groundMaskSlots_, [](const auto& slot) {
+            return slot.descriptor.use_count() == 1;
+        });
+        if (free == groundMaskSlots_.end()) {
+            const auto descriptor = textureSpace_.reserveRuntimeSlot();
+            if (!descriptor) continue; // The screen's manifest mask is the fallback.
+            groundMaskSlots_.push_back({
+                .descriptor = std::make_shared<RenderTexture>(RenderTexture{*descriptor + 1}),
+            });
+            free = std::prev(groundMaskSlots_.end());
+        }
+        TextureResource replacement;
+        const auto& image = entry.mask.image();
+        textureUploader_.createTextureBlocking(image, replacement.image, replacement.sampler, {
+            .colorSpace = TextureColorSpace::Linear,
+            .wrapU = TextureAddressMode::ClampToEdge,
+            .wrapV = TextureAddressMode::ClampToEdge,
+            .magFilter = TextureMagnificationFilter::Linear,
+            .minFilter = TextureMinificationFilter::Linear,
+        });
+        if (free->mask) {
+            const auto bytes = free->mask.image().rgba.size();
+            try {
+                retiredTextures_.retire({free->gpu, bytes}, pendingFrames);
+            } catch (...) {
+                textureUploader_.destroyTexture(replacement.image, replacement.sampler);
+                throw;
+            }
+            textureResidency_.beginRetiring(bytes);
+        }
+        free->gpu = replacement;
+        free->mask = entry.mask;
+        entry.texture = free->descriptor;
+        textureResidency_.addResident(image.rgba.size());
+        textureDescriptorsDirty_ = true;
+    }
+    for (auto& tile : frame.tiles) {
+        if (!tile.paintedGroundMask) continue;
+        const auto& binding = frame.paintedGroundMasks[tile.paintedGroundMask - 1];
+        if (binding.texture) tile.groundSplat->splatMap = *binding.texture;
+    }
+}
+
+void VulkanModelResources::retireUnusedGroundMasks(uint32_t pendingFrames)
+{
+    for (auto& slot : groundMaskSlots_) {
+        if (slot.descriptor.use_count() != 1 || !slot.mask) continue;
+        const auto bytes = slot.mask.image().rgba.size();
+        retiredTextures_.retire({slot.gpu, bytes}, pendingFrames);
+        textureResidency_.beginRetiring(bytes);
+        slot.gpu = {};
+        slot.mask = {};
+        textureDescriptorsDirty_ = true;
+    }
 }
 
 void VulkanModelResources::invalidateOptionalTexture(RenderTexture texture)

@@ -8,8 +8,6 @@
 
 namespace sokoban {
 
-class MakerDraftStore;
-struct MakerRecoverySnapshot;
 struct OverworldDraftOverride;
 
 struct CampaignInfo {
@@ -25,9 +23,8 @@ struct CampaignInfo {
     const std::filesystem::path& saves, const CampaignInfo& info);
 
 // A playable campaign is a complete numbered puzzle catalog and its overworld.
-// The editable Maker documents are private to each campaign. Publishing
-// installs an immutable playable revision so a failed save cannot damage the
-// active one.
+// Overworld selectors reference shared drafts. Publishing gives each linked
+// puzzle a numbered address in an immutable playable revision.
 class CampaignLibrary {
 public:
     static constexpr std::string_view defaultId = "default";
@@ -55,10 +52,13 @@ public:
         uint32_t screenHeight = defaultScreenHeight) const;
     [[nodiscard]] CampaignInfo createFromDraft(
         std::string_view name,
-        const MakerDraftStore& source,
-        const OverworldDraftOverride& world,
-        const MakerRecoverySnapshot* workingPuzzle = nullptr) const;
-    // Returns a directory containing maker-drafts/ and the working level order.
+        const OverworldDraftOverride& world) const;
+    // Make shipped puzzles and previously campaign-local saved drafts available in Maker.
+    void preparePuzzleLibrary() const;
+    [[nodiscard]] std::vector<std::string> defaultPuzzleIds() const;
+    // Unique puzzle IDs linked from the campaign's saved working overworld.
+    [[nodiscard]] std::vector<std::string> puzzleIds(const CampaignInfo& campaign) const;
+    // Returns the working overworld and recovery directory.
     [[nodiscard]] std::filesystem::path openWorkspace(
         const CampaignInfo& campaign) const;
     [[nodiscard]] CampaignInfo publish(

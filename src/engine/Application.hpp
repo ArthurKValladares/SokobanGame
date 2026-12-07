@@ -291,6 +291,8 @@ private:
     // MakerHost.
     [[nodiscard]] std::optional<MakerSceneCamera> sceneCamera() override;
     [[nodiscard]] std::optional<GridPosition3> pickCell(Vec2 position, UiRect scene) override;
+    [[nodiscard]] std::optional<Vec3> pickGroundPoint(Vec2 position, UiRect scene) override;
+    [[nodiscard]] std::optional<ImageData> loadGroundMask(std::string_view name) override;
     [[nodiscard]] std::optional<GridPosition3> pickPortalCell(Vec2 position, UiRect scene) override;
     [[nodiscard]] std::optional<GridPosition3> pickCellOnPlane(Vec2 position, UiRect scene, int layer) override;
     [[nodiscard]] std::optional<Vec2> projectToScene(Vec3 worldPoint, UiRect scene) override;

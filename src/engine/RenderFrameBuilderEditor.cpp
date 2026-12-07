@@ -121,15 +121,17 @@ public:
                 if (neighbor.definition && tile.cell.x >= neighbor.origin.x && tile.cell.y >= neighbor.origin.y &&
                     tile.cell.x < neighbor.origin.x + static_cast<int>(neighbor.width) &&
                     tile.cell.y < neighbor.origin.y + static_cast<int>(neighbor.height)) {
-                    applyGroundSplat(tile, input_.manifest,
-                        neighbor.definition->groundSplats, neighbor.definition->groundPaint, neighbor.origin);
+                    applyGroundSplat(frame, tile, input_.manifest, neighbor.definition->groundSplats,
+                        neighbor.definition->groundPaint, neighbor.origin, input_.editor.showGroundAssignmentColors(),
+                        neighbor.screen, input_.groundMaskPreviews);
                     neighborTile = true;
                     break;
                 }
             }
             if (!neighborTile) {
-                applyGroundSplat(tile, input_.manifest, input_.editor.groundSplats(),
-                    input_.editor.groundPaint(), {}, input_.editor.showGroundAssignmentColors());
+                applyGroundSplat(frame, tile, input_.manifest, input_.editor.groundSplats(),
+                    input_.editor.groundPaint(), {}, input_.editor.showGroundAssignmentColors(),
+                    input_.overworldScreen.value_or(0), input_.groundMaskPreviews);
             }
         }
         processCliffWallGeometry({ frame.tiles.data(), frame.tiles.size() }, input_.manifest);

@@ -86,11 +86,31 @@ void UiPropertyInspector::actionRow(std::span<const Action> actions)
                   std::string(action.label),
                   action.id,
                   action.tone,
-                  action.enabled });
+                  action.enabled,
+                  false,
+                  action.swatch });
         }
         height_ += actionHeight + rowGap;
         actions = actions.subspan(count);
     }
+}
+
+void UiPropertyInspector::sliderRow(Action decrease, std::string_view dragKey,
+    float& value, float minimum, float maximum, Action increase)
+{
+    const float width = viewport_.size.x / scale_;
+    if (width <= 0.0f) return;
+    const float buttonWidth = std::min(actionHeight, width * 0.22f);
+    const float inset = buttonWidth + rowGap;
+    rows_.push_back({ .rect = { { 0, height_ }, { buttonWidth, actionHeight } },
+        .label = std::string(decrease.label), .id = decrease.id, .tone = decrease.tone,
+        .enabled = decrease.enabled });
+    rows_.push_back({ .rect = { { inset, height_ }, { std::max(0.0f, width - 2 * inset), actionHeight } },
+        .slider = Row::Slider { dragKey, &value, minimum, maximum } });
+    rows_.push_back({ .rect = { { width - buttonWidth, height_ }, { buttonWidth, actionHeight } },
+        .label = std::string(increase.label), .id = increase.id, .tone = increase.tone,
+        .enabled = increase.enabled });
+    height_ += actionHeight + rowGap;
 }
 
 UiInteraction UiPropertyInspector::resolve(
@@ -102,6 +122,7 @@ UiInteraction UiPropertyInspector::resolve(
 {
     scroll_.setExtents(
         viewport_.size.y / scale_, std::max(0.0f, height_ - rowGap));
+    interactive_ = input.interactive;
     if (!input.interactive) return {};
 
     scroll_.scrollWheel(ui_, viewport_, input.wheelY, input.wheelPosition);
@@ -170,6 +191,14 @@ UiControlId UiPropertyInspector::draw(const UiInteraction& interaction) const
     for (const auto& row : rows_) {
         const auto bounds = displayRect(row.rect);
         if (ui_.visibleRect(bounds).size.y <= 0.0f) continue;
+        if (row.slider) {
+            const auto& slider = *row.slider;
+            float value = std::clamp(*slider.value, slider.minimum, slider.maximum);
+            if (uiControls::slider(ui_, slider.key, bounds, value, slider.minimum, slider.maximum,
+                    false, interactive_, scale_))
+                *slider.value = value;
+            continue;
+        }
         if (!row.id) {
             ui_.text(
                 bounds.position,
@@ -188,14 +217,25 @@ UiControlId UiPropertyInspector::draw(const UiInteraction& interaction) const
                 .enabled = row.enabled,
                 .contentScale = 0.72f * scale_,
             });
+        auto labelBounds = bounds;
+        if (row.swatch) {
+            const auto color = *row.swatch;
+            const auto side = 13.0f * scale_;
+            const UiRect swatch {
+                bounds.position + Vec2 { 6.0f * scale_, (bounds.size.y - side) * 0.5f },
+                { side, side } };
+            ui_.rect(swatch, { color.x, color.y, color.z, 1.0f }, 2.0f * scale_);
+            labelBounds.position.x += 21.0f * scale_;
+            labelBounds.size.x -= 21.0f * scale_;
+        }
         const float size = 15.0f * scale_;
         const float textWidth = ui_.measureText(row.label, size).x;
-        const float available = std::max(0.0f, bounds.size.x - 8.0f * scale_);
+        const float available = std::max(0.0f, labelBounds.size.x - 8.0f * scale_);
         const float fitted =
             textWidth > available ? size * (available / textWidth) : size;
         if (fitted > 0.0f) {
             ui_.centeredText(
-                bounds,
+                labelBounds,
                 row.label,
                 row.enabled ? actionInk : disabledInk,
                 fitted);

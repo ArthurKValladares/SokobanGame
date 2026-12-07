@@ -15,6 +15,7 @@ layout(push_constant) uniform PushConstants
     mat4 worldFromClip;
     layout(offset = 64) vec4 volumeMinimumAndMode;
     layout(offset = 80) vec4 volumeMaximum;
+    layout(offset = 96) vec4 revealOrViewport;
     layout(offset = 224) vec4 targetExtent;
 } pc;
 
@@ -69,7 +70,9 @@ void main()
 {
     ivec2 pixel = ivec2(gl_FragCoord.xy);
     ivec2 fullExtent = textureSize(depthTexture, 0);
-    vec2 uv = (vec2(pixel) + 0.5) / vec2(fullExtent);
+    ivec4 view = pc.volumeMinimumAndMode.w > 1.5
+        ? ivec4(pc.revealOrViewport) : ivec4(0, 0, fullExtent);
+    vec2 uv = (vec2(pixel - view.xy) + 0.5) / vec2(view.zw);
     float centerDepth = texelFetch(depthTexture, pixel, 0).r;
     float centerDistance = endpointDistance(uv, centerDepth);
     bool centerSky = centerDepth >= 0.9999;
@@ -113,7 +116,9 @@ void main()
     // atmosphereReconstructionWeights in AtmosphereMath.cpp is the CPU
     // reference, and atmosphereIntegrationRect keeps the integration scissor
     // wide enough for this reach.
-    ivec2 mediumExtent = textureSize(atmosphereTexture, 0);
+    // The inset uses the top-left part of the shared target. Clamp every
+    // tap to the region just integrated for this camera.
+    ivec2 mediumExtent = ivec2(pc.targetExtent.xy);
     vec2 mediumPosition = uv * vec2(mediumExtent) - 1.0;
     ivec2 first = ivec2(floor(mediumPosition));
     vec2 fraction = fract(mediumPosition);
@@ -131,10 +136,10 @@ void main()
                 mediumExtent - ivec2(1));
             vec2 candidateUv =
                 (vec2(coordinate) + 0.5) / vec2(mediumExtent);
-            ivec2 candidatePixel = clamp(
-                ivec2(candidateUv * vec2(fullExtent)),
+            ivec2 candidatePixel = view.xy + clamp(
+                ivec2(candidateUv * vec2(view.zw)),
                 ivec2(0),
-                fullExtent - ivec2(1));
+                view.zw - ivec2(1));
             float candidateDepth =
                 texelFetch(depthTexture, candidatePixel, 0).r;
             bool candidateSky = candidateDepth >= 0.9999;
@@ -157,7 +162,13 @@ void main()
     } else {
         // Level zero by name: this branch differs between neighbouring
         // fragments, so an implicit level of detail is undefined here.
-        medium = textureLod(atmosphereTexture, uv, 0.0);
+        vec2 sampleUv = uv;
+        if (pc.volumeMinimumAndMode.w > 1.5) {
+            vec2 samplePixel = clamp(uv * vec2(mediumExtent),
+                vec2(0.5), vec2(mediumExtent) - 0.5);
+            sampleUv = samplePixel / vec2(textureSize(atmosphereTexture, 0));
+        }
+        medium = textureLod(atmosphereTexture, sampleUv, 0.0);
     }
 
     float transmittance = clamp(medium.a, 0.0, 1.0);

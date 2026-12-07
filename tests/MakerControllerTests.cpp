@@ -101,6 +101,16 @@ struct FakeHost final : MakerHost {
         }
         return GridPosition3 { x, y, static_cast<int>(editor.activeLayer()) };
     }
+    std::optional<Vec3> pickGroundPoint(Vec2 position, UiRect scene) override
+    {
+        if (!pickCell(position, scene)) return std::nullopt;
+        const Vec2 point = (position - scene.position) * (1.0f / cellSize);
+        return Vec3 { point.x, point.y, 1.0f };
+    }
+    std::optional<ImageData> loadGroundMask(std::string_view) override
+    {
+        return SplatCanvas::createForBoard(1, 1, 97).toImage();
+    }
     std::optional<GridPosition3> pickPortalCell(Vec2, UiRect) override
     {
         return std::nullopt;
@@ -301,6 +311,79 @@ void testPointerPaintsThePickedCell(const FontAtlas& font)
     CHECK(tileAt(maker.session(), { 7, 5, target.z }) == TileType::Air);
 }
 
+void testGroundPaintThroughMaker(const FontAtlas& font)
+{
+    TEST("groundPaintThroughMaker");
+    Fixture fixture(font);
+    auto& maker = fixture.maker;
+    auto& session = maker.session();
+    session.selectTile(TileType::Wall);
+    const auto originalTiles = session.editor().documentLayers();
+    const auto panel = MakerView::layout(viewportSize).palette;
+    const auto control = [&](float y) {
+        fixture.clickUi(panel.position + Vec2 { 86.0f, y });
+    };
+    CHECK(maker.focusSearch());
+    if (!maker.activeTextEdit()) return;
+    maker.activeTextEdit()->setText("splat mask");
+    fixture.frame({});
+    control(132); // Ground Paint in the Terrain palette
+    const auto& editor = session.editor();
+    CHECK(editor.groundSplats().empty());
+    control(89); // Start on the inherited mask without adding a map.
+    fixture.click({ 4, 4 });
+    CHECK(editor.groundSplats().size() == 1);
+    if (editor.groundSplats().empty()) return;
+    CHECK(static_cast<bool>(editor.groundSplats()[0].paintedMask));
+    if (!editor.groundSplats()[0].paintedMask) return;
+    // The untouched corner retains the host's original green weight.
+    CHECK(editor.groundSplats()[0].paintedMask.image().rgba.at(1) == std::byte {97});
+    control(54); // Add a second assignable map.
+    CHECK(editor.groundSplats().size() == 2);
+    if (editor.groundSplats().size() != 2) return;
+    control(124); // The new map is ready to assign.
+    CHECK(editor.groundAssignmentPainting());
+    fixture.click({ 4, 4 });
+    const auto assigned = editor.documentDefinition();
+    CHECK(assigned.layers == originalTiles);
+    CHECK(assigned.groundPaint.size() == 1);
+    if (assigned.groundPaint.size() != 1) return;
+    CHECK((assigned.groundPaint.front().cell == GridPosition3 {4, 4, 0}));
+    CHECK(assigned.groundPaint.front().splat == assigned.groundSplats[1].name);
+
+    control(229); // Paint Blend Mask switches away from tile assignment.
+    CHECK(!editor.groundAssignmentPainting());
+    control(358); // Blue channel
+    fixture.click({ 4, 4 });
+    const auto painted = editor.documentDefinition();
+    CHECK(painted.layers == originalTiles && painted.groundPaint == assigned.groundPaint);
+    CHECK(painted.groundSplats[0] == assigned.groundSplats[0]);
+    CHECK(painted.groundSplats[1].paintedMask != assigned.groundSplats[1].paintedMask);
+    if (!painted.groundSplats[1].paintedMask) return;
+    const auto& image = painted.groundSplats[1].paintedMask.image();
+    const std::size_t center = 4 * SplatCanvas::texelsPerTile + SplatCanvas::texelsPerTile / 2;
+    CHECK(image.rgba.at(4 * (center * image.width + center) + 2) != std::byte {});
+    control(229); // Stop painting. Board clicks in the panel leave terrain alone.
+    fixture.click({ 5, 4 });
+    CHECK(editor.documentDefinition() == painted);
+    CHECK(maker.handleBack());
+    fixture.frame({});
+    CHECK(!editor.groundAssignmentPainting() && !editor.showGroundAssignmentColors());
+
+    InputRouter::Frame save;
+    save.makerEditor.savePressed = true;
+    fixture.frame(save);
+    CHECK(maker.activeTextEdit());
+    if (!maker.activeTextEdit()) return;
+    maker.activeTextEdit()->setText("Painted clearing");
+    SDL_Event submit {};
+    submit.type = SDL_EVENT_KEY_DOWN;
+    submit.key.key = SDLK_RETURN;
+    CHECK(maker.handleTextResult(submit, SdlTextInputResult::Submit).value_or(false));
+    fixture.frame({});
+    CHECK(MakerDraftStore(fixture.directory.root / "maker-drafts").load("Painted clearing") == painted);
+}
+
 void testScreenLightingFromProperties(const FontAtlas& font)
 {
     TEST("screenLightingFromProperties");
@@ -362,12 +445,18 @@ void testNamedMoodEditor(const FontAtlas& font)
     const auto revision = session.editRevision();
     open();
     fixture.clickUi({ 196.0f, 264.0f }); // Moonlight preset
+    constexpr Vec2 groundFog { 196.0f, 352.0f };
+    fixture.clickUi(groundFog);
+    fixture.clickUi({ 101.0f, 402.0f }); // Fog red at 25%
+    fixture.clickUi({ 191.0f, 544.0f }); // Ground fog at 75%
     FrameArena arena("custom mood preview", 32U * 1024U * 1024U);
     {
         const auto preview = maker.buildEditFrame({}, arena, {});
         CHECK(
             preview.lighting.sun.color ==
             paletteFor(LightingMood::Moonlight).sunColor);
+        CHECK(std::abs(preview.lighting.groundFog - 0.75f) < 0.01f);
+        CHECK(std::abs(preview.lighting.groundFogColor.x - 0.25f) < 0.01f);
     }
     CHECK(!editor.lighting() && session.editRevision() == revision);
     CHECK(maker.handleBack());
@@ -376,7 +465,12 @@ void testNamedMoodEditor(const FontAtlas& font)
 
     open();
     fixture.clickUi({ 196.0f, 230.0f }); // Golden hour preset
-    fixture.clickUi({ 196.0f, 352.0f }); // Sky tint
+    fixture.clickUi(groundFog);
+    fixture.clickUi({ 101.0f, 402.0f }); // Fog red at 25%
+    fixture.clickUi({ 146.0f, 449.0f }); // Fog green at 50%
+    fixture.clickUi({ 191.0f, 496.0f }); // Fog blue at 75%
+    fixture.clickUi({ 101.0f, 544.0f }); // Ground fog at 25%
+    fixture.clickUi({ 219.0f, 320.0f }); // Sky tint
     fixture.clickUi({ 249.0f, 402.0f }); // Increase red beyond 1.0
     name("Daylight");
     fixture.clickUi(save);
@@ -391,6 +485,13 @@ void testNamedMoodEditor(const FontAtlas& font)
     }
     const auto amber = *editor.lighting();
     CHECK(amber.customMood->name == "Amber");
+    CHECK(std::abs(amber.palette().groundFog - 0.25f) < 0.01f);
+    CHECK(std::abs(amber.palette().groundFogColor.x - 0.25f) < 0.01f);
+    CHECK(std::abs(amber.palette().groundFogColor.y - 0.50f) < 0.01f);
+    CHECK(std::abs(amber.palette().groundFogColor.z - 0.75f) < 0.01f);
+    CHECK(
+        amber.palette().atmosphereColor ==
+        paletteFor(LightingMood::GoldenHour).atmosphereColor);
     CHECK(
         amber.palette().ambientColor ==
         paletteFor(LightingMood::GoldenHour).ambientColor);
@@ -694,8 +795,57 @@ void testCampaignAuthoringKeepsBothWorkspaces(const FontAtlas& font)
     CHECK(maker.session().overworld());
 
     fixture.clickUi(campaigns);
-    choose(3); // Save for play includes the inactive, unnamed puzzle.
+    choose(3); // Publishing leaves the unrelated, unnamed puzzle in the editor.
+    CHECK(loadPuzzleCatalog(library.get(created.id).levelsRoot).levels.size() == 1);
+    CHECK(maker.handleBack());
+    fixture.frame({});
+    fixture.clickUi(switchMode);
+    CHECK(maker.session().hasUnsavedChanges());
+    InputRouter::Frame savePuzzle;
+    savePuzzle.makerEditor.savePressed = true;
+    fixture.frame(savePuzzle);
     submitText("Second Room");
+    const MakerDraftStore shared(fixture.directory.root / "maker-drafts");
+    const auto secondRoom = shared.findLevelByName("Second Room");
+    CHECK(secondRoom.has_value());
+    if (!secondRoom) return;
+    CHECK(library.puzzleIds(created).size() == 1);
+    const auto lastSaved = shared.loadById(secondRoom->id);
+    maker.session().selectTile(TileType::Wall);
+    CHECK(maker.session().beginStroke({ 1, 0 }));
+    maker.session().endStroke();
+    const auto edited = maker.session().editor().documentDefinition();
+    CHECK(lastSaved != edited);
+    fixture.clickUi(switchMode);
+    fixture.clickUi(campaigns);
+    choose(3); // An unlinked shared puzzle retains its pending changes.
+    CHECK(shared.loadById(secondRoom->id) == lastSaved);
+    CHECK(maker.handleBack());
+    fixture.frame({});
+
+    constexpr GridPosition3 flag { 4, 1, 1 };
+    maker.session().selectLayer(flag.z);
+    maker.session().selectLevelSelectorBrush();
+    CHECK(maker.session().beginStroke(flag, MakerSession::StrokeMode::Brush));
+    CHECK(maker.session().endStroke());
+    InputRouter::Frame editFlag;
+    editFlag.makerEditor.secondaryPressed = true;
+    fixture.frame(editFlag, { .position = FakeHost::cellCenter(fixture.scene(), {flag.x, flag.y}) });
+    CHECK(maker.dialogOpen());
+    submitText("Second Room");
+    CHECK(!maker.dialogOpen());
+    const auto* attached = maker.session().levelSelectorAt(flag);
+    CHECK(attached && attached->draftId == secondRoom->id);
+    InputRouter::Frame play;
+    play.toggleMakerPlaytestPressed = true;
+    fixture.frame(play);
+    CHECK(maker.playtest() && std::ranges::any_of(maker.playtest()->selectorTargets,
+        [&](const auto& target) { return target.second.id == secondRoom->id; }));
+    CHECK(maker.handleBack());
+    fixture.frame({});
+    fixture.clickUi(campaigns);
+    choose(3);
+    CHECK(shared.loadById(secondRoom->id) == edited);
     const auto campaignsOnDisk = library.list();
     CHECK(campaignsOnDisk.size() == 2);
     const auto saved =
@@ -754,6 +904,7 @@ void testCampaignAuthoringKeepsBothWorkspaces(const FontAtlas& font)
     CHECK(!maker.dialogOpen());
     CHECK(tileAt(maker.session(), { 2, 2, 1 }) == TileType::Wall);
     CHECK(!fs::exists(fixture.directory.root / "campaign-workspaces" / saved->id));
+    CHECK(shared.findLevelById(secondRoom->id) == secondRoom);
 
     // Browser deletion can detach a closed Maker with no campaign dialog.
     fixture.clickUi(campaigns);
@@ -1322,6 +1473,7 @@ int main()
     testOpeningCreatesAnEditableSession(font);
     testScreenBoundariesAreAnOverworldViewSetting(font);
     testPointerPaintsThePickedCell(font);
+    testGroundPaintThroughMaker(font);
     testScreenLightingFromProperties(font);
     testNamedMoodEditor(font);
     testLinkedMoodTracksLibrary(font);

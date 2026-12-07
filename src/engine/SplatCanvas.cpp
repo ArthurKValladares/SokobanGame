@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
 
 namespace sokoban {
 namespace {
@@ -118,6 +119,9 @@ std::optional<SplatCanvas> SplatCanvas::fromImage(const ImageData& image)
             if (total == 0) {
                 destination[0] = 255;
                 destination[1] = destination[2] = destination[3] = 0;
+            } else if (total == 255 && image.sourceChannels == 4) {
+                // Already-normalized Maker weights can be copied unchanged.
+                std::memcpy(destination, image.rgba.data() + i * channels, channels);
             } else {
                 distributeWeights(source, total, 255, destination);
             }
@@ -153,9 +157,7 @@ ImageData SplatCanvas::toImage() const
     image.width = width_;
     image.height = height_;
     image.rgba.resize(weights_.size());
-    for (std::size_t i = 0; i < weights_.size(); ++i) {
-        image.rgba[i] = static_cast<std::byte>(weights_[i]);
-    }
+    if (!weights_.empty()) std::memcpy(image.rgba.data(), weights_.data(), weights_.size());
     return image;
 }
 

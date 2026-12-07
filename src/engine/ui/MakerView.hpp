@@ -4,6 +4,7 @@
 #include "engine/MakerSession.hpp"
 #include "engine/OverworldMap.hpp"
 #include "engine/ScreenLighting.hpp"
+#include "engine/SplatCanvas.hpp"
 #include "engine/TileTypes.hpp"
 #include "engine/ui/Ui.hpp"
 #include "engine/ui/UiScroll.hpp"
@@ -79,7 +80,27 @@ struct MakerAreaViewState {
     std::optional<Outline> outline;
 };
 
-enum class MakerPanel : uint8_t { Palette, Layers, Properties, Problems };
+enum class MakerPanel : uint8_t { Palette, Layers, Properties, Problems, GroundPaint };
+
+struct MakerGroundPaintPanel {
+    std::span<const Level::GroundSplat> maps;
+    std::size_t selected = 0;
+    bool assigning = false;
+    bool showColors = false;
+    bool paintingMask = false;
+    SplatCanvas::Brush brush;
+};
+
+struct MakerGroundPaintAction {
+    enum class Command : uint8_t {
+        SelectMap, AddMap, RemoveMap, RenameMap, EditColor, ChooseTexture,
+        NewMask, ToggleAssignments, ToggleColors, ToggleMask, SaveMask,
+        UndoStroke, SetBrush, EditBrushValue
+    };
+    Command command = Command::SelectMap;
+    std::size_t index = 0;
+    SplatCanvas::Brush brush;
+};
 
 struct MakerLayerPanel {
     std::optional<uint32_t> waterLayer;
@@ -149,6 +170,7 @@ struct MakerViewState { // NOLINT(clang-analyzer-optin.performance.Padding)
     std::string_view boardCursorHint;
     std::optional<TileDecorations::Brush> tileDecoration;
     bool randomTileVariation = false;
+    MakerGroundPaintPanel groundPaint;
 };
 
 struct MakerViewInput {
@@ -227,6 +249,8 @@ enum class MakerCommand : uint8_t {
     SetLighting,
     EditLightingMood,
     Campaigns,
+    ShowGroundPaint,
+    GroundPaint,
 };
 
 struct MakerViewAction {
@@ -239,6 +263,7 @@ struct MakerViewAction {
     std::optional<TileDecorations::Brush> tileDecoration;
     std::optional<bool> randomTileVariation;
     std::optional<ScreenLighting> lighting;
+    MakerGroundPaintAction ground;
 };
 
 enum class MakerDraftDialogMode : uint8_t {
@@ -264,8 +289,17 @@ enum class MakerDraftDialogMode : uint8_t {
     NewCampaign,
     RenameCampaign,
     CampaignFromOverworld,
-    NameCampaignPuzzle,
     ConfirmRemoveCampaign,
+    RenameGroundMap,
+    GroundTexture,
+    GroundBrushValue,
+};
+
+struct MakerPuzzleRow {
+    std::string id;
+    std::string name;
+    bool defaultPuzzle = false;
+    bool shippedPuzzle = false;
 };
 
 struct MakerDraftDialogState {
@@ -288,6 +322,8 @@ struct MakerDraftDialogState {
     std::string_view campaignName;
     std::string_view campaignStatus;
     bool bundledCampaign = false;
+    std::span<const MakerPuzzleRow> puzzles;
+    std::size_t groundField = 0;
 };
 
 struct MakerDraftDialogAction {
@@ -309,6 +345,7 @@ struct MakerDraftDialogAction {
     std::string name;
     uint32_t width = 0;
     uint32_t height = 0;
+    std::string puzzleId;
 };
 
 struct MakerCameraDialogState {
@@ -494,6 +531,7 @@ private:
     UiScroll helpScroll_;
     UiScroll layerScroll_;
     UiScroll propertyScroll_;
+    UiScroll groundPaintScroll_;
     UiScroll problemsScroll_;
     UiScroll toolbarOverflowScroll_;
     UiControlId toolbarOverflowFocus_ = 0;

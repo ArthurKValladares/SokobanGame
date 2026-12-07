@@ -261,6 +261,8 @@ public:
     // accounting unchanged. Returns `updated = false` when the texture is not
     // resident.
     TextureUpdate updateTexture(RenderTexture texture, const ImageData& image);
+    void bindPaintedGroundMasks(RenderFrameData& frame, uint32_t pendingFrames);
+    void retireUnusedGroundMasks(uint32_t pendingFrames);
     struct PublicationResult {
         std::size_t publications = 0;
         bool descriptorsChanged = false;
@@ -587,6 +589,12 @@ private:
     // Descriptor-indexed. Manifest/editor definitions occupy low indices;
     // discovered glTF definitions occupy stable high indices.
     std::vector<std::optional<RuntimeTextureDefinition>> textureDefinitions_;
+    struct GroundMaskSlot {
+        std::shared_ptr<const RenderTexture> descriptor;
+        GroundBlendMask mask;
+        TextureResource gpu;
+    };
+    std::vector<GroundMaskSlot> groundMaskSlots_;
     // How the heap is split between the manifest's stable low indices and the
     // glTF textures discovered at load time, and which slots are live.
     TextureDescriptorSpace textureSpace_;

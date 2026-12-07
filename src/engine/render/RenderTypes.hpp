@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/FrameArray.hpp"
+#include "engine/GroundBlendMask.hpp"
 #include "engine/LevelLocation.hpp"
 #include "engine/Math.hpp"
 #include "engine/render/NineSlice.hpp"
@@ -520,6 +521,9 @@ struct RenderFrameData {
         Shadows shadows {};
         AmbientOcclusion ambientOcclusion {};
         Atmosphere atmosphere {};
+        // Strength of the low volumetric layer over the board, from clear to dense.
+        float groundFog = 0.0f;
+        Vec3 groundFogColor = atmosphere.color;
         IslandMist islandMist {};
         CloudLight cloudLight {};
 
@@ -645,6 +649,8 @@ struct RenderFrameData {
             EditorDecorationHighlight::None;
         // Per-tile authored material. Empty preserves the legacy screen fallback.
         std::optional<GroundSplatTextures> groundSplat;
+        // One-based entry in the frame's paintedGroundMasks. Zero uses the manifest mask.
+        uint32_t paintedGroundMask = 0;
         GridPosition groundSplatOrigin {};
         uint32_t groundRockVariant = 0;
         // Native ground bodies contain the exposed rock sides. Their authored
@@ -1005,6 +1011,12 @@ struct RenderFrameData {
     FrameArray<DebugItemLabel> debugItemLabels;
 #endif
     GroundSplatTextures groundSplat {};
+    struct PaintedGroundMask {
+        GroundBlendMask mask;
+        // Prepared frames keep their descriptor until their CPU frame lease ends.
+        std::shared_ptr<const RenderTexture> texture;
+    };
+    std::vector<PaintedGroundMask> paintedGroundMasks;
     float requestedGroundRimWidth = 0.0f;
     float requestedGroundRimDepth = 0.0f;
     // Owning optional build output. Exact resolved geometry keys gate reuse;

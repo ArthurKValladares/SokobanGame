@@ -43,7 +43,8 @@ bool LightingPalette::valid() const noexcept
     };
     return colorInRange(sunColor, 1.0f) && inRange(sunIntensity, config::maximumSunIntensity) &&
         colorInRange(ambientColor, 1.0f) && inRange(ambientIntensity, config::maximumAmbientLightIntensity) &&
-        colorInRange(atmosphereColor, 1.0f) && colorInRange(skyTint, maximumSkyTint);
+        colorInRange(atmosphereColor, 1.0f) && colorInRange(skyTint, maximumSkyTint) &&
+        inRange(groundFog, 1.0f) && colorInRange(groundFogColor, 1.0f);
 }
 
 bool sameLightingMoodName(std::string_view left, std::string_view right)
@@ -96,6 +97,8 @@ void to_json(Json& object, const NamedLightingMood& mood)
             { "ambientIntensity", mood.palette.ambientIntensity },
             { "atmosphereColor", color(mood.palette.atmosphereColor) },
             { "skyTint", color(mood.palette.skyTint) },
+            { "groundFog", mood.palette.groundFog },
+            { "groundFogColor", color(mood.palette.groundFogColor) },
         } },
     };
 }
@@ -103,6 +106,7 @@ void to_json(Json& object, const NamedLightingMood& mood)
 void from_json(const Json& object, NamedLightingMood& mood)
 {
     const auto& palette = object.at("palette");
+    const auto groundFog = palette.find("groundFog");
     NamedLightingMood parsed {
         .name = object.at("name").get<std::string>(),
         .palette = {
@@ -112,8 +116,11 @@ void from_json(const Json& object, NamedLightingMood& mood)
             .ambientIntensity = readNumber(palette.at("ambientIntensity")),
             .atmosphereColor = readColor(palette.at("atmosphereColor")),
             .skyTint = readColor(palette.at("skyTint")),
+            .groundFog = groundFog == palette.end() ? 0.0f : readNumber(*groundFog),
         },
     };
+    if (const auto fogColor = palette.find("groundFogColor"); fogColor != palette.end())
+        parsed.palette.groundFogColor = readColor(*fogColor);
     validateMood(parsed);
     mood = std::move(parsed);
 }

@@ -178,9 +178,16 @@ bool islandMistSamplesSceneDepth(const RenderFrameData& frameData)
         frameData.levelHeight > 0;
 }
 
+bool groundFogSamplesSceneDepth(const RenderFrameData& frameData)
+{
+    return frameData.lighting.groundFog > 0.0f &&
+        frameData.viewMode == RenderViewMode::Isometric3D && frameData.levelWidth && frameData.levelHeight;
+}
+
 bool atmosphereSamplesSceneDepth(const RenderFrameData& frameData)
 {
     return baseAtmosphereSamplesSceneDepth(frameData.lighting.atmosphere) ||
+        groundFogSamplesSceneDepth(frameData) ||
         islandMistSamplesSceneDepth(frameData) ||
         !frameData.overworldFogVolumes.empty();
 }
@@ -1538,32 +1545,38 @@ private:
                 .writeDepth = true,
             },
             inset);
-        if (!hasTranslucency) {
+        const bool groundFog = groundFogSamplesSceneDepth(frameData);
+        if (!hasTranslucency && !groundFog) {
             return;
         }
         swapchain_.publishSceneDepth(commandBuffer, stats_);
-        // Refracting water and blurred surfaces sample the preview's opaque
-        // geometry. The main descriptor still holds the untouched world for
-        // ScreenPreviewOverlay, so this copy cannot erase its edge feather.
-        swapchain_.copyResolvedSceneColor(commandBuffer, stats_, std::nullopt, true);
-        const bool crystalOutlines = hasFacetedInteractionOutlines(frameData);
-        recordScenePass(
-            commandBuffer,
-            colorView,
-            resolveView,
-            frameData,
-            scene,
-            ScenePassOptions {
-                .translucent = true,
-                .loadColor = true,
-                .storeColor = crystalOutlines || !resolveView,
-                .loadDepth = true,
-                .writeDepth = false,
-            },
-            inset);
-        if (crystalOutlines) {
-            recordFacetedInteractionOutlines(commandBuffer, colorView, resolveView,
-                frameData, scene, inset);
+        if (hasTranslucency) {
+            // Keep the main view's edge-feather snapshot while refracting
+            // water and blurred surfaces sample the preview's opaque geometry.
+            swapchain_.copyResolvedSceneColor(commandBuffer, stats_, std::nullopt, true);
+            const bool crystalOutlines = hasFacetedInteractionOutlines(frameData);
+            recordScenePass(
+                commandBuffer,
+                colorView,
+                resolveView,
+                frameData,
+                scene,
+                ScenePassOptions {
+                    .translucent = true,
+                    .loadColor = true,
+                    .storeColor = crystalOutlines || !resolveView,
+                    .loadDepth = true,
+                    .writeDepth = false,
+                },
+                inset);
+            if (crystalOutlines) {
+                recordFacetedInteractionOutlines(commandBuffer, colorView, resolveView,
+                    frameData, scene, inset);
+            }
+        }
+        if (groundFog) {
+            recordAtmosphere(commandBuffer, frameData,
+                isoClipFromWorld(scene.isoLayout, scene.renderExtent), false, inset);
         }
         swapchain_.prepareSceneDepthAttachment(commandBuffer, stats_);
     }
@@ -1762,7 +1775,8 @@ private:
         VkCommandBuffer commandBuffer,
         const RenderFrameData& frameData,
         const Mat4& clipFromWorld,
-        bool preserveMultisampleColor)
+        bool preserveMultisampleColor,
+        std::optional<VkRect2D> previewArea = std::nullopt)
     {
         SOKOBAN_PROFILE_SCOPE("Renderer.Record atmosphere");
         const RenderFrameData::Lighting& lighting = frameData.lighting;
@@ -1777,13 +1791,15 @@ private:
         // and invalidate captures used to tune the bilateral filter.
         if (!atmosphereSamplesSceneDepth(frameData) ||
             !atmospherePass_.valid() ||
-            lighting.ambientOcclusion.debug !=
-                RenderFrameData::Lighting::AmbientOcclusion::Debug::Off) {
+            (!previewArea && lighting.ambientOcclusion.debug !=
+                RenderFrameData::Lighting::AmbientOcclusion::Debug::Off)) {
             return;
         }
 
-        const VkExtent2D extent = swapchain_.renderExtent();
-        const VkExtent2D integrationExtent = atmospherePass_.extent();
+        const VkRect2D viewArea = previewArea.value_or(
+            VkRect2D { .extent = swapchain_.renderExtent() });
+        const VkExtent2D extent = viewArea.extent;
+        const VkExtent2D integrationExtent = VulkanAtmospherePass::integrationExtent(extent);
         const VkImageView resolveView = multisampleComposite
             ? swapchain_.resolveColorView()
             : VK_NULL_HANDLE;
@@ -1791,8 +1807,8 @@ private:
             ? swapchain_.renderColorView()
             : swapchain_.resolvedColorView();
         const VkViewport compositeViewport {
-            .x = 0.0f,
-            .y = static_cast<float>(extent.height),
+            .x = static_cast<float>(viewArea.offset.x),
+            .y = static_cast<float>(viewArea.offset.y) + static_cast<float>(extent.height),
             .width = static_cast<float>(extent.width),
             .height = -static_cast<float>(extent.height),
             .minDepth = 0.0f,
@@ -1821,7 +1837,14 @@ private:
             .colorView = colorView,
             .compositeViewport = compositeViewport,
             .integrationViewport = integrationViewport,
+            .previewArea = previewArea,
         };
+        if (previewArea) {
+            // Only the selected screen's ground fog is requested here. Main
+            // view atmosphere phases already own this frame's timestamp slots.
+            recordGroundFog(pass);
+            return;
+        }
         const auto recordMedium = [&](
             const RenderFrameData::Lighting::Atmosphere& atmosphere,
             const RenderFrameData::OverworldFogVolume* volume,
@@ -1848,7 +1871,8 @@ private:
         }
 
         const bool islandMist = islandMistSamplesSceneDepth(frameData);
-        if (!islandMist && frameData.overworldFogVolumes.empty()) {
+        const bool groundFog = groundFogSamplesSceneDepth(frameData);
+        if (!islandMist && !groundFog && frameData.overworldFogVolumes.empty()) {
             return;
         }
         gpuProfiler_.beginPhase(
@@ -1860,6 +1884,9 @@ private:
         // already in the scene target.
         if (islandMist) {
             recordIslandMist(pass);
+        }
+        if (groundFog) {
+            recordGroundFog(pass);
         }
         if (!frameData.overworldFogVolumes.empty()) {
             const RenderFrameData::Lighting::Atmosphere fogOfWar {
@@ -1920,6 +1947,7 @@ private:
         VkImageView colorView;
         VkViewport compositeViewport;
         VkViewport integrationViewport;
+        std::optional<VkRect2D> previewArea;
     };
 
     // The island mist: one bounded medium hanging below the part of the
@@ -1982,6 +2010,43 @@ private:
             mist.sampleCount);
     }
 
+    // A bank resting at terrain and water level, thinning through the actors
+    // above it and spilling into the open air around the board.
+    void recordGroundFog(const AtmospherePass& pass)
+    {
+        const auto& frame = pass.frameData;
+        const FramedBoardArea board = framedBoardArea(frame);
+        const float base = groundFogBaseHeight(frame, board.minimum, board.maximum);
+        constexpr float reach = 14.0f;
+        const RenderFrameData::OverworldFogVolume volume {
+            .minimum = { board.minimum.x - reach, board.minimum.y - reach, base - 4.0f },
+            .maximum = { board.maximum.x + reach, board.maximum.y + reach, base + 3.5f },
+        };
+        const RenderFrameData::Lighting::Atmosphere medium {
+            .enabled = true,
+            .color = frame.lighting.groundFogColor,
+            .density = 0.32f * std::clamp(frame.lighting.groundFog, 0.0f, 1.0f),
+            .heightFalloff = 1.25f,
+            .baseHeight = base,
+            .maxDistance = 1.0f,
+            .scatteringStrength = 0.72f,
+            .anisotropy = 0.12f,
+        };
+        const AtmosphereVolumeStyle style {
+            .edgeFadeDistance = reach,
+            .depthFalloff = 0.8f,
+            .ambientScale = 1.0f,
+            .verticalThickness = 0.4f,
+            .noiseScale = 0.38f,
+            .noiseStrength = 0.20f,
+            .noiseOffset = frame.effectAnimationTimeSeconds * 0.09f,
+            .colorNoiseScale = 0.23f,
+            .colorNoiseStrength = 0.10f,
+            .colorNoiseOffset = frame.effectAnimationTimeSeconds * 0.05f,
+        };
+        recordAtmosphereMedium(pass, medium, &volume, style, 20);
+    }
+
     // One participating medium: integrated into the reduced-resolution
     // target, then composited over the scene. `volume` bounds a fog volume
     // and is null for the medium that fills the view, which ignores `style`.
@@ -2023,6 +2088,10 @@ private:
         }
         const VkRect2D integrationScissor = atmosphereIntegrationRect(
             compositeScissor, extent, integrationExtent);
+        if (pass.previewArea) {
+            compositeScissor.offset.x += pass.previewArea->offset.x;
+            compositeScissor.offset.y += pass.previewArea->offset.y;
+        }
         ++stats_.atmosphereMediaCount;
         stats_.atmosphereCompositePixels +=
             static_cast<uint64_t>(compositeScissor.extent.width) *
@@ -2057,7 +2126,7 @@ private:
                 volume->minimum.x,
                 volume->minimum.y,
                 volume->minimum.z,
-                1.0f,
+                pass.previewArea ? 2.0f : 1.0f,
             };
             pushConstants.passData[1] = {
                 volume->maximum.x,
@@ -2071,6 +2140,15 @@ private:
                 volume->revealRadius,
                 volume->revealFeather,
             };
+            // Ground fog has no reveal circle. In the inset its four lanes
+            // locate this camera's depth pixels in the shared scene target.
+            if (pass.previewArea) {
+                const VkRect2D& area = *pass.previewArea;
+                pushConstants.passData[2] = {
+                    static_cast<float>(area.offset.x), static_cast<float>(area.offset.y),
+                    static_cast<float>(area.extent.width), static_cast<float>(area.extent.height),
+                };
+            }
             pushConstants.passData[3] = {
                 style.noiseOffset,
                 style.edgeFadeDistance,

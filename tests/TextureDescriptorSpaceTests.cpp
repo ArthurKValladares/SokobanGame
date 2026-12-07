@@ -150,6 +150,20 @@ void testDiscoveredSlotsStopAtTheManifestRange()
     CHECK(space.manifestHeadroom() == 0U);
 }
 
+void testGeneratedImagesShareCapacityWithFileTextures()
+{
+    TEST("generatedImagesShareCapacityWithFileTextures");
+    Space space;
+    space.reset(5, 2, 0);
+    CHECK(space.reserveRuntimeSlot() == 4);
+    CHECK(space.active().empty());
+    CHECK(space.claimDiscoveredSlot() == 3);
+    CHECK(space.reserveRuntimeSlot() == 2);
+    CHECK(!space.claimDiscoveredSlot());
+    CHECK(!space.reserveRuntimeSlot());
+    CHECK(space.active() == std::vector<uint32_t>{3});
+}
+
 void testHeadroomSaturatesWhenTheRangesAlreadyOverlap()
 {
     TEST("headroomSaturatesWhenTheRangesAlreadyOverlap");
@@ -264,6 +278,7 @@ int main()
     testGrowingBackwardsDoesNothing();
     testDiscoveredSlotsGrowDownWithoutMovingExistingSlots();
     testDiscoveredSlotsStopAtTheManifestRange();
+    testGeneratedImagesShareCapacityWithFileTextures();
     testHeadroomSaturatesWhenTheRangesAlreadyOverlap();
     testManifestCanHoldIsTheSameBoundary();
     testClearForgetsEverything();

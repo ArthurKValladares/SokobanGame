@@ -1144,6 +1144,20 @@ std::optional<GridPosition3> Application::pickCell(Vec2 position, UiRect scene)
     return renderer_.pickIsoGridCell(*preparedRenderFrame_, position, scene);
 }
 
+std::optional<Vec3> Application::pickGroundPoint(Vec2 position, UiRect scene)
+{
+    if (!preparedRenderFrame_) return std::nullopt;
+    return renderer_.pickIsoGroundPoint(*preparedRenderFrame_, position, scene);
+}
+
+std::optional<ImageData> Application::loadGroundMask(std::string_view name)
+{
+    const auto texture = assetManifest_.findTextureIdByName(name);
+    if (texture.isNone()) return std::nullopt;
+    const auto& entry = assetManifest_.textures().at(texture.index());
+    return loadRgbaImage(assetRoot_ / entry.path);
+}
+
 std::optional<GridPosition3> Application::pickPortalCell(Vec2 position, UiRect scene)
 {
     if (!preparedRenderFrame_) return std::nullopt;

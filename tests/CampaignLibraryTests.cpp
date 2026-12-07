@@ -6,6 +6,8 @@
 #include "engine/MakerDraftStore.hpp"
 #include "engine/MakerRecoveryStore.hpp"
 
+#include <nlohmann/json.hpp>
+
 #include <algorithm>
 #include <cstdlib>
 #include <filesystem>
@@ -30,7 +32,7 @@ void checkBundledRoundTrip()
     const auto originalMap =
         OverworldMap::load(official.levelsRoot / "overworld");
     const auto workspace = library.openWorkspace(official);
-    const MakerDraftStore store(workspace / "maker-drafts");
+    const MakerDraftStore store(temp.path() / "maker-drafts", workspace / "maker-drafts");
     CHECK(official.bundled && official.progressKey.empty());
     CHECK(library.openWorkspace(official) == workspace);
     const auto copy = library.publish(official);
@@ -109,7 +111,7 @@ void checkRenaming()
     const auto shipped = library.shipped();
     const auto custom = library.create("Starter");
     const auto workspace = library.openWorkspace(custom);
-    const MakerDraftStore drafts(workspace / "maker-drafts");
+    const MakerDraftStore drafts(temp.path() / "maker-drafts", workspace / "maker-drafts");
     const auto unfinished = drafts.save("Still editing", drafts.loadById(drafts.listLevels().at(0).id));
     const auto progress = campaignProgressDirectory(temp.path(), custom);
     fs::create_directories(progress);
@@ -227,7 +229,7 @@ void checkAuthoring()
         "conflicting campaign name");
     checkThrows([&] { (void)library.get("../invalid"); }, "invalid ID");
     const auto workspace = library.openWorkspace(initial);
-    const MakerDraftStore store(workspace / "maker-drafts");
+    const MakerDraftStore store(temp.path() / "maker-drafts", workspace / "maker-drafts");
     CHECK(workspace != library.openWorkspace(other));
     const auto first = store.listLevels().at(0);
     const auto puzzle = store.loadById(first.id);
@@ -244,6 +246,8 @@ void checkAuthoring()
           .draftId = added.id,
           .prerequisites = { { component.screen, flags[0].id } } });
     store.saveOverworld("Overworld", world, true);
+    CHECK(library.puzzleIds(initial) == (std::vector<std::string> { first.id, added.id }));
+    CHECK(library.puzzleIds(other) == std::vector<std::string> { first.id });
     const auto both = library.publish(initial);
     CHECK(both.progressKey.empty());
     const auto revisions = both.levelsRoot.parent_path().parent_path();
@@ -251,6 +255,15 @@ void checkAuthoring()
         return std::distance(
             fs::directory_iterator(revisions), fs::directory_iterator { });
     };
+    // A previous Maker version could leave a manual list newer than the published
+    // revision. Even an unlinked draft in that list must not renumber the playable flags.
+    auto staleOrder = nlohmann::json::parse(std::ifstream(workspace / "order.json"));
+    auto& staleScreen = staleOrder.at("levels").at(0).at("screens").at(0);
+    const auto unlinked = store.save("Unused listed puzzle", puzzle);
+    staleScreen["id"] = unlinked.id;
+    staleScreen["name"] = unlinked.name;
+    std::ofstream(workspace / "order.json") << staleOrder;
+
     const auto beforeRepeat = revisionCount();
     CHECK(library.publish(initial).levelsRoot == both.levelsRoot);
     CHECK(revisionCount() == beforeRepeat);
@@ -280,7 +293,9 @@ void checkAuthoring()
             .levels.at(1)
             .metadata.screenNames.at(0) == "Second, renamed");
 
-    store.deleteLevel(first.id);
+    flags[0].draftId = "missing-id";
+    store.saveOverworld("Overworld", world, true);
+    CHECK(store.findLevelById(first.id).has_value());
     const auto beforeFailure = revisionCount();
     checkThrows(
         [&] { (void)library.publish(initial); },
@@ -335,6 +350,182 @@ void checkStarterDimensions()
     CHECK(library.list().size() == before);
 }
 
+void checkSharedSelectorLinks()
+{
+    TEST("shared draft identity, default tab and independent playable revisions");
+    const ScopedTestDirectory temp("campaign-shared-selectors");
+    const CampaignLibrary library(temp.path(), SOKOBAN_TEST_LEVELS);
+    const MakerDraftStore shared(temp.path() / "maker-drafts");
+    library.preparePuzzleLibrary();
+    CHECK(!library.hasLocalChanges("default"));
+    const auto shippedIds = library.defaultPuzzleIds();
+    CHECK(!shippedIds.empty());
+    library.preparePuzzleLibrary();
+    CHECK(library.defaultPuzzleIds() == shippedIds);
+    CHECK(shared.listLevels().size() == shippedIds.size());
+    const auto a = library.create("North");
+    const auto b = library.create("South");
+    const auto starterId = library.puzzleIds(a).at(0);
+    CHECK(library.puzzleIds(b) == std::vector<std::string> { starterId });
+    const auto original = shared.loadById(starterId);
+    const auto puzzle = shared.save("Passage", original);
+    const auto unused = shared.save("Loose draft", original);
+    const auto official = library.shipped();
+    const MakerDraftStore defaultWorld(library.openWorkspace(official) / "maker-drafts");
+    auto world = defaultWorld.loadOverworld("Overworld");
+    const auto originalWorld = world;
+    auto& flag = world.definitions.at(0).definition.selectors.at(0);
+    flag.draftId = puzzle.id;
+    flag.draftName = puzzle.name;
+    defaultWorld.saveOverworld("Overworld", world, true);
+    const auto defaults = library.defaultPuzzleIds();
+    CHECK(std::ranges::find(defaults, puzzle.id) != defaults.end());
+    defaultWorld.saveOverworld("Overworld", originalWorld, true);
+    CHECK(library.defaultPuzzleIds() == shippedIds);
+
+    const MakerDraftStore north(library.openWorkspace(a) / "maker-drafts");
+    const MakerDraftStore south(library.openWorkspace(b) / "maker-drafts");
+    auto sharedWorld = north.loadOverworld("Overworld");
+    auto& flags = sharedWorld.definitions[0].definition.selectors;
+    flags.push_back({ .id = 2, .cell = {3, 1, 1}, .draftName = puzzle.name });
+    flags.push_back({ .id = 3, .cell = {4, 1, 1}, .draftId = puzzle.id });
+    north.saveOverworld("Overworld", sharedWorld, true);
+    south.saveOverworld("Overworld", sharedWorld, true);
+    CHECK(library.puzzleIds(a) == (std::vector<std::string>{starterId, puzzle.id}));
+    const auto publishedA = library.publish(a);
+    const auto publishedB = library.publish(b);
+    CHECK(loadPuzzleCatalog(publishedA.levelsRoot).screenCounts() == (std::vector<int>{1, 1}));
+    auto edited = original;
+    edited.cameraAngles = CameraAngles { .pitchDegrees = 42.0f, .yawDegrees = 63.0f };
+    const auto weights = GroundBlendMask::fromImage({
+        .width = 1, .height = 1, .rgba = {std::byte{64}, std::byte{32}, std::byte{7}, std::byte{152}},
+    });
+    edited.groundSplats.push_back({
+        .name = "Path", .base = "GroundGrass", .detail = "GroundRock", .mask = "GroundSplatMap",
+        .paintedMask = weights,
+    });
+    shared.saveById(puzzle.id, edited);
+    const auto revisedA = library.publish(a);
+    CHECK(Level::loadDefinitionFromFile(revisedA.levelsRoot / "level1/screen0.scr") == edited);
+    CHECK(Level::loadDefinitionFromFile(publishedB.levelsRoot / "level1/screen0.scr") == original);
+    // Removing one of two links keeps its puzzle. Removing the last drops it on the next publish.
+    flags.pop_back();
+    south.saveOverworld("Overworld", sharedWorld, true);
+    CHECK(loadPuzzleCatalog(library.publish(b).levelsRoot).screenCounts() == (std::vector<int>{1, 1}));
+    flags.pop_back();
+    south.saveOverworld("Overworld", sharedWorld, true);
+    const auto revisedB = library.publish(b);
+    CHECK(loadPuzzleCatalog(revisedB.levelsRoot).screenCounts() == std::vector<int>{1});
+    CHECK(shared.loadById(puzzle.id) == edited);
+    flags.clear();
+    south.saveOverworld("Overworld", sharedWorld, true);
+    CHECK(library.puzzleIds(b).empty());
+    checkThrows([&] { (void)library.publish(b); }, "no linked puzzles to play");
+    CHECK(library.get(b.id).levelsRoot == revisedB.levelsRoot);
+    library.remove(a.id);
+    library.remove(b.id);
+    CHECK(shared.findLevelById(puzzle.id).has_value());
+    CHECK(shared.findLevelById(unused.id).has_value());
+}
+
+void checkLegacySharedMigration()
+{
+    TEST("migrate private puzzle drafts, flags and journals once");
+    const ScopedTestDirectory temp("campaign-legacy-shared");
+    const CampaignLibrary library(temp.path(), SOKOBAN_TEST_LEVELS);
+    const auto campaign = library.create("Older campaign");
+    const auto workspace = library.openWorkspace(campaign);
+    const MakerDraftStore shared(temp.path() / "maker-drafts");
+    const MakerDraftStore privateStore(workspace / "maker-drafts");
+    const auto starter = shared.findLevelById(library.puzzleIds(campaign).at(0)).value();
+    const auto puzzle = shared.loadById(starter.id);
+    auto edited = puzzle;
+    edited.cameraAngles = CameraAngles { .pitchDegrees = 35.0f, .yawDegrees = 63.0f };
+    const auto local = privateStore.importLevel("fixture", starter.id, starter.name, edited);
+    const auto loose = privateStore.save("Unpublished local puzzle", puzzle);
+    // An old workspace can share both a name and an ID with an unrelated global draft.
+    CHECK(local.id == starter.id && local.name == starter.name);
+    using Json = nlohmann::json;
+    const Json member = { { "name", local.name }, { "id", local.id }, { "label", "First Steps" } };
+    const Json levels = Json::array({ { { "name", "First Steps" }, { "screens", Json::array({ member }) } } });
+    std::ofstream(workspace / "order.json") << Json { { "format", 1 }, { "levels", levels } };
+    std::ofstream(workspace / "import.json") << Json { { "format", 1 }, { "levels", levels },
+        { "revision", campaign.levelsRoot.parent_path().filename().string() } };
+    auto world = privateStore.loadOverworld("Overworld");
+    world.definitions[0].definition.selectors[0].draftId.reset(); // Pre-stable-ID flag.
+    privateStore.saveOverworld("Overworld", world, true);
+    const MakerRecoveryStore recovery(workspace / "maker-recovery");
+    recovery.save({ .draftName = local.name, .draftId = local.id, .document = edited });
+    recovery.save({ .draftName = "Overworld", .activeScreen = 1, .document = world });
+
+    // Fail the migration marker write after the maps and journals were converted.
+    const auto blockedWrite = workspace / "order.json.tmp";
+    fs::create_directories(blockedWrite / "occupied");
+    library.preparePuzzleLibrary();
+    CHECK(fs::is_regular_file(workspace / ".shared-migration/order.json"));
+    checkThrows([&] { library.remove(campaign.id); }, "keep a workspace whose migration cannot commit");
+    CHECK(fs::is_directory(workspace));
+    fs::remove(blockedWrite / "occupied");
+    fs::remove(blockedWrite);
+    library.preparePuzzleLibrary();
+    const auto ids = library.puzzleIds(campaign);
+    CHECK(ids.size() == 1 && ids[0] != starter.id);
+    CHECK(shared.loadById(loose.id) == puzzle);
+    CHECK(shared.loadById(ids[0]) == edited);
+    CHECK(shared.loadById(starter.id) == puzzle);
+    CHECK(privateStore.loadOverworld("Overworld").definitions[0].definition.selectors[0].draftId == ids[0]);
+    CHECK(recovery.load(MakerRecoveryKind::Puzzle)->draftId == ids[0]);
+    const auto journal = recovery.load(MakerRecoveryKind::Overworld);
+    CHECK(std::get<OverworldDraftOverride>(journal->document).definitions[0].definition.selectors[0].draftId == ids[0]);
+    const auto published = library.publish(campaign);
+    CHECK(published.progressKey.empty());
+    CHECK(loadPuzzleCatalog(published.levelsRoot).screenCounts() == std::vector<int>{1});
+    CHECK(Level::loadDefinitionFromFile(published.levelsRoot / "level0/screen0.scr") == edited);
+    library.preparePuzzleLibrary();
+    CHECK(library.puzzleIds(campaign) == ids);
+    library.remove(campaign.id);
+    CHECK(shared.findLevelById(ids[0]).has_value());
+    CHECK(shared.findLevelById(loose.id).has_value());
+
+    const auto unopened = library.create("Unopened legacy workspace");
+    const MakerDraftStore orphaned(temp.path() / "campaign-workspaces" / unopened.id / "maker-drafts");
+    const auto privateOnly = orphaned.save("Rescued draft", puzzle);
+    library.remove(unopened.id);
+    CHECK(shared.loadById(privateOnly.id) == puzzle);
+}
+
+void checkPortableMembership()
+{
+    TEST("open downloaded playable copies in an independent puzzle library");
+    const ScopedTestDirectory sourceSave("campaign-membership-source"), arrivalSave("campaign-membership-arrival");
+    const CampaignLibrary source(sourceSave.path(), {}), arrival(arrivalSave.path(), {});
+    const auto a = source.create("First world");
+    const auto b = source.create("Another world");
+    const auto c = source.create("Later world");
+    const auto id = source.puzzleIds(a).at(0);
+    const MakerDraftStore sourceDrafts(sourceSave.path() / "maker-drafts"), shared(arrivalSave.path() / "maker-drafts");
+    const auto definition = sourceDrafts.loadById(id);
+    auto unrelated = definition;
+    unrelated.cameraAngles = CameraAngles { .pitchDegrees = 35.0f, .yawDegrees = 63.0f };
+    shared.importLevel("unrelated", id, "First Steps", unrelated);
+    for (const auto& campaign : {a, b, c}) {
+        const auto target = arrivalSave.path() / "campaigns" / campaign.id;
+        fs::create_directories(target.parent_path());
+        fs::copy(sourceSave.path() / "campaigns" / campaign.id, target, fs::copy_options::recursive);
+    }
+    const auto importedId = arrival.puzzleIds(a).at(0);
+    CHECK(importedId != id && shared.loadById(importedId) == definition && shared.loadById(id) == unrelated);
+    CHECK(arrival.puzzleIds(b) == std::vector<std::string> {importedId});
+    const MakerDraftStore localWorld(arrival.openWorkspace(a) / "maker-drafts");
+    CHECK(localWorld.loadOverworld("Overworld").definitions[0].definition.selectors[0].draftId == importedId);
+    CHECK(arrival.publish(a).progressKey.empty());
+    shared.deleteLevel(importedId);
+    const auto missing = arrival.puzzleIds(c).at(0);
+    CHECK(!shared.findLevelById(missing));
+    checkThrows([&] { (void)arrival.publish(c); }, "deleted portable member stays missing");
+    CHECK(shared.loadById(id) == unrelated);
+}
+
 void checkLooseDraftAndMalformedEntries()
 {
     TEST(
@@ -343,7 +534,7 @@ void checkLooseDraftAndMalformedEntries()
     const ScopedTestDirectory temp("campaign-library");
     const CampaignLibrary library(temp.path(), SOKOBAN_TEST_LEVELS);
     const auto first = library.create("Starter", 4, 2);
-    const MakerDraftStore store(library.openWorkspace(first) / "maker-drafts");
+    const MakerDraftStore store(temp.path() / "maker-drafts", library.openWorkspace(first) / "maker-drafts");
     const auto linked = store.listLevels().at(0);
     const auto definition = store.loadById(linked.id);
     store.save("Unused", definition);
@@ -357,14 +548,9 @@ void checkLooseDraftAndMalformedEntries()
     };
     world.layout->screens.push_back({ 2, "screen2.scr", { 1, 0 } });
     world.definitions.push_back(neighbor);
-    auto edited = definition;
-    edited.cameraAngles =
-        CameraAngles { .pitchDegrees = 42.0f, .yawDegrees = 63.0f };
-    const MakerRecoverySnapshot dirty { .draftName = linked.name,
-                                        .draftId = linked.id,
-                                        .document = edited };
-    const auto copy = library.createFromDraft("Imported", store, world, &dirty);
+    const auto copy = library.createFromDraft("Imported", world);
     CHECK(store.loadById(linked.id) == definition);
+    CHECK(library.puzzleIds(copy) == std::vector<std::string> { linked.id });
     store.deleteLevel(linked.id);
     CHECK(
         loadPuzzleCatalog(copy.levelsRoot).screenCounts() ==
@@ -376,9 +562,9 @@ void checkLooseDraftAndMalformedEntries()
     CHECK(map.selectors()[1].prerequisites.size() == 1);
     CHECK(
         Level::loadDefinitionFromFile(copy.levelsRoot / "level0/screen0.scr") ==
-        edited);
+        definition);
     checkThrows(
-        [&] { (void)library.createFromDraft("Missing", store, world); },
+        [&] { (void)library.createFromDraft("Missing", world); },
         "broken draft reference");
     CHECK(library.list().size() == 3);
     fs::create_directories(temp.path() / "campaigns/default");
@@ -396,6 +582,9 @@ int main()
     try {
         checkBundledRoundTrip();
         checkAuthoring();
+        checkSharedSelectorLinks();
+        checkLegacySharedMigration();
+        checkPortableMembership();
         checkStarterDimensions();
         checkLooseDraftAndMalformedEntries();
         checkRemoval();

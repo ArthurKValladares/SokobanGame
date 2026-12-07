@@ -120,7 +120,8 @@ ImageData verifyPreview(SDL_Window* window, const std::filesystem::path& root,
         { .vsync = false }, {}, false, true, true, false);
     UiContext ui(font);
     const auto capture = [&](Vec4 mainColor, Vec4 previewColor, bool water,
-                             bool causticsOnly = true) {
+                             bool causticsOnly = true, std::optional<Vec3> previewFog = {},
+                             std::optional<Vec3> mainFog = {}) {
         // Exercise both descriptor frame slots and retained image layouts.
         for (int frame = 0; frame < 3; ++frame) {
             ui.beginFrame({ 640, 360 }, {}, false, false);
@@ -131,6 +132,10 @@ ImageData verifyPreview(SDL_Window* window, const std::filesystem::path& root,
             ImGui::Render();
 #endif
             auto preview = scene(previewColor, water);
+            if (previewFog) {
+                preview.lighting.groundFog = 1.0f;
+                preview.lighting.groundFogColor = *previewFog;
+            }
             preview.waterRendering.visualizeCausticsOnly = causticsOnly;
             if (!causticsOnly) {
                 preview.waterRendering.refractionStrength =
@@ -140,8 +145,15 @@ ImageData verifyPreview(SDL_Window* window, const std::filesystem::path& root,
                 preview.waterRendering.underwaterCausticStrength =
                     RenderFrameData::defaultWaterRendering().underwaterCausticStrength;
             }
+            auto main = scene(mainColor, false, true);
+            if (mainFog) {
+                main.lighting.groundFog = 1.0f;
+                main.lighting.groundFogColor = *mainFog;
+            }
+            // The opaque comparison measures the inset composite before any bloom spill.
+            if (!water) main.outputTransform.bloomEnabled = false;
             renderer.drawFrame(renderer.prepareFrame(
-                scene(mainColor, false, true), std::move(preview)), ui.drawData(), true);
+                std::move(main), std::move(preview)), ui.drawData(), true);
         }
         return renderer.captureRenderedFrame();
     };
@@ -171,8 +183,42 @@ ImageData verifyPreview(SDL_Window* window, const std::filesystem::path& root,
     const ImageData tintedGreenWorld = capture(green, blue, true, false);
     verify(difference(tintedRedWorld, tintedGreenWorld, xBegin, yBegin, xEnd, yEnd) < 0.1,
         "Tinted refracting preview water leaked the main world");
-    // Return to an opaque preview after sampling depth, then back to water.
-    (void)capture(red, blue, false);
+    // No water or translucent geometry requests a depth publication on these
+    // frames. Ground fog must request the preview's depth itself.
+    constexpr Vec3 whiteFog { 1.0f, 1.0f, 1.0f };
+    constexpr Vec3 greenFog { 0.05f, 0.9f, 0.05f };
+    const ImageData opaque = capture(red, blue, false);
+    const ImageData foggy = capture(red, blue, false, true, whiteFog);
+    const double fogChange = difference(opaque, foggy, xBegin, yBegin, xEnd, yEnd);
+    std::cout << "Opaque preview ground fog at scale " << scale << ": " << fogChange << '\n';
+    verify(fogChange > 1.0, "Ground fog did not change the opaque screen-selector preview");
+    const uint32_t insetWidth = static_cast<uint32_t>(static_cast<float>(opaque.width) * ScreenPreviewOverlay::scale);
+    const uint32_t insetHeight = static_cast<uint32_t>(static_cast<float>(opaque.height) * ScreenPreviewOverlay::scale);
+    const uint32_t insetX = (opaque.width - insetWidth) / 2U;
+    const uint32_t insetY = (opaque.height - insetHeight) / 2U;
+    // At half scale, tonemapping linearly upsamples the scene to the display,
+    // then capture linearly downsamples it. A capture pixel can therefore
+    // include its immediate scene neighbors. At native scale it samples only itself.
+    const uint32_t filterRadius = scale < 100 ? 1U : 0U;
+    const uint32_t left = insetX - filterRadius;
+    const uint32_t right = insetX + insetWidth + filterRadius;
+    const uint32_t top = insetY - filterRadius;
+    const uint32_t bottom = insetY + insetHeight + filterRadius;
+    verify(difference(opaque, foggy, 0, 0, opaque.width, top) == 0.0 &&
+            difference(opaque, foggy, 0, bottom, opaque.width, opaque.height) == 0.0 &&
+            difference(opaque, foggy, 0, top, left, bottom) == 0.0 &&
+            difference(opaque, foggy, right, top, opaque.width, bottom) == 0.0,
+        "Screen-selector ground fog changed the main world outside the inset's sampling footprint");
+
+    const ImageData tintedPreview = capture(red, blue, false, true, greenFog);
+    verify(difference(foggy, tintedPreview, xBegin, yBegin, xEnd, yEnd) > 1.0,
+        "Changing only the ground fog color did not tint the preview");
+    const ImageData whiteMain = capture(red, blue, false, true, greenFog, whiteFog);
+    const ImageData greenMain = capture(red, blue, false, true, greenFog, greenFog);
+    verify(difference(whiteMain, greenMain, xBegin, 0, xEnd, top) > 1.0,
+        "Changing only the ground fog color did not tint the main view");
+    verify(difference(whiteMain, greenMain, xBegin, yBegin, xEnd, yEnd) == 0.0,
+        "The main view's ground fog color tinted the selected screen");
     return capture(red, blue, true, false);
 }
 

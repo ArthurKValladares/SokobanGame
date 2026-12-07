@@ -248,6 +248,24 @@ public:
         (void)frame();
     }
 
+    void increaseRedChannel(const char* colorLabel)
+    {
+        ImGuiWindow* window = ImGui::FindWindowByName("Editor regression");
+        const ImGuiID red = ImHashStr("##X", 0, window->GetID(colorLabel));
+        const auto located = frame(nullptr, Widget { red, window });
+        if (!located.buttonCenter) throw std::runtime_error(std::string("Missing color editor: ") + colorLabel);
+        auto& io = ImGui::GetIO();
+        const ImVec2 center = *located.buttonCenter;
+        io.AddMousePosEvent(center.x, center.y);
+        (void)frame();
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, true);
+        (void)frame();
+        io.AddMousePosEvent(center.x + 64.0f, center.y);
+        (void)frame();
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left, false);
+        (void)frame();
+    }
+
     std::optional<ScreenLighting> lightingPreview() const { return ui_.lightingPreview(editor); }
     const MoodLibrary& moodLibrary() const { return moodLibrary_; }
 
@@ -427,6 +445,8 @@ void customMoodPreviewSaveReuseAndCancel()
     CHECK(panel.lightingPreview()->palette().skyTint.x > 1.0f);
     panel.click("Sun Intensity");
     CHECK(panel.lightingPreview()->palette().sunIntensity != paletteFor(LightingMood::GoldenHour).sunIntensity);
+    panel.click("Ground Fog");
+    CHECK(panel.lightingPreview()->palette().groundFog != paletteFor(LightingMood::GoldenHour).groundFog);
     CHECK(!panel.editor.lighting());
     panel.click("Cancel Mood Edits");
     CHECK(!panel.lightingPreview());
@@ -436,7 +456,14 @@ void customMoodPreviewSaveReuseAndCancel()
     panel.click("Customize Mood");
     panel.chooseComboItem("Start From", "Moonlight");
     panel.click("Ambient Intensity");
+    panel.click("Ground Fog");
+    const auto beforeColor = panel.lightingPreview()->palette();
+    panel.increaseRedChannel("Ground Fog Color");
     const LightingPalette edited = panel.lightingPreview()->palette();
+    CHECK(edited.groundFogColor.x > beforeColor.groundFogColor.x);
+    CHECK(edited.atmosphereColor == beforeColor.atmosphereColor);
+    CHECK(edited.groundFog == beforeColor.groundFog);
+    CHECK(edited.groundFog != paletteFor(LightingMood::Moonlight).groundFog);
     panel.click("Mood Name");
     panel.typeText("Blue ##mist");
     panel.click("Save & Apply Mood");

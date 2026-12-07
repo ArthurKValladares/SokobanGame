@@ -1,4 +1,5 @@
 #include "engine/render/AtmosphereMath.hpp"
+#include "engine/render/RenderTypes.hpp"
 
 #include <algorithm>
 #include <array>
@@ -56,6 +57,34 @@ AtmosphereVolumeBounds islandMistBounds(
             topHeight,
         },
     };
+}
+
+float groundFogBaseHeight(
+    const RenderFrameData& frame, Vec2 framedMinimum, Vec2 framedMaximum) noexcept
+{
+    float heightSum = 0.0f;
+    float areaSum = 0.0f;
+    const auto addSurface = [&](Vec2 position, Vec2 size, float height) {
+        const float width = std::max(0.0f,
+            std::min(position.x + size.x, framedMaximum.x) - std::max(position.x, framedMinimum.x));
+        const float depth = std::max(0.0f,
+            std::min(position.y + size.y, framedMaximum.y) - std::max(position.y, framedMinimum.y));
+        const float area = width * depth;
+        heightSum += area * height;
+        areaSum += area;
+    };
+    for (const auto& tile : frame.tiles) {
+        if (tile.groundTop && !tile.cliffWall && !tile.pickOnly && !tile.isEditorPreview && !tile.isResizePreview) {
+            addSurface(tile.position, tile.size, tile.baseElevation + tile.height);
+        }
+    }
+    for (const auto& water : frame.waterSurfaces) {
+        if (!water.isEditorPreview && !water.isResizePreview) {
+            addSurface(water.position, water.size, water.elevation);
+        }
+    }
+    return areaSum > 0.0f ? heightSum / areaSum
+        : static_cast<float>(frame.cameraExtent ? frame.cameraExtent->originZ : 0) + 1.0f;
 }
 
 AtmosphereReconstructionWeights atmosphereReconstructionWeights(

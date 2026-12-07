@@ -7,6 +7,7 @@
 
 #include "TestHarness.hpp"
 
+#include "engine/GroundBlendMask.hpp"
 #include "engine/render/ImageData.hpp"
 #include "engine/render/PngWriter.hpp"
 
@@ -301,6 +302,25 @@ void testWriteIsAtomicallyReplaced()
         std::filesystem::path(file).concat(".tmp")));
 }
 
+void testEmbeddedMaskPixelsAndLimits()
+{
+    TEST("embeddedMaskPixelsAndLimits");
+    CHECK(GroundBlendMask::supportsBoardDimensions(64, 64));
+    CHECK(GroundBlendMask::supportsBoardDimensions(65, 1));
+    CHECK(!GroundBlendMask::supportsBoardDimensions(65, 64));
+    CHECK(!GroundBlendMask::supportsBoardDimensions(0, 1));
+    const auto mask = GroundBlendMask::fromImage({
+        .width = 1, .height = 1, .rgba = {std::byte{1}, std::byte{2}, std::byte{4}, std::byte{248}},
+    });
+    const auto restored = GroundBlendMask::fromPngHex(mask.pngHex());
+    CHECK(restored == mask);
+    CHECK(restored.image().sourceChannels == 4);
+    checkThrows([&] { (void)GroundBlendMask::fromPngHex(mask.pngHex().substr(0, 36)); }, "truncated mask");
+    auto invalid = mask.pngHex();
+    invalid.front() = 'X';
+    checkThrows([&] { (void)GroundBlendMask::fromPngHex(invalid); }, "invalid encoded weights");
+}
+
 } // namespace
 
 int main()
@@ -314,6 +334,7 @@ int main()
     testEdgeSizesRoundTrip();
     testInvalidInputIsRejected();
     testRgbaRoundTrips();
+    testEmbeddedMaskPixelsAndLimits();
     testWriteIsAtomicallyReplaced();
 
     if (failures == 0) {

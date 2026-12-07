@@ -6,6 +6,7 @@
 #include "engine/ContentPipeline.hpp"
 #include "engine/CliffWallGeometry.hpp"
 #include "engine/OverworldMapEditor.hpp"
+#include "engine/SplatCanvas.hpp"
 
 #include "engine/LevelCatalog.hpp"
 #include "engine/Profiler.hpp"
@@ -4809,6 +4810,21 @@ void LevelEditor::resizeDocument(int width, int height, bool recordHistory)
     width = std::max(width, 1);
     height = std::max(height, 1);
 
+    auto resizedMaps = document_.groundSplats;
+    for (auto& map : resizedMaps) {
+        if (!map.paintedMask) continue;
+        if (!GroundBlendMask::supportsBoardDimensions(width, height)) {
+            document_.status = "The resized board exceeds the blend mask size limit.";
+            return;
+        }
+        const auto& image = map.paintedMask.image();
+        if (image.width == static_cast<uint32_t>(width) * SplatCanvas::texelsPerTile &&
+            image.height == static_cast<uint32_t>(height) * SplatCanvas::texelsPerTile) continue;
+        auto canvas = SplatCanvas::fromImage(image);
+        if (canvas->resizeToBoard(width, height))
+            map.paintedMask = GroundBlendMask::fromImage(canvas->toImage());
+    }
+    document_.groundSplats = std::move(resizedMaps);
     for (size_t layerIndex = 0; layerIndex < document_.layers.size(); ++layerIndex) {
         const char fill = layerIndex == 0
             ? tileTypeToChar(TileType::Ground)
@@ -6065,8 +6081,21 @@ std::size_t LevelEditor::snapshotStorageBytes(const DocumentVersion& snapshot)
 
 std::size_t LevelEditor::recordStorageBytes(const EditActionRecord& record)
 {
-    return addHistoryBytes(sizeof(EditActionRecord), addHistoryBytes(
+    auto bytes = addHistoryBytes(sizeof(EditActionRecord), addHistoryBytes(
         snapshotStorageBytes(record.before), snapshotStorageBytes(record.after)));
+    // Unchanged maps share pixels between snapshots. A brush edit retains
+    // both versions until the user releases this undo/redo record.
+    const auto countReplaced = [&](const DocumentVersion& from, const DocumentVersion& to) {
+        for (const auto& map : from.groundSplats) {
+            if (map.paintedMask && std::ranges::none_of(to.groundSplats, [&](const auto& other) {
+                    return map.paintedMask.sharesImage(other.paintedMask);
+                }))
+                bytes = addHistoryBytes(bytes, map.paintedMask.image().rgba.size());
+        }
+    };
+    countReplaced(record.before, record.after);
+    countReplaced(record.after, record.before);
+    return bytes;
 }
 
 void LevelEditor::applyDocumentSnapshot(const DocumentVersion& snapshot)

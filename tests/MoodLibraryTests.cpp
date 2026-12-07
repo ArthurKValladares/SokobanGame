@@ -20,6 +20,7 @@ void savedMoodsSurviveReopeningAndUpdating()
     CHECK(first.entries().empty());
     NamedLightingMood dawn { "Autumn dawn", paletteFor(LightingMood::GoldenHour) };
     dawn.palette.skyTint.x = 1.75f;
+    const NamedLightingMood embedded = dawn;
     const NamedLightingMood storm { "Tempest", paletteFor(LightingMood::Overcast) };
     CHECK(first.save(dawn));
     CHECK(second.save(storm));
@@ -27,10 +28,14 @@ void savedMoodsSurviveReopeningAndUpdating()
 
     dawn.name = "Autumn Dawn";
     dawn.palette.sunIntensity = 0.85f;
+    dawn.palette.groundFog = 1.0f;
+    dawn.palette.groundFogColor = { 0.2f, 0.3f, 0.65f };
     CHECK(first.save(dawn));
     CHECK(first.entries() == std::vector<NamedLightingMood>({ dawn, storm }));
     const MoodLibrary reopened(file);
     CHECK(reopened.entries() == first.entries());
+    CHECK(reopened.resolve(embedded).palette.groundFog == 1.0f);
+    CHECK(reopened.resolve(embedded).palette.groundFogColor == dawn.palette.groundFogColor);
 
     auto reserved = dawn;
     reserved.name = "dAyLiGhT";

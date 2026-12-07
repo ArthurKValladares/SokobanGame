@@ -408,6 +408,8 @@ RenderFrameData::Lighting PresentationSettings::renderLighting(
         frame.sun.intensity = palette.sunIntensity;
         frame.ambient = { .color = palette.ambientColor, .intensity = palette.ambientIntensity };
         frame.atmosphere.color = palette.atmosphereColor;
+        frame.groundFog = palette.groundFog;
+        frame.groundFogColor = palette.groundFogColor;
         frame.skySunDirection = frame.sun.direction;
         frame.skyTint = palette.skyTint;
     }

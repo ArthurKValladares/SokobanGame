@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/LevelEditor.hpp"
+#include "engine/SplatCanvas.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -167,7 +168,8 @@ public:
         const MoodLibrary* library = nullptr);
     [[nodiscard]] bool loadDraft(
         const MakerDraftStore& store,
-        std::string_view name);
+        std::string_view name,
+        std::optional<std::string_view> puzzleId = std::nullopt);
     void updateSavedDraftName(std::string_view id, std::string name);
     void updateSavedOverworldName(
         std::string_view previousName,
@@ -181,6 +183,23 @@ public:
     [[nodiscard]] bool restoreRecovery(MakerRecoverySnapshot snapshot);
     bool setCameraAngles(std::optional<CameraAngles> angles);
     bool setLighting(std::optional<ScreenLighting> lighting);
+    bool addGroundSplat();
+    bool addGroundSplat(Level::GroundSplat splat);
+    bool updateGroundSplat(std::size_t index, const Level::GroundSplat& splat);
+    bool removeGroundSplat(std::size_t index);
+    void selectGroundSplat(std::size_t index);
+    void setGroundAssignmentPainting(bool enabled);
+    void setShowGroundAssignmentColors(bool enabled);
+    bool resetGroundMask();
+    [[nodiscard]] std::optional<GridPosition3> groundPaintCell(GridPosition3 cell) const;
+    using GroundMaskLoader = std::function<std::optional<ImageData>(std::string_view)>;
+    using GroundMaskTarget = GroundMaskPreview;
+    // Coordinates are in tiles relative to the current screen's top-left corner.
+    bool beginGroundMaskStroke(Vec2 position, const SplatCanvas::Brush& brush,
+        const GroundMaskLoader& load);
+    bool continueGroundMaskStroke(std::optional<Vec2> position);
+    [[nodiscard]] bool groundMaskStrokeActive() const { return maskStroke_.has_value(); }
+    [[nodiscard]] std::span<const GroundMaskTarget> groundMaskTargets() const;
     void setTool(Tool tool);
     void selectTile(TileType tile);
     [[nodiscard]] bool randomTileVariation() const
@@ -281,8 +300,8 @@ public:
         StrokeMode mode) const;
     [[nodiscard]] bool strokeActive() const
     {
-        return overworld_ ? overworldBeforeStroke_.has_value()
-                          : editor_.strokeActive();
+        return groundMaskStrokeActive() || (overworld_ ? overworldBeforeStroke_.has_value()
+                          : editor_.strokeActive());
     }
     [[nodiscard]] StrokeMode strokeMode() const { return strokeMode_; }
     // An in-bounds press owns the stroke even when its first cell is unchanged.
@@ -304,6 +323,8 @@ private:
         OverworldLayout layout;
         std::vector<OverworldComponent> components;
         uint64_t revision = 0;
+        // Weight of immutable masks replaced by the edit leading to this state.
+        std::size_t maskHistoryBytes = 0;
     };
     struct OverworldCell {
         OverworldSlot slot;
@@ -375,6 +396,25 @@ private:
     void advanceRandomTileVariation();
     bool paintRandomRegionCells(std::span<const GridPosition3> cells);
     void updateUnsavedChanges();
+
+    struct GroundMaskCanvas {
+        OverworldScreenId screen = 0;
+        std::size_t mapIndex = 0;
+        Vec2 origin {};
+        Level::GroundSplat splat;
+        std::optional<SplatCanvas> canvas;
+    };
+    struct GroundMaskStroke {
+        GroundMaskLoader load;
+        SplatCanvas::Brush brush;
+        std::optional<Vec2> last;
+        std::vector<GroundMaskCanvas> maps;
+        std::vector<GroundMaskTarget> previews;
+    };
+    bool finishGroundMaskStroke();
+    bool finishGroundSplatEdit(bool changed);
+    static std::size_t changedMaskBytes(const OverworldState& before, const OverworldState& after);
+    std::optional<GroundMaskStroke> maskStroke_;
 
     LevelEditor editor_;
     Tool tool_ = Tool::Paint;

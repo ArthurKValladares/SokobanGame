@@ -41,6 +41,8 @@ struct LightingPalette {
     float ambientIntensity = config::ambientLightIntensity;
     Vec3 atmosphereColor = config::atmosphereColor;
     Vec3 skyTint { 1.0f, 1.0f, 1.0f };
+    float groundFog = 0.0f; // Normalized strength of fog along the board.
+    Vec3 groundFogColor = atmosphereColor;
 
     [[nodiscard]] bool valid() const noexcept;
     bool operator==(const LightingPalette&) const = default;

@@ -626,6 +626,7 @@ add_library(sokoban_core STATIC
     src/engine/MoodLibrary.cpp
     src/engine/MakerRecoveryStore.cpp
     src/engine/MakerSession.cpp
+    src/engine/MakerSessionGroundPaint.cpp
     src/engine/LevelProjectStore.cpp
     src/engine/LevelAssetAssociations.cpp
     src/engine/Log.cpp
@@ -667,6 +668,7 @@ add_library(sokoban_core STATIC
     src/engine/SettingsTypes.cpp
     src/engine/ShaderHotReload.cpp
     src/engine/SplatCanvas.cpp
+    src/engine/GroundBlendMask.cpp
     src/engine/SplatPainter.cpp
     src/engine/StateDelta.cpp
     src/engine/TileThumbnailBake.cpp
@@ -759,6 +761,7 @@ add_subdirectory(cmake/text)
 add_library(sokoban_ui STATIC
     src/engine/InputRouter.cpp
     src/engine/MakerController.cpp
+    src/engine/MakerControllerGroundPaint.cpp
     src/engine/ui/MakerMoodDialog.cpp
     src/engine/ShellFlow.cpp
     src/engine/ui/FontAtlas.cpp

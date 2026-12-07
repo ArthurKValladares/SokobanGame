@@ -37,11 +37,14 @@ public:
         std::string id;
         std::string name;
         std::optional<std::string> legacyName;
+        bool defaultPuzzle = false;
+        std::string importKey {};
 
         bool operator==(const SavedLevel&) const = default;
     };
 
     explicit MakerDraftStore(std::filesystem::path root);
+    MakerDraftStore(std::filesystem::path puzzleRoot, std::filesystem::path overworldRoot);
 
     [[nodiscard]] std::vector<std::string> list() const;
     // Retired names reserve older name-only selector references after deletion.
@@ -51,6 +54,12 @@ public:
         std::string_view name) const;
     [[nodiscard]] std::optional<SavedLevel> findLevelById(
         std::string_view id) const;
+    [[nodiscard]] std::optional<SavedLevel> findImportedLevel(std::string_view sourceKey) const;
+    [[nodiscard]] bool levelRetired(std::string_view id) const;
+    [[nodiscard]] bool importRetired(std::string_view sourceKey) const;
+    // Re-importing the same source preserves its identity, name and local edits.
+    SavedLevel importLevel(std::string_view sourceKey, std::string_view preferredId,
+        std::string_view name, const Level::Definition& definition, bool defaultPuzzle = false) const;
     // Legacy links resolve against the old name's original identity before
     // looking for a current display name. An explicit ID never falls back.
     [[nodiscard]] std::optional<SavedLevel> resolveLevel(
@@ -85,6 +94,7 @@ public:
 
 private:
     std::filesystem::path root_;
+    std::filesystem::path overworldRoot_;
 };
 
 } // namespace sokoban

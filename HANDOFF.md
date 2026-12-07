@@ -992,11 +992,12 @@ local edits to the bundled campaign under the save directory.
   `loadDraft` create and load overworlds. `restoreRecovery` refuses an
   autosave of the other kind. Create the overworld session through
   `MakerController::ensureOverworldSession`.
-- Standalone storage. `maker-drafts/` and `maker-recovery/` hold the user's
-  standalone documents and journals. A campaign gets the same pair under
-  `campaign-workspaces/<id>/`. Working puzzle IDs keep selectors attached
-  through renames. Saving for play writes a complete numbered levels tree
-  and resolves flags to campaign-local level and screen addresses. The
+- Puzzle drafts live in the shared `maker-drafts/` library. Standalone maps
+  and recovery journals use their original directories. Each campaign's
+  overworld and working journals live under `campaign-workspaces/<id>/`.
+  A selector can target any shared puzzle. Its stable ID keeps it attached
+  through renames. Saving for play gathers the distinct puzzles referenced
+  by the overworld and resolves flags to campaign-local level and screen addresses. The
   campaign's `campaigns/<id>/campaign.json` stores its display name and selects
   the installed revision. A rename updates that name in place. A local name for
   the original shipped levels uses a null revision and an empty progress key.
@@ -1005,6 +1006,12 @@ local edits to the bundled campaign under the save directory.
   unlock sequence into those links. Saved campaigns refer to named assets in
   the installed game catalog. Screens with no authored ground material use
   the default ground, regardless of which other campaign shares their number.
+- Ground Paint uses the same `Level::GroundSplat` definitions and tile
+  assignments as the debug editor. Maker stores painted RGBA weights in the
+  screen's optional `maskPng` field. The draft, recovery journal and playable
+  snapshot all use the level codec. Named masks supplied by the game stay
+  editable through a screen-local copy. Neighboring screens blend across
+  matching material sets using their layout offsets.
 - Play storage. `active-campaign.txt` identifies the title selection. Original
   official progress keeps its historical filenames. Other campaigns use
   `campaign-progress/<id>/` for their slots and active-slot marker. A changed
@@ -1074,10 +1081,10 @@ local edits to the bundled campaign under the save directory.
   `beginStroke` and records one step at `endStroke` if anything changed;
   `updateUnsavedChanges` folds the editor's document back into the world for
   single edits. Undo and redo swap states and reload the editor from the
-  current screen. The limit is `LevelEditor::HistoryLimits {}.maxRecords`
-  states, by count only; overworld history has no byte budget. Unsaved means
-  the state's revision differs from the saved revision, so undoing back to
-  the saved state clears the flag.
+  current screen. History keeps up to `LevelEditor::HistoryLimits {}.maxRecords`
+  states (128 by default). Replaced mask images also count toward a 64 MiB
+  budget. Eviction keeps the newest whole overworld stroke, including every
+  screen it crossed. Undoing to the saved revision clears the unsaved flag.
 - `MakerSession::editRevision` increases on every change to the document or
   to its saved state, including undo, redo, save and rename. Autosave and the
   Problems panel key on it. Anything that changes what would be saved must
@@ -1172,7 +1179,8 @@ local edits to the bundled campaign under the save directory.
   64 MiB across active and cached undo/redo histories. Eviction removes an
   undo stack's oldest step or a redo stack's farthest future step, preserving
   a contiguous replay chain. An oversized edit clears the active document's
-  history and still applies. `historyStats` estimates snapshot storage,
+  history and still applies. Changed mask images count toward the byte budget.
+  `historyStats` estimates snapshot storage,
   including nested allocations; it excludes live draft documents, temporary
   stroke/transform rollback snapshots and allocator/container overhead.
   Screen-identity remaps remeasure history and enforce the limits again.

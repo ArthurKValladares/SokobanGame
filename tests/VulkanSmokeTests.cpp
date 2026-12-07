@@ -7,6 +7,8 @@
 #include "engine/LevelCatalog.hpp"
 #include "engine/OverworldMap.hpp"
 #include "engine/RenderFrameBuilder.hpp"
+#include "engine/RenderFrameParts.hpp"
+#include "engine/SplatCanvas.hpp"
 #include "engine/TileThumbnailBake.hpp"
 #include "engine/render/RenderAssetRequirements.hpp"
 #include "engine/render/RendererConfig.hpp"
@@ -2257,6 +2259,24 @@ void exerciseNativeGroundBypassesLegacyProcessing(SDL_Window* window)
     const auto disabled = capture(false);
     require(enabled.width == disabled.width && enabled.height == disabled.height && enabled.rgba == disabled.rgba,
         "Legacy rim/chunk settings changed the current native ground image");
+    const auto capturePaint = [&](const GroundBlendMask& mask) {
+        auto frame = makeFrame(false);
+        const std::vector<Level::GroundSplat> maps {{
+            .name = "Path", .base = "GroundGrass", .detail = "GroundRock",
+            .mask = "GroundSplatMap", .paintedMask = mask,
+        }};
+        for (auto& tile : frame.tiles)
+            renderFrameParts::applyGroundSplat(frame, tile, manifest, maps, {});
+        require(frame.paintedGroundMasks.size() == 1, "The ground should share its authored mask");
+        renderer.beginDebugUiFrame();
+        renderer.drawFrame(renderer.prepareFrame(std::move(frame)), ui);
+        return renderer.captureRenderedFrame();
+    };
+    const auto grass = GroundBlendMask::fromImage(SplatCanvas::createForBoard(3, 3, 0).toImage());
+    const auto stone = GroundBlendMask::fromImage(SplatCanvas::createForBoard(3, 3, 255).toImage());
+    const auto grassy = capturePaint(grass);
+    require(grassy.rgba != capturePaint(stone).rgba, "Changing the embedded blend mask must repaint the ground");
+    require(grassy.rgba == capturePaint(grass).rgba, "Restoring a blend mask must restore its original pixels");
     renderer.waitIdle();
     require(vulkanDebug::validationErrorCount() == 0,
         "Vulkan validation reported a native ground rendering error");

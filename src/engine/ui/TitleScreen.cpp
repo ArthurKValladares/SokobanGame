@@ -700,8 +700,8 @@ std::optional<TitleAction> TitleScreen::drawCampaignRemovalConfirmation(
     ui.divider(tree.rect(page.divider));
     const auto bounds = tree.rect(message);
     const auto detail = restore
-        ? "Restore the shipped name, overworld and puzzles? This removes local campaign edits and Maker drafts. Your play saves are kept."
-        : "Permanently delete this campaign, its Maker drafts and all of its play saves from this device?";
+        ? "Restore the shipped name and overworld? Your shared puzzle drafts and play saves are kept."
+        : "Permanently delete this campaign, its overworld drafts and all its play saves from this device? Your shared puzzle drafts are kept.";
     const auto& lines = ui.wrapText(detail, bounds.size.x, 20.0f * scale);
     auto line = bounds;
     line.size.y = 26.0f * scale;

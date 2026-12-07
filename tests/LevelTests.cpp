@@ -487,6 +487,9 @@ void testScreenLightingRecord()
     CHECK(!Level::loadFromLines({ "C." }, "legacy screen").lighting());
     for (const auto mood : lightingMoods) {
         definition.lighting = ScreenLighting { -142.5f, 72.25f, mood };
+        const auto preset = definition.lighting->palette();
+        CHECK(preset.groundFog == 0.0f);
+        CHECK(preset.groundFogColor == preset.atmosphereColor);
         const auto lines = Level::serializeDefinition(definition);
         CHECK(lines.front().starts_with("@lighting "));
         CHECK(Level::parseDefinition(lines, "screen lighting") == definition);
@@ -521,10 +524,19 @@ void testCustomLightingSnapshotRoundTripAndValidation()
             .sunColor = { 1, 0.4f, 0.2f }, .sunIntensity = 2.25f,
             .ambientColor = { 0.5f, 0.25f, 0.1f }, .ambientIntensity = 0.4f,
             .atmosphereColor = { 0.3f, 0.1f, 0.05f }, .skyTint = { 1.4f, 0.6f, 0.3f },
+            .groundFog = 0.65f, .groundFogColor = { 0.2f, 0.65f, 0.75f },
         },
     };
     const nlohmann::json encoded = lantern;
     CHECK(encoded.get<NamedLightingMood>() == lantern);
+    auto legacy = encoded;
+    auto expectedLegacy = lantern;
+    legacy.at("palette").erase("groundFogColor");
+    expectedLegacy.palette.groundFogColor = expectedLegacy.palette.atmosphereColor;
+    CHECK(legacy.get<NamedLightingMood>() == expectedLegacy);
+    legacy.at("palette").erase("groundFog");
+    expectedLegacy.palette.groundFog = 0.0f;
+    CHECK(legacy.get<NamedLightingMood>() == expectedLegacy);
     Level::Definition definition {
         .layers = { { "C." } },
         .lighting = ScreenLighting { 90, -40, LightingMood::GoldenHour, lantern },
@@ -544,7 +556,10 @@ void testCustomLightingSnapshotRoundTripAndValidation()
     for (const auto& [field, value] : std::vector<std::pair<std::string, nlohmann::json>> {
              { "sunIntensity", 4.1f }, { "ambientIntensity", -1 }, { "ambientColor", { 0, 1 } },
              { "sunColor", { true, 0, 1 } }, { "atmosphereColor", { 0, 0, 1.1f } },
-             { "skyTint", { 2.01f, 1, 1 } } }) {
+             { "skyTint", { 2.01f, 1, 1 } }, { "groundFog", -0.01f }, { "groundFog", 1.01f },
+             { "groundFog", false }, { "groundFog", nullptr }, { "groundFogColor", { 1, 0 } },
+             { "groundFogColor", { 0, true, 1 } }, { "groundFogColor", { -0.1f, 0, 1 } },
+             { "groundFogColor", { 0, 0, 1.01f } } }) {
         auto invalid = encoded;
         invalid.at("palette")[field] = value;
         checkThrowsContaining([&] { (void)invalid.get<NamedLightingMood>(); }, "lighting");

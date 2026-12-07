@@ -652,6 +652,7 @@ void testScreenLightingReachesGameplayAndEditorFrames()
     CHECK(played.sun.intensity < config::sunIntensity);
     CHECK(played.skyTint.z > played.skyTint.x);
     CHECK(played.skySunDirection == played.sun.direction);
+    CHECK(played.groundFog == 0.0f);
     CHECK(!played.shadows.enabled);
 
     input.overworldLighting = ScreenLighting { .mood = LightingMood::GoldenHour };
@@ -678,6 +679,7 @@ void testScreenLightingReachesGameplayAndEditorFrames()
         .sunColor = { 0.85f, 0.50f, 0.43f }, .sunIntensity = 0.7f,
         .ambientColor = { 0.40f, 0.48f, 0.90f }, .ambientIntensity = 0.38f,
         .atmosphereColor = { 0.70f, 0.53f, 0.76f }, .skyTint = { 1.35f, 0.82f, 0.92f },
+        .groundFog = 0.45f, .groundFogColor = { 0.22f, 0.70f, 0.45f },
     } };
     auto customLight = moonlight;
     customLight.customMood = custom;
@@ -695,6 +697,8 @@ void testScreenLightingReachesGameplayAndEditorFrames()
         CHECK(frame->ambient.intensity == custom.palette.ambientIntensity);
         CHECK(frame->atmosphere.color == custom.palette.atmosphereColor);
         CHECK(frame->skyTint == custom.palette.skyTint);
+        CHECK(frame->groundFog == custom.palette.groundFog);
+        CHECK(frame->groundFogColor == custom.palette.groundFogColor);
     }
     editor.setLighting(ScreenLighting { .mood = LightingMood::Overcast });
     const auto overcast = RenderFrameBuilder::buildEditor(editorInput).lighting;
@@ -762,20 +766,31 @@ void testUpdatingNamedMoodRelightsLoadedScreens()
             CHECK(frame->ambient.intensity == expected.ambientIntensity);
             CHECK(frame->atmosphere.color == expected.atmosphereColor);
             CHECK(frame->skyTint == expected.skyTint);
+            CHECK(frame->groundFog == expected.groundFog);
+            CHECK(frame->groundFogColor == expected.groundFogColor);
         }
     };
     checkScreens(embedded);
-    const LightingPalette first = paletteFor(LightingMood::GoldenHour);
+    LightingPalette first = paletteFor(LightingMood::GoldenHour);
+    first.groundFog = 0.25f;
     CHECK(library.save({ "Winter sky", first }));
     checkScreens(first);
-    const LightingPalette updated = paletteFor(LightingMood::Moonlight);
+    LightingPalette updated = paletteFor(LightingMood::Moonlight);
+    updated.groundFog = 1.0f;
+    CHECK(library.save({ "Winter sky", updated }));
+    checkScreens(updated);
+    updated.groundFogColor = { 0.75f, 0.18f, 0.42f };
     CHECK(library.save({ "Winter sky", updated }));
     checkScreens(updated);
 
     // A draft using the same name previews its local values until applied.
     edit.lightingPreview = westLighting;
     edit.lightingPreview->customMood->palette = paletteFor(LightingMood::Overcast);
-    CHECK(RenderFrameBuilder::buildEditor(edit).lighting.skyTint == edit.lightingPreview->customMood->palette.skyTint);
+    const auto preview = RenderFrameBuilder::buildEditor(edit).lighting;
+    CHECK(preview.skyTint == edit.lightingPreview->customMood->palette.skyTint);
+    CHECK(preview.groundFog == 0.0f);
+    CHECK(preview.groundFogColor == edit.lightingPreview->customMood->palette.groundFogColor);
+    CHECK(play(east).groundFog == updated.groundFog);
     CHECK(play(east).skyTint == updated.skyTint);
     CHECK(play(west).skyTint == updated.skyTint);
     edit.lightingPreview.reset();

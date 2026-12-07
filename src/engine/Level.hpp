@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/Character.hpp"
+#include "engine/GroundBlendMask.hpp"
 #include "engine/CameraAngles.hpp"
 #include "engine/Math.hpp"
 #include "engine/LevelLocation.hpp"
@@ -288,6 +289,7 @@ public:
         // autumn materials; base/detail remain the red/green layers.
         std::string texture2;
         std::string texture3;
+        GroundBlendMask paintedMask {};
 
         bool operator==(const GroundSplat&) const = default;
     };

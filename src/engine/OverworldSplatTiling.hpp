@@ -12,6 +12,11 @@ namespace sokoban {
 
 class AssetManifest;
 
+// Prefer a matching name and material palette. Without a name match, exactly
+// one map must use the selected palette for painting to continue across a seam.
+[[nodiscard]] const Level::GroundSplat* matchingGroundSplat(
+    std::span<const Level::GroundSplat> maps, const Level::GroundSplat& selected);
+
 // Supplied definitions may be editor drafts. Planning never reloads or writes
 // them, so callers can retain the editor's authority over unsaved documents.
 struct OverworldSplatScreen {

@@ -33,6 +33,7 @@ public:
         RenderStats& stats);
 
     [[nodiscard]] bool valid() const;
+    [[nodiscard]] static VkExtent2D integrationExtent(VkExtent2D viewExtent);
     [[nodiscard]] VkImageView imageView() const { return image_.view; }
     [[nodiscard]] VkSampler sampler() const { return sampler_; }
     [[nodiscard]] VkExtent2D extent() const { return extent_; }

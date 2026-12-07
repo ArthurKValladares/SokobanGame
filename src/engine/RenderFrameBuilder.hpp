@@ -37,6 +37,7 @@ class MoodLibrary;
 
 class RenderFrameBuilder {
 public:
+    using GroundMaskPreview = sokoban::GroundMaskPreview;
     struct GameplayInput {
         struct GroundSplatRegion {
             uint32_t screenId = 0;
@@ -174,6 +175,7 @@ public:
         // A palette being adjusted before the user applies it to the screen.
         std::optional<ScreenLighting> lightingPreview;
         const MoodLibrary* moodLibrary = nullptr;
+        std::span<const GroundMaskPreview> groundMaskPreviews {};
     };
 
     [[nodiscard]] static RenderFrameData buildGameplay(const GameplayInput& input);

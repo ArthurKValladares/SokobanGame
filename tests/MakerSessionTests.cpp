@@ -1429,6 +1429,138 @@ void testMakerLightingFollowsTheDraft()
     CHECK(!reopened.editor().lighting());
 }
 
+void testMakerGroundMapsAndMaskStrokes()
+{
+    TEST("makerGroundMapsAndMaskStrokes");
+    TemporaryDraftDirectory directory;
+    const MakerDraftStore store(directory.root);
+    MakerSession maker;
+    CHECK(maker.addGroundSplat());
+    CHECK(maker.addGroundSplat());
+    const auto maps = maker.editor().groundSplats();
+    CHECK(maps.size() == 2 && maps[0].name != maps[1].name && maps[0].color != maps[1].color);
+    CHECK(!maker.removeGroundSplat(0));
+    maker.setGroundAssignmentPainting(true);
+    CHECK(maker.editor().showGroundAssignmentColors());
+    maker.selectLayer(0);
+    CHECK(maker.beginStroke({ 0, 0 }));
+    CHECK(maker.continueStroke(GridPosition { 3, 0 }));
+    CHECK(maker.endStroke());
+    CHECK(maker.editor().groundPaint().size() == 4);
+    CHECK(maker.undo() && maker.editor().groundPaint().empty());
+    CHECK(maker.redo() && maker.editor().groundPaint().size() == 4);
+    auto edited = maps[1];
+    edited.name = "Pond mud";
+    edited.texture2 = "Mud";
+    CHECK(maker.updateGroundSplat(1, edited));
+    for (const auto& assignment : maker.editor().groundPaint()) CHECK(assignment.splat == edited.name);
+    maker.setGroundAssignmentPainting(false);
+    maker.setShowGroundAssignmentColors(false);
+    const SplatCanvas::Brush brush { .radiusTiles = 0.35f, .hardness = 1, .opacity = 1,
+        .color = SplatCanvas::BrushColor::Layer3 };
+    CHECK(maker.beginGroundMaskStroke({0.5f, 0.5f}, brush, {}));
+    CHECK(maker.continueGroundMaskStroke(Vec2{3.5f, 0.5f}));
+    CHECK(!maker.continueGroundMaskStroke(Vec2{3.5f, 0.5f}));
+    CHECK(maker.groundMaskTargets().size() == 1);
+    const auto preview = maker.groundMaskTargets().front().mask;
+    CHECK(maker.editor().groundSplats()[1].paintedMask == edited.paintedMask);
+    CHECK(maker.endStroke());
+    CHECK(maker.editor().groundSplats()[1].paintedMask.sharesImage(preview));
+    const auto painted = SplatCanvas::fromImage(preview.image());
+    for (uint32_t x = 16; x <= 112; ++x) CHECK(painted->weightAt(x, 16, 3) == 255);
+    CHECK(maker.undo() && maker.editor().groundSplats()[1].paintedMask == edited.paintedMask);
+    CHECK(maker.redo() && maker.editor().groundSplats()[1].paintedMask == preview);
+    CHECK(maker.saveDraft(store, "Painted") == MakerSession::SaveDraftResult::Saved);
+    MakerSession reopened;
+    CHECK(reopened.loadDraft(store, "Painted"));
+    CHECK(reopened.editor().groundSplats() == maker.editor().groundSplats());
+    const auto play = reopened.buildPlaytestLevel();
+    CHECK(play && play->groundSplats()[1].paintedMask == preview && play->groundPaint().size() == 4);
+    CHECK(reopened.resizeDraft(11, 9));
+    const auto resized = SplatCanvas::fromImage(reopened.editor().groundSplats()[1].paintedMask.image());
+    CHECK(resized->width() == 11 * 32 && resized->height() == 9 * 32 && resized->weightAt(64, 16, 3) == 255);
+    CHECK(reopened.undo() && reopened.editor().groundSplats()[1].paintedMask == preview);
+    CHECK(reopened.removeGroundSplat(1) && reopened.editor().groundPaint().empty());
+    CHECK(reopened.undo() && reopened.editor().groundSplats()[1].paintedMask == preview);
+    reopened.selectGroundSplat(1);
+    CHECK(reopened.resetGroundMask() && reopened.editor().groundSplats()[1].paintedMask == edited.paintedMask);
+}
+
+void testMakerOverworldBlendMaskSeam()
+{
+    TEST("makerOverworldBlendMaskSeam");
+    TemporaryDraftDirectory directory;
+    const MakerDraftStore store(directory.root);
+    MakerSession maker;
+    CHECK(maker.newOverworldDraft(3, 3));
+    maker.selectTile(TileType::CliffWall);
+    CHECK(maker.beginStroke({ 3, 1 }) && maker.endStroke());
+    const auto east = maker.overworldLayout().screens.back().id;
+    CHECK(maker.addGroundSplat());
+    const auto blank = maker.editor().groundSplats().front().paintedMask;
+    maker.setGroundAssignmentPainting(true);
+    CHECK(!maker.beginStroke({ 3, 1, 1 }, MakerSession::StrokeMode::Brush));
+    CHECK(maker.selectOverworldScreen(east));
+    CHECK(maker.addGroundSplat());
+    CHECK(maker.addGroundSplat());
+    // Match the active map by its material palette/name when another map has the same materials.
+    CHECK(maker.selectOverworldScreen(1));
+    maker.toggleNeighbors();
+    CHECK(!maker.showNeighbors());
+    const auto brush = SplatCanvas::Brush { .radiusTiles = 0.75f, .hardness = 1,
+        .color = SplatCanvas::BrushColor::Layer2 };
+    CHECK(maker.beginGroundMaskStroke({2.95f, 1.5f}, brush, {}));
+    CHECK(maker.groundMaskTargets().size() == 2);
+    CHECK(maker.endStroke());
+    const auto painted = maker.overworldDraft();
+    const auto westMap = maker.overworldDefinition(1)->groundSplats.at(0).paintedMask;
+    const auto eastMap = maker.overworldDefinition(east)->groundSplats.at(0).paintedMask;
+    CHECK(SplatCanvas::fromImage(westMap.image())->weightAt(94, 48, 2) == 255);
+    CHECK(SplatCanvas::fromImage(eastMap.image())->weightAt(1, 48, 2) == 255);
+    CHECK(maker.overworldDefinition(east)->groundSplats.at(1).paintedMask == blank);
+    CHECK(maker.undo() && maker.overworldDefinition(east)->groundSplats.at(0).paintedMask == blank);
+    CHECK(maker.overworldDefinition(1)->groundSplats.at(0).paintedMask == blank);
+    CHECK(maker.redo());
+    CHECK(maker.saveDraft(store, "Seam") == MakerSession::SaveDraftResult::Saved);
+    const auto saved = store.loadOverworld("Seam");
+    CHECK(saved.definitions.size() == painted.definitions.size());
+    for (const auto& component : saved.definitions)
+        CHECK(component.definition == *maker.overworldDefinition(component.screen));
+}
+
+void testMakerClonesNamedMaskOnFirstStroke()
+{
+    TEST("makerClonesNamedMaskOnFirstStroke");
+    MakerSession maker;
+    CHECK(maker.newDraft(3, 2));
+    CHECK(maker.addGroundSplat({ "Garden", "Grass", "Stone", "GardenMask" }));
+    // A legacy grayscale file is interpreted as the green layer's weight.
+    ImageData source = SplatCanvas::createForBoard(3, 2).toImage();
+    std::ranges::fill(source.rgba, std::byte{128});
+    source.sourceChannels = 1;
+    unsigned loads = 0;
+    const MakerSession::GroundMaskLoader load = [&](std::string_view name) {
+        CHECK(name == "GardenMask");
+        ++loads;
+        return std::optional(source);
+    };
+    SplatCanvas::Brush brush { .radiusTiles = 0.25f, .hardness = 1,
+        .color = SplatCanvas::BrushColor::Layer2 };
+    CHECK(maker.beginGroundMaskStroke({0.5f, 0.5f}, brush, load));
+    CHECK(maker.endStroke());
+    const auto mask = maker.editor().groundSplats().at(0).paintedMask;
+    const auto canvas = SplatCanvas::fromImage(mask.image());
+    CHECK(canvas->weightAt(16, 16, 2) == 255 && canvas->weightAt(65, 40, 1) == 128);
+    CHECK(maker.beginGroundMaskStroke({1.5f, 0.5f}, brush, load));
+    CHECK(maker.endStroke());
+    CHECK(loads == 1);
+    CHECK(maker.undo() && maker.editor().groundSplats().at(0).paintedMask == mask);
+    CHECK(maker.undo() && !maker.editor().groundSplats().at(0).paintedMask);
+    CHECK(!maker.beginGroundMaskStroke({0.5f, 0.5f}, brush, {}));
+    CHECK(!maker.strokeActive() && !maker.editor().groundSplats().at(0).paintedMask);
+    CHECK(maker.canRedo());
+}
+
 void testMakerWorldSaveRefreshesEveryLinkedScreen()
 {
     TEST("makerWorldSaveRefreshesEveryLinkedScreen");
@@ -2844,6 +2976,9 @@ int main()
     testDeletingSavedDraftKeepsTheWorkingBoard();
     testScreenCameraAnglesFollowTheDraft();
     testMakerLightingFollowsTheDraft();
+    testMakerGroundMapsAndMaskStrokes();
+    testMakerOverworldBlendMaskSeam();
+    testMakerClonesNamedMaskOnFirstStroke();
     testMakerWorldSaveRefreshesEveryLinkedScreen();
     testSaveCollisionPreservesDraftAndHistory();
     testNewDraftStartsWithBlankBoardAndHistory();

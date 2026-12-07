@@ -302,6 +302,9 @@ void LevelEditorDebugUi::drawMoodEditor(LevelEditor& editor, MoodLibrary& librar
     ImGui::SliderFloat("Ambient Intensity", &palette.ambientIntensity, 0.0f,
         config::maximumAmbientLightIntensity, "%.2f", ImGuiSliderFlags_AlwaysClamp);
     color("Atmosphere Color", palette.atmosphereColor);
+    ImGui::SliderFloat("Ground Fog", &palette.groundFog, 0.0f, 1.0f, "%.2f",
+        ImGuiSliderFlags_AlwaysClamp);
+    color("Ground Fog Color", palette.groundFogColor);
     color("Sky Tint", palette.skyTint, LightingPalette::maximumSkyTint);
     if (!palette.valid()) palette = previous;
     const bool known = library.find(draft.name) != nullptr;

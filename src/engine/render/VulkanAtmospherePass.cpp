@@ -11,6 +11,16 @@ VulkanAtmospherePass::~VulkanAtmospherePass()
     destroy();
 }
 
+VkExtent2D VulkanAtmospherePass::integrationExtent(VkExtent2D viewExtent)
+{
+    constexpr uint32_t divisor = config::atmosphereResolutionDivisor;
+    static_assert(divisor > 0);
+    return {
+        .width = (viewExtent.width + divisor - 1U) / divisor,
+        .height = (viewExtent.height + divisor - 1U) / divisor,
+    };
+}
+
 void VulkanAtmospherePass::create(
     VulkanMemoryAllocator& allocator,
     VkDevice device,
@@ -21,12 +31,7 @@ void VulkanAtmospherePass::create(
     device_ = device;
     allocator_ = &allocator;
     format_ = format;
-    constexpr uint32_t divisor = config::atmosphereResolutionDivisor;
-    static_assert(divisor > 0);
-    extent_ = {
-        .width = (renderExtent.width + divisor - 1U) / divisor,
-        .height = (renderExtent.height + divisor - 1U) / divisor,
-    };
+    extent_ = integrationExtent(renderExtent);
 
     try {
         const VkImageCreateInfo imageInfo {

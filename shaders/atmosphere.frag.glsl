@@ -23,7 +23,9 @@ layout(push_constant) uniform PushConstants
     mat4 worldFromClip;
     layout(offset = 64) vec4 volumeMinimumAndMode;
     layout(offset = 80) vec4 volumeMaximum;
-    layout(offset = 96) vec4 revealOriginRadiusAndFeather;
+    // At volume mode 2 the preview's depth viewport (x, y, width, height)
+    // replaces the reveal circle used by fog of war at mode 1.
+    layout(offset = 96) vec4 revealOrViewport;
     layout(offset = 112) vec4 volumeAnimation;
     layout(offset = 128) vec4 mediumColorAndDensity;
     layout(offset = 144) vec4 sunRadianceAndStrength;
@@ -262,10 +264,12 @@ void main()
     ivec2 extent = max(ivec2(pc.targetExtent.xy + 0.5), ivec2(1));
     vec2 uv = (vec2(pixel) + 0.5) / vec2(extent);
     ivec2 depthExtent = textureSize(depthTexture, 0);
-    ivec2 depthPixel = clamp(
-        ivec2(uv * vec2(depthExtent)),
+    ivec4 view = pc.volumeMinimumAndMode.w > 1.5
+        ? ivec4(pc.revealOrViewport) : ivec4(0, 0, depthExtent);
+    ivec2 depthPixel = view.xy + clamp(
+        ivec2(uv * vec2(view.zw)),
         ivec2(0),
-        depthExtent - ivec2(1));
+        view.zw - ivec2(1));
     float depth = texelFetch(depthTexture, depthPixel, 0).r;
 
     vec3 camera = frame.cameraPositionAndNearPlane.xyz;
@@ -407,14 +411,13 @@ void main()
             density *= 1.0 - smoothstep(
                 0.0, edgeFade, length(outsideCoveredArea));
         }
-        if (boundedVolume && pc.revealOriginRadiusAndFeather.z >= 0.0) {
+        if (pc.volumeMinimumAndMode.w == 1.0 && pc.revealOrViewport.z >= 0.0) {
             float revealDistance = distance(
                 samplePosition.xy,
-                pc.revealOriginRadiusAndFeather.xy);
+                pc.revealOrViewport.xy);
             density *= smoothstep(
-                pc.revealOriginRadiusAndFeather.z,
-                pc.revealOriginRadiusAndFeather.z +
-                    max(pc.revealOriginRadiusAndFeather.w, 0.0001),
+                pc.revealOrViewport.z,
+                pc.revealOrViewport.z + max(pc.revealOrViewport.w, 0.0001),
                 revealDistance);
         }
         float stepTransmittance = exp(-density * stepLength);

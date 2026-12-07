@@ -531,6 +531,11 @@ VulkanRenderer::PreparedFrame VulkanRenderer::prepareFrame(
     scratch->generation = nextPreparedFrameGeneration_++;
     scratch->groundRimBudgetFallback = false;
     scratch->previewFrameData = std::move(previewFrameData);
+    const auto pendingFrames = pendingFrameMask();
+    modelResources_.bindPaintedGroundMasks(scratch->frameData, pendingFrames);
+    if (scratch->previewFrameData)
+        modelResources_.bindPaintedGroundMasks(*scratch->previewFrameData, pendingFrames);
+    modelResources_.retireUnusedGroundMasks(pendingFrames);
     resolveGroundRims(scratch->frameData, modelResources_, currentFrame_);
     resolveGroundChunks(scratch->frameData);
     if (scratch->previewFrameData) {
@@ -1550,6 +1555,17 @@ std::optional<Vec3> VulkanRenderer::pickIsoGroundPoint(
             static_cast<float>(outputExtent.width),
             static_cast<float>(outputExtent.height),
         });
+}
+
+std::optional<Vec3> VulkanRenderer::pickIsoGroundPoint(
+    const PreparedFrame& frame, Vec2 pixelPosition, UiRect nativeViewport) const
+{
+    const auto& prepared = resolvePreparedFrame(frame);
+    const Vec2 local = pixelPosition - nativeViewport.position;
+    if (prepared.frameData.viewMode != RenderViewMode::Isometric3D ||
+        local.x < 0 || local.y < 0 || local.x >= nativeViewport.size.x || local.y >= nativeViewport.size.y)
+        return std::nullopt;
+    return scenePreparer_.pickGroundPoint(prepared.scene, local, nativeViewport.size);
 }
 
 std::optional<std::size_t> VulkanRenderer::pickDecoration(

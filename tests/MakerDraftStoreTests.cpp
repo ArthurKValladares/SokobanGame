@@ -378,6 +378,74 @@ void testOverworldDraftsRoundTrip()
     CHECK(reopened.loadOverworld("Shared name").definitions[0].definition == incomplete.definitions[0].definition);
 }
 
+void testCampaignsSharePuzzlesAndKeepSeparateOverworlds()
+{
+    TEST("campaignsSharePuzzlesAndKeepSeparateOverworlds");
+    TemporaryDirectory directory;
+    const auto library = directory.root / "puzzles";
+    const MakerDraftStore first(library, directory.root / "first");
+    const MakerDraftStore second(library, directory.root / "second");
+    const auto original = draftDefinition(TileType::Wall);
+    const auto edited = draftDefinition(TileType::Rock);
+    const auto puzzle = first.save("Bridge", original);
+    CHECK(second.findLevelById(puzzle.id) == puzzle);
+    second.saveById(puzzle.id, edited);
+    CHECK(first.loadById(puzzle.id) == edited);
+
+    auto world = overworldDraft();
+    first.saveOverworld("Overworld", world);
+    CHECK(second.listOverworlds().empty());
+    second.saveOverworld("Overworld", world);
+    second.renameOverworld("Overworld", "New World");
+    second.deleteOverworld("New World");
+    CHECK(first.loadOverworld("Overworld").layout == world.layout);
+    CHECK(second.load("Bridge") == edited);
+}
+
+void testPuzzleImportsPreserveIdentityAndLocalEdits()
+{
+    TEST("puzzleImportsPreserveIdentityAndLocalEdits");
+    TemporaryDirectory directory;
+    const MakerDraftStore store(directory.root);
+    const auto privatePuzzle = draftDefinition(TileType::Wall);
+    const auto localEdit = draftDefinition(TileType::Rock);
+    constexpr auto originalId = "1234567890abcdef1234567890abcdef";
+    const auto first = store.importLevel("campaign-a/first", originalId, "Bridge", privatePuzzle);
+    CHECK(first.id == originalId && first.name == "Bridge" && !first.defaultPuzzle);
+    const auto other = store.importLevel("campaign-b/first", originalId, "Bridge", localEdit);
+    CHECK(other.id != originalId && other.name == "Bridge (2)");
+    CHECK(store.loadById(first.id) == privatePuzzle && store.loadById(other.id) == localEdit);
+    const auto renamed = store.renameLevel(first.id, "River");
+    store.saveById(first.id, localEdit);
+    const MakerDraftStore reopened(directory.root);
+    CHECK(reopened.findImportedLevel("campaign-a/first") == renamed);
+    CHECK(reopened.importLevel("campaign-a/first", originalId, "Bridge", privatePuzzle) == renamed);
+    CHECK(reopened.loadById(first.id) == localEdit);
+    CHECK(!reopened.levelRetired(first.id));
+    reopened.deleteLevel(first.id);
+    CHECK(!reopened.findImportedLevel("campaign-a/first"));
+    CHECK(reopened.levelRetired(first.id) && reopened.importRetired("campaign-a/first"));
+    CHECK(!reopened.importRetired("campaign-b/first") && !reopened.importRetired("never-imported"));
+    checkThrows([&] { reopened.importLevel("campaign-a/first", originalId, "Bridge", privatePuzzle); },
+        "reimport of a deleted user draft");
+
+    const auto shipped = reopened.importLevel("default/1/3", {}, "First Steps", privatePuzzle, true);
+    const MakerDraftStore clean(directory.root / "separate-install");
+    CHECK(clean.importLevel("default/1/3", {}, "First Steps", privatePuzzle, true).id == shipped.id);
+    reopened.saveById(shipped.id, localEdit);
+    const auto edited = reopened.renameLevel(shipped.id, "My First Steps");
+    CHECK(edited.defaultPuzzle && reopened.findLevelById(shipped.id) == edited);
+    checkThrows([&] { reopened.deleteLevel(shipped.id); }, "removing shipped default puzzle source");
+    CHECK(reopened.loadById(shipped.id) == localEdit);
+
+    atomicFile::failReplaceAfterForTesting(0, std::errc::io_error, true);
+    checkThrows([&] { reopened.importLevel("campaign-c/bridge", {}, "Canal", privatePuzzle); },
+        "interrupted import after atomic replacement");
+    const auto committed = reopened.findImportedLevel("campaign-c/bridge");
+    CHECK(committed && reopened.importLevel("campaign-c/bridge", {}, "Canal", localEdit) == *committed);
+    CHECK(reopened.load("Canal") == privatePuzzle);
+}
+
 void testRenameAndDeleteOverworldDraft()
 {
     TEST("renameAndDeleteOverworldDraft");
@@ -488,6 +556,8 @@ int main()
     testConcurrentSameNameCreatesOneDraft();
     testInvalidNamesAndForeignEntries();
     testOverworldDraftsRoundTrip();
+    testCampaignsSharePuzzlesAndKeepSeparateOverworlds();
+    testPuzzleImportsPreserveIdentityAndLocalEdits();
     testRenameAndDeleteOverworldDraft();
     testInvalidOverworldDrafts();
     testSavedLevelSelectorLinksRoundTrip();

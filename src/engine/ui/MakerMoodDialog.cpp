@@ -16,16 +16,14 @@ constexpr Vec4 errorInk { 1.0f, 0.66f, 0.57f, 1.0f };
 constexpr UiControlId nameId = 1;
 constexpr UiControlId firstPreset = 2;
 constexpr UiControlId firstSection = firstPreset + lightingMoods.size();
-constexpr UiControlId firstStep = firstSection + 4;
-constexpr UiControlId cancelId = firstStep + 8;
-constexpr UiControlId saveId = cancelId + 1;
 
 struct Section {
     std::string_view label;
     Vec3 LightingPalette::* color;
-    float LightingPalette::* intensity = nullptr;
+    float LightingPalette::* amount = nullptr;
     float colorMax = 1.0f;
-    float intensityMax = 0.0f;
+    float amountMax = 1.0f;
+    std::string_view amountLabel = "Intensity";
 };
 constexpr std::array sections {
     Section { "Sun",
@@ -38,12 +36,19 @@ constexpr std::array sections {
               &LightingPalette::ambientIntensity,
               1.0f,
               config::maximumAmbientLightIntensity },
-    Section { "Atmosphere", &LightingPalette::atmosphereColor },
     Section { "Sky tint",
               &LightingPalette::skyTint,
               nullptr,
               LightingPalette::maximumSkyTint },
+    Section { "Atmosphere", &LightingPalette::atmosphereColor },
+    Section { .label = "Ground fog",
+              .color = &LightingPalette::groundFogColor,
+              .amount = &LightingPalette::groundFog,
+              .amountLabel = "Fog amount" },
 };
+constexpr UiControlId firstStep = firstSection + sections.size();
+constexpr UiControlId cancelId = firstStep + 8;
+constexpr UiControlId saveId = cancelId + 1;
 
 } // namespace
 
@@ -139,13 +144,15 @@ MakerMoodDialog::Action MakerMoodDialog::draw(
         &color.x,
         &color.y,
         &color.z,
-        section.intensity ? &(palette.*section.intensity) : nullptr,
+        section.amount ? &(palette.*section.amount) : nullptr,
     };
-    constexpr std::array labels { "Red", "Green", "Blue", "Intensity" };
+    const std::array<std::string_view, 4> labels {
+        "Red", "Green", "Blue", section.amountLabel
+    };
     constexpr std::array sliderIds { "maker.mood.red",
                                      "maker.mood.green",
                                      "maker.mood.blue",
-                                     "maker.mood.intensity" };
+                                     "maker.mood.amount" };
     std::array<UiControlRegion, saveId> controls {};
     controls[nameId - 1] = { nameId, nameBounds_ };
     ui.text(
@@ -176,17 +183,16 @@ MakerMoodDialog::Action MakerMoodDialog::draw(
           1.0f });
     for (std::size_t i = 0; i < sections.size(); ++i) {
         const auto id = firstSection + i;
+        const bool top = i < 3;
+        const float tabWidth = top ? (width - 12.0f) / 3.0f : half;
+        const float left = static_cast<float>(top ? i : i - 3) * (tabWidth + 6.0f);
         controls[id - 1] = { id,
-                             bounds(
-                                 i % 2 == 0 ? 0.0f : half + 6.0f,
-                                 i < 2 ? 199.0f : 231.0f,
-                                 half,
-                                 27.0f) };
+                             bounds(left, top ? 199.0f : 231.0f, tabWidth, 27.0f) };
     }
     for (std::size_t i = 0; i < values.size(); ++i) {
         if (!values[i]) continue;
         float& value = *values[i];
-        const float maximum = i == 3 ? section.intensityMax : section.colorMax;
+        const float maximum = i == 3 ? section.amountMax : section.colorMax;
         const float y = 265.0f + static_cast<float>(i) * 47.0f;
         const auto minus = firstStep + i * 2;
         controls[minus - 1] = { minus,
@@ -265,8 +271,7 @@ MakerMoodDialog::Action MakerMoodDialog::draw(
         button(minus, "-");
         button(minus + 1, "+");
         if (activated == minus || activated == minus + 1) {
-            const float maximum =
-                i == 3 ? section.intensityMax : section.colorMax;
+            const float maximum = i == 3 ? section.amountMax : section.colorMax;
             *values[i] = std::clamp(
                 *values[i] + (activated == minus ? -0.05f : 0.05f),
                 0.0f,

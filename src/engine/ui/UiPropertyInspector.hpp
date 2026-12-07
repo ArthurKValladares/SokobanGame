@@ -20,6 +20,7 @@ public:
         std::string_view label;
         uiControls::ButtonTone tone = uiControls::ButtonTone::Normal;
         bool enabled = true;
+        std::optional<Vec3> swatch = std::nullopt;
     };
 
     struct Input {
@@ -39,6 +40,9 @@ public:
     void note(std::string_view text);
     void action(Action action);
     void actionRow(std::span<const Action> actions);
+    // The caller owns the displayed value until draw() finishes.
+    void sliderRow(Action decrease, std::string_view dragKey, float& value,
+                   float minimum, float maximum, Action increase);
 
     // Preceding controls share this scope, so keyboard focus can enter the
     // inspector from the rest of the view without resolving input twice.
@@ -58,6 +62,14 @@ private:
         uiControls::ButtonTone tone = uiControls::ButtonTone::Normal;
         bool enabled = true;
         bool heading = false;
+        std::optional<Vec3> swatch = std::nullopt;
+        struct Slider {
+            std::string_view key;
+            float* value;
+            float minimum;
+            float maximum;
+        };
+        std::optional<Slider> slider = std::nullopt;
     };
 
     void addText(std::string_view text, bool heading);
@@ -68,6 +80,7 @@ private:
     float scale_;
     UiScroll& scroll_;
     float height_ = 0.0f;
+    bool interactive_ = false;
     std::vector<Row> rows_;
 };
 

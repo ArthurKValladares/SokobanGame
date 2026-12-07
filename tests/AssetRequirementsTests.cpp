@@ -791,13 +791,16 @@ void testCustomCampaignGroundMasks()
     const AssetManifest& manifest = overworldTestManifest();
     const RenderTexture shared = manifest.textureIdByName("GroundSplatMap");
     const RenderTexture painted = manifest.textureIdByName("GroundSplatMap2_0");
+    const auto weights = GroundBlendMask::fromImage({
+        .width = 1, .height = 1, .rgba = {std::byte{10}, std::byte{0}, std::byte{5}, std::byte{240}},
+    });
     const Level::Definition plain { .layers = { { ".." }, { "C " } } };
     const Level::Definition neighbor {
         .layers = { { ".." }, { "  " } },
         .groundSplats = {
             { .name = "Grass", .base = "GroundGrass", .detail = "GroundRock", .mask = "GroundSplatMap" },
             { .name = "Path", .base = "GroundRock", .detail = "GroundGrass", .mask = "GroundSplatMap2_0",
-              .color = { 1, 0, 0 } },
+              .color = { 1, 0, 0 }, .paintedMask = weights },
         },
         .groundPaint = { { .cell = { 1, 0, 0 }, .splat = "Path" } },
     };
@@ -844,6 +847,10 @@ void testCustomCampaignGroundMasks()
     CHECK(world.groundSplatRegions[0].textures.splatMap == shared);
     CHECK(world.groundSplatRegions[1].textures.splatMap == shared);
     CHECK(hasPaintedPath(world));
+    CHECK(world.paintedGroundMasks.size() == 1 && world.paintedGroundMasks.front().mask == weights);
+    CHECK(std::ranges::any_of(world.tiles, [](const auto& tile) {
+        return tile.cell == GridPosition3{3, 0, 0} && tile.paintedGroundMask == 1;
+    }));
 
     gameplay.groundSplatRegions = {};
     gameplay.levelLocation = LevelLocation { 0, 0 };
@@ -857,14 +864,27 @@ void testCustomCampaignGroundMasks()
     const std::array neighbors {
         RenderFrameBuilder::EditorInput::OverworldNeighbor { 2, { 2, 0 }, 2, 1, &neighbor },
     };
+    const auto live = GroundBlendMask::fromImage({
+        .width = 1, .height = 1, .rgba = {std::byte{77}, std::byte{0}, std::byte{178}, std::byte{0}},
+    });
+    const std::array overrides { GroundMaskPreview{2, 1, live}, GroundMaskPreview{1, 0, weights} };
     const RenderFrameData preview = RenderFrameBuilder::buildEditor({
         .manifest = manifest, .editor = editor, .settings = settings, .overworldScreen = 1,
-        .useNumberedGroundMaps = false, .overworldNeighbors = neighbors,
+        .useNumberedGroundMaps = false, .overworldNeighbors = neighbors, .groundMaskPreviews = overrides,
     });
     CHECK(preview.groundSplat.splatMap == shared);
     CHECK(preview.groundSplatRegionCount == 1);
     CHECK(preview.groundSplatRegions[0].textures.splatMap == shared);
     CHECK(hasPaintedPath(preview));
+    const auto showsMask = [&](GridPosition3 cell, const GroundBlendMask& mask) {
+        return std::ranges::any_of(preview.tiles, [&](const auto& tile) {
+            return tile.cell == cell && tile.paintedGroundMask > 0 &&
+                preview.paintedGroundMasks.at(tile.paintedGroundMask - 1).mask == mask;
+        });
+    };
+    CHECK(preview.paintedGroundMasks.size() == 2);
+    CHECK(showsMask({3, 0, 0}, live));    // Stroke on an explicitly assigned neighbor tile.
+    CHECK(showsMask({0, 0, 0}, weights)); // First stroke on the screen's implicit default.
 }
 
 void testOverworldNeighborhoodRequirementsStopAtTheVisibleScreens()

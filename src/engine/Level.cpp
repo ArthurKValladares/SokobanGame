@@ -1825,6 +1825,8 @@ void readGroundRecord(
                 .color = parseDecorationVec3(object, "color", line.sourceName),
                 .texture2 = object.value("texture2", std::string {}),
                 .texture3 = object.value("texture3", std::string {}),
+                .paintedMask = object.contains("maskPng") ? GroundBlendMask::fromPngHex(
+                    object.at("maskPng").get_ref<const std::string&>()) : GroundBlendMask{},
             });
         } else {
             definition.groundPaint.push_back({
@@ -2233,6 +2235,7 @@ std::vector<std::string> Level::serializeDefinition(
         };
         if (!splat.texture2.empty()) object["texture2"] = splat.texture2;
         if (!splat.texture3.empty()) object["texture3"] = splat.texture3;
+        if (splat.paintedMask) object["maskPng"] = splat.paintedMask.pngHex();
         lines.push_back(std::string(groundSplatPrefix) + object.dump());
     }
     std::vector<GroundPaint> paint = definition.groundPaint;

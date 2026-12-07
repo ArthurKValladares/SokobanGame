@@ -143,16 +143,18 @@ constexpr std::array groups {
     TileGroup { "Decorations", {} },
 };
 constexpr std::size_t charactersSection = 2;
+constexpr std::size_t terrainSection = 1;
 constexpr std::size_t overworldSection = 3;
 constexpr std::size_t decorationsSection = 8;
 constexpr std::size_t paletteTileCount = basics.size() + terrain.size() +
     characters.size() + objects.size() + mechanisms.size() + rail.size() + powerups.size() +
-    overworldTiles.size() + 1 + TileDecorations::styles.size();
+    overworldTiles.size() + 2 + TileDecorations::styles.size();
 constexpr UiControlId firstTileId = 100;
 constexpr UiControlId firstPaletteSectionId = firstTileId - groups.size();
 constexpr std::size_t paletteRowCapacity = paletteTileCount + groups.size();
 constexpr UiControlId selectorTileId = firstTileId + tileTypeCount;
 constexpr UiControlId firstDecorationId = selectorTileId + 1;
+constexpr UiControlId groundPaintRowId = firstDecorationId + TileDecorations::styles.size();
 constexpr UiControlId firstLinkGroupId = 100;
 constexpr UiControlId firstVariationDotId = 10000;
 
@@ -420,7 +422,7 @@ std::array<ToolbarControl, toolbarControlCount> toolbarControls(
           "Paint",
           true,
           !state.erasing && !connecting && !state.area.mode &&
-              state.panel != MakerPanel::Properties },
+              state.panel != MakerPanel::Properties && state.panel != MakerPanel::GroundPaint },
         { MakerCommand::Erase,
           tool(1),
           "Erase",
@@ -750,6 +752,12 @@ DraftDialogCopy draftDialogCopy(MakerDraftDialogMode mode, bool overworld, bool 
         return { "Save Draft", "Save", "Maker Draft Save" };
     case MakerDraftDialogMode::Load:
         return { "Load Draft", "Load", "Maker Draft Load" };
+    case MakerDraftDialogMode::GroundTexture:
+        return { "Choose Ground Texture", "Choose", "Maker Ground Texture" };
+    case MakerDraftDialogMode::RenameGroundMap:
+        return { "Rename Splat Map", "Rename", "Maker Rename Ground Map" };
+    case MakerDraftDialogMode::GroundBrushValue:
+        return { "Set Brush Value", "Apply", "Maker Ground Brush Value" };
     case MakerDraftDialogMode::Campaigns:
         return { "Campaigns", "", "Maker Campaigns" };
     case MakerDraftDialogMode::OpenCampaign:
@@ -762,8 +770,6 @@ DraftDialogCopy draftDialogCopy(MakerDraftDialogMode mode, bool overworld, bool 
         return { "Campaign from This Overworld",
                  "Create",
                  "Maker Campaign from Overworld" };
-    case MakerDraftDialogMode::NameCampaignPuzzle:
-        return { "Save Puzzle in Campaign", "Save", "Maker Campaign Puzzle" };
     case MakerDraftDialogMode::ConfirmRemoveCampaign:
         return { bundledCampaign ? "Restore Shipped Campaign?" : "Delete Campaign?",
                  bundledCampaign ? "Restore" : "Delete",
@@ -815,10 +821,11 @@ DraftDialogCopy draftDialogCopy(MakerDraftDialogMode mode, bool overworld, bool 
 bool nameDialog(MakerDraftDialogMode mode)
 {
     return mode == MakerDraftDialogMode::Save ||
+        mode == MakerDraftDialogMode::RenameGroundMap ||
+        mode == MakerDraftDialogMode::GroundBrushValue ||
         mode == MakerDraftDialogMode::NewCampaign ||
         mode == MakerDraftDialogMode::RenameCampaign ||
         mode == MakerDraftDialogMode::CampaignFromOverworld ||
-        mode == MakerDraftDialogMode::NameCampaignPuzzle ||
         mode == MakerDraftDialogMode::RenameDraft ||
         mode == MakerDraftDialogMode::NameLinkGroup ||
         mode == MakerDraftDialogMode::RenameLinkGroup ||
@@ -1575,6 +1582,101 @@ void appendScreenLightingControls(
     }
 }
 
+void appendGroundPaintControls(
+    UiPropertyInspector& inspector,
+    const MakerViewState& state,
+    SplatCanvas::Brush& sliderBrush,
+    std::vector<std::pair<UiControlId, MakerViewAction>>& actions)
+{
+    using Command = MakerGroundPaintAction::Command;
+    using Tone = uiControls::ButtonTone;
+    const auto& panel = state.groundPaint;
+    UiControlId nextId = 200;
+    const auto control = [&](std::string_view label, MakerGroundPaintAction action,
+                             bool enabled = true, Tone tone = Tone::Normal,
+                             std::optional<Vec3> swatch = {}) {
+        const auto id = nextId++;
+        actions.emplace_back(id, MakerViewAction { .command = MakerCommand::GroundPaint, .ground = action });
+        return UiPropertyInspector::Action { id, label, tone, enabled, swatch };
+    };
+
+    inspector.action(control("Add Splat Map", { Command::AddMap }));
+    for (std::size_t i = 0; i < panel.maps.size(); ++i) {
+        const auto& map = panel.maps[i];
+        const auto name = i == 0 ? map.name + " (default)" : map.name;
+        inspector.action(control(name, { Command::SelectMap, i }, true,
+            panel.selected == i ? Tone::Accent : Tone::Normal, map.color));
+    }
+    const auto* map = panel.selected < panel.maps.size() ? &panel.maps[panel.selected] : nullptr;
+    if (map) {
+        inspector.action(control("Paint Tile Assignments", { Command::ToggleAssignments }, true,
+            panel.assigning ? Tone::Accent : Tone::Normal));
+        inspector.action(control("Show Assignment Colors", { Command::ToggleColors }, true,
+            panel.showColors ? Tone::Accent : Tone::Normal));
+    }
+    inspector.action(control(panel.paintingMask ? "Stop Painting Mask" : "Paint Blend Mask",
+        { Command::ToggleMask }, true, panel.paintingMask ? Tone::Accent : Tone::Normal));
+
+    const std::array<std::string_view, 4> textures {
+        map ? std::string_view(map->base) : groundSplatBaseTextureName,
+        map ? std::string_view(map->detail) : groundSplatDetailTextureName,
+        map && !map->texture2.empty() ? std::string_view(map->texture2) : groundSplatTexture2Name,
+        map && !map->texture3.empty() ? std::string_view(map->texture3) : groundSplatTexture3Name,
+    };
+    constexpr std::array channelNames { "R", "G", "B", "A" };
+    if (panel.paintingMask) {
+        inspector.heading("Paint texture");
+        for (std::size_t i = 0; i < textures.size(); ++i) {
+            auto brush = panel.brush;
+            brush.color = static_cast<SplatCanvas::BrushColor>(i);
+            const auto label = std::string(channelNames[i]) + "   " + std::string(textures[i]);
+            inspector.action(control(label, { .command = Command::SetBrush, .brush = brush }, true,
+                panel.brush.color == brush.color ? Tone::Accent : Tone::Normal));
+        }
+        const auto brushValue = [&](const char* label, std::string_view dragKey, std::size_t index,
+                                    float SplatCanvas::Brush::* field,
+                                    float step, float minimum, float sliderMaximum, float maximum) {
+            const float value = panel.brush.*field;
+            auto lower = panel.brush;
+            auto higher = panel.brush;
+            lower.*field = std::max(minimum, value - step);
+            higher.*field = std::min(maximum, value + step);
+            char text[48];
+            std::snprintf(text, sizeof(text), "%s  %.2f", label, static_cast<double>(value));
+            inspector.action(control(text, { Command::EditBrushValue, index }));
+            inspector.sliderRow(
+                control("-", { .command = Command::SetBrush, .brush = lower }, value > minimum),
+                dragKey, sliderBrush.*field, minimum, sliderMaximum,
+                control("+", { .command = Command::SetBrush, .brush = higher }, value < maximum));
+        };
+        brushValue("Radius (tiles)", "maker.ground.radius", 0, &SplatCanvas::Brush::radiusTiles, 0.25f, 0.1f, 8.0f, 64.0f);
+        brushValue("Hardness", "maker.ground.hardness", 1, &SplatCanvas::Brush::hardness, 0.05f, 0.0f, 1.0f, 1.0f);
+        brushValue("Opacity", "maker.ground.opacity", 2, &SplatCanvas::Brush::opacity, 0.05f, 0.01f, 1.0f, 1.0f);
+        inspector.actionRow(std::array {
+            control("Undo", { Command::UndoStroke }, state.canUndo),
+            control("Save Draft", { Command::SaveMask }, state.unsavedChanges),
+        });
+    }
+
+    if (!map) {
+        inspector.note("Add a splat map to choose textures and paint tile assignments.");
+        return;
+    }
+    inspector.heading("Map settings");
+    inspector.actionRow(std::array {
+        control("Rename", { Command::RenameMap }),
+        control("Color", { Command::EditColor }, true, Tone::Normal, map->color),
+    });
+    for (std::size_t i = 0; i < textures.size(); ++i) {
+        const auto label = std::string(channelNames[i]) + "   " + std::string(textures[i]);
+        inspector.action(control(label, { Command::ChooseTexture, i }));
+    }
+    inspector.action(control("Choose Blend Mask", { Command::ChooseTexture, 4 }));
+    inspector.action(control("New Blend Mask", { Command::NewMask }));
+    if (panel.selected > 0)
+        inspector.action(control("Remove Splat Map", { Command::RemoveMap }, true, Tone::Danger));
+}
+
 MakerViewAction drawMakerDetailsPanel(
     UiContext& ui,
     const MakerLayout& layout,
@@ -1586,6 +1688,7 @@ MakerViewAction drawMakerDetailsPanel(
 {
     constexpr UiControlId firstValueRow = 100;
     const bool layers = state.panel == MakerPanel::Layers;
+    const bool groundPaint = state.panel == MakerPanel::GroundPaint;
     const float scale = layout.scale;
     const Vec2 start = layout.palette.position + Vec2 { 10.0f, 40.0f } * scale;
     const float width = std::max(0.0f, layout.palette.size.x / scale - 29.0f);
@@ -1596,7 +1699,7 @@ MakerViewAction drawMakerDetailsPanel(
     const auto mode = std::ranges::find(
         toolbar, MakerCommand::ToggleOverworldMode, &ToolbarControl::command);
     const float headerWidth = mode->bounds.position.x - start.x - 6.0f * scale;
-    const std::string_view title = layers ? "Layers" : "Properties";
+    const std::string_view title = layers ? "Layers" : groundPaint ? "Ground Paint" : "Properties";
     ui.pushClip(layout.palette);
     ui.text(
         layout.palette.position + Vec2 { 10.0f, 10.0f } * scale,
@@ -1610,6 +1713,7 @@ MakerViewAction drawMakerDetailsPanel(
 
     UiPropertyInspector inspector(ui, viewport, scale, scroll);
     std::vector<std::pair<UiControlId, MakerViewAction>> actions;
+    auto sliderBrush = state.groundPaint.brush;
     using Tone = uiControls::ButtonTone;
     const auto makeAction =
         [&](std::string_view label,
@@ -1629,7 +1733,9 @@ MakerViewAction drawMakerDetailsPanel(
                             Tone tone = Tone::Normal) {
         inspector.action(makeAction(label, action, enabled, tone));
     };
-    if (layers) {
+    if (groundPaint) {
+        appendGroundPaintControls(inspector, state, sliderBrush, actions);
+    } else if (layers) {
         if (state.overworld)
             inspector.note("Layer changes apply to the whole overworld.");
         inspector.actionRow(std::array {
@@ -1740,6 +1846,8 @@ MakerViewAction drawMakerDetailsPanel(
                 inspector.note("This tile has no adjustable properties.");
             }
         }
+        if (properties.tile && tileTypeHasSplatTop(*properties.tile))
+            button("Ground Paint", { .command = MakerCommand::ShowGroundPaint });
         appendScreenLightingControls(inspector, properties, actions);
     }
 
@@ -1749,8 +1857,8 @@ MakerViewAction drawMakerDetailsPanel(
         regions.push_back(
             { commandId(control.command), control.bounds, control.enabled });
     const auto interaction = inspector.resolve(
-        layers ? "Maker Layers" : "Maker Properties",
-        layers ? "maker.layers.scroll" : "maker.properties.scroll",
+        layers ? "Maker Layers" : groundPaint ? "Maker Ground Paint" : "Maker Properties",
+        layers ? "maker.layers.scroll" : groundPaint ? "maker.ground.scroll" : "maker.properties.scroll",
         regions,
         focus,
         {
@@ -1769,6 +1877,11 @@ MakerViewAction drawMakerDetailsPanel(
             &std::pair<UiControlId, MakerViewAction>::first);
         if (action != actions.end()) result = action->second;
     }
+    if (sliderBrush.radiusTiles != state.groundPaint.brush.radiusTiles ||
+        sliderBrush.hardness != state.groundPaint.brush.hardness ||
+        sliderBrush.opacity != state.groundPaint.brush.opacity)
+        result = { .command = MakerCommand::GroundPaint,
+            .ground = { .command = MakerGroundPaintAction::Command::SetBrush, .brush = sliderBrush } };
     if (input.interactive && !layers && !state.linkMarkers.empty()) {
         drawLinkOverlay(
             ui,
@@ -2642,7 +2755,7 @@ MakerViewAction MakerView::draw(
             accentInk,
             footerText);
         ui.popClip();
-    } else if (state.status.empty() && !inspecting) {
+    } else if (state.status.empty() && !inspecting && state.panel != MakerPanel::GroundPaint) {
         std::string toolLabel = state.linkInspector ? "Connect"
             : state.erasing
             ? (state.tileDecoration ? "Erase Decorations" : "Erase")
@@ -2685,6 +2798,10 @@ MakerViewAction MakerView::draw(
                   { statusWidth, layout.footer.size.y } });
     const std::string_view defaultStatus = !state.boardCursorHint.empty()
         ? state.boardCursorHint
+        : state.panel == MakerPanel::GroundPaint
+        ? (state.groundPaint.assigning ? "Drag to assign the selected map"
+            : state.groundPaint.paintingMask ? "Drag to paint the selected texture"
+            : "Choose a ground paint tool")
         : inspecting          ? "Click a tile to inspect its properties"
         : state.linkInspector ? "Click a tile to inspect its connections"
         : state.area.mode == MakerAreaViewState::Mode::Rectangle
@@ -2799,7 +2916,8 @@ MakerViewAction MakerView::drawEditorControls(
                 input,
                 controls,
                 focus_,
-                state.panel == MakerPanel::Layers ? layerScroll_
+                state.panel == MakerPanel::GroundPaint ? groundPaintScroll_
+                    : state.panel == MakerPanel::Layers ? layerScroll_
                                                   : propertyScroll_);
         }
         if (input.interactive && !state.placementHint.empty()) {
@@ -2937,6 +3055,9 @@ MakerViewAction MakerView::drawEditorControls(
                         firstDecorationId + style, std::nullopt, false, value);
             }
         }
+        if (index == terrainSection && (!searching ||
+            matchesSearchTerms("Ground Paint terrain textures splat map blend mask assignments", query)))
+            appendTile(groundPaintRowId, std::nullopt, false);
         if (hasMatches) y += groupGap * scale;
     }
     // Keep the scroll offset in logical units across monitor scale changes.
@@ -3048,6 +3169,11 @@ MakerViewAction MakerView::drawEditorControls(
          paletteRows) {
         const auto visible = ui.visibleRect(bounds);
         if (visible.size.y <= 0.0f) continue;
+        if (id == groundPaintRowId) {
+            if (uiControls::button(ui, interaction, id, bounds, "Ground Paint"))
+                result.command = MakerCommand::ShowGroundPaint;
+            continue;
+        }
         if (!tile && !selector && !decoration) {
             const bool collapsed = collapsedSections[section];
             const bool toggled = uiControls::button(
@@ -4092,6 +4218,7 @@ void MakerView::beginDraftDialog(
     draftMode_ = mode;
     draftUsesPicker_ = mode == MakerDraftDialogMode::Load ||
         mode == MakerDraftDialogMode::OpenCampaign ||
+        mode == MakerDraftDialogMode::GroundTexture ||
         mode == MakerDraftDialogMode::SelectorTarget;
     if (nameDialog(mode)) {
         const bool lectern = mode == MakerDraftDialogMode::LecternText;
@@ -4201,7 +4328,13 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
         state.mode == MakerDraftDialogMode::SelectorTarget;
     const bool chooseCampaign =
         state.mode == MakerDraftDialogMode::OpenCampaign;
-    const DraftDialogCopy copy = draftDialogCopy(state.mode, state.overworld, state.bundledCampaign);
+    const bool chooseTexture = state.mode == MakerDraftDialogMode::GroundTexture;
+    DraftDialogCopy copy = draftDialogCopy(state.mode, state.overworld, state.bundledCampaign);
+    if (chooseTexture) {
+        constexpr std::array titles { "Choose Red Texture", "Choose Green Texture",
+            "Choose Blue Texture", "Choose Alpha Texture", "Choose Blend Mask" };
+        if (state.groundField < titles.size()) copy.title = titles[state.groundField];
+    }
     if (state.mode == MakerDraftDialogMode::Campaigns) {
         const auto dialog =
             UiDialogLayout::centered(viewport, scale, { 500, 589 }, 617);
@@ -4282,14 +4415,22 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
             16 * unit);
         return {};
     }
-    if (state.mode == MakerDraftDialogMode::Load || chooseTarget ||
-        chooseCampaign) {
-        const float height = chooseTarget ? 490.0f : 432.0f;
+    if (state.mode == MakerDraftDialogMode::Load || chooseTarget || chooseCampaign || chooseTexture) {
+        const bool puzzleTabs = (!state.puzzles.empty() || state.names.empty()) &&
+            (chooseTarget || (state.mode == MakerDraftDialogMode::Load && !state.overworld));
+        const float height = (chooseTarget ? 490.0f : 432.0f) + (puzzleTabs ? 40.0f : 0.0f);
         const auto dialog = UiDialogLayout::centered(
             viewport,
             scale,
             { 510.0f, height },
-            chooseTarget ? height + 30.0f : 260.0f);
+            chooseTarget || puzzleTabs ? height + 30.0f : 260.0f);
+        std::vector<UiSearchPickerEntry> entries;
+        entries.reserve(state.puzzles.size());
+        for (const auto& puzzle : state.puzzles) {
+            entries.push_back({ .label = puzzle.name, .key = puzzle.id,
+                .tab = puzzle.defaultPuzzle ? 1U : 0U,
+                .canDelete = !puzzle.shippedPuzzle });
+        }
         std::string description;
         if (chooseTarget) {
             if (state.missingSelectorTarget)
@@ -4320,20 +4461,29 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
                     : "",
                 .description = description,
                 .placeholder = chooseCampaign ? "Search campaigns"
+                    : chooseTexture           ? "Search textures"
+                    : puzzleTabs              ? "Search puzzles"
                     : chooseTarget            ? "Search saved levels"
                                               : "Search saved drafts",
                 .emptyMessage = chooseCampaign ? "No campaigns available."
+                    : chooseTexture            ? "No textures available."
+                    : puzzleTabs               ? "No puzzles in this tab."
                     : chooseTarget             ? "No saved levels yet."
                                                : "No saved drafts yet.",
                 .noMatchesMessage = chooseCampaign ? "No matching campaigns."
+                    : chooseTexture                ? "No matching textures."
+                    : puzzleTabs                   ? "No matching puzzles."
                     : chooseTarget                 ? "No matching levels."
                                                    : "No matching drafts.",
                 .error = state.error,
                 .rowRenameLabel =
-                    chooseTarget || chooseCampaign ? "" : "Rename",
+                    chooseTarget || chooseCampaign || chooseTexture ? "" : "Rename",
                 .rowDeleteLabel =
-                    chooseTarget || chooseCampaign ? "" : "Delete",
+                    chooseTarget || chooseCampaign || chooseTexture ? "" : "Delete",
                 .selectEmptyChoiceInitially = state.missingSelectorTarget,
+                .tabs = puzzleTabs ? std::array<std::string_view, 2> { "Saved Puzzles", "Default Puzzles" }
+                                   : std::array<std::string_view, 2> {},
+                .entries = entries,
             },
             {
                 .navigation = input.navigation,
@@ -4346,13 +4496,13 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
         if (result.command == UiSearchPickerResult::Command::Cancel)
             return { .command = Command::Cancel };
         if (result.command == UiSearchPickerResult::Command::Choose) {
-            return { Command::Submit, std::string(result.choice) };
+            return { .command = Command::Submit, .name = std::string(result.choice), .puzzleId = std::string(result.key) };
         }
         if (result.command == UiSearchPickerResult::Command::Rename) {
-            return { Command::Rename, std::string(result.choice) };
+            return { .command = Command::Rename, .name = std::string(result.choice), .puzzleId = std::string(result.key) };
         }
         if (result.command == UiSearchPickerResult::Command::Delete) {
-            return { Command::Delete, std::string(result.choice) };
+            return { .command = Command::Delete, .name = std::string(result.choice), .puzzleId = std::string(result.key) };
         }
         return {};
     }
@@ -4426,18 +4576,20 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
 
     if (enterName) {
         const bool saveDraft = state.mode == MakerDraftDialogMode::Save ||
-            state.mode == MakerDraftDialogMode::RenameDraft ||
-            state.mode == MakerDraftDialogMode::NameCampaignPuzzle;
+            state.mode == MakerDraftDialogMode::RenameDraft;
         const bool campaignName =
             state.mode == MakerDraftDialogMode::NewCampaign ||
             state.mode == MakerDraftDialogMode::RenameCampaign ||
             state.mode == MakerDraftDialogMode::CampaignFromOverworld;
         const bool lectern = state.mode == MakerDraftDialogMode::LecternText;
+        constexpr std::array brushLabels { "Radius in tiles (0.1 to 64)",
+            "Hardness (0 to 1)", "Opacity (0.01 to 1)" };
         const std::string_view label = lectern
             ? R"(Message (use \n for a new line))"
+            : state.mode == MakerDraftDialogMode::RenameGroundMap ? "Map name"
+            : state.mode == MakerDraftDialogMode::GroundBrushValue && state.groundField < brushLabels.size()
+                ? brushLabels[state.groundField]
             : campaignName ? "Campaign name"
-            : state.mode == MakerDraftDialogMode::NameCampaignPuzzle
-            ? "Puzzle name"
             : saveDraft ? (state.overworld ? "Overworld name" : "Draft name")
                         : "Group name";
         const UiRect labelBounds { { contentX,
@@ -4474,6 +4626,8 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
                         .pressAlreadyHandled = pressHandled,
                         .placeholder = lectern
                             ? "Write the message for this lectern"
+                            : state.mode == MakerDraftDialogMode::RenameGroundMap ? "Name this map"
+                            : state.mode == MakerDraftDialogMode::GroundBrushValue ? "Enter a number"
                             : campaignName ? "Name this campaign"
                             : saveDraft   ? "Name this draft"
                                           : "Name this group",
@@ -4502,10 +4656,10 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
         } else if (removeCampaign) {
             const auto name = "\xe2\x80\x9c" + std::string(state.pendingName) + "\xe2\x80\x9d";
             message = state.bundledCampaign
-                ? "Restore " + name + " to its shipped name and levels? This removes its local edits and "
-                  "working drafts. Your play saves are kept."
-                : "Permanently delete " + name + " from this device? This removes the playable "
-                  "campaign, its working drafts, and all its play saves.";
+                ? "Restore " + name + " to its shipped name and overworld? "
+                  "Your shared puzzle drafts and play saves are kept."
+                : "Permanently delete " + name + ", its overworld drafts and all its play saves "
+                  "from this device? Your shared puzzle drafts are kept.";
         } else if (deleteDraft) {
             message = std::string(
                           state.overworld ? "Delete the saved overworld "
@@ -4513,8 +4667,8 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
                 "\xe2\x80\x9c" + std::string(state.pendingName) +
                 "\xe2\x80\x9d?";
             if (!state.overworld)
-                message += " Any Level Selectors linked to it will show a "
-                           "missing level.";
+                message += " This deletes the shared draft for every campaign. "
+                           "Linked Level Selectors will show a missing puzzle.";
         } else if (discardForNew) {
             message = "Create a " + std::to_string(draftWidth_) + " \xc3\x97 " +
                 std::to_string(draftHeight_) +

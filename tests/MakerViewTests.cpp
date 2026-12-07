@@ -1391,6 +1391,90 @@ void testCampaignManagementOnSmallViewport(const FontAtlas& font)
     }
 }
 
+void testSelectorBrowsesSharedPuzzleTabs(const FontAtlas& font)
+{
+    TEST("selectorBrowsesSharedPuzzleTabs");
+    using Command = MakerDraftDialogAction::Command;
+    using Mode = MakerDraftDialogMode;
+    constexpr Vec2 viewport { 360, 280 };
+    UiContext ui(font);
+    MakerView view;
+    std::vector<MakerPuzzleRow> puzzles {
+        { "one", "Garden" },
+        { "shipped", "Gatehouse", true, true },
+        { "two", "Frozen Lake", true, false },
+    };
+    auto mode = Mode::SelectorTarget;
+    std::string_view attached;
+    const auto draw = [&](UiNavigation nav = {}, UiPointerInput pointer = {}, int horizontal = 0) {
+        ui.beginFrame(viewport, pointer);
+        const auto action = view.drawDraftDialog(ui, viewport, 1.0f,
+            { .mode = mode, .pendingName = attached, .campaignName = "Harbor", .puzzles = puzzles },
+            { .navigation = nav, .pickerRowActionStep = horizontal });
+        ui.endFrame();
+        return action;
+    };
+    const auto click = [&](Vec2 point) {
+        return draw({}, { .position = point, .pressedAt = point, .releasedAt = point });
+    };
+    const auto layout = UiDialogLayout::centered(viewport, 1.0f, {510, 530}, 560);
+    const Vec2 firstTab = layout.content.position + Vec2 { 120, 14 } * layout.scale;
+    const Vec2 secondTab = layout.content.position + Vec2 { 330, 14 } * layout.scale;
+    const auto apply = layout.footerButton(126);
+    const Vec2 applyCenter = apply.position + apply.size * 0.5f;
+
+    view.beginDraftDialog(mode);
+    (void)draw();
+    auto result = click(applyCenter);
+    CHECK(result.command == Command::Submit && result.puzzleId == "one");
+    (void)click(secondTab);
+    result = draw({ .activate = true });
+    CHECK(result.command == Command::Submit && result.puzzleId == "shipped");
+    CHECK(view.focusDraftSearch());
+    view.activeDraftNameEdit()->setText("lake");
+    result = draw({ .activate = true });
+    CHECK(result.command == Command::Submit && result.puzzleId == "two");
+
+    attached = "Garden";
+    view.beginDraftDialog(mode, attached);
+    (void)draw();
+    (void)click(secondTab);
+    result = draw({ .activate = true });
+    CHECK(result.command == Command::Submit && result.puzzleId == "shipped");
+
+    // A fresh library opens Default Puzzles when there are no other saved drafts.
+    attached = {};
+    puzzles.erase(puzzles.begin());
+    view.beginDraftDialog(mode);
+    result = draw({ .activate = true });
+    CHECK(result.command == Command::Submit && result.puzzleId == "shipped");
+    // Both tabs remain accessible from an empty tab using keyboard navigation.
+    (void)click(firstTab);
+    CHECK(click(applyCenter).command == Command::None);
+    (void)draw({ .next = true, .activate = true });
+    result = draw({ .activate = true });
+    CHECK(result.command == Command::Submit && result.puzzleId == "shipped");
+
+    attached = "Gatehouse";
+    view.beginDraftDialog(mode, attached);
+    (void)draw();
+    (void)click(firstTab);
+    result = draw({ .activate = true });
+    CHECK(result.command == Command::Submit && result.name.empty() && result.puzzleId.empty());
+
+    attached = {};
+    mode = Mode::Load;
+    view.beginDraftDialog(mode, "Gatehouse");
+    result = draw({ .activate = true });
+    CHECK(result.command == Command::Submit && result.puzzleId == "shipped");
+    (void)draw({}, {}, 1); // Rename
+    result = draw({ .activate = true }, {}, 1); // The shipped row has no Delete action.
+    CHECK(result.command == Command::Rename && result.puzzleId == "shipped");
+    (void)draw({ .next = true });
+    result = draw({ .activate = true }, {}, 1);
+    CHECK(result.command == Command::Delete && result.puzzleId == "two");
+}
+
 void testNewDraftDialog(const FontAtlas& font)
 {
     TEST("makerNewDraftSelectsBoardSizeAndSafelyConfirms");
@@ -1910,6 +1994,102 @@ void testMakerLayersAndProperties(const FontAtlas& font)
     CHECK(direction.command == MakerCommand::SetMinecartDirection && direction.minecartDirection == 2);
 }
 
+void testMakerGroundPaint(const FontAtlas& font)
+{
+    TEST("makerGroundPaint");
+    using Command = MakerGroundPaintAction::Command;
+    constexpr Vec2 viewport { 640, 480 };
+    const auto layout = MakerView::layout(viewport);
+    UiContext ui(font);
+    MakerView view;
+    MakerViewState state;
+    const auto draw = [&](UiPointerInput pointer = {}, UiNavigation navigation = {}) {
+        ui.beginFrame(viewport, pointer);
+        const auto action = view.draw(ui, layout, state, { .navigation = navigation });
+        ui.endFrame();
+        return action;
+    };
+    const auto click = [&](Vec2 at) {
+        return draw({ .position = at, .pressedAt = at, .releasedAt = at });
+    };
+    (void)draw();
+    CHECK(view.focusTileSearch());
+    view.activeTextEdit()->setText("splat mask");
+    (void)draw();
+    const auto paletteResult = layout.palette.position + Vec2 { 90, 132 } * layout.scale;
+    CHECK(click(paletteResult).command == MakerCommand::ShowGroundPaint);
+    state.panel = MakerPanel::GroundPaint;
+    const auto addPoint = layout.palette.position + Vec2 { 90, 54 } * layout.scale;
+    auto action = click(addPoint);
+    CHECK(action.command == MakerCommand::GroundPaint && action.ground.command == Command::AddMap);
+
+    const std::array maps {
+        Level::GroundSplat { .name = "Meadow", .base = "Grass", .detail = "Rock" },
+        Level::GroundSplat { .name = "Path", .base = "Clay", .detail = "Gravel" },
+    };
+    state.groundPaint.maps = maps;
+    state.groundPaint.selected = 1;
+    state.groundPaint.paintingMask = true;
+    state.canUndo = state.unsavedChanges = true;
+    std::array<bool, 5> textureSlots {};
+    std::array<bool, 4> paintChannels {};
+    std::array<bool, 3> numericFields {};
+    bool sawUndo = false, sawSave = false, sawRemove = false;
+    for (int i = 0; i < 60 && !sawRemove; ++i) {
+        action = draw({}, { .next = true, .activate = true });
+        if (action.command != MakerCommand::GroundPaint) continue;
+        const auto& ground = action.ground;
+        switch (ground.command) {
+        case Command::ChooseTexture: textureSlots.at(ground.index) = true; break;
+        case Command::SetBrush:
+            paintChannels.at(static_cast<std::size_t>(ground.brush.color)) = true;
+            break;
+        case Command::EditBrushValue: numericFields.at(ground.index) = true; break;
+        case Command::UndoStroke: sawUndo = true; break;
+        case Command::SaveMask: sawSave = true; break;
+        case Command::RemoveMap: sawRemove = true; break;
+        default: break;
+        }
+    }
+    CHECK(std::ranges::all_of(textureSlots, std::identity {}));
+    CHECK(std::ranges::all_of(paintChannels, std::identity {}));
+    CHECK(std::ranges::all_of(numericFields, std::identity {}));
+    CHECK(sawUndo && sawSave && sawRemove);
+
+    // The drag range stays usable at ordinary radii; exact entry can reach 64 tiles.
+    constexpr Vec2 tallViewport {1280, 1080};
+    const auto tallLayout = MakerView::layout(tallViewport);
+    MakerView sliderView;
+    state.groundPaint.brush.radiusTiles = 20;
+    const auto slide = [&](UiPointerInput pointer = {}) {
+        ui.beginFrame(tallViewport, pointer);
+        const auto result = sliderView.draw(ui, tallLayout, state);
+        ui.endFrame();
+        return result;
+    };
+    CHECK(slide().command == MakerCommand::None);
+    const auto middle = tallLayout.palette.position + Vec2 { tallLayout.palette.size.x * 0.5f, 463.0f };
+    const auto radius = slide({ .position = middle, .down = true, .pressedAt = middle });
+    CHECK(radius.command == MakerCommand::GroundPaint && radius.ground.command == Command::SetBrush);
+    CHECK(radius.ground.brush.radiusTiles > 3.0f && radius.ground.brush.radiusTiles < 6.0f);
+    (void)slide({ .position = middle, .releasedAt = middle });
+
+    view.beginDraftDialog(MakerDraftDialogMode::GroundTexture, "Gravel");
+    std::vector<std::string> textures { "Grass", "Gravel" };
+    CHECK(view.focusDraftSearch());
+    view.activeDraftNameEdit()->setText("grass");
+    ui.beginFrame(viewport, {});
+    const auto texture = view.drawDraftDialog(ui, viewport, layout.scale,
+        { .mode = MakerDraftDialogMode::GroundTexture, .names = textures },
+        { .navigation = { .activate = true } });
+    ui.endFrame();
+    CHECK(texture.command == MakerDraftDialogAction::Command::Submit && texture.name == "Grass");
+
+    view.beginDraftDialog(MakerDraftDialogMode::GroundBrushValue, "1");
+    view.activeDraftNameEdit()->setText("12.75");
+    CHECK(view.submitDraftName().name == "12.75");
+}
+
 void testMakerProblems(const FontAtlas& font)
 {
     TEST("makerProblems");
@@ -2177,6 +2357,7 @@ int main()
     testDraftLoadDialog(font);
     testDraftRowActionsAndRecoveryDialogs(font);
     testCampaignManagementOnSmallViewport(font);
+    testSelectorBrowsesSharedPuzzleTabs(font);
     testNewDraftDialog(font);
     testNewCampaignScreenDimensions(font);
     testResizeBoardDialog(font);
@@ -2185,6 +2366,7 @@ int main()
     testOverworldMakerControls(font);
     testMakerAreaToolControls(font);
     testMakerLayersAndProperties(font);
+    testMakerGroundPaint(font);
     testMakerProblems(font);
     testMakerViewportAndOverworldMapControls(font);
     testMakerToolbarOverflow(font);

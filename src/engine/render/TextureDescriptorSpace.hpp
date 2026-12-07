@@ -127,12 +127,17 @@ public:
     // growManifestRange(), which grows upward from the low end.
     [[nodiscard]] std::optional<uint32_t> claimDiscoveredSlot()
     {
-        if (discoveredBase_ <= manifestCount_) {
-            return std::nullopt;
-        }
-        --discoveredBase_;
-        active_.push_back(discoveredBase_);
-        return discoveredBase_;
+        const auto slot = reserveRuntimeSlot();
+        if (slot) active_.push_back(*slot);
+        return slot;
+    }
+
+    // Generated images occupy the same high range. Their producer supplies
+    // pixels directly and reuses the slot, outside the file-backed scheduler.
+    [[nodiscard]] std::optional<uint32_t> reserveRuntimeSlot()
+    {
+        if (discoveredBase_ <= manifestCount_) return std::nullopt;
+        return --discoveredBase_;
     }
 
     void markActive(uint32_t descriptorIndex)

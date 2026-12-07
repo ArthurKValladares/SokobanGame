@@ -777,8 +777,12 @@ in the ImGui level editor to preview changes on the board. Reset the lighting
 to remove the record and use the current presentation lighting again.
 
 Both editors let you start from a preset or saved mood and adjust the sun and
-ambient colors and intensities, atmosphere color, and sky tint. Saving applies
-the named mood to the current screen and adds it to your local mood library.
+ambient colors and intensities, atmosphere color, sky tint, and ground fog.
+**Ground fog** ranges from clear at zero to dense haze at maximum. It has its
+own RGB color and catches light and shadows near the board. Moods saved before
+the fog color control use their atmosphere color as the starting tint.
+Saving applies the named mood to the current screen and adds it to
+your local mood library.
 Updating a saved mood changes the palette on every screen using that name,
 including screens saved before the update. Each screen keeps its own sun
 azimuth and tilt. A saved screen also carries a fallback palette in its
@@ -1251,22 +1255,32 @@ shared, and the Official Campaign uses your existing saves.
    size, and puzzles have their own dimensions. Choose **Open Campaign** to
    edit an existing campaign, including the Official Campaign. To start from
    a standalone overworld, open it and choose **Create from This Overworld**.
-   Maker keeps its screen dimensions and copies each puzzle referenced by its flags.
-2. In **Puzzle**, use **New Draft** or **Load** to work on the campaign's puzzles.
-   Save a puzzle by name, switch to **Overworld**, and assign it to a
-   **Level Selector**. Use **Order** to connect prerequisite flags and
+   Maker keeps its screen dimensions and includes the saved puzzles its flags use.
+2. In **Puzzle**, use **New Draft** or **Load** and save your puzzle by name.
+   In **Overworld**, right-click a **Level Selector** to assign any saved puzzle.
+   **Default Puzzles** lists puzzles used by the default campaign.
+   **Saved Puzzles** lists the rest of the shared library. Several selectors
+   or campaigns can use the same draft. Choose **Detach level** on a selector
+   to clear its link. The draft stays in the library.
+   Use **Order** to connect prerequisite flags and
    **Test Play** to try the route. Existing multi-screen levels keep their
    grouping. Each new puzzle becomes its own level.
    In the overworld editor, **Show Screen Boundaries** outlines the active
    screen and any visible neighbors. On narrow windows, open **More** to find it.
 3. **Save** keeps working drafts. **Campaigns → Save Campaign for Play**
-   updates the playable copy in the title-screen browser. If a map or puzzle
-   fails validation, the previous playable copy stays available. Editing the
-   Official Campaign saves a local version under the game's save directory.
+   updates that campaign's playable copy with the latest saved versions of
+   the puzzles its selectors use. Other campaigns pick up shared edits when
+   you next save them for play. If a map or puzzle fails validation, the previous
+   playable copy stays available. Editing the Official Campaign saves a local
+   version under the game's save directory.
 
 Progress follows a campaign across edits and added puzzles. If removing a
 puzzle changes the numbered screen list, the revised campaign gets fresh slots
 so an old completion cannot unlock a different puzzle.
+
+Maker brings saved puzzle drafts from older campaign workspaces into the shared
+library when you open it. If two drafts have the same name, each keeps its own
+entry and campaign flags keep their original targets.
 
 Choose **Rename** beside a campaign in the title-screen **Campaign Browser**, or
 open it in Maker and choose **Campaigns → Rename Campaign**. The new name appears
@@ -1276,7 +1290,7 @@ restore its original name and shipped content.
 
 To delete a custom campaign, use **Delete** beside its name in the title-screen
 **Campaign Browser**, or open it in Maker and choose **Campaigns → Delete Campaign**.
-Confirming removes its playable copies, working drafts, and all its play saves
+Confirming removes its playable copies, overworld workspace, and all its play saves
 from this device. Deleting the active campaign switches play to the Official
 Campaign. For the Official Campaign, **Restore Shipped Campaign** discards local
 edits and keeps its play saves.
@@ -1285,6 +1299,29 @@ edits and keeps its play saves.
 status. The **Online catalog** section of the browser is reserved for future
 downloads. Both await a campaign server. Campaign creation, selection, and play
 work offline today.
+
+## Ground Paint in Maker
+
+In the **Terrain** palette, choose **Ground Paint**. You can also open it from
+**Properties** on a ground or cliff tile.
+
+- To blend the existing ground, choose **Paint Blend Mask**, select one of the
+  four texture channels, and drag over a ground or cliff top. **Radius** is
+  measured in tiles. **Hardness** controls the brush edge and **Opacity** sets
+  how strongly one stroke adds that texture. Select a brush value to type it.
+- To give different tiles their own materials, choose **Add Splat Map** and
+  set its four textures under **Map settings**. Adding a map turns on **Paint
+  Tile Assignments** so you can drag it onto individual surfaces. **Show
+  Assignment Colors** displays the map on each tile. Painting with the first
+  map restores a tile's default assignment.
+- **Choose Blend Mask** starts with an installed texture. **New Blend Mask**
+  starts with the first channel at full weight. On an overworld, blend
+  strokes cross into adjoining screens with matching materials. Turn on
+  **Show Neighboring Screens** to see the stroke on both sides.
+
+Each drag is one undo step, including strokes that cross screen edges.
+**Save Draft** keeps the paint with the puzzle or overworld. Use **Save
+Campaign for Play** to update the playable campaign.
 
 ## Maker Decorations
 

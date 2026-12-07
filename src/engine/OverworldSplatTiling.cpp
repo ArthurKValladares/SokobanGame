@@ -70,6 +70,20 @@ bool screenOwnsMask(OverworldScreenId screen, const std::string& mask)
 
 } // namespace
 
+const Level::GroundSplat* matchingGroundSplat(
+    std::span<const Level::GroundSplat> maps, const Level::GroundSplat& selected)
+{
+    const Level::GroundSplat* match = nullptr;
+    std::size_t count = 0;
+    for (const auto& map : maps) {
+        if (!sameMaterials(map, selected)) continue;
+        if (map.name == selected.name) return &map;
+        match = &map;
+        ++count;
+    }
+    return count == 1 ? match : nullptr;
+}
+
 OverworldSplatTilingPlan planOverworldSplatTiling(
     const OverworldSplatTilingRequest& request)
 {
@@ -201,27 +215,12 @@ OverworldSplatTilingPlan planOverworldSplatTiling(
             before = selected;
             after = selected;
         } else {
-            const auto& splats = screen.definition.groundSplats;
-            const auto named = std::ranges::find_if(splats,
-                [&](const Level::GroundSplat& splat) {
-                    return splat.name == selected.name && sameMaterials(splat, selected);
-                });
-            if (named != splats.end()) {
-                before = *named;
-            } else {
-                for (const auto& splat : splats) {
-                    if (!sameMaterials(splat, selected)) continue;
-                    if (before) {
-                        ++skipped;
-                        return;
-                    }
-                    before = splat;
-                }
-            }
-            if (!before || !textureByName(request.manifest, before->mask)) {
+            const auto* match = matchingGroundSplat(screen.definition.groundSplats, selected);
+            if (!match || !textureByName(request.manifest, match->mask)) {
                 ++skipped;
                 return;
             }
+            before = *match;
             after = *before;
         }
 

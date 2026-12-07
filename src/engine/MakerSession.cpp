@@ -198,6 +198,7 @@ void MakerSession::setTool(Tool tool)
         cancelMove();
     }
     placingSelector_ = false;
+    editor_.setGroundAssignmentPainting(false);
     tool_ = tool;
     if (tool != Tool::Paint && tool != Tool::Erase)
         placingTileDecoration_ = false;
@@ -1259,8 +1260,12 @@ void MakerSession::restoreCurrentOverworldScreen()
         clearSelection();
         clearTileInspection();
     }
+    const bool assigning = editor_.groundAssignmentPainting();
+    const bool showColors = editor_.showGroundAssignmentColors();
     editor_.loadOverworldDraft(
         *overworldDefinition(currentScreen_), currentScreen_);
+    if (assigning) editor_.setGroundAssignmentPainting(true);
+    editor_.showGroundAssignmentColors() = showColors;
     clearLinkSelection();
 }
 
@@ -1881,11 +1886,24 @@ bool MakerSession::updateOverworldDefinition(
 
 void MakerSession::recordOverworldChange(OverworldState before)
 {
-    constexpr auto limit = LevelEditor::HistoryLimits {}.maxRecords;
+    constexpr auto limits = LevelEditor::HistoryLimits {};
+    overworld_->maskHistoryBytes = changedMaskBytes(before, *overworld_);
     overworld_->revision = ++nextOverworldRevision_;
     overworldUndo_.push_back(std::move(before));
-    if (overworldUndo_.size() > limit)
+    if (overworldUndo_.size() > limits.maxRecords)
         overworldUndo_.erase(overworldUndo_.begin());
+    // Keep at least the most recent whole stroke, including a large brush
+    // across multiple screens. Evict only complete older undo transactions.
+    if (overworld_->maskHistoryBytes) {
+        auto bytes = overworld_->maskHistoryBytes;
+        for (std::size_t i = overworldUndo_.size() - 1; i > 0; --i) {
+            bytes += overworldUndo_[i].maskHistoryBytes;
+            if (bytes > limits.maxBytes) {
+                overworldUndo_.erase(overworldUndo_.begin(), overworldUndo_.begin() + static_cast<std::ptrdiff_t>(i));
+                break;
+            }
+        }
+    }
     overworldRedo_.clear();
     unsavedChanges_ = true;
     ++editRevision_;
@@ -2140,6 +2158,10 @@ bool MakerSession::resizeDraft(uint32_t width, uint32_t height, bool allowCrop)
 
     endStroke();
     editor_.resizeDocument(static_cast<int>(width), static_cast<int>(height));
+    if (editor_.documentWidth() != width || editor_.documentHeight() != height) {
+        status_ = editor_.status();
+        return false;
+    }
     if (!selection()) clearSelection();
     updateUnsavedChanges();
     status_ = "Resized board";
@@ -2196,13 +2218,14 @@ MakerSession::SaveDraftResult MakerSession::saveDraft(
 
 bool MakerSession::loadDraft(
     const MakerDraftStore& store,
-    std::string_view name)
+    std::string_view name,
+    std::optional<std::string_view> puzzleId)
 {
     try {
         if (overworld()) {
             replaceOverworld(store.loadOverworld(name), std::string(name));
         } else {
-            auto saved = store.findLevelByName(name);
+            auto saved = puzzleId ? store.findLevelById(*puzzleId) : store.findLevelByName(name);
             if (!saved)
                 throw std::runtime_error("This draft is no longer available.");
             auto definition = store.loadById(saved->id);
@@ -2327,6 +2350,7 @@ bool MakerSession::setLighting(std::optional<ScreenLighting> lighting)
 
 void MakerSession::replaceDraft(Level::Definition definition, std::string name)
 {
+    endStroke();
     editor_.loadDraft(std::move(definition));
     draftName_ = std::move(name);
     draftId_.reset();
@@ -2702,6 +2726,13 @@ std::optional<GridPosition3> MakerSession::previewCell(
     GridPosition3 cell,
     StrokeMode mode) const
 {
+    if (editor_.groundAssignmentPainting()) {
+        // Map names and assignment colors belong to the selected screen.
+        if (cell.x < 0 || cell.y < 0 || std::cmp_greater_equal(cell.x, editor_.documentWidth()) ||
+            std::cmp_greater_equal(cell.y, editor_.documentHeight()) || mode == StrokeMode::Delete)
+            return std::nullopt;
+        return groundPaintCell(cell);
+    }
     if (placingTileDecoration_) {
         if (overworld()) {
             const auto address = overworldCell(cell);
@@ -2879,7 +2910,7 @@ bool MakerSession::continueStroke(
     std::optional<GridPosition3> cell,
     bool straight)
 {
-    if (!strokeActive()) {
+    if (!strokeActive() || groundMaskStrokeActive()) {
         return false;
     }
     if (!cell || !previewCell(xy(*cell))) {
@@ -2909,6 +2940,7 @@ bool MakerSession::continueStroke(
 
 bool MakerSession::endStroke()
 {
+    if (groundMaskStrokeActive()) return finishGroundMaskStroke();
     lastCell_.reset();
     if (overworld_) {
         auto before = std::exchange(overworldBeforeStroke_, std::nullopt);
@@ -2979,14 +3011,16 @@ bool MakerSession::visitCell(GridPosition3 cell)
     status_.clear();
     const bool deleting = strokeMode_ == StrokeMode::Delete ||
         (strokeMode_ == StrokeMode::Brush && tool_ == Tool::Erase);
-    const bool changed = placingTileDecoration_
+    const bool changed = editor_.groundAssignmentPainting()
+        ? editor_.paintGroundSplat(*target)
+        : placingTileDecoration_
         ? editTileDecorations(editor_, *target, deleting)
         : deleting ? editor_.eraseCell(*target)
                    : editor_.paintCell(*target);
     if (!changed && status_.empty()) {
         status_ = editor_.status();
     }
-    if (changed && !placingTileDecoration_ && !deleting)
+    if (changed && !placingTileDecoration_ && !editor_.groundAssignmentPainting() && !deleting)
         advanceRandomTileVariation();
     return changed;
 }
@@ -3125,7 +3159,9 @@ bool MakerSession::visitOverworldCell(GridPosition3 cell)
     const bool selectorPlacement = !deleting && placingSelector_;
     bool changed = false;
     std::optional<Level::SelectorRef> deletedSelector;
-    if (placingTileDecoration_) {
+    if (editor.groundAssignmentPainting()) {
+        changed = editor.paintGroundSplat(address.local);
+    } else if (placingTileDecoration_) {
         changed = editTileDecorations(editor, address.local, deleting);
         if (changed && otherEditor && !deleting)
             editor_.setTileDecorationBrush(editor.tileDecorationBrush(), true);
@@ -3172,11 +3208,11 @@ bool MakerSession::visitOverworldCell(GridPosition3 cell)
         pruneSelectorConnections(
             { { deletedSelector->screen, deletedSelector->id } });
 
-    if (!deleting && !selectorPlacement && !placingTileDecoration_ &&
+    if (!deleting && !selectorPlacement && !placingTileDecoration_ && !editor.groundAssignmentPainting() &&
         editor.selectedTile() == TileType::Player) {
         removeOverworldPlayerFromOtherScreens(address.screen);
     }
-    if (!deleting && !selectorPlacement && !placingTileDecoration_)
+    if (!deleting && !selectorPlacement && !placingTileDecoration_ && !editor.groundAssignmentPainting())
         advanceRandomTileVariation();
     return true;
 }

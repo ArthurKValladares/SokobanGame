@@ -221,9 +221,6 @@ void writeStarter(const fs::path& root, uint32_t width, uint32_t height)
     puzzle.layers = { { ".....", ".....", "....." },
                       { "     ", " C E ", "     " } };
     writeDefinition(root / "level0/screen0.scr", puzzle);
-    writeLevelMetadata(
-        root / "level0",
-        { .name = "First Steps", .screenNames = { "First Steps" } });
     Level::Definition world;
     world.layers = {
         std::vector<std::string>(height, std::string(width, tileTypeToChar(TileType::Ground))),
@@ -303,15 +300,99 @@ std::string draftLabel(int level, int screen, std::string_view label)
 
 using Address = std::pair<int, int>;
 
-void importProject(
-    const CampaignInfo& info,
-    const fs::path& directory,
-    bool originalBundle)
+Json singlePuzzle(const MakerDraftStore::SavedLevel& puzzle)
 {
+    Json entry = { { "id", puzzle.id }, { "name", puzzle.name }, { "label", puzzle.name } };
+    return { { "name", puzzle.name }, { "screens", Json::array({ entry }) } };
+}
+
+Json puzzleOrderFile(const Json& groups)
+{
+    return { { "format", 1 }, { "sharedPuzzles", true }, { "levels", groups } };
+}
+
+// A legacy name-derived ID can occur in two different libraries. Include its
+// origin in portable revisions so installation cannot replace a local puzzle
+// just because its ID (or its display name) happens to match.
+std::string libraryIdentity(const fs::path& sharedRoot)
+{
+    const auto path = sharedRoot / "library.json";
+    if (fs::is_regular_file(path)) {
+        const auto id = readJson(path).at("id").get<std::string>();
+        if (!validId(id)) throw std::runtime_error("Invalid shared puzzle library identity.");
+        return id;
+    }
+    fs::create_directories(sharedRoot);
+    const auto id = freshId();
+    atomicFile::write(path, Json { { "format", 1 }, { "id", id } }.dump());
+    return id;
+}
+
+std::string puzzleOrigin(const MakerDraftStore::SavedLevel& puzzle, const std::string& library)
+{
+    return puzzle.importKey.empty() ? "draft/" + library + "/" + puzzle.id : puzzle.importKey;
+}
+
+Json portablePuzzleOrder(Json groups, const MakerDraftStore& shared, const fs::path& sharedRoot)
+{
+    const auto library = libraryIdentity(sharedRoot);
+    for (auto& group : groups) {
+        for (auto& member : group.at("screens")) {
+            const auto saved = shared.findLevelById(member.at("id").get<std::string>());
+            if (!saved) throw std::runtime_error("A campaign puzzle was deleted before it could be saved.");
+            member["origin"] = puzzleOrigin(*saved, library);
+        }
+    }
+    return puzzleOrderFile(groups);
+}
+
+std::string puzzleSource(std::string_view campaign, int level, int screen)
+{
+    return std::string(campaign) + "/" + std::to_string(level) + "/" + std::to_string(screen);
+}
+
+MakerDraftStore::SavedLevel importScreen(const MakerDraftStore& store, const std::string& key,
+    std::string_view preferredId, std::string_view name, const fs::path& file, bool shipped)
+{
+    if (const auto existing = store.findImportedLevel(key)) return *existing;
+    return store.importLevel(key, preferredId, name, Level::loadDefinitionFromFile(file), shipped);
+}
+
+Json importCatalog(const CampaignInfo& info, bool originalBundle, const fs::path& sharedRoot)
+{
+    if (info.levelsRoot.empty() || (originalBundle && !fs::is_directory(info.levelsRoot))) return Json::array();
+    const MakerDraftStore shared(sharedRoot);
+    const auto revisionOrder = info.levelsRoot.parent_path() / "order.json";
+    const auto published = !originalBundle && fs::is_regular_file(revisionOrder)
+        ? readJson(revisionOrder) : Json::object();
+    if (published.value("sharedPuzzles", false)) {
+        auto groups = published.at("levels");
+        const auto library = libraryIdentity(sharedRoot);
+        for (std::size_t l = 0; l < groups.size(); ++l) {
+            auto& screens = groups[l].at("screens");
+            for (std::size_t s = 0; s < screens.size(); ++s) {
+                auto& member = screens[s];
+                const auto id = member.at("id").get<std::string>();
+                const auto origin = member.value("origin", "installed/" + info.id + "/" + id);
+                auto entry = shared.findLevelById(id);
+                if (entry && puzzleOrigin(*entry, library) == origin) continue;
+                entry = shared.findImportedLevel(origin);
+                const bool retiredLocal = origin == "draft/" + library + "/" + id && shared.levelRetired(id);
+                if (!entry && !retiredLocal && !shared.importRetired(origin)) {
+                    const auto file = screenFilePath(levelDirectoryPath(info.levelsRoot, static_cast<int>(l)), static_cast<int>(s));
+                    entry = shared.importLevel(origin, id, member.at("name").get<std::string>(),
+                        Level::loadDefinitionFromFile(file));
+                    member["name"] = entry->name;
+                }
+                member["id"] = entry ? entry->id : "missing-" + id;
+            }
+        }
+        return groups;
+    }
+    const auto source = originalBundle ? std::string("default")
+        : "installed/" + info.id + "/" + pathText(info.levelsRoot.parent_path().filename());
     const auto catalog = loadPuzzleCatalog(info.levelsRoot);
-    MakerDraftStore store(directory / "maker-drafts");
     Json groups = Json::array();
-    std::map<Address, MakerDraftStore::SavedLevel> targets;
     for (const auto& level : catalog.levels) {
         const int group = static_cast<int>(groups.size());
         Json screens = Json::array();
@@ -320,17 +401,23 @@ void importProject(
             const auto& label = level.metadata.screenNames[screens.size()];
             const auto name = draftLabel(
                 group, index, label.empty() ? level.metadata.name : label);
-            const auto saved =
-                store.save(name, Level::loadDefinitionFromFile(file));
-            targets.emplace(Address { group, index }, saved);
-            screens.push_back(
-                { { "id", saved.id }, { "name", name }, { "label", label } });
+            std::string previousId;
+            if (published.contains("levels"))
+                previousId = published.at("levels").at(group).at("screens").at(index).at("id").get<std::string>();
+            const auto saved = importScreen(shared, puzzleSource(source, group, index),
+                previousId, name, file, originalBundle);
+            screens.push_back({ { "id", saved.id }, { "name", saved.name }, { "label", label } });
         }
         groups.push_back(
             { { "name", level.metadata.name },
               { "screens", std::move(screens) } });
     }
 
+    return groups;
+}
+
+OverworldDraftOverride importOverworld(const CampaignInfo& info, const Json& groups)
+{
     const auto worldRoot = info.levelsRoot / "overworld";
     OverworldDraftOverride draft;
     draft.layout = loadOverworldLayout(worldRoot / "layout.json");
@@ -350,7 +437,7 @@ void importProject(
         for (auto& flag : component.definition.selectors) {
             if (!flag.target) continue;
             const auto location = *flag.target;
-            const auto& saved = targets.at({ location.level, location.screen });
+            const auto& saved = groups.at(location.level).at("screens").at(location.screen);
             if (!draft.layout->authoredSelectorOrder && location.screen > 0) {
                 const auto previous =
                     flags.find({ location.level, location.screen - 1 });
@@ -359,17 +446,24 @@ void importProject(
                         flag.prerequisites.end())
                     flag.prerequisites.push_back(previous->second);
             }
-            flag.draftId = saved.id;
-            flag.draftName = saved.name;
+            flag.draftId = saved.at("id").get<std::string>();
+            flag.draftName = saved.at("name").get<std::string>();
             flag.target.reset();
         }
     }
-    store.saveOverworld("Overworld", draft);
-    const auto order = Json { { "format", 1 }, { "levels", groups } }.dump(2);
-    atomicFile::write(directory / "order.json", order);
+    return draft;
+}
+
+void importProject(const CampaignInfo& info, const fs::path& directory,
+    bool originalBundle, const fs::path& sharedRoot)
+{
+    const auto groups = importCatalog(info, originalBundle, sharedRoot);
+    MakerDraftStore(directory / "maker-drafts").saveOverworld("Overworld", importOverworld(info, groups));
+    atomicFile::write(directory / "order.json", puzzleOrderFile(groups).dump(2));
     atomicFile::write(
         directory / "import.json",
         Json { { "format", 1 },
+               { "sharedPuzzles", true },
                { "levels", groups },
                { "revision",
                  originalBundle
@@ -378,24 +472,10 @@ void importProject(
             .dump());
 }
 
-// Caller holds the library lock through import and any following publication.
-fs::path campaignWorkspace(const fs::path& campaigns, const CampaignInfo& info, bool originalBundle)
+// Preserve the relative order and metadata of existing numbered screens. Append
+// new puzzles in selector order so moving a flag does not renumber a campaign.
+Json orderedPuzzles(const Json& previous, const std::vector<MakerDraftStore::SavedLevel>& saved)
 {
-    const auto parent = campaigns.parent_path() / "campaign-workspaces";
-    const auto workspace = parent / info.id;
-    if (fs::is_regular_file(workspace / "order.json")) return workspace;
-    FreshDirectory staging(parent);
-    importProject(info, staging.path, originalBundle);
-    fs::rename(staging.path, workspace);
-    return workspace;
-}
-
-// Keep the original level/screen ordering and labels. A newly authored puzzle
-// starts a new campaign level. Deletions close gaps in the numbered catalog.
-Json orderedPuzzles(const fs::path& workspace, const MakerDraftStore& store)
-{
-    const auto previous = readJson(workspace / "order.json").at("levels");
-    const auto saved = store.listLevels();
     std::map<std::string, std::string> names;
     for (const auto& puzzle : saved)
         names.emplace(puzzle.id, puzzle.name);
@@ -417,20 +497,174 @@ Json orderedPuzzles(const fs::path& workspace, const MakerDraftStore& store)
                 { { "name", group.at("name") },
                   { "screens", std::move(screens) } });
     }
-    for (const auto& puzzle : saved) {
-        if (!names.contains(puzzle.id)) continue;
-        Json entry = { { "id", puzzle.id },
-                       { "name", puzzle.name },
-                       { "label", puzzle.name } };
-        groups.push_back(
-            { { "name", puzzle.name }, { "screens", Json::array({ entry }) } });
-    }
+    for (const auto& puzzle : saved)
+        if (names.contains(puzzle.id)) groups.push_back(singlePuzzle(puzzle));
     return groups;
 }
 
-std::string progressKeyFor(
+// Canonicalize older name-only links in this in-memory copy before assigning
+// numeric addresses. An explicit missing ID stays broken even if a name is reused.
+std::vector<std::string> selectorPuzzleIds(OverworldDraftOverride& world, const MakerDraftStore& store)
+{
+    std::vector<std::string> ids;
+    std::set<std::string> seen;
+    for (auto& component : world.definitions) {
+        for (auto& flag : component.definition.selectors) {
+            if (!flag.draftId && flag.draftName) {
+                if (const auto saved = store.resolveLevel(std::nullopt, flag.draftName))
+                    flag.draftId = saved->id;
+            }
+            if (flag.draftId && seen.insert(*flag.draftId).second)
+                ids.push_back(*flag.draftId);
+        }
+    }
+    return ids;
+}
+
+using MigratedLevels = std::map<std::string, MakerDraftStore::SavedLevel>;
+
+void migrateTargets(OverworldDraftOverride& world, const MakerDraftStore& local,
+    const MigratedLevels& migrated)
+{
+    for (auto& screen : world.definitions) {
+        for (auto& flag : screen.definition.selectors) {
+            if (!flag.draftId && !flag.draftName) continue;
+            const auto old = local.resolveLevel(flag.draftId, flag.draftName);
+            if (old) {
+                const auto& shared = migrated.at(old->id);
+                flag.draftId = shared.id;
+                flag.draftName = shared.name;
+            } else {
+                // Keep a missing private ID or name from attaching to an unrelated global puzzle.
+                flag.draftId = "missing-" + freshId();
+            }
+        }
+    }
+}
+
+// The shared import key makes each puzzle copy idempotent. The last write
+// commits the new shared IDs after updating the editable maps
+// and any in-flight recovery journals. Private originals remain available if
+// an interrupted migration has to be retried.
+void stageWorkspaceMigration(const fs::path& workspace, const fs::path& bundled,
+    const MakerDraftStore& shared, const Json& order, const fs::path& staging)
+{
+    const auto campaign = pathText(workspace.filename());
+    MakerDraftStore local(workspace / "maker-drafts");
+    auto groups = orderedPuzzles(order.at("levels"), local.listLevels());
+    const auto imported = readJson(workspace / "import.json");
+    std::map<std::string, Address> originalScreens;
+    if (campaign == CampaignLibrary::defaultId && !bundled.empty() && imported.at("revision") == "") {
+        const auto& levels = imported.at("levels");
+        for (std::size_t l = 0; l < levels.size(); ++l) {
+            const auto& screens = levels[l].at("screens");
+            for (std::size_t s = 0; s < screens.size(); ++s)
+                originalScreens.emplace(screens[s].at("id").get<std::string>(),
+                    Address { static_cast<int>(l), static_cast<int>(s) });
+        }
+    }
+
+    MigratedLevels migrated;
+    Json aliases = Json::object();
+    for (const auto& puzzle : local.listLevels()) {
+        const auto definition = local.loadById(puzzle.id);
+        std::optional<MakerDraftStore::SavedLevel> replacement;
+        if (const auto original = originalScreens.find(puzzle.id); original != originalScreens.end()) {
+            const auto [l, s] = original->second;
+            const auto path = screenFilePath(levelDirectoryPath(bundled, l), s);
+            if (fs::is_regular_file(path) && Level::loadDefinitionFromFile(path) == definition &&
+                imported.at("levels").at(l).at("screens").at(s).at("name") == puzzle.name) {
+                replacement = shared.importLevel(puzzleSource("default", l, s), {}, puzzle.name, definition, true);
+            }
+        }
+        if (!replacement)
+            replacement = shared.importLevel("workspace/" + campaign + "/" + puzzle.id,
+                puzzle.id, puzzle.name, definition);
+        aliases[puzzle.id] = replacement->id;
+        migrated.emplace(puzzle.id, std::move(*replacement));
+    }
+    for (auto& group : groups) {
+        for (auto& member : group.at("screens")) {
+            const auto& replacement = migrated.at(member.at("id").get<std::string>());
+            member["id"] = replacement.id;
+            member["name"] = replacement.name;
+        }
+    }
+    for (const auto& name : local.listOverworlds()) {
+        auto world = local.loadOverworld(name);
+        migrateTargets(world, local, migrated);
+        MakerDraftStore(staging / "maker-drafts").saveOverworld(name, world);
+    }
+    const MakerRecoveryStore recovery(workspace / "maker-recovery");
+    for (const auto kind : { MakerRecoveryKind::Puzzle, MakerRecoveryKind::Overworld }) {
+        if (auto journal = recovery.load(kind)) {
+            if (kind == MakerRecoveryKind::Overworld) {
+                migrateTargets(std::get<OverworldDraftOverride>(journal->document), local, migrated);
+            } else if (journal->draftId || !journal->draftName.empty()) {
+                if (const auto original = local.resolveLevel(journal->draftId, journal->draftName)) {
+                    const auto& entry = migrated.at(original->id);
+                    journal->draftId = entry.id;
+                    journal->draftName = entry.name;
+                } else {
+                    journal->draftId.reset();
+                    journal->draftName.clear();
+                }
+            }
+            MakerRecoveryStore(staging / "maker-recovery").save(*journal);
+        }
+    }
+    atomicFile::write(staging / "shared-ids.json", Json { { "format", 1 }, { "ids", aliases } }.dump());
+    atomicFile::write(staging / "order.json", puzzleOrderFile(groups).dump(2));
+}
+
+void migrateWorkspace(const fs::path& workspace, const fs::path& bundled, const MakerDraftStore& shared)
+{
+    const auto orderPath = workspace / "order.json";
+    if (!fs::is_regular_file(orderPath)) return;
+    const auto order = readJson(orderPath);
+    if (order.value("sharedPuzzles", false)) return;
+    const auto pending = workspace / ".shared-migration";
+    if (!storageDirectoryExists(pending)) {
+        FreshDirectory staging(workspace);
+        stageWorkspaceMigration(workspace, bundled, shared, order, staging.path);
+        fs::rename(staging.path, pending);
+    }
+    const MakerDraftStore staged(pending / "maker-drafts"), target(workspace / "maker-drafts");
+    for (const auto& name : staged.listOverworlds())
+        target.saveOverworld(name, staged.loadOverworld(name), true);
+    const MakerRecoveryStore stagedRecovery(pending / "maker-recovery"), recovery(workspace / "maker-recovery");
+    for (const auto kind : { MakerRecoveryKind::Puzzle, MakerRecoveryKind::Overworld })
+        if (const auto journal = stagedRecovery.load(kind)) recovery.save(*journal);
+    atomicFile::write(workspace / "shared-ids.json", readJson(pending / "shared-ids.json").dump());
+    atomicFile::write(orderPath, readJson(pending / "order.json").dump(2));
+    std::error_code ignored;
+    fs::remove_all(pending, ignored);
+}
+
+// Caller holds the library lock through import and any following publication.
+fs::path campaignWorkspace(const fs::path& campaigns, const fs::path& bundled, const CampaignInfo& info)
+{
+    const auto parent = campaigns.parent_path() / "campaign-workspaces";
+    const auto workspace = parent / info.id;
+    const MakerDraftStore shared(campaigns.parent_path() / "maker-drafts");
+    if (fs::is_regular_file(workspace / "order.json")) {
+        migrateWorkspace(workspace, bundled, shared);
+        return workspace;
+    }
+    FreshDirectory staging(parent);
+    const auto sharedRoot = campaigns.parent_path() / "maker-drafts";
+    const bool shipped = info.levelsRoot == bundled;
+    if (!shipped && !bundled.empty()) {
+        const CampaignInfo original { std::string(CampaignLibrary::defaultId), std::string(officialName), bundled, true, {} };
+        (void)importCatalog(original, true, sharedRoot);
+    }
+    importProject(info, staging.path, shipped, sharedRoot);
+    fs::rename(staging.path, workspace);
+    return workspace;
+}
+
+Json publishedPuzzleOrder(
     const CampaignInfo& info,
-    const Json& next,
     const fs::path& workspace,
     bool originalBundle)
 {
@@ -438,22 +672,39 @@ std::string progressKeyFor(
     const auto currentRevision = originalBundle
         ? ""
         : pathText(info.levelsRoot.parent_path().filename());
-    const auto previous = imported.at("revision") == currentRevision
-        ? imported.at("levels")
-        : readJson(info.levelsRoot.parent_path() / "order.json").at("levels");
+    const auto baseline = imported.at("revision") == currentRevision
+        ? imported : readJson(info.levelsRoot.parent_path() / "order.json");
+    auto groups = baseline.at("levels");
+    if (!baseline.value("sharedPuzzles", false) && fs::is_regular_file(workspace / "shared-ids.json")) {
+        const auto aliases = readJson(workspace / "shared-ids.json").at("ids");
+        for (auto& group : groups) {
+            for (auto& entry : group.at("screens")) {
+                const auto id = entry.at("id").get<std::string>();
+                // A deleted private draft can share its old ID with an unrelated global draft.
+                entry["id"] = aliases.value(id, "missing-" + id);
+            }
+        }
+    }
+    return groups;
+}
+
+std::string progressKeyFor(const CampaignInfo& info, const Json& previous, const Json& next)
+{
     for (std::size_t level = 0; level < previous.size(); ++level) {
         if (level >= next.size()) return freshId();
         const auto& before = previous[level].at("screens");
         const auto& after = next[level].at("screens");
         if (before.size() > after.size()) return freshId();
-        for (std::size_t screen = 0; screen < before.size(); ++screen)
+        for (std::size_t screen = 0; screen < before.size(); ++screen) {
             if (before[screen].at("id") != after[screen].at("id"))
                 return freshId();
+        }
     }
     return info.progressKey;
 }
 
 struct CampaignProject {
+    Json puzzleOrder;
     std::vector<LevelMetadata> levels;
     std::vector<std::pair<fs::path, Level::Definition>> documents;
     OverworldLayout layout;
@@ -497,13 +748,19 @@ struct CampaignProject {
 };
 
 CampaignProject prepareProject(
-    const Json& groups,
+    const Json& previous,
     const MakerDraftStore& store,
-    OverworldDraftOverride world,
-    const MakerRecoverySnapshot* workingPuzzle = nullptr)
+    OverworldDraftOverride world)
 {
     OverworldMap::validateDraft(world);
     CampaignProject project;
+    std::vector<MakerDraftStore::SavedLevel> puzzles;
+    for (const auto& id : selectorPuzzleIds(world, store)) {
+        if (auto saved = store.findLevelById(id))
+            puzzles.push_back(std::move(*saved));
+    }
+    project.puzzleOrder = orderedPuzzles(previous, puzzles);
+    const auto& groups = project.puzzleOrder;
     project.layout = std::move(*world.layout);
     project.layout.authoredSelectorOrder = true;
     std::ranges::sort(project.layout.screens, { }, &OverworldScreenSpec::id);
@@ -520,13 +777,7 @@ CampaignProject prepareProject(
             metadata.screenNames.push_back(
                 entry.at("label").get<std::string>());
             const auto file = screenFilePath(levelDir, screen);
-            if (workingPuzzle && workingPuzzle->draftId == id &&
-                workingPuzzle->kind() == MakerRecoveryKind::Puzzle) {
-                project.documents.emplace_back(
-                    file, std::get<Level::Definition>(workingPuzzle->document));
-            } else {
-                project.documents.emplace_back(file, store.loadById(id));
-            }
+            project.documents.emplace_back(file, store.loadById(id));
         }
         project.levels.push_back(std::move(metadata));
     }
@@ -534,15 +785,15 @@ CampaignProject prepareProject(
         for (auto& flag : component.definition.selectors) {
             if (flag.target)
                 throw std::runtime_error(
-                    "Choose a campaign puzzle for the legacy selector.");
+                    "Choose a saved puzzle for the legacy selector.");
             if (!flag.draftId && !flag.draftName) continue;
-            const auto saved = store.resolveLevel(flag.draftId, flag.draftName);
-            if (!saved || !locations.contains(saved->id))
+            const auto location = flag.draftId ? locations.find(*flag.draftId) : locations.end();
+            if (location == locations.end())
                 throw std::runtime_error(
                     "Selector " + std::to_string(flag.id) +
                     " on overworld screen " + std::to_string(component.screen) +
-                    " references a missing campaign puzzle.");
-            flag.target = locations.at(saved->id);
+                    " references a missing puzzle draft.");
+            flag.target = location->second;
             flag.draftId.reset();
             flag.draftName.reset();
         }
@@ -551,6 +802,8 @@ CampaignProject prepareProject(
         project.documents.emplace_back(
             "overworld" / screen->file, std::move(component.definition));
     }
+    if (groups.empty())
+        throw std::runtime_error("Link a saved puzzle to an overworld selector before saving the campaign for play.");
     return project;
 }
 
@@ -659,6 +912,18 @@ void CampaignLibrary::remove(std::string_view id) const
     const auto sources = removalSources(campaigns_, id);
     const FileLock lock(campaigns_ / ".library.lock", "campaign library");
     recoverRemovals(campaigns_);
+    const MakerDraftStore shared(campaigns_.parent_path() / "maker-drafts");
+    const auto& workspace = sources.front();
+    (void)storageDirectoryExists(workspace);
+    if (fs::is_regular_file(workspace / "order.json")) {
+        migrateWorkspace(workspace, bundled_, shared);
+    } else {
+        // Even a partially recovered workspace can still contain valid saved drafts.
+        const MakerDraftStore local(workspace / "maker-drafts");
+        for (const auto& puzzle : local.listLevels())
+            shared.importLevel("workspace/" + std::string(id) + "/" + puzzle.id,
+                puzzle.id, puzzle.name, local.loadById(puzzle.id));
+    }
     if (std::ranges::none_of(sources, [](const fs::path& source) {
             return fs::exists(fs::symlink_status(source));
         }))
@@ -717,37 +982,99 @@ CampaignInfo CampaignLibrary::create(std::string_view name, uint32_t screenWidth
             std::to_string(minimum) + " and " + std::to_string(maximum) + " tiles.");
     return createCampaign(*this, campaigns_, name, [&](const fs::path& root) {
         writeStarter(root, screenWidth, screenHeight);
+        const auto sharedRoot = campaigns_.parent_path() / "maker-drafts";
+        const MakerDraftStore shared(sharedRoot);
+        const auto puzzle = Level::loadDefinitionFromFile(root / "level0/screen0.scr");
+        const auto saved = shared.listLevels();
+        const auto existing = std::ranges::find_if(saved, [&](const MakerDraftStore::SavedLevel& entry) {
+            return entry.importKey.starts_with("starter/") && shared.loadById(entry.id) == puzzle;
+        });
+        const auto starter = existing != saved.end() ? *existing :
+            shared.importLevel("starter/" + pathText(root.parent_path().filename()),
+                {}, "First Steps", puzzle);
+        writeLevelMetadata(root / "level0", { .name = starter.name, .screenNames = { starter.name } });
+        atomicFile::write(root.parent_path() / "order.json",
+            portablePuzzleOrder(Json::array({ singlePuzzle(starter) }), shared, sharedRoot).dump(2));
     });
 }
 
 CampaignInfo CampaignLibrary::createFromDraft(
     std::string_view name,
-    const MakerDraftStore& source,
-    const OverworldDraftOverride& world,
-    const MakerRecoverySnapshot* workingPuzzle) const
+    const OverworldDraftOverride& world) const
 {
     return createCampaign(*this, campaigns_, name, [&](const fs::path& root) {
-        Json groups = Json::array();
-        std::set<std::string> included;
-        for (const auto& component : world.definitions) {
-            for (const auto& flag : component.definition.selectors) {
-                if (!flag.draftId && !flag.draftName) continue;
-                const auto puzzle =
-                    source.resolveLevel(flag.draftId, flag.draftName);
-                if (!puzzle)
-                    throw std::runtime_error(
-                        "A selector points to a missing saved puzzle.");
-                if (!included.insert(puzzle->id).second) continue;
-                Json entry = { { "id", puzzle->id },
-                               { "name", puzzle->name },
-                               { "label", puzzle->name } };
-                groups.push_back(
-                    { { "name", puzzle->name },
-                      { "screens", Json::array({ entry }) } });
+        const auto sharedRoot = campaigns_.parent_path() / "maker-drafts";
+        const FileLock snapshot(sharedRoot / ".writer.lock", "shared puzzle snapshot");
+        const MakerDraftStore source(sharedRoot);
+        const auto project = prepareProject(Json::array(), source, world);
+        project.write(root);
+        atomicFile::write(root.parent_path() / "order.json", portablePuzzleOrder(project.puzzleOrder, source, sharedRoot).dump(2));
+    });
+}
+
+void CampaignLibrary::preparePuzzleLibrary() const
+{
+    const FileLock lock(campaigns_ / ".library.lock", "campaign library");
+    recoverRemovals(campaigns_);
+    const auto sharedRoot = campaigns_.parent_path() / "maker-drafts";
+    const MakerDraftStore shared(sharedRoot);
+    (void)importCatalog(shipped(), true, sharedRoot);
+    const auto workspaces = campaigns_.parent_path() / "campaign-workspaces";
+    const auto official = get(defaultId);
+    if (!usesShippedLevels(official) && !fs::is_regular_file(workspaces / defaultId / "order.json")) {
+        try {
+            (void)importCatalog(official, false, sharedRoot);
+        } catch (const std::exception& error) {
+            log::warning(log::Category::Persistence) << "Could not import the local default puzzle list: " << error.what();
+        }
+    }
+    if (!storageDirectoryExists(workspaces)) return;
+    for (const auto& entry : fs::directory_iterator(workspaces)) {
+        const auto id = pathText(entry.path().filename());
+        if ((id == defaultId || validId(id)) && fs::is_directory(entry.symlink_status())) {
+            try {
+                migrateWorkspace(entry.path(), bundled_, shared);
+            } catch (const std::exception& error) {
+                log::warning(log::Category::Persistence) << "Could not migrate puzzles in campaign " << id << ": " << error.what();
             }
         }
-        prepareProject(groups, source, world, workingPuzzle).write(root);
-    });
+    }
+}
+
+std::vector<std::string> CampaignLibrary::defaultPuzzleIds() const
+{
+    const FileLock lock(campaigns_ / ".library.lock", "campaign library");
+    recoverRemovals(campaigns_);
+    const auto workspace = campaigns_.parent_path() / "campaign-workspaces" / defaultId;
+    const auto sharedRoot = campaigns_.parent_path() / "maker-drafts";
+    const MakerDraftStore store(sharedRoot, workspace / "maker-drafts");
+    const auto publishedIds = [&](const CampaignInfo& info) {
+        const auto groups = importCatalog(info, usesShippedLevels(info), sharedRoot);
+        if (groups.empty()) return std::vector<std::string>{};
+        auto world = importOverworld(info, groups);
+        return selectorPuzzleIds(world, store);
+    };
+    try {
+        if (fs::is_regular_file(workspace / "order.json")) {
+            migrateWorkspace(workspace, bundled_, store);
+            auto world = store.loadOverworld("Overworld");
+            return selectorPuzzleIds(world, store);
+        }
+        return publishedIds(get(defaultId));
+    } catch (const std::exception& error) {
+        log::warning(log::Category::Persistence) << "Using the shipped puzzle list after a local error: " << error.what();
+        return publishedIds(shipped());
+    }
+}
+
+std::vector<std::string> CampaignLibrary::puzzleIds(const CampaignInfo& campaign) const
+{
+    const FileLock lock(campaigns_ / ".library.lock", "campaign library");
+    recoverRemovals(campaigns_);
+    const auto workspace = campaignWorkspace(campaigns_, bundled_, get(campaign.id));
+    const MakerDraftStore store(campaigns_.parent_path() / "maker-drafts", workspace / "maker-drafts");
+    auto world = store.loadOverworld("Overworld");
+    return selectorPuzzleIds(world, store);
 }
 
 fs::path CampaignLibrary::openWorkspace(const CampaignInfo& campaign) const
@@ -755,7 +1082,7 @@ fs::path CampaignLibrary::openWorkspace(const CampaignInfo& campaign) const
     const FileLock lock(campaigns_ / ".library.lock", "campaign library");
     recoverRemovals(campaigns_);
     const auto info = get(campaign.id);
-    return campaignWorkspace(campaigns_, info, usesShippedLevels(info));
+    return campaignWorkspace(campaigns_, bundled_, info);
 }
 
 CampaignInfo CampaignLibrary::publish(
@@ -766,26 +1093,23 @@ CampaignInfo CampaignLibrary::publish(
     recoverRemovals(campaigns_);
     const auto info = get(campaign.id);
     const bool originalBundle = usesShippedLevels(info);
-    const auto workspace = campaignWorkspace(campaigns_, info, originalBundle);
+    const auto workspace = campaignWorkspace(campaigns_, bundled_, info);
     const auto directory = campaigns_ / info.id;
     const auto drafts = workspace / "maker-drafts";
-    const FileLock snapshot(drafts / ".writer.lock", "campaign snapshot");
-    const MakerDraftStore store(drafts);
-    const auto groups = orderedPuzzles(workspace, store);
-    const auto progressKey =
-        progressKeyFor(info, groups, workspace, originalBundle);
-    const auto project =
-        prepareProject(groups, store, store.loadOverworld(overworldName));
+    const auto sharedRoot = campaigns_.parent_path() / "maker-drafts";
+    const FileLock puzzleSnapshot(sharedRoot / ".writer.lock", "shared puzzle snapshot");
+    const FileLock worldSnapshot(drafts / ".writer.lock", "campaign overworld snapshot");
+    const MakerDraftStore store(sharedRoot, drafts);
+    const auto previousOrder = publishedPuzzleOrder(info, workspace, originalBundle);
+    const auto project = prepareProject(previousOrder, store, store.loadOverworld(overworldName));
+    const auto progressKey = progressKeyFor(info, previousOrder, project.puzzleOrder);
     if (!originalBundle && progressKey == info.progressKey &&
         project.matches(info.levelsRoot))
         return info;
     FreshDirectory revision(directory / "revisions");
     project.write(revision.path / "levels");
-    // Update the working order first. A failed publish leaves a valid working
-    // order and the previous playable campaign, so publishing can be retried.
-    const auto order = Json { { "format", 1 }, { "levels", groups } }.dump(2);
-    atomicFile::write(revision.path / "order.json", order);
-    atomicFile::write(workspace / "order.json", order);
+    atomicFile::write(revision.path / "order.json",
+        portablePuzzleOrder(project.puzzleOrder, store, sharedRoot).dump(2));
     installRevision(directory, info.name, progressKey, revision);
     return get(info.id);
 }
