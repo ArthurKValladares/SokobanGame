@@ -1578,9 +1578,24 @@ std::optional<std::size_t> VulkanRenderer::pickDecoration(
     if (!target) {
         return std::nullopt;
     }
-    const VkExtent2D outputExtent = target->extent;
-    const Vec2 mappedPosition = target->position;
+    return pickDecoration(prepared, target->position,
+        { static_cast<float>(target->extent.width), static_cast<float>(target->extent.height) });
+}
 
+std::optional<std::size_t> VulkanRenderer::pickDecoration(
+    const PreparedFrame& frame, Vec2 pixelPosition, UiRect nativeViewport) const
+{
+    const auto& prepared = resolvePreparedFrame(frame);
+    const Vec2 local = pixelPosition - nativeViewport.position;
+    if (prepared.frameData.viewMode != RenderViewMode::Isometric3D ||
+        local.x < 0 || local.y < 0 || local.x >= nativeViewport.size.x || local.y >= nativeViewport.size.y)
+        return std::nullopt;
+    return pickDecoration(prepared, local, nativeViewport.size);
+}
+
+std::optional<std::size_t> VulkanRenderer::pickDecoration(
+    const PreparedFrameScratch& prepared, Vec2 mappedPosition, Vec2 extent) const
+{
     std::optional<std::size_t> result;
     float nearestDepth = std::numeric_limits<float>::max();
     for (const RenderFrameData::Tile& tile : prepared.frameData.tiles) {
@@ -1615,10 +1630,8 @@ std::optional<std::size_t> VulkanRenderer::pickDecoration(
                 prepared.scene.renderExtent,
                 transformedModelPoint(transform, localCorner));
             const Vec2 pixel {
-                (projected.x + 1.0f) * 0.5f *
-                    static_cast<float>(outputExtent.width),
-                (1.0f - projected.y) * 0.5f *
-                    static_cast<float>(outputExtent.height),
+                (projected.x + 1.0f) * 0.5f * extent.x,
+                (1.0f - projected.y) * 0.5f * extent.y,
             };
             projectedCorners[corner] = pixel;
             minimum.x = std::min(minimum.x, pixel.x);

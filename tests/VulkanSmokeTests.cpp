@@ -1611,6 +1611,48 @@ void exerciseAssetStreaming(SDL_Window* window)
                  "visible frame first and survives a full upload ring\n";
 }
 
+// Maker renders the board in a native sub-viewport. Scene picks must use
+// its origin and size, even when they differ from the swapchain dimensions.
+void exerciseMakerDecorationViewport(sokoban::VulkanRenderer& renderer,
+    const sokoban::AssetManifest& manifest, const sokoban::UiDrawData& ui)
+{
+    using namespace sokoban;
+    const auto capture = [&](Vec3 color) {
+        RenderFrameData frame;
+        frame.viewMode = RenderViewMode::Isometric3D;
+        frame.levelWidth = frame.levelHeight = 3;
+        frame.levelDepth = 2;
+        frame.cameraExtent = RenderFrameData::CameraExtent {0, 0, -1, 3, 3, 3};
+        frame.lighting.sun.intensity = 0;
+        const Level::Decoration mesh {
+            .model = "BricksA",
+            .position = {1.5f, 1.5f, 0.0f},
+            .rotationDegrees = {0, 0, 30},
+            .scale = {1.25f, 0.75f, 1.0f},
+            .pointLight = Level::Decoration::PointLight {
+                .offset = {0.25f, -0.5f, 2.0f}, .color = color, .intensity = 9.0f,
+            },
+        };
+        const Level::Decoration post {.model = "TileDecorationFencePost01", .position = mesh.position};
+        renderFrameParts::appendDecorations(frame, {post, mesh}, manifest, {}, {}, true, {}, {}, true);
+        if (frame.tiles.front().editorDecorationIndex)
+            throw std::runtime_error("A tile decoration intercepted mesh selection");
+        renderer.waitForAssets(renderAssetRequirementsForFrame(frame));
+        renderer.beginDebugUiFrame();
+        const auto prepared = renderer.prepareFrame(std::move(frame));
+        const UiRect viewport {{284, 73}, {512, 320}};
+        const auto point = renderer.projectToPixels(prepared, {1.5f, 1.5f, 0.5f}, viewport);
+        if (!point || renderer.pickDecoration(prepared, *point, viewport) != 1 ||
+            renderer.pickDecoration(prepared, *point - viewport.position, viewport))
+            throw std::runtime_error("Maker did not pick the transformed decoration in its native viewport");
+        renderer.drawFrame(prepared, ui);
+        return renderer.captureRenderedFrame();
+    };
+    const auto red = capture({1, 0, 0});
+    if (red.rgba == capture({0, 0, 1}).rgba)
+        throw std::runtime_error("Changing the attached decoration light did not change the rendered mesh");
+}
+
 void exerciseRendererAssetPublicationBudget(SDL_Window* window)
 {
     using namespace sokoban;
@@ -1668,6 +1710,7 @@ void exerciseRendererAssetPublicationBudget(SDL_Window* window)
         throw std::runtime_error(
             "Renderer did not publish exactly the configured two assets in one frame");
     }
+    exerciseMakerDecorationViewport(renderer, manifest, ui);
     renderer.waitIdle();
     std::cout << "Renderer honored the configured two-asset publication budget\n";
 }

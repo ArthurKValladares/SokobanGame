@@ -40,6 +40,7 @@ public:
     void note(std::string_view text);
     void action(Action action);
     void actionRow(std::span<const Action> actions);
+    void stepperRow(Action decrease, Action editValue, Action increase);
     // The caller owns the displayed value until draw() finishes.
     void sliderRow(Action decrease, std::string_view dragKey, float& value,
                    float minimum, float maximum, Action increase);

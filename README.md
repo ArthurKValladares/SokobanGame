@@ -1325,6 +1325,23 @@ Campaign for Play** to update the playable campaign.
 
 ## Maker Decorations
 
+For free-standing props, open **Make → Decorations → Mesh Decorations** in
+either workspace. Choose **Browse Meshes**, search for a model, and click a
+surface to place it. Use **Stop Placing** when finished. Select a mesh on
+the board or in **Placed meshes** to move, rotate, scale, duplicate, or delete
+it. Drag an axis or rotation ring, or select an axis value to type it exactly.
+Each drag is one undo step.
+
+Choose **Attach Point Light** on a selected mesh to set the light's color,
+intensity, range, and local offset. The offset follows the mesh as it moves,
+rotates, and scales. **Cast Shadows** enables shadow bias and opacity controls.
+Saving the puzzle or overworld keeps the mesh and its light together, including
+in playable campaign revisions.
+
+The mesh browser lists installed models. In developer builds it also lists
+unregistered glTF and GLB files under the source asset directory. Selecting
+an **(add to manifest)** entry registers the mesh and its dependencies.
+
 Choose **Make** on the title screen. Tiles and decorations with variations have
 a small dot at the bottom right of their palette entry. Click the dot to open
 the variation menu, then choose a mesh thumbnail or **Random**. Ground, stone

@@ -197,6 +197,7 @@ void MakerSession::setTool(Tool tool)
         clearLevelSelectorSource();
         cancelMove();
     }
+    cancelMeshPlacement();
     placingSelector_ = false;
     editor_.setGroundAssignmentPainting(false);
     tool_ = tool;
@@ -279,6 +280,140 @@ void MakerSession::selectTileDecoration(TileDecorations::Brush brush)
     placingTileDecoration_ = true;
     randomTileVariation_ = false;
     editor_.setTileDecorationBrush(brush);
+}
+
+void MakerSession::enterMeshDecorationTool()
+{
+    placingTileDecoration_ = false;
+    randomTileVariation_ = false;
+    setTool(Tool::Paint);
+    clearSelection();
+    clearTileInspection();
+    cancelMove();
+    editor_.setTool(LevelEditor::Tool::Decorations);
+    cancelMeshPlacement();
+}
+
+void MakerSession::selectMeshDecoration(std::string model)
+{
+    enterMeshDecorationTool();
+    editor_.clearDecorationSelection();
+    editor_.setSelectedDecorationModel(std::move(model));
+}
+
+bool MakerSession::placingMeshDecoration() const
+{
+    return editor_.tool() == LevelEditor::Tool::Decorations && editor_.placingDecoration();
+}
+
+void MakerSession::cancelMeshPlacement()
+{
+    if (placingMeshDecoration()) editor_.cancelDecorationPlacement(true);
+}
+
+bool MakerSession::placeMeshDecoration(GridPosition3 surfaceCell)
+{
+    if (!placingMeshDecoration()) return false;
+    endStroke();
+    if (overworld_) {
+        const auto address = overworldCell(surfaceCell);
+        if (!address || !address->screen) return false;
+        if (address->screen != currentScreen_) {
+            const auto* current = overworldDefinition(address->screen);
+            if (editor_.layerLocked() && editor_.activeLayer() >= current->layers.size()) return false;
+            auto& neighbor = neighborPreviewEditor(address->screen);
+            neighbor.setSelectedDecorationModel(editor_.selectedDecorationModel());
+            const auto addition = neighbor.decorationPlacementPreview(address->local);
+            if (!addition) return false;
+            auto edited = *current;
+            edited.decorations.push_back(*addition);
+            auto before = *overworld_;
+            if (!updateOverworldDefinition(address->screen, std::move(edited))) return false;
+            recordOverworldChange(std::move(before));
+            status_ = "Placed decoration " + addition->model + ".";
+            return true;
+        }
+    }
+    editor_.clearStatus();
+    return finishEditorEdit(editor_.placeDecoration(surfaceCell));
+}
+
+bool MakerSession::selectDecoration(std::size_t index)
+{
+    endStroke();
+    editor_.clearStatus();
+    if (!editor_.selectDecoration(index)) {
+        status_ = editor_.status();
+        return false;
+    }
+    cancelMeshPlacement();
+    placingTileDecoration_ = false;
+    placingSelector_ = false;
+    randomTileVariation_ = false;
+    editor_.setGroundAssignmentPainting(false);
+    tool_ = Tool::Paint;
+    status_.clear();
+    return true;
+}
+
+void MakerSession::clearDecorationSelection()
+{
+    endStroke();
+    editor_.clearDecorationSelection();
+}
+
+bool MakerSession::updateSelectedDecoration(const Level::Decoration& decoration)
+{
+    endStroke();
+    editor_.clearStatus();
+    return finishEditorEdit(editor_.updateSelectedDecoration(decoration));
+}
+
+bool MakerSession::duplicateSelectedDecoration()
+{
+    endStroke();
+    editor_.clearStatus();
+    return finishEditorEdit(editor_.duplicateSelectedDecoration());
+}
+
+bool MakerSession::deleteSelectedDecoration()
+{
+    endStroke();
+    editor_.clearStatus();
+    return finishEditorEdit(editor_.deleteSelectedDecoration());
+}
+
+bool MakerSession::beginSelectedDecorationTransform()
+{
+    if (editor_.transformingSelectedDecoration()) return false;
+    endStroke();
+    editor_.clearStatus();
+    const bool started = editor_.beginSelectedDecorationTransform();
+    status_ = editor_.status();
+    return started;
+}
+
+bool MakerSession::previewSelectedDecorationTransform(const Level::Decoration& decoration)
+{
+    const bool changed = editor_.previewSelectedDecorationTransform(decoration);
+    status_ = editor_.status();
+    return changed;
+}
+
+bool MakerSession::endSelectedDecorationTransform(bool commit)
+{
+    const bool changed = editor_.selectedDecorationTransformChanged();
+    if (!editor_.endSelectedDecorationTransform(commit)) return false;
+    if (commit && changed) updateUnsavedChanges();
+    status_ = editor_.status();
+    return true;
+}
+
+bool MakerSession::finishEditorEdit(bool changed)
+{
+    if (changed) updateUnsavedChanges();
+    status_ = editor_.status();
+    return changed;
 }
 
 bool MakerSession::selectRecentTile(std::size_t slot)
@@ -2733,7 +2868,7 @@ std::optional<GridPosition3> MakerSession::previewCell(
             return std::nullopt;
         return groundPaintCell(cell);
     }
-    if (placingTileDecoration_) {
+    if (placingTileDecoration_ || placingMeshDecoration()) {
         if (overworld()) {
             const auto address = overworldCell(cell);
             if (!address || address->screen == 0) return std::nullopt;
@@ -2746,23 +2881,8 @@ std::optional<GridPosition3> MakerSession::previewCell(
                     editor_.resolveEditTarget(address->local, false, false);
                 return GridPosition3 { cell.x, cell.y, target.z };
             }
-            const auto component = std::ranges::find(
-                overworld_->components,
-                address->screen,
-                &OverworldComponent::screen);
-            if (!neighborPreview_ ||
-                neighborPreview_->screen != address->screen ||
-                neighborPreview_->definition != component->definition) {
-                neighborPreview_.emplace();
-                neighborPreview_->screen = address->screen;
-                neighborPreview_->definition = component->definition;
-                neighborPreview_->editor.loadOverworldDraft(
-                    definition, address->screen);
-            }
-            auto& neighbor = neighborPreview_->editor;
-            neighbor.setLayerLocked(editor_.layerLocked());
-            neighbor.setActiveLayer(static_cast<int>(editor_.activeLayer()));
-            neighbor.setTool(LevelEditor::Tool::TileDecorations);
+            auto& neighbor = neighborPreviewEditor(address->screen);
+            neighbor.setTool(editor_.tool());
             const auto target =
                 neighbor.resolveEditTarget(address->local, false, false);
             return GridPosition3 { cell.x, cell.y, target.z };
@@ -2813,21 +2933,7 @@ std::optional<GridPosition3> MakerSession::previewCell(
         // Held modifiers ask for this every frame the pointer rests on a
         // neighbour. Loading the screen into an editor copies and indexes the
         // whole definition, so keep the loaded editor until the screen changes.
-        const auto component = std::ranges::find(
-            overworld_->components,
-            address->screen,
-            &OverworldComponent::screen);
-        if (!neighborPreview_ || neighborPreview_->screen != address->screen ||
-            neighborPreview_->definition != component->definition) {
-            neighborPreview_.emplace();
-            neighborPreview_->screen = address->screen;
-            neighborPreview_->definition = component->definition;
-            neighborPreview_->editor.loadOverworldDraft(
-                definition, address->screen);
-        }
-        LevelEditor& neighbor = neighborPreview_->editor;
-        neighbor.setLayerLocked(editor_.layerLocked());
-        neighbor.setActiveLayer(static_cast<int>(editor_.activeLayer()));
+        LevelEditor& neighbor = neighborPreviewEditor(address->screen);
         neighbor.setSelectedTile(editor_.selectedTile());
         return resolve(neighbor);
     }
@@ -2840,29 +2946,36 @@ std::optional<GridPosition3> MakerSession::previewCell(
     return cell;
 }
 
+LevelEditor& MakerSession::neighborPreviewEditor(OverworldScreenId screen) const
+{
+    const auto component = std::ranges::find(overworld_->components, screen, &OverworldComponent::screen);
+    if (!neighborPreview_ || neighborPreview_->screen != screen ||
+        neighborPreview_->definition != component->definition) {
+        neighborPreview_.emplace();
+        neighborPreview_->screen = screen;
+        neighborPreview_->definition = component->definition;
+        neighborPreview_->editor.loadOverworldDraft(*component->definition, screen);
+    }
+    auto& neighbor = neighborPreview_->editor;
+    neighbor.setLayerLocked(editor_.layerLocked());
+    neighbor.setActiveLayer(static_cast<int>(editor_.activeLayer()));
+    return neighbor;
+}
+
 std::vector<Level::Decoration> MakerSession::decorationPlacementPreviews(
     GridPosition3 surfaceCell) const
 {
-    if (!placingTileDecoration_ || tool_ != Tool::Paint) return {};
+    if ((!placingTileDecoration_ && !placingMeshDecoration()) || tool_ != Tool::Paint) return {};
     if (!overworld()) return editor_.decorationPlacementPreviews(surfaceCell);
     const auto address = overworldCell(surfaceCell);
     if (!address || address->screen == 0) return {};
     if (address->screen == currentScreen_)
         return editor_.decorationPlacementPreviews(address->local);
-    const auto component = std::ranges::find(
-        overworld_->components, address->screen, &OverworldComponent::screen);
-    if (!neighborPreview_ || neighborPreview_->screen != address->screen ||
-        neighborPreview_->definition != component->definition) {
-        neighborPreview_.emplace();
-        neighborPreview_->screen = address->screen;
-        neighborPreview_->definition = component->definition;
-        neighborPreview_->editor.loadOverworldDraft(
-            *component->definition, address->screen);
-    }
-    auto& neighbor = neighborPreview_->editor;
-    neighbor.setLayerLocked(editor_.layerLocked());
-    neighbor.setActiveLayer(static_cast<int>(editor_.activeLayer()));
-    neighbor.setTileDecorationBrush(editor_.tileDecorationBrush(), true);
+    auto& neighbor = neighborPreviewEditor(address->screen);
+    if (placingMeshDecoration())
+        neighbor.setSelectedDecorationModel(editor_.selectedDecorationModel());
+    else
+        neighbor.setTileDecorationBrush(editor_.tileDecorationBrush(), true);
     auto previews = neighbor.decorationPlacementPreviews(address->local);
     for (auto& decoration : previews) {
         decoration.position.x +=
@@ -2876,7 +2989,7 @@ std::vector<Level::Decoration> MakerSession::decorationPlacementPreviews(
 bool MakerSession::beginStroke(GridPosition3 cell, StrokeMode mode)
 {
     if ((mode == StrokeMode::Brush && tool_ != Tool::Paint &&
-         tool_ != Tool::Erase) ||
+         tool_ != Tool::Erase) || editor_.tool() == LevelEditor::Tool::Decorations ||
         !previewCell(cell, mode) || strokeActive()) {
         return false;
     }
@@ -2910,7 +3023,7 @@ bool MakerSession::continueStroke(
     std::optional<GridPosition3> cell,
     bool straight)
 {
-    if (!strokeActive() || groundMaskStrokeActive()) {
+    if (!strokeActive() || groundMaskStrokeActive() || editor_.transformingSelectedDecoration()) {
         return false;
     }
     if (!cell || !previewCell(xy(*cell))) {
@@ -2940,6 +3053,7 @@ bool MakerSession::continueStroke(
 
 bool MakerSession::endStroke()
 {
+    if (editor_.transformingSelectedDecoration()) return endSelectedDecorationTransform();
     if (groundMaskStrokeActive()) return finishGroundMaskStroke();
     lastCell_.reset();
     if (overworld_) {

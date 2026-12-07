@@ -272,7 +272,7 @@ public:
     [[nodiscard]] GridPosition3 resolveMoveTarget(
         GridPosition3 pickedCell) const;
     [[nodiscard]] bool placeDecoration(GridPosition3 surfaceCell);
-    void cancelDecorationPlacement();
+    void cancelDecorationPlacement(bool keepMeshChoice = false);
     [[nodiscard]] bool selectDecoration(std::size_t index);
     void clearDecorationSelection();
     // A decoration belongs to the unit-height layer containing its pivot.
@@ -287,6 +287,7 @@ public:
         const Level::Decoration& decoration);
     [[nodiscard]] bool endSelectedDecorationTransform(bool commit = true);
     [[nodiscard]] bool transformingSelectedDecoration() const;
+    [[nodiscard]] bool selectedDecorationTransformChanged() const;
     [[nodiscard]] bool duplicateSelectedDecoration();
     [[nodiscard]] bool deleteSelectedDecoration();
     [[nodiscard]] bool placeSelector(GridPosition3 cell);
@@ -552,6 +553,7 @@ private:
         uint32_t selectedTileQuarterTurns = 0;
         Tool tool = Tool::Tiles;
         std::string selectedDecorationModel;
+        bool meshDecorationPlacementEnabled = true;
         TileDecorations::Brush tileDecorationBrush;
         bool tileDecorationPlacementEnabled = true;
         bool layerLocked = false;

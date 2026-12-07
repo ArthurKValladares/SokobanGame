@@ -273,6 +273,9 @@ InputRouter::Frame InputRouter::routeFrame(
         frame.toggleMakerPlaytestPressed = input.actionPressed(InputAction::EditorPlayDraft);
         if (!context.makerPlaying) {
             frame.makerEditor = editorControls(input, true);
+            frame.makerEditor.translateGizmoPressed = input.actionPressed(InputAction::EditorGizmoTranslate);
+            frame.makerEditor.rotateGizmoPressed = input.actionPressed(InputAction::EditorGizmoRotate);
+            frame.makerEditor.scaleGizmoPressed = input.actionPressed(InputAction::EditorGizmoScale);
             frame.makerBoard.togglePressed = input.actionPressed(InputAction::MakerBoardFocus);
             if (context.makerBoardFocused) {
                 // A press that begins and ends inside one frame still counts.

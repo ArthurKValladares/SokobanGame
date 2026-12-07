@@ -292,6 +292,7 @@ private:
     [[nodiscard]] std::optional<MakerSceneCamera> sceneCamera() override;
     [[nodiscard]] std::optional<GridPosition3> pickCell(Vec2 position, UiRect scene) override;
     [[nodiscard]] std::optional<Vec3> pickGroundPoint(Vec2 position, UiRect scene) override;
+    [[nodiscard]] std::optional<std::size_t> pickMeshDecoration(Vec2 position, UiRect scene) override;
     [[nodiscard]] std::optional<ImageData> loadGroundMask(std::string_view name) override;
     [[nodiscard]] std::optional<GridPosition3> pickPortalCell(Vec2 position, UiRect scene) override;
     [[nodiscard]] std::optional<GridPosition3> pickCellOnPlane(Vec2 position, UiRect scene, int layer) override;
@@ -299,6 +300,8 @@ private:
     [[nodiscard]] std::optional<UiRect> primaryPlayerBounds() override;
     [[nodiscard]] bool boardAssetsLoading() override;
     [[nodiscard]] RenderTexture tileThumbnail(TileType tile) override;
+    [[nodiscard]] std::vector<std::filesystem::path> unregisteredDecorationMeshes() override;
+    [[nodiscard]] std::optional<std::string> registerDecorationMesh(const std::filesystem::path& path) override;
     [[nodiscard]] SDL_Window* window() override;
     [[nodiscard]] Vec2 windowSize() override;
     [[nodiscard]] Vec2 windowPixelSize() override;

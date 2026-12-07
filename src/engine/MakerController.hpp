@@ -5,6 +5,7 @@
 #include "engine/BeamEffects.hpp"
 #include "engine/CameraAngles.hpp"
 #include "engine/CampaignLibrary.hpp"
+#include "engine/DecorationGizmo.hpp"
 #include "engine/DetachedCamera.hpp"
 #include "engine/FrameArena.hpp"
 #include "engine/GameplayPresentation.hpp"
@@ -80,6 +81,7 @@ public:
         Vec2 position,
         UiRect scene) = 0;
     [[nodiscard]] virtual std::optional<Vec3> pickGroundPoint(Vec2 position, UiRect scene) = 0;
+    [[nodiscard]] virtual std::optional<std::size_t> pickMeshDecoration(Vec2 position, UiRect scene) = 0;
     [[nodiscard]] virtual std::optional<ImageData> loadGroundMask(std::string_view name) = 0;
     // Only portal apertures, including those on visible neighboring screens.
     [[nodiscard]] virtual std::optional<GridPosition3> pickPortalCell(
@@ -95,6 +97,9 @@ public:
     [[nodiscard]] virtual std::optional<UiRect> primaryPlayerBounds() = 0;
     [[nodiscard]] virtual bool boardAssetsLoading() = 0;
     [[nodiscard]] virtual RenderTexture tileThumbnail(TileType tile) = 0;
+    // Developer builds can also register source meshes in the installed catalog.
+    [[nodiscard]] virtual std::vector<std::filesystem::path> unregisteredDecorationMeshes() { return {}; }
+    [[nodiscard]] virtual std::optional<std::string> registerDecorationMesh(const std::filesystem::path&) { return {}; }
 
     // The window. A host without one returns null and zero sizes.
     [[nodiscard]] virtual SDL_Window* window() = 0;
@@ -346,12 +351,14 @@ private:
         std::vector<std::string> names;
         std::vector<MakerPuzzleRow> puzzles;
         std::vector<CampaignInfo> campaigns;
+        std::unordered_map<std::string, std::filesystem::path> sourceMeshes;
         std::string campaignToRemove;
         std::string pendingName;
         std::string error;
         MakerDraftDialogAction inputAction;
         std::size_t removedTileCount = 0;
         std::size_t groundField = 0;
+        MakerMeshField meshField {};
         uint32_t layer = 0;
         MakerSession::LayerLoss layerLoss;
         std::optional<GridPosition3> overworldItem;
@@ -364,6 +371,7 @@ private:
     struct ColorDialog {
         LevelEditor::LinkEndpoint endpoint;
         std::optional<std::size_t> groundMap;
+        std::optional<std::size_t> meshLight;
         Vec3 initial;
         UiNavigation tabNavigation;
         bool cancelRequested = false;
@@ -402,7 +410,16 @@ private:
     void handleBoardPointer(WorkspaceFrame& frame);
     void handleGroundPaintAction(const MakerGroundPaintAction& action);
     void submitGroundPaintDialog(std::string_view value);
+    void populateMeshModels(DraftDialog& dialog);
+    void handleMeshDecorationAction(const MakerMeshDecorationAction& action);
+    void submitMeshDialog(std::string_view value);
+    void applyMeshLightColor(Vec3 color);
     void handleGroundPaintPointer(WorkspaceFrame& frame);
+    void drawMeshGizmo(UiRect scene, bool canPick);
+    void handleMeshPointer(UiRect scene, const InputRouter::Frame& input,
+        std::optional<GridPosition3> cursorCell, bool canPick);
+    void finishMeshDrag(bool commit = true);
+    [[nodiscard]] std::optional<std::size_t> pickEditableMesh(Vec2 position, UiRect scene);
     void saveWorkingDraft();
 
     [[nodiscard]] std::optional<GridPosition3> pickBoardCell(
@@ -523,6 +540,10 @@ private:
     MakerPanel panel_ = MakerPanel::Palette;
     SplatCanvas::Brush groundBrush_;
     bool paintingGroundMask_ = false;
+    DecorationGizmo meshGizmo_;
+    std::optional<DecorationGizmo::Geometry> meshHandles_;
+    std::optional<std::size_t> hoveredMesh_;
+    bool meshScaleLocked_ = false;
     std::filesystem::path standaloneRoot_;
     CampaignLibrary campaignLibrary_;
     std::optional<CampaignInfo> campaign_;

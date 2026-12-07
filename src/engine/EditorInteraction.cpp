@@ -90,7 +90,8 @@ EditorInteraction::BrushPreview EditorInteraction::brushPreview(
 std::optional<DecorationGizmo::Geometry>
 EditorInteraction::decorationGizmoGeometry(
     const Level::Decoration& decoration,
-    const ProjectToPixels& project)
+    const ProjectToPixels& project,
+    bool includeRotationRings)
 {
     const std::optional<Vec2> projectedOrigin = project(decoration.position);
     if (!projectedOrigin) {
@@ -130,6 +131,7 @@ EditorInteraction::decorationGizmoGeometry(
         };
     }
 
+    if (!includeRotationRings) return geometry;
     constexpr int ringSegments = 64;
     const std::array<std::array<std::size_t, 2>, 3> ringAxes {
         std::array<std::size_t, 2> { 1, 2 },

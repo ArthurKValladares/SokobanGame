@@ -148,13 +148,14 @@ constexpr std::size_t overworldSection = 3;
 constexpr std::size_t decorationsSection = 8;
 constexpr std::size_t paletteTileCount = basics.size() + terrain.size() +
     characters.size() + objects.size() + mechanisms.size() + rail.size() + powerups.size() +
-    overworldTiles.size() + 2 + TileDecorations::styles.size();
+    overworldTiles.size() + 3 + TileDecorations::styles.size();
 constexpr UiControlId firstTileId = 100;
 constexpr UiControlId firstPaletteSectionId = firstTileId - groups.size();
 constexpr std::size_t paletteRowCapacity = paletteTileCount + groups.size();
 constexpr UiControlId selectorTileId = firstTileId + tileTypeCount;
 constexpr UiControlId firstDecorationId = selectorTileId + 1;
 constexpr UiControlId groundPaintRowId = firstDecorationId + TileDecorations::styles.size();
+constexpr UiControlId meshDecorationsRowId = groundPaintRowId + 1;
 constexpr UiControlId firstLinkGroupId = 100;
 constexpr UiControlId firstVariationDotId = 10000;
 
@@ -422,7 +423,8 @@ std::array<ToolbarControl, toolbarControlCount> toolbarControls(
           "Paint",
           true,
           !state.erasing && !connecting && !state.area.mode &&
-              state.panel != MakerPanel::Properties && state.panel != MakerPanel::GroundPaint },
+              state.panel != MakerPanel::Properties && state.panel != MakerPanel::GroundPaint &&
+              state.panel != MakerPanel::MeshDecorations },
         { MakerCommand::Erase,
           tool(1),
           "Erase",
@@ -754,6 +756,10 @@ DraftDialogCopy draftDialogCopy(MakerDraftDialogMode mode, bool overworld, bool 
         return { "Load Draft", "Load", "Maker Draft Load" };
     case MakerDraftDialogMode::GroundTexture:
         return { "Choose Ground Texture", "Choose", "Maker Ground Texture" };
+    case MakerDraftDialogMode::MeshModel:
+        return { "Choose Mesh", "Choose", "Maker Choose Mesh" };
+    case MakerDraftDialogMode::MeshValue:
+        return { "Edit Value", "Apply", "Maker Mesh Value" };
     case MakerDraftDialogMode::RenameGroundMap:
         return { "Rename Splat Map", "Rename", "Maker Rename Ground Map" };
     case MakerDraftDialogMode::GroundBrushValue:
@@ -823,6 +829,7 @@ bool nameDialog(MakerDraftDialogMode mode)
     return mode == MakerDraftDialogMode::Save ||
         mode == MakerDraftDialogMode::RenameGroundMap ||
         mode == MakerDraftDialogMode::GroundBrushValue ||
+        mode == MakerDraftDialogMode::MeshValue ||
         mode == MakerDraftDialogMode::NewCampaign ||
         mode == MakerDraftDialogMode::RenameCampaign ||
         mode == MakerDraftDialogMode::CampaignFromOverworld ||
@@ -1677,6 +1684,114 @@ void appendGroundPaintControls(
         inspector.action(control("Remove Splat Map", { Command::RemoveMap }, true, Tone::Danger));
 }
 
+void appendMeshDecorationControls(
+    UiPropertyInspector& inspector, const MakerViewState& state,
+    std::vector<std::pair<UiControlId, MakerViewAction>>& actions)
+{
+    using Command = MakerMeshDecorationAction::Command;
+    using Mode = DecorationGizmo::Mode;
+    using Field = MakerMeshField;
+    using Tone = uiControls::ButtonTone;
+    const auto& panel = state.meshDecorations;
+    UiControlId nextId = 200;
+    const auto control = [&](std::string_view label, MakerMeshDecorationAction action,
+                             Tone tone = Tone::Normal, bool enabled = true,
+                             std::optional<Vec3> swatch = {}) {
+        const auto id = nextId++;
+        actions.emplace_back(id, MakerViewAction { .command = MakerCommand::MeshDecoration, .mesh = action });
+        return UiPropertyInspector::Action { id, label, tone, enabled, swatch };
+    };
+    inspector.action(control("Browse Meshes", { Command::BrowseModels }));
+    if (!panel.model.empty()) {
+        const auto label = panel.placing ? "Stop Placing" : "Place " + std::string(panel.model);
+        inspector.action(control(label, { Command::TogglePlacement }, panel.placing ? Tone::Accent : Tone::Normal));
+        if (panel.placing) inspector.note(panel.model);
+    }
+
+    const auto editable = [&](const Level::Decoration& decoration) {
+        const float layer = static_cast<float>(state.layer);
+        return !TileDecorations::isTileDecoration(decoration.model) && (!state.layerLocked ||
+            (decoration.position.z >= layer && decoration.position.z < layer + 1.0f));
+    };
+    const auto* selected = panel.selected && *panel.selected < panel.decorations.size()
+        ? &panel.decorations[*panel.selected] : nullptr;
+    if (selected && editable(*selected)) {
+        inspector.heading(selected->model);
+        const auto modeButton = [&](std::string_view label, Mode mode) {
+            return control(label, { .command = Command::SetGizmo, .gizmo = mode },
+                panel.gizmo == mode ? Tone::Accent : Tone::Normal);
+        };
+        inspector.actionRow(std::array {
+            modeButton("Move", Mode::Translate), modeButton("Rotate", Mode::Rotate), modeButton("Scale", Mode::Scale)
+        });
+        const auto fieldRow = [&](std::string_view label, Field field, float step) {
+            const auto& info = makerMeshFieldInfo(field);
+            const float value = makerMeshFieldValue(*selected, field);
+            char formatted[32];
+            std::snprintf(formatted, sizeof(formatted), "%.5g", static_cast<double>(value));
+            const auto caption = std::string(label) + "  " + formatted;
+            inspector.stepperRow(
+                control("-", { .command = Command::SetValue, .field = field, .value = std::clamp(value - step, info.minimum, info.maximum) },
+                    Tone::Normal, value > info.minimum),
+                control(caption, { .command = Command::EditValue, .field = field }),
+                control("+", { .command = Command::SetValue, .field = field, .value = std::clamp(value + step, info.minimum, info.maximum) },
+                    Tone::Normal, value < info.maximum));
+        };
+        if (panel.gizmo == Mode::Scale) {
+            inspector.action(control(panel.lockScale ? "Unlock Scale Axes" : "Lock Scale Axes",
+                { Command::ToggleScaleLock }, panel.lockScale ? Tone::Accent : Tone::Normal));
+            fieldRow("X", Field::ScaleX, 0.05f);
+            fieldRow("Y", Field::ScaleY, 0.05f);
+            fieldRow("Z", Field::ScaleZ, 0.05f);
+        } else if (panel.gizmo == Mode::Rotate) {
+            fieldRow("X (deg)", Field::RotationX, 5);
+            fieldRow("Y (deg)", Field::RotationY, 5);
+            fieldRow("Z (deg)", Field::RotationZ, 5);
+        } else {
+            fieldRow("X", Field::PositionX, 0.1f);
+            fieldRow("Y", Field::PositionY, 0.1f);
+            fieldRow("Z", Field::PositionZ, 0.1f);
+        }
+        inspector.action(control("Reset Transform", { Command::ResetTransform }));
+        inspector.actionRow(std::array {
+            control("Duplicate", { Command::Duplicate }), control("Delete", { Command::Delete }, Tone::Danger)
+        });
+        inspector.heading("Point light");
+        inspector.action(control(selected->pointLight ? "Detach Light" : "Attach Point Light", { Command::ToggleLight }));
+        if (const auto& light = selected->pointLight) {
+            inspector.action(control("Light Color", { Command::EditLightColor }, Tone::Normal, true, light->color));
+            fieldRow("Intensity", Field::Intensity, 0.1f);
+            fieldRow("Range", Field::Range, 0.25f);
+            inspector.heading("Local offset");
+            fieldRow("X", Field::OffsetX, 0.1f);
+            fieldRow("Y", Field::OffsetY, 0.1f);
+            fieldRow("Z", Field::OffsetZ, 0.1f);
+            inspector.action(control(light->castsShadows ? "Disable Shadows" : "Cast Shadows", { Command::ToggleShadows },
+                light->castsShadows ? Tone::Accent : Tone::Normal));
+            if (light->castsShadows) {
+                fieldRow("Shadow bias", Field::ShadowBias, 0.001f);
+                fieldRow("Opacity", Field::ShadowOpacity, 0.05f);
+            }
+            inspector.note("Up to " + std::to_string(RenderFrameData::pointLightCapacity) +
+                " point lights can be active in one view.");
+        }
+    }
+
+    inspector.heading("Placed meshes");
+    bool hasMeshes = false;
+    for (std::size_t i = 0; i < panel.decorations.size(); ++i) {
+        const auto& decoration = panel.decorations[i];
+        if (!editable(decoration)) continue;
+        hasMeshes = true;
+        nextId = 512 + static_cast<UiControlId>(i);
+        const auto name = std::to_string(i + 1) + ". " + decoration.model;
+        inspector.action(control(name, { Command::Select, i }, panel.selected == i ? Tone::Accent : Tone::Normal,
+            true, decoration.pointLight ? std::optional { decoration.pointLight->color } : std::nullopt));
+    }
+    if (!hasMeshes)
+        inspector.note(state.layerLocked ? "No meshes on this layer." : "No meshes on this screen.");
+}
+
 MakerViewAction drawMakerDetailsPanel(
     UiContext& ui,
     const MakerLayout& layout,
@@ -1689,6 +1804,7 @@ MakerViewAction drawMakerDetailsPanel(
     constexpr UiControlId firstValueRow = 100;
     const bool layers = state.panel == MakerPanel::Layers;
     const bool groundPaint = state.panel == MakerPanel::GroundPaint;
+    const bool meshes = state.panel == MakerPanel::MeshDecorations;
     const float scale = layout.scale;
     const Vec2 start = layout.palette.position + Vec2 { 10.0f, 40.0f } * scale;
     const float width = std::max(0.0f, layout.palette.size.x / scale - 29.0f);
@@ -1699,7 +1815,8 @@ MakerViewAction drawMakerDetailsPanel(
     const auto mode = std::ranges::find(
         toolbar, MakerCommand::ToggleOverworldMode, &ToolbarControl::command);
     const float headerWidth = mode->bounds.position.x - start.x - 6.0f * scale;
-    const std::string_view title = layers ? "Layers" : groundPaint ? "Ground Paint" : "Properties";
+    const std::string_view title = layers ? "Layers" : groundPaint ? "Ground Paint" :
+        meshes ? "Mesh Decorations" : "Properties";
     ui.pushClip(layout.palette);
     ui.text(
         layout.palette.position + Vec2 { 10.0f, 10.0f } * scale,
@@ -1733,7 +1850,9 @@ MakerViewAction drawMakerDetailsPanel(
                             Tone tone = Tone::Normal) {
         inspector.action(makeAction(label, action, enabled, tone));
     };
-    if (groundPaint) {
+    if (meshes) {
+        appendMeshDecorationControls(inspector, state, actions);
+    } else if (groundPaint) {
         appendGroundPaintControls(inspector, state, sliderBrush, actions);
     } else if (layers) {
         if (state.overworld)
@@ -1857,8 +1976,8 @@ MakerViewAction drawMakerDetailsPanel(
         regions.push_back(
             { commandId(control.command), control.bounds, control.enabled });
     const auto interaction = inspector.resolve(
-        layers ? "Maker Layers" : groundPaint ? "Maker Ground Paint" : "Maker Properties",
-        layers ? "maker.layers.scroll" : groundPaint ? "maker.ground.scroll" : "maker.properties.scroll",
+        layers ? "Maker Layers" : groundPaint ? "Maker Ground Paint" : meshes ? "Maker Mesh Decorations" : "Maker Properties",
+        layers ? "maker.layers.scroll" : groundPaint ? "maker.ground.scroll" : meshes ? "maker.meshes.scroll" : "maker.properties.scroll",
         regions,
         focus,
         {
@@ -2755,7 +2874,8 @@ MakerViewAction MakerView::draw(
             accentInk,
             footerText);
         ui.popClip();
-    } else if (state.status.empty() && !inspecting && state.panel != MakerPanel::GroundPaint) {
+    } else if (state.status.empty() && !inspecting && state.panel != MakerPanel::GroundPaint &&
+               state.panel != MakerPanel::MeshDecorations) {
         std::string toolLabel = state.linkInspector ? "Connect"
             : state.erasing
             ? (state.tileDecoration ? "Erase Decorations" : "Erase")
@@ -2798,6 +2918,8 @@ MakerViewAction MakerView::draw(
                   { statusWidth, layout.footer.size.y } });
     const std::string_view defaultStatus = !state.boardCursorHint.empty()
         ? state.boardCursorHint
+        : state.panel == MakerPanel::MeshDecorations
+        ? (state.meshDecorations.placing ? "Click a surface to place the mesh" : "Select a mesh to edit its transform or light")
         : state.panel == MakerPanel::GroundPaint
         ? (state.groundPaint.assigning ? "Drag to assign the selected map"
             : state.groundPaint.paintingMask ? "Drag to paint the selected texture"
@@ -2917,6 +3039,7 @@ MakerViewAction MakerView::drawEditorControls(
                 controls,
                 focus_,
                 state.panel == MakerPanel::GroundPaint ? groundPaintScroll_
+                    : state.panel == MakerPanel::MeshDecorations ? meshDecorationScroll_
                     : state.panel == MakerPanel::Layers ? layerScroll_
                                                   : propertyScroll_);
         }
@@ -3054,6 +3177,8 @@ MakerViewAction MakerView::drawEditorControls(
                     appendTile(
                         firstDecorationId + style, std::nullopt, false, value);
             }
+            if (!searching || matchesSearchTerms("Mesh Decorations lights point light models props transform gizmo shadows", query))
+                appendTile(meshDecorationsRowId, std::nullopt, false);
         }
         if (index == terrainSection && (!searching ||
             matchesSearchTerms("Ground Paint terrain textures splat map blend mask assignments", query)))
@@ -3169,9 +3294,10 @@ MakerViewAction MakerView::drawEditorControls(
          paletteRows) {
         const auto visible = ui.visibleRect(bounds);
         if (visible.size.y <= 0.0f) continue;
-        if (id == groundPaintRowId) {
-            if (uiControls::button(ui, interaction, id, bounds, "Ground Paint"))
-                result.command = MakerCommand::ShowGroundPaint;
+        if (id == groundPaintRowId || id == meshDecorationsRowId) {
+            const bool meshes = id == meshDecorationsRowId;
+            if (uiControls::button(ui, interaction, id, bounds, meshes ? "Mesh Decorations" : "Ground Paint"))
+                result.command = meshes ? MakerCommand::ShowMeshDecorations : MakerCommand::ShowGroundPaint;
             continue;
         }
         if (!tile && !selector && !decoration) {
@@ -4219,6 +4345,7 @@ void MakerView::beginDraftDialog(
     draftUsesPicker_ = mode == MakerDraftDialogMode::Load ||
         mode == MakerDraftDialogMode::OpenCampaign ||
         mode == MakerDraftDialogMode::GroundTexture ||
+        mode == MakerDraftDialogMode::MeshModel ||
         mode == MakerDraftDialogMode::SelectorTarget;
     if (nameDialog(mode)) {
         const bool lectern = mode == MakerDraftDialogMode::LecternText;
@@ -4329,6 +4456,7 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
     const bool chooseCampaign =
         state.mode == MakerDraftDialogMode::OpenCampaign;
     const bool chooseTexture = state.mode == MakerDraftDialogMode::GroundTexture;
+    const bool chooseMesh = state.mode == MakerDraftDialogMode::MeshModel;
     DraftDialogCopy copy = draftDialogCopy(state.mode, state.overworld, state.bundledCampaign);
     if (chooseTexture) {
         constexpr std::array titles { "Choose Red Texture", "Choose Green Texture",
@@ -4415,7 +4543,7 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
             16 * unit);
         return {};
     }
-    if (state.mode == MakerDraftDialogMode::Load || chooseTarget || chooseCampaign || chooseTexture) {
+    if (state.mode == MakerDraftDialogMode::Load || chooseTarget || chooseCampaign || chooseTexture || chooseMesh) {
         const bool puzzleTabs = (!state.puzzles.empty() || state.names.empty()) &&
             (chooseTarget || (state.mode == MakerDraftDialogMode::Load && !state.overworld));
         const float height = (chooseTarget ? 490.0f : 432.0f) + (puzzleTabs ? 40.0f : 0.0f);
@@ -4462,24 +4590,27 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
                 .description = description,
                 .placeholder = chooseCampaign ? "Search campaigns"
                     : chooseTexture           ? "Search textures"
+                    : chooseMesh              ? "Search meshes"
                     : puzzleTabs              ? "Search puzzles"
                     : chooseTarget            ? "Search saved levels"
                                               : "Search saved drafts",
                 .emptyMessage = chooseCampaign ? "No campaigns available."
                     : chooseTexture            ? "No textures available."
+                    : chooseMesh               ? "No meshes available."
                     : puzzleTabs               ? "No puzzles in this tab."
                     : chooseTarget             ? "No saved levels yet."
                                                : "No saved drafts yet.",
                 .noMatchesMessage = chooseCampaign ? "No matching campaigns."
                     : chooseTexture                ? "No matching textures."
+                    : chooseMesh                   ? "No matching meshes."
                     : puzzleTabs                   ? "No matching puzzles."
                     : chooseTarget                 ? "No matching levels."
                                                    : "No matching drafts.",
                 .error = state.error,
                 .rowRenameLabel =
-                    chooseTarget || chooseCampaign || chooseTexture ? "" : "Rename",
+                    state.mode == MakerDraftDialogMode::Load ? "Rename" : "",
                 .rowDeleteLabel =
-                    chooseTarget || chooseCampaign || chooseTexture ? "" : "Delete",
+                    state.mode == MakerDraftDialogMode::Load ? "Delete" : "",
                 .selectEmptyChoiceInitially = state.missingSelectorTarget,
                 .tabs = puzzleTabs ? std::array<std::string_view, 2> { "Saved Puzzles", "Default Puzzles" }
                                    : std::array<std::string_view, 2> {},
@@ -4587,6 +4718,7 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
         const std::string_view label = lectern
             ? R"(Message (use \n for a new line))"
             : state.mode == MakerDraftDialogMode::RenameGroundMap ? "Map name"
+            : state.mode == MakerDraftDialogMode::MeshValue ? makerMeshFieldInfo(state.meshField).label
             : state.mode == MakerDraftDialogMode::GroundBrushValue && state.groundField < brushLabels.size()
                 ? brushLabels[state.groundField]
             : campaignName ? "Campaign name"
@@ -4627,7 +4759,8 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
                         .placeholder = lectern
                             ? "Write the message for this lectern"
                             : state.mode == MakerDraftDialogMode::RenameGroundMap ? "Name this map"
-                            : state.mode == MakerDraftDialogMode::GroundBrushValue ? "Enter a number"
+                            : state.mode == MakerDraftDialogMode::GroundBrushValue ||
+                                state.mode == MakerDraftDialogMode::MeshValue ? "Enter a number"
                             : campaignName ? "Name this campaign"
                             : saveDraft   ? "Name this draft"
                                           : "Name this group",

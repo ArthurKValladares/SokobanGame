@@ -48,7 +48,8 @@ public:
     [[nodiscard]] static std::optional<DecorationGizmo::Geometry>
         decorationGizmoGeometry(
             const Level::Decoration& decoration,
-            const ProjectToPixels& project);
+            const ProjectToPixels& project,
+            bool includeRotationRings = true);
 
     [[nodiscard]] static Vec2 pointerPixels(
         Vec2 pointer,

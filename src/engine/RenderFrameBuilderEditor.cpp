@@ -1635,13 +1635,13 @@ private:
             frame,
             input_.editor.decorations(),
             input_.manifest,
-            input_.editor.selectedDecorationIndex(),
+            input_.editor.decorationToolActive() ? input_.editor.selectedDecorationIndex() : std::nullopt,
             input_.hoverDecoration,
             true,
             [this](GridPosition3 cell) {
                 return !layerLocked_ ||
                     cell.z == static_cast<int>(activeLayer_);
-            });
+            }, {}, input_.pickMeshDecorationsOnly);
         const std::optional<uint32_t> movingSelector =
             pendingSelectorMoveId();
         for (const Level::ScreenSelector& selector :

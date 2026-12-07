@@ -2619,6 +2619,139 @@ void testPortalFacingsPairAndCrossInEitherOrder()
     }
 }
 
+void testMeshDecorationsAndLights()
+{
+    TEST("makerMeshDecorationsAndLights");
+    TemporaryDraftDirectory directory;
+    MakerDraftStore store(directory.root);
+    MakerSession maker;
+    const auto& editor = maker.editor();
+    maker.selectTileDecoration({});
+    maker.enterMeshDecorationTool();
+    CHECK(!maker.placingTileDecoration() && !maker.placingMeshDecoration());
+    CHECK(!maker.beginStroke({ 0, 5 }));
+    maker.selectMeshDecoration("DecorationDesk");
+    const auto cell = maker.previewCell({ 0, 5, 0 }, MakerSession::StrokeMode::Brush);
+    CHECK(cell.has_value());
+    if (!cell) return;
+    const auto preview = maker.decorationPlacementPreviews(*cell);
+    CHECK(preview.size() == 1);
+    if (preview.empty()) return;
+    CHECK(!maker.beginStroke({ 0, 5 }));
+    CHECK(maker.placeMeshDecoration(*cell));
+    CHECK(maker.placingMeshDecoration() && editor.decorations() == preview);
+    CHECK(maker.selectDecoration(0));
+    CHECK(!maker.placingMeshDecoration());
+    CHECK(editor.selectedDecorationModel() == preview[0].model);
+    maker.selectTile(TileType::Wall);
+    maker.enterMeshDecorationTool();
+    CHECK(editor.selectedDecorationIndex() == 0 && !maker.placingMeshDecoration());
+
+    auto lit = preview[0];
+    lit.rotationDegrees = { 15.0f, 30.0f, 45.0f };
+    lit.scale = { 0.5f, 1.5f, 2.0f };
+    lit.pointLight = Level::Decoration::PointLight {
+        .offset = { 0.75f, 0.0f, 1.5f }, .color = { 0.25f, 0.5f, 1.0f },
+        .intensity = 4.0f, .range = 7.5f, .castsShadows = false,
+        .shadowBias = 0.03125f, .shadowOpacity = 0.75f,
+    };
+    CHECK(maker.updateSelectedDecoration(lit));
+    CHECK(maker.saveDraft(store, "Desk lamp") == MakerSession::SaveDraftResult::Saved);
+    CHECK(!maker.hasUnsavedChanges());
+    CHECK(maker.beginSelectedDecorationTransform());
+    const auto revision = maker.editRevision();
+    auto moved = lit;
+    moved.position.x += 0.25f;
+    CHECK(maker.previewSelectedDecorationTransform(moved));
+    CHECK(maker.strokeActive() && maker.hasUnsavedChanges());
+    CHECK(maker.endSelectedDecorationTransform(false));
+    CHECK(editor.decorations()[0] == lit);
+    CHECK(!maker.hasUnsavedChanges() && maker.editRevision() == revision);
+    CHECK(maker.beginSelectedDecorationTransform());
+    CHECK(maker.previewSelectedDecorationTransform(moved));
+    moved.position.y += 0.5f;
+    CHECK(maker.previewSelectedDecorationTransform(moved));
+    CHECK(maker.endSelectedDecorationTransform());
+    CHECK(maker.undo());
+    CHECK(!maker.hasUnsavedChanges() && editor.decorations()[0] == lit);
+    CHECK(maker.redo() && editor.decorations()[0] == moved);
+    CHECK(maker.duplicateSelectedDecoration());
+    CHECK(editor.decorations().size() == 2 && editor.selectedDecoration()->pointLight == lit.pointLight);
+    CHECK(maker.deleteSelectedDecoration());
+    CHECK(editor.decorations().size() == 1 && editor.decorations()[0] == moved);
+    CHECK(maker.saveDraft(store, "Desk lamp", true) == MakerSession::SaveDraftResult::Saved);
+    MakerSession loaded;
+    CHECK(loaded.loadDraft(store, "Desk lamp"));
+    CHECK(loaded.editor().decorations() == editor.decorations());
+    MakerSession recovered;
+    CHECK(recovered.restoreRecovery(maker.recoverySnapshot()));
+    CHECK(recovered.editor().decorations() == editor.decorations());
+    const auto playable = loaded.buildPlaytestLevel();
+    CHECK(playable && playable->decorations() == editor.decorations());
+    auto invalid = moved;
+    invalid.pointLight->range = 0.0f;
+    CHECK(!maker.updateSelectedDecoration(invalid));
+    CHECK(!maker.hasUnsavedChanges());
+    maker.selectMeshDecoration(editor.selectedDecorationModel());
+    maker.cancelMeshPlacement();
+    CHECK(!maker.placeMeshDecoration(*cell) && editor.selectedDecorationModel() == moved.model);
+    maker.selectTile(TileType::Wall);
+    CHECK(!maker.placingMeshDecoration());
+}
+
+void testOverworldMeshDecorationsAndLights()
+{
+    TEST("makerOverworldMeshDecorationsAndLights");
+    TemporaryDraftDirectory directory;
+    MakerDraftStore store(directory.root);
+    MakerSession world;
+    CHECK(world.newOverworldDraft(4, 3));
+    world.selectTile(TileType::Wall);
+    CHECK(world.beginStroke({ 4, 1 }) && world.endStroke());
+    const auto east = world.overworldLayout().screens.back().id;
+    world.selectMeshDecoration("DecorationDesk");
+    const auto surface = world.previewCell({ 4, 1, 1 }, MakerSession::StrokeMode::Brush);
+    CHECK((surface == GridPosition3 { 4, 1, 2 }));
+    if (!surface) return;
+    const auto preview = world.decorationPlacementPreviews(*surface);
+    CHECK(preview.size() == 1 && preview[0].position == Vec3(4.5f, 1.5f, 2.0f));
+    CHECK(world.placeMeshDecoration(*surface));
+    CHECK(world.editor().decorations().empty());
+    CHECK(world.overworldDefinition(east)->decorations.size() == 1);
+    world.toggleNeighbors();
+    CHECK(!world.placeMeshDecoration(*surface) && world.decorationPlacementPreviews(*surface).empty());
+    CHECK(world.selectOverworldScreen(east) && world.selectDecoration(0));
+    auto lit = world.editor().decorations()[0];
+    CHECK(lit.position == Vec3(0.5f, 1.5f, 2.0f));
+    lit.pointLight.emplace();
+    CHECK(world.updateSelectedDecoration(lit));
+    CHECK(world.beginSelectedDecorationTransform());
+    auto moved = lit;
+    moved.position.x = 1.25f;
+    CHECK(world.previewSelectedDecorationTransform(moved));
+    moved.rotationDegrees.x = 20.0f;
+    CHECK(world.previewSelectedDecorationTransform(moved));
+    CHECK(world.saveDraft(store, "Lantern world") == MakerSession::SaveDraftResult::Saved);
+    CHECK(!world.strokeActive() && world.overworldDefinition(east)->decorations[0] == moved);
+    CHECK(world.undo() && world.overworldDefinition(east)->decorations[0] == lit);
+    CHECK(world.redo() && !world.hasUnsavedChanges());
+    const auto saved = store.loadOverworld("Lantern world");
+    const auto screen = std::ranges::find(saved.definitions, east, &OverworldDefinitionOverride::screen);
+    CHECK(screen != saved.definitions.end() && screen->definition.decorations == world.editor().decorations());
+
+    CHECK(world.selectDecoration(0));
+    CHECK(world.beginSelectedDecorationTransform());
+    auto rotated = moved;
+    rotated.rotationDegrees.z = 90.0f;
+    CHECK(world.previewSelectedDecorationTransform(rotated));
+    CHECK(world.selectOverworldScreen(1));
+    CHECK(!world.strokeActive() && !world.editor().selectedDecoration());
+    CHECK(world.overworldDefinition(east)->decorations[0] == rotated);
+    CHECK(!world.previewSelectedDecorationTransform(lit));
+    CHECK(world.undo() && world.overworldDefinition(east)->decorations[0] == moved);
+    CHECK(world.redo() && world.editor().decorations().empty());
+}
+
 void testTileDecorationStrokesAndPersistence()
 {
     TEST("makerTileDecorationStrokesAndPersistence");
@@ -2999,6 +3132,8 @@ int main()
     testWiredElevatorMovesBetweenMakerStops();
     testRemainingMovablesFollowConnectedRock();
     testPortalFacingsPairAndCrossInEitherOrder();
+    testMeshDecorationsAndLights();
+    testOverworldMeshDecorationsAndLights();
     testTileDecorationStrokesAndPersistence();
     testFencePaintingErasingAndSharedPosts();
     testDecorationPaintingAcrossOverworldNeighbors();

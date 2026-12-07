@@ -1158,6 +1158,12 @@ std::optional<ImageData> Application::loadGroundMask(std::string_view name)
     return loadRgbaImage(assetRoot_ / entry.path);
 }
 
+std::optional<std::size_t> Application::pickMeshDecoration(Vec2 position, UiRect scene)
+{
+    if (!preparedRenderFrame_) return std::nullopt;
+    return renderer_.pickDecoration(*preparedRenderFrame_, position, scene);
+}
+
 std::optional<GridPosition3> Application::pickPortalCell(Vec2 position, UiRect scene)
 {
     if (!preparedRenderFrame_) return std::nullopt;
@@ -1187,6 +1193,27 @@ bool Application::boardAssetsLoading()
     // Background warming is not the board loading: only what the frame on
     // screen is still missing.
     return renderer_.assetLoadingStats().visiblePendingAssets != 0;
+}
+
+std::vector<std::filesystem::path> Application::unregisteredDecorationMeshes()
+{
+    std::vector<std::filesystem::path> paths;
+#if SOKOBAN_ENABLE_DEBUG_UI
+    tools_->refreshDecorationMeshes(SOKOBAN_SOURCE_ASSET_DIR, assetManifest_);
+    for (const auto& mesh : tools_->decorationMeshes(SOKOBAN_SOURCE_ASSET_DIR, assetManifest_).entries())
+        if (!mesh.registered()) paths.push_back(mesh.relativePath);
+#endif
+    return paths;
+}
+
+std::optional<std::string> Application::registerDecorationMesh(const std::filesystem::path& path)
+{
+#if SOKOBAN_ENABLE_DEBUG_UI
+    return tools_->registerDecorationMesh(SOKOBAN_SOURCE_ASSET_DIR, assetRoot_, path, assetManifest_, renderer_);
+#else
+    (void)path;
+    return std::nullopt;
+#endif
 }
 
 RenderTexture Application::tileThumbnail(TileType tile)

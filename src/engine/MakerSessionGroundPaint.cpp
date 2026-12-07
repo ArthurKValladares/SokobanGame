@@ -37,13 +37,6 @@ uint32_t assignmentColorKey(Vec3 color)
 
 } // namespace
 
-bool MakerSession::finishGroundSplatEdit(bool changed)
-{
-    if (changed) updateUnsavedChanges();
-    status_ = editor_.status();
-    return changed;
-}
-
 bool MakerSession::addGroundSplat()
 {
     endStroke();
@@ -69,21 +62,21 @@ bool MakerSession::addGroundSplat(Level::GroundSplat splat)
 {
     endStroke();
     editor_.clearStatus();
-    return finishGroundSplatEdit(editor_.addGroundSplat(std::move(splat)));
+    return finishEditorEdit(editor_.addGroundSplat(std::move(splat)));
 }
 
 bool MakerSession::updateGroundSplat(std::size_t index, const Level::GroundSplat& splat)
 {
     endStroke();
     editor_.clearStatus();
-    return finishGroundSplatEdit(editor_.updateGroundSplat(index, splat));
+    return finishEditorEdit(editor_.updateGroundSplat(index, splat));
 }
 
 bool MakerSession::removeGroundSplat(std::size_t index)
 {
     endStroke();
     editor_.clearStatus();
-    return finishGroundSplatEdit(editor_.removeGroundSplat(index));
+    return finishEditorEdit(editor_.removeGroundSplat(index));
 }
 
 void MakerSession::selectGroundSplat(std::size_t index)

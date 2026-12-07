@@ -212,12 +212,14 @@ public:
         Vec2 pixelPosition) const;
     [[nodiscard]] std::optional<Vec3> pickIsoGroundPoint(
         const PreparedFrame& frame, Vec2 pixelPosition, UiRect nativeViewport) const;
-    // Selects Debug-authored decorations using their transformed mesh bounds.
+    // Selects editor decorations using their transformed mesh bounds.
     // The frame tags only editor decoration models, so gameplay models are
     // never accidentally selectable through this path.
     [[nodiscard]] std::optional<std::size_t> pickDecoration(
         const PreparedFrame& frame,
         Vec2 pixelPosition) const;
+    [[nodiscard]] std::optional<std::size_t> pickDecoration(
+        const PreparedFrame& frame, Vec2 pixelPosition, UiRect nativeViewport) const;
     // Uploads freshly painted pixels over a resident texture.
     bool updateTexture(RenderTexture texture, const ImageData& image);
     // Picks up textures appended to the manifest after startup.
@@ -425,6 +427,8 @@ private:
     [[nodiscard]] std::optional<PickTarget> pickTargetFor(
         const PreparedFrameScratch& prepared,
         Vec2 pixelPosition) const;
+    [[nodiscard]] std::optional<std::size_t> pickDecoration(
+        const PreparedFrameScratch& prepared, Vec2 position, Vec2 extent) const;
     [[nodiscard]] std::optional<GridPosition3> pickGridCell(
         const PreparedFrameScratch& prepared,
         Vec2 pixelPosition,

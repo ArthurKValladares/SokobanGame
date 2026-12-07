@@ -2090,6 +2090,80 @@ void testMakerGroundPaint(const FontAtlas& font)
     CHECK(view.submitDraftName().name == "12.75");
 }
 
+void testMakerMeshDecorations(const FontAtlas& font)
+{
+    TEST("makerMeshDecorations");
+    using Command = MakerMeshDecorationAction::Command;
+    using Field = MakerMeshField;
+    using Mode = DecorationGizmo::Mode;
+    constexpr Vec2 viewport { 640, 480 };
+    const auto layout = MakerView::layout(viewport);
+    UiContext ui(font);
+    MakerView view;
+    MakerViewState state;
+    const auto draw = [&](UiPointerInput pointer = {}, UiNavigation navigation = {}) {
+        ui.beginFrame(viewport, pointer);
+        const auto action = view.draw(ui, layout, state, { .navigation = navigation });
+        ui.endFrame();
+        return action;
+    };
+    const auto click = [&](Vec2 position) {
+        return draw({ .position = position, .pressedAt = position, .releasedAt = position });
+    };
+    (void)draw();
+    CHECK(view.focusTileSearch());
+    view.activeTextEdit()->setText("mesh point light");
+    (void)draw();
+    CHECK(click(layout.palette.position + Vec2 { 90, 132 } * layout.scale).command == MakerCommand::ShowMeshDecorations);
+    const std::array decorations {
+        Level::Decoration { .model = std::string(TileDecorations::catalog[0].model) },
+        Level::Decoration { .model = "Lamp", .pointLight = Level::Decoration::PointLight {} },
+        Level::Decoration { .model = "Statue", .position = { 0, 0, 3 } },
+    };
+    state.panel = MakerPanel::MeshDecorations;
+    state.layerLocked = true;
+    state.meshDecorations = { .decorations = decorations, .selected = 1, .model = "Lamp" };
+    auto action = click(layout.palette.position + Vec2 { 85, 54 } * layout.scale);
+    CHECK(action.command == MakerCommand::MeshDecoration && action.mesh.command == Command::BrowseModels);
+    std::array<bool, static_cast<std::size_t>(Field::ShadowOpacity) + 1> fields {};
+    std::array<bool, static_cast<std::size_t>(Command::Delete) + 1> commands {};
+    commands[static_cast<std::size_t>(action.mesh.command)] = true;
+    for (const auto mode : { Mode::Translate, Mode::Rotate, Mode::Scale }) {
+        state.meshDecorations.gizmo = mode;
+        for (int i = 0; i < 120; ++i) {
+            action = draw({}, { .next = true, .activate = true });
+            if (action.command != MakerCommand::MeshDecoration) continue;
+            const auto& mesh = action.mesh;
+            commands[static_cast<std::size_t>(mesh.command)] = true;
+            if (mesh.command == Command::EditValue) fields[static_cast<std::size_t>(mesh.field)] = true;
+            if (mesh.command == Command::SetValue) {
+                const auto& info = makerMeshFieldInfo(mesh.field);
+                CHECK(mesh.value >= info.minimum && mesh.value <= info.maximum);
+                CHECK(mesh.value != makerMeshFieldValue(decorations[1], mesh.field));
+            }
+            if (mesh.command == Command::Select) {
+                CHECK(mesh.index == 1); // Tile decorations and meshes on other locked layers are hidden.
+                break;
+            }
+        }
+    }
+    CHECK(std::ranges::all_of(fields, std::identity {}));
+    CHECK(std::ranges::all_of(commands, std::identity {}));
+    view.beginDraftDialog(MakerDraftDialogMode::MeshModel);
+    const std::vector<std::string> models { "Lamp", "Statue" };
+    CHECK(view.focusDraftSearch());
+    view.activeDraftNameEdit()->setText("stat");
+    ui.beginFrame(viewport, {});
+    const auto choice = view.drawDraftDialog(ui, viewport, layout.scale,
+        { .mode = MakerDraftDialogMode::MeshModel, .names = models },
+        { .navigation = { .activate = true } });
+    ui.endFrame();
+    CHECK(choice.command == MakerDraftDialogAction::Command::Submit && choice.name == "Statue");
+    view.beginDraftDialog(MakerDraftDialogMode::MeshValue, "1");
+    view.activeDraftNameEdit()->setText("1.875");
+    CHECK(view.submitDraftName().name == "1.875");
+}
+
 void testMakerProblems(const FontAtlas& font)
 {
     TEST("makerProblems");
@@ -2367,6 +2441,7 @@ int main()
     testMakerAreaToolControls(font);
     testMakerLayersAndProperties(font);
     testMakerGroundPaint(font);
+    testMakerMeshDecorations(font);
     testMakerProblems(font);
     testMakerViewportAndOverworldMapControls(font);
     testMakerToolbarOverflow(font);

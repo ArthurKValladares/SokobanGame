@@ -88,6 +88,21 @@ inline constexpr Row groundPaintRows[] {
 };
 
 inline constexpr Row decorationRows[] {
+    { "Mesh decorations",
+      "Open Mesh Decorations in the Decorations palette. Choose Browse Meshes, "
+      "search for a model, and click a surface to place it. Select an existing "
+      "mesh on the board or in Placed meshes to edit it." },
+    { "Move a mesh",
+      "Drag an axis handle to move the selected mesh. Use the axis buttons for "
+      "small adjustments or select a value to enter it exactly.", InputAction::EditorGizmoTranslate },
+    { "Rotate a mesh",
+      "Drag a colored ring or enter the angle in degrees for that axis.", InputAction::EditorGizmoRotate },
+    { "Scale a mesh",
+      "Drag a scale handle or enter the size. Lock Scale Axes sets all three "
+      "axes to the same size.", InputAction::EditorGizmoScale },
+    { "Point lights",
+      "Select a mesh and choose Attach Point Light. Set its color, intensity, "
+      "range, and local offset. Cast Shadows adds shadow bias and opacity controls." },
     { "Choose a decoration",
       "Open Decorations in the palette and choose Grass, Pebbles, Moss, Fallen "
       "Leaves, or Fence. Search also finds these brushes." },

@@ -95,6 +95,23 @@ void UiPropertyInspector::actionRow(std::span<const Action> actions)
     }
 }
 
+void UiPropertyInspector::stepperRow(Action decrease, Action editValue, Action increase)
+{
+    const float width = viewport_.size.x / scale_;
+    if (width <= 0.0f) return;
+    const float buttonWidth = std::min(actionHeight, width * 0.22f);
+    const float inset = buttonWidth + rowGap;
+    const auto add = [&](Action action, float x, float w) {
+        rows_.push_back({ .rect = { {x, height_}, {w, actionHeight} },
+            .label = std::string(action.label), .id = action.id, .tone = action.tone,
+            .enabled = action.enabled });
+    };
+    add(decrease, 0, buttonWidth);
+    add(editValue, inset, std::max(0.0f, width - 2 * inset));
+    add(increase, width - buttonWidth, buttonWidth);
+    height_ += actionHeight + rowGap;
+}
+
 void UiPropertyInspector::sliderRow(Action decrease, std::string_view dragKey,
     float& value, float minimum, float maximum, Action increase)
 {

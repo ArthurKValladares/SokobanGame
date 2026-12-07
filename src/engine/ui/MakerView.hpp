@@ -1,11 +1,13 @@
 #pragma once
 
 #include "engine/CameraAngles.hpp"
+#include "engine/DecorationGizmo.hpp"
 #include "engine/MakerSession.hpp"
 #include "engine/OverworldMap.hpp"
 #include "engine/ScreenLighting.hpp"
 #include "engine/SplatCanvas.hpp"
 #include "engine/TileTypes.hpp"
+#include "engine/ui/MakerMeshFields.hpp"
 #include "engine/ui/Ui.hpp"
 #include "engine/ui/UiScroll.hpp"
 #include "engine/ui/UiSearchPicker.hpp"
@@ -80,7 +82,28 @@ struct MakerAreaViewState {
     std::optional<Outline> outline;
 };
 
-enum class MakerPanel : uint8_t { Palette, Layers, Properties, Problems, GroundPaint };
+enum class MakerPanel : uint8_t { Palette, Layers, Properties, Problems, GroundPaint, MeshDecorations };
+
+struct MakerMeshDecorationPanel {
+    std::span<const Level::Decoration> decorations;
+    std::optional<std::size_t> selected;
+    std::string_view model;
+    bool placing = false;
+    bool lockScale = false;
+    DecorationGizmo::Mode gizmo = DecorationGizmo::Mode::Translate;
+};
+
+struct MakerMeshDecorationAction {
+    enum class Command : uint8_t {
+        BrowseModels, TogglePlacement, Select, SetGizmo, ToggleScaleLock, EditValue, SetValue,
+        ToggleLight, EditLightColor, ToggleShadows, ResetTransform, Duplicate, Delete
+    };
+    Command command = Command::BrowseModels;
+    std::size_t index = 0;
+    MakerMeshField field = MakerMeshField::PositionX;
+    DecorationGizmo::Mode gizmo = DecorationGizmo::Mode::Translate;
+    float value = 0;
+};
 
 struct MakerGroundPaintPanel {
     std::span<const Level::GroundSplat> maps;
@@ -171,6 +194,7 @@ struct MakerViewState { // NOLINT(clang-analyzer-optin.performance.Padding)
     std::optional<TileDecorations::Brush> tileDecoration;
     bool randomTileVariation = false;
     MakerGroundPaintPanel groundPaint;
+    MakerMeshDecorationPanel meshDecorations;
 };
 
 struct MakerViewInput {
@@ -251,6 +275,8 @@ enum class MakerCommand : uint8_t {
     Campaigns,
     ShowGroundPaint,
     GroundPaint,
+    ShowMeshDecorations,
+    MeshDecoration,
 };
 
 struct MakerViewAction {
@@ -264,6 +290,7 @@ struct MakerViewAction {
     std::optional<bool> randomTileVariation;
     std::optional<ScreenLighting> lighting;
     MakerGroundPaintAction ground;
+    MakerMeshDecorationAction mesh;
 };
 
 enum class MakerDraftDialogMode : uint8_t {
@@ -293,6 +320,8 @@ enum class MakerDraftDialogMode : uint8_t {
     RenameGroundMap,
     GroundTexture,
     GroundBrushValue,
+    MeshModel,
+    MeshValue,
 };
 
 struct MakerPuzzleRow {
@@ -324,6 +353,7 @@ struct MakerDraftDialogState {
     bool bundledCampaign = false;
     std::span<const MakerPuzzleRow> puzzles;
     std::size_t groundField = 0;
+    MakerMeshField meshField = MakerMeshField::PositionX;
 };
 
 struct MakerDraftDialogAction {
@@ -532,6 +562,7 @@ private:
     UiScroll layerScroll_;
     UiScroll propertyScroll_;
     UiScroll groundPaintScroll_;
+    UiScroll meshDecorationScroll_;
     UiScroll problemsScroll_;
     UiScroll toolbarOverflowScroll_;
     UiControlId toolbarOverflowFocus_ = 0;

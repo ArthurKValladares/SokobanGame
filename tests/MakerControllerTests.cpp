@@ -63,6 +63,7 @@ struct FakeHost final : MakerHost {
     std::function<void(std::string_view)> removeFromLibrary;
     std::function<CampaignInfo(std::string_view, std::string_view)> renameInLibrary;
     bool sceneReady = true;
+    std::optional<std::size_t> pickedDecoration;
     bool options = false;
     int backRequests = 0;
     int textBlurs = 0;
@@ -114,6 +115,10 @@ struct FakeHost final : MakerHost {
     std::optional<GridPosition3> pickPortalCell(Vec2, UiRect) override
     {
         return std::nullopt;
+    }
+    std::optional<std::size_t> pickMeshDecoration(Vec2, UiRect) override
+    {
+        return pickedDecoration;
     }
     std::optional<GridPosition3> pickCellOnPlane(
         Vec2 position,
@@ -382,6 +387,96 @@ void testGroundPaintThroughMaker(const FontAtlas& font)
     CHECK(maker.handleTextResult(submit, SdlTextInputResult::Submit).value_or(false));
     fixture.frame({});
     CHECK(MakerDraftStore(fixture.directory.root / "maker-drafts").load("Painted clearing") == painted);
+}
+
+void testMeshAndLightThroughMaker(const FontAtlas& font)
+{
+    TEST("meshAndLightThroughMaker");
+    Fixture fixture(font);
+    fixture.manifest = AssetManifest::loadFromFile(fs::path(SOKOBAN_TEST_ASSET_DIR) / "manifest.json");
+    auto& maker = fixture.maker;
+    auto& session = maker.session();
+    const auto& editor = session.editor();
+    const auto originalTiles = editor.documentLayers();
+    const auto panel = MakerView::layout(viewportSize).palette;
+    const auto control = [&](float y) { fixture.clickUi(panel.position + Vec2 {100, y}); };
+    const auto submit = [&] {
+        SDL_Event enter {};
+        enter.type = SDL_EVENT_KEY_DOWN;
+        enter.key.key = SDLK_RETURN;
+        CHECK(maker.handleTextResult(enter, SdlTextInputResult::Submit).value_or(false));
+        fixture.frame({});
+    };
+    CHECK(maker.focusSearch());
+    maker.activeTextEdit()->setText("mesh gizmo");
+    fixture.frame({});
+    control(132); // Mesh Decorations in search results
+    control(54);  // Browse Meshes
+    CHECK(maker.dialogOpen() && maker.focusSearch());
+    if (!maker.activeTextEdit()) return;
+    const std::string model = "Decoration_cactus_small_A";
+    maker.activeTextEdit()->setText(model);
+    fixture.frame({});
+    submit();
+    CHECK(!maker.dialogOpen() && session.placingMeshDecoration());
+    if (!session.placingMeshDecoration()) return;
+    const auto center = FakeHost::cellCenter(fixture.scene(), {4, 4});
+    fixture.frame({}, { .position = center });
+    FrameArena arena("Maker mesh light frame", 32U * 1024U * 1024U);
+    const auto modelId = fixture.manifest.findModelIdByName(model);
+    {
+        const auto preview = maker.buildEditFrame({}, arena, {});
+        CHECK(std::ranges::any_of(preview.tiles, [&](const auto& tile) {
+            return tile.isEditorPreview && tile.model == modelId;
+        }));
+    }
+    fixture.click({4, 4});
+    CHECK(editor.decorations().size() == 1 && editor.decorations().front().model == model);
+    if (editor.decorations().size() != 1) return;
+    InputRouter::Frame moveMesh;
+    moveMesh.makerEditor.translateGizmoPressed = true;
+    fixture.frame(moveMesh);
+    CHECK(!session.placingMeshDecoration());
+    // Pick the mesh away from the gizmo, then drag its projected X handle one tile.
+    session.clearDecorationSelection();
+    fixture.host.pickedDecoration = 0;
+    fixture.click({4, 4});
+    fixture.host.pickedDecoration.reset();
+    CHECK(editor.selectedDecorationIndex() == 0);
+    const auto initial = editor.decorations().front().position;
+    const auto start = center + Vec2 {45, 0};
+    const auto end = start + Vec2 {FakeHost::cellSize, 0};
+    InputRouter::Frame down;
+    down.makerEditor.primaryPressed = true;
+    down.makerEditor.primaryDown = true;
+    fixture.frame(down, { .position = start, .down = true, .pressedAt = start });
+    down.makerEditor.primaryPressed = false;
+    fixture.frame(down, { .position = end, .down = true });
+    fixture.frame({}, { .position = end, .releasedAt = end });
+    CHECK(std::abs(editor.decorations().front().position.x - initial.x - 1.0f) < 0.001f);
+    CHECK(session.undo() && editor.decorations().front().position == initial);
+    CHECK(session.redo());
+    CHECK(session.selectDecoration(0));
+    fixture.frame({});
+
+    // At this width the three gizmo mode buttons wrap to two rows.
+    control(416); // Attach Point Light
+    CHECK(editor.decorations().front().pointLight.has_value());
+    if (!editor.decorations().front().pointLight) return;
+    control(486); // Intensity
+    CHECK(maker.dialogOpen() && maker.activeTextEdit());
+    if (!maker.activeTextEdit()) return;
+    maker.activeTextEdit()->setText("150");
+    submit();
+    CHECK(maker.dialogOpen() && editor.decorations().front().pointLight->intensity == 2);
+    maker.activeTextEdit()->setText("6.25");
+    submit();
+    CHECK(!maker.dialogOpen() && editor.decorations().front().pointLight->intensity == 6.25f);
+    const auto lit = maker.buildEditFrame({}, arena, {});
+    CHECK(lit.lighting.pointLightCount >= 1 && lit.lighting.pointLights[0].intensity == 6.25f);
+    CHECK(editor.documentLayers() == originalTiles);
+    CHECK(maker.handleBack());
+    CHECK(editor.tool() == LevelEditor::Tool::Tiles);
 }
 
 void testScreenLightingFromProperties(const FontAtlas& font)
@@ -1474,6 +1569,7 @@ int main()
     testScreenBoundariesAreAnOverworldViewSetting(font);
     testPointerPaintsThePickedCell(font);
     testGroundPaintThroughMaker(font);
+    testMeshAndLightThroughMaker(font);
     testScreenLightingFromProperties(font);
     testNamedMoodEditor(font);
     testLinkedMoodTracksLibrary(font);

@@ -114,7 +114,8 @@ public:
     }
     [[nodiscard]] bool hasUnsavedChanges() const
     {
-        return unsavedChanges_ || needsSave_ || strokeChanged_;
+        return unsavedChanges_ || needsSave_ || strokeChanged_ ||
+            editor_.selectedDecorationTransformChanged();
     }
     [[nodiscard]] uint64_t editRevision() const { return editRevision_; }
     [[nodiscard]] bool newDraft(uint32_t width, uint32_t height);
@@ -209,6 +210,20 @@ public:
     // Uses the selected art mesh as the next stable placement preview.
     void setRandomTileVariation(bool enabled);
     void selectTileDecoration(TileDecorations::Brush brush);
+    void enterMeshDecorationTool();
+    void selectMeshDecoration(std::string model);
+    [[nodiscard]] bool placingMeshDecoration() const;
+    void cancelMeshPlacement();
+    // Surface coordinates come from previewCell and may refer to an adjacent screen.
+    bool placeMeshDecoration(GridPosition3 surfaceCell);
+    bool selectDecoration(std::size_t index);
+    void clearDecorationSelection();
+    bool updateSelectedDecoration(const Level::Decoration& decoration);
+    bool duplicateSelectedDecoration();
+    bool deleteSelectedDecoration();
+    bool beginSelectedDecorationTransform();
+    bool previewSelectedDecorationTransform(const Level::Decoration& decoration);
+    bool endSelectedDecorationTransform(bool commit = true);
     [[nodiscard]] bool placingTileDecoration() const
     {
         return placingTileDecoration_;
@@ -300,7 +315,8 @@ public:
         StrokeMode mode) const;
     [[nodiscard]] bool strokeActive() const
     {
-        return groundMaskStrokeActive() || (overworld_ ? overworldBeforeStroke_.has_value()
+        return editor_.transformingSelectedDecoration() || groundMaskStrokeActive() ||
+            (overworld_ ? overworldBeforeStroke_.has_value()
                           : editor_.strokeActive());
     }
     [[nodiscard]] StrokeMode strokeMode() const { return strokeMode_; }
@@ -387,6 +403,7 @@ private:
         Level::Definition definition);
     void recordOverworldChange(OverworldState before);
     void restoreCurrentOverworldScreen();
+    LevelEditor& neighborPreviewEditor(OverworldScreenId screen) const;
     void replaceDraft(Level::Definition definition, std::string name);
     bool visitCell(GridPosition3 cell);
     bool editTileDecorations(
@@ -412,7 +429,7 @@ private:
         std::vector<GroundMaskTarget> previews;
     };
     bool finishGroundMaskStroke();
-    bool finishGroundSplatEdit(bool changed);
+    bool finishEditorEdit(bool changed);
     static std::size_t changedMaskBytes(const OverworldState& before, const OverworldState& after);
     std::optional<GroundMaskStroke> maskStroke_;
 

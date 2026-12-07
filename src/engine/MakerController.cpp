@@ -64,6 +64,7 @@ bool isMakerDraftPicker(MakerDraftDialogMode mode)
     return mode == MakerDraftDialogMode::Load ||
         mode == MakerDraftDialogMode::OpenCampaign ||
         mode == MakerDraftDialogMode::GroundTexture ||
+        mode == MakerDraftDialogMode::MeshModel ||
         mode == MakerDraftDialogMode::SelectorTarget;
 }
 
@@ -653,7 +654,8 @@ void MakerController::close()
     host_.blurTextInput();
     moodDialog_.reset();
     session_->endStroke();
-    if (panel_ == MakerPanel::GroundPaint) setPanel(MakerPanel::Palette, false);
+    if (panel_ == MakerPanel::GroundPaint || panel_ == MakerPanel::MeshDecorations)
+        setPanel(MakerPanel::Palette, false);
     updateAutosave(*session_, true);
     session_->cancelMove();
     session_->clearTileInspection();
@@ -731,6 +733,9 @@ bool MakerController::handleBack()
         host_.blurTextInput();
     } else if (playtest_ && own) {
         exitPlaytestBoard();
+    } else if (open_ && own && meshGizmo_.dragging()) {
+        finishMeshDrag(false);
+        ui_.cancelPointerInteraction();
     } else if (open_ && own && view_.closeToolbarOverflow()) {
         ui_.cancelPointerInteraction();
     } else if (open_ && own && boardCursor_) {
@@ -767,6 +772,7 @@ void MakerController::releaseCameraMouse()
 
 void MakerController::prepareForQuitConfirmation()
 {
+    finishMeshDrag();
     detachedCamera_.releaseMouse(host_.window());
     (void)view_.closeVariationMenu();
     if (draftDialog_) draftDialog_->inputAction = {};
@@ -836,6 +842,8 @@ UiTextEdit* MakerController::searchTextEdit()
 bool MakerController::focusSearch()
 {
     if (view_.closeVariationMenu()) ui_.cancelPointerInteraction();
+    if (!draftDialog_ && panel_ == MakerPanel::MeshDecorations)
+        openDraftDialog(MakerDraftDialogMode::MeshModel, session_->editor().selectedDecorationModel());
     const bool draftPicker =
         draftDialog_ && isMakerDraftPicker(draftDialog_->mode);
     return draftPicker ? view_.focusDraftSearch() : view_.focusTileSearch();
@@ -979,6 +987,8 @@ void MakerController::drawEditingWorkspace(
     resolvePlacementHint(frame);
     buildPropertyPanel(frame);
     resolveFrameRegion(frame);
+    if (panel_ == MakerPanel::MeshDecorations)
+        drawMeshGizmo(frame.scene, frame.canPick);
     if (frame.groundPoint) {
         const Vec3 center = *frame.groundPoint;
         const auto drawRing = [&](float radius, Vec4 color) {
@@ -1033,9 +1043,10 @@ RenderFrameData MakerController::buildEditFrame(
     const auto mode =
         maker.strokeActive() ? maker.strokeMode() : makerStrokeMode(keys);
     const bool inspecting = panel_ == MakerPanel::Properties;
-    const bool moving = !inspecting && keys.moving && !keys.pickModifier;
+    const bool meshEditing = panel_ == MakerPanel::MeshDecorations;
+    const bool moving = !inspecting && !meshEditing && keys.moving && !keys.pickModifier;
     const bool selectingMoveSource = moving && !editor.pendingMove();
-    const bool erasing = !inspecting &&
+    const bool erasing = !inspecting && !meshEditing &&
         (selectingMoveSource || (!moving && makerStrokeErases(maker, mode)));
     const bool connecting = maker.tool() == MakerSession::Tool::Connect &&
         !moving && mode == MakerSession::StrokeMode::Brush;
@@ -1047,8 +1058,10 @@ RenderFrameData MakerController::buildEditFrame(
             (!moving && makerAreaMode(maker.tool()))
         ? std::nullopt
         : hover_;
+    if (meshEditing && (!maker.placingMeshDecoration() || meshGizmo_.dragging()))
+        hoverCell.reset();
     if (hoverCell && !erasing && !moving && !maker.placingSelector() &&
-        !maker.placingTileDecoration() &&
+        !maker.placingTileDecoration() && !meshEditing &&
         makerScreenContains(editor, *hoverCell) &&
         !editor.tilePlacementError(*hoverCell, editor.selectedTile()).empty()) {
         hoverCell.reset();
@@ -1101,7 +1114,7 @@ RenderFrameData MakerController::buildEditFrame(
     std::optional<LinkColorPreview> linkColorPreview;
     // UI input is processed before this frame is built, so a drag or
     // valid text edit reaches the scene on the same frame as the picker.
-    if (const auto& dialog = colorDialog_; dialog && !dialog->groundMap &&
+    if (const auto& dialog = colorDialog_; dialog && !dialog->groundMap && !dialog->meshLight &&
         !LevelEditor::sameLinkColor(dialog->initial, colorPicker_.color())) {
         const auto endpoint = dialog->endpoint;
         const auto color = colorPicker_.color();
@@ -1137,7 +1150,7 @@ RenderFrameData MakerController::buildEditFrame(
         }
     }
     const auto decorationPreviews =
-        hoverCell && maker.placingTileDecoration() && !erasing && !moving
+        hoverCell && (maker.placingTileDecoration() || maker.placingMeshDecoration()) && !erasing && !moving
         ? maker.decorationPlacementPreviews(*hoverCell)
         : std::vector<Level::Decoration> {};
     RenderFrameData frame = RenderFrameBuilder::buildEditor(
@@ -1148,6 +1161,7 @@ RenderFrameData MakerController::buildEditFrame(
             .ambientLife = true,
             .animations = environment.animations,
             .hoverCell = hoverCell,
+            .hoverDecoration = meshEditing ? hoveredMesh_ : std::nullopt,
             .deleting = erasing &&
                 (!maker.placingTileDecoration() || selectingMoveSource),
             .selectingMoveSource = selectingMoveSource,
@@ -1168,7 +1182,7 @@ RenderFrameData MakerController::buildEditFrame(
                 maker.linkLayerIsolated(),
             .linkColorPreview = linkColorPreview,
             .allowOverworldScreenExpansion = maker.overworld() &&
-                maker.showNeighbors() && !maker.placingTileDecoration(),
+                maker.showNeighbors() && !maker.placingTileDecoration() && !meshEditing,
             .previewOverworldSelector =
                 !inspecting && maker.placingSelector() && !moving && !erasing,
             .pickOverworldPortals = maker.overworld(),
@@ -1179,8 +1193,17 @@ RenderFrameData MakerController::buildEditFrame(
                 : std::nullopt,
             .moodLibrary = &moodLibrary_,
             .groundMaskPreviews = maker.groundMaskTargets(),
+            .pickMeshDecorationsOnly = meshEditing && !resizePreviewSize,
         },
         arena);
+    if (colorDialog_ && colorDialog_->meshLight) {
+        for (std::size_t i = 0; i < frame.lighting.pointLightCount; ++i) {
+            auto& light = frame.lighting.pointLights[i];
+            if (light.emitterTileIndex && frame.tiles[*light.emitterTileIndex].editorDecorationIndex ==
+                    *colorDialog_->meshLight)
+                light.color = colorPicker_.color();
+        }
+    }
     if (cameraDialog_) {
         const CameraAngles preview =
             cameraDialog_->angles.value_or(CameraAngles {});
@@ -1273,6 +1296,10 @@ void MakerController::drawColorDialog(
         closeColorDialog();
         queueSound(UiSound::Back);
     } else if (action.command == Command::Apply) {
+        if (colorDialog_->meshLight) {
+            applyMeshLightColor(action.color);
+            return;
+        }
         if (colorDialog_->groundMap) {
             const auto index = *colorDialog_->groundMap;
             const auto& maps = session_->editor().groundSplats();
@@ -1422,7 +1449,10 @@ void MakerController::openDraftDialog(
     std::string_view name)
 {
     DraftDialog dialog { .mode = mode, .pendingName = std::string(name) };
-    if (mode == MakerDraftDialogMode::GroundTexture) {
+    if (panel_ == MakerPanel::MeshDecorations) finishMeshDrag();
+    if (mode == MakerDraftDialogMode::MeshModel) {
+        populateMeshModels(dialog);
+    } else if (mode == MakerDraftDialogMode::GroundTexture) {
         for (const auto& texture : assetManifest_.textures())
             dialog.names.push_back(texture.name);
         std::ranges::sort(dialog.names);
@@ -2084,6 +2114,10 @@ void MakerController::applyDraftDialogAction(
         return;
     }
 
+    if (dialog.mode == MakerDraftDialogMode::MeshModel || dialog.mode == MakerDraftDialogMode::MeshValue) {
+        submitMeshDialog(action.name);
+        return;
+    }
     if (dialog.mode == MakerDraftDialogMode::GroundTexture ||
         dialog.mode == MakerDraftDialogMode::GroundBrushValue ||
         dialog.mode == MakerDraftDialogMode::RenameGroundMap) {
@@ -2284,6 +2318,7 @@ void MakerController::applyDraftDialogAction(
 
 void MakerController::startPlaytest()
 {
+    finishMeshDrag();
     session_->cancelMove();
     updateAutosave(*session_, true);
     std::optional<OverworldMap> world;
@@ -2496,7 +2531,8 @@ void MakerController::drawPlaytestSelectorPrompt(UiRect scene, Vec2 viewport)
 void MakerController::toggleOverworld()
 {
     session_->endStroke();
-    if (panel_ == MakerPanel::GroundPaint) setPanel(MakerPanel::Palette, false);
+    if (panel_ == MakerPanel::GroundPaint || panel_ == MakerPanel::MeshDecorations)
+        setPanel(MakerPanel::Palette, false);
     updateAutosave(*session_, true);
     session_->cancelMove();
     session_->clearTileInspection();
@@ -2552,8 +2588,8 @@ bool MakerController::updateViewportNavigation(
         return scaleUiPosition(
             point, host_.windowSize(), host_.windowPixelSize());
     };
-    const bool editing =
-        pointer.primaryDown || session_->strokeActive() || areaDragAnchor_;
+    const bool editing = pointer.primaryDown || session_->strokeActive() ||
+        meshGizmo_.dragging() || areaDragAnchor_;
     if (!panPosition_ && !editing && pointer.middlePressedAt) {
         const Vec2 press = toPixels(*pointer.middlePressedAt);
         if (ui_.contains(scene, press)) {
@@ -2882,6 +2918,10 @@ void MakerController::setPanel(MakerPanel panel, bool feedback)
     session_->endStroke();
     session_->cancelMove();
     if (panel_ == MakerPanel::Properties) session_->clearTileInspection();
+    if (panel_ == MakerPanel::MeshDecorations) {
+        finishMeshDrag();
+        session_->setTool(session_->tool());
+    }
     if (panel_ == MakerPanel::GroundPaint) {
         session_->setGroundAssignmentPainting(false);
         session_->setShowGroundAssignmentColors(false);
@@ -3044,6 +3084,7 @@ bool MakerController::beginWorkspaceFrame(WorkspaceFrame& frame)
     viewport_ = frame.scene;
 
     if (host_.optionsOpen()) {
+        finishMeshDrag();
         maker.endStroke();
         maker.cancelMove();
         detachedCamera_.releaseMouse(host_.window());
@@ -3067,6 +3108,7 @@ bool MakerController::beginWorkspaceFrame(WorkspaceFrame& frame)
         frame.boardAvailable);
     frame.canPick =
         frame.projectionReady && !frame.navigating && frame.boardAvailable;
+    if (!frame.canPick) finishMeshDrag();
     if (frame.navigating) hover_.reset();
     frame.inspecting = panel_ == MakerPanel::Properties;
     return true;
@@ -3116,6 +3158,9 @@ void MakerController::resolveBoardCells(WorkspaceFrame& frame)
         frame.cursorCell && !keys.primaryPressed && !keys.secondaryPressed
         ? frame.cursorCell
         : frame.pointerCell;
+    hoveredMesh_ = panel_ == MakerPanel::MeshDecorations && frame.canPick &&
+            (!frame.cursorCell || keys.primaryPressed) && ui_.hovered(frame.scene)
+        ? pickEditableMesh(ui_.mousePosition(), frame.scene) : std::nullopt;
     if (panel_ == MakerPanel::GroundPaint && paintingGroundMask_ && frame.canPick) {
         if (frame.cursorCell && !keys.primaryPressed) {
             if (auto cell = maker.groundPaintCell(*frame.cursorCell))
@@ -3263,6 +3308,11 @@ std::optional<GridPosition3> MakerController::resolveHover(
 {
     MakerSession& maker = *session_;
     const auto& keys = frame.input.makerEditor;
+    if (panel_ == MakerPanel::MeshDecorations) {
+        if (frame.hovered && maker.placingMeshDecoration())
+            return maker.previewCell(*frame.hovered, MakerSession::StrokeMode::Brush);
+        return std::nullopt;
+    }
     if (!frame.hovered || keys.pickModifier || frame.inspecting)
         return std::nullopt;
     if (frame.moving) return maker.moveTarget(*frame.hovered);
@@ -3526,7 +3576,7 @@ void MakerController::resolvePlacementHint(WorkspaceFrame& frame)
     const LevelEditor& editor = maker.editor();
     const auto& keys = frame.input.makerEditor;
     frame.brush = editor.selectedTile();
-    if (panel_ == MakerPanel::GroundPaint) return;
+    if (panel_ == MakerPanel::GroundPaint || panel_ == MakerPanel::MeshDecorations) return;
     const auto hoverStrokeMode =
         maker.strokeActive() ? maker.strokeMode() : frame.strokeMode;
     frame.showPlacementHint =
@@ -3744,6 +3794,14 @@ void MakerController::drawWorkspaceView(WorkspaceFrame& frame)
             .paintingMask = paintingGroundMask_,
             .brush = groundBrush_,
         },
+        .meshDecorations = {
+            .decorations = editor.decorations(),
+            .selected = editor.selectedDecorationIndex(),
+            .model = editor.selectedDecorationModel(),
+            .placing = maker.placingMeshDecoration(),
+            .lockScale = meshScaleLocked_,
+            .gizmo = meshGizmo_.mode(),
+        },
     }, frame.viewInput);
 }
 
@@ -3926,6 +3984,7 @@ bool MakerController::drawModal(WorkspaceFrame& frame)
                     : campaign_ && campaign_->bundled,
                 .puzzles = dialog->puzzles,
                 .groundField = dialog->groundField,
+                .meshField = dialog->meshField,
             },
             dialogInput);
         // Dismiss after drawing the modal so the frame's pointer edges never
@@ -4001,16 +4060,27 @@ bool MakerController::applyCommand(WorkspaceFrame& frame)
     const MakerCommand command = frame.action.command == MakerCommand::None
         ? makerShortcutCommand(frame.input, maker)
         : frame.action.command;
+    if (panel_ == MakerPanel::MeshDecorations && frame.action.command == MakerCommand::None &&
+        (command == MakerCommand::None || command == MakerCommand::Rotate) &&
+        (keys.translateGizmoPressed || keys.rotateGizmoPressed || keys.scaleGizmoPressed)) {
+        handleMeshDecorationAction({
+            .command = MakerMeshDecorationAction::Command::SetGizmo,
+            .gizmo = keys.translateGizmoPressed ? DecorationGizmo::Mode::Translate :
+                keys.rotateGizmoPressed ? DecorationGizmo::Mode::Rotate : DecorationGizmo::Mode::Scale,
+        });
+        return true;
+    }
+    if (command != MakerCommand::None) finishMeshDrag();
     if (command == MakerCommand::None && !frame.action.tile &&
         !frame.action.tileDecoration && !frame.action.randomTileVariation) {
         if (keys.toggleLayerLockPressed) {
+            finishMeshDrag();
             maker.toggleLayerLock();
             viewport_.reset();
-        } else if (!frame.inspecting && keys.recentTileSlot) {
-            if (maker.selectRecentTile(*keys.recentTileSlot) &&
-                frame.connecting && maker.linkLayerIsolated()) {
-                viewport_.reset();
-            }
+        } else if (!frame.inspecting && keys.recentTileSlot &&
+            maker.selectRecentTile(*keys.recentTileSlot)) {
+            if (panel_ == MakerPanel::MeshDecorations) setPanel(MakerPanel::Palette);
+            if (frame.connecting && maker.linkLayerIsolated()) viewport_.reset();
         }
     }
     switch (command) {
@@ -4049,6 +4119,13 @@ bool MakerController::applyCommand(WorkspaceFrame& frame)
         return true;
     case MakerCommand::GroundPaint:
         handleGroundPaintAction(frame.action.ground);
+        return true;
+    case MakerCommand::ShowMeshDecorations:
+        maker.enterMeshDecorationTool();
+        setPanel(MakerPanel::MeshDecorations);
+        return true;
+    case MakerCommand::MeshDecoration:
+        handleMeshDecorationAction(frame.action.mesh);
         return true;
     case MakerCommand::ShowProblems:
         setPanel(MakerPanel::Problems);
@@ -4162,7 +4239,7 @@ bool MakerController::applyCommand(WorkspaceFrame& frame)
             : MakerSession::Tool::PasteArea;
         if (tool == MakerSession::Tool::PasteArea && !maker.hasClipboard())
             break;
-        if (frame.inspecting || panel_ == MakerPanel::GroundPaint ||
+        if (frame.inspecting || panel_ == MakerPanel::GroundPaint || panel_ == MakerPanel::MeshDecorations ||
             (!frame.showingProblems && tool != MakerSession::Tool::Paint &&
              tool != MakerSession::Tool::Erase)) {
             setPanel(MakerPanel::Palette);
@@ -4451,6 +4528,10 @@ void MakerController::handleBoardPointer(WorkspaceFrame& frame)
 {
     MakerSession& maker = *session_;
     const auto& keys = frame.input.makerEditor;
+    if (panel_ == MakerPanel::MeshDecorations) {
+        handleMeshPointer(frame.scene, frame.input, frame.cursorCell, frame.canPick);
+        return;
+    }
     if (panel_ == MakerPanel::GroundPaint) {
         handleGroundPaintPointer(frame);
         return;

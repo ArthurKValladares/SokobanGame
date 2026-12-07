@@ -397,6 +397,11 @@ void checkSharedSelectorLinks()
     CHECK(loadPuzzleCatalog(publishedA.levelsRoot).screenCounts() == (std::vector<int>{1, 1}));
     auto edited = original;
     edited.cameraAngles = CameraAngles { .pitchDegrees = 42.0f, .yawDegrees = 63.0f };
+    edited.decorations.push_back({
+        .model = "Decoration_cactus_small_A", .position = {1.5f, 2.5f, 1},
+        .rotationDegrees = {0, 0, 90}, .scale = {1, 2, 1},
+        .pointLight = Level::Decoration::PointLight { .offset = {0.5f, 0, 1}, .intensity = 3.5f },
+    });
     const auto weights = GroundBlendMask::fromImage({
         .width = 1, .height = 1, .rgba = {std::byte{64}, std::byte{32}, std::byte{7}, std::byte{152}},
     });

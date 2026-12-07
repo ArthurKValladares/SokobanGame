@@ -176,6 +176,7 @@ public:
         std::optional<ScreenLighting> lightingPreview;
         const MoodLibrary* moodLibrary = nullptr;
         std::span<const GroundMaskPreview> groundMaskPreviews {};
+        bool pickMeshDecorationsOnly = false;
     };
 
     [[nodiscard]] static RenderFrameData buildGameplay(const GameplayInput& input);

@@ -1,4 +1,5 @@
 #include "engine/RenderFrameParts.hpp"
+#include "engine/TileDecorations.hpp"
 
 #include "engine/Rules.hpp"
 #include "engine/RobotVisuals.hpp"
@@ -597,7 +598,8 @@ void appendDecorations(
     std::optional<std::size_t> hovered,
     bool editorDecorations,
     const std::function<bool(GridPosition3)>& visibleCell,
-    GridPosition origin)
+    GridPosition origin,
+    bool pickMeshDecorationsOnly)
 {
     for (std::size_t index = 0; index < decorations.size(); ++index) {
         const Level::Decoration& decoration = decorations[index];
@@ -629,17 +631,19 @@ void appendDecorations(
                 .emitterTileIndex = decorationTileIndex,
             };
         }
+        const bool selectable = editorDecorations &&
+            (!pickMeshDecorationsOnly || !TileDecorations::isTileDecoration(decoration.model));
         const RenderFrameData::EditorDecorationHighlight highlight =
-            selected == index
+            selectable && selected == index
             ? RenderFrameData::EditorDecorationHighlight::Selected
-            : (hovered == index
+            : (selectable && hovered == index
                 ? RenderFrameData::EditorDecorationHighlight::Hovered
                 : RenderFrameData::EditorDecorationHighlight::None);
         auto tile = decorationVisual(
             decorations[index],
             manifest,
             false,
-            editorDecorations ? std::optional<std::size_t>(index) : std::nullopt,
+            selectable ? std::optional<std::size_t>(index) : std::nullopt,
             highlight);
         tile.cell.x += origin.x;
         tile.cell.y += origin.y;

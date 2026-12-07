@@ -762,6 +762,8 @@ add_library(sokoban_ui STATIC
     src/engine/InputRouter.cpp
     src/engine/MakerController.cpp
     src/engine/MakerControllerGroundPaint.cpp
+    src/engine/MakerControllerMeshDecorations.cpp
+    src/engine/MakerControllerMeshViewport.cpp
     src/engine/ui/MakerMoodDialog.cpp
     src/engine/ShellFlow.cpp
     src/engine/ui/FontAtlas.cpp

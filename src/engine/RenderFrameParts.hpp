@@ -566,7 +566,8 @@ void appendDecorations(
     std::optional<std::size_t> hovered = std::nullopt,
     bool editorDecorations = false,
     const std::function<bool(GridPosition3)>& visibleCell = {},
-    GridPosition origin = {});
+    GridPosition origin = {},
+    bool pickMeshDecorationsOnly = false);
 
 // ----------------------------------------------------------- Screen selector
 

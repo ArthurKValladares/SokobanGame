@@ -1101,6 +1101,7 @@ std::optional<TileType> LevelEditor::pickTile(GridPosition3 pickedCell)
 void LevelEditor::setSelectedDecorationModel(std::string modelName)
 {
     document_.selectedDecorationModel = std::move(modelName);
+    document_.meshDecorationPlacementEnabled = true;
     document_.tool = Tool::Decorations;
 }
 
@@ -1152,7 +1153,7 @@ bool LevelEditor::placingDecoration() const
 {
     return document_.tool == Tool::TileDecorations
         ? document_.tileDecorationPlacementEnabled
-        : document_.tool == Tool::Decorations &&
+        : document_.tool == Tool::Decorations && document_.meshDecorationPlacementEnabled &&
             !document_.selectedDecorationModel.empty();
 }
 
@@ -3107,12 +3108,13 @@ bool LevelEditor::placeDecoration(GridPosition3 surfaceCell)
     return true;
 }
 
-void LevelEditor::cancelDecorationPlacement()
+void LevelEditor::cancelDecorationPlacement(bool keepMeshChoice)
 {
     if (document_.tool == Tool::TileDecorations) {
         document_.tileDecorationPlacementEnabled = false;
     } else {
-        document_.selectedDecorationModel.clear();
+        document_.meshDecorationPlacementEnabled = false;
+        if (!keepMeshChoice) document_.selectedDecorationModel.clear();
     }
     document_.status = "Cancelled decoration placement.";
 }
@@ -3230,6 +3232,14 @@ bool LevelEditor::endSelectedDecorationTransform(bool commit)
 bool LevelEditor::transformingSelectedDecoration() const
 {
     return decorationTransformBefore_.has_value();
+}
+
+bool LevelEditor::selectedDecorationTransformChanged() const
+{
+    if (!decorationTransformBefore_) return false;
+    const auto index = decorationTransformBefore_->selectedDecoration;
+    return index && *index < document_.decorations.size() &&
+        document_.decorations[*index] != decorationTransformBefore_->decorations[*index];
 }
 
 bool LevelEditor::validDecorationTransform(
