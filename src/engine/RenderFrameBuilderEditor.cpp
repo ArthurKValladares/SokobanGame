@@ -1061,7 +1061,7 @@ private:
                 input_.manifest,
                 std::nullopt,
                 std::nullopt,
-                false,
+                DecorationPickFilter::None,
                 [this](GridPosition3 cell) {
                     return !layerLocked_ ||
                         cell.z == static_cast<int>(activeLayer_);
@@ -1637,11 +1637,11 @@ private:
             input_.manifest,
             input_.editor.decorationToolActive() ? input_.editor.selectedDecorationIndex() : std::nullopt,
             input_.hoverDecoration,
-            true,
+            input_.decorationPickFilter,
             [this](GridPosition3 cell) {
                 return !layerLocked_ ||
                     cell.z == static_cast<int>(activeLayer_);
-            }, {}, input_.pickMeshDecorationsOnly);
+            });
         const std::optional<uint32_t> movingSelector =
             pendingSelectorMoveId();
         for (const Level::ScreenSelector& selector :

@@ -1369,6 +1369,23 @@ brush selected, use **Erase** or hold the delete
 binding while painting to remove decorations. Each drag is one undo step.
 Decorations remain in saved drafts and Test Play without changing puzzle rules.
 
+To edit an individual piece, choose **Decorations → Edit Placed Decorations**
+in the puzzle or overworld editor. Click the foliage, fence section, or post
+on the board, or select it from the list for the current screen. You can also
+right-click a piece while using a foliage or fence brush.
+
+Use **Move**, **Rotate**, or **Scale** to drag a handle or enter an exact axis
+value. **Duplicate** selects the new copy. **Attach Point Light** gives the
+selected piece its own light. Each gizmo drag is one undo step.
+
+To vary pieces already on the board, choose **Randomize Ground** or
+**Randomize Walls** in **Terrain**, or **Randomize Fences** in **Decorations**.
+Each command affects every layer of the current puzzle or overworld screen,
+even with the layer lock on. Ground and walls get new mesh and rotation choices
+while preserving paint, terrain joins, and stone or cliff wall families. Fence
+posts and slats keep their positions, rotations, scales, and attached lights.
+One **Undo** restores the previous variations.
+
 ## Level Editor
 
 Developer builds expose the headless `LevelEditor` through ImGui. The UI invokes

@@ -2006,6 +2006,40 @@ void testMakerLayersAndProperties(const FontAtlas& font)
     CHECK(direction.command == MakerCommand::SetMinecartDirection && direction.minecartDirection == 2);
 }
 
+void testBulkVariationPaletteActions(const FontAtlas& font)
+{
+    TEST("makerBulkVariationPaletteActions");
+    constexpr Vec2 viewport { 1280, 900 };
+    const auto layout = MakerView::layout(viewport);
+    const auto firstResult = layout.palette.position + Vec2 { 70, 132 } * layout.scale;
+    UiContext ui(font);
+    MakerView view;
+    MakerViewState state;
+    const auto draw = [&](UiPointerInput pointer = {}, UiNavigation navigation = {}) {
+        ui.beginFrame(viewport, pointer);
+        const auto action = view.draw(ui, layout, state, { .navigation = navigation });
+        ui.endFrame();
+        return action;
+    };
+    for (const bool overworld : { false, true }) {
+        state.overworld = overworld;
+        (void)draw();
+        for (const auto& [query, command] : std::array {
+                 std::pair { "bulk rocks", MakerCommand::RandomizeRocks },
+                 std::pair { "randomize walls", MakerCommand::RandomizeWalls },
+                 std::pair { "randomize fences", MakerCommand::RandomizeFences },
+             }) {
+            CHECK(view.focusTileSearch());
+            view.activeTextEdit()->setText(query);
+            CHECK(draw({ .position = firstResult }).command == MakerCommand::None);
+            const auto action = draw({ .position = firstResult, .pressedAt = firstResult, .releasedAt = firstResult });
+            CHECK(action.command == command && !action.tile && !action.tileDecoration);
+            view.blurTileSearch();
+            CHECK(draw({}, { .activate = true }).command == command);
+        }
+    }
+}
+
 void testMakerGroundPaint(const FontAtlas& font)
 {
     TEST("makerGroundPaint");
@@ -2174,6 +2208,70 @@ void testMakerMeshDecorations(const FontAtlas& font)
     view.beginDraftDialog(MakerDraftDialogMode::MeshValue, "1");
     view.activeDraftNameEdit()->setText("1.875");
     CHECK(view.submitDraftName().name == "1.875");
+}
+
+void testEditPlacedTileDecorations(const FontAtlas& font)
+{
+    TEST("makerEditPlacedTileDecorations");
+    using Command = MakerMeshDecorationAction::Command;
+    constexpr Vec2 viewport { 640, 480 };
+    const auto layout = MakerView::layout(viewport);
+    UiContext ui(font);
+    MakerView view;
+    MakerViewState state;
+    const auto draw = [&](UiPointerInput pointer = {}, UiNavigation navigation = {}) {
+        ui.beginFrame(viewport, pointer);
+        const auto action = view.draw(ui, layout, state, { .navigation = navigation });
+        ui.endFrame();
+        return action;
+    };
+    const auto clickRow = [&](float y) {
+        const auto at = layout.palette.position + Vec2 { 70, y } * layout.scale;
+        return draw({ .position = at, .pressedAt = at, .releasedAt = at });
+    };
+    (void)draw();
+    CHECK(view.focusTileSearch());
+    view.activeTextEdit()->setText("edit placed decorations");
+    (void)draw();
+    CHECK(clickRow(132).command == MakerCommand::EditTileDecorations);
+
+    const std::array decorations {
+        Level::Decoration { .model = "Lamp" },
+        Level::Decoration { .model = std::string(TileDecorations::modelName({ .style = TileDecorations::Style::Leaves })) },
+        Level::Decoration { .model = std::string(TileDecorations::fencePostModels[0]), .position = { 0, 0, 3 } },
+        Level::Decoration { .model = std::string(TileDecorations::fencePostModels[1]) },
+        Level::Decoration { .model = std::string(TileDecorations::modelName({ .style = TileDecorations::Style::Fence })) },
+    };
+    state.panel = MakerPanel::TileDecorations;
+    state.layerLocked = true;
+    state.meshDecorations = { .decorations = decorations, .model = "Lamp" };
+    float y = 78;
+    for (const std::size_t index : { 1U, 3U, 4U }) {
+        const auto action = clickRow(y);
+        CHECK(action.command == MakerCommand::MeshDecoration && action.mesh.command == Command::Select);
+        CHECK(action.mesh.index == index);
+        y += 35;
+    }
+
+    state.meshDecorations.selected = 3;
+    state.meshDecorations.gizmo = DecorationGizmo::Mode::Scale;
+    (void)draw();
+    const auto first = draw({}, { .activate = true });
+    CHECK(first.command == MakerCommand::MeshDecoration && first.mesh.command == Command::SetGizmo);
+    std::array<bool, static_cast<std::size_t>(Command::Delete) + 1> commands {};
+    bool sawScaleX = false;
+    for (int i = 0; i < 80; ++i) {
+        const auto action = draw({}, { .next = true, .activate = true });
+        if (action.command != MakerCommand::MeshDecoration) continue;
+        commands[static_cast<std::size_t>(action.mesh.command)] = true;
+        if (action.mesh.command == Command::EditValue && action.mesh.field == MakerMeshField::ScaleX) sawScaleX = true;
+        if (action.mesh.command == Command::Select) break;
+    }
+    CHECK(!commands[static_cast<std::size_t>(Command::BrowseModels)]);
+    CHECK(!commands[static_cast<std::size_t>(Command::TogglePlacement)]);
+    CHECK(commands[static_cast<std::size_t>(Command::ToggleScaleLock)] && sawScaleX);
+    CHECK(commands[static_cast<std::size_t>(Command::Duplicate)]);
+    CHECK(commands[static_cast<std::size_t>(Command::ToggleLight)]);
 }
 
 void testMakerProblems(const FontAtlas& font)
@@ -2452,8 +2550,10 @@ int main()
     testOverworldMakerControls(font);
     testMakerAreaToolControls(font);
     testMakerLayersAndProperties(font);
+    testBulkVariationPaletteActions(font);
     testMakerGroundPaint(font);
     testMakerMeshDecorations(font);
+    testEditPlacedTileDecorations(font);
     testMakerProblems(font);
     testMakerViewportAndOverworldMapControls(font);
     testMakerToolbarOverflow(font);

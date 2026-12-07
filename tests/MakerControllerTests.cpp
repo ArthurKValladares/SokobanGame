@@ -479,6 +479,129 @@ void testMeshAndLightThroughMaker(const FontAtlas& font)
     CHECK(editor.tool() == LevelEditor::Tool::Tiles);
 }
 
+void testEditPlacedFenceThroughMaker(const FontAtlas& font)
+{
+    TEST("editPlacedFenceThroughMaker");
+    Fixture fixture(font);
+    auto& maker = fixture.maker;
+    auto& session = maker.session();
+    const auto& editor = session.editor();
+    CHECK(session.newDraft(6, 4));
+    session.selectTile(TileType::Wall);
+    CHECK(session.beginStroke({2, 1}));
+    CHECK(session.continueStroke(GridPosition {3, 1}));
+    CHECK(session.endStroke());
+    session.selectTileDecoration({.style = TileDecorations::Style::Fence});
+    CHECK(session.beginStroke({2, 1}));
+    CHECK(session.continueStroke(GridPosition {3, 1}));
+    CHECK(session.endStroke());
+    auto expected = editor.decorations();
+    const auto slats = std::ranges::find_if(expected, [](const auto& piece) {
+        return TileDecorations::isFenceSlats(piece.model);
+    });
+    CHECK(expected.size() == 5 && slats != expected.end());
+    if (slats == expected.end()) return;
+    const auto index = static_cast<std::size_t>(slats - expected.begin());
+    const auto origin = *fixture.host.projectToScene(slats->position, fixture.scene());
+
+    fixture.frame({});
+    fixture.host.pickedDecoration = index;
+    InputRouter::Frame inspect;
+    inspect.makerEditor.secondaryPressed = true;
+    fixture.frame(inspect, {.position = origin});
+    fixture.host.pickedDecoration.reset();
+    fixture.frame({});
+    CHECK(editor.selectedDecorationIndex() == index);
+    CHECK(!session.placingTileDecoration());
+    CHECK(editor.decorations() == expected);
+
+    const auto start = origin + Vec2 {45, 0};
+    const auto end = start + Vec2 {FakeHost::cellSize, 0};
+    InputRouter::Frame down;
+    down.makerEditor.primaryPressed = true;
+    down.makerEditor.primaryDown = true;
+    fixture.frame(down, {.position = start, .down = true, .pressedAt = start});
+    down.makerEditor.primaryPressed = false;
+    fixture.frame(down, {.position = end, .down = true});
+    fixture.frame({}, {.position = end, .releasedAt = end});
+    const auto beforeMove = expected;
+    expected[index].position.x += 1.0f;
+    CHECK(editor.decorations() == expected);
+    CHECK(session.undo() && editor.decorations() == beforeMove);
+    CHECK(session.redo() && editor.decorations() == expected);
+
+    session.clearDecorationSelection();
+    fixture.host.pickedDecoration = index;
+    fixture.click({3, 1});
+    fixture.host.pickedDecoration.reset();
+    CHECK(editor.selectedDecorationIndex() == index);
+    const auto panel = MakerView::layout(viewportSize).palette;
+    fixture.clickUi(panel.position + Vec2 {60, 288}); // Duplicate
+    CHECK(editor.decorations().size() == expected.size() + 1);
+    if (editor.decorations().size() != expected.size() + 1) return;
+    CHECK(editor.selectedDecorationIndex() == expected.size());
+    fixture.clickUi(panel.position + Vec2 {100, 346}); // Attach Point Light
+    CHECK(editor.decorations().back().model == expected[index].model);
+    CHECK(editor.decorations().back().pointLight.has_value());
+
+    // Use the mode shortcuts and axis steppers on the lit copy.
+    auto copy = editor.decorations().back();
+    InputRouter::Frame rotate;
+    rotate.makerEditor.rotateGizmoPressed = true;
+    fixture.frame(rotate);
+    fixture.clickUi(panel.position + Vec2 {panel.size.x - 32, 148}); // X rotation +
+    copy.rotationDegrees.x += 5.0f;
+    CHECK(editor.decorations().back() == copy);
+    InputRouter::Frame scale;
+    scale.makerEditor.scaleGizmoPressed = true;
+    fixture.frame(scale);
+    fixture.clickUi(panel.position + Vec2 {panel.size.x - 32, 183}); // X scale +
+    copy.scale.x += 0.05f;
+    CHECK(editor.decorations().back() == copy);
+    CHECK(std::equal(expected.begin(), expected.end(), editor.decorations().begin()));
+}
+
+void testBulkVariationsThroughPalette(const FontAtlas& font)
+{
+    TEST("bulkVariationsThroughPalette");
+    Fixture fixture(font);
+    auto& maker = fixture.maker;
+    auto& session = maker.session();
+    CHECK(session.newDraft(8, 6));
+    session.selectTile(TileType::CliffWall);
+    const auto choose = [&](std::string_view name) {
+        CHECK(maker.focusSearch());
+        auto* search = maker.activeTextEdit();
+        CHECK(search);
+        if (!search) return;
+        search->setText(std::string(name));
+        fixture.frame({});
+        const auto panel = MakerView::layout(viewportSize).palette;
+        fixture.clickUi(panel.position + Vec2 {60, 132});
+    };
+
+    const auto revision = session.editRevision();
+    choose("Randomize Walls");
+    CHECK(session.status() == "No walls to randomize.");
+    choose("Randomize Fences");
+    CHECK(session.status() == "No fences to randomize.");
+    CHECK(session.editRevision() == revision && !session.canUndo());
+
+    const auto original = session.editor().documentDefinition();
+    choose("Randomize Ground");
+    const auto randomized = session.editor().documentDefinition();
+    CHECK(session.editor().selectedTile() == TileType::CliffWall);
+    CHECK(session.editor().activeLayer() == 1);
+    if (randomized == original) {
+        CHECK(session.status() == "Ground rock choices are unchanged." && !session.canUndo());
+    } else {
+        CHECK(session.status().starts_with("Randomized 48 ground rocks"));
+        CHECK(session.undo() && session.editor().documentDefinition() == original);
+        CHECK(!session.canUndo());
+        CHECK(session.redo() && session.editor().documentDefinition() == randomized);
+    }
+}
+
 void testScreenLightingFromProperties(const FontAtlas& font)
 {
     TEST("screenLightingFromProperties");
@@ -1570,6 +1693,8 @@ int main()
     testPointerPaintsThePickedCell(font);
     testGroundPaintThroughMaker(font);
     testMeshAndLightThroughMaker(font);
+    testEditPlacedFenceThroughMaker(font);
+    testBulkVariationsThroughPalette(font);
     testScreenLightingFromProperties(font);
     testNamedMoodEditor(font);
     testLinkedMoodTracksLibrary(font);

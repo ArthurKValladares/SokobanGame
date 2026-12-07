@@ -564,10 +564,9 @@ void appendDecorations(
     const AssetManifest& manifest,
     std::optional<std::size_t> selected = std::nullopt,
     std::optional<std::size_t> hovered = std::nullopt,
-    bool editorDecorations = false,
+    DecorationPickFilter pickFilter = DecorationPickFilter::None,
     const std::function<bool(GridPosition3)>& visibleCell = {},
-    GridPosition origin = {},
-    bool pickMeshDecorationsOnly = false);
+    GridPosition origin = {});
 
 // ----------------------------------------------------------- Screen selector
 

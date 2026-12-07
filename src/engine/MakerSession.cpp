@@ -241,6 +241,17 @@ void MakerSession::setRandomTileVariation(bool enabled)
         editorTilePalette::isTerrain(editor_.selectedTile());
 }
 
+bool MakerSession::randomizeVariations(VariationTarget target, std::optional<uint32_t> seed)
+{
+    endStroke();
+    switch (target) {
+    case VariationTarget::Rocks: return finishEditorEdit(editor_.randomizeRocks(seed));
+    case VariationTarget::Walls: return finishEditorEdit(editor_.randomizeWalls(seed));
+    case VariationTarget::Fences: return finishEditorEdit(editor_.randomizeFences(seed));
+    }
+    return false;
+}
+
 void MakerSession::advanceRandomTileVariation()
 {
     if (!randomTileVariation_) return;
@@ -282,7 +293,7 @@ void MakerSession::selectTileDecoration(TileDecorations::Brush brush)
     editor_.setTileDecorationBrush(brush);
 }
 
-void MakerSession::enterMeshDecorationTool()
+void MakerSession::enterDecorationTool(LevelEditor::Tool tool)
 {
     placingTileDecoration_ = false;
     randomTileVariation_ = false;
@@ -290,8 +301,18 @@ void MakerSession::enterMeshDecorationTool()
     clearSelection();
     clearTileInspection();
     cancelMove();
-    editor_.setTool(LevelEditor::Tool::Decorations);
-    cancelMeshPlacement();
+    editor_.setTool(tool);
+    if (editor_.placingDecoration()) editor_.cancelDecorationPlacement(true);
+    clearMismatchedDecorationSelection();
+}
+
+void MakerSession::clearMismatchedDecorationSelection()
+{
+    const auto* selected = editor_.selectedDecoration();
+    if (selected && editor_.decorationToolActive() &&
+        TileDecorations::isTileDecoration(selected->model) !=
+            (editor_.tool() == LevelEditor::Tool::TileDecorations))
+        editor_.clearDecorationSelection();
 }
 
 void MakerSession::selectMeshDecoration(std::string model)
@@ -346,7 +367,7 @@ bool MakerSession::selectDecoration(std::size_t index)
         status_ = editor_.status();
         return false;
     }
-    cancelMeshPlacement();
+    if (editor_.placingDecoration()) editor_.cancelDecorationPlacement(true);
     placingTileDecoration_ = false;
     placingSelector_ = false;
     randomTileVariation_ = false;
@@ -380,7 +401,9 @@ bool MakerSession::deleteSelectedDecoration()
 {
     endStroke();
     editor_.clearStatus();
-    return finishEditorEdit(editor_.deleteSelectedDecoration());
+    const bool changed = editor_.deleteSelectedDecoration();
+    clearMismatchedDecorationSelection();
+    return finishEditorEdit(changed);
 }
 
 bool MakerSession::beginSelectedDecorationTransform()
@@ -974,6 +997,7 @@ bool MakerSession::undo()
         return true;
     }
     if (!editor_.tryUndoEdit()) return false;
+    clearMismatchedDecorationSelection();
     updateUnsavedChanges();
     return true;
 }
@@ -994,6 +1018,7 @@ bool MakerSession::redo()
         return true;
     }
     if (!editor_.tryRedoEdit()) return false;
+    clearMismatchedDecorationSelection();
     updateUnsavedChanges();
     return true;
 }
@@ -2989,7 +3014,8 @@ std::vector<Level::Decoration> MakerSession::decorationPlacementPreviews(
 bool MakerSession::beginStroke(GridPosition3 cell, StrokeMode mode)
 {
     if ((mode == StrokeMode::Brush && tool_ != Tool::Paint &&
-         tool_ != Tool::Erase) || editor_.tool() == LevelEditor::Tool::Decorations ||
+         tool_ != Tool::Erase) ||
+        (editor_.decorationToolActive() && !placingTileDecoration_) ||
         !previewCell(cell, mode) || strokeActive()) {
         return false;
     }

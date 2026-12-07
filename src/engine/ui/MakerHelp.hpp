@@ -37,6 +37,9 @@ inline constexpr Row boardRows[] {
       "Click the dot at the bottom right of a palette entry to open its "
       "variations. Choose a mesh thumbnail or Random; beam colors use "
       "swatches. Use Rotate to change direction. Back closes the menu." },
+    { "Vary placed terrain",
+      "In Terrain, choose Randomize Ground or Randomize Walls to vary the meshes "
+      "and rotations across all layers of this screen. Undo restores the previous choices." },
     { "Paint",
       "Choose a tile and click the board to place it on the active layer. Drag "
       "to paint multiple cells." },
@@ -92,16 +95,20 @@ inline constexpr Row decorationRows[] {
       "Open Mesh Decorations in the Decorations palette. Choose Browse Meshes, "
       "search for a model, and click a surface to place it. Select an existing "
       "mesh on the board or in Placed meshes to edit it." },
-    { "Move a mesh",
-      "Drag an axis handle to move the selected mesh. Use the axis buttons for "
+    { "Edit placed tile decorations",
+      "Choose Edit Placed Decorations in the Decorations palette, then select a piece "
+      "on the board or in the list. You can also right-click a piece while using a "
+      "tile decoration brush. Fence posts and slats can each be edited or duplicated." },
+    { "Move a decoration",
+      "Drag an axis handle to move the selected piece. Use the axis buttons for "
       "small adjustments or select a value to enter it exactly.", InputAction::EditorGizmoTranslate },
-    { "Rotate a mesh",
+    { "Rotate a decoration",
       "Drag a colored ring or enter the angle in degrees for that axis.", InputAction::EditorGizmoRotate },
-    { "Scale a mesh",
+    { "Scale a decoration",
       "Drag a scale handle or enter the size. Lock Scale Axes sets all three "
       "axes to the same size.", InputAction::EditorGizmoScale },
     { "Point lights",
-      "Select a mesh and choose Attach Point Light. Set its color, intensity, "
+      "Select a decoration and choose Attach Point Light. Set its color, intensity, "
       "range, and local offset. Cast Shadows adds shadow bias and opacity controls." },
     { "Choose a decoration",
       "Open Decorations in the palette and choose Grass, Pebbles, Moss, Fallen "
@@ -116,6 +123,9 @@ inline constexpr Row decorationRows[] {
     { "Fences",
       "Paint an exposed stone or cliff wall edge. Rotate chooses the side; "
       "neighboring sections join and share posts automatically." },
+    { "Vary placed fences",
+      "Choose Randomize Fences in Decorations to vary the posts and slats on all "
+      "layers of this screen. Each piece keeps its transform and attached light." },
     { "Erase decorations",
       "With a decoration brush selected, use Erase or hold the delete binding "
       "while painting. Each drag is one edit you can undo." },

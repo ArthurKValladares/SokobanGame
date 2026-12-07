@@ -1153,7 +1153,7 @@ void appendGameplayWorld(
         input.manifest,
         std::nullopt,
         std::nullopt,
-        false,
+        DecorationPickFilter::None,
         input.visibleCell);
     appendSelectors(frame, input);
 

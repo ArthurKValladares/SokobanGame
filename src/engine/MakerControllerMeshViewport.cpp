@@ -7,14 +7,22 @@
 #include <cmath>
 
 namespace sokoban {
+namespace {
+
+bool selectableDecoration(const LevelEditor& editor, const Level::Decoration& decoration, MakerPanel panel)
+{
+    const bool tilePiece = TileDecorations::isTileDecoration(decoration.model);
+    return (panel == MakerPanel::MeshDecorations ? !tilePiece : tilePiece) && editor.decorationEditable(decoration);
+}
+
+} // namespace
 
 std::optional<std::size_t> MakerController::pickEditableMesh(Vec2 position, UiRect scene)
 {
     const auto index = host_.pickMeshDecoration(position, scene);
     const auto& editor = session_->editor();
     if (!index || *index >= editor.decorations().size() ||
-        TileDecorations::isTileDecoration(editor.decorations()[*index].model) ||
-        !editor.decorationEditable(editor.decorations()[*index])) return std::nullopt;
+        !selectableDecoration(editor, editor.decorations()[*index], panel_)) return std::nullopt;
     return index;
 }
 
@@ -23,8 +31,7 @@ void MakerController::drawMeshGizmo(UiRect scene, bool canPick)
     meshHandles_.reset();
     const auto& editor = session_->editor();
     const auto* selected = editor.selectedDecoration();
-    if (!canPick || !selected || TileDecorations::isTileDecoration(selected->model) ||
-        !editor.decorationEditable(*selected)) return;
+    if (!canPick || !selected || !selectableDecoration(editor, *selected, panel_)) return;
 
     const auto project = [this, scene](Vec3 point) { return host_.projectToScene(point, scene); };
     meshHandles_ = EditorInteraction::decorationGizmoGeometry(*selected, project,
@@ -94,7 +101,7 @@ void MakerController::handleMeshPointer(UiRect scene, const InputRouter::Frame& 
                 const auto& object = objects[i - 1];
                 if (std::floor(object.position.x) == cursorCell->x &&
                     std::floor(object.position.y) == cursorCell->y &&
-                    !TileDecorations::isTileDecoration(object.model) && editor.decorationEditable(object)) {
+                    selectableDecoration(editor, object, panel_)) {
                     (void)maker.selectDecoration(i - 1);
                     break;
                 }
@@ -130,7 +137,6 @@ void MakerController::handleMeshPointer(UiRect scene, const InputRouter::Frame& 
     }
     if (auto edited = meshGizmo_.updateDrag(*drag)) {
         if (meshScaleLocked_ && meshGizmo_.mode() == DecorationGizmo::Mode::Scale &&
-            !TileDecorations::isTileDecoration(edited->model) &&
             editor.selectedDecoration() && editor.selectedDecoration()->scale != edited->scale) {
             const auto axis = *meshGizmo_.activeAxis();
             const float scale = axis == DecorationGizmo::Axis::X ? edited->scale.x :

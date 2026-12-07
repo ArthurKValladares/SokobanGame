@@ -34,6 +34,7 @@ public:
         PasteArea
     };
     enum class StrokeMode : uint8_t { Brush, Delete, Replace };
+    enum class VariationTarget : uint8_t { Rocks, Walls, Fences };
     enum class SaveDraftResult : uint8_t { Saved, NameExists, Failed };
 
     struct SelectorConnection {
@@ -209,8 +210,11 @@ public:
     }
     // Uses the selected art mesh as the next stable placement preview.
     void setRandomTileVariation(bool enabled);
+    // Rerolls existing pieces on all layers of the current screen in one edit.
+    bool randomizeVariations(VariationTarget target, std::optional<uint32_t> seed = std::nullopt);
     void selectTileDecoration(TileDecorations::Brush brush);
-    void enterMeshDecorationTool();
+    void enterMeshDecorationTool() { enterDecorationTool(LevelEditor::Tool::Decorations); }
+    void enterTileDecorationTool() { enterDecorationTool(LevelEditor::Tool::TileDecorations); }
     void selectMeshDecoration(std::string model);
     [[nodiscard]] bool placingMeshDecoration() const;
     void cancelMeshPlacement();
@@ -429,6 +433,8 @@ private:
         std::vector<GroundMaskTarget> previews;
     };
     bool finishGroundMaskStroke();
+    void enterDecorationTool(LevelEditor::Tool tool);
+    void clearMismatchedDecorationSelection();
     bool finishEditorEdit(bool changed);
     static std::size_t changedMaskBytes(const OverworldState& before, const OverworldState& after);
     std::optional<GroundMaskStroke> maskStroke_;

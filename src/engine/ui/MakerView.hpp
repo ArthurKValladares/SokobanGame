@@ -82,7 +82,12 @@ struct MakerAreaViewState {
     std::optional<Outline> outline;
 };
 
-enum class MakerPanel : uint8_t { Palette, Layers, Properties, Problems, GroundPaint, MeshDecorations };
+enum class MakerPanel : uint8_t { Palette, Layers, Properties, Problems, GroundPaint, MeshDecorations, TileDecorations };
+
+[[nodiscard]] constexpr bool isMakerDecorationPanel(MakerPanel panel)
+{
+    return panel == MakerPanel::MeshDecorations || panel == MakerPanel::TileDecorations;
+}
 
 struct MakerMeshDecorationPanel {
     std::span<const Level::Decoration> decorations;
@@ -277,6 +282,10 @@ enum class MakerCommand : uint8_t {
     GroundPaint,
     ShowMeshDecorations,
     MeshDecoration,
+    EditTileDecorations,
+    RandomizeRocks,
+    RandomizeWalls,
+    RandomizeFences,
 };
 
 struct MakerViewAction {
@@ -563,6 +572,8 @@ private:
     UiScroll propertyScroll_;
     UiScroll groundPaintScroll_;
     UiScroll meshDecorationScroll_;
+    UiScroll tileDecorationScroll_;
+    std::optional<std::size_t> inspectedTileDecoration_;
     UiScroll problemsScroll_;
     UiScroll toolbarOverflowScroll_;
     UiControlId toolbarOverflowFocus_ = 0;

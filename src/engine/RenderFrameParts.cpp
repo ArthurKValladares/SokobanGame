@@ -589,10 +589,9 @@ void appendDecorations(
     const AssetManifest& manifest,
     std::optional<std::size_t> selected,
     std::optional<std::size_t> hovered,
-    bool editorDecorations,
+    DecorationPickFilter pickFilter,
     const std::function<bool(GridPosition3)>& visibleCell,
-    GridPosition origin,
-    bool pickMeshDecorationsOnly)
+    GridPosition origin)
 {
     for (std::size_t index = 0; index < decorations.size(); ++index) {
         const Level::Decoration& decoration = decorations[index];
@@ -624,8 +623,9 @@ void appendDecorations(
                 .emitterTileIndex = decorationTileIndex,
             };
         }
-        const bool selectable = editorDecorations &&
-            (!pickMeshDecorationsOnly || !TileDecorations::isTileDecoration(decoration.model));
+        const bool selectable = pickFilter == DecorationPickFilter::All ||
+            (pickFilter != DecorationPickFilter::None &&
+             (pickFilter == DecorationPickFilter::Tile) == TileDecorations::isTileDecoration(decoration.model));
         const RenderFrameData::EditorDecorationHighlight highlight =
             selectable && selected == index
             ? RenderFrameData::EditorDecorationHighlight::Selected

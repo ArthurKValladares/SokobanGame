@@ -2844,6 +2844,78 @@ void testFencePaintingErasingAndSharedPosts()
     CHECK(maker.editor().decorations().empty());
 }
 
+void testEditingPlacedFencePieces()
+{
+    TEST("makerEditingPlacedFencePieces");
+    MakerSession maker;
+    CHECK(maker.newDraft(6, 4));
+    maker.selectTile(TileType::Wall);
+    CHECK(maker.beginStroke({ 2, 1 }) && maker.endStroke());
+    const TileDecorations::Brush fence { .style = TileDecorations::Style::Fence };
+    maker.selectTileDecoration(fence);
+    CHECK(maker.beginStroke({ 2, 1 }) && maker.endStroke());
+    maker.selectMeshDecoration("DecorationDesk");
+    CHECK(maker.placeMeshDecoration({ 0, 0, 1 }));
+
+    const auto& editor = maker.editor();
+    const auto original = editor.decorations();
+    const auto post = std::ranges::find_if(original, [](const auto& piece) {
+        return TileDecorations::isFencePost(piece.model);
+    });
+    CHECK(post != original.end());
+    if (post == original.end()) return;
+    const auto index = static_cast<std::size_t>(post - original.begin());
+
+    maker.selectTileDecoration(fence);
+    maker.enterTileDecorationTool();
+    CHECK(!maker.placingTileDecoration() && !editor.placingDecoration());
+    CHECK(maker.decorationPlacementPreviews({ 2, 1, 2 }).empty());
+    CHECK(!maker.beginStroke({ 2, 1 }));
+    CHECK(!maker.beginStroke({ 2, 1, 1 }, MakerSession::StrokeMode::Delete));
+    maker.selectLayer(0);
+    maker.toggleLayerLock();
+    CHECK(!maker.selectDecoration(index));
+    maker.toggleLayerLock();
+    maker.selectTileDecoration(fence);
+    CHECK(maker.selectDecoration(index));
+    CHECK(!maker.placingTileDecoration() && !editor.placingDecoration());
+    maker.enterTileDecorationTool();
+    CHECK(editor.selectedDecorationIndex() == index);
+
+    auto edited = original;
+    auto& piece = edited[index];
+    CHECK(maker.beginSelectedDecorationTransform());
+    piece.position.x += 0.25f;
+    CHECK(maker.previewSelectedDecorationTransform(piece));
+    piece.rotationDegrees.z += 45.0f;
+    piece.scale = { 0.5f, 1.0f, 1.5f };
+    CHECK(maker.previewSelectedDecorationTransform(piece));
+    CHECK(maker.endSelectedDecorationTransform() && editor.decorations() == edited);
+    CHECK(maker.undo() && editor.decorations() == original);
+    CHECK(maker.redo() && editor.decorations() == edited);
+    piece.pointLight.emplace();
+    CHECK(maker.updateSelectedDecoration(piece) && editor.decorations() == edited);
+    CHECK(maker.duplicateSelectedDecoration());
+    auto copy = piece;
+    copy.position.x += 0.25f;
+    copy.position.y += 0.25f;
+    CHECK(editor.selectedDecoration() && *editor.selectedDecoration() == copy);
+    CHECK(maker.deleteSelectedDecoration() && editor.decorations() == edited);
+    CHECK(!editor.selectedDecoration()); // The adjacent desk belongs to the mesh inspector.
+    CHECK(maker.undo() && editor.selectedDecoration() && *editor.selectedDecoration() == copy);
+    CHECK(maker.redo() && !editor.selectedDecoration());
+    TemporaryDraftDirectory directory;
+    MakerDraftStore store(directory.root);
+    CHECK(maker.saveDraft(store, "Fence lantern") == MakerSession::SaveDraftResult::Saved);
+    MakerSession loaded;
+    CHECK(loaded.loadDraft(store, "Fence lantern") && loaded.editor().decorations() == edited);
+    CHECK(maker.selectDecoration(index));
+    maker.enterMeshDecorationTool();
+    CHECK(!editor.selectedDecoration());
+    maker.selectTileDecoration(fence);
+    CHECK(maker.placingTileDecoration() && editor.placingDecoration());
+}
+
 void testDecorationPaintingAcrossOverworldNeighbors()
 {
     TEST("makerDecorationPaintingAcrossOverworldNeighbors");
@@ -2880,17 +2952,101 @@ void testDecorationPaintingAcrossOverworldNeighbors()
     CHECK(maker.overworldDefinition(east)->decorations.empty());
     CHECK(maker.redo());
     CHECK(maker.overworldDefinition(east)->decorations.size() == 1);
+    CHECK(maker.selectOverworldScreen(east));
+    maker.enterTileDecorationTool();
+    CHECK(maker.selectDecoration(0));
+    auto foliage = maker.editor().decorations()[0];
+    foliage.position.x += 0.125f;
+    foliage.rotationDegrees.z += 15.0f;
+    foliage.scale = { 0.5f, 0.75f, 1.25f };
+    foliage.pointLight.emplace();
+    CHECK(maker.updateSelectedDecoration(foliage));
+    CHECK(maker.overworldDefinition(east)->decorations[0] == foliage);
     CHECK(maker.saveDraft(store, "Decorated world") == MakerSession::SaveDraftResult::Saved);
     MakerSession loaded;
     CHECK(loaded.newOverworldDraft(4, 3));
     CHECK(loaded.loadDraft(store, "Decorated world"));
     CHECK(loaded.overworldDefinition(east)->decorations ==
         maker.overworldDefinition(east)->decorations);
+    CHECK(maker.selectOverworldScreen(1));
+    maker.selectTileDecoration(brush);
     maker.setTool(MakerSession::Tool::Erase);
     CHECK(maker.beginStroke({ 4, 1 }));
     CHECK(maker.endStroke());
     CHECK(maker.overworldDefinition(east)->decorations.empty());
     CHECK(tileAt(*maker.overworldDefinition(east), { 0, 1, 1 }) == TileType::Wall);
+}
+
+void testBulkTerrainVariations()
+{
+    TEST("makerBulkTerrainVariations");
+    using Target = MakerSession::VariationTarget;
+    MakerSession maker;
+    CHECK(maker.newDraft(8, 4));
+    const auto initial = maker.editor().documentDefinition();
+    const auto revision = maker.editRevision();
+    CHECK(!maker.randomizeVariations(Target::Fences, 12345U));
+    CHECK(maker.status() == "No fences to randomize.");
+    CHECK(!maker.canUndo() && maker.editRevision() == revision);
+
+    maker.selectTile(TileType::CliffWall);
+    CHECK(maker.beginStroke({ 1, 1 }));
+    CHECK(maker.continueStroke(GridPosition { 5, 1 }));
+    const auto painted = maker.editor().documentDefinition();
+    CHECK(maker.randomizeVariations(Target::Walls, 12345U));
+    CHECK(!maker.strokeActive() && maker.hasUnsavedChanges());
+    const auto walls = maker.editor().documentDefinition();
+    CHECK(walls.layers[0] == painted.layers[0] && walls != painted);
+    for (int x = 1; x <= 5; ++x) CHECK(tileTypeIsCliffWall(tileAt(maker, { x, 1, 1 })));
+    CHECK(maker.undo() && maker.editor().documentDefinition() == painted);
+    CHECK(maker.undo() && maker.editor().documentDefinition() == initial);
+    CHECK(maker.redo() && maker.redo() && maker.editor().documentDefinition() == walls);
+
+    maker.toggleLayerLock();
+    CHECK(maker.editor().layerLocked() && maker.editor().activeLayer() == 1);
+    CHECK(maker.randomizeVariations(Target::Rocks, 12345U));
+    const auto ground = maker.editor().documentDefinition();
+    CHECK(ground.layers[0] != walls.layers[0] && ground.layers[1] == walls.layers[1]);
+    const auto changedRevision = maker.editRevision();
+    CHECK(!maker.randomizeVariations(Target::Rocks, 12345U));
+    CHECK(maker.editRevision() == changedRevision && maker.status() == "Ground rock choices are unchanged.");
+    CHECK(maker.undo() && maker.editor().documentDefinition() == walls);
+}
+
+void testBulkFenceVariationsOnCurrentOverworldScreen()
+{
+    TEST("makerBulkFenceVariationsOnCurrentOverworldScreen");
+    using Target = MakerSession::VariationTarget;
+    TemporaryDraftDirectory directory;
+    MakerDraftStore store(directory.root);
+    MakerSession maker;
+    CHECK(maker.newOverworldDraft(6, 4));
+    // Paint a fence on each side of the screen boundary.
+    maker.selectTile(TileType::Wall);
+    CHECK(maker.beginStroke({ 4, 1 }));
+    CHECK(maker.continueStroke(GridPosition { 7, 1 }) && maker.endStroke());
+    maker.selectTileDecoration({ .style = TileDecorations::Style::Fence });
+    CHECK(maker.beginStroke({ 4, 1 }));
+    CHECK(maker.continueStroke(GridPosition { 7, 1 }) && maker.endStroke());
+    const auto west = maker.currentScreenId();
+    const auto east = maker.overworldLayout().screens.back().id;
+    const auto neighbor = *maker.overworldDefinition(west);
+    CHECK(west != east && !neighbor.decorations.empty());
+    CHECK(maker.selectOverworldScreen(east));
+    const auto before = *maker.overworldDefinition(east);
+    CHECK(!before.decorations.empty());
+    CHECK(maker.saveDraft(store, "Fence variations") == MakerSession::SaveDraftResult::Saved);
+    CHECK(maker.randomizeVariations(Target::Fences, 12345U));
+    const auto edited = *maker.overworldDefinition(east);
+    CHECK(edited.decorations != before.decorations && edited.layers == before.layers);
+    CHECK(*maker.overworldDefinition(west) == neighbor);
+    CHECK(maker.hasUnsavedChanges() && maker.editor().documentDefinition() == edited);
+    CHECK(maker.undo() && !maker.hasUnsavedChanges() && *maker.overworldDefinition(east) == before);
+    CHECK(maker.redo() && *maker.overworldDefinition(east) == edited);
+    CHECK(maker.saveDraft(store, "Fence variations", true) == MakerSession::SaveDraftResult::Saved);
+    MakerSession loaded;
+    CHECK(loaded.newOverworldDraft(6, 4) && loaded.loadDraft(store, "Fence variations"));
+    CHECK(*loaded.overworldDefinition(east) == edited && *loaded.overworldDefinition(west) == neighbor);
 }
 
 void testRandomTileMeshStrokesKeepRotationAndHistory()
@@ -3136,7 +3292,10 @@ int main()
     testOverworldMeshDecorationsAndLights();
     testTileDecorationStrokesAndPersistence();
     testFencePaintingErasingAndSharedPosts();
+    testEditingPlacedFencePieces();
     testDecorationPaintingAcrossOverworldNeighbors();
+    testBulkTerrainVariations();
+    testBulkFenceVariationsOnCurrentOverworldScreen();
     testRandomTileMeshStrokesKeepRotationAndHistory();
     testRandomTileMeshEligibilityAndNoOpPlacement();
     testRandomTileMeshRegionTools();

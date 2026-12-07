@@ -145,16 +145,46 @@ constexpr std::size_t charactersSection = 2;
 constexpr std::size_t terrainSection = 1;
 constexpr std::size_t overworldSection = 3;
 constexpr std::size_t decorationsSection = 8;
+
+struct PaletteTool {
+    std::size_t section;
+    MakerCommand command;
+    std::string_view label;
+    std::string_view aliases;
+    std::string_view description;
+};
+
+constexpr std::array paletteTools {
+    PaletteTool { terrainSection, MakerCommand::ShowGroundPaint, "Ground Paint",
+        "textures splat map blend mask assignments",
+        "Edit splat maps, paint textures and assign maps to terrain." },
+    PaletteTool { decorationsSection, MakerCommand::ShowMeshDecorations, "Mesh Decorations",
+        "lights point light models props transform gizmo shadows",
+        "Place a mesh or edit its transform and point light." },
+    PaletteTool { decorationsSection, MakerCommand::EditTileDecorations, "Edit Placed Decorations",
+        "tile foliage grass pebbles moss leaves fence posts slats move rotate scale duplicate light",
+        "Select a placed piece to move, rotate, scale, duplicate or attach a light." },
+    PaletteTool { terrainSection, MakerCommand::RandomizeRocks, "Randomize Ground",
+        "bulk rocks variations rotation",
+        "Vary ground on all layers of this screen. Styles and rotations preserve terrain joins and paint." },
+    PaletteTool { terrainSection, MakerCommand::RandomizeWalls, "Randomize Walls",
+        "bulk stone cliff variations rotation",
+        "Vary walls on all layers of this screen. Stone and cliff walls keep their family, joins and paint." },
+    PaletteTool { decorationsSection, MakerCommand::RandomizeFences, "Randomize Fences",
+        "bulk posts slats variations",
+        "Vary posts and slats on all layers of this screen. Each piece keeps its position, rotation, scale and light." },
+};
+
 constexpr std::size_t paletteTileCount = basics.size() + terrain.size() +
     characters.size() + objects.size() + mechanisms.size() + rail.size() + powerups.size() +
-    overworldTiles.size() + 3 + TileDecorations::styles.size();
+    overworldTiles.size() + 1 + TileDecorations::styles.size() + paletteTools.size();
 constexpr UiControlId firstTileId = 100;
 constexpr UiControlId firstPaletteSectionId = firstTileId - groups.size();
 constexpr std::size_t paletteRowCapacity = paletteTileCount + groups.size();
 constexpr UiControlId selectorTileId = firstTileId + tileTypeCount;
 constexpr UiControlId firstDecorationId = selectorTileId + 1;
-constexpr UiControlId groundPaintRowId = firstDecorationId + TileDecorations::styles.size();
-constexpr UiControlId meshDecorationsRowId = groundPaintRowId + 1;
+constexpr UiControlId firstPaletteToolId = firstDecorationId + TileDecorations::styles.size();
+constexpr UiControlId firstDecorationControlId = 200;
 constexpr UiControlId firstLinkGroupId = 100;
 constexpr UiControlId firstVariationDotId = 10000;
 
@@ -423,7 +453,7 @@ std::array<ToolbarControl, toolbarControlCount> toolbarControls(
           true,
           !state.erasing && !connecting && !state.area.mode &&
               state.panel != MakerPanel::Properties && state.panel != MakerPanel::GroundPaint &&
-              state.panel != MakerPanel::MeshDecorations },
+              !isMakerDecorationPanel(state.panel) },
         { MakerCommand::Erase,
           tool(1),
           "Erase",
@@ -738,6 +768,7 @@ struct PaletteRow {
     std::optional<TileType> tile;
     bool selector = false;
     std::optional<TileDecorations::Style> decoration;
+    const PaletteTool* tool = nullptr;
 };
 
 struct DraftDialogCopy {
@@ -965,14 +996,25 @@ void drawTileGuide(
     const MakerViewInput& input,
     bool overworld,
     bool selector,
-    std::optional<TileDecorations::Style> decoration = {})
+    std::optional<TileDecorations::Style> decoration,
+    const PaletteTool* tool)
 {
-    const auto entry = selector ? makerTileGuide::levelSelector
-                                : makerTileGuide::forTile(tile, overworld);
     ui.pushClip(panel);
     ui.divider({ panel.position, { panel.size.x, scale } });
-    const float iconSize = 30.0f * scale;
     const Vec2 header = panel.position + Vec2 { 2.0f, 7.0f } * scale;
+    if (tool) {
+        ui.text(header, tool->label, ink,
+            fitLabel(ui, tool->label, 18.0f * scale, panel.size.x - 4.0f * scale));
+        drawWrappedText(ui,
+            { panel.position + Vec2 { 2.0f, 32.0f } * scale,
+              panel.size - Vec2 { 4.0f, 32.0f } * scale },
+            tool->description, ink, 14.0f * scale);
+        ui.popClip();
+        return;
+    }
+    const auto entry = selector ? makerTileGuide::levelSelector
+                                : makerTileGuide::forTile(tile, overworld);
+    const float iconSize = 30.0f * scale;
     const UiRect icon { header, { iconSize, iconSize } };
     if (decoration)
         drawDecorationThumbnail(ui, icon, *decoration);
@@ -1683,7 +1725,7 @@ void appendGroundPaintControls(
         inspector.action(control("Remove Splat Map", { Command::RemoveMap }, true, Tone::Danger));
 }
 
-void appendMeshDecorationControls(
+void appendDecorationControls(
     UiPropertyInspector& inspector, const MakerViewState& state,
     std::vector<std::pair<UiControlId, MakerViewAction>>& actions)
 {
@@ -1692,7 +1734,8 @@ void appendMeshDecorationControls(
     using Field = MakerMeshField;
     using Tone = uiControls::ButtonTone;
     const auto& panel = state.meshDecorations;
-    UiControlId nextId = 200;
+    const bool tilePieces = state.panel == MakerPanel::TileDecorations;
+    UiControlId nextId = firstDecorationControlId;
     const auto control = [&](std::string_view label, MakerMeshDecorationAction action,
                              Tone tone = Tone::Normal, bool enabled = true,
                              std::optional<Vec3> swatch = {}) {
@@ -1700,22 +1743,30 @@ void appendMeshDecorationControls(
         actions.emplace_back(id, MakerViewAction { .command = MakerCommand::MeshDecoration, .mesh = action });
         return UiPropertyInspector::Action { id, label, tone, enabled, swatch };
     };
-    inspector.action(control("Browse Meshes", { Command::BrowseModels }));
-    if (!panel.model.empty()) {
-        const auto label = panel.placing ? "Stop Placing" : "Place " + std::string(panel.model);
-        inspector.action(control(label, { Command::TogglePlacement }, panel.placing ? Tone::Accent : Tone::Normal));
-        if (panel.placing) inspector.note(panel.model);
+    if (!tilePieces) {
+        inspector.action(control("Browse Meshes", { Command::BrowseModels }));
+        if (!panel.model.empty()) {
+            const auto label = panel.placing ? "Stop Placing" : "Place " + std::string(panel.model);
+            inspector.action(control(label, { Command::TogglePlacement }, panel.placing ? Tone::Accent : Tone::Normal));
+            if (panel.placing) inspector.note(panel.model);
+        }
     }
 
-    const auto editable = [&](const Level::Decoration& decoration) {
+    const auto editableName = [&](const Level::Decoration& decoration) -> std::optional<std::string_view> {
         const float layer = static_cast<float>(state.layer);
-        return !TileDecorations::isTileDecoration(decoration.model) && (!state.layerLocked ||
-            (decoration.position.z >= layer && decoration.position.z < layer + 1.0f));
+        if (state.layerLocked && (decoration.position.z < layer || decoration.position.z >= layer + 1.0f))
+            return std::nullopt;
+        const auto brush = TileDecorations::brushForModel(decoration.model);
+        if (brush.has_value() != tilePieces) return std::nullopt;
+        if (!brush) return decoration.model;
+        if (brush->style == TileDecorations::Style::Fence)
+            return TileDecorations::isFencePost(decoration.model) ? "Fence post" : "Fence slats";
+        return TileDecorations::styleLabel(brush->style);
     };
     const auto* selected = panel.selected && *panel.selected < panel.decorations.size()
         ? &panel.decorations[*panel.selected] : nullptr;
-    if (selected && editable(*selected)) {
-        inspector.heading(selected->model);
+    if (const auto label = selected ? editableName(*selected) : std::nullopt) {
+        inspector.heading(*label);
         const auto modeButton = [&](std::string_view label, Mode mode) {
             return control(label, { .command = Command::SetGizmo, .gizmo = mode },
                 panel.gizmo == mode ? Tone::Accent : Tone::Normal);
@@ -1776,19 +1827,29 @@ void appendMeshDecorationControls(
         }
     }
 
-    inspector.heading("Placed meshes");
-    bool hasMeshes = false;
+    inspector.heading(tilePieces ? "Placed pieces" : "Placed meshes");
+    bool hasEntries = false;
     for (std::size_t i = 0; i < panel.decorations.size(); ++i) {
         const auto& decoration = panel.decorations[i];
-        if (!editable(decoration)) continue;
-        hasMeshes = true;
+        const auto label = editableName(decoration);
+        if (!label) continue;
+        hasEntries = true;
         nextId = 512 + static_cast<UiControlId>(i);
-        const auto name = std::to_string(i + 1) + ". " + decoration.model;
+        auto name = std::to_string(i + 1) + ". " + std::string(*label);
+        if (tilePieces) {
+            char position[64];
+            std::snprintf(position, sizeof(position), "  (%.4g, %.4g, %.4g)",
+                static_cast<double>(decoration.position.x), static_cast<double>(decoration.position.y),
+                static_cast<double>(decoration.position.z));
+            name += position;
+        }
         inspector.action(control(name, { Command::Select, i }, panel.selected == i ? Tone::Accent : Tone::Normal,
             true, decoration.pointLight ? std::optional { decoration.pointLight->color } : std::nullopt));
     }
-    if (!hasMeshes)
-        inspector.note(state.layerLocked ? "No meshes on this layer." : "No meshes on this screen.");
+    if (!hasEntries) {
+        const std::string items = tilePieces ? "No tile decorations" : "No meshes";
+        inspector.note(items + (state.layerLocked ? " on this layer." : " on this screen."));
+    }
 }
 
 MakerViewAction drawMakerDetailsPanel(
@@ -1804,6 +1865,7 @@ MakerViewAction drawMakerDetailsPanel(
     const bool layers = state.panel == MakerPanel::Layers;
     const bool groundPaint = state.panel == MakerPanel::GroundPaint;
     const bool meshes = state.panel == MakerPanel::MeshDecorations;
+    const bool tilePieces = state.panel == MakerPanel::TileDecorations;
     const float scale = layout.scale;
     const Vec2 start = layout.palette.position + Vec2 { 10.0f, 40.0f } * scale;
     const float width = std::max(0.0f, layout.palette.size.x / scale - 29.0f);
@@ -1815,7 +1877,7 @@ MakerViewAction drawMakerDetailsPanel(
         toolbar, MakerCommand::ToggleOverworldMode, &ToolbarControl::command);
     const float headerWidth = mode->bounds.position.x - start.x - 6.0f * scale;
     const std::string_view title = layers ? "Layers" : groundPaint ? "Ground Paint" :
-        meshes ? "Mesh Decorations" : "Properties";
+        meshes ? "Mesh Decorations" : tilePieces ? "Tile Decorations" : "Properties";
     ui.pushClip(layout.palette);
     ui.text(
         layout.palette.position + Vec2 { 10.0f, 10.0f } * scale,
@@ -1849,8 +1911,8 @@ MakerViewAction drawMakerDetailsPanel(
                             Tone tone = Tone::Normal) {
         inspector.action(makeAction(label, action, enabled, tone));
     };
-    if (meshes) {
-        appendMeshDecorationControls(inspector, state, actions);
+    if (meshes || tilePieces) {
+        appendDecorationControls(inspector, state, actions);
     } else if (groundPaint) {
         appendGroundPaintControls(inspector, state, sliderBrush, actions);
     } else if (layers) {
@@ -1975,8 +2037,10 @@ MakerViewAction drawMakerDetailsPanel(
         regions.push_back(
             { commandId(control.command), control.bounds, control.enabled });
     const auto interaction = inspector.resolve(
-        layers ? "Maker Layers" : groundPaint ? "Maker Ground Paint" : meshes ? "Maker Mesh Decorations" : "Maker Properties",
-        layers ? "maker.layers.scroll" : groundPaint ? "maker.ground.scroll" : meshes ? "maker.meshes.scroll" : "maker.properties.scroll",
+        layers ? "Maker Layers" : groundPaint ? "Maker Ground Paint" : meshes ? "Maker Mesh Decorations" :
+            tilePieces ? "Maker Tile Decorations" : "Maker Properties",
+        layers ? "maker.layers.scroll" : groundPaint ? "maker.ground.scroll" : meshes ? "maker.meshes.scroll" :
+            tilePieces ? "maker.tileDecorations.scroll" : "maker.properties.scroll",
         regions,
         focus,
         {
@@ -2874,7 +2938,7 @@ MakerViewAction MakerView::draw(
             footerText);
         ui.popClip();
     } else if (state.status.empty() && !inspecting && state.panel != MakerPanel::GroundPaint &&
-               state.panel != MakerPanel::MeshDecorations) {
+               !isMakerDecorationPanel(state.panel)) {
         std::string toolLabel = state.linkInspector ? "Connect"
             : state.erasing
             ? (state.tileDecoration ? "Erase Decorations" : "Erase")
@@ -2919,6 +2983,8 @@ MakerViewAction MakerView::draw(
         ? state.boardCursorHint
         : state.panel == MakerPanel::MeshDecorations
         ? (state.meshDecorations.placing ? "Click a surface to place the mesh" : "Select a mesh to edit its transform or light")
+        : state.panel == MakerPanel::TileDecorations
+        ? "Select a placed piece on the board or in the list"
         : state.panel == MakerPanel::GroundPaint
         ? (state.groundPaint.assigning ? "Drag to assign the selected map"
             : state.groundPaint.paintingMask ? "Drag to paint the selected texture"
@@ -3009,6 +3075,12 @@ MakerViewAction MakerView::drawEditorControls(
             : (titleEnd >= 210.0f * scale ? "Sokoban Maker" : "Maker"),
         ink,
         stackedTitle);
+    const auto selectedPiece = state.panel == MakerPanel::TileDecorations ? state.meshDecorations.selected : std::nullopt;
+    if (selectedPiece && selectedPiece != inspectedTileDecoration_) {
+        tileDecorationScroll_.reveal(0.0f, 0.0f);
+        focus_ = firstDecorationControlId;
+    }
+    inspectedTileDecoration_ = selectedPiece;
     if (state.panel != MakerPanel::Palette || state.linkInspector) {
         blurTileSearch();
         searchHitBounds_ = {};
@@ -3039,6 +3111,7 @@ MakerViewAction MakerView::drawEditorControls(
                 focus_,
                 state.panel == MakerPanel::GroundPaint ? groundPaintScroll_
                     : state.panel == MakerPanel::MeshDecorations ? meshDecorationScroll_
+                    : state.panel == MakerPanel::TileDecorations ? tileDecorationScroll_
                     : state.panel == MakerPanel::Layers ? layerScroll_
                                                   : propertyScroll_);
         }
@@ -3107,11 +3180,12 @@ MakerViewAction MakerView::drawEditorControls(
     for (std::size_t index = 0; index < groups.size(); ++index) {
         if (!state.overworld && index == overworldSection) continue;
         bool hasMatches = false;
-        const auto appendTile = [&](UiControlId id,
+        const auto appendRow = [&](UiControlId id,
                                     std::optional<TileType> tile,
                                     bool selector,
                                     std::optional<TileDecorations::Style>
-                                        decoration = {}) {
+                                        decoration = {},
+                                    const PaletteTool* tool = nullptr) {
             if (!hasMatches) {
                 rows[rowCount++] = { firstPaletteSectionId + index,
                                      { { list.position.x, y },
@@ -3128,7 +3202,8 @@ MakerViewAction MakerView::drawEditorControls(
                 index,
                 tile,
                 selector,
-                decoration
+                decoration,
+                tool
             };
             y += (tileHeight + tileGap) * scale;
         };
@@ -3156,7 +3231,7 @@ MakerViewAction MakerView::drawEditorControls(
                     if (!selected) displayed = *match;
                 }
             }
-            appendTile(tileId(tile), displayed, false);
+            appendRow(tileId(tile), displayed, false);
         }
         if (index == overworldSection) {
             const auto& entry = makerTileGuide::levelSelector;
@@ -3166,7 +3241,7 @@ MakerViewAction MakerView::drawEditorControls(
                                       entry.placementHint,
                                       entry.aliases };
             if (!searching || matchesSearchTerms(fields, query))
-                appendTile(selectorTileId, std::nullopt, true);
+                appendRow(selectorTileId, std::nullopt, true);
         }
         if (index == decorationsSection) {
             for (std::size_t style = 0; style < TileDecorations::styles.size();
@@ -3182,15 +3257,17 @@ MakerViewAction MakerView::drawEditorControls(
                                           groups[index].label,
                                           aliases };
                 if (!searching || matchesSearchTerms(fields, query))
-                    appendTile(
+                    appendRow(
                         firstDecorationId + style, std::nullopt, false, value);
             }
-            if (!searching || matchesSearchTerms("Mesh Decorations lights point light models props transform gizmo shadows", query))
-                appendTile(meshDecorationsRowId, std::nullopt, false);
         }
-        if (index == terrainSection && (!searching ||
-            matchesSearchTerms("Ground Paint terrain textures splat map blend mask assignments", query)))
-            appendTile(groundPaintRowId, std::nullopt, false);
+        for (std::size_t i = 0; i < paletteTools.size(); ++i) {
+            const auto& tool = paletteTools[i];
+            if (index != tool.section) continue;
+            const std::array fields { tool.label, groups[index].label, tool.aliases };
+            if (!searching || matchesSearchTerms(fields, query))
+                appendRow(firstPaletteToolId + i, std::nullopt, false, {}, &tool);
+        }
         if (hasMatches) y += groupGap * scale;
     }
     // Keep the scroll offset in logical units across monitor scale changes.
@@ -3298,14 +3375,13 @@ MakerViewAction MakerView::drawEditorControls(
             mutedInk,
             15.0f * scale);
     }
-    for (const auto& [id, bounds, section, tile, selector, decoration] :
+    for (const auto& [id, bounds, section, tile, selector, decoration, tool] :
          paletteRows) {
         const auto visible = ui.visibleRect(bounds);
         if (visible.size.y <= 0.0f) continue;
-        if (id == groundPaintRowId || id == meshDecorationsRowId) {
-            const bool meshes = id == meshDecorationsRowId;
-            if (uiControls::button(ui, interaction, id, bounds, meshes ? "Mesh Decorations" : "Ground Paint"))
-                result.command = meshes ? MakerCommand::ShowMeshDecorations : MakerCommand::ShowGroundPaint;
+        if (tool) {
+            if (uiControls::button(ui, interaction, id, bounds, tool->label))
+                result.command = tool->command;
             continue;
         }
         if (!tile && !selector && !decoration) {
@@ -3445,15 +3521,17 @@ MakerViewAction MakerView::drawEditorControls(
     std::optional<TileDecorations::Style> inspectingDecoration =
         state.tileDecoration ? std::optional { state.tileDecoration->style }
                              : std::nullopt;
+    const PaletteTool* inspectedTool = nullptr;
     if (state.hovered && !inspectingDecoration) {
         inspected = state.boardTile.value_or(inspected);
         if (state.boardTile) inspectingSelector = false;
-    } else if (input.interactive && !searchFocused_) {
+    } else if (input.interactive) {
         const UiControlId inspectId =
             paletteKeyboardFocus_ ? interaction.focused : interaction.hovered;
         const auto inspectedRow =
             std::ranges::find(paletteRows, inspectId, &PaletteRow::id);
-        if (inspectedRow != paletteRows.end() &&
+        if (inspectedRow != paletteRows.end()) inspectedTool = inspectedRow->tool;
+        if (!searchFocused_ && inspectedRow != paletteRows.end() &&
             (inspectedRow->tile || inspectedRow->selector ||
              inspectedRow->decoration)) {
             inspected = inspectedRow->tile.value_or(inspected);
@@ -3471,7 +3549,8 @@ MakerViewAction MakerView::drawEditorControls(
             input,
             state.overworld,
             inspectingSelector,
-            inspectingDecoration);
+            inspectingDecoration,
+            inspectedTool);
     }
     if (!state.placementHint.empty()) {
         drawPlacementHint(

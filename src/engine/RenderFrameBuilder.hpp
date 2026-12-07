@@ -19,6 +19,8 @@ class AnimationCatalog;
 class GroundGeometryCache;
 class MoodLibrary;
 
+enum class DecorationPickFilter : uint8_t { None, All, Mesh, Tile };
+
 // How a tile type looks: footprint, height, colour, model, rotation and scale.
 //
 // The single definition of that, shared by the editor and the thumbnail bake.
@@ -176,7 +178,7 @@ public:
         std::optional<ScreenLighting> lightingPreview;
         const MoodLibrary* moodLibrary = nullptr;
         std::span<const GroundMaskPreview> groundMaskPreviews {};
-        bool pickMeshDecorationsOnly = false;
+        DecorationPickFilter decorationPickFilter = DecorationPickFilter::All;
     };
 
     [[nodiscard]] static RenderFrameData buildGameplay(const GameplayInput& input);
