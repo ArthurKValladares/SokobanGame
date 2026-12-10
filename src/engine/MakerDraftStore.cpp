@@ -246,6 +246,7 @@ std::optional<PuzzleId> legacyDefaultSoundtrack(std::string_view key)
 struct StablePuzzleHeader {
     MakerDraftStore::SavedPuzzle puzzle;
     bool deleted = false;
+    bool archived = false;
 };
 
 std::optional<StablePuzzleHeader> readStablePuzzle(
@@ -273,6 +274,8 @@ std::optional<StablePuzzleHeader> readStablePuzzle(
     }
     if (header.contains("deleted") && !header.at("deleted").is_boolean())
         return std::nullopt;
+    if (header.contains("archived") && !header.at("archived").is_boolean())
+        return std::nullopt;
     if (header.contains("defaultPuzzle") && !header.at("defaultPuzzle").is_boolean())
         return std::nullopt;
     if (header.contains("importKey") && !header.at("importKey").is_string())
@@ -291,6 +294,7 @@ std::optional<StablePuzzleHeader> readStablePuzzle(
         { std::string(id), std::move(name), std::move(alias),
           header.value("defaultPuzzle", false), key, soundtrack },
         header.value("deleted", false),
+        header.value("archived", false),
     };
 }
 
@@ -380,6 +384,42 @@ void writeSavedPuzzle(
         content += '\n';
     }
     atomicFile::write(path, content);
+}
+
+void writePuzzleHeader(const fs::path& output, const fs::path& original, const nlohmann::json& header)
+{
+    const auto bytes = readBinaryFile(original);
+    const auto board = original.extension() == draftSuffix ? 0 : bytes.find('\n');
+    if (board == std::string::npos || bytes.empty() ||
+        (original.extension() != draftSuffix && board + 1 == bytes.size()))
+        throw std::runtime_error("The saved puzzle board is missing.");
+    auto content = header.dump();
+    if (original.extension() == draftSuffix) content += '\n';
+    content.append(bytes, board);
+    atomicFile::write(output, content);
+}
+
+std::string availablePuzzleName(std::string_view name,
+    const std::vector<MakerDraftStore::SavedPuzzle>& puzzles)
+{
+    std::string displayName(name);
+    for (unsigned number = 2; std::ranges::find(puzzles, displayName, &MakerDraftStore::SavedPuzzle::name) != puzzles.end(); ++number) {
+        const auto suffix = " (" + std::to_string(number) + ")";
+        auto length = std::min(name.size(), MakerDraftStore::maxNameBytes - suffix.size());
+        while (length < name.size() && (static_cast<unsigned char>(name[length]) & 0xc0) == 0x80) --length;
+        displayName = std::string(name.substr(0, length)) + suffix;
+    }
+    return displayName;
+}
+
+StablePuzzleHeader retiredRecord(const fs::path& root, std::string_view id)
+{
+    const auto path = puzzlePathForId(root, id);
+    if (path && path->extension() != draftSuffix) {
+        if (auto record = readStablePuzzle(*path, id); record && record->deleted)
+            return std::move(*record);
+    }
+    throw std::runtime_error("This puzzle is no longer in the archive.");
 }
 
 } // namespace
@@ -529,9 +569,19 @@ bool MakerDraftStore::importRetired(std::string_view sourceKey) const
     return record && record->deleted;
 }
 
+std::string MakerDraftStore::expectedImportId(std::string_view sourceKey) const
+{
+    if (const auto record = importedRecord(root_, sourceKey)) return record->puzzle.id;
+    auto id = importedPuzzleId(sourceKey);
+    for (unsigned collision = 1; fs::exists(fs::symlink_status(stablePuzzlePath(root_, id))); ++collision)
+        id = importedPuzzleId(std::string(sourceKey) + "#" + std::to_string(collision));
+    return id;
+}
+
 MakerDraftStore::SavedPuzzle MakerDraftStore::importPuzzle(
     std::string_view sourceKey, std::string_view preferredId, std::string_view name,
-    const Puzzle::Definition& definition, bool defaultPuzzle, std::optional<PuzzleId> soundtrack) const
+    const Puzzle::Definition& definition, bool defaultPuzzle, std::optional<PuzzleId> soundtrack,
+    const BindPuzzle& bind) const
 {
     if (const auto error = nameError(name); !error.empty()) throw std::runtime_error(std::string(error));
     if (sourceKey.empty() || sourceKey.size() > maxImportKeyBytes ||
@@ -544,20 +594,15 @@ MakerDraftStore::SavedPuzzle MakerDraftStore::importPuzzle(
     const FileLock lock(root_ / ".writer.lock", "Maker draft writer");
     if (auto record = importedRecord(root_, sourceKey)) {
         if (record->deleted) throw std::runtime_error("The imported draft was deleted.");
+        if (bind) bind(record->puzzle);
         return std::move(record->puzzle);
     }
 
     std::vector<std::string> retired;
     const auto puzzles = listPuzzles(&retired);
-    std::string displayName(name);
-    for (unsigned number = 2; std::ranges::find(puzzles, displayName, &SavedPuzzle::name) != puzzles.end(); ++number) {
-        const auto suffix = " (" + std::to_string(number) + ")";
-        auto length = std::min(name.size(), maxNameBytes - suffix.size());
-        while (length < name.size() && (static_cast<unsigned char>(name[length]) & 0xc0) == 0x80) --length;
-        displayName = std::string(name.substr(0, length)) + suffix;
-    }
+    auto displayName = availablePuzzleName(name, puzzles);
 
-    auto id = preferredId.empty() ? importedPuzzleId(sourceKey) : std::string(preferredId);
+    auto id = preferredId.empty() ? expectedImportId(sourceKey) : std::string(preferredId);
     const auto alias = legacyName(id);
     // A private, name-derived ID cannot claim a standalone map's older link.
     if (fs::exists(fs::symlink_status(stablePuzzlePath(root_, id))) ||
@@ -567,6 +612,7 @@ MakerDraftStore::SavedPuzzle MakerDraftStore::importPuzzle(
     if (!soundtrack && sourceKey.starts_with("default/") && !sourceKey.starts_with("default/puzzle/"))
         soundtrack = legacyDefaultSoundtrack(sourceKey);
     SavedPuzzle result { id, std::move(displayName), legacyName(id), defaultPuzzle, std::string(sourceKey), soundtrack };
+    if (bind) bind(result);
     writeSavedPuzzle(root_, result, definition);
     return result;
 }
@@ -602,24 +648,7 @@ MakerDraftStore::SavedPuzzle MakerDraftStore::renamePuzzle(
                 puzzle->legacyName = puzzle->name;
         }
         puzzle->name = name;
-        if (path->extension() != draftSuffix) {
-            // The name lives only in the header line. Replace that line and
-            // copy the board bytes, so a rename cannot alter board data.
-            const auto content = readBinaryFile(*path);
-            const auto headerEnd = content.find('\n');
-            if (headerEnd == std::string::npos) {
-                throw std::runtime_error(
-                    "The saved puzzle metadata is damaged.");
-            }
-            auto renamed = puzzleHeader(*puzzle).dump();
-            renamed.append(content, headerEnd);
-            atomicFile::write(*path, renamed);
-        } else {
-            // A legacy draft has no header; renaming promotes it to a stable
-            // puzzle file, which needs the parsed board.
-            writeSavedPuzzle(
-                root_, *puzzle, Puzzle::loadDefinitionFromFile(*path));
-        }
+        writePuzzleHeader(stablePuzzlePath(root_, id), *path, puzzleHeader(*puzzle));
     }
     return std::move(*puzzle);
 }
@@ -636,9 +665,8 @@ void MakerDraftStore::deletePuzzle(std::string_view id) const
     (void)regularFileExists(path);
     auto header = puzzleHeader(*puzzle);
     header["deleted"] = true;
-    // Retire the ID and remove the board in one write. A promoted draft's
-    // old file remains hidden even if cleanup is interrupted.
-    atomicFile::write(path, header.dump() + '\n');
+    header["archived"] = true;
+    writePuzzleHeader(path, *puzzlePathForId(root_, id), header);
     if (const auto originalName = legacyName(id)) {
         const auto original = root_ / draftFilename(*originalName, draftSuffix);
         std::error_code error;
@@ -647,6 +675,52 @@ void MakerDraftStore::deletePuzzle(std::string_view id) const
             fs::remove(original, error);
         }
     }
+}
+
+std::vector<MakerDraftStore::SavedPuzzle> MakerDraftStore::archivedPuzzles() const
+{
+    std::vector<SavedPuzzle> archived;
+    for (auto& record : stablePuzzleRecords(root_)) {
+        if (record.deleted && record.archived) archived.push_back(std::move(record.puzzle));
+    }
+    std::ranges::sort(archived, [](const SavedPuzzle& first, const SavedPuzzle& second) {
+        return std::tie(first.name, first.id) < std::tie(second.name, second.id);
+    });
+    return archived;
+}
+
+MakerDraftStore::SavedPuzzle MakerDraftStore::restoreArchivedPuzzle(
+    std::string_view id, const Puzzle::Definition* sourceFallback, const BindPuzzle& bind) const
+{
+    const FileLock lock(root_ / ".writer.lock", "Maker draft writer");
+    auto record = retiredRecord(root_, id);
+    auto& puzzle = record.puzzle;
+    const auto name = availablePuzzleName(puzzle.name, listPuzzles());
+    if (name != puzzle.name) {
+        if (puzzle.legacyName && puzzle.legacyName != puzzle.name)
+            throw std::runtime_error("Rename the active puzzle named " + puzzle.name + " before restoring this draft.");
+        puzzle.legacyName = puzzle.name;
+        puzzle.name = name;
+    }
+    if (!record.archived && !sourceFallback) throw std::runtime_error("This puzzle has no archived board.");
+    if (bind) bind(puzzle);
+    if (record.archived) {
+        const auto path = stablePuzzlePath(root_, id);
+        writePuzzleHeader(path, path, puzzleHeader(puzzle));
+    } else {
+        writeSavedPuzzle(root_, puzzle, *sourceFallback);
+    }
+    return std::move(puzzle);
+}
+
+void MakerDraftStore::purgeArchivedPuzzle(std::string_view id) const
+{
+    const FileLock lock(root_ / ".writer.lock", "Maker draft writer");
+    const auto record = retiredRecord(root_, id);
+    if (!record.archived) throw std::runtime_error("This puzzle has no archived board.");
+    auto header = puzzleHeader(record.puzzle);
+    header["deleted"] = true;
+    atomicFile::write(stablePuzzlePath(root_, id), header.dump() + '\n');
 }
 
 Puzzle::Definition MakerDraftStore::load(std::string_view name) const

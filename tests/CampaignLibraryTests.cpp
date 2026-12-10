@@ -2,7 +2,9 @@
 #include "TestHarness.hpp"
 
 #include "engine/CampaignLibrary.hpp"
+#include "engine/AtomicFile.hpp"
 #include "engine/PuzzleCatalog.hpp"
+#include "engine/PuzzleAssetAssociations.hpp"
 #include "engine/MakerDraftStore.hpp"
 #include "engine/MakerRecoveryStore.hpp"
 
@@ -120,6 +122,116 @@ void checkOfficialSourcePublication()
     CHECK(installed.selectors().at(0).target == PuzzleId{0});
     CHECK(installed.selectors().at(1).target && installed.selectors().at(1).target != PuzzleId{1});
     CHECK(installed.selectors().at(1).target != PuzzleId{0});
+}
+
+void checkRepositoryPuzzleRecovery()
+{
+    TEST("recover repository puzzle archives into shared drafts and retain the official puzzle ID");
+    const ScopedTestDirectory temp("repository-puzzle-archive");
+    const auto source = temp.path() / "repo/campaign";
+    const auto runtime = temp.path() / "game/assets/campaign";
+    const auto saves = temp.path() / "saves";
+    fs::create_directories(source.parent_path() / "assets");
+    fs::create_directories(runtime.parent_path());
+    const CampaignLibrary seed(temp.path() / "seed", {});
+    fs::copy(seed.create("Fixture").contentRoot, source, fs::copy_options::recursive);
+    constexpr PuzzleId id{97};
+    std::ofstream(source / "campaign.json") << R"({"format":1,"name":"Official Campaign","highestPuzzleId":97})";
+    fs::copy(source, runtime, fs::copy_options::recursive);
+    const auto archived = puzzleFilePath(source / "Deleted", id);
+    fs::create_directories(archived.parent_path());
+    fs::copy_file(puzzleFilePath(source, {0}), archived);
+    writePuzzleMetadata(archived, "Garden", {});
+    writeDeletedPuzzleAssetAssociations(archived, {
+        .puzzle = id, .splatMaps = {{.name = "GroundSplatMapPuzzle97", .path = "textures/garden.png"}},
+        .music = AssetManifest::MusicTrack{.puzzle = id.value, .file = "audio/garden.ogg"}});
+
+    const CampaignLibrary library(saves, runtime);
+    const auto official = library.shipped();
+    const auto workspace = library.openWorkspace(official);
+    const MakerDraftStore drafts(saves / "maker-drafts", workspace / "maker-drafts");
+    auto world = drafts.loadOverworld("Overworld");
+    const auto original = world.definitions.front().definition.selectors.front();
+    auto& flag = world.definitions.front().definition.selectors.front();
+    const auto unrelated = drafts.save("Garden", drafts.loadById(*original.draftId));
+    CHECK(library.archivedPuzzles(source).at(0).id == id);
+    const auto recovered = library.restoreArchivedPuzzle(source, id);
+    CHECK(recovered.id != unrelated.id && recovered.name != unrelated.name);
+    CHECK(recovered.soundtrack == id);
+    auto edited = drafts.loadById(recovered.id);
+    edited.cameraAngles = CameraAngles{.pitchDegrees = 32, .yawDegrees = 61};
+    drafts.saveById(recovered.id, edited);
+    CHECK(library.restoreArchivedPuzzle(source, id).id == recovered.id);
+    CHECK(drafts.loadById(recovered.id) == edited);
+    CHECK(fs::is_regular_file(archived));
+    flag.draftId = recovered.id;
+    flag.draftName.reset();
+    drafts.saveOverworld("Overworld", world, true);
+    const auto local = library.publish(official);
+    CHECK(OverworldMap::load(local.contentRoot / "overworld").selectors().front().target == id);
+    // A missing manifest must roll back the archive and all campaign changes.
+    const auto before = fileContents(source);
+    checkThrows([&] { library.publishToSource(official, source, runtime); }, "missing legacy asset manifest");
+    CHECK(fileContents(source) == before);
+    const auto manifest = source.parent_path() / "assets/manifest.json";
+    std::ofstream(manifest) << R"({
+        "format":1, "textures":[],
+        "models":[{"name":"Hero","path":"hero.glb","geometry":"skinned","role":"player"}],
+        "animations":[
+            {"name":"Idle","path":"hero.glb","role":"player-idle"},
+            {"name":"Move","path":"hero.glb","role":"player-move"},
+            {"name":"Push","path":"hero.glb","role":"player-push"},
+            {"name":"Death","path":"hero.glb","role":"player-death"},
+            {"name":"DeadIdle","path":"hero.glb","role":"player-dead-idle"}]
+    })";
+    library.publishToSource(official, source, runtime);
+    for (const auto& root : {source, runtime}) {
+        CHECK(OverworldMap::load(root / "overworld").selectors().front().target == id);
+        CHECK(Puzzle::loadDefinitionFromFile(puzzleFilePath(root, id)) == edited);
+    }
+    CHECK(!fs::exists(archived));
+    CHECK(!readDeletedPuzzleAssetAssociations(archived));
+    for (const auto& path : {manifest, runtime.parent_path() / "manifest.json"}) {
+        const auto assets = capturePuzzleAssetAssociations(path, id);
+        CHECK(assets.music && assets.music->file == "audio/garden.ogg");
+        CHECK(assets.splatMaps.size() == 1);
+    }
+    drafts.deletePuzzle(recovered.id);
+    library.preparePuzzleLibrary();
+    CHECK(drafts.puzzleRetired(recovered.id));
+    CHECK(drafts.restoreArchivedPuzzle(recovered.id).id == recovered.id);
+
+    flag = original;
+    drafts.saveOverworld("Overworld", world, true);
+    library.publishToSource(official, source, runtime);
+    CHECK(fs::is_regular_file(archived));
+    // Recover a deleted local draft from the repository with its existing selector identity.
+    drafts.deletePuzzle(recovered.id);
+    writeDeletedPuzzleAssetAssociations(archived, {.puzzle = {23}});
+    checkThrows([&] { (void)library.restoreArchivedPuzzle(source, id); }, "inconsistent archived asset sidecar");
+    CHECK(drafts.puzzleRetired(recovered.id));
+    removeDeletedPuzzleAssetAssociations(archived);
+    const auto previous = fileContents(workspace).at("source-publication.json");
+    for (unsigned successfulWrites : {0U, 1U}) {
+        atomicFile::failWriteAfterForTesting(successfulWrites, std::errc::permission_denied);
+        checkThrows([&] { (void)library.restoreArchivedPuzzle(source, id); }, "failed binding or draft write");
+        CHECK(drafts.puzzleRetired(recovered.id));
+        CHECK(fileContents(workspace).at("source-publication.json") == previous);
+    }
+    CHECK(library.restoreArchivedPuzzle(source, id).id == recovered.id);
+    CHECK(drafts.loadById(recovered.id) == edited);
+    library.purgeArchivedPuzzle(source, id);
+    CHECK(!fs::exists(archived));
+    CHECK(fs::is_regular_file(source / "Deleted/retired/97"));
+    CHECK(drafts.findPuzzleById(recovered.id).has_value());
+    CHECK(drafts.findPuzzleById(unrelated.id) == unrelated);
+    checkThrows([&] { (void)library.restoreArchivedPuzzle(source, id); }, "permanently purged archive");
+    flag.draftId = recovered.id;
+    flag.draftName.reset();
+    drafts.saveOverworld("Overworld", world, true);
+    library.publishToSource(official, source, runtime);
+    CHECK(OverworldMap::load(source / "overworld").selectors().front().target->value > id.value);
+    CHECK(!fs::exists(puzzleFilePath(source, id)));
 }
 
 void checkAlternatingOfficialPublications()
@@ -313,6 +425,71 @@ void checkConcurrentSourcePuzzleEdits()
         CHECK(Puzzle::loadDefinitionFromFile(puzzleFilePath(root, {0})) == makerEdit);
         CHECK(Puzzle::loadDefinitionFromFile(puzzleFilePath(root, {1})) == externalEdit);
     }
+}
+
+void checkArchivedSourceScreen()
+{
+    TEST("restore an archived repository screen with its selector, edit it, and publish it again");
+    const ScopedTestDirectory temp("official-archived-screen");
+    const auto source = temp.path() / "source";
+    const auto runtime = temp.path() / "runtime";
+    const auto saves = temp.path() / "saves";
+    const CampaignLibrary seed(temp.path() / "seed", {});
+    fs::copy(seed.create("Fixture").contentRoot, source, fs::copy_options::recursive);
+    fs::copy(source, runtime, fs::copy_options::recursive);
+    const auto archive = source / "overworld/Deleted/screen12.scr";
+    fs::create_directories(archive.parent_path());
+    auto original = Puzzle::loadDefinitionFromFile(source / "overworld/screen1.scr");
+    original.layers[1][1][1] = tileTypeToChar(TileType::Air);
+    const auto writeArchive = [&](const Puzzle::Definition& board) {
+        std::ofstream output(archive);
+        for (const auto& line : Puzzle::serializeDefinition(board)) output << line << '\n';
+    };
+    writeArchive(original);
+    std::ofstream(archive.parent_path() / "notes.txt") << "retained";
+    const CampaignLibrary library(saves, runtime);
+    const auto info = library.shipped();
+    const MakerDraftStore store(saves / "maker-drafts", library.openWorkspace(info) / "maker-drafts");
+    auto world = store.loadOverworld("Overworld");
+    std::ofstream(archive.parent_path() / "screen13.scr") << "unreadable board";
+    CHECK(library.archivedOverworldScreenIds(source) == (std::vector<OverworldScreenId>{12, 13}));
+    auto archived = library.loadArchivedOverworldScreen(source, 12);
+    const auto& flag = archived.definition.selectors.at(0);
+    CHECK(!flag.target && flag.draftId == world.definitions.at(0).definition.selectors.at(0).draftId);
+    const OverworldScreenSpec restoredSlot{12, "screen12.scr", {-1, 0}};
+    world.layout->screens.push_back(restoredSlot);
+    world.definitions.push_back(archived);
+    world.definitions.back().definition.cameraAngles = CameraAngles{35, 50};
+    store.saveOverworld("Overworld", world, true);
+    const auto local = library.publish(info);
+    CHECK(OverworldMap::load(local.contentRoot / "overworld").screen(12)->slot == restoredSlot.slot);
+    CHECK(fs::is_regular_file(archive) && !fs::exists(source / "overworld/screen12.scr"));
+
+    auto externallyEdited = original;
+    externallyEdited.cameraAngles = CameraAngles{40, 75};
+    writeArchive(externallyEdited);
+    const auto before = fileContents(source);
+    checkThrows([&] { library.publishToSource(info, source, runtime); }, "archive changed after restore");
+    CHECK(fileContents(source) == before && !fs::exists(runtime / "overworld/screen12.scr"));
+    writeArchive(original);
+    library.publishToSource(info, source, runtime);
+    CHECK(!fs::exists(archive));
+    CHECK(fs::is_regular_file(archive.parent_path() / "notes.txt"));
+    CHECK(OverworldMap::load(runtime / "overworld").screen(12)->definition.cameraAngles ==
+        world.definitions.back().definition.cameraAngles);
+
+    world.archivedScreens.push_back(world.definitions.back());
+    world.definitions.pop_back();
+    world.layout->screens.pop_back();
+    store.saveOverworld("Overworld", world, true);
+    library.publishToSource(info, source, runtime);
+    CHECK(fs::exists(archive) && !fs::exists(runtime / "overworld/screen12.scr"));
+    world.layout->screens.push_back(restoredSlot);
+    world.definitions.push_back(world.archivedScreens.front());
+    world.archivedScreens.clear();
+    store.saveOverworld("Overworld", world, true);
+    library.publishToSource(info, source, runtime);
+    CHECK(!fs::exists(archive) && fs::exists(runtime / "overworld/screen12.scr"));
 }
 
 void checkRenaming()
@@ -766,6 +943,9 @@ void checkPortableMembership()
     const auto missing = arrival.puzzleIds(c).at(0);
     CHECK(!shared.findPuzzleById(missing));
     checkThrows([&] { (void)arrival.publish(c); }, "deleted portable member stays missing");
+    CHECK(shared.restoreArchivedPuzzle(importedId).id == missing);
+    CHECK(arrival.puzzleIds(c) == std::vector<std::string>{importedId});
+    CHECK(loadPuzzleCatalog(arrival.publish(c).contentRoot).puzzles.size() == 1);
     CHECK(shared.loadById(id) == unrelated);
 }
 
@@ -876,6 +1056,8 @@ int main()
     try {
         checkBundledRoundTrip();
         checkOfficialSourcePublication();
+        checkRepositoryPuzzleRecovery();
+        checkArchivedSourceScreen();
         checkAlternatingOfficialPublications();
         checkAuthoring();
         checkSharedSelectorLinks();

@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -44,6 +45,10 @@ public:
         bool operator==(const SavedPuzzle&) const = default;
     };
 
+    // Persists a campaign binding after name and identity resolution, before
+    // making the draft visible to other readers.
+    using BindPuzzle = std::function<void(const SavedPuzzle&)>;
+
     explicit MakerDraftStore(std::filesystem::path root);
     MakerDraftStore(std::filesystem::path puzzleRoot, std::filesystem::path overworldRoot);
 
@@ -61,7 +66,7 @@ public:
     // Re-importing the same source preserves its identity, name and local edits.
     SavedPuzzle importPuzzle(std::string_view sourceKey, std::string_view preferredId,
         std::string_view name, const Puzzle::Definition& definition, bool defaultPuzzle = false,
-        std::optional<PuzzleId> soundtrack = {}) const;
+        std::optional<PuzzleId> soundtrack = {}, const BindPuzzle& bind = {}) const;
     // Legacy links resolve against the old name's original identity before
     // looking for a current display name. An explicit ID never falls back.
     [[nodiscard]] std::optional<SavedPuzzle> resolvePuzzle(
@@ -76,6 +81,11 @@ public:
         const Puzzle::Definition& definition) const;
     SavedPuzzle renamePuzzle(std::string_view id, std::string_view name) const;
     void deletePuzzle(std::string_view id) const;
+    [[nodiscard]] std::vector<SavedPuzzle> archivedPuzzles() const;
+    SavedPuzzle restoreArchivedPuzzle(std::string_view id,
+        const Puzzle::Definition* sourceFallback = nullptr, const BindPuzzle& bind = {}) const;
+    void purgeArchivedPuzzle(std::string_view id) const;
+    [[nodiscard]] std::string expectedImportId(std::string_view sourceKey) const;
     [[nodiscard]] Puzzle::Definition load(std::string_view name) const;
     [[nodiscard]] Puzzle::Definition loadById(std::string_view id) const;
     [[nodiscard]] std::optional<DraftVersion> draftVersion(

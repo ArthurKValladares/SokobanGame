@@ -44,6 +44,8 @@ struct OverworldLayout {
 // its parent directory so project transactions can stage or inspect one file.
 [[nodiscard]] OverworldLayout loadOverworldLayout(
     const std::filesystem::path& path);
+[[nodiscard]] std::optional<OverworldScreenId> overworldScreenIdFromFilename(
+    const std::filesystem::path& path);
 void writeOverworldLayout(
     const std::filesystem::path& path,
     const OverworldLayout& layout);
@@ -81,6 +83,9 @@ struct OverworldSelectorRuntime {
 struct OverworldDefinitionOverride {
     OverworldScreenId screen = 0;
     Puzzle::Definition definition;
+    // Identifies the repository archive this screen was imported from, even
+    // after restoring and editing its contents in Maker.
+    std::optional<std::string> sourceFingerprint = std::nullopt;
 };
 
 // An editor draft may replace the topology as well as any number of component
@@ -89,6 +94,8 @@ struct OverworldDefinitionOverride {
 struct OverworldDraftOverride {
     std::optional<OverworldLayout> layout;
     std::vector<OverworldDefinitionOverride> definitions;
+    // Maker retains removed components outside the playable layout.
+    std::vector<OverworldDefinitionOverride> archivedScreens {};
 };
 
 // Separately authored overworld chunks composed into one ordinary Puzzle.

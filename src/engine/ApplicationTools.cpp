@@ -1304,7 +1304,7 @@ void ApplicationTools::serviceSolutionStore(bool draining)
                     if (change.file.parent_path().filename() == "drafts") {
                         line += " as solutions/drafts/";
                         line += file;
-                        line += ". Save this draft to publish its solution.";
+                        line += ". Publishing the matching puzzle to the repository promotes this solution.";
                     } else {
                         line += " as solutions/";
                         line += file;
@@ -1371,7 +1371,7 @@ void ApplicationTools::drawSolutionPanel()
     }
     ImGui::TextWrapped(
         "Campaign and draft solves are verified and saved automatically. "
-        "Save an edited screen to publish its recorded solution.");
+        "Publishing a matching puzzle to the repository promotes its recorded solution.");
     if (solutionJob_.valid() || !solutionJobs_.empty()) {
         ImGui::TextDisabled("Checking solutions...");
     }

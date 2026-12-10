@@ -1,4 +1,5 @@
 #include "engine/Puzzle.hpp"
+#include "engine/ElevatorRoute.hpp"
 
 #include "engine/LightingMoodJson.hpp"
 #include "engine/PathText.hpp"
@@ -39,9 +40,6 @@ constexpr std::string_view portalPrefix = "@portal ";
 constexpr std::string_view objectLinkPrefix = "@objectlink ";
 constexpr std::string_view linkColorPrefix = "@linkcolor ";
 constexpr std::string_view linkGroupNamePrefix = "@linkname ";
-// Far more stops than any board has layers; it keeps an elevator's cycle
-// phase (2 * stops - 2 values) inside GameState's 8-bit field.
-constexpr std::size_t maximumElevatorStops = 64;
 constexpr std::string_view platePrefix = "@plate ";
 constexpr std::string_view groundSplatPrefix = "@groundsplat ";
 constexpr std::string_view groundPaintPrefix = "@groundpaint ";

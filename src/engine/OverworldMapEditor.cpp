@@ -4,7 +4,6 @@
 #include "engine/TileTypes.hpp"
 
 #include <algorithm>
-#include <charconv>
 #include <cmath>
 #include <fstream>
 #include <limits>
@@ -33,25 +32,6 @@ void writeDefinition(
         throw std::runtime_error(
             "cannot write overworld screen " + path.string());
     }
-}
-
-std::optional<OverworldScreenId> screenIdFromFilename(
-    const std::filesystem::path& path)
-{
-    const std::string name = path.filename().string();
-    constexpr std::string_view prefix = "screen";
-    constexpr std::string_view suffix = ".scr";
-    if (!name.starts_with(prefix) || !name.ends_with(suffix)) {
-        return std::nullopt;
-    }
-    const char* begin = name.data() + prefix.size();
-    const char* end = name.data() + name.size() - suffix.size();
-    uint32_t id = 0;
-    const auto parsed = std::from_chars(begin, end, id);
-    if (parsed.ec != std::errc {} || parsed.ptr != end || id == 0) {
-        return std::nullopt;
-    }
-    return id;
 }
 
 bool containsId(
@@ -173,7 +153,7 @@ std::vector<OverworldScreenId> OverworldMapEditor::deletedScreens() const
             break;
         }
         if (entry.is_regular_file(error)) {
-            if (const auto id = screenIdFromFilename(entry.path())) {
+            if (const auto id = overworldScreenIdFromFilename(entry.path())) {
                 result.push_back(*id);
             }
         }

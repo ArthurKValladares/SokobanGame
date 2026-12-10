@@ -1012,9 +1012,15 @@ its line at the new level, and enemies and heroes carried next to each other
 attack. While the platform is elsewhere its starting cell is open shaft that
 units can fall into. Static tiles in the shaft, including a pressure plate
 authored on top of the platform, stay where they are. An elevator with one
-stop or no linked plates never moves. Its stops are edited under Elevator
-Stops in the ImGui Tiles palette: type them as `0, 3, 5, 7`, and the editor
-shows the other stops as dithered platforms.
+stop or no linked plates never moves.
+
+In Maker, select the platform in **Properties** or **Connect** and choose
+**Edit Route**. Enter the layer numbers shown in Maker, separated by commas,
+in the order the platform should visit them. Include the platform's own layer
+once. For example, with the platform on layer 3, the route `1, 3, 2`
+previews a round trip of **3 → 2 → 3 → 1 → 3**. Choose **Apply** to commit
+the whole route as one undoable edit. Maker labels the bottom layer 1, which
+corresponds to layer 0 in the puzzle file.
 
 Pressure plates, buttons, levers, rotators, lock plates, portals, rail stops and Ends use
 the Plate tile property (`TileProperty::Plate`) to support authored occupants.
@@ -1292,6 +1298,27 @@ shared, and the Official Campaign uses your existing saves.
    [recorded solutions](#solutions) before merging.
 
 Progress is keyed by stable puzzle IDs. Adding, removing, or reordering selectors preserves other puzzles' completion records.
+
+To recover a deleted puzzle, open **Load → Archived Puzzles** in Puzzle Maker,
+select a draft, and choose **Restore**. It returns to the shared library with
+the same ID, so existing selectors can use it again. **Delete Forever** asks
+for confirmation. Drafts deleted by older Maker versions can only be recovered
+if another copy of the board exists.
+
+To recover an overworld screen, open **Map → Recover Screen**, choose the
+screen, then click an empty slot. Use **Undo** to reverse the placement and
+**Save** to keep it. Each overworld keeps its own screen archive. If the map
+has changed, Maker reports adjustments to the player start, water layer, or
+links. Deleting a screen clears incoming prerequisites and unpairs portals on
+other screens. Use **Order** and **Connect** to reattach those links after recovery.
+
+When editing the Official Campaign in a developer checkout, **Archived
+Puzzles → Repository** also lists puzzles archived by the previous editor.
+Restore a puzzle, attach it to a selector and use **Publish to Repository** to
+ship it again. **Recover Screen** also lists the checkout's archived overworld
+screens. Restoring a repository item edits your working draft. Confirming
+**Delete Forever** in the Repository tab removes the archived puzzle from the
+checkout immediately.
 
 Maker brings saved puzzle drafts from older campaign workspaces into the shared
 library when you open it. If two drafts have the same name, each keeps its own
@@ -1922,22 +1949,23 @@ In Visual Studio's Open Folder mode, add arguments with the startup item's
 
 ## Solutions
 
-Play each finished campaign puzzle or editor draft from its authored start.
-Developer builds record the inputs from a successful playthrough automatically.
+In a developer build, solve a puzzle from its authored starting positions to
+record a solution for CI.
 
-1. For a campaign puzzle, open it through the campaign or launch a developer
-   build with `--puzzle <id>` to start a fresh attempt. For a draft,
-   use **Play Draft** or `F5` to start at the authored hero positions.
+1. In Maker, choose **Test Play** on a puzzle draft, or start **Test Play** on
+   its overworld and enter the linked **Puzzle Selector**. Both routes start
+   the puzzle at its authored hero positions. A fresh attempt in campaign
+   play, a `--puzzle <id>` launch, and **Play Draft** in the developer Puzzle
+   Editor also support recording.
 
    ```powershell
    .\out\dev\Debug\sokoban.exe --puzzle 17
    ```
 
-2. Solve the puzzle. Campaign play and **Play Draft** capture the controls and
-   simulation timing through the first winning frame. A worker replays the
-   run and keeps the shortest passing recording, even on boards with
-   continuous movement.
-   Check **Puzzle Editor > Solutions** or the Log for the result.
+2. Solve the puzzle. The developer build captures controls and simulation
+   timing through the first winning frame. A worker replays the run and
+   keeps the shortest passing recording, even on boards with continuous
+   movement. Check the Log or **Puzzle Editor > Solutions** for the result.
 3. Review the recorded file in `solutions/` and run the coverage audit before
    merging.
 
@@ -1946,11 +1974,18 @@ Developer builds record the inputs from a successful playthrough automatically.
    ctest --preset dev -R '^solution_replay$' --output-on-failure
    ```
 
-Finished puzzles use `solutions/puzzle<ID>.solution`. A Play Draft win
-with the same gameplay content goes straight to that puzzle's recording. A win
-on an unsaved layout goes to `solutions/drafts/<digest>.solution`, which Git
-ignores. Saving a puzzle with that content promotes the draft recording.
-The store matches recordings to puzzles by gameplay digest. When a new recording takes the filename of an older layout,
+If the puzzle's gameplay digest matches a puzzle already in the repository
+campaign, its verified recording goes straight to `solutions/puzzle<ID>.solution`.
+Otherwise it stays in `solutions/drafts/<digest>.solution`, which Git ignores.
+To bring a new Maker layout and its recording into CI, attach the saved puzzle
+to the Official Campaign and choose **Campaigns → Publish to Repository**.
+After publication, the store promotes the matching draft recording to the
+published puzzle ID. **Save** and **Save Campaign for Play** keep Maker changes
+local. Saving a matching layout to the repository from the developer Puzzle
+Editor also promotes its recording. Shipping builds use **Test Play** to try
+drafts and keep the repository solution store untouched.
+
+When a new recording takes the filename of an older layout,
 the older recording moves to `drafts/` and can return if the layout is
 restored. Smoke and evidence runs leave the store untouched.
 

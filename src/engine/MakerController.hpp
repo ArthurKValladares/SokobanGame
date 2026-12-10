@@ -27,6 +27,7 @@
 #include "engine/ParticleSystem.hpp"
 #include "engine/PresentationSettings.hpp"
 #include "engine/PuzzleSelectorState.hpp"
+#include "engine/SolutionStore.hpp"
 #include "engine/SplatCanvas.hpp"
 #include "engine/TurretParticleEffect.hpp"
 #include "engine/render/RenderTypes.hpp"
@@ -101,6 +102,12 @@ public:
     [[nodiscard]] virtual std::vector<std::filesystem::path> unregisteredDecorationMeshes() { return {}; }
     [[nodiscard]] virtual std::optional<std::string> registerDecorationMesh(const std::filesystem::path&) { return {}; }
     [[nodiscard]] virtual std::filesystem::path sourceCampaignPublishRoot() const { return {}; }
+    virtual void publishSourceCampaign(const CampaignLibrary& library, const CampaignInfo& campaign,
+        const std::filesystem::path& root)
+    {
+        library.publishToSource(campaign, root, library.shipped().contentRoot);
+    }
+    virtual void savePlaytestSolution(solution::SolveToStore solve) = 0;
 
     // The window. A host without one returns null and zero sizes.
     [[nodiscard]] virtual SDL_Window* window() = 0;
@@ -157,9 +164,8 @@ struct MakerEditFrameEnvironment {
 // and Test Play state, and the frame that draws and drives them.
 //
 // Application owns one, forwards events and one draw call per frame, and
-// answers MakerHost. The simulation step and render frame of a Test Play stay
-// with Application, which owns the gameplay effects and audio they share with
-// the campaign; they reach the boards through playtest().
+// answers MakerHost. Application drives Test Play and presents its effects,
+// audio and render frame. Each board owns its simulation and solution capture.
 class MakerController {
 public:
     struct PlaytestBoard {
@@ -171,6 +177,7 @@ public:
         TurretFlameSystem turretFlames;
         BeamEffectSystem beams;
         LecternDialog lecternDialog;
+        std::optional<solution::SolveToStore> solutionCapture;
         bool solved = false;
     };
     // Playtest and Puzzle write their default constructors out rather than
@@ -320,6 +327,7 @@ public:
         return playtest_ ? &*playtest_ : nullptr;
     }
     [[nodiscard]] bool tryEnterPlaytestSelector();
+    [[nodiscard]] GameplayLoop::UpdateResult updatePlaytestGameplay(const GameplayLoop::InputFrame& input, float dt);
     [[nodiscard]] PuzzleSelectorStatus playtestSelectorStatus(
         const OverworldSelectorRuntime& selector) const;
 
@@ -351,6 +359,10 @@ private:
         MakerDraftDialogMode mode;
         std::vector<std::string> names;
         std::vector<MakerPuzzleRow> puzzles;
+        std::vector<MakerArchivedPuzzleRow> archivedPuzzles;
+        std::vector<OverworldScreenId> archivedScreens;
+        MakerDraftDialogMode archiveOrigin = MakerDraftDialogMode::Load;
+        std::optional<MakerArchivedPuzzleRow> purgePuzzle;
         std::vector<CampaignInfo> campaigns;
         std::unordered_map<std::string, std::filesystem::path> sourceMeshes;
         std::string campaignToRemove;
@@ -478,15 +490,18 @@ private:
     [[nodiscard]] bool openBoardItem(
         GridPosition3 cell,
         bool selectorsOnly = false);
-    void openDraftDialog(MakerDraftDialogMode mode, std::string_view name = {});
+    void openDraftDialog(MakerDraftDialogMode mode, std::string_view name = {}, std::string error = {});
     void closeDraftDialog();
     void handleDraftDialogAction(const MakerDraftDialogAction& action);
     void applyDraftDialogAction(const MakerDraftDialogAction& action);
     void handleCampaignAction(const MakerDraftDialogAction& action);
+    void handlePuzzleArchiveAction(const MakerDraftDialogAction& action);
     void confirmCampaignRemoval(std::string_view id, std::string_view name);
     void switchWorkspace(std::optional<CampaignInfo> campaign, bool promptForRecovery = true);
     void saveCampaignDrafts();
     [[nodiscard]] std::filesystem::path repositoryPublishRoot() const;
+    void refreshRepositoryScreenIds(MakerSession& session, const std::optional<CampaignInfo>& campaign,
+        std::string* error = nullptr) const;
     void readPuzzleCatalog();
     [[nodiscard]] std::unordered_set<std::string> currentOverworldPuzzleIds() const;
     void populatePuzzlePicker(DraftDialog& dialog);

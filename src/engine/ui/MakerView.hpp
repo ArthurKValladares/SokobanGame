@@ -50,6 +50,7 @@ struct MakerLinkInspector {
     bool canCreate = false;
     bool canSelectOther = false;
     std::optional<bool> elevatorStopOnLayer;
+    bool canEditElevatorRoute = false;
     std::optional<Vec3> groupColor;
     std::span<const Vec3> groupColors;
 };
@@ -238,6 +239,7 @@ enum class MakerCommand : uint8_t {
     SelectOtherLinkEndpoint,
     ToggleLinkLayer,
     ToggleElevatorStop,
+    EditElevatorRoute,
     EditLinkGroupColor,
     Help,
     Camera,
@@ -316,6 +318,7 @@ enum class MakerDraftDialogMode : uint8_t {
     NameLinkGroup,
     RenameLinkGroup,
     LecternText,
+    ElevatorRoute,
     SelectorTarget,
     ConfirmDeleteLayer,
     RenameDraft,
@@ -329,6 +332,9 @@ enum class MakerDraftDialogMode : uint8_t {
     CampaignFromOverworld,
     ConfirmRemoveCampaign,
     ConfirmPublishToRepository,
+    ArchivedPuzzles,
+    ConfirmPurgePuzzle,
+    ArchivedScreens,
     RenameGroundMap,
     GroundTexture,
     GroundBrushValue,
@@ -341,6 +347,12 @@ struct MakerPuzzleRow {
     std::string name;
     bool defaultPuzzle = false;
     bool shippedPuzzle = false;
+};
+
+struct MakerArchivedPuzzleRow {
+    std::string key;
+    std::string name;
+    std::optional<PuzzleId> repositoryId;
 };
 
 struct MakerDraftDialogState {
@@ -365,8 +377,12 @@ struct MakerDraftDialogState {
     bool bundledCampaign = false;
     bool canPublishToRepository = false;
     std::span<const MakerPuzzleRow> puzzles;
+    std::span<const MakerArchivedPuzzleRow> archivedPuzzles;
+    bool repositoryArchive = false;
     std::size_t groundField = 0;
     MakerMeshField meshField = MakerMeshField::PositionX;
+    int elevatorStartLayer = 0;
+    uint32_t elevatorLayerCount = 1;
 };
 
 struct MakerDraftDialogAction {
@@ -384,6 +400,7 @@ struct MakerDraftDialogAction {
         PublishToRepository,
         SubmitCampaign,
         StandaloneDrafts,
+        BrowseArchivedPuzzles,
     };
     Command command = Command::None;
     std::string name;
@@ -429,7 +446,9 @@ struct MakerOverworldMapAction {
         Move,
         Delete,
         Undo,
-        Redo
+        Redo,
+        BrowseArchive,
+        Restore,
     };
     Command command = Command::None;
     OverworldScreenId screen = 0;
@@ -493,6 +512,7 @@ public:
         const MakerCameraDialogState& state,
         const MakerViewInput& input = {});
     void beginOverworldMap();
+    void chooseRestoreSlot(OverworldScreenId screen);
     // Back cancels a pending move or deletion before closing the overview.
     [[nodiscard]] bool cancelOverworldMapAction();
     [[nodiscard]] MakerOverworldMapAction drawOverworldMap(
@@ -593,6 +613,7 @@ private:
     UiControlId overworldMapFocus_ = 0;
     std::optional<MapMove> overworldMapMove_;
     std::optional<OverworldScreenId> overworldMapDelete_;
+    std::optional<OverworldScreenId> overworldMapRestore_;
     Vec2 palettePointer_;
     bool paletteKeyboardFocus_ = false;
     UiTextField searchField_;
@@ -620,6 +641,7 @@ private:
     uint32_t draftHeight_ = 0;
     uint32_t resizeOriginalWidth_ = 0;
     uint32_t resizeOriginalHeight_ = 0;
+    float elevatorDialogHeight_ = 0.0f;
 };
 
 } // namespace sokoban

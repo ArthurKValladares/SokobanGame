@@ -20,6 +20,10 @@ namespace sokoban {
 class MakerDraftStore;
 struct MakerRecoverySnapshot;
 
+// Maker displays layer 1 for board index 0. A valid route retains input order.
+[[nodiscard]] std::optional<std::vector<int>> parseMakerElevatorRoute(
+    std::string_view text, int startLayer, uint32_t layerCount, std::string& error);
+
 // Owns the active Maker draft and its edit history independently of the
 // campaign.
 class MakerSession {
@@ -139,6 +143,16 @@ public:
         OverworldScreenId screen,
         OverworldSlot destination);
     bool deleteOverworldScreen(OverworldScreenId screen);
+    [[nodiscard]] std::vector<OverworldScreenId> archivedOverworldScreens()
+        const;
+    [[nodiscard]] bool hasLocalArchivedScreen(OverworldScreenId screen) const;
+    bool restoreOverworldScreen(
+        OverworldScreenId screen,
+        OverworldSlot destination);
+    bool restoreOverworldScreen(
+        OverworldDefinitionOverride source,
+        OverworldSlot destination);
+    void setRepositoryArchivedScreenIds(std::vector<OverworldScreenId> ids);
     [[nodiscard]] bool showNeighbors() const { return showNeighbors_; }
     void toggleNeighbors();
     [[nodiscard]] bool placingSelector() const { return placingSelector_; }
@@ -256,6 +270,7 @@ public:
     bool setInspectedLockPlateStartEnabled(bool startEnabled);
     bool setInspectedMinecartDirection(uint8_t direction);
     bool toggleInspectedElevatorStop();
+    bool setElevatorRoute(GridPosition3 cell, std::vector<int> stops);
     [[nodiscard]] std::optional<Region> selection() const;
     bool selectArea(GridPosition3 anchor, GridPosition3 corner);
     void clearSelection();
@@ -304,7 +319,10 @@ public:
 
     // Finish an open edit stroke and compile a playable puzzle for Test
     // Play. Invalid drafts stay editable and report the loader's explanation.
-    [[nodiscard]] std::optional<Puzzle> buildPlaytestPuzzle();
+    // An authored puzzle run can retain the exact source used to build it for
+    // replay.
+    [[nodiscard]] std::optional<Puzzle> buildPlaytestPuzzle(
+        Puzzle::Definition* testedDefinition = nullptr);
     [[nodiscard]] std::optional<OverworldMap> buildOverworldPlaytestMap();
     // A supplied lookup can check both presence and playability of saved
     // puzzles.
@@ -339,10 +357,18 @@ private:
         OverworldScreenId screen = 0;
         // A world history entry shares every component it didn't modify.
         std::shared_ptr<const Puzzle::Definition> definition;
+        std::optional<std::string> sourceFingerprint;
+
+        [[nodiscard]] OverworldDefinitionOverride draftOverride() const;
+        static OverworldComponent fromDraft(OverworldDefinitionOverride draft);
     };
     struct OverworldState {
         OverworldLayout layout;
         std::vector<OverworldComponent> components;
+        // Ordinary strokes share the whole archive with their undo history.
+        std::shared_ptr<std::vector<OverworldComponent>> archivedScreens =
+            std::make_shared<std::vector<OverworldComponent>>();
+        std::vector<OverworldComponent>& editArchive();
         uint64_t revision = 0;
         // Weight of immutable masks replaced by the edit leading to this state.
         std::size_t maskHistoryBytes = 0;
@@ -369,6 +395,11 @@ private:
 
     [[nodiscard]] bool validateOverworldEdit(
         const OverworldDraftOverride& draft);
+    [[nodiscard]] OverworldDraftOverride activeOverworldDraft() const;
+    bool restoreArchivedScreen(
+        OverworldDefinitionOverride source,
+        OverworldSlot destination,
+        std::optional<std::size_t> localIndex);
     void replaceOverworld(OverworldDraftOverride draft, std::string name);
     [[nodiscard]] std::optional<OverworldCell> overworldCell(
         GridPosition3 cell,
@@ -460,6 +491,8 @@ private:
     std::optional<GridPosition> lastCell_;
     std::vector<bool> visited_;
     std::optional<OverworldState> overworld_;
+    // Checkout files are indexed by ID. Their definitions are loaded on demand.
+    std::vector<OverworldScreenId> repositoryArchivedScreenIds_;
     std::optional<OverworldState> overworldBeforeStroke_;
     std::vector<OverworldState> overworldUndo_;
     std::vector<OverworldState> overworldRedo_;

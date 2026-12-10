@@ -37,6 +37,7 @@ struct UiSearchPickerOptions {
     bool selectEmptyChoiceInitially = false;
     std::array<std::string_view, 2> tabs {};
     std::span<const UiSearchPickerEntry> entries;
+    std::string_view secondaryLabel;
 };
 
 struct UiSearchPickerInput {
@@ -49,7 +50,7 @@ struct UiSearchPickerInput {
 };
 
 struct UiSearchPickerResult {
-    enum class Command : uint8_t { None, Cancel, Choose, Rename, Delete };
+    enum class Command : uint8_t { None, Cancel, Choose, Rename, Delete, Secondary };
     Command command = Command::None;
     // Valid for the lifetime of the choices supplied to draw(). An empty
     // value can be explicitly chosen when emptyChoiceLabel is supplied.

@@ -2,11 +2,13 @@
 
 #include "engine/EditorInteraction.hpp"
 #include "engine/EditorTilePalette.hpp"
+#include "engine/ElevatorRoute.hpp"
 #include "engine/MakerDraftStore.hpp"
 #include "engine/MakerRecoveryStore.hpp"
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <limits>
@@ -152,6 +154,92 @@ Vec3 nextUnusedPortalColor(const std::set<uint32_t>& used)
     };
 }
 
+std::string reconcileRestoredScreen(
+    const OverworldDraftOverride& active,
+    OverworldDefinitionOverride& restored)
+{
+    auto& definition = restored.definition;
+    std::string adjustments;
+    const bool activeStart =
+        std::ranges::any_of(active.definitions, [](const auto& component) {
+            return hasOverworldPlayer(component.definition);
+        });
+    if (activeStart && PuzzleEditor::removeOverworldPlayer(definition))
+        adjustments += " Kept the existing Lorekeeper start.";
+
+    const auto water = active.definitions.front().definition.waterLayer;
+    if (definition.waterLayer != water) {
+        definition.waterLayer = water;
+        if (water && *water >= definition.layers.size()) {
+            definition.layers.resize(
+                static_cast<std::size_t>(*water) + 1,
+                std::vector<std::string>(
+                    active.layout->screenHeight,
+                    std::string(
+                        active.layout->screenWidth,
+                        tileTypeToChar(TileType::Air))));
+        }
+        adjustments += " Used the current map's water layer.";
+    }
+
+    std::set<std::pair<OverworldScreenId, uint32_t>> selectors;
+    std::map<uint32_t, std::size_t> livePortalCounts;
+    for (const auto& component : active.definitions) {
+        for (const auto& selector : component.definition.selectors)
+            selectors.emplace(component.screen, selector.id);
+        for (const auto& portal : component.definition.portals)
+            if (portal.overworldPair) ++livePortalCounts[portal.overworldPair];
+    }
+    for (const auto& selector : definition.selectors)
+        selectors.emplace(restored.screen, selector.id);
+    std::size_t missing = 0;
+    for (auto& selector : definition.selectors)
+        missing += std::erase_if(
+            selector.prerequisites,
+            [&](const Puzzle::SelectorRef& prerequisite) {
+                return !selectors.contains(
+                    { prerequisite.screen, prerequisite.id });
+            });
+    if (missing == 1)
+        adjustments += " Removed one missing selector prerequisite.";
+    else if (missing > 1)
+        adjustments += " Removed " + std::to_string(missing) +
+            " missing selector prerequisites.";
+
+    // An archived ID can already be a complete pair in the current map.
+    // Preserve live links and keep any archived partners local to this screen.
+    std::map<uint32_t, std::size_t> restoredCounts;
+    std::set<uint32_t> colors;
+    for (const auto& portal : definition.portals) {
+        colors.insert(portalColorKey(portal.color));
+        if (portal.overworldPair) ++restoredCounts[portal.overworldPair];
+    }
+    std::map<uint32_t, Vec3> localColors;
+    bool unmatched = false;
+    for (auto& portal : definition.portals) {
+        if (!portal.overworldPair) continue;
+        const auto pair = portal.overworldPair;
+        const auto total = livePortalCounts[pair] + restoredCounts[pair];
+        if (total > 2 && livePortalCounts[pair]) {
+            auto [color, inserted] = localColors.try_emplace(pair);
+            if (inserted) {
+                color->second = nextUnusedPortalColor(colors);
+                colors.insert(portalColorKey(color->second));
+            }
+            portal.overworldPair = 0;
+            portal.scope = 0;
+            portal.color = color->second;
+            unmatched |= restoredCounts[pair] != 2;
+        } else {
+            unmatched |= total != 2;
+        }
+    }
+    if (!localColors.empty())
+        adjustments += " Kept the current map's portal pairs.";
+    if (unmatched) adjustments += " Use Connect to pair unmatched portals.";
+    return adjustments;
+}
+
 template <typename Record>
 std::optional<std::size_t> recordIndex(
     const std::vector<Record>& records,
@@ -163,6 +251,45 @@ std::optional<std::size_t> recordIndex(
 }
 
 } // namespace
+
+std::optional<std::vector<int>> parseMakerElevatorRoute(
+    std::string_view text, int startLayer, uint32_t layerCount, std::string& error)
+{
+    constexpr std::string_view whitespace = " \t\r\n";
+    const auto trimLeft = [&] { text.remove_prefix(std::min(text.size(), text.find_first_not_of(whitespace))); };
+    trimLeft();
+    std::vector<int> stops;
+    while (!text.empty()) {
+        int stop = 0;
+        const auto* end = text.data() + text.size();
+        const auto parsed = std::from_chars(text.data(), end, stop);
+        if (parsed.ec != std::errc{}) {
+            error = "Enter layer numbers separated by commas or spaces.";
+            return std::nullopt;
+        }
+        stops.push_back(stop);
+        if (stops.size() > maximumElevatorStops) break;
+        text.remove_prefix(static_cast<std::size_t>(parsed.ptr - text.data()));
+        if (text.empty()) break;
+        const bool separated = whitespace.find(text.front()) != std::string_view::npos;
+        trimLeft();
+        if (text.starts_with(',')) {
+            text.remove_prefix(1);
+            trimLeft();
+            if (text.empty()) {
+                error = "Enter a layer number after the comma.";
+                return std::nullopt;
+            }
+        } else if (!separated) {
+            error = "Separate elevator stops with commas or spaces.";
+            return std::nullopt;
+        }
+    }
+    error = elevatorRouteError(stops, startLayer + 1, 1, layerCount);
+    if (!error.empty()) return std::nullopt;
+    for (int& stop : stops) --stop;
+    return stops;
+}
 
 MakerSession::MakerSession()
 {
@@ -1321,19 +1448,25 @@ bool MakerSession::toggleInspectedElevatorStop()
 
 bool MakerSession::toggleElevatorStopAt(GridPosition3 cell)
 {
-    endStroke();
-    const auto& elevators = editor_.elevators();
-    const auto elevator =
-        std::ranges::find(elevators, cell, &Puzzle::Elevator::cell);
+    const auto elevator = recordIndex(editor_.elevators(), cell);
     const auto layer = static_cast<int>(editor_.activeLayer());
-    if (elevator == elevators.end() || elevator->cell.z == layer) return false;
+    if (!elevator || cell.z == layer) return false;
 
-    auto stops = elevator->levels;
+    auto stops = editor_.elevators()[*elevator].levels;
     if (std::erase(stops, layer) == 0) stops.push_back(layer);
+    return setElevatorRoute(cell, std::move(stops));
+}
+
+bool MakerSession::setElevatorRoute(GridPosition3 cell, std::vector<int> stops)
+{
+    endStroke();
+    const auto elevator = recordIndex(editor_.elevators(), cell);
+    if (!elevator) {
+        status_ = "The selected elevator is no longer on this board.";
+        return false;
+    }
     editor_.clearStatus();
-    const bool changed = editor_.setElevatorLevels(
-        static_cast<std::size_t>(elevator - elevators.begin()),
-        std::move(stops));
+    const bool changed = editor_.setElevatorLevels(*elevator, std::move(stops));
     status_ = editor_.status();
     if (changed) updateUnsavedChanges();
     return changed;
@@ -1474,7 +1607,7 @@ bool MakerSession::moveOverworldScreen(
         return false;
     }
 
-    auto draft = overworldDraft();
+    auto draft = activeOverworldDraft();
     draft.layout->screens[static_cast<std::size_t>(source - screens.begin())]
         .slot = destination;
     if (!validateOverworldEdit(draft)) return false;
@@ -1502,7 +1635,7 @@ bool MakerSession::deleteOverworldScreen(OverworldScreenId screen)
     }
 
     const bool removedStart = hasOverworldPlayer(*definition);
-    auto draft = overworldDraft();
+    auto draft = activeOverworldDraft();
     std::erase_if(draft.layout->screens, [screen](const auto& spec) {
         return spec.id == screen;
     });
@@ -1554,9 +1687,10 @@ bool MakerSession::deleteOverworldScreen(OverworldScreenId screen)
 
     auto edited = *overworld_;
     edited.layout = std::move(*draft.layout);
-    std::erase_if(edited.components, [screen](const auto& component) {
-        return component.screen == screen;
-    });
+    const auto removed = std::ranges::find(
+        edited.components, screen, &OverworldComponent::screen);
+    edited.editArchive().push_back(*removed);
+    edited.components.erase(removed);
     bool refreshCurrent = screen == currentScreen_;
     // The draft and the live components use the same order. Keep sharing the
     // unchanged component definitions with the undo entry.
@@ -1590,9 +1724,126 @@ bool MakerSession::deleteOverworldScreen(OverworldScreenId screen)
         selectedPuzzleSelectorSource_->screen == screen)
         clearPuzzleSelectorSource();
     recordOverworldChange(std::move(before));
-    status_ = "Deleted overworld screen " + std::to_string(screen) + ".";
+    status_ = "Archived overworld screen " + std::to_string(screen) + ".";
     if (removedStart)
         status_ += " Place a new Lorekeeper start before Test Play.";
+    return true;
+}
+
+std::vector<OverworldScreenId> MakerSession::archivedOverworldScreens() const
+{
+    if (!overworld_) return {};
+    std::set<OverworldScreenId> ids(
+        repositoryArchivedScreenIds_.begin(),
+        repositoryArchivedScreenIds_.end());
+    for (const auto& component : *overworld_->archivedScreens)
+        ids.insert(component.screen);
+    for (const auto& component : overworld_->components)
+        ids.erase(component.screen);
+    return { ids.begin(), ids.end() };
+}
+
+void MakerSession::setRepositoryArchivedScreenIds(
+    std::vector<OverworldScreenId> ids)
+{
+    repositoryArchivedScreenIds_ = std::move(ids);
+    std::erase(repositoryArchivedScreenIds_, 0U);
+    std::ranges::sort(repositoryArchivedScreenIds_);
+    repositoryArchivedScreenIds_.erase(
+        std::ranges::unique(repositoryArchivedScreenIds_).begin(),
+        repositoryArchivedScreenIds_.end());
+}
+
+bool MakerSession::hasLocalArchivedScreen(OverworldScreenId screen) const
+{
+    return overworld_ &&
+        std::ranges::find(
+            *overworld_->archivedScreens,
+            screen,
+            &OverworldComponent::screen) != overworld_->archivedScreens->end();
+}
+
+bool MakerSession::restoreOverworldScreen(
+    OverworldScreenId screen,
+    OverworldSlot destination)
+{
+    if (!overworld_) return false;
+    const auto& archive = *overworld_->archivedScreens;
+    const auto found =
+        std::ranges::find(archive, screen, &OverworldComponent::screen);
+    if (found == archive.end()) {
+        status_ = "That overworld screen is no longer archived.";
+        return false;
+    }
+    return restoreArchivedScreen(
+        found->draftOverride(),
+        destination,
+        static_cast<std::size_t>(found - archive.begin()));
+}
+
+bool MakerSession::restoreOverworldScreen(
+    OverworldDefinitionOverride source,
+    OverworldSlot destination)
+{
+    if (!overworld_) return false;
+    if (hasLocalArchivedScreen(source.screen))
+        return restoreOverworldScreen(source.screen, destination);
+    return restoreArchivedScreen(std::move(source), destination, std::nullopt);
+}
+
+bool MakerSession::restoreArchivedScreen(
+    OverworldDefinitionOverride restored,
+    OverworldSlot destination,
+    std::optional<std::size_t> localIndex)
+{
+    endStroke();
+    const auto screen = restored.screen;
+    if (!screen || overworldDefinition(screen)) {
+        status_ = "That overworld screen ID is unavailable.";
+        return false;
+    }
+    const auto& screens = overworld_->layout.screens;
+    if (std::ranges::find(screens, destination, &OverworldScreenSpec::slot) !=
+        screens.end()) {
+        status_ = "Choose an empty overworld slot.";
+        return false;
+    }
+    OverworldScreenSpec spec {
+        .id = screen,
+        .file = "screen" + std::to_string(screen) + ".scr",
+        .slot = destination,
+    };
+    auto draft = activeOverworldDraft();
+    const auto adjustments = reconcileRestoredScreen(draft, restored);
+    draft.layout->screens.push_back(spec);
+    draft.definitions.push_back(std::move(restored));
+    if (!validateOverworldEdit(draft)) return false;
+
+    cancelMove();
+    auto before = *overworld_;
+    auto& restoredDraft = draft.definitions.back();
+    if (localIndex &&
+        *before.archivedScreens->at(*localIndex).definition ==
+            restoredDraft.definition)
+        overworld_->components.push_back(
+            before.archivedScreens->at(*localIndex));
+    else
+        overworld_->components.push_back(
+            OverworldComponent::fromDraft(std::move(restoredDraft)));
+    if (localIndex) {
+        auto& archive = overworld_->editArchive();
+        archive.erase(
+            archive.begin() + static_cast<std::ptrdiff_t>(*localIndex));
+    }
+    overworld_->layout.screens.push_back(std::move(spec));
+    currentScreen_ = screen;
+    clearSelection();
+    clearTileInspection();
+    clearPuzzleSelectorSource();
+    restoreCurrentOverworldScreen();
+    recordOverworldChange(std::move(before));
+    status_ = "Restored overworld screen " + std::to_string(screen) + "." +
+        adjustments;
     return true;
 }
 
@@ -1922,10 +2173,14 @@ bool MakerSession::connectOverworldPortals(
     uint32_t pair = 0;
     if (firstAddress->screen != secondAddress->screen) {
         std::set<uint32_t> used;
-        for (const auto& component : overworld_->components) {
-            for (const auto& portal : component.definition->portals)
-                used.insert(portal.overworldPair);
-        }
+        const auto reservePairs =
+            [&](const std::vector<OverworldComponent>& components) {
+                for (const auto& component : components)
+                    for (const auto& portal : component.definition->portals)
+                        used.insert(portal.overworldPair);
+            };
+        reservePairs(overworld_->components);
+        reservePairs(*overworld_->archivedScreens);
         pair = 1;
         while (used.contains(pair))
             ++pair;
@@ -2069,15 +2324,47 @@ void MakerSession::recordOverworldChange(OverworldState before)
     ++editRevision_;
 }
 
-OverworldDraftOverride MakerSession::overworldDraft() const
+OverworldDefinitionOverride MakerSession::OverworldComponent::draftOverride()
+    const
+{
+    return { screen, *definition, sourceFingerprint };
+}
+
+MakerSession::OverworldComponent MakerSession::OverworldComponent::fromDraft(
+    OverworldDefinitionOverride draft)
+{
+    return { draft.screen,
+             std::make_shared<const Puzzle::Definition>(
+                 std::move(draft.definition)),
+             std::move(draft.sourceFingerprint) };
+}
+
+std::vector<MakerSession::OverworldComponent>& MakerSession::OverworldState::
+    editArchive()
+{
+    if (archivedScreens.use_count() != 1)
+        archivedScreens =
+            std::make_shared<std::vector<OverworldComponent>>(*archivedScreens);
+    return *archivedScreens;
+}
+
+OverworldDraftOverride MakerSession::activeOverworldDraft() const
 {
     if (!overworld_) return {};
     OverworldDraftOverride result { .layout = overworld_->layout };
     result.definitions.reserve(overworld_->components.size());
-    for (const auto& component : overworld_->components) {
-        result.definitions.push_back({ .screen = component.screen,
-                                       .definition = *component.definition });
-    }
+    for (const auto& component : overworld_->components)
+        result.definitions.push_back(component.draftOverride());
+    return result;
+}
+
+OverworldDraftOverride MakerSession::overworldDraft() const
+{
+    auto result = activeOverworldDraft();
+    if (!overworld_) return result;
+    result.archivedScreens.reserve(overworld_->archivedScreens->size());
+    for (const auto& component : *overworld_->archivedScreens)
+        result.archivedScreens.push_back(component.draftOverride());
     return result;
 }
 
@@ -2097,7 +2384,7 @@ bool MakerSession::editOverworldLayers(
     uint32_t layer,
     std::optional<uint32_t> water)
 {
-    auto draft = overworldDraft();
+    auto draft = activeOverworldDraft();
     const auto& layout = *draft.layout;
     const std::vector<std::string> emptyLayer(
         layout.screenHeight,
@@ -2178,16 +2465,18 @@ void MakerSession::replaceOverworld(
         if (hasOverworldPlayer(component.definition))
             preferredScreen = component.screen;
         component.definition.character = CharacterType::Lorekeeper;
-        state.components.push_back({
-            .screen = component.screen,
-            .definition = std::make_shared<const Puzzle::Definition>(
-                std::move(component.definition)),
-        });
+        state.components.push_back(
+            OverworldComponent::fromDraft(std::move(component)));
     }
+    auto& archive = state.editArchive();
+    archive.reserve(draft.archivedScreens.size());
+    for (auto& component : draft.archivedScreens)
+        archive.push_back(OverworldComponent::fromDraft(std::move(component)));
     endStroke();
     clearSelection();
     clearTileInspection();
     overworld_ = std::move(state);
+    repositoryArchivedScreenIds_.clear();
     overworldUndo_.clear();
     overworldRedo_.clear();
     savedOverworldRevision_ = nextOverworldRevision_ = 0;
@@ -2543,7 +2832,8 @@ void MakerSession::replaceDraft(Puzzle::Definition definition, std::string name)
     visited_.clear();
 }
 
-std::optional<Puzzle> MakerSession::buildPlaytestPuzzle()
+std::optional<Puzzle> MakerSession::buildPlaytestPuzzle(
+    Puzzle::Definition* testedDefinition)
 {
     if (overworld()) {
         auto map = buildOverworldPlaytestMap();
@@ -2552,7 +2842,11 @@ std::optional<Puzzle> MakerSession::buildPlaytestPuzzle()
     endStroke();
     status_.clear();
     try {
-        return editor_.documentToPuzzle();
+        auto definition = editor_.documentDefinition();
+        auto puzzle =
+            Puzzle::loadFromDefinition(definition, "puzzle editor draft");
+        if (testedDefinition) *testedDefinition = std::move(definition);
+        return puzzle;
     } catch (const std::runtime_error& error) {
         status_ = error.what();
         return std::nullopt;
@@ -2565,7 +2859,7 @@ std::optional<OverworldMap> MakerSession::buildOverworldPlaytestMap()
     if (!overworld()) return std::nullopt;
     status_.clear();
     try {
-        return OverworldMap::load({}, overworldDraft());
+        return OverworldMap::load({}, activeOverworldDraft());
     } catch (const std::runtime_error& error) {
         status_ = error.what();
         return std::nullopt;
@@ -3271,18 +3565,40 @@ bool MakerSession::visitOverworldCell(GridPosition3 cell)
             depth =
                 std::max(depth, overworldDefinition(screen.id)->layers.size());
         }
+        for (const auto& archived : *overworld_->archivedScreens)
+            latest = std::max(latest, archived.screen);
+        if (!repositoryArchivedScreenIds_.empty())
+            latest = std::max(latest, repositoryArchivedScreenIds_.back());
         const auto width = static_cast<int64_t>(maximumX) - minimumX + 1;
         const auto height = static_cast<int64_t>(maximumY) - minimumY + 1;
         if (width > OverworldLayout::maxSlotSpan ||
             height > OverworldLayout::maxSlotSpan ||
             static_cast<uint64_t>(width * height) * layout.screenWidth *
                     layout.screenHeight * depth >
-                OverworldLayout::maxComposedCells ||
-            latest == std::numeric_limits<OverworldScreenId>::max()) {
+                OverworldLayout::maxComposedCells) {
             status_ = "The overworld cannot expand beyond the map size limit.";
             return false;
         }
         address.screen = latest + 1;
+        // A legacy archive may already use UINT32_MAX with gaps below it.
+        if (address.screen == 0) {
+            std::set<OverworldScreenId> used(
+                repositoryArchivedScreenIds_.begin(),
+                repositoryArchivedScreenIds_.end());
+            for (const auto& screen : layout.screens)
+                used.insert(screen.id);
+            for (const auto& archived : *overworld_->archivedScreens)
+                used.insert(archived.screen);
+            address.screen = 1;
+            for (const auto id : used) {
+                if (id != address.screen) break;
+                ++address.screen;
+            }
+            if (address.screen == 0) {
+                status_ = "All overworld screen IDs are in use.";
+                return false;
+            }
+        }
     }
     std::optional<PuzzleEditor> otherEditor;
     if (address.screen != currentScreen_) {

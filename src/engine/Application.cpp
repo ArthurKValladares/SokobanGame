@@ -1193,6 +1193,26 @@ std::filesystem::path Application::sourceCampaignPublishRoot() const
     return {};
 }
 
+#if SOKOBAN_ENABLE_DEBUG_UI
+void Application::publishSourceCampaign(const CampaignLibrary& library, const CampaignInfo& campaign,
+    const std::filesystem::path& root)
+{
+    // A verification job may still be reading the campaign tree we are about to replace.
+    tools_->flushSolutionStore();
+    MakerHost::publishSourceCampaign(library, campaign, root);
+    tools_->requestSolutionReconcile();
+}
+#endif
+
+void Application::savePlaytestSolution(solution::SolveToStore solve)
+{
+#if SOKOBAN_ENABLE_DEBUG_UI
+    if (developerFilesWritable()) tools_->saveSolve(std::move(solve));
+#else
+    (void)solve;
+#endif
+}
+
 std::vector<std::filesystem::path> Application::unregisteredDecorationMeshes()
 {
     std::vector<std::filesystem::path> paths;
@@ -2185,8 +2205,7 @@ void Application::updateMakerPlaytest(float dt, const InputRouter::Frame& input)
     presentation.updateCameraYaw(angles.yawDegrees, dt, config::cameraPitchTransitionSeconds);
 
     const auto reading = session.readingLectern();
-    const auto result = GameplayLoop::update(
-        board.puzzle, session, presentation, input.gameplay, dt, true);
+    const auto result = maker_.updatePlaytestGameplay(input.gameplay, dt);
     if (reading && (input.gameplay.interactPressed || input.gameplay.dismissPressed)) {
         playGameplaySounds(result.sounds);
         audioSystem_->update(dt, false, false);

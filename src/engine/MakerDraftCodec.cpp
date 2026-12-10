@@ -21,6 +21,32 @@ template <typename Integer> Integer draftInteger(const nlohmann::json& value)
         "The overworld draft contains an invalid integer.");
 }
 
+nlohmann::json encodeScreen(const OverworldDefinitionOverride& component)
+{
+    nlohmann::json screen = {
+        { "id", component.screen },
+        { "screen", Puzzle::serializeDefinition(component.definition) },
+    };
+    if (component.sourceFingerprint)
+        screen["sourceFingerprint"] = *component.sourceFingerprint;
+    return screen;
+}
+
+OverworldDefinitionOverride decodeScreen(
+    const nlohmann::json& screen,
+    std::string_view name)
+{
+    OverworldDefinitionOverride component {
+        .screen = draftInteger<OverworldScreenId>(screen.at("id")),
+        .definition = Puzzle::parseDefinition(
+            screen.at("screen").get<std::vector<std::string>>(), name),
+    };
+    if (const auto fingerprint = screen.find("sourceFingerprint");
+        fingerprint != screen.end())
+        component.sourceFingerprint = fingerprint->get<std::string>();
+    return component;
+}
+
 } // namespace
 
 void validateDraftGrid(const Puzzle::Definition& definition)
@@ -53,17 +79,19 @@ nlohmann::json encodeOverworld(const OverworldDraftOverride& draft)
     nlohmann::json screens = nlohmann::json::array();
     for (const auto& component : draft.definitions) {
         const auto slot = slots.at(component.screen);
-        screens.push_back({
-            { "id", component.screen },
-            { "slot", { slot.x, slot.y } },
-            { "screen", Puzzle::serializeDefinition(component.definition) },
-        });
+        auto screen = encodeScreen(component);
+        screen["slot"] = { slot.x, slot.y };
+        screens.push_back(std::move(screen));
     }
+    auto archived = nlohmann::json::array();
+    for (const auto& component : draft.archivedScreens)
+        archived.push_back(encodeScreen(component));
     return {
-        { "format", 1 },
+        { "format", 2 },
         { "width", draft.layout->screenWidth },
         { "height", draft.layout->screenHeight },
         { "screens", std::move(screens) },
+        { "archivedScreens", std::move(archived) },
     };
 }
 
@@ -71,7 +99,8 @@ OverworldDraftOverride decodeOverworld(
     const nlohmann::json& encoded,
     std::string_view name)
 {
-    if (draftInteger<int>(encoded.at("format")) != 1) {
+    const auto format = draftInteger<int>(encoded.at("format"));
+    if (format != 1 && format != 2) {
         throw std::runtime_error("Unsupported overworld draft format.");
     }
     OverworldDraftOverride draft;
@@ -87,22 +116,26 @@ OverworldDraftOverride decodeOverworld(
             "The overworld draft has an invalid number of screens.");
     }
     for (const auto& screen : screens) {
-        const auto id = draftInteger<OverworldScreenId>(screen.at("id"));
+        auto component = decodeScreen(screen, name);
         const auto& slot = screen.at("slot");
         if (!slot.is_array() || slot.size() != 2) {
             throw std::runtime_error(
                 "The overworld draft has an invalid screen slot.");
         }
         layout.screens.push_back({
-            .id = id,
-            .file = "screen" + std::to_string(id) + ".scr",
+            .id = component.screen,
+            .file = "screen" + std::to_string(component.screen) + ".scr",
             .slot = { draftInteger<int>(slot[0]), draftInteger<int>(slot[1]) },
         });
-        draft.definitions.push_back({
-            .screen = id,
-            .definition = Puzzle::parseDefinition(
-                screen.at("screen").get<std::vector<std::string>>(), name),
-        });
+        draft.definitions.push_back(std::move(component));
+    }
+    if (format == 2) {
+        const auto& archived = encoded.at("archivedScreens");
+        if (!archived.is_array())
+            throw std::runtime_error(
+                "The overworld draft has an invalid screen archive.");
+        for (const auto& screen : archived)
+            draft.archivedScreens.push_back(decodeScreen(screen, name));
     }
     OverworldMap::validateDraft(draft);
     return draft;

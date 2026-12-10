@@ -241,11 +241,17 @@ std::span<const MakerSession::GroundMaskTarget> MakerSession::groundMaskTargets(
 
 std::size_t MakerSession::changedMaskBytes(const OverworldState& before, const OverworldState& after)
 {
-    const auto images = [](const OverworldState& state) {
+    const bool archiveChanged = before.archivedScreens != after.archivedScreens;
+    const auto images = [archiveChanged](const OverworldState& state) {
         std::unordered_set<const ImageData*> unique;
-        for (const auto& screen : state.components)
-            for (const auto& map : screen.definition->groundSplats)
-                if (map.paintedMask) unique.insert(&map.paintedMask.image());
+        const auto addMasks = [&](const auto& components) {
+            for (const auto& screen : components)
+                for (const auto& map : screen.definition->groundSplats)
+                    if (map.paintedMask)
+                        unique.insert(&map.paintedMask.image());
+        };
+        addMasks(state.components);
+        if (archiveChanged) addMasks(*state.archivedScreens);
         return unique;
     };
     const auto oldImages = images(before);

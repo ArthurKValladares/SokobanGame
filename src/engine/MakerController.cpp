@@ -59,9 +59,21 @@ bool showsMakerResizePreview(MakerDraftDialogMode mode)
         mode == MakerDraftDialogMode::ConfirmCrop;
 }
 
+std::string makerElevatorStopsText(std::span<const int> stops)
+{
+    std::string text;
+    for (const int layer : stops) {
+        if (!text.empty()) text += ", ";
+        text += std::to_string(layer + 1);
+    }
+    return text;
+}
+
 bool isMakerDraftPicker(MakerDraftDialogMode mode)
 {
     return mode == MakerDraftDialogMode::Load ||
+        mode == MakerDraftDialogMode::ArchivedPuzzles ||
+        mode == MakerDraftDialogMode::ArchivedScreens ||
         mode == MakerDraftDialogMode::OpenCampaign ||
         mode == MakerDraftDialogMode::GroundTexture ||
         mode == MakerDraftDialogMode::MeshModel ||
@@ -474,14 +486,14 @@ void populateMakerLinkInspector(
         const auto elevator =
             std::ranges::find(elevators, endpoint.cell, &Puzzle::Elevator::cell);
         const auto layer = static_cast<int>(editor.activeLayer());
+        view.inspector.canEditElevatorRoute = elevator != elevators.end();
         if (elevator != elevators.end() && layer != elevator->cell.z) {
             view.inspector.elevatorStopOnLayer =
                 std::ranges::find(elevator->levels, layer) !=
                 elevator->levels.end();
         }
         if (elevator != elevators.end() && elevator->levels.size() < 2) {
-            view.inspector.detail = "Connect an activator, then choose another "
-                                    "layer and add a stop.";
+            view.inspector.detail = "Use Edit Route to add stops. Connect a signal source to move the platform.";
         }
     }
     if (view.inspector.activeGroup) {
@@ -711,7 +723,7 @@ bool MakerController::handleBack()
     const bool own = !host_.optionsOpen();
     // Help and the camera dialog read the press themselves while they draw.
     if ((helpOpen_ || cameraDialog_) && own) return true;
-    if (overworldMapOpen_ && own) {
+    if (overworldMapOpen_ && !draftDialog_ && own) {
         if (!view_.cancelOverworldMapAction()) closeOverworldMap();
     } else if (panPosition_ && own) {
         panPosition_.reset();
@@ -1457,12 +1469,39 @@ void MakerController::drawCameraDialog(
 
 void MakerController::openDraftDialog(
     MakerDraftDialogMode mode,
-    std::string_view name)
+    std::string_view name,
+    std::string errorMessage)
 {
     DraftDialog dialog { .mode = mode, .pendingName = std::string(name) };
     if (isMakerDecorationPanel(panel_)) finishMeshDrag();
     if (mode == MakerDraftDialogMode::MeshModel) {
         populateMeshModels(dialog);
+    } else if (mode == MakerDraftDialogMode::ArchivedPuzzles) {
+        try {
+            const auto shared = draftStore_.archivedPuzzles();
+            for (std::size_t index = 0; index < shared.size(); ++index) {
+                const auto& saved = shared[index];
+                const bool duplicate = (index > 0 && shared[index - 1].name == saved.name) ||
+                    (index + 1 < shared.size() && shared[index + 1].name == saved.name);
+                dialog.archivedPuzzles.push_back({ saved.id,
+                    duplicate ? saved.name + " (" + saved.id + ")" : saved.name, std::nullopt });
+            }
+            dialog.repositoryPublishRoot = repositoryPublishRoot();
+            if (!dialog.repositoryPublishRoot.empty()) {
+                for (const auto& entry : campaignLibrary_.archivedPuzzles(dialog.repositoryPublishRoot)) {
+                    const auto number = std::to_string(entry.id.value);
+                    dialog.archivedPuzzles.push_back({ "repository/" + number,
+                        entry.name.empty() ? "Puzzle " + number : entry.name + " (#" + number + ")", entry.id });
+                }
+            }
+        } catch (const std::exception& error) {
+            dialog.error = error.what();
+        }
+    } else if (mode == MakerDraftDialogMode::ArchivedScreens) {
+        refreshRepositoryScreenIds(*session_, campaign_, &dialog.error);
+        dialog.archivedScreens = session_->archivedOverworldScreens();
+        for (const auto id : dialog.archivedScreens)
+            dialog.names.push_back("Screen " + std::to_string(id));
     } else if (mode == MakerDraftDialogMode::GroundTexture) {
         for (const auto& texture : assetManifest_.textures())
             dialog.names.push_back(texture.name);
@@ -1488,6 +1527,7 @@ void MakerController::openDraftDialog(
             dialog.error = error.what();
         }
     }
+    if (!errorMessage.empty()) dialog.error = std::move(errorMessage);
     session_->endStroke();
     session_->cancelMove();
     host_.blurTextInput();
@@ -1578,6 +1618,7 @@ void MakerController::switchWorkspace(std::optional<CampaignInfo> campaign, bool
         (void)world->newOverworldDraft(9, 7);
         if (!world->loadDraft(drafts, "Overworld"))
             throw std::runtime_error(std::string(world->status()));
+        refreshRepositoryScreenIds(*world, campaign);
         for (const auto& id : campaignLibrary_.puzzleIds(*campaign)) {
             if (!drafts.findPuzzleById(id)) continue;
             if (!puzzle.loadDraft(drafts, {}, id))
@@ -1637,6 +1678,20 @@ std::filesystem::path MakerController::repositoryPublishRoot() const
 {
     if (!campaign_ || campaign_->id != CampaignLibrary::defaultId) return {};
     return host_.sourceCampaignPublishRoot();
+}
+
+void MakerController::refreshRepositoryScreenIds(
+    MakerSession& session, const std::optional<CampaignInfo>& campaign, std::string* error) const
+{
+    if (!session.overworld() || !campaign || campaign->id != CampaignLibrary::defaultId) return;
+    const auto root = host_.sourceCampaignPublishRoot();
+    if (root.empty()) return;
+    try {
+        session.setRepositoryArchivedScreenIds(campaignLibrary_.archivedOverworldScreenIds(root));
+    } catch (const std::exception& failure) {
+        if (error) *error = failure.what();
+        log::warning(log::Category::Persistence) << "Could not list archived repository screens: " << failure.what();
+    }
 }
 
 void MakerController::saveCampaignDrafts()
@@ -1732,7 +1787,7 @@ void MakerController::handleCampaignAction(const MakerDraftDialogAction& action)
                 if (root.empty() || root != draftDialog_->repositoryPublishRoot)
                     throw std::runtime_error("The repository destination changed. Reopen Campaigns to publish.");
                 saveCampaignDrafts();
-                campaignLibrary_.publishToSource(*campaign_, root, campaignLibrary_.shipped().contentRoot);
+                host_.publishSourceCampaign(campaignLibrary_, *campaign_, root);
                 campaignStatus_ = "Published the official campaign to the repository and refreshed this build's copy.";
                 openDraftDialog(MakerDraftDialogMode::Campaigns);
             } else if (mode == MakerDraftDialogMode::ConfirmRemoveCampaign) {
@@ -2008,6 +2063,69 @@ void MakerController::handleDraftDialogAction(
     }
 }
 
+void MakerController::handlePuzzleArchiveAction(const MakerDraftDialogAction& action)
+{
+    using Mode = MakerDraftDialogMode;
+    using Command = MakerDraftDialogAction::Command;
+    const auto& dialog = *draftDialog_;
+    const auto cell = dialog.itemCell;
+    const auto origin = action.command == Command::BrowseArchivedPuzzles ? dialog.mode : dialog.archiveOrigin;
+    const auto browse = [&] {
+        openDraftDialog(Mode::ArchivedPuzzles);
+        draftDialog_->archiveOrigin = origin;
+        draftDialog_->itemCell = cell;
+    };
+    const auto goBack = [&](std::string_view restoredName = {}) {
+        if (origin == Mode::SelectorTarget && cell && openBoardItem(*cell, true)) {
+            if (!restoredName.empty()) view_.beginDraftDialog(origin, restoredName);
+        } else {
+            openDraftDialog(origin, restoredName);
+        }
+    };
+    if (action.command == Command::BrowseArchivedPuzzles) {
+        browse();
+        return;
+    }
+    if (action.command == Command::Cancel) {
+        if (dialog.mode == Mode::ConfirmPurgePuzzle) browse();
+        else goBack();
+        return;
+    }
+    std::optional<MakerArchivedPuzzleRow> puzzle = dialog.purgePuzzle;
+    if (dialog.mode == Mode::ArchivedPuzzles) {
+        const auto found = std::ranges::find(dialog.archivedPuzzles, action.puzzleId, &MakerArchivedPuzzleRow::key);
+        if (found == dialog.archivedPuzzles.end()) return;
+        puzzle = *found;
+    }
+    if (!puzzle) return;
+    const auto root = dialog.repositoryPublishRoot;
+    try {
+        if (puzzle->repositoryId && (root.empty() || root != repositoryPublishRoot()))
+            throw std::runtime_error("The repository destination changed. Reopen Archived Puzzles.");
+        if (action.command == Command::Delete && dialog.mode == Mode::ArchivedPuzzles) {
+            openDraftDialog(Mode::ConfirmPurgePuzzle, puzzle->name);
+            draftDialog_->purgePuzzle = std::move(puzzle);
+            draftDialog_->repositoryPublishRoot = root;
+            draftDialog_->archiveOrigin = origin;
+            draftDialog_->itemCell = cell;
+        } else if (action.command == Command::Submit && dialog.mode == Mode::ConfirmPurgePuzzle) {
+            if (puzzle->repositoryId) campaignLibrary_.purgeArchivedPuzzle(root, *puzzle->repositoryId);
+            else draftStore_.purgeArchivedPuzzle(puzzle->key);
+            browse();
+        } else if (action.command == Command::Submit) {
+            const auto restored = puzzle->repositoryId
+                ? campaignLibrary_.restoreArchivedPuzzle(root, *puzzle->repositoryId)
+                : draftStore_.restoreArchivedPuzzle(puzzle->key);
+            refreshSavedPuzzles();
+            if (origin == Mode::Campaigns)
+                campaignStatus_ = "Restored " + restored.name + " to the shared puzzle library.";
+            goBack(restored.name);
+        }
+    } catch (const std::exception& error) {
+        draftDialog_->error = error.what();
+    }
+}
+
 void MakerController::applyDraftDialogAction(
     const MakerDraftDialogAction& action)
 {
@@ -2016,6 +2134,23 @@ void MakerController::applyDraftDialogAction(
 
     auto& dialog = *draftDialog_;
     auto& maker = *session_;
+    if (action.command == Command::BrowseArchivedPuzzles || dialog.mode == MakerDraftDialogMode::ArchivedPuzzles ||
+        dialog.mode == MakerDraftDialogMode::ConfirmPurgePuzzle) {
+        handlePuzzleArchiveAction(action);
+        return;
+    }
+    if (dialog.mode == MakerDraftDialogMode::ArchivedScreens) {
+        if (action.command == Command::Cancel) {
+            closeDraftDialog();
+        } else if (action.command == Command::Submit) {
+            const auto found = std::ranges::find(dialog.names, action.name);
+            if (found == dialog.names.end()) return;
+            const auto id = dialog.archivedScreens[found - dialog.names.begin()];
+            closeDraftDialog();
+            view_.chooseRestoreSlot(id);
+        }
+        return;
+    }
     if (dialog.mode == MakerDraftDialogMode::Campaigns ||
         dialog.mode == MakerDraftDialogMode::ConfirmPublishToRepository ||
         dialog.mode == MakerDraftDialogMode::ConfirmRemoveCampaign ||
@@ -2088,6 +2223,7 @@ void MakerController::applyDraftDialogAction(
                 return;
             }
             if (session->restoreRecovery(std::move(snapshot))) {
+                refreshRepositoryScreenIds(*session, campaign_);
                 session_ = &*session;
                 slot.pending.reset();
                 slot.loadError.clear();
@@ -2210,6 +2346,28 @@ void MakerController::applyDraftDialogAction(
         return;
     }
 
+    if (dialog.mode == MakerDraftDialogMode::ElevatorRoute) {
+        const auto& elevators = maker.editor().elevators();
+        const auto elevator = std::ranges::find(elevators, *dialog.itemCell, &Puzzle::Elevator::cell);
+        if (elevator == elevators.end()) {
+            dialog.error = "This elevator is no longer on the board.";
+            return;
+        }
+        std::string inputError;
+        auto stops = parseMakerElevatorRoute(action.name, elevator->cell.z, maker.editor().documentDepth(), inputError);
+        if (!stops) {
+            // The preview already shows the validation message for the current text.
+            queueSound(UiSound::Error);
+            return;
+        }
+        if (elevator->levels != *stops && !maker.setElevatorRoute(elevator->cell, std::move(*stops))) {
+            dialog.error = maker.status();
+            return;
+        }
+        closeDraftDialog();
+        return;
+    }
+
     if (dialog.mode == MakerDraftDialogMode::LecternText ||
         dialog.mode == MakerDraftDialogMode::SelectorTarget) {
         bool changed = dialog.mode == MakerDraftDialogMode::LecternText &&
@@ -2278,6 +2436,7 @@ void MakerController::applyDraftDialogAction(
             maker.hasUnsavedChanges()) {
             openDraftDialog(MakerDraftDialogMode::DiscardNew);
         } else if (maker.newDraft(action.width, action.height)) {
+            refreshRepositoryScreenIds(maker, campaign_);
             updateAutosave(maker, true);
             resetViewportFraming();
             closeDraftDialog();
@@ -2340,6 +2499,7 @@ void MakerController::applyDraftDialogAction(
         if (!action.puzzleId.empty()) draftDialog_->savedPuzzleId = action.puzzleId;
         return;
     } else if (maker.loadDraft(draftStore_, name, dialog.savedPuzzleId)) {
+        refreshRepositoryScreenIds(maker, campaign_);
         updateAutosave(maker, true);
         resetViewportFraming();
         closeDraftDialog();
@@ -2355,11 +2515,16 @@ void MakerController::startPlaytest()
     updateAutosave(*session_, true);
     std::optional<OverworldMap> world;
     std::optional<Puzzle> puzzleBoard;
+    std::optional<solution::SolveToStore> capture;
     if (session_->overworld()) {
         world = session_->buildOverworldPlaytestMap();
         if (world) puzzleBoard = world->board();
     } else {
-        puzzleBoard = session_->buildPlaytestPuzzle();
+        if (!host_.sourceCampaignPublishRoot().empty()) {
+            capture.emplace();
+            capture->name = session_->draftName().empty() ? "Maker puzzle draft" : session_->draftName();
+        }
+        puzzleBoard = session_->buildPlaytestPuzzle(capture ? &capture->definition : nullptr);
     }
     if (!puzzleBoard) {
         queueSound(UiSound::Error);
@@ -2367,6 +2532,7 @@ void MakerController::startPlaytest()
     }
 
     auto& playtest = playtest_.emplace();
+    playtest.board.solutionCapture = std::move(capture);
     playtest.overworld = std::move(world);
     if (playtest.overworld) {
         try {
@@ -2418,6 +2584,19 @@ void MakerController::endPlaytest()
     ui_.cancelPointerInteraction();
     viewport_.reset();
     hover_.reset();
+}
+
+GameplayLoop::UpdateResult MakerController::updatePlaytestGameplay(const GameplayLoop::InputFrame& input, float dt)
+{
+    auto& board = playtest_->activeBoard();
+    auto& capture = board.solutionCapture;
+    if (capture) capture->frames.push_back({ .input = input, .elapsedSeconds = dt });
+    const auto result = GameplayLoop::update(board.puzzle, board.session, board.presentation, input, dt, true);
+    if (capture && result.draftSolved) {
+        host_.savePlaytestSolution(std::move(*capture));
+        capture.reset();
+    }
+    return result;
 }
 
 void MakerController::exitPlaytestBoard()
@@ -2493,11 +2672,16 @@ bool MakerController::tryEnterPlaytestSelector()
     auto& playtest = *playtest_;
     const auto& target = *playtestTarget(*selector);
     try {
-        auto puzzleBoard = Puzzle::loadFromDefinition(
-            draftStore_.loadById(target.id), target.name);
+        auto definition = draftStore_.loadById(target.id);
+        auto puzzleBoard = Puzzle::loadFromDefinition(definition, target.name);
         auto& puzzle = playtest.puzzle.emplace();
         puzzle.id = target.id;
         initializePlaytestBoard(puzzle.board, std::move(puzzleBoard), nullptr);
+        if (!host_.sourceCampaignPublishRoot().empty()) {
+            puzzle.board.solutionCapture = solution::SolveToStore{
+                .name = target.name, .definition = std::move(definition),
+            };
+        }
         if (puzzle.board.solved) playtest.progress.recordCompletion(target.id);
     } catch (const std::exception& error) {
         playtest.puzzle.reset();
@@ -2933,6 +3117,35 @@ void MakerController::drawOverworldMap(
     case Command::Delete:
         changed = maker.deleteOverworldScreen(action.screen);
         break;
+    case Command::BrowseArchive:
+        openDraftDialog(MakerDraftDialogMode::ArchivedScreens);
+        return;
+    case Command::Restore: {
+        std::string failure;
+        try {
+            if (maker.hasLocalArchivedScreen(action.screen)) {
+                changed = maker.restoreOverworldScreen(action.screen, action.slot);
+            } else {
+                const auto root = repositoryPublishRoot();
+                if (root.empty())
+                    throw std::runtime_error("The repository archive is unavailable.");
+                changed = maker.restoreOverworldScreen(
+                    campaignLibrary_.loadArchivedOverworldScreen(root, action.screen), action.slot);
+            }
+            if (!changed) failure = maker.status();
+        } catch (const std::exception& error) {
+            failure = error.what();
+        }
+        view_.beginOverworldMap();
+        if (!changed) {
+            const auto number = std::to_string(action.screen);
+            openDraftDialog(MakerDraftDialogMode::ArchivedScreens, "Screen " + number,
+                "Could not restore screen " + number + ". " + failure);
+            return;
+        }
+        queueSound(UiSound::Confirm);
+        break;
+    }
     case Command::Undo:
         changed = maker.undo();
         break;
@@ -3695,10 +3908,7 @@ void MakerController::buildPropertyPanel(WorkspaceFrame& frame)
                 " cells, " + std::to_string(route->stops) +
                 (route->stops == 1 ? " stop" : " stops");
         }
-        for (const int layer : frame.properties->elevatorStops) {
-            if (!frame.elevatorStops.empty()) frame.elevatorStops += ", ";
-            frame.elevatorStops += std::to_string(layer + 1);
-        }
+        frame.elevatorStops = makerElevatorStopsText(frame.properties->elevatorStops);
         frame.propertyPanel = {
             .cell = frame.properties->cell,
             .tile = frame.properties->tile,
@@ -3843,9 +4053,12 @@ void MakerController::drawWorkspaceView(WorkspaceFrame& frame)
 bool MakerController::drawModal(WorkspaceFrame& frame)
 {
     MakerSession& maker = *session_;
-    if (overworldMapOpen_) {
+    if (overworldMapOpen_ && !draftDialog_) {
         MakerViewInput mapInput = frame.viewInput;
         mapInput.interactive = true;
+        mapInput.navigation.previous |= navigationKeys_.up.pressed || navigationKeys_.left.pressed;
+        mapInput.navigation.next |= navigationKeys_.down.pressed || navigationKeys_.right.pressed;
+        mapInput.navigation.activate |= navigationKeys_.activatePressed;
         drawOverworldMap(frame.viewport, frame.scale, mapInput);
         return true;
     }
@@ -3937,7 +4150,7 @@ bool MakerController::drawModal(WorkspaceFrame& frame)
         dialogInput.navigation.next |= keyboardNavigation.next;
         dialogInput.navigation.activate |= keyboardNavigation.activate;
         if (isMakerDraftPicker(dialog->mode)) {
-            if (dialog->mode == MakerDraftDialogMode::Load ||
+            if (dialog->mode == MakerDraftDialogMode::Load || dialog->mode == MakerDraftDialogMode::ArchivedPuzzles ||
                 dialog->mode == MakerDraftDialogMode::SelectorTarget) {
                 if (input_.activeDevice() == ActiveInputDevice::Gamepad) {
                     dialogInput.pickerRowActionStep =
@@ -3966,6 +4179,7 @@ bool MakerController::drawModal(WorkspaceFrame& frame)
         }
         const bool confirmingCampaignAction =
             dialog->mode == MakerDraftDialogMode::ConfirmRemoveCampaign ||
+            dialog->mode == MakerDraftDialogMode::ConfirmPurgePuzzle ||
             dialog->mode == MakerDraftDialogMode::ConfirmPublishToRepository;
         if (dialog->mode == MakerDraftDialogMode::Campaigns || confirmingCampaignAction) {
             dialogInput.navigation.previous |= navigationKeys_.up.pressed;
@@ -4022,8 +4236,14 @@ bool MakerController::drawModal(WorkspaceFrame& frame)
                 .canPublishToRepository = dialog->mode == MakerDraftDialogMode::Campaigns &&
                     !repositoryPublishRoot().empty(),
                 .puzzles = dialog->puzzles,
+                .archivedPuzzles = dialog->archivedPuzzles,
+                .repositoryArchive = dialog->mode == MakerDraftDialogMode::ConfirmPurgePuzzle
+                    ? dialog->purgePuzzle && dialog->purgePuzzle->repositoryId.has_value()
+                    : !dialog->repositoryPublishRoot.empty(),
                 .groundField = dialog->groundField,
                 .meshField = dialog->meshField,
+                .elevatorStartLayer = dialog->itemCell ? dialog->itemCell->z : 0,
+                .elevatorLayerCount = maker.editor().documentDepth(),
             },
             dialogInput);
         // Dismiss after drawing the modal so the frame's pointer edges never
@@ -4473,6 +4693,16 @@ bool MakerController::applyCommand(WorkspaceFrame& frame)
         else
             (void)maker.toggleSelectedElevatorStop();
         break;
+    case MakerCommand::EditElevatorRoute: {
+        if (!frame.properties && !frame.selectedLink) break;
+        const auto cell = frame.properties ? frame.properties->cell : frame.selectedLink->cell;
+        const auto& elevators = editor.elevators();
+        const auto elevator = std::ranges::find(elevators, cell, &Puzzle::Elevator::cell);
+        if (elevator == elevators.end()) break;
+        openDraftDialog(MakerDraftDialogMode::ElevatorRoute, makerElevatorStopsText(elevator->levels));
+        draftDialog_->itemCell = cell;
+        return true;
+    }
     case MakerCommand::Undo:
     case MakerCommand::Redo: {
         const auto width = editor.documentWidth();

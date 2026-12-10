@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cmath>
 #include <fstream>
 #include <limits>
@@ -436,6 +437,21 @@ void validateDraftOverrides(
 
 } // namespace
 
+std::optional<OverworldScreenId> overworldScreenIdFromFilename(
+    const std::filesystem::path& path)
+{
+    const auto name = pathText(path.filename());
+    constexpr std::string_view prefix = "screen";
+    constexpr std::string_view suffix = ".scr";
+    if (!name.starts_with(prefix) || !name.ends_with(suffix)) return std::nullopt;
+    const auto* begin = name.data() + prefix.size();
+    const auto* end = name.data() + name.size() - suffix.size();
+    OverworldScreenId id = 0;
+    const auto parsed = std::from_chars(begin, end, id);
+    if (parsed.ec != std::errc{} || parsed.ptr != end || *begin == '0') return std::nullopt;
+    return id;
+}
+
 OverworldLayout loadOverworldLayout(const std::filesystem::path& path)
 {
     const std::string source = pathText(path);
@@ -524,6 +540,12 @@ void OverworldMap::validateDraft(const OverworldDraftOverride& draft)
         if (!definitions.emplace(entry.screen, &entry.definition).second) {
             throw std::runtime_error("The overworld draft contains duplicate screen definitions.");
         }
+    }
+    std::set<OverworldScreenId> archivedIds;
+    for (const auto& entry : draft.archivedScreens) {
+        if (entry.screen == 0 || definitions.contains(entry.screen) ||
+            !archivedIds.insert(entry.screen).second)
+            throw std::runtime_error("The overworld archive contains an invalid or duplicate screen ID.");
     }
     const auto commonWaterLayer = draft.definitions.front().definition.waterLayer;
     bool hasStart = false;

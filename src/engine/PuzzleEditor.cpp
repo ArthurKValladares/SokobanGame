@@ -5,6 +5,7 @@
 #include "engine/BeamConfig.hpp"
 #include "engine/ContentPipeline.hpp"
 #include "engine/CliffWallGeometry.hpp"
+#include "engine/ElevatorRoute.hpp"
 #include "engine/OverworldMapEditor.hpp"
 #include "engine/SplatCanvas.hpp"
 
@@ -4462,31 +4463,8 @@ bool PuzzleEditor::setElevatorLevels(std::size_t index, std::vector<int> levels)
         return false;
     }
     const Puzzle::Elevator& current = document_.elevators[index];
-    if (levels.empty()) {
-        document_.status = "An elevator needs at least one stop level.";
-        return false;
-    }
-    const int depth = static_cast<int>(documentDepth());
-    for (std::size_t i = 0; i < levels.size(); ++i) {
-        if (levels[i] < 0 || levels[i] >= depth) {
-            document_.status = "Elevator stop " + std::to_string(levels[i]) +
-                " is not a layer of this board (0-" +
-                std::to_string(depth - 1) + ").";
-            return false;
-        }
-        if (std::ranges::find(
-                levels.begin(),
-                levels.begin() + static_cast<std::ptrdiff_t>(i),
-                levels[i]) != levels.begin() + static_cast<std::ptrdiff_t>(i)) {
-            document_.status = "Elevator stop " + std::to_string(levels[i]) +
-                " is listed more than once.";
-            return false;
-        }
-    }
-    if (std::ranges::find(levels, current.cell.z) == levels.end()) {
-        document_.status =
-            "Elevator stops must include the elevator's own layer (" +
-            std::to_string(current.cell.z) + "), where it starts.";
+    if (auto error = elevatorRouteError(levels, current.cell.z, 0, documentDepth()); !error.empty()) {
+        document_.status = std::move(error);
         return false;
     }
     if (levels == current.levels) {

@@ -11,8 +11,9 @@ namespace {
 
 constexpr UiControlId cancelId = 1;
 constexpr UiControlId submitId = 2;
-constexpr UiControlId firstTabId = 3;
-constexpr UiControlId firstRowId = 5;
+constexpr UiControlId secondaryId = 3;
+constexpr UiControlId firstTabId = 4;
+constexpr UiControlId firstRowId = 6;
 constexpr UiControlId controlsPerRow = 3;
 constexpr float rowHeight = 36.0f;
 constexpr float rowPitch = 41.0f;
@@ -167,9 +168,10 @@ UiSearchPickerResult UiSearchPicker::draw(
     const bool showEmptyChoice = !options.emptyChoiceLabel.empty() &&
         query.find_first_not_of(" \t") == std::string::npos;
     if (showEmptyChoice) matches.emplace_back();
-    if (tabbed) {
+    if (tabbed || !options.entries.empty()) {
         for (const auto& entry : options.entries) {
-            if (entry.tab == tab_ && matchesSearchTerms(entry.label, query)) matches.push_back(entry);
+            if ((!tabbed || entry.tab == tab_) && matchesSearchTerms(entry.label, query))
+                matches.push_back(entry);
         }
     } else {
         for (const auto& choice : options.choices) {
@@ -196,8 +198,11 @@ UiSearchPickerResult UiSearchPicker::draw(
             selection_ = 1;
     }
 
-    const auto submit = layout.footerButton(126.0f);
-    const auto cancel = layout.footerButton(96.0f, 136.0f);
+    const bool hasSecondary = !options.secondaryLabel.empty();
+    const float footerScale = hasSecondary ? std::min(1.0f, layout.content.size.x / (392.0f * scale)) : 1.0f;
+    const auto submit = layout.footerButton(126.0f * footerScale);
+    const auto cancel = layout.footerButton(96.0f * footerScale, 136.0f * footerScale);
+    const auto secondary = layout.footerButton(150.0f * footerScale, 242.0f * footerScale);
     const float listTop =
         searchBounds_.position.y + searchBounds_.size.y + 12.0f * scale;
     const float listBottom = layout.content.position.y + layout.content.size.y -
@@ -244,9 +249,9 @@ UiSearchPickerResult UiSearchPicker::draw(
         navigation = {};
         actionStep = 0;
     }
-    if (input.interactive && (hasMatches || tabbed)) {
+    if (input.interactive && (hasMatches || tabbed || hasSecondary)) {
         if (focus_ == 0 || focus_ >= rowControl(matches.size())) {
-            focus_ = hasMatches ? rowControl(selection_) : firstTabId + tab_;
+            focus_ = hasMatches ? rowControl(selection_) : tabbed ? firstTabId + tab_ : cancelId;
             if (hasMatches) revealSelection();
         }
         scroll_.scrollWheel(ui, list, input.wheelY, input.wheelPosition);
@@ -269,8 +274,8 @@ UiSearchPickerResult UiSearchPicker::draw(
             // Walk tabs, results, then footer buttons, including off-screen results.
             const std::size_t tabCount = tabbed ? tabBounds.size() : 0;
             const auto firstFooter = tabCount + matches.size();
-            const auto count = firstFooter + 1 + static_cast<std::size_t>(hasMatches);
-            std::size_t position = firstFooter + (focus_ == submitId);
+            const auto count = firstFooter + 1 + static_cast<std::size_t>(hasMatches) + hasSecondary;
+            std::size_t position = focus_ == secondaryId ? count - 1 : firstFooter + (focus_ == submitId);
             auto column = RowColumn::Choice;
             if (focus_ >= firstRowId) {
                 position = tabCount + controlRow(focus_);
@@ -280,7 +285,8 @@ UiSearchPickerResult UiSearchPicker::draw(
             }
             position = (position + (navigation.next ? 1 : count - 1)) % count;
             if (position < tabCount) focus_ = firstTabId + position;
-            else if (position >= firstFooter) focus_ = position == firstFooter ? cancelId : submitId;
+            else if (position >= firstFooter)
+                focus_ = position == firstFooter ? cancelId : hasSecondary && position == count - 1 ? secondaryId : submitId;
             else {
                 const auto row = position - tabCount;
                 focus_ = rowControl(row, availableColumn(row, column) ? column : RowColumn::Choice);
@@ -313,7 +319,7 @@ UiSearchPickerResult UiSearchPicker::draw(
     if (input.interactive) {
         FrameArray<UiControlRegion> regions(
             ui.frameArena(),
-            (endVisible - firstVisible) * controlsPerRow + 4);
+            (endVisible - firstVisible) * controlsPerRow + 5);
         if (tabbed) {
             for (std::size_t i = 0; i < tabBounds.size(); ++i)
                 regions.push_back({ firstTabId + i, tabBounds[i] });
@@ -333,6 +339,7 @@ UiSearchPickerResult UiSearchPicker::draw(
         ui.popClip();
         regions.push_back({ cancelId, cancel });
         regions.push_back({ submitId, submit, hasMatches });
+        if (hasSecondary) regions.push_back({ secondaryId, secondary });
         interaction =
             ui.resolveControls(options.scope, regions, focus_, navigation);
         if (!hasMatches || interaction.pressed != 0 ||
@@ -437,6 +444,11 @@ UiSearchPickerResult UiSearchPicker::draw(
             .enabled = hasMatches,
             .contentScale = 0.76f * scale,
         });
+    if (hasSecondary) {
+        (void)uiControls::button(ui, secondary, options.secondaryLabel,
+            { .focused = interaction.focused == secondaryId, .contentScale = 0.76f * scale });
+        if (interaction.activated == secondaryId) return { .command = Command::Secondary };
+    }
     if (tabbed && interaction.activated >= firstTabId && interaction.activated < firstRowId) {
         tab_ = static_cast<std::size_t>(interaction.activated - firstTabId);
         // Prefer the first result to the detach action. The next draw clamps

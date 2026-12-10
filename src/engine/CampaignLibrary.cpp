@@ -4,6 +4,7 @@
 #include "engine/FileLock.hpp"
 #include "engine/GameplayRoute.hpp"
 #include "engine/PuzzleCatalog.hpp"
+#include "engine/PuzzleAssetAssociations.hpp"
 #include "engine/PuzzleProjectStore.hpp"
 #include "engine/PuzzleImportKey.hpp"
 #include "engine/Log.hpp"
@@ -359,6 +360,10 @@ Json portablePuzzleManifest(Json puzzles, const MakerDraftStore& shared, const f
 {
     const auto library = libraryIdentity(sharedRoot);
     for (auto& member : puzzles) {
+        member.erase("archiveBoard");
+        member.erase("archiveMetadata");
+        member.erase("recovered");
+        member.erase("purged");
         const auto id = member.at("id").get<std::string>();
         const bool retired = member.value("retired", false);
         if (retired && member.contains("origin")) continue;
@@ -412,14 +417,21 @@ Json importCatalog(const CampaignInfo& info, bool originalBundle, const fs::path
             if (entry && puzzleOrigin(*entry, library) == canonicalPuzzleImportKey(origin)) continue;
             entry = shared.findImportedPuzzle(origin);
             const bool retiredLocal = origin == "draft/" + library + "/" + id && shared.puzzleRetired(id);
-            if (!entry && !retiredLocal && !shared.importRetired(origin)) {
+            if (retiredLocal) continue;
+            if (!entry && shared.importRetired(origin)) {
+                // Keep the inactive local identity so restoring this draft also
+                // repairs maps opened while it was archived.
+                member["id"] = shared.expectedImportId(origin);
+                continue;
+            }
+            if (!entry) {
                 const auto* puzzle = catalog.find({member.at("puzzle").get<int>()});
                 if (!puzzle) throw std::runtime_error("Published campaign is missing a puzzle.");
                 entry = shared.importPuzzle(origin, id, member.at("name").get<std::string>(),
                     Puzzle::loadDefinitionFromFile(puzzle->path), false, puzzle->soundtrack);
                 member["name"] = entry->name;
             }
-            member["id"] = entry ? entry->id : "missing-" + id;
+            member["id"] = entry->id;
         }
         return puzzles;
     }
@@ -433,6 +445,13 @@ Json importCatalog(const CampaignInfo& info, bool originalBundle, const fs::path
         const auto previousId = previous == puzzles.end() ? std::string{} : previous->at("id").get<std::string>();
         const auto key = puzzleSource(source, puzzle.id);
         auto saved = shared.findImportedPuzzle(key);
+        if (!saved && shared.importRetired(key)) {
+            // A recovered archive can subsequently ship while its shared draft
+            // is deleted locally. Keep its original selector link recoverable.
+            result.push_back({{"puzzle", puzzle.id.value}, {"id", shared.expectedImportId(key)},
+                {"origin", key}, {"name", draftLabel(puzzle.id, puzzle.name)}, {"label", puzzle.name}});
+            continue;
+        }
         if (!saved) saved = shared.importPuzzle(key, previousId, draftLabel(puzzle.id, puzzle.name),
             Puzzle::loadDefinitionFromFile(puzzle.path), originalBundle,
             originalBundle && puzzle.path.parent_path().filename() != "puzzles" ? std::optional{puzzle.id} : puzzle.soundtrack);
@@ -871,6 +890,10 @@ Json reserveRepositoryIds(Json records, const fs::path& root, const Json& baseli
     Json result = Json::array();
     for (auto& record : records) {
         const int number = record.at("puzzle").get<int>();
+        if (fs::is_regular_file(deleted / "retired" / std::to_string(number))) {
+            record = reservedPuzzleRecord(number);
+            record["purged"] = true;
+        }
         const bool boundInSource = std::ranges::any_of(sourceHistory, [&](const Json& entry) {
             return entry.at("puzzle") == number;
         });
@@ -896,12 +919,40 @@ Json mergeOfficialPuzzleRecords(Json local, const Json& source)
             return existing.at("puzzle") == record.at("puzzle");
         });
         if (it == local.end()) local.push_back(record);
+        else if (record.value("purged", false) || (record.value("recovered", false) &&
+            (it->at("id") == record.at("id") ||
+             it->at("id") == reservedPuzzleRecord(record.at("puzzle").get<int>()).at("id"))))
+            *it = record;
         else if (it->at("id") != record.at("id") &&
             !(it->contains("origin") && record.contains("origin") && it->at("origin") == record.at("origin")))
             throw std::runtime_error("The local and repository histories assign puzzle ID " +
                 record.at("puzzle").dump() + " to different drafts. Reconcile those assignments before publishing.");
     }
     return local;
+}
+
+Json sourceReceipt(const fs::path& workspace, const fs::path& bundled)
+{
+    const auto path = workspace / "source-publication.json";
+    if (fs::is_regular_file(path)) return readJson(path);
+    const auto imported = readJson(workspace / "import.json", 2);
+    return {{"format", 1}, {"files", imported.contains("sourceFiles") ?
+        imported.at("sourceFiles") : sourceFiles(bundled)}, {"puzzles", Json::array()}};
+}
+
+// A repository archive action acknowledges the absence of these two active
+// files without accepting unrelated edits to the repository.
+void recordArchiveAction(Json& receipt, PuzzleId id, Json record)
+{
+    const auto board = puzzleFilePath({}, id);
+    receipt.at("files").erase(board.generic_string());
+    receipt.at("files").erase(puzzleMetadataPath(board).generic_string());
+    auto& records = receipt.at("puzzles");
+    const auto found = std::ranges::find_if(records, [&](const Json& entry) {
+        return entry.at("puzzle") == id.value;
+    });
+    if (found == records.end()) records.push_back(std::move(record));
+    else *found = std::move(record);
 }
 
 void preserveSourceIdWatermark(const fs::path& stage, const Json& records)
@@ -933,10 +984,66 @@ fs::path sourceArchivePath(const fs::path& file)
     return *file.begin() == "puzzles" ? "Deleted" / file : fs::path("overworld/Deleted") / file.filename();
 }
 
+std::optional<PuzzleProjectStore::ManifestTransaction> archiveManifestTransaction(
+    const fs::path& source, const std::optional<fs::path>& runtime, const Json& history,
+    const std::vector<std::string>& selected, std::vector<DeletedPuzzleAssetAssociations>& restored)
+{
+    for (const auto& record : history) {
+        if (!record.value("retired", false) ||
+            std::ranges::find(selected, record.at("id").get<std::string>()) == selected.end()) continue;
+        const PuzzleId id{record.at("puzzle").get<int>()};
+        const auto archive = puzzleFilePath("Deleted", id);
+        requireLocalPath(source, fs::path(archive).replace_extension(".assets.json"));
+        const auto assets = readDeletedPuzzleAssetAssociations(source / archive);
+        if (!assets || (assets->splatMaps.empty() && !assets->music)) continue;
+        return PuzzleProjectStore::ManifestTransaction{
+            source.parent_path() / "assets/manifest.json",
+            runtime ? std::optional{runtime->parent_path() / "manifest.json"} : std::nullopt,
+            [&restored](const fs::path& path) {
+                for (const auto& item : restored) {
+                    const auto existing = capturePuzzleAssetAssociations(path, item.puzzle);
+                    if ((!item.splatMaps.empty() && !existing.splatMaps.empty()) || (item.music && existing.music))
+                        throw std::runtime_error("The asset manifest already contains an association for archived puzzle " +
+                            std::to_string(item.puzzle.value) + ".");
+                    restorePuzzleAssetAssociations(path, item);
+                }
+            }};
+    }
+    return std::nullopt;
+}
+
+void collectArchivedAssets(const fs::path& stage, const Json& history, const Json& current,
+    const CampaignProject& project, std::vector<DeletedPuzzleAssetAssociations>& restored)
+{
+    for (const auto& record : history) {
+        if (!record.value("retired", false)) continue;
+        const PuzzleId id{record.at("puzzle").get<int>()};
+        if (!project.metadata.contains(id) || current.contains(puzzleFilePath({}, id).generic_string())) continue;
+        const auto archive = puzzleFilePath("Deleted", id);
+        requireLocalPath(stage, archive);
+        requireLocalPath(stage, puzzleMetadataPath(archive));
+        if (record.contains("archiveBoard")) {
+            const auto catalog = loadPuzzleCatalog(stage / "Deleted");
+            const auto* archived = catalog.find(id);
+            if (!archived || record.at("archiveBoard") != boardFingerprint(Puzzle::loadDefinitionFromFile(stage / archive)) ||
+                record.at("archiveMetadata") != metadataValue(archived->name, archived->soundtrack))
+                throw std::runtime_error("The repository archive changed. Recover puzzle " +
+                    std::to_string(id.value) + " again before publishing.");
+        }
+        requireLocalPath(stage, fs::path(archive).replace_extension(".assets.json"));
+        if (auto assets = readDeletedPuzzleAssetAssociations(stage / archive)) {
+            if (assets->puzzle != id) throw std::runtime_error("Archived assets belong to another puzzle ID.");
+            if (assets->music || !assets->splatMaps.empty()) restored.push_back(std::move(*assets));
+            removeDeletedPuzzleAssetAssociations(stage / archive);
+        }
+    }
+}
+
 // Only managed files in the active source catalog or the projected campaign
 // are candidates. Even a malformed save-private receipt cannot name a destination.
 void mergeOfficialSource(const fs::path& stage, const fs::path& projection,
-    const Json& baseline, const Json& current, const Json& desired, const Json& previousRecords)
+    const Json& baseline, const Json& current, const Json& desired, const Json& previousRecords,
+    const OverworldDraftOverride& world, Json& archivedScreens)
 {
     std::set<std::string> files;
     for (const auto& [file, value] : current.items()) files.insert(file);
@@ -966,6 +1073,8 @@ void mergeOfficialSource(const fs::path& stage, const fs::path& projection,
             continue;
         }
         const auto archive = sourceArchivePath(file);
+        const auto screenId = file.parent_path() == "overworld"
+            ? overworldScreenIdFromFilename(file) : std::nullopt;
         if (draft.is_null()) {
             if (!fs::exists(output)) continue;
             requireLocalPath(stage, archive);
@@ -974,19 +1083,37 @@ void mergeOfficialSource(const fs::path& stage, const fs::path& projection,
                     " aside before archiving " + key + ".");
             fs::create_directories((stage / archive).parent_path());
             fs::rename(output, stage / archive);
+            if (screenId) archivedScreens[key] = source;
             continue;
         }
         if (source.is_null() && fs::exists(output))
             throw std::runtime_error("An untracked file already occupies " + key + ". Move it aside before publishing.");
         fs::create_directories(output.parent_path());
-        if (source.is_null() && fs::exists(stage / archive)) {
+        if (source.is_null() && screenId) {
+            const auto component = std::ranges::find(world.definitions, *screenId, &OverworldDefinitionOverride::screen);
+            // A local archive can contain edits made before removing the screen.
+            // The receipt identifies the version actually moved out of the repository.
+            const auto previous = archivedScreens.find(key);
+            requireLocalPath(stage, archive);
+            if (fs::exists(stage / archive)) {
+                const auto fingerprint = boardFingerprint(Puzzle::loadDefinitionFromFile(stage / archive));
+                if ((previous == archivedScreens.end() || *previous != fingerprint) &&
+                    component->sourceFingerprint != fingerprint)
+                    throw std::runtime_error("The repository archive " + archive.generic_string() +
+                        " conflicts with this screen. Reconcile the archived screen before publishing.");
+                fs::rename(stage / archive, output);
+                archivedScreens.erase(key);
+                if (draft == fingerprint) continue;
+            } else if (previous != archivedScreens.end() || component->sourceFingerprint) {
+                throw std::runtime_error("The repository archive " + archive.generic_string() +
+                    " disappeared before publication.");
+            }
+        } else if (source.is_null() && fs::exists(stage / archive)) {
             requireLocalPath(stage, archive);
             auto board = file;
             board.replace_extension(".scr");
             const auto id = puzzleIdFromPath(board);
-            if ((id && restorable.contains(id->value)) ||
-                (file.parent_path() == "overworld" && file.extension() == ".scr" &&
-                 boardFingerprint(Puzzle::loadDefinitionFromFile(stage / archive)) == draft.get_ref<const std::string&>()))
+            if (id && restorable.contains(id->value))
                 fs::rename(stage / archive, output);
         }
         if (file.parent_path() == "puzzles" && file.extension() == ".json" && fs::exists(output)) {
@@ -1287,6 +1414,183 @@ fs::path CampaignLibrary::openWorkspace(const CampaignInfo& campaign) const
     return campaignWorkspace(campaigns_, bundled_, info);
 }
 
+std::vector<OverworldScreenId> CampaignLibrary::archivedOverworldScreenIds(
+    const fs::path& sourceRoot) const
+{
+    if (sourceRoot.empty()) return {};
+    PuzzleProjectStore::recover(sourceRoot);
+    const fs::path relative = "overworld/Deleted";
+    requireLocalPath(sourceRoot, relative);
+    const auto archive = sourceRoot / relative;
+    if (!fs::is_directory(archive)) return {};
+    std::vector<OverworldScreenId> result;
+    for (const auto& file : fs::directory_iterator(archive)) {
+        if (const auto id = overworldScreenIdFromFilename(file.path())) result.push_back(*id);
+    }
+    std::ranges::sort(result);
+    return result;
+}
+
+OverworldDefinitionOverride CampaignLibrary::loadArchivedOverworldScreen(
+    const fs::path& sourceRoot, OverworldScreenId id) const
+{
+    if (sourceRoot.empty() || id == 0) throw std::invalid_argument("Invalid archived overworld screen.");
+    const FileLock lock(campaigns_ / ".library.lock", "campaign library");
+    PuzzleProjectStore::recover(sourceRoot);
+    const auto relative = fs::path("overworld/Deleted") / ("screen" + std::to_string(id) + ".scr");
+    requireLocalPath(sourceRoot, relative);
+    if (!fs::is_regular_file(sourceRoot / relative))
+        throw std::runtime_error("The archived overworld screen is missing: " + relative.generic_string());
+    auto board = Puzzle::loadDefinitionFromFile(sourceRoot / relative);
+    auto fingerprint = boardFingerprint(board);
+    const auto info = get(defaultId);
+    const auto workspace = campaignWorkspace(campaigns_, bundled_, info);
+    const MakerDraftStore shared(campaigns_.parent_path() / "maker-drafts");
+    const auto receipt = workspace / "source-publication.json";
+    auto records = publishedPuzzleRecords(info, workspace, usesShippedPuzzles(info));
+    if (fs::is_regular_file(receipt))
+        records = mergeOfficialPuzzleRecords(std::move(records), readJson(receipt).at("puzzles"));
+    std::map<int, std::string> bindings;
+    for (const auto& record : records) {
+        const auto draftId = record.at("id").get<std::string>();
+        if (!draftId.starts_with("repository-reserved/")) bindings.emplace(record.at("puzzle").get<int>(), draftId);
+    }
+
+    for (auto& flag : board.selectors) {
+        if (!flag.target) continue;
+        const auto number = flag.target->value;
+        auto target = bindings.find(number);
+        if (target == bindings.end())
+            target = bindings.emplace(number, shared.expectedImportId(puzzleSource("default", *flag.target))).first;
+        flag.draftId = target->second;
+        const auto saved = shared.findPuzzleById(*flag.draftId);
+        flag.draftName = saved ? saved->name : "Puzzle " + std::to_string(number);
+        flag.target.reset();
+    }
+    return {id, std::move(board), std::move(fingerprint)};
+}
+
+std::vector<PuzzleCatalog::Entry> CampaignLibrary::archivedPuzzles(const fs::path& sourceRoot) const
+{
+    if (sourceRoot.empty()) return {};
+    PuzzleProjectStore::recover(sourceRoot);
+    requireLocalPath(sourceRoot, "Deleted/puzzles");
+    if (!fs::is_directory(sourceRoot / "Deleted/puzzles")) return {};
+    auto entries = loadPuzzleCatalog(sourceRoot / "Deleted").puzzles;
+    std::erase_if(entries, [&](const auto& entry) {
+        return entry.path != puzzleFilePath(sourceRoot / "Deleted", entry.id);
+    });
+    return entries;
+}
+
+MakerDraftStore::SavedPuzzle CampaignLibrary::restoreArchivedPuzzle(const fs::path& sourceRoot, PuzzleId id) const
+{
+    const FileLock lock(campaigns_ / ".library.lock", "campaign library");
+    recoverRemovals(campaigns_);
+    const PuzzleCatalog archive{archivedPuzzles(sourceRoot)};
+    const auto* entry = archive.find(id);
+    if (!entry) throw std::runtime_error("This puzzle is no longer in the repository archive.");
+    const auto board = puzzleFilePath("Deleted", id);
+    requireLocalPath(sourceRoot, board);
+    requireLocalPath(sourceRoot, puzzleMetadataPath(board));
+    if (fs::exists(puzzleFilePath(sourceRoot, id)) ||
+        fs::exists(sourceRoot / "Deleted/retired" / std::to_string(id.value)))
+        throw std::runtime_error("This archive shares an ID with an active or permanently deleted repository puzzle.");
+    const auto definition = Puzzle::loadDefinitionFromFile(sourceRoot / board);
+    const auto info = get(defaultId);
+    const auto workspace = campaignWorkspace(campaigns_, bundled_, info);
+    const auto shared = campaigns_.parent_path() / "maker-drafts";
+    const MakerDraftStore drafts(shared);
+    const auto receipt = sourceReceipt(workspace, bundled_);
+    const auto records = reserveRepositoryIds(mergeOfficialPuzzleRecords(
+        publishedPuzzleRecords(info, workspace, usesShippedPuzzles(info)), receipt.at("puzzles")),
+        sourceRoot, receipt.at("files"), receipt.at("puzzles"));
+    const auto previous = std::ranges::find_if(records, [&](const Json& record) {
+        return record.at("puzzle") == id.value;
+    });
+    const bool bound = previous != records.end() && previous->at("id") != reservedPuzzleRecord(id.value).at("id");
+    const auto key = bound ? previous->value("origin", puzzleSource(defaultId, id)) : puzzleSource(defaultId, id);
+    auto draftId = bound ? previous->at("id").get<std::string>() : drafts.expectedImportId(key);
+    // Old portable workspaces marked unresolved members with a missing- prefix.
+    if (draftId.starts_with("missing-")) draftId.erase(0, 8);
+    auto saved = bound ? drafts.findPuzzleById(draftId) : std::nullopt;
+    if (!saved && !drafts.puzzleRetired(draftId)) {
+        saved = drafts.findImportedPuzzle(key);
+        if (!saved && drafts.importRetired(key)) draftId = drafts.expectedImportId(key);
+    }
+    requireLocalPath(sourceRoot, fs::path(board).replace_extension(".assets.json"));
+    const auto assets = readDeletedPuzzleAssetAssociations(sourceRoot / board);
+    if (assets && assets->puzzle != id) throw std::runtime_error("Archived assets belong to another puzzle ID.");
+    const auto soundtrack = !entry->soundtrack && assets && assets->music ? std::optional{id} : entry->soundtrack;
+    const auto path = workspace / "source-publication.json";
+    const bool hadReceipt = fs::exists(path);
+    std::string bindingId;
+    const auto bind = [&](const MakerDraftStore::SavedPuzzle& puzzle) {
+        auto record = puzzleRecord(puzzle, id.value);
+        if (previous != records.end() && previous->value("name", std::string{}) == puzzle.name && previous->contains("label"))
+            record["label"] = previous->at("label");
+        else if (!saved || puzzle.name == draftLabel(id, entry->name)) record["label"] = entry->name;
+        record["origin"] = puzzleOrigin(puzzle, libraryIdentity(shared));
+        record["retired"] = true;
+        record["recovered"] = true;
+        record["archiveBoard"] = boardFingerprint(definition);
+        record["archiveMetadata"] = metadataValue(entry->name, entry->soundtrack);
+        auto next = receipt;
+        recordArchiveAction(next, id, std::move(record));
+        atomicFile::write(path, next.dump());
+        bindingId = puzzle.id;
+    };
+    if (saved) {
+        bind(*saved);
+        return *saved;
+    }
+    try {
+        if (drafts.puzzleRetired(draftId))
+            return drafts.restoreArchivedPuzzle(draftId, &definition, bind);
+        return drafts.importPuzzle(key, bound ? draftId : "", draftLabel(id, entry->name), definition,
+            false, soundtrack, bind);
+    } catch (...) {
+        // A write can report a sync error after installation. Retain a binding
+        // for a visible draft, and roll it back if the board never appeared.
+        if (!bindingId.empty() && !drafts.findPuzzleById(bindingId)) {
+            if (hadReceipt) atomicFile::write(path, receipt.dump());
+            else fs::remove(path);
+        }
+        throw;
+    }
+}
+
+void CampaignLibrary::purgeArchivedPuzzle(const fs::path& sourceRoot, PuzzleId id) const
+{
+    if (sourceRoot.empty() || id.value < 0) throw std::invalid_argument("Invalid archived puzzle.");
+    const FileLock lock(campaigns_ / ".library.lock", "campaign library");
+    recoverRemovals(campaigns_);
+    const auto workspace = campaignWorkspace(campaigns_, bundled_, get(defaultId));
+    Json next;
+    const auto result = PuzzleProjectStore::transact(sourceRoot, std::nullopt, [&](const fs::path& stage) {
+        const auto board = puzzleFilePath("Deleted", id);
+        requireLocalPath(stage, board);
+        requireLocalPath(stage, puzzleMetadataPath(board));
+        requireLocalPath(stage, fs::path(board).replace_extension(".assets.json"));
+        const auto marker = fs::path("Deleted/retired") / std::to_string(id.value);
+        requireLocalPath(stage, marker);
+        if (fs::exists(puzzleFilePath(stage, id)))
+            throw std::runtime_error("An active repository puzzle has this archive's ID.");
+        if (!fs::is_regular_file(stage / board) || !fs::remove(stage / board))
+            throw std::runtime_error("This puzzle is no longer in the repository archive.");
+        fs::remove(stage / puzzleMetadataPath(board));
+        removeDeletedPuzzleAssetAssociations(stage / board);
+        fs::create_directories((stage / marker).parent_path());
+        atomicFile::write(stage / marker, "");
+        auto record = reservedPuzzleRecord(id.value);
+        record["purged"] = true;
+        next = sourceReceipt(workspace, bundled_);
+        recordArchiveAction(next, id, std::move(record));
+        preserveSourceIdWatermark(stage, next.at("puzzles"));
+    }, std::nullopt, PuzzleProjectStore::Receipt{workspace / "source-publication.json", [&] { return next.dump(); }});
+    if (!result.succeeded) throw std::runtime_error(result.message);
+}
+
 CampaignInfo CampaignLibrary::publish(
     const CampaignInfo& campaign,
     std::string_view overworldName) const
@@ -1331,23 +1635,20 @@ void CampaignLibrary::publishToSource(const CampaignInfo& campaign, const fs::pa
     const FileLock puzzleSnapshot(shared / ".writer.lock", "shared puzzle snapshot");
     const FileLock worldSnapshot(drafts / ".writer.lock", "campaign overworld snapshot");
     const MakerDraftStore store(shared, drafts);
-    const auto world = store.loadOverworld(overworldName);
+    auto world = store.loadOverworld(overworldName);
     const auto receipt = workspace / "source-publication.json";
+    PuzzleProjectStore::recover(sourceRoot);
+    const auto saved = sourceReceipt(workspace, bundled_);
+    const auto& baseline = saved.at("files");
+    const auto& sourceHistory = saved.at("puzzles");
+    std::vector<DeletedPuzzleAssetAssociations> restoredAssets;
+    const auto manifest = archiveManifestTransaction(sourceRoot, runtimeRoot, sourceHistory,
+        selectorPuzzleIds(world, store), restoredAssets);
     Json nextReceipt;
     const auto result = PuzzleProjectStore::transact(sourceRoot, runtimeRoot, [&](const fs::path& stage) {
         if (!fs::is_regular_file(stage / "overworld/layout.json"))
             throw std::runtime_error("Choose an existing repository campaign with an overworld layout.");
-        const bool hasReceipt = fs::is_regular_file(receipt);
-        Json baseline;
-        Json sourceHistory = Json::array();
-        if (hasReceipt) {
-            const auto saved = readJson(receipt);
-            baseline = saved.at("files");
-            sourceHistory = saved.at("puzzles");
-        } else {
-            const auto imported = readJson(workspace / "import.json", 2);
-            baseline = imported.contains("sourceFiles") ? imported.at("sourceFiles") : sourceFiles(bundled_);
-        }
+        auto archivedScreens = saved.value("archivedScreens", Json::object());
         auto records = mergeOfficialPuzzleRecords(publishedPuzzleRecords(info, workspace, usesShippedPuzzles(info)), sourceHistory);
         records = reserveRepositoryIds(std::move(records), stage, baseline, sourceHistory);
         const auto project = prepareProject(records, store, shared, world);
@@ -1359,10 +1660,20 @@ void CampaignLibrary::publishToSource(const CampaignInfo& campaign, const fs::pa
         validateProject(projection.path);
         const auto desired = sourceFiles(projection.path);
         const auto current = sourceFiles(stage);
-        mergeOfficialSource(stage, projection.path, baseline, current, desired, sourceHistory);
+        collectArchivedAssets(stage, sourceHistory, current, project, restoredAssets);
+        if (!restoredAssets.empty() && !manifest)
+            throw std::runtime_error("The archived puzzle assets changed. Retry publishing.");
+        mergeOfficialSource(stage, projection.path, baseline, current, desired, sourceHistory, world, archivedScreens);
         preserveSourceIdWatermark(stage, project.puzzleRecords);
         nextReceipt = {{"format", 1}, {"files", desired}, {"puzzles", project.puzzleRecords}};
-    }, std::nullopt, PuzzleProjectStore::Receipt{receipt, [&] { return nextReceipt.dump(); }});
+        nextReceipt["archivedScreens"] = std::move(archivedScreens);
+        for (auto& record : nextReceipt.at("puzzles")) {
+            if (record.value("retired", false) &&
+                !current.contains(puzzleFilePath({}, {record.at("puzzle").get<int>()}).generic_string())) continue;
+            record.erase("archiveBoard");
+            record.erase("archiveMetadata");
+        }
+    }, manifest, PuzzleProjectStore::Receipt{receipt, [&] { return nextReceipt.dump(); }});
     if (!result.succeeded) throw std::runtime_error(result.message);
 }
 

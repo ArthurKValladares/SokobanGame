@@ -302,6 +302,11 @@ private:
     [[nodiscard]] bool boardAssetsLoading() override;
     [[nodiscard]] RenderTexture tileThumbnail(TileType tile) override;
     [[nodiscard]] std::filesystem::path sourceCampaignPublishRoot() const override;
+#if SOKOBAN_ENABLE_DEBUG_UI
+    void publishSourceCampaign(const CampaignLibrary& library, const CampaignInfo& campaign,
+        const std::filesystem::path& root) override;
+#endif
+    void savePlaytestSolution(solution::SolveToStore solve) override;
     [[nodiscard]] std::vector<std::filesystem::path> unregisteredDecorationMeshes() override;
     [[nodiscard]] std::optional<std::string> registerDecorationMesh(const std::filesystem::path& path) override;
     [[nodiscard]] SDL_Window* window() override;

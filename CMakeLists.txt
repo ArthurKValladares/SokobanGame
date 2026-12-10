@@ -1759,7 +1759,7 @@ if(SOKOBAN_BUILD_TESTS)
     sokoban_add_test(NAME campaign_library
         LIBS sokoban_core
         SOURCES tests/CampaignLibraryTests.cpp
-        DEFINITIONS "SOKOBAN_TEST_CAMPAIGN=\"${CMAKE_CURRENT_SOURCE_DIR}/campaign\""
+        DEFINITIONS SOKOBAN_ENABLE_TEST_HOOKS=1 "SOKOBAN_TEST_CAMPAIGN=\"${CMAKE_CURRENT_SOURCE_DIR}/campaign\""
     )
     sokoban_add_test(NAME maker_draft_store
         LIBS sokoban_core

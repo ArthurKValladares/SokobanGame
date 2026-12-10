@@ -7,6 +7,8 @@
 #include "engine/PuzzleCatalog.hpp"
 #include "engine/MakerController.hpp"
 #include "engine/PresentationSettings.hpp"
+#include "engine/SolutionCoverage.hpp"
+#include "engine/SolutionStore.hpp"
 #include "engine/ui/FontAtlas.hpp"
 #include "engine/ui/Ui.hpp"
 
@@ -14,6 +16,7 @@
 #include <chrono>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <iostream>
 #include <limits>
@@ -63,6 +66,7 @@ struct FakeHost final : MakerHost {
     std::function<void(std::string_view)> removeFromLibrary;
     std::function<CampaignInfo(std::string_view, std::string_view)> renameInLibrary;
     fs::path repositoryRoot;
+    std::vector<solution::SolveToStore> playtestSolutions;
     bool sceneReady = true;
     std::optional<std::size_t> pickedDecoration;
     bool options = false;
@@ -151,6 +155,10 @@ struct FakeHost final : MakerHost {
     bool optionsOpen() override { return options; }
     void requestBack() override { ++backRequests; }
     fs::path sourceCampaignPublishRoot() const override { return repositoryRoot; }
+    void savePlaytestSolution(solution::SolveToStore solve) override
+    {
+        playtestSolutions.push_back(std::move(solve));
+    }
     void removeCampaign(std::string_view id) override
     {
         maker->leaveCampaignForRemoval(id);
@@ -436,6 +444,63 @@ void testGroundPaintThroughMaker(const FontAtlas& font)
     CHECK(maker.handleTextResult(submit, SdlTextInputResult::Submit).value_or(false));
     fixture.frame({});
     CHECK(MakerDraftStore(fixture.directory.root / "maker-drafts").load("Painted clearing") == painted);
+}
+
+void testEditElevatorRouteThroughMaker(const FontAtlas& font)
+{
+    TEST("edit the entire elevator route from Properties and Connect");
+    Fixture fixture(font);
+    auto& maker = fixture.maker;
+    auto& session = maker.session();
+    constexpr GridPosition platform{3, 2};
+    CHECK(session.newDraft(6, 4));
+    CHECK(session.addLayer(true) && session.addLayer(true));
+    CHECK(session.selectLayer(1));
+    session.selectTile(TileType::Elevator);
+    fixture.click(platform);
+    const auto& elevators = session.editor().elevators();
+    CHECK(elevators.size() == 1);
+    if (elevators.empty()) return;
+    const auto initial = elevators.front().levels;
+    const auto revision = session.editRevision();
+    const auto panel = MakerView::layout(viewportSize).palette;
+    fixture.clickUi(panel.position + Vec2{panel.size.x * 0.54f, panel.size.y - 18.0f});
+    fixture.click(platform);
+    fixture.clickUi(panel.position + Vec2{100, 148});
+    CHECK(maker.dialogOpen() && maker.activeTextEdit());
+    if (!maker.activeTextEdit()) return;
+    CHECK(maker.activeTextEdit()->text() == "2");
+
+    const auto submit = [&](std::string text) {
+        maker.activeTextEdit()->setText(std::move(text));
+        SDL_Event key{};
+        key.type = SDL_EVENT_KEY_DOWN;
+        key.key.key = SDLK_RETURN;
+        CHECK(maker.handleTextResult(key, SdlTextInputResult::Submit).value_or(false));
+        fixture.frame({});
+    };
+    submit("2, 4, 4");
+    CHECK(maker.dialogOpen() && maker.activeTextEdit());
+    CHECK(session.editRevision() == revision && elevators.front().levels == initial);
+    if (!maker.activeTextEdit()) return;
+    submit("4, 2, 1, 3");
+    CHECK(!maker.dialogOpen() && elevators.front().levels == (std::vector<int>{3, 1, 0, 2}));
+    CHECK(session.undo() && elevators.front().levels == initial);
+    CHECK(session.redo() && elevators.front().levels == (std::vector<int>{3, 1, 0, 2}));
+
+    CHECK(maker.handleBack());
+    session.setTool(MakerSession::Tool::Connect);
+    fixture.frame({});
+    fixture.click(platform);
+    CHECK(session.selectedLinkEndpoint().has_value());
+    fixture.clickUi(panel.position + Vec2{70, 163});
+    CHECK(maker.dialogOpen() && maker.activeTextEdit());
+    if (!maker.activeTextEdit()) return;
+    CHECK(maker.activeTextEdit()->text() == "4, 2, 1, 3");
+    maker.activeTextEdit()->setText("2");
+    CHECK(maker.handleBack());
+    fixture.frame({});
+    CHECK(!maker.dialogOpen() && elevators.front().levels == (std::vector<int>{3, 1, 0, 2}));
 }
 
 void testMeshAndLightThroughMaker(const FontAtlas& font)
@@ -1013,6 +1078,111 @@ void testOfficialSourcePublishConfirmation(const FontAtlas& font)
     CHECK(Puzzle::loadDefinitionFromFile(runtime / file).cameraAngles == angles);
 }
 
+void testRecoverSharedPuzzleThroughMaker(const FontAtlas& font)
+{
+    TEST("restore a deleted shared draft from the puzzle library");
+    Fixture fixture(font);
+    auto& maker = fixture.maker;
+    const MakerDraftStore store(fixture.directory.root / "maker-drafts");
+    const auto saved = store.save("Old Orchard", { .layers = { { ".." }, { "EC" } } });
+    store.deletePuzzle(saved.id);
+    fixture.clickUi({ viewportSize.x - 306.0f, 31.0f }); // Load
+    const auto load = UiDialogLayout::centered(viewportSize, 1.0f, {510, 472}, 502);
+    const auto archived = load.footerButton(150, 242);
+    fixture.clickUi(archived.position + archived.size * 0.5f);
+    const auto picker = UiDialogLayout::centered(viewportSize, 1.0f, {510, 432}, 462);
+    const auto deleteButton = picker.content.position + Vec2{430, 65} * picker.scale;
+    fixture.clickUi(deleteButton);
+    InputRouter::Frame accept;
+    accept.navigationKeys.activatePressed = true;
+    fixture.frame(accept); // Purge defaults to Cancel.
+    CHECK(store.archivedPuzzles().size() == 1);
+    fixture.frame(accept); // Restore
+    CHECK(store.archivedPuzzles().empty());
+    CHECK(store.findPuzzleById(saved.id) == saved);
+    fixture.frame(accept); // Load the restored selection.
+    CHECK(!maker.dialogOpen());
+    CHECK(maker.session().draftId() == saved.id && maker.session().draftName() == saved.name);
+}
+
+void testRecoverOverworldScreenThroughMap(const FontAtlas& font)
+{
+    TEST("choose a destination in the map for an archived screen");
+    Fixture fixture(font);
+    const auto layout = MakerView::layout(viewportSize);
+    fixture.clickUi(layout.palette.position + Vec2{layout.palette.size.x - 40, 22});
+    auto& world = fixture.maker.session();
+    CHECK(world.newOverworldDraft(3, 3));
+    world.selectTile(TileType::Wall);
+    CHECK(world.beginStroke({3, 1}) && world.endStroke());
+    const auto east = world.overworldLayout().screens.back().id;
+    CHECK(world.deleteOverworldScreen(east));
+    fixture.clickUi(layout.footer.position + Vec2{100, 17});
+    const Vec2 recover{952, 636};
+    fixture.clickUi(recover);
+    CHECK(fixture.maker.activeTextEdit());
+    CHECK(fixture.maker.handleBack());
+    fixture.frame({});
+    CHECK(fixture.maker.dialogOpen());
+    fixture.clickUi(recover);
+    InputRouter::Frame accept;
+    accept.navigationKeys.activatePressed = true;
+    fixture.frame(accept); // Choose screen.
+    fixture.clickUi({640, 365}); // Occupied origin.
+    CHECK(world.archivedOverworldScreens() == std::vector<OverworldScreenId>{east});
+    fixture.clickUi({640, 297}); // Free northern neighbor.
+    CHECK(world.archivedOverworldScreens().empty());
+    CHECK(world.currentScreenId() == east && (world.currentScreenSlot() == OverworldSlot{0, -1}));
+    CHECK(world.undo() && world.archivedOverworldScreens() == std::vector<OverworldScreenId>{east});
+}
+
+void testRepositoryScreenRecoveryCanRetry(const FontAtlas& font)
+{
+    TEST("a missing repository archive only interrupts the selected screen restore");
+    TemporaryDirectory scratch;
+    const CampaignLibrary seed(scratch.root / "seed", {});
+    const auto starter = seed.create("Test package");
+    const auto source = scratch.root / "source";
+    fs::copy(starter.contentRoot, source, fs::copy_options::recursive);
+    const auto archive = source / "overworld/Deleted/screen33.scr";
+    fs::create_directories(archive.parent_path());
+    std::ofstream(archive) << "broken archive";
+
+    Fixture fixture(font, starter.contentRoot);
+    fixture.host.repositoryRoot = source;
+    fixture.clickUi({700, 31}); // Campaigns
+    const auto menu = UiDialogLayout::centered(viewportSize, 1.0f, {500, 589}, 617);
+    fixture.clickUi(menu.content.position + Vec2{110, 51 + 41 * 2} * menu.scale);
+    InputRouter::Frame accept;
+    accept.navigationKeys.activatePressed = true;
+    fixture.frame(accept); // Open the official campaign despite the damaged file.
+    auto& world = fixture.maker.session();
+    CHECK(world.overworld() && !fixture.maker.dialogOpen());
+    if (!world.overworld()) return;
+    CHECK(world.archivedOverworldScreens() == std::vector<OverworldScreenId>{33});
+    fixture.clickUi(MakerView::layout(viewportSize).footer.position + Vec2{100, 17});
+    fixture.clickUi({952, 636});
+    fixture.frame(accept); // Pick screen 33.
+    fs::rename(archive, archive.parent_path() / "broken.scr");
+    fixture.clickUi({640, 297});
+    CHECK(fixture.maker.activeTextEdit()); // Returned to the refreshed picker with an error.
+    CHECK(!world.overworldDefinition(33));
+    CHECK(fixture.maker.handleBack());
+    fixture.frame({});
+
+    MakerSession empty;
+    CHECK(empty.newOverworldDraft(world.overworldLayout().screenWidth, world.overworldLayout().screenHeight));
+    {
+        std::ofstream file(archive);
+        for (const auto& line : Puzzle::serializeDefinition(*empty.overworldDefinition(1))) file << line << '\n';
+    }
+    fixture.clickUi({952, 636});
+    fixture.frame(accept);
+    fixture.clickUi({640, 297});
+    CHECK(world.currentScreenId() == 33 && (world.currentScreenSlot() == OverworldSlot{0, -1}));
+    CHECK(fs::exists(archive));
+}
+
 void testCampaignAuthoringKeepsBothWorkspaces(const FontAtlas& font)
 {
     TEST("campaignAuthoringKeepsBothWorkspaces");
@@ -1470,6 +1640,161 @@ void testTestPlayBorrowsTheHostAndReturns(const FontAtlas& font)
     CHECK(host.textBlurs > 0);
 }
 
+void startSolutionPlaytest(Fixture& fixture)
+{
+    InputRouter::Frame play;
+    play.toggleMakerPlaytestPressed = true;
+    fixture.frame(play);
+    CHECK(fixture.maker.playing());
+}
+
+std::vector<solution::TimedFrame> playOneStepPuzzle(
+    MakerController& maker, GameplayLoop::InputFrame step)
+{
+    std::vector<solution::TimedFrame> frames;
+    const auto advance = [&](GameplayLoop::InputFrame input, float dt) {
+        frames.push_back({ input, dt });
+        return maker.updatePlaytestGameplay(input, dt).draftSolved;
+    };
+    // Input and timing before the move matter to boards with automatic motion.
+    CHECK(!advance({}, 0.0f));
+    CHECK(!advance({ .restartPressed = true }, 0.025f));
+    bool solved = advance(step, 0.03125f);
+    for (int i = 0; i < 40 && !solved; ++i)
+        solved = advance({}, 0.05f);
+    CHECK(solved);
+    return frames;
+}
+
+void checkPlaytestSolution(const solution::SolveToStore& solve,
+    const Puzzle::Definition& definition, const std::vector<solution::TimedFrame>& frames)
+{
+    CHECK(solve.definition == definition);
+    CHECK(solve.frames == frames);
+    CHECK(solve.playingDraft);
+    const auto board = Puzzle::loadFromDefinition(definition, solve.name);
+    const auto recorded = solution::recordTimed(board, definition, solve.frames,
+        solve.name, nullptr, solve.playingDraft);
+    CHECK_MESSAGE(recorded.solved, recorded.error.c_str());
+    if (!recorded.solved) return;
+    const auto replay = solution::replay(board, recorded.solution);
+    CHECK_MESSAGE(replay.passed, replay.message.c_str());
+}
+
+void testPuzzlePlaytestRecordsTheEditedDefinition(const FontAtlas& font)
+{
+    TEST("puzzle playtest records the edited definition once and produces a passing proof");
+    Fixture fixture(font);
+    auto& maker = fixture.maker;
+    const MakerDraftStore store(fixture.directory.root / "maker-drafts");
+    const auto saved = store.save("Short Walk",
+        { .layers = { { "..", ".." }, { "CE", "  " } } });
+    CHECK(maker.session().loadDraft(store, saved.name, saved.id));
+    maker.session().selectLayer(1);
+    maker.session().selectTile(TileType::Wall);
+    CHECK(maker.session().beginStroke({ 1, 1 }));
+    CHECK(maker.session().endStroke());
+    const auto edited = maker.session().editor().documentDefinition();
+    CHECK(edited != store.loadById(saved.id));
+
+    const GameplayLoop::InputFrame right { .right = { .pressed = true, .down = true } };
+    startSolutionPlaytest(fixture);
+    if (!maker.playing()) return;
+    (void)playOneStepPuzzle(maker, right);
+    CHECK(fixture.host.playtestSolutions.empty());
+    CHECK(maker.handleBack());
+
+    const auto campaign = fixture.directory.root / "source" / "campaign";
+    fixture.host.repositoryRoot = campaign;
+    startSolutionPlaytest(fixture);
+    if (!maker.playing()) return;
+    (void)maker.updatePlaytestGameplay({ .left = { .pressed = true } }, 0.0625f);
+    CHECK(maker.handleBack());
+    CHECK(fixture.host.playtestSolutions.empty());
+
+    startSolutionPlaytest(fixture);
+    if (!maker.playing()) return;
+    const auto frames = playOneStepPuzzle(maker, right);
+    (void)maker.updatePlaytestGameplay({}, 0.05f);
+    CHECK(fixture.host.playtestSolutions.size() == 1);
+    if (fixture.host.playtestSolutions.size() != 1) return;
+    const auto& solve = fixture.host.playtestSolutions.front();
+    CHECK(solve.name == saved.name);
+    checkPlaytestSolution(solve, edited, frames);
+
+    const auto solutions = fixture.directory.root / "source" / "solutions";
+    const auto draftFile = solutions / "drafts" /
+        (solution::digestText(solution::puzzleDigest(edited)) + ".solution");
+    const auto savedChanges = solution::reconcileStore(campaign, solutions, solve);
+    CHECK(std::ranges::any_of(savedChanges, [](const solution::StoreChange& change) {
+        return change.kind == solution::StoreChange::Kind::Saved;
+    }));
+    CHECK(fs::is_regular_file(draftFile));
+
+    // Publishing this content later should promote the proof without a second solve.
+    const auto file = puzzleFilePath(campaign, { 7 });
+    fs::create_directories(file.parent_path());
+    {
+        std::ofstream output(file, std::ios::binary);
+        for (const auto& line : Puzzle::serializeDefinition(edited)) output << line << '\n';
+        CHECK(output.good());
+    }
+    const auto publishedChanges = solution::reconcileStore(campaign, solutions);
+    CHECK(std::ranges::any_of(publishedChanges, [](const solution::StoreChange& change) {
+        return change.kind == solution::StoreChange::Kind::Moved;
+    }));
+    CHECK(!fs::exists(draftFile));
+    CHECK(fs::is_regular_file(solutions / solution::fileNameFor({ 7 })));
+    const auto report = solution::auditCoverage(campaign, solutions);
+    CHECK(report.passed() && report.puzzles == 1 && report.replayed == 1);
+}
+
+void testSelectorPlaytestRecordsOnlyTheAttachedPuzzle(const FontAtlas& font)
+{
+    TEST("selector playtest records the attached puzzle from each entry");
+    Fixture fixture(font);
+    fixture.host.repositoryRoot = fixture.directory.root / "source" / "campaign";
+    const MakerDraftStore store(fixture.directory.root / "maker-drafts");
+    const auto saved = store.save("West Exit", { .layers = { { ".." }, { "EC" } } });
+    auto& maker = fixture.maker;
+    auto& world = maker.session();
+    CHECK(world.newOverworldDraft(3, 3));
+    constexpr GridPosition3 start { 0, 1, 1 };
+    constexpr GridPosition3 selector { 1, 1, 1 };
+    world.selectTile(TileType::Player);
+    CHECK(world.beginStroke(start, MakerSession::StrokeMode::Brush));
+    CHECK(world.endStroke());
+    world.selectPuzzleSelectorBrush();
+    CHECK(world.beginStroke(selector, MakerSession::StrokeMode::Brush));
+    CHECK(world.endStroke());
+    CHECK(world.attachSelectorPuzzle(selector, saved.name, saved.id));
+    startSolutionPlaytest(fixture);
+    if (!maker.playing()) return;
+
+    (void)maker.updatePlaytestGameplay({ .right = { .pressed = true } }, 0.05f);
+    for (int i = 0; i < 40 && !maker.tryEnterPlaytestSelector(); ++i)
+        (void)maker.updatePlaytestGameplay({}, 0.05f);
+    CHECK(maker.playtest()->puzzle.has_value());
+    if (!maker.playtest()->puzzle) return;
+    (void)maker.updatePlaytestGameplay({ .up = { .pressed = true } }, 0.0625f);
+    CHECK(maker.handleBack());
+    CHECK(maker.playing() && !maker.playtest()->puzzle);
+    CHECK(fixture.host.playtestSolutions.empty());
+    const bool reentered = maker.tryEnterPlaytestSelector();
+    CHECK(reentered);
+    if (!reentered) return;
+
+    const auto frames = playOneStepPuzzle(maker, { .left = { .pressed = true } });
+    CHECK(fixture.host.playtestSolutions.size() == 1);
+    if (fixture.host.playtestSolutions.size() != 1) return;
+    const auto& solve = fixture.host.playtestSolutions.front();
+    CHECK(solve.name == saved.name);
+    checkPlaytestSolution(solve, store.loadById(saved.id), frames);
+    CHECK(maker.handleBack());
+    (void)maker.updatePlaytestGameplay({}, 0.1f);
+    CHECK(fixture.host.playtestSolutions.size() == 1);
+}
+
 void testDecorationPalettePaintAndErase(const FontAtlas& font)
 {
     TEST("decorationPalettePaintAndErase");
@@ -1870,6 +2195,7 @@ int main()
     testDebugViewTogglesEditorOverlays(font);
     testPointerPaintsThePickedCell(font);
     testGroundPaintThroughMaker(font);
+    testEditElevatorRouteThroughMaker(font);
     testMeshAndLightThroughMaker(font);
     testEditPlacedFenceThroughMaker(font);
     testBulkVariationsThroughPalette(font);
@@ -1880,12 +2206,17 @@ int main()
     testEditSoundsCommitOncePerStroke(font);
     testSaveLoadAndFailureSounds(font);
     testOfficialSourcePublishConfirmation(font);
+    testRecoverSharedPuzzleThroughMaker(font);
+    testRecoverOverworldScreenThroughMap(font);
+    testRepositoryScreenRecoveryCanRetry(font);
     testCampaignAuthoringKeepsBothWorkspaces(font);
     testPlaytestPanelAndBackSounds(font);
     testBackUnwindsOneLevelAtATime(font);
     testPuzzleLecternAndWardrobeThroughMaker(font);
     testBoardCursorMovesAndUsesTheTool(font);
     testTestPlayBorrowsTheHostAndReturns(font);
+    testPuzzlePlaytestRecordsTheEditedDefinition(font);
+    testSelectorPlaytestRecordsOnlyTheAttachedPuzzle(font);
     testEditFrameShowsTheBoardBeingEdited(font);
     testDecorationPalettePaintAndErase(font);
     testTileVariationPopupOwnsBoardInput(font);

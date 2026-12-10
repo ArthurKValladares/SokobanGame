@@ -180,9 +180,11 @@ inline constexpr Row propertyRows[] {
       "starts enabled or disabled." },
     { "Minecarts",
       "Choose an available launch direction and read the route summary." },
-    { "Elevator stops",
-      "Select an elevator, switch to a layer, then add or remove the stop in "
-      "Properties." },
+    { "Elevator route",
+      "Select an elevator in Properties and choose Edit Route. Enter layer "
+      "numbers separated by commas in travel order, including the platform's "
+      "own layer once. The preview starts there and shows the round trip. "
+      "Choose Apply to keep the route." },
 };
 
 inline constexpr Row areaRows[] {
@@ -268,7 +270,8 @@ inline constexpr Row connectionRows[] {
       "Choose Color to preview a new group color on the board. Drag the picker "
       "aside for a better view, then choose Apply." },
     { "Elevator stops",
-      "Select an elevator in Connect, switch to the desired layer, then use "
+      "Select the platform in Connect and choose Edit Route to reorder its "
+      "stops. To add or remove a single stop, switch to that layer and choose "
       "Add Stop or Remove Stop." },
 };
 
@@ -321,13 +324,21 @@ inline constexpr Row draftRows[] {
     { "Rename or delete a draft",
       "Open Load and use Rename or Delete on the right of a saved puzzle or "
       "overworld. Puzzle Selectors keep their links when a puzzle is renamed." },
+    { "Recover a puzzle",
+      "Open Archived Puzzles from the puzzle picker or Campaigns. Restore returns the "
+      "puzzle to the shared library with its original ID. In a developer checkout, "
+      "the official campaign also offers repository archives. Attach the restored "
+      "puzzle to a selector and publish to ship it again." },
     { "Recover an autosave",
       "Maker saves working edits as you go. When it finds an autosave on "
       "entry, choose Recover to reopen the board, then use Save to keep the "
       "edits." },
     { "Test Play",
       "Play the current draft. Return to Maker or press the same shortcut to "
-      "resume with your edits and undo history.",
+      "resume with your edits and undo history. In a developer build, solve a "
+      "puzzle from its authored start here or through an overworld Puzzle "
+      "Selector to record a verified solution for CI. Publish to Repository "
+      "pairs a saved recording with the matching puzzle layout.",
       InputAction::EditorPlayDraft },
 };
 
@@ -349,6 +360,10 @@ inline constexpr Row overworldRows[] {
       "Open Map in the footer and click a screen to jump to it. Use Move and "
       "click an empty slot, or choose Delete and confirm. Undo and Redo work "
       "from the map." },
+    { "Recover a screen",
+      "Open Map and choose Recover Screen. Pick the archived screen, then click "
+      "an empty slot to place it. Undo reverses the placement. Save keeps the map "
+      "and its archived screens for the next editing session." },
     { "Lorekeeper",
       "The overworld has one player start. Choose Lorekeeper in Characters to "
       "place it." },

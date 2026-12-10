@@ -298,6 +298,43 @@ void testConcurrentSameNameCreatesOneDraft()
     CHECK(first.load("Same name").layers == (firstWon ? before.layers : after.layers));
 }
 
+void testRestoreAndPurgeArchivedPuzzle()
+{
+    TEST("restore and purge shared puzzle archives by stable ID");
+    TemporaryDirectory directory;
+    const auto shared = directory.root / "shared";
+    const MakerDraftStore first(shared, directory.root / "first");
+    const MakerDraftStore second(shared, directory.root / "second");
+    const auto local = draftDefinition(TileType::Rock);
+    const auto source = draftDefinition(TileType::Wall);
+    const auto puzzle = first.importPuzzle("workshop/example", {}, "Workshop", source, false, PuzzleId{7});
+    first.saveById(puzzle.id, local);
+    first.deletePuzzle(puzzle.id);
+    CHECK(second.archivedPuzzles() == std::vector{puzzle});
+    const auto replacement = second.save("Workshop", source);
+    atomicFile::failReplaceAfterForTesting(0, std::errc::permission_denied);
+    checkThrows([&] { second.restoreArchivedPuzzle(puzzle.id); }, "interrupted restore");
+    CHECK(first.archivedPuzzles() == std::vector{puzzle});
+    const auto restored = second.restoreArchivedPuzzle(puzzle.id, &source);
+    CHECK(restored.id == puzzle.id && restored.name == "Workshop (2)" && restored.soundtrack == PuzzleId{7});
+    CHECK(first.resolvePuzzle(std::nullopt, "Workshop") == restored);
+    CHECK(first.findPuzzleByName("Workshop") == replacement);
+    CHECK(first.loadById(puzzle.id) == local && first.archivedPuzzles().empty());
+    checkThrows([&] { first.purgeArchivedPuzzle(restored.id); }, "purge live puzzle");
+
+    first.deletePuzzle(restored.id);
+    atomicFile::failReplaceAfterForTesting(0, std::errc::permission_denied);
+    checkThrows([&] { first.purgeArchivedPuzzle(puzzle.id); }, "interrupted purge");
+    CHECK(second.archivedPuzzles() == std::vector{restored});
+    first.purgeArchivedPuzzle(puzzle.id);
+    CHECK(second.archivedPuzzles().empty() && second.puzzleRetired(puzzle.id));
+    CHECK(second.importRetired(puzzle.importKey));
+    checkThrows([&] { second.restoreArchivedPuzzle(puzzle.id); }, "purged legacy tombstone has no board");
+    CHECK(first.loadById(replacement.id) == source);
+    CHECK(second.restoreArchivedPuzzle(puzzle.id, &source).id == puzzle.id);
+    CHECK(first.loadById(puzzle.id) == source);
+}
+
 void testInvalidNamesAndForeignEntries()
 {
     TEST("invalidNamesAndForeignEntries");
@@ -560,6 +597,7 @@ int main()
     testLegacyPuzzleRenameReservesLinkAlias();
     testDeletedPuzzlesNeverResolveToReplacementDrafts();
     testDeleteLegacyPuzzleKeepsItsOldFileHidden();
+    testRestoreAndPurgeArchivedPuzzle();
     testConcurrentSameNameCreatesOneDraft();
     testInvalidNamesAndForeignEntries();
     testOverworldDraftsRoundTrip();

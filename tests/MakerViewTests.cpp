@@ -1835,6 +1835,49 @@ void testLinkLayerAndElevatorControls(const FontAtlas& font)
     CHECK(click(stopButton) == MakerCommand::ToggleElevatorStop);
     state.linkInspector->elevatorStopOnLayer = true;
     CHECK(click(stopButton) == MakerCommand::ToggleElevatorStop);
+    state.linkInspector->elevatorStopOnLayer.reset();
+    state.linkInspector->canEditElevatorRoute = true;
+    CHECK(click(stopButton) == MakerCommand::EditElevatorRoute);
+}
+
+void testElevatorRouteDialog(const FontAtlas& font)
+{
+    TEST("Maker elevator route preserves travel order and validates while typing");
+    constexpr Vec2 viewport { 360.0f, 320.0f };
+    constexpr auto mode = MakerDraftDialogMode::ElevatorRoute;
+    using Command = MakerDraftDialogAction::Command;
+    UiContext ui(font);
+    MakerView view;
+    const auto accept = [&] {
+        ui.beginFrame(viewport, UiPointerInput {});
+        const auto action = view.drawDraftDialog(ui, viewport, 1.0f,
+            { .mode = mode, .elevatorStartLayer = 1, .elevatorLayerCount = 64 },
+            { .navigation = { .activate = true } });
+        ui.endFrame();
+        return action;
+    };
+    view.beginDraftDialog(mode, "1, 3, 2");
+    CHECK(view.draftNameFocused());
+    const auto initial = accept();
+    CHECK(initial.command == Command::Submit && initial.name == "1, 3, 2");
+    auto* edit = view.activeDraftNameEdit();
+    CHECK(edit != nullptr);
+    if (!edit) return;
+    edit->setText("3, 1");
+    CHECK(accept().command == Command::None);
+    CHECK(view.draftNameFocused() && edit->text() == "3, 1");
+    edit->setText("2, 3, 3");
+    CHECK(accept().command == Command::None);
+    edit->setText("2, 65");
+    CHECK(accept().command == Command::None);
+    std::string route;
+    for (int layer = 64; layer > 0; --layer) {
+        if (!route.empty()) route += ",  ";
+        route += std::to_string(layer);
+    }
+    edit->setText(route);
+    const auto accepted = accept();
+    CHECK(accepted.command == Command::Submit && accepted.name == route);
 }
 
 void testOverworldMakerControls(const FontAtlas& font)
@@ -2568,6 +2611,7 @@ int main()
     testResizeBoardDialog(font);
     testLinkInspectorNativeControls(font);
     testLinkLayerAndElevatorControls(font);
+    testElevatorRouteDialog(font);
     testOverworldMakerControls(font);
     testMakerAreaToolControls(font);
     testMakerLayersAndProperties(font);

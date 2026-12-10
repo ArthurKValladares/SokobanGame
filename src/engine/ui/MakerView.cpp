@@ -2,6 +2,7 @@
 
 #include "engine/CampaignLibrary.hpp"
 #include "engine/EditorTilePalette.hpp"
+#include "engine/Rules.hpp"
 #include "engine/ui/LecternDialog.hpp"
 #include "engine/ui/MakerHelp.hpp"
 #include "engine/ui/MakerPaletteVariants.hpp"
@@ -216,7 +217,7 @@ struct ToolbarControl {
 };
 
 constexpr std::size_t toolbarControlCount = 38;
-constexpr std::size_t linkActionCapacity = 7;
+constexpr std::size_t linkActionCapacity = 8;
 
 void drawColorSwatch(UiContext& ui, UiRect bounds, Vec3 color, float scale)
 {
@@ -785,6 +786,12 @@ DraftDialogCopy draftDialogCopy(MakerDraftDialogMode mode, bool overworld, bool 
         return { "Save Draft", "Save", "Maker Draft Save" };
     case MakerDraftDialogMode::Load:
         return { "Load Draft", "Load", "Maker Draft Load" };
+    case MakerDraftDialogMode::ArchivedPuzzles:
+        return { "Archived Puzzles", "Restore", "Maker Archived Puzzles" };
+    case MakerDraftDialogMode::ConfirmPurgePuzzle:
+        return { "Permanently Delete Puzzle?", "Delete Forever", "Maker Purge Puzzle" };
+    case MakerDraftDialogMode::ArchivedScreens:
+        return { "Archived Screens", "Choose Slot", "Maker Archived Screens" };
     case MakerDraftDialogMode::GroundTexture:
         return { "Choose Ground Texture", "Choose", "Maker Ground Texture" };
     case MakerDraftDialogMode::MeshModel:
@@ -835,6 +842,8 @@ DraftDialogCopy draftDialogCopy(MakerDraftDialogMode mode, bool overworld, bool 
         return { "Rename Group", "Rename", "Maker Rename Link Group" };
     case MakerDraftDialogMode::LecternText:
         return { "Lectern Text", "Apply", "Maker Lectern Text" };
+    case MakerDraftDialogMode::ElevatorRoute:
+        return { "Elevator Route", "Apply", "Maker Elevator Route" };
     case MakerDraftDialogMode::SelectorTarget:
         return { "Attach Puzzle", "Apply", "Maker Selector Target" };
     case MakerDraftDialogMode::ConfirmDeleteLayer:
@@ -869,7 +878,23 @@ bool nameDialog(MakerDraftDialogMode mode)
         mode == MakerDraftDialogMode::RenameDraft ||
         mode == MakerDraftDialogMode::NameLinkGroup ||
         mode == MakerDraftDialogMode::RenameLinkGroup ||
-        mode == MakerDraftDialogMode::LecternText;
+        mode == MakerDraftDialogMode::LecternText ||
+        mode == MakerDraftDialogMode::ElevatorRoute;
+}
+
+std::string elevatorCyclePreview(int startLayer, std::vector<int> stops)
+{
+    if (stops.size() == 1)
+        return "Stays on layer " + std::to_string(startLayer + 1) + ".";
+    const Puzzle::Elevator elevator { .cell = { 0, 0, startLayer }, .levels = std::move(stops) };
+    const auto count = elevator.levels.size();
+    auto phase = rules::elevatorInitialPhase(elevator);
+    std::string cycle = std::to_string(startLayer + 1);
+    for (std::size_t step = 0; step < 2 * (count - 1); ++step) {
+        phase = rules::elevatorNextPhase(count, phase);
+        cycle += " \xe2\x86\x92 " + std::to_string(elevator.levels[rules::elevatorStopIndex(count, phase)] + 1);
+    }
+    return cycle;
 }
 
 float drawWrappedText(
@@ -1317,6 +1342,7 @@ MakerViewAction drawLinkInspector(
             *inspector.elevatorStopOnLayer ? "Remove Stop" : "Add Stop",
             true);
     }
+    addAction(MakerCommand::EditElevatorRoute, "Edit Route", inspector.canEditElevatorRoute);
     constexpr int buttonColumns = 2;
     const float buttonWidth = (width - gap) / buttonColumns;
     const float buttonHeight = 29.0f * scale;
@@ -2017,8 +2043,10 @@ MakerViewAction drawMakerDetailsPanel(
                         ? "Connect rails to this stop to see the route."
                         : properties.minecartRoute);
             } else if (*properties.tile == TileType::Elevator) {
+                inspector.heading("Travel order");
                 if (!properties.elevatorStops.empty())
                     inspector.note(properties.elevatorStops);
+                button("Edit Route", { .command = MakerCommand::EditElevatorRoute });
                 if (properties.elevatorStopOnLayer) {
                     inspector.heading(
                         "Active layer " + std::to_string(state.layer + 1));
@@ -2026,9 +2054,6 @@ MakerViewAction drawMakerDetailsPanel(
                         *properties.elevatorStopOnLayer ? "Remove Stop"
                                                         : "Add Stop",
                         { .command = MakerCommand::ToggleElevatorStop });
-                } else {
-                    inspector.note("The starting layer is always a stop. "
-                                   "Select another layer to edit its stop.");
                 }
             } else {
                 inspector.note("This tile has no adjustable properties.");
@@ -3643,11 +3668,18 @@ void MakerView::beginOverworldMap()
     overworldMapFocus_ = 0;
     overworldMapMove_.reset();
     overworldMapDelete_.reset();
+    overworldMapRestore_.reset();
+}
+
+void MakerView::chooseRestoreSlot(OverworldScreenId screen)
+{
+    beginOverworldMap();
+    overworldMapRestore_ = screen;
 }
 
 bool MakerView::cancelOverworldMapAction()
 {
-    if (!overworldMapMove_ && !overworldMapDelete_) return false;
+    if (!overworldMapMove_ && !overworldMapDelete_ && !overworldMapRestore_) return false;
     beginOverworldMap();
     return true;
 }
@@ -3666,7 +3698,8 @@ MakerOverworldMapAction MakerView::drawOverworldMap(
     constexpr UiControlId deleteId = 3;
     constexpr UiControlId undoId = 4;
     constexpr UiControlId redoId = 5;
-    constexpr UiControlId firstSlotId = 6;
+    constexpr UiControlId archiveId = 6;
+    constexpr UiControlId firstSlotId = 7;
 
     scale = std::min({ scale, viewport.x / 440.0f, viewport.y / 344.0f });
     if (!std::isfinite(scale) || scale <= 0.0f) return {};
@@ -3689,7 +3722,7 @@ MakerOverworldMapAction MakerView::drawOverworldMap(
         { contentWidth, size.y - 158.0f * scale },
     };
     const float actionWidth =
-        std::min(136.0f * scale, (contentWidth - 3.0f * gap) / 4.0f);
+        std::min(136.0f * scale, (contentWidth - 4.0f * gap) / 5.0f);
     const auto actionButton = [&](int index) -> UiRect {
         return { { map.position.x +
                        static_cast<float>(index) * (actionWidth + gap),
@@ -3713,9 +3746,11 @@ MakerOverworldMapAction MakerView::drawOverworldMap(
         overworldMapFocus_ = 0;
     }
     const bool moving = overworldMapMove_.has_value();
+    const bool restoring = overworldMapRestore_.has_value();
+    const bool placing = moving || restoring;
     const bool deleting = overworldMapDelete_.has_value();
     const bool canMove = active != state.screens.end();
-    const bool canDelete = canMove && state.screens.size() > 1 && !moving;
+    const bool canDelete = canMove && state.screens.size() > 1 && !placing;
 
     // Leave room beyond the occupied extent so edge screens can be moved
     // outward.
@@ -3794,18 +3829,23 @@ MakerOverworldMapAction MakerView::drawOverworldMap(
     std::vector<UiControlRegion> regions;
     UiInteraction interaction;
     if (!deleting && input.interactive) {
-        regions.reserve(5 + (moving ? occupants.size() : state.screens.size()));
+        regions.reserve(6 + (placing ? occupants.size() : state.screens.size()));
         regions.push_back({ closeId, closeButton });
-        regions.push_back({ moveId, actionButton(0), canMove });
+        regions.push_back({ moveId, actionButton(0), canMove && !restoring });
         regions.push_back({ deleteId, actionButton(1), canDelete });
         regions.push_back({ undoId, actionButton(2), state.canUndo });
         regions.push_back({ redoId, actionButton(3), state.canRedo });
+        regions.push_back({ archiveId, actionButton(4), !moving });
         for (std::size_t index = 0; index < occupants.size(); ++index) {
-            if (moving == (occupants[index] != 0)) continue;
+            if (placing == (occupants[index] != 0)) continue;
             regions.push_back({ firstSlotId + index, slotBounds(index) });
         }
-        const UiControlId initial =
-            canMove ? firstSlotId + slotIndex(active->slot) : closeId;
+        UiControlId initial = canMove ? firstSlotId + slotIndex(active->slot) : closeId;
+        if (restoring && canMove) {
+            const auto index = slotIndex(active->slot);
+            const auto empty = std::find(occupants.begin() + index, occupants.end(), 0);
+            if (empty != occupants.end()) initial = firstSlotId + (empty - occupants.begin());
+        }
         interaction = ui.resolveControls(
             "Maker Overworld Map",
             regions,
@@ -3824,7 +3864,9 @@ MakerOverworldMapAction MakerView::drawOverworldMap(
         24.0f * scale);
     ui.divider({ panel.position + Vec2 { inset, 53.0f * scale },
                  { contentWidth, scale } });
-    const std::string description = moving
+    const std::string description = restoring
+        ? "Choose an empty slot to restore screen " + std::to_string(*overworldMapRestore_) + "."
+        : moving
         ? "Choose an empty slot for screen " + std::to_string(active->id) + "."
         : canMove ? "Screen " + std::to_string(active->id) +
             " is open. Click a screen to jump."
@@ -3971,13 +4013,15 @@ MakerOverworldMapAction MakerView::drawOverworldMap(
         moveId,
         moving ? "Cancel Move" : "Move",
         Tone::Accent,
-        canMove);
+        canMove && !restoring);
     const bool remove =
         button(actionButton(1), deleteId, "Delete", Tone::Danger, canDelete);
     const bool undo =
         button(actionButton(2), undoId, "Undo", Tone::Normal, state.canUndo);
     const bool redo =
         button(actionButton(3), redoId, "Redo", Tone::Normal, state.canRedo);
+    const bool archive = button(actionButton(4), archiveId, restoring ? "Cancel Restore" : "Recover Screen",
+        Tone::Normal, !moving);
     ui.popClip();
 
     if (deleting) {
@@ -4008,8 +4052,8 @@ MakerOverworldMapAction MakerView::drawOverworldMap(
         ui.divider({ confirm.position + Vec2 { inset, 49.0f * scale },
                      { confirmSize.x - 2.0f * inset, scale } });
         const auto& lines = ui.wrapText(
-            "This removes the screen and its contents. You can undo this "
-            "change.",
+            "This moves the screen and its contents into this overworld's archive. "
+            "Use Recover Screen to place it again.",
             confirmSize.x - 2.0f * inset,
             16.0f * scale);
         float lineY = confirm.position.y + 60.0f * scale;
@@ -4045,6 +4089,10 @@ MakerOverworldMapAction MakerView::drawOverworldMap(
                       : MakerOverworldMapAction {};
     }
     if (close) return { .command = Command::Close };
+    if (archive) {
+        beginOverworldMap();
+        return { .command = restoring ? Command::None : Command::BrowseArchive };
+    }
     if (move) {
         if (moving)
             beginOverworldMap();
@@ -4065,6 +4113,8 @@ MakerOverworldMapAction MakerView::drawOverworldMap(
         interaction.activated - firstSlotId < occupants.size()) {
         const auto index =
             static_cast<std::size_t>(interaction.activated - firstSlotId);
+        if (restoring)
+            return { .command = Command::Restore, .screen = *overworldMapRestore_, .slot = slotAt(index) };
         if (moving)
             return { .command = Command::Move,
                      .screen = overworldMapMove_->screen,
@@ -4442,14 +4492,18 @@ void MakerView::beginDraftDialog(
     draftDialogFocus_ = 0;
     draftMode_ = mode;
     draftUsesPicker_ = mode == MakerDraftDialogMode::Load ||
+        mode == MakerDraftDialogMode::ArchivedPuzzles ||
+        mode == MakerDraftDialogMode::ArchivedScreens ||
         mode == MakerDraftDialogMode::OpenCampaign ||
         mode == MakerDraftDialogMode::GroundTexture ||
         mode == MakerDraftDialogMode::MeshModel ||
         mode == MakerDraftDialogMode::SelectorTarget;
     if (nameDialog(mode)) {
         const bool lectern = mode == MakerDraftDialogMode::LecternText;
+        const bool elevator = mode == MakerDraftDialogMode::ElevatorRoute;
+        elevatorDialogHeight_ = 0.0f;
         draftNameField_ = {};
-        draftNameEdit_ = UiTextEdit(lectern ? std::numeric_limits<std::size_t>::max() : 256U);
+        draftNameEdit_ = UiTextEdit(lectern || elevator ? std::numeric_limits<std::size_t>::max() : 256U);
         draftNameEdit_.setText(initialName);
         if (!lectern) draftNameEdit_.selectAll();
         draftNameFocused_ = true;
@@ -4461,7 +4515,8 @@ void MakerView::beginDraftDialog(
         }
     } else if (draftUsesPicker_) {
         draftPicker_.open(initialName);
-    } else if (mode == MakerDraftDialogMode::ConfirmRemoveCampaign ||
+    } else if (mode == MakerDraftDialogMode::ConfirmPurgePuzzle ||
+               mode == MakerDraftDialogMode::ConfirmRemoveCampaign ||
                mode == MakerDraftDialogMode::ConfirmPublishToRepository) {
         draftDialogFocus_ = draftCancelId;
     } else if (mode == MakerDraftDialogMode::RecoverAutosave) {
@@ -4557,6 +4612,8 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
         state.mode == MakerDraftDialogMode::OpenCampaign;
     const bool chooseTexture = state.mode == MakerDraftDialogMode::GroundTexture;
     const bool chooseMesh = state.mode == MakerDraftDialogMode::MeshModel;
+    const bool archivedPuzzles = state.mode == MakerDraftDialogMode::ArchivedPuzzles;
+    const bool archivedScreens = state.mode == MakerDraftDialogMode::ArchivedScreens;
     DraftDialogCopy copy = draftDialogCopy(state.mode, state.overworld, state.bundledCampaign);
     if (chooseTexture) {
         constexpr std::array titles { "Choose Red Texture", "Choose Green Texture",
@@ -4602,15 +4659,17 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
                      state.bundledCampaign ? "Restore Shipped Campaign" : "Delete Campaign",
                      inCampaign },
         };
-        FrameArray<Action> actions(ui.frameArena(), campaignActions.size() + 2);
+        FrameArray<Action> actions(ui.frameArena(), campaignActions.size() + 3);
         for (const auto& action : campaignActions) actions.push_back(action);
         if (state.canPublishToRepository)
             actions.push_back({ Command::PublishToRepository, "Publish to Repository", true });
+        actions.push_back({ Command::BrowseArchivedPuzzles, "Archived Puzzles", true });
         actions.push_back({ Command::Cancel, "Back", true });
         FrameArray<UiControlRegion> regions(ui.frameArena(), actions.size());
         for (std::size_t i = 0; i < actions.size(); ++i) {
-            UiRect button = i + 1 == actions.size()
-                ? dialog.footerButton(96)
+            UiRect button = actions[i].command == Command::BrowseArchivedPuzzles
+                ? dialog.footerButton(160, 106)
+                : i + 1 == actions.size() ? dialog.footerButton(96)
                 : UiRect { bounds.position +
                                Vec2 { 0.0f,
                                       (34.0f + 41.0f * static_cast<float>(i)) *
@@ -4646,21 +4705,26 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
             16 * unit);
         return {};
     }
-    if (state.mode == MakerDraftDialogMode::Load || chooseTarget || chooseCampaign || chooseTexture || chooseMesh) {
+    if (state.mode == MakerDraftDialogMode::Load || chooseTarget || chooseCampaign || chooseTexture || chooseMesh ||
+        archivedPuzzles || archivedScreens) {
         const bool puzzleTabs = (!state.puzzles.empty() || state.names.empty()) &&
             (chooseTarget || (state.mode == MakerDraftDialogMode::Load && !state.overworld));
-        const float height = (chooseTarget ? 490.0f : 432.0f) + (puzzleTabs ? 40.0f : 0.0f);
+        const bool archiveTabs = archivedPuzzles && state.repositoryArchive;
+        const float height = (chooseTarget ? 490.0f : 432.0f) + (puzzleTabs || archiveTabs ? 40.0f : 0.0f);
         const auto dialog = UiDialogLayout::centered(
             viewport,
             scale,
             { 510.0f, height },
-            chooseTarget || puzzleTabs ? height + 30.0f : 260.0f);
+            chooseTarget || puzzleTabs || archivedPuzzles || archivedScreens ? height + 30.0f : 260.0f);
         std::vector<UiSearchPickerEntry> entries;
         entries.reserve(state.puzzles.size());
         for (const auto& puzzle : state.puzzles) {
             entries.push_back({ .label = puzzle.name, .key = puzzle.id,
                 .tab = puzzle.defaultPuzzle ? 1U : 0U,
                 .canDelete = !puzzle.shippedPuzzle });
+        }
+        for (const auto& puzzle : state.archivedPuzzles) {
+            entries.push_back({ .label = puzzle.name, .key = puzzle.key, .tab = puzzle.repositoryId ? 1U : 0U });
         }
         std::string description;
         if (chooseTarget) {
@@ -4691,19 +4755,25 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
                     ? "Detach puzzle"
                     : "",
                 .description = description,
-                .placeholder = chooseCampaign ? "Search campaigns"
+                .placeholder = archivedPuzzles ? "Search archived puzzles"
+                    : archivedScreens         ? "Search archived screens"
+                    : chooseCampaign          ? "Search campaigns"
                     : chooseTexture           ? "Search textures"
                     : chooseMesh              ? "Search meshes"
                     : puzzleTabs              ? "Search puzzles"
                     : chooseTarget            ? "Search saved puzzles"
                                               : "Search saved drafts",
-                .emptyMessage = chooseCampaign ? "No campaigns available."
+                .emptyMessage = archivedPuzzles ? "No archived puzzles here."
+                    : archivedScreens          ? "No archived screens in this overworld."
+                    : chooseCampaign           ? "No campaigns available."
                     : chooseTexture            ? "No textures available."
                     : chooseMesh               ? "No meshes available."
                     : puzzleTabs               ? "No puzzles in this tab."
                     : chooseTarget             ? "No saved puzzles yet."
                                                : "No saved drafts yet.",
-                .noMatchesMessage = chooseCampaign ? "No matching campaigns."
+                .noMatchesMessage = archivedScreens ? "No matching screens."
+                    : archivedPuzzles              ? "No matching puzzles."
+                    : chooseCampaign               ? "No matching campaigns."
                     : chooseTexture                ? "No matching textures."
                     : chooseMesh                   ? "No matching meshes."
                     : puzzleTabs                   ? "No matching puzzles."
@@ -4713,11 +4783,13 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
                 .rowRenameLabel =
                     state.mode == MakerDraftDialogMode::Load ? "Rename" : "",
                 .rowDeleteLabel =
-                    state.mode == MakerDraftDialogMode::Load ? "Delete" : "",
+                    state.mode == MakerDraftDialogMode::Load || archivedPuzzles ? "Delete" : "",
                 .selectEmptyChoiceInitially = state.missingSelectorTarget,
-                .tabs = puzzleTabs ? std::array<std::string_view, 2> { "Saved Puzzles", "Default Puzzles" }
+                .tabs = archiveTabs ? std::array<std::string_view, 2> { "Shared Drafts", "Repository" }
+                    : puzzleTabs ? std::array<std::string_view, 2> { "Saved Puzzles", "Default Puzzles" }
                                    : std::array<std::string_view, 2> {},
                 .entries = entries,
+                .secondaryLabel = puzzleTabs ? "Archived Puzzles" : "",
             },
             {
                 .navigation = input.navigation,
@@ -4729,6 +4801,8 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
             });
         if (result.command == UiSearchPickerResult::Command::Cancel)
             return { .command = Command::Cancel };
+        if (result.command == UiSearchPickerResult::Command::Secondary)
+            return { .command = Command::BrowseArchivedPuzzles };
         if (result.command == UiSearchPickerResult::Command::Choose) {
             return { .command = Command::Submit, .name = std::string(result.choice), .puzzleId = std::string(result.key) };
         }
@@ -4749,6 +4823,7 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
     const bool deleteLayer =
         state.mode == MakerDraftDialogMode::ConfirmDeleteLayer;
     const bool deleteDraft = state.mode == MakerDraftDialogMode::DeleteDraft;
+    const bool purgePuzzle = state.mode == MakerDraftDialogMode::ConfirmPurgePuzzle;
     const bool removeCampaign = state.mode == MakerDraftDialogMode::ConfirmRemoveCampaign;
     const bool publishToRepository = state.mode == MakerDraftDialogMode::ConfirmPublishToRepository;
     const bool recovering = state.mode == MakerDraftDialogMode::RecoverAutosave;
@@ -4756,11 +4831,27 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
         state.mode == MakerDraftDialogMode::DiscardAutosave;
     const bool previewingResize = resize || crop;
     const bool confirmation = !enterName && !chooseDimensions;
-    const bool tallConfirmation = deleteLayer || deleteDraft || recovering || removeCampaign || publishToRepository;
-    const float preferredHeight = newCampaign ? 370.0f
+    const bool tallConfirmation = deleteLayer || deleteDraft || purgePuzzle || recovering || removeCampaign || publishToRepository;
+    float preferredHeight = newCampaign ? 370.0f
         : chooseDimensions                        ? 278.0f
         : tallConfirmation                         ? 286.0f
                                                    : 230.0f;
+    const bool elevatorRoute = state.mode == MakerDraftDialogMode::ElevatorRoute;
+    std::string routeError;
+    std::string routePreview;
+    if (elevatorRoute) {
+        if (auto stops = parseMakerElevatorRoute(draftNameEdit_.text(), state.elevatorStartLayer,
+                state.elevatorLayerCount, routeError))
+            routePreview = elevatorCyclePreview(state.elevatorStartLayer, std::move(*stops));
+        constexpr float baseHeight = 312.0f;
+        const auto base = UiDialogLayout::centered(viewport, scale, { 510.0f, baseHeight }, baseHeight + 30.0f);
+        if (base.scale <= 0.0f) return {};
+        const auto lineCount = ui.wrapText(routePreview, base.content.size.x, 15.0f * base.scale).size();
+        // Keep the field in place when a partially typed stop temporarily hides a long preview.
+        const float extraLines = std::max(0.0f, static_cast<float>(lineCount) - 2.0f);
+        elevatorDialogHeight_ = std::max(elevatorDialogHeight_, baseHeight + extraLines * 19.0f);
+        preferredHeight = elevatorDialogHeight_;
+    }
     const UiRect previewPanel = previewingResize
         ? state.resizePreviewPanel.value_or(layout(viewport, scale).palette)
         : UiRect {};
@@ -4769,7 +4860,7 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
         viewport,
         scale,
         { 510.0f, preferredHeight },
-        chooseDimensions || tallConfirmation ? preferredHeight + 30.0f
+        chooseDimensions || tallConfirmation || elevatorRoute ? preferredHeight + 30.0f
                                              : 260.0f);
     scale = previewingResize
         ? std::min({ scale,
@@ -4821,6 +4912,7 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
             "Hardness (0 to 1)", "Opacity (0.01 to 1)" };
         const std::string_view label = lectern
             ? R"(Message (use \n for a new line))"
+            : elevatorRoute ? "Stop layers (comma-separated)"
             : state.mode == MakerDraftDialogMode::RenameGroundMap ? "Map name"
             : state.mode == MakerDraftDialogMode::MeshValue ? makerMeshFieldInfo(state.meshField).label
             : state.mode == MakerDraftDialogMode::GroundBrushValue && state.groundField < brushLabels.size()
@@ -4862,6 +4954,7 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
                         .pressAlreadyHandled = pressHandled,
                         .placeholder = lectern
                             ? "Write the message for this lectern"
+                            : elevatorRoute ? "Layer numbers in travel order"
                             : state.mode == MakerDraftDialogMode::RenameGroundMap ? "Name this map"
                             : state.mode == MakerDraftDialogMode::GroundBrushValue ||
                                 state.mode == MakerDraftDialogMode::MeshValue ? "Enter a number"
@@ -4902,6 +4995,10 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
                       "and their metadata in the repository. "
                       "Removed puzzles and overworld screens move to the repository archive. "
                       "This also refreshes the playable copy bundled with this build.";
+        } else if (purgePuzzle) {
+            message = "Permanently delete \"" + std::string(state.pendingName) +
+                (state.repositoryArchive ? "\" from the repository archive? " : "\" from the shared draft archive? ") +
+                "This cannot be undone.";
         } else if (deleteDraft) {
             message = std::string(
                           state.overworld ? "Delete the saved overworld "
@@ -4909,8 +5006,8 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
                 "\xe2\x80\x9c" + std::string(state.pendingName) +
                 "\xe2\x80\x9d?";
             if (!state.overworld)
-                message += " This deletes the shared draft for every campaign. "
-                           "Linked Puzzle Selectors will show a missing puzzle.";
+                message += " The shared draft moves to Archived Puzzles. "
+                           "Linked Puzzle Selectors will show a missing puzzle until it is restored.";
         } else if (discardForNew) {
             message = "Create a " + std::to_string(draftWidth_) + " \xc3\x97 " +
                 std::to_string(draftHeight_) +
@@ -4965,7 +5062,19 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
             17.0f * scale);
     }
 
-    const bool submitEnabled =
+    if (elevatorRoute) {
+        const auto hint = "Enter layers 1 to " + std::to_string(state.elevatorLayerCount) +
+            " in travel order. Include layer " + std::to_string(state.elevatorStartLayer + 1) + ".";
+        drawWrappedText(ui, {{contentX, panel.position.y + 133.0f * scale},
+            {contentWidth, 44.0f * scale}}, hint, mutedInk, 14.0f * scale);
+        if (routeError.empty() && state.error.empty()) {
+            ui.text({contentX, panel.position.y + 181.0f * scale}, "Round trip", accentInk, 15.0f * scale);
+            const float previewY = panel.position.y + 205.0f * scale;
+            drawWrappedText(ui, {{contentX, previewY}, {contentWidth, buttonY - previewY - 5.0f * scale}},
+                routePreview, ink, 15.0f * scale);
+        }
+    }
+    const bool submitEnabled = routeError.empty() &&
         (!enterName || state.mode == MakerDraftDialogMode::LecternText || !draftNameEdit_.text().empty()) &&
         (!recovering || state.canRecoverAutosave);
     UiNavigation navigation = input.navigation;
@@ -5077,6 +5186,7 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
     }
     const float errorY = panel.position.y +
         (newCampaign            ? 255.0f
+             : elevatorRoute    ? 181.0f
              : resize           ? 241.0f
              : tallConfirmation ? 190.0f
              : crop             ? 178.0f
@@ -5088,7 +5198,7 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
         ui,
         { { contentX, errorY },
           { contentWidth, errorBottom - errorY - 5.0f * scale } },
-        state.error,
+        routeError.empty() ? state.error : std::string_view(routeError),
         errorInk,
         15.0f * scale);
     const auto drawButton = [&](UiControlId id,

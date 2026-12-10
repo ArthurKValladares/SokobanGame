@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <iostream>
+#include <limits>
 
 namespace {
 
@@ -566,6 +567,167 @@ void testPuzzleProblemsFollowLiveEdits()
     CHECK(maker.problems().size() == 2);
     CHECK(maker.redo());
     CHECK(maker.problems().empty());
+}
+
+void testRecoverArchivedOverworldScreens()
+{
+    TEST("recoverArchivedOverworldScreens");
+    TemporaryDraftDirectory directory;
+    MakerDraftStore store(directory.root);
+    MakerRecoveryStore recovery(directory.root / "recovery");
+    MakerSession maker;
+    CHECK(maker.newOverworldDraft(3, 3));
+    maker.selectTile(TileType::Player);
+    CHECK(maker.beginStroke({ 1, 1 }));
+    CHECK(maker.endStroke());
+    maker.selectTile(TileType::LecternNorth);
+    CHECK(maker.beginStroke({ 3, 1 }));
+    CHECK(maker.endStroke());
+    const auto east = maker.overworldLayout().screens.back().id;
+    CHECK(maker.selectOverworldScreen(east));
+    CHECK(maker.editLectern({ 0, 1, 1 }, "Under the old oak."));
+    maker.selectPuzzleSelectorBrush();
+    CHECK(maker.beginStroke({ 1, 1 }));
+    CHECK(maker.endStroke());
+    CHECK(maker.attachSelectorPuzzle({ 1, 1, 1 }, "Trail", "trail-id"));
+    const auto original = *maker.overworldDefinition(east);
+
+    CHECK(maker.deleteOverworldScreen(east));
+    CHECK(maker.archivedOverworldScreens() == std::vector<OverworldScreenId>{east});
+    CHECK(!maker.overworldDefinition(east));
+    const auto playtest = maker.buildOverworldPlaytestMap();
+    CHECK(playtest && playtest->screens().size() == 1 && playtest->selectors().empty());
+    CHECK(maker.undo() && maker.archivedOverworldScreens().empty());
+    CHECK(maker.overworldDefinition(east) && *maker.overworldDefinition(east) == original);
+    CHECK(maker.redo() && !maker.overworldDefinition(east));
+    recovery.save(maker.recoverySnapshot());
+    CHECK(maker.saveDraft(store, "Forest") == MakerSession::SaveDraftResult::Saved);
+
+    MakerSession reopened;
+    CHECK(reopened.newOverworldDraft(3, 3) && reopened.loadDraft(store, "Forest"));
+    const auto revision = reopened.editRevision();
+    CHECK(!reopened.restoreOverworldScreen(east, {0, 0}));
+    CHECK(!reopened.restoreOverworldScreen(east, {128, 0}));
+    CHECK(!reopened.restoreOverworldScreen(east + 1, {0, 1}));
+    CHECK(reopened.editRevision() == revision && !reopened.hasUnsavedChanges());
+    reopened.selectTile(TileType::Wall);
+    CHECK(reopened.beginStroke({ 3, 0 }) && reopened.endStroke());
+    CHECK(reopened.overworldLayout().screens.back().id != east);
+    CHECK(reopened.restoreOverworldScreen(east, {0, -1}));
+    CHECK(reopened.currentScreenId() == east && (reopened.currentScreenSlot() == OverworldSlot{0, -1}));
+    CHECK(reopened.archivedOverworldScreens().empty() && reopened.hasUnsavedChanges());
+    CHECK(reopened.overworldDefinition(east) && *reopened.overworldDefinition(east) == original);
+    CHECK(reopened.undo() && reopened.archivedOverworldScreens() == std::vector<OverworldScreenId>{east});
+    CHECK(reopened.redo() && reopened.archivedOverworldScreens().empty());
+    CHECK(reopened.saveDraft(store, "Forest", true) == MakerSession::SaveDraftResult::Saved);
+    CHECK(reopened.loadDraft(store, "Forest") && reopened.archivedOverworldScreens().empty());
+    CHECK(reopened.overworldDefinition(east) && *reopened.overworldDefinition(east) == original);
+    const auto snapshot = recovery.load(MakerRecoveryKind::Overworld);
+    CHECK(snapshot && reopened.restoreRecovery(*snapshot));
+    CHECK(reopened.restoreOverworldScreen(east, {1, 0}));
+    CHECK(reopened.overworldDefinition(east) && *reopened.overworldDefinition(east) == original);
+}
+
+void testRepositoryScreenArchiveSurvivesHistoryAndEditing()
+{
+    TEST("repositoryScreenArchiveSurvivesHistoryAndEditing");
+    TemporaryDraftDirectory directory;
+    MakerDraftStore store(directory.root);
+    MakerSession maker;
+    CHECK(maker.newOverworldDraft(3, 3));
+    const auto original = *maker.overworldDefinition(1);
+    maker.selectTile(TileType::Wall);
+    CHECK(maker.beginStroke({ 1, 1 }) && maker.endStroke());
+    CHECK(maker.undo());
+    maker.setRepositoryArchivedScreenIds({8, 8, 1, 0});
+    CHECK(maker.archivedOverworldScreens() == std::vector<OverworldScreenId>{8});
+    CHECK(!maker.hasUnsavedChanges());
+    CHECK(maker.redo());
+    CHECK(maker.archivedOverworldScreens() == std::vector<OverworldScreenId>{8});
+    CHECK(maker.overworldDraft().archivedScreens.empty() && !maker.hasLocalArchivedScreen(8));
+    maker.selectTile(TileType::Wall);
+    CHECK(maker.beginStroke({3, 0}) && maker.endStroke());
+    CHECK(maker.overworldLayout().screens.back().id == 9);
+    CHECK(maker.undo());
+    maker.setRepositoryArchivedScreenIds({8, std::numeric_limits<OverworldScreenId>::max()});
+    CHECK(maker.beginStroke({3, 0}) && maker.endStroke());
+    CHECK(maker.overworldLayout().screens.back().id == 2);
+    CHECK(maker.undo());
+    maker.setRepositoryArchivedScreenIds({8});
+    CHECK(!maker.restoreOverworldScreen({1, original, "active-id"}, {-1, 0}));
+    CHECK(maker.restoreOverworldScreen({8, original, "archive-hash"}, {-1, 0}));
+    CHECK(maker.archivedOverworldScreens().empty());
+    CHECK(maker.undo() && maker.archivedOverworldScreens() == std::vector<OverworldScreenId>{8});
+    CHECK(maker.redo());
+    CHECK(maker.selectOverworldScreen(8));
+    maker.selectTile(TileType::Wall);
+    CHECK(maker.beginStroke({ 0, 0 }) && maker.endStroke());
+    CHECK(maker.saveDraft(store, "Official") == MakerSession::SaveDraftResult::Saved);
+    const auto saved = store.loadOverworld("Official");
+    CHECK(saved.archivedScreens.empty());
+    CHECK(saved.definitions.back().sourceFingerprint == "archive-hash");
+    CHECK(saved.definitions.back().definition != original);
+    CHECK(maker.deleteOverworldScreen(8));
+    CHECK(maker.hasLocalArchivedScreen(8));
+    CHECK(maker.saveDraft(store, "Official", true) == MakerSession::SaveDraftResult::Saved);
+    const auto archived = store.loadOverworld("Official").archivedScreens;
+    CHECK(archived.size() == 1 && archived.front().sourceFingerprint == "archive-hash");
+    CHECK(maker.restoreOverworldScreen({8, original, "older-version"}, {-1, 0}));
+    CHECK(maker.overworldDefinition(8) && *maker.overworldDefinition(8) == saved.definitions.back().definition);
+
+    auto duplicate = saved;
+    duplicate.archivedScreens = archived;
+    checkThrows([&] { store.saveOverworld("Duplicate", duplicate); }, "active ID in screen archive");
+}
+
+void testRestoreScreenIntoChangedMap()
+{
+    TEST("restoreScreenIntoChangedMap");
+    TemporaryDraftDirectory directory;
+    MakerDraftStore store(directory.root);
+    MakerSession maker;
+    CHECK(maker.newOverworldDraft(3, 3));
+    auto map = maker.overworldDraft();
+    auto& active = map.definitions.front().definition;
+    auto archived = active;
+    active.layers.push_back(active.layers.back());
+    active.waterLayer = 2;
+    active.layers[1][1][1] = tileTypeToChar(TileType::Player);
+    active.layers[1][0][0] = tileTypeToChar(TileType::PortalNorth);
+    active.layers[1][0][1] = tileTypeToChar(TileType::PortalSouth);
+    active.portals = { { .cell = {0, 0, 1}, .overworldPair = 5 }, { .cell = {1, 0, 1}, .overworldPair = 5 } };
+    active.selectors = { { .id = 1, .cell = {2, 2, 1}, .draftName = "Other" } };
+    archived.layers[1][0][0] = tileTypeToChar(TileType::PortalEast);
+    archived.layers[1][2][2] = tileTypeToChar(TileType::Player);
+    archived.portals = { { .cell = {0, 0, 1}, .overworldPair = 5 } };
+    archived.selectors = { { .id = 1, .cell = {2, 1, 1}, .draftId = "trail",
+        .prerequisites = { {1, 1}, {9, 42} } } };
+    map.archivedScreens = { { 7, archived } };
+    store.saveOverworld("Old trail", map);
+    CHECK(maker.loadDraft(store, "Old trail"));
+    CHECK(maker.restoreOverworldScreen(7, {-1, 0}));
+    CHECK(maker.status().find("existing Lorekeeper start") != std::string::npos);
+    CHECK(maker.status().find("water layer") != std::string::npos);
+    CHECK(maker.status().find("prerequisite") != std::string::npos);
+    CHECK(maker.status().find("Connect") != std::string::npos);
+    const auto* restored = maker.overworldDefinition(7);
+    if (!restored) return;
+    CHECK(restored->waterLayer == 2 && restored->layers.size() == 3);
+    CHECK(tileAt(*restored, {2, 2, 1}) == TileType::Air);
+    CHECK(restored->selectors.front().draftId == "trail");
+    CHECK((restored->selectors.front().prerequisites == std::vector<Puzzle::SelectorRef>{{1, 1}}));
+    CHECK(restored->portals.front().overworldPair == 0);
+    CHECK(maker.overworldPortalPeers({0, 0, 1}).empty());
+    CHECK(*maker.overworldDefinition(1) == active);
+    CHECK(maker.buildOverworldPlaytestMap().has_value());
+    CHECK(maker.undo() && maker.overworldDraft().archivedScreens.front().definition == archived);
+
+    auto wrongSize = archived;
+    wrongSize.layers[0].pop_back();
+    maker.setRepositoryArchivedScreenIds({9});
+    CHECK(!maker.restoreOverworldScreen({9, std::move(wrongSize)}, {1, 0}));
+    CHECK((maker.archivedOverworldScreens() == std::vector<OverworldScreenId>{7, 9}));
+    CHECK(!maker.overworldDefinition(9));
 }
 
 void testProblemsCheckPortalMetadataAndSelectorPrerequisites()
@@ -2587,6 +2749,94 @@ void testWiredElevatorMovesBetweenMakerStops()
     CHECK(maker.editor().elevators().front().levels == std::vector<int> { 0 });
 }
 
+void testMakerElevatorRouteInput()
+{
+    TEST("makerElevatorRouteInput");
+    std::string error;
+    const auto stops = parseMakerElevatorRoute(" 4 , 2\t3 ", 1, 4, error);
+    CHECK(stops && *stops == (std::vector<int>{3, 1, 2}) && error.empty());
+    for (const auto text : {"", " ", "2,2", "1 4", "0 2", "2,5", "2,-1",
+             "2a", "2,,3", ",2", "2,", "2.5", "20000000000000000000"}) {
+        CHECK(!parseMakerElevatorRoute(text, 1, 4, error) && !error.empty());
+    }
+    std::string longest = "1";
+    for (int layer = 2; layer <= 64; ++layer)
+        longest += "," + std::to_string(layer);
+    const auto full = parseMakerElevatorRoute(longest, 63, 100, error);
+    CHECK(full && full->size() == 64 && error.empty());
+    CHECK(!parseMakerElevatorRoute(longest + ",65", 63, 100, error));
+    CHECK(error.find("64") != std::string::npos);
+}
+
+void testMakerAuthorsFullElevatorRoute()
+{
+    TEST("makerAuthorsFullElevatorRoute");
+    TemporaryDraftDirectory directory;
+    const MakerDraftStore store(directory.root);
+    MakerSession maker;
+    CHECK(maker.newDraft(6, 4));
+    constexpr GridPosition3 hero{1, 1, 1}, elevator{4, 1, 1};
+    paintLinkTile(maker, hero, TileType::ButtonNorth);
+    paintLinkTile(maker, hero, TileType::Rogue);
+    paintLinkTile(maker, elevator, TileType::Elevator);
+    maker.setTool(MakerSession::Tool::Connect);
+    CHECK(maker.connectCell(elevator));
+    CHECK(maker.connectCell(hero));
+    CHECK(maker.addLayer(true));
+    CHECK(maker.addLayer(true));
+    const auto before = maker.editor().documentDefinition();
+    const auto revision = maker.editRevision();
+    for (const auto& invalid : std::vector<std::vector<int>>{
+             {}, {1, 4}, {-1, 1}, {2, 1, 2}, {2, 3}}) {
+        CHECK(!maker.setElevatorRoute(elevator, invalid));
+        CHECK(!maker.status().empty() && maker.editRevision() == revision);
+    }
+    CHECK(!maker.setElevatorRoute(elevator, {1}));
+    CHECK(maker.status().empty() && maker.editRevision() == revision);
+    CHECK(!maker.setElevatorRoute(hero, {1}));
+    CHECK(maker.editor().documentDefinition() == before);
+
+    const std::vector<int> route{3, 1, 2};
+    CHECK(maker.setElevatorRoute(elevator, route));
+    CHECK(maker.editor().elevators().front().levels == route);
+    CHECK(maker.editor().elevators().front().color == before.elevators.front().color);
+    CHECK(maker.undo() && maker.editor().documentDefinition() == before);
+    CHECK(maker.redo() && maker.editor().elevators().front().levels == route);
+    CHECK(maker.saveDraft(store, "Freight") == MakerSession::SaveDraftResult::Saved);
+    MakerSession reopened;
+    CHECK(reopened.loadDraft(store, "Freight"));
+    const auto playable = reopened.buildPlaytestPuzzle();
+    CHECK(playable && playable->elevators().front().levels == route);
+    if (!playable) return;
+    auto state = rules::initialState(*playable);
+    CHECK(state.elevators.front().cell == elevator);
+    for (const int expected : {2, 1, 3, 1}) {
+        const auto activated = rules::activate(*playable, state);
+        CHECK(activated && activated->elevators.front().cell.z == expected);
+        if (!activated) return;
+        state = *activated;
+    }
+}
+
+void testMakerOverworldElevatorRoute()
+{
+    TEST("makerOverworldElevatorRoute");
+    TemporaryDraftDirectory directory;
+    const MakerDraftStore store(directory.root);
+    MakerSession maker;
+    CHECK(maker.newOverworldDraft(3, 3));
+    constexpr GridPosition3 elevator{1, 1, 1};
+    paintLinkTile(maker, elevator, TileType::Elevator);
+    CHECK(maker.addLayer(true));
+    CHECK(maker.setElevatorRoute(elevator, {2, 0, 1}));
+    CHECK(maker.undo());
+    CHECK(maker.overworldDefinition(maker.currentScreenId())->elevators.front().levels == std::vector<int>{1});
+    CHECK(maker.redo());
+    CHECK(maker.saveDraft(store, "Freight yard") == MakerSession::SaveDraftResult::Saved);
+    const auto saved = store.loadOverworld("Freight yard");
+    CHECK(saved.definitions.front().definition.elevators.front().levels == (std::vector<int>{2, 0, 1}));
+}
+
 void testRemainingMovablesFollowConnectedRock()
 {
     TEST("makerRemainingMovablesFollowConnectedRock");
@@ -3287,6 +3537,9 @@ int main()
     testLockedOverworldLayerDoesNotFallBackInNeighbors();
     testPuzzleSelectorAttachmentsAndUnlockLinks();
     testOverworldPortalsPairAcrossScreens();
+    testRecoverArchivedOverworldScreens();
+    testRepositoryScreenArchiveSurvivesHistoryAndEditing();
+    testRestoreScreenIntoChangedMap();
     testPuzzleProblemsFollowLiveEdits();
     testProblemsCheckPortalMetadataAndSelectorPrerequisites();
     testWiringProblemsStayOnTheirOverworldScreen();
@@ -3333,6 +3586,9 @@ int main()
     testCoveredConnectionUsesTheRequestedEndpoint();
     testConnectedStoneCombinationsMoveInPlaytest();
     testWiredElevatorMovesBetweenMakerStops();
+    testMakerElevatorRouteInput();
+    testMakerAuthorsFullElevatorRoute();
+    testMakerOverworldElevatorRoute();
     testRemainingMovablesFollowConnectedRock();
     testPortalFacingsPairAndCrossInEitherOrder();
     testMeshDecorationsAndLights();

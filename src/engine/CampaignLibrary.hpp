@@ -1,5 +1,8 @@
 #pragma once
 
+#include "engine/MakerDraftStore.hpp"
+#include "engine/PuzzleCatalog.hpp"
+
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -65,9 +68,21 @@ public:
     // Returns the working overworld and recovery directory.
     [[nodiscard]] std::filesystem::path openWorkspace(
         const CampaignInfo& campaign) const;
+    [[nodiscard]] std::vector<OverworldScreenId> archivedOverworldScreenIds(
+        const std::filesystem::path& sourceRoot) const;
+    [[nodiscard]] OverworldDefinitionOverride loadArchivedOverworldScreen(
+        const std::filesystem::path& sourceRoot, OverworldScreenId id) const;
     [[nodiscard]] CampaignInfo publish(
         const CampaignInfo& campaign,
         std::string_view overworldName = "Overworld") const;
+
+    [[nodiscard]] std::vector<PuzzleCatalog::Entry> archivedPuzzles(
+        const std::filesystem::path& sourceRoot) const;
+    // Make a repository archive available as a shared draft. Publishing its
+    // selector in the official campaign restores the original gameplay ID.
+    [[nodiscard]] MakerDraftStore::SavedPuzzle restoreArchivedPuzzle(
+        const std::filesystem::path& sourceRoot, PuzzleId id) const;
+    void purgeArchivedPuzzle(const std::filesystem::path& sourceRoot, PuzzleId id) const;
 
     // Developer publication of saved official drafts to the repository.
     // Conflicting edits fail before any file is replaced.
