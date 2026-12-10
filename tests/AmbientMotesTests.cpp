@@ -241,9 +241,9 @@ void testTheCloudGapOnTheCpuIsAShareOfTheSun()
 void testTheTunablesMakeAFieldAroundTheBoard()
 {
     RenderFrameData frame;
-    frame.levelWidth = 9;
-    frame.levelHeight = 7;
-    frame.levelDepth = 3;
+    frame.boardWidth = 9;
+    frame.boardHeight = 7;
+    frame.boardDepth = 3;
     const AmbientMoteField where = ambientMoteField(frame);
     CHECK(where.maximum.x - where.minimum.x >= 2.0f * config::ambientMotesReach);
     CHECK(where.maximum.y - where.minimum.y >= 2.0f * config::ambientMotesReach);

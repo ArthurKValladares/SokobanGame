@@ -70,7 +70,7 @@ struct StateDelta {
 
     bool operator==(const StateDelta&) const = default;
 
-    // Every elevator is present in Level::elevators() order, so its index
+    // Every elevator is present in Puzzle::elevators() order, so its index
     // identifies a platform across states.
     struct ElevatorChange {
         std::size_t index = 0;

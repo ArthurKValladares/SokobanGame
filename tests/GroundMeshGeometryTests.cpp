@@ -660,9 +660,9 @@ void testRimDrawInstanceBudget()
 
     RenderFrameData frame;
     frame.viewMode = RenderViewMode::Isometric3D;
-    frame.levelWidth = 100;
-    frame.levelHeight = 200;
-    frame.levelDepth = 1;
+    frame.boardWidth = 100;
+    frame.boardHeight = 200;
+    frame.boardDepth = 1;
     // Five thousand isolated ground cells are a legal render list. Their
     // exact prepared caps exceed the shared buffer, while flat caps fit.
     for (int index = 0; index < 5000; ++index) {

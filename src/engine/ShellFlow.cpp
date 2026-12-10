@@ -32,7 +32,7 @@ void reduceTitle(
     std::visit(flow::Overloaded {
         [&](const title::Continue&) {
             if (!facts.gameLoaded) {
-                commands.push_back(shell::LoadCurrentScreen {});
+                commands.push_back(shell::LoadCurrentWorld {});
             } else if (facts.editorActive) {
                 commands.push_back(shell::ResumeCampaign {});
             }

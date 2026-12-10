@@ -19,13 +19,13 @@ namespace sokoban::renderFrameParts {
 
 void applyGroundSplat(
     RenderFrameData& frame, RenderFrameData::Tile& tile, const AssetManifest& manifest,
-    const std::vector<Level::GroundSplat>& splats,
-    const std::vector<Level::GroundPaint>& paint,
+    const std::vector<Puzzle::GroundSplat>& splats,
+    const std::vector<Puzzle::GroundPaint>& paint,
     GridPosition origin, bool showColors, OverworldScreenId screen,
     std::span<const GroundMaskPreview> previews)
 {
     if (tile.effect != RenderSurfaceEffect::GroundSplat) return;
-    const Level::GroundSplat* splat = Level::groundSplatAt(splats, paint,
+    const Puzzle::GroundSplat* splat = Puzzle::groundSplatAt(splats, paint,
         { tile.cell.x - origin.x, tile.cell.y - origin.y, tile.cell.z });
     if (!splat && previews.empty()) return;
     const auto mapIndex = splat ? static_cast<std::size_t>(splat - splats.data()) : 0;
@@ -479,9 +479,9 @@ void includeCameraCell(
 // screen's splat map; an empty location (the editor) takes the shared map.
 [[nodiscard]] GroundSplatTextures groundSplatTextures(
     const AssetManifest& manifest,
-    std::optional<LevelLocation> location)
+    std::optional<PuzzleId> location)
 {
-    return groundSplatTexturesForScreen(
+    return groundSplatTexturesForPuzzle(
         [&manifest](std::string_view name) {
             return manifest.findTextureIdByName(name);
         },
@@ -491,7 +491,7 @@ void includeCameraCell(
 // --------------------------------------------------------------- Decorations
 
 RenderFrameData::Tile decorationVisual(
-    const Level::Decoration& decoration,
+    const Puzzle::Decoration& decoration,
     const AssetManifest& manifest,
     bool preview,
     std::optional<std::size_t> editorIndex,
@@ -546,7 +546,7 @@ RenderFrameData::Tile decorationVisual(
     };
 }
 
-Vec3 decorationLightPosition(const Level::Decoration& decoration)
+Vec3 decorationLightPosition(const Puzzle::Decoration& decoration)
 {
     if (!decoration.pointLight) {
         return decoration.position;
@@ -585,7 +585,7 @@ Vec3 decorationLightPosition(const Level::Decoration& decoration)
 
 void appendDecorations(
     RenderFrameData& frame,
-    const std::vector<Level::Decoration>& decorations,
+    const std::vector<Puzzle::Decoration>& decorations,
     const AssetManifest& manifest,
     std::optional<std::size_t> selected,
     std::optional<std::size_t> hovered,
@@ -594,7 +594,7 @@ void appendDecorations(
     GridPosition origin)
 {
     for (std::size_t index = 0; index < decorations.size(); ++index) {
-        const Level::Decoration& decoration = decorations[index];
+        const Puzzle::Decoration& decoration = decorations[index];
         const GridPosition3 cell {
             static_cast<int>(std::floor(decoration.position.x)) + origin.x,
             static_cast<int>(std::floor(decoration.position.y)) + origin.y,
@@ -607,7 +607,7 @@ void appendDecorations(
         if (decoration.pointLight &&
             frame.lighting.pointLightCount <
                 RenderFrameData::pointLightCapacity) {
-            const Level::Decoration::PointLight& source =
+            const Puzzle::Decoration::PointLight& source =
                 *decoration.pointLight;
             Vec3 lightPosition = decorationLightPosition(decoration);
             lightPosition.x += static_cast<float>(origin.x);
@@ -648,33 +648,33 @@ void appendDecorations(
     }
 }
 
-// ----------------------------------------------------------- Screen selector
+// ----------------------------------------------------------- Puzzle selector
 
 void appendSelector(
     RenderFrameData& frame,
-    const Level::ScreenSelector& selector,
+    const Puzzle::PuzzleSelector& selector,
     const AssetManifest& manifest,
-    const std::function<ScreenSelectorViewState(LevelLocation)>& stateFor,
+    const std::function<PuzzleSelectorViewState(PuzzleId)>& stateFor,
     bool preview,
     bool pickable,
-    std::optional<ScreenSelectorViewState> instanceState)
+    std::optional<PuzzleSelectorViewState> instanceState)
 {
-    ScreenSelectorViewState state;
+    PuzzleSelectorViewState state;
     if (instanceState) {
         state = *instanceState;
     } else if (selector.draftId || selector.draftName) {
-        state.status = ScreenSelectorStatus::Playable;
+        state.status = PuzzleSelectorStatus::Playable;
     } else if (selector.target) {
         state = stateFor
             ? stateFor(*selector.target)
-            : ScreenSelectorViewState {
-                .status = ScreenSelectorStatus::Playable,
+            : PuzzleSelectorViewState {
+                .status = PuzzleSelectorStatus::Playable,
             };
     }
     const RenderModel model = manifest.modelIdByName(
         selectorRender::modelName(state));
-    const float diameter = state.lastScreenInLevel ? 0.94f : 0.70f;
-    const float height = state.lastScreenInLevel ? 0.105f : 0.079f;
+    const float diameter = 0.70f;
+    const float height = 0.079f;
     const Vec3 translation {
         static_cast<float>(selector.cell.x),
         static_cast<float>(selector.cell.y),

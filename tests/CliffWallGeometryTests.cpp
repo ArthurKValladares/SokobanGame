@@ -435,7 +435,7 @@ void testTransformsFlatPaintHitsAndDeformationExclusion()
         CHECK(-transform[1].y == expectedNorth[turn].y);
         RenderFrameData frame;
         frame.viewMode = RenderViewMode::Isometric3D;
-        frame.levelWidth = frame.levelHeight = 6; frame.levelDepth = 5;
+        frame.boardWidth = frame.boardHeight = 6; frame.boardDepth = 5;
         frame.cameraExtent = { 0, 0, 0, 6, 6, 5 };
         frame.groundSplat = { .base = RenderTexture { 1 }, .detail = RenderTexture { 2 }, .splatMap = RenderTexture { 3 } };
         frame.tiles.push_back(tiles[0]);
@@ -485,8 +485,8 @@ void testTaperedCapsShareDrawPaintAndShadowFootprints()
             tile.groundSplatOrigin = { -5, -9 };
             RenderFrameData frame;
             frame.viewMode = RenderViewMode::Isometric3D;
-            frame.levelWidth = frame.levelHeight = 6;
-            frame.levelDepth = 4;
+            frame.boardWidth = frame.boardHeight = 6;
+            frame.boardDepth = 4;
             frame.cameraExtent = { -4, -5, 0, 3, 3, 4 };
             frame.tiles.push_back(tile);
             PreparedRenderScene scene;
@@ -569,8 +569,8 @@ void testTaperedCapsShareDrawPaintAndShadowFootprints()
     CHECK(tiles[0].model.isCube());
     RenderFrameData frame;
     frame.viewMode = RenderViewMode::Isometric3D;
-    frame.levelWidth = frame.levelHeight = 6;
-    frame.levelDepth = 2;
+    frame.boardWidth = frame.boardHeight = 6;
+    frame.boardDepth = 2;
     frame.cameraExtent = { 0, 0, 0, 6, 6, 2 };
     frame.tiles.push_back(tiles[0]);
     PreparedRenderScene scene;
@@ -586,9 +586,9 @@ void testTaperedCapsShareDrawPaintAndShadowFootprints()
     CHECK(cubeTops == 1);
 }
 
-void testLevelPreloadsTheBodiesItsCliffsDraw()
+void testPuzzlePreloadsTheBodiesItsCliffsDraw()
 {
-    TEST("levelPreloadsTheBodiesItsCliffsDraw");
+    TEST("puzzlePreloadsTheBodiesItsCliffsDraw");
     const auto manifest = makeManifest();
     const auto asks = [&](const RenderAssetRequirements& requirements, std::size_t shape, uint32_t variant) {
         return requirements.contains(manifest.modelIdByName(cliffWallModelNames[shape][variant]));
@@ -596,8 +596,8 @@ void testLevelPreloadsTheBodiesItsCliffsDraw()
     constexpr std::size_t island = 0, end = 1, strip = 2;
     for (uint32_t variant = 0; variant < 2; ++variant) {
         // A cliff with no cliff beside it is an island, and that is all it asks for.
-        const Level level = Level::loadFromLayers({ { variant == 0 ? "u" : "x" }, { "C" } }, "cliff preload");
-        const auto requirements = renderAssetRequirementsForLevel(level, manifest);
+        const Puzzle puzzle = Puzzle::loadFromLayers({ { variant == 0 ? "u" : "x" }, { "C" } }, "cliff preload");
+        const auto requirements = renderAssetRequirementsForPuzzle(puzzle, manifest);
         CHECK(requirements.modelCount() == 2); // the island and the hero
         for (std::size_t shape = 0; shape < cliffWallModelNames.size(); ++shape) {
             CHECK(asks(requirements, shape, variant) == (shape == island));
@@ -605,23 +605,23 @@ void testLevelPreloadsTheBodiesItsCliffsDraw()
         }
     }
     // The two variants join each other, so a mixed pair is one end of each.
-    const auto both = renderAssetRequirementsForLevel(
-        Level::loadFromLayers({ { "ux" }, { "C " } }, "mixed cliff preload"), manifest);
+    const auto both = renderAssetRequirementsForPuzzle(
+        Puzzle::loadFromLayers({ { "ux" }, { "C " } }, "mixed cliff preload"), manifest);
     CHECK(both.modelCount() == 3);
     CHECK(asks(both, end, 0) && asks(both, end, 1));
     // A row of three is two ends around a strip.
-    const auto row = renderAssetRequirementsForLevel(
-        Level::loadFromLayers({ { "uuu" }, { "C  " } }, "cliff row preload"), manifest);
+    const auto row = renderAssetRequirementsForPuzzle(
+        Puzzle::loadFromLayers({ { "uuu" }, { "C  " } }, "cliff row preload"), manifest);
     CHECK(row.modelCount() == 3);
     CHECK(asks(row, end, 0) && asks(row, strip, 0) && !asks(row, island, 0));
     // A manifest without the end draws the island in its place, and the
     // requirements follow what is drawn.
     const auto partial = makeManifest("CliffWallEndA");
-    const auto fallback = renderAssetRequirementsForLevel(
-        Level::loadFromLayers({ { "uu" }, { "C " } }, "partial cliff preload"), partial);
+    const auto fallback = renderAssetRequirementsForPuzzle(
+        Puzzle::loadFromLayers({ { "uu" }, { "C " } }, "partial cliff preload"), partial);
     CHECK(fallback.modelCount() == 2);
     CHECK(fallback.contains(partial.modelIdByName("CliffWallIslandA")));
-    CHECK(renderAssetRequirementsForLevel(Level::loadFromLayers({ { "." }, { "C" } }, "ordinary ground preload"), manifest).modelCount() == 1);
+    CHECK(renderAssetRequirementsForPuzzle(Puzzle::loadFromLayers({ { "." }, { "C" } }, "ordinary ground preload"), manifest).modelCount() == 1);
 
     // An editor asks for every body of the variants its frame draws, because
     // one edit can change the body of the cells around it.
@@ -643,7 +643,7 @@ void testEditorFrameKeepsAutoSidesAndPaintableTopWithGroundProcessingDisabled()
 {
     TEST("editorFrameKeepsAutoSidesAndPaintableTopWithGroundProcessingDisabled");
     const auto manifest = makeManifest();
-    LevelEditor editor;
+    PuzzleEditor editor;
     editor.newDocument(2, 1, false);
     editor.setActiveLayer(0);
     CHECK(editor.setCell({ 0, 0, 0 }, TileType::CliffWall));
@@ -716,7 +716,7 @@ void testWallPaintMaterialsResolveTheirPbrMapsOnBothCliffStyles()
         .name = "PaintMask", .path = "paint_mask.png",
         .filter = TextureFilter::Linear, .colorSpace = TextureColorSpace::Linear,
     });
-    LevelEditor editor;
+    PuzzleEditor editor;
     editor.newDocument(2, 1, false);
     editor.setActiveLayer(0);
     CHECK(editor.setCell({ 0, 0, 0 }, TileType::CliffWall));
@@ -765,7 +765,7 @@ int main()
         testTaperedHiddenEdgesStayCompleteAcrossJunctions();
         testTransformsFlatPaintHitsAndDeformationExclusion();
         testTaperedCapsShareDrawPaintAndShadowFootprints();
-        testLevelPreloadsTheBodiesItsCliffsDraw();
+        testPuzzlePreloadsTheBodiesItsCliffsDraw();
         testEditorFrameKeepsAutoSidesAndPaintableTopWithGroundProcessingDisabled();
         testWallPaintMaterialsResolveTheirPbrMapsOnBothCliffStyles();
     } catch (const std::exception& error) {

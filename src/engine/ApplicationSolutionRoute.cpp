@@ -14,14 +14,14 @@ void Application::initializeSolutionRoute()
     auto directory = solutionsDirectory_;
     if (directory.empty()) {
 #if SOKOBAN_ENABLE_DEBUG_UI
-        directory = std::filesystem::path(SOKOBAN_SOURCE_LEVEL_DIR).parent_path() / "solutions";
+        directory = std::filesystem::path(SOKOBAN_SOURCE_CAMPAIGN_DIR).parent_path() / "solutions";
 #else
         directory = std::filesystem::current_path() / "solutions";
 #endif
     }
     log::info(log::Category::Application) << "Preparing solution route " << solutionRoutePath_.string();
     solutionRoutePlan_ = std::make_unique<SolutionRoutePlan>(compileSolutionRoute(
-        loadSolutionRoute(solutionRoutePath_), assetRoot_ / "levels", directory, &animationCatalog_));
+        loadSolutionRoute(solutionRoutePath_), assetRoot_ / "campaign", directory, &animationCatalog_));
     routeIdentity_ = solutionRoutePlan_->fingerprint;
     if (heroSkeletonsLoading_.valid()) footfalls_.setSkeletons(heroSkeletonsLoading_.get());
     startSolutionRouteSegment();
@@ -42,16 +42,16 @@ void Application::startSolutionRouteSegment()
     gameplaySession_ = GameplaySession {};
     presentation_ = GameplayPresentation {};
     presentation_.setAnimationCatalog(&animationCatalog_);
-    levelTransition_ = LevelTransition {};
-    levelTransitionMidpointAction_ = {};
+    worldTransition_ = WorldTransition {};
+    worldTransitionMidpointAction_ = {};
     overworldFogReveal_.reset();
     overworldOverviewProgress_ = 0.0f;
-    screenPreviewActive_ = false;
+    puzzlePreviewActive_ = false;
     preparedRenderFrame_.reset();
-    screenPreviewLevel_.reset();
-    screenPreviewTarget_.reset();
+    previewPuzzle_.reset();
+    puzzlePreviewTarget_.reset();
     lecternDialog_.reset();
-    loadCurrentScreen();
+    loadCurrentWorld();
     particleSystem_ = ParticleSystem(solutionRoutePlan_->route.randomSeed);
     audioSystem_->setRandomSeed(solutionRoutePlan_->route.randomSeed);
     turretFlames_.reset();
@@ -61,7 +61,7 @@ void Application::startSolutionRouteSegment()
     solutionRouteNextSegment_ = false;
     if (performanceSession_.active()) {
         (void)performanceSession_.recordEvent(routeFramesCompleted_ + 1, "solution_start",
-            "level=" + std::to_string(segment.location.level) + " screen=" + std::to_string(segment.location.screen),
+            "puzzle=" + std::to_string(segment.location.value),
             std::chrono::duration<double>(std::chrono::steady_clock::now() - performanceSessionStarted_).count());
     }
 }
@@ -86,13 +86,12 @@ void Application::finishSolutionRouteFrame()
     ++routeFramesCompleted_;
     ++solutionRouteFrame_;
     if (actual != expected.stateFingerprint) {
-        failGameplayRoute("Solution diverged at level " + std::to_string(segment.location.level) +
-            " screen " + std::to_string(segment.location.screen) + " frame " + std::to_string(solutionRouteFrame_) +
+        failGameplayRoute("Solution diverged at puzzle " + std::to_string(segment.location.value) + " frame " + std::to_string(solutionRouteFrame_) +
             ": expected " + expected.stateFingerprint + ", actual " + actual);
         return;
     }
     const bool last = solutionRouteFrame_ == segment.frames.size();
-    if (last && !rules::isAtUnlockedEnd(level_, gameplaySession_.state())) {
+    if (last && !rules::isAtUnlockedEnd(activeBoard_, gameplaySession_.state())) {
         failGameplayRoute("Solution finished without reaching the puzzle's winning state");
         return;
     }
@@ -100,7 +99,7 @@ void Application::finishSolutionRouteFrame()
         solutionRouteActualEnds_ += actual + '\n';
         ++solutionRouteCompleted_;
         (void)performanceSession_.recordEvent(routeFramesCompleted_, "solution_complete",
-            "level=" + std::to_string(segment.location.level) + " screen=" + std::to_string(segment.location.screen),
+            "puzzle=" + std::to_string(segment.location.value),
             std::chrono::duration<double>(std::chrono::steady_clock::now() - performanceSessionStarted_).count());
         if (++solutionRouteSegment_ == solutionRoutePlan_->segments.size()) running_ = false;
         else solutionRouteNextSegment_ = true;

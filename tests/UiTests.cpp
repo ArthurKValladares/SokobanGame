@@ -1188,10 +1188,10 @@ void testSelectorPromptShowsInteractAndPreviewBindings()
         bindings, sokoban::InputAction::MenuConfirm,
         sokoban::BindingDeviceClass::Gamepad) == "A");
     CHECK(sokoban::SelectorPrompt::bindingLabel(
-        bindings, sokoban::InputAction::PreviewScreen,
+        bindings, sokoban::InputAction::PreviewPuzzle,
               sokoban::BindingDeviceClass::Keyboard) == "B");
     CHECK(sokoban::SelectorPrompt::bindingLabel(
-        bindings, sokoban::InputAction::PreviewScreen,
+        bindings, sokoban::InputAction::PreviewPuzzle,
         sokoban::BindingDeviceClass::Gamepad) == "RB");
 
     sokoban::assignBinding(
@@ -1384,7 +1384,7 @@ void testInputPromptCatalogUsesKeyboardAndControllerSpecificGlyphs()
 void testScreenPreviewOverlayUsesCenteredSeventyFivePercentInset()
 {
     const sokoban::UiRect inset =
-        sokoban::ScreenPreviewOverlay::previewRect({ 1280.0f, 720.0f });
+        sokoban::PuzzlePreviewOverlay::previewRect({ 1280.0f, 720.0f });
     CHECK(inset.position.x == 160.0f);
     CHECK(inset.position.y == 90.0f);
     CHECK(inset.size.x == 960.0f);
@@ -1393,7 +1393,7 @@ void testScreenPreviewOverlayUsesCenteredSeventyFivePercentInset()
     const sokoban::FontAtlas font = sokoban::FontAtlas::load(fontPath);
     sokoban::UiContext ui(font);
     ui.beginFrame({ 1280.0f, 720.0f }, {}, false, false);
-    sokoban::ScreenPreviewOverlay::draw(ui, { 1280.0f, 720.0f });
+    sokoban::PuzzlePreviewOverlay::draw(ui, { 1280.0f, 720.0f });
     ui.endFrame();
     CHECK(ui.drawData().commands.size() == 1);
     const sokoban::UiDrawCommand& command =

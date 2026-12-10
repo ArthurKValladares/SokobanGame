@@ -11,7 +11,7 @@ namespace sokoban {
 //
 // The heap is one fixed-capacity array and two populations share it. Manifest
 // textures take the low indices and keep them, because an editor writes a
-// RenderTexture id into a level file and slot 7 has to still be slot 7 next
+// RenderTexture id into a puzzle file and slot 7 has to still be slot 7 next
 // session. glTF textures discovered while reading models take the top of the
 // range downward, since their count is not known until the models are loaded.
 // The gap left in the middle is what lets the manifest grow later.

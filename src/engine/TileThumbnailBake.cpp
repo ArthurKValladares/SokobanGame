@@ -73,9 +73,9 @@ RenderFrameData buildBakeFrame(
     frame.viewMode = RenderViewMode::Isometric3D;
     frame.skyCloudsEnabled = false;
     frame.backgroundColor = backdropColor;
-    frame.levelWidth = studioSize;
-    frame.levelHeight = studioSize;
-    frame.levelDepth = 2;
+    frame.boardWidth = studioSize;
+    frame.boardHeight = studioSize;
+    frame.boardDepth = 2;
     frame.cameraExtent = { 0, 0, 0, studioSize, studioSize, 2 };
     frame.cameraDistanceMultiplier = cameraDistanceMultiplier;
     frame.lighting = {
@@ -126,7 +126,7 @@ RenderFrameData buildBakeFrame(
     } else if (tileTypeIsGate(tile)) {
         // The energy volume and particles are the gate's visible geometry.
         appendGateEffect(frame,
-            Level::Gate { .cell = {
+            Puzzle::Gate { .cell = {
                 static_cast<int>(subjectCell), static_cast<int>(subjectCell), 0 },
                 .enemyGate = tile == TileType::EnemyGate },
             manifest, 1.0f, 0.0f);
@@ -164,7 +164,7 @@ RenderFrameData buildBakeFrame(
 
     if (tileTypeHasSplatTop(tile)) {
         frame.groundRockSideTexture = manifest.findTextureIdByName(groundRockSideTextureName);
-        frame.groundSplat = groundSplatTexturesForScreen(
+        frame.groundSplat = groundSplatTexturesForPuzzle(
             [&manifest](std::string_view name) { return manifest.findTextureIdByName(name); },
             std::nullopt);
     }

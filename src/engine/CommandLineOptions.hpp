@@ -34,7 +34,7 @@ struct CommandLineOptions : LaunchOptions {
     // Destination of the evidence archive; see LaunchOptions. Empty means an
     // ordinary run, which never performs readback.
     std::string evidenceOutputDirectory;
-    // --edit opens a level document in the editor. Needs a build with
+    // --edit opens a puzzle document in the editor. Needs a build with
     // developer tools.
     std::string editDocument;
     // Set when parsing rejected the arguments; `error` says why.
@@ -44,7 +44,7 @@ struct CommandLineOptions : LaunchOptions {
     [[nodiscard]] bool smokeRun() const { return smokeFrames != 0; }
     [[nodiscard]] bool startLocationRequested() const
     {
-        return startLevel >= 0;
+        return startPuzzle >= 0;
     }
 };
 
@@ -60,9 +60,7 @@ struct CommandLineOptions : LaunchOptions {
     bool evidenceWaterSpecified = false;
     bool evidencePointLightSpecified = false;
     bool evidencePointLightStressSpecified = false;
-    bool evidenceScreenSpecified = false;
     bool evidenceOptionSpecified = false;
-    bool startScreenSpecified = false;
     const auto reject = [&options](std::string message) {
         options.malformed = true;
         options.error = std::move(message);
@@ -138,8 +136,7 @@ struct CommandLineOptions : LaunchOptions {
             }
             options.routeMoves = std::move(*moves);
             ++index;
-        } else if (argument == "--level" || argument == "--screen" ||
-            argument == "--evidence-level" || argument == "--evidence-screen") {
+        } else if (argument == "--puzzle" || argument == "--evidence-puzzle") {
             if (index + 1 >= arguments.size()) {
                 return reject(
                     std::string(argument) + " needs a zero-based index");
@@ -157,20 +154,11 @@ struct CommandLineOptions : LaunchOptions {
                     " wants a non-negative integer, got '" +
                     std::string(value) + "'");
             }
-            if (argument == "--evidence-level") {
-                options.evidenceLevel = parsedIndex;
-            } else if (argument == "--evidence-screen") {
-                options.evidenceScreen = parsedIndex;
-                evidenceScreenSpecified = true;
-            } else if (argument == "--level") {
-                options.startLevel = parsedIndex;
-            } else {
-                options.startScreen = parsedIndex;
-                startScreenSpecified = true;
-            }
+            if (argument == "--evidence-puzzle") options.evidencePuzzle = parsedIndex;
+            else options.startPuzzle = parsedIndex;
         } else if (argument == "--edit") {
             if (index + 1 >= arguments.size()) {
-                return reject("--edit needs a level document path");
+                return reject("--edit needs a puzzle document path");
             }
             options.editDocument = std::string(arguments[++index]);
             if (options.editDocument.empty()) {
@@ -339,8 +327,8 @@ struct CommandLineOptions : LaunchOptions {
         return reject("Route modes cannot be combined with --smoke-frames, evidence options, "
             "--title, --edit, or --bake-tile-thumbnails");
     }
-    if ((replayingRoute || solutionRoute) && (options.continueGame || options.startLocationRequested() || startScreenSpecified)) {
-        return reject("Route playback restores its own start; do not combine it with --continue, --level, or --screen");
+    if ((replayingRoute || solutionRoute) && (options.continueGame || options.startLocationRequested())) {
+        return reject("Route playback restores its own start; do not combine it with --continue, --puzzle");
     }
     if (options.routeFrames != 0 && !recordingRoute) {
         return reject("--route-frames requires --record-route");
@@ -358,22 +346,19 @@ struct CommandLineOptions : LaunchOptions {
     if (recordingRoute) {
         options.continueGame = true;
     }
-    if (startScreenSpecified && options.startLevel < 0) {
-        return reject("--screen requires --level");
-    }
     const bool launchShortcut = options.continueGame ||
         options.startLocationRequested() || !options.editDocument.empty();
     if (options.showTitle && launchShortcut) {
         return reject(
-            "--title cannot be combined with --continue, --level, or --edit");
+            "--title cannot be combined with --continue, --puzzle, or --edit");
     }
     if (options.smokeRun() && (launchShortcut || options.showTitle)) {
         return reject(
             "--smoke-frames always starts a new game; it cannot be combined "
-            "with --continue, --title, --level, or --edit");
+            "with --continue, --title, --puzzle, or --edit");
     }
     if (options.startLocationRequested() && !options.editDocument.empty()) {
-        return reject("--level and --edit are mutually exclusive");
+        return reject("--puzzle and --edit are mutually exclusive");
     }
     if (!options.evidenceOutputDirectory.empty() && options.smokeFrames < 3) {
         return reject(
@@ -415,9 +400,6 @@ struct CommandLineOptions : LaunchOptions {
         return reject(
             "--evidence-point-light and --evidence-point-light-stress are mutually exclusive");
     }
-    if (evidenceScreenSpecified && options.evidenceLevel < 0) {
-        return reject("--evidence-screen requires --evidence-level");
-    }
     if (options.evidenceWaterEnabled && options.evidenceWaterDisabled) {
         return reject("--evidence-water and --evidence-disable-water are mutually exclusive");
     }
@@ -425,7 +407,7 @@ struct CommandLineOptions : LaunchOptions {
         return reject("--evidence-moves requires --evidence-animate: nothing moves in a frozen scene");
     }
     if (options.evidenceOutputDirectory.empty() &&
-        (options.evidenceLevel >= 0 || options.evidenceDebugUi || options.evidenceAnimate ||
+        (options.evidencePuzzle >= 0 || options.evidenceDebugUi || options.evidenceAnimate ||
             !options.evidenceEffects.empty() || options.evidenceWaterDisabled ||
             options.evidenceWaterReflectionsDisabled ||
             options.evidenceGroundRimFixture ||
@@ -437,7 +419,7 @@ struct CommandLineOptions : LaunchOptions {
 
 inline constexpr std::string_view commandLineUsage =
     "Usage: sokoban [--continue | --title] "
-    "[--level <index> [--screen <index>] | --edit <level document>] "
+    "[--puzzle <id> | --edit <puzzle document>] "
     "[--smoke-frames <positive integer>] "
     "[--save-directory <path>] [--require-validation] "
     "[--performance-session <directory>] "
@@ -453,7 +435,7 @@ inline constexpr std::string_view commandLineUsage =
     "[--evidence-output <directory> "
     "--evidence-render-scale <25..100> [--evidence-msaa <1|2|4|8>] "
     "[--evidence-disable-vsync] "
-    "[--evidence-level <index> [--evidence-screen <index>]] "
+    "[--evidence-puzzle <id>] "
     "[--evidence-debug-ui] [--evidence-disable-profiler] "
     "[--evidence-animate [--evidence-moves <script>]] "
     "[--evidence-effects <scenario>] [--evidence-disable-water] "

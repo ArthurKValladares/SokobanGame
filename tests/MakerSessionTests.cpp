@@ -40,7 +40,7 @@ TileType tileAt(const MakerSession& session, GridPosition3 cell)
         .value();
 }
 
-TileType tileAt(const Level::Definition& definition, GridPosition3 cell)
+TileType tileAt(const Puzzle::Definition& definition, GridPosition3 cell)
 {
     return charToTileType(definition.layers.at(static_cast<std::size_t>(cell.z))
         .at(static_cast<std::size_t>(cell.y)).at(static_cast<std::size_t>(cell.x))).value();
@@ -192,7 +192,7 @@ void testOverworldLorekeeperAndMetadata()
     if (maker.editor().lecterns().size() != 1) return;
     CHECK(maker.editor().lecterns().front().text == "Welcome to the overworld.");
 
-    maker.selectLevelSelectorBrush();
+    maker.selectPuzzleSelectorBrush();
     CHECK(maker.placingSelector());
     CHECK(maker.beginStroke({ 5, 3 }));
     CHECK(maker.endStroke());
@@ -253,12 +253,12 @@ void testPuzzleLecternAndWardrobe()
     MakerSession loaded;
     CHECK(loaded.loadDraft(store, "Changing room"));
     CHECK(loaded.lecternAt(book) && loaded.lecternAt(book)->text == text);
-    const auto level = loaded.buildPlaytestLevel();
-    CHECK(level.has_value());
-    if (!level) return;
-    CHECK(level->authoredTileAt(book.x, book.y, book.z) == TileType::LecternEast);
-    CHECK(level->lecternAt(book) && level->lecternAt(book)->text == text);
-    CHECK(level->wardrobeAt(wardrobe) && level->wardrobeAt(wardrobe)->character == CharacterType::Engineer);
+    const auto puzzleBoard = loaded.buildPlaytestPuzzle();
+    CHECK(puzzleBoard.has_value());
+    if (!puzzleBoard) return;
+    CHECK(puzzleBoard->authoredTileAt(book.x, book.y, book.z) == TileType::LecternEast);
+    CHECK(puzzleBoard->lecternAt(book) && puzzleBoard->lecternAt(book)->text == text);
+    CHECK(puzzleBoard->wardrobeAt(wardrobe) && puzzleBoard->wardrobeAt(wardrobe)->character == CharacterType::Engineer);
 }
 
 void testLockedOverworldLayerDoesNotFallBackInNeighbors()
@@ -302,9 +302,9 @@ void testLockedOverworldLayerDoesNotFallBackInNeighbors()
     CHECK(maker.previewCell(neighbor, MakerSession::StrokeMode::Delete) == (GridPosition3 { 2, 0, 0 }));
 }
 
-void testLevelSelectorAttachmentsAndUnlockLinks()
+void testPuzzleSelectorAttachmentsAndUnlockLinks()
 {
-    TEST("makerLevelSelectorAttachmentsAndUnlockLinks");
+    TEST("makerPuzzleSelectorAttachmentsAndUnlockLinks");
     TemporaryDraftDirectory directory;
     const MakerDraftStore store(directory.root);
     MakerSession puzzle;
@@ -331,35 +331,35 @@ void testLevelSelectorAttachmentsAndUnlockLinks()
     maker.selectTile(TileType::Ground);
     paint({ final.x, final.y, 0 });
     maker.stepLayer(1);
-    maker.selectLevelSelectorBrush();
+    maker.selectPuzzleSelectorBrush();
     paint(first);
     paint(second);
     paint(final);
 
-    CHECK(maker.attachSelectorLevel(first, std::string("First Puzzle")));
-    CHECK(maker.attachSelectorLevel(second, std::string("Second Puzzle")));
-    CHECK(maker.attachSelectorLevel(final, std::string("Final Puzzle"), finalPuzzleId));
+    CHECK(maker.attachSelectorPuzzle(first, std::string("First Puzzle")));
+    CHECK(maker.attachSelectorPuzzle(second, std::string("Second Puzzle")));
+    CHECK(maker.attachSelectorPuzzle(final, std::string("Final Puzzle"), finalPuzzleId));
     CHECK(maker.undo());
-    const auto* selector = maker.levelSelectorAt(final);
+    const auto* selector = maker.puzzleSelectorAt(final);
     CHECK(selector && !selector->draftName);
     CHECK(maker.redo());
-    selector = maker.levelSelectorAt(final);
+    selector = maker.puzzleSelectorAt(final);
     CHECK(selector && selector->draftName == "Final Puzzle" && selector->draftId == finalPuzzleId);
 
     maker.setTool(MakerSession::Tool::ConnectSelectors);
-    CHECK(maker.clickLevelSelectorConnection(first));
-    CHECK(maker.clickLevelSelectorConnection(final));
-    maker.clearLevelSelectorSource();
-    CHECK(maker.clickLevelSelectorConnection(second));
-    CHECK(maker.clickLevelSelectorConnection(final));
-    CHECK(maker.clickLevelSelectorConnection(final));
-    CHECK(maker.levelSelectorConnections().size() == 1);
-    CHECK(maker.clickLevelSelectorConnection(final));
-    maker.clearLevelSelectorSource();
-    CHECK(maker.clickLevelSelectorConnection(final));
-    CHECK(!maker.clickLevelSelectorConnection(first));
-    CHECK(!maker.clickLevelSelectorConnection(final));
-    auto connections = maker.levelSelectorConnections();
+    CHECK(maker.clickPuzzleSelectorConnection(first));
+    CHECK(maker.clickPuzzleSelectorConnection(final));
+    maker.clearPuzzleSelectorSource();
+    CHECK(maker.clickPuzzleSelectorConnection(second));
+    CHECK(maker.clickPuzzleSelectorConnection(final));
+    CHECK(maker.clickPuzzleSelectorConnection(final));
+    CHECK(maker.puzzleSelectorConnections().size() == 1);
+    CHECK(maker.clickPuzzleSelectorConnection(final));
+    maker.clearPuzzleSelectorSource();
+    CHECK(maker.clickPuzzleSelectorConnection(final));
+    CHECK(!maker.clickPuzzleSelectorConnection(first));
+    CHECK(!maker.clickPuzzleSelectorConnection(final));
+    auto connections = maker.puzzleSelectorConnections();
     CHECK(connections.size() == 2);
     CHECK(std::ranges::any_of(connections, [&](const auto& link) {
         return link.source == first && link.destination == final;
@@ -368,12 +368,12 @@ void testLevelSelectorAttachmentsAndUnlockLinks()
         return link.source == second && link.destination == final;
     }));
     maker.toggleNeighbors();
-    CHECK(!maker.levelSelectorAt(final));
-    CHECK(maker.levelSelectorConnections().empty());
+    CHECK(!maker.puzzleSelectorAt(final));
+    CHECK(maker.puzzleSelectorConnections().empty());
     maker.toggleNeighbors();
 
     CHECK(maker.saveDraft(store, "Puzzle Tour") == MakerSession::SaveDraftResult::Saved);
-    const auto renamed = store.renameLevel(*finalPuzzleId, "Renamed Finale");
+    const auto renamed = store.renamePuzzle(*finalPuzzleId, "Renamed Finale");
     CHECK(renamed.id == *finalPuzzleId);
     MakerSession reopened;
     CHECK(reopened.newOverworldDraft(9, 7));
@@ -389,10 +389,10 @@ void testLevelSelectorAttachmentsAndUnlockLinks()
     if (firstRuntime == selectors.end() || secondRuntime == selectors.end() || finalRuntime == selectors.end()) return;
     CHECK(firstRuntime->draftName == "First Puzzle" && firstRuntime->prerequisites.empty());
     CHECK(finalRuntime->draftName == "Final Puzzle" && finalRuntime->draftId == finalPuzzleId);
-    const auto linked = store.resolveLevel(finalRuntime->draftId, finalRuntime->draftName);
+    const auto linked = store.resolvePuzzle(finalRuntime->draftId, finalRuntime->draftName);
     CHECK(linked && linked->name == "Renamed Finale");
-    const auto validatesName = [&](std::string_view name) { return store.findLevelByName(name).has_value(); };
-    const auto validatesId = [&](std::string_view id) { return store.findLevelById(id).has_value(); };
+    const auto validatesName = [&](std::string_view name) { return store.findPuzzleByName(name).has_value(); };
+    const auto validatesId = [&](std::string_view id) { return store.findPuzzleById(id).has_value(); };
     CHECK(reopened.problems(validatesName, validatesId).empty());
     CHECK(finalRuntime->prerequisites.size() == 2);
     CHECK(std::ranges::find(finalRuntime->prerequisites, firstRuntime->runtimeId) != finalRuntime->prerequisites.end());
@@ -401,23 +401,23 @@ void testLevelSelectorAttachmentsAndUnlockLinks()
     reopened.setTool(MakerSession::Tool::Erase);
     CHECK(reopened.beginStroke(first, MakerSession::StrokeMode::Delete));
     CHECK(reopened.endStroke());
-    CHECK(!reopened.levelSelectorAt(first));
-    CHECK(reopened.levelSelectorConnections().size() == 1);
+    CHECK(!reopened.puzzleSelectorAt(first));
+    CHECK(reopened.puzzleSelectorConnections().size() == 1);
     CHECK(reopened.buildOverworldPlaytestMap().has_value());
     CHECK(reopened.undo());
-    CHECK(reopened.levelSelectorConnections().size() == 2);
+    CHECK(reopened.puzzleSelectorConnections().size() == 2);
 
     const auto eastId = reopened.overworldLayout().screens.back().id;
     CHECK(reopened.moveOverworldScreen(eastId, { 0, 1 }));
     constexpr GridPosition3 movedFinal { 0, 10, 1 };
-    const auto* movedSelector = reopened.levelSelectorAt(movedFinal);
+    const auto* movedSelector = reopened.puzzleSelectorAt(movedFinal);
     CHECK(movedSelector && movedSelector->draftName == "Final Puzzle" && movedSelector->prerequisites.size() == 2);
     CHECK(reopened.selectOverworldScreen(eastId));
     CHECK(reopened.deleteOverworldScreen(1));
-    const auto* remainingSelector = reopened.levelSelectorAt({ 0, 3, 1 });
+    const auto* remainingSelector = reopened.puzzleSelectorAt({ 0, 3, 1 });
     CHECK(remainingSelector && remainingSelector->prerequisites.empty());
     CHECK(reopened.undo());
-    CHECK(reopened.levelSelectorConnections().size() == 2);
+    CHECK(reopened.puzzleSelectorConnections().size() == 2);
 }
 
 void testOverworldPortalsPairAcrossScreens()
@@ -460,8 +460,8 @@ void testOverworldPortalsPairAcrossScreens()
         const auto to = world->toGlobal(northId, { second.x, second.y + 7, second.z });
         CHECK(from && to);
         if (!from || !to) return;
-        CHECK(world->level().portalExit(*from) == (paired ? to : std::nullopt));
-        CHECK(world->level().portalExit(*to) == (paired ? from : std::nullopt));
+        CHECK(world->board().portalExit(*from) == (paired ? to : std::nullopt));
+        CHECK(world->board().portalExit(*to) == (paired ? from : std::nullopt));
     };
     checkRuntime(maker, false);
     maker.setTool(MakerSession::Tool::Connect);
@@ -481,7 +481,7 @@ void testOverworldPortalsPairAcrossScreens()
     CHECK(maker.recolorSelectedLinkGroup(color));
     const auto checkColor = [&](MakerSession& session, GridPosition3 cell) {
         const auto* portal = session.overworldPortalAt(cell);
-        CHECK(portal && LevelEditor::sameLinkColor(portal->color, color));
+        CHECK(portal && PuzzleEditor::sameLinkColor(portal->color, color));
     };
     checkColor(maker, first);
     checkColor(maker, second);
@@ -504,8 +504,8 @@ void testOverworldPortalsPairAcrossScreens()
     reopened.setTool(MakerSession::Tool::Connect);
     CHECK(reopened.connectCell(first));
     CHECK(reopened.selectOverworldScreen(northId));
-    CHECK(reopened.selectedLinkEndpoint() == (LevelEditor::LinkEndpoint {
-        { first.x, first.y + 7, first.z }, LevelEditor::LinkEndpointKind::Portal }));
+    CHECK(reopened.selectedLinkEndpoint() == (PuzzleEditor::LinkEndpoint {
+        { first.x, first.y + 7, first.z }, PuzzleEditor::LinkEndpointKind::Portal }));
     CHECK(!reopened.moveOverworldScreen(northId, { 0, 0 }));
     CHECK(!reopened.moveOverworldScreen(northId, { 128, 0 }));
     CHECK(!reopened.canUndo());
@@ -585,7 +585,7 @@ void testProblemsCheckPortalMetadataAndSelectorPrerequisites()
     west.layers[1][start.y][start.x] = tileTypeToChar(TileType::Player);
     west.layers[1][localPortal.y][localPortal.x] = tileTypeToChar(TileType::PortalWest);
     west.portals = { { .cell = localPortal, .color = sameColor } };
-    west.selectors = { { .id = 1, .cell = legacySelector, .target = LevelLocation { 0, 0 } } };
+    west.selectors = { { .id = 1, .cell = legacySelector, .target = PuzzleId { 0 } } };
     auto east = original;
     east.layers[1][coveredPortal.y][coveredPortal.x] = tileTypeToChar(TileType::Rock);
     east.plates = { { .cell = coveredPortal, .tile = TileType::PortalNorth } };
@@ -622,13 +622,13 @@ void testProblemsCheckPortalMetadataAndSelectorPrerequisites()
     CHECK(hasProblem(Kind::UnpairedPortal, 1, localPortal, "Connect"));
     CHECK(hasProblem(Kind::UnpairedPortal, 2, coveredPortal, "Connect"));
     CHECK(hasProblem(Kind::UnpairedPortal, 2, unconfiguredPortal, "Connect"));
-    CHECK(hasProblem(Kind::BrokenLevelSelector, 1, legacySelector, "legacy"));
-    CHECK(hasProblem(Kind::BrokenLevelSelector, 2, dependentSelector, "unlock"));
+    CHECK(hasProblem(Kind::BrokenPuzzleSelector, 1, legacySelector, "legacy"));
+    CHECK(hasProblem(Kind::BrokenPuzzleSelector, 2, dependentSelector, "unlock"));
     CHECK(std::ranges::count(maker.problems([](std::string_view) { return false; }),
-        Kind::BrokenLevelSelector, &MakerSession::Problem::kind) == 4);
-    CHECK(maker.attachSelectorLevel(legacySelector, std::string("First Puzzle")));
+        Kind::BrokenPuzzleSelector, &MakerSession::Problem::kind) == 4);
+    CHECK(maker.attachSelectorPuzzle(legacySelector, std::string("First Puzzle")));
     CHECK(std::ranges::count(maker.problems([](std::string_view) { return true; }),
-        Kind::BrokenLevelSelector, &MakerSession::Problem::kind) == 0);
+        Kind::BrokenPuzzleSelector, &MakerSession::Problem::kind) == 0);
 }
 
 void testWiringProblemsStayOnTheirOverworldScreen()
@@ -684,7 +684,7 @@ void testWiringProblemsStayOnTheirOverworldScreen()
     store.saveOverworld("Imported cross-screen wire", connected);
     CHECK(maker.loadDraft(store, "Imported cross-screen wire"));
     const auto playtest = maker.buildOverworldPlaytestMap();
-    const auto* gate = playtest ? playtest->level().gateAt(westGate) : nullptr;
+    const auto* gate = playtest ? playtest->board().gateAt(westGate) : nullptr;
     CHECK(gate && gate->pressurePlates == std::vector<GridPosition3> { acrossSeam });
     CHECK(maker.problems().empty());
 }
@@ -698,12 +698,12 @@ void testStarterIsIndependent()
     CHECK(session.editor().documentHeight() == 8);
     CHECK(session.editor().documentDepth() == 2);
     CHECK(session.editor().loadedDocumentPath().empty());
-    CHECK(session.editor().sourceLevelRoot().empty());
-    CHECK(session.editor().runtimeLevelRoot().empty());
+    CHECK(session.editor().sourceCampaignRoot().empty());
+    CHECK(session.editor().runtimeCampaignRoot().empty());
     CHECK(!session.editor().canUndo());
     CHECK(tileAt(session, { 1, 3, 1 }) == TileType::Rogue);
     CHECK(tileAt(session, { 7, 3, 1 }) == TileType::End);
-    CHECK(session.editor().documentToLevel().width() == 10);
+    CHECK(session.editor().documentToPuzzle().width() == 10);
 
     CHECK(session.beginStroke({ 0, 0 }));
     CHECK(session.endStroke());
@@ -874,7 +874,7 @@ void testAreaClipboardKeepsInternalDeviceWiring()
     CHECK(result.gates.size() == 2);
     if (result.gates.size() != 2) return;
     const GridPosition3 pastedGate { 6, 1, 1 }, pastedPlate { 5, 1, 1 };
-    const auto cloned = std::ranges::find(result.gates, pastedGate, &Level::Gate::cell);
+    const auto cloned = std::ranges::find(result.gates, pastedGate, &Puzzle::Gate::cell);
     CHECK(cloned != result.gates.end());
     if (cloned == result.gates.end()) return;
     CHECK(cloned->pressurePlates == (std::vector { pastedPlate }));
@@ -901,39 +901,39 @@ void testOverworldClipboardAndSelectorCleanup()
 
     constexpr GridPosition3 source { 3, 1, 1 }, dependent { 6, 1, 1 };
     maker.stepLayer(1);
-    maker.selectLevelSelectorBrush();
+    maker.selectPuzzleSelectorBrush();
     for (const auto cell : { source, dependent }) {
         CHECK(maker.beginStroke(cell, MakerSession::StrokeMode::Brush));
         CHECK(maker.endStroke());
     }
-    CHECK(maker.attachSelectorLevel(source, std::string("Puzzle")));
+    CHECK(maker.attachSelectorPuzzle(source, std::string("Puzzle")));
     maker.setTool(MakerSession::Tool::ConnectSelectors);
-    CHECK(maker.clickLevelSelectorConnection(source));
-    CHECK(maker.clickLevelSelectorConnection(dependent));
-    CHECK(maker.levelSelectorConnections().size() == 1);
+    CHECK(maker.clickPuzzleSelectorConnection(source));
+    CHECK(maker.clickPuzzleSelectorConnection(dependent));
+    CHECK(maker.puzzleSelectorConnections().size() == 1);
     maker.setTool(MakerSession::Tool::SelectArea);
     CHECK(maker.selectArea(source, source));
     CHECK(maker.copySelection());
     CHECK(maker.clearSelectionTiles());
-    CHECK(!maker.levelSelectorAt(source));
-    CHECK(maker.levelSelectorConnections().empty());
+    CHECK(!maker.puzzleSelectorAt(source));
+    CHECK(maker.puzzleSelectorConnections().empty());
     CHECK(maker.undo());
-    CHECK(maker.levelSelectorConnections().size() == 1);
+    CHECK(maker.puzzleSelectorConnections().size() == 1);
 
     CHECK(maker.selectOverworldScreen(eastId));
     CHECK(maker.hasClipboard());
     constexpr GridPosition3 paste { 0, 1, 1 };
-    const auto* before = maker.levelSelectorAt({ 1, 1, 1 });
+    const auto* before = maker.puzzleSelectorAt({ 1, 1, 1 });
     CHECK(before);
     if (!before) return;
     const uint32_t existingId = before->id;
     CHECK(maker.pasteSelection(paste));
-    const auto* copied = maker.levelSelectorAt(paste);
+    const auto* copied = maker.puzzleSelectorAt(paste);
     CHECK(copied && copied->id != existingId && copied->draftName == "Puzzle");
-    CHECK(maker.levelSelectorConnections().size() == 1);
+    CHECK(maker.puzzleSelectorConnections().size() == 1);
     CHECK(maker.undo());
-    CHECK(!maker.levelSelectorAt(paste));
-    CHECK(maker.levelSelectorConnections().size() == 1);
+    CHECK(!maker.puzzleSelectorAt(paste));
+    CHECK(maker.puzzleSelectorConnections().size() == 1);
 }
 
 void testShortcutStrokesUseThePickedLayerAndStayUndoable()
@@ -1026,7 +1026,7 @@ void testShortcutEyedropperAndRecentTileSelection()
     CHECK(session.editor().selectedTileQuarterTurns() == 1);
     CHECK(session.selectRecentTile(0));
     CHECK(session.editor().selectedTile() == TileType::Rock);
-    CHECK(!session.selectRecentTile(LevelEditor::recentTileCapacity));
+    CHECK(!session.selectRecentTile(PuzzleEditor::recentTileCapacity));
     CHECK(session.undo());
     CHECK(!session.hasUnsavedChanges());
     CHECK(!session.editor().canUndo());
@@ -1128,7 +1128,7 @@ void testPlaytestSnapshotsUnsavedDraft()
     MakerSession session;
     CHECK(session.beginStroke({ 0, 5 }));
     CHECK(session.continueStroke(GridPosition { 1, 5 }));
-    const auto first = session.buildPlaytestLevel();
+    const auto first = session.buildPlaytestPuzzle();
     CHECK(first.has_value());
     CHECK(!session.strokeActive());
     CHECK(session.editor().historyStats().undoRecords == 1);
@@ -1144,7 +1144,7 @@ void testPlaytestSnapshotsUnsavedDraft()
     session.selectTile(TileType::ConveyorUp);
     session.rotateTile();
     session.stepLayer(-1);
-    const auto second = session.buildPlaytestLevel();
+    const auto second = session.buildPlaytestPuzzle();
     CHECK(second.has_value());
     if (second) {
         CHECK(second->tileAt(0, 5, 1) == TileType::Wall);
@@ -1174,24 +1174,24 @@ void testPlaytestSolveKeepsEditorHistory()
     maker.selectTile(TileType::End);
     CHECK(maker.beginStroke({ 1, 4 }));
     CHECK(maker.endStroke());
-    const auto level = maker.buildPlaytestLevel();
-    CHECK(level.has_value());
-    if (!level) return;
+    const auto puzzleBoard = maker.buildPlaytestPuzzle();
+    CHECK(puzzleBoard.has_value());
+    if (!puzzleBoard) return;
 
     GameplaySession playtest;
-    playtest.reset(*level);
+    playtest.reset(*puzzleBoard);
     GameplayPresentation presentation;
     presentation.resetEntities(playtest.state());
-    const auto solve = GameplayLoop::update(*level, playtest, presentation,
+    const auto solve = GameplayLoop::update(*puzzleBoard, playtest, presentation,
         { .down = { .pressed = true } }, 1.0f, true);
     CHECK(solve.draftSolved);
-    CHECK(!solve.screenSolved);
+    CHECK(!solve.puzzleSolved);
     CHECK(playtest.state().players.front().cell == GridPosition3({ 1, 4, 1 }));
     CHECK(tileAt(maker, { 1, 3, 1 }) == TileType::Rogue);
     CHECK(tileAt(maker, { 1, 4, 1 }) == TileType::End);
     CHECK(maker.editor().historyStats().undoRecords == 2);
 
-    const auto replay = maker.buildPlaytestLevel();
+    const auto replay = maker.buildPlaytestPuzzle();
     CHECK(replay.has_value());
     if (replay) {
         playtest.reset(*replay);
@@ -1210,19 +1210,19 @@ void testPlaytestReportsInvalidDraft()
     MakerSession session;
     session.setTool(MakerSession::Tool::Erase);
     CHECK(session.beginStroke({ 1, 3 }));
-    CHECK(!session.buildPlaytestLevel());
+    CHECK(!session.buildPlaytestPuzzle());
     CHECK(!session.strokeActive());
     CHECK(session.status().find("missing a hero start tile") != std::string_view::npos);
     CHECK(tileAt(session, { 1, 3, 1 }) == TileType::Air);
     CHECK(session.tool() == MakerSession::Tool::Erase);
     CHECK(session.undo());
-    CHECK(session.buildPlaytestLevel().has_value());
+    CHECK(session.buildPlaytestPuzzle().has_value());
     CHECK(session.status().empty());
     CHECK(session.editor().canRedo());
 
     // A creator can test traversal before putting an End on the board.
     CHECK(session.beginStroke({ 7, 3 }));
-    const auto unfinished = session.buildPlaytestLevel();
+    const auto unfinished = session.buildPlaytestPuzzle();
     CHECK(unfinished.has_value());
     if (unfinished) {
         CHECK(unfinished->ends().empty());
@@ -1284,7 +1284,7 @@ void testSaveAndLoadIncompleteDraft()
     CHECK(tileAt(reopened, { 2, 5, 1 }) == TileType::Air);
     CHECK(tileAt(reopened, { 8, 5, 1 }) == TileType::Rock);
     CHECK(reopened.editor().documentPlateAt({ 8, 5, 1 }) == TileType::PressurePlate);
-    CHECK(!reopened.buildPlaytestLevel());
+    CHECK(!reopened.buildPlaytestPuzzle());
 }
 
 void testRecoverDraftsKeepsSavedIdentityAndActiveScreen()
@@ -1304,7 +1304,7 @@ void testRecoverDraftsKeepsSavedIdentityAndActiveScreen()
     CHECK(puzzle.editRevision() > savedRevision);
     auto autosave = puzzle.recoverySnapshot();
     CHECK(autosave.kind() == MakerRecoveryKind::Puzzle && autosave.draftId == savedId);
-    CHECK(store.renameLevel(*savedId, "Renamed").id == *savedId);
+    CHECK(store.renamePuzzle(*savedId, "Renamed").id == *savedId);
 
     MakerSession recoveredPuzzle;
     CHECK(recoveredPuzzle.restoreRecovery(std::move(autosave)));
@@ -1366,7 +1366,7 @@ void testDeletingSavedDraftKeepsTheWorkingBoard()
     maker.selectTile(TileType::Wall);
     CHECK(maker.beginStroke(edit, MakerSession::StrokeMode::Brush));
     CHECK(maker.endStroke());
-    store.deleteLevel(*originalId);
+    store.deletePuzzle(*originalId);
     maker.detachDeletedDraft("Sketch", originalId);
     CHECK(maker.draftName().empty() && !maker.draftId() && maker.hasUnsavedChanges());
     CHECK(tileAt(maker, edit) == TileType::Wall);
@@ -1394,9 +1394,9 @@ void testDeletingSavedDraftKeepsTheWorkingBoard()
     CHECK(world.recoverySnapshot().draftName.empty());
 }
 
-void testScreenCameraAnglesFollowTheDraft()
+void testBoardCameraAnglesFollowTheDraft()
 {
-    TEST("makerScreenCameraAnglesFollowTheDraft");
+    TEST("makerBoardCameraAnglesFollowTheDraft");
     TemporaryDraftDirectory directory;
     MakerDraftStore store(directory.root);
     MakerSession maker;
@@ -1431,7 +1431,7 @@ void testScreenCameraAnglesFollowTheDraft()
     MakerSession reopened;
     CHECK(reopened.loadDraft(store, "Custom Camera"));
     CHECK(reopened.editor().cameraAngles() == angles);
-    const auto playtest = reopened.buildPlaytestLevel();
+    const auto playtest = reopened.buildPlaytestPuzzle();
     CHECK(playtest.has_value());
     if (playtest) {
         CHECK(playtest->cameraAngles() == angles);
@@ -1446,9 +1446,9 @@ void testMakerLightingFollowsTheDraft()
     TemporaryDraftDirectory directory;
     MakerDraftStore store(directory.root);
     MakerSession maker;
-    const ScreenLighting overcast { 36.0f, 60.0f, LightingMood::Overcast,
+    const BoardLighting overcast { 36.0f, 60.0f, LightingMood::Overcast,
         NamedLightingMood { "River fog", { .atmosphereColor = { 0.20f, 0.43f, 0.30f } } } };
-    CHECK(!maker.setLighting(ScreenLighting { .sunTiltDegrees = 95.0f }));
+    CHECK(!maker.setLighting(BoardLighting { .sunTiltDegrees = 95.0f }));
     CHECK(!maker.hasUnsavedChanges());
     CHECK(maker.setLighting(overcast));
     CHECK(!maker.setLighting(overcast));
@@ -1462,8 +1462,8 @@ void testMakerLightingFollowsTheDraft()
     MakerSession reopened;
     CHECK(reopened.loadDraft(store, "Cloudy"));
     CHECK(reopened.editor().lighting() == overcast);
-    const auto level = reopened.buildPlaytestLevel();
-    CHECK(level && level->lighting() == overcast);
+    const auto puzzleBoard = reopened.buildPlaytestPuzzle();
+    CHECK(puzzleBoard && puzzleBoard->lighting() == overcast);
     MoodLibrary library(directory.root / "moods.json");
     auto updated = overcast;
     updated.customMood->palette.skyTint = { 0.5f, 1.3f, 0.8f };
@@ -1520,7 +1520,7 @@ void testMakerGroundMapsAndMaskStrokes()
     MakerSession reopened;
     CHECK(reopened.loadDraft(store, "Painted"));
     CHECK(reopened.editor().groundSplats() == maker.editor().groundSplats());
-    const auto play = reopened.buildPlaytestLevel();
+    const auto play = reopened.buildPlaytestPuzzle();
     CHECK(play && play->groundSplats()[1].paintedMask == preview && play->groundPaint().size() == 4);
     CHECK(reopened.resizeDraft(11, 9));
     const auto resized = SplatCanvas::fromImage(reopened.editor().groundSplats()[1].paintedMask.image());
@@ -1625,16 +1625,16 @@ void testMakerWorldSaveRefreshesEveryLinkedScreen()
     const auto neighbor = maker.overworldLayout().screens.back().id;
     const NamedLightingMood old { "Silver", { .sunIntensity = 0.6f } };
     const NamedLightingMood updated { "Silver", { .sunIntensity = 1.8f } };
-    CHECK(maker.setLighting(ScreenLighting { 11, 22, LightingMood::Daylight, old }));
+    CHECK(maker.setLighting(BoardLighting { 11, 22, LightingMood::Daylight, old }));
     CHECK(maker.selectOverworldScreen(neighbor));
-    CHECK(maker.setLighting(ScreenLighting { 33, 44, LightingMood::Daylight, old }));
+    CHECK(maker.setLighting(BoardLighting { 33, 44, LightingMood::Daylight, old }));
     CHECK(library.save(updated));
     CHECK(maker.saveDraft(store, "Linked", false, &library) == MakerSession::SaveDraftResult::Saved);
     const auto draft = store.loadOverworld("Linked");
     for (const auto& component : draft.definitions) {
         const auto expected = component.screen == neighbor
-            ? ScreenLighting { 33, 44, LightingMood::Daylight, updated }
-            : ScreenLighting { 11, 22, LightingMood::Daylight, updated };
+            ? BoardLighting { 33, 44, LightingMood::Daylight, updated }
+            : BoardLighting { 11, 22, LightingMood::Daylight, updated };
         CHECK(component.definition.lighting == expected);
         CHECK(maker.overworldDefinition(component.screen)->lighting == expected);
     }
@@ -1793,7 +1793,7 @@ void testResizeDraftReportsAndRestoresCroppedTiles()
     const GridPosition3 removedPlate { 3, 1, 1 };
     const GridPosition3 keptPlate { 0, 1, 1 };
     const GridPosition3 keptGate { 1, 0, 1 };
-    Level::Definition draft {
+    Puzzle::Definition draft {
         .layers = {
             std::vector<std::string>(2, std::string(4, tileTypeToChar(TileType::Ground))),
             std::vector<std::string>(2, std::string(4, tileTypeToChar(TileType::Air))),
@@ -2005,16 +2005,16 @@ void testOverworldLayersKeepComponentsAndReferencesAligned()
     CHECK(maker.overworldDefinition(east)->waterLayer == 2U);
 
     constexpr GridPosition3 prerequisite { 2, 1, 2 }, dependent { 4, 1, 1 };
-    maker.selectLevelSelectorBrush();
+    maker.selectPuzzleSelectorBrush();
     CHECK(maker.beginStroke(prerequisite, MakerSession::StrokeMode::Brush));
     CHECK(maker.endStroke());
     CHECK(maker.selectLayer(1));
     CHECK(maker.beginStroke(dependent, MakerSession::StrokeMode::Brush));
     CHECK(maker.endStroke());
     maker.setTool(MakerSession::Tool::ConnectSelectors);
-    CHECK(maker.clickLevelSelectorConnection(prerequisite));
-    CHECK(maker.clickLevelSelectorConnection(dependent));
-    CHECK(maker.levelSelectorConnections().size() == 1);
+    CHECK(maker.clickPuzzleSelectorConnection(prerequisite));
+    CHECK(maker.clickPuzzleSelectorConnection(dependent));
+    CHECK(maker.puzzleSelectorConnections().size() == 1);
 
     CHECK(maker.selectLayer(2));
     const auto loss = maker.layerLoss();
@@ -2023,19 +2023,19 @@ void testOverworldLayersKeepComponentsAndReferencesAligned()
     CHECK(maker.deleteLayer(true));
     CHECK(maker.overworldDefinition(east)->layers.size() == 2);
     CHECK(!maker.overworldDefinition(east)->waterLayer);
-    CHECK(!maker.levelSelectorAt(prerequisite));
-    CHECK(maker.levelSelectorAt(dependent));
-    CHECK(maker.levelSelectorConnections().empty());
+    CHECK(!maker.puzzleSelectorAt(prerequisite));
+    CHECK(maker.puzzleSelectorAt(dependent));
+    CHECK(maker.puzzleSelectorConnections().empty());
     CHECK(maker.buildOverworldPlaytestMap().has_value());
     CHECK(maker.undo());
     CHECK(maker.overworldDefinition(east)->layers.size() == 3);
     CHECK(maker.overworldDefinition(east)->waterLayer == 2U);
-    CHECK(maker.levelSelectorConnections().size() == 1);
+    CHECK(maker.puzzleSelectorConnections().size() == 1);
     CHECK(maker.selectLayer(0));
     CHECK(maker.addLayer(false));
     CHECK(maker.overworldDefinition(east)->layers.size() == 4);
     CHECK(maker.overworldDefinition(east)->waterLayer == 3U);
-    const auto shifted = maker.levelSelectorConnections();
+    const auto shifted = maker.puzzleSelectorConnections();
     CHECK(shifted.size() == 1);
     if (shifted.size() == 1) {
         CHECK(shifted.front().source == (GridPosition3 { prerequisite.x, prerequisite.y, 3 }));
@@ -2046,8 +2046,8 @@ void testOverworldLayersKeepComponentsAndReferencesAligned()
 void testConnectDeviceAndPreserveExistingDrivers()
 {
     TEST("makerConnectDeviceAndPreserveExistingDrivers");
-    using Kind = LevelEditor::LinkEndpointKind;
-    using Group = Level::LinkGroupKind;
+    using Kind = PuzzleEditor::LinkEndpointKind;
+    using Group = Puzzle::LinkGroupKind;
     MakerSession maker;
     TemporaryDraftDirectory directory;
     MakerDraftStore store(directory.root);
@@ -2063,7 +2063,7 @@ void testConnectDeviceAndPreserveExistingDrivers()
     CHECK(editor.linkEndpointAt(source)->kind == Kind::Object);
     CHECK(editor.linkSourcesForDevice(gate).empty());
     CHECK(editor.linkSourcesForDevice(otherGate).empty());
-    CHECK(!LevelEditor::sameLinkColor(*editor.linkEndpointColor({ gate, Kind::Device }),
+    CHECK(!PuzzleEditor::sameLinkColor(*editor.linkEndpointColor({ gate, Kind::Device }),
         *editor.linkEndpointColor({ source, Kind::Source })));
     CHECK(maker.saveDraft(store, "Wiring") == MakerSession::SaveDraftResult::Saved);
     maker.setTool(MakerSession::Tool::Connect);
@@ -2094,7 +2094,7 @@ void testConnectDeviceAndPreserveExistingDrivers()
     const std::vector<GridPosition3> threeSources { source, extraSource, otherSource };
     CHECK(editor.linkSourcesForDevice(gate) == threeSources);
     CHECK(editor.linkSourcesForDevice(otherGate) == std::vector<GridPosition3> { otherSource });
-    CHECK(LevelEditor::sameLinkColor(group, *editor.linkEndpointColor({ gate, Kind::Device })));
+    CHECK(PuzzleEditor::sameLinkColor(group, *editor.linkEndpointColor({ gate, Kind::Device })));
     CHECK(maker.renameLinkGroup(Group::Device, group, "North gate"));
     CHECK(!maker.createSelectedLinkGroup("north gate"));
     CHECK(!maker.createSelectedLinkGroup("bad\nname"));
@@ -2104,7 +2104,7 @@ void testConnectDeviceAndPreserveExistingDrivers()
     CHECK(loaded.editor().linkGroupName(Group::Device, group) == "North gate");
     CHECK(loaded.editor().linkSourcesForDevice(gate) == threeSources);
     CHECK(loaded.editor().linkSourcesForDevice(otherGate) == std::vector<GridPosition3> { otherSource });
-    CHECK(loaded.buildPlaytestLevel()->gateAt(gate)->pressurePlates == threeSources);
+    CHECK(loaded.buildPlaytestPuzzle()->gateAt(gate)->pressurePlates == threeSources);
     CHECK(maker.disconnectSelectedLink());
     CHECK(editor.linkSourcesForDevice(gate).empty());
     CHECK(editor.linkSourcesForDevice(otherGate) == std::vector<GridPosition3> { otherSource });
@@ -2115,8 +2115,8 @@ void testConnectDeviceAndPreserveExistingDrivers()
 void testConnectPortalsAndMovableObjects()
 {
     TEST("makerConnectPortalsAndMovableObjects");
-    using Kind = LevelEditor::LinkEndpointKind;
-    using Group = Level::LinkGroupKind;
+    using Kind = PuzzleEditor::LinkEndpointKind;
+    using Group = Puzzle::LinkGroupKind;
     MakerSession maker;
     const GridPosition3 first { 0, 4, 1 }, second { 1, 4, 1 }, third { 2, 4, 1 };
     const GridPosition3 rock { 0, 5, 1 }, ice { 1, 5, 1 }, lastRock { 2, 5, 1 };
@@ -2126,26 +2126,26 @@ void testConnectPortalsAndMovableObjects()
     paintLinkTile(maker, rock, TileType::Rock);
     paintLinkTile(maker, ice, TileType::Ice);
     paintLinkTile(maker, lastRock, TileType::Rock);
-    CHECK(!maker.buildPlaytestLevel()->portalExit(first));
+    CHECK(!maker.buildPlaytestPuzzle()->portalExit(first));
     maker.setTool(MakerSession::Tool::Connect);
     CHECK(maker.connectCell(first));
     CHECK(maker.connectCell(second));
-    CHECK(maker.buildPlaytestLevel()->portalExit(first) == second);
+    CHECK(maker.buildPlaytestPuzzle()->portalExit(first) == second);
     const GridPosition3 movedPortal { 3, 4, 1 };
     CHECK(maker.moveCell(first));
     CHECK(maker.moveCell({ movedPortal.x, movedPortal.y, 0 }));
-    CHECK(maker.buildPlaytestLevel()->portalExit(movedPortal) == second);
+    CHECK(maker.buildPlaytestPuzzle()->portalExit(movedPortal) == second);
     CHECK(maker.undo());
-    CHECK(maker.buildPlaytestLevel()->portalExit(first) == second);
+    CHECK(maker.buildPlaytestPuzzle()->portalExit(first) == second);
     CHECK(maker.connectCell(third));
     CHECK(!maker.status().empty());
-    CHECK(maker.buildPlaytestLevel()->portalExit(first) == second);
+    CHECK(maker.buildPlaytestPuzzle()->portalExit(first) == second);
     CHECK(maker.disconnectSelectedLink());
-    CHECK(!maker.buildPlaytestLevel()->portalExit(second));
+    CHECK(!maker.buildPlaytestPuzzle()->portalExit(second));
     CHECK(maker.connectCell(third));
-    CHECK(maker.buildPlaytestLevel()->portalExit(first) == third);
+    CHECK(maker.buildPlaytestPuzzle()->portalExit(first) == third);
     CHECK(maker.undo());
-    CHECK(!maker.buildPlaytestLevel()->portalExit(first));
+    CHECK(!maker.buildPlaytestPuzzle()->portalExit(first));
 
     maker.clearLinkSelection();
     CHECK(maker.connectCell(rock));
@@ -2159,7 +2159,7 @@ void testConnectPortalsAndMovableObjects()
     CHECK(editor.objectLinks().size() == 3);
     CHECK(maker.createSelectedLinkGroup("Spare rocks"));
     const Vec3 spare = *editor.linkEndpointColor({ lastRock, Kind::Object });
-    CHECK(!LevelEditor::sameLinkColor(group, spare));
+    CHECK(!PuzzleEditor::sameLinkColor(group, spare));
     CHECK(maker.disconnectSelectedLink());
     CHECK(!editor.linkEndpointColor({ lastRock, Kind::Object }));
     CHECK(editor.linkGroupName(Group::Object, spare) == "Spare rocks");
@@ -2176,8 +2176,8 @@ void testConnectPortalsAndMovableObjects()
 void testConnectKeepsLegacyExplicitEdges()
 {
     TEST("makerConnectKeepsLegacyExplicitEdges");
-    using Kind = LevelEditor::LinkEndpointKind;
-    using Group = Level::LinkGroupKind;
+    using Kind = PuzzleEditor::LinkEndpointKind;
+    using Group = Puzzle::LinkGroupKind;
     MakerSession maker;
     TemporaryDraftDirectory directory;
     MakerDraftStore store(directory.root);
@@ -2228,7 +2228,7 @@ void testConnectKeepsLegacyExplicitEdges()
     CHECK(maker.moveCell(first));
     CHECK(maker.moveCell({ movedGate.x, movedGate.y, 0 }));
     CHECK(maker.editor().linkSourcesForDevice(movedGate) == movedFirstSources);
-    CHECK(maker.buildPlaytestLevel()->gateAt(movedGate)->startOpen);
+    CHECK(maker.buildPlaytestPuzzle()->gateAt(movedGate)->startOpen);
     CHECK(maker.undo());
     CHECK(maker.editor().linkSourcesForDevice(first) == movedFirstSources);
     CHECK(maker.undo());
@@ -2239,8 +2239,8 @@ void testConnectKeepsLegacyExplicitEdges()
 void testRecolorLinkGroupsPreservesNamespacesAndExplicitWires()
 {
     TEST("makerRecolorLinkGroupsPreservesNamespacesAndExplicitWires");
-    using Kind = LevelEditor::LinkEndpointKind;
-    using Group = Level::LinkGroupKind;
+    using Kind = PuzzleEditor::LinkEndpointKind;
+    using Group = Puzzle::LinkGroupKind;
     MakerSession maker;
     TemporaryDraftDirectory directory;
     MakerDraftStore store(directory.root);
@@ -2360,15 +2360,15 @@ void testRecolorLinkGroupsPreservesNamespacesAndExplicitWires()
     CHECK(reopened.editor().linkGroupName(Group::Object, otherColor) == "Moving together");
     CHECK(reopened.editor().linkSourcesForDevice(firstGate) == firstSources);
     CHECK(reopened.editor().linkSourcesForDevice(secondGate) == secondSources);
-    const auto level = reopened.buildPlaytestLevel();
-    CHECK(level && level->portalExit(firstPortal) == secondPortal);
-    CHECK(level && !level->portalExit(otherPortal));
+    const auto puzzleBoard = reopened.buildPlaytestPuzzle();
+    CHECK(puzzleBoard && puzzleBoard->portalExit(firstPortal) == secondPortal);
+    CHECK(puzzleBoard && !puzzleBoard->portalExit(otherPortal));
 }
 
 template <auto FindDevice>
-const std::vector<GridPosition3>* compiledLinkSources(const Level& level, GridPosition3 cell)
+const std::vector<GridPosition3>* compiledLinkSources(const Puzzle& puzzleBoard, GridPosition3 cell)
 {
-    const auto* device = (level.*FindDevice)(cell);
+    const auto* device = (puzzleBoard.*FindDevice)(cell);
     return device ? &device->pressurePlates : nullptr;
 }
 
@@ -2382,15 +2382,15 @@ void testEverySignalSourceConnectsToEveryDeviceInEitherOrder()
     };
     struct DeviceCase {
         TileType tile;
-        const std::vector<GridPosition3>* (*compiledSources)(const Level&, GridPosition3);
+        const std::vector<GridPosition3>* (*compiledSources)(const Puzzle&, GridPosition3);
     };
     constexpr std::array devices {
-        DeviceCase { TileType::Gate, compiledLinkSources<&Level::gateAt> },
-        DeviceCase { TileType::RotatorClockwise, compiledLinkSources<&Level::rotatorAt> },
-        DeviceCase { TileType::RotatorCounterClockwise, compiledLinkSources<&Level::rotatorAt> },
-        DeviceCase { TileType::LockPlate, compiledLinkSources<&Level::lockPlateAt> },
-        DeviceCase { TileType::Elevator, compiledLinkSources<&Level::elevatorAt> },
-        DeviceCase { TileType::Minecart, compiledLinkSources<&Level::minecartAt> },
+        DeviceCase { TileType::Gate, compiledLinkSources<&Puzzle::gateAt> },
+        DeviceCase { TileType::RotatorClockwise, compiledLinkSources<&Puzzle::rotatorAt> },
+        DeviceCase { TileType::RotatorCounterClockwise, compiledLinkSources<&Puzzle::rotatorAt> },
+        DeviceCase { TileType::LockPlate, compiledLinkSources<&Puzzle::lockPlateAt> },
+        DeviceCase { TileType::Elevator, compiledLinkSources<&Puzzle::elevatorAt> },
+        DeviceCase { TileType::Minecart, compiledLinkSources<&Puzzle::minecartAt> },
     };
     constexpr GridPosition3 sourceCell { 1, 5, 1 };
     constexpr GridPosition3 deviceCell { 4, 5, 1 };
@@ -2420,14 +2420,14 @@ void testEverySignalSourceConnectsToEveryDeviceInEitherOrder()
                 CHECK_MESSAGE(editor.linkSourcesForDevice(deviceCell) == expectedSources, context.c_str());
                 CHECK_MESSAGE(editor.devicesDrivenBy(sourceCell) == expectedDevices, context.c_str());
 
-                const auto level = maker.buildPlaytestLevel();
-                CHECK_MESSAGE(level.has_value(), context.c_str());
-                if (level) {
-                    const auto* compiled = device.compiledSources(*level, deviceCell);
+                const auto puzzleBoard = maker.buildPlaytestPuzzle();
+                CHECK_MESSAGE(puzzleBoard.has_value(), context.c_str());
+                if (puzzleBoard) {
+                    const auto* compiled = device.compiledSources(*puzzleBoard, deviceCell);
                     CHECK_MESSAGE(compiled && *compiled == expectedSources, context.c_str());
-                    CHECK_MESSAGE(level->plateAt(sourceCell) == source, context.c_str());
+                    CHECK_MESSAGE(puzzleBoard->plateAt(sourceCell) == source, context.c_str());
                     if (device.tile == TileType::Minecart) {
-                        CHECK_MESSAGE(level->minecartRoutes().front().stops.size() == 2, context.c_str());
+                        CHECK_MESSAGE(puzzleBoard->minecartRoutes().front().stops.size() == 2, context.c_str());
                     }
                 }
             }
@@ -2438,8 +2438,8 @@ void testEverySignalSourceConnectsToEveryDeviceInEitherOrder()
 void testCoveredConnectionUsesTheRequestedEndpoint()
 {
     TEST("makerCoveredConnectionUsesTheRequestedEndpoint");
-    using Kind = LevelEditor::LinkEndpointKind;
-    using Endpoint = LevelEditor::LinkEndpoint;
+    using Kind = PuzzleEditor::LinkEndpointKind;
+    using Endpoint = PuzzleEditor::LinkEndpoint;
     constexpr GridPosition3 sourceCell { 1, 5, 1 };
     constexpr GridPosition3 deviceCell { 4, 5, 1 };
     constexpr Endpoint source { sourceCell, Kind::Source };
@@ -2473,14 +2473,14 @@ void testCoveredConnectionUsesTheRequestedEndpoint()
                 CHECK(editor.linkSourcesForDevice(deviceCell) == expectedSources);
                 CHECK(maker.selectedLinkEndpoint() == device);
                 CHECK(editor.objectLinks() == objectsBefore);
-                const auto level = maker.buildPlaytestLevel();
-                CHECK(level.has_value());
-                if (level) {
-                    CHECK(level->plateAt(sourceCell) == sourceTile);
-                    CHECK(level->plateAt(deviceCell) == deviceTile);
+                const auto puzzleBoard = maker.buildPlaytestPuzzle();
+                CHECK(puzzleBoard.has_value());
+                if (puzzleBoard) {
+                    CHECK(puzzleBoard->plateAt(sourceCell) == sourceTile);
+                    CHECK(puzzleBoard->plateAt(deviceCell) == deviceTile);
                     const auto* compiled = deviceTile == TileType::LockPlate
-                        ? compiledLinkSources<&Level::lockPlateAt>(*level, deviceCell)
-                        : compiledLinkSources<&Level::rotatorAt>(*level, deviceCell);
+                        ? compiledLinkSources<&Puzzle::lockPlateAt>(*puzzleBoard, deviceCell)
+                        : compiledLinkSources<&Puzzle::rotatorAt>(*puzzleBoard, deviceCell);
                     CHECK(compiled && *compiled == expectedSources);
                 }
             }
@@ -2505,8 +2505,8 @@ void testCoveredConnectionUsesTheRequestedEndpoint()
 void testConnectedStoneCombinationsMoveInPlaytest()
 {
     TEST("makerConnectedStoneCombinationsMoveInPlaytest");
-    using Kind = LevelEditor::LinkEndpointKind;
-    using Endpoint = LevelEditor::LinkEndpoint;
+    using Kind = PuzzleEditor::LinkEndpointKind;
+    using Endpoint = PuzzleEditor::LinkEndpoint;
     constexpr std::array stones {
         TileType::Rock, TileType::RoundRock, TileType::Crystal, TileType::SkippingCrystal,
         TileType::Ice,
@@ -2536,13 +2536,13 @@ void testConnectedStoneCombinationsMoveInPlaytest()
                 CHECK_MESSAGE(maker.editor().objectLinks().empty(), context.c_str());
                 CHECK_MESSAGE(maker.connectCell(second), context.c_str());
 
-                const auto level = maker.buildPlaytestLevel();
-                CHECK_MESSAGE(level.has_value(), context.c_str());
-                if (!level) continue;
-                CHECK_MESSAGE(level->movablesAreLinked(0, 1), context.c_str());
-                CHECK_MESSAGE(!level->movablesAreLinked(0, 2), context.c_str());
-                const auto initial = rules::initialState(*level);
-                const auto after = rules::step(*level, initial, MoveDirection::Right);
+                const auto puzzleBoard = maker.buildPlaytestPuzzle();
+                CHECK_MESSAGE(puzzleBoard.has_value(), context.c_str());
+                if (!puzzleBoard) continue;
+                CHECK_MESSAGE(puzzleBoard->movablesAreLinked(0, 1), context.c_str());
+                CHECK_MESSAGE(!puzzleBoard->movablesAreLinked(0, 2), context.c_str());
+                const auto initial = rules::initialState(*puzzleBoard);
+                const auto after = rules::step(*puzzleBoard, initial, MoveDirection::Right);
                 CHECK_MESSAGE(after.players.at(0).cell == leader, context.c_str());
                 CHECK_MESSAGE(after.movables.at(0).cell.x > leader.x, context.c_str());
                 CHECK_MESSAGE(after.movables.at(1).cell.x > follower.x, context.c_str());
@@ -2577,10 +2577,10 @@ void testWiredElevatorMovesBetweenMakerStops()
     CHECK(maker.undo());
     CHECK(maker.editor().elevators().front().levels == std::vector<int> { 0 });
     CHECK(maker.redo());
-    const auto level = maker.buildPlaytestLevel();
-    CHECK(level.has_value());
-    if (!level) return;
-    const auto moved = rules::activate(*level, rules::initialState(*level));
+    const auto puzzleBoard = maker.buildPlaytestPuzzle();
+    CHECK(puzzleBoard.has_value());
+    if (!puzzleBoard) return;
+    const auto moved = rules::activate(*puzzleBoard, rules::initialState(*puzzleBoard));
     CHECK(moved.has_value());
     if (moved) CHECK(moved->elevators.front().cell == upperStop);
     CHECK(maker.toggleSelectedElevatorStop());
@@ -2590,8 +2590,8 @@ void testWiredElevatorMovesBetweenMakerStops()
 void testRemainingMovablesFollowConnectedRock()
 {
     TEST("makerRemainingMovablesFollowConnectedRock");
-    using Endpoint = LevelEditor::LinkEndpoint;
-    using Kind = LevelEditor::LinkEndpointKind;
+    using Endpoint = PuzzleEditor::LinkEndpoint;
+    using Kind = PuzzleEditor::LinkEndpointKind;
     constexpr GridPosition3 hero { 0, 0, 1 };
     constexpr GridPosition3 rock { 1, 0, 1 };
     constexpr GridPosition3 follower { 3, 2, 1 };
@@ -2620,11 +2620,11 @@ void testRemainingMovablesFollowConnectedRock()
         CHECK(maker.connectCell(follower));
         CHECK((maker.selectedLinkEndpoint() == Endpoint { follower, Kind::Object }));
         CHECK(maker.connectCell(rock));
-        const auto level = maker.buildPlaytestLevel();
-        CHECK_MESSAGE(level.has_value(), context.c_str());
-        if (!level) continue;
-        CHECK_MESSAGE(level->movablesAreLinked(0, 1), context.c_str());
-        const auto moved = rules::step(*level, rules::initialState(*level), MoveDirection::Right, { .robot = 0 });
+        const auto puzzleBoard = maker.buildPlaytestPuzzle();
+        CHECK_MESSAGE(puzzleBoard.has_value(), context.c_str());
+        if (!puzzleBoard) continue;
+        CHECK_MESSAGE(puzzleBoard->movablesAreLinked(0, 1), context.c_str());
+        const auto moved = rules::step(*puzzleBoard, rules::initialState(*puzzleBoard), MoveDirection::Right, { .robot = 0 });
         CHECK_MESSAGE(moved.movables.at(0).cell == rockDestination, context.c_str());
         CHECK_MESSAGE(moved.movables.at(1).cell == followerDestination, context.c_str());
     }
@@ -2649,13 +2649,13 @@ void testPortalFacingsPairAndCrossInEitherOrder()
                 maker.setTool(MakerSession::Tool::Connect);
                 CHECK(maker.connectCell(entranceFirst ? entrance : exit));
                 CHECK(maker.connectCell(entranceFirst ? exit : entrance));
-                const auto level = maker.buildPlaytestLevel();
-                CHECK(level.has_value());
-                if (!level) continue;
+                const auto puzzleBoard = maker.buildPlaytestPuzzle();
+                CHECK(puzzleBoard.has_value());
+                if (!puzzleBoard) continue;
                 const auto entranceEdge = portalEdgeOffset(entranceTile);
                 const auto exitEdge = portalEdgeOffset(exitTile);
-                const auto forward = level->portalCrossing(entrance, entranceEdge);
-                const auto reverse = level->portalCrossing(exit, exitEdge);
+                const auto forward = puzzleBoard->portalCrossing(entrance, entranceEdge);
+                const auto reverse = puzzleBoard->portalCrossing(exit, exitEdge);
                 const GridPosition forwardDirection { -exitEdge.x, -exitEdge.y };
                 const GridPosition reverseDirection { -entranceEdge.x, -entranceEdge.y };
                 CHECK(forward && forward->exit == exit && forward->direction == forwardDirection);
@@ -2696,7 +2696,7 @@ void testMeshDecorationsAndLights()
     auto lit = preview[0];
     lit.rotationDegrees = { 15.0f, 30.0f, 45.0f };
     lit.scale = { 0.5f, 1.5f, 2.0f };
-    lit.pointLight = Level::Decoration::PointLight {
+    lit.pointLight = Puzzle::Decoration::PointLight {
         .offset = { 0.75f, 0.0f, 1.5f }, .color = { 0.25f, 0.5f, 1.0f },
         .intensity = 4.0f, .range = 7.5f, .castsShadows = false,
         .shadowBias = 0.03125f, .shadowOpacity = 0.75f,
@@ -2732,7 +2732,7 @@ void testMeshDecorationsAndLights()
     MakerSession recovered;
     CHECK(recovered.restoreRecovery(maker.recoverySnapshot()));
     CHECK(recovered.editor().decorations() == editor.decorations());
-    const auto playable = loaded.buildPlaytestLevel();
+    const auto playable = loaded.buildPlaytestPuzzle();
     CHECK(playable && playable->decorations() == editor.decorations());
     auto invalid = moved;
     invalid.pointLight->range = 0.0f;
@@ -2808,7 +2808,7 @@ void testTileDecorationStrokesAndPersistence()
     maker.selectTileDecoration({ .style = TileDecorations::Style::Leaves,
         .layout = TileDecorations::Layout::Corner, .variant = 2, .quarterTurns = 1 });
     CHECK(maker.placingTileDecoration());
-    CHECK(maker.editor().tool() == LevelEditor::Tool::TileDecorations);
+    CHECK(maker.editor().tool() == PuzzleEditor::Tool::TileDecorations);
     const auto surface = maker.previewCell({ 2, 1, 0 }, MakerSession::StrokeMode::Brush);
     CHECK((surface == GridPosition3 { 2, 1, 1 }));
     const auto preview = maker.decorationPlacementPreviews(*surface);
@@ -2850,7 +2850,7 @@ void testTileDecorationStrokesAndPersistence()
     CHECK(recovered.editor().decorations() == savedDecorations);
     maker.selectTile(TileType::Wall);
     CHECK(!maker.placingTileDecoration());
-    CHECK(maker.editor().tool() == LevelEditor::Tool::Tiles);
+    CHECK(maker.editor().tool() == PuzzleEditor::Tool::Tiles);
 }
 
 void testFencePaintingErasingAndSharedPosts()
@@ -3257,7 +3257,7 @@ void testResizeDraftAcceptsEmptyEdgesAndExistingLargeBoards()
     TemporaryDraftDirectory directory;
     MakerDraftStore store(directory.root);
     constexpr auto wide = MakerSession::maxDraftDimension + 3;
-    Level::Definition draft { .layers = {
+    Puzzle::Definition draft { .layers = {
         { std::string(wide, tileTypeToChar(TileType::Air)) },
         { std::string(wide, tileTypeToChar(TileType::Air)) },
     } };
@@ -3285,7 +3285,7 @@ int main()
     testOverworldLorekeeperAndMetadata();
     testPuzzleLecternAndWardrobe();
     testLockedOverworldLayerDoesNotFallBackInNeighbors();
-    testLevelSelectorAttachmentsAndUnlockLinks();
+    testPuzzleSelectorAttachmentsAndUnlockLinks();
     testOverworldPortalsPairAcrossScreens();
     testPuzzleProblemsFollowLiveEdits();
     testProblemsCheckPortalMetadataAndSelectorPrerequisites();
@@ -3310,7 +3310,7 @@ int main()
     testSaveAndLoadIncompleteDraft();
     testRecoverDraftsKeepsSavedIdentityAndActiveScreen();
     testDeletingSavedDraftKeepsTheWorkingBoard();
-    testScreenCameraAnglesFollowTheDraft();
+    testBoardCameraAnglesFollowTheDraft();
     testMakerLightingFollowsTheDraft();
     testMakerGroundMapsAndMaskStrokes();
     testMakerOverworldBlendMaskSeam();

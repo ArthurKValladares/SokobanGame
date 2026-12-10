@@ -237,7 +237,7 @@ void testModalFrameRouting()
     CHECK(!frame.gameplay.cycleHeroPressed);
     CHECK(!frame.showTopDownView);
     CHECK(!frame.showOverworldMap);
-    CHECK(!frame.previewScreen);
+    CHECK(!frame.previewPuzzle);
 
     frame = router.routeFrame(input, { .titleOpen = true });
     CHECK(frame.title.up);
@@ -249,7 +249,7 @@ void testModalFrameRouting()
     CHECK(!frame.gameplay.cycleHeroPressed);
     CHECK(!frame.showTopDownView);
     CHECK(!frame.showOverworldMap);
-    CHECK(!frame.previewScreen);
+    CHECK(!frame.previewPuzzle);
 
     frame = router.routeFrame(input, {});
     CHECK(frame.gameplay.up.pressed);
@@ -259,7 +259,7 @@ void testModalFrameRouting()
     CHECK(frame.gameplay.cycleHeroPressed);
     CHECK(frame.showTopDownView);
     CHECK(frame.showOverworldMap);
-    CHECK(frame.previewScreen);
+    CHECK(frame.previewPuzzle);
 }
 
 void testMenuControlsRemainReachableAfterRebinding()
@@ -1233,7 +1233,7 @@ void testMakerPlaytestRoutesIsolatedGameplay()
     (void)router.routeEvent(press, input, {});
 
     const auto campaign = router.routeFrame(input, {});
-    CHECK(campaign.showOverworldMap && campaign.previewScreen);
+    CHECK(campaign.showOverworldMap && campaign.previewPuzzle);
 
     InputRouter::RoutingContext context {
         .titleOpen = true,
@@ -1248,7 +1248,7 @@ void testMakerPlaytestRoutesIsolatedGameplay()
     CHECK(playtest.gameplay.cycleHeroPressed && playtest.gameplay.interactPressed);
     CHECK(playtest.gameplay.handleGemPressed);
     CHECK(playtest.showTopDownView);
-    CHECK(!playtest.showOverworldMap && !playtest.previewScreen);
+    CHECK(!playtest.showOverworldMap && !playtest.previewPuzzle);
     CHECK(!playtest.title.confirm && !playtest.maker.activate);
     CHECK(!playtest.editor.primaryPressed && !playtest.editor.undoPressed);
     CHECK(!playtest.makerEditor.undoPressed && !playtest.makerEditor.rotateTilePressed);

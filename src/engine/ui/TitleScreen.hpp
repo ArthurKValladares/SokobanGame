@@ -22,7 +22,7 @@ struct UiRect;
 struct SaveSlotInfo {
     SaveSlotState state = SaveSlotState::Empty;
     bool completed = false; // every distinct selector target is complete
-    int completedLevels = 0; // completed selector targets
+    int completedPuzzles = 0; // completed selector targets
 };
 
 struct TitleCampaignInfo {

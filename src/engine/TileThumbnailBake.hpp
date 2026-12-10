@@ -37,7 +37,7 @@ inline constexpr Vec3 backdropColor { 0.70f, 0.70f, 0.70f };
 // Multiplying the distance pulls the camera back while the fit rescales to
 // compensate, so the tile stays the same size on screen and only the
 // divergence changes. 4x lands the lean between what a 9-wide and a 13-wide
-// board produce - an ordinary level. Going much further would approach an
+// board produce - an ordinary board. Going much further would approach an
 // orthographic view, which would be *less* like the game, not more.
 inline constexpr float cameraDistanceMultiplier = 4.0f;
 

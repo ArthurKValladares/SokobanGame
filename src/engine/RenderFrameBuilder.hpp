@@ -2,10 +2,10 @@
 
 #include "engine/AssetManifest.hpp"
 #include "engine/GameplayPresentation.hpp"
-#include "engine/Level.hpp"
-#include "engine/LevelEditor.hpp"
+#include "engine/Puzzle.hpp"
+#include "engine/PuzzleEditor.hpp"
 #include "engine/PresentationSettings.hpp"
-#include "engine/ScreenSelectorState.hpp"
+#include "engine/PuzzleSelectorState.hpp"
 #include "engine/render/RenderTypes.hpp"
 
 #include <cstdint>
@@ -46,11 +46,11 @@ public:
             GridPosition origin {};
             uint32_t width = 0;
             uint32_t height = 0;
-            const Level::Definition* definition = nullptr;
+            const Puzzle::Definition* definition = nullptr;
         };
 
         const AssetManifest& manifest;
-        const Level& level;
+        const Puzzle& puzzle;
         const GameState& state;
         EntityId activeHeroController = invalidEntityId;
         bool moving = false;
@@ -75,7 +75,7 @@ public:
         const AnimationCatalog* animations = nullptr;
         float conveyorBeltScrollOffset = 0.0f;
         // A composed overworld takes its lighting from the active component.
-        std::optional<ScreenLighting> overworldLighting;
+        std::optional<BoardLighting> overworldLighting;
         std::optional<float> cameraPitchDegrees;
         std::optional<float> cameraYawDegrees;
         // Optional authored viewport. Composed overworlds provide the current
@@ -90,15 +90,15 @@ public:
         // emitted into the frame at all.
         std::function<bool(GridPosition3)> visibleCell;
         std::span<const GroundSplatRegion> groundSplatRegions;
-        // Selects this screen's ground splat map. Unset falls back to the
+        // Selects this puzzle's ground splat map. Unset falls back to the
         // shared map, which is also what draft playback outside a campaign
         // gets.
-        std::optional<LevelLocation> levelLocation;
-        // Numbered fallback masks belong to the original level package.
-        // Independent campaigns can reuse its numeric screen addresses.
+        std::optional<PuzzleId> puzzleId;
+        // Numbered fallback masks belong to the shipped campaign.
+        // Other campaigns can use the same puzzle IDs.
         bool useNumberedGroundMaps = true;
-        std::function<ScreenSelectorViewState(LevelLocation)> selectorState;
-        std::function<std::optional<ScreenSelectorViewState>(const Level::ScreenSelector&)> selectorInstanceState;
+        std::function<PuzzleSelectorViewState(PuzzleId)> selectorState;
+        std::function<std::optional<PuzzleSelectorViewState>(const Puzzle::PuzzleSelector&)> selectorInstanceState;
         // Live callers cache the owning rules result across presentation frames.
         bool cachedActivationPreviews = false;
         const rules::MirrorActivationPreview* activationPreview = nullptr;
@@ -127,14 +127,14 @@ public:
             GridPosition origin {};
             uint32_t width = 0;
             uint32_t height = 0;
-            const Level::Definition* definition = nullptr;
+            const Puzzle::Definition* definition = nullptr;
         };
 
         const AssetManifest& manifest;
-        const LevelEditor& editor;
+        const PuzzleEditor& editor;
         const PresentationSettings& settings;
         // As for GameplayInput: the editors the player and the developer
-        // watch ask for ambient life, so a level looks the same there as in
+        // watch ask for ambient life, so a board looks the same there as in
         // play.
         bool ambientLife = false;
         const AnimationCatalog* animations = nullptr;
@@ -148,16 +148,16 @@ public:
         float worldAnimationTimeSeconds = 0.0f;
         float animationTransitionTimeSeconds = 0.0f;
         float conveyorBeltScrollOffset = 0.0f;
-        // The screen this document belongs to, when it is one. Set so the
-        // editor previews (and paints on) that screen's own splat map rather
+        // The saved puzzle this document belongs to, if any. Set so the
+        // editor previews (and paints on) that puzzle's own splat map rather
         // than the shared fallback; unset for scratch documents.
-        std::optional<LevelLocation> levelLocation;
+        std::optional<PuzzleId> puzzleId;
         std::optional<OverworldScreenId> overworldScreen;
         bool useNumberedGroundMaps = true;
         // Optional read-only context around the actively edited overworld
         // screen. Origins are relative to the active screen's local origin.
         std::span<const OverworldNeighbor> overworldNeighbors;
-        std::function<ScreenSelectorViewState(LevelLocation)> selectorState;
+        std::function<PuzzleSelectorViewState(PuzzleId)> selectorState;
         GroundGeometryCache* groundGeometryCache = nullptr;
         // Drafts resize from the origin. Preview both footprints while the
         // current editor document remains available for undo and cancellation.
@@ -171,9 +171,9 @@ public:
         bool pickOverworldSelectors = false;
         // The Maker resolves decoration surfaces across neighboring screens.
         // An empty override also suppresses placement while using its eraser.
-        std::optional<std::span<const Level::Decoration>> decorationPreviews;
-        // A palette being adjusted before the user applies it to the screen.
-        std::optional<ScreenLighting> lightingPreview;
+        std::optional<std::span<const Puzzle::Decoration>> decorationPreviews;
+        // A palette being adjusted before the user applies it to the board.
+        std::optional<BoardLighting> lightingPreview;
         const MoodLibrary* moodLibrary = nullptr;
         std::span<const GroundMaskPreview> groundMaskPreviews {};
         DecorationPickFilter decorationPickFilter = DecorationPickFilter::All;

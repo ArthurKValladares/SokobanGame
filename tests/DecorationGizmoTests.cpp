@@ -33,7 +33,7 @@ sokoban::DecorationGizmo::Geometry geometry()
 void testTranslateAndScaleUseProjectedAxis()
 {
     sokoban::DecorationGizmo gizmo;
-    sokoban::Level::Decoration decoration {
+    sokoban::Puzzle::Decoration decoration {
         .model = "Stone",
         .position = { 1.0f, 2.0f, 3.0f },
     };
@@ -58,7 +58,7 @@ void testRotationUsesRingTangentAndMissesEmptySpace()
 {
     sokoban::DecorationGizmo gizmo;
     gizmo.setMode(sokoban::DecorationGizmo::Mode::Rotate);
-    sokoban::Level::Decoration decoration { .model = "Stone" };
+    sokoban::Puzzle::Decoration decoration { .model = "Stone" };
     const auto projected = geometry();
 
     CHECK(!gizmo.beginDrag(projected, { 400.0f, 400.0f }, decoration));

@@ -47,9 +47,9 @@
       }
     },
     {
-      "name": "ScreenSelectorAPlayable",
+      "name": "PuzzleSelectorAPlayable",
       "source": "KayKit Board Game Bits 1.0/Assets/gltf/flag_A_blue.gltf",
-      "output": "custom/pbr/models/ScreenSelectorAPlayable.glb",
+      "output": "custom/pbr/models/PuzzleSelectorAPlayable.glb",
       "triangles": 370,
       "source_vertices": 288,
       "output_vertices": 380,
@@ -59,9 +59,9 @@
       }
     },
     {
-      "name": "ScreenSelectorASolved",
+      "name": "PuzzleSelectorASolved",
       "source": "KayKit Board Game Bits 1.0/Assets/gltf/flag_A_green.gltf",
-      "output": "custom/pbr/models/ScreenSelectorASolved.glb",
+      "output": "custom/pbr/models/PuzzleSelectorASolved.glb",
       "triangles": 370,
       "source_vertices": 288,
       "output_vertices": 380,
@@ -71,9 +71,9 @@
       }
     },
     {
-      "name": "ScreenSelectorAUnavailable",
+      "name": "PuzzleSelectorAUnavailable",
       "source": "KayKit Board Game Bits 1.0/Assets/gltf/flag_A_red.gltf",
-      "output": "custom/pbr/models/ScreenSelectorAUnavailable.glb",
+      "output": "custom/pbr/models/PuzzleSelectorAUnavailable.glb",
       "triangles": 370,
       "source_vertices": 288,
       "output_vertices": 380,
@@ -83,9 +83,9 @@
       }
     },
     {
-      "name": "ScreenSelectorBPlayable",
+      "name": "PuzzleSelectorBPlayable",
       "source": "KayKit Board Game Bits 1.0/Assets/gltf/flag_B_blue.gltf",
-      "output": "custom/pbr/models/ScreenSelectorBPlayable.glb",
+      "output": "custom/pbr/models/PuzzleSelectorBPlayable.glb",
       "triangles": 392,
       "source_vertices": 316,
       "output_vertices": 404,
@@ -95,9 +95,9 @@
       }
     },
     {
-      "name": "ScreenSelectorBSolved",
+      "name": "PuzzleSelectorBSolved",
       "source": "KayKit Board Game Bits 1.0/Assets/gltf/flag_B_green.gltf",
-      "output": "custom/pbr/models/ScreenSelectorBSolved.glb",
+      "output": "custom/pbr/models/PuzzleSelectorBSolved.glb",
       "triangles": 392,
       "source_vertices": 316,
       "output_vertices": 404,
@@ -107,9 +107,9 @@
       }
     },
     {
-      "name": "ScreenSelectorBUnavailable",
+      "name": "PuzzleSelectorBUnavailable",
       "source": "KayKit Board Game Bits 1.0/Assets/gltf/flag_B_red.gltf",
-      "output": "custom/pbr/models/ScreenSelectorBUnavailable.glb",
+      "output": "custom/pbr/models/PuzzleSelectorBUnavailable.glb",
       "triangles": 392,
       "source_vertices": 316,
       "output_vertices": 404,

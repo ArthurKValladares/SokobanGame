@@ -69,7 +69,7 @@ AmbientMoteField ambientMoteField(const RenderFrameData& frame)
         .maximum = {
             board.maximum.x + reach,
             board.maximum.y + reach,
-            static_cast<float>(frame.levelDepth) +
+            static_cast<float>(frame.boardDepth) +
                 std::max(config::ambientMotesHeight, 0.0f),
         },
         .density = std::clamp(config::ambientMotesDensity, 0.0f, 1.0f),
@@ -205,7 +205,7 @@ uint32_t appendAmbientLife(
                 frame.lighting,
                 board.minimum,
                 board.maximum,
-                static_cast<float>(frame.levelDepth)))
+                static_cast<float>(frame.boardDepth)))
         : CloudLightLanes {};
     return appendAmbientMotes(
         frame,

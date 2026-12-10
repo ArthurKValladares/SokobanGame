@@ -121,31 +121,31 @@ $scenarios = @(
     @{ Name = "point-light-stress"; Arguments = @("--evidence-point-light-stress") },
     @{ Name = "serial-scene-preparation"; Arguments = @("--serial-scene-preparation") }
 )
-$level5Arguments = @("--evidence-level", "5", "--evidence-animate", "--evidence-disable-vsync")
+$puzzleArguments = @("--evidence-animate", "--evidence-disable-vsync")
 if ($Configuration -in @("Debug", "RelWithDebInfo")) {
-    $level5Arguments += "--evidence-debug-ui"
+    $puzzleArguments += "--evidence-debug-ui"
 }
-foreach ($screen in $(if ($Quick) { @(3, 5) } else { @(0, 1, 2, 3, 4, 5, 6) })) {
+foreach ($puzzle in $(if ($Quick) { @(39, 60) } else { @(15, 22, 30, 39, 49, 60, 72) })) {
     $scenarios += @{
-        Name = "level5-screen$screen"
-        Arguments = $level5Arguments + @("--evidence-screen", "$screen")
+        Name = "puzzle$puzzle"
+        Arguments = $puzzleArguments + @("--evidence-puzzle", "$puzzle")
     }
 }
 foreach ($effect in @("mirror-swap", "witch-swap", "turret-volley", "portals", "special-blocks", "mixed-stress")) {
     $scenarios += @{
         Name = "effects-$effect"
-        Arguments = $level5Arguments + @("--evidence-screen", "3", "--evidence-effects", $effect)
+        Arguments = $puzzleArguments + @("--evidence-puzzle", "39", "--evidence-effects", $effect)
     }
 }
 if ($Configuration -in @("Debug", "RelWithDebInfo")) {
     $scenarios += @(
         @{
-            Name = "level5-screen3-menu-hidden"
-            Arguments = @("--evidence-level", "5", "--evidence-screen", "3", "--evidence-animate", "--evidence-disable-vsync")
+            Name = "puzzle39-menu-hidden"
+            Arguments = @("--evidence-puzzle", "39", "--evidence-animate", "--evidence-disable-vsync")
         },
         @{
-            Name = "level5-screen3-profiler-disabled"
-            Arguments = $level5Arguments + @("--evidence-screen", "3", "--evidence-disable-profiler")
+            Name = "puzzle39-profiler-disabled"
+            Arguments = $puzzleArguments + @("--evidence-puzzle", "39", "--evidence-disable-profiler")
         }
     )
 }
@@ -163,13 +163,13 @@ if (-not $Quick) {
             )
         },
         @{ Name = "recorder-scratch-reuse-disabled"; Arguments = @("--disable-recorder-scratch-reuse") },
-        @{ Name = "level5-screen5-no-water"; Arguments = $level5Arguments + @("--evidence-screen", "5", "--evidence-disable-water") },
-        @{ Name = "level5-screen5-water-cache-disabled"; Arguments = $level5Arguments + @("--evidence-screen", "5", "--disable-water-cell-cache") },
-        @{ Name = "level5-screen5-no-water-reflections"; Arguments = $level5Arguments + @("--evidence-screen", "5", "--evidence-disable-water-reflections") },
-        @{ Name = "level5-screen5-scale75"; Arguments = $level5Arguments + @("--evidence-screen", "5", "--evidence-render-scale", "75") },
-        @{ Name = "level5-screen5-msaa1"; Arguments = $level5Arguments + @("--evidence-screen", "5", "--evidence-msaa", "1") },
-        @{ Name = "level5-screen5-msaa8"; Arguments = $level5Arguments + @("--evidence-screen", "5", "--evidence-msaa", "8") },
-        @{ Name = "level5-screen5-repeat"; Arguments = $level5Arguments + @("--evidence-screen", "5") },
+        @{ Name = "puzzle60-no-water"; Arguments = $puzzleArguments + @("--evidence-puzzle", "60", "--evidence-disable-water") },
+        @{ Name = "puzzle60-water-cache-disabled"; Arguments = $puzzleArguments + @("--evidence-puzzle", "60", "--disable-water-cell-cache") },
+        @{ Name = "puzzle60-no-water-reflections"; Arguments = $puzzleArguments + @("--evidence-puzzle", "60", "--evidence-disable-water-reflections") },
+        @{ Name = "puzzle60-scale75"; Arguments = $puzzleArguments + @("--evidence-puzzle", "60", "--evidence-render-scale", "75") },
+        @{ Name = "puzzle60-msaa1"; Arguments = $puzzleArguments + @("--evidence-puzzle", "60", "--evidence-msaa", "1") },
+        @{ Name = "puzzle60-msaa8"; Arguments = $puzzleArguments + @("--evidence-puzzle", "60", "--evidence-msaa", "8") },
+        @{ Name = "puzzle60-repeat"; Arguments = $puzzleArguments + @("--evidence-puzzle", "60") },
         @{ Name = "baseline-repeat"; Arguments = @() }
     )
 }

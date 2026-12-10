@@ -13,7 +13,7 @@
 namespace sokoban {
 
 RockScratchEvidenceFixture::RockScratchEvidenceFixture(const AnimationCatalog* animations)
-    : level_(Level::loadFromDefinition({
+    : board_(Puzzle::loadFromDefinition({
           .layers = {
               { "         ", " ....... ", " ....... ", " ....... ",
                   " ....... ", " ....... ", "         " },
@@ -24,17 +24,17 @@ RockScratchEvidenceFixture::RockScratchEvidenceFixture(const AnimationCatalog* a
       }, "rock scratch evidence"))
     , animations_(animations)
 {
-    session_.reset(level_);
+    session_.reset(board_);
     session_.setStepDurationSeconds(0.2f);
     presentation_.setAnimationCatalog(animations_);
     presentation_.resetEntities(session_.state());
 
     const auto advance = [&](float seconds, const GameplayLoop::InputFrame& input = {}) {
-        (void)GameplayLoop::update(level_, session_, presentation_, input, 0.0f, false);
+        (void)GameplayLoop::update(board_, session_, presentation_, input, 0.0f, false);
         // Exercise ordinary presentation sampling during movement, rather than
         // jumping over the contacts that lay the scratches down.
         while (seconds > 0.0001f) {
-            (void)GameplayLoop::update(level_, session_, presentation_, {},
+            (void)GameplayLoop::update(board_, session_, presentation_, {},
                 std::min(seconds, 1.0f / 60.0f), false);
             seconds -= 1.0f / 60.0f;
         }
@@ -56,7 +56,7 @@ RenderFrameData RockScratchEvidenceFixture::build(const AssetManifest& manifest,
 {
     return RenderFrameBuilder::buildGameplay({
         .manifest = manifest,
-        .level = level_,
+        .puzzle = board_,
         .state = session_.state(),
         .activeHeroController = session_.activeHeroController(),
         .moving = session_.moving(),
@@ -84,8 +84,8 @@ void PerformanceEffectFixture::append(RenderFrameData& frame,
     particles_.reset();
     TurretFlameSystem flames;
     const bool mixed = scenario == "mixed-stress";
-    const int width = static_cast<int>(std::max(frame.levelWidth, 4U));
-    const int height = static_cast<int>(std::max(frame.levelHeight, 4U));
+    const int width = static_cast<int>(std::max(frame.boardWidth, 4U));
+    const int height = static_cast<int>(std::max(frame.boardHeight, 4U));
     const PresentationSettings settings;
     for (uint32_t index = 0; index < emitters; ++index) {
         const GridPosition3 cell {
@@ -127,7 +127,7 @@ void PerformanceEffectFixture::append(RenderFrameData& frame,
             ghost.effect = RenderSurfaceEffect::MirrorEnergy;
             ghost.color.w = 0.4f;
             frame.tiles.push_back(ghost);
-            appendGateEffect(frame, Level::Gate {
+            appendGateEffect(frame, Puzzle::Gate {
                 .cell = { cell.x, cell.y + 1, 1 },
                 .color = { 0.2f, 0.7f, 1.0f },
             }, manifest, 1.0f, 0.25f);
@@ -135,7 +135,7 @@ void PerformanceEffectFixture::append(RenderFrameData& frame,
     }
     particles_.update(0.08f);
     particles_.appendRenderData(frame);
-    flames.update(Level {}, GameState {}, 0.08f);
+    flames.update(Puzzle {}, GameState {}, 0.08f);
     flames.appendRenderData(frame, turret_);
 }
 

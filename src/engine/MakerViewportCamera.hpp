@@ -150,9 +150,9 @@ public:
         if (selection_) {
             const auto board =
                 frame.cameraExtent.value_or(RenderFrameData::CameraExtent {
-                    .width = frame.levelWidth,
-                    .height = frame.levelHeight,
-                    .depth = frame.levelDepth,
+                    .width = frame.boardWidth,
+                    .height = frame.boardHeight,
+                    .depth = frame.boardDepth,
                 });
             // Fitting a small region must not move the camera inside the rest
             // of a tall board. Keep the board-sized lens distance when zoomed

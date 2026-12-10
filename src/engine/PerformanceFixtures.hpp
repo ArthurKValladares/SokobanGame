@@ -24,7 +24,7 @@ public:
         FrameArena& arena) const;
 
 private:
-    Level level_;
+    Puzzle board_;
     GameplaySession session_;
     GameplayPresentation presentation_;
     const AnimationCatalog* animations_ = nullptr;

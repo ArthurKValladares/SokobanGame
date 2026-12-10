@@ -14,16 +14,16 @@ using namespace sokoban;
 constexpr EntityTarget hero { EntityKind::Player, 7 };
 constexpr EntityTarget object { EntityKind::Movable, 8 };
 
-Level groundLevel(
+Puzzle groundLevel(
     std::optional<TileType> surface = std::nullopt,
     std::optional<TileType> support = std::nullopt)
 {
-    Level::Definition definition {
+    Puzzle::Definition definition {
         .layers = { { "......" }, { "C     " }, { "      " } },
     };
     if (surface) definition.layers[1][0][1] = tileTypeToChar(*surface);
     if (support) definition.layers[0][0][1] = tileTypeToChar(*support);
-    return Level::loadFromDefinition(definition, "audio contact test");
+    return Puzzle::loadFromDefinition(definition, "audio contact test");
 }
 
 struct Scene {
@@ -69,16 +69,16 @@ struct Scene {
         presentation.seekAction(action.plan, std::max(seconds, 0.0f));
     }
 
-    std::vector<uint64_t> walkers(const Level& level) const
+    std::vector<uint64_t> walkers(const Puzzle& puzzle) const
     {
         std::vector<uint64_t> result;
-        walkingHeroesOnGround(level, presentation, actions, result);
+        walkingHeroesOnGround(puzzle, presentation, actions, result);
         return result;
     }
 
-    bool scrapes(const Level& level) const
+    bool scrapes(const Puzzle& puzzle) const
     {
-        return stonesScrapingGround(level, presentation, actions);
+        return stonesScrapingGround(puzzle, presentation, actions);
     }
 };
 
@@ -87,18 +87,18 @@ void testGroundedWalkingAndStoneMotion()
     TEST("groundedWalkingAndStoneMotion");
     Scene scene;
     scene.sample();
-    const Level level = groundLevel();
-    CHECK(scene.walkers(level) == std::vector<uint64_t> { hero.id });
+    const Puzzle puzzle = groundLevel();
+    CHECK(scene.walkers(puzzle) == std::vector<uint64_t> { hero.id });
     // No pushing flag or pushing animation: autonomous stone contact counts.
-    CHECK(scene.scrapes(level));
+    CHECK(scene.scrapes(puzzle));
     scene.sample(1.0f);
-    CHECK(!scene.scrapes(level));
+    CHECK(!scene.scrapes(puzzle));
 }
 
 void testNonStonePushesDoNotScrape()
 {
     TEST("nonStonePushesDoNotScrape");
-    const Level level = groundLevel();
+    const Puzzle puzzle = groundLevel();
     for (const auto type : { TileType::RobotNorth,
                              TileType::MagicMirrorNorthWest,
                              TileType::Ice,
@@ -109,7 +109,7 @@ void testNonStonePushesDoNotScrape()
         scene.actions[0].plan.presentation.animations[0].initialUse =
             AnimationUse::PlayerPush;
         scene.sample();
-        CHECK(!scene.scrapes(level));
+        CHECK(!scene.scrapes(puzzle));
     }
     for (const auto type : { TileType::Rock,
                              TileType::RoundRock,
@@ -117,7 +117,7 @@ void testNonStonePushesDoNotScrape()
                              TileType::SkippingCrystal }) {
         Scene scene(type);
         scene.sample();
-        CHECK(scene.scrapes(level));
+        CHECK(scene.scrapes(puzzle));
     }
 }
 
@@ -127,8 +127,8 @@ void testIceBeltsWaterAndUnsupportedContact()
     Scene scene;
     scene.sample(0.75f);
     for (const auto surface : { TileType::ConveyorRight }) {
-        const Level level = groundLevel(surface);
-        CHECK(scene.walkers(level).empty());
+        const Puzzle puzzle = groundLevel(surface);
+        CHECK(scene.walkers(puzzle).empty());
     }
     scene.sample(0.25f);
     for (const auto surface : { TileType::ConveyorRight }) {
@@ -138,7 +138,7 @@ void testIceBeltsWaterAndUnsupportedContact()
         CHECK(!scene.scrapes(groundLevel(std::nullopt, support)));
     }
     // Fallen ice is a dynamic floor in the unit's cell, rather than a
-    // static tile remaining in the authored level grid.
+    // static tile remaining in the authored board grid.
     scene.actions[0].plan.before.movables.push_back(
         {
             .id = 9,
@@ -160,17 +160,17 @@ void testGroundContactEndsWhenFallingBegins()
     track.to = { 2, 0, -1 };
     track.durationSeconds = 3.0f;
     scene.actions[0].plan.presentation.durationSeconds = 3.0f;
-    const Level level = groundLevel();
+    const Puzzle puzzle = groundLevel();
     scene.sample(0.2f);
-    CHECK(scene.scrapes(level));
+    CHECK(scene.scrapes(puzzle));
     scene.sample(1.5f);
-    CHECK(!scene.scrapes(level));
+    CHECK(!scene.scrapes(puzzle));
 }
 
 void testPlatformAndRobotRidersStaySilent()
 {
     TEST("platformAndRobotRidersStaySilent");
-    const Level level = groundLevel();
+    const Puzzle puzzle = groundLevel();
     for (const auto kind : { EntityKind::Elevator,
                              EntityKind::Minecart,
                              EntityKind::Movable,
@@ -188,30 +188,30 @@ void testPlatformAndRobotRidersStaySilent()
                 .durationSeconds = 1,
             });
         scene.sample();
-        CHECK(scene.walkers(level).empty());
-        CHECK(!scene.scrapes(level));
+        CHECK(scene.walkers(puzzle).empty());
+        CHECK(!scene.scrapes(puzzle));
     }
 }
 
 void testReverseDeferredAndAirborneMotionStaySilent()
 {
     TEST("reverseDeferredAndAirborneMotionStaySilent");
-    const Level level = groundLevel();
+    const Puzzle puzzle = groundLevel();
     Scene reverse;
     reverse.actions[0].plan.reversed = true;
     reverse.sample();
-    CHECK(reverse.walkers(level).empty());
-    CHECK(!reverse.scrapes(level));
+    CHECK(reverse.walkers(puzzle).empty());
+    CHECK(!reverse.scrapes(puzzle));
     Scene deferred;
     deferred.sample(-0.25f);
-    CHECK(deferred.walkers(level).empty());
-    CHECK(!deferred.scrapes(level));
+    CHECK(deferred.walkers(puzzle).empty());
+    CHECK(!deferred.scrapes(puzzle));
     Scene airborne;
     for (auto& motion : airborne.actions[0].plan.presentation.motions)
         motion.arcHeight = 0.2f;
     airborne.sample();
-    CHECK(airborne.walkers(level).empty());
-    CHECK(!airborne.scrapes(level));
+    CHECK(airborne.walkers(puzzle).empty());
+    CHECK(!airborne.scrapes(puzzle));
 }
 
 void testSlidingHeroDoesNotWalkOnArrivalGround()
@@ -269,7 +269,7 @@ void testStationaryGesturesCannotExtendFootsteps()
 void testPlatformLoopsRequireForwardActiveTravel()
 {
     TEST("platformLoopsRequireForwardActiveTravel");
-    const Level level = groundLevel();
+    const Puzzle puzzle = groundLevel();
     for (const auto kind : { EntityKind::Minecart, EntityKind::Elevator }) {
         std::array<ActionScheduler::InFlight, 1> actions;
         auto& flight = actions[0];
@@ -301,7 +301,7 @@ void testPlatformLoopsRequireForwardActiveTravel()
             presentation.resetEntities(plan.before);
             presentation.beginAction(plan, plan.before);
             presentation.seekAction(plan, std::max(seconds, 0.0f));
-            return movementLoopState(level, presentation, actions);
+            return movementLoopState(puzzle, presentation, actions);
         };
         const auto checkSilent = [&](const MovementLoopState& loops) {
             CHECK(!loops.minecartTravel);
@@ -317,7 +317,7 @@ void testPlatformLoopsRequireForwardActiveTravel()
         }
         // A visible moving sample without an owning admitted action cannot
         // request a loop; neither can a deferred or stationary track.
-        checkSilent(movementLoopState(level, presentation, {}));
+        checkSilent(movementLoopState(puzzle, presentation, {}));
         checkSilent(sample(-0.1f));
         checkSilent(sample(0.1f));
         checkSilent(sample(0.8f));

@@ -14,11 +14,11 @@ struct Entry {
     std::string_view aliases;
 };
 
-inline constexpr std::string_view levelSelectorName = "Level Selector";
-inline constexpr Entry levelSelector {
-    "A flag that opens a saved Maker level.",
-    "Place on a supported path. Click the flag to attach a level.",
-    "overworld flag puzzle screen destination link entrance unlock"
+inline constexpr std::string_view puzzleSelectorName = "Puzzle Selector";
+inline constexpr Entry puzzleSelector {
+    "A flag that opens a saved Maker puzzle.",
+    "Place on a supported path. Click the flag to attach a puzzle.",
+    "overworld flag puzzle destination link entrance unlock"
 };
 
 [[nodiscard]] inline std::string_view name(
@@ -144,7 +144,7 @@ inline constexpr Entry levelSelector {
                  "are non-organic, so turrets do not target them.",
                  "jewel gemstone sapphire blue receiver socket slot power" };
     case TileType::PowerupForcePush:
-        return { "Grants Force Push when a hero walks over it, for this puzzle screen.",
+        return { "Grants Force Push when a hero walks over it, for this puzzle.",
                  "Use Activate while facing an adjacent movable object to "
                  "launch it until it hits an obstacle.",
                  "powerup pickup collect sword force push launch shove upgrade" };
@@ -209,10 +209,10 @@ inline constexpr Entry levelSelector {
                  "weight switch trigger sensor pressure" };
     case TileType::GemReceiver:
         return { "A socket activated only by a gem. All receivers must be "
-                 "filled for the level's beams to shine.",
+                 "filled for the puzzle's beams to shine.",
                  "Place on a supported path, then push a gem onto it. Gems "
                  "and receivers stack in either painting order. No wiring "
-                 "is needed; levels without receivers keep beams on.",
+                 "is needed. Puzzles without receivers keep beams on.",
                  "gem slot socket jewel receptacle beam power activator" };
     case TileType::Gate:
         return { "A solid barrier that normally opens when all linked sources "

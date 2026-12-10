@@ -102,7 +102,7 @@ void VulkanThumbnailPass::invalidate()
         if (thumbnail.imguiTexture && !imguiBackendAvailable &&
             !reportedLateDestruction) {
             log::error(log::Category::Rendering)
-                << "Level-editor thumbnail descriptors outlived the ImGui "
+                << "Puzzle-editor thumbnail descriptors outlived the ImGui "
                    "Vulkan backend; discarding stale handles";
             reportedLateDestruction = true;
         }

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "engine/AssetManifest.hpp"
-#include "engine/Level.hpp"
+#include "engine/Puzzle.hpp"
 #include "engine/ParticleConfig.hpp"
 #include "engine/render/RenderTypes.hpp"
 
@@ -14,7 +14,7 @@ namespace sokoban {
 
 inline void appendGateEffect(
     RenderFrameData& frame,
-    const Level::Gate& gate,
+    const Puzzle::Gate& gate,
     const AssetManifest& manifest,
     float opacity,
     float animationTimeSeconds,

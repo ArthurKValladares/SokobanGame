@@ -1,5 +1,5 @@
 #include "engine/SplatPainter.hpp"
-#include "engine/LevelCatalog.hpp"
+#include "engine/PuzzleCatalog.hpp"
 
 #include "engine/AssetManifest.hpp"
 #include "engine/ContentPipeline.hpp"
@@ -19,14 +19,14 @@
 namespace sokoban {
 
 CreatedSplatMap createBlankSplatMap(
-    LevelLocation location,
+    PuzzleId location,
     uint32_t boardTilesWide,
     uint32_t boardTilesHigh,
     const std::filesystem::path& sourceAssetRoot,
     const std::filesystem::path& runtimeAssetRoot)
 {
     return createBlankSplatMapAt(
-        groundSplatMapAssetPathForScreen(location),
+        groundSplatMapAssetPathForPuzzle(location),
         boardTilesWide,
         boardTilesHigh,
         sourceAssetRoot,
@@ -203,11 +203,10 @@ bool SplatPainter::open(
 {
     close();
 
-    const std::optional<LevelLocation> location =
-        levelLocationFromScreenPath(request.documentPath);
+    const std::optional<PuzzleId> location =
+        puzzleIdFromPath(request.documentPath);
     if (!location && !request.textureName) {
-        status_ = "Ground painting needs a saved screen: open a "
-                  "puzzle or composed-overworld screen document first.";
+        status_ = "Open a saved puzzle or overworld screen to paint the ground.";
         return false;
     }
     if (request.boardTilesWide == 0 || request.boardTilesHigh == 0) {
@@ -219,7 +218,7 @@ bool SplatPainter::open(
     // (and in the generator that writes it) rather than being rebuilt here.
     const std::string textureName = request.textureName
         ? *request.textureName
-        : groundSplatMapTextureNameForScreen(*location);
+        : groundSplatMapTextureNameForPuzzle(*location);
     std::vector<OpenRequest::TiledMap> targets {
         { .textureName = textureName, .originTiles = {} },
     };
@@ -355,7 +354,7 @@ void SplatPainter::close()
     ++revision_;
 }
 
-std::optional<LevelLocation> SplatPainter::location() const
+std::optional<PuzzleId> SplatPainter::location() const
 {
     return location_;
 }

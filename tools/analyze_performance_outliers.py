@@ -47,8 +47,8 @@ class OutlierOptions:
     neighbors: int = 2
     warmup_frames: int = 0
     contexts: tuple[str, ...] = ()
-    level: int | None = None
-    screen: int | None = None
+    puzzle: int | None = None
+    overworld_screen: int | None = None
     asset_cohort: str | None = None
 
 
@@ -179,8 +179,8 @@ def _asset_cohort(frame: dict) -> str:
 def _selected(session: SessionData, options: OutlierOptions) -> set[int]:
     return {frame["frame_id"] for frame in session.frames[options.warmup_frames:]
             if (not options.contexts or frame.get("context") in options.contexts)
-            and (options.level is None or frame.get("level") == options.level)
-            and (options.screen is None or frame.get("screen") == options.screen)
+            and (options.puzzle is None or frame.get("puzzle") == options.puzzle)
+            and (options.overworld_screen is None or frame.get("overworldScreen") == options.overworld_screen)
             and (options.asset_cohort is None or _asset_cohort(frame) == options.asset_cohort)}
 
 
@@ -284,7 +284,7 @@ def analyze_session(path: str | Path | SessionData, options: OutlierOptions | No
             wanted.update(window)
             result["outliers"].append({**sample, "rank": rank, "neighbor_frame_ids": window,
                 "attribution": "preceding_application_frame" if metric == "start_to_start_interval" else "original_application_frame",
-                "row_context": {key: rows[sample["row_frame_id"]].get(key) for key in ("context", "level", "screen")},
+                "row_context": {key: rows[sample["row_frame_id"]].get(key) for key in ("context", "puzzle", "overworldScreen")},
                 "trace_coverage": _coverage([sample["frame_id"]], archive, scopes)})
         if unattributed:
             report["issues"].append(_issue("interval_unattributed", f"{unattributed} measured intervals lack their immediately preceding captured frame and were excluded."))
@@ -308,7 +308,7 @@ def analyze_session(path: str | Path | SessionData, options: OutlierOptions | No
         gpu = session.gpu_frames.get(frame_id)
         named_gpu = None if gpu is None else {**gpu, "phases": [{**phase, "name": phases.get(phase.get("index"))} for phase in gpu.get("phases", [])]}
         report["frames"][str(frame_id)] = {"frame_id": frame_id, "selected": frame_id in selected,
-            "elapsed_s": row.get("elapsed_s"), "level": row.get("level"), "screen": row.get("screen"),
+            "elapsed_s": row.get("elapsed_s"), "puzzle": row.get("puzzle"), "overworldScreen": row.get("overworldScreen"),
             "context": row.get("context"), "context_state": frame_context(session, frame_id),
             "timings_ms": row.get("timings_ms", {}), "cpu_phases_ms": row.get("cpu_phases_ms", {}),
             "workload": row.get("workload", {}), "effects": row.get("effects", {}),
@@ -352,7 +352,7 @@ def render_markdown(report: dict, output_directory: Path | None = None) -> str:
         lines.extend(["", "| Rank | Cost ms | Culprit frame | Metric row | Context | CPU trace | Neighbors |", "|---:|---:|---:|---:|---|---|---|"])
         for item in result["outliers"]:
             frame = report["frames"][str(item["frame_id"])]
-            identity = f"{frame['context']} {frame['level']}/{frame['screen']}"
+            identity = f"{frame['context']} {frame['puzzle']}/{frame['overworldScreen']}"
             lines.append(f"| {item['rank']} | {_number(item['ms'])} | [#{item['frame_id']}](#frame-{item['frame_id']}) | {item['row_frame_id']} | {_escape(identity)} | {_escape(frame['cpu_trace']['status'])} | {', '.join(map(str, item['neighbor_frame_ids']))} |")
         lines.append("")
     effect_candidates = [candidate for candidate in diagnostic["selected_candidates"]
@@ -370,7 +370,7 @@ def render_markdown(report: dict, output_directory: Path | None = None) -> str:
     lines.extend(["", "## Linked frame context", "", "GPU phase values are structured durations only. CPU scopes below are the longest retained examples, can overlap, and exclude work outside the trace window.", ""])
     for frame_id, frame in report["frames"].items():
         lines.extend([f'<a id="frame-{frame_id}"></a>', f"### Frame {frame_id}", "",
-                      f"Context: {_escape(frame['context'])}, level/screen {frame['level']}/{frame['screen']}; CPU trace {_escape(frame['cpu_trace']['status'])}, complete={frame['cpu_trace'].get('complete', False)}.", "",
+                      f"Context: {_escape(frame['context'])}, puzzle/overworld screen {frame['puzzle']}/{frame['overworldScreen']}; CPU trace {_escape(frame['cpu_trace']['status'])}, complete={frame['cpu_trace'].get('complete', False)}.", "",
                       "```json", json.dumps({key: frame[key] for key in ("timings_ms", "cpu_phases_ms", "effects", "workload", "gpu", "cpu_trace", "longest_retained_cpu_scopes", "latest_streaming_sample", "latest_memory_sample", "events", "context_state")}, ensure_ascii=True, allow_nan=False, indent=2), "```", ""])
     lines.extend(["## Interpretation limits", ""] + ["- " + item for item in report["limits"]])
     if report["issues"]:
@@ -405,13 +405,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--neighbors", type=int, default=2)
     parser.add_argument("--warmup-frames", type=int, default=0)
     parser.add_argument("--context", action="append", default=[])
-    parser.add_argument("--level", type=int)
-    parser.add_argument("--screen", type=int)
+    parser.add_argument("--puzzle", type=int)
+    parser.add_argument("--overworld-screen", type=int)
     parser.add_argument("--asset-cohort", choices=("models_pending", "models_available", "unknown"))
     args = parser.parse_args(argv)
     try:
         report = analyze_session(args.session, OutlierOptions(tuple(args.metric or DEFAULT_METRICS), args.top_frames,
-            args.neighbors, args.warmup_frames, tuple(args.context), args.level, args.screen, args.asset_cohort))
+            args.neighbors, args.warmup_frames, tuple(args.context), args.puzzle, args.overworld_screen, args.asset_cohort))
         md_path, json_path = write_reports(report, args.output)
         print(json.dumps({"numeric_integrity": report["numeric_integrity"], "markdown": str(md_path),
                           "json": str(json_path), "blocking_errors": sum(issue["severity"] == "error" for issue in report["issues"])}))

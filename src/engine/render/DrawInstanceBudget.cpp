@@ -46,7 +46,7 @@ uint64_t ordinarySceneDrawInstanceReserve(
     if (frame.viewMode == RenderViewMode::TopDown2D) {
         reserve = saturatedAdd(reserve, frame.tiles.size());
         reserve = saturatedAdd(reserve,
-            2ULL * (uint64_t { frame.levelWidth } + frame.levelHeight + 2ULL));
+            2ULL * (uint64_t { frame.boardWidth } + frame.boardHeight + 2ULL));
     }
     return reserve;
 }

@@ -2,7 +2,7 @@
 
 #include "engine/Footfalls.hpp"
 #include "engine/GameplayPresentation.hpp"
-#include "engine/Level.hpp"
+#include "engine/Puzzle.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -57,7 +57,7 @@ bool carried(const MovingContact& contact)
 }
 
 bool groundContact(
-    const Level& level,
+    const Puzzle& puzzle,
     Vec3 position,
     const GameState* state = nullptr)
 {
@@ -67,18 +67,18 @@ bool groundContact(
         static_cast<int>(std::lround(position.y)),
         static_cast<int>(std::lround(position.z)),
     };
-    const auto support = level.supportingTileAt(cell);
+    const auto support = puzzle.supportingTileAt(cell);
     if (!support || !tileTypeIsGround(*support)) return false;
     // Ice blocks become a floor in the unit's cell after falling. The static
-    // level no longer contains those movable blocks.
+    // puzzle no longer contains those movable blocks.
     if (state && std::ranges::any_of(state->movables, [&](const auto& movable) {
             return movable.type == TileType::Ice && movable.fallen &&
                 movable.cell == cell;
         }))
         return false;
     // Ice and belts occupy the unit's own cell over its supporting terrain.
-    if (level.inBounds(cell)) {
-        const TileType surface = level.tileAt(cell.x, cell.y, cell.z);
+    if (puzzle.inBounds(cell)) {
+        const TileType surface = puzzle.tileAt(cell.x, cell.y, cell.z);
         if (surface == TileType::Ice || tileTypeIsConveyor(surface))
             return false;
     }
@@ -86,7 +86,7 @@ bool groundContact(
 }
 
 bool horizontalContact(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameplayPresentation::EntityVisual& visual,
     const MovingContact& contact)
 {
@@ -101,25 +101,25 @@ bool horizontalContact(
         std::abs(visual.renderPosition.z - contact.track->from.z) < epsilon &&
         !carried(contact) &&
         groundContact(
-               level, visual.renderPosition, &contact.action->plan.before);
+               puzzle, visual.renderPosition, &contact.action->plan.before);
 }
 
 } // namespace
 
 void walkingHeroesOnGround(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameplayPresentation& presentation,
     std::span<const ActionScheduler::InFlight> actions,
     std::vector<uint64_t>& heroes)
 {
-    heroesOnGround(level, presentation, heroes);
+    heroesOnGround(puzzle, presentation, heroes);
     std::erase_if(heroes, [&](uint64_t id) {
         const auto hero = std::ranges::find_if(
             presentation.players(), [id](const auto& candidate) {
                 return candidate.motion.target.id == id;
             });
         if (hero == presentation.players().end() ||
-            !groundContact(level, hero->motion.renderPosition))
+            !groundContact(puzzle, hero->motion.renderPosition))
             return true;
         // A final foot may land after displacement ends. The caller retains
         // stationary contacts only for heroes its pose tracker already follows.
@@ -131,11 +131,11 @@ void walkingHeroesOnGround(
             hero->animationUse != AnimationUse::PlayerPull)
             return true;
         const MovingContact contact = motionOf(hero->motion, actions);
-        if (!horizontalContact(level, hero->motion, contact)) return true;
+        if (!horizontalContact(puzzle, hero->motion, contact)) return true;
         // A belt/ice ride can finish on ordinary ground. Its last half tile
         // remains a ride even after its centre crosses the surface boundary.
         if (!groundContact(
-                level, contact.track->from, &contact.action->plan.before))
+                puzzle, contact.track->from, &contact.action->plan.before))
             return true;
         const auto& before = contact.action->plan.before.players;
         for (std::size_t index = 0; index < before.size(); ++index) {
@@ -150,13 +150,13 @@ void walkingHeroesOnGround(
 }
 
 bool stonesScrapingGround(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameplayPresentation& presentation,
     std::span<const ActionScheduler::InFlight> actions)
 {
     for (const auto& visual : presentation.movables()) {
         const MovingContact contact = motionOf(visual, actions);
-        if (!horizontalContact(level, visual, contact)) continue;
+        if (!horizontalContact(puzzle, visual, contact)) continue;
         const auto& before = contact.action->plan.before.movables;
         for (std::size_t index = 0; index < before.size(); ++index) {
             const auto& movable = before[index];
@@ -172,7 +172,7 @@ bool stonesScrapingGround(
 }
 
 MovementLoopState movementLoopState(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameplayPresentation& presentation,
     std::span<const ActionScheduler::InFlight> actions)
 {
@@ -206,7 +206,7 @@ MovementLoopState movementLoopState(
             static_cast<int>(std::lround(position.x)), static_cast<int>(std::lround(position.y)),
             static_cast<int>(std::lround(position.z)),
         };
-        return (level.inBounds(cell) && level.tileAt(cell.x, cell.y, cell.z) == TileType::Ice) ||
+        return (puzzle.inBounds(cell) && puzzle.tileAt(cell.x, cell.y, cell.z) == TileType::Ice) ||
             std::ranges::any_of(state.movables, [&](const auto& unit) {
                 return unit.type == TileType::Ice && unit.fallen && unit.cell == cell;
             });
@@ -216,7 +216,7 @@ MovementLoopState movementLoopState(
             static_cast<int>(std::lround(position.x)), static_cast<int>(std::lround(position.y)),
             static_cast<int>(std::lround(position.z)),
         };
-        return tileTypeIsWater(level.supportingTileAt(cell).value_or(TileType::Air));
+        return tileTypeIsWater(puzzle.supportingTileAt(cell).value_or(TileType::Air));
     };
     for (const auto& visual : presentation.movables()) {
         const auto contact = activeMotion(visual);

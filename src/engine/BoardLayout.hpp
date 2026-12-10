@@ -13,11 +13,11 @@ struct BoardPixelLayout {
     float tileSize = 0.0f;
 };
 
-[[nodiscard]] BoardPixelLayout calculateBoardPixelLayout(Vec2 viewportSizePixels, uint32_t levelWidth, uint32_t levelHeight);
+[[nodiscard]] BoardPixelLayout calculateBoardPixelLayout(Vec2 viewportSizePixels, uint32_t boardWidth, uint32_t boardHeight);
 [[nodiscard]] std::optional<GridPosition> pixelToGridPosition(
     Vec2 pixelPosition,
     const BoardPixelLayout& layout,
-    uint32_t levelWidth,
-    uint32_t levelHeight);
+    uint32_t boardWidth,
+    uint32_t boardHeight);
 
 } // namespace sokoban

@@ -41,8 +41,8 @@ void testWatchedFilesAndTrees()
     ScopedTestDirectory directory;
     const std::filesystem::path root = directory.path();
     const std::filesystem::path manifest = root / "assets" / "manifest.json";
-    const std::filesystem::path screen = root / "levels" / "level0" / "screen0.scr";
-    const std::filesystem::path notes = root / "levels" / "notes.txt";
+    const std::filesystem::path screen = root / "campaign" / "puzzles" / "puzzle0.scr";
+    const std::filesystem::path notes = root / "campaign" / "notes.txt";
     write(manifest, "{}");
     write(screen, "@layer 0\n.\n");
     write(notes, "ignored");
@@ -50,7 +50,7 @@ void testWatchedFilesAndTrees()
     sokoban::SourceWatcher watcher;
     watcher.watchFile(manifest);
     watcher.watchFile(root / "assets" / "later.png");
-    watcher.watchTree(root / "levels", { ".scr", ".json" });
+    watcher.watchTree(root / "campaign", { ".scr", ".json" });
     CHECK(watcher.poll().empty());
     CHECK(watcher.poll().empty());
 
@@ -64,7 +64,7 @@ void testWatchedFilesAndTrees()
     CHECK(contains(watcher.poll(), manifest));
 
     // New files inside a watched tree, and watched files that appear, count.
-    const std::filesystem::path added = root / "levels" / "level1" / "screen0.scr";
+    const std::filesystem::path added = root / "campaign" / "puzzles" / "puzzle1.scr";
     write(added, "@layer 0\n.\n");
     write(root / "assets" / "later.png", "png");
     changed = watcher.poll();
@@ -81,9 +81,9 @@ void testWatchedFilesAndTrees()
     CHECK(watcher.poll().empty());
 }
 
-void testLevelTreeReportsRenamesAndRemovals()
+void testPuzzleTreeReportsRenamesAndRemovals()
 {
-    TEST("levelTreeReportsRenamesAndRemovals");
+    TEST("puzzleTreeReportsRenamesAndRemovals");
     ScopedTestDirectory directory;
     const auto original = directory.path() / "screen0.scr";
     const auto renamed = directory.path() / "screen1.scr";
@@ -104,7 +104,7 @@ void testLevelTreeReportsRenamesAndRemovals()
 int main()
 {
     testWatchedFilesAndTrees();
-    testLevelTreeReportsRenamesAndRemovals();
+    testPuzzleTreeReportsRenamesAndRemovals();
     if (failures == 0) {
         std::cout << "SourceWatcherTests: " << checks << " checks passed\n";
         return 0;

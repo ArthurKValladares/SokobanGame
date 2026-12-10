@@ -38,7 +38,7 @@ struct EffectLightSetup {
 // The setup the tunables in EffectLightConfig.hpp describe.
 [[nodiscard]] EffectLightSetup effectLightSetup();
 
-// Adds the lights after the ones the frame already has, which a level's
+// Adds the lights after the ones the frame already has, which a board's
 // decorations brought and which are never displaced, and returns how many
 // it added. A frame holds RenderFrameData::pointLightCapacity lights; when
 // more things glow than there is room for, flames come first, then

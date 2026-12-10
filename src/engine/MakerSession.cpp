@@ -17,10 +17,10 @@
 namespace sokoban {
 namespace {
 
-LevelEditor::LinkEndpointKind connectionTargetKind(
-    LevelEditor::LinkEndpointKind kind)
+PuzzleEditor::LinkEndpointKind connectionTargetKind(
+    PuzzleEditor::LinkEndpointKind kind)
 {
-    using Kind = LevelEditor::LinkEndpointKind;
+    using Kind = PuzzleEditor::LinkEndpointKind;
     if (kind == Kind::Source) return Kind::Device;
     if (kind == Kind::Device) return Kind::Source;
     if (kind == Kind::GateColor) return Kind::Device;
@@ -28,21 +28,21 @@ LevelEditor::LinkEndpointKind connectionTargetKind(
 }
 
 bool compatibleConnectionKinds(
-    LevelEditor::LinkEndpointKind first,
-    LevelEditor::LinkEndpointKind second)
+    PuzzleEditor::LinkEndpointKind first,
+    PuzzleEditor::LinkEndpointKind second)
 {
-    using Kind = LevelEditor::LinkEndpointKind;
+    using Kind = PuzzleEditor::LinkEndpointKind;
     return second == connectionTargetKind(first) ||
         (first == Kind::Device && second == Kind::GateColor);
 }
 
-Level::Definition emptyOverworldComponent(
+Puzzle::Definition emptyOverworldComponent(
     uint32_t width,
     uint32_t height,
     std::size_t depth = 2,
     std::optional<uint32_t> water = std::nullopt)
 {
-    Level::Definition definition;
+    Puzzle::Definition definition;
     definition.character = CharacterType::Lorekeeper;
     definition.waterLayer = water;
     definition.layers.assign(
@@ -63,7 +63,7 @@ int positiveRemainder(int value, int divisor)
     return remainder < 0 ? remainder + divisor : remainder;
 }
 
-bool hasOverworldPlayer(const Level::Definition& definition)
+bool hasOverworldPlayer(const Puzzle::Definition& definition)
 {
     return std::ranges::any_of(definition.layers, [](const auto& rows) {
         return std::ranges::any_of(rows, [](const std::string& row) {
@@ -115,11 +115,11 @@ const std::array<ValidationTile, 256>& validationTiles()
 }
 
 struct WiringRecords {
-    std::span<const Level::Gate> gates;
-    std::span<const Level::Rotator> rotators;
-    std::span<const Level::LockPlate> lockPlates;
-    std::span<const Level::Elevator> elevators;
-    std::span<const Level::Minecart> minecarts;
+    std::span<const Puzzle::Gate> gates;
+    std::span<const Puzzle::Rotator> rotators;
+    std::span<const Puzzle::LockPlate> lockPlates;
+    std::span<const Puzzle::Elevator> elevators;
+    std::span<const Puzzle::Minecart> minecarts;
 };
 
 std::string_view wiringTileName(TileType tile)
@@ -194,7 +194,7 @@ void MakerSession::setTool(Tool tool)
     status_.clear();
     if (tool != tool_) {
         clearLinkSelection();
-        clearLevelSelectorSource();
+        clearPuzzleSelectorSource();
         cancelMove();
     }
     cancelMeshPlacement();
@@ -209,14 +209,14 @@ void MakerSession::setTool(Tool tool)
         else
             editor_.setTileDecorationBrush(editor_.tileDecorationBrush());
     } else {
-        editor_.setTool(LevelEditor::Tool::Tiles);
+        editor_.setTool(PuzzleEditor::Tool::Tiles);
     }
 }
 
 void MakerSession::selectTile(TileType tile)
 {
     if (overworld() && tile == TileType::End) {
-        status_ = "End tiles are only available in puzzle levels.";
+        status_ = "End tiles are only available in puzzles.";
         return;
     }
     placingTileDecoration_ = false;
@@ -293,7 +293,7 @@ void MakerSession::selectTileDecoration(TileDecorations::Brush brush)
     editor_.setTileDecorationBrush(brush);
 }
 
-void MakerSession::enterDecorationTool(LevelEditor::Tool tool)
+void MakerSession::enterDecorationTool(PuzzleEditor::Tool tool)
 {
     placingTileDecoration_ = false;
     randomTileVariation_ = false;
@@ -311,7 +311,7 @@ void MakerSession::clearMismatchedDecorationSelection()
     const auto* selected = editor_.selectedDecoration();
     if (selected && editor_.decorationToolActive() &&
         TileDecorations::isTileDecoration(selected->model) !=
-            (editor_.tool() == LevelEditor::Tool::TileDecorations))
+            (editor_.tool() == PuzzleEditor::Tool::TileDecorations))
         editor_.clearDecorationSelection();
 }
 
@@ -324,7 +324,7 @@ void MakerSession::selectMeshDecoration(std::string model)
 
 bool MakerSession::placingMeshDecoration() const
 {
-    return editor_.tool() == LevelEditor::Tool::Decorations && editor_.placingDecoration();
+    return editor_.tool() == PuzzleEditor::Tool::Decorations && editor_.placingDecoration();
 }
 
 void MakerSession::cancelMeshPlacement()
@@ -383,7 +383,7 @@ void MakerSession::clearDecorationSelection()
     editor_.clearDecorationSelection();
 }
 
-bool MakerSession::updateSelectedDecoration(const Level::Decoration& decoration)
+bool MakerSession::updateSelectedDecoration(const Puzzle::Decoration& decoration)
 {
     endStroke();
     editor_.clearStatus();
@@ -416,7 +416,7 @@ bool MakerSession::beginSelectedDecorationTransform()
     return started;
 }
 
-bool MakerSession::previewSelectedDecorationTransform(const Level::Decoration& decoration)
+bool MakerSession::previewSelectedDecorationTransform(const Puzzle::Decoration& decoration)
 {
     const bool changed = editor_.previewSelectedDecorationTransform(decoration);
     status_ = editor_.status();
@@ -459,7 +459,7 @@ bool MakerSession::pickTile(GridPosition3 cell)
         const auto target = overworldCell(cell);
         if (!target || target->screen == 0) return false;
         if (target->screen != currentScreen_) {
-            LevelEditor neighbor;
+            PuzzleEditor neighbor;
             const auto& definition = *overworldDefinition(target->screen);
             if (editor_.layerLocked() &&
                 editor_.activeLayer() >= definition.layers.size())
@@ -605,7 +605,7 @@ MakerSession::LayerLoss MakerSession::layerLoss() const
     const auto floor = static_cast<float>(layer);
     const auto ceiling = floor + 1.0f;
     LayerLoss loss { .water = editor_.waterLayer() == layer };
-    const auto count = [&](const Level::LayerRows& layers,
+    const auto count = [&](const Puzzle::LayerRows& layers,
                            const auto& selectors,
                            const auto& decorations,
                            const auto& elevators) {
@@ -617,16 +617,16 @@ MakerSession::LayerLoss MakerSession::layerLoss() const
             }
         }
         loss.selectors += static_cast<std::size_t>(std::ranges::count_if(
-            selectors, [&](const Level::ScreenSelector& selector) {
+            selectors, [&](const Puzzle::PuzzleSelector& selector) {
                 return selector.cell.z == z;
             }));
         loss.decorations += static_cast<std::size_t>(std::ranges::count_if(
-            decorations, [&](const Level::Decoration& decoration) {
+            decorations, [&](const Puzzle::Decoration& decoration) {
                 return decoration.position.z >= floor &&
                     decoration.position.z < ceiling;
             }));
         loss.elevatorStops += static_cast<std::size_t>(std::ranges::count_if(
-            elevators, [&](const Level::Elevator& elevator) {
+            elevators, [&](const Puzzle::Elevator& elevator) {
                 return elevator.cell.z != z &&
                     std::ranges::find(elevator.levels, z) !=
                     elevator.levels.end();
@@ -990,7 +990,7 @@ bool MakerSession::undo()
         overworldRedo_.push_back(std::move(*overworld_));
         *overworld_ = std::move(overworldUndo_.back());
         overworldUndo_.pop_back();
-        clearLevelSelectorSource();
+        clearPuzzleSelectorSource();
         restoreCurrentOverworldScreen();
         unsavedChanges_ = overworld_->revision != savedOverworldRevision_;
         ++editRevision_;
@@ -1011,7 +1011,7 @@ bool MakerSession::redo()
         overworldUndo_.push_back(std::move(*overworld_));
         *overworld_ = std::move(overworldRedo_.back());
         overworldRedo_.pop_back();
-        clearLevelSelectorSource();
+        clearPuzzleSelectorSource();
         restoreCurrentOverworldScreen();
         unsavedChanges_ = overworld_->revision != savedOverworldRevision_;
         ++editRevision_;
@@ -1033,12 +1033,12 @@ bool MakerSession::canRedo() const
     return overworld_ ? !overworldRedo_.empty() : editor_.canRedo();
 }
 
-std::optional<LevelEditor::LinkEndpoint> MakerSession::selectedLinkEndpoint()
+std::optional<PuzzleEditor::LinkEndpoint> MakerSession::selectedLinkEndpoint()
     const
 {
     if (!selectedLinkEndpoint_) return std::nullopt;
     const auto endpoint = *selectedLinkEndpoint_;
-    if (overworld() && endpoint.kind == LevelEditor::LinkEndpointKind::Portal) {
+    if (overworld() && endpoint.kind == PuzzleEditor::LinkEndpointKind::Portal) {
         if (hasOverworldPortal(endpoint.cell)) return endpoint;
     } else if (editor_.hasLinkEndpoint(endpoint)) {
         return selectedLinkEndpoint_;
@@ -1046,10 +1046,10 @@ std::optional<LevelEditor::LinkEndpoint> MakerSession::selectedLinkEndpoint()
     return std::nullopt;
 }
 
-bool MakerSession::selectLinkEndpoint(LevelEditor::LinkEndpoint endpoint)
+bool MakerSession::selectLinkEndpoint(PuzzleEditor::LinkEndpoint endpoint)
 {
     const bool exists =
-        overworld() && endpoint.kind == LevelEditor::LinkEndpointKind::Portal
+        overworld() && endpoint.kind == PuzzleEditor::LinkEndpointKind::Portal
         ? hasOverworldPortal(endpoint.cell)
         : editor_.hasLinkEndpoint(endpoint);
     if (!exists) return false;
@@ -1077,7 +1077,7 @@ bool MakerSession::connectCell(GridPosition3 cell)
     if (clicked == selected) return true;
     if (!selected || !compatibleConnectionKinds(selected->kind, clicked->kind))
         return selectLinkEndpoint(*clicked);
-    if (overworld() && clicked->kind == LevelEditor::LinkEndpointKind::Portal) {
+    if (overworld() && clicked->kind == PuzzleEditor::LinkEndpointKind::Portal) {
         (void)connectOverworldPortals(selected->cell, clicked->cell);
         return true;
     }
@@ -1087,15 +1087,15 @@ bool MakerSession::connectCell(GridPosition3 cell)
         updateUnsavedChanges();
         // Keep the device selected for adding sources, or keep the red
         // emitter selected for coloring more gates.
-        if (clicked->kind == LevelEditor::LinkEndpointKind::Device &&
-            selected->kind != LevelEditor::LinkEndpointKind::GateColor)
+        if (clicked->kind == PuzzleEditor::LinkEndpointKind::Device &&
+            selected->kind != PuzzleEditor::LinkEndpointKind::GateColor)
             selectedLinkEndpoint_ = *clicked;
     }
     status_ = editor_.status();
     return true;
 }
 
-std::optional<LevelEditor::LinkEndpoint> MakerSession::linkTargetAt(
+std::optional<PuzzleEditor::LinkEndpoint> MakerSession::linkTargetAt(
     GridPosition3 cell) const
 {
     const auto selected = selectedLinkEndpoint();
@@ -1103,20 +1103,20 @@ std::optional<LevelEditor::LinkEndpoint> MakerSession::linkTargetAt(
         const auto address = overworldCell(cell);
         if (!address || address->screen == 0) return std::nullopt;
         const bool onNeighbor = address->screen != currentScreen_;
-        using Kind = LevelEditor::LinkEndpointKind;
+        using Kind = PuzzleEditor::LinkEndpointKind;
         if ((onNeighbor || (selected && selected->kind == Kind::Portal)) &&
             hasOverworldPortal(cell)) {
-            return LevelEditor::LinkEndpoint { cell, Kind::Portal };
+            return PuzzleEditor::LinkEndpoint { cell, Kind::Portal };
         }
         if (onNeighbor) return std::nullopt;
     }
     if (selected) {
-        const LevelEditor::LinkEndpoint gateColor {
-            cell, LevelEditor::LinkEndpointKind::GateColor
+        const PuzzleEditor::LinkEndpoint gateColor {
+            cell, PuzzleEditor::LinkEndpointKind::GateColor
         };
-        if (selected->kind == LevelEditor::LinkEndpointKind::Device &&
+        if (selected->kind == PuzzleEditor::LinkEndpointKind::Device &&
             editor_.hasLinkEndpoint(gateColor)) return gateColor;
-        const LevelEditor::LinkEndpoint target {
+        const PuzzleEditor::LinkEndpoint target {
             cell, connectionTargetKind(selected->kind)
         };
         if (editor_.hasLinkEndpoint(target)) return target;
@@ -1145,7 +1145,7 @@ bool MakerSession::disconnectSelectedLink()
     const auto endpoint = selectedLinkEndpoint();
     if (!endpoint) return false;
     if (overworld() &&
-        endpoint->kind == LevelEditor::LinkEndpointKind::Portal) {
+        endpoint->kind == PuzzleEditor::LinkEndpointKind::Portal) {
         return disconnectOverworldPortal(endpoint->cell);
     }
     editor_.clearStatus();
@@ -1167,7 +1167,7 @@ bool MakerSession::createSelectedLinkGroup(std::string name)
 }
 
 bool MakerSession::renameLinkGroup(
-    Level::LinkGroupKind kind,
+    Puzzle::LinkGroupKind kind,
     Vec3 color,
     std::string name)
 {
@@ -1184,7 +1184,7 @@ bool MakerSession::recolorSelectedLinkGroup(Vec3 color)
     if (!endpoint) return false;
     endStroke();
     if (overworld() &&
-        endpoint->kind == LevelEditor::LinkEndpointKind::Portal) {
+        endpoint->kind == PuzzleEditor::LinkEndpointKind::Portal) {
         return recolorOverworldPortals(endpoint->cell, color);
     }
     editor_.clearStatus();
@@ -1197,7 +1197,7 @@ bool MakerSession::recolorSelectedLinkGroup(Vec3 color)
 bool MakerSession::toggleSelectedElevatorStop()
 {
     const auto selected = selectedLinkEndpoint();
-    if (!selected || selected->kind != LevelEditor::LinkEndpointKind::Device)
+    if (!selected || selected->kind != PuzzleEditor::LinkEndpointKind::Device)
         return false;
     return toggleElevatorStopAt(selected->cell);
 }
@@ -1324,7 +1324,7 @@ bool MakerSession::toggleElevatorStopAt(GridPosition3 cell)
     endStroke();
     const auto& elevators = editor_.elevators();
     const auto elevator =
-        std::ranges::find(elevators, cell, &Level::Elevator::cell);
+        std::ranges::find(elevators, cell, &Puzzle::Elevator::cell);
     const auto layer = static_cast<int>(editor_.activeLayer());
     if (elevator == elevators.end() || elevator->cell.z == layer) return false;
 
@@ -1403,7 +1403,7 @@ OverworldSlot MakerSession::currentScreenSlot() const
     return found != screens.end() ? found->slot : OverworldSlot {};
 }
 
-const Level::Definition* MakerSession::overworldDefinition(
+const Puzzle::Definition* MakerSession::overworldDefinition(
     OverworldScreenId screen) const
 {
     if (!overworld_) return nullptr;
@@ -1442,7 +1442,7 @@ bool MakerSession::selectOverworldScreen(OverworldScreenId screen)
         restoreCurrentOverworldScreen();
         ++editRevision_;
         if (endpoint &&
-            endpoint->kind == LevelEditor::LinkEndpointKind::Portal) {
+            endpoint->kind == PuzzleEditor::LinkEndpointKind::Portal) {
             const OverworldSlot current = currentScreenSlot();
             selectedLinkEndpoint_ = *endpoint;
             selectedLinkEndpoint_->cell.x += (previous.x - current.x) *
@@ -1529,7 +1529,7 @@ bool MakerSession::deleteOverworldScreen(OverworldScreenId screen)
     for (auto& component : draft.definitions) {
         for (auto& selector : component.definition.selectors) {
             std::erase_if(
-                selector.prerequisites, [screen](Level::SelectorRef source) {
+                selector.prerequisites, [screen](Puzzle::SelectorRef source) {
                     return source.screen == screen;
                 });
         }
@@ -1540,9 +1540,9 @@ bool MakerSession::deleteOverworldScreen(OverworldScreenId screen)
                 continue;
             // An orphan becomes an ordinary, unpaired portal. Its color must
             // not accidentally connect it to an existing local pair.
-            if (std::ranges::any_of(portals, [&](const Level::Portal& other) {
+            if (std::ranges::any_of(portals, [&](const Puzzle::Portal& other) {
                     return other.overworldPair == 0 &&
-                        LevelEditor::sameLinkColor(other.color, portal.color);
+                        PuzzleEditor::sameLinkColor(other.color, portal.color);
                 })) {
                 portal.color = nextUnusedPortalColor(portalColors);
                 portalColors.insert(portalColorKey(portal.color));
@@ -1565,7 +1565,7 @@ bool MakerSession::deleteOverworldScreen(OverworldScreenId screen)
         auto& replacement = draft.definitions[index].definition;
         if (*component.definition == replacement) continue;
         component.definition =
-            std::make_shared<const Level::Definition>(std::move(replacement));
+            std::make_shared<const Puzzle::Definition>(std::move(replacement));
         refreshCurrent |= component.screen == currentScreen_;
     }
 
@@ -1586,9 +1586,9 @@ bool MakerSession::deleteOverworldScreen(OverworldScreenId screen)
     auto before = std::exchange(*overworld_, std::move(edited));
     if (refreshCurrent) restoreCurrentOverworldScreen();
     clearLinkSelection();
-    if (selectedLevelSelectorSource_ &&
-        selectedLevelSelectorSource_->screen == screen)
-        clearLevelSelectorSource();
+    if (selectedPuzzleSelectorSource_ &&
+        selectedPuzzleSelectorSource_->screen == screen)
+        clearPuzzleSelectorSource();
     recordOverworldChange(std::move(before));
     status_ = "Deleted overworld screen " + std::to_string(screen) + ".";
     if (removedStart)
@@ -1602,7 +1602,7 @@ void MakerSession::toggleNeighbors()
     showNeighbors_ = !showNeighbors_;
 }
 
-void MakerSession::selectLevelSelectorBrush()
+void MakerSession::selectPuzzleSelectorBrush()
 {
     if (!overworld()) return;
     placingTileDecoration_ = false;
@@ -1644,7 +1644,7 @@ std::optional<MakerSession::OverworldCell> MakerSession::overworldCell(
     };
 }
 
-const Level::ScreenSelector* MakerSession::levelSelectorAt(
+const Puzzle::PuzzleSelector* MakerSession::puzzleSelectorAt(
     GridPosition3 cell) const
 {
     const auto address = overworldCell(cell);
@@ -1652,25 +1652,25 @@ const Level::ScreenSelector* MakerSession::levelSelectorAt(
         address ? overworldDefinition(address->screen) : nullptr;
     if (!definition) return nullptr;
     const auto found = std::ranges::find(
-        definition->selectors, address->local, &Level::ScreenSelector::cell);
+        definition->selectors, address->local, &Puzzle::PuzzleSelector::cell);
     return found != definition->selectors.end() ? &*found : nullptr;
 }
 
-const Level::ScreenSelector* MakerSession::levelSelector(
-    Level::SelectorRef reference) const
+const Puzzle::PuzzleSelector* MakerSession::puzzleSelector(
+    Puzzle::SelectorRef reference) const
 {
     const auto* definition = overworldDefinition(reference.screen);
     if (!definition) return nullptr;
     const auto found = std::ranges::find(
-        definition->selectors, reference.id, &Level::ScreenSelector::id);
+        definition->selectors, reference.id, &Puzzle::PuzzleSelector::id);
     return found != definition->selectors.end() ? &*found : nullptr;
 }
 
-std::optional<GridPosition3> MakerSession::levelSelectorCell(
-    Level::SelectorRef reference,
+std::optional<GridPosition3> MakerSession::puzzleSelectorCell(
+    Puzzle::SelectorRef reference,
     bool visibleOnly) const
 {
-    const auto* selector = levelSelector(reference);
+    const auto* selector = puzzleSelector(reference);
     if (!selector) return std::nullopt;
     const auto& layout = overworldLayout();
     const auto screen = std::ranges::find(
@@ -1689,20 +1689,20 @@ std::optional<GridPosition3> MakerSession::levelSelectorCell(
     };
 }
 
-std::optional<GridPosition3> MakerSession::selectedLevelSelectorSource() const
+std::optional<GridPosition3> MakerSession::selectedPuzzleSelectorSource() const
 {
-    return selectedLevelSelectorSource_
-        ? levelSelectorCell(*selectedLevelSelectorSource_, false)
+    return selectedPuzzleSelectorSource_
+        ? puzzleSelectorCell(*selectedPuzzleSelectorSource_, false)
         : std::nullopt;
 }
 
-void MakerSession::clearLevelSelectorSource()
+void MakerSession::clearPuzzleSelectorSource()
 {
-    selectedLevelSelectorSource_.reset();
+    selectedPuzzleSelectorSource_.reset();
 }
 
 std::vector<MakerSession::SelectorConnection> MakerSession::
-    levelSelectorConnections() const
+    puzzleSelectorConnections() const
 {
     std::vector<SelectorConnection> connections;
     if (!overworld_) return connections;
@@ -1710,10 +1710,10 @@ std::vector<MakerSession::SelectorConnection> MakerSession::
         for (const auto& selector : component.definition->selectors) {
             if (selector.prerequisites.empty()) continue;
             const auto destination =
-                levelSelectorCell({ component.screen, selector.id }, true);
+                puzzleSelectorCell({ component.screen, selector.id }, true);
             if (!destination) continue;
             for (const auto& prerequisite : selector.prerequisites) {
-                if (const auto source = levelSelectorCell(prerequisite, true)) {
+                if (const auto source = puzzleSelectorCell(prerequisite, true)) {
                     connections.push_back(
                         { .source = *source, .destination = *destination });
                 }
@@ -1724,8 +1724,8 @@ std::vector<MakerSession::SelectorConnection> MakerSession::
 }
 
 bool MakerSession::dependsOnSelector(
-    Level::SelectorRef selector,
-    Level::SelectorRef prerequisite) const
+    Puzzle::SelectorRef selector,
+    Puzzle::SelectorRef prerequisite) const
 {
     std::set<std::pair<uint32_t, uint32_t>> visited;
     std::vector pending { selector };
@@ -1734,7 +1734,7 @@ bool MakerSession::dependsOnSelector(
         pending.pop_back();
         if (candidate == prerequisite) return true;
         if (!visited.emplace(candidate.screen, candidate.id).second) continue;
-        if (const auto* entry = levelSelector(candidate)) {
+        if (const auto* entry = puzzleSelector(candidate)) {
             pending.insert(
                 pending.end(),
                 entry->prerequisites.begin(),
@@ -1744,33 +1744,33 @@ bool MakerSession::dependsOnSelector(
     return false;
 }
 
-bool MakerSession::clickLevelSelectorConnection(GridPosition3 cell)
+bool MakerSession::clickPuzzleSelectorConnection(GridPosition3 cell)
 {
     if (tool_ != Tool::ConnectSelectors) return false;
     endStroke();
-    const auto* selector = levelSelectorAt(cell);
+    const auto* selector = puzzleSelectorAt(cell);
     if (!selector) {
-        clearLevelSelectorSource();
-        status_ = "Choose a level selector to complete first.";
+        clearPuzzleSelectorSource();
+        status_ = "Choose a puzzle selector to complete first.";
         return false;
     }
     const auto address = *overworldCell(cell);
-    const Level::SelectorRef clicked { address.screen, selector->id };
-    if (!selectedLevelSelectorSource_) {
-        selectedLevelSelectorSource_ = clicked;
-        status_ = "Choose the level selector to unlock.";
+    const Puzzle::SelectorRef clicked { address.screen, selector->id };
+    if (!selectedPuzzleSelectorSource_) {
+        selectedPuzzleSelectorSource_ = clicked;
+        status_ = "Choose the puzzle selector to unlock.";
         return true;
     }
-    const auto source = *selectedLevelSelectorSource_;
+    const auto source = *selectedPuzzleSelectorSource_;
     if (source == clicked) {
-        status_ = "Choose a different level selector to unlock.";
+        status_ = "Choose a different puzzle selector to unlock.";
         return false;
     }
 
     auto definition = *overworldDefinition(clicked.screen);
     auto& prerequisites =
         std::ranges::find(
-            definition.selectors, clicked.id, &Level::ScreenSelector::id)
+            definition.selectors, clicked.id, &Puzzle::PuzzleSelector::id)
             ->prerequisites;
     const bool removed = std::erase(prerequisites, source) != 0;
     if (!removed) {
@@ -1784,8 +1784,8 @@ bool MakerSession::clickLevelSelectorConnection(GridPosition3 cell)
     (void)updateOverworldDefinition(clicked.screen, std::move(definition));
     if (clicked.screen == currentScreen_) restoreCurrentOverworldScreen();
     recordOverworldChange(std::move(before));
-    status_ = removed ? "Removed level selector connection"
-                      : "Connected level selectors";
+    status_ = removed ? "Removed puzzle selector connection"
+                      : "Connected puzzle selectors";
     return true;
 }
 
@@ -1793,16 +1793,16 @@ void MakerSession::pruneSelectorConnections(
     const std::set<std::pair<OverworldScreenId, uint32_t>>& deleted)
 {
     if (deleted.empty()) return;
-    const auto isDeleted = [&](Level::SelectorRef reference) {
+    const auto isDeleted = [&](Puzzle::SelectorRef reference) {
         return deleted.contains({ reference.screen, reference.id });
     };
-    if (selectedLevelSelectorSource_ &&
-        isDeleted(*selectedLevelSelectorSource_))
-        clearLevelSelectorSource();
+    if (selectedPuzzleSelectorSource_ &&
+        isDeleted(*selectedPuzzleSelectorSource_))
+        clearPuzzleSelectorSource();
     bool refreshCurrent = false;
     for (auto& component : overworld_->components) {
         const auto referencesDeleted =
-            [&](const Level::ScreenSelector& selector) {
+            [&](const Puzzle::PuzzleSelector& selector) {
                 return std::ranges::any_of(selector.prerequisites, isDeleted);
             };
         if (!std::ranges::any_of(
@@ -1812,7 +1812,7 @@ void MakerSession::pruneSelectorConnections(
         for (auto& selector : definition.selectors)
             std::erase_if(selector.prerequisites, isDeleted);
         component.definition =
-            std::make_shared<const Level::Definition>(std::move(definition));
+            std::make_shared<const Puzzle::Definition>(std::move(definition));
         refreshCurrent |= component.screen == currentScreen_;
     }
     if (refreshCurrent) restoreCurrentOverworldScreen();
@@ -1827,8 +1827,8 @@ void MakerSession::removeOverworldPlayerFromOtherScreens(
             !hasOverworldPlayer(*component.definition))
             continue;
         auto definition = *component.definition;
-        if (LevelEditor::removeOverworldPlayer(definition)) {
-            component.definition = std::make_shared<const Level::Definition>(
+        if (PuzzleEditor::removeOverworldPlayer(definition)) {
+            component.definition = std::make_shared<const Puzzle::Definition>(
                 std::move(definition));
             refreshCurrent |= component.screen == currentScreen_;
         }
@@ -1836,14 +1836,14 @@ void MakerSession::removeOverworldPlayerFromOtherScreens(
     if (refreshCurrent) restoreCurrentOverworldScreen();
 }
 
-const Level::Portal* MakerSession::overworldPortalAt(GridPosition3 cell) const
+const Puzzle::Portal* MakerSession::overworldPortalAt(GridPosition3 cell) const
 {
     const auto address = overworldCell(cell, false);
     const auto* definition =
         address ? overworldDefinition(address->screen) : nullptr;
     if (!definition) return nullptr;
     const auto found = std::ranges::find(
-        definition->portals, address->local, &Level::Portal::cell);
+        definition->portals, address->local, &Puzzle::Portal::cell);
     return found != definition->portals.end() ? &*found : nullptr;
 }
 
@@ -1860,7 +1860,7 @@ bool MakerSession::hasOverworldPortal(GridPosition3 cell) const
         charToTileType(definition->layers[z][y][x]).value_or(TileType::Air);
     if (tileTypeIsPortal(tile)) return true;
     const auto plate = std::ranges::find(
-        definition->plates, address->local, &Level::Plate::cell);
+        definition->plates, address->local, &Puzzle::Plate::cell);
     return plate != definition->plates.end() && tileTypeIsPortal(plate->tile);
 }
 
@@ -1884,7 +1884,7 @@ std::vector<GridPosition3> MakerSession::overworldPortalPeers(
             if (candidate.overworldPair != portal->overworldPair) continue;
             if (portal->overworldPair == 0 &&
                 (candidate.scope != portal->scope ||
-                 !LevelEditor::sameLinkColor(candidate.color, portal->color)))
+                 !PuzzleEditor::sameLinkColor(candidate.color, portal->color)))
                 continue;
             const GridPosition3 position { candidate.cell.x + offsetX,
                                            candidate.cell.y + offsetY,
@@ -1932,8 +1932,8 @@ bool MakerSession::connectOverworldPortals(
     }
     const Vec3 color = unusedOverworldPortalColor();
     const std::array updates {
-        Level::Portal { .cell = first, .color = color, .overworldPair = pair },
-        Level::Portal { .cell = second, .color = color, .overworldPair = pair },
+        Puzzle::Portal { .cell = first, .color = color, .overworldPair = pair },
+        Puzzle::Portal { .cell = second, .color = color, .overworldPair = pair },
     };
     return updateOverworldPortals(updates, "Paired portals.");
 }
@@ -1943,7 +1943,7 @@ bool MakerSession::disconnectOverworldPortal(GridPosition3 cell)
     const auto peers = overworldPortalPeers(cell);
     if (peers.empty()) return false;
     const Vec3 color = unusedOverworldPortalColor();
-    std::vector<Level::Portal> updates { { .cell = cell, .color = color } };
+    std::vector<Puzzle::Portal> updates { { .cell = cell, .color = color } };
     if (overworldPortalAt(cell)->overworldPair != 0 && peers.size() == 1) {
         updates.push_back({ .cell = peers.front(),
                             .color = unusedOverworldPortalColor(color) });
@@ -1958,17 +1958,17 @@ bool MakerSession::recolorOverworldPortals(GridPosition3 cell, Vec3 color)
     };
     if (!valid(color.x) || !valid(color.y) || !valid(color.z)) return false;
     const auto* portal = overworldPortalAt(cell);
-    if (!portal || LevelEditor::sameLinkColor(portal->color, color))
+    if (!portal || PuzzleEditor::sameLinkColor(portal->color, color))
         return false;
     auto members = overworldPortalPeers(cell);
     members.push_back(cell);
-    std::vector<Level::Portal> updates;
+    std::vector<Puzzle::Portal> updates;
     for (const auto member : members) {
         const auto address = *overworldCell(member, false);
         const auto& portals = overworldDefinition(address.screen)->portals;
         for (const auto& existing : portals) {
             if (existing.scope != portal->scope ||
-                !LevelEditor::sameLinkColor(existing.color, color))
+                !PuzzleEditor::sameLinkColor(existing.color, color))
                 continue;
             const GridPosition3 relative {
                 existing.cell.x + member.x - address.local.x,
@@ -1980,7 +1980,7 @@ bool MakerSession::recolorOverworldPortals(GridPosition3 cell, Vec3 color)
                 return false;
             }
         }
-        Level::Portal updated = *overworldPortalAt(member);
+        Puzzle::Portal updated = *overworldPortalAt(member);
         updated.cell = member;
         updated.color = color;
         updates.push_back(updated);
@@ -1989,28 +1989,28 @@ bool MakerSession::recolorOverworldPortals(GridPosition3 cell, Vec3 color)
 }
 
 bool MakerSession::updateOverworldPortals(
-    std::span<const Level::Portal> updates,
+    std::span<const Puzzle::Portal> updates,
     std::string status)
 {
     endStroke();
     auto edited = *overworld_;
     bool refreshCurrent = false;
-    for (Level::Portal portal : updates) {
+    for (Puzzle::Portal portal : updates) {
         const auto address = overworldCell(portal.cell, false);
         if (!address || address->screen == 0) return false;
         const auto component = std::ranges::find(
             edited.components, address->screen, &OverworldComponent::screen);
         auto definition =
-            std::make_shared<Level::Definition>(*component->definition);
+            std::make_shared<Puzzle::Definition>(*component->definition);
         portal.cell = address->local;
         const auto found = std::ranges::find(
-            definition->portals, portal.cell, &Level::Portal::cell);
+            definition->portals, portal.cell, &Puzzle::Portal::cell);
         if (found != definition->portals.end()) {
             *found = portal;
         } else {
             definition->portals.push_back(portal);
             std::ranges::sort(
-                definition->portals, {}, [](const Level::Portal& record) {
+                definition->portals, {}, [](const Puzzle::Portal& record) {
                     return std::array { record.cell.z,
                                         record.cell.y,
                                         record.cell.x };
@@ -2032,7 +2032,7 @@ bool MakerSession::updateOverworldPortals(
 
 bool MakerSession::updateOverworldDefinition(
     OverworldScreenId screen,
-    Level::Definition definition)
+    Puzzle::Definition definition)
 {
     auto& components = overworld_->components;
     const auto found =
@@ -2040,13 +2040,13 @@ bool MakerSession::updateOverworldDefinition(
     if (found == components.end() || *found->definition == definition)
         return false;
     found->definition =
-        std::make_shared<const Level::Definition>(std::move(definition));
+        std::make_shared<const Puzzle::Definition>(std::move(definition));
     return true;
 }
 
 void MakerSession::recordOverworldChange(OverworldState before)
 {
-    constexpr auto limits = LevelEditor::HistoryLimits {};
+    constexpr auto limits = PuzzleEditor::HistoryLimits {};
     overworld_->maskHistoryBytes = changedMaskBytes(before, *overworld_);
     overworld_->revision = ++nextOverworldRevision_;
     overworldUndo_.push_back(std::move(before));
@@ -2103,7 +2103,7 @@ bool MakerSession::editOverworldLayers(
         layout.screenHeight,
         std::string(layout.screenWidth, tileTypeToChar(TileType::Air)));
     std::set<std::pair<OverworldScreenId, uint32_t>> deletedSelectors;
-    LevelEditor componentEditor;
+    PuzzleEditor componentEditor;
     componentEditor.enableExplicitLinkEditing();
     componentEditor.setHistoryLimits({ .maxRecords = 0 });
 
@@ -2142,7 +2142,7 @@ bool MakerSession::editOverworldLayers(
         }
     }
 
-    const auto deleted = [&](Level::SelectorRef selector) {
+    const auto deleted = [&](Puzzle::SelectorRef selector) {
         return deletedSelectors.contains({ selector.screen, selector.id });
     };
     if (!deletedSelectors.empty()) {
@@ -2158,8 +2158,8 @@ bool MakerSession::editOverworldLayers(
         (void)updateOverworldDefinition(
             component.screen, std::move(component.definition));
     }
-    if (selectedLevelSelectorSource_ && deleted(*selectedLevelSelectorSource_))
-        clearLevelSelectorSource();
+    if (selectedPuzzleSelectorSource_ && deleted(*selectedPuzzleSelectorSource_))
+        clearPuzzleSelectorSource();
     restoreCurrentOverworldScreen();
     editor_.setActiveLayer(static_cast<int>(layer));
     recordOverworldChange(std::move(before));
@@ -2180,7 +2180,7 @@ void MakerSession::replaceOverworld(
         component.definition.character = CharacterType::Lorekeeper;
         state.components.push_back({
             .screen = component.screen,
-            .definition = std::make_shared<const Level::Definition>(
+            .definition = std::make_shared<const Puzzle::Definition>(
                 std::move(component.definition)),
         });
     }
@@ -2207,14 +2207,14 @@ void MakerSession::replaceOverworld(
     linkLayerIsolated_ = false;
 }
 
-bool MakerSession::attachSelectorLevel(
+bool MakerSession::attachSelectorPuzzle(
     GridPosition3 cell,
     std::optional<std::string> draftName,
     std::optional<std::string> draftId)
 {
     endStroke();
     if ((draftName && draftName->empty()) || (draftId && draftId->empty())) {
-        status_ = "Choose a saved Maker level.";
+        status_ = "Choose a saved Maker puzzle.";
         return false;
     }
     const auto address = overworldCell(cell);
@@ -2223,7 +2223,7 @@ bool MakerSession::attachSelectorLevel(
     if (!original) return false;
     auto definition = *original;
     const auto selector = std::ranges::find(
-        definition.selectors, address->local, &Level::ScreenSelector::cell);
+        definition.selectors, address->local, &Puzzle::PuzzleSelector::cell);
     if (selector == definition.selectors.end()) return false;
     if (selector->draftName == draftName && selector->draftId == draftId &&
         !selector->target)
@@ -2237,12 +2237,12 @@ bool MakerSession::attachSelectorLevel(
     if (address->screen == currentScreen_) restoreCurrentOverworldScreen();
     recordOverworldChange(std::move(before));
     status_ = draftName ? "Attached " + *draftName
-        : attached      ? "Attached saved level"
-                        : "Removed level attachment";
+        : attached      ? "Attached saved puzzle"
+                        : "Removed puzzle attachment";
     return true;
 }
 
-const Level::Lectern* MakerSession::lecternAt(GridPosition3 cell) const
+const Puzzle::Lectern* MakerSession::lecternAt(GridPosition3 cell) const
 {
     const auto* records = &editor_.lecterns();
     if (overworld()) {
@@ -2298,7 +2298,7 @@ std::size_t MakerSession::resizeTileLossCount(uint32_t width, uint32_t height)
         }
     }
     count += static_cast<std::size_t>(std::ranges::count_if(
-        editor_.coveredPlates(), [width, height](const Level::Plate& plate) {
+        editor_.coveredPlates(), [width, height](const Puzzle::Plate& plate) {
             return std::cmp_greater_equal(plate.cell.x, width) ||
                 std::cmp_greater_equal(plate.cell.y, height);
         }));
@@ -2357,7 +2357,7 @@ MakerSession::SaveDraftResult MakerSession::saveDraft(
         if (overworld()) {
             auto draft = overworldDraft();
             for (auto& component : draft.definitions)
-                refreshScreenMood(component.definition.lighting, library);
+                refreshBoardMood(component.definition.lighting, library);
             store.saveOverworld(savedName, draft, overwrite);
             // overworldDraft preserves component order. Keep the existing shared
             // definition for screens whose portable copy did not change.
@@ -2365,12 +2365,12 @@ MakerSession::SaveDraftResult MakerSession::saveDraft(
                 auto& current = overworld_->components[index].definition;
                 auto& saved = draft.definitions[index].definition;
                 if (saved.lighting != current->lighting)
-                    current = std::make_shared<const Level::Definition>(std::move(saved));
+                    current = std::make_shared<const Puzzle::Definition>(std::move(saved));
             }
             savedOverworldRevision_ = overworld_->revision;
         } else {
             auto definition = editor_.documentDefinition();
-            refreshScreenMood(definition.lighting, library);
+            refreshBoardMood(definition.lighting, library);
             auto saved = overwrite && draftId_ && savedName == draftName_
                 ? store.saveById(*draftId_, definition)
                 : store.save(savedName, definition, overwrite);
@@ -2402,7 +2402,7 @@ bool MakerSession::loadDraft(
         if (overworld()) {
             replaceOverworld(store.loadOverworld(name), std::string(name));
         } else {
-            auto saved = puzzleId ? store.findLevelById(*puzzleId) : store.findLevelByName(name);
+            auto saved = puzzleId ? store.findPuzzleById(*puzzleId) : store.findPuzzleByName(name);
             if (!saved)
                 throw std::runtime_error("This draft is no longer available.");
             auto definition = store.loadById(saved->id);
@@ -2479,7 +2479,7 @@ bool MakerSession::restoreRecovery(MakerRecoverySnapshot snapshot)
             if (snapshot.activeScreen)
                 (void)selectOverworldScreen(*snapshot.activeScreen);
         } else {
-            auto& definition = std::get<Level::Definition>(snapshot.document);
+            auto& definition = std::get<Puzzle::Definition>(snapshot.document);
             const bool hasBoard = !definition.layers.empty() &&
                 std::ranges::all_of(definition.layers, [](const auto& layer) {
                     return !layer.empty() &&
@@ -2513,7 +2513,7 @@ bool MakerSession::setCameraAngles(std::optional<CameraAngles> angles)
     return changed;
 }
 
-bool MakerSession::setLighting(std::optional<ScreenLighting> lighting)
+bool MakerSession::setLighting(std::optional<BoardLighting> lighting)
 {
     const auto previous = editor_.lighting();
     if (previous == lighting) return false;
@@ -2525,7 +2525,7 @@ bool MakerSession::setLighting(std::optional<ScreenLighting> lighting)
     return changed;
 }
 
-void MakerSession::replaceDraft(Level::Definition definition, std::string name)
+void MakerSession::replaceDraft(Puzzle::Definition definition, std::string name)
 {
     endStroke();
     editor_.loadDraft(std::move(definition));
@@ -2543,16 +2543,16 @@ void MakerSession::replaceDraft(Level::Definition definition, std::string name)
     visited_.clear();
 }
 
-std::optional<Level> MakerSession::buildPlaytestLevel()
+std::optional<Puzzle> MakerSession::buildPlaytestPuzzle()
 {
     if (overworld()) {
         auto map = buildOverworldPlaytestMap();
-        return map ? std::optional { map->level() } : std::nullopt;
+        return map ? std::optional { map->board() } : std::nullopt;
     }
     endStroke();
     status_.clear();
     try {
-        return editor_.documentToLevel();
+        return editor_.documentToPuzzle();
     } catch (const std::runtime_error& error) {
         status_ = error.what();
         return std::nullopt;
@@ -2588,7 +2588,7 @@ std::vector<MakerSession::Problem> MakerSession::problems(
     };
     struct SelectorSite {
         std::optional<OverworldScreenId> screen;
-        const Level::ScreenSelector* selector;
+        const Puzzle::PuzzleSelector* selector;
     };
     struct WiringSite {
         std::optional<OverworldScreenId> screen;
@@ -2618,10 +2618,10 @@ std::vector<MakerSession::Problem> MakerSession::problems(
     const auto inspect =
         [&](std::optional<OverworldScreenId> screen,
             WiringOffset offset,
-            const Level::LayerRows& layers,
-            std::span<const Level::Plate> coveredPlates,
-            std::span<const Level::Portal> portalsInScreen,
-            std::span<const Level::ScreenSelector> screenSelectors,
+            const Puzzle::LayerRows& layers,
+            std::span<const Puzzle::Plate> coveredPlates,
+            std::span<const Puzzle::Portal> portalsInScreen,
+            std::span<const Puzzle::PuzzleSelector> screenSelectors,
             WiringRecords wiring) {
             using Kind = ValidationTile::Kind;
             std::map<CellOrder, std::optional<PortalKey>> portalCells;
@@ -2835,20 +2835,20 @@ std::vector<MakerSession::Problem> MakerSession::problems(
                     message = selector.draftName
                         ? "\"" + *selector.draftName +
                             "\" is missing or cannot be played."
-                        : "The attached saved level is missing or cannot be "
+                        : "The attached saved puzzle is missing or cannot be "
                           "played.";
                 }
             }
         } else {
             message = selector.target
-                ? "Replace the legacy target with a saved Maker level."
-                : "Attach a saved Maker level to this selector.";
+                ? "Replace the legacy target with a saved Maker puzzle."
+                : "Attach a saved Maker puzzle to this selector.";
         }
         usableSelectors.emplace(
             SelectorKey { site.screen.value_or(0), selector.id },
             message.empty());
         if (!message.empty()) {
-            result.push_back({ ProblemKind::BrokenLevelSelector,
+            result.push_back({ ProblemKind::BrokenPuzzleSelector,
                                site.screen,
                                selector.cell,
                                std::move(message) });
@@ -2860,13 +2860,13 @@ std::vector<MakerSession::Problem> MakerSession::problems(
                 usableSelectors.find({ prerequisite.screen, prerequisite.id });
             if (found != usableSelectors.end() && found->second) continue;
             result.push_back({
-                .kind = ProblemKind::BrokenLevelSelector,
+                .kind = ProblemKind::BrokenPuzzleSelector,
                 .screen = site.screen,
                 .cell = site.selector->cell,
                 .message = found == usableSelectors.end()
-                    ? "An unlock link points to a missing Level Selector."
-                    : "An unlock link depends on a Level Selector without a "
-                      "playable level.",
+                    ? "An unlock link points to a missing Puzzle Selector."
+                    : "An unlock link depends on a Puzzle Selector without a "
+                      "playable puzzle.",
             });
             break;
         }
@@ -2957,12 +2957,12 @@ std::optional<GridPosition3> MakerSession::previewCell(
                                    static_cast<int>(editor_.activeLayer()) };
         }
         const auto resolve =
-            [&](const LevelEditor& editor) -> std::optional<GridPosition3> {
+            [&](const PuzzleEditor& editor) -> std::optional<GridPosition3> {
             const bool selector = deleting && !editor.layerLocked() &&
                 std::ranges::find(
                     editor.selectors(),
                     address->local,
-                    &Level::ScreenSelector::cell) != editor.selectors().end();
+                    &Puzzle::PuzzleSelector::cell) != editor.selectors().end();
             const auto local = selector
                 ? address->local
                 : editor.resolveEditTarget(address->local, deleting, !deleting);
@@ -2975,7 +2975,7 @@ std::optional<GridPosition3> MakerSession::previewCell(
         // Held modifiers ask for this every frame the pointer rests on a
         // neighbour. Loading the screen into an editor copies and indexes the
         // whole definition, so keep the loaded editor until the screen changes.
-        LevelEditor& neighbor = neighborPreviewEditor(address->screen);
+        PuzzleEditor& neighbor = neighborPreviewEditor(address->screen);
         neighbor.setSelectedTile(editor_.selectedTile());
         return resolve(neighbor);
     }
@@ -2988,7 +2988,7 @@ std::optional<GridPosition3> MakerSession::previewCell(
     return cell;
 }
 
-LevelEditor& MakerSession::neighborPreviewEditor(OverworldScreenId screen) const
+PuzzleEditor& MakerSession::neighborPreviewEditor(OverworldScreenId screen) const
 {
     const auto component = std::ranges::find(overworld_->components, screen, &OverworldComponent::screen);
     if (!neighborPreview_ || neighborPreview_->screen != screen ||
@@ -3004,7 +3004,7 @@ LevelEditor& MakerSession::neighborPreviewEditor(OverworldScreenId screen) const
     return neighbor;
 }
 
-std::vector<Level::Decoration> MakerSession::decorationPlacementPreviews(
+std::vector<Puzzle::Decoration> MakerSession::decorationPlacementPreviews(
     GridPosition3 surfaceCell) const
 {
     if ((!placingTileDecoration_ && !placingMeshDecoration()) || tool_ != Tool::Paint) return {};
@@ -3183,7 +3183,7 @@ bool MakerSession::visitCell(GridPosition3 cell)
 }
 
 bool MakerSession::editTileDecorations(
-    LevelEditor& editor,
+    PuzzleEditor& editor,
     GridPosition3 surfaceCell,
     bool deleting)
 {
@@ -3192,7 +3192,7 @@ bool MakerSession::editTileDecorations(
     const bool fences = brush.style == TileDecorations::Style::Fence;
     const float elevation = static_cast<float>(
         surfaceCell.z - (fences && !editor.layerLocked() ? 1 : 0));
-    const auto nearby = [&](const Level::Decoration& decoration) {
+    const auto nearby = [&](const Puzzle::Decoration& decoration) {
         const auto position = decoration.position;
         const float margin = fences ? 0.12f : 0.0f;
         return std::abs(position.z - elevation) < 0.001f &&
@@ -3219,7 +3219,7 @@ bool MakerSession::editTileDecorations(
             if (!TileDecorations::isFencePost(post.model) || !nearby(post))
                 continue;
             const bool used = std::ranges::any_of(
-                editor.decorations(), [&](const Level::Decoration& section) {
+                editor.decorations(), [&](const Puzzle::Decoration& section) {
                     if (!TileDecorations::isFenceSlats(section.model) ||
                         std::abs(section.position.z - post.position.z) >=
                             0.001f)
@@ -3284,7 +3284,7 @@ bool MakerSession::visitOverworldCell(GridPosition3 cell)
         }
         address.screen = latest + 1;
     }
-    std::optional<LevelEditor> otherEditor;
+    std::optional<PuzzleEditor> otherEditor;
     if (address.screen != currentScreen_) {
         otherEditor.emplace();
         otherEditor->enableExplicitLinkEditing();
@@ -3309,13 +3309,13 @@ bool MakerSession::visitOverworldCell(GridPosition3 cell)
                 editor_.tileDecorationBrush(), true);
         }
     }
-    LevelEditor& editor = otherEditor ? *otherEditor : editor_;
+    PuzzleEditor& editor = otherEditor ? *otherEditor : editor_;
     editor.clearStatus();
     const bool deleting = strokeMode_ == StrokeMode::Delete ||
         (strokeMode_ == StrokeMode::Brush && tool_ == Tool::Erase);
     const bool selectorPlacement = !deleting && placingSelector_;
     bool changed = false;
-    std::optional<Level::SelectorRef> deletedSelector;
+    std::optional<Puzzle::SelectorRef> deletedSelector;
     if (editor.groundAssignmentPainting()) {
         changed = editor.paintGroundSplat(address.local);
     } else if (placingTileDecoration_) {
@@ -3325,10 +3325,10 @@ bool MakerSession::visitOverworldCell(GridPosition3 cell)
     } else if (deleting) {
         const auto& selectors = editor.selectors();
         const auto selector = std::ranges::find(
-            selectors, address.local, &Level::ScreenSelector::cell);
+            selectors, address.local, &Puzzle::PuzzleSelector::cell);
         if (selector != selectors.end()) {
             deletedSelector =
-                Level::SelectorRef { address.screen, selector->id };
+                Puzzle::SelectorRef { address.screen, selector->id };
             (void)editor.selectSelector(
                 static_cast<std::size_t>(selector - selectors.begin()));
             changed = editor.deleteSelectedSelector();
@@ -3353,7 +3353,7 @@ bool MakerSession::visitOverworldCell(GridPosition3 cell)
         });
         overworld_->components.push_back({
             .screen = address.screen,
-            .definition = std::make_shared<const Level::Definition>(
+            .definition = std::make_shared<const Puzzle::Definition>(
                 editor.documentDefinition()),
         });
         status_ = "Created overworld screen " + std::to_string(address.screen);

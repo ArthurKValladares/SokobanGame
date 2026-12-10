@@ -1,4 +1,5 @@
 #include "engine/GameplaySession.hpp"
+#include "engine/PuzzleCatalog.hpp"
 
 #include "engine/Beams.hpp"
 #include "engine/PresentationTransactionBuilder.hpp"
@@ -19,10 +20,10 @@ namespace {
 // restart, changes beyond the cells its units cross: the plates it presses
 // or releases and the beams it moves, cuts or frees.
 bool worldSignalsChanged(
-    const Level& level, const GameState& before, const GameState& after)
+    const Puzzle& puzzle, const GameState& before, const GameState& after)
 {
-    return rules::pressurePlateActivityChanged(level, before, after) ||
-        rules::beamsChanged(level, before, after);
+    return rules::pressurePlateActivityChanged(puzzle, before, after) ||
+        rules::beamsChanged(puzzle, before, after);
 }
 
 EntityId checkpointController(const GameState& state, EntityId selected)
@@ -41,24 +42,24 @@ EntityId checkpointController(const GameState& state, EntityId selected)
     return fallback;
 }
 
-bool validUnlockedGates(const Level& level, const GameState& state)
+bool validUnlockedGates(const Puzzle& puzzle, const GameState& state)
 {
     std::size_t next = 0;
     for (const GridPosition3 cell : state.unlockedGates) {
-        while (next < level.gates().size() && level.gates()[next].cell != cell) ++next;
-        if (next == level.gates().size() ||
-            !rules::redBeamCanUnlockGate(level.gates()[next])) return false;
+        while (next < puzzle.gates().size() && puzzle.gates()[next].cell != cell) ++next;
+        if (next == puzzle.gates().size() ||
+            !rules::redBeamCanUnlockGate(puzzle.gates()[next])) return false;
         ++next;
     }
     return true;
 }
 
-bool validCollectedPowerups(const Level& level, const GameState& state)
+bool validCollectedPowerups(const Puzzle& puzzle, const GameState& state)
 {
     std::size_t next = 0;
     for (const GridPosition3 cell : state.collectedPowerups) {
-        while (next < level.powerups().size() && level.powerups()[next].cell != cell) ++next;
-        if (next == level.powerups().size()) return false;
+        while (next < puzzle.powerups().size() && puzzle.powerups()[next].cell != cell) ++next;
+        if (next == puzzle.powerups().size()) return false;
         ++next;
     }
     return true;
@@ -177,7 +178,7 @@ float turretShotTriggerSeconds(
 // Replays the entry forward under `scope` and reports whether it lands exactly
 // where it claims to, for some input the player could have given.
 bool replayMatches(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameplaySession::Action& action,
     const rules::StepRates& rates,
     const rules::StepScope& scope)
@@ -191,7 +192,7 @@ bool replayMatches(
     };
     return std::ranges::any_of(inputs, [&](std::optional<MoveDirection> input) {
         GameState current =
-            rules::scopedStep(level, action.before, input, rates, scope);
+            rules::scopedStep(puzzle, action.before, input, rates, scope);
         if (current == action.before) {
             return false;
         }
@@ -224,7 +225,7 @@ bool replayMatches(
                  plans::anySlideMomentum(current);
              ++steps) {
             GameState next =
-                rules::scopedStep(level, current, std::nullopt, rates, scope);
+                rules::scopedStep(puzzle, current, std::nullopt, rates, scope);
             if (action.after == next) {
                 return true;
             }
@@ -243,7 +244,7 @@ bool replayMatches(
 }
 
 bool matchesForwardTransition(
-    const Level& level, const GameState& initial,
+    const Puzzle& puzzle, const GameState& initial,
     const GameplaySession::Action& action, const rules::StepRates& rates)
 {
     if (!rules::anyPlayerDead(action.before) && !(action.before == initial) &&
@@ -252,7 +253,7 @@ bool matchesForwardTransition(
     }
 
     if (const std::optional<GameState> reflected =
-            rules::activate(level, action.before)) {
+            rules::activate(puzzle, action.before)) {
         if (action.playerMoveCountAfter == action.playerMoveCountBefore &&
             action.after == *reflected) {
             return true;
@@ -275,7 +276,7 @@ bool matchesForwardTransition(
         }
         triedControllers.push_back(controller);
         if (action.playerMoveCountAfter == action.playerMoveCountBefore) {
-            const auto handled = rules::handleGem(level, action.before, controller);
+            const auto handled = rules::handleGem(puzzle, action.before, controller);
             if (handled && action.after == *handled) return true;
         }
         rules::StepScope scope;
@@ -287,7 +288,7 @@ bool matchesForwardTransition(
                     resolvedEntityId(EntityKind::Player, player.id, j));
             }
         }
-        if (replayMatches(level, action, rates, scope)) {
+        if (replayMatches(puzzle, action, rates, scope)) {
             return true;
         }
     }
@@ -300,7 +301,7 @@ bool matchesForwardTransition(
         return false;
     }
     rules::StepScope scope { .actors = std::move(changed) };
-    if (replayMatches(level, action, rates, scope)) {
+    if (replayMatches(puzzle, action, rates, scope)) {
         return true;
     }
     // A rock can continue skipping after its wake hands a pad off to the
@@ -312,11 +313,11 @@ bool matchesForwardTransition(
         return false;
     }
     scope.deferLilyPadStreamRides = true;
-    return replayMatches(level, action, rates, scope);
+    return replayMatches(puzzle, action, rates, scope);
 }
 
 std::vector<GridPosition3> witchSwapDestinations(
-    const Level& level, const ActionPlan& action)
+    const Puzzle& puzzle, const ActionPlan& action)
 {
     std::vector<GridPosition3> destinations;
     const std::size_t playerCount = std::min(
@@ -332,7 +333,7 @@ std::vector<GridPosition3> witchSwapDestinations(
             action.before.players[playerIndex];
         const GameState::Player& afterPlayer =
             action.after.players[playerIndex];
-        if (!beforePlayer.abilities(level.character()).has(CharacterAbility::Swap) ||
+        if (!beforePlayer.abilities(puzzle.character()).has(CharacterAbility::Swap) ||
             beforePlayer.cell == afterPlayer.cell) {
             continue;
         }
@@ -371,12 +372,12 @@ std::vector<GridPosition3> witchSwapDestinations(
 
 } // namespace
 
-void GameplaySession::reset(const Level& level)
+void GameplaySession::reset(const Puzzle& puzzle)
 {
     robotPatrolPauses_.clear();
     robotPatrolActions_.clear();
     failedAmbientAttempt_.valid = false;
-    undoBaseState_ = rules::initialState(level);
+    undoBaseState_ = rules::initialState(puzzle);
     scheduler_.reset(undoBaseState_, stepDurationSeconds_);
     pendingCommands_.clear();
     blockedSteps_.clear();
@@ -480,35 +481,35 @@ const GameState& GameplaySession::planningState() const
 }
 
 const std::optional<rules::MirrorActivationPreview>&
-GameplaySession::activationPreview(const Level& level, bool projected) const
+GameplaySession::activationPreview(const Puzzle& puzzle, bool projected) const
 {
-    if (previewLevel_ != &level) {
-        previewLevel_ = &level;
+    if (previewPuzzleBoard_ != &puzzle) {
+        previewPuzzleBoard_ = &puzzle;
         previewRevisions_ = {};
     }
     const std::size_t index = projected ? 1 : 0;
     if (previewRevisions_[index] != scheduler_.stateRevision()) {
         const GameState& source = projected ? projectedStateView() : state();
         activationPreviews_[index] = rules::anyPlayerDead(source)
-            ? std::nullopt : rules::previewActivation(level, source);
+            ? std::nullopt : rules::previewActivation(puzzle, source);
         invalidMirrorPreviews_[index] = rules::anyPlayerDead(source)
             ? rules::InvalidMirrorPreview {}
-            : rules::previewInvalidMirrors(level, source);
+            : rules::previewInvalidMirrors(puzzle, source);
         previewRevisions_[index] = scheduler_.stateRevision();
     }
     return activationPreviews_[index];
 }
 
 const std::vector<rules::MirrorBeamSegment>&
-GameplaySession::invalidMirrorBeams(const Level& level, bool projected) const
+GameplaySession::invalidMirrorBeams(const Puzzle& puzzle, bool projected) const
 {
-    return invalidMirrorPreview(level, projected).beamSegments;
+    return invalidMirrorPreview(puzzle, projected).beamSegments;
 }
 
 const rules::InvalidMirrorPreview&
-GameplaySession::invalidMirrorPreview(const Level& level, bool projected) const
+GameplaySession::invalidMirrorPreview(const Puzzle& puzzle, bool projected) const
 {
-    (void)activationPreview(level, projected);
+    (void)activationPreview(puzzle, projected);
     return invalidMirrorPreviews_[projected ? 1 : 0];
 }
 
@@ -577,7 +578,7 @@ bool GameplaySession::anyActionComplete() const
         });
 }
 
-bool GameplaySession::readyForScreenSelection(const Level& level) const
+bool GameplaySession::readyForPuzzleSelection(const Puzzle& puzzle) const
 {
     // A patrol elsewhere in the overworld can run indefinitely. The return
     // checkpoint can keep its last committed position, but the party must
@@ -589,7 +590,7 @@ bool GameplaySession::readyForScreenSelection(const Level& level) const
                     &RobotPatrolAction::actionId) == robotPatrolActions_.end();
         });
     return !blockingAction &&
-        !rules::hasPendingMotion(level, state(), /*includeRobots=*/false);
+        !rules::hasPendingMotion(puzzle, state(), /*includeRobots=*/false);
 }
 
 GameplaySession::Snapshot GameplaySession::snapshot() const
@@ -671,12 +672,10 @@ GameplaySession::Snapshot GameplaySession::snapshot() const
 namespace {
 
 bool moveBetweenOverworldSelectors(
-    const Level& level, GameState& state, const Level::ScreenSelector& from,
-    const Level::ScreenSelector& to)
+    const Puzzle& puzzle, GameState& state, const Puzzle::PuzzleSelector& from,
+    const Puzzle::PuzzleSelector& to)
 {
-    if (!from.target || !to.target || from.target->level != to.target->level ||
-        to.target->screen - from.target->screen != 1 ||
-        from.cell.z != to.cell.z ||
+    if (!from.target || !to.target || from.cell.z != to.cell.z ||
         std::abs(from.cell.x - to.cell.x) +
             std::abs(from.cell.y - to.cell.y) != 1 ||
         state.players.empty() ||
@@ -685,7 +684,7 @@ bool moveBetweenOverworldSelectors(
         })) {
         return false;
     }
-    if (!rules::cellAllowsEntity(level, state, to.cell) ||
+    if (!rules::cellAllowsEntity(puzzle, state, to.cell) ||
         rules::movableAt(state, to.cell) || rules::enemyAt(state, to.cell)) {
         return false;
     }
@@ -697,73 +696,60 @@ bool moveBetweenOverworldSelectors(
     return std::ranges::all_of(
         std::views::iota(std::size_t { 0 }, state.players.size()),
         [&](std::size_t index) {
-            return rules::playerHasSupport(level, state, index);
+            return rules::playerHasSupport(puzzle, state, index);
         });
 }
 
-bool matchesOverworldReturn(const Level& level, const ActionPlan& action)
+// Older checkpoints may contain a zero-move party step between adjacent flags.
+bool matchesLegacyOverworldReturn(const Puzzle& puzzle, const ActionPlan& action)
 {
     if (action.playerMoveCountBefore != action.playerMoveCountAfter ||
         action.before.players.empty() || action.after.players.empty()) {
         return false;
     }
-    const auto* from = level.selectorAt(action.before.players.front().cell);
-    const auto* to = level.selectorAt(action.after.players.front().cell);
+    const auto* from = puzzle.selectorAt(action.before.players.front().cell);
+    const auto* to = puzzle.selectorAt(action.after.players.front().cell);
     if (!from || !to) {
         return false;
     }
+    if (!from->target || !to->target) return false;
+    const auto [fromGroup, fromIndex] = legacyPuzzleAddress(*from->target);
+    const auto [toGroup, toIndex] = legacyPuzzleAddress(*to->target);
+    if (fromGroup != toGroup || toIndex != fromIndex + 1) return false;
     GameState expected = action.before;
-    return moveBetweenOverworldSelectors(level, expected, *from, *to) &&
+    return moveBetweenOverworldSelectors(puzzle, expected, *from, *to) &&
         action.after == expected;
 }
 
 } // namespace
 
-bool GameplaySession::appendOverworldReturnStep(
-    const Level& level, Snapshot& snapshot, const Level::ScreenSelector& from,
-    const Level::ScreenSelector& to)
-{
-    GameState next = snapshot.state;
-    if (!moveBetweenOverworldSelectors(level, next, from, to)) {
-        return false;
-    }
-    snapshot.undoStack.push_back({
-        .before = std::move(snapshot.state),
-        .after = next,
-        .playerMoveCountBefore = snapshot.playerMoveCount,
-        .playerMoveCountAfter = snapshot.playerMoveCount,
-    });
-    snapshot.state = std::move(next);
-    return true;
-}
-
 bool GameplaySession::restore(
-    const Level& level, const Snapshot& snapshot, bool allowOverworldReturns)
+    const Puzzle& puzzle, const Snapshot& snapshot, bool allowOverworldReturns)
 {
     if (snapshot.playerMoveCount < 0) {
         return false;
     }
 
-    if (!validUnlockedGates(level, snapshot.state) ||
-        !validCollectedPowerups(level, snapshot.state)) return false;
+    if (!validUnlockedGates(puzzle, snapshot.state) ||
+        !validCollectedPowerups(puzzle, snapshot.state)) return false;
 
-    GameState initial = rules::initialState(level);
+    GameState initial = rules::initialState(puzzle);
     if (checkpointController(snapshot.state, snapshot.activeHeroController) !=
         snapshot.activeHeroController) return false;
     const GameState* expectedState = &initial;
     int expectedMoveCount = 0;
     for (const Action& action : snapshot.undoStack) {
         if (action.reversed ||
-            !validUnlockedGates(level, action.before) ||
-            !validUnlockedGates(level, action.after) ||
-            !validCollectedPowerups(level, action.before) ||
-            !validCollectedPowerups(level, action.after) ||
+            !validUnlockedGates(puzzle, action.before) ||
+            !validUnlockedGates(puzzle, action.after) ||
+            !validCollectedPowerups(puzzle, action.before) ||
+            !validCollectedPowerups(puzzle, action.after) ||
             action.playerMoveCountBefore < 0 ||
             action.playerMoveCountAfter < 0 ||
             action.before != *expectedState ||
             action.playerMoveCountBefore != expectedMoveCount ||
-            (!(allowOverworldReturns && matchesOverworldReturn(level, action)) &&
-             !matchesForwardTransition(level, initial, action, stepRates_))) {
+            (!(allowOverworldReturns && matchesLegacyOverworldReturn(puzzle, action)) &&
+             !matchesForwardTransition(puzzle, initial, action, stepRates_))) {
             return false;
         }
         expectedState = &action.after;
@@ -880,25 +866,25 @@ void GameplaySession::cycleActiveHero()
 }
 
 GameplaySession::StartOutcome GameplaySession::runCommand(
-    const Level& level, const Command& command, const Controls& controls)
+    const Puzzle& puzzle, const Command& command, const Controls& controls)
 {
     // Anything but undo is ignored while a player is dead, and dropped rather
     // than held: the world cannot move again until the death is taken back.
     if (rules::anyPlayerDead(planningState())) {
         return command.type == CommandType::Undo
-            ? tryStartUndoMove(level)
+            ? tryStartUndoMove(puzzle)
             : StartOutcome::Impossible;
     }
 
     switch (command.type) {
     case CommandType::Undo:
-        return tryStartUndoMove(level);
+        return tryStartUndoMove(puzzle);
     case CommandType::Restart:
-        return tryStartRestart(level);
+        return tryStartRestart(puzzle);
     case CommandType::Activate:
-        return tryStartActivationAction(level);
+        return tryStartActivationAction(puzzle);
     case CommandType::HandleGem:
-        return tryStartGemAction(level, command.controller);
+        return tryStartGemAction(puzzle, command.controller);
     case CommandType::Move:
         break;
     }
@@ -909,10 +895,10 @@ GameplaySession::StartOutcome GameplaySession::runCommand(
         ? controls.horizontalMove
         : controls.verticalMove;
     return tryStartHeldDirection(
-        level, command.direction, perpendicular, command.controller);
+        puzzle, command.direction, perpendicular, command.controller);
 }
 
-bool GameplaySession::tryStartNextAction(const Level& level, const Controls& controls)
+bool GameplaySession::tryStartNextAction(const Puzzle& puzzle, const Controls& controls)
 {
     if (readingLectern_ && moving()) return false;
     if (waitingForMoveRelease_) {
@@ -939,7 +925,7 @@ bool GameplaySession::tryStartNextAction(const Level& level, const Controls& con
         }
 
         const auto readingBeforeCommand = readingLectern_;
-        const StartOutcome outcome = runCommand(level, command, controls);
+        const StartOutcome outcome = runCommand(puzzle, command, controls);
         if ((outcome == StartOutcome::Impossible || outcome == StartOutcome::Started) &&
             command.type == CommandType::Move) {
             // Whatever this command found blocked, it found for a press.
@@ -966,16 +952,16 @@ bool GameplaySession::tryStartNextAction(const Level& level, const Controls& con
     const GameState& current = planningState();
     if (rules::anyPlayerDead(current)) {
         return !readingLectern_ && controls.undoHeld &&
-            tryStartUndoMove(level) == StartOutcome::Started;
+            tryStartUndoMove(puzzle) == StartOutcome::Started;
     }
 
-    if (tryStartHeldMove(level, controls) == StartOutcome::Started) {
+    if (tryStartHeldMove(puzzle, controls) == StartOutcome::Started) {
         return true;
     }
 
     return !readingLectern_ && !autoMotionPaused_ &&
-        rules::hasPendingMotion(level, current) &&
-        tryStartAmbientMotion(level) == StartOutcome::Started;
+        rules::hasPendingMotion(puzzle, current) &&
+        tryStartAmbientMotion(puzzle) == StartOutcome::Started;
 }
 
 void GameplaySession::advanceActiveAction(float dt)
@@ -1138,7 +1124,7 @@ void GameplaySession::appendReadyFeedback(std::vector<GameplayFeedbackCue>& read
 }
 
 void GameplaySession::noteBlockedStep(
-    const Level& level, EntityId controller, MoveDirection direction)
+    const Puzzle& puzzle, EntityId controller, MoveDirection direction)
 {
     const auto& current = planningState();
     for (std::size_t index = 0; index < current.players.size(); ++index) {
@@ -1146,7 +1132,7 @@ void GameplaySession::noteBlockedStep(
         if (hero.dead || rules::playerControllerId(current, index) != controller) continue;
         std::optional<GridPosition3> destination;
         if (!hero.sliding) {
-            const auto attempted = rules::heroMovementTarget(level, current, index, direction);
+            const auto attempted = rules::heroMovementTarget(puzzle, current, index, direction);
             if (attempted.teleportBeam == BeamColor::Pink) destination = attempted.cell;
         }
         noteBlockedStep({ controller, direction, false,
@@ -1269,10 +1255,10 @@ bool GameplaySession::activeActionComplete() const
 }
 
 GameplaySession::StartOutcome GameplaySession::tryStartHeldMove(
-    const Level& level, const Controls& controls)
+    const Puzzle& puzzle, const Controls& controls)
 {
     if (controls.undoHeld && !readingLectern_) {
-        return tryStartUndoMove(level);
+        return tryStartUndoMove(puzzle);
     }
 
     // Only an impossible move falls through to the other axis. A refusal is
@@ -1282,7 +1268,7 @@ GameplaySession::StartOutcome GameplaySession::tryStartHeldMove(
     if (controls.verticalMove) {
         const auto readingBeforeMove = readingLectern_;
         const StartOutcome outcome = tryStartHeldDirection(
-            level,
+            puzzle,
             *controls.verticalMove,
             controls.horizontalMove,
             activeHeroController_);
@@ -1292,7 +1278,7 @@ GameplaySession::StartOutcome GameplaySession::tryStartHeldMove(
     }
     if (controls.horizontalMove) {
         return tryStartHeldDirection(
-            level,
+            puzzle,
             *controls.horizontalMove,
             controls.verticalMove,
             activeHeroController_);
@@ -1302,17 +1288,17 @@ GameplaySession::StartOutcome GameplaySession::tryStartHeldMove(
 }
 
 GameplaySession::StartOutcome GameplaySession::tryStartPlayerStep(
-    const Level& level, MoveDirection input, EntityId controller)
+    const Puzzle& puzzle, MoveDirection input, EntityId controller)
 {
-    if (!level.lecterns().empty()) {
+    if (!puzzle.lecterns().empty()) {
         const GameState& current = planningState();
         for (std::size_t i = 0; i < current.players.size(); ++i) {
             const auto& player = current.players[i];
             if (player.dead || rules::playerControllerId(current, i) != controller ||
-                rules::isUnitLocked(level, current, player.cell)) continue;
+                rules::isUnitLocked(puzzle, current, player.cell)) continue;
             const GridPosition3 destination =
-                rules::heroMovementTarget(level, current, i, input).cell;
-            if (level.lecternAt(destination)) {
+                rules::heroMovementTarget(puzzle, current, i, input).cell;
+            if (puzzle.lecternAt(destination)) {
                 // Buffered bumps wait until every animation has committed,
                 // so the reading box opens over a settled world.
                 if (moving()) return StartOutcome::Refused;
@@ -1323,20 +1309,20 @@ GameplaySession::StartOutcome GameplaySession::tryStartPlayerStep(
             }
         }
     }
-    const PlanningStamp stamp = planningStamp(level);
+    const PlanningStamp stamp = planningStamp(puzzle);
     auto& failed = failedPlayerAttempts_[static_cast<std::size_t>(input)];
     if (failed.valid && failed.stamp == stamp && failed.controller == controller) {
         // A remembered answer is still an answer: the hero is as blocked on
         // the second press as on the first.
         if (failed.outcome == StartOutcome::Impossible) {
-            noteBlockedStep(level, controller, input);
+            noteBlockedStep(puzzle, controller, input);
         }
         return failed.outcome;
     }
-    const StartOutcome outcome = planPlayerStep(level, input, controller);
+    const StartOutcome outcome = planPlayerStep(puzzle, input, controller);
     failed = { stamp, controller, outcome, outcome != StartOutcome::Started };
     if (outcome == StartOutcome::Impossible) {
-        noteBlockedStep(level, controller, input);
+        noteBlockedStep(puzzle, controller, input);
     }
     return outcome;
 }
@@ -1351,20 +1337,20 @@ void GameplaySession::dismissLectern()
     waitingForMoveRelease_ = true;
 }
 
-GameplaySession::PlanningStamp GameplaySession::planningStamp(const Level& level) const
+GameplaySession::PlanningStamp GameplaySession::planningStamp(const Puzzle& puzzle) const
 {
     // Refresh progress at mechanical leg boundaries before reading its generation.
     (void)planningState();
-    return { &level, scheduler_.stateRevision(), scheduler_.progressGeneration(),
+    return { &puzzle, scheduler_.stateRevision(), scheduler_.progressGeneration(),
         planningPolicyRevision_, scheduler_.currentStep(), config::robotPatrolSecondsPerTile };
 }
 
 GameplaySession::StartOutcome GameplaySession::planPlayerStep(
-    const Level& level, MoveDirection input, EntityId controller)
+    const Puzzle& puzzle, MoveDirection input, EntityId controller)
 {
     const GameState& current = planningState();
     std::optional<plans::PlannedAction> step = plans::planPlayerStep(
-        level,
+        puzzle,
         current,
         input,
         stepRates_,
@@ -1390,11 +1376,11 @@ GameplaySession::StartOutcome GameplaySession::planPlayerStep(
     const int stepLegs = static_cast<int>(step->legs.size());
     const GameState afterStep = step->action.after;
     const std::vector<GridPosition3> witchSwapEndpoints =
-        witchSwapDestinations(level, step->action);
+        witchSwapDestinations(puzzle, step->action);
 
     std::vector<ActionScheduler::Pending> batch;
     batch.push_back(makePending(
-        level,
+        puzzle,
         step->action,
         step->pressurePlateActivityChanged,
         step->legs,
@@ -1418,7 +1404,7 @@ GameplaySession::StartOutcome GameplaySession::planPlayerStep(
     // standing still, and could be routed through the same cell at the same
     // instant.
     if (std::optional<plans::PlannedAction> slide = plans::planSlides(
-            level,
+            puzzle,
             afterStep,
             withoutEntitiesInFlight(plans::slidingEntities(afterStep)),
             stepRates_,
@@ -1426,7 +1412,7 @@ GameplaySession::StartOutcome GameplaySession::planPlayerStep(
         slide->action.playerMoveCountBefore = step->action.playerMoveCountAfter;
         slide->action.playerMoveCountAfter = step->action.playerMoveCountAfter;
         batch.push_back(makePending(
-            level,
+            puzzle,
             slide->action,
             slide->pressurePlateActivityChanged,
             slide->legs,
@@ -1461,7 +1447,7 @@ GameplaySession::StartOutcome GameplaySession::planPlayerStep(
         const auto& hero = before.players[index];
         if (hero.dead || hero.sliding ||
             rules::playerControllerId(before, index) != controller) continue;
-        const auto attempted = rules::heroMovementTarget(level, before, index, input);
+        const auto attempted = rules::heroMovementTarget(puzzle, before, index, input);
         if (attempted.teleportBeam != BeamColor::Pink) continue;
         const EntityId id = resolvedEntityId(EntityKind::Player, hero.id, index);
         const auto after = std::ranges::find_if(afterStep.players, [&](const auto& candidate) {
@@ -1483,7 +1469,7 @@ GameplaySession::StartOutcome GameplaySession::planPlayerStep(
                     MoveDirection::Down, MoveDirection::Left },
                 [&](MoveDirection direction) {
                     const auto target =
-                        rules::heroMovementTarget(level, destination, index, direction).cell;
+                        rules::heroMovementTarget(puzzle, destination, index, direction).cell;
                     return target == *readingLectern_;
                 });
         };
@@ -1521,13 +1507,13 @@ std::vector<EntityId> GameplaySession::withoutEntitiesInFlight(
 }
 
 GameplaySession::StartOutcome GameplaySession::tryStartAmbientMotion(
-    const Level& level)
+    const Puzzle& puzzle)
 {
-    const PlanningStamp stamp = planningStamp(level);
+    const PlanningStamp stamp = planningStamp(puzzle);
     if (failedAmbientAttempt_.valid && failedAmbientAttempt_.stamp == stamp) {
         return failedAmbientAttempt_.outcome;
     }
-    const StartOutcome outcome = planAmbientMotion(level);
+    const StartOutcome outcome = planAmbientMotion(puzzle);
     failedAmbientAttempt_ = { stamp, invalidEntityId, outcome,
         outcome != StartOutcome::Started };
     return outcome;
@@ -1563,14 +1549,14 @@ bool GameplaySession::actionUsesMovingPlatformSupport(const Action& action) cons
     return false;
 }
 
-GameplaySession::StartOutcome GameplaySession::planAmbientMotion(const Level& level)
+GameplaySession::StartOutcome GameplaySession::planAmbientMotion(const Puzzle& puzzle)
 {
     const GameState& current = planningState();
     if (std::optional<plans::PlannedAction> volley = plans::planTurretVolley(
-            level,
+            puzzle,
             current,
             withoutEntitiesInFlight(
-                rules::mutuallyFacingTurrets(level, current)),
+                rules::mutuallyFacingTurrets(puzzle, current)),
             stepRates_,
             stepDurationSeconds_)) {
         volley->action.playerMoveCountBefore = playerMoveCount_;
@@ -1579,7 +1565,7 @@ GameplaySession::StartOutcome GameplaySession::planAmbientMotion(const Level& le
             return StartOutcome::Impossible;
         }
         return beginAction(
-                   level,
+                   puzzle,
                    volley->action,
                    volley->pressurePlateActivityChanged,
                    std::move(volley->legs),
@@ -1595,7 +1581,7 @@ GameplaySession::StartOutcome GameplaySession::planAmbientMotion(const Level& le
     // a slide overrides the belt under it, and an entity only becomes a rider
     // once it has stopped.
     if (std::optional<plans::PlannedAction> slide = plans::planSlides(
-            level,
+            puzzle,
             current,
             withoutEntitiesInFlight(plans::slidingEntities(current)),
             stepRates_,
@@ -1607,7 +1593,7 @@ GameplaySession::StartOutcome GameplaySession::planAmbientMotion(const Level& le
         }
         const std::size_t group = continuationCausalGroup(slide->action);
         return beginAction(
-                   level,
+                   puzzle,
                    slide->action,
                    slide->pressurePlateActivityChanged,
                    std::move(slide->legs),
@@ -1619,13 +1605,13 @@ GameplaySession::StartOutcome GameplaySession::planAmbientMotion(const Level& le
             : StartOutcome::Refused;
     }
 
-    auto conveyorActors = withoutEntitiesInFlight(plans::conveyorRiders(level, current));
+    auto conveyorActors = withoutEntitiesInFlight(plans::conveyorRiders(puzzle, current));
     std::erase_if(conveyorActors, [&](EntityId id) {
         return std::ranges::any_of(scheduler_.inFlight(), [&](const auto& action) {
             return actionMovesPlatformRider(action.plan, id);
         });
     });
-    const auto streamActors = plans::waterStreamRiders(level, current);
+    const auto streamActors = plans::waterStreamRiders(puzzle, current);
     // Belts and currents run on separate clocks. Keep each surface's riders
     // together so a following platform can enter the cell its leader vacates.
     for (const bool stream : { false, true }) {
@@ -1634,7 +1620,7 @@ GameplaySession::StartOutcome GameplaySession::planAmbientMotion(const Level& le
             return (std::ranges::find(streamActors, id) != streamActors.end()) != stream;
         });
         if (std::optional<plans::PlannedAction> ride = plans::planConveyorRides(
-                level,
+                puzzle,
                 current,
                 std::move(actors),
                 stepRates_,
@@ -1646,7 +1632,7 @@ GameplaySession::StartOutcome GameplaySession::planAmbientMotion(const Level& le
                 return StartOutcome::Impossible;
             }
             return beginAction(
-                       level,
+                       puzzle,
                        ride->action,
                        ride->pressurePlateActivityChanged,
                        std::move(ride->legs),
@@ -1666,7 +1652,7 @@ GameplaySession::StartOutcome GameplaySession::planAmbientMotion(const Level& le
         });
     });
     if (std::optional<plans::PlannedAction> patrol = plans::planRobotPatrols(
-            level,
+            puzzle,
             current,
             robotActors,
             stepRates_,
@@ -1677,7 +1663,7 @@ GameplaySession::StartOutcome GameplaySession::planAmbientMotion(const Level& le
             return StartOutcome::Impossible;
         }
         return beginAction(
-                   level,
+                   puzzle,
                    patrol->action,
                    patrol->pressurePlateActivityChanged,
                    std::move(patrol->legs),
@@ -1694,23 +1680,23 @@ GameplaySession::StartOutcome GameplaySession::planAmbientMotion(const Level& le
 }
 
 GameplaySession::StartOutcome GameplaySession::tryStartActivationAction(
-    const Level& level)
+    const Puzzle& puzzle)
 {
-    const PlanningStamp stamp = planningStamp(level);
+    const PlanningStamp stamp = planningStamp(puzzle);
     if (failedActivationAttempt_.valid && failedActivationAttempt_.stamp == stamp) {
         return failedActivationAttempt_.outcome;
     }
-    const StartOutcome outcome = planActivationAction(level);
+    const StartOutcome outcome = planActivationAction(puzzle);
     failedActivationAttempt_ = { stamp, invalidEntityId, outcome,
         outcome != StartOutcome::Started };
     return outcome;
 }
 
-GameplaySession::StartOutcome GameplaySession::planActivationAction(const Level& level)
+GameplaySession::StartOutcome GameplaySession::planActivationAction(const Puzzle& puzzle)
 {
     const GameState& current = planningState();
     std::optional<rules::MirrorActivationPreview> activation =
-        rules::previewActivation(level, current);
+        rules::previewActivation(puzzle, current);
     if (!activation) {
         return StartOutcome::Impossible;
     }
@@ -1728,7 +1714,7 @@ GameplaySession::StartOutcome GameplaySession::planActivationAction(const Level&
         lastMirrorSwapDestinations_.clear();
         return StartOutcome::Impossible;
     }
-    if (!beginAction(level, action, activation->pressurePlateActivityChanged)) {
+    if (!beginAction(puzzle, action, activation->pressurePlateActivityChanged)) {
         lastMirrorSwapDestinations_.clear();
         return StartOutcome::Refused;
     }
@@ -1741,10 +1727,10 @@ GameplaySession::StartOutcome GameplaySession::planActivationAction(const Level&
 }
 
 GameplaySession::StartOutcome GameplaySession::tryStartGemAction(
-    const Level& level, EntityId controller)
+    const Puzzle& puzzle, EntityId controller)
 {
     const GameState& current = planningState();
-    auto handled = rules::handleGem(level, current, controller);
+    auto handled = rules::handleGem(puzzle, current, controller);
     if (!handled) return StartOutcome::Impossible;
     Action action {
         .before = current,
@@ -1754,7 +1740,7 @@ GameplaySession::StartOutcome GameplaySession::tryStartGemAction(
         .playerMoveCountAfter = playerMoveCount_,
     };
     if (!actionAdmissionAllows(action)) return StartOutcome::Impossible;
-    if (!beginAction(level, action, worldSignalsChanged(level, action.before, action.after))) {
+    if (!beginAction(puzzle, action, worldSignalsChanged(puzzle, action.before, action.after))) {
         return StartOutcome::Refused;
     }
     autoMotionPaused_ = false;
@@ -1762,7 +1748,7 @@ GameplaySession::StartOutcome GameplaySession::tryStartGemAction(
     return StartOutcome::Started;
 }
 
-GameplaySession::StartOutcome GameplaySession::tryStartUndoMove(const Level& level)
+GameplaySession::StartOutcome GameplaySession::tryStartUndoMove(const Puzzle& puzzle)
 {
     if (undoHistory_.empty()) {
         return StartOutcome::Impossible;
@@ -1787,8 +1773,8 @@ GameplaySession::StartOutcome GameplaySession::tryStartUndoMove(const Level& lev
     if (!actionAdmissionAllows(action)) {
         return StartOutcome::Impossible;
     }
-    if (!beginAction(level, action, worldSignalsChanged(
-            level, action.before, action.after))) {
+    if (!beginAction(puzzle, action, worldSignalsChanged(
+            puzzle, action.before, action.after))) {
         return StartOutcome::Refused;
     }
     autoMotionPaused_ = true;
@@ -1799,7 +1785,7 @@ GameplaySession::StartOutcome GameplaySession::tryStartUndoMove(const Level& lev
 }
 
 GameplaySession::StartOutcome GameplaySession::tryStartRestart(
-    const Level& level)
+    const Puzzle& puzzle)
 {
     // Same reasoning as undo: a restart rewrites the whole world, so it cannot
     // share it with an action that planned against the old one.
@@ -1808,7 +1794,7 @@ GameplaySession::StartOutcome GameplaySession::tryStartRestart(
     }
 
     std::optional<Action> action =
-        plans::restart(level, state(), stepDurationSeconds_);
+        plans::restart(puzzle, state(), stepDurationSeconds_);
     if (!action) {
         return StartOutcome::Impossible;
     }
@@ -1818,8 +1804,8 @@ GameplaySession::StartOutcome GameplaySession::tryStartRestart(
     if (!actionAdmissionAllows(*action)) {
         return StartOutcome::Impossible;
     }
-    if (!beginAction(level, *action, worldSignalsChanged(
-            level, action->before, action->after))) {
+    if (!beginAction(puzzle, *action, worldSignalsChanged(
+            puzzle, action->before, action->after))) {
         return StartOutcome::Refused;
     }
     autoMotionPaused_ = false;
@@ -1832,13 +1818,13 @@ GameplaySession::StartOutcome GameplaySession::tryStartRestart(
 }
 
 GameplaySession::StartOutcome GameplaySession::tryStartHeldDirection(
-    const Level& level,
+    const Puzzle& puzzle,
     MoveDirection direction,
     std::optional<MoveDirection> queuedDirection,
     EntityId controller)
 {
     const StartOutcome outcome = tryStartPlayerStep(
-        level, direction, controller);
+        puzzle, direction, controller);
     if (outcome != StartOutcome::Started) {
         return outcome;
     }
@@ -1927,7 +1913,7 @@ void GameplaySession::setActionDuration(
 }
 
 bool GameplaySession::beginAction(
-    const Level& level,
+    const Puzzle& puzzle,
     const Action& action,
     bool pressurePlateActivityChanged,
     std::vector<GameState> legs,
@@ -1938,7 +1924,7 @@ bool GameplaySession::beginAction(
     std::vector<EntityId> robotPatrolActors)
 {
     if (actionUsesMovingPlatformSupport(action)) return false;
-    ActionScheduler::Pending pending = makePending(level, action,
+    ActionScheduler::Pending pending = makePending(puzzle, action,
         pressurePlateActivityChanged, legs, turretShots, deferral, portalTransits);
     const auto admission = scheduler_.tryStart(
         action,
@@ -1988,7 +1974,7 @@ bool GameplaySession::actionAdmissionAllows(
 }
 
 ActionScheduler::Pending GameplaySession::makePending(
-    const Level& level,
+    const Puzzle& puzzle,
     const Action& action,
     bool pressurePlateActivityChanged,
     const std::vector<GameState>& legs,
@@ -2020,8 +2006,8 @@ ActionScheduler::Pending GameplaySession::makePending(
     // own state. Hold its cell until that effort finishes, just as a walk
     // holds its actor, so another input cannot move it during the break.
     for (std::size_t index = 0; index < action.before.players.size(); ++index) {
-        if (plans::stoneBrokenByPlayer(level, action, index) ||
-            plans::redGateUnlockedByPlayer(level, action, index)) {
+        if (plans::stoneBrokenByPlayer(puzzle, action, index) ||
+            plans::redGateUnlockedByPlayer(puzzle, action, index)) {
             reservations.cells.push_back({ .cell = action.before.players[index].cell });
         }
     }
@@ -2035,14 +2021,14 @@ ActionScheduler::Pending GameplaySession::makePending(
         for (std::size_t index = 0; index < count; ++index) {
             const auto& from = previous->movables[index];
             const auto& to = leg.movables[index];
-            if (rules::lilyPadDrivenByRock(level, *previous, leg, index)) {
+            if (rules::lilyPadDrivenByRock(puzzle, *previous, leg, index)) {
                 waterMomentum = true;
             }
             if (!tileTypeIsSkippingStone(from.type) || from.fallen || from.dead ||
                 (!from.sliding && !to.sliding)) continue;
             waterMomentum = waterMomentum ||
-                tileTypeIsWater(level.supportingTileAt(from.cell).value_or(TileType::Air)) ||
-                tileTypeIsWater(level.supportingTileAt(to.cell).value_or(TileType::Air));
+                tileTypeIsWater(puzzle.supportingTileAt(from.cell).value_or(TileType::Air)) ||
+                tileTypeIsWater(puzzle.supportingTileAt(to.cell).value_or(TileType::Air));
         }
         previous = &leg;
     }
@@ -2060,7 +2046,7 @@ ActionScheduler::Pending GameplaySession::makePending(
         .reservations = std::move(reservations),
         .legs = legs,
         .legDurationsSeconds = waterMomentum
-            ? plans::legDurations(&level, action.before, legs, action.durationSeconds)
+            ? plans::legDurations(&puzzle, action.before, legs, action.durationSeconds)
             : std::vector<float> {},
         .turretShots = turretShots,
         .portalTransits = portalTransits,

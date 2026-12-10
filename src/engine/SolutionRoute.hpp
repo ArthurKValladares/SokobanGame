@@ -1,6 +1,6 @@
 #pragma once
 
-#include "engine/LevelLocation.hpp"
+#include "engine/PuzzleId.hpp"
 #include "engine/Solution.hpp"
 
 #include <cstddef>
@@ -13,7 +13,7 @@
 
 namespace sokoban {
 
-inline constexpr std::size_t solutionRouteMaximumScreens = 256;
+inline constexpr std::size_t solutionRouteMaximumPuzzles = 256;
 inline constexpr std::size_t solutionRouteMaximumFrames = 216'000;
 inline constexpr std::size_t solutionRouteMaximumNameBytes = 128;
 inline constexpr std::size_t solutionRouteMaximumSlugBytes = 64;
@@ -21,14 +21,14 @@ inline constexpr std::string_view solutionRoutePlaybackPolicy = "solution_frames
 
 struct SolutionRoute {
     std::string name;
-    std::vector<LevelLocation> screens;
+    std::vector<PuzzleId> puzzles;
     uint32_t randomSeed = 0x534f4b4fU;
 
     bool operator==(const SolutionRoute&) const = default;
 };
 
 struct SolutionRouteSource {
-    LevelLocation location;
+    PuzzleId location;
     std::filesystem::path solutionFile;
     std::string label;
     std::size_t inputs = 0;
@@ -54,10 +54,10 @@ struct SolutionRouteDocument {
     std::string_view slug, const SolutionRoute& route, bool overwrite = true);
 void removeSolutionRoute(const std::filesystem::path& directory, std::string_view slug);
 [[nodiscard]] std::vector<SolutionRouteDocument> listSolutionRoutes(const std::filesystem::path& directory);
-// One row per catalog screen, including an explanation for missing, stale or
+// One row per catalog puzzle, including an explanation for missing, stale or
 // invalid solutions. Reads existing files and never reconciles or changes them.
 [[nodiscard]] std::vector<SolutionRouteSource> scanSolutionRouteSources(
-    const std::filesystem::path& levelsRoot, const std::filesystem::path& solutionsRoot,
+    const std::filesystem::path& campaignRoot, const std::filesystem::path& solutionsRoot,
     const AnimationCatalog* animations = nullptr);
 
 struct SolutionRouteFrame {
@@ -68,7 +68,7 @@ struct SolutionRouteFrame {
 };
 
 struct SolutionRouteSegment {
-    LevelLocation location;
+    PuzzleId location;
     bool playingDraft = true;
     std::string solutionFingerprint;
     std::vector<SolutionRouteFrame> frames;
@@ -93,7 +93,7 @@ struct SolutionRoutePlan {
 // state and the supplied animation catalog; campaign completion is handled by
 // the caller only after the segment's final verified frame.
 [[nodiscard]] SolutionRoutePlan compileSolutionRoute(const SolutionRoute& route,
-    const std::filesystem::path& levelsRoot, const std::filesystem::path& solutionsRoot,
+    const std::filesystem::path& campaignRoot, const std::filesystem::path& solutionsRoot,
     const AnimationCatalog* animations = nullptr);
 
 } // namespace sokoban

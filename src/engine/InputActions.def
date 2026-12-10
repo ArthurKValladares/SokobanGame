@@ -19,7 +19,7 @@ SOKOBAN_INPUT_ACTION(Undo, "undo", "Undo", "", Global, Controls, 4,
     KeyboardBinding { "Z" }, GamepadButtonBinding { "west" })
 SOKOBAN_INPUT_ACTION(Restart, "restart", "Restart", "", Gameplay, Controls, 5,
     KeyboardBinding { "R" }, GamepadButtonBinding { "north" })
-SOKOBAN_INPUT_ACTION(ShowTopDownView, "showTopDownView", "Current Screen Top-Down", "Top down view", Gameplay, Controls, 7,
+SOKOBAN_INPUT_ACTION(ShowTopDownView, "showTopDownView", "Top-Down View", "Top down view", Gameplay, Controls, 7,
     KeyboardBinding { "T" })
 SOKOBAN_INPUT_ACTION(ShowOverworldMap, "showOverworldMap", "Whole Overworld Map", "Overworld map", Gameplay, Controls, 8,
     KeyboardBinding { "Tab" }, GamepadAxisBinding { "lefttrigger", AxisDirection::Positive, 0.5f })
@@ -33,7 +33,7 @@ SOKOBAN_INPUT_ACTION(EditorDeleteTile, "editorDeleteTile", "Delete tile (hold)",
     KeyboardBinding { "D" })
 SOKOBAN_INPUT_ACTION(EditorMoveTile, "editorMoveTile", "Move tile object (hold)", "", Editor, EditorEditing, 2,
     KeyboardBinding { "M" })
-SOKOBAN_INPUT_ACTION(PreviewScreen, "previewScreen", "Preview screen", "", Gameplay, Controls, 10,
+SOKOBAN_INPUT_ACTION(PreviewPuzzle, "previewPuzzle", "Preview puzzle", "", Gameplay, Controls, 10,
     KeyboardBinding { "B" }, GamepadButtonBinding { "rightshoulder" })
 SOKOBAN_INPUT_ACTION(CycleHero, "cycleHero", "Cycle active hero", "", Gameplay, Controls, 6,
     KeyboardBinding { "Q" }, GamepadButtonBinding { "leftshoulder" })

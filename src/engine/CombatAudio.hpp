@@ -10,7 +10,7 @@ namespace sokoban {
 struct ActionPlan;
 struct GameState;
 class AnimationCatalog;
-class Level;
+class Puzzle;
 namespace plans {
 struct TurretShotCue;
 }
@@ -20,7 +20,7 @@ struct TurretShotCue;
 // and ordinary landing contacts belong to physical audio.
 void appendCombatSoundCues(
     std::vector<GameplaySoundCue>& into,
-    const Level& level,
+    const Puzzle& puzzle,
     const ActionPlan& action,
     const AnimationCatalog* catalog = nullptr,
     std::span<const plans::TurretShotCue> shots = {},

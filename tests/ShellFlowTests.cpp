@@ -89,7 +89,7 @@ void testTitleResults()
             sokoban::ShellTitleAction { sokoban::title::Continue {} },
             { .gameLoaded = false, .titleOpen = true });
         CHECK(commands.size() == 2);
-        CHECK(commandAt<sokoban::shell::LoadCurrentScreen>(commands, 0) != nullptr);
+        CHECK(commandAt<sokoban::shell::LoadCurrentWorld>(commands, 0) != nullptr);
         CHECK(commandAt<sokoban::shell::CloseTitle>(commands, 1) != nullptr);
     }
     CHECK(only<sokoban::shell::CloseTitle>(flow.handle(
@@ -168,7 +168,7 @@ void testNewGameOnSlotStopsAfterSwitchFailure()
     sokoban::SaveSlotManager manager(
         directory.path(), std::chrono::milliseconds(0));
     sokoban::PlayerProfile liveProfile = manager.loadActiveProfile();
-    liveProfile.setCurrentScreen(2, 1);
+    liveProfile.setCurrentPuzzle({ 7 });
     const sokoban::PlayerProfile profileBeforeFailure = liveProfile;
     bool titleOpen = true;
     bool gameStarted = false;

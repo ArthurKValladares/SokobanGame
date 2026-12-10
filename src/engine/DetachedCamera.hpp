@@ -12,7 +12,7 @@ namespace sokoban {
 class InputState;
 struct RenderFrameData;
 
-// A temporary camera pose, independent of authored screen camera angles.
+// A temporary camera pose, independent of authored board camera angles.
 class DetachedCamera {
 public:
     struct Settings {

@@ -136,9 +136,9 @@ FramedBoardArea framedBoardArea(const RenderFrameData& frameData)
     // before it fits the camera. Keep the two in step.
     const RenderFrameData::CameraExtent extent =
         frameData.cameraExtent.value_or(RenderFrameData::CameraExtent {
-            .width = frameData.levelWidth,
-            .height = frameData.levelHeight,
-            .depth = frameData.levelDepth,
+            .width = frameData.boardWidth,
+            .height = frameData.boardHeight,
+            .depth = frameData.boardDepth,
         });
     float originX =
         static_cast<float>(extent.originX) + frameData.cameraOffset.x;
@@ -244,7 +244,7 @@ TileRenderLayout calculateTileLayout(
     Vec2 renderExtent)
 {
     const BoardPixelLayout pixelLayout = calculateBoardPixelLayout(
-        renderExtent, frameData.levelWidth, frameData.levelHeight);
+        renderExtent, frameData.boardWidth, frameData.boardHeight);
     const Vec2 safeExtent {
         std::max(renderExtent.x, 1.0f),
         std::max(renderExtent.y, 1.0f),
@@ -265,7 +265,7 @@ IsoRenderLayout calculateIsoLayout(
     const RenderFrameData& frameData,
     Vec2 renderExtent)
 {
-    if (frameData.levelWidth == 0 || frameData.levelHeight == 0) {
+    if (frameData.boardWidth == 0 || frameData.boardHeight == 0) {
         return {};
     }
 
@@ -277,9 +277,9 @@ IsoRenderLayout calculateIsoLayout(
         config::cameraYawDegrees) * radiansPerDegree;
     const RenderFrameData::CameraExtent sourceCameraExtent =
         frameData.cameraExtent.value_or(RenderFrameData::CameraExtent {
-            .width = frameData.levelWidth,
-            .height = frameData.levelHeight,
-            .depth = frameData.levelDepth,
+            .width = frameData.boardWidth,
+            .height = frameData.boardHeight,
+            .depth = frameData.boardDepth,
         });
     // framedBoardArea derives this rectangle too. Keep the two in step.
     struct ContinuousCameraExtent {
@@ -2140,9 +2140,9 @@ void IsoScenePreparer::appendWaterFaces(
                 water.elevation);
             if (footprint.valid) {
                 const float boardRight =
-                    static_cast<float>(frameData.levelWidth);
+                    static_cast<float>(frameData.boardWidth);
                 const float boardBottom =
-                    static_cast<float>(frameData.levelHeight);
+                    static_cast<float>(frameData.boardHeight);
                 if (right <= -1.0f) {
                     left = std::min(left, footprint.left);
                     top = std::min(top, footprint.top);
@@ -2379,8 +2379,8 @@ std::optional<GridFaceHit> pickNearestGridFace(
     const PreparedRenderScene& scene,
     Vec2 pixelPosition,
     Vec2 outputExtent,
-    uint32_t levelWidth,
-    uint32_t levelHeight,
+    uint32_t boardWidth,
+    uint32_t boardHeight,
     uint32_t gridPickBorder,
     bool allowNeighboringPortals)
 {
@@ -2395,8 +2395,8 @@ std::optional<GridFaceHit> pickNearestGridFace(
         if (!face.pickable) return;
         const bool outsideBoard = face.pickBoundsCell.x < -pickBorder ||
             face.pickBoundsCell.y < -pickBorder ||
-            face.pickBoundsCell.x >= static_cast<int>(levelWidth) + pickBorder ||
-            face.pickBoundsCell.y >= static_cast<int>(levelHeight) + pickBorder;
+            face.pickBoundsCell.x >= static_cast<int>(boardWidth) + pickBorder ||
+            face.pickBoundsCell.y >= static_cast<int>(boardHeight) + pickBorder;
         if (outsideBoard && !face.pickOutsideBoard && !(allowNeighboringPortals && face.portalAperture)) return;
         std::array<Vec3, 4> pixelQuad {};
         std::array<Vec2, 4> pixelQuad2D {};
@@ -2438,19 +2438,19 @@ std::optional<GridFaceHit> pickNearestGridFace(
 
 std::optional<GridPosition3> IsoScenePreparer::pickGridCell(
     const PreparedRenderScene& scene, Vec2 pixelPosition, Vec2 outputExtent,
-    uint32_t levelWidth, uint32_t levelHeight, uint32_t gridPickBorder) const
+    uint32_t boardWidth, uint32_t boardHeight, uint32_t gridPickBorder) const
 {
     const auto hit = pickNearestGridFace(
-        scene, pixelPosition, outputExtent, levelWidth, levelHeight, gridPickBorder, false);
+        scene, pixelPosition, outputExtent, boardWidth, boardHeight, gridPickBorder, false);
     return hit ? std::optional { hit->cell } : std::nullopt;
 }
 
 std::optional<GridPosition3> IsoScenePreparer::pickPortalCell(
     const PreparedRenderScene& scene, Vec2 pixelPosition, Vec2 outputExtent,
-    uint32_t levelWidth, uint32_t levelHeight, uint32_t gridPickBorder)
+    uint32_t boardWidth, uint32_t boardHeight, uint32_t gridPickBorder)
 {
     const auto hit = pickNearestGridFace(
-        scene, pixelPosition, outputExtent, levelWidth, levelHeight, gridPickBorder, true);
+        scene, pixelPosition, outputExtent, boardWidth, boardHeight, gridPickBorder, true);
     return hit && hit->portalAperture ? std::optional { hit->cell } : std::nullopt;
 }
 

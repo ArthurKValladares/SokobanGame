@@ -2,7 +2,7 @@
 
 #include "engine/CampaignSession.hpp"
 #include "engine/GameplaySession.hpp"
-#include "engine/MakerLevelProgress.hpp"
+#include "engine/MakerPuzzleProgress.hpp"
 #include "engine/OverworldMap.hpp"
 #include "engine/OverworldView.hpp"
 #include "engine/Rules.hpp"
@@ -61,7 +61,7 @@ public:
 
     void writeScreen(
         OverworldScreenId id,
-        const Level::Definition& definition) const
+        const Puzzle::Definition& definition) const
     {
         const std::filesystem::path path =
             root / ("screen" + std::to_string(id) + ".scr");
@@ -70,7 +70,7 @@ public:
             throw std::runtime_error("cannot write test screen");
         }
         for (const std::string& line :
-             Level::serializeDefinition(definition)) {
+             Puzzle::serializeDefinition(definition)) {
             file << line << '\n';
         }
     }
@@ -83,8 +83,8 @@ public:
     std::filesystem::path root;
 };
 
-Level::Definition westDefinition(
-    std::vector<Level::ScreenSelector> selectors = {})
+Puzzle::Definition westDefinition(
+    std::vector<Puzzle::PuzzleSelector> selectors = {})
 {
     return {
         .layers = {
@@ -95,8 +95,8 @@ Level::Definition westDefinition(
     };
 }
 
-Level::Definition eastDefinition(
-    std::vector<Level::ScreenSelector> selectors = {})
+Puzzle::Definition eastDefinition(
+    std::vector<Puzzle::PuzzleSelector> selectors = {})
 {
     return {
         .layers = {
@@ -127,7 +127,7 @@ void finishAction(GameplaySession& session)
     session.completeActiveAction();
 }
 
-void move(GameplaySession& session, const Level& level, MoveDirection direction)
+void move(GameplaySession& session, const Puzzle& level, MoveDirection direction)
 {
     session.queueMove(direction);
     CHECK(session.tryStartNextAction(level, {}));
@@ -142,18 +142,18 @@ void testCameraAndLightingRemainSpecificToEachOverworldScreen()
     auto east = eastDefinition();
     west.cameraAngles = CameraAngles { 45.0f, 90.0f };
     east.cameraAngles = CameraAngles { 60.0f, -90.0f };
-    west.lighting = ScreenLighting { 50.0f, 60.0f, LightingMood::Moonlight };
-    east.lighting = ScreenLighting { -10.0f, 70.0f, LightingMood::GoldenHour };
+    west.lighting = BoardLighting { 50.0f, 60.0f, LightingMood::Moonlight };
+    east.lighting = BoardLighting { -10.0f, 70.0f, LightingMood::GoldenHour };
     project.writeLayout(eastWestLayout());
     project.writeScreen(1, west);
     project.writeScreen(2, east);
     const auto map = OverworldMap::load(project.root);
     CHECK(map.screen(1)->definition.cameraAngles == west.cameraAngles);
     CHECK(map.screen(2)->definition.cameraAngles == east.cameraAngles);
-    CHECK(!map.level().cameraAngles());
+    CHECK(!map.board().cameraAngles());
     CHECK(map.screen(1)->definition.lighting == west.lighting);
     CHECK(map.screen(2)->definition.lighting == east.lighting);
-    CHECK(!map.level().lighting());
+    CHECK(!map.board().lighting());
 
     east.cameraAngles.reset();
     east.lighting.reset();
@@ -179,8 +179,8 @@ void testLightingEditsPreserveOverworldFingerprint()
     project.writeScreen(1, west);
     project.writeScreen(2, east);
     const auto original = OverworldMap::load(project.root).fingerprint();
-    west.lighting = ScreenLighting { 50.0f, 60.0f, LightingMood::Moonlight };
-    east.lighting = ScreenLighting { -40.0f, 30.0f, LightingMood::Overcast };
+    west.lighting = BoardLighting { 50.0f, 60.0f, LightingMood::Moonlight };
+    east.lighting = BoardLighting { -40.0f, 30.0f, LightingMood::Overcast };
     project.writeScreen(1, west);
     project.writeScreen(2, east);
     CHECK(OverworldMap::load(project.root).fingerprint() == original);
@@ -208,18 +208,17 @@ void testOneTileScreenCanEnterItsStartingPuzzle()
 {
     TEST("oneTileScreenCanEnterItsStartingPuzzle");
     TestProject project("one_tile");
-    const LevelLocation puzzle { 0, 0 };
+    const PuzzleId puzzle { 0 };
     project.writeLayout({ .screenWidth = 1, .screenHeight = 1,
-        .screens = { { .id = 1, .file = "screen1.scr" } },
-        .authoredSelectorOrder = true });
+        .screens = { { .id = 1, .file = "screen1.scr" } } });
     project.writeScreen(1, {
         .layers = { { "." }, { "C" } },
         .selectors = { { .id = 1, .cell = { 0, 0, 1 }, .target = puzzle } },
     });
     const OverworldMap map = OverworldMap::load(project.root);
     GameplaySession session;
-    session.reset(map.level());
-    const auto* flag = CampaignSession::selectorForInteraction(map.level(), session);
+    session.reset(map.board());
+    const auto* flag = CampaignSession::selectorForInteraction(map.board(), session);
     CHECK(flag && flag->target == puzzle);
 }
 
@@ -231,18 +230,18 @@ void testCompositionAndGameplayCrossASeam()
         {
             .id = 7,
             .cell = { 1, 0, 1 },
-            .target = LevelLocation { .level = 0, .screen = 0 },
+            .target = PuzzleId { 0 },
         },
     }));
     project.writeScreen(2, eastDefinition());
     project.writeLayout(eastWestLayout());
 
     const OverworldMap map = OverworldMap::load(project.root);
-    CHECK(map.level().width() == 6);
-    CHECK(map.level().height() == 2);
-    CHECK(map.level().depth() == 2);
-    CHECK(map.level().character() == CharacterType::Lorekeeper);
-    CHECK(map.level().playerStart() == GridPosition3({ 1, 1, 1 }));
+    CHECK(map.board().width() == 6);
+    CHECK(map.board().height() == 2);
+    CHECK(map.board().depth() == 2);
+    CHECK(map.board().character() == CharacterType::Lorekeeper);
+    CHECK(map.board().playerStart() == GridPosition3({ 1, 1, 1 }));
     CHECK(map.screenAt({ 2, 1, 1 }) ==
         std::optional<OverworldScreenId> { 1 });
     CHECK(map.screenAt({ 3, 1, 1 }) ==
@@ -262,12 +261,12 @@ void testCompositionAndGameplayCrossASeam()
     CHECK(OverworldMap::load(project.root).fingerprint() == map.fingerprint());
 
     GameplaySession session;
-    session.reset(map.level());
+    session.reset(map.board());
     CHECK(session.state().players[0].character == CharacterType::Lorekeeper);
     session.setStepDurationSeconds(0.01f);
-    move(session, map.level(), MoveDirection::Right);
+    move(session, map.board(), MoveDirection::Right);
     CHECK(session.state().players[0].cell == GridPosition3({ 2, 1, 1 }));
-    move(session, map.level(), MoveDirection::Right);
+    move(session, map.board(), MoveDirection::Right);
     CHECK(session.state().players[0].cell == GridPosition3({ 3, 1, 1 }));
     CHECK(map.screenAt(session.state().players[0].cell) ==
         std::optional<OverworldScreenId> { 2 });
@@ -287,7 +286,7 @@ void testCompositionAndGameplayCrossASeam()
     CHECK(!CampaignSession::sharedPlayerScreen(map, splitPlayers));
 
     session.queueUndo();
-    CHECK(session.tryStartNextAction(map.level(), {}));
+    CHECK(session.tryStartNextAction(map.board(), {}));
     finishAction(session);
     CHECK(session.state().players[0].cell == GridPosition3({ 2, 1, 1 }));
     CHECK(map.screenAt(session.state().players[0].cell) ==
@@ -309,7 +308,7 @@ void testNegativeSlotsNormalizeWithoutChangingIdentity()
     CHECK(map.normalizationOffset() == GridPosition({ 15, 6 }));
     CHECK(map.screen(1)->origin == GridPosition({ 0, 0 }));
     CHECK(map.screen(2)->origin == GridPosition({ 3, 0 }));
-    CHECK(map.level().playerStart() == GridPosition3({ 1, 1, 1 }));
+    CHECK(map.board().playerStart() == GridPosition3({ 1, 1, 1 }));
 }
 
 void testObjectLinkColorsStayLocalToTheirAuthoredScreen()
@@ -332,11 +331,11 @@ void testObjectLinkColorsStayLocalToTheirAuthoredScreen()
     project.writeLayout(eastWestLayout());
 
     const OverworldMap map = OverworldMap::load(project.root);
-    CHECK(map.level().movableTiles().size() == 2);
-    CHECK(!map.level().movablesAreLinked(0, 1));
+    CHECK(map.board().movableTiles().size() == 2);
+    CHECK(!map.board().movablesAreLinked(0, 1));
     const GameState moved = rules::step(
-        map.level(),
-        rules::initialState(map.level()),
+        map.board(),
+        rules::initialState(map.board()),
         MoveDirection::Right);
     CHECK(moved.movables[0].cell == GridPosition3({ 2, 0, 1 }));
     CHECK(moved.movables[1].cell == GridPosition3({ 4, 0, 1 }));
@@ -347,13 +346,13 @@ void testActionAdmissionAndCameraTransition()
     TEST("actionAdmissionAndCameraTransition");
     TestProject project("view_transition");
     auto west = westDefinition();
-    west.lighting = ScreenLighting { .mood = LightingMood::Moonlight };
+    west.lighting = BoardLighting { .mood = LightingMood::Moonlight };
     project.writeScreen(1, west);
     project.writeScreen(2, eastDefinition());
     project.writeLayout(eastWestLayout());
     const OverworldMap map = OverworldMap::load(project.root);
 
-    GameState committed = rules::initialState(map.level());
+    GameState committed = rules::initialState(map.board());
     committed.players.front().cell = { 2, 1, 1 };
     GameState projected = committed;
     projected.players.front().cell = { 3, 1, 1 };
@@ -444,9 +443,9 @@ void testActionAdmissionAndCameraTransition()
 
     RenderFrameData settledFrame;
     settledFrame.viewMode = RenderViewMode::Isometric3D;
-    settledFrame.levelWidth = map.level().width();
-    settledFrame.levelHeight = map.level().height();
-    settledFrame.levelDepth = map.level().depth();
+    settledFrame.boardWidth = map.board().width();
+    settledFrame.boardHeight = map.board().height();
+    settledFrame.boardDepth = map.board().depth();
     settledFrame.cameraExtent = halfway.cameraExtent;
     RenderFrameData movingFrame = settledFrame;
     movingFrame.cameraOffset = halfway.cameraOffset;
@@ -479,16 +478,16 @@ void testActionAdmissionAndCameraTransition()
     CHECK(overworldActionStateAllowed(map, split));
 
     GameplaySession session;
-    session.reset(map.level());
+    session.reset(map.board());
     session.setActionAdmissionPolicy(
         [](const GameState&) { return false; });
     session.queueMove(MoveDirection::Right);
-    CHECK(!session.tryStartNextAction(map.level(), {}));
+    CHECK(!session.tryStartNextAction(map.board(), {}));
     CHECK(!session.moving());
     CHECK(session.state().players.front().cell == GridPosition3({ 1, 1, 1 }));
     session.clearActionAdmissionPolicy();
     session.queueMove(MoveDirection::Right);
-    CHECK(session.tryStartNextAction(map.level(), {}));
+    CHECK(session.tryStartNextAction(map.board(), {}));
     finishAction(session);
     CHECK(session.state().players.front().cell == GridPosition3({ 2, 1, 1 }));
 }
@@ -522,8 +521,8 @@ void testLayoutValidationAndIndependentScreens()
 
     {
         TestProject project("blocked_seam");
-        Level::Definition blockedWest = westDefinition();
-        Level::Definition blockedEast = eastDefinition();
+        Puzzle::Definition blockedWest = westDefinition();
+        Puzzle::Definition blockedEast = eastDefinition();
         blockedEast.layers[1][1][0] = '#';
         project.writeScreen(1, blockedWest);
         project.writeScreen(2, blockedEast);
@@ -532,17 +531,17 @@ void testLayoutValidationAndIndependentScreens()
         CHECK(map.screens().size() == 2);
 
         GameplaySession session;
-        session.reset(map.level());
-        move(session, map.level(), MoveDirection::Right);
+        session.reset(map.board());
+        move(session, map.board(), MoveDirection::Right);
         CHECK(session.state().players[0].cell == GridPosition3({ 2, 1, 1 }));
         session.queueMove(MoveDirection::Right);
-        CHECK(!session.tryStartNextAction(map.level(), {}));
+        CHECK(!session.tryStartNextAction(map.board(), {}));
         CHECK(session.state().players[0].cell == GridPosition3({ 2, 1, 1 }));
     }
 
     {
         TestProject project("component_end");
-        Level::Definition invalid = westDefinition();
+        Puzzle::Definition invalid = westDefinition();
         invalid.layers[1][0][0] = 'E';
         project.writeScreen(1, invalid);
         project.writeScreen(2, eastDefinition());
@@ -554,7 +553,7 @@ void testLayoutValidationAndIndependentScreens()
 
     {
         TestProject project("missing_player");
-        Level::Definition noPlayer = westDefinition();
+        Puzzle::Definition noPlayer = westDefinition();
         noPlayer.layers[1][1][1] = ' ';
         project.writeScreen(1, noPlayer);
         project.writeScreen(2, eastDefinition());
@@ -566,7 +565,7 @@ void testLayoutValidationAndIndependentScreens()
 
     {
         TestProject project("multiple_players");
-        Level::Definition secondPlayer = eastDefinition();
+        Puzzle::Definition secondPlayer = eastDefinition();
         secondPlayer.layers[1][1][1] = 'C';
         project.writeScreen(1, westDefinition());
         project.writeScreen(2, secondPlayer);
@@ -578,7 +577,7 @@ void testLayoutValidationAndIndependentScreens()
 
     {
         TestProject project("knight_overworld");
-        Level::Definition knight = westDefinition();
+        Puzzle::Definition knight = westDefinition();
         knight.character = CharacterType::Knight;
         project.writeScreen(1, knight);
         project.writeScreen(2, eastDefinition());
@@ -592,66 +591,60 @@ void testLayoutValidationAndIndependentScreens()
 void testSelectorOwnershipAndCoverage()
 {
     TEST("selectorOwnershipAndCoverage");
-    const std::vector<int> puzzleScreens { 2, 1 };
+    const std::vector<PuzzleId> puzzles { {0}, {1}, {2} };
 
     {
         TestProject project("selector_valid");
         project.writeScreen(1, westDefinition({
             { .id = 1, .cell = { 0, 0, 1 },
-              .target = LevelLocation { 0, 0 } },
+              .target = PuzzleId { 0 } },
             { .id = 2, .cell = { 1, 0, 1 },
-              .target = LevelLocation { 0, 1 } },
+              .target = PuzzleId { 2 } },
             { .id = 3, .cell = { 1, 1, 1 },
-              .target = LevelLocation { 1, 0 } },
+              .target = PuzzleId { 1 } },
             { .id = 4, .cell = { 0, 1, 1 }, .target = std::nullopt },
         }));
         project.writeScreen(2, eastDefinition());
         project.writeLayout(eastWestLayout());
         const OverworldMap map = OverworldMap::load(project.root);
         map.validatePuzzleSelectors(
-            puzzleScreens, OverworldValidationMode::Production);
+            puzzles, OverworldValidationMode::Production);
     }
 
     {
         TestProject project("selector_split");
         project.writeScreen(1, westDefinition({
             { .id = 1, .cell = { 0, 0, 1 },
-              .target = LevelLocation { 0, 0 } },
+              .target = PuzzleId { 0 } },
         }));
         project.writeScreen(2, eastDefinition({
             { .id = 1, .cell = { 1, 0, 1 },
-              .target = LevelLocation { 0, 1 } },
+              .target = PuzzleId { 2 } },
         }));
         project.writeLayout(eastWestLayout());
         const OverworldMap map = OverworldMap::load(project.root);
-        checkThrowsContaining(
-            [&] {
-                map.validatePuzzleSelectors(
-                    puzzleScreens,
-                    OverworldValidationMode::Production);
-            },
-            "more than one overworld screen");
+        map.validatePuzzleSelectors(puzzles, OverworldValidationMode::Structural);
     }
 
     {
         TestProject project("selector_incomplete");
         project.writeScreen(1, westDefinition({
             { .id = 1, .cell = { 0, 0, 1 },
-              .target = LevelLocation { 0, 0 } },
+              .target = PuzzleId { 0 } },
             { .id = 2, .cell = { 1, 0, 1 }, .target = std::nullopt },
         }));
         project.writeScreen(2, eastDefinition());
         project.writeLayout(eastWestLayout());
         const OverworldMap map = OverworldMap::load(project.root);
         map.validatePuzzleSelectors(
-            puzzleScreens, OverworldValidationMode::Structural);
+            puzzles, OverworldValidationMode::Structural);
         checkThrowsContaining(
             [&] {
                 map.validatePuzzleSelectors(
-                    puzzleScreens,
+                    puzzles,
                     OverworldValidationMode::Production);
             },
-            "no selector for puzzle level 0 screen 1");
+            "puzzles without a selector");
     }
 }
 
@@ -660,10 +653,10 @@ void testSelectorOwnershipAndCoverage()
 //
 // This existed and threw for four cases, and nothing tested any of them. It
 // was found by mutation: deleting the whole check left all 82 checks passing.
-void testSavedLevelSelectorsUnlockFromComposedPrerequisites()
+void testSavedPuzzleSelectorsUnlockFromComposedPrerequisites()
 {
-    TEST("savedLevelSelectorsUnlockFromComposedPrerequisites");
-    TestProject project("saved_level_selectors");
+    TEST("savedPuzzleSelectorsUnlockFromComposedPrerequisites");
+    TestProject project("saved_puzzle_selectors");
     project.writeLayout(eastWestLayout());
     project.writeScreen(1, westDefinition({
         { .id = 5, .cell = { 1, 1, 1 }, .draftName = "First", .draftId = "stable-first" },
@@ -680,15 +673,15 @@ void testSavedLevelSelectorsUnlockFromComposedPrerequisites()
     if (selectors.size() != 4) return;
 
     GameplaySession overworldSession;
-    overworldSession.reset(world.level());
-    const auto* placed = CampaignSession::selectorForInteraction(world.level(), overworldSession);
+    overworldSession.reset(world.board());
+    const auto* placed = CampaignSession::selectorForInteraction(world.board(), overworldSession);
     CHECK(placed && placed->id == selectors[0].runtimeId);
-    MakerLevelProgress progress;
+    MakerPuzzleProgress progress;
     CHECK(!progress.unsolvedPrerequisite(selectors[0], selectors));
     CHECK(!progress.unsolvedPrerequisite(selectors[1], selectors));
     CHECK(progress.unsolvedPrerequisite(selectors[2], selectors) == selectors[0].runtimeId);
 
-    const auto level = Level::loadFromDefinition({
+    const auto level = Puzzle::loadFromDefinition({
         .layers = { { ".." }, { std::string { tileTypeToChar(TileType::Rogue), tileTypeToChar(TileType::End) } } },
     }, "saved Maker puzzle");
     GameplaySession puzzleSession;
@@ -705,8 +698,8 @@ void testSavedLevelSelectorsUnlockFromComposedPrerequisites()
     progress.recordCompletion("Second");
     CHECK(!progress.unsolvedPrerequisite(selectors[2], selectors));
     CHECK(!progress.solved("Final"));
-    CHECK(CampaignSession::selectorForInteraction(world.level(), overworldSession) == placed);
-    CHECK(MakerLevelProgress {}.unsolvedPrerequisite(selectors[2], selectors) == selectors[0].runtimeId);
+    CHECK(CampaignSession::selectorForInteraction(world.board(), overworldSession) == placed);
+    CHECK(MakerPuzzleProgress {}.unsolvedPrerequisite(selectors[2], selectors) == selectors[0].runtimeId);
 }
 
 void testDraftOverridesMustNameEachScreenOnce()
@@ -770,8 +763,8 @@ void testDraftOverridesMustNameEachScreenOnce()
             },
         });
     const OverworldMap plain = OverworldMap::load(project.root);
-    CHECK(overridden.level().width() == plain.level().width());
-    CHECK(overridden.level().height() == plain.level().height());
+    CHECK(overridden.board().width() == plain.board().width());
+    CHECK(overridden.board().height() == plain.board().height());
     CHECK(overridden.fingerprint() != plain.fingerprint());
 
     // An override naming a screen the layout does not contain is deliberately
@@ -805,15 +798,15 @@ int main()
         project.writeScreen(2, east);
         project.writeLayout(eastWestLayout());
         const auto map = OverworldMap::load(project.root);
-        CHECK(map.level().tileRotationQuarterTurns({ 2, 0, 1 }) == 1);
-        CHECK(map.level().tileRotationQuarterTurns({ 3, 0, 1 }) == 3);
-        CHECK(map.level().tileRotationQuarterTurns({ 0, 0, 1 }) == 0);
+        CHECK(map.board().tileRotationQuarterTurns({ 2, 0, 1 }) == 1);
+        CHECK(map.board().tileRotationQuarterTurns({ 3, 0, 1 }) == 3);
+        CHECK(map.board().tileRotationQuarterTurns({ 0, 0, 1 }) == 0);
         const auto originalFingerprint = map.fingerprint();
         east.tileRotations.front().quarterTurns = 2;
         const auto draft = OverworldMap::load(project.root, OverworldDraftOverride {
             .definitions = { { .screen = 2, .definition = east } },
         });
-        CHECK(draft.level().tileRotationQuarterTurns({ 3, 0, 1 }) == 2);
+        CHECK(draft.board().tileRotationQuarterTurns({ 3, 0, 1 }) == 2);
         CHECK(draft.fingerprint() != originalFingerprint);
     }
     TEST("lecternTextTranslatesWithOverworldScreens");
@@ -826,9 +819,9 @@ int main()
         project.writeScreen(2, east);
         project.writeLayout(eastWestLayout());
         const auto map = OverworldMap::load(project.root);
-        CHECK(map.level().lecternAt({ 4, 1, 1 }) != nullptr);
-        CHECK(map.level().lecternAt({ 4, 1, 1 })->text == east.lecterns[0].text);
-        CHECK(map.level().tileAt(4, 1, 1) == TileType::LecternWest);
+        CHECK(map.board().lecternAt({ 4, 1, 1 }) != nullptr);
+        CHECK(map.board().lecternAt({ 4, 1, 1 })->text == east.lecterns[0].text);
+        CHECK(map.board().tileAt(4, 1, 1) == TileType::LecternWest);
     }
     testCameraAndLightingRemainSpecificToEachOverworldScreen();
     testLightingEditsPreserveOverworldFingerprint();
@@ -840,7 +833,7 @@ int main()
     testActionAdmissionAndCameraTransition();
     testLayoutValidationAndIndependentScreens();
     testSelectorOwnershipAndCoverage();
-    testSavedLevelSelectorsUnlockFromComposedPrerequisites();
+    testSavedPuzzleSelectorsUnlockFromComposedPrerequisites();
     testDraftOverridesMustNameEachScreenOnce();
 
     if (failures != 0) {

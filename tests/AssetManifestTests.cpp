@@ -2,6 +2,7 @@
 #include "TestHarness.hpp"
 
 #include "engine/AssetManifest.hpp"
+#include "engine/PuzzleCatalog.hpp"
 #include "engine/GroundTileGeometry.hpp"
 #include "engine/render/GltfMesh.hpp"
 #include "engine/render/RuntimeTextureCatalog.hpp"
@@ -90,8 +91,8 @@ constexpr const char* validManifest = R"json(
     }
   ],
   "music": [
-    { "level": 0, "file": "audio/track zero.ogg" },
-    { "level": 2, "file": "audio/track two.ogg", "volume": 0.8 }
+    { "puzzle": 0, "file": "audio/track zero.ogg" },
+    { "puzzle": 2, "file": "audio/track two.ogg", "volume": 0.8 }
   ]
 }
 )json";
@@ -229,10 +230,10 @@ void testValidManifest()
     CHECK_MESSAGE(manifest.soundSetVolume("footsteps") == 0.3f, "sound set volume");
     CHECK_MESSAGE(manifest.soundSetVolume("missing") == 1.0f, "unknown sound set volume defaults to 1");
 
-    CHECK_MESSAGE(manifest.musicForLevel(0) != nullptr && *manifest.musicForLevel(0) == "audio/track zero.ogg",
-        "music level 0");
-    CHECK_MESSAGE(manifest.musicForLevel(1) == nullptr, "no music for level 1");
-    CHECK_MESSAGE(manifest.musicForLevel(2) != nullptr, "music level 2");
+    CHECK_MESSAGE(manifest.musicForPuzzle(0) != nullptr && *manifest.musicForPuzzle(0) == "audio/track zero.ogg",
+        "music puzzle 0");
+    CHECK_MESSAGE(manifest.musicForPuzzle(1) == nullptr, "no music for puzzle 1");
+    CHECK_MESSAGE(manifest.musicForPuzzle(2) != nullptr, "music puzzle 2");
     CHECK_MESSAGE(manifest.musicTracks()[0].volume == 1.0f, "music volume defaults to 1");
     CHECK_MESSAGE(manifest.musicTracks()[1].volume == 0.8f, "music track volume parsed");
 }
@@ -261,8 +262,8 @@ void testSyntaxAndSchemaFailures()
         "source scale boolean type enforced");
     checkJsonThrows([](Json& json) { json["animations"][0]["clip"] = -1; },
         "non-negative clip enforced");
-    checkJsonThrows([](Json& json) { json["music"][0]["level"] = -1; },
-        "non-negative level enforced");
+    checkJsonThrows([](Json& json) { json["music"][0]["puzzle"] = -1; },
+        "non-negative puzzle enforced");
     checkJsonThrows([](Json& json) {
         json["models"][0]["material"] = {
             { "mode", "none" }, { "texture", "Tex" },
@@ -312,8 +313,8 @@ void testDomainValidationFailures()
         json["models"].push_back({ { "name", "Box" }, { "path", "q.gltf" } });
     }, "duplicate model name");
     checkJsonThrows([](Json& json) {
-        json["music"].push_back({ { "level", 0 }, { "file", "again.ogg" } });
-    }, "duplicate music level");
+        json["music"].push_back({ { "puzzle", 0 }, { "file", "again.ogg" } });
+    }, "duplicate music puzzle");
     Json draft = Json::parse(validManifest);
     draft["sounds"].push_back({ { "name", "laser" }, { "files", Json::array() } });
     const auto draftManifest = sokoban::AssetManifest::parse(draft.dump());
@@ -376,14 +377,14 @@ void testRuntimeTextureRegistration()
     const sokoban::RenderTexture existing =
         manifest.findTextureIdByName(manifest.textures()[0].name);
     const sokoban::RenderTexture added = manifest.addTexture({
-        .name = "GroundSplatMap7_2",
-        .path = "custom/textures/ground_splat_level7_screen2.png",
+        .name = "GroundSplatMapPuzzle47",
+        .path = "custom/textures/GroundSplatMapPuzzle47.png",
         .filter = sokoban::TextureFilter::Linear,
         .colorSpace = sokoban::TextureColorSpace::Linear,
     });
     CHECK_MESSAGE(!added.isNone(), "runtime texture registered");
     CHECK_MESSAGE(manifest.textures().size() == original + 1, "texture list grew");
-    CHECK_MESSAGE(manifest.findTextureIdByName("GroundSplatMap7_2") == added,
+    CHECK_MESSAGE(manifest.findTextureIdByName("GroundSplatMapPuzzle47") == added,
         "registered texture resolves by name");
     CHECK_MESSAGE(manifest.findTextureIdByName(manifest.textures()[0].name) == existing,
         "existing texture ids are undisturbed");
@@ -393,7 +394,7 @@ void testRuntimeTextureRegistration()
 
     // The same rules parsing enforces, since these would otherwise surface as
     // a duplicate name or an out-of-bounds descriptor index at draw time.
-    CHECK_MESSAGE(manifest.addTexture({ .name = "GroundSplatMap7_2", .path = "x.png" })
+    CHECK_MESSAGE(manifest.addTexture({ .name = "GroundSplatMapPuzzle47", .path = "x.png" })
               .isNone(),
         "duplicate texture name rejected");
     CHECK_MESSAGE(manifest.addTexture({ .name = "", .path = "x.png" }).isNone(),
@@ -776,45 +777,19 @@ void testRealManifestFile()
     CHECK_MESSAGE(splatMapSamplingIsCorrect(
               manifest, sokoban::groundSplatMapTextureName),
         "real manifest shared splat map samples as clamped linear data");
-    // Dropping the per-screen maps from the manifest is otherwise silent:
-    // every screen just falls back to the shared map and still renders, so
-    // assert at least one survives.
-    int screenSplatMaps = 0;
-    for (int levelIndex = 0;; ++levelIndex) {
-        int screensForLevel = 0;
-        for (int screenIndex = 0;; ++screenIndex) {
-            const sokoban::RenderTexture id = manifest.findTextureIdByName(
-                sokoban::groundSplatMapTextureNameForScreen(
-                    sokoban::LevelLocation {
-                        .level = levelIndex,
-                        .screen = screenIndex,
-                    }));
-            if (id.isNone()) {
-                break;
-            }
-            const sokoban::LevelLocation location {
-                .level = levelIndex,
-                .screen = screenIndex,
-            };
-            CHECK_MESSAGE(
-                splatMapSamplingIsCorrect(
-                    manifest,
-                    sokoban::groundSplatMapTextureNameForScreen(location)),
-                "real manifest per-screen splat map samples as clamped linear data");
-            // The editor builds this path when creating a map in-game, and the
-            // generator builds the same name in Python. If they drift, the two
-            // write different files for one screen.
-            CHECK_MESSAGE(manifest.textures()[id.index()].path ==
-                    sokoban::groundSplatMapAssetPathForScreen(location),
-                "per-screen splat map path matches the shared convention");
-            ++screensForLevel;
-        }
-        if (screensForLevel == 0) {
-            break;
-        }
-        screenSplatMaps += screensForLevel;
+    // Every painted puzzle has a stable mask whose path matches the editor.
+    const auto puzzles = sokoban::loadPuzzleCatalog(root->parent_path() / "campaign");
+    CHECK(!puzzles.puzzles.empty());
+    int painted = 0;
+    for (const auto& puzzle : puzzles.puzzles) {
+        const auto name = sokoban::groundSplatMapTextureNameForPuzzle(puzzle.id);
+        const auto id = manifest.findTextureIdByName(name);
+        if (id.isNone()) continue;
+        CHECK(splatMapSamplingIsCorrect(manifest, name));
+        CHECK(manifest.textures()[id.index()].path == sokoban::groundSplatMapAssetPathForPuzzle(puzzle.id));
+        ++painted;
     }
-    CHECK_MESSAGE(screenSplatMaps > 0, "real manifest declares per-screen splat maps");
+    CHECK(painted > 0);
     const sokoban::RenderTexture overworldSplat =
         manifest.findTextureIdByName(
             sokoban::groundSplatMapTextureNameForOverworldScreen(1));
@@ -833,11 +808,11 @@ void testRealManifestFile()
         "real manifest has last mirror smoke texture");
     CHECK_MESSAGE(!manifest.textureIdByName("LaserBeam").isNone(),
         "real manifest has the turret laser texture");
-    for (int level = 0; level <= 7; ++level) {
-        const auto* track = manifest.musicTrackFor(level);
-        CHECK_MESSAGE(track != nullptr, "every campaign level has a soundtrack");
+    for (const auto& puzzle : puzzles.puzzles) {
+        const auto* track = manifest.musicTrackFor(puzzle.id.value);
+        CHECK_MESSAGE(track != nullptr, "every campaign puzzle has a soundtrack");
         if (track != nullptr) {
-            CHECK(track->level == level && !track->character);
+            CHECK(track->puzzle == puzzle.id.value && !track->character);
             CHECK(std::filesystem::is_regular_file(*root / track->file));
         }
     }
@@ -893,6 +868,8 @@ void testRealManifestFile()
             sokoban::ModelMaterialMode::Auto,
         "painted boulder uses its authored glTF material without a manifest override");
 
+    CHECK(manifest.modelIdByName("ScreenSelectorAPlayable") ==
+          manifest.modelIdByName("PuzzleSelectorAPlayable"));
     const sokoban::RenderModel turret = manifest.modelIdByName("Turret");
     CHECK_MESSAGE(
         manifest.model(turret).materialMode == sokoban::ModelMaterialMode::Auto,
@@ -1115,8 +1092,8 @@ void testCharacterSoundtracks()
     CHECK(manifest.musicTrackFor(0, CharacterType::Knight)->file == "audio/track zero.ogg");
     CHECK(manifest.musicTrackFor(2)->file == "audio/track two.ogg");
     CHECK(manifest.musicTrackFor(99, CharacterType::Knight) == nullptr);
-    CHECK(*manifest.musicForLevel(0) == "audio/track zero.ogg");
-    CHECK(manifest.musicForLevel(99) == nullptr);
+    CHECK(*manifest.musicForPuzzle(0) == "audio/track zero.ogg");
+    CHECK(manifest.musicForPuzzle(99) == nullptr);
     CHECK(manifest.musicTracks().back().volume == 1.0f);
     json["music"].back()["volume"] = 0.3;
     CHECK(manifest.adoptLiveFields(sokoban::AssetManifest::parse(json.dump())));
@@ -1126,7 +1103,7 @@ void testCharacterSoundtracks()
         mutate(invalid["music"]);
         checkThrows([&] { (void)sokoban::AssetManifest::parse(invalid.dump()); }, label);
     };
-    rejects([](Json& music) { music.back()["level"] = 0; }, "mixed character and level selectors");
+    rejects([](Json& music) { music.back()["puzzle"] = 0; }, "mixed character and puzzle selectors");
     rejects([](Json& music) { music.back()["character"] = "wizard"; }, "unknown music character");
     rejects([](Json& music) { music.push_back(music.back()); }, "duplicate character soundtrack");
     rejects([](Json& music) { music.back().erase("character"); }, "music needs a selector");

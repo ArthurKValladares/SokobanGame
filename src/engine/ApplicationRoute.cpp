@@ -22,13 +22,12 @@ std::string Application::gameplayRouteStateFingerprint() const
     state << std::setprecision(std::numeric_limits<double>::max_digits10)
         << solution::stateDigest(gameplaySession_.state(), controller, paused) << '|'
         << solution::stateDigest(gameplaySession_.projectedStateView(), controller, paused) << '|'
-        << campaign_.inOverworld() << '|' << (campaign_.inOverworld() ? -1 : campaign_.currentLevel())
-        << '|' << (campaign_.inOverworld() ? -1 : campaign_.currentScreen()) << '|'
+        << campaign_.inOverworld() << '|' << (campaign_.inOverworld() ? -1 : campaign_.currentPuzzle().value) << '|'
         << (campaign_.inOverworld() ? campaign_.activeOverworldScreen() : 0U) << '|' << campaign_.puzzleElapsedSeconds() << '|'
         << gameplaySession_.playerMoveCount() << '|' << gameplaySession_.undoCount() << '|'
-        << gameplaySession_.completedActionCount() << '|' << levelTransition_.active() << '|'
-        << levelTransition_.amount() << '|' << presentation_.worldAnimationTimeSeconds() << '|'
-        << overworldOverviewProgress_ << '|' << screenPreviewActive_ << '|'
+        << gameplaySession_.completedActionCount() << '|' << worldTransition_.active() << '|'
+        << worldTransition_.amount() << '|' << presentation_.worldAnimationTimeSeconds() << '|'
+        << overworldOverviewProgress_ << '|' << puzzlePreviewActive_ << '|'
         << particleSystem_.activeParticleCount() << '|' << particleSystem_.activeRibbonCount() << '|'
         << window_.sizeInPixels().x << '|' << window_.sizeInPixels().y << '|';
     if (const auto reading = gameplaySession_.readingLectern()) {
@@ -59,12 +58,12 @@ void Application::initializeGameplayRoute()
     if (routeReplay_ && routeReplay_->frames.empty()) {
         throw std::runtime_error("A gameplay route must contain at least one frame");
     }
-    if (!campaign_.gameLoaded() || shellMenuOpen() || levelTransition_.active()) {
+    if (!campaign_.gameLoaded() || shellMenuOpen() || worldTransition_.active()) {
         throw std::runtime_error("A gameplay route must start in a loaded campaign world");
     }
     const auto content = gameplayRouteContentFingerprint(assetRoot_);
     if (routeReplay_ && routeReplay_->contentFingerprint != content) {
-        throw std::runtime_error("Route gameplay content differs (levels, manifest or animation catalog)");
+        throw std::runtime_error("Route gameplay content differs (campaign, manifest or animation catalog)");
     }
 
     // A save snapshot deliberately normalizes pending/in-flight work. Both
@@ -76,15 +75,15 @@ void Application::initializeGameplayRoute()
     presentation_ = GameplayPresentation {};
     presentation_.setAnimationCatalog(&animationCatalog_);
     restoreProfileLocation();
-    loadCurrentScreen();
-    levelTransition_ = LevelTransition {};
-    levelTransitionMidpointAction_ = {};
+    loadCurrentWorld();
+    worldTransition_ = WorldTransition {};
+    worldTransitionMidpointAction_ = {};
     overworldFogReveal_.reset();
     overworldOverviewProgress_ = 0.0f;
-    screenPreviewActive_ = false;
+    puzzlePreviewActive_ = false;
     preparedRenderFrame_.reset();
-    screenPreviewLevel_.reset();
-    screenPreviewTarget_.reset();
+    previewPuzzle_.reset();
+    puzzlePreviewTarget_.reset();
     lecternDialog_.reset();
     const uint32_t seedValue = routeReplay_ ? routeReplay_->randomSeed : 0x534f4b4fU;
     particleSystem_ = ParticleSystem(seedValue);

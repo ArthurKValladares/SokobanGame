@@ -29,19 +29,19 @@ using namespace sokoban;
     return { x, y, z };
 }
 
-[[nodiscard]] Level makeLevel(
+[[nodiscard]] Puzzle makePuzzle(
     const std::vector<std::vector<std::string>>& layers,
     CharacterType character = CharacterType::Rogue)
 {
-    return Level::loadFromDefinition(
-        { .layers = layers, .character = character }, "test level");
+    return Puzzle::loadFromDefinition(
+        { .layers = layers, .character = character }, "test puzzle");
 }
 
 // Ground along the bottom layer, with the player at (1,0) and a rock at (2,0)
 // on the layer above, so the player can push it right or walk left freely.
-[[nodiscard]] Level roomWithRock()
+[[nodiscard]] Puzzle roomWithRock()
 {
-    return makeLevel({
+    return makePuzzle({
         { "....." },
         { " CR  " },
     });
@@ -50,11 +50,11 @@ using namespace sokoban;
 void testPlayerStepPlansAPush()
 {
     TEST("playerStepPlansAPush");
-    const Level level = roomWithRock();
-    const GameState state = rules::initialState(level);
+    const Puzzle puzzle = roomWithRock();
+    const GameState state = rules::initialState(puzzle);
 
     const std::optional<plans::PlannedAction> planned = plans::planPlayerStep(
-        level, state, MoveDirection::Right, {}, 0.25f);
+        puzzle, state, MoveDirection::Right, {}, 0.25f);
     CHECK(planned.has_value());
     if (!planned) {
         return;
@@ -78,10 +78,10 @@ void testLongStepPushUsesOnlyItsEndpoints()
         { ".....", "....." }, { "     ", "CRR  " },
     };
     layers[1][0][0] = tileTypeToChar(TileType::BeamEmitterOrangeSouth);
-    const Level level = makeLevel(layers);
-    const GameState before = rules::initialState(level);
+    const Puzzle puzzle = makePuzzle(layers);
+    const GameState before = rules::initialState(puzzle);
     const auto planned = plans::planPlayerStep(
-        level, before, MoveDirection::Right, {}, 0.25f);
+        puzzle, before, MoveDirection::Right, {}, 0.25f);
     CHECK(planned.has_value());
     if (!planned) return;
     CHECK(planned->action.playerPushing);
@@ -105,11 +105,11 @@ void testBluePoweredPushUsesPushMetadataForANonPushingHero()
     };
     layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterBlueSouth);
     layers[1][2][1] = tileTypeToChar(TileType::BeamEmitterBlueNorth);
-    const Level level = makeLevel(layers, CharacterType::Cleric);
-    const GameState before = rules::initialState(level);
-    CHECK(before.players[0].abilities(level.character()).pushPower == 0);
+    const Puzzle puzzle = makePuzzle(layers, CharacterType::Cleric);
+    const GameState before = rules::initialState(puzzle);
+    CHECK(before.players[0].abilities(puzzle.character()).pushPower == 0);
     const auto planned = plans::planPlayerStep(
-        level, before, MoveDirection::Right, {}, 0.25f);
+        puzzle, before, MoveDirection::Right, {}, 0.25f);
     CHECK(planned.has_value());
     if (!planned) return;
     CHECK(planned->action.playerPushing);
@@ -127,10 +127,10 @@ void testPinkEndpointPlanReservesOnlyTheTeleportEndpoints()
     };
     layers[1][0][0] = tileTypeToChar(TileType::BeamEmitterPinkEast);
     layers[1][0][3] = tileTypeToChar(TileType::Crystal);
-    const Level level = makeLevel(layers);
-    const GameState before = rules::initialState(level);
+    const Puzzle puzzle = makePuzzle(layers);
+    const GameState before = rules::initialState(puzzle);
     const auto planned = plans::planPlayerStep(
-        level, before, MoveDirection::Right, {}, 0.25f);
+        puzzle, before, MoveDirection::Right, {}, 0.25f);
     CHECK(planned.has_value());
     if (!planned) return;
     CHECK(planned->action.after.players[0].cell == cell(5, 0, 1));
@@ -153,33 +153,33 @@ void testYellowBreakPlanDoesNotReportAPush()
         { ".....", "....." }, { "     ", " CR# " },
     };
     layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterYellowSouth);
-    const auto level = makeLevel(layers);
-    const auto before = rules::initialState(level);
+    const auto puzzle = makePuzzle(layers);
+    const auto before = rules::initialState(puzzle);
     const auto planned = plans::planPlayerStep(
-        level, before, MoveDirection::Right, {}, 0.25f);
+        puzzle, before, MoveDirection::Right, {}, 0.25f);
     CHECK(planned.has_value());
     if (!planned) return;
     CHECK(!planned->action.playerPushing);
     CHECK(!planned->action.playerPulling);
     CHECK(planned->action.after.players[0].cell == before.players[0].cell);
-    const auto broken = plans::stoneBrokenByPlayer(level, planned->action, 0);
+    const auto broken = plans::stoneBrokenByPlayer(puzzle, planned->action, 0);
     CHECK(broken.has_value());
     if (broken) {
         CHECK(before.movables[*broken].type == TileType::Rock);
         CHECK(planned->action.after.movables[*broken].dead);
     }
-    CHECK(!plans::stoneBrokenByPlayer(level, plans::inverted(planned->action), 0));
+    CHECK(!plans::stoneBrokenByPlayer(puzzle, plans::inverted(planned->action), 0));
     // An ambient kill with no walking input is not a Yellow break.
     auto rangedDeath = planned->action;
     rangedDeath.facingDirection.reset();
-    CHECK(!plans::stoneBrokenByPlayer(level, rangedDeath, 0));
+    CHECK(!plans::stoneBrokenByPlayer(puzzle, rangedDeath, 0));
     // Entering the newly cleared tile takes a later movement attempt.
-    const auto next = plans::planPlayerStep(level, planned->action.after,
+    const auto next = plans::planPlayerStep(puzzle, planned->action.after,
         MoveDirection::Right, {}, 0.25f);
     CHECK(next.has_value());
     if (next) {
         CHECK(next->action.after.players[0].cell == cell(2, 1, 1));
-        CHECK(!plans::stoneBrokenByPlayer(level, next->action, 0));
+        CHECK(!plans::stoneBrokenByPlayer(puzzle, next->action, 0));
     }
 }
 
@@ -194,34 +194,34 @@ void testRedUnlockPlansAnInPlaceActionBeforeWalkingThroughTheGate()
         const GridPosition3 gateCell { longStep ? 3 : 2, 1, 1 };
         layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterRedSouth);
         if (longStep) layers[1][2][1] = tileTypeToChar(TileType::BeamEmitterOrangeNorth);
-        const auto level = Level::loadFromDefinition({
+        const auto puzzle = Puzzle::loadFromDefinition({
             .layers = layers,
             .gates = { { .cell = gateCell, .color = { 1, 0, 0 } } },
         }, "red gate unlock plan");
-        const auto before = rules::initialState(level);
+        const auto before = rules::initialState(puzzle);
         const auto planned = plans::planPlayerStep(
-            level, before, MoveDirection::Right, {}, 0.25f);
+            puzzle, before, MoveDirection::Right, {}, 0.25f);
         CHECK(planned.has_value());
         if (!planned) continue;
         CHECK(planned->action.after.players[0].cell == before.players[0].cell);
         CHECK(!planned->action.playerPushing);
         CHECK(!planned->action.playerPulling);
         CHECK(planned->pressurePlateActivityChanged);
-        CHECK(plans::redGateUnlockedByPlayer(level, planned->action, 0) == gateCell);
-        CHECK(!plans::redGateUnlockedByPlayer(level, plans::inverted(planned->action), 0));
+        CHECK(plans::redGateUnlockedByPlayer(puzzle, planned->action, 0) == gateCell);
+        CHECK(!plans::redGateUnlockedByPlayer(puzzle, plans::inverted(planned->action), 0));
         auto ambient = planned->action;
         ambient.facingDirection.reset();
-        CHECK(!plans::redGateUnlockedByPlayer(level, ambient, 0));
+        CHECK(!plans::redGateUnlockedByPlayer(puzzle, ambient, 0));
         auto moved = planned->action;
         moved.after.players[0].cell = gateCell;
-        CHECK(!plans::redGateUnlockedByPlayer(level, moved, 0));
+        CHECK(!plans::redGateUnlockedByPlayer(puzzle, moved, 0));
 
         const auto entered = plans::planPlayerStep(
-            level, planned->action.after, MoveDirection::Right, {}, 0.25f);
+            puzzle, planned->action.after, MoveDirection::Right, {}, 0.25f);
         CHECK(entered.has_value());
         if (entered) {
             CHECK(entered->action.after.players[0].cell == gateCell);
-            CHECK(!plans::redGateUnlockedByPlayer(level, entered->action, 0));
+            CHECK(!plans::redGateUnlockedByPlayer(puzzle, entered->action, 0));
         }
     }
 }
@@ -233,12 +233,12 @@ void testOccupiedPinkEndpointDoesNotProduceAPushPlan()
         { "........." }, { "  C  CR  " },
     };
     layers[1][0][0] = tileTypeToChar(TileType::BeamEmitterPinkEast);
-    const Level level = makeLevel(layers);
-    GameState before = rules::initialState(level);
+    const Puzzle puzzle = makePuzzle(layers);
+    GameState before = rules::initialState(puzzle);
     before.players[0].character = CharacterType::Knight;
-    CHECK(before.players[0].abilities(level.character()).pushPower ==
+    CHECK(before.players[0].abilities(puzzle.character()).pushPower ==
         CharacterAbilities::unlimitedPush);
-    CHECK(!plans::planPlayerStep(level, before, MoveDirection::Right, {}, 0.25f));
+    CHECK(!plans::planPlayerStep(puzzle, before, MoveDirection::Right, {}, 0.25f));
 }
 
 void testPinkTeleportDoesNotBorrowBardMovementAsPushOrPullEffort()
@@ -252,15 +252,15 @@ void testPinkTeleportDoesNotBorrowBardMovementAsPushOrPullEffort()
         };
         layers[1][2][0] = tileTypeToChar(TileType::BeamEmitterPinkEast);
         layers[1][2][pulling ? 2 : 6] = tileTypeToChar(TileType::Crystal);
-        const Level level = makeLevel(layers);
-        GameState before = rules::initialState(level);
+        const Puzzle puzzle = makePuzzle(layers);
+        GameState before = rules::initialState(puzzle);
         before.players[0].character = CharacterType::Bard;
         before.players[1].character = pulling ? CharacterType::Thief : CharacterType::Knight;
         // One player plan drives a control group, so both heroes must share
         // input for the Bard and the teleporter to act simultaneously.
         before.players[1].controller = before.players[0].controller;
         const auto planned = plans::planPlayerStep(
-            level, before, MoveDirection::Right, {}, 0.25f);
+            puzzle, before, MoveDirection::Right, {}, 0.25f);
         CHECK(planned.has_value());
         if (!planned) continue;
         CHECK(!planned->action.playerPushing);
@@ -279,15 +279,15 @@ void testPinkTeleportDoesNotBorrowBardMovementAsPushOrPullEffort()
 void testRockPushPlansAndReservesTheWholeStack()
 {
     TEST("rockPushPlansAndReservesTheWholeStack");
-    const Level level = makeLevel({
+    const Puzzle puzzle = makePuzzle({
         { "....." },
         { "CR   " },
         { " R   " },
         { " C   " },
     });
-    const GameState before = rules::initialState(level);
+    const GameState before = rules::initialState(puzzle);
     const auto planned = plans::planPlayerStep(
-        level, before, MoveDirection::Right, {}, 0.25f,
+        puzzle, before, MoveDirection::Right, {}, 0.25f,
         rules::playerControllerId(before, 0));
     CHECK(planned.has_value());
     if (!planned) {
@@ -336,10 +336,10 @@ void testRockPushPlansAndReservesTheWholeStack()
 void testPlayerStepWithoutMovementHasNoPlan()
 {
     TEST("playerStepWithoutMovementHasNoPlan");
-    const Level level = makeLevel({ { "...", "..." }, { " # ", " C " } });
-    const GameState state = rules::initialState(level);
+    const Puzzle puzzle = makePuzzle({ { "...", "..." }, { " # ", " C " } });
+    const GameState state = rules::initialState(puzzle);
     // Into the wall above.
-    CHECK(!plans::planPlayerStep(level, state, MoveDirection::Up, {}, 0.25f));
+    CHECK(!plans::planPlayerStep(puzzle, state, MoveDirection::Up, {}, 0.25f));
 }
 
 void testPlanningIsPureAndRepeatable()
@@ -347,26 +347,26 @@ void testPlanningIsPureAndRepeatable()
     TEST("planningIsPureAndRepeatable");
     // The whole point of planning up front: the same world gives the same
     // answer, every time, with nothing carried between calls.
-    const Level level = roomWithRock();
-    const GameState state = rules::initialState(level);
+    const Puzzle puzzle = roomWithRock();
+    const GameState state = rules::initialState(puzzle);
 
     const std::optional<plans::PlannedAction> first =
-        plans::planPlayerStep(level, state, MoveDirection::Right, {}, 0.25f);
+        plans::planPlayerStep(puzzle, state, MoveDirection::Right, {}, 0.25f);
     const std::optional<plans::PlannedAction> second =
-        plans::planPlayerStep(level, state, MoveDirection::Right, {}, 0.25f);
+        plans::planPlayerStep(puzzle, state, MoveDirection::Right, {}, 0.25f);
     CHECK(first == second);
 
     // Planning must not have touched the state it was given.
-    CHECK(state == rules::initialState(level));
+    CHECK(state == rules::initialState(puzzle));
 }
 
 void testWalkingWithoutPushing()
 {
     TEST("walkingWithoutPushing");
-    const Level level = roomWithRock();
-    const GameState state = rules::initialState(level);
+    const Puzzle puzzle = roomWithRock();
+    const GameState state = rules::initialState(puzzle);
     const std::optional<plans::PlannedAction> planned = plans::planPlayerStep(
-        level, state, MoveDirection::Left, {}, 0.25f);
+        puzzle, state, MoveDirection::Left, {}, 0.25f);
     CHECK(planned.has_value());
     if (planned) {
         CHECK(planned->action.after.players[0].cell == cell(0, 0, 1));
@@ -379,13 +379,13 @@ void testWalkingWithoutPushing()
 void testKnightEnemyPushUsesThePushPresentation()
 {
     TEST("knightEnemyPushUsesThePushPresentation");
-    const Level level = makeLevel({
+    const Puzzle puzzle = makePuzzle({
         { "..." },
         { "CN " },
     }, CharacterType::Knight);
     const std::optional<plans::PlannedAction> planned = plans::planPlayerStep(
-        level,
-        rules::initialState(level),
+        puzzle,
+        rules::initialState(puzzle),
         MoveDirection::Right,
         {},
         0.25f);
@@ -399,13 +399,13 @@ void testKnightEnemyPushUsesThePushPresentation()
 void testThiefPullIsPlannedAsPulling()
 {
     TEST("thiefPullIsPlannedAsPulling");
-    const Level level = makeLevel({
+    const Puzzle puzzle = makePuzzle({
         { "...." },
         { "RU  " },
     });
     const std::optional<plans::PlannedAction> planned = plans::planPlayerStep(
-        level,
-        rules::initialState(level),
+        puzzle,
+        rules::initialState(puzzle),
         MoveDirection::Right,
         {},
         0.25f);
@@ -417,14 +417,14 @@ void testThiefPullIsPlannedAsPulling()
         CHECK(planned->action.after.movables[0].cell == cell(1, 0, 1));
     }
 
-    const Level enemyLevel = makeLevel({
+    const Puzzle enemyPuzzle = makePuzzle({
         { "...." },
         { "NU  " },
     });
     const std::optional<plans::PlannedAction> enemyPlanned =
         plans::planPlayerStep(
-            enemyLevel,
-            rules::initialState(enemyLevel),
+            enemyPuzzle,
+            rules::initialState(enemyPuzzle),
             MoveDirection::Right,
             {},
             0.25f);
@@ -438,14 +438,14 @@ void testThiefPullIsPlannedAsPulling()
 void testWitchSwapDoesNotUseThePushPresentation()
 {
     TEST("witchSwapDoesNotUseThePushPresentation");
-    const Level level = makeLevel({
+    const Puzzle puzzle = makePuzzle({
         { ".." },
         { "HR" },
     });
     const std::optional<plans::PlannedAction> planned =
         plans::planPlayerStep(
-            level,
-            rules::initialState(level),
+            puzzle,
+            rules::initialState(puzzle),
             MoveDirection::Right,
             {},
             0.25f);
@@ -457,14 +457,14 @@ void testWitchSwapDoesNotUseThePushPresentation()
     }
 
 
-    const Level enemyLevel = makeLevel({
+    const Puzzle enemyPuzzle = makePuzzle({
         { "...." },
         { "H N " },
     });
     const std::optional<plans::PlannedAction> enemyPlanned =
         plans::planPlayerStep(
-            enemyLevel,
-            rules::initialState(enemyLevel),
+            enemyPuzzle,
+            rules::initialState(enemyPuzzle),
             MoveDirection::Right,
             {},
             0.25f);
@@ -479,20 +479,20 @@ void testWitchSwapDoesNotUseThePushPresentation()
 void testRestartPlan()
 {
     TEST("restartPlan");
-    const Level level = roomWithRock();
-    const GameState initial = rules::initialState(level);
+    const Puzzle puzzle = roomWithRock();
+    const GameState initial = rules::initialState(puzzle);
 
     // Already at the opening state, so there is nothing to restart to.
-    CHECK(!plans::restart(level, initial, 0.25f));
+    CHECK(!plans::restart(puzzle, initial, 0.25f));
 
     const std::optional<plans::PlannedAction> moved =
-        plans::planPlayerStep(level, initial, MoveDirection::Right, {}, 0.25f);
+        plans::planPlayerStep(puzzle, initial, MoveDirection::Right, {}, 0.25f);
     CHECK(moved.has_value());
     if (!moved) {
         return;
     }
     const std::optional<ActionPlan> plan =
-        plans::restart(level, moved->action.after, 0.25f);
+        plans::restart(puzzle, moved->action.after, 0.25f);
     CHECK(plan.has_value());
     if (plan) {
         CHECK(plan->before == moved->action.after);
@@ -502,16 +502,16 @@ void testRestartPlan()
     // A dead player has to stay dead until undone; restart must not rescue it.
     GameState dead = initial;
     dead.players[0].dead = true;
-    CHECK(!plans::restart(level, dead, 0.25f));
+    CHECK(!plans::restart(puzzle, dead, 0.25f));
 }
 
 void testInvertedSwapsEndpointsAndCounts()
 {
     TEST("invertedSwapsEndpointsAndCounts");
-    const Level level = roomWithRock();
-    const GameState state = rules::initialState(level);
+    const Puzzle puzzle = roomWithRock();
+    const GameState state = rules::initialState(puzzle);
     std::optional<plans::PlannedAction> forward =
-        plans::planPlayerStep(level, state, MoveDirection::Right, {}, 0.25f);
+        plans::planPlayerStep(puzzle, state, MoveDirection::Right, {}, 0.25f);
     CHECK(forward.has_value());
     if (!forward) {
         return;
@@ -540,10 +540,10 @@ void testInvertedSwapsEndpointsAndCounts()
 void testPlayerMovementHelpers()
 {
     TEST("playerMovementHelpers");
-    const Level level = roomWithRock();
-    const GameState state = rules::initialState(level);
+    const Puzzle puzzle = roomWithRock();
+    const GameState state = rules::initialState(puzzle);
     const std::optional<plans::PlannedAction> planned = plans::planPlayerStep(
-        level, state, MoveDirection::Right, {}, 0.25f);
+        puzzle, state, MoveDirection::Right, {}, 0.25f);
     CHECK(planned.has_value());
     if (!planned) {
         return;
@@ -566,9 +566,9 @@ void testPlayerMovementHelpers()
 
 // An ice block the player can push, with a long run of floor ahead of it and a
 // wall to stop it. Ice is a movable that keeps its momentum, not a floor.
-// A level together with a state whose entities have been placed by hand.
+// A puzzle together with a state whose entities have been placed by hand.
 struct Fixture {
-    Level level;
+    Puzzle puzzle;
     GameState state;
 };
 
@@ -596,18 +596,18 @@ void placeMovables(GameState& state, const std::vector<GridPosition3>& cells)
 // `movables[0]` is the follower at x=0; `movables[1]` is the leader at x=1.
 [[nodiscard]] Fixture beltWithTwoRiders()
 {
-    Level level = makeLevel({
+    Puzzle puzzle = makePuzzle({
         { "........", "........" },
         { ">>>>>>>#", "CRR     " },
     });
-    GameState state = rules::initialState(level);
+    GameState state = rules::initialState(puzzle);
     placeMovables(state, { cell(0, 0, 1), cell(1, 0, 1) });
-    return { std::move(level), std::move(state) };
+    return { std::move(puzzle), std::move(state) };
 }
 
-[[nodiscard]] Level iceRink()
+[[nodiscard]] Puzzle iceRink()
 {
-    return makeLevel({
+    return makePuzzle({
         { "........" },
         { "CI     #" },
     });
@@ -616,16 +616,16 @@ void placeMovables(GameState& state, const std::vector<GridPosition3>& cells)
 void testSlideResolvesAsOneAction()
 {
     TEST("slideResolvesAsOneAction");
-    const Level level = iceRink();
-    const GameState state = rules::initialState(level);
+    const Puzzle puzzle = iceRink();
+    const GameState state = rules::initialState(puzzle);
     const std::optional<plans::PlannedAction> pushed = plans::planPlayerStep(
-        level, state, MoveDirection::Right, {}, 0.2f);
+        puzzle, state, MoveDirection::Right, {}, 0.2f);
     CHECK(pushed.has_value());
     if (!pushed) {
         return;
     }
     const std::optional<plans::PlannedAction> planned = plans::planSlides(
-        level,
+        puzzle,
         pushed->action.after,
         plans::slidingEntities(pushed->action.after),
         {},
@@ -652,7 +652,7 @@ void testSlideResolvesAsOneAction()
     CHECK(planned->action.playerMoveCountBefore == 0);
     CHECK(planned->action.playerMoveCountAfter == 0);
     CHECK(planned == plans::planSlides(
-        level,
+        puzzle,
         pushed->action.after,
         plans::slidingEntities(pushed->action.after),
         {},
@@ -669,15 +669,15 @@ void testSlideOutcomeIgnoresLaterInterference()
     TEST("slideOutcomeIgnoresLaterInterference");
     // The slide's destination is fixed before its first tile of travel, so
     // nothing that happens during the slide can be consulted afterwards.
-    const Level level = iceRink();
+    const Puzzle puzzle = iceRink();
     const std::optional<plans::PlannedAction> pushed = plans::planPlayerStep(
-        level, rules::initialState(level), MoveDirection::Right, {}, 0.2f);
+        puzzle, rules::initialState(puzzle), MoveDirection::Right, {}, 0.2f);
     CHECK(pushed.has_value());
     if (!pushed) {
         return;
     }
     const std::optional<plans::PlannedAction> planned = plans::planSlides(
-        level,
+        puzzle,
         pushed->action.after,
         plans::slidingEntities(pushed->action.after),
         {},
@@ -691,7 +691,7 @@ void testSlideOutcomeIgnoresLaterInterference()
     // Re-plan from a mid-slide leg with the world otherwise untouched: the rock
     // still ends up in the same place, which is what "already decided" means.
     const std::optional<plans::PlannedAction> resumed = plans::planSlides(
-        level,
+        puzzle,
         planned->legs.front(),
         plans::slidingEntities(planned->legs.front()),
         {},
@@ -707,19 +707,19 @@ void testChainStopsAtConveyors()
     TEST("chainStopsAtConveyors");
     // Belt motion is ambient and never ends, so chaining it would produce an
     // action that never finishes. A rider gets one step per action.
-    const Level level = makeLevel({
+    const Puzzle puzzle = makePuzzle({
         { "...", "..." },
         { ">> ", "C  " },
     });
-    GameState state = rules::initialState(level);
+    GameState state = rules::initialState(puzzle);
     state.players[0].cell = cell(0, 0, 1);  // step onto the belt
     const std::optional<plans::PlannedAction> planned = plans::planConveyorRides(
-        level, state, plans::conveyorRiders(level, state), {}, 0.2f);
+        puzzle, state, plans::conveyorRiders(puzzle, state), {}, 0.2f);
     CHECK(planned.has_value());
     if (planned) {
         CHECK(planned->legs.size() == 1);
         // The belt has more to give, but this action is over.
-        CHECK(rules::hasPendingMotion(level, planned->action.after));
+        CHECK(rules::hasPendingMotion(puzzle, planned->action.after));
         CHECK(!plans::anySlideMomentum(planned->action.after));
     }
 }
@@ -750,11 +750,11 @@ void testSlideMomentumDetection()
 void testPlayerStepIsOneStepAndLeavesTheSlideBehind()
 {
     TEST("playerStepIsOneStepAndLeavesTheSlideBehind");
-    const Level level = iceRink();
-    const GameState state = rules::initialState(level);
+    const Puzzle puzzle = iceRink();
+    const GameState state = rules::initialState(puzzle);
 
     const std::optional<plans::PlannedAction> planned = plans::planPlayerStep(
-        level, state, MoveDirection::Right, {}, 0.2f);
+        puzzle, state, MoveDirection::Right, {}, 0.2f);
     CHECK(planned.has_value());
     if (!planned) {
         return;
@@ -773,9 +773,9 @@ void testPlayerStepIsOneStepAndLeavesTheSlideBehind()
 void testSlidePlanSettlesTheDestination()
 {
     TEST("slidePlanSettlesTheDestination");
-    const Level level = iceRink();
+    const Puzzle puzzle = iceRink();
     const GameState pushed = plans::planPlayerStep(
-        level, rules::initialState(level), MoveDirection::Right, {}, 0.2f)
+        puzzle, rules::initialState(puzzle), MoveDirection::Right, {}, 0.2f)
                                 ->action.after;
 
     const std::vector<EntityId> sliding = plans::slidingEntities(pushed);
@@ -785,7 +785,7 @@ void testSlidePlanSettlesTheDestination()
     }
 
     const std::optional<plans::PlannedAction> slide =
-        plans::planSlides(level, pushed, sliding, {}, 0.2f);
+        plans::planSlides(puzzle, pushed, sliding, {}, 0.2f);
     CHECK(slide.has_value());
     if (!slide) {
         return;
@@ -803,16 +803,16 @@ void testSlidePlanSettlesTheDestination()
 void testSlidePlanLeavesUnrelatedMomentumAlone()
 {
     TEST("slidePlanLeavesUnrelatedMomentumAlone");
-    const Level level = makeLevel({
+    const Puzzle puzzle = makePuzzle({
         { "........", "........" },
         { "CI  #   ", " I     #" },
     });
-    GameState state = rules::initialState(level);
+    GameState state = rules::initialState(puzzle);
     state.movables[0].sliding = MoveDirection::Right;
     state.movables[1].sliding = MoveDirection::Right;
 
     const std::optional<plans::PlannedAction> slide = plans::planSlides(
-        level, state, { state.movables[0].id }, {}, 0.2f);
+        puzzle, state, { state.movables[0].id }, {}, 0.2f);
     CHECK(slide.has_value());
     if (slide) {
         CHECK(slide->action.after.movables[0].cell == cell(3, 0, 1));
@@ -833,15 +833,15 @@ void testSlidePlanLeavesUnrelatedMomentumAlone()
 void testPlayerStepLeavesAmbientRidersAlone()
 {
     TEST("playerStepLeavesAmbientRidersAlone");
-    const Level level = makeLevel({
+    const Puzzle puzzle = makePuzzle({
         { ".....", "....." },
         { "C   R", " >   " },
     });
-    GameState state = rules::initialState(level);
+    GameState state = rules::initialState(puzzle);
     state.movables[0].cell = cell(1, 1, 1); // onto the belt
 
     const std::optional<plans::PlannedAction> planned = plans::planPlayerStep(
-        level, state, MoveDirection::Right, {}, 0.2f);
+        puzzle, state, MoveDirection::Right, {}, 0.2f);
     CHECK(planned.has_value());
     if (planned) {
         CHECK(planned->action.after.players[0].cell == cell(1, 0, 1));
@@ -852,21 +852,21 @@ void testPlayerStepLeavesAmbientRidersAlone()
 void testConveyorRideIsOneStepPerAction()
 {
     TEST("conveyorRideIsOneStepPerAction");
-    const Level level = makeLevel({
+    const Puzzle puzzle = makePuzzle({
         { ".....", "....." },
         { "C   R", " >>  " },
     });
-    GameState state = rules::initialState(level);
+    GameState state = rules::initialState(puzzle);
     state.movables[0].cell = cell(1, 1, 1);
 
-    const std::vector<EntityId> riders = plans::conveyorRiders(level, state);
+    const std::vector<EntityId> riders = plans::conveyorRiders(puzzle, state);
     CHECK(riders.size() == 1);
     if (riders.empty()) {
         return;
     }
 
     const std::optional<plans::PlannedAction> ride =
-        plans::planConveyorRides(level, state, riders, {}, 0.2f);
+        plans::planConveyorRides(puzzle, state, riders, {}, 0.2f);
     CHECK(ride.has_value());
     if (ride) {
         // The belt has more to give, but this action is over: ambient motion
@@ -877,19 +877,19 @@ void testConveyorRideIsOneStepPerAction()
         CHECK(ride->action.after.players[0] == state.players[0]);
     }
 
-    GameState enemyState = rules::initialState(level);
+    GameState enemyState = rules::initialState(puzzle);
     enemyState.enemies.push_back({
         .id = 99,
         .cell = cell(1, 1, 1),
     });
     const std::vector<EntityId> enemyRiders =
-        plans::conveyorRiders(level, enemyState);
+        plans::conveyorRiders(puzzle, enemyState);
     CHECK(enemyRiders.size() == 1);
     const std::optional<plans::PlannedAction> enemyRide =
         enemyRiders.empty()
         ? std::nullopt
         : plans::planConveyorRides(
-              level, enemyState, enemyRiders, {}, 0.2f);
+              puzzle, enemyState, enemyRiders, {}, 0.2f);
     CHECK(enemyRide.has_value());
     if (enemyRide) {
         CHECK(enemyRide->action.after.enemies[0].cell == cell(2, 1, 1));
@@ -899,34 +899,34 @@ void testConveyorRideIsOneStepPerAction()
 void testScopedPlannersRefuseEntitiesWithNothingToDo()
 {
     TEST("scopedPlannersRefuseEntitiesWithNothingToDo");
-    const Level level = iceRink();
-    const GameState state = rules::initialState(level);
+    const Puzzle puzzle = iceRink();
+    const GameState state = rules::initialState(puzzle);
 
     // No momentum and no belt: nothing to plan, and saying so is how the
     // session's admit loop terminates.
     CHECK(plans::slidingEntities(state).empty());
-    CHECK(plans::conveyorRiders(level, state).empty());
-    CHECK(!plans::planSlides(level, state, { state.movables[0].id }, {}, 0.2f));
+    CHECK(plans::conveyorRiders(puzzle, state).empty());
+    CHECK(!plans::planSlides(puzzle, state, { state.movables[0].id }, {}, 0.2f));
     CHECK(!plans::planConveyorRides(
-        level, state, { state.movables[0].id }, {}, 0.2f));
+        puzzle, state, { state.movables[0].id }, {}, 0.2f));
     // Empty and invalid-only batches must never select the whole world.
     GameState moving = state;
     moving.movables[0].sliding = MoveDirection::Right;
     CHECK(plans::planSlides(
-        level, moving, plans::slidingEntities(moving), {}, 0.2f).has_value());
-    CHECK(!plans::planSlides(level, moving, {}, {}, 0.2f));
-    CHECK(!plans::planSlides(level, moving, { invalidEntityId }, {}, 0.2f));
+        puzzle, moving, plans::slidingEntities(moving), {}, 0.2f).has_value());
+    CHECK(!plans::planSlides(puzzle, moving, {}, {}, 0.2f));
+    CHECK(!plans::planSlides(puzzle, moving, { invalidEntityId }, {}, 0.2f));
 
     const Fixture belt = beltWithTwoRiders();
     CHECK(plans::planConveyorRides(
-        belt.level,
+        belt.puzzle,
         belt.state,
-        plans::conveyorRiders(belt.level, belt.state),
+        plans::conveyorRiders(belt.puzzle, belt.state),
         {},
         0.2f).has_value());
-    CHECK(!plans::planConveyorRides(belt.level, belt.state, {}, {}, 0.2f));
+    CHECK(!plans::planConveyorRides(belt.puzzle, belt.state, {}, {}, 0.2f));
     CHECK(!plans::planConveyorRides(
-        belt.level, belt.state, { invalidEntityId }, {}, 0.2f));
+        belt.puzzle, belt.state, { invalidEntityId }, {}, 0.2f));
 }
 
 } // namespace
@@ -953,12 +953,12 @@ void testOutcomeSurvivesAnyChangeOutsideItsClaims()
     // Note the asymmetry being tested: this says nothing about whether the claim
     // set is *tight*. An overstated one only refuses concurrency that would have
     // been safe, which costs responsiveness and never correctness.
-    const Level level = makeLevel({
+    const Puzzle puzzle = makePuzzle({
         { "........", "........" },
         { "CI     #", "        " },
     });
     const GameState pushed = plans::planPlayerStep(
-        level, rules::initialState(level), MoveDirection::Right, {}, 0.2f)
+        puzzle, rules::initialState(puzzle), MoveDirection::Right, {}, 0.2f)
                                 ->action.after;
 
     const std::vector<EntityId> sliding = plans::slidingEntities(pushed);
@@ -967,7 +967,7 @@ void testOutcomeSurvivesAnyChangeOutsideItsClaims()
         return;
     }
     const std::optional<plans::PlannedAction> slide =
-        plans::planSlides(level, pushed, sliding, {}, 0.2f);
+        plans::planSlides(puzzle, pushed, sliding, {}, 0.2f);
     CHECK(slide.has_value());
     if (!slide) {
         return;
@@ -991,14 +991,14 @@ void testOutcomeSurvivesAnyChangeOutsideItsClaims()
     for (int y = 0; y <= 1; ++y) {
         for (int x = 0; x < 8; ++x) {
             const GridPosition3 at = cell(x, y, 1);
-            if (claimed(at) || !rules::staticCellAllowsEntity(level, at)) {
+            if (claimed(at) || !rules::staticCellAllowsEntity(puzzle, at)) {
                 continue;
             }
 
             GameState mutated = pushed;
             mutated.players[0].cell = at;
             const std::optional<plans::PlannedAction> replanned =
-                plans::planSlides(level, mutated, sliding, {}, 0.2f);
+                plans::planSlides(puzzle, mutated, sliding, {}, 0.2f);
             CHECK(replanned.has_value());
             if (!replanned) {
                 continue;
@@ -1020,14 +1020,14 @@ void testBeltRidersFollowEachOtherDownOneBelt()
     TEST("beltRidersFollowEachOtherDownOneBelt");
     const Fixture belt = beltWithTwoRiders();
     const std::vector<EntityId> riders =
-        plans::conveyorRiders(belt.level, belt.state);
+        plans::conveyorRiders(belt.puzzle, belt.state);
     CHECK(riders.size() == 2);
     if (riders.size() != 2) {
         return;
     }
 
     const std::optional<plans::PlannedAction> ride = plans::planConveyorRides(
-        belt.level, belt.state, riders, {}, 0.2f);
+        belt.puzzle, belt.state, riders, {}, 0.2f);
     CHECK(ride.has_value());
     if (!ride) {
         return;
@@ -1045,11 +1045,11 @@ void testBeltRidersFollowEachOtherDownOneBelt()
     // standing in the cell it is about to leave, and refuses to move. A queue
     // on a belt would never advance.
     const std::optional<plans::PlannedAction> followerAlone =
-        plans::planConveyorRides(belt.level, belt.state, { riders[0] }, {}, 0.2f);
+        plans::planConveyorRides(belt.puzzle, belt.state, { riders[0] }, {}, 0.2f);
     CHECK(!followerAlone.has_value());
     // The leader alone is fine - nothing is in front of it.
     const std::optional<plans::PlannedAction> leaderAlone =
-        plans::planConveyorRides(belt.level, belt.state, { riders[1] }, {}, 0.2f);
+        plans::planConveyorRides(belt.puzzle, belt.state, { riders[1] }, {}, 0.2f);
     CHECK(leaderAlone.has_value());
 }
 
@@ -1070,16 +1070,16 @@ void testChainPlanningStopsAtTheCap()
     const std::string floor(static_cast<std::size_t>(width), '.');
     const std::string row =
         "CI" + std::string(static_cast<std::size_t>(width - 3), ' ') + "#";
-    const Level level = makeLevel({ { floor }, { row } });
+    const Puzzle puzzle = makePuzzle({ { floor }, { row } });
 
     const std::optional<plans::PlannedAction> pushed = plans::planPlayerStep(
-        level, rules::initialState(level), MoveDirection::Right, {}, 0.2f);
+        puzzle, rules::initialState(puzzle), MoveDirection::Right, {}, 0.2f);
     CHECK(pushed.has_value());
     if (!pushed) {
         return;
     }
     const std::optional<plans::PlannedAction> planned = plans::planSlides(
-        level,
+        puzzle,
         pushed->action.after,
         plans::slidingEntities(pushed->action.after),
         {},
@@ -1102,7 +1102,7 @@ void testChainPlanningStopsAtTheCap()
         plans::slidingEntities(planned->action.after);
     CHECK(sliding.size() == 1);
     const std::optional<plans::PlannedAction> rest = plans::planSlides(
-        level, planned->action.after, sliding, {}, 0.2f);
+        puzzle, planned->action.after, sliding, {}, 0.2f);
     CHECK(rest.has_value());
     if (rest) {
         // Which finishes the journey at the wall.
@@ -1114,13 +1114,13 @@ void testChainPlanningStopsAtTheCap()
 void testWaterStreamPlansCarryPlatformsAndReserveTheirRiders()
 {
     TEST("waterStreamPlansCarryPlatformsAndReserveTheirRiders");
-    const Level level = makeLevel({ { ".\"\"WW" }, { " $   " },
+    const Puzzle puzzle = makePuzzle({ { ".\"\"WW" }, { " $   " },
         { " R   " }, { " C   " } });
-    const auto before = rules::initialState(level);
-    const auto riders = plans::conveyorRiders(level, before);
+    const auto before = rules::initialState(puzzle);
+    const auto riders = plans::conveyorRiders(puzzle, before);
     CHECK(riders == std::vector<EntityId> { before.movables[0].id });
-    CHECK(plans::waterStreamRiders(level, before) == riders);
-    const auto ride = plans::planConveyorRides(level, before, riders, {}, 0.2f);
+    CHECK(plans::waterStreamRiders(puzzle, before) == riders);
+    const auto ride = plans::planConveyorRides(puzzle, before, riders, {}, 0.2f);
     CHECK(ride.has_value());
     if (!ride) return;
     CHECK(ride->legs.size() == 1);
@@ -1129,8 +1129,8 @@ void testWaterStreamPlansCarryPlatformsAndReserveTheirRiders()
     CHECK(ride->action.after.players[0].cell == cell(2, 0, 3));
     CHECK(!ride->action.after.movables[0].fallen);
     CHECK(!ride->action.after.players[0].dead);
-    CHECK(plans::planConveyorRides(level, before, riders, {}, 0.2f) == ride);
-    CHECK(!plans::planConveyorRides(level, before, riders, { .conveyor = 0 }, 0.2f));
+    CHECK(plans::planConveyorRides(puzzle, before, riders, {}, 0.2f) == ride);
+    CHECK(!plans::planConveyorRides(puzzle, before, riders, { .conveyor = 0 }, 0.2f));
     const auto reverse = plans::inverted(ride->action);
     CHECK(reverse.before == ride->action.after);
     CHECK(reverse.after == before);
@@ -1142,9 +1142,9 @@ void testWaterStreamPlansCarryPlatformsAndReserveTheirRiders()
             }));
         }
     }
-    CHECK(plans::conveyorRiders(level, ride->action.after) == riders);
+    CHECK(plans::conveyorRiders(puzzle, ride->action.after) == riders);
 
-    const Level blocked = makeLevel({ { "W\"WWW" }, { " $   " }, { " C#  " } });
+    const Puzzle blocked = makePuzzle({ { "W\"WWW" }, { " $   " }, { " C#  " } });
     const auto blockedState = rules::initialState(blocked);
     CHECK(!plans::planConveyorRides(blocked, blockedState,
         plans::conveyorRiders(blocked, blockedState), {}, 0.2f));
@@ -1153,23 +1153,23 @@ void testWaterStreamPlansCarryPlatformsAndReserveTheirRiders()
 void testWaterStreamRidersExcludeBeltsAboveStreams()
 {
     TEST("waterStreamRidersExcludeBeltsAboveStreams");
-    const Level level = makeLevel({ { "W\"WWW", "W\"WWW" },
+    const Puzzle puzzle = makePuzzle({ { "W\"WWW", "W\"WWW" },
         { " $   ", "C>   " } });
-    auto state = rules::initialState(level);
+    auto state = rules::initialState(puzzle);
     state.players[0].cell = cell(1, 1, 1);
-    CHECK(plans::conveyorRiders(level, state).size() == 2);
-    CHECK(plans::waterStreamRiders(level, state) ==
+    CHECK(plans::conveyorRiders(puzzle, state).size() == 2);
+    CHECK(plans::waterStreamRiders(puzzle, state) ==
         std::vector<EntityId> { state.movables[0].id });
 }
 
 void testPushedPadStopsAtStreamBeforeCurrentRide()
 {
     TEST("pushedPadStopsAtStreamBeforeCurrentRide");
-    const Level level = makeLevel({ { "...,WW", "WWW,WW", "WWWWWW" },
+    const Puzzle puzzle = makePuzzle({ { "...,WW", "WWW,WW", "WWWWWW" },
         { " C$   ", "      ", "      " },
         { "  R   ", "      ", "      " } });
-    const auto initial = rules::initialState(level);
-    const auto shove = plans::planPlayerStep(level, initial,
+    const auto initial = rules::initialState(puzzle);
+    const auto shove = plans::planPlayerStep(puzzle, initial,
         MoveDirection::Right, { .playerMove = 3, .conveyor = 3 }, .2f);
     CHECK(shove.has_value());
     if (!shove) return;
@@ -1180,9 +1180,9 @@ void testPushedPadStopsAtStreamBeforeCurrentRide()
     CHECK(atStream.movables[1].cell == cell(3, 0, 2));
     CHECK(plans::slidingEntities(atStream).empty());
 
-    const auto riders = plans::waterStreamRiders(level, atStream);
+    const auto riders = plans::waterStreamRiders(puzzle, atStream);
     CHECK(riders == std::vector<EntityId> { atStream.movables[0].id });
-    const auto ride = plans::planConveyorRides(level, atStream, riders,
+    const auto ride = plans::planConveyorRides(puzzle, atStream, riders,
         { .conveyor = 3 }, .4f);
     CHECK(ride.has_value());
     if (!ride) return;
@@ -1193,15 +1193,15 @@ void testPushedPadStopsAtStreamBeforeCurrentRide()
 void testRoundRockBoardsPadWithoutOverridingItsCurrent()
 {
     TEST("roundRockBoardsPadWithoutOverridingItsCurrent");
-    const Level level = makeLevel({ { "..WW,WW.", "WWWWWWWW" },
+    const Puzzle puzzle = makePuzzle({ { "..WW,WW.", "WWWWWWWW" },
         { "C\\  $   ", "        " } });
-    const auto initial = rules::initialState(level);
-    const auto shove = plans::planPlayerStep(level, initial,
+    const auto initial = rules::initialState(puzzle);
+    const auto shove = plans::planPlayerStep(puzzle, initial,
         MoveDirection::Right, {}, .2f);
     CHECK(shove.has_value());
     if (!shove) return;
     const auto& pushed = shove->action.after;
-    const auto skip = plans::planSlides(level, pushed,
+    const auto skip = plans::planSlides(puzzle, pushed,
         plans::slidingEntities(pushed), { .slide = 3, .conveyor = 3 }, .2f);
     CHECK(skip.has_value());
     if (!skip) return;
@@ -1212,13 +1212,13 @@ void testRoundRockBoardsPadWithoutOverridingItsCurrent()
 
     auto legacy = boarded;
     legacy.movables[1].sliding = MoveDirection::Right;
-    const auto brake = plans::planSlides(level, legacy,
+    const auto brake = plans::planSlides(puzzle, legacy,
         plans::slidingEntities(legacy), {}, .2f);
     CHECK(brake.has_value());
     if (brake) CHECK(brake->action.after == boarded);
 
-    const auto ride = plans::planConveyorRides(level, boarded,
-        plans::waterStreamRiders(level, boarded), {}, .4f);
+    const auto ride = plans::planConveyorRides(puzzle, boarded,
+        plans::waterStreamRiders(puzzle, boarded), {}, .4f);
     CHECK(ride.has_value());
     if (!ride) return;
     CHECK(ride->action.after.movables[0].cell == cell(4, 1, 2));
@@ -1228,20 +1228,20 @@ void testRoundRockBoardsPadWithoutOverridingItsCurrent()
 void testLinkedRockCannotPushPadThroughCurrentDuringSkip()
 {
     TEST("linkedRockCannotPushPadThroughCurrentDuringSkip");
-    const Level level = Level::loadFromDefinition({
+    const Puzzle puzzle = Puzzle::loadFromDefinition({
         .layers = { { "..WWWWW.", "WW,WWWWW", "WWWWWWWW" },
             { "C\\      ", " $      ", "        " } },
         .objectLinks = { { .cell = cell(1, 0, 1), .color = { .2f, .4f, .8f } },
             { .cell = cell(1, 1, 1), .color = { .2f, .4f, .8f } } },
     }, "linked lily pad");
-    const auto initial = rules::initialState(level);
-    const auto shove = plans::planPlayerStep(level, initial,
+    const auto initial = rules::initialState(puzzle);
+    const auto shove = plans::planPlayerStep(puzzle, initial,
         MoveDirection::Right, {}, .2f);
     CHECK(shove.has_value());
     if (!shove) return;
     const auto& pushed = shove->action.after;
     CHECK(pushed.movables[1].cell == cell(2, 1, 1));
-    const auto skip = plans::planSlides(level, pushed,
+    const auto skip = plans::planSlides(puzzle, pushed,
         plans::slidingEntities(pushed), {}, .2f);
     CHECK(skip.has_value());
     if (!skip) return;
@@ -1252,14 +1252,14 @@ void testLinkedRockCannotPushPadThroughCurrentDuringSkip()
 void testWaterStreamPlansReevaluateCornersAndReserveTheirStack()
 {
     TEST("waterStreamPlansReevaluateCornersAndReserveTheirStack");
-    const Level level = makeLevel({ { "WWWW", "W\",W", "W'`W", "WWWW" },
+    const Puzzle puzzle = makePuzzle({ { "WWWW", "W\",W", "W'`W", "WWWW" },
         { "    ", " $  ", "    ", "    " },
         { "    ", " R  ", "    ", "    " },
         { "    ", " C  ", "    ", "    " } });
-    auto state = rules::initialState(level);
-    const auto riders = plans::conveyorRiders(level, state);
+    auto state = rules::initialState(puzzle);
+    const auto riders = plans::conveyorRiders(puzzle, state);
     for (const auto target : { cell(2, 1, 1), cell(2, 2, 1), cell(1, 2, 1), cell(1, 1, 1) }) {
-        const auto ride = plans::planConveyorRides(level, state, riders, {}, 0.2f);
+        const auto ride = plans::planConveyorRides(puzzle, state, riders, {}, 0.2f);
         CHECK(ride.has_value());
         if (!ride) return;
         CHECK(ride->legs.size() == 1);
@@ -1276,7 +1276,7 @@ void testWaterStreamPlansReevaluateCornersAndReserveTheirStack()
             CHECK(reservations.conflict(incoming, 0).has_value());
         }
         CHECK(!reservations.conflict({ .cells = { Reservation { .cell = cell(0, 0, 1) } } }, 0));
-        CHECK(plans::conveyorRiders(level, ride->action.after) == riders);
+        CHECK(plans::conveyorRiders(puzzle, ride->action.after) == riders);
         state = ride->action.after;
     }
 }
@@ -1284,13 +1284,13 @@ void testWaterStreamPlansReevaluateCornersAndReserveTheirStack()
 void testRobotPatrolPlansOneBeatAndLeavesUnrelatedActorsAlone()
 {
     TEST("robotPatrolPlansOneBeatAndLeavesUnrelatedActorsAlone");
-    const Level level = makeLevel({ { ".......", "......." }, { " }   } ", " C     " } });
-    const GameState initial = rules::initialState(level);
+    const Puzzle puzzle = makePuzzle({ { ".......", "......." }, { " }   } ", " C     " } });
+    const GameState initial = rules::initialState(puzzle);
     const auto robots = plans::patrollingRobots(initial);
     CHECK(robots.size() == 2);
-    CHECK(!plans::planRobotPatrols(level, initial, {}, {}, 0.2f));
-    CHECK(!plans::planRobotPatrols(level, initial, robots, { .robot = 0 }, 0.2f));
-    const auto patrol = plans::planRobotPatrols(level, initial, { robots[0] }, {}, 0.2f);
+    CHECK(!plans::planRobotPatrols(puzzle, initial, {}, {}, 0.2f));
+    CHECK(!plans::planRobotPatrols(puzzle, initial, robots, { .robot = 0 }, 0.2f));
+    const auto patrol = plans::planRobotPatrols(puzzle, initial, { robots[0] }, {}, 0.2f);
     CHECK(patrol.has_value());
     if (!patrol) return;
     CHECK(patrol->legs.size() == 1);
@@ -1300,22 +1300,22 @@ void testRobotPatrolPlansOneBeatAndLeavesUnrelatedActorsAlone()
     CHECK(patrol->action.after.players == initial.players);
     CHECK(!patrol->action.playerPushing);
     CHECK(!patrol->action.facingDirection);
-    CHECK(plans::planRobotPatrols(level, initial, { robots[0] }, {}, 0.2f) == patrol);
+    CHECK(plans::planRobotPatrols(puzzle, initial, { robots[0] }, {}, 0.2f) == patrol);
 }
 
 void testRoundRockPlansSkipThenRideAtQuarterSkippingSpeed()
 {
     TEST("roundRockPlansSkipThenRideAtQuarterSkippingSpeed");
-    const Level level = makeLevel({ { "..WWWW.." }, { "C\\  $   " }, { "        " } });
-    const auto initial = rules::initialState(level);
-    const auto push = plans::planPlayerStep(level, initial, MoveDirection::Right, {}, 0.2f);
+    const Puzzle puzzle = makePuzzle({ { "..WWWW.." }, { "C\\  $   " }, { "        " } });
+    const auto initial = rules::initialState(puzzle);
+    const auto push = plans::planPlayerStep(puzzle, initial, MoveDirection::Right, {}, 0.2f);
     CHECK(push.has_value());
     if (!push) return;
     CHECK(push->legs.size() == 1);
     CHECK(push->action.durationSeconds == 0.2f);
     CHECK(push->action.playerPushing);
     const auto moving = plans::slidingEntities(push->action.after);
-    const auto skip = plans::planSlides(level, push->action.after, moving, {}, 0.2f);
+    const auto skip = plans::planSlides(puzzle, push->action.after, moving, {}, 0.2f);
     CHECK(skip.has_value());
     if (!skip) return;
     CHECK(skip->legs.size() == 4);
@@ -1326,7 +1326,7 @@ void testRoundRockPlansSkipThenRideAtQuarterSkippingSpeed()
     CHECK(!plans::anySlideMomentum(skip->action.after));
     CHECK(skip->action.after.players == push->action.after.players);
     CHECK(std::abs(skip->action.durationSeconds - 1.0f) < 0.0001f);
-    const auto durations = plans::legDurations(&level, skip->action.before,
+    const auto durations = plans::legDurations(&puzzle, skip->action.before,
         skip->legs, skip->action.durationSeconds);
     CHECK(durations.size() == 4);
     CHECK(std::abs(durations[0] - 0.1f) < 0.0001f);
@@ -1336,7 +1336,7 @@ void testRoundRockPlansSkipThenRideAtQuarterSkippingSpeed()
     CHECK(skip->legs[2].movables[1].cell == skip->legs[3].movables[1].cell);
     CHECK(skip->legs[2].movables[1].sliding.has_value());
     CHECK(!skip->legs[3].movables[1].sliding);
-    CHECK(skip == plans::planSlides(level, push->action.after, moving, {}, 0.2f));
+    CHECK(skip == plans::planSlides(puzzle, push->action.after, moving, {}, 0.2f));
     const auto claims = plans::reservationsFor(*skip);
     for (int x : { 4, 5 }) {
         for (int z : { 1, 2 }) {
@@ -1350,15 +1350,15 @@ void testRoundRockPlansSkipThenRideAtQuarterSkippingSpeed()
 void testRoundRockWakeJoinsPlanClosureAndReservations()
 {
     TEST("roundRockWakeJoinsPlanClosureAndReservations");
-    const Level level = makeLevel({
+    const Puzzle puzzle = makePuzzle({
         { ".......", "WWWWWWW", "WWWWWWW", "..WWWW.", "WWWWWWW", "WWWWWWW", "......." },
         { "       ", "       ", "   $   ", "C\\     ", "   $   ", "       ", "       " },
     });
-    const auto initial = rules::initialState(level);
-    const auto push = plans::planPlayerStep(level, initial, MoveDirection::Right, {}, 0.2f);
+    const auto initial = rules::initialState(puzzle);
+    const auto push = plans::planPlayerStep(puzzle, initial, MoveDirection::Right, {}, 0.2f);
     CHECK(push.has_value());
     if (!push) return;
-    const auto skip = plans::planSlides(level, push->action.after,
+    const auto skip = plans::planSlides(puzzle, push->action.after,
         plans::slidingEntities(push->action.after), {}, 0.2f);
     CHECK(skip.has_value());
     if (!skip) return;
@@ -1367,13 +1367,13 @@ void testRoundRockWakeJoinsPlanClosureAndReservations()
     CHECK(state.movables[0].cell == cell(3, 1, 1));
     CHECK(state.movables[2].cell == cell(3, 5, 1));
     CHECK(state.movables[1].cell == cell(6, 3, 1));
-    const auto durations = plans::legDurations(&level, skip->action.before,
+    const auto durations = plans::legDurations(&puzzle, skip->action.before,
         skip->legs, skip->action.durationSeconds);
     const GameState* previous = &skip->action.before;
     bool sawPadMovement = false;
     for (std::size_t leg = 0; leg < skip->legs.size(); ++leg) {
         for (std::size_t index : { std::size_t(0), std::size_t(2) }) {
-            if (rules::lilyPadDrivenByRock(level, *previous, skip->legs[leg], index)) {
+            if (rules::lilyPadDrivenByRock(puzzle, *previous, skip->legs[leg], index)) {
                 CHECK(std::abs(durations[leg] - .4f) < .0001f);
                 sawPadMovement = sawPadMovement ||
                     previous->movables[index].cell != skip->legs[leg].movables[index].cell;
@@ -1394,13 +1394,13 @@ void testCoastingPadWithoutRockUsesSlowerClockAndStopsInWater()
 {
     TEST("coastingPadWithoutRockUsesSlowerClockAndStopsInWater");
     for (bool withHeroRider : { false, true }) {
-        const Level level = makeLevel({
+        const Puzzle puzzle = makePuzzle({
             { "WWWWW..", "......." }, { " $     ", "C      " },
             { withHeroRider ? " C     " : "       ", "       " },
         });
-        auto state = rules::initialState(level);
+        auto state = rules::initialState(puzzle);
         state.movables[0].sliding = MoveDirection::Right;
-        const auto coast = plans::planSlides(level, state,
+        const auto coast = plans::planSlides(puzzle, state,
             plans::slidingEntities(state), {}, .2f);
         CHECK(coast.has_value());
         if (!coast) continue;
@@ -1408,7 +1408,7 @@ void testCoastingPadWithoutRockUsesSlowerClockAndStopsInWater()
         CHECK(coast->action.after.movables[0].cell == cell(4, 0, 1));
         CHECK(!coast->action.after.movables[0].sliding);
         CHECK(std::abs(coast->action.durationSeconds - 1.6f) < .0001f);
-        const auto durations = plans::legDurations(&level, state,
+        const auto durations = plans::legDurations(&puzzle, state,
             coast->legs, coast->action.durationSeconds);
         for (float duration : durations) CHECK(std::abs(duration - .4f) < .0001f);
         CHECK(coast->legs[2].movables[0].cell == coast->legs[3].movables[0].cell);
@@ -1420,9 +1420,9 @@ void testCoastingPadWithoutRockUsesSlowerClockAndStopsInWater()
         }
     }
     // Direct hero pushes retain the ordinary one-step clock.
-    const Level pushLevel = makeLevel({ { "..WWW" }, { "C$   " }, { " C   " } });
-    const auto initial = rules::initialState(pushLevel);
-    const auto push = plans::planPlayerStep(pushLevel, initial,
+    const Puzzle pushPuzzle = makePuzzle({ { "..WWW" }, { "C$   " }, { " C   " } });
+    const auto initial = rules::initialState(pushPuzzle);
+    const auto push = plans::planPlayerStep(pushPuzzle, initial,
         MoveDirection::Right, {}, .2f, initial.players[0].controller);
     CHECK(push.has_value());
     if (push) {
@@ -1432,16 +1432,16 @@ void testCoastingPadWithoutRockUsesSlowerClockAndStopsInWater()
     }
     // A Knight's regular-rock chain shove also uses the slower pad clock,
     // including when the pad travels just one cell without coasting momentum.
-    const Level chainLevel = makeLevel({ { "..WW.." }, { "KR$   " } });
-    const auto chainInitial = rules::initialState(chainLevel);
-    const auto chainPush = plans::planPlayerStep(chainLevel, chainInitial,
+    const Puzzle chainPuzzle = makePuzzle({ { "..WW.." }, { "KR$   " } });
+    const auto chainInitial = rules::initialState(chainPuzzle);
+    const auto chainPush = plans::planPlayerStep(chainPuzzle, chainInitial,
         MoveDirection::Right, {}, .2f, chainInitial.players[0].controller);
     CHECK(chainPush.has_value());
     if (chainPush) {
         CHECK(std::abs(chainPush->action.durationSeconds - .4f) < .0001f);
         CHECK(chainPush->action.after.movables[1].cell == cell(3, 0, 1));
         CHECK(!chainPush->action.after.movables[1].sliding);
-        CHECK(rules::lilyPadDrivenByRock(chainLevel, chainInitial,
+        CHECK(rules::lilyPadDrivenByRock(chainPuzzle, chainInitial,
             chainPush->action.after, 1));
     }
 }

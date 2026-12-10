@@ -19,7 +19,7 @@ class EditorInteraction {
 public:
     using ProjectToPixels = std::function<std::optional<Vec2>(Vec3)>;
     using SelectorText =
-        std::function<std::string(const Level::ScreenSelector&)>;
+        std::function<std::string(const Puzzle::PuzzleSelector&)>;
 
     struct BrushVertex {
         Vec2 position;
@@ -47,7 +47,7 @@ public:
 
     [[nodiscard]] static std::optional<DecorationGizmo::Geometry>
         decorationGizmoGeometry(
-            const Level::Decoration& decoration,
+            const Puzzle::Decoration& decoration,
             const ProjectToPixels& project,
             bool includeRotationRings = true);
 
@@ -57,7 +57,7 @@ public:
         Vec2 pixelSize);
 
     [[nodiscard]] static std::vector<SelectorLabel> selectorLabels(
-        const std::vector<Level::ScreenSelector>& selectors,
+        const std::vector<Puzzle::PuzzleSelector>& selectors,
         const ProjectToPixels& project,
         const SelectorText& text = {});
 

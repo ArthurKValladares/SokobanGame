@@ -94,7 +94,7 @@ std::optional<MakerRecoverySnapshot> MakerRecoveryStore::load(
             snapshot.document =
                 makerDraftCodec::decodeOverworld(document, "Maker autosave");
         } else {
-            auto definition = Level::parseDefinition(
+            auto definition = Puzzle::parseDefinition(
                 document.get<std::vector<std::string>>(), "Maker autosave");
             makerDraftCodec::validateDraftGrid(definition);
             snapshot.document = std::move(definition);
@@ -112,9 +112,9 @@ void MakerRecoveryStore::save(const MakerRecoverySnapshot& snapshot) const
                              { "draftName", snapshot.draftName } };
     if (snapshot.draftId) encoded["draftId"] = *snapshot.draftId;
     if (const auto* puzzle =
-            std::get_if<Level::Definition>(&snapshot.document)) {
+            std::get_if<Puzzle::Definition>(&snapshot.document)) {
         makerDraftCodec::validateDraftGrid(*puzzle);
-        encoded["document"] = Level::serializeDefinition(*puzzle);
+        encoded["document"] = Puzzle::serializeDefinition(*puzzle);
     } else {
         encoded["document"] = makerDraftCodec::encodeOverworld(
             std::get<OverworldDraftOverride>(snapshot.document));

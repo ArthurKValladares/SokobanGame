@@ -15,7 +15,7 @@ struct GltfAssetDependencies;
 
 struct ContentSourceRoots {
     std::filesystem::path assets;
-    std::filesystem::path levels;
+    std::filesystem::path campaign;
     std::filesystem::path shaders;
 };
 
@@ -43,7 +43,7 @@ struct ResolvedMaterialTexture {
 };
 
 struct ContentGroundGeometrySource {
-    // Relative to the level source root: one playable .scr, legacy overworld
+    // Relative to the campaign root: one puzzle .scr, legacy overworld
     // .scr, or overworld/layout.json for the composed map's normalized grid.
     std::filesystem::path source;
     bool composedOverworld = false;
@@ -105,8 +105,8 @@ resolveGltfMaterialTexturesUnder(
     const GltfAssetDependencies& dependencies);
 
 // Resolves and validates every file needed by a distributable build. Manifest
-// references remain relative to the assets root, while levels and compiled
-// shaders are added under levels/ and shaders/ respectively.
+// references remain relative to the assets root, while campaign content and compiled
+// shaders are added under campaign/ and shaders/ respectively.
 [[nodiscard]] ContentInventory collectContentInventory(const ContentSourceRoots& roots);
 
 // Replaces outputRoot with a clean, complete content tree and writes a

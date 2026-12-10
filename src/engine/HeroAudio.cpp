@@ -80,7 +80,7 @@ void crystalChanges(
 
 void appendHeroSoundCues(
     std::vector<GameplaySoundCue>& cues,
-    const Level& level,
+    const Puzzle& puzzle,
     const ActionPlan& action,
     const std::vector<GameState>& legs)
 {
@@ -95,8 +95,8 @@ void appendHeroSoundCues(
     }
     const auto& before = action.before;
     const auto& after = action.after;
-    const auto protectedBefore = rules::clericGravityProtection(level, before);
-    const auto protectedAfter = rules::clericGravityProtection(level, after);
+    const auto protectedBefore = rules::clericGravityProtection(puzzle, before);
+    const auto protectedAfter = rules::clericGravityProtection(puzzle, after);
     bool activated = false;
     bool released = false;
     for (std::size_t index = 0; index < after.players.size(); ++index) {

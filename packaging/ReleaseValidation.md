@@ -121,7 +121,7 @@ For every matrix row, use a fresh profile and verify all of the following:
    or move the window between available monitors. Confirm no hang, excessive
    CPU use, device-loss dialog, or input burst occurs.
 5. Play for at least ten minutes with a controller and keyboard/mouse. Exercise
-   level transitions, screen previews, loading fallback behavior, and animated
+   world transitions, puzzle previews, loading fallback behavior, and animated
    characters. Record any validation, renderer, or asset errors from the log.
 6. Verify that uninstall removes the installed files but retains user saves;
    verify an installer upgrade preserves both saves and settings. For signed

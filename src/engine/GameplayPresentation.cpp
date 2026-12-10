@@ -46,7 +46,7 @@ std::optional<std::size_t> matchingIndex(
 // but the push is not its own.
 bool shovedByAnotherHero(
     const GameState& before, const GameState& after,
-    std::size_t index, std::size_t afterIndex, const Level* level)
+    std::size_t index, std::size_t afterIndex, const Puzzle* puzzle)
 {
     const GridPosition3 from = before.players[index].cell;
     const GridPosition3 to = after.players[afterIndex].cell;
@@ -60,8 +60,8 @@ bool shovedByAnotherHero(
         : stepY < 0 ? MoveDirection::Up : MoveDirection::Down;
     for (std::size_t other = 0; other < before.players.size(); ++other) {
         const GameState::Player& pusher = before.players[other];
-        const GridPosition3 pushTarget = level
-            ? rules::heroMovementTarget(*level, before, other, direction).cell
+        const GridPosition3 pushTarget = puzzle
+            ? rules::heroMovementTarget(*puzzle, before, other, direction).cell
             : rules::movementTarget(pusher.cell, direction);
         if (pusher.dead || pushTarget != from ||
             rules::playerControllerId(before, other) ==
@@ -173,15 +173,15 @@ struct ElevatorMove {
 };
 
 std::vector<GridPosition3> minecartPath(
-    const Level& level,
+    const Puzzle& puzzle,
     std::size_t index,
     const GameState::Minecart& before,
     const GameState::Minecart& after)
 {
-    if (index >= level.minecartRoutes().size()) {
+    if (index >= puzzle.minecartRoutes().size()) {
         return { before.cell, after.cell };
     }
-    const Level::MinecartRoute& route = level.minecartRoutes()[index];
+    const Puzzle::MinecartRoute& route = puzzle.minecartRoutes()[index];
     const std::size_t fromStop = rules::minecartStopIndex(route, before.phase);
     const std::size_t toStop = rules::minecartStopIndex(route, after.phase);
     if (fromStop >= route.stopCellIndices.size() ||
@@ -223,7 +223,7 @@ std::vector<ElevatorMove> platformMoves(
     const GameState& before,
     const GameState& after,
     float stepSeconds,
-    const Level* level,
+    const Puzzle* puzzle,
     float activationStepSeconds = config::stepDurationSeconds)
 {
     // Activate has no walking phase, but its platforms still travel at the
@@ -258,9 +258,9 @@ std::vector<ElevatorMove> platformMoves(
         if (from == to) {
             continue;
         }
-        std::vector<GridPosition3> path = level != nullptr
+        std::vector<GridPosition3> path = puzzle != nullptr
             ? minecartPath(
-                  *level, index, before.minecarts[index], after.minecarts[index])
+                  *puzzle, index, before.minecarts[index], after.minecarts[index])
             : std::vector<GridPosition3> { from, to };
         std::size_t distance = 0;
         for (std::size_t cell = 1; cell < path.size(); ++cell) {
@@ -404,7 +404,7 @@ GameState boardingState(
 void appendControlTracks(
     ActionPresentationTimeline& timeline,
     const GameplaySession::Action& action,
-    const Level& level,
+    const Puzzle& puzzle,
     const std::vector<ElevatorMove>& moves,
     bool buttonPulse)
 {
@@ -422,8 +422,8 @@ void appendControlTracks(
     };
     const auto pressureEdge = [&](GridPosition3 cell, const GameState& from,
                                   const GameState& to, float start, float duration) {
-        const bool wasPressed = rules::isPressurePlateActive(level, from, cell);
-        const bool pressed = rules::isPressurePlateActive(level, to, cell);
+        const bool wasPressed = rules::isPressurePlateActive(puzzle, from, cell);
+        const bool pressed = rules::isPressurePlateActive(puzzle, to, cell);
         if (wasPressed == pressed) return;
         const float travel = duration > 0.0f
             ? std::min(pressureTravelSeconds, duration)
@@ -442,11 +442,11 @@ void appendControlTracks(
         add(cell, wasPressed ? 1.0f : 0.0f, pressed ? 1.0f : 0.0f,
             edgeStart, travel);
     };
-    auto pressureCells = level.pressurePlates();
-    pressureCells.insert(pressureCells.end(), level.gemReceivers().begin(),
-        level.gemReceivers().end());
+    auto pressureCells = puzzle.pressurePlates();
+    pressureCells.insert(pressureCells.end(), puzzle.gemReceivers().begin(),
+        puzzle.gemReceivers().end());
     for (const GridPosition3 cell : pressureCells) {
-        const TileType tile = level.plateAt(cell).value_or(TileType::Air);
+        const TileType tile = puzzle.plateAt(cell).value_or(TileType::Air);
         if (tileTypeIsButton(tile)) {
             // Each Activate is a fresh physical cycle, including consecutive
             // pulses whose logical before/after states are identical.
@@ -456,8 +456,8 @@ void appendControlTracks(
                 add(cell, 1.0f, 0.0f, buttonReleaseStartSeconds, buttonReleaseSeconds);
             }
         } else if (tileTypeIsLever(tile)) {
-            const bool wasOn = rules::isPressurePlateActive(level, action.before, cell);
-            const bool on = rules::isPressurePlateActive(level, action.after, cell);
+            const bool wasOn = rules::isPressurePlateActive(puzzle, action.before, cell);
+            const bool on = rules::isPressurePlateActive(puzzle, action.after, cell);
             if (wasOn != on) {
                 add(cell, wasOn ? 1.0f : 0.0f, on ? 1.0f : 0.0f,
                     0.0f, leverTravelSeconds);
@@ -470,14 +470,14 @@ void appendControlTracks(
     // Red can open a gate while every unit stays still, so motion progress
     // cannot supply its fade. Record this mechanical transition explicitly;
     // the same track runs backward on undo.
-    for (const auto& gate : level.gates()) {
+    for (const auto& gate : puzzle.gates()) {
         const bool wasUnlocked = std::ranges::find(action.before.unlockedGates, gate.cell) !=
             action.before.unlockedGates.end();
         const bool unlocked = std::ranges::find(action.after.unlockedGates, gate.cell) !=
             action.after.unlockedGates.end();
         if (wasUnlocked == unlocked) continue;
-        const bool wasOpen = rules::isGateOpen(level, action.before, gate);
-        const bool open = rules::isGateOpen(level, action.after, gate);
+        const bool wasOpen = rules::isGateOpen(puzzle, action.before, gate);
+        const bool open = rules::isGateOpen(puzzle, action.after, gate);
         if (wasOpen != open) {
             add(gate.cell, wasOpen ? 1.0f : 0.0f, open ? 1.0f : 0.0f,
                 0.0f, motionSeconds);
@@ -693,7 +693,7 @@ void GameplayPresentation::triggerTurretShot(
 }
 
 std::vector<float> physicalActionLegEnds(
-    const Level& level,
+    const Puzzle& puzzle,
     const ActionPlan& action,
     const std::vector<GameState>& legs,
     float mechanicalDurationSeconds,
@@ -701,7 +701,7 @@ std::vector<float> physicalActionLegEnds(
 {
     const std::size_t legCount = std::max<std::size_t>(legs.size(), 1);
     const auto durations = plans::legDurations(
-        &level, action.before, legs, mechanicalDurationSeconds);
+        &puzzle, action.before, legs, mechanicalDurationSeconds);
     std::vector<float> ends;
     ends.reserve(legCount);
     float legStart = 0.0f;
@@ -710,14 +710,14 @@ std::vector<float> physicalActionLegEnds(
         const GameState& after = legs.empty() ? action.after : legs[leg];
         const float stepSeconds = durations[leg];
         legStart += stepSeconds + platformExtraSeconds(
-            platformMoves(before, after, stepSeconds, &level, activationStepSeconds));
+            platformMoves(before, after, stepSeconds, &puzzle, activationStepSeconds));
         ends.push_back(legStart);
     }
     return ends;
 }
 
 void GameplayPresentation::scheduleWaterEntries(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameplaySession::Action& action,
     const std::vector<GameState>& legs,
     float mechanicalDurationSeconds,
@@ -729,7 +729,7 @@ void GameplayPresentation::scheduleWaterEntries(
         return;
     }
     for (const auto& contact : waterEntryContacts(
-             level, action, legs, mechanicalDurationSeconds, activationStepSeconds)) {
+             puzzle, action, legs, mechanicalDurationSeconds, activationStepSeconds)) {
         if (waterRippleCount_ == waterRipples_.size()) {
             // Preserve the visual budget by retiring the oldest admission.
             std::move(waterRipples_.begin() + 1, waterRipples_.end(),
@@ -744,14 +744,14 @@ void GameplayPresentation::scheduleWaterEntries(
 }
 
 void GameplayPresentation::scheduleRoundRockSkips(
-    const Level& level, const GameplaySession::Action& action,
+    const Puzzle& puzzle, const GameplaySession::Action& action,
     float elapsedSeconds)
 {
     if (action.reversed) {
         clearWaterRipples();
         return;
     }
-    for (const auto& contact : waterSkipContacts(level, action)) {
+    for (const auto& contact : waterSkipContacts(puzzle, action)) {
         const float age = elapsedSeconds - contact.triggerSeconds;
         if (age >= config::waterImpactRippleLifetimeSeconds) continue;
         constexpr std::size_t pendingCapacity = 4096;
@@ -813,7 +813,7 @@ void GameplayPresentation::appendWaterRippleRenderData(RenderFrameData& frame) c
 }
 
 void GameplayPresentation::scheduleRockScratches(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameplaySession::Action& action,
     float elapsedSeconds)
 {
@@ -909,7 +909,7 @@ void GameplayPresentation::scheduleRockScratches(
                 static_cast<int>(std::floor(middle.y)),
                 static_cast<int>(std::lround(middle.z)),
             };
-            const auto support = level.supportingTileAt(cell);
+            const auto support = puzzle.supportingTileAt(cell);
             if (!support || !tileTypeIsGround(*support)) {
                 continue;
             }
@@ -1024,7 +1024,7 @@ void GameplayPresentation::noteBlockedStep(
 }
 
 std::vector<GameplayFeedbackCue> GameplayPresentation::startDueStepBumps(
-    const Level& level, const GameState& state,
+    const Puzzle& puzzle, const GameState& state,
     std::span<const ActionScheduler::InFlight> actions)
 {
     std::vector<GameplayFeedbackCue> cues;
@@ -1057,14 +1057,14 @@ std::vector<GameplayFeedbackCue> GameplayPresentation::startDueStepBumps(
         for (const std::size_t index : heroes) {
             const EntityId id = players_[index].motion.target.id;
             endStepBump(id);
-            const auto attempted = rules::heroMovementTarget(level, state, index, report.direction);
+            const auto attempted = rules::heroMovementTarget(puzzle, state, index, report.direction);
             const bool teleport = report.teleportDestination.has_value() ||
                 (report.player == invalidEntityId && attempted.teleportBeam == BeamColor::Pink);
             const GridPosition3 cell = state.players[index].cell;
             const GridPosition3 ahead = report.teleportDestination.value_or(attempted.cell);
-            const auto support = level.supportingTileAt(cell);
-            const bool met = !teleport && ahead != cell && level.inBounds(ahead) &&
-                (!rules::cellAllowsEntity(level, state, ahead) ||
+            const auto support = puzzle.supportingTileAt(cell);
+            const bool met = !teleport && ahead != cell && puzzle.inBounds(ahead) &&
+                (!rules::cellAllowsEntity(puzzle, state, ahead) ||
                     rules::movableAt(state, ahead) != nullptr ||
                     rules::enemyAt(state, ahead) != nullptr ||
                     std::ranges::any_of(state.players, [&](const auto& other) {
@@ -1077,7 +1077,7 @@ std::vector<GameplayFeedbackCue> GameplayPresentation::startDueStepBumps(
                 .pushClipStartSeconds = players_[index].clipTimeFor(AnimationUse::PlayerPush),
             });
             if ((met || teleport) &&
-                state.players[index].character.value_or(level.character()) !=
+                state.players[index].character.value_or(puzzle.character()) !=
                     CharacterType::Engineer) {
                 players_[index].shovedToward = report.direction;
             }
@@ -1316,7 +1316,7 @@ void GameplayPresentation::advanceAnimations(float dt, const GameState& state)
 ActionPresentationTimeline GameplayPresentation::buildActionPresentation(
     const GameplaySession::Action& action,
     const std::vector<GameState>& legs,
-    const Level* level,
+    const Puzzle* puzzle,
     const std::vector<plans::PlannedAction::PortalCue>* cues,
     float activationStepSeconds,
     std::span<const rules::CrystalChange> crystalChanges) const
@@ -1333,7 +1333,7 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentation(
     if (legs.size() <= 1) {
         const auto events = legTransits(0);
         return buildActionPresentationLeg(
-            action, level, cues ? &events : nullptr, legs.empty(), activationStepSeconds,
+            action, puzzle, cues ? &events : nullptr, legs.empty(), activationStepSeconds,
             crystalChanges);
     }
 
@@ -1342,7 +1342,7 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentation(
     // a straight line, but wrong the moment a chain is involved: a block that
     // only starts moving on the fourth step would set off immediately.
     const auto durations = plans::legDurations(
-        level, action.before, legs, action.durationSeconds);
+        puzzle, action.before, legs, action.durationSeconds);
 
     // Each leg is resolved as its own transaction and the results are laid end
     // to end. Motion alone used to be enough here, on the reasoning that only
@@ -1378,13 +1378,13 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentation(
 
         const auto events = legTransits(leg);
         auto legTimeline = buildActionPresentationLeg(
-            legAction, level, cues ? &events : nullptr, false, activationStepSeconds,
+            legAction, puzzle, cues ? &events : nullptr, false, activationStepSeconds,
             leg == 0 ? crystalChanges : std::span<const rules::CrystalChange> {});
         // A shared leg can carry a slow leaf and an independent skipping
         // stone. Keep their visible clocks independent while the immutable
         // rule plan and its conservative path claims retain the shared step.
         const float skipScale = 0.5f / plans::stepDurationWeight(
-            level, legAction.before, legAction.after);
+            puzzle, legAction.before, legAction.after);
         for (auto& motion : legTimeline.motions) {
             const auto previous = std::ranges::find(previousHops, motion.target, &PreviousHop::target);
             if (motion.arcHeight <= 0.0f || legAction.playerPushing || legAction.playerPulling) {
@@ -1412,7 +1412,7 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentation(
             legStart);
         const float extra = platformExtraSeconds(
             platformMoves(
-                legAction.before, legAction.after, stepDuration, level, activationStepSeconds));
+                legAction.before, legAction.after, stepDuration, puzzle, activationStepSeconds));
         platformSeconds += extra;
         legStart += stepDuration + extra;
     }
@@ -1427,16 +1427,16 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentation(
 
 ActionPresentationTimeline GameplayPresentation::buildActionPresentation(
     const GameplaySession::Action& action,
-    const Level* level,
+    const Puzzle* puzzle,
     const std::vector<rules::PortalTransit>* transits,
     float activationStepSeconds) const
 {
-    return buildActionPresentationLeg(action, level, transits, true, activationStepSeconds);
+    return buildActionPresentationLeg(action, puzzle, transits, true, activationStepSeconds);
 }
 
 ActionPresentationTimeline GameplayPresentation::buildActionPresentationLeg(
     const GameplaySession::Action& action,
-    const Level* level,
+    const Puzzle* puzzle,
     const std::vector<rules::PortalTransit>* transits,
     bool buttonPulse,
     float activationStepSeconds,
@@ -1446,11 +1446,11 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentationLeg(
     const float motionDuration = std::max(action.durationSeconds, 0.0f);
     // Walking pushes carry a heading. Stationary Force Push is part of
     // Activate; recover its exact participants from the same pure preview.
-    const auto forceActivation = level && action.playerPushing && !action.facingDirection
-        ? rules::previewActivation(*level, action.before)
+    const auto forceActivation = puzzle && action.playerPushing && !action.facingDirection
+        ? rules::previewActivation(*puzzle, action.before)
         : std::nullopt;
     const std::vector<ElevatorMove> elevators =
-        platformMoves(action.before, action.after, motionDuration, level, activationStepSeconds);
+        platformMoves(action.before, action.after, motionDuration, puzzle, activationStepSeconds);
     const auto walkedCell = [&](std::size_t index) {
         const auto afterIndex = matchingIndex<EntityKind::Player>(
             action.before.players, index, action.after.players);
@@ -1461,13 +1461,13 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentationLeg(
         return ride ? boardingCell(*ride, after.cell) : after.cell;
     };
     std::vector<std::optional<BeamColor>> teleportPlayers(action.before.players.size());
-    if (level) {
+    if (puzzle) {
         for (std::size_t index = 0; index < action.before.players.size(); ++index) {
             const auto& before = action.before.players[index];
             const auto to = walkedCell(index);
             const auto direction = before.sliding ? before.sliding : action.facingDirection;
             const auto crossing = direction
-                ? level->portalCrossing(before.cell, rules::directionOffset(*direction))
+                ? puzzle->portalCrossing(before.cell, rules::directionOffset(*direction))
                 : std::nullopt;
             const bool portal = transits
                 ? std::ranges::any_of(*transits, [&](const auto& transit) {
@@ -1478,17 +1478,17 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentationLeg(
                 std::abs(to.x - before.cell.x) + std::abs(to.y - before.cell.y);
             if (before.dead || (displacement == 0 && to.z == before.cell.z)) continue;
             const auto attempted = direction && !before.sliding
-                ? std::optional(rules::heroMovementTarget(*level, action.before, index, *direction))
+                ? std::optional(rules::heroMovementTarget(*puzzle, action.before, index, *direction))
                 : std::nullopt;
             const auto afterIndex = matchingIndex<EntityKind::Player>(
                 action.before.players, index, action.after.players);
             if (attempted && attempted->teleportBeam &&
                 attempted->cell.x == to.x && attempted->cell.y == to.y &&
                 afterIndex && !shovedByAnotherHero(
-                    action.before, action.after, index, *afterIndex, level)) {
+                    action.before, action.after, index, *afterIndex, puzzle)) {
                 teleportPlayers[index] = attempted->teleportBeam;
             } else if (!portal && displacement > 1 &&
-                rules::heroStepDistance(*level, action.before, index) > 1) {
+                rules::heroStepDistance(*puzzle, action.before, index) > 1) {
                 teleportPlayers[index] = BeamColor::Orange;
             }
         }
@@ -1519,8 +1519,8 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentationLeg(
     }
     const auto teleportsWithCarrier = [&](GridPosition3 before, GridPosition3 after)
         -> std::optional<BeamColor> {
-        if (!level) return std::nullopt;
-        const auto carrier = rules::carryingPlayer(*level, action.before, before);
+        if (!puzzle) return std::nullopt;
+        const auto carrier = rules::carryingPlayer(*puzzle, action.before, before);
         if (!carrier || !teleportPlayers[*carrier]) return std::nullopt;
         const auto origin = action.before.players[*carrier].cell;
         const auto destination = walkedCell(*carrier);
@@ -1595,7 +1595,7 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentationLeg(
             }
             return jumpDuration;
         }
-        if (level && transits) {
+        if (puzzle && transits) {
             std::vector<std::pair<Vec3, Vec3>> physicalLegs;
             Vec3 current = from;
             for (const auto& transit : *transits) {
@@ -1603,7 +1603,7 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentationLeg(
                 const GridPosition entry =
                     rules::directionOffset(transit.entryDirection);
                 const GridPosition exit =
-                    portalEdgeOffset(*level->plateAt(transit.exit));
+                    portalEdgeOffset(*puzzle->plateAt(transit.exit));
                 physicalLegs.push_back(
                     { current,
                       toVec3(transit.entrance) +
@@ -1627,14 +1627,14 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentationLeg(
                 return fallStartSeconds;
             }
         }
-        if (level && !transits) {
-            const auto exit = level->portalExit(before);
+        if (puzzle && !transits) {
+            const auto exit = puzzle->portalExit(before);
             if (exit && exit->x == after.x && exit->y == after.y &&
                 after.z <= exit->z) {
                 const GridPosition entryEdge =
-                    portalEdgeOffset(*level->plateAt(before));
+                    portalEdgeOffset(*puzzle->plateAt(before));
                 const GridPosition exitEdge =
-                    portalEdgeOffset(*level->plateAt(*exit));
+                    portalEdgeOffset(*puzzle->plateAt(*exit));
                 const Vec3 mouth = toVec3(before) +
                     Vec3 { static_cast<float>(entryEdge.x) * 0.5f, static_cast<float>(entryEdge.y) * 0.5f, 0 };
                 const Vec3 emerged = toVec3(*exit) +
@@ -1689,15 +1689,15 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentationLeg(
         const bool moved = gridDistance(from, to) > 0.0001f;
         const bool transformed = std::ranges::find(
             crystalChanges, target.id, &rules::CrystalChange::actor) != crystalChanges.end();
-        const bool breakingStone = level &&
-            plans::stoneBrokenByPlayer(*level, action, index).has_value();
-        const bool unlockingRedGate = level &&
-            plans::redGateUnlockedByPlayer(*level, action, index).has_value();
+        const bool breakingStone = puzzle &&
+            plans::stoneBrokenByPlayer(*puzzle, action, index).has_value();
+        const bool unlockingRedGate = puzzle &&
+            plans::redGateUnlockedByPlayer(*puzzle, action, index).has_value();
         const bool forcePushing = forceActivation && std::ranges::find(
             forceActivation->forcePushPlayers, target.id) != forceActivation->forcePushPlayers.end();
         if (moved || transformed || breakingStone || unlockingRedGate || forcePushing) {
-            const auto abilities = level
-                ? rules::heroAbilities(*level, action.before, index)
+            const auto abilities = puzzle
+                ? rules::heroAbilities(*puzzle, action.before, index)
                 : before.abilities(CharacterType::Rogue);
             const auto teleport = teleportPlayers[index];
             const AnimationUse movementUse = teleport ? playerRestAnimation(before)
@@ -1705,7 +1705,7 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentationLeg(
                 : action.playerPulling
                 ? AnimationUse::PlayerPull
                 : action.playerPushing && abilities.pushPower != 0 &&
-                        !shovedByAnotherHero(action.before, action.after, index, *afterIndex, level)
+                        !shovedByAnotherHero(action.before, action.after, index, *afterIndex, puzzle)
                     ? AnimationUse::PlayerPush
                     : AnimationUse::PlayerMove;
             if (visual != players_.end()) {
@@ -1758,11 +1758,11 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentationLeg(
                         pad.cell.x == before.cell.x && pad.cell.y == before.cell.y &&
                         pad.cell.z + 1 == before.cell.z;
                 });
-            const bool skips = level && tileTypeIsSkippingStone(before.type) &&
+            const bool skips = puzzle && tileTypeIsSkippingStone(before.type) &&
                 !before.fallen && !after.fallen && !voidDeath && !onPad &&
                 (before.cell.x != walkedTo.x || before.cell.y != walkedTo.y) &&
-                (tileTypeIsWater(level->supportingTileAt(before.cell).value_or(TileType::Air)) ||
-                 tileTypeIsWater(level->supportingTileAt(walkedTo).value_or(TileType::Air)));
+                (tileTypeIsWater(puzzle->supportingTileAt(before.cell).value_or(TileType::Air)) ||
+                 tileTypeIsWater(puzzle->supportingTileAt(walkedTo).value_or(TileType::Air)));
             const auto forced = forceActivation && std::ranges::find(
                 forceActivation->forcePushedMovables, movableTarget(before, index).id) !=
                     forceActivation->forcePushedMovables.end();
@@ -1791,8 +1791,8 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentationLeg(
     const std::size_t enemyCount = action.before.enemies.size();
     std::vector<std::vector<std::size_t>> attackedPlayers(enemyCount);
     std::vector<std::optional<IntentId>> attackIntents(enemyCount);
-    const auto clericProtection = level
-        ? rules::clericAttackProtection(*level, action.after)
+    const auto clericProtection = puzzle
+        ? rules::clericAttackProtection(*puzzle, action.after)
         : std::vector<char>(action.after.players.size(), 0);
     for (std::size_t enemyIndex = 0; enemyIndex < enemyCount; ++enemyIndex) {
         const GameState::Enemy& before = action.before.enemies[enemyIndex];
@@ -1836,7 +1836,7 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentationLeg(
             const GameState::Player& playerAfter = action.after.players[*afterPlayerIndex];
             const bool protectedSurvivor = !playerAfter.dead &&
                 (clericProtection[*afterPlayerIndex] ||
-                    playerAfter.abilities(level ? level->character() : CharacterType::Rogue)
+                    playerAfter.abilities(puzzle ? puzzle->character() : CharacterType::Rogue)
                         .has(CharacterAbility::AttackImmunity)) &&
                 (playerBefore.cell != playerAfter.cell || before.cell != after.cell);
             if (playerBefore.dead || (!playerAfter.dead && !protectedSurvivor) || playerAfter.drowned ||
@@ -1900,8 +1900,8 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentationLeg(
     }
 
     ActionPresentationTimeline timeline = builder.build();
-    if (level) {
-        appendControlTracks(timeline, action, *level, elevators, buttonPulse);
+    if (puzzle) {
+        appendControlTracks(timeline, action, *puzzle, elevators, buttonPulse);
     }
     return timeline;
 }
@@ -2483,7 +2483,7 @@ void GameplayPresentation::syncToGameState(const GameState& state)
 }
 
 std::vector<GameplaySoundCue> GameplayPresentation::buildActionSoundCues(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameplaySession::Action& action,
     const std::vector<GameState>& legs,
     const std::vector<plans::PlannedAction::PortalCue>& portals,
@@ -2497,20 +2497,20 @@ std::vector<GameplaySoundCue> GameplayPresentation::buildActionSoundCues(
     }
     const std::size_t legCount = std::max<std::size_t>(legs.size(), 1);
     const auto durations = plans::legDurations(
-        &level, action.before, legs, mechanicalDurationSeconds);
+        &puzzle, action.before, legs, mechanicalDurationSeconds);
     float legStart = 0.0f;
     for (std::size_t leg = 0; leg < legCount; ++leg) {
         const GameState& before = leg == 0 ? action.before : legs[leg - 1];
         const GameState& after = legs.empty() ? action.after : legs[leg];
         const float stepSeconds = durations[leg];
-        const auto moves = platformMoves(before, after, stepSeconds, &level, activationStepSeconds);
+        const auto moves = platformMoves(before, after, stepSeconds, &puzzle, activationStepSeconds);
         const float legEnd = legStart + stepSeconds + platformExtraSeconds(moves);
         // Gates fade toward the projected state while the leg moves. Start
         // their sound with that fade, using the effective state so inverted
         // gates and gates held open by blocks choose the correct effect.
-        for (const auto& gate : level.gates()) {
-            const bool wasOpen = rules::isGateOpen(level, before, gate);
-            const bool open = rules::isGateOpen(level, after, gate);
+        for (const auto& gate : puzzle.gates()) {
+            const bool wasOpen = rules::isGateOpen(puzzle, before, gate);
+            const bool open = rules::isGateOpen(puzzle, after, gate);
             if (wasOpen != open) {
                 cues.push_back({
                     .sound = open ? GameplaySound::GateOpen : GameplaySound::GateClose,
@@ -2523,17 +2523,17 @@ std::vector<GameplaySoundCue> GameplayPresentation::buildActionSoundCues(
         // boarding pose so a plate can press, start its elevator, and release
         // when the rider leaves it, all within the same world-step leg.
         const GameState settled = boardingState(before, after, moves);
-        auto pressureCells = level.pressurePlates();
-        pressureCells.insert(pressureCells.end(), level.gemReceivers().begin(),
-            level.gemReceivers().end());
+        auto pressureCells = puzzle.pressurePlates();
+        pressureCells.insert(pressureCells.end(), puzzle.gemReceivers().begin(),
+            puzzle.gemReceivers().end());
         const auto plateEdges = [&](const GameState& from, const GameState& to, float time) {
             for (const auto plate : pressureCells) {
-                const TileType tile = level.plateAt(plate).value_or(TileType::Air);
+                const TileType tile = puzzle.plateAt(plate).value_or(TileType::Air);
                 if (tileTypeIsButton(tile) || tileTypeIsLever(tile)) {
                     continue;
                 }
-                const bool wasPressed = rules::isPressurePlateActive(level, from, plate);
-                const bool pressed = rules::isPressurePlateActive(level, to, plate);
+                const bool wasPressed = rules::isPressurePlateActive(puzzle, from, plate);
+                const bool pressed = rules::isPressurePlateActive(puzzle, to, plate);
                 if (wasPressed != pressed) {
                     cues.push_back({
                         .sound = pressed ? GameplaySound::PressurePlatePress
@@ -2561,10 +2561,10 @@ std::vector<GameplaySoundCue> GameplayPresentation::buildActionSoundCues(
                 });
             }
         }
-        for (const auto& rotator : level.rotators()) {
-            if (!rules::isRotatorEngaged(level, engagementBefore, rotator) &&
-                rules::isRotatorEngaged(level, settled, rotator) &&
-                rules::isPressurePlateActive(level, settled, rotator.cell)) {
+        for (const auto& rotator : puzzle.rotators()) {
+            if (!rules::isRotatorEngaged(puzzle, engagementBefore, rotator) &&
+                rules::isRotatorEngaged(puzzle, settled, rotator) &&
+                rules::isPressurePlateActive(puzzle, settled, rotator.cell)) {
                 cues.push_back({
                     .sound = GameplaySound::RotatorTurn,
                     .triggerSeconds = legStart + stepSeconds,
@@ -2584,7 +2584,7 @@ std::vector<GameplaySoundCue> GameplayPresentation::buildActionSoundCues(
                 static_cast<int>(std::lround(motion.to.y)),
                 static_cast<int>(std::lround(motion.to.z)),
             };
-            if (level.tileAt(destination.x, destination.y, destination.z) == TileType::MinecartGate &&
+            if (puzzle.tileAt(destination.x, destination.y, destination.z) == TileType::MinecartGate &&
                 length(motion.to - motion.from) > 0.001f) {
                 // Match MinecartGateVisuals: opening begins when the cart
                 // reaches 0.95 tiles from the barrier on its incoming segment.
@@ -2613,7 +2613,7 @@ std::vector<GameplaySoundCue> GameplayPresentation::buildActionSoundCues(
                 continue;
             }
             const auto entry = rules::directionOffset(portal.transit.entryDirection);
-            const auto exit = portalEdgeOffset(*level.plateAt(portal.transit.exit));
+            const auto exit = portalEdgeOffset(*puzzle.plateAt(portal.transit.exit));
             const auto mouth = toVec3(portal.transit.entrance) +
                 Vec3 { static_cast<float>(entry.x) * 0.5f,
                        static_cast<float>(entry.y) * 0.5f, 0.0f };
@@ -2633,23 +2633,23 @@ std::vector<GameplaySoundCue> GameplayPresentation::buildActionSoundCues(
         }
     }
     const auto legEnds = physicalActionLegEnds(
-        level, action, legs, mechanicalDurationSeconds, activationStepSeconds);
-    appendPhysicalSoundCues(cues, level, action, legs,
+        puzzle, action, legs, mechanicalDurationSeconds, activationStepSeconds);
+    appendPhysicalSoundCues(cues, puzzle, action, legs,
         mechanicalDurationSeconds, activationStepSeconds);
-    appendCombatSoundCues(cues, level, action, animationCatalog_, shots, legEnds, legs);
-    appendHeroSoundCues(cues, level, action, legs);
-    appendMechanismSoundCues(cues, level, action, legs,
+    appendCombatSoundCues(cues, puzzle, action, animationCatalog_, shots, legEnds, legs);
+    appendHeroSoundCues(cues, puzzle, action, legs);
+    appendMechanismSoundCues(cues, puzzle, action, legs,
         mechanicalDurationSeconds, activationStepSeconds);
     std::ranges::stable_sort(cues, {}, &GameplaySoundCue::triggerSeconds);
     return cues;
 }
 
 std::vector<GameplayFeedbackCue> GameplayPresentation::buildActionFeedbackCues(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameplaySession::Action& action) const
 {
     if (!config::actionFeedbackEnabled || action.reversed) return {};
-    auto cues = physicalFeedbackCues(level, action);
+    auto cues = physicalFeedbackCues(puzzle, action);
     for (const auto cell : action.after.collectedPowerups) {
         if (std::ranges::find(action.before.collectedPowerups, cell) !=
             action.before.collectedPowerups.end()) continue;
@@ -2659,7 +2659,7 @@ std::vector<GameplayFeedbackCue> GameplayPresentation::buildActionFeedbackCues(
             .color = { 1.0f, 0.75f, 0.16f } });
     }
     for (std::size_t index = 0; index < action.before.players.size(); ++index) {
-        if (const auto broken = plans::stoneBrokenByPlayer(level, action, index)) {
+        if (const auto broken = plans::stoneBrokenByPlayer(puzzle, action, index)) {
             const auto& stone = action.before.movables[*broken];
             const EntityTarget target { EntityKind::Movable,
                 resolvedEntityId(EntityKind::Movable, stone.id, *broken) };

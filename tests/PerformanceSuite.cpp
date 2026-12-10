@@ -1,7 +1,7 @@
 #include "engine/FrameArena.hpp"
 #include "engine/PerformanceAnalysis.hpp"
 #include "engine/PerformanceFixtures.hpp"
-#include "engine/LevelEditor.hpp"
+#include "engine/PuzzleEditor.hpp"
 #include "engine/AssetManifest.hpp"
 #include "engine/ProcessMemory.hpp"
 #include "engine/Profiler.hpp"
@@ -240,9 +240,9 @@ sokoban::RenderFrameData makeScene(uint32_t edge)
 {
     sokoban::RenderFrameData frame;
     frame.viewMode = sokoban::RenderViewMode::Isometric3D;
-    frame.levelWidth = edge;
-    frame.levelHeight = edge;
-    frame.levelDepth = 1;
+    frame.boardWidth = edge;
+    frame.boardHeight = edge;
+    frame.boardDepth = 1;
     frame.lighting.shadows.enabled = true;
     frame.lighting.shadows.opacity = 0.8f;
     frame.lighting.pointLightCount = 4;
@@ -587,11 +587,11 @@ void runSceneBenchmarks(Suite& suite, sokoban::TaskSystem& tasks)
 
 void runEditorBenchmarks(Suite& suite)
 {
-    const std::filesystem::path root(SOKOBAN_PERFORMANCE_LEVEL_DIR);
-    sokoban::LevelEditor editor;
-    editor.initialize(root, root, 5, 3);
+    const std::filesystem::path root(SOKOBAN_PERFORMANCE_CAMPAIGN_DIR);
+    sokoban::PuzzleEditor editor;
+    editor.initialize(root, root, {39});
     if (editor.loadedDocumentPath().empty()) {
-        throw std::runtime_error("Editor benchmark requires level 5 screen 3");
+        throw std::runtime_error("Editor benchmark requires puzzle 39");
     }
     suite.run("editor", "editor-puzzle-overworld-identity",
         "Repeated palette/gameplay classification of a puzzle document with a composed overworld present.",
@@ -603,16 +603,16 @@ void runEditorBenchmarks(Suite& suite)
             }
             return result;
         });
-    suite.run("editor", "editor-level-browser-scan",
-        "Filesystem enumeration and metadata parsing for the Level Editor browser.",
-        1, 1, [&] { return static_cast<uint64_t>(editor.collectLevelDirectories().size()); });
-    (void)editor.levelBrowserSnapshot();
-    suite.run("editor", "editor-level-browser-snapshot",
+    suite.run("editor", "editor-puzzle-browser-scan",
+        "Filesystem enumeration and metadata parsing for the puzzle browser.",
+        1, 1, [&] { return static_cast<uint64_t>(editor.collectPuzzles().size()); });
+    (void)editor.puzzleBrowserSnapshot();
+    suite.run("editor", "editor-puzzle-browser-snapshot",
         "Repeated presentation reads between bounded filesystem refreshes.",
         128, 2, [&] {
             uint64_t result = 0;
             for (int index = 0; index < 128; ++index) {
-                result += editor.levelBrowserSnapshot().size();
+                result += editor.puzzleBrowserSnapshot().size();
             }
             return result;
         });
@@ -627,7 +627,7 @@ void runEffectBenchmarks(Suite& suite, sokoban::TaskSystem& tasks)
         for (const uint32_t emitters : { 1U, suite.settings().full ? 32U : 8U }) {
             sokoban::PerformanceEffectFixture fixture(manifest);
             sokoban::RenderFrameData emitted;
-            emitted.levelWidth = emitted.levelHeight = 16;
+            emitted.boardWidth = emitted.boardHeight = 16;
             const std::string suffix = scenario + '-' + std::to_string(emitters);
             suite.run("effects", "effects-emission-" + suffix,
                 "Production burst/ribbon/portal/special-block emission, simulation and render-data export at a seeded visible phase.",

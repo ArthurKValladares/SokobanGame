@@ -32,7 +32,7 @@ local recovery files and are ignored; committed revisions remain in Git history.
 | Round Rock | 1 | Artist-painted `assets/custom/models/round_rock.glb` |
 | Lorekeeper, Paladin, Thief, Druid, Ranger, Cleric and Engineer | 7 | Vendor-authored skinned characters with their original materials |
 | Force Push pickup | 1 | Geometry and materials from `tools/make_powerup_models.py` |
-| Screen selectors | 6 | `tools/make_screen_selector_models.py` |
+| Puzzle selectors | 6 | `tools/make_puzzle_selector_models.py` |
 | Beam emitters and unpowered variants | 12 | `tools/make_beam_emitter_model.py` |
 | Gem and receiver variants | 3 | `tools/make_gem_models.py` |
 | Mirrors | 2 | `tools/make_mirror_models.py` |
@@ -210,7 +210,7 @@ triangle counts, original UV0, bone weights, animation data, nondegenerate detai
 UVs, unit orthogonal tangents, material factors and display masks.
 Sub-float-precision coincident seam slivers in the imported barbarian head are
 excluded only from the UV-area check. Terrain checks cover the six linear repeat
-maps and matte/nonmetallic data, and level decoration references must resolve to
+maps and matte/nonmetallic data, and board decoration references must resolve to
 registered models. The checker prints current ownership totals rather than
 assuming a fixed historical model count.
 
@@ -227,7 +227,7 @@ pipeline changes.
 
 Local historical review outputs are under `out/art-pass/`: `before/`, `after/`,
 `gallery-0/` through `gallery-5/`, and `review-model-order.json`. These outputs are
-ignored by Git. Temporary gallery levels live in an isolated review content tree.
+ignored by Git. Temporary gallery puzzles live in an isolated review content tree.
 Terrain evidence is under `out/terrain-pass/`: a matched `overworld/` view, three
 `gallery-<0..2>/` views, the eight-light `point-lights/` stress view, `preview.png`,
 and `ctest-passed.log`. Those captures reported no dropped draws, poses, residency

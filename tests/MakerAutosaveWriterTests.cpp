@@ -22,9 +22,9 @@ struct TemporaryDirectory {
     }
 };
 
-Level::Definition puzzle(char marker)
+Puzzle::Definition puzzle(char marker)
 {
-    Level::Definition definition { .layers = { { "...", "..." }, { "   ", "   " } } };
+    Puzzle::Definition definition { .layers = { { "...", "..." }, { "   ", "   " } } };
     definition.layers[1][0][0] = marker;
     return definition;
 }
@@ -65,7 +65,7 @@ void testWritesHappenOffThreadAndReportTheirRevision()
         }
         CHECK(writer.takeResults().empty());
         const auto restored = store.load(MakerRecoveryKind::Puzzle);
-        CHECK(restored && std::get<Level::Definition>(restored->document) == puzzle(wall));
+        CHECK(restored && std::get<Puzzle::Definition>(restored->document) == puzzle(wall));
         CHECK(store.load(MakerRecoveryKind::Overworld).has_value());
 
         writer.discard(MakerRecoveryKind::Puzzle, 8);
@@ -105,14 +105,14 @@ void testLatestRequestWinsAndShutdownCompletesIt()
             CHECK(results[index - 1].revision < results[index].revision);
         }
         const auto restored = store.load(MakerRecoveryKind::Puzzle);
-        CHECK(restored && std::get<Level::Definition>(restored->document) == puzzle(rock));
+        CHECK(restored && std::get<Puzzle::Definition>(restored->document) == puzzle(rock));
 
         // Left waiting for the destructor.
         writer.save(requests + 1, { .draftName = "Final", .document = puzzle(wall) });
     }
     const auto final = store.load(MakerRecoveryKind::Puzzle);
     CHECK(final && final->draftName == "Final");
-    CHECK(final && std::get<Level::Definition>(final->document) == puzzle(wall));
+    CHECK(final && std::get<Puzzle::Definition>(final->document) == puzzle(wall));
 }
 
 void testFailuresAreReportedAndLaterWritesStillRun()
@@ -130,7 +130,7 @@ void testFailuresAreReportedAndLaterWritesStillRun()
     CHECK(results.size() == 1 && !results[0].error.empty() && results[0].revision == 1);
 
     // An invalid snapshot is rejected by the store on the worker as well.
-    writer.save(2, { .draftName = "Puzzle", .document = Level::Definition {} });
+    writer.save(2, { .draftName = "Puzzle", .document = Puzzle::Definition {} });
     writer.flush();
     results = writer.takeResults();
     CHECK(results.size() == 1 && !results[0].error.empty() && results[0].revision == 2);

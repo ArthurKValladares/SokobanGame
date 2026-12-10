@@ -438,7 +438,7 @@ GameState gameStateFromJson(const Json& value, std::string_view context)
         state.enemies.push_back(enemy);
     }
     // Written only for screens with moving platforms: one entry per authored
-    // platform, in level order. Restore validates the values by replay.
+    // platform, in board order. Restore validates the values by replay.
     if (value.contains("elevators")) {
         const Json& elevators = value["elevators"];
         if (!elevators.is_array()) {
@@ -1339,58 +1339,77 @@ OrderedJson inputBindingsToJson(const InputBindings& bindings)
     return result;
 }
 
+// Convert only the identities in a format-41 progress document. The undo
+// history may be large, so move the checkpoint rather than copying it.
+void migrateFormat41(ProfileJson& progress)
+{
+    rejectUnknownProperties(progress, { "currentLevel", "currentScreen", "screens", "activeScreen",
+        "overworldCheckpoint", "overworldDiscovery", "worldContext" }, "progress");
+    const auto readId = [](const ProfileJson& object, const char* levelKey, const char* screenKey,
+                            std::string_view context) {
+        return legacyPuzzleId(nonNegativeIntegerProperty(object, levelKey, context),
+            nonNegativeIntegerProperty(object, screenKey, context)).value;
+    };
+    progress["currentPuzzle"] = readId(progress, "currentLevel", "currentScreen", "progress");
+    progress.erase("currentLevel");
+    progress.erase("currentScreen");
+
+    auto& records = progress.at("screens");
+    if (!records.is_array()) fail("progress", "property 'screens' must be an array");
+    for (auto& record : records) {
+        rejectUnknownProperties(record, { "level", "screen", "completed", "bestMoves", "bestTimeSeconds" },
+            "progress.screens");
+        record["puzzle"] = readId(record, "level", "screen", "progress.screens");
+        record.erase("level");
+        record.erase("screen");
+    }
+    progress["puzzles"] = std::move(records);
+    progress.erase("screens");
+
+    auto& active = progress.at("activeScreen");
+    if (!active.is_null()) {
+        rejectUnknownProperties(active, { "level", "screen", "levelElapsedSeconds", "session" },
+            "progress.activeScreen");
+        active["puzzle"] = readId(active, "level", "screen", "progress.activeScreen");
+        active["elapsedSeconds"] = std::move(active.at("levelElapsedSeconds"));
+        active.erase("level");
+        active.erase("screen");
+        active.erase("levelElapsedSeconds");
+    }
+    progress["activePuzzle"] = std::move(active);
+    progress.erase("activeScreen");
+}
+
 // ---- Strict current-format parse -------------------------------------------
 
 template <bool RetainHistory, typename Json>
 void parseProgressSection(PlayerProfile& profile, const Json& progress)
 {
-    rejectUnknownProperties(
-        progress,
-        { "currentLevel", "currentScreen",
-          "screens", "activeScreen", "overworldCheckpoint",
-          "overworldDiscovery", "worldContext" },
-        "progress");
-    profile.currentLevel =
-        nonNegativeIntegerProperty(progress, "currentLevel", "progress");
-    profile.currentScreen =
-        nonNegativeIntegerProperty(progress, "currentScreen", "progress");
+    rejectUnknownProperties(progress,
+        { "currentPuzzle", "puzzles", "activePuzzle", "overworldCheckpoint",
+          "overworldDiscovery", "worldContext" }, "progress");
+    profile.currentPuzzle = { nonNegativeIntegerProperty(progress, "currentPuzzle", "progress") };
 
-    const Json& screens = requiredProperty(progress, "screens", "progress");
-    if (!screens.is_array()) {
-        fail("progress", "property 'screens' must be an array");
+    const Json& puzzles = requiredProperty(progress, "puzzles", "progress");
+    if (!puzzles.is_array()) {
+        fail("progress", "property 'puzzles' must be an array");
     }
-    for (std::size_t i = 0; i < screens.size(); ++i) {
-        const std::string context =
-            "progress.screens[" + std::to_string(i) + "]";
-        const Json& item = screens[i];
-        rejectUnknownProperties(
-            item,
-            { "level", "screen", "completed", "bestMoves",
-              "bestTimeSeconds" },
-            context);
-        PlayerProfile::ScreenProgress screen;
-        screen.level = nonNegativeIntegerProperty(item, "level", context);
-        screen.screen = nonNegativeIntegerProperty(item, "screen", context);
-        screen.completed = boolProperty(item, "completed", context);
-        screen.bestMoves = optionalNonNegativeInteger(
-            item, "bestMoves", context);
-        screen.bestTimeSeconds = optionalNonNegativeDouble(
-            item, "bestTimeSeconds", context);
-        if (!screen.completed &&
-            (screen.bestMoves || screen.bestTimeSeconds)) {
-            fail(context, "incomplete screens cannot have completion bests");
+    for (std::size_t i = 0; i < puzzles.size(); ++i) {
+        const std::string context = "progress.puzzles[" + std::to_string(i) + "]";
+        const Json& item = puzzles[i];
+        rejectUnknownProperties(item, { "puzzle", "completed", "bestMoves", "bestTimeSeconds" }, context);
+        PlayerProfile::PuzzleProgress record;
+        record.puzzle = { nonNegativeIntegerProperty(item, "puzzle", context) };
+        record.completed = boolProperty(item, "completed", context);
+        record.bestMoves = optionalNonNegativeInteger(item, "bestMoves", context);
+        record.bestTimeSeconds = optionalNonNegativeDouble(item, "bestTimeSeconds", context);
+        if (!record.completed && (record.bestMoves || record.bestTimeSeconds)) {
+            fail(context, "incomplete puzzles cannot have completion bests");
         }
-        if (std::ranges::any_of(
-                profile.screens,
-                [&](const PlayerProfile::ScreenProgress& existing) {
-                    return existing.level == screen.level &&
-                        existing.screen == screen.screen;
-                })) {
-            fail(context,
-                "duplicate screen " + std::to_string(screen.level) + ":" +
-                std::to_string(screen.screen));
+        if (profile.progressForPuzzle(record.puzzle)) {
+            fail(context, "duplicate puzzle " + std::to_string(record.puzzle.value));
         }
-        profile.screens.push_back(screen);
+        profile.puzzles.push_back(record);
     }
 
     const Json& overworldDiscovery = requiredProperty(
@@ -1468,36 +1487,28 @@ void parseProgressSection(PlayerProfile& profile, const Json& progress)
         profile.overworldCheckpoint = std::move(checkpoint);
     }
 
-    const Json& activeScreen =
-        requiredProperty(progress, "activeScreen", "progress");
-    if (!activeScreen.is_null()) {
-        rejectUnknownProperties(activeScreen, {
-            "level", "screen", "levelElapsedSeconds", "session",
-        }, "progress.activeScreen");
-        PlayerProfile::ActiveScreen checkpoint;
-        checkpoint.level = nonNegativeIntegerProperty(
-            activeScreen, "level", "progress.activeScreen");
-        checkpoint.screen = nonNegativeIntegerProperty(
-            activeScreen, "screen", "progress.activeScreen");
-        checkpoint.levelElapsedSeconds = nonNegativeDoubleProperty(
-            activeScreen, "levelElapsedSeconds", "progress.activeScreen");
+    const Json& activePuzzle = requiredProperty(progress, "activePuzzle", "progress");
+    if (!activePuzzle.is_null()) {
+        rejectUnknownProperties(activePuzzle, {
+            "puzzle", "elapsedSeconds", "session",
+        }, "progress.activePuzzle");
+        PlayerProfile::ActivePuzzle checkpoint;
+        checkpoint.puzzle = { nonNegativeIntegerProperty(activePuzzle, "puzzle", "progress.activePuzzle") };
+        checkpoint.elapsedSeconds = nonNegativeDoubleProperty(
+            activePuzzle, "elapsedSeconds", "progress.activePuzzle");
         checkpoint.session = sessionSnapshotFromJson<RetainHistory>(
-            requiredProperty(activeScreen, "session", "progress.activeScreen"),
-            "progress.activeScreen.session");
-        if (checkpoint.level != profile.currentLevel ||
-            checkpoint.screen != profile.currentScreen) {
-            fail("progress.activeScreen",
-                "checkpoint does not match current level and screen");
+            requiredProperty(activePuzzle, "session", "progress.activePuzzle"),
+            "progress.activePuzzle.session");
+        if (checkpoint.puzzle != profile.currentPuzzle) {
+            fail("progress.activePuzzle", "checkpoint does not match the current puzzle");
         }
-        profile.activeScreen = std::move(checkpoint);
+        profile.activePuzzle = std::move(checkpoint);
     }
-    if (profile.worldContext == PlayerProfile::WorldContext::Puzzle &&
-        !profile.activeScreen) {
-        fail("progress", "puzzle world context requires an active screen checkpoint");
+    if (profile.worldContext == PlayerProfile::WorldContext::Puzzle && !profile.activePuzzle) {
+        fail("progress", "puzzle world context requires an active puzzle checkpoint");
     }
-    if (profile.worldContext == PlayerProfile::WorldContext::Overworld &&
-        profile.activeScreen) {
-        fail("progress", "overworld context cannot have an active screen checkpoint");
+    if (profile.worldContext == PlayerProfile::WorldContext::Overworld && profile.activePuzzle) {
+        fail("progress", "overworld context cannot have an active puzzle checkpoint");
     }
 }
 
@@ -1602,9 +1613,8 @@ std::string PlayerProfile::serialize(ProfileSections sections, bool validate) co
     // copying them can duplicate an entire long undo history.
     PlayerProfile normalized;
     if (sections != ProfileSections::SettingsOnly) {
-        normalized.currentLevel = currentLevel;
-        normalized.currentScreen = currentScreen;
-        normalized.screens = screens;
+        normalized.currentPuzzle = currentPuzzle;
+        normalized.puzzles = puzzles;
         normalized.overworldDiscovery = overworldDiscovery;
         normalized.worldContext = worldContext;
     }
@@ -1613,67 +1623,56 @@ std::string PlayerProfile::serialize(ProfileSections sections, bool validate) co
     }
     normalized.normalize();
 
-    const ActiveScreen* normalizedActiveScreen = nullptr;
-    if (sections != ProfileSections::SettingsOnly && activeScreen &&
-        activeScreen->level == normalized.currentLevel &&
-        activeScreen->screen == normalized.currentScreen) {
-        normalizedActiveScreen = &*activeScreen;
+    const ActivePuzzle* normalizedActivePuzzle = nullptr;
+    if (sections != ProfileSections::SettingsOnly && activePuzzle &&
+        activePuzzle->puzzle == normalized.currentPuzzle) {
+        normalizedActivePuzzle = &*activePuzzle;
     }
 
     OrderedJson root = objectWithCapacity(3);
     root["format"] = currentPlayerProfileFormat;
 
     if (sections != ProfileSections::SettingsOnly) {
-        if (normalizedActiveScreen &&
-            (!std::isfinite(normalizedActiveScreen->levelElapsedSeconds) ||
-                normalizedActiveScreen->levelElapsedSeconds < 0.0)) {
+        if (normalizedActivePuzzle &&
+            (!std::isfinite(normalizedActivePuzzle->elapsedSeconds) ||
+                normalizedActivePuzzle->elapsedSeconds < 0.0)) {
             throw std::runtime_error(
-                "player profile active screen checkpoint is invalid");
+                "player profile active puzzle checkpoint is invalid");
         }
         if (normalized.worldContext == WorldContext::Puzzle &&
-            normalizedActiveScreen == nullptr) {
+            normalizedActivePuzzle == nullptr) {
             throw std::runtime_error(
-                "puzzle world context requires an active screen checkpoint");
+                "puzzle world context requires an active puzzle checkpoint");
         }
         if (normalized.worldContext == WorldContext::Overworld &&
-            normalizedActiveScreen != nullptr) {
+            normalizedActivePuzzle != nullptr) {
             throw std::runtime_error(
-                "overworld context cannot have an active screen checkpoint");
+                "overworld context cannot have an active puzzle checkpoint");
         }
         if (overworldCheckpoint && overworldCheckpoint->activeScreen == 0) {
             throw std::runtime_error(
                 "player profile overworld checkpoint has no active screen");
         }
 
-        OrderedJson& progress = root["progress"] = objectWithCapacity(7);
-        progress["currentLevel"] = normalized.currentLevel;
-        progress["currentScreen"] = normalized.currentScreen;
+        OrderedJson& progress = root["progress"] = objectWithCapacity(6);
+        progress["currentPuzzle"] = normalized.currentPuzzle.value;
 
-        OrderedJson& screenItems = progress["screens"] =
-            arrayWithCapacity(normalized.screens.size());
-        for (const ScreenProgress& screen : normalized.screens) {
-            OrderedJson item = objectWithCapacity(5);
-            item["level"] = screen.level;
-            item["screen"] = screen.screen;
-            item["completed"] = screen.completed;
-            if (screen.bestMoves) {
-                item["bestMoves"] = *screen.bestMoves;
-            }
-            if (screen.bestTimeSeconds) {
-                item["bestTimeSeconds"] = *screen.bestTimeSeconds;
-            }
-            screenItems.push_back(std::move(item));
+        OrderedJson& puzzleItems = progress["puzzles"] = arrayWithCapacity(normalized.puzzles.size());
+        for (const PuzzleProgress& record : normalized.puzzles) {
+            OrderedJson item = objectWithCapacity(4);
+            item["puzzle"] = record.puzzle.value;
+            item["completed"] = record.completed;
+            if (record.bestMoves) item["bestMoves"] = *record.bestMoves;
+            if (record.bestTimeSeconds) item["bestTimeSeconds"] = *record.bestTimeSeconds;
+            puzzleItems.push_back(std::move(item));
         }
 
-        OrderedJson& activeScreenJson = progress["activeScreen"];
-        if (normalizedActiveScreen) {
-            activeScreenJson = objectWithCapacity(4);
-            activeScreenJson["level"] = normalizedActiveScreen->level;
-            activeScreenJson["screen"] = normalizedActiveScreen->screen;
-            activeScreenJson["levelElapsedSeconds"] =
-                normalizedActiveScreen->levelElapsedSeconds;
-            activeScreenJson["session"] =
-                sessionSnapshotToJson(normalizedActiveScreen->session);
+        OrderedJson& activePuzzleJson = progress["activePuzzle"];
+        if (normalizedActivePuzzle) {
+            activePuzzleJson = objectWithCapacity(3);
+            activePuzzleJson["puzzle"] = normalizedActivePuzzle->puzzle.value;
+            activePuzzleJson["elapsedSeconds"] = normalizedActivePuzzle->elapsedSeconds;
+            activePuzzleJson["session"] = sessionSnapshotToJson(normalizedActivePuzzle->session);
         }
 
         OrderedJson& overworldCheckpointJson = progress["overworldCheckpoint"];
@@ -1770,8 +1769,17 @@ DecodedPlayerProfile decodePlayerProfile(std::string_view text)
         if (format < 1 || format > currentPlayerProfileFormat) {
             throw UnsupportedPlayerProfileFormat(format);
         }
-        if (format < currentPlayerProfileFormat) {
-            throw ObsoletePlayerProfileFormat(format);
+        if (format < 41) throw ObsoletePlayerProfileFormat(format);
+        if (format == 41) {
+            if (root.contains("progress")) migrateFormat41(root.at("progress"));
+            if (root.contains("settings")) {
+                auto& input = root.at("settings").at("input");
+                if (input.contains("previewScreen")) {
+                    if (input.contains("previewPuzzle")) fail("settings.input", "duplicate puzzle preview binding");
+                    input["previewPuzzle"] = std::move(input.at("previewScreen"));
+                    input.erase("previewScreen");
+                }
+            }
         }
         return { .profile = parseCurrent<true>(root) };
     } catch (const UnsupportedPlayerProfileFormat&) {

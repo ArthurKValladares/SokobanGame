@@ -13,7 +13,7 @@
 #include "engine/Profiler.hpp"
 #include "engine/TurretRayTrace.hpp"
 #include "engine/AnimationPreviewScene.hpp"
-#include "engine/LevelEditor.hpp"
+#include "engine/PuzzleEditor.hpp"
 #include "engine/InputRouter.hpp"
 #include "engine/render/RenderAssetRequirements.hpp"
 #include "engine/ui/FontAtlas.hpp"
@@ -404,60 +404,60 @@ void testGameplayFrameAllocations()
     const auto manifest = AssetManifest::loadFromFile(
         std::filesystem::path(SOKOBAN_TEST_ASSET_DIR) / "manifest.json");
     // A valid mirror preview exercises cached rules data and interpolated beams.
-    const Level level = Level::loadFromLayers({
+    const Puzzle puzzle = Puzzle::loadFromLayers({
         { ".....", ".....", ".....", ".....", "....." },
         { "     ", "     ", "     ", "C 1  ", "     " },
     }, "allocation fixture");
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
     PresentationSettings settings;
     FrameArena arena("test render", renderFrameArenaBytes());
-    CHECK(session.activationPreview(level).has_value());
+    CHECK(session.activationPreview(puzzle).has_value());
     const auto draw = [&] {
         arena.reset();
-        const auto& preview = session.activationPreview(level);
-        const auto& endPreview = session.activationPreview(level, true);
+        const auto& preview = session.activationPreview(puzzle);
+        const auto& endPreview = session.activationPreview(puzzle, true);
         const auto frame = RenderFrameBuilder::buildGameplay({
             .manifest = manifest,
-            .level = level,
+            .puzzle = puzzle,
             .state = session.state(),
             .moving = session.moving(),
             .projectedState = session.projectedStateView(),
             .presentation = presentation,
             .settings = settings,
-            .levelLocation = LevelLocation { 0, 0 },
+            .puzzleId = PuzzleId { 0 },
             .cachedActivationPreviews = true,
             .activationPreview = preview ? &*preview : nullptr,
             .projectedActivationPreview = endPreview ? &*endPreview : nullptr,
-            .invalidMirrorBeams = session.invalidMirrorBeams(level),
-            .projectedInvalidMirrorBeams = session.invalidMirrorBeams(level, true),
-            .invalidMirrorEntities = session.invalidMirrorPreview(level).entities,
-            .projectedInvalidMirrorEntities = session.invalidMirrorPreview(level, true).entities,
+            .invalidMirrorBeams = session.invalidMirrorBeams(puzzle),
+            .projectedInvalidMirrorBeams = session.invalidMirrorBeams(puzzle, true),
+            .invalidMirrorEntities = session.invalidMirrorPreview(puzzle).entities,
+            .projectedInvalidMirrorEntities = session.invalidMirrorPreview(puzzle, true).entities,
         }, arena);
         CHECK(frame.tiles.arenaBacked());
         CHECK(!arena.exhausted());
     };
     checkNoFrameAllocations("gameplay_render", draw);
     checkNoFrameAllocations("idle_gameplay_update", [&] {
-        (void)GameplayLoop::update(level, session, presentation, {}, 0.0001f, false);
+        (void)GameplayLoop::update(puzzle, session, presentation, {}, 0.0001f, false);
     }, [] { emptyGameplayResultBookkeeping(1); });
 
     session.queueMove(MoveDirection::Down);
-    (void)GameplayLoop::update(level, session, presentation, {}, 0.0001f, false);
+    (void)GameplayLoop::update(puzzle, session, presentation, {}, 0.0001f, false);
     CHECK(session.moving());
     checkNoFrameAllocations("moving_gameplay_update", [&] {
-        (void)GameplayLoop::update(level, session, presentation, {}, 0.0001f, false);
+        (void)GameplayLoop::update(puzzle, session, presentation, {}, 0.0001f, false);
         (void)session.projectedStateView();
-        (void)session.activationPreview(level);
-        (void)session.activationPreview(level, true);
+        (void)session.activationPreview(puzzle);
+        (void)session.activationPreview(puzzle, true);
     }, [] { emptyGameplayResultBookkeeping(2); });
     checkNoFrameAllocations("moving_gameplay_render", draw);
     checkNoFrameAllocations("held_move_update", [&] {
         GameplayLoop::InputFrame input;
         input.down.down = true;
-        (void)GameplayLoop::update(level, session, presentation, input, 0.0001f, false);
+        (void)GameplayLoop::update(puzzle, session, presentation, input, 0.0001f, false);
     }, [] { emptyGameplayResultBookkeeping(2); });
 
     const auto previewModel = manifest.playerModel();
@@ -467,7 +467,7 @@ void testGameplayFrameAllocations()
         CHECK(frame.tiles.arenaBacked());
     });
 
-    const Level conflict = Level::loadFromLayers({
+    const Puzzle conflict = Puzzle::loadFromLayers({
         { ".....", ".....", ".....", ".....", "....." },
         { "     ", "     ", "R 3  ", "     ", "  C  " },
     }, "invalid mirror allocation fixture");
@@ -479,7 +479,7 @@ void testGameplayFrameAllocations()
     checkNoFrameAllocations("invalid_mirror_render", [&] {
         arena.reset();
         const auto frame = RenderFrameBuilder::buildGameplay({
-            .manifest = manifest, .level = conflict, .state = conflictSession.state(),
+            .manifest = manifest, .puzzle = conflict, .state = conflictSession.state(),
             .projectedState = conflictSession.projectedStateView(),
             .presentation = conflictPresentation, .settings = settings,
             .cachedActivationPreviews = true,
@@ -496,17 +496,17 @@ void testClericGameplayFrameAllocations()
     using namespace sokoban;
     const auto manifest = AssetManifest::loadFromFile(
         std::filesystem::path(SOKOBAN_TEST_ASSET_DIR) / "manifest.json");
-    const auto level = Level::loadFromDefinition({
+    const auto puzzle = Puzzle::loadFromDefinition({
         .layers = { { "...." }, { "e KC" } },
         .character = CharacterType::Cleric,
     }, "cleric allocation fixture");
-    const auto state = rules::initialState(level);
+    const auto state = rules::initialState(puzzle);
     GameplayPresentation presentation;
     presentation.resetEntities(state);
     const PresentationSettings settings;
     const RenderFrameBuilder::GameplayInput input {
         .manifest = manifest,
-        .level = level,
+        .puzzle = puzzle,
         .state = state,
         .projectedState = state,
         .presentation = presentation,
@@ -536,9 +536,9 @@ void testDualSceneFrameAllocations()
     using namespace sokoban;
     const auto manifest = AssetManifest::loadFromFile(
         std::filesystem::path(SOKOBAN_TEST_ASSET_DIR) / "manifest.json");
-    const auto level = Level::loadFromLayers({ { "....." }, { "C 1  " } }, "preview fixture");
+    const auto puzzle = Puzzle::loadFromLayers({ { "....." }, { "C 1  " } }, "preview fixture");
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
     FrameArena arena("main and preview", 2 * renderFrameArenaBytes());
@@ -551,15 +551,15 @@ void testDualSceneFrameAllocations()
     TaskSystem tasks(2);
     checkNoFrameAllocations("main_and_selector_preview", [&] {
         arena.reset();
-        const auto& activation = session.activationPreview(level);
+        const auto& activation = session.activationPreview(puzzle);
         const auto build = [&] {
             return RenderFrameBuilder::buildGameplay({
-                .manifest = manifest, .level = level, .state = session.state(),
+                .manifest = manifest, .puzzle = puzzle, .state = session.state(),
                 .projectedState = session.projectedStateView(), .presentation = presentation,
                 .settings = {}, .cachedActivationPreviews = true,
                 .activationPreview = activation ? &*activation : nullptr,
-                .invalidMirrorBeams = session.invalidMirrorBeams(level),
-                .invalidMirrorEntities = session.invalidMirrorPreview(level).entities,
+                .invalidMirrorBeams = session.invalidMirrorBeams(puzzle),
+                .invalidMirrorEntities = session.invalidMirrorPreview(puzzle).entities,
             }, arena);
         };
         const auto main = build();
@@ -584,7 +584,7 @@ void testEditorFrameAllocations()
     using namespace sokoban;
     const auto manifest = AssetManifest::loadFromFile(
         std::filesystem::path(SOKOBAN_TEST_ASSET_DIR) / "manifest.json");
-    LevelEditor editor;
+    PuzzleEditor editor;
     editor.newDocument(5, 3, false);
     CHECK(editor.setCell({ 1, 1, 1 }, TileType::TurretEast));
     CHECK(editor.setCell({ 2, 1, 1 }, TileType::PressurePlate));
@@ -605,7 +605,7 @@ void testEditorFrameAllocations()
     CHECK(editor.linkGroupsView().size() == originalGroups.size() + 1);
     CHECK(editor.tryUndoEdit());
     CHECK(editor.linkGroupsView().size() == originalGroups.size());
-    Level::Definition neighbor;
+    Puzzle::Definition neighbor;
     neighbor.layers = { { "....." }, { "C    " } };
     neighbor.layers[1][0][3] = tileTypeToChar(TileType::Gate);
     neighbor.gates.push_back({ .cell = { 3, 0, 1 }, .pressurePlates = { { 2, 0, 1 } } });
@@ -630,8 +630,8 @@ void testEditorFrameAllocations()
     }, [] {
         // One neighbor visual and one local fallback each construct an empty
         // pressurePlates vector; no device links are copied during rendering.
-        const Level::Gate neighborVisual;
-        const Level::Gate localFallback;
+        const Puzzle::Gate neighborVisual;
+        const Puzzle::Gate localFallback;
     });
 }
 
@@ -640,9 +640,9 @@ void testTurretQueryAllocations()
     using namespace sokoban;
     const auto openCell = [](GridPosition3) { return rules::TurretRayCell::Open; };
     const auto loopPortal = [](GridPosition3 cell, MoveDirection)
-        -> std::optional<Level::PortalCrossing> {
+        -> std::optional<Puzzle::PortalCrossing> {
         return cell.x == 1
-            ? std::optional<Level::PortalCrossing> { { { 0, 0, 0 }, { 1, 0 }, 0 } }
+            ? std::optional<Puzzle::PortalCrossing> { { { 0, 0, 0 }, { 1, 0 }, 0 } }
             : std::nullopt;
     };
     checkNoFrameAllocations("turret_loop_detection", [&] {
@@ -653,10 +653,10 @@ void testTurretQueryAllocations()
     });
     const std::string row = std::string("C ") +
         tileTypeToChar(TileType::TurretEast) + "  " + tileTypeToChar(TileType::TurretWest);
-    const auto level = Level::loadFromLayers({ { "......" }, { row } }, "turret query");
-    const auto state = rules::initialState(level);
+    const auto puzzle = Puzzle::loadFromLayers({ { "......" }, { row } }, "turret query");
+    const auto state = rules::initialState(puzzle);
     checkNoFrameAllocations("turret_pending_motion", [&] {
-        CHECK(rules::hasPendingMotion(level, state));
+        CHECK(rules::hasPendingMotion(puzzle, state));
     });
 }
 
@@ -692,8 +692,8 @@ void testOverworldFrameAllocations()
     using namespace sokoban;
     const auto map = OverworldMap::load(
         std::filesystem::path(SOKOBAN_TEST_ASSET_DIR).parent_path() /
-            "levels/overworld");
-    const auto state = rules::initialState(map.level());
+            "campaign/overworld");
+    const auto state = rules::initialState(map.board());
     const auto cell = state.players.front().cell;
     FrameArena arena("overworld test", renderFrameArenaBytes());
     for (float overview : { 0.0f, 1.0f }) {
@@ -824,14 +824,14 @@ void testMenuFrameAllocations()
         const auto enter = SelectorPrompt::bindingLabel(bindings,
             InputAction::MenuConfirm, BindingDeviceClass::Keyboard, ui.frameArena());
         const auto preview = SelectorPrompt::bindingLabel(bindings,
-            InputAction::PreviewScreen, BindingDeviceClass::Keyboard, ui.frameArena());
+            InputAction::PreviewPuzzle, BindingDeviceClass::Keyboard, ui.frameArena());
         SelectorPrompt::draw(ui, { 400.0f, 400.0f }, enter, preview);
         CHECK(enter == expectedEnter);
         ui.endFrame();
     });
 
     TitleScreen title;
-    title.setSaveSlots({ { .state = SaveSlotState::Ready, .completedLevels = 12 },
+    title.setSaveSlots({ { .state = SaveSlotState::Ready, .completedPuzzles = 12 },
         { .state = SaveSlotState::Recoverable }, { .state = SaveSlotState::Empty } }, 0);
     title.open();
     const auto drawTitle = [&](const TitleScreenInput& input = {}) {
@@ -892,8 +892,8 @@ sokoban::RenderFrameData makeScene(uint32_t edge)
 {
     sokoban::RenderFrameData frame;
     frame.viewMode = sokoban::RenderViewMode::Isometric3D;
-    frame.levelWidth = edge;
-    frame.levelHeight = edge;
+    frame.boardWidth = edge;
+    frame.boardHeight = edge;
     frame.lighting.shadows.enabled = true;
     frame.lighting.pointLightCount = 4;
     frame.tiles.reserve(static_cast<std::size_t>(edge) * edge);

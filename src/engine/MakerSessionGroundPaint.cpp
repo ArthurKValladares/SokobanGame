@@ -12,7 +12,7 @@
 namespace sokoban {
 namespace {
 
-Level::GroundSplat defaultSplat()
+Puzzle::GroundSplat defaultSplat()
 {
     return {
         .name = "Ground",
@@ -22,7 +22,7 @@ Level::GroundSplat defaultSplat()
     };
 }
 
-GroundBlendMask blankMask(const LevelEditor& editor)
+GroundBlendMask blankMask(const PuzzleEditor& editor)
 {
     return GroundBlendMask::fromImage(
         SplatCanvas::createForBoard(editor.documentWidth(), editor.documentHeight()).toImage());
@@ -47,7 +47,7 @@ bool MakerSession::addGroundSplat()
     auto splat = editor_.selectedGroundSplat() ? *editor_.selectedGroundSplat() : defaultSplat();
     const auto& maps = editor_.groundSplats();
     splat.name = "Ground";
-    for (unsigned suffix = 2; std::ranges::find(maps, splat.name, &Level::GroundSplat::name) != maps.end(); ++suffix)
+    for (unsigned suffix = 2; std::ranges::find(maps, splat.name, &Puzzle::GroundSplat::name) != maps.end(); ++suffix)
         splat.name = "Ground " + std::to_string(suffix);
     uint32_t color = 0x40bf59;
     while (std::ranges::any_of(maps, [color](const auto& map) { return assignmentColorKey(map.color) == color; }))
@@ -58,14 +58,14 @@ bool MakerSession::addGroundSplat()
     return addGroundSplat(std::move(splat));
 }
 
-bool MakerSession::addGroundSplat(Level::GroundSplat splat)
+bool MakerSession::addGroundSplat(Puzzle::GroundSplat splat)
 {
     endStroke();
     editor_.clearStatus();
     return finishEditorEdit(editor_.addGroundSplat(std::move(splat)));
 }
 
-bool MakerSession::updateGroundSplat(std::size_t index, const Level::GroundSplat& splat)
+bool MakerSession::updateGroundSplat(std::size_t index, const Puzzle::GroundSplat& splat)
 {
     endStroke();
     editor_.clearStatus();
@@ -165,7 +165,7 @@ bool MakerSession::beginGroundMaskStroke(Vec2 position, const SplatCanvas::Brush
         for (const auto& screen : overworld_->layout.screens) {
             if (screen.id == currentScreen_) continue;
             const auto& splats = overworldDefinition(screen.id)->groundSplats;
-            const std::span<const Level::GroundSplat> palette = splats.empty()
+            const std::span<const Puzzle::GroundSplat> palette = splats.empty()
                 ? std::span(&implicit, 1) : std::span(splats);
             const auto* map = matchingGroundSplat(palette, active);
             if (!map) continue;

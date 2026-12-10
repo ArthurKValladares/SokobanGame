@@ -17,7 +17,7 @@ int main()
              "portals", "special-blocks", "mixed-stress" }) {
         sokoban::PerformanceEffectFixture fixture(manifest);
         sokoban::RenderFrameData frame;
-        frame.levelWidth = frame.levelHeight = 16;
+        frame.boardWidth = frame.boardHeight = 16;
         fixture.append(frame, manifest, scenario, 8);
         CHECK(!frame.particles.empty());
         CHECK(std::ranges::all_of(frame.particles, [](const auto& particle) {

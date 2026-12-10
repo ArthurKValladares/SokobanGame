@@ -47,9 +47,9 @@ enum class TileType : uint8_t {
     // A moving platform. It is a solid block on the layer it rests on, so
     // units stand on top of it; each time its linked pressure plates become
     // fully pressed it carries itself and whatever stands on it to the next
-    // stop in its authored list of layers (see Level::Elevator).
+    // stop in its authored list of layers (see Puzzle::Elevator).
     Elevator,
-    // Minecart track pieces. Each orientation is a tile type so screen files
+    // Minecart track pieces. Each orientation is a tile type so board files
     // stay a compact character grid while all variants share three models.
     RailStraightNorthSouth,
     RailStraightEastWest,
@@ -95,7 +95,7 @@ enum class TileType : uint8_t {
     WardrobeWitch,
     WardrobeBard,
     // Stone wall brushes share a solid cell but retain their authored model.
-    // The original Wall and '#' remain the first variant for existing levels.
+    // The original Wall and '#' remain the first variant for existing puzzles.
     WallStone02,
     WallStone03,
     WallStone04,
@@ -108,7 +108,7 @@ enum class TileType : uint8_t {
     CliffWall,
     CliffWall02,
     // Edge-mounted buttons face the center of their owning cell. The original
-    // Button and 'b' remain the north placement for existing screen files.
+    // Button and 'b' remain the north placement for existing board files.
     ButtonEast,
     ButtonSouth,
     ButtonWest,
@@ -132,7 +132,7 @@ enum class TileType : uint8_t {
     StreamLeft,
     // A rounded stone skips across water and can ride a floating lily pad.
     RoundRock,
-    // Internal row tokens; screen files encode these through @crystal records.
+    // Internal row tokens; board files encode these through @crystal records.
     Crystal,
     SkippingCrystal,
     // Encoded as named @cleric metadata on disk; printable symbols are full.
@@ -146,14 +146,14 @@ enum class TileType : uint8_t {
     EnemyGate,
     // Pushable casters of a beam of light. The tile type carries both the
     // beam's color and its authored direction, so neither needs a field in
-    // GameState. Screen files encode these through @beam records.
+    // GameState. Board files encode these through @beam records.
     BeamEmitterGreenNorth,
     BeamEmitterGreenEast,
     BeamEmitterGreenSouth,
     BeamEmitterGreenWest,
     // Ordinary mirrors: they turn beams exactly as magic mirrors do and are
     // pushed and rotated like them, but Activate reflects nothing in them.
-    // In the same corner order as the magic mirrors. Screen files encode
+    // In the same corner order as the magic mirrors. Board files encode
     // these through @mirror records.
     PlainMirrorNorthWest,
     PlainMirrorNorthEast,

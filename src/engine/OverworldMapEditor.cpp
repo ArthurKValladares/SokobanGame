@@ -17,7 +17,7 @@ namespace {
 
 void writeDefinition(
     const std::filesystem::path& path,
-    const Level::Definition& definition)
+    const Puzzle::Definition& definition)
 {
     std::filesystem::create_directories(path.parent_path());
     std::ofstream file(path, std::ios::trunc);
@@ -25,7 +25,7 @@ void writeDefinition(
         throw std::runtime_error(
             "cannot write overworld screen " + path.string());
     }
-    for (const std::string& line : Level::serializeDefinition(definition)) {
+    for (const std::string& line : Puzzle::serializeDefinition(definition)) {
         file << line << '\n';
     }
     file.close();
@@ -61,7 +61,7 @@ bool containsId(
     return std::ranges::find(ids, id) != ids.end();
 }
 
-bool containsPlayer(const Level::Definition& definition)
+bool containsPlayer(const Puzzle::Definition& definition)
 {
     return std::ranges::any_of(
         definition.layers,
@@ -78,16 +78,16 @@ bool containsPlayer(const Level::Definition& definition)
 } // namespace
 
 void OverworldMapEditor::initialize(
-    const std::filesystem::path& projectLevelRoot,
-    std::optional<std::filesystem::path> runtimeLevelRoot)
+    const std::filesystem::path& projectCampaignRoot,
+    std::optional<std::filesystem::path> runtimeCampaignRoot)
 {
-    projectLevelRoot_ = std::filesystem::absolute(projectLevelRoot)
+    projectCampaignRoot_ = std::filesystem::absolute(projectCampaignRoot)
         .lexically_normal();
-    if (runtimeLevelRoot) {
-        runtimeLevelRoot_ = std::filesystem::absolute(*runtimeLevelRoot)
+    if (runtimeCampaignRoot) {
+        runtimeCampaignRoot_ = std::filesystem::absolute(*runtimeCampaignRoot)
             .lexically_normal();
     } else {
-        runtimeLevelRoot_.reset();
+        runtimeCampaignRoot_.reset();
     }
     (void)reload();
 }
@@ -96,13 +96,13 @@ bool OverworldMapEditor::reload()
 {
     try {
         State loaded;
-        const std::filesystem::path root = projectLevelRoot_ / "overworld";
+        const std::filesystem::path root = projectCampaignRoot_ / "overworld";
         loaded.layout = loadOverworldLayout(root / "layout.json");
         loaded.screens.reserve(loaded.layout.screens.size());
         for (const OverworldScreenSpec& spec : loaded.layout.screens) {
             loaded.screens.push_back({
                 .spec = spec,
-                .definition = Level::loadDefinitionFromFile(root / spec.file),
+                .definition = Puzzle::loadDefinitionFromFile(root / spec.file),
             });
         }
         const auto playerScreen = std::ranges::find_if(
@@ -149,7 +149,7 @@ OverworldMapEditor::screens() const
         result.push_back({
             .id = screen.spec.id,
             .slot = screen.spec.slot,
-            .path = projectLevelRoot_ / "overworld" / screen.spec.file,
+            .path = projectCampaignRoot_ / "overworld" / screen.spec.file,
             .selectorCount = screen.definition.selectors.size(),
             .selected = state_.selected == screen.spec.id,
         });
@@ -163,7 +163,7 @@ std::vector<OverworldScreenId> OverworldMapEditor::deletedScreens() const
     std::vector<OverworldScreenId> result;
     std::error_code error;
     const std::filesystem::path root =
-        projectLevelRoot_ / "overworld/Deleted";
+        projectCampaignRoot_ / "overworld/Deleted";
     if (!std::filesystem::is_directory(root, error)) {
         return result;
     }
@@ -189,7 +189,7 @@ const OverworldScreenSpec* OverworldMapEditor::screen(
     return found ? &found->spec : nullptr;
 }
 
-const Level::Definition* OverworldMapEditor::definition(
+const Puzzle::Definition* OverworldMapEditor::definition(
     OverworldScreenId id) const
 {
     const DraftScreen* found = draftScreen(id);
@@ -198,8 +198,8 @@ const Level::Definition* OverworldMapEditor::definition(
 
 bool OverworldMapEditor::remapGroundSplatMask(
     OverworldScreenId id,
-    const std::optional<Level::GroundSplat>& before,
-    const Level::GroundSplat& after)
+    const std::optional<Puzzle::GroundSplat>& before,
+    const Puzzle::GroundSplat& after)
 {
     bool changed = false;
     const auto remapState = [&](State& state) {
@@ -214,7 +214,7 @@ bool OverworldMapEditor::remapGroundSplatMask(
             }
             return;
         }
-        for (Level::GroundSplat& splat : splats) {
+        for (Puzzle::GroundSplat& splat : splats) {
             if (splat.name == before->name && splat.base == before->base &&
                 splat.detail == before->detail && splat.mask == before->mask &&
                 splat.texture2 == before->texture2 && splat.texture3 == before->texture3 &&
@@ -236,7 +236,7 @@ std::filesystem::path OverworldMapEditor::screenPath(
 {
     const OverworldScreenSpec* found = screen(id);
     return found
-        ? projectLevelRoot_ / "overworld" / found->file
+        ? projectCampaignRoot_ / "overworld" / found->file
         : std::filesystem::path {};
 }
 
@@ -250,9 +250,9 @@ OverworldDraftOverride OverworldMapEditor::draftOverride(
         const bool active = activeDefinition &&
             activeDefinition->screen == screen.spec.id;
         const bool hasProjectFile = std::filesystem::is_regular_file(
-            projectLevelRoot_ / "overworld" / screen.spec.file);
+            projectCampaignRoot_ / "overworld" / screen.spec.file);
         // Existing component files are deliberately left file-backed. They
-        // may have been saved by LevelEditor after this topology draft was
+        // may have been saved by PuzzleEditor after this topology draft was
         // opened, and its latest work must win over our loaded snapshot.
         if (active || !hasProjectFile) {
             result.definitions.push_back({
@@ -393,11 +393,11 @@ bool OverworldMapEditor::restoreDeletedScreen(
         status_ = "The deleted screen ID or requested slot is unavailable.";
         return false;
     }
-    const std::filesystem::path deletedPath = projectLevelRoot_ /
+    const std::filesystem::path deletedPath = projectCampaignRoot_ /
         "overworld/Deleted" /
         ("screen" + std::to_string(id) + ".scr");
     try {
-        Level::Definition restored = Level::loadDefinitionFromFile(deletedPath);
+        Puzzle::Definition restored = Puzzle::loadDefinitionFromFile(deletedPath);
         State before = state_;
         OverworldScreenSpec spec {
             .id = id,
@@ -451,9 +451,9 @@ bool OverworldMapEditor::save()
         return false;
     }
     const State draft = state_;
-    const LevelProjectStore::Result result = LevelProjectStore::transact(
-        projectLevelRoot_,
-        runtimeLevelRoot_,
+    const PuzzleProjectStore::Result result = PuzzleProjectStore::transact(
+        projectCampaignRoot_,
+        runtimeCampaignRoot_,
         [&draft, library = moodLibrary_](const std::filesystem::path& root) {
             const std::filesystem::path overworldRoot = root / "overworld";
             const std::filesystem::path deletedRoot = overworldRoot / "Deleted";
@@ -493,8 +493,8 @@ bool OverworldMapEditor::save()
                 // Existing components may have newer tile edits in the staged project.
                 const bool existing = std::filesystem::is_regular_file(activePath);
                 if (existing && (!library || library->entries().empty())) continue;
-                auto definition = existing ? Level::loadDefinitionFromFile(activePath) : screen.definition;
-                if (refreshScreenMood(definition.lighting, library) || !existing) {
+                auto definition = existing ? Puzzle::loadDefinitionFromFile(activePath) : screen.definition;
+                if (refreshBoardMood(definition.lighting, library) || !existing) {
                     writeDefinition(activePath, definition);
                 }
             }
@@ -510,7 +510,7 @@ bool OverworldMapEditor::save()
         return false;
     }
 
-    if (runtimeLevelRoot_) {
+    if (runtimeCampaignRoot_) {
         ++runtimePublicationRevision_;
     }
     const std::optional<OverworldScreenId> selected = state_.selected;
@@ -569,14 +569,14 @@ OverworldScreenId OverworldMapEditor::nextScreenId() const
     return maximum + 1;
 }
 
-Level::Definition OverworldMapEditor::defaultDefinition() const
+Puzzle::Definition OverworldMapEditor::defaultDefinition() const
 {
     const std::size_t depth = std::max<std::size_t>(
         state_.screens.empty()
             ? 2
             : state_.screens.front().definition.layers.size(),
         2);
-    Level::Definition definition;
+    Puzzle::Definition definition;
     if (!state_.screens.empty()) {
         definition.waterLayer = state_.screens.front().definition.waterLayer;
     }

@@ -55,9 +55,9 @@ RenderFrameData board()
 {
     RenderFrameData frame;
     frame.viewMode = RenderViewMode::Isometric3D;
-    frame.levelWidth = 12;
-    frame.levelHeight = 8;
-    frame.levelDepth = 2;
+    frame.boardWidth = 12;
+    frame.boardHeight = 8;
+    frame.boardDepth = 2;
     return frame;
 }
 
@@ -71,7 +71,7 @@ void gate(RenderFrameData& frame, GridPosition3 cell, Vec3 color,
     float opacity = 1.0f, bool enemy = false)
 {
     appendGateEffect(frame,
-        Level::Gate { .cell = cell, .color = color, .enemyGate = enemy },
+        Puzzle::Gate { .cell = cell, .color = color, .enemyGate = enemy },
         manifest(), opacity, 0.0f);
 }
 
@@ -312,7 +312,7 @@ void testAGateLightsFromItsCellAndARowAsOne()
 void testTheFramesOwnLightsStayAndTheBrightestKindsFillTheRest()
 {
     TEST("theFramesOwnLightsStayAndTheBrightestKindsFillTheRest");
-    // A frame comes with the lights its level's decorations brought. They
+    // A frame comes with the lights its board's decorations brought. They
     // keep their places, and the glowing things take what is left.
     RenderFrameData frame = board();
     for (std::size_t index = 0; index < 6; ++index) {
@@ -415,8 +415,8 @@ void testALightFadesOutAsItLeavesTheView()
 
     // The same when the camera frames a part of a larger board.
     RenderFrameData part = board();
-    part.levelWidth = 40;
-    part.levelHeight = 30;
+    part.boardWidth = 40;
+    part.boardHeight = 30;
     part.cameraExtent = RenderFrameData::CameraExtent {
         .originX = 10, .originY = 10, .width = 12, .height = 8 };
     gate(part, { 12, 12, 1 }, cyan);

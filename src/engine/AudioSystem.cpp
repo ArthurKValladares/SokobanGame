@@ -543,7 +543,7 @@ std::uint64_t AudioSystem::musicCursorForTest() const
 }
 #endif
 
-void AudioSystem::setAtmosphericLevel(const Level& level)
+void AudioSystem::setAtmosphericBoard(const Puzzle& puzzleBoard)
 {
     stopOneShots(true);
     for (const auto& set : engine_->oneShotSoundSets) {
@@ -551,7 +551,7 @@ void AudioSystem::setAtmosphericLevel(const Level& level)
             setLoopingSound(set.name, false);
         }
     }
-    atmosphere_.reset(level);
+    atmosphere_.reset(puzzleBoard);
 }
 
 void AudioSystem::update(float dt, bool playerWalking, bool pushingStone,
@@ -730,14 +730,16 @@ void AudioSystem::stopStoneDrag()
     engine_->activeStoneDrag = -1;
 }
 
-void AudioSystem::playMusicForLevel(int level, std::optional<CharacterType> activeCharacter)
+void AudioSystem::playMusicForPuzzle(
+    std::optional<PuzzleId> soundtrack, std::optional<CharacterType> activeCharacter)
 {
     if (!engine_->engineInitialized) {
         return;
     }
 
     const auto& tracks = manifest_->musicTracks();
-    const auto* track = manifest_->musicTrackFor(level, activeCharacter);
+    const int trackId = soundtrack.value_or(PuzzleId {}).value;
+    const auto* track = manifest_->musicTrackFor(trackId, activeCharacter);
     const auto& loaded = engine_->loadedMusic;
     const auto loadedIndex = [&](const AssetManifest::MusicTrack* candidate) {
         if (candidate == nullptr) {
@@ -748,20 +750,19 @@ void AudioSystem::playMusicForLevel(int level, std::optional<CharacterType> acti
     };
     int target = loadedIndex(track);
     if (target < 0 && track && track->character) {
-        // Loading already reports missing/undecodable files once. A broken
-        // character track keeps the level music rather than muting it.
-        target = loadedIndex(manifest_->musicTrackFor(level));
+        // Use the puzzle's soundtrack when a character track cannot be played.
+        target = loadedIndex(manifest_->musicTrackFor(trackId));
     }
     if (target < 0) {
-        // Newly authored levels and unreadable tracks retain a general
-        // soundtrack. Prefer the overworld, then the lowest available level.
+        // A puzzle without its own music plays the overworld track, followed
+        // by the first available puzzle track.
         target = loadedIndex(manifest_->musicTrackFor(0));
         if (target < 0) {
-            int lowestLevel = std::numeric_limits<int>::max();
+            int lowestPuzzle = std::numeric_limits<int>::max();
             for (const int index : loaded) {
                 const auto& candidate = tracks[static_cast<std::size_t>(index)];
-                if (!candidate.character && candidate.level < lowestLevel) {
-                    lowestLevel = candidate.level;
+                if (!candidate.character && candidate.puzzle < lowestPuzzle) {
+                    lowestPuzzle = candidate.puzzle;
                     target = index;
                 }
             }

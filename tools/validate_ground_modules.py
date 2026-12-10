@@ -848,13 +848,13 @@ def write_fixture(destination):
     top = [[" "]*width for _ in range(height)]
     top[8][1] = "C"
     top[11][4] = "E"
-    header = '@camera {"pitch":45,"yaw":-25}\n@groundsplat {"base":"GroundGrass","color":[0.25,0.75,0.35],"detail":"GroundGrass","mask":"GroundSplatMap0_0","name":"Meadow"}\n'
+    header = '@camera {"pitch":45,"yaw":-25}\n@groundsplat {"base":"GroundGrass","color":[0.25,0.75,0.35],"detail":"GroundGrass","mask":"GroundSplatMapPuzzle0","name":"Meadow"}\n'
     text = header + "\n@layer 0\n" + "\n".join("".join(row) for row in grid)
     text += "\n\n@layer 1\n" + "\n".join("".join(row) for row in top) + "\n"
-    target = destination / "level0/screen0.scr"
+    target = destination / "puzzles/puzzle0.scr"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(text, encoding="utf-8")
-    write_json(target.parent / "metadata.json", {"format": 1, "name": "Native ground modules", "screens": [""]})
+    write_json(target.with_suffix(".json"), {"format": 1, "name": "Native ground modules"})
     occupancy = {(x, y) for y, row in enumerate(grid) for x, character in enumerate(row) if character in styles}
     masks = Counter()
     for x, y in occupancy:
@@ -864,10 +864,10 @@ def write_fixture(destination):
                 mask &= ~(1 << side)
         masks[mask] += 1
     require(set(masks) == set(range(16)), "Evidence fixture does not cover all exposure masks")
-    return {"screen": target.relative_to(ROOT).as_posix(), "width": width, "height": height,
+    return {"puzzle": target.relative_to(ROOT).as_posix(), "width": width, "height": height,
             "ground_cells": sum(c in styles for row in grid for c in row),
             "cliff_cells": sum(c in "ux" for row in grid for c in row),
-            "ground_mask_cell_counts": dict(sorted(masks.items())), "original_levels_changed": False}
+            "ground_mask_cell_counts": dict(sorted(masks.items())), "original_puzzles_changed": False}
 
 
 def main():

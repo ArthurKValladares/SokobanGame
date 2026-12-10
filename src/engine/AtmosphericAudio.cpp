@@ -1,7 +1,7 @@
 #include "engine/AtmosphericAudio.hpp"
 
 #include "engine/GameplayPresentation.hpp"
-#include "engine/Level.hpp"
+#include "engine/Puzzle.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -18,23 +18,23 @@ Vec3 toVec3(GridPosition3 cell)
 
 } // namespace
 
-void AtmosphericAudio::reset(const Level& level)
+void AtmosphericAudio::reset(const Puzzle& puzzle)
 {
     portals_.clear();
     conveyors_.clear();
-    for (uint32_t z = 0; z < level.depth(); ++z) {
-        for (uint32_t y = 0; y < level.height(); ++y) {
-            for (uint32_t x = 0; x < level.width(); ++x) {
+    for (uint32_t z = 0; z < puzzle.depth(); ++z) {
+        for (uint32_t y = 0; y < puzzle.height(); ++y) {
+            for (uint32_t x = 0; x < puzzle.width(); ++x) {
                 const GridPosition3 cell {
                     static_cast<int>(x), static_cast<int>(y), static_cast<int>(z),
                 };
-                const auto plate = level.plateAt(cell);
+                const auto plate = puzzle.plateAt(cell);
                 if (plate && tileTypeIsPortal(*plate)) {
                     portals_.push_back(toVec3(cell));
                 }
                 // Conveyors are terrain, not overlay plates. Riders occupy
                 // the belt's grid cell while its authored tile stays static.
-                if (tileTypeIsConveyor(level.tileAt(x, y, z))) {
+                if (tileTypeIsConveyor(puzzle.tileAt(x, y, z))) {
                     conveyors_.push_back(toVec3(cell));
                 }
             }

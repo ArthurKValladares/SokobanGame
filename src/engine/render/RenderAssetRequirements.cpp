@@ -10,7 +10,7 @@
 #include "engine/AssetManifest.hpp"
 #include "engine/BeamConfig.hpp"
 #include "engine/CampaignSession.hpp"
-#include "engine/Level.hpp"
+#include "engine/Puzzle.hpp"
 #include "engine/OverworldMap.hpp"
 #include "engine/ParticleConfig.hpp"
 #include "engine/PresentationSettings.hpp"
@@ -33,28 +33,19 @@
 
 namespace sokoban {
 
-std::vector<LevelLocation> puzzleAssetPrefetchTargets(
+std::vector<PuzzleId> puzzleAssetPrefetchTargets(
     const CampaignSession& campaign,
     const PlayerProfile& profile,
     const OverworldMap* overworldMap)
 {
-    std::vector<LevelLocation> targets;
+    std::vector<PuzzleId> targets;
     if (!campaign.inOverworld()) {
-        // The current screen is already requested at visible priority. Its
-        // successor becomes selectable when the current puzzle is completed.
-        if (campaign.currentScreen() < campaign.screenCount(
-                campaign.currentLevel()) - 1) {
-            targets.push_back({
-                .level = campaign.currentLevel(),
-                .screen = campaign.currentScreen() + 1,
-            });
-        }
         return targets;
     }
 
-    const auto includeSelectable = [&](LevelLocation target) {
-        if (campaign.selectorViewState(profile, target).status !=
-                ScreenSelectorStatus::Unavailable &&
+    const auto includeSelectable = [&](PuzzleId target, std::optional<uint32_t> selector = {}) {
+        if (campaign.selectorViewState(profile, target, selector).status !=
+                PuzzleSelectorStatus::Unavailable &&
             std::ranges::find(targets, target) == targets.end()) {
             targets.push_back(target);
         }
@@ -64,11 +55,11 @@ std::vector<LevelLocation> puzzleAssetPrefetchTargets(
              overworldMap->selectors()) {
             if (selector.screen == campaign.activeOverworldScreen() &&
                 selector.target) {
-                includeSelectable(*selector.target);
+                includeSelectable(*selector.target, selector.runtimeId);
             }
         }
     } else {
-        for (LevelLocation target : campaign.overworldTargets()) {
+        for (PuzzleId target : campaign.overworldTargets()) {
             includeSelectable(target);
         }
     }
@@ -182,8 +173,8 @@ bool RenderAssetRequirements::empty() const
     return modelCount() == 0 && animationCount() == 0 && textureCount() == 0;
 }
 
-RenderAssetRequirements renderActionAssetRequirementsForLevel(
-    const Level& level,
+RenderAssetRequirements renderActionAssetRequirementsForPuzzle(
+    const Puzzle& puzzle,
     const AssetManifest& manifest,
     const AnimationCatalog* animations)
 {
@@ -198,7 +189,7 @@ RenderAssetRequirements renderActionAssetRequirementsForLevel(
     requireUse(AnimationUse::PlayerPull, manifest.playerPullAnimation());
     requireUse(AnimationUse::PlayerDeath, manifest.playerDeathAnimation());
     requireUse(AnimationUse::PlayerDeadIdle, manifest.playerDeadIdleAnimation());
-    if (!level.powerups().empty()) {
+    if (!puzzle.powerups().empty()) {
         requirements.requireTexture(manifest.findTextureIdByName("ParticleGlow"));
         requirements.requireTexture(manifest.findTextureIdByName(config::beamGlowTextureName));
         requirements.requireTexture(manifest.findTextureIdByName(config::beamSparkleTextureName));
@@ -209,13 +200,13 @@ RenderAssetRequirements renderActionAssetRequirementsForLevel(
     requireUse(
         AnimationUse::MirrorPreviewPlayerDeadIdle,
         manifest.playerDeadIdleAnimation());
-    if (!level.enemyStarts().empty()) {
+    if (!puzzle.enemyStarts().empty()) {
         requireUse(AnimationUse::EnemyIdle, manifest.playerIdleAnimation());
         requireUse(AnimationUse::EnemyAttack, manifest.enemyAttackAnimation());
     }
-    if (std::ranges::any_of(level.movableTiles(), [](const auto& movable) {
+    if (std::ranges::any_of(puzzle.movableTiles(), [](const auto& movable) {
             return tileTypeIsRobot(movable.type);
-        }) || std::ranges::any_of(level.decorations(), [](const auto& decoration) {
+        }) || std::ranges::any_of(puzzle.decorations(), [](const auto& decoration) {
             return decoration.model == "Robot";
         })) {
         requirements.requireAnimation(robotDriveAnimation(manifest));
@@ -228,25 +219,25 @@ RenderAssetRequirements renderActionAssetRequirementsForLevel(
             requirements.requireTexture(manifest.findTextureIdByName(textureName));
         }
     }
-    // A valid level has one metadata record for every gate tile, so these
+    // A valid board has one metadata record for every gate tile, so these
     // collections cover brief effects without traversing the terrain grid.
-    if (!level.gates().empty()) {
+    if (!puzzle.gates().empty()) {
         requirements.requireTexture(
             manifest.textureIdByName(config::gateParticleTextureName));
     }
     // Only a magic mirror swaps anything, so only it raises the smoke.
-    if (std::ranges::any_of(level.movableTiles(), [](const auto& movable) {
+    if (std::ranges::any_of(puzzle.movableTiles(), [](const auto& movable) {
             return tileTypeIsMagicMirror(movable.type);
         })) {
         for (std::string_view textureName : config::mirrorSwapSmokeTextureNames) {
             requirements.requireTexture(manifest.textureIdByName(textureName));
         }
     }
-    if (!level.portals().empty()) {
+    if (!puzzle.portals().empty()) {
         requirements.requireTexture(
             manifest.findTextureIdByName(config::turretGlowTextureName));
     }
-    if (std::ranges::any_of(level.movableTiles(), [](const auto& movable) {
+    if (std::ranges::any_of(puzzle.movableTiles(), [](const auto& movable) {
             return tileTypeIsTurret(movable.type);
         })) {
         // The flame's first front can arrive before demand-driven streaming.
@@ -255,7 +246,7 @@ RenderAssetRequirements renderActionAssetRequirementsForLevel(
         requirements.requireTexture(
             manifest.findTextureIdByName(config::turretSparkTextureName));
     }
-    if (std::ranges::any_of(level.movableTiles(), [](const auto& movable) {
+    if (std::ranges::any_of(puzzle.movableTiles(), [](const auto& movable) {
             return tileTypeIsBeamEmitter(movable.type);
         })) {
         // A beam is lit from the first frame, and its sparks with it.
@@ -281,28 +272,28 @@ using CellFilter = std::function<bool(GridPosition3)>;
 // and custom ground has a single model and is left out.
 struct ModuleTiles {
     std::vector<RenderFrameData::Tile> tiles;
-    // Parallel to `tiles`: rock over a cell with no fixed support, in a level
+    // Parallel to `tiles`: rock over a cell with no fixed support, in a board
     // that has ice. Ice is a movable, so a block can arrive under such a
     // cell or leave it, and the cell swaps between its regular body and the
     // jagged underside of an unsupported one.
     std::vector<uint8_t> iceMaySupport;
 };
 
-[[nodiscard]] ModuleTiles moduleTilesForLevel(
-    const Level& level, const AssetManifest& manifest)
+[[nodiscard]] ModuleTiles moduleTilesForPuzzle(
+    const Puzzle& puzzle, const AssetManifest& manifest)
 {
     PresentationSettings settings;
     settings.applyTileScales(manifest);
-    const auto isIce = [](const Level::MovableTile& movable) {
+    const auto isIce = [](const Puzzle::MovableTile& movable) {
         return movable.type == TileType::Ice;
     };
-    const bool levelHasIce =
-        std::ranges::any_of(level.movableTiles(), isIce);
+    const bool boardHasIce =
+        std::ranges::any_of(puzzle.movableTiles(), isIce);
     ModuleTiles result;
-    for (uint32_t z = 0; z < level.depth(); ++z) {
-        for (uint32_t y = 0; y < level.height(); ++y) {
-            for (uint32_t x = 0; x < level.width(); ++x) {
-                const TileType type = level.tileAt(x, y, z);
+    for (uint32_t z = 0; z < puzzle.depth(); ++z) {
+        for (uint32_t y = 0; y < puzzle.height(); ++y) {
+            for (uint32_t x = 0; x < puzzle.width(); ++x) {
+                const TileType type = puzzle.tileAt(x, y, z);
                 if (!tileTypeIsGround(type) && !tileTypeIsCliffWall(type)) {
                     continue;
                 }
@@ -317,22 +308,22 @@ struct ModuleTiles {
                     continue;
                 }
                 renderFrameParts::applyAuthoredTileRotation(
-                    tile, level.tileRotationQuarterTurns(cell));
+                    tile, puzzle.tileRotationQuarterTurns(cell));
                 bool iceMaySupport = false;
                 if (tile.groundModule && z > 0) {
                     // The same rule the gameplay builder applies, with the
-                    // level's starting movables in place of live state.
+                    // board's starting movables in place of live state.
                     const GridPosition3 below { cell.x, cell.y, cell.z - 1 };
-                    const TileType support = level.tileAt(x, y, z - 1);
+                    const TileType support = puzzle.tileAt(x, y, z - 1);
                     const bool fixedSupport = support != TileType::Ice &&
                         groundTileBottomSupport(support);
                     tile.groundModuleSupported = fixedSupport ||
-                        std::ranges::any_of(level.movableTiles(),
-                            [&](const Level::MovableTile& movable) {
+                        std::ranges::any_of(puzzle.movableTiles(),
+                            [&](const Puzzle::MovableTile& movable) {
                                 return isIce(movable) &&
                                     movable.position == below;
                             });
-                    iceMaySupport = !fixedSupport && levelHasIce;
+                    iceMaySupport = !fixedSupport && boardHasIce;
                 }
                 result.tiles.push_back(tile);
                 result.iceMaySupport.push_back(iceMaySupport ? 1 : 0);
@@ -345,7 +336,7 @@ struct ModuleTiles {
 // Requires the body each of `drawn` selects when those tiles, and only
 // those, are drawn together. A cell at the edge of what is drawn has no
 // neighbour there, so its body depends on the drawn set and not only on the
-// level. The choice is made in place by the functions frames use.
+// board. The choice is made in place by the functions frames use.
 // `iceMaySupport` is parallel to `drawn`.
 void requireSelectedModuleBodies(
     RenderAssetRequirements& requirements,
@@ -380,7 +371,7 @@ void requireSelectedModuleBodies(
 }
 
 void requireAuthoredGroundSplats(RenderAssetRequirements& requirements,
-    const AssetManifest& manifest, std::span<const Level::GroundSplat> splats)
+    const AssetManifest& manifest, std::span<const Puzzle::GroundSplat> splats)
 {
     const auto find = [&](std::string_view name) { return manifest.findTextureIdByName(name); };
     for (const auto& splat : splats) {
@@ -389,15 +380,15 @@ void requireAuthoredGroundSplats(RenderAssetRequirements& requirements,
     }
 }
 
-// Everything a level needs except the bodies its native ground and cliff
+// Everything a board needs except the bodies its native ground and cliff
 // cells select, which requireSelectedModuleBodies adds for a given drawn
 // set. `includeCell`, when set, limits the board, its movable objects and its
 // decorations to the cells it accepts. Actors, effects and splat textures are
-// level-wide and are always included.
-RenderAssetRequirements levelAssetRequirements(
-    const Level& level,
+// board-wide and are always included.
+RenderAssetRequirements puzzleAssetRequirements(
+    const Puzzle& puzzle,
     const AssetManifest& manifest,
-    std::optional<LevelLocation> location,
+    std::optional<PuzzleId> location,
     const AnimationCatalog* animations,
     const CellFilter* includeCell)
 {
@@ -405,7 +396,7 @@ RenderAssetRequirements levelAssetRequirements(
         return includeCell == nullptr || (*includeCell)(cell);
     };
     RenderAssetRequirements requirements =
-        renderActionAssetRequirementsForLevel(level, manifest, animations);
+        renderActionAssetRequirementsForPuzzle(puzzle, manifest, animations);
 
     const auto requireCharacter = [&](CharacterType character) {
         requirements.requireModel(manifest.characterModel(character));
@@ -421,32 +412,32 @@ RenderAssetRequirements levelAssetRequirements(
             }
         }
     };
-    for (const Level::PlayerStart& player : level.playerStarts()) {
+    for (const Puzzle::PlayerStart& player : puzzle.playerStarts()) {
         requireCharacter(player.character);
     }
-    for (const Level::Wardrobe& wardrobe : level.wardrobes()) {
+    for (const Puzzle::Wardrobe& wardrobe : puzzle.wardrobes()) {
         requireCharacter(wardrobe.character);
     }
-    if (!level.enemyStarts().empty()) {
+    if (!puzzle.enemyStarts().empty()) {
         requirements.requireModel(manifest.enemyModel());
     }
 
     // Ground splatting samples these directly from the descriptor array, so
     // they must be required like any model texture; unset ids are ignored.
     // Resolved through the same helper the frame builder uses, so preloading
-    // cannot fetch a different screen's map than the one that gets drawn.
-    const GroundSplatTextures splat = groundSplatTexturesForScreen(
+    // cannot fetch a different board's map than the one that gets drawn.
+    const GroundSplatTextures splat = groundSplatTexturesForPuzzle(
         [&manifest](std::string_view name) {
             return manifest.findTextureIdByName(name);
         },
         location);
     requirements.requireGroundSplat(splat);
     requirements.requireTexture(manifest.findTextureIdByName(groundRockSideTextureName));
-    requireAuthoredGroundSplats(requirements, manifest, level.groundSplats());
+    requireAuthoredGroundSplats(requirements, manifest, puzzle.groundSplats());
 
-    for (uint32_t z = 0; z < level.depth(); ++z) {
-        for (uint32_t y = 0; y < level.height(); ++y) {
-            for (uint32_t x = 0; x < level.width(); ++x) {
+    for (uint32_t z = 0; z < puzzle.depth(); ++z) {
+        for (uint32_t y = 0; y < puzzle.height(); ++y) {
+            for (uint32_t x = 0; x < puzzle.width(); ++x) {
                 if (!included({
                         static_cast<int>(x),
                         static_cast<int>(y),
@@ -454,13 +445,13 @@ RenderAssetRequirements levelAssetRequirements(
                     })) {
                     continue;
                 }
-                if (tileTypeIsWater(level.tileAt(x, y, z))) {
+                if (tileTypeIsWater(puzzle.tileAt(x, y, z))) {
                     continue;
                 }
-                if (tileTypeIsGate(level.tileAt(x, y, z))) {
+                if (tileTypeIsGate(puzzle.tileAt(x, y, z))) {
                     continue;
                 }
-                const TileType tile = level.tileAt(x, y, z);
+                const TileType tile = puzzle.tileAt(x, y, z);
                 requirements.requireModel(manifest.modelForTile(tile));
                 if (tile == TileType::GemReceiver) {
                     requirements.requireModel(gemReceiverModel(manifest, true));
@@ -475,7 +466,7 @@ RenderAssetRequirements levelAssetRequirements(
                     }
                 }
                 // A plate under a mirror is not in the grid; ask for it too.
-                const std::optional<TileType> plate = level.plateAt({
+                const std::optional<TileType> plate = puzzle.plateAt({
                     static_cast<int>(x),
                     static_cast<int>(y),
                     static_cast<int>(z),
@@ -505,7 +496,7 @@ RenderAssetRequirements levelAssetRequirements(
             }
         }
     }
-    for (const Level::MovableTile& movable : level.movableTiles()) {
+    for (const Puzzle::MovableTile& movable : puzzle.movableTiles()) {
         if (included(movable.position)) {
             requirements.requireModel(manifest.modelForTile(movable.type));
             if (tileTypeIsBeamEmitter(movable.type)) {
@@ -513,7 +504,7 @@ RenderAssetRequirements levelAssetRequirements(
             }
         }
     }
-    for (const Level::Decoration& decoration : level.decorations()) {
+    for (const Puzzle::Decoration& decoration : puzzle.decorations()) {
         // A decoration may sit above the top layer, so only its column
         // decides which part of the board it belongs to.
         if (included({
@@ -525,7 +516,7 @@ RenderAssetRequirements levelAssetRequirements(
                 manifest.modelIdByName(decoration.model));
         }
     }
-    if (!level.selectors().empty()) {
+    if (!puzzle.selectors().empty()) {
         // Progress can change while the overworld stays resident. Keep every
         // A/B and availability color ready for the return from a puzzle.
         for (std::string_view modelName : selectorRender::modelNames) {
@@ -576,7 +567,7 @@ RenderAssetRequirements levelAssetRequirements(
 
 // Everything on `screens` of a composed overworld except selected module
 // bodies, with each screen's own splat map. `screens` must be sorted. The
-// composed level is the only one that loads: a single screen has no hero
+// composed overworld is the only one that loads: a single screen has no hero
 // start, and its portals and links may pair with another screen's.
 [[nodiscard]] RenderAssetRequirements overworldContent(
     const OverworldMap& map,
@@ -588,10 +579,10 @@ RenderAssetRequirements levelAssetRequirements(
         const std::optional<OverworldScreenId> owner = map.screenAt(cell);
         return owner && std::ranges::binary_search(screens, *owner);
     };
-    RenderAssetRequirements requirements = levelAssetRequirements(
-        map.level(), manifest, std::nullopt, animations, &onScreens);
+    RenderAssetRequirements requirements = puzzleAssetRequirements(
+        map.board(), manifest, std::nullopt, animations, &onScreens);
     // Composed frames sample one map per visible screen rather than only the
-    // shared one the level-wide set names.
+    // shared one the board-wide set names.
     for (const OverworldScreenId screen : screens) {
         if (useNumberedGroundMaps) {
             requirements.requireGroundSplat(groundSplatTexturesForOverworldScreen(
@@ -616,7 +607,7 @@ struct OverworldModules {
     const OverworldMap& map, const AssetManifest& manifest)
 {
     OverworldModules result {
-        .modules = moduleTilesForLevel(map.level(), manifest),
+        .modules = moduleTilesForPuzzle(map.board(), manifest),
     };
     result.owners.reserve(result.modules.tiles.size());
     for (const RenderFrameData::Tile& tile : result.modules.tiles) {
@@ -647,16 +638,16 @@ struct OverworldModules {
 
 } // namespace
 
-RenderAssetRequirements renderAssetRequirementsForLevel(
-    const Level& level,
+RenderAssetRequirements renderAssetRequirementsForPuzzle(
+    const Puzzle& puzzle,
     const AssetManifest& manifest,
-    std::optional<LevelLocation> location,
+    std::optional<PuzzleId> location,
     const AnimationCatalog* animations)
 {
-    RenderAssetRequirements requirements = levelAssetRequirements(
-        level, manifest, location, animations, nullptr);
+    RenderAssetRequirements requirements = puzzleAssetRequirements(
+        puzzle, manifest, location, animations, nullptr);
     // A puzzle draws its whole board, so every module tile is in the set.
-    ModuleTiles modules = moduleTilesForLevel(level, manifest);
+    ModuleTiles modules = moduleTilesForPuzzle(puzzle, manifest);
     requireSelectedModuleBodies(
         requirements, modules.tiles, modules.iceMaySupport, manifest);
     return requirements;

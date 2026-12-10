@@ -35,10 +35,10 @@ const GameplaySoundCue* find(const std::vector<GameplaySoundCue>& cues, Gameplay
     return cue == cues.end() ? nullptr : &*cue;
 }
 
-ActionPlan presentedStep(const Level& level, const AnimationCatalog* catalog)
+ActionPlan presentedStep(const Puzzle& puzzle, const AnimationCatalog* catalog)
 {
-    const auto before = rules::initialState(level);
-    auto planned = plans::planPlayerStep(level, before, MoveDirection::Right, {}, 0.25f);
+    const auto before = rules::initialState(puzzle);
+    auto planned = plans::planPlayerStep(puzzle, before, MoveDirection::Right, {}, 0.25f);
     CHECK(planned.has_value());
     if (!planned) return {};
     GameplayPresentation presentation;
@@ -46,7 +46,7 @@ ActionPlan presentedStep(const Level& level, const AnimationCatalog* catalog)
     presentation.resetEntities(before);
     auto& action = planned->action;
     action.presentation = presentation.buildActionPresentation(
-        action, planned->legs, &level, &planned->portalTransits,
+        action, planned->legs, &puzzle, &planned->portalTransits,
         0.25f, planned->crystalChanges);
     return action;
 }
@@ -54,14 +54,14 @@ ActionPlan presentedStep(const Level& level, const AnimationCatalog* catalog)
 void testMeleeContactAndDeathFollowTheProductionCatalog()
 {
     TEST("meleeContactAndDeathFollowTheProductionCatalog");
-    const auto level = Level::loadFromLayers({ { "...." }, { "C N " } }, "combat audio");
+    const auto puzzle = Puzzle::loadFromLayers({ { "...." }, { "C N " } }, "combat audio");
     auto catalog = productionCatalog();
     catalog.setGlobalSpeed(catalog.animation(AnimationUse::EnemyAttack), 2.0f);
     catalog.setUseSpeed(AnimationUse::EnemyAttack, 1.5f);
-    const auto action = presentedStep(level, &catalog);
+    const auto action = presentedStep(puzzle, &catalog);
     CHECK(!action.after.players.empty() && action.after.players[0].dead);
     std::vector<GameplaySoundCue> cues;
-    appendCombatSoundCues(cues, level, action, &catalog);
+    appendCombatSoundCues(cues, puzzle, action, &catalog);
     CHECK(count(cues, GameplaySound::EnemyAttack) == 1);
     CHECK(count(cues, GameplaySound::HeroDeath) == 1);
     CHECK(count(cues, GameplaySound::TurretFire) == 0);
@@ -88,10 +88,10 @@ void testYellowStoneBreakHasOneMaterialDestructionContact()
         };
         layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterYellowSouth);
         layers[1][1][2] = tileTypeToChar(type);
-        const auto level = Level::loadFromLayers(layers, "yellow shatter sound");
-        auto action = presentedStep(level, nullptr);
+        const auto puzzle = Puzzle::loadFromLayers(layers, "yellow shatter sound");
+        auto action = presentedStep(puzzle, nullptr);
         std::vector<GameplaySoundCue> cues;
-        appendCombatSoundCues(cues, level, action);
+        appendCombatSoundCues(cues, puzzle, action);
         CHECK(count(cues, GameplaySound::UnitDestroyed) == 1);
         CHECK(count(cues, GameplaySound::VoidFall) == 0);
         if (const auto* contact = find(cues, GameplaySound::UnitDestroyed)) {
@@ -102,7 +102,7 @@ void testYellowStoneBreakHasOneMaterialDestructionContact()
         }
         action.reversed = true;
         cues.clear();
-        appendCombatSoundCues(cues, level, action);
+        appendCombatSoundCues(cues, puzzle, action);
         CHECK(cues.empty());
     }
 }
@@ -110,14 +110,14 @@ void testYellowStoneBreakHasOneMaterialDestructionContact()
 void testProtectedMeleeContactIsAnImpactInsteadOfDeath()
 {
     TEST("protectedMeleeContactIsAnImpactInsteadOfDeath");
-    const auto level = Level::loadFromDefinition({
+    const auto puzzle = Puzzle::loadFromDefinition({
         .layers = { { "...." }, { "C N " } }, .character = CharacterType::Cleric,
     }, "protected combat audio");
     const auto catalog = productionCatalog();
-    const auto action = presentedStep(level, &catalog);
+    const auto action = presentedStep(puzzle, &catalog);
     CHECK(!action.after.players.empty() && !action.after.players[0].dead);
     std::vector<GameplaySoundCue> cues;
-    appendCombatSoundCues(cues, level, action, &catalog);
+    appendCombatSoundCues(cues, puzzle, action, &catalog);
     CHECK(count(cues, GameplaySound::EnemyAttack) == 1);
     CHECK(count(cues, GameplaySound::ProtectionHit) == 1);
     CHECK(count(cues, GameplaySound::HeroDeath) == 0);
@@ -134,7 +134,7 @@ void testProtectedMeleeContactIsAnImpactInsteadOfDeath()
 void testTeleportContactSoundsUseOnlyTheEndpoints()
 {
     TEST("teleportContactSoundsUseOnlyTheEndpoints");
-    const auto level = Level::loadFromLayers(
+    const auto puzzle = Puzzle::loadFromLayers(
         { { "...." }, { "C   " } }, "teleport combat audio");
     for (const float contact : { 0.25f, 0.5f, 0.75f }) {
         ActionPlan action;
@@ -156,7 +156,7 @@ void testTeleportContactSoundsUseOnlyTheEndpoints()
                 .startSeconds = contact, .durationSeconds = 0.1f } },
         } };
         std::vector<GameplaySoundCue> cues;
-        appendCombatSoundCues(cues, level, action);
+        appendCombatSoundCues(cues, puzzle, action);
         CHECK(count(cues, GameplaySound::HeroDeath) == 1);
         if (const auto* death = find(cues, GameplaySound::HeroDeath)) {
             CHECK(death->source.position == Vec3({ contact < 0.5f ? 0.0f : 2.0f, 0, 1 }));
@@ -168,11 +168,11 @@ void testVoidFallsStartAtTheLedgeAndWaterHasNoDuplicateDeath()
 {
     TEST("voidFallsStartAtTheLedgeAndWaterHasNoDuplicateDeath");
     const auto catalog = productionCatalog();
-    const auto voidLevel = Level::loadFromLayers({ { ". " }, { "C " } }, "void combat audio");
-    const auto action = presentedStep(voidLevel, &catalog);
+    const auto voidPuzzle = Puzzle::loadFromLayers({ { ". " }, { "C " } }, "void combat audio");
+    const auto action = presentedStep(voidPuzzle, &catalog);
     CHECK(!action.after.players.empty() && action.after.players[0].dead);
     std::vector<GameplaySoundCue> cues;
-    appendCombatSoundCues(cues, voidLevel, action, &catalog);
+    appendCombatSoundCues(cues, voidPuzzle, action, &catalog);
     CHECK(count(cues, GameplaySound::VoidFall) == 1);
     CHECK(count(cues, GameplaySound::HeroDeath) == 0);
     if (const auto* fall = find(cues, GameplaySound::VoidFall)) {
@@ -180,18 +180,18 @@ void testVoidFallsStartAtTheLedgeAndWaterHasNoDuplicateDeath()
         CHECK(fall->source.position == Vec3({ 1, 0, 1 }));
         CHECK(fall->source.entity == EntityTarget({ EntityKind::Player, action.before.players[0].id }));
     }
-    const auto waterLevel = Level::loadFromLayers({ { ".W" }, { "C " } }, "water combat audio");
-    const auto drowned = presentedStep(waterLevel, &catalog);
+    const auto waterPuzzle = Puzzle::loadFromLayers({ { ".W" }, { "C " } }, "water combat audio");
+    const auto drowned = presentedStep(waterPuzzle, &catalog);
     CHECK(!drowned.after.players.empty() && drowned.after.players[0].drowned);
     cues.clear();
-    appendCombatSoundCues(cues, waterLevel, drowned, &catalog);
+    appendCombatSoundCues(cues, waterPuzzle, drowned, &catalog);
     CHECK(cues.empty());
 }
 
 void testTurretVictimsUseTheirExactShotLegBoundary()
 {
     TEST("turretVictimsUseTheirExactShotLegBoundary");
-    const auto level = Level::loadFromLayers({ { "...." }, { "C   " } }, "shot combat audio");
+    const auto puzzle = Puzzle::loadFromLayers({ { "...." }, { "C   " } }, "shot combat audio");
     ActionPlan action;
     action.durationSeconds = 1.5f;
     action.before.players = { { .id = 10, .cell = { 1, 0, 1 } } };
@@ -214,7 +214,7 @@ void testTurretVictimsUseTheirExactShotLegBoundary()
     } };
     const std::array legEnds { 0.25f, 0.75f };
     std::vector<GameplaySoundCue> cues;
-    appendCombatSoundCues(cues, level, action, nullptr, shots, legEnds);
+    appendCombatSoundCues(cues, puzzle, action, nullptr, shots, legEnds);
     CHECK(count(cues, GameplaySound::HeroDeath) == 1);
     CHECK(count(cues, GameplaySound::UnitDestroyed) == 2);
     CHECK(count(cues, GameplaySound::TurretFire) == 0);
@@ -229,7 +229,7 @@ void testTurretVictimsUseTheirExactShotLegBoundary()
 void testProtectedTurretContactsCoalesceWithoutAnIdleHum()
 {
     TEST("protectedTurretContactsCoalesceWithoutAnIdleHum");
-    const auto level = Level::loadFromLayers({ { "...." }, { "C   " } }, "protected shot audio");
+    const auto puzzle = Puzzle::loadFromLayers({ { "...." }, { "C   " } }, "protected shot audio");
     ActionPlan action;
     action.before.players = { { .id = 10, .cell = { 1, 0, 1 }, .character = CharacterType::Cleric } };
     action.after = action.before;
@@ -239,7 +239,7 @@ void testProtectedTurretContactsCoalesceWithoutAnIdleHum()
     } };
     const std::array legEnds { 0.6f };
     std::vector<GameplaySoundCue> cues;
-    appendCombatSoundCues(cues, level, action, nullptr, shots, legEnds);
+    appendCombatSoundCues(cues, puzzle, action, nullptr, shots, legEnds);
     CHECK(count(cues, GameplaySound::ProtectionHit) == 1);
     CHECK(count(cues, GameplaySound::HeroDeath) == 0);
     if (const auto* hit = find(cues, GameplaySound::ProtectionHit)) {
@@ -247,14 +247,14 @@ void testProtectedTurretContactsCoalesceWithoutAnIdleHum()
         CHECK(hit->source.entity == EntityTarget({ EntityKind::Player, 10 }));
     }
     cues.clear();
-    appendCombatSoundCues(cues, level, action);
+    appendCombatSoundCues(cues, puzzle, action);
     CHECK(cues.empty());
 }
 
 void testEarlierProtectedShotCannotBecomeTheLaterFatalImpact()
 {
     TEST("earlierProtectedShotCannotBecomeTheLaterFatalImpact");
-    const auto level = Level::loadFromLayers({ { "...." }, { "C   " } }, "changing protection audio");
+    const auto puzzle = Puzzle::loadFromLayers({ { "...." }, { "C   " } }, "changing protection audio");
     ActionPlan action;
     action.before.players = { { .id = 10, .cell = { 1, 0, 1 }, .character = CharacterType::Cleric } };
     action.before.enemies = { { .id = 20, .cell = { 2, 0, 1 } } };
@@ -275,7 +275,7 @@ void testEarlierProtectedShotCannotBecomeTheLaterFatalImpact()
     const std::array legEnds { 0.25f, 0.75f };
     const std::array legs { protectedLeg, fatalLeg };
     std::vector<GameplaySoundCue> cues;
-    appendCombatSoundCues(cues, level, action, nullptr, shots, legEnds, legs);
+    appendCombatSoundCues(cues, puzzle, action, nullptr, shots, legEnds, legs);
     CHECK(count(cues, GameplaySound::ProtectionHit) == 2);
     CHECK(count(cues, GameplaySound::HeroDeath) == 1);
     if (const auto* death = find(cues, GameplaySound::HeroDeath)) {
@@ -294,7 +294,7 @@ void testEarlierProtectedShotCannotBecomeTheLaterFatalImpact()
 void testCrushContactsAndStableIdsAvoidFalseRepeatedDeaths()
 {
     TEST("crushContactsAndStableIdsAvoidFalseRepeatedDeaths");
-    const auto level = Level::loadFromLayers({ { "...." }, { "C   " } }, "crush audio");
+    const auto puzzle = Puzzle::loadFromLayers({ { "...." }, { "C   " } }, "crush audio");
     ActionPlan action;
     action.durationSeconds = 2.0f;
     action.before.enemies = { { .id = 20, .cell = { 2, 0, 1 } },
@@ -306,24 +306,24 @@ void testCrushContactsAndStableIdsAvoidFalseRepeatedDeaths()
         .startSeconds = 0.5f, .durationSeconds = 0.2f,
     } };
     std::vector<GameplaySoundCue> cues;
-    appendCombatSoundCues(cues, level, action);
+    appendCombatSoundCues(cues, puzzle, action);
     CHECK(count(cues, GameplaySound::UnitDestroyed) == 1);
     if (const auto* crush = find(cues, GameplaySound::UnitDestroyed)) {
         checkNear(crush->triggerSeconds, 0.7f, "stationary victim is crushed at incoming contact");
         CHECK(crush->source.entity == EntityTarget({ EntityKind::Enemy, 20 }));
     }
-    appendCombatSoundCues(cues, level, action);
+    appendCombatSoundCues(cues, puzzle, action);
     CHECK(count(cues, GameplaySound::UnitDestroyed) == 1);
     action.before = action.after;
     cues.clear();
-    appendCombatSoundCues(cues, level, action);
+    appendCombatSoundCues(cues, puzzle, action);
     CHECK(cues.empty());
 }
 
 void testCrystallizationAndReverseNeverImitateCombatDeath()
 {
     TEST("crystallizationAndReverseNeverImitateCombatDeath");
-    const auto level = Level::loadFromLayers({ { "...." }, { "C   " } }, "crystal audio");
+    const auto puzzle = Puzzle::loadFromLayers({ { "...." }, { "C   " } }, "crystal audio");
     ActionPlan action;
     action.before.players = { { .id = 10, .cell = { 1, 0, 1 } } };
     action.before.enemies = { { .id = 20, .cell = { 2, 0, 1 } } };
@@ -337,11 +337,11 @@ void testCrystallizationAndReverseNeverImitateCombatDeath()
             .crystalOrigin = GameState::CrystalOrigin {} },
     };
     std::vector<GameplaySoundCue> cues;
-    appendCombatSoundCues(cues, level, action);
+    appendCombatSoundCues(cues, puzzle, action);
     CHECK(cues.empty());
     action.after.players.clear();
     action.after.enemies.clear();
-    appendCombatSoundCues(cues, level, action);
+    appendCombatSoundCues(cues, puzzle, action);
     CHECK(cues.empty());
     action.after = action.before;
     action.after.players[0].dead = true;
@@ -349,14 +349,14 @@ void testCrystallizationAndReverseNeverImitateCombatDeath()
     action.reversed = true;
     cues.push_back({ .sound = GameplaySound::GateOpen });
     const auto original = cues;
-    appendCombatSoundCues(cues, level, action);
+    appendCombatSoundCues(cues, puzzle, action);
     CHECK(cues == original);
 }
 
 void testLaterAttackLegsRemainAudibleWhenTheAttackerEventuallyDies()
 {
     TEST("laterAttackLegsRemainAudibleWhenTheAttackerEventuallyDies");
-    const auto level = Level::loadFromLayers({ { "...." }, { "C   " } }, "multi-leg combat audio");
+    const auto puzzle = Puzzle::loadFromLayers({ { "...." }, { "C   " } }, "multi-leg combat audio");
     ActionPlan action;
     action.before.enemies = { { .id = 20, .cell = { 2, 0, 1 } } };
     action.after = action.before;
@@ -370,7 +370,7 @@ void testLaterAttackLegsRemainAudibleWhenTheAttackerEventuallyDies()
         },
     } };
     std::vector<GameplaySoundCue> cues;
-    appendCombatSoundCues(cues, level, action);
+    appendCombatSoundCues(cues, puzzle, action);
     CHECK(count(cues, GameplaySound::EnemyAttack) == 2);
     CHECK(count(cues, GameplaySound::UnitDestroyed) == 1);
 }
@@ -378,18 +378,18 @@ void testLaterAttackLegsRemainAudibleWhenTheAttackerEventuallyDies()
 void testChainedTimelineRetainsLateAnimationEndsWithoutStretchingTravel()
 {
     TEST("chainedTimelineRetainsLateAnimationEndsWithoutStretchingTravel");
-    const auto level = Level::loadFromLayers(
+    const auto puzzle = Puzzle::loadFromLayers(
         { { ".......", "......." }, { "CI  N #", "     K " } },
         "late slide combat timeline");
     const auto catalog = productionCatalog();
-    const auto before = rules::initialState(level);
-    const auto step = plans::planPlayerStep(level, before, MoveDirection::Right, {}, 0.1f);
+    const auto before = rules::initialState(puzzle);
+    const auto step = plans::planPlayerStep(puzzle, before, MoveDirection::Right, {}, 0.1f);
     CHECK(step.has_value());
     if (!step) return;
     // A normal shove starts the ice block's momentum. In the second slide
     // leg it pushes the enemy beside the stationary Knight, causing a real
     // late attack without treating an authored ice block as walkable floor.
-    auto slide = plans::planSlides(level, step->action.after,
+    auto slide = plans::planSlides(puzzle, step->action.after,
         plans::slidingEntities(step->action.after), {}, 0.1f);
     CHECK(slide.has_value());
     if (!slide) return;
@@ -400,7 +400,7 @@ void testChainedTimelineRetainsLateAnimationEndsWithoutStretchingTravel()
     presentation.setAnimationCatalog(&catalog);
     presentation.resetEntities(slide->action.before);
     const auto timeline = presentation.buildActionPresentation(
-        slide->action, slide->legs, &level, &slide->portalTransits, 0.1f);
+        slide->action, slide->legs, &puzzle, &slide->portalTransits, 0.1f);
     float latestAnimationEnd = 0.0f;
     std::optional<float> attackStart;
     for (const auto& track : timeline.animations) {
@@ -424,17 +424,17 @@ void testChainedTimelineRetainsLateAnimationEndsWithoutStretchingTravel()
 void testLateSlideCombatCuesReachTheLiveLoopBeforeCommit()
 {
     TEST("lateSlideCombatCuesReachTheLiveLoopBeforeCommit");
-    const auto level = Level::loadFromLayers(
+    const auto puzzle = Puzzle::loadFromLayers(
         { { ".......", "......." }, { "CI  N #", "     K " } },
         "late slide combat audio");
     const auto catalog = productionCatalog();
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     session.setStepDurationSeconds(0.1f);
     GameplayPresentation presentation;
     presentation.setAnimationCatalog(&catalog);
     presentation.resetEntities(session.state());
-    (void)GameplayLoop::update(level, session, presentation,
+    (void)GameplayLoop::update(puzzle, session, presentation,
         { .right = { .pressed = true } }, 0.01f, true);
     const auto slide = std::ranges::find_if(session.inFlight(), [](const auto& action) {
         return action.legs.size() > 1 && rules::anyPlayerDead(action.plan.after);
@@ -456,7 +456,7 @@ void testLateSlideCombatCuesReachTheLiveLoopBeforeCommit()
     std::size_t attacks = 0;
     std::size_t deaths = 0;
     for (int frame = 0; frame < 600; ++frame) {
-        const auto result = GameplayLoop::update(level, session, presentation, {}, 0.01f, true);
+        const auto result = GameplayLoop::update(puzzle, session, presentation, {}, 0.01f, true);
         const auto frameAttacks = std::ranges::count(
             result.sounds, GameplaySound::EnemyAttack, &GameplaySoundEvent::sound);
         const auto frameDeaths = std::ranges::count(

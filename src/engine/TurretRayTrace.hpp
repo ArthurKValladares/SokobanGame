@@ -12,7 +12,7 @@ enum class TurretRayCell : uint8_t { Open, Occupied, Blocked };
 
 // The rules and editor use the same traversal, including front-edge portal
 // crossings and loop detection. Queries let unfinished drafts supply their
-// authored terrain and occupants without constructing a playable Level.
+// authored terrain and occupants without constructing a playable Puzzle.
 // A blocked ray ends at the near edge of terrain, or at an occupant's center.
 template<class CellQuery, class PortalQuery, class SegmentSink>
 bool traceTurretRayWithSegments(

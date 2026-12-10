@@ -80,7 +80,7 @@ class OutlierTests(unittest.TestCase):
 
     def test_interval_culprit_and_delayed_gpu_join_are_distinct(self):
         path = make_session(self.root, "interval", [1, 2, 100], ids=[70, 71, 72],
-                            scenes=[("gameplay", 1, 0), ("gameplay", 1, 0), ("gameplay", 2, 0)])
+                            scenes=[("gameplay", 1, -1), ("gameplay", 1, -1), ("gameplay", 2, -1)])
         raw = rows(path)
         for row in raw:
             if row["type"] == "gpu_frame":
@@ -90,13 +90,13 @@ class OutlierTests(unittest.TestCase):
         slow = result["metrics"]["start_to_start_interval"]["outliers"][0]
         self.assertEqual((slow["frame_id"], slow["row_frame_id"]), (71, 72))
         self.assertEqual(slow["neighbor_frame_ids"], [70, 71, 72])
-        self.assertEqual(slow["row_context"]["level"], 2)
+        self.assertEqual(slow["row_context"]["puzzle"], 2)
         self.assertEqual(result["frames"]["71"]["gpu"]["frame_ms"], 71)
-        self.assertEqual(result["frames"]["71"]["level"], 1)
+        self.assertEqual(result["frames"]["71"]["puzzle"], 1)
 
     def test_interval_selection_applies_to_culprit_not_ending_row(self):
-        path = make_session(self.root, "filter", [1, 10, 100], scenes=[("gameplay", 1, 0), ("gameplay", 2, 0), ("gameplay", 3, 0)])
-        result = analyzer.analyze_session(path, analyzer.OutlierOptions(metrics=("start_to_start_interval",), level=2))
+        path = make_session(self.root, "filter", [1, 10, 100], scenes=[("gameplay", 1, -1), ("gameplay", 2, -1), ("gameplay", 3, -1)])
+        result = analyzer.analyze_session(path, analyzer.OutlierOptions(metrics=("start_to_start_interval",), puzzle=2))
         self.assertEqual(result["metrics"]["start_to_start_interval"]["tails"]["1"]["frame_ids"], [2])
         self.assertEqual(result["metrics"]["start_to_start_interval"]["statistics"]["max"], 100)
         result = analyzer.analyze_session(path, analyzer.OutlierOptions(metrics=("start_to_start_interval",), warmup_frames=2))
@@ -149,9 +149,9 @@ class OutlierTests(unittest.TestCase):
 
     def test_effect_example_table_respects_selection(self):
         path = make_session(self.root, "candidate-selection", [1, 2, 3],
-                            scenes=[("gameplay", 1, 0), ("gameplay", 1, 0), ("gameplay", 2, 0)])
+                            scenes=[("gameplay", 1, -1), ("gameplay", 1, -1), ("gameplay", 2, -1)])
         archive(path)
-        report = analyzer.analyze_session(path, analyzer.OutlierOptions(metrics=("application",), level=1, neighbors=0))
+        report = analyzer.analyze_session(path, analyzer.OutlierOptions(metrics=("application",), puzzle=1, neighbors=0))
         self.assertEqual(report["diagnostics"]["selected_candidates"], [])
         text = analyzer.render_markdown(report)
         self.assertIn("No retained effect/particle candidates match", text)

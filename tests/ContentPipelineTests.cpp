@@ -2,8 +2,11 @@
 #include "TestHarness.hpp"
 
 #include "engine/ContentPipeline.hpp"
-#include "engine/GroundLevelGeometry.hpp"
-#include "engine/LevelEditor.hpp"
+#include "engine/BoardGroundGeometry.hpp"
+#include "engine/CampaignContent.hpp"
+#include "engine/CampaignLibrary.hpp"
+#include "engine/MakerDraftStore.hpp"
+#include "engine/PuzzleEditor.hpp"
 #include "engine/OverworldMap.hpp"
 #include "engine/TileThumbnailBake.hpp"
 #include "engine/TileTypes.hpp"
@@ -159,32 +162,32 @@ std::string manifest(std::string_view texturePath = "textures/hero.png")
       "role": "player"
     },
     {
-      "name": "ScreenSelectorAPlayable",
+      "name": "PuzzleSelectorAPlayable",
       "path": "models/flag-a-blue.gltf",
       "material": { "mode": "texture", "texture": "BoardGameBits" }
     },
     {
-      "name": "ScreenSelectorASolved",
+      "name": "PuzzleSelectorASolved",
       "path": "models/flag-a-green.gltf",
       "material": { "mode": "texture", "texture": "BoardGameBits" }
     },
     {
-      "name": "ScreenSelectorAUnavailable",
+      "name": "PuzzleSelectorAUnavailable",
       "path": "models/flag-a-red.gltf",
       "material": { "mode": "texture", "texture": "BoardGameBits" }
     },
     {
-      "name": "ScreenSelectorBPlayable",
+      "name": "PuzzleSelectorBPlayable",
       "path": "models/flag-b-blue.gltf",
       "material": { "mode": "texture", "texture": "BoardGameBits" }
     },
     {
-      "name": "ScreenSelectorBSolved",
+      "name": "PuzzleSelectorBSolved",
       "path": "models/flag-b-green.gltf",
       "material": { "mode": "texture", "texture": "BoardGameBits" }
     },
     {
-      "name": "ScreenSelectorBUnavailable",
+      "name": "PuzzleSelectorBUnavailable",
       "path": "models/flag-b-red.gltf",
       "material": { "mode": "texture", "texture": "BoardGameBits" }
     }
@@ -200,7 +203,7 @@ std::string manifest(std::string_view texturePath = "textures/hero.png")
     { "name": "footsteps", "files": ["audio/step.ogg"] }
   ],
   "music": [
-    { "level": 0, "file": "audio/music.ogg" }
+    { "puzzle": 0, "file": "audio/music.ogg" }
   ]
 })json";
 }
@@ -238,7 +241,7 @@ std::string animationCatalog()
 sokoban::ContentSourceRoots createValidContent(const std::filesystem::path& root)
 {
     const std::filesystem::path assets = root / "source-assets";
-    const std::filesystem::path levels = root / "source-levels";
+    const std::filesystem::path campaign = root / "source-campaign";
     const std::filesystem::path shaders = root / "compiled-shaders";
 
     writeFile(assets / "manifest.json", manifest());
@@ -338,16 +341,16 @@ sokoban::ContentSourceRoots createValidContent(const std::filesystem::path& root
     writeFile(assets / "animations/static.bin", std::string(16, '\0'));
     writeFile(assets / "audio/step.ogg");
     writeFile(assets / "audio/music.ogg");
-    writeFile(levels / "level0/screen0.scr", "@layer 0\n...\n\n@layer 1\n.CE\n");
+    writeFile(campaign / "puzzles/puzzle0.scr", "@layer 0\n...\n\n@layer 1\n.CE\n");
     writeFile(
-        levels / "overworld.scr",
+        campaign / "overworld.scr",
         "@selector {\"id\":1,\"cell\":[1,0,1],"
-        "\"target\":{\"level\":0,\"screen\":0}}\n\n"
+        "\"target\":{\"puzzle\":0}}\n\n"
         "@layer 0\n...\n\n@layer 1\nC  \n");
     writeFile(
-        levels / "level0/metadata.json",
-        R"json({"format":1,"name":"First Light","screens":["Arrival"]})json");
-    writeFile(levels / "Deleted/level9/screen0.scr", "not shipped");
+        campaign / "puzzles/puzzle0.json",
+        R"json({"format":1,"name":"First Light"})json");
+    writeFile(campaign / "Deleted/puzzle9.scr", "not shipped");
 
     // From the catalog rather than a copy of it: a fixture that restates the
     // list would keep passing after someone adds a shader and forgets to
@@ -355,7 +358,7 @@ sokoban::ContentSourceRoots createValidContent(const std::filesystem::path& root
     for (const std::string_view shader : sokoban::shaderCatalog::sources) {
         writeFile(shaders / sokoban::shaderCatalog::compiledName(shader));
     }
-    return { assets, levels, shaders };
+    return { assets, campaign, shaders };
 }
 
 bool contains(const sokoban::ContentInventory& inventory, std::string_view destination)
@@ -467,11 +470,11 @@ void testInventoryAndStaging()
     CHECK_MESSAGE(
         contains(inventory, "kenney_input-prompts_1.5/License.txt"),
         "input prompt license included");
-    CHECK_MESSAGE(contains(inventory, "levels/level0/screen0.scr"), "playable level included");
-    CHECK_MESSAGE(contains(inventory, "levels/overworld.scr"), "overworld included");
-    CHECK_MESSAGE(contains(inventory, "levels/level0/metadata.json"),
-        "level names included");
-    CHECK_MESSAGE(!contains(inventory, "levels/Deleted/level9/screen0.scr"), "deleted level excluded");
+    CHECK_MESSAGE(contains(inventory, "campaign/puzzles/puzzle0.scr"), "playable puzzle included");
+    CHECK_MESSAGE(contains(inventory, "campaign/overworld.scr"), "overworld included");
+    CHECK_MESSAGE(contains(inventory, "campaign/puzzles/puzzle0.json"),
+        "puzzle names included");
+    CHECK_MESSAGE(!contains(inventory, "campaign/Deleted/puzzle9.scr"), "deleted puzzle excluded");
     CHECK_MESSAGE(contains(inventory, "shaders/model.vert.glsl.spv"), "compiled shader included");
     CHECK_MESSAGE(contains(inventory, "shaders/ui.frag.glsl.spv"),
         "dedicated UI fragment shader included");
@@ -595,12 +598,12 @@ void testNativeGroundModulesNeedNoGeneratedGroundArtifacts()
     const auto inventory = sokoban::collectContentInventory(roots);
     CHECK(inventory.groundGeometrySources.empty());
     CHECK(contains(inventory, nativePath));
-    const auto authored = readFile(roots.levels / "level0/screen0.scr");
+    const auto authored = readFile(roots.campaign / "puzzles/puzzle0.scr");
     const auto output = temp.path() / "package/assets";
     const auto staged = sokoban::stageContent(roots, output, "1.2.3");
     CHECK(contains(staged, nativePath));
     CHECK(!std::filesystem::exists(output / "geometry/ground"));
-    CHECK(readFile(output / "levels/level0/screen0.scr") == authored);
+    CHECK(readFile(output / "campaign/puzzles/puzzle0.scr") == authored);
     sokoban::validateContentPackage(output, "1.2.3");
 }
 
@@ -612,7 +615,7 @@ void testGroundArtifactsAreGeneratedAndIndexed()
     const auto inventory = sokoban::collectContentInventory(roots);
     CHECK(inventory.groundGeometrySources.size() == 2);
     const std::filesystem::path output = temp.path() / "ground-package/assets";
-    const std::string authored = readFile(roots.levels / "level0/screen0.scr");
+    const std::string authored = readFile(roots.campaign / "puzzles/puzzle0.scr");
     const auto staged = sokoban::stageContent(roots, output, "1.2.3");
     for (const auto& source : inventory.groundGeometrySources) {
         CHECK(!source.composedOverworld);
@@ -622,21 +625,21 @@ void testGroundArtifactsAreGeneratedAndIndexed()
             "every generated ground artifact is indexed");
         const auto artifact = sokoban::loadProcessedGroundArtifact(output / relative);
         CHECK_MESSAGE(artifact.entries.empty(), "procedural ground produces a valid empty artifact");
-        const auto level = sokoban::Level::loadFromFile(roots.levels / source.source);
+        const auto puzzleBoard = sokoban::Puzzle::loadFromFile(roots.campaign / source.source);
         const auto manifestData = sokoban::AssetManifest::loadFromFile(roots.assets / "manifest.json");
-        CHECK(artifact.sourceFingerprint == sokoban::levelGroundGeometryFingerprint(level, manifestData));
+        CHECK(artifact.sourceFingerprint == sokoban::boardGroundGeometryFingerprint(puzzleBoard, manifestData));
     }
-    CHECK(readFile(roots.levels / "level0/screen0.scr") == authored);
-    CHECK(readFile(output / "levels/level0/screen0.scr") == authored);
+    CHECK(readFile(roots.campaign / "puzzles/puzzle0.scr") == authored);
+    CHECK(readFile(output / "campaign/puzzles/puzzle0.scr") == authored);
     sokoban::validateContentPackage(output, "1.2.3");
 
     std::string customManifest = readFile(roots.assets / "manifest.json");
     customManifest = replaceFirst(std::move(customManifest), "\"animations\": [",
-        "\"tiles\":[{\"tile\":\"Ground\",\"model\":\"ScreenSelectorAPlayable\"}],\n\"animations\": [");
+        "\"tiles\":[{\"tile\":\"Ground\",\"model\":\"PuzzleSelectorAPlayable\"}],\n\"animations\": [");
     writeFile(roots.assets / "manifest.json", customManifest);
     (void)sokoban::stageContent(roots, output, "1.2.3");
     const auto customGround = sokoban::loadProcessedGroundArtifact(
-        output / sokoban::groundGeometryArtifactPath("level0/screen0.scr"));
+        output / sokoban::groundGeometryArtifactPath("puzzles/puzzle0.scr"));
     CHECK_MESSAGE(customGround.entries.empty(), "custom ground also produces a valid empty artifact");
 }
 
@@ -654,7 +657,7 @@ void testGroundArtifactSkipRecoversMissingCorruptAndStaleOutput()
         .toolIdentity = "ground-tool",
         .encoderThreads = 1,
     };
-    const auto artifactPath = output / sokoban::groundGeometryArtifactPath("level0/screen0.scr");
+    const auto artifactPath = output / sokoban::groundGeometryArtifactPath("puzzles/puzzle0.scr");
     (void)sokoban::stageContent(roots, output, "1.2.3", options);
     CHECK(!sokoban::loadProcessedGroundArtifact(artifactPath).entries.empty());
     (void)sokoban::stageContent(roots, cleanOutput, "1.2.3");
@@ -693,7 +696,7 @@ void testGroundArtifactSkipRecoversMissingCorruptAndStaleOutput()
     CHECK(!sokoban::stageContent(roots, output, "1.2.3", options).upToDate);
     CHECK(packageFiles(output) == packageFiles(cleanOutput));
 
-    const auto sourcePath = roots.levels / "level0/screen0.scr";
+    const auto sourcePath = roots.campaign / "puzzles/puzzle0.scr";
     const auto modified = std::filesystem::last_write_time(sourcePath);
     const auto originalFingerprint = sokoban::loadProcessedGroundArtifact(artifactPath).sourceFingerprint;
     std::string edited = readFile(sourcePath);
@@ -883,35 +886,75 @@ void testRuntimeIndexRefreshTracksEditorMutations()
         "source-only roots remain unchanged");
 }
 
-void testLevelEditorPublishesAStartupValidPackage()
+void testPuzzleEditorPublishesAStartupValidPackage()
 {
     ScopedTestDirectory temp("sokoban-content-pipeline");
     const auto roots = createValidContent(temp.path());
     const std::filesystem::path output = temp.path() / "package/assets";
     (void)sokoban::stageContent(roots, output, "1.2.3");
 
-    sokoban::LevelEditor editor;
-    editor.initialize(roots.levels, output / "levels", 0, 0);
+    sokoban::PuzzleEditor editor;
+    editor.initialize(roots.campaign, output / "campaign", {});
     const std::filesystem::path screen =
-        roots.levels / "level0/screen0.scr";
+        roots.campaign / "puzzles/puzzle0.scr";
     editor.resizeDocument(4, 2, false);
-    CHECK_MESSAGE(editor.saveDocument(screen), "level resize publishes successfully");
+    CHECK_MESSAGE(editor.saveDocument(screen), "puzzle resize publishes successfully");
     sokoban::validateContentPackage(output, "1.2.3");
 
-    std::vector<sokoban::LevelEditor::LevelDirectory> levels =
-        editor.collectLevelDirectories();
-    editor.addScreenAt(levels.front(), 1);
+    editor.addPuzzle();
     CHECK_MESSAGE(
-        std::filesystem::is_regular_file(output / "levels/level0/screen1.scr"),
-        "added screen reaches the runtime package");
+        std::filesystem::is_regular_file(output / "campaign/puzzles/puzzle1.scr"),
+        "added puzzle reaches the runtime package");
     sokoban::validateContentPackage(output, "1.2.3");
 
-    levels = editor.collectLevelDirectories();
-    editor.deleteScreen(levels.front(), 1);
+    const auto puzzles = editor.collectPuzzles();
+    editor.deletePuzzle(puzzles.at(1));
     CHECK_MESSAGE(
-        !std::filesystem::exists(output / "levels/level0/screen1.scr"),
-        "deleted screen leaves the runtime package");
+        !std::filesystem::exists(output / "campaign/puzzles/puzzle1.scr"),
+        "deleted puzzle leaves the runtime package");
     sokoban::validateContentPackage(output, "1.2.3");
+}
+
+void testMakerPublishesToAFreshShippingPackage()
+{
+    using namespace sokoban;
+    const ScopedTestDirectory temp("sokoban-maker-shipping");
+    const auto roots = createValidContent(temp.path());
+    const auto world = roots.campaign / "overworld";
+    std::filesystem::create_directory(world);
+    std::filesystem::rename(roots.campaign / "overworld.scr", world / "screen1.scr");
+    writeOverworldLayout(world / "layout.json", {
+        .screenWidth = 3, .screenHeight = 1, .screens = {{1, "screen1.scr", {0, 0}}}
+    });
+    const auto devAssets = temp.path() / "developer/assets";
+    (void)stageContent(roots, devAssets, "1.2.3");
+    const auto saves = temp.path() / "saves";
+    const CampaignLibrary library(saves, devAssets / "campaign");
+    const auto official = library.shipped();
+    const MakerDraftStore drafts(saves / "maker-drafts", library.openWorkspace(official) / "maker-drafts");
+    const auto puzzle = drafts.findPuzzleByName("First Light").value();
+    auto edited = drafts.loadById(puzzle.id);
+    edited.layers = {{"...."}, {"C E "}};
+    drafts.saveById(puzzle.id, edited);
+    const auto renamed = library.rename(official.id, "First Light Campaign");
+    library.publishToSource(renamed, roots.campaign, official.contentRoot);
+    validateContentPackage(devAssets, "1.2.3");
+    CHECK(library.shipped().name == renamed.name);
+
+    const auto shippingAssets = temp.path() / "shipping/assets";
+    (void)stageContent(roots, shippingAssets, "1.2.3");
+    validateContentPackage(shippingAssets, "1.2.3");
+    const CampaignLibrary installed(temp.path() / "new-player", shippingAssets / "campaign");
+    const auto defaultCampaign = installed.get(CampaignLibrary::defaultId);
+    CHECK(defaultCampaign.name == renamed.name);
+    auto content = loadCampaignContent(defaultCampaign.contentRoot);
+    PlayerProfile profile;
+    content.session.startNewGame(profile);
+    const auto& flag = content.overworld.value().selectors().at(0);
+    CHECK(content.session.enterSelector(profile, flag.target.value(), {}, flag.runtimeId));
+    const auto* entry = content.puzzles.find(content.session.currentPuzzle());
+    CHECK(entry && entry->id.value == 0 && entry->name == "First Light");
+    if (entry) CHECK(Puzzle::loadDefinitionFromFile(entry->path) == edited);
 }
 
 void testUnassignedLegacySelectorIsStaged()
@@ -919,9 +962,9 @@ void testUnassignedLegacySelectorIsStaged()
     ScopedTestDirectory temp("sokoban-content-pipeline");
     const auto roots = createValidContent(temp.path());
     writeFile(
-        roots.levels / "overworld.scr",
+        roots.campaign / "overworld.scr",
         "@selector {\"id\":1,\"cell\":[1,0,1],"
-        "\"target\":{\"level\":0,\"screen\":0}}\n"
+        "\"target\":{\"puzzle\":0}}\n"
         "@selector {\"id\":2,\"cell\":[2,0,1],\"target\":null}\n\n"
         "@layer 0\n...\n\n@layer 1\nC  \n");
 
@@ -929,7 +972,7 @@ void testUnassignedLegacySelectorIsStaged()
         temp.path() / "unassigned-legacy-package/assets";
     (void)sokoban::stageContent(roots, output, "1.2.3");
     CHECK_MESSAGE(
-        std::filesystem::is_regular_file(output / "levels/overworld.scr"),
+        std::filesystem::is_regular_file(output / "campaign/overworld.scr"),
         "legacy overworld with an unassigned selector is staged");
 }
 
@@ -937,21 +980,21 @@ void testComposedOverworldIsValidatedAndStaged()
 {
     ScopedTestDirectory temp("sokoban-content-pipeline");
     const auto roots = createValidContent(temp.path());
-    std::filesystem::remove(roots.levels / "overworld.scr");
+    std::filesystem::remove(roots.campaign / "overworld.scr");
     writeFile(
-        roots.levels / "level0/screen1.scr",
+        roots.campaign / "puzzles/puzzle1.scr",
         "@layer 0\n...\n\n@layer 1\n.CE\n");
     writeFile(
-        roots.levels / "level0/metadata.json",
-        R"json({"format":1,"name":"First Light","screens":["Arrival","Repair Me"]})json");
+        roots.campaign / "puzzles/puzzle0.json",
+        R"json({"format":1,"name":"First Light"})json");
     writeFile(
-        roots.levels / "overworld/screen1.scr",
+        roots.campaign / "overworld/screen1.scr",
         "@selector {\"id\":1,\"cell\":[1,0,1],"
-        "\"target\":{\"level\":0,\"screen\":0}}\n"
+        "\"target\":{\"puzzle\":0}}\n"
         "@selector {\"id\":2,\"cell\":[2,0,1],\"target\":null}\n\n"
         "@layer 0\n...\n\n@layer 1\nC  \n");
     writeFile(
-        roots.levels / "overworld/layout.json",
+        roots.campaign / "overworld/layout.json",
         R"json({
           "format":3,
           "screenSize":[3,1],
@@ -961,16 +1004,16 @@ void testComposedOverworldIsValidatedAndStaged()
     const sokoban::ContentInventory inventory =
         sokoban::collectContentInventory(roots);
     CHECK_MESSAGE(
-        contains(inventory, "levels/overworld/layout.json"),
+        contains(inventory, "campaign/overworld/layout.json"),
         "composed overworld layout included");
     CHECK_MESSAGE(
-        contains(inventory, "levels/overworld/screen1.scr"),
+        contains(inventory, "campaign/overworld/screen1.scr"),
         "composed overworld screen included");
     CHECK_MESSAGE(
-        contains(inventory, "levels/level0/screen1.scr"),
-        "uncovered puzzle screen does not block composed staging");
+        contains(inventory, "campaign/puzzles/puzzle1.scr"),
+        "unlinked puzzle does not block composed staging");
     CHECK_MESSAGE(
-        !contains(inventory, "levels/overworld.scr"),
+        !contains(inventory, "campaign/overworld.scr"),
         "legacy overworld omitted when layout exists");
     CHECK(inventory.groundGeometrySources.size() == 3);
     CHECK(std::ranges::count_if(inventory.groundGeometrySources,
@@ -981,18 +1024,18 @@ void testComposedOverworldIsValidatedAndStaged()
     (void)sokoban::stageContent(roots, output, "1.2.3");
     CHECK_MESSAGE(
         std::filesystem::is_regular_file(
-            output / "levels/overworld/layout.json"),
+            output / "campaign/overworld/layout.json"),
         "composed layout staged");
     CHECK_MESSAGE(
         std::filesystem::is_regular_file(
-            output / "levels/overworld/screen1.scr"),
+            output / "campaign/overworld/screen1.scr"),
         "composed screen staged");
     const auto composedArtifact = sokoban::loadProcessedGroundArtifact(
         output / sokoban::groundGeometryArtifactPath("overworld/layout.json"));
-    const auto map = sokoban::OverworldMap::load(roots.levels / "overworld");
+    const auto map = sokoban::OverworldMap::load(roots.campaign / "overworld");
     const auto manifestData = sokoban::AssetManifest::loadFromFile(roots.assets / "manifest.json");
     CHECK(composedArtifact.sourceFingerprint ==
-        sokoban::levelGroundGeometryFingerprint(map.level(), manifestData));
+        sokoban::boardGroundGeometryFingerprint(map.board(), manifestData));
     CHECK(sokoban::groundGeometryArtifactPath("overworld/layout.json") ==
         sokoban::groundGeometryArtifactPath("overworld.scr"));
 }
@@ -1388,27 +1431,14 @@ void testPuzzleCatalogRejectsPaddedNamesAndAliases()
     TEST("puzzleCatalogRejectsPaddedNamesAndAliases");
     const ScopedTestDirectory temp("sokoban-puzzle-catalog-names");
     const auto roots = createValidContent(temp.path());
-    const auto level = roots.levels / "level0";
-    const auto paddedLevel = roots.levels / "level00";
-    const auto screen = level / "screen0.scr";
-    const auto paddedScreen = level / "screen00.scr";
-    const std::string contents = readFile(screen);
+    const auto puzzle = roots.campaign / "puzzles/puzzle0.scr";
+    const auto padded = roots.campaign / "puzzles/puzzle00.scr";
+    const auto contents = readFile(puzzle);
     const auto validate = [&] { (void)sokoban::collectContentInventory(roots); };
-
-    std::filesystem::rename(level, paddedLevel);
-    checkThrowsContaining(validate, { "must be named 'level0'", "level00" },
-        "a padded level directory is invisible to the runtime");
-    writeFile(screen, contents);
-    checkThrowsContaining(validate, { "must be named 'level0'", "level00" },
-        "padded and canonical directories cannot share a level index");
-    std::filesystem::rename(paddedLevel, temp.path() / "discarded-level00");
-
-    std::filesystem::rename(screen, paddedScreen);
-    checkThrowsContaining(validate, { "must be named 'screen0.scr'", "screen00.scr" },
-        "a padded screen file is invisible to the runtime");
-    writeFile(screen, contents);
-    checkThrowsContaining(validate, { "must be named 'screen0.scr'", "screen00.scr" },
-        "padded and canonical files cannot share a screen index");
+    std::filesystem::rename(puzzle, padded);
+    checkThrows(validate, "a padded puzzle filename is invalid");
+    writeFile(puzzle, contents);
+    checkThrowsContaining(validate, {"puzzle00.scr"}, "padded and canonical files cannot share an ID");
 }
 
 void testValidationFailures()
@@ -1425,7 +1455,7 @@ void testValidationFailures()
     writeFile(roots.assets / "manifest.json", manifest());
 
     writeFile(
-        roots.levels / "level0/screen0.scr",
+        roots.campaign / "puzzles/puzzle0.scr",
         "@decoration {\"model\":\"MissingDecoration\","
         "\"position\":[0.5,0.5,1.0],\"rotation\":[0,0,0],"
         "\"scale\":[1,1,1]}\n\n"
@@ -1434,65 +1464,65 @@ void testValidationFailures()
         [&] { (void)sokoban::collectContentInventory(roots); },
         "unknown decoration model");
     writeFile(
-        roots.levels / "level0/screen0.scr",
+        roots.campaign / "puzzles/puzzle0.scr",
         "@layer 0\n...\n\n@layer 1\n.CE\n");
 
     writeFile(
-        roots.levels / "level0/screen0.scr",
+        roots.campaign / "puzzles/puzzle0.scr",
         "@selector {\"id\":1,\"cell\":[1,0,1],"
-        "\"target\":{\"level\":0,\"screen\":0}}\n\n"
+        "\"target\":{\"puzzle\":0}}\n\n"
         "@layer 0\n...\n\n@layer 1\nC E\n");
     checkThrows(
         [&] { (void)sokoban::collectContentInventory(roots); },
         "selector outside overworld");
     writeFile(
-        roots.levels / "level0/screen0.scr",
+        roots.campaign / "puzzles/puzzle0.scr",
         "@layer 0\n...\n\n@layer 1\n.CE\n");
 
     writeFile(
-        roots.levels / "overworld.scr",
+        roots.campaign / "overworld.scr",
         "@selector {\"id\":1,\"cell\":[1,0,1],\"target\":null}\n\n"
         "@layer 0\n...\n\n@layer 1\nC  \n");
     CHECK_MESSAGE(
         contains(
             sokoban::collectContentInventory(roots),
-            "levels/overworld.scr"),
+            "campaign/overworld.scr"),
         "an overworld with only an unassigned selector remains stageable");
     writeFile(
-        roots.levels / "overworld.scr",
+        roots.campaign / "overworld.scr",
         "@selector {\"id\":1,\"cell\":[1,0,1],"
-        "\"target\":{\"level\":4,\"screen\":0}}\n\n"
+        "\"target\":{\"puzzle\":4}}\n\n"
         "@layer 0\n...\n\n@layer 1\nC  \n");
     checkThrows(
         [&] { (void)sokoban::collectContentInventory(roots); },
         "missing overworld target");
     writeFile(
-        roots.levels / "overworld.scr",
+        roots.campaign / "overworld.scr",
         "@selector {\"id\":1,\"cell\":[1,0,1],"
-        "\"target\":{\"level\":0,\"screen\":0}}\n\n"
+        "\"target\":{\"puzzle\":0}}\n\n"
         "@layer 0\n...\n\n@layer 1\nCE \n");
     checkThrows(
         [&] { (void)sokoban::collectContentInventory(roots); },
         "end tile in overworld");
     writeFile(
-        roots.levels / "overworld.scr",
+        roots.campaign / "overworld.scr",
         "@selector {\"id\":1,\"cell\":[1,0,1],"
-        "\"target\":{\"level\":0,\"screen\":0}}\n\n"
+        "\"target\":{\"puzzle\":0}}\n\n"
         "@layer 0\n...\n\n@layer 1\nC  \n");
 
     writeFile(
-        roots.levels / "level0/screen1.scr",
+        roots.campaign / "puzzles/puzzle1.scr",
         "@layer 0\n...\n\n@layer 1\n.CE\n");
     CHECK_MESSAGE(
         contains(
             sokoban::collectContentInventory(roots),
-            "levels/level0/screen1.scr"),
+            "campaign/puzzles/puzzle1.scr"),
         "missing selector coverage remains repairable after startup");
-    std::filesystem::remove(roots.levels / "level0/screen1.scr");
+    std::filesystem::remove(roots.campaign / "puzzles/puzzle1.scr");
 
-    std::filesystem::create_directories(roots.levels / "level2");
-    writeFile(roots.levels / "level2/screen0.scr", "@layer 0\n...\n\n@layer 1\n.CE\n");
-    checkThrows([&] { (void)sokoban::collectContentInventory(roots); }, "non-contiguous levels");
+
+    writeFile(roots.campaign / "puzzles/puzzle3.scr", "@layer 0\n...\n\n@layer 1\n.CE\n");
+    CHECK(contains(sokoban::collectContentInventory(roots), "campaign/puzzles/puzzle3.scr"));
 
     checkThrows(
         [&] { (void)sokoban::stageContent(roots, roots.assets, "1.0"); },
@@ -1511,7 +1541,8 @@ int main()
         testNativeGroundModulesNeedNoGeneratedGroundArtifacts();
         testGroundArtifactSkipRecoversMissingCorruptAndStaleOutput();
         testRuntimeIndexRefreshTracksEditorMutations();
-        testLevelEditorPublishesAStartupValidPackage();
+        testPuzzleEditorPublishesAStartupValidPackage();
+        testMakerPublishesToAFreshShippingPackage();
         testUnassignedLegacySelectorIsStaged();
         testComposedOverworldIsValidatedAndStaged();
         testBakedThumbnailsAreStaged();

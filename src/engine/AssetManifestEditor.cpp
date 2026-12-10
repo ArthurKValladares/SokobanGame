@@ -393,7 +393,7 @@ std::string AssetManifestEditor::serialize() const
         if (track.character) {
             item["character"] = characterTypeName(*track.character);
         } else {
-            item["level"] = track.level;
+            item["puzzle"] = track.puzzle;
         }
         if (track.volume != 1.0f) {
             item["volume"] = track.volume;
@@ -496,13 +496,13 @@ void AssetManifestEditor::addSoundSet()
 
 void AssetManifestEditor::addMusicTrack()
 {
-    int level = 0;
+    int puzzle = 0;
     while (std::ranges::any_of(music_, [&](const AssetManifest::MusicTrack& track) {
-        return !track.character && track.level == level;
+        return !track.character && track.puzzle == puzzle;
     })) {
-        ++level;
+        ++puzzle;
     }
-    music_.push_back({ .level = level, .file = "audio/music.ogg" });
+    music_.push_back({ .puzzle = puzzle, .file = "audio/music.ogg" });
     markChanged();
 }
 

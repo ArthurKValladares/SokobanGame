@@ -456,13 +456,13 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
 {
     return type == TileType::PressurePlate || tileTypeIsButton(type) || tileTypeIsLever(type);
 }
-// What may stand on a plate, including when a screen is authored that way:
-// every unit that occupies a level cell (heroes, rocks, ice, turrets,
+// What may stand on a plate, including when a board is authored that way:
+// every unit that occupies a board cell (heroes, rocks, ice, turrets,
 // enemies) and mirrors.
 [[nodiscard]] bool tileTypeCanStandOnPlate(TileType type);
 // Valid authored overlays, including a gate over any rail piece.
 [[nodiscard]] bool tileTypeCanCoverSurface(TileType occupant, TileType surface);
-[[nodiscard]] bool tileTypeOccupiesLevelCell(TileType type);
+[[nodiscard]] bool tileTypeOccupiesBoardCell(TileType type);
 [[nodiscard]] bool tileTypeIsSolidBlock(TileType type);
 [[nodiscard]] bool tileTypeSupportsEntity(TileType type);
 [[nodiscard]] bool tileTypeAllowsEntity(TileType type);
@@ -500,7 +500,7 @@ inline constexpr auto wardrobeCharactersByTile = [] {
     return index < tileTypeCount && startCharactersByTile[index].has_value();
 }
 
-// The generic player tile in old puzzles inherits the level's character.
+// The generic player tile in old puzzles inherits the puzzle's character.
 [[nodiscard]] constexpr CharacterType characterForStartTile(
     TileType tile, CharacterType legacyCharacter = CharacterType::Rogue)
 {

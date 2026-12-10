@@ -1,6 +1,6 @@
 #pragma once
 
-#include "engine/LevelEditor.hpp"
+#include "engine/PuzzleEditor.hpp"
 #include "engine/SplatCanvas.hpp"
 
 #include <cstddef>
@@ -83,7 +83,7 @@ public:
     enum class ProblemKind : uint8_t {
         MissingPlayerStart,
         UnpairedPortal,
-        BrokenLevelSelector,
+        BrokenPuzzleSelector,
         UnwiredDevice,
         UnusedSignalSource,
     };
@@ -105,7 +105,7 @@ public:
 
     MakerSession();
 
-    [[nodiscard]] const LevelEditor& editor() const { return editor_; }
+    [[nodiscard]] const PuzzleEditor& editor() const { return editor_; }
     [[nodiscard]] Tool tool() const { return tool_; }
     [[nodiscard]] std::string_view status() const { return status_; }
     [[nodiscard]] std::string_view draftName() const { return draftName_; }
@@ -132,7 +132,7 @@ public:
     [[nodiscard]] const OverworldLayout& overworldLayout() const;
     // Captures all screens of the currently open overworld.
     [[nodiscard]] OverworldDraftOverride overworldDraft() const;
-    [[nodiscard]] const Level::Definition* overworldDefinition(
+    [[nodiscard]] const Puzzle::Definition* overworldDefinition(
         OverworldScreenId screen) const;
     bool selectOverworldScreen(OverworldScreenId screen);
     bool moveOverworldScreen(
@@ -142,20 +142,20 @@ public:
     [[nodiscard]] bool showNeighbors() const { return showNeighbors_; }
     void toggleNeighbors();
     [[nodiscard]] bool placingSelector() const { return placingSelector_; }
-    void selectLevelSelectorBrush();
-    [[nodiscard]] const Level::ScreenSelector* levelSelectorAt(
+    void selectPuzzleSelectorBrush();
+    [[nodiscard]] const Puzzle::PuzzleSelector* puzzleSelectorAt(
         GridPosition3 cell) const;
-    bool attachSelectorLevel(
+    bool attachSelectorPuzzle(
         GridPosition3 cell,
         std::optional<std::string> draftName,
         std::optional<std::string> draftId = {});
-    [[nodiscard]] std::optional<GridPosition3> selectedLevelSelectorSource()
+    [[nodiscard]] std::optional<GridPosition3> selectedPuzzleSelectorSource()
         const;
-    bool clickLevelSelectorConnection(GridPosition3 cell);
-    void clearLevelSelectorSource();
-    [[nodiscard]] std::vector<SelectorConnection> levelSelectorConnections()
+    bool clickPuzzleSelectorConnection(GridPosition3 cell);
+    void clearPuzzleSelectorSource();
+    [[nodiscard]] std::vector<SelectorConnection> puzzleSelectorConnections()
         const;
-    [[nodiscard]] const Level::Lectern* lecternAt(GridPosition3 cell) const;
+    [[nodiscard]] const Puzzle::Lectern* lecternAt(GridPosition3 cell) const;
     bool editLectern(GridPosition3 cell, std::string text);
     [[nodiscard]] std::size_t resizeTileLossCount(
         uint32_t width,
@@ -185,10 +185,10 @@ public:
     // puzzles and an overworld session restores overworlds.
     [[nodiscard]] bool restoreRecovery(MakerRecoverySnapshot snapshot);
     bool setCameraAngles(std::optional<CameraAngles> angles);
-    bool setLighting(std::optional<ScreenLighting> lighting);
+    bool setLighting(std::optional<BoardLighting> lighting);
     bool addGroundSplat();
-    bool addGroundSplat(Level::GroundSplat splat);
-    bool updateGroundSplat(std::size_t index, const Level::GroundSplat& splat);
+    bool addGroundSplat(Puzzle::GroundSplat splat);
+    bool updateGroundSplat(std::size_t index, const Puzzle::GroundSplat& splat);
     bool removeGroundSplat(std::size_t index);
     void selectGroundSplat(std::size_t index);
     void setGroundAssignmentPainting(bool enabled);
@@ -214,8 +214,8 @@ public:
     // Rerolls existing pieces on all layers of the current screen in one edit.
     bool randomizeVariations(VariationTarget target, std::optional<uint32_t> seed = std::nullopt);
     void selectTileDecoration(TileDecorations::Brush brush);
-    void enterMeshDecorationTool() { enterDecorationTool(LevelEditor::Tool::Decorations); }
-    void enterTileDecorationTool() { enterDecorationTool(LevelEditor::Tool::TileDecorations); }
+    void enterMeshDecorationTool() { enterDecorationTool(PuzzleEditor::Tool::Decorations); }
+    void enterTileDecorationTool() { enterDecorationTool(PuzzleEditor::Tool::TileDecorations); }
     void selectMeshDecoration(std::string model);
     [[nodiscard]] bool placingMeshDecoration() const;
     void cancelMeshPlacement();
@@ -223,11 +223,11 @@ public:
     bool placeMeshDecoration(GridPosition3 surfaceCell);
     bool selectDecoration(std::size_t index);
     void clearDecorationSelection();
-    bool updateSelectedDecoration(const Level::Decoration& decoration);
+    bool updateSelectedDecoration(const Puzzle::Decoration& decoration);
     bool duplicateSelectedDecoration();
     bool deleteSelectedDecoration();
     bool beginSelectedDecorationTransform();
-    bool previewSelectedDecorationTransform(const Level::Decoration& decoration);
+    bool previewSelectedDecorationTransform(const Puzzle::Decoration& decoration);
     bool endSelectedDecorationTransform(bool commit = true);
     [[nodiscard]] bool placingTileDecoration() const
     {
@@ -235,7 +235,7 @@ public:
     }
     // The cell is a resolved surface from previewCell. Neighbor previews use
     // coordinates relative to the active screen, like the board cursor.
-    [[nodiscard]] std::vector<Level::Decoration> decorationPlacementPreviews(
+    [[nodiscard]] std::vector<Puzzle::Decoration> decorationPlacementPreviews(
         GridPosition3 surfaceCell) const;
     bool selectRecentTile(std::size_t slot);
     bool pickTile(GridPosition3 cell);
@@ -277,37 +277,37 @@ public:
     bool redo();
     [[nodiscard]] bool canUndo() const;
     [[nodiscard]] bool canRedo() const;
-    [[nodiscard]] std::optional<LevelEditor::LinkEndpoint>
+    [[nodiscard]] std::optional<PuzzleEditor::LinkEndpoint>
     selectedLinkEndpoint() const;
-    [[nodiscard]] std::optional<LevelEditor::LinkEndpoint> linkTargetAt(
+    [[nodiscard]] std::optional<PuzzleEditor::LinkEndpoint> linkTargetAt(
         GridPosition3 cell) const;
     // Cells are relative to the active screen, even for a portal on a
     // different screen. The inspector can list peers outside the viewport.
-    [[nodiscard]] const Level::Portal* overworldPortalAt(
+    [[nodiscard]] const Puzzle::Portal* overworldPortalAt(
         GridPosition3 cell) const;
     [[nodiscard]] std::vector<GridPosition3> overworldPortalPeers(
         GridPosition3 cell) const;
     [[nodiscard]] bool linkLayerIsolated() const { return linkLayerIsolated_; }
     void toggleLinkLayer();
     bool connectCell(GridPosition3 cell);
-    bool selectLinkEndpoint(LevelEditor::LinkEndpoint endpoint);
+    bool selectLinkEndpoint(PuzzleEditor::LinkEndpoint endpoint);
     void clearLinkSelection();
     bool assignSelectedLinkGroup(Vec3 color);
     bool disconnectSelectedLink();
     bool createSelectedLinkGroup(std::string name);
     bool renameLinkGroup(
-        Level::LinkGroupKind kind,
+        Puzzle::LinkGroupKind kind,
         Vec3 color,
         std::string name);
     bool recolorSelectedLinkGroup(Vec3 color);
     bool toggleSelectedElevatorStop();
 
-    // Finish an open edit stroke and compile a separate runtime level for Test
+    // Finish an open edit stroke and compile a playable puzzle for Test
     // Play. Invalid drafts stay editable and report the loader's explanation.
-    [[nodiscard]] std::optional<Level> buildPlaytestLevel();
+    [[nodiscard]] std::optional<Puzzle> buildPlaytestPuzzle();
     [[nodiscard]] std::optional<OverworldMap> buildOverworldPlaytestMap();
     // A supplied lookup can check both presence and playability of saved
-    // levels.
+    // puzzles.
     [[nodiscard]] std::vector<Problem> problems(
         const std::function<bool(std::string_view)>& savedDraftExists = {},
         const std::function<bool(std::string_view)>& savedDraftIdExists = {})
@@ -338,7 +338,7 @@ private:
     struct OverworldComponent {
         OverworldScreenId screen = 0;
         // A world history entry shares every component it didn't modify.
-        std::shared_ptr<const Level::Definition> definition;
+        std::shared_ptr<const Puzzle::Definition> definition;
     };
     struct OverworldState {
         OverworldLayout layout;
@@ -363,8 +363,8 @@ private:
         NeighborPreview() { }
 
         OverworldScreenId screen = 0;
-        std::shared_ptr<const Level::Definition> definition;
-        LevelEditor editor;
+        std::shared_ptr<const Puzzle::Definition> definition;
+        PuzzleEditor editor;
     };
 
     [[nodiscard]] bool validateOverworldEdit(
@@ -373,14 +373,14 @@ private:
     [[nodiscard]] std::optional<OverworldCell> overworldCell(
         GridPosition3 cell,
         bool visibleOnly = true) const;
-    [[nodiscard]] const Level::ScreenSelector* levelSelector(
-        Level::SelectorRef reference) const;
-    [[nodiscard]] std::optional<GridPosition3> levelSelectorCell(
-        Level::SelectorRef reference,
+    [[nodiscard]] const Puzzle::PuzzleSelector* puzzleSelector(
+        Puzzle::SelectorRef reference) const;
+    [[nodiscard]] std::optional<GridPosition3> puzzleSelectorCell(
+        Puzzle::SelectorRef reference,
         bool visibleOnly) const;
     [[nodiscard]] bool dependsOnSelector(
-        Level::SelectorRef selector,
-        Level::SelectorRef prerequisite) const;
+        Puzzle::SelectorRef selector,
+        Puzzle::SelectorRef prerequisite) const;
     void pruneSelectorConnections(
         const std::set<std::pair<OverworldScreenId, uint32_t>>& deleted);
     void removeOverworldPlayerFromOtherScreens(OverworldScreenId screen);
@@ -400,19 +400,19 @@ private:
     bool disconnectOverworldPortal(GridPosition3 cell);
     bool recolorOverworldPortals(GridPosition3 cell, Vec3 color);
     bool updateOverworldPortals(
-        std::span<const Level::Portal> updates,
+        std::span<const Puzzle::Portal> updates,
         std::string status);
     [[nodiscard]] bool visitOverworldCell(GridPosition3 cell);
     [[nodiscard]] bool updateOverworldDefinition(
         OverworldScreenId screen,
-        Level::Definition definition);
+        Puzzle::Definition definition);
     void recordOverworldChange(OverworldState before);
     void restoreCurrentOverworldScreen();
-    LevelEditor& neighborPreviewEditor(OverworldScreenId screen) const;
-    void replaceDraft(Level::Definition definition, std::string name);
+    PuzzleEditor& neighborPreviewEditor(OverworldScreenId screen) const;
+    void replaceDraft(Puzzle::Definition definition, std::string name);
     bool visitCell(GridPosition3 cell);
     bool editTileDecorations(
-        LevelEditor& editor,
+        PuzzleEditor& editor,
         GridPosition3 surfaceCell,
         bool deleting);
     void advanceRandomTileVariation();
@@ -423,7 +423,7 @@ private:
         OverworldScreenId screen = 0;
         std::size_t mapIndex = 0;
         Vec2 origin {};
-        Level::GroundSplat splat;
+        Puzzle::GroundSplat splat;
         std::optional<SplatCanvas> canvas;
     };
     struct GroundMaskStroke {
@@ -434,13 +434,13 @@ private:
         std::vector<GroundMaskTarget> previews;
     };
     bool finishGroundMaskStroke();
-    void enterDecorationTool(LevelEditor::Tool tool);
+    void enterDecorationTool(PuzzleEditor::Tool tool);
     void clearMismatchedDecorationSelection();
     bool finishEditorEdit(bool changed);
     static std::size_t changedMaskBytes(const OverworldState& before, const OverworldState& after);
     std::optional<GroundMaskStroke> maskStroke_;
 
-    LevelEditor editor_;
+    PuzzleEditor editor_;
     Tool tool_ = Tool::Paint;
     std::string status_;
     std::string draftName_;
@@ -449,11 +449,11 @@ private:
     bool unsavedChanges_ = false;
     bool needsSave_ = false;
     bool strokeChanged_ = false;
-    std::optional<LevelEditor::LinkEndpoint> selectedLinkEndpoint_;
-    std::optional<Level::SelectorRef> selectedLevelSelectorSource_;
+    std::optional<PuzzleEditor::LinkEndpoint> selectedLinkEndpoint_;
+    std::optional<Puzzle::SelectorRef> selectedPuzzleSelectorSource_;
     std::optional<GridPosition3> inspectedCell_;
     std::optional<Region> selection_;
-    std::optional<LevelEditor::RegionClipboard> clipboard_;
+    std::optional<PuzzleEditor::RegionClipboard> clipboard_;
     bool linkLayerIsolated_ = false;
     StrokeMode strokeMode_ = StrokeMode::Brush;
     GridPosition strokeAnchor_;

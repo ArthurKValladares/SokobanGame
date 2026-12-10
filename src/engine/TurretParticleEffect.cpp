@@ -221,7 +221,7 @@ TurretParticleEffects makeTurretParticleEffects(const AssetManifest& manifest)
     return effects;
 }
 
-void TurretFlameSystem::update(const Level& level, const GameState& state, float dt,
+void TurretFlameSystem::update(const Puzzle& puzzle, const GameState& state, float dt,
     const GameplayPresentation* presentation)
 {
     SOKOBAN_PROFILE_SCOPE("Effects.Flame update");
@@ -236,8 +236,8 @@ void TurretFlameSystem::update(const Level& level, const GameState& state, float
     std::vector<FlameBlocker> blockers;
     int minimumX = 0;
     int minimumY = 0;
-    int maximumX = static_cast<int>(level.width()) - 1;
-    int maximumY = static_cast<int>(level.height()) - 1;
+    int maximumX = static_cast<int>(puzzle.width()) - 1;
+    int maximumY = static_cast<int>(puzzle.height()) - 1;
     const auto includeInRayBounds = [&](int x, int y) {
         minimumX = std::min(minimumX, x);
         minimumY = std::min(minimumY, y);
@@ -319,7 +319,7 @@ void TurretFlameSystem::update(const Level& level, const GameState& state, float
             [&](GridPosition3 cell) {
                 if (cell.x < rayMinimumX || cell.y < rayMinimumY ||
                     cell.x > rayMaximumX || cell.y > rayMaximumY ||
-                    !rules::cellAllowsEntity(level, state, cell)) {
+                    !rules::cellAllowsEntity(puzzle, state, cell)) {
                     // Terrain and closed gates occlude organic targets
                     // without themselves drawing fire.
                     return rules::TurretRayCell::Blocked;
@@ -327,7 +327,7 @@ void TurretFlameSystem::update(const Level& level, const GameState& state, float
                 return rules::TurretRayCell::Open;
             },
             [&](GridPosition3 cell, MoveDirection ray) {
-                return level.portalCrossing(cell, rules::directionOffset(ray));
+                return puzzle.portalCrossing(cell, rules::directionOffset(ray));
             }, &segments);
         std::optional<Vec3> impactPosition;
         std::optional<EntityTarget> impactTarget;

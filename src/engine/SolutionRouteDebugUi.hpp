@@ -15,7 +15,7 @@ class AnimationCatalog;
 class SolutionRouteDebugUi {
 public:
     struct Context {
-        std::filesystem::path levelsRoot;
+        std::filesystem::path campaignRoot;
         std::filesystem::path solutionsRoot;
         std::filesystem::path routesRoot;
         const AnimationCatalog* animations = nullptr;

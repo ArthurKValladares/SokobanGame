@@ -8,7 +8,7 @@
 
 namespace sokoban {
 
-// Polls source files for edits made outside the game: a level saved from a
+// Polls source files for edits made outside the game: a board saved from a
 // text editor, a texture re-exported from an image editor, a manifest field
 // changed by hand. Debug developer builds use it to reload those without a
 // rebuild and restart (see Application::serviceSourceWatcher).

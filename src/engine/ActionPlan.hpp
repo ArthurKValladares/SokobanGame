@@ -2,7 +2,7 @@
 
 #include "engine/ActionPresentation.hpp"
 #include "engine/GameplayConfig.hpp"
-#include "engine/Level.hpp"
+#include "engine/Puzzle.hpp"
 #include "engine/Rules.hpp"
 
 #include <optional>
@@ -48,22 +48,22 @@ namespace plans {
 // Derive Yellow's successful stationary break from the two boards. This
 // keeps presentation and sound independent of persisted action metadata.
 [[nodiscard]] std::optional<std::size_t> stoneBrokenByPlayer(
-    const Level& level, const ActionPlan& action, std::size_t playerIndex);
+    const Puzzle& puzzle, const ActionPlan& action, std::size_t playerIndex);
 [[nodiscard]] float stoneBreakContactSeconds(
     const ActionPlan& action, std::size_t playerIndex, GridPosition3 stoneCell);
 // Red's gate unlock is a stationary input action, independent of plate
 // changes that happen to open other gates during the same action.
 [[nodiscard]] std::optional<GridPosition3> redGateUnlockedByPlayer(
-    const Level& level, const ActionPlan& action, std::size_t playerIndex);
+    const Puzzle& puzzle, const ActionPlan& action, std::size_t playerIndex);
 
 // Relative time for one resolved leg. Rock-driven lily pads take twice the
 // normal tile time; free water skips take half. Ordinary pushes keep their pace.
 [[nodiscard]] float stepDurationWeight(
-    const Level* level, const GameState& before, const GameState& after);
+    const Puzzle* puzzle, const GameState& before, const GameState& after);
 
 // Recover variable leg times from the plan's authoritative mechanical total.
 [[nodiscard]] std::vector<float> legDurations(
-    const Level* level, const GameState& before,
+    const Puzzle* puzzle, const GameState& before,
     const std::vector<GameState>& legs, float totalSeconds);
 
 // A plan together with the intermediate states it passes through.
@@ -125,7 +125,7 @@ inline constexpr int maxChainedSteps = 512;
 // guarantee actually requires. There is no separate `planPush`: whether a move
 // turns out to be a push is for the rules to decide, not the caller.
 [[nodiscard]] std::optional<PlannedAction> planPlayerStep(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& state,
     MoveDirection input,
     const rules::StepRates& rates,
@@ -145,7 +145,7 @@ inline constexpr int maxChainedSteps = 512;
 // the arbitration back to `MicroStepResolver`, which is the only thing that
 // knows how to resolve simultaneous intents.
 [[nodiscard]] std::optional<PlannedAction> planSlides(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& state,
     std::vector<EntityId> sliders,
     const rules::StepRates& rates,
@@ -164,7 +164,7 @@ inline constexpr int maxChainedSteps = 512;
 // separately, the follower sees the leader as scenery in the cell it is about
 // to leave and refuses to move, and a queue on a belt would never advance.
 [[nodiscard]] std::optional<PlannedAction> planConveyorRides(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& state,
     std::vector<EntityId> riders,
     const rules::StepRates& rates,
@@ -174,7 +174,7 @@ inline constexpr int maxChainedSteps = 512;
 // line of sight. This is an ambient action so it gets ordinary presentation,
 // history, save replay, and undo behavior.
 [[nodiscard]] std::optional<PlannedAction> planTurretVolley(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& state,
     std::vector<EntityId> turrets,
     const rules::StepRates& rates,
@@ -184,7 +184,7 @@ inline constexpr int maxChainedSteps = 512;
 // A patrol never settles, so release its claims after every tile or reversal.
 // Its travel duration is independent of the hero's world-step duration.
 [[nodiscard]] std::optional<PlannedAction> planRobotPatrols(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& state,
     std::vector<EntityId> robots,
     const rules::StepRates& rates,
@@ -197,10 +197,10 @@ inline constexpr int maxChainedSteps = 512;
 // between them matters because only the first may be chained.
 [[nodiscard]] std::vector<EntityId> slidingEntities(const GameState& state);
 [[nodiscard]] std::vector<EntityId> conveyorRiders(
-    const Level& level, const GameState& state);
+    const Puzzle& puzzle, const GameState& state);
 // The stream-driven subset, excluding entities driven by a belt at their cell.
 [[nodiscard]] std::vector<EntityId> waterStreamRiders(
-    const Level& level, const GameState& state);
+    const Puzzle& puzzle, const GameState& state);
 
 // Whether any entity is still carrying slide momentum, which is what decides
 // whether a chain keeps going. Distinct from `rules::hasPendingMotion`, which
@@ -214,10 +214,10 @@ inline constexpr int maxChainedSteps = 512;
     const GameState& before,
     const rules::MirrorActivationPreview& preview);
 
-// Back to the level's opening state. No plan when a player is dead, or when
+// Back to the puzzle's opening state. No plan when a player is dead, or when
 // the state is already the initial one.
 [[nodiscard]] std::optional<ActionPlan> restart(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& state,
     float durationSeconds);
 

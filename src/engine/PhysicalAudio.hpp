@@ -21,30 +21,30 @@ struct WaterContact {
 
 // Implemented alongside the presentation's existing platform timing helpers.
 [[nodiscard]] std::vector<float> physicalActionLegEnds(
-    const Level& level,
+    const Puzzle& puzzle,
     const ActionPlan& action,
     const std::vector<GameState>& legs,
     float mechanicalDurationSeconds,
     float activationStepSeconds);
 
 [[nodiscard]] std::vector<WaterContact> waterEntryContacts(
-    const Level& level,
+    const Puzzle& puzzle,
     const ActionPlan& action,
     const std::vector<GameState>& legs,
     float mechanicalDurationSeconds,
     float activationStepSeconds = config::stepDurationSeconds);
 [[nodiscard]] std::vector<WaterContact> waterSkipContacts(
-    const Level& level,
+    const Puzzle& puzzle,
     const ActionPlan& action);
 
 // Physical events remain available to audio when dust is disabled.
 [[nodiscard]] std::vector<GameplayFeedbackCue> physicalFeedbackCues(
-    const Level& level,
+    const Puzzle& puzzle,
     const ActionPlan& action);
 
 void appendPhysicalSoundCues(
     std::vector<GameplaySoundCue>& cues,
-    const Level& level,
+    const Puzzle& puzzle,
     const ActionPlan& action,
     const std::vector<GameState>& legs,
     float mechanicalDurationSeconds,

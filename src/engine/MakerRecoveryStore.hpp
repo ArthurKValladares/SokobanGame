@@ -16,7 +16,7 @@ struct MakerRecoverySnapshot {
     std::string draftName;
     std::optional<std::string> draftId;
     std::optional<OverworldScreenId> activeScreen;
-    std::variant<Level::Definition, OverworldDraftOverride> document;
+    std::variant<Puzzle::Definition, OverworldDraftOverride> document;
 
     [[nodiscard]] MakerRecoveryKind kind() const
     {

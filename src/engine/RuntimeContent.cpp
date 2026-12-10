@@ -1,7 +1,7 @@
 #include "engine/RuntimeContent.hpp"
 
 #include "engine/ContentPipeline.hpp"
-#include "engine/LevelProjectStore.hpp"
+#include "engine/PuzzleProjectStore.hpp"
 
 #include <SDL3/SDL_filesystem.h>
 
@@ -24,19 +24,19 @@ std::filesystem::path runtimeContentRootPath()
 
 void validateRuntimeContent(
     const std::filesystem::path& root,
-    const std::filesystem::path& sourceLevelRoot)
+    const std::filesystem::path& sourceCampaignRoot)
 {
-    if (!sourceLevelRoot.empty()) {
-        LevelProjectStore::recover(sourceLevelRoot);
+    if (!sourceCampaignRoot.empty()) {
+        PuzzleProjectStore::recover(sourceCampaignRoot);
     }
     validateContentPackage(root, SOKOBAN_GAME_VERSION);
 }
 
 std::filesystem::path runtimeContentRoot(
-    const std::filesystem::path& sourceLevelRoot)
+    const std::filesystem::path& sourceCampaignRoot)
 {
     std::filesystem::path root = runtimeContentRootPath();
-    validateRuntimeContent(root, sourceLevelRoot);
+    validateRuntimeContent(root, sourceCampaignRoot);
     return root;
 }
 

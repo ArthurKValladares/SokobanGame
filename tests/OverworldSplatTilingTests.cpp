@@ -45,7 +45,7 @@ void addMask(AssetManifest& manifest, std::string name, std::string path = {})
     });
 }
 
-Level::GroundSplat ground(std::string mask, std::string name = "Ground")
+Puzzle::GroundSplat ground(std::string mask, std::string name = "Ground")
 {
     return {
         .name = std::move(name),
@@ -56,7 +56,7 @@ Level::GroundSplat ground(std::string mask, std::string name = "Ground")
 }
 
 OverworldSplatScreen screen(OverworldScreenId id, OverworldSlot slot,
-    std::vector<Level::GroundSplat> splats = {})
+    std::vector<Puzzle::GroundSplat> splats = {})
 {
     return {
         .id = id,
@@ -67,7 +67,7 @@ OverworldSplatScreen screen(OverworldScreenId id, OverworldSlot slot,
 
 OverworldSplatTilingPlan plan(const std::vector<OverworldSplatScreen>& screens,
     const AssetManifest& manifest,
-    std::optional<Level::GroundSplat> selected = std::nullopt)
+    std::optional<Puzzle::GroundSplat> selected = std::nullopt)
 {
     return planOverworldSplatTiling({
         .screens = screens,

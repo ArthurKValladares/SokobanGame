@@ -62,9 +62,9 @@ RenderFrameData scene(Vec4 floorColor, bool water, bool mainWorld = false)
 {
     RenderFrameData frame;
     frame.viewMode = RenderViewMode::Isometric3D;
-    frame.levelWidth = 4;
-    frame.levelHeight = 4;
-    frame.levelDepth = 2;
+    frame.boardWidth = 4;
+    frame.boardHeight = 4;
+    frame.boardDepth = 2;
     frame.cameraPitchDegrees = 60.0f;
     frame.lighting.ambient = { .color = { 1.0f, 1.0f, 1.0f }, .intensity = 1.0f };
     frame.tiles.push_back({
@@ -125,7 +125,7 @@ ImageData verifyPreview(SDL_Window* window, const std::filesystem::path& root,
         // Exercise both descriptor frame slots and retained image layouts.
         for (int frame = 0; frame < 3; ++frame) {
             ui.beginFrame({ 640, 360 }, {}, false, false);
-            ScreenPreviewOverlay::draw(ui, { 640, 360 });
+            PuzzlePreviewOverlay::draw(ui, { 640, 360 });
             ui.endFrame();
             renderer.beginDebugUiFrame();
 #if SOKOBAN_ENABLE_DEBUG_UI
@@ -191,9 +191,9 @@ ImageData verifyPreview(SDL_Window* window, const std::filesystem::path& root,
     const ImageData foggy = capture(red, blue, false, true, whiteFog);
     const double fogChange = difference(opaque, foggy, xBegin, yBegin, xEnd, yEnd);
     std::cout << "Opaque preview ground fog at scale " << scale << ": " << fogChange << '\n';
-    verify(fogChange > 1.0, "Ground fog did not change the opaque screen-selector preview");
-    const uint32_t insetWidth = static_cast<uint32_t>(static_cast<float>(opaque.width) * ScreenPreviewOverlay::scale);
-    const uint32_t insetHeight = static_cast<uint32_t>(static_cast<float>(opaque.height) * ScreenPreviewOverlay::scale);
+    verify(fogChange > 1.0, "Ground fog did not change the opaque puzzle selector preview");
+    const uint32_t insetWidth = static_cast<uint32_t>(static_cast<float>(opaque.width) * PuzzlePreviewOverlay::scale);
+    const uint32_t insetHeight = static_cast<uint32_t>(static_cast<float>(opaque.height) * PuzzlePreviewOverlay::scale);
     const uint32_t insetX = (opaque.width - insetWidth) / 2U;
     const uint32_t insetY = (opaque.height - insetHeight) / 2U;
     // At half scale, tonemapping linearly upsamples the scene to the display,
@@ -208,7 +208,7 @@ ImageData verifyPreview(SDL_Window* window, const std::filesystem::path& root,
             difference(opaque, foggy, 0, bottom, opaque.width, opaque.height) == 0.0 &&
             difference(opaque, foggy, 0, top, left, bottom) == 0.0 &&
             difference(opaque, foggy, right, top, opaque.width, bottom) == 0.0,
-        "Screen-selector ground fog changed the main world outside the inset's sampling footprint");
+        "Puzzle selector ground fog changed the main world outside the inset's sampling footprint");
 
     const ImageData tintedPreview = capture(red, blue, false, true, greenFog);
     verify(difference(foggy, tintedPreview, xBegin, yBegin, xEnd, yEnd) > 1.0,
@@ -509,7 +509,7 @@ void verifyMakerOverworldProjection(VulkanRenderer& renderer,
     verify(maker.beginStroke({ 1, 1 }) && maker.endStroke(),
         "Could not place the fixture Lorekeeper");
     verify(maker.setCameraAngles(CameraAngles { 48.0f, -25.0f }),
-        "Could not set the fixture screen camera");
+        "Could not set the fixture board camera");
     maker.selectTile(TileType::Wall);
 
     const PresentationSettings settings;
@@ -577,7 +577,7 @@ void verifyMakerOverworldProjection(VulkanRenderer& renderer,
     }
     const auto playtest = maker.buildOverworldPlaytestMap();
     verify(playtest && playtest->screens().size() == 2 &&
-            playtest->level().tileAt(newCell.x, newCell.y, newCell.z) == TileType::Wall,
+            playtest->board().tileAt(newCell.x, newCell.y, newCell.z) == TileType::Wall,
         "Test Play did not compose the two authored overworld screens");
 }
 
@@ -592,7 +592,7 @@ void verifyMakerOverworldNeighborPicking(VulkanRenderer& renderer,
     constexpr GridPosition3 other { 7, 2, 1 };
     constexpr GridPosition3 selector { 7, -3, 1 };
     const auto makeScreen = [] {
-        return Level::Definition {
+        return Puzzle::Definition {
             .layers = {
                 std::vector<std::string>(7, std::string(9, tileTypeToChar(TileType::Ground))),
                 std::vector<std::string>(7, std::string(9, tileTypeToChar(TileType::Air))),
@@ -613,7 +613,7 @@ void verifyMakerOverworldNeighborPicking(VulkanRenderer& renderer,
         .screen = 2, .origin = { 0, -7 }, .width = 9, .height = 7, .definition = &neighbor,
     } };
 
-    LevelEditor editor;
+    PuzzleEditor editor;
     editor.enableExplicitLinkEditing();
     editor.loadOverworldDraft(std::move(center), 1);
     const PresentationSettings settings;
@@ -657,12 +657,12 @@ void verifyMakerOverworldNeighborPicking(VulkanRenderer& renderer,
         "The ordinary active-screen picker unexpectedly included the neighbor");
     const auto selectorCursor = renderer.projectToPixels(prepared, { 7.5f, -2.5f, 1.05f }, viewport);
     verify(selectorCursor && renderer.pickIsoGridCell(prepared, *selectorCursor, viewport) == selector,
-        "The visible neighboring Level Selector could not be selected");
+        "The visible neighboring Puzzle Selector could not be selected");
     const auto passive = renderer.prepareFrame(build(false));
     verify(!renderer.pickIsoPortalCell(passive, *northCursor, viewport),
         "A passive neighboring portal became selectable");
     verify(renderer.pickIsoGridCell(passive, *selectorCursor, viewport) != selector,
-        "A passive neighboring Level Selector became selectable");
+        "A passive neighboring Puzzle Selector became selectable");
 }
 
 void verifyMakerViewportNavigation(VulkanRenderer& renderer,
@@ -739,7 +739,7 @@ void verifyMakerWiringProjection(SDL_Window* window, const std::filesystem::path
 {
     VulkanRenderer renderer(window, root, cache, manifest, font,
         AntiAliasingMode::None, 100, { .vsync = false }, {}, false, true, true, false);
-    LevelEditor editor;
+    PuzzleEditor editor;
     editor.enableExplicitLinkEditing();
     editor.newDocument(9, 8, false);
     const GridPosition3 gate { 6, 2, 1 };
@@ -748,8 +748,8 @@ void verifyMakerWiringProjection(SDL_Window* window, const std::filesystem::path
     verify(editor.setCell(gate, TileType::Gate), "Could not place the fixture gate");
     verify(editor.setCell(plate, TileType::PressurePlate), "Could not place the fixture plate");
     verify(editor.setCell(portal, TileType::PortalSouth), "Could not place the fixture portal");
-    using Endpoint = LevelEditor::LinkEndpoint;
-    using Kind = LevelEditor::LinkEndpointKind;
+    using Endpoint = PuzzleEditor::LinkEndpoint;
+    using Kind = PuzzleEditor::LinkEndpointKind;
     const Endpoint gateEndpoint { gate, Kind::Device };
     verify(editor.connectLinkEndpoints({ plate, Kind::Source }, gateEndpoint),
         "Could not wire the fixture plate to the gate");
@@ -1124,9 +1124,9 @@ void verifyRobotAnimation(SDL_Window* window, const std::filesystem::path& root,
         RenderFrameData frame;
         frame.viewMode = RenderViewMode::Isometric3D;
         frame.skyCloudsEnabled = false;
-        frame.levelWidth = 6;
-        frame.levelHeight = 4;
-        frame.levelDepth = 2;
+        frame.boardWidth = 6;
+        frame.boardHeight = 4;
+        frame.boardDepth = 2;
         frame.cameraOverride = RenderFrameData::CameraOverride {
             .position = { 5.7f, 8.4f, 4.4f },
             .forward = { -3.0f, -6.5f, -4.0f },
@@ -1696,8 +1696,8 @@ void verifyWaterStreams(SDL_Window* window, const std::filesystem::path& root,
     UiContext ui(font);
     const auto capture = [&](uint32_t flow, float time) {
         auto frame = scene({ 0.16f, 0.18f, 0.22f, 1.0f }, false);
-        frame.levelWidth = 1;
-        frame.levelHeight = 1;
+        frame.boardWidth = 1;
+        frame.boardHeight = 1;
         frame.cameraExtent = { 0, 0, 0, 1, 1, 2 };
         frame.cameraPitchDegrees = 0.0f;
         frame.skyCloudsEnabled = false;
@@ -1781,9 +1781,9 @@ void verifySunkenRocks(SDL_Window* window, const std::filesystem::path& root,
     const auto makeFrame = [&](TileType type, bool rock, bool water, Vec4 waterColor) {
         RenderFrameData frame;
         frame.viewMode = RenderViewMode::Isometric3D;
-        frame.levelWidth = 3;
-        frame.levelHeight = 3;
-        frame.levelDepth = 2;
+        frame.boardWidth = 3;
+        frame.boardHeight = 3;
+        frame.boardDepth = 2;
         frame.skyCloudsEnabled = false;
         frame.cameraOverride = RenderFrameData::CameraOverride {
             .position = { 4.0f, 6.0f, 4.5f },
@@ -2070,8 +2070,8 @@ void verifyWaterEntryRipples(SDL_Window* window, const std::filesystem::path& ro
     const auto makeFrame = [](std::optional<float> rippleAge, bool water = true,
                               float rippleElevation = 1.82f) {
         RenderFrameData frame = scene({ 0.16f, 0.18f, 0.22f, 1.0f }, water);
-        frame.levelWidth = 8;
-        frame.levelHeight = 8;
+        frame.boardWidth = 8;
+        frame.boardHeight = 8;
         // A vertical view makes the radial spread measurable without assuming
         // a particular perspective camera's world-to-screen projection.
         frame.cameraPitchDegrees = 0.0f;
@@ -2100,7 +2100,7 @@ void verifyWaterEntryRipples(SDL_Window* window, const std::filesystem::path& ro
         for (int frame = 0; frame < 3; ++frame) {
             ui.beginFrame({ 640, 360 }, {}, false, false);
             if (preview) {
-                ScreenPreviewOverlay::draw(ui, { 640, 360 });
+                PuzzlePreviewOverlay::draw(ui, { 640, 360 });
             }
             ui.endFrame();
             renderer.beginDebugUiFrame();
@@ -2218,8 +2218,8 @@ void verifyWaterEntryRipples(SDL_Window* window, const std::filesystem::path& ro
     constexpr float blockPositionX = sampleTimeSeconds / moveDurationSeconds * pathDistance;
     constexpr float contactSeconds = moveDurationSeconds * 0.5f / pathDistance;
     RenderFrameData smallPool = makeFrame(std::nullopt);
-    smallPool.levelWidth = 3;
-    smallPool.levelHeight = 3;
+    smallPool.boardWidth = 3;
+    smallPool.boardHeight = 3;
     smallPool.tiles.front().size = { 3.0f, 3.0f };
     smallPool.tiles.front().height = 0.35f;
     smallPool.waterSurfaces.front().position = { 1.0f, 1.0f };
@@ -2265,16 +2265,16 @@ void verifyRockScratches(SDL_Window* window, const std::filesystem::path& root,
     VulkanRenderer renderer(window, root, cache, manifest, font,
         AntiAliasingMode::None, 100, { .vsync = false }, {}, false, true, true, false);
     UiContext ui(font);
-    const auto splat = groundSplatTexturesForScreen(
+    const auto splat = groundSplatTexturesForPuzzle(
         [&](std::string_view name) { return manifest.findTextureIdByName(name); }, std::nullopt);
     verify(splat.valid(), "Rock scratch fixture is missing its ground textures");
     constexpr float pushDuration = 0.6f;
     const auto makeFrame = [&](std::optional<float> age, float duration = 0.6f) {
         RenderFrameData frame;
         frame.viewMode = RenderViewMode::Isometric3D;
-        frame.levelWidth = 8;
-        frame.levelHeight = 8;
-        frame.levelDepth = 2;
+        frame.boardWidth = 8;
+        frame.boardHeight = 8;
+        frame.boardDepth = 2;
         frame.skyCloudsEnabled = false;
         frame.lighting.sun.intensity = 0.0f;
         frame.lighting.ambient = { .color = { 1, 1, 1 }, .intensity = 1 };
@@ -2309,7 +2309,7 @@ void verifyRockScratches(SDL_Window* window, const std::filesystem::path& root,
                              const std::optional<RenderFrameData>& preview = std::nullopt) {
         for (int frame = 0; frame < 3; ++frame) {
             ui.beginFrame({ 640, 360 }, {}, false, false);
-            if (preview) ScreenPreviewOverlay::draw(ui, { 640, 360 });
+            if (preview) PuzzlePreviewOverlay::draw(ui, { 640, 360 });
             ui.endFrame();
             renderer.beginDebugUiFrame();
 #if SOKOBAN_ENABLE_DEBUG_UI
@@ -2509,7 +2509,7 @@ void verifyRimHeavyGroundChunkPublication(SDL_Window* window,
     constexpr uint32_t tileCount = rowWidth * rowWidth;
     constexpr uint64_t uploadLimit = 8ULL * 1024 * 1024;
     const RenderModel ground = legacyManifest.modelIdByName("GroundRock01");
-    const auto splat = groundSplatTexturesForScreen(
+    const auto splat = groundSplatTexturesForPuzzle(
         [&](std::string_view name) { return legacyManifest.findTextureIdByName(name); },
         std::nullopt);
     verify(splat.valid() && !splat.rimWall.isNone() && !splat.rimWallNormal.isNone() &&
@@ -2519,9 +2519,9 @@ void verifyRimHeavyGroundChunkPublication(SDL_Window* window,
     const auto makeFrame = [&](bool chunks, bool optimize) {
         RenderFrameData frame;
         frame.viewMode = RenderViewMode::Isometric3D;
-        frame.levelWidth = rowWidth * 2;
-        frame.levelHeight = rowWidth * 2;
-        frame.levelDepth = 1;
+        frame.boardWidth = rowWidth * 2;
+        frame.boardHeight = rowWidth * 2;
+        frame.boardDepth = 1;
         // Pitch is measured from vertical. The long top-view lens keeps all
         // 38 facets of every isolated rim facing the camera. Their individual
         // cap draws exceed the ordinary reserve, but their chunks fit 8 MiB.
@@ -2652,9 +2652,9 @@ void verifyFourLayerSplat(SDL_Window* window, const std::filesystem::path& root,
     };
     RenderFrameData floor;
     floor.viewMode = RenderViewMode::Isometric3D;
-    floor.levelWidth = 8;
-    floor.levelHeight = 8;
-    floor.levelDepth = 2;
+    floor.boardWidth = 8;
+    floor.boardHeight = 8;
+    floor.boardDepth = 2;
     floor.skyCloudsEnabled = false;
     floor.lighting.sun.intensity = 0;
     floor.lighting.ambient = { .color = { 1, 1, 1 }, .intensity = 1 };
@@ -2812,9 +2812,9 @@ void verifyGroundSeams(SDL_Window* window, const std::filesystem::path& root,
     // alone: whatever differs between two captures is the grid.
     RenderFrameData floor;
     floor.viewMode = RenderViewMode::Isometric3D;
-    floor.levelWidth = 8;
-    floor.levelHeight = 8;
-    floor.levelDepth = 2;
+    floor.boardWidth = 8;
+    floor.boardHeight = 8;
+    floor.boardDepth = 2;
     floor.skyCloudsEnabled = false;
     floor.lighting.sun.intensity = 0;
     floor.lighting.sun.direction = { 0.8f, 0.0f, 0.6f };
@@ -3032,7 +3032,7 @@ void verifyEnemyGates(SDL_Window* window, const std::filesystem::path& root,
     const auto capture = [&](bool enemyGate, float time, float opacity) {
         auto frame = scene({ 0.48f, 0.44f, 0.38f, 1.0f }, false);
         frame.effectAnimationTimeSeconds = time;
-        appendGateEffect(frame, Level::Gate { .cell = { 1, 1, 1 },
+        appendGateEffect(frame, Puzzle::Gate { .cell = { 1, 1, 1 },
             .color = enemyGateColor, .enemyGate = enemyGate }, manifest, opacity, time);
         renderer.waitForAssets(renderAssetRequirementsForFrame(frame));
         for (int repeat = 0; repeat < 3; ++repeat) {
@@ -3086,15 +3086,15 @@ void verifyEnemyGates(SDL_Window* window, const std::filesystem::path& root,
 
 // The island mist fixture: two slabs of ground with a slot between them,
 // zoomed out so there is open air on every side and the medium below is
-// what is seen. The camera still frames the level itself, which is the
+// what is seen. The camera still frames the board itself, which is the
 // rectangle the mist gathers under.
 RenderFrameData islandMistScene(bool mist, bool shadows, bool sky)
 {
     RenderFrameData frame;
     frame.viewMode = RenderViewMode::Isometric3D;
-    frame.levelWidth = 8;
-    frame.levelHeight = 6;
-    frame.levelDepth = 2;
+    frame.boardWidth = 8;
+    frame.boardHeight = 6;
+    frame.boardDepth = 2;
     frame.viewportCamera = RenderFrameData::ViewportCameraTransform { .zoom = 0.42f };
     frame.skyCloudsEnabled = sky;
     frame.backgroundColor = { 0.02f, 0.02f, 0.03f };
@@ -3266,7 +3266,7 @@ void verifyIslandMist(SDL_Window* window, const std::filesystem::path& root,
     verify(islandPixels > 4000 && airPixels > 100000,
         "Island mist fixture did not frame an island in open air");
     verify(changedIslandPixels == 0,
-        "Island mist changed pixels of the level above it");
+        "Island mist changed pixels of the board above it");
     verify(meanGain > 4.0, "Island mist did not light the air around the island");
     verify(shadedAir > airPixels / 50,
         "The island did not cast its shadow through the mist below it");
@@ -3299,7 +3299,7 @@ RenderFrameData cloudLightScene(bool clouds, float timeSeconds, float mediumGain
 // One sheet that fills the view, lying on height zero, where a surface
 // reads the cloud light map at the very place it stands on: the place the
 // camera sees the sky through, were the sheet not there. It has no height,
-// so that the camera frames the level alike with it and without. No mist,
+// so that the camera frames the board alike with it and without. No mist,
 // so that nothing but the sheet's own light changes.
 RenderFrameData cloudLightSheet(bool sheet, bool clouds, float timeSeconds)
 {

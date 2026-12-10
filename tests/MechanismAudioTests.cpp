@@ -25,27 +25,27 @@ std::size_t count(const std::vector<GameplaySoundCue>& sounds, GameplaySound sou
 }
 
 struct Board {
-    Level level;
+    Puzzle puzzle;
     GameplaySession session;
     GameplayPresentation presentation;
 
-    explicit Board(Level loaded) : level(std::move(loaded))
+    explicit Board(Puzzle loaded) : puzzle(std::move(loaded))
     {
-        session.reset(level);
+        session.reset(puzzle);
         session.setStepDurationSeconds(0.1f);
         presentation.resetEntities(session.state());
     }
 
     GameplayLoop::UpdateResult update(GameplayLoop::InputFrame input = {}, float dt = 0.15f)
     {
-        return GameplayLoop::update(level, session, presentation, input, dt, true);
+        return GameplayLoop::update(puzzle, session, presentation, input, dt, true);
     }
 };
 
 void testLeversAndLocksHaveDirectionalEdgesWithoutLatchedRepetition()
 {
     TEST("leversAndLocksHaveDirectionalEdgesWithoutLatchedRepetition");
-    Board board(Level::loadFromDefinition({
+    Board board(Puzzle::loadFromDefinition({
         .layers = { { "...." }, { "C  J" } },
         .lockPlates = { { .cell = { 3, 0, 1 }, .pressurePlates = { { 0, 0, 1 } } } },
         .plates = { { .cell = { 0, 0, 1 }, .tile = TileType::LeverNorth } },
@@ -73,24 +73,24 @@ void testLeversAndLocksHaveDirectionalEdgesWithoutLatchedRepetition()
 void testGoalsSpeakOnOccupancyEdgesAndCoalesceMultipleHeroes()
 {
     TEST("goalsSpeakOnOccupancyEdgesAndCoalesceMultipleHeroes");
-    Board board(Level::loadFromLayers({ { "....." }, { "CE   " } }, "goal audio"));
+    Board board(Puzzle::loadFromLayers({ { "....." }, { "CE   " } }, "goal audio"));
     const auto entered = board.update({ .right = { .pressed = true } });
     CHECK(count(entered.sounds, GameplaySound::GoalEnter) == 1);
     CHECK(count(board.update({}, 0.5f).sounds, GameplaySound::GoalEnter) == 0);
     CHECK(count(board.update({ .right = { .pressed = true } }).sounds, GameplaySound::GoalLeave) == 1);
 
-    const auto level = Level::loadFromLayers(
+    const auto puzzle = Puzzle::loadFromLayers(
         { { "...", "..." }, { "CE ", "KE " } }, "coalesced goal audio");
     ActionPlan action;
-    action.before = rules::initialState(level);
+    action.before = rules::initialState(puzzle);
     action.after = action.before;
     for (auto& player : action.after.players) ++player.cell.x;
     std::vector<GameplaySoundCue> cues;
-    appendMechanismSoundCues(cues, level, action, {}, 0.1f);
+    appendMechanismSoundCues(cues, puzzle, action, {}, 0.1f);
     CHECK(count(cues, GameplaySound::GoalEnter) == 1);
     action.before = action.after;
     cues.clear();
-    appendMechanismSoundCues(cues, level, action, {}, 0.1f);
+    appendMechanismSoundCues(cues, puzzle, action, {}, 0.1f);
     CHECK(cues.empty());
 }
 
@@ -101,7 +101,7 @@ void testRedUnlockHasOneGateOpenSoundWithoutMovementOrBlockedFeedback()
         { ".....", "....." }, { "     ", " CG  " },
     };
     layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterRedSouth);
-    Board board(Level::loadFromDefinition({
+    Board board(Puzzle::loadFromDefinition({
         .layers = layers,
         .gates = { { .cell = { 2, 1, 1 }, .color = { 1, 0, 0 } } },
     }, "red gate opening audio"));
@@ -126,13 +126,13 @@ void testRedUnlockHasOneGateOpenSoundWithoutMovementOrBlockedFeedback()
     CHECK(count(back.sounds, GameplaySound::GateClose) == 0);
     const auto locked = board.update({ .undoPressed = true }, 0.3f);
     CHECK(count(locked.sounds, GameplaySound::GateClose) == 0);
-    CHECK(!rules::isGateOpen(board.level, board.session.state(), board.level.gates()[0]));
+    CHECK(!rules::isGateOpen(board.puzzle, board.session.state(), board.puzzle.gates()[0]));
 }
 
 void testCartTripHasOneDepartureArrivalAndRearClearGateClose()
 {
     TEST("cartTripHasOneDepartureArrivalAndRearClearGateClose");
-    Board board(Level::loadFromDefinition({
+    Board board(Puzzle::loadFromDefinition({
         .layers = { { "......" }, { "Q M-g_" } },
         .plates = { { { 0, 0, 1 }, TileType::Button },
             { { 2, 0, 1 }, TileType::RailStopEastWest },
@@ -178,7 +178,7 @@ void testCartTripHasOneDepartureArrivalAndRearClearGateClose()
 void testElevatorDepartureAndArrivalFollowItsActualPlatformTrack()
 {
     TEST("elevatorDepartureAndArrivalFollowItsActualPlatformTrack");
-    Board board(Level::loadFromDefinition({
+    Board board(Puzzle::loadFromDefinition({
         .layers = { { "....=." }, { "Q   R " }, { "      " }, { "      " } },
         .plates = { { { 0, 0, 1 }, TileType::Button } },
         .elevators = { { .cell = { 4, 0, 0 },
@@ -202,32 +202,32 @@ void testElevatorDepartureAndArrivalFollowItsActualPlatformTrack()
 void testRobotReversalAndBardPulseRequireActualRuleOutcomes()
 {
     TEST("robotReversalAndBardPulseRequireActualRuleOutcomes");
-    Board robot(Level::loadFromLayers({ { "...." }, { "C }#" } }, "robot reversal audio"));
+    Board robot(Puzzle::loadFromLayers({ { "...." }, { "C }#" } }, "robot reversal audio"));
     const auto reverse = robot.update({}, 0.01f);
     CHECK(count(reverse.sounds, GameplaySound::RobotReverse) == 1);
     CHECK(count(robot.update({}, 0.1f).sounds, GameplaySound::RobotReverse) == 0);
 
-    Board bard(Level::loadFromLayers(
+    Board bard(Puzzle::loadFromLayers(
         { { ".....", "....." }, { " B   ", " R   " } }, "bard pulse audio"));
     CHECK(count(bard.update({ .right = { .pressed = true } }, 0.1f).sounds, GameplaySound::BardMove) == 1);
     CHECK(bard.session.state().movables[0].cell == GridPosition3({ 2, 1, 1 }));
     CHECK(count(bard.update({}, 0.3f).sounds, GameplaySound::BardMove) == 0);
     CHECK(count(bard.update({ .right = { .pressed = true } }, 0.1f).sounds, GameplaySound::BardMove) == 1);
 
-    Board blocked(Level::loadFromLayers(
+    Board blocked(Puzzle::loadFromLayers(
         { { "....", "...." }, { " R# ", " B  " } }, "blocked bard aura audio"));
     CHECK(count(blocked.update({ .right = { .pressed = true } }).sounds, GameplaySound::BardMove) == 0);
     CHECK(blocked.session.state().players[0].cell == GridPosition3({ 2, 1, 1 }));
 }
 
-std::vector<GameplaySoundCue> mechanismCuesForPlan(const Level& level, plans::PlannedAction plan)
+std::vector<GameplaySoundCue> mechanismCuesForPlan(const Puzzle& puzzle, plans::PlannedAction plan)
 {
     GameplayPresentation presentation;
     presentation.resetEntities(plan.action.before);
     plan.action.presentation = presentation.buildActionPresentation(
-        plan.action, plan.legs, &level, &plan.portalTransits, 0.1f);
+        plan.action, plan.legs, &puzzle, &plan.portalTransits, 0.1f);
     std::vector<GameplaySoundCue> cues;
-    appendMechanismSoundCues(cues, level, plan.action, plan.legs, plan.action.durationSeconds, 0.1f);
+    appendMechanismSoundCues(cues, puzzle, plan.action, plan.legs, plan.action.durationSeconds, 0.1f);
     return cues;
 }
 
@@ -238,14 +238,14 @@ void testBardPriorityOverridesBeltAndSlideForActualMovingUnits()
         std::string units = "     ";
         units[1] = token;
         if (token != 'I') units[2] = '>';
-        const auto level = Level::loadFromLayers({
+        const auto puzzle = Puzzle::loadFromLayers({
             { ".....", ".....", ".....", "....." },
             { units, "     ", " B   ", "     " },
         }, "bard motion priority audio");
-        const auto initial = rules::initialState(level);
+        const auto initial = rules::initialState(puzzle);
         // The first real aura pulse puts a rock/enemy onto its belt, or gives
         // an ice block normal slide momentum. The second pulse overrides it.
-        const auto primed = plans::planPlayerStep(level, initial, MoveDirection::Right, {}, 0.1f);
+        const auto primed = plans::planPlayerStep(puzzle, initial, MoveDirection::Right, {}, 0.1f);
         CHECK(primed.has_value());
         if (!primed) continue;
         if (token == 'I') {
@@ -253,58 +253,58 @@ void testBardPriorityOverridesBeltAndSlideForActualMovingUnits()
         } else {
             const auto cell = token == 'N' ? primed->action.after.enemies[0].cell
                                           : primed->action.after.movables[0].cell;
-            CHECK(rules::conveyorDirectionAt(level, primed->action.after, cell) == MoveDirection::Right);
+            CHECK(rules::conveyorDirectionAt(puzzle, primed->action.after, cell) == MoveDirection::Right);
         }
         const auto moved = plans::planPlayerStep(
-            level, primed->action.after, MoveDirection::Down, {}, 0.1f);
+            puzzle, primed->action.after, MoveDirection::Down, {}, 0.1f);
         CHECK(moved.has_value());
         if (!moved) continue;
         const auto cell = token == 'N' ? moved->action.after.enemies[0].cell
                                       : moved->action.after.movables[0].cell;
         CHECK(cell == GridPosition3({ 2, 1, 1 }));
-        CHECK(count(mechanismCuesForPlan(level, *moved), GameplaySound::BardMove) == 1);
+        CHECK(count(mechanismCuesForPlan(puzzle, *moved), GameplaySound::BardMove) == 1);
     }
 }
 
 void testConflictingBardsDoNotClaimAUnitsFallbackSlide()
 {
     TEST("conflictingBardsDoNotClaimAUnitsFallbackSlide");
-    const auto level = Level::loadFromLayers({
+    const auto puzzle = Puzzle::loadFromLayers({
         { ".....", ".....", ".....", "....." },
         { "  I  ", " B   ", "   B ", "     " },
     }, "conflicting bard priority audio");
-    auto before = rules::initialState(level);
+    auto before = rules::initialState(puzzle);
     before.players[0].sliding = MoveDirection::Right;
     before.players[1].sliding = MoveDirection::Left;
     before.movables[0].sliding = MoveDirection::Right;
-    const auto after = rules::step(level, before);
+    const auto after = rules::step(puzzle, before);
     CHECK(after.players[0].cell == GridPosition3({ 2, 1, 1 }));
     CHECK(after.players[1].cell == GridPosition3({ 2, 2, 1 }));
     CHECK(after.movables[0].cell == GridPosition3({ 3, 0, 1 }));
     plans::PlannedAction plan;
     plan.action = { .before = before, .after = after, .durationSeconds = 0.1f };
     plan.legs = { after };
-    CHECK(count(mechanismCuesForPlan(level, plan), GameplaySound::BardMove) == 0);
+    CHECK(count(mechanismCuesForPlan(puzzle, plan), GameplaySound::BardMove) == 0);
 }
 
 void testRobotReverseSurvivesASimultaneousLinkedQuarterTurn()
 {
     TEST("robotReverseSurvivesASimultaneousLinkedQuarterTurn");
     for (const auto tile : { TileType::RotatorClockwise, TileType::RotatorCounterClockwise }) {
-        const auto level = Level::loadFromDefinition({
+        const auto puzzle = Puzzle::loadFromDefinition({
             .layers = { { "....." }, { "CP}# " } },
             .rotators = { { .cell = { 2, 0, 1 }, .pressurePlates = { { 1, 0, 1 } } } },
             .plates = { { .cell = { 2, 0, 1 }, .tile = tile } },
         }, "robot reverse and rotator audio");
-        const auto before = rules::initialState(level);
+        const auto before = rules::initialState(puzzle);
         for (const int patrolRate : { 1, 0 }) {
-            const auto after = rules::step(level, before, MoveDirection::Right, { .robot = patrolRate });
+            const auto after = rules::step(puzzle, before, MoveDirection::Right, { .robot = patrolRate });
             CHECK(after.movables[0].cell == before.movables[0].cell);
             GameplayPresentation presentation;
             presentation.resetEntities(before);
             ActionPlan action { .before = before, .after = after, .durationSeconds = 0.1f };
-            action.presentation = presentation.buildActionPresentation(action, &level);
-            const auto cues = presentation.buildActionSoundCues(level, action, { after }, {}, 0.1f);
+            action.presentation = presentation.buildActionPresentation(action, &puzzle);
+            const auto cues = presentation.buildActionSoundCues(puzzle, action, { after }, {}, 0.1f);
             CHECK(count(cues, GameplaySound::RobotReverse) == static_cast<std::size_t>(patrolRate));
             CHECK(count(cues, GameplaySound::RotatorTurn) == 1);
         }
@@ -316,7 +316,7 @@ void testLadderContactsFollowVerticalTravelAndDoNotRepeatAgainstAWall()
     TEST("ladderContactsFollowVerticalTravelAndDoNotRepeatAgainstAWall");
     // A wall blocks further leftward steps at the ladder's top. The board
     // edge is open air, so it cannot hold the hero in place for this check.
-    Board board(Level::loadFromLayers(
+    Board board(Puzzle::loadFromLayers(
         { { "...." }, { "..LC" }, { "#   " } }, "ladder audio"));
     CHECK(count(board.update({ .left = { .pressed = true } }).sounds, GameplaySound::LadderStep) == 0);
     const auto climb = board.update({ .left = { .pressed = true, .down = true } }, 0.6f);
@@ -361,8 +361,8 @@ struct MovingObject {
 void testMovementBedsRequireForwardPhysicalMotionAndTheRightSurface()
 {
     TEST("movementBedsRequireForwardPhysicalMotionAndTheRightSurface");
-    const auto ground = Level::loadFromLayers({ { "....." }, { "C    " } }, "movement bed ground");
-    const auto water = Level::loadFromLayers({ { ".WWWW" }, { "C    " } }, "movement bed water");
+    const auto ground = Puzzle::loadFromLayers({ { "....." }, { "C    " } }, "movement bed ground");
+    const auto water = Puzzle::loadFromLayers({ { ".WWWW" }, { "C    " } }, "movement bed water");
     for (const auto type : { TileType::RobotEast, TileType::Ice, TileType::LilyPad, TileType::Rock }) {
         MovingObject object(type);
         object.sample();

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "engine/LevelLocation.hpp"
+#include "engine/PuzzleId.hpp"
 #include "engine/Math.hpp"
 #include "engine/SplatCanvas.hpp"
 #include "engine/render/RenderTypes.hpp"
@@ -15,15 +15,15 @@ namespace sokoban {
 
 class AssetManifest;
 
-// Paint session for one screen's ground splat map and its tiled neighbours.
+// Paint session for a puzzle or a group of adjacent overworld ground splat maps.
 //
 // Owns the editable canvas, the brush, stroke-level undo, and saving. Headless
 // and renderer-free: it takes world-tile positions and hands back a canvas, so
 // the editor decides when to paint and the renderer decides when to re-upload.
 //
-// Deliberately separate from LevelEditor: that class is about tile documents,
+// Deliberately separate from PuzzleEditor: that class is about tile documents,
 // and a splat map is a different asset with a different lifetime. They are
-// linked only by the document path, which names the screen.
+// linked by the document path.
 class SplatPainter {
 public:
     // Maximum number of strokes that can be undone. Each entry copies all
@@ -38,9 +38,7 @@ public:
             Vec2 originTiles {};
         };
 
-        // The .scr being edited; its name determines which screen's map to
-        // open. A document outside the levels tree is not a screen and cannot
-        // be painted.
+        // A canonical puzzle file identifies its map. Other boards supply a texture name.
         std::filesystem::path documentPath;
         uint32_t boardTilesWide = 0;
         uint32_t boardTilesHigh = 0;
@@ -51,23 +49,20 @@ public:
         // pipeline. Empty to skip.
         std::filesystem::path runtimeAssetRoot;
         // The selected splat definition supplies its manifest mask name.
-        // Also supports stable-ID overworld maps and legacy screen conventions.
+        // Also supports stable-ID overworld maps and imported puzzle filenames.
         std::optional<std::string> textureName;
         // Distinct adjacent maps receive brush spillover in their own local
         // coordinates. The active map is always at (0,0).
         std::vector<TiledMap> tiledMaps;
     };
 
-    // Opens the map for `request`'s screen, creating a blank one if the file
-    // is missing. Returns false and sets `status()` when the document is not a
-    // screen, or when the manifest declares no map for it - the latter being
-    // the "added a screen, forgot the manifest entry" case, which would
-    // otherwise silently paint a map nothing reads.
+    // Opens the requested map. A registered texture without image data starts blank.
+    // Invalid documents and missing texture registrations leave the session closed.
     bool open(const OpenRequest& request, const AssetManifest& manifest);
     void close();
 
     [[nodiscard]] bool active() const { return active_; }
-    [[nodiscard]] std::optional<LevelLocation> location() const;
+    [[nodiscard]] std::optional<PuzzleId> location() const;
     [[nodiscard]] const std::filesystem::path& documentPath() const
     {
         return documentPath_;
@@ -137,7 +132,7 @@ private:
     bool strokeActive_ = false;
     bool strokeChanged_ = false;
     Vec2 lastPosition_ {};
-    std::optional<LevelLocation> location_;
+    std::optional<PuzzleId> location_;
     std::vector<Map> maps_;
     SplatCanvas emptyCanvas_;
     SplatCanvas::Brush brush_;
@@ -168,7 +163,7 @@ struct CreatedSplatMap {
 // work; that case still reports the path, since the caller only needs the
 // entry to exist.
 [[nodiscard]] CreatedSplatMap createBlankSplatMap(
-    LevelLocation location,
+    PuzzleId location,
     uint32_t boardTilesWide,
     uint32_t boardTilesHigh,
     const std::filesystem::path& sourceAssetRoot,

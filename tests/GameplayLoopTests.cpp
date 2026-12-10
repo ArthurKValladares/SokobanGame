@@ -21,7 +21,7 @@ bool onlySound(const GameplayLoop::UpdateResult& result, GameplaySound sound)
     return result.sounds.size() == 1 && result.sounds.front().sound == sound;
 }
 
-Level makeLevel(const std::vector<std::vector<std::string>>& layers)
+Puzzle makePuzzle(const std::vector<std::vector<std::string>>& layers)
 {
     std::vector<std::string> lines;
     for (std::size_t layer = 0; layer < layers.size(); ++layer) {
@@ -29,23 +29,23 @@ Level makeLevel(const std::vector<std::vector<std::string>>& layers)
         lines.insert(lines.end(), layers[layer].begin(), layers[layer].end());
         lines.emplace_back();
     }
-    return Level::loadFromLines(lines, "gameplay loop test");
+    return Puzzle::loadFromLines(lines, "gameplay loop test");
 }
 
 void testEngineerGemInputIsSeparateFromActivate()
 {
     TEST("engineerGemInputIsSeparateFromActivate");
-    const Level level = Level::loadFromLines({
+    const Puzzle puzzle = Puzzle::loadFromLines({
         "@character engineer", "@gem {\"cell\":[1,0,1]}",
         "@gemreceiver {\"cell\":[2,0,1]}",
         "@layer 0", "....", "@layer 1", "CRP ",
     }, "engineer input loop");
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
     const auto update = [&](GameplayLoop::InputFrame input) {
-        return GameplayLoop::update(level, session, presentation, input, 0.5f, true);
+        return GameplayLoop::update(puzzle, session, presentation, input, 0.5f, true);
     };
     (void)update({ .right = { .pressed = true } });
     const auto onGem = session.state();
@@ -56,10 +56,10 @@ void testEngineerGemInputIsSeparateFromActivate()
     CHECK(session.state().movables[0].dead);
     (void)update({ .right = { .pressed = true } });
     (void)update({ .interactPressed = true });
-    CHECK(!rules::gemReceiversFilled(level, session.state()));
+    CHECK(!rules::gemReceiversFilled(puzzle, session.state()));
     (void)update({ .handleGemPressed = true });
     CHECK(session.state().players[0].carriedGems.empty());
-    CHECK(rules::gemReceiversFilled(level, session.state()));
+    CHECK(rules::gemReceiversFilled(puzzle, session.state()));
 }
 
 void testHeldPinkTeleportRejectsOnlyAfterTheSuccessfulJumpCommits()
@@ -69,16 +69,16 @@ void testHeldPinkTeleportRejectsOnlyAfterTheSuccessfulJumpCommits()
         { ".......", "......." }, { "       ", " C    R" },
     };
     layers[1][1][0] = tileTypeToChar(TileType::BeamEmitterPinkEast);
-    const Level level = Level::loadFromDefinition({ .layers = layers }, "pink held teleport feedback");
+    const Puzzle puzzle = Puzzle::loadFromDefinition({ .layers = layers }, "pink held teleport feedback");
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     session.setStepDurationSeconds(0.2f);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
     std::size_t rejected = 0;
     bool sawActiveTeleport = false;
     for (int frame = 0; frame < 50; ++frame) {
-        const auto update = GameplayLoop::update(level, session, presentation,
+        const auto update = GameplayLoop::update(puzzle, session, presentation,
             { .right = { .pressed = frame == 0, .down = true } }, 1.0f / 60.0f, false);
         sawActiveTeleport |= session.moving() && !presentation.players()[0].motion.moving;
         for (const auto& cue : update.feedback) {
@@ -100,20 +100,20 @@ void testHeldPinkTeleportRejectsOnlyAfterTheSuccessfulJumpCommits()
 void testRobotCarriesHeroWithSmoothMotionAndFrameCatchUp()
 {
     TEST("robotCarriesHeroWithSmoothMotionAndFrameCatchUp");
-    const Level level = makeLevel({ { "......" }, { " }    " }, { " C    " } });
+    const Puzzle puzzle = makePuzzle({ { "......" }, { " }    " }, { " C    " } });
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     session.setStepDurationSeconds(0.2f);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
-    (void)GameplayLoop::update(level, session, presentation, {}, 0.1f, true);
+    (void)GameplayLoop::update(puzzle, session, presentation, {}, 0.1f, true);
     CHECK(session.state().movables[0].cell == GridPosition3({ 1, 0, 1 }));
     CHECK(presentation.movables()[0].renderPosition.x > 1.0f);
     CHECK(presentation.movables()[0].renderPosition.x < 2.0f);
     CHECK(std::abs(presentation.movables()[0].robotDriveTimeSeconds - 0.20f) < 0.0001f);
     CHECK(std::abs(presentation.players()[0].motion.renderPosition.x -
         presentation.movables()[0].renderPosition.x) < 0.0001f);
-    (void)GameplayLoop::update(level, session, presentation, {}, 1.5f, true);
+    (void)GameplayLoop::update(puzzle, session, presentation, {}, 1.5f, true);
     CHECK(session.state().movables[0].cell == GridPosition3({ 3, 0, 1 }));
     CHECK(session.state().players[0].cell == GridPosition3({ 3, 0, 2 }));
     CHECK(session.playerMoveCount() == 0);
@@ -124,28 +124,28 @@ void testRobotCarriesHeroWithSmoothMotionAndFrameCatchUp()
 void testRobotHalfSpeedAndFreeDwellFollowSimulationTime()
 {
     TEST("robotHalfSpeedAndFreeDwellFollowSimulationTime");
-    const Level level = makeLevel({ { "........" }, { "C}      " } });
+    const Puzzle puzzle = makePuzzle({ { "........" }, { "C}      " } });
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
-    (void)GameplayLoop::update(level, session, presentation, {}, 0.25f, true);
+    (void)GameplayLoop::update(puzzle, session, presentation, {}, 0.25f, true);
     CHECK(std::abs(presentation.movables()[0].renderPosition.x - 1.5f) < 0.0001f);
     CHECK(std::abs(presentation.movables()[0].robotDriveTimeSeconds - 0.5f) < 0.0001f);
-    (void)GameplayLoop::update(level, session, presentation, {}, 0.25f, true);
+    (void)GameplayLoop::update(puzzle, session, presentation, {}, 0.25f, true);
     CHECK(session.state().movables[0].cell == GridPosition3({ 2, 0, 1 }));
     CHECK(!session.moving());
     CHECK(session.timeToNextRobotPatrol() == config::robotPatrolPauseSeconds);
     CHECK(presentation.movables()[0].robotDriveSamples.empty());
-    (void)GameplayLoop::update(level, session, presentation, {}, 0.25f, true);
+    (void)GameplayLoop::update(puzzle, session, presentation, {}, 0.25f, true);
     CHECK(!session.moving());
     CHECK(std::abs(presentation.movables()[0].robotDriveTimeSeconds - 1.0f) < 0.0001f);
-    (void)GameplayLoop::update(level, session, presentation, {}, 0.25f, true);
+    (void)GameplayLoop::update(puzzle, session, presentation, {}, 0.25f, true);
     CHECK(!session.timeToNextRobotPatrol());
-    (void)GameplayLoop::update(level, session, presentation, {}, 0.25f, true);
+    (void)GameplayLoop::update(puzzle, session, presentation, {}, 0.25f, true);
     CHECK(std::abs(presentation.movables()[0].renderPosition.x - 2.5f) < 0.0001f);
     CHECK(std::abs(presentation.movables()[0].robotDriveTimeSeconds - 1.5f) < 0.0001f);
-    (void)GameplayLoop::update(level, session, presentation, {}, 1.5f, true);
+    (void)GameplayLoop::update(puzzle, session, presentation, {}, 1.5f, true);
     CHECK(session.state().movables[0].cell == GridPosition3({ 4, 0, 1 }));
     CHECK(std::abs(presentation.movables()[0].robotDriveTimeSeconds - 3.0f) < 0.0001f);
     CHECK(presentation.movables()[0].robotDriveSamples.size() <= 1);
@@ -154,12 +154,12 @@ void testRobotHalfSpeedAndFreeDwellFollowSimulationTime()
 void testWaterStreamCarriesPadAndRiderAtHalfSpeedWhileBeltsKeepTheirSpeed()
 {
     TEST("waterStreamCarriesPadAndRiderAtHalfSpeedWhileBeltsKeepTheirSpeed");
-    const Level level = makeLevel({
+    const Puzzle puzzle = makePuzzle({
         { "W\"WWW", "....." },
         { " $   ", "R>   " },
         { " C   ", "     " },
     });
-    auto initial = rules::initialState(level);
+    auto initial = rules::initialState(puzzle);
     // A rock cannot be authored in the belt's own cell. Start it there as
     // though an earlier player push had just finished.
     initial.movables[1].cell = { 1, 1, 1 };
@@ -169,7 +169,7 @@ void testWaterStreamCarriesPadAndRiderAtHalfSpeedWhileBeltsKeepTheirSpeed()
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
 
-    (void)GameplayLoop::update(level, session, presentation, {}, 0.125f, true);
+    (void)GameplayLoop::update(puzzle, session, presentation, {}, 0.125f, true);
     CHECK(session.state().movables[0].cell == GridPosition3({ 1, 0, 1 }));
     CHECK(session.state().players[0].cell == GridPosition3({ 1, 0, 2 }));
     CHECK(std::abs(presentation.movables()[0].renderPosition.x - 1.5f) < 0.0001f);
@@ -178,7 +178,7 @@ void testWaterStreamCarriesPadAndRiderAtHalfSpeedWhileBeltsKeepTheirSpeed()
     CHECK(std::abs(presentation.movables()[1].renderPosition.x - 2.0f) < 0.0001f);
     CHECK(session.inFlight().size() == 1);
 
-    (void)GameplayLoop::update(level, session, presentation, {}, 0.125f, true);
+    (void)GameplayLoop::update(puzzle, session, presentation, {}, 0.125f, true);
     CHECK(session.state().movables[0].cell == GridPosition3({ 2, 0, 1 }));
     CHECK(session.state().players[0].cell == GridPosition3({ 2, 0, 2 }));
     CHECK(std::abs(presentation.movables()[0].renderPosition.x - 2.0f) < 0.0001f);
@@ -190,26 +190,26 @@ void testWaterStreamCarriesPadAndRiderAtHalfSpeedWhileBeltsKeepTheirSpeed()
 void testWaterStreamCornersKeepHalfSpeedThroughLongFrameCatchUp()
 {
     TEST("waterStreamCornersKeepHalfSpeedThroughLongFrameCatchUp");
-    const Level level = makeLevel({
+    const Puzzle puzzle = makePuzzle({
         { "W\",WW", "WW,WW", "WWWWW" },
         { " $   ", "     ", "     " },
         { " C   ", "     ", "     " },
     });
     GameplaySession split;
-    split.reset(level);
+    split.reset(puzzle);
     split.setStepDurationSeconds(0.125f);
     GameplayPresentation splitPresentation;
     splitPresentation.resetEntities(split.state());
     GameplaySession catchUp;
-    catchUp.reset(level);
+    catchUp.reset(puzzle);
     catchUp.setStepDurationSeconds(0.125f);
     GameplayPresentation catchUpPresentation;
     catchUpPresentation.resetEntities(catchUp.state());
 
     for (int frame = 0; frame < 5; ++frame) {
-        (void)GameplayLoop::update(level, split, splitPresentation, {}, 0.125f, true);
+        (void)GameplayLoop::update(puzzle, split, splitPresentation, {}, 0.125f, true);
     }
-    (void)GameplayLoop::update(level, catchUp, catchUpPresentation, {}, 0.625f, true);
+    (void)GameplayLoop::update(puzzle, catchUp, catchUpPresentation, {}, 0.625f, true);
     // Two stream tiles have committed, and the third is halfway through.
     // A current changes direction on the corner without adding a pause.
     CHECK(split.state().movables[0].cell == GridPosition3({ 2, 1, 1 }));
@@ -225,8 +225,8 @@ void testWaterStreamCornersKeepHalfSpeedThroughLongFrameCatchUp()
     CHECK(std::abs(catchUpPresentation.players()[0].motion.renderPosition.y -
         splitPresentation.players()[0].motion.renderPosition.y) < 0.0001f);
 
-    (void)GameplayLoop::update(level, split, splitPresentation, {}, 0.125f, true);
-    (void)GameplayLoop::update(level, catchUp, catchUpPresentation, {}, 0.125f, true);
+    (void)GameplayLoop::update(puzzle, split, splitPresentation, {}, 0.125f, true);
+    (void)GameplayLoop::update(puzzle, catchUp, catchUpPresentation, {}, 0.125f, true);
     CHECK(split.state().movables[0].cell == GridPosition3({ 2, 2, 1 }));
     CHECK(split.state().players[0].cell == GridPosition3({ 2, 2, 2 }));
     CHECK(catchUp.state() == split.state());
@@ -237,18 +237,18 @@ void testWaterStreamCornersKeepHalfSpeedThroughLongFrameCatchUp()
 void testPushingALilyPadAndRiderKeepsTheOrdinaryStepSpeed()
 {
     TEST("pushingALilyPadAndRiderKeepsTheOrdinaryStepSpeed");
-    const Level level = makeLevel({ { "..WWW" }, { "C$   " }, { " C   " } });
+    const Puzzle puzzle = makePuzzle({ { "..WWW" }, { "C$   " }, { " C   " } });
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     session.setStepDurationSeconds(0.125f);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
 
-    (void)GameplayLoop::update(level, session, presentation,
+    (void)GameplayLoop::update(puzzle, session, presentation,
         { .right = { .pressed = true } }, 0.0625f, true);
     CHECK(std::abs(presentation.movables()[0].renderPosition.x - 1.5f) < 0.0001f);
     CHECK(std::abs(presentation.players()[1].motion.renderPosition.x - 1.5f) < 0.0001f);
-    (void)GameplayLoop::update(level, session, presentation, {}, 0.0625f, true);
+    (void)GameplayLoop::update(puzzle, session, presentation, {}, 0.0625f, true);
     CHECK(session.state().movables[0].cell == GridPosition3({ 2, 0, 1 }));
     CHECK(session.state().players[0].cell == GridPosition3({ 1, 0, 1 }));
     CHECK(session.state().players[1].cell == GridPosition3({ 2, 0, 2 }));
@@ -370,9 +370,9 @@ void testRenderedPlayerNeverGoesBackwards()
         std::vector<std::string>(10, "          "),
     };
     layers[1][0][0] = 'C';
-    const Level level = makeLevel(layers);
+    const Puzzle puzzle = makePuzzle(layers);
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     session.setStepDurationSeconds(0.15f);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
@@ -401,7 +401,7 @@ void testRenderedPlayerNeverGoesBackwards()
         // `presentation` move, and say nothing about what the step returned.
         // The rest of this file captures the result, because it checks it.
         static_cast<void>(GameplayLoop::update(
-            level,
+            puzzle,
             session,
             presentation,
             goRight ? holdRight : holdDown,
@@ -438,12 +438,12 @@ void testChainedSlideIsDrawnTileByTile()
     // at its destination, for the whole slide. Nothing caught it, because the
     // committed state and the plan were both correct; only the sampled position
     // between them was wrong.
-    const Level level = makeLevel({
+    const Puzzle puzzle = makePuzzle({
         { "..........", ".........." },
         { "CI      # ", "          " },
     });
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     session.setStepDurationSeconds(0.15f);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
@@ -454,14 +454,14 @@ void testChainedSlideIsDrawnTileByTile()
     const GameplayLoop::InputFrame idle {};
 
     static_cast<void>(GameplayLoop::update(
-        level, session, presentation, push, 1.0f / 60.0f, false));
+        puzzle, session, presentation, push, 1.0f / 60.0f, false));
     float previous = presentation.movables().front().renderPosition.x;
     float worst = 0.0f;
     int jumps = 0;
     // Only the push is driven; the rest is the slide playing out on its own.
     for (int frame = 0; frame < 20; ++frame) {
         static_cast<void>(GameplayLoop::update(
-            level, session, presentation, idle, 1.0f / 60.0f, false));
+            puzzle, session, presentation, idle, 1.0f / 60.0f, false));
         const float x = presentation.movables().front().renderPosition.x;
         const float moved = std::abs(x - previous);
         // A frame carries dt/stepDuration of a tile; a whole tile is a snap.
@@ -485,18 +485,18 @@ void testChainedSlideIsDrawnTileByTile()
 void testHeldMoveFollowsDirectlyBehindSlide()
 {
     TEST("heldMoveFollowsDirectlyBehindSlide");
-    const Level level = makeLevel({
+    const Puzzle puzzle = makePuzzle({
         { "............." },
         { "CI          #" },
     });
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     session.setStepDurationSeconds(0.1f);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
 
     static_cast<void>(GameplayLoop::update(
-        level,
+        puzzle,
         session,
         presentation,
         { .right = { .pressed = true, .down = true } },
@@ -504,7 +504,7 @@ void testHeldMoveFollowsDirectlyBehindSlide()
         false));
     for (int frame = 1; frame < 35; ++frame) {
         static_cast<void>(GameplayLoop::update(
-            level,
+            puzzle,
             session,
             presentation,
             { .right = { .down = true } },
@@ -523,14 +523,14 @@ void testHeldMoveFollowsDirectlyBehindSlide()
 void testCompletingActionPreservesConcurrentPresentation()
 {
     TEST("completingActionPreservesConcurrentPresentation");
-    const Level level = makeLevel({
+    const Puzzle puzzle = makePuzzle({
         { "..........", ".........." },
         { "CI      # ", "          " },
     });
 
     const auto makeSession = [&] {
         GameplaySession session;
-        session.reset(level);
+        session.reset(puzzle);
         session.setStepDurationSeconds(0.125f);
         return session;
     };
@@ -546,7 +546,7 @@ void testCompletingActionPreservesConcurrentPresentation()
     presentation.resetEntities(session.state());
     const auto update = [&](GameplayLoop::InputFrame input, float dt) {
         static_cast<void>(GameplayLoop::update(
-            level, session, presentation, input, dt, false));
+            puzzle, session, presentation, input, dt, false));
     };
 
     update(push, 0.0625f);
@@ -600,18 +600,18 @@ void testCompletingActionPreservesConcurrentPresentation()
 void testPressurePlateSlidePreservesQueuedMovementAndPresentation()
 {
     TEST("pressurePlateSlidePreservesQueuedMovementAndPresentation");
-    const Level level = makeLevel({
+    const Puzzle puzzle = makePuzzle({
         { "..........", ".........." },
         { "CI  P   # ", "          " },
     });
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     session.setStepDurationSeconds(0.125f);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
     const auto update = [&](GameplayLoop::InputFrame input, float dt) {
         static_cast<void>(GameplayLoop::update(
-            level, session, presentation, input, dt, false));
+            puzzle, session, presentation, input, dt, false));
     };
 
     update({ .right = { .pressed = true, .down = true } }, 0.0625f);
@@ -648,33 +648,33 @@ void testPressurePlateSlidePreservesQueuedMovementAndPresentation()
     CHECK(session.state().players.front().cell == (GridPosition3 { 1, 1, 1 }));
     CHECK(session.state().movables.front().cell == (GridPosition3 { 7, 0, 1 }));
     CHECK(session.playerMoveCount() == 2);
-    CHECK(!rules::isPressurePlateActive(level, session.state(), { 4, 0, 1 }));
+    CHECK(!rules::isPressurePlateActive(puzzle, session.state(), { 4, 0, 1 }));
     CHECK(presentation.movables().front().renderPosition.x == 7.0f);
     CHECK(!presentation.movables().front().moving);
     GameplaySession restored;
-    CHECK(restored.restore(level, session.snapshot()));
+    CHECK(restored.restore(puzzle, session.snapshot()));
     CHECK(restored.state() == session.state());
 }
 
 void testMoveAdvancesSessionAndPresentation()
 {
     TEST("moveAdvancesSessionAndPresentation");
-    const Level level = makeLevel({ { "..." }, { "C  " } });
+    const Puzzle puzzle = makePuzzle({ { "..." }, { "C  " } });
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     session.setStepDurationSeconds(0.1f);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
 
     const GameplayLoop::UpdateResult result = GameplayLoop::update(
-        level,
+        puzzle,
         session,
         presentation,
         { .right = { .pressed = true, .down = true } },
         0.1f,
         false);
     CHECK(result.stateCommitted);
-    CHECK(!result.screenSolved);
+    CHECK(!result.puzzleSolved);
     CHECK(!result.mirrorActivated);
     CHECK(session.state().players[0].cell == (GridPosition3 { 1, 0, 1 }));
     CHECK(session.playerMoveCount() == 1);
@@ -683,17 +683,17 @@ void testMoveAdvancesSessionAndPresentation()
 void testMirrorInputCommitsAnInstantAction()
 {
     TEST("mirrorInputCommitsAnInstantAction");
-    const Level level = makeLevel({
+    const Puzzle puzzle = makePuzzle({
         { ".....", ".....", ".....", ".....", "....." },
         { "     ", "     ", "  3  ", "     ", "  C  " },
     });
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
 
     const GameplayLoop::UpdateResult result = GameplayLoop::update(
-        level,
+        puzzle,
         session,
         presentation,
         { .interactPressed = true },
@@ -715,7 +715,7 @@ void testInstantMirrorActivationAnimatesPressureEdges()
     TEST("instantMirrorActivationAnimatesPressureEdges");
     const GridPosition3 source { 2, 4, 1 };
     const GridPosition3 destination { 0, 2, 1 };
-    const Level level = Level::loadFromDefinition({
+    const Puzzle puzzle = Puzzle::loadFromDefinition({
         .layers = {
             { ".....", ".....", ".....", ".....", "....." },
             { "     ", "     ", "P 3  ", "     ", "  C  " },
@@ -723,11 +723,11 @@ void testInstantMirrorActivationAnimatesPressureEdges()
         .plates = { { source, TileType::PressurePlate } },
     }, "instant pressure reflection");
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
     const auto update = [&](GameplayLoop::InputFrame input, float dt) {
-        return GameplayLoop::update(level, session, presentation, input, dt, false);
+        return GameplayLoop::update(puzzle, session, presentation, input, dt, false);
     };
     const auto activation = update({ .interactPressed = true }, 0.06f);
     CHECK(activation.mirrorActivated);
@@ -750,17 +750,17 @@ void testInstantMirrorActivationAnimatesPressureEdges()
 void testRejectedMirrorInputDoesNotEmitActivation()
 {
     TEST("rejectedMirrorInputDoesNotEmitActivation");
-    const Level level = makeLevel({
+    const Puzzle puzzle = makePuzzle({
         { ".....", ".....", ".....", ".....", "....." },
         { "C    ", "     ", "  3  ", "     ", "     " },
     });
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
 
     const GameplayLoop::UpdateResult result = GameplayLoop::update(
-        level,
+        puzzle,
         session,
         presentation,
         { .interactPressed = true },
@@ -777,25 +777,25 @@ void testRejectedMirrorInputDoesNotEmitActivation()
 void testDruidPushAnimationAndSmokeOnCrystalChanges()
 {
     TEST("druidPushAnimationAndSmokeOnCrystalChanges");
-    const auto definition = Level::parseDefinition({
+    const auto definition = Puzzle::parseDefinition({
         "@druid {\"cell\":[0,0,1]}", "@layer 0", "...", "@layer 1", "CN ",
     }, "druid effects");
-    const auto level = Level::loadFromDefinition(definition, "druid effects");
+    const auto puzzle = Puzzle::loadFromDefinition(definition, "druid effects");
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
     const std::vector<GridPosition3> expected { { 1, 0, 1 } };
     for (int i = 0; i < 2; ++i) {
-        const auto started = GameplayLoop::update(level, session, presentation,
+        const auto started = GameplayLoop::update(puzzle, session, presentation,
             { .right = { .pressed = true, .down = true } }, 0.01f, false);
         CHECK(started.crystalPuffs.empty());
         CHECK(presentation.players()[0].animationUse == AnimationUse::PlayerPush);
         const auto committed = GameplayLoop::update(
-            level, session, presentation, {}, 1.0f, false);
+            puzzle, session, presentation, {}, 1.0f, false);
         CHECK(committed.crystalPuffs == expected);
         CHECK(session.state().players[0].cell == (GridPosition3 { 0, 0, 1 }));
-        CHECK(GameplayLoop::update(level, session, presentation, {}, 0.01f, false)
+        CHECK(GameplayLoop::update(puzzle, session, presentation, {}, 0.01f, false)
             .crystalPuffs.empty());
     }
     CHECK(session.state().enemies.size() == 1);
@@ -804,17 +804,17 @@ void testDruidPushAnimationAndSmokeOnCrystalChanges()
 void testWitchSwapEmitsBothParticleEndpointsOnce()
 {
     TEST("witchSwapEmitsBothParticleEndpointsOnce");
-    const Level level = makeLevel({
+    const Puzzle puzzle = makePuzzle({
         { "....." },
         { "H  N " },
     });
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
 
     const GameplayLoop::UpdateResult swapped = GameplayLoop::update(
-        level,
+        puzzle,
         session,
         presentation,
         { .right = { .pressed = true, .down = true } },
@@ -828,7 +828,7 @@ void testWitchSwapEmitsBothParticleEndpointsOnce()
     CHECK(swapped.witchSwapDestinations == expected);
 
     const GameplayLoop::UpdateResult continued = GameplayLoop::update(
-        level, session, presentation, {}, 0.01f, false);
+        puzzle, session, presentation, {}, 0.01f, false);
     CHECK(!continued.witchSwapped);
     CHECK(continued.witchSwapDestinations.empty());
 }
@@ -836,72 +836,72 @@ void testWitchSwapEmitsBothParticleEndpointsOnce()
 void testSolvedScreenAndDraftOutcomesDiffer()
 {
     TEST("solvedScreenAndDraftOutcomesDiffer");
-    const Level level = makeLevel({ { ".." }, { "CE" } });
+    const Puzzle puzzle = makePuzzle({ { ".." }, { "CE" } });
 
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     session.setStepDurationSeconds(0.1f);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
     GameplayLoop::UpdateResult result = GameplayLoop::update(
-        level,
+        puzzle,
         session,
         presentation,
         { .right = { .pressed = true, .down = true } },
         0.1f,
         false);
-    CHECK(result.screenSolved);
+    CHECK(result.puzzleSolved);
     CHECK(!result.draftSolved);
     CHECK(!result.stateCommitted);
 
-    session.reset(level);
+    session.reset(puzzle);
     presentation.resetEntities(session.state());
     result = GameplayLoop::update(
-        level,
+        puzzle,
         session,
         presentation,
         { .right = { .pressed = true, .down = true } },
         0.1f,
         true);
-    CHECK(!result.screenSolved);
+    CHECK(!result.puzzleSolved);
     CHECK(result.draftSolved);
 }
 
 void testRestoredKnightOnEndWithCarriedRocksCompletesScreen()
 {
     TEST("restoredKnightOnEndWithCarriedRocksCompletesScreen");
-    const Level oldLevel = makeLevel({ { "...." }, { "KE E" }, { "R   " }, { "R   " } });
-    const Level level = makeLevel({ { "...." }, { "KE  " }, { "R   " }, { "R   " } });
+    const Puzzle oldPuzzle = makePuzzle({ { "...." }, { "KE E" }, { "R   " }, { "R   " } });
+    const Puzzle puzzle = makePuzzle({ { "...." }, { "KE  " }, { "R   " }, { "R   " } });
     GameplaySession session;
-    session.reset(oldLevel);
+    session.reset(oldPuzzle);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
 
     const auto incomplete = GameplayLoop::update(
-        oldLevel, session, presentation, { .right = { .pressed = true } }, 1.0f, false);
-    CHECK(!incomplete.screenSolved);
+        oldPuzzle, session, presentation, { .right = { .pressed = true } }, 1.0f, false);
+    CHECK(!incomplete.puzzleSolved);
     CHECK(!session.moving());
     CHECK(session.state().players.at(0).cell == (GridPosition3 { 1, 0, 1 }));
     CHECK(session.state().movables.at(0).cell == (GridPosition3 { 1, 0, 2 }));
     CHECK(session.state().movables.at(1).cell == (GridPosition3 { 1, 0, 3 }));
 
     GameplaySession restored;
-    CHECK(restored.restore(level, session.snapshot()));
+    CHECK(restored.restore(puzzle, session.snapshot()));
     presentation.resetEntities(restored.state());
-    const auto complete = GameplayLoop::update(level, restored, presentation, {}, 0.01f, false);
-    CHECK(complete.screenSolved);
+    const auto complete = GameplayLoop::update(puzzle, restored, presentation, {}, 0.01f, false);
+    CHECK(complete.puzzleSolved);
 }
 
 void testMirrorDuplicationRequiresEveryPlayerOnAnEnd()
 {
     TEST("mirrorDuplicationRequiresEveryPlayerOnAnEnd");
-    auto activate = [](const Level& level) {
+    auto activate = [](const Puzzle& puzzle) {
         GameplaySession session;
-        session.reset(level);
+        session.reset(puzzle);
         GameplayPresentation presentation;
         presentation.resetEntities(session.state());
         return GameplayLoop::update(
-            level,
+            puzzle,
             session,
             presentation,
             { .interactPressed = true },
@@ -909,42 +909,42 @@ void testMirrorDuplicationRequiresEveryPlayerOnAnEnd()
             false);
     };
 
-    const Level oneEnd = makeLevel({
+    const Puzzle oneEnd = makePuzzle({
         { ".....", ".....", ".....", ".....", "....." },
         { "E 3  ", "     ", "  C  ", "     ", "  2  " },
     });
     const GameplayLoop::UpdateResult incomplete = activate(oneEnd);
     CHECK(incomplete.mirrorActivated);
     CHECK(incomplete.mirrorSwapDestinations.size() == 2);
-    CHECK(!incomplete.screenSolved);
+    CHECK(!incomplete.puzzleSolved);
     CHECK(incomplete.stateCommitted);
 
-    const Level twoEnds = makeLevel({
+    const Puzzle twoEnds = makePuzzle({
         { ".....", ".....", ".....", ".....", "....." },
         { "E 3  ", "     ", "  C  ", "     ", "  2 E" },
     });
     const GameplayLoop::UpdateResult complete = activate(twoEnds);
     CHECK(complete.mirrorActivated);
     CHECK(complete.mirrorSwapDestinations.size() == 2);
-    CHECK(complete.screenSolved);
+    CHECK(complete.puzzleSolved);
     CHECK(!complete.stateCommitted);
 }
 
 void testTurretShotCueWaitsForMovementToFinish()
 {
     TEST("turretShotCueWaitsForMovementToFinish");
-    const Level level = makeLevel({
+    const Puzzle puzzle = makePuzzle({
         { "...." },
         { "e  C" },
     });
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     session.setStepDurationSeconds(0.25f);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
 
     const GameplayLoop::UpdateResult moving = GameplayLoop::update(
-        level,
+        puzzle,
         session,
         presentation,
         { .left = { .pressed = true, .down = true } },
@@ -954,7 +954,7 @@ void testTurretShotCueWaitsForMovementToFinish()
     CHECK(session.moving());
 
     const GameplayLoop::UpdateResult landed = GameplayLoop::update(
-        level, session, presentation, {}, 0.24f, false);
+        puzzle, session, presentation, {}, 0.24f, false);
 
     CHECK(landed.turretShots.size() == 1);
     if (!landed.turretShots.empty()) {
@@ -968,18 +968,18 @@ void testTurretShotCueWaitsForMovementToFinish()
 void testPushedTurretWaitsUntilItLandsBeforeVolleyStarts()
 {
     TEST("pushedTurretWaitsUntilItLandsBeforeVolleyStarts");
-    const Level level = makeLevel({
+    const Puzzle puzzle = makePuzzle({
         { ".....", ".....", "....." },
         { "e    ", "  n  ", "  C  " },
     });
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     session.setStepDurationSeconds(0.25f);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
 
     const GameplayLoop::UpdateResult moving = GameplayLoop::update(
-        level,
+        puzzle,
         session,
         presentation,
         { .up = { .pressed = true, .down = true } },
@@ -991,7 +991,7 @@ void testPushedTurretWaitsUntilItLandsBeforeVolleyStarts()
     CHECK(!session.state().movables[1].dead);
 
     const GameplayLoop::UpdateResult landed = GameplayLoop::update(
-        level, session, presentation, {}, 0.24f, false);
+        puzzle, session, presentation, {}, 0.24f, false);
     const GridPosition3 destination { 2, 0, 1 };
     CHECK(landed.turretShots.size() == 1);
     CHECK(session.state().movables[1].cell == destination);
@@ -1001,18 +1001,18 @@ void testPushedTurretWaitsUntilItLandsBeforeVolleyStarts()
 void testFacingTurretsStartAnAmbientMutualVolley()
 {
     TEST("facingTurretsStartAnAmbientMutualVolley");
-    const Level level = makeLevel({
+    const Puzzle puzzle = makePuzzle({
         { ".....", "....." },
         { "e   w", "  C  " },
     });
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     session.setStepDurationSeconds(0.25f);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
 
     const GameplayLoop::UpdateResult fired = GameplayLoop::update(
-        level, session, presentation, {}, 0.01f, false);
+        puzzle, session, presentation, {}, 0.01f, false);
     CHECK(session.moving());
     CHECK(!session.state().movables[0].dead);
     CHECK(!session.state().movables[1].dead);
@@ -1023,7 +1023,7 @@ void testFacingTurretsStartAnAmbientMutualVolley()
     }
 
     static_cast<void>(GameplayLoop::update(
-        level, session, presentation, {}, 0.24f, false));
+        puzzle, session, presentation, {}, 0.24f, false));
     CHECK(!session.moving());
     CHECK(session.state().movables[0].dead);
     CHECK(session.state().movables[1].dead);
@@ -1032,7 +1032,7 @@ void testFacingTurretsStartAnAmbientMutualVolley()
 void testPortalIceFallFiresAtStationaryHeroAndUndoesTogether()
 {
     TEST("portalIceFallFiresAtStationaryHeroAndUndoesTogether");
-    const Level level = Level::loadFromDefinition({
+    const Puzzle puzzle = Puzzle::loadFromDefinition({
         .layers = { { ".......", ".......", ".......", ".......", "......." },
                     { ".......", ".......", ". .....", ".......", "......." },
                     { " O     ", "       ", "   CI o", "       ", " n     " } },
@@ -1040,13 +1040,13 @@ void testPortalIceFallFiresAtStationaryHeroAndUndoesTogether()
                      { .cell = { 6, 2, 2 }, .color = { 1, 1, 0 } } },
     }, "live portal ice fall");
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     session.setStepDurationSeconds(0.25f);
     const GameState initial = session.state();
     GameplayPresentation presentation;
     presentation.resetEntities(initial);
     const auto started = GameplayLoop::update(
-        level, session, presentation,
+        puzzle, session, presentation,
         { .right = { .pressed = true } }, 0.01f, false);
     CHECK(started.turretShots.empty());
     CHECK(session.inFlight().size() == 2);
@@ -1063,7 +1063,7 @@ void testPortalIceFallFiresAtStationaryHeroAndUndoesTogether()
     bool fired = false;
     for (int frame = 0; frame < 150; ++frame) {
         const auto result = GameplayLoop::update(
-            level, session, presentation, {}, 0.01f, false);
+            puzzle, session, presentation, {}, 0.01f, false);
         shots += result.turretShots.size();
         portalSounds += static_cast<std::size_t>(std::ranges::count(
             result.sounds, GameplaySound::PortalTravel, &GameplaySoundEvent::sound));
@@ -1084,11 +1084,11 @@ void testPortalIceFallFiresAtStationaryHeroAndUndoesTogether()
     CHECK(!session.moving());
     CHECK(session.undoCount() == 1);
     const auto rewind = GameplayLoop::update(
-        level, session, presentation, { .undoPressed = true }, 0.01f, false);
+        puzzle, session, presentation, { .undoPressed = true }, 0.01f, false);
     CHECK(onlySound(rewind, GameplaySound::Undo));
     for (int frame = 0; frame < 150; ++frame) {
         const auto result = GameplayLoop::update(
-            level, session, presentation, {}, 0.01f, false);
+            puzzle, session, presentation, {}, 0.01f, false);
         CHECK(result.turretShots.empty());
         CHECK(result.sounds.empty());
     }
@@ -1099,7 +1099,7 @@ void testPortalIceFallFiresAtStationaryHeroAndUndoesTogether()
 void testPortalCrossingsReachTheLivePresentation()
 {
     TEST("portalCrossingsReachTheLivePresentation");
-    const Level level = Level::loadFromDefinition(
+    const Puzzle puzzle = Puzzle::loadFromDefinition(
         {
             .layers = { { "......", "......", "......" },
                         { "  C   ", "      ", "   p  " } },
@@ -1109,13 +1109,13 @@ void testPortalCrossingsReachTheLivePresentation()
         },
         "live edge portals");
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     session.setStepRates({ .playerMove = 3 });
     session.setStepDurationSeconds(1.0f);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
     static_cast<void>(GameplayLoop::update(
-        level,
+        puzzle,
         session,
         presentation,
         { .right = { .pressed = true } },
@@ -1148,7 +1148,7 @@ void testPortalCrossingsReachTheLivePresentation()
         }
     }
     const auto arrived = GameplayLoop::update(
-        level, session, presentation, {}, 2.0f, false);
+        puzzle, session, presentation, {}, 2.0f, false);
     const auto travel = std::ranges::find(
         arrived.sounds, GameplaySound::PortalTravel, &GameplaySoundEvent::sound);
     CHECK(travel != arrived.sounds.end());
@@ -1164,16 +1164,16 @@ void testPortalCrossingsReachTheLivePresentation()
 void testButtonCyclesRepeatWithoutHoldingTheCapDown()
 {
     TEST("buttonCyclesRepeatWithoutHoldingTheCapDown");
-    const Level level = Level::loadFromDefinition({
+    const Puzzle puzzle = Puzzle::loadFromDefinition({
         .layers = { { "...." }, { "C   " } },
         .plates = { { { 0, 0, 1 }, TileType::ButtonEast } },
     }, "button motion");
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
     const auto update = [&](GameplayLoop::InputFrame input, float dt) {
-        (void)GameplayLoop::update(level, session, presentation, input, dt, false);
+        (void)GameplayLoop::update(puzzle, session, presentation, input, dt, false);
     };
     for (int pulse = 0; pulse < 2; ++pulse) {
         update({ .interactPressed = true }, 0.035f);
@@ -1201,16 +1201,16 @@ void testButtonCyclesRepeatWithoutHoldingTheCapDown()
 void testLeverMotionPersistsAndReversesThroughUndoAndRestart()
 {
     TEST("leverMotionPersistsAndReversesThroughUndoAndRestart");
-    const Level level = Level::loadFromDefinition({
+    const Puzzle puzzle = Puzzle::loadFromDefinition({
         .layers = { { "...." }, { "C   " } },
         .plates = { { { 0, 0, 1 }, TileType::LeverWest } },
     }, "lever motion");
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
     const auto update = [&](GameplayLoop::InputFrame input, float dt) {
-        (void)GameplayLoop::update(level, session, presentation, input, dt, false);
+        (void)GameplayLoop::update(puzzle, session, presentation, input, dt, false);
     };
     update({ .interactPressed = true }, 0.11f);
     CHECK(session.moving());
@@ -1222,7 +1222,7 @@ void testLeverMotionPersistsAndReversesThroughUndoAndRestart()
 
     // Restored history retains the immutable surface timeline used by undo.
     const auto saved = session.snapshot();
-    CHECK(session.restore(level, saved));
+    CHECK(session.restore(puzzle, saved));
     presentation.resetEntities(session.state());
     update({ .undoPressed = true }, 0.055f);
     CHECK(std::abs(presentation.controlActivation({ 0, 0, 1 }).value_or(-1.0f) - 0.84375f) < 0.0001f);
@@ -1242,13 +1242,13 @@ void testLeverMotionPersistsAndReversesThroughUndoAndRestart()
 void testPressurePlateSoundsAreEdgesAndUndoIsSilent()
 {
     TEST("pressurePlateSoundsAreEdgesAndUndoIsSilent");
-    const auto level = makeLevel({ { "....." }, { "CP  E" } });
+    const auto puzzle = makePuzzle({ { "....." }, { "CP  E" } });
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     session.setStepDurationSeconds(0.1f);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
-    const auto pressed = GameplayLoop::update(level, session, presentation,
+    const auto pressed = GameplayLoop::update(puzzle, session, presentation,
         { .right = { .pressed = true } }, 0.15f, false);
     CHECK(std::ranges::count(pressed.sounds,
         GameplaySound::PressurePlatePress, &GameplaySoundEvent::sound) == 1);
@@ -1258,15 +1258,15 @@ void testPressurePlateSoundsAreEdgesAndUndoIsSilent()
         CHECK(pressed.sounds.front().source.material == SoundMaterial::Metal);
         CHECK(pressed.sounds.front().source.intensity == 1.0f);
     }
-    CHECK(GameplayLoop::update(level, session, presentation, {}, 0.2f, false).sounds.empty());
-    const auto released = GameplayLoop::update(level, session, presentation,
+    CHECK(GameplayLoop::update(puzzle, session, presentation, {}, 0.2f, false).sounds.empty());
+    const auto released = GameplayLoop::update(puzzle, session, presentation,
         { .right = { .pressed = true } }, 0.15f, false);
     CHECK(std::ranges::count(released.sounds,
         GameplaySound::PressurePlateRelease, &GameplaySoundEvent::sound) == 1);
     if (!released.sounds.empty()) {
         CHECK(released.sounds.front().source.position == Vec3({ 1, 0, 1 }));
     }
-    const auto undone = GameplayLoop::update(level, session, presentation,
+    const auto undone = GameplayLoop::update(puzzle, session, presentation,
         { .undoPressed = true }, 0.4f, false);
     CHECK(onlySound(undone, GameplaySound::Undo));
     CHECK(session.state().players[0].cell == GridPosition3({ 1, 0, 1 }));
@@ -1275,12 +1275,12 @@ void testPressurePlateSoundsAreEdgesAndUndoIsSilent()
 void testScheduledSoundRetainsItsSourceAndUndoIsSilent()
 {
     TEST("scheduledSoundRetainsItsSourceAndUndoIsSilent");
-    const auto level = makeLevel({ { "...." }, { "C   " } });
+    const auto puzzle = makePuzzle({ { "...." }, { "C   " } });
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     session.setStepDurationSeconds(0.2f);
     session.queueMove(MoveDirection::Right);
-    CHECK(session.tryStartNextAction(level, {}));
+    CHECK(session.tryStartNextAction(puzzle, {}));
     CHECK(session.inFlight().size() == 1);
     if (session.inFlight().empty()) return;
 
@@ -1309,7 +1309,7 @@ void testScheduledSoundRetainsItsSourceAndUndoIsSilent()
     session.advanceActiveAction(0.2f);
     session.completeActiveAction();
     session.queueUndo();
-    CHECK(session.tryStartNextAction(level, {}));
+    CHECK(session.tryStartNextAction(puzzle, {}));
     CHECK(!session.inFlight().empty());
     if (session.inFlight().empty()) return;
     CHECK(session.inFlight().front().plan.reversed);
@@ -1321,18 +1321,18 @@ void testScheduledSoundRetainsItsSourceAndUndoIsSilent()
 void testEveryButtonPulseHasOneSound()
 {
     TEST("everyButtonPulseHasOneSound");
-    const auto level = Level::loadFromDefinition({
+    const auto puzzle = Puzzle::loadFromDefinition({
         .layers = { { "...." }, { "C  G" } },
         .gates = { { .cell = { 3, 0, 1 }, .pressurePlates = { { 0, 0, 1 } } } },
         .plates = { { { 0, 0, 1 }, TileType::Button } },
     }, "button audio");
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     session.setStepDurationSeconds(0.1f);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
     for (int pulse = 0; pulse < 2; ++pulse) {
-        const auto result = GameplayLoop::update(level, session, presentation,
+        const auto result = GameplayLoop::update(puzzle, session, presentation,
             { .interactPressed = true }, 0.15f, false);
         CHECK(std::ranges::count(result.sounds,
             GameplaySound::ButtonPress, &GameplaySoundEvent::sound) == 1);
@@ -1348,9 +1348,9 @@ void testEveryButtonPulseHasOneSound()
             CHECK(!button->source.entity);
         }
         CHECK(!result.mirrorActivated);
-        CHECK(GameplayLoop::update(level, session, presentation, {}, 0.1f, false).sounds.empty());
+        CHECK(GameplayLoop::update(puzzle, session, presentation, {}, 0.1f, false).sounds.empty());
     }
-    const auto expired = GameplayLoop::update(level, session, presentation,
+    const auto expired = GameplayLoop::update(puzzle, session, presentation,
         { .right = { .pressed = true } }, 0.15f, false);
     CHECK(std::ranges::count(expired.sounds,
         GameplaySound::GateClose, &GameplaySoundEvent::sound) == 1);
@@ -1362,17 +1362,17 @@ void testGateSoundsFollowOpenState()
 {
     TEST("gateSoundsFollowOpenState");
     for (const bool startOpen : { false, true }) {
-        const auto level = Level::loadFromDefinition({
+        const auto puzzle = Puzzle::loadFromDefinition({
             .layers = { { "....." }, { "CP G " } },
             .gates = { { .cell = { 3, 0, 1 },
                 .pressurePlates = { { 1, 0, 1 } }, .startOpen = startOpen } },
         }, "gate audio");
         GameplaySession session;
-        session.reset(level);
+        session.reset(puzzle);
         session.setStepDurationSeconds(0.1f);
         GameplayPresentation presentation;
         presentation.resetEntities(session.state());
-        const auto pressed = GameplayLoop::update(level, session, presentation,
+        const auto pressed = GameplayLoop::update(puzzle, session, presentation,
             { .right = { .pressed = true } }, 0.01f, false);
         const auto onPress = startOpen ? GameplaySound::GateClose : GameplaySound::GateOpen;
         const auto onRelease = startOpen ? GameplaySound::GateOpen : GameplaySound::GateClose;
@@ -1384,40 +1384,40 @@ void testGateSoundsFollowOpenState()
             CHECK(gate->source.material == SoundMaterial::Metal);
             CHECK(!gate->source.entity);
         }
-        const auto landed = GameplayLoop::update(level, session, presentation, {}, 0.2f, false);
+        const auto landed = GameplayLoop::update(puzzle, session, presentation, {}, 0.2f, false);
         CHECK(std::ranges::count(landed.sounds, onPress, &GameplaySoundEvent::sound) == 0);
-        CHECK(rules::isGateOpen(level, session.state(), level.gates()[0]) != startOpen);
-        const auto released = GameplayLoop::update(level, session, presentation,
+        CHECK(rules::isGateOpen(puzzle, session.state(), puzzle.gates()[0]) != startOpen);
+        const auto released = GameplayLoop::update(puzzle, session, presentation,
             { .left = { .pressed = true } }, 0.15f, false);
         CHECK(std::ranges::count(released.sounds, onRelease, &GameplaySoundEvent::sound) == 1);
         CHECK(std::ranges::count(released.sounds, onPress, &GameplaySoundEvent::sound) == 0);
-        CHECK(rules::isGateOpen(level, session.state(), level.gates()[0]) == startOpen);
-        CHECK(GameplayLoop::update(level, session, presentation, {}, 0.2f, false).sounds.empty());
-        const auto undone = GameplayLoop::update(level, session, presentation,
+        CHECK(rules::isGateOpen(puzzle, session.state(), puzzle.gates()[0]) == startOpen);
+        CHECK(GameplayLoop::update(puzzle, session, presentation, {}, 0.2f, false).sounds.empty());
+        const auto undone = GameplayLoop::update(puzzle, session, presentation,
             { .undoPressed = true }, 0.4f, false);
         CHECK(onlySound(undone, GameplaySound::Undo));
-        CHECK(rules::isGateOpen(level, session.state(), level.gates()[0]) != startOpen);
+        CHECK(rules::isGateOpen(puzzle, session.state(), puzzle.gates()[0]) != startOpen);
     }
 }
 
 void testBlockedGateDoesNotPlayClosingSound()
 {
     TEST("blockedGateDoesNotPlayClosingSound");
-    const auto level = Level::loadFromDefinition({
+    const auto puzzle = Puzzle::loadFromDefinition({
         .layers = { { "....." }, { "PC G " }, { "   R " } },
         .gates = { { .cell = { 3, 0, 1 }, .pressurePlates = { { 0, 0, 1 } } } },
     }, "blocked gate audio");
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     session.setStepDurationSeconds(0.1f);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
-    const auto opened = GameplayLoop::update(level, session, presentation,
+    const auto opened = GameplayLoop::update(puzzle, session, presentation,
         { .left = { .pressed = true } }, 0.15f, false);
     CHECK(std::ranges::count(opened.sounds,
         GameplaySound::GateOpen, &GameplaySoundEvent::sound) == 1);
     CHECK(session.state().movables[0].cell == GridPosition3({ 3, 0, 1 }));
-    const auto released = GameplayLoop::update(level, session, presentation,
+    const auto released = GameplayLoop::update(puzzle, session, presentation,
         { .right = { .pressed = true } }, 0.15f, false);
     CHECK(std::ranges::count(released.sounds,
         GameplaySound::PressurePlateRelease, &GameplaySoundEvent::sound) == 1);
@@ -1425,23 +1425,23 @@ void testBlockedGateDoesNotPlayClosingSound()
         GameplaySound::GateClose, &GameplaySoundEvent::sound) == 0);
     CHECK(std::ranges::count(released.sounds,
         GameplaySound::GateOpen, &GameplaySoundEvent::sound) == 0);
-    CHECK(rules::isGateOpen(level, session.state(), level.gates()[0]));
+    CHECK(rules::isGateOpen(puzzle, session.state(), puzzle.gates()[0]));
 }
 
 void testRotatorSoundRequiresAnActualTurn()
 {
     TEST("rotatorSoundRequiresAnActualTurn");
-    const auto level = Level::loadFromDefinition({
+    const auto puzzle = Puzzle::loadFromDefinition({
         .layers = { { "....." }, { "PC 1R" } },
         .rotators = { { .cell = { 3, 0, 1 }, .pressurePlates = { { 0, 0, 1 } } } },
         .plates = { { { 3, 0, 1 }, TileType::RotatorClockwise } },
     }, "rotator audio");
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     session.setStepDurationSeconds(0.1f);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
-    const auto result = GameplayLoop::update(level, session, presentation,
+    const auto result = GameplayLoop::update(puzzle, session, presentation,
         { .left = { .pressed = true } }, 0.15f, false);
     CHECK(std::ranges::count(result.sounds,
         GameplaySound::RotatorTurn, &GameplaySoundEvent::sound) == 1);
@@ -1451,13 +1451,13 @@ void testRotatorSoundRequiresAnActualTurn()
         CHECK(rotator->source.position == Vec3({ 3, 0, 1 }));
         CHECK(rotator->source.material == SoundMaterial::Metal);
     }
-    CHECK(GameplayLoop::update(level, session, presentation, {}, 0.2f, false).sounds.empty());
+    CHECK(GameplayLoop::update(puzzle, session, presentation, {}, 0.2f, false).sounds.empty());
 }
 
 void testMinecartGateSoundFollowsTheMovingCart()
 {
     TEST("minecartGateSoundFollowsTheMovingCart");
-    const auto level = Level::loadFromDefinition({
+    const auto puzzle = Puzzle::loadFromDefinition({
         .layers = { { "....." }, { "CPMg_" } },
         .plates = { { { 2, 0, 1 }, TileType::RailStopEastWest },
                     { { 3, 0, 1 }, TileType::RailStraightEastWest } },
@@ -1465,11 +1465,11 @@ void testMinecartGateSoundFollowsTheMovingCart()
             .pressurePlates = { { 1, 0, 1 } }, .initialDirection = 1 } },
     }, "cart audio");
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     session.setStepDurationSeconds(0.1f);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
-    const auto started = GameplayLoop::update(level, session, presentation,
+    const auto started = GameplayLoop::update(puzzle, session, presentation,
         { .right = { .pressed = true } }, 0.01f, false);
     CHECK(std::ranges::count(started.sounds,
         GameplaySound::MinecartGateOpen, &GameplaySoundEvent::sound) == 0);
@@ -1477,7 +1477,7 @@ void testMinecartGateSoundFollowsTheMovingCart()
     std::size_t gateSounds = 0;
     bool observedTravel = false;
     for (int frame = 0; frame < 100; ++frame) {
-        const auto result = GameplayLoop::update(level, session, presentation, {}, 0.01f, false);
+        const auto result = GameplayLoop::update(puzzle, session, presentation, {}, 0.01f, false);
         gateSounds += static_cast<std::size_t>(std::ranges::count(
             result.sounds, GameplaySound::MinecartGateOpen, &GameplaySoundEvent::sound));
         for (const auto& sound : result.sounds) {
@@ -1497,7 +1497,7 @@ void testMinecartGateSoundFollowsTheMovingCart()
 void testButtonMinecartAnimatesRiderRepeatedPulsesAndUndo()
 {
     TEST("buttonMinecartAnimatesRiderRepeatedPulsesAndUndo");
-    const Level level = Level::loadFromDefinition({
+    const Puzzle puzzle = Puzzle::loadFromDefinition({
         .layers = { { "......" }, { "Q M-g_" }, { "  K   " } },
         .plates = { { { 0, 0, 1 }, TileType::Button },
                     { { 2, 0, 1 }, TileType::RailStopEastWest },
@@ -1506,12 +1506,12 @@ void testButtonMinecartAnimatesRiderRepeatedPulsesAndUndo()
             .pressurePlates = { { 0, 0, 1 } }, .initialDirection = 1 } },
     }, "button cart and rider");
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     session.setStepDurationSeconds(0.2f);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
     const auto update = [&](GameplayLoop::InputFrame input, float dt) {
-        return GameplayLoop::update(level, session, presentation, input, dt, false);
+        return GameplayLoop::update(puzzle, session, presentation, input, dt, false);
     };
     const auto checkRider = [&] {
         checkNear(presentation.players()[1].motion.renderPosition.x,
@@ -1576,7 +1576,7 @@ void testSwitchMinecartTravelUsesConfiguredStepDuration()
 {
     TEST("switchMinecartTravelUsesConfiguredStepDuration");
     for (const TileType source : { TileType::Button, TileType::LeverEast }) {
-        const Level level = Level::loadFromDefinition({
+        const Puzzle puzzle = Puzzle::loadFromDefinition({
             .layers = { { "......" }, { "Q M--_" } },
             .plates = { { { 0, 0, 1 }, source },
                         { { 2, 0, 1 }, TileType::RailStopEastWest } },
@@ -1586,22 +1586,22 @@ void testSwitchMinecartTravelUsesConfiguredStepDuration()
         float durations[2] {};
         for (int speed = 0; speed < 2; ++speed) {
             GameplaySession session;
-            session.reset(level);
+            session.reset(puzzle);
             session.setStepDurationSeconds(speed == 0 ? 0.2f : 0.4f);
             GameplayPresentation presentation;
             presentation.resetEntities(session.state());
-            (void)GameplayLoop::update(level, session, presentation,
+            (void)GameplayLoop::update(puzzle, session, presentation,
                 { .interactPressed = true }, 0.01f, false);
             CHECK(presentation.minecarts()[0].moving);
             CHECK(session.moving());
             if (!session.moving()) { continue; }
             durations[speed] = session.activeAction().durationSeconds;
-            (void)GameplayLoop::update(level, session, presentation, {},
+            (void)GameplayLoop::update(puzzle, session, presentation, {},
                 durations[speed] * 0.5f - 0.01f, false);
             CHECK(presentation.minecarts()[0].moving);
             checkNear(presentation.minecarts()[0].renderPosition.x, 3.5f,
                 "switch cart halfway between stops");
-            (void)GameplayLoop::update(level, session, presentation, {},
+            (void)GameplayLoop::update(puzzle, session, presentation, {},
                 durations[speed] * 0.5f + 0.01f, false);
             CHECK(!session.moving());
             CHECK(session.state().minecarts[0].cell == GridPosition3({ 5, 0, 1 }));
@@ -1614,18 +1614,18 @@ void testSwitchMinecartTravelUsesConfiguredStepDuration()
 void testButtonElevatorAnimatesItsRider()
 {
     TEST("buttonElevatorAnimatesItsRider");
-    const Level level = Level::loadFromDefinition({
+    const Puzzle puzzle = Puzzle::loadFromDefinition({
         .layers = { { "....=." }, { "Q   R " }, { "      " }, { "      " } },
         .plates = { { { 0, 0, 1 }, TileType::Button } },
         .elevators = { { .cell = { 4, 0, 0 },
             .pressurePlates = { { 0, 0, 1 } }, .levels = { 0, 2 } } },
     }, "button elevator and rider");
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     session.setStepDurationSeconds(0.4f);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
-    const auto started = GameplayLoop::update(level, session, presentation,
+    const auto started = GameplayLoop::update(puzzle, session, presentation,
         { .interactPressed = true }, 0.1f, false);
     CHECK(std::ranges::count(started.sounds,
         GameplaySound::ButtonPress, &GameplaySoundEvent::sound) == 1);
@@ -1635,7 +1635,7 @@ void testButtonElevatorAnimatesItsRider()
     checkNear(presentation.movables()[0].renderPosition.z,
         presentation.elevators()[0].renderPosition.z + 1.0f,
         "button elevator carries rider throughout travel");
-    (void)GameplayLoop::update(level, session, presentation, {}, 0.5f, false);
+    (void)GameplayLoop::update(puzzle, session, presentation, {}, 0.5f, false);
     CHECK(!session.moving());
     CHECK(!presentation.elevators()[0].moving);
     CHECK(session.state().elevators[0].cell == GridPosition3({ 4, 0, 2 }));
@@ -1645,27 +1645,27 @@ void testButtonElevatorAnimatesItsRider()
 void testElevatorLoopUsesPlatformMotionOnly()
 {
     TEST("elevatorLoopUsesPlatformMotionOnly");
-    const auto level = Level::loadFromDefinition({
+    const auto puzzle = Puzzle::loadFromDefinition({
         .layers = { { "....=." }, { "  C P." }, { "     ." }, { "      " } },
         .elevators = { { .cell = { 4, 0, 0 },
             .pressurePlates = { { 4, 0, 1 } }, .levels = { 0, 2 } } },
     }, "elevator audio");
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     session.setStepDurationSeconds(0.1f);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
-    static_cast<void>(GameplayLoop::update(level, session, presentation,
+    static_cast<void>(GameplayLoop::update(puzzle, session, presentation,
         { .right = { .pressed = true } }, 0.15f, false));
     CHECK(!presentation.elevators()[0].moving);
-    static_cast<void>(GameplayLoop::update(level, session, presentation,
+    static_cast<void>(GameplayLoop::update(puzzle, session, presentation,
         { .right = { .pressed = true } }, 0.01f, false));
     CHECK(!presentation.elevators()[0].moving);
     bool observedTravel = false;
     std::size_t platePresses = 0;
     std::size_t plateReleases = 0;
     for (int frame = 0; frame < 100; ++frame) {
-        const auto result = GameplayLoop::update(level, session, presentation, {}, 0.01f, false);
+        const auto result = GameplayLoop::update(puzzle, session, presentation, {}, 0.01f, false);
         platePresses += static_cast<std::size_t>(std::ranges::count(
             result.sounds, GameplaySound::PressurePlatePress, &GameplaySoundEvent::sound));
         plateReleases += static_cast<std::size_t>(std::ranges::count(
@@ -1682,17 +1682,17 @@ void testElevatorLoopUsesPlatformMotionOnly()
 void testLecternClosesWhenReaderWalksAway()
 {
     TEST("lecternClosesWhenReaderWalksAway");
-    const Level level = makeLevel({
+    const Puzzle puzzle = makePuzzle({
         { ".......", ".......", "......." },
         { "   #   ", "   CT  ", "       " },
     });
     GameplaySession session;
     session.setStepDurationSeconds(0.2f);
-    session.reset(level);
+    session.reset(puzzle);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
     const auto update = [&](GameplayLoop::InputFrame input, float dt = 0.01f) {
-        return GameplayLoop::update(level, session, presentation, input, dt, false);
+        return GameplayLoop::update(puzzle, session, presentation, input, dt, false);
     };
 
     (void)update({ .right = { true, true } });
@@ -1732,11 +1732,11 @@ void testLecternClosesWhenReaderWalksAway()
 void testMovingMirrorCopyDoesNotCloseReadersLectern()
 {
     TEST("movingMirrorCopyDoesNotCloseReadersLectern");
-    const Level level = makeLevel({
+    const Puzzle puzzle = makePuzzle({
         { ".......", ".......", "......." },
         { "   #   ", "   CT  ", "       " },
     });
-    auto state = rules::initialState(level);
+    auto state = rules::initialState(puzzle);
     auto copy = state.players[0];
     copy.id += 1000;
     copy.cell = { 1, 1, 1 };
@@ -1745,18 +1745,18 @@ void testMovingMirrorCopyDoesNotCloseReadersLectern()
     session.resetToState(state, state.players[0].controller);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
-    (void)GameplayLoop::update(level, session, presentation,
+    (void)GameplayLoop::update(puzzle, session, presentation,
         { .right = { true, true } }, 0.01f, false);
-    (void)GameplayLoop::update(level, session, presentation,
+    (void)GameplayLoop::update(puzzle, session, presentation,
         { .up = { true, true } }, 0.01f, false);
     CHECK(session.readingLectern().has_value());
     CHECK(session.moving());
-    (void)GameplayLoop::update(level, session, presentation, {}, 0.3f, false);
+    (void)GameplayLoop::update(puzzle, session, presentation, {}, 0.3f, false);
     CHECK(!session.moving());
     CHECK(session.readingLectern().has_value());
     CHECK(session.state().players[0].cell == GridPosition3({ 3, 1, 1 }));
     CHECK(session.state().players[1].cell == GridPosition3({ 1, 0, 1 }));
-    (void)GameplayLoop::update(level, session, presentation,
+    (void)GameplayLoop::update(puzzle, session, presentation,
         { .left = { true, true } }, 0.01f, false);
     CHECK(!session.readingLectern());
 }
@@ -1766,14 +1766,14 @@ void testMovingMirrorCopyDoesNotCloseReadersLectern()
 void testWaterRippleStartsAtContactAndPersistsAfterCommit()
 {
     TEST("waterRippleStartsAtContactAndPersistsAfterCommit");
-    const Level level = makeLevel({ { "..W." }, { "CR  " } });
+    const Puzzle puzzle = makePuzzle({ { "..W." }, { "CR  " } });
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     session.setStepDurationSeconds(0.25f);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
     const auto update = [&](GameplayLoop::InputFrame input, float dt) {
-        (void)GameplayLoop::update(level, session, presentation, input, dt, false);
+        (void)GameplayLoop::update(puzzle, session, presentation, input, dt, false);
     };
     const auto ripples = [&] {
         RenderFrameData frame;
@@ -1787,7 +1787,7 @@ void testWaterRippleStartsAtContactAndPersistsAfterCommit()
     update({}, 0.1f);
     CHECK(ripples().waterRippleCount == 1);
     CHECK(!session.state().movables[0].fallen);
-    CHECK(rules::isUnfilledWater(level, session.state(), { 2, 0, 1 }));
+    CHECK(rules::isUnfilledWater(puzzle, session.state(), { 2, 0, 1 }));
     update({}, 0.11f);
     CHECK(session.state().movables[0].fallen);
     const auto contact = ripples();
@@ -1819,20 +1819,20 @@ void testWaterRippleStartsAtContactAndPersistsAfterCommit()
 void testDeferredWaterEntryMatchesLongFrameCatchUp()
 {
     TEST("deferredWaterEntryMatchesLongFrameCatchUp");
-    const Level level = makeLevel({ { "....W." }, { "CI    " } });
+    const Puzzle puzzle = makePuzzle({ { "....W." }, { "CI    " } });
     const auto run = [&](bool split) {
         GameplaySession session;
-        session.reset(level);
+        session.reset(puzzle);
         session.setStepDurationSeconds(0.25f);
         GameplayPresentation presentation;
         presentation.resetEntities(session.state());
-        (void)GameplayLoop::update(level, session, presentation,
+        (void)GameplayLoop::update(puzzle, session, presentation,
             { .right = { .pressed = true } }, split ? 0.55f : 0.9f, false);
         if (split) {
             RenderFrameData pending;
             presentation.appendWaterRippleRenderData(pending);
             CHECK(pending.waterRippleCount == 0);
-            (void)GameplayLoop::update(level, session, presentation, {}, 0.35f, false);
+            (void)GameplayLoop::update(puzzle, session, presentation, {}, 0.35f, false);
         }
         CHECK(session.state().movables[0].fallen);
         RenderFrameData frame;
@@ -1855,20 +1855,20 @@ void testSunkenRockPoseStaysLowWhileHeroesWalkOverIt()
 {
     TEST("sunkenRockPoseStaysLowWhileHeroesWalkOverIt");
     for (const char rock : { 'R', '\\' }) {
-        const Level level = makeLevel({ { "..W." },
+        const Puzzle puzzle = makePuzzle({ { "..W." },
             { std::string("C") + rock + " #" } });
         GameplaySession session;
-        session.reset(level);
+        session.reset(puzzle);
         session.setStepDurationSeconds(0.25f);
         GameplayPresentation presentation;
         presentation.resetEntities(session.state());
-        (void)GameplayLoop::update(level, session, presentation,
+        (void)GameplayLoop::update(puzzle, session, presentation,
             { .right = { .pressed = true } }, 1.0f, true);
         CHECK(!session.moving());
         CHECK(session.state().movables[0].fallen);
         CHECK(session.state().movables[0].cell == GridPosition3({ 2, 0, 1 }));
         CHECK(std::abs(presentation.movables()[0].renderPosition.z) < 0.0001f);
-        (void)GameplayLoop::update(level, session, presentation,
+        (void)GameplayLoop::update(puzzle, session, presentation,
             { .right = { .pressed = true } }, 0.3f, true);
         CHECK(session.state().players[0].cell == GridPosition3({ 2, 0, 1 }));
         CHECK(!session.state().players[0].dead && !session.state().players[0].drowned);
@@ -1887,8 +1887,8 @@ void testRoundRockDrivenPadsCoastSlowlyAndStayBeforeShore()
         };
         if (rider == 1) layers.push_back({ " \\    " });
         if (rider == 2) layers.push_back({ " Q    " });
-        const Level level = makeLevel(layers);
-        auto initial = rules::initialState(level);
+        const Puzzle puzzle = makePuzzle(layers);
+        auto initial = rules::initialState(puzzle);
         // Rock pickup and a passing rock's wake both leave this same saved
         // momentum on the pad. Exercise it with and without a rock rider.
         initial.movables[0].sliding = MoveDirection::Right;
@@ -1897,7 +1897,7 @@ void testRoundRockDrivenPadsCoastSlowlyAndStayBeforeShore()
         session.setStepDurationSeconds(0.25f);
         GameplayPresentation presentation;
         presentation.resetEntities(session.state());
-        (void)GameplayLoop::update(level, session, presentation, {}, 0.25f, true);
+        (void)GameplayLoop::update(puzzle, session, presentation, {}, 0.25f, true);
         CHECK(std::abs(presentation.movables()[0].renderPosition.x - 1.5f) < 0.0001f);
         if (rider == 1) {
             CHECK(std::abs(presentation.movables()[1].renderPosition.x - 1.5f) < 0.0001f);
@@ -1905,9 +1905,9 @@ void testRoundRockDrivenPadsCoastSlowlyAndStayBeforeShore()
         if (rider == 2) {
             CHECK(std::abs(presentation.players()[1].motion.renderPosition.x - 1.5f) < 0.0001f);
         }
-        (void)GameplayLoop::update(level, session, presentation, {}, 0.25f, true);
+        (void)GameplayLoop::update(puzzle, session, presentation, {}, 0.25f, true);
         CHECK(std::abs(presentation.movables()[0].renderPosition.x - 2.0f) < 0.0001f);
-        (void)GameplayLoop::update(level, session, presentation, {}, 3.0f, true);
+        (void)GameplayLoop::update(puzzle, session, presentation, {}, 3.0f, true);
         CHECK(!session.moving());
         CHECK(session.state().movables[0].cell == GridPosition3({ 4, 0, 1 }));
         CHECK(!session.state().movables[0].sliding);
@@ -1926,11 +1926,11 @@ void testRoundRockDrivenPadsCoastSlowlyAndStayBeforeShore()
 void testRoundRockSkipRingsMatchCatchUpAndClearOnUndoRestart()
 {
     TEST("roundRockSkipRingsMatchCatchUpAndClearOnUndoRestart");
-    const Level level = makeLevel({ { "..WWWW.." }, { "C\\      " } });
+    const Puzzle puzzle = makePuzzle({ { "..WWWW.." }, { "C\\      " } });
     GameplaySession split;
     GameplaySession catchUp;
-    split.reset(level);
-    catchUp.reset(level);
+    split.reset(puzzle);
+    catchUp.reset(puzzle);
     split.setStepDurationSeconds(0.25f);
     catchUp.setStepDurationSeconds(0.25f);
     GameplayPresentation splitPresentation;
@@ -1942,11 +1942,11 @@ void testRoundRockSkipRingsMatchCatchUpAndClearOnUndoRestart()
         presentation.appendWaterRippleRenderData(frame);
         return frame;
     };
-    (void)GameplayLoop::update(level, split, splitPresentation,
+    (void)GameplayLoop::update(puzzle, split, splitPresentation,
         { .right = { .pressed = true } }, 0.15f, false);
     CHECK(ripples(splitPresentation).waterRippleCount == 0);
-    (void)GameplayLoop::update(level, split, splitPresentation, {}, 0.25f, false);
-    (void)GameplayLoop::update(level, catchUp, catchUpPresentation,
+    (void)GameplayLoop::update(puzzle, split, splitPresentation, {}, 0.25f, false);
+    (void)GameplayLoop::update(puzzle, catchUp, catchUpPresentation,
         { .right = { .pressed = true } }, 0.4f, false);
     const auto splitRings = ripples(splitPresentation);
     const auto catchUpRings = ripples(catchUpPresentation);
@@ -1965,22 +1965,22 @@ void testRoundRockSkipRingsMatchCatchUpAndClearOnUndoRestart()
     CHECK(std::abs(splitPresentation.movables()[0].renderPosition.z -
         catchUpPresentation.movables()[0].renderPosition.z) < 0.0001f);
 
-    (void)GameplayLoop::update(level, split, splitPresentation, {}, 0.6f, false);
+    (void)GameplayLoop::update(puzzle, split, splitPresentation, {}, 0.6f, false);
     CHECK(!split.moving());
     CHECK(split.state().movables[0].cell == GridPosition3({ 6, 0, 1 }));
     CHECK(!split.state().movables[0].fallen);
     CHECK(split.playerMoveCount() == 1);
     CHECK(ripples(splitPresentation).waterRippleCount > 0);
-    (void)GameplayLoop::update(level, split, splitPresentation,
+    (void)GameplayLoop::update(puzzle, split, splitPresentation,
         { .undoPressed = true }, 0.01f, false);
     CHECK(ripples(splitPresentation).waterRippleCount == 0);
-    (void)GameplayLoop::update(level, split, splitPresentation, {}, 1.0f, false);
+    (void)GameplayLoop::update(puzzle, split, splitPresentation, {}, 1.0f, false);
     CHECK(split.state().movables[0].cell == GridPosition3({ 1, 0, 1 }));
     CHECK(ripples(splitPresentation).waterRippleCount == 0);
-    (void)GameplayLoop::update(level, split, splitPresentation,
+    (void)GameplayLoop::update(puzzle, split, splitPresentation,
         { .right = { .pressed = true } }, 1.0f, false);
     CHECK(ripples(splitPresentation).waterRippleCount > 0);
-    (void)GameplayLoop::update(level, split, splitPresentation,
+    (void)GameplayLoop::update(puzzle, split, splitPresentation,
         { .restartPressed = true }, 0.01f, false);
     CHECK(ripples(splitPresentation).waterRippleCount == 0);
 }
@@ -1988,14 +1988,14 @@ void testRoundRockSkipRingsMatchCatchUpAndClearOnUndoRestart()
 void testRockScratchesGrowFadeAndClearWithGameplay()
 {
     TEST("rockScratchesGrowFadeAndClearWithGameplay");
-    const Level level = makeLevel({ { "......" }, { "CR    " } });
+    const Puzzle puzzle = makePuzzle({ { "......" }, { "CR    " } });
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     session.setStepDurationSeconds(0.25f);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
     const auto update = [&](GameplayLoop::InputFrame input, float dt) {
-        (void)GameplayLoop::update(level, session, presentation, input, dt, false);
+        (void)GameplayLoop::update(puzzle, session, presentation, input, dt, false);
     };
     const auto scratches = [&] {
         RenderFrameData frame;
@@ -2049,17 +2049,17 @@ void testRockScratchesGrowFadeAndClearWithGameplay()
 void testRockScratchTimingMatchesLongFrameCatchUp()
 {
     TEST("rockScratchTimingMatchesLongFrameCatchUp");
-    const Level level = makeLevel({ { "....." }, { "CR   " } });
+    const Puzzle puzzle = makePuzzle({ { "....." }, { "CR   " } });
     const auto run = [&](bool split) {
         GameplaySession session;
-        session.reset(level);
+        session.reset(puzzle);
         session.setStepDurationSeconds(0.25f);
         GameplayPresentation presentation;
         presentation.resetEntities(session.state());
-        (void)GameplayLoop::update(level, session, presentation,
+        (void)GameplayLoop::update(puzzle, session, presentation,
             { .right = { .pressed = true } }, split ? 0.1f : 0.4f, false);
         if (split) {
-            (void)GameplayLoop::update(level, session, presentation, {}, 0.3f, false);
+            (void)GameplayLoop::update(puzzle, session, presentation, {}, 0.3f, false);
         }
         RenderFrameData frame;
         presentation.appendRockScratchRenderData(frame);
@@ -2080,14 +2080,14 @@ void testPulledRockLeavesScratchesInMovementOrder()
 {
     TEST("pulledRockLeavesScratchesInMovementOrder");
     // Thief is the hero with the existing compulsory trailing-unit pull.
-    const Level level = makeLevel({ { "....." }, { "RU   " } });
+    const Puzzle puzzle = makePuzzle({ { "....." }, { "RU   " } });
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     session.setStepDurationSeconds(0.25f);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
     const auto update = [&](GameplayLoop::InputFrame input, float dt) {
-        (void)GameplayLoop::update(level, session, presentation, input, dt, false);
+        (void)GameplayLoop::update(puzzle, session, presentation, input, dt, false);
     };
     const auto scratches = [&] {
         RenderFrameData frame;
@@ -2135,40 +2135,40 @@ int main()
     testEngineerGemInputIsSeparateFromActivate();
     testHeldPinkTeleportRejectsOnlyAfterTheSuccessfulJumpCommits();
     TEST("lecternReadingPausesWithoutSpendingAMove");
-    const Level bookLevel = Level::loadFromDefinition({
+    const Puzzle bookPuzzle = Puzzle::loadFromDefinition({
         .layers = { { "...." }, { "CT R" } },
         .lecterns = { { .cell = { 1, 0, 1 }, .text = "Welcome!" } },
     }, "book");
     GameplaySession reader;
-    reader.reset(bookLevel);
+    reader.reset(bookPuzzle);
     GameplayPresentation readerPresentation;
     readerPresentation.resetEntities(reader.state());
     const GameState beforeReading = reader.state();
-    (void)GameplayLoop::update(bookLevel, reader, readerPresentation,
+    (void)GameplayLoop::update(bookPuzzle, reader, readerPresentation,
         { .right = { true, true } }, .01f, false);
     CHECK(reader.readingLectern() == GridPosition3({ 1, 0, 1 }));
     CHECK(reader.state() == beforeReading);
     CHECK(reader.playerMoveCount() == 0);
     CHECK(reader.undoCount() == 0);
     CHECK(reader.inputLog().empty());
-    (void)GameplayLoop::update(bookLevel, reader, readerPresentation,
+    (void)GameplayLoop::update(bookPuzzle, reader, readerPresentation,
         { .right = { true, true }, .restartPressed = true }, 1.0f, false);
     CHECK(reader.readingLectern().has_value());
     CHECK(reader.state() == beforeReading);
-    (void)GameplayLoop::update(bookLevel, reader, readerPresentation,
+    (void)GameplayLoop::update(bookPuzzle, reader, readerPresentation,
         { .right = { false, true }, .dismissPressed = true }, .01f, false);
     CHECK(!reader.readingLectern());
-    (void)GameplayLoop::update(bookLevel, reader, readerPresentation,
+    (void)GameplayLoop::update(bookPuzzle, reader, readerPresentation,
         { .right = { false, true } }, .01f, false);
     CHECK(!reader.readingLectern());
-    (void)GameplayLoop::update(bookLevel, reader, readerPresentation, {}, .01f, false);
-    (void)GameplayLoop::update(bookLevel, reader, readerPresentation,
+    (void)GameplayLoop::update(bookPuzzle, reader, readerPresentation, {}, .01f, false);
+    (void)GameplayLoop::update(bookPuzzle, reader, readerPresentation,
         { .right = { true, true } }, .01f, true);
     CHECK(reader.readingLectern().has_value());
-    reader.reset(bookLevel);
+    reader.reset(bookPuzzle);
     CHECK(!reader.readingLectern());
     TEST("bufferedLecternBumpWaitsForMovement");
-    const Level bufferedBook = Level::loadFromLayers({ { "...." }, { "C T " } }, "buffered book");
+    const Puzzle bufferedBook = Puzzle::loadFromLayers({ { "...." }, { "C T " } }, "buffered book");
     reader.reset(bufferedBook);
     readerPresentation.resetEntities(reader.state());
     (void)GameplayLoop::update(bufferedBook, reader, readerPresentation,

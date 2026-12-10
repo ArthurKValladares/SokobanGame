@@ -382,7 +382,7 @@ void parseState(const Json& value, GameState& output,
 
 } // namespace
 
-std::uint64_t levelDigest(const Level::Definition& definition)
+std::uint64_t puzzleDigest(const Puzzle::Definition& definition)
 {
     std::uint64_t hash = 0xcbf29ce484222325ULL;
     for (std::size_t z = 0; z < definition.layers.size(); ++z) {
@@ -409,15 +409,15 @@ std::uint64_t levelDigest(const Level::Definition& definition)
             ? std::string(characterTypeName(*definition.character))
             : std::string("default"));
     // Rotator links decide which plates turn which units. Hashed only when
-    // present so digests of screens without rotators stay unchanged.
-    std::vector<Level::Rotator> rotators = definition.rotators;
+    // present so digests of puzzles without rotators stay unchanged.
+    std::vector<Puzzle::Rotator> rotators = definition.rotators;
     const auto cellOrder = [](GridPosition3 cell) {
         return std::array { cell.z, cell.y, cell.x };
     };
-    std::ranges::sort(rotators, { }, [&](const Level::Rotator& rotator) {
+    std::ranges::sort(rotators, { }, [&](const Puzzle::Rotator& rotator) {
         return cellOrder(rotator.cell);
     });
-    for (Level::Rotator& rotator : rotators) {
+    for (Puzzle::Rotator& rotator : rotators) {
         std::ranges::sort(rotator.pressurePlates, { }, cellOrder);
         std::string text = "@rotator " + std::to_string(rotator.cell.x) + "," +
             std::to_string(rotator.cell.y) + "," +
@@ -428,8 +428,8 @@ std::uint64_t levelDigest(const Level::Definition& definition)
         }
         hashBytes(hash, text + "\n");
     }
-    std::vector<Level::LockPlate> lockPlates = definition.lockPlates;
-    std::ranges::sort(lockPlates, { }, [&](const Level::LockPlate& plate) {
+    std::vector<Puzzle::LockPlate> lockPlates = definition.lockPlates;
+    std::ranges::sort(lockPlates, { }, [&](const Puzzle::LockPlate& plate) {
         return cellOrder(plate.cell);
     });
     for (auto& plate : lockPlates) {
@@ -445,11 +445,11 @@ std::uint64_t levelDigest(const Level::Definition& definition)
     }
     // Elevator links and stops decide which plates move which platforms and
     // where to; hashed only when present, like rotators.
-    std::vector<Level::Elevator> elevators = definition.elevators;
-    std::ranges::sort(elevators, { }, [&](const Level::Elevator& elevator) {
+    std::vector<Puzzle::Elevator> elevators = definition.elevators;
+    std::ranges::sort(elevators, { }, [&](const Puzzle::Elevator& elevator) {
         return cellOrder(elevator.cell);
     });
-    for (Level::Elevator& elevator : elevators) {
+    for (Puzzle::Elevator& elevator : elevators) {
         std::ranges::sort(elevator.pressurePlates, { }, cellOrder);
         std::string text = "@elevator " + std::to_string(elevator.cell.x) +
             "," + std::to_string(elevator.cell.y) + "," +
@@ -465,11 +465,11 @@ std::uint64_t levelDigest(const Level::Definition& definition)
         }
         hashBytes(hash, text + "\n");
     }
-    std::vector<Level::Minecart> minecarts = definition.minecarts;
-    std::ranges::sort(minecarts, { }, [&](const Level::Minecart& minecart) {
+    std::vector<Puzzle::Minecart> minecarts = definition.minecarts;
+    std::ranges::sort(minecarts, { }, [&](const Puzzle::Minecart& minecart) {
         return cellOrder(minecart.cell);
     });
-    for (Level::Minecart& minecart : minecarts) {
+    for (Puzzle::Minecart& minecart : minecarts) {
         std::ranges::sort(minecart.pressurePlates, { }, cellOrder);
         std::string text = "@minecart " + std::to_string(minecart.cell.x) +
             "," + std::to_string(minecart.cell.y) + "," +
@@ -483,8 +483,8 @@ std::uint64_t levelDigest(const Level::Definition& definition)
     }
     // Explicit plate links, including an empty list, determine gate behavior.
     // Colors are editor bookkeeping; record/link ordering is not gameplay.
-    std::vector<Level::Gate> gates = definition.gates;
-    std::ranges::sort(gates, { }, [&](const Level::Gate& gate) {
+    std::vector<Puzzle::Gate> gates = definition.gates;
+    std::ranges::sort(gates, { }, [&](const Puzzle::Gate& gate) {
         return cellOrder(gate.cell);
     });
     for (auto& gate : gates) {
@@ -501,14 +501,14 @@ std::uint64_t levelDigest(const Level::Definition& definition)
     // Object-link colors are gameplay groups. Hash the same 8-bit channels
     // the editor uses for equality so insignificant float spelling changes do
     // not invalidate a recording while a real regrouping always does.
-    std::vector<Level::ObjectLink> objectLinks = definition.objectLinks;
-    std::ranges::sort(objectLinks, { }, [&](const Level::ObjectLink& link) {
+    std::vector<Puzzle::ObjectLink> objectLinks = definition.objectLinks;
+    std::ranges::sort(objectLinks, { }, [&](const Puzzle::ObjectLink& link) {
         return cellOrder(link.cell);
     });
     const auto colorChannel = [](float value) {
     return static_cast<int>(std::lround(std::clamp(value, 0.0f, 1.0f) * 255.0f));
     };
-    for (const Level::ObjectLink& link : objectLinks) {
+    for (const Puzzle::ObjectLink& link : objectLinks) {
         hashBytes(
             hash,
             "@objectlink " + std::to_string(link.cell.x) + "," +
@@ -518,7 +518,7 @@ std::uint64_t levelDigest(const Level::Definition& definition)
                 std::to_string(colorChannel(link.color.y)) + "," +
                 std::to_string(colorChannel(link.color.z)) + "\n");
     }
-    std::vector<Level::Portal> portals = definition.portals;
+    std::vector<Puzzle::Portal> portals = definition.portals;
     std::ranges::sort(portals, { }, [&](const auto& portal) {
         return cellOrder(portal.cell);
     });
@@ -532,13 +532,13 @@ std::uint64_t levelDigest(const Level::Definition& definition)
                 std::to_string(colorChannel(portal.color.y)) + "," +
                 std::to_string(colorChannel(portal.color.z)) + "\n");
     }
-    // Plates authored beneath units change what the screen does from its
+    // Plates authored beneath units change what the puzzle does from its
     // first step; hashed only when present, like rotators.
-    std::vector<Level::Plate> plates = definition.plates;
-    std::ranges::sort(plates, { }, [&](const Level::Plate& plate) {
+    std::vector<Puzzle::Plate> plates = definition.plates;
+    std::ranges::sort(plates, { }, [&](const Puzzle::Plate& plate) {
         return cellOrder(plate.cell);
     });
-    for (const Level::Plate& plate : plates) {
+    for (const Puzzle::Plate& plate : plates) {
         const auto name = tileTypeName(plate.tile);
         hashBytes(
             hash,
@@ -575,7 +575,7 @@ std::string serialize(const Solution& solution)
         "# Sokoban 3D recorded solution. Replayed by the solution_replay "
         "test;\n# see README.md > Solutions. Simulation time and controls per frame, "
         "then the winning state.\nformat 6\n";
-    text += "level-digest " + digestText(solution.levelDigest) + "\n";
+    text += "puzzle-digest " + digestText(solution.puzzleDigest) + "\n";
     if (!solution.recordedFor.empty()) {
         text += "recorded-for " + solution.recordedFor + "\n";
     }
@@ -643,20 +643,20 @@ Solution parse(std::string_view text)
             if (version != "6") fail("unsupported format '" + version + "'; expected 6");
             if (words >> version) fail("unexpected format data");
             sawFormat = true;
-        } else if (keyword == "level-digest") {
-            if (sawDigest) fail("duplicate level-digest line");
+        } else if (keyword == "puzzle-digest" || keyword == "level-digest") {
+            if (sawDigest) fail("duplicate puzzle-digest line");
             std::string digest;
             std::string extra;
             words >> digest;
-            if (words >> extra) fail("unexpected level-digest data");
+            if (words >> extra) fail("unexpected puzzle-digest data");
             std::uint64_t value = 0;
             const auto [end, error] = std::from_chars(
                 digest.data(), digest.data() + digest.size(), value, 16);
             if (digest.size() != 16 || error != std::errc { } ||
                 end != digest.data() + digest.size()) {
-                fail("level-digest must be 16 hex digits");
+                fail("puzzle-digest must be 16 hex digits");
             }
-            solution.levelDigest = value;
+            solution.puzzleDigest = value;
             sawDigest = true;
         } else if (keyword == "recorded-for") {
             std::getline(words >> std::ws, solution.recordedFor);
@@ -673,7 +673,7 @@ Solution parse(std::string_view text)
             solution.run.playingDraft = mode == "draft";
             sawMode = true;
         } else if (keyword == "frame") {
-            if (!sawDigest || !sawMode) fail("frame requires a level digest and playback mode");
+            if (!sawDigest || !sawMode) fail("frame requires a puzzle digest and playback mode");
             TimedFrame frame;
             std::string seconds;
             words >> seconds;
@@ -729,7 +729,7 @@ Solution parse(std::string_view text)
     }
     if (!sawFormat || !sawDigest) {
         throw std::runtime_error(
-            "solution is missing its format or level-digest line");
+            "solution is missing its format or puzzle-digest line");
     }
     if (needsState) {
         throw std::runtime_error(
@@ -741,10 +741,9 @@ Solution parse(std::string_view text)
     return solution;
 }
 
-std::string fileNameFor(LevelLocation location)
+std::string fileNameFor(PuzzleId location)
 {
-    return "level" + std::to_string(location.level) + "-screen" +
-        std::to_string(location.screen) + ".solution";
+    return "puzzle" + std::to_string(location.value) + ".solution";
 }
 
 namespace {
@@ -755,11 +754,11 @@ struct TimedResult {
     std::string error;
 };
 
-TimedResult playTimed(const Level& level, std::span<const TimedFrame> frames,
+TimedResult playTimed(const Puzzle& puzzle, std::span<const TimedFrame> frames,
     const AnimationCatalog* animations, bool playingDraft)
 {
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     GameplayPresentation presentation;
     presentation.setAnimationCatalog(animations);
     presentation.resetEntities(session.state());
@@ -769,8 +768,8 @@ TimedResult playTimed(const Level& level, std::span<const TimedFrame> frames,
             return { .error = "frame " + std::to_string(index + 1) + ": invalid duration" };
         }
         const auto result = GameplayLoop::update(
-            level, session, presentation, frame.input, frame.elapsedSeconds, playingDraft);
-        if (result.screenSolved || result.draftSolved) {
+            puzzle, session, presentation, frame.input, frame.elapsedSeconds, playingDraft);
+        if (result.puzzleSolved || result.draftSolved) {
             return {
                 .winningFrame = index + 1,
                 .run = {
@@ -783,7 +782,7 @@ TimedResult playTimed(const Level& level, std::span<const TimedFrame> frames,
             };
         }
     }
-    return { .error = "the timed inputs do not solve the screen" };
+    return { .error = "the timed inputs do not solve the puzzle" };
 }
 
 std::string describeStateMismatch(const Json& expected, const Json& actual)
@@ -803,21 +802,21 @@ std::string describeStateMismatch(const Json& expected, const Json& actual)
 } // namespace
 
 Recording recordTimed(
-    const Level& level,
-    const Level::Definition& definition,
+    const Puzzle& puzzle,
+    const Puzzle::Definition& definition,
     std::span<const TimedFrame> frames,
     std::string recordedFor,
     const AnimationCatalog* animations,
     bool playingDraft)
 {
-    auto result = playTimed(level, frames, animations, playingDraft);
+    auto result = playTimed(puzzle, frames, animations, playingDraft);
     if (!result.error.empty()) return { .error = std::move(result.error) };
     const auto usedFrames = frames.first(result.winningFrame);
     result.run.frames.assign(usedFrames.begin(), usedFrames.end());
     return {
         .solved = true,
         .solution = {
-            .levelDigest = levelDigest(definition),
+            .puzzleDigest = puzzleDigest(definition),
             .recordedFor = std::move(recordedFor),
             .run = std::move(result.run),
         },
@@ -831,15 +830,15 @@ std::optional<AnimationCatalog> loadReplayAnimationCatalog(const std::filesystem
     return AnimationCatalog::loadFromFile(assetsRoot / "animation_catalog.json", manifest);
 }
 
-ReplayReport replay(const Level& level, const Solution& solution, const AnimationCatalog* animations)
+ReplayReport replay(const Puzzle& puzzle, const Solution& solution, const AnimationCatalog* animations)
 {
     const auto& expected = solution.run;
-    const auto result = playTimed(level, expected.frames, animations, expected.playingDraft);
+    const auto result = playTimed(puzzle, expected.frames, animations, expected.playingDraft);
     if (!result.error.empty()) return { .message = result.error };
     const std::string where = "frame " + std::to_string(result.winningFrame) + " of " +
         std::to_string(expected.frames.size());
     if (result.winningFrame != expected.frames.size()) {
-        return { .message = where + ": the screen is already solved" };
+        return { .message = where + ": the puzzle is already solved" };
     }
     const TimedRun& actual = result.run;
     if (actual.inputCount != expected.inputCount) {

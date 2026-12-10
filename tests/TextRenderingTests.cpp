@@ -62,7 +62,7 @@ ImageData render(SDL_Window* window, const std::filesystem::path& root, FontAtla
         ImGui::Render();
 #endif
         RenderFrameData scene;
-        scene.levelWidth = 1; scene.levelHeight = 1;
+        scene.boardWidth = 1; scene.boardHeight = 1;
         // Use the docked composition path so a readback includes the UI.
         renderer.drawFrame(renderer.prepareFrame(std::move(scene)), ui.drawData(), true);
     };

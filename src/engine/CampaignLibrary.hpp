@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -10,21 +11,24 @@ namespace sokoban {
 
 struct OverworldDraftOverride;
 
+// Older packages without campaign.json use the original display name.
+[[nodiscard]] std::string shippedCampaignName(const std::filesystem::path& campaignRoot);
+
 struct CampaignInfo {
     std::string id;
     std::string name;
-    std::filesystem::path levelsRoot;
+    std::filesystem::path contentRoot;
     bool bundled = false;
-    // Changes when an existing numeric puzzle address is removed or reassigned.
+    // Keeps existing play slots associated with their published campaign.
     std::string progressKey;
 };
 
 [[nodiscard]] std::filesystem::path campaignProgressDirectory(
     const std::filesystem::path& saves, const CampaignInfo& info);
 
-// A playable campaign is a complete numbered puzzle catalog and its overworld.
+// A playable campaign is a catalog of independent puzzles and its overworld.
 // Overworld selectors reference shared drafts. Publishing gives each linked
-// puzzle a numbered address in an immutable playable revision.
+// puzzle a stable ID in an immutable playable revision.
 class CampaignLibrary {
 public:
     static constexpr std::string_view defaultId = "default";
@@ -32,7 +36,7 @@ public:
     static constexpr uint32_t defaultScreenHeight = 3;
     CampaignLibrary(
         std::filesystem::path saveDirectory,
-        std::filesystem::path bundledLevelsRoot);
+        std::filesystem::path bundledContentRoot);
 
     [[nodiscard]] std::vector<CampaignInfo> list() const;
     [[nodiscard]] CampaignInfo shipped() const;
@@ -40,9 +44,9 @@ public:
     // The shipped campaign reverts to its installed content and retains its
     // play slots. Removing a custom campaign also removes its play slots.
     void remove(std::string_view id) const;
-    [[nodiscard]] bool usesShippedLevels(const CampaignInfo& campaign) const
+    [[nodiscard]] bool usesShippedPuzzles(const CampaignInfo& campaign) const
     {
-        return campaign.levelsRoot == bundled_;
+        return campaign.contentRoot == bundled_;
     }
     [[nodiscard]] CampaignInfo get(std::string_view id) const;
     [[nodiscard]] CampaignInfo rename(std::string_view id, std::string_view name) const;
@@ -63,6 +67,13 @@ public:
         const CampaignInfo& campaign) const;
     [[nodiscard]] CampaignInfo publish(
         const CampaignInfo& campaign,
+        std::string_view overworldName = "Overworld") const;
+
+    // Developer publication of saved official drafts to the repository.
+    // Conflicting edits fail before any file is replaced.
+    void publishToSource(const CampaignInfo& campaign,
+        const std::filesystem::path& sourceRoot,
+        std::optional<std::filesystem::path> runtimeRoot = std::nullopt,
         std::string_view overworldName = "Overworld") const;
 
 private:

@@ -897,12 +897,12 @@ std::optional<TitleAction> TitleScreen::drawSaveSlots(
         } else if (slot.completed) {
             status = "Completed!";
         } else {
-            if (slot.completedLevels > 0) {
+            if (slot.completedPuzzles > 0) {
                 std::snprintf(
                     statusBuffer,
                     sizeof(statusBuffer),
-                    "%d screens solved",
-                    slot.completedLevels);
+                    "%d puzzles solved",
+                    slot.completedPuzzles);
                 status = statusBuffer;
             } else {
                 status = "Overworld";

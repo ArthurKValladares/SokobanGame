@@ -56,7 +56,7 @@ GameplaySound impactSound(SoundMaterial material)
 } // namespace
 
 std::vector<WaterContact> waterEntryContacts(
-    const Level& level,
+    const Puzzle& puzzle,
     const ActionPlan& action,
     const std::vector<GameState>& legs,
     float mechanicalDurationSeconds,
@@ -65,7 +65,7 @@ std::vector<WaterContact> waterEntryContacts(
     std::vector<WaterContact> contacts;
     if (action.reversed) return contacts;
     const auto legEnds = physicalActionLegEnds(
-        level, action, legs, mechanicalDurationSeconds, activationStepSeconds);
+        puzzle, action, legs, mechanicalDurationSeconds, activationStepSeconds);
     float legStart = 0.0f;
     for (std::size_t leg = 0; leg < legEnds.size(); ++leg) {
         const GameState& before = leg == 0 ? action.before : legs[leg - 1];
@@ -73,7 +73,7 @@ std::vector<WaterContact> waterEntryContacts(
         const float legEnd = legEnds[leg];
         const auto schedule = [&](EntityTarget target, GridPosition3 cell) {
             if (!tileTypeIsWater(
-                    level.supportingTileAt(cell).value_or(TileType::Air)))
+                    puzzle.supportingTileAt(cell).value_or(TileType::Air)))
                 return;
             const float elevation =
                 static_cast<float>(cell.z) - config::waterDepthBelowGround;
@@ -175,7 +175,7 @@ std::vector<WaterContact> waterEntryContacts(
 }
 
 std::vector<WaterContact> waterSkipContacts(
-    const Level& level,
+    const Puzzle& puzzle,
     const ActionPlan& action)
 {
     std::vector<WaterContact> contacts;
@@ -196,7 +196,7 @@ std::vector<WaterContact> waterSkipContacts(
         if (std::abs(track.to.x - static_cast<float>(cell.x)) > 0.001f ||
             std::abs(track.to.y - static_cast<float>(cell.y)) > 0.001f ||
             !tileTypeIsWater(
-                level.supportingTileAt(cell).value_or(TileType::Air)))
+                puzzle.supportingTileAt(cell).value_or(TileType::Air)))
             continue;
         contacts.push_back({
             .position = { track.to.x + 0.5f,
@@ -213,7 +213,7 @@ std::vector<WaterContact> waterSkipContacts(
 }
 
 std::vector<GameplayFeedbackCue> physicalFeedbackCues(
-    const Level& level,
+    const Puzzle& puzzle,
     const ActionPlan& action)
 {
     std::vector<GameplayFeedbackCue> cues;
@@ -248,7 +248,7 @@ std::vector<GameplayFeedbackCue> physicalFeedbackCues(
             static_cast<int>(std::lround(position.y)),
             static_cast<int>(std::lround(position.z)),
         };
-        const auto support = level.supportingTileAt(cell);
+        const auto support = puzzle.supportingTileAt(cell);
         return std::abs(position.z - std::round(position.z)) < epsilon &&
             support && tileTypeIsGround(*support);
     };
@@ -309,8 +309,8 @@ std::vector<GameplayFeedbackCue> physicalFeedbackCues(
             static_cast<int>(std::lround(track.to.y)),
             static_cast<int>(std::lround(track.to.z)),
         };
-        const bool climbedDown = level.inBounds(arrival) &&
-            level.tileAt(
+        const bool climbedDown = puzzle.inBounds(arrival) &&
+            puzzle.tileAt(
                 static_cast<uint32_t>(arrival.x),
                 static_cast<uint32_t>(arrival.y),
                 static_cast<uint32_t>(arrival.z)) == TileType::Ladder;
@@ -337,7 +337,7 @@ std::vector<GameplayFeedbackCue> physicalFeedbackCues(
 
 void appendPhysicalSoundCues(
     std::vector<GameplaySoundCue>& cues,
-    const Level& level,
+    const Puzzle& puzzle,
     const ActionPlan& action,
     const std::vector<GameState>& legs,
     float mechanicalDurationSeconds,
@@ -358,15 +358,15 @@ void appendPhysicalSoundCues(
         });
     };
     for (const auto& contact : waterEntryContacts(
-             level,
+             puzzle,
              action,
              legs,
              mechanicalDurationSeconds,
              activationStepSeconds))
         appendWater(contact);
-    for (const auto& contact : waterSkipContacts(level, action))
+    for (const auto& contact : waterSkipContacts(puzzle, action))
         appendWater(contact);
-    for (const auto& contact : physicalFeedbackCues(level, action)) {
+    for (const auto& contact : physicalFeedbackCues(puzzle, action)) {
         if (contact.kind != GameplayFeedback::Landing || !contact.entity)
             continue;
         const auto* movable = contact.entity->kind == EntityKind::Movable

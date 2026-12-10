@@ -94,7 +94,7 @@ static_assert([] {
     return std::nullopt;
 }
 
-// Level files and asset manifests can also refer to these heroes by their old names.
+// Puzzle files and asset manifests can also refer to these heroes by their old names.
 [[nodiscard]] constexpr std::optional<CharacterType> authoredCharacterTypeFromName(std::string_view name)
 {
     if (name == "rogue") return CharacterType::Rogue;

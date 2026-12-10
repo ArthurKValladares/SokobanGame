@@ -78,7 +78,7 @@ the `sky_cloud_layer` test holds to it.
 ## Island mist and light shafts
 
 A thin mist hangs below and around the part of the board the camera frames:
-the whole level in a puzzle, the screen in view in the overworld. The
+the entire puzzle board, the screen in view in the overworld. The
 volumetric pass marches it against the sun's shadow map, so the island cuts
 a shaft of shadow through it and light pours down past the island's edges and
 through its gaps. Sunlit mist takes the sun's warmth and shadowed mist the
@@ -90,7 +90,7 @@ and it looks as thick from a flat camera as from a steep one.
 The shafts need **Shadows** on, and they follow the sun: its azimuth turns
 them and its tilt sets how far they lean. With the default sun they run down
 and to the right of the island on screen, and much of their length falls
-below the bottom of a level that fills the view.
+below the bottom of a board that fills the view.
 
 Toggle **Island Mist** in the **Lighting** panel. Its values are tunables in
 [`IslandMistConfig.hpp`](../src/engine/render/IslandMistConfig.hpp): open
@@ -105,7 +105,7 @@ what you settle on.
 | Ambient Strength | How much ambient fill the mist picks up. Lower values darken the shadowed mist, so shafts stand out. | 0.5 |
 | Depth Falloff | How quickly the mist thins downward. Higher values give short, crisp shadows close under the island; lower values give long, soft shafts. | 0.35 |
 | Depth | How far down the layer is marched. Keep it near 3 / falloff or deeper. | 10 |
-| Reach | Distance outside the level over which the mist fades out. | 10 |
+| Reach | Distance outside the board over which the mist fades out. | 10 |
 | Shadow Softening | How far the edge of a shadow spreads for each tile it lies under the top of the mist. The island's shadow is crisp against its underside and soft far below; at 0 it is hard all the way down. | 0.15 |
 | Sample Count | Steps per ray. Below about 20 the shafts' edges stair-step. | 24 |
 
@@ -124,7 +124,7 @@ there is one cloud function, and the light is cut from its result.
 
 The light is laid out along the sun's rays: a shaft in the air comes down on
 the pool of light it belongs to, and both lean with the sun's tilt. Where a
-ray crosses the height of the level's floor, it takes the sky's answer for
+ray crosses the height of the board's floor, it takes the sky's answer for
 the clouds drawn behind that point. A shaft therefore begins in the gap it
 is seen through and streams away from the sun from there, and a cloud's
 shadow on the board lies a little down-sun of the cloud, by the board's
@@ -151,7 +151,7 @@ away from it down-sun, with the deeper sky left dark between. The board
 takes every gap whole and keeps broad, calm pools.
 
 The shafts show wherever there is air thick enough to show them, which is
-the island mist, beside and below the level. With **Island Mist** off only
+the island mist, beside and below the board. With **Island Mist** off only
 the pools on the board remain. The atmosphere above the board is a thin
 layer seen from overhead and draws no beam over the puzzle: raising
 **Atmosphere Density** hazes the board long before one shows. A frame that
@@ -197,7 +197,7 @@ to act on, so the defaults keep them tiny, slow and faint. Toggle
 | Shade Visibility | How much of a mote is left under a cloud. | 0.2 |
 | Drift Speed, Rise Speed | How fast the air carries the motes sideways and upward, in tiles per second. | 0.07, 0.02 |
 | Wander Radius, Wander Speed | How far a mote strays from its path, and how quickly. | 0.18, 0.5 |
-| Reach, Height, Depth | How far the motes extend beyond the framed board, above the level's tallest layer and below its floor. | 2.5, 1.5, 2 |
+| Reach, Height, Depth | How far the motes extend beyond the framed board, above the board's tallest layer and below its floor. | 2.5, 1.5, 2 |
 
 ## Wind
 
@@ -238,7 +238,7 @@ the walls and blocks, the heroes and the air, like any point light.
 These lights cast no shadows, so a flame's light passes through a wall
 beside it. That keeps them cheap: a shadowed point light costs a cube of
 shadow maps and takes the ground off its fast path for the frame. A view
-draws at most eight point lights. A level's decoration lights come first
+draws at most eight point lights. A board's decoration lights come first
 and the glowing things share what is left: flames first, then portals, then
 gates. A row of gate cells counts as one light, and a long jet of fire as
 two.

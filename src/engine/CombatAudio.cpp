@@ -2,7 +2,7 @@
 
 #include "engine/ActionPlan.hpp"
 #include "engine/AnimationCatalog.hpp"
-#include "engine/Level.hpp"
+#include "engine/Puzzle.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -231,13 +231,13 @@ const GameState& attackState(const ActionPlan& action,
     return action.after;
 }
 
-bool protectedHero(const Level& level, const GameState& state,
+bool protectedHero(const Puzzle& puzzle, const GameState& state,
     std::span<const char> protection, std::size_t index)
 {
     const auto& player = state.players[index];
     return !player.dead && !player.drowned &&
         (protection[index] ||
-            player.abilities(level.character()).has(CharacterAbility::AttackImmunity));
+            player.abilities(puzzle.character()).has(CharacterAbility::AttackImmunity));
 }
 
 std::optional<ShotImpact> shotImpact(const ActionPlan& action, EntityTarget target,
@@ -266,7 +266,7 @@ std::optional<ShotImpact> shotImpact(const ActionPlan& action, EntityTarget targ
 } // namespace
 
 void appendCombatSoundCues(std::vector<GameplaySoundCue>& into,
-    const Level& level, const ActionPlan& action, const AnimationCatalog* catalog,
+    const Puzzle& puzzle, const ActionPlan& action, const AnimationCatalog* catalog,
     std::span<const plans::TurretShotCue> shots, std::span<const float> legEnds,
     std::span<const GameState> legs)
 {
@@ -276,7 +276,7 @@ void appendCombatSoundCues(std::vector<GameplaySoundCue>& into,
     // direct walking target so turret kills and rocks lost to the void cannot
     // masquerade as this contact.
     for (std::size_t index = 0; index < action.before.players.size(); ++index) {
-        if (const auto broken = plans::stoneBrokenByPlayer(level, action, index)) {
+        if (const auto broken = plans::stoneBrokenByPlayer(puzzle, action, index)) {
             const auto& stone = action.before.movables[*broken];
             const EntityTarget target { EntityKind::Movable,
                 resolvedEntityId(EntityKind::Movable, stone.id, *broken) };
@@ -293,13 +293,13 @@ void appendCombatSoundCues(std::vector<GameplaySoundCue>& into,
             auto* enemy = matchingEntity<EntityKind::Enemy>(state.enemies, track.target.id);
             if (!enemy) enemy = matchingEntity<EntityKind::Enemy>(action.before.enemies, track.target.id);
             if (!enemy) continue;
-            const auto protection = rules::clericAttackProtection(level, state);
+            const auto protection = rules::clericAttackProtection(puzzle, state);
             const float time = segment.startSeconds + attackContactOffset(segment, catalog);
             const Vec3 attacker = positionAt(action, track.target, time, enemy->cell);
             appendCue(into, GameplaySound::EnemyAttack, track.target,
                 attacker, time, SoundMaterial::Unknown);
             for (std::size_t index = 0; index < state.players.size(); ++index) {
-                if (!protectedHero(level, state, protection, index)) continue;
+                if (!protectedHero(puzzle, state, protection, index)) continue;
                 const auto& player = state.players[index];
                 const EntityTarget target { EntityKind::Player,
                     resolvedEntityId(EntityKind::Player, player.id, index) };
@@ -317,12 +317,12 @@ void appendCombatSoundCues(std::vector<GameplaySoundCue>& into,
     for (const auto& shot : shots) {
         if (shot.shot.target.kind != EntityKind::Player || shot.legIndex >= legEnds.size()) continue;
         const auto& state = stateOfLeg(action, legs, shot.legIndex);
-        const auto protection = rules::clericAttackProtection(level, state);
+        const auto protection = rules::clericAttackProtection(puzzle, state);
         for (std::size_t index = 0; index < state.players.size(); ++index) {
             const auto& player = state.players[index];
             const EntityTarget target { EntityKind::Player,
                 resolvedEntityId(EntityKind::Player, player.id, index) };
-            if (target == shot.shot.target && protectedHero(level, state, protection, index)) {
+            if (target == shot.shot.target && protectedHero(puzzle, state, protection, index)) {
                 appendCue(into, GameplaySound::ProtectionHit, target,
                     toVec3(shot.shot.targetCell), legEnds[shot.legIndex], SoundMaterial::Unknown);
             }

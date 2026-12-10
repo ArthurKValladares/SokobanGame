@@ -776,7 +776,7 @@ def write_fixture(destination):
     destination = destination.resolve()
     native.require(destination.is_relative_to(ROOT / "out"), "Fixture must stay in ignored out tree")
     result = native.write_fixture(destination)
-    path = destination / "level0/screen0.scr"
+    path = destination / "puzzles/puzzle0.scr"
     text = path.read_text(encoding="utf-8")
     text = text.replace("@layer 1", "@layer 3").replace("@layer 0", "@layer 2")
     empty = "\n".join(" " * result["width"] for _ in range(result["height"]))
@@ -799,17 +799,18 @@ def write_fixture(destination):
         layers[1][9][x] = support
         layers[2][9][x] = styles[x % 10]
     layers[3][3][3], layers[3][5][6] = "C", "E"
-    header = '@camera {"pitch":55,"yaw":-25}\n@groundsplat {"base":"GroundGrass","color":[0.25,0.75,0.35],"detail":"GroundRock","mask":"GroundSplatMap0_0","name":"Floating island bottoms"}\n'
+    header = '@camera {"pitch":55,"yaw":-25}\n@groundsplat {"base":"GroundGrass","color":[0.25,0.75,0.35],"detail":"GroundRock","mask":"GroundSplatMapPuzzle0","name":"Floating island bottoms"}\n'
     def serialize(water=False):
         value = header + ("@water 1\n" if water else "")
         for z, grid in enumerate(layers):
             value += f"\n@layer {z}\n" + "\n".join("".join(row) for row in grid) + "\n"
         return value
-    (path.parent / "screen1.scr").write_text(serialize(), encoding="utf-8")
-    (path.parent / "screen2.scr").write_text(serialize(True), encoding="utf-8")
-    native.write_json(path.parent / "metadata.json", {"format": 1, "name": "Floating island bottom review", "screens": ["All shapes", "Mixed support", "Water"]})
-    result.update({"ground_layer": 2, "mixed_support_screen": (path.parent / "screen1.scr").relative_to(ROOT).as_posix(),
-                   "water_screen": (path.parent / "screen2.scr").relative_to(ROOT).as_posix()})
+    (path.parent / "puzzle1.scr").write_text(serialize(), encoding="utf-8")
+    (path.parent / "puzzle2.scr").write_text(serialize(True), encoding="utf-8")
+    for number, name in enumerate(("All shapes", "Mixed support", "Water")):
+        native.write_json(path.parent / f"puzzle{number}.json", {"format": 1, "name": name})
+    result.update({"ground_layer": 2, "mixed_support_puzzle": (path.parent / "puzzle1.scr").relative_to(ROOT).as_posix(),
+                   "water_puzzle": (path.parent / "puzzle2.scr").relative_to(ROOT).as_posix()})
     return result
 
 

@@ -99,7 +99,7 @@ std::optional<DecorationGizmo::Axis> DecorationGizmo::hoveredAxis(
 bool DecorationGizmo::beginDrag(
     const Geometry& geometry,
     Vec2 pointer,
-    const Level::Decoration& decoration)
+    const Puzzle::Decoration& decoration)
 {
     if (drag_) {
         return false;
@@ -144,12 +144,12 @@ bool DecorationGizmo::beginDrag(
     return true;
 }
 
-std::optional<Level::Decoration> DecorationGizmo::updateDrag(Vec2 pointer) const
+std::optional<Puzzle::Decoration> DecorationGizmo::updateDrag(Vec2 pointer) const
 {
     if (!drag_) {
         return std::nullopt;
     }
-    Level::Decoration result = drag_->startDecoration;
+    Puzzle::Decoration result = drag_->startDecoration;
     const float amount = dot(
         subtract(pointer, drag_->startPointer),
         drag_->pixelDirection) * drag_->unitsPerPixel;

@@ -9,7 +9,7 @@
 
 namespace sokoban {
 
-class Level;
+class Puzzle;
 class GameplayPresentation;
 struct GameState;
 
@@ -18,9 +18,9 @@ struct GameState;
 // This bounds both voice count and volume on long or closely packed belts.
 class AtmosphericAudio {
 public:
-    // Cache static emitters once when a screen/draft is loaded, including
+    // Cache static emitters once when a board is loaded, including
     // plates authored beneath heroes or movable objects.
-    void reset(const Level& level);
+    void reset(const Puzzle& puzzle);
     [[nodiscard]] float gain(
         Vec3 listener, const AssetManifest::Atmosphere& settings) const;
     [[nodiscard]] static float distanceGain(

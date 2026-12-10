@@ -13,10 +13,10 @@ namespace {
 
 using namespace sokoban;
 
-Level makeLevel(std::vector<std::vector<std::string>> layers)
+Puzzle makePuzzle(std::vector<std::vector<std::string>> layers)
 {
-    Level::Definition definition { .layers = std::move(layers) };
-    return Level::loadFromDefinition(definition, "physical audio test");
+    Puzzle::Definition definition { .layers = std::move(layers) };
+    return Puzzle::loadFromDefinition(definition, "physical audio test");
 }
 
 constexpr EntityTarget rock { EntityKind::Movable, 9 };
@@ -40,11 +40,11 @@ ActionPlan droppingObject(TileType type)
 }
 
 std::vector<GameplaySoundCue> sounds(
-    const Level& level,
+    const Puzzle& puzzle,
     const ActionPlan& action)
 {
     std::vector<GameplaySoundCue> cues;
-    appendPhysicalSoundCues(cues, level, action, {}, action.durationSeconds);
+    appendPhysicalSoundCues(cues, puzzle, action, {}, action.durationSeconds);
     return cues;
 }
 
@@ -59,14 +59,14 @@ std::size_t countSound(
 void testSplashSharesLeadingEdgeTimingAndDeliversOnce()
 {
     TEST("splashSharesLeadingEdgeTimingAndDeliversOnce");
-    const Level level = makeLevel({ { "..W." }, { "CR  " } });
+    const Puzzle puzzle = makePuzzle({ { "..W." }, { "CR  " } });
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     session.setStepDurationSeconds(0.25f);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
     const auto first = GameplayLoop::update(
-        level,
+        puzzle,
         session,
         presentation,
         { .right = { .pressed = true } },
@@ -77,7 +77,7 @@ void testSplashSharesLeadingEdgeTimingAndDeliversOnce()
     if (session.inFlight().empty()) return;
     const auto& flight = session.inFlight().front();
     const auto contacts = waterEntryContacts(
-        level,
+        puzzle,
         flight.plan,
         flight.legs,
         flight.mechanicalDurationSeconds,
@@ -91,7 +91,7 @@ void testSplashSharesLeadingEdgeTimingAndDeliversOnce()
         "block leading-edge water contact");
     CHECK(contacts[0].heavy);
     const auto impact = GameplayLoop::update(
-        level,
+        puzzle,
         session,
         presentation,
         {},
@@ -121,10 +121,10 @@ void testSplashSharesLeadingEdgeTimingAndDeliversOnce()
             "sound and ripple share impact time");
     }
     const auto after =
-        GameplayLoop::update(level, session, presentation, {}, 0.5f, true);
+        GameplayLoop::update(puzzle, session, presentation, {}, 0.5f, true);
     CHECK(countSound(after, GameplaySound::WaterSplashHeavy) == 0);
     const auto undo = GameplayLoop::update(
-        level, session, presentation, { .undoPressed = true }, 0.01f, true);
+        puzzle, session, presentation, { .undoPressed = true }, 0.01f, true);
     CHECK(undo.sounds.size() == 1 && undo.sounds.front().sound == GameplaySound::Undo);
     CHECK(countSound(undo, GameplaySound::WaterSplashHeavy) == 0);
 }
@@ -132,8 +132,8 @@ void testSplashSharesLeadingEdgeTimingAndDeliversOnce()
 void testWaterDropLightHeavyAndStableIdentity()
 {
     TEST("waterDropLightHeavyAndStableIdentity");
-    const Level level =
-        makeLevel({ { ".W.." }, { "C   " }, { "    " }, { "    " } });
+    const Puzzle puzzle =
+        makePuzzle({ { ".W.." }, { "C   " }, { "    " }, { "    " } });
     ActionPlan action;
     action.before.players.push_back({ .id = hero.id, .cell = { 1, 0, 3 } });
     action.before.movables.push_back(
@@ -155,7 +155,7 @@ void testWaterDropLightHeavyAndStableIdentity()
           .to = { 1, 0, 0 },
           .durationSeconds = 1 },
     };
-    const auto contacts = waterEntryContacts(level, action, {}, 1.0f);
+    const auto contacts = waterEntryContacts(puzzle, action, {}, 1.0f);
     CHECK(contacts.size() == 2);
     if (contacts.size() != 2) return;
     checkNear(
@@ -164,7 +164,7 @@ void testWaterDropLightHeavyAndStableIdentity()
         "drop meets actual water surface");
     CHECK(!contacts[0].heavy && contacts[1].heavy);
     CHECK(contacts[0].intensity < contacts[1].intensity);
-    const auto cues = sounds(level, action);
+    const auto cues = sounds(puzzle, action);
     CHECK(
         std::ranges::count(
             cues, GameplaySound::WaterSplashLight, &GameplaySoundCue::sound) ==
@@ -178,15 +178,15 @@ void testWaterDropLightHeavyAndStableIdentity()
     action.after.movables.insert(
         action.after.movables.begin(),
         { .id = 42, .type = TileType::Rock, .cell = { 3, 0, 1 } });
-    CHECK(waterEntryContacts(level, action, {}, 1.0f).empty());
+    CHECK(waterEntryContacts(puzzle, action, {}, 1.0f).empty());
     action.reversed = true;
-    CHECK(sounds(level, action).empty());
+    CHECK(sounds(puzzle, action).empty());
 }
 
 void testSkipsShareRippleTimeAndExcludeMouthsAndMountedLandings()
 {
     TEST("skipsShareRippleTimeAndExcludeMouthsAndMountedLandings");
-    const Level level = makeLevel({ { ".WW." }, { "C   " }, { "    " } });
+    const Puzzle puzzle = makePuzzle({ { ".WW." }, { "C   " }, { "    " } });
     ActionPlan action;
     action.before.movables.push_back(
         { .id = rock.id, .type = TileType::RoundRock, .cell = { 1, 0, 1 } });
@@ -211,15 +211,15 @@ void testSkipsShareRippleTimeAndExcludeMouthsAndMountedLandings()
           .durationSeconds = 0.5f,
           .arcHeight = 0.2f },
     };
-    const auto contacts = waterSkipContacts(level, action);
+    const auto contacts = waterSkipContacts(puzzle, action);
     CHECK(contacts.size() == 1);
     if (contacts.empty()) return;
     CHECK(contacts[0].skip);
     checkNear(contacts[0].triggerSeconds, 0.75f, "skip lands at hop end");
-    const auto cues = sounds(level, action);
+    const auto cues = sounds(puzzle, action);
     CHECK(cues.size() == 1 && cues[0].sound == GameplaySound::WaterSkip);
     GameplayPresentation presentation;
-    presentation.scheduleRoundRockSkips(level, action, 0.8f);
+    presentation.scheduleRoundRockSkips(puzzle, action, 0.8f);
     RenderFrameData frame;
     presentation.appendWaterRippleRenderData(frame);
     CHECK(frame.waterRippleCount == 1);
@@ -231,14 +231,14 @@ void testSkipsShareRippleTimeAndExcludeMouthsAndMountedLandings()
             "skip sound and ring time");
     }
     action.reversed = true;
-    CHECK(waterSkipContacts(level, action).empty());
+    CHECK(waterSkipContacts(puzzle, action).empty());
 }
 
 void testWaterEntryIncludesEarlierPlatformLegTravel()
 {
     TEST("waterEntryIncludesEarlierPlatformLegTravel");
-    const Level level =
-        makeLevel({ { ".W.." }, { "C   " }, { "    " }, { "    " } });
+    const Puzzle puzzle =
+        makePuzzle({ { ".W.." }, { "C   " }, { "    " }, { "    " } });
     ActionPlan action;
     action.before.movables.push_back(
         { .id = rock.id, .type = TileType::Rock, .cell = { 0, 0, 1 } });
@@ -259,12 +259,12 @@ void testWaterEntryIncludesEarlierPlatformLegTravel()
         .startSeconds = secondStart,
         .durationSeconds = 0.25f,
     });
-    const auto ends = physicalActionLegEnds(level, action, legs, 0.5f, 0.25f);
+    const auto ends = physicalActionLegEnds(puzzle, action, legs, 0.5f, 0.25f);
     CHECK(ends.size() == 2);
     if (ends.size() == 2)
         checkNear(
             ends[1], 0.5f + platformSeconds, "platform travel shifts next leg");
-    const auto contacts = waterEntryContacts(level, action, legs, 0.5f);
+    const auto contacts = waterEntryContacts(puzzle, action, legs, 0.5f);
     CHECK(contacts.size() == 1);
     if (!contacts.empty())
         checkNear(
@@ -276,8 +276,8 @@ void testWaterEntryIncludesEarlierPlatformLegTravel()
 void testLandingMaterialWeightAndSharedDustTiming()
 {
     TEST("landingMaterialWeightAndSharedDustTiming");
-    const Level level =
-        makeLevel({ { "...." }, { "C   " }, { "    " }, { "    " } });
+    const Puzzle puzzle =
+        makePuzzle({ { "...." }, { "C   " }, { "    " }, { "    " } });
     constexpr std::array cases {
         std::pair { TileType::Rock, GameplaySound::StoneImpact },
         std::pair { TileType::Crystal, GameplaySound::StoneImpact },
@@ -290,8 +290,8 @@ void testLandingMaterialWeightAndSharedDustTiming()
     GameplayPresentation presentation;
     for (const auto& [type, sound] : cases) {
         const auto action = droppingObject(type);
-        const auto cues = sounds(level, action);
-        const auto dust = presentation.buildActionFeedbackCues(level, action);
+        const auto cues = sounds(puzzle, action);
+        const auto dust = presentation.buildActionFeedbackCues(puzzle, action);
         CHECK(cues.size() == 1 && cues[0].sound == sound);
         CHECK(dust.size() == 1 && dust[0].kind == GameplayFeedback::Landing);
         if (cues.empty() || dust.empty()) continue;
@@ -315,7 +315,7 @@ void testLandingMaterialWeightAndSharedDustTiming()
         .to = { 1, 0, 1 },
         .durationSeconds = 0.5f,
     });
-    const auto cues = sounds(level, action);
+    const auto cues = sounds(puzzle, action);
     CHECK(cues.size() == 1 && cues[0].sound == GameplaySound::HeroLanding);
     if (!cues.empty()) CHECK(cues[0].source.intensity < 1.0f);
 }
@@ -323,8 +323,8 @@ void testLandingMaterialWeightAndSharedDustTiming()
 void testCarriedLadderAndVoidArrivalsDoNotImpactGround()
 {
     TEST("carriedLadderAndVoidArrivalsDoNotImpactGround");
-    const Level level =
-        makeLevel({ { "...." }, { "C   " }, { "    " }, { "    " } });
+    const Puzzle puzzle =
+        makePuzzle({ { "...." }, { "C   " }, { "    " }, { "    " } });
     auto action = droppingObject(TileType::Rock);
     action.presentation.motions.push_back({
         .target = { EntityKind::Elevator, 11 },
@@ -333,35 +333,35 @@ void testCarriedLadderAndVoidArrivalsDoNotImpactGround()
         .startSeconds = 0.25f,
         .durationSeconds = 0.5f,
     });
-    CHECK(sounds(level, action).empty());
+    CHECK(sounds(puzzle, action).empty());
     action.presentation.motions.back().from.x = 3;
     action.presentation.motions.back().to.x = 3;
-    CHECK(sounds(level, action).size() == 1);
+    CHECK(sounds(puzzle, action).size() == 1);
     action.presentation.motions.resize(1);
     action.presentation.motions[0].to.z = -1;
-    CHECK(sounds(level, action).empty());
-    const Level ladder =
-        makeLevel({ { "...." }, { "C L." }, { "    " }, { "    " } });
+    CHECK(sounds(puzzle, action).empty());
+    const Puzzle ladder =
+        makePuzzle({ { "...." }, { "C L." }, { "    " }, { "    " } });
     action = droppingObject(TileType::Rock);
     action.presentation.motions[0].to = { 2, 0, 1 };
     CHECK(sounds(ladder, action).empty());
     action = droppingObject(TileType::Rock);
     action.reversed = true;
-    CHECK(physicalFeedbackCues(level, action).empty());
-    CHECK(sounds(level, action).empty());
+    CHECK(physicalFeedbackCues(puzzle, action).empty());
+    CHECK(sounds(puzzle, action).empty());
 }
 
 void testProductionLandingTimelineDeliversOnce()
 {
     TEST("productionLandingTimelineDeliversOnce");
-    const Level level = makeLevel({ { "...." }, { ".   " }, { "C   " } });
+    const Puzzle puzzle = makePuzzle({ { "...." }, { ".   " }, { "C   " } });
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     session.setStepDurationSeconds(0.25f);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
     const auto result = GameplayLoop::update(
-        level,
+        puzzle,
         session,
         presentation,
         { .right = { .pressed = true } },
@@ -369,14 +369,14 @@ void testProductionLandingTimelineDeliversOnce()
         true);
     CHECK(countSound(result, GameplaySound::HeroLanding) == 1);
     const auto later =
-        GameplayLoop::update(level, session, presentation, {}, 0.5f, true);
+        GameplayLoop::update(puzzle, session, presentation, {}, 0.5f, true);
     CHECK(countSound(later, GameplaySound::HeroLanding) == 0);
 }
 
 void testTurretReactionWaitsForElevatorRiderArrival()
 {
     TEST("turretReactionWaitsForElevatorRiderArrival");
-    const Level level = Level::loadFromDefinition(
+    const Puzzle puzzle = Puzzle::loadFromDefinition(
         {
             .layers = { { "....=." },
                         { "  CPQ." },
@@ -388,14 +388,14 @@ void testTurretReactionWaitsForElevatorRiderArrival()
         },
         "turret reaction after elevator arrival");
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     session.setStepDurationSeconds(0.25f);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
     // Walking onto the plate takes one mechanical step. Its elevator then
     // carries the other hero up two layers into the turret's line of sight.
     const auto walking = GameplayLoop::update(
-        level,
+        puzzle,
         session,
         presentation,
         { .right = { .pressed = true } },
@@ -416,11 +416,11 @@ void testTurretReactionWaitsForElevatorRiderArrival()
             arrival,
             "turret readiness includes elevator travel");
     const auto riding = GameplayLoop::update(
-        level, session, presentation, {}, arrival - 0.25f - 0.001f, true);
+        puzzle, session, presentation, {}, arrival - 0.25f - 0.001f, true);
     CHECK(countSound(riding, GameplaySound::TurretFire) == 0);
     CHECK(riding.turretShots.empty());
     const auto arrived =
-        GameplayLoop::update(level, session, presentation, {}, 0.002f, true);
+        GameplayLoop::update(puzzle, session, presentation, {}, 0.002f, true);
     CHECK(countSound(arrived, GameplaySound::TurretFire) == 1);
     CHECK(arrived.turretShots.size() == 1);
     if (!arrived.turretShots.empty())
@@ -429,10 +429,10 @@ void testTurretReactionWaitsForElevatorRiderArrival()
             0.0f,
             "arrival reaction starts without a second wind-up");
     const auto settled =
-        GameplayLoop::update(level, session, presentation, {}, 2.0f, true);
+        GameplayLoop::update(puzzle, session, presentation, {}, 2.0f, true);
     CHECK(countSound(settled, GameplaySound::TurretFire) == 0);
     const auto undo = GameplayLoop::update(
-        level, session, presentation, { .undoPressed = true }, 2.0f, true);
+        puzzle, session, presentation, { .undoPressed = true }, 2.0f, true);
     CHECK(undo.sounds.size() == 1 && undo.sounds.front().sound == GameplaySound::Undo);
     CHECK(countSound(undo, GameplaySound::TurretFire) == 0);
     CHECK(undo.turretShots.empty());

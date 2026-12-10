@@ -1,6 +1,6 @@
 #pragma once
 
-#include "engine/ScreenLighting.hpp"
+#include "engine/BoardLighting.hpp"
 #include "engine/ui/Ui.hpp"
 #include "engine/ui/UiTextEdit.hpp"
 #include "engine/ui/UiTextField.hpp"
@@ -16,8 +16,8 @@ class MakerMoodDialog {
 public:
     enum class Action : uint8_t { None, Cancel, Save };
 
-    MakerMoodDialog(ScreenLighting source, LightingPalette palette);
-    [[nodiscard]] const ScreenLighting& preview() const { return lighting_; }
+    MakerMoodDialog(BoardLighting source, LightingPalette palette);
+    [[nodiscard]] const BoardLighting& preview() const { return lighting_; }
     [[nodiscard]] NamedLightingMood namedMood() const;
     [[nodiscard]] Action draw(
         UiContext& ui,
@@ -43,7 +43,7 @@ public:
     void clearCancelRequest() { cancelRequested_ = false; }
 
 private:
-    ScreenLighting lighting_;
+    BoardLighting lighting_;
     UiTextEdit nameEdit_ { NamedLightingMood::maxNameBytes };
     UiTextField nameField_;
     UiRect nameBounds_;

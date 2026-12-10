@@ -21,15 +21,15 @@ namespace {
 // that this action changed a signal along the way. A beam is such a signal
 // too: what it lights decides collision and survival along its whole path.
 struct PressurePlateActivityTracker {
-    const Level& level;
+    const Puzzle& puzzle;
     const GameState& before;
     bool* changed = nullptr;
 
     void observe(const GameState& state) const
     {
         if (changed != nullptr && !*changed) {
-            *changed = pressurePlateActivityChanged(level, before, state) ||
-                beamsChanged(level, before, state);
+            *changed = pressurePlateActivityChanged(puzzle, before, state) ||
+                beamsChanged(puzzle, before, state);
         }
     }
 };
@@ -83,9 +83,9 @@ struct RayBounds {
     GridPosition min {};
     GridPosition max {};
 
-    explicit RayBounds(const Level& level)
-        : max { static_cast<int>(level.width()) - 1,
-              static_cast<int>(level.height()) - 1 }
+    explicit RayBounds(const Puzzle& puzzle)
+        : max { static_cast<int>(puzzle.width()) - 1,
+              static_cast<int>(puzzle.height()) - 1 }
     {
     }
 
@@ -119,11 +119,11 @@ void queueUnsupportedRiders(
 }
 
 std::optional<std::size_t> supportingHero(
-    const Level& level, const GameState& state, GridPosition3 cell);
+    const Puzzle& puzzle, const GameState& state, GridPosition3 cell);
 
-TileType tileAt(const Level& level, GridPosition3 position)
+TileType tileAt(const Puzzle& puzzle, GridPosition3 position)
 {
-    return level.tileAt(
+    return puzzle.tileAt(
         static_cast<uint32_t>(position.x),
         static_cast<uint32_t>(position.y),
         static_cast<uint32_t>(position.z));
@@ -138,13 +138,13 @@ std::optional<TileType> fallenTileAt(const GameState& state, GridPosition3 posit
     return std::nullopt;
 }
 
-bool isIceFloor(const Level& level, const GameState& state, GridPosition3 position)
+bool isIceFloor(const Puzzle& puzzle, const GameState& state, GridPosition3 position)
 {
-    if (!level.inBounds(position)) {
+    if (!puzzle.inBounds(position)) {
         return false;
     }
 
-    if (tileAt(level, position) == TileType::Ice) {
+    if (tileAt(puzzle, position) == TileType::Ice) {
         return true;
     }
 
@@ -236,12 +236,12 @@ bool playerBlocksAt(
 }
 
 const GameState::Movable* movableBlockingPlayerAt(
-    const Level& level, const GameState& state, GridPosition3 cell,
+    const Puzzle& puzzle, const GameState& state, GridPosition3 cell,
     std::size_t playerIndex)
 {
     const auto* movable = movableAt(state, cell);
     return movable && movable->type == TileType::Gem &&
-            state.players[playerIndex].character.value_or(level.character()) == CharacterType::Engineer
+            state.players[playerIndex].character.value_or(puzzle.character()) == CharacterType::Engineer
         ? nullptr : movable;
 }
 
@@ -250,7 +250,7 @@ const GameState::Movable* movableBlockingPlayerAt(
 // blocker below, which `occupiedBelow` supplies.
 template <typename OccupiedBelow>
 FallResult fallTarget(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& state,
     GridPosition3 position,
     OccupiedBelow occupiedBelow,
@@ -259,27 +259,27 @@ FallResult fallTarget(
     GridPosition3 current = position;
     // A minecart is a low platform inside its rail cell, so a unit occupying
     // that same cell is supported even when the rail is on the bottom layer.
-    if (minecartPlatformAt(level, state, current)) {
+    if (minecartPlatformAt(puzzle, state, current)) {
         return { .cell = current, .fallen = false };
     }
     while (current.z > 0) {
         const GridPosition3 below { current.x, current.y, current.z - 1 };
-        const TileType support = liveTileAt(level, state, below);
+        const TileType support = liveTileAt(puzzle, state, below);
 
         if (tileTypeIsSolidBlock(support)) {
             return { .cell = current, .fallen = false };
         }
         if (occupiedBelow(below)) {
             return { .cell = current, .impactVictim = current.z < position.z
-                    ? supportingHero(level, state, below) : std::nullopt };
+                    ? supportingHero(puzzle, state, below) : std::nullopt };
         }
         if (tileTypeIsWater(support)) {
             return {
                 .cell = current,
-                .fallen = !floats && isUnfilledWater(level, state, current),
+                .fallen = !floats && isUnfilledWater(puzzle, state, current),
             };
         }
-        if (!cellAllowsEntity(level, state, below)) {
+        if (!cellAllowsEntity(puzzle, state, below)) {
             return { .cell = current, .fallen = false };
         }
 
@@ -290,12 +290,12 @@ FallResult fallTarget(
 }
 
 FallResult unprotectedPlayerFallTarget(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& state,
     std::size_t playerIndex,
     GridPosition3 position)
 {
-    return fallTarget(level, state, position, [&](GridPosition3 below) {
+    return fallTarget(puzzle, state, position, [&](GridPosition3 below) {
         return movableAt(state, below) != nullptr ||
             fallenMovableAt(state, below) != nullptr ||
             enemyAt(state, below) != nullptr ||
@@ -305,34 +305,34 @@ FallResult unprotectedPlayerFallTarget(
 }
 
 FallResult playerFallTarget(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& state,
     std::size_t playerIndex,
     GridPosition3 position)
 {
     if (std::ranges::any_of(state.players, [&](const auto& player) {
-            return !player.dead && player.abilities(level.character()).has(CharacterAbility::ProtectionAura);
+            return !player.dead && player.abilities(puzzle.character()).has(CharacterAbility::ProtectionAura);
         })) {
         // Query the landing board: entering an attack activates protection,
         // while leaving its range cannot carry protection into an empty gap.
         if (state.players[playerIndex].cell == position) {
-            if (clericGravityProtection(level, state)[playerIndex]) {
+            if (clericGravityProtection(puzzle, state)[playerIndex]) {
                 return { .cell = position };
             }
         } else {
             GameState landing = state;
             landing.players[playerIndex].cell = position;
-            if (clericGravityProtection(level, landing)[playerIndex]) {
+            if (clericGravityProtection(puzzle, landing)[playerIndex]) {
                 return { .cell = position };
             }
         }
     }
-    return unprotectedPlayerFallTarget(level, state, playerIndex, position);
+    return unprotectedPlayerFallTarget(puzzle, state, playerIndex, position);
 }
 
-FallResult movableFallTarget(const Level& level, const GameState& state, size_t movableIndex, GridPosition3 position)
+FallResult movableFallTarget(const Puzzle& puzzle, const GameState& state, size_t movableIndex, GridPosition3 position)
 {
-    return fallTarget(level, state, position, [&](GridPosition3 below) {
+    return fallTarget(puzzle, state, position, [&](GridPosition3 below) {
         for (size_t i = 0; i < state.movables.size(); ++i) {
             if (i != movableIndex && !state.movables[i].dead &&
                 state.movables[i].cell == below) {
@@ -344,20 +344,20 @@ FallResult movableFallTarget(const Level& level, const GameState& state, size_t 
 }
 
 std::vector<std::size_t> dropLostClericProtection(
-    const Level& level, GameState& state, std::vector<char>& previouslyProtected,
+    const Puzzle& puzzle, GameState& state, std::vector<char>& previouslyProtected,
     FallImpacts& impacts)
 {
     std::vector<std::size_t> dropped;
     bool changed;
     do {
         changed = false;
-        const auto protectedNow = clericGravityProtection(level, state);
+        const auto protectedNow = clericGravityProtection(puzzle, state);
         for (std::size_t i = 0; i < previouslyProtected.size() && i < state.players.size(); ++i) {
             auto& player = state.players[i];
             if (player.dead || !previouslyProtected[i] || protectedNow[i]) {
                 continue;
             }
-            const auto fall = playerFallTarget(level, state, i, player.cell);
+            const auto fall = playerFallTarget(puzzle, state, i, player.cell);
             if (fall.cell == player.cell && !fall.fallen && fall.supported) {
                 continue;
             }
@@ -379,12 +379,12 @@ std::vector<std::size_t> dropLostClericProtection(
 }
 
 FallResult enemyFallTarget(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& state,
     std::size_t enemyIndex,
     GridPosition3 position)
 {
-    return fallTarget(level, state, position, [&](GridPosition3 below) {
+    return fallTarget(puzzle, state, position, [&](GridPosition3 below) {
         for (std::size_t i = 0; i < state.enemies.size(); ++i) {
             if (i != enemyIndex && !state.enemies[i].dead &&
                 state.enemies[i].cell == below) {
@@ -397,14 +397,14 @@ FallResult enemyFallTarget(
     });
 }
 
-void resolveEnemyAttacks(const Level& level, GameState& state, FallImpacts& impacts)
+void resolveEnemyAttacks(const Puzzle& puzzle, GameState& state, FallImpacts& impacts)
 {
-    const auto protectedPlayers = clericAttackProtection(level, state);
+    const auto protectedPlayers = clericAttackProtection(puzzle, state);
     for (std::size_t playerIndex = 0;
          playerIndex < state.players.size();
          ++playerIndex) {
         GameState::Player& player = state.players[playerIndex];
-        if (player.dead || player.abilities(level.character()).has(CharacterAbility::AttackImmunity) || protectedPlayers[playerIndex]) {
+        if (player.dead || player.abilities(puzzle.character()).has(CharacterAbility::AttackImmunity) || protectedPlayers[playerIndex]) {
             continue;
         }
         const bool threatened = std::ranges::any_of(
@@ -425,20 +425,20 @@ void resolveEnemyAttacks(const Level& level, GameState& state, FallImpacts& impa
 }
 
 std::optional<GridPosition3> ladderClimbTarget(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& state,
     GridPosition3 ladderCell,
     GridPosition3 groundCell,
     std::size_t playerIndex)
 {
     if (ladderCell.z != groundCell.z ||
-        !level.inBounds(ladderCell) ||
-        !level.inBounds(groundCell)) {
+        !puzzle.inBounds(ladderCell) ||
+        !puzzle.inBounds(groundCell)) {
         return std::nullopt;
     }
 
-    if (tileAt(level, ladderCell) != TileType::Ladder ||
-        !tileTypeIsGround(tileAt(level, groundCell))) {
+    if (tileAt(puzzle, ladderCell) != TileType::Ladder ||
+        !tileTypeIsGround(tileAt(puzzle, groundCell))) {
         return std::nullopt;
     }
 
@@ -447,10 +447,10 @@ std::optional<GridPosition3> ladderClimbTarget(
         groundCell.y,
         groundCell.z + 1,
     };
-    if (!cellAllowsEntity(level, state, topCell)) {
+    if (!cellAllowsEntity(puzzle, state, topCell)) {
         return std::nullopt;
     }
-    if (movableBlockingPlayerAt(level, state, topCell, playerIndex) != nullptr) {
+    if (movableBlockingPlayerAt(puzzle, state, topCell, playerIndex) != nullptr) {
         return std::nullopt;
     }
     if (playerBlocksAt(state, topCell)) {
@@ -464,7 +464,7 @@ std::optional<GridPosition3> ladderClimbTarget(
 }
 
 std::optional<GridPosition3> playerLadderClimbTarget(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& state,
     std::size_t playerIndex,
     MoveDirection direction,
@@ -472,12 +472,12 @@ std::optional<GridPosition3> playerLadderClimbTarget(
 {
     const GridPosition3 current = playerCell(state, playerIndex);
     const GridPosition3 flatTarget = movementTarget(current, direction, stepDistance);
-    if (!level.inBounds(flatTarget) || !level.inBounds(current)) {
+    if (!puzzle.inBounds(flatTarget) || !puzzle.inBounds(current)) {
         return std::nullopt;
     }
 
-    if (tileAt(level, current) == TileType::Ladder) {
-        return ladderClimbTarget(level, state, current, flatTarget, playerIndex);
+    if (tileAt(puzzle, current) == TileType::Ladder) {
+        return ladderClimbTarget(puzzle, state, current, flatTarget, playerIndex);
     }
 
     return std::nullopt;
@@ -485,62 +485,62 @@ std::optional<GridPosition3> playerLadderClimbTarget(
 
 } // namespace
 
-GameState initialState(const Level& level)
+GameState initialState(const Puzzle& puzzle)
 {
     GameState state;
     EntityId nextId = 1;
-    state.players.reserve(level.playerStarts().size());
-    for (const Level::PlayerStart& start : level.playerStarts()) {
+    state.players.reserve(puzzle.playerStarts().size());
+    for (const Puzzle::PlayerStart& start : puzzle.playerStarts()) {
         const EntityId id = nextId++;
         state.players.push_back({
             .id = id,
             .cell = start.position,
             .character = start.character,
             .controller = id,
-            .quarterTurns = static_cast<uint8_t>(level.tileRotationQuarterTurns(start.position)),
+            .quarterTurns = static_cast<uint8_t>(puzzle.tileRotationQuarterTurns(start.position)),
         });
     }
-    state.movables.reserve(level.movableTiles().size());
-    for (const Level::MovableTile& movable : level.movableTiles()) {
+    state.movables.reserve(puzzle.movableTiles().size());
+    for (const Puzzle::MovableTile& movable : puzzle.movableTiles()) {
         GameState::Movable entry;
         entry.id = nextId++;
         entry.type = movable.type;
         entry.cell = movable.position;
-        entry.quarterTurns = static_cast<uint8_t>(level.tileRotationQuarterTurns(movable.position));
+        entry.quarterTurns = static_cast<uint8_t>(puzzle.tileRotationQuarterTurns(movable.position));
         state.movables.push_back(entry);
     }
-    state.enemies.reserve(level.enemyStarts().size());
-    for (GridPosition3 position : level.enemyStarts()) {
+    state.enemies.reserve(puzzle.enemyStarts().size());
+    for (GridPosition3 position : puzzle.enemyStarts()) {
         state.enemies.push_back({ .id = nextId++, .cell = position,
-            .quarterTurns = static_cast<uint8_t>(level.tileRotationQuarterTurns(position)) });
+            .quarterTurns = static_cast<uint8_t>(puzzle.tileRotationQuarterTurns(position)) });
     }
-    state.elevators.reserve(level.elevators().size());
-    for (const Level::Elevator& elevator : level.elevators()) {
+    state.elevators.reserve(puzzle.elevators().size());
+    for (const Puzzle::Elevator& elevator : puzzle.elevators()) {
         state.elevators.push_back({
             .cell = elevator.cell,
             .phase = elevatorInitialPhase(elevator),
         });
     }
-    state.minecarts.reserve(level.minecarts().size());
-    for (const Level::Minecart& minecart : level.minecarts()) {
+    state.minecarts.reserve(puzzle.minecarts().size());
+    for (const Puzzle::Minecart& minecart : puzzle.minecarts()) {
         state.minecarts.push_back({ .cell = minecart.cell, .phase = 0 });
     }
-    state.wardrobes.reserve(level.wardrobes().size());
-    for (const Level::Wardrobe& wardrobe : level.wardrobes()) {
+    state.wardrobes.reserve(puzzle.wardrobes().size());
+    for (const Puzzle::Wardrobe& wardrobe : puzzle.wardrobes()) {
         state.wardrobes.push_back({
             .cell = wardrobe.cell,
             .character = wardrobe.character,
         });
     }
 
-    (void)collectPowerups(level, state);
+    (void)collectPowerups(puzzle, state);
     return state;
 }
 
-bool collectPowerups(const Level& level, GameState& state)
+bool collectPowerups(const Puzzle& puzzle, GameState& state)
 {
     bool collected = false;
-    for (const auto& powerup : level.powerups()) {
+    for (const auto& powerup : puzzle.powerups()) {
         if (std::ranges::find(state.collectedPowerups, powerup.cell) != state.collectedPowerups.end()) continue;
         const auto player = std::ranges::find_if(state.players, [&](const auto& hero) {
             return !hero.dead && hero.cell == powerup.cell;
@@ -596,13 +596,13 @@ MoveDirection playerFacing(const GameState::Player& player)
 }
 
 std::optional<std::size_t> carryingPlayer(
-    const Level& level, const GameState& state, GridPosition3 cell)
+    const Puzzle& puzzle, const GameState& state, GridPosition3 cell)
 {
     --cell.z;
-    if (tileTypeIsSolidBlock(liveTileAt(level, state, cell))) {
+    if (tileTypeIsSolidBlock(liveTileAt(puzzle, state, cell))) {
         return std::nullopt;
     }
-    return supportingHero(level, state, cell);
+    return supportingHero(puzzle, state, cell);
 }
 
 GridPosition3 movementTarget(
@@ -638,16 +638,16 @@ std::optional<MoveDirection> conveyorDirectionForTile(TileType tile)
     }
 }
 
-std::optional<MoveDirection> conveyorDirectionAt(const Level& level, GridPosition3 position)
+std::optional<MoveDirection> conveyorDirectionAt(const Puzzle& puzzle, GridPosition3 position)
 {
-    if (!level.inBounds(position)) {
+    if (!puzzle.inBounds(position)) {
         return std::nullopt;
     }
 
-    if (const auto belt = conveyorDirectionForTile(tileAt(level, position))) {
+    if (const auto belt = conveyorDirectionForTile(tileAt(puzzle, position))) {
         return belt;
     }
-    return waterStreamDirectionAt(level, position);
+    return waterStreamDirectionAt(puzzle, position);
 }
 
 std::optional<MoveDirection> waterStreamDirectionForTile(TileType tile)
@@ -662,24 +662,24 @@ std::optional<MoveDirection> waterStreamDirectionForTile(TileType tile)
 }
 
 std::optional<MoveDirection> conveyorDirectionAt(
-    const Level& level, const GameState& state, GridPosition3 position)
+    const Puzzle& puzzle, const GameState& state, GridPosition3 position)
 {
-    if (!level.inBounds(position)) {
+    if (!puzzle.inBounds(position)) {
         return std::nullopt;
     }
-    if (const auto belt = conveyorDirectionForTile(tileAt(level, position))) {
+    if (const auto belt = conveyorDirectionForTile(tileAt(puzzle, position))) {
         return belt;
     }
     return fallenMovableAt(state, position) == nullptr
-        ? waterStreamDirectionAt(level, position) : std::nullopt;
+        ? waterStreamDirectionAt(puzzle, position) : std::nullopt;
 }
 
-std::optional<MoveDirection> waterStreamDirectionAt(const Level& level, GridPosition3 position)
+std::optional<MoveDirection> waterStreamDirectionAt(const Puzzle& puzzle, GridPosition3 position)
 {
-    if (!level.inBounds(position)) {
+    if (!puzzle.inBounds(position)) {
         return std::nullopt;
     }
-    const auto support = level.supportingTileAt(position);
+    const auto support = puzzle.supportingTileAt(position);
     return support ? waterStreamDirectionForTile(*support) : std::nullopt;
 }
 
@@ -779,7 +779,7 @@ uint8_t mirrorQuarterTurnsAt(const GameState& state, GridPosition3 cell)
 }
 
 std::optional<TileType> mirrorTileAt(
-    const Level&, const GameState& state, GridPosition3 cell)
+    const Puzzle&, const GameState& state, GridPosition3 cell)
 {
     if (const GameState::Movable* mirror = movableAt(state, cell);
         mirror && tileTypeIsMirror(mirror->type)) {
@@ -789,9 +789,9 @@ std::optional<TileType> mirrorTileAt(
 }
 
 std::optional<TileType> magicMirrorTileAt(
-    const Level& level, const GameState& state, GridPosition3 cell)
+    const Puzzle& puzzle, const GameState& state, GridPosition3 cell)
 {
-    const std::optional<TileType> mirror = mirrorTileAt(level, state, cell);
+    const std::optional<TileType> mirror = mirrorTileAt(puzzle, state, cell);
     return mirror && tileTypeIsMagicMirror(*mirror) ? mirror : std::nullopt;
 }
 
@@ -831,24 +831,24 @@ uint8_t elevatorNextPhase(std::size_t stopCount, uint8_t phase)
         (static_cast<std::size_t>(phase) % period + 1) % period);
 }
 
-uint8_t elevatorInitialPhase(const Level::Elevator& elevator)
+uint8_t elevatorInitialPhase(const Puzzle::Elevator& elevator)
 {
     return static_cast<uint8_t>(elevator.startStop());
 }
 
 GridPosition3 elevatorPlatformCell(
-    const Level& level, const GameState& state, std::size_t index)
+    const Puzzle& puzzle, const GameState& state, std::size_t index)
 {
     return index < state.elevators.size()
         ? state.elevators[index].cell
-        : level.elevators().at(index).cell;
+        : puzzle.elevators().at(index).cell;
 }
 
 std::optional<std::size_t> elevatorPlatformAt(
-    const Level& level, const GameState& state, GridPosition3 cell)
+    const Puzzle& puzzle, const GameState& state, GridPosition3 cell)
 {
-    for (std::size_t i = 0; i < level.elevators().size(); ++i) {
-        if (elevatorPlatformCell(level, state, i) == cell) {
+    for (std::size_t i = 0; i < puzzle.elevators().size(); ++i) {
+        if (elevatorPlatformCell(puzzle, state, i) == cell) {
             return i;
         }
     }
@@ -856,7 +856,7 @@ std::optional<std::size_t> elevatorPlatformAt(
 }
 
 std::size_t minecartStopIndex(
-    const Level::MinecartRoute& route, uint16_t phase)
+    const Puzzle::MinecartRoute& route, uint16_t phase)
 {
     const std::size_t count = route.stops.size();
     if (count <= 1) {
@@ -871,7 +871,7 @@ std::size_t minecartStopIndex(
 }
 
 uint16_t minecartNextPhase(
-    const Level::MinecartRoute& route, uint16_t phase)
+    const Puzzle::MinecartRoute& route, uint16_t phase)
 {
     const std::size_t count = route.stops.size();
     if (count <= 1) {
@@ -883,18 +883,18 @@ uint16_t minecartNextPhase(
 }
 
 GridPosition3 minecartPlatformCell(
-    const Level& level, const GameState& state, std::size_t index)
+    const Puzzle& puzzle, const GameState& state, std::size_t index)
 {
     return index < state.minecarts.size()
         ? state.minecarts[index].cell
-        : level.minecarts().at(index).cell;
+        : puzzle.minecarts().at(index).cell;
 }
 
 std::optional<std::size_t> minecartPlatformAt(
-    const Level& level, const GameState& state, GridPosition3 cell)
+    const Puzzle& puzzle, const GameState& state, GridPosition3 cell)
 {
-    for (std::size_t i = 0; i < level.minecarts().size(); ++i) {
-        if (minecartPlatformCell(level, state, i) == cell) {
+    for (std::size_t i = 0; i < puzzle.minecarts().size(); ++i) {
+        if (minecartPlatformCell(puzzle, state, i) == cell) {
             return i;
         }
     }
@@ -902,85 +902,85 @@ std::optional<std::size_t> minecartPlatformAt(
 }
 
 TileType liveTileAt(
-    const Level& level, const GameState& state, GridPosition3 position)
+    const Puzzle& puzzle, const GameState& state, GridPosition3 position)
 {
-    if (!level.inBounds(position)) {
+    if (!puzzle.inBounds(position)) {
         return TileType::Air;
     }
-    const TileType tile = tileAt(level, position);
-    if (level.elevators().empty() && level.minecarts().empty()) {
+    const TileType tile = tileAt(puzzle, position);
+    if (puzzle.elevators().empty() && puzzle.minecarts().empty()) {
         return tile;
     }
-    if (elevatorPlatformAt(level, state, position)) {
+    if (elevatorPlatformAt(puzzle, state, position)) {
         return TileType::Elevator;
     }
-    if (minecartPlatformAt(level, state, position)) {
+    if (minecartPlatformAt(puzzle, state, position)) {
         return TileType::Minecart;
     }
     if (tile == TileType::Elevator) {
         return TileType::Air;
     }
     if (tile == TileType::Minecart) {
-        return level.plateAt(position).value_or(TileType::Air);
+        return puzzle.plateAt(position).value_or(TileType::Air);
     }
     return tile;
 }
 
-bool staticCellAllowsEntity(const Level& level, GridPosition3 position)
+bool staticCellAllowsEntity(const Puzzle& puzzle, GridPosition3 position)
 {
     // Authored bounds limit terrain storage, not movement through open air.
-    if (!level.inBounds(position)) {
+    if (!puzzle.inBounds(position)) {
         return true;
     }
 
-    const TileType tile = tileAt(level, position);
+    const TileType tile = tileAt(puzzle, position);
     return tileTypeAllowsEntity(tile) || tileTypeIsGate(tile) ||
         tile == TileType::Elevator || tile == TileType::Minecart;
 }
 
 bool cellAllowsEntity(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& state,
     GridPosition3 position)
 {
     // A cart at the gate does not grant entry to units walking or being
     // pushed in from outside. Carried characters are admitted by the sweep.
-    if (level.inBounds(position) &&
-        tileAt(level, position) == TileType::MinecartGate) {
+    if (puzzle.inBounds(position) &&
+        tileAt(puzzle, position) == TileType::MinecartGate) {
         return false;
     }
-    if ((!level.elevators().empty() || !level.minecarts().empty()) &&
-        level.inBounds(position)) {
-        if (elevatorPlatformAt(level, state, position)) {
+    if ((!puzzle.elevators().empty() || !puzzle.minecarts().empty()) &&
+        puzzle.inBounds(position)) {
+        if (elevatorPlatformAt(puzzle, state, position)) {
             return false;
         }
-        if (tileAt(level, position) == TileType::Elevator) {
+        if (tileAt(puzzle, position) == TileType::Elevator) {
             // The authored cell, while the platform is somewhere else.
             return true;
         }
-        if (minecartPlatformAt(level, state, position)) {
+        if (minecartPlatformAt(puzzle, state, position)) {
             // Unlike the full-height elevator block, the cart is a platform
             // within the rail cell and may be occupied by a unit.
             return true;
         }
-        if (tileAt(level, position) == TileType::Minecart) {
+        if (tileAt(puzzle, position) == TileType::Minecart) {
             // Reveal the stop rail when the cart has moved away.
             return true;
         }
     }
-    if (!level.inBounds(position) ||
-        !tileTypeIsGate(tileAt(level, position))) {
-        return staticCellAllowsEntity(level, position);
+    if (!puzzle.inBounds(position) ||
+        !tileTypeIsGate(tileAt(puzzle, position))) {
+        return staticCellAllowsEntity(puzzle, position);
     }
-    const Level::Gate* gate = level.gateAt(position);
-    return gate != nullptr && isGateOpen(level, state, *gate);
+    const Puzzle::Gate* gate = puzzle.gateAt(position);
+    return gate != nullptr && isGateOpen(puzzle, state, *gate);
 }
 
 bool playerHasSupport(
-    const Level& level, const GameState& state, std::size_t playerIndex)
+    const Puzzle& puzzle, const GameState& state, std::size_t playerIndex)
 {
     const GridPosition3 cell = state.players[playerIndex].cell;
-    const FallResult fall = playerFallTarget(level, state, playerIndex, cell);
+    const FallResult fall = playerFallTarget(puzzle, state, playerIndex, cell);
     return fall.supported && !fall.fallen && fall.cell == cell;
 }
 
@@ -1026,25 +1026,25 @@ const GameState::Enemy* fallenEnemyAt(const GameState& state, GridPosition3 posi
     return enemy != state.enemies.end() ? &*enemy : nullptr;
 }
 
-bool isUnfilledWater(const Level& level, const GameState& state, GridPosition3 position)
+bool isUnfilledWater(const Puzzle& puzzle, const GameState& state, GridPosition3 position)
 {
-    if (!level.inBounds(position)) {
+    if (!puzzle.inBounds(position)) {
         return false;
     }
 
-    const auto support = level.supportingTileAt(position);
+    const auto support = puzzle.supportingTileAt(position);
     return support && tileTypeIsWater(*support) &&
         fallenMovableAt(state, position) == nullptr;
 }
 
-static bool isUnfilledStream(const Level& level, const GameState& state, GridPosition3 cell)
+static bool isUnfilledStream(const Puzzle& puzzle, const GameState& state, GridPosition3 cell)
 {
-    return waterStreamDirectionAt(level, cell).has_value() &&
+    return waterStreamDirectionAt(puzzle, cell).has_value() &&
         fallenMovableAt(state, cell) == nullptr &&
-        !conveyorDirectionForTile(tileAt(level, cell));
+        !conveyorDirectionForTile(tileAt(puzzle, cell));
 }
 
-bool lilyPadDrivenByRock(const Level& level,
+bool lilyPadDrivenByRock(const Puzzle& puzzle,
     const GameState& before, const GameState& after, std::size_t padIndex)
 {
     if (padIndex >= before.movables.size() || padIndex >= after.movables.size()) {
@@ -1056,10 +1056,10 @@ bool lilyPadDrivenByRock(const Level& level,
         fromPad.dead || fromPad.fallen || toPad.dead || toPad.fallen) {
         return false;
     }
-    const bool fromWater = isUnfilledWater(level, before, fromPad.cell);
+    const bool fromWater = isUnfilledWater(puzzle, before, fromPad.cell);
     if (fromPad.cell == toPad.cell) {
         return fromWater && fromPad.sliding && !toPad.sliding &&
-            !isUnfilledStream(level, before, fromPad.cell);
+            !isUnfilledStream(puzzle, before, fromPad.cell);
     }
     if (fromWater && (fromPad.sliding || toPad.sliding)) {
         return true;
@@ -1071,7 +1071,7 @@ bool lilyPadDrivenByRock(const Level& level,
         if (from.x == to.x && from.y == to.y) return std::nullopt;
         for (const auto direction : { MoveDirection::Up, MoveDirection::Down,
                  MoveDirection::Left, MoveDirection::Right }) {
-            if (const auto portal = level.portalCrossing(from, directionOffset(direction));
+            if (const auto portal = puzzle.portalCrossing(from, directionOffset(direction));
                 portal && portal->exit.x == to.x && portal->exit.y == to.y) {
                 return std::pair { direction, rotateDirection(direction, portal->quarterTurns) };
             }
@@ -1100,13 +1100,13 @@ bool lilyPadDrivenByRock(const Level& level,
     };
     for (std::size_t index = 0; index < before.movables.size(); ++index) {
         if (movedRock(index, padDirections->second) &&
-            level.movablesAreLinked(index, padIndex)) return true;
+            puzzle.movablesAreLinked(index, padIndex)) return true;
     }
 
     // A wake may start and spend its momentum in the same step when the pad
     // lands in a current. Its source is the skipping stone beside the old pad.
-    if (fromWater && isUnfilledStream(level, after, toPad.cell) &&
-        !isUnfilledStream(level, before, fromPad.cell)) {
+    if (fromWater && isUnfilledStream(puzzle, after, toPad.cell) &&
+        !isUnfilledStream(puzzle, before, fromPad.cell)) {
         const auto wakeSource = movementTarget(
             fromPad.cell, oppositeDirection(padDirections->first));
         const auto padTravel = directionOffset(padDirections->first);
@@ -1127,7 +1127,7 @@ bool lilyPadDrivenByRock(const Level& level,
     // A Knight chain or a Bard shove can transmit a rock's force through
     // intervening blocks and enemies. Require every intervening unit to move.
     auto cell = movementTarget(fromPad.cell, oppositeDirection(padDirections->first));
-    while (level.inBounds(cell)) {
+    while (puzzle.inBounds(cell)) {
         if (const auto* movable = movableAt(before, cell)) {
             const auto index = static_cast<std::size_t>(movable - before.movables.data());
             if (movedRock(index, padDirections->first)) return true;
@@ -1148,33 +1148,33 @@ bool lilyPadDrivenByRock(const Level& level,
 }
 
 bool isGemReceiverActive(
-    const Level& level, const GameState& state, GridPosition3 cell)
+    const Puzzle& puzzle, const GameState& state, GridPosition3 cell)
 {
-    if (level.plateAt(cell) != TileType::GemReceiver) return false;
+    if (puzzle.plateAt(cell) != TileType::GemReceiver) return false;
     const auto* gem = movableAt(state, cell);
     return gem != nullptr && gem->type == TileType::Gem;
 }
 
-bool gemReceiversFilled(const Level& level, const GameState& state)
+bool gemReceiversFilled(const Puzzle& puzzle, const GameState& state)
 {
-    return std::ranges::all_of(level.gemReceivers(), [&](GridPosition3 cell) {
-        return isGemReceiverActive(level, state, cell);
+    return std::ranges::all_of(puzzle.gemReceivers(), [&](GridPosition3 cell) {
+        return isGemReceiverActive(puzzle, state, cell);
     });
 }
 
 bool isPressurePlateActive(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& state,
     GridPosition3 plate)
 {
-    if (level.plateAt(plate) == TileType::GemReceiver) {
-        return isGemReceiverActive(level, state, plate);
+    if (puzzle.plateAt(plate) == TileType::GemReceiver) {
+        return isGemReceiverActive(puzzle, state, plate);
     }
-    if (tileTypeIsButton(level.plateAt(plate).value_or(TileType::Air))) {
+    if (tileTypeIsButton(puzzle.plateAt(plate).value_or(TileType::Air))) {
         return std::ranges::find(state.activeButtons, plate) !=
             state.activeButtons.end();
     }
-    if (tileTypeIsLever(level.plateAt(plate).value_or(TileType::Air))) {
+    if (tileTypeIsLever(puzzle.plateAt(plate).value_or(TileType::Air))) {
         return std::ranges::find(state.activeLevers, plate) !=
             state.activeLevers.end();
     }
@@ -1184,22 +1184,22 @@ bool isPressurePlateActive(
 }
 
 bool pressurePlateActivityChanged(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& before,
     const GameState& after)
 {
     // An unlocked gate changes collision, support and sightlines globally,
     // just as a linked source changing state does.
     if (before.unlockedGates != after.unlockedGates) return true;
-    for (const auto cell : level.gemReceivers()) {
-        if (isGemReceiverActive(level, before, cell) !=
-            isGemReceiverActive(level, after, cell)) return true;
+    for (const auto cell : puzzle.gemReceivers()) {
+        if (isGemReceiverActive(puzzle, before, cell) !=
+            isGemReceiverActive(puzzle, after, cell)) return true;
     }
-    for (const GridPosition3 plate : level.pressurePlates()) {
-        if (level.plateAt(plate).value_or(TileType::Air) ==
+    for (const GridPosition3 plate : puzzle.pressurePlates()) {
+        if (puzzle.plateAt(plate).value_or(TileType::Air) ==
                 TileType::PressurePlate &&
-            isPressurePlateActive(level, before, plate) !=
-                isPressurePlateActive(level, after, plate)) {
+            isPressurePlateActive(puzzle, before, plate) !=
+                isPressurePlateActive(puzzle, after, plate)) {
             return true;
         }
     }
@@ -1207,13 +1207,13 @@ bool pressurePlateActivityChanged(
 }
 
 std::vector<GridPosition3> activatableButtons(
-    const Level& level, const GameState& state)
+    const Puzzle& puzzle, const GameState& state)
 {
     std::vector<GridPosition3> buttons;
-    // Level order makes pulse state canonical regardless of hero vector order.
-    for (const GridPosition3 cell : level.pressurePlates()) {
-        if (tileTypeIsButton(level.plateAt(cell).value_or(TileType::Air)) &&
-            playerBlocksAt(state, cell) && !isUnitLocked(level, state, cell)) {
+    // Puzzle order makes pulse state canonical regardless of hero vector order.
+    for (const GridPosition3 cell : puzzle.pressurePlates()) {
+        if (tileTypeIsButton(puzzle.plateAt(cell).value_or(TileType::Air)) &&
+            playerBlocksAt(state, cell) && !isUnitLocked(puzzle, state, cell)) {
             buttons.push_back(cell);
         }
     }
@@ -1221,12 +1221,12 @@ std::vector<GridPosition3> activatableButtons(
 }
 
 std::vector<GridPosition3> activatableLevers(
-    const Level& level, const GameState& state)
+    const Puzzle& puzzle, const GameState& state)
 {
     std::vector<GridPosition3> levers;
-    for (const GridPosition3 cell : level.pressurePlates()) {
-        if (tileTypeIsLever(level.plateAt(cell).value_or(TileType::Air)) &&
-            playerBlocksAt(state, cell) && !isUnitLocked(level, state, cell)) {
+    for (const GridPosition3 cell : puzzle.pressurePlates()) {
+        if (tileTypeIsLever(puzzle.plateAt(cell).value_or(TileType::Air)) &&
+            playerBlocksAt(state, cell) && !isUnitLocked(puzzle, state, cell)) {
             levers.push_back(cell);
         }
     }
@@ -1234,9 +1234,9 @@ std::vector<GridPosition3> activatableLevers(
 }
 
 bool isGateOpen(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& state,
-    const Level::Gate& gate)
+    const Puzzle::Gate& gate)
 {
     if (redBeamCanUnlockGate(gate) &&
         std::ranges::find(state.unlockedGates, gate.cell) != state.unlockedGates.end()) {
@@ -1260,75 +1260,75 @@ bool isGateOpen(
         std::ranges::all_of(
             gate.pressurePlates,
             [&](GridPosition3 plate) {
-                return isPressurePlateActive(level, state, plate);
+                return isPressurePlateActive(puzzle, state, plate);
             });
     return activated != gate.startOpen;
 }
 
 bool isLockPlateEnabled(
-    const Level& level, const GameState& state, const Level::LockPlate& plate)
+    const Puzzle& puzzle, const GameState& state, const Puzzle::LockPlate& plate)
 {
     const bool pressed = !plate.pressurePlates.empty() &&
         std::ranges::all_of(plate.pressurePlates, [&](GridPosition3 cell) {
-            return isPressurePlateActive(level, state, cell);
+            return isPressurePlateActive(puzzle, state, cell);
         });
     return pressed != plate.startEnabled;
 }
 
-bool isUnitLocked(const Level& level, const GameState& state, GridPosition3 cell)
+bool isUnitLocked(const Puzzle& puzzle, const GameState& state, GridPosition3 cell)
 {
-    const auto* plate = level.lockPlateAt(cell);
-    return plate && isLockPlateEnabled(level, state, *plate);
+    const auto* plate = puzzle.lockPlateAt(cell);
+    return plate && isLockPlateEnabled(puzzle, state, *plate);
 }
 
 bool isRotatorEngaged(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& state,
-    const Level::Rotator& rotator)
+    const Puzzle::Rotator& rotator)
 {
     return !rotator.pressurePlates.empty() &&
         std::ranges::all_of(
             rotator.pressurePlates,
             [&](GridPosition3 plate) {
-                return isPressurePlateActive(level, state, plate);
+                return isPressurePlateActive(puzzle, state, plate);
             });
 }
 
 bool isElevatorEngaged(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& state,
-    const Level::Elevator& elevator)
+    const Puzzle::Elevator& elevator)
 {
     return !elevator.pressurePlates.empty() &&
         std::ranges::all_of(
             elevator.pressurePlates,
             [&](GridPosition3 plate) {
-                return isPressurePlateActive(level, state, plate);
+                return isPressurePlateActive(puzzle, state, plate);
             });
 }
 
 bool isMinecartEngaged(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& state,
-    const Level::Minecart& minecart)
+    const Puzzle::Minecart& minecart)
 {
     return !minecart.pressurePlates.empty() &&
         std::ranges::all_of(
             minecart.pressurePlates,
             [&](GridPosition3 plate) {
-                return isPressurePlateActive(level, state, plate);
+                return isPressurePlateActive(puzzle, state, plate);
             });
 }
 
 namespace {
 
-// Per-rotator engagement, in Level::rotators() order.
-std::vector<char> rotatorEngagement(const Level& level, const GameState& state)
+// Per-rotator engagement, in Puzzle::rotators() order.
+std::vector<char> rotatorEngagement(const Puzzle& puzzle, const GameState& state)
 {
-    std::vector<char> engaged(level.rotators().size(), 0);
+    std::vector<char> engaged(puzzle.rotators().size(), 0);
     for (std::size_t i = 0; i < engaged.size(); ++i) {
         engaged[i] = static_cast<char>(
-            isRotatorEngaged(level, state, level.rotators()[i]));
+            isRotatorEngaged(puzzle, state, puzzle.rotators()[i]));
     }
     return engaged;
 }
@@ -1349,21 +1349,21 @@ struct RotatedOccupants {
 // pressed since `engagedBefore` was sampled. A rotator is a floor tile, so at
 // most one live unit stands on it; the loops below do not rely on that.
 RotatedOccupants applyRotatorActivations(
-    const Level& level,
+    const Puzzle& puzzle,
     GameState& state,
     const std::vector<char>& engagedBefore)
 {
     RotatedOccupants rotated;
-    for (std::size_t r = 0; r < level.rotators().size(); ++r) {
-        const Level::Rotator& rotator = level.rotators()[r];
+    for (std::size_t r = 0; r < puzzle.rotators().size(); ++r) {
+        const Puzzle::Rotator& rotator = puzzle.rotators()[r];
         if ((r < engagedBefore.size() && engagedBefore[r]) ||
-            !isRotatorEngaged(level, state, rotator) ||
-            !level.inBounds(rotator.cell)) {
+            !isRotatorEngaged(puzzle, state, rotator) ||
+            !puzzle.inBounds(rotator.cell)) {
             continue;
         }
         // The rotator may be covered by a mirror, so ask for the plate.
         const std::optional<int> turns = rotatorQuarterTurns(
-            level.plateAt(rotator.cell).value_or(TileType::Air));
+            puzzle.plateAt(rotator.cell).value_or(TileType::Air));
         if (!turns) {
             continue;
         }
@@ -1389,23 +1389,23 @@ RotatedOccupants applyRotatorActivations(
     return rotated;
 }
 
-// Per-elevator engagement, in Level::elevators() order.
-std::vector<char> elevatorEngagement(const Level& level, const GameState& state)
+// Per-elevator engagement, in Puzzle::elevators() order.
+std::vector<char> elevatorEngagement(const Puzzle& puzzle, const GameState& state)
 {
-    std::vector<char> engaged(level.elevators().size(), 0);
+    std::vector<char> engaged(puzzle.elevators().size(), 0);
     for (std::size_t i = 0; i < engaged.size(); ++i) {
         engaged[i] = static_cast<char>(
-            isElevatorEngaged(level, state, level.elevators()[i]));
+            isElevatorEngaged(puzzle, state, puzzle.elevators()[i]));
     }
     return engaged;
 }
 
-std::vector<char> minecartEngagement(const Level& level, const GameState& state)
+std::vector<char> minecartEngagement(const Puzzle& puzzle, const GameState& state)
 {
-    std::vector<char> engaged(level.minecarts().size(), 0);
+    std::vector<char> engaged(puzzle.minecarts().size(), 0);
     for (std::size_t i = 0; i < engaged.size(); ++i) {
         engaged[i] = static_cast<char>(
-            isMinecartEngaged(level, state, level.minecarts()[i]));
+            isMinecartEngaged(puzzle, state, puzzle.minecarts()[i]));
     }
     return engaged;
 }
@@ -1455,17 +1455,17 @@ std::optional<LiveUnitAt> liveUnitAt(const GameState& state, GridPosition3 cell)
 }
 
 std::optional<std::size_t> supportingHero(
-    const Level& level, const GameState& state, GridPosition3 cell)
+    const Puzzle& puzzle, const GameState& state, GridPosition3 cell)
 {
     for (auto unit = liveUnitAt(state, cell); unit; unit = liveUnitAt(state, cell)) {
         if (unit->kind == EntityKind::Player) {
             return unit->index;
         }
-        if (minecartPlatformAt(level, state, cell)) {
+        if (minecartPlatformAt(puzzle, state, cell)) {
             break;
         }
         --cell.z;
-        if (tileTypeIsSolidBlock(liveTileAt(level, state, cell))) {
+        if (tileTypeIsSolidBlock(liveTileAt(puzzle, state, cell))) {
             break;
         }
     }
@@ -1553,18 +1553,18 @@ GridPosition3 riderLanding(GridPosition3 from, GridPosition3 to, GridPosition3 r
 }
 
 bool ridersCanMove(
-    const Level& level, const GameState& state, const std::vector<LiveUnitAt>& riders,
+    const Puzzle& puzzle, const GameState& state, const std::vector<LiveUnitAt>& riders,
     GridPosition3 from, GridPosition3 landing, int entryZ)
 {
     for (const LiveUnitAt rider : riders) {
         const GridPosition3 cell = unitCell(state, rider);
-        if (isUnitLocked(level, state, cell)) {
+        if (isUnitLocked(puzzle, state, cell)) {
             return false;
         }
         // Check the entry height and the entire fall for overhangs.
         for (int z = std::max(landing.z, entryZ); z >= landing.z; --z) {
             const GridPosition3 target { landing.x, landing.y, z + cell.z - from.z };
-            if (!cellAllowsEntity(level, state, target)) {
+            if (!cellAllowsEntity(puzzle, state, target)) {
                 return false;
             }
             if (const auto occupant = liveUnitAt(state, target)) {
@@ -1584,19 +1584,19 @@ bool ridersCanMove(
 }
 
 bool platformRidersCanMove(
-    const Level& level, const GameState& state, std::size_t index,
+    const Puzzle& puzzle, const GameState& state, std::size_t index,
     GridPosition3 landing, int entryZ = -1)
 {
-    return ridersCanMove(level, state, platformRiders(state, index),
+    return ridersCanMove(puzzle, state, platformRiders(state, index),
         state.movables[index].cell, landing, entryZ);
 }
 
-// Per-gate open state, in Level::gates() order.
-std::vector<char> gateOpenness(const Level& level, const GameState& state)
+// Per-gate open state, in Puzzle::gates() order.
+std::vector<char> gateOpenness(const Puzzle& puzzle, const GameState& state)
 {
-    std::vector<char> open(level.gates().size(), 0);
+    std::vector<char> open(puzzle.gates().size(), 0);
     for (std::size_t i = 0; i < open.size(); ++i) {
-        open[i] = static_cast<char>(isGateOpen(level, state, level.gates()[i]));
+        open[i] = static_cast<char>(isGateOpen(puzzle, state, puzzle.gates()[i]));
     }
     return open;
 }
@@ -1638,16 +1638,16 @@ struct SupportChanges {
 
 // Lets one live unit fall from where it stands, as though it had just
 // stepped there. Returns false when something still holds it in place.
-bool dropUnit(const Level& level, GameState& state, LiveUnitAt unit, FallImpacts& impacts)
+bool dropUnit(const Puzzle& puzzle, GameState& state, LiveUnitAt unit, FallImpacts& impacts)
 {
-    if (isUnitLocked(level, state, unitCell(state, unit))) {
+    if (isUnitLocked(puzzle, state, unitCell(state, unit))) {
         return false;
     }
     switch (unit.kind) {
     case EntityKind::Player: {
         GameState::Player& player = state.players[unit.index];
         const FallResult fall =
-            playerFallTarget(level, state, unit.index, player.cell);
+            playerFallTarget(puzzle, state, unit.index, player.cell);
         if (fall.supported && fall.cell == player.cell && !fall.fallen) {
             return false;
         }
@@ -1661,7 +1661,7 @@ bool dropUnit(const Level& level, GameState& state, LiveUnitAt unit, FallImpacts
     case EntityKind::Movable: {
         GameState::Movable& movable = state.movables[unit.index];
         const FallResult fall =
-            movableFallTarget(level, state, unit.index, movable.cell);
+            movableFallTarget(puzzle, state, unit.index, movable.cell);
         if (fall.supported && fall.cell == movable.cell && !fall.fallen) {
             return false;
         }
@@ -1675,7 +1675,7 @@ bool dropUnit(const Level& level, GameState& state, LiveUnitAt unit, FallImpacts
     case EntityKind::Enemy: {
         GameState::Enemy& enemy = state.enemies[unit.index];
         const FallResult fall =
-            enemyFallTarget(level, state, unit.index, enemy.cell);
+            enemyFallTarget(puzzle, state, unit.index, enemy.cell);
         if (fall.supported && fall.cell == enemy.cell && !fall.fallen) {
             return false;
         }
@@ -1721,7 +1721,7 @@ void killUnitAndQueueDrop(GameState& state, LiveUnitAt unit, FallImpacts& impact
 }
 
 bool dropStackAbove(
-    const Level& level, GameState& state, GridPosition3 support,
+    const Puzzle& puzzle, GameState& state, GridPosition3 support,
     const PressurePlateActivityTracker& plateActivity, SupportChanges& changes,
     FallImpacts& impacts)
 {
@@ -1730,7 +1730,7 @@ bool dropStackAbove(
     // rider that just fell, including one that now fills a water cell.
     for (++support.z; liveUnitAt(state, support); ++support.z) {
         for (const auto rider : liveUnitsAt(state, support)) {
-            if (dropUnit(level, state, rider, impacts)) {
+            if (dropUnit(puzzle, state, rider, impacts)) {
                 plateActivity.observe(state);
                 changes.dropped.add(rider);
                 dropped = true;
@@ -1741,7 +1741,7 @@ bool dropStackAbove(
 }
 
 void crushHeroAndDropStack(
-    const Level& level, GameState& state, std::size_t index,
+    const Puzzle& puzzle, GameState& state, std::size_t index,
     const PressurePlateActivityTracker& plateActivity, SupportChanges& changes,
     FallImpacts& impacts)
 {
@@ -1749,13 +1749,13 @@ void crushHeroAndDropStack(
     killUnit(state, hero);
     changes.crushed.add(hero);
     plateActivity.observe(state);
-    dropStackAbove(level, state, unitCell(state, hero), plateActivity, changes, impacts);
+    dropStackAbove(puzzle, state, unitCell(state, hero), plateActivity, changes, impacts);
 }
 
 // Resolve an overloaded hero from the top down so the falling stack can
 // settle on the next support before checking the load on heroes below it.
 bool crushOverloadedHero(
-    const Level& level, GameState& state,
+    const Puzzle& puzzle, GameState& state,
     const PressurePlateActivityTracker& plateActivity, SupportChanges& changes,
     FallImpacts& impacts)
 {
@@ -1766,7 +1766,7 @@ bool crushOverloadedHero(
             (overloaded && state.players[*overloaded].cell.z >= hero.cell.z)) {
             continue;
         }
-        const int capacity = heroAbilities(level, state, i).pushPower;
+        const int capacity = heroAbilities(puzzle, state, i).pushPower;
         if (capacity == CharacterAbilities::unlimitedPush) {
             continue;
         }
@@ -1782,7 +1782,7 @@ bool crushOverloadedHero(
     if (!overloaded) {
         return false;
     }
-    crushHeroAndDropStack(level, state, *overloaded, plateActivity, changes, impacts);
+    crushHeroAndDropStack(puzzle, state, *overloaded, plateActivity, changes, impacts);
     return true;
 }
 
@@ -1802,7 +1802,7 @@ bool crushOverloadedHero(
 // Landings and deaths can press or release further plates, so this repeats
 // until nothing changes.
 SupportChanges applySupportChanges(
-    const Level& level,
+    const Puzzle& puzzle,
     GameState& state,
     std::vector<char>& openBefore,
     const PressurePlateActivityTracker& plateActivity,
@@ -1811,15 +1811,15 @@ SupportChanges applySupportChanges(
     plateActivity.observe(state);
     SupportChanges changes;
     for (const GridPosition3 support : impacts.lostSupports) {
-        dropStackAbove(level, state, support, plateActivity, changes, impacts);
+        dropStackAbove(puzzle, state, support, plateActivity, changes, impacts);
     }
     impacts.lostSupports.clear();
-    const std::vector<Level::Gate>& gates = level.gates();
+    const std::vector<Puzzle::Gate>& gates = puzzle.gates();
     openBefore.resize(gates.size(), 0);
     bool changed = true;
     while (changed) {
         changed = false;
-        std::vector<char> openNow = gateOpenness(level, state);
+        std::vector<char> openNow = gateOpenness(puzzle, state);
         for (std::size_t g = 0; g < gates.size(); ++g) {
             if (!openNow[g]) {
                 if (const std::optional<LiveUnitAt> occupant =
@@ -1835,26 +1835,26 @@ SupportChanges applySupportChanges(
                 continue;
             }
             changed = dropStackAbove(
-                level, state, gates[g].cell, plateActivity, changes, impacts) || changed;
+                puzzle, state, gates[g].cell, plateActivity, changes, impacts) || changed;
         }
         openBefore = std::move(openNow);
         while (!impacts.victims.empty()) {
             const std::size_t victim = impacts.victims.back();
             impacts.victims.pop_back();
             if (!playerDead(state, victim)) {
-                crushHeroAndDropStack(level, state, victim, plateActivity, changes, impacts);
+                crushHeroAndDropStack(puzzle, state, victim, plateActivity, changes, impacts);
                 changed = true;
             }
         }
-        if (crushOverloadedHero(level, state, plateActivity, changes, impacts)) {
+        if (crushOverloadedHero(puzzle, state, plateActivity, changes, impacts)) {
             changed = true;
         }
         // A hero is inside terrain only by a green beam's power. When that
         // beam no longer lights the cell the terrain closes on the hero, as
         // a gate does. A death can release a plate and so move a gate that
         // was holding another beam back, which is why this is in the loop.
-        for (const std::size_t lost : heroesLostInTerrain(level, state)) {
-            crushHeroAndDropStack(level, state, lost, plateActivity, changes, impacts);
+        for (const std::size_t lost : heroesLostInTerrain(puzzle, state)) {
+            crushHeroAndDropStack(puzzle, state, lost, plateActivity, changes, impacts);
             changed = true;
         }
     }
@@ -1867,24 +1867,24 @@ SupportChanges applySupportChanges(
 // cell the platform or its riders would pass through is blocked (by a static
 // tile, a closed gate, another platform or a unit that is not riding), the
 // elevator stays where it is and keeps its phase, so the activation is lost.
-// Elevators resolve in Level::elevators() order, each against the board the
+// Elevators resolve in Puzzle::elevators() order, each against the board the
 // previous one left.
 ElevatorRiders applyElevatorActivations(
-    const Level& level,
+    const Puzzle& puzzle,
     GameState& state,
     const std::vector<char>& engagedBefore,
     const PressurePlateActivityTracker& plateActivity)
 {
     plateActivity.observe(state);
     ElevatorRiders riders;
-    if (state.elevators.size() != level.elevators().size()) {
+    if (state.elevators.size() != puzzle.elevators().size()) {
         return riders;
     }
-    for (std::size_t e = 0; e < level.elevators().size(); ++e) {
-        const Level::Elevator& elevator = level.elevators()[e];
+    for (std::size_t e = 0; e < puzzle.elevators().size(); ++e) {
+        const Puzzle::Elevator& elevator = puzzle.elevators()[e];
         if ((e < engagedBefore.size() && engagedBefore[e]) ||
             elevator.levels.size() < 2 ||
-            !isElevatorEngaged(level, state, elevator)) {
+            !isElevatorEngaged(puzzle, state, elevator)) {
             continue;
         }
         GameState::Elevator& platform = state.elevators[e];
@@ -1905,7 +1905,7 @@ ElevatorRiders applyElevatorActivations(
         // The plane above the top layer holds units too (see
         // staticCellAllowsEntity), so the stack may reach z == depth.
         for (GridPosition3 cell { from.x, from.y, from.z + 1 };
-             cell.z <= static_cast<int>(level.depth());
+             cell.z <= static_cast<int>(puzzle.depth());
              ++cell.z) {
             const auto occupants = liveUnitsAt(state, cell);
             if (occupants.empty()) {
@@ -1920,11 +1920,11 @@ ElevatorRiders applyElevatorActivations(
         const int firstSwept = delta > 0 ? from.z + 1 + stackHeight : targetZ;
         const int lastSwept = delta > 0 ? targetZ + stackHeight : from.z - 1;
         bool blocked = std::ranges::any_of(stack, [&](LiveUnitAt unit) {
-            return isUnitLocked(level, state, unitCell(state, unit));
+            return isUnitLocked(puzzle, state, unitCell(state, unit));
         });
         for (int z = firstSwept; z <= lastSwept && !blocked; ++z) {
             const GridPosition3 cell { from.x, from.y, z };
-            blocked = !cellAllowsEntity(level, state, cell) ||
+            blocked = !cellAllowsEntity(puzzle, state, cell) ||
                 anyUnitIn(state, cell);
         }
         if (blocked) {
@@ -1969,7 +1969,7 @@ struct MinecartRiders {
 // Grid cells swept by one transition between adjacent stops in route order.
 // The starting cell is excluded and the destination is included.
 std::vector<GridPosition3> minecartSweepCells(
-    const Level::MinecartRoute& route,
+    const Puzzle::MinecartRoute& route,
     std::size_t fromStop,
     std::size_t toStop)
 {
@@ -2000,23 +2000,23 @@ std::vector<GridPosition3> minecartSweepCells(
 }
 
 MinecartRiders applyMinecartActivations(
-    const Level& level,
+    const Puzzle& puzzle,
     GameState& state,
     const std::vector<char>& engagedBefore,
     const PressurePlateActivityTracker& plateActivity)
 {
     plateActivity.observe(state);
     MinecartRiders riders;
-    if (state.minecarts.size() != level.minecarts().size() ||
-        level.minecartRoutes().size() != level.minecarts().size()) {
+    if (state.minecarts.size() != puzzle.minecarts().size() ||
+        puzzle.minecartRoutes().size() != puzzle.minecarts().size()) {
         return riders;
     }
-    for (std::size_t m = 0; m < level.minecarts().size(); ++m) {
-        const Level::Minecart& minecart = level.minecarts()[m];
-        const Level::MinecartRoute& route = level.minecartRoutes()[m];
+    for (std::size_t m = 0; m < puzzle.minecarts().size(); ++m) {
+        const Puzzle::Minecart& minecart = puzzle.minecarts()[m];
+        const Puzzle::MinecartRoute& route = puzzle.minecartRoutes()[m];
         if ((m < engagedBefore.size() && engagedBefore[m]) ||
             route.stops.size() < 2 ||
-            !isMinecartEngaged(level, state, minecart)) {
+            !isMinecartEngaged(puzzle, state, minecart)) {
             continue;
         }
 
@@ -2034,7 +2034,7 @@ MinecartRiders applyMinecartActivations(
         }
 
         // New carts carry an occupant in their own rail cell. Preserve the
-        // older above-cart form as well so existing authored levels continue
+        // older above-cart form as well so existing authored puzzles continue
         // to work; either form may have a contiguous stack above it.
         const int firstRiderHeight = liveUnitAt(state, from) ? 0 : 1;
         std::vector<LiveUnitAt> stack;
@@ -2042,7 +2042,7 @@ MinecartRiders applyMinecartActivations(
         for (GridPosition3 cell {
                  from.x, from.y, from.z + firstRiderHeight,
              };
-             cell.z <= static_cast<int>(level.depth());
+             cell.z <= static_cast<int>(puzzle.depth());
              ++cell.z) {
             const auto occupants = liveUnitsAt(state, cell);
             if (occupants.empty()) {
@@ -2053,13 +2053,13 @@ MinecartRiders applyMinecartActivations(
         }
 
         bool blocked = std::ranges::any_of(stack, [&](LiveUnitAt unit) {
-            return isUnitLocked(level, state, unitCell(state, unit));
+            return isUnitLocked(puzzle, state, unitCell(state, unit));
         });
         if (blocked) {
             continue;
         }
         for (const GridPosition3 railCell : sweep) {
-            const bool cartGate = tileAt(level, railCell) == TileType::MinecartGate;
+            const bool cartGate = tileAt(puzzle, railCell) == TileType::MinecartGate;
             if (cartGate && std::ranges::any_of(stack, [](LiveUnitAt unit) {
                     return unit.kind == EntityKind::Movable;
                 })) {
@@ -2067,7 +2067,7 @@ MinecartRiders applyMinecartActivations(
                 break;
             }
             const std::optional<std::size_t> other =
-                minecartPlatformAt(level, state, railCell);
+                minecartPlatformAt(puzzle, state, railCell);
             if ((other && *other != m) || anyUnitIn(state, railCell)) {
                 blocked = true;
                 break;
@@ -2080,7 +2080,7 @@ MinecartRiders applyMinecartActivations(
                 };
                 const bool carriedThroughGate = cartGate && height == 0;
                 if ((!carriedThroughGate &&
-                        !cellAllowsEntity(level, state, riderCell)) ||
+                        !cellAllowsEntity(puzzle, state, riderCell)) ||
                     anyUnitIn(state, riderCell)) {
                     blocked = true;
                     break;
@@ -2127,19 +2127,19 @@ MinecartRiders applyMinecartActivations(
 
 } // namespace
 
-bool isAtUnlockedEnd(const Level& level, const GameState& state)
+bool isAtUnlockedEnd(const Puzzle& puzzle, const GameState& state)
 {
-    if (level.ends().empty() || anyPlayerDead(state)) {
+    if (puzzle.ends().empty() || anyPlayerDead(state)) {
         return false;
     }
     // Every hero stands on an End, and every End holds a hero.
     for (const std::size_t i :
          std::views::iota(std::size_t { 0 }, state.players.size())) {
-        if (!level.isEnd(playerCell(state, i))) {
+        if (!puzzle.isEnd(playerCell(state, i))) {
             return false;
         }
     }
-    return std::ranges::all_of(level.ends(), [&](GridPosition3 end) {
+    return std::ranges::all_of(puzzle.ends(), [&](GridPosition3 end) {
         return playerBlocksAt(state, end);
     });
 }
@@ -2147,7 +2147,7 @@ bool isAtUnlockedEnd(const Level& level, const GameState& state)
 namespace {
 
 bool turretHasLineOfSight(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& state,
     GridPosition3 turret,
     MoveDirection direction,
@@ -2156,32 +2156,32 @@ bool turretHasLineOfSight(
 {
     // All portals are on the authored board. Beyond both the board and the
     // endpoints, an escaping ray cannot reach its target or turn back.
-    RayBounds bounds(level);
+    RayBounds bounds(puzzle);
     bounds.include(turret);
     bounds.include(target);
     return traceTurretRay(turret, direction, target,
         [&](GridPosition3 cell) {
             if (!bounds.contains(cell) ||
-                !cellAllowsEntity(level, state, cell)) {
+                !cellAllowsEntity(puzzle, state, cell)) {
                 return TurretRayCell::Blocked;
             }
             return movableAt(state, cell) || playerBlocksAt(state, cell) || enemyAt(state, cell)
                 ? TurretRayCell::Occupied : TurretRayCell::Open;
         },
         [&](GridPosition3 cell, MoveDirection ray) {
-            return level.portalCrossing(cell, directionOffset(ray));
+            return puzzle.portalCrossing(cell, directionOffset(ray));
         }, segments);
 }
 
 std::vector<TurretRaySegment> turretBeamSegments(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& state,
     GridPosition3 from,
     MoveDirection direction,
     GridPosition3 to)
 {
     std::vector<TurretRaySegment> segments;
-    if (!turretHasLineOfSight(level, state, from, direction, to, &segments) ||
+    if (!turretHasLineOfSight(puzzle, state, from, direction, to, &segments) ||
         segments.size() <= 1) {
         return {};
     }
@@ -2194,12 +2194,12 @@ bool inClericAura(const GameState::Player& cleric, const GameState::Player& ally
         std::abs(ally.cell.x - cleric.cell.x) + std::abs(ally.cell.y - cleric.cell.y) <= 1;
 }
 
-void writeClericAttackProtection(const Level& level, const GameState& state,
+void writeClericAttackProtection(const Puzzle& puzzle, const GameState& state,
     std::span<char> protectedPlayers)
 {
     std::ranges::fill(protectedPlayers, 0);
     for (const auto& cleric : state.players) {
-        if (cleric.dead || !cleric.abilities(level.character()).has(CharacterAbility::ProtectionAura)) {
+        if (cleric.dead || !cleric.abilities(puzzle.character()).has(CharacterAbility::ProtectionAura)) {
             continue;
         }
         for (std::size_t i = 0; i < state.players.size(); ++i) {
@@ -2212,12 +2212,12 @@ void writeClericAttackProtection(const Level& level, const GameState& state,
 
 } // namespace
 
-void clericGravityProtection(const Level& level, const GameState& state,
+void clericGravityProtection(const Puzzle& puzzle, const GameState& state,
     std::span<char> protectedPlayers, std::span<char> attackedPlayers)
 {
     assert(protectedPlayers.size() == state.players.size());
     assert(attackedPlayers.size() == state.players.size());
-    writeClericAttackProtection(level, state, attackedPlayers);
+    writeClericAttackProtection(puzzle, state, attackedPlayers);
     for (std::size_t playerIndex = 0; playerIndex < state.players.size(); ++playerIndex) {
         if (!attackedPlayers[playerIndex]) {
             continue;
@@ -2232,14 +2232,14 @@ void clericGravityProtection(const Level& level, const GameState& state,
             attacked = std::ranges::any_of(state.movables, [&](const auto& turret) {
                 const auto direction = turretDirection(turret);
                 return !turret.dead && !turret.fallen && direction &&
-                    turretHasLineOfSight(level, state, turret.cell, *direction, player.cell);
+                    turretHasLineOfSight(puzzle, state, turret.cell, *direction, player.cell);
             });
         }
         attackedPlayers[playerIndex] = static_cast<char>(attacked);
     }
     std::ranges::fill(protectedPlayers, 0);
     for (const auto& cleric : state.players) {
-        if (cleric.dead || !cleric.abilities(level.character()).has(CharacterAbility::ProtectionAura)) {
+        if (cleric.dead || !cleric.abilities(puzzle.character()).has(CharacterAbility::ProtectionAura)) {
             continue;
         }
         bool active = false;
@@ -2260,18 +2260,18 @@ void clericGravityProtection(const Level& level, const GameState& state,
     }
 }
 
-std::vector<char> clericGravityProtection(const Level& level, const GameState& state)
+std::vector<char> clericGravityProtection(const Puzzle& puzzle, const GameState& state)
 {
     std::vector<char> protectedPlayers(state.players.size());
     std::vector<char> attackedPlayers(state.players.size());
-    clericGravityProtection(level, state, protectedPlayers, attackedPlayers);
+    clericGravityProtection(puzzle, state, protectedPlayers, attackedPlayers);
     return protectedPlayers;
 }
 
-std::vector<char> clericAttackProtection(const Level& level, const GameState& state)
+std::vector<char> clericAttackProtection(const Puzzle& puzzle, const GameState& state)
 {
     std::vector<char> protectedPlayers(state.players.size());
-    writeClericAttackProtection(level, state, protectedPlayers);
+    writeClericAttackProtection(puzzle, state, protectedPlayers);
     return protectedPlayers;
 }
 
@@ -2279,7 +2279,7 @@ namespace {
 
 template <typename Visitor>
 bool visitMutuallyFacingTurrets(
-    const Level& level, const GameState& state, Visitor visitor)
+    const Puzzle& puzzle, const GameState& state, Visitor visitor)
 {
     for (std::size_t first = 0; first < state.movables.size(); ++first) {
         const GameState::Movable& a = state.movables[first];
@@ -2296,9 +2296,9 @@ bool visitMutuallyFacingTurrets(
                 turretDirection(b);
             if (b.dead || b.fallen || !bDirection ||
                 !turretHasLineOfSight(
-                    level, state, a.cell, *aDirection, b.cell) ||
+                    puzzle, state, a.cell, *aDirection, b.cell) ||
                 !turretHasLineOfSight(
-                    level, state, b.cell, *bDirection, a.cell)) {
+                    puzzle, state, b.cell, *bDirection, a.cell)) {
                 continue;
             }
             if (visitor(first, second)) {
@@ -2311,10 +2311,10 @@ bool visitMutuallyFacingTurrets(
 
 } // namespace
 
-std::vector<EntityId> mutuallyFacingTurrets(const Level& level, const GameState& state)
+std::vector<EntityId> mutuallyFacingTurrets(const Puzzle& puzzle, const GameState& state)
 {
     std::vector<EntityId> participants;
-    visitMutuallyFacingTurrets(level, state, [&](std::size_t first, std::size_t second) {
+    visitMutuallyFacingTurrets(puzzle, state, [&](std::size_t first, std::size_t second) {
         for (std::size_t index : { first, second }) {
             const EntityId id = resolvedEntityId(EntityKind::Movable,
                 state.movables[index].id, index);
@@ -2327,33 +2327,33 @@ std::vector<EntityId> mutuallyFacingTurrets(const Level& level, const GameState&
     return participants;
 }
 
-bool hasPendingMotion(const Level& level, const GameState& state, bool includeRobots)
+bool hasPendingMotion(const Puzzle& puzzle, const GameState& state, bool includeRobots)
 {
-    if (visitMutuallyFacingTurrets(level, state,
+    if (visitMutuallyFacingTurrets(puzzle, state,
             [](std::size_t, std::size_t) { return true; })) {
         return true;
     }
     for (std::size_t i = 0; i < state.players.size(); ++i) {
         if (!playerDead(state, i) &&
-            !isUnitLocked(level, state, playerCell(state, i)) &&
+            !isUnitLocked(puzzle, state, playerCell(state, i)) &&
             (playerSliding(state, i) ||
-                conveyorDirectionAt(level, state, playerCell(state, i)))) {
+                conveyorDirectionAt(puzzle, state, playerCell(state, i)))) {
             return true;
         }
     }
 
     return std::ranges::any_of(state.movables, [&](const GameState::Movable& movable) {
         return !movable.fallen && !movable.dead &&
-            !isUnitLocked(level, state, movable.cell) &&
-            (movable.sliding || conveyorDirectionAt(level, state, movable.cell).has_value() ||
+            !isUnitLocked(puzzle, state, movable.cell) &&
+            (movable.sliding || conveyorDirectionAt(puzzle, state, movable.cell).has_value() ||
                 (includeRobots && tileTypeIsRobot(movable.type)));
     }) || std::ranges::any_of(
         state.enemies,
         [&](const GameState::Enemy& enemy) {
             return !enemy.fallen && !enemy.dead &&
-                !isUnitLocked(level, state, enemy.cell) &&
+                !isUnitLocked(puzzle, state, enemy.cell) &&
                 (enemy.sliding ||
-                    conveyorDirectionAt(level, state, enemy.cell).has_value());
+                    conveyorDirectionAt(puzzle, state, enemy.cell).has_value());
         });
 }
 
@@ -2382,7 +2382,7 @@ struct PortalRayPath {
 };
 
 PortalRayPath portalRayPath(
-    const Level& level,
+    const Puzzle& puzzle,
     GridPosition3 origin,
     GridPosition ray,
     int distance,
@@ -2393,12 +2393,12 @@ PortalRayPath portalRayPath(
     GridPosition startEdge {};
     for (int step = 0; step < distance; ++step) {
         auto& cell = path.destination;
-        if (const auto crossing = level.portalCrossing(cell, ray)) {
+        if (const auto crossing = puzzle.portalCrossing(cell, ray)) {
             path.segments.push_back({ segmentStart, cell, startEdge, ray });
             cell = crossing->exit;
             ray = crossing->direction;
             segmentStart = cell;
-            startEdge = portalEdgeOffset(*level.plateAt(cell));
+            startEdge = portalEdgeOffset(*puzzle.plateAt(cell));
         } else {
             cell = { cell.x + ray.x, cell.y + ray.y, cell.z };
         }
@@ -2412,12 +2412,12 @@ PortalRayPath portalRayPath(
 }
 
 std::optional<int> distanceAlongRay(
-    const Level& level,
+    const Puzzle& puzzle,
     GridPosition3 origin,
     GridPosition3 target,
     GridPosition ray)
 {
-    if (level.portals().empty()) {
+    if (puzzle.portals().empty()) {
         const int dx = target.x - origin.x;
         const int dy = target.y - origin.y;
         if (origin.z == target.z && ray.x != 0 && dy == 0 && dx * ray.x > 0) {
@@ -2438,13 +2438,13 @@ std::optional<int> distanceAlongRay(
             return std::nullopt;
         }
         visited.push_back(key);
-        if (const auto crossing = level.portalCrossing(cell, ray)) {
+        if (const auto crossing = puzzle.portalCrossing(cell, ray)) {
             cell = crossing->exit;
             ray = crossing->direction;
         } else {
             cell = { cell.x + ray.x, cell.y + ray.y, cell.z };
         }
-        if (!level.inBounds(cell)) {
+        if (!puzzle.inBounds(cell)) {
             return std::nullopt;
         }
         if (cell == target) {
@@ -2486,21 +2486,21 @@ bool entityBlocksSight(
 enum class MirrorInputSight : uint8_t { Clear, GeometryBlocked, UnitBlocked };
 
 MirrorInputSight inputRaySight(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& state,
     GridPosition3 mirror,
     GridPosition ray,
     int distance,
     std::size_t entityIndex)
 {
-    const PortalRayPath path = portalRayPath(level, mirror, ray, distance);
+    const PortalRayPath path = portalRayPath(puzzle, mirror, ray, distance);
     bool geometryBlocked = false;
     for (const auto cell : path.cells) {
         if (entityBlocksSight(state, cell, entityIndex)) {
             return MirrorInputSight::UnitBlocked;
         }
         geometryBlocked = geometryBlocked ||
-            !cellAllowsEntity(level, state, cell);
+            !cellAllowsEntity(puzzle, state, cell);
         // The ignored source may occupy an entrance before it teleports.
         const auto matchesSource = [&](const auto& units, std::size_t offset) {
             return entityIndex >= offset &&
@@ -2524,7 +2524,7 @@ struct MirrorOutputPath {
 };
 
 MirrorOutputPath mirrorOutputPath(
-    const Level& level, const GameState& state, GridPosition3 origin,
+    const Puzzle& puzzle, const GameState& state, GridPosition3 origin,
     GridPosition ray, int distance, std::size_t entityIndex)
 {
     MirrorOutputPath result { .path = { .destination = origin } };
@@ -2532,19 +2532,19 @@ MirrorOutputPath mirrorOutputPath(
     GridPosition startEdge {};
     for (int step = 0; step < distance; ++step) {
         auto& cell = result.path.destination;
-        if (const auto crossing = level.portalCrossing(cell, ray)) {
+        if (const auto crossing = puzzle.portalCrossing(cell, ray)) {
             result.path.segments.push_back({ segmentStart, cell, startEdge, ray });
             cell = crossing->exit;
             ray = crossing->direction;
             segmentStart = cell;
-            startEdge = portalEdgeOffset(*level.plateAt(cell));
+            startEdge = portalEdgeOffset(*puzzle.plateAt(cell));
         } else {
             cell = { cell.x + ray.x, cell.y + ray.y, cell.z };
         }
         result.path.cells.push_back(cell);
         // Only a magic mirror passes a reflection on. A plain one is in the
         // way, which entityBlocksSight finds below.
-        if (const auto tile = magicMirrorTileAt(level, state, cell)) {
+        if (const auto tile = magicMirrorTileAt(puzzle, state, cell)) {
             const auto rays = mirrorRays(*tile);
             const GridPosition incoming { -ray.x, -ray.y };
             if (incoming == rays->first || incoming == rays->second) {
@@ -2558,7 +2558,7 @@ MirrorOutputPath mirrorOutputPath(
             }
             result.blocked = true;
         }
-        result.blocked = result.blocked || !cellAllowsEntity(level, state, cell) ||
+        result.blocked = result.blocked || !cellAllowsEntity(puzzle, state, cell) ||
             entityBlocksSight(state, cell, entityIndex);
     }
     result.path.segments.push_back({ segmentStart, result.path.destination, startEdge, {} });
@@ -2566,7 +2566,7 @@ MirrorOutputPath mirrorOutputPath(
 }
 
 std::optional<int> firstUnitOnRay(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& state,
     GridPosition3 mirror,
     GridPosition ray,
@@ -2574,10 +2574,10 @@ std::optional<int> firstUnitOnRay(
     std::size_t entityIndex)
 {
     int step = 0;
-    for (const auto cell : portalRayPath(level, mirror, ray, distance).cells) {
+    for (const auto cell : portalRayPath(puzzle, mirror, ray, distance).cells) {
         ++step;
-        if (!cellAllowsEntity(level, state, cell) ||
-            magicMirrorTileAt(level, state, cell)) {
+        if (!cellAllowsEntity(puzzle, state, cell) ||
+            magicMirrorTileAt(puzzle, state, cell)) {
             break;
         }
         // Ignore the source's original cell during chained reflections.
@@ -2589,7 +2589,7 @@ std::optional<int> firstUnitOnRay(
 }
 
 std::vector<MirrorHit> nearestMirrors(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& state,
     GridPosition3 entityCell,
     std::size_t entityIndex,
@@ -2598,17 +2598,17 @@ std::vector<MirrorHit> nearestMirrors(
 {
     std::vector<MirrorHit> nearest;
     int nearestDistance = 0;
-    if (entityCell.z < 0 || entityCell.z >= static_cast<int>(level.depth())) {
+    if (entityCell.z < 0 || entityCell.z >= static_cast<int>(puzzle.depth())) {
         return nearest;
     }
 
     const uint32_t firstLayer =
-        level.portals().empty() ? static_cast<uint32_t>(entityCell.z) : 0;
+        puzzle.portals().empty() ? static_cast<uint32_t>(entityCell.z) : 0;
     const uint32_t lastLayer =
-        level.portals().empty() ? firstLayer + 1 : level.depth() + 1;
+        puzzle.portals().empty() ? firstLayer + 1 : puzzle.depth() + 1;
     for (uint32_t z = firstLayer; z < lastLayer; ++z) {
-        for (uint32_t y = 0; y < level.height(); ++y) {
-            for (uint32_t x = 0; x < level.width(); ++x) {
+        for (uint32_t y = 0; y < puzzle.height(); ++y) {
+            for (uint32_t x = 0; x < puzzle.width(); ++x) {
                 const GridPosition3 mirror {
                     static_cast<int>(x),
                     static_cast<int>(y),
@@ -2619,7 +2619,7 @@ std::vector<MirrorHit> nearestMirrors(
                     continue;
                 }
                 const std::optional<TileType> mirrorTile =
-                    magicMirrorTileAt(level, state, mirror);
+                    magicMirrorTileAt(puzzle, state, mirror);
                 const std::optional<MirrorRays> rays =
                     mirrorTile ? mirrorRays(*mirrorTile) : std::nullopt;
                 if (!rays) {
@@ -2632,17 +2632,17 @@ std::vector<MirrorHit> nearestMirrors(
                 };
                 for (const auto& [input, output] : pairs) {
                     const std::optional<int> distance =
-                        distanceAlongRay(level, mirror, entityCell, input);
+                        distanceAlongRay(puzzle, mirror, entityCell, input);
                     if (!distance) {
                         continue;
                     }
                     const MirrorInputSight sight = inputRaySight(
-                        level, state, mirror, input, *distance, entityIndex);
+                        puzzle, state, mirror, input, *distance, entityIndex);
                     if (sight != MirrorInputSight::Clear) {
                         continue;
                     }
                     const auto opposite = firstUnitOnRay(
-                        level, state, mirror, output, *distance, entityIndex);
+                        puzzle, state, mirror, output, *distance, entityIndex);
                     if (opposite && *opposite < *distance) {
                         continue;
                     }
@@ -2681,7 +2681,7 @@ struct PendingReflectionPath {
 };
 
 std::optional<std::vector<ReflectedPath>> reflectedPathsForEntity(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& state,
     GridPosition3 start,
     std::size_t entityIndex,
@@ -2691,7 +2691,7 @@ std::optional<std::vector<ReflectedPath>> reflectedPathsForEntity(
     std::vector<ReflectedPath>* invalidPaths = nullptr)
 {
     const std::size_t maximumChain =
-        static_cast<std::size_t>(level.width()) * level.height();
+        static_cast<std::size_t>(puzzle.width()) * puzzle.height();
     constexpr std::size_t maximumBranches = 256;
     std::vector<PendingReflectionPath> pending {
         { .cell = start },
@@ -2724,7 +2724,7 @@ std::optional<std::vector<ReflectedPath>> reflectedPathsForEntity(
         }
 
         const std::vector<MirrorHit> hits = nearestMirrors(
-            level, state, path.cell, entityIndex, path.usedMirrors,
+            puzzle, state, path.cell, entityIndex, path.usedMirrors,
             includeBlockedInputs);
         if (hits.empty()) {
             appendPath(attemptedPaths, path);
@@ -2741,10 +2741,10 @@ std::optional<std::vector<ReflectedPath>> reflectedPathsForEntity(
             return std::nullopt;
         }
 
-        // Preserve the level scan order for duplicated player previews.
+        // Preserve the board scan order for duplicated player previews.
         for (auto hit = hits.begin(); hit != hits.end(); ++hit) {
             const MirrorOutputPath traced = mirrorOutputPath(
-                level, state, hit->cell, hit->output, hit->distance, entityIndex);
+                puzzle, state, hit->cell, hit->output, hit->distance, entityIndex);
             const bool blocked = hit->inputBlocked || hit->conflict ||
                 invalidBranches || traced.blocked;
             if (blocked && !collecting) {
@@ -2754,7 +2754,7 @@ std::optional<std::vector<ReflectedPath>> reflectedPathsForEntity(
             const PortalRayPath& output = traced.path;
             const GridPosition3 destination = output.destination;
             const PortalRayPath input = portalRayPath(
-                level, hit->cell, hit->input, hit->distance, path.cell);
+                puzzle, hit->cell, hit->input, hit->distance, path.cell);
             branch.usedMirrors.push_back(hit->cell);
             for (auto segment = input.segments.rbegin();
                  segment != input.segments.rend();
@@ -2787,7 +2787,7 @@ std::optional<std::vector<ReflectedPath>> reflectedPathsForEntity(
     return results;
 }
 
-bool liveCellsAreUnique(const Level& level, const GameState& state)
+bool liveCellsAreUnique(const Puzzle& puzzle, const GameState& state)
 {
     std::vector<GridPosition3> occupied;
     for (std::size_t i = 0; i < state.players.size(); ++i) {
@@ -2806,7 +2806,7 @@ bool liveCellsAreUnique(const Level& level, const GameState& state)
         if (std::ranges::find(occupied, movable.cell) != occupied.end()) {
             const auto hero = blockingPlayerAt(state, movable.cell);
             if (movable.type != TileType::Gem || !hero ||
-                state.players[*hero].character.value_or(level.character()) != CharacterType::Engineer ||
+                state.players[*hero].character.value_or(puzzle.character()) != CharacterType::Engineer ||
                 std::ranges::count(occupied, movable.cell) != 1) {
                 return false;
             }
@@ -2835,18 +2835,18 @@ struct ActivationSignals {
     bool toggled = false;
 };
 
-ActivationSignals activationSignals(const Level& level, const GameState& state)
+ActivationSignals activationSignals(const Puzzle& puzzle, const GameState& state)
 {
     ActivationSignals result { .state = state };
-    result.state.activeButtons = activatableButtons(level, state);
+    result.state.activeButtons = activatableButtons(puzzle, state);
     result.pulse = !result.state.activeButtons.empty();
-    const auto levers = activatableLevers(level, state);
+    const auto levers = activatableLevers(puzzle, state);
     result.toggled = !levers.empty();
     if (result.toggled) {
         result.state.activeLevers.clear();
         // Sample switches from the starting board, before any reflections.
-        for (const GridPosition3 cell : level.pressurePlates()) {
-            if (!tileTypeIsLever(level.plateAt(cell).value_or(TileType::Air))) {
+        for (const GridPosition3 cell : puzzle.pressurePlates()) {
+            if (!tileTypeIsLever(puzzle.plateAt(cell).value_or(TileType::Air))) {
                 continue;
             }
             const bool wasOn = std::ranges::find(state.activeLevers, cell) !=
@@ -2864,13 +2864,13 @@ ActivationSignals activationSignals(const Level& level, const GameState& state)
 // cells as swept volume. The first cell that admits a movable is mandatory:
 // another movable there joins the cascade, while a hero or enemy blocks it.
 bool forcePushMovable(
-    const Level& level, GameState& state, std::size_t index,
+    const Puzzle& puzzle, GameState& state, std::size_t index,
     MoveDirection direction, std::vector<std::size_t>& moved,
     std::span<const EntityId> alreadyMoved, FallImpacts& impacts,
     const PressurePlateActivityTracker& plateActivity)
 {
     auto& movable = state.movables[index];
-    if (movable.dead || movable.fallen || isUnitLocked(level, state, movable.cell) ||
+    if (movable.dead || movable.fallen || isUnitLocked(puzzle, state, movable.cell) ||
         std::ranges::find(moved, index) != moved.end() ||
         std::ranges::find(alreadyMoved, resolvedEntityId(EntityKind::Movable, movable.id, index)) != alreadyMoved.end()) return false;
     const GridPosition3 from = movable.cell;
@@ -2878,13 +2878,13 @@ bool forcePushMovable(
     GridPosition3 target = movementTarget(from, direction);
     const auto inBoard = [&](GridPosition3 cell) {
         return cell.x >= 0 && cell.y >= 0 && cell.z >= 0 &&
-            cell.x < static_cast<int>(level.width()) &&
-            cell.y < static_cast<int>(level.height()) &&
-            cell.z <= static_cast<int>(level.depth());
+            cell.x < static_cast<int>(puzzle.width()) &&
+            cell.y < static_cast<int>(puzzle.height()) &&
+            cell.z <= static_cast<int>(puzzle.depth());
     };
     const auto fixedAt = [&](GridPosition3 cell) {
-        return !cellAllowsEntity(level, state, cell) ||
-            (movableAt(state, cell) && isUnitLocked(level, state, cell));
+        return !cellAllowsEntity(puzzle, state, cell) ||
+            (movableAt(state, cell) && isUnitLocked(puzzle, state, cell));
     };
     while (inBoard(target) && fixedAt(target)) {
         target = movementTarget(target, direction);
@@ -2892,21 +2892,21 @@ bool forcePushMovable(
     if (!inBoard(target) || playerBlocksAt(state, target) || enemyAt(state, target)) return false;
     if (const auto* blocker = movableAt(state, target)) {
         const auto blockerIndex = static_cast<std::size_t>(blocker - state.movables.data());
-        if (!forcePushMovable(level, state, blockerIndex, direction, moved, alreadyMoved, impacts, plateActivity)) return false;
+        if (!forcePushMovable(puzzle, state, blockerIndex, direction, moved, alreadyMoved, impacts, plateActivity)) return false;
     }
-    const auto fall = movableFallTarget(level, state, index, target);
-    if (!ridersCanMove(level, state, riders, from, fall.cell, target.z)) return false;
+    const auto fall = movableFallTarget(puzzle, state, index, target);
+    if (!ridersCanMove(puzzle, state, riders, from, fall.cell, target.z)) return false;
     impacts.record(fall);
     movable.cell = fall.cell;
-    const bool skipping = tileTypeIsSkippingStone(movable.type) && isUnfilledWater(level, state, fall.cell);
+    const bool skipping = tileTypeIsSkippingStone(movable.type) && isUnfilledWater(puzzle, state, fall.cell);
     movable.fallen = fall.fallen && !skipping;
     movable.dead = !fall.supported;
     const bool fell = fall.cell.z != target.z || movable.fallen || movable.dead;
-    const auto nextPortal = level.portalCrossing(fall.cell, directionOffset(direction));
+    const auto nextPortal = puzzle.portalCrossing(fall.cell, directionOffset(direction));
     const auto nextCell = nextPortal ? nextPortal->exit : movementTarget(fall.cell, direction);
     movable.sliding = !movable.dead && (skipping ||
-            (!fell && (movable.type == TileType::Ice || isIceFloor(level, state, fall.cell)) &&
-                cellAllowsEntity(level, state, nextCell)))
+            (!fell && (movable.type == TileType::Ice || isIceFloor(puzzle, state, fall.cell)) &&
+                cellAllowsEntity(puzzle, state, nextCell)))
         ? std::optional(direction) : std::nullopt;
     moved.push_back(index);
     for (const auto rider : riders) {
@@ -2918,7 +2918,7 @@ bool forcePushMovable(
             player.sliding.reset();
             const auto wardrobe = std::ranges::find(state.wardrobes, destination, &GameState::Wardrobe::cell);
             if (wardrobe != state.wardrobes.end()) {
-                const auto previous = player.character.value_or(level.character());
+                const auto previous = player.character.value_or(puzzle.character());
                 player.character = wardrobe->character;
                 wardrobe->character = previous;
             }
@@ -2943,13 +2943,13 @@ struct ForcePushResult {
 };
 
 ForcePushResult applyForcePushes(
-    const Level& level, const GameState& before, GameState& after,
+    const Puzzle& puzzle, const GameState& before, GameState& after,
     FallImpacts& impacts, bool& signalChanged)
 {
     ForcePushResult result;
     for (std::size_t actor = 0; actor < before.players.size(); ++actor) {
         const auto& player = before.players[actor];
-        if (player.dead || !player.abilities(level.character()).has(CharacterAbility::ForcePush)) continue;
+        if (player.dead || !player.abilities(puzzle.character()).has(CharacterAbility::ForcePush)) continue;
         const auto direction = playerFacing(player);
         const auto* originalTarget = movableAt(before, movementTarget(player.cell, direction));
         if (!originalTarget) continue;
@@ -2963,9 +2963,9 @@ ForcePushResult applyForcePushes(
         std::vector<std::size_t> moved;
         FallImpacts trialImpacts;
         bool trialSignalsChanged = false;
-        const PressurePlateActivityTracker tracker { level, before, &trialSignalsChanged };
-        if (!forcePushMovable(level, trial, index, direction, moved, result.movables, trialImpacts, tracker)) continue;
-        if (!liveCellsAreUnique(level, trial)) continue;
+        const PressurePlateActivityTracker tracker { puzzle, before, &trialSignalsChanged };
+        if (!forcePushMovable(puzzle, trial, index, direction, moved, result.movables, trialImpacts, tracker)) continue;
+        if (!liveCellsAreUnique(puzzle, trial)) continue;
         after = std::move(trial);
         signalChanged = signalChanged || trialSignalsChanged;
         impacts.victims.insert(impacts.victims.end(), trialImpacts.victims.begin(), trialImpacts.victims.end());
@@ -2981,7 +2981,7 @@ ForcePushResult applyForcePushes(
 }
 
 std::optional<MirrorActivationPreview> previewActivationImpl(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& state,
     const GameState& signals,
     bool reflect,
@@ -2990,10 +2990,10 @@ std::optional<MirrorActivationPreview> previewActivationImpl(
     bool forcePush = false)
 {
     GameState after = signals;
-    auto clericProtection = clericGravityProtection(level, state);
+    auto clericProtection = clericGravityProtection(puzzle, state);
     bool pressurePlateActivityChanged = false;
     const PressurePlateActivityTracker plateActivity {
-        level, state, &pressurePlateActivityChanged,
+        puzzle, state, &pressurePlateActivityChanged,
     };
     std::vector<MirrorEntityPreview> entities;
     bool anyReflected = false;
@@ -3016,12 +3016,12 @@ std::optional<MirrorActivationPreview> previewActivationImpl(
          reflect && sourcePlayer < originalPlayerCount;
          ++sourcePlayer) {
         if (playerDead(state, sourcePlayer) ||
-            isUnitLocked(level, state, playerCell(state, sourcePlayer))) {
+            isUnitLocked(puzzle, state, playerCell(state, sourcePlayer))) {
             continue;
         }
         const std::optional<std::vector<ReflectedPath>> reflectedPaths =
             reflectedPathsForEntity(
-                level,
+                puzzle,
                 signals,
                 playerCell(state, sourcePlayer),
                 state.movables.size() + sourcePlayer,
@@ -3072,12 +3072,12 @@ std::optional<MirrorActivationPreview> previewActivationImpl(
     for (std::size_t i = 0; reflect && i < state.movables.size(); ++i) {
         if (state.movables[i].fallen || state.movables[i].dead ||
             !tileTypeIsOrganic(state.movables[i].type) ||
-            isUnitLocked(level, state, state.movables[i].cell)) {
+            isUnitLocked(puzzle, state, state.movables[i].cell)) {
             continue;
         }
         const std::optional<std::vector<ReflectedPath>> reflectedPaths =
             reflectedPathsForEntity(
-                level, signals, state.movables[i].cell, i, false);
+                puzzle, signals, state.movables[i].cell, i, false);
         if (!reflectedPaths) {
             return std::nullopt;
         }
@@ -3098,12 +3098,12 @@ std::optional<MirrorActivationPreview> previewActivationImpl(
 
     for (std::size_t i = 0; reflect && i < state.enemies.size(); ++i) {
         if (state.enemies[i].fallen || state.enemies[i].dead ||
-            isUnitLocked(level, state, state.enemies[i].cell)) {
+            isUnitLocked(puzzle, state, state.enemies[i].cell)) {
             continue;
         }
         const std::optional<std::vector<ReflectedPath>> reflectedPaths =
             reflectedPathsForEntity(
-                level,
+                puzzle,
                 signals,
                 state.enemies[i].cell,
                 state.movables.size() + state.players.size() + i,
@@ -3166,14 +3166,14 @@ std::optional<MirrorActivationPreview> previewActivationImpl(
         }
     }
 
-    if (!liveCellsAreUnique(level, after)) {
+    if (!liveCellsAreUnique(puzzle, after)) {
         return std::nullopt;
     }
 
     FallImpacts impacts;
     for (std::size_t playerIndex : reflectedPlayerIndices) {
         const FallResult fall = playerFallTarget(
-            level, after, playerIndex, playerCell(after, playerIndex));
+            puzzle, after, playerIndex, playerCell(after, playerIndex));
         if (!fall.supported) {
             return std::nullopt;
         }
@@ -3187,7 +3187,7 @@ std::optional<MirrorActivationPreview> previewActivationImpl(
             continue;
         }
         const FallResult fall = movableFallTarget(
-            level, after, i, after.movables[i].cell);
+            puzzle, after, i, after.movables[i].cell);
         if (!fall.supported) {
             return std::nullopt;
         }
@@ -3200,7 +3200,7 @@ std::optional<MirrorActivationPreview> previewActivationImpl(
             continue;
         }
         const FallResult fall = enemyFallTarget(
-            level, after, i, after.enemies[i].cell);
+            puzzle, after, i, after.enemies[i].cell);
         if (!fall.supported) {
             return std::nullopt;
         }
@@ -3211,17 +3211,17 @@ std::optional<MirrorActivationPreview> previewActivationImpl(
 
     ForcePushResult force;
     if (forcePush) {
-        force = applyForcePushes(level, state, after, impacts, pressurePlateActivityChanged);
+        force = applyForcePushes(puzzle, state, after, impacts, pressurePlateActivityChanged);
     }
-    (void)collectPowerups(level, after);
+    (void)collectPowerups(puzzle, after);
     if ((!anyReflected && !pulse && !toggled && force.players.empty()) ||
-        !liveCellsAreUnique(level, after) || (!pulse && !toggled && after == state)) {
+        !liveCellsAreUnique(puzzle, after) || (!pulse && !toggled && after == state)) {
         return std::nullopt;
     }
     // Reflected units can open or close gates, dropping whatever rests on
     // them or crushing whatever stands in them.
-    std::vector<char> gatesOpen = gateOpenness(level, state);
-    (void)applySupportChanges(level, after, gatesOpen, plateActivity, impacts);
+    std::vector<char> gatesOpen = gateOpenness(puzzle, state);
+    (void)applySupportChanges(puzzle, after, gatesOpen, plateActivity, impacts);
     GameState engagementBefore = state;
     if (pulse) {
         // Each key press is a new edge, including consecutive presses while
@@ -3231,22 +3231,22 @@ std::optional<MirrorActivationPreview> previewActivationImpl(
     // Reflected units can land on pressure plates or rotators exactly as a
     // step can, so linked rotators fire here too.
     (void)applyRotatorActivations(
-        level, after, rotatorEngagement(level, engagementBefore));
+        puzzle, after, rotatorEngagement(puzzle, engagementBefore));
     (void)applyElevatorActivations(
-        level, after, elevatorEngagement(level, engagementBefore), plateActivity);
+        puzzle, after, elevatorEngagement(puzzle, engagementBefore), plateActivity);
     (void)applyMinecartActivations(
-        level, after, minecartEngagement(level, engagementBefore), plateActivity);
-    (void)applySupportChanges(level, after, gatesOpen, plateActivity, impacts);
-    if (!dropLostClericProtection(level, after, clericProtection, impacts).empty()) {
-        (void)applySupportChanges(level, after, gatesOpen, plateActivity, impacts);
+        puzzle, after, minecartEngagement(puzzle, engagementBefore), plateActivity);
+    (void)applySupportChanges(puzzle, after, gatesOpen, plateActivity, impacts);
+    if (!dropLostClericProtection(puzzle, after, clericProtection, impacts).empty()) {
+        (void)applySupportChanges(puzzle, after, gatesOpen, plateActivity, impacts);
     }
-    resolveEnemyAttacks(level, after, impacts);
+    resolveEnemyAttacks(puzzle, after, impacts);
     // An attack can empty a plate, opening or closing its gates.
-    (void)applySupportChanges(level, after, gatesOpen, plateActivity, impacts);
-    if (!dropLostClericProtection(level, after, clericProtection, impacts).empty()) {
-        (void)applySupportChanges(level, after, gatesOpen, plateActivity, impacts);
+    (void)applySupportChanges(puzzle, after, gatesOpen, plateActivity, impacts);
+    if (!dropLostClericProtection(puzzle, after, clericProtection, impacts).empty()) {
+        (void)applySupportChanges(puzzle, after, gatesOpen, plateActivity, impacts);
     }
-    (void)collectPowerups(level, after);
+    (void)collectPowerups(puzzle, after);
     for (MirrorEntityPreview& entity : entities) {
         if (entity.player) {
             entity.destination = playerCell(after, entity.resultPlayerIndex);
@@ -3271,36 +3271,36 @@ std::optional<MirrorActivationPreview> previewActivationImpl(
 } // namespace
 
 std::optional<MirrorActivationPreview> previewMirrorActivation(
-    const Level& level, const GameState& state)
+    const Puzzle& puzzle, const GameState& state)
 {
-    return previewActivationImpl(level, state, state, true, false);
+    return previewActivationImpl(puzzle, state, state, true, false);
 }
 
 std::optional<MirrorActivationPreview> previewActivation(
-    const Level& level, const GameState& state)
+    const Puzzle& puzzle, const GameState& state)
 {
-    const ActivationSignals signals = activationSignals(level, state);
+    const ActivationSignals signals = activationSignals(puzzle, state);
     auto preview = previewActivationImpl(
-        level, state, signals.state, true, signals.pulse, signals.toggled, true);
+        puzzle, state, signals.state, true, signals.pulse, signals.toggled, true);
     // Invalid reflections do not discard independent switches or Force Push.
     if (!preview) {
         preview = previewActivationImpl(
-            level, state, signals.state, false, signals.pulse, signals.toggled, true);
+            puzzle, state, signals.state, false, signals.pulse, signals.toggled, true);
     }
     return preview;
 }
 
 InvalidMirrorPreview previewInvalidMirrors(
-    const Level& level, const GameState& state)
+    const Puzzle& puzzle, const GameState& state)
 {
     if (anyPlayerDead(state)) {
         return {};
     }
-    const ActivationSignals signals = activationSignals(level, state);
+    const ActivationSignals signals = activationSignals(puzzle, state);
     // Validate the full reflection transaction, before the independent switch
     // fallback. This also detects unsupported landings and destination clashes.
     const auto valid = previewActivationImpl(
-        level, state, signals.state, true, signals.pulse, signals.toggled);
+        puzzle, state, signals.state, true, signals.pulse, signals.toggled);
     InvalidMirrorPreview result;
     std::size_t nextGhostPlayerIndex = valid
         ? valid->after.players.size() : state.players.size();
@@ -3308,9 +3308,9 @@ InvalidMirrorPreview previewInvalidMirrors(
                              bool allowBranches) {
         std::vector<ReflectedPath> attempted;
         std::vector<ReflectedPath> invalid;
-        (void)reflectedPathsForEntity(level, signals.state, source.start, entityIndex,
+        (void)reflectedPathsForEntity(puzzle, signals.state, source.start, entityIndex,
             allowBranches, true, &attempted, &invalid);
-        const bool allInvalid = !valid || isUnitLocked(level, state, source.start);
+        const bool allInvalid = !valid || isUnitLocked(puzzle, state, source.start);
         for (std::size_t index = 0; index < attempted.size(); ++index) {
             const ReflectedPath& path = attempted[index];
             if (!path.reflected || (!allInvalid &&
@@ -3370,14 +3370,14 @@ InvalidMirrorPreview previewInvalidMirrors(
 }
 
 std::vector<MirrorBeamSegment> invalidMirrorBeamSegments(
-    const Level& level, const GameState& state)
+    const Puzzle& puzzle, const GameState& state)
 {
-    return previewInvalidMirrors(level, state).beamSegments;
+    return previewInvalidMirrors(puzzle, state).beamSegments;
 }
 
-std::optional<GameState> activate(const Level& level, const GameState& state)
+std::optional<GameState> activate(const Puzzle& puzzle, const GameState& state)
 {
-    auto preview = previewActivation(level, state);
+    auto preview = previewActivation(puzzle, state);
     if (!preview) {
         return std::nullopt;
     }
@@ -3385,11 +3385,11 @@ std::optional<GameState> activate(const Level& level, const GameState& state)
 }
 
 std::optional<GameState> activateMirrors(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& state)
 {
     std::optional<MirrorActivationPreview> preview =
-        previewMirrorActivation(level, state);
+        previewMirrorActivation(puzzle, state);
     if (!preview) {
         return std::nullopt;
     }
@@ -3397,16 +3397,16 @@ std::optional<GameState> activateMirrors(
 }
 
 std::optional<GameState> handleGem(
-    const Level& level, const GameState& state, std::optional<EntityId> controller)
+    const Puzzle& puzzle, const GameState& state, std::optional<EntityId> controller)
 {
     if (anyPlayerDead(state)) return std::nullopt;
     GameState after = state;
     bool changed = false;
     for (std::size_t index = 0; index < after.players.size(); ++index) {
         auto& player = after.players[index];
-        if (player.dead || player.character.value_or(level.character()) != CharacterType::Engineer ||
+        if (player.dead || player.character.value_or(puzzle.character()) != CharacterType::Engineer ||
             (controller && playerControllerId(state, index) != *controller) ||
-            isUnitLocked(level, state, player.cell)) {
+            isUnitLocked(puzzle, state, player.cell)) {
             continue;
         }
         if (const auto* underfoot = movableAt(after, player.cell)) {
@@ -3419,7 +3419,7 @@ std::optional<GameState> handleGem(
             gem.sliding.reset();
             changed = true;
         } else if (!player.carriedGems.empty() &&
-            level.plateAt(player.cell) == TileType::GemReceiver &&
+            puzzle.plateAt(player.cell) == TileType::GemReceiver &&
             !enemyAt(after, player.cell)) {
             const auto gem = std::ranges::find_if(after.movables, [&](const auto& candidate) {
                 return candidate.id == player.carriedGems.back() &&
@@ -3437,21 +3437,21 @@ std::optional<GameState> handleGem(
 
     // Removing or installing a gem changes receiver signals immediately, with
     // the same gate, platform and lost-beam consequences as Activate.
-    const PressurePlateActivityTracker plateActivity { level, state };
-    auto gatesOpen = gateOpenness(level, state);
-    auto clericProtection = clericGravityProtection(level, state);
+    const PressurePlateActivityTracker plateActivity { puzzle, state };
+    auto gatesOpen = gateOpenness(puzzle, state);
+    auto clericProtection = clericGravityProtection(puzzle, state);
     FallImpacts impacts;
-    (void)applySupportChanges(level, after, gatesOpen, plateActivity, impacts);
-    (void)applyRotatorActivations(level, after, rotatorEngagement(level, state));
-    (void)applyElevatorActivations(level, after, elevatorEngagement(level, state), plateActivity);
-    (void)applyMinecartActivations(level, after, minecartEngagement(level, state), plateActivity);
-    (void)applySupportChanges(level, after, gatesOpen, plateActivity, impacts);
-    if (!dropLostClericProtection(level, after, clericProtection, impacts).empty()) {
-        (void)applySupportChanges(level, after, gatesOpen, plateActivity, impacts);
+    (void)applySupportChanges(puzzle, after, gatesOpen, plateActivity, impacts);
+    (void)applyRotatorActivations(puzzle, after, rotatorEngagement(puzzle, state));
+    (void)applyElevatorActivations(puzzle, after, elevatorEngagement(puzzle, state), plateActivity);
+    (void)applyMinecartActivations(puzzle, after, minecartEngagement(puzzle, state), plateActivity);
+    (void)applySupportChanges(puzzle, after, gatesOpen, plateActivity, impacts);
+    if (!dropLostClericProtection(puzzle, after, clericProtection, impacts).empty()) {
+        (void)applySupportChanges(puzzle, after, gatesOpen, plateActivity, impacts);
     }
-    resolveEnemyAttacks(level, after, impacts);
-    (void)applySupportChanges(level, after, gatesOpen, plateActivity, impacts);
-    (void)collectPowerups(level, after);
+    resolveEnemyAttacks(puzzle, after, impacts);
+    (void)applySupportChanges(puzzle, after, gatesOpen, plateActivity, impacts);
+    (void)collectPowerups(puzzle, after);
     return after;
 }
 
@@ -3488,13 +3488,13 @@ namespace {
 // Keep resolver indices stable while a living unit changes entity kind.
 // Temporary slots are dead until used and are removed before publishing state.
 std::size_t allocateCrystalSlots(
-    GameState& state, const Level& level,
+    GameState& state, const Puzzle& puzzle,
     std::optional<MoveDirection> input, const StepScope& scope)
 {
     if (input && (std::ranges::any_of(state.players, [&](const auto& player) {
             const auto index = static_cast<std::size_t>(&player - state.players.data());
             return !player.dead &&
-                player.abilities(level.character()).has(CharacterAbility::Crystallize) &&
+                player.abilities(puzzle.character()).has(CharacterAbility::Crystallize) &&
                 (scope.wholeWorld() || std::ranges::find(scope.actors,
                     resolvedEntityId(EntityKind::Player, player.id, index)) != scope.actors.end());
         }) || std::ranges::any_of(state.wardrobes, [](const auto& wardrobe) {
@@ -3510,7 +3510,7 @@ std::size_t allocateCrystalSlots(
 class MicroStepResolver {
 public:
     MicroStepResolver(
-        const Level& level,
+        const Puzzle& puzzle,
         const GameState& before,
         GameState& after,
         std::optional<MoveDirection> playerInput,
@@ -3520,14 +3520,14 @@ public:
         std::vector<PortalTransit>* portalTransits = nullptr,
         bool* pressurePlateActivityChanged = nullptr,
         std::vector<CrystalChange>* crystalChanges = nullptr)
-        : level_(level)
+        : board_(puzzle)
         , after_(after)
-        , plateActivity_ { level, before, pressurePlateActivityChanged }
+        , plateActivity_ { puzzle, before, pressurePlateActivityChanged }
         , playerInput_(playerInput)
         , rates_(rates)
         , deferLilyPadStreamRides_(scope.deferLilyPadStreamRides && !playerInput)
         , originalMovableCount_(after.movables.size())
-        , movableCount_(allocateCrystalSlots(after, level, playerInput, scope))
+        , movableCount_(allocateCrystalSlots(after, puzzle, playerInput, scope))
         , playerCount_(after.players.size())
         , enemyCount_(after.enemies.size())
         , status_(movableCount_ + playerCount_ + enemyCount_)
@@ -3537,10 +3537,10 @@ public:
         , turretShots_(turretShots)
         , portalTransits_(portalTransits)
         , crystalChanges_(crystalChanges)
-        , rotatorsEngagedAtStart_(rotatorEngagement(level, after))
-        , elevatorsEngagedAtStart_(elevatorEngagement(level, after))
-        , minecartsEngagedAtStart_(minecartEngagement(level, after))
-        , gatesOpen_(gateOpenness(level, after))
+        , rotatorsEngagedAtStart_(rotatorEngagement(puzzle, after))
+        , elevatorsEngagedAtStart_(elevatorEngagement(puzzle, after))
+        , minecartsEngagedAtStart_(minecartEngagement(puzzle, after))
+        , gatesOpen_(gateOpenness(puzzle, after))
     {
         for (Status& status : status_) {
             status.active = scope.wholeWorld();
@@ -3559,8 +3559,8 @@ public:
             status_[entityIndexForEnemy(i)].done = after_.enemies[i].fallen ||
                 after_.enemies[i].dead;
         }
-        clericProtection_ = clericGravityProtection(level_, after_);
-        clericAttackProtection_ = clericAttackProtection(level_, after_);
+        clericProtection_ = clericGravityProtection(board_, after_);
+        clericAttackProtection_ = clericAttackProtection(board_, after_);
     }
 
     void run()
@@ -3618,9 +3618,9 @@ public:
                 settleBlocked();
                 suppressBardInfluences_ = false;
             }
-            (void)collectPowerups(level_, after_);
+            (void)collectPowerups(board_, after_);
             anyMovement = resolveSupportChanges() || anyMovement;
-            (void)collectPowerups(level_, after_);
+            (void)collectPowerups(board_, after_);
             if (anyMovement) {
                 // A shove can first use the aura and then lose it to linked
                 // movement before reactions sample the board.
@@ -3657,7 +3657,7 @@ public:
             resolveReactions();
         }
         finishCrystalChanges();
-        (void)collectPowerups(level_, after_);
+        (void)collectPowerups(board_, after_);
     }
 
     [[nodiscard]] bool playerPushedAlly() const { return playerPushedAlly_; }
@@ -3755,7 +3755,7 @@ private:
                     .carriedGems = origin.carriedGems,
                 });
                 const auto fall = playerFallTarget(
-                    level_, after_, after_.players.size() - 1, crystal.cell);
+                    board_, after_, after_.players.size() - 1, crystal.cell);
                 fallImpacts_.record(fall);
                 player.cell = fall.cell;
                 player.dead = fall.fallen || !fall.supported;
@@ -3767,7 +3767,7 @@ private:
                     .quarterTurns = origin.quarterTurns,
                 });
                 const auto fall = enemyFallTarget(
-                    level_, after_, after_.enemies.size() - 1, crystal.cell);
+                    board_, after_, after_.enemies.size() - 1, crystal.cell);
                 fallImpacts_.record(fall);
                 enemy.cell = fall.cell;
                 enemy.fallen = fall.fallen;
@@ -3780,7 +3780,7 @@ private:
             restored = true;
         }
         if (restored) {
-            (void)applySupportChanges(level_, after_, gatesOpen_, plateActivity_, fallImpacts_);
+            (void)applySupportChanges(board_, after_, gatesOpen_, plateActivity_, fallImpacts_);
         }
     }
 
@@ -3799,14 +3799,14 @@ private:
             auto& player = after_.players[victim.index];
             rock.id = resolvedEntityId(victim.kind, player.id, victim.index);
             rock.crystalOrigin = GameState::CrystalOrigin {
-                .character = player.character.value_or(level_.character()),
+                .character = player.character.value_or(board_.character()),
                 .controller = player.controller,
                 .abilityGrants = player.abilityGrants,
                 .quarterTurns = player.quarterTurns,
                 .facing = player.facing,
                 .carriedGems = player.carriedGems,
             };
-            if (player.character.value_or(level_.character()) == CharacterType::Ranger) {
+            if (player.character.value_or(board_.character()) == CharacterType::Ranger) {
                 rock.type = TileType::SkippingCrystal;
             }
             player.dead = true;
@@ -3820,7 +3820,7 @@ private:
         }
         victimStatus.crystallized = true;
         victimStatus.done = true;
-        const auto fall = movableFallTarget(level_, after_, rockIndex, cell);
+        const auto fall = movableFallTarget(board_, after_, rockIndex, cell);
         fallImpacts_.record(fall);
         rock.cell = fall.cell;
         rock.fallen = fall.fallen;
@@ -3907,7 +3907,7 @@ private:
         int stepDistance = 1) const
     {
         const auto crossing =
-            level_.portalCrossing(origin, directionOffset(direction));
+            board_.portalCrossing(origin, directionOffset(direction));
         return crossing ? crossing->exit : movementTarget(origin, direction, stepDistance);
     }
 
@@ -3917,7 +3917,7 @@ private:
         const GameState& state) const
     {
         const auto crossing =
-            level_.portalCrossing(from, directionOffset(direction));
+            board_.portalCrossing(from, directionOffset(direction));
         return !crossing ||
             (!movableAt(state, crossing->exit) &&
              !playerBlocksAt(state, crossing->exit) &&
@@ -3929,7 +3929,7 @@ private:
         MoveDirection direction) const
     {
         const auto crossing =
-            level_.portalCrossing(from, directionOffset(direction));
+            board_.portalCrossing(from, directionOffset(direction));
         return crossing ? rotateDirection(direction, crossing->quarterTurns)
                         : direction;
     }
@@ -3942,7 +3942,7 @@ private:
 
     [[nodiscard]] bool occupiedForPlayer(GridPosition3 cell, std::size_t index) const
     {
-        return movableBlockingPlayerAt(level_, after_, cell, index) ||
+        return movableBlockingPlayerAt(board_, after_, cell, index) ||
             playerBlocksAt(after_, cell) || enemyAt(after_, cell);
     }
 
@@ -3952,7 +3952,7 @@ private:
         GridPosition3 target) const
     {
         const auto crossing =
-            level_.portalCrossing(from, directionOffset(direction));
+            board_.portalCrossing(from, directionOffset(direction));
         if (crossing && target == movementTarget(from, direction)) {
             return crossing->exit;
         }
@@ -3968,7 +3968,7 @@ private:
         GridPosition3 to)
     {
         const auto crossing =
-            level_.portalCrossing(from, directionOffset(direction));
+            board_.portalCrossing(from, directionOffset(direction));
         if (portalTransits_ && crossing && crossing->exit == to) {
             portalTransits_->push_back({
                 .target = { kind, resolvedEntityId(kind, id, index) },
@@ -3987,12 +3987,12 @@ private:
         const std::optional<MoveDirection>& sliding,
         int stepDistance = 1) const
     {
-        return (level_.portalCrossing(origin, directionOffset(direction)) ||
-                level_.portalCrossing(
+        return (board_.portalCrossing(origin, directionOffset(direction)) ||
+                board_.portalCrossing(
                     movementTarget(origin, direction, stepDistance),
                     directionOffset(direction))) &&
             (sliding.has_value() ||
-             conveyorDirectionAt(level_, after_, origin).has_value());
+             conveyorDirectionAt(board_, after_, origin).has_value());
     }
 
     [[nodiscard]] std::optional<MoveDirection>& slidingOf(std::size_t index)
@@ -4023,7 +4023,7 @@ private:
         int stepDistance) const
     {
         GridPosition3 current = playerCell(after_, playerIndex);
-        RayBounds bounds(level_);
+        RayBounds bounds(board_);
         bounds.include(current);
         for (const auto& movable : after_.movables) {
             if (!movable.dead && !movable.fallen) bounds.include(movable.cell);
@@ -4052,14 +4052,14 @@ private:
                 return std::nullopt;
             }
             visited.push_back(key);
-            if (const auto crossing = level_.portalCrossing(
+            if (const auto crossing = board_.portalCrossing(
                     current, directionOffset(direction))) {
                 current = crossing->exit;
                 direction = rotateDirection(direction, crossing->quarterTurns);
             } else {
                 current = movementTarget(current, direction, stepDistance);
             }
-            if (!bounds.contains(current) || !cellAllowsEntity(level_, after_, current)) {
+            if (!bounds.contains(current) || !cellAllowsEntity(board_, after_, current)) {
                 return std::nullopt;
             }
             if (const auto entity = inspect(current)) {
@@ -4077,18 +4077,18 @@ private:
         const GridPosition3 from = playerCell(after_, playerIndex);
         // Boarding is a local shore step. An occupied portal exit retains
         // the ordinary portal collision rules.
-        if (level_.portalCrossing(from, directionOffset(direction))) {
+        if (board_.portalCrossing(from, directionOffset(direction))) {
             return std::nullopt;
         }
         const GridPosition3 adjacent = movementTarget(from, direction, stepDistance);
         const auto* pad = movableAt(after_, adjacent);
-        const auto support = level_.supportingTileAt(adjacent);
+        const auto support = board_.supportingTileAt(adjacent);
         if (pad == nullptr || pad->type != TileType::LilyPad ||
             !support || !tileTypeIsWater(*support)) {
             return std::nullopt;
         }
         const GridPosition3 top { adjacent.x, adjacent.y, adjacent.z + 1 };
-        if (!cellAllowsEntity(level_, after_, top) ||
+        if (!cellAllowsEntity(board_, after_, top) ||
             movableAt(after_, top) || fallenMovableAt(after_, top) ||
             enemyAt(after_, top) || fallenEnemyAt(after_, top) ||
             playerBlocksAt(after_, top)) {
@@ -4108,7 +4108,7 @@ private:
     {
         const Status& status = status_[entityIndexForPlayer(playerIndex)];
         if (status.done || !status.active || playerDead(after_, playerIndex) ||
-            isUnitLocked(level_, after_, playerCell(after_, playerIndex))) {
+            isUnitLocked(board_, after_, playerCell(after_, playerIndex))) {
             return std::nullopt;
         }
         if (playerSliding(after_, playerIndex)) {
@@ -4131,7 +4131,7 @@ private:
             return std::nullopt;
         }
         if (const std::optional<MoveDirection> belt =
-                conveyorDirectionAt(level_, after_, playerCell(after_, playerIndex))) {
+                conveyorDirectionAt(board_, after_, playerCell(after_, playerIndex))) {
             if (status.consumed < rates_.conveyor) {
                 return PlayerMovementIntent {
                     .direction = *belt,
@@ -4168,7 +4168,7 @@ private:
         for (std::size_t playerIndex = 0;
              playerIndex < playerCount_;
              ++playerIndex) {
-            if (!after_.players[playerIndex].abilities(level_.character()).has(CharacterAbility::MovementAura)) {
+            if (!after_.players[playerIndex].abilities(board_.character()).has(CharacterAbility::MovementAura)) {
                 continue;
             }
             const std::optional<PlayerMovementIntent> bardIntent =
@@ -4208,7 +4208,7 @@ private:
         for (std::size_t playerIndex = 0;
              playerIndex < playerCount_;
              ++playerIndex) {
-            if (after_.players[playerIndex].abilities(level_.character()).has(CharacterAbility::MovementAura) &&
+            if (after_.players[playerIndex].abilities(board_.character()).has(CharacterAbility::MovementAura) &&
                 status_[entityIndexForPlayer(playerIndex)].movedThisMicro) {
                 return true;
             }
@@ -4221,7 +4221,7 @@ private:
         for (std::size_t playerIndex = 0;
              playerIndex < playerCount_;
              ++playerIndex) {
-            if (after_.players[playerIndex].abilities(level_.character()).has(CharacterAbility::MovementAura) &&
+            if (after_.players[playerIndex].abilities(board_.character()).has(CharacterAbility::MovementAura) &&
                 movementIntentForPlayer(playerIndex)) {
                 return true;
             }
@@ -4270,7 +4270,7 @@ private:
             if (status.done || status.interceptedByStream || !status.active) {
                 continue;
             }
-            if (isUnitLocked(level_, after_, cellOf(i))) {
+            if (isUnitLocked(board_, after_, cellOf(i))) {
                 slidingOf(i).reset();
                 continue;
             }
@@ -4280,7 +4280,7 @@ private:
                         movementIntentForPlayer(playerIndex)) {
                     status.intent = movement->direction;
                     status.inputDriven = movement->inputDriven;
-                    status.stepDistance = heroStepDistance(level_, after_, playerIndex);
+                    status.stepDistance = heroStepDistance(board_, after_, playerIndex);
                 }
             } else if (isEnemy(i)) {
                 const std::size_t enemyIndex = enemyIndexForEntity(i);
@@ -4299,7 +4299,7 @@ private:
                     }
                 } else if (const std::optional<MoveDirection> belt =
                                conveyorDirectionAt(
-                                   level_, after_, after_.enemies[enemyIndex].cell)) {
+                                   board_, after_, after_.enemies[enemyIndex].cell)) {
                     if (status.consumed < rates_.conveyor) {
                         status.intent = belt;
                     }
@@ -4325,7 +4325,7 @@ private:
                         status.intent = after_.movables[i].sliding;
                     }
                 } else if (const std::optional<MoveDirection> belt =
-                               conveyorDirectionAt(level_, after_, after_.movables[i].cell)) {
+                               conveyorDirectionAt(board_, after_, after_.movables[i].cell)) {
                     if (status.consumed < rates_.conveyor &&
                         !(deferLilyPadStreamRides_ &&
                             after_.movables[i].type == TileType::LilyPad &&
@@ -4346,7 +4346,7 @@ private:
                     const std::size_t playerIndex =
                         playerIndexForEntity(i);
                     const auto attempted = heroMovementTarget(
-                        level_, after_, playerIndex, *status.intent);
+                        board_, after_, playerIndex, *status.intent);
                     status.target = attempted.cell;
                     if (attempted.teleportBeam) {
                         status.beamJump = attempted;
@@ -4366,7 +4366,7 @@ private:
                         playerIndex, *status.intent, status.stepDistance);
                     if (boarding) {
                         status.target = boarding;
-                    } else if (after_.players[playerIndex].abilities(level_.character()).has(CharacterAbility::Swap)) {
+                    } else if (after_.players[playerIndex].abilities(board_.character()).has(CharacterAbility::Swap)) {
                         status.witchSwapTarget = visibleMovableForWitch(
                             playerIndex, *status.intent, status.stepDistance);
                     }
@@ -4378,7 +4378,7 @@ private:
                     } else if (!boarding) {
                         status.target =
                             playerLadderClimbTarget(
-                                level_,
+                                board_,
                                 after_,
                                 playerIndex,
                                 *status.intent,
@@ -4422,7 +4422,7 @@ private:
             // stopped. Fallen stones fill water exactly like ordinary rocks.
             if (index < movableCount_ &&
                 tileTypeIsSkippingStone(after_.movables[index].type) &&
-                isUnfilledWater(level_, after_, cellOf(index))) {
+                isUnfilledWater(board_, after_, cellOf(index))) {
                 after_.movables[index].fallen = true;
             }
             slidingOf(index) = std::nullopt;
@@ -4442,7 +4442,7 @@ private:
 
     [[nodiscard]] bool floatingPadStreamAt(GridPosition3 cell) const
     {
-        return isUnfilledStream(level_, after_, cell);
+        return isUnfilledStream(board_, after_, cell);
     }
 
     [[nodiscard]] std::optional<std::size_t> roundRockPadAt(
@@ -4453,12 +4453,12 @@ private:
         }
         const auto* pad = movableAt(after_, target);
         if (pad == nullptr || pad->type != TileType::LilyPad ||
-            !isUnfilledWater(level_, after_, target) ||
-            isUnitLocked(level_, after_, target)) {
+            !isUnfilledWater(board_, after_, target) ||
+            isUnitLocked(board_, after_, target)) {
             return std::nullopt;
         }
         ++target.z;
-        if (!cellAllowsEntity(level_, after_, target) ||
+        if (!cellAllowsEntity(board_, after_, target) ||
             anyUnitIn(after_, target)) {
             return std::nullopt;
         }
@@ -4479,8 +4479,8 @@ private:
             const auto neighbor = movementTarget(cell, side);
             const auto* pad = movableAt(after_, neighbor);
             if (pad == nullptr || pad->type != TileType::LilyPad ||
-                !isUnfilledWater(level_, after_, neighbor) ||
-                isUnitLocked(level_, after_, neighbor) ||
+                !isUnfilledWater(board_, after_, neighbor) ||
+                isUnitLocked(board_, after_, neighbor) ||
                 floatingPadStreamAt(neighbor)) {
                 continue;
             }
@@ -4503,19 +4503,19 @@ private:
     {
         Status& blockerStatus = status_[blockerIndex];
         if (!canDisplaceThisMicro(blockerIndex) ||
-            isUnitLocked(level_, after_, after_.movables[blockerIndex].cell)) {
+            isUnitLocked(board_, after_, after_.movables[blockerIndex].cell)) {
             return false;
         }
         const GridPosition3 destination =
             movementDestination(after_.movables[blockerIndex].cell, direction);
         if (pushedByRock && after_.movables[blockerIndex].type == TileType::LilyPad &&
-            !isUnfilledWater(level_, after_,
-                movableFallTarget(level_, after_, blockerIndex, destination).cell)) {
+            !isUnfilledWater(board_, after_,
+                movableFallTarget(board_, after_, blockerIndex, destination).cell)) {
             return false;
         }
         if (!portalEntryClear(
                 after_.movables[blockerIndex].cell, direction, after_) ||
-            !cellAllowsEntity(level_, after_, destination) ||
+            !cellAllowsEntity(board_, after_, destination) ||
             (movableBlocksAt(after_, destination, blockerIndex) &&
                 !roundRockPadAt(blockerIndex, destination)) ||
             playerBlocksAt(after_, destination) ||
@@ -4571,7 +4571,7 @@ private:
         std::vector<char> handled(movableCount_, 0);
         for (std::size_t source = 0; source < movableCount_; ++source) {
             if (handled[source] || !movableMovedDirections_[source] ||
-                !level_.movableLinkColor(source)) {
+                !board_.movableLinkColor(source)) {
                 continue;
             }
 
@@ -4579,7 +4579,7 @@ private:
             std::vector<std::size_t> members;
             bool conflictingDirections = false;
             for (std::size_t index = 0; index < movableCount_; ++index) {
-                if (!level_.movablesAreLinked(source, index)) {
+                if (!board_.movablesAreLinked(source, index)) {
                     continue;
                 }
                 handled[index] = 1;
@@ -4607,18 +4607,18 @@ private:
                 GameState::Movable& movable = after_.movables[index];
                 Status& status = status_[index];
                 if (!canDisplaceThisMicro(index) || movable.fallen || movable.dead ||
-                    isUnitLocked(level_, after_, movable.cell)) {
+                    isUnitLocked(board_, after_, movable.cell)) {
                     continue;
                 }
                 const GridPosition3 destination =
                     movementDestination(movable.cell, direction);
                 if (rockDriven && movable.type == TileType::LilyPad &&
-                    !isUnfilledWater(level_, after_,
-                        movableFallTarget(level_, after_, index, destination).cell)) {
+                    !isUnfilledWater(board_, after_,
+                        movableFallTarget(board_, after_, index, destination).cell)) {
                     continue;
                 }
                 if (!portalEntryClear(movable.cell, direction, after_) ||
-                    !cellAllowsEntity(level_, after_, destination) ||
+                    !cellAllowsEntity(board_, after_, destination) ||
                     movableBlocksAt(after_, destination, index) ||
                     playerBlocksAt(after_, destination) ||
                     enemyBlocksAt(after_, destination) ||
@@ -4639,7 +4639,7 @@ private:
     [[nodiscard]] bool resolveMovable(std::size_t index, bool& anyMovement)
     {
         Status& status = status_[index];
-        if (isUnitLocked(level_, after_, cellOf(index))) {
+        if (isUnitLocked(board_, after_, cellOf(index))) {
             slidingOf(index).reset();
             status.resolved = true;
             return true;
@@ -4648,7 +4648,7 @@ private:
         const GridPosition3 target = *status.target;
 
         const auto crossing =
-            level_.portalCrossing(cellOf(index), directionOffset(direction));
+            board_.portalCrossing(cellOf(index), directionOffset(direction));
         if (!status.contested && crossing && target == crossing->exit &&
             occupied(crossing->exit)) {
             return false;
@@ -4662,7 +4662,7 @@ private:
         if (status.robotDriven) {
             return resolveRobot(index, anyMovement);
         }
-        if (!cellAllowsEntity(level_, after_, target)) {
+        if (!cellAllowsEntity(board_, after_, target)) {
             cancelAndFinish(index, false);
             status.resolved = true;
             return true;
@@ -4670,10 +4670,10 @@ private:
         const auto boardingPad = roundRockPadAt(index, target);
         const bool skipping = tileTypeIsSkippingStone(after_.movables[index].type) &&
             after_.movables[index].sliding &&
-            isUnfilledWater(level_, after_, cellOf(index));
+            isUnfilledWater(board_, after_, cellOf(index));
         const bool coasting = after_.movables[index].type == TileType::LilyPad &&
             after_.movables[index].sliding &&
-            isUnfilledWater(level_, after_, cellOf(index));
+            isUnfilledWater(board_, after_, cellOf(index));
         if ((skipping || coasting) && !boardingPad) {
             if (const auto blocker = liveUnitAt(after_, target)) {
                 if (!status_[entityIndexForUnit(*blocker)].resolved) {
@@ -4689,8 +4689,8 @@ private:
         const bool padCurrent = after_.movables[index].type == TileType::LilyPad &&
             !status.bardDriven && !after_.movables[index].sliding &&
             floatingPadStreamAt(cellOf(index));
-        if ((padCurrent || coasting) && !isUnfilledWater(level_, after_,
-                movableFallTarget(level_, after_, index, target).cell)) {
+        if ((padCurrent || coasting) && !isUnfilledWater(board_, after_,
+                movableFallTarget(board_, after_, index, target).cell)) {
             cancelAndFinish(index, false);
             status.resolved = true;
             return true;
@@ -4760,8 +4760,8 @@ private:
             ++target.z;
         }
         const auto landing = preserveElevation ? target
-            : movableFallTarget(level_, after_, index, target).cell;
-        return platformRidersCanMove(level_, after_, index, landing, target.z);
+            : movableFallTarget(board_, after_, index, target).cell;
+        return platformRidersCanMove(board_, after_, index, landing, target.z);
     }
 
     [[nodiscard]] bool canCarryPlayerRiders(
@@ -4769,12 +4769,12 @@ private:
     {
         const auto& player = after_.players[playerIndex];
         const auto riders = stackAbove(after_, player.cell);
-        const int capacity = heroAbilities(level_, after_, playerIndex).pushPower;
+        const int capacity = heroAbilities(board_, after_, playerIndex).pushPower;
         return riders.size() <= static_cast<std::size_t>(capacity) &&
             std::ranges::none_of(riders, [&](LiveUnitAt rider) {
                 return status_[entityIndexForUnit(rider)].movedThisMicro;
             }) &&
-            ridersCanMove(level_, board, riders, player.cell, landing, entryZ);
+            ridersCanMove(board_, board, riders, player.cell, landing, entryZ);
     }
 
     // Validate a robot's one-unit shove on a scratch board. This deliberately
@@ -4786,20 +4786,20 @@ private:
         GridPosition3 target = movementDestination(from, direction);
         const bool boardingPad = unit.kind == EntityKind::Movable &&
             roundRockPadAt(unit.index, target).has_value();
-        if (isUnitLocked(level_, trial, from) ||
+        if (isUnitLocked(board_, trial, from) ||
             !portalEntryClear(from, direction, trial) ||
-            !cellAllowsEntity(level_, trial, target) ||
+            !cellAllowsEntity(board_, trial, target) ||
             (liveUnitAt(trial, target) && !boardingPad)) {
             return false;
         }
         if (boardingPad) ++target.z;
         FallResult fall;
         if (unit.kind == EntityKind::Player) {
-            fall = playerFallTarget(level_, trial, unit.index, target);
+            fall = playerFallTarget(board_, trial, unit.index, target);
         } else if (unit.kind == EntityKind::Enemy) {
-            fall = enemyFallTarget(level_, trial, unit.index, target);
+            fall = enemyFallTarget(board_, trial, unit.index, target);
         } else {
-            fall = movableFallTarget(level_, trial, unit.index, target);
+            fall = movableFallTarget(board_, trial, unit.index, target);
         }
         if (unit.kind == EntityKind::Player) {
             if (!canCarryPlayerRiders(trial, unit.index, fall.cell, target.z)) {
@@ -4810,7 +4810,7 @@ private:
             }
         } else if (unit.kind == EntityKind::Movable &&
             tileTypeIsMovableObject(trial.movables[unit.index].type)) {
-            if (!platformRidersCanMove(level_, trial, unit.index, fall.cell, target.z)) {
+            if (!platformRidersCanMove(board_, trial, unit.index, fall.cell, target.z)) {
                 return false;
             }
             for (const auto rider : platformRiders(trial, unit.index)) {
@@ -4834,7 +4834,7 @@ private:
         Status& status = status_[index];
         const MoveDirection direction = *status.intent;
         const GridPosition3 target = *status.target;
-        if (!cellAllowsEntity(level_, after_, target)) {
+        if (!cellAllowsEntity(board_, after_, target)) {
             status.resolved = true;
             return true;
         }
@@ -4843,7 +4843,7 @@ private:
             return false;
         }
         // Portals require an empty exit, just as they do for hero pushes.
-        if (blocker && level_.portalCrossing(
+        if (blocker && board_.portalCrossing(
                 cellOf(index), directionOffset(direction))) {
             status.resolved = true;
             return true;
@@ -4855,11 +4855,11 @@ private:
             status.resolved = true;
             return true;
         }
-        const FallResult fall = movableFallTarget(level_, trial, index, target);
+        const FallResult fall = movableFallTarget(board_, trial, index, target);
         // A patrol never deliberately changes elevation or enters water.
         // Being pushed retains the ordinary movable fall rules.
         if (!fall.supported || fall.fallen || fall.cell != target ||
-            !platformRidersCanMove(level_, trial, index, target)) {
+            !platformRidersCanMove(board_, trial, index, target)) {
             status.resolved = true;
             return true;
         }
@@ -4897,7 +4897,7 @@ private:
         bool& anyMovement)
     {
         Status& status = status_[entityIndex];
-        if (isUnitLocked(level_, after_, cellOf(entityIndex))) {
+        if (isUnitLocked(board_, after_, cellOf(entityIndex))) {
             slidingOf(entityIndex).reset();
             status.resolved = true;
             return true;
@@ -4906,7 +4906,7 @@ private:
         const MoveDirection direction = *status.intent;
         const GridPosition3 target = *status.target;
 
-        const auto crossing = level_.portalCrossing(
+        const auto crossing = board_.portalCrossing(
             cellOf(entityIndex), directionOffset(direction));
         if (!status.contested && crossing && target == crossing->exit &&
             occupied(crossing->exit)) {
@@ -4918,7 +4918,7 @@ private:
             status.resolved = true;
             return true;
         }
-        if (!cellAllowsEntity(level_, after_, target)) {
+        if (!cellAllowsEntity(board_, after_, target)) {
             after_.enemies[enemyIndex].sliding.reset();
             status.done = true;
             status.resolved = true;
@@ -5001,15 +5001,15 @@ private:
         const CharacterAbilities& abilities)
     {
         if (!status_[entityIndex].inputDriven || !abilities.unlocksRedGates) return false;
-        const auto* gate = level_.gateAt(target);
-        if (!gate || !redBeamCanUnlockGate(*gate) || isGateOpen(level_, after_, *gate)) {
+        const auto* gate = board_.gateAt(target);
+        if (!gate || !redBeamCanUnlockGate(*gate) || isGateOpen(board_, after_, *gate)) {
             return false;
         }
-        // Gate records are in canonical level order, independent of which
+        // Gate records are in canonical board order, independent of which
         // hero opened each gate or which action finished first.
         std::vector<GridPosition3> unlocked;
         unlocked.reserve(after_.unlockedGates.size() + 1);
-        for (const auto& candidate : level_.gates()) {
+        for (const auto& candidate : board_.gates()) {
             if (candidate.cell == target ||
                 std::ranges::find(after_.unlockedGates, candidate.cell) != after_.unlockedGates.end()) {
                 unlocked.push_back(candidate.cell);
@@ -5031,7 +5031,7 @@ private:
         bool& anyMovement)
     {
         Status& status = status_[entityIndex];
-        if (isUnitLocked(level_, after_, cellOf(entityIndex))) {
+        if (isUnitLocked(board_, after_, cellOf(entityIndex))) {
             slidingOf(entityIndex).reset();
             status.resolved = true;
             return true;
@@ -5040,7 +5040,7 @@ private:
         const MoveDirection direction = *status.intent;
         const GridPosition3 target = *status.target;
 
-        const auto crossing = level_.portalCrossing(
+        const auto crossing = board_.portalCrossing(
             cellOf(entityIndex), directionOffset(direction));
         if (!status.contested && !status.witchSwapTarget && !status.beamJump && crossing &&
             target == crossing->exit &&
@@ -5078,13 +5078,13 @@ private:
                 return true;
             }
             if (status.beamJumpOccupied || occupiedForPlayer(target, playerIndex) ||
-                (!cellAllowsEntity(level_, after_, target) &&
-                    !beamAdmitsHero(level_, after_, cellOf(entityIndex), target))) {
+                (!cellAllowsEntity(board_, after_, target) &&
+                    !beamAdmitsHero(board_, after_, cellOf(entityIndex), target))) {
                 status.done = true;
                 status.resolved = true;
                 return true;
             }
-            const FallResult fall = playerFallTarget(level_, after_, playerIndex, target);
+            const FallResult fall = playerFallTarget(board_, after_, playerIndex, target);
             if (!canCarryPlayerRiders(after_, playerIndex, fall.cell, target.z)) {
                 status.done = true;
                 status.resolved = true;
@@ -5098,7 +5098,7 @@ private:
             anyMovement = true;
             return true;
         }
-        if (status.witchSwapTarget && isUnitLocked(level_, after_, target)) {
+        if (status.witchSwapTarget && isUnitLocked(board_, after_, target)) {
             status.resolved = true;
             return true;
         }
@@ -5167,7 +5167,7 @@ private:
             anyMovement = true;
             return true;
         }
-        const auto abilities = heroAbilities(level_, after_, playerIndex);
+        const auto abilities = heroAbilities(board_, after_, playerIndex);
         if (tryUnlockRedGate(entityIndex, direction, target, abilities)) {
             status.resolved = true;
             anyMovement = true;
@@ -5176,8 +5176,8 @@ private:
         // Terrain stops a hero unless a green beam lights both the hero and
         // the cell: its power carries whoever stands in it through whatever
         // the beam itself passes through.
-        if (!cellAllowsEntity(level_, after_, target) &&
-            !beamAdmitsHero(level_, after_, playerCell(after_, playerIndex), target)) {
+        if (!cellAllowsEntity(board_, after_, target) &&
+            !beamAdmitsHero(board_, after_, playerCell(after_, playerIndex), target)) {
             playerSliding(after_, playerIndex) = std::nullopt;
             status.done = true;
             status.resolved = true;
@@ -5222,7 +5222,7 @@ private:
         // here; a longer line is left to the chain push below.
         const std::vector<LiveUnitAt> chain =
             blockingPlayer || (pushes && abilities.pushPower > 1 &&
-                (!movableAt(after_, target) || movableBlockingPlayerAt(level_, after_, target, playerIndex)))
+                (!movableAt(after_, target) || movableBlockingPlayerAt(board_, after_, target, playerIndex)))
             ? pushChainAt(target, direction, playerIndex)
             : std::vector<LiveUnitAt> {};
         if (blockingPlayer) {
@@ -5237,7 +5237,7 @@ private:
                 return true;
             }
         }
-        const FallResult fall = playerFallTarget(level_, after_, playerIndex, target);
+        const FallResult fall = playerFallTarget(board_, after_, playerIndex, target);
         if (!canCarryPlayerRiders(after_, playerIndex, fall.cell, target.z)) {
             if (tryBreakStone(entityIndex, direction, target, abilities)) {
                 status.resolved = true;
@@ -5272,7 +5272,7 @@ private:
                 status.usedProjectedClericProtection =
                     std::ranges::any_of(chain, [](LiveUnitAt unit) {
                         return unit.kind == EntityKind::Player;
-                    }) && clericGravityProtection(level_, after_)[playerIndex];
+                    }) && clericGravityProtection(board_, after_)[playerIndex];
                 anyMovement = true;
             } else if (tryBreakStone(entityIndex, direction, target, abilities)) {
                 anyMovement = true;
@@ -5300,7 +5300,7 @@ private:
             status.resolved = true;
             return true;
         }
-        if (const GameState::Movable* blocker = movableBlockingPlayerAt(level_, after_, target, playerIndex)) {
+        if (const GameState::Movable* blocker = movableBlockingPlayerAt(board_, after_, target, playerIndex)) {
             const auto blockerIndex =
                 static_cast<std::size_t>(blocker - after_.movables.data());
             if (!status_[blockerIndex].resolved) {
@@ -5323,15 +5323,15 @@ private:
                     static_cast<std::size_t>(pushedEnemy - after_.enemies.data()),
                     direction);
             const bool occupiedPortalExit =
-                level_.portalCrossing(target, directionOffset(direction))
+                board_.portalCrossing(target, directionOffset(direction))
                     .has_value() &&
                 occupied(pushTarget);
             if (status.inputDriven && abilities.pushPower != 0 &&
-                !isUnitLocked(level_, after_, target) &&
+                !isUnitLocked(board_, after_, target) &&
                 canDisplaceThisMicro(blockerIndex) &&
                 !occupiedPortalExit &&
                 portalEntryClear(target, direction, after_) &&
-                cellAllowsEntity(level_, after_, pushTarget) &&
+                cellAllowsEntity(board_, after_, pushTarget) &&
                 (!movableBlocksAt(after_, pushTarget, blockerIndex) ||
                     roundRockPadAt(blockerIndex, pushTarget)) &&
                 !playerBlocksAt(after_, pushTarget, playerIndex) &&
@@ -5383,7 +5383,7 @@ private:
         Status& pusherStatus = status_[pusherEntity];
         pusherStatus.resolved = true;
         if (status_[allyEntity].movedThisMicro ||
-            isUnitLocked(level_, after_, target) ||
+            isUnitLocked(board_, after_, target) ||
             !portalEntryClear(target, direction, after_)) {
             return true;
         }
@@ -5392,7 +5392,7 @@ private:
         GameState trial = after_;
         trial.players[pusherIndex].cell = target;
         trial.players[allyIndex].cell = destination;
-        if (!cellAllowsEntity(level_, trial, destination) ||
+        if (!cellAllowsEntity(board_, trial, destination) ||
             playerBlocksAt(trial, destination, allyIndex) ||
             movableAt(trial, destination) || enemyAt(trial, destination)) {
             return true;
@@ -5410,19 +5410,19 @@ private:
             }
             return true;
         };
-        const bool allyProtected = clericGravityProtection(level_, trial)[allyIndex];
+        const bool allyProtected = clericGravityProtection(board_, trial)[allyIndex];
         const auto normalAllyFall =
-            unprotectedPlayerFallTarget(level_, trial, allyIndex, destination);
+            unprotectedPlayerFallTarget(board_, trial, allyIndex, destination);
         const auto allyFall = allyProtected
             ? FallResult { .cell = destination } : normalAllyFall;
         if (!previewLanding(allyIndex, allyFall, destination.z)) {
             return true;
         }
-        const bool pusherProtected = clericGravityProtection(level_, trial)[pusherIndex];
-        const auto normalPusherFall = unprotectedPlayerFallTarget(level_, trial, pusherIndex, target);
+        const bool pusherProtected = clericGravityProtection(board_, trial)[pusherIndex];
+        const auto normalPusherFall = unprotectedPlayerFallTarget(board_, trial, pusherIndex, target);
         const auto pusherFall = pusherProtected
             ? FallResult { .cell = target } : normalPusherFall;
-        if (!previewLanding(pusherIndex, pusherFall, target.z) || !liveCellsAreUnique(level_, trial)) {
+        if (!previewLanding(pusherIndex, pusherFall, target.z) || !liveCellsAreUnique(board_, trial)) {
             return true;
         }
         applyPlayerMove(allyEntity, direction, destination, &allyFall);
@@ -5489,7 +5489,7 @@ private:
                     movementTarget(cell, direction))) {
                 break;
             }
-            if (level_.portalCrossing(cell, directionOffset(direction))) {
+            if (board_.portalCrossing(cell, directionOffset(direction))) {
                 break;
             }
             cell = movementTarget(cell, direction);
@@ -5526,7 +5526,7 @@ private:
                 setUnitCell(shoved, unit,
                     movementDestination(unitCell(after_, unit), direction));
             }
-            shielded = clericGravityProtection(level_, shoved);
+            shielded = clericGravityProtection(board_, shoved);
         }
         std::vector<FallResult> heroFalls(chain.size());
 
@@ -5534,7 +5534,7 @@ private:
         for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
             const LiveUnitAt unit = *it;
             const GridPosition3 origin = unitCell(trial, unit);
-            if (isUnitLocked(level_, trial, origin)) {
+            if (isUnitLocked(board_, trial, origin)) {
                 return false;
             }
             if (unit.kind == EntityKind::Movable) {
@@ -5547,7 +5547,7 @@ private:
                     roundRockPadAt(unit.index, destination).has_value();
                 if (!portalEntryClear(
                         trial.movables[unit.index].cell, direction, trial) ||
-                    !cellAllowsEntity(level_, trial, destination) ||
+                    !cellAllowsEntity(board_, trial, destination) ||
                     (movableBlocksAt(trial, destination, unit.index) && !boardingPad) ||
                     enemyBlocksAt(trial, destination) ||
                     playerBlocksAt(trial, destination)) {
@@ -5555,17 +5555,17 @@ private:
                 }
                 if (boardingPad) ++destination.z;
                 const FallResult fall = movableFallTarget(
-                    level_, trial, unit.index, destination);
+                    board_, trial, unit.index, destination);
                 const bool rockDrivenPad = trial.movables[unit.index].type == TileType::LilyPad &&
                     std::ranges::any_of(chain.begin(), it.base() - 1,
                         [&](LiveUnitAt pusher) {
                             return pusher.kind == EntityKind::Movable &&
                                 tileTypeIsStone(trial.movables[pusher.index].type);
                         });
-                if (rockDrivenPad && !isUnfilledWater(level_, trial, fall.cell)) {
+                if (rockDrivenPad && !isUnfilledWater(board_, trial, fall.cell)) {
                     return false;
                 }
-                if (!platformRidersCanMove(level_, trial, unit.index, fall.cell,
+                if (!platformRidersCanMove(board_, trial, unit.index, fall.cell,
                         destination.z)) {
                     return false;
                 }
@@ -5584,13 +5584,13 @@ private:
                 const GridPosition3 destination = movementDestination(origin, direction);
                 if (status_[entityIndexForPlayer(unit.index)].movedThisMicro ||
                     !portalEntryClear(origin, direction, trial) ||
-                    !cellAllowsEntity(level_, trial, destination) ||
+                    !cellAllowsEntity(board_, trial, destination) ||
                     liveUnitAt(trial, destination)) {
                     return false;
                 }
                 const FallResult fall = shielded[unit.index]
                     ? FallResult { .cell = destination }
-                    : unprotectedPlayerFallTarget(level_, trial, unit.index, destination);
+                    : unprotectedPlayerFallTarget(board_, trial, unit.index, destination);
                 if (!canCarryPlayerRiders(trial, unit.index, fall.cell, destination.z)) {
                     return false;
                 }
@@ -5606,7 +5606,7 @@ private:
                     trial.enemies[unit.index].cell, direction);
                 if (!portalEntryClear(
                         trial.enemies[unit.index].cell, direction, trial) ||
-                    !cellAllowsEntity(level_, trial, destination) ||
+                    !cellAllowsEntity(board_, trial, destination) ||
                     movableBlocksAt(
                         trial, destination, trial.movables.size()) ||
                     enemyBlocksAt(trial, destination, unit.index) ||
@@ -5614,13 +5614,13 @@ private:
                     return false;
                 }
                 const FallResult fall = enemyFallTarget(
-                    level_, trial, unit.index, destination);
+                    board_, trial, unit.index, destination);
                 trial.enemies[unit.index].cell = fall.cell;
                 trial.enemies[unit.index].fallen = fall.fallen;
                 trial.enemies[unit.index].dead = !fall.supported;
             }
         }
-        if (!shielded.empty() && !liveCellsAreUnique(level_, trial)) {
+        if (!shielded.empty() && !liveCellsAreUnique(board_, trial)) {
             return false;
         }
 
@@ -5658,10 +5658,10 @@ private:
     {
         const GridPosition3 destination =
             movementDestination(after_.enemies[enemyIndex].cell, direction);
-        return !isUnitLocked(level_, after_, after_.enemies[enemyIndex].cell) &&
+        return !isUnitLocked(board_, after_, after_.enemies[enemyIndex].cell) &&
             portalEntryClear(
                 after_.enemies[enemyIndex].cell, direction, after_) &&
-            cellAllowsEntity(level_, after_, destination) &&
+            cellAllowsEntity(board_, after_, destination) &&
             !movableBlocksAt(after_, destination, after_.movables.size()) &&
             !playerBlocksAt(after_, destination) &&
             !enemyBlocksAt(after_, destination, enemyIndex);
@@ -5702,7 +5702,7 @@ private:
         after_.enemies[enemyIndex].cell = destination;
         const FallResult fall = preserveElevation
             ? FallResult { .cell = destination, .supported = true }
-            : enemyFallTarget(level_, after_, enemyIndex, destination);
+            : enemyFallTarget(board_, after_, enemyIndex, destination);
         fallImpacts_.record(fall);
         after_.enemies[enemyIndex].cell = fall.cell;
         after_.enemies[enemyIndex].fallen = fall.fallen;
@@ -5710,9 +5710,9 @@ private:
         const bool fell = fall.cell != destination || fall.fallen || !fall.supported;
         after_.enemies[enemyIndex].sliding =
             (!fell &&
-             (portalMomentum || isIceFloor(level_, after_, fall.cell)) &&
+             (portalMomentum || isIceFloor(board_, after_, fall.cell)) &&
              cellAllowsEntity(
-                 level_, after_, movementDestination(fall.cell, direction)))
+                 board_, after_, movementDestination(fall.cell, direction)))
             ? std::optional<MoveDirection>(direction)
             : std::nullopt;
         Status& status = status_[entityIndexForEnemy(enemyIndex)];
@@ -5737,7 +5737,7 @@ private:
     [[nodiscard]] bool resolveSupportChanges()
     {
         const SupportChanges changes =
-            applySupportChanges(level_, after_, gatesOpen_, plateActivity_, fallImpacts_);
+            applySupportChanges(board_, after_, gatesOpen_, plateActivity_, fallImpacts_);
         const auto joinClosure = [this](std::size_t entity, bool finished) {
             Status& status = status_[entity];
             if (!status.active || finished) {
@@ -5783,7 +5783,7 @@ private:
     void resolveRotators()
     {
         const RotatedOccupants rotated = applyRotatorActivations(
-            level_, after_, rotatorsEngagedAtStart_);
+            board_, after_, rotatorsEngagedAtStart_);
         if (rotated.empty()) {
             return;
         }
@@ -5812,11 +5812,11 @@ private:
     // written, and count as having just moved: a turret sees a unit carried
     // into its line, and an enemy carried next to a hero (or a hero carried
     // next to an enemy) attacks. A carried turret sweeps its line at the new
-    // level, like a turret a rotator has turned.
+    // board, like a turret a rotator has turned.
     void resolveElevators()
     {
         const ElevatorRiders carried = applyElevatorActivations(
-            level_, after_, elevatorsEngagedAtStart_, plateActivity_);
+            board_, after_, elevatorsEngagedAtStart_, plateActivity_);
         if (carried.empty()) {
             return;
         }
@@ -5845,7 +5845,7 @@ private:
     void resolveMinecarts()
     {
         const MinecartRiders carried = applyMinecartActivations(
-            level_, after_, minecartsEngagedAtStart_, plateActivity_);
+            board_, after_, minecartsEngagedAtStart_, plateActivity_);
         if (carried.empty()) {
             return;
         }
@@ -5900,7 +5900,7 @@ private:
                 }
                 visible[turretIndex][target] = static_cast<char>(aliveTarget &&
                     turretHasLineOfSight(
-                        level_, after_, turret.cell, *direction, cellOf(target)));
+                        board_, after_, turret.cell, *direction, cellOf(target)));
             }
         }
         return visible;
@@ -5934,7 +5934,7 @@ private:
         const std::vector<char>* sweepingTurrets = nullptr)
     {
         TurretSightlines visible = captureTurretSightlines();
-        const auto protectedPlayers = clericAttackProtection(level_, after_);
+        const auto protectedPlayers = clericAttackProtection(board_, after_);
         bool anyKilled = false;
         std::vector<char> killedPlayers(playerCount_, 0);
         std::vector<char> killedMovables(movableCount_, 0);
@@ -5971,7 +5971,7 @@ private:
                     continue;
                 }
                 const bool faceEachOther = targetDirection && turretHasLineOfSight(
-                    level_,
+                    board_,
                     after_,
                     target.cell,
                     *targetDirection,
@@ -6005,7 +6005,7 @@ private:
                         .targetCell = target.cell,
                         .direction = *direction,
                         .beamSegments = turretBeamSegments(
-                            level_, after_, turret.cell, *direction, target.cell),
+                            board_, after_, turret.cell, *direction, target.cell),
                     });
                 }
             }
@@ -6021,7 +6021,7 @@ private:
                         newlyVisible(entityIndex) ||
                         (clericAttackProtection_[playerIndex] && !protectedPlayers[playerIndex])) &&
                     visible[turretIndex][entityIndex]) {
-                    if (!player.abilities(level_.character()).has(CharacterAbility::AttackImmunity) && !protectedPlayers[playerIndex]) {
+                    if (!player.abilities(board_.character()).has(CharacterAbility::AttackImmunity) && !protectedPlayers[playerIndex]) {
                         killedPlayers[playerIndex] = true;
                         anyKilled = true;
                     }
@@ -6045,7 +6045,7 @@ private:
                             .targetCell = player.cell,
                             .direction = *direction,
                             .beamSegments = turretBeamSegments(
-                                level_, after_, turret.cell, *direction, player.cell),
+                                board_, after_, turret.cell, *direction, player.cell),
                         });
                     }
                 }
@@ -6080,7 +6080,7 @@ private:
                             .targetCell = enemy.cell,
                             .direction = *direction,
                             .beamSegments = turretBeamSegments(
-                                level_, after_, turret.cell, *direction, enemy.cell),
+                                board_, after_, turret.cell, *direction, enemy.cell),
                         });
                     }
                 }
@@ -6151,12 +6151,12 @@ private:
     [[nodiscard]] bool resolveAttacks()
     {
         bool anyKilled = false;
-        const auto protectedPlayers = clericAttackProtection(level_, after_);
+        const auto protectedPlayers = clericAttackProtection(board_, after_);
         for (std::size_t playerIndex = 0;
              playerIndex < playerCount_;
              ++playerIndex) {
             GameState::Player& player = after_.players[playerIndex];
-            if (player.dead || player.abilities(level_.character()).has(CharacterAbility::AttackImmunity) || protectedPlayers[playerIndex]) {
+            if (player.dead || player.abilities(board_.character()).has(CharacterAbility::AttackImmunity) || protectedPlayers[playerIndex]) {
                 continue;
             }
 
@@ -6196,7 +6196,7 @@ private:
     [[nodiscard]] bool resolveLostClericProtection()
     {
         bool attackProtectionLost = false;
-        const auto protectedNow = clericAttackProtection(level_, after_);
+        const auto protectedNow = clericAttackProtection(board_, after_);
         for (std::size_t i = 0; i < playerCount_; ++i) {
             if (!after_.players[i].dead && clericAttackProtection_[i] && !protectedNow[i]) {
                 auto& status = status_[entityIndexForPlayer(i)];
@@ -6205,7 +6205,7 @@ private:
                 attackProtectionLost = true;
             }
         }
-        const auto dropped = dropLostClericProtection(level_, after_, clericProtection_, fallImpacts_);
+        const auto dropped = dropLostClericProtection(board_, after_, clericProtection_, fallImpacts_);
         for (const std::size_t i : dropped) {
             auto& status = status_[entityIndexForPlayer(i)];
             status.active = true;
@@ -6252,7 +6252,7 @@ private:
             target);
         movableMovedDirections_[index] = direction;
         int riderTurns = 0;
-        if (const auto crossing = level_.portalCrossing(
+        if (const auto crossing = board_.portalCrossing(
                 after_.movables[index].cell, directionOffset(direction))) {
             riderTurns = crossing->quarterTurns;
             after_.movables[index].quarterTurns = addQuarterTurns(
@@ -6262,10 +6262,10 @@ private:
         after_.movables[index].cell = target;
         const FallResult fall = preserveElevation
             ? FallResult { .cell = target, .supported = true }
-            : movableFallTarget(level_, after_, index, target);
+            : movableFallTarget(board_, after_, index, target);
         fallImpacts_.record(fall);
         const bool skipping = tileTypeIsSkippingStone(after_.movables[index].type) &&
-            !boardingPad && isUnfilledWater(level_, after_, fall.cell);
+            !boardingPad && isUnfilledWater(board_, after_, fall.cell);
         const bool fell = fall.cell.z != target.z || !fall.supported || (fall.fallen && !skipping);
         after_.movables[index].cell = fall.cell;
         after_.movables[index].fallen = fall.fallen && !skipping;
@@ -6276,20 +6276,20 @@ private:
         // has movement budget left. Later stream motion is ambient.
         status_[index].interceptedByStream = padInStream && !ridingStream;
         const bool coasting = padCoasting &&
-            isUnfilledWater(level_, after_, fall.cell);
+            isUnfilledWater(board_, after_, fall.cell);
         const bool slippery = portalMomentum ||
             after_.movables[index].type == TileType::Ice ||
-            isIceFloor(level_, after_, fall.cell);
+            isIceFloor(board_, after_, fall.cell);
         after_.movables[index].sliding =
             !padInStream && (skipping || coasting || (!fell && slippery &&
              cellAllowsEntity(
-                 level_, after_, movementDestination(fall.cell, direction))))
+                 board_, after_, movementDestination(fall.cell, direction))))
             ? std::optional<MoveDirection>(direction)
             : std::nullopt;
         if (boardingPad) {
             auto& pad = after_.movables[*boardingPad];
             after_.movables[index].sliding.reset();
-            if (isUnfilledWater(level_, after_, pad.cell)) {
+            if (isUnfilledWater(board_, after_, pad.cell)) {
                 const bool boardingOnStream = floatingPadStreamAt(pad.cell);
                 pad.sliding = boardingOnStream ? std::nullopt : std::optional(direction);
                 auto& padStatus = status_[*boardingPad];
@@ -6323,7 +6323,7 @@ private:
 
     bool turnPlayerInPlace(std::size_t index, MoveDirection direction)
     {
-        if (after_.players[index].character.value_or(level_.character()) == CharacterType::Engineer) {
+        if (after_.players[index].character.value_or(board_.character()) == CharacterType::Engineer) {
             return false;
         }
         status_[entityIndexForPlayer(index)].inputDirection = direction;
@@ -6425,7 +6425,7 @@ private:
         playerCell(after_, playerIndex) = target;
         const FallResult fall = simultaneousLanding
             ? *simultaneousLanding
-            : playerFallTarget(level_, after_, playerIndex, target);
+            : playerFallTarget(board_, after_, playerIndex, target);
         fallImpacts_.record(fall);
         const bool died = fall.fallen || !fall.supported;
         const bool fell = fall.cell.z != target.z || died;
@@ -6434,10 +6434,10 @@ private:
         after_.players[playerIndex].drowned = fall.fallen;
         playerSliding(after_, playerIndex) =
             (!fell && !playerDead(after_, playerIndex) &&
-             (portalMomentum || isIceFloor(level_, after_, fall.cell)) &&
+             (portalMomentum || isIceFloor(board_, after_, fall.cell)) &&
              cellAllowsEntity(
-                 level_, after_, movementDestination(fall.cell, direction,
-                     heroStepDistance(level_, after_, playerIndex))))
+                 board_, after_, movementDestination(fall.cell, direction,
+                     heroStepDistance(board_, after_, playerIndex))))
             ? std::optional<MoveDirection>(direction)
             : std::nullopt;
         if (!fell && !playerDead(after_, playerIndex)) {
@@ -6460,7 +6460,7 @@ private:
         }
         GameState::Player& player = after_.players[playerIndex];
         const CharacterType previous = player.character.value_or(
-            level_.character());
+            board_.character());
         player.character = found->character;
         found->character = previous;
     }
@@ -6478,7 +6478,7 @@ private:
         const std::size_t playerIndex = playerIndexForEntity(entityIndex);
         const GridPosition3 vacated = playerCell(after_, playerIndex);
         std::optional<ChainEntity> pulled;
-        if (after_.players[playerIndex].abilities(level_.character()).has(CharacterAbility::Pull)) {
+        if (after_.players[playerIndex].abilities(board_.character()).has(CharacterAbility::Pull)) {
             const GridPosition3 pullSource =
                 movementTarget(vacated, oppositeDirection(direction));
             if (const std::optional<ChainEntity> entity =
@@ -6486,7 +6486,7 @@ private:
                 const bool canDisplace = entity->movable
                     ? canDisplaceThisMicro(entity->index)
                     : !enemyMovedThisMicro_[entity->index];
-                if (canDisplace && !isUnitLocked(level_, after_, pullSource)) {
+                if (canDisplace && !isUnitLocked(board_, after_, pullSource)) {
                     pulled = entity;
                 }
             }
@@ -6505,7 +6505,7 @@ private:
             : after_.enemies[pulled->index].cell;
         const GridPosition3 landing =
             movementDestination(pulledFrom, direction);
-        if (!cellAllowsEntity(level_, after_, landing) || occupied(landing) ||
+        if (!cellAllowsEntity(board_, after_, landing) || occupied(landing) ||
             (pulled->movable && !canCarryPlatformRiders(pulled->index, landing))) {
             return;
         }
@@ -6534,7 +6534,7 @@ private:
         }
     }
 
-    const Level& level_;
+    const Puzzle& board_;
     GameState& after_;
     const PressurePlateActivityTracker plateActivity_;
     const std::optional<MoveDirection> playerInput_;
@@ -6583,39 +6583,39 @@ private:
 } // namespace
 
 GameState step(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& state,
     std::optional<MoveDirection> playerInput,
     const StepRates& rates)
 {
-    return scopedStep(level, state, playerInput, rates, StepScope {});
+    return scopedStep(puzzle, state, playerInput, rates, StepScope {});
 }
 
 StepResult stepWithEvents(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& state,
     std::optional<MoveDirection> playerInput,
     const StepRates& rates)
 {
     return scopedStepWithEvents(
-        level, state, playerInput, rates, StepScope {});
+        puzzle, state, playerInput, rates, StepScope {});
 }
 
 GameState scopedStep(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& state,
     std::optional<MoveDirection> playerInput,
     const StepRates& rates,
     const StepScope& scope)
 {
     GameState after = state;
-    MicroStepResolver resolver(level, state, after, playerInput, rates, scope);
+    MicroStepResolver resolver(puzzle, state, after, playerInput, rates, scope);
     resolver.run();
     return after;
 }
 
 StepResult scopedStepWithEvents(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& state,
     std::optional<MoveDirection> playerInput,
     const StepRates& rates,
@@ -6623,7 +6623,7 @@ StepResult scopedStepWithEvents(
 {
     StepResult result { .state = state };
     MicroStepResolver resolver(
-        level,
+        puzzle,
         state,
         result.state,
         playerInput,

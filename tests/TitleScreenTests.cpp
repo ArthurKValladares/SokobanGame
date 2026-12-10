@@ -329,13 +329,13 @@ void testSaveSlotsPage()
         {
             .state = sokoban::SaveSlotState::Ready,
             .completed = false,
-            .completedLevels = 2,
+            .completedPuzzles = 2,
         },
         {},
         {
             .state = sokoban::SaveSlotState::Ready,
             .completed = true,
-            .completedLevels = 4,
+            .completedPuzzles = 4,
         },
     }, 0);
     title.open();

@@ -6,7 +6,7 @@ The GLB uses native PBR colors, with no external texture dependencies. Geometry
 is authored in engine coordinates (X east, Y south, Z up), then converted to
 glTF (X, Z, -Y). The engine loads it with preserveSourceScale. Its leading end
 faces south, matching facingQuarterTurns; runtime rotations swap its bright
-honey lanterns and dim ember tail lamps when the motor reverses. The level's
+honey lanterns and dim ember tail lamps when the motor reverses. The robot's
 walkable oak deck is Z=1. Copper pipes, gears and riveted bronze armor give it
 a rustic steam-powered appearance without obstructing its rider.
 """

@@ -12,7 +12,7 @@ namespace sokoban {
 class AssetManifest;
 class AnimationCatalog;
 class CampaignSession;
-class Level;
+class Puzzle;
 class OverworldMap;
 struct PlayerProfile;
 
@@ -40,25 +40,25 @@ private:
     std::vector<bool> textures_;
 };
 
-// `location` picks that screen's ground splat map; leave it unset to preload
-// the shared map instead (a screen with no map of its own uses it anyway).
+// The puzzle ID picks its ground splat map; leave it unset to preload
+// the shared map instead (a puzzle with no map of its own uses it anyway).
 //
 // Native ground and cliff cells are asked for the bodies they draw, not for
 // every body of their variant. The choice depends on which neighbours are
-// drawn, so it is made by the functions frames use, on the level's tiles.
+// drawn, so it is made by the functions frames use, on the board's tiles.
 // Play changes a body in one way only, which is planned for: ice arriving
 // under unsupported rock, or leaving it. An editor, where every edit can
 // change a neighbour's body, uses the module-variant set below.
-[[nodiscard]] RenderAssetRequirements renderAssetRequirementsForLevel(
-    const Level& level,
+[[nodiscard]] RenderAssetRequirements renderAssetRequirementsForPuzzle(
+    const Puzzle& puzzle,
     const AssetManifest& manifest,
-    std::optional<LevelLocation> location = std::nullopt,
+    std::optional<PuzzleId> location = std::nullopt,
     const AnimationCatalog* animations = nullptr);
 // Warm action clips and brief effects before their first use. This excludes
 // models and terrain textures, allowing composed worlds to stream those from
 // their visible frames without losing an actor's first pose or effect burst.
-[[nodiscard]] RenderAssetRequirements renderActionAssetRequirementsForLevel(
-    const Level& level,
+[[nodiscard]] RenderAssetRequirements renderActionAssetRequirementsForPuzzle(
+    const Puzzle& puzzle,
     const AssetManifest& manifest,
     const AnimationCatalog* animations = nullptr);
 // What a composed overworld draws while `activeScreen` is the settled active
@@ -119,7 +119,7 @@ private:
     const AssetManifest& manifest,
     const AnimationCatalog* animations = nullptr,
     bool useNumberedGroundMaps = true);
-// For editors, where the level-wide set is not enough: painting one cell can
+// For editors, where the board-wide set is not enough: painting one cell can
 // change the body its neighbours select, and a body that is not loaded yet
 // leaves its cell empty until it is. The first reports which native ground
 // and cliff variants a frame draws, as a bit mask; the second names every
@@ -133,11 +133,11 @@ void renderAssetRequirementsForFrame(
     const RenderFrameData& frame,
     RenderAssetRequirements& requirements);
 
-// Plans speculative puzzle work without reading any screen files. A loaded
+// Plans speculative puzzle work without reading any puzzle files. A loaded
 // puzzle warms only its immediate successor. In the overworld, warm selectable
 // flags on the active authored screen; crossing to another screen refreshes
 // the plan. A legacy single-screen overworld uses its authored target list.
-[[nodiscard]] std::vector<LevelLocation> puzzleAssetPrefetchTargets(
+[[nodiscard]] std::vector<PuzzleId> puzzleAssetPrefetchTargets(
     const CampaignSession& campaign,
     const PlayerProfile& profile,
     const OverworldMap* overworldMap = nullptr);

@@ -255,8 +255,8 @@ void testFlushAndDelayedGpuCorrelation()
 
     sokoban::SessionFrame frame;
     frame.frameId = 71;
-    frame.level = 5;
-    frame.screen = 3;
+    frame.puzzle = 5;
+    frame.overworldScreen = 3;
     frame.context = "gameplay";
     frame.applicationMilliseconds = 5.0;
     frame.stats.drawCalls = 25;

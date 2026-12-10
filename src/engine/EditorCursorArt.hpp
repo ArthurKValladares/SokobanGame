@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <vector>
 
-// Pixel art for the level editor's tool cursors: the eyedropper shown while
+// Pixel art for the puzzle editor's tool cursors: the eyedropper shown while
 // the Pick Tile key is held and the brush shown while the Paint Link Color
 // key is held. Drawn in code so there is no asset to ship; the caller turns
 // the pixels into an SDL cursor. Kept free of SDL so it can be tested

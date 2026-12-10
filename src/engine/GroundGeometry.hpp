@@ -89,7 +89,7 @@ private:
 // layer visibility and editor previews have been resolved. Gameplay cells that
 // were not emitted cannot conceal a side at a rendered screen boundary.
 // Only fixed, opaque, untransformed unit ground on the same layer participates;
-// tops, bottoms, logical cells, and the authored level are left intact.
+// tops, bottoms, logical cells, and the authored board are left intact.
 // Neighbour model identities accompany hidden sides so the renderer can defer
 // removal until that neighbouring source mesh is loaded and validated.
 //

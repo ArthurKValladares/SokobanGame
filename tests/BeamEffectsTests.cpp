@@ -10,7 +10,7 @@
 #include "engine/BeamConfig.hpp"
 #include "engine/BeamEffects.hpp"
 #include "engine/EffectLights.hpp"
-#include "engine/Level.hpp"
+#include "engine/Puzzle.hpp"
 #include "engine/Rules.hpp"
 
 #include <algorithm>
@@ -44,9 +44,9 @@ TileType emitter(uint32_t quarterTurns)
 }
 constexpr uint32_t east = 1;
 
-Level makeLevel(const Layers& layers)
+Puzzle makePuzzle(const Layers& layers)
 {
-    return Level::loadFromDefinition(
+    return Puzzle::loadFromDefinition(
         { .layers = layers, .character = CharacterType::Rogue }, "beam effects test");
 }
 
@@ -69,13 +69,13 @@ constexpr BeamEffectTextures textures {
     .clouds = { RenderTexture { 3 }, RenderTexture { 4 }, RenderTexture { 5 } },
 };
 
-RenderFrameData frameFor(const Level& level)
+RenderFrameData frameFor(const Puzzle& puzzle)
 {
     RenderFrameData frame;
     frame.viewMode = RenderViewMode::Isometric3D;
-    frame.levelWidth = level.width();
-    frame.levelHeight = level.height();
-    frame.levelDepth = level.depth();
+    frame.boardWidth = puzzle.width();
+    frame.boardHeight = puzzle.height();
+    frame.boardDepth = puzzle.depth();
     return frame;
 }
 
@@ -97,12 +97,12 @@ const float lensAtColumnZero = 0.5f + config::beamEmitterMouthOffset;
 void testNoEmitterDrawsNothing()
 {
     TEST("noEmitterDrawsNothing");
-    const Level level = makeLevel({ { "...." }, { "C R " } });
+    const Puzzle puzzle = makePuzzle({ { "...." }, { "C R " } });
     BeamEffectSystem beams;
-    beams.update(level, rules::initialState(level), 0.25f);
+    beams.update(puzzle, rules::initialState(puzzle), 0.25f);
     CHECK(beams.runs().empty());
     CHECK(beams.touches().empty());
-    RenderFrameData frame = frameFor(level);
+    RenderFrameData frame = frameFor(puzzle);
     beams.appendRenderData(frame, textures);
     CHECK(frame.particles.empty());
 }
@@ -113,14 +113,14 @@ void testReceiverPowerRemovesAndRestoresAllBeamEffects()
     Layers layers { { "......", "......" }, { "      ", "C     " } };
     place(layers, cell(0, 0), emitter(east));
     place(layers, cell(3, 1), TileType::GemReceiver);
-    const Level level = makeLevel(layers);
-    const GameState empty = rules::initialState(level);
+    const Puzzle puzzle = makePuzzle(layers);
+    const GameState empty = rules::initialState(puzzle);
     GameState filled = empty;
     filled.movables.push_back({ .id = 1000, .type = TileType::Gem, .cell = cell(3, 1) });
     BeamEffectSystem beams;
     for (const bool enabled : { true, false, true }) {
-        beams.update(level, enabled ? filled : empty, 0.2f);
-        auto frame = frameFor(level);
+        beams.update(puzzle, enabled ? filled : empty, 0.2f);
+        auto frame = frameFor(puzzle);
         beams.appendRenderData(frame, textures);
         if (!enabled) {
             CHECK(beams.runs().empty());
@@ -138,12 +138,12 @@ void testReceiverPowerRemovesAndRestoresAllBeamEffects()
 void testARunLeavesTheLensAndRunsOnPastTheBoard()
 {
     TEST("aRunLeavesTheLensAndRunsOnPastTheBoard");
-    // The hero every level needs stands in a row of its own, out of the light.
+    // The hero every puzzle needs stands in a row of its own, out of the light.
     Layers layers { { "......", "......" }, { "      ", "Q     " } };
     place(layers, cell(0, 0), emitter(east));
-    const Level level = makeLevel(layers);
+    const Puzzle puzzle = makePuzzle(layers);
     BeamEffectSystem beams;
-    beams.update(level, rules::initialState(level), 0.0f);
+    beams.update(puzzle, rules::initialState(puzzle), 0.0f);
     CHECK(beams.touches().empty());
     CHECK(beams.runs().size() == 1);
     if (beams.runs().size() != 1) return;
@@ -157,7 +157,7 @@ void testARunLeavesTheLensAndRunsOnPastTheBoard()
     CHECK(nearPoint(run.to, { 6.0f, 0.5f, axisHeight }));
     CHECK(run.terrain.empty());
 
-    RenderFrameData frame = frameFor(level);
+    RenderFrameData frame = frameFor(puzzle);
     beams.appendRenderData(frame, textures);
     const auto drawn = ribbons(frame, false);
     CHECK(drawn.size() == 1);
@@ -204,7 +204,7 @@ void testWhatStopsOrTurnsABeamEndsItsRun()
     // A rock: the run stops short of the rock's middle, on its face.
     Layers blocked { { "......", "......" }, { "   R  ", "Q     " } };
     place(blocked, cell(0, 0), emitter(east));
-    const Level rock = makeLevel(blocked);
+    const Puzzle rock = makePuzzle(blocked);
     BeamEffectSystem beams;
     beams.update(rock, rules::initialState(rock), 0.0f);
     CHECK(beams.runs().size() == 1);
@@ -224,7 +224,7 @@ void testWhatStopsOrTurnsABeamEndsItsRun()
     // A lectern is no unit: the run stops on the near side of its cell.
     Layers furnished { { "......", "......" }, { "   T  ", "Q     " } };
     place(furnished, cell(0, 0), emitter(east));
-    const Level lectern = makeLevel(furnished);
+    const Puzzle lectern = makePuzzle(furnished);
     beams.update(lectern, rules::initialState(lectern), 0.0f);
     CHECK(nearPoint(beams.runs()[0].to, { 3.0f, 0.5f, axisHeight }));
 
@@ -233,7 +233,7 @@ void testWhatStopsOrTurnsABeamEndsItsRun()
     Layers mirrored { { "....", "....", "...." }, { "Q   ", "    ", "    " } };
     place(mirrored, cell(0, 1), emitter(east));
     place(mirrored, cell(2, 1), TileType::MagicMirrorNorthWest);
-    const Level mirror = makeLevel(mirrored);
+    const Puzzle mirror = makePuzzle(mirrored);
     beams.update(mirror, rules::initialState(mirror), 0.0f);
     CHECK(beams.runs().size() == 2);
     if (beams.runs().size() != 2) return;
@@ -264,7 +264,7 @@ void testWhatStopsOrTurnsABeamEndsItsRun()
     // An emitter hard against a rock has no run to draw, and still glows.
     Layers pressed { { "...", "..." }, { " R ", "Q  " } };
     place(pressed, cell(0, 0), emitter(east));
-    const Level tight = makeLevel(pressed);
+    const Puzzle tight = makePuzzle(pressed);
     beams.update(tight, rules::initialState(tight), 0.0f);
     CHECK(beams.runs().size() == 1);
     frame = frameFor(tight);
@@ -278,9 +278,9 @@ void testARunInsideTerrainIsDrawnOverIt()
     TEST("aRunInsideTerrainIsDrawnOverIt");
     Layers layers { { ".......", "......." }, { "  ## # ", "Q      " } };
     place(layers, cell(0, 0), emitter(east));
-    const Level level = makeLevel(layers);
+    const Puzzle puzzle = makePuzzle(layers);
     BeamEffectSystem beams;
-    beams.update(level, rules::initialState(level), 0.0f);
+    beams.update(puzzle, rules::initialState(puzzle), 0.0f);
     CHECK(beams.runs().size() == 1);
     if (beams.runs().size() != 1) return;
     const BeamEffectSystem::Run& run = beams.runs()[0];
@@ -292,7 +292,7 @@ void testARunInsideTerrainIsDrawnOverIt()
     CHECK(near(run.terrain[1].x, 5.0f - lensAtColumnZero));
     CHECK(near(run.terrain[1].y, 6.0f - lensAtColumnZero));
 
-    RenderFrameData frame = frameFor(level);
+    RenderFrameData frame = frameFor(puzzle);
     beams.appendRenderData(frame, textures);
     CHECK(ribbons(frame, false).size() == 1);
     const auto over = ribbons(frame, true);
@@ -321,10 +321,10 @@ void testLivingThingsInABeamAreTouched()
     place(layers, cell(0, 0), emitter(east));
     place(layers, cell(3, 0), TileType::Crystal);
     place(layers, cell(5, 0), TileType::TurretSouth);
-    const Level level = makeLevel(layers);
-    GameState state = rules::initialState(level);
+    const Puzzle puzzle = makePuzzle(layers);
+    GameState state = rules::initialState(puzzle);
     BeamEffectSystem beams;
-    beams.update(level, state, 0.0f);
+    beams.update(puzzle, state, 0.0f);
     // The hero, crystal, enemy and turret on the axis; not the hero beside.
     CHECK(beams.touches().size() == 4);
     for (const BeamEffectSystem::Touch& touch : beams.touches()) {
@@ -344,14 +344,14 @@ void testLivingThingsInABeamAreTouched()
     CHECK(touchedAt(4.5f));
     CHECK(touchedAt(5.5f));
 
-    RenderFrameData bare = frameFor(level);
+    RenderFrameData bare = frameFor(puzzle);
     BeamEffectSystem empty;
     Layers alone { { "........", "........" }, { "      # ", "Q       " } };
     place(alone, cell(0, 0), emitter(east));
-    const Level quiet = makeLevel(alone);
+    const Puzzle quiet = makePuzzle(alone);
     empty.update(quiet, rules::initialState(quiet), 0.0f);
     empty.appendRenderData(bare, textures);
-    RenderFrameData touched = frameFor(level);
+    RenderFrameData touched = frameFor(puzzle);
     beams.appendRenderData(touched, textures);
     // Each touch adds its cloud and its glitter.
     CHECK(touched.particles.size() > bare.particles.size());
@@ -366,7 +366,7 @@ void testLivingThingsInABeamAreTouched()
     // A hero inside terrain the beam lights is touched there, and what it
     // raises is drawn over the rock with the beam.
     state.players[0].cell = cell(6, 0);
-    beams.update(level, state, 0.0f);
+    beams.update(puzzle, state, 0.0f);
     const auto inside = std::ranges::find_if(beams.touches(), [&](const auto& touch) {
         return near(touch.position.x, 6.5f);
     });
@@ -375,7 +375,7 @@ void testLivingThingsInABeamAreTouched()
         CHECK(inside->inTerrain);
         CHECK(inside->unit.kind == EntityKind::Player);
     }
-    RenderFrameData within = frameFor(level);
+    RenderFrameData within = frameFor(puzzle);
     beams.appendRenderData(within, textures);
     CHECK(std::ranges::any_of(within.particles, [](const auto& particle) {
         return !particle.beamStream && particle.drawOnTop;
@@ -383,7 +383,7 @@ void testLivingThingsInABeamAreTouched()
 
     // The dead are not the light's concern.
     state.players[0].dead = true;
-    beams.update(level, state, 0.0f);
+    beams.update(puzzle, state, 0.0f);
     CHECK(std::ranges::none_of(beams.touches(), [&](const auto& touch) {
         return near(touch.position.x, 6.5f);
     }));
@@ -393,11 +393,11 @@ void testLivingThingsInABeamAreTouched()
     CHECK(turret != state.movables.end());
     if (turret != state.movables.end()) {
         turret->fallen = true;
-        beams.update(level, state, 0.0f);
+        beams.update(puzzle, state, 0.0f);
         CHECK(!touchedAt(5.5f));
         turret->fallen = false;
         turret->dead = true;
-        beams.update(level, state, 0.0f);
+        beams.update(puzzle, state, 0.0f);
         CHECK(!touchedAt(5.5f));
     }
 }
@@ -407,12 +407,12 @@ void testTheClockAloneMovesTheSparks()
     TEST("theClockAloneMovesTheSparks");
     Layers layers { { "......" }, { "  C R " } };
     place(layers, cell(0, 0), emitter(east));
-    const Level level = makeLevel(layers);
-    const GameState state = rules::initialState(level);
+    const Puzzle puzzle = makePuzzle(layers);
+    const GameState state = rules::initialState(puzzle);
     BeamEffectSystem beams;
-    beams.update(level, state, 0.5f);
-    RenderFrameData first = frameFor(level);
-    RenderFrameData again = frameFor(level);
+    beams.update(puzzle, state, 0.5f);
+    RenderFrameData first = frameFor(puzzle);
+    RenderFrameData again = frameFor(puzzle);
     beams.appendRenderData(first, textures);
     beams.appendRenderData(again, textures);
     // Built twice from one update, a frame is the same frame.
@@ -428,8 +428,8 @@ void testTheClockAloneMovesTheSparks()
     const std::size_t held = first.particles.size();
     bool moved = false;
     for (int frames = 0; frames < 240; ++frames) {
-        beams.update(level, state, 1.0f / 60.0f);
-        RenderFrameData later = frameFor(level);
+        beams.update(puzzle, state, 1.0f / 60.0f);
+        RenderFrameData later = frameFor(puzzle);
         beams.appendRenderData(later, textures);
         CHECK(later.particles.size() <= held + 64);
         for (std::size_t index = 0;
@@ -447,7 +447,7 @@ void testTheClockAloneMovesTheSparks()
 
     beams.reset();
     CHECK(beams.runs().empty());
-    RenderFrameData cleared = frameFor(level);
+    RenderFrameData cleared = frameFor(puzzle);
     beams.appendRenderData(cleared, textures);
     CHECK(cleared.particles.empty());
 }
@@ -461,12 +461,12 @@ void testWhatRunsDownABeamSaysWhichWayItGoes()
         { "            ", "Q           " },
     };
     place(layers, cell(0, 0), emitter(east));
-    const Level level = makeLevel(layers);
-    const GameState state = rules::initialState(level);
+    const Puzzle puzzle = makePuzzle(layers);
+    const GameState state = rules::initialState(puzzle);
     const Vec3 downstream { 1.0f, 0.0f, 0.0f };
     BeamEffectSystem beams;
-    beams.update(level, state, 2.0f);
-    RenderFrameData frame = frameFor(level);
+    beams.update(puzzle, state, 2.0f);
+    RenderFrameData frame = frameFor(puzzle);
     beams.appendRenderData(frame, textures);
 
     // The ribbon is told how fast its streaks run and how strongly they
@@ -510,8 +510,8 @@ void testWhatRunsDownABeamSaysWhichWayItGoes()
     // And what trails them goes that way. A moment later the motes and the
     // chips of the spray have all moved on down the beam; a sprite of the
     // same picture and size in the same place in the list is the same one.
-    beams.update(level, state, 1.0f / 240.0f);
-    RenderFrameData later = frameFor(level);
+    beams.update(puzzle, state, 1.0f / 240.0f);
+    RenderFrameData later = frameFor(puzzle);
     beams.appendRenderData(later, textures);
     std::size_t carried = 0;
     const std::size_t both = std::min(frame.particles.size(), later.particles.size());
@@ -542,7 +542,7 @@ void testABeamLightsWhatStandsNearIt()
     // A short run: one light at its middle, in the beam's own colour.
     Layers shortRun { { "....", "...." }, { "  R ", "Q   " } };
     place(shortRun, cell(0, 0), emitter(east));
-    const Level near2 = makeLevel(shortRun);
+    const Puzzle near2 = makePuzzle(shortRun);
     BeamEffectSystem beams;
     beams.update(near2, rules::initialState(near2), 0.0f);
     RenderFrameData frame = frameFor(near2);
@@ -563,7 +563,7 @@ void testABeamLightsWhatStandsNearIt()
     // nothing, and neither does the picture of the beam inside a wall.
     Layers longRun { { "..........", ".........." }, { "    #     ", "Q         " } };
     place(longRun, cell(0, 0), emitter(east));
-    const Level far = makeLevel(longRun);
+    const Puzzle far = makePuzzle(longRun);
     beams.update(far, rules::initialState(far), 0.0f);
     frame = frameFor(far);
     beams.appendRenderData(frame, textures);
@@ -586,11 +586,11 @@ void testNewColorsUseTheSameEffectsInTheirOwnColors()
     TEST("newColorsUseTheSameEffectsInTheirOwnColors");
     Layers layers { { "......" }, { "  C R " } };
     place(layers, cell(0, 0), emitter(east));
-    const Level green = makeLevel(layers);
+    const Puzzle green = makePuzzle(layers);
     for (const BeamColor color : { BeamColor::Orange, BeamColor::Pink, BeamColor::Blue,
              BeamColor::Yellow, BeamColor::Red }) {
         place(layers, cell(0, 0), beamEmitterTile(color, east));
-        const Level colored = makeLevel(layers);
+        const Puzzle colored = makePuzzle(layers);
         BeamEffectSystem greenEffects;
         BeamEffectSystem coloredEffects;
         greenEffects.update(green, rules::initialState(green), 0.25f);

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "engine/AsyncSaveStore.hpp"
-#include "engine/LevelLocation.hpp"
+#include "engine/PuzzleId.hpp"
 #include "engine/PlayerProfile.hpp"
 #include "engine/SaveSlotState.hpp"
 
@@ -28,7 +28,7 @@ public:
     struct SlotSummary {
         SaveSlotState state = SaveSlotState::Empty;
         bool completed = false;
-        int completedLevels = 0; // Selector targets in overworld mode.
+        int completedPuzzles = 0; // Selector targets in overworld mode.
     };
 
     struct DeleteResult {
@@ -77,7 +77,7 @@ public:
     // completion record.
     [[nodiscard]] std::vector<SlotSummary> slotSummaries(
         const PlayerProfile& activeProfile,
-        std::span<const LevelLocation> targets) const;
+        std::span<const PuzzleId> targets) const;
 
     // Flushes pending writes, swaps stores and the marker to `slot`, and
     // returns its progress with `currentProfile`'s shared settings carried
@@ -107,10 +107,10 @@ private:
     [[nodiscard]] PlayerProfile loadSlotForSwitch(int slot, const PlayerProfile& currentProfile) const;
     [[nodiscard]] static SlotSummary summarize(
         const PlayerProfile& profile,
-        std::span<const LevelLocation> targets);
+        std::span<const PuzzleId> targets);
     [[nodiscard]] SlotSummary inspectSlotSummary(
         int slot,
-        std::span<const LevelLocation> targets) const;
+        std::span<const PuzzleId> targets) const;
     [[nodiscard]] int readActiveSlotMarker() const;
     void writeActiveSlotMarker(int slot) const;
 
@@ -120,7 +120,7 @@ private:
     // are decoded on demand. Cleared on switchTo/deleteSlot.
     mutable std::vector<std::optional<SlotSummary>> summaryCache_ =
         std::vector<std::optional<SlotSummary>>(slotCount);
-    mutable std::vector<LevelLocation> summaryCacheTargets_;
+    mutable std::vector<PuzzleId> summaryCacheTargets_;
     std::chrono::milliseconds writeDelay_;
     int activeSlot_ = 0; // 0-based
     // One worker serves both channels: settings (0, shared across slots) and

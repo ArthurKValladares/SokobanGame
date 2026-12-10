@@ -65,7 +65,7 @@ _OWNED_FLAGS = frozenset((
     "--record-route", "--replay-route", "--solution-route", "--solutions-directory",
     "--route-frames", "--route-moves", "--save-directory", "--performance-session",
     "--smoke-frames", "--title", "--edit", "--bake-tile-thumbnails", "--continue",
-    "--level", "--screen",
+    "--puzzle",
 ))
 _HEX = re.compile(r"[0-9a-f]{16}\Z")
 _MAX_INPUT_BYTES = 64 * 1024 * 1024
@@ -198,40 +198,55 @@ def _snapshot_inputs(options: BenchmarkOptions, output: Path) -> dict:
     source = _path(options.route)
     route = _snapshot_file(source, output / "inputs" / "route.json")
     document = _decode_json(Path(route["snapshot"]["path"]).read_text(encoding="utf-8"))
-    if not isinstance(document, dict) or not _integer(document.get("schema_version"), 1, 1):
-        raise ValueError("Route must be a version-1 JSON object")
+    if not isinstance(document, dict) or not _integer(document.get("schema_version"), 1, 2):
+        raise ValueError("Unsupported route schema version")
     schema = document.get("schema")
     kind = "solution" if schema == "sokoban.performance.solution_route" else "replay" if schema == "sokoban.gameplay.route" else None
     if kind is None or options.route_kind not in ("auto", kind):
         raise ValueError("Route schema does not match the requested route kind")
     info = {"route_kind": kind, "route": route, "solutions": [], "bindings": {}}
     if kind == "solution":
-        name, screens, seed = document.get("name"), document.get("screens"), document.get("random_seed")
-        if (route["size"] > 1024 * 1024 or set(document) != {"schema", "schema_version", "name", "random_seed", "screens"}
+        legacy = document["schema_version"] == 1
+        selection = "screens" if legacy else "puzzles"
+        name, entries, seed = document.get("name"), document.get(selection), document.get("random_seed")
+        if (route["size"] > 1024 * 1024 or set(document) != {"schema", "schema_version", "name", "random_seed", selection}
                 or not isinstance(name, str) or not 1 <= len(name.encode("utf-8")) <= 128 or not name.strip(" \t")
                 or any(ord(character) < 32 or ord(character) == 127 for character in name)
-                or not _integer(seed, 0, (1 << 32) - 1) or not isinstance(screens, list) or not 1 <= len(screens) <= 256):
-            raise ValueError("Invalid solution route name, seed or screen selection")
+                or not _integer(seed, 0, (1 << 32) - 1) or not isinstance(entries, list) or not 1 <= len(entries) <= 256):
+            raise ValueError("Invalid solution route name, seed or puzzle selection")
         solutions = _path(options.solutions_directory) if options.solutions_directory is not None else Path(__file__).resolve().parents[1] / "solutions"
         seen = set()
         framed = bytearray()
-        for screen in screens:
-            if (not isinstance(screen, dict) or set(screen) != {"level", "screen"}
-                    or not _integer(screen.get("level"), 0, (1 << 31) - 1) or not _integer(screen.get("screen"), 0, (1 << 31) - 1)):
-                raise ValueError("Solution selections must have nonnegative integer level/screen")
-            location = (screen["level"], screen["screen"])
-            if location in seen:
-                raise ValueError("Solution route repeats a screen")
-            seen.add(location)
-            filename = f"level{location[0]}-screen{location[1]}.solution"
-            copied = _snapshot_file(solutions / filename, output / "inputs" / "solutions" / filename)
+        for entry in entries:
+            if legacy:
+                if (not isinstance(entry, dict) or set(entry) != {"level", "screen"}
+                        or any(not _integer(value, 0, (1 << 31) - 1) for value in entry.values())):
+                    raise ValueError("Invalid legacy puzzle selection")
+                diagonal = entry["level"] + entry["screen"]
+                puzzle = diagonal * (diagonal + 1) // 2 + entry["screen"]
+            else:
+                puzzle = entry
+            if not _integer(puzzle, 0, (1 << 31) - 1) or puzzle in seen:
+                raise ValueError("Solution route contains an invalid or duplicate puzzle ID")
+            seen.add(puzzle)
+            filename = f"puzzle{puzzle}.solution"
+            source_file = solutions / filename
+            if not source_file.exists():
+                diagonal = (math.isqrt(8 * puzzle + 1) - 1) // 2
+                index = puzzle - diagonal * (diagonal + 1) // 2
+                old_name = solutions / f"level{diagonal - index}-screen{index}.solution"
+                if old_name.is_file():
+                    source_file = old_name
+            copied = _snapshot_file(source_file, output / "inputs" / "solutions" / filename)
             info["solutions"].append(copied)
-            for part in (f"level{location[0]}/screen{location[1]}".encode("utf-8"), Path(copied["snapshot"]["path"]).read_bytes()):
+            for part in (f"Puzzle {puzzle}".encode("utf-8"), Path(copied["snapshot"]["path"]).read_bytes()):
                 framed.extend(str(len(part)).encode("ascii") + b":" + part)
         info["solutions_directory"] = str(output / "inputs" / "solutions")
-        info["bindings"] = {"route_mode": "solution_replay", "route_solution_count": str(len(screens)),
+        info["bindings"] = {"route_mode": "solution_replay", "route_solution_count": str(len(entries)),
                             "route_solutions_fingerprint": _fnv_text(framed)}
     else:
+        if document["schema_version"] != 1:
+            raise ValueError("Unsupported gameplay replay version")
         count = document.get("frame_count")
         if not _integer(count, 1, 216000) or not isinstance(document.get("frames"), list) or len(document["frames"]) != count:
             raise ValueError("Replay route must contain 1..216000 frames matching frame_count")

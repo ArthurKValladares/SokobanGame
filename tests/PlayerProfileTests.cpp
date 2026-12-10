@@ -215,7 +215,7 @@ using TemporaryDirectory = ScopedTestDirectory;
 void testRoundTripAndBests()
 {
     sokoban::PlayerProfile profile;
-    profile.setCurrentScreen(2, 0);
+    profile.setCurrentPuzzle({ 2 });
     profile.settings.gameplay.simulationSpeed = 12.5f;
     profile.settings.audio = { .masterVolume = 0.8f, .musicVolume = 0.4f, .soundVolume = 0.6f };
     profile.settings.video = {
@@ -244,10 +244,10 @@ void testRoundTripAndBests()
         sokoban::KeyboardBinding { "Backspace" },
         sokoban::GamepadButtonBinding { "south" },
     };
-    profile.recordScreenCompletion({ 0, 0 }, 30, 48.5);
-    profile.recordScreenCompletion({ 0, 0 }, 35, 40.0);
+    profile.recordPuzzleCompletion({ 0 }, 30, 48.5);
+    profile.recordPuzzleCompletion({ 0 }, 35, 40.0);
 
-    const auto* progress = profile.progressForScreen({ 0, 0 });
+    const auto* progress = profile.progressForPuzzle({ 0 });
     CHECK_MESSAGE(progress != nullptr && progress->completed, "completion status recorded");
     CHECK_MESSAGE(progress != nullptr && progress->bestMoves == 30, "worse move count ignored");
     CHECK_MESSAGE(progress != nullptr && progress->bestTimeSeconds == 40.0, "better time recorded independently");
@@ -265,15 +265,14 @@ void testRoundTripAndBests()
 void testProgressReset()
 {
     sokoban::PlayerProfile profile;
-    profile.recordScreenCompletion({ 0, 1 }, 12, 5.0);
+    profile.recordPuzzleCompletion({ 15 }, 12, 5.0);
     sokoban::PlayerProfile populated = profile;
     populated.settings.audio.musicVolume = 0.25f;
     CHECK_MESSAGE(!populated.progressEmpty(), "populated profile has progress");
     populated.resetProgress();
-    CHECK_MESSAGE(populated.currentLevel == 0 &&
-            populated.currentScreen == 0,
+    CHECK_MESSAGE(populated.currentPuzzle.value == 0,
         "reset clears position");
-    CHECK_MESSAGE(populated.screens.empty() && !populated.activeScreen, "reset clears records");
+    CHECK_MESSAGE(populated.puzzles.empty() && !populated.activePuzzle, "reset clears records");
     CHECK_MESSAGE(populated.settings.audio.musicVolume == 0.25f, "reset keeps audio settings");
     CHECK_MESSAGE(populated.progressEmpty(), "reset profile reads as empty");
 
@@ -283,18 +282,18 @@ void testProgressReset()
     CHECK_MESSAGE(settings.settings.audio.musicVolume == 0.25f, "settingsOnly keeps audio");
 
     sokoban::PlayerProfile target = profile;
-    const int screensBefore = static_cast<int>(target.screens.size());
+    const int puzzlesBefore = static_cast<int>(target.puzzles.size());
     target.adoptSettingsFrom(settings);
     CHECK_MESSAGE(target.settings.audio.musicVolume == 0.25f, "adopt applies audio settings");
-    CHECK_MESSAGE(static_cast<int>(target.screens.size()) == screensBefore,
+    CHECK_MESSAGE(static_cast<int>(target.puzzles.size()) == puzzlesBefore,
         "adopt keeps progress records");
 }
 
 void testSectionedSerialization()
 {
     sokoban::PlayerProfile profile;
-    profile.setCurrentScreen(1, 0);
-    profile.recordScreenCompletion({ 0, 1 }, 12, 30.0);
+    profile.setCurrentPuzzle({ 1 });
+    profile.recordPuzzleCompletion({ 15 }, 12, 30.0);
     profile.settings.audio.musicVolume = 0.25f;
     profile.normalize();
 
@@ -306,8 +305,8 @@ void testSectionedSerialization()
         "progress-only file has no settings section");
     const sokoban::PlayerProfile progressDecoded =
         sokoban::decodePlayerProfile(progressOnly).profile;
-    CHECK_MESSAGE(progressDecoded.progressForScreen({ 0, 1 }) != nullptr &&
-            progressDecoded.progressForScreen({ 0, 1 })->bestMoves == 12,
+    CHECK_MESSAGE(progressDecoded.progressForPuzzle({ 15 }) != nullptr &&
+            progressDecoded.progressForPuzzle({ 15 })->bestMoves == 12,
         "progress-only round-trips progress");
     CHECK_MESSAGE(progressDecoded.settings.audio.musicVolume ==
             sokoban::PlayerProfile {}.settings.audio.musicVolume,
@@ -331,10 +330,10 @@ void testSectionedSerialization()
     CHECK_MESSAGE(bare == sokoban::PlayerProfile {}, "sections are optional on read");
 }
 
-void testActiveScreenCheckpointRoundTrip()
+void testActivePuzzleCheckpointRoundTrip()
 {
     sokoban::PlayerProfile profile;
-    profile.setCurrentScreen(2, 3);
+    profile.setCurrentPuzzle({ 12 });
 
     sokoban::GameState before;
     before.players.push_back({ .id = 1, .cell = { 1, 0, 1 } });
@@ -469,10 +468,9 @@ void testActiveScreenCheckpointRoundTrip()
             },
         },
     };
-    profile.activeScreen = sokoban::PlayerProfile::ActiveScreen {
-        .level = 2,
-        .screen = 3,
-        .levelElapsedSeconds = 42.25,
+    profile.activePuzzle = sokoban::PlayerProfile::ActivePuzzle {
+        .puzzle = { 12 },
+        .elapsedSeconds = 42.25,
         .session = {
             .state = after,
             .undoStack = { move },
@@ -485,19 +483,19 @@ void testActiveScreenCheckpointRoundTrip()
     const std::string serialized = profile.serialize();
     const sokoban::DecodedPlayerProfile decoded =
         sokoban::decodePlayerProfile(serialized);
-    CHECK_MESSAGE(decoded.profile == profile, "active screen checkpoint round-trips exactly");
+    CHECK_MESSAGE(decoded.profile == profile, "active puzzle checkpoint round-trips exactly");
     const auto current = nlohmann::json::parse(serialized);
-    const auto& heroes = current["progress"]["activeScreen"]["session"]["state"]["players"];
+    const auto& heroes = current["progress"]["activePuzzle"]["session"]["state"]["players"];
     CHECK(heroes[0]["character"] == "druid");
     CHECK(heroes[1]["character"] == "thief");
-    CHECK_MESSAGE(decoded.profile.currentScreen == 3, "current screen round-trips");
-    CHECK_MESSAGE(decoded.profile.activeScreen->session.undoStack.size() == 1,
+    CHECK_MESSAGE(decoded.profile.currentPuzzle.value == 12, "current puzzle round-trips");
+    CHECK_MESSAGE(decoded.profile.activePuzzle->session.undoStack.size() == 1,
         "undo stack round-trips");
-    CHECK_MESSAGE(decoded.profile.activeScreen->session.state == after,
+    CHECK_MESSAGE(decoded.profile.activePuzzle->session.state == after,
         "exact committed game state round-trips");
-    CHECK_MESSAGE(decoded.profile.activeScreen->session.state.unlockedGates == after.unlockedGates,
+    CHECK_MESSAGE(decoded.profile.activePuzzle->session.state.unlockedGates == after.unlockedGates,
         "permanent gate unlocks round-trip in the committed checkpoint");
-    CHECK_MESSAGE(decoded.profile.activeScreen->session.state.collectedPowerups == after.collectedPowerups,
+    CHECK_MESSAGE(decoded.profile.activePuzzle->session.state.collectedPowerups == after.collectedPowerups,
         "consumed powerups round-trip in the committed checkpoint");
 
     TemporaryDirectory directory;
@@ -507,7 +505,7 @@ void testActiveScreenCheckpointRoundTrip()
         "validated save writes the same bytes as ordinary serialization");
     auto invalidProfile = profile;
     auto& invalidMotion =
-        invalidProfile.activeScreen->session.undoStack[0].presentation.motions[0];
+        invalidProfile.activePuzzle->session.undoStack[0].presentation.motions[0];
     for (const float height : { -0.1f, std::numeric_limits<float>::quiet_NaN() }) {
         invalidMotion.arcHeight = height;
         CHECK_MESSAGE(!store.save(invalidProfile),
@@ -525,7 +523,7 @@ void testActiveScreenCheckpointRoundTrip()
              nlohmann::json::array({ position(3), position(1) }),
              nlohmann::json::array({ position(-1) }), nlohmann::json(true) }) {
         auto invalid = current;
-        invalid["progress"]["activeScreen"]["session"]["state"]["collectedPowerups"] = invalidPowerups;
+        invalid["progress"]["activePuzzle"]["session"]["state"]["collectedPowerups"] = invalidPowerups;
         checkThrows([&] { (void)sokoban::decodePlayerProfile(invalid.dump()); },
             "checkpoint rejects duplicate, unordered, negative or non-array consumed powerups");
     }
@@ -534,123 +532,123 @@ void testActiveScreenCheckpointRoundTrip()
              nlohmann::json { { 4, 1, 1 }, { 2, 1, 1 } },
              nlohmann::json { { -1, 1, 1 } }, nlohmann::json(true) }) {
         auto invalid = current;
-        invalid["progress"]["activeScreen"]["session"]["state"]["unlockedGates"] = invalidGates;
+        invalid["progress"]["activePuzzle"]["session"]["state"]["unlockedGates"] = invalidGates;
         checkThrows([&] { (void)sokoban::decodePlayerProfile(invalid.dump()); },
             "checkpoint rejects duplicate, unordered, negative or non-array gate unlocks");
     }
     auto emptyUnlocks = current;
-    emptyUnlocks["progress"]["activeScreen"]["session"]["state"].erase("unlockedGates");
+    emptyUnlocks["progress"]["activePuzzle"]["session"]["state"].erase("unlockedGates");
     auto expectedEmptyUnlocks = profile;
-    expectedEmptyUnlocks.activeScreen->session.state.unlockedGates.clear();
+    expectedEmptyUnlocks.activePuzzle->session.state.unlockedGates.clear();
     CHECK_MESSAGE(sokoban::decodePlayerProfile(emptyUnlocks.dump()).profile == expectedEmptyUnlocks,
         "empty gate unlock sets can be omitted");
-    CHECK_MESSAGE(current["progress"]["activeScreen"]["session"]["state"]
+    CHECK_MESSAGE(current["progress"]["activePuzzle"]["session"]["state"]
             .contains("players"),
         "checkpoint state uses the players array");
-    CHECK_MESSAGE(current["progress"]["activeScreen"]["session"]["state"]
+    CHECK_MESSAGE(current["progress"]["activePuzzle"]["session"]["state"]
             .contains("enemies"),
         "checkpoint state persists enemies");
-    CHECK_MESSAGE(current["progress"]["activeScreen"]["session"]["state"]
+    CHECK_MESSAGE(current["progress"]["activePuzzle"]["session"]["state"]
             ["enemies"][0].contains("dead"),
         "checkpoint state persists enemy death");
-    CHECK_MESSAGE(current["progress"]["activeScreen"]["session"]["state"]
+    CHECK_MESSAGE(current["progress"]["activePuzzle"]["session"]["state"]
             ["movables"][0]["dead"].get<bool>(),
         "checkpoint state persists turret death");
-    CHECK_MESSAGE(!current["progress"]["activeScreen"]["session"]["state"]
+    CHECK_MESSAGE(!current["progress"]["activePuzzle"]["session"]["state"]
             .contains("playerClones"),
         "checkpoint state has no primary/clone compatibility fields");
-    CHECK_MESSAGE(current["progress"]["activeScreen"]["session"]["undoStack"][0]
+    CHECK_MESSAGE(current["progress"]["activePuzzle"]["session"]["undoStack"][0]
             ["presentation"]["animations"].size() == 2,
         "undo presentation timeline is persisted");
-    CHECK_MESSAGE(current["progress"]["activeScreen"]["session"]["undoStack"][0]
+    CHECK_MESSAGE(current["progress"]["activePuzzle"]["session"]["undoStack"][0]
             ["presentation"]["controls"].size() == 3,
         "undo persists exact per-cell control motion, including both pulse segments");
-    CHECK_MESSAGE(current["progress"]["activeScreen"]["session"]["undoStack"][0]
+    CHECK_MESSAGE(current["progress"]["activePuzzle"]["session"]["undoStack"][0]
             ["presentation"]["motions"][0]["arcHeight"].get<float>() == 0.18f,
         "undo persists curved motion height exactly");
-    CHECK_MESSAGE(!current["progress"]["activeScreen"]["session"]["undoStack"][0]
+    CHECK_MESSAGE(!current["progress"]["activePuzzle"]["session"]["undoStack"][0]
             ["presentation"]["motions"][1].contains("arcHeight"),
         "straight motion omits the optional arc height");
-    CHECK_MESSAGE(current["progress"]["activeScreen"]["session"]["undoStack"][0]
+    CHECK_MESSAGE(current["progress"]["activePuzzle"]["session"]["undoStack"][0]
             ["presentation"]["motions"][0]["teleport"].get<bool>(),
         "undo persists instantaneous motion instead of restoring a walk");
-    CHECK_MESSAGE(!current["progress"]["activeScreen"]["session"]["undoStack"][0]
+    CHECK_MESSAGE(!current["progress"]["activePuzzle"]["session"]["undoStack"][0]
             ["presentation"]["motions"][1].contains("teleport"),
         "ordinary motion omits the optional teleport flag");
-    CHECK_MESSAGE(current["progress"]["activeScreen"]["session"]["undoStack"][0]
+    CHECK_MESSAGE(current["progress"]["activePuzzle"]["session"]["undoStack"][0]
             ["presentation"]["motions"][0]["teleportBeam"] == "pink",
         "undo persists the teleport beam color for its endpoint effects");
-    CHECK_MESSAGE(!current["progress"]["activeScreen"]["session"]["undoStack"][0]
+    CHECK_MESSAGE(!current["progress"]["activePuzzle"]["session"]["undoStack"][0]
             ["presentation"]["motions"][1].contains("teleportBeam"),
         "ordinary motion omits the optional teleport beam color");
     nlohmann::json oldColor = current;
-    oldColor["progress"]["activeScreen"]["session"]["undoStack"][0]
+    oldColor["progress"]["activePuzzle"]["session"]["undoStack"][0]
         ["presentation"]["motions"][0].erase("teleportBeam");
     auto expectedOldColor = profile;
-    expectedOldColor.activeScreen->session.undoStack[0].presentation.motions[0].teleportBeam.reset();
+    expectedOldColor.activePuzzle->session.undoStack[0].presentation.motions[0].teleportBeam.reset();
     CHECK_MESSAGE(sokoban::decodePlayerProfile(oldColor.dump()).profile == expectedOldColor,
         "teleports may omit the beam color");
     for (const auto color : { sokoban::BeamColor::Green, sokoban::BeamColor::Orange,
              sokoban::BeamColor::Pink, sokoban::BeamColor::Blue,
              sokoban::BeamColor::Yellow, sokoban::BeamColor::Red }) {
         auto colored = profile;
-        colored.activeScreen->session.undoStack[0].presentation.motions[0].teleportBeam = color;
+        colored.activePuzzle->session.undoStack[0].presentation.motions[0].teleportBeam = color;
         CHECK_MESSAGE(sokoban::decodePlayerProfile(colored.serialize()).profile == colored,
             "known teleport beam colors round trip deterministically");
     }
     for (const nlohmann::json& invalidColor : {
              nlohmann::json("mauve"), nlohmann::json(1), nlohmann::json(nullptr) }) {
         nlohmann::json invalid = current;
-        invalid["progress"]["activeScreen"]["session"]["undoStack"][0]
+        invalid["progress"]["activePuzzle"]["session"]["undoStack"][0]
             ["presentation"]["motions"][0]["teleportBeam"] = invalidColor;
         checkThrows([&] {
             (void)sokoban::decodePlayerProfile(invalid.dump());
         }, "checkpoint rejects unknown or non-string teleport beam color");
     }
     nlohmann::json colorWithoutTeleport = current;
-    colorWithoutTeleport["progress"]["activeScreen"]["session"]["undoStack"][0]
+    colorWithoutTeleport["progress"]["activePuzzle"]["session"]["undoStack"][0]
         ["presentation"]["motions"][0]["teleport"] = false;
     checkThrows([&] {
         (void)sokoban::decodePlayerProfile(colorWithoutTeleport.dump());
     }, "checkpoint rejects a beam color on continuous motion");
     nlohmann::json continuousMotion = current;
-    continuousMotion["progress"]["activeScreen"]["session"]["undoStack"][0]
+    continuousMotion["progress"]["activePuzzle"]["session"]["undoStack"][0]
         ["presentation"]["motions"][0].erase("teleport");
-    continuousMotion["progress"]["activeScreen"]["session"]["undoStack"][0]
+    continuousMotion["progress"]["activePuzzle"]["session"]["undoStack"][0]
         ["presentation"]["motions"][0].erase("teleportBeam");
     auto expectedContinuousMotion = profile;
-    expectedContinuousMotion.activeScreen->session.undoStack[0].presentation.motions[0].teleport = false;
-    expectedContinuousMotion.activeScreen->session.undoStack[0].presentation.motions[0].teleportBeam.reset();
+    expectedContinuousMotion.activePuzzle->session.undoStack[0].presentation.motions[0].teleport = false;
+    expectedContinuousMotion.activePuzzle->session.undoStack[0].presentation.motions[0].teleportBeam.reset();
     CHECK_MESSAGE(sokoban::decodePlayerProfile(continuousMotion.dump()).profile == expectedContinuousMotion,
         "continuous motion omits teleport flags");
     for (const nlohmann::json& invalidTeleport : {
              nlohmann::json(1), nlohmann::json("true"), nlohmann::json(nullptr) }) {
         nlohmann::json invalid = current;
-        invalid["progress"]["activeScreen"]["session"]["undoStack"][0]
+        invalid["progress"]["activePuzzle"]["session"]["undoStack"][0]
             ["presentation"]["motions"][0]["teleport"] = invalidTeleport;
         checkThrows([&] {
             (void)sokoban::decodePlayerProfile(invalid.dump());
         }, "checkpoint rejects non-boolean teleport flag");
     }
     nlohmann::json straightMotion = current;
-    straightMotion["progress"]["activeScreen"]["session"]["undoStack"][0]
+    straightMotion["progress"]["activePuzzle"]["session"]["undoStack"][0]
         ["presentation"]["motions"][0].erase("arcHeight");
     auto expectedStraightMotion = profile;
-    expectedStraightMotion.activeScreen->session.undoStack[0].presentation.motions[0].arcHeight = 0.0f;
+    expectedStraightMotion.activePuzzle->session.undoStack[0].presentation.motions[0].arcHeight = 0.0f;
     CHECK_MESSAGE(sokoban::decodePlayerProfile(straightMotion.dump()).profile == expectedStraightMotion,
         "straight motion omits the arc height");
     for (const nlohmann::json& invalidHeight : {
              nlohmann::json(-0.1), nlohmann::json(1e100),
              nlohmann::json("high"), nlohmann::json(nullptr) }) {
         nlohmann::json invalid = current;
-        invalid["progress"]["activeScreen"]["session"]["undoStack"][0]
+        invalid["progress"]["activePuzzle"]["session"]["undoStack"][0]
             ["presentation"]["motions"][0]["arcHeight"] = invalidHeight;
         checkThrows([&] {
             (void)sokoban::decodePlayerProfile(invalid.dump());
         }, "checkpoint rejects invalid curved motion height");
     }
     auto missingControls = current;
-    missingControls["progress"]["activeScreen"]["session"]["undoStack"][0]["presentation"].erase("controls");
+    missingControls["progress"]["activePuzzle"]["session"]["undoStack"][0]["presentation"].erase("controls");
     checkThrows([&] { (void)sokoban::decodePlayerProfile(missingControls.dump()); },
         "current checkpoints require the controls array");
     for (const auto& [property, invalidValue] : std::vector<std::pair<std::string, nlohmann::json>> {
@@ -660,24 +658,24 @@ void testActiveScreenCheckpointRoundTrip()
              { "cell", { { "x", 1.5 }, { "y", 0 }, { "z", 1 } } },
          }) {
         nlohmann::json invalid = current;
-        invalid["progress"]["activeScreen"]["session"]["undoStack"][0]
+        invalid["progress"]["activePuzzle"]["session"]["undoStack"][0]
             ["presentation"]["controls"][0][property] = invalidValue;
         checkThrows([&] {
             (void)sokoban::decodePlayerProfile(invalid.dump());
         }, "checkpoint rejects invalid control travel, time or cell");
     }
-    CHECK_MESSAGE(current["progress"]["activeScreen"]["session"]["undoStack"][0]
+    CHECK_MESSAGE(current["progress"]["activePuzzle"]["session"]["undoStack"][0]
             ["playerPulling"].get<bool>(),
         "undo action pull presentation state is persisted");
     CHECK_MESSAGE(
-        current["progress"]["activeScreen"]["session"].contains(
+        current["progress"]["activePuzzle"]["session"].contains(
             "undoBaseState") &&
-            !current["progress"]["activeScreen"]["session"]["undoStack"][0]
+            !current["progress"]["activePuzzle"]["session"]["undoStack"][0]
                 .contains("before"),
         "current undo schema stores the chain base without duplicate before states");
 
     const nlohmann::json& checkpointState =
-        current["progress"]["activeScreen"]["session"]["state"];
+        current["progress"]["activePuzzle"]["session"]["state"];
     CHECK_MESSAGE(checkpointState["movables"][0]["quarterTurns"].get<int>() == 1 &&
             checkpointState["players"][0]["quarterTurns"].get<int>() == 3 &&
             checkpointState["enemies"][0]["quarterTurns"].get<int>() == 2,
@@ -696,54 +694,54 @@ void testActiveScreenCheckpointRoundTrip()
             checkpointState["wardrobes"][0]["character"] == "lorekeeper",
         "checkpoint state persists wardrobe characters");
     CHECK_MESSAGE(
-        current["progress"]["activeScreen"]["session"]["undoStack"][0]
+        current["progress"]["activePuzzle"]["session"]["undoStack"][0]
             ["presentation"]["motions"][2]["target"]["kind"] == "minecart",
         "checkpoint presentation persists minecart motion targets");
 
     nlohmann::json badElevator = current;
-    badElevator["progress"]["activeScreen"]["session"]["state"]
+    badElevator["progress"]["activePuzzle"]["session"]["state"]
         ["elevators"][0]["phase"] = 300;
     checkThrows([&] {
         (void)sokoban::decodePlayerProfile(badElevator.dump());
     }, "checkpoint rejects an out-of-range elevator phase");
 
     nlohmann::json badMinecart = current;
-    badMinecart["progress"]["activeScreen"]["session"]["state"]
+    badMinecart["progress"]["activePuzzle"]["session"]["state"]
         ["minecarts"][0]["phase"] = 65'536;
     checkThrows([&] {
         (void)sokoban::decodePlayerProfile(badMinecart.dump());
     }, "checkpoint rejects an out-of-range minecart phase");
 
     nlohmann::json badQuarterTurns = current;
-    badQuarterTurns["progress"]["activeScreen"]["session"]["state"]
+    badQuarterTurns["progress"]["activePuzzle"]["session"]["state"]
         ["movables"][0]["quarterTurns"] = 4;
     checkThrows([&] {
         (void)sokoban::decodePlayerProfile(badQuarterTurns.dump());
     }, "checkpoint rejects out-of-range quarter turns");
 
     nlohmann::json missingUndoBase = current;
-    missingUndoBase["progress"]["activeScreen"]["session"].erase(
+    missingUndoBase["progress"]["activePuzzle"]["session"].erase(
         "undoBaseState");
     checkThrows([&] {
         (void)sokoban::decodePlayerProfile(missingUndoBase.dump());
     }, "current undo history requires its base state");
 
     nlohmann::json nullUndoBase = current;
-    nullUndoBase["progress"]["activeScreen"]["session"]["undoBaseState"] =
+    nullUndoBase["progress"]["activePuzzle"]["session"]["undoBaseState"] =
         nullptr;
     checkThrows([&] {
         (void)sokoban::decodePlayerProfile(nullUndoBase.dump());
     }, "non-empty current undo history rejects a null base state");
 
     nlohmann::json emptyPlayers = current;
-    emptyPlayers["progress"]["activeScreen"]["session"]["state"]
+    emptyPlayers["progress"]["activePuzzle"]["session"]["state"]
         ["players"] = nlohmann::json::array();
     checkThrows([&] {
         (void)sokoban::decodePlayerProfile(emptyPlayers.dump());
     }, "checkpoint rejects an empty players array");
 
     nlohmann::json mismatched = nlohmann::json::parse(serialized);
-    mismatched["progress"]["activeScreen"]["screen"] = 1;
+    mismatched["progress"]["activePuzzle"]["puzzle"] = 1;
     checkThrows([&] {
         (void)sokoban::decodePlayerProfile(mismatched.dump());
     }, "checkpoint for a different screen is rejected");
@@ -752,7 +750,7 @@ void testActiveScreenCheckpointRoundTrip()
 void testNormalizationAndValidation()
 {
     sokoban::PlayerProfile profile;
-    profile.currentLevel = 9;
+    profile.currentPuzzle.value = 9;
     profile.settings.audio = { .masterVolume = -1.0f, .musicVolume = 3.0f, .soundVolume = 0.5f };
     profile.settings.video.antiAliasingSamples = 3;
     profile.settings.video.renderScalePercent = 42;
@@ -763,8 +761,8 @@ void testNormalizationAndValidation()
     profile.settings.video.windowHeight = 30;
     profile.settings.gameplay.simulationSpeed = -1.0f;
     profile.normalize();
-    CHECK_MESSAGE(profile.currentLevel == 9,
-        "current level survives normalization");
+    CHECK_MESSAGE(profile.currentPuzzle.value == 9,
+        "current puzzle survives normalization");
     CHECK_MESSAGE(profile.settings.audio.masterVolume == 0.0f, "master volume clamps low");
     CHECK_MESSAGE(profile.settings.audio.musicVolume == 1.0f, "music volume clamps high");
     CHECK_MESSAGE(profile.settings.video.antiAliasingSamples ==
@@ -794,37 +792,34 @@ void testNormalizationAndValidation()
         (void)sokoban::decodePlayerProfile(R"json({ "format": 99 })json");
     }, "unsupported profile format rejected");
 
-    nlohmann::json duplicateScreens = nlohmann::json::parse(
+    nlohmann::json duplicatePuzzles = nlohmann::json::parse(
         sokoban::PlayerProfile {}.serialize());
-    duplicateScreens["progress"]["screens"] = nlohmann::json::array({
+    duplicatePuzzles["progress"]["puzzles"] = nlohmann::json::array({
         {
-            { "level", 0 },
+            { "puzzle", 0 },
             { "completed", false },
-            { "screen", 0 },
         },
         {
-            { "level", 0 },
+            { "puzzle", 0 },
             { "completed", false },
-            { "screen", 0 },
         },
     });
     checkThrows([&] {
-        (void)sokoban::decodePlayerProfile(duplicateScreens.dump());
-    }, "duplicate screen progress rejected");
+        (void)sokoban::decodePlayerProfile(duplicatePuzzles.dump());
+    }, "duplicate puzzle progress rejected");
 
     nlohmann::json incompleteBest = nlohmann::json::parse(
         sokoban::PlayerProfile {}.serialize());
-    incompleteBest["progress"]["screens"] = nlohmann::json::array({
+    incompleteBest["progress"]["puzzles"] = nlohmann::json::array({
         {
-            { "level", 0 },
+            { "puzzle", 0 },
             { "completed", false },
-            { "screen", 0 },
             { "bestMoves", 2 },
         },
     });
     checkThrows([&] {
         (void)sokoban::decodePlayerProfile(incompleteBest.dump());
-    }, "incomplete screen best rejected");
+    }, "incomplete puzzle best rejected");
 
     nlohmann::json invalidBindings = nlohmann::json::parse(
         sokoban::PlayerProfile {}.serialize());
@@ -847,41 +842,26 @@ void testNormalizationAndValidation()
     }, "invalid gamepad axis threshold is rejected");
 }
 
-void testScreenProgressAndOverworldCheckpoint()
+void testPuzzleProgressAndOverworldCheckpoint()
 {
     sokoban::PlayerProfile progression;
-    CHECK_MESSAGE(progression.selectorStatus({ .level = 0, .screen = 0 }) ==
-            sokoban::ScreenSelectorStatus::Playable,
-        "screen zero is immediately playable");
-    CHECK_MESSAGE(progression.selectorStatus({ .level = 0, .screen = 1 }) ==
-            sokoban::ScreenSelectorStatus::Unavailable,
-        "later screen waits for its predecessor");
-    CHECK_MESSAGE(progression.selectorStatus({ .level = 7, .screen = 0 }) ==
-            sokoban::ScreenSelectorStatus::Playable,
-        "a different level's first screen is independently playable");
-    progression.recordScreenCompletion({ .level = 0, .screen = 0 }, 3, 2.0);
-    CHECK_MESSAGE(progression.selectorStatus({ .level = 0, .screen = 0 }) ==
-            sokoban::ScreenSelectorStatus::Solved,
-        "completed screen is solved");
-    CHECK_MESSAGE(progression.selectorStatus({ .level = 0, .screen = 1 }) ==
-            sokoban::ScreenSelectorStatus::Playable,
-        "solving a screen unlocks only its successor");
-    CHECK_MESSAGE(progression.selectorStatus({ .level = 0, .screen = 2 }) ==
-            sokoban::ScreenSelectorStatus::Unavailable,
-        "unlocking does not skip a screen");
+    CHECK(progression.selectorStatus({ 15 }) == sokoban::PuzzleSelectorStatus::Playable);
+    progression.recordPuzzleCompletion({ 15 }, 3, 2.0);
+    CHECK(progression.selectorStatus({ 15 }) == sokoban::PuzzleSelectorStatus::Solved);
+    CHECK(progression.selectorStatus({ 8 }) == sokoban::PuzzleSelectorStatus::Playable);
 
     sokoban::PlayerProfile profile;
-    profile.recordScreenCompletion({ .level = 2, .screen = 3 }, 18, 12.5);
-    profile.recordScreenCompletion({ .level = 2, .screen = 3 }, 14, 13.0);
-    profile.recordScreenCompletion({ .level = 1, .screen = 0 }, 7, 4.0);
-    CHECK_MESSAGE(profile.screenCompleted({ .level = 2, .screen = 3 }),
-        "screen completion is queryable");
-    CHECK_MESSAGE(profile.progressForScreen({ .level = 2, .screen = 3 })->bestMoves == 14,
-        "screen best moves improve independently");
-    CHECK_MESSAGE(profile.progressForScreen({ .level = 2, .screen = 3 })->bestTimeSeconds == 12.5,
-        "screen best time does not regress");
+    profile.recordPuzzleCompletion({ 12 }, 18, 12.5);
+    profile.recordPuzzleCompletion({ 12 }, 14, 13.0);
+    profile.recordPuzzleCompletion({ 1 }, 7, 4.0);
+    CHECK_MESSAGE(profile.puzzleCompleted({ 12 }),
+        "puzzle completion is queryable");
+    CHECK_MESSAGE(profile.progressForPuzzle({ 12 })->bestMoves == 14,
+        "puzzle best moves improve independently");
+    CHECK_MESSAGE(profile.progressForPuzzle({ 12 })->bestTimeSeconds == 12.5,
+        "puzzle best time does not regress");
 
-    const sokoban::Level overworld = sokoban::Level::loadFromLayers({
+    const sokoban::Puzzle overworld = sokoban::Puzzle::loadFromLayers({
         { ".." },
         { "C " },
     }, "profile overworld checkpoint");
@@ -901,11 +881,56 @@ void testScreenProgressAndOverworldCheckpoint()
     const sokoban::DecodedPlayerProfile decoded =
         sokoban::decodePlayerProfile(profile.serialize());
     CHECK_MESSAGE(decoded.profile == profile,
-        "screen progress and overworld checkpoint round-trip");
+        "puzzle progress and overworld checkpoint round-trip");
     CHECK_MESSAGE(decoded.profile.overworldDiscovery.screens ==
             std::vector<uint32_t>({ 2, 7 }),
         "overworld fog discovery round-trips");
 
+}
+
+void testPreviousSaveMigratesToIndependentPuzzles()
+{
+    using namespace sokoban;
+    const auto board = Puzzle::loadFromLayers({ { ".." }, { "C " } }, "old checkpoint");
+    GameplaySession gameplay;
+    gameplay.reset(board);
+    const auto first = legacyPuzzleId(1, 0);
+    const auto second = legacyPuzzleId(0, 1);
+    PlayerProfile expected;
+    expected.recordPuzzleCompletion(first, 7, 12.25);
+    expected.setCurrentPuzzle(second);
+    expected.worldContext = PlayerProfile::WorldContext::Puzzle;
+    expected.activePuzzle = PlayerProfile::ActivePuzzle {
+        .puzzle = second, .elapsedSeconds = 3.5, .session = gameplay.snapshot(),
+    };
+    expected.overworldDiscovery = { .topologyFingerprint = 23, .screens = { 4 } };
+    expected.overworldCheckpoint = PlayerProfile::OverworldCheckpoint {
+        .topologyFingerprint = 23, .activeScreen = 4, .session = gameplay.snapshot(),
+    };
+
+    auto old = nlohmann::json::parse(expected.serialize());
+    old["format"] = 41;
+    auto& bindings = old["settings"]["input"];
+    bindings["previewScreen"] = std::move(bindings.at("previewPuzzle"));
+    bindings.erase("previewPuzzle");
+    auto& progress = old["progress"];
+    progress["currentLevel"] = 0;
+    progress["currentScreen"] = 1;
+    progress.erase("currentPuzzle");
+    progress["screens"] = { { { "level", 1 }, { "screen", 0 }, { "completed", true },
+        { "bestMoves", 7 }, { "bestTimeSeconds", 12.25 } } };
+    progress.erase("puzzles");
+    progress["activeScreen"] = { { "level", 0 }, { "screen", 1 }, { "levelElapsedSeconds", 3.5 },
+        { "session", progress["activePuzzle"]["session"] } };
+    progress.erase("activePuzzle");
+    const auto loaded = decodePlayerProfile(old.dump()).profile;
+    CHECK(loaded == expected);
+    CHECK(decodePlayerProfile(loaded.serializeForSave(ProfileSections::All)).profile == expected);
+    CHECK(!nlohmann::json::parse(loaded.serialize())["progress"].contains("screens"));
+
+    progress["currentScreen"] = 0;
+    checkThrows([&] { (void)decodePlayerProfile(old.dump()); },
+        "old checkpoint must still match the selected puzzle");
 }
 
 void testStoreBackupsAndRecovery()
@@ -919,7 +944,7 @@ void testStoreBackupsAndRecovery()
         "fresh start writes no file");
 
     sokoban::PlayerProfile first = created.profile;
-    first.setCurrentScreen(1, 0);
+    first.setCurrentPuzzle({ 1 });
     first.settings.audio.musicVolume = 0.25f;
     CHECK_MESSAGE(store.save(first), "first profile saves");
 
@@ -1027,7 +1052,7 @@ void testInterruptedWriteRecovery()
     sokoban::SaveStore store(temporary.path());
 
     sokoban::PlayerProfile interrupted;
-    interrupted.setCurrentScreen(3, 0);
+    interrupted.setCurrentPuzzle({ 3 });
     writeFile(store.primaryPath().string() + ".tmp", interrupted.serialize());
 
     const sokoban::SaveStore::LoadResult temporaryRecovered = store.load();
@@ -1042,7 +1067,7 @@ void testInterruptedWriteRecovery()
     TemporaryDirectory displacedDirectory;
     sokoban::SaveStore displacedStore(displacedDirectory.path());
     sokoban::PlayerProfile displaced;
-    displaced.setCurrentScreen(2, 0);
+    displaced.setCurrentPuzzle({ 2 });
     writeFile(
         displacedStore.primaryPath().string() + ".replace-old",
         displaced.serialize());
@@ -1060,7 +1085,7 @@ void testInterruptedWriteRecovery()
     TemporaryDirectory fallbackDirectory;
     sokoban::SaveStore fallbackStore(fallbackDirectory.path());
     sokoban::PlayerProfile fallback;
-    fallback.setCurrentScreen(1, 0);
+    fallback.setCurrentPuzzle({ 1 });
     writeFile(fallbackStore.primaryPath().string() + ".tmp", "truncated");
     writeFile(
         fallbackStore.primaryPath().string() + ".replace-old",
@@ -1080,7 +1105,7 @@ void testInterruptedWriteRecovery()
     TemporaryDirectory backupDirectory;
     sokoban::SaveStore backupStore(backupDirectory.path());
     sokoban::PlayerProfile backup;
-    backup.setCurrentScreen(6, 0);
+    backup.setCurrentPuzzle({ 6 });
     writeFile(backupStore.backupPath().string() + ".tmp", backup.serialize());
 
     const sokoban::SaveStore::LoadResult backupRecovered = backupStore.load();
@@ -1095,10 +1120,10 @@ void testInterruptedWriteRecovery()
     TemporaryDirectory liveDirectory;
     sokoban::SaveStore liveStore(liveDirectory.path());
     sokoban::PlayerProfile live;
-    live.setCurrentScreen(4, 0);
+    live.setCurrentPuzzle({ 4 });
     CHECK_MESSAGE(liveStore.save(live), "live profile saves before stale-artifact recovery");
     sokoban::PlayerProfile stale = live;
-    stale.setCurrentScreen(5, 0);
+    stale.setCurrentPuzzle({ 5 });
     writeFile(liveStore.primaryPath().string() + ".tmp", stale.serialize());
     writeFile(
         liveStore.primaryPath().string() + ".replace-old",
@@ -1120,7 +1145,7 @@ void testUsableProfilesSurviveMaintenanceFailures()
     TemporaryDirectory temporary;
     sokoban::SaveStore store(temporary.path());
     sokoban::PlayerProfile expected;
-    expected.setCurrentScreen(7, 0);
+    expected.setCurrentPuzzle({ 7 });
     expected.normalize();
     CHECK_MESSAGE(store.save(expected),
         "primary saves before auxiliary-artifact fault injection");
@@ -1145,7 +1170,7 @@ void testUsableProfilesSurviveMaintenanceFailures()
     TemporaryDirectory interruptedDirectory;
     sokoban::SaveStore interruptedStore(interruptedDirectory.path());
     sokoban::PlayerProfile interrupted;
-    interrupted.setCurrentScreen(5, 0);
+    interrupted.setCurrentPuzzle({ 5 });
     interrupted.normalize();
     writeFile(
         interruptedStore.primaryPath().string() + ".tmp",
@@ -1171,13 +1196,13 @@ void testStorageFailuresPreserveCommittedProfile()
     TemporaryDirectory temporary;
     sokoban::SaveStore store(temporary.path());
     sokoban::PlayerProfile committed;
-    committed.setCurrentScreen(2, 0);
+    committed.setCurrentPuzzle({ 2 });
     committed.settings.audio.musicVolume = 0.25f;
     committed.normalize();
     CHECK_MESSAGE(store.save(committed), "committed profile saves before fault injection");
 
     sokoban::PlayerProfile replacement = committed;
-    replacement.setCurrentScreen(4, 0);
+    replacement.setCurrentPuzzle({ 4 });
     replacement.settings.audio.musicVolume = 0.8f;
     replacement.normalize();
 
@@ -1217,7 +1242,7 @@ void testSaveSlotStems()
         "slot stems use separate backups");
 
     sokoban::PlayerProfile firstProfile;
-    firstProfile.setCurrentScreen(1, 0);
+    firstProfile.setCurrentPuzzle({ 1 });
     firstProfile.normalize();
     CHECK_MESSAGE(first.save(firstProfile), "slot 1 saves");
 
@@ -1243,13 +1268,13 @@ void testObsoleteProfilesAreSetAsideAndDoubleCorruption()
 {
     nlohmann::json obsoleteJson =
         nlohmann::json::parse(sokoban::PlayerProfile {}.serialize());
-    obsoleteJson["format"] = sokoban::currentPlayerProfileFormat - 1;
+    obsoleteJson["format"] = sokoban::currentPlayerProfileFormat - 2;
     const std::string obsolete = obsoleteJson.dump();
     try {
         (void)sokoban::decodePlayerProfile(obsolete);
         CHECK_MESSAGE(false, "an older format is not decoded");
     } catch (const sokoban::ObsoletePlayerProfileFormat& error) {
-        CHECK_MESSAGE(error.format() == sokoban::currentPlayerProfileFormat - 1,
+        CHECK_MESSAGE(error.format() == sokoban::currentPlayerProfileFormat - 2,
             "the obsolete format is reported");
     }
     checkThrows([] {
@@ -1262,7 +1287,7 @@ void testObsoleteProfilesAreSetAsideAndDoubleCorruption()
              std::filesystem::directory_iterator(directory)) {
             if (entry.path().filename().string().find(
                     ".obsolete-format-" + std::to_string(
-                        sokoban::currentPlayerProfileFormat - 1) + "-") !=
+                        sokoban::currentPlayerProfileFormat - 2) + "-") !=
                 std::string::npos) {
                 ++count;
             }
@@ -1311,7 +1336,7 @@ void testObsoleteProfilesAreSetAsideAndDoubleCorruption()
         TemporaryDirectory directory;
         sokoban::SaveStore store(directory.path());
         sokoban::PlayerProfile backup;
-        backup.setCurrentScreen(2, 0);
+        backup.setCurrentPuzzle({ 2 });
         backup.normalize();
         writeFile(store.primaryPath(), obsolete);
         writeFile(store.backupPath(), backup.serialize());
@@ -1329,7 +1354,7 @@ void testObsoleteProfilesAreSetAsideAndDoubleCorruption()
         sokoban::SaveStore store(directory.path());
         writeFile(store.primaryPath(), obsolete);
         sokoban::PlayerProfile fresh;
-        fresh.setCurrentScreen(1, 0);
+        fresh.setCurrentPuzzle({ 1 });
         fresh.normalize();
         CHECK_MESSAGE(store.save(fresh), "saving over an obsolete primary works");
         CHECK_MESSAGE(!std::filesystem::exists(store.backupPath()),
@@ -1358,7 +1383,7 @@ void testBackupRepairFailuresPreserveDecodedProfiles()
     TemporaryDirectory backupDirectory;
     sokoban::SaveStore backupStore(backupDirectory.path());
     sokoban::PlayerProfile backup;
-    backup.setCurrentScreen(3, 0);
+    backup.setCurrentPuzzle({ 3 });
     backup.normalize();
     writeFile(backupStore.backupPath(), backup.serialize());
 
@@ -1484,7 +1509,7 @@ void testAsyncSaveFailureRetainsRetryableSnapshot()
     const int independentChannel = store.addChannel(
         temporary.path(), "settings", sokoban::ProfileSections::SettingsOnly);
     sokoban::PlayerProfile profile;
-    profile.setCurrentScreen(4, 0);
+    profile.setCurrentPuzzle({ 4 });
     profile.normalize();
 
     sokoban::atomicFile::failWriteAfterForTesting(
@@ -1565,7 +1590,7 @@ void testAsyncStoreMultipleChannels()
         CHECK_MESSAGE(settings == 1, "added channel gets the next id");
 
         sokoban::PlayerProfile progress;
-        progress.setCurrentScreen(2, 0);
+        progress.setCurrentPuzzle({ 2 });
         progress.normalize();
         sokoban::PlayerProfile config;
         config.settings.audio.musicVolume = 0.2f;
@@ -1585,7 +1610,7 @@ void testAsyncStoreMultipleChannels()
             "settings channel wrote its own file");
 
         // Each channel round-trips only its own sections.
-        CHECK_MESSAGE(store.load(0).profile.currentLevel == 2, "channel 0 has progress");
+        CHECK_MESSAGE(store.load(0).profile.currentPuzzle.value == 2, "channel 0 has progress");
         CHECK_MESSAGE(store.load(settings).profile.settings.audio.musicVolume == 0.2f,
             "channel 1 has settings");
 
@@ -1594,7 +1619,7 @@ void testAsyncStoreMultipleChannels()
             temporary.path(), "profile-slot2",
             sokoban::ProfileSections::ProgressOnly);
         sokoban::PlayerProfile slot2;
-        slot2.setCurrentScreen(5, 0);
+        slot2.setCurrentPuzzle({ 5 });
         slot2.normalize();
         store.requestSave(repointed, slot2);
         CHECK_MESSAGE(store.flush().allPersisted(),
@@ -1711,22 +1736,14 @@ sokoban::PlayerProfile longHistoryProfile()
     snapshot.playerMoveCount = actionCount;
 
     sokoban::PlayerProfile profile;
-    profile.currentLevel = 23;
-    profile.currentScreen = 9;
+    profile.currentPuzzle = { 239 };
     profile.worldContext = sokoban::PlayerProfile::WorldContext::Puzzle;
-    for (int level = 0; level < 24; ++level) {
-        for (int screen = 0; screen < 10; ++screen) {
-            profile.screens.push_back({
-                .level = level,
-                .screen = screen,
-                .completed = level < 23 || screen < 9,
-            });
-        }
+    for (int id = 0; id < 240; ++id) {
+        profile.puzzles.push_back({ .puzzle = { id }, .completed = id < 239 });
     }
-    profile.activeScreen = sokoban::PlayerProfile::ActiveScreen {
-        .level = profile.currentLevel,
-        .screen = profile.currentScreen,
-        .levelElapsedSeconds = 7200.0,
+    profile.activePuzzle = sokoban::PlayerProfile::ActivePuzzle {
+        .puzzle = profile.currentPuzzle,
+        .elapsedSeconds = 7200.0,
         .session = std::move(snapshot),
     };
     profile.normalize();
@@ -1738,7 +1755,7 @@ void benchmarkProfileSnapshots()
     using allocationTracking::Sample;
     const sokoban::PlayerProfile profile = longHistoryProfile();
     const sokoban::GameplaySession::Snapshot& source =
-        profile.activeScreen->session;
+        profile.activePuzzle->session;
 
     sokoban::GameplaySession::Snapshot snapshotCopy;
     const Sample snapshot = allocationTracking::measure([&] {
@@ -1819,7 +1836,7 @@ void benchmarkProfileSnapshots()
 void testRobotCheckpointPersistsHeadingAndUndoHistory()
 {
     TEST("robotCheckpointPersistsHeadingAndUndoHistory");
-    const auto level = sokoban::Level::loadFromLayers(
+    const auto level = sokoban::Puzzle::loadFromLayers(
         { { ".....", "....." }, { " }#  ", " C   " } }, "robot checkpoint");
     sokoban::GameplaySession session;
     session.reset(level);
@@ -1829,13 +1846,13 @@ void testRobotCheckpointPersistsHeadingAndUndoHistory()
     CHECK(session.state().movables[0].quarterTurns == 2);
     sokoban::PlayerProfile profile;
     profile.worldContext = sokoban::PlayerProfile::WorldContext::Puzzle;
-    profile.activeScreen = sokoban::PlayerProfile::ActiveScreen {
-        .level = 0, .screen = 0, .session = session.snapshot(),
+    profile.activePuzzle = sokoban::PlayerProfile::ActivePuzzle {
+        .puzzle = { 0 }, .session = session.snapshot(),
     };
     const auto decoded = sokoban::decodePlayerProfile(profile.serialize());
-    CHECK(decoded.profile.activeScreen.has_value());
-    if (!decoded.profile.activeScreen) return;
-    const auto& checkpoint = decoded.profile.activeScreen->session;
+    CHECK(decoded.profile.activePuzzle.has_value());
+    if (!decoded.profile.activePuzzle) return;
+    const auto& checkpoint = decoded.profile.activePuzzle->session;
     CHECK(checkpoint.state == session.state());
     CHECK(checkpoint.undoStack == session.snapshot().undoStack);
     sokoban::GameplaySession restored;
@@ -1858,29 +1875,29 @@ void testEngineerInventoryProfileValidation()
     session.resetToState(state, 1);
     sokoban::PlayerProfile profile;
     profile.worldContext = sokoban::PlayerProfile::WorldContext::Puzzle;
-    profile.activeScreen = sokoban::PlayerProfile::ActiveScreen {
-        .level = 0, .screen = 0, .session = session.snapshot(),
+    profile.activePuzzle = sokoban::PlayerProfile::ActivePuzzle {
+        .puzzle = { 0 }, .session = session.snapshot(),
     };
     const auto encoded = nlohmann::json::parse(profile.serialize());
     const auto decoded = sokoban::decodePlayerProfile(encoded.dump());
-    CHECK(decoded.profile.activeScreen && decoded.profile.activeScreen->session.state == state);
+    CHECK(decoded.profile.activePuzzle && decoded.profile.activePuzzle->session.state == state);
     for (const auto& invalid : { nlohmann::json { 2, 2 }, nlohmann::json { 999 },
              nlohmann::json { 0 }, nlohmann::json { -1 }, nlohmann::json { "2" },
              nlohmann::json(true) }) {
         auto document = encoded;
-        document["progress"]["activeScreen"]["session"]["state"]["players"][0]["carriedGems"] = invalid;
+        document["progress"]["activePuzzle"]["session"]["state"]["players"][0]["carriedGems"] = invalid;
         checkThrows([&] { (void)sokoban::decodePlayerProfile(document.dump()); },
             "duplicate, dangling, zero, negative, non-integer or non-array gem inventory rejected");
     }
     for (const char* property : { "dead", "fallen" }) {
         auto document = encoded;
-        document["progress"]["activeScreen"]["session"]["state"]["movables"][0][property] =
+        document["progress"]["activePuzzle"]["session"]["state"]["movables"][0][property] =
             std::string_view(property) == "fallen";
         checkThrows([&] { (void)sokoban::decodePlayerProfile(document.dump()); },
             "carried gem must be hidden and not sunken");
     }
     auto shared = encoded;
-    auto& players = shared["progress"]["activeScreen"]["session"]["state"]["players"];
+    auto& players = shared["progress"]["activePuzzle"]["session"]["state"]["players"];
     players.push_back(players[0]);
     players[1]["id"] = 4;
     players[1]["controller"] = 4;
@@ -1901,9 +1918,10 @@ int main(int argc, char** argv)
         testRoundTripAndBests();
         testProgressReset();
         testSectionedSerialization();
-        testActiveScreenCheckpointRoundTrip();
+        testActivePuzzleCheckpointRoundTrip();
         testNormalizationAndValidation();
-        testScreenProgressAndOverworldCheckpoint();
+        testPuzzleProgressAndOverworldCheckpoint();
+        testPreviousSaveMigratesToIndependentPuzzles();
         testKeyboardChordsAndEditorBindingsRoundTrip();
         testStoreBackupsAndRecovery();
         testUnchangedSaveKeepsPrimaryAndRepairsBackup();

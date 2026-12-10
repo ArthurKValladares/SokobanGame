@@ -703,9 +703,9 @@ void testTheCloudLightMapCoversWhatAsks()
     lighting.islandMist.reach = 8.0f;
     const Vec2 boardMinimum { 0.0f, 0.0f };
     const Vec2 boardMaximum { 12.0f, 8.0f };
-    const float levelTop = 3.0f;
+    const float boardTop = 3.0f;
     const CloudLightMapArea area =
-        cloudLightMapArea(lighting, boardMinimum, boardMaximum, levelTop);
+        cloudLightMapArea(lighting, boardMinimum, boardMaximum, boardTop);
     const CloudLightLanes lanes = cloudLightLanes(lighting, 0.0f, area);
     const auto unfaded = [&](Vec3 point) {
         const Vec2 at = cloudLightCoordinate(lanes, point);
@@ -720,7 +720,7 @@ void testTheCloudLightMapCoversWhatAsks()
     for (const float x : { boardMinimum.x, boardMaximum.x }) {
         for (const float y : { boardMinimum.y, boardMaximum.y }) {
             CHECK(unfaded({ x, y, 0.0f }));
-            CHECK(unfaded({ x, y, levelTop + cloudLightMapHeadroom }));
+            CHECK(unfaded({ x, y, boardTop + cloudLightMapHeadroom }));
         }
     }
     for (const float x : { boardMinimum.x - 8.0f, boardMaximum.x + 8.0f }) {
@@ -733,10 +733,10 @@ void testTheCloudLightMapCoversWhatAsks()
     // and so finer over the board.
     lighting.islandMist.enabled = false;
     const CloudLightMapArea bare =
-        cloudLightMapArea(lighting, boardMinimum, boardMaximum, levelTop);
+        cloudLightMapArea(lighting, boardMinimum, boardMaximum, boardTop);
     CHECK(bare.maximum.x - bare.minimum.x < area.maximum.x - area.minimum.x);
     CHECK(bare.maximum.y - bare.minimum.y < area.maximum.y - area.minimum.y);
-    // A level with no size still gets a rectangle the lanes can divide by.
+    // A board with no size still gets a rectangle the lanes can divide by.
     const CloudLightLanes empty = cloudLightLanes(
         lighting, 0.0f, cloudLightMapArea(lighting, {}, {}, 0.0f));
     CHECK(std::isfinite(empty.mapArea.z) && empty.mapArea.z > 0.0f);

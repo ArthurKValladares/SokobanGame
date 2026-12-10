@@ -220,7 +220,7 @@ void Application::recordPerformanceFrame(SessionFrame frame)
         | (static_cast<uint64_t>(lighting.windEnabled) << 3U)
         | (static_cast<uint64_t>(lighting.ambientMotesEnabled) << 4U);
     const std::array<uint64_t, 18> context {
-        static_cast<uint64_t>(frame.level + 1), static_cast<uint64_t>(frame.screen + 1),
+        static_cast<uint64_t>(static_cast<int64_t>(frame.puzzle) + 1), static_cast<uint64_t>(static_cast<int64_t>(frame.overworldScreen) + 1),
         contextKind(frame.context), stats.swapchainWidth, stats.swapchainHeight,
         stats.renderWidth, stats.renderHeight, stats.renderScalePercent, stats.activeSamples,
         static_cast<uint64_t>(video.frameRateLimit), static_cast<uint64_t>(framePacer_.activity()),
@@ -233,7 +233,7 @@ void Application::recordPerformanceFrame(SessionFrame frame)
     if (!performanceContextRecorded_ || context != performanceContext_) {
         std::ostringstream detail;
         detail.imbue(std::locale::classic());
-        detail << "context=" << frame.context << " level=" << frame.level << " screen=" << frame.screen
+        detail << "context=" << frame.context << " puzzle=" << frame.puzzle << " overworldScreen=" << frame.overworldScreen
             << " swapchain=" << stats.swapchainWidth << 'x' << stats.swapchainHeight
             << " render=" << stats.renderWidth << 'x' << stats.renderHeight
             << " render_scale_percent=" << stats.renderScalePercent << " msaa=" << stats.activeSamples

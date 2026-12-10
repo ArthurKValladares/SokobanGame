@@ -22,15 +22,15 @@
 #include "engine/SolutionRoute.hpp"
 #include "engine/GameplayPresentation.hpp"
 #include "engine/GroundGeometry.hpp"
-#include "engine/GroundLevelGeometry.hpp"
+#include "engine/BoardGroundGeometry.hpp"
 #include "engine/InputRouter.hpp"
 #include "engine/LaunchOptions.hpp"
 #include "engine/Input.hpp"
 #include "engine/GameplaySession.hpp"
-#include "engine/Level.hpp"
+#include "engine/Puzzle.hpp"
 #include "engine/MakerController.hpp"
-#include "engine/LevelTransition.hpp"
-#include "engine/LevelCatalog.hpp"
+#include "engine/WorldTransition.hpp"
+#include "engine/PuzzleCatalog.hpp"
 #include "engine/Math.hpp"
 #include "engine/PresentationSettings.hpp"
 #include "engine/PerformanceSessionRecorder.hpp"
@@ -91,7 +91,7 @@ struct ApplicationOptions : LaunchOptions {
     // Optional smoke-run artifact destination. See CommandLineOptions: this
     // is deliberately explicit so ordinary play never performs readback.
     std::filesystem::path evidenceOutputDirectory;
-    // Level document to open in the editor; see CommandLineOptions.
+    // Puzzle document to open in the editor; see CommandLineOptions.
     std::filesystem::path editDocument;
     std::vector<std::string> launchArguments;
     std::shared_ptr<const GameplayRoute> routeReplay;
@@ -174,7 +174,7 @@ private:
     void captureEvidenceScene();
     void finishEvidenceCapture();
     void appendEvidenceEffects(RenderFrameData& frame);
-    void loadCurrentScreen();
+    void loadCurrentWorld();
     void openTitleScreen();
     void refreshCampaignList();
     void selectCampaign(std::string_view id);
@@ -186,7 +186,7 @@ private:
     // Foot contacts drive sound and optional dust from the same rendered pose.
     void presentFootfalls(
         const RenderFrameData& frame,
-        const Level& level,
+        const Puzzle& puzzle,
         const GameplaySession& session,
         const GameplayPresentation& presentation,
         ParticleSystem& particles,
@@ -203,24 +203,24 @@ private:
     void handleShellEvent(const ShellEvent& event);
     void executeShellCommand(const ShellCommand& command);
     [[nodiscard]] bool shellMenuOpen() const;
-    [[nodiscard]] bool applyLevel(
-        Level level,
+    [[nodiscard]] bool applyPuzzle(
+        Puzzle puzzle,
         const GameplaySession::Snapshot* snapshot = nullptr,
-        std::optional<LevelLocation> location = std::nullopt,
+        std::optional<PuzzleId> location = std::nullopt,
         bool composedOverworld = false);
     void advanceScreen();
 #if SOKOBAN_ENABLE_DEBUG_UI
     void resumeCampaign();
-    // Level editor draft playback: the Play Draft button, F5 and Shift+F5.
-    void startEditorDraft(Level level, bool fromAuthoredStart);
+    // Puzzle editor draft playback: the Play Draft button, F5 and Shift+F5.
+    void startEditorDraft(Puzzle puzzle, bool fromAuthoredStart);
     void playEditorDraft(std::optional<GridPosition3> heroStart);
     void handleDraftPlaybackShortcuts(const InputRouter::Frame& input);
-    // Reloads source levels, textures, the manifest and the animation
+    // Reloads source puzzles, textures, the manifest and the animation
     // catalog edited outside the game (DI-10). Called between frames.
     void serviceSourceWatcher();
-    void observeEditorLevelSaves();
-    void observeEditorLevelPublications();
-    void invalidateLevelCatalog();
+    void observeEditorPuzzleSaves();
+    void observeEditorPuzzlePublications();
+    void invalidatePuzzleCatalog();
     // False for smoke and evidence runs, which must not write into the
     // source tree (source reloads, recorded solutions).
     [[nodiscard]] bool developerFilesWritable() const
@@ -228,7 +228,7 @@ private:
         return smokeFrames_ == 0 && evidenceOutputDirectory_.empty() && !gameplayRouteMode();
     }
     void configureSourceWatcher();
-    void reloadSourceLevels(const std::vector<std::filesystem::path>& sources);
+    void reloadSourcePuzzles(const std::vector<std::filesystem::path>& sources);
     void reloadSourceTexture(
         const std::filesystem::path& source,
         const std::string& textureName,
@@ -238,18 +238,18 @@ private:
 #endif
     void handlePuzzleCompleted(const CampaignSession::PuzzleCompleted& completed,
         bool campaignWasComplete);
-    void beginLevelTransition(std::function<void()> midpointAction,
+    void beginWorldTransition(std::function<void()> midpointAction,
         std::optional<GameplaySound> sound = std::nullopt);
-    void updateLevelTransition(float dt);
-    [[nodiscard]] const Level::ScreenSelector* currentOverworldSelector() const;
+    void updateWorldTransition(float dt);
+    [[nodiscard]] const Puzzle::PuzzleSelector* currentOverworldSelector() const;
     [[nodiscard]] bool tryEnterSelector();
-    [[nodiscard]] bool updateScreenPreview(bool requested, float dt);
+    [[nodiscard]] bool updatePuzzlePreview(bool requested, float dt);
     [[nodiscard]] std::optional<RenderFrameData>
-        buildScreenPreviewRenderFrame(FrameArena& arena) const;
+        buildPuzzlePreviewRenderFrame(FrameArena& arena) const;
     void drawSelectorPrompt(const VulkanRenderer::PreparedFrame* frame);
-    void drawScreenPreviewOverlay(Vec2 viewport);
+    void drawPuzzlePreviewOverlay(Vec2 viewport);
     void drawAssetLoadingOverlay(Vec2 viewport);
-    void checkpointCurrentScreen(bool immediateSave);
+    void checkpointCurrentWorld(bool immediateSave);
     void applySettingsEffects(const SettingsEffects& effects);
     void persistProfile(bool immediate);
     void update(
@@ -257,14 +257,15 @@ private:
         const InputRouter::Frame& input,
         const VulkanRenderer::PreparedFrame* previousRenderFrame);
     [[nodiscard]] InputRouter::RoutingContext inputRoutingContext() const;
-    [[nodiscard]] std::filesystem::path screenPath(int levelIndex, int screenIndex) const;
+    [[nodiscard]] std::filesystem::path puzzlePath(PuzzleId id) const;
+    [[nodiscard]] std::optional<PuzzleId> currentSoundtrack() const;
     [[nodiscard]] std::filesystem::path overworldPath() const;
     [[nodiscard]] std::filesystem::path overworldRoot() const;
-    [[nodiscard]] const Level& catalogOverworldLevel() const;
+    [[nodiscard]] const Puzzle& catalogOverworldBoard() const;
     // A staged catalog is reused across transitions. Developer publications
     // invalidate it, and the next world load adopts it at a safe boundary.
-    void refreshLevelCatalogIfNeeded();
-    void buildLevelCatalog();
+    void refreshPuzzleCatalogIfNeeded();
+    void buildPuzzleCatalog();
     void installCampaignContent(CampaignContent content);
     void restoreProfileLocation();
     // Plans what to load ahead of need: a title screen's world, the screens
@@ -285,7 +286,7 @@ private:
         const InputRouter::Frame& routedInput, [[maybe_unused]] float dt);
     void updateMakerPlaytest(float dt, const InputRouter::Frame& input);
     [[nodiscard]] RenderFrameData buildMakerPlaytestFrame(FrameArena& arena);
-    void drawLecternDialog(LecternDialog& dialog, const Level& level,
+    void drawLecternDialog(LecternDialog& dialog, const Puzzle& puzzle,
         GridPosition3 cell, Vec2 viewport);
 
     // MakerHost.
@@ -300,6 +301,7 @@ private:
     [[nodiscard]] std::optional<UiRect> primaryPlayerBounds() override;
     [[nodiscard]] bool boardAssetsLoading() override;
     [[nodiscard]] RenderTexture tileThumbnail(TileType tile) override;
+    [[nodiscard]] std::filesystem::path sourceCampaignPublishRoot() const override;
     [[nodiscard]] std::vector<std::filesystem::path> unregisteredDecorationMeshes() override;
     [[nodiscard]] std::optional<std::string> registerDecorationMesh(const std::filesystem::path& path) override;
     [[nodiscard]] SDL_Window* window() override;
@@ -312,16 +314,16 @@ private:
     void blurTextInput() override;
     void refreshTextInput() override;
     void configurePlaytest(GameplaySession& session, GameplayPresentation& presentation) override;
-    void ensureLevelAssets(const Level& level) override;
-    void setAtmosphere(const Level& level) override;
+    void ensurePuzzleAssets(const Puzzle& puzzle) override;
+    void setAtmosphere(const Puzzle& puzzle) override;
     void restoreAtmosphere() override;
-    void drawLectern(LecternDialog& dialog, const Level& level, GridPosition3 cell, Vec2 viewport) override;
-    void presentGameplayEffects(const Level& level, const GameplaySession& session,
+    void drawLectern(LecternDialog& dialog, const Puzzle& puzzle, GridPosition3 cell, Vec2 viewport) override;
+    void presentGameplayEffects(const Puzzle& puzzle, const GameplaySession& session,
         GameplayPresentation& presentation, ParticleSystem& particles,
         TurretFlameSystem& turretFlames, BeamEffectSystem& beams,
         const GameplayLoop::UpdateResult& result,
         const GameplayLoop::InputFrame& input, float dt);
-    void updateGameplayAudio(float dt, const Level& level, const GameplaySession& session,
+    void updateGameplayAudio(float dt, const Puzzle& puzzle, const GameplaySession& session,
         const GameplayPresentation& presentation);
     void playGameplaySounds(std::span<const GameplaySoundEvent> events);
     void playUiSounds(std::span<const UiSound> sounds);
@@ -434,21 +436,21 @@ private:
     TurretFlameSystem turretFlames_;
     BeamEffectTextures beamEffectTextures_;
     BeamEffectSystem beams_;
-    Level level_;
+    Puzzle activeBoard_;
     PuzzleCatalog puzzleCatalog_;
     std::optional<OverworldMap> overworldMap_;
-    std::optional<Level> legacyOverworld_;
-    bool levelCatalogStale_ = true;
+    std::optional<Puzzle> legacyOverworld_;
+    bool puzzleCatalogStale_ = true;
 #if SOKOBAN_ENABLE_DEBUG_UI
-    uint64_t editorSourceLevelSaveRevision_ = 0;
-    uint64_t editorLevelPublicationRevision_ = 0;
+    uint64_t editorSourcePuzzleSaveRevision_ = 0;
+    uint64_t editorPuzzlePublicationRevision_ = 0;
     uint64_t editorOverworldPublicationRevision_ = 0;
 #endif
     GameplaySession gameplaySession_;
-    std::optional<LevelLocation> screenPreviewTarget_;
-    std::optional<Level> screenPreviewLevel_;
-    GameplaySession screenPreviewSession_;
-    GameplayPresentation screenPreviewPresentation_;
+    std::optional<PuzzleId> puzzlePreviewTarget_;
+    std::optional<Puzzle> previewPuzzle_;
+    GameplaySession puzzlePreviewSession_;
+    GameplayPresentation puzzlePreviewPresentation_;
     CampaignSession campaign_;
     InputState input_;
     SimulationTiming simulationTiming_;
@@ -466,8 +468,8 @@ private:
     std::filesystem::path previewGroundGeometrySource_;
     SettingsCoordinator settingsCoordinator_;
     GameplayPresentation presentation_;
-    LevelTransition levelTransition_;
-    std::function<void()> levelTransitionMidpointAction_;
+    WorldTransition worldTransition_;
+    std::function<void()> worldTransitionMidpointAction_;
 #if SOKOBAN_ENABLE_DEBUG_UI
     std::unique_ptr<ApplicationTools> tools_;
     // The gameplay session still contains the draft after F5 returns to editing.
@@ -494,8 +496,7 @@ private:
     std::array<FrameArena, 2> renderFrameArenas_;
     std::size_t renderFrameArenaIndex_ = 0;
     std::uint64_t smokeFrames_ = 0;
-    int launchLevel_ = -1;
-    int launchScreen_ = 0;
+    int launchPuzzle_ = -1;
     std::filesystem::path launchEditDocument_;
 #if SOKOBAN_ENABLE_DEBUG_UI
     std::filesystem::path devSessionPath_;
@@ -542,8 +543,7 @@ private:
     bool performanceSessionFailed_ = false;
     std::string performanceSessionMessage_;
     RenderStats evidenceStats_ {};
-    int evidenceLevel_ = -1;
-    int evidenceScreen_ = 0;
+    int evidencePuzzle_ = -1;
     std::string evidenceEffects_;
     std::vector<EvidenceMove> evidenceMoves_;
     std::optional<RenderFrameData> evidenceEffectSnapshot_;
@@ -564,7 +564,7 @@ private:
     // After the save slots, UI, input and asset data it is constructed from.
     MakerController maker_ {
         *this, ui_, input_, assetManifest_, presentationSettings_, saveSlots_.directory(),
-        assetRoot_ / "levels",
+        assetRoot_ / "campaign",
     };
     SdlTextInput nativeTextInput_;
     // Pure shell routing; Application executes the commands it emits.
@@ -582,7 +582,7 @@ private:
     bool evidenceWaterDisabled_ = false;
     bool evidenceWaterReflectionsDisabled_ = false;
     bool evidenceSceneCaptured_ = false;
-    bool screenPreviewActive_ = false;
+    bool puzzlePreviewActive_ = false;
     bool startupReported_ = false;
     bool upcomingAssetPrefetchPending_ = true;
     // Set with a new plan and cleared once the puzzles are queued, which

@@ -283,34 +283,26 @@ void testLaunchShortcuts()
     CHECK(parse({ "--continue" }).continueGame);
     CHECK(parse({ "--title" }).showTitle);
 
-    const auto level = parse({ "--level", "3", "--screen", "2" });
-    CHECK(!level.malformed);
-    CHECK(level.startLocationRequested());
-    CHECK(level.startLevel == 3 && level.startScreen == 2);
-    const auto levelOnly = parse({ "--level", "1" });
-    CHECK(!levelOnly.malformed && levelOnly.startScreen == 0);
+    const auto puzzle = parse({ "--puzzle", "17" });
+    CHECK(!puzzle.malformed && puzzle.startLocationRequested());
+    CHECK(puzzle.startPuzzle == 17);
 
-    const auto edit = parse({ "--edit", "levels/level3/screen2.scr" });
+    const auto edit = parse({ "--edit", "campaign/puzzles/puzzle17.scr" });
     CHECK(!edit.malformed);
-    CHECK(edit.editDocument == "levels/level3/screen2.scr");
+    CHECK(edit.editDocument == "campaign/puzzles/puzzle17.scr");
 
     CHECK(parse({ "--screen", "1" }).malformed);
-    // Screen 0 is the default, so only an explicit flag may trip the
-    // "needs a level" checks, and an explicit 0 must still trip them.
-    CHECK(parse({ "--screen", "0" }).malformed);
-    CHECK(defaults.startScreen == 0 && defaults.evidenceScreen == 0);
-    CHECK(parse({ "--smoke-frames", "9", "--evidence-output", "x",
-        "--evidence-screen", "0" }).malformed);
-    // The switches Application reads are one shared block, not a copy.
-    const sokoban::LaunchOptions& shared = level;
-    CHECK(shared.startLevel == 3 && shared.startScreen == 2);
-    CHECK(parse({ "--level" }).malformed);
-    CHECK(parse({ "--level", "-1" }).malformed);
-    CHECK(parse({ "--level", "2x" }).malformed);
+    CHECK(parse({ "--level", "0" }).malformed);
+    CHECK(defaults.startPuzzle < 0 && defaults.evidencePuzzle < 0);
+    const sokoban::LaunchOptions& shared = puzzle;
+    CHECK(shared.startPuzzle == 17);
+    CHECK(parse({ "--puzzle" }).malformed);
+    CHECK(parse({ "--puzzle", "-1" }).malformed);
+    CHECK(parse({ "--puzzle", "2x" }).malformed);
     CHECK(parse({ "--edit" }).malformed);
     CHECK(parse({ "--title", "--continue" }).malformed);
     CHECK(parse({ "--title", "--edit", "a.scr" }).malformed);
-    CHECK(parse({ "--level", "1", "--edit", "a.scr" }).malformed);
+    CHECK(parse({ "--puzzle", "1", "--edit", "a.scr" }).malformed);
     CHECK(parse({ "--smoke-frames", "3", "--continue" }).malformed);
     CHECK(!parse({ "--continue", "--save-directory", "x" }).malformed);
 }
@@ -333,11 +325,11 @@ void testPerformanceScenarios()
         "--ground-rim", "--evidence-ground-rim-fixture" });
     CHECK(!rim.malformed && rim.groundRimEnabled && rim.evidenceGroundRimFixture);
     const auto options = parse({ "--smoke-frames", "420", "--evidence-output", "x",
-        "--evidence-level", "5", "--evidence-screen", "3", "--evidence-debug-ui",
+        "--evidence-puzzle", "39", "--evidence-debug-ui",
         "--evidence-animate", "--evidence-effects", "mixed-stress",
         "--evidence-disable-water-reflections", "--evidence-disable-profiler" });
     CHECK(!options.malformed);
-    CHECK(options.evidenceLevel == 5 && options.evidenceScreen == 3);
+    CHECK(options.evidencePuzzle == 39);
     CHECK(options.evidenceDebugUi && options.evidenceAnimate);
     CHECK(options.evidenceEffects == "mixed-stress");
     CHECK(options.evidenceWaterReflectionsDisabled && !options.evidenceProfilerEnabled);
@@ -346,9 +338,9 @@ void testPerformanceScenarios()
              "--evidence-disable-profiler" }) {
         CHECK(parse({ flag }).malformed);
     }
-    CHECK(parse({ "--evidence-level", "5" }).malformed);
-    CHECK(parse({ "--evidence-level" }).malformed);
-    CHECK(parse({ "--evidence-level", "-1" }).malformed);
+    CHECK(parse({ "--evidence-puzzle", "5" }).malformed);
+    CHECK(parse({ "--evidence-puzzle" }).malformed);
+    CHECK(parse({ "--evidence-puzzle", "-1" }).malformed);
     CHECK(parse({ "--smoke-frames", "420", "--evidence-output", "x",
         "--evidence-screen", "2" }).malformed);
     CHECK(parse({ "--evidence-effects" }).malformed);
@@ -370,7 +362,7 @@ void testEvidenceMoves()
     using sokoban::EvidenceMove;
     CHECK(parse({}).evidenceMoves.empty());
     const auto played = parse({ "--smoke-frames", "140", "--evidence-output", "x",
-        "--evidence-level", "5", "--evidence-animate",
+        "--evidence-puzzle", "5", "--evidence-animate",
         "--evidence-moves", "40:R,55:U*30,120:Z" });
     CHECK(!played.malformed);
     CHECK((played.evidenceMoves == std::vector<EvidenceMove> {
@@ -468,11 +460,11 @@ void testGameplayRoutes()
     CHECK(!recording.malformed && recording.recordRoute == "route folder/route.json");
     CHECK(recording.continueGame && recording.routeFrames == 0 && recording.routeMoves.empty());
     CHECK(recording.smokeFrames == 0 && recording.evidenceOutputDirectory.empty());
-    const auto bounded = parse({ "--route-frames", "216000", "--level", "5", "--screen", "3",
+    const auto bounded = parse({ "--route-frames", "216000", "--puzzle", "39",
         "--record-route", "route.json", "--continue", "--performance-session", "captures",
         "--save-directory", "scratch-parent", "--require-validation", "--serial-scene-preparation" });
     CHECK(!bounded.malformed && bounded.routeFrames == 216'000);
-    CHECK(bounded.continueGame && bounded.startLevel == 5 && bounded.startScreen == 3);
+    CHECK(bounded.continueGame && bounded.startPuzzle == 39);
     CHECK(bounded.saveDirectory == "scratch-parent" && bounded.performanceSessionDirectory == "captures");
     CHECK(bounded.requireValidation && !bounded.parallelScenePreparationEnabled);
     const auto scripted = parse({ "--record-route", "route.json", "--route-frames", "10",
@@ -516,9 +508,9 @@ void testGameplayRoutes()
         }
         for (const auto& arguments : {
                 std::vector<std::string_view> { "--smoke-frames", "10" },
-                { "--edit", "level.scr" }, { "--evidence-output", "evidence" },
+                { "--edit", "puzzle.scr" }, { "--evidence-output", "evidence" },
                 { "--evidence-render-scale", "50" }, { "--evidence-msaa", "1" },
-                { "--evidence-level", "5" }, { "--evidence-screen", "3" },
+                { "--evidence-puzzle", "5" }, { "--evidence-screen", "3" },
                 { "--evidence-effects", "portals" }, { "--evidence-moves", "0:R" } }) {
             std::vector<std::string_view> combined { routeFlag, "route.json" };
             combined.insert(combined.end(), arguments.begin(), arguments.end());
@@ -526,7 +518,7 @@ void testGameplayRoutes()
         }
     }
     CHECK(parse({ "--replay-route", "route.json", "--continue" }).malformed);
-    CHECK(parse({ "--replay-route", "route.json", "--level", "5" }).malformed);
+    CHECK(parse({ "--replay-route", "route.json", "--puzzle", "5" }).malformed);
     CHECK(parse({ "--replay-route", "route.json", "--screen", "3" }).malformed);
     CHECK(parse({ "--replay-route", "route.json", "--route-frames", "10" }).malformed);
     CHECK(parse({ "--replay-route", "route.json", "--route-moves", "0:R" }).malformed);
@@ -553,8 +545,8 @@ void testSolutionRoutes()
     for (const auto& arguments : {
             std::vector<std::string_view> { "--record-route", "tape.json" },
             { "--replay-route", "tape.json" }, { "--route-frames", "3" }, { "--route-moves", "0:R" },
-            { "--smoke-frames", "10" }, { "--level", "0" }, { "--screen", "0" },
-            { "--edit", "level.scr" }, { "--evidence-output", "capture" } }) {
+            { "--smoke-frames", "10" }, { "--puzzle", "0" }, { "--screen", "0" },
+            { "--edit", "puzzle.scr" }, { "--evidence-output", "capture" } }) {
         std::vector<std::string_view> combined { "--solution-route", "route.json" };
         combined.insert(combined.end(), arguments.begin(), arguments.end());
         CHECK(sokoban::parseCommandLine(combined).malformed);

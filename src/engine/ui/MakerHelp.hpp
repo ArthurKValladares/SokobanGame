@@ -39,7 +39,7 @@ inline constexpr Row boardRows[] {
       "swatches. Use Rotate to change direction. Back closes the menu." },
     { "Vary placed terrain",
       "In Terrain, choose Randomize Ground or Randomize Walls to vary the meshes "
-      "and rotations across all layers of this screen. Undo restores the previous choices." },
+      "and rotations across all layers of this board. Undo restores the previous choices." },
     { "Paint",
       "Choose a tile and click the board to place it on the active layer. Drag "
       "to paint multiple cells." },
@@ -83,7 +83,7 @@ inline constexpr Row groundPaintRows[] {
     { "Ground Paint",
       "Choose Ground Paint in the Terrain palette. Add a splat map and choose "
       "its four textures under Map settings. The first map supplies the default "
-      "material for ground and cliff tops on this screen." },
+      "material for ground and cliff tops on this board." },
     { "Tile assignments",
       "Select a map, turn on Paint Tile Assignments, and drag across tiles. "
       "Show Assignment Colors identifies the map on each surface." },
@@ -129,7 +129,7 @@ inline constexpr Row decorationRows[] {
       "neighboring sections join and share posts automatically." },
     { "Vary placed fences",
       "Choose Randomize Fences in Decorations to vary the posts and slats on all "
-      "layers of this screen. Each piece keeps its transform and attached light." },
+      "layers of this board. Each piece keeps its transform and attached light." },
     { "Erase decorations",
       "With a decoration brush selected, use Erase or hold the delete binding "
       "while painting. Each drag is one edit you can undo." },
@@ -164,13 +164,13 @@ inline constexpr Row layerRows[] {
 };
 
 inline constexpr Row propertyRows[] {
-    { "Screen lighting",
+    { "Lighting",
       "In Properties, choose a mood and adjust the sun's azimuth and tilt. "
       "At zero tilt the sun is directly overhead. Choose Use default lighting "
-      "to restore the game's lighting for this screen." },
+      "to restore the game's lighting for this board." },
     { "Custom moods",
       "Choose Edit mood to preview sun, ambient, atmosphere and sky "
-      "colors. Name the mood and choose Save & apply to use it on this screen. "
+      "colors. Name the mood and choose Save & apply to use it on this board. "
       "Choose it under Saved moods to use it on another screen." },
     { "Inspect a tile",
       "Open Properties below the palette and click a placed tile to see its "
@@ -220,7 +220,7 @@ inline constexpr Row viewportRows[] {
     { "Pan", "Drag the board to move the view.", {}, "Middle mouse" },
     { "Zoom", "Scroll over the board to zoom in or out.", {}, "Mouse wheel" },
     { "Top down",
-      "Switch between the overhead view and the screen's camera angle.",
+      "Switch between the overhead view and the authored camera angle.",
       InputAction::ShowTopDownView },
     { "Frame selection",
       "Fit the selected area or inspected tile in view. Frame Board fits the "
@@ -241,7 +241,7 @@ inline constexpr Row viewportRows[] {
       "confirm each corner to select a rectangle.",
       InputAction::MenuConfirm },
     { "Open item at cursor",
-      "Open a Level Selector or lectern at the board cursor.",
+      "Open a Puzzle Selector or lectern at the board cursor.",
       InputAction::MakerBoardContext },
 };
 
@@ -275,20 +275,24 @@ inline constexpr Row connectionRows[] {
 inline constexpr Row draftRows[] {
     { "Powerups",
       "Choose an item in Powerups and place it on a walking path. A hero "
-      "collects it by stepping over it; its ability lasts for this puzzle "
-      "screen. Force Push uses Activate to launch the adjacent object ahead." },
+      "collects it by stepping over it; its ability lasts for this puzzle. "
+      "Force Push uses Activate to launch the adjacent object ahead." },
     { "Problems",
       "Open Problems below the palette to check player starts, portal pairs, "
-      "device wiring, and Level Selector links. Select an issue to jump to its "
-      "tile or screen." },
+      "device wiring, and Puzzle Selector links. Select an issue to jump to its "
+      "tile or overworld screen." },
     { "New Draft",
       "Choose the board's width and height to start a fresh draft." },
     { "Campaigns",
       "Choose the width and height in tiles for each overworld screen when "
       "creating a campaign. Switch between its overworld and puzzles using "
       "the palette header. Save keeps a working draft. Save "
-      "Campaign for Play updates the version available on the title screen. "
+      "Campaign for Play updates the version available on this device. "
       "Rename Campaign changes the name in Maker and on the title screen." },
+    { "Publish to Repository",
+      "In a developer checkout, open the official campaign and choose Campaigns, then "
+      "Publish to Repository. This saves the display name, overworld and linked puzzles in the repository "
+      "and refreshes this build's playable copy." },
     { "Start from an overworld",
       "In a standalone overworld, choose Campaigns and Create from This "
       "Overworld "
@@ -297,12 +301,12 @@ inline constexpr Row draftRows[] {
       "Open the campaign in Maker, then choose Campaigns and Delete Campaign. "
       "This removes its overworld drafts and play saves. Shared puzzle drafts stay "
       "in the library. For the Official Campaign, "
-      "Restore Shipped Campaign restores its original name and levels, discards "
+      "Restore Shipped Campaign restores its original name and puzzles, discards "
       "local edits, and keeps your play saves." },
     { "Resize Board",
       "Blue shows added cells. Red shows cells that will be removed. Confirm a "
       "resize that cuts off tiles." },
-    { "Screen Camera",
+    { "Board Camera",
       "Use Camera to preview tilt and rotation, then apply the view to this "
       "draft." },
     { "Detached Camera",
@@ -315,8 +319,8 @@ inline constexpr Row draftRows[] {
       "Choose a saved draft. Both New Draft and Load ask before discarding "
       "unsaved edits." },
     { "Rename or delete a draft",
-      "Open Load and use Rename or Delete on the right of a saved level or "
-      "overworld. Level Selectors keep their links when a level is renamed." },
+      "Open Load and use Rename or Delete on the right of a saved puzzle or "
+      "overworld. Puzzle Selectors keep their links when a puzzle is renamed." },
     { "Recover an autosave",
       "Maker saves working edits as you go. When it finds an autosave on "
       "entry, choose Recover to reopen the board, then use Save to keep the "
@@ -348,13 +352,13 @@ inline constexpr Row overworldRows[] {
     { "Lorekeeper",
       "The overworld has one player start. Choose Lorekeeper in Characters to "
       "place it." },
-    { "Level Selectors",
-      "Place a Level Selector on a path and click it to attach any saved puzzle. "
+    { "Puzzle Selectors",
+      "Place a Puzzle Selector on a path and click it to attach any saved puzzle. "
       "Default Puzzles lists puzzles used by the default campaign. Saved Puzzles "
       "lists the rest. Save Campaign for Play includes puzzles linked to selectors." },
     { "Unlock order",
-      "Choose Order. Click the prerequisite first, then the level it unlocks. "
-      "Click the same destination again to remove the connection. A level with "
+      "Choose Order. Click the prerequisite first, then the puzzle it unlocks. "
+      "Click the same destination again to remove the connection. A puzzle with "
       "several prerequisites unlocks when all are complete." },
 };
 
@@ -365,7 +369,7 @@ inline constexpr Section sections[] {
     { "Viewport", viewportRows },
     { "Area tools", areaRows },
     { "Layers and history", layerRows },
-    { "Screen and tile properties", propertyRows },
+    { "Board and tile properties", propertyRows },
     { "Connections", connectionRows },
     { "Drafts and test play", draftRows },
     { "Overworld editing", overworldRows },

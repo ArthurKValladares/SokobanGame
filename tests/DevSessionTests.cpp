@@ -16,7 +16,7 @@ void testRoundTrip()
     const std::filesystem::path path = temp.path() / "dev-session.json";
     const sokoban::DevSession saved {
         .resumeOnLaunch = false,
-        .editorDocument = temp.path() / "levels/level 3/screen2.scr",
+        .editorDocument = temp.path() / "my campaign/puzzles/puzzle17.scr",
         .editingDocument = true,
         .activeLayer = 4,
         .tool = "decorations",

@@ -63,7 +63,7 @@ void writeGameplayRoute(const std::filesystem::path& path, const GameplayRoute& 
 [[nodiscard]] std::string gameplayRouteTextFingerprint(std::string_view text);
 
 // Fingerprints actual bytes and sorted relative paths of manifest.json,
-// animation_catalog.json and every levels/**/*.scr / levels/**/*.json.
+// animation_catalog.json and every campaign/**/*.scr / campaign/**/*.json.
 // Shader/model/texture payloads are deliberately excluded so their optimization
 // can reuse the same route. This is a gameplay/authoring identity, not a claim
 // that every visual asset is identical. Missing required inputs throw.

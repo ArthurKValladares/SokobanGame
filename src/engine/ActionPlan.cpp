@@ -12,15 +12,15 @@ namespace {
 std::optional<MoveDirection> movementDirection(
     GridPosition3 from,
     GridPosition3 to,
-    const Level* level = nullptr)
+    const Puzzle* puzzle = nullptr)
 {
-    if (level) {
+    if (puzzle) {
         for (const auto direction : { MoveDirection::Up,
                                       MoveDirection::Right,
                                       MoveDirection::Down,
                                       MoveDirection::Left }) {
             const auto exit =
-                level->portalCrossing(from, rules::directionOffset(direction));
+                puzzle->portalCrossing(from, rules::directionOffset(direction));
             if (exit && exit->exit.x == to.x && exit->exit.y == to.y &&
                 to.z <= exit->exit.z) {
                 return direction;
@@ -63,19 +63,19 @@ std::optional<MoveDirection> movementDirection(
 // and is no longer there. Only direct input pushes, so this is not derived for
 // automatic steps.
 [[nodiscard]] bool derivePlayerPushing(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& before,
     const GameState& after,
     MoveDirection playerInput)
 {
     for (std::size_t playerIndex = 0; playerIndex < before.players.size(); ++playerIndex) {
         const GameState::Player& player = before.players[playerIndex];
-        const auto abilities = rules::heroAbilities(level, before, playerIndex);
+        const auto abilities = rules::heroAbilities(puzzle, before, playerIndex);
         if (abilities.pushPower == 0) {
             continue;
         }
         const auto attempted =
-            rules::heroMovementTarget(level, before, playerIndex, playerInput);
+            rules::heroMovementTarget(puzzle, before, playerIndex, playerInput);
         if (attempted.teleportBeam) continue;
         const GridPosition3 pushCell = attempted.cell;
         const std::size_t count =
@@ -106,7 +106,7 @@ std::optional<MoveDirection> movementDirection(
 // ended in the column of the cell that player vacated. The z coordinate may
 // differ when the pulled unit falls or sinks after entering the vacated cell.
 [[nodiscard]] bool derivePlayerPulling(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& before,
     const GameState& after,
     std::optional<MoveDirection> playerInput)
@@ -120,18 +120,18 @@ std::optional<MoveDirection> movementDirection(
     for (std::size_t playerIndex = 0;
          playerIndex < playerCount;
          ++playerIndex) {
-        if (!before.players[playerIndex].abilities(level.character())
+        if (!before.players[playerIndex].abilities(puzzle.character())
                  .has(CharacterAbility::Pull)) {
             continue;
         }
         if (playerInput && !before.players[playerIndex].sliding &&
-            rules::heroMovementTarget(level, before, playerIndex, *playerInput).teleportBeam) {
+            rules::heroMovementTarget(puzzle, before, playerIndex, *playerInput).teleportBeam) {
             continue;
         }
         const std::optional<MoveDirection> direction = movementDirection(
             before.players[playerIndex].cell,
             after.players[playerIndex].cell,
-            &level);
+            &puzzle);
         if (!direction) {
             continue;
         }
@@ -240,7 +240,7 @@ void addChanged(
 // The one planning core. Every planner is this with a different scope and a
 // different answer to whether it chains, which keeps them from drifting apart.
 [[nodiscard]] std::optional<plans::PlannedAction> planScoped(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& state,
     std::optional<MoveDirection> playerInput,
     const rules::StepRates& rates,
@@ -249,7 +249,7 @@ void addChanged(
     bool chainSlides)
 {
     rules::StepResult firstStep = rules::scopedStepWithEvents(
-        level, state, playerInput, rates, scope);
+        puzzle, state, playerInput, rates, scope);
     GameState current = std::move(firstStep.state);
     if (current == state) {
         return std::nullopt;
@@ -281,7 +281,7 @@ void addChanged(
         while (static_cast<int>(planned.legs.size()) < plans::maxChainedSteps &&
             anySlideMomentumWithin(current, closure)) {
             rules::StepResult step = rules::scopedStepWithEvents(
-                level, current, std::nullopt, rates, chainScope);
+                puzzle, current, std::nullopt, rates, chainScope);
             planned.pressurePlateActivityChanged =
                 planned.pressurePlateActivityChanged ||
                 step.pressurePlateActivityChanged;
@@ -315,7 +315,7 @@ void addChanged(
     float durationWeight = 0.0f;
     const GameState* previous = &state;
     for (const auto& leg : planned.legs) {
-        durationWeight += plans::stepDurationWeight(&level, *previous, leg);
+        durationWeight += plans::stepDurationWeight(&puzzle, *previous, leg);
         previous = &leg;
     }
     plan.durationSeconds = stepDurationSeconds * durationWeight;
@@ -325,11 +325,11 @@ void addChanged(
         // Only the first leg is input-driven, so a push is judged there.
         plan.playerPushing = firstStep.playerPushedAlly ||
             derivePlayerPushing(
-                level, plan.before, planned.legs.front(), *playerInput);
+                puzzle, plan.before, planned.legs.front(), *playerInput);
     }
     if (plans::anyPlayerMoved(plan.before, planned.legs.front())) {
         plan.playerPulling =
-            derivePlayerPulling(level, plan.before, planned.legs.front(), playerInput);
+            derivePlayerPulling(puzzle, plan.before, planned.legs.front(), playerInput);
     }
     if (!playerInput) {
         // Nothing was driving a facing, so take it from whoever moved - a
@@ -374,17 +374,17 @@ void addChanged(
 } // namespace
 
 std::optional<std::size_t> stoneBrokenByPlayer(
-    const Level& level, const ActionPlan& action, std::size_t playerIndex)
+    const Puzzle& puzzle, const ActionPlan& action, std::size_t playerIndex)
 {
     if (action.reversed || !action.facingDirection ||
         playerIndex >= action.before.players.size()) return std::nullopt;
     const auto& player = action.before.players[playerIndex];
     if (player.dead || player.sliding ||
-        !rules::heroAbilities(level, action.before, playerIndex).breaksStones) {
+        !rules::heroAbilities(puzzle, action.before, playerIndex).breaksStones) {
         return std::nullopt;
     }
     const auto attempted = rules::heroMovementTarget(
-        level, action.before, playerIndex, *action.facingDirection);
+        puzzle, action.before, playerIndex, *action.facingDirection);
     if (attempted.teleportBeam) return std::nullopt;
     const EntityId playerId = resolvedEntityId(EntityKind::Player, player.id, playerIndex);
     const auto afterPlayer = std::ranges::find_if(action.after.players, [&](const auto& after) {
@@ -411,21 +411,21 @@ std::optional<std::size_t> stoneBrokenByPlayer(
 }
 
 std::optional<GridPosition3> redGateUnlockedByPlayer(
-    const Level& level, const ActionPlan& action, std::size_t playerIndex)
+    const Puzzle& puzzle, const ActionPlan& action, std::size_t playerIndex)
 {
     if (action.reversed || !action.facingDirection ||
         playerIndex >= action.before.players.size()) return std::nullopt;
     const auto& player = action.before.players[playerIndex];
     if (player.dead || player.sliding ||
-        !rules::heroAbilities(level, action.before, playerIndex).unlocksRedGates) {
+        !rules::heroAbilities(puzzle, action.before, playerIndex).unlocksRedGates) {
         return std::nullopt;
     }
     const auto attempted = rules::heroMovementTarget(
-        level, action.before, playerIndex, *action.facingDirection);
+        puzzle, action.before, playerIndex, *action.facingDirection);
     if (attempted.teleportBeam) return std::nullopt;
-    const auto* gate = level.gateAt(attempted.cell);
+    const auto* gate = puzzle.gateAt(attempted.cell);
     if (!gate || !rules::redBeamCanUnlockGate(*gate) ||
-        rules::isGateOpen(level, action.before, *gate) ||
+        rules::isGateOpen(puzzle, action.before, *gate) ||
         std::ranges::find(action.before.unlockedGates, gate->cell) !=
             action.before.unlockedGates.end() ||
         std::ranges::find(action.after.unlockedGates, gate->cell) ==
@@ -460,11 +460,11 @@ float stoneBreakContactSeconds(
 }
 
 float stepDurationWeight(
-    const Level* level, const GameState& before, const GameState& after)
+    const Puzzle* puzzle, const GameState& before, const GameState& after)
 {
-    if (level == nullptr) return 1.0f;
+    if (puzzle == nullptr) return 1.0f;
     for (std::size_t index = 0; index < before.movables.size(); ++index) {
-        if (rules::lilyPadDrivenByRock(*level, before, after, index)) {
+        if (rules::lilyPadDrivenByRock(*puzzle, before, after, index)) {
             return config::rockDrivenLilyPadMovementDurationMultiplier;
         }
     }
@@ -485,15 +485,15 @@ float stepDurationWeight(
         });
         if (riding) return 1.0f;
         const bool water = tileTypeIsWater(
-            level->supportingTileAt(from.cell).value_or(TileType::Air)) ||
-            tileTypeIsWater(level->supportingTileAt(to.cell).value_or(TileType::Air));
+            puzzle->supportingTileAt(from.cell).value_or(TileType::Air)) ||
+            tileTypeIsWater(puzzle->supportingTileAt(to.cell).value_or(TileType::Air));
         skipping = skipping || (water && (from.sliding || to.sliding));
     }
     return skipping ? 0.5f : 1.0f;
 }
 
 std::vector<float> legDurations(
-    const Level* level, const GameState& before,
+    const Puzzle* puzzle, const GameState& before,
     const std::vector<GameState>& legs, float totalSeconds)
 {
     if (legs.empty()) return { std::max(totalSeconds, 0.0f) };
@@ -501,7 +501,7 @@ std::vector<float> legDurations(
     float weight = 0.0f;
     const GameState* previous = &before;
     for (const auto& leg : legs) {
-        const float next = stepDurationWeight(level, *previous, leg);
+        const float next = stepDurationWeight(puzzle, *previous, leg);
         durations.push_back(next);
         weight += next;
         previous = &leg;
@@ -560,7 +560,7 @@ bool anySlideMomentum(const GameState& state)
 }
 
 std::optional<PlannedAction> planPlayerStep(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& state,
     MoveDirection input,
     const rules::StepRates& rates,
@@ -572,7 +572,7 @@ std::optional<PlannedAction> planPlayerStep(
         return std::nullopt;
     }
     return planScoped(
-        level,
+        puzzle,
         state,
         input,
         rates,
@@ -582,7 +582,7 @@ std::optional<PlannedAction> planPlayerStep(
 }
 
 std::optional<PlannedAction> planSlides(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& state,
     std::vector<EntityId> sliders,
     const rules::StepRates& rates,
@@ -595,7 +595,7 @@ std::optional<PlannedAction> planSlides(
         return std::nullopt;
     }
     return planScoped(
-        level,
+        puzzle,
         state,
         std::nullopt,
         rates,
@@ -608,7 +608,7 @@ std::optional<PlannedAction> planSlides(
 }
 
 std::optional<PlannedAction> planConveyorRides(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& state,
     std::vector<EntityId> riders,
     const rules::StepRates& rates,
@@ -619,7 +619,7 @@ std::optional<PlannedAction> planConveyorRides(
         return std::nullopt;
     }
     return planScoped(
-        level,
+        puzzle,
         state,
         std::nullopt,
         rates,
@@ -629,7 +629,7 @@ std::optional<PlannedAction> planConveyorRides(
 }
 
 std::optional<PlannedAction> planTurretVolley(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& state,
     std::vector<EntityId> turrets,
     const rules::StepRates& rates,
@@ -640,7 +640,7 @@ std::optional<PlannedAction> planTurretVolley(
         return std::nullopt;
     }
     return planScoped(
-        level,
+        puzzle,
         state,
         std::nullopt,
         rates,
@@ -650,7 +650,7 @@ std::optional<PlannedAction> planTurretVolley(
 }
 
 std::optional<PlannedAction> planRobotPatrols(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& state,
     std::vector<EntityId> robots,
     const rules::StepRates& rates,
@@ -661,7 +661,7 @@ std::optional<PlannedAction> planRobotPatrols(
         return std::nullopt;
     }
     return planScoped(
-        level, state, std::nullopt, rates,
+        puzzle, state, std::nullopt, rates,
         secondsPerTile,
         rules::StepScope { .actors = std::move(robots) }, false);
 }
@@ -708,17 +708,17 @@ std::vector<EntityId> slidingEntities(const GameState& state)
 namespace {
 
 std::vector<EntityId> surfaceRiders(
-    const Level& level, const GameState& state, bool streamsOnly)
+    const Puzzle& puzzle, const GameState& state, bool streamsOnly)
 {
     std::vector<EntityId> ids;
     const auto driven = [&](GridPosition3 cell) {
-        if (streamsOnly && (!rules::waterStreamDirectionAt(level, cell) ||
-                rules::conveyorDirectionForTile(level.tileAt(
+        if (streamsOnly && (!rules::waterStreamDirectionAt(puzzle, cell) ||
+                rules::conveyorDirectionForTile(puzzle.tileAt(
                     static_cast<uint32_t>(cell.x), static_cast<uint32_t>(cell.y),
                     static_cast<uint32_t>(cell.z))))) {
             return false;
         }
-        return rules::conveyorDirectionAt(level, state, cell).has_value();
+        return rules::conveyorDirectionAt(puzzle, state, cell).has_value();
     };
     for (std::size_t i = 0; i < state.players.size(); ++i) {
         const GameState::Player& player = state.players[i];
@@ -750,14 +750,14 @@ std::vector<EntityId> surfaceRiders(
 
 } // namespace
 
-std::vector<EntityId> conveyorRiders(const Level& level, const GameState& state)
+std::vector<EntityId> conveyorRiders(const Puzzle& puzzle, const GameState& state)
 {
-    return surfaceRiders(level, state, false);
+    return surfaceRiders(puzzle, state, false);
 }
 
-std::vector<EntityId> waterStreamRiders(const Level& level, const GameState& state)
+std::vector<EntityId> waterStreamRiders(const Puzzle& puzzle, const GameState& state)
 {
-    return surfaceRiders(level, state, true);
+    return surfaceRiders(puzzle, state, true);
 }
 
 ActionPlan fromMirrorPreview(
@@ -776,14 +776,14 @@ ActionPlan fromMirrorPreview(
 }
 
 std::optional<ActionPlan> restart(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameState& state,
     float durationSeconds)
 {
     if (rules::anyPlayerDead(state)) {
         return std::nullopt;
     }
-    GameState restarted = rules::initialState(level);
+    GameState restarted = rules::initialState(puzzle);
     if (state == restarted) {
         return std::nullopt;
     }

@@ -197,9 +197,9 @@ TurretParticleEffects flameEffects()
 void testFlamesOnlyAcquireOrganicTargets()
 {
     TEST("flames acquire organic targets while other units occlude without drawing fire");
-    const Level level = Level::loadFromLayers({ { "........", "........" },
+    const Puzzle puzzle = Puzzle::loadFromLayers({ { "........", "........" },
         { "e   R   ", " C      " } }, "organic flame targets");
-    const auto initial = rules::initialState(level);
+    const auto initial = rules::initialState(puzzle);
     for (const auto& definition : tileTypeDefinitionTable) {
         if (!tileTypeIsMovableObject(definition.type)) continue;
         auto state = initial;
@@ -207,8 +207,8 @@ void testFlamesOnlyAcquireOrganicTargets()
         // A character behind the item cannot make an ineligible blocker a target.
         state.players[0].cell = { 6, 0, 1 };
         TurretFlameSystem flames;
-        flames.update(level, state, 0.0f);
-        flames.update(level, state, 0.08f);
+        flames.update(puzzle, state, 0.0f);
+        flames.update(puzzle, state, 0.08f);
         RenderFrameData frame;
         flames.appendRenderData(frame, flameEffects());
         if (tileTypeIsOrganic(definition.type)) {
@@ -230,8 +230,8 @@ void testFlamesOnlyAcquireOrganicTargets()
             state.players[0].cell = { 4, 0, 1 };
         }
         TurretFlameSystem flames;
-        flames.update(level, state, 0.0f);
-        flames.update(level, state, 0.08f);
+        flames.update(puzzle, state, 0.0f);
+        flames.update(puzzle, state, 0.08f);
         RenderFrameData frame;
         flames.appendRenderData(frame, flameEffects());
         CHECK(std::ranges::any_of(frame.flameVolumes, [](const auto& volume) {
@@ -243,13 +243,13 @@ void testFlamesOnlyAcquireOrganicTargets()
 void testFlameMetricsCountOwnedRenderPrimitives()
 {
     TEST("flame metrics distinguish retained jets and appended source geometry");
-    const Level level = Level::loadFromLayers({ { ".......", "......." },
+    const Puzzle puzzle = Puzzle::loadFromLayers({ { ".......", "......." },
         { "e    \x01 ", " C     " } }, "flame metrics");
-    auto state = rules::initialState(level);
+    auto state = rules::initialState(puzzle);
     TurretFlameSystem flames;
     flames.beginMetricsFrame();
-    flames.update(level, state, 0.0f);
-    flames.update(level, state, 0.08f);
+    flames.update(puzzle, state, 0.0f);
+    flames.update(puzzle, state, 0.08f);
     RenderFrameData frame;
     frame.particles.push_back({});
     frame.flameVolumes.push_back({});
@@ -278,7 +278,7 @@ void testFlameMetricsCountOwnedRenderPrimitives()
     CHECK(flames.metrics().renderedFlameParticles == metrics.renderedFlameParticles * 2);
     state.movables[0].dead = true;
     flames.beginMetricsFrame();
-    flames.update(level, state, 0.0f);
+    flames.update(puzzle, state, 0.0f);
     flames.appendRenderData(frame, flameEffects());
     CHECK(flames.metrics().activeFlameJets == 0);
     CHECK(flames.metrics().renderedFlameVolumes == 0);
@@ -290,9 +290,9 @@ void testFlameMetricsCountOwnedRenderPrimitives()
 void testOpenSkyFlameRaysTerminateAndFindOffboardCharacters()
 {
     TEST("open sky flame rays end without a target and reach protected offboard characters");
-    const Level level = Level::loadFromLayers({ { "....", "...." },
+    const Puzzle puzzle = Puzzle::loadFromLayers({ { "....", "...." },
         { "e   ", " C  " } }, "open sky flame bounds");
-    const auto initial = rules::initialState(level);
+    const auto initial = rules::initialState(puzzle);
     for (const auto source : { GridPosition3 { 0, 0, 1 },
              GridPosition3 { -5, -3, 1 }, GridPosition3 { 7, 4, 1 } }) {
         for (uint8_t turn = 0; turn < 4; ++turn) {
@@ -301,8 +301,8 @@ void testOpenSkyFlameRaysTerminateAndFindOffboardCharacters()
             state.movables[0].quarterTurns = turn;
             state.players[0].dead = true;
             TurretFlameSystem flames;
-            flames.update(level, state, 0.0f);
-            flames.update(level, state, 0.08f);
+            flames.update(puzzle, state, 0.0f);
+            flames.update(puzzle, state, 0.08f);
             RenderFrameData empty;
             flames.appendRenderData(empty, flameEffects());
             CHECK(empty.flameVolumes.empty());
@@ -314,8 +314,8 @@ void testOpenSkyFlameRaysTerminateAndFindOffboardCharacters()
             state.players[0].character = CharacterType::Cleric;
             state.players[0].cell = { source.x + offset.x * 12,
                 source.y + offset.y * 12, source.z };
-            flames.update(level, state, 0.0f);
-            flames.update(level, state, 0.08f);
+            flames.update(puzzle, state, 0.0f);
+            flames.update(puzzle, state, 0.08f);
             RenderFrameData targeted;
             flames.appendRenderData(targeted, flameEffects());
             CHECK(targeted.flameVolumes.size() == 1);
@@ -366,9 +366,9 @@ void testEffectCpuScopeCoverage()
 void testFlameGrowsThenStaysActiveAndFlickersUntilSightlineClears()
 {
     TEST("flame grows in the existing laser time and burns while a target remains");
-    const Level level = Level::loadFromLayers({ { ".......", "......." },
+    const Puzzle puzzle = Puzzle::loadFromLayers({ { ".......", "......." },
         { "e    \x01 ", " C     " } }, "flamethrower");
-    auto state = rules::initialState(level);
+    auto state = rules::initialState(puzzle);
     TurretFlameSystem flames;
     RenderFrameData frame;
     const auto render = [&] {
@@ -376,16 +376,16 @@ void testFlameGrowsThenStaysActiveAndFlickersUntilSightlineClears()
         frame.flameVolumes.clear();
         flames.appendRenderData(frame, flameEffects());
     };
-    flames.update(level, state, 0.0f);
+    flames.update(puzzle, state, 0.0f);
     render();
     CHECK(frame.flameVolumes.empty());
-    flames.update(level, state, 0.04f);
+    flames.update(puzzle, state, 0.04f);
     render();
     CHECK(!frame.flameVolumes.empty());
     CHECK(std::ranges::all_of(frame.flameVolumes, [](const auto& volume) {
         return volume.end.x < 3.4f && !volume.impactEnd;
     }));
-    flames.update(level, state, 0.04f);
+    flames.update(puzzle, state, 0.04f);
     render();
     CHECK(std::ranges::any_of(frame.flameVolumes, [](const auto& volume) {
         return volume.impactEnd && near(volume.end.x, 5.5f) &&
@@ -394,7 +394,7 @@ void testFlameGrowsThenStaysActiveAndFlickersUntilSightlineClears()
     const auto particleCount = frame.particles.size();
     CHECK(frame.flameVolumes.size() == 1);
     const auto firstFlow = frame.flameVolumes.front().flow;
-    flames.update(level, state, 10.0f);
+    flames.update(puzzle, state, 10.0f);
     render();
     CHECK(frame.particles.size() == particleCount);
     CHECK(frame.flameVolumes.front().flow != firstFlow);
@@ -402,22 +402,22 @@ void testFlameGrowsThenStaysActiveAndFlickersUntilSightlineClears()
     CHECK(!frame.flameVolumes.front().drawOnTop);
     // Clear the crystal without moving the turret. Empty space is not a target.
     state.movables[1].cell = { 5, 1, 1 };
-    flames.update(level, state, 0.01f);
+    flames.update(puzzle, state, 0.01f);
     render();
     CHECK(frame.flameVolumes.empty());
     // Reacquiring the crystal starts at the nozzle again.
     state.movables[1].cell = { 2, 0, 1 };
-    flames.update(level, state, 0.0f);
+    flames.update(puzzle, state, 0.0f);
     render();
     CHECK(frame.flameVolumes.empty());
-    flames.update(level, state, 0.08f);
+    flames.update(puzzle, state, 0.08f);
     render();
     CHECK(!frame.flameVolumes.empty());
     CHECK(std::ranges::all_of(frame.flameVolumes, [](const auto& volume) {
         return volume.end.x <= 2.5f;
     }));
     state.movables[0].dead = true;
-    flames.update(level, state, 0.0f);
+    flames.update(puzzle, state, 0.0f);
     render();
     CHECK(frame.flameVolumes.empty());
 }
@@ -425,29 +425,29 @@ void testFlameGrowsThenStaysActiveAndFlickersUntilSightlineClears()
 void testFlameReachesProtectedHeroesBeyondEveryBoardEdge()
 {
     TEST("flames reach protected heroes beyond each board edge and stop when the ray misses");
-    const Level level = Level::loadFromDefinition({
+    const Puzzle puzzle = Puzzle::loadFromDefinition({
         .layers = { { ".....", ".....", ".....", ".....", "....." },
             { "     ", "     ", "  eKC", "     ", "     " } },
         .character = CharacterType::Cleric,
     }, "exterior flame targets");
     for (const auto direction : { MoveDirection::Up, MoveDirection::Down,
              MoveDirection::Left, MoveDirection::Right }) {
-        auto state = rules::initialState(level);
+        auto state = rules::initialState(puzzle);
         const auto origin = state.movables[0].cell;
         while (rules::turretDirection(state.movables[0]) != direction) {
             ++state.movables[0].quarterTurns;
         }
         state.players[0].cell = rules::movementTarget(origin, direction, 12);
         state.players[1].cell = rules::movementTarget(origin, direction, 13);
-        CHECK(!level.inBounds(state.players[0].cell));
-        CHECK(!level.inBounds(state.players[1].cell));
-        const auto protection = rules::clericGravityProtection(level, state);
+        CHECK(!puzzle.inBounds(state.players[0].cell));
+        CHECK(!puzzle.inBounds(state.players[1].cell));
+        const auto protection = rules::clericGravityProtection(puzzle, state);
         CHECK(protection[0]);
         CHECK(protection[1]);
 
         TurretFlameSystem flames;
-        flames.update(level, state, 0.0f);
-        flames.update(level, state, 0.08f);
+        flames.update(puzzle, state, 0.0f);
+        flames.update(puzzle, state, 0.08f);
         RenderFrameData frame;
         flames.appendRenderData(frame, flameEffects());
         CHECK(frame.flameVolumes.size() == 1);
@@ -463,7 +463,7 @@ void testFlameReachesProtectedHeroesBeyondEveryBoardEdge()
         for (auto& player : state.players) {
             player.cell = rules::movementTarget(player.cell, rules::rotateDirection(direction, 1));
         }
-        flames.update(level, state, 0.01f);
+        flames.update(puzzle, state, 0.01f);
         frame.particles.clear();
         frame.flameVolumes.clear();
         flames.appendRenderData(frame, flameEffects());
@@ -476,18 +476,18 @@ void testFlameReachesProtectedHeroesBeyondEveryBoardEdge()
 void testFlameStopsAtWallAndRestartsAfterRotation()
 {
     TEST("flame stops at the first wall and follows turret orientation");
-    const Level level = Level::loadFromLayers({ { ".......", ".......", "......." },
+    const Puzzle puzzle = Puzzle::loadFromLayers({ { ".......", ".......", "......." },
         { "e .  \x01 ", " C     ", "       " } }, "flame wall");
-    auto state = rules::initialState(level);
+    auto state = rules::initialState(puzzle);
     TurretFlameSystem flames;
-    flames.update(level, state, 0.0f);
-    flames.update(level, state, 0.08f);
+    flames.update(puzzle, state, 0.0f);
+    flames.update(puzzle, state, 0.08f);
     RenderFrameData frame;
     flames.appendRenderData(frame, flameEffects());
     CHECK(frame.flameVolumes.empty());
     CHECK(frame.particles.empty());
     state.movables[0].quarterTurns = 1; // Turns away from the wall.
-    flames.update(level, state, 0.1f);
+    flames.update(puzzle, state, 0.1f);
     frame.particles.clear();
     frame.flameVolumes.clear();
     flames.appendRenderData(frame, flameEffects());
@@ -510,7 +510,7 @@ void testFlameStartsBetweenTheRenderedBarrelsInEveryDirection()
                 .turretCell = { 2, 3, 1 },
                 .targetCell = { 2 + offset.x * 4, 3 + offset.y * 4, 1 },
                 .direction = directions[turn] }, 0.0f);
-            flames.update(Level {}, {}, 0.08f);
+            flames.update(Puzzle {}, {}, 0.08f);
             RenderFrameData frame;
             // The rendered center includes a recoil offset and a raised base.
             frame.tiles.push_back({ .position = { 2.62f - scale * 0.5f, 3.48f - scale * 0.5f },
@@ -550,7 +550,7 @@ void testFlameFrontTraversesPortalSegmentsInOrderAndLethalShotsExpire()
             { .from = { 0, 0, 1 }, .to = { 3, 0, 1 }, .toEdge = { 1, 0 } },
             { .from = { 6, 3, 1 }, .to = { 8, 3, 1 }, .fromEdge = { -1, 0 } },
         } }, 0.0f);
-    const Level empty;
+    const Puzzle empty;
     flames.update(empty, {}, 0.02f);
     RenderFrameData frame;
     flames.appendRenderData(frame, flameEffects());
@@ -579,12 +579,12 @@ void testFlameFrontTraversesPortalSegmentsInOrderAndLethalShotsExpire()
 void testFlameContactUsesRenderedMuzzleAndTargetTransforms()
 {
     TEST("flame connects the rendered muzzle to the target center through scale and motion");
-    const Level level = Level::loadFromLayers({ { "........", "........" },
+    const Puzzle puzzle = Puzzle::loadFromLayers({ { "........", "........" },
         { "e   \x01   ", " C      " } }, "rendered flame contact");
-    const auto state = rules::initialState(level);
+    const auto state = rules::initialState(puzzle);
     TurretFlameSystem flames;
-    flames.update(level, state, 0.0f);
-    flames.update(level, state, 0.08f);
+    flames.update(puzzle, state, 0.0f);
+    flames.update(puzzle, state, 0.08f);
     RenderFrameData frame;
     frame.tiles.push_back({ .cell = state.movables[0].cell,
         .position = { 0.1f, 0.1f }, .size = { 0.8f, 0.8f },
@@ -642,9 +642,9 @@ void testFlameContactUsesRenderedMuzzleAndTargetTransforms()
 void testContactWispsAndSparksStartOnArrivalAndRemainBounded()
 {
     TEST("contact wisps and sparks appear on arrival without an endpoint glow or particle buildup");
-    const Level level = Level::loadFromLayers({ { "........", "........" },
+    const Puzzle puzzle = Puzzle::loadFromLayers({ { "........", "........" },
         { "e   \x01   ", " C      " } }, "flame contact particles");
-    const auto state = rules::initialState(level);
+    const auto state = rules::initialState(puzzle);
     const TurretParticleEffects effects {
         .glowTexture = RenderTexture { 14 }, .sparkTexture = RenderTexture { 15 },
     };
@@ -674,15 +674,15 @@ void testContactWispsAndSparksStartOnArrivalAndRemainBounded()
                     length(particle.position - frame.flameVolumes.front().start) < 0.0001f);
         }));
     };
-    flames.update(level, state, 0.0f);
-    flames.update(level, state, 0.04f);
+    flames.update(puzzle, state, 0.0f);
+    flames.update(puzzle, state, 0.04f);
     render();
     CHECK(frame.flameVolumes.size() == 1);
     CHECK(wisps() == 0);
     CHECK(sparks() == 0);
     checkMuzzleGlow();
 
-    flames.update(level, state, 0.04f);
+    flames.update(puzzle, state, 0.04f);
     render();
     CHECK(wisps() > 0);
     CHECK(sparks() > 0);
@@ -691,7 +691,7 @@ void testContactWispsAndSparksStartOnArrivalAndRemainBounded()
     const auto arrivedSparks = sparks();
     const auto arrivedParticles = frame.particles.size();
     for (const float elapsed : { 10.0f, 60.0f, 600.0f }) {
-        flames.update(level, state, elapsed);
+        flames.update(puzzle, state, elapsed);
         render();
         CHECK(frame.flameVolumes.size() == 1);
         CHECK(frame.particles.size() == arrivedParticles);
@@ -722,9 +722,9 @@ GameplaySession::Action flameMotion(const GameState& state, EntityTarget target,
 void testFlameRayBoundsIncludeInterpolatedOffboardTargets()
 {
     TEST("flame ray bounds include rendered targets beyond their authoritative offboard cells");
-    const Level level = Level::loadFromLayers({ { "....", "...." },
+    const Puzzle puzzle = Puzzle::loadFromLayers({ { "....", "...." },
         { "e   ", " C  " } }, "interpolated offboard flame bounds");
-    auto state = rules::initialState(level);
+    auto state = rules::initialState(puzzle);
     state.players[0].character = CharacterType::Cleric;
     state.players[0].cell = { 6, 0, 1 };
     GameplayPresentation presentation;
@@ -734,8 +734,8 @@ void testFlameRayBoundsIncludeInterpolatedOffboardTargets()
     presentation.beginAction(action, state);
     presentation.seekAction(action, 0.9f);
     TurretFlameSystem flames;
-    flames.update(level, state, 0.0f, &presentation);
-    flames.update(level, state, 0.08f, &presentation);
+    flames.update(puzzle, state, 0.0f, &presentation);
+    flames.update(puzzle, state, 0.08f, &presentation);
     RenderFrameData frame;
     flames.appendRenderData(frame, flameEffects());
     CHECK(frame.flameVolumes.size() == 1);
@@ -751,16 +751,16 @@ void testFlameRayBoundsIncludeInterpolatedOffboardTargets()
 void testFlameTracksAnInterpolatedTargetDuringAShotHold()
 {
     TEST("flame follows a moving target every frame without replaying its startup");
-    const Level level = Level::loadFromLayers({ { "........", "........" },
+    const Puzzle puzzle = Puzzle::loadFromLayers({ { "........", "........" },
         { "e   \x01   ", " C      " } }, "moving flame target");
-    const auto state = rules::initialState(level);
+    const auto state = rules::initialState(puzzle);
     const auto& turret = state.movables[0];
     const auto& crystal = state.movables[1];
     GameplayPresentation presentation;
     presentation.resetEntities(state);
     TurretFlameSystem flames;
-    flames.update(level, state, 0.0f, &presentation);
-    flames.update(level, state, 0.08f, &presentation);
+    flames.update(puzzle, state, 0.0f, &presentation);
+    flames.update(puzzle, state, 0.08f, &presentation);
     const auto action = flameMotion(state, { EntityKind::Movable, crystal.id },
         { 4.0f, 0.0f, 1.0f }, { 5.0f, 0.0f, 1.0f });
     presentation.beginAction(action, state);
@@ -770,7 +770,7 @@ void testFlameTracksAnInterpolatedTargetDuringAShotHold()
         .targetCell = crystal.cell, .direction = MoveDirection::Right }, 0.08f);
     for (const float sample : { 0.25f, 0.70f }) {
         presentation.seekAction(action, sample);
-        flames.update(level, state, 0.01f, &presentation);
+        flames.update(puzzle, state, 0.01f, &presentation);
         RenderFrameData frame;
         flames.appendRenderData(frame, flameEffects());
         CHECK(frame.flameVolumes.size() == 1);
@@ -787,20 +787,20 @@ void testFlameTracksAnInterpolatedTargetDuringAShotHold()
 void testNonOrganicBlockerCrossingRenderedPathStopsTheFlame()
 {
     TEST("an interpolated nonorganic blocker immediately stops a mature flame");
-    const Level level = Level::loadFromLayers({ { "........", "........", "........" },
+    const Puzzle puzzle = Puzzle::loadFromLayers({ { "........", "........", "........" },
         { "e     \x01 ", "   R    ", " C      " } }, "crossing flame target");
-    const auto state = rules::initialState(level);
+    const auto state = rules::initialState(puzzle);
     const auto& crossing = state.movables[2];
     GameplayPresentation presentation;
     presentation.resetEntities(state);
     TurretFlameSystem flames;
-    flames.update(level, state, 0.0f, &presentation);
-    flames.update(level, state, 0.08f, &presentation);
+    flames.update(puzzle, state, 0.0f, &presentation);
+    flames.update(puzzle, state, 0.08f, &presentation);
     const auto action = flameMotion(state, { EntityKind::Movable, crossing.id },
         { 3.0f, 1.0f, 1.0f }, { 3.0f, 0.0f, 1.0f });
     presentation.beginAction(action, state);
     presentation.seekAction(action, 0.8f);
-    flames.update(level, state, 0.01f, &presentation);
+    flames.update(puzzle, state, 0.01f, &presentation);
     RenderFrameData frame;
     flames.appendRenderData(frame, flameEffects());
     CHECK(frame.flameVolumes.empty());
@@ -808,12 +808,12 @@ void testNonOrganicBlockerCrossingRenderedPathStopsTheFlame()
     // Seeking the same track back out of the ray reacquires the farther
     // crystal. A new jet starts at the nozzle and grows to that target.
     presentation.seekAction(action, 0.0f);
-    flames.update(level, state, 0.01f, &presentation);
+    flames.update(puzzle, state, 0.01f, &presentation);
     frame.particles.clear();
     frame.flameVolumes.clear();
     flames.appendRenderData(frame, flameEffects());
     CHECK(frame.flameVolumes.empty());
-    flames.update(level, state, 0.08f, &presentation);
+    flames.update(puzzle, state, 0.08f, &presentation);
     frame.particles.clear();
     frame.flameVolumes.clear();
     flames.appendRenderData(frame, flameEffects());
@@ -827,9 +827,9 @@ void testNonOrganicBlockerCrossingRenderedPathStopsTheFlame()
 void testShotHoldRetainsOnlyRemovedTargets()
 {
     TEST("shot hold retains a removed target but clears when a living target leaves");
-    const Level level = Level::loadFromLayers({ { "........", "........" },
+    const Puzzle puzzle = Puzzle::loadFromLayers({ { "........", "........" },
         { "e   \x01   ", " C      " } }, "held flame target");
-    auto state = rules::initialState(level);
+    auto state = rules::initialState(puzzle);
     const auto shot = rules::TurretShot {
         .turret = { EntityKind::Movable, state.movables[0].id },
         .target = { EntityKind::Movable, state.movables[1].id },
@@ -837,21 +837,21 @@ void testShotHoldRetainsOnlyRemovedTargets()
         .direction = MoveDirection::Right,
     };
     TurretFlameSystem flames;
-    flames.update(level, state, 0.0f);
-    flames.update(level, state, 0.08f);
+    flames.update(puzzle, state, 0.0f);
+    flames.update(puzzle, state, 0.08f);
     flames.triggerShot(shot, 0.08f);
     state.movables[1].cell.y = 1;
-    flames.update(level, state, 0.01f);
+    flames.update(puzzle, state, 0.01f);
     RenderFrameData frame;
     flames.appendRenderData(frame, flameEffects());
     CHECK(frame.flameVolumes.empty());
 
     state.movables[1].cell.y = 0;
-    flames.update(level, state, 0.0f);
-    flames.update(level, state, 0.08f);
+    flames.update(puzzle, state, 0.0f);
+    flames.update(puzzle, state, 0.08f);
     flames.triggerShot(shot, 0.08f);
     state.movables[1].dead = true;
-    flames.update(level, state, 0.01f);
+    flames.update(puzzle, state, 0.01f);
     // The source can still animate after its target disappears. Keep the
     // retained impact at the last target center while tracking this muzzle.
     frame.tiles.push_back({ .cell = state.movables[0].cell,
@@ -866,7 +866,7 @@ void testShotHoldRetainsOnlyRemovedTargets()
         CHECK(near(frame.flameVolumes.front().start.z, 1.1f + 0.8f * 0.8496013f));
         CHECK(frame.flameVolumes.front().impactEnd);
     }
-    flames.update(level, state, 0.30f);
+    flames.update(puzzle, state, 0.30f);
     frame.particles.clear();
     frame.flameVolumes.clear();
     flames.appendRenderData(frame, flameEffects());
@@ -876,21 +876,21 @@ void testShotHoldRetainsOnlyRemovedTargets()
 void testMovingTurretKeepsItsFlameAttachedBeforeArrival()
 {
     TEST("a moving turret keeps firing from its interpolated muzzle");
-    const Level level = Level::loadFromLayers({ { "........", "........" },
+    const Puzzle puzzle = Puzzle::loadFromLayers({ { "........", "........" },
         { "e     \x01 ", " C      " } }, "moving flame source");
-    const auto state = rules::initialState(level);
+    const auto state = rules::initialState(puzzle);
     GameplayPresentation presentation;
     presentation.resetEntities(state);
     TurretFlameSystem flames;
-    flames.update(level, state, 0.0f, &presentation);
-    flames.update(level, state, 0.08f, &presentation);
+    flames.update(puzzle, state, 0.0f, &presentation);
+    flames.update(puzzle, state, 0.08f, &presentation);
     const auto action = flameMotion(state, { EntityKind::Movable, state.movables[0].id },
         { 0.0f, 0.0f, 1.0f }, { 1.0f, 0.0f, 1.0f });
     presentation.beginAction(action, state);
     for (const float sample : { 0.3f, 0.7f }) {
         presentation.seekAction(action, sample);
         CHECK(presentation.movables()[0].moving);
-        flames.update(level, state, 0.01f, &presentation);
+        flames.update(puzzle, state, 0.01f, &presentation);
         RenderFrameData frame;
         flames.appendRenderData(frame, flameEffects());
         CHECK(frame.flameVolumes.size() == 1);

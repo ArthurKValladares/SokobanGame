@@ -42,8 +42,8 @@ def _write_jsonl(path, rows):
 def _context(frame):
     workload = frame["workload"]
     return {
-        "context": frame["context"], "level": str(frame["level"]),
-        "screen": str(frame["screen"]),
+        "context": frame["context"], "puzzle": str(frame["puzzle"]),
+        "overworldScreen": str(frame["overworldScreen"]),
         "swapchain": f'{workload["swapchainWidth"]}x{workload["swapchainHeight"]}',
         "render": f'{workload["renderWidth"]}x{workload["renderHeight"]}',
         "render_scale_percent": str(workload["renderScalePercent"]),
@@ -63,7 +63,7 @@ def make_session(root, name, values=(10.0,), *, ids=None, scenes=None,
     directory.mkdir()
     values = list(values)
     ids = list(range(1, len(values) + 1)) if ids is None else list(ids)
-    scenes = [("gameplay", 5, 3)] * len(values) if scenes is None else list(scenes)
+    scenes = [("gameplay", 5, -1)] * len(values) if scenes is None else list(scenes)
     fields = {
         "game_version": "0.1.0", "source_revision_at_configure": "fixture-revision",
         "source_dirty_at_configure": "false", "build_configuration": "RelWithDebInfo",
@@ -99,7 +99,7 @@ def make_session(root, name, values=(10.0,), *, ids=None, scenes=None,
             "type": "frame", "frame_id": frame_id,
             "interval_frame_id": ids[index - 1] if index else 0,
             "elapsed_s": index / 60.0, "context": scene[0],
-            "level": scene[1], "screen": scene[2], "context_truncated": False,
+            "puzzle": scene[1], "overworldScreen": scene[2], "context_truncated": False,
             "timings_ms": {
                 "application": value, "start_to_start_interval": value if index else None,
                 "update": value / 10 if value is not None else None,
@@ -232,6 +232,20 @@ class SessionLoaderTests(unittest.TestCase):
         errors = [issue for issue in loaded.issues if issue.severity == "error"]
         self.assertGreaterEqual(len(errors), 2)
 
+    def test_legacy_capture_resolves_puzzles_and_overworld_screens(self):
+        directory = make_session(self.root, "legacy", [8, 9], scenes=[("gameplay", 39, -1), ("overworld", -1, 4)])
+        frames = [json.loads(line) for line in (directory / "frames.jsonl").read_text().splitlines()]
+        events = [json.loads(line) for line in (directory / "events.jsonl").read_text().splitlines()]
+        for row, event, legacy in zip(frames, events, [(5, 3), (-1, 4)]):
+            original = f"puzzle={row.pop('puzzle')} overworldScreen={row.pop('overworldScreen')}"
+            row["level"], row["screen"] = legacy
+            event["detail"] = event["detail"].replace(original, f"level={legacy[0]} screen={legacy[1]}")
+        _write_jsonl(directory / "frames.jsonl", frames)
+        _write_jsonl(directory / "events.jsonl", events)
+        loaded = session_data.load_session(directory)
+        self.assertEqual([(frame["puzzle"], frame["overworldScreen"]) for frame in loaded.frames], [(39, -1), (-1, 4)])
+        self.assertFalse([issue for issue in loaded.issues if issue.severity == "error"])
+
     def test_malformed_jsonl_preserves_valid_rows_but_cannot_be_complete(self):
         directory = make_session(self.root, "malformed")
         with (directory / "frames.jsonl").open("a", encoding="utf-8") as output:
@@ -331,12 +345,12 @@ class SessionComparisonTests(unittest.TestCase):
         return comparison.compare_sessions(before, after, comparison.ComparisonOptions(**options))
 
     @staticmethod
-    def application_group(result, level=5, screen=3):
+    def application_group(result, puzzle=5, overworld_screen=-1):
         return next(group for group in result["groups"]
-                    if group["id"]["level"] == level and group["id"]["screen"] == screen)
+                    if group["id"]["puzzle"] == puzzle and group["id"]["overworldScreen"] == overworld_screen)
 
     def test_same_numeric_frame_ids_do_not_pair_different_scenes_between_runs(self):
-        first_scene, second_scene = ("gameplay", 5, 3), ("gameplay", 7, 4)
+        first_scene, second_scene = ("gameplay", 5, -1), ("gameplay", 7, -1)
         before = make_session(self.root, "before", [8.0, 20.0],
                               ids=[1, 2], scenes=[first_scene, second_scene])
         after = make_session(self.root, "after", [18.0, 4.0],
@@ -344,7 +358,7 @@ class SessionComparisonTests(unittest.TestCase):
                              metadata={"source_revision_at_configure": "optimized-revision"})
         result = self.compare([before], [after])
         first = self.application_group(result)["metrics"]["application"]
-        second = self.application_group(result, 7, 4)["metrics"]["application"]
+        second = self.application_group(result, 7, -1)["metrics"]["application"]
         self.assertEqual((first["before"]["value"], first["after"]["value"]), (8.0, 4.0))
         self.assertEqual((second["before"]["value"], second["after"]["value"]), (20.0, 18.0))
         self.assertEqual(result["overall"]["verdict"], "observed_improvement")
@@ -362,12 +376,12 @@ class SessionComparisonTests(unittest.TestCase):
         self.assertAlmostEqual(metric["percent"], -97.5)
 
     def test_signed_deltas_and_zero_baseline_never_create_infinite_percent(self):
-        scenes = [("gameplay", 5, 3), ("gameplay", 7, 4)]
+        scenes = [("gameplay", 5, -1), ("gameplay", 7, -1)]
         before = make_session(self.root, "zero-before", [0.0, 10.0], scenes=scenes)
         after = make_session(self.root, "zero-after", [2.0, 8.0], scenes=scenes)
         result = self.compare([before], [after])
         zero = self.application_group(result)["metrics"]["application"]
-        improved = self.application_group(result, 7, 4)["metrics"]["application"]
+        improved = self.application_group(result, 7, -1)["metrics"]["application"]
         self.assertEqual(zero["delta"], 2.0)
         self.assertIsNone(zero["percent"])
         self.assertEqual(zero["verdict"], "observed_regression")
@@ -403,14 +417,14 @@ class SessionComparisonTests(unittest.TestCase):
                 self.assertEqual(result["overall"]["verdict"], "inconclusive")
 
     def test_workload_mixture_reversal_is_not_reported_as_overall_regression(self):
-        cheap, expensive = ("gameplay", 5, 3), ("gameplay", 7, 4)
+        cheap, expensive = ("gameplay", 5, -1), ("gameplay", 7, -1)
         before = make_session(self.root, "mixture-before", [10.0] * 9 + [100.0],
                               scenes=[cheap] * 9 + [expensive])
         after = make_session(self.root, "mixture-after", [9.0] + [90.0] * 9,
                              scenes=[cheap] + [expensive] * 9)
         result = self.compare([before], [after], statistic="mean")
         self.assertLess(self.application_group(result)["metrics"]["application"]["delta"], 0)
-        self.assertLess(self.application_group(result, 7, 4)["metrics"]["application"]["delta"], 0)
+        self.assertLess(self.application_group(result, 7, -1)["metrics"]["application"]["delta"], 0)
         self.assertEqual(result["overall"]["verdict"], "inconclusive")
 
     def test_repeated_runs_use_median_of_run_statistics_and_report_variation(self):
@@ -434,13 +448,13 @@ class SessionComparisonTests(unittest.TestCase):
         self.assertNotIn("confidence_interval", single_metric)
 
     def test_warmup_is_record_order_not_numeric_id_and_filters_are_explicit(self):
-        scenes = [("title", -1, -1)] * 2 + [("gameplay", 5, 3)] * 4
+        scenes = [("title", -1, -1)] * 2 + [("gameplay", 5, -1)] * 4
         before = make_session(self.root, "warm-before", [100.0, 90.0, 10.0, 10.0, 10.0, 10.0],
                               ids=range(1001, 1007), scenes=scenes)
         after = make_session(self.root, "warm-after", [100.0, 90.0, 8.0, 8.0, 8.0, 8.0],
                              ids=range(4001, 4007), scenes=scenes)
         result = self.compare([before], [after], warmup_frames=2,
-                              contexts=("gameplay",), level=5, screen=3)
+                              contexts=("gameplay",), puzzle=5, overworld_screen=-1)
         self.assertEqual(len(result["groups"]), 1)
         metric = self.application_group(result)["metrics"]["application"]
         self.assertEqual(metric["before"]["samples"], 4)
@@ -491,7 +505,7 @@ class SessionComparisonTests(unittest.TestCase):
 
     def test_missing_scene_identity_cannot_produce_an_overall_winner(self):
         before = make_session(self.root, "identity-before", [20.0] * 4)
-        for key in ("level", "screen", "context"):
+        for key in ("puzzle", "overworldScreen", "context"):
             with self.subTest(key=key):
                 after = make_session(self.root, f"identity-after-{key}", [1.0] * 4)
                 rows = [json.loads(line) for line in (after / "frames.jsonl").read_text().splitlines()]

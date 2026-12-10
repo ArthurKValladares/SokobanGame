@@ -41,7 +41,7 @@ SOKOBAN_TUNABLE_FLOAT(ambientMotesTuning, ambientMotesRiseSpeed, 0.02f, -0.5f, 0
 SOKOBAN_TUNABLE_FLOAT(ambientMotesTuning, ambientMotesWanderRadius, 0.18f, 0.0f, 1.0f);
 SOKOBAN_TUNABLE_FLOAT(ambientMotesTuning, ambientMotesWanderSpeed, 0.5f, 0.0f, 4.0f);
 // How far beyond the framed board the motes reach, sideways and above the
-// level's tallest layer, and how far below its floor.
+// board's tallest layer, and how far below its floor.
 SOKOBAN_TUNABLE_FLOAT(ambientMotesTuning, ambientMotesReach, 2.5f, 0.0f, 12.0f);
 SOKOBAN_TUNABLE_FLOAT(ambientMotesTuning, ambientMotesHeight, 1.5f, 0.0f, 8.0f);
 SOKOBAN_TUNABLE_FLOAT(ambientMotesTuning, ambientMotesDepth, 2.0f, 0.0f, 12.0f);

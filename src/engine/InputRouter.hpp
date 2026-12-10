@@ -80,7 +80,7 @@ public:
         // Edge: true only on the frame the button goes down. Tile placement
         // wants this, so one click places one tile.
         bool primaryPressed = false;
-        // Level: true for as long as the button is held. Brush strokes want
+        // Puzzle: true for as long as the button is held. Brush strokes want
         // this, so a drag keeps painting instead of stopping after one frame.
         bool primaryDown = false;
         bool secondaryPressed = false;
@@ -141,7 +141,7 @@ public:
         GameplayLoop::InputFrame gameplay;
         bool showTopDownView = false;
         bool showOverworldMap = false;
-        bool previewScreen = false;
+        bool previewPuzzle = false;
         TitleScreenInput title;
         OptionsMenuInput options;
         UiNavigation maker;

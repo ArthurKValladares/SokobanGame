@@ -1,7 +1,7 @@
 #pragma once
 
 #include "engine/CampaignSession.hpp"
-#include "engine/LevelCatalog.hpp"
+#include "engine/PuzzleCatalog.hpp"
 
 namespace sokoban {
 
@@ -9,11 +9,11 @@ namespace sokoban {
 struct CampaignContent {
     PuzzleCatalog puzzles;
     std::optional<OverworldMap> overworld;
-    std::optional<Level> legacyOverworld;
+    std::optional<Puzzle> legacyOverworld;
     CampaignSession session;
 };
 
 [[nodiscard]] CampaignContent loadCampaignContent(
-    const std::filesystem::path& levelsRoot, CampaignSession session = {});
+    const std::filesystem::path& contentRoot, CampaignSession session = {});
 
 } // namespace sokoban

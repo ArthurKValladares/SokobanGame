@@ -96,40 +96,40 @@
       "surface_rule": "conveyor"
     },
     {
-      "name": "ScreenSelectorAPlayable",
+      "name": "PuzzleSelectorAPlayable",
       "ownership": "retained",
-      "source": "custom/pbr/models/ScreenSelectorAPlayable.glb",
-      "skip": "Authored by tools/make_screen_selector_models.py"
+      "source": "custom/pbr/models/PuzzleSelectorAPlayable.glb",
+      "skip": "Authored by tools/make_puzzle_selector_models.py"
     },
     {
-      "name": "ScreenSelectorASolved",
+      "name": "PuzzleSelectorASolved",
       "ownership": "retained",
-      "source": "custom/pbr/models/ScreenSelectorASolved.glb",
-      "skip": "Authored by tools/make_screen_selector_models.py"
+      "source": "custom/pbr/models/PuzzleSelectorASolved.glb",
+      "skip": "Authored by tools/make_puzzle_selector_models.py"
     },
     {
-      "name": "ScreenSelectorAUnavailable",
+      "name": "PuzzleSelectorAUnavailable",
       "ownership": "retained",
-      "source": "custom/pbr/models/ScreenSelectorAUnavailable.glb",
-      "skip": "Authored by tools/make_screen_selector_models.py"
+      "source": "custom/pbr/models/PuzzleSelectorAUnavailable.glb",
+      "skip": "Authored by tools/make_puzzle_selector_models.py"
     },
     {
-      "name": "ScreenSelectorBPlayable",
+      "name": "PuzzleSelectorBPlayable",
       "ownership": "retained",
-      "source": "custom/pbr/models/ScreenSelectorBPlayable.glb",
-      "skip": "Authored by tools/make_screen_selector_models.py"
+      "source": "custom/pbr/models/PuzzleSelectorBPlayable.glb",
+      "skip": "Authored by tools/make_puzzle_selector_models.py"
     },
     {
-      "name": "ScreenSelectorBSolved",
+      "name": "PuzzleSelectorBSolved",
       "ownership": "retained",
-      "source": "custom/pbr/models/ScreenSelectorBSolved.glb",
-      "skip": "Authored by tools/make_screen_selector_models.py"
+      "source": "custom/pbr/models/PuzzleSelectorBSolved.glb",
+      "skip": "Authored by tools/make_puzzle_selector_models.py"
     },
     {
-      "name": "ScreenSelectorBUnavailable",
+      "name": "PuzzleSelectorBUnavailable",
       "ownership": "retained",
-      "source": "custom/pbr/models/ScreenSelectorBUnavailable.glb",
-      "skip": "Authored by tools/make_screen_selector_models.py"
+      "source": "custom/pbr/models/PuzzleSelectorBUnavailable.glb",
+      "skip": "Authored by tools/make_puzzle_selector_models.py"
     },
     {
       "name": "Turret",

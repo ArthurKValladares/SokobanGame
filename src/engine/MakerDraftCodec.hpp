@@ -9,7 +9,7 @@
 namespace sokoban::makerDraftCodec {
 
 // Saved and recovery drafts allow incomplete puzzles and overworlds.
-void validateDraftGrid(const Level::Definition& definition);
+void validateDraftGrid(const Puzzle::Definition& definition);
 [[nodiscard]] nlohmann::json encodeOverworld(
     const OverworldDraftOverride& draft);
 [[nodiscard]] OverworldDraftOverride decodeOverworld(

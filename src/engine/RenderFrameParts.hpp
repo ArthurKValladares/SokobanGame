@@ -34,15 +34,15 @@
 // had internal linkage before this split.
 //
 // Templates take the tile or shoreline lookup as a parameter because gameplay
-// asks the level and the editor asks the document under edit. That is the only
+// asks the board and the editor asks the document under edit. That is the only
 // thing the two callers disagree about, so it is the only thing parameterised.
 
 namespace sokoban::renderFrameParts {
 
 void applyGroundSplat(
     RenderFrameData& frame, RenderFrameData::Tile& tile, const AssetManifest& manifest,
-    const std::vector<Level::GroundSplat>& splats,
-    const std::vector<Level::GroundPaint>& paint,
+    const std::vector<Puzzle::GroundSplat>& splats,
+    const std::vector<Puzzle::GroundPaint>& paint,
     GridPosition origin = {}, bool showColors = false, OverworldScreenId screen = 0,
     std::span<const GroundMaskPreview> previews = {});
 
@@ -152,7 +152,7 @@ void appendLadderSegmentsForCell(
 // The largest shared group, and the reason this header exists at all: every
 // one of these is called from the gameplay builder and from the editor, and
 // the three shaped as templates take a predicate because gameplay asks the
-// level and the editor asks the document under edit.
+// board and the editor asks the document under edit.
 
 void appendWaterSurface(
     RenderFrameData& frame,
@@ -537,10 +537,10 @@ std::optional<RenderFrameData::CameraExtent> gameplayExtentForTiles(
 
 // Ground splat textures are optional: a manifest without them leaves the ids
 // unset and ground falls back to the flat tile color. `location` selects that
-// screen's splat map; an empty location (the editor) takes the shared map.
+// puzzle's splat map; an empty location (the editor) takes the shared map.
 [[nodiscard]] GroundSplatTextures groundSplatTextures(
     const AssetManifest& manifest,
-    std::optional<LevelLocation> location);
+    std::optional<PuzzleId> location);
 
 // --------------------------------------------------------------- Decorations
 //
@@ -549,18 +549,18 @@ std::optional<RenderFrameData::CameraExtent> gameplayExtentForTiles(
 // differs, which is what the trailing arguments are for.
 
 RenderFrameData::Tile decorationVisual(
-    const Level::Decoration& decoration,
+    const Puzzle::Decoration& decoration,
     const AssetManifest& manifest,
     bool preview,
     std::optional<std::size_t> editorIndex = std::nullopt,
     RenderFrameData::EditorDecorationHighlight highlight =
         RenderFrameData::EditorDecorationHighlight::None);
 
-Vec3 decorationLightPosition(const Level::Decoration& decoration);
+Vec3 decorationLightPosition(const Puzzle::Decoration& decoration);
 
 void appendDecorations(
     RenderFrameData& frame,
-    const std::vector<Level::Decoration>& decorations,
+    const std::vector<Puzzle::Decoration>& decorations,
     const AssetManifest& manifest,
     std::optional<std::size_t> selected = std::nullopt,
     std::optional<std::size_t> hovered = std::nullopt,
@@ -568,15 +568,15 @@ void appendDecorations(
     const std::function<bool(GridPosition3)>& visibleCell = {},
     GridPosition origin = {});
 
-// ----------------------------------------------------------- Screen selector
+// ----------------------------------------------------------- Puzzle selector
 
 void appendSelector(
     RenderFrameData& frame,
-    const Level::ScreenSelector& selector,
+    const Puzzle::PuzzleSelector& selector,
     const AssetManifest& manifest,
-    const std::function<ScreenSelectorViewState(LevelLocation)>& stateFor,
+    const std::function<PuzzleSelectorViewState(PuzzleId)>& stateFor,
     bool preview = false,
     bool pickable = false,
-    std::optional<ScreenSelectorViewState> instanceState = std::nullopt);
+    std::optional<PuzzleSelectorViewState> instanceState = std::nullopt);
 
 } // namespace sokoban::renderFrameParts

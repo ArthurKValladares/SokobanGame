@@ -1,10 +1,10 @@
 // Headless tests for beams of light: how the rules trace one, what it does
-// to the heroes standing in it, and how an emitter is kept in a screen file.
+// to the heroes standing in it, and how an emitter is kept in a puzzle file.
 
 #include "TestHarness.hpp"
 
 #include "engine/Beams.hpp"
-#include "engine/Level.hpp"
+#include "engine/Puzzle.hpp"
 #include "engine/Rules.hpp"
 #include "engine/Solution.hpp"
 #include "engine/StateDelta.hpp"
@@ -48,9 +48,9 @@ TileType emitter(MoveDirection direction, BeamColor color = BeamColor::Green)
         static_cast<uint32_t>(found - directions.begin()));
 }
 
-Level makeLevel(const Layers& layers, CharacterType character = CharacterType::Rogue)
+Puzzle makePuzzle(const Layers& layers, CharacterType character = CharacterType::Rogue)
 {
-    return Level::loadFromDefinition(
+    return Puzzle::loadFromDefinition(
         { .layers = layers, .character = character }, "beam test");
 }
 
@@ -82,46 +82,46 @@ void testAllReceiversPowerEveryBeamColorAndOnlyAcceptGems()
         place(layers, cell(0, 1), emitter(MoveDirection::Right, color));
         place(layers, first, TileType::Gem);
         place(layers, second, TileType::GemReceiver);
-        const Level level = Level::loadFromDefinition({
+        const Puzzle puzzle = Puzzle::loadFromDefinition({
             .layers = layers,
             .plates = { { .cell = first, .tile = TileType::GemReceiver } },
             .character = CharacterType::Rogue,
         }, "gem power");
-        const GameState before = rules::initialState(level);
-        CHECK(level.gemReceivers().size() == 2);
-        CHECK(rules::isGemReceiverActive(level, before, first));
-        CHECK(!rules::isGemReceiverActive(level, before, second));
-        CHECK(!rules::gemReceiversFilled(level, before));
-        CHECK(rules::traceBeams(level, before).empty());
-        CHECK(rules::heroAbilities(level, before, 0) == before.players[0].abilities(level.character()));
+        const GameState before = rules::initialState(puzzle);
+        CHECK(puzzle.gemReceivers().size() == 2);
+        CHECK(rules::isGemReceiverActive(puzzle, before, first));
+        CHECK(!rules::isGemReceiverActive(puzzle, before, second));
+        CHECK(!rules::gemReceiversFilled(puzzle, before));
+        CHECK(rules::traceBeams(puzzle, before).empty());
+        CHECK(rules::heroAbilities(puzzle, before, 0) == before.players[0].abilities(puzzle.character()));
 
         GameState filled = before;
         filled.movables.push_back({ .id = 1000, .type = TileType::Gem, .cell = second });
-        CHECK(rules::gemReceiversFilled(level, filled));
-        CHECK(rules::isPressurePlateActive(level, filled, second));
-        CHECK(rules::beamLights(rules::traceBeams(level, filled), cell(1, 1), color));
-        CHECK(rules::beamsChanged(level, before, filled));
-        CHECK(rules::pressurePlateActivityChanged(level, before, filled));
+        CHECK(rules::gemReceiversFilled(puzzle, filled));
+        CHECK(rules::isPressurePlateActive(puzzle, filled, second));
+        CHECK(rules::beamLights(rules::traceBeams(puzzle, filled), cell(1, 1), color));
+        CHECK(rules::beamsChanged(puzzle, before, filled));
+        CHECK(rules::pressurePlateActivityChanged(puzzle, before, filled));
         for (const auto wrong : { TileType::Rock, TileType::RoundRock, TileType::Crystal,
                  TileType::SkippingCrystal, TileType::Ice, TileType::TurretNorth }) {
             GameState other = filled;
             other.movables.back().type = wrong;
-            CHECK(!rules::isGemReceiverActive(level, other, second));
-            CHECK(!rules::isPressurePlateActive(level, other, second));
-            CHECK(rules::traceBeams(level, other).empty());
+            CHECK(!rules::isGemReceiverActive(puzzle, other, second));
+            CHECK(!rules::isPressurePlateActive(puzzle, other, second));
+            CHECK(rules::traceBeams(puzzle, other).empty());
         }
         for (int condition = 0; condition < 3; ++condition) {
             GameState absent = filled;
             if (condition == 0) absent.movables.back().dead = true;
             if (condition == 1) absent.movables.back().fallen = true;
             if (condition == 2) ++absent.movables.back().cell.z;
-            CHECK(!rules::gemReceiversFilled(level, absent));
+            CHECK(!rules::gemReceiversFilled(puzzle, absent));
         }
         GameState occupied = before;
         occupied.players[0].cell = second;
-        CHECK(!rules::isPressurePlateActive(level, occupied, second));
+        CHECK(!rules::isPressurePlateActive(puzzle, occupied, second));
         occupied.enemies.push_back({ .cell = second });
-        CHECK(!rules::isPressurePlateActive(level, occupied, second));
+        CHECK(!rules::isPressurePlateActive(puzzle, occupied, second));
     }
 }
 
@@ -133,48 +133,48 @@ void testPushingGemsSwitchesBeamsAndUndoRestoresTheirPower()
     place(layers, cell(0, 0), emitter(MoveDirection::Right));
     place(layers, cell(1, 1), TileType::Gem);
     place(layers, cell(2, 1), TileType::GemReceiver);
-    const Level level = makeLevel(layers);
-    const GameState before = rules::initialState(level);
-    const auto on = rules::stepWithEvents(level, before, MoveDirection::Right);
+    const Puzzle puzzle = makePuzzle(layers);
+    const GameState before = rules::initialState(puzzle);
+    const auto on = rules::stepWithEvents(puzzle, before, MoveDirection::Right);
     CHECK(on.state.players[0].cell == cell(1, 1));
-    CHECK(rules::isGemReceiverActive(level, on.state, cell(2, 1)));
-    CHECK(!rules::traceBeams(level, on.state).empty());
+    CHECK(rules::isGemReceiverActive(puzzle, on.state, cell(2, 1)));
+    CHECK(!rules::traceBeams(puzzle, on.state).empty());
     CHECK(on.pressurePlateActivityChanged);
-    const auto off = rules::stepWithEvents(level, on.state, MoveDirection::Right);
+    const auto off = rules::stepWithEvents(puzzle, on.state, MoveDirection::Right);
     CHECK(off.state.players[0].cell == cell(2, 1));
     const auto* gem = rules::movableAt(off.state, cell(3, 1));
     CHECK(gem != nullptr);
     if (gem) CHECK(gem->type == TileType::Gem);
-    CHECK(rules::traceBeams(level, off.state).empty());
+    CHECK(rules::traceBeams(puzzle, off.state).empty());
     CHECK(off.pressurePlateActivityChanged);
     GameState restored = off.state;
     StateDelta::between(on.state, off.state).inverted().applyTo(restored);
     CHECK(restored == on.state);
-    CHECK(rules::gemReceiversFilled(level, restored));
+    CHECK(rules::gemReceiversFilled(puzzle, restored));
     StateDelta::between(before, on.state).inverted().applyTo(restored);
     CHECK(restored == before);
-    CHECK(rules::traceBeams(level, restored).empty());
+    CHECK(rules::traceBeams(puzzle, restored).empty());
 }
 
-void testRemovingAGemWithdrawsGreenSupportAcrossTheLevel()
+void testRemovingAGemWithdrawsGreenSupportAcrossThePuzzle()
 {
-    TEST("removingAGemWithdrawsGreenSupportAcrossTheLevel");
+    TEST("removingAGemWithdrawsGreenSupportAcrossThePuzzle");
     Layers layers { { "......", "......", "......", "......" },
         { "      ", " C    ", "      ", "   #  " } };
     place(layers, cell(0, 3), emitter(MoveDirection::Right));
     place(layers, cell(2, 1), TileType::Gem);
-    const Level level = Level::loadFromDefinition({
+    const Puzzle puzzle = Puzzle::loadFromDefinition({
         .layers = layers,
         .plates = { { .cell = cell(2, 1), .tile = TileType::GemReceiver } },
         .character = CharacterType::Rogue,
     }, "gem green support");
-    GameState before = rules::initialState(level);
+    GameState before = rules::initialState(puzzle);
     before.players.push_back({ .id = 50, .cell = cell(3, 3),
         .character = CharacterType::Rogue, .controller = 50 });
-    CHECK(rules::heroesLostInTerrain(level, before).empty());
-    const auto off = rules::scopedStepWithEvents(level, before, MoveDirection::Right,
+    CHECK(rules::heroesLostInTerrain(puzzle, before).empty());
+    const auto off = rules::scopedStepWithEvents(puzzle, before, MoveDirection::Right,
         {}, { .actors = { before.players[0].id } });
-    CHECK(!rules::gemReceiversFilled(level, off.state));
+    CHECK(!rules::gemReceiversFilled(puzzle, off.state));
     CHECK(off.state.players[1].dead);
     CHECK(off.state.players[1].cell == cell(3, 3));
     CHECK(!off.state.players[0].dead);
@@ -193,7 +193,7 @@ void testEmittersAreDirectionalPushableMachines()
             CHECK(beamEmitterOrientationQuarterTurns(tile) == turns);
             CHECK(rules::beamEmitterDirectionForTile(tile) == directions[turns]);
             CHECK(tileTypeIsMovableObject(tile));
-            CHECK(tileTypeOccupiesLevelCell(tile));
+            CHECK(tileTypeOccupiesBoardCell(tile));
             CHECK(tileTypeCanStandOnPlate(tile));
             CHECK(!tileTypeIsOrganic(tile));
             CHECK(rotateTileType(tile, 1) ==
@@ -234,10 +234,10 @@ void testABeamRunsToTheEdgeOfTheBoard()
             { "Q    ", "     ", "     ", "     ", "     " },
         };
         place(layers, cell(2, 2), emitter(direction));
-        const Level level = makeLevel(layers);
-        const GameState state = rules::initialState(level);
+        const Puzzle puzzle = makePuzzle(layers);
+        const GameState state = rules::initialState(puzzle);
         CHECK(rules::hasLiveBeamEmitter(state));
-        const rules::BeamTrace trace = rules::traceBeams(level, state);
+        const rules::BeamTrace trace = rules::traceBeams(puzzle, state);
         CHECK(trace.segments.size() == 1);
         if (trace.segments.size() != 1) continue;
         const rules::BeamSegment& run = trace.segments[0];
@@ -260,16 +260,16 @@ void testABeamRunsToTheEdgeOfTheBoard()
     }
 
     // A board with no emitter has no beam, and a sunken emitter is dark.
-    const Level bare = makeLevel({ { "..." }, { "C R" } });
+    const Puzzle bare = makePuzzle({ { "..." }, { "C R" } });
     CHECK(!rules::hasLiveBeamEmitter(rules::initialState(bare)));
     CHECK(rules::traceBeams(bare, rules::initialState(bare)).empty());
     Layers layers { { "..." }, { "  Q" } };
     place(layers, cell(0, 0), emitter(MoveDirection::Right));
-    const Level level = makeLevel(layers);
-    GameState state = rules::initialState(level);
+    const Puzzle puzzle = makePuzzle(layers);
+    GameState state = rules::initialState(puzzle);
     state.movables[0].fallen = true;
     CHECK(!rules::hasLiveBeamEmitter(state));
-    CHECK(rules::traceBeams(level, state).empty());
+    CHECK(rules::traceBeams(puzzle, state).empty());
 }
 
 void testABeamPassesTerrainAndEverythingOrganic()
@@ -282,9 +282,9 @@ void testABeamPassesTerrainAndEverythingOrganic()
     place(layers, cell(3, 0), TileType::Crystal);
     place(layers, cell(5, 0), TileType::CliffWall);
     place(layers, cell(6, 0), TileType::Ground);
-    const Level level = makeLevel(layers);
-    const GameState state = rules::initialState(level);
-    const rules::BeamTrace trace = rules::traceBeams(level, state);
+    const Puzzle puzzle = makePuzzle(layers);
+    const GameState state = rules::initialState(puzzle);
+    const rules::BeamTrace trace = rules::traceBeams(puzzle, state);
     CHECK(trace.segments.size() == 1);
     CHECK(trace.segments[0].end == rules::BeamEnd::Open);
     CHECK(trace.segments[0].to == cell(8, 0));
@@ -297,7 +297,7 @@ void testABeamPassesTerrainAndEverythingOrganic()
         const bool solid = lit.cell.x == 1 || lit.cell.x == 5 || lit.cell.x == 6;
         CHECK(lit.terrain == solid);
         CHECK(lit.segment == 0);
-        CHECK(rules::cellIsBeamTerrain(level, state, lit.cell) == solid);
+        CHECK(rules::cellIsBeamTerrain(puzzle, state, lit.cell) == solid);
     }
     // Other layers are untouched.
     CHECK(!rules::beamLights(trace, cell(1, 0, 0), BeamColor::Green));
@@ -317,9 +317,9 @@ void testABeamStopsAtEverythingElse()
         Layers layers { { "......" }, { "     Q" } };
         place(layers, cell(0, 0), emitter(MoveDirection::Right));
         place(layers, cell(3, 0), blocker);
-        const Level level = makeLevel(layers);
-        const GameState state = rules::initialState(level);
-        const rules::BeamTrace trace = rules::traceBeams(level, state);
+        const Puzzle puzzle = makePuzzle(layers);
+        const GameState state = rules::initialState(puzzle);
+        const rules::BeamTrace trace = rules::traceBeams(puzzle, state);
         // Another emitter adds a beam of its own; the first is what is asked.
         CHECK(!trace.segments.empty());
         if (trace.segments.empty()) continue;
@@ -340,9 +340,9 @@ void testABeamStopsAtEverythingElse()
     // always stops it. Neither is a unit, so no movable is named.
     Layers gated { { "......" }, { " Q G P" } };
     place(gated, cell(0, 0), emitter(MoveDirection::Right));
-    const Level gate = Level::loadFromDefinition({
+    const Puzzle gate = Puzzle::loadFromDefinition({
         .layers = gated,
-        .gates = { Level::Gate { .cell = cell(3, 0), .pressurePlates = { cell(5, 0) } } },
+        .gates = { Puzzle::Gate { .cell = cell(3, 0), .pressurePlates = { cell(5, 0) } } },
         .character = CharacterType::Rogue,
     }, "gated beam");
     GameState state = rules::initialState(gate);
@@ -361,7 +361,7 @@ void testABeamStopsAtEverythingElse()
 
     Layers furnished { { "....." }, { "   TQ" } };
     place(furnished, cell(0, 0), emitter(MoveDirection::Right));
-    const Level lectern = makeLevel(furnished);
+    const Puzzle lectern = makePuzzle(furnished);
     trace = rules::traceBeams(lectern, rules::initialState(lectern));
     CHECK(trace.segments[0].end == rules::BeamEnd::Blocked);
     CHECK(trace.segments[0].to == cell(3, 0));
@@ -379,9 +379,9 @@ void testEveryBeamColorPassesThroughEveryTurretOrientation()
             place(layers, cell(0, 0), emitter(MoveDirection::Right, color));
             place(layers, cell(3, 0), turret);
             place(layers, cell(6, 0), TileType::Rock);
-            const Level level = makeLevel(layers);
-            const GameState state = rules::initialState(level);
-            const auto trace = rules::traceBeams(level, state);
+            const Puzzle puzzle = makePuzzle(layers);
+            const GameState state = rules::initialState(puzzle);
+            const auto trace = rules::traceBeams(puzzle, state);
             CHECK(trace.segments.size() == 1);
             if (trace.segments.size() != 1) continue;
             CHECK(trace.segments[0].end == rules::BeamEnd::Blocked);
@@ -412,9 +412,9 @@ void testMirrorsTurnABeamAtAFaceAndStopItAtTheirBack()
             };
             place(layers, cell(2, 2), mirror);
             place(layers, cell(2 - 2 * travel.x, 2 - 2 * travel.y), emitter(direction));
-            const Level level = makeLevel(layers);
-            const GameState state = rules::initialState(level);
-            const rules::BeamTrace trace = rules::traceBeams(level, state);
+            const Puzzle puzzle = makePuzzle(layers);
+            const GameState state = rules::initialState(puzzle);
+            const rules::BeamTrace trace = rules::traceBeams(puzzle, state);
             const GridPosition arrival { -travel.x, -travel.y };
             const bool turned = arrival == faces.first || arrival == faces.second;
             CHECK(trace.segments.size() == (turned ? 2U : 1U));
@@ -451,17 +451,17 @@ void testMirrorsTurnABeamAtAFaceAndStopItAtTheirBack()
     Layers layers { { "....", "....", "...." }, { "Q   ", "    ", "    " } };
     place(layers, cell(0, 1), emitter(MoveDirection::Right));
     place(layers, cell(2, 1), TileType::MagicMirrorNorthWest);
-    const Level level = makeLevel(layers);
-    GameState state = rules::initialState(level);
-    rules::BeamTrace trace = rules::traceBeams(level, state);
+    const Puzzle puzzle = makePuzzle(layers);
+    GameState state = rules::initialState(puzzle);
+    rules::BeamTrace trace = rules::traceBeams(puzzle, state);
     CHECK(trace.segments.size() == 2);
     CHECK(trace.segments[1].direction == MoveDirection::Up);
     state.movables[movableAt(state, cell(2, 1))].quarterTurns = 3; // now south-west
-    trace = rules::traceBeams(level, state);
+    trace = rules::traceBeams(puzzle, state);
     CHECK(trace.segments.size() == 2);
     CHECK(trace.segments[1].direction == MoveDirection::Down);
     state.movables[movableAt(state, cell(2, 1))].quarterTurns = 1; // north-east: its back
-    trace = rules::traceBeams(level, state);
+    trace = rules::traceBeams(puzzle, state);
     CHECK(trace.segments.size() == 1);
     CHECK(trace.segments[0].end == rules::BeamEnd::Blocked);
 }
@@ -490,16 +490,16 @@ void testAPlainMirrorCarriesABeamExactlyAsAMagicOneDoes()
             place(layers, corners[index].first, plain(index)
                 ? plainMirrorTileFor(corners[index].second) : corners[index].second);
         }
-        const Level level = makeLevel(layers);
-        GameState state = rules::initialState(level);
+        const Puzzle puzzle = makePuzzle(layers);
+        GameState state = rules::initialState(puzzle);
         // Turned by hand as a rotator would, and back, to show a plain
         // mirror answers by where it faces now.
         const std::size_t first = movableAt(state, cell(1, 3));
         state.movables[first].quarterTurns = 2;
-        CHECK(rules::traceBeams(level, state).segments.front().end ==
+        CHECK(rules::traceBeams(puzzle, state).segments.front().end ==
             rules::BeamEnd::Blocked);
         state.movables[first].quarterTurns = 0;
-        return rules::traceBeams(level, state);
+        return rules::traceBeams(puzzle, state);
     };
     const rules::BeamTrace magic = traced([](std::size_t) { return false; });
     CHECK(magic.segments.size() > 4);
@@ -530,9 +530,9 @@ void testABeamThatComesBackRoundEndsOnItsOwnEmitter()
     place(layers, cell(3, 1), TileType::MagicMirrorSouthWest);
     place(layers, cell(3, 3), TileType::MagicMirrorNorthWest);
     place(layers, cell(2, 3), emitter(MoveDirection::Left));
-    const Level level = makeLevel(layers);
-    const GameState state = rules::initialState(level);
-    const rules::BeamTrace trace = rules::traceBeams(level, state);
+    const Puzzle puzzle = makePuzzle(layers);
+    const GameState state = rules::initialState(puzzle);
+    const rules::BeamTrace trace = rules::traceBeams(puzzle, state);
     CHECK(trace.segments.size() == 5);
     if (trace.segments.size() != 5) return;
     const std::array expected {
@@ -558,7 +558,7 @@ void testABeamThatComesBackRoundEndsOnItsOwnEmitter()
     //   q . E . o      E casts east, the portals face outward
     Layers paired { { "....." }, { "qQ  o" } };
     place(paired, cell(2, 0), emitter(MoveDirection::Right));
-    const Level portals = Level::loadFromDefinition({
+    const Puzzle portals = Puzzle::loadFromDefinition({
         .layers = paired,
         .portals = { { .cell = cell(0, 0), .color = { 1, 0, 0 } },
             { .cell = cell(4, 0), .color = { 1, 0, 0 } } },
@@ -586,24 +586,24 @@ void testABeamFollowsItsEmitter()
     // A hero pushes the emitter along a row; its beam goes with it.
     Layers layers { { ".....", "....." }, { "     ", "C    " } };
     place(layers, cell(1, 1), emitter(MoveDirection::Up));
-    const Level level = makeLevel(layers);
-    const GameState before = rules::initialState(level);
-    CHECK(rules::beamLights(rules::traceBeams(level, before), cell(1, 0), BeamColor::Green));
+    const Puzzle puzzle = makePuzzle(layers);
+    const GameState before = rules::initialState(puzzle);
+    CHECK(rules::beamLights(rules::traceBeams(puzzle, before), cell(1, 0), BeamColor::Green));
     const rules::StepResult pushed =
-        rules::stepWithEvents(level, before, MoveDirection::Right);
+        rules::stepWithEvents(puzzle, before, MoveDirection::Right);
     CHECK(pushed.state.players[0].cell == cell(1, 1));
     CHECK(pushed.state.movables[0].cell == cell(2, 1));
-    const rules::BeamTrace after = rules::traceBeams(level, pushed.state);
+    const rules::BeamTrace after = rules::traceBeams(puzzle, pushed.state);
     CHECK(!rules::beamLights(after, cell(1, 0), BeamColor::Green));
     CHECK(rules::beamLights(after, cell(2, 0), BeamColor::Green));
     // Moving a beam is a change the whole board has to hear about.
     CHECK(pushed.pressurePlateActivityChanged);
-    CHECK(rules::beamsChanged(level, before, pushed.state));
+    CHECK(rules::beamsChanged(puzzle, before, pushed.state));
 
     // A hero walking through a beam changes nothing about it.
     Layers crossing { { "....." }, { " C   " } };
     place(crossing, cell(0, 0), emitter(MoveDirection::Right));
-    const Level open = makeLevel(crossing);
+    const Puzzle open = makePuzzle(crossing);
     const GameState start = rules::initialState(open);
     const rules::StepResult walked =
         rules::stepWithEvents(open, start, MoveDirection::Right);
@@ -625,11 +625,11 @@ void testAHeroInAGreenBeamWalksThroughTerrainItCrosses()
         { "  ## ", " C## ", "  ## " },
     };
     place(layers, cell(0, 1), emitter(MoveDirection::Right));
-    const Level level = makeLevel(layers);
-    GameState state = rules::initialState(level);
-    const rules::BeamTrace trace = rules::traceBeams(level, state);
+    const Puzzle puzzle = makePuzzle(layers);
+    GameState state = rules::initialState(puzzle);
+    const rules::BeamTrace trace = rules::traceBeams(puzzle, state);
     CHECK(rules::beamAdmitsHero(trace, cell(1, 1), cell(2, 1)));
-    CHECK(rules::beamAdmitsHero(level, state, cell(1, 1), cell(2, 1)));
+    CHECK(rules::beamAdmitsHero(puzzle, state, cell(1, 1), cell(2, 1)));
     // Not from outside the beam, and not into terrain it does not cross.
     CHECK(!rules::beamAdmitsHero(trace, cell(1, 0), cell(2, 0)));
     CHECK(!rules::beamAdmitsHero(trace, cell(1, 0), cell(2, 1)));
@@ -639,21 +639,21 @@ void testAHeroInAGreenBeamWalksThroughTerrainItCrosses()
 
     // In, through and out the far side, one step at a time.
     for (int x = 2; x <= 4; ++x) {
-        state = rules::step(level, state, MoveDirection::Right);
+        state = rules::step(puzzle, state, MoveDirection::Right);
         CHECK(state.players[0].cell == cell(x, 1));
         CHECK(!state.players[0].dead);
     }
     // Back in, then try to leave sideways into rock the beam does not light.
-    state = rules::step(level, state, MoveDirection::Left);
+    state = rules::step(puzzle, state, MoveDirection::Left);
     CHECK(state.players[0].cell == cell(3, 1));
     for (const MoveDirection sideways : { MoveDirection::Up, MoveDirection::Down }) {
-        const GameState held = rules::step(level, state, sideways);
+        const GameState held = rules::step(puzzle, state, sideways);
         CHECK(held.players[0].cell == cell(3, 1));
         CHECK(!held.players[0].dead);
     }
 
     // The same wall with no beam through it is a wall.
-    const Level dark = makeLevel({
+    const Puzzle dark = makePuzzle({
         { ".....", ".....", "....." },
         { "  ## ", " C## ", "  ## " },
     });
@@ -667,18 +667,18 @@ void testAHeroInAGreenBeamWalksThroughTerrainItCrosses()
         { " C## ", "  ## ", "  ## " },
     };
     place(beside, cell(0, 1), emitter(MoveDirection::Right));
-    const Level level2 = makeLevel(beside);
+    const Puzzle puzzle2 = makePuzzle(beside);
     const GameState stopped =
-        rules::step(level2, rules::initialState(level2), MoveDirection::Right);
+        rules::step(puzzle2, rules::initialState(puzzle2), MoveDirection::Right);
     CHECK(stopped.players[0].cell == cell(1, 0));
 
     // Units a hero pushes have no such power: a rock in the beam meets the
     // wall and the push fails.
     Layers pushing { { "....." }, { " CR# " } };
     place(pushing, cell(0, 0), emitter(MoveDirection::Right));
-    const Level level3 = makeLevel(pushing);
+    const Puzzle puzzle3 = makePuzzle(pushing);
     const GameState shoved =
-        rules::step(level3, rules::initialState(level3), MoveDirection::Right);
+        rules::step(puzzle3, rules::initialState(puzzle3), MoveDirection::Right);
     CHECK(shoved.players[0].cell == cell(1, 0));
 
     // A beam a mirror has turned carries a hero round the corner it turns.
@@ -688,15 +688,15 @@ void testAHeroInAGreenBeamWalksThroughTerrainItCrosses()
     };
     place(turned, cell(0, 2), emitter(MoveDirection::Right));
     place(turned, cell(2, 2), TileType::MagicMirrorNorthWest);
-    const Level level4 = makeLevel(turned);
-    GameState climbing = rules::initialState(level4);
-    CHECK(rules::traceBeams(level4, climbing).segments.size() == 2);
+    const Puzzle puzzle4 = makePuzzle(turned);
+    GameState climbing = rules::initialState(puzzle4);
+    CHECK(rules::traceBeams(puzzle4, climbing).segments.size() == 2);
     // The hero starts beside the mirror, off the beam, and cannot enter the
     // wall; from the lit cell under it there is no way either, since the
     // mirror fills that cell. Put the hero in the lit wall and walk it out.
     climbing.players[0].cell = cell(2, 1);
-    CHECK(rules::heroesLostInTerrain(level4, climbing).empty());
-    climbing = rules::step(level4, climbing, MoveDirection::Up);
+    CHECK(rules::heroesLostInTerrain(puzzle4, climbing).empty());
+    climbing = rules::step(puzzle4, climbing, MoveDirection::Up);
     CHECK(climbing.players[0].cell == cell(2, 0));
     CHECK(!climbing.players[0].dead);
 }
@@ -715,35 +715,35 @@ void testThePowerFollowsEveryGreenBeamAndIsTheHerosOwn()
     };
     place(layers, cell(2, 0), emitter(MoveDirection::Down));
     place(layers, cell(0, 2), emitter(MoveDirection::Right));
-    const Level level = makeLevel(layers);
-    GameState state = rules::initialState(level);
-    CHECK(rules::traceBeams(level, state).segments.size() == 2);
+    const Puzzle puzzle = makePuzzle(layers);
+    GameState state = rules::initialState(puzzle);
+    CHECK(rules::traceBeams(puzzle, state).segments.size() == 2);
     // In along one beam, then up and down the other: any green light the
     // hero stands in will do, and any terrain green light is in.
-    state = rules::step(level, state, MoveDirection::Right);
+    state = rules::step(puzzle, state, MoveDirection::Right);
     CHECK(state.players[0].cell == cell(2, 2));
-    state = rules::step(level, state, MoveDirection::Up);
+    state = rules::step(puzzle, state, MoveDirection::Up);
     CHECK(state.players[0].cell == cell(2, 1));
-    state = rules::step(level, state, MoveDirection::Down);
-    state = rules::step(level, state, MoveDirection::Down);
+    state = rules::step(puzzle, state, MoveDirection::Down);
+    state = rules::step(puzzle, state, MoveDirection::Down);
     CHECK(state.players[0].cell == cell(2, 3));
     CHECK(!state.players[0].dead);
     // The row's beam does not reach here, and the wall this one lights is
     // behind: sideways is open floor, which needs no power.
-    state = rules::step(level, state, MoveDirection::Right);
+    state = rules::step(puzzle, state, MoveDirection::Right);
     CHECK(state.players[0].cell == cell(3, 3));
 
     // A hero another hero shoves is moved, and does not move itself: the
     // wall its own step would enter stops the shove.
     Layers shoving { { "....." }, { " C # " } };
     place(shoving, cell(0, 0), emitter(MoveDirection::Right));
-    const Level level2 = makeLevel(shoving);
-    GameState pair = rules::initialState(level2);
+    const Puzzle puzzle2 = makePuzzle(shoving);
+    GameState pair = rules::initialState(puzzle2);
     pair.players.push_back({ .id = 50, .cell = cell(2, 0),
         .character = CharacterType::Rogue, .controller = 50 });
-    CHECK(rules::beamAdmitsHero(level2, pair, cell(2, 0), cell(3, 0)));
+    CHECK(rules::beamAdmitsHero(puzzle2, pair, cell(2, 0), cell(3, 0)));
     const GameState held = rules::scopedStep(
-        level2, pair, MoveDirection::Right, {}, { .actors = { pair.players[0].id } });
+        puzzle2, pair, MoveDirection::Right, {}, { .actors = { pair.players[0].id } });
     CHECK(held.players[0].cell == cell(1, 0));
     CHECK(held.players[1].cell == cell(2, 0));
     CHECK(!held.players[0].dead);
@@ -755,11 +755,11 @@ void testThePowerFollowsEveryGreenBeamAndIsTheHerosOwn()
     roomy.players[1].cell = cell(1, 0);
     roomy.movables[movableAt(roomy, cell(0, 0))].fallen = true;
     const GameState moved = rules::scopedStep(
-        level2, roomy, MoveDirection::Right, {}, { .actors = { roomy.players[0].id } });
+        puzzle2, roomy, MoveDirection::Right, {}, { .actors = { roomy.players[0].id } });
     CHECK(moved.players[0].cell == cell(1, 0));
     CHECK(moved.players[1].cell == cell(2, 0));
     // Taking the step themselves, both walk on, the second into the wall.
-    const GameState together = rules::step(level2, pair, MoveDirection::Right);
+    const GameState together = rules::step(puzzle2, pair, MoveDirection::Right);
     CHECK(together.players[0].cell == cell(2, 0));
     CHECK(together.players[1].cell == cell(3, 0));
     CHECK(!together.players[1].dead);
@@ -777,48 +777,48 @@ void testTerrainClosesOnAHeroWhenItsBeamIsCut()
         { " Q  ", " R  ", "  # ", "  # " },
     };
     place(layers, cell(0, 2), emitter(MoveDirection::Right));
-    const Level level = makeLevel(layers);
-    GameState state = rules::initialState(level);
+    const Puzzle puzzle = makePuzzle(layers);
+    GameState state = rules::initialState(puzzle);
     state.players.push_back({ .id = 50, .cell = cell(2, 2),
         .character = CharacterType::Rogue, .controller = 50 });
-    CHECK(rules::heroesLostInTerrain(level, state).empty());
+    CHECK(rules::heroesLostInTerrain(puzzle, state).empty());
     // A step that leaves the beam alone leaves the hero alone.
-    const GameState waited = rules::step(level, state);
+    const GameState waited = rules::step(puzzle, state);
     CHECK(!waited.players[1].dead);
     CHECK(waited == state);
 
     // The other hero pushes the rock down into the beam.
-    const rules::StepResult cut = rules::stepWithEvents(level, state, MoveDirection::Down);
+    const rules::StepResult cut = rules::stepWithEvents(puzzle, state, MoveDirection::Down);
     CHECK(cut.state.movables[movableAt(cut.state, cell(1, 2))].type == TileType::Rock);
     CHECK(cut.state.players[0].cell == cell(1, 1));
-    CHECK(!rules::beamLights(rules::traceBeams(level, cut.state), cell(2, 2), BeamColor::Green));
+    CHECK(!rules::beamLights(rules::traceBeams(puzzle, cut.state), cell(2, 2), BeamColor::Green));
     CHECK(cut.state.players[1].dead);
     CHECK(cut.state.players[1].cell == cell(2, 2));
     CHECK(!cut.state.players[0].dead);
     CHECK(cut.pressurePlateActivityChanged);
-    CHECK(rules::heroesLostInTerrain(level, cut.state).empty()); // the dead are not asked again
+    CHECK(rules::heroesLostInTerrain(puzzle, cut.state).empty()); // the dead are not asked again
 
     // The same when only the pusher is in the action's scope: the hero in
     // the wall is scenery to it, and dies of it all the same.
     const rules::StepResult scoped = rules::scopedStepWithEvents(
-        level, state, MoveDirection::Down, {}, { .actors = { state.players[0].id } });
+        puzzle, state, MoveDirection::Down, {}, { .actors = { state.players[0].id } });
     CHECK(scoped.state.players[1].dead);
     CHECK(scoped.state == cut.state);
 
     // An emitter that sinks, turns away or is pushed aside does the same.
     GameState turned = state;
     turned.movables[movableAt(turned, cell(0, 2))].quarterTurns = 1;
-    CHECK(rules::heroesLostInTerrain(level, turned) == std::vector<std::size_t> { 1 });
-    CHECK(rules::step(level, turned).players[1].dead);
+    CHECK(rules::heroesLostInTerrain(puzzle, turned) == std::vector<std::size_t> { 1 });
+    CHECK(rules::step(puzzle, turned).players[1].dead);
     GameState sunk = state;
     sunk.movables[movableAt(sunk, cell(0, 2))].fallen = true;
-    CHECK(rules::heroesLostInTerrain(level, sunk) == std::vector<std::size_t> { 1 });
+    CHECK(rules::heroesLostInTerrain(puzzle, sunk) == std::vector<std::size_t> { 1 });
 
     // Heroes on open ground are never the beam's to lose.
     GameState outside = state;
     outside.players[1].cell = cell(3, 2);
     outside.movables[movableAt(outside, cell(0, 2))].fallen = true;
-    CHECK(rules::heroesLostInTerrain(level, outside).empty());
+    CHECK(rules::heroesLostInTerrain(puzzle, outside).empty());
 }
 
 Layers bluePushLayers(int count, int rocks = 0)
@@ -841,14 +841,14 @@ void testBlueBeamsAddToEachHerosExistingPushPower()
              CharacterType::Witch, CharacterType::Bard, CharacterType::Cleric,
              CharacterType::Ranger, CharacterType::Druid }) {
         for (int count = 0; count <= 3; ++count) {
-            const Level level = makeLevel(bluePushLayers(count), character);
-            GameState before = rules::initialState(level);
+            const Puzzle puzzle = makePuzzle(bluePushLayers(count), character);
+            GameState before = rules::initialState(puzzle);
             before.players[0].character = character;
             for (const uint8_t grants : { uint8_t { 0 }, uint8_t { 2 },
                      CharacterAbilityGrants::unlimitedPush }) {
                 before.players[0].abilityGrants.pushPower = grants;
-                const auto ordinary = before.players[0].abilities(level.character());
-                const auto effective = rules::heroAbilities(level, before, 0);
+                const auto ordinary = before.players[0].abilities(puzzle.character());
+                const auto effective = rules::heroAbilities(puzzle, before, 0);
                 CHECK(effective.pushPower ==
                     (ordinary.pushPower == CharacterAbilities::unlimitedPush
                         ? CharacterAbilities::unlimitedPush : ordinary.pushPower + count));
@@ -857,7 +857,7 @@ void testBlueBeamsAddToEachHerosExistingPushPower()
                 if (count != 0) CHECK(effective.has(CharacterAbility::PushEnemy));
                 // The light is computed from the live board, never saved as a grant.
                 CHECK(before.players[0].abilityGrants.pushPower == grants);
-                CHECK(before.players[0].abilities(level.character()) == ordinary);
+                CHECK(before.players[0].abilities(puzzle.character()) == ordinary);
             }
         }
     }
@@ -870,12 +870,12 @@ void testBluePowerRaisesTheActualPushLimitAndExpiresOutsideTheLight()
              CharacterType::Cleric, CharacterType::Knight }) {
         for (int count = 0; count <= 3; ++count) {
             for (int rocks = 1; rocks <= 5; ++rocks) {
-                const Level level = makeLevel(bluePushLayers(count, rocks), character);
-                GameState before = rules::initialState(level);
+                const Puzzle puzzle = makePuzzle(bluePushLayers(count, rocks), character);
+                GameState before = rules::initialState(puzzle);
                 before.players[0].character = character;
-                const int capacity = rules::heroAbilities(level, before, 0).pushPower;
+                const int capacity = rules::heroAbilities(puzzle, before, 0).pushPower;
                 const bool pushes = rocks <= capacity;
-                const GameState after = rules::step(level, before, MoveDirection::Right);
+                const GameState after = rules::step(puzzle, before, MoveDirection::Right);
                 CHECK(after.players[0].cell == cell(pushes ? 2 : 1, 2));
                 CHECK(!after.players[0].dead);
                 for (int rock = 0; rock < rocks; ++rock) {
@@ -886,12 +886,12 @@ void testBluePowerRaisesTheActualPushLimitAndExpiresOutsideTheLight()
         }
     }
 
-    const Level level = makeLevel(bluePushLayers(1, 2));
-    const GameState before = rules::initialState(level);
-    const GameState pushed = rules::step(level, before, MoveDirection::Right);
+    const Puzzle puzzle = makePuzzle(bluePushLayers(1, 2));
+    const GameState before = rules::initialState(puzzle);
+    const GameState pushed = rules::step(puzzle, before, MoveDirection::Right);
     CHECK(pushed.players[0].cell == cell(2, 2));
-    CHECK(rules::heroAbilities(level, pushed, 0).pushPower == 1);
-    const GameState blocked = rules::step(level, pushed, MoveDirection::Right);
+    CHECK(rules::heroAbilities(puzzle, pushed, 0).pushPower == 1);
+    const GameState blocked = rules::step(puzzle, pushed, MoveDirection::Right);
     CHECK(blocked.players[0].cell == pushed.players[0].cell);
     CHECK(blocked.movables == pushed.movables);
     CHECK(blocked.players[0].abilityGrants == before.players[0].abilityGrants);
@@ -905,9 +905,9 @@ void testBluePowerRaisesTheActualPushLimitAndExpiresOutsideTheLight()
         if (interruption == 1) dark.movables[source].quarterTurns = 1;
         if (interruption == 2) dark.movables[source].fallen = true;
         if (interruption == 3) dark.movables[source].dead = true;
-        CHECK(rules::beamsChanged(level, before, dark));
-        CHECK(rules::heroAbilities(level, dark, 0).pushPower == 1);
-        CHECK(rules::step(level, dark, MoveDirection::Right).players[0].cell == cell(1, 2));
+        CHECK(rules::beamsChanged(puzzle, before, dark));
+        CHECK(rules::heroAbilities(puzzle, dark, 0).pushPower == 1);
+        CHECK(rules::step(puzzle, dark, MoveDirection::Right).players[0].cell == cell(1, 2));
     }
 }
 
@@ -917,10 +917,10 @@ void testBluePowerCanPushAnEnemyOrAnIndependentlyControlledHero()
     for (const bool enemy : { false, true }) {
         Layers layers = bluePushLayers(1);
         place(layers, cell(2, 2), enemy ? TileType::Enemy : TileType::Knight);
-        const Level level = makeLevel(layers, CharacterType::Cleric);
-        GameState before = rules::initialState(level);
+        const Puzzle puzzle = makePuzzle(layers, CharacterType::Cleric);
+        GameState before = rules::initialState(puzzle);
         before.players[0].character = CharacterType::Cleric;
-        const auto after = rules::scopedStepWithEvents(level, before, MoveDirection::Right,
+        const auto after = rules::scopedStepWithEvents(puzzle, before, MoveDirection::Right,
             {}, { .actors = { before.players[0].id } });
         CHECK(after.state.players[0].cell == cell(2, 2));
         CHECK(!after.state.players[0].dead);
@@ -940,12 +940,12 @@ void testBlueAndOrangePowerComposeWithoutChangingPinkOccupancyRules()
     place(layers, cell(1, 4), emitter(MoveDirection::Up, BeamColor::Orange));
     place(layers, cell(3, 2), TileType::Rock);
     place(layers, cell(4, 2), TileType::Rock);
-    const Level level = makeLevel(layers);
-    const GameState before = rules::initialState(level);
-    const auto abilities = rules::heroAbilities(level, before, 0);
+    const Puzzle puzzle = makePuzzle(layers);
+    const GameState before = rules::initialState(puzzle);
+    const auto abilities = rules::heroAbilities(puzzle, before, 0);
     CHECK(abilities.pushPower == 2);
     CHECK(abilities.stepDistance == 2);
-    const GameState after = rules::step(level, before, MoveDirection::Right);
+    const GameState after = rules::step(puzzle, before, MoveDirection::Right);
     CHECK(after.players[0].cell == cell(3, 2));
     CHECK(after.movables[movableAt(before, cell(3, 2))].cell == cell(4, 2));
     CHECK(after.movables[movableAt(before, cell(4, 2))].cell == cell(5, 2));
@@ -956,9 +956,9 @@ void testBlueAndOrangePowerComposeWithoutChangingPinkOccupancyRules()
     place(pink, cell(0, 2), emitter(MoveDirection::Right, BeamColor::Pink));
     place(pink, cell(7, 2), TileType::Knight);
     place(pink, cell(8, 2), TileType::Rock);
-    const Level pinkLevel = makeLevel(pink);
-    const GameState pinkBefore = rules::initialState(pinkLevel);
-    const auto blocked = rules::scopedStepWithEvents(pinkLevel, pinkBefore,
+    const Puzzle pinkPuzzle = makePuzzle(pink);
+    const GameState pinkBefore = rules::initialState(pinkPuzzle);
+    const auto blocked = rules::scopedStepWithEvents(pinkPuzzle, pinkBefore,
         MoveDirection::Right, {}, { .actors = { pinkBefore.players[0].id } });
     CHECK(blocked.state.players == pinkBefore.players);
     CHECK(blocked.state.movables == pinkBefore.movables);
@@ -972,24 +972,24 @@ void testBlueBeamsGrantCarryCapacityOnlyWhileTheyLightTheCarrier()
     layers.resize(4, std::vector<std::string>(5, std::string(9, ' ')));
     place(layers, cell(1, 2, 2), TileType::Rock);
     place(layers, cell(1, 2, 3), TileType::Rock);
-    const Level level = makeLevel(layers);
-    const GameState before = rules::initialState(level);
-    const GameState carried = rules::step(level, before, MoveDirection::Down);
+    const Puzzle puzzle = makePuzzle(layers);
+    const GameState before = rules::initialState(puzzle);
+    const GameState carried = rules::step(puzzle, before, MoveDirection::Down);
     CHECK(carried.players[0].cell == cell(1, 3));
     CHECK(!carried.players[0].dead);
     CHECK(carried.movables[movableAt(before, cell(1, 2, 2))].cell == cell(1, 3, 2));
     CHECK(carried.movables[movableAt(before, cell(1, 2, 3))].cell == cell(1, 3, 3));
 
-    const GameState outside = rules::step(level, carried, MoveDirection::Right);
+    const GameState outside = rules::step(puzzle, carried, MoveDirection::Right);
     CHECK(outside.players[0].cell == cell(2, 3));
     CHECK(outside.players[0].dead);
 }
 
-Level::Definition redGateDefinition(Vec3 color = { 1, 0, 0 }, bool lit = true,
+Puzzle::Definition redGateDefinition(Vec3 color = { 1, 0, 0 }, bool lit = true,
     bool startOpen = false, bool enemyGate = false,
     CharacterType character = CharacterType::Rogue)
 {
-    Level::Definition definition;
+    Puzzle::Definition definition;
     definition.layers = Layers(2, std::vector<std::string>(5, std::string(9, ' ')));
     definition.layers[0] = std::vector<std::string>(5, std::string(9, '.'));
     place(definition.layers, cell(1, 2), TileType::Player);
@@ -1002,11 +1002,11 @@ Level::Definition redGateDefinition(Vec3 color = { 1, 0, 0 }, bool lit = true,
     return definition;
 }
 
-Level redGateRoom(Vec3 color = { 1, 0, 0 }, bool lit = true,
+Puzzle redGateRoom(Vec3 color = { 1, 0, 0 }, bool lit = true,
     bool startOpen = false, bool enemyGate = false,
     CharacterType character = CharacterType::Rogue)
 {
-    return Level::loadFromDefinition(
+    return Puzzle::loadFromDefinition(
         redGateDefinition(color, lit, startOpen, enemyGate, character), "red gate room");
 }
 
@@ -1016,27 +1016,27 @@ void testRedUnlocksOneGateWithoutMovingAndRequiresAnotherAttemptToEnter()
     for (const auto character : { CharacterType::Rogue, CharacterType::Knight,
              CharacterType::Thief, CharacterType::Druid, CharacterType::Witch,
              CharacterType::Cleric, CharacterType::Bard, CharacterType::Ranger }) {
-        const Level level = redGateRoom({ 1, 0, 0 }, true, false, false, character);
-        const auto before = rules::initialState(level);
-        CHECK(!rules::isGateOpen(level, before, level.gates()[0]));
-        CHECK(rules::heroAbilities(level, before, 0).unlocksRedGates);
-        const auto opened = rules::stepWithEvents(level, before, MoveDirection::Right,
+        const Puzzle puzzle = redGateRoom({ 1, 0, 0 }, true, false, false, character);
+        const auto before = rules::initialState(puzzle);
+        CHECK(!rules::isGateOpen(puzzle, before, puzzle.gates()[0]));
+        CHECK(rules::heroAbilities(puzzle, before, 0).unlocksRedGates);
+        const auto opened = rules::stepWithEvents(puzzle, before, MoveDirection::Right,
             { .playerMove = 3 });
         CHECK(opened.state.players[0].cell == before.players[0].cell);
         CHECK(opened.state.players[0].facing == MoveDirection::Right);
         CHECK(opened.state.unlockedGates == std::vector<GridPosition3> { cell(2, 2) });
-        CHECK(rules::isGateOpen(level, opened.state, level.gates()[0]));
+        CHECK(rules::isGateOpen(puzzle, opened.state, puzzle.gates()[0]));
         CHECK(opened.pressurePlateActivityChanged);
-        CHECK(rules::cellAllowsEntity(level, opened.state, cell(2, 2)));
-        const auto entered = rules::step(level, opened.state, MoveDirection::Right);
+        CHECK(rules::cellAllowsEntity(puzzle, opened.state, cell(2, 2)));
+        const auto entered = rules::step(puzzle, opened.state, MoveDirection::Right);
         CHECK(entered.players[0].cell == cell(2, 2));
-        CHECK(rules::isGateOpen(level, entered, level.gates()[0]));
+        CHECK(rules::isGateOpen(puzzle, entered, puzzle.gates()[0]));
         // Withdrawing the light cannot undo the unlocked gate. A moving
         // Bard can carry the emitter along, so turn the source off explicitly.
         auto dark = entered;
         dark.movables[0].dead = true;
-        CHECK(!rules::heroAbilities(level, dark, 0).unlocksRedGates);
-        CHECK(rules::isGateOpen(level, dark, level.gates()[0]));
+        CHECK(!rules::heroAbilities(puzzle, dark, 0).unlocksRedGates);
+        CHECK(rules::isGateOpen(puzzle, dark, puzzle.gates()[0]));
         auto undone = opened.state;
         StateDelta::between(before, opened.state).inverted().applyTo(undone);
         CHECK(undone == before);
@@ -1049,23 +1049,23 @@ void testRedSelectsRedRegularGatesAndLeavesOpenGatesAsOrdinarySteps()
     for (const Vec3 color : { Vec3 { 1, 0, 0 }, Vec3 { .4f, .05f, .03f },
              Vec3 { 1, .72f, .12f }, Vec3 { 1, .04f, .8f }, Vec3 { 0, 1, 0 },
              Vec3 { 0, 0, 1 }, Vec3 { 1, 1, 1 }, Vec3 {} }) {
-        const Level level = redGateRoom(color);
-        const auto before = rules::initialState(level);
-        const auto after = rules::step(level, before, MoveDirection::Right);
+        const Puzzle puzzle = redGateRoom(color);
+        const auto before = rules::initialState(puzzle);
+        const auto after = rules::step(puzzle, before, MoveDirection::Right);
         const bool red = color.x > 0 && color.y < .1f && color.z < .1f;
-        CHECK(rules::redBeamCanUnlockGate(level.gates()[0]) == red);
+        CHECK(rules::redBeamCanUnlockGate(puzzle.gates()[0]) == red);
         CHECK(after.unlockedGates.size() == (red ? 1 : 0));
         CHECK(after.players[0].cell == before.players[0].cell);
-        CHECK(rules::isGateOpen(level, after, level.gates()[0]) == red);
+        CHECK(rules::isGateOpen(puzzle, after, puzzle.gates()[0]) == red);
     }
     for (const bool enemyGate : { false, true }) {
-        const Level level = redGateRoom({ 1, 0, 0 }, false, false, enemyGate);
-        const auto before = rules::initialState(level);
-        CHECK(rules::step(level, before, MoveDirection::Right).unlockedGates.empty());
+        const Puzzle puzzle = redGateRoom({ 1, 0, 0 }, false, false, enemyGate);
+        const auto before = rules::initialState(puzzle);
+        CHECK(rules::step(puzzle, before, MoveDirection::Right).unlockedGates.empty());
     }
-    const Level enemy = redGateRoom({ 1, 0, 0 }, true, false, true);
+    const Puzzle enemy = redGateRoom({ 1, 0, 0 }, true, false, true);
     CHECK(rules::step(enemy, rules::initialState(enemy), MoveDirection::Right).unlockedGates.empty());
-    const Level open = redGateRoom({ 1, 0, 0 }, true, true);
+    const Puzzle open = redGateRoom({ 1, 0, 0 }, true, true);
     const auto entered = rules::step(open, rules::initialState(open), MoveDirection::Right);
     CHECK(entered.players[0].cell == cell(2, 2));
     CHECK(entered.unlockedGates.empty());
@@ -1074,13 +1074,13 @@ void testRedSelectsRedRegularGatesAndLeavesOpenGatesAsOrdinarySteps()
 void testRedNeedsLivePowerAndDirectInput()
 {
     TEST("redNeedsLivePowerAndDirectInput");
-    const Level level = redGateRoom();
-    const auto before = rules::initialState(level);
+    const Puzzle puzzle = redGateRoom();
+    const auto before = rules::initialState(puzzle);
     for (const bool slide : { false, true }) {
         auto state = before;
         if (slide) state.players[0].sliding = MoveDirection::Right;
         else state.movables[0].quarterTurns = 1;
-        const auto after = rules::step(level, state, slide ? std::nullopt
+        const auto after = rules::step(puzzle, state, slide ? std::nullopt
             : std::optional(MoveDirection::Right));
         CHECK(after.unlockedGates.empty());
         CHECK(after.players[0].cell == before.players[0].cell);
@@ -1088,7 +1088,7 @@ void testRedNeedsLivePowerAndDirectInput()
     auto frozenDefinition = redGateDefinition();
     frozenDefinition.lockPlates = { { .cell = cell(1, 2), .startEnabled = true } };
     frozenDefinition.plates = { { .cell = cell(1, 2), .tile = TileType::LockPlate } };
-    const auto frozen = Level::loadFromDefinition(frozenDefinition, "red locked hero");
+    const auto frozen = Puzzle::loadFromDefinition(frozenDefinition, "red locked hero");
     CHECK(rules::step(frozen, rules::initialState(frozen), MoveDirection::Right).unlockedGates.empty());
 }
 
@@ -1100,7 +1100,7 @@ void testRedUsesTheOrangeDestinationAndDropsGateRidersNormally()
     place(definition.layers, cell(3, 2), TileType::Gate);
     definition.gates[0].cell = cell(3, 2);
     place(definition.layers, cell(1, 4), emitter(MoveDirection::Up, BeamColor::Orange));
-    const auto longStep = Level::loadFromDefinition(definition, "red long step");
+    const auto longStep = Puzzle::loadFromDefinition(definition, "red long step");
     const auto before = rules::initialState(longStep);
     const auto unlocked = rules::step(longStep, before, MoveDirection::Right);
     CHECK(unlocked.players[0].cell == before.players[0].cell);
@@ -1110,7 +1110,7 @@ void testRedUsesTheOrangeDestinationAndDropsGateRidersNormally()
     definition = redGateDefinition();
     definition.layers.resize(3, std::vector<std::string>(5, std::string(9, ' ')));
     place(definition.layers, cell(2, 2, 2), TileType::Rock);
-    const auto support = Level::loadFromDefinition(definition, "red gate support");
+    const auto support = Puzzle::loadFromDefinition(definition, "red gate support");
     const auto supported = rules::initialState(support);
     const auto dropped = rules::step(support, supported, MoveDirection::Right);
     CHECK(dropped.players[0].cell == supported.players[0].cell);
@@ -1124,7 +1124,7 @@ void testRedCannotUnlockDuringAConveyorRideOrPinkTeleport()
     auto definition = redGateDefinition();
     place(definition.layers, cell(1, 2), TileType::ConveyorRight);
     place(definition.layers, cell(1, 3), TileType::Player);
-    const auto conveyor = Level::loadFromDefinition(definition, "red passive gate attempt");
+    const auto conveyor = Puzzle::loadFromDefinition(definition, "red passive gate attempt");
     auto rider = rules::initialState(conveyor);
     rider.players[0].cell = cell(1, 2);
     const auto carried = rules::step(conveyor, rider);
@@ -1132,7 +1132,7 @@ void testRedCannotUnlockDuringAConveyorRideOrPinkTeleport()
     CHECK(carried.unlockedGates.empty());
     definition = redGateDefinition();
     place(definition.layers, cell(0, 2), emitter(MoveDirection::Right, BeamColor::Pink));
-    const auto pink = Level::loadFromDefinition(definition, "red and pink gate attempt");
+    const auto pink = Puzzle::loadFromDefinition(definition, "red and pink gate attempt");
     const auto before = rules::initialState(pink);
     const auto blocked = rules::step(pink, before, MoveDirection::Right);
     CHECK(blocked.players == before.players);
@@ -1146,13 +1146,13 @@ void testRedUnlockOverridesAnInvertedGatesLinkedSignal()
     place(definition.layers, cell(8, 0), TileType::Rock);
     definition.plates = { { .cell = cell(8, 0), .tile = TileType::PressurePlate } };
     definition.gates[0].pressurePlates = { cell(8, 0) };
-    const auto level = Level::loadFromDefinition(definition, "red inverted gate");
-    const auto before = rules::initialState(level);
-    CHECK(!rules::isGateOpen(level, before, level.gates()[0]));
-    const auto after = rules::step(level, before, MoveDirection::Right);
+    const auto puzzle = Puzzle::loadFromDefinition(definition, "red inverted gate");
+    const auto before = rules::initialState(puzzle);
+    CHECK(!rules::isGateOpen(puzzle, before, puzzle.gates()[0]));
+    const auto after = rules::step(puzzle, before, MoveDirection::Right);
     CHECK(after.players[0].cell == before.players[0].cell);
     CHECK(after.unlockedGates.size() == 1);
-    CHECK(rules::isGateOpen(level, after, level.gates()[0]));
+    CHECK(rules::isGateOpen(puzzle, after, puzzle.gates()[0]));
 }
 
 Layers yellowBreakLayers(TileType stone = TileType::Rock, bool blocked = true)
@@ -1172,12 +1172,12 @@ void testYellowPushesBeforeBreakingAllFourStoneTypes()
     for (const TileType type : { TileType::Rock, TileType::RoundRock,
              TileType::Crystal, TileType::SkippingCrystal }) {
         for (const bool blocked : { false, true }) {
-            const Level level = makeLevel(yellowBreakLayers(type, blocked));
-            const GameState before = rules::initialState(level);
+            const Puzzle puzzle = makePuzzle(yellowBreakLayers(type, blocked));
+            const GameState before = rules::initialState(puzzle);
             const std::size_t stone = movableAt(before, cell(2, 2));
-            CHECK(rules::heroAbilities(level, before, 0).breaksStones);
-            CHECK(!before.players[0].abilities(level.character()).breaksStones);
-            const GameState after = rules::step(level, before, MoveDirection::Right);
+            CHECK(rules::heroAbilities(puzzle, before, 0).breaksStones);
+            CHECK(!before.players[0].abilities(puzzle.character()).breaksStones);
+            const GameState after = rules::step(puzzle, before, MoveDirection::Right);
             CHECK(after.players[0].cell == cell(blocked ? 1 : 2, 2));
             CHECK(!after.players[0].dead);
             CHECK(after.movables[stone].dead == blocked);
@@ -1196,11 +1196,11 @@ void testYellowBreaksForHeroesWithoutPushPowerAndOnlyTheNearestStone()
     TEST("yellowBreaksForHeroesWithoutPushPowerAndOnlyTheNearestStone");
     for (const CharacterType character : { CharacterType::Cleric,
              CharacterType::Thief, CharacterType::Druid }) {
-        const Level level = makeLevel(yellowBreakLayers(), character);
-        GameState before = rules::initialState(level);
+        const Puzzle puzzle = makePuzzle(yellowBreakLayers(), character);
+        GameState before = rules::initialState(puzzle);
         before.players[0].character = character;
-        CHECK(rules::heroAbilities(level, before, 0).pushPower == 0);
-        const GameState after = rules::step(level, before, MoveDirection::Right);
+        CHECK(rules::heroAbilities(puzzle, before, 0).pushPower == 0);
+        const GameState after = rules::step(puzzle, before, MoveDirection::Right);
         CHECK(after.players[0].cell == before.players[0].cell);
         CHECK(!after.players[0].dead);
         CHECK(after.movables[movableAt(before, cell(2, 2))].dead);
@@ -1209,10 +1209,10 @@ void testYellowBreaksForHeroesWithoutPushPowerAndOnlyTheNearestStone()
         Layers layers = yellowBreakLayers();
         place(layers, cell(3, 2), TileType::Crystal);
         if (strong) place(layers, cell(4, 2), TileType::Wall);
-        const Level level = makeLevel(layers,
+        const Puzzle puzzle = makePuzzle(layers,
             strong ? CharacterType::Knight : CharacterType::Rogue);
-        const GameState before = rules::initialState(level);
-        const GameState after = rules::step(level, before, MoveDirection::Right);
+        const GameState before = rules::initialState(puzzle);
+        const GameState after = rules::step(puzzle, before, MoveDirection::Right);
         CHECK(after.players[0].cell == before.players[0].cell);
         CHECK(after.movables[movableAt(before, cell(2, 2))].dead);
         const auto& farther = after.movables[movableAt(before, cell(3, 2))];
@@ -1224,16 +1224,16 @@ void testYellowBreaksForHeroesWithoutPushPowerAndOnlyTheNearestStone()
 void testYellowBreakingFinishesTheWalkingAttemptWithoutEnteringTheClearedTile()
 {
     TEST("yellowBreakingFinishesTheWalkingAttemptWithoutEnteringTheClearedTile");
-    const Level level = makeLevel(yellowBreakLayers());
-    const GameState before = rules::initialState(level);
-    const GameState broken = rules::step(level, before, MoveDirection::Right,
+    const Puzzle puzzle = makePuzzle(yellowBreakLayers());
+    const GameState before = rules::initialState(puzzle);
+    const GameState broken = rules::step(puzzle, before, MoveDirection::Right,
         { .playerMove = 3 });
     CHECK(broken.players[0].cell == before.players[0].cell);
     CHECK(!broken.players[0].dead);
     CHECK(broken.players[0].facing == MoveDirection::Right);
     CHECK(broken.movables[movableAt(before, cell(2, 2))].dead);
     // Entering the newly empty tile requires a separate movement attempt.
-    const GameState entered = rules::step(level, broken, MoveDirection::Right);
+    const GameState entered = rules::step(puzzle, broken, MoveDirection::Right);
     CHECK(entered.players[0].cell == cell(2, 2));
     CHECK(!entered.players[0].dead);
 }
@@ -1241,8 +1241,8 @@ void testYellowBreakingFinishesTheWalkingAttemptWithoutEnteringTheClearedTile()
 void testYellowPowerIsLiveAndDoesNotBreakNonStoneUnits()
 {
     TEST("yellowPowerIsLiveAndDoesNotBreakNonStoneUnits");
-    const Level level = makeLevel(yellowBreakLayers());
-    const GameState before = rules::initialState(level);
+    const Puzzle puzzle = makePuzzle(yellowBreakLayers());
+    const GameState before = rules::initialState(puzzle);
     for (int interruption = 0; interruption < 4; ++interruption) {
         GameState dark = before;
         const std::size_t source = movableAt(dark, cell(1, 0));
@@ -1250,16 +1250,16 @@ void testYellowPowerIsLiveAndDoesNotBreakNonStoneUnits()
         if (interruption == 1) dark.movables[source].quarterTurns = 1;
         if (interruption == 2) dark.movables[source].fallen = true;
         if (interruption == 3) dark.movables[source].dead = true;
-        CHECK(!rules::heroAbilities(level, dark, 0).breaksStones);
-        CHECK(rules::step(level, dark, MoveDirection::Right).players[0].cell == cell(1, 2));
-        CHECK(!rules::step(level, dark, MoveDirection::Right).movables[
+        CHECK(!rules::heroAbilities(puzzle, dark, 0).breaksStones);
+        CHECK(rules::step(puzzle, dark, MoveDirection::Right).players[0].cell == cell(1, 2));
+        CHECK(!rules::step(puzzle, dark, MoveDirection::Right).movables[
             movableAt(before, cell(2, 2))].dead);
     }
     Layers leave = yellowBreakLayers();
     place(leave, cell(2, 2), TileType::Air);
     place(leave, cell(3, 2), TileType::Rock);
     place(leave, cell(4, 2), TileType::Wall);
-    const Level leaving = makeLevel(leave);
+    const Puzzle leaving = makePuzzle(leave);
     const GameState outside = rules::step(leaving, rules::initialState(leaving), MoveDirection::Right);
     CHECK(outside.players[0].cell == cell(2, 2));
     CHECK(!rules::heroAbilities(leaving, outside, 0).breaksStones);
@@ -1267,7 +1267,7 @@ void testYellowPowerIsLiveAndDoesNotBreakNonStoneUnits()
     for (const TileType type : { TileType::Gem, TileType::Ice, TileType::RobotNorth,
              TileType::PlainMirrorNorthWest, TileType::TurretNorth,
              TileType::BeamEmitterBlueNorth }) {
-        const Level nonStone = makeLevel(yellowBreakLayers(type), CharacterType::Cleric);
+        const Puzzle nonStone = makePuzzle(yellowBreakLayers(type), CharacterType::Cleric);
         GameState state = rules::initialState(nonStone);
         state.players[0].character = CharacterType::Cleric;
         const GameState after = rules::scopedStep(nonStone, state, MoveDirection::Right,
@@ -1286,11 +1286,11 @@ void testYellowOnlyBreaksOnInputDrivenWalking()
             place(layers, cell(0, 1), TileType::Player);
             place(layers, cell(1, 2), TileType::ConveyorRight);
         }
-        const Level level = makeLevel(layers);
-        GameState state = rules::initialState(level);
+        const Puzzle puzzle = makePuzzle(layers);
+        GameState state = rules::initialState(puzzle);
         state.players[0].cell = cell(1, 2);
         if (!conveyor) state.players[0].sliding = MoveDirection::Right;
-        const GameState after = rules::step(level, state);
+        const GameState after = rules::step(puzzle, state);
         CHECK(after.players[0].cell == cell(1, 2));
         CHECK(!after.movables[movableAt(state, cell(2, 2))].dead);
     }
@@ -1301,14 +1301,14 @@ void testYellowRespectsLockedHeroesAndBreaksLockedStones()
     TEST("yellowRespectsLockedHeroesAndBreaksLockedStones");
     for (const bool lockHero : { false, true }) {
         const GridPosition3 locked = cell(lockHero ? 1 : 2, 2);
-        const Level level = Level::loadFromDefinition({
+        const Puzzle puzzle = Puzzle::loadFromDefinition({
             .layers = yellowBreakLayers(TileType::Rock, false),
             .lockPlates = { { .cell = locked, .startEnabled = true } },
             .plates = { { .cell = locked, .tile = TileType::LockPlate } },
         }, "yellow locked unit");
-        const GameState before = rules::initialState(level);
-        CHECK(rules::isUnitLocked(level, before, locked));
-        const GameState after = rules::step(level, before, MoveDirection::Right);
+        const GameState before = rules::initialState(puzzle);
+        CHECK(rules::isUnitLocked(puzzle, before, locked));
+        const GameState after = rules::step(puzzle, before, MoveDirection::Right);
         CHECK(after.players[0].cell == before.players[0].cell);
         CHECK(after.movables[movableAt(before, cell(2, 2))].dead == !lockHero);
     }
@@ -1321,9 +1321,9 @@ void testYellowBreakDoesNotRequireCarryingItsStackIntoTheTarget()
     layers.resize(3, std::vector<std::string>(5, std::string(9, ' ')));
     place(layers, cell(1, 2, 2), TileType::Rock);
     place(layers, cell(2, 2, 2), TileType::Rock);
-    const Level level = makeLevel(layers);
-    const GameState before = rules::initialState(level);
-    const GameState after = rules::step(level, before, MoveDirection::Right);
+    const Puzzle puzzle = makePuzzle(layers);
+    const GameState before = rules::initialState(puzzle);
+    const GameState after = rules::step(puzzle, before, MoveDirection::Right);
     CHECK(after.players[0].cell == before.players[0].cell);
     CHECK(!after.players[0].dead);
     CHECK(after.movables[movableAt(before, cell(2, 2))].dead);
@@ -1338,10 +1338,10 @@ void testYellowBreakDoesNotPullBehindTheStationaryThief()
     TEST("yellowBreakDoesNotPullBehindTheStationaryThief");
     Layers layers = yellowBreakLayers();
     place(layers, cell(0, 2), TileType::Rock);
-    const Level level = makeLevel(layers, CharacterType::Thief);
-    GameState before = rules::initialState(level);
+    const Puzzle puzzle = makePuzzle(layers, CharacterType::Thief);
+    GameState before = rules::initialState(puzzle);
     before.players[0].character = CharacterType::Thief;
-    const GameState after = rules::step(level, before, MoveDirection::Right);
+    const GameState after = rules::step(puzzle, before, MoveDirection::Right);
     CHECK(after.players[0].cell == before.players[0].cell);
     CHECK(after.movables[movableAt(before, cell(2, 2))].dead);
     const auto& pulled = after.movables[movableAt(before, cell(0, 2))];
@@ -1356,10 +1356,10 @@ void testYellowRemovalDropsRidersInTheStonesColumn()
         Layers layers = yellowBreakLayers();
         layers.resize(3, std::vector<std::string>(5, std::string(9, ' ')));
         place(layers, cell(2, 2, 2), TileType::Rock);
-        const Level level = makeLevel(layers,
+        const Puzzle puzzle = makePuzzle(layers,
             withPushPower ? CharacterType::Rogue : CharacterType::Cleric);
-        const GameState before = rules::initialState(level);
-        const GameState after = rules::step(level, before, MoveDirection::Right);
+        const GameState before = rules::initialState(puzzle);
+        const GameState after = rules::step(puzzle, before, MoveDirection::Right);
         CHECK(after.movables[movableAt(before, cell(2, 2))].dead);
         CHECK(after.players[0].cell == before.players[0].cell);
         CHECK(!after.players[0].dead);
@@ -1377,15 +1377,15 @@ void testYellowBreaksCrystallizedUnitsWithoutRestoringThem()
 {
     TEST("yellowBreaksCrystallizedUnitsWithoutRestoringThem");
     for (const TileType type : { TileType::Crystal, TileType::SkippingCrystal }) {
-        const Level level = makeLevel(yellowBreakLayers(type));
-        GameState before = rules::initialState(level);
+        const Puzzle puzzle = makePuzzle(yellowBreakLayers(type));
+        GameState before = rules::initialState(puzzle);
         const std::size_t stone = movableAt(before, cell(2, 2));
         before.movables[stone].crystalOrigin = GameState::CrystalOrigin {
             .character = CharacterType::Ranger, .controller = 63,
             .abilityGrants = { .pushPower = 2 }, .quarterTurns = 1,
             .facing = MoveDirection::Left,
         };
-        const GameState after = rules::step(level, before, MoveDirection::Right);
+        const GameState after = rules::step(puzzle, before, MoveDirection::Right);
         CHECK(after.players[0].cell == before.players[0].cell);
         CHECK(after.players.size() == before.players.size());
         CHECK(after.enemies == before.enemies);
@@ -1404,7 +1404,7 @@ void testYellowComposesWithLongStepsAndPushPowerButNotPinkTeleportation()
     place(orange, cell(1, 4), emitter(MoveDirection::Up, BeamColor::Orange));
     place(orange, cell(3, 2), TileType::Crystal);
     place(orange, cell(4, 2), TileType::Wall);
-    const Level longStep = makeLevel(orange);
+    const Puzzle longStep = makePuzzle(orange);
     const GameState longBefore = rules::initialState(longStep);
     const GameState jumped = rules::step(longStep, longBefore, MoveDirection::Right);
     CHECK(jumped.players[0].cell == longBefore.players[0].cell);
@@ -1415,7 +1415,7 @@ void testYellowComposesWithLongStepsAndPushPowerButNotPinkTeleportation()
     Layers blue = yellowBreakLayers();
     place(blue, cell(1, 4), emitter(MoveDirection::Up, BeamColor::Blue));
     place(blue, cell(3, 2), TileType::Crystal);
-    const Level boosted = makeLevel(blue);
+    const Puzzle boosted = makePuzzle(blue);
     const GameState blueBefore = rules::initialState(boosted);
     const GameState pushed = rules::step(boosted, blueBefore, MoveDirection::Right);
     CHECK(pushed.players[0].cell == cell(2, 2));
@@ -1430,7 +1430,7 @@ void testYellowComposesWithLongStepsAndPushPowerButNotPinkTeleportation()
     place(pink, cell(0, 2), emitter(MoveDirection::Right, BeamColor::Pink));
     place(pink, cell(6, 2), TileType::Crystal);
     place(pink, cell(7, 2), TileType::Rock);
-    const Level endpoint = makeLevel(pink);
+    const Puzzle endpoint = makePuzzle(pink);
     const GameState pinkBefore = rules::initialState(endpoint);
     const GameState blocked = rules::step(endpoint, pinkBefore, MoveDirection::Right);
     CHECK(blocked.players == pinkBefore.players);
@@ -1448,10 +1448,10 @@ void testOrangeBeamsMultiplyTheHerosStepDistance()
         if (count >= 1) place(layers, cell(3, 0), emitter(MoveDirection::Down, BeamColor::Orange));
         if (count >= 2) place(layers, cell(3, 4), emitter(MoveDirection::Up, BeamColor::Orange));
         if (count >= 3) place(layers, cell(0, 2), emitter(MoveDirection::Right, BeamColor::Orange));
-        const Level level = makeLevel(layers);
-        const GameState before = rules::initialState(level);
-        CHECK(rules::heroStepDistance(level, before, 0) == (1 << count));
-        const GameState after = rules::step(level, before, MoveDirection::Right);
+        const Puzzle puzzle = makePuzzle(layers);
+        const GameState before = rules::initialState(puzzle);
+        CHECK(rules::heroStepDistance(puzzle, before, 0) == (1 << count));
+        const GameState after = rules::step(puzzle, before, MoveDirection::Right);
         CHECK(after.players[0].cell == cell(3 + (1 << count), 2));
         CHECK(!after.players[0].dead);
     }
@@ -1459,12 +1459,12 @@ void testOrangeBeamsMultiplyTheHerosStepDistance()
     // Leaving the light changes the next attempt.
     Layers layers { { "......", "......", "......" }, { "      ", "      ", " C    " } };
     place(layers, cell(1, 0), emitter(MoveDirection::Down, BeamColor::Orange));
-    const Level level = makeLevel(layers);
-    GameState state = rules::initialState(level);
-    state = rules::step(level, state, MoveDirection::Right);
+    const Puzzle puzzle = makePuzzle(layers);
+    GameState state = rules::initialState(puzzle);
+    state = rules::step(puzzle, state, MoveDirection::Right);
     CHECK(state.players[0].cell == cell(3, 2));
-    CHECK(rules::heroStepDistance(level, state, 0) == 1);
-    state = rules::step(level, state, MoveDirection::Right);
+    CHECK(rules::heroStepDistance(puzzle, state, 0) == 1);
+    state = rules::step(puzzle, state, MoveDirection::Right);
     CHECK(state.players[0].cell == cell(4, 2));
 }
 
@@ -1482,10 +1482,10 @@ void testStepDistanceIsResampledForEveryMovementAttempt()
         Layers layers { { ".......", ".......", "......." }, { "       ", "       ", " C     " } };
         place(layers, cell(startsInBeam ? 1 : 2, 0),
             emitter(MoveDirection::Down, BeamColor::Orange));
-        const Level level = makeLevel(layers);
-        const GameState before = rules::initialState(level);
-        CHECK(rules::heroStepDistance(level, before, 0) == (startsInBeam ? 2 : 1));
-        const GameState after = rules::step(level, before, MoveDirection::Right,
+        const Puzzle puzzle = makePuzzle(layers);
+        const GameState before = rules::initialState(puzzle);
+        CHECK(rules::heroStepDistance(puzzle, before, 0) == (startsInBeam ? 2 : 1));
+        const GameState after = rules::step(puzzle, before, MoveDirection::Right,
             { .playerMove = 2 });
         // Leaving the light gives attempts of 2 then 1; entering it gives
         // attempts of 1 then 2. Neither caches the initial distance.
@@ -1505,9 +1505,9 @@ void testOrangeStepsOnlyVisitTheirEndpoints()
         place(layers, cell(1, 0), emitter(MoveDirection::Down, BeamColor::Orange));
         place(layers, cell(2, 2), middle);
         if (middle == TileType::Ladder) place(layers, cell(2, 1), TileType::Ground);
-        const Level level = makeLevel(layers);
-        const GameState before = rules::initialState(level);
-        const rules::StepResult after = rules::stepWithEvents(level, before, MoveDirection::Right);
+        const Puzzle puzzle = makePuzzle(layers);
+        const GameState before = rules::initialState(puzzle);
+        const rules::StepResult after = rules::stepWithEvents(puzzle, before, MoveDirection::Right);
         CHECK(after.state.players[0].cell == cell(3, 2));
         CHECK(!after.state.players[0].dead);
         CHECK(!after.pressurePlateActivityChanged);
@@ -1521,8 +1521,8 @@ void testOrangeStepsOnlyVisitTheirEndpoints()
         Layers layers { { "......", "......", "......" }, { "      ", "      ", " C    " } };
         place(layers, cell(1, 0), emitter(MoveDirection::Down, BeamColor::Orange));
         place(layers, cell(2, 2, 0), middleSupport);
-        const Level level = makeLevel(layers);
-        const GameState after = rules::step(level, rules::initialState(level), MoveDirection::Right);
+        const Puzzle puzzle = makePuzzle(layers);
+        const GameState after = rules::step(puzzle, rules::initialState(puzzle), MoveDirection::Right);
         CHECK(after.players[0].cell == cell(3, 2));
         CHECK(!after.players[0].dead);
     }
@@ -1530,7 +1530,7 @@ void testOrangeStepsOnlyVisitTheirEndpoints()
     // A portal edge crossed in the middle is not an entrance to this move.
     Layers portalLayers { { ".......", ".......", "......." }, { "       ", "       ", " Co   q" } };
     place(portalLayers, cell(1, 0), emitter(MoveDirection::Down, BeamColor::Orange));
-    const Level portal = Level::loadFromDefinition({
+    const Puzzle portal = Puzzle::loadFromDefinition({
         .layers = portalLayers,
         .portals = { { .cell = cell(2, 2), .color = { 1, 0, 0 } },
             { .cell = cell(6, 2), .color = { 1, 0, 0 } } },
@@ -1546,15 +1546,15 @@ void testOrangeStepsOnlyVisitTheirEndpoints()
         Layers layers { { "......", "......", "......" }, { "      ", "      ", " C    " } };
         place(layers, cell(1, 0), emitter(MoveDirection::Down, BeamColor::Orange));
         place(layers, cell(3, 2), destination);
-        const Level level = makeLevel(layers);
-        const GameState after = rules::step(level, rules::initialState(level), MoveDirection::Right);
+        const Puzzle puzzle = makePuzzle(layers);
+        const GameState after = rules::step(puzzle, rules::initialState(puzzle), MoveDirection::Right);
         CHECK(after.players[0].cell == cell(1, 2));
         CHECK(!after.players[0].dead);
     }
 
     Layers water { { "......", "......", "...W.." }, { "      ", "      ", " C    " } };
     place(water, cell(1, 0), emitter(MoveDirection::Down, BeamColor::Orange));
-    const Level dangerous = makeLevel(water);
+    const Puzzle dangerous = makePuzzle(water);
     CHECK(rules::step(dangerous, rules::initialState(dangerous), MoveDirection::Right).players[0].dead);
 }
 
@@ -1567,10 +1567,10 @@ void testOrangeStepsUseOrdinaryDestinationPushRules()
             Layers layers { { "........", "........", "........" }, { "        ", "        ", " C R    " } };
             if (rocks == 2) place(layers, cell(4, 2), TileType::Rock);
             place(layers, cell(1, 0), emitter(MoveDirection::Down, BeamColor::Orange));
-            const Level level = makeLevel(layers, character);
-            GameState before = rules::initialState(level);
+            const Puzzle puzzle = makePuzzle(layers, character);
+            GameState before = rules::initialState(puzzle);
             before.players[0].character = character;
-            const GameState after = rules::step(level, before, MoveDirection::Right);
+            const GameState after = rules::step(puzzle, before, MoveDirection::Right);
             const bool pushes = character == CharacterType::Knight ||
                 (character == CharacterType::Rogue && rocks == 1);
             CHECK(after.players[0].cell == cell(pushes ? 3 : 1, 2));
@@ -1584,16 +1584,16 @@ void testOrangeStepsUseOrdinaryDestinationPushRules()
     // A wall behind the destination rock rejects the whole attempt.
     Layers blocked { { ".......", ".......", "......." }, { "       ", "       ", " C R#  " } };
     place(blocked, cell(1, 0), emitter(MoveDirection::Down, BeamColor::Orange));
-    const Level level = makeLevel(blocked);
-    const GameState before = rules::initialState(level);
-    const GameState after = rules::step(level, before, MoveDirection::Right);
+    const Puzzle puzzle = makePuzzle(blocked);
+    const GameState before = rules::initialState(puzzle);
+    const GameState after = rules::step(puzzle, before, MoveDirection::Right);
     CHECK(after.players[0].cell == cell(1, 2));
     CHECK(after.movables == before.movables);
 
     // Pulling keeps its local source and one-tile displacement.
     Layers pulling { { ".......", ".......", "......." }, { "       ", "       ", " RC    " } };
     place(pulling, cell(2, 0), emitter(MoveDirection::Down, BeamColor::Orange));
-    const Level thief = makeLevel(pulling, CharacterType::Thief);
+    const Puzzle thief = makePuzzle(pulling, CharacterType::Thief);
     GameState pullBefore = rules::initialState(thief);
     pullBefore.players[0].character = CharacterType::Thief;
     const GameState pulled = rules::step(thief, pullBefore, MoveDirection::Right);
@@ -1607,14 +1607,14 @@ void testGreenAndOrangePowersComposeAtTheDestination()
     Layers layers { { "......", "......", "......" }, { "      ", "      ", " C##  " } };
     place(layers, cell(1, 0), emitter(MoveDirection::Down, BeamColor::Orange));
     place(layers, cell(0, 2), emitter(MoveDirection::Right));
-    const Level level = makeLevel(layers);
-    GameState state = rules::initialState(level);
-    CHECK(rules::heroStepDistance(level, state, 0) == 2);
-    state = rules::step(level, state, MoveDirection::Right);
+    const Puzzle puzzle = makePuzzle(layers);
+    GameState state = rules::initialState(puzzle);
+    CHECK(rules::heroStepDistance(puzzle, state, 0) == 2);
+    state = rules::step(puzzle, state, MoveDirection::Right);
     CHECK(state.players[0].cell == cell(3, 2));
     CHECK(!state.players[0].dead);
-    CHECK(rules::heroStepDistance(level, state, 0) == 1);
-    state = rules::step(level, state, MoveDirection::Right);
+    CHECK(rules::heroStepDistance(puzzle, state, 0) == 1);
+    state = rules::step(puzzle, state, MoveDirection::Right);
     CHECK(state.players[0].cell == cell(4, 2));
     CHECK(!state.players[0].dead);
 }
@@ -1629,11 +1629,11 @@ void testOrangeStepDistanceAppliesToSlidesAndConveyors()
             place(layers, cell(1, 2), TileType::ConveyorRight);
             place(layers, cell(0, 1), TileType::Player);
         }
-        const Level level = makeLevel(layers);
-        GameState state = rules::initialState(level);
+        const Puzzle puzzle = makePuzzle(layers);
+        GameState state = rules::initialState(puzzle);
         if (!slide) state.players[0].cell = cell(1, 2);
         else state.players[0].sliding = MoveDirection::Right;
-        const GameState after = rules::step(level, state);
+        const GameState after = rules::step(puzzle, state);
         CHECK(after.players[0].cell == cell(3, 2));
         CHECK(!after.players[0].dead);
     }
@@ -1649,20 +1649,20 @@ void testOrangeBeamsFollowTheSamePathsAsGreenBeams()
     place(layers, cell(0, 3), emitter(MoveDirection::Right));
     place(layers, cell(3, 3), TileType::Crystal);
     place(layers, cell(5, 3), TileType::PlainMirrorNorthWest);
-    const Level level = makeLevel(layers);
-    GameState state = rules::initialState(level);
-    rules::BeamTrace expected = rules::traceBeams(level, state);
+    const Puzzle puzzle = makePuzzle(layers);
+    GameState state = rules::initialState(puzzle);
+    rules::BeamTrace expected = rules::traceBeams(puzzle, state);
     CHECK(expected.segments.size() == 2);
     CHECK(expected.segments[0].end == rules::BeamEnd::Mirror);
     CHECK(expected.segments[1].end == rules::BeamEnd::Blocked);
     for (rules::BeamSegment& segment : expected.segments) segment.color = BeamColor::Orange;
     for (rules::BeamCell& lit : expected.cells) lit.color = BeamColor::Orange;
     state.movables[movableAt(state, cell(0, 3))].type = emitter(MoveDirection::Right, BeamColor::Orange);
-    CHECK(rules::traceBeams(level, state) == expected);
+    CHECK(rules::traceBeams(puzzle, state) == expected);
 
     Layers paired { { "....." }, { "qQ  o" } };
     place(paired, cell(2, 0), emitter(MoveDirection::Right));
-    const Level portal = Level::loadFromDefinition({
+    const Puzzle portal = Puzzle::loadFromDefinition({
         .layers = paired,
         .portals = { { .cell = cell(0, 0), .color = { 1, 0, 0 } },
             { .cell = cell(4, 0), .color = { 1, 0, 0 } } },
@@ -1696,10 +1696,10 @@ void testOrangeStepsUseLadderAndLilyPadEndpoints()
             place(layers, cell(3, 2, 0), TileType::Water);
             place(layers, cell(3, 2), TileType::LilyPad);
         }
-        const Level level = makeLevel(layers);
-        GameState state = rules::initialState(level);
+        const Puzzle puzzle = makePuzzle(layers);
+        GameState state = rules::initialState(puzzle);
         state.players[0].cell = cell(1, 2);
-        const GameState after = rules::step(level, state, MoveDirection::Right);
+        const GameState after = rules::step(puzzle, state, MoveDirection::Right);
         CHECK(after.players[0].cell == cell(3, 2, 2));
         CHECK(!after.players[0].dead);
         if (!ladder) CHECK(after.movables[movableAt(state, cell(3, 2))].cell == cell(3, 2));
@@ -1711,16 +1711,16 @@ void testOrangeStepsRetainOriginPortalTravel()
     TEST("orangeStepsRetainOriginPortalTravel");
     Layers layers { { "........", "........", "........" }, { "        ", " C      ", " o    q " } };
     place(layers, cell(1, 0), emitter(MoveDirection::Down, BeamColor::Orange));
-    const Level level = Level::loadFromDefinition({
+    const Puzzle puzzle = Puzzle::loadFromDefinition({
         .layers = layers,
         .portals = { { .cell = cell(1, 2), .color = { 1, 0, 0 } },
             { .cell = cell(6, 2), .color = { 1, 0, 0 } } },
         .character = CharacterType::Rogue,
     }, "orange origin portal");
-    GameState state = rules::initialState(level);
+    GameState state = rules::initialState(puzzle);
     state.players[0].cell = cell(1, 2);
-    CHECK(rules::heroStepDistance(level, state, 0) == 2);
-    const rules::StepResult after = rules::stepWithEvents(level, state, MoveDirection::Right);
+    CHECK(rules::heroStepDistance(puzzle, state, 0) == 2);
+    const rules::StepResult after = rules::stepWithEvents(puzzle, state, MoveDirection::Right);
     CHECK(after.state.players[0].cell == cell(6, 2));
     CHECK(after.portalTransits.size() == 1);
     CHECK(!after.state.players[0].dead);
@@ -1734,9 +1734,9 @@ void testOrangeStepsDoNotIncreasePassiveShoves()
     // The passive target is boosted too; only the pusher's own attempt
     // receives that distance. A shove still displaces its target one tile.
     place(layers, cell(3, 0), emitter(MoveDirection::Down, BeamColor::Orange));
-    const Level level = makeLevel(layers);
-    const GameState before = rules::initialState(level);
-    const GameState after = rules::scopedStep(level, before, MoveDirection::Right,
+    const Puzzle puzzle = makePuzzle(layers);
+    const GameState before = rules::initialState(puzzle);
+    const GameState after = rules::scopedStep(puzzle, before, MoveDirection::Right,
         {}, { .actors = { before.players[0].id } });
     CHECK(after.players[0].cell == cell(3, 2));
     CHECK(after.players[1].cell == cell(4, 2));
@@ -1746,7 +1746,7 @@ void testOrangeStepsDoNotIncreasePassiveShoves()
     // In a simultaneous input both heroes compute their own distance.
     GameState separated = before;
     separated.players[1].cell = cell(5, 2);
-    const GameState together = rules::step(level, separated, MoveDirection::Right);
+    const GameState together = rules::step(puzzle, separated, MoveDirection::Right);
     CHECK(together.players[0].cell == cell(3, 2));
     CHECK(together.players[1].cell == cell(6, 2));
 }
@@ -1760,10 +1760,10 @@ void testOrangeWitchStepsSkipIntermediateUnitsAndTerrain()
             place(layers, cell(1, 0), emitter(MoveDirection::Down, BeamColor::Orange));
             place(layers, cell(2, 2), intermediate);
             if (distantTarget) place(layers, cell(5, 2), TileType::Rock);
-            const Level level = makeLevel(layers, CharacterType::Witch);
-            GameState before = rules::initialState(level);
+            const Puzzle puzzle = makePuzzle(layers, CharacterType::Witch);
+            GameState before = rules::initialState(puzzle);
             before.players[0].character = CharacterType::Witch;
-            const GameState after = rules::step(level, before, MoveDirection::Right);
+            const GameState after = rules::step(puzzle, before, MoveDirection::Right);
             CHECK(after.players[0].cell == cell(distantTarget ? 5 : 3, 2));
             CHECK(!after.players[0].dead);
             if (intermediate == TileType::Rock) {
@@ -1787,20 +1787,20 @@ void testPinkWalkingChoosesBothEndsOfAnUnbentBeam()
         const MoveDirection reverse = rules::rotateDirection(direction, 2);
         place(layers, rules::movementTarget(origin, reverse, 3), emitter(direction, BeamColor::Pink));
         place(layers, rules::movementTarget(origin, direction, 3), TileType::Rock);
-        const Level level = makeLevel(layers);
-        const GameState before = rules::initialState(level);
+        const Puzzle puzzle = makePuzzle(layers);
+        const GameState before = rules::initialState(puzzle);
         for (const MoveDirection travel : { direction, reverse }) {
-            const GameState after = rules::step(level, before, travel);
+            const GameState after = rules::step(puzzle, before, travel);
             CHECK(after.players[0].cell == rules::movementTarget(origin, travel, 2));
             CHECK(!after.players[0].dead);
             CHECK(after.movables == before.movables);
         }
         GameState atEnd = before;
         atEnd.players[0].cell = rules::movementTarget(origin, direction, 2);
-        CHECK(rules::step(level, atEnd, direction).players[0].cell == atEnd.players[0].cell);
+        CHECK(rules::step(puzzle, atEnd, direction).players[0].cell == atEnd.players[0].cell);
         // A direction with no matching pink run remains an ordinary exit.
         const MoveDirection sideways = rules::rotateDirection(direction, 1);
-        CHECK(rules::step(level, before, sideways).players[0].cell ==
+        CHECK(rules::step(puzzle, before, sideways).players[0].cell ==
             rules::movementTarget(origin, sideways));
     }
 }
@@ -1818,9 +1818,9 @@ void testPinkEndpointValidationHasNoShorterFallback()
                 place(layers, cell(2, 0), emitter(MoveDirection::Down));
                 place(layers, cell(5, 0), emitter(MoveDirection::Down));
             }
-            const Level level = makeLevel(layers);
-            const GameState before = rules::initialState(level);
-            const GameState after = rules::step(level, before, MoveDirection::Right);
+            const Puzzle puzzle = makePuzzle(layers);
+            const GameState before = rules::initialState(puzzle);
+            const GameState after = rules::step(puzzle, before, MoveDirection::Right);
             CHECK(after.players[0].cell == cell(green ? 5 : 2, 2));
             CHECK(!after.players[0].dead);
             CHECK(after.movables == before.movables);
@@ -1835,10 +1835,10 @@ void testPinkEndpointValidationHasNoShorterFallback()
             { "         ", "         ", "  C   R  " } };
         place(layers, cell(0, 2), emitter(MoveDirection::Right, BeamColor::Pink));
         place(layers, cell(5, 2), TileType::Crystal);
-        const Level level = makeLevel(layers, character);
-        GameState before = rules::initialState(level);
+        const Puzzle puzzle = makePuzzle(layers, character);
+        GameState before = rules::initialState(puzzle);
         before.players[0].character = character;
-        const GameState after = rules::step(level, before, MoveDirection::Right);
+        const GameState after = rules::step(puzzle, before, MoveDirection::Right);
         CHECK(after == before);
     }
 }
@@ -1854,9 +1854,9 @@ void testPinkTeleportIgnoresTheMiddleAndOverridesOtherWalkTargets()
         place(layers, cell(3, 2), middle);
         place(layers, cell(4, 2, 0), TileType::Water);
         place(layers, cell(5, 2, 0), TileType::Air);
-        const Level level = makeLevel(layers);
-        const GameState before = rules::initialState(level);
-        const auto after = rules::stepWithEvents(level, before, MoveDirection::Right);
+        const Puzzle puzzle = makePuzzle(layers);
+        const GameState before = rules::initialState(puzzle);
+        const auto after = rules::stepWithEvents(puzzle, before, MoveDirection::Right);
         CHECK(after.state.players[0].cell == cell(6, 2));
         CHECK(!after.state.players[0].dead);
         CHECK(!after.pressurePlateActivityChanged);
@@ -1868,11 +1868,11 @@ void testPinkTeleportIgnoresTheMiddleAndOverridesOtherWalkTargets()
         place(layers, cell(0, 2), emitter(MoveDirection::Right, BeamColor::Pink));
         place(layers, cell(2, 0), emitter(MoveDirection::Down, BeamColor::Orange));
         place(layers, cell(4, 2), TileType::Crystal);
-        const Level level = makeLevel(layers, character);
-        GameState before = rules::initialState(level);
+        const Puzzle puzzle = makePuzzle(layers, character);
+        GameState before = rules::initialState(puzzle);
         before.players[0].character = character;
-        CHECK(rules::heroStepDistance(level, before, 0) == 2);
-        const GameState after = rules::step(level, before, MoveDirection::Right);
+        CHECK(rules::heroStepDistance(puzzle, before, 0) == 2);
+        const GameState after = rules::step(puzzle, before, MoveDirection::Right);
         CHECK(after.players[0].cell == cell(7, 2));
         CHECK(after.movables == before.movables);
     }
@@ -1884,18 +1884,18 @@ void testHeroAlreadyAtPinkEndpointBlocksAnotherTeleport()
     Layers layers { { ".........", ".........", "........." },
         { "         ", "         ", "  C  CR  " } };
     place(layers, cell(0, 2), emitter(MoveDirection::Right, BeamColor::Pink));
-    const Level level = makeLevel(layers);
-    GameState before = rules::initialState(level);
+    const Puzzle puzzle = makePuzzle(layers);
+    GameState before = rules::initialState(puzzle);
     before.players[0].character = CharacterType::Knight;
     before.players[1].character = CharacterType::Rogue;
-    CHECK(before.players[0].abilities(level.character()).pushPower ==
+    CHECK(before.players[0].abilities(puzzle.character()).pushPower ==
         CharacterAbilities::unlimitedPush);
-    CHECK(rules::heroMovementTarget(level, before, 0, MoveDirection::Right).cell == cell(5, 2));
-    CHECK(rules::heroMovementTarget(level, before, 1, MoveDirection::Right).cell == cell(5, 2));
+    CHECK(rules::heroMovementTarget(puzzle, before, 0, MoveDirection::Right).cell == cell(5, 2));
+    CHECK(rules::heroMovementTarget(puzzle, before, 1, MoveDirection::Right).cell == cell(5, 2));
 
     // Both heroes receive Right. Neither has a valid teleport, and the
     // Knight's push capacity cannot turn teleport arrival into a shove.
-    const auto after = rules::stepWithEvents(level, before, MoveDirection::Right);
+    const auto after = rules::stepWithEvents(puzzle, before, MoveDirection::Right);
     CHECK(after.state == before);
     CHECK(!after.playerPushedAlly);
 }
@@ -1910,8 +1910,8 @@ void testPinkTeleportCannotDisplaceOrTransformAnEndpointOccupant()
                 { "          ", "          ", "  C    R  " } };
             place(layers, cell(0, 2), emitter(MoveDirection::Right, BeamColor::Pink));
             if (kind == 2) place(layers, cell(6, 2), TileType::Crystal);
-            const Level level = makeLevel(layers, character);
-            GameState before = rules::initialState(level);
+            const Puzzle puzzle = makePuzzle(layers, character);
+            GameState before = rules::initialState(puzzle);
             before.players[0].character = character;
             if (kind == 0) {
                 before.players.push_back({ .id = 99, .cell = cell(6, 2),
@@ -1919,8 +1919,8 @@ void testPinkTeleportCannotDisplaceOrTransformAnEndpointOccupant()
             } else if (kind == 1) {
                 before.enemies.push_back({ .id = 99, .cell = cell(6, 2) });
             }
-            CHECK(rules::heroMovementTarget(level, before, 0, MoveDirection::Right).cell == cell(6, 2));
-            const auto after = rules::scopedStepWithEvents(level, before, MoveDirection::Right,
+            CHECK(rules::heroMovementTarget(puzzle, before, 0, MoveDirection::Right).cell == cell(6, 2));
+            const auto after = rules::scopedStepWithEvents(puzzle, before, MoveDirection::Right,
                 {}, { .actors = { before.players[0].id } });
             CHECK(after.state == before);
             CHECK(!after.playerPushedAlly);
@@ -1935,14 +1935,14 @@ void testOccupiedPinkEndpointStillBlocksWhenItsHeroVacates()
     Layers layers { { "..........", "..........", ".........." },
         { "          ", "          ", "  C   CR  " } };
     place(layers, cell(0, 2), emitter(MoveDirection::Right, BeamColor::Pink));
-    const Level level = makeLevel(layers);
-    GameState before = rules::initialState(level);
+    const Puzzle puzzle = makePuzzle(layers);
+    GameState before = rules::initialState(puzzle);
     // Resolve the vacating hero first to prove this is based on occupancy
     // when the teleport is attempted, not on entity iteration order.
     std::swap(before.players[0], before.players[1]);
     before.players[0].sliding = MoveDirection::Up;
     before.players[1].character = CharacterType::Knight;
-    const GameState after = rules::step(level, before, MoveDirection::Right);
+    const GameState after = rules::step(puzzle, before, MoveDirection::Right);
     CHECK(after.players[0].cell == cell(6, 1));
     CHECK(after.players[1].cell == cell(2, 2));
     CHECK(after.movables == before.movables);
@@ -1954,12 +1954,12 @@ void testPinkTeleportLeavesTheThiefsAdjacentRockBehind()
     Layers layers { { "........", "........", "........" },
         { "        ", "        ", "  CR    " } };
     place(layers, cell(0, 2), emitter(MoveDirection::Right, BeamColor::Pink));
-    const Level level = makeLevel(layers, CharacterType::Thief);
-    GameState before = rules::initialState(level);
+    const Puzzle puzzle = makePuzzle(layers, CharacterType::Thief);
+    GameState before = rules::initialState(puzzle);
     before.players[0].character = CharacterType::Thief;
     // The rock is behind the thief when heading back toward the emitter;
     // an ordinary leftward step would pull it into the vacated origin.
-    const GameState after = rules::step(level, before, MoveDirection::Left);
+    const GameState after = rules::step(puzzle, before, MoveDirection::Left);
     CHECK(after.players[0].cell == cell(1, 2));
     CHECK(after.movables == before.movables);
 }
@@ -1973,12 +1973,12 @@ void testPinkOpenEndsKillInsteadOfBlockingAtTheScreenEdge()
         layers[1][3][3] = 'C';
         place(layers, rules::movementTarget(cell(3, 3), rules::rotateDirection(direction, 2), 3),
             emitter(direction, BeamColor::Pink));
-        const Level level = makeLevel(layers);
-        const GameState before = rules::initialState(level);
-        const auto target = rules::heroMovementTarget(level, before, 0, direction);
+        const Puzzle puzzle = makePuzzle(layers);
+        const GameState before = rules::initialState(puzzle);
+        const auto target = rules::heroMovementTarget(puzzle, before, 0, direction);
         CHECK(target.lethal);
-        CHECK(!level.inBounds(target.cell));
-        const GameState after = rules::step(level, before, direction);
+        CHECK(!puzzle.inBounds(target.cell));
+        const GameState after = rules::step(puzzle, before, direction);
         CHECK(after.players[0].dead);
         CHECK(!after.players[0].drowned);
         CHECK(after.movables == before.movables);
@@ -1989,12 +1989,12 @@ void testPinkOpenEndsKillInsteadOfBlockingAtTheScreenEdge()
     Layers layers { { ".......", ".......", "......." },
         { "       ", "       ", "  C    " }, { "       ", "       ", "  R    " } };
     place(layers, cell(0, 2), emitter(MoveDirection::Right, BeamColor::Pink));
-    const Level level = makeLevel(layers, CharacterType::Cleric);
-    GameState before = rules::initialState(level);
+    const Puzzle puzzle = makePuzzle(layers, CharacterType::Cleric);
+    GameState before = rules::initialState(puzzle);
     before.players[0].character = CharacterType::Cleric;
     before.enemies.push_back({ .id = 99, .cell = cell(2, 1) });
-    CHECK(rules::clericGravityProtection(level, before)[0]);
-    const GameState after = rules::scopedStep(level, before, MoveDirection::Right,
+    CHECK(rules::clericGravityProtection(puzzle, before)[0]);
+    const GameState after = rules::scopedStep(puzzle, before, MoveDirection::Right,
         {}, { .actors = { before.players[0].id } });
     CHECK(after.players[0].dead);
     CHECK(!after.players[0].drowned);
@@ -2008,20 +2008,20 @@ void testPinkOnlyChangesInputDrivenWalking()
             { "        ", " C      ", "       R" } };
         place(layers, cell(0, 2), emitter(MoveDirection::Right, BeamColor::Pink));
         if (!sliding) place(layers, cell(2, 2), TileType::ConveyorRight);
-        const Level level = makeLevel(layers);
-        GameState before = rules::initialState(level);
+        const Puzzle puzzle = makePuzzle(layers);
+        GameState before = rules::initialState(puzzle);
         before.players[0].cell = cell(2, 2);
         if (sliding) before.players[0].sliding = MoveDirection::Right;
-        CHECK(rules::step(level, before).players[0].cell == cell(3, 2));
+        CHECK(rules::step(puzzle, before).players[0].cell == cell(3, 2));
     }
 
     Layers layers { { ".......", ".......", "......." },
         { "       ", "       ", " C C  R" } };
     place(layers, cell(1, 0), emitter(MoveDirection::Down, BeamColor::Orange));
     place(layers, cell(2, 2), emitter(MoveDirection::Right, BeamColor::Pink));
-    const Level level = makeLevel(layers);
-    const GameState before = rules::initialState(level);
-    const GameState after = rules::scopedStep(level, before, MoveDirection::Right,
+    const Puzzle puzzle = makePuzzle(layers);
+    const GameState before = rules::initialState(puzzle);
+    const GameState after = rules::scopedStep(puzzle, before, MoveDirection::Right,
         {}, { .actors = { before.players[0].id } });
     CHECK(after.players[0].cell == cell(3, 2));
     CHECK(after.players[1].cell == cell(4, 2));
@@ -2052,20 +2052,20 @@ void testBlueCountsReflectedBeamInstancesAndContinuesThroughPortals()
         place(layers, cell(4, 4), TileType::Air);
         place(layers, cell(3, 4), TileType::Player);
         place(layers, cell(0, 4), emitter(MoveDirection::Right, BeamColor::Blue));
-        const Level level = makeLevel(layers);
-        const GameState before = rules::initialState(level);
-        const auto trace = rules::traceBeams(level, before);
+        const Puzzle puzzle = makePuzzle(layers);
+        const GameState before = rules::initialState(puzzle);
+        const auto trace = rules::traceBeams(puzzle, before);
         CHECK(trace.segments.size() == 5);
         CHECK(std::ranges::count_if(trace.cells, [](const auto& lit) {
             return lit.cell == cell(3, 4) && lit.color == BeamColor::Blue;
         }) == 2);
         // Crossing another run of the same emitter is two instances of light.
-        CHECK(rules::heroAbilities(level, before, 0).pushPower == 3);
+        CHECK(rules::heroAbilities(puzzle, before, 0).pushPower == 3);
         GameState elsewhere = before;
         elsewhere.players[0].cell = cell(5, 4);
-        CHECK(rules::heroAbilities(level, elsewhere, 0).pushPower == 2);
+        CHECK(rules::heroAbilities(puzzle, elsewhere, 0).pushPower == 2);
         elsewhere.players[0].cell = cell(5, 5);
-        CHECK(rules::heroAbilities(level, elsewhere, 0).pushPower == 1);
+        CHECK(rules::heroAbilities(puzzle, elsewhere, 0).pushPower == 1);
     }
 
     Layers layers(2, std::vector<std::string>(4, std::string(9, ' ')));
@@ -2074,7 +2074,7 @@ void testBlueCountsReflectedBeamInstancesAndContinuesThroughPortals()
     place(layers, cell(0, 3), emitter(MoveDirection::Right, BeamColor::Blue));
     place(layers, cell(4, 3), TileType::PortalEast);
     place(layers, cell(6, 0), TileType::PortalNorth);
-    const Level portal = Level::loadFromDefinition({
+    const Puzzle portal = Puzzle::loadFromDefinition({
         .layers = layers,
         .portals = { { .cell = cell(4, 3), .color = { 1, 0, 0 } },
             { .cell = cell(6, 0), .color = { 1, 0, 0 } } },
@@ -2093,9 +2093,9 @@ void testPinkFollowsEveryMirrorToTheTrueEndpoints()
         for (const bool mirrorBack : { false, true }) {
             Layers layers = foldedPinkLayers(plain);
             if (mirrorBack) place(layers, cell(9, 7), TileType::PlainMirrorNorthEast);
-            const Level level = makeLevel(layers);
-            const GameState initial = rules::initialState(level);
-            const auto trace = rules::traceBeams(level, initial);
+            const Puzzle puzzle = makePuzzle(layers);
+            const GameState initial = rules::initialState(puzzle);
+            const auto trace = rules::traceBeams(puzzle, initial);
             CHECK(trace.segments.size() == 5);
             if (trace.segments.size() != 5) continue;
             CHECK(trace.segments.back().end == rules::BeamEnd::Blocked);
@@ -2110,22 +2110,22 @@ void testPinkFollowsEveryMirrorToTheTrueEndpoints()
                 before.players[0].cell = origin;
                 for (const bool forward : { false, true }) {
                     const MoveDirection travel = forward ? along : rules::rotateDirection(along, 2);
-                    const auto target = rules::heroMovementTarget(level, before, 0, travel);
+                    const auto target = rules::heroMovementTarget(puzzle, before, 0, travel);
                     CHECK(target.cell == (forward ? cell(8, 7) : cell(1, 4)));
                     CHECK(target.teleportBeam == BeamColor::Pink);
                     CHECK(!target.lethal);
-                    const GameState after = rules::step(level, before, travel);
+                    const GameState after = rules::step(puzzle, before, travel);
                     CHECK(after.players[0].cell == target.cell);
                     CHECK(!after.players[0].dead);
                     CHECK(after.movables == before.movables);
                 }
             }
-            CHECK(rules::step(level, initial, MoveDirection::Down).players[0].cell == cell(4, 5));
+            CHECK(rules::step(puzzle, initial, MoveDirection::Down).players[0].cell == cell(4, 5));
             GameState atEnd = initial;
             atEnd.players[0].cell = cell(8, 7);
-            CHECK(rules::step(level, atEnd, MoveDirection::Right) == atEnd);
+            CHECK(rules::step(puzzle, atEnd, MoveDirection::Right) == atEnd);
             atEnd.players[0].cell = cell(1, 4);
-            CHECK(rules::step(level, atEnd, MoveDirection::Left) == atEnd);
+            CHECK(rules::step(puzzle, atEnd, MoveDirection::Left) == atEnd);
         }
     }
 }
@@ -2136,21 +2136,21 @@ void testPinkValidatesTheDistantTerminalInsteadOfAnIntermediateLeg()
     for (const TileType terrain : { TileType::Wall, TileType::Ground }) {
         Layers layers = foldedPinkLayers();
         place(layers, cell(8, 7), terrain);
-        const Level level = makeLevel(layers);
-        const GameState before = rules::initialState(level);
-        CHECK(rules::heroMovementTarget(level, before, 0, MoveDirection::Right).cell == cell(8, 7));
-        CHECK(rules::step(level, before, MoveDirection::Right) == before);
+        const Puzzle puzzle = makePuzzle(layers);
+        const GameState before = rules::initialState(puzzle);
+        CHECK(rules::heroMovementTarget(puzzle, before, 0, MoveDirection::Right).cell == cell(8, 7));
+        CHECK(rules::step(puzzle, before, MoveDirection::Right) == before);
     }
     for (const bool hero : { false, true }) {
         Layers layers = foldedPinkLayers();
         if (!hero) place(layers, cell(8, 7), TileType::Crystal);
-        const Level level = makeLevel(layers);
-        GameState before = rules::initialState(level);
+        const Puzzle puzzle = makePuzzle(layers);
+        GameState before = rules::initialState(puzzle);
         before.players[0].character = CharacterType::Knight;
         if (hero) before.players.push_back({ .id = 99, .cell = cell(8, 7),
             .character = CharacterType::Rogue, .controller = 99 });
-        CHECK(rules::heroMovementTarget(level, before, 0, MoveDirection::Right).cell == cell(8, 7));
-        CHECK(rules::scopedStep(level, before, MoveDirection::Right,
+        CHECK(rules::heroMovementTarget(puzzle, before, 0, MoveDirection::Right).cell == cell(8, 7));
+        CHECK(rules::scopedStep(puzzle, before, MoveDirection::Right,
             {}, { .actors = { before.players[0].id } }) == before);
     }
 }
@@ -2162,12 +2162,12 @@ void testPinkOpenTerminalUsesTheFinalMirrorsDirection()
     // Remove the last turn: the terminal ray goes south, although the hero
     // starts on an eastbound ray and presses Right.
     place(layers, cell(3, 7), TileType::Air);
-    const Level level = makeLevel(layers);
-    const GameState before = rules::initialState(level);
-    const auto target = rules::heroMovementTarget(level, before, 0, MoveDirection::Right);
+    const Puzzle puzzle = makePuzzle(layers);
+    const GameState before = rules::initialState(puzzle);
+    const auto target = rules::heroMovementTarget(puzzle, before, 0, MoveDirection::Right);
     CHECK(target.cell == cell(3, 9));
     CHECK(target.lethal);
-    const GameState after = rules::step(level, before, MoveDirection::Right);
+    const GameState after = rules::step(puzzle, before, MoveDirection::Right);
     CHECK((after.players[0].cell == GridPosition3 { 3, 9, 0 }));
     CHECK(after.players[0].dead && !after.players[0].drowned);
     CHECK(after.movables == before.movables);
@@ -2181,14 +2181,14 @@ void testPinkBackwardEndpointCanFollowAnEmptyInitialMirrorSegment()
     place(layers, cell(0, 3), emitter(MoveDirection::Right, BeamColor::Pink));
     place(layers, cell(1, 3), TileType::PlainMirrorNorthWest);
     place(layers, cell(1, 1), TileType::MagicMirrorSouthEast);
-    const Level level = makeLevel(layers);
-    const GameState before = rules::initialState(level);
-    const auto trace = rules::traceBeams(level, before);
+    const Puzzle puzzle = makePuzzle(layers);
+    const GameState before = rules::initialState(puzzle);
+    const auto trace = rules::traceBeams(puzzle, before);
     CHECK(trace.segments.size() == 3);
     CHECK(!trace.cells.empty());
     if (!trace.cells.empty()) CHECK(trace.cells.front().segment == 1);
-    CHECK(rules::heroMovementTarget(level, before, 0, MoveDirection::Left).cell == cell(1, 2));
-    CHECK(rules::step(level, before, MoveDirection::Left).players[0].cell == cell(1, 2));
+    CHECK(rules::heroMovementTarget(puzzle, before, 0, MoveDirection::Left).cell == cell(1, 2));
+    CHECK(rules::step(puzzle, before, MoveDirection::Left).players[0].cell == cell(1, 2));
 }
 
 void testPinkFollowsTheSameEmitterAtGeometricCrossings()
@@ -2197,15 +2197,15 @@ void testPinkFollowsTheSameEmitterAtGeometricCrossings()
     Layers layers = foldedPinkLayers();
     place(layers, cell(4, 0), emitter(MoveDirection::Down, BeamColor::Pink));
     place(layers, cell(4, 8), TileType::Rock);
-    const Level level = makeLevel(layers);
-    const GameState before = rules::initialState(level);
+    const Puzzle puzzle = makePuzzle(layers);
+    const GameState before = rules::initialState(puzzle);
     for (const auto& [direction, destination] : {
              std::pair { MoveDirection::Right, cell(8, 7) },
              std::pair { MoveDirection::Left, cell(1, 4) },
              std::pair { MoveDirection::Down, cell(4, 7) },
              std::pair { MoveDirection::Up, cell(4, 1) } }) {
-        CHECK(rules::heroMovementTarget(level, before, 0, direction).cell == destination);
-        CHECK(rules::step(level, before, direction).players[0].cell == destination);
+        CHECK(rules::heroMovementTarget(puzzle, before, 0, direction).cell == destination);
+        CHECK(rules::step(puzzle, before, direction).players[0].cell == destination);
     }
 }
 
@@ -2220,19 +2220,19 @@ void testPinkContinuesThroughPortalsInsteadOfStoppingAtTheirMouths()
         place(layers, cell(4, 3), TileType::PortalEast);
         place(layers, cell(6, 0), TileType::PortalNorth);
         place(layers, cell(6, blockerY), TileType::Rock);
-        const Level level = Level::loadFromDefinition({
+        const Puzzle puzzle = Puzzle::loadFromDefinition({
             .layers = layers,
             .portals = { { .cell = cell(4, 3), .color = { 1, 0, 0 } },
                 { .cell = cell(6, 0), .color = { 1, 0, 0 } } },
         }, "pink portal path");
-        const GameState before = rules::initialState(level);
-        const auto arrived = rules::stepWithEvents(level, before, MoveDirection::Right);
+        const GameState before = rules::initialState(puzzle);
+        const auto arrived = rules::stepWithEvents(puzzle, before, MoveDirection::Right);
         CHECK(arrived.state.players[0].cell == cell(6, blockerY - 1));
         CHECK(arrived.portalTransits.empty());
         CHECK(!arrived.state.players[0].dead);
         GameState atExit = before;
         atExit.players[0].cell = cell(6, blockerY - 1);
-        const auto returned = rules::stepWithEvents(level, atExit, MoveDirection::Up);
+        const auto returned = rules::stepWithEvents(puzzle, atExit, MoveDirection::Up);
         CHECK(returned.state.players[0].cell == cell(1, 3));
         CHECK(returned.portalTransits.empty());
     }
@@ -2241,9 +2241,9 @@ void testPinkContinuesThroughPortalsInsteadOfStoppingAtTheirMouths()
 void testPinkDoesNotInventATerminalForALoopedTrace()
 {
     TEST("pinkDoesNotInventATerminalForALoopedTrace");
-    const Level level = makeLevel(foldedPinkLayers());
-    const GameState state = rules::initialState(level);
-    auto trace = rules::traceBeams(level, state);
+    const Puzzle puzzle = makePuzzle(foldedPinkLayers());
+    const GameState state = rules::initialState(puzzle);
+    auto trace = rules::traceBeams(puzzle, state);
     CHECK(!trace.segments.empty());
     if (trace.segments.empty()) return;
     // The trace's loop marker means there is no forward terminal. It must
@@ -2268,16 +2268,16 @@ void testPinkEndpointFollowsTheLiveEmitterAndVoidSupport()
     Layers layers { { ".......", ".......", "......." },
         { "       ", "       ", "  C   R" } };
     place(layers, cell(0, 2), emitter(MoveDirection::Right, BeamColor::Pink));
-    const Level level = makeLevel(layers);
-    const GameState before = rules::initialState(level);
-    CHECK(rules::step(level, before, MoveDirection::Right).players[0].cell == cell(5, 2));
+    const Puzzle puzzle = makePuzzle(layers);
+    const GameState before = rules::initialState(puzzle);
+    CHECK(rules::step(puzzle, before, MoveDirection::Right).players[0].cell == cell(5, 2));
     GameState turned = before;
     turned.movables[movableAt(before, cell(0, 2))].quarterTurns = 1;
-    CHECK(rules::beamsChanged(level, before, turned));
-    CHECK(rules::step(level, turned, MoveDirection::Right).players[0].cell == cell(3, 2));
+    CHECK(rules::beamsChanged(puzzle, before, turned));
+    CHECK(rules::step(puzzle, turned, MoveDirection::Right).players[0].cell == cell(3, 2));
 
     place(layers, cell(5, 2, 0), TileType::Air);
-    const Level hole = makeLevel(layers);
+    const Puzzle hole = makePuzzle(layers);
     const GameState falling = rules::step(hole, rules::initialState(hole), MoveDirection::Right);
     CHECK(falling.players[0].dead);
     CHECK(!falling.players[0].drowned);
@@ -2295,8 +2295,8 @@ void testScreenFilesKeepEmittersAsBeamRecords()
     place(layers, cell(3, 0), emitter(MoveDirection::Left, BeamColor::Blue));
     place(layers, cell(0, 1), emitter(MoveDirection::Down, BeamColor::Yellow));
     place(layers, cell(2, 0), emitter(MoveDirection::Down, BeamColor::Red));
-    const Level::Definition definition { .layers = layers };
-    const std::vector<std::string> lines = Level::serializeDefinition(definition);
+    const Puzzle::Definition definition { .layers = layers };
+    const std::vector<std::string> lines = Puzzle::serializeDefinition(definition);
     // On disk an emitter is a record over the turret that faces its way, so
     // the grid stays printable.
     for (const std::string& line : lines) {
@@ -2317,18 +2317,18 @@ void testScreenFilesKeepEmittersAsBeamRecords()
     CHECK(has(R"(@beam {"cell":[2,0,1],"color":"red"})"));
     CHECK(has("essw"));
     CHECK(has("swen"));
-    const Level::Definition loaded = Level::parseDefinition(lines, "round trip");
+    const Puzzle::Definition loaded = Puzzle::parseDefinition(lines, "round trip");
     CHECK(loaded.layers == layers);
-    CHECK(Level::serializeDefinition(loaded) == lines);
+    CHECK(Puzzle::serializeDefinition(loaded) == lines);
 
     // The emitters are part of what a recorded solution is matched against.
     Layers other = layers;
     place(other, cell(0, 0), emitter(MoveDirection::Down));
-    CHECK(solution::levelDigest(definition) !=
-        solution::levelDigest(Level::Definition { .layers = other }));
+    CHECK(solution::puzzleDigest(definition) !=
+        solution::puzzleDigest(Puzzle::Definition { .layers = other }));
 
     const auto rejected = [](std::vector<std::string> text) {
-        checkThrows([&] { (void)Level::parseDefinition(text, "bad beam"); }, "bad beam record");
+        checkThrows([&] { (void)Puzzle::parseDefinition(text, "bad beam"); }, "bad beam record");
     };
     // No turret under the record, a color nobody casts, a cell off the
     // board, the same cell twice, and a record that is not an object.
@@ -2347,7 +2347,7 @@ int main()
 {
     testAllReceiversPowerEveryBeamColorAndOnlyAcceptGems();
     testPushingGemsSwitchesBeamsAndUndoRestoresTheirPower();
-    testRemovingAGemWithdrawsGreenSupportAcrossTheLevel();
+    testRemovingAGemWithdrawsGreenSupportAcrossThePuzzle();
     testRedUnlocksOneGateWithoutMovingAndRequiresAnotherAttemptToEnter();
     testRedSelectsRedRegularGatesAndLeavesOpenGatesAsOrdinarySteps();
     testRedNeedsLivePowerAndDirectInput();

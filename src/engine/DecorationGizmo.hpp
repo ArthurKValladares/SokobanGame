@@ -1,6 +1,6 @@
 #pragma once
 
-#include "engine/Level.hpp"
+#include "engine/Puzzle.hpp"
 #include "engine/Math.hpp"
 
 #include <array>
@@ -46,8 +46,8 @@ public:
     [[nodiscard]] bool beginDrag(
         const Geometry& geometry,
         Vec2 pointer,
-        const Level::Decoration& decoration);
-    [[nodiscard]] std::optional<Level::Decoration> updateDrag(
+        const Puzzle::Decoration& decoration);
+    [[nodiscard]] std::optional<Puzzle::Decoration> updateDrag(
         Vec2 pointer) const;
     void endDrag();
     [[nodiscard]] bool dragging() const;
@@ -59,7 +59,7 @@ private:
         Vec2 startPointer;
         Vec2 pixelDirection { 1.0f, 0.0f };
         float unitsPerPixel = 1.0f;
-        Level::Decoration startDecoration;
+        Puzzle::Decoration startDecoration;
     };
 
     Mode mode_ = Mode::Translate;

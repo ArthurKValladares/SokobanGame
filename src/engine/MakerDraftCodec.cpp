@@ -23,7 +23,7 @@ template <typename Integer> Integer draftInteger(const nlohmann::json& value)
 
 } // namespace
 
-void validateDraftGrid(const Level::Definition& definition)
+void validateDraftGrid(const Puzzle::Definition& definition)
 {
     if (definition.layers.empty())
         throw std::runtime_error("The draft has no board.");
@@ -56,7 +56,7 @@ nlohmann::json encodeOverworld(const OverworldDraftOverride& draft)
         screens.push_back({
             { "id", component.screen },
             { "slot", { slot.x, slot.y } },
-            { "screen", Level::serializeDefinition(component.definition) },
+            { "screen", Puzzle::serializeDefinition(component.definition) },
         });
     }
     return {
@@ -100,7 +100,7 @@ OverworldDraftOverride decodeOverworld(
         });
         draft.definitions.push_back({
             .screen = id,
-            .definition = Level::parseDefinition(
+            .definition = Puzzle::parseDefinition(
                 screen.at("screen").get<std::vector<std::string>>(), name),
         });
     }

@@ -58,7 +58,7 @@ void testDefaultKeyboardBindings()
     CHECK(input.keyBoundToAction(
         SDL_SCANCODE_TAB, sokoban::InputAction::ShowOverworldMap));
     CHECK(input.keyBoundToAction(
-        SDL_SCANCODE_B, sokoban::InputAction::PreviewScreen));
+        SDL_SCANCODE_B, sokoban::InputAction::PreviewPuzzle));
     CHECK(input.keyBoundToAction(
         SDL_SCANCODE_V, sokoban::InputAction::HandleGem));
     CHECK(!input.keyBoundToAction(
@@ -107,7 +107,7 @@ void testDefaultKeyboardBindings()
     input.handleEvent(keyEvent(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_V));
     CHECK(input.actionPressed(sokoban::InputAction::HandleGem));
     CHECK(!input.actionPressed(sokoban::InputAction::MenuConfirm));
-    CHECK(!input.actionPressed(sokoban::InputAction::PreviewScreen));
+    CHECK(!input.actionPressed(sokoban::InputAction::PreviewPuzzle));
     input.beginFrame();
     input.handleEvent(gamepadAxisEvent(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, 24000));
     CHECK(input.actionPressed(sokoban::InputAction::HandleGem));

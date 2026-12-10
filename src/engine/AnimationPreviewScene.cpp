@@ -22,9 +22,9 @@ RenderFrameData build(
     RenderFrameData frame = arena ? RenderFrameData(*arena) : RenderFrameData();
     frame.viewMode = RenderViewMode::Isometric3D;
     frame.skyCloudsEnabled = false;
-    frame.levelWidth = bedSize;
-    frame.levelHeight = bedSize;
-    frame.levelDepth = 2;
+    frame.boardWidth = bedSize;
+    frame.boardHeight = bedSize;
+    frame.boardDepth = 2;
     frame.cameraExtent = { 0, 0, 0, bedSize, bedSize, 2 };
     frame.cameraDistanceMultiplier = cameraDistanceMultiplier;
     frame.lighting = settings.renderLighting();

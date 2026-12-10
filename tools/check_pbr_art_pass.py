@@ -132,14 +132,14 @@ def check_terrain(manifest):
                 require((pixels[:, :, 2] == 0).all(), "Natural terrain became metallic")
                 require(pixels[:, :, 1].min() >= 180, "Natural terrain became glossy")
                 require(pixels[:, :, 0].min() >= 215, "Terrain cavity AO is too strong")
-    # Every authored level decoration resolves to a reviewed registered model.
+    # Every authored puzzle decoration resolves to a reviewed registered model.
     model_names = {model["name"] for model in manifest["models"]}
-    for screen in (ROOT / "levels").rglob("*.scr"):
+    for screen in (ROOT / "campaign").rglob("*.scr"):
         for line in screen.read_text().splitlines():
             if line.startswith("@decoration "):
                 decoration = json.loads(line[len("@decoration "):])
-                require(decoration.get("model") in model_names, f"Unreviewed level decoration in {screen}")
-    print("PASS: all three terrain map pairs, linear repeat samplers, nonmetallic matte response and level decoration coverage.")
+                require(decoration.get("model") in model_names, f"Unreviewed board decoration in {screen}")
+    print("PASS: all three terrain map pairs, linear repeat samplers, nonmetallic matte response and board decoration coverage.")
 
 
 def check_retained_dependencies(path):

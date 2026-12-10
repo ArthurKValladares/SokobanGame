@@ -30,7 +30,7 @@ using namespace sokoban;
     return { x, y, z };
 }
 
-[[nodiscard]] Level makeLevel(
+[[nodiscard]] Puzzle makePuzzle(
     const std::vector<std::vector<std::string>>& layers)
 {
     std::vector<std::string> lines;
@@ -39,7 +39,7 @@ using namespace sokoban;
         lines.insert(lines.end(), layers[layer].begin(), layers[layer].end());
         lines.emplace_back();
     }
-    return Level::loadFromLines(lines, "test level");
+    return Puzzle::loadFromLines(lines, "test puzzle");
 }
 
 [[nodiscard]] bool holds(
@@ -89,14 +89,14 @@ void testOverlapRules()
 // An ice block's committed slide after a push, stopped by a wall.
 [[nodiscard]] plans::PlannedAction slidePlan()
 {
-    const Level level = makeLevel({
+    const Puzzle puzzle = makePuzzle({
         { "........" },
         { "CI     #" },
     });
-    GameState state = rules::initialState(level);
+    GameState state = rules::initialState(puzzle);
     state.movables[0].sliding = MoveDirection::Right;
     return *plans::planSlides(
-        level, state, plans::slidingEntities(state), {}, 0.1f);
+        puzzle, state, plans::slidingEntities(state), {}, 0.1f);
 }
 
 void testSlideClaimsItsWholePath()
@@ -152,11 +152,11 @@ void testUninvolvedEntitiesAreNotClaimed()
     //
     // Caught only when reservationsFor and the table are used together; each
     // looked right on its own.
-    const Level level = makeLevel({
+    const Puzzle puzzle = makePuzzle({
         { "........", "........" },
         { "CI     #", "        " },
     });
-    const GameState state = rules::initialState(level);
+    const GameState state = rules::initialState(puzzle);
 
     // A slide that moves only the block: the player stays where it is.
     plans::PlannedAction slide;
@@ -332,12 +332,12 @@ void testDisjointActionsDoNotConflict()
 void testLandingOnHeroReservesTheirSupport()
 {
     TEST("landingOnHeroReservesTheirSupport");
-    const Level level = makeLevel({ { "...." }, { "##C " }, { "CR  " } });
-    const GameState state = rules::initialState(level);
+    const Puzzle puzzle = makePuzzle({ { "...." }, { "##C " }, { "CR  " } });
+    const GameState state = rules::initialState(puzzle);
     const auto landing = plans::planPlayerStep(
-        level, state, MoveDirection::Right, {}, 0.1f, state.players[1].controller);
+        puzzle, state, MoveDirection::Right, {}, 0.1f, state.players[1].controller);
     const auto departing = plans::planPlayerStep(
-        level, state, MoveDirection::Right, {}, 0.1f, state.players[0].controller);
+        puzzle, state, MoveDirection::Right, {}, 0.1f, state.players[0].controller);
     CHECK(landing.has_value());
     CHECK(departing.has_value());
     if (!landing || !departing) return;
@@ -490,7 +490,7 @@ void testEmptyPlanClaimsNothing()
 void testPortalReservations()
 {
     TEST("portalTransitReservesBothMouthsAndLeavesTheGapFree");
-    const Level level = Level::loadFromDefinition(
+    const Puzzle puzzle = Puzzle::loadFromDefinition(
         {
             .layers = { { "......", "......" }, { " Co   ", "   p  " } },
             .portals = { { .cell = { 2, 0, 1 }, .color = { 1, 0, 0 } },
@@ -498,9 +498,9 @@ void testPortalReservations()
         },
         "portal reservations");
     const auto plan = plans::planPlayerStep(
-        level,
+        puzzle,
         [&] {
-            auto state = rules::initialState(level);
+            auto state = rules::initialState(puzzle);
             state.players[0].cell = { 2, 0, 1 };
             return state;
         }(),
@@ -529,11 +529,11 @@ void testEntitiesAnActionAddsAreClaimed()
     // claimed nothing at all. Mirror activation clones a player, and the
     // clone's destination was left free for anything else to walk into - a
     // silent hole in the guarantee rather than a visible refusal.
-    const Level level = makeLevel({
+    const Puzzle puzzle = makePuzzle({
         { "........", "........" },
         { "C      #", "        " },
     });
-    const GameState state = rules::initialState(level);
+    const GameState state = rules::initialState(puzzle);
 
     // Mirror activation as the session builds it: instantaneous, no legs of its
     // own, and the clone appended to the player vector.

@@ -88,11 +88,11 @@ def render_benchmark_markdown(result: dict) -> str:
     if comparison:
         lines.extend(["", "## Run-to-run variability", "", "Selected statistic: **" + _text(comparison.get("options", {}).get("statistic", "unavailable")) + "**.", "",
                       "Each entry uses the selected statistic per run, then gives every run equal weight. Median, range, median absolute deviation (MAD), and individual values are milliseconds. Overlapping ranges qualify observed differences; this is a variability heuristic, not a statistical significance test.", "",
-                      "| Context / level / screen / assets | Metric | Build | Run values (ms) | Median | Range | MAD | Assessment |",
+                      "| Context / puzzle / overworld screen / assets | Metric | Build | Run values (ms) | Median | Range | MAD | Assessment |",
                       "|---|---|---|---|---:|---|---:|---|"])
         for index, group in enumerate(comparison.get("groups", []), 1):
             key = group.get("id", {})
-            cohort = f"{index}: {key.get('context')} / {key.get('level')} / {key.get('screen')} / {key.get('asset_cohort')}"
+            cohort = f"{index}: {key.get('context')} / {key.get('puzzle')} / {key.get('overworldScreen')} / {key.get('asset_cohort')}"
             for name in ("application", "gpu_frame"):
                 metric = group.get("metrics", {}).get(name, {})
                 for side in ("before", "after"):
@@ -136,7 +136,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--before-cwd", type=Path, help="Defaults to the before executable's directory")
     parser.add_argument("--after-cwd", type=Path, help="Defaults to the after executable's directory")
     route = parser.add_mutually_exclusive_group(required=True)
-    route.add_argument("--solution-route", type=Path, help="Saved level/screen solution selection")
+    route.add_argument("--solution-route", type=Path, help="Saved puzzle solution selection")
     route.add_argument("--replay-route", type=Path, help="Recorded per-frame input route")
     parser.add_argument("--solutions-directory", type=Path, help="Solution mode defaults to ./solutions; selected files are frozen")
     parser.add_argument("--output", type=Path, required=True, help="New benchmark directory; existing paths are never reused")
@@ -152,8 +152,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--threshold-percent", type=_duration, default=2)
     parser.add_argument("--threshold-ms", type=_duration, default=0.1)
     parser.add_argument("--context", action="append", default=[])
-    parser.add_argument("--level", type=int)
-    parser.add_argument("--screen", type=int)
+    parser.add_argument("--puzzle", type=int)
+    parser.add_argument("--overworld-screen", type=int)
     parser.add_argument("--asset-cohort", choices=("models_pending", "models_available"))
     parser.add_argument("--fail-on-regression", action="store_true", help="Exit 1 for an overall observed regression; inspect inconclusive/mixed evidence separately")
     args = parser.parse_args(argv)
@@ -169,7 +169,7 @@ def main(argv: list[str] | None = None) -> int:
             solutions_directory=(args.solutions_directory or Path("solutions")).resolve() if args.solution_route else None,
             comparison_options=ComparisonOptions(warmup_frames=args.warmup_frames, min_samples=args.min_samples,
                 relative_threshold=args.threshold_percent / 100, absolute_threshold_ms=args.threshold_ms,
-                statistic=args.statistic, contexts=tuple(args.context), level=args.level, screen=args.screen, asset_cohort=args.asset_cohort))
+                statistic=args.statistic, contexts=tuple(args.context), puzzle=args.puzzle, overworld_screen=args.overworld_screen, asset_cohort=args.asset_cohort))
         before = BuildSpec(args.before_exe.resolve(), args.before_cwd.resolve() if args.before_cwd else None,
                            tuple(args.common_arg + args.before_arg))
         after = BuildSpec(args.after_exe.resolve(), args.after_cwd.resolve() if args.after_cwd else None,

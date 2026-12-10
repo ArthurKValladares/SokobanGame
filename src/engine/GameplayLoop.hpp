@@ -2,7 +2,7 @@
 
 #include "engine/GameplayPresentation.hpp"
 #include "engine/GameplaySession.hpp"
-#include "engine/Level.hpp"
+#include "engine/Puzzle.hpp"
 
 #include <optional>
 #include <vector>
@@ -11,7 +11,7 @@ namespace sokoban {
 
 // Headless per-frame bridge between semantic input, GameplaySession, and its
 // presentation state. It emits domain outcomes; Application owns their
-// persistence, audio, level-loading, and editor consequences.
+// persistence, audio, puzzle-loading, and editor consequences.
 class GameplayLoop {
 public:
     struct ButtonState {
@@ -50,7 +50,7 @@ public:
         };
 
         bool stateCommitted = false;
-        bool screenSolved = false;
+        bool puzzleSolved = false;
         bool draftSolved = false;
         bool mirrorActivated = false;
         bool witchSwapped = false;
@@ -67,7 +67,7 @@ public:
     };
 
     [[nodiscard]] static UpdateResult update(
-        const Level& level,
+        const Puzzle& puzzle,
         GameplaySession& session,
         GameplayPresentation& presentation,
         const InputFrame& input,

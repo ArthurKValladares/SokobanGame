@@ -8,7 +8,7 @@
 namespace sokoban {
 
 // Copies of a document or an undo record share the immutable RGBA weights.
-// The level record carries the compressed image, so it travels with the screen.
+// The board stores the compressed image alongside its ground paint.
 class GroundBlendMask {
 public:
     [[nodiscard]] static bool supportsBoardDimensions(uint32_t widthTiles, uint32_t heightTiles) noexcept;

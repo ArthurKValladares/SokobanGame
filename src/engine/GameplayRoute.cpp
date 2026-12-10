@@ -281,7 +281,7 @@ GameplayRouteInput packGameplayRouteInput(const InputRouter::Frame& input)
     }
     result.views = static_cast<uint32_t>(input.showTopDownView) |
         (static_cast<uint32_t>(input.showOverworldMap) << 1U) |
-        (static_cast<uint32_t>(input.previewScreen) << 2U);
+        (static_cast<uint32_t>(input.previewPuzzle) << 2U);
     return result;
 }
 
@@ -302,7 +302,7 @@ InputRouter::Frame unpackGameplayRouteInput(GameplayRouteInput input)
     }
     result.showTopDownView = (input.views & 1U) != 0;
     result.showOverworldMap = (input.views & 2U) != 0;
-    result.previewScreen = (input.views & 4U) != 0;
+    result.previewPuzzle = (input.views & 4U) != 0;
     return result;
 }
 
@@ -429,26 +429,26 @@ void writeGameplayRoute(const std::filesystem::path& path, const GameplayRoute& 
 
 std::string gameplayRouteContentFingerprint(const std::filesystem::path& assetRoot)
 {
-    if (!std::filesystem::is_directory(assetRoot / "levels")) {
-        fail("content fingerprint needs a levels directory");
+    if (!std::filesystem::is_directory(assetRoot / "campaign")) {
+        fail("content fingerprint needs a campaign directory");
     }
     std::vector<std::filesystem::path> paths { "manifest.json", "animation_catalog.json" };
-    for (const auto& entry : std::filesystem::recursive_directory_iterator(assetRoot / "levels")) {
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(assetRoot / "campaign")) {
         if (entry.is_symlink() && entry.is_directory()) {
-            fail("content fingerprint does not follow linked level directories");
+            fail("content fingerprint does not follow linked campaign directories");
         }
         if (entry.is_regular_file()) {
             const auto extension = entry.path().extension();
             if (extension == ".scr" || extension == ".json") {
                 if (paths.size() >= 65'536) {
-                    fail("content fingerprint exceeds its level-file count limit");
+                    fail("content fingerprint exceeds its campaign file count limit");
                 }
                 paths.push_back(entry.path().lexically_relative(assetRoot));
             }
         }
     }
     if (paths.size() == 2) {
-        fail("content fingerprint found no level definitions");
+        fail("content fingerprint found no campaign definitions");
     }
     std::ranges::sort(paths, [](const auto& left, const auto& right) {
         return relativePathText(left) < relativePathText(right);

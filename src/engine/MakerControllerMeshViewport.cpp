@@ -9,7 +9,7 @@
 namespace sokoban {
 namespace {
 
-bool selectableDecoration(const LevelEditor& editor, const Level::Decoration& decoration, MakerPanel panel)
+bool selectableDecoration(const PuzzleEditor& editor, const Puzzle::Decoration& decoration, MakerPanel panel)
 {
     const bool tilePiece = TileDecorations::isTileDecoration(decoration.model);
     return (panel == MakerPanel::MeshDecorations ? !tilePiece : tilePiece) && editor.decorationEditable(decoration);

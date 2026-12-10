@@ -4,7 +4,7 @@
 #include "engine/Character.hpp"
 #include "engine/FrameArray.hpp"
 #include "engine/GameplayPresentation.hpp"
-#include "engine/Level.hpp"
+#include "engine/Puzzle.hpp"
 #include "engine/TileTypes.hpp"
 #include "engine/render/IsoScenePreparer.hpp"
 
@@ -318,7 +318,7 @@ std::span<const GameplayFeedbackCue> FootfallTracker::update(
 }
 
 void heroesOnGround(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameplayPresentation& presentation,
     std::vector<uint64_t>& heroes)
 {
@@ -329,7 +329,7 @@ void heroesOnGround(
         if (hero.clipPlaybackRate < 0.0f || std::abs(at.z - std::round(at.z)) > epsilon) {
             continue;
         }
-        const std::optional<TileType> support = level.supportingTileAt({
+        const std::optional<TileType> support = puzzle.supportingTileAt({
             static_cast<int>(std::lround(at.x)),
             static_cast<int>(std::lround(at.y)),
             static_cast<int>(std::lround(at.z)),

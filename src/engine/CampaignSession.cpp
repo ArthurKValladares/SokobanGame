@@ -1,24 +1,24 @@
 #include "engine/CampaignSession.hpp"
-#include "engine/LevelCatalog.hpp"
 
 #include <algorithm>
-#include <cstdlib>
 #include <stdexcept>
 #include <utility>
 
 namespace sokoban {
 
-void CampaignSession::setLevelScreenCounts(std::vector<int> screenCounts)
+void CampaignSession::setPuzzleIds(std::vector<PuzzleId> puzzles)
 {
-    levelScreenCounts_ = std::move(screenCounts);
+    std::ranges::sort(puzzles);
+    if ((!puzzles.empty() && puzzles.front().value < 0) ||
+        std::ranges::adjacent_find(puzzles) != puzzles.end()) {
+        throw std::invalid_argument("invalid or duplicate puzzle ID");
+    }
+    puzzles_ = std::move(puzzles);
 }
 
-void CampaignSession::setOverworldTargets(std::vector<LevelLocation> targets)
+void CampaignSession::setOverworldTargets(std::vector<PuzzleId> targets)
 {
-    std::ranges::sort(targets, [](LevelLocation left, LevelLocation right) {
-        return std::pair { left.level, left.screen } <
-            std::pair { right.level, right.screen };
-    });
+    std::ranges::sort(targets);
     targets.erase(std::unique(targets.begin(), targets.end()), targets.end());
     validateOverworldTargets(targets);
     overworldTargets_ = std::move(targets);
@@ -43,10 +43,10 @@ void CampaignSession::setAuthoredSelectorOrder(std::span<const OverworldSelector
 }
 
 void CampaignSession::setOverworldSelectors(
-    const std::vector<Level::ScreenSelector>& selectors)
+    const std::vector<Puzzle::PuzzleSelector>& selectors)
 {
-    std::vector<LevelLocation> targets;
-    for (const Level::ScreenSelector& selector : selectors) {
+    std::vector<PuzzleId> targets;
+    for (const Puzzle::PuzzleSelector& selector : selectors) {
         if (selector.target) {
             targets.push_back(*selector.target);
         }
@@ -103,19 +103,16 @@ bool CampaignSession::restoreProfileLocation(PlayerProfile& profile)
         return overworldCheckpointValid;
     }
 
-    const LevelLocation saved {
-        .level = profile.currentLevel,
-        .screen = profile.currentScreen,
-    };
-    if (!screenExists(saved.level, saved.screen) || !profile.activeScreen) {
+    const PuzzleId saved = profile.currentPuzzle;
+    if (!puzzleExists(saved) || !profile.activePuzzle || profile.activePuzzle->puzzle != saved) {
         profile.worldContext = PlayerProfile::WorldContext::Overworld;
-        profile.activeScreen.reset();
+        profile.activePuzzle.reset();
         inOverworld_ = true;
         return false;
     }
     current_ = saved;
     inOverworld_ = false;
-    puzzleElapsedSeconds_ = profile.activeScreen->levelElapsedSeconds;
+    puzzleElapsedSeconds_ = profile.activePuzzle->elapsedSeconds;
     return true;
 }
 
@@ -137,29 +134,29 @@ void CampaignSession::startNewGame(PlayerProfile& profile)
 
 bool CampaignSession::startPuzzle(
     PlayerProfile& profile,
-    LevelLocation location)
+    PuzzleId location)
 {
-    if (!screenExists(location.level, location.screen)) {
+    if (!puzzleExists(location)) {
         return false;
     }
     current_ = location;
     inOverworld_ = false;
     puzzleElapsedSeconds_ = 0.0;
     profile.worldContext = PlayerProfile::WorldContext::Puzzle;
-    profile.activeScreen.reset();
-    profile.setCurrentScreen(location.level, location.screen);
+    profile.activePuzzle.reset();
+    profile.setCurrentPuzzle(location);
     return true;
 }
 
 bool CampaignSession::enterSelector(
     PlayerProfile& profile,
-    LevelLocation target,
+    PuzzleId target,
     const GameplaySession::Snapshot& overworldSnapshot,
     std::optional<uint32_t> selectorId)
 {
-    if (!inOverworld_ || !screenExists(target.level, target.screen) ||
+    if (!inOverworld_ || !puzzleExists(target) ||
         selectorViewState(profile, target, selectorId).status ==
-            ScreenSelectorStatus::Unavailable) {
+            PuzzleSelectorStatus::Unavailable) {
         return false;
     }
     profile.overworldCheckpoint = PlayerProfile::OverworldCheckpoint {
@@ -170,20 +167,20 @@ bool CampaignSession::enterSelector(
     return startPuzzle(profile, target);
 }
 
-const Level::ScreenSelector* CampaignSession::selectorForInteraction(
-    const Level& level,
+const Puzzle::PuzzleSelector* CampaignSession::selectorForInteraction(
+    const Puzzle& puzzleBoard,
     const GameState& state)
 {
     if (state.players.empty()) {
         return nullptr;
     }
 
-    const Level::ScreenSelector* sharedSelector = nullptr;
+    const Puzzle::PuzzleSelector* sharedSelector = nullptr;
     for (const GameState::Player& player : state.players) {
         if (player.dead) {
             return nullptr;
         }
-        const Level::ScreenSelector* selector = level.selectorAt(player.cell);
+        const Puzzle::PuzzleSelector* selector = puzzleBoard.selectorAt(player.cell);
         if (!selector || (sharedSelector && selector->id != sharedSelector->id)) {
             return nullptr;
         }
@@ -192,13 +189,13 @@ const Level::ScreenSelector* CampaignSession::selectorForInteraction(
     return sharedSelector;
 }
 
-const Level::ScreenSelector* CampaignSession::selectorForInteraction(
-    const Level& level,
+const Puzzle::PuzzleSelector* CampaignSession::selectorForInteraction(
+    const Puzzle& puzzleBoard,
     const GameplaySession& gameplay)
 {
-    const Level::ScreenSelector* selector =
-        selectorForInteraction(level, gameplay.state());
-    return selector && gameplay.readyForScreenSelection(level) ? selector : nullptr;
+    const Puzzle::PuzzleSelector* selector =
+        selectorForInteraction(puzzleBoard, gameplay.state());
+    return selector && gameplay.readyForPuzzleSelection(puzzleBoard) ? selector : nullptr;
 }
 
 std::optional<OverworldScreenId> CampaignSession::sharedPlayerScreen(
@@ -261,14 +258,13 @@ CampaignSession::WorldRestore CampaignSession::prepareWorldLoad(
             .checkpointMatched = true,
         };
     }
-    if (!profile.activeScreen ||
-        profile.activeScreen->level != current_.level ||
-        profile.activeScreen->screen != current_.screen) {
+    if (!profile.activePuzzle ||
+        profile.activePuzzle->puzzle != current_) {
         return {};
     }
-    puzzleElapsedSeconds_ = profile.activeScreen->levelElapsedSeconds;
+    puzzleElapsedSeconds_ = profile.activePuzzle->elapsedSeconds;
     return {
-        .snapshot = profile.activeScreen->session,
+        .snapshot = profile.activePuzzle->session,
         .checkpointMatched = true,
     };
 }
@@ -277,99 +273,37 @@ void CampaignSession::finishWorldLoad(PlayerProfile& profile)
 {
     if (inOverworld_) {
         profile.worldContext = PlayerProfile::WorldContext::Overworld;
-        profile.activeScreen.reset();
+        profile.activePuzzle.reset();
         synchronizeOverworldDiscovery(profile);
         recordOverworldDiscovery(profile, activeOverworldScreen_);
     } else {
         profile.worldContext = PlayerProfile::WorldContext::Puzzle;
-        profile.setCurrentScreen(current_.level, current_.screen);
+        profile.setCurrentPuzzle(current_);
     }
     gameLoaded_ = true;
 }
 
-std::optional<LevelLocation> CampaignSession::resolvePuzzleExit(
-    PlayerProfile& profile, const Level& overworld) const
-{
-    auto& checkpoint = profile.overworldCheckpoint;
-    if (!checkpoint || checkpoint->topologyFingerprint != overworldFingerprint_) {
-        return std::nullopt;
-    }
-    const auto& players = checkpoint->session.state.players;
-    if (players.empty()) {
-        return std::nullopt;
-    }
-    const GridPosition3 entryCell = players.front().cell;
-    if (std::ranges::any_of(players, [entryCell](const auto& player) {
-            return player.dead || player.cell != entryCell;
-        })) {
-        return std::nullopt;
-    }
-    const auto& selectors = overworld.selectors();
-    auto selector = std::ranges::find(
-        selectors, entryCell, &Level::ScreenSelector::cell);
-    if (selector == selectors.end() || !selector->target ||
-        selector->target->level != current_.level ||
-        selector->target->screen > current_.screen) {
-        return std::nullopt;
-    }
-
-    const auto findNext = [this, &selectors](const Level::ScreenSelector& flag) {
-        const GridPosition3 cell = flag.cell;
-        const LevelLocation next { current_.level, flag.target->screen + 1 };
-        return std::ranges::find_if(selectors,
-            [cell, next](const Level::ScreenSelector& candidate) {
-                return candidate.target == next && candidate.cell.z == cell.z &&
-                    std::abs(candidate.cell.x - cell.x) +
-                        std::abs(candidate.cell.y - cell.y) == 1;
-            });
-    };
-
-    // Reconstruct the route from the original checkpoint after a reload.
-    std::vector<const Level::ScreenSelector*> route { &*selector };
-    while (selector->target->screen < current_.screen) {
-        selector = findNext(*selector);
-        if (selector == selectors.end()) {
-            return std::nullopt;
-        }
-        route.push_back(&*selector);
-    }
-    if (const auto next = findNext(*selector);
-        next != selectors.end() &&
-        selectorViewState(profile, *next->target, next->id).status != ScreenSelectorStatus::Unavailable) {
-        return next->target;
-    }
-
-    for (std::size_t i = 1; i < route.size(); ++i) {
-        if (!GameplaySession::appendOverworldReturnStep(
-                overworld, checkpoint->session, *route[i - 1], *route[i])) {
-            break;
-        }
-    }
-    return std::nullopt;
-}
-
 CampaignSession::PuzzleCompleted CampaignSession::completePuzzle(
     PlayerProfile& profile,
-    int moveCount,
-    const Level* overworld)
+    int moveCount)
 {
-    const PlayerProfile::ScreenProgress* progress =
-        profile.progressForScreen(current_);
+    const PlayerProfile::PuzzleProgress* progress =
+        profile.progressForPuzzle(current_);
     const std::optional<int> previousBestMoves =
         progress ? progress->bestMoves : std::nullopt;
     const std::optional<double> previousBestTime =
         progress ? progress->bestTimeSeconds : std::nullopt;
     const int moves = std::max(moveCount, 0);
-    profile.recordScreenCompletion(
+    profile.recordPuzzleCompletion(
         current_, moves, puzzleElapsedSeconds_);
-    const LevelLocation completedLocation = current_;
-    profile.activeScreen.reset();
+    const PuzzleId completedLocation = current_;
+    profile.activePuzzle.reset();
     profile.worldContext = PlayerProfile::WorldContext::Overworld;
     inOverworld_ = true;
     deferredCheckpointPending_ = false;
     deferredCheckpointAgeSeconds_ = 0.0;
     const PuzzleCompleted completed {
-        .location = completedLocation,
+        .puzzle = completedLocation,
         .moves = moves,
         .timeSeconds = puzzleElapsedSeconds_,
         .previousBestMoves = previousBestMoves,
@@ -378,8 +312,6 @@ CampaignSession::PuzzleCompleted CampaignSession::completePuzzle(
         .newBestTime = !previousBestTime ||
             puzzleElapsedSeconds_ < *previousBestTime,
         .gameCompleted = allTargetsCompleted(profile),
-        .nextPuzzle = overworld
-            ? resolvePuzzleExit(profile, *overworld) : std::nullopt,
     };
     puzzleElapsedSeconds_ = 0.0;
     return completed;
@@ -401,7 +333,7 @@ void CampaignSession::writeCheckpoint(
         synchronizeOverworldDiscovery(profile);
         recordOverworldDiscovery(profile, activeOverworldScreen_);
         profile.worldContext = PlayerProfile::WorldContext::Overworld;
-        profile.activeScreen.reset();
+        profile.activePuzzle.reset();
         profile.overworldCheckpoint = PlayerProfile::OverworldCheckpoint {
             .topologyFingerprint = overworldFingerprint_,
             .activeScreen = activeOverworldScreen_,
@@ -409,11 +341,10 @@ void CampaignSession::writeCheckpoint(
         };
     } else {
         profile.worldContext = PlayerProfile::WorldContext::Puzzle;
-        profile.setCurrentScreen(current_.level, current_.screen);
-        profile.activeScreen = PlayerProfile::ActiveScreen {
-            .level = current_.level,
-            .screen = current_.screen,
-            .levelElapsedSeconds = puzzleElapsedSeconds_,
+        profile.setCurrentPuzzle(current_);
+        profile.activePuzzle = PlayerProfile::ActivePuzzle {
+            .puzzle = current_,
+            .elapsedSeconds = puzzleElapsedSeconds_,
             .session = std::move(snapshot),
         };
     }
@@ -446,42 +377,26 @@ bool CampaignSession::updateDeferredCheckpoint(
 
 bool CampaignSession::allTargetsCompleted(const PlayerProfile& profile) const
 {
-    if (overworldTargets_.empty()) {
-        return false;
-    }
-    if (authoredOrder_) {
-        return std::ranges::all_of(overworldTargets_, [&](LevelLocation target) {
-            return profile.screenCompleted(target);
+    return !overworldTargets_.empty() &&
+        std::ranges::all_of(overworldTargets_, [&](PuzzleId target) {
+            return profile.puzzleCompleted(target);
         });
-    }
-    for (int level = 0; level < levelCount(); ++level) {
-        for (int screen = 0; screen < screenCount(level); ++screen) {
-            const LevelLocation required { .level = level, .screen = screen };
-            if (std::ranges::find(overworldTargets_, required) ==
-                    overworldTargets_.end() ||
-                !profile.screenCompleted(required)) {
-                return false;
-            }
-        }
-    }
-    return true;
 }
 
-ScreenSelectorViewState CampaignSession::selectorViewState(
+PuzzleSelectorViewState CampaignSession::selectorViewState(
     const PlayerProfile& profile,
-    LevelLocation location, std::optional<uint32_t> selectorId) const
+    PuzzleId location, std::optional<uint32_t> selectorId) const
 {
-    if (!screenExists(location.level, location.screen)) return {};
-    ScreenSelectorViewState state {
+    if (!puzzleExists(location)) return {};
+    PuzzleSelectorViewState state {
         .status = profile.selectorStatus(location),
-        .lastScreenInLevel = location.screen == screenCount(location.level) - 1,
     };
     if (!authoredOrder_) return state;
 
     const auto playable = [&](const FlagOrder& flag) {
         return flag.target == location &&
             std::ranges::all_of(flag.prerequisites, [&](const auto& prerequisite) {
-                return prerequisite && profile.screenCompleted(*prerequisite);
+                return prerequisite && profile.puzzleCompleted(*prerequisite);
             });
     };
     bool available;
@@ -491,31 +406,16 @@ ScreenSelectorViewState CampaignSession::selectorViewState(
     } else {
         available = std::ranges::any_of(*authoredOrder_, playable);
     }
-    state.status = ScreenSelectorStatus::Unavailable;
+    state.status = PuzzleSelectorStatus::Unavailable;
     if (available) {
-        state.status = profile.screenCompleted(location) ? ScreenSelectorStatus::Solved : ScreenSelectorStatus::Playable;
+        state.status = profile.puzzleCompleted(location) ? PuzzleSelectorStatus::Solved : PuzzleSelectorStatus::Playable;
     }
     return state;
 }
 
-bool CampaignSession::screenExists(int level, int screen) const
+bool CampaignSession::puzzleExists(PuzzleId puzzle) const
 {
-    return levelLocationExists(
-        levelScreenCounts_,
-        { .level = level, .screen = screen });
-}
-
-int CampaignSession::levelCount() const
-{
-    return static_cast<int>(levelScreenCounts_.size());
-}
-
-int CampaignSession::screenCount(int level) const
-{
-    if (level < 0 || level >= levelCount()) {
-        return 0;
-    }
-    return levelScreenCounts_[static_cast<std::size_t>(level)];
+    return std::ranges::binary_search(puzzles_, puzzle);
 }
 
 bool CampaignSession::overworldScreenExists(
@@ -575,13 +475,13 @@ void CampaignSession::recordOverworldDiscovery(
 }
 
 void CampaignSession::validateOverworldTargets(
-    const std::vector<LevelLocation>& targets) const
+    const std::vector<PuzzleId>& targets) const
 {
-    if (std::ranges::any_of(targets, [&](LevelLocation target) {
-            return !screenExists(target.level, target.screen);
+    if (std::ranges::any_of(targets, [&](PuzzleId target) {
+            return !puzzleExists(target);
         })) {
         throw std::invalid_argument(
-            "overworld selector targets a screen outside the catalog");
+            "overworld selector targets a puzzle outside the catalog");
     }
 }
 

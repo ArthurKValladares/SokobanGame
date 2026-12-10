@@ -24,7 +24,7 @@ struct TurretParticleEffects {
 // keeping idle flames bounded; collision and portals follow gameplay traversal.
 class TurretFlameSystem {
 public:
-    void update(const Level& level, const GameState& state, float dt,
+    void update(const Puzzle& puzzle, const GameState& state, float dt,
         const GameplayPresentation* presentation = nullptr);
     // A lethal volley must remain visible long enough for the flame to arrive
     // even when gameplay has already removed its target or both turrets.

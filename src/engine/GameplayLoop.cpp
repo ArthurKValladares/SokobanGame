@@ -46,7 +46,7 @@ std::optional<MoveDirection> heldAxis(
 // started in one pass, and the newest is not the one the single-action setters
 // target.
 void startPresentation(
-    const Level& level,
+    const Puzzle& puzzle,
     GameplaySession& session,
     GameplayPresentation& presentation,
     std::size_t actionId)
@@ -66,7 +66,7 @@ void startPresentation(
         session.setActionPresentation(
             actionId,
             presentation.buildActionPresentation(
-                source, started->legs, &level, &started->portalTransits,
+                source, started->legs, &puzzle, &started->portalTransits,
                 session.stepDurationSeconds(), started->crystalChanges));
         // Re-fetched after every mutation: the setters write through the
         // scheduler, and holding a pointer across them invites a stale read.
@@ -78,27 +78,27 @@ void startPresentation(
         started = session.findInFlight(actionId);
     }
     session.setActionPresentationLegEnds(actionId, physicalActionLegEnds(
-        level, started->plan, started->legs,
+        puzzle, started->plan, started->legs,
         started->mechanicalDurationSeconds, session.stepDurationSeconds()));
     started = session.findInFlight(actionId);
     session.setActionSoundCues(actionId, started->silentReset
         ? std::vector<GameplaySoundCue> {}
         : presentation.buildActionSoundCues(
-            level, started->plan, started->legs, started->portalTransits,
+            puzzle, started->plan, started->legs, started->portalTransits,
             started->mechanicalDurationSeconds, session.stepDurationSeconds(), started->turretShots));
     started = session.findInFlight(actionId);
     session.setActionFeedbackCues(
-        actionId, presentation.buildActionFeedbackCues(level, started->plan));
+        actionId, presentation.buildActionFeedbackCues(puzzle, started->plan));
     started = session.findInFlight(actionId);
     presentation.beginAction(started->plan, session.state());
     presentation.scheduleWaterEntries(
-        level, started->plan, started->legs,
+        puzzle, started->plan, started->legs,
         started->mechanicalDurationSeconds, started->elapsedSeconds,
         session.stepDurationSeconds());
     presentation.scheduleRockScratches(
-        level, started->plan, started->elapsedSeconds);
+        puzzle, started->plan, started->elapsedSeconds);
     presentation.scheduleRoundRockSkips(
-        level, started->plan, started->elapsedSeconds);
+        puzzle, started->plan, started->elapsedSeconds);
     // A deferred action holds its claims but has not begun, and its entities
     // are still being driven by the action that caused it. Seeking it to zero
     // would snap them to where that action is going to leave them, cutting its
@@ -126,7 +126,7 @@ std::size_t highestInFlightId(const GameplaySession& session)
 // assuming it is the only one would leave the others without a timeline, which
 // makes them instantaneous and commits them on the frame they started.
 void startNewPresentations(
-    const Level& level,
+    const Puzzle& puzzle,
     GameplaySession& session,
     GameplayPresentation& presentation,
     std::size_t& watermark,
@@ -142,7 +142,7 @@ void startNewPresentations(
     // in-flight vector must not be iterated across a mutation.
     for (const std::size_t id : fresh) {
         watermark = std::max(watermark, id);
-        startPresentation(level, session, presentation, id);
+        startPresentation(puzzle, session, presentation, id);
         const auto* action = session.findInFlight(id);
         if (!action || (!action->plan.reversed && !action->silentReset)) continue;
         const auto sound = action->silentReset ? GameplaySound::Restart : GameplaySound::Undo;
@@ -182,7 +182,7 @@ void appendReadySounds(GameplaySession& session, GameplayLoop::UpdateResult& res
 // step turned out to be blocked. The session only says that a step was
 // blocked; which of those the hero shows is the presentation's to decide.
 void appendReadyFeedback(
-    const Level& level,
+    const Puzzle& puzzle,
     GameplaySession& session,
     GameplayPresentation& presentation,
     GameplayLoop::UpdateResult& result)
@@ -196,7 +196,7 @@ void appendReadyFeedback(
         }
     }
     if (!presentation.hasPendingStepBumps()) return;
-    const auto bumps = presentation.startDueStepBumps(level, session.state(), session.inFlight());
+    const auto bumps = presentation.startDueStepBumps(puzzle, session.state(), session.inFlight());
     result.feedback.insert(result.feedback.end(), bumps.begin(), bumps.end());
     if (!bumps.empty() && std::ranges::none_of(result.sounds,
             [](const auto& event) { return event.sound == GameplaySound::BlockedBump; })) {
@@ -228,7 +228,7 @@ void seekAllInFlight(
 } // namespace
 
 GameplayLoop::UpdateResult GameplayLoop::update(
-    const Level& level,
+    const Puzzle& puzzle,
     GameplaySession& session,
     GameplayPresentation& presentation,
     const InputFrame& input,
@@ -254,10 +254,10 @@ GameplayLoop::UpdateResult GameplayLoop::update(
             }
         }
     };
-    bool previouslySolved = rules::isAtUnlockedEnd(level, session.state());
+    bool previouslySolved = rules::isAtUnlockedEnd(puzzle, session.state());
     // A restored checkpoint can already satisfy the current End layout.
-    if (!playingDraft && !session.moving() && rules::isAtUnlockedEnd(level, session.state())) {
-        result.screenSolved = true;
+    if (!playingDraft && !session.moving() && rules::isAtUnlockedEnd(puzzle, session.state())) {
+        result.puzzleSolved = true;
         return result;
     }
 
@@ -320,7 +320,7 @@ GameplayLoop::UpdateResult GameplayLoop::update(
             .verticalMove = heldVertical(input),
             .horizontalMove = heldHorizontal(input),
         };
-        while (session.tryStartNextAction(level, controls)) {
+        while (session.tryStartNextAction(puzzle, controls)) {
             if (session.mirrorActivationSequence() !=
                 observedMirrorActivation) {
                 observedMirrorActivation = session.mirrorActivationSequence();
@@ -341,14 +341,14 @@ GameplayLoop::UpdateResult GameplayLoop::update(
                 }
             }
             startNewPresentations(
-                level,
+                puzzle,
                 session,
                 presentation,
                 presentedThrough, result);
         }
         appendReadyTurretShots(session, result.turretShots, result.sounds);
         appendReadySounds(session, result);
-        appendReadyFeedback(level, session, presentation, result);
+        appendReadyFeedback(puzzle, session, presentation, result);
         const auto robotWake = session.timeToNextRobotPatrol();
         if (!session.moving() && !robotWake) {
             presentation.advanceWaterRipples(remainingTime);
@@ -371,7 +371,7 @@ GameplayLoop::UpdateResult GameplayLoop::update(
         }
         appendReadyTurretShots(session, result.turretShots, result.sounds);
         appendReadySounds(session, result);
-        appendReadyFeedback(level, session, presentation, result);
+        appendReadyFeedback(puzzle, session, presentation, result);
         seekAllInFlight(session, presentation);
         if (!session.anyActionComplete()) {
             continue;
@@ -389,7 +389,7 @@ GameplayLoop::UpdateResult GameplayLoop::update(
         // flight, so restore their exact samples before this frame is rendered.
         // This is required even when the completion consumed all remaining time.
         seekAllInFlight(session, presentation);
-        const bool solvedNow = rules::isAtUnlockedEnd(level, session.state());
+        const bool solvedNow = rules::isAtUnlockedEnd(puzzle, session.state());
         if (solvedNow && !previouslySolved && forwardCompletion) {
             result.sounds.push_back({ .sound = GameplaySound::PuzzleComplete,
                 .source = { .survivesWorldChange = true } });
@@ -399,7 +399,7 @@ GameplayLoop::UpdateResult GameplayLoop::update(
             if (playingDraft) {
                 result.draftSolved = true;
             } else {
-                result.screenSolved = true;
+                result.puzzleSolved = true;
                 presentation.advanceWaterRipples(remainingTime);
                 presentation.advanceRockScratches(remainingTime);
                 appendLecternSounds();

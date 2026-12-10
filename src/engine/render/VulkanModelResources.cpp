@@ -1669,7 +1669,7 @@ uint32_t VulkanModelResources::writeDrawInstance(
     const GpuDrawInstance& instance)
 {
     // An invalid frame index or an unmapped buffer is a programming error and
-    // stays fatal. Running out of entries is not: that is the level being
+    // stays fatal. Running out of entries is not: that is the board being
     // bigger than the buffer was sized for.
     if (frameIndex >= gpuSkinningFrameCount || !drawInstanceBuffer_.mapped()) {
         throw std::runtime_error("Draw instance buffer is not mapped");

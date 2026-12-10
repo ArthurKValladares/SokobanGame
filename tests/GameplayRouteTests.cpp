@@ -67,13 +67,13 @@ void testInputWireContract()
     };
     source.showTopDownView = true;
     source.showOverworldMap = false;
-    source.previewScreen = true;
+    source.previewPuzzle = true;
     const auto packed = sokoban::packGameplayRouteInput(source);
     CHECK(packed.gameplay == (1U | 8U | 16U | 128U | 256U | 1024U | 4096U | 16384U));
     CHECK(packed.views == 5U);
     const auto restored = sokoban::unpackGameplayRouteInput(packed);
     CHECK(restored.gameplay == source.gameplay);
-    CHECK(restored.showTopDownView && !restored.showOverworldMap && restored.previewScreen);
+    CHECK(restored.showTopDownView && !restored.showOverworldMap && restored.previewPuzzle);
     for (uint32_t bit = 0; bit < 15; ++bit) {
         const sokoban::GameplayRouteInput input { 1U << bit, 7U };
         CHECK(sokoban::packGameplayRouteInput(sokoban::unpackGameplayRouteInput(input)) == input);
@@ -226,8 +226,8 @@ void makeContent(const std::filesystem::path& root)
 {
     writeText(root / "manifest.json", "{}");
     writeText(root / "animation_catalog.json", "{}");
-    writeText(root / "levels" / "level1" / "screen0.scr", "R\n");
-    writeText(root / "levels" / "level1" / "metadata.json", "{}");
+    writeText(root / "campaign" / "puzzles" / "puzzle1.scr", "R\n");
+    writeText(root / "campaign" / "puzzles" / "puzzle1.json", "{}");
 }
 
 void testContentUsesActualSortedBytes()
@@ -238,8 +238,8 @@ void testContentUsesActualSortedBytes()
     const auto second = temporary.path() / "second";
     makeContent(first);
     // Different creation order and absolute location must not change identity.
-    writeText(second / "levels" / "level1" / "metadata.json", "{}");
-    writeText(second / "levels" / "level1" / "screen0.scr", "R\n");
+    writeText(second / "campaign" / "puzzles" / "puzzle1.json", "{}");
+    writeText(second / "campaign" / "puzzles" / "puzzle1.scr", "R\n");
     writeText(second / "animation_catalog.json", "{}");
     writeText(second / "manifest.json", "{}");
     const auto initial = sokoban::gameplayRouteContentFingerprint(first);
@@ -247,17 +247,17 @@ void testContentUsesActualSortedBytes()
     writeText(first / "models" / "hero.glb", "changed model bytes");
     writeText(first / "shaders" / "scene.spv", "changed shader bytes");
     writeText(first / "textures" / "water.png", "changed texture bytes");
-    writeText(first / "levels" / "readme.txt", "not a level definition");
+    writeText(first / "campaign" / "readme.txt", "not a puzzle definition");
     CHECK(initial == sokoban::gameplayRouteContentFingerprint(first));
-    writeText(first / "levels" / "level1" / "screen0.scr", "Q\n");
+    writeText(first / "campaign" / "puzzles" / "puzzle1.scr", "Q\n");
     CHECK(initial != sokoban::gameplayRouteContentFingerprint(first));
-    writeText(first / "levels" / "level1" / "screen0.scr", "R\n");
+    writeText(first / "campaign" / "puzzles" / "puzzle1.scr", "R\n");
     CHECK(initial == sokoban::gameplayRouteContentFingerprint(first));
     writeText(first / "animation_catalog.json", "[]");
     CHECK(initial != sokoban::gameplayRouteContentFingerprint(first));
     writeText(first / "animation_catalog.json", "{}");
-    std::filesystem::rename(first / "levels" / "level1" / "screen0.scr",
-        first / "levels" / "level1" / "screen1.scr");
+    std::filesystem::rename(first / "campaign" / "puzzles" / "puzzle1.scr",
+        first / "campaign" / "puzzles" / "puzzle4.scr");
     CHECK(initial != sokoban::gameplayRouteContentFingerprint(first));
     std::filesystem::remove(first / "manifest.json");
     checkThrows([&] { (void)sokoban::gameplayRouteContentFingerprint(first); }, "missing required content file");

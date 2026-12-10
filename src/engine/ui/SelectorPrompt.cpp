@@ -281,7 +281,7 @@ void SelectorPrompt::draw(
         { 0.96f, 0.98f, 0.97f, 1.0f });
 }
 
-UiRect ScreenPreviewOverlay::previewRect(Vec2 viewport)
+UiRect PuzzlePreviewOverlay::previewRect(Vec2 viewport)
 {
     const Vec2 size { viewport.x * scale, viewport.y * scale };
     return {
@@ -290,7 +290,7 @@ UiRect ScreenPreviewOverlay::previewRect(Vec2 viewport)
     };
 }
 
-void ScreenPreviewOverlay::draw(UiContext& ui, Vec2 viewport)
+void PuzzlePreviewOverlay::draw(UiContext& ui, Vec2 viewport)
 {
     const UiRect inset = previewRect(viewport);
 

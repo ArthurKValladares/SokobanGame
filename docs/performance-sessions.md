@@ -46,8 +46,8 @@ slot, and preserved when that slot completes several frames later. The separate
 application frame without a submitted GPU frame. GPU rows can arrive out of
 order, including during final draining.
 
-Overworld frames use `level: -1` and the active overworld screen ID. Puzzle
-frames use campaign level/screen indices. Context events identify title/menu,
+Frames identify the current puzzle in `puzzle` and the active overworld screen in
+`overworldScreen`. An unused field contains `-1`. Context events identify title/menu,
 Maker, developer workspace and gameplay states, and preserve resolution, actual
 current presentation mode, sample count, pacing activity, feature switches and
 renderer rebuild counters. Sampled streaming state is identified separately
@@ -144,8 +144,7 @@ or `A` for Activate,
 and optional `*N` to hold the
 control for N frames including the first press. Every entry must fit inside
 `--route-frames`. Scripts combine with live routed input, so leave controls alone
-when creating a scripted fixture. Developer builds can also use `--level` and
-`--screen` to select the recording's initial puzzle; an invalid selection fails.
+when creating a scripted fixture. Developer builds can use `--puzzle <id>` to select the initial puzzle.
 
 Before frame one, recording reloads a checkpoint boundary, resets presentation
 and particle/audio randomness, and resolves hero skeleton data. It captures the
@@ -201,7 +200,7 @@ initial-profile limit and 64 MiB total-file limit. The file is published complet
 and an existing destination is never overwritten. Fingerprints are 64-bit
 FNV-1a change detectors, not security signatures. Content identity hashes sorted
 relative paths and actual bytes of `manifest.json`, `animation_catalog.json` and
-all `.scr`/`.json` files under the staged `levels/` tree. Shader, model and texture
+all `.scr`/`.json` files under the staged `campaign/` tree. Shader, model and texture
 payloads are deliberately excluded so rendering optimizations can reuse a route;
 matching route identity does not establish identical pixels or visual quality.
 
@@ -212,27 +211,27 @@ before opening menus; unsupported interaction or a window-size change fails
 instead of silently omitting actions. A frame that cannot be submitted for
 rendering also fails the route. Routes cannot be combined with smoke/evidence
 mode, `--title`, `--edit` or thumbnail baking. Replay supplies its own start, so
-`--continue`, `--level` and `--screen` cannot accompany `--replay-route`.
+`--continue` and `--puzzle` cannot accompany `--replay-route`.
 
 Asset loading remains asynchronous (`normal_streaming_v1`). Matching controls
 and state do not force assets to become resident on identical frame numbers,
-prewarm every future screen, or control driver/OS caches, GPU clocks and thermal
+prewarm every future puzzle, or control driver/OS caches, GPU clocks and thermal
 state. Inspect streaming events and model-availability cohorts when a route
 crosses loading boundaries. Use a matching cache/warmup policy and repeat both
 builds; do not infer visual equivalence or timing confidence from verification.
 
 ## Solution performance routes
 
-A solution route renders an ordered selection of puzzle screens using their
+A solution route renders an ordered selection of puzzles using their
 recorded solutions. This provides repeatable gameplay work without first making
 a frame-by-frame input recording. In the developer workspace, open **Performance
-Routes**, give the route a name, select and order its level/screens, and choose a
+Routes**, give the route a name, select and order its puzzles, and choose a
 random seed. Saved definitions live in the source project's `profiling/routes`
 library. The same tab is available from **Session → Performance Routes...**. Use the
 same definition and solution files for both builds.
 
-The editor shows solution availability/errors per screen, supports selecting
-all available screens or none, and provides Up/Down controls for playback order.
+The editor shows solution availability/errors per puzzle, supports selecting
+all available puzzles or none, and provides Up/Down controls for playback order.
 The random seed is an advanced field. Editor names also serve as filenames:
 use 1–64 ASCII letters, digits, `-` or `_`, starting with a letter or digit.
 **Save** updates the current route; changing its name renames the managed file.
@@ -240,7 +239,7 @@ use 1–64 ASCII letters, digits, `-` or `_`, starting with a letter or digit.
 **Delete** asks for confirmation and removes only that route definition.
 
 **Run saved route** requires a valid saved definition with no unsaved route
-edits. It does not save automatically. Other unsaved level, map, texture,
+edits. It does not save automatically. Other unsaved puzzle, map, texture,
 manifest or animation edits must also be saved or discarded first. Running
 closes and destroys the editor application before starting the isolated
 performance run; completing the route exits the game rather than returning to
@@ -258,18 +257,16 @@ Agents can also create the small definition directly. For example:
 ```json
 {
   "schema": "sokoban.performance.solution_route",
-  "schema_version": 1,
+  "schema_version": 2,
   "name": "campaign",
   "random_seed": 1397705551,
-  "screens": [{"level": 0, "screen": 0}, {"level": 6, "screen": 0}]
+  "puzzles": [0, 21]
 }
 ```
 
-Selections are explicit, ordered and unique. Level checkboxes select the current
-available screens in that level; newly added screens are not silently included
-in an existing route. Each screen resolves its canonical
-`solutions/level<L>-screen<S>.solution` file. Definitions never copy or modify
-the source solutions.
+Each entry identifies an independent puzzle. The route plays those puzzles once in
+the selected order and reads the recording for each from `solutions/puzzle<ID>.solution`.
+Existing version-1 solution routes retain their selected puzzles and playback order.
 
 `--solutions-directory` is optional: developer builds default to the source
 project's `solutions` directory, while player builds default to `solutions` under
@@ -297,8 +294,8 @@ waits and frame intervals are measured normally; simulated playback time does
 not depend on the measured FPS.
 
 Each puzzle starts fresh at its authored state. The runner jumps directly to
-the next selected screen between application-frame measurement windows; it does
-not navigate the overworld or measure natural inter-screen transitions. Raw
+the next selected puzzle between application-frame measurement windows; it does
+not navigate the overworld or measure overworld travel. Raw
 start-to-start intervals can include this setup gap; the comparison excludes
 intervals crossing a cohort boundary. Use a recorded-input gameplay route when
 overworld navigation or normal transition costs are the workload of interest.
@@ -407,7 +404,7 @@ python tools/compare_performance_sessions.py --before out/profiling/session-BEFO
 python tools/compare_performance_sessions.py --before out/profiling/session-B1 --before out/profiling/session-B2 --after out/profiling/session-A1 --after out/profiling/session-A2 --output out/comparison-repeated
 
 # Select comparable play explicitly; warmup is never discarded by default:
-python tools/compare_performance_sessions.py --before out/profiling/session-BEFORE --after out/profiling/session-AFTER --output out/comparison-screen --warmup-frames 120 --context gameplay --level 5 --screen 3 --asset-cohort models_available
+python tools/compare_performance_sessions.py --before out/profiling/session-BEFORE --after out/profiling/session-AFTER --output out/comparison-puzzle --warmup-frames 120 --context gameplay --puzzle 39 --asset-cohort models_available
 ```
 
 Output is `comparison.md` for review and schema-versioned `comparison.json` for
@@ -417,7 +414,7 @@ containing the verdict, output paths and number of blocking input/compatibility
 errors. Reports can be generated for damaged or incompatible captures to explain
 why no conclusion is available; unreadable/unsupported inputs fail clearly.
 
-The tool groups frames by level, screen, context, observed graphics/profiler/pacing
+The tool groups frames by puzzle, overworld screen, context, observed graphics/profiler/pacing
 settings and model availability. Frame IDs join CPU and delayed GPU measurements
 **within** each capture; numeric IDs are not paired across separate play sessions.
 `models_available` means the frame has no unavailable models, not that every
@@ -535,7 +532,7 @@ overwritten. The tool uses only the Python standard library and writes
 `outliers.md` plus schema-versioned `outliers.json`. By default it analyzes
 application CPU time, start-to-start intervals and whole GPU-frame time. Repeat
 `--metric` to choose recorded timing names, `cpu.PHASE` or `gpu.PHASE`. The same
-`--warmup-frames`, repeatable `--context`, `--level`, `--screen` and
+`--warmup-frames`, repeatable `--context`, `--puzzle`, `--overworld-screen` and
 `--asset-cohort` filters select the population. `--top-frames` is bounded to 200
 and `--neighbors` to ten captured rows on either side.
 

@@ -207,7 +207,7 @@ def main():
                   generator="tools/make_beam_emitter_model.py")
         # The cage keeps its metal finish when unpowered. Glass, lens and
         # pointer retain their color but stop glowing, making receivers'
-        # level-wide power condition visible even at the emitter itself.
+        # board-wide power condition visible even at the emitter itself.
         unpowered = copy.deepcopy(materials)
         for name in ("Glass", "LensCore", "Arrow"):
             surface = unpowered[name]

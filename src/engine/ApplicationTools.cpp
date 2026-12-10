@@ -3,7 +3,7 @@
 
 #include "engine/AtomicFile.hpp"
 #include "engine/ContentPipeline.hpp"
-#include "engine/LevelCatalog.hpp"
+#include "engine/PuzzleCatalog.hpp"
 #include "engine/DecorationAssetRegistry.hpp"
 #include "engine/EditorCursorArt.hpp"
 #include "engine/EditorInteraction.hpp"
@@ -39,17 +39,17 @@
 namespace sokoban {
 namespace {
 
-bool selectedDecorationMatchesTool(const LevelEditor& editor)
+bool selectedDecorationMatchesTool(const PuzzleEditor& editor)
 {
     const auto* selected = editor.selectedDecoration();
     return selected && editor.decorationToolActive() &&
         editor.decorationEditable(*selected) &&
         TileDecorations::isTileDecoration(selected->model) ==
-            (editor.tool() == LevelEditor::Tool::TileDecorations);
+            (editor.tool() == PuzzleEditor::Tool::TileDecorations);
 }
 
 bool remapSplatMask(
-    Level::Definition& definition,
+    Puzzle::Definition& definition,
     const OverworldSplatTilingPlan::MaskChange& change)
 {
     if (!change.before) {
@@ -57,7 +57,7 @@ bool remapSplatMask(
         definition.groundSplats.push_back(change.after);
         return true;
     }
-    for (Level::GroundSplat& splat : definition.groundSplats) {
+    for (Puzzle::GroundSplat& splat : definition.groundSplats) {
         if (splat.name == change.before->name &&
             splat.base == change.before->base &&
             splat.detail == change.before->detail &&
@@ -75,8 +75,8 @@ bool remapSplatMask(
 
 bool ApplicationTools::matchingOverworldEditorRoot()
 {
-    const auto& topologyRoot = overworldMapEditor.projectLevelRoot();
-    const auto& browserRoot = levelEditor.browserRoot();
+    const auto& topologyRoot = overworldMapEditor.projectCampaignRoot();
+    const auto& browserRoot = puzzleEditor.browserRoot();
     if (topologyRoot != neighborTopologyRoot_ || browserRoot != neighborBrowserRoot_) {
         neighborTopologyRoot_ = topologyRoot;
         neighborBrowserRoot_ = browserRoot;
@@ -87,25 +87,23 @@ bool ApplicationTools::matchingOverworldEditorRoot()
 }
 
 void ApplicationTools::initialize(
-    const std::filesystem::path& sourceLevelRoot,
+    const std::filesystem::path& sourceCampaignRoot,
     const std::filesystem::path& sourceAssetRoot,
     const std::filesystem::path& runtimeAssetRoot,
-    int currentLevel,
-    int currentScreen,
+    PuzzleId currentPuzzle,
     AssetManifest& manifest,
     AnimationCatalog& animations)
 {
-    levelEditor.initialize(
-        sourceLevelRoot,
-        runtimeAssetRoot / "levels",
-        currentLevel,
-        currentScreen,
+    puzzleEditor.initialize(
+        sourceCampaignRoot,
+        runtimeAssetRoot / "campaign",
+        currentPuzzle,
         sourceAssetRoot / "manifest.json",
         runtimeAssetRoot / "manifest.json");
     overworldMapEditor.initialize(
-        sourceLevelRoot,
-        runtimeAssetRoot / "levels");
-    levelEditorDebugUi.initialize(levelEditor);
+        sourceCampaignRoot,
+        runtimeAssetRoot / "campaign");
+    puzzleEditorDebugUi.initialize(puzzleEditor);
     animationPreviewDebugUi.initialize(sourceAssetRoot);
     if (animationCatalogEditor.initialize(
             sourceAssetRoot / "animation_catalog.json",
@@ -448,8 +446,8 @@ ApplicationTools::decorationGizmoGeometry(
     const VulkanRenderer& renderer,
     const VulkanRenderer::PreparedFrame& frame) const
 {
-    const Level::Decoration* decoration = levelEditor.selectedDecoration();
-    if (!selectedDecorationMatchesTool(levelEditor)) {
+    const Puzzle::Decoration* decoration = puzzleEditor.selectedDecoration();
+    if (!selectedDecorationMatchesTool(puzzleEditor)) {
         return std::nullopt;
     }
     return EditorInteraction::decorationGizmoGeometry(
@@ -467,43 +465,43 @@ bool ApplicationTools::openGroundPainting(
 {
     // Painting targets the editor document, so make that document visible
     // whenever a session is opened from a tool callback.
-    levelEditor.setEditingDocument(true);
+    puzzleEditor.setEditingDocument(true);
 
     if (splatPainter.dirty() && !splatPainter.save()) return false;
     splatPainter.close();
-    levelEditor.setGroundAssignmentPainting(false);
-    levelEditor.showGroundAssignmentColors() = false;
-    const Level::GroundSplat* selected = levelEditor.selectedGroundSplat();
+    puzzleEditor.setGroundAssignmentPainting(false);
+    puzzleEditor.showGroundAssignmentColors() = false;
+    const Puzzle::GroundSplat* selected = puzzleEditor.selectedGroundSplat();
     if (selected) {
         const auto maskName = prepareGroundBlendMask(selected->mask,
             sourceAssetRoot, runtimeAssetRoot, manifest, renderer);
         if (!maskName) return false;
         if (*maskName != selected->mask) {
-            const auto index = static_cast<std::size_t>(selected - levelEditor.groundSplats().data());
-            Level::GroundSplat edited = *selected;
+            const auto index = static_cast<std::size_t>(selected - puzzleEditor.groundSplats().data());
+            Puzzle::GroundSplat edited = *selected;
             edited.mask = *maskName;
-            if (!levelEditor.updateGroundSplat(index, edited)) return false;
-            selected = levelEditor.selectedGroundSplat();
+            if (!puzzleEditor.updateGroundSplat(index, edited)) return false;
+            selected = puzzleEditor.selectedGroundSplat();
         }
     }
-    const std::optional<Level::GroundSplat> selectedSplat = selected
-        ? std::optional<Level::GroundSplat> { *selected } : std::nullopt;
+    const std::optional<Puzzle::GroundSplat> selectedSplat = selected
+        ? std::optional<Puzzle::GroundSplat> { *selected } : std::nullopt;
     SplatPainter::OpenRequest request {
-            .documentPath = levelEditor.loadedDocumentPath(),
-            .boardTilesWide = levelEditor.documentWidth(),
-            .boardTilesHigh = levelEditor.documentHeight(),
+            .documentPath = puzzleEditor.loadedDocumentPath(),
+            .boardTilesWide = puzzleEditor.documentWidth(),
+            .boardTilesHigh = puzzleEditor.documentHeight(),
             .sourceAssetRoot = sourceAssetRoot,
             .runtimeAssetRoot = runtimeAssetRoot,
             .textureName = selectedSplat ? std::optional<std::string> { selectedSplat->mask }
-                : levelEditor.overworldScreenId()
+                : puzzleEditor.overworldScreenId()
                 ? std::optional<std::string> {
                       groundSplatMapTextureNameForOverworldScreen(
-                          *levelEditor.overworldScreenId()) }
+                          *puzzleEditor.overworldScreenId()) }
                 : std::nullopt,
         };
     groundPaintingDefinitions_.clear();
     groundPaintingLayout_.reset();
-    if (levelEditor.overworldScreenId() &&
+    if (puzzleEditor.overworldScreenId() &&
         !prepareOverworldGroundPainting(request, selectedSplat, manifest, renderer)) {
         return false;
     }
@@ -521,11 +519,11 @@ bool ApplicationTools::openGroundPainting(
     return opened;
 }
 
-const Level::Definition* ApplicationTools::groundPaintingNeighborDefinition(
+const Puzzle::Definition* ApplicationTools::groundPaintingNeighborDefinition(
     OverworldScreenId screen) const
 {
     if (splatPainter.active() && splatPainter.documentPath().lexically_normal() ==
-            levelEditor.loadedDocumentPath().lexically_normal()) {
+            puzzleEditor.loadedDocumentPath().lexically_normal()) {
         const auto found = std::ranges::find(
             groundPaintingDefinitions_, screen, &OverworldDefinitionOverride::screen);
         if (found != groundPaintingDefinitions_.end()) return &found->definition;
@@ -535,20 +533,20 @@ const Level::Definition* ApplicationTools::groundPaintingNeighborDefinition(
 
 bool ApplicationTools::prepareOverworldGroundPainting(
     SplatPainter::OpenRequest& request,
-    std::optional<Level::GroundSplat> selectedSplat,
+    std::optional<Puzzle::GroundSplat> selectedSplat,
     AssetManifest& manifest,
     VulkanRenderer& renderer)
 {
     try {
-        const OverworldScreenId active = *levelEditor.overworldScreenId();
+        const OverworldScreenId active = *puzzleEditor.overworldScreenId();
         const bool useTopology = overworldMapEditor.loaded() && matchingOverworldEditorRoot();
         const OverworldLayout layout = useTopology
             ? overworldMapEditor.layout()
-            : loadOverworldLayout(levelEditor.browserRoot() / "overworld/layout.json");
+            : loadOverworldLayout(puzzleEditor.browserRoot() / "overworld/layout.json");
         std::vector<OverworldSplatScreen> screens;
         for (const OverworldScreenSpec& spec : layout.screens) {
-            const auto path = levelEditor.browserRoot() / "overworld" / spec.file;
-            std::optional<Level::Definition> definition = levelEditor.definitionForDocument(path);
+            const auto path = puzzleEditor.browserRoot() / "overworld" / spec.file;
+            std::optional<Puzzle::Definition> definition = puzzleEditor.definitionForDocument(path);
             if (!definition && useTopology) {
                 if (const auto* draft = overworldMapEditor.definition(spec.id)) definition = *draft;
             }
@@ -556,11 +554,11 @@ bool ApplicationTools::prepareOverworldGroundPainting(
             screens.push_back({ spec.id, spec.slot, std::move(*definition) });
         }
         std::vector<std::string> externalMasks;
-        for (const auto& entry : std::filesystem::recursive_directory_iterator(levelEditor.browserRoot())) {
+        for (const auto& entry : std::filesystem::recursive_directory_iterator(puzzleEditor.browserRoot())) {
             if (!entry.is_regular_file() || entry.path().extension() != ".scr") continue;
-            const auto relative = entry.path().lexically_relative(levelEditor.browserRoot());
+            const auto relative = entry.path().lexically_relative(puzzleEditor.browserRoot());
             if (*relative.begin() == "overworld") continue;
-            if (const auto definition = levelEditor.definitionForDocument(entry.path())) {
+            if (const auto definition = puzzleEditor.definitionForDocument(entry.path())) {
                 for (const auto& splat : definition->groundSplats) externalMasks.push_back(splat.mask);
             }
         }
@@ -580,7 +578,7 @@ bool ApplicationTools::prepareOverworldGroundPainting(
             throw std::runtime_error("The runtime texture descriptor heap is full.");
         }
 
-        // Shared masks can also be used by puzzle screens. Copy their paint
+        // Shared masks can also be used by puzzles. Copy their paint
         // before assigning screen-owned identities; never overwrite the original.
         AssetManifestEditor preparedManifest = assetManifestEditor;
         for (const auto& copy : plan.copies) {
@@ -647,30 +645,30 @@ bool ApplicationTools::prepareOverworldGroundPainting(
         if (!plan.maskChanges.empty()) {
             // Persist only mask ownership metadata from the latest files.
             // Parked and active tile drafts remain in memory, with their edits.
-            std::optional<std::filesystem::path> runtimeLevels;
-            if (!levelEditor.runtimeLevelRoot().empty() &&
-                std::filesystem::absolute(levelEditor.browserRoot()).lexically_normal() ==
-                    std::filesystem::absolute(levelEditor.sourceLevelRoot()).lexically_normal()) {
-                runtimeLevels = levelEditor.runtimeLevelRoot();
+            std::optional<std::filesystem::path> runtimeCampaign;
+            if (!puzzleEditor.runtimeCampaignRoot().empty() &&
+                std::filesystem::absolute(puzzleEditor.browserRoot()).lexically_normal() ==
+                    std::filesystem::absolute(puzzleEditor.sourceCampaignRoot()).lexically_normal()) {
+                runtimeCampaign = puzzleEditor.runtimeCampaignRoot();
             }
-            const auto result = LevelProjectStore::transact(
-                levelEditor.browserRoot(), runtimeLevels,
+            const auto result = PuzzleProjectStore::transact(
+                puzzleEditor.browserRoot(), runtimeCampaign,
                 [&](const std::filesystem::path& root) {
                     for (const auto& change : plan.maskChanges) {
                         const auto spec = std::ranges::find(layout.screens, change.screen, &OverworldScreenSpec::id);
                         const auto path = root / "overworld" / spec->file;
                         if (!std::filesystem::is_regular_file(path)) continue;
-                        auto definition = Level::loadDefinitionFromFile(path);
+                        auto definition = Puzzle::loadDefinitionFromFile(path);
                         if (!remapSplatMask(definition, change)) continue;
                         std::string contents;
-                        for (const auto& line : Level::serializeDefinition(definition)) contents += line + '\n';
+                        for (const auto& line : Puzzle::serializeDefinition(definition)) contents += line + '\n';
                         atomicFile::write(path, contents);
                     }
                 });
             if (!result.succeeded) throw std::runtime_error(result.message);
             for (const auto& change : plan.maskChanges) {
-                (void)levelEditor.remapGroundSplatMask(
-                    levelEditor.browserRoot() / "overworld" /
+                (void)puzzleEditor.remapGroundSplatMask(
+                    puzzleEditor.browserRoot() / "overworld" /
                         std::ranges::find(layout.screens, change.screen, &OverworldScreenSpec::id)->file,
                     change.before, change.after);
                 if (useTopology) (void)overworldMapEditor.remapGroundSplatMask(change.screen, change.before, change.after);
@@ -700,26 +698,26 @@ bool ApplicationTools::createGroundSplatMap(
     AssetManifest& manifest,
     VulkanRenderer& renderer)
 {
-    const std::optional<LevelLocation> location =
-        levelLocationFromScreenPath(levelEditor.loadedDocumentPath());
+    const std::optional<PuzzleId> location =
+        puzzleIdFromPath(puzzleEditor.loadedDocumentPath());
     const std::optional<OverworldScreenId> overworldScreen =
-        levelEditor.overworldScreenId();
+        puzzleEditor.overworldScreenId();
     if (!location && !overworldScreen) {
         log::warning(log::Category::Assets)
-            << "Ground painting needs a saved screen; save the document as "
-               "a puzzle or composed-overworld screen first.";
+            << "Save the document as a puzzle or overworld screen "
+               "before painting the ground.";
         return false;
     }
 
     if (splatPainter.dirty() && !splatPainter.save()) return false;
-    const bool first = levelEditor.groundSplats().empty();
+    const bool first = puzzleEditor.groundSplats().empty();
     const std::string prefix = overworldScreen
         ? groundSplatMapTextureNameForOverworldScreen(*overworldScreen)
-        : groundSplatMapTextureNameForScreen(*location);
+        : groundSplatMapTextureNameForPuzzle(*location);
     std::string textureName = prefix;
     std::string relativePath = overworldScreen
         ? groundSplatMapAssetPathForOverworldScreen(*overworldScreen)
-        : groundSplatMapAssetPathForScreen(*location);
+        : groundSplatMapAssetPathForPuzzle(*location);
     std::string mapName = "Ground";
     if (!first) {
         std::size_t suffix = 1;
@@ -728,11 +726,11 @@ bool ApplicationTools::createGroundSplatMap(
             mapName = "Ground " + std::to_string(suffix + 1);
             ++suffix;
         } while (!manifest.findTextureIdByName(textureName).isNone() ||
-            std::ranges::find(levelEditor.groundSplats(), mapName, &Level::GroundSplat::name) != levelEditor.groundSplats().end());
+            std::ranges::find(puzzleEditor.groundSplats(), mapName, &Puzzle::GroundSplat::name) != puzzleEditor.groundSplats().end());
         relativePath = "custom/textures/" + textureName + ".png";
     }
     const CreatedSplatMap created = createBlankSplatMapAt(
-        relativePath, levelEditor.documentWidth(), levelEditor.documentHeight(), sourceAssetRoot, runtimeAssetRoot);
+        relativePath, puzzleEditor.documentWidth(), puzzleEditor.documentHeight(), sourceAssetRoot, runtimeAssetRoot);
     log::info(log::Category::Assets) << created.message;
     if (!created.created) return false;
 
@@ -762,8 +760,8 @@ bool ApplicationTools::createGroundSplatMap(
         if (!persistManifestTexture(textureName, created.relativePath)) return false;
     }
 
-    const Level::GroundSplat* selected = levelEditor.selectedGroundSplat();
-    Level::GroundSplat splat {
+    const Puzzle::GroundSplat* selected = puzzleEditor.selectedGroundSplat();
+    Puzzle::GroundSplat splat {
         .name = mapName,
         .base = selected ? selected->base : std::string(groundSplatBaseTextureName),
         .detail = selected ? selected->detail : std::string(groundSplatDetailTextureName),
@@ -776,16 +774,16 @@ bool ApplicationTools::createGroundSplatMap(
         splat.color = { static_cast<float>((key >> 16) & 255) / 255.0f,
                         static_cast<float>((key >> 8) & 255) / 255.0f,
                         static_cast<float>(key & 255) / 255.0f };
-        const auto same = [&](const Level::GroundSplat& existing) {
+        const auto same = [&](const Puzzle::GroundSplat& existing) {
             return std::lround(existing.color.x * 255) == std::lround(splat.color.x * 255) &&
                 std::lround(existing.color.y * 255) == std::lround(splat.color.y * 255) &&
                 std::lround(existing.color.z * 255) == std::lround(splat.color.z * 255);
         };
-        if (!std::ranges::any_of(levelEditor.groundSplats(), same)) break;
+        if (!std::ranges::any_of(puzzleEditor.groundSplats(), same)) break;
     }
-    if (!levelEditor.addGroundSplat(std::move(splat))) return false;
+    if (!puzzleEditor.addGroundSplat(std::move(splat))) return false;
     splatPainter.close();
-    levelEditor.setGroundAssignmentPainting(true);
+    puzzleEditor.setGroundAssignmentPainting(true);
     return true;
 }
 
@@ -795,15 +793,15 @@ bool ApplicationTools::createGroundBlendMask(
     AssetManifest& manifest,
     VulkanRenderer& renderer)
 {
-    const Level::GroundSplat* selected = levelEditor.selectedGroundSplat();
+    const Puzzle::GroundSplat* selected = puzzleEditor.selectedGroundSplat();
     if (!selected) {
         log::warning(log::Category::Assets)
             << "Select or add a splat map before creating its blend mask.";
         return false;
     }
     const std::size_t selectedIndex =
-        static_cast<std::size_t>(selected - levelEditor.groundSplats().data());
-    Level::GroundSplat edited = *selected;
+        static_cast<std::size_t>(selected - puzzleEditor.groundSplats().data());
+    Puzzle::GroundSplat edited = *selected;
     if (splatPainter.dirty() && !splatPainter.save()) return false;
     if (manifest.textures().size() >= renderer.textureDescriptorCapacity()) {
         log::error(log::Category::Assets)
@@ -815,8 +813,8 @@ bool ApplicationTools::createGroundBlendMask(
 
     const CreatedSplatMap created = createUniqueBlankSplatMap(
         edited.mask,
-        levelEditor.documentWidth(),
-        levelEditor.documentHeight(),
+        puzzleEditor.documentWidth(),
+        puzzleEditor.documentHeight(),
         sourceAssetRoot,
         runtimeAssetRoot,
         manifest);
@@ -838,7 +836,7 @@ bool ApplicationTools::createGroundBlendMask(
     }
     renderer.syncManifestTextures();
     edited.mask = created.textureName;
-    if (!levelEditor.updateGroundSplat(selectedIndex, edited)) return false;
+    if (!puzzleEditor.updateGroundSplat(selectedIndex, edited)) return false;
     return openGroundPainting(sourceAssetRoot, runtimeAssetRoot, manifest, renderer);
 }
 
@@ -868,7 +866,7 @@ std::optional<std::string> ApplicationTools::prepareGroundBlendMask(
         const auto imported = SplatCanvas::fromImage(loadRgbaImage(source));
         if (!imported) throw std::runtime_error("Could not decode the selected blend mask.");
         const auto created = createUniqueBlankSplatMap("GroundSplatMapImported",
-            levelEditor.documentWidth(), levelEditor.documentHeight(),
+            puzzleEditor.documentWidth(), puzzleEditor.documentHeight(),
             sourceAssetRoot, runtimeAssetRoot, manifest);
         if (!created.created) throw std::runtime_error(created.message);
         writeRgbaPng(sourceAssetRoot / created.relativePath,
@@ -1048,7 +1046,7 @@ void ApplicationTools::drawDecorationGizmo(
     bool pointerCaptured) const
 {
 #if SOKOBAN_ENABLE_DEBUG_UI
-    if (!frame || !levelEditor.editingDocument()) {
+    if (!frame || !puzzleEditor.editingDocument()) {
         return;
     }
     const std::optional<DecorationGizmo::Geometry> geometry =
@@ -1153,20 +1151,20 @@ void ApplicationTools::drawSelectorLabels(
     const VulkanRenderer::PreparedFrame* frame) const
 {
 #if SOKOBAN_ENABLE_DEBUG_UI
-    if (!frame || !levelEditor.editingDocument() ||
-        !levelEditor.editingOverworld()) {
+    if (!frame || !puzzleEditor.editingDocument() ||
+        !puzzleEditor.editingOverworld()) {
         return;
     }
-    const auto& levels = levelEditor.levelBrowserSnapshot();
+    const auto& puzzles = puzzleEditor.puzzleBrowserSnapshot();
     const std::vector<EditorInteraction::SelectorLabel> labels =
         EditorInteraction::selectorLabels(
-            levelEditor.selectors(),
+            puzzleEditor.selectors(),
             [&](Vec3 world) {
                 return renderer.projectToPixels(*frame, world);
             },
-            [&](const Level::ScreenSelector& selector) {
+            [&](const Puzzle::PuzzleSelector& selector) {
                 return "Selector " + std::to_string(selector.id) + ": " +
-                    LevelEditor::selectorTargetLabel(selector, levels);
+                    PuzzleEditor::selectorTargetLabel(selector, puzzles);
             });
     ImDrawList* drawList = renderer.hasGameViewportDisplay()
         ? ImGui::GetForegroundDrawList()
@@ -1214,9 +1212,9 @@ void ApplicationTools::drawDraftExitConfirmation()
             "Stop testing this draft and return to the editor?");
         ImGui::Separator();
         if (ImGui::Button("Stop Testing", ImVec2(120.0f, 0.0f)) ||
-            !levelEditor.playingDraft()) {
+            !puzzleEditor.playingDraft()) {
             // Also closes when F5 already stopped the draft underneath.
-            if (levelEditor.playingDraft()) {
+            if (puzzleEditor.playingDraft()) {
                 stopDraftPlayback();
             }
             draftExitConfirmationOpen = false;
@@ -1239,7 +1237,7 @@ void ApplicationTools::saveSolve(solution::SolveToStore solve)
 
 void ApplicationTools::requestSolutionReconcile()
 {
-    // One pending pass covers any number of level edits.
+    // One pending pass covers any number of puzzle edits.
     if (solutionJobs_.empty() || solutionJobs_.back().has_value()) {
         solutionJobs_.emplace_back(std::nullopt);
     }
@@ -1327,7 +1325,7 @@ void ApplicationTools::serviceSolutionStore(bool draining)
                     line += change.message;
                     line += " to ";
                     line += file;
-                    line += " to match the levels on disk.";
+                    line += " to match the puzzles on disk.";
                     break;
                 case Kind::NotRecorded:
                     warning = true;
@@ -1358,10 +1356,10 @@ void ApplicationTools::serviceSolutionStore(bool draining)
     // the remaining jobs in order without launching more threads.
     solutionJob_ = std::async(
         draining ? std::launch::deferred : std::launch::async,
-        [levels = root / "levels",
+        [campaignRoot = root / "campaign",
             solutions = root / "solutions",
             job = std::move(job)] {
-            return solution::reconcileStore(levels, solutions, job);
+            return solution::reconcileStore(campaignRoot, solutions, job);
         });
 }
 
@@ -1396,7 +1394,7 @@ void ApplicationTools::drawManifestReloadStatus()
 
 void ApplicationTools::stopDraftPlayback()
 {
-    levelEditor.setEditingDocument(true);
+    puzzleEditor.setEditingDocument(true);
     hoverCell.reset();
     pickedCell.reset();
     draftExitConfirmationOpen = false;
@@ -1537,11 +1535,11 @@ void ApplicationTools::updateEditorCursor(bool editorActive)
         }
         cursor = eyedropperCursor_;
     } else if (wanted == EditorCursor::Brush) {
-        const Level::GroundSplat* ground = levelEditor.groundAssignmentPainting()
-            ? levelEditor.selectedGroundSplat() : nullptr;
-        const Vec3 paint = ground ? ground->color : levelEditor.activeLinkColor();
+        const Puzzle::GroundSplat* ground = puzzleEditor.groundAssignmentPainting()
+            ? puzzleEditor.selectedGroundSplat() : nullptr;
+        const Vec3 paint = ground ? ground->color : puzzleEditor.activeLinkColor();
         if (brushCursor_ != nullptr &&
-            !LevelEditor::sameLinkColor(paint, brushCursorColor_)) {
+            !PuzzleEditor::sameLinkColor(paint, brushCursorColor_)) {
             if (shownEditorCursor_ == EditorCursor::Brush) {
                 SDL_SetCursor(SDL_GetDefaultCursor());
                 shownEditorCursor_ = EditorCursor::Default;
@@ -1600,7 +1598,7 @@ void ApplicationTools::updateEditorInteraction(
     brushPoint.reset();
     if (splatPainter.active()) {
         const bool documentChanged = splatPainter.documentPath().lexically_normal() !=
-            levelEditor.loadedDocumentPath().lexically_normal();
+            puzzleEditor.loadedDocumentPath().lexically_normal();
         const bool layoutChanged = groundPaintingLayout_ &&
             (!overworldMapEditor.loaded() || !matchingOverworldEditorRoot() ||
                 *groundPaintingLayout_ != overworldMapEditor.layout());
@@ -1618,35 +1616,35 @@ void ApplicationTools::updateEditorInteraction(
         }
     }
     if (tileStroke_ && !input.primaryDown) {
-        (void)levelEditor.endStroke();
+        (void)puzzleEditor.endStroke();
         tileStroke_.reset();
     }
     if (linkColorStroke_ &&
         (!input.primaryDown || !input.paintLinkColorModifier)) {
-        (void)levelEditor.endStroke();
+        (void)puzzleEditor.endStroke();
         linkColorStroke_.reset();
     }
     if (!input.moving) {
-        levelEditor.cancelMove();
+        puzzleEditor.cancelMove();
     }
     if (input.undoPressed || input.redoPressed) {
         if (decorationGizmo.dragging()) {
             decorationGizmo.endDrag();
-            (void)levelEditor.endSelectedDecorationTransform(false);
+            (void)puzzleEditor.endSelectedDecorationTransform(false);
         }
         interruptTileStroke();
         if (linkColorStroke_) {
-            (void)levelEditor.endStroke();
+            (void)puzzleEditor.endStroke();
             linkColorStroke_.reset();
         }
         groundAssignmentLast_.reset();
         if (input.undoPressed) {
             (void)(splatPainter.active()
                     ? splatPainter.undo()
-                    : levelEditor.tryUndoEdit());
+                    : puzzleEditor.tryUndoEdit());
         } else if (!splatPainter.active()) {
             // Ground painting keeps an undo stack only.
-            (void)levelEditor.tryRedoEdit();
+            (void)puzzleEditor.tryRedoEdit();
         }
         pushPaintedSplatMap(renderer);
         return;
@@ -1655,10 +1653,10 @@ void ApplicationTools::updateEditorInteraction(
     // A tab switch can happen while a gizmo owns the pointer. Stop its
     // transform before the hidden decoration can consume another drag update.
     if (decorationGizmo.dragging() &&
-        (!selectedDecorationMatchesTool(levelEditor) ||
-         !levelEditor.transformingSelectedDecoration())) {
+        (!selectedDecorationMatchesTool(puzzleEditor) ||
+         !puzzleEditor.transformingSelectedDecoration())) {
         decorationGizmo.endDrag();
-        (void)levelEditor.endSelectedDecorationTransform(false);
+        (void)puzzleEditor.endSelectedDecorationTransform(false);
     }
     if (input.pointerCaptured) {
         if (tileStroke_) {
@@ -1667,7 +1665,7 @@ void ApplicationTools::updateEditorInteraction(
         splatPainter.endStroke();
         if (decorationGizmo.dragging() && !input.primaryDown) {
             decorationGizmo.endDrag();
-            (void)levelEditor.endSelectedDecorationTransform();
+            (void)puzzleEditor.endSelectedDecorationTransform();
         }
         return;
     }
@@ -1680,26 +1678,26 @@ void ApplicationTools::updateEditorInteraction(
             input, previousRenderFrame, renderer, windowSize, pixelSize);
         return;
     }
-    if (levelEditor.decorationToolActive() &&
-        input.secondaryPressed && levelEditor.selectedDecoration()) {
+    if (puzzleEditor.decorationToolActive() &&
+        input.secondaryPressed && puzzleEditor.selectedDecoration()) {
         if (decorationGizmo.dragging()) {
             decorationGizmo.endDrag();
-            (void)levelEditor.endSelectedDecorationTransform(false);
+            (void)puzzleEditor.endSelectedDecorationTransform(false);
         }
-        levelEditor.clearDecorationSelection();
+        puzzleEditor.clearDecorationSelection();
         return;
     }
     if (!previousRenderFrame) {
         return;
     }
 
-    const uint32_t documentWidth = levelEditor.documentWidth();
-    const uint32_t documentHeight = levelEditor.documentHeight();
+    const uint32_t documentWidth = puzzleEditor.documentWidth();
+    const uint32_t documentHeight = puzzleEditor.documentHeight();
     if (documentWidth == 0 || documentHeight == 0 ||
         windowSize.x <= 0.0f || windowSize.y <= 0.0f ||
         pixelSize.x <= 0.0f || pixelSize.y <= 0.0f ||
-        previousRenderFrame->levelWidth != documentWidth ||
-        previousRenderFrame->levelHeight != documentHeight) {
+        previousRenderFrame->boardWidth != documentWidth ||
+        previousRenderFrame->boardHeight != documentHeight) {
         return;
     }
 
@@ -1709,7 +1707,7 @@ void ApplicationTools::updateEditorInteraction(
             input, *previousRenderFrame, pointerPixels, renderer)) {
         return;
     }
-    if (levelEditor.decorationToolActive()) {
+    if (puzzleEditor.decorationToolActive()) {
         if (input.translateGizmoPressed) {
             decorationGizmo.setMode(DecorationGizmo::Mode::Translate);
         } else if (input.rotateGizmoPressed) {
@@ -1726,16 +1724,16 @@ void ApplicationTools::updateEditorInteraction(
             renderer.pickIsoGridCell(*previousRenderFrame, pointerPixels)) {
         GridPosition3 target = *clicked;
         const bool editingDecorations =
-            levelEditor.decorationToolActive();
+            puzzleEditor.decorationToolActive();
         const bool editingSelectors =
-            levelEditor.tool() == LevelEditor::Tool::Selectors;
+            puzzleEditor.tool() == PuzzleEditor::Tool::Selectors;
         const bool deleting = input.deleting && !editingDecorations;
         if (input.moving) {
-            target = levelEditor.resolveMoveTarget(target);
+            target = puzzleEditor.resolveMoveTarget(target);
         } else if (editingSelectors) {
-            target = levelEditor.resolveSelectorTarget(target);
+            target = puzzleEditor.resolveSelectorTarget(target);
         } else {
-            target = levelEditor.resolveEditTarget(
+            target = puzzleEditor.resolveEditTarget(
                 target,
                 deleting,
                 input.replaceLayer && !editingDecorations);
@@ -1751,29 +1749,29 @@ void ApplicationTools::updateEditorInteraction(
         }
         if (input.primaryPressed) {
             if (input.moving) {
-                if (levelEditor.pendingMove()) {
-                    (void)levelEditor.moveObject(target);
+                if (puzzleEditor.pendingMove()) {
+                    (void)puzzleEditor.moveObject(target);
                 } else {
-                    (void)levelEditor.beginMove(target);
+                    (void)puzzleEditor.beginMove(target);
                 }
                 return;
             }
             if (editingDecorations) {
-                (void)levelEditor.placeDecoration(target);
+                (void)puzzleEditor.placeDecoration(target);
             } else if (editingSelectors) {
                 const auto found = std::ranges::find(
-                    levelEditor.selectors(),
+                    puzzleEditor.selectors(),
                     target,
-                    &Level::ScreenSelector::cell);
-                if (found != levelEditor.selectors().end()) {
-                    (void)levelEditor.selectSelector(
+                    &Puzzle::PuzzleSelector::cell);
+                if (found != puzzleEditor.selectors().end()) {
+                    (void)puzzleEditor.selectSelector(
                         static_cast<std::size_t>(std::distance(
-                            levelEditor.selectors().begin(), found)));
+                            puzzleEditor.selectors().begin(), found)));
                     if (deleting) {
-                        (void)levelEditor.deleteSelectedSelector();
+                        (void)puzzleEditor.deleteSelectedSelector();
                     }
                 } else if (!deleting) {
-                    (void)levelEditor.placeSelector(target);
+                    (void)puzzleEditor.placeSelector(target);
                 }
             } else {
                 beginTileStroke(input, target, deleting);
@@ -1781,12 +1779,12 @@ void ApplicationTools::updateEditorInteraction(
         }
     } else if (tileStroke_) {
         tileStroke_->resumeWithoutLine = true;
-    } else if (levelEditor.decorationToolActive() &&
+    } else if (puzzleEditor.decorationToolActive() &&
                input.primaryPressed) {
-        levelEditor.clearDecorationSelection();
-    } else if (levelEditor.tool() == LevelEditor::Tool::Selectors &&
+        puzzleEditor.clearDecorationSelection();
+    } else if (puzzleEditor.tool() == PuzzleEditor::Tool::Selectors &&
                input.primaryPressed) {
-        levelEditor.clearSelectorSelection();
+        puzzleEditor.clearSelectorSelection();
     }
 }
 
@@ -1809,23 +1807,23 @@ void ApplicationTools::updateEditorToolModifier(
     splatPainter.endStroke();
     if (decorationGizmo.dragging()) {
         decorationGizmo.endDrag();
-        (void)levelEditor.endSelectedDecorationTransform();
+        (void)puzzleEditor.endSelectedDecorationTransform();
     }
     if (eyedropper && linkColorStroke_) {
-        (void)levelEditor.endStroke();
+        (void)puzzleEditor.endStroke();
         linkColorStroke_.reset();
     }
 
     if (!previousRenderFrame) {
         return;
     }
-    const uint32_t documentWidth = levelEditor.documentWidth();
-    const uint32_t documentHeight = levelEditor.documentHeight();
+    const uint32_t documentWidth = puzzleEditor.documentWidth();
+    const uint32_t documentHeight = puzzleEditor.documentHeight();
     if (documentWidth == 0 || documentHeight == 0 ||
         windowSize.x <= 0.0f || windowSize.y <= 0.0f ||
         pixelSize.x <= 0.0f || pixelSize.y <= 0.0f ||
-        previousRenderFrame->levelWidth != documentWidth ||
-        previousRenderFrame->levelHeight != documentHeight) {
+        previousRenderFrame->boardWidth != documentWidth ||
+        previousRenderFrame->boardHeight != documentHeight) {
         return;
     }
     const Vec2 pointerPixels = EditorInteraction::pointerPixels(
@@ -1839,19 +1837,19 @@ void ApplicationTools::updateEditorToolModifier(
     pickedCell = *clicked;
     if (eyedropper) {
         if (input.primaryPressed) {
-            (void)levelEditor.pickTile(*clicked);
+            (void)puzzleEditor.pickTile(*clicked);
         }
         return;
     }
     const GridPosition column { clicked->x, clicked->y };
     if (input.primaryPressed) {
-        (void)levelEditor.endStroke();
-        (void)levelEditor.beginStroke();
-        (void)levelEditor.paintLinkColorAt(*clicked);
+        (void)puzzleEditor.endStroke();
+        (void)puzzleEditor.beginStroke();
+        (void)puzzleEditor.paintLinkColorAt(*clicked);
         linkColorStroke_ = LinkColorStroke { .last = column };
     } else if (linkColorStroke_ && linkColorStroke_->last != column) {
         // Each tile once per drag; the drag is one undo step.
-        (void)levelEditor.paintLinkColorAt(*clicked);
+        (void)puzzleEditor.paintLinkColorAt(*clicked);
         linkColorStroke_->last = column;
     }
 }
@@ -1864,46 +1862,46 @@ void ApplicationTools::handleEditorShortcuts(
         if (splatPainter.active()) {
             if (!splatPainter.save()) return;
         }
-        if (levelEditor.saveLoadedDocument().sourceSaved()) {
-            levelEditorDebugUi.syncDocumentPath(levelEditor);
+        if (puzzleEditor.saveLoadedDocument().sourceSaved()) {
+            puzzleEditorDebugUi.syncDocumentPath(puzzleEditor);
         }
     }
     if (input.layerUpPressed) {
-        levelEditor.stepActiveLayer(1);
+        puzzleEditor.stepActiveLayer(1);
     }
     if (input.layerDownPressed) {
-        levelEditor.stepActiveLayer(-1);
+        puzzleEditor.stepActiveLayer(-1);
     }
     if (input.cycleToolPressed) {
         if (decorationGizmo.dragging()) {
             decorationGizmo.endDrag();
-            (void)levelEditor.endSelectedDecorationTransform(false);
+            (void)puzzleEditor.endSelectedDecorationTransform(false);
         }
         interruptTileStroke();
-        levelEditor.cycleTool();
+        puzzleEditor.cycleTool();
     }
     if (input.recentTileSlot) {
-        (void)levelEditor.selectRecentTile(*input.recentTileSlot);
+        (void)puzzleEditor.selectRecentTile(*input.recentTileSlot);
     }
     if (input.toggleLayerLockPressed) {
-        levelEditor.toggleLayerLock();
+        puzzleEditor.toggleLayerLock();
     }
     if (input.rotateTilePressed &&
-        levelEditor.tool() == LevelEditor::Tool::Tiles) {
+        puzzleEditor.tool() == PuzzleEditor::Tool::Tiles) {
         interruptTileStroke();
-        levelEditor.rotateSelectedTile();
+        puzzleEditor.rotateSelectedTile();
     }
     if (input.rotateTileDecorationPressed &&
-        levelEditor.tool() == LevelEditor::Tool::TileDecorations &&
-        levelEditor.placingDecoration()) {
-        levelEditor.rotateTileDecorationBrush();
+        puzzleEditor.tool() == PuzzleEditor::Tool::TileDecorations &&
+        puzzleEditor.placingDecoration()) {
+        puzzleEditor.rotateTileDecorationBrush();
     }
 }
 
 void ApplicationTools::interruptTileStroke()
 {
     if (tileStroke_) {
-        (void)levelEditor.endStroke();
+        (void)puzzleEditor.endStroke();
         tileStroke_->blocked = true;
     }
 }
@@ -1913,14 +1911,14 @@ void ApplicationTools::beginTileStroke(
     GridPosition3 target,
     bool deleting)
 {
-    (void)levelEditor.endStroke();
-    (void)levelEditor.beginStroke();
-    const uint32_t width = levelEditor.documentWidth();
-    const uint32_t height = levelEditor.documentHeight();
+    (void)puzzleEditor.endStroke();
+    (void)puzzleEditor.beginStroke();
+    const uint32_t width = puzzleEditor.documentWidth();
+    const uint32_t height = puzzleEditor.documentHeight();
     if (deleting) {
-        (void)levelEditor.eraseCell(target);
+        (void)puzzleEditor.eraseCell(target);
     } else {
-        (void)levelEditor.paintCell(target);
+        (void)puzzleEditor.paintCell(target);
     }
     const GridPosition column { target.x, target.y };
     tileStroke_ = TileStroke {
@@ -1930,8 +1928,8 @@ void ApplicationTools::beginTileStroke(
         .last = column,
     };
     tileStroke_->visited.emplace(column.x, column.y);
-    if (levelEditor.documentWidth() != width ||
-        levelEditor.documentHeight() != height) {
+    if (puzzleEditor.documentWidth() != width ||
+        puzzleEditor.documentHeight() != height) {
         interruptTileStroke();
     }
 }
@@ -1957,8 +1955,8 @@ void ApplicationTools::continueTileStroke(
     stroke.resumeWithoutLine = false;
     stroke.last = current;
 
-    const auto width = static_cast<int>(levelEditor.documentWidth());
-    const auto height = static_cast<int>(levelEditor.documentHeight());
+    const auto width = static_cast<int>(puzzleEditor.documentWidth());
+    const auto height = static_cast<int>(puzzleEditor.documentHeight());
     for (const GridPosition column : columns) {
         // Only the first cell of a stroke may grow the board.
         if (column.x < 0 || column.y < 0 ||
@@ -1966,14 +1964,14 @@ void ApplicationTools::continueTileStroke(
             !stroke.visited.emplace(column.x, column.y).second) {
             continue;
         }
-        const GridPosition3 cell = levelEditor.resolveEditTarget(
+        const GridPosition3 cell = puzzleEditor.resolveEditTarget(
             { column.x, column.y, picked.z },
             stroke.deleting,
             stroke.replaceLayer);
         if (stroke.deleting) {
-            (void)levelEditor.eraseCell(cell);
+            (void)puzzleEditor.eraseCell(cell);
         } else {
-            (void)levelEditor.paintCell(cell);
+            (void)puzzleEditor.paintCell(cell);
         }
     }
 }
@@ -1987,20 +1985,20 @@ bool ApplicationTools::updateDecorationEditing(
     hoverDecoration = renderer.pickDecoration(
         previousRenderFrame, pointerPixels);
     if (hoverDecoration &&
-        (*hoverDecoration >= levelEditor.decorations().size() ||
-         !levelEditor.decorationEditable(levelEditor.decorations()[*hoverDecoration]))) {
+        (*hoverDecoration >= puzzleEditor.decorations().size() ||
+         !puzzleEditor.decorationEditable(puzzleEditor.decorations()[*hoverDecoration]))) {
         hoverDecoration.reset();
     }
 
     if (decorationGizmo.dragging()) {
         if (!input.primaryDown) {
             decorationGizmo.endDrag();
-            (void)levelEditor.endSelectedDecorationTransform();
+            (void)puzzleEditor.endSelectedDecorationTransform();
             return true;
         }
-        if (const std::optional<Level::Decoration> transformed =
+        if (const std::optional<Puzzle::Decoration> transformed =
                 decorationGizmo.updateDrag(pointerPixels)) {
-            (void)levelEditor.previewSelectedDecorationTransform(*transformed);
+            (void)puzzleEditor.previewSelectedDecorationTransform(*transformed);
         }
         return true;
     }
@@ -2010,17 +2008,17 @@ bool ApplicationTools::updateDecorationEditing(
     }
     if (const std::optional<DecorationGizmo::Geometry> geometry =
             decorationGizmoGeometry(renderer, previousRenderFrame)) {
-        const Level::Decoration* selected = levelEditor.selectedDecoration();
+        const Puzzle::Decoration* selected = puzzleEditor.selectedDecoration();
         if (selected && decorationGizmo.beginDrag(
                 *geometry, pointerPixels, *selected)) {
-            if (!levelEditor.beginSelectedDecorationTransform()) {
+            if (!puzzleEditor.beginSelectedDecorationTransform()) {
                 decorationGizmo.endDrag();
             }
             return true;
         }
     }
     if (hoverDecoration) {
-        (void)levelEditor.selectDecoration(*hoverDecoration);
+        (void)puzzleEditor.selectDecoration(*hoverDecoration);
         return true;
     }
     return false;
@@ -2032,24 +2030,24 @@ bool ApplicationTools::updateGroundPainting(
     Vec2 pointerPixels,
     VulkanRenderer& renderer)
 {
-    if (levelEditor.groundAssignmentPainting()) {
+    if (puzzleEditor.groundAssignmentPainting()) {
         wantedEditorCursor_ = EditorCursor::Brush;
         if (!input.primaryDown) {
-            (void)levelEditor.endStroke();
+            (void)puzzleEditor.endStroke();
             groundAssignmentLast_.reset();
             return true;
         }
         const auto cell = renderer.pickIsoGridCell(previousRenderFrame, pointerPixels);
         if (cell) {
-            if (!levelEditor.strokeActive()) groundAssignmentLast_.reset();
-            (void)levelEditor.beginStroke();
+            if (!puzzleEditor.strokeActive()) groundAssignmentLast_.reset();
+            (void)puzzleEditor.beginStroke();
             if (groundAssignmentLast_ && groundAssignmentLast_->z == cell->z) {
                 for (const GridPosition column : EditorInteraction::gridLine(
                          { groundAssignmentLast_->x, groundAssignmentLast_->y }, { cell->x, cell->y })) {
-                    (void)levelEditor.paintGroundSplat({ column.x, column.y, cell->z });
+                    (void)puzzleEditor.paintGroundSplat({ column.x, column.y, cell->z });
                 }
             } else {
-                (void)levelEditor.paintGroundSplat(*cell);
+                (void)puzzleEditor.paintGroundSplat(*cell);
             }
             groundAssignmentLast_ = cell;
         } else {
@@ -2061,13 +2059,13 @@ bool ApplicationTools::updateGroundPainting(
     if (!splatPainter.active()) {
         return false;
     }
-    if (levelEditor.loadedDocumentPath().lexically_normal() !=
+    if (puzzleEditor.loadedDocumentPath().lexically_normal() !=
         splatPainter.documentPath().lexically_normal()) {
         splatPainter.close();
         return false;
     }
     if (splatPainter.followBoardResize(
-            levelEditor.documentWidth(), levelEditor.documentHeight())) {
+            puzzleEditor.documentWidth(), puzzleEditor.documentHeight())) {
         pushPaintedSplatMap(renderer);
     }
 

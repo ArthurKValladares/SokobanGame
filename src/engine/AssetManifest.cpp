@@ -1,4 +1,7 @@
 #include "engine/AssetManifest.hpp"
+#include "engine/PuzzleId.hpp"
+
+#include <charconv>
 
 #include <nlohmann/json.hpp>
 
@@ -507,12 +510,12 @@ static void parseMusic(const Json& root, AssetManifest& manifest, int format)
     for (std::size_t i = 0; i < music.size(); ++i) {
         const std::string context = indexedContext("music", i);
         const Json& musicJson = music[i];
-        rejectUnknownProperties(musicJson, { "level", "character", "file", "volume" }, context);
+        rejectUnknownProperties(musicJson, { "puzzle", "character", "file", "volume" }, context);
 
         AssetManifest::MusicTrack track;
         if (musicJson.contains("character")) {
-            if (musicJson.contains("level")) {
-                fail(context, "choose either 'level' or 'character' for a music track");
+            if (musicJson.contains("puzzle")) {
+                fail(context, "choose either 'puzzle' or 'character' for a music track");
             }
             const auto name = requiredString(musicJson, "character", context);
             // Format 1 used "druid" for the pulling hero.
@@ -522,7 +525,7 @@ static void parseMusic(const Json& root, AssetManifest& manifest, int format)
                 fail(context, "unknown character soundtrack");
             }
         } else {
-            track.level = requiredNonNegativeInt(musicJson, "level", context);
+            track.puzzle = requiredNonNegativeInt(musicJson, "puzzle", context);
         }
         track.file = requiredString(musicJson, "file", context);
         track.volume = optionalFloat(musicJson, "volume", 1.0f, context);
@@ -730,25 +733,21 @@ void AssetManifest::validateAndResolve()
         std::size_t count = 0;
         for (const MusicTrack& other : music_) {
             const bool same = track.character ? other.character == track.character
-                : !other.character && other.level == track.level;
+                : !other.character && other.puzzle == track.puzzle;
             count += same ? 1 : 0;
         }
         if (count > 1) {
             throw std::runtime_error(
                 "asset manifest: multiple music entries for " +
                 (track.character ? "character " + std::string(characterTypeName(*track.character))
-                                 : "level " + std::to_string(track.level)));
+                                 : "puzzle " + std::to_string(track.puzzle)));
         }
     }
 }
 
 RenderModel AssetManifest::modelIdByName(std::string_view name) const
 {
-    for (std::size_t i = 0; i < models_.size(); ++i) {
-        if (models_[i].name == name) {
-            return RenderModel { static_cast<uint32_t>(i + 1) };
-        }
-    }
+    if (const auto model = findModelIdByName(name)) return *model;
     throw std::runtime_error("asset manifest: unknown model '" + std::string(name) + "'");
 }
 
@@ -851,11 +850,19 @@ RenderTexture AssetManifest::textureIdByName(std::string_view name) const
 
 std::optional<RenderModel> AssetManifest::findModelIdByName(std::string_view name) const
 {
-    for (std::size_t i = 0; i < models_.size(); ++i) {
-        if (models_[i].name == name) {
-            return RenderModel { static_cast<uint32_t>(i + 1) };
-        }
-    }
+    auto find = [&](std::string_view key) -> std::optional<RenderModel> {
+        const auto model = std::ranges::find(models_, key, &Model::name);
+        if (model == models_.end()) return std::nullopt;
+        return RenderModel { static_cast<uint32_t>(model - models_.begin() + 1) };
+    };
+    if (const auto model = find(name)) return model;
+    // Older decorations and asset manifests use the previous selector model names.
+    constexpr std::string_view oldPrefix = "ScreenSelector";
+    constexpr std::string_view newPrefix = "PuzzleSelector";
+    if (name.starts_with(oldPrefix))
+        return find(std::string(newPrefix) + std::string(name.substr(oldPrefix.size())));
+    if (name.starts_with(newPrefix))
+        return find(std::string(oldPrefix) + std::string(name.substr(newPrefix.size())));
     return std::nullopt;
 }
 
@@ -864,6 +871,25 @@ RenderTexture AssetManifest::findTextureIdByName(std::string_view name) const
     for (std::size_t i = 0; i < textures_.size(); ++i) {
         if (textures_[i].name == name) {
             return RenderTexture { static_cast<uint32_t>(i + 1) };
+        }
+    }
+    // Drafts made before flat puzzle IDs can still name the old numbered mask.
+    if (name.starts_with(groundSplatMapTextureName)) {
+        const char* first = name.data() + groundSplatMapTextureName.size();
+        const char* end = name.data() + name.size();
+        int group = 0;
+        const auto groupResult = std::from_chars(first, end, group);
+        if (groupResult.ec == std::errc{} && group >= 0 && groupResult.ptr != end && *groupResult.ptr == '_') {
+            int index = 0;
+            const auto indexResult = std::from_chars(groupResult.ptr + 1, end, index);
+            if (indexResult.ec == std::errc{} && index >= 0 &&
+                (indexResult.ptr == end || *indexResult.ptr == '_')) {
+                if (const auto puzzle = tryLegacyPuzzleId(group, index)) {
+                    const auto canonical = groundSplatMapTextureNameForPuzzle(*puzzle)
+                        + std::string(indexResult.ptr, end);
+                    return findTextureIdByName(canonical);
+                }
+            }
         }
     }
     return noTexture;
@@ -890,14 +916,14 @@ float AssetManifest::soundSetVolume(std::string_view name) const
     return 1.0f;
 }
 
-const std::string* AssetManifest::musicForLevel(int level) const
+const std::string* AssetManifest::musicForPuzzle(int puzzle) const
 {
-    const MusicTrack* track = musicTrackFor(level);
+    const MusicTrack* track = musicTrackFor(puzzle);
     return track ? &track->file : nullptr;
 }
 
 const AssetManifest::MusicTrack* AssetManifest::musicTrackFor(
-    int level, std::optional<CharacterType> activeCharacter) const
+    int puzzle, std::optional<CharacterType> activeCharacter) const
 {
     if (activeCharacter) {
         for (const MusicTrack& track : music_) {
@@ -907,7 +933,7 @@ const AssetManifest::MusicTrack* AssetManifest::musicTrackFor(
         }
     }
     for (const MusicTrack& track : music_) {
-        if (!track.character && track.level == level) {
+        if (!track.character && track.puzzle == puzzle) {
             return &track;
         }
     }

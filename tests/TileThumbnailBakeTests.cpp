@@ -335,7 +335,7 @@ void testEdgeControlsMatchAcrossGameplayEditorPreviewAndCoveredCells()
     for (const TileType variant : edgeControlVariants) {
         const bool lever = tileTypeIsLever(variant);
         const auto offModel = manifest.modelForTile(variant);
-        LevelEditor editor;
+        PuzzleEditor editor;
         editor.newDocument(4, 3, false);
         editor.setActiveLinkColor(linkColor);
         CHECK(editor.setCell(cell, variant));
@@ -381,13 +381,13 @@ void testEdgeControlsMatchAcrossGameplayEditorPreviewAndCoveredCells()
                 checkGeometry(coveredButton, variant, cell);
                 CHECK(coveredButton != nullptr && !coveredButton->pickable);
             }
-            const auto level = editor.documentToLevel();
+            const auto puzzle = editor.documentToPuzzle();
             if (lever) {
-                const auto required = renderAssetRequirementsForLevel(level, manifest);
+                const auto required = renderAssetRequirementsForPuzzle(puzzle, manifest);
                 CHECK(required.contains(offModel));
                 CHECK(required.contains(manifest.modelIdByName("LeverOn")));
             }
-            auto state = rules::initialState(level);
+            auto state = rules::initialState(puzzle);
             GameplayPresentation presentation;
             presentation.resetEntities(state);
             for (const bool pulsing : { false, true }) {
@@ -395,7 +395,7 @@ void testEdgeControlsMatchAcrossGameplayEditorPreviewAndCoveredCells()
                 active = pulsing ? std::vector<GridPosition3> { cell }
                                  : std::vector<GridPosition3> {};
                 const auto gameplay = RenderFrameBuilder::buildGameplay({
-                    .manifest = manifest, .level = level, .state = state,
+                    .manifest = manifest, .puzzle = puzzle, .state = state,
                     .projectedState = state, .presentation = presentation,
                     .settings = settings,
                 });
@@ -441,14 +441,14 @@ void testRigidControlComponentsFollowPresentation()
     FrameArena arena("control component tests", renderFrameArenaBytes());
     for (const auto variant : variants) {
         for (const bool covered : { false, true }) {
-            LevelEditor editor;
+            PuzzleEditor editor;
             editor.newDocument(3, 3, false);
             editor.setActiveLinkColor(linkColor);
             CHECK(editor.setCell(cell, variant));
             CHECK(editor.setCell({ 2, 1, 1 }, TileType::Gate));
             if (covered) CHECK(editor.setCell(cell, TileType::Rock));
-            const auto level = editor.documentToLevel();
-            CHECK(level.pressurePlateLinkColor(cell) == std::optional(linkColor));
+            const auto puzzle = editor.documentToPuzzle();
+            CHECK(puzzle.pressurePlateLinkColor(cell) == std::optional(linkColor));
             const std::array<std::string_view, 2> names = tileTypeIsLever(variant)
                 ? std::array<std::string_view, 2> { "LeverBase", "LeverHandle" }
                 : tileTypeIsButton(variant)
@@ -457,11 +457,11 @@ void testRigidControlComponentsFollowPresentation()
             const ControlModelParts parts {
                 manifest.modelIdByName(names[0]), manifest.modelIdByName(names[1]),
             };
-            const auto required = renderAssetRequirementsForLevel(level, manifest);
+            const auto required = renderAssetRequirementsForPuzzle(puzzle, manifest);
             CHECK(required.contains(manifest.modelForTile(variant)));
             CHECK(required.contains(parts.base) && required.contains(parts.moving));
 
-            auto state = rules::initialState(level);
+            auto state = rules::initialState(puzzle);
             if (tileTypeIsLever(variant)) state.activeLevers = { cell };
             else if (tileTypeIsButton(variant)) state.activeButtons = { cell };
             else if (!covered) state.players.front().cell = cell;
@@ -477,7 +477,7 @@ void testRigidControlComponentsFollowPresentation()
             const auto rest = tileVisual(variant, cell, manifest, settings);
             const auto buildFrame = [&] {
                 return RenderFrameBuilder::buildGameplay({
-                    .manifest = manifest, .level = level, .state = state,
+                    .manifest = manifest, .puzzle = puzzle, .state = state,
                     .projectedState = state, .presentation = presentation, .settings = settings,
                 });
             };
@@ -541,7 +541,7 @@ void testRigidControlComponentsFollowPresentation()
 
                 arena.reset();
                 const auto arenaFrame = RenderFrameBuilder::buildGameplay({
-                    .manifest = manifest, .level = level, .state = state,
+                    .manifest = manifest, .puzzle = puzzle, .state = state,
                     .projectedState = state, .presentation = presentation, .settings = settings,
                 }, arena);
                 CHECK(frame.tiles.size() == arenaFrame.tiles.size() &&
@@ -574,19 +574,19 @@ void testLeversClickOnceInEitherDirectionAndStaySilentWhileLatched()
     TEST("leversClickOnceInEitherDirectionAndStaySilentWhileLatched");
     for (const auto variant : { TileType::LeverNorth, TileType::LeverEast,
              TileType::LeverSouth, TileType::LeverWest }) {
-        LevelEditor editor;
+        PuzzleEditor editor;
         editor.newDocument(3, 3, false);
         constexpr GridPosition3 cell { 1, 1, 1 };
         CHECK(editor.setCell(cell, variant));
-        const auto level = editor.documentToLevel();
-        const auto off = rules::initialState(level);
+        const auto puzzle = editor.documentToPuzzle();
+        const auto off = rules::initialState(puzzle);
         auto on = off;
         on.activeLevers = { cell };
         GameplayPresentation presentation;
         presentation.resetEntities(off);
         const auto soundCues = [&](const GameState& before, const GameState& after,
                                    bool reversed = false) {
-            return presentation.buildActionSoundCues(level, {
+            return presentation.buildActionSoundCues(puzzle, {
                 .before = before, .after = after, .reversed = reversed,
             }, {}, {}, 0.1f);
         };
@@ -729,7 +729,7 @@ void testGateBakesTheClosedEnergyEffect()
     CHECK(frame.particles.size() == config::gateCornerParticleCount);
     const auto center = static_cast<int>(tileThumbnails::subjectCell);
     RenderFrameData closedGate;
-    appendGateEffect(closedGate, Level::Gate { .cell = { center, center, 0 } },
+    appendGateEffect(closedGate, Puzzle::Gate { .cell = { center, center, 0 } },
         testManifest(), 1.0f, 0.0f);
     CHECK(frame.tiles.size() == closedGate.tiles.size());
     for (std::size_t index = 0; index < closedGate.tiles.size(); ++index) {
@@ -780,16 +780,16 @@ void testEnemyGateBakesDistinctFramedEnergyAndFadesInGameplay()
     }));
     CHECK(!scene.translucentFaceIndices.empty());
 
-    const auto definition = Level::parseDefinition({
+    const auto definition = Puzzle::parseDefinition({
         "@gate {\"cell\":[2,0,1],\"plates\":[],\"color\":[1,0.025,0.68],\"enemyGate\":true}",
         "@layer 0", "....", "@layer 1", "CNG ",
     }, "enemy gate presentation");
-    const auto level = Level::loadFromDefinition(definition, "enemy gate presentation");
-    auto state = rules::initialState(level);
+    const auto puzzle = Puzzle::loadFromDefinition(definition, "enemy gate presentation");
+    auto state = rules::initialState(puzzle);
     GameplayPresentation presentation;
     presentation.resetEntities(state);
     auto gameplay = RenderFrameBuilder::buildGameplay({
-        .manifest = testManifest(), .level = level, .state = state,
+        .manifest = testManifest(), .puzzle = puzzle, .state = state,
         .moving = false, .projectedState = state, .presentation = presentation, .settings = {},
     });
     CHECK(std::ranges::any_of(gameplay.tiles, [](const auto& tile) {
@@ -797,7 +797,7 @@ void testEnemyGateBakesDistinctFramedEnergyAndFadesInGameplay()
     }));
     state.enemies[0].dead = true;
     gameplay = RenderFrameBuilder::buildGameplay({
-        .manifest = testManifest(), .level = level, .state = state,
+        .manifest = testManifest(), .puzzle = puzzle, .state = state,
         .moving = false, .projectedState = state, .presentation = presentation, .settings = {},
     });
     CHECK(std::ranges::none_of(gameplay.tiles, [](const auto& tile) {
@@ -1082,14 +1082,14 @@ void testPortalsRetainEdgePickingAndFaceEachCardinalDirection()
         CHECK(dotsNearAxis > first.particles.size() / 2);
 
         // The dark opening composites after its beam and other translucent
-        // faces, from either side of the level, so sheet intersections cannot
+        // faces, from either side of the board, so sheet intersections cannot
         // paint bright fans across its center.
         auto otherEnergy = first.isoFaces.front();
         otherEnergy.effect = RenderSurfaceEffect::MirrorEnergy;
         otherEnergy.color.w = 0.4f;
         first.isoFaces.push_back(otherEnergy);
         first.viewMode = RenderViewMode::Isometric3D;
-        first.levelWidth = first.levelHeight = 8;
+        first.boardWidth = first.boardHeight = 8;
         first.cameraPitchDegrees = 55.0f;
         for (const float yaw : { 45.0f, 225.0f }) {
             first.cameraYawDegrees = yaw;
@@ -1166,7 +1166,7 @@ void testPerspectiveIsNoStrongerThanOnARealBoard()
 
     const RenderFrameData frame = tileThumbnails::buildBakeFrame(
         TileType::Wall, testManifest(), testSettings());
-    // A 9-wide board - a small level - produces about 1.2%, so this is the
+    // A 9-wide board - a small board - produces about 1.2%, so this is the
     // loosest bound that still means "no worse than the game".
     CHECK(leanFraction(frame) < 0.012f);
 
@@ -1336,7 +1336,7 @@ void testRobotEditorAndThumbnailUseFrozenDrivePose()
         CHECK(instances.insert(found->animationInstanceId).second);
         CHECK(renderAssetRequirementsForFrame(frame).contains(drive));
     }
-    LevelEditor editor;
+    PuzzleEditor editor;
     editor.newDocument(5, 1, false);
     CHECK(editor.setCell({ 1, 0, 1 }, TileType::RobotEast));
     CHECK(editor.setCell({ 3, 0, 1 }, TileType::RobotWest));
@@ -1355,8 +1355,8 @@ void testRobotEditorAndThumbnailUseFrozenDrivePose()
         CHECK(instances.insert(tile.animationInstanceId).second);
     }
     CHECK(robots == 2);
-    CHECK(renderAssetRequirementsForLevel(editor.documentToLevel(), manifest).contains(drive));
-    const Level::Decoration decoration {
+    CHECK(renderAssetRequirementsForPuzzle(editor.documentToPuzzle(), manifest).contains(drive));
+    const Puzzle::Decoration decoration {
         .model = "Robot", .position = { 2.5f, 0.5f, 1.0f },
     };
     const auto decor = renderFrameParts::decorationVisual(decoration, manifest, false);

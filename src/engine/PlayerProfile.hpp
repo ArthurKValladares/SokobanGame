@@ -1,8 +1,8 @@
 #pragma once
 
 #include "engine/GameplaySession.hpp"
-#include "engine/LevelLocation.hpp"
-#include "engine/ScreenSelectorState.hpp"
+#include "engine/PuzzleId.hpp"
+#include "engine/PuzzleSelectorState.hpp"
 #include "engine/SettingsTypes.hpp"
 
 #include <cstdint>
@@ -14,7 +14,7 @@
 
 namespace sokoban {
 
-inline constexpr int currentPlayerProfileFormat = 41;
+inline constexpr int currentPlayerProfileFormat = 42;
 
 // Which top-level sections serialize() writes. Save-slot files carry only
 // progress and the shared settings file only settings; both sections are
@@ -31,24 +31,22 @@ struct PlayerProfile {
         Puzzle,
     };
 
-    struct ScreenProgress {
-        int level = 0;
-        int screen = 0;
+    struct PuzzleProgress {
+        PuzzleId puzzle {};
         bool completed = false;
         std::optional<int> bestMoves;
         std::optional<double> bestTimeSeconds;
 
-        bool operator==(const ScreenProgress&) const = default;
+        bool operator==(const PuzzleProgress&) const = default;
     };
 
     using AudioSettings = UserSettings::Audio;
-    struct ActiveScreen {
-        int level = 0;
-        int screen = 0;
-        double levelElapsedSeconds = 0.0;
+    struct ActivePuzzle {
+        PuzzleId puzzle {};
+        double elapsedSeconds = 0.0;
         GameplaySession::Snapshot session;
 
-        bool operator==(const ActiveScreen&) const = default;
+        bool operator==(const ActivePuzzle&) const = default;
     };
 
     struct OverworldCheckpoint {
@@ -72,17 +70,16 @@ struct PlayerProfile {
         bool operator==(const OverworldDiscovery&) const = default;
     };
 
-    int currentLevel = 0;
-    int currentScreen = 0;
-    std::vector<ScreenProgress> screens;
-    std::optional<ActiveScreen> activeScreen;
+    PuzzleId currentPuzzle {};
+    std::vector<PuzzleProgress> puzzles;
+    std::optional<ActivePuzzle> activePuzzle;
     std::optional<OverworldCheckpoint> overworldCheckpoint;
     OverworldDiscovery overworldDiscovery;
     WorldContext worldContext = WorldContext::Overworld;
     UserSettings settings;
 
     void normalize();
-    void setCurrentScreen(int level, int screen);
+    void setCurrentPuzzle(PuzzleId puzzle);
     // Clears campaign progress while keeping shared settings.
     void resetProgress();
     // True when the profile carries no progress at all (fresh or reset).
@@ -92,16 +89,16 @@ struct PlayerProfile {
     [[nodiscard]] PlayerProfile settingsOnly() const;
     // Adopts the settings sections of `other`, keeping this progress.
     void adoptSettingsFrom(const PlayerProfile& other);
-    void recordScreenCompletion(
-        LevelLocation location,
+    void recordPuzzleCompletion(
+        PuzzleId puzzle,
         int moves,
         std::optional<double> completionTimeSeconds);
 
-    [[nodiscard]] const ScreenProgress* progressForScreen(
-        LevelLocation location) const;
-    [[nodiscard]] bool screenCompleted(LevelLocation location) const;
-    [[nodiscard]] ScreenSelectorStatus selectorStatus(
-        LevelLocation location) const;
+    [[nodiscard]] const PuzzleProgress* progressForPuzzle(
+        PuzzleId puzzle) const;
+    [[nodiscard]] bool puzzleCompleted(PuzzleId puzzle) const;
+    [[nodiscard]] PuzzleSelectorStatus selectorStatus(
+        PuzzleId puzzle) const;
     [[nodiscard]] std::string serialize(
         ProfileSections sections = ProfileSections::All) const;
     // Applies the current-format reader's semantic checks before producing
@@ -133,7 +130,7 @@ private:
     int format_ = 0;
 };
 
-// A document written before the current profile format.
+// A document from before the supported save formats.
 class ObsoletePlayerProfileFormat final : public std::runtime_error {
 public:
     explicit ObsoletePlayerProfileFormat(int format);
@@ -144,7 +141,7 @@ private:
     int format_ = 0;
 };
 
-// Throws ObsoletePlayerProfileFormat for an older positive format,
+// Reads current saves and migrates format 41. Throws ObsoletePlayerProfileFormat for older saves,
 // UnsupportedPlayerProfileFormat for a newer (or nonsensical)
 // one, and InvalidPlayerProfileData for malformed or semantically invalid
 // data.

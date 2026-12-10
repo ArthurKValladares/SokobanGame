@@ -25,7 +25,7 @@ using Space = TextureDescriptorSpace;
 void testManifestIndicesArePassedThrough()
 {
     TEST("manifestIndicesArePassedThrough");
-    // The whole point of the low range: a RenderTexture id written into a level
+    // The whole point of the low range: a RenderTexture id written into a puzzle
     // file last session still means the same slot today.
     CHECK(Space::descriptorIndexFor(0, 8, 120) == 0);
     CHECK(Space::descriptorIndexFor(7, 8, 120) == 7);

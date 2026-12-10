@@ -4,6 +4,7 @@
 #include "engine/AudioConfig.hpp"
 #include "engine/AtmosphericAudio.hpp"
 #include "engine/GameplaySound.hpp"
+#include "engine/PuzzleId.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -86,7 +87,7 @@ private:
 class AudioSystem {
 public:
     // audioRoot is the staged runtime content directory. Manifest sound sets
-    // and per-level music entries are loaded relative to it. The manifest must
+    // and per-puzzle music entries are loaded relative to it. The manifest must
     // outlive this object.
     AudioSystem(std::filesystem::path audioRoot, const AssetManifest& manifest);
 #if SOKOBAN_ENABLE_TEST_HOOKS
@@ -118,7 +119,7 @@ public:
         std::optional<Vec3> atmosphereListener = std::nullopt,
         MovementLoopState movementLoops = {});
     // Rebuild emitters, stop world effects, and retain marked reward tails.
-    void setAtmosphericLevel(const Level& level);
+    void setAtmosphericBoard(const Puzzle& puzzle);
 
     // Plays a decoded, non-looping variation from a manifest sound set. Delay
     // aligns turret audio with the scheduled muzzle effect. Footstep and
@@ -146,11 +147,11 @@ public:
     [[nodiscard]] bool soundPreviewPlaying() const;
 #endif
 
-    // The selected character's soundtrack overrides the level soundtrack.
-    // Selection changes crossfade; repeated requests keep the loop's phase.
-    // With neither character nor level music, the current track fades out.
-    void playMusicForLevel(
-        int level, std::optional<CharacterType> activeCharacter = std::nullopt);
+    // Character music takes precedence over the puzzle's associated track.
+    // Unscored puzzles play the overworld music when available.
+    void playMusicForPuzzle(
+        std::optional<PuzzleId> soundtrack = std::nullopt,
+        std::optional<CharacterType> activeCharacter = std::nullopt);
 
     void setMasterVolume(float volume);
     [[nodiscard]] float masterVolume() const { return masterVolume_; }

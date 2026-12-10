@@ -167,13 +167,13 @@ constexpr std::array paletteTools {
         "Select a placed piece to move, rotate, scale, duplicate or attach a light." },
     PaletteTool { terrainSection, MakerCommand::RandomizeRocks, "Randomize Ground",
         "bulk rocks variations rotation",
-        "Vary ground on all layers of this screen. Styles and rotations preserve terrain joins and paint." },
+        "Vary ground on all layers of this board. Styles and rotations preserve terrain joins and paint." },
     PaletteTool { terrainSection, MakerCommand::RandomizeWalls, "Randomize Walls",
         "bulk stone cliff variations rotation",
-        "Vary walls on all layers of this screen. Stone and cliff walls keep their family, joins and paint." },
+        "Vary walls on all layers of this board. Stone and cliff walls keep their family, joins and paint." },
     PaletteTool { decorationsSection, MakerCommand::RandomizeFences, "Randomize Fences",
         "bulk posts slats variations",
-        "Vary posts and slats on all layers of this screen. Each piece keeps its position, rotation, scale and light." },
+        "Vary posts and slats on all layers of this board. Each piece keeps its position, rotation, scale and light." },
 };
 
 constexpr std::size_t paletteTileCount = basics.size() + terrain.size() +
@@ -811,6 +811,8 @@ DraftDialogCopy draftDialogCopy(MakerDraftDialogMode mode, bool overworld, bool 
         return { bundledCampaign ? "Restore Shipped Campaign?" : "Delete Campaign?",
                  bundledCampaign ? "Restore" : "Delete",
                  "Maker Remove Campaign" };
+    case MakerDraftDialogMode::ConfirmPublishToRepository:
+        return { "Publish to Repository?", "Publish", "Maker Publish to Repository" };
     case MakerDraftDialogMode::Overwrite:
         return { "Replace Draft?", "Replace", "Maker Draft Overwrite" };
     case MakerDraftDialogMode::Discard:
@@ -834,15 +836,15 @@ DraftDialogCopy draftDialogCopy(MakerDraftDialogMode mode, bool overworld, bool 
     case MakerDraftDialogMode::LecternText:
         return { "Lectern Text", "Apply", "Maker Lectern Text" };
     case MakerDraftDialogMode::SelectorTarget:
-        return { "Attach Level", "Apply", "Maker Selector Target" };
+        return { "Attach Puzzle", "Apply", "Maker Selector Target" };
     case MakerDraftDialogMode::ConfirmDeleteLayer:
         return { "Delete Layer?", "Delete Layer", "Maker Delete Layer" };
     case MakerDraftDialogMode::RenameDraft:
-        return { overworld ? "Rename Overworld" : "Rename Level",
+        return { overworld ? "Rename Overworld" : "Rename Puzzle",
                  "Rename",
                  "Maker Rename Draft" };
     case MakerDraftDialogMode::DeleteDraft:
-        return { overworld ? "Delete Overworld?" : "Delete Level?",
+        return { overworld ? "Delete Overworld?" : "Delete Puzzle?",
                  "Delete",
                  "Maker Delete Draft" };
     case MakerDraftDialogMode::RecoverAutosave:
@@ -1013,7 +1015,7 @@ void drawTileGuide(
         ui.popClip();
         return;
     }
-    const auto entry = selector ? makerTileGuide::levelSelector
+    const auto entry = selector ? makerTileGuide::puzzleSelector
                                 : makerTileGuide::forTile(tile, overworld);
     const float iconSize = 30.0f * scale;
     const UiRect icon { header, { iconSize, iconSize } };
@@ -1024,7 +1026,7 @@ void drawTileGuide(
     else
         drawTileThumbnail(ui, icon, tile, 20.0f * scale, input);
     const auto label = decoration ? TileDecorations::styleLabel(*decoration)
-        : selector                ? makerTileGuide::levelSelectorName
+        : selector                ? makerTileGuide::puzzleSelectorName
                                   : makerTileGuide::name(tile, overworld);
     ui.text(
         header + Vec2 { 38.0f, 3.0f } * scale,
@@ -1225,7 +1227,7 @@ std::string_view linkKindTitle(const MakerLinkInspector& inspector)
     case MakerLinkInspector::Kind::Object:
         return "Synchronized objects";
     case MakerLinkInspector::Kind::Selector:
-        return "Connect Levels";
+        return "Connect Puzzles";
     }
     return {};
 }
@@ -1526,7 +1528,7 @@ MakerViewAction drawLinkInspector(
     return result;
 }
 
-void appendScreenLightingControls(
+void appendBoardLightingControls(
     UiPropertyInspector& inspector,
     const MakerPropertyPanel& properties,
     std::vector<std::pair<UiControlId, MakerViewAction>>& actions)
@@ -1535,7 +1537,7 @@ void appendScreenLightingControls(
     UiControlId nextId = 200;
     using Tone = uiControls::ButtonTone;
     const auto control = [&](std::string_view label,
-                             std::optional<ScreenLighting> value,
+                             std::optional<BoardLighting> value,
                              bool enabled,
                              Tone tone = Tone::Normal) {
         const auto id = nextId++;
@@ -1546,7 +1548,7 @@ void appendScreenLightingControls(
         return UiPropertyInspector::Action { id, label, tone, enabled };
     };
 
-    inspector.heading("Screen lighting");
+    inspector.heading("Lighting");
     if (properties.lighting.customMood)
         inspector.note(
             "Mood (" +
@@ -1555,7 +1557,7 @@ void appendScreenLightingControls(
             ")");
     else
         inspector.note(
-            properties.hasScreenLighting ? "Mood" : "Mood (default)");
+            properties.hasBoardLighting ? "Mood" : "Mood (default)");
     std::array<UiPropertyInspector::Action, lightingMoods.size()> moods;
     for (std::size_t i = 0; i < moods.size(); ++i) {
         auto lighting = properties.lighting;
@@ -1565,7 +1567,7 @@ void appendScreenLightingControls(
             lightingMoodName(lighting.mood),
             lighting,
             true,
-            properties.hasScreenLighting && !properties.lighting.customMood &&
+            properties.hasBoardLighting && !properties.lighting.customMood &&
                     properties.lighting.mood == lighting.mood
                 ? Tone::Accent
                 : Tone::Normal);
@@ -1573,7 +1575,7 @@ void appendScreenLightingControls(
     inspector.actionRow(moods);
 
     const auto angleRow = [&](const char* name,
-                              float ScreenLighting::* member,
+                              float BoardLighting::* member,
                               float minimum,
                               float maximum,
                               float step) {
@@ -1600,18 +1602,18 @@ void appendScreenLightingControls(
     };
     angleRow(
         "Sun azimuth",
-        &ScreenLighting::sunAzimuthDegrees,
+        &BoardLighting::sunAzimuthDegrees,
         config::minimumSunAzimuthDegrees,
         config::maximumSunAzimuthDegrees,
         15.0f);
     angleRow(
         "Sun tilt",
-        &ScreenLighting::sunTiltDegrees,
+        &BoardLighting::sunTiltDegrees,
         config::minimumSunTiltDegrees,
         config::maximumSunTiltDegrees,
         5.0f);
     inspector.action(control(
-        "Use default lighting", std::nullopt, properties.hasScreenLighting));
+        "Use default lighting", std::nullopt, properties.hasBoardLighting));
     const auto editId = commandId(MakerCommand::EditLightingMood);
     actions.emplace_back(
         editId, MakerViewAction { .command = MakerCommand::EditLightingMood });
@@ -1753,7 +1755,7 @@ void appendDecorationControls(
         }
     }
 
-    const auto editableName = [&](const Level::Decoration& decoration) -> std::optional<std::string_view> {
+    const auto editableName = [&](const Puzzle::Decoration& decoration) -> std::optional<std::string_view> {
         const float layer = static_cast<float>(state.layer);
         if (state.layerLocked && (decoration.position.z < layer || decoration.position.z >= layer + 1.0f))
             return std::nullopt;
@@ -1849,7 +1851,7 @@ void appendDecorationControls(
     }
     if (!hasEntries) {
         const std::string items = tilePieces ? "No tile decorations" : "No meshes";
-        inspector.note(items + (state.layerLocked ? " on this layer." : " on this screen."));
+        inspector.note(items + (state.layerLocked ? " on this layer." : " on this board."));
     }
 }
 
@@ -2034,7 +2036,7 @@ MakerViewAction drawMakerDetailsPanel(
         }
         if (properties.tile && tileTypeHasSplatTop(*properties.tile))
             button("Ground Paint", { .command = MakerCommand::ShowGroundPaint });
-        appendScreenLightingControls(inspector, properties, actions);
+        appendBoardLightingControls(inspector, properties, actions);
     }
 
     std::vector<UiControlRegion> regions;
@@ -3005,7 +3007,7 @@ MakerViewAction MakerView::draw(
         ? "Click to paste. Esc cancels."
         : state.erasing && state.tileDecoration ? "Drag to erase decorations"
         : state.erasing                         ? "Drag to erase"
-        : state.placingSelector ? "Click to place a Level Selector"
+        : state.placingSelector ? "Click to place a Puzzle Selector"
         : state.tileDecoration  ? "Drag to paint decorations"
         : state.overworld       ? "Paint beyond the edge to add a screen"
                                 : "Drag to paint";
@@ -3244,8 +3246,8 @@ MakerViewAction MakerView::drawEditorControls(
             for (const auto tile : furnishings) appendTile(tile);
         }
         if (index == overworldSection) {
-            const auto& entry = makerTileGuide::levelSelector;
-            const std::array fields { makerTileGuide::levelSelectorName,
+            const auto& entry = makerTileGuide::puzzleSelector;
+            const std::array fields { makerTileGuide::puzzleSelectorName,
                                       groups[index].label,
                                       entry.description,
                                       entry.placementHint,
@@ -3472,7 +3474,7 @@ MakerViewAction MakerView::drawEditorControls(
         else
             drawTileThumbnail(ui, icon, *tile, 16.0f * scale, input);
         const auto label = decoration ? TileDecorations::styleLabel(*decoration)
-            : selector                ? makerTileGuide::levelSelectorName
+            : selector                ? makerTileGuide::puzzleSelectorName
             : makerPaletteVariants::hasTileVariants(*tile)
             ? makerPaletteVariants::tileFamilyLabel(*tile)
             : makerTileGuide::name(*tile, state.overworld);
@@ -4257,9 +4259,9 @@ MakerCameraDialogAction MakerView::drawCameraDialog(
     ui.rect(panel, chrome);
     ui.text(
         position(12.0f),
-        "Screen Camera",
+        "Board Camera",
         ink,
-        fitLabel(ui, "Screen Camera", 24.0f * scale, width));
+        fitLabel(ui, "Board Camera", 24.0f * scale, width));
     ui.divider({ position(45.0f), { width, scale } });
 
     constexpr UiControlId tiltMinus = 1;
@@ -4459,7 +4461,8 @@ void MakerView::beginDraftDialog(
         }
     } else if (draftUsesPicker_) {
         draftPicker_.open(initialName);
-    } else if (mode == MakerDraftDialogMode::ConfirmRemoveCampaign) {
+    } else if (mode == MakerDraftDialogMode::ConfirmRemoveCampaign ||
+               mode == MakerDraftDialogMode::ConfirmPublishToRepository) {
         draftDialogFocus_ = draftCancelId;
     } else if (mode == MakerDraftDialogMode::RecoverAutosave) {
         draftDialogFocus_ = draftSubmitId;
@@ -4561,8 +4564,9 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
         if (state.groundField < titles.size()) copy.title = titles[state.groundField];
     }
     if (state.mode == MakerDraftDialogMode::Campaigns) {
-        const auto dialog =
-            UiDialogLayout::centered(viewport, scale, { 500, 589 }, 617);
+        const float extraRow = state.canPublishToRepository ? 41.0f : 0.0f;
+        const auto dialog = UiDialogLayout::centered(
+            viewport, scale, { 500, 589 + extraRow }, 617 + extraRow);
         if (dialog.scale <= 0.0f) return {};
         const bool inCampaign = !state.campaignName.empty();
         dialog.draw(ui, copy.title);
@@ -4581,7 +4585,7 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
             std::string_view label;
             bool enabled;
         };
-        const std::array actions {
+        const std::array campaignActions {
             Action { Command::NewCampaign, "Create Campaign", true },
             Action { Command::CampaignFromOverworld,
                      "Create from This Overworld",
@@ -4597,9 +4601,13 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
             Action { Command::Delete,
                      state.bundledCampaign ? "Restore Shipped Campaign" : "Delete Campaign",
                      inCampaign },
-            Action { Command::Cancel, "Back", true },
         };
-        std::array<UiControlRegion, actions.size()> regions;
+        FrameArray<Action> actions(ui.frameArena(), campaignActions.size() + 2);
+        for (const auto& action : campaignActions) actions.push_back(action);
+        if (state.canPublishToRepository)
+            actions.push_back({ Command::PublishToRepository, "Publish to Repository", true });
+        actions.push_back({ Command::Cancel, "Back", true });
+        FrameArray<UiControlRegion> regions(ui.frameArena(), actions.size());
         for (std::size_t i = 0; i < actions.size(); ++i) {
             UiRect button = i + 1 == actions.size()
                 ? dialog.footerButton(96)
@@ -4608,9 +4616,7 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
                                       (34.0f + 41.0f * static_cast<float>(i)) *
                                           unit },
                            { bounds.size.x, 34.0f * unit } };
-            regions[i] = { static_cast<UiControlId>(i + 1),
-                           button,
-                           actions[i].enabled };
+            regions.push_back({ static_cast<UiControlId>(i + 1), button, actions[i].enabled });
         }
         auto navigation = input.navigation;
         if (ui.mousePressPosition()) navigation = {};
@@ -4633,7 +4639,7 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
         }
         drawWrappedText(
             ui,
-            { bounds.position + Vec2 { 0, 370 * unit },
+            { bounds.position + Vec2 { 0, (370 + extraRow) * unit },
               { bounds.size.x, 88 * unit } },
             state.error.empty() ? state.campaignStatus : state.error,
             state.error.empty() ? mutedInk : errorInk,
@@ -4659,11 +4665,11 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
         std::string description;
         if (chooseTarget) {
             if (state.missingSelectorTarget)
-                description = "The attached saved level is missing.";
+                description = "The attached saved puzzle is missing.";
             else if (state.legacySelectorTarget)
                 description = "Attached to a legacy puzzle";
             else if (state.pendingName.empty())
-                description = "No level attached";
+                description = "No puzzle attached";
             else
                 description = "Attached to " + std::string(state.pendingName);
         }
@@ -4682,26 +4688,26 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
                         (!state.pendingName.empty() ||
                          state.legacySelectorTarget ||
                          state.missingSelectorTarget)
-                    ? "Detach level"
+                    ? "Detach puzzle"
                     : "",
                 .description = description,
                 .placeholder = chooseCampaign ? "Search campaigns"
                     : chooseTexture           ? "Search textures"
                     : chooseMesh              ? "Search meshes"
                     : puzzleTabs              ? "Search puzzles"
-                    : chooseTarget            ? "Search saved levels"
+                    : chooseTarget            ? "Search saved puzzles"
                                               : "Search saved drafts",
                 .emptyMessage = chooseCampaign ? "No campaigns available."
                     : chooseTexture            ? "No textures available."
                     : chooseMesh               ? "No meshes available."
                     : puzzleTabs               ? "No puzzles in this tab."
-                    : chooseTarget             ? "No saved levels yet."
+                    : chooseTarget             ? "No saved puzzles yet."
                                                : "No saved drafts yet.",
                 .noMatchesMessage = chooseCampaign ? "No matching campaigns."
                     : chooseTexture                ? "No matching textures."
                     : chooseMesh                   ? "No matching meshes."
                     : puzzleTabs                   ? "No matching puzzles."
-                    : chooseTarget                 ? "No matching levels."
+                    : chooseTarget                 ? "No matching puzzles."
                                                    : "No matching drafts.",
                 .error = state.error,
                 .rowRenameLabel =
@@ -4744,12 +4750,13 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
         state.mode == MakerDraftDialogMode::ConfirmDeleteLayer;
     const bool deleteDraft = state.mode == MakerDraftDialogMode::DeleteDraft;
     const bool removeCampaign = state.mode == MakerDraftDialogMode::ConfirmRemoveCampaign;
+    const bool publishToRepository = state.mode == MakerDraftDialogMode::ConfirmPublishToRepository;
     const bool recovering = state.mode == MakerDraftDialogMode::RecoverAutosave;
     const bool discardingAutosave =
         state.mode == MakerDraftDialogMode::DiscardAutosave;
     const bool previewingResize = resize || crop;
     const bool confirmation = !enterName && !chooseDimensions;
-    const bool tallConfirmation = deleteLayer || deleteDraft || recovering || removeCampaign;
+    const bool tallConfirmation = deleteLayer || deleteDraft || recovering || removeCampaign || publishToRepository;
     const float preferredHeight = newCampaign ? 370.0f
         : chooseDimensions                        ? 278.0f
         : tallConfirmation                         ? 286.0f
@@ -4890,15 +4897,20 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
                   "Your shared puzzle drafts and play saves are kept."
                 : "Permanently delete " + name + ", its overworld drafts and all its play saves "
                   "from this device? Your shared puzzle drafts are kept.";
+        } else if (publishToRepository) {
+            message = "Update the official campaign's display name and replace its overworld, linked puzzles "
+                      "and their metadata in the repository. "
+                      "Removed puzzles and overworld screens move to the repository archive. "
+                      "This also refreshes the playable copy bundled with this build.";
         } else if (deleteDraft) {
             message = std::string(
                           state.overworld ? "Delete the saved overworld "
-                                          : "Delete the saved level ") +
+                                          : "Delete the saved puzzle ") +
                 "\xe2\x80\x9c" + std::string(state.pendingName) +
                 "\xe2\x80\x9d?";
             if (!state.overworld)
                 message += " This deletes the shared draft for every campaign. "
-                           "Linked Level Selectors will show a missing puzzle.";
+                           "Linked Puzzle Selectors will show a missing puzzle.";
         } else if (discardForNew) {
             message = "Create a " + std::to_string(draftWidth_) + " \xc3\x97 " +
                 std::to_string(draftHeight_) +

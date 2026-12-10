@@ -40,7 +40,7 @@ void testDistanceAndTuning()
 void testNearestTileMixingAndReset()
 {
     TEST("nearestTileMixingAndReset");
-    const Level::Definition shortBelt {
+    const Puzzle::Definition shortBelt {
         .layers = { { "............" }, { "C >         " } },
     };
     auto longBelt = shortBelt;
@@ -53,16 +53,16 @@ void testNearestTileMixingAndReset()
     longBelt.layers[1].push_back("  v         ");
     AtmosphericAudio mixer;
     AssetManifest::Atmosphere conveyor { .source = AssetManifest::AtmosphericSource::Conveyor };
-    mixer.reset(Level::loadFromDefinition(shortBelt, "short belt audio"));
+    mixer.reset(Puzzle::loadFromDefinition(shortBelt, "short belt audio"));
     const float single = mixer.gain({ 2.5f, -1.0f, 1.0f }, conveyor);
     CHECK(single > 0.0f && single < 0.5f);
-    mixer.reset(Level::loadFromDefinition(longBelt, "long belt audio"));
+    mixer.reset(Puzzle::loadFromDefinition(longBelt, "long belt audio"));
     CHECK(approximately(mixer.gain({ 2.5f, -1.0f, 1.0f }, conveyor), single));
     CHECK(mixer.gain({ 8, 0, 1 }, conveyor) == 1.0f);
     CHECK(mixer.gain({ 2, 0, 3 }, conveyor) == 0.0f);
     CHECK(mixer.gain({ 2, 0, 2 }, conveyor) == 0.5f);
     CHECK(mixer.gain({ 8, 0, 1 }, {}) == 0.0f);
-    mixer.reset(Level::loadFromDefinition({
+    mixer.reset(Puzzle::loadFromDefinition({
         .layers = { { "............" }, { "C           " } },
     }, "empty audio"));
     CHECK(mixer.gain({ 8, 0, 1 }, conveyor) == 0.0f);
@@ -71,13 +71,13 @@ void testNearestTileMixingAndReset()
 void testCoveredSourcesAndPortals()
 {
     TEST("coveredSourcesAndPortals");
-    const auto level = Level::loadFromDefinition({
+    const auto puzzle = Puzzle::loadFromDefinition({
         .layers = { { "...." }, { "Co>R" } },
         .plates = { { { 0, 0, 1 }, TileType::PortalNorth },
                     { { 3, 0, 1 }, TileType::PortalWest } },
     }, "covered audio emitters");
     AtmosphericAudio mixer;
-    mixer.reset(level);
+    mixer.reset(puzzle);
     CHECK(mixer.gain({ 2, 0, 1 },
         { .source = AssetManifest::AtmosphericSource::Conveyor }) == 1.0f);
     CHECK(mixer.gain({ 0, 0, 1 }, {}) == 1.0f);
@@ -91,15 +91,15 @@ void testCoveredSourcesAndPortals()
 void testListenerUsesAnimatedControlledHero()
 {
     TEST("listenerUsesAnimatedControlledHero");
-    const auto level = Level::loadFromDefinition({
+    const auto puzzle = Puzzle::loadFromDefinition({
         .layers = { { "...." }, { "C   " } },
     }, "listener motion");
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     session.setStepDurationSeconds(0.2f);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
-    static_cast<void>(GameplayLoop::update(level, session, presentation,
+    static_cast<void>(GameplayLoop::update(puzzle, session, presentation,
         { .right = { .pressed = true } }, 0.1f, false));
     const auto listener = AtmosphericAudio::listenerPosition(
         session.state(), presentation, session.activeHeroController());
@@ -342,7 +342,7 @@ void testDelayedReservationsAndLiveVolumes()
     CHECK(occupiedVoices(audio.voicesForTest("pulse")) == 0);
     CHECK(sampleEnergy(audio.renderFramesForTest(48000)) == 0.0f);
     audio.playOneShot("pulse", 0.5f);
-    audio.setAtmosphericLevel(Level::loadFromDefinition({
+    audio.setAtmosphericBoard(Puzzle::loadFromDefinition({
         .layers = { { "." }, { "C" } },
     }, "replacement audio world"));
     CHECK(occupiedVoices(audio.voicesForTest("pulse")) == 0);
@@ -410,7 +410,7 @@ void testRewardTailSurvivesWorldReplacement()
     CHECK(before[0].cursorFrame > 0 && before[1].cursorFrame > 0);
     CHECK(before[2].cursorFrame == 0 && before[3].cursorFrame == 0);
 
-    audio.setAtmosphericLevel(Level::loadFromDefinition({
+    audio.setAtmosphericBoard(Puzzle::loadFromDefinition({
         .layers = { { "." }, { "C" } },
     }, "reward destination world"));
     const auto after = audio.voicesForTest("pulse");
@@ -444,51 +444,51 @@ void testMusicContextFallbackOverrideAndCursorContinuity()
     const ScopedTestDirectory temp("sokoban-audio-music-context");
     writePlaybackFixture(temp.path() / "tone.wav");
     const auto manifest = playbackManifest(false, R"(
-        {"level":5,"file":"tone.wav"},
-        {"level":0,"file":"tone.wav"},
-        {"level":2,"file":"tone.wav"},
+        {"puzzle":5,"file":"tone.wav"},
+        {"puzzle":0,"file":"tone.wav"},
+        {"puzzle":2,"file":"tone.wav"},
         {"character":"bard","file":"tone.wav"},
         {"character":"cleric","file":"missing.wav"})");
     AudioSystem audio(temp.path(), manifest, audioTest::NoDevice {});
     CHECK(audio.activeMusicForTest() == -1);
     CHECK(audio.musicCursorForTest() == 0);
-    audio.playMusicForLevel(2);
+    audio.playMusicForPuzzle(PuzzleId { 2 });
     CHECK(audio.activeMusicForTest() == 2);
     static_cast<void>(audio.renderFramesForTest(1024));
-    const auto levelCursor = audio.musicCursorForTest();
-    CHECK(levelCursor > 0);
-    audio.playMusicForLevel(2);
-    CHECK(audio.musicCursorForTest() == levelCursor);
+    const auto puzzleCursor = audio.musicCursorForTest();
+    CHECK(puzzleCursor > 0);
+    audio.playMusicForPuzzle(PuzzleId { 2 });
+    CHECK(audio.musicCursorForTest() == puzzleCursor);
     static_cast<void>(audio.renderFramesForTest(512));
-    CHECK(audio.musicCursorForTest() > levelCursor);
+    CHECK(audio.musicCursorForTest() > puzzleCursor);
 
-    // A level without a soundtrack uses the overworld selection. Entering
+    // An unscored puzzle uses the overworld soundtrack. Entering
     // that same overworld context must retain its current playback phase.
-    audio.playMusicForLevel(99);
+    audio.playMusicForPuzzle(PuzzleId { 99 });
     CHECK(audio.activeMusicForTest() == 1);
     static_cast<void>(audio.renderFramesForTest(1024));
     const auto overworldCursor = audio.musicCursorForTest();
     CHECK(overworldCursor > 0);
-    audio.playMusicForLevel(0);
+    audio.playMusicForPuzzle();
     CHECK(audio.activeMusicForTest() == 1);
     CHECK(audio.musicCursorForTest() == overworldCursor);
 
-    audio.playMusicForLevel(99, CharacterType::Bard);
+    audio.playMusicForPuzzle(std::nullopt, CharacterType::Bard);
     CHECK(audio.activeMusicForTest() == 3);
     static_cast<void>(audio.renderFramesForTest(1024));
     const auto bardCursor = audio.musicCursorForTest();
     CHECK(bardCursor > 0);
-    audio.playMusicForLevel(2, CharacterType::Bard);
+    audio.playMusicForPuzzle(PuzzleId { 2 }, CharacterType::Bard);
     CHECK(audio.activeMusicForTest() == 3);
     CHECK(audio.musicCursorForTest() == bardCursor);
 
-    // An unreadable character override first recovers the requested level;
-    // an unscored level then recovers the same general fallback as usual.
-    audio.playMusicForLevel(2, CharacterType::Cleric);
+    // An unreadable character override falls back to the puzzle's soundtrack.
+    // Unscored puzzles use the general fallback.
+    audio.playMusicForPuzzle(PuzzleId { 2 }, CharacterType::Cleric);
     CHECK(audio.activeMusicForTest() == 2);
-    audio.playMusicForLevel(2, CharacterType::Knight);
+    audio.playMusicForPuzzle(PuzzleId { 2 }, CharacterType::Knight);
     CHECK(audio.activeMusicForTest() == 2);
-    audio.playMusicForLevel(99, CharacterType::Cleric);
+    audio.playMusicForPuzzle(PuzzleId { 99 }, CharacterType::Cleric);
     CHECK(audio.activeMusicForTest() == 1);
 }
 
@@ -499,35 +499,35 @@ void testMusicFallbackSkipsMissingFilesAndCharacterOnlyTracks()
     writePlaybackFixture(temp.path() / "tone.wav");
     const auto manifest = playbackManifest(false, R"(
         {"character":"bard","file":"tone.wav"},
-        {"level":9,"file":"tone.wav"},
-        {"level":4,"file":"missing-level.wav"},
-        {"level":0,"file":"missing-overworld.wav"},
-        {"level":2,"file":"tone.wav"})");
+        {"puzzle":9,"file":"tone.wav"},
+        {"puzzle":4,"file":"missing-puzzle.wav"},
+        {"puzzle":0,"file":"missing-overworld.wav"},
+        {"puzzle":2,"file":"tone.wav"})");
     AudioSystem audio(temp.path(), manifest, audioTest::NoDevice {});
-    audio.playMusicForLevel(4);
-    CHECK(audio.activeMusicForTest() == 4); // Lowest loaded level, not first file.
+    audio.playMusicForPuzzle(PuzzleId { 4 });
+    CHECK(audio.activeMusicForTest() == 4); // The lowest available puzzle ID.
     static_cast<void>(audio.renderFramesForTest(1024));
     const auto cursor = audio.musicCursorForTest();
     CHECK(cursor > 0);
-    audio.playMusicForLevel(99, CharacterType::Knight);
+    audio.playMusicForPuzzle(PuzzleId { 99 }, CharacterType::Knight);
     CHECK(audio.activeMusicForTest() == 4);
     CHECK(audio.musicCursorForTest() == cursor);
-    audio.playMusicForLevel(9);
+    audio.playMusicForPuzzle(PuzzleId { 9 });
     CHECK(audio.activeMusicForTest() == 1);
-    audio.playMusicForLevel(99, CharacterType::Bard);
+    audio.playMusicForPuzzle(std::nullopt, CharacterType::Bard);
     CHECK(audio.activeMusicForTest() == 0);
 
     const auto characterOnly = playbackManifest(false,
         R"({"character":"bard","file":"tone.wav"})");
     AudioSystem only(temp.path(), characterOnly, audioTest::NoDevice {});
-    only.playMusicForLevel(99);
+    only.playMusicForPuzzle(PuzzleId { 99 });
     CHECK(only.activeMusicForTest() == -1);
     CHECK(only.musicCursorForTest() == 0);
-    only.playMusicForLevel(99, CharacterType::Bard);
+    only.playMusicForPuzzle(std::nullopt, CharacterType::Bard);
     CHECK(only.activeMusicForTest() == 0);
     static_cast<void>(only.renderFramesForTest(1024));
     CHECK(only.musicCursorForTest() > 0);
-    only.playMusicForLevel(99, CharacterType::Knight);
+    only.playMusicForPuzzle(PuzzleId { 99 }, CharacterType::Knight);
     CHECK(only.activeMusicForTest() == -1);
     CHECK(only.musicCursorForTest() == 0);
 }

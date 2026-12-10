@@ -27,9 +27,9 @@ constexpr Vec2 outputExtent { 1280.0f, 720.0f };
 {
     RenderFrameData frame;
     frame.viewMode = RenderViewMode::Isometric3D;
-    frame.levelWidth = width;
-    frame.levelHeight = height;
-    frame.levelDepth = 1;
+    frame.boardWidth = width;
+    frame.boardHeight = height;
+    frame.boardDepth = 1;
     frame.cameraExtent = { 0, 0, 0, width, height, 1 };
     // Non-zero handles, so the recorder would take the splat path and the
     // preparer marks these tops as GroundSplat.

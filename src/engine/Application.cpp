@@ -8,7 +8,7 @@
 #include "engine/ContentPipeline.hpp"
 #include "engine/DebugUi.hpp"
 #include "engine/DevSession.hpp"
-#include "engine/LevelProjectStore.hpp"
+#include "engine/PuzzleProjectStore.hpp"
 #include "engine/SolutionStore.hpp"
 #include <imgui.h>
 #endif
@@ -82,13 +82,11 @@ PlayerProfile solutionRouteProfile(const ApplicationOptions& options)
     return profile;
 }
 
-ScreenSelectorViewState makerSelectorState(const PuzzleCatalog& catalog, LevelLocation target)
+PuzzleSelectorViewState makerSelectorState(const PuzzleCatalog& catalog, PuzzleId target)
 {
-    if (!catalog.findScreen(target)) return {};
+    if (!catalog.find(target)) return {};
     return {
-        .status = ScreenSelectorStatus::Playable,
-        .lastScreenInLevel = static_cast<std::size_t>(target.screen) + 1 ==
-            catalog.levels[static_cast<std::size_t>(target.level)].screens.size(),
+        .status = PuzzleSelectorStatus::Playable,
     };
 }
 
@@ -116,19 +114,19 @@ std::shared_future<std::filesystem::path> startContentValidation(
 {
     // Resolved here rather than on the worker: SDL caches it on first use.
     std::filesystem::path root = runtimeContentRootPath();
-    std::filesystem::path sourceLevelRoot;
+    std::filesystem::path sourceCampaignRoot;
 #if SOKOBAN_ENABLE_DEBUG_UI
     if (options.smokeFrames == 0 && options.evidenceOutputDirectory.empty() &&
         options.recordRoute.empty() && options.replayRoute.empty() && options.solutionRoute.empty()) {
-        sourceLevelRoot = SOKOBAN_SOURCE_LEVEL_DIR;
+        sourceCampaignRoot = SOKOBAN_SOURCE_CAMPAIGN_DIR;
     }
 #else
     (void)options;
 #endif
     return std::async(std::launch::async,
-        [root = std::move(root), sourceLevelRoot = std::move(sourceLevelRoot)] {
+        [root = std::move(root), sourceCampaignRoot = std::move(sourceCampaignRoot)] {
             const auto started = std::chrono::steady_clock::now();
-            validateRuntimeContent(root, sourceLevelRoot);
+            validateRuntimeContent(root, sourceCampaignRoot);
             log::info(log::Category::Application)
                 << "Asset startup phase (us): content-validation="
                 << microsecondsSince(started);
@@ -304,7 +302,7 @@ bool configureStartupWindow(
 
 void appendEvidenceWaterFixture(RenderFrameData& frame)
 {
-    if (frame.levelWidth == 0 || frame.levelHeight == 0) {
+    if (frame.boardWidth == 0 || frame.boardHeight == 0) {
         return;
     }
 
@@ -314,9 +312,9 @@ void appendEvidenceWaterFixture(RenderFrameData& frame)
     // depth-occluded if it were placed directly over an ordinary floor.
     const RenderFrameData::CameraExtent fixtureExtent =
         frame.cameraExtent.value_or(RenderFrameData::CameraExtent {
-            .width = frame.levelWidth,
-            .height = frame.levelHeight,
-            .depth = frame.levelDepth,
+            .width = frame.boardWidth,
+            .height = frame.boardHeight,
+            .depth = frame.boardDepth,
         });
     constexpr float stripLeft = -1.0f;
     constexpr float stripWidth = 2.0f;
@@ -384,7 +382,7 @@ Application::Application(ApplicationOptions options)
     : saveDirectory_(options.saveDirectoryOverride.empty()
               ? SaveStore::preferencePath("Sokoban3D", "Sokoban3D")
               : options.saveDirectoryOverride)
-    , campaignLibrary_(saveDirectory_, runtimeContentRootPath() / "levels")
+    , campaignLibrary_(saveDirectory_, runtimeContentRootPath() / "campaign")
     , activeCampaign_(initialCampaign(campaignLibrary_, saveDirectory_, options))
     , saveSlots_(saveDirectory_, campaignProgressDirectory(saveDirectory_, activeCampaign_))
     , playerProfile_(!options.solutionRoute.empty() ? solutionRouteProfile(options) : options.routeReplay
@@ -471,8 +469,7 @@ Application::Application(ApplicationOptions options)
           FrameArena("render frame B", 2 * renderFrameArenaBytes()),
       }
     , smokeFrames_(options.smokeFrames)
-    , launchLevel_(options.startLevel)
-    , launchScreen_(options.startScreen)
+    , launchPuzzle_(options.startPuzzle)
     , launchEditDocument_(std::move(options.editDocument))
 #if SOKOBAN_ENABLE_DEBUG_UI
     , devSessionPath_(saveSlots_.directory() / "dev-session.json")
@@ -486,8 +483,7 @@ Application::Application(ApplicationOptions options)
     , solutionRoutePath_(options.solutionRoute)
     , solutionsDirectory_(options.solutionsDirectory)
     , solutionRouteUsesEditorSettings_(options.solutionRouteSettings.has_value())
-    , evidenceLevel_(options.evidenceLevel)
-    , evidenceScreen_(options.evidenceScreen)
+    , evidencePuzzle_(options.evidencePuzzle)
     , evidenceEffects_(std::move(options.evidenceEffects))
     , evidenceMoves_(std::move(options.evidenceMoves))
     , launchContinue_(options.continueGame)
@@ -514,25 +510,25 @@ Application::Application(ApplicationOptions options)
     checkStartupClose(window_);
     log::info(log::Category::Persistence)
         << saveSlots_.progressStatus();
-    const auto levelCatalogStart = std::chrono::steady_clock::now();
+    const auto puzzleCatalogStart = std::chrono::steady_clock::now();
     std::string campaignLoadError;
     try {
-        buildLevelCatalog();
+        buildPuzzleCatalog();
     } catch (const std::exception& error) {
-        if (activeCampaign_.levelsRoot == assetRoot_ / "levels") throw;
+        if (activeCampaign_.contentRoot == assetRoot_ / "campaign") throw;
         log::warning(log::Category::Gameplay)
             << "Could not load " << activeCampaign_.name << ". Opening the shipped campaign: " << error.what();
         activeCampaign_ = campaignLibrary_.shipped();
         saveSlots_ = SaveSlotManager(saveDirectory_);
         playerProfile_ = saveSlots_.loadActiveProfile();
-        buildLevelCatalog();
+        buildPuzzleCatalog();
         campaignLoadError = "The selected campaign could not be loaded. The shipped campaign is available.";
     }
     restoreProfileLocation();
     log::info(log::Category::Application)
-        << "Asset startup phase (us): level-catalog="
+        << "Asset startup phase (us): puzzle-catalog="
         << std::chrono::duration_cast<std::chrono::microseconds>(
-               std::chrono::steady_clock::now() - levelCatalogStart).count();
+               std::chrono::steady_clock::now() - puzzleCatalogStart).count();
     SettingsEffects initialSettings = settingsCoordinator_.initialize();
     // The window was configured before renderer construction so Vulkan saw
     // the final startup extent. Reapplying it here would synchronize the OS
@@ -572,25 +568,24 @@ Application::Application(ApplicationOptions options)
     evidenceGroundRimFixture_ = options.evidenceGroundRimFixture;
     presentationSettings_.normalize();
     presentation_.setAnimationCatalog(&animationCatalog_);
-    screenPreviewPresentation_.setAnimationCatalog(&animationCatalog_);
+    puzzlePreviewPresentation_.setAnimationCatalog(&animationCatalog_);
     startHeroSkeletons();
     checkStartupClose(window_);
     // The title needs no world assets. Speculative work starts after the first
-    // draw, using the saved screen or the nearby selectable puzzles only.
+    // draw, using the saved puzzle or the nearby selectable puzzles only.
     openTitleScreen();
     if (!campaignLoadError.empty()) titleScreen_.setCampaignError(std::move(campaignLoadError));
 
 #if SOKOBAN_ENABLE_DEBUG_UI
     const auto toolsStartupStart = std::chrono::steady_clock::now();
     DebugUi::initialize();
-    tools_->levelEditor.setMoodLibrary(&maker_.moodLibrary());
+    tools_->puzzleEditor.setMoodLibrary(&maker_.moodLibrary());
     tools_->overworldMapEditor.setMoodLibrary(&maker_.moodLibrary());
     tools_->initialize(
-        SOKOBAN_SOURCE_LEVEL_DIR,
+        SOKOBAN_SOURCE_CAMPAIGN_DIR,
         SOKOBAN_SOURCE_ASSET_DIR,
         assetRoot_,
-        campaign_.currentLevel(),
-        campaign_.currentScreen(),
+        campaign_.currentPuzzle(),
         assetManifest_,
         animationCatalog_);
     log::info(log::Category::Application)
@@ -601,17 +596,16 @@ Application::Application(ApplicationOptions options)
 
     DebugUi::addTab("Engine", [this] {
         int completedTargets = 0;
-        for (LevelLocation target : campaign_.overworldTargets()) {
-            completedTargets += playerProfile_.screenCompleted(target) ? 1 : 0;
+        for (PuzzleId target : campaign_.overworldTargets()) {
+            completedTargets += playerProfile_.puzzleCompleted(target) ? 1 : 0;
         }
         tools_->applicationDebugUi.draw({
-            .currentLevel = campaign_.currentLevel(),
-            .currentScreen = campaign_.currentScreen(),
+            .currentPuzzle = campaign_.currentPuzzle().value,
             .inOverworld = campaign_.inOverworld(),
             .completedSelectorTargets = completedTargets,
             .selectorTargetCount = static_cast<int>(
                 campaign_.overworldTargets().size()),
-            .level = level_,
+            .puzzle = activeBoard_,
             .gameplaySession = gameplaySession_,
             .input = input_,
             .renderer = renderer_,
@@ -632,12 +626,12 @@ Application::Application(ApplicationOptions options)
         tools_->profilerDebugUi.draw(renderer_);
     });
     DebugUi::addTab("Performance Routes", [this] {
-        const bool unsaved = tools_->levelEditor.hasUnsavedDocuments() || tools_->overworldMapEditor.dirty() ||
+        const bool unsaved = tools_->puzzleEditor.hasUnsavedDocuments() || tools_->overworldMapEditor.dirty() ||
             tools_->splatPainter.dirty() || tools_->assetManifestEditor.dirty() || tools_->animationCatalogEditor.dirty();
         tools_->solutionRouteDebugUi.draw({
-            .levelsRoot = SOKOBAN_SOURCE_LEVEL_DIR,
-            .solutionsRoot = std::filesystem::path(SOKOBAN_SOURCE_LEVEL_DIR).parent_path() / "solutions",
-            .routesRoot = std::filesystem::path(SOKOBAN_SOURCE_LEVEL_DIR).parent_path() / "profiling" / "routes",
+            .campaignRoot = SOKOBAN_SOURCE_CAMPAIGN_DIR,
+            .solutionsRoot = std::filesystem::path(SOKOBAN_SOURCE_CAMPAIGN_DIR).parent_path() / "solutions",
+            .routesRoot = std::filesystem::path(SOKOBAN_SOURCE_CAMPAIGN_DIR).parent_path() / "profiling" / "routes",
             .animations = &animationCatalog_,
             .run = [this](std::filesystem::path path) { requestedSolutionRoute_ = std::move(path); },
             .runPending = !requestedSolutionRoute_.empty(),
@@ -651,7 +645,7 @@ Application::Application(ApplicationOptions options)
     }
     DebugUi::addMenu("Session", [this] {
         if (ImGui::MenuItem("Performance Routes...")) DebugUi::requestTabFocus("Performance Routes");
-        const LevelEditor& editor = tools_->levelEditor;
+        const PuzzleEditor& editor = tools_->puzzleEditor;
         if ((editor.editingDocument() || editor.playingDraft()) &&
             ImGui::MenuItem("Resume Campaign")) {
             resumeCampaign();
@@ -700,15 +694,15 @@ Application::Application(ApplicationOptions options)
             tools_->assetManifestEditor, *audioSystem_, window_.nativeHandle());
         tools_->drawManifestReloadStatus();
     });
-    DebugUi::addTab("Level Editor", [this] {
-        tools_->levelEditorDebugUi.draw(
-            tools_->levelEditor,
+    DebugUi::addTab("Puzzle Editor", [this] {
+        tools_->puzzleEditorDebugUi.draw(
+            tools_->puzzleEditor,
             tools_->overworldMapEditor,
             tools_->splatPainter,
             settingsCoordinator_.userSettings().input,
             {
-            .playDraft = [this](Level level) {
-                startEditorDraft(std::move(level), true);
+            .playDraft = [this](Puzzle puzzleBoard) {
+                startEditorDraft(std::move(puzzleBoard), true);
             },
             .resumeCampaign = [this] { resumeCampaign(); },
             .openGroundPainting = [this] {
@@ -789,7 +783,7 @@ Application::Application(ApplicationOptions options)
         }
     });
     if (evidenceDebugUi_) {
-        DebugUi::requestTabFocus("Level Editor");
+        DebugUi::requestTabFocus("Puzzle Editor");
     }
 #endif
 
@@ -826,7 +820,7 @@ Application::~Application()
     // Restored slide momentum recovers the completed action that caused it, so
     // the continuation still folds into the same undo entry.
     if (campaign_.gameLoaded()) {
-        checkpointCurrentScreen(false);
+        checkpointCurrentWorld(false);
     } else if (!playerProfile_.progressEmpty()) {
         persistProfile(true);
     }
@@ -863,7 +857,7 @@ Application::~Application()
 #if SOKOBAN_ENABLE_DEBUG_UI
 void Application::saveDevSession() const
 {
-    const LevelEditor& editor = tools_->levelEditor;
+    const PuzzleEditor& editor = tools_->puzzleEditor;
     DevSession session {
         .resumeOnLaunch = tools_->resumeOnLaunch,
         .editorDocument = editor.loadedDocumentPath(),
@@ -871,16 +865,16 @@ void Application::saveDevSession() const
         .activeLayer = static_cast<int>(editor.activeLayer()),
     };
     switch (editor.tool()) {
-    case LevelEditor::Tool::Tiles:
+    case PuzzleEditor::Tool::Tiles:
         session.tool = "tiles";
         break;
-    case LevelEditor::Tool::Decorations:
+    case PuzzleEditor::Tool::Decorations:
         session.tool = "decorations";
         break;
-    case LevelEditor::Tool::TileDecorations:
+    case PuzzleEditor::Tool::TileDecorations:
         session.tool = "tile-decorations";
         break;
-    case LevelEditor::Tool::Selectors:
+    case PuzzleEditor::Tool::Selectors:
         session.tool = "selectors";
         break;
     }
@@ -897,12 +891,9 @@ void Application::applyLaunchRequest()
 {
     bool continueGame = launchContinue_;
     std::filesystem::path editDocument = launchEditDocument_;
-    std::optional<LevelLocation> startLocation;
-    if (launchLevel_ >= 0) {
-        startLocation = LevelLocation {
-            .level = launchLevel_,
-            .screen = launchScreen_,
-        };
+    std::optional<PuzzleId> startLocation;
+    if (launchPuzzle_ >= 0) {
+        startLocation = PuzzleId { launchPuzzle_ };
     }
 #if SOKOBAN_ENABLE_DEBUG_UI
     std::optional<DevSession> session;
@@ -923,10 +914,10 @@ void Application::applyLaunchRequest()
 #else
     if (startLocation || !editDocument.empty()) {
         if (gameplayRouteMode()) {
-            throw std::runtime_error("Route --level selection requires a build with developer tools");
+            throw std::runtime_error("Route --puzzle selection requires a build with developer tools");
         }
         log::warning(log::Category::Application)
-            << "--level and --edit need a Debug build with developer tools; "
+            << "--puzzle and --edit need a Debug build with developer tools; "
                "ignoring them.";
         startLocation.reset();
         editDocument.clear();
@@ -946,45 +937,44 @@ void Application::applyLaunchRequest()
 
 #if SOKOBAN_ENABLE_DEBUG_UI
     if (startLocation) {
-        if (!campaign_.screenExists(startLocation->level, startLocation->screen)) {
+        if (!campaign_.puzzleExists(*startLocation)) {
             if (gameplayRouteMode()) {
-                throw std::runtime_error("The requested route starting level/screen does not exist");
+                throw std::runtime_error("The requested route starting puzzle does not exist");
             }
             log::warning(log::Category::Application)
-                << "--level " << startLocation->level << " --screen "
-                << startLocation->screen << " does not exist";
+                << "--puzzle " << startLocation->value << " does not exist";
         } else {
-            checkpointCurrentScreen(true);
+            checkpointCurrentWorld(true);
             if (campaign_.startPuzzle(playerProfile_, *startLocation)) {
-                loadCurrentScreen();
+                loadCurrentWorld();
             }
         }
     }
     if (!editDocument.empty()) {
-        LevelEditor& editor = tools_->levelEditor;
+        PuzzleEditor& editor = tools_->puzzleEditor;
         std::filesystem::path path = editDocument;
         if (path.is_relative() && !std::filesystem::exists(path)) {
             // Accept paths relative to the repository as well as the
-            // working directory: levels/level3/screen2.scr.
-            path = std::filesystem::path(SOKOBAN_SOURCE_LEVEL_DIR).parent_path() /
+            // working directory: campaign/puzzles/puzzle17.scr.
+            path = std::filesystem::path(SOKOBAN_SOURCE_CAMPAIGN_DIR).parent_path() /
                 editDocument;
         }
         editor.selectDocument(path);
         if (editor.openDocument(path)) {
             if (session && session->editorDocument == editDocument) {
                 if (session->tool == "decorations") {
-                    editor.setTool(LevelEditor::Tool::Decorations);
+                    editor.setTool(PuzzleEditor::Tool::Decorations);
                 } else if (session->tool == "tile-decorations") {
-                    editor.setTool(LevelEditor::Tool::TileDecorations);
+                    editor.setTool(PuzzleEditor::Tool::TileDecorations);
                 } else if (session->tool == "selectors") {
-                    editor.setTool(LevelEditor::Tool::Selectors);
+                    editor.setTool(PuzzleEditor::Tool::Selectors);
                 } else {
-                    editor.setTool(LevelEditor::Tool::Tiles);
+                    editor.setTool(PuzzleEditor::Tool::Tiles);
                 }
                 editor.setActiveLayer(session->activeLayer);
             }
             editor.setEditingDocument(true);
-            tools_->levelEditorDebugUi.initialize(editor);
+            tools_->puzzleEditorDebugUi.initialize(editor);
             log::info(log::Category::Editor)
                 << "Editing " << path.string() << " (layer "
                 << editor.activeLayer() << ")";
@@ -1195,6 +1185,14 @@ bool Application::boardAssetsLoading()
     return renderer_.assetLoadingStats().visiblePendingAssets != 0;
 }
 
+std::filesystem::path Application::sourceCampaignPublishRoot() const
+{
+#if SOKOBAN_ENABLE_DEBUG_UI
+    if (developerFilesWritable()) return SOKOBAN_SOURCE_CAMPAIGN_DIR;
+#endif
+    return {};
+}
+
 std::vector<std::filesystem::path> Application::unregisteredDecorationMeshes()
 {
     std::vector<std::filesystem::path> paths;
@@ -1310,7 +1308,7 @@ void Application::pollHeroSkeletons()
 
 void Application::presentFootfalls(
     const RenderFrameData& frame,
-    const Level& level,
+    const Puzzle& puzzleBoard,
     const GameplaySession& session,
     const GameplayPresentation& presentation,
     ParticleSystem& particles,
@@ -1328,7 +1326,7 @@ void Application::presentFootfalls(
     };
     footfallHeroes_.clear();
     if (footstepAudioActive_) {
-        walkingHeroesOnGround(level, presentation, session.inFlight(), footfallHeroes_);
+        walkingHeroesOnGround(puzzleBoard, presentation, session.inFlight(), footfallHeroes_);
         std::erase_if(footfallHeroes_, [&](uint64_t id) {
             const auto hero = std::ranges::find_if(presentation.players(),
                 [id](const auto& candidate) { return candidate.motion.target.id == id; });
@@ -1352,34 +1350,34 @@ void Application::presentFootfalls(
     }
 }
 
-void Application::ensureLevelAssets(const Level& level)
+void Application::ensurePuzzleAssets(const Puzzle& puzzleBoard)
 {
     // The frame asks for what it draws; this covers the rest of the board.
-    renderer_.warmAssets(renderAssetRequirementsForLevel(
-        level, assetManifest_, std::nullopt, &animationCatalog_));
+    renderer_.warmAssets(renderAssetRequirementsForPuzzle(
+        puzzleBoard, assetManifest_, std::nullopt, &animationCatalog_));
 }
 
-void Application::setAtmosphere(const Level& level)
+void Application::setAtmosphere(const Puzzle& puzzleBoard)
 {
     footfalls_.forget();
-    audioSystem_->setAtmosphericLevel(level);
+    audioSystem_->setAtmosphericBoard(puzzleBoard);
 }
 
 void Application::restoreAtmosphere()
 {
     footfalls_.forget();
-    audioSystem_->setAtmosphericLevel(level_);
+    audioSystem_->setAtmosphericBoard(activeBoard_);
 }
 
-void Application::drawLectern(LecternDialog& dialog, const Level& level, GridPosition3 cell, Vec2 viewport)
+void Application::drawLectern(LecternDialog& dialog, const Puzzle& puzzleBoard, GridPosition3 cell, Vec2 viewport)
 {
-    drawLecternDialog(dialog, level, cell, viewport);
+    drawLecternDialog(dialog, puzzleBoard, cell, viewport);
 }
 
 void Application::drawLecternDialog(
-    LecternDialog& dialog, const Level& level, GridPosition3 cell, Vec2 viewport)
+    LecternDialog& dialog, const Puzzle& puzzleBoard, GridPosition3 cell, Vec2 viewport)
 {
-    if (const auto* lectern = level.lecternAt(cell)) {
+    if (const auto* lectern = puzzleBoard.lecternAt(cell)) {
         dialog.draw(ui_, viewport, lectern->text, {
             .bindings = &input_.bindings(),
             .prompts = &inputPrompts_,
@@ -1471,9 +1469,9 @@ bool Application::drawUiFrame(
     const auto overlaysStart = std::chrono::steady_clock::now();
     if (!maker_.isOpen()) {
         if (const auto cell = gameplaySession_.readingLectern(); cell && !shellMenuOpen()) {
-            drawLecternDialog(lecternDialog_, level_, *cell, pixelSize);
-        } else if (screenPreviewActive_) {
-            drawScreenPreviewOverlay(pixelSize);
+            drawLecternDialog(lecternDialog_, activeBoard_, *cell, pixelSize);
+        } else if (puzzlePreviewActive_) {
+            drawPuzzlePreviewOverlay(pixelSize);
         } else {
             drawSelectorPrompt(
                 preparedRenderFrame_ ? &*preparedRenderFrame_ : nullptr);
@@ -1674,13 +1672,13 @@ void Application::startLaunch()
             << "Smoke run: starting a new game and rendering "
             << smokeFrames_ << " frames.";
         startNewGame();
-        if (evidenceLevel_ >= 0) {
-            const LevelLocation location { evidenceLevel_, evidenceScreen_ };
-            if (!campaign_.screenExists(location.level, location.screen) ||
+        if (evidencePuzzle_ >= 0) {
+            const PuzzleId location { evidencePuzzle_ };
+            if (!campaign_.puzzleExists(location) ||
                 !campaign_.startPuzzle(playerProfile_, location)) {
-                throw std::invalid_argument("Evidence puzzle screen does not exist");
+                throw std::invalid_argument("Evidence puzzle does not exist");
             }
-            loadCurrentScreen();
+            loadCurrentWorld();
         }
     } else if (evidenceOutputDirectory_.empty()) {
         applyLaunchRequest();
@@ -1704,7 +1702,7 @@ void Application::serviceDeveloperTools(std::uint64_t renderedFrames)
         renderer_.invalidateTileThumbnails();
     }
     tools_->serviceShaderHotReload(renderer_);
-    observeEditorLevelPublications();
+    observeEditorPuzzlePublications();
     if (renderedFrames > 0) {
         serviceSourceWatcher();
     }
@@ -1758,7 +1756,7 @@ void Application::pumpEvents()
         };
 #if SOKOBAN_ENABLE_DEBUG_UI
         eventContext.editorEditing =
-            tools_->levelEditor.editingDocument();
+            tools_->puzzleEditor.editingDocument();
         if (tools_->detachedCameraCapturingMouse()) {
             eventContext.keyboardCaptured = false;
             eventContext.mouseCaptured = false;
@@ -1784,7 +1782,7 @@ void Application::pumpEvents()
 // decoration, a level of Maker state, and only then the shell.
 void Application::handleBackAction()
 {
-    const InputRouter::BackAction backAction = !maker_.isOpen() && levelTransition_.active()
+    const InputRouter::BackAction backAction = !maker_.isOpen() && worldTransition_.active()
         ? InputRouter::BackAction::None
         : inputRouter_.backAction(input_, inputRoutingContext());
     switch (backAction) {
@@ -1800,7 +1798,7 @@ void Application::handleBackAction()
         break;
     case InputRouter::BackAction::CancelDecorationPlacement:
 #if SOKOBAN_ENABLE_DEBUG_UI
-        tools_->levelEditor.cancelDecorationPlacement();
+        tools_->puzzleEditor.cancelDecorationPlacement();
 #endif
         break;
     case InputRouter::BackAction::ShellBack:
@@ -2025,7 +2023,7 @@ bool Application::run()
         if (!wasConfirmingQuit && confirmingQuit() && campaign_.gameLoaded()) {
             // Gameplay is paused by the dialog. Start saving that checkpoint
             // while the player decides, and still capture it on exit.
-            checkpointCurrentScreen(true);
+            checkpointCurrentWorld(true);
         }
         const auto buildStart = std::chrono::steady_clock::now();
         if (!evidenceSceneCaptured_) {
@@ -2035,7 +2033,7 @@ bool Application::run()
         {
             SOKOBAN_PROFILE_SCOPE("Application.Build render frame");
             RenderFrameData frame = buildRenderFrame(routedInput);
-            auto preview = buildScreenPreviewRenderFrame(
+            auto preview = buildPuzzlePreviewRenderFrame(
                 renderFrameArenas_[renderFrameArenaIndex_]);
             preparedRenderFrame_ = renderer_.prepareFrame(
                 std::move(frame), std::move(preview));
@@ -2078,22 +2076,20 @@ bool Application::run()
             sessionFrame->effectsAvailable = frameEffectMetrics_.has_value();
             if (frameEffectMetrics_) sessionFrame->effects = *frameEffectMetrics_;
             const bool campaignView = campaign_.gameLoaded() && !maker_.isOpen();
-            sessionFrame->level = campaignView && !campaign_.inOverworld()
-                ? campaign_.currentLevel() : -1;
-            sessionFrame->screen = campaignView
-                ? campaign_.inOverworld() ? static_cast<int>(campaign_.activeOverworldScreen())
-                    : campaign_.currentScreen()
-                : -1;
+            sessionFrame->puzzle = campaignView && !campaign_.inOverworld()
+                ? campaign_.currentPuzzle().value : -1;
+            sessionFrame->overworldScreen = campaignView && campaign_.inOverworld()
+                ? static_cast<int>(campaign_.activeOverworldScreen()) : -1;
             sessionFrame->context = maker_.isOpen() ? "maker"
                 : optionsMenu_.isOpen() ? "menu"
                 : titleScreen_.isOpen() ? "title"
                 : developerWorkspaceVisible ? "developer_workspace"
                 : campaign_.inOverworld() ? "overworld" : "gameplay";
 #if SOKOBAN_ENABLE_DEBUG_UI
-            if (!maker_.isOpen() && (tools_->levelEditor.editingDocument() || tools_->levelEditor.playingDraft())) {
-                sessionFrame->level = -1;
-                sessionFrame->screen = -1;
-                sessionFrame->context = tools_->levelEditor.playingDraft() ? "draft_playtest" : "developer_editor";
+            if (!maker_.isOpen() && (tools_->puzzleEditor.editingDocument() || tools_->puzzleEditor.playingDraft())) {
+                sessionFrame->puzzle = -1;
+                sessionFrame->overworldScreen = -1;
+                sessionFrame->context = tools_->puzzleEditor.playingDraft() ? "draft_playtest" : "developer_editor";
             }
 #endif
             sessionFrame->recorderMilliseconds =
@@ -2160,7 +2156,7 @@ bool Application::run()
     audioSystem_.reset();
     log::debug(log::Category::Application) << "Audio stopped for shutdown.";
 #if SOKOBAN_ENABLE_DEBUG_UI
-    observeEditorLevelSaves();
+    observeEditorPuzzleSaves();
 #endif
     return !renderer_.hasFatalFailure() && !performanceSessionFailed_ && routeFailure_.empty();
 }
@@ -2182,7 +2178,7 @@ void Application::updateMakerPlaytest(float dt, const InputRouter::Frame& input)
     auto& session = board.session;
     auto& presentation = board.presentation;
     const auto* world = !playtest.puzzle && playtest.overworld ? &*playtest.overworld : nullptr;
-    const CameraAngles angles = makerPlaytestAngles(board.level, world, session.state());
+    const CameraAngles angles = makerPlaytestAngles(board.puzzle, world, session.state());
     presentation.advanceClocks(dt, session.moving() && session.activeAction().reversed);
     presentation.updateCameraPitch(input.showTopDownView ? 0.0f : angles.pitchDegrees,
         dt, config::cameraPitchTransitionSeconds);
@@ -2190,7 +2186,7 @@ void Application::updateMakerPlaytest(float dt, const InputRouter::Frame& input)
 
     const auto reading = session.readingLectern();
     const auto result = GameplayLoop::update(
-        board.level, session, presentation, input.gameplay, dt, true);
+        board.puzzle, session, presentation, input.gameplay, dt, true);
     if (reading && (input.gameplay.interactPressed || input.gameplay.dismissPressed)) {
         playGameplaySounds(result.sounds);
         audioSystem_->update(dt, false, false);
@@ -2207,9 +2203,9 @@ void Application::updateMakerPlaytest(float dt, const InputRouter::Frame& input)
     }
     if (result.draftSolved && playtest.puzzle) playtest.progress.recordCompletion(playtest.puzzle->id);
     board.solved |= result.draftSolved;
-    presentGameplayEffects(board.level, session, presentation, board.particles,
+    presentGameplayEffects(board.puzzle, session, presentation, board.particles,
         board.turretFlames, board.beams, result, input.gameplay, dt);
-    updateGameplayAudio(dt, board.level, session, presentation);
+    updateGameplayAudio(dt, board.puzzle, session, presentation);
 }
 
 void Application::update(
@@ -2218,14 +2214,14 @@ void Application::update(
     const VulkanRenderer::PreparedFrame* previousRenderFrame)
 {
     footstepAudioActive_ = false;
-    screenPreviewActive_ = false;
+    puzzlePreviewActive_ = false;
     pollHeroSkeletons();
     if (maker_.playing()) {
         updateMakerPlaytest(dt, input);
         return;
     }
     if (titleScreen_.isOpen() || maker_.isOpen()) {
-        audioSystem_->playMusicForLevel(0);
+        audioSystem_->playMusicForPuzzle();
     }
 #if !SOKOBAN_ENABLE_DEBUG_UI
     (void)previousRenderFrame;
@@ -2236,7 +2232,7 @@ void Application::update(
         gameplaySession_.activeAction().reversed;
     presentation_.advanceClocks(dt, reversed);
 #if SOKOBAN_ENABLE_DEBUG_UI
-    const bool editorDraftPlaying = tools_->levelEditor.playingDraft();
+    const bool editorDraftPlaying = tools_->puzzleEditor.playingDraft();
     if (!editorDraftPlaying && solveCapture_ && solveCapture_->playingDraft) {
         solveCapture_.reset();
     }
@@ -2275,7 +2271,7 @@ void Application::update(
     // menu, modal or fly camera puts the ordinary cursor back.
     tools_->updateEditorCursor(
         !shellMenuOpen() && !tools_->draftExitConfirmationOpen &&
-        !detachedCameraActive && tools_->levelEditor.editingDocument());
+        !detachedCameraActive && tools_->puzzleEditor.editingDocument());
 #endif
     if (shellMenuOpen()) {
         audioSystem_->update(dt, false, false);
@@ -2290,10 +2286,9 @@ void Application::update(
     if (detachedCameraActive) {
         tools_->updateDetachedCamera(dt, input_);
     }
-    if (tools_->levelEditor.editingDocument()) {
+    if (tools_->puzzleEditor.editingDocument()) {
         audioSystem_->update(dt, false, false);
-        audioSystem_->playMusicForLevel(
-            campaign_.inOverworld() ? 0 : campaign_.currentLevel());
+        audioSystem_->playMusicForPuzzle(currentSoundtrack());
         if (!detachedCameraActive) {
             tools_->updateEditorInteraction(
                 input.editor,
@@ -2314,14 +2309,14 @@ void Application::update(
         }
     }
 
-    if (levelTransition_.active()) {
-        updateLevelTransition(dt);
+    if (worldTransition_.active()) {
+        updateWorldTransition(dt);
         audioSystem_->update(dt, false, false);
         return;
     }
 
-    if (!gameplaySession_.readingLectern() && updateScreenPreview(
-            !detachedCameraActive && input.previewScreen,
+    if (!gameplaySession_.readingLectern() && updatePuzzlePreview(
+            !detachedCameraActive && input.previewPuzzle,
             dt)) {
         audioSystem_->update(dt, false, false);
         return;
@@ -2349,7 +2344,7 @@ void Application::update(
     }
 #endif
     const GameplayLoop::UpdateResult gameplayResult = GameplayLoop::update(
-        level_,
+        activeBoard_,
         gameplaySession_,
         presentation_,
         gameplayInput,
@@ -2403,40 +2398,39 @@ void Application::update(
             }
         }
     }
-    presentGameplayEffects(level_, gameplaySession_, presentation_, particleSystem_,
+    presentGameplayEffects(activeBoard_, gameplaySession_, presentation_, particleSystem_,
         turretFlames_, beams_, gameplayResult, input.gameplay, dt);
 #if SOKOBAN_ENABLE_DEBUG_UI
     if (!solutionRoutePlan_ && gameplayResult.draftSolved) {
-        tools_->levelEditor.markDraftSolved();
+        tools_->puzzleEditor.markDraftSolved();
     }
     if (solveCapture_ && (solveCapture_->playingDraft ? gameplayResult.draftSolved
-                                                    : gameplayResult.screenSolved)) {
+                                                    : gameplayResult.puzzleSolved)) {
         auto solve = std::move(solveCapture_);
         tools_->saveSolve(std::move(*solve));
-    } else if (gameplayResult.screenSolved && !campaign_.inOverworld() && developerFilesWritable()) {
+    } else if (gameplayResult.puzzleSolved && !campaign_.inOverworld() && developerFilesWritable()) {
         log::info(log::Category::Editor)
-            << "Campaign solve of level" << campaign_.currentLevel()
-            << "/screen" << campaign_.currentScreen() << " resumed from a checkpoint. "
-               "Play Draft starts the screen at its authored state and captures the full solve.";
+            << "Campaign solve of puzzle " << campaign_.currentPuzzle().value << " resumed from a checkpoint. "
+               "Play Draft starts the puzzle at its authored state and captures the full solve.";
     }
 #endif
-    if (gameplayResult.screenSolved && !solutionRoutePlan_) {
+    if (gameplayResult.puzzleSolved && !solutionRoutePlan_) {
         advanceScreen();
     } else if (!editorDraftPlaying && gameplayResult.stateCommitted &&
         campaign_.deferCheckpoint()) {
-        checkpointCurrentScreen(true);
+        checkpointCurrentWorld(true);
     }
     if (!gameplaySession_.readingLectern() && campaign_.updateDeferredCheckpoint(
             dt,
             gameplaySession_.moving(),
             editorDraftPlaying)) {
-        checkpointCurrentScreen(true);
+        checkpointCurrentWorld(true);
     }
 
-    updateGameplayAudio(dt, level_, gameplaySession_, presentation_);
+    updateGameplayAudio(dt, activeBoard_, gameplaySession_, presentation_);
 }
 
-void Application::presentGameplayEffects(const Level& level, const GameplaySession& session,
+void Application::presentGameplayEffects(const Puzzle& puzzleBoard, const GameplaySession& session,
     GameplayPresentation& presentation, ParticleSystem& particles,
     TurretFlameSystem& turretFlames, BeamEffectSystem& beams,
     const GameplayLoop::UpdateResult& result,
@@ -2488,7 +2482,7 @@ void Application::presentGameplayEffects(const Level& level, const GameplaySessi
     if (input.undoPressed || input.undoDown || input.restartPressed) {
         turretFlames.reset();
     }
-    turretFlames.update(level, session.state(), session.readingLectern() ? 0.0f : dt,
+    turretFlames.update(puzzleBoard, session.state(), session.readingLectern() ? 0.0f : dt,
         &presentation);
     for (const GameplayLoop::UpdateResult::TurretShotPresentation& shot :
          result.turretShots) {
@@ -2499,7 +2493,7 @@ void Application::presentGameplayEffects(const Level& level, const GameplaySessi
     }
     // Beams are traced from where things are drawn, so after the
     // presentation has taken this frame's step.
-    beams.update(level, session.state(), session.readingLectern() ? 0.0f : dt,
+    beams.update(puzzleBoard, session.state(), session.readingLectern() ? 0.0f : dt,
         &presentation);
     playGameplaySounds(result.sounds);
 }
@@ -2527,11 +2521,11 @@ void Application::playUiSounds(std::span<const UiSound> sounds)
     }
 }
 
-void Application::updateGameplayAudio(float dt, const Level& level, const GameplaySession& session,
+void Application::updateGameplayAudio(float dt, const Puzzle& puzzleBoard, const GameplaySession& session,
     const GameplayPresentation& presentation)
 {
     footstepAudioActive_ = dt > 0.0f && !session.readingLectern();
-    walkingHeroesOnGround(level, presentation, session.inFlight(), footfallHeroes_);
+    walkingHeroesOnGround(puzzleBoard, presentation, session.inFlight(), footfallHeroes_);
     bool fallbackWalking = false;
     for (std::size_t index = 0; index < session.state().players.size(); ++index) {
         const auto& player = session.state().players[index];
@@ -2541,54 +2535,51 @@ void Application::updateGameplayAudio(float dt, const Level& level, const Gamepl
             [id](const auto& candidate) { return candidate.motion.target.id == id; });
         if (hero == presentation.players().end() || !hero->motion.moving) continue;
         fallbackWalking |= !footfalls_.tracks(
-            assetManifest_.characterModel(player.character.value_or(level.character())),
+            assetManifest_.characterModel(player.character.value_or(puzzleBoard.character())),
             animationCatalog_.animation(hero->animationUse));
     }
     const auto movementLoops = footstepAudioActive_
-        ? movementLoopState(level, presentation, session.inFlight()) : MovementLoopState {};
+        ? movementLoopState(puzzleBoard, presentation, session.inFlight()) : MovementLoopState {};
     audioSystem_->update(dt, fallbackWalking && footstepAudioActive_,
-        footstepAudioActive_ && stonesScrapingGround(level, presentation, session.inFlight()),
+        footstepAudioActive_ && stonesScrapingGround(puzzleBoard, presentation, session.inFlight()),
         movementLoops.minecartTravel, movementLoops.elevatorTravel,
         AtmosphericAudio::listenerPosition(session.state(), presentation,
             session.activeHeroController()), movementLoops);
-    audioSystem_->playMusicForLevel(
-        maker_.playing() || campaign_.inOverworld() ? 0 : campaign_.currentLevel(),
-        session.activeHeroCharacter());
+    audioSystem_->playMusicForPuzzle(currentSoundtrack(), session.activeHeroCharacter());
 }
 
-void Application::loadCurrentScreen()
+void Application::loadCurrentWorld()
 {
     overworldFogReveal_.reset();
-    refreshLevelCatalogIfNeeded();
-    if (!campaign_.inOverworld() && !campaign_.screenExists(
-            campaign_.currentLevel(), campaign_.currentScreen())) {
+    refreshPuzzleCatalogIfNeeded();
+    if (!campaign_.inOverworld() && !campaign_.puzzleExists(campaign_.currentPuzzle())) {
         restoreProfileLocation();
     }
     const CampaignSession::WorldRestore restore =
         campaign_.prepareWorldLoad(playerProfile_);
 
-    const std::optional<LevelLocation> location = campaign_.inOverworld()
+    const std::optional<PuzzleId> location = campaign_.inOverworld()
         ? std::nullopt
-        : std::optional<LevelLocation> { campaign_.location() };
+        : std::optional<PuzzleId> { campaign_.currentPuzzle() };
     const std::filesystem::path path = campaign_.inOverworld()
         ? (overworldMap_ ? overworldRoot() : overworldPath())
-        : screenPath(campaign_.currentLevel(), campaign_.currentScreen());
+        : puzzlePath(campaign_.currentPuzzle());
 
     auto puzzleDefinition = location
-        ? std::optional { Level::loadDefinitionFromFile(path) } : std::nullopt;
-    Level loadedLevel = puzzleDefinition
-        ? Level::loadFromDefinition(*puzzleDefinition, pathText(path))
-        : catalogOverworldLevel();
+        ? std::optional { Puzzle::loadDefinitionFromFile(path) } : std::nullopt;
+    Puzzle loadedPuzzle = puzzleDefinition
+        ? Puzzle::loadFromDefinition(*puzzleDefinition, pathText(path))
+        : catalogOverworldBoard();
 
-    const bool shippedLevels = campaignLibrary_.usesShippedLevels(activeCampaign_);
-    const bool restored = applyLevel(
-        std::move(loadedLevel),
+    const bool shippedPuzzles = campaignLibrary_.usesShippedPuzzles(activeCampaign_);
+    const bool restored = applyPuzzle(
+        std::move(loadedPuzzle),
         restore.snapshot ? &*restore.snapshot : nullptr,
-        shippedLevels ? location : std::nullopt,
+        shippedPuzzles ? location : std::nullopt,
         campaign_.inOverworld() && overworldMap_.has_value());
-    if (shippedLevels) {
+    if (shippedPuzzles) {
         gameplayGroundGeometrySource_ = (campaign_.inOverworld() && overworldMap_
-            ? path / "layout.json" : path).lexically_relative(activeCampaign_.levelsRoot);
+            ? path / "layout.json" : path).lexically_relative(activeCampaign_.contentRoot);
     }
     if (restore.checkpointMatched && !restored) {
         log::warning(log::Category::Persistence)
@@ -2597,13 +2588,13 @@ void Application::loadCurrentScreen()
         if (campaign_.inOverworld()) {
             playerProfile_.overworldCheckpoint.reset();
         } else {
-            playerProfile_.activeScreen.reset();
+            playerProfile_.activePuzzle.reset();
         }
     }
     campaign_.finishWorldLoad(playerProfile_);
 #if SOKOBAN_ENABLE_DEBUG_UI
     draftWorldLoaded_ = false;
-    if (location && developerFilesWritable() && shippedLevels) {
+    if (location && developerFilesWritable() && shippedPuzzles) {
         const auto& state = gameplaySession_.state();
         const EntityId firstController = state.players.empty()
             ? invalidEntityId : rules::playerControllerId(state, 0);
@@ -2614,19 +2605,18 @@ void Application::loadCurrentScreen()
                 gameplaySession_.activeHeroController() == firstController);
         if (atAuthoredStart) {
             solveCapture_ = std::make_unique<solution::SolveToStore>(solution::SolveToStore {
-                .name = "level" + std::to_string(location->level) +
-                    "/screen" + std::to_string(location->screen),
+                .name = "puzzle" + std::to_string(location->value),
                 .definition = std::move(*puzzleDefinition),
                 .playingDraft = false,
             });
         }
     }
-    tools_->levelEditor.setPlayingDraft(false);
-    tools_->levelEditor.setEditingDocument(false);
+    tools_->puzzleEditor.setPlayingDraft(false);
+    tools_->puzzleEditor.setEditingDocument(false);
     tools_->hoverCell.reset();
     tools_->pickedCell.reset();
 #endif
-    checkpointCurrentScreen(true);
+    checkpointCurrentWorld(true);
     upcomingAssetPrefetchPending_ = true;
 
     log::debug(log::Category::Gameplay)
@@ -2634,16 +2624,16 @@ void Application::loadCurrentScreen()
         << (campaign_.inOverworld() ? "the overworld" : "puzzle");
 }
 
-bool Application::applyLevel(
-    Level level,
+bool Application::applyPuzzle(
+    Puzzle puzzleBoard,
     const GameplaySession::Snapshot* snapshot,
-    std::optional<LevelLocation> location,
+    std::optional<PuzzleId> location,
     bool composedOverworld)
 {
 #if SOKOBAN_ENABLE_DEBUG_UI
     solveCapture_.reset();
 #endif
-    // A level change makes speculative work for the prior world irrelevant,
+    // A world change makes speculative work for the prior world irrelevant,
     // and its warm set with it. Running tasks may finish, but queued disk
     // work is discarded before it competes with the assets the player is
     // about to see.
@@ -2658,23 +2648,23 @@ bool Application::applyLevel(
     // Both requests may name content that is not on screen yet, so they
     // queue behind what the first frame draws.
     if (composedOverworld) {
-        renderer_.warmAssets(renderActionAssetRequirementsForLevel(
-            level, assetManifest_, &animationCatalog_));
+        renderer_.warmAssets(renderActionAssetRequirementsForPuzzle(
+            puzzleBoard, assetManifest_, &animationCatalog_));
     } else {
-        renderer_.warmAssets(renderAssetRequirementsForLevel(
-            level, assetManifest_, location, &animationCatalog_));
+        renderer_.warmAssets(renderAssetRequirementsForPuzzle(
+            puzzleBoard, assetManifest_, location, &animationCatalog_));
     }
     gameplayGroundGeometryStore_.invalidate();
     gameplayGroundGeometrySource_.clear();
-    level_ = std::move(level);
+    activeBoard_ = std::move(puzzleBoard);
     bool restored = snapshot && gameplaySession_.restore(
-        level_, *snapshot, campaign_.inOverworld());
+        activeBoard_, *snapshot, campaign_.inOverworld());
     if (restored && composedOverworld && overworldMap_ &&
         !overworldActionStateAllowed(*overworldMap_, gameplaySession_.state())) {
         restored = false;
     }
     if (!restored) {
-        gameplaySession_.reset(level_);
+        gameplaySession_.reset(activeBoard_);
     }
     if (composedOverworld && overworldMap_) {
         gameplaySession_.setActionAdmissionPolicy([this](const GameState& state) {
@@ -2685,10 +2675,8 @@ bool Application::applyLevel(
         gameplaySession_.clearActionAdmissionPolicy();
     }
     presentation_.resetEntities(gameplaySession_.state());
-    audioSystem_->setAtmosphericLevel(level_);
-    audioSystem_->playMusicForLevel(
-        campaign_.inOverworld() ? 0 : campaign_.currentLevel(),
-        gameplaySession_.activeHeroCharacter());
+    audioSystem_->setAtmosphericBoard(activeBoard_);
+    audioSystem_->playMusicForPuzzle(currentSoundtrack(), gameplaySession_.activeHeroCharacter());
     particleSystem_.reset();
     turretFlames_.reset();
     beams_.reset();
@@ -2706,15 +2694,15 @@ void Application::advanceScreen()
         return;
     }
     const int moveCount = gameplaySession_.playerMoveCount();
-    beginLevelTransition([this, moveCount] {
-        refreshLevelCatalogIfNeeded();
-        if (!campaign_.screenExists(campaign_.currentLevel(), campaign_.currentScreen())) {
-            loadCurrentScreen();
+    beginWorldTransition([this, moveCount] {
+        refreshPuzzleCatalogIfNeeded();
+        if (!campaign_.puzzleExists(campaign_.currentPuzzle())) {
+            loadCurrentWorld();
             return;
         }
         const bool campaignWasComplete = campaign_.allTargetsCompleted(playerProfile_);
         handlePuzzleCompleted(campaign_.completePuzzle(
-            playerProfile_, moveCount, &catalogOverworldLevel()), campaignWasComplete);
+            playerProfile_, moveCount), campaignWasComplete);
     }, GameplaySound::WorldReturn);
 }
 
@@ -2722,7 +2710,7 @@ void Application::handlePuzzleCompleted(
     const CampaignSession::PuzzleCompleted& completed, bool campaignWasComplete)
 {
     auto& checkpoint = playerProfile_.overworldCheckpoint;
-    if (!completed.nextPuzzle && overworldMap_ && checkpoint &&
+    if (overworldMap_ && checkpoint &&
         checkpoint->topologyFingerprint == overworldMap_->fingerprint()) {
         const auto screen = CampaignSession::sharedPlayerScreen(
             *overworldMap_, checkpoint->session.state);
@@ -2732,81 +2720,75 @@ void Application::handlePuzzleCompleted(
         }
     }
     persistProfile(true);
-    if (completed.nextPuzzle) {
-        (void)campaign_.startPuzzle(playerProfile_, *completed.nextPuzzle);
-    }
-    loadCurrentScreen();
+    loadCurrentWorld();
     if (completed.gameCompleted && !campaignWasComplete) {
         audioSystem_->playOneShot(soundSetName(GameplaySound::CampaignComplete), 0.0f,
             { .survivesWorldChange = true });
     }
 }
 
-void Application::beginLevelTransition(
+void Application::beginWorldTransition(
     std::function<void()> midpointAction, std::optional<GameplaySound> sound)
 {
-    if (!midpointAction || !levelTransition_.start()) {
+    if (!midpointAction || !worldTransition_.start()) {
         return;
     }
-    levelTransitionMidpointAction_ = std::move(midpointAction);
+    worldTransitionMidpointAction_ = std::move(midpointAction);
     if (sound) {
         audioSystem_->playOneShot(soundSetName(*sound), 0.0f,
             { .survivesWorldChange = true });
     }
-    screenPreviewActive_ = false;
+    puzzlePreviewActive_ = false;
 }
 
-void Application::updateLevelTransition(float dt)
+void Application::updateWorldTransition(float dt)
 {
-    const LevelTransition::UpdateResult result = levelTransition_.update(dt);
-    if (!result.midpointReached || !levelTransitionMidpointAction_) {
+    const WorldTransition::UpdateResult result = worldTransition_.update(dt);
+    if (!result.midpointReached || !worldTransitionMidpointAction_) {
         return;
     }
 
     std::function<void()> action =
-        std::move(levelTransitionMidpointAction_);
-    levelTransitionMidpointAction_ = {};
+        std::move(worldTransitionMidpointAction_);
+    worldTransitionMidpointAction_ = {};
     action();
 }
 
-const Level::ScreenSelector* Application::currentOverworldSelector() const
+const Puzzle::PuzzleSelector* Application::currentOverworldSelector() const
 {
     if (!campaign_.gameLoaded() || !campaign_.inOverworld() ||
-        levelTransition_.active() || shellMenuOpen()
+        worldTransition_.active() || shellMenuOpen()
 #if SOKOBAN_ENABLE_DEBUG_UI
-        || tools_->levelEditor.editingDocument() ||
-        tools_->levelEditor.playingDraft() || tools_->detachedCameraActive()
+        || tools_->puzzleEditor.editingDocument() ||
+        tools_->puzzleEditor.playingDraft() || tools_->detachedCameraActive()
 #endif
     ) {
         return nullptr;
     }
-    return CampaignSession::selectorForInteraction(level_, gameplaySession_);
+    return CampaignSession::selectorForInteraction(activeBoard_, gameplaySession_);
 }
 
 bool Application::tryEnterSelector()
 {
-    const Level::ScreenSelector* sharedSelector =
+    const Puzzle::PuzzleSelector* sharedSelector =
         currentOverworldSelector();
     if (!sharedSelector || !sharedSelector->target) {
         if (sharedSelector) {
             log::warning(log::Category::Gameplay)
                 << "Selector " << sharedSelector->id
-                << " has no assigned screen";
+                << " has no assigned puzzle";
         }
         return false;
     }
-    if (!campaign_.screenExists(
-            sharedSelector->target->level,
-            sharedSelector->target->screen)) {
+    if (!campaign_.puzzleExists(*sharedSelector->target)) {
         log::warning(log::Category::Gameplay)
             << "Selector " << sharedSelector->id
-            << " targets missing screen " << sharedSelector->target->level
-            << ':' << sharedSelector->target->screen;
+            << " targets missing puzzle " << sharedSelector->target->value;
         return false;
     }
     if (campaign_.selectorViewState(
             playerProfile_, *sharedSelector->target, sharedSelector->id).status ==
-        ScreenSelectorStatus::Unavailable) {
+        PuzzleSelectorStatus::Unavailable) {
         log::debug(log::Category::Gameplay)
             << "Selector " << sharedSelector->id
             << " has an unfinished prerequisite";
@@ -2814,105 +2796,100 @@ bool Application::tryEnterSelector()
     }
 
     // Queue the current return point before changing the profile context.
-    checkpointCurrentScreen(true);
-    const LevelLocation target = *sharedSelector->target;
-    beginLevelTransition([this, target] {
-        refreshLevelCatalogIfNeeded();
+    checkpointCurrentWorld(true);
+    const PuzzleId target = *sharedSelector->target;
+    beginWorldTransition([this, target] {
+        refreshPuzzleCatalogIfNeeded();
         (void)campaign_.startPuzzle(playerProfile_, target);
-        loadCurrentScreen();
+        loadCurrentWorld();
     }, GameplaySound::WorldEnter);
     return true;
 }
 
-bool Application::updateScreenPreview(bool requested, float dt)
+bool Application::updatePuzzlePreview(bool requested, float dt)
 {
     if (!requested) {
         return false;
     }
 
-    const Level::ScreenSelector* selector =
+    const Puzzle::PuzzleSelector* selector =
         currentOverworldSelector();
     if (!selector || !selector->target ||
-        !campaign_.screenExists(
-            selector->target->level, selector->target->screen) ||
+        !campaign_.puzzleExists(*selector->target) ||
         campaign_.selectorViewState(
             playerProfile_, *selector->target, selector->id).status ==
-            ScreenSelectorStatus::Unavailable) {
+            PuzzleSelectorStatus::Unavailable) {
         return false;
     }
 
-    if (!screenPreviewLevel_ ||
-        screenPreviewTarget_ != selector->target) {
+    if (!previewPuzzle_ ||
+        puzzlePreviewTarget_ != selector->target) {
         try {
-            Level preview = Level::loadFromFile(screenPath(
-                selector->target->level,
-                selector->target->screen));
-            screenPreviewSession_.reset(preview);
-            screenPreviewPresentation_.resetEntities(
-                screenPreviewSession_.state());
-            screenPreviewLevel_ = std::move(preview);
-            screenPreviewTarget_ = *selector->target;
+            Puzzle preview = Puzzle::loadFromFile(puzzlePath(*selector->target));
+            puzzlePreviewSession_.reset(preview);
+            puzzlePreviewPresentation_.resetEntities(
+                puzzlePreviewSession_.state());
+            previewPuzzle_ = std::move(preview);
+            puzzlePreviewTarget_ = *selector->target;
             previewGroundGeometryStore_.invalidate();
-            previewGroundGeometrySource_ = screenPath(
-                selector->target->level, selector->target->screen)
-                .lexically_relative(activeCampaign_.levelsRoot);
+            previewGroundGeometrySource_ = puzzlePath(*selector->target)
+                .lexically_relative(activeCampaign_.contentRoot);
         } catch (const std::exception& error) {
             log::error(log::Category::Gameplay)
-                << "Could not preview screen "
-                << selector->target->level << ':'
-                << selector->target->screen << ": " << error.what();
-            screenPreviewLevel_.reset();
-            screenPreviewTarget_.reset();
+                << "Could not preview puzzle "
+                << selector->target->value << ": " << error.what();
+            previewPuzzle_.reset();
+            puzzlePreviewTarget_.reset();
             return false;
         }
     }
 
-    screenPreviewPresentation_.advanceClocks(dt, false);
-    screenPreviewActive_ = true;
+    puzzlePreviewPresentation_.advanceClocks(dt, false);
+    puzzlePreviewActive_ = true;
     return true;
 }
 
 std::optional<RenderFrameData>
-Application::buildScreenPreviewRenderFrame(FrameArena& arena) const
+Application::buildPuzzlePreviewRenderFrame(FrameArena& arena) const
 {
-    if (!screenPreviewActive_ || !screenPreviewLevel_ ||
-        !screenPreviewTarget_) {
+    if (!puzzlePreviewActive_ || !previewPuzzle_ ||
+        !puzzlePreviewTarget_) {
         return std::nullopt;
     }
 
-    const GameState& projectedState = screenPreviewSession_.projectedStateView();
-    const auto& activationPreview = screenPreviewSession_.activationPreview(*screenPreviewLevel_);
-    const bool shippedLevels = campaignLibrary_.usesShippedLevels(activeCampaign_);
+    const GameState& projectedState = puzzlePreviewSession_.projectedStateView();
+    const auto& activationPreview = puzzlePreviewSession_.activationPreview(*previewPuzzle_);
+    const bool shippedPuzzles = campaignLibrary_.usesShippedPuzzles(activeCampaign_);
     RenderFrameData frame = RenderFrameBuilder::buildGameplay({
         .manifest = assetManifest_,
-        .level = *screenPreviewLevel_,
-        .state = screenPreviewSession_.state(),
+        .puzzle = *previewPuzzle_,
+        .state = puzzlePreviewSession_.state(),
         .activeHeroController =
-            screenPreviewSession_.activeHeroController(),
+            puzzlePreviewSession_.activeHeroController(),
         .moving = false,
         .projectedState = projectedState,
-        .presentation = screenPreviewPresentation_,
+        .presentation = puzzlePreviewPresentation_,
         .settings = presentationSettings_,
         .animations = &animationCatalog_,
         .conveyorBeltScrollOffset =
-            screenPreviewPresentation_.conveyorBeltScrollOffset(
-                screenPreviewSession_.stepDurationSeconds()),
-        .levelLocation = screenPreviewTarget_,
-        .useNumberedGroundMaps = shippedLevels,
-        .selectorState = [this](LevelLocation target) {
+            puzzlePreviewPresentation_.conveyorBeltScrollOffset(
+                puzzlePreviewSession_.stepDurationSeconds()),
+        .puzzleId = puzzlePreviewTarget_,
+        .useNumberedGroundMaps = shippedPuzzles,
+        .selectorState = [this](PuzzleId target) {
             return campaign_.selectorViewState(playerProfile_, target);
         },
         .cachedActivationPreviews = true,
         .activationPreview = activationPreview ? &*activationPreview : nullptr,
-        .invalidMirrorBeams = screenPreviewSession_.invalidMirrorBeams(*screenPreviewLevel_),
-        .invalidMirrorEntities = screenPreviewSession_.invalidMirrorPreview(*screenPreviewLevel_).entities,
+        .invalidMirrorBeams = puzzlePreviewSession_.invalidMirrorBeams(*previewPuzzle_),
+        .invalidMirrorEntities = puzzlePreviewSession_.invalidMirrorPreview(*previewPuzzle_).entities,
         .groundGeometryCache = &previewGroundGeometryCache_,
         .moodLibrary = &maker_.moodLibrary(),
     }, arena);
-    if (shippedLevels && presentationSettings_.geometry.smoothGroundRim &&
+    if (shippedPuzzles && presentationSettings_.geometry.smoothGroundRim &&
         presentationSettings_.geometry.processGroundGeometry) {
         frame.processedGroundArtifact = previewGroundGeometryStore_.get(
-            previewGroundGeometrySource_, *screenPreviewLevel_, assetManifest_,
+            previewGroundGeometrySource_, *previewPuzzle_, assetManifest_,
             previewGroundGeometryCache_.rebuildCount(), assetRoot_);
     }
     // The preview and live world can contain the same stable actor IDs. Keep
@@ -2934,14 +2911,13 @@ void Application::drawSelectorPrompt(
         return;
     }
 
-    const Level::ScreenSelector* selector =
+    const Puzzle::PuzzleSelector* selector =
         currentOverworldSelector();
     if (!selector || !selector->target ||
-        !campaign_.screenExists(
-            selector->target->level, selector->target->screen) ||
+        !campaign_.puzzleExists(*selector->target) ||
         campaign_.selectorViewState(
             playerProfile_, *selector->target, selector->id).status ==
-            ScreenSelectorStatus::Unavailable ||
+            PuzzleSelectorStatus::Unavailable ||
         presentation_.players().empty()) {
         return;
     }
@@ -2968,7 +2944,7 @@ void Application::drawSelectorPrompt(
             input_.bindings(), InputAction::MenuConfirm, device);
     const InputBinding* previewBinding =
         SelectorPrompt::bindingView(
-            input_.bindings(), InputAction::PreviewScreen, device);
+            input_.bindings(), InputAction::PreviewPuzzle, device);
     if (arrowTip && enterBinding && previewBinding) {
         const GamepadPresentation gamepad = input_.activeGamepadPresentation();
         const std::optional<InputPromptGlyph> enterGlyph =
@@ -2983,7 +2959,7 @@ void Application::drawSelectorPrompt(
                     input_.bindings(), InputAction::MenuConfirm, device, ui_.frameArena());
             const std::string_view previewLabel =
                 SelectorPrompt::bindingLabel(
-                    input_.bindings(), InputAction::PreviewScreen, device, ui_.frameArena());
+                    input_.bindings(), InputAction::PreviewPuzzle, device, ui_.frameArena());
             if (!enterLabel.empty() && !previewLabel.empty()) {
                 SelectorPrompt::draw(ui_, *arrowTip, enterLabel, previewLabel);
             }
@@ -3051,9 +3027,9 @@ void Application::drawAssetLoadingOverlay(Vec2 viewport)
     }
 }
 
-void Application::drawScreenPreviewOverlay(Vec2 viewport)
+void Application::drawPuzzlePreviewOverlay(Vec2 viewport)
 {
-    ScreenPreviewOverlay::draw(ui_, viewport);
+    PuzzlePreviewOverlay::draw(ui_, viewport);
 }
 
 void Application::openTitleScreen()
@@ -3061,7 +3037,7 @@ void Application::openTitleScreen()
     refreshCampaignList();
     titleScreen_.setSaveSlots(saveSlotInfos(), saveSlots_.activeSlot());
     titleScreen_.open();
-    audioSystem_->playMusicForLevel(0);
+    audioSystem_->playMusicForPuzzle();
 }
 
 void Application::refreshCampaignList()
@@ -3079,13 +3055,13 @@ void Application::refreshCampaignList()
 
 void Application::activateCampaign(CampaignInfo incoming, const std::function<void()>& commit)
 {
-    if (incoming.id == activeCampaign_.id && incoming.levelsRoot == activeCampaign_.levelsRoot) {
+    if (incoming.id == activeCampaign_.id && incoming.contentRoot == activeCampaign_.contentRoot) {
         commit();
         activeCampaign_.name = std::move(incoming.name);
         return;
     }
-    auto content = loadCampaignContent(incoming.levelsRoot);
-    if (campaign_.gameLoaded()) checkpointCurrentScreen(true);
+    auto content = loadCampaignContent(incoming.contentRoot);
+    if (campaign_.gameLoaded()) checkpointCurrentWorld(true);
     else persistProfile(true);
     if (!saveSlots_.flush().allPersisted()) {
         throw std::runtime_error("Could not finish saving the current campaign.");
@@ -3107,11 +3083,11 @@ void Application::activateCampaign(CampaignInfo incoming, const std::function<vo
     playerProfile_ = std::move(profile);
     activeCampaign_ = std::move(incoming);
     installCampaignContent(std::move(content));
-    levelTransition_ = {};
-    levelTransitionMidpointAction_ = {};
-    screenPreviewActive_ = false;
-    screenPreviewLevel_.reset();
-    screenPreviewTarget_.reset();
+    worldTransition_ = {};
+    worldTransitionMidpointAction_ = {};
+    puzzlePreviewActive_ = false;
+    previewPuzzle_.reset();
+    puzzlePreviewTarget_.reset();
     overworldFogReveal_.reset();
     overworldOverviewProgress_ = 0.0f;
     overworldTransitionPlanner_.cancel();
@@ -3120,8 +3096,8 @@ void Application::activateCampaign(CampaignInfo incoming, const std::function<vo
 #if SOKOBAN_ENABLE_DEBUG_UI
     solveCapture_.reset();
     draftWorldLoaded_ = false;
-    tools_->levelEditor.setEditingDocument(false);
-    tools_->levelEditor.setPlayingDraft(false);
+    tools_->puzzleEditor.setEditingDocument(false);
+    tools_->puzzleEditor.setPlayingDraft(false);
 #endif
 }
 
@@ -3186,7 +3162,7 @@ std::vector<SaveSlotInfo> Application::saveSlotInfos() const
         slots.push_back({
             .state = summary.state,
             .completed = summary.completed,
-            .completedLevels = summary.completedLevels,
+            .completedPuzzles = summary.completedPuzzles,
         });
     }
     return slots;
@@ -3204,7 +3180,7 @@ bool Application::switchSaveSlot(int slot)
     // Settle the outgoing slot on disk first. Not gated on the world being
     // idle - see the destructor for why that gate was wrong under concurrency.
     if (campaign_.gameLoaded()) {
-        checkpointCurrentScreen(true);
+        checkpointCurrentWorld(true);
     } else {
         persistProfile(true);
     }
@@ -3284,7 +3260,7 @@ ShellFacts Application::shellFacts() const
         .titleOpen = titleScreen_.isOpen(),
         .titleAtMainPage = titleScreen_.page() == TitleScreen::Page::Main,
 #if SOKOBAN_ENABLE_DEBUG_UI
-        .editorActive = tools_->levelEditor.editingDocument() || draftWorldLoaded_,
+        .editorActive = tools_->puzzleEditor.editingDocument() || draftWorldLoaded_,
 #endif
         .makerOpen = maker_.isOpen(),
     };
@@ -3300,9 +3276,9 @@ void Application::handleShellEvent(const ShellEvent& event)
 void Application::executeShellCommand(const ShellCommand& command)
 {
     std::visit(flow::Overloaded {
-        [&](const shell::LoadCurrentScreen&) {
+        [&](const shell::LoadCurrentWorld&) {
             restoreProfileLocation();
-            loadCurrentScreen();
+            loadCurrentWorld();
         },
         [&](const shell::ResumeCampaign&) {
 #if SOKOBAN_ENABLE_DEBUG_UI
@@ -3374,12 +3350,12 @@ bool Application::shellMenuOpen() const
 void Application::startNewGame()
 {
     titleScreen_.close();
-    refreshLevelCatalogIfNeeded();
+    refreshPuzzleCatalogIfNeeded();
     campaign_.startNewGame(playerProfile_);
-    loadCurrentScreen();
+    loadCurrentWorld();
 }
 
-void Application::checkpointCurrentScreen(bool immediateSave)
+void Application::checkpointCurrentWorld(bool immediateSave)
 {
 #if SOKOBAN_ENABLE_DEBUG_UI
     if (draftWorldLoaded_) {
@@ -3460,67 +3436,69 @@ InputRouter::RoutingContext Application::inputRoutingContext() const
         .makerBoardFocused = maker_.boardCursorFocused(),
     };
 #if SOKOBAN_ENABLE_DEBUG_UI
-    context.editorEditing = tools_->levelEditor.editingDocument();
+    context.editorEditing = tools_->puzzleEditor.editingDocument();
     context.tilePlacementReady = context.editorEditing &&
-        tools_->levelEditor.tool() == LevelEditor::Tool::Tiles;
+        tools_->puzzleEditor.tool() == PuzzleEditor::Tool::Tiles;
     context.decorationPlacementReady =
         context.editorEditing &&
-        tools_->levelEditor.placingDecoration();
+        tools_->puzzleEditor.placingDecoration();
     context.tileDecorationPlacementReady = context.decorationPlacementReady &&
-        tools_->levelEditor.tool() == LevelEditor::Tool::TileDecorations;
+        tools_->puzzleEditor.tool() == PuzzleEditor::Tool::TileDecorations;
     context.editorViewportShortcutsAllowed =
         renderer_.allowsViewportShortcuts();
-    context.draftPlaying = tools_->levelEditor.playingDraft();
+    context.draftPlaying = tools_->puzzleEditor.playingDraft();
     context.draftExitConfirmationOpen = tools_->draftExitConfirmationOpen;
 #endif
     return context;
 }
 
-std::filesystem::path Application::screenPath(
-    int levelIndex,
-    int screenIndex) const
+std::optional<PuzzleId> Application::currentSoundtrack() const
 {
-    if (const auto* path = puzzleCatalog_.findScreen({ levelIndex, screenIndex })) {
-        return *path;
-    }
-    throw std::out_of_range("puzzle screen " + std::to_string(levelIndex) + ':' +
-        std::to_string(screenIndex) + " is not in the staged catalog");
+    if (maker_.playing() || campaign_.inOverworld()) return std::nullopt;
+    const auto* puzzle = puzzleCatalog_.find(campaign_.currentPuzzle());
+    return puzzle ? puzzle->soundtrack : std::nullopt;
+}
+
+std::filesystem::path Application::puzzlePath(PuzzleId id) const
+{
+    if (const auto* puzzle = puzzleCatalog_.find(id)) return puzzle->path;
+    throw std::out_of_range("Puzzle " + std::to_string(id.value) + " is missing from the campaign");
 }
 
 std::filesystem::path Application::overworldPath() const
 {
-    return activeCampaign_.levelsRoot / "overworld.scr";
+    return activeCampaign_.contentRoot / "overworld.scr";
 }
 
 std::filesystem::path Application::overworldRoot() const
 {
-    return activeCampaign_.levelsRoot / "overworld";
+    return activeCampaign_.contentRoot / "overworld";
 }
 
-const Level& Application::catalogOverworldLevel() const
+const Puzzle& Application::catalogOverworldBoard() const
 {
-    return overworldMap_ ? overworldMap_->level() : *legacyOverworld_;
+    return overworldMap_ ? overworldMap_->board() : *legacyOverworld_;
 }
 
-void Application::refreshLevelCatalogIfNeeded()
+void Application::refreshPuzzleCatalogIfNeeded()
 {
 #if SOKOBAN_ENABLE_DEBUG_UI
-    observeEditorLevelPublications();
+    observeEditorPuzzlePublications();
 #endif
-    if (levelCatalogStale_) {
+    if (puzzleCatalogStale_) {
         try {
-            buildLevelCatalog();
+            buildPuzzleCatalog();
         } catch (const std::exception& error) {
-            levelCatalogStale_ = false;
+            puzzleCatalogStale_ = false;
             log::error(log::Category::Gameplay)
                 << "Could not refresh staged campaign catalog: " << error.what();
         }
     }
 }
 
-void Application::buildLevelCatalog()
+void Application::buildPuzzleCatalog()
 {
-    installCampaignContent(loadCampaignContent(activeCampaign_.levelsRoot, campaign_));
+    installCampaignContent(loadCampaignContent(activeCampaign_.contentRoot, campaign_));
 }
 
 void Application::installCampaignContent(CampaignContent content)
@@ -3529,18 +3507,15 @@ void Application::installCampaignContent(CampaignContent content)
     overworldMap_ = std::move(content.overworld);
     legacyOverworld_ = std::move(content.legacyOverworld);
     campaign_ = std::move(content.session);
-    levelCatalogStale_ = false;
+    puzzleCatalogStale_ = false;
 }
 
 void Application::restoreProfileLocation()
 {
-    refreshLevelCatalogIfNeeded();
+    refreshPuzzleCatalogIfNeeded();
     const bool restoringOverworld =
         playerProfile_.worldContext == PlayerProfile::WorldContext::Overworld;
-    const LevelLocation saved {
-        .level = playerProfile_.currentLevel,
-        .screen = playerProfile_.currentScreen,
-    };
+    const auto saved = playerProfile_.currentPuzzle;
     if (!campaign_.restoreProfileLocation(playerProfile_)) {
         if (restoringOverworld) {
             log::warning(log::Category::Persistence)
@@ -3548,15 +3523,14 @@ void Application::restoreProfileLocation()
                    "topology; returning to the authored start";
         } else {
             log::warning(log::Category::Persistence)
-                << "Saved level location " << saved.level << ':' <<
-                saved.screen << " does not exist; falling back to the overworld";
+                << "Saved puzzle " << saved.value << " does not exist; falling back to the overworld";
         }
     }
 }
 
 void Application::serviceUpcomingAssetPrefetch()
 {
-    if (levelCatalogStale_) {
+    if (puzzleCatalogStale_) {
         return;
     }
     if (upcomingAssetPrefetchPending_) {
@@ -3565,14 +3539,14 @@ void Application::serviceUpcomingAssetPrefetch()
         overworldTransitionPlanner_.cancel();
         puzzleAssetPrefetchPending_ = false;
 #if SOKOBAN_ENABLE_DEBUG_UI
-        if (tools_->levelEditor.editingDocument() ||
-            tools_->levelEditor.playingDraft()) {
+        if (tools_->puzzleEditor.editingDocument() ||
+            tools_->puzzleEditor.playingDraft()) {
             return;
         }
 #endif
         // Overworld plans are queued ahead of the puzzles, which the player
         // reaches only through the overworld.
-        const bool shippedLevels = campaignLibrary_.usesShippedLevels(activeCampaign_);
+        const bool shippedPuzzles = campaignLibrary_.usesShippedPuzzles(activeCampaign_);
         try {
             if (campaign_.gameLoaded()) {
                 if (campaign_.inOverworld() && overworldMap_) {
@@ -3584,7 +3558,7 @@ void Application::serviceUpcomingAssetPrefetch()
                     // replans from the new screen.
                     renderer_.preloadAssets(overworldTransitionPlanner_.begin(
                         *overworldMap_, campaign_.activeOverworldScreen(),
-                        assetManifest_, &animationCatalog_, shippedLevels));
+                        assetManifest_, &animationCatalog_, shippedPuzzles));
                 }
             } else if (campaign_.inOverworld()) {
                 // Still on the title, and Continue or New Game opens the
@@ -3594,9 +3568,9 @@ void Application::serviceUpcomingAssetPrefetch()
                 renderer_.preloadAssets(overworldMap_
                     ? renderAssetRequirementsForOverworldNeighborhood(
                           *overworldMap_, campaign_.activeOverworldScreen(),
-                          assetManifest_, &animationCatalog_, shippedLevels)
-                    : renderAssetRequirementsForLevel(
-                          catalogOverworldLevel(), assetManifest_,
+                          assetManifest_, &animationCatalog_, shippedPuzzles)
+                    : renderAssetRequirementsForPuzzle(
+                          catalogOverworldBoard(), assetManifest_,
                           std::nullopt, &animationCatalog_));
             }
         } catch (const std::exception& error) {
@@ -3631,26 +3605,26 @@ void Application::serviceUpcomingAssetPrefetch()
 
 void Application::prefetchUpcomingPuzzleAssets()
 {
-    std::vector<LevelLocation> targets;
+    std::vector<PuzzleId> targets;
     if (!campaign_.gameLoaded() && !campaign_.inOverworld()) {
-        targets.push_back({ campaign_.currentLevel(), campaign_.currentScreen() });
+        targets.push_back(campaign_.currentPuzzle());
     } else {
         targets = puzzleAssetPrefetchTargets(
             campaign_, playerProfile_, overworldMap_ ? &*overworldMap_ : nullptr);
     }
     RenderAssetRequirements requirements;
-    const bool shippedLevels = campaignLibrary_.usesShippedLevels(activeCampaign_);
-    for (LevelLocation target : targets) {
+    const bool shippedPuzzles = campaignLibrary_.usesShippedPuzzles(activeCampaign_);
+    for (PuzzleId target : targets) {
         try {
-            requirements.merge(renderAssetRequirementsForLevel(
-                Level::loadFromFile(screenPath(target.level, target.screen)),
+            requirements.merge(renderAssetRequirementsForPuzzle(
+                Puzzle::loadFromFile(puzzlePath(target)),
                 assetManifest_,
-                shippedLevels ? std::optional { target } : std::nullopt,
+                shippedPuzzles ? std::optional { target } : std::nullopt,
                 &animationCatalog_));
         } catch (const std::exception& error) {
             log::warning(log::Category::Assets)
                 << "asset preload skipped "
-                << target.level << ':' << target.screen
+                << target.value
                 << ": " << error.what();
         }
     }
@@ -3659,7 +3633,7 @@ void Application::prefetchUpcomingPuzzleAssets()
 
 void Application::warmEditedModuleBodies(const RenderFrameData& frame)
 {
-    // A played level asks only for the ground and cliff bodies it draws. An
+    // A played puzzle asks only for the ground and cliff bodies it draws. An
     // edit can change which body any neighbouring cell selects, and one that
     // is not loaded yet would leave its cell empty for a few frames, so an
     // edited board keeps every body of the variants it uses loaded. Hover
@@ -3689,13 +3663,13 @@ void Application::resumeCampaign()
 {
     tools_->splatPainter.close();
     tools_->draftExitConfirmationOpen = false;
-    if (draftWorldLoaded_ || levelCatalogStale_) {
+    if (draftWorldLoaded_ || puzzleCatalogStale_) {
         if (!draftWorldLoaded_) {
-            checkpointCurrentScreen(false);
+            checkpointCurrentWorld(false);
         }
-        loadCurrentScreen();
+        loadCurrentWorld();
     } else {
-        tools_->levelEditor.setEditingDocument(false);
+        tools_->puzzleEditor.setEditingDocument(false);
         tools_->hoverCell.reset();
         tools_->pickedCell.reset();
         upcomingAssetPrefetchPending_ = true;
@@ -3703,12 +3677,12 @@ void Application::resumeCampaign()
     DebugUi::requestGameViewportFocus();
 }
 
-void Application::startEditorDraft(Level level, bool fromAuthoredStart)
+void Application::startEditorDraft(Puzzle puzzleBoard, bool fromAuthoredStart)
 {
     // F5 can return to the editor while the draft still owns the gameplay
     // session. Save the campaign before the first draft replaces that session.
     if (!draftWorldLoaded_) {
-        checkpointCurrentScreen(true);
+        checkpointCurrentWorld(true);
         draftWorldLoaded_ = true;
     }
     // A puzzle draft keeps the campaign wherever it currently is,
@@ -3716,33 +3690,33 @@ void Application::startEditorDraft(Level level, bool fromAuthoredStart)
     // than from the unrelated campaign location. Composed
     // overworld drafts select maps through their per-screen
     // regions instead.
-    const std::optional<LevelLocation> draftLocation =
-        tools_->levelEditor.draftOverworldMap()
+    const std::optional<PuzzleId> draftLocation =
+        tools_->puzzleEditor.draftOverworldMap()
         ? std::nullopt
-        : levelLocationFromScreenPath(
-              tools_->levelEditor.loadedDocumentPath());
+        : puzzleIdFromPath(
+              tools_->puzzleEditor.loadedDocumentPath());
     // Playing a draft leaves the document view; a half-finished
-    // paint session would otherwise keep painting on the level
+    // paint session would otherwise keep painting on the puzzle
     // being played.
     tools_->splatPainter.close();
-    (void)applyLevel(
-        std::move(level), nullptr, draftLocation);
-    if (tools_->levelEditor.draftOverworldMap()) {
+    (void)applyPuzzle(
+        std::move(puzzleBoard), nullptr, draftLocation);
+    if (tools_->puzzleEditor.draftOverworldMap()) {
         gameplaySession_.setActionAdmissionPolicy(
             [this](const GameState& state) {
                 const OverworldMap* map =
-                    tools_->levelEditor.draftOverworldMap();
+                    tools_->puzzleEditor.draftOverworldMap();
                 return map &&
                     overworldActionStateAllowed(*map, state);
             });
-    } else if (fromAuthoredStart && !tools_->levelEditor.editingOverworld() &&
+    } else if (fromAuthoredStart && !tools_->puzzleEditor.editingOverworld() &&
         developerFilesWritable()) {
-        const LevelEditor& editor = tools_->levelEditor;
+        const PuzzleEditor& editor = tools_->puzzleEditor;
         const auto& path = editor.loadedDocumentPath();
         std::string name = "the editor draft";
         if (!path.empty()) {
             const auto absolute = std::filesystem::absolute(path).lexically_normal();
-            const auto sourceRoot = std::filesystem::absolute(editor.sourceLevelRoot()).lexically_normal();
+            const auto sourceRoot = std::filesystem::absolute(editor.sourceCampaignRoot()).lexically_normal();
             const auto relative = absolute.lexically_relative(sourceRoot);
             const auto display = (!relative.empty() && *relative.begin() != ".."
                     ? relative : absolute).generic_u8string();
@@ -3759,10 +3733,10 @@ void Application::startEditorDraft(Level level, bool fromAuthoredStart)
 
 void Application::playEditorDraft(std::optional<GridPosition3> heroStart)
 {
-    if (std::optional<Level> level =
-            tools_->levelEditor.beginDraftPlayback(
+    if (std::optional<Puzzle> puzzleBoard =
+            tools_->puzzleEditor.beginDraftPlayback(
                 &tools_->overworldMapEditor, heroStart)) {
-        startEditorDraft(std::move(*level), !heroStart);
+        startEditorDraft(std::move(*puzzleBoard), !heroStart);
     }
 }
 
@@ -3790,7 +3764,7 @@ void Application::configureSourceWatcher()
 {
     const std::filesystem::path sourceAssets = SOKOBAN_SOURCE_ASSET_DIR;
     SourceWatcher& watcher = tools_->sourceWatcher;
-    watcher.watchTree(SOKOBAN_SOURCE_LEVEL_DIR, { ".scr", ".json" }, true);
+    watcher.watchTree(SOKOBAN_SOURCE_CAMPAIGN_DIR, { ".scr", ".json" }, true);
     std::vector<std::filesystem::path> files {
         sourceAssets / "manifest.json",
         sourceAssets / "animation_catalog.json",
@@ -3805,36 +3779,36 @@ void Application::configureSourceWatcher()
         << " source files for edits made outside the game.";
 }
 
-void Application::observeEditorLevelSaves()
+void Application::observeEditorPuzzleSaves()
 {
-    const auto revision = tools_->levelEditor.sourceLevelSaveRevision();
-    if (developerFilesWritable() && revision != editorSourceLevelSaveRevision_) {
-        editorSourceLevelSaveRevision_ = revision;
+    const auto revision = tools_->puzzleEditor.sourcePuzzleSaveRevision();
+    if (developerFilesWritable() && revision != editorSourcePuzzleSaveRevision_) {
+        editorSourcePuzzleSaveRevision_ = revision;
         tools_->requestSolutionReconcile();
     }
 }
 
-void Application::observeEditorLevelPublications()
+void Application::observeEditorPuzzlePublications()
 {
-    observeEditorLevelSaves();
-    const auto levelRevision = tools_->levelEditor.runtimePublicationRevision();
+    observeEditorPuzzleSaves();
+    const auto puzzleRevision = tools_->puzzleEditor.runtimePublicationRevision();
     const auto overworldRevision = tools_->overworldMapEditor.runtimePublicationRevision();
-    if (levelRevision == editorLevelPublicationRevision_ &&
+    if (puzzleRevision == editorPuzzlePublicationRevision_ &&
         overworldRevision == editorOverworldPublicationRevision_) {
         return;
     }
-    editorLevelPublicationRevision_ = levelRevision;
+    editorPuzzlePublicationRevision_ = puzzleRevision;
     editorOverworldPublicationRevision_ = overworldRevision;
-    if (activeCampaign_.levelsRoot == assetRoot_ / "levels") invalidateLevelCatalog();
+    if (activeCampaign_.contentRoot == assetRoot_ / "campaign") invalidatePuzzleCatalog();
 }
 
-void Application::invalidateLevelCatalog()
+void Application::invalidatePuzzleCatalog()
 {
     // The active world still uses the old topology until a world load.
-    levelCatalogStale_ = true;
-    screenPreviewActive_ = false;
-    screenPreviewLevel_.reset();
-    screenPreviewTarget_.reset();
+    puzzleCatalogStale_ = true;
+    puzzlePreviewActive_ = false;
+    previewPuzzle_.reset();
+    puzzlePreviewTarget_.reset();
     gameplayGroundGeometryStore_.invalidate();
     previewGroundGeometryStore_.invalidate();
     renderer_.cancelQueuedAssetPrefetches();
@@ -3854,21 +3828,21 @@ void Application::serviceSourceWatcher()
     if (!tools_->sourceWatcherConfigured) {
         tools_->sourceWatcherConfigured = true;
         configureSourceWatcher();
-        // Levels may have changed while the game was closed.
+        // Puzzles may have changed while the game was closed.
         tools_->requestSolutionReconcile();
         return;
     }
-    const std::filesystem::path sourceLevels = SOKOBAN_SOURCE_LEVEL_DIR;
+    const std::filesystem::path sourceCampaign = SOKOBAN_SOURCE_CAMPAIGN_DIR;
     const std::filesystem::path sourceAssets = SOKOBAN_SOURCE_ASSET_DIR;
-    std::vector<std::filesystem::path> changedLevels;
+    std::vector<std::filesystem::path> changedPuzzles;
     for (const std::filesystem::path& changed : tools_->sourceWatcher.poll()) {
         try {
-            const std::filesystem::path relativeToLevels =
-                changed.lexically_relative(sourceLevels);
-            if (!relativeToLevels.empty() &&
-                *relativeToLevels.begin() != "..") {
-                if (*relativeToLevels.begin() != "Deleted") {
-                    changedLevels.push_back(changed);
+            const std::filesystem::path relativeToCampaign =
+                changed.lexically_relative(sourceCampaign);
+            if (!relativeToCampaign.empty() &&
+                *relativeToCampaign.begin() != "..") {
+                if (*relativeToCampaign.begin() != "Deleted") {
+                    changedPuzzles.push_back(changed);
                 }
                 continue;
             }
@@ -3895,30 +3869,30 @@ void Application::serviceSourceWatcher()
                 << error.what();
         }
     }
-    if (!changedLevels.empty()) {
+    if (!changedPuzzles.empty()) {
         try {
-            reloadSourceLevels(changedLevels);
+            reloadSourcePuzzles(changedPuzzles);
         } catch (const std::exception& error) {
             log::error(log::Category::Assets)
-                << "Could not reload source levels: " << error.what();
+                << "Could not reload source puzzles: " << error.what();
         }
     }
 }
 
-void Application::reloadSourceLevels(
+void Application::reloadSourcePuzzles(
     const std::vector<std::filesystem::path>& sources)
 {
-    const std::filesystem::path sourceLevels = SOKOBAN_SOURCE_LEVEL_DIR;
-    const std::filesystem::path runtimeLevels = assetRoot_ / "levels";
-    const auto result = LevelProjectStore::publishRuntime(sourceLevels, runtimeLevels);
+    const std::filesystem::path sourceCampaign = SOKOBAN_SOURCE_CAMPAIGN_DIR;
+    const std::filesystem::path runtimeCampaign = assetRoot_ / "campaign";
+    const auto result = PuzzleProjectStore::publishRuntime(sourceCampaign, runtimeCampaign);
     if (!result.succeeded) {
         throw std::runtime_error(result.message);
     }
-    if (activeCampaign_.levelsRoot == runtimeLevels) invalidateLevelCatalog();
+    if (activeCampaign_.contentRoot == runtimeCampaign) invalidatePuzzleCatalog();
     // A saved draft may now match a recording waiting in solutions/drafts/.
     tools_->requestSolutionReconcile();
 
-    LevelEditor& editor = tools_->levelEditor;
+    PuzzleEditor& editor = tools_->puzzleEditor;
     const std::filesystem::path openDocument = editor.loadedDocumentPath().empty()
         ? std::filesystem::path {}
         : std::filesystem::absolute(editor.loadedDocumentPath()).lexically_normal();
@@ -3936,19 +3910,19 @@ void Application::reloadSourceLevels(
         }
     }
 
-    if (activeCampaign_.levelsRoot != runtimeLevels || !campaign_.gameLoaded() || campaign_.inOverworld() ||
-        editor.editingDocument() || editor.playingDraft() || levelTransition_.active()) {
+    if (activeCampaign_.contentRoot != runtimeCampaign || !campaign_.gameLoaded() || campaign_.inOverworld() ||
+        editor.editingDocument() || editor.playingDraft() || worldTransition_.active()) {
         return;
     }
-    const auto currentScreen = screenPath(campaign_.currentLevel(), campaign_.currentScreen());
-    const auto currentSource = sourceLevels / currentScreen.lexically_relative(runtimeLevels);
+    const auto currentScreen = puzzlePath(campaign_.currentPuzzle());
+    const auto currentSource = sourceCampaign / currentScreen.lexically_relative(runtimeCampaign);
     if (std::ranges::find(sources, currentSource.lexically_normal()) == sources.end()) {
         return;
     }
     campaign_.writeCheckpoint(playerProfile_, gameplaySession_.snapshot());
-    loadCurrentScreen();
+    loadCurrentWorld();
     log::info(log::Category::Gameplay)
-        << "Reloaded gameplay after its source levels changed.";
+        << "Reloaded gameplay after its source puzzles changed.";
 }
 
 void Application::reloadSourceTexture(
@@ -4029,15 +4003,15 @@ void Application::reloadSourceAnimationCatalog(
 
 void Application::handleDraftPlaybackShortcuts(const InputRouter::Frame& input)
 {
-    if (levelTransition_.active()) {
+    if (worldTransition_.active()) {
         return;
     }
     if (input.toggleDraftPlaybackPressed &&
-        tools_->levelEditor.playingDraft()) {
+        tools_->puzzleEditor.playingDraft()) {
         tools_->stopDraftPlayback();
         return;
     }
-    if (!tools_->levelEditor.editingDocument()) {
+    if (!tools_->puzzleEditor.editingDocument()) {
         return;
     }
     if (input.toggleDraftPlaybackPressed) {
@@ -4057,24 +4031,24 @@ RenderFrameData Application::buildEditorRenderFrame(
     const InputRouter::EditorInput& editorInput, float beltScrollOffset,
     FrameArena& arena)
 {
-    const auto& editorLevels = tools_->levelEditor.levelBrowserSnapshot();
-    const std::optional<LevelEditor::MoveObject>& pendingMove =
-        tools_->levelEditor.pendingMove();
+    const auto& editorPuzzles = tools_->puzzleEditor.puzzleBrowserSnapshot();
+    const std::optional<PuzzleEditor::MoveObject>& pendingMove =
+        tools_->puzzleEditor.pendingMove();
     const std::optional<TileType> movedTile =
         pendingMove &&
-            pendingMove->kind == LevelEditor::MoveObject::Kind::Tile
+            pendingMove->kind == PuzzleEditor::MoveObject::Kind::Tile
         ? std::optional<TileType> { pendingMove->tile }
         : std::nullopt;
     ArenaArray<RenderFrameBuilder::EditorInput::OverworldNeighbor>
         overworldNeighbors(arena, 8);
     const std::optional<OverworldScreenId> editedOverworldScreen =
-        tools_->levelEditor.overworldScreenId();
+        tools_->puzzleEditor.overworldScreenId();
     const OverworldMapEditor& topology = tools_->overworldMapEditor;
     const bool matchingTopologyRoot =
-        tools_->levelEditor.showOverworldNeighbors() &&
+        tools_->puzzleEditor.showOverworldNeighbors() &&
         editedOverworldScreen && topology.loaded() &&
         tools_->matchingOverworldEditorRoot();
-    if (tools_->levelEditor.showOverworldNeighbors() &&
+    if (tools_->puzzleEditor.showOverworldNeighbors() &&
         editedOverworldScreen && topology.loaded() &&
         matchingTopologyRoot) {
         const OverworldScreenSpec* active =
@@ -4088,7 +4062,7 @@ RenderFrameData Application::buildEditorRenderFrame(
                     std::abs(deltaX) > 1 || std::abs(deltaY) > 1) {
                     continue;
                 }
-                if (const Level::Definition* definition =
+                if (const Puzzle::Definition* definition =
                         tools_->groundPaintingNeighborDefinition(candidate.id)) {
                     overworldNeighbors.push_back({
                         .screen = candidate.id,
@@ -4108,16 +4082,16 @@ RenderFrameData Application::buildEditorRenderFrame(
     }
     return RenderFrameBuilder::buildEditor({
         .manifest = assetManifest_,
-        .editor = tools_->levelEditor,
+        .editor = tools_->puzzleEditor,
         .settings = presentationSettings_,
         .ambientLife = true,
         .animations = &animationCatalog_,
-        .showDebugView = tools_->levelEditorDebugUi.showDebugView(),
+        .showDebugView = tools_->puzzleEditorDebugUi.showDebugView(),
         .hoverCell = tools_->hoverCell,
         .hoverDecoration = tools_->hoverDecoration,
         .deleting =
             (editorInput.deleting &&
-                tools_->levelEditor.tool() == LevelEditor::Tool::Tiles) ||
+                tools_->puzzleEditor.tool() == PuzzleEditor::Tool::Tiles) ||
             (editorInput.moving && !pendingMove),
         .selectingMoveSource = editorInput.moving && !pendingMove,
         .editorPreviewTile = editorInput.moving
@@ -4128,30 +4102,21 @@ RenderFrameData Application::buildEditorRenderFrame(
         .animationTransitionTimeSeconds =
             presentation_.animationTransitionTimeSeconds(),
         .conveyorBeltScrollOffset = beltScrollOffset,
-        .levelLocation =
-            levelLocationFromScreenPath(tools_->levelEditor.loadedDocumentPath()),
+        .puzzleId =
+            puzzleIdFromPath(tools_->puzzleEditor.loadedDocumentPath()),
         .overworldScreen = editedOverworldScreen,
         .overworldNeighbors = overworldNeighbors,
-        .selectorState = [this, &editorLevels](LevelLocation target) {
-            const auto level = std::ranges::find(
-                editorLevels,
-                target.level,
-                &LevelEditor::LevelDirectory::index);
-            const bool targetExists = level != editorLevels.end() &&
-                std::ranges::find(
-                    level->screens,
-                    target.screen,
-                    &LevelEditor::ScreenFile::index) != level->screens.end();
-            return ScreenSelectorViewState {
+        .selectorState = [this, &editorPuzzles](PuzzleId target) {
+            const bool targetExists = std::ranges::find(editorPuzzles, target,
+                &PuzzleEditor::PuzzleFile::id) != editorPuzzles.end();
+            return PuzzleSelectorViewState {
                 .status = targetExists
                     ? playerProfile_.selectorStatus(target)
-                    : ScreenSelectorStatus::Unavailable,
-                .lastScreenInLevel = targetExists &&
-                    level->screens.back().index == target.screen,
+                    : PuzzleSelectorStatus::Unavailable,
             };
         },
         .groundGeometryCache = &editorGroundGeometryCache_,
-        .lightingPreview = tools_->levelEditorDebugUi.lightingPreview(tools_->levelEditor),
+        .lightingPreview = tools_->puzzleEditorDebugUi.lightingPreview(tools_->puzzleEditor),
         .moodLibrary = &maker_.moodLibrary(),
     }, arena);
 }
@@ -4175,8 +4140,8 @@ void Application::appendEvidencePointLights(RenderFrameData& frame) const
         frame.lighting.pointLightCount = 1;
         frame.lighting.pointLights[0] = {
             .position = {
-                static_cast<float>(frame.levelWidth) * 0.42f,
-                static_cast<float>(frame.levelHeight) * 0.45f,
+                static_cast<float>(frame.boardWidth) * 0.42f,
+                static_cast<float>(frame.boardHeight) * 0.45f,
                 2.25f,
             },
             .color = { 1.0f, 0.72f, 0.48f },
@@ -4206,8 +4171,8 @@ void Application::appendEvidencePointLights(RenderFrameData& frame) const
                 Vec2 { 0.82f, 0.82f }, Vec2 { 0.50f, 0.85f },
                 Vec2 { 0.18f, 0.82f }, Vec2 { 0.15f, 0.50f },
             };
-        const float width = static_cast<float>(frame.levelWidth);
-        const float height = static_cast<float>(frame.levelHeight);
+        const float width = static_cast<float>(frame.boardWidth);
+        const float height = static_cast<float>(frame.boardHeight);
         const float range = std::max(width, height) * 1.35f;
         frame.lighting.pointLightCount =
             RenderFrameData::pointLightCapacity;
@@ -4234,11 +4199,11 @@ void Application::appendEvidencePointLights(RenderFrameData& frame) const
 CameraAngles Application::gameplayCameraAngles() const
 {
 #if SOKOBAN_ENABLE_DEBUG_UI
-    if (tools_->levelEditor.editingDocument()) {
-        return tools_->levelEditor.cameraAngles().value_or(CameraAngles {});
+    if (tools_->puzzleEditor.editingDocument()) {
+        return tools_->puzzleEditor.cameraAngles().value_or(CameraAngles {});
     }
-    const OverworldMap* draftOverworld = tools_->levelEditor.draftOverworldMap();
-    const bool editorDraftPlaying = tools_->levelEditor.playingDraft();
+    const OverworldMap* draftOverworld = tools_->puzzleEditor.draftOverworldMap();
+    const bool editorDraftPlaying = tools_->puzzleEditor.playingDraft();
 #else
     constexpr const OverworldMap* draftOverworld = nullptr;
     constexpr bool editorDraftPlaying = false;
@@ -4258,15 +4223,15 @@ CameraAngles Application::gameplayCameraAngles() const
             }
         }
     }
-    return level_.cameraAngles().value_or(CameraAngles {});
+    return activeBoard_.cameraAngles().value_or(CameraAngles {});
 }
 
 RenderFrameData Application::buildGroundRimEvidenceFrame(FrameArena& arena) const
 {
     RenderFrameData frame(arena);
     frame.viewMode = RenderViewMode::Isometric3D;
-    frame.levelWidth = 10;
-    frame.levelHeight = 7;
+    frame.boardWidth = 10;
+    frame.boardHeight = 7;
     frame.cameraExtent = RenderFrameData::CameraExtent { 0, 0, 0, 10, 7, 1 };
     frame.cameraPitchDegrees = 40.0f;
     frame.cameraYawDegrees = -35.0f;
@@ -4275,7 +4240,7 @@ RenderFrameData Application::buildGroundRimEvidenceFrame(FrameArena& arena) cons
     frame.outputTransform = presentationSettings_.renderOutputTransform();
     frame.waterRendering = presentationSettings_.water;
     frame.waterGridBounds = { 0, 0, 10, 7 };
-    frame.groundSplat = groundSplatTexturesForScreen(
+    frame.groundSplat = groundSplatTexturesForPuzzle(
         [this](std::string_view name) { return assetManifest_.findTextureIdByName(name); },
         std::nullopt);
     const auto append = [&](int x, int y) {
@@ -4321,7 +4286,7 @@ RenderFrameData Application::buildMakerPlaytestFrame(FrameArena& arena)
 {
     auto& playtest = *maker_.playtest();
     auto& board = playtest.activeBoard();
-    const auto& level = board.level;
+    const auto& puzzleBoard = board.puzzle;
     const auto& session = board.session;
     const auto& presentation = board.presentation;
     const GameState projectedState = session.projectedState();
@@ -4348,11 +4313,11 @@ RenderFrameData Application::buildMakerPlaytestFrame(FrameArena& arena)
             }
         }
     }
-    const auto& activation = session.activationPreview(level);
-    const auto& projectedActivation = session.activationPreview(level, true);
+    const auto& activation = session.activationPreview(puzzleBoard);
+    const auto& projectedActivation = session.activationPreview(puzzleBoard, true);
     RenderFrameData frame = RenderFrameBuilder::buildGameplay({
         .manifest = assetManifest_,
-        .level = level,
+        .puzzle = puzzleBoard,
         .state = session.state(),
         .activeHeroController = session.activeHeroController(),
         .moving = session.moving(),
@@ -4371,24 +4336,24 @@ RenderFrameData Application::buildMakerPlaytestFrame(FrameArena& arena)
         .visibleCell = std::move(visibleCell),
         .groundSplatRegions = splats,
         .useNumberedGroundMaps = false,
-        .selectorInstanceState = [this, world](const Level::ScreenSelector& selector) -> std::optional<ScreenSelectorViewState> {
+        .selectorInstanceState = [this, world](const Puzzle::PuzzleSelector& selector) -> std::optional<PuzzleSelectorViewState> {
             if (!world) return std::nullopt;
-            const auto* runtime = MakerLevelProgress::findSelector(world->selectors(), selector.id);
-            return runtime ? ScreenSelectorViewState { .status = maker_.playtestSelectorStatus(*runtime) }
-                           : ScreenSelectorViewState {};
+            const auto* runtime = MakerPuzzleProgress::findSelector(world->selectors(), selector.id);
+            return runtime ? PuzzleSelectorViewState { .status = maker_.playtestSelectorStatus(*runtime) }
+                           : PuzzleSelectorViewState {};
         },
         .cachedActivationPreviews = true,
         .activationPreview = activation ? &*activation : nullptr,
         .projectedActivationPreview = session.moving() && projectedActivation
             ? &*projectedActivation : nullptr,
-        .invalidMirrorBeams = session.invalidMirrorBeams(level),
-        .projectedInvalidMirrorBeams = session.invalidMirrorBeams(level, true),
-        .invalidMirrorEntities = session.invalidMirrorPreview(level).entities,
-        .projectedInvalidMirrorEntities = session.invalidMirrorPreview(level, true).entities,
+        .invalidMirrorBeams = session.invalidMirrorBeams(puzzleBoard),
+        .projectedInvalidMirrorBeams = session.invalidMirrorBeams(puzzleBoard, true),
+        .invalidMirrorEntities = session.invalidMirrorPreview(puzzleBoard).entities,
+        .projectedInvalidMirrorEntities = session.invalidMirrorPreview(puzzleBoard, true).entities,
         .groundGeometryCache = &board.groundGeometry,
         .moodLibrary = &maker_.moodLibrary(),
     }, arena);
-    presentFootfalls(frame, level, session, presentation, board.particles, arena);
+    presentFootfalls(frame, puzzleBoard, session, presentation, board.particles, arena);
     board.particles.appendRenderData(frame);
     board.turretFlames.appendRenderData(frame, turretParticleEffects_);
     board.beams.appendRenderData(frame, beamEffectTextures_);
@@ -4409,7 +4374,7 @@ RenderFrameData Application::buildRenderFrame(const InputRouter::Frame& input)
             .animations = &animationCatalog_,
             .worldAnimationTimeSeconds = presentation_.worldAnimationTimeSeconds(),
             .animationTransitionTimeSeconds = presentation_.animationTransitionTimeSeconds(),
-            .selectorState = [this](LevelLocation target) { return makerSelectorState(puzzleCatalog_, target); },
+            .selectorState = [this](PuzzleId target) { return makerSelectorState(puzzleCatalog_, target); },
             .groundGeometryCache = &editorGroundGeometryCache_,
         });
         warmEditedModuleBodies(frame);
@@ -4437,7 +4402,7 @@ RenderFrameData Application::buildRenderFrame(const InputRouter::Frame& input)
         tools_->applyDetachedCamera(frame);
         return frame;
     }
-    if (tools_->levelEditor.editingDocument()) {
+    if (tools_->puzzleEditor.editingDocument()) {
         RenderFrameData frame =
             buildEditorRenderFrame(input.editor, beltScrollOffset, arena);
         tools_->applyDetachedCamera(frame);
@@ -4470,8 +4435,8 @@ Application::RenderedOverworld Application::resolveRenderedOverworld(
 {
 #if SOKOBAN_ENABLE_DEBUG_UI
     const OverworldMap* draftOverworld =
-        tools_->levelEditor.draftOverworldMap();
-    const bool editorDraftPlaying = tools_->levelEditor.playingDraft();
+        tools_->puzzleEditor.draftOverworldMap();
+    const bool editorDraftPlaying = tools_->puzzleEditor.playingDraft();
 #else
     constexpr const OverworldMap* draftOverworld = nullptr;
     constexpr bool editorDraftPlaying = false;
@@ -4548,11 +4513,11 @@ RenderFrameData Application::buildGameplayFrame(FrameArena& arena, float beltScr
             });
         }
     }
-    const auto& activationPreview = gameplaySession_.activationPreview(level_);
-    const auto& projectedActivationPreview = gameplaySession_.activationPreview(level_, true);
+    const auto& activationPreview = gameplaySession_.activationPreview(activeBoard_);
+    const auto& projectedActivationPreview = gameplaySession_.activationPreview(activeBoard_, true);
     RenderFrameData frame = RenderFrameBuilder::buildGameplay({
         .manifest = assetManifest_,
-        .level = level_,
+        .puzzle = activeBoard_,
         .state = gameplaySession_.state(),
         .activeHeroController = gameplaySession_.activeHeroController(),
         .moving = gameplaySession_.moving(),
@@ -4585,33 +4550,33 @@ RenderFrameData Application::buildGameplayFrame(FrameArena& arena, float beltScr
         // the edited puzzle even when the campaign is in the overworld or on
         // another screen, matching the editor preview above.
 #if SOKOBAN_ENABLE_DEBUG_UI
-        .levelLocation = overworld.editorDraftPlaying
-            ? levelLocationFromScreenPath(
-                  tools_->levelEditor.loadedDocumentPath())
+        .puzzleId = overworld.editorDraftPlaying
+            ? puzzleIdFromPath(
+                  tools_->puzzleEditor.loadedDocumentPath())
             : campaign_.inOverworld()
                 ? std::nullopt
-                : std::optional<LevelLocation> { campaign_.location() },
+                : std::optional<PuzzleId> { campaign_.currentPuzzle() },
 #else
-        .levelLocation = campaign_.inOverworld()
+        .puzzleId = campaign_.inOverworld()
             ? std::nullopt
-            : std::optional<LevelLocation> { campaign_.location() },
+            : std::optional<PuzzleId> { campaign_.currentPuzzle() },
 #endif
-        .useNumberedGroundMaps = overworld.editorDraftPlaying || campaignLibrary_.usesShippedLevels(activeCampaign_),
-        .selectorState = [this](LevelLocation target) {
+        .useNumberedGroundMaps = overworld.editorDraftPlaying || campaignLibrary_.usesShippedPuzzles(activeCampaign_),
+        .selectorState = [this](PuzzleId target) {
             return campaign_.selectorViewState(playerProfile_, target);
         },
-        .selectorInstanceState = [this, &overworld](const Level::ScreenSelector& flag) -> std::optional<ScreenSelectorViewState> {
-            if (!overworld.map || !overworld.map->layout().authoredSelectorOrder || !flag.target) return std::nullopt;
+        .selectorInstanceState = [this, &overworld](const Puzzle::PuzzleSelector& flag) -> std::optional<PuzzleSelectorViewState> {
+            if (!overworld.map || !flag.target) return std::nullopt;
             return campaign_.selectorViewState(playerProfile_, *flag.target, flag.id);
         },
         .cachedActivationPreviews = true,
         .activationPreview = activationPreview ? &*activationPreview : nullptr,
         .projectedActivationPreview = gameplaySession_.moving() && projectedActivationPreview
             ? &*projectedActivationPreview : nullptr,
-        .invalidMirrorBeams = gameplaySession_.invalidMirrorBeams(level_),
-        .projectedInvalidMirrorBeams = gameplaySession_.invalidMirrorBeams(level_, true),
-        .invalidMirrorEntities = gameplaySession_.invalidMirrorPreview(level_).entities,
-        .projectedInvalidMirrorEntities = gameplaySession_.invalidMirrorPreview(level_, true).entities,
+        .invalidMirrorBeams = gameplaySession_.invalidMirrorBeams(activeBoard_),
+        .projectedInvalidMirrorBeams = gameplaySession_.invalidMirrorBeams(activeBoard_, true),
+        .invalidMirrorEntities = gameplaySession_.invalidMirrorPreview(activeBoard_).entities,
+        .projectedInvalidMirrorEntities = gameplaySession_.invalidMirrorPreview(activeBoard_, true).entities,
         .groundGeometryCache = &gameplayGroundGeometryCache_,
         .moodLibrary = &maker_.moodLibrary(),
     }, arena);
@@ -4620,7 +4585,7 @@ RenderFrameData Application::buildGameplayFrame(FrameArena& arena, float beltScr
 }
 
 // What a gameplay frame carries beyond the board: processed ground, fog,
-// particles, the level transition and the evidence fixtures.
+// particles, the world transition and the evidence fixtures.
 void Application::finishGameplayFrame(RenderFrameData& frame, const RenderedOverworld& overworld)
 {
     frame.groundChunksRequested = !overworld.editorDraftPlaying && presentationSettings_.geometry.groundChunks &&
@@ -4630,7 +4595,7 @@ void Application::finishGameplayFrame(RenderFrameData& frame, const RenderedOver
         presentationSettings_.geometry.smoothGroundRim &&
         presentationSettings_.geometry.processGroundGeometry) {
         frame.processedGroundArtifact = gameplayGroundGeometryStore_.get(
-            gameplayGroundGeometrySource_, level_, assetManifest_,
+            gameplayGroundGeometrySource_, activeBoard_, assetManifest_,
             gameplayGroundGeometryCache_.rebuildCount(), assetRoot_);
     }
     if (overworld.campaign && overworld.view && overworld.map) {
@@ -4641,7 +4606,7 @@ void Application::finishGameplayFrame(RenderFrameData& frame, const RenderedOver
             playerProfile_.overworldDiscovery.screens,
             overworldFogReveal_);
     }
-    presentFootfalls(frame, level_, gameplaySession_, presentation_, particleSystem_,
+    presentFootfalls(frame, activeBoard_, gameplaySession_, presentation_, particleSystem_,
         renderFrameArenas_[renderFrameArenaIndex_]);
     particleSystem_.appendRenderData(frame);
     turretFlames_.appendRenderData(frame, turretParticleEffects_);
@@ -4651,7 +4616,7 @@ void Application::finishGameplayFrame(RenderFrameData& frame, const RenderedOver
     }
     // Once everything that glows is in the frame, the flames last.
     appendEffectLights(frame, presentationSettings_);
-    frame.levelTransitionAmount = levelTransition_.amount();
+    frame.worldTransitionAmount = worldTransition_.amount();
     if (evidenceWaterEnabled_) {
         appendEvidenceWaterFixture(frame);
     }

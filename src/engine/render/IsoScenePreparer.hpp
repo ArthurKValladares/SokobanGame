@@ -72,7 +72,7 @@ struct ShadowRenderLayout {
 
 // The rectangle of the board the camera frames, in world units: the frame's
 // camera extent, panned by its offset and part-way to its transition target,
-// or the whole level when the frame fits the camera to its content.
+// or the whole board when the frame fits the camera to its content.
 // calculateIsoLayout aims the camera at the same rectangle, so something
 // placed around it follows an overworld pan and a zoom out to the whole map.
 struct FramedBoardArea {
@@ -404,12 +404,12 @@ public:
         const PreparedRenderScene& scene,
         Vec2 pixelPosition,
         Vec2 outputExtent,
-        uint32_t levelWidth,
-        uint32_t levelHeight,
+        uint32_t boardWidth,
+        uint32_t boardHeight,
         uint32_t gridPickBorder = 0) const;
     [[nodiscard]] static std::optional<GridPosition3> pickPortalCell(
         const PreparedRenderScene& scene, Vec2 pixelPosition, Vec2 outputExtent,
-        uint32_t levelWidth, uint32_t levelHeight, uint32_t gridPickBorder);
+        uint32_t boardWidth, uint32_t boardHeight, uint32_t gridPickBorder);
 
     // Picks empty space as well as rendered tiles. The plane is at the top of
     // the chosen layer, where editor pick faces and previews meet.

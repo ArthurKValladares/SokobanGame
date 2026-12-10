@@ -28,7 +28,7 @@ struct TemporaryDirectory {
     }
 };
 
-Level::Definition draftDefinition(TileType tile = TileType::Air)
+Puzzle::Definition draftDefinition(TileType tile = TileType::Air)
 {
     const char ground = tileTypeToChar(TileType::Ground);
     const char air = tileTypeToChar(TileType::Air);
@@ -48,7 +48,7 @@ void testDraftsRoundTrip()
     const auto root = directory.root / u8"drafts-\u00e9";
     constexpr std::string_view unicodeName = "Caf\xC3\xA9";
     const auto unfinished = draftDefinition();
-    checkThrows([&] { (void)Level::loadFromDefinition(unfinished, "incomplete"); },
+    checkThrows([&] { (void)Puzzle::loadFromDefinition(unfinished, "incomplete"); },
         "draft deliberately has no hero");
     {
         MakerDraftStore store(root);
@@ -94,9 +94,9 @@ void testCollisionAndInterruptedOverwrite()
     CHECK(store.load("Puzzle").layers == after.layers);
 }
 
-void testLevelIdSurvivesRenameAndOverwrite()
+void testPuzzleIdSurvivesRenameAndOverwrite()
 {
-    TEST("levelIdSurvivesRenameAndOverwrite");
+    TEST("puzzleIdSurvivesRenameAndOverwrite");
     TemporaryDirectory directory;
     const auto rock = draftDefinition(TileType::Rock);
     const auto wall = draftDefinition(TileType::Wall);
@@ -108,27 +108,27 @@ void testLevelIdSurvivesRenameAndOverwrite()
     CHECK(store.loadById(first.id) == wall);
 
     const auto other = store.save("Occupied", rock);
-    checkThrows([&] { (void)store.renameLevel(first.id, other.name); }, "rename to occupied name");
-    CHECK(store.findLevelById(other.id) == other);
-    CHECK(store.findLevelById(first.id) == first);
+    checkThrows([&] { (void)store.renamePuzzle(first.id, other.name); }, "rename to occupied name");
+    CHECK(store.findPuzzleById(other.id) == other);
+    CHECK(store.findPuzzleById(first.id) == first);
     atomicFile::failReplaceAfterForTesting(0, std::errc::permission_denied);
-    checkThrows([&] { (void)store.renameLevel(first.id, "Renamed"); }, "interrupted rename");
-    CHECK(store.findLevelById(first.id) == first);
+    checkThrows([&] { (void)store.renamePuzzle(first.id, "Renamed"); }, "interrupted rename");
+    CHECK(store.findPuzzleById(first.id) == first);
 
-    const auto renamed = store.renameLevel(first.id, "Renamed");
+    const auto renamed = store.renamePuzzle(first.id, "Renamed");
     const MakerDraftStore reopened(directory.root);
     CHECK(renamed.id == first.id && renamed.name == "Renamed" && renamed.legacyName == "Original");
-    CHECK(reopened.findLevelById(first.id) == renamed);
-    CHECK(reopened.resolveLevel(first.id, "Original") == renamed);
-    CHECK(!reopened.resolveLevel("missing", "Renamed"));
-    CHECK(!reopened.findLevelByName("Original"));
+    CHECK(reopened.findPuzzleById(first.id) == renamed);
+    CHECK(reopened.resolvePuzzle(first.id, "Original") == renamed);
+    CHECK(!reopened.resolvePuzzle("missing", "Renamed"));
+    CHECK(!reopened.findPuzzleByName("Original"));
     CHECK(reopened.list() == (std::vector<std::string> { "Occupied", "Renamed" }));
     CHECK(reopened.saveById(first.id, rock) == renamed);
     CHECK(reopened.load("Renamed") == rock);
     const auto replacement = reopened.save("Original", wall);
-    CHECK(replacement.id != first.id && reopened.findLevelByName("Original") == replacement);
-    CHECK(reopened.resolveLevel(std::nullopt, "Original") == renamed);
-    checkThrows([&] { (void)reopened.saveById("missing", wall); }, "unknown identity must not create a level");
+    CHECK(replacement.id != first.id && reopened.findPuzzleByName("Original") == replacement);
+    CHECK(reopened.resolvePuzzle(std::nullopt, "Original") == renamed);
+    checkThrows([&] { (void)reopened.saveById("missing", wall); }, "unknown identity must not create a puzzle");
 }
 
 void testRenameCopiesBoardBytes()
@@ -138,7 +138,7 @@ void testRenameCopiesBoardBytes()
     const MakerDraftStore store(directory.root);
     const auto definition = draftDefinition(TileType::Rock);
     const auto saved = store.save("Before", definition);
-    const fs::path path = directory.root / ("level-" + saved.id + ".level");
+    const fs::path path = directory.root / ("puzzle-" + saved.id + ".puzzle");
     const auto readAll = [&] {
         std::ifstream input(path, std::ios::binary);
         return std::string { std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>() };
@@ -158,20 +158,20 @@ void testRenameCopiesBoardBytes()
     atomicFile::write(path, edited);
     CHECK(store.loadById(saved.id) == definition);
 
-    const auto renamed = store.renameLevel(saved.id, "After");
+    const auto renamed = store.renamePuzzle(saved.id, "After");
     const auto content = readAll();
     const auto renamedHeaderEnd = content.find('\n');
     CHECK(renamed.name == "After" && renamed.legacyName == "Before");
     CHECK(renamedHeaderEnd != std::string::npos);
     CHECK(content.substr(renamedHeaderEnd) == edited.substr(headerEnd));
     CHECK(content.substr(0, renamedHeaderEnd).find("\"After\"") != std::string::npos);
-    CHECK(store.findLevelById(saved.id) == renamed);
+    CHECK(store.findPuzzleById(saved.id) == renamed);
     CHECK(store.loadById(saved.id) == definition);
 }
 
-void testLegacyLevelRenameReservesLinkAlias()
+void testLegacyPuzzleRenameReservesLinkAlias()
 {
-    TEST("legacyLevelRenameReservesLinkAlias");
+    TEST("legacyPuzzleRenameReservesLinkAlias");
     TemporaryDirectory directory;
     fs::create_directories(directory.root);
     const auto old = draftDefinition(TileType::Rock);
@@ -179,14 +179,14 @@ void testLegacyLevelRenameReservesLinkAlias()
     const fs::path legacyPath = directory.root / "draft-4f6c64.draft";
     {
         std::ofstream legacy(legacyPath);
-        for (const auto& line : Level::serializeDefinition(old)) legacy << line << '\n';
+        for (const auto& line : Puzzle::serializeDefinition(old)) legacy << line << '\n';
     }
 
     const MakerDraftStore store(directory.root);
-    const auto legacy = store.findLevelByName("Old");
+    const auto legacy = store.findPuzzleByName("Old");
     CHECK(legacy.has_value() && legacy->legacyName == "Old");
     if (!legacy) return;
-    const auto renamed = store.renameLevel(legacy->id, "New Display Name");
+    const auto renamed = store.renamePuzzle(legacy->id, "New Display Name");
     CHECK(renamed.id == legacy->id && renamed.legacyName == "Old");
     CHECK(fs::is_regular_file(legacyPath));
     CHECK(store.list() == std::vector<std::string> { "New Display Name" });
@@ -194,80 +194,80 @@ void testLegacyLevelRenameReservesLinkAlias()
     const auto reused = store.save("Old", another);
     const MakerDraftStore reopened(directory.root);
     CHECK(reused.id != legacy->id);
-    CHECK(reopened.findLevelByName("Old") == reused);
-    CHECK(reopened.resolveLevel(std::nullopt, "Old") == renamed);
+    CHECK(reopened.findPuzzleByName("Old") == reused);
+    CHECK(reopened.resolvePuzzle(std::nullopt, "Old") == renamed);
     CHECK(reopened.loadById(legacy->id) == old);
     CHECK(reopened.load("Old") == another);
-    CHECK(reopened.renameLevel(renamed.id, "Third Name").id == legacy->id);
-    const auto resolved = reopened.resolveLevel(std::nullopt, "Old");
+    CHECK(reopened.renamePuzzle(renamed.id, "Third Name").id == legacy->id);
+    const auto resolved = reopened.resolvePuzzle(std::nullopt, "Old");
     CHECK(resolved.has_value() && resolved->id == renamed.id && resolved->name == "Third Name");
 }
 
-void testDeletedLevelsNeverResolveToReplacementDrafts()
+void testDeletedPuzzlesNeverResolveToReplacementDrafts()
 {
-    TEST("deletedLevelsNeverResolveToReplacementDrafts");
+    TEST("deletedPuzzlesNeverResolveToReplacementDrafts");
     TemporaryDirectory directory;
     const MakerDraftStore store(directory.root);
     const auto definition = draftDefinition(TileType::Wall);
     const auto saved = store.save("Original", definition);
-    (void)store.renameLevel(saved.id, "Renamed");
+    (void)store.renamePuzzle(saved.id, "Renamed");
     const auto reusedAlias = store.save("Original", definition);
 
     atomicFile::failReplaceAfterForTesting(0, std::errc::permission_denied);
-    checkThrows([&] { store.deleteLevel(saved.id); }, "interrupted delete");
+    checkThrows([&] { store.deletePuzzle(saved.id); }, "interrupted delete");
     CHECK(store.loadById(saved.id) == definition);
-    const auto oldAlias = store.resolveLevel(std::nullopt, "Original");
+    const auto oldAlias = store.resolvePuzzle(std::nullopt, "Original");
     CHECK(oldAlias && oldAlias->id == saved.id);
 
-    store.deleteLevel(saved.id);
+    store.deletePuzzle(saved.id);
     const MakerDraftStore reopened(directory.root);
     const auto reusedName = reopened.save("Renamed", definition);
     CHECK(reusedName.id != saved.id);
-    CHECK(reopened.findLevelByName("Renamed") == reusedName);
-    CHECK(reopened.findLevelByName("Original") == reusedAlias);
-    CHECK(!reopened.findLevelById(saved.id));
+    CHECK(reopened.findPuzzleByName("Renamed") == reusedName);
+    CHECK(reopened.findPuzzleByName("Original") == reusedAlias);
+    CHECK(!reopened.findPuzzleById(saved.id));
     CHECK(!reopened.draftVersionById(saved.id));
-    CHECK(!reopened.resolveLevel(saved.id, "Renamed"));
-    CHECK(!reopened.resolveLevel(std::nullopt, "Original"));
-    CHECK(!reopened.resolveLevel(std::nullopt, "Renamed"));
-    CHECK(reopened.resolveLevel(reusedName.id, "Renamed") == reusedName);
+    CHECK(!reopened.resolvePuzzle(saved.id, "Renamed"));
+    CHECK(!reopened.resolvePuzzle(std::nullopt, "Original"));
+    CHECK(!reopened.resolvePuzzle(std::nullopt, "Renamed"));
+    CHECK(reopened.resolvePuzzle(reusedName.id, "Renamed") == reusedName);
     checkThrows([&] { (void)reopened.loadById(saved.id); }, "load deleted identity");
-    checkThrows([&] { reopened.deleteLevel(saved.id); }, "delete missing level");
+    checkThrows([&] { reopened.deletePuzzle(saved.id); }, "delete missing puzzle");
     std::vector<std::string> retired;
-    CHECK(reopened.listLevels(&retired).size() == 2);
+    CHECK(reopened.listPuzzles(&retired).size() == 2);
     CHECK(retired == (std::vector<std::string> { "Original", "Renamed" }));
 }
 
-void testDeleteLegacyLevelKeepsItsOldFileHidden()
+void testDeleteLegacyPuzzleKeepsItsOldFileHidden()
 {
-    TEST("deleteLegacyLevelKeepsItsOldFileHidden");
+    TEST("deleteLegacyPuzzleKeepsItsOldFileHidden");
     TemporaryDirectory directory;
     fs::create_directories(directory.root);
     const auto definition = draftDefinition(TileType::Rock);
     const auto legacyPath = directory.root / "draft-4f6c64.draft";
     const auto writeOldDraft = [&] {
         std::ofstream file(legacyPath);
-        for (const auto& line : Level::serializeDefinition(definition)) file << line << '\n';
+        for (const auto& line : Puzzle::serializeDefinition(definition)) file << line << '\n';
     };
     writeOldDraft();
     const MakerDraftStore store(directory.root);
-    const auto old = store.findLevelByName("Old");
+    const auto old = store.findPuzzleByName("Old");
     CHECK(old.has_value());
     if (!old) return;
-    (void)store.renameLevel(old->id, "New");
-    store.deleteLevel(old->id);
+    (void)store.renamePuzzle(old->id, "New");
+    store.deletePuzzle(old->id);
     CHECK(!fs::exists(legacyPath));
 
     // Emulate another process or an interrupted cleanup leaving an old file.
     writeOldDraft();
     const MakerDraftStore reopened(directory.root);
     CHECK(reopened.list().empty());
-    CHECK(!reopened.resolveLevel(std::nullopt, "Old"));
+    CHECK(!reopened.resolvePuzzle(std::nullopt, "Old"));
     const auto replacement = reopened.save("Old", definition);
     CHECK(replacement.id != old->id);
-    CHECK(reopened.findLevelByName("Old") == replacement);
-    CHECK(!reopened.resolveLevel(std::nullopt, "Old"));
-    CHECK(!reopened.findLevelById(old->id));
+    CHECK(reopened.findPuzzleByName("Old") == replacement);
+    CHECK(!reopened.resolvePuzzle(std::nullopt, "Old"));
+    CHECK(!reopened.findPuzzleById(old->id));
 }
 
 void testConcurrentSameNameCreatesOneDraft()
@@ -279,7 +279,7 @@ void testConcurrentSameNameCreatesOneDraft()
     const auto before = draftDefinition(TileType::Rock);
     const auto after = draftDefinition(TileType::Wall);
     std::latch ready(2);
-    const auto save = [&](const MakerDraftStore& store, const Level::Definition& draft) {
+    const auto save = [&](const MakerDraftStore& store, const Puzzle::Definition& draft) {
         ready.arrive_and_wait();
         try {
             store.save("Same name", draft);
@@ -335,7 +335,7 @@ OverworldDraftOverride overworldDraft()
     home.layers[1][1][0] = tileTypeToChar(TileType::LecternNorth);
     home.lecterns.push_back({ .cell = { 0, 1, 1 }, .text = "Explore the workshop." });
     home.selectors.push_back({
-        .id = 4, .cell = { 1, 1, 1 }, .target = LevelLocation { 2, 1 },
+        .id = 4, .cell = { 1, 1, 1 }, .target = PuzzleId { 7 },
     });
     return {
         .layout = OverworldLayout {
@@ -388,7 +388,7 @@ void testCampaignsSharePuzzlesAndKeepSeparateOverworlds()
     const auto original = draftDefinition(TileType::Wall);
     const auto edited = draftDefinition(TileType::Rock);
     const auto puzzle = first.save("Bridge", original);
-    CHECK(second.findLevelById(puzzle.id) == puzzle);
+    CHECK(second.findPuzzleById(puzzle.id) == puzzle);
     second.saveById(puzzle.id, edited);
     CHECK(first.loadById(puzzle.id) == edited);
 
@@ -410,39 +410,46 @@ void testPuzzleImportsPreserveIdentityAndLocalEdits()
     const auto privatePuzzle = draftDefinition(TileType::Wall);
     const auto localEdit = draftDefinition(TileType::Rock);
     constexpr auto originalId = "1234567890abcdef1234567890abcdef";
-    const auto first = store.importLevel("campaign-a/first", originalId, "Bridge", privatePuzzle);
+    const auto first = store.importPuzzle("campaign-a/first", originalId, "Bridge", privatePuzzle);
     CHECK(first.id == originalId && first.name == "Bridge" && !first.defaultPuzzle);
-    const auto other = store.importLevel("campaign-b/first", originalId, "Bridge", localEdit);
+    const auto other = store.importPuzzle("campaign-b/first", originalId, "Bridge", localEdit);
     CHECK(other.id != originalId && other.name == "Bridge (2)");
     CHECK(store.loadById(first.id) == privatePuzzle && store.loadById(other.id) == localEdit);
-    const auto renamed = store.renameLevel(first.id, "River");
+    const auto renamed = store.renamePuzzle(first.id, "River");
     store.saveById(first.id, localEdit);
     const MakerDraftStore reopened(directory.root);
-    CHECK(reopened.findImportedLevel("campaign-a/first") == renamed);
-    CHECK(reopened.importLevel("campaign-a/first", originalId, "Bridge", privatePuzzle) == renamed);
+    CHECK(reopened.findImportedPuzzle("campaign-a/first") == renamed);
+    CHECK(reopened.importPuzzle("campaign-a/first", originalId, "Bridge", privatePuzzle) == renamed);
     CHECK(reopened.loadById(first.id) == localEdit);
-    CHECK(!reopened.levelRetired(first.id));
-    reopened.deleteLevel(first.id);
-    CHECK(!reopened.findImportedLevel("campaign-a/first"));
-    CHECK(reopened.levelRetired(first.id) && reopened.importRetired("campaign-a/first"));
+    CHECK(!reopened.puzzleRetired(first.id));
+    reopened.deletePuzzle(first.id);
+    CHECK(!reopened.findImportedPuzzle("campaign-a/first"));
+    CHECK(reopened.puzzleRetired(first.id) && reopened.importRetired("campaign-a/first"));
     CHECK(!reopened.importRetired("campaign-b/first") && !reopened.importRetired("never-imported"));
-    checkThrows([&] { reopened.importLevel("campaign-a/first", originalId, "Bridge", privatePuzzle); },
+    checkThrows([&] { reopened.importPuzzle("campaign-a/first", originalId, "Bridge", privatePuzzle); },
         "reimport of a deleted user draft");
 
-    const auto shipped = reopened.importLevel("default/1/3", {}, "First Steps", privatePuzzle, true);
+    const auto shipped = reopened.importPuzzle("default/1/3", {}, "First Steps", privatePuzzle, true);
     const MakerDraftStore clean(directory.root / "separate-install");
-    CHECK(clean.importLevel("default/1/3", {}, "First Steps", privatePuzzle, true).id == shipped.id);
+    CHECK(clean.importPuzzle("default/1/3", {}, "First Steps", privatePuzzle, true).id == shipped.id);
     reopened.saveById(shipped.id, localEdit);
-    const auto edited = reopened.renameLevel(shipped.id, "My First Steps");
-    CHECK(edited.defaultPuzzle && reopened.findLevelById(shipped.id) == edited);
-    checkThrows([&] { reopened.deleteLevel(shipped.id); }, "removing shipped default puzzle source");
+    const auto edited = reopened.renamePuzzle(shipped.id, "My First Steps");
+    CHECK(edited.defaultPuzzle && reopened.findPuzzleById(shipped.id) == edited);
+    CHECK(reopened.importPuzzle("default/puzzle/13", {}, "First Steps", privatePuzzle, true) == edited);
+    const auto oldInstalled = reopened.importPuzzle("installed/campaign/revision/1/3", {}, "Old", privatePuzzle);
+    reopened.deletePuzzle(oldInstalled.id);
+    CHECK(reopened.importRetired("installed/campaign/revision/puzzle/13"));
+    checkThrows([&] {
+        (void)reopened.importPuzzle("installed/campaign/revision/puzzle/13", {}, "New", privatePuzzle);
+    }, "flat keys respect retired legacy imports");
+    checkThrows([&] { reopened.deletePuzzle(shipped.id); }, "removing shipped default puzzle source");
     CHECK(reopened.loadById(shipped.id) == localEdit);
 
     atomicFile::failReplaceAfterForTesting(0, std::errc::io_error, true);
-    checkThrows([&] { reopened.importLevel("campaign-c/bridge", {}, "Canal", privatePuzzle); },
+    checkThrows([&] { reopened.importPuzzle("campaign-c/bridge", {}, "Canal", privatePuzzle); },
         "interrupted import after atomic replacement");
-    const auto committed = reopened.findImportedLevel("campaign-c/bridge");
-    CHECK(committed && reopened.importLevel("campaign-c/bridge", {}, "Canal", localEdit) == *committed);
+    const auto committed = reopened.findImportedPuzzle("campaign-c/bridge");
+    CHECK(committed && reopened.importPuzzle("campaign-c/bridge", {}, "Canal", localEdit) == *committed);
     CHECK(reopened.load("Canal") == privatePuzzle);
 }
 
@@ -468,7 +475,7 @@ void testRenameAndDeleteOverworldDraft()
     store.renameOverworld("World", "Renamed");
     const MakerDraftStore reopened(directory.root);
     CHECK(reopened.listOverworlds() == (std::vector<std::string> { "Renamed", "Taken" }));
-    CHECK(reopened.findLevelByName("World") == puzzle);
+    CHECK(reopened.findPuzzleByName("World") == puzzle);
     const auto loaded = reopened.loadOverworld("Renamed");
     CHECK(loaded.layout == world.layout);
     CHECK(loaded.definitions.size() == world.definitions.size());
@@ -481,7 +488,7 @@ void testRenameAndDeleteOverworldDraft()
     CHECK(store.listOverworlds() == std::vector<std::string> { "Taken" });
     checkThrows([&] { (void)reopened.loadOverworld("Renamed"); }, "load deleted overworld");
     checkThrows([&] { reopened.deleteOverworld("Renamed"); }, "delete missing overworld");
-    CHECK(reopened.findLevelByName("World") == puzzle);
+    CHECK(reopened.findPuzzleByName("World") == puzzle);
 }
 
 void testInvalidOverworldDrafts()
@@ -511,9 +518,9 @@ void testInvalidOverworldDrafts()
     checkThrows([&] { (void)store.loadOverworld("A"); }, "integer out of range");
 }
 
-void testSavedLevelSelectorLinksRoundTrip()
+void testSavedPuzzleSelectorLinksRoundTrip()
 {
-    TEST("savedLevelSelectorLinksRoundTrip");
+    TEST("savedPuzzleSelectorLinksRoundTrip");
     TemporaryDirectory directory;
     const MakerDraftStore store(directory.root);
     auto world = overworldDraft();
@@ -548,11 +555,11 @@ int main()
 {
     testDraftsRoundTrip();
     testCollisionAndInterruptedOverwrite();
-    testLevelIdSurvivesRenameAndOverwrite();
+    testPuzzleIdSurvivesRenameAndOverwrite();
     testRenameCopiesBoardBytes();
-    testLegacyLevelRenameReservesLinkAlias();
-    testDeletedLevelsNeverResolveToReplacementDrafts();
-    testDeleteLegacyLevelKeepsItsOldFileHidden();
+    testLegacyPuzzleRenameReservesLinkAlias();
+    testDeletedPuzzlesNeverResolveToReplacementDrafts();
+    testDeleteLegacyPuzzleKeepsItsOldFileHidden();
     testConcurrentSameNameCreatesOneDraft();
     testInvalidNamesAndForeignEntries();
     testOverworldDraftsRoundTrip();
@@ -560,7 +567,7 @@ int main()
     testPuzzleImportsPreserveIdentityAndLocalEdits();
     testRenameAndDeleteOverworldDraft();
     testInvalidOverworldDrafts();
-    testSavedLevelSelectorLinksRoundTrip();
+    testSavedPuzzleSelectorLinksRoundTrip();
     if (failures != 0) {
         std::cerr << "MakerDraftStoreTests: " << failures << " failures of " << checks << " checks\n";
         return 1;

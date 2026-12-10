@@ -8,8 +8,8 @@ namespace sokoban {
 namespace {
 
 constexpr std::array textureFields {
-    &Level::GroundSplat::base, &Level::GroundSplat::detail,
-    &Level::GroundSplat::texture2, &Level::GroundSplat::texture3, &Level::GroundSplat::mask,
+    &Puzzle::GroundSplat::base, &Puzzle::GroundSplat::detail,
+    &Puzzle::GroundSplat::texture2, &Puzzle::GroundSplat::texture3, &Puzzle::GroundSplat::mask,
 };
 
 struct BrushField {

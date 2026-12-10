@@ -3,13 +3,14 @@
 #include "engine/render/SelectorRenderConfig.hpp"
 
 #include "engine/AnimationCatalog.hpp"
+#include "engine/CampaignLibrary.hpp"
 #include "engine/render/GltfMesh.hpp"
 #include "engine/render/CompressedTextureArtifact.hpp"
 #include "engine/render/TextureSourceLoader.hpp"
 #include "engine/AssetManifest.hpp"
-#include "engine/Level.hpp"
-#include "engine/LevelCatalog.hpp"
-#include "engine/GroundLevelGeometry.hpp"
+#include "engine/Puzzle.hpp"
+#include "engine/PuzzleCatalog.hpp"
+#include "engine/BoardGroundGeometry.hpp"
 #include "engine/Log.hpp"
 #include "engine/OverworldMap.hpp"
 #include "engine/PathText.hpp"
@@ -472,7 +473,7 @@ public:
     explicit InventoryBuilder(const ContentSourceRoots& roots)
         : roots_ {
               canonicalRoot(roots.assets, "asset source"),
-              canonicalRoot(roots.levels, "level source"),
+              canonicalRoot(roots.campaign, "campaign source"),
               canonicalRoot(roots.shaders, "shader source"),
           }
     {
@@ -482,7 +483,7 @@ public:
     {
         addManifestAssets();
         addTileThumbnails();
-        addLevels();
+        addCampaign();
         addShaders();
 
         ContentInventory inventory;
@@ -696,7 +697,7 @@ private:
             }
         }
         for (const auto& music : manifest.musicTracks()) {
-            addAssetPath(music.file, "music for level " + std::to_string(music.level));
+            addAssetPath(music.file, "music for puzzle " + std::to_string(music.puzzle));
         }
     }
 
@@ -732,23 +733,28 @@ private:
         }
     }
 
-    void addLevels()
+    void addCampaign()
     {
         if (!manifest_) {
             throw std::logic_error(
-                "content manifest was not loaded before levels");
+                "content manifest was not loaded before campaign content");
+        }
+
+        if (std::filesystem::exists(roots_.campaign / "campaign.json")) {
+            (void)shippedCampaignName(roots_.campaign);
+            addFile(roots_.campaign, "campaign.json", "campaign/campaign.json", "campaign metadata");
         }
 
         const auto validateDecorations = [&](
-            const Level& level,
+            const Puzzle& puzzleBoard,
             const std::filesystem::path& path) {
-            for (const Level::Decoration& decoration :
-                 level.decorations()) {
+            for (const Puzzle::Decoration& decoration :
+                 puzzleBoard.decorations()) {
                 try {
                     (void)manifest_->modelIdByName(decoration.model);
                 } catch (const std::exception&) {
                     throw std::runtime_error(
-                        "level decoration references unknown manifest "
+                        "puzzle decoration references unknown manifest "
                         "model '" + decoration.model + "': " +
                         path.string());
                 }
@@ -756,28 +762,28 @@ private:
         };
 
         const std::filesystem::path legacyOverworldPath =
-            roots_.levels / "overworld.scr";
+            roots_.campaign / "overworld.scr";
         const std::filesystem::path overworldRoot =
-            roots_.levels / "overworld";
+            roots_.campaign / "overworld";
         const std::filesystem::path layoutPath =
             overworldRoot / "layout.json";
         const bool composedOverworld =
             std::filesystem::is_regular_file(layoutPath);
         std::optional<OverworldMap> overworldMap;
-        std::optional<Level> legacyOverworld;
-        const Level* overworld = nullptr;
+        std::optional<Puzzle> legacyOverworld;
+        const Puzzle* overworld = nullptr;
         const std::filesystem::path* overworldDiagnosticPath = nullptr;
         if (composedOverworld) {
             overworldMap = OverworldMap::load(overworldRoot);
-            overworld = &overworldMap->level();
+            overworld = &overworldMap->board();
             overworldDiagnosticPath = &layoutPath;
-            if (levelHasLegacyGroundGeometry(*overworld, *manifest_)) {
+            if (boardHasLegacyGroundGeometry(*overworld, *manifest_)) {
                 groundGeometrySources_.push_back({ std::filesystem::path("overworld") / "layout.json", true });
             }
             addFile(
                 overworldRoot,
                 "layout.json",
-                std::filesystem::path("levels") / "overworld" /
+                std::filesystem::path("campaign") / "overworld" /
                     "layout.json",
                 "overworld layout");
             for (const OverworldScreenRuntime& screen :
@@ -785,7 +791,7 @@ private:
                 addFile(
                     overworldRoot,
                     screen.file,
-                    std::filesystem::path("levels") / "overworld" /
+                    std::filesystem::path("campaign") / "overworld" /
                         screen.file,
                     "overworld component screen");
             }
@@ -795,23 +801,23 @@ private:
                     "overworld screen or layout is missing: " +
                     legacyOverworldPath.string());
             }
-            legacyOverworld = Level::loadFromFile(legacyOverworldPath);
+            legacyOverworld = Puzzle::loadFromFile(legacyOverworldPath);
             overworld = &*legacyOverworld;
             overworldDiagnosticPath = &legacyOverworldPath;
-            if (levelHasLegacyGroundGeometry(*overworld, *manifest_)) {
+            if (boardHasLegacyGroundGeometry(*overworld, *manifest_)) {
                 groundGeometrySources_.push_back({ "overworld.scr", false });
             }
             addFile(
-                roots_.levels,
+                roots_.campaign,
                 "overworld.scr",
-                std::filesystem::path("levels") / "overworld.scr",
+                std::filesystem::path("campaign") / "overworld.scr",
                 "overworld screen");
         }
 
         validateDecorations(*overworld, *overworldDiagnosticPath);
         if (overworld->selectors().empty()) {
             throw std::runtime_error(
-                "overworld must contain at least one screen selector: " +
+                "overworld must contain at least one puzzle selector: " +
                 overworldDiagnosticPath->string());
         }
         for (uint32_t z = 0; z < overworld->depth(); ++z) {
@@ -835,57 +841,43 @@ private:
                 "and unavailable manifest models");
         }
         const PuzzleCatalog catalog = loadPuzzleCatalog(
-            roots_.levels, PuzzleCatalogEntries::RejectUnrelated);
-        if (catalog.levels.empty()) {
-            throw std::runtime_error("no playable levels were found in " + pathText(roots_.levels));
-        }
-        for (const auto& entry : catalog.levels) {
-            for (const auto& screenPath : entry.screens) {
-                const Level level = Level::loadFromFile(screenPath);
-                if (!level.selectors().empty()) {
-                    throw std::runtime_error(
-                        "screen selectors are only allowed in overworld.scr: " +
-                        pathText(screenPath));
-                }
-                validateDecorations(level, screenPath);
-                const std::filesystem::path relative = screenPath.lexically_relative(roots_.levels);
-                addFile(roots_.levels, relative, std::filesystem::path("levels") / relative, "level screen");
-                if (levelHasLegacyGroundGeometry(level, *manifest_)) {
-                    groundGeometrySources_.push_back({ relative, false });
-                }
-            }
-
-            const std::filesystem::path metadataPath = entry.directory / levelMetadataFilename;
-            if (std::filesystem::exists(metadataPath)) {
-                const std::filesystem::path relative =
-                    metadataPath.lexically_relative(roots_.levels);
-                addFile(
-                    roots_.levels,
-                    relative,
-                    std::filesystem::path("levels") / relative,
-                    "level metadata");
+            roots_.campaign, PuzzleCatalogEntries::RejectUnrelated);
+        if (catalog.puzzles.empty())
+            throw std::runtime_error("No playable puzzles were found in " + pathText(roots_.campaign));
+        for (const auto& entry : catalog.puzzles) {
+            const auto puzzle = Puzzle::loadFromFile(entry.path);
+            if (!puzzle.selectors().empty())
+                throw std::runtime_error("Puzzle selectors are only allowed in the overworld: " + pathText(entry.path));
+            validateDecorations(puzzle, entry.path);
+            const auto relative = entry.path.lexically_relative(roots_.campaign);
+            const auto target = puzzleFilePath("campaign", entry.id);
+            addFile(roots_.campaign, relative, target, "puzzle");
+            if (boardHasLegacyGroundGeometry(puzzle, *manifest_))
+                groundGeometrySources_.push_back({ relative, false });
+            const auto metadata = puzzleMetadataPath(entry.path);
+            if (std::filesystem::is_regular_file(metadata)) {
+                addFile(roots_.campaign, metadata.lexically_relative(roots_.campaign),
+                    puzzleMetadataPath(target), "puzzle metadata");
             }
         }
 
         if (overworldMap) {
             overworldMap->validatePuzzleSelectors(
-                catalog.screenCounts(), OverworldValidationMode::Structural);
+                catalog.ids(), OverworldValidationMode::Structural);
             return;
         }
 
-        for (const Level::ScreenSelector& selector : overworld->selectors()) {
+        for (const Puzzle::PuzzleSelector& selector : overworld->selectors()) {
             if (!selector.target) {
                 // Project mutations preserve orphaned flags so they can be
                 // reassigned or removed in the editor after the game starts.
                 // They do not count toward playable-screen coverage.
                 continue;
             }
-            if (!catalog.findScreen(*selector.target)) {
+            if (!catalog.find(*selector.target)) {
                 throw std::runtime_error(
                     "overworld selector " + std::to_string(selector.id) +
-                    " targets missing level " +
-                    std::to_string(selector.target->level) + " screen " +
-                    std::to_string(selector.target->screen) + ": " +
+                    " targets missing puzzle " + std::to_string(selector.target->value) + ": " +
                     pathText(legacyOverworldPath));
             }
         }
@@ -964,7 +956,7 @@ void ensureSafeOutputRoot(
         return resolved.lexically_normal();
     };
     const std::filesystem::path output = resolvePotentialPath(outputRoot);
-    for (const auto& source : { roots.assets, roots.levels, roots.shaders }) {
+    for (const auto& source : { roots.assets, roots.campaign, roots.shaders }) {
         const std::filesystem::path canonicalSource =
             std::filesystem::canonical(source);
         if (output == canonicalSource ||
@@ -1558,7 +1550,7 @@ std::string stageInputRecord(
         std::to_string(std::bit_cast<uint32_t>(processedGroundArtifactRimWidth)) + ' ' +
         std::to_string(std::bit_cast<uint32_t>(processedGroundArtifactRimDepth)) + '\n';
     for (const std::filesystem::path* root :
-         { &roots.assets, &roots.levels, &roots.shaders }) {
+         { &roots.assets, &roots.campaign, &roots.shaders }) {
         record += "root " +
             std::filesystem::absolute(*root).lexically_normal().generic_string() +
             '\n';
@@ -1586,13 +1578,13 @@ std::string stageInputRecord(
     return record;
 }
 
-Level loadGroundGeometrySource(
+Puzzle loadGroundGeometrySource(
     const ContentSourceRoots& roots, const ContentGroundGeometrySource& source)
 {
     if (source.composedOverworld) {
-        return OverworldMap::load((roots.levels / source.source).parent_path()).level();
+        return OverworldMap::load((roots.campaign / source.source).parent_path()).board();
     }
-    return Level::loadFromFile(roots.levels / source.source);
+    return Puzzle::loadFromFile(roots.campaign / source.source);
 }
 
 std::filesystem::path stageRecordPath(const std::filesystem::path& outputRoot)
@@ -1662,8 +1654,8 @@ ContentStageReport stageContent(
                 for (const ContentGroundGeometrySource& source : inventory.groundGeometrySources) {
                     const std::filesystem::path relative = groundGeometryArtifactPath(source.source);
                     const ProcessedGroundArtifact artifact = loadProcessedGroundArtifact(outputRoot / relative);
-                    const Level level = loadGroundGeometrySource(roots, source);
-                    if (artifact.sourceFingerprint != levelGroundGeometryFingerprint(level, geometryManifest)) {
+                    const Puzzle puzzleBoard = loadGroundGeometrySource(roots, source);
+                    if (artifact.sourceFingerprint != boardGroundGeometryFingerprint(puzzleBoard, geometryManifest)) {
                         throw std::runtime_error("staged ground artifact has a stale geometry fingerprint");
                     }
                     appendGenerated(relative);
@@ -1792,9 +1784,9 @@ ContentStageReport stageContent(
                 throw std::runtime_error("ground geometry artifact path collides with another package file: " +
                     relative.string());
             }
-            const Level level = loadGroundGeometrySource(roots, source);
+            const Puzzle puzzleBoard = loadGroundGeometrySource(roots, source);
             const std::vector<std::byte> bytes = serializeProcessedGroundArtifact(
-                compileLevelGroundGeometry(level, geometryManifest));
+                compileBoardGroundGeometry(puzzleBoard, geometryManifest));
             std::filesystem::create_directories((stagingRoot / relative).parent_path());
             atomicFile::write(stagingRoot / relative, std::string_view(
                 reinterpret_cast<const char*>(bytes.data()), bytes.size()));

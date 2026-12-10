@@ -3,7 +3,7 @@
 #include "engine/AsyncSaveStore.hpp"
 #include "engine/GameplaySession.hpp"
 #include "engine/Input.hpp"
-#include "engine/Level.hpp"
+#include "engine/Puzzle.hpp"
 #include "engine/PlayerProfile.hpp"
 #include "engine/PresentationSettings.hpp"
 #include "engine/render/VulkanRenderer.hpp"
@@ -17,12 +17,11 @@ class AudioSystem;
 class ApplicationDebugUi {
 public:
     struct Context {
-        int currentLevel = 0;
-        int currentScreen = 0;
+        int currentPuzzle = 0;
         bool inOverworld = false;
         int completedSelectorTargets = 0;
         int selectorTargetCount = 0;
-        const Level& level;
+        const Puzzle& puzzle;
         GameplaySession& gameplaySession;
         const InputState& input;
         VulkanRenderer& renderer;

@@ -302,7 +302,7 @@ Vec3 PresentationSettings::sunDirection() const
 }
 
 RenderFrameData::Lighting PresentationSettings::renderLighting(
-    const std::optional<ScreenLighting>& screen, const MoodLibrary* moodLibrary) const
+    const std::optional<BoardLighting>& screen, const MoodLibrary* moodLibrary) const
 {
     RenderFrameData::Lighting frame {
         .sun = {

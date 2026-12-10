@@ -4,7 +4,7 @@
 #include "engine/ActionPresentation.hpp"
 #include "engine/ActionScheduler.hpp"
 #include "engine/GameplayConfig.hpp"
-#include "engine/Level.hpp"
+#include "engine/Puzzle.hpp"
 #include "engine/Rules.hpp"
 
 #include <cstddef>
@@ -30,7 +30,7 @@ enum class PlayerInput : std::uint8_t {
     HandleGem,
 };
 
-// Headless orchestration for one playable screen. This owns command buffering,
+// Headless orchestration for a puzzle or overworld. This owns command buffering,
 // authoritative state, action timing, history, undo/restart, and automatic
 // world steps. GameplayLoop translates semantic input and advances the
 // presentation around its actions.
@@ -60,7 +60,7 @@ public:
         bool operator==(const Snapshot&) const = default;
     };
 
-    void reset(const Level& level);
+    void reset(const Puzzle& puzzle);
     // Starts a test session from a supplied state with an empty undo history.
     // Saved checkpoints go through restore(), which validates their history.
     void resetToState(
@@ -73,11 +73,8 @@ public:
     // without changing the session.
     static constexpr std::size_t maxCheckpointReplaySteps = 10'000;
     [[nodiscard]] bool restore(
-        const Level& level, const Snapshot& snapshot,
+        const Puzzle& puzzle, const Snapshot& snapshot,
         bool allowOverworldReturns = false);
-    [[nodiscard]] static bool appendOverworldReturnStep(
-        const Level& level, Snapshot& snapshot, const Level::ScreenSelector& from,
-        const Level::ScreenSelector& to);
 
     void queueMove(MoveDirection direction);
     void queueActivate();
@@ -89,7 +86,7 @@ public:
     [[nodiscard]] std::optional<GridPosition3> readingLectern() const { return readingLectern_; }
     void dismissLectern();
 
-    [[nodiscard]] bool tryStartNextAction(const Level& level, const Controls& controls);
+    [[nodiscard]] bool tryStartNextAction(const Puzzle& puzzle, const Controls& controls);
     void advanceActiveAction(float dt);
     void completeActiveAction(std::vector<GridPosition3>* crystalPuffs = nullptr);
 
@@ -133,7 +130,7 @@ public:
 
     [[nodiscard]] const GameState& state() const { return scheduler_.state(); }
     [[nodiscard]] bool moving() const { return !scheduler_.idle(); }
-    [[nodiscard]] bool readyForScreenSelection(const Level& level) const;
+    [[nodiscard]] bool readyForPuzzleSelection(const Puzzle& puzzle) const;
     // The world as it will stand once everything in flight has committed.
     //
     // What rendering needs when it wants to know where an action is going: no
@@ -148,11 +145,11 @@ public:
     }
     // These owning previews survive frames; refresh at discrete world changes.
     [[nodiscard]] const std::optional<rules::MirrorActivationPreview>&
-    activationPreview(const Level& level, bool projected = false) const;
+    activationPreview(const Puzzle& puzzle, bool projected = false) const;
     [[nodiscard]] const std::vector<rules::MirrorBeamSegment>&
-    invalidMirrorBeams(const Level& level, bool projected = false) const;
+    invalidMirrorBeams(const Puzzle& puzzle, bool projected = false) const;
     [[nodiscard]] const rules::InvalidMirrorPreview&
-    invalidMirrorPreview(const Level& level, bool projected = false) const;
+    invalidMirrorPreview(const Puzzle& puzzle, bool projected = false) const;
 
     // Several actions can be in flight at once. The accessors below still speak
     // in terms of a single "active" action, resolving to the one that has been
@@ -217,7 +214,7 @@ public:
     [[nodiscard]] int playerMoveCount() const { return playerMoveCount_; }
     // Every input that started an action (or switched hero) since the last
     // reset, restore or restart, in order. Developer builds save it as a solution
-    // when a screen is solved; held-key repeats appear once per step.
+    // when a puzzle is solved; held-key repeats appear once per step.
     [[nodiscard]] const std::vector<PlayerInput>& inputLog() const
     {
         return inputLog_;
@@ -232,7 +229,7 @@ public:
         return activeHeroController_;
     }
     [[nodiscard]] std::optional<CharacterType> activeHeroCharacter() const;
-    // How admissions have gone this screen, for deciding whether the
+    // Admission results for the current board, for deciding whether the
     // reservation machinery is earning its keep. See `AdmissionStats`.
     [[nodiscard]] const ActionScheduler::AdmissionStats& admissionStats() const
     {
@@ -328,7 +325,7 @@ private:
     [[nodiscard]] bool isStale(const Command& command) const;
 
     [[nodiscard]] StartOutcome tryStartHeldMove(
-        const Level& level, const Controls& controls);
+        const Puzzle& puzzle, const Controls& controls);
     // One input-driven step for the selected authored hero and its mirror
     // copies, together with the slide it sets off, admitted as one causal
     // group.
@@ -339,9 +336,9 @@ private:
     // would settle it against a state that arrives a step late, and that is
     // precisely the stability bug this whole design exists to remove.
     [[nodiscard]] StartOutcome tryStartPlayerStep(
-        const Level& level, MoveDirection input, EntityId controller);
+        const Puzzle& puzzle, MoveDirection input, EntityId controller);
     [[nodiscard]] StartOutcome planPlayerStep(
-        const Level& level, MoveDirection input, EntityId controller);
+        const Puzzle& puzzle, MoveDirection input, EntityId controller);
     // Motion nobody asked for: entities still carrying momentum, and entities
     // standing on a belt.
     //
@@ -350,29 +347,29 @@ private:
     // terminate, so a chained ride would be an action that never ends.
     // Entities an action already owns are left out, or the same motion would be
     // planned twice and the copy refused by the claims of the original.
-    [[nodiscard]] StartOutcome tryStartAmbientMotion(const Level& level);
-    [[nodiscard]] StartOutcome planAmbientMotion(const Level& level);
-    [[nodiscard]] StartOutcome tryStartActivationAction(const Level& level);
-    [[nodiscard]] StartOutcome planActivationAction(const Level& level);
-    [[nodiscard]] StartOutcome tryStartGemAction(const Level& level, EntityId controller);
-    [[nodiscard]] StartOutcome tryStartUndoMove(const Level& level);
-    [[nodiscard]] StartOutcome tryStartRestart(const Level& level);
+    [[nodiscard]] StartOutcome tryStartAmbientMotion(const Puzzle& puzzle);
+    [[nodiscard]] StartOutcome planAmbientMotion(const Puzzle& puzzle);
+    [[nodiscard]] StartOutcome tryStartActivationAction(const Puzzle& puzzle);
+    [[nodiscard]] StartOutcome planActivationAction(const Puzzle& puzzle);
+    [[nodiscard]] StartOutcome tryStartGemAction(const Puzzle& puzzle, EntityId controller);
+    [[nodiscard]] StartOutcome tryStartUndoMove(const Puzzle& puzzle);
+    [[nodiscard]] StartOutcome tryStartRestart(const Puzzle& puzzle);
     [[nodiscard]] StartOutcome tryStartHeldDirection(
-        const Level& level,
+        const Puzzle& puzzle,
         MoveDirection direction,
         std::optional<MoveDirection> queuedDirection,
         EntityId controller);
     // Runs one queued command. `Impossible` also covers a command this context
     // ignores entirely, such as anything but undo while a player is dead.
     [[nodiscard]] StartOutcome runCommand(
-        const Level& level, const Command& command, const Controls& controls);
+        const Puzzle& puzzle, const Command& command, const Controls& controls);
     [[nodiscard]] bool hasPendingMove(
         MoveDirection direction, EntityId controller) const;
     // Rules planning sees entities at the last world-step boundary they have
     // reached, while persistence and commits continue to use `state()`.
     [[nodiscard]] const GameState& planningState() const;
     struct PlanningStamp {
-        const Level* level = nullptr;
+        const Puzzle* puzzle = nullptr;
         uint64_t state = 0;
         uint64_t progress = 0;
         uint64_t policy = 0;
@@ -386,15 +383,15 @@ private:
         StartOutcome outcome = StartOutcome::Impossible;
         bool valid = false;
     };
-    [[nodiscard]] PlanningStamp planningStamp(const Level& level) const;
+    [[nodiscard]] PlanningStamp planningStamp(const Puzzle& puzzle) const;
     uint64_t planningPolicyRevision_ = 1;
-    void noteBlockedStep(const Level& level, EntityId controller, MoveDirection direction);
+    void noteBlockedStep(const Puzzle& puzzle, EntityId controller, MoveDirection direction);
     void noteBlockedStep(BlockedStep blocked);
     std::vector<BlockedStep> blockedSteps_;
     std::array<FailedPlanningAttempt, 4> failedPlayerAttempts_;
     FailedPlanningAttempt failedAmbientAttempt_;
     FailedPlanningAttempt failedActivationAttempt_;
-    mutable const Level* previewLevel_ = nullptr;
+    mutable const Puzzle* previewPuzzleBoard_ = nullptr;
     mutable std::array<uint64_t, 2> previewRevisions_ {};
     mutable std::array<std::optional<rules::MirrorActivationPreview>, 2>
         activationPreviews_;
@@ -416,7 +413,7 @@ private:
     // held from this moment and nothing can invalidate the outcome already
     // promised for it.
     [[nodiscard]] bool beginAction(
-        const Level& level,
+        const Puzzle& puzzle,
         const Action& action,
         bool pressurePlateActivityChanged,
         std::vector<GameState> legs = {},
@@ -431,7 +428,7 @@ private:
     // Everything the scheduler needs to admit one plan, including the claims
     // derived from the cells its entities pass through.
     [[nodiscard]] ActionScheduler::Pending makePending(
-        const Level& level,
+        const Puzzle& puzzle,
         const Action& action,
         bool pressurePlateActivityChanged,
         const std::vector<GameState>& legs,
@@ -455,7 +452,7 @@ private:
     // stack, and the running move total.
     void recordCompletion(const Action& action, std::size_t causalGroup);
     // Where the undo stack starts from, which is the last entry's `after`, or
-    // the level's opening state when there are none left to pop.
+    // the puzzle's opening state when there are none left to pop.
     [[nodiscard]] const GameState& undoBaseState() const;
     // Re-derives entries from `index` onward so each begins where the previous
     // one ended.
@@ -520,7 +517,7 @@ private:
     // Diagnostic telemetry needs the number of completions, not copies of
     // their before/after states and presentation data.
     std::size_t completedActionCount_ = 0;
-    // The level's opening state, which is where the undo chain is anchored.
+    // The puzzle's opening state, which is where the undo chain is anchored.
     // `restore` validates the stack by replaying from exactly this.
     GameState undoBaseState_;
     float stepDurationSeconds_ = config::stepDurationSeconds;

@@ -83,9 +83,9 @@ try:
    if args.solution_route:
     route_document = json.loads(route.read_text())
     payload = bytearray()
-    for screen in route_document['screens']:
-     location = ('level' + str(screen['level']) + '/screen' + str(screen['screen'])).encode()
-     solution = (args.solutions_directory / ('level' + str(screen['level']) + '-screen' + str(screen['screen']) + '.solution')).read_bytes()
+    for puzzle in route_document['puzzles']:
+     location = ('Puzzle ' + str(puzzle)).encode()
+     solution = (args.solutions_directory / ('puzzle' + str(puzzle) + '.solution')).read_bytes()
      payload.extend(str(len(location)).encode() + b':' + location + str(len(solution)).encode() + b':' + solution)
     digest = 0xcbf29ce484222325
     for byte in payload:
@@ -105,7 +105,7 @@ try:
  if mode == 'change_route_snapshot':
   route.write_text(route.read_text() + '\n ', encoding='utf-8')
  if mode == 'change_solution_snapshot':
-  selected = args.solutions_directory / 'level0-screen0.solution'
+  selected = args.solutions_directory / 'puzzle0.solution'
   selected.write_bytes(selected.read_bytes() + b'\nchanged snapshot')
  if mode == 'change_executable':
   with args.fake_target_executable.open('ab') as target:
@@ -123,11 +123,11 @@ class BenchmarkRunnerTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
         self.route = self.root / "route with spaces.json"
-        self.route.write_text(json.dumps({"schema": "sokoban.performance.solution_route", "schema_version": 1,
-            "name": "Portable test route", "random_seed": 123, "screens": [{"level": 0, "screen": 0}]}), encoding="utf-8")
+        self.route.write_text(json.dumps({"schema": "sokoban.performance.solution_route", "schema_version": 2,
+            "name": "Portable test route", "random_seed": 123, "puzzles": [0]}), encoding="utf-8")
         self.solutions = self.root / "selected solutions"
         self.solutions.mkdir()
-        self.solution = self.solutions / "level0-screen0.solution"
+        self.solution = self.solutions / "puzzle0.solution"
         self.solution.write_text("selected solution fixture bytes\n", encoding="utf-8")
         self.log = self.root / "process events.jsonl"
         self.lock = self.root / "active process.lock"
@@ -378,7 +378,7 @@ class BenchmarkRunnerTests(unittest.TestCase):
         manifest = self.persisted()
         for side in ("before", "after"):
             self.assertIn(manifest["builds"][side]["assets"]["sha256"], markdown)
-        self.assertIn("gameplay / 5 / 3 / models_available", markdown)
+        self.assertIn("gameplay / 5 / -1 / models_available", markdown)
         payload = json.loads((report / "comparison/comparison.json").read_text())
         self.assertEqual(payload["groups"][0]["metrics"]["application"]["before"]["statistic_samples"], 6)
         self.assertEqual([event["event"] for event in self.events()], ["start", "finish", "start", "finish"])

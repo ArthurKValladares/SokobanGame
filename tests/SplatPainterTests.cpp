@@ -1,11 +1,11 @@
-// Headless tests for the ground paint session: which screen a document maps
+// Headless tests for the ground paint session: which puzzle a document maps
 // to, loading and saving maps, stroke-level undo, and the failure modes the
 // editor reports rather than silently swallowing.
 
 #include "TestHarness.hpp"
 
 #include "engine/AssetManifest.hpp"
-#include "engine/LevelCatalog.hpp"
+#include "engine/PuzzleCatalog.hpp"
 #include "engine/ContentPipeline.hpp"
 #include "engine/SplatPainter.hpp"
 #include "engine/render/ImageData.hpp"
@@ -56,8 +56,8 @@ const AssetManifest& testManifest()
         { "name": "GroundGrass", "path": "custom/textures/grass.png" },
         { "name": "GroundRock", "path": "custom/textures/rock.png" },
         { "name": "GroundSplatMap", "path": "custom/textures/splat.png" },
-        { "name": "GroundSplatMap2_1",
-          "path": "custom/textures/ground_splat_level2_screen1.png",
+        { "name": "GroundSplatMapPuzzle7",
+          "path": "custom/textures/GroundSplatMapPuzzle7.png",
           "filter": "linear", "colorSpace": "linear" },
         { "name": "GroundSplatMapOverworld7",
           "path": "custom/textures/ground_splat_overworld_7.png",
@@ -79,12 +79,12 @@ const AssetManifest& testManifest()
 
 [[nodiscard]] SplatPainter::OpenRequest requestFor(
     const TemporaryDirectory& directory,
-    const std::string& screenPath,
+    const std::string& documentPath,
     uint32_t wide = 13,
     uint32_t high = 7)
 {
     return {
-        .documentPath = directory.path() / screenPath,
+        .documentPath = directory.path() / documentPath,
         .boardTilesWide = wide,
         .boardTilesHigh = high,
         .sourceAssetRoot = directory.path() / "assets",
@@ -132,7 +132,7 @@ AssetManifest tiledManifest()
 SplatPainter::OpenRequest tiledRequest(const TemporaryDirectory& directory)
 {
     SplatPainter::OpenRequest request =
-        requestFor(directory, "level2/screen1.scr", 4, 3);
+        requestFor(directory, "puzzles/puzzle7.scr", 4, 3);
     // Right, down, lower-right, left, up, upper-left, upper-right, lower-left.
     const Vec2 origins[] {
         { 4, 0 }, { 0, 3 }, { 4, 3 }, { -4, 0 },
@@ -298,7 +298,7 @@ void testTiledSaveWritesChangedMapsAndRetriesPublication()
         CHECK(painter.save());
         CHECK(!painter.dirty());
         for (const std::string& relative : {
-                 std::string("custom/textures/ground_splat_level2_screen1.png"),
+                 std::string("custom/textures/GroundSplatMapPuzzle7.png"),
                  std::string("custom/textures/tiled_0.png") }) {
             CHECK(!readBytes(request.sourceAssetRoot / relative).empty());
             CHECK(readBytes(request.sourceAssetRoot / relative) ==
@@ -326,10 +326,10 @@ void testTiledOpenRejectsAmbiguousTargets()
     AssetManifest manifest = tiledManifest();
     (void)manifest.addTexture({
         .name = "AliasForMain",
-        .path = "custom/textures/nested/../ground_splat_level2_screen1.png",
+        .path = "custom/textures/nested/../GroundSplatMapPuzzle7.png",
     });
     const SplatPainter::OpenRequest::TiledMap invalid[] {
-        { "GroundSplatMap2_1", { 4, 0 } },
+        { "GroundSplatMapPuzzle7", { 4, 0 } },
         { "AliasForMain", { 4, 0 } },
         { "MissingMap", { 4, 0 } },
         { "TiledMap0", { 0, 0 } },
@@ -339,7 +339,7 @@ void testTiledOpenRejectsAmbiguousTargets()
     SplatPainter painter;
     for (const auto& target : invalid) {
         SplatPainter::OpenRequest request =
-            requestFor(directory, "level2/screen1.scr", 4, 3);
+            requestFor(directory, "puzzles/puzzle7.scr", 4, 3);
         request.tiledMaps.push_back(target);
         CHECK(!painter.open(request, manifest));
         CHECK(!painter.active());
@@ -380,7 +380,7 @@ void testTiledNoOpsAndResizeClearAllHistory()
     CHECK(painter.mapCount() == 0);
     CHECK(painter.canvas().empty());
     CHECK(!painter.dirty());
-    CHECK(painter.open(requestFor(directory, "level2/screen1.scr", 4, 3), testManifest()));
+    CHECK(painter.open(requestFor(directory, "puzzles/puzzle7.scr", 4, 3), testManifest()));
     CHECK(painter.mapCount() == 1);
     CHECK(!painter.dirty());
     CHECK(painter.beginStroke({ 4, 1.5f }));
@@ -388,37 +388,33 @@ void testTiledNoOpsAndResizeClearAllHistory()
     CHECK(painter.canvas().weightAt(0, 3 * SplatCanvas::texelsPerTile / 2) == 0);
 }
 
-void testScreenPathParsing()
+void testPuzzlePathParsing()
 {
-    TEST("screenPathParsing");
+    TEST("puzzlePathParsing");
     const auto parse = [](const char* path) {
-        return levelLocationFromScreenPath(std::filesystem::path(path));
+        return puzzleIdFromPath(std::filesystem::path(path));
     };
 
-    const std::optional<LevelLocation> ok = parse("levels/level2/screen1.scr");
+    const std::optional<PuzzleId> ok = parse("campaign/puzzles/puzzle7.scr");
     CHECK(ok.has_value());
-    CHECK(ok && ok->level == 2 && ok->screen == 1);
+    CHECK(ok && ok->value == 7);
 
-    const std::optional<LevelLocation> deep =
-        parse("/a/b/c/levels/level12/screen3.scr");
-    CHECK(deep && deep->level == 12 && deep->screen == 3);
+    const std::optional<PuzzleId> deep =
+        parse("/a/b/c/campaign/puzzles/puzzle123.scr");
+    CHECK(deep && deep->value == 123);
 
-    // Anything not following the convention is not a screen, and must be
-    // rejected rather than guessed at.
-    CHECK(!parse("levels/level2/draft.scr").has_value());
-    CHECK(!parse("levels/scratch/screen1.scr").has_value());
-    CHECK(!parse("levels/level2/screen1.txt").has_value());
-    CHECK(!parse("levels/levelX/screen1.scr").has_value());
-    CHECK(!parse("levels/level2/screen.scr").has_value());
-    CHECK(!parse("screen1.scr").has_value());
-    CHECK(!parse("").has_value());
-    // A negative index would index a texture name that cannot exist.
-    CHECK(!parse("levels/level-1/screen0.scr").has_value());
+    CHECK(!parse("campaign/puzzles/draft.scr"));
+    CHECK(!parse("campaign/scratch/puzzle1.scr"));
+    CHECK(!parse("campaign/puzzles/puzzle1.txt"));
+    CHECK(!parse("campaign/puzzles/puzzle02.scr"));
+    CHECK(!parse("campaign/puzzles/puzzle-1.scr"));
+    CHECK(!parse("puzzle1.scr"));
+    CHECK(!parse(""));
 }
 
-void testOpenRejectsDocumentsThatAreNotScreens()
+void testOpenRejectsDocumentsWithoutPuzzleIds()
 {
-    TEST("openRejectsDocumentsThatAreNotScreens");
+    TEST("openRejectsDocumentsWithoutPuzzleIds");
     const TemporaryDirectory directory;
     SplatPainter painter;
 
@@ -426,9 +422,9 @@ void testOpenRejectsDocumentsThatAreNotScreens()
     CHECK(!painter.active());
     CHECK(!painter.status().empty());
 
-    // A real screen with no board is equally unpaintable.
+    // A puzzle with no board is equally unpaintable.
     CHECK(!painter.open(
-        requestFor(directory, "level2/screen1.scr", 0, 0), testManifest()));
+        requestFor(directory, "puzzles/puzzle7.scr", 0, 0), testManifest()));
     CHECK(!painter.active());
 }
 
@@ -438,14 +434,11 @@ void testOpenReportsAMissingManifestEntry()
     const TemporaryDirectory directory;
     SplatPainter painter;
 
-    // level0/screen0 exists as a document but the fixture manifest only
-    // declares a map for 2_1. Painting it would edit a file nothing loads, so
-    // this must fail loudly - it is exactly the "added a screen, forgot the
-    // manifest entry" mistake.
+    // The fixture only declares a splat map for puzzle 7.
     CHECK(!painter.open(
-        requestFor(directory, "level0/screen0.scr"), testManifest()));
+        requestFor(directory, "puzzles/puzzle0.scr"), testManifest()));
     CHECK(!painter.active());
-    CHECK(painter.status().find("GroundSplatMap0_0") != std::string::npos);
+    CHECK(painter.status().find("GroundSplatMapPuzzle0") != std::string::npos);
 }
 
 void testOpenCreatesABlankMapWhenTheFileIsMissing()
@@ -455,11 +448,10 @@ void testOpenCreatesABlankMapWhenTheFileIsMissing()
     SplatPainter painter;
 
     CHECK(painter.open(
-        requestFor(directory, "level2/screen1.scr"), testManifest()));
+        requestFor(directory, "puzzles/puzzle7.scr"), testManifest()));
     CHECK(painter.active());
     CHECK(painter.location().has_value());
-    CHECK(painter.location()->level == 2);
-    CHECK(painter.location()->screen == 1);
+    CHECK(painter.location() == PuzzleId { 7 });
     CHECK(!painter.dirty());
     CHECK(painter.canvas().width() == 13 * SplatCanvas::texelsPerTile);
     CHECK(painter.canvas().height() == 7 * SplatCanvas::texelsPerTile);
@@ -493,7 +485,7 @@ void testOpenLoadsAnExistingMap()
     TEST("openLoadsAnExistingMap");
     const TemporaryDirectory directory;
     const std::filesystem::path file = directory.path() / "assets" /
-        "custom" / "textures" / "ground_splat_level2_screen1.png";
+        "custom" / "textures" / "GroundSplatMapPuzzle7.png";
     std::filesystem::create_directories(file.parent_path());
 
     const uint32_t width = 13 * SplatCanvas::texelsPerTile;
@@ -504,7 +496,7 @@ void testOpenLoadsAnExistingMap()
 
     SplatPainter painter;
     CHECK(painter.open(
-        requestFor(directory, "level2/screen1.scr"), testManifest()));
+        requestFor(directory, "puzzles/puzzle7.scr"), testManifest()));
     CHECK(painter.canvas().weightAt(5, 5) == 77);
     CHECK(!painter.dirty());
 }
@@ -515,7 +507,7 @@ void testStrokesPaintAndMarkDirty()
     const TemporaryDirectory directory;
     SplatPainter painter;
     CHECK(painter.open(
-        requestFor(directory, "level2/screen1.scr"), testManifest()));
+        requestFor(directory, "puzzles/puzzle7.scr"), testManifest()));
     painter.brush() = solidWhite;
 
     const uint64_t before = painter.revision();
@@ -542,7 +534,7 @@ void testUndoRevertsWholeStrokesNotSamples()
     const TemporaryDirectory directory;
     SplatPainter painter;
     CHECK(painter.open(
-        requestFor(directory, "level2/screen1.scr"), testManifest()));
+        requestFor(directory, "puzzles/puzzle7.scr"), testManifest()));
     painter.brush() = solidWhite;
 
     // One stroke made of many samples must undo as one step - that is the
@@ -579,7 +571,7 @@ void testNoOpStrokesLeaveNoUndoStep()
     const TemporaryDirectory directory;
     SplatPainter painter;
     CHECK(painter.open(
-        requestFor(directory, "level2/screen1.scr"), testManifest()));
+        requestFor(directory, "puzzles/puzzle7.scr"), testManifest()));
     painter.brush() = solidWhite;
 
     // Painting well off the board changes nothing. Recording an undo step for
@@ -617,7 +609,7 @@ void testUndoHistoryIsCapped()
     const TemporaryDirectory directory;
     SplatPainter painter;
     CHECK(painter.open(
-        requestFor(directory, "level2/screen1.scr"), testManifest()));
+        requestFor(directory, "puzzles/puzzle7.scr"), testManifest()));
     painter.brush() = solidWhite;
     painter.brush().radiusTiles = 0.2f;
 
@@ -637,7 +629,7 @@ void testInterruptedStrokeStillRecordsUndo()
     const TemporaryDirectory directory;
     SplatPainter painter;
     CHECK(painter.open(
-        requestFor(directory, "level2/screen1.scr"), testManifest()));
+        requestFor(directory, "puzzles/puzzle7.scr"), testManifest()));
     painter.brush() = solidWhite;
 
     // A second press without a release (focus lost mid-drag) must close the
@@ -661,7 +653,7 @@ void testPaintingRequiresAnOpenSessionAndAStroke()
 
     const TemporaryDirectory directory;
     CHECK(painter.open(
-        requestFor(directory, "level2/screen1.scr"), testManifest()));
+        requestFor(directory, "puzzles/puzzle7.scr"), testManifest()));
     // Dragging without having pressed paints nothing.
     CHECK(!painter.paintTo({ 6.0f, 3.0f }));
     CHECK(!painter.dirty());
@@ -678,7 +670,7 @@ void testSaveWritesBothTrees()
         << "format 1\ngame-version editor-test\n";
     SplatPainter painter;
     CHECK(painter.open(
-        requestFor(directory, "level2/screen1.scr"), testManifest()));
+        requestFor(directory, "puzzles/puzzle7.scr"), testManifest()));
     painter.brush() = solidWhite;
     painter.beginStroke({ 6.0f, 3.0f });
     painter.endStroke();
@@ -689,7 +681,7 @@ void testSaveWritesBothTrees()
 
     const std::filesystem::path relative =
         std::filesystem::path("custom") / "textures" /
-        "ground_splat_level2_screen1.png";
+        "GroundSplatMapPuzzle7.png";
     const std::filesystem::path source =
         directory.path() / "assets" / relative;
     const std::filesystem::path staged =
@@ -703,7 +695,7 @@ void testSaveWritesBothTrees()
     // Reopening reads back exactly what was painted.
     SplatPainter reopened;
     CHECK(reopened.open(
-        requestFor(directory, "level2/screen1.scr"), testManifest()));
+        requestFor(directory, "puzzles/puzzle7.scr"), testManifest()));
     CHECK(reopened.canvas().weights() == painter.canvas().weights());
 }
 
@@ -718,7 +710,7 @@ void testSaveInvalidatesPreparedPixelsAndRemainsRetryable()
         << "format 1\ngame-version editor-test\n";
 
     const std::filesystem::path relative =
-        "custom/textures/ground_splat_level2_screen1.png";
+        "custom/textures/GroundSplatMapPuzzle7.png";
     const uint32_t width = 13 * SplatCanvas::texelsPerTile;
     const uint32_t height = 7 * SplatCanvas::texelsPerTile;
     const std::vector<uint8_t> black(
@@ -751,7 +743,7 @@ void testSaveInvalidatesPreparedPixelsAndRemainsRetryable()
 
     SplatPainter painter;
     CHECK(painter.open(
-        requestFor(directory, "level2/screen1.scr"), testManifest()));
+        requestFor(directory, "puzzles/puzzle7.scr"), testManifest()));
     painter.brush() = solidWhite;
     painter.beginStroke({ 6.0f, 3.0f });
     painter.endStroke();
@@ -788,7 +780,7 @@ void testOpenResizesAMapThatNoLongerMatchesTheBoard()
     TEST("openResizesAMapThatNoLongerMatchesTheBoard");
     const TemporaryDirectory directory;
     const std::filesystem::path file = directory.path() / "assets" /
-        "custom" / "textures" / "ground_splat_level2_screen1.png";
+        "custom" / "textures" / "GroundSplatMapPuzzle7.png";
     std::filesystem::create_directories(file.parent_path());
 
     // A map sized for a 4x4 board, opened against a 13x7 one - exactly what a
@@ -802,7 +794,7 @@ void testOpenResizesAMapThatNoLongerMatchesTheBoard()
 
     SplatPainter painter;
     CHECK(painter.open(
-        requestFor(directory, "level2/screen1.scr"), testManifest()));
+        requestFor(directory, "puzzles/puzzle7.scr"), testManifest()));
     CHECK(painter.active());
     CHECK(painter.canvas().width() == 13 * SplatCanvas::texelsPerTile);
     CHECK(painter.canvas().height() == 7 * SplatCanvas::texelsPerTile);
@@ -820,7 +812,7 @@ void testOpenResizesAMapThatNoLongerMatchesTheBoard()
     CHECK(painter.save());
     SplatPainter reopened;
     CHECK(reopened.open(
-        requestFor(directory, "level2/screen1.scr"), testManifest()));
+        requestFor(directory, "puzzles/puzzle7.scr"), testManifest()));
     CHECK(!reopened.dirty());
     CHECK(reopened.canvas().width() == 13 * SplatCanvas::texelsPerTile);
 }
@@ -831,7 +823,7 @@ void testFollowBoardResizeDuringASession()
     const TemporaryDirectory directory;
     SplatPainter painter;
     CHECK(painter.open(
-        requestFor(directory, "level2/screen1.scr"), testManifest()));
+        requestFor(directory, "puzzles/puzzle7.scr"), testManifest()));
     painter.brush() = solidWhite;
     painter.beginStroke({ 2.0f, 2.0f });
     painter.endStroke();
@@ -874,10 +866,10 @@ void testCreateBlankSplatMapWritesBothTrees()
     const std::filesystem::path staged = directory.path() / "staged";
 
     const CreatedSplatMap created = createBlankSplatMap(
-        { .level = 3, .screen = 3 }, 10, 6, source, staged);
+        { 24 }, 10, 6, source, staged);
     CHECK(created.created);
     CHECK(created.relativePath ==
-        "custom/textures/ground_splat_level3_screen3.png");
+        "custom/textures/GroundSplatMapPuzzle24.png");
     CHECK(std::filesystem::exists(source / created.relativePath));
     // The staged copy is what the running game reads, so a map created in the
     // editor has to appear there too or it would not load until the content
@@ -901,7 +893,7 @@ void testCreateBlankSplatMapNeverOverwrites()
     const TemporaryDirectory directory;
     const std::filesystem::path source = directory.path() / "assets";
     const std::filesystem::path relative =
-        "custom/textures/ground_splat_level3_screen3.png";
+        "custom/textures/GroundSplatMapPuzzle24.png";
     std::filesystem::create_directories((source / relative).parent_path());
 
     // Stand in for a painted map: distinctive content at a different size.
@@ -910,11 +902,11 @@ void testCreateBlankSplatMapNeverOverwrites()
     writeGrayscalePng(source / relative, width, height,
         std::vector<uint8_t>(static_cast<std::size_t>(width) * height, 199));
 
-    // Pressing the button on a screen that already has a map must report
+    // Pressing the button on a puzzle that already has a map must report
     // success - the caller only needs the entry to exist - without touching a
     // single byte of what is there.
     const CreatedSplatMap created = createBlankSplatMap(
-        { .level = 3, .screen = 3 }, 10, 6, source, {});
+        { 24 }, 10, 6, source, {});
     CHECK(created.created);
     CHECK(created.relativePath == relative);
     const ImageData image = loadRgbaImage(source / relative);
@@ -928,7 +920,7 @@ void testCreateBlankSplatMapRejectsAnEmptyBoard()
     TEST("createBlankSplatMapRejectsAnEmptyBoard");
     const TemporaryDirectory directory;
     const CreatedSplatMap created = createBlankSplatMap(
-        { .level = 0, .screen = 0 }, 0, 0, directory.path() / "assets", {});
+        { 0 }, 0, 0, directory.path() / "assets", {});
     CHECK(!created.created);
     CHECK(!created.message.empty());
     CHECK(!std::filesystem::exists(
@@ -943,7 +935,7 @@ void testCreatedMapIsImmediatelyPaintable()
     // required running the Python generator and restarting.
     const TemporaryDirectory directory;
     const CreatedSplatMap created = createBlankSplatMap(
-        { .level = 2, .screen = 1 },
+        { 7 },
         13,
         7,
         directory.path() / "assets",
@@ -952,7 +944,7 @@ void testCreatedMapIsImmediatelyPaintable()
 
     SplatPainter painter;
     CHECK(painter.open(
-        requestFor(directory, "level2/screen1.scr"), testManifest()));
+        requestFor(directory, "puzzles/puzzle7.scr"), testManifest()));
     CHECK(painter.active());
     CHECK(!painter.dirty());
     CHECK(painter.canvas().width() == 13 * SplatCanvas::texelsPerTile);
@@ -970,22 +962,22 @@ void testUniqueBlankMapSkipsRegisteredAndUnregisteredMasks()
     const std::filesystem::path staged = directory.path() / "staged";
     AssetManifest manifest = testManifest();
     (void)manifest.addTexture({
-        .name = "GroundSplatMap2_1_BlendMask_1",
+        .name = "GroundSplatMapPuzzle7_BlendMask_1",
         .path = "custom/textures/registered_elsewhere.png",
     });
     (void)manifest.addTexture({
         .name = "RegisteredUnderAnotherName",
-        .path = "custom/textures/nested/../GroundSplatMap2_1_BlendMask_2.png",
+        .path = "custom/textures/nested/../GroundSplatMapPuzzle7_BlendMask_2.png",
     });
     (void)manifest.addTexture({
         .name = "RegisteredWithOtherSeparators",
-        .path = "custom\\textures\\.\\GroundSplatMap2_1_BlendMask_3.png",
+        .path = "custom\\textures\\.\\GroundSplatMapPuzzle7_BlendMask_3.png",
     });
 
     const std::filesystem::path sourcePaint = source / "custom/textures/"
-        "GroundSplatMap2_1_BlendMask_4.png";
+        "GroundSplatMapPuzzle7_BlendMask_4.png";
     const std::filesystem::path runtimePaint = staged / "custom/textures/"
-        "GroundSplatMap2_1_BlendMask_5.png";
+        "GroundSplatMapPuzzle7_BlendMask_5.png";
     std::filesystem::create_directories(sourcePaint.parent_path());
     std::filesystem::create_directories(runtimePaint.parent_path());
     writeGrayscalePng(sourcePaint, 8, 4, std::vector<uint8_t>(32, 199));
@@ -994,11 +986,11 @@ void testUniqueBlankMapSkipsRegisteredAndUnregisteredMasks()
     const std::vector<char> originalRuntime = readBytes(runtimePaint);
 
     const CreatedSplatMap first = createUniqueBlankSplatMap(
-        "GroundSplatMap2_1", 10, 6, source, staged, manifest);
+        "GroundSplatMapPuzzle7", 10, 6, source, staged, manifest);
     CHECK(first.created);
-    CHECK(first.textureName == "GroundSplatMap2_1_BlendMask_6");
+    CHECK(first.textureName == "GroundSplatMapPuzzle7_BlendMask_6");
     CHECK(first.relativePath ==
-        "custom/textures/GroundSplatMap2_1_BlendMask_6.png");
+        "custom/textures/GroundSplatMapPuzzle7_BlendMask_6.png");
     const std::optional<SplatCanvas> canvas = SplatCanvas::fromImage(
         loadRgbaImage(source / first.relativePath));
     CHECK(canvas.has_value());
@@ -1012,18 +1004,18 @@ void testUniqueBlankMapSkipsRegisteredAndUnregisteredMasks()
     // Repeated clicks must allocate a fresh path even before the caller has
     // added the first result to the in-memory or on-disk manifest.
     const CreatedSplatMap second = createUniqueBlankSplatMap(
-        "GroundSplatMap2_1", 4, 3, source, staged, manifest);
+        "GroundSplatMapPuzzle7", 4, 3, source, staged, manifest);
     CHECK(second.created);
-    CHECK(second.textureName == "GroundSplatMap2_1_BlendMask_7");
+    CHECK(second.textureName == "GroundSplatMapPuzzle7_BlendMask_7");
     CHECK(second.relativePath != first.relativePath);
     CHECK(readBytes(source / first.relativePath) == firstBytes);
     CHECK(readBytes(staged / first.relativePath) == firstBytes);
     CHECK(readBytes(sourcePaint) == originalSource);
     CHECK(readBytes(runtimePaint) == originalRuntime);
     CHECK(!std::filesystem::exists(staged / "custom/textures/"
-        "GroundSplatMap2_1_BlendMask_4.png"));
+        "GroundSplatMapPuzzle7_BlendMask_4.png"));
     CHECK(!std::filesystem::exists(source / "custom/textures/"
-        "GroundSplatMap2_1_BlendMask_5.png"));
+        "GroundSplatMapPuzzle7_BlendMask_5.png"));
 }
 
 void testUniqueBlankMapCanReplaceAnExplicitMaskWithoutLosingPaint()
@@ -1031,7 +1023,7 @@ void testUniqueBlankMapCanReplaceAnExplicitMaskWithoutLosingPaint()
     TEST("uniqueBlankMapCanReplaceAnExplicitMaskWithoutLosingPaint");
     const TemporaryDirectory directory;
     const SplatPainter::OpenRequest oldRequest =
-        requestFor(directory, "level2/screen1.scr");
+        requestFor(directory, "puzzles/puzzle7.scr");
     AssetManifest manifest = testManifest();
     SplatPainter originalPainter;
     CHECK(originalPainter.open(oldRequest, manifest));
@@ -1040,13 +1032,13 @@ void testUniqueBlankMapCanReplaceAnExplicitMaskWithoutLosingPaint()
     originalPainter.endStroke();
     CHECK(originalPainter.save());
     const std::filesystem::path oldSource = oldRequest.sourceAssetRoot /
-        "custom/textures/ground_splat_level2_screen1.png";
+        "custom/textures/GroundSplatMapPuzzle7.png";
     const std::filesystem::path oldRuntime = oldRequest.runtimeAssetRoot /
-        "custom/textures/ground_splat_level2_screen1.png";
+        "custom/textures/GroundSplatMapPuzzle7.png";
     const std::vector<char> paintedBytes = readBytes(oldSource);
 
     const CreatedSplatMap created = createUniqueBlankSplatMap(
-        "GroundSplatMap2_1", 13, 7,
+        "GroundSplatMapPuzzle7", 13, 7,
         oldRequest.sourceAssetRoot, oldRequest.runtimeAssetRoot, manifest);
     CHECK(created.created);
     (void)manifest.addTexture({
@@ -1058,7 +1050,7 @@ void testUniqueBlankMapCanReplaceAnExplicitMaskWithoutLosingPaint()
     });
 
     // An explicit selected map also works in an unsaved document; its mask
-    // identity does not have to be derived from a puzzle screen's filename.
+    // identity does not have to be derived from a puzzle's filename.
     SplatPainter::OpenRequest newRequest = oldRequest;
     newRequest.documentPath = directory.path() / "draft.scr";
     newRequest.textureName = created.textureName;
@@ -1101,7 +1093,7 @@ void testUniqueBlankMapRejectsInvalidRequestsBeforeWriting()
     const std::filesystem::path source = directory.path() / "assets";
     const std::filesystem::path staged = directory.path() / "staged";
     const CreatedSplatMap emptyBoard = createUniqueBlankSplatMap(
-        "GroundSplatMap2_1", 0, 7, source, staged, testManifest());
+        "GroundSplatMapPuzzle7", 0, 7, source, staged, testManifest());
     CHECK(!emptyBoard.created);
     CHECK(!emptyBoard.message.empty());
     const CreatedSplatMap emptyName = createUniqueBlankSplatMap(
@@ -1125,7 +1117,7 @@ void testCloseResetsEverything()
     const TemporaryDirectory directory;
     SplatPainter painter;
     CHECK(painter.open(
-        requestFor(directory, "level2/screen1.scr"), testManifest()));
+        requestFor(directory, "puzzles/puzzle7.scr"), testManifest()));
     painter.brush() = solidWhite;
     painter.beginStroke({ 6.0f, 3.0f });
     painter.endStroke();
@@ -1137,9 +1129,9 @@ void testCloseResetsEverything()
     CHECK(painter.undoDepth() == 0);
     CHECK(painter.texture().isNone());
     // Re-opening after a close starts clean rather than resuming the old
-    // canvas, which would leak one screen's paint onto another.
+    // canvas, which would leak one puzzle's paint onto another.
     CHECK(painter.open(
-        requestFor(directory, "level2/screen1.scr"), testManifest()));
+        requestFor(directory, "puzzles/puzzle7.scr"), testManifest()));
     CHECK(painter.canvas().weightAt(
         6 * SplatCanvas::texelsPerTile, 3 * SplatCanvas::texelsPerTile) == 0);
 }
@@ -1191,8 +1183,8 @@ int main()
     testTiledSaveWritesChangedMapsAndRetriesPublication();
     testTiledOpenRejectsAmbiguousTargets();
     testTiledNoOpsAndResizeClearAllHistory();
-    testScreenPathParsing();
-    testOpenRejectsDocumentsThatAreNotScreens();
+    testPuzzlePathParsing();
+    testOpenRejectsDocumentsWithoutPuzzleIds();
     testOpenReportsAMissingManifestEntry();
     testOpenCreatesABlankMapWhenTheFileIsMissing();
     testOpenUsesStableOverworldTextureIdentity();

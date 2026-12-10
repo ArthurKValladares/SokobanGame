@@ -13,11 +13,11 @@
 #include "engine/GroundGeometry.hpp"
 #include "engine/Input.hpp"
 #include "engine/InputRouter.hpp"
-#include "engine/Level.hpp"
-#include "engine/LevelLocation.hpp"
+#include "engine/Puzzle.hpp"
+#include "engine/PuzzleId.hpp"
 #include "engine/MakerAutosaveWriter.hpp"
 #include "engine/MakerDraftStore.hpp"
-#include "engine/MakerLevelProgress.hpp"
+#include "engine/MakerPuzzleProgress.hpp"
 #include "engine/MakerRecoveryStore.hpp"
 #include "engine/MakerSession.hpp"
 #include "engine/MakerViewportCamera.hpp"
@@ -26,7 +26,7 @@
 #include "engine/OverworldMap.hpp"
 #include "engine/ParticleSystem.hpp"
 #include "engine/PresentationSettings.hpp"
-#include "engine/ScreenSelectorState.hpp"
+#include "engine/PuzzleSelectorState.hpp"
 #include "engine/SplatCanvas.hpp"
 #include "engine/TurretParticleEffect.hpp"
 #include "engine/render/RenderTypes.hpp"
@@ -100,6 +100,7 @@ public:
     // Developer builds can also register source meshes in the installed catalog.
     [[nodiscard]] virtual std::vector<std::filesystem::path> unregisteredDecorationMeshes() { return {}; }
     [[nodiscard]] virtual std::optional<std::string> registerDecorationMesh(const std::filesystem::path&) { return {}; }
+    [[nodiscard]] virtual std::filesystem::path sourceCampaignPublishRoot() const { return {}; }
 
     // The window. A host without one returns null and zero sizes.
     [[nodiscard]] virtual SDL_Window* window() = 0;
@@ -121,12 +122,12 @@ public:
     virtual void configurePlaytest(
         GameplaySession& session,
         GameplayPresentation& presentation) = 0;
-    virtual void ensureLevelAssets(const Level& level) = 0;
-    virtual void setAtmosphere(const Level& level) = 0;
+    virtual void ensurePuzzleAssets(const Puzzle& puzzleBoard) = 0;
+    virtual void setAtmosphere(const Puzzle& puzzleBoard) = 0;
     virtual void restoreAtmosphere() = 0;
     virtual void drawLectern(
         LecternDialog& dialog,
-        const Level& level,
+        const Puzzle& puzzleBoard,
         GridPosition3 cell,
         Vec2 viewport) = 0;
 
@@ -139,7 +140,7 @@ struct MakerEditFrameEnvironment {
     const AnimationCatalog* animations = nullptr;
     float worldAnimationTimeSeconds = 0.0f;
     float animationTransitionTimeSeconds = 0.0f;
-    std::function<ScreenSelectorViewState(LevelLocation)> selectorState;
+    std::function<PuzzleSelectorViewState(PuzzleId)> selectorState;
     GroundGeometryCache* groundGeometryCache = nullptr;
 };
 
@@ -148,7 +149,7 @@ struct MakerEditFrameEnvironment {
     const OverworldMap& map,
     const GameState& state);
 [[nodiscard]] CameraAngles makerPlaytestAngles(
-    const Level& level,
+    const Puzzle& puzzleBoard,
     const OverworldMap* world,
     const GameState& state);
 
@@ -162,7 +163,7 @@ struct MakerEditFrameEnvironment {
 class MakerController {
 public:
     struct PlaytestBoard {
-        Level level;
+        Puzzle puzzle;
         GameplaySession session;
         GameplayPresentation presentation;
         GroundGeometryCache groundGeometry;
@@ -190,10 +191,10 @@ public:
         PlaytestBoard board;
         std::optional<OverworldMap> overworld;
         std::optional<Puzzle> puzzle;
-        std::unordered_map<uint32_t, MakerDraftStore::SavedLevel>
+        std::unordered_map<uint32_t, MakerDraftStore::SavedPuzzle>
             selectorTargets;
-        std::unordered_map<std::string, std::string> invalidLevels;
-        MakerLevelProgress progress;
+        std::unordered_map<std::string, std::string> invalidPuzzles;
+        MakerPuzzleProgress progress;
 
         PlaytestBoard& activeBoard() { return puzzle ? puzzle->board : board; }
         const PlaytestBoard& activeBoard() const
@@ -209,7 +210,7 @@ public:
         const AssetManifest& assetManifest,
         const PresentationSettings& presentationSettings,
         const std::filesystem::path& saveDirectory,
-        std::filesystem::path bundledLevelsRoot = {});
+        std::filesystem::path bundledCampaignRoot = {});
 
     MakerController(const MakerController&) = delete;
     MakerController& operator=(const MakerController&) = delete;
@@ -319,7 +320,7 @@ public:
         return playtest_ ? &*playtest_ : nullptr;
     }
     [[nodiscard]] bool tryEnterPlaytestSelector();
-    [[nodiscard]] ScreenSelectorStatus playtestSelectorStatus(
+    [[nodiscard]] PuzzleSelectorStatus playtestSelectorStatus(
         const OverworldSelectorRuntime& selector) const;
 
 private:
@@ -341,7 +342,7 @@ private:
         }
     };
     struct ProblemTarget {
-        // Empty when the saved level was missing at the last check.
+        // Empty when the saved puzzle was missing at the last check.
         std::optional<MakerDraftStore::DraftVersion> version;
         bool playable = false;
         std::chrono::steady_clock::time_point checkedAt;
@@ -353,6 +354,7 @@ private:
         std::vector<CampaignInfo> campaigns;
         std::unordered_map<std::string, std::filesystem::path> sourceMeshes;
         std::string campaignToRemove;
+        std::filesystem::path repositoryPublishRoot;
         std::string pendingName;
         std::string error;
         MakerDraftDialogAction inputAction;
@@ -364,12 +366,12 @@ private:
         std::optional<GridPosition3> itemCell;
         bool legacySelectorTarget = false;
         bool missingSelectorTarget = false;
-        std::optional<std::string> savedLevelId;
+        std::optional<std::string> savedPuzzleId;
         std::optional<MakerRecoveryKind> recoveryKind;
         UiNavigation keyboardNavigation;
     };
     struct ColorDialog {
-        LevelEditor::LinkEndpoint endpoint;
+        PuzzleEditor::LinkEndpoint endpoint;
         std::optional<std::size_t> groundMap;
         std::optional<std::size_t> meshLight;
         Vec3 initial;
@@ -483,13 +485,14 @@ private:
     void handleCampaignAction(const MakerDraftDialogAction& action);
     void confirmCampaignRemoval(std::string_view id, std::string_view name);
     void switchWorkspace(std::optional<CampaignInfo> campaign, bool promptForRecovery = true);
-    void saveCampaign();
+    void saveCampaignDrafts();
+    [[nodiscard]] std::filesystem::path repositoryPublishRoot() const;
     void readPuzzleCatalog();
     [[nodiscard]] std::unordered_set<std::string> currentOverworldPuzzleIds() const;
     void populatePuzzlePicker(DraftDialog& dialog);
-    void refreshSavedLevels();
+    void refreshSavedPuzzles();
     [[nodiscard]] std::string_view selectorLabel(
-        const Level::ScreenSelector* selector) const;
+        const Puzzle::PuzzleSelector* selector) const;
     void checkRecovery();
     void openRecovery(MakerRecoveryKind kind, bool confirmDiscard = false);
     void updateAutosave(MakerSession& maker, bool force = false);
@@ -497,7 +500,7 @@ private:
     [[nodiscard]] bool recoveryMatchesSaved(
         const MakerRecoverySnapshot& snapshot) const;
     void openColorDialog(
-        LevelEditor::LinkEndpoint endpoint,
+        PuzzleEditor::LinkEndpoint endpoint,
         Vec3 color,
         std::string_view groupName);
     void closeColorDialog();
@@ -512,14 +515,14 @@ private:
     void closeCameraDialog();
     void initializePlaytestBoard(
         PlaytestBoard& board,
-        Level level,
+        Puzzle puzzleBoard,
         const OverworldMap* world);
     void startPlaytest();
     void endPlaytest();
     void exitPlaytestBoard();
     [[nodiscard]] const OverworldSelectorRuntime* currentPlaytestSelector()
         const;
-    [[nodiscard]] const MakerDraftStore::SavedLevel* playtestTarget(
+    [[nodiscard]] const MakerDraftStore::SavedPuzzle* playtestTarget(
         const OverworldSelectorRuntime& selector) const;
     [[nodiscard]] std::optional<uint32_t> playtestPrerequisite(
         const OverworldSelectorRuntime& selector) const;
@@ -555,9 +558,9 @@ private:
     // recoveryStore_ directly.
     std::optional<MakerAutosaveWriter> autosaveWriter_ { std::in_place,
                                                          recoveryStore_ };
-    std::vector<MakerDraftStore::SavedLevel> savedLevels_;
+    std::vector<MakerDraftStore::SavedPuzzle> savedPuzzles_;
     bool puzzleLibraryPrepared_ = false;
-    std::vector<std::string> retiredLevelNames_;
+    std::vector<std::string> retiredPuzzleNames_;
     std::array<AutosaveSlot, 2> autosaves_;
     bool recoveryChecked_ = false;
     std::optional<MakerSession> puzzleSession_;

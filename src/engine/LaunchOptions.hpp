@@ -55,8 +55,7 @@ struct LaunchOptions {
     bool evidencePointLightEnabled = false;
     bool evidencePointLightStressEnabled = false;
     // Negative means the evidence run uses its default scene.
-    int evidenceLevel = -1;
-    int evidenceScreen = 0;
+    int evidencePuzzle = -1;
     bool evidenceDebugUi = false;
     bool evidenceProfilerEnabled = true;
     bool evidenceAnimate = false;
@@ -82,13 +81,11 @@ struct LaunchOptions {
     std::uint64_t textureResidencyBudgetKiB = 0;
     // Developer launch shortcuts. --continue loads the active save slot
     // instead of showing the title. --title shows the title even when a
-    // developer session file would otherwise resume. --level/--screen need a
-    // build with developer tools: they continue and then enter that puzzle
-    // screen. A negative level means no location was requested.
+    // developer session file would otherwise resume. --puzzle <id> enters that puzzle in a developer build.
+    // A negative ID leaves the saved location in use.
     bool continueGame = false;
     bool showTitle = false;
-    int startLevel = -1;
-    int startScreen = 0;
+    int startPuzzle = -1;
 };
 
 } // namespace sokoban

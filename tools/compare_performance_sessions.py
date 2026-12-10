@@ -34,8 +34,8 @@ class ComparisonOptions:
     absolute_threshold_ms: float = 0.1
     statistic: str = "p95"
     contexts: tuple[str, ...] = ()
-    level: int | None = None
-    screen: int | None = None
+    puzzle: int | None = None
+    overworld_screen: int | None = None
     asset_cohort: str | None = None
 
 
@@ -94,7 +94,7 @@ def _statistics(values: list[float], budget: float | None = None) -> dict:
 
 def _group_key(session: SessionData, frame: dict) -> tuple:
     signature = settings_signature(session, frame)
-    return (frame.get("level"), frame.get("screen"), frame.get("context"), signature, _asset_cohort(frame))
+    return (frame.get("puzzle"), frame.get("overworldScreen"), frame.get("context"), signature, _asset_cohort(frame))
 
 
 def _asset_cohort(frame: dict) -> str:
@@ -103,15 +103,15 @@ def _asset_cohort(frame: dict) -> str:
 
 
 def _key_object(key: tuple) -> dict:
-    return {"level": key[0], "screen": key[1], "context": key[2],
+    return {"puzzle": key[0], "overworldScreen": key[1], "context": key[2],
             "settings": dict(key[3]) if key[3] is not None else {}, "asset_cohort": key[4]}
 
 
 def _selected(session: SessionData, options: ComparisonOptions) -> list[dict]:
     return [frame for frame in session.frames[options.warmup_frames:]
             if (not options.contexts or frame.get("context") in options.contexts)
-            and (options.level is None or frame.get("level") == options.level)
-            and (options.screen is None or frame.get("screen") == options.screen)
+            and (options.puzzle is None or frame.get("puzzle") == options.puzzle)
+            and (options.overworld_screen is None or frame.get("overworldScreen") == options.overworld_screen)
             and (options.asset_cohort is None or _asset_cohort(frame) == options.asset_cohort)]
 
 
@@ -594,7 +594,7 @@ def render_markdown(comparison: dict) -> str:
                   "Memory uses sampled current-usage maxima, with a 1 MiB absolute threshold. Workload counters are descriptive. CPU/GPU times and inclusive parent/child phases must not be added.", ""])
     for number, group in enumerate(comparison["groups"], 1):
         identity = group["id"]
-        lines.extend([f"## Cohort {number}: {_md(identity['context'])}, level {identity['level']}, screen {identity['screen']}, {identity['asset_cohort']}", "",
+        lines.extend([f"## Cohort {number}: {_md(identity['context'])}, puzzle {identity['puzzle']}, overworld screen {identity['overworldScreen']}, {identity['asset_cohort']}", "",
                       f"Comparable: {'yes' if group['eligible'] else 'no'}. Frames: {group['before_frames']} before / {group['after_frames']} after. Runs: {group['before_runs']} / {group['after_runs']}.",
                       "Settings: " + _md(json.dumps(identity["settings"], sort_keys=True)), ""])
         for note in group["issues"]:
@@ -661,15 +661,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--threshold-percent", type=float, default=2.0)
     parser.add_argument("--threshold-ms", type=float, default=0.1)
     parser.add_argument("--context", action="append", default=[])
-    parser.add_argument("--level", type=int)
-    parser.add_argument("--screen", type=int)
+    parser.add_argument("--puzzle", type=int)
+    parser.add_argument("--overworld-screen", type=int)
     parser.add_argument("--asset-cohort", choices=("models_available", "models_pending"),
                         help="Explicitly select frames with or without currently unavailable models; does not guarantee textures are settled.")
     parser.add_argument("--fail-on-regression", action="store_true", help="Exit 1 for an overall observed regression; inspect JSON for inconclusive/mixed results.")
     args = parser.parse_args(argv)
     try:
         options = ComparisonOptions(args.warmup_frames, args.min_samples, args.threshold_percent / 100,
-                                    args.threshold_ms, args.statistic, tuple(args.context), args.level, args.screen, args.asset_cohort)
+                                    args.threshold_ms, args.statistic, tuple(args.context), args.puzzle, args.overworld_screen, args.asset_cohort)
         comparison = compare_sessions(args.before, args.after, options)
         paths = write_reports(comparison, args.output)
     except (ValueError, OSError, OverflowError) as error:

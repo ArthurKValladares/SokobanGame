@@ -3,8 +3,8 @@
 #include "engine/AssetManifest.hpp"
 #include "engine/AnimationCatalog.hpp"
 #include "engine/ContentPipeline.hpp"
-#include "engine/Level.hpp"
-#include "engine/LevelCatalog.hpp"
+#include "engine/Puzzle.hpp"
+#include "engine/CampaignContent.hpp"
 #include "engine/OverworldMap.hpp"
 #include "engine/RenderFrameBuilder.hpp"
 #include "engine/RenderFrameParts.hpp"
@@ -157,25 +157,14 @@ struct StartupMetrics {
     const sokoban::AssetManifest& manifest,
     const sokoban::AnimationCatalog& animations)
 {
-    sokoban::RenderAssetRequirements requirements =
-        sokoban::renderAssetRequirementsForLevel(
-            sokoban::OverworldMap::load(
-                assetRoot / "levels" / "overworld").level(),
-            manifest);
-
-    const std::filesystem::path levelDirectory =
-        sokoban::levelDirectoryPath(assetRoot / "levels", 0);
-    for (int screen = 0;; ++screen) {
-        const std::filesystem::path path =
-            sokoban::screenFilePath(levelDirectory, screen);
-        if (!std::filesystem::exists(path)) {
-            break;
-        }
-        requirements.merge(sokoban::renderAssetRequirementsForLevel(
-            sokoban::Level::loadFromFile(path),
-            manifest,
-            sokoban::LevelLocation { .level = 0, .screen = screen },
-            &animations));
+    const auto campaign = sokoban::loadCampaignContent(assetRoot / "campaign");
+    const auto& map = campaign.overworld.value();
+    auto requirements = sokoban::renderAssetRequirementsForPuzzle(map.board(), manifest);
+    const sokoban::PlayerProfile profile;
+    for (const auto id : sokoban::puzzleAssetPrefetchTargets(campaign.session, profile, &map)) {
+        const auto* entry = campaign.puzzles.find(id);
+        requirements.merge(sokoban::renderAssetRequirementsForPuzzle(
+            sokoban::Puzzle::loadFromFile(entry->path), manifest, id, &animations));
     }
     return requirements;
 }
@@ -1620,20 +1609,20 @@ void exerciseMakerDecorationViewport(sokoban::VulkanRenderer& renderer,
     const auto capture = [&](DecorationPickFilter filter, Vec3 color) {
         RenderFrameData frame;
         frame.viewMode = RenderViewMode::Isometric3D;
-        frame.levelWidth = frame.levelHeight = 3;
-        frame.levelDepth = 2;
+        frame.boardWidth = frame.boardHeight = 3;
+        frame.boardDepth = 2;
         frame.cameraExtent = RenderFrameData::CameraExtent {0, 0, -1, 3, 3, 3};
         frame.lighting.sun.intensity = 0;
-        Level::Decoration mesh {
+        Puzzle::Decoration mesh {
             .model = "BricksA",
             .position = {1.5f, 1.5f, 0.0f},
             .rotationDegrees = {0, 0, 30},
             .scale = {1.25f, 0.75f, 1.0f},
         };
-        Level::Decoration post {.model = "TileDecorationFencePost01", .position = mesh.position};
+        Puzzle::Decoration post {.model = "TileDecorationFencePost01", .position = mesh.position};
         const bool editingPost = filter == DecorationPickFilter::Tile;
         auto& emitter = editingPost ? post : mesh;
-        emitter.pointLight = Level::Decoration::PointLight {
+        emitter.pointLight = Puzzle::Decoration::PointLight {
             .offset = {0.25f, -0.5f, 2.0f}, .color = color, .intensity = 9.0f,
         };
         const std::size_t selected = editingPost ? 0 : 1;
@@ -1833,8 +1822,8 @@ void exerciseRendererFrameOwnership(SDL_Window* window)
         const auto drawViewport = [&](UiRect destination, bool testPicking) {
             RenderFrameData board;
             board.viewMode = RenderViewMode::Isometric3D;
-            board.levelWidth = 1;
-            board.levelHeight = 1;
+            board.boardWidth = 1;
+            board.boardHeight = 1;
             board.tiles.push_back({
                 .cell = { 0, 0, 0 },
                 .color = { 0.5f, 0.5f, 0.5f, 1.0f },
@@ -2103,8 +2092,8 @@ void exerciseGroundRimDrawBudgetFallback(SDL_Window* window)
     const auto scene = [&](bool requestedRim) {
         RenderFrameData frame;
         frame.viewMode = RenderViewMode::Isometric3D;
-        frame.levelWidth = 300;
-        frame.levelHeight = 200;
+        frame.boardWidth = 300;
+        frame.boardHeight = 200;
         // Keep one inspectable tile in view. The other legal, isolated cells
         // still participate in preparation with frustum culling disabled.
         frame.cameraExtent = RenderFrameData::CameraExtent { 0, 0, 0, 4, 4, 1 };
@@ -2192,8 +2181,8 @@ void exerciseNativeGroundBypassesLegacyProcessing(SDL_Window* window)
     const auto makeFrame = [&](bool legacySettings) {
         RenderFrameData frame;
         frame.viewMode = RenderViewMode::Isometric3D;
-        frame.levelWidth = frame.levelHeight = 3;
-        frame.levelDepth = 2;
+        frame.boardWidth = frame.boardHeight = 3;
+        frame.boardDepth = 2;
         frame.cameraExtent = RenderFrameData::CameraExtent { 0, 0, -1, 3, 3, 3 };
         frame.cameraOverride = RenderFrameData::CameraOverride {
             .position = cameraPosition,
@@ -2201,7 +2190,7 @@ void exerciseNativeGroundBypassesLegacyProcessing(SDL_Window* window)
         };
         frame.lighting.ambient = { .color = { 1, 1, 1 }, .intensity = 1 };
         frame.lighting.shadows.enabled = false;
-        frame.groundSplat = groundSplatTexturesForScreen(
+        frame.groundSplat = groundSplatTexturesForPuzzle(
             [&](std::string_view name) { return manifest.findTextureIdByName(name); },
             std::nullopt);
         require(frame.groundSplat.valid(), "Native ground fixture lacks its painted surface textures");
@@ -2311,7 +2300,7 @@ void exerciseNativeGroundBypassesLegacyProcessing(SDL_Window* window)
         "Legacy rim/chunk settings changed the current native ground image");
     const auto capturePaint = [&](const GroundBlendMask& mask) {
         auto frame = makeFrame(false);
-        const std::vector<Level::GroundSplat> maps {{
+        const std::vector<Puzzle::GroundSplat> maps {{
             .name = "Path", .base = "GroundGrass", .detail = "GroundRock",
             .mask = "GroundSplatMap", .paintedMask = mask,
         }};
@@ -2353,8 +2342,8 @@ void exerciseFlameForeground(const std::optional<std::filesystem::path>& outputD
     const auto makeFrame = [&](bool actor, bool fire, bool replay, bool wall) {
         RenderFrameData frame;
         frame.viewMode = RenderViewMode::Isometric3D;
-        frame.levelWidth = frame.levelHeight = 4;
-        frame.levelDepth = 3;
+        frame.boardWidth = frame.boardHeight = 4;
+        frame.boardDepth = 3;
         frame.cameraExtent = RenderFrameData::CameraExtent { 0, 0, 0, 4, 4, 3 };
         frame.cameraOverride = RenderFrameData::CameraOverride {
             .position = { 2.2f, -4.5f, 5.0f },
@@ -2504,7 +2493,7 @@ void exerciseAnimatedGroundDebris(const std::optional<std::filesystem::path>& ou
     const auto makeFrame = [&](bool animate, float seconds) {
         RenderFrameData frame;
         frame.viewMode = RenderViewMode::Isometric3D;
-        frame.levelWidth = frame.levelHeight = frame.levelDepth = 1;
+        frame.boardWidth = frame.boardHeight = frame.boardDepth = 1;
         frame.cameraExtent = RenderFrameData::CameraExtent { 0, 0, -1, 1, 1, 3 };
         constexpr Vec3 cameraPosition { 2.5f, 3.0f, 1.8f };
         frame.cameraOverride = RenderFrameData::CameraOverride {
@@ -2518,7 +2507,7 @@ void exerciseAnimatedGroundDebris(const std::optional<std::filesystem::path>& ou
         frame.lighting.sun.intensity = 0;
         frame.lighting.shadows.enabled = false;
         frame.lighting.ambientOcclusion.enabled = false;
-        frame.groundSplat = groundSplatTexturesForScreen(
+        frame.groundSplat = groundSplatTexturesForPuzzle(
             [&](std::string_view name) { return manifest.findTextureIdByName(name); },
             std::nullopt);
         auto tile = tileVisual(TileType::Ground, { 0, 0, 0 }, manifest, {});
@@ -2717,8 +2706,8 @@ void exerciseAnimatedSkyClouds()
                              std::optional<RenderFrameData::CameraOverride> camera = std::nullopt) {
         RenderFrameData frame;
         frame.viewMode = mode;
-        frame.levelWidth = 8;
-        frame.levelHeight = 8;
+        frame.boardWidth = 8;
+        frame.boardHeight = 8;
         frame.cameraExtent = RenderFrameData::CameraExtent { 0, 0, 0, 8, 8, 1 };
         frame.cameraPitchDegrees = pitch;
         frame.cameraYawDegrees = yaw;

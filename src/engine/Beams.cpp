@@ -18,14 +18,14 @@ std::optional<MoveDirection> directionForOffset(GridPosition offset)
     return std::nullopt;
 }
 
-// The board as a beam travels it: every column of the level, on any layer up
+// The board as a beam travels it: every column of the puzzle, on any layer up
 // to the plane units stand in on top of the highest one.
-bool cellOnBoard(const Level& level, GridPosition3 cell)
+bool cellOnBoard(const Puzzle& puzzle, GridPosition3 cell)
 {
     return cell.x >= 0 && cell.y >= 0 && cell.z >= 0 &&
-        cell.x < static_cast<int>(level.width()) &&
-        cell.y < static_cast<int>(level.height()) &&
-        cell.z <= static_cast<int>(level.depth());
+        cell.x < static_cast<int>(puzzle.width()) &&
+        cell.y < static_cast<int>(puzzle.height()) &&
+        cell.z <= static_cast<int>(puzzle.depth());
 }
 
 enum class Meeting : uint8_t { Lit, LitTerrain, Turned, Stopped };
@@ -37,7 +37,7 @@ struct MeetingResult {
 };
 
 MeetingResult meet(
-    const Level& level, const GameState& state, GridPosition3 cell,
+    const Puzzle& puzzle, const GameState& state, GridPosition3 cell,
     MoveDirection direction)
 {
     const GameState::Movable* unit = movableAt(state, cell);
@@ -45,8 +45,8 @@ MeetingResult meet(
         ? std::optional(static_cast<std::size_t>(unit - state.movables.data()))
         : std::nullopt;
     // A mirror is asked for through the rules, which also know the turns of
-    // mirrors that older levels kept in the static grid.
-    if (const std::optional<TileType> mirror = mirrorTileAt(level, state, cell)) {
+    // mirrors that older puzzles kept in the static grid.
+    if (const std::optional<TileType> mirror = mirrorTileAt(puzzle, state, cell)) {
         const MirrorFaces faces = *mirrorFaces(*mirror);
         const GridPosition travel = directionOffset(direction);
         const GridPosition arrival { -travel.x, -travel.y };
@@ -59,17 +59,17 @@ MeetingResult meet(
     if (unit != nullptr && !tileTypeIsOrganic(unit->type)) {
         return { Meeting::Stopped, index };
     }
-    if (!level.inBounds(cell)) {
+    if (!puzzle.inBounds(cell)) {
         // The open plane above the highest layer.
         return {};
     }
-    const TileType tile = liveTileAt(level, state, cell);
+    const TileType tile = liveTileAt(puzzle, state, cell);
     if (tileTypeIsGround(tile) || tileTypeIsWall(tile)) {
         return { Meeting::LitTerrain };
     }
     if (tileTypeIsGate(tile)) {
-        const Level::Gate* gate = level.gateAt(cell);
-        return { gate != nullptr && isGateOpen(level, state, *gate)
+        const Puzzle::Gate* gate = puzzle.gateAt(cell);
+        return { gate != nullptr && isGateOpen(puzzle, state, *gate)
                 ? Meeting::Lit : Meeting::Stopped };
     }
     if (tile == TileType::Elevator || tile == TileType::Minecart ||
@@ -80,7 +80,7 @@ MeetingResult meet(
 }
 
 void traceEmitter(
-    const Level& level, const GameState& state, std::size_t emitter,
+    const Puzzle& puzzle, const GameState& state, std::size_t emitter,
     BeamColor color, MoveDirection direction, BeamTrace& trace)
 {
     GridPosition3 cell = state.movables[emitter].cell;
@@ -117,7 +117,7 @@ void traceEmitter(
     };
     while (true) {
         const GridPosition travel = directionOffset(direction);
-        if (const auto crossing = level.portalCrossing(cell, travel)) {
+        if (const auto crossing = puzzle.portalCrossing(cell, travel)) {
             finish(cell, travel, BeamEnd::Portal);
             cell = crossing->exit;
             direction = rotateDirection(direction, crossing->quarterTurns);
@@ -126,13 +126,13 @@ void traceEmitter(
             }
         } else {
             const GridPosition3 next = movementTarget(cell, direction);
-            if (!cellOnBoard(level, next)) {
+            if (!cellOnBoard(puzzle, next)) {
                 finish(cell, travel, BeamEnd::Open);
                 return;
             }
             cell = next;
         }
-        const MeetingResult result = meet(level, state, cell, direction);
+        const MeetingResult result = meet(puzzle, state, cell, direction);
         switch (result.meeting) {
         case Meeting::Lit:
         case Meeting::LitTerrain:
@@ -186,17 +186,17 @@ bool hasLiveBeamEmitter(const GameState& state)
     });
 }
 
-BeamTrace traceBeams(const Level& level, const GameState& state)
+BeamTrace traceBeams(const Puzzle& puzzle, const GameState& state)
 {
     BeamTrace trace;
-    if (!gemReceiversFilled(level, state)) return trace;
+    if (!gemReceiversFilled(puzzle, state)) return trace;
     for (std::size_t index = 0; index < state.movables.size(); ++index) {
         const GameState::Movable& movable = state.movables[index];
         const std::optional<MoveDirection> direction = beamEmitterDirection(movable);
         if (!direction || movable.dead || movable.fallen) {
             continue;
         }
-        traceEmitter(level, state, index, *beamColorForTile(movable.type),
+        traceEmitter(puzzle, state, index, *beamColorForTile(movable.type),
             *direction, trace);
     }
     return trace;
@@ -209,7 +209,7 @@ bool beamLights(const BeamTrace& trace, GridPosition3 cell, BeamColor color)
     });
 }
 
-bool redBeamCanUnlockGate(const Level::Gate& gate)
+bool redBeamCanUnlockGate(const Puzzle::Gate& gate)
 {
     return !gate.enemyGate && gate.color.x > 0.0f &&
         gate.color.x >= 2.0f * gate.color.y &&
@@ -217,10 +217,10 @@ bool redBeamCanUnlockGate(const Level::Gate& gate)
 }
 
 CharacterAbilities heroAbilities(
-    const Level& level, const GameState& state, std::size_t playerIndex)
+    const Puzzle& puzzle, const GameState& state, std::size_t playerIndex)
 {
     const auto& player = state.players[playerIndex];
-    auto abilities = player.abilities(level.character());
+    auto abilities = player.abilities(puzzle.character());
     if (player.dead || !std::ranges::any_of(state.movables, [](const auto& unit) {
             if (unit.dead || unit.fallen) return false;
             const auto color = beamColorForTile(unit.type);
@@ -229,7 +229,7 @@ CharacterAbilities heroAbilities(
         })) {
         return abilities;
     }
-    for (const BeamCell& lit : traceBeams(level, state).cells) {
+    for (const BeamCell& lit : traceBeams(puzzle, state).cells) {
         if (lit.cell != player.cell) continue;
         if (lit.color == BeamColor::Orange) {
             constexpr int maximum = std::numeric_limits<int>::max();
@@ -250,9 +250,9 @@ CharacterAbilities heroAbilities(
 }
 
 int heroStepDistance(
-    const Level& level, const GameState& state, std::size_t playerIndex)
+    const Puzzle& puzzle, const GameState& state, std::size_t playerIndex)
 {
-    return heroAbilities(level, state, playerIndex).stepDistance;
+    return heroAbilities(puzzle, state, playerIndex).stepDistance;
 }
 
 std::optional<HeroMovementTarget> beamTeleportTarget(
@@ -308,7 +308,7 @@ std::optional<HeroMovementTarget> beamTeleportTarget(
 }
 
 std::optional<HeroMovementTarget> beamTeleportTarget(
-    const Level& level, const GameState& state,
+    const Puzzle& puzzle, const GameState& state,
     GridPosition3 from, MoveDirection direction)
 {
     if (!std::ranges::any_of(state.movables, [](const auto& unit) {
@@ -317,31 +317,31 @@ std::optional<HeroMovementTarget> beamTeleportTarget(
         })) {
         return std::nullopt;
     }
-    return beamTeleportTarget(traceBeams(level, state), from, direction);
+    return beamTeleportTarget(traceBeams(puzzle, state), from, direction);
 }
 
 HeroMovementTarget heroMovementTarget(
-    const Level& level, const GameState& state, std::size_t playerIndex,
+    const Puzzle& puzzle, const GameState& state, std::size_t playerIndex,
     MoveDirection direction)
 {
     const auto from = state.players[playerIndex].cell;
-    if (const auto endpoint = beamTeleportTarget(level, state, from, direction)) {
+    if (const auto endpoint = beamTeleportTarget(puzzle, state, from, direction)) {
         return *endpoint;
     }
-    if (const auto portal = level.portalCrossing(from, directionOffset(direction))) {
+    if (const auto portal = puzzle.portalCrossing(from, directionOffset(direction))) {
         return { .cell = portal->exit };
     }
     return { .cell = movementTarget(from, direction,
-        heroStepDistance(level, state, playerIndex)) };
+        heroStepDistance(puzzle, state, playerIndex)) };
 }
 
 bool cellIsBeamTerrain(
-    const Level& level, const GameState& state, GridPosition3 cell)
+    const Puzzle& puzzle, const GameState& state, GridPosition3 cell)
 {
-    if (!level.inBounds(cell)) {
+    if (!puzzle.inBounds(cell)) {
         return false;
     }
-    const TileType tile = liveTileAt(level, state, cell);
+    const TileType tile = liveTileAt(puzzle, state, cell);
     return tileTypeIsGround(tile) || tileTypeIsWall(tile);
 }
 
@@ -354,33 +354,33 @@ bool beamAdmitsHero(const BeamTrace& trace, GridPosition3 from, GridPosition3 to
 }
 
 bool beamAdmitsHero(
-    const Level& level, const GameState& state,
+    const Puzzle& puzzle, const GameState& state,
     GridPosition3 from, GridPosition3 to)
 {
-    return hasLiveBeamEmitter(state) && cellIsBeamTerrain(level, state, to) &&
-        beamAdmitsHero(traceBeams(level, state), from, to);
+    return hasLiveBeamEmitter(state) && cellIsBeamTerrain(puzzle, state, to) &&
+        beamAdmitsHero(traceBeams(puzzle, state), from, to);
 }
 
 bool beamsChanged(
-    const Level& level, const GameState& before, const GameState& after)
+    const Puzzle& puzzle, const GameState& before, const GameState& after)
 {
     if (!hasLiveBeamEmitter(before) && !hasLiveBeamEmitter(after)) {
         return false;
     }
-    return traceBeams(level, before).cells != traceBeams(level, after).cells;
+    return traceBeams(puzzle, before).cells != traceBeams(puzzle, after).cells;
 }
 
-std::vector<std::size_t> heroesLostInTerrain(const Level& level, const GameState& state)
+std::vector<std::size_t> heroesLostInTerrain(const Puzzle& puzzle, const GameState& state)
 {
     std::vector<std::size_t> lost;
     std::optional<BeamTrace> trace;
     for (std::size_t index = 0; index < state.players.size(); ++index) {
         const GameState::Player& player = state.players[index];
-        if (player.dead || !cellIsBeamTerrain(level, state, player.cell)) {
+        if (player.dead || !cellIsBeamTerrain(puzzle, state, player.cell)) {
             continue;
         }
         if (!trace) {
-            trace = traceBeams(level, state);
+            trace = traceBeams(puzzle, state);
         }
         if (!beamLights(*trace, player.cell, BeamColor::Green)) {
             lost.push_back(index);

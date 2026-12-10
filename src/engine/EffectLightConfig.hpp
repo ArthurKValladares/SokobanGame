@@ -11,14 +11,14 @@ namespace sokoban::config {
 // with this on each also lights what stands near it: the ground, the walls,
 // the heroes and the air, in its own colour. They are ordinary point lights
 // without shadows, taken from the eight a frame has after the lights a
-// level's decorations bring.
+// board's decorations bring.
 inline constexpr bool effectLightsEnabled = true;
 
 SOKOBAN_TUNING_SECTION(effectLightsTuning,
     "Effect lights", "src/engine/EffectLightConfig.hpp", "effectLights");
 
 // The most of the frame's eight lights the glowing things may take: all
-// that a level's decorations, which come first, have left. Every lit pixel
+// that a board's decorations, which come first, have left. Every lit pixel
 // tests every light, and so does every step through the mist, so this is
 // the number to lower should they cost too much. When a view holds more
 // glowing things than there is room for, the flames come first, then the

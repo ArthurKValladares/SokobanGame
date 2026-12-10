@@ -1,6 +1,6 @@
 #pragma once
 
-#include "engine/Level.hpp"
+#include "engine/Puzzle.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -17,14 +17,14 @@ struct MakerMeshFieldInfo {
     std::string_view label;
     float minimum;
     float maximum;
-    Vec3 Level::Decoration::* transform = nullptr;
+    Vec3 Puzzle::Decoration::* transform = nullptr;
     float Vec3::* axis = nullptr;
-    float Level::Decoration::PointLight::* lightValue = nullptr;
+    float Puzzle::Decoration::PointLight::* lightValue = nullptr;
 };
 
 inline const MakerMeshFieldInfo& makerMeshFieldInfo(MakerMeshField field)
 {
-    using Decoration = Level::Decoration;
+    using Decoration = Puzzle::Decoration;
     using Light = Decoration::PointLight;
     static constexpr MakerMeshFieldInfo fields[] {
         { "Position X", -1000, 1000, &Decoration::position, &Vec3::x },
@@ -56,16 +56,16 @@ auto& makerMeshFieldComponent(Decoration& decoration, const MakerMeshFieldInfo& 
     return decoration.pointLight->offset.*info.axis;
 }
 
-inline float makerMeshFieldValue(const Level::Decoration& decoration, MakerMeshField field)
+inline float makerMeshFieldValue(const Puzzle::Decoration& decoration, MakerMeshField field)
 {
     return makerMeshFieldComponent(decoration, makerMeshFieldInfo(field));
 }
 
-inline void setMakerMeshFieldValue(Level::Decoration& decoration, MakerMeshField field,
+inline void setMakerMeshFieldValue(Puzzle::Decoration& decoration, MakerMeshField field,
                                    float value, bool lockScale)
 {
     const auto& info = makerMeshFieldInfo(field);
-    if (lockScale && info.transform == &Level::Decoration::scale)
+    if (lockScale && info.transform == &Puzzle::Decoration::scale)
         decoration.scale = { value, value, value };
     else
         makerMeshFieldComponent(decoration, info) = value;

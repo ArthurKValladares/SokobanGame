@@ -116,33 +116,33 @@ const AssetManifest& testManifest()
           "preserveSourceScale": true
         },
         {
-          "name": "ScreenSelectorAPlayable",
-          "path": "ScreenSelectorAPlayable.glb",
+          "name": "PuzzleSelectorAPlayable",
+          "path": "PuzzleSelectorAPlayable.glb",
           "preserveSourceScale": true
         },
         {
-          "name": "ScreenSelectorASolved",
-          "path": "ScreenSelectorASolved.glb",
+          "name": "PuzzleSelectorASolved",
+          "path": "PuzzleSelectorASolved.glb",
           "preserveSourceScale": true
         },
         {
-          "name": "ScreenSelectorAUnavailable",
-          "path": "ScreenSelectorAUnavailable.glb",
+          "name": "PuzzleSelectorAUnavailable",
+          "path": "PuzzleSelectorAUnavailable.glb",
           "preserveSourceScale": true
         },
         {
-          "name": "ScreenSelectorBPlayable",
-          "path": "ScreenSelectorBPlayable.glb",
+          "name": "PuzzleSelectorBPlayable",
+          "path": "PuzzleSelectorBPlayable.glb",
           "preserveSourceScale": true
         },
         {
-          "name": "ScreenSelectorBSolved",
-          "path": "ScreenSelectorBSolved.glb",
+          "name": "PuzzleSelectorBSolved",
+          "path": "PuzzleSelectorBSolved.glb",
           "preserveSourceScale": true
         },
         {
-          "name": "ScreenSelectorBUnavailable",
-          "path": "ScreenSelectorBUnavailable.glb",
+          "name": "PuzzleSelectorBUnavailable",
+          "path": "PuzzleSelectorBUnavailable.glb",
           "preserveSourceScale": true
         },
         {
@@ -428,8 +428,8 @@ void testControlTracksComposeSeekAndReverse()
 void testPressureControlsFollowLegsOccupantsAndBoarding()
 {
     TEST("pressureControlsFollowLegsOccupantsAndBoarding");
-    const Level level = Level::loadFromLayers({ { "....." }, { "CP P " } }, "control legs");
-    GameState start = rules::initialState(level);
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers({ { "....." }, { "CP P " } }, "control legs");
+    GameState start = rules::initialState(puzzleBoard);
     std::vector<GameState> legs;
     for (int x = 1; x <= 4; ++x) {
         GameState leg = start;
@@ -441,7 +441,7 @@ void testPressureControlsFollowLegsOccupantsAndBoarding()
     GameplaySession::Action walk {
         .before = start, .after = legs.back(), .durationSeconds = 2.0f,
     };
-    walk.presentation = presentation.buildActionPresentation(walk, legs, &level);
+    walk.presentation = presentation.buildActionPresentation(walk, legs, &puzzleBoard);
     CHECK(walk.presentation.controls.size() == 4);
     presentation.beginAction(walk, start);
     presentation.seekAction(walk, 0.44f);
@@ -467,11 +467,11 @@ void testPressureControlsFollowLegsOccupantsAndBoarding()
             after.minecarts.push_back({ .cell = { 1, 0, 1 } });
         }
         GameplaySession::Action action { .before = start, .after = after, .durationSeconds = 1.0f };
-        const auto timeline = presentation.buildActionPresentation(action, &level);
+        const auto timeline = presentation.buildActionPresentation(action, &puzzleBoard);
         CHECK(timeline.controls.size() == (occupant < 3 ? 1 : 0));
     }
 
-    const Level elevator = Level::loadFromDefinition({
+    const Puzzle elevator = Puzzle::loadFromDefinition({
         .layers = { { "...=." }, { "  CP." }, { "    ." }, { "     " } },
         .elevators = { { .cell = { 3, 0, 0 }, .pressurePlates = { { 3, 0, 1 } }, .levels = { 0, 2 } } },
     }, "control boarding");
@@ -577,18 +577,18 @@ void testAuthoredCameraAnglesReachGameplayAndEditorFrames()
 {
     TEST("authoredCameraAnglesReachGameplayAndEditorFrames");
     const CameraAngles angles { 55.0f, -90.0f };
-    const Level level = Level::loadFromDefinition({
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({
         .layers = { { "C." } },
         .cameraAngles = angles,
     }, "authored camera");
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzleBoard);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
     const PresentationSettings settings;
     const RenderFrameBuilder::GameplayInput input {
         .manifest = testManifest(),
-        .level = level,
+        .puzzle = puzzleBoard,
         .state = session.state(),
         .projectedState = session.state(),
         .presentation = presentation,
@@ -606,8 +606,8 @@ void testAuthoredCameraAnglesReachGameplayAndEditorFrames()
     CHECK(RenderFrameBuilder::buildGameplay(overheadInput).cameraYawDegrees == 45.0f);
 
     TemporaryEditorProject project;
-    LevelEditor editor;
-    editor.initialize(project.source, project.runtime, 0, 0);
+    PuzzleEditor editor;
+    editor.initialize(project.source, project.runtime, {});
     editor.newDocument(4, 3, false);
     editor.setCameraAngles(angles);
     const RenderFrameBuilder::EditorInput editorInput {
@@ -624,24 +624,24 @@ void testAuthoredCameraAnglesReachGameplayAndEditorFrames()
     CHECK(reset.cameraYawDegrees == config::cameraYawDegrees);
 }
 
-void testScreenLightingReachesGameplayAndEditorFrames()
+void testBoardLightingReachesGameplayAndEditorFrames()
 {
-    TEST("screenLightingReachesGameplayAndEditorFrames");
-    const ScreenLighting moonlight {
+    TEST("boardLightingReachesGameplayAndEditorFrames");
+    const BoardLighting moonlight {
         .sunAzimuthDegrees = 90.0f, .sunTiltDegrees = 30.0f, .mood = LightingMood::Moonlight,
     };
-    const Level level = Level::loadFromDefinition({
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({
         .layers = { { "C." } },
         .lighting = moonlight,
-    }, "screen lighting");
+    }, "board lighting");
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzleBoard);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
     PresentationSettings settings;
     settings.lighting.shadowsEnabled = false;
     RenderFrameBuilder::GameplayInput input {
-        .manifest = testManifest(), .level = level, .state = session.state(),
+        .manifest = testManifest(), .puzzle = puzzleBoard, .state = session.state(),
         .projectedState = session.state(), .presentation = presentation, .settings = settings,
     };
     const auto played = RenderFrameBuilder::buildGameplay(input).lighting;
@@ -655,15 +655,15 @@ void testScreenLightingReachesGameplayAndEditorFrames()
     CHECK(played.groundFog == 0.0f);
     CHECK(!played.shadows.enabled);
 
-    input.overworldLighting = ScreenLighting { .mood = LightingMood::GoldenHour };
+    input.overworldLighting = BoardLighting { .mood = LightingMood::GoldenHour };
     const auto golden = RenderFrameBuilder::buildGameplay(input).lighting;
     CHECK(golden.sun.color.x > golden.sun.color.z);
     CHECK(golden.sun.intensity > played.sun.intensity);
     CHECK(golden.sun.direction != played.sun.direction);
 
     TemporaryEditorProject project;
-    LevelEditor editor;
-    editor.initialize(project.source, project.runtime, 0, 0);
+    PuzzleEditor editor;
+    editor.initialize(project.source, project.runtime, {});
     editor.newDocument(4, 3, false);
     const RenderFrameBuilder::EditorInput editorInput {
         .manifest = testManifest(), .editor = editor, .settings = settings,
@@ -700,11 +700,11 @@ void testScreenLightingReachesGameplayAndEditorFrames()
         CHECK(frame->groundFog == custom.palette.groundFog);
         CHECK(frame->groundFogColor == custom.palette.groundFogColor);
     }
-    editor.setLighting(ScreenLighting { .mood = LightingMood::Overcast });
+    editor.setLighting(BoardLighting { .mood = LightingMood::Overcast });
     const auto overcast = RenderFrameBuilder::buildEditor(editorInput).lighting;
     CHECK(overcast.ambient.intensity > played.ambient.intensity);
     CHECK(overcast.sun.intensity < golden.sun.intensity);
-    editor.setLighting(ScreenLighting {});
+    editor.setLighting(BoardLighting {});
     const auto daylight = RenderFrameBuilder::buildEditor(editorInput).lighting;
     CHECK(daylight.sun.color == config::sunColor);
     CHECK(daylight.ambient.color == config::ambientLightColor);
@@ -723,29 +723,29 @@ void testUpdatingNamedMoodRelightsLoadedScreens()
     TemporaryEditorProject project;
     MoodLibrary library(project.root / "moods.json");
     const LightingPalette embedded = paletteFor(LightingMood::Daylight);
-    const ScreenLighting eastLighting { .sunAzimuthDegrees = 0.0f, .sunTiltDegrees = 45.0f,
+    const BoardLighting eastLighting { .sunAzimuthDegrees = 0.0f, .sunTiltDegrees = 45.0f,
         .customMood = NamedLightingMood { "Winter sky", embedded } };
-    const ScreenLighting westLighting { .sunAzimuthDegrees = 180.0f, .sunTiltDegrees = 60.0f,
+    const BoardLighting westLighting { .sunAzimuthDegrees = 180.0f, .sunTiltDegrees = 60.0f,
         .customMood = NamedLightingMood { "WINTER SKY", embedded } };
-    const auto puzzle = [](const ScreenLighting& lighting) {
-        return Level::loadFromDefinition({ .layers = { { "C." } }, .lighting = lighting }, "named mood");
+    const auto puzzle = [](const BoardLighting& lighting) {
+        return Puzzle::loadFromDefinition({ .layers = { { "C." } }, .lighting = lighting }, "named mood");
     };
-    const Level east = puzzle(eastLighting);
-    const Level west = puzzle(westLighting);
+    const Puzzle east = puzzle(eastLighting);
+    const Puzzle west = puzzle(westLighting);
     GameplaySession session;
     session.reset(east);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
     const PresentationSettings settings;
-    const auto play = [&](const Level& level) {
+    const auto play = [&](const Puzzle& puzzleBoard) {
         return RenderFrameBuilder::buildGameplay({
-            .manifest = testManifest(), .level = level, .state = session.state(),
+            .manifest = testManifest(), .puzzle = puzzleBoard, .state = session.state(),
             .projectedState = session.state(), .presentation = presentation, .settings = settings,
             .moodLibrary = &library,
         }).lighting;
     };
-    LevelEditor editor;
-    editor.initialize(project.source, project.runtime, 0, 0);
+    PuzzleEditor editor;
+    editor.initialize(project.source, project.runtime, {});
     editor.newDocument(4, 3, false);
     editor.setLighting(westLighting);
     RenderFrameBuilder::EditorInput edit {
@@ -808,14 +808,14 @@ void testAnimationPreviewBuildsIsolatedStage()
         model, testManifest(), settings);
 
     CHECK(frame.viewMode == RenderViewMode::Isometric3D);
-    CHECK(frame.levelWidth == animationPreviewScene::bedSize);
-    CHECK(frame.levelHeight == animationPreviewScene::bedSize);
+    CHECK(frame.boardWidth == animationPreviewScene::bedSize);
+    CHECK(frame.boardHeight == animationPreviewScene::bedSize);
     // A studio stage: no clouds under the bed, and no mist either, whatever
     // the session's lighting says.
     CHECK(!frame.skyCloudsEnabled);
     CHECK(!frame.lighting.islandMist.enabled);
     CHECK(!frame.lighting.cloudLight.enabled);
-    CHECK(frame.levelDepth == 2);
+    CHECK(frame.boardDepth == 2);
     CHECK(frame.cameraDistanceMultiplier.has_value());
     if (frame.cameraDistanceMultiplier) {
         CHECK(near(
@@ -1484,14 +1484,14 @@ void testLoopedAnimationPhasesContinueAcrossActionsAndLegs()
 void testGameplayFrameUsesSettingsAndPresentation()
 {
     TEST("gameplayFrameUsesSettingsAndPresentation");
-    const Level level = Level::loadFromLayers({
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers({
         { "..." },
         { "C>R" },
     }, "presentation frame");
 
     GameState state;
-    state.players.push_back({ .cell = level.playerStart() });
-    for (const Level::MovableTile& movable : level.movableTiles()) {
+    state.players.push_back({ .cell = puzzleBoard.playerStart() });
+    for (const Puzzle::MovableTile& movable : puzzleBoard.movableTiles()) {
         state.movables.push_back({
             .type = movable.type,
             .cell = movable.position,
@@ -1509,7 +1509,7 @@ void testGameplayFrameUsesSettingsAndPresentation()
     GameplaySession::Action action;
     const RenderFrameData frame = RenderFrameBuilder::buildGameplay({
         .manifest = testManifest(),
-        .level = level,
+        .puzzle = puzzleBoard,
         .state = state,
         .moving = false,
         .projectedState = action.after,
@@ -1524,7 +1524,7 @@ void testGameplayFrameUsesSettingsAndPresentation()
     CHECK(frame.viewMode == RenderViewMode::Isometric3D);
     const RenderFrameData overheadFrame = RenderFrameBuilder::buildGameplay({
         .manifest = testManifest(),
-        .level = level,
+        .puzzle = puzzleBoard,
         .state = state,
         .moving = false,
         .projectedState = action.after,
@@ -1534,9 +1534,9 @@ void testGameplayFrameUsesSettingsAndPresentation()
     });
     CHECK(overheadFrame.viewMode == RenderViewMode::Isometric3D);
     CHECK(overheadFrame.cameraPitchDegrees == 0.0f);
-    CHECK(frame.levelWidth == 3);
-    CHECK(frame.levelHeight == 1);
-    CHECK(frame.levelDepth == 2);
+    CHECK(frame.boardWidth == 3);
+    CHECK(frame.boardHeight == 1);
+    CHECK(frame.boardDepth == 2);
     CHECK(near(frame.playerPosition.x,
         presentation.players().front().motion.renderPosition.x));
     CHECK(near(frame.playerPosition.y,
@@ -1571,17 +1571,17 @@ void testGameplayFrameUsesSettingsAndPresentation()
     CHECK(near(conveyor->beltScrollOffset, 0.75f));
 }
 
-void testGameplayFrameUsesTheLevelsCharacterModel()
+void testGameplayFrameUsesThePuzzlesCharacterModel()
 {
-    TEST("gameplayFrameUsesTheLevelsCharacterModel");
-    const Level level = Level::loadFromDefinition({
+    TEST("gameplayFrameUsesThePuzzlesCharacterModel");
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({
         .layers = {
             { "." },
             { "C" },
         },
         .character = CharacterType::Knight,
     }, "knight presentation frame");
-    const GameState state = rules::initialState(level);
+    const GameState state = rules::initialState(puzzleBoard);
     GameplayPresentation presentation;
     presentation.resetEntities(state);
     PresentationSettings settings;
@@ -1589,7 +1589,7 @@ void testGameplayFrameUsesTheLevelsCharacterModel()
 
     const RenderFrameData frame = RenderFrameBuilder::buildGameplay({
         .manifest = testManifest(),
-        .level = level,
+        .puzzle = puzzleBoard,
         .state = state,
         .projectedState = action.after,
         .presentation = presentation,
@@ -1610,17 +1610,17 @@ void testGameplayFrameUsesTheLevelsCharacterModel()
 void testClericFrameShowsActiveImmunityOnClericAndAllies()
 {
     TEST("Cleric frame shows animated gold immunity on cardinal allies only");
-    const Level level = Level::loadFromDefinition({
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({
         .layers = { { ".....", ".....", "....." },
             { "  N  ", " QC  ", "   Q " } },
         .character = CharacterType::Cleric,
     }, "Cleric presentation");
-    auto state = rules::initialState(level);
+    auto state = rules::initialState(puzzleBoard);
     GameplayPresentation presentation;
     presentation.resetEntities(state);
     const auto build = [&] {
         return RenderFrameBuilder::buildGameplay({
-            .manifest = testManifest(), .level = level, .state = state,
+            .manifest = testManifest(), .puzzle = puzzleBoard, .state = state,
             .projectedState = state, .presentation = presentation, .settings = {},
         });
     };
@@ -1642,7 +1642,7 @@ void testClericFrameShowsActiveImmunityOnClericAndAllies()
     presentation.resetEntities(state);
     CHECK(build().particles.empty());
 
-    const Level combat = Level::loadFromDefinition({
+    const Puzzle combat = Puzzle::loadFromDefinition({
         .layers = { { "...." }, { "C N " } }, .character = CharacterType::Cleric,
     }, "protected attack animation");
     const auto before = rules::initialState(combat);
@@ -1661,24 +1661,24 @@ void testClericFrameShowsActiveImmunityOnClericAndAllies()
 void testAttackedAllyActivatesClericAura()
 {
     TEST("an attacked ally activates the immunity effect on its Cleric too");
-    const auto level = Level::loadFromDefinition({
+    const auto puzzleBoard = Puzzle::loadFromDefinition({
         .layers = { { ".....", ".....", ".....", ".....", "....." },
             { "     ", "  C  ", "e    ", "  K  ", "     " } },
         .character = CharacterType::Cleric,
     }, "Knight protected by idle Cleric");
-    const auto before = rules::initialState(level);
-    const auto after = rules::scopedStep(level, before, MoveDirection::Up,
+    const auto before = rules::initialState(puzzleBoard);
+    const auto after = rules::scopedStep(puzzleBoard, before, MoveDirection::Up,
         {}, { .actors = { before.players[1].id } });
     CHECK(!after.players[1].dead);
     GameplayPresentation presentation;
     presentation.resetEntities(after);
     const auto frame = RenderFrameBuilder::buildGameplay({
-        .manifest = testManifest(), .level = level, .state = after,
+        .manifest = testManifest(), .puzzle = puzzleBoard, .state = after,
         .projectedState = after, .presentation = presentation, .settings = {},
     });
     CHECK(frame.particles.size() == 196);
-    CHECK(rules::clericGravityProtection(level, after)[0]);
-    CHECK(rules::clericGravityProtection(level, after)[1]);
+    CHECK(rules::clericGravityProtection(puzzleBoard, after)[0]);
+    CHECK(rules::clericGravityProtection(puzzleBoard, after)[1]);
     CHECK(std::ranges::any_of(frame.particles, [](const auto& particle) {
         return particle.position.y > 1.0f && particle.position.y < 2.0f;
     }));
@@ -1686,7 +1686,7 @@ void testAttackedAllyActivatesClericAura()
         return particle.position.y > 2.0f && particle.position.y < 3.0f;
     }));
 
-    const auto gap = Level::loadFromDefinition({
+    const auto gap = Puzzle::loadFromDefinition({
         .layers = { { "....   ..." }, { "e KC      " } },
         .character = CharacterType::Cleric,
     }, "shared Cleric push presentation");
@@ -1719,12 +1719,12 @@ void testShovedHeroWalksWhileItsPusherPushes()
         if (distance == 2) {
             layers[1][0][0] = tileTypeToChar(TileType::BeamEmitterOrangeSouth);
         }
-        const auto level = Level::loadFromDefinition(
+        const auto puzzleBoard = Puzzle::loadFromDefinition(
             { .layers = layers }, "shoved Knight presentation");
         GameplaySession session;
-        session.reset(level);
+        session.reset(puzzleBoard);
         session.queueMove(MoveDirection::Right);
-        CHECK(session.tryStartNextAction(level, {}));
+        CHECK(session.tryStartNextAction(puzzleBoard, {}));
         auto action = session.activeAction();
         CHECK(action.playerPushing);
         CHECK((action.after.players[1].cell == GridPosition3 { distance + 1, 1, 1 }));
@@ -1732,7 +1732,7 @@ void testShovedHeroWalksWhileItsPusherPushes()
         GameplayPresentation presentation;
         presentation.setAnimationCatalog(&animations);
         presentation.resetEntities(action.before);
-        action.presentation = presentation.buildActionPresentation(action, &level);
+        action.presentation = presentation.buildActionPresentation(action, &puzzleBoard);
         presentation.beginAction(action, action.before);
         presentation.seekAction(action, 0.05f);
         CHECK(presentation.players()[0].animationUse ==
@@ -1748,13 +1748,13 @@ void testBluePoweredHeroPlaysThePushAnimation()
         { ".....", "....." }, { "     ", " CR  " },
     };
     layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterBlueSouth);
-    const auto level = Level::loadFromDefinition(
+    const auto puzzleBoard = Puzzle::loadFromDefinition(
         { .layers = layers, .character = CharacterType::Cleric },
         "blue powered Cleric presentation");
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzleBoard);
     session.queueMove(MoveDirection::Right);
-    CHECK(session.tryStartNextAction(level, {}));
+    CHECK(session.tryStartNextAction(puzzleBoard, {}));
     auto action = session.activeAction();
     CHECK(action.playerPushing);
     CHECK((action.after.players[0].cell == GridPosition3 { 2, 1, 1 }));
@@ -1762,7 +1762,7 @@ void testBluePoweredHeroPlaysThePushAnimation()
     GameplayPresentation presentation;
     presentation.setAnimationCatalog(&animations);
     presentation.resetEntities(action.before);
-    action.presentation = presentation.buildActionPresentation(action, &level);
+    action.presentation = presentation.buildActionPresentation(action, &puzzleBoard);
     presentation.beginAction(action, action.before);
     presentation.seekAction(action, 0.05f);
     CHECK(presentation.players()[0].animationUse == AnimationUse::PlayerPush);
@@ -1771,18 +1771,18 @@ void testBluePoweredHeroPlaysThePushAnimation()
 void testBardFrameBuildsAnimatedMusicalAura()
 {
     TEST("bardFrameBuildsAnimatedMusicalAura");
-    const Level level = Level::loadFromLayers({
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers({
         { "...", "...", "..." },
         { "   ", " B ", "   " },
     }, "bard presentation frame");
-    const GameState state = rules::initialState(level);
+    const GameState state = rules::initialState(puzzleBoard);
     GameplayPresentation presentation;
     presentation.resetEntities(state);
     presentation.advanceClocks(0.75f, false);
 
     const RenderFrameData frame = RenderFrameBuilder::buildGameplay({
         .manifest = testManifest(),
-        .level = level,
+        .puzzle = puzzleBoard,
         .state = state,
         .projectedState = state,
         .presentation = presentation,
@@ -1836,12 +1836,12 @@ void testYellowBreakingHeroShowsEffortWithoutPushMetadata()
         { ".....", "....." }, { "     ", " CR# " },
     };
     layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterYellowSouth);
-    const auto level = Level::loadFromDefinition(
+    const auto puzzleBoard = Puzzle::loadFromDefinition(
         { .layers = layers, .character = CharacterType::Cleric }, "yellow breaking effort");
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzleBoard);
     session.queueMove(MoveDirection::Right);
-    CHECK(session.tryStartNextAction(level, {}));
+    CHECK(session.tryStartNextAction(puzzleBoard, {}));
     auto action = session.activeAction();
     CHECK(!action.playerPushing);
     CHECK(action.after.players[0].cell == action.before.players[0].cell);
@@ -1849,7 +1849,7 @@ void testYellowBreakingHeroShowsEffortWithoutPushMetadata()
     GameplayPresentation presentation;
     presentation.setAnimationCatalog(&animations);
     presentation.resetEntities(action.before);
-    action.presentation = presentation.buildActionPresentation(action, &level);
+    action.presentation = presentation.buildActionPresentation(action, &puzzleBoard);
     const EntityTarget hero { EntityKind::Player, action.before.players[0].id };
     CHECK(std::ranges::none_of(action.presentation.motions, [&](const auto& motion) {
         return motion.target == hero;
@@ -1872,16 +1872,16 @@ void testRedUnlockShowsStationaryEffortAndAReversibleGateFade()
         const GridPosition3 gateCell { longStep ? 3 : 2, 1, 1 };
         layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterRedSouth);
         if (longStep) layers[1][2][1] = tileTypeToChar(TileType::BeamEmitterOrangeNorth);
-        const auto level = Level::loadFromDefinition({
+        const auto puzzleBoard = Puzzle::loadFromDefinition({
             .layers = layers,
             .gates = { { .cell = gateCell, .color = { 1, 0, 0 } } },
             .character = CharacterType::Cleric,
         }, "stationary red gate fade");
         GameplaySession session;
-        session.reset(level);
+        session.reset(puzzleBoard);
         session.setStepDurationSeconds(0.25f);
         session.queueMove(MoveDirection::Right);
-        CHECK(session.tryStartNextAction(level, {}));
+        CHECK(session.tryStartNextAction(puzzleBoard, {}));
         CHECK(session.takeBlockedSteps().empty());
         auto action = session.activeAction();
         const auto animations = testAnimationCatalog();
@@ -1890,7 +1890,7 @@ void testRedUnlockShowsStationaryEffortAndAReversibleGateFade()
         presentation.resetEntities(action.before);
         const auto opacity = [&](const GameState& before, const GameState& after, bool moving) {
             const auto frame = RenderFrameBuilder::buildGameplay({
-                .manifest = testManifest(), .level = level, .state = before,
+                .manifest = testManifest(), .puzzle = puzzleBoard, .state = before,
                 .moving = moving, .projectedState = after,
                 .presentation = presentation, .settings = {},
             });
@@ -1901,7 +1901,7 @@ void testRedUnlockShowsStationaryEffortAndAReversibleGateFade()
         };
         const float closed = opacity(action.before, action.before, false);
         CHECK(closed > 0.0f);
-        action.presentation = presentation.buildActionPresentation(action, &level);
+        action.presentation = presentation.buildActionPresentation(action, &puzzleBoard);
         const EntityTarget hero { EntityKind::Player, action.before.players[0].id };
         CHECK(std::ranges::none_of(action.presentation.motions, [&](const auto& motion) {
             return motion.target == hero;
@@ -1913,7 +1913,7 @@ void testRedUnlockShowsStationaryEffortAndAReversibleGateFade()
         CHECK(presentation.stepBumpOffset(hero.id) == Vec2());
         CHECK(near(presentation.controlActivation(gateCell).value_or(-1.0f), 0.5f));
         CHECK(near(opacity(action.before, action.after, true), closed * 0.5f));
-        CHECK(presentation.buildActionFeedbackCues(level, action).empty());
+        CHECK(presentation.buildActionFeedbackCues(puzzleBoard, action).empty());
         presentation.seekAction(action, action.durationSeconds);
         CHECK(near(opacity(action.before, action.after, true), 0.0f));
 
@@ -1932,40 +1932,40 @@ void testSelectorReflectsTargetCompletion()
 {
     TEST("selectorReflectsTargetCompletion");
     constexpr GridPosition3 selectorCell { 1, 0, 1 };
-    const Level level = Level::loadFromLayers(
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers(
         {
             { ".." },
             { "C " },
         },
-        "screen selector",
+        "puzzle selector",
         std::nullopt,
         {},
-        { Level::ScreenSelector {
+        { Puzzle::PuzzleSelector {
             .id = 1,
             .cell = selectorCell,
-            .target = LevelLocation { 0, 0 },
+            .target = PuzzleId { 0 },
         } });
     GameState state;
-    state.players.push_back({ .cell = level.playerStart() });
+    state.players.push_back({ .cell = puzzleBoard.playerStart() });
     GameplayPresentation presentation;
     presentation.resetEntities(state);
 
-    auto build = [&](ScreenSelectorViewState selectorState) {
+    auto build = [&](PuzzleSelectorViewState selectorState) {
         return RenderFrameBuilder::buildGameplay({
             .manifest = testManifest(),
-            .level = level,
+            .puzzle = puzzleBoard,
             .state = state,
             .moving = false,
             .projectedState = state,
             .presentation = presentation,
             .settings = PresentationSettings {},
-            .selectorState = [selectorState](LevelLocation) {
+            .selectorState = [selectorState](PuzzleId) {
                 return selectorState;
             },
         });
     };
 
-    const auto checkState = [&](ScreenSelectorViewState view, std::string_view name) {
+    const auto checkState = [&](PuzzleSelectorViewState view, std::string_view name) {
         const RenderFrameData frame = build(view);
         const RenderModel model = testManifest().modelIdByName(name);
         const auto matchesModel = [model](const auto& tile) { return tile.model == model; };
@@ -1984,7 +1984,7 @@ void testSelectorReflectsTargetCompletion()
         CHECK(near(transform.scale.x, 1.0f));
         CHECK(near(transform.scale.y, 1.0f));
         CHECK(near(transform.scale.z, 1.0f));
-        const float diameter = view.lastScreenInLevel ? .94f : .70f;
+        const float diameter = .70f;
         CHECK(near(tile->size.x, diameter));
         CHECK(near(tile->size.y, diameter));
         CHECK(near(tile->position.x + tile->size.x * .5f, transform.translation.x + .5f));
@@ -1992,41 +1992,32 @@ void testSelectorReflectsTargetCompletion()
     };
 
     checkState(
-        { .status = ScreenSelectorStatus::Playable },
-        "ScreenSelectorAPlayable");
+        { .status = PuzzleSelectorStatus::Playable },
+        "PuzzleSelectorAPlayable");
     checkState(
-        { .status = ScreenSelectorStatus::Solved },
-        "ScreenSelectorASolved");
+        { .status = PuzzleSelectorStatus::Solved },
+        "PuzzleSelectorASolved");
     checkState(
-        { .status = ScreenSelectorStatus::Unavailable },
-        "ScreenSelectorAUnavailable");
-    checkState(
-        { .status = ScreenSelectorStatus::Playable, .lastScreenInLevel = true },
-        "ScreenSelectorBPlayable");
-    checkState(
-        { .status = ScreenSelectorStatus::Solved, .lastScreenInLevel = true },
-        "ScreenSelectorBSolved");
-    checkState(
-        { .status = ScreenSelectorStatus::Unavailable, .lastScreenInLevel = true },
-        "ScreenSelectorBUnavailable");
+        { .status = PuzzleSelectorStatus::Unavailable },
+        "PuzzleSelectorAUnavailable");
 }
 
 void testDecorativeTileRendersWithoutChangingCameraExtent()
 {
     TEST("decorativeTileRendersWithoutChangingCameraExtent");
-    const Level level = Level::loadFromLayers({
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers({
         { "...  " },
         { "C    " },
         { "     " },
         { "    D" },
     }, "decorative presentation");
-    const GameState state = rules::initialState(level);
+    const GameState state = rules::initialState(puzzleBoard);
     GameplayPresentation presentation;
     presentation.resetEntities(state);
 
     const RenderFrameData frame = RenderFrameBuilder::buildGameplay({
         .manifest = testManifest(),
-        .level = level,
+        .puzzle = puzzleBoard,
         .state = state,
         .moving = false,
         .projectedState = {},
@@ -2034,8 +2025,8 @@ void testDecorativeTileRendersWithoutChangingCameraExtent()
         .settings = {},
     });
 
-    CHECK(frame.levelWidth == 5);
-    CHECK(frame.levelDepth == 4);
+    CHECK(frame.boardWidth == 5);
+    CHECK(frame.boardDepth == 4);
     CHECK(frame.cameraExtent.has_value());
     if (frame.cameraExtent) {
         CHECK(frame.cameraExtent->originX == 0);
@@ -2064,11 +2055,11 @@ void testDecorativeTileRendersWithoutChangingCameraExtent()
 void testGameplayCameraExtentComesOnlyFromAuthoredLayout()
 {
     TEST("gameplayCameraExtentComesOnlyFromAuthoredLayout");
-    const Level level = Level::loadFromLayers({
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers({
         { "...." },
         { "CR  " },
     }, "stable authored camera extent");
-    GameState state = rules::initialState(level);
+    GameState state = rules::initialState(puzzleBoard);
     state.players[0].cell = { 40, 20, 8 };
     CHECK(!state.movables.empty());
     if (!state.movables.empty()) {
@@ -2079,7 +2070,7 @@ void testGameplayCameraExtentComesOnlyFromAuthoredLayout()
 
     const RenderFrameData frame = RenderFrameBuilder::buildGameplay({
         .manifest = testManifest(),
-        .level = level,
+        .puzzle = puzzleBoard,
         .state = state,
         .moving = false,
         .projectedState = {},
@@ -2101,11 +2092,11 @@ void testGameplayCameraExtentComesOnlyFromAuthoredLayout()
 void testGameplayVisibleCellFiltersComposedWorldFrame()
 {
     TEST("gameplayVisibleCellFiltersComposedWorldFrame");
-    const Level level = Level::loadFromLayers({
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers({
         { "...." },
         { "C  R" },
     }, "visible composed neighborhood");
-    const GameState state = rules::initialState(level);
+    const GameState state = rules::initialState(puzzleBoard);
     GameplayPresentation presentation;
     presentation.resetEntities(state);
     const std::array overworldRegions {
@@ -2119,7 +2110,7 @@ void testGameplayVisibleCellFiltersComposedWorldFrame()
 
     const RenderFrameData frame = RenderFrameBuilder::buildGameplay({
         .manifest = testManifest(),
-        .level = level,
+        .puzzle = puzzleBoard,
         .state = state,
         .moving = false,
         .projectedState = state,
@@ -2154,26 +2145,26 @@ void testGameplayVisibleCellFiltersComposedWorldFrame()
 void testLadderSectionsJoinAndFaceEveryAdjacentGroundWall()
 {
     TEST("ladderSectionsJoinAndFaceEveryAdjacentGroundWall");
-    const Level level = Level::loadFromLayers({
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers({
         { "...", "...", "..." },
         { "C. ", ".L.", " . " },
         { " . ", ".L.", " . " },
         { " . ", ".L.", " . " },
     }, "stacked ladders");
-    const auto state = rules::initialState(level);
+    const auto state = rules::initialState(puzzleBoard);
     GameplayPresentation presentation;
     presentation.resetEntities(state);
     PresentationSettings settings;
     // A generic tile scale must never open gaps in a vertical ladder run.
     settings.setTileScale(TileType::Ladder, 0.5f);
     const auto frame = RenderFrameBuilder::buildGameplay({
-        .manifest = testManifest(), .level = level, .state = state,
+        .manifest = testManifest(), .puzzle = puzzleBoard, .state = state,
         .projectedState = state, .presentation = presentation,
         .settings = settings,
     });
     const auto ladder = testManifest().modelForTile(TileType::Ladder);
     CHECK(!ladder.isCube());
-    CHECK(renderAssetRequirementsForLevel(level, testManifest()).contains(ladder));
+    CHECK(renderAssetRequirementsForPuzzle(puzzleBoard, testManifest()).contains(ladder));
     CHECK(std::ranges::count(frame.tiles, ladder, &RenderFrameData::Tile::model) == 12);
     for (int z = 1; z <= 3; ++z) {
         for (uint32_t turn = 0; turn < 4; ++turn) {
@@ -2196,7 +2187,7 @@ void testLadderSectionsJoinAndFaceEveryAdjacentGroundWall()
             CHECK(near(transform.zPoint.z - transform.origin.z, 1.0f));
         }
     }
-    LevelEditor editor;
+    PuzzleEditor editor;
     editor.newDocument(3, 3, false);
     for (int z = 1; z <= 3; ++z) {
         while (static_cast<int>(editor.documentLayers().size()) <= z) {
@@ -2232,23 +2223,23 @@ void testGateEnergyCubeFadesAndPressurePlateMatchesColor()
 {
     TEST("gateEnergyCubeFadesAndPressurePlateMatchesColor");
     const Vec3 gateColor { 0.2f, 0.7f, 1.0f };
-    const Level level = Level::loadFromDefinition({
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({
         .layers = {
             { "..." },
             { "CPG" },
         },
-        .gates = { Level::Gate {
+        .gates = { Puzzle::Gate {
             .cell = { 2, 0, 1 },
             .pressurePlates = { { 1, 0, 1 } },
             .color = gateColor,
         } },
     }, "gate presentation");
-    const GameState closed = rules::initialState(level);
+    const GameState closed = rules::initialState(puzzleBoard);
     GameplayPresentation presentation;
     presentation.resetEntities(closed);
     const RenderFrameData closedFrame = RenderFrameBuilder::buildGameplay({
         .manifest = testManifest(),
-        .level = level,
+        .puzzle = puzzleBoard,
         .state = closed,
         .moving = false,
         .projectedState = closed,
@@ -2266,7 +2257,7 @@ void testGateEnergyCubeFadesAndPressurePlateMatchesColor()
     const auto airyFrame = [&] {
         return RenderFrameBuilder::buildGameplay({
             .manifest = testManifest(),
-            .level = level,
+            .puzzle = puzzleBoard,
             .state = closed,
             .moving = false,
             .projectedState = closed,
@@ -2286,10 +2277,10 @@ void testGateEnergyCubeFadesAndPressurePlateMatchesColor()
     }
     airySettings.lighting.ambientMotesEnabled = false;
     CHECK(airyFrame().particles.size() == closedFrame.particles.size());
-    // The editors ask the same way, so a level opened for editing has the
+    // The editors ask the same way, so a puzzle opened for editing has the
     // air it has in play.
     airySettings.lighting.ambientMotesEnabled = true;
-    LevelEditor airyEditor;
+    PuzzleEditor airyEditor;
     airyEditor.newDocument(3, 3, false);
     const std::size_t stillAir = RenderFrameBuilder::buildEditor({
         .manifest = testManifest(), .editor = airyEditor, .settings = airySettings,
@@ -2337,7 +2328,7 @@ void testGateEnergyCubeFadesAndPressurePlateMatchesColor()
     presentation.seekAction(action, 0.5f);
     const RenderFrameData fadingFrame = RenderFrameBuilder::buildGameplay({
         .manifest = testManifest(),
-        .level = level,
+        .puzzle = puzzleBoard,
         .state = closed,
         .moving = true,
         .projectedState = open,
@@ -2364,7 +2355,7 @@ void testGateEnergyCubeFadesAndPressurePlateMatchesColor()
     openPresentation.resetEntities(open);
     const RenderFrameData openFrame = RenderFrameBuilder::buildGameplay({
         .manifest = testManifest(),
-        .level = level,
+        .puzzle = puzzleBoard,
         .state = open,
         .moving = false,
         .projectedState = open,
@@ -2386,7 +2377,7 @@ void testGateEnergyCubeFadesAndPressurePlateMatchesColor()
     CHECK(openPlate != openFrame.tiles.end());
     CHECK(near(openPlate->color.x, gateColor.x));
 
-    LevelEditor editor;
+    PuzzleEditor editor;
     editor.newDocument(3, 2, false);
     editor.setActiveLinkColor(gateColor);
     CHECK(editor.setCell({ 1, 0, 1 }, TileType::PressurePlate));
@@ -2416,19 +2407,19 @@ void testLockPlateRendersUnderOccupantsAndDimsWhenDisabled()
     TEST("lockPlateRendersUnderOccupantsAndDimsWhenDisabled");
     const Vec3 color { 0.8f, 0.3f, 0.6f };
     const GridPosition3 cell { 2, 0, 1 };
-    const Level level = Level::loadFromDefinition({
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({
         .layers = { { "...." }, { "CPR " } },
         .lockPlates = { { .cell = cell, .pressurePlates = { { 1, 0, 1 } },
             .color = color, .startEnabled = true } },
         .plates = { { .cell = cell, .tile = TileType::LockPlate } },
     }, "lock visuals");
     const auto& manifest = testManifest();
-    auto state = rules::initialState(level);
+    auto state = rules::initialState(puzzleBoard);
     GameplayPresentation presentation;
     const auto build = [&] {
         presentation.resetEntities(state);
         return RenderFrameBuilder::buildGameplay({
-            .manifest = manifest, .level = level, .state = state,
+            .manifest = manifest, .puzzle = puzzleBoard, .state = state,
             .moving = false, .projectedState = state,
             .presentation = presentation, .settings = {},
         });
@@ -2455,7 +2446,7 @@ void testLockPlateRendersUnderOccupantsAndDimsWhenDisabled()
     if (disabledPlate != disabled.tiles.end()) {
         CHECK(near(disabledPlate->color.x, color.x * 0.45f));
     }
-    LevelEditor editor;
+    PuzzleEditor editor;
     editor.newDocument(4, 2, false);
     editor.setActiveLinkColor(color);
     CHECK(editor.setCell(cell, TileType::LockPlate));
@@ -2475,12 +2466,12 @@ void testRotatorPlateSpinsWithTheUnitItTurns()
 {
     TEST("rotatorPlateSpinsWithTheUnitItTurns");
     const Vec3 rotatorColor { 0.9f, 0.4f, 0.1f };
-    const Level level = Level::loadFromDefinition({
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({
         .layers = {
             { "....." },
             { "PC )R" },
         },
-        .rotators = { Level::Rotator {
+        .rotators = { Puzzle::Rotator {
             .cell = { 3, 0, 1 },
             .pressurePlates = { { 0, 0, 1 } },
             .color = rotatorColor,
@@ -2491,13 +2482,13 @@ void testRotatorPlateSpinsWithTheUnitItTurns()
     const RenderModel iconModel =
         manifest.modelIdByName("RotatorIconClockwise");
     const GridPosition3 rotatorCell { 3, 0, 1 };
-    GameState idle = rules::initialState(level);
+    GameState idle = rules::initialState(puzzleBoard);
     idle.movables[0].cell = rotatorCell;
     GameplayPresentation presentation;
     presentation.resetEntities(idle);
     const RenderFrameData idleFrame = RenderFrameBuilder::buildGameplay({
         .manifest = manifest,
-        .level = level,
+        .puzzle = puzzleBoard,
         .state = idle,
         .moving = false,
         .projectedState = idle,
@@ -2531,7 +2522,7 @@ void testRotatorPlateSpinsWithTheUnitItTurns()
 
     // Halfway through the press, the gear and the rock are both part-way
     // through their quarter turn and the icon stays still.
-    const GameState pressed = rules::step(level, idle, MoveDirection::Left);
+    const GameState pressed = rules::step(puzzleBoard, idle, MoveDirection::Left);
     CHECK(pressed.movables[0].quarterTurns == 1);
     GameplaySession::Action action {
         .before = idle,
@@ -2544,7 +2535,7 @@ void testRotatorPlateSpinsWithTheUnitItTurns()
     presentation.seekAction(action, 0.5f);
     const RenderFrameData turningFrame = RenderFrameBuilder::buildGameplay({
         .manifest = manifest,
-        .level = level,
+        .puzzle = puzzleBoard,
         .state = idle,
         .moving = true,
         .projectedState = pressed,
@@ -2569,7 +2560,7 @@ void testRotatorPlateSpinsWithTheUnitItTurns()
     settled.resetEntities(pressed);
     const RenderFrameData pressedFrame = RenderFrameBuilder::buildGameplay({
         .manifest = manifest,
-        .level = level,
+        .puzzle = puzzleBoard,
         .state = pressed,
         .moving = false,
         .projectedState = pressed,
@@ -2587,7 +2578,7 @@ void testRotatorPlateSpinsWithTheUnitItTurns()
         near(pressedRock->modelRotationOffsetRadians, 0.0f));
 
     // The editor draws the whole plate in the rotator's link color.
-    LevelEditor editor;
+    PuzzleEditor editor;
     editor.newDocument(4, 2, false);
     editor.setActiveLinkColor(rotatorColor);
     CHECK(editor.setCell({ 1, 0, 1 }, TileType::PressurePlate));
@@ -2619,14 +2610,14 @@ void testElevatorPlatformIsFlushAndCarriesItsRider()
     TEST("elevatorPlatformIsFlushAndCarriesItsRider");
     const Vec3 elevatorColor { 0.2f, 0.5f, 0.9f };
     // The plate is on the platform, so the hero rides when it steps on.
-    const Level level = Level::loadFromDefinition({
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({
         .layers = {
             { "....=." },
             { "  C P." },
             { "     ." },
             { "      " },
         },
-        .elevators = { Level::Elevator {
+        .elevators = { Puzzle::Elevator {
             .cell = { 4, 0, 0 },
             .pressurePlates = { { 4, 0, 1 } },
             .color = elevatorColor,
@@ -2646,14 +2637,14 @@ void testElevatorPlatformIsFlushAndCarriesItsRider()
         return tiles;
     };
 
-    GameState start = rules::initialState(level);
+    GameState start = rules::initialState(puzzleBoard);
     start.players[0].cell = { 3, 0, 1 };
     GameplayPresentation presentation;
     presentation.resetEntities(start);
     CHECK(presentation.elevators().size() == 1);
     const RenderFrameData idleFrame = RenderFrameBuilder::buildGameplay({
         .manifest = manifest,
-        .level = level,
+        .puzzle = puzzleBoard,
         .state = start,
         .moving = false,
         .projectedState = start,
@@ -2675,7 +2666,7 @@ void testElevatorPlatformIsFlushAndCarriesItsRider()
         CHECK(platform.color.z > platform.color.x);
     }
 
-    const GameState arrived = rules::step(level, start, MoveDirection::Right);
+    const GameState arrived = rules::step(puzzleBoard, start, MoveDirection::Right);
     CHECK(arrived.elevators[0].cell == (GridPosition3 { 4, 0, 2 }));
     CHECK(arrived.players[0].cell == (GridPosition3 { 4, 0, 3 }));
     GameplaySession::Action action {
@@ -2684,7 +2675,7 @@ void testElevatorPlatformIsFlushAndCarriesItsRider()
         .durationSeconds = 1.0f,
         .facingDirection = MoveDirection::Right,
     };
-    action.presentation = presentation.buildActionPresentation(action, &level);
+    action.presentation = presentation.buildActionPresentation(action, &puzzleBoard);
     const EntityTarget elevatorTarget {
         EntityKind::Elevator,
         resolvedEntityId(EntityKind::Elevator, invalidEntityId, 0),
@@ -2702,7 +2693,7 @@ void testElevatorPlatformIsFlushAndCarriesItsRider()
         presentation.seekAction(action, seconds);
         const RenderFrameData frame = RenderFrameBuilder::buildGameplay({
             .manifest = manifest,
-            .level = level,
+            .puzzle = puzzleBoard,
             .state = start,
             .moving = true,
             .projectedState = arrived,
@@ -2733,7 +2724,7 @@ void testElevatorPlatformIsFlushAndCarriesItsRider()
     settled.resetEntities(arrived);
     const RenderFrameData arrivedFrame = RenderFrameBuilder::buildGameplay({
         .manifest = manifest,
-        .level = level,
+        .puzzle = puzzleBoard,
         .state = arrived,
         .moving = false,
         .projectedState = arrived,
@@ -2749,7 +2740,7 @@ void testElevatorPlatformIsFlushAndCarriesItsRider()
 
     // The editor draws the platform flush on its own layer and a dithered,
     // unpickable platform at each other stop.
-    LevelEditor editor;
+    PuzzleEditor editor;
     editor.newDocument(4, 2, false);
     editor.setActiveLinkColor(elevatorColor);
     CHECK(editor.setCell({ 1, 0, 1 }, TileType::PressurePlate));
@@ -2777,7 +2768,7 @@ void testMinecartRendersOnItsStopAndCarriesItsRider()
 {
     TEST("minecartRendersOnItsStopAndCarriesItsRider");
     const Vec3 cartColor { 0.85f, 0.3f, 0.15f };
-    const Level level = Level::loadFromDefinition({
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({
         .layers = {
             { "....." },
             { "CPM-_" },
@@ -2786,7 +2777,7 @@ void testMinecartRendersOnItsStopAndCarriesItsRider()
         .plates = {
             { .cell = { 2, 0, 1 }, .tile = TileType::RailStopEastWest },
         },
-        .minecarts = { Level::Minecart {
+        .minecarts = { Puzzle::Minecart {
             .cell = { 2, 0, 1 },
             .pressurePlates = { { 1, 0, 1 } },
             .color = cartColor,
@@ -2799,13 +2790,13 @@ void testMinecartRendersOnItsStopAndCarriesItsRider()
     const RenderModel stopModel =
         manifest.modelForTile(TileType::RailStopEastWest);
 
-    const GameState start = rules::initialState(level);
+    const GameState start = rules::initialState(puzzleBoard);
     GameplayPresentation presentation;
     presentation.resetEntities(start);
     CHECK(presentation.minecarts().size() == 1);
     const RenderFrameData idleFrame = RenderFrameBuilder::buildGameplay({
         .manifest = manifest,
-        .level = level,
+        .puzzle = puzzleBoard,
         .state = start,
         .moving = false,
         .projectedState = start,
@@ -2830,7 +2821,7 @@ void testMinecartRendersOnItsStopAndCarriesItsRider()
     }
 
     const GameState arrived =
-        rules::step(level, start, MoveDirection::Right);
+        rules::step(puzzleBoard, start, MoveDirection::Right);
     CHECK(arrived.minecarts[0].cell == (GridPosition3 { 4, 0, 1 }));
     CHECK(arrived.movables[0].cell == (GridPosition3 { 4, 0, 2 }));
     GameplaySession::Action action {
@@ -2839,7 +2830,7 @@ void testMinecartRendersOnItsStopAndCarriesItsRider()
         .durationSeconds = 1.0f,
         .facingDirection = MoveDirection::Right,
     };
-    action.presentation = presentation.buildActionPresentation(action, &level);
+    action.presentation = presentation.buildActionPresentation(action, &puzzleBoard);
     const EntityTarget cartTarget {
         EntityKind::Minecart,
         resolvedEntityId(EntityKind::Minecart, invalidEntityId, 0),
@@ -2868,7 +2859,7 @@ void testMinecartRendersOnItsStopAndCarriesItsRider()
 
     const RenderFrameData movingFrame = RenderFrameBuilder::buildGameplay({
         .manifest = manifest,
-        .level = level,
+        .puzzle = puzzleBoard,
         .state = start,
         .moving = true,
         .projectedState = arrived,
@@ -2888,7 +2879,7 @@ void testMinecartRendersOnItsStopAndCarriesItsRider()
 
     // On a bend, the timeline follows each rail cell instead of cutting
     // diagonally from one stop to the next.
-    const Level cornerLevel = Level::loadFromDefinition({
+    const Puzzle cornerPuzzle = Puzzle::loadFromDefinition({
         .layers = {
             { "....", "....", "...." },
             { "6M7C", "| !P", "5_8." },
@@ -2896,16 +2887,16 @@ void testMinecartRendersOnItsStopAndCarriesItsRider()
         .plates = {
             { .cell = { 1, 0, 1 }, .tile = TileType::RailStopEastWest },
         },
-        .minecarts = { Level::Minecart {
+        .minecarts = { Puzzle::Minecart {
             .cell = { 1, 0, 1 },
             .pressurePlates = { { 3, 1, 1 } },
             .initialDirection = 1,
         } },
         .character = CharacterType::Rogue,
     }, "corner minecart presentation");
-    const GameState cornerStart = rules::initialState(cornerLevel);
+    const GameState cornerStart = rules::initialState(cornerPuzzle);
     const GameState cornerEnd =
-        rules::step(cornerLevel, cornerStart, MoveDirection::Down);
+        rules::step(cornerPuzzle, cornerStart, MoveDirection::Down);
     GameplaySession::Action cornerAction {
         .before = cornerStart,
         .after = cornerEnd,
@@ -2913,7 +2904,7 @@ void testMinecartRendersOnItsStopAndCarriesItsRider()
         .facingDirection = MoveDirection::Down,
     };
     cornerAction.presentation =
-        presentation.buildActionPresentation(cornerAction, &cornerLevel);
+        presentation.buildActionPresentation(cornerAction, &cornerPuzzle);
     std::vector<ActionMotionTrack> cornerTracks;
     for (const ActionMotionTrack& track : cornerAction.presentation.motions) {
         if (track.target == cartTarget) {
@@ -2939,7 +2930,7 @@ void testMinecartRendersOnItsStopAndCarriesItsRider()
         1.0f + 1.5f * config::elevatorSecondsPerLayerPerStep);
     const RenderFrameData cornerFrame = RenderFrameBuilder::buildGameplay({
         .manifest = manifest,
-        .level = cornerLevel,
+        .puzzle = cornerPuzzle,
         .state = cornerStart,
         .moving = true,
         .projectedState = cornerEnd,
@@ -2989,32 +2980,32 @@ void testMirrorOnPlatesDrawsPlateAndTurns()
 {
     TEST("mirrorOnPlatesDrawsPlateAndTurns");
     const Vec3 gateColor { 0.2f, 0.8f, 0.4f };
-    const Level level = Level::loadFromDefinition({
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({
         .layers = {
             { "......" },
             { "PC 1G1" },
         },
-        .gates = { Level::Gate {
+        .gates = { Puzzle::Gate {
             .cell = { 4, 0, 1 },
             .pressurePlates = { { 3, 0, 1 } },
             .color = gateColor,
         } },
-        .rotators = { Level::Rotator {
+        .rotators = { Puzzle::Rotator {
             .cell = { 5, 0, 1 },
             .pressurePlates = { { 0, 0, 1 } },
         } },
         .plates = {
-            Level::Plate { .cell = { 3, 0, 1 }, .tile = TileType::PressurePlate },
-            Level::Plate { .cell = { 5, 0, 1 }, .tile = TileType::RotatorClockwise },
+            Puzzle::Plate { .cell = { 3, 0, 1 }, .tile = TileType::PressurePlate },
+            Puzzle::Plate { .cell = { 5, 0, 1 }, .tile = TileType::RotatorClockwise },
         },
     }, "mirrors on plates");
     const AssetManifest& manifest = testManifest();
-    const GameState idle = rules::initialState(level);
+    const GameState idle = rules::initialState(puzzleBoard);
     GameplayPresentation presentation;
     presentation.resetEntities(idle);
     const RenderFrameData idleFrame = RenderFrameBuilder::buildGameplay({
         .manifest = manifest,
-        .level = level,
+        .puzzle = puzzleBoard,
         .state = idle,
         .moving = false,
         .projectedState = idle,
@@ -3039,7 +3030,7 @@ void testMirrorOnPlatesDrawsPlateAndTurns()
 
     // Pressing the rotator's plate turns the mirror on it: mid-action the
     // mirror is part-way round, and afterwards it faces the next corner.
-    const GameState pressed = rules::step(level, idle, MoveDirection::Left);
+    const GameState pressed = rules::step(puzzleBoard, idle, MoveDirection::Left);
     CHECK(rules::mirrorQuarterTurnsAt(pressed, { 5, 0, 1 }) == 1);
     GameplaySession::Action action {
         .before = idle,
@@ -3052,7 +3043,7 @@ void testMirrorOnPlatesDrawsPlateAndTurns()
     presentation.seekAction(action, 0.5f);
     const RenderFrameData turningFrame = RenderFrameBuilder::buildGameplay({
         .manifest = manifest,
-        .level = level,
+        .puzzle = puzzleBoard,
         .state = idle,
         .moving = true,
         .projectedState = pressed,
@@ -3084,7 +3075,7 @@ void testMirrorOnPlatesDrawsPlateAndTurns()
     settled.resetEntities(pressed);
     const RenderFrameData pressedFrame = RenderFrameBuilder::buildGameplay({
         .manifest = manifest,
-        .level = level,
+        .puzzle = puzzleBoard,
         .state = pressed,
         .moving = false,
         .projectedState = pressed,
@@ -3100,23 +3091,23 @@ void testMirrorOnPlatesDrawsPlateAndTurns()
 void testGameplayEndsStayActiveAcrossPressurePlateChanges()
 {
     TEST("gameplayEndsStayActiveAcrossPressurePlateChanges");
-    const Level level = Level::loadFromDefinition({
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({
         .layers = { { "......" }, { "CPE R " } },
         .plates = { { .cell = { 4, 0, 1 }, .tile = TileType::End } },
     }, "active end presentation");
     const AssetManifest& manifest = testManifest();
     for (const bool plateOccupied : { false, true }) {
-        GameState state = rules::initialState(level);
+        GameState state = rules::initialState(puzzleBoard);
         if (plateOccupied) {
             state.players[0].cell = { 1, 0, 1 };
         }
-        CHECK(rules::isPressurePlateActive(level, state, { 1, 0, 1 }) ==
+        CHECK(rules::isPressurePlateActive(puzzleBoard, state, { 1, 0, 1 }) ==
             plateOccupied);
         GameplayPresentation presentation;
         presentation.resetEntities(state);
         const RenderFrameData frame = RenderFrameBuilder::buildGameplay({
             .manifest = manifest,
-            .level = level,
+            .puzzle = puzzleBoard,
             .state = state,
             .moving = false,
             .projectedState = state,
@@ -3143,7 +3134,7 @@ void testGameplayEndsStayActiveAcrossPressurePlateChanges()
 void testEditorDrawsPlatesBeneathTheirOccupants()
 {
     TEST("editorDrawsPlatesBeneathTheirOccupants");
-    LevelEditor editor;
+    PuzzleEditor editor;
     editor.newDocument(4, 2, false);
     CHECK(editor.setCell({ 1, 0, 1 }, TileType::End));
     CHECK(editor.setCell({ 1, 0, 1 }, TileType::Rock));
@@ -3187,7 +3178,7 @@ void testEditorLinkColorPreviewTintsSceneByGroupAndScope()
         GridPosition3 { 5, 0, 1 }, GridPosition3 { 5, 1, 1 },
         GridPosition3 { 8, 0, 1 }, GridPosition3 { 8, 1, 1 },
     };
-    Level::Definition definition {
+    Puzzle::Definition definition {
         .layers = { { ".........", "........." }, { "C        ", "         " } },
         .gates = {
             { .cell = gate, .pressurePlates = { coveredPlate }, .color = original },
@@ -3218,7 +3209,7 @@ void testEditorLinkColorPreviewTintsSceneByGroupAndScope()
     setTile(rotator, TileType::RotatorClockwise);
     for (auto cell : portalCells) setTile(cell, TileType::PortalEast);
 
-    LevelEditor editor;
+    PuzzleEditor editor;
     editor.enableExplicitLinkEditing();
     editor.loadDraft(std::move(definition));
     editor.setLayerLocked(false);
@@ -3271,7 +3262,7 @@ void testEditorLinkColorPreviewTintsSceneByGroupAndScope()
 void testEditorOccludedEntityVisualization()
 {
     TEST("editorOccludedEntityVisualization");
-    LevelEditor editor;
+    PuzzleEditor editor;
     editor.newDocument(3, 2, false);
     editor.addLayerAbove();
     editor.setLayerLocked(false);
@@ -3309,7 +3300,7 @@ void testEditorOccludedEntityVisualization()
 void testEditorLinkedItemVisualization()
 {
     TEST("editorLinkedItemVisualization");
-    LevelEditor editor;
+    PuzzleEditor editor;
     editor.newDocument(6, 2, false);
     editor.addLayerAbove();
     editor.setLayerLocked(false);
@@ -3348,7 +3339,7 @@ void testEditorLinkedItemVisualization()
     CHECK(enabled.debugItemOutlines.size() == 8);
     CHECK(enabled.debugItemLinks.size() == 9);
     for (const auto& outline : enabled.debugItemOutlines) {
-        CHECK(LevelEditor::sameLinkColor(xyz(outline.color), color));
+        CHECK(PuzzleEditor::sameLinkColor(xyz(outline.color), color));
         CHECK(!outline.pickable && !outline.affectsCameraFit);
     }
     const auto covered = std::ranges::find(
@@ -3373,7 +3364,7 @@ void testEditorLinkedItemVisualization()
         return near(link.to.x, 2.5f) && near(link.to.y, 0.5f) && near(link.to.z, 2.0f);
     }) == 2);
     for (const auto& link : enabled.debugItemLinks) {
-        CHECK(LevelEditor::sameLinkColor(xyz(link.color), color));
+        CHECK(PuzzleEditor::sameLinkColor(xyz(link.color), color));
         for (Vec3 endpoint : { link.from, link.to }) {
             CHECK(std::ranges::any_of(enabled.debugItemOutlines, [&](const auto& outline) {
                 return near(endpoint.x, outline.position.x + outline.size.x * 0.5f) &&
@@ -3410,7 +3401,7 @@ void testEditorLinkedItemVisualization()
 void testEditorDebugCoordinateLabels()
 {
     TEST("editorDebugCoordinateLabels");
-    LevelEditor editor;
+    PuzzleEditor editor;
     editor.newDocument(8, 3, false);
     editor.addLayerAbove();
     editor.setLayerLocked(false);
@@ -3488,7 +3479,7 @@ void testEditorDebugRoutesAndSightlines()
 {
     TEST("editorDebugRoutesAndSightlines");
     using Style = RenderFrameData::DebugItemLink::Style;
-    LevelEditor editor;
+    PuzzleEditor editor;
     editor.newDocument(8, 5, false);
     editor.addLayerAbove();
     editor.addLayerAbove();
@@ -3644,7 +3635,7 @@ void testRotatedEnemyFacesHeroAgainOnNextAction()
 void testScaledEditorEdgeBlocksRemainPickable()
 {
     TEST("scaledEditorEdgeBlocksRemainPickable");
-    LevelEditor editor;
+    PuzzleEditor editor;
     editor.newDocument(9, 7, false);
     PresentationSettings settings;
     // Wall visuals can be slightly larger than their logical cells.
@@ -3687,9 +3678,9 @@ void testScaledEditorEdgeBlocksRemainPickable()
                     };
                     // Fixed-size overworld screens have no expansion border.
                     CHECK((preparer.pickGridCell(scene, pixel, extent,
-                        frame.levelWidth, frame.levelHeight, 0) == cell));
+                        frame.boardWidth, frame.boardHeight, 0) == cell));
                     CHECK((preparer.pickGridCell(scene, pixel, extent,
-                        frame.levelWidth, frame.levelHeight, 1) == cell));
+                        frame.boardWidth, frame.boardHeight, 1) == cell));
                 }
             }
         }
@@ -3699,7 +3690,7 @@ void testScaledEditorEdgeBlocksRemainPickable()
 void testEditorFrameProvidesInvisibleExpansionBorderAndPreview()
 {
     TEST("editorFrameProvidesInvisibleExpansionBorderAndPreview");
-    LevelEditor editor;
+    PuzzleEditor editor;
     editor.newDocument(2, 2, false);
     editor.setSelectedTile(TileType::Decorative);
 
@@ -3713,8 +3704,8 @@ void testEditorFrameProvidesInvisibleExpansionBorderAndPreview()
         .overworldScreen = 7,
     });
 
-    CHECK(frame.levelWidth == 2);
-    CHECK(frame.levelHeight == 2);
+    CHECK(frame.boardWidth == 2);
+    CHECK(frame.boardHeight == 2);
     CHECK(frame.gridPickBorder == 1);
     CHECK(near(frame.effectAnimationTimeSeconds, 1.25f));
     CHECK(near(frame.animationTransitionTimeSeconds, 2.5f));
@@ -3750,7 +3741,7 @@ void testEditorFrameProvidesInvisibleExpansionBorderAndPreview()
         .editor = editor,
         .settings = {},
     });
-    CHECK(expandedFrame.levelWidth == 3);
+    CHECK(expandedFrame.boardWidth == 3);
     CHECK(expandedFrame.cameraExtent.has_value());
     if (expandedFrame.cameraExtent) {
         CHECK(expandedFrame.cameraExtent->originX == 1);
@@ -3849,7 +3840,7 @@ void testEditorFrameProvidesInvisibleExpansionBorderAndPreview()
     CHECK(deletionPreview != deletionFrame.tiles.end());
     CHECK(drawableDeletedTile == deletionFrame.tiles.end());
 
-    LevelEditor moveEditor;
+    PuzzleEditor moveEditor;
     moveEditor.newDocument(2, 2, false);
     const GridPosition3 moveSource { 1, 0, 1 };
     const GridPosition3 moveDestination { 0, 1, 1 };
@@ -3884,7 +3875,7 @@ void testEditorFrameProvidesInvisibleExpansionBorderAndPreview()
     CHECK(ditheredMoveDestination != moveFrame.tiles.end());
     CHECK(drawableMoveSource == moveFrame.tiles.end());
 
-    LevelEditor actorEditor;
+    PuzzleEditor actorEditor;
     actorEditor.newDocument(2, 2, false);
     actorEditor.setCell({ 0, 0, 0 }, TileType::Enemy);
     actorEditor.setSelectedTile(TileType::Enemy);
@@ -3926,7 +3917,7 @@ void testEditorFrameProvidesInvisibleExpansionBorderAndPreview()
 void testEditorFrameShowsReadOnlyOverworldNeighbors()
 {
     TEST("editorFrameShowsReadOnlyOverworldNeighbors");
-    LevelEditor editor;
+    PuzzleEditor editor;
     editor.newDocument(2, 2, false);
     CHECK(!editor.showOverworldNeighbors());
     editor.setShowOverworldNeighbors(true);
@@ -3938,7 +3929,7 @@ void testEditorFrameShowsReadOnlyOverworldNeighbors()
         .settings = {},
         .overworldScreen = 7,
     });
-    Level::Definition easternDefinition;
+    Puzzle::Definition easternDefinition;
     easternDefinition.layers = {{
         std::string {
             tileTypeToChar(TileType::Rock),
@@ -3963,8 +3954,8 @@ void testEditorFrameShowsReadOnlyOverworldNeighbors()
         .overworldNeighbors = neighbors,
     });
 
-    CHECK(withNeighbor.levelWidth == 2);
-    CHECK(withNeighbor.levelHeight == 2);
+    CHECK(withNeighbor.boardWidth == 2);
+    CHECK(withNeighbor.boardHeight == 2);
     CHECK(withNeighbor.cameraExtent.has_value());
     CHECK(activeOnly.cameraExtent.has_value());
     if (withNeighbor.cameraExtent && activeOnly.cameraExtent) {
@@ -4004,19 +3995,19 @@ void testEditorSelectorMoveUsesFlagPreviews()
 {
     TEST("editorSelectorMoveUsesFlagPreviews");
     TemporaryEditorProject project;
-    LevelEditor editor;
-    editor.initialize(project.source, project.runtime, 0, 0);
+    PuzzleEditor editor;
+    editor.initialize(project.source, project.runtime, {});
     editor.newDocument(2, 2, false);
     CHECK(editor.saveDocument(project.source / "overworld.scr"));
 
     const GridPosition3 source { 1, 0, 1 };
     const GridPosition3 destination { 0, 1, 1 };
     CHECK(editor.placeSelector(source));
-    editor.setTool(LevelEditor::Tool::Tiles);
+    editor.setTool(PuzzleEditor::Tool::Tiles);
     editor.setSelectedTile(TileType::Rock);
 
     const RenderModel flagModel =
-        testManifest().modelIdByName("ScreenSelectorAUnavailable");
+        testManifest().modelIdByName("PuzzleSelectorAUnavailable");
     const RenderModel rockModel = testManifest().modelForTile(TileType::Rock);
     const RenderFrameData hoverFrame = RenderFrameBuilder::buildEditor({
         .manifest = testManifest(),
@@ -4074,18 +4065,18 @@ void testEditorSelectorMoveUsesFlagPreviews()
 void testMirrorTilesUseTheirModelAndOrientation()
 {
     TEST("mirrorTilesUseTheirModelAndOrientation");
-    const Level level = Level::loadFromLayers({
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers({
         { "....." },
         { "C1234" },
     }, "mirror presentation frame");
-    const GameState state = rules::initialState(level);
+    const GameState state = rules::initialState(puzzleBoard);
     GameplayPresentation presentation;
     presentation.resetEntities(state);
     const PresentationSettings settings;
 
     const RenderFrameData frame = RenderFrameBuilder::buildGameplay({
         .manifest = testManifest(),
-        .level = level,
+        .puzzle = puzzleBoard,
         .state = state,
         .moving = false,
         .projectedState = {},
@@ -4116,17 +4107,17 @@ void testMirrorTilesUseTheirModelAndOrientation()
 void testTurretMovablesUseTheirModelAndOrientation()
 {
     TEST("turretMovablesUseTheirModelAndOrientation");
-    const Level level = Level::loadFromLayers({
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers({
         { "....." },
         { "Cnesw" },
     }, "turret presentation frame");
-    const GameState state = rules::initialState(level);
+    const GameState state = rules::initialState(puzzleBoard);
     GameplayPresentation presentation;
     presentation.resetEntities(state);
 
     const RenderFrameData frame = RenderFrameBuilder::buildGameplay({
         .manifest = testManifest(),
-        .level = level,
+        .puzzle = puzzleBoard,
         .state = state,
         .moving = false,
         .projectedState = {},
@@ -4159,7 +4150,7 @@ void testTurretMovablesUseTheirModelAndOrientation()
         config::turretRecoilDurationSeconds * 0.18f, false);
     const RenderFrameData recoilFrame = RenderFrameBuilder::buildGameplay({
         .manifest = testManifest(),
-        .level = level,
+        .puzzle = puzzleBoard,
         .state = state,
         .moving = false,
         .projectedState = {},
@@ -4183,7 +4174,7 @@ void testTurretMovablesUseTheirModelAndOrientation()
     const RenderFrameData destroyedFrame =
         RenderFrameBuilder::buildGameplay({
             .manifest = testManifest(),
-            .level = level,
+            .puzzle = puzzleBoard,
             .state = destroyed,
             .moving = false,
             .projectedState = {},
@@ -4200,17 +4191,17 @@ void testTurretMovablesUseTheirModelAndOrientation()
 void testRobotModelsFollowRuntimeHeadingAndEditorOrientation()
 {
     TEST("robot models follow runtime heading and editor orientation");
-    const Level level = Level::loadFromLayers({
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers({
         { "....." },
         { "C{}:;" },
     }, "robot presentation frame");
-    GameState state = rules::initialState(level);
+    GameState state = rules::initialState(puzzleBoard);
     GameplayPresentation presentation;
     presentation.resetEntities(state);
     const auto build = [&](bool moving, const GameState& projected) {
         return RenderFrameBuilder::buildGameplay({
             .manifest = testManifest(),
-            .level = level,
+            .puzzle = puzzleBoard,
             .state = state,
             .moving = moving,
             .projectedState = projected,
@@ -4251,7 +4242,7 @@ void testRobotModelsFollowRuntimeHeadingAndEditorOrientation()
     presentation.resetEntities(state);
     checkRobots(build(false, {}), { 0, 3, 0, 1 });
 
-    LevelEditor editor;
+    PuzzleEditor editor;
     editor.newDocument(5, 1, false);
     constexpr std::array<TileType, 4> variants {
         TileType::RobotNorth, TileType::RobotEast,
@@ -4268,8 +4259,8 @@ void testRobotModelsFollowRuntimeHeadingAndEditorOrientation()
 void testRobotDrivePhaseTracksDistanceAcrossSeeksCommitsAndUndo()
 {
     TEST("robot drive phase tracks distance across seeks commits and undo");
-    const Level level = Level::loadFromLayers({ { "........" }, { "C}    } " } }, "robot drive phase");
-    GameState state = rules::initialState(level);
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers({ { "........" }, { "C}    } " } }, "robot drive phase");
+    GameState state = rules::initialState(puzzleBoard);
     GameplayPresentation presentation;
     presentation.resetEntities(state);
     const auto motion = [&](const GameState& before, std::size_t index, Vec3 from, Vec3 to) {
@@ -4293,7 +4284,7 @@ void testRobotDrivePhaseTracksDistanceAcrossSeeksCommitsAndUndo()
     presentation.seekAction(forward, 0.75f);
     CHECK(near(presentation.movables()[0].robotDriveTimeSeconds, 0.75f));
     const auto frame = RenderFrameBuilder::buildGameplay({
-        .manifest = testManifest(), .level = level, .state = state, .moving = true,
+        .manifest = testManifest(), .puzzle = puzzleBoard, .state = state, .moving = true,
         .projectedState = forward.after, .presentation = presentation, .settings = {},
     });
     const auto robotTile = std::ranges::find(frame.tiles, state.movables[0].id,
@@ -4368,8 +4359,8 @@ void testRobotDrivePhaseTracksDistanceAcrossSeeksCommitsAndUndo()
 void testRobotDriveIgnoresElevatorsAndPortalJumps()
 {
     TEST("robot drive ignores elevators and portal jumps");
-    const Level level = Level::loadFromLayers({ { "........" }, { "C}      " } }, "robot drive portal");
-    const GameState state = rules::initialState(level);
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers({ { "........" }, { "C}      " } }, "robot drive portal");
+    const GameState state = rules::initialState(puzzleBoard);
     GameplayPresentation presentation;
     presentation.resetEntities(state);
     const EntityTarget target { EntityKind::Movable, state.movables[0].id };
@@ -4400,20 +4391,20 @@ void testLinkedMovablesRenderScaledColorMatchedAuras()
 {
     TEST("linkedMovablesRenderScaledColorMatchedAuras");
     const Vec3 blue { 0.2f, 0.4f, 1.0f };
-    const Level level = Level::loadFromDefinition({
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({
         .layers = { { "....." }, { "CR I " } },
         .objectLinks = {
             { .cell = { 1, 0, 1 }, .color = blue },
             { .cell = { 3, 0, 1 }, .color = blue },
         },
     }, "linked aura frame");
-    const GameState state = rules::initialState(level);
+    const GameState state = rules::initialState(puzzleBoard);
     GameplayPresentation presentation;
     presentation.resetEntities(state);
 
     const RenderFrameData frame = RenderFrameBuilder::buildGameplay({
         .manifest = testManifest(),
-        .level = level,
+        .puzzle = puzzleBoard,
         .state = state,
         .moving = false,
         .projectedState = {},
@@ -4469,7 +4460,7 @@ void testLinkedMovablesRenderScaledColorMatchedAuras()
 void testMirrorActivationBuildsBeamAndDestinationGhost()
 {
     TEST("mirrorActivationBuildsBeamAndDestinationGhost");
-    Level::Definition definition { .layers = {
+    Puzzle::Definition definition { .layers = {
         {
             ".....",
             ".....",
@@ -4487,8 +4478,8 @@ void testMirrorActivationBuildsBeamAndDestinationGhost()
     } };
     definition.layers[1][2][0] = tileTypeToChar(TileType::PressurePlate);
     definition.tileRotations.push_back({ .cell = { 0, 2, 1 }, .quarterTurns = 1 });
-    const Level level = Level::loadFromDefinition(definition, "mirror visualization");
-    const GameState state = rules::initialState(level);
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition(definition, "mirror visualization");
+    const GameState state = rules::initialState(puzzleBoard);
     GameplayPresentation presentation;
     presentation.resetEntities(state);
     presentation.advanceClocks(0.75f, false);
@@ -4496,7 +4487,7 @@ void testMirrorActivationBuildsBeamAndDestinationGhost()
     auto buildFrame = [&](bool moving) {
         return RenderFrameBuilder::buildGameplay({
             .manifest = testManifest(),
-            .level = level,
+            .puzzle = puzzleBoard,
             .state = state,
             .moving = moving,
             .projectedState = {},
@@ -4596,7 +4587,7 @@ void testMirrorActivationBuildsBeamAndDestinationGhost()
     const RenderFrameData movingFrame =
         RenderFrameBuilder::buildGameplay({
             .manifest = testManifest(),
-            .level = level,
+            .puzzle = puzzleBoard,
             .state = state,
             .moving = true,
             .projectedState = moveAction.after,
@@ -4635,7 +4626,7 @@ void testMirrorActivationBuildsBeamAndDestinationGhost()
     const RenderFrameData sidewaysFrame =
         RenderFrameBuilder::buildGameplay({
             .manifest = testManifest(),
-            .level = level,
+            .puzzle = puzzleBoard,
             .state = state,
             .moving = true,
             .projectedState = sidewaysAction.after,
@@ -4691,7 +4682,7 @@ void testMirrorActivationBuildsBeamAndDestinationGhost()
     const RenderFrameData fadedOutFrame =
         RenderFrameBuilder::buildGameplay({
             .manifest = testManifest(),
-            .level = level,
+            .puzzle = puzzleBoard,
             .state = state,
             .moving = true,
             .projectedState = sidewaysAction.after,
@@ -4713,11 +4704,11 @@ void testMirrorActivationBuildsBeamAndDestinationGhost()
     definition.layers[1][4][2] = tileTypeToChar(TileType::Crystal);
     definition.layers[1][0][4] = tileTypeToChar(TileType::Player);
     definition.tileRotations.push_back({ .cell = { 2, 4, 1 }, .quarterTurns = 3 });
-    const Level rockLevel = Level::loadFromDefinition(definition, "rotated mirror movable");
-    const GameState rockState = rules::initialState(rockLevel);
+    const Puzzle rockPuzzle = Puzzle::loadFromDefinition(definition, "rotated mirror movable");
+    const GameState rockState = rules::initialState(rockPuzzle);
     presentation.resetEntities(rockState);
     const auto rockFrame = RenderFrameBuilder::buildGameplay({
-        .manifest = testManifest(), .level = rockLevel, .state = rockState,
+        .manifest = testManifest(), .puzzle = rockPuzzle, .state = rockState,
         .projectedState = rockState, .presentation = presentation, .settings = {},
     });
     const auto rockGhost = std::ranges::find_if(rockFrame.tiles, [](const auto& tile) {
@@ -4731,16 +4722,16 @@ void testMirrorActivationBuildsBeamAndDestinationGhost()
 void testMirrorPreviewOnlyShowsClosestUnitAcrossBothRays()
 {
     TEST("mirrorPreviewOnlyShowsClosestUnitAcrossBothRays");
-    const Level level = Level::loadFromLayers({
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers({
         { ".....", ".....", ".....", ".....", "....." },
         { "     ", "     ", " \x01\x01 3", "    C", "     " },
     }, "closest mirror preview");
-    GameState state = rules::initialState(level);
+    GameState state = rules::initialState(puzzleBoard);
     GameplayPresentation presentation;
     const auto buildFrame = [&] {
         presentation.resetEntities(state);
         return RenderFrameBuilder::buildGameplay({
-            .manifest = testManifest(), .level = level, .state = state,
+            .manifest = testManifest(), .puzzle = puzzleBoard, .state = state,
             .projectedState = state, .presentation = presentation, .settings = {},
         });
     };
@@ -4815,14 +4806,14 @@ void testInvalidMirrorPreviewsUseRedRaysAndGhosts()
         if (index == 3) {
             ground[2][0] = ' ';
         }
-        const Level level = Level::loadFromLayers({
+        const Puzzle puzzleBoard = Puzzle::loadFromLayers({
             ground, unitLayers[index],
         }, "invalid mirror ray preview");
-        const GameState state = rules::initialState(level);
+        const GameState state = rules::initialState(puzzleBoard);
         GameplayPresentation presentation;
         presentation.resetEntities(state);
         const RenderFrameData frame = RenderFrameBuilder::buildGameplay({
-            .manifest = testManifest(), .level = level, .state = state,
+            .manifest = testManifest(), .puzzle = puzzleBoard, .state = state,
             .projectedState = state, .presentation = presentation, .settings = {},
         });
         if (index == 1) {
@@ -4835,9 +4826,9 @@ void testInvalidMirrorPreviewsUseRedRaysAndGhosts()
                 return face.effect == RenderSurfaceEffect::MirrorEnergy;
             }));
             GameplaySession session;
-            session.reset(level);
-            CHECK(session.invalidMirrorPreview(level).entities.empty());
-            CHECK(session.invalidMirrorBeams(level).empty());
+            session.reset(puzzleBoard);
+            CHECK(session.invalidMirrorPreview(puzzleBoard).entities.empty());
+            CHECK(session.invalidMirrorBeams(puzzleBoard).empty());
             continue;
         }
         const int expectedGhosts = index == 0 ? 2 : 1;
@@ -4891,12 +4882,12 @@ void testInvalidMirrorPreviewsUseRedRaysAndGhosts()
         // Live gameplay supplies owning previews cached by the session.
         // It must show the same invalid paths as the uncached builder.
         GameplaySession session;
-        session.reset(level);
-        const auto& cachedActivation = session.activationPreview(level);
-        const auto& cachedInvalidBeams = session.invalidMirrorBeams(level);
-        const auto& cachedInvalid = session.invalidMirrorPreview(level);
+        session.reset(puzzleBoard);
+        const auto& cachedActivation = session.activationPreview(puzzleBoard);
+        const auto& cachedInvalidBeams = session.invalidMirrorBeams(puzzleBoard);
+        const auto& cachedInvalid = session.invalidMirrorPreview(puzzleBoard);
         const RenderFrameData cachedFrame = RenderFrameBuilder::buildGameplay({
-            .manifest = testManifest(), .level = level, .state = session.state(),
+            .manifest = testManifest(), .puzzle = puzzleBoard, .state = session.state(),
             .projectedState = session.state(), .presentation = presentation, .settings = {},
             .cachedActivationPreviews = true,
             .activationPreview = cachedActivation ? &*cachedActivation : nullptr,
@@ -4932,11 +4923,11 @@ void testInvalidMirrorPreviewsUseRedRaysAndGhosts()
 void testGameplayFrameBuildsProceduralWaterSurface()
 {
     TEST("gameplayFrameBuildsProceduralWaterSurface");
-    const Level level = Level::loadFromLayers({
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers({
         { ".W#" },
         { "C  " },
     }, "procedural water frame");
-    GameState state = stateWithPlayer(level.playerStart());
+    GameState state = stateWithPlayer(puzzleBoard.playerStart());
 
     GameplayPresentation presentation;
     presentation.resetEntities(state);
@@ -4952,7 +4943,7 @@ void testGameplayFrameBuildsProceduralWaterSurface()
     const GameplaySession::Action action;
     const RenderFrameData frame = RenderFrameBuilder::buildGameplay({
         .manifest = testManifest(),
-        .level = level,
+        .puzzle = puzzleBoard,
         .state = state,
         .moving = false,
         .projectedState = action.after,
@@ -5004,7 +4995,7 @@ void testGameplayFrameBuildsProceduralWaterSurface()
     });
     const RenderFrameData filledFrame = RenderFrameBuilder::buildGameplay({
         .manifest = testManifest(),
-        .level = level,
+        .puzzle = puzzleBoard,
         .state = state,
         .moving = false,
         .projectedState = action.after,
@@ -5065,7 +5056,7 @@ void testWaterStreamCornersAndConnectedBoundaries()
             (1U << ((corner.outgoing + 2) % 4))) == 0);
 
         std::vector<std::string> rows(3, std::string(3, 'W'));
-        LevelEditor editor;
+        PuzzleEditor editor;
         editor.newDocument(3, 3, false);
         for (int y = 0; y < 3; ++y) {
             for (int x = 0; x < 3; ++x) {
@@ -5077,9 +5068,9 @@ void testWaterStreamCornersAndConnectedBoundaries()
                 CHECK(editor.setCell({ x, y, 0 }, tile));
             }
         }
-        const Level level = Level::loadFromLayers({ rows, { "C  ", "   ", "   " } },
+        const Puzzle puzzleBoard = Puzzle::loadFromLayers({ rows, { "C  ", "   ", "   " } },
             "all water stream corners");
-        const GameState state = rules::initialState(level);
+        const GameState state = rules::initialState(puzzleBoard);
         GameplayPresentation presentation;
         presentation.resetEntities(state);
         const auto checkFrame = [&](const RenderFrameData& frame, bool preview = false) {
@@ -5093,7 +5084,7 @@ void testWaterStreamCornersAndConnectedBoundaries()
             }
         };
         checkFrame(RenderFrameBuilder::buildGameplay({
-            .manifest = testManifest(), .level = level, .state = state,
+            .manifest = testManifest(), .puzzle = puzzleBoard, .state = state,
             .projectedState = state, .presentation = presentation, .settings = {},
         }));
         checkFrame(RenderFrameBuilder::buildEditor({
@@ -5133,7 +5124,7 @@ void testWaterStreamCornersAndConnectedBoundaries()
 void testEditorWaterMechanicPreviewsRequireWater()
 {
     TEST("editorWaterMechanicPreviewsRequireWater");
-    LevelEditor editor;
+    PuzzleEditor editor;
     editor.newDocument(3, 3, false);
     for (int y = 0; y < 3; ++y) {
         for (int x = 0; x < 3; ++x) {
@@ -5270,15 +5261,15 @@ void testEditorWaterMechanicPreviewsRequireWater()
 void testWaterStreamsAndFloatingLilyPadPresentation()
 {
     TEST("waterStreamsAndFloatingLilyPadPresentation");
-    const Level level = Level::loadFromLayers({
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers({
         { "\"\"'W" }, { "$   " }, { "C   " },
     }, "floating lily pad presentation");
-    const GameState state = rules::initialState(level);
+    const GameState state = rules::initialState(puzzleBoard);
     GameplayPresentation presentation;
     presentation.resetEntities(state);
     const auto build = [&](const GameState& projected = GameState {}) {
         return RenderFrameBuilder::buildGameplay({
-            .manifest = testManifest(), .level = level, .state = state,
+            .manifest = testManifest(), .puzzle = puzzleBoard, .state = state,
             .moving = true, .projectedState = projected,
             .presentation = presentation, .settings = {},
         });
@@ -5337,7 +5328,7 @@ void testWaterStreamsAndFloatingLilyPadPresentation()
     arrived.movables[0].cell.x = 1;
     arrived.players[0].cell.x = 1;
     GameplaySession::Action action { .before = state, .after = arrived, .durationSeconds = 1.0f };
-    action.presentation = presentation.buildActionPresentation(action, &level);
+    action.presentation = presentation.buildActionPresentation(action, &puzzleBoard);
     presentation.beginAction(action, state);
     presentation.seekAction(action, 0.5f);
     const auto carried = build(arrived);
@@ -5372,10 +5363,10 @@ void testWaterStreamsAndFloatingLilyPadPresentation()
 
     // Every thin pad in a support chain collapses its own logical height.
     // Both leaves and the hero must retain contact while the bottom leaf bobs.
-    const Level stackedLevel = Level::loadFromLayers({
+    const Puzzle stackedPuzzle = Puzzle::loadFromLayers({
         { "WW" }, { "$ " }, { "$ " }, { "C " },
     }, "stacked floating lily pads");
-    const GameState stacked = rules::initialState(stackedLevel);
+    const GameState stacked = rules::initialState(stackedPuzzle);
     GameplayPresentation stackedPresentation;
     stackedPresentation.resetEntities(stacked);
     stackedPresentation.advanceClocks(0.6f, false);
@@ -5398,17 +5389,17 @@ void testWaterStreamsAndFloatingLilyPadPresentation()
         }
     };
     checkStackContact(RenderFrameBuilder::buildGameplay({
-        .manifest = testManifest(), .level = stackedLevel, .state = stacked,
+        .manifest = testManifest(), .puzzle = stackedPuzzle, .state = stacked,
         .projectedState = stacked, .presentation = stackedPresentation, .settings = {},
     }));
-    LevelEditor stackedEditor;
+    PuzzleEditor stackedEditor;
     TemporaryEditorProject stackedProject;
     const auto stackedPath = stackedProject.source / "stacked.scr";
     {
-        // Existing levels and gameplay can contain stacked leaves even
+        // Existing puzzles and gameplay can contain stacked leaves even
         // though new editor placements require direct water support.
         std::ofstream output(stackedPath);
-        for (const auto& line : Level::serializeLayerRows({
+        for (const auto& line : Puzzle::serializeLayerRows({
                 { "WW" }, { "$ " }, { "$ " }, { "C " },
             })) {
             output << line << '\n';
@@ -5420,20 +5411,20 @@ void testWaterStreamsAndFloatingLilyPadPresentation()
         .worldAnimationTimeSeconds = 0.6f,
     }));
 
-    const Level bankLevel = Level::loadFromLayers({
+    const Puzzle bankPuzzle = Puzzle::loadFromLayers({
         { ".W" }, { "C$" }, { "  " },
     }, "lily pad boarding height");
-    const GameState bank = rules::initialState(bankLevel);
+    const GameState bank = rules::initialState(bankPuzzle);
     GameState boarded = bank;
     boarded.players[0].cell = { 1, 0, 2 };
     GameplayPresentation bankPresentation;
     bankPresentation.resetEntities(bank);
     GameplaySession::Action boarding { .before = bank, .after = boarded, .durationSeconds = 1.0f };
-    boarding.presentation = bankPresentation.buildActionPresentation(boarding, &bankLevel);
+    boarding.presentation = bankPresentation.buildActionPresentation(boarding, &bankPuzzle);
     bankPresentation.beginAction(boarding, bank);
     bankPresentation.seekAction(boarding, 0.5f);
     const auto boardingFrame = RenderFrameBuilder::buildGameplay({
-        .manifest = testManifest(), .level = bankLevel, .state = bank, .moving = true,
+        .manifest = testManifest(), .puzzle = bankPuzzle, .state = bank, .moving = true,
         .projectedState = boarded, .presentation = bankPresentation, .settings = {},
     });
     const auto boardingHero = heroTile(boardingFrame);
@@ -5448,7 +5439,7 @@ void testWaterStreamsAndFloatingLilyPadPresentation()
 void testCarriedObjectsRenderWithTheirHeroTurn()
 {
     TEST("carriedObjectsRenderWithTheirHeroTurn");
-    const Level level = Level::loadFromDefinition({
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({
         .layers = { { ".....", ".....", "....." },
             { "  )  ", "  C  ", "     " },
             { "  P  ", "  R  ", "     " },
@@ -5456,19 +5447,19 @@ void testCarriedObjectsRenderWithTheirHeroTurn()
         .rotators = { { .cell = { 2, 0, 1 }, .pressurePlates = { { 2, 0, 2 } } } },
         .character = CharacterType::Knight,
     }, "carried turn presentation");
-    auto before = rules::initialState(level);
+    auto before = rules::initialState(puzzleBoard);
     GameplayPresentation presentation;
     presentation.resetEntities(before);
     for (const auto direction : { MoveDirection::Right, MoveDirection::Up, MoveDirection::Left }) {
-        const auto after = rules::scopedStep(level, before, direction, {},
+        const auto after = rules::scopedStep(puzzleBoard, before, direction, {},
             { .actors = { before.players[0].id } });
         GameplaySession::Action action { .before = before, .after = after,
             .durationSeconds = 0.2f, .facingDirection = direction };
-        action.presentation = presentation.buildActionPresentation(action, &level);
+        action.presentation = presentation.buildActionPresentation(action, &puzzleBoard);
         presentation.beginAction(action, before);
         presentation.seekAction(action, 0.1f);
         const auto frame = RenderFrameBuilder::buildGameplay({
-            .manifest = testManifest(), .level = level, .state = before, .moving = true,
+            .manifest = testManifest(), .puzzle = puzzleBoard, .state = before, .moving = true,
             .projectedState = after, .presentation = presentation, .settings = {},
         });
         for (std::size_t i = 0; i < before.movables.size(); ++i) {
@@ -5494,7 +5485,7 @@ void testCarriedObjectsRenderWithTheirHeroTurn()
         CHECK(reverse.players()[0].facingQuarterTurns ==
             renderFrameParts::facingQuarterTurns(rules::playerFacing(before.players[0])));
         const auto undoFrame = RenderFrameBuilder::buildGameplay({
-            .manifest = testManifest(), .level = level, .state = after, .moving = true,
+            .manifest = testManifest(), .puzzle = puzzleBoard, .state = after, .moving = true,
             .projectedState = before, .presentation = reverse, .settings = {},
         });
         const auto rock = std::ranges::find(undoFrame.tiles, before.movables[0].id,
@@ -5512,11 +5503,11 @@ void testCarriedObjectsRenderWithTheirHeroTurn()
 void testPlayerCopiesRenderAndInterpolateTogether()
 {
     TEST("playerCopiesRenderAndInterpolateTogether");
-    const Level level = Level::loadFromLayers({
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers({
         { "....", "....", "...." },
         { "C   ", "    ", "    " },
     }, "player copy presentation");
-    GameState before = rules::initialState(level);
+    GameState before = rules::initialState(puzzleBoard);
     before.players.push_back({ .cell = { 0, 2, 1 } });
 
     GameplayPresentation presentation;
@@ -5541,7 +5532,7 @@ void testPlayerCopiesRenderAndInterpolateTogether()
 
     const RenderFrameData frame = RenderFrameBuilder::buildGameplay({
         .manifest = testManifest(),
-        .level = level,
+        .puzzle = puzzleBoard,
         .state = before,
         .moving = true,
         .projectedState = action.after,
@@ -5559,12 +5550,12 @@ void testPlayerCopiesRenderAndInterpolateTogether()
 void testForcePushPresentationKeepsTheCasterStationary()
 {
     TEST("forcePushPresentationKeepsTheCasterStationary");
-    const auto level = Level::loadFromLayers({ { "......." }, { "CR#R#  " } },
+    const auto puzzleBoard = Puzzle::loadFromLayers({ { "......." }, { "CR#R#  " } },
         "Force Push cast presentation");
-    auto before = rules::initialState(level);
+    auto before = rules::initialState(puzzleBoard);
     before.players[0].abilityGrants.grant(CharacterAbility::ForcePush);
     before.players[0].facing = MoveDirection::Right;
-    const auto preview = rules::previewActivation(level, before);
+    const auto preview = rules::previewActivation(puzzleBoard, before);
     CHECK(preview.has_value());
     if (!preview) return;
     auto action = plans::fromMirrorPreview(before, *preview);
@@ -5576,7 +5567,7 @@ void testForcePushPresentationKeepsTheCasterStationary()
     GameplayPresentation presentation;
     presentation.setAnimationCatalog(&animations);
     presentation.resetEntities(before);
-    action.presentation = presentation.buildActionPresentation(action, &level);
+    action.presentation = presentation.buildActionPresentation(action, &puzzleBoard);
     CHECK(std::ranges::none_of(action.presentation.motions, [&](const auto& motion) {
         return motion.target == EntityTarget { EntityKind::Player, before.players[0].id };
     }));
@@ -5595,12 +5586,12 @@ void testForcePushPresentationKeepsTheCasterStationary()
     // rather than walking over the wall while its support phases beneath it.
     before.players.push_back({ .id = 50, .cell = { 1, 0, 2 },
         .character = CharacterType::Rogue, .controller = 50 });
-    const auto withRider = rules::previewActivation(level, before);
+    const auto withRider = rules::previewActivation(puzzleBoard, before);
     CHECK(withRider.has_value());
     if (!withRider) return;
     auto ride = plans::fromMirrorPreview(before, *withRider);
     presentation.resetEntities(before);
-    ride.presentation = presentation.buildActionPresentation(ride, &level);
+    ride.presentation = presentation.buildActionPresentation(ride, &puzzleBoard);
     CHECK(std::ranges::any_of(ride.presentation.motions, [](const auto& motion) {
         return motion.target == EntityTarget { EntityKind::Player, 50 } &&
             motion.teleport && motion.teleportBeam == BeamColor::Blue;
@@ -5610,23 +5601,23 @@ void testForcePushPresentationKeepsTheCasterStationary()
 void testPowerupDisappearsWhenCollectedAndReturnsOnUndo()
 {
     TEST("powerupDisappearsWhenCollectedAndReturnsOnUndo");
-    auto layers = Level::LayerRows { { "...." }, { "C   " } };
+    auto layers = Puzzle::LayerRows { { "...." }, { "C   " } };
     layers[1][0][1] = tileTypeToChar(TileType::PowerupForcePush);
-    const auto level = Level::loadFromLayers(layers, "powerup rendering");
-    const auto before = rules::initialState(level);
-    const auto after = rules::step(level, before, MoveDirection::Right);
+    const auto puzzleBoard = Puzzle::loadFromLayers(layers, "powerup rendering");
+    const auto before = rules::initialState(puzzleBoard);
+    const auto after = rules::step(puzzleBoard, before, MoveDirection::Right);
     GameplayPresentation presentation;
     const auto countItems = [&](const GameState& state) {
         presentation.resetEntities(state);
         const auto frame = RenderFrameBuilder::buildGameplay({
-            .manifest = testManifest(), .level = level, .state = state,
+            .manifest = testManifest(), .puzzle = puzzleBoard, .state = state,
             .projectedState = state, .presentation = presentation, .settings = {},
         });
         return std::ranges::count(frame.tiles, testManifest().modelIdByName("PowerupForcePush"),
             &RenderFrameData::Tile::model);
     };
     CHECK(countItems(before) == 1);
-    CHECK(after.players[0].abilities(level.character()).has(CharacterAbility::ForcePush));
+    CHECK(after.players[0].abilities(puzzleBoard.character()).has(CharacterAbility::ForcePush));
     CHECK(countItems(after) == 0);
     auto restored = after;
     StateDelta::between(before, after).inverted().applyTo(restored);
@@ -5636,11 +5627,11 @@ void testPowerupDisappearsWhenCollectedAndReturnsOnUndo()
 void testEngineerGemPlacementAppearsOnlyAtItsReceiver()
 {
     TEST("engineerGemPlacementAppearsOnlyAtItsReceiver");
-    const auto level = Level::loadFromDefinition({
+    const auto puzzleBoard = Puzzle::loadFromDefinition({
         .layers = { { "....." }, { "C    " } },
         .character = CharacterType::Engineer,
     }, "Engineer inventory presentation");
-    GameState before = rules::initialState(level);
+    GameState before = rules::initialState(puzzleBoard);
     before.players[0].cell = { 4, 0, 1 };
     before.players[0].carriedGems.push_back(7);
     before.movables.push_back({
@@ -5654,7 +5645,7 @@ void testEngineerGemPlacementAppearsOnlyAtItsReceiver()
     presentation.resetEntities(before);
     GameplaySession::Action place { .before = before, .after = after,
         .durationSeconds = 0.25f };
-    place.presentation = presentation.buildActionPresentation(place, &level);
+    place.presentation = presentation.buildActionPresentation(place, &puzzleBoard);
     CHECK(std::ranges::none_of(place.presentation.motions, [](const auto& motion) {
         return motion.target == EntityTarget { EntityKind::Movable, 7 };
     }));
@@ -5662,7 +5653,7 @@ void testEngineerGemPlacementAppearsOnlyAtItsReceiver()
     presentation.seekAction(place, 0.125f);
     const auto frameFor = [&](const GameState& state, bool moving) {
         return RenderFrameBuilder::buildGameplay({
-            .manifest = testManifest(), .level = level, .state = state,
+            .manifest = testManifest(), .puzzle = puzzleBoard, .state = state,
             .moving = moving, .projectedState = after,
             .presentation = presentation, .settings = {},
         });
@@ -5682,11 +5673,11 @@ void testEngineerGemPlacementAppearsOnlyAtItsReceiver()
 void testBlockedEngineerCopyKeepsItsOwnFacing()
 {
     TEST("blockedEngineerCopyKeepsItsOwnFacing");
-    const auto level = Level::loadFromDefinition({
+    const auto puzzleBoard = Puzzle::loadFromDefinition({
         .layers = { { "....", "...." }, { "C   ", "  # " } },
         .character = CharacterType::Engineer,
     }, "Engineer copy facing");
-    auto before = rules::initialState(level);
+    auto before = rules::initialState(puzzleBoard);
     before.players.push_back({
         .cell = { 1, 1, 1 }, .character = CharacterType::Engineer,
         .controller = before.players[0].controller,
@@ -5697,7 +5688,7 @@ void testBlockedEngineerCopyKeepsItsOwnFacing()
         .durationSeconds = 0.25f, .facingDirection = MoveDirection::Right };
     GameplayPresentation presentation;
     presentation.resetEntities(before);
-    action.presentation = presentation.buildActionPresentation(action, &level);
+    action.presentation = presentation.buildActionPresentation(action, &puzzleBoard);
     presentation.beginAction(action, before);
     CHECK(presentation.players()[0].facingQuarterTurns == 3);
     CHECK(presentation.players()[1].facingQuarterTurns == 0);
@@ -5708,11 +5699,11 @@ void testPlayerCopiesShareTheInputFacing()
     TEST("playerCopiesShareTheInputFacing");
     // Mirror copies share a controller, so the copy that cannot move still
     // turns with the copy that can.
-    const Level level = Level::loadFromLayers({
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers({
         { "....", "....", "...." },
         { "C   ", "    ", "  # " },
     }, "player copy facing");
-    GameState before = rules::initialState(level);
+    GameState before = rules::initialState(puzzleBoard);
     before.players.push_back({
         .cell = { 1, 2, 1 },
         .controller = before.players[0].controller,
@@ -5753,11 +5744,11 @@ void testPlayerCopiesShareTheInputFacing()
 void testInactiveHeroesKeepTheirFacing()
 {
     TEST("inactiveHeroesKeepTheirFacing");
-    const Level level = Level::loadFromLayers({
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers({
         { ".....", ".....", "....." },
         { "Q    ", "K    ", "Q    " },
     }, "independent hero facing");
-    const GameState initial = rules::initialState(level);
+    const GameState initial = rules::initialState(puzzleBoard);
 
     GameplayPresentation presentation;
     presentation.resetEntities(initial);
@@ -5798,17 +5789,17 @@ void testInactiveHeroesKeepTheirFacing()
 void testMirrorDuplicationPreviewsEveryDestination()
 {
     TEST("mirrorDuplicationPreviewsEveryDestination");
-    const Level level = Level::loadFromLayers({
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers({
         { ".....", ".....", ".....", ".....", "....." },
         { "  3  ", "     ", "  C  ", "     ", "  2  " },
     }, "mirror duplication presentation");
-    const GameState state = rules::initialState(level);
+    const GameState state = rules::initialState(puzzleBoard);
     GameplayPresentation presentation;
     presentation.resetEntities(state);
 
     const RenderFrameData frame = RenderFrameBuilder::buildGameplay({
         .manifest = testManifest(),
-        .level = level,
+        .puzzle = puzzleBoard,
         .state = state,
         .projectedState = {},
         .presentation = presentation,
@@ -5842,17 +5833,17 @@ void testMirrorDuplicationPreviewsEveryDestination()
 void testMirrorCloneMergeShowsOneGhostAndSyncsSurvivor()
 {
     TEST("mirrorCloneMergeShowsOneGhostAndSyncsSurvivor");
-    const Level level = Level::loadFromLayers({
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers({
         { ".....", ".....", ".....", ".....", "....." },
         { "  3  ", "     ", "  C  ", "     ", "  2  " },
     }, "clone merge presentation");
-    const auto split = rules::activateMirrors(level, rules::initialState(level));
+    const auto split = rules::activateMirrors(puzzleBoard, rules::initialState(puzzleBoard));
     CHECK(split && split->players.size() == 2);
     if (!split) return;
     GameplayPresentation presentation;
     presentation.resetEntities(*split);
     const auto frame = RenderFrameBuilder::buildGameplay({
-        .manifest = testManifest(), .level = level, .state = *split,
+        .manifest = testManifest(), .puzzle = puzzleBoard, .state = *split,
         .projectedState = *split, .presentation = presentation, .settings = {},
     });
     CHECK(std::ranges::count_if(frame.tiles, [](const auto& tile) {
@@ -5865,7 +5856,7 @@ void testMirrorCloneMergeShowsOneGhostAndSyncsSurvivor()
     CHECK(std::ranges::count_if(frame.isoFaces, [](const auto& face) {
         return face.effect == RenderSurfaceEffect::MirrorEnergy;
     }) == 16);
-    const auto merged = rules::activateMirrors(level, *split);
+    const auto merged = rules::activateMirrors(puzzleBoard, *split);
     CHECK(merged && merged->players.size() == 1);
     if (merged) {
         presentation.syncToGameState(*merged);
@@ -5878,20 +5869,20 @@ void testMirrorCloneMergeShowsOneGhostAndSyncsSurvivor()
 void testWaterLayerBuildsUnboundedNonPickableExterior()
 {
     TEST("waterLayerBuildsUnboundedNonPickableExterior");
-    const Level level = Level::loadFromLayers(
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers(
         {
             { " . " },
             { "C  " },
         },
         "unbounded water frame",
         0U);
-    const GameState state = stateWithPlayer(level.playerStart());
+    const GameState state = stateWithPlayer(puzzleBoard.playerStart());
     GameplayPresentation presentation;
     presentation.resetEntities(state);
 
     const RenderFrameData frame = RenderFrameBuilder::buildGameplay({
         .manifest = testManifest(),
-        .level = level,
+        .puzzle = puzzleBoard,
         .state = state,
         .moving = false,
         .projectedState = {},
@@ -5899,9 +5890,9 @@ void testWaterLayerBuildsUnboundedNonPickableExterior()
         .settings = {},
     });
 
-    CHECK(frame.levelWidth == 3);
-    CHECK(frame.levelHeight == 1);
-    CHECK(frame.levelDepth == 2);
+    CHECK(frame.boardWidth == 3);
+    CHECK(frame.boardHeight == 1);
+    CHECK(frame.boardDepth == 2);
     CHECK(frame.waterSurfaces.size() == 18);
     CHECK(std::ranges::count_if(
               frame.waterSurfaces,
@@ -5928,7 +5919,7 @@ void testWaterLayerBuildsUnboundedNonPickableExterior()
              waterShorelineBit(WaterShorelineEdge::PositiveY)) != 0);
     }
 
-    const Level allWaterLevel = Level::loadFromLayers(
+    const Puzzle allWaterPuzzle = Puzzle::loadFromLayers(
         {
             { "  " },
             { "C " },
@@ -5936,13 +5927,13 @@ void testWaterLayerBuildsUnboundedNonPickableExterior()
         "unbounded water without banks",
         0U);
     const GameState allWaterState =
-        stateWithPlayer(allWaterLevel.playerStart());
+        stateWithPlayer(allWaterPuzzle.playerStart());
     GameplayPresentation allWaterPresentation;
     allWaterPresentation.resetEntities(allWaterState);
     const RenderFrameData allWaterFrame =
         RenderFrameBuilder::buildGameplay({
             .manifest = testManifest(),
-            .level = allWaterLevel,
+            .puzzle = allWaterPuzzle,
             .state = allWaterState,
             .moving = false,
             .projectedState = {},
@@ -6022,16 +6013,16 @@ void testTransparentIceContactsFollowTheirRenderedWaterline()
 void testFilledWaterRetainsContinuousSurfaceAndShorelines()
 {
     TEST("filledWaterRetainsContinuousSurfaceAndShorelines");
-    const Level level = Level::loadFromLayers({
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers({
         { "WWWW..", "WWWW..", "WWWW.." },
         { "     C", "      ", "      " },
     }, "submerged rocks retain water");
-    GameState state = stateWithPlayer(level.playerStart());
+    GameState state = stateWithPlayer(puzzleBoard.playerStart());
     GameplayPresentation presentation;
     presentation.resetEntities(state);
     const auto buildFrame = [&] {
         return RenderFrameBuilder::buildGameplay({
-            .manifest = testManifest(), .level = level, .state = state,
+            .manifest = testManifest(), .puzzle = puzzleBoard, .state = state,
             .projectedState = state, .presentation = presentation, .settings = {},
         });
     };
@@ -6063,10 +6054,10 @@ void testFilledWaterRetainsContinuousSurfaceAndShorelines()
 void testSunkenRocksKeepASmallCapAndTheirSinkPoseAfterCommit()
 {
     TEST("sunkenRocksKeepASmallCapAndTheirSinkPoseAfterCommit");
-    const Level level = Level::loadFromLayers({ { ".W." }, { "Q  " } },
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers({ { ".W." }, { "Q  " } },
         "sunken rock cap and walking surface");
     for (const TileType type : { TileType::Rock, TileType::RoundRock }) {
-        GameState before = rules::initialState(level);
+        GameState before = rules::initialState(puzzleBoard);
         before.movables.push_back({ .id = 7, .type = type, .cell = { 1, 0, 1 } });
         GameState after = before;
         after.movables[0].fallen = true;
@@ -6074,13 +6065,13 @@ void testSunkenRocksKeepASmallCapAndTheirSinkPoseAfterCommit()
         presentation.resetEntities(before);
         GameplaySession::Action sink { .before = before, .after = after,
             .durationSeconds = 1.0f };
-        sink.presentation = presentation.buildActionPresentation(sink, &level);
+        sink.presentation = presentation.buildActionPresentation(sink, &puzzleBoard);
         presentation.beginAction(sink, before);
         PresentationSettings settings;
         settings.setTileScale(type, 0.93f);
         const auto frameFor = [&](const GameState& state, bool moving) {
             return RenderFrameBuilder::buildGameplay({
-                .manifest = testManifest(), .level = level, .state = state,
+                .manifest = testManifest(), .puzzle = puzzleBoard, .state = state,
                 .moving = moving, .projectedState = after,
                 .presentation = presentation, .settings = settings,
             });
@@ -6115,7 +6106,7 @@ void testSunkenRocksKeepASmallCapAndTheirSinkPoseAfterCommit()
             CHECK(near(capEnvelope, 0.11f));
             CHECK(capEnvelope > 0.0f && capEnvelope <= 0.12f);
         }
-        const auto walked = rules::step(level, after, MoveDirection::Right);
+        const auto walked = rules::step(puzzleBoard, after, MoveDirection::Right);
         CHECK(walked.players[0].cell == GridPosition3({ 1, 0, 1 }));
         CHECK(!walked.players[0].dead && !walked.players[0].drowned);
         presentation.resetEntities(walked);
@@ -6132,7 +6123,7 @@ void testSunkenRocksKeepASmallCapAndTheirSinkPoseAfterCommit()
 void testWaterRipplesFollowPlayerAndEnemySurfaceContact()
 {
     TEST("waterRipplesFollowPlayerAndEnemySurfaceContact");
-    const Level level = Level::loadFromLayers({ { ".WW." }, { "C   " } },
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers({ { ".WW." }, { "C   " } },
         "water impact presentation");
     GameState before = stateWithPlayer({ 0, 0, 1 });
     before.enemies.push_back({ .cell = { 3, 0, 1 } });
@@ -6148,11 +6139,11 @@ void testWaterRipplesFollowPlayerAndEnemySurfaceContact()
     presentation.resetEntities(before);
     GameplaySession::Action action { .before = before, .after = after,
         .durationSeconds = 1.0f };
-    action.presentation = presentation.buildActionPresentation(action, &level);
-    presentation.scheduleWaterEntries(level, action, {}, 1.0f);
+    action.presentation = presentation.buildActionPresentation(action, &puzzleBoard);
+    presentation.scheduleWaterEntries(puzzleBoard, action, {}, 1.0f);
     const auto frameAt = [&] {
         return RenderFrameBuilder::buildGameplay({
-            .manifest = testManifest(), .level = level, .state = before,
+            .manifest = testManifest(), .puzzle = puzzleBoard, .state = before,
             .moving = true, .projectedState = after,
             .presentation = presentation, .settings = {},
         });
@@ -6182,7 +6173,7 @@ void testWaterRipplesFollowPlayerAndEnemySurfaceContact()
     CHECK(frameAt().waterRippleCount == 2);
     presentation.advanceWaterRipples(config::waterImpactRippleLifetimeSeconds);
     CHECK(frameAt().waterRippleCount == 0);
-    presentation.scheduleWaterEntries(level, action, {}, 1.0f, 1.1f);
+    presentation.scheduleWaterEntries(puzzleBoard, action, {}, 1.0f, 1.1f);
     CHECK(frameAt().waterRippleCount == 2);
     presentation.resetEntities(after);
     CHECK(frameAt().waterRippleCount == 0);
@@ -6192,7 +6183,7 @@ void testWaterRippleScheduleHasAFixedBudget()
 {
     TEST("waterRippleScheduleHasAFixedBudget");
     const std::size_t count = RenderFrameData::waterRippleCapacity + 5;
-    const Level level = Level::loadFromLayers({
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers({
         { std::string(count, 'W') },
         { std::string("C") + std::string(count - 1, ' ') },
     }, "bounded water impacts");
@@ -6210,8 +6201,8 @@ void testWaterRippleScheduleHasAFixedBudget()
     presentation.resetEntities(before);
     GameplaySession::Action action { .before = before, .after = after,
         .durationSeconds = 1.0f };
-    action.presentation = presentation.buildActionPresentation(action, &level);
-    presentation.scheduleWaterEntries(level, action, {}, 1.0f);
+    action.presentation = presentation.buildActionPresentation(action, &puzzleBoard);
+    presentation.scheduleWaterEntries(puzzleBoard, action, {}, 1.0f);
     presentation.advanceWaterRipples(1.1f);
     RenderFrameData frame;
     presentation.appendWaterRippleRenderData(frame);
@@ -6245,7 +6236,7 @@ GameplaySession::Action roundRockSkipTimeline(std::size_t hops, float hopSeconds
 void testRoundRockSkipsArcAndLilyPadRidesTakeFourTimesAsLong()
 {
     TEST("roundRockSkipsArcAndLilyPadRidesTakeFourTimesAsLong");
-    const Level level = Level::loadFromLayers({ { ".WWWWW." }, { "C      " } },
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers({ { ".WWWWW." }, { "C      " } },
         "round rock hop and ride timing");
     auto action = roundRockSkipTimeline(1, 0.25f);
     action.before.movables.push_back({ .id = 8, .type = TileType::LilyPad,
@@ -6258,7 +6249,7 @@ void testRoundRockSkipsArcAndLilyPadRidesTakeFourTimesAsLong()
     GameState ridden = mounted;
     ridden.movables[0].cell.x = 4;
     ridden.movables[1].cell.x = 4;
-    const auto durations = plans::legDurations(&level, action.before,
+    const auto durations = plans::legDurations(&puzzleBoard, action.before,
         { action.after, mounted, ridden }, 1.5f);
     CHECK(durations.size() == 3);
     CHECK(near(durations[0], 0.25f));
@@ -6267,7 +6258,7 @@ void testRoundRockSkipsArcAndLilyPadRidesTakeFourTimesAsLong()
 
     GameplayPresentation presentation;
     presentation.resetEntities(action.before);
-    action.presentation = presentation.buildActionPresentation(action, &level);
+    action.presentation = presentation.buildActionPresentation(action, &puzzleBoard);
     CHECK(action.presentation.motions.size() == 1);
     CHECK(action.presentation.motions[0].arcHeight > 0.0f);
     presentation.beginAction(action, action.before);
@@ -6280,7 +6271,7 @@ void testRoundRockSkipsArcAndLilyPadRidesTakeFourTimesAsLong()
     GameplaySession::Action ride { .before = mounted, .after = ridden,
         .durationSeconds = durations[2] };
     presentation.resetEntities(mounted);
-    ride.presentation = presentation.buildActionPresentation(ride, &level);
+    ride.presentation = presentation.buildActionPresentation(ride, &puzzleBoard);
     CHECK(std::ranges::all_of(ride.presentation.motions, [](const auto& motion) {
         return motion.arcHeight == 0.0f;
     }));
@@ -6289,7 +6280,7 @@ void testRoundRockSkipsArcAndLilyPadRidesTakeFourTimesAsLong()
     CHECK(near(presentation.movables()[0].renderPosition.x, 3.5f));
     CHECK(near(presentation.movables()[1].renderPosition.x, 3.5f));
     CHECK(near(presentation.movables()[0].renderPosition.z, 2.0f));
-    presentation.scheduleRoundRockSkips(level, ride, 1.0f);
+    presentation.scheduleRoundRockSkips(puzzleBoard, ride, 1.0f);
     RenderFrameData frame;
     presentation.appendWaterRippleRenderData(frame);
     CHECK(frame.waterRippleCount == 0);
@@ -6298,7 +6289,7 @@ void testRoundRockSkipsArcAndLilyPadRidesTakeFourTimesAsLong()
 void testRoundRockRenderedChainUsesEachHopsLilyPadSupport()
 {
     TEST("roundRockRenderedChainUsesEachHopsLilyPadSupport");
-    const Level level = Level::loadFromLayers({ { ".WWWW." }, { "C     " } },
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers({ { ".WWWW." }, { "C     " } },
         "round rock rendered pickup chain");
     auto action = roundRockSkipTimeline(1, 1.5f);
     action.before.movables.push_back({ .id = 8, .type = TileType::LilyPad,
@@ -6317,12 +6308,12 @@ void testRoundRockRenderedChainUsesEachHopsLilyPadSupport()
     GameplayPresentation presentation;
     presentation.resetEntities(action.before);
     action.presentation = presentation.buildActionPresentation(action,
-        std::vector<GameState> { skipped, mounted, action.after }, &level);
+        std::vector<GameState> { skipped, mounted, action.after }, &puzzleBoard);
     presentation.beginAction(action, action.before);
     const auto frameAt = [&](float seconds) {
         presentation.seekAction(action, seconds);
         return RenderFrameBuilder::buildGameplay({
-            .manifest = testManifest(), .level = level, .state = action.before,
+            .manifest = testManifest(), .puzzle = puzzleBoard, .state = action.before,
             .moving = true, .projectedState = action.after,
             .presentation = presentation, .settings = {},
         });
@@ -6366,7 +6357,7 @@ void testRoundRockRenderedChainUsesEachHopsLilyPadSupport()
 void testConcurrentRoundRockSkipKeepsFourTimesThePadRideSpeed()
 {
     TEST("concurrentRoundRockSkipKeepsFourTimesThePadRideSpeed");
-    const Level level = Level::loadFromLayers({ { ".WWW.", ".WWW." },
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers({ { ".WWW.", ".WWW." },
         { "C    ", "     " } }, "parallel round rock skip and ride");
     GameState before = stateWithPlayer({ 0, 0, 1 });
     before.movables = {
@@ -6385,7 +6376,7 @@ void testConcurrentRoundRockSkipKeepsFourTimesThePadRideSpeed()
     GameplayPresentation presentation;
     presentation.resetEntities(before);
     action.presentation = presentation.buildActionPresentation(action,
-        std::vector<GameState> { first, after }, &level);
+        std::vector<GameState> { first, after }, &puzzleBoard);
     std::size_t freeTracks = 0;
     for (const auto& motion : action.presentation.motions) {
         if (motion.target != EntityTarget { EntityKind::Movable, 7 }) continue;
@@ -6399,7 +6390,7 @@ void testConcurrentRoundRockSkipKeepsFourTimesThePadRideSpeed()
     const auto frameAt = [&](float seconds) {
         presentation.seekAction(action, seconds);
         return RenderFrameBuilder::buildGameplay({
-            .manifest = testManifest(), .level = level, .state = before,
+            .manifest = testManifest(), .puzzle = puzzleBoard, .state = before,
             .moving = true, .projectedState = after,
             .presentation = presentation, .settings = {},
         });
@@ -6429,7 +6420,7 @@ void testConcurrentRoundRockSkipKeepsFourTimesThePadRideSpeed()
 void testRoundRockImpactRingsFollowContactsAndClearWithReset()
 {
     TEST("roundRockImpactRingsFollowContactsAndClearWithReset");
-    const Level level = Level::loadFromLayers({ { ".WWWWW." }, { "C      " } },
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers({ { ".WWWWW." }, { "C      " } },
         "round rock timed impact rings");
     const auto action = roundRockSkipTimeline(3, 0.2f);
     GameplayPresentation presentation;
@@ -6441,7 +6432,7 @@ void testRoundRockImpactRingsFollowContactsAndClearWithReset()
     };
     // A deferred action must retain its first contact without showing any of
     // the later contacts before the stone reaches them.
-    presentation.scheduleRoundRockSkips(level, action, -0.3f);
+    presentation.scheduleRoundRockSkips(puzzleBoard, action, -0.3f);
     CHECK(ripples().waterRippleCount == 0);
     presentation.advanceWaterRipples(0.49f);
     CHECK(ripples().waterRippleCount == 0);
@@ -6465,17 +6456,17 @@ void testRoundRockImpactRingsFollowContactsAndClearWithReset()
     }
     presentation.advanceWaterRipples(config::waterImpactRippleLifetimeSeconds + 0.2f);
     CHECK(ripples().waterRippleCount == 0);
-    presentation.scheduleRoundRockSkips(level, action, 0.61f);
+    presentation.scheduleRoundRockSkips(puzzleBoard, action, 0.61f);
     CHECK(ripples().waterRippleCount == 3);
     presentation.resetEntities(action.after);
     CHECK(ripples().waterRippleCount == 0);
-    presentation.scheduleRoundRockSkips(level, action);
+    presentation.scheduleRoundRockSkips(puzzleBoard, action);
     presentation.clearWaterRipples();
     presentation.advanceWaterRipples(0.7f);
     CHECK(ripples().waterRippleCount == 0);
     auto reversed = action;
     reversed.reversed = true;
-    presentation.scheduleRoundRockSkips(level, reversed, 0.61f);
+    presentation.scheduleRoundRockSkips(puzzleBoard, reversed, 0.61f);
     CHECK(ripples().waterRippleCount == 0);
 }
 
@@ -6484,12 +6475,12 @@ void testLongRoundRockSkipRetainsItsEarliestPendingContacts()
     TEST("longRoundRockSkipRetainsItsEarliestPendingContacts");
     const std::size_t hops = RenderFrameData::waterRippleCapacity + 8;
     const std::string water = "." + std::string(hops + 3, 'W');
-    const Level level = Level::loadFromLayers({ { water },
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers({ { water },
         { "C" + std::string(hops + 3, ' ') } }, "long round rock skip");
     const auto action = roundRockSkipTimeline(hops, 0.2f);
     GameplayPresentation presentation;
     presentation.resetEntities(action.before);
-    presentation.scheduleRoundRockSkips(level, action);
+    presentation.scheduleRoundRockSkips(puzzleBoard, action);
     presentation.advanceWaterRipples(0.21f);
     RenderFrameData first;
     presentation.appendWaterRippleRenderData(first);
@@ -6516,7 +6507,7 @@ void testLongRoundRockSkipRetainsItsEarliestPendingContacts()
 void testRockScratchesClipPhysicalTracksToGround()
 {
     TEST("rockScratchesClipPhysicalTracksToGround");
-    const Level level = Level::loadFromLayers({ { ".W.#.." }, { "C     " } },
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers({ { ".W.#.." }, { "C     " } },
         "ground scratch clipping");
     GameState before = stateWithPlayer({ 0, 0, 1 });
     before.movables.push_back({ .id = 7, .type = TileType::Rock,
@@ -6529,10 +6520,10 @@ void testRockScratchesClipPhysicalTracksToGround()
     });
     GameplayPresentation presentation;
     presentation.resetEntities(before);
-    presentation.scheduleRockScratches(level, action, 5.0f);
+    presentation.scheduleRockScratches(puzzleBoard, action, 5.0f);
     const auto frameAt = [&] {
         return RenderFrameBuilder::buildGameplay({
-            .manifest = testManifest(), .level = level, .state = before,
+            .manifest = testManifest(), .puzzle = puzzleBoard, .state = before,
             .moving = true, .projectedState = before,
             .presentation = presentation, .settings = {},
         });
@@ -6557,7 +6548,7 @@ void testRockScratchesClipPhysicalTracksToGround()
         { .target = { EntityKind::Movable, 7 }, .from = { 4.6f, 0, 1 },
           .to = { 5, 0, 1 }, .startSeconds = 0.5f, .durationSeconds = 0.5f },
     };
-    presentation.scheduleRockScratches(level, action, 1.0f);
+    presentation.scheduleRockScratches(puzzleBoard, action, 1.0f);
     frame = frameAt();
     CHECK(frame.rockScratchCount == 2);
     if (frame.rockScratchCount == 2) {
@@ -6566,16 +6557,16 @@ void testRockScratchesClipPhysicalTracksToGround()
     }
     presentation.clearRockScratches();
     action.before.movables[0].type = TileType::Ice;
-    presentation.scheduleRockScratches(level, action, 1.0f);
+    presentation.scheduleRockScratches(puzzleBoard, action, 1.0f);
     CHECK(frameAt().rockScratchCount == 0);
     action.before.movables[0].type = TileType::Rock;
     action.playerPushing = false;
     action.playerPulling = true;
-    presentation.scheduleRockScratches(level, action, 1.0f);
+    presentation.scheduleRockScratches(puzzleBoard, action, 1.0f);
     CHECK(frameAt().rockScratchCount == 2);
     presentation.clearRockScratches();
     action.playerPulling = false;
-    presentation.scheduleRockScratches(level, action, 1.0f);
+    presentation.scheduleRockScratches(puzzleBoard, action, 1.0f);
     CHECK(frameAt().rockScratchCount == 0);
     action.playerPushing = true;
     action.presentation.motions = {
@@ -6584,14 +6575,14 @@ void testRockScratchesClipPhysicalTracksToGround()
         { .target = { EntityKind::Movable, 7 }, .from = { 0, 0, 1 },
           .to = { 1, 0, 2 }, .durationSeconds = 0.5f },
     };
-    presentation.scheduleRockScratches(level, action, 1.0f);
+    presentation.scheduleRockScratches(puzzleBoard, action, 1.0f);
     CHECK(frameAt().rockScratchCount == 0);
 }
 
 void testFallingRockScratchesStopAtDepartureGroundEdge()
 {
     TEST("fallingRockScratchesStopAtDepartureGroundEdge");
-    const Level level = Level::loadFromLayers({ { ".W ." }, { "C   " } },
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers({ { ".W ." }, { "C   " } },
         "falling rock scratches");
     GameState before = stateWithPlayer({ 0, 0, 1 });
     before.movables.push_back({ .id = 7, .type = TileType::Rock,
@@ -6606,7 +6597,7 @@ void testFallingRockScratchesStopAtDepartureGroundEdge()
     };
     GameplayPresentation presentation;
     presentation.resetEntities(before);
-    presentation.scheduleRockScratches(level, action, 2.0f);
+    presentation.scheduleRockScratches(puzzleBoard, action, 2.0f);
     RenderFrameData frame;
     presentation.appendRockScratchRenderData(frame);
     CHECK(frame.rockScratchCount == 2);
@@ -6630,7 +6621,7 @@ void testRockScratchBudgetUsesDepositionOrder()
     constexpr float offsetPerScratch = .25f / static_cast<float>(RenderFrameData::rockScratchCapacity);
     constexpr float scratchExpiry = config::rockScratchLifetimeSeconds + scratchDuration;
     constexpr float deferredStart = scratchExpiry + 1.0f;
-    const Level level = Level::loadFromLayers({ { "." }, { "C" } },
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers({ { "." }, { "C" } },
         "bounded ground scratches");
     GameState before = stateWithPlayer({ 0, 0, 1 });
     before.movables.push_back({ .id = 7, .type = TileType::Rock,
@@ -6645,13 +6636,13 @@ void testRockScratchBudgetUsesDepositionOrder()
     presentation.resetEntities(before);
     // This action is admitted first but deposits last. A full queue must not
     // discard it merely because it was admitted before the immediate pushes.
-    presentation.scheduleRockScratches(level, action, -deferredStart);
+    presentation.scheduleRockScratches(puzzleBoard, action, -deferredStart);
     // Keep each motion inside one tile so it deposits exactly one scratch.
     for (std::size_t index = 0; index < RenderFrameData::rockScratchCapacity; ++index) {
         const float offset = offsetPerScratch * static_cast<float>(index);
         action.presentation.motions[0].from.x = offset;
         action.presentation.motions[0].to.x = offset + scratchLength;
-        presentation.scheduleRockScratches(level, action, 0.0f);
+        presentation.scheduleRockScratches(puzzleBoard, action, 0.0f);
     }
     RenderFrameData frame;
     presentation.appendRockScratchRenderData(frame);
@@ -6676,11 +6667,11 @@ void testRockScratchBudgetUsesDepositionOrder()
 void testDrownedPlayerRemainsVisibleBelowWaterAndPlaysDeathTransition()
 {
     TEST("drownedPlayerRemainsVisibleBelowWaterAndPlaysDeathTransition");
-    const Level level = Level::loadFromLayers({
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers({
         { ".W#" },
         { "C  " },
     }, "drowned player frame");
-    const GameState before = stateWithPlayer(level.playerStart());
+    const GameState before = stateWithPlayer(puzzleBoard.playerStart());
     GameState drowned = before;
     drowned.players[0].cell = { 1, 0, 1 };
     drowned.players[0].dead = true;
@@ -6706,7 +6697,7 @@ void testDrownedPlayerRemainsVisibleBelowWaterAndPlaysDeathTransition()
     const PresentationSettings settings;
     const RenderFrameData frame = RenderFrameBuilder::buildGameplay({
         .manifest = testManifest(),
-        .level = level,
+        .puzzle = puzzleBoard,
         .state = drowned,
         .moving = false,
         .projectedState = action.after,
@@ -6733,7 +6724,7 @@ void testDrownedPlayerRemainsVisibleBelowWaterAndPlaysDeathTransition()
     presentation.resetEntities(drowned);
     const RenderFrameData restoredFrame = RenderFrameBuilder::buildGameplay({
         .manifest = testManifest(),
-        .level = level,
+        .puzzle = puzzleBoard,
         .state = drowned,
         .moving = false,
         .projectedState = {},
@@ -6756,9 +6747,9 @@ void testDrownedPlayerRemainsVisibleBelowWaterAndPlaysDeathTransition()
 void testVoidDeathWalksOffTheEdgeAndRewindsFromBelowTheBoard()
 {
     TEST("voidDeathWalksOffTheEdgeAndRewindsFromBelowTheBoard");
-    const Level level = Level::loadFromLayers({ { ".. ." }, { " C  " } }, "void fall");
-    const GameState before = rules::initialState(level);
-    const auto planned = plans::planPlayerStep(level, before, MoveDirection::Right, {}, 1.0f);
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers({ { ".. ." }, { " C  " } }, "void fall");
+    const GameState before = rules::initialState(puzzleBoard);
+    const auto planned = plans::planPlayerStep(puzzleBoard, before, MoveDirection::Right, {}, 1.0f);
     CHECK(planned.has_value());
     if (!planned) return;
     GameplaySession::Action action = planned->action;
@@ -6770,7 +6761,7 @@ void testVoidDeathWalksOffTheEdgeAndRewindsFromBelowTheBoard()
     GameplayPresentation presentation;
     presentation.setAnimationCatalog(&animations);
     presentation.resetEntities(before);
-    action.presentation = presentation.buildActionPresentation(action, &level);
+    action.presentation = presentation.buildActionPresentation(action, &puzzleBoard);
     CHECK(near(action.presentation.durationSeconds, 1.0f));
     presentation.beginAction(action, before);
 
@@ -6787,7 +6778,7 @@ void testVoidDeathWalksOffTheEdgeAndRewindsFromBelowTheBoard()
     const auto heroDrawn = [&](const GameState& state, const GameState& projected, bool moving) {
         auto frame = RenderFrameBuilder::buildGameplay({
             .manifest = testManifest(),
-            .level = level,
+            .puzzle = puzzleBoard,
             .state = state,
             .moving = moving,
             .projectedState = projected,
@@ -6822,10 +6813,10 @@ void testPushedActorsFallThroughTheBoardAndReappearOnUndo()
 {
     TEST("pushedActorsFallThroughTheBoardAndReappearOnUndo");
     for (const bool enemy : { false, true }) {
-        const Level level = Level::loadFromLayers(
+        const Puzzle puzzleBoard = Puzzle::loadFromLayers(
             { { ".. ." }, { enemy ? "KN  " : "KR  " } }, "pushed into void");
-        const GameState before = rules::initialState(level);
-        const auto planned = plans::planPlayerStep(level, before, MoveDirection::Right, {}, 1.0f);
+        const GameState before = rules::initialState(puzzleBoard);
+        const auto planned = plans::planPlayerStep(puzzleBoard, before, MoveDirection::Right, {}, 1.0f);
         CHECK(planned.has_value());
         if (!planned) continue;
         GameplaySession::Action action = planned->action;
@@ -6839,7 +6830,7 @@ void testPushedActorsFallThroughTheBoardAndReappearOnUndo()
 
         GameplayPresentation presentation;
         presentation.resetEntities(before);
-        action.presentation = presentation.buildActionPresentation(action, &level);
+        action.presentation = presentation.buildActionPresentation(action, &puzzleBoard);
         presentation.beginAction(action, before);
         presentation.seekAction(action, .9f);
         const auto visual = [&]() -> const GameplayPresentation::EntityVisual& {
@@ -6851,7 +6842,7 @@ void testPushedActorsFallThroughTheBoardAndReappearOnUndo()
         const auto rendered = [&](const GameState& state, const GameState& projected, bool moving) {
             const auto frame = RenderFrameBuilder::buildGameplay({
                 .manifest = testManifest(),
-                .level = level,
+                .puzzle = puzzleBoard,
                 .state = state,
                 .moving = moving,
                 .projectedState = projected,
@@ -6885,7 +6876,7 @@ void testTileDecorationHoverPreviewMatchesRaisedSurfacePlacement()
     });
     CHECK(!decoration.isCube());
 
-    LevelEditor editor;
+    PuzzleEditor editor;
     editor.newDocument(3, 3, false);
     CHECK(editor.setCell({ 1, 1, 1 }, TileType::Wall));
     // Leave the other decoration palette populated to catch previews that
@@ -6976,7 +6967,7 @@ void testCompleteFenceHoverPreviewMatchesPlacedPartsOnWallLayer()
 {
     TEST("completeFenceHoverPreviewMatchesPlacedPartsOnWallLayer");
     AssetManifest manifest = testManifest();
-    LevelEditor incompleteKitEditor;
+    PuzzleEditor incompleteKitEditor;
     incompleteKitEditor.newDocument(4, 4, false);
     incompleteKitEditor.setLayerLocked(false);
     CHECK(incompleteKitEditor.setCell({ 1, 1, 1 }, TileType::Wall));
@@ -7007,7 +6998,7 @@ void testCompleteFenceHoverPreviewMatchesPlacedPartsOnWallLayer()
         return !tile.model.isCube() &&
             manifest.model(tile.model).name.starts_with("TileDecorationFence");
     };
-    LevelEditor editor;
+    PuzzleEditor editor;
     editor.newDocument(4, 4, false);
     CHECK(editor.setCell({ 1, 1, 1 }, TileType::Wall));
     editor.setLayerLocked(true);
@@ -7088,7 +7079,7 @@ void testEditorLayerLockFiltersDecorationsAndTheirLights()
         .preserveSourceScale = true,
     });
     const RenderModel meshModel = manifest.modelIdByName("Decoration");
-    LevelEditor editor;
+    PuzzleEditor editor;
     editor.newDocument(4, 1, false);
     editor.addLayerAbove();
     editor.setLayerLocked(false);
@@ -7106,7 +7097,7 @@ void testEditorLayerLockFiltersDecorationsAndTheirLights()
         CHECK(editor.selectDecoration(index));
         auto decoration = *editor.selectedDecoration();
         decoration.position.z = elevations[index];
-        decoration.pointLight = Level::Decoration::PointLight {};
+        decoration.pointLight = Puzzle::Decoration::PointLight {};
         decoration.pointLight->intensity = static_cast<float>(index + 1);
         CHECK(editor.updateSelectedDecoration(decoration));
     }
@@ -7191,7 +7182,7 @@ void testEditorLayerLockFiltersDecorationsAndTheirLights()
 void testGameplayFrameBuildsManifestDecorationInstances()
 {
     TEST("gameplayFrameBuildsManifestDecorationInstances");
-    const Level level = Level::loadFromLayers(
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers(
         {
             { "..." },
             { "C  " },
@@ -7199,12 +7190,12 @@ void testGameplayFrameBuildsManifestDecorationInstances()
         "mesh decorations",
         std::nullopt,
         {
-            Level::Decoration {
+            Puzzle::Decoration {
                 .model = "Decoration",
                 .position = { 1.5f, 0.5f, 1.0f },
                 .rotationDegrees = { 0.0f, 0.0f, 90.0f },
                 .scale = { 0.5f, 1.5f, 2.0f },
-                .pointLight = Level::Decoration::PointLight {
+                .pointLight = Puzzle::Decoration::PointLight {
                     .offset = { 1.0f, 0.0f, 0.25f },
                     .color = { 0.2f, 0.6f, 1.0f },
                     .intensity = 3.0f,
@@ -7215,12 +7206,12 @@ void testGameplayFrameBuildsManifestDecorationInstances()
                 },
             },
         });
-    GameState state = stateWithPlayer(level.playerStart());
+    GameState state = stateWithPlayer(puzzleBoard.playerStart());
     GameplayPresentation presentation;
     presentation.resetEntities(state);
     const RenderFrameData frame = RenderFrameBuilder::buildGameplay({
         .manifest = testManifest(),
-        .level = level,
+        .puzzle = puzzleBoard,
         .state = state,
         .moving = false,
         .projectedState = {},
@@ -7278,13 +7269,13 @@ void testGameplayFrameBuildsManifestDecorationInstances()
 void testEnemyFacingAttackAndAnimationInstances()
 {
     TEST("enemyFacingAttackAndAnimationInstances");
-    const Level level = Level::loadFromLayers(
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers(
         {
             { "...." },
             { "C N " },
         },
         "enemy presentation");
-    GameState before = rules::initialState(level);
+    GameState before = rules::initialState(puzzleBoard);
     AnimationCatalog animations = testAnimationCatalog();
     animations.setGlobalSpeed(
         testManifest().enemyAttackAnimation(), 2.0f);
@@ -7332,7 +7323,7 @@ void testEnemyFacingAttackAndAnimationInstances()
     CHECK(presentation.players()[0].animationUse == AnimationUse::PlayerIdle);
     const RenderFrameData waitingFrame = RenderFrameBuilder::buildGameplay({
         .manifest = testManifest(),
-        .level = level,
+        .puzzle = puzzleBoard,
         .state = after,
         .moving = true,
         .projectedState = action.after,
@@ -7359,7 +7350,7 @@ void testEnemyFacingAttackAndAnimationInstances()
 
     const RenderFrameData frame = RenderFrameBuilder::buildGameplay({
         .manifest = testManifest(),
-        .level = level,
+        .puzzle = puzzleBoard,
         .state = after,
         .moving = true,
         .projectedState = action.after,
@@ -7435,7 +7426,7 @@ void testEnemyFacingAttackAndAnimationInstances()
 
     const RenderFrameData undoFrame = RenderFrameBuilder::buildGameplay({
         .manifest = testManifest(),
-        .level = level,
+        .puzzle = puzzleBoard,
         .state = after,
         .moving = true,
         .projectedState = undo.after,
@@ -7469,17 +7460,17 @@ void testOrangeLongStepsTeleportAndReverseAtTheirEndpoints()
         { "       ", "       ", " C#    " },
     };
     layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterOrangeSouth);
-    const Level level = Level::loadFromDefinition({ .layers = layers }, "orange teleport");
-    const GameState before = rules::initialState(level);
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({ .layers = layers }, "orange teleport");
+    const GameState before = rules::initialState(puzzleBoard);
     GameplaySession::Action action {
         .before = before,
-        .after = rules::step(level, before, MoveDirection::Right),
+        .after = rules::step(puzzleBoard, before, MoveDirection::Right),
         .durationSeconds = 1.0f,
         .facingDirection = MoveDirection::Right,
     };
     GameplayPresentation presentation;
     presentation.resetEntities(before);
-    action.presentation = presentation.buildActionPresentation(action, &level);
+    action.presentation = presentation.buildActionPresentation(action, &puzzleBoard);
     CHECK(action.presentation.motions.size() == 1);
     if (!action.presentation.motions.empty()) CHECK(action.presentation.motions[0].teleport);
     presentation.beginAction(action, before);
@@ -7491,7 +7482,7 @@ void testOrangeLongStepsTeleportAndReverseAtTheirEndpoints()
         CHECK(!hero.motion.moving);
         CHECK(hero.animationUse == AnimationUse::PlayerIdle);
     }
-    const auto cues = presentation.buildActionFeedbackCues(level, action);
+    const auto cues = presentation.buildActionFeedbackCues(puzzleBoard, action);
     CHECK(cues.size() == 2);
     bool departure = false;
     bool arrival = false;
@@ -7511,7 +7502,7 @@ void testOrangeLongStepsTeleportAndReverseAtTheirEndpoints()
     presentation.seekAction(action, 0.75f);
     CHECK(near(presentation.players()[0].motion.renderPosition.x, 1.0f));
     CHECK(!presentation.players()[0].motion.moving);
-    CHECK(presentation.buildActionFeedbackCues(level, action).empty());
+    CHECK(presentation.buildActionFeedbackCues(puzzleBoard, action).empty());
 }
 
 void testTeleportingHeroStillPushesTheDestinationRockPhysically()
@@ -7521,18 +7512,18 @@ void testTeleportingHeroStillPushesTheDestinationRockPhysically()
         { ".....", "....." }, { "     ", "C R  " },
     };
     layers[1][0][0] = tileTypeToChar(TileType::BeamEmitterOrangeSouth);
-    const Level level = Level::loadFromDefinition({ .layers = layers }, "teleport push");
-    const GameState before = rules::initialState(level);
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({ .layers = layers }, "teleport push");
+    const GameState before = rules::initialState(puzzleBoard);
     GameplaySession::Action action {
         .before = before,
-        .after = rules::step(level, before, MoveDirection::Right),
+        .after = rules::step(puzzleBoard, before, MoveDirection::Right),
         .durationSeconds = 1.0f,
         .playerPushing = true,
         .facingDirection = MoveDirection::Right,
     };
     GameplayPresentation presentation;
     presentation.resetEntities(before);
-    action.presentation = presentation.buildActionPresentation(action, &level);
+    action.presentation = presentation.buildActionPresentation(action, &puzzleBoard);
     const auto rock = std::ranges::find(before.movables, TileType::Rock, &GameState::Movable::type);
     CHECK(rock != before.movables.end());
     if (rock == before.movables.end()) return;
@@ -7563,17 +7554,17 @@ void testTeleportCarriesRidersWithoutInterpolatingThem()
         { "......", "......" }, { "      ", " C    " }, { "      ", " R    " },
     };
     layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterOrangeSouth);
-    const Level level = Level::loadFromDefinition({ .layers = layers }, "teleport rider");
-    const GameState before = rules::initialState(level);
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({ .layers = layers }, "teleport rider");
+    const GameState before = rules::initialState(puzzleBoard);
     GameplaySession::Action action {
         .before = before,
-        .after = rules::step(level, before, MoveDirection::Right),
+        .after = rules::step(puzzleBoard, before, MoveDirection::Right),
         .durationSeconds = 1.0f,
         .facingDirection = MoveDirection::Right,
     };
     GameplayPresentation presentation;
     presentation.resetEntities(before);
-    action.presentation = presentation.buildActionPresentation(action, &level);
+    action.presentation = presentation.buildActionPresentation(action, &puzzleBoard);
     const auto rock = std::ranges::find(before.movables, TileType::Rock, &GameState::Movable::type);
     CHECK(rock != before.movables.end());
     if (rock == before.movables.end()) return;
@@ -7602,10 +7593,10 @@ void testTeleportLegDoesNotReplaceFollowingOrdinaryWalking()
         { "......", "......" }, { "      ", " C    " },
     };
     layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterOrangeSouth);
-    const Level level = Level::loadFromDefinition({ .layers = layers }, "teleport chain");
-    const GameState before = rules::initialState(level);
-    const GameState first = rules::step(level, before, MoveDirection::Right);
-    const GameState second = rules::step(level, first, MoveDirection::Right);
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({ .layers = layers }, "teleport chain");
+    const GameState before = rules::initialState(puzzleBoard);
+    const GameState first = rules::step(puzzleBoard, before, MoveDirection::Right);
+    const GameState second = rules::step(puzzleBoard, first, MoveDirection::Right);
     GameplaySession::Action action {
         .before = before, .after = second, .durationSeconds = 2.0f,
         .facingDirection = MoveDirection::Right,
@@ -7613,7 +7604,7 @@ void testTeleportLegDoesNotReplaceFollowingOrdinaryWalking()
     GameplayPresentation presentation;
     presentation.resetEntities(before);
     action.presentation = presentation.buildActionPresentation(action,
-        std::vector<GameState> { first, second }, &level);
+        std::vector<GameState> { first, second }, &puzzleBoard);
     CHECK(action.presentation.motions.size() == 2);
     if (action.presentation.motions.size() == 2) {
         CHECK(action.presentation.motions[0].teleport);
@@ -7638,18 +7629,18 @@ void testOrangeTeleportReachesTheLedgeBeforeFallingVertically()
         { "      ", " C    " },
     };
     layers[2][0][1] = tileTypeToChar(TileType::BeamEmitterOrangeSouth);
-    const Level level = Level::loadFromDefinition({ .layers = layers }, "teleport drop");
-    const GameState before = rules::initialState(level);
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({ .layers = layers }, "teleport drop");
+    const GameState before = rules::initialState(puzzleBoard);
     GameplaySession::Action action {
         .before = before,
-        .after = rules::step(level, before, MoveDirection::Right),
+        .after = rules::step(puzzleBoard, before, MoveDirection::Right),
         .durationSeconds = 1.0f,
         .facingDirection = MoveDirection::Right,
     };
     CHECK((action.after.players[0].cell == GridPosition3 { 3, 1, 1 }));
     GameplayPresentation presentation;
     presentation.resetEntities(before);
-    action.presentation = presentation.buildActionPresentation(action, &level);
+    action.presentation = presentation.buildActionPresentation(action, &puzzleBoard);
     CHECK(action.presentation.motions.size() == 2);
     if (action.presentation.motions.size() != 2) return;
     const auto& jump = action.presentation.motions[0];
@@ -7681,18 +7672,18 @@ void testPinkEndpointsTeleportEvenWhenTheyAreOneTileAway()
         layers[1][1][0] = tileTypeToChar(TileType::BeamEmitterPinkEast);
         layers[1][1][destination + 1] = tileTypeToChar(TileType::Rock);
         if (destination == 5) layers[1][1][3] = tileTypeToChar(TileType::Wall);
-        const Level level = Level::loadFromDefinition({ .layers = layers }, "pink endpoint pose");
-        const GameState before = rules::initialState(level);
+        const Puzzle puzzleBoard = Puzzle::loadFromDefinition({ .layers = layers }, "pink endpoint pose");
+        const GameState before = rules::initialState(puzzleBoard);
         GameplaySession::Action action {
             .before = before,
-            .after = rules::step(level, before, MoveDirection::Right),
+            .after = rules::step(puzzleBoard, before, MoveDirection::Right),
             .durationSeconds = 1.0f,
             .facingDirection = MoveDirection::Right,
         };
         CHECK((action.after.players[0].cell == GridPosition3 { destination, 1, 1 }));
         GameplayPresentation presentation;
         presentation.resetEntities(before);
-        action.presentation = presentation.buildActionPresentation(action, &level);
+        action.presentation = presentation.buildActionPresentation(action, &puzzleBoard);
         CHECK(action.presentation.motions.size() == 1);
         if (action.presentation.motions.size() != 1) continue;
         const auto& jump = action.presentation.motions.front();
@@ -7708,7 +7699,7 @@ void testPinkEndpointsTeleportEvenWhenTheyAreOneTileAway()
             CHECK(!hero.motion.moving);
             CHECK(hero.animationUse == AnimationUse::PlayerIdle);
         }
-        const auto cues = presentation.buildActionFeedbackCues(level, action);
+        const auto cues = presentation.buildActionFeedbackCues(puzzleBoard, action);
         CHECK(cues.size() == 2);
         bool departure = false;
         bool arrival = false;
@@ -7729,7 +7720,7 @@ void testPinkEndpointsTeleportEvenWhenTheyAreOneTileAway()
         presentation.seekAction(action, 0.75f);
         CHECK(near(presentation.players()[0].motion.renderPosition.x, 2.0f));
         CHECK(!presentation.players()[0].motion.moving);
-        CHECK(presentation.buildActionFeedbackCues(level, action).empty());
+        CHECK(presentation.buildActionFeedbackCues(puzzleBoard, action).empty());
     }
 }
 
@@ -7740,11 +7731,11 @@ void testPinkTeleportColorFollowsCarriedRiders()
         { "........", "........" }, { "        ", "  C   R " }, { "        ", "  R     " },
     };
     layers[1][1][0] = tileTypeToChar(TileType::BeamEmitterPinkEast);
-    const Level level = Level::loadFromDefinition({ .layers = layers }, "pink rider pose");
-    const GameState before = rules::initialState(level);
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({ .layers = layers }, "pink rider pose");
+    const GameState before = rules::initialState(puzzleBoard);
     GameplaySession::Action action {
         .before = before,
-        .after = rules::step(level, before, MoveDirection::Right),
+        .after = rules::step(puzzleBoard, before, MoveDirection::Right),
         .durationSeconds = 1.0f,
         .facingDirection = MoveDirection::Right,
     };
@@ -7756,7 +7747,7 @@ void testPinkTeleportColorFollowsCarriedRiders()
     const EntityTarget riderTarget { EntityKind::Movable, rock->id };
     GameplayPresentation presentation;
     presentation.resetEntities(before);
-    action.presentation = presentation.buildActionPresentation(action, &level);
+    action.presentation = presentation.buildActionPresentation(action, &puzzleBoard);
     const auto riderTrack = std::ranges::find(action.presentation.motions,
         riderTarget, &ActionMotionTrack::target);
     CHECK(riderTrack != action.presentation.motions.end());
@@ -7774,7 +7765,7 @@ void testPinkTeleportColorFollowsCarriedRiders()
         CHECK(near(rider->renderPosition.z, 2.0f));
         CHECK(!rider->moving);
     }
-    const auto cues = presentation.buildActionFeedbackCues(level, action);
+    const auto cues = presentation.buildActionFeedbackCues(puzzleBoard, action);
     CHECK(cues.size() == 4);
     for (const auto& cue : cues) {
         CHECK(cue.kind == GameplayFeedback::Teleport);
@@ -7789,11 +7780,11 @@ void testPinkOpenEndTeleportsBeforeItsVoidFall()
         { ".......", "......." }, { "       ", "  C    " },
     };
     layers[1][1][0] = tileTypeToChar(TileType::BeamEmitterPinkEast);
-    const Level level = Level::loadFromDefinition({ .layers = layers }, "pink open end pose");
-    const GameState before = rules::initialState(level);
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({ .layers = layers }, "pink open end pose");
+    const GameState before = rules::initialState(puzzleBoard);
     GameplaySession::Action action {
         .before = before,
-        .after = rules::step(level, before, MoveDirection::Right),
+        .after = rules::step(puzzleBoard, before, MoveDirection::Right),
         .durationSeconds = 1.0f,
         .facingDirection = MoveDirection::Right,
     };
@@ -7801,7 +7792,7 @@ void testPinkOpenEndTeleportsBeforeItsVoidFall()
     CHECK(!action.after.players[0].drowned);
     GameplayPresentation presentation;
     presentation.resetEntities(before);
-    action.presentation = presentation.buildActionPresentation(action, &level);
+    action.presentation = presentation.buildActionPresentation(action, &puzzleBoard);
     CHECK(action.presentation.motions.size() == 2);
     if (action.presentation.motions.size() != 2) return;
     const auto& jump = action.presentation.motions[0];
@@ -7823,7 +7814,7 @@ void testPinkOpenEndTeleportsBeforeItsVoidFall()
     presentation.seekAction(action, fall.startSeconds + fall.durationSeconds * 0.5f);
     CHECK(near(presentation.players()[0].motion.renderPosition.x, 7.0f));
     CHECK(presentation.players()[0].motion.renderPosition.z < jump.to.z);
-    const auto cues = presentation.buildActionFeedbackCues(level, action);
+    const auto cues = presentation.buildActionFeedbackCues(puzzleBoard, action);
     CHECK(std::ranges::count(cues, GameplayFeedback::Teleport, &GameplayFeedbackCue::kind) == 2);
     for (const auto& cue : cues) {
         if (cue.kind == GameplayFeedback::Teleport) {
@@ -7848,8 +7839,8 @@ void testReflectedPinkBeamTeleportsDirectlyToItsTrueEndpoint()
         layers[1][5][6] = tileTypeToChar(TileType::PlainMirrorNorthWest);
         layers[1][5][3] = tileTypeToChar(TileType::PlainMirrorNorthEast);
         if (!open) layers[1][2][3] = tileTypeToChar(TileType::Rock);
-        const Level level = Level::loadFromDefinition({ .layers = layers }, "reflected pink pose");
-        GameState before = rules::initialState(level);
+        const Puzzle puzzleBoard = Puzzle::loadFromDefinition({ .layers = layers }, "reflected pink pose");
+        GameState before = rules::initialState(puzzleBoard);
         if (backward) before.players[0].cell = { 6, 3, 1 };
         const auto origin = before.players[0].cell;
         const MoveDirection direction = backward ? MoveDirection::Up : MoveDirection::Right;
@@ -7857,7 +7848,7 @@ void testReflectedPinkBeamTeleportsDirectlyToItsTrueEndpoint()
             : open ? GridPosition3 { 3, -1, 0 } : GridPosition3 { 3, 3, 1 };
         GameplaySession::Action action {
             .before = before,
-            .after = rules::step(level, before, direction),
+            .after = rules::step(puzzleBoard, before, direction),
             .durationSeconds = 1.0f,
             .facingDirection = direction,
         };
@@ -7865,7 +7856,7 @@ void testReflectedPinkBeamTeleportsDirectlyToItsTrueEndpoint()
         CHECK(action.after.players[0].dead == open);
         GameplayPresentation presentation;
         presentation.resetEntities(before);
-        action.presentation = presentation.buildActionPresentation(action, &level);
+        action.presentation = presentation.buildActionPresentation(action, &puzzleBoard);
         CHECK(action.presentation.motions.size() == (open ? 2U : 1U));
         if (action.presentation.motions.empty()) continue;
         const auto& jump = action.presentation.motions.front();
@@ -7885,7 +7876,7 @@ void testReflectedPinkBeamTeleportsDirectlyToItsTrueEndpoint()
         CHECK(near(presentation.players()[0].motion.renderPosition.y, static_cast<float>(destination.y)));
         CHECK(!presentation.players()[0].motion.moving);
         CHECK(presentation.players()[0].animationUse == AnimationUse::PlayerIdle);
-        const auto cues = presentation.buildActionFeedbackCues(level, action);
+        const auto cues = presentation.buildActionFeedbackCues(puzzleBoard, action);
         CHECK(std::ranges::count(cues, GameplayFeedback::Teleport, &GameplayFeedbackCue::kind) == 2);
         bool arrival = false;
         for (const auto& cue : cues) {
@@ -7904,7 +7895,7 @@ void testReflectedPinkBeamTeleportsDirectlyToItsTrueEndpoint()
         presentation.seekAction(action, 0.9f);
         CHECK(near(presentation.players()[0].motion.renderPosition.x, static_cast<float>(origin.x)));
         CHECK(near(presentation.players()[0].motion.renderPosition.y, static_cast<float>(origin.y)));
-        CHECK(presentation.buildActionFeedbackCues(level, action).empty());
+        CHECK(presentation.buildActionFeedbackCues(puzzleBoard, action).empty());
     }
 }
 
@@ -7921,12 +7912,12 @@ void testReflectedPinkBlockedFeedbackMarksTheFinalEndpoint()
     layers[1][5][6] = tileTypeToChar(TileType::PlainMirrorNorthWest);
     layers[1][5][3] = tileTypeToChar(TileType::PlainMirrorNorthEast);
     layers[1][2][3] = tileTypeToChar(TileType::Rock);
-    const Level level = Level::loadFromDefinition({ .layers = layers }, "reflected pink rejection");
-    const auto state = rules::initialState(level);
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({ .layers = layers }, "reflected pink rejection");
+    const auto state = rules::initialState(puzzleBoard);
     GameplayPresentation presentation;
     presentation.resetEntities(state);
     presentation.noteBlockedStep(state, rules::playerControllerId(state, 0), MoveDirection::Right, true);
-    const auto cues = presentation.startDueStepBumps(level, state);
+    const auto cues = presentation.startDueStepBumps(puzzleBoard, state);
     CHECK(cues.size() == 1);
     if (cues.size() == 1) {
         CHECK(cues.front().kind == GameplayFeedback::TeleportBlocked);
@@ -7945,17 +7936,17 @@ void testPinkPortalEndpointTeleportsVerticallyAtTheSameXY()
         { "    ", " qR ", "    " },
     };
     layers[1][1][0] = tileTypeToChar(TileType::BeamEmitterPinkEast);
-    const Level level = Level::loadFromDefinition({
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({
         .layers = layers,
         .portals = {
             { .cell = { 2, 1, 1 }, .color = { 0.2f, 0.4f, 1.0f } },
             { .cell = { 1, 1, 3 }, .color = { 0.2f, 0.4f, 1.0f } },
         },
     }, "vertical pink endpoint pose");
-    const GameState before = rules::initialState(level);
+    const GameState before = rules::initialState(puzzleBoard);
     GameplaySession::Action action {
         .before = before,
-        .after = rules::step(level, before, MoveDirection::Right),
+        .after = rules::step(puzzleBoard, before, MoveDirection::Right),
         .durationSeconds = 1.0f,
         .facingDirection = MoveDirection::Right,
     };
@@ -7965,7 +7956,7 @@ void testPinkPortalEndpointTeleportsVerticallyAtTheSameXY()
 
     GameplayPresentation presentation;
     presentation.resetEntities(before);
-    action.presentation = presentation.buildActionPresentation(action, &level);
+    action.presentation = presentation.buildActionPresentation(action, &puzzleBoard);
     CHECK(action.presentation.motions.size() == 1);
     if (action.presentation.motions.size() != 1) return;
     const auto& jump = action.presentation.motions.front();
@@ -7982,7 +7973,7 @@ void testPinkPortalEndpointTeleportsVerticallyAtTheSameXY()
         CHECK(!presentation.players()[0].motion.moving);
         CHECK(presentation.players()[0].animationUse == AnimationUse::PlayerIdle);
     }
-    const auto cues = presentation.buildActionFeedbackCues(level, action);
+    const auto cues = presentation.buildActionFeedbackCues(puzzleBoard, action);
     CHECK(std::ranges::count(cues, GameplayFeedback::Teleport, &GameplayFeedbackCue::kind) == 2);
     bool departure = false;
     bool arrival = false;
@@ -8000,24 +7991,24 @@ void testPinkPortalEndpointTeleportsVerticallyAtTheSameXY()
 void testPortalPresentation()
 {
     TEST("portalPresentationJumpsBetweenTheMouthsAndReverses");
-    const Level level = Level::loadFromDefinition(
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition(
         {
             .layers = { { "......", "......" }, { " Co   ", "   p  " } },
             .portals = { { .cell = { 2, 0, 1 }, .color = { 0.2f, 0.4f, 1 } },
                          { .cell = { 3, 1, 1 }, .color = { 0.2f, 0.4f, 1 } } },
         },
         "portal presentation");
-    auto before = rules::initialState(level);
+    auto before = rules::initialState(puzzleBoard);
     before.players[0].cell = { 2, 0, 1 };
     GameplaySession::Action action {
         .before = before,
-        .after = rules::step(level, before, MoveDirection::Right),
+        .after = rules::step(puzzleBoard, before, MoveDirection::Right),
         .durationSeconds = 1.0f,
         .facingDirection = MoveDirection::Right,
     };
     GameplayPresentation presentation;
     presentation.resetEntities(before);
-    action.presentation = presentation.buildActionPresentation(action, &level);
+    action.presentation = presentation.buildActionPresentation(action, &puzzleBoard);
     CHECK(action.presentation.motions.size() == 2);
     presentation.beginAction(action, before);
     presentation.seekAction(action, 0.25f);
@@ -8035,7 +8026,7 @@ void testPortalPresentation()
 
     const auto frame = RenderFrameBuilder::buildGameplay({
         .manifest = testManifest(),
-        .level = level,
+        .puzzle = puzzleBoard,
         .state = before,
         .projectedState = before,
         .presentation = presentation,
@@ -8055,7 +8046,7 @@ void testPortalPresentation()
             return tile.cell == cell && tile.pickOnly && tile.pickable &&
                 tile.height > 1.0f && !tile.interactionOutline;
         }));
-        const auto edge = portalEdgeOffset(*level.plateAt(cell));
+        const auto edge = portalEdgeOffset(*puzzleBoard.plateAt(cell));
         const Vec3 normal { static_cast<float>(edge.x), static_cast<float>(edge.y), 0.0f };
         const Vec3 tangent { -normal.y, normal.x, 0.0f };
         const Vec3 edgeCentre { cell.x + 0.5f + normal.x * 0.5f,
@@ -8085,7 +8076,7 @@ void testPortalPresentation()
     presentation.advanceClocks(0.25f, false);
     const auto animatedFrame = RenderFrameBuilder::buildGameplay({
         .manifest = testManifest(),
-        .level = level,
+        .puzzle = puzzleBoard,
         .state = before,
         .projectedState = before,
         .presentation = presentation,
@@ -8097,7 +8088,7 @@ void testPortalPresentation()
 void testMinecartGateOpensForPassageAndClosesAfterUndo()
 {
     TEST("minecartGateOpensForPassageAndClosesAfterUndo");
-    const Level level = Level::loadFromDefinition({
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({
         .layers = { { "........" }, { "C M-g-_ " } },
         .plates = {
             { .cell = { 0, 0, 1 }, .tile = TileType::Button },
@@ -8107,8 +8098,8 @@ void testMinecartGateOpensForPassageAndClosesAfterUndo()
         .minecarts = { { .cell = { 2, 0, 1 },
             .pressurePlates = { { 0, 0, 1 } }, .initialDirection = 1 } },
     }, "minecart gate presentation");
-    const GameState before = rules::initialState(level);
-    const auto after = rules::activate(level, before);
+    const GameState before = rules::initialState(puzzleBoard);
+    const auto after = rules::activate(puzzleBoard, before);
     CHECK(after.has_value());
     if (!after) {
         return;
@@ -8118,10 +8109,10 @@ void testMinecartGateOpensForPassageAndClosesAfterUndo()
     GameplaySession::Action action {
         .before = before, .after = *after, .durationSeconds = 1.0f,
     };
-    action.presentation = presentation.buildActionPresentation(action, &level);
+    action.presentation = presentation.buildActionPresentation(action, &puzzleBoard);
     const auto frame = [&] {
         return RenderFrameBuilder::buildGameplay({
-            .manifest = testManifest(), .level = level, .state = before,
+            .manifest = testManifest(), .puzzle = puzzleBoard, .state = before,
             .moving = true, .projectedState = *after,
             .presentation = presentation, .settings = {},
         });
@@ -8166,7 +8157,7 @@ void testMinecartGateOpensForPassageAndClosesAfterUndo()
     CHECK(minecartGateOpenness(gate,
         { 4, 1, 1 }, { 3, 1, 1 }, { 4, 1, 1 }, true) == 0.0f);
 
-    LevelEditor editor;
+    PuzzleEditor editor;
     editor.newDocument(8, 2, false);
     CHECK(editor.setCell(gate, TileType::RailStraightEastWest));
     CHECK(editor.setCell(gate, TileType::MinecartGate));
@@ -8203,7 +8194,7 @@ void testConfigurableGroundSplats()
     const RenderTexture sideOrm = manifest.addTexture({
         .name = "GroundRockSideOrm", .path = "side_orm.png", .tiling = true,
         .filter = TextureFilter::Linear, .colorSpace = TextureColorSpace::Linear });
-    Level::Definition definition {
+    Puzzle::Definition definition {
         .layers = { { ".." }, { "C " } },
         .groundSplats = {
             { "Meadow", "GroundGrass", "GroundRock", "GroundSplatMap", { 0, 1, 0 } },
@@ -8211,12 +8202,12 @@ void testConfigurableGroundSplats()
         },
         .groundPaint = { { { 1, 0, 0 }, "Other" } },
     };
-    const Level level = Level::loadFromDefinition(definition, "custom splats");
-    const auto state = rules::initialState(level);
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition(definition, "custom splats");
+    const auto state = rules::initialState(puzzleBoard);
     GameplayPresentation presentation;
     presentation.resetEntities(state);
     const auto frame = RenderFrameBuilder::buildGameplay({
-        .manifest = manifest, .level = level, .state = state, .projectedState = state,
+        .manifest = manifest, .puzzle = puzzleBoard, .state = state, .projectedState = state,
         .presentation = presentation, .settings = {},
     });
     const auto ground = std::ranges::find(frame.tiles, GridPosition3 { 1, 0, 0 }, &RenderFrameData::Tile::cell);
@@ -8235,7 +8226,7 @@ void testConfigurableGroundSplats()
     CHECK(ground->groundSplat->rimWall == frame.groundRockSideTexture);
     CHECK(ground->groundSplat->rimWallNormal == sideNormal);
     CHECK(ground->groundSplat->rimWallOrm == sideOrm);
-    const auto requirements = renderAssetRequirementsForLevel(level, manifest);
+    const auto requirements = renderAssetRequirementsForPuzzle(puzzleBoard, manifest);
     CHECK(requirements.contains(manifest.findTextureIdByName("Tex")));
     CHECK(requirements.contains(rockNormal));
     CHECK(requirements.contains(customOrm));
@@ -8257,13 +8248,13 @@ void testConfigurableGroundSplats()
     if (top != prepared.isoFaces.end()) CHECK(top->groundSplat == ground->groundSplat);
 
     // Composed screens retain local cell assignments and their own mask origin.
-    const Level composed = Level::loadFromLayers({ { "...." }, { "C   " } }, "composed ground");
+    const Puzzle composed = Puzzle::loadFromLayers({ { "...." }, { "C   " } }, "composed ground");
     const auto composedState = rules::initialState(composed);
     const std::array regions { RenderFrameBuilder::GameplayInput::GroundSplatRegion {
         .screenId = 7, .origin = { 2, 0 }, .width = 2, .height = 1, .definition = &definition,
     } };
     const auto composedFrame = RenderFrameBuilder::buildGameplay({
-        .manifest = manifest, .level = composed, .state = composedState, .projectedState = composedState,
+        .manifest = manifest, .puzzle = composed, .state = composedState, .projectedState = composedState,
         .presentation = presentation, .settings = {}, .groundSplatRegions = regions,
     });
     const auto composedGround = std::ranges::find(composedFrame.tiles, GridPosition3 { 3, 0, 0 }, &RenderFrameData::Tile::cell);
@@ -8272,8 +8263,8 @@ void testConfigurableGroundSplats()
     CHECK(composedGround->groundSplatOrigin == GridPosition({ 2, 0 }));
 
     TemporaryEditorProject project;
-    LevelEditor editor;
-    editor.initialize(project.source, project.runtime, 0, 0);
+    PuzzleEditor editor;
+    editor.initialize(project.source, project.runtime, {});
     editor.newDocument(2, 1);
     for (const auto& splat : definition.groundSplats) CHECK(editor.addGroundSplat(splat));
     CHECK(editor.paintGroundSplat({ 1, 0, 0 }));
@@ -8289,7 +8280,7 @@ void testConfigurableGroundSplats()
     const auto colorTile = std::ranges::find(colorFrame.tiles, GridPosition3 { 1, 0, 0 }, &RenderFrameData::Tile::cell);
     CHECK(colorTile->effect == RenderSurfaceEffect::Standard);
     CHECK(colorTile->color.x == 1 && colorTile->color.y == 0);
-    CHECK(editor.documentToLevel().groundPaint() == editor.groundPaint());
+    CHECK(editor.documentToPuzzle().groundPaint() == editor.groundPaint());
 
     const std::array neighbors { RenderFrameBuilder::EditorInput::OverworldNeighbor {
         .screen = 7, .origin = { -2, 0 }, .width = 2, .height = 1, .definition = &definition,
@@ -8323,16 +8314,16 @@ void testLecternFacingInGameplayEditorAndPreviews()
         if (tile != tiles.end()) CHECK(tile->modelRotationQuarterTurns == turns);
     };
     for (uint8_t direction = 0; direction < 4; ++direction) {
-        LevelEditor editor;
+        PuzzleEditor editor;
         editor.newDocument(4, 2, false);
         editor.setSelectedTile(variants[direction]);
         CHECK(editor.paintCell(source));
-        const Level level = editor.documentToLevel();
-        const GameState state = rules::initialState(level);
+        const Puzzle puzzleBoard = editor.documentToPuzzle();
+        const GameState state = rules::initialState(puzzleBoard);
         GameplayPresentation presentation;
         presentation.resetEntities(state);
         const auto gameplayFrame = RenderFrameBuilder::buildGameplay({
-            .manifest = manifest, .level = level, .state = state,
+            .manifest = manifest, .puzzle = puzzleBoard, .state = state,
             .projectedState = state, .presentation = presentation, .settings = {},
         });
         checkTile(gameplayFrame.tiles, source, expectedTurns[direction], "gameplay lectern");
@@ -8377,7 +8368,7 @@ void testResizePreviewShowsOnlyTheCellsChangedByResize()
 {
     TEST("resizePreviewShowsOnlyTheCellsChangedByResize");
     const auto& manifest = testManifest();
-    LevelEditor editor;
+    PuzzleEditor editor;
     editor.newDocument(5, 3, false);
     editor.setCameraAngles(CameraAngles { 55.0f, 24.0f });
     editor.setSelectedTile(TileType::Rock);
@@ -8398,7 +8389,7 @@ void testResizePreviewShowsOnlyTheCellsChangedByResize()
         .resizePreviewSize = GridPosition { 3, 7 },
     });
     CHECK(editor.documentDefinition() == original);
-    CHECK(frame.levelWidth == 5 && frame.levelHeight == 3);
+    CHECK(frame.boardWidth == 5 && frame.boardHeight == 3);
     CHECK(frame.cameraExtent.has_value());
     if (frame.cameraExtent) {
         CHECK(frame.cameraExtent->originX == -1 && frame.cameraExtent->originY == -1);
@@ -8474,7 +8465,7 @@ void testAuthoredTileRotationsMatchEditorPreviewsAndGameplay()
 {
     TEST("authoredTileRotationsMatchEditorPreviewsAndGameplay");
     const auto& manifest = testManifest();
-    LevelEditor editor;
+    PuzzleEditor editor;
     editor.newDocument(5, 2, false);
     editor.setSelectedTile(TileType::Player);
     editor.rotateSelectedTile(2);
@@ -8545,15 +8536,15 @@ void testAuthoredTileRotationsMatchEditorPreviewsAndGameplay()
     });
     checkRotation(deleteFrame, { 1, 0, 1 }, wall, 1, true);
 
-    const auto level = editor.documentToLevel();
-    auto state = rules::initialState(level);
+    const auto puzzleBoard = editor.documentToPuzzle();
+    auto state = rules::initialState(puzzleBoard);
     CHECK(state.players.front().quarterTurns == 2);
     CHECK(state.players[1].quarterTurns == 1);
     CHECK(state.movables.front().quarterTurns == 3);
     GameplayPresentation presentation;
     presentation.resetEntities(state);
     const auto gameplayFrame = RenderFrameBuilder::buildGameplay({
-        .manifest = manifest, .level = level, .state = state,
+        .manifest = manifest, .puzzle = puzzleBoard, .state = state,
         .projectedState = state, .presentation = presentation, .settings = {},
     });
     checkRotation(gameplayFrame, { 1, 0, 1 }, wall, 1);
@@ -8567,7 +8558,7 @@ void testAuthoredTileRotationsMatchEditorPreviewsAndGameplay()
     state.movables.front().cell = { 3, 1, 1 };
     presentation.resetEntities(state);
     const auto movedFrame = RenderFrameBuilder::buildGameplay({
-        .manifest = manifest, .level = level, .state = state,
+        .manifest = manifest, .puzzle = puzzleBoard, .state = state,
         .projectedState = state, .presentation = presentation, .settings = {},
     });
     checkRotation(movedFrame, { 3, 1, 1 }, rock, 3);
@@ -8576,7 +8567,7 @@ void testAuthoredTileRotationsMatchEditorPreviewsAndGameplay()
     state.movables.front().fallen = true;
     presentation.resetEntities(state);
     const auto fallenFrame = RenderFrameBuilder::buildGameplay({
-        .manifest = manifest, .level = level, .state = state,
+        .manifest = manifest, .puzzle = puzzleBoard, .state = state,
         .projectedState = state, .presentation = presentation, .settings = {},
     });
     checkRotation(fallenFrame, { 3, 1, 1 }, rock, 3);
@@ -8708,18 +8699,18 @@ void testInteractionOutlinesFollowGameplayRoles()
         CHECK(!tileVisual(type, { 0, 0, 1 }, manifest, {}).interactionOutline);
     }
 
-    const Level level = Level::loadFromDefinition({
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({
         .layers = { { "........." }, { "CRIND#P^1" } },
         // Reusing a pushable rock's model as scenery must not give it the
         // interaction cue that the actual rock receives.
         .decorations = { { .model = "Stone", .position = { 4.5f, 0.5f, 1.0f } } },
         .objectLinks = { { .cell = { 1, 0, 1 }, .color = { 0.2f, 0.4f, 1.0f } } },
     }, "interaction outline roles");
-    const GameState state = rules::initialState(level);
+    const GameState state = rules::initialState(puzzleBoard);
     GameplayPresentation presentation;
     presentation.resetEntities(state);
     const auto frame = RenderFrameBuilder::buildGameplay({
-        .manifest = manifest, .level = level, .state = state,
+        .manifest = manifest, .puzzle = puzzleBoard, .state = state,
         .projectedState = state, .presentation = presentation, .settings = {},
     });
     bool foundReusedDecoration = false;
@@ -8744,7 +8735,7 @@ void testInteractionOutlinesFollowGameplayRoles()
         return tile.model == manifest.enemyModel() && tile.interactionOutline;
     }));
 
-    LevelEditor editor;
+    PuzzleEditor editor;
     editor.newDocument(9, 1, false);
     for (int x = 1; x < 9; ++x) {
         CHECK(editor.setCell({ x, 0, 1 },
@@ -8790,7 +8781,7 @@ int main()
     testCameraPitchTransition();
     testCameraYawTransitionTakesShortestTurn();
     testAuthoredCameraAnglesReachGameplayAndEditorFrames();
-    testScreenLightingReachesGameplayAndEditorFrames();
+    testBoardLightingReachesGameplayAndEditorFrames();
     testUpdatingNamedMoodRelightsLoadedScreens();
     testAnimationPreviewBuildsIsolatedStage();
     testIslandMistFollowsItsSwitchAndItsTunables();
@@ -8805,7 +8796,7 @@ int main()
     testPresentationInterpolatesActionsAndClips();
     testLoopedAnimationPhasesContinueAcrossActionsAndLegs();
     testGameplayFrameUsesSettingsAndPresentation();
-    testGameplayFrameUsesTheLevelsCharacterModel();
+    testGameplayFrameUsesThePuzzlesCharacterModel();
     testBardFrameBuildsAnimatedMusicalAura();
     testClericFrameShowsActiveImmunityOnClericAndAllies();
     testAttackedAllyActivatesClericAura();

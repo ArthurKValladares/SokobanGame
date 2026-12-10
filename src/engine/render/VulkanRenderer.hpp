@@ -107,8 +107,8 @@ public:
     };
 
     struct PreparedFrame {
-        uint32_t levelWidth = 0;
-        uint32_t levelHeight = 0;
+        uint32_t boardWidth = 0;
+        uint32_t boardHeight = 0;
         // Published for Debug tools that need to detach from the currently
         // rendered camera without reaching into the renderer's frame scratch.
         Vec3 cameraPosition {};

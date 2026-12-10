@@ -1,6 +1,6 @@
 #pragma once
 
-#include "engine/LevelProjectStore.hpp"
+#include "engine/PuzzleProjectStore.hpp"
 #include "engine/OverworldMap.hpp"
 
 #include <cstdint>
@@ -12,7 +12,7 @@
 namespace sokoban {
 
 // Headless project-level editor for the composed overworld. It deliberately
-// owns topology rather than tile editing; LevelEditor remains the authority
+// owns topology rather than tile editing; PuzzleEditor remains the authority
 // for one component definition at a time.
 class OverworldMapEditor {
 public:
@@ -25,8 +25,8 @@ public:
     };
 
     void initialize(
-        const std::filesystem::path& projectLevelRoot,
-        std::optional<std::filesystem::path> runtimeLevelRoot = std::nullopt);
+        const std::filesystem::path& projectCampaignRoot,
+        std::optional<std::filesystem::path> runtimeCampaignRoot = std::nullopt);
     [[nodiscard]] bool reload();
     void setMoodLibrary(const MoodLibrary* library) { moodLibrary_ = library; }
 
@@ -40,23 +40,23 @@ public:
         return state_.selected;
     }
     [[nodiscard]] const std::string& status() const { return status_; }
-    [[nodiscard]] const std::filesystem::path& projectLevelRoot() const
+    [[nodiscard]] const std::filesystem::path& projectCampaignRoot() const
     {
-        return projectLevelRoot_;
+        return projectCampaignRoot_;
     }
 
     [[nodiscard]] std::vector<ScreenSummary> screens() const;
     [[nodiscard]] std::vector<OverworldScreenId> deletedScreens() const;
     [[nodiscard]] const OverworldScreenSpec* screen(
         OverworldScreenId id) const;
-    [[nodiscard]] const Level::Definition* definition(
+    [[nodiscard]] const Puzzle::Definition* definition(
         OverworldScreenId id) const;
     // Keep externally persisted component mask migrations across topology
     // undo/redo. A missing before splat represents the implicit legacy splat.
     bool remapGroundSplatMask(
         OverworldScreenId id,
-        const std::optional<Level::GroundSplat>& before,
-        const Level::GroundSplat& after);
+        const std::optional<Puzzle::GroundSplat>& before,
+        const Puzzle::GroundSplat& after);
     [[nodiscard]] std::filesystem::path screenPath(
         OverworldScreenId id) const;
     [[nodiscard]] OverworldDraftOverride draftOverride(
@@ -82,7 +82,7 @@ public:
 private:
     struct DraftScreen {
         OverworldScreenSpec spec;
-        Level::Definition definition;
+        Puzzle::Definition definition;
 
         bool operator==(const DraftScreen&) const = default;
     };
@@ -103,11 +103,11 @@ private:
         OverworldSlot slot,
         std::optional<OverworldScreenId> ignore = std::nullopt) const;
     [[nodiscard]] OverworldScreenId nextScreenId() const;
-    [[nodiscard]] Level::Definition defaultDefinition() const;
+    [[nodiscard]] Puzzle::Definition defaultDefinition() const;
     void record(State before, std::string status);
 
-    std::filesystem::path projectLevelRoot_;
-    std::optional<std::filesystem::path> runtimeLevelRoot_;
+    std::filesystem::path projectCampaignRoot_;
+    std::optional<std::filesystem::path> runtimeCampaignRoot_;
     State state_;
     State savedState_;
     std::vector<State> undo_;

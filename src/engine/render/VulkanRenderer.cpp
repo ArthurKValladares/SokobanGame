@@ -601,8 +601,8 @@ VulkanRenderer::PreparedFrame VulkanRenderer::prepareFrame(
             .count());
 
     PreparedFrame frame;
-    frame.levelWidth = scratch->frameData.levelWidth;
-    frame.levelHeight = scratch->frameData.levelHeight;
+    frame.boardWidth = scratch->frameData.boardWidth;
+    frame.boardHeight = scratch->frameData.boardHeight;
     frame.cameraPosition = scratch->scene.isoLayout.cameraPosition;
     frame.cameraForward = scratch->scene.isoLayout.cameraForward;
     frame.cameraRight = scratch->scene.isoLayout.cameraRight;
@@ -1518,19 +1518,19 @@ std::optional<GridPosition3> VulkanRenderer::pickIsoPortalCell(
         return std::nullopt;
     }
     return IsoScenePreparer::pickPortalCell(prepared.scene, local, nativeViewport.size,
-        frameData.levelWidth, frameData.levelHeight, frameData.gridPickBorder);
+        frameData.boardWidth, frameData.boardHeight, frameData.gridPickBorder);
 }
 
 std::optional<GridPosition3> VulkanRenderer::pickGridCell(
     const PreparedFrameScratch& prepared, Vec2 pixelPosition, Vec2 extent) const
 {
     const RenderFrameData& frameData = prepared.frameData;
-    if (frameData.levelWidth == 0 || frameData.levelHeight == 0) {
+    if (frameData.boardWidth == 0 || frameData.boardHeight == 0) {
         return std::nullopt;
     }
     return scenePreparer_.pickGridCell(prepared.scene, pixelPosition, extent,
-        frameData.levelWidth,
-        frameData.levelHeight,
+        frameData.boardWidth,
+        frameData.boardHeight,
         frameData.gridPickBorder);
 }
 

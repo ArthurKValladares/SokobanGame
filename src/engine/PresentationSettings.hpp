@@ -1,6 +1,6 @@
 #pragma once
 
-#include "engine/ScreenLighting.hpp"
+#include "engine/BoardLighting.hpp"
 #include "engine/TileTypes.hpp"
 #include "engine/render/RenderTypes.hpp"
 
@@ -73,7 +73,7 @@ public:
         float surfaceEntityHeight = 0.0f;
         float surfaceEntityWidthDepth = 0.0f;
         // Derive exposed sides for the authored, unit-scale ground bodies.
-        // A live diagnostic toggle; the editable level and its tops stay intact.
+        // A live diagnostic toggle; the editable board and its tops stay intact.
         bool processGroundGeometry = true;
         bool smoothGroundRim = true;
         bool groundChunks = false;
@@ -99,7 +99,7 @@ public:
     [[nodiscard]] Vec3 sunDirection() const;
     [[nodiscard]] LightingPalette lightingPalette() const;
     [[nodiscard]] RenderFrameData::Lighting renderLighting(
-        const std::optional<ScreenLighting>& screen = std::nullopt,
+        const std::optional<BoardLighting>& screen = std::nullopt,
         const MoodLibrary* moodLibrary = nullptr) const;
     [[nodiscard]] RenderFrameData::GridOverlay renderGridOverlay() const;
     [[nodiscard]] RenderFrameData::OutputTransform renderOutputTransform() const;

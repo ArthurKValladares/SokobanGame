@@ -151,16 +151,16 @@ MakerCommand makerShortcutCommand(
     return MakerCommand::None;
 }
 
-using LinkEndpoint = LevelEditor::LinkEndpoint;
-using LinkKind = LevelEditor::LinkEndpointKind;
+using LinkEndpoint = PuzzleEditor::LinkEndpoint;
+using LinkKind = PuzzleEditor::LinkEndpointKind;
 
-Level::LinkGroupKind makerGroupKind(LinkKind kind)
+Puzzle::LinkGroupKind makerGroupKind(LinkKind kind)
 {
-    return kind == LinkKind::Object ? Level::LinkGroupKind::Object
-                                    : Level::LinkGroupKind::Device;
+    return kind == LinkKind::Object ? Puzzle::LinkGroupKind::Object
+                                    : Puzzle::LinkGroupKind::Device;
 }
 
-TileType makerTileAt(const LevelEditor& editor, GridPosition3 cell)
+TileType makerTileAt(const PuzzleEditor& editor, GridPosition3 cell)
 {
     if (cell.x < 0 || cell.y < 0 || cell.z < 0 ||
         std::cmp_greater_equal(cell.x, editor.documentWidth()) ||
@@ -178,7 +178,7 @@ TileType makerTileAt(const LevelEditor& editor, GridPosition3 cell)
         : tile;
 }
 
-bool makerScreenContains(const LevelEditor& editor, GridPosition3 cell)
+bool makerScreenContains(const PuzzleEditor& editor, GridPosition3 cell)
 {
     return cell.x >= 0 && cell.y >= 0 &&
         std::cmp_less(cell.x, editor.documentWidth()) &&
@@ -186,7 +186,7 @@ bool makerScreenContains(const LevelEditor& editor, GridPosition3 cell)
 }
 
 struct MakerOverworldCell {
-    const Level::Definition& definition;
+    const Puzzle::Definition& definition;
     GridPosition3 local;
     OverworldScreenId screen;
 };
@@ -214,25 +214,25 @@ std::optional<MakerOverworldCell> makerOverworldCellAt(
     return std::nullopt;
 }
 
-const MakerDraftStore::SavedLevel* makerLevelFromCatalog(
-    std::span<const MakerDraftStore::SavedLevel> levels,
+const MakerDraftStore::SavedPuzzle* makerPuzzleFromCatalog(
+    std::span<const MakerDraftStore::SavedPuzzle> puzzles,
     const std::optional<std::string>& id,
     const std::optional<std::string>& legacyName,
     std::span<const std::string> retiredNames = {})
 {
-    using SavedLevel = MakerDraftStore::SavedLevel;
+    using SavedPuzzle = MakerDraftStore::SavedPuzzle;
     if (id) {
-        const auto found = std::ranges::find(levels, *id, &SavedLevel::id);
-        return found == levels.end() ? nullptr : &*found;
+        const auto found = std::ranges::find(puzzles, *id, &SavedPuzzle::id);
+        return found == puzzles.end() ? nullptr : &*found;
     }
     if (!legacyName) return nullptr;
     const auto alias =
-        std::ranges::find(levels, legacyName, &SavedLevel::legacyName);
-    if (alias != levels.end()) return &*alias;
+        std::ranges::find(puzzles, legacyName, &SavedPuzzle::legacyName);
+    if (alias != puzzles.end()) return &*alias;
     if (std::ranges::binary_search(retiredNames, *legacyName)) return nullptr;
     const auto current =
-        std::ranges::find(levels, *legacyName, &SavedLevel::name);
-    return current == levels.end() ? nullptr : &*current;
+        std::ranges::find(puzzles, *legacyName, &SavedPuzzle::name);
+    return current == puzzles.end() ? nullptr : &*current;
 }
 
 constexpr std::array makerRecoveryKinds { MakerRecoveryKind::Puzzle,
@@ -279,7 +279,7 @@ std::string makerLecternText(std::string_view field)
     return text;
 }
 
-TileType makerLinkTile(const LevelEditor& editor, LinkEndpoint endpoint)
+TileType makerLinkTile(const PuzzleEditor& editor, LinkEndpoint endpoint)
 {
     const auto tile = makerTileAt(editor, endpoint.cell);
     const auto plate =
@@ -299,7 +299,7 @@ TileType makerLinkTile(const MakerSession& maker, LinkEndpoint endpoint)
             const auto& definition = location->definition;
             const auto cell = location->local;
             const auto covered =
-                std::ranges::find(definition.plates, cell, &Level::Plate::cell);
+                std::ranges::find(definition.plates, cell, &Puzzle::Plate::cell);
             if (covered != definition.plates.end() &&
                 tileTypeIsPortal(covered->tile))
                 return covered->tile;
@@ -337,7 +337,7 @@ Vec3 makerLinkAnchor(
 }
 
 std::optional<LinkEndpoint> otherMakerLinkEndpoint(
-    const LevelEditor& editor,
+    const PuzzleEditor& editor,
     LinkEndpoint current)
 {
     for (const auto kind : { LinkKind::Object,
@@ -366,7 +366,7 @@ struct MakerLinkPresentation {
 
 void populateMakerLinkInspector(
     MakerLinkPresentation& view,
-    const LevelEditor& editor,
+    const PuzzleEditor& editor,
     LinkEndpoint endpoint)
 {
     using Kind = MakerLinkInspector::Kind;
@@ -391,7 +391,7 @@ void populateMakerLinkInspector(
         std::size_t pairNumber = 0;
         for (const auto& group : groups) {
             if (group.portals.size() == 2) ++pairNumber;
-            if (!color || !LevelEditor::sameLinkColor(*color, group.color))
+            if (!color || !PuzzleEditor::sameLinkColor(*color, group.color))
                 continue;
             if (group.portals.size() == 2) {
                 addPeers(group.portals, LinkKind::Portal);
@@ -434,7 +434,7 @@ void populateMakerLinkInspector(
             group.lockPlates.size() + group.elevators.size() +
             group.minecarts.size();
         const bool active =
-            color && LevelEditor::sameLinkColor(*color, group.color);
+            color && PuzzleEditor::sameLinkColor(*color, group.color);
         const bool legacyGroup = object
             ? !group.objects.empty()
             : group.pressurePlates.size() + deviceCount > 1;
@@ -449,7 +449,7 @@ void populateMakerLinkInspector(
     for (const auto& named : editor.linkGroupNames()) {
         if (named.kind == groupKind &&
             std::ranges::none_of(view.groupColors, [&](Vec3 existing) {
-                return LevelEditor::sameLinkColor(existing, named.color);
+                return PuzzleEditor::sameLinkColor(existing, named.color);
             })) {
             addGroup(named.color, named.name);
         }
@@ -472,7 +472,7 @@ void populateMakerLinkInspector(
         makerLinkTile(editor, endpoint) == TileType::Elevator) {
         const auto& elevators = editor.elevators();
         const auto elevator =
-            std::ranges::find(elevators, endpoint.cell, &Level::Elevator::cell);
+            std::ranges::find(elevators, endpoint.cell, &Puzzle::Elevator::cell);
         const auto layer = static_cast<int>(editor.activeLayer());
         if (elevator != elevators.end() && layer != elevator->cell.z) {
             view.inspector.elevatorStopOnLayer =
@@ -531,7 +531,7 @@ OverworldScreenId makerPlaytestScreen(
 }
 
 CameraAngles makerPlaytestAngles(
-    const Level& level,
+    const Puzzle& puzzleBoard,
     const OverworldMap* world,
     const GameState& state)
 {
@@ -541,7 +541,7 @@ CameraAngles makerPlaytestAngles(
             return screen->definition.cameraAngles.value_or(CameraAngles {});
         }
     }
-    return level.cameraAngles().value_or(CameraAngles {});
+    return puzzleBoard.cameraAngles().value_or(CameraAngles {});
 }
 
 // What one workspace frame works out before it draws and acts on the result.
@@ -591,7 +591,7 @@ struct MakerController::WorkspaceFrame {
 
     MakerLinkPresentation wiring;
     std::string coveredLinkHint;
-    const Level::ScreenSelector* hoveredSelector = nullptr;
+    const Puzzle::PuzzleSelector* hoveredSelector = nullptr;
 
     TileType brush = TileType::Air;
     bool showPlacementHint = false;
@@ -616,14 +616,14 @@ MakerController::MakerController(
     const AssetManifest& assetManifest,
     const PresentationSettings& presentationSettings,
     const std::filesystem::path& saveDirectory,
-    std::filesystem::path bundledLevelsRoot)
+    std::filesystem::path bundledCampaignRoot)
     : host_(host)
     , ui_(ui)
     , input_(input)
     , assetManifest_(assetManifest)
     , presentationSettings_(presentationSettings)
     , standaloneRoot_(saveDirectory)
-    , campaignLibrary_(saveDirectory, std::move(bundledLevelsRoot))
+    , campaignLibrary_(saveDirectory, std::move(bundledCampaignRoot))
     , draftStore_(saveDirectory / "maker-drafts")
     , recoveryStore_(saveDirectory / "maker-recovery")
     , moodLibrary_(saveDirectory / "lighting-moods.json")
@@ -636,7 +636,7 @@ void MakerController::open()
     if (!session_) session_ = &*puzzleSession_;
     open_ = true;
     puzzleLibraryPrepared_ = false;
-    refreshSavedLevels();
+    refreshSavedPuzzles();
     checkRecovery();
 }
 
@@ -744,8 +744,8 @@ bool MakerController::handleBack()
         setPanel(MakerPanel::Palette, false);
     } else if (open_ && own && session_->selectedLinkEndpoint()) {
         session_->clearLinkSelection();
-    } else if (open_ && own && session_->selectedLevelSelectorSource()) {
-        session_->clearLevelSelectorSource();
+    } else if (open_ && own && session_->selectedPuzzleSelectorSource()) {
+        session_->clearPuzzleSelectorSource();
     } else if (
         open_ && own &&
         (makerAreaMode(session_->tool()) || session_->selection())) {
@@ -1117,7 +1117,7 @@ RenderFrameData MakerController::buildEditFrame(
     // UI input is processed before this frame is built, so a drag or
     // valid text edit reaches the scene on the same frame as the picker.
     if (const auto& dialog = colorDialog_; dialog && !dialog->groundMap && !dialog->meshLight &&
-        !LevelEditor::sameLinkColor(dialog->initial, colorPicker_.color())) {
+        !PuzzleEditor::sameLinkColor(dialog->initial, colorPicker_.color())) {
         const auto endpoint = dialog->endpoint;
         const auto color = colorPicker_.color();
         if (endpoint.kind == LinkKind::Portal && maker.overworld()) {
@@ -1136,7 +1136,7 @@ RenderFrameData MakerController::buildEditFrame(
         } else if (endpoint.kind == LinkKind::Portal) {
             const auto& portals = editor.portals();
             const auto portal =
-                std::ranges::find(portals, endpoint.cell, &Level::Portal::cell);
+                std::ranges::find(portals, endpoint.cell, &Puzzle::Portal::cell);
             if (portal != portals.end()) {
                 linkColorPreview = LinkColorPreview {
                     ColorKind::Portal, dialog->initial, color, portal->scope
@@ -1154,7 +1154,7 @@ RenderFrameData MakerController::buildEditFrame(
     const auto decorationPreviews =
         hoverCell && (maker.placingTileDecoration() || maker.placingMeshDecoration()) && !erasing && !moving
         ? maker.decorationPlacementPreviews(*hoverCell)
-        : std::vector<Level::Decoration> {};
+        : std::vector<Puzzle::Decoration> {};
     auto decorationPickFilter = DecorationPickFilter::All;
     if (!resizePreviewSize) {
         if (panel_ == MakerPanel::MeshDecorations)
@@ -1242,9 +1242,9 @@ RenderFrameData MakerController::buildEditFrame(
             .originX = -1,
             .originY = -1,
             .originZ = -1,
-            .width = frame.levelWidth + 2,
-            .height = frame.levelHeight + 2,
-            .depth = frame.levelDepth + 1,
+            .width = frame.boardWidth + 2,
+            .height = frame.boardHeight + 2,
+            .depth = frame.boardDepth + 1,
         };
     boardFootprint_ = BoardFootprint { left, top, right, bottom };
     if (!cameraDialog_ && !resizePreviewSize) viewportCamera_.apply(frame);
@@ -1330,7 +1330,7 @@ void MakerController::drawColorDialog(
         const bool sameGroup =
             session_->selectedLinkEndpoint() == colorDialog_->endpoint;
         if (sameGroup &&
-            (LevelEditor::sameLinkColor(action.color, colorDialog_->initial) ||
+            (PuzzleEditor::sameLinkColor(action.color, colorDialog_->initial) ||
              session_->recolorSelectedLinkGroup(action.color))) {
             closeColorDialog();
             queueSound(UiSound::Confirm);
@@ -1513,14 +1513,14 @@ void MakerController::readPuzzleCatalog()
         puzzleLibraryPrepared_ = true;
     }
     std::vector<std::string> retired;
-    savedLevels_ = draftStore_.listLevels(&retired);
-    retiredLevelNames_ = std::move(retired);
+    savedPuzzles_ = draftStore_.listPuzzles(&retired);
+    retiredPuzzleNames_ = std::move(retired);
     problemsCheckedAt_ = {};
     for (auto& target : problemTargets_)
         target.second.checkedAt = {};
 }
 
-void MakerController::refreshSavedLevels()
+void MakerController::refreshSavedPuzzles()
 {
     try {
         readPuzzleCatalog();
@@ -1536,8 +1536,8 @@ std::unordered_set<std::string> MakerController::currentOverworldPuzzleIds() con
         const auto* definition = overworldSession_->overworldDefinition(screen.id);
         if (!definition) continue;
         for (const auto& flag : definition->selectors) {
-            if (const auto* saved = makerLevelFromCatalog(
-                    savedLevels_, flag.draftId, flag.draftName, retiredLevelNames_))
+            if (const auto* saved = makerPuzzleFromCatalog(
+                    savedPuzzles_, flag.draftId, flag.draftName, retiredPuzzleNames_))
                 ids.insert(saved->id);
         }
     }
@@ -1555,8 +1555,8 @@ void MakerController::populatePuzzlePicker(DraftDialog& dialog)
         defaults.insert(official.begin(), official.end());
     }
     std::vector<MakerPuzzleRow> rows;
-    for (const auto& level : savedLevels_) {
-        rows.push_back({level.id, level.name, defaults.contains(level.id), level.defaultPuzzle});
+    for (const auto& puzzleBoard : savedPuzzles_) {
+        rows.push_back({puzzleBoard.id, puzzleBoard.name, defaults.contains(puzzleBoard.id), puzzleBoard.defaultPuzzle});
     }
     dialog.puzzles = std::move(rows);
 }
@@ -1579,7 +1579,7 @@ void MakerController::switchWorkspace(std::optional<CampaignInfo> campaign, bool
         if (!world->loadDraft(drafts, "Overworld"))
             throw std::runtime_error(std::string(world->status()));
         for (const auto& id : campaignLibrary_.puzzleIds(*campaign)) {
-            if (!drafts.findLevelById(id)) continue;
+            if (!drafts.findPuzzleById(id)) continue;
             if (!puzzle.loadDraft(drafts, {}, id))
                 throw std::runtime_error(std::string(puzzle.status()));
             break;
@@ -1611,9 +1611,9 @@ void MakerController::switchWorkspace(std::optional<CampaignInfo> campaign, bool
     panel_ = MakerPanel::Palette;
     resetViewportFraming();
     problemTargets_.clear();
-    savedLevels_.clear();
-    retiredLevelNames_.clear();
-    refreshSavedLevels();
+    savedPuzzles_.clear();
+    retiredPuzzleNames_.clear();
+    refreshSavedPuzzles();
     if (open_ && promptForRecovery) checkRecovery();
 }
 
@@ -1633,9 +1633,16 @@ void MakerController::confirmCampaignRemoval(std::string_view id, std::string_vi
     draftDialog_->campaignToRemove = id;
 }
 
-void MakerController::saveCampaign()
+std::filesystem::path MakerController::repositoryPublishRoot() const
 {
-    if (!campaign_ || !overworldSession_ || !puzzleSession_) return;
+    if (!campaign_ || campaign_->id != CampaignLibrary::defaultId) return {};
+    return host_.sourceCampaignPublishRoot();
+}
+
+void MakerController::saveCampaignDrafts()
+{
+    if (!campaign_ || !overworldSession_ || !puzzleSession_)
+        throw std::runtime_error("Open the campaign in Maker before saving it.");
     if (std::ranges::any_of(autosaves_, &AutosaveSlot::unresolved))
         throw std::runtime_error("Recover or discard the pending working edits "
                                  "before saving the campaign.");
@@ -1647,7 +1654,7 @@ void MakerController::saveCampaign()
         if (puzzle.saveDraft(draftStore_, puzzle.draftName(), true, &moodLibrary_) !=
             MakerSession::SaveDraftResult::Saved)
             throw std::runtime_error(std::string(puzzle.status()));
-        refreshSavedLevels();
+        refreshSavedPuzzles();
         updateAutosave(puzzle, true);
     }
     if (overworldSession_->hasUnsavedChanges() ||
@@ -1658,10 +1665,6 @@ void MakerController::saveCampaign()
             throw std::runtime_error(std::string(overworldSession_->status()));
         updateAutosave(*overworldSession_, true);
     }
-    campaign_ = campaignLibrary_.publish(*campaign_);
-    campaignStatus_ =
-        "Saved for play. Choose this campaign on the title screen.";
-    openDraftDialog(MakerDraftDialogMode::Campaigns);
 }
 
 void MakerController::handleCampaignAction(const MakerDraftDialogAction& action)
@@ -1698,7 +1701,21 @@ void MakerController::handleCampaignAction(const MakerDraftDialogAction& action)
                 confirmCampaignRemoval(campaign_->id, campaign_->name);
             return;
         case Command::SaveCampaign:
-            saveCampaign();
+            if (mode == MakerDraftDialogMode::Campaigns && campaign_) {
+                saveCampaignDrafts();
+                campaign_ = campaignLibrary_.publish(*campaign_);
+                campaignStatus_ = "Saved for play. Choose this campaign on the title screen.";
+                openDraftDialog(MakerDraftDialogMode::Campaigns);
+            }
+            return;
+        case Command::PublishToRepository:
+            if (mode == MakerDraftDialogMode::Campaigns) {
+                const auto root = repositoryPublishRoot();
+                if (!root.empty()) {
+                    openDraftDialog(MakerDraftDialogMode::ConfirmPublishToRepository);
+                    draftDialog_->repositoryPublishRoot = root;
+                }
+            }
             return;
         case Command::SubmitCampaign:
             draftDialog_->error.clear();
@@ -1710,7 +1727,15 @@ void MakerController::handleCampaignAction(const MakerDraftDialogAction& action)
             switchWorkspace(std::nullopt);
             return;
         case Command::Submit:
-            if (mode == MakerDraftDialogMode::ConfirmRemoveCampaign) {
+            if (mode == MakerDraftDialogMode::ConfirmPublishToRepository) {
+                const auto root = repositoryPublishRoot();
+                if (root.empty() || root != draftDialog_->repositoryPublishRoot)
+                    throw std::runtime_error("The repository destination changed. Reopen Campaigns to publish.");
+                saveCampaignDrafts();
+                campaignLibrary_.publishToSource(*campaign_, root, campaignLibrary_.shipped().contentRoot);
+                campaignStatus_ = "Published the official campaign to the repository and refreshed this build's copy.";
+                openDraftDialog(MakerDraftDialogMode::Campaigns);
+            } else if (mode == MakerDraftDialogMode::ConfirmRemoveCampaign) {
                 // The host may switch this workspace before removing the on-disk campaign.
                 const auto id = draftDialog_->campaignToRemove;
                 const auto name = draftDialog_->pendingName;
@@ -1760,21 +1785,21 @@ void MakerController::handleCampaignAction(const MakerDraftDialogAction& action)
 }
 
 std::string_view MakerController::selectorLabel(
-    const Level::ScreenSelector* selector) const
+    const Puzzle::PuzzleSelector* selector) const
 {
     if (selector) {
-        if (const auto* saved = makerLevelFromCatalog(
-                savedLevels_,
+        if (const auto* saved = makerPuzzleFromCatalog(
+                savedPuzzles_,
                 selector->draftId,
                 selector->draftName,
-                retiredLevelNames_)) {
+                retiredPuzzleNames_)) {
             return saved->name;
         }
         if (selector->draftId || selector->draftName)
-            return "Missing saved level";
+            return "Missing saved puzzle";
         if (selector->target) return "Legacy puzzle";
     }
-    return "Unassigned Level Selector";
+    return "Unassigned Puzzle Selector";
 }
 
 bool MakerController::recoveryMatchesSaved(
@@ -1783,7 +1808,7 @@ bool MakerController::recoveryMatchesSaved(
     if (snapshot.draftName.empty()) return false;
     try {
         if (const auto* puzzle =
-                std::get_if<Level::Definition>(&snapshot.document)) {
+                std::get_if<Puzzle::Definition>(&snapshot.document)) {
             const auto saved = snapshot.draftId
                 ? draftStore_.loadById(*snapshot.draftId)
                 : draftStore_.load(snapshot.draftName);
@@ -1842,8 +1867,8 @@ void MakerController::openRecovery(MakerRecoveryKind kind, bool confirmDiscard)
     std::string name = kind == MakerRecoveryKind::Puzzle ? "Untitled Puzzle"
                                                          : "Untitled Overworld";
     if (slot.pending) {
-        const auto* saved = makerLevelFromCatalog(
-            savedLevels_, slot.pending->draftId, std::nullopt);
+        const auto* saved = makerPuzzleFromCatalog(
+            savedPuzzles_, slot.pending->draftId, std::nullopt);
         if (saved)
             name = saved->name;
         else if (!slot.pending->draftName.empty())
@@ -1924,13 +1949,13 @@ void MakerController::applyAutosaveResults()
 
 bool MakerController::openBoardItem(GridPosition3 cell, bool selectorsOnly)
 {
-    if (const auto* selector = session_->levelSelectorAt(cell)) {
-        refreshSavedLevels();
-        const auto* saved = makerLevelFromCatalog(
-            savedLevels_,
+    if (const auto* selector = session_->puzzleSelectorAt(cell)) {
+        refreshSavedPuzzles();
+        const auto* saved = makerPuzzleFromCatalog(
+            savedPuzzles_,
             selector->draftId,
             selector->draftName,
-            retiredLevelNames_);
+            retiredPuzzleNames_);
         const bool missingTarget = (selector->draftId || selector->draftName) && !saved;
         const auto previousName = selector->draftName;
         const bool legacyTarget = selector->target.has_value();
@@ -1992,6 +2017,7 @@ void MakerController::applyDraftDialogAction(
     auto& dialog = *draftDialog_;
     auto& maker = *session_;
     if (dialog.mode == MakerDraftDialogMode::Campaigns ||
+        dialog.mode == MakerDraftDialogMode::ConfirmPublishToRepository ||
         dialog.mode == MakerDraftDialogMode::ConfirmRemoveCampaign ||
         dialog.mode == MakerDraftDialogMode::RenameCampaign ||
         dialog.mode == MakerDraftDialogMode::NewCampaign ||
@@ -2044,7 +2070,7 @@ void MakerController::applyDraftDialogAction(
             try {
                 if (snapshot.draftId) {
                     if (const auto saved =
-                            draftStore_.findLevelById(*snapshot.draftId)) {
+                            draftStore_.findPuzzleById(*snapshot.draftId)) {
                         snapshot.draftName = saved->name;
                     } else {
                         snapshot.draftId.reset();
@@ -2084,12 +2110,12 @@ void MakerController::applyDraftDialogAction(
             if (maker.overworld()) {
                 openDraftDialog(mode, action.name);
             } else {
-                const auto saved = draftStore_.findLevelById(action.puzzleId);
+                const auto saved = draftStore_.findPuzzleById(action.puzzleId);
                 if (saved) {
                     openDraftDialog(mode, saved->name);
-                    draftDialog_->savedLevelId = saved->id;
+                    draftDialog_->savedPuzzleId = saved->id;
                 } else {
-                    dialog.error = "This saved level is no longer available.";
+                    dialog.error = "This saved puzzle is no longer available.";
                 }
             }
         } catch (const std::exception& error) {
@@ -2136,14 +2162,14 @@ void MakerController::applyDraftDialogAction(
         const bool renaming = dialog.mode == MakerDraftDialogMode::RenameDraft;
         std::string renamed;
         try {
-            if (dialog.savedLevelId) {
+            if (dialog.savedPuzzleId) {
                 if (renaming) {
-                    auto saved = draftStore_.renameLevel(
-                        *dialog.savedLevelId, action.name);
+                    auto saved = draftStore_.renamePuzzle(
+                        *dialog.savedPuzzleId, action.name);
                     maker.updateSavedDraftName(saved.id, saved.name);
                     renamed = std::move(saved.name);
                 } else {
-                    draftStore_.deleteLevel(*dialog.savedLevelId);
+                    draftStore_.deletePuzzle(*dialog.savedPuzzleId);
                 }
             } else if (maker.overworld()) {
                 if (renaming) {
@@ -2156,7 +2182,7 @@ void MakerController::applyDraftDialogAction(
                     draftStore_.deleteOverworld(dialog.pendingName);
                 }
             } else {
-                dialog.error = "This saved level is no longer available.";
+                dialog.error = "This saved puzzle is no longer available.";
                 return;
             }
         } catch (const std::exception& error) {
@@ -2164,8 +2190,8 @@ void MakerController::applyDraftDialogAction(
             return;
         }
         if (!renaming)
-            maker.detachDeletedDraft(dialog.pendingName, dialog.savedLevelId);
-        if (!maker.overworld()) refreshSavedLevels();
+            maker.detachDeletedDraft(dialog.pendingName, dialog.savedPuzzleId);
+        if (!maker.overworld()) refreshSavedPuzzles();
         updateAutosave(maker, true);
         openDraftDialog(MakerDraftDialogMode::Load, renamed);
         return;
@@ -2196,10 +2222,10 @@ void MakerController::applyDraftDialogAction(
                 try {
                     const auto saved = action.puzzleId.empty()
                         ? std::nullopt
-                        : draftStore_.findLevelById(action.puzzleId);
+                        : draftStore_.findPuzzleById(action.puzzleId);
                     if (!saved && !action.name.empty()) {
                         dialog.error =
-                            "This saved level is no longer available.";
+                            "This saved puzzle is no longer available.";
                         return;
                     }
                     const auto name =
@@ -2207,11 +2233,11 @@ void MakerController::applyDraftDialogAction(
                     const auto id =
                         saved ? std::optional { saved->id } : std::nullopt;
                     const auto* selector =
-                        maker.levelSelectorAt(*dialog.itemCell);
+                        maker.puzzleSelectorAt(*dialog.itemCell);
                     changed = selector && !selector->target &&
                         selector->draftId == id && selector->draftName == name;
                     if (!changed)
-                        changed = maker.attachSelectorLevel(
+                        changed = maker.attachSelectorPuzzle(
                             *dialog.itemCell, name, id);
                 } catch (const std::exception& error) {
                     dialog.error = error.what();
@@ -2285,7 +2311,7 @@ void MakerController::applyDraftDialogAction(
     }
 
     if (dialog.mode == MakerDraftDialogMode::Load && !action.puzzleId.empty())
-        dialog.savedLevelId = action.puzzleId;
+        dialog.savedPuzzleId = action.puzzleId;
     const std::string_view name =
         dialog.mode == MakerDraftDialogMode::Overwrite ||
             dialog.mode == MakerDraftDialogMode::Discard
@@ -2297,7 +2323,7 @@ void MakerController::applyDraftDialogAction(
             name == maker.draftName();
         switch (maker.saveDraft(draftStore_, name, overwrite, &moodLibrary_)) {
         case MakerSession::SaveDraftResult::Saved:
-            if (!maker.overworld()) refreshSavedLevels();
+            if (!maker.overworld()) refreshSavedPuzzles();
             updateAutosave(maker, true);
             closeDraftDialog();
             return;
@@ -2311,9 +2337,9 @@ void MakerController::applyDraftDialogAction(
         dialog.mode == MakerDraftDialogMode::Load &&
         maker.hasUnsavedChanges()) {
         openDraftDialog(MakerDraftDialogMode::Discard, name);
-        if (!action.puzzleId.empty()) draftDialog_->savedLevelId = action.puzzleId;
+        if (!action.puzzleId.empty()) draftDialog_->savedPuzzleId = action.puzzleId;
         return;
-    } else if (maker.loadDraft(draftStore_, name, dialog.savedLevelId)) {
+    } else if (maker.loadDraft(draftStore_, name, dialog.savedPuzzleId)) {
         updateAutosave(maker, true);
         resetViewportFraming();
         closeDraftDialog();
@@ -2328,14 +2354,14 @@ void MakerController::startPlaytest()
     session_->cancelMove();
     updateAutosave(*session_, true);
     std::optional<OverworldMap> world;
-    std::optional<Level> level;
+    std::optional<Puzzle> puzzleBoard;
     if (session_->overworld()) {
         world = session_->buildOverworldPlaytestMap();
-        if (world) level = world->level();
+        if (world) puzzleBoard = world->board();
     } else {
-        level = session_->buildPlaytestLevel();
+        puzzleBoard = session_->buildPlaytestPuzzle();
     }
-    if (!level) {
+    if (!puzzleBoard) {
         queueSound(UiSound::Error);
         return;
     }
@@ -2346,19 +2372,19 @@ void MakerController::startPlaytest()
         try {
             readPuzzleCatalog();
             for (const auto& selector : playtest.overworld->selectors()) {
-                const auto* saved = makerLevelFromCatalog(savedLevels_, selector.draftId,
-                    selector.draftName, retiredLevelNames_);
+                const auto* saved = makerPuzzleFromCatalog(savedPuzzles_, selector.draftId,
+                    selector.draftName, retiredPuzzleNames_);
                 if (saved)
                     playtest.selectorTargets.emplace(selector.runtimeId, *saved);
             }
         } catch (const std::exception& error) {
             log::warning(log::Category::Gameplay)
-                << "Could not list saved Maker levels: " << error.what();
+                << "Could not list saved Maker puzzles: " << error.what();
         }
     }
     initializePlaytestBoard(
         playtest.board,
-        std::move(*level),
+        std::move(*puzzleBoard),
         playtest.overworld ? &*playtest.overworld : nullptr);
     host_.blurTextInput();
     ui_.cancelPointerInteraction();
@@ -2369,20 +2395,20 @@ void MakerController::startPlaytest()
 
 void MakerController::initializePlaytestBoard(
     PlaytestBoard& board,
-    Level level,
+    Puzzle puzzleBoard,
     const OverworldMap* world)
 {
-    board.level = std::move(level);
+    board.puzzle = std::move(puzzleBoard);
     host_.configurePlaytest(board.session, board.presentation);
-    board.session.reset(board.level);
+    board.session.reset(board.puzzle);
     board.presentation.resetEntities(board.session.state());
     const CameraAngles angles =
-        makerPlaytestAngles(board.level, world, board.session.state());
+        makerPlaytestAngles(board.puzzle, world, board.session.state());
     board.presentation.updateCameraPitch(angles.pitchDegrees, 0.0f, 0.0f);
     board.presentation.updateCameraYaw(angles.yawDegrees, 0.0f, 0.0f);
-    board.solved = rules::isAtUnlockedEnd(board.level, board.session.state());
-    host_.ensureLevelAssets(board.level);
-    host_.setAtmosphere(board.level);
+    board.solved = rules::isAtUnlockedEnd(board.puzzle, board.session.state());
+    host_.ensurePuzzleAssets(board.puzzle);
+    host_.setAtmosphere(board.puzzle);
 }
 
 void MakerController::endPlaytest()
@@ -2403,7 +2429,7 @@ void MakerController::exitPlaytestBoard()
         return;
     }
     playtest.puzzle.reset();
-    host_.setAtmosphere(playtest.board.level);
+    host_.setAtmosphere(playtest.board.puzzle);
     ui_.cancelPointerInteraction();
 }
 
@@ -2414,13 +2440,13 @@ const OverworldSelectorRuntime* MakerController::currentPlaytestSelector() const
         playtest.board.session.readingLectern())
         return nullptr;
     const auto* selector = CampaignSession::selectorForInteraction(
-        playtest.board.level, playtest.board.session);
-    return selector ? MakerLevelProgress::findSelector(
+        playtest.board.puzzle, playtest.board.session);
+    return selector ? MakerPuzzleProgress::findSelector(
                           playtest.overworld->selectors(), selector->id)
                     : nullptr;
 }
 
-const MakerDraftStore::SavedLevel* MakerController::playtestTarget(
+const MakerDraftStore::SavedPuzzle* MakerController::playtestTarget(
     const OverworldSelectorRuntime& selector) const
 {
     const auto& targets = playtest_->selectorTargets;
@@ -2443,39 +2469,39 @@ std::optional<uint32_t> MakerController::playtestPrerequisite(
         });
 }
 
-ScreenSelectorStatus MakerController::playtestSelectorStatus(
+PuzzleSelectorStatus MakerController::playtestSelectorStatus(
     const OverworldSelectorRuntime& selector) const
 {
     const auto& playtest = *playtest_;
     const auto* target = playtestTarget(selector);
-    if (!target || playtest.invalidLevels.contains(target->id) ||
+    if (!target || playtest.invalidPuzzles.contains(target->id) ||
         playtestPrerequisite(selector)) {
-        return ScreenSelectorStatus::Unavailable;
+        return PuzzleSelectorStatus::Unavailable;
     }
     return playtest.progress.solved(target->id)
-        ? ScreenSelectorStatus::Solved
-        : ScreenSelectorStatus::Playable;
+        ? PuzzleSelectorStatus::Solved
+        : PuzzleSelectorStatus::Playable;
 }
 
 bool MakerController::tryEnterPlaytestSelector()
 {
     const auto* selector = currentPlaytestSelector();
     if (!selector ||
-        playtestSelectorStatus(*selector) == ScreenSelectorStatus::Unavailable)
+        playtestSelectorStatus(*selector) == PuzzleSelectorStatus::Unavailable)
         return false;
 
     auto& playtest = *playtest_;
     const auto& target = *playtestTarget(*selector);
     try {
-        auto level = Level::loadFromDefinition(
+        auto puzzleBoard = Puzzle::loadFromDefinition(
             draftStore_.loadById(target.id), target.name);
         auto& puzzle = playtest.puzzle.emplace();
         puzzle.id = target.id;
-        initializePlaytestBoard(puzzle.board, std::move(level), nullptr);
+        initializePlaytestBoard(puzzle.board, std::move(puzzleBoard), nullptr);
         if (puzzle.board.solved) playtest.progress.recordCompletion(target.id);
     } catch (const std::exception& error) {
         playtest.puzzle.reset();
-        playtest.invalidLevels.emplace(target.id, error.what());
+        playtest.invalidPuzzles.emplace(target.id, error.what());
         queueSound(UiSound::Error);
         return false;
     }
@@ -2489,24 +2515,24 @@ std::string MakerController::playtestSelectorHint(
 {
     const auto& playtest = *playtest_;
     if (!selector.draftName && !selector.draftId)
-        return "Attach a saved level to this selector in Maker.";
+        return "Attach a saved puzzle to this selector in Maker.";
     const auto* target = playtestTarget(selector);
     if (!target)
-        return "Saved level missing: " +
-            selector.draftName.value_or("Level Selector target");
-    if (const auto error = playtest.invalidLevels.find(target->id);
-        error != playtest.invalidLevels.end()) {
+        return "Saved puzzle missing: " +
+            selector.draftName.value_or("Puzzle Selector target");
+    if (const auto error = playtest.invalidPuzzles.find(target->id);
+        error != playtest.invalidPuzzles.end()) {
         return error->second;
     }
     const auto& selectors = playtest.overworld->selectors();
     if (const auto pending = playtestPrerequisite(selector)) {
         const auto* prerequisite =
-            MakerLevelProgress::findSelector(selectors, *pending);
+            MakerPuzzleProgress::findSelector(selectors, *pending);
         const auto* required =
             prerequisite ? playtestTarget(*prerequisite) : nullptr;
         return required
             ? "Complete " + required->name + " to unlock " + target->name + "."
-            : "The prerequisite selector needs a saved level attached.";
+            : "The prerequisite selector needs a saved puzzle attached.";
     }
     return target->name;
 }
@@ -2849,7 +2875,7 @@ void MakerController::activateBoardCursor(
             (void)maker.connectCell(cell);
             return;
         case MakerSession::Tool::ConnectSelectors:
-            (void)maker.clickLevelSelectorConnection(cell);
+            (void)maker.clickPuzzleSelectorConnection(cell);
             return;
         case MakerSession::Tool::Paint:
             if (maker.overworld() && !maker.placingTileDecoration() &&
@@ -2951,7 +2977,7 @@ bool MakerController::problemTargetPlayable(std::string_view id)
     const auto now = std::chrono::steady_clock::now();
     const auto cached = problemTargets_.find(key);
     // The Problems panel asks four times a second. Look at the file itself
-    // once a second; refreshSavedLevels() clears the timestamps, so the
+    // once a second; refreshSavedPuzzles() clears the timestamps, so the
     // panel still follows a save or rename made here at once.
     if (cached != problemTargets_.end() &&
         now - cached->second.checkedAt < std::chrono::seconds(1)) {
@@ -2975,7 +3001,7 @@ bool MakerController::problemTargetPlayable(std::string_view id)
 
     bool playable = false;
     try {
-        (void)Level::loadFromDefinition(draftStore_.loadById(id), key);
+        (void)Puzzle::loadFromDefinition(draftStore_.loadById(id), key);
         playable = true;
     } catch (const std::exception&) { // NOLINT(bugprone-empty-catch)
         // Incomplete drafts can be saved but cannot be entered through a
@@ -2989,7 +3015,7 @@ bool MakerController::problemTargetPlayable(std::string_view id)
 void MakerController::refreshProblems(bool force)
 {
     const auto now = std::chrono::steady_clock::now();
-    // Scan loaded boards and saved-level metadata only while the panel is
+    // Scan loaded boards and saved-puzzle metadata only while the panel is
     // visible.
     if (!force && now - problemsCheckedAt_ < std::chrono::milliseconds(250))
         return;
@@ -2999,11 +3025,11 @@ void MakerController::refreshProblems(bool force)
             // save or rename, and resolves legacy names the way the selector
             // labels and Test Play do. Asking the store instead scanned the
             // drafts directory on every refresh.
-            const auto* saved = makerLevelFromCatalog(
-                savedLevels_,
+            const auto* saved = makerPuzzleFromCatalog(
+                savedPuzzles_,
                 std::nullopt,
                 std::string(name),
-                retiredLevelNames_);
+                retiredPuzzleNames_);
             return saved && problemTargetPlayable(saved->id);
         },
         [this](std::string_view id) { return problemTargetPlayable(id); });
@@ -3026,7 +3052,7 @@ void MakerController::jumpToProblem(const MakerSession::Problem& problem)
     maker.clearSelection();
     maker.clearTileInspection();
     maker.clearLinkSelection();
-    maker.clearLevelSelectorSource();
+    maker.clearPuzzleSelectorSource();
     resetViewportFraming();
     problemFocus_ = problem;
     if (problem.cell && makerScreenContains(maker.editor(), *problem.cell)) {
@@ -3069,11 +3095,11 @@ void MakerController::drawPlaytestWorkspace(
             exitPlaytestBoard();
         } else if (const auto cell = board.session.readingLectern()) {
             host_.drawLectern(
-                board.lecternDialog, board.level, *cell, viewport);
+                board.lecternDialog, board.puzzle, *cell, viewport);
         } else if (
             selector &&
             playtestSelectorStatus(*selector) !=
-                ScreenSelectorStatus::Unavailable) {
+                PuzzleSelectorStatus::Unavailable) {
             drawPlaytestSelectorPrompt(scene, viewport);
         }
     }
@@ -3198,7 +3224,7 @@ void MakerController::resolveBoardCells(WorkspaceFrame& frame)
             linkKind = LinkKind::Source;
             break;
         case ProblemKind::MissingPlayerStart:
-        case ProblemKind::BrokenLevelSelector:
+        case ProblemKind::BrokenPuzzleSelector:
             break;
         }
         if (linkKind)
@@ -3217,7 +3243,7 @@ std::optional<GridPosition3> MakerController::pickAreaCell(
     Vec2 position)
 {
     const MakerSession& maker = *session_;
-    const LevelEditor& editor = maker.editor();
+    const PuzzleEditor& editor = maker.editor();
     if (!frame.canPick) return std::nullopt;
     const int layer = static_cast<int>(editor.activeLayer());
     auto cell = host_.pickCell(position, frame.scene);
@@ -3257,7 +3283,7 @@ std::optional<MakerAreaViewState::Outline> MakerController::projectOutline(
 void MakerController::resolveAreaState(WorkspaceFrame& frame)
 {
     MakerSession& maker = *session_;
-    const LevelEditor& editor = maker.editor();
+    const PuzzleEditor& editor = maker.editor();
     frame.areaSelection = maker.selection();
     frame.area = MakerAreaViewState {
         .mode = frame.inspecting ? std::nullopt : makerAreaMode(maker.tool()),
@@ -3333,7 +3359,7 @@ std::optional<GridPosition3> MakerController::resolveHover(
 void MakerController::resolveHoverState(WorkspaceFrame& frame)
 {
     MakerSession& maker = *session_;
-    const LevelEditor& editor = maker.editor();
+    const PuzzleEditor& editor = maker.editor();
     const auto& keys = frame.input.makerEditor;
     if (frame.modalOpen) areaDragAnchor_.reset();
     frame.moving = !frame.inspecting && keys.moving && !keys.pickModifier;
@@ -3368,7 +3394,7 @@ void MakerController::resolveHoverState(WorkspaceFrame& frame)
 void MakerController::buildLinkOverlay(WorkspaceFrame& frame)
 {
     MakerSession& maker = *session_;
-    const LevelEditor& editor = maker.editor();
+    const PuzzleEditor& editor = maker.editor();
     if (frame.connecting) {
         frame.wiring.inspector.detail =
             "Select a device, signal source, portal, movable object, or red beam emitter on the "
@@ -3473,20 +3499,20 @@ void MakerController::buildLinkOverlay(WorkspaceFrame& frame)
 void MakerController::buildSelectorOverlay(WorkspaceFrame& frame)
 {
     MakerSession& maker = *session_;
-    const LevelEditor& editor = maker.editor();
+    const PuzzleEditor& editor = maker.editor();
     frame.hoveredSelector = frame.hovered && maker.overworld()
-        ? maker.levelSelectorAt(*frame.hovered)
+        ? maker.puzzleSelectorAt(*frame.hovered)
         : nullptr;
     if (frame.ordering) {
-        const auto source = maker.selectedLevelSelectorSource();
+        const auto source = maker.selectedPuzzleSelectorSource();
         frame.wiring.inspector.kind = MakerLinkInspector::Kind::Selector;
         frame.wiring.inspector.canClear = source.has_value();
         frame.wiring.inspector.detail = source
-            ? "Click the level this prerequisite unlocks. Click the same "
+            ? "Click the puzzle this prerequisite unlocks. Click the same "
               "destination again to remove the connection."
-            : "Click a Level Selector to choose the prerequisite.";
+            : "Click a Puzzle Selector to choose the prerequisite.";
         if (source) {
-            if (const auto* selector = maker.levelSelectorAt(*source)) {
+            if (const auto* selector = maker.puzzleSelectorAt(*source)) {
                 frame.wiring.title = std::string(selectorLabel(selector));
             } else {
                 frame.wiring.title = "Prerequisite selected";
@@ -3494,7 +3520,7 @@ void MakerController::buildSelectorOverlay(WorkspaceFrame& frame)
         }
         const auto projectSelector =
             [&](GridPosition3 cell) -> std::optional<Vec2> {
-            if (!frame.canPick || !maker.levelSelectorAt(cell) ||
+            if (!frame.canPick || !maker.puzzleSelectorAt(cell) ||
                 (editor.layerLocked() &&
                  std::cmp_not_equal(cell.z, editor.activeLayer())))
                 return std::nullopt;
@@ -3506,7 +3532,7 @@ void MakerController::buildSelectorOverlay(WorkspaceFrame& frame)
         };
         constexpr Vec4 connected { 0.54f, 0.86f, 0.77f, 1.0f };
         constexpr Vec4 selected { 1.0f, 0.77f, 0.43f, 1.0f };
-        for (const auto& connection : maker.levelSelectorConnections()) {
+        for (const auto& connection : maker.puzzleSelectorConnections()) {
             const auto from = projectSelector(connection.source);
             const auto to = projectSelector(connection.destination);
             const bool highlight =
@@ -3520,14 +3546,14 @@ void MakerController::buildSelectorOverlay(WorkspaceFrame& frame)
                 frame.wiring.members.push_back(
                     "Unlocks " +
                     std::string(selectorLabel(
-                        maker.levelSelectorAt(connection.destination))));
+                        maker.puzzleSelectorAt(connection.destination))));
             } else if (source == connection.destination) {
                 if (from)
                     frame.wiring.markers.push_back({ *from, color, false });
                 frame.wiring.members.push_back(
                     "Requires " +
                     std::string(selectorLabel(
-                        maker.levelSelectorAt(connection.source))));
+                        maker.puzzleSelectorAt(connection.source))));
             }
         }
         if (source) {
@@ -3547,7 +3573,7 @@ void MakerController::buildSelectorOverlay(WorkspaceFrame& frame)
 void MakerController::buildInspectionMarkers(WorkspaceFrame& frame)
 {
     const MakerSession& maker = *session_;
-    const LevelEditor& editor = maker.editor();
+    const PuzzleEditor& editor = maker.editor();
     if (frame.inspecting && frame.canPick && !frame.modalOpen) {
         const auto mark = [&](GridPosition3 cell,
                               TileType tile,
@@ -3581,7 +3607,7 @@ void MakerController::buildInspectionMarkers(WorkspaceFrame& frame)
 void MakerController::resolvePlacementHint(WorkspaceFrame& frame)
 {
     MakerSession& maker = *session_;
-    const LevelEditor& editor = maker.editor();
+    const PuzzleEditor& editor = maker.editor();
     const auto& keys = frame.input.makerEditor;
     frame.brush = editor.selectedTile();
     if (panel_ == MakerPanel::GroundPaint || isMakerDecorationPanel(panel_)) return;
@@ -3613,7 +3639,7 @@ void MakerController::resolvePlacementHint(WorkspaceFrame& frame)
         !maker.strokeActive() &&
         hoverStrokeMode == MakerSession::StrokeMode::Brush) {
         frame.selectorHint = std::string(selectorLabel(frame.hoveredSelector)) +
-            "  \xc2\xb7  Click to attach a level";
+            "  \xc2\xb7  Click to attach a puzzle";
     }
 }
 
@@ -3621,7 +3647,7 @@ std::string_view MakerController::placementHint(
     const WorkspaceFrame& frame) const
 {
     const MakerSession& maker = *session_;
-    const LevelEditor& editor = maker.editor();
+    const PuzzleEditor& editor = maker.editor();
     if (frame.inspecting && maker.overworld() && frame.hovered &&
         !makerScreenContains(editor, *frame.hovered)) {
         return "Switch to this screen to edit its tile properties.";
@@ -3644,7 +3670,7 @@ std::string_view MakerController::placementHint(
     if (frame.newOverworldScreen)
         return "Paint here to create an overworld screen.";
     if (maker.placingSelector())
-        return makerTileGuide::levelSelector.placementHint;
+        return makerTileGuide::puzzleSelector.placementHint;
     return makerTileGuide::forTile(frame.brush, maker.overworld())
         .placementHint;
 }
@@ -3687,12 +3713,12 @@ void MakerController::buildPropertyPanel(WorkspaceFrame& frame)
         };
     }
     const auto lighting = session_->editor().lighting();
-    frame.propertyPanel.hasScreenLighting = lighting.has_value();
+    frame.propertyPanel.hasBoardLighting = lighting.has_value();
     frame.propertyPanel.savedMoods = moodLibrary_.entries();
     if (lighting && lighting->customMood)
         frame.propertyPanel.linkedMood =
             moodLibrary_.find(lighting->customMood->name);
-    frame.propertyPanel.lighting = lighting.value_or(ScreenLighting {
+    frame.propertyPanel.lighting = lighting.value_or(BoardLighting {
         .sunAzimuthDegrees = presentationSettings_.lighting.sunAzimuthDegrees,
         .sunTiltDegrees = presentationSettings_.lighting.sunTiltDegrees,
     });
@@ -3701,13 +3727,13 @@ void MakerController::buildPropertyPanel(WorkspaceFrame& frame)
 void MakerController::resolveFrameRegion(WorkspaceFrame& frame)
 {
     MakerSession& maker = *session_;
-    const LevelEditor& editor = maker.editor();
+    const PuzzleEditor& editor = maker.editor();
     frame.frameRegion = frame.areaSelection;
     const auto frameCell = [&]() -> std::optional<GridPosition3> {
         if (frame.properties) return frame.properties->cell;
         if (frame.selectedLink) return frame.selectedLink->cell;
-        if (frame.ordering && maker.selectedLevelSelectorSource())
-            return maker.selectedLevelSelectorSource();
+        if (frame.ordering && maker.selectedPuzzleSelectorSource())
+            return maker.selectedPuzzleSelectorSource();
         return frame.areaSelection ? std::nullopt : frame.cursorCell;
     }();
     if (frameCell &&
@@ -3724,7 +3750,7 @@ void MakerController::resolveFrameRegion(WorkspaceFrame& frame)
 void MakerController::drawWorkspaceView(WorkspaceFrame& frame)
 {
     MakerSession& maker = *session_;
-    const LevelEditor& editor = maker.editor();
+    const PuzzleEditor& editor = maker.editor();
     frame.viewInput = MakerViewInput {
         .wheelY = frame.input.pointer.wheel.y,
         .wheelPosition = frame.wheelPosition,
@@ -3938,17 +3964,19 @@ bool MakerController::drawModal(WorkspaceFrame& frame)
             dialogInput.navigation.next |= navigationKeys_.down.pressed || navigationKeys_.right.pressed;
             dialogInput.navigation.activate |= navigationKeys_.activatePressed;
         }
-        if (dialog->mode == MakerDraftDialogMode::Campaigns ||
-            dialog->mode == MakerDraftDialogMode::ConfirmRemoveCampaign) {
+        const bool confirmingCampaignAction =
+            dialog->mode == MakerDraftDialogMode::ConfirmRemoveCampaign ||
+            dialog->mode == MakerDraftDialogMode::ConfirmPublishToRepository;
+        if (dialog->mode == MakerDraftDialogMode::Campaigns || confirmingCampaignAction) {
             dialogInput.navigation.previous |= navigationKeys_.up.pressed;
             dialogInput.navigation.next |= navigationKeys_.down.pressed;
         }
-        if (dialog->mode == MakerDraftDialogMode::ConfirmRemoveCampaign) {
+        if (confirmingCampaignAction) {
             dialogInput.navigation.previous |= navigationKeys_.left.pressed;
             dialogInput.navigation.next |= navigationKeys_.right.pressed;
         }
         if (dialog->mode == MakerDraftDialogMode::Campaigns ||
-            dialog->mode == MakerDraftDialogMode::ConfirmRemoveCampaign ||
+            confirmingCampaignAction ||
             dialog->mode == MakerDraftDialogMode::NewDraft ||
             dialog->mode == MakerDraftDialogMode::DiscardNew ||
             dialog->mode == MakerDraftDialogMode::ConfirmDeleteLayer ||
@@ -3991,6 +4019,8 @@ bool MakerController::drawModal(WorkspaceFrame& frame)
                 .bundledCampaign = dialog->mode == MakerDraftDialogMode::ConfirmRemoveCampaign
                     ? dialog->campaignToRemove == CampaignLibrary::defaultId
                     : campaign_ && campaign_->bundled,
+                .canPublishToRepository = dialog->mode == MakerDraftDialogMode::Campaigns &&
+                    !repositoryPublishRoot().empty(),
                 .puzzles = dialog->puzzles,
                 .groundField = dialog->groundField,
                 .meshField = dialog->meshField,
@@ -4020,7 +4050,7 @@ void MakerController::refreshLayerView()
 bool MakerController::applyCommand(WorkspaceFrame& frame)
 {
     MakerSession& maker = *session_;
-    const LevelEditor& editor = maker.editor();
+    const PuzzleEditor& editor = maker.editor();
     const auto& keys = frame.input.makerEditor;
     const auto applyPaletteAction = [&] {
         std::optional<uint32_t> rotation;
@@ -4222,7 +4252,7 @@ bool MakerController::applyCommand(WorkspaceFrame& frame)
         break;
     }
     case MakerCommand::PaintSelector:
-        maker.selectLevelSelectorBrush();
+        maker.selectPuzzleSelectorBrush();
         break;
     case MakerCommand::Help:
         maker.endStroke();
@@ -4294,7 +4324,7 @@ bool MakerController::applyCommand(WorkspaceFrame& frame)
         break;
     case MakerCommand::ClearLinkSelection:
         if (frame.ordering)
-            maker.clearLevelSelectorSource();
+            maker.clearPuzzleSelectorSource();
         else
             maker.clearLinkSelection();
         break;
@@ -4431,7 +4461,7 @@ bool MakerController::applyCommand(WorkspaceFrame& frame)
         const auto& panel = frame.propertyPanel;
         auto source = panel.lighting;
         if (panel.linkedMood) source.customMood = *panel.linkedMood;
-        const auto palette = panel.hasScreenLighting
+        const auto palette = panel.hasBoardLighting
             ? source.palette()
             : presentationSettings_.lightingPalette();
         moodDialog_.emplace(std::move(source), palette);
@@ -4664,7 +4694,7 @@ void MakerController::handleBoardPointer(WorkspaceFrame& frame)
             if (const auto cell =
                     pickBoardCell(frame, *ui_.mousePressPosition())) {
                 if (tool == MakerSession::Tool::ConnectSelectors)
-                    (void)maker.clickLevelSelectorConnection(*cell);
+                    (void)maker.clickPuzzleSelectorConnection(*cell);
                 else
                     (void)maker.connectCell(*cell);
             }

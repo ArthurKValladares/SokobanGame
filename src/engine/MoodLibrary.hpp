@@ -1,6 +1,6 @@
 #pragma once
 
-#include "engine/ScreenLighting.hpp"
+#include "engine/BoardLighting.hpp"
 
 #include <filesystem>
 #include <string>
@@ -9,14 +9,14 @@
 
 namespace sokoban {
 
-// Gameplay and both editors resolve named screen moods through this collection.
+// Gameplay and both editors resolve named board moods through this collection.
 class MoodLibrary {
 public:
     explicit MoodLibrary(std::filesystem::path path);
 
     [[nodiscard]] const std::vector<NamedLightingMood>& entries() const { return entries_; }
     [[nodiscard]] const NamedLightingMood* find(std::string_view name) const;
-    // The embedded copy supplies the palette when opening a screen without its library.
+    // The embedded copy supplies the palette when opening a board without its library.
     [[nodiscard]] const NamedLightingMood& resolve(const NamedLightingMood& embedded) const;
     [[nodiscard]] const std::string& status() const { return status_; }
     // Saving an existing name updates its library entry.

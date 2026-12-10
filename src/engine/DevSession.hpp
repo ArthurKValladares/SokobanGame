@@ -16,7 +16,7 @@ namespace sokoban {
 struct DevSession {
     // Continue the active slot on launch instead of showing the title.
     bool resumeOnLaunch = true;
-    // The level document open in the editor, as a source path. Empty when the
+    // The puzzle document open in the editor, as a source path. Empty when the
     // editor had nothing open.
     std::filesystem::path editorDocument;
     // Whether the editor view (rather than gameplay) was showing.

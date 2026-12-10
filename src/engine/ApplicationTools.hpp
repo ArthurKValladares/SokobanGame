@@ -9,8 +9,8 @@
 #include "engine/DecorationGizmo.hpp"
 #include "engine/DecorationMeshCatalog.hpp"
 #include "engine/DetachedCamera.hpp"
-#include "engine/LevelEditor.hpp"
-#include "engine/LevelEditorDebugUi.hpp"
+#include "engine/PuzzleEditor.hpp"
+#include "engine/PuzzleEditorDebugUi.hpp"
 #include "engine/LogDebugUi.hpp"
 #include "engine/OverworldMapEditor.hpp"
 #include "engine/ProfilerDebugUi.hpp"
@@ -46,14 +46,13 @@ namespace sokoban {
 class ApplicationTools {
 public:
     [[nodiscard]] bool matchingOverworldEditorRoot();
-    [[nodiscard]] const Level::Definition* groundPaintingNeighborDefinition(
+    [[nodiscard]] const Puzzle::Definition* groundPaintingNeighborDefinition(
         OverworldScreenId screen) const;
     void initialize(
-        const std::filesystem::path& sourceLevelRoot,
+        const std::filesystem::path& sourceCampaignRoot,
         const std::filesystem::path& sourceAssetRoot,
         const std::filesystem::path& runtimeAssetRoot,
-        int currentLevel,
-        int currentScreen,
+        PuzzleId currentPuzzle,
         AssetManifest& manifest,
         AnimationCatalog& animations);
     // The mesh library lists every model file under the source asset tree,
@@ -152,7 +151,7 @@ public:
     void releaseDetachedCameraMouse(SDL_Window* window);
     void shutdownDetachedCamera(SDL_Window* window);
     [[nodiscard]] bool detachedCameraActive() const;
-    // The level editor's tool cursors: the eyedropper while the Pick Tile key
+    // The puzzle editor's tool cursors: the eyedropper while the Pick Tile key
     // is held over the board and the link-color brush (tipped with the active
     // link color) while the Paint Link Color key is. updateEditorInteraction
     // decides which one the pointer wants; this shows it, or the ordinary
@@ -163,17 +162,17 @@ public:
     // window still exists.
     void shutdownEditorCursors();
     [[nodiscard]] bool detachedCameraCapturingMouse() const;
-    // A screen or draft was just solved: record it into solutions/ on a
+    // A puzzle or draft was just solved. Record it in solutions/ on a
     // worker thread (engine/SolutionStore.hpp). Jobs run one at a time, in
     // order; results go to the Log and the Solutions panel.
     void saveSolve(solution::SolveToStore solve);
-    // Re-files recordings after level files change, e.g. a draft was saved.
+    // Re-files recordings after puzzle files change, e.g. a draft was saved.
     void requestSolutionReconcile();
     // Every frame: reports a finished job and starts the next one.
     void serviceSolutionStore();
     // Finishes active and queued recordings before the developer app exits.
     void flushSolutionStore() noexcept;
-    // Level Editor panel section: what the store did recently.
+    // Puzzle Editor panel section: what the store did recently.
     void drawSolutionPanel();
     void drawManifestReloadStatus();
     [[nodiscard]] bool bakeTileThumbnails(
@@ -193,9 +192,9 @@ public:
     TuningDebugUi tuningDebugUi { SOKOBAN_SOURCE_ROOT_DIR };
     AssetManifestEditor assetManifestEditor;
     AssetManifestDebugUi assetManifestDebugUi;
-    LevelEditor levelEditor;
+    PuzzleEditor puzzleEditor;
     OverworldMapEditor overworldMapEditor;
-    LevelEditorDebugUi levelEditorDebugUi;
+    PuzzleEditorDebugUi puzzleEditorDebugUi;
     AnimationPreviewDebugUi animationPreviewDebugUi;
     AnimationCatalogEditor animationCatalogEditor;
     AnimationCatalogDebugUi animationCatalogDebugUi;
@@ -215,7 +214,7 @@ private:
 
     bool prepareOverworldGroundPainting(
         SplatPainter::OpenRequest& request,
-        std::optional<Level::GroundSplat> selectedSplat,
+        std::optional<Puzzle::GroundSplat> selectedSplat,
         AssetManifest& manifest,
         VulkanRenderer& renderer);
     std::vector<OverworldDefinitionOverride> groundPaintingDefinitions_;
@@ -225,7 +224,7 @@ private:
 
     // A held-button tile drag. Each board column is edited at most once per
     // stroke, so holding still does not stack tiles or erase down through
-    // layers, and LevelEditor folds the whole stroke into one undo record.
+    // layers, and PuzzleEditor folds the whole stroke into one undo record.
     struct TileStroke {
         bool deleting = false;
         bool replaceLayer = false;

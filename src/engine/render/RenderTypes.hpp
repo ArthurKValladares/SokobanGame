@@ -2,7 +2,7 @@
 
 #include "engine/FrameArray.hpp"
 #include "engine/GroundBlendMask.hpp"
-#include "engine/LevelLocation.hpp"
+#include "engine/PuzzleId.hpp"
 #include "engine/Math.hpp"
 #include "engine/render/NineSlice.hpp"
 #include "engine/render/Tonemap.hpp"
@@ -135,26 +135,15 @@ inline constexpr std::string_view groundSplatTexture3Name = "GroundAutumnRock";
 inline constexpr std::string_view groundRockSideTextureName = "GroundRockSide";
 inline constexpr std::string_view groundSplatMapTextureName = "GroundSplatMap";
 
-// Each screen may declare its own splat map as "GroundSplatMap<level>_<screen>".
-// Screens without one share `groundSplatMapTextureName`, which is also what the
-// editor uses: it edits a document, which belongs to no screen.
-[[nodiscard]] inline std::string groundSplatMapTextureNameForScreen(
-    LevelLocation location)
+// Optional paint resources belong to a stable puzzle ID.
+[[nodiscard]] inline std::string groundSplatMapTextureNameForPuzzle(PuzzleId puzzle)
 {
-    return std::string(groundSplatMapTextureName) +
-        std::to_string(location.level) + '_' + std::to_string(location.screen);
+    return std::string(groundSplatMapTextureName) + "Puzzle" + std::to_string(puzzle.value);
 }
 
-// Manifest-relative asset path for a screen's map. Must match the file name
-// tools/make_ground_textures.py writes, or the generator and the editor would
-// create two different files for the same screen. AssetManifestTests pins the
-// shipped manifest's paths against this.
-[[nodiscard]] inline std::string groundSplatMapAssetPathForScreen(
-    LevelLocation location)
+[[nodiscard]] inline std::string groundSplatMapAssetPathForPuzzle(PuzzleId puzzle)
 {
-    return "custom/textures/ground_splat_level" +
-        std::to_string(location.level) + "_screen" +
-        std::to_string(location.screen) + ".png";
+    return "custom/textures/" + groundSplatMapTextureNameForPuzzle(puzzle) + ".png";
 }
 
 // Stable-ID naming for separately authored overworld screens. These must not
@@ -258,14 +247,13 @@ template <typename FindTextureByName>
 // a RenderTexture (`noTexture` when the manifest has no such entry); it is a
 // template so this header stays independent of AssetManifest.
 template <typename FindTextureByName>
-[[nodiscard]] GroundSplatTextures groundSplatTexturesForScreen(
+[[nodiscard]] GroundSplatTextures groundSplatTexturesForPuzzle(
     FindTextureByName findTextureByName,
-    std::optional<LevelLocation> location)
+    std::optional<PuzzleId> location)
 {
     char name[64] {};
     if (location) {
-        std::snprintf(name, sizeof(name), "GroundSplatMap%d_%d",
-            location->level, location->screen);
+        std::snprintf(name, sizeof(name), "GroundSplatMapPuzzle%d", location->value);
     }
     const RenderTexture screenMap = location
         ? findTextureByName(std::string_view(name))
@@ -283,7 +271,7 @@ template <typename FindTextureByName>
     uint32_t screenId, bool useNumberedGroundMaps = true)
 {
     if (!useNumberedGroundMaps)
-        return groundSplatTexturesForScreen(findTextureByName, std::nullopt);
+        return groundSplatTexturesForPuzzle(findTextureByName, std::nullopt);
     char name[64] {};
     std::snprintf(name, sizeof(name), "GroundSplatMapOverworld%u", screenId);
     const RenderTexture screenMap = findTextureByName(std::string_view(name));
@@ -972,9 +960,9 @@ struct RenderFrameData {
     uint32_t waterRippleCount = 0;
     std::array<RockScratch, rockScratchCapacity> rockScratches {};
     std::size_t rockScratchCount = 0;
-    uint32_t levelWidth = 0;
-    uint32_t levelHeight = 0;
-    uint32_t levelDepth = 1;
+    uint32_t boardWidth = 0;
+    uint32_t boardHeight = 0;
+    uint32_t boardDepth = 1;
     uint32_t gridPickBorder = 0;
     std::optional<CameraExtent> cameraExtent;
     // Optional second fitted extent for a continuous zoom between two views.
@@ -1051,7 +1039,7 @@ struct RenderFrameData {
     float animationTransitionTimeSeconds = 0.0f;
     // Fullscreen close/reveal amount for world replacement. Kept in the
     // prepared frame so command recording never reaches back into Application.
-    float levelTransitionAmount = 0.0f;
+    float worldTransitionAmount = 0.0f;
 
 private:
     // These image and descriptor leases must run their destructors, including

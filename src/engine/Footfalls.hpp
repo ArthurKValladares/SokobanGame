@@ -18,7 +18,7 @@ namespace sokoban {
 class AssetManifest;
 class FrameArena;
 class GameplayPresentation;
-class Level;
+class Puzzle;
 
 // What `loadHeroSkeletons` reads, gathered where the manifest may be read:
 // the load itself only opens files, so it can run on another thread.
@@ -158,7 +158,7 @@ private:
 // A hero an undo is walking backward is left out as well, since its feet
 // come down where they once went up.
 void heroesOnGround(
-    const Level& level,
+    const Puzzle& puzzle,
     const GameplayPresentation& presentation,
     std::vector<uint64_t>& heroes);
 

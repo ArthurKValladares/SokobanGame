@@ -5,21 +5,21 @@ Produces PNGs in `assets/custom/textures/`:
 
 - `ground_grass.png` — the base ground layer. Tiles seamlessly.
 - `ground_rock.png`  — the detail layer blended on top. Tiles seamlessly.
-- `ground_splat.png` — the shared blend weight map, used by any screen without
+- `ground_splat.png` — the shared blend weight map, used by any board without
   one of its own.
-- `ground_splat_level<N>_screen<M>.png` — one blend map per screen, so every
-  screen gets its own grass/rock layout.
+- `GroundSplatMapPuzzle<ID>.png` — one blend map per puzzle, so every
+  puzzle gets its own grass/rock layout.
 - `ground_splat_overworld_<ID>.png` — one blend map per stable overworld screen
-  ID declared by `levels/overworld/layout.json`.
+  ID declared by `campaign/overworld/layout.json`.
 
 The material layers tile; the splat maps deliberately do not. Each splat
-map covers exactly one screen's board at SPLAT_TEXELS_PER_TILE texels per tile,
-which is what makes it paintable in the level editor: a repeating map would
+map covers exactly one board at SPLAT_TEXELS_PER_TILE texels per tile,
+which is what makes it paintable in the Maker: a repeating map would
 echo every brush stroke across the board.
 
-The per-screen maps are discovered from `levels/level<N>/screen<M>.scr` and the
-overworld layout, not hard-coded: after adding or removing a screen, re-run
-this script and update the matching manifest entry. A screen with no map of
+The board maps are discovered from `campaign/puzzles/puzzle<ID>.scr` and the
+overworld layout, not hard-coded: after adding or removing a puzzle or overworld screen, re-run
+this script and update the matching manifest entry. A board with no map of
 its own falls back to the shared `ground_splat.png`, so a missing file degrades
 to the old look rather than to untextured ground.
 
@@ -46,10 +46,10 @@ Tweakable knobs live in the CONSTANTS block below:
 Run from the repository root:  python tools/make_ground_textures.py
 
 Existing splat maps are never overwritten: once a map exists it may have been
-painted in the level editor, and generated and painted bytes are
+painted in the Maker, and generated and painted bytes are
 indistinguishable. Pass --force to regenerate them anyway (destroying painted
-work), and --prune to delete maps whose screen no longer exists.
-Outputs are committed assets; re-run only when a knob changes or a screen is
+work), and --prune to delete maps whose board no longer exists.
+Outputs are committed assets; re-run only when a knob changes or a board is
 added, then rebuild so the content pipeline re-stages them.
 """
 
@@ -70,7 +70,7 @@ import zlib
 TEXTURE_SIZE = 256
 # Size of the shared fallback map, which belongs to no board.
 SPLAT_SIZE = 256
-# Per-screen maps are exactly this many texels per board tile. The shader
+# Board-specific maps are exactly this many texels per board tile. The shader
 # recovers the board size by dividing the map's own dimensions by this, so
 # GROUND_SPLAT_TEXELS_PER_TILE in shaders/ground_splat.frag.glsl must match.
 # Raising it gives finer brush detail at 4x the bytes per doubling.
@@ -96,20 +96,14 @@ SPLAT_OCTAVES = 4
 SPLAT_CONTRAST = 1.9
 SPLAT_BIAS = -0.04
 
-# Each screen's map is generated from
-# SPLAT_SEED + LEVEL_SEED_STRIDE * (level + 1) + screen + 1, so every screen
-# looks different from every other and from the shared fallback while staying
-# reproducible. The stride is larger than any plausible screen count, which is
-# what keeps two different (level, screen) pairs off the same seed. Changing
-# either constant re-rolls every screen's layout.
-LEVEL_SEED_STRIDE = 1000
+# Each independent puzzle gets a reproducible seed from its stable ID.
 OVERWORLD_SEED_OFFSET = 10_000_000
 
 SEED = 20240607
 SPLAT_SEED = SEED + 2027
 
 OUTPUT_DIRECTORY = pathlib.Path("assets/custom/textures")
-LEVEL_DIRECTORY = pathlib.Path("levels")
+CAMPAIGN_DIRECTORY = pathlib.Path("campaign")
 MANIFEST_PATH = pathlib.Path("assets/manifest.json")
 
 
@@ -276,39 +270,13 @@ def generate_splat(width: int, height: int, seed: int) -> list[bytes]:
     return rows
 
 
-def _numbered_children(
-    root: pathlib.Path, prefix: str, suffix: str, directories: bool
-) -> list[int]:
-    """Indices of `<prefix><N><suffix>` entries under `root`, sorted ascending."""
-    if not root.is_dir():
-        return []
-    indices: list[int] = []
-    for entry in root.iterdir():
-        if entry.is_dir() != directories:
-            continue
-        name = entry.name
-        if not name.startswith(prefix) or not name.endswith(suffix):
-            continue
-        middle = name[len(prefix):len(name) - len(suffix)] if suffix else name[len(prefix):]
-        if middle.isdigit():
-            indices.append(int(middle))
-    return sorted(indices)
-
-
-def discover_screens(root: pathlib.Path) -> list[tuple[int, int]]:
-    """`(level, screen)` pairs found under `levels/level<N>/screen<M>.scr`.
-
-    Derived from the tree rather than a constant, so adding a level or a screen
-    and re-running the script is enough. `levels/Deleted` and anything else not
-    matching the naming convention is ignored.
-    """
-    screens: list[tuple[int, int]] = []
-    for level in _numbered_children(root, "level", "", directories=True):
-        for screen in _numbered_children(
-            root / f"level{level}", "screen", ".scr", directories=False
-        ):
-            screens.append((level, screen))
-    return screens
+def discover_puzzles(root: pathlib.Path) -> list[int]:
+    ids = []
+    for path in (root / "puzzles").glob("puzzle*.scr"):
+        match = re.fullmatch(r"puzzle(0|[1-9][0-9]*)\.scr", path.name)
+        if path.is_file() and match:
+            ids.append(int(match[1]))
+    return sorted(ids)
 
 
 def discover_overworld_screens(
@@ -335,7 +303,7 @@ def discover_overworld_screens(
 def board_size(path: pathlib.Path) -> tuple[int, int]:
     """`(width, height)` of a `.scr` board, in tiles.
 
-    Mirrors `Level::parseDefinition`: metadata/directive lines and empty lines
+    Mirrors `Puzzle::parseDefinition`: metadata/directive lines and empty lines
     are skipped, every other line is a row, and the board is as wide as its
     longest row and as tall as its tallest layer. Rows of spaces are real rows
     - only truly empty lines separate layers.
@@ -373,13 +341,13 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Regenerate splat maps that already exist. WITHOUT this flag "
              "existing maps are left alone, because they may have been "
-             "painted in the level editor and regenerating destroys that work.",
+             "painted in the Maker and regenerating destroys that work.",
     )
     parser.add_argument(
         "--prune",
         action="store_true",
-        help="Delete maps whose screen no longer exists. Off by default: a "
-             "screen removed by accident would otherwise take its painted map "
+        help="Delete maps whose board no longer exists. Off by default: a "
+             "board removed by accident would otherwise take its painted map "
              "with it.",
     )
     arguments = parser.parse_args(argv)
@@ -402,8 +370,8 @@ def main(argv: list[str] | None = None) -> int:
     written = ["ground_grass.png", "ground_rock.png"]
     kept = 0
 
-    # The shared map is the fallback for any screen without one of its own, and
-    # the only map the level editor previews when the document is not a screen.
+    # The shared map is the fallback for any board without one of its own, and
+    # the only map the Maker previews when the document has no saved board.
     # It has no board, so it uses the default square size; the shader derives
     # coverage from the map's dimensions either way.
     shared = OUTPUT_DIRECTORY / "ground_splat.png"
@@ -414,27 +382,27 @@ def main(argv: list[str] | None = None) -> int:
         kept += 1
     written.append("ground_splat.png")
 
-    screens = discover_screens(LEVEL_DIRECTORY)
-    if not screens:
+    puzzles = discover_puzzles(CAMPAIGN_DIRECTORY)
+    if not puzzles:
         print(
-            f"warning: no level<N>/screen<M>.scr files under {LEVEL_DIRECTORY}; "
+            f"warning: no puzzle files under {CAMPAIGN_DIRECTORY}; "
             "only the shared splat map was written",
             file=sys.stderr,
         )
-    for level, screen in screens:
-        name = f"ground_splat_level{level}_screen{screen}.png"
+    for puzzle in puzzles:
+        name = f"GroundSplatMapPuzzle{puzzle}.png"
         written.append(name)
         destination = OUTPUT_DIRECTORY / name
 
         # Existing maps are left alone. Once a map exists it may have been
-        # painted in the level editor, and there is no way to tell painted
+        # painted in the Maker, and there is no way to tell painted
         # bytes from generated ones - so the safe default is to never
         # regenerate, and to make destroying that work an explicit --force.
         if destination.is_file() and not arguments.force:
             kept += 1
             continue
 
-        source = LEVEL_DIRECTORY / f"level{level}" / f"screen{screen}.scr"
+        source = CAMPAIGN_DIRECTORY / "puzzles" / f"puzzle{puzzle}.scr"
         tiles_wide, tiles_high = board_size(source)
         # The shader divides the map's own dimensions by this constant to
         # recover the board size, so the two must agree exactly.
@@ -443,12 +411,12 @@ def main(argv: list[str] | None = None) -> int:
         screen_splat = generate_splat(
             width,
             height,
-            SPLAT_SEED + LEVEL_SEED_STRIDE * (level + 1) + screen + 1,
+            SPLAT_SEED + puzzle + 1,
         )
         write_png(destination, screen_splat, width, height, rgba=True)
         print(f"  wrote {name}: {tiles_wide}x{tiles_high} tiles -> {width}x{height}px")
 
-    overworld_screens = discover_overworld_screens(LEVEL_DIRECTORY)
+    overworld_screens = discover_overworld_screens(CAMPAIGN_DIRECTORY)
     for screen_id, source in overworld_screens:
         name = f"ground_splat_overworld_{screen_id}.png"
         written.append(name)
@@ -469,30 +437,30 @@ def main(argv: list[str] | None = None) -> int:
 
     if kept:
         print(f"kept {kept} existing splat map(s); pass --force to regenerate "
-              "(this discards anything painted in the level editor)")
+              "(this discards anything painted in the Maker)")
 
-    # Screens come and go. A map whose screen is gone is orphaned, but deleting
-    # it by default would throw away painted work the moment a screen is
+    # A map whose board is gone is orphaned, but deleting
+    # it by default would throw away painted work the moment a board is
     # removed by accident, so say so and let --prune do it.
     stale = sorted(
-        path for path in OUTPUT_DIRECTORY.glob("ground_splat_level*.png")
-        if path.name not in written)
+        path for path in OUTPUT_DIRECTORY.glob("GroundSplatMapPuzzle*.png")
+        if re.fullmatch(r"GroundSplatMapPuzzle[0-9]+\.png", path.name) and path.name not in written)
     stale.extend(sorted(
         path for path in OUTPUT_DIRECTORY.glob("ground_splat_overworld_*.png")
         if path.name not in written))
     for path in stale:
         if arguments.prune:
             path.unlink()
-            print(f"pruned {path} (no such screen)")
+            print(f"pruned {path} (no such board)")
         else:
-            print(f"note: {path} has no matching screen; pass --prune to delete",
+            print(f"note: {path} has no matching board; pass --prune to delete",
                   file=sys.stderr)
 
     for name in written:
         path = OUTPUT_DIRECTORY / name
         print(f"{path}: {path.stat().st_size} bytes")
 
-    return check_manifest(screens, overworld_screens) | check_texel_density()
+    return check_manifest(puzzles, overworld_screens) | check_texel_density()
 
 
 def check_texel_density() -> int:
@@ -535,13 +503,13 @@ def check_texel_density() -> int:
 
 
 def check_manifest(
-    screens: list[tuple[int, int]],
+    puzzles: list[int],
     overworld_screens: list[tuple[int, pathlib.Path]],
 ) -> int:
-    """Report screens whose manifest entry is missing, and stale entries.
+    """Report boards whose manifest entry is missing, and stale entries.
 
-    Writing the PNG is only half the job: without a `GroundSplatMap<N>_<M>`
-    texture in the manifest the screen silently falls back to the shared map,
+    Writing the PNG is only half the job: without a `GroundSplatMapPuzzle<ID>`
+    texture in the manifest the board silently falls back to the shared map,
     which still renders and so is easy to miss. A stale entry is louder (the
     content pipeline fails on the missing path) but is worth reporting here
     too, where the fix is obvious.
@@ -555,9 +523,9 @@ def check_manifest(
     declared = {
         texture["name"]
         for texture in manifest.get("textures", [])
-        if re.fullmatch(r"GroundSplatMap\d+_\d+", texture["name"])
+        if re.fullmatch(r"GroundSplatMapPuzzle\d+", texture["name"])
     }
-    expected = {f"GroundSplatMap{level}_{screen}" for level, screen in screens}
+    expected = {f"GroundSplatMapPuzzle{puzzle}" for puzzle in puzzles}
     declared_overworld = {
         texture["name"]
         for texture in manifest.get("textures", [])
@@ -574,10 +542,10 @@ def check_manifest(
         (declared - expected) | (declared_overworld - expected_overworld))
     for name in missing:
         print(f"warning: {MANIFEST_PATH} has no texture named {name}; "
-              "that screen will fall back to the shared splat map",
+              "that board will fall back to the shared splat map",
               file=sys.stderr)
     for name in stale:
-        print(f"warning: {MANIFEST_PATH} declares {name}, but no such screen "
+        print(f"warning: {MANIFEST_PATH} declares {name}, but no such board "
               "exists; remove it or the content pipeline will fail",
               file=sys.stderr)
     if missing or stale:

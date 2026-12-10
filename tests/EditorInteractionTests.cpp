@@ -63,7 +63,7 @@ void testEmptyBrushHasNoGeometry()
 
 void testGizmoTargetsConstantPixelLength()
 {
-    sokoban::Level::Decoration decoration;
+    sokoban::Puzzle::Decoration decoration;
     decoration.position = { 2.0f, 3.0f, 4.0f };
     const auto geometry =
         sokoban::EditorInteraction::decorationGizmoGeometry(
@@ -98,7 +98,7 @@ void testPointerPixelScaling()
 
 void testSelectorLabelsUseStableIdsAndWorldAnchors()
 {
-    const std::vector<sokoban::Level::ScreenSelector> selectors {
+    const std::vector<sokoban::Puzzle::PuzzleSelector> selectors {
         { .id = 2, .cell = { 1, 3, 1 } },
         { .id = 9, .cell = { 5, 7, 2 } },
     };
@@ -110,7 +110,7 @@ void testSelectorLabelsUseStableIdsAndWorldAnchors()
             }
             return sokoban::Vec2 { world.x * 10.0f, world.z * 20.0f };
         },
-        [](const sokoban::Level::ScreenSelector& selector) {
+        [](const sokoban::Puzzle::PuzzleSelector& selector) {
             return "Selector " + std::to_string(selector.id) +
                 ": Easy Plains / Screen 1";
         });

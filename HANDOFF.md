@@ -16,7 +16,7 @@ lecterns, and beams of light from pushable emitters. Green allows terrain phasin
 each orange beam doubles a hero's step distance, and pink-purple beams teleport
 heroes toward their endpoints. Gameplay and solution replay
 share the production action planner.
-Developer builds expose transactional level/asset/animation editors, live tuning,
+Developer builds expose transactional puzzle, asset and animation editors, live tuning,
 shader reload, profiling and source watching.
 
 The Maker is the player-facing editor for puzzle and overworld drafts, opened
@@ -50,7 +50,7 @@ remains release-signoff work in
   it keeps its kind when pushed and when a rotator turns it. Returning every
   mirror from `magicMirrorTileAt` fails 60 of those checks. `beams` runs the
   face-and-back table over all eight mirrors and holds a board of plain,
-  magic and mixed mirrors to one trace. `level` covers the `@mirror`
+  magic and mixed mirrors to one trace. `puzzle` covers the `@mirror`
   record's round trip and its errors, and that the symbols `1` to `4`, the
   raw ids and the stored names of the old mirrors are what they were. All 30
   recorded solutions replay unchanged: no shipped board has a plain mirror.
@@ -63,7 +63,7 @@ remains release-signoff work in
   bring them in line with the rest. Under Xvfb the bake needs a window
   manager (`openbox` served), because bake mode honours the profile's
   fullscreen setting and nothing else acknowledges it. Limits: no shipped
-  level uses a plain mirror; both kinds still sound of wood when pushed,
+  puzzle uses a plain mirror; both kinds still sound of wood when pushed,
   though the magic one is now silver on crystal; `PictureFrameLargeA`, the
   old mirror model, is still in the manifest with no tile using it.
 - Beams, 2026-12-02, in two passes. The owner built and ran the first on
@@ -105,7 +105,7 @@ remains release-signoff work in
   emitter but not its beam, which shows in play and playtest; the power
   covers terrain only, so a crystal or a character the beam passes is to a
   hero in it what it always was; a hero inside terrain is hidden by it,
-  marked only by the cloud the light raises; no shipped level uses an
+  marked only by the cloud the light raises; no shipped puzzle uses an
   emitter.
 - Repeated benchmark runner, 2026-12-01: real subprocess regression tests cover
   alternating order, discarded warmups, save isolation, route proof, timeouts,
@@ -174,14 +174,14 @@ remains release-signoff work in
   13 and lavapipe as `ci-debug`, warnings as errors, on top of the island
   mist change below. All 140 tests passed, and a 100-frame
   `--require-validation` run of a new game reported nothing.
-  `level_editor_debug_ui` has failed once in an earlier run on
+  `puzzle_editor_debug_ui` has failed once in an earlier run on
   `fencePaletteBuildsSeparatePartsAndKeepsRandomPreviewStable`, on the
   unchanged tree as well: "Randomize Fences" can draw the arrangement it
   started with. The changed engine files were also compiled, not linked or
   run, with the `ci-release` flags, where developer tools are off. None of
   this has been built on Windows or run on a hardware GPU. Measured on
   lavapipe under validation with a Debug build, counting frames because a
-  software rasterizer's milliseconds mean nothing: level 5 screen 4 showed
+  software rasterizer's milliseconds mean nothing: puzzle 49 showed
   its 59 visible assets after 25 frames where it had taken 283, and its
   queue drained after 147 assets and 68 frames where it had been 309 assets
   and 309 frames; a new game's overworld showed its 140 visible assets after
@@ -200,7 +200,7 @@ remains release-signoff work in
   the mist, the reconstruction and the asset-streaming change above, with
   Ubuntu's Vulkan 1.3.275 headers and shaderc 2023.8 in place of the pinned
   SDK, and run on lavapipe. All 141 tests passed, and `--require-validation`
-  runs of a new game and of level 7 reported no error. The changed files
+  runs of a new game and of puzzle 28 reported no error. The changed files
   were also compiled, not linked or run, with the `ci-release` flags. The
   owner committed the mist and the reconstruction as `41242f7e` without
   reporting a build or a test run; the cloud light, which came after, has
@@ -217,7 +217,7 @@ remains release-signoff work in
   Ubuntu 24.04 with GCC 13, with Ubuntu's Vulkan 1.3.275 headers and shaderc
   2023.8 in place of the pinned SDK, and run on lavapipe. All 146 tests
   passed, `sky_cloud_layer` being the new one, and `--require-validation`
-  runs of a new game and of levels 5 and 7 reported no error. The changed
+  runs of a new game and of puzzles 15 and 28 reported no error. The changed
   C++ sources passed the Clang syntax check with the `ci-sanitize` flags.
   It has not been built with MSVC or run on a hardware GPU, and it has had
   no synchronization-validation run, which needs the SDK's layer. That
@@ -239,18 +239,17 @@ remains release-signoff work in
 - Fog-of-war and outline fixes, 2026-11-26: the shadow-free fog of war, the
   blurred-solid depth and the outlines resting on the floor were built and
   run the same way, on top of `1f9c071a`. All 141 tests passed, and
-  `--require-validation` runs of a new game and of levels 5 and 7 reported
+  `--require-validation` runs of a new game and of puzzles 15 and 28 reported
   no error with MSAA off and at four samples. They have no regression test
-  of their own: captures of the overworld's first screen and of levels 5
-  and 7 were compared by eye and by pixel difference. Not built on Windows
+  of their own: captures of the overworld's first screen and of puzzles 15 and 28 were compared by eye and by pixel difference. Not built on Windows
   or run on a hardware GPU. One fault is left: the fog column still spans
-  absolute heights, zero to `fogOfWarHeight`, so anything on a screen's
+  absolute heights, zero to `fogOfWarHeight`, so anything on a board's
   third layer reaches its top and shows through it. Raising the height
   hides that and covers about 0.7 of a row more of the discovered board in
   front of the camera for every unit.
 - Wider bloom and ambient motes, 2026-11-26: built and run the same way on
   top of the fixes above. All 142 tests passed, and `--require-validation`
-  runs of a new game and of levels 5 and 7 reported no error with MSAA off
+  runs of a new game and of puzzles 15 and 28 reported no error with MSAA off
   and at four samples. The bloom's skirt has no regression of its own
   beyond `bloomMix` in `scene_draw_lanes`; `ambient_motes` covers the motes
   on the CPU. Both were looked at only in 1280 by 720 software captures, in
@@ -261,10 +260,10 @@ remains release-signoff work in
   2026-11-26: built and run the same way on top of `b76045c8`, and again
   after each of two later changes that made the decorations plainer, the
   last on top of `bb8980a4`. All 142 tests passed,
-  `level_editor_debug_ui` not every time: the Randomize Fences draw
+  `puzzle_editor_debug_ui` not every time: the Randomize Fences draw
   described above failed it in two of four full runs and in 2 of 32 runs on
   its own, each time on that one check. `--require-validation` runs of a new
-  game and of levels 5 and 7 reported no error with MSAA off and at four
+  game and of puzzles 15 and 28 reported no error with MSAA off and at four
   samples. The 48 decoration models, their catalog and their palettes were
   written there by `tools/update_tile_decorations.py` under Blender 5.3's
   `bpy` module, and pass `tools/validate_tile_decorations.py`;
@@ -288,15 +287,15 @@ remains release-signoff work in
   triangles, up from about 1,500 before this work.
 - Ground seams, 2026-11-27: built and run the same way on top of
   `e976850a`. All 143 tests passed, the new `ground_seams` among them, and
-  `--require-validation` runs of a new game, of levels 5 and 7 and of the
+  `--require-validation` runs of a new game, of puzzles 15 and 28 and of the
   ground-rim fixture reported no error, the first three with MSAA off and
-  at four samples. With the switch off, a capture of level 5 matched one
+  at four samples. With the switch off, a capture of puzzle 15 matched one
   from before this work pixel for pixel, and `ground_seams` draws the plain
   lines on painted ground as well as the seams. Two paths were not seen
   drawing them: the Maker has no evidence run, and the run with
   `--ground-chunks` resolved no chunk, so the chunk pass rests on including
   the same fragment code. The look was judged against the owner's reference
-  picture in 1280 by 720 software captures of levels 3, 5 and 7 and of a
+  picture in 1280 by 720 software captures of puzzles 6, 15 and 28 and of a
   five-by-three board that filled the frame, where a tile is about 170
   pixels wide, a little under its size on the owner's display. Not built on
   Windows or run on a hardware GPU. A fragment of painted ground pays about
@@ -307,10 +306,10 @@ remains release-signoff work in
   now, found in the frame being drawn, were built and run the same way on top
   of that. All 145 tests passed, and Clang 18 took the seven changed sources
   with the `ci-sanitize` warnings. `--require-validation` runs of a new game,
-  and of levels 5 and 7 each playing five keys, reported no error. The launch
+  and of puzzles 15 and 28 each playing five keys, reported no error. The launch
   optimization of `8fe825bd` reached the folder before this did: merged with
   it, all 145 tests passed again, Clang took the changed sources again, and
-  the run of level 5 was repeated without error. `action_feedback` covers
+  the run of puzzle 15 was repeated without error. `action_feedback` covers
   which actions raise a cue and when, which blocked steps a hero shows and
   what a shove does to its animation and its drawn facing, that a cue becomes
   particles, and a knight walked across a board through the real frame
@@ -322,7 +321,7 @@ remains release-signoff work in
   walking, a foot that shuffles, a walk fading out, a take-off, two heroes at
   once; and that each of the nine shipped heroes steps twice a loop in each
   walking clip at 30, 60 and 144 frames a second, where its bone is.
-  `asset_requirements` covers that a level warms the sprites its manifest
+  `asset_requirements` checks that a board warms the sprites its manifest
   declares, and `command_line` the key script. Nothing checks the look. That
   was judged in 1280 by 720 software captures played by `--evidence-moves` on
   boards made for it and not kept, where a tile is 110 to 140 pixels wide:
@@ -347,7 +346,7 @@ remains release-signoff work in
   find at that size on ground in the sun and was sized for a larger display.
   No sound was added. The footsteps as they are now have not been built with
   MSVC or run on a hardware GPU; the launch overlap entry records a Windows
-  `dev` build of `466c6094` that launched. Every level keeps four 256 by 256
+  `dev` build of `466c6094` that launched. Every board keeps four 256 by 256
   sprites resident for the dust; a push is six particles, a bump four, a
   landing six to eleven and a footstep one. A walking hero costs one more pose
   of its skeleton a frame on the processor, beside the one the renderer makes.
@@ -379,8 +378,8 @@ remains release-signoff work in
   the fade at the edge of the view. `--require-validation` runs at four
   samples reported no error on a board made for it and not kept (a turret
   firing along a row into a wall, two portals, a row of three gate
-  cells), on level 5 as it opens (a gate), on `level5/screen4` (a jet
-  through a pair of portals onto an ice block) and on `level3/screen4`,
+  cells), on puzzle 15 as it opens (a gate), on `puzzle49` (a jet
+  through a pair of portals onto an ice block) and on `puzzle32`,
   whose turrets have nothing to fire at. The board was captured with the
   switch on and off: the ground along the flame gains warm light, the
   ground at each doorway violet and the ground around the gates teal.
@@ -408,10 +407,10 @@ remains release-signoff work in
   sky pixel: of the 177,081 the twin calls open none changed, all 7,756
   it calls whole shadow lost a third of their light or more, and no pixel
   of the slabs changed. `--require-validation` runs at four samples of
-  `level3/screen4` and `level5/screen4` reported no error. Those two
-  screens were looked at against the same frames without the shadow, at
-  1280 by 720 and drawn in software, and so was the fixture. On both
-  screens the board fills the view, and what shows is the cloud under the
+  `puzzle32` and `puzzle49` reported no error. Those two
+  puzzles were looked at against the same frames without the shadow, at
+  1280 by 720 and drawn in software, and so was the fixture. In both
+  puzzles the board fills the view, and what shows is the cloud under the
   board's near and right-hand edges gone from pale peach to a duller
   blue-violet, a pixel's three channels losing 50 between them at the
   most; the fixture, with sky all round, shows a whole soft patch
@@ -430,14 +429,14 @@ remains release-signoff work in
   `atmosphere_math` holds `atmosphereMarchDither` to a texel's parities
   and shows that the composite's weights take it out whole.
   `--require-validation` runs at four samples reported no error on
-  `level5/screen4` and on a board made for it and not kept: an island
+  `puzzle49` and on a board made for it and not kept: an island
   three tiles square with open sky under it, as in the owner's picture.
   On that board the weave was measured as how far the mean difference
   from a 17-pixel blur spreads over the sixteen places a pixel can have
   in the old dither's tile, on the sum of the three channels. Inside the
   shadow it fell from 0.58 of a level to 0.09, and in open mist from 0.28
   to 0.02; with one shadow tap a step in place of four it is 0.36 inside
-  the shadow. `level5/screen4`, whose board fills the view, changed by
+  the shadow. `puzzle49`, whose board fills the view, changed by
   six levels at the most. All of it was looked at in 1280 by 720 software
   captures enlarged three times, and as the difference from a nine-pixel
   blur enlarged twenty-four times, in which only the capture's own 8-bit
@@ -458,9 +457,9 @@ remains release-signoff work in
   `GameplayPresentation.cpp` also compile under Clang 18 with the warning
   gate. The new checks in `rules`, `gameplay_session` and `presentation`
   fail on the code from before the change. Not built on Windows, no Vulkan
-  suite run, and not played: nobody has pushed the Knight on level 7 with
+  suite run, and not played: nobody has pushed the Knight on puzzle 28 with
   the game open yet. Every recorded solution still replays, but any hero
-  with push power can now move any other hero, so screens with several
+  with push power can now move any other hero, so puzzles with several
   heroes may have solutions their recordings do not use.
 - Launch overlap, 2026-11-28: the Vulkan instance created on a worker, the
   deferred texture requirement and the split window phases were built on
@@ -510,7 +509,7 @@ remains release-signoff work in
   second launch is the one to compare with the warm launches of `466c6094`:
   1196 ms to construct and 1276 ms to the first frame, against 1264 and
   1314 ms and 1347 and 1394 ms. The first followed the link directly and
-  took 1707 ms, slower also in phases the step did not touch, the level
+  took 1707 ms, slower also in phases the step did not touch, the puzzle
   catalog taking 98 ms against 28. In the second launch the window took 218
   ms against 293 and 336, the loader call costing the main thread 4 ms
   where it had cost 86, and the main thread waited 21 ms for the small
@@ -784,7 +783,7 @@ The persisted rim stage was verified with `dev-fast-all`, all 102 optimized
 CTest suites (the two Windows missing-audio-path suites passed outside the
 filesystem sandbox), and a `dev` validation capture. Geometry staging produced
 26 artifacts / 1,304 cap surfaces / 2,821,840 bytes; a subsequent stage skipped
-the unchanged package. Level 3 screen 3, level 5 screen 0 and the initial
+the unchanged package. puzzle 24, puzzle 15 and the initial
 overworld imported all 44, 46 and 138 resolved caps respectively. Their scene
 and SSAO images, plus the live-only rim fixture, match the prior runtime-cache
 captures pixel for pixel. The 240-frame Debug capture exercised 44 baked caps
@@ -856,7 +855,7 @@ and the required real-device checks are recorded.
 ## Gameplay route contracts
 
 - Solution-based routes are the primary selection workflow: **Session →
-  Performance Routes...** edits named, ordered level/screen selections in
+  Performance Routes...** edits named, ordered puzzle selections in
   `profiling/routes`. `--solution-route <file>` runs a definition headlessly
   with respect to input (the real game still renders). A missing, stale or
   failing solution rejects the whole plan. Discovery never reconciles or
@@ -904,7 +903,7 @@ and the required real-device checks are recorded.
   an existing path; the current writer uses durable sibling staging followed by
   atomic no-overwrite hard-link publication, requiring filesystem hard links.
 - Content identity hashes sorted relative names and actual bytes of staged
-  level `.scr`/`.json` files, the manifest and animation catalog. Shader/model/
+  campaign board (`.scr`) and metadata (`.json`) files, the manifest and animation catalog. Shader/model/
   texture payloads remain outside that identity so their optimization can reuse
   routes. Verification is not pixel-equivalence evidence. Asynchronous streaming
   remains active (`normal_streaming_v1`); residency and cache state need separate
@@ -925,36 +924,36 @@ and the required real-device checks are recorded.
   may request snapshots through the documented synchronized boundary. Flush and
   channel replacement return revisions and a typed durable/retryable outcome;
   an empty queue is not evidence that bytes reached storage.
-- The player profile reader accepts format 41. Bump `currentPlayerProfileFormat`
-  when the document shape or meaning changes. `SaveStore` renames older files
+- The player profile writer uses format 42. The reader migrates format 41 puzzle progress and checkpoints. Bump `currentPlayerProfileFormat`
+  when the document shape or meaning changes. `SaveStore` renames files older than format 41
   to `.obsolete-format-<N>-<stamp>`.
   A decoded valid profile remains usable if promotion cannot be persisted.
   Future formats stay on disk for a compatible build.
 - `characterRoster` in `engine/Character.hpp` defines each hero's canonical
   name, display name, start tile and wardrobe. Keep enum values and grid
-  symbols stable because stored content uses them. The level reader accepts
+  symbols stable because stored content uses them. The puzzle reader accepts
   `@character druid` for Druid and `@character thief` for Thief.
 - A beam emitter has no printable symbol. In memory its four tiles are the
-  control characters `\x0f` to `\x12`; in a screen file it is the turret
+  control characters `\x0f` to `\x12`; in a board file it is the turret
   facing the same way plus a `@beam` record, read by
   `parseWithBeamEmitters` and written by `serializeDefinition`, as
-  `@crystal` and `@cleric` do for theirs. A level without an emitter is
+  `@crystal` and `@cleric` do for theirs. A puzzle without an emitter is
   written exactly as before.
 - Puzzle source writes use durable atomic replacement. Runtime mirrors and
   package-index refresh have explicit outcomes, and a committed source with a
   stale mirror stays dirty and retryable.
 - Successful authoring publication refreshes and validates `content.index`
-  after the runtime tree is complete. Levels, overworld transactions, splat
+  after the runtime tree is complete. Puzzles, overworld transactions, splat
   maps, manifests, decoration imports, animation catalogs, and thumbnail baking
   use this boundary.
-- Structural level publication commits the level tree and its splat/music
-  manifest associations together across source and runtime. Deleted levels keep
+- Puzzle publication commits the campaign tree and its splat/music
+  manifest associations together across source and runtime. Deleted puzzles keep
   a private association archive so restoration preserves their map paths and
-  soundtrack at the newly assigned index.
+  soundtrack under the same ID.
 - Overwriting an external texture invalidates all prepared interpretations of
   that source before `content.index` is refreshed. A failed invalidation leaves
   the authoring session dirty and retryable.
-- Numbered puzzle paths are interpreted and constructed through `LevelCatalog`.
+- Numbered puzzle paths are interpreted and constructed through `PuzzleCatalog`.
   Callers remain responsible for source/runtime root containment.
 - Decoration registration resolves structured GLTF/GLB dependencies, validates
   external files before manifest mutation, and copies the complete dependency
@@ -971,8 +970,8 @@ see the note at the top of `.clang-format` before changing that.
 
 The Maker is the player-facing editor behind **Make** on the title screen, in
 every build configuration. It edits puzzle and overworld drafts, either
-standalone or in a campaign workspace, using `LevelEditor` as its document
-model. `CampaignLibrary` reads the bundled levels and stores user projects and
+standalone or in a campaign workspace, using `PuzzleEditor` as its document
+model. `CampaignLibrary` reads the bundled puzzles and stores user projects and
 local edits to the bundled campaign under the save directory.
 
 - Layers. `MakerSession` (`sokoban_core`) is the document: tools, strokes,
@@ -998,20 +997,19 @@ local edits to the bundled campaign under the save directory.
   overworld and working journals live under `campaign-workspaces/<id>/`.
   A selector can target any shared puzzle. Its stable ID keeps it attached
   through renames. Saving for play gathers the distinct puzzles referenced
-  by the overworld and resolves flags to campaign-local level and screen addresses. The
+  by the overworld and resolves flags to stable campaign-local puzzle IDs. The
   campaign's `campaigns/<id>/campaign.json` stores its display name and selects
   the installed revision. A rename updates that name in place. A local name for
-  the original shipped levels uses a null revision and an empty progress key.
-  An overworld layout with `authoredSelectorOrder` uses each flag's explicit
-  prerequisites. Importing the original campaign translates its numbered
-  unlock sequence into those links. Saved campaigns refer to named assets in
-  the installed game catalog. Screens with no authored ground material use
+  the original shipped puzzles uses a null revision and an empty progress key.
+  Each overworld flag stores its own prerequisites. Completing its puzzle
+  returns to that flag. Separate flags can share a puzzle and its progress. Saved campaigns refer to named assets in
+  the installed game catalog. Puzzles with no authored ground material use
   the default ground, regardless of which other campaign shares their number.
-- Ground Paint uses the same `Level::GroundSplat` definitions and tile
-  assignments as the debug editor. Maker stores painted RGBA weights in the
-  screen's optional `maskPng` field. The draft, recovery journal and playable
-  snapshot all use the level codec. Named masks supplied by the game stay
-  editable through a screen-local copy. Neighboring screens blend across
+- Ground Paint uses the same `Puzzle::GroundSplat` definitions and tile
+  assignments as the debug editor. Maker stores painted RGBA weights in each ground splat's
+  optional `maskPng` field. The draft, recovery journal and playable
+  snapshot all use the puzzle codec. Named masks supplied by the game stay
+  editable through a board-local copy. Neighboring overworld screens blend across
   matching material sets using their layout offsets.
 - Play storage. `active-campaign.txt` identifies the title selection. Original
   official progress keeps its historical filenames. Other campaigns use
@@ -1025,41 +1023,41 @@ local edits to the bundled campaign under the save directory.
   A name never appears in a path as text: file names carry its bytes in
   lowercase hex, so filesystem case folding and reserved device names cannot
   make two drafts collide.
-- Puzzle drafts are `maker-drafts/level-<id>.level`. The ID is 32 lowercase
+- Puzzle drafts are `maker-drafts/puzzle-<id>.puzzle`. The ID is 32 lowercase
   hex digits chosen at the first save and never changes. Line 1 is a JSON
   header, `{"format":1,"name":"..."}` with optional `"legacyName"` and
   `"deleted"`, kept under `maxNameBytes * 4 + 64` bytes so that listing
-  drafts never parses a board. The rest is ordinary level text
-  (`Level::serializeDefinition`). The display name lives only in the header:
-  `renameLevel` replaces that line and copies the board bytes unchanged.
+  drafts never parses a board. The rest is ordinary puzzle text
+  (`Puzzle::serializeDefinition`). The display name lives only in the header:
+  `renamePuzzle` replaces that line and copies the board bytes unchanged.
 - Deleting a puzzle draft rewrites its file as a header with
   `"deleted": true` and no board. The tombstone keeps the ID, the name and
   the legacy name retired, so that an old selector cannot attach itself to a
   later draft that reuses the name. Do not remove tombstones.
-- Legacy puzzle drafts are `maker-drafts/draft-<hex name>.draft`: plain level
+- Legacy puzzle drafts are `maker-drafts/draft-<hex name>.draft`: plain puzzle
   text with no header, from before IDs. One is listed under the ID
   `legacy-<hex name>` and is never modified. Saving or renaming it writes
-  `level-legacy-<hex name>.level`; from then on the `.draft` file is a backup
+  `puzzle-legacy-<hex name>.puzzle`; from then on the `.draft` file is a backup
   and is no longer listed. Deleting it writes the tombstone first and then
   removes the `.draft` file.
 - `legacyName` in a header is the name that selectors written before IDs
-  used for this level. It is recorded the first time a level is renamed
+  used for this puzzle. It is recorded the first time a puzzle is renamed
   while name-only references still resolve to it.
-- Selector targets. A `Level::ScreenSelector` has either `target`, a
-  campaign `LevelLocation` that the Maker shows as "Legacy puzzle", or a
-  Maker level given by `draftId`, `draftName`, or both (JSON keys `draftId`
+- Selector targets. A `Puzzle::PuzzleSelector` has either `target`, a
+  campaign `PuzzleId` that the Maker shows as "Legacy puzzle", or a
+  Maker puzzle given by `draftId`, `draftName`, or both (JSON keys `draftId`
   and `draft`); never both kinds. The Maker writes the ID and the name
-  together, and the ID decides. `MakerDraftStore::resolveLevel` is the rule.
+  together, and the ID decides. `MakerDraftStore::resolvePuzzle` is the rule.
   An ID resolves to that ID or to nothing; it never falls back to a name. A
   name alone resolves to the legacy draft that had that name, and to nothing
-  if that draft was deleted; failing that, to the level whose `legacyName`
-  it is; failing that, and unless the name is retired, to the level now
+  if that draft was deleted; failing that, to the puzzle whose `legacyName`
+  it is; failing that, and unless the name is retired, to the puzzle now
   shown under that name.
-  `makerLevelFromCatalog` in `MakerController.cpp` applies the same order to
+  `makerPuzzleFromCatalog` in `MakerController.cpp` applies the same order to
   a list already in memory. Change the two together.
 - Overworld drafts are `maker-drafts/draft-<hex name>.world`, one JSON object
   from `makerDraftCodec`: `{"format":1,"width":W,"height":H,"screens":[...]}`
-  with one `{"id":N,"slot":[x,y],"screen":[level text lines]}` per screen.
+  with one `{"id":N,"slot":[x,y],"screen":[board text lines]}` per screen.
   The name is the identity: there is no ID, a rename renames the file, and
   nothing refers to an overworld draft. `OverworldMap::validateDraft` decides
   what may be saved and runs on both encode and decode. Every screen's
@@ -1068,21 +1066,20 @@ local edits to the bundled campaign under the save directory.
 - Drafts may be incomplete. Saving needs only a well-formed grid
   (`makerDraftCodec::validateDraftGrid`). `MakerSession::problems` reports
   what would stop play (missing start, unpaired portal, broken selector,
-  unwired device, unused signal source). Test Play needs a level that builds
-  (`buildPlaytestLevel`), and a selector is entered only when its target
-  loads as a playable level.
-- Undo in a puzzle session is `LevelEditor`'s history (see Developer
+  unwired device, unused signal source). Puzzle Test Play builds the draft with `buildPlaytestPuzzle`. An overworld
+  selector opens only when its target loads as a playable puzzle.
+- Undo in a puzzle session is `PuzzleEditor`'s history (see Developer
   iteration contracts). An overworld session does not use it: the editor
   holds only the screen being edited, and `MakerSession` keeps whole-world
   history. One step is an `OverworldState`: the layout, one
-  `shared_ptr<const Level::Definition>` per screen, and a revision. A state
+  `shared_ptr<const Puzzle::Definition>` per screen, and a revision. A state
   shares every definition it did not change, so a step costs one screen.
   Every edit installs a new definition object, and caches may key on the
   pointer; the neighbour hover preview does. A stroke copies the state at
   `beginStroke` and records one step at `endStroke` if anything changed;
   `updateUnsavedChanges` folds the editor's document back into the world for
   single edits. Undo and redo swap states and reload the editor from the
-  current screen. History keeps up to `LevelEditor::HistoryLimits {}.maxRecords`
+  current screen. History keeps up to `PuzzleEditor::HistoryLimits {}.maxRecords`
   states (128 by default). Replaced mask images also count toward a 64 MiB
   budget. Eviction keeps the newest whole overworld stroke, including every
   screen it crossed. Undoing to the saved revision clears the unsaved flag.
@@ -1092,7 +1089,7 @@ local edits to the bundled campaign under the save directory.
   increase it.
 - Autosave journals are `maker-recovery/puzzle.autosave.json` and
   `maker-recovery/overworld.autosave.json`, format 1: `draftName`, optional
-  `draftId`, `document` (level text lines, or the `.world` object) and, for
+  `draftId`, `document` (board text lines, or the `.world` object) and, for
   an overworld, `activeScreen`. They are working copies and never replace a
   named draft.
 - Autosave policy (`MakerController::updateAutosave`): once a frame for the
@@ -1116,8 +1113,8 @@ local edits to the bundled campaign under the save directory.
   deletion, where the draft comes back untitled. A recovered session always
   counts as unsaved.
 - Test Play of an overworld resolves its selector targets once, when it
-  starts. `MakerLevelProgress` belongs to that one playtest and is keyed by
-  the resolved level, so several selectors for one saved level share its
+  starts. `MakerPuzzleProgress` belongs to that one playtest and is keyed by
+  the resolved puzzle, so several selectors for one saved puzzle share its
   completion.
 - `MakerViewportCamera` holds view-only pan, zoom, top-down and selection
   framing; the camera angles belong to the draft. Pan and zoom keep the
@@ -1140,7 +1137,7 @@ local edits to the bundled campaign under the save directory.
   dismissal.
 - Decorations. The palette exposes tile decoration brushes for grass, pebbles,
   moss, fallen leaves and fences. Brush choices configure placement through
-  `LevelEditor`; fences use one rotated edge and assemble shared posts against
+  `PuzzleEditor`; fences use one rotated edge and assemble shared posts against
   exposed stone or cliff walls. Maker
   paint and erase strokes retain the usual undo grouping, save/autosave and
   Test Play paths. Decoration edits leave gameplay tiles intact.
@@ -1165,7 +1162,7 @@ local edits to the bundled campaign under the save directory.
 - `dev-session.json` lives in the save directory and is read and written
   only by developer builds; smoke and evidence runs neither resume nor
   save it. It never stores game progress, which stays in the save slot.
-- Level editor edits go through `LevelEditor::recordDocumentChange`. While a
+- Puzzle editor edits go through `PuzzleEditor::recordDocumentChange`. While a
   stroke is open (`beginStroke`/`endStroke`) it folds changes into one record,
   and `endStroke` writes that record. Capture through
   `captureBeforeDocumentChange` to avoid per-cell snapshots during strokes or
@@ -1175,7 +1172,7 @@ local edits to the bundled campaign under the save directory.
   open stroke first. Compound commands that make intermediate edits (such as
   `moveObject`) suppress recording and record once themselves; they must not
   modify history directly. Redo is carried everywhere undo is: the draft
-  cache and screen-identity remaps. Histories move into and out of cached drafts
+  cache and puzzle file remaps. Histories move into and out of cached drafts
   rather than being duplicated. `HistoryLimits` defaults to 128 records and
   64 MiB across active and cached undo/redo histories. Eviction removes an
   undo stack's oldest step or a redo stack's farthest future step, preserving
@@ -1184,11 +1181,11 @@ local edits to the bundled campaign under the save directory.
   `historyStats` estimates snapshot storage,
   including nested allocations; it excludes live draft documents, temporary
   stroke/transform rollback snapshots and allocator/container overhead.
-  Screen-identity remaps remeasure history and enforce the limits again.
+  `PuzzleEditor::applyPuzzleFileRemaps` remeasures history and enforces the limits again.
 - Tile rotation is stored as optional sorted `@tilerotation` records and
   survives saves, drafts, moves, undo/redo and overworld composition.
   Directional devices still rotate their existing enums, which keeps gameplay
-  semantics and older screen symbols compatible. Connected ground and cliffs
+  semantics and older grid symbols compatible. Connected ground and cliffs
   constrain effective rotations to the symmetries that preserve their joins.
 - Decoration layer locking uses the unit-height interval that contains each
   decoration's pivot. Locked editor rendering, picking, point lights, placed
@@ -1220,35 +1217,35 @@ local edits to the bundled campaign under the save directory.
   time, and the complete state on the first winning frame. Update the state
   codec and its round-trip tests whenever GameState changes.
   The `solution_replay` gate requires matching, passing recordings for all
-  current screens by default. `solutions/coverage.json` allows only explicit
-  unfinished-screen exceptions pinned to a gameplay digest and a reason;
-  gameplay edits or removed screens invalidate them.
+  current puzzles by default. `solutions/coverage.json` allows only explicit
+  unfinished-puzzle exceptions pinned to a gameplay digest and a reason;
+  gameplay edits or removed puzzles invalidate them.
   Recordings are matched to
-  screens by `solution::levelDigest`, which hashes only what gameplay reads:
+  puzzles by `solution::puzzleDigest`, which hashes only what gameplay reads:
   the layers with trailing spaces trimmed, the water layer and the hero (plus
   gate/rotator/lock links, elevator/minecart records, object/portal groups,
-  and covered-plate records on screens that have them).
+  and covered-plate records on puzzles that use them).
   If gameplay starts reading another part of the definition, add it to the
-  digest. Use the canonical character names for level and state fingerprints.
+  digest. Use the canonical character names for puzzle and state fingerprints.
   Developer builds record a player's campaign or draft clear as timed frames.
   `solution::auditCoverage` replays the files in `solution_replay` without
   writing to the store.
 - `solution::reconcileStore` (`engine/SolutionStore.hpp`) is the only code
-  that decides where a recording lives: one `level<L>-screen<S>.solution`
-  per current screen holding the shortest run (ties keep the file in
+  that decides where a recording lives: one `puzzle<ID>.solution`
+  per puzzle holding the shortest run (ties keep the file in
   place), unsaved-draft content in `solutions/drafts/` (gitignored), and
   displaced recordings parked there instead of deleted. Developer builds call
   it on a worker thread after every solve, once at startup and after any
-  source level change; jobs run one at a time. It must stay free of game,
+  source puzzle change; jobs run one at a time. It must stay free of game,
   UI and GPU state.
 - `GameplaySession::inputLog()` lists the inputs that started actions since
   the last restart or restore. Record from the authored start so the input
-  sequence replays against the screen's initial state. Replay fixtures and
+  sequence replays against the puzzle's initial state. Replay fixtures and
   tests use `resetToState`. Live gameplay restores snapshots.
 - The source watcher (`SourceWatcher`, `Application::serviceSourceWatcher`,
   developer builds) polls stamps every 500 ms and never runs in smoke
   or evidence runs. It writes only into the staged tree and content index,
-  never into source. `LevelEditor::reloadFromDisk` refuses while the
+  never into source. `PuzzleEditor::reloadFromDisk` refuses while the
   document is dirty or a stroke or transform is open, and ignores files that
   match the document (its own saves). `AssetManifest::adoptLiveFields` is the
   list of manifest fields that may change without a restart; anything else
@@ -1259,9 +1256,9 @@ local edits to the bundled campaign under the save directory.
   render-type headers: every edit to them would rebuild the PCH. The shared
   test runners stay without a PCH, because GCC rejects a PCH built without
   the runners' per-source `-Dmain=` define. `RenderTypes.hpp` must not
-  include `WaterConfig.hpp` or `LevelCatalog.hpp` again; water defaults come
+  include `WaterConfig.hpp` or `PuzzleCatalog.hpp` again; water defaults come
   from `RenderFrameData::defaultWaterRendering()` in `RenderTypes.cpp`, and
-  `LevelLocation` has its own header.
+  `PuzzleId` has its own header.
 - `--evidence-moves <script>` plays keys in an `--evidence-animate` run, so
   that a capture can catch a push, a landing or a bump while it happens.
   `24:R,40:U*30,90:Z` presses Right on frame 24, holds Up for thirty frames
@@ -1282,7 +1279,7 @@ local edits to the bundled campaign under the save directory.
   completion requires every hero on an End and every End occupied by a hero;
   there is no separate end-unlock query or state.
 - Beams are derived, never stored. `rules::traceBeams` in `Beams.cpp` reads
-  them from the level and the state each time they are wanted, so
+  them from the board and the state each time they are wanted, so
   `GameState`, the profile and the solution format hold nothing of them and
   undo, restart and replay need no care. `meet` there is the one place that
   says what a beam does at a cell: terrain, organic units and open cells
@@ -1329,16 +1326,16 @@ local edits to the bundled campaign under the save directory.
   is `rules::turretDirection` (authored tile turned by `quarterTurns`); do not
   read turret direction from the tile type alone. Profiles write the field only
   when non-zero and read it as optional. Replay expectations include it.
-  Solution digests hash rotator links on screens that have rotators. The
+  Solution digests hash rotator links in puzzles that use rotators. The
   digest also includes gate links and start-open state. Changing either
   requires a fresh recording.
 - Plates are the tiles with `TileProperty::Plate`, including pressure plates,
   buttons, levers, rotators, lock plates, portals, rail stops and Ends. New plate kinds get
   the property in the tile table; code asks
   `tileTypeIsPlate`, and anything that asks "what plate is here" must use
-  `Level::plateAt`, not `tileAt`: movable units, including mirrors, leave the
+  `Puzzle::plateAt`, not `tileAt`: movable units, including mirrors, leave the
   underlying plate in the static grid. `@plate`
-  records (`Level::Plate`, `Level::coveredPlates`) hold plates authored beneath
+  records (`Puzzle::Plate`, `Puzzle::coveredPlates`) hold plates authored beneath
   an occupant; the editor keeps them in `document_.plates` and every command
   that moves, crops or deletes cells must update them like gate records.
 - Gates are full-tile blocks: closed is solid (blocks entry and sight,
@@ -1375,12 +1372,12 @@ local edits to the bundled campaign under the save directory.
   kind facing the same corner; orientation and faces are computed on the
   magic tile.
 - The magic mirrors are the mirrors the game had before the split, and
-  everything stored about them is unchanged so that screens, saves and
+  everything stored about them is unchanged so that boards, saves and
   recorded solutions read as they did: raw ids 22 to 25, the grid symbols
   `1` to `4`, and the stored names `Mirror North-West` and so on, which is
   also what the manifest's tile entries and the thumbnail file names use.
   Only the enumerators were renamed. The plain mirrors are appended, are
-  stored as `Plain Mirror ...`, and in a screen file are the magic mirror's
+  stored as `Plain Mirror ...`, and in a board file are the magic mirror's
   symbol plus an `@mirror {"cell":[x,y,z],"kind":"plain"}` record
   (`parseWithPlainMirrors`), as an emitter is a turret plus `@beam`.
   `tileTypeDisplayName` gives what a person reads, `Magic Mirror ...` and
@@ -1404,22 +1401,22 @@ local edits to the bundled campaign under the save directory.
   combined models.
 - Buttons and levers use N/E/S/W edge placements facing the owning cell's
   center. Button characters are `b`, `y`, `z`, `~`; lever characters are `%`,
-  `&`, `[`, `]`. The `b` tile and the `Button` spelling in level files both
+  `&`, `[`, `]`. The `b` tile and the `Button` spelling in puzzle files both
   designate Button North. Solution digests use the full tile name. Append new enum variants to
   preserve existing raw tile IDs. Use `buttonOrientationQuarterTurns` and
   `leverOrientationQuarterTurns` from the north-edge asset orientation.
 - Signal-source links are authored by color, and only in the editor.
-  `LevelEditor` keeps a color for every pressure plate, button and lever
+  `PuzzleEditor` keeps a color for every pressure plate, button and lever
   (`Document::plateColors`) and device; a device is linked to the plates of
   its color (`linkGroups`, `linkedPressurePlates`, compared as 8-bit RGB).
   Editor device records keep empty `pressurePlates`; `linkedDefinition` is
   the single place colors become explicit lists, for saving, drafts and
-  `documentToLevel`. Loading derives colors from the explicit lists
+  `documentToPuzzle`. Loading derives colors from the explicit lists
   (`colorLinks`), recoloring legacy groups so links survive a save.
-  `Level::LinkColor` (`@linkcolor`) stores only the colors of plates that
+  `Puzzle::LinkColor` (`@linkcolor`) stores only the colors of plates that
   drive nothing. Rules, rendering and solution digests use the explicit
   `pressurePlates` lists.
-- The level editor's tool cursors (eyedropper while Pick Tile is held, a
+- The puzzle editor's tool cursors (eyedropper while Pick Tile is held, a
   brush tinted with the active link color while Paint Link Color is held)
   are drawn in code (`EditorCursorArt.hpp`) and owned by `ApplicationTools`.
   `updateEditorInteraction` records which one the pointer wants;
@@ -1428,19 +1425,19 @@ local edits to the bundled campaign under the save directory.
   key is held, `updateEditorToolModifier` owns the pointer outright: it ends
   any tile, ground or gizmo drag, sets no `hoverCell` (so no preview), and
   nothing else in `updateEditorInteraction` runs.
-- Elevators (`Level::Elevator`, tile `=`) keep their platforms in
-  `GameState::elevators`: one entry per level record, in record order, holding
+- Elevators (`Puzzle::Elevator`, tile `=`) keep their platforms in
+  `GameState::elevators`: one entry per board record, in record order, holding
   the platform cell and cycle phase (`rules::elevatorStopIndex`/
   `elevatorNextPhase`). Activation uses the rotator edge rule and resolves in
   `MicroStepResolver::resolveElevators` after rotators, and in mirror
   activation. Rules that ask about static solidity or support around a
   platform must use `rules::liveTileAt`/`cellAllowsEntity`, never
-  `Level::tileAt`, because the authored cell is open shaft once the platform
+  `Puzzle::tileAt`, because the authored cell is open shaft once the platform
   leaves. A move is all or nothing; a blocked shaft drops the press. Carried
   units join the closure and count as moved for turrets and attacks.
   `StateDelta::elevators` carries platform changes by index. The profile
   writes `elevators` only when non-empty. Solution digests hash elevator
-  records for screens that have them. Reservations claim the full shaft of a
+  records for boards that use them. Reservations claim the full shaft of a
   moving platform (`addElevatorReservations`). Presentation animates platforms as
   `EntityKind::Elevator` motion tracks; a leg in which a platform moves runs
   longer by its travel time (`config::elevatorSecondsPerLayerPerStep`), riders
@@ -1477,13 +1474,13 @@ local edits to the bundled campaign under the save directory.
   Neither those cached ends nor the restart's `silentReset` flag enters saves.
   A new forward solve emits one puzzle reward; solved checkpoints and undo do
   not. Completion rewards and world-transition accents set
-  `SoundSource::survivesWorldChange` so their tails can finish after a screen
-  load. Explicit cancellation still stops them. Undo/restart acknowledge only
+  `SoundSource::survivesWorldChange` so their tails can finish after a world
+  change. Explicit cancellation still stops them. Undo/restart acknowledge only
   newly accepted actions, after cancelling outstanding one-shots; holding undo
   must not cancel its own tail every frame. Blocked-step audio shares the visual
   bump throttle. UI components and Maker queue semantic `UiSound`s, drained by
   Application; no-op controls, hover and repeated pointer/stroke updates are quiet.
-  Music selection falls back to loaded level 0, then the lowest general level;
+  Music selection falls back to the loaded track for puzzle 0, then the lowest available puzzle ID;
   the manifest lookup itself remains exact for editor semantics. Title and Maker
   editing use the default track, gameplay/playtests retain character overrides.
 - Action feedback is what the world does back when something is done to it:
@@ -1597,8 +1594,8 @@ local edits to the bundled campaign under the save directory.
   the script again changes the four files and nothing that is drawn. A puff is
   about seven tenths of its quad across, and the sizes in
   `ActionFeedbackEffects.cpp` are tuned to that, so a sprite of another fill
-  needs them changed. `renderActionAssetRequirementsForLevel` requires all
-  four for every level, because the effect is over before a texture first
+  needs them changed. `renderActionAssetRequirementsForPuzzle` requires all
+  four for every board, because the effect is over before a texture first
   asked for on its first frame would have streamed in.
   `ActionFeedbackConfig.hpp` holds the switch and the tunables.
 - The content pipeline accepts `KHR_texture_transform` only when it is an
@@ -1653,7 +1650,7 @@ local edits to the bundled campaign under the save directory.
   the same layer, even when loading baked rim caps.
   Eligible terrain is opaque, fixed, unanimated unit ground at its authored
   integer cell, using the canonical GroundRock01–10 source model contracts.
-  Hidden screens, custom models, scaled/transformed tiles and editor previews
+  Hidden overworld screens, custom models, scaled/transformed tiles and editor previews
   cannot occlude eligible ground. Validate all side patches and the bottom
   before using source index variants. A candidate hidden side
   remains visible until its neighbor has a validated, resident mesh.
@@ -1678,7 +1675,7 @@ local edits to the bundled campaign under the save directory.
   reach the same renderer path. Thumbnail crops include the energy geometry.
   Visual Studio's default launch uses `out/dev/Debug/sokoban.exe`; rebuilding
   `dev-fast` leaves that executable unchanged. Verify the user's launch build
-  and capture an authored portal screen from that executable after changes.
+  and capture a puzzle with an authored portal from that executable after changes.
 - `ProcessedGround` is the Vulkan-free boundary description: cells are sorted
   by layer/row/column, with exposed side masks, side/diagonal model identities,
   and convex/concave corner masks. Side order is N/E/S/W; corner/diagonal order
@@ -1686,7 +1683,7 @@ local edits to the bundled campaign under the save directory.
   signatures, rather than trusting a hash. Ground edits, model assignments,
   move/delete source previews and view/layer visibility changes rebuild it;
   paint colors, unrelated actors and render-list ordering do not. Application
-  owns separate gameplay, editor and screen-preview caches. Cache storage must
+  owns separate gameplay, editor and puzzle-preview caches. Cache storage must
   retain capacity, and descriptions must not borrow frame or manifest pointers.
   GPU readiness remains a renderer decision and must not invalidate this cache.
 - `GroundRimSurfaceCache` owns completed world-space cap patches, normals and
@@ -1727,9 +1724,9 @@ local edits to the bundled campaign under the save directory.
   Preserve the requested immutable generation through temporary flat draw-budget
   fallback so its upload can finish and a fresh frame can adopt the rim chunks.
   `--disable-ground-meshoptimizer` retains chunks for lossless-pass comparisons.
-- `GroundLevelGeometry` compiles authored static ground through `tileVisual`,
+- `BoardGroundGeometry` compiles authored static ground through `tileVisual`,
   manifest scales and shared exposure rules. Content staging writes versioned,
-  bounded, checksummed `.grm` cap artifacts for every canonical screen and the
+  bounded, checksummed `.grm` cap artifacts for every campaign puzzle and the
   fully composed overworld in normalized world coordinates, with package-index
   entries. Increment `processedGroundArtifactCompilerRevision` when topology,
   fracture, normals, coverage or geometry-key semantics change. The incremental
@@ -1739,7 +1736,7 @@ local edits to the bundled campaign under the save directory.
   an owning immutable artifact. Main/preview stores are separate; stable source
   and boundary revision performs no I/O or allocation. Invalidate on canonical
   publication and manifest reload. A cached miss retries after invalidation or
-  revision change, so new build output may require a level reload for adoption.
+  revision change, so new build output may require a board reload for adoption.
   Frames retain artifact ownership after store changes. Surface-cache import
   requires exact resolved model/origin/elevation/mask/profile keys; visibility,
   GPU readiness and draw-budget fallback remain authoritative. Drafts use the
@@ -1941,7 +1938,7 @@ local edits to the bundled campaign under the save directory.
   light map have one level, so the lookups in `DirectionalShadow.glsl`,
   `PointShadow.glsl`, `CloudLight.glsl`, `atmosphere.frag.glsl` and
   `atmosphere_composite.frag.glsl` ask for level zero.
-- The island mist is a second, bounded medium that hangs below the level, so
+- The island mist is a second, bounded medium that hangs below the board, so
   the sun has air to draw shafts in beside the island and under it.
   `RenderFrameData::Lighting::IslandMist` carries it and is off by default:
   a frame that builds its own lighting, such as a test or the thumbnail
@@ -1955,7 +1952,7 @@ local edits to the bundled campaign under the save directory.
   `calculateIsoLayout`; keep the two in step. The mist is recorded in the
   `AtmosphereVolumes` GPU phase before the fog of war. The box ends at the
   top height, and the composite leaves alone any surface the camera ray
-  reaches before the box, so the mist never changes a pixel of the level
+  reaches before the box, so the mist never changes a pixel of the board
   above it. The `island_mist` regression
   (`sokoban_preview_rendering_tests --island-mist`, captures in
   `out/island-mist-evidence`) checks that, the island's shadow in the mist,
@@ -2029,7 +2026,7 @@ local edits to the bundled campaign under the save directory.
   open sky. The map is a thing of the view: when the camera moves, the
   clouds behind a place change and its light with them. That is what the
   owner asked for, the light and the picture of the clouds in step, and it
-  cannot be had from clouds 26 units and more below the level without it.
+  cannot be had from clouds 26 units and more below the board without it.
 - `recordFrameSetup` records the map on every frame, straight after the
   swapchain setup. The scene pipelines name it at set 0, binding 18,
   whether or not a draw reads it, so it must be shader-readable before any
@@ -2056,7 +2053,7 @@ local edits to the bundled campaign under the save directory.
   down-sun of the cloud. The sun counts as no lower than
   `lowestCloudLightSunHeight` there. `cloudLightMapArea` chooses the
   rectangle: `framedBoardArea` from the floor to `cloudLightMapHeadroom`
-  over the level's top and, with island mist, the air the mist reaches
+  above the board and, with island mist, the air the mist reaches
   around and under it, each moved along the sun's slope by its height, plus
   the sixteenth at each edge that `cloudLightGap` fades to an open sun so
   that nothing beyond the map is streaked with its edge. Something that
@@ -2099,7 +2096,7 @@ local edits to the bundled campaign under the save directory.
   on a sheet lying on height zero, that the sun is whole where the sky
   behind a pixel is open and dimmed where a cloud is drawn there. The sheet
   has no height because the camera's fit follows the tiles: a slab would
-  frame the level differently from the empty sky it is compared with. It
+  frame the board differently from the empty sky it is compared with. It
   sets its own strengths, so retuning the header does not move it.
 - The fog of war takes no cast shadows. It reads as a cover, and a shadow
   inside it showed as a dark hole beside every cliff and tall object, so
@@ -2199,8 +2196,8 @@ local edits to the bundled campaign under the save directory.
   motes in the air. `GameplayInput::ambientLife` and
   `EditorInput::ambientLife` in `RenderFrameBuilder` ask for it, and
   `appendAmbientLife` adds it to a finished frame. The frames someone
-  watches set it: play, a Maker playtest, and both editors, so a level
-  opened from the Level Editor's list has the air it has in play. A screen
+  watches set it: play, a Maker playtest, and both editors, so a puzzle
+  opened from the Puzzle Editor's list has the air it has in play. A board
   preview stays still, and a test that counts an effect's particles counts
   only those. The Lighting panel's **Ambient Motes** switch gates it.
   `appendAmbientMotes` in `AmbientMotes.cpp` keeps no state: a mote is a
@@ -2214,13 +2211,13 @@ local edits to the bundled campaign under the save directory.
   renderer through the frame's own requirements, and a mote sets
   `Particle::waitsForTexture`, which leaves a particle out while its texture
   streams in rather than drawing it with the fallback, as a white square. So
-  on a level that loads that texture for nothing else the motes appear a few
-  frames after the level does.
+  on a board that loads that texture for nothing else the motes appear a few
+  frames after the board does.
 - The things that glow light what stands near them. `appendEffectLights`
   in `EffectLights.cpp` gives a frame a point light for each stretch of a
   turret's flame, each run of a beam, each portal and each closed energy
   gate, after the lights
-  the level's decorations brought, which keep their places. It asks nothing
+  the board's decorations brought, which keep their places. It asks nothing
   of the code that draws them: it finds a flame in `frame.flameVolumes`, a
   beam by the ribbon among `frame.particles` that carries a `beamStream`,
   whose `lightLength` is how much of it is light on the board, a
@@ -2251,7 +2248,7 @@ local edits to the bundled campaign under the save directory.
   one. The sparks, motes and clouds are ordinary textured particles placed
   by the system's clock alone, like the turret's flame, so a paused or
   replayed frame is the same frame; `RenderAssetRequirements` asks for
-  their textures on a level with an emitter. The look is tuned in the
+  their textures on a board with an emitter. The look is tuned in the
   **Beams** tuning section (`BeamConfig.hpp`).
 - A beam must say which way it is going, in a still frame as well as a
   moving one; the owner asked for that after the first version, a bar of
@@ -2322,8 +2319,8 @@ local edits to the bundled campaign under the save directory.
   dark its own range outside it, so one that leaves the view does not go
   out at once. Nothing is kept between frames, though, so when there are
   more glowing things in and around the view than lights for them, the one
-  that takes a freed slot arrives at its full strength. The shipped screen
-  that could ask for the most is `level3/screen4`: a turret's jet burns
+  that takes a freed slot arrives at its full strength. The shipped puzzle
+  that could ask for the most is `puzzle32`: a turret's jet burns
   while something stands in its line, and its four turrets would take all
   eight were each firing a long one. The evidence point lights
   (`appendEvidencePointLights`) run after it and replace every light in
@@ -2379,7 +2376,7 @@ local edits to the bundled campaign under the save directory.
   and width keeps plain lines everywhere, which is how the Maker keeps its
   editing grid. `PresentationSettings::renderGridOverlay` fills it from the
   tunables in `GroundSeamConfig.hpp`, behind the Tile Grid panel's **Ground
-  Seams** switch, so play, the Level Editor and the animation preview have
+  Seams** switch, so play, the Puzzle Editor and the animation preview have
   it. `groundSeamLanes` in `SceneDrawLanes.hpp` packs it into the last two
   lanes of `SceneFrameUniform`, which `VulkanSceneDescriptors::updateFrame`
   writes from the view's own grid, and a width of zero there is what tells
@@ -2397,7 +2394,7 @@ local edits to the bundled campaign under the save directory.
   depend on how a GPU rounds a float hash; a border wanders as one line that
   both neighbours follow, and each stone then stands back from it by its
   own margin. Changing a constant or a seed there moves every joint in
-  every level, which changes no cell. A joint changes the ground's colour
+  every board, which changes no cell. A joint changes the ground's colour
   and nothing else: a crevice that multiplies the albedo, a pale rim on the
   edge that looks toward the sun and a faint shade on the one that looks
   away, both chosen from the sun's direction rather than lit. Leaning the
@@ -2561,27 +2558,26 @@ renamed diagnostic executables.
 Asset requests have three priorities. `Visible` is what a frame draws, and
 `drawFrame` asks for its own exact set every frame. `Upcoming`
 (`VulkanRenderer::warmAssets`) is what the loaded world will need but may
-not be drawing: a puzzle's level-wide set, and the action clips and brief
+not be drawing: a puzzle's full asset set, and the action clips and brief
 effects of both worlds. `Prefetch` is speculative. Work starts and publishes
-in that order. `applyLevel` warms rather than ensures, and the first frame
+in that order. `applyPuzzle` warms rather than ensures, and the first frame
 then asks for what it draws. A world change cancels queued upcoming work
 together with prefetches; other prefetch refreshes cancel prefetches only.
 
-A level-wide set names the native ground and cliff bodies the board draws,
-not every body of the variants it uses: 8 to 79 models for a shipped puzzle
-screen, where naming every body made it 27 to 265. Which body a cell draws
+A board's asset set names the native ground and cliff bodies the board draws,
+not every body of the variants it uses: 8 to 79 models per shipped puzzle, where naming every body made it 27 to 265. Which body a cell draws
 depends on which of its neighbours are drawn with it, so
-`renderAssetRequirementsForLevel` builds the tiles those cells emit
+`renderAssetRequirementsForPuzzle` builds the tiles those cells emit
 (`tileVisual`, the authored rotation, the support below) and runs
 `processCliffWallGeometry` and `processGroundTileGeometry` over them, the
 functions frames use. Do not give the planner selection rules of its own;
 they would drift from the frame's. Rock over a cell with no fixed support,
-in a level that has ice, gets both its regular and its bottom body, because
+in a puzzle that has ice, gets both its regular and its bottom body, because
 a block can arrive under it or leave. Anything else that lets play change
 which ground is drawn has to be added there. A miss is never a wrong
 picture, because the frame still asks for what it draws, but that body
 streams in late and the board shows the loading overlay for it.
-`ground_tile_geometry` checks every shipped puzzle screen and every
+`ground_tile_geometry` checks every shipped puzzle and every
 overworld view against the frame it produces. An editor changes bodies with
 every stroke, so `Application::warmEditedModuleBodies` warms every body of
 the variants an edited frame draws (`moduleBodyVariantsInFrame`,
@@ -2591,14 +2587,12 @@ variant as soon as the brush shows it.
 
 Do not queue the whole campaign or composed overworld at startup. After the
 first draw, speculative work covers only the overworld screens one crossing
-away and the selectable targets on the active overworld screen, or the
-immediate next puzzle screen. Refresh after screen transitions and profile
-changes. On the title, a saved puzzle warms only its
-current screen, and a saved overworld warms the visible neighborhood of its
+away and the selectable targets on the active overworld screen. Refresh after screen transitions and profile
+changes. On the title, a saved puzzle warms its own assets, and a saved overworld warms the visible neighborhood of its
 active screen (`renderAssetRequirementsForOverworldNeighborhood`) ahead of
 that screen's selectable puzzles. The neighborhood is planned from the
-composed level with a cell filter: a single overworld screen has no hero
-start and cannot be loaded as a level on its own.
+composed board with a cell filter: a single overworld screen has no hero
+start and cannot be loaded as an independent puzzle.
 
 In the overworld a frame draws the active screen and the screens around it,
 and a step across a seam makes a screen sharing an edge the active one.

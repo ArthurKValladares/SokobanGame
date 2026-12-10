@@ -11,7 +11,7 @@ namespace sokoban {
 // leg boundaries and motion tracks as their presentation.
 void appendMechanismSoundCues(
     std::vector<GameplaySoundCue>& cues,
-    const Level& level,
+    const Puzzle& puzzle,
     const ActionPlan& action,
     const std::vector<GameState>& legs,
     float mechanicalDurationSeconds,

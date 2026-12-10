@@ -85,7 +85,7 @@ bool connected(const ActionMotionTrack& earlier, const ActionMotionTrack& later)
         length(earlier.to - later.from) < epsilon;
 }
 
-void platformCues(std::vector<GameplaySoundCue>& cues, const Level& level,
+void platformCues(std::vector<GameplaySoundCue>& cues, const Puzzle& puzzle,
     const ActionPlan& action)
 {
     const auto& motions = action.presentation.motions;
@@ -109,7 +109,7 @@ void platformCues(std::vector<GameplaySoundCue>& cues, const Level& level,
         }
         const auto from = cellOf(motion.from);
         if (cart && length(positionOf(from) - motion.from) < epsilon &&
-            level.tileAt(from.x, from.y, from.z) == TileType::MinecartGate) {
+            puzzle.tileAt(from.x, from.y, from.z) == TileType::MinecartGate) {
             // MinecartGateVisuals holds the boom fully raised until the cart
             // centre is half a tile away, then lowers it as the rear clears.
             const float distance = length(motion.to - motion.from);
@@ -120,7 +120,7 @@ void platformCues(std::vector<GameplaySoundCue>& cues, const Level& level,
     }
 }
 
-void ladderCues(std::vector<GameplaySoundCue>& cues, const Level& level,
+void ladderCues(std::vector<GameplaySoundCue>& cues, const Puzzle& puzzle,
     const ActionPlan& action)
 {
     for (const auto& motion : action.presentation.motions) {
@@ -132,7 +132,7 @@ void ladderCues(std::vector<GameplaySoundCue>& cues, const Level& level,
         const auto from = cellOf(motion.from);
         const auto to = cellOf(motion.to);
         const auto ladder = [&](GridPosition3 cell) {
-            return level.inBounds(cell) && level.tileAt(cell.x, cell.y, cell.z) == TileType::Ladder;
+            return puzzle.inBounds(cell) && puzzle.tileAt(cell.x, cell.y, cell.z) == TileType::Ladder;
         };
         if (!(delta.z > 0.0f ? ladder(from) : ladder(to))) continue;
         const bool carried = std::ranges::any_of(action.presentation.motions, [&](const auto& other) {
@@ -190,24 +190,24 @@ bool inAura(GridPosition3 bard, GridPosition3 unit)
         std::abs(unit.z - bard.z) <= 1;
 }
 
-bool auraMovedUnit(const Level& level, const ActionPlan& action, const GameState& before,
+bool auraMovedUnit(const Puzzle& puzzle, const ActionPlan& action, const GameState& before,
     const GameState& after, const GameState::Player& bard, const GameState::Player& moved,
     float start, float end)
 {
     const auto target = playerTarget(before, bard);
     const auto direction = bard.sliding ? bard.sliding :
         physicalHeading(action, target, start, end, bard.cell, moved.cell);
-    if (!direction || rules::isUnitLocked(level, before, bard.cell)) return false;
+    if (!direction || rules::isUnitLocked(puzzle, before, bard.cell)) return false;
     const auto influenced = [&](EntityTarget unit, GridPosition3 from, GridPosition3 to) {
-        if (!inAura(bard.cell, from) || rules::isUnitLocked(level, before, from) ||
+        if (!inAura(bard.cell, from) || rules::isUnitLocked(puzzle, before, from) ||
             physicalHeading(action, unit, start, end, from, to) != direction) return false;
         // Rules give an uncontested Bard pulse priority over the unit's own
         // momentum, conveyor and patrol. Opposing active Bard directions cancel
         // that priority, allowing ordinary momentum/belt motion to continue.
         for (std::size_t index = 0; index < before.players.size(); ++index) {
             const auto& other = before.players[index];
-            if (other.dead || !other.abilities(level.character()).has(CharacterAbility::MovementAura) ||
-                !inAura(other.cell, from) || rules::isUnitLocked(level, before, other.cell)) continue;
+            if (other.dead || !other.abilities(puzzle.character()).has(CharacterAbility::MovementAura) ||
+                !inAura(other.cell, from) || rules::isUnitLocked(puzzle, before, other.cell)) continue;
             const auto id = resolvedEntityId(EntityKind::Player, other.id, index);
             const auto* next = sameEntity<EntityKind::Player>(after.players, id);
             if (!next) continue;
@@ -228,9 +228,9 @@ bool auraMovedUnit(const Level& level, const ActionPlan& action, const GameState
         // This interception precedes Bard priority in the rules: a saved leaf
         // impulse on an exposed current is cleared before the unit can move.
         if (unit.type == TileType::LilyPad && unit.sliding &&
-            rules::waterStreamDirectionAt(level, unit.cell) &&
+            rules::waterStreamDirectionAt(puzzle, unit.cell) &&
             !rules::fallenMovableAt(before, unit.cell) &&
-            !rules::conveyorDirectionForTile(level.tileAt(unit.cell.x, unit.cell.y, unit.cell.z))) continue;
+            !rules::conveyorDirectionForTile(puzzle.tileAt(unit.cell.x, unit.cell.y, unit.cell.z))) continue;
         const auto id = resolvedEntityId(EntityKind::Movable, unit.id, index);
         const auto* next = sameEntity<EntityKind::Movable>(after.movables, id);
         if (next && influenced({ EntityKind::Movable, id }, unit.cell, next->cell)) return true;
@@ -245,14 +245,14 @@ bool auraMovedUnit(const Level& level, const ActionPlan& action, const GameState
     return false;
 }
 
-unsigned rotatorTurn(const Level& level, const GameState& before,
+unsigned rotatorTurn(const Puzzle& puzzle, const GameState& before,
     const GameState& after, GridPosition3 cell)
 {
-    for (const auto& rotator : level.rotators()) {
-        if (rotator.cell == cell && !rules::isRotatorEngaged(level, before, rotator) &&
-            rules::isRotatorEngaged(level, after, rotator) &&
-            rules::isPressurePlateActive(level, after, cell)) {
-            return level.plateAt(cell) == TileType::RotatorClockwise ? 1U : 3U;
+    for (const auto& rotator : puzzle.rotators()) {
+        if (rotator.cell == cell && !rules::isRotatorEngaged(puzzle, before, rotator) &&
+            rules::isRotatorEngaged(puzzle, after, rotator) &&
+            rules::isPressurePlateActive(puzzle, after, cell)) {
+            return puzzle.plateAt(cell) == TileType::RotatorClockwise ? 1U : 3U;
         }
     }
     return 0U;
@@ -261,30 +261,30 @@ unsigned rotatorTurn(const Level& level, const GameState& before,
 } // namespace
 
 void appendMechanismSoundCues(std::vector<GameplaySoundCue>& cues,
-    const Level& level, const ActionPlan& action, const std::vector<GameState>& legs,
+    const Puzzle& puzzle, const ActionPlan& action, const std::vector<GameState>& legs,
     float mechanicalDurationSeconds, float activationStepSeconds)
 {
     if (action.reversed) return;
     const auto ends = physicalActionLegEnds(
-        level, action, legs, mechanicalDurationSeconds, activationStepSeconds);
+        puzzle, action, legs, mechanicalDurationSeconds, activationStepSeconds);
     const std::size_t count = std::max<std::size_t>(legs.size(), 1);
     float start = 0.0f;
     for (std::size_t leg = 0; leg < count; ++leg) {
         const auto& before = leg == 0 ? action.before : legs[leg - 1];
         const auto& after = legs.empty() ? action.after : legs[leg];
         const float end = ends[leg];
-        for (const auto& plate : level.lockPlates()) {
-            const bool wasLocked = rules::isLockPlateEnabled(level, before, plate);
-            const bool locked = rules::isLockPlateEnabled(level, after, plate);
+        for (const auto& plate : puzzle.lockPlates()) {
+            const bool wasLocked = rules::isLockPlateEnabled(puzzle, before, plate);
+            const bool locked = rules::isLockPlateEnabled(puzzle, after, plate);
             if (wasLocked != locked) {
                 append(cues, locked ? GameplaySound::LockEngage : GameplaySound::LockRelease,
                     positionOf(plate.cell), start, SoundMaterial::Metal);
             }
         }
-        for (const auto cell : level.pressurePlates()) {
-            if (!tileTypeIsLever(level.plateAt(cell).value_or(TileType::Air))) continue;
-            const bool wasOn = rules::isPressurePlateActive(level, before, cell);
-            const bool on = rules::isPressurePlateActive(level, after, cell);
+        for (const auto cell : puzzle.pressurePlates()) {
+            if (!tileTypeIsLever(puzzle.plateAt(cell).value_or(TileType::Air))) continue;
+            const bool wasOn = rules::isPressurePlateActive(puzzle, before, cell);
+            const bool on = rules::isPressurePlateActive(puzzle, after, cell);
             if (wasOn != on) {
                 append(cues, on ? GameplaySound::LeverOn : GameplaySound::LeverOff,
                     positionOf(cell), start, SoundMaterial::Metal);
@@ -292,7 +292,7 @@ void appendMechanismSoundCues(std::vector<GameplaySoundCue>& cues,
         }
         bool entered = false;
         bool left = false;
-        for (const auto cell : level.ends()) {
+        for (const auto cell : puzzle.ends()) {
             const auto* previous = goalOccupant(before, cell);
             const auto* current = goalOccupant(after, cell);
             if (!previous && current && !entered) {
@@ -316,14 +316,14 @@ void appendMechanismSoundCues(std::vector<GameplaySoundCue>& cues,
             const auto* next = sameEntity<EntityKind::Movable>(after.movables, id);
             if (next && !next->dead && !next->fallen && next->cell == unit.cell &&
                 ((next->quarterTurns + 8U - unit.quarterTurns -
-                    rotatorTurn(level, before, after, unit.cell)) % 4U) == 2U) {
+                    rotatorTurn(puzzle, before, after, unit.cell)) % 4U) == 2U) {
                 append(cues, GameplaySound::RobotReverse, positionOf(unit.cell), start,
                     SoundMaterial::Metal, EntityTarget { EntityKind::Movable, id }, 0.7f);
             }
         }
         for (std::size_t index = 0; index < before.players.size(); ++index) {
             const auto& bard = before.players[index];
-            if (bard.dead || !bard.abilities(level.character()).has(CharacterAbility::MovementAura)) continue;
+            if (bard.dead || !bard.abilities(puzzle.character()).has(CharacterAbility::MovementAura)) continue;
             const auto id = resolvedEntityId(EntityKind::Player, bard.id, index);
             const auto* moved = sameEntity<EntityKind::Player>(after.players, id);
             const bool walking = std::ranges::any_of(action.presentation.animations, [&](const auto& track) {
@@ -334,15 +334,15 @@ void appendMechanismSoundCues(std::vector<GameplaySoundCue>& cues,
                         segment.startSeconds < end;
                 });
             });
-            if (moved && walking && auraMovedUnit(level, action, before, after, bard, *moved, start, end)) {
+            if (moved && walking && auraMovedUnit(puzzle, action, before, after, bard, *moved, start, end)) {
                 append(cues, GameplaySound::BardMove, positionOf(bard.cell), start,
                     SoundMaterial::Unknown, EntityTarget { EntityKind::Player, id }, 0.75f);
             }
         }
         start = end;
     }
-    platformCues(cues, level, action);
-    ladderCues(cues, level, action);
+    platformCues(cues, puzzle, action);
+    ladderCues(cues, puzzle, action);
 }
 
 } // namespace sokoban

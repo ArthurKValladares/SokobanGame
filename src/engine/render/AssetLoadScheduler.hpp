@@ -9,7 +9,7 @@
 namespace sokoban {
 
 // CPU preparation is deliberately scheduled separately from Vulkan
-// publication. This keeps content streaming responsive when a level changes:
+// publication. This keeps content streaming responsive when a puzzle changes:
 // visible content wins, while speculative work can be discarded before it
 // touches disk or allocates decoded data.
 enum class AssetLoadKind : uint8_t {

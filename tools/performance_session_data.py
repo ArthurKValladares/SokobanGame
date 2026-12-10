@@ -174,11 +174,24 @@ def _metric_map(session: SessionData, row: dict[str, Any], key: str,
             value[name] = None
 
 
+def _legacy_scene_ids(level: int, screen: int) -> tuple[int, int]:
+    if level < 0:
+        return -1, screen
+    if screen < 0:
+        return -1, -1
+    diagonal = level + screen
+    return diagonal * (diagonal + 1) // 2 + screen, -1
+
+
 def _validate_frame(session: SessionData, row: dict[str, Any], location: str) -> bool:
     if not _uint(row.get("frame_id"), positive=True):
         _issue(session, "invalid_row", f"{location}: frame_id must be a positive integer")
         return False
-    for key in ("level", "screen"):
+    if "puzzle" not in row and "overworldScreen" not in row:
+        legacy = (row.get("level"), row.get("screen"))
+        if all(type(value) is int and value >= -1 for value in legacy):
+            row["puzzle"], row["overworldScreen"] = _legacy_scene_ids(*legacy)
+    for key in ("puzzle", "overworldScreen"):
         value = row.get(key)
         if not isinstance(value, int) or isinstance(value, bool) or value < -1:
             _issue(session, "invalid_row", f"{location}.{key}: invalid scene index")
@@ -414,6 +427,12 @@ def _parse_context(session: SessionData, event: dict[str, Any]) -> dict[str, str
             _issue(session, "invalid_row", f"context event at frame {event['frame_id']}: duplicate or empty {key}")
             return {}
         result[key] = value
+    if "puzzle" not in result and "overworldScreen" not in result:
+        legacy = (result.get("level", ""), result.get("screen", ""))
+        if all(re.fullmatch(r"-1|[0-9]+", part) for part in legacy):
+            puzzle, overworld_screen = _legacy_scene_ids(*(int(part) for part in legacy))
+            result["puzzle"] = str(puzzle)
+            result["overworldScreen"] = str(overworld_screen)
     return result
 
 
@@ -452,7 +471,7 @@ def settings_signature(session: SessionData, frame: dict[str, Any]) -> tuple[tup
     """
     context = frame_context(session, frame.get("frame_id", -1))
     if (any(not isinstance(frame.get(key), int) or isinstance(frame[key], bool)
-            or frame[key] < -1 for key in ("level", "screen"))
+            or frame[key] < -1 for key in ("puzzle", "overworldScreen"))
             or not isinstance(frame.get("context"), str)
             or frame["context"].strip().lower() in _UNKNOWN
             or frame.get("context_truncated") is True):
@@ -523,7 +542,7 @@ def _build_contexts(session: SessionData) -> None:
         if settings_signature(session, frame) is None and not warned_settings:
             _issue(session, "missing_settings", f"frame {frame_id}: observed comparison settings are missing or invalid", "warning")
             warned_settings = True
-        for key in ("context", "level", "screen"):
+        for key in ("context", "puzzle", "overworldScreen"):
             if key in context and frame.get(key) is not None and context[key] != str(frame[key]):
                 _issue(session, "context_mismatch", f"frame {frame_id}: {key} differs between CPU row and context event")
         workload = frame["workload"]

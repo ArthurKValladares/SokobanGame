@@ -1899,7 +1899,7 @@ void testOverworldMakerControls(const FontAtlas& font)
     CHECK(search(" wardrobe WITCH ").tile == TileType::WardrobeWitch);
     state.brush = TileType::Ground;
     CHECK(search("lectern message").tile == TileType::LecternNorth);
-    const auto selector = search("level selector");
+    const auto selector = search("puzzle selector");
     CHECK(selector.command == MakerCommand::PaintSelector && !selector.tile);
     CHECK(!search("objective").tile);
     CHECK(!search("swaps witch").tile);
@@ -1913,7 +1913,7 @@ void testOverworldMakerControls(const FontAtlas& font)
             CHECK_MESSAGE(match.tile == character.startTile, character.displayName.data());
         }
     }
-    CHECK(search("level selector").command == MakerCommand::None);
+    CHECK(search("puzzle selector").command == MakerCommand::None);
     CHECK(search("Objects lectern message").tile == TileType::LecternNorth);
     CHECK(search("Objects wardrobe ranger").tile == TileType::WardrobeRanger);
     checkWardrobes();
@@ -2091,8 +2091,8 @@ void testMakerGroundPaint(const FontAtlas& font)
     CHECK(action.command == MakerCommand::GroundPaint && action.ground.command == Command::AddMap);
 
     const std::array maps {
-        Level::GroundSplat { .name = "Meadow", .base = "Grass", .detail = "Rock" },
-        Level::GroundSplat { .name = "Path", .base = "Clay", .detail = "Gravel" },
+        Puzzle::GroundSplat { .name = "Meadow", .base = "Grass", .detail = "Rock" },
+        Puzzle::GroundSplat { .name = "Path", .base = "Clay", .detail = "Gravel" },
     };
     state.groundPaint.maps = maps;
     state.groundPaint.selected = 1;
@@ -2183,9 +2183,9 @@ void testMakerMeshDecorations(const FontAtlas& font)
     (void)draw();
     CHECK(click(layout.palette.position + Vec2 { 90, 132 } * layout.scale).command == MakerCommand::ShowMeshDecorations);
     const std::array decorations {
-        Level::Decoration { .model = std::string(TileDecorations::catalog[0].model) },
-        Level::Decoration { .model = "Lamp", .pointLight = Level::Decoration::PointLight {} },
-        Level::Decoration { .model = "Statue", .position = { 0, 0, 3 } },
+        Puzzle::Decoration { .model = std::string(TileDecorations::catalog[0].model) },
+        Puzzle::Decoration { .model = "Lamp", .pointLight = Puzzle::Decoration::PointLight {} },
+        Puzzle::Decoration { .model = "Statue", .position = { 0, 0, 3 } },
     };
     state.panel = MakerPanel::MeshDecorations;
     state.layerLocked = true;
@@ -2257,11 +2257,11 @@ void testEditPlacedTileDecorations(const FontAtlas& font)
     CHECK(clickRow(132).command == MakerCommand::EditTileDecorations);
 
     const std::array decorations {
-        Level::Decoration { .model = "Lamp" },
-        Level::Decoration { .model = std::string(TileDecorations::modelName({ .style = TileDecorations::Style::Leaves })) },
-        Level::Decoration { .model = std::string(TileDecorations::fencePostModels[0]), .position = { 0, 0, 3 } },
-        Level::Decoration { .model = std::string(TileDecorations::fencePostModels[1]) },
-        Level::Decoration { .model = std::string(TileDecorations::modelName({ .style = TileDecorations::Style::Fence })) },
+        Puzzle::Decoration { .model = "Lamp" },
+        Puzzle::Decoration { .model = std::string(TileDecorations::modelName({ .style = TileDecorations::Style::Leaves })) },
+        Puzzle::Decoration { .model = std::string(TileDecorations::fencePostModels[0]), .position = { 0, 0, 3 } },
+        Puzzle::Decoration { .model = std::string(TileDecorations::fencePostModels[1]) },
+        Puzzle::Decoration { .model = std::string(TileDecorations::modelName({ .style = TileDecorations::Style::Fence })) },
     };
     state.panel = MakerPanel::TileDecorations;
     state.layerLocked = true;
@@ -2324,7 +2324,7 @@ void testMakerProblems(const FontAtlas& font)
         Kind::UnpairedPortal, 2, GridPosition3 { 4, 3, 1 }, "Portal has no partner.",
     });
     problems.front() = { Kind::MissingPlayerStart, 1, {}, "Place a Lorekeeper to set the player start." };
-    problems.back() = { Kind::BrokenLevelSelector, 6, GridPosition3 { 9, 7, 0 }, "Level Selector has no assigned puzzle." };
+    problems.back() = { Kind::BrokenPuzzleSelector, 6, GridPosition3 { 9, 7, 0 }, "Puzzle Selector has no assigned puzzle." };
     state.problems = problems;
     state.linkInspector = MakerLinkInspector {};
     const Vec2 marker = layout.board.position + Vec2 { 150.0f, 140.0f };
@@ -2518,7 +2518,7 @@ void testOverworldItemDialogs(const FontAtlas& font)
         search->setText("rAiLs moon");
         const auto filtered = accept(selector);
         CHECK(filtered.command == Command::Submit && filtered.name == names[1]);
-        search->setText("no matching level");
+        search->setText("no matching puzzle");
         CHECK(accept(selector).command == Command::None);
     }
 

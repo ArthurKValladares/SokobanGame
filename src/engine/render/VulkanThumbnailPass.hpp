@@ -14,7 +14,7 @@
 
 namespace sokoban {
 
-// Supplies the level editor's palette with a picture of each tile type.
+// Supplies the puzzle editor's palette with a picture of each tile type.
 //
 // The pictures are *baked offline* (see TileThumbnailBake and the
 // --bake-tile-thumbnails mode) by rendering each tile through the game's own

@@ -28,8 +28,8 @@ struct SessionFrame {
     // The preceding application frame. Its pacing contributes to this interval.
     uint64_t intervalFrameId = 0;
     double elapsedSeconds = -1.0;
-    int level = -1;
-    int screen = -1;
+    int puzzle = -1;
+    int overworldScreen = -1;
     std::string context;
     bool contextTruncated = false;
     // Negative and nonfinite values are unavailable and serialize as null.

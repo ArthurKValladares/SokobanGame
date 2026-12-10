@@ -8,7 +8,7 @@
 namespace sokoban {
 
 // Owns the cloud light map: a small two-channel target that holds, for
-// places on height zero around the level, how much of the sky beyond the
+// places on height zero around the board, how much of the sky beyond the
 // clouds the camera sees through each and how close a cloud stands to that
 // line of sight (cloud_light_map.frag.glsl). Every
 // lit scene shader and every step of the volumetric pass reads it through
@@ -25,7 +25,7 @@ public:
     static constexpr VkFormat format = VK_FORMAT_R8G8_UNORM;
     // A texel is about an eighth of a tile on an ordinary board, which
     // keeps a cloud's edge soft on the ground. The size does not follow
-    // the window: the map covers the level, not the screen.
+    // the window: the map covers the board, not the screen.
     static constexpr uint32_t size = 512;
 
     VulkanCloudLightPass() = default;

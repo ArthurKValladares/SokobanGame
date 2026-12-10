@@ -4,7 +4,7 @@
 #include "engine/CampaignLibrary.hpp"
 #include "engine/CampaignContent.hpp"
 #include "engine/CampaignSession.hpp"
-#include "engine/LevelCatalog.hpp"
+#include "engine/PuzzleCatalog.hpp"
 #include "engine/MakerDraftStore.hpp"
 #include "engine/SaveSlotManager.hpp"
 
@@ -19,12 +19,12 @@ using namespace sokoban;
 CampaignSession configuredCampaign()
 {
     CampaignSession campaign;
-    campaign.setLevelScreenCounts({ 2, 1 });
+    campaign.setPuzzleIds({ { 77 }, { 5 }, { 13 } });
     campaign.setOverworldTargets({
-        { 0, 0 },
-        { 1, 0 },
-        { 0, 1 },
-        { 0, 1 },
+        { 5 },
+        { 13 },
+        { 77 },
+        { 77 },
     });
     return campaign;
 }
@@ -35,58 +35,57 @@ void testCatalogAndProfileRestore()
     CampaignSession campaign = configuredCampaign();
     PlayerProfile profile;
 
-    CHECK(campaign.levelCount() == 2);
-    CHECK(campaign.screenCount(0) == 2);
+    CHECK(campaign.puzzleExists({ 77 }));
+    CHECK(!campaign.puzzleExists({ 6 }));
     CHECK(campaign.overworldTargets().size() == 3);
     CHECK(campaign.restoreProfileLocation(profile));
     CHECK(profile.progressEmpty());
     CHECK(campaign.inOverworld());
-    CHECK(!campaign.startPuzzle(profile, { 2, 0 }));
-    CHECK(campaign.startPuzzle(profile, { 0, 1 }));
+    CHECK(!campaign.startPuzzle(profile, { 99 }));
+    CHECK(campaign.startPuzzle(profile, { 77 }));
     CHECK(!campaign.inOverworld());
-    CHECK(campaign.location() == (LevelLocation { 0, 1 }));
+    CHECK(campaign.currentPuzzle() == (PuzzleId { 77 }));
 
     PlayerProfile invalidPuzzle;
     invalidPuzzle.worldContext = PlayerProfile::WorldContext::Puzzle;
-    invalidPuzzle.currentLevel = 9;
-    invalidPuzzle.currentScreen = 4;
+    invalidPuzzle.currentPuzzle = { 94 };
     CHECK(!campaign.restoreProfileLocation(invalidPuzzle));
     CHECK(campaign.inOverworld());
     CHECK(invalidPuzzle.worldContext == PlayerProfile::WorldContext::Overworld);
 }
 
-void testIncompleteOverworldTargetsRemainRepairable()
+void testCampaignCountsOnlySelectorTargets()
 {
-    TEST("incompleteOverworldTargetsRemainRepairable");
+    TEST("campaignCountsOnlySelectorTargets");
     CampaignSession campaign;
-    campaign.setLevelScreenCounts({ 2, 1 });
-    campaign.setOverworldTargets({ { 0, 0 }, { 1, 0 } });
+    campaign.setPuzzleIds({ { 77 }, { 5 }, { 13 } });
+    campaign.setOverworldTargets({ { 5 }, { 13 } });
     CHECK(campaign.overworldTargets().size() == 2);
 
     PlayerProfile profile;
-    profile.recordScreenCompletion({ 0, 0 }, 3, 1.0);
-    profile.recordScreenCompletion({ 1, 0 }, 3, 1.0);
-    CHECK(!campaign.allTargetsCompleted(profile));
+    profile.recordPuzzleCompletion({ 5 }, 3, 1.0);
+    profile.recordPuzzleCompletion({ 13 }, 3, 1.0);
+    CHECK(campaign.allTargetsCompleted(profile));
 
     bool rejected = false;
     try {
         campaign.setOverworldTargets(
-            { { 0, 0 }, { 0, 1 }, { 1, 0 }, { 9, 0 } });
+            { { 5 }, { 77 }, { 13 }, { 44 } });
     } catch (const std::invalid_argument&) {
         rejected = true;
     }
     CHECK(rejected);
     CHECK(campaign.overworldTargets().size() == 2);
 
-    campaign.setOverworldTargets({ { 0, 0 }, { 0, 1 }, { 1, 0 } });
-    profile.recordScreenCompletion({ 0, 1 }, 3, 1.0);
+    campaign.setOverworldTargets({ { 5 }, { 77 }, { 13 } });
+    profile.recordPuzzleCompletion({ 77 }, 3, 1.0);
     CHECK(campaign.allTargetsCompleted(profile));
 }
 
 void testSelectorInteractionRequiresAllLivingPlayersTogether()
 {
     TEST("selectorInteractionRequiresAllLivingPlayersTogether");
-    const Level level = Level::loadFromLayers(
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers(
         {
             { "..." },
             { "C  " },
@@ -95,37 +94,37 @@ void testSelectorInteractionRequiresAllLivingPlayersTogether()
         std::nullopt,
         {},
         {
-            { .id = 1, .cell = { 0, 0, 1 }, .target = LevelLocation { 0, 0 } },
-            { .id = 2, .cell = { 1, 0, 1 }, .target = LevelLocation { 0, 1 } },
+            { .id = 1, .cell = { 0, 0, 1 }, .target = PuzzleId { 5 } },
+            { .id = 2, .cell = { 1, 0, 1 }, .target = PuzzleId { 77 } },
         });
 
     GameState state;
-    CHECK(CampaignSession::selectorForInteraction(level, state) == nullptr);
+    CHECK(CampaignSession::selectorForInteraction(puzzleBoard, state) == nullptr);
     state.players.push_back({ .cell = { 0, 0, 1 } });
-    const Level::ScreenSelector* selector =
-        CampaignSession::selectorForInteraction(level, state);
+    const Puzzle::PuzzleSelector* selector =
+        CampaignSession::selectorForInteraction(puzzleBoard, state);
     CHECK(selector != nullptr && selector->id == 1);
 
     state.players.push_back({ .cell = { 0, 0, 1 } });
-    selector = CampaignSession::selectorForInteraction(level, state);
+    selector = CampaignSession::selectorForInteraction(puzzleBoard, state);
     CHECK(selector != nullptr && selector->id == 1);
     state.players[1].cell = { 1, 0, 1 };
-    CHECK(CampaignSession::selectorForInteraction(level, state) == nullptr);
+    CHECK(CampaignSession::selectorForInteraction(puzzleBoard, state) == nullptr);
     state.players[1].cell = { 0, 0, 1 };
     state.players[1].dead = true;
-    CHECK(CampaignSession::selectorForInteraction(level, state) == nullptr);
+    CHECK(CampaignSession::selectorForInteraction(puzzleBoard, state) == nullptr);
     state.players[1].dead = false;
     state.players[1].cell = { 2, 0, 1 };
-    CHECK(CampaignSession::selectorForInteraction(level, state) == nullptr);
+    CHECK(CampaignSession::selectorForInteraction(puzzleBoard, state) == nullptr);
 }
 
 void testAuthoredOrderAppliesToIndividualFlags()
 {
     TEST("authoredOrderAppliesToIndividualFlags");
     CampaignSession campaign = configuredCampaign();
-    const LevelLocation first { 0, 0 };
-    const LevelLocation second { 0, 1 };
-    const LevelLocation other { 1, 0 };
+    const PuzzleId first { 5 };
+    const PuzzleId second { 77 };
+    const PuzzleId other { 13 };
     const std::array flags {
         OverworldSelectorRuntime { .runtimeId = 1, .target = first, .prerequisites = { 2, 3 } },
         OverworldSelectorRuntime { .runtimeId = 2, .target = second },
@@ -134,78 +133,75 @@ void testAuthoredOrderAppliesToIndividualFlags()
     };
     campaign.setAuthoredSelectorOrder(flags);
     PlayerProfile profile;
-    CHECK(campaign.selectorViewState(profile, second, 2).status == ScreenSelectorStatus::Playable);
-    CHECK(campaign.selectorViewState(profile, first, 1).status == ScreenSelectorStatus::Unavailable);
-    CHECK(campaign.selectorViewState(profile, first, 4).status == ScreenSelectorStatus::Playable);
+    CHECK(campaign.selectorViewState(profile, second, 2).status == PuzzleSelectorStatus::Playable);
+    CHECK(campaign.selectorViewState(profile, first, 1).status == PuzzleSelectorStatus::Unavailable);
+    CHECK(campaign.selectorViewState(profile, first, 4).status == PuzzleSelectorStatus::Playable);
     CHECK(!campaign.enterSelector(profile, first, {}, 1));
-    profile.recordScreenCompletion(second, 1, 1.0);
-    CHECK(campaign.selectorViewState(profile, first, 1).status == ScreenSelectorStatus::Unavailable);
-    profile.recordScreenCompletion(other, 1, 1.0);
-    CHECK(campaign.selectorViewState(profile, first, 1).status == ScreenSelectorStatus::Playable);
-    profile.recordScreenCompletion(first, 1, 1.0);
-    CHECK(campaign.selectorViewState(profile, first, 4).status == ScreenSelectorStatus::Solved);
+    profile.recordPuzzleCompletion(second, 1, 1.0);
+    CHECK(campaign.selectorViewState(profile, first, 1).status == PuzzleSelectorStatus::Unavailable);
+    profile.recordPuzzleCompletion(other, 1, 1.0);
+    CHECK(campaign.selectorViewState(profile, first, 1).status == PuzzleSelectorStatus::Playable);
+    profile.recordPuzzleCompletion(first, 1, 1.0);
+    CHECK(campaign.selectorViewState(profile, first, 4).status == PuzzleSelectorStatus::Solved);
     CHECK(campaign.allTargetsCompleted(profile));
 }
 
 void testSelectorWorksDuringAnUnrelatedPatrol()
 {
     TEST("selectorWorksDuringAnUnrelatedPatrol");
-    const Level level = Level::loadFromLayers(
+    const Puzzle puzzleBoard = Puzzle::loadFromLayers(
         { { ".......", ".......", "......." },
             { " }     ", "       ", " C     " } },
         "selector with robot patrol", std::nullopt, {},
         {
-            { 1, { 1, 2, 1 }, LevelLocation { 1, 0 } },
-            { 2, { 2, 2, 1 }, LevelLocation { 0, 0 } },
-            { 3, { 3, 2, 1 }, LevelLocation { 0, 1 } },
+            { 1, { 1, 2, 1 }, PuzzleId { 13 } },
+            { 2, { 2, 2, 1 }, PuzzleId { 5 } },
+            { 3, { 3, 2, 1 }, PuzzleId { 77 } },
         });
 
     GameplaySession gameplay;
-    gameplay.reset(level);
-    CHECK(rules::hasPendingMotion(level, gameplay.state()));
-    CHECK(CampaignSession::selectorForInteraction(level, gameplay) ==
-        &level.selectors()[0]);
-    CHECK(gameplay.tryStartNextAction(level, {}));
+    gameplay.reset(puzzleBoard);
+    CHECK(rules::hasPendingMotion(puzzleBoard, gameplay.state()));
+    CHECK(CampaignSession::selectorForInteraction(puzzleBoard, gameplay) ==
+        &puzzleBoard.selectors()[0]);
+    CHECK(gameplay.tryStartNextAction(puzzleBoard, {}));
     CHECK(gameplay.moving());
-    CHECK(CampaignSession::selectorForInteraction(level, gameplay) ==
-        &level.selectors()[0]);
+    CHECK(CampaignSession::selectorForInteraction(puzzleBoard, gameplay) ==
+        &puzzleBoard.selectors()[0]);
 
     gameplay.queueMove(MoveDirection::Right);
-    CHECK(gameplay.tryStartNextAction(level, {}));
-    CHECK(CampaignSession::selectorForInteraction(level, gameplay) == nullptr);
+    CHECK(gameplay.tryStartNextAction(puzzleBoard, {}));
+    CHECK(CampaignSession::selectorForInteraction(puzzleBoard, gameplay) == nullptr);
     gameplay.advanceActiveAction(gameplay.stepDurationSeconds());
     gameplay.completeActiveAction();
     CHECK(gameplay.moving());
-    CHECK(CampaignSession::selectorForInteraction(level, gameplay) ==
-        &level.selectors()[1]);
+    CHECK(CampaignSession::selectorForInteraction(puzzleBoard, gameplay) ==
+        &puzzleBoard.selectors()[1]);
 
     CampaignSession campaign = configuredCampaign();
     PlayerProfile profile;
     campaign.startNewGame(profile);
     campaign.finishWorldLoad(profile);
-    CHECK(campaign.enterSelector(profile, { 0, 0 }, gameplay.snapshot()));
-    CHECK(campaign.location() == (LevelLocation { 0, 0 }));
-    const auto completed = campaign.completePuzzle(profile, 3, &level);
-    CHECK(completed.nextPuzzle == (LevelLocation { 0, 1 }));
-    CHECK(campaign.startPuzzle(profile, { 0, 1 }));
-    const auto last = campaign.completePuzzle(profile, 3, &level);
-    CHECK(!last.nextPuzzle);
+    CHECK(campaign.enterSelector(profile, { 5 }, gameplay.snapshot()));
+    CHECK(campaign.currentPuzzle() == (PuzzleId { 5 }));
+    (void)campaign.completePuzzle(profile, 3);
+    CHECK(campaign.inOverworld());
     const auto returned = campaign.prepareWorldLoad(profile).snapshot;
     CHECK(returned.has_value());
     if (returned) {
         GameplaySession restored;
-        CHECK(restored.restore(level, *returned, true));
-        CHECK(CampaignSession::selectorForInteraction(level, restored) ==
-            &level.selectors()[2]);
+        CHECK(restored.restore(puzzleBoard, *returned, true));
+        CHECK(CampaignSession::selectorForInteraction(puzzleBoard, restored) ==
+            &puzzleBoard.selectors()[1]);
     }
 }
 
 void testSelectorWaitsForPartyMotion()
 {
     TEST("selectorWaitsForPartyMotion");
-    const Level conveyor = Level::loadFromLayers(
+    const Puzzle conveyor = Puzzle::loadFromLayers(
         { { "..." }, { "C> " } }, "selector on conveyor", std::nullopt, {},
-        { { 1, { 1, 0, 1 }, LevelLocation { 0, 0 } } });
+        { { 1, { 1, 0, 1 }, PuzzleId { 5 } } });
     GameplaySession gameplay;
     gameplay.reset(conveyor);
     gameplay.queueMove(MoveDirection::Right);
@@ -217,13 +213,13 @@ void testSelectorWaitsForPartyMotion()
     CHECK(rules::hasPendingMotion(conveyor, gameplay.state()));
     CHECK(CampaignSession::selectorForInteraction(conveyor, gameplay) == nullptr);
 
-    const Level platform = Level::loadFromLayers(
+    const Puzzle platform = Puzzle::loadFromLayers(
         { { "......" }, { "  }   " }, { "  C   " } },
         "robot carrying a hero");
     gameplay.reset(platform);
-    CHECK(gameplay.readyForScreenSelection(platform));
+    CHECK(gameplay.readyForPuzzleSelection(platform));
     CHECK(gameplay.tryStartNextAction(platform, {}));
-    CHECK(!gameplay.readyForScreenSelection(platform));
+    CHECK(!gameplay.readyForPuzzleSelection(platform));
 }
 
 void testSelectorEntryAndBothCheckpointKinds()
@@ -236,7 +232,7 @@ void testSelectorEntryAndBothCheckpointKinds()
 
     GameplaySession::Snapshot overworld;
     overworld.playerMoveCount = 6;
-    CHECK(campaign.enterSelector(profile, { 1, 0 }, overworld));
+    CHECK(campaign.enterSelector(profile, { 13 }, overworld));
     CHECK(!campaign.inOverworld());
     CHECK(profile.overworldCheckpoint.has_value());
     CHECK(profile.overworldCheckpoint->topologyFingerprint == 0);
@@ -251,10 +247,10 @@ void testSelectorEntryAndBothCheckpointKinds()
     puzzle.undoStack.resize(1);
     const GameplaySession::Action* undoStorage = puzzle.undoStack.data();
     campaign.writeCheckpoint(profile, std::move(puzzle));
-    CHECK(profile.activeScreen.has_value());
-    CHECK(profile.activeScreen->session.playerMoveCount == 7);
-    CHECK(profile.activeScreen->session.undoStack.data() == undoStorage);
-    CHECK(profile.activeScreen->levelElapsedSeconds == 1.25);
+    CHECK(profile.activePuzzle.has_value());
+    CHECK(profile.activePuzzle->session.playerMoveCount == 7);
+    CHECK(profile.activePuzzle->session.undoStack.data() == undoStorage);
+    CHECK(profile.activePuzzle->elapsedSeconds == 1.25);
 
     CampaignSession resumed = configuredCampaign();
     CHECK(resumed.restoreProfileLocation(profile));
@@ -267,7 +263,7 @@ void testSelectorEntryAndBothCheckpointKinds()
 
     const CampaignSession::PuzzleCompleted completed =
         resumed.completePuzzle(profile, 7);
-    CHECK(completed.location == (LevelLocation { 1, 0 }));
+    CHECK(completed.puzzle == (PuzzleId { 13 }));
     CHECK(resumed.inOverworld());
     const CampaignSession::WorldRestore overworldRestore =
         resumed.prepareWorldLoad(profile);
@@ -330,179 +326,69 @@ void testIndependentCompletionAndAllTargets()
     PlayerProfile profile;
     campaign.startNewGame(profile);
 
-    CHECK(campaign.selectorViewState(profile, { 0, 0 }).status ==
-        ScreenSelectorStatus::Playable);
-    CHECK(campaign.selectorViewState(profile, { 0, 1 }).status ==
-        ScreenSelectorStatus::Unavailable);
-    CHECK(campaign.selectorViewState(profile, { 1, 0 }).status ==
-        ScreenSelectorStatus::Playable);
-    CHECK(campaign.selectorViewState(profile, { 0, 1 }).lastScreenInLevel);
-    CHECK(campaign.selectorViewState(profile, { 1, 0 }).lastScreenInLevel);
-    GameplaySession::Snapshot overworld;
-    CHECK(!campaign.enterSelector(profile, { 0, 1 }, overworld));
-
-    CHECK(campaign.startPuzzle(profile, { 1, 0 }));
-    CHECK(profile.currentLevel == 1);
+    CHECK(campaign.selectorViewState(profile, { 5 }).status ==
+        PuzzleSelectorStatus::Playable);
+    CHECK(campaign.selectorViewState(profile, { 77 }).status ==
+        PuzzleSelectorStatus::Playable);
+    CHECK(campaign.selectorViewState(profile, { 13 }).status ==
+        PuzzleSelectorStatus::Playable);
+    CHECK(campaign.startPuzzle(profile, { 13 }));
+    CHECK(profile.currentPuzzle.value == 13);
     campaign.addElapsedTime(3.0f);
     CampaignSession::PuzzleCompleted first =
         campaign.completePuzzle(profile, 4);
-    CHECK(first.location == (LevelLocation { 1, 0 }));
+    CHECK(first.puzzle == (PuzzleId { 13 }));
     CHECK(first.moves == 4);
     CHECK(first.timeSeconds == 3.0);
     CHECK(first.newBestMoves);
     CHECK(first.newBestTime);
     CHECK(!first.gameCompleted);
-    CHECK(profile.screenCompleted({ 1, 0 }));
+    CHECK(profile.puzzleCompleted({ 13 }));
     CHECK(!campaign.allTargetsCompleted(profile));
-    CHECK(campaign.selectorViewState(profile, { 0, 1 }).status ==
-        ScreenSelectorStatus::Unavailable);
+    CHECK(campaign.selectorViewState(profile, { 77 }).status ==
+        PuzzleSelectorStatus::Playable);
 
-    CHECK(campaign.startPuzzle(profile, { 0, 0 }));
+    CHECK(campaign.startPuzzle(profile, { 5 }));
     campaign.addElapsedTime(2.0f);
     const CampaignSession::PuzzleCompleted middle =
         campaign.completePuzzle(profile, 3);
     CHECK(!middle.gameCompleted);
-    CHECK(campaign.selectorViewState(profile, { 0, 0 }).status ==
-        ScreenSelectorStatus::Solved);
-    CHECK(campaign.selectorViewState(profile, { 0, 1 }).status ==
-        ScreenSelectorStatus::Playable);
+    CHECK(campaign.selectorViewState(profile, { 5 }).status ==
+        PuzzleSelectorStatus::Solved);
+    CHECK(campaign.selectorViewState(profile, { 77 }).status ==
+        PuzzleSelectorStatus::Playable);
 
-    CHECK(campaign.startPuzzle(profile, { 0, 1 }));
+    CHECK(campaign.startPuzzle(profile, { 77 }));
     const CampaignSession::PuzzleCompleted final =
         campaign.completePuzzle(profile, 2);
     CHECK(final.gameCompleted);
     CHECK(campaign.allTargetsCompleted(profile));
-    CHECK(profile.screenCompleted({ 0, 1 }));
+    CHECK(profile.puzzleCompleted({ 77 }));
 }
 
-void testAdjacentPuzzlesChainFromSavedSelector()
+void testAdjacentSelectorsReturnToEntryFlag()
 {
-    TEST("adjacentPuzzlesChainFromSavedSelector");
+    TEST("adjacentSelectorsReturnToEntryFlag");
+    const Puzzle map = Puzzle::loadFromLayers(
+        { { ".." }, { "C " } }, "adjacent selectors", std::nullopt, {},
+        {
+            { 1, { 0, 0, 1 }, PuzzleId { 20 } },
+            { 2, { 1, 0, 1 }, PuzzleId { 21 } },
+        });
     CampaignSession campaign;
-    campaign.setLevelScreenCounts({ 5, 1 });
-    const Level map = Level::loadFromLayers(
-        { { ".....", ".....", "....." }, { "C    ", "     ", "     " } },
-        "adjacent selectors", std::nullopt, {},
-        {
-            { 1, { 0, 0, 1 }, LevelLocation { 0, 0 } },
-            { 2, { 1, 0, 1 }, LevelLocation { 0, 1 } },
-            { 3, { 2, 0, 1 }, LevelLocation { 0, 2 } },
-            { 4, { 2, 1, 1 }, LevelLocation { 0, 3 } },
-            { 5, { 3, 2, 1 }, LevelLocation { 0, 4 } },
-            { 6, { 3, 1, 1 }, LevelLocation { 1, 0 } },
-            { 7, { 4, 2, 1 }, LevelLocation { 0, 3 } },
-        });
+    campaign.setPuzzleIds({ { 20 }, { 21 } });
     campaign.setOverworldSelectors(map.selectors());
+    GameplaySession gameplay;
+    gameplay.reset(map);
+    const auto entry = gameplay.snapshot();
     PlayerProfile profile;
-    GameplaySession session;
-    session.reset(map);
-    const GameplaySession::Snapshot overworld = session.snapshot();
-    CHECK(campaign.enterSelector(profile, { 0, 0 }, overworld));
-
-    for (int screen = 0; screen < 4; ++screen) {
-        CHECK(campaign.location() == (LevelLocation { 0, screen }));
-        const auto completed = campaign.completePuzzle(profile, 2, &map);
-        CHECK(profile.screenCompleted({ 0, screen }));
-        if (screen < 3) {
-            const LevelLocation next { 0, screen + 1 };
-            CHECK(completed.nextPuzzle == next);
-            CHECK(campaign.prepareWorldLoad(profile).snapshot == overworld);
-            CHECK(campaign.startPuzzle(profile, next));
-            campaign.writeCheckpoint(profile, {});
-            CHECK(campaign.restoreProfileLocation(profile));
-        } else {
-            CHECK(!completed.nextPuzzle);
-        }
-    }
+    CHECK(campaign.enterSelector(profile, { 20 }, entry));
+    (void)campaign.completePuzzle(profile, 2);
     CHECK(campaign.inOverworld());
+    CHECK(profile.puzzleCompleted({ 20 }));
+    CHECK(!profile.puzzleCompleted({ 21 }));
     const auto saved = decodePlayerProfile(profile.serialize()).profile;
-    const auto returned = campaign.prepareWorldLoad(saved).snapshot;
-    CHECK(returned.has_value());
-    CHECK(!session.restore(map, *returned));
-    CHECK(session.restore(map, *returned, true));
-    CHECK(session.state().players.front().cell == (GridPosition3 { 2, 1, 1 }));
-    CHECK(session.playerMoveCount() == overworld.playerMoveCount);
-    CHECK(session.undoCount() == 3);
-}
-
-void testChainedReturnStopsBeforeBlockedSelector()
-{
-    TEST("chainedReturnStopsBeforeBlockedSelector");
-    constexpr GridPosition3 start { 0, 0, 1 };
-    constexpr GridPosition3 safe { 1, 0, 1 };
-    constexpr GridPosition3 blocked { 2, 0, 1 };
-    for (const auto& [terrain, actors] : std::array {
-             std::pair { "...", "C R" },
-             std::pair { "...", "C N" },
-             std::pair { "..W", "C  " },
-         }) {
-        const Level map = Level::loadFromLayers(
-            { { terrain }, { actors } }, "blocked return selector", std::nullopt, {},
-            {
-                { 1, start, LevelLocation { 0, 0 } },
-                { 2, safe, LevelLocation { 0, 1 } },
-                { 3, blocked, LevelLocation { 0, 2 } },
-            });
-        CampaignSession campaign;
-        campaign.setLevelScreenCounts({ 3 });
-        campaign.setOverworldSelectors(map.selectors());
-        PlayerProfile profile;
-        GameplaySession session;
-        session.reset(map);
-        const auto original = session.snapshot();
-        CHECK(campaign.enterSelector(profile, { 0, 0 }, original));
-        for (int screen = 1; screen <= 2; ++screen) {
-            const auto completed = campaign.completePuzzle(profile, 2, &map);
-            const LevelLocation next { 0, screen };
-            CHECK(completed.nextPuzzle == next);
-            CHECK(campaign.startPuzzle(profile, next));
-        }
-        CHECK(!campaign.completePuzzle(profile, 2, &map).nextPuzzle);
-
-        const auto returned = campaign.prepareWorldLoad(profile).snapshot;
-        CHECK(returned.has_value());
-        if (!returned) continue;
-        CHECK(returned->state.players.front().cell == safe);
-        CHECK(returned->state.movables == original.state.movables);
-        CHECK(returned->state.enemies == original.state.enemies);
-        CHECK(returned->playerMoveCount == original.playerMoveCount);
-        CHECK(returned->undoStack.size() == 1);
-        CHECK(session.restore(map, *returned, true));
-
-        auto invalid = *returned;
-        invalid.state.players.front().cell = blocked;
-        invalid.undoStack.push_back({
-            .before = returned->state,
-            .after = invalid.state,
-            .playerMoveCountBefore = returned->playerMoveCount,
-            .playerMoveCountAfter = returned->playerMoveCount,
-        });
-        CHECK(!session.restore(map, invalid, true));
-        CHECK(session.snapshot() == *returned);
-    }
-}
-
-void testOverworldReturnMovesSharedParty()
-{
-    TEST("overworldReturnMovesSharedParty");
-    constexpr GridPosition3 start { 0, 0, 1 };
-    constexpr GridPosition3 destination { 1, 0, 1 };
-    const Level map = Level::loadFromLayers(
-        { { ".." }, { "C " } }, "party return", std::nullopt, {},
-        {
-            { 1, start, LevelLocation { 0, 0 } },
-            { 2, destination, LevelLocation { 0, 1 } },
-        });
-    GameplaySession session;
-    session.reset(map);
-    auto party = session.snapshot();
-    auto companion = party.state.players.front();
-    ++companion.id;
-    party.state.players.push_back(companion);
-    CHECK(GameplaySession::appendOverworldReturnStep(
-        map, party, map.selectors()[0], map.selectors()[1]));
-    CHECK(party.state.players[0].cell == destination);
-    CHECK(party.state.players[1].cell == destination);
+    CHECK(campaign.prepareWorldLoad(saved).snapshot == entry);
 }
 
 void testPuzzleOnlyTimingAndDeferredCheckpoint()
@@ -514,7 +400,7 @@ void testPuzzleOnlyTimingAndDeferredCheckpoint()
     campaign.addElapsedTime(5.0f);
     CHECK(campaign.puzzleElapsedSeconds() == 0.0);
 
-    CHECK(campaign.startPuzzle(profile, { 0, 1 }));
+    CHECK(campaign.startPuzzle(profile, { 77 }));
     campaign.addElapsedTime(1.5f);
     CHECK(campaign.puzzleElapsedSeconds() == 1.5);
     CHECK(!campaign.deferCheckpoint());
@@ -532,7 +418,7 @@ void testPlayPublishedCampaignAndReloadProgress()
     const auto first = library.create("Garden");
     const auto other = library.create("Island");
     MakerDraftStore drafts(saves / "maker-drafts", library.openWorkspace(first) / "maker-drafts");
-    Level::Definition definition;
+    Puzzle::Definition definition;
     definition.layers = { { "....." }, { " C  E" } };
     const auto savedPuzzle = drafts.save("Garden path", definition);
     auto authoredWorld = drafts.loadOverworld("Overworld");
@@ -542,20 +428,20 @@ void testPlayPublishedCampaignAndReloadProgress()
     drafts.saveOverworld("Overworld", authoredWorld, true);
     const auto revision = library.publish(first);
     const auto installed = library.get(first.id);
-    CHECK(installed.levelsRoot != first.levelsRoot);
-    CHECK(installed.levelsRoot == revision.levelsRoot);
-    auto content = loadCampaignContent(installed.levelsRoot);
+    CHECK(installed.contentRoot != first.contentRoot);
+    CHECK(installed.contentRoot == revision.contentRoot);
+    auto content = loadCampaignContent(installed.contentRoot);
     const auto& catalog = content.puzzles;
-    const auto& world = content.overworld.value().level();
+    const auto& world = content.overworld.value().board();
     auto& campaign = content.session;
     PlayerProfile profile;
     campaign.startNewGame(profile);
     GameplaySession gameplay;
     gameplay.reset(world);
     campaign.finishWorldLoad(profile);
-    const auto stepRight = [&](const Level& level) {
+    const auto stepRight = [&](const Puzzle& puzzleBoard) {
         gameplay.queueMove(MoveDirection::Right);
-        CHECK(gameplay.tryStartNextAction(level, {}));
+        CHECK(gameplay.tryStartNextAction(puzzleBoard, {}));
         gameplay.advanceActiveAction(gameplay.stepDurationSeconds());
         gameplay.completeActiveAction();
     };
@@ -566,10 +452,10 @@ void testPlayPublishedCampaignAndReloadProgress()
     if (!flag || !flag->target) return;
     const auto target = *flag->target;
     CHECK(campaign.enterSelector(profile, target, gameplay.snapshot(), flag->id));
-    const auto* path = catalog.findScreen(campaign.location());
-    CHECK(path != nullptr);
-    if (!path) return;
-    const auto puzzle = Level::loadFromFile(*path);
+    const auto* entry = catalog.find(campaign.currentPuzzle());
+    CHECK(entry != nullptr);
+    if (!entry) return;
+    const auto puzzle = Puzzle::loadFromFile(entry->path);
     gameplay.reset(puzzle);
     campaign.finishWorldLoad(profile);
     CHECK(!rules::isAtUnlockedEnd(puzzle, gameplay.state()));
@@ -578,8 +464,8 @@ void testPlayPublishedCampaignAndReloadProgress()
     CHECK(!rules::isAtUnlockedEnd(puzzle, gameplay.state()));
     stepRight(puzzle);
     CHECK(rules::isAtUnlockedEnd(puzzle, gameplay.state()));
-    const auto result = campaign.completePuzzle(profile, gameplay.playerMoveCount(), &world);
-    CHECK(result.gameCompleted && !result.nextPuzzle && result.moves == 3);
+    const auto result = campaign.completePuzzle(profile, gameplay.playerMoveCount());
+    CHECK(result.gameCompleted && result.moves == 3);
     CHECK(campaign.inOverworld());
     const auto restore = campaign.prepareWorldLoad(profile);
     CHECK(restore.checkpointMatched && restore.snapshot);
@@ -598,10 +484,10 @@ void testPlayPublishedCampaignAndReloadProgress()
     CHECK(otherSlots.loadActiveProfile().progressEmpty());
     SaveSlotManager reopened(saves, campaignProgressDirectory(saves, library.get(first.id)));
     auto saved = reopened.loadActiveProfile();
-    auto resumed = loadCampaignContent(installed.levelsRoot).session;
+    auto resumed = loadCampaignContent(installed.contentRoot).session;
     CHECK(resumed.restoreProfileLocation(saved));
     CHECK(resumed.inOverworld() && resumed.allTargetsCompleted(saved));
-    CHECK(resumed.selectorViewState(saved, target, flag->id).status == ScreenSelectorStatus::Solved);
+    CHECK(resumed.selectorViewState(saved, target, flag->id).status == PuzzleSelectorStatus::Solved);
     CHECK(resumed.prepareWorldLoad(saved).snapshot == gameplay.snapshot());
 }
 
@@ -612,16 +498,14 @@ int main()
     try {
     testCatalogAndProfileRestore();
     testAuthoredOrderAppliesToIndividualFlags();
-    testIncompleteOverworldTargetsRemainRepairable();
+    testCampaignCountsOnlySelectorTargets();
     testSelectorInteractionRequiresAllLivingPlayersTogether();
     testSelectorWorksDuringAnUnrelatedPatrol();
     testSelectorWaitsForPartyMotion();
     testSelectorEntryAndBothCheckpointKinds();
     testOverworldTopologyCheckpointValidation();
     testIndependentCompletionAndAllTargets();
-    testAdjacentPuzzlesChainFromSavedSelector();
-    testChainedReturnStopsBeforeBlockedSelector();
-    testOverworldReturnMovesSharedParty();
+    testAdjacentSelectorsReturnToEntryFlag();
     testPuzzleOnlyTimingAndDeferredCheckpoint();
     testPlayPublishedCampaignAndReloadProgress();
     } catch (const std::exception& error) {

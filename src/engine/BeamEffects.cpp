@@ -121,7 +121,7 @@ struct Life {
     return lerp(color, Vec3 { 1.0f, 1.0f, 1.0f }, whiteness);
 }
 
-// Two directions across a beam: level with the ground, and up.
+// Two directions across a beam: puzzle with the ground, and up.
 struct Across {
     Vec3 side {};
     Vec3 up { 0.0f, 0.0f, 1.0f };
@@ -421,7 +421,7 @@ BeamEffectTextures makeBeamEffectTextures(const AssetManifest& manifest)
     return textures;
 }
 
-void BeamEffectSystem::update(const Level& level, const GameState& state, float dt,
+void BeamEffectSystem::update(const Puzzle& puzzle, const GameState& state, float dt,
     const GameplayPresentation* presentation)
 {
     SOKOBAN_PROFILE_SCOPE("Effects.Beam update");
@@ -464,7 +464,7 @@ void BeamEffectSystem::update(const Level& level, const GameState& state, float 
         }
     }
 
-    const rules::BeamTrace trace = rules::traceBeams(level, seen);
+    const rules::BeamTrace trace = rules::traceBeams(puzzle, seen);
     runs_.reserve(trace.segments.size());
     float pathOffset = 0.0f;
     // Where the run before this one ended, when this one carries on from it.

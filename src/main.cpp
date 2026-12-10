@@ -184,8 +184,7 @@ int main(int argc, char** argv)
             options.solutionRoute = requestedRoute.string();
             options.continueGame = false;
             options.showTitle = false;
-            options.startLevel = -1;
-            options.startScreen = 0;
+            options.startPuzzle = -1;
             options.editDocument.clear();
             nonInteractive = true;
             if (options.performanceSessionDirectory.empty()) {

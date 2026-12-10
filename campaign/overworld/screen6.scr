@@ -1,0 +1,33 @@
+@groundsplat {"base":"GroundGrass","color":[0.25,0.75,0.3499999940395355],"detail":"GroundRock","mask":"GroundSplatMapOverworld6","name":"Ground"}
+@selector {"cell":[2,2,1],"id":1,"target":{"puzzle":0}}
+@selector {"cell":[3,2,1],"id":2,"prerequisites":[{"id":1,"screen":6}],"target":{"puzzle":2}}
+@selector {"cell":[2,4,1],"id":3,"target":{"puzzle":1}}
+@selector {"cell":[3,4,1],"id":4,"prerequisites":[{"id":3,"screen":6}],"target":{"puzzle":4}}
+@selector {"cell":[4,4,1],"id":5,"prerequisites":[{"id":4,"screen":6}],"target":{"puzzle":8}}
+
+@layer 0
+X.SSZS.VF
+X.a.FVAYA
+SXYAAX.FZ
+FZVYSFAZZ
+aXF.ZSXa.
+YaVZ.VFXX
+AaVFZSFZX
+
+@layer 1
+XcXVAZY. 
+L        
+         
+         
+         
+         
+         
+
+@layer 2
+         
+         
+         
+         
+         
+         
+         

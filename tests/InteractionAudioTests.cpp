@@ -20,27 +20,27 @@ std::size_t count(const GameplayLoop::UpdateResult& result, GameplaySound sound)
 }
 
 struct Board {
-    Level level;
+    Puzzle puzzle;
     GameplaySession session;
     GameplayPresentation presentation;
 
-    explicit Board(Level loaded) : level(std::move(loaded))
+    explicit Board(Puzzle loaded) : puzzle(std::move(loaded))
     {
-        session.reset(level);
+        session.reset(puzzle);
         session.setStepDurationSeconds(0.1f);
         presentation.resetEntities(session.state());
     }
 
     GameplayLoop::UpdateResult update(GameplayLoop::InputFrame input = {}, float dt = 0.15f)
     {
-        return GameplayLoop::update(level, session, presentation, input, dt, true);
+        return GameplayLoop::update(puzzle, session, presentation, input, dt, true);
     }
 };
 
 void testBlockedBumpSpeaksOnceForAHoldAndAgainForANewPress()
 {
     TEST("blockedBumpSpeaksOnceForAHoldAndAgainForANewPress");
-    Board board(Level::loadFromLayers({ { "..." }, { "C# " } }, "blocked bump audio"));
+    Board board(Puzzle::loadFromLayers({ { "..." }, { "C# " } }, "blocked bump audio"));
     const auto press = board.update({ .right = { .pressed = true, .down = true } }, 0.01f);
     CHECK(onlySound(press, GameplaySound::BlockedBump));
     CHECK(board.session.state().players[0].cell == GridPosition3({ 0, 0, 1 }));
@@ -57,7 +57,7 @@ void testBlockedBumpSpeaksOnceForAHoldAndAgainForANewPress()
 void testHeldWalkBumpsOnlyAfterArrivingAtTheWall()
 {
     TEST("heldWalkBumpsOnlyAfterArrivingAtTheWall");
-    Board board(Level::loadFromLayers({ { "...." }, { "C # " } }, "deferred bump audio"));
+    Board board(Puzzle::loadFromLayers({ { "...." }, { "C # " } }, "deferred bump audio"));
     auto result = board.update({ .right = { .pressed = true, .down = true } }, 0.01f);
     CHECK(count(result, GameplaySound::BlockedBump) == 0);
     std::size_t bumps = 0;
@@ -76,9 +76,9 @@ void testHeldWalkBumpsOnlyAfterArrivingAtTheWall()
 void testHeroSelectionAcknowledgesOnlyAChangedController()
 {
     TEST("heroSelectionAcknowledgesOnlyAChangedController");
-    Board single(Level::loadFromLayers({ { "..." }, { "C  " } }, "single hero select audio"));
+    Board single(Puzzle::loadFromLayers({ { "..." }, { "C  " } }, "single hero select audio"));
     CHECK(single.update({ .cycleHeroPressed = true }).sounds.empty());
-    Board multiple(Level::loadFromLayers({ { "...." }, { "C K " } }, "hero select audio"));
+    Board multiple(Puzzle::loadFromLayers({ { "...." }, { "C K " } }, "hero select audio"));
     const auto initial = multiple.session.activeHeroController();
     const auto changed = multiple.update({ .cycleHeroPressed = true });
     CHECK(changed.activeHeroChanged);
@@ -93,7 +93,7 @@ void testHeroSelectionAcknowledgesOnlyAChangedController()
 void testUndoAndRestartAcknowledgeAcceptedActionsWithoutWorldOutcomes()
 {
     TEST("undoAndRestartAcknowledgeAcceptedActionsWithoutWorldOutcomes");
-    Board board(Level::loadFromLayers({ { "...." }, { "C   " } }, "undo restart audio"));
+    Board board(Puzzle::loadFromLayers({ { "...." }, { "C   " } }, "undo restart audio"));
     const auto initial = board.session.state();
     CHECK(board.update({ .undoPressed = true }).sounds.empty());
     CHECK(board.update({ .restartPressed = true }).sounds.empty());
@@ -114,7 +114,7 @@ void testUndoAndRestartAcknowledgeAcceptedActionsWithoutWorldOutcomes()
 void testBufferedUndoWaitsForAdmissionAndHeldUndoCoalescesPerFrame()
 {
     TEST("bufferedUndoWaitsForAdmissionAndHeldUndoCoalescesPerFrame");
-    Board buffered(Level::loadFromLayers({ { "....." }, { "C    " } }, "buffered undo audio"));
+    Board buffered(Puzzle::loadFromLayers({ { "....." }, { "C    " } }, "buffered undo audio"));
     (void)buffered.update({ .right = { .pressed = true } });
     (void)buffered.update({ .right = { .pressed = true } }, 0.01f);
     CHECK(buffered.session.moving());
@@ -123,7 +123,7 @@ void testBufferedUndoWaitsForAdmissionAndHeldUndoCoalescesPerFrame()
     CHECK(onlySound(accepted, GameplaySound::Undo));
     CHECK(buffered.session.state().players[0].cell == GridPosition3({ 1, 0, 1 }));
 
-    Board held(Level::loadFromLayers({ { "....." }, { "C    " } }, "held undo audio"));
+    Board held(Puzzle::loadFromLayers({ { "....." }, { "C    " } }, "held undo audio"));
     (void)held.update({ .right = { .pressed = true } });
     (void)held.update({ .right = { .pressed = true } });
     CHECK(held.session.undoCount() == 2);
@@ -136,7 +136,7 @@ void testBufferedUndoWaitsForAdmissionAndHeldUndoCoalescesPerFrame()
 void testBookEdgesRequireAnActualOpenOrCloseAndHeldInputCannotReopen()
 {
     TEST("bookEdgesRequireAnActualOpenOrCloseAndHeldInputCannotReopen");
-    Board board(Level::loadFromDefinition({
+    Board board(Puzzle::loadFromDefinition({
         .layers = { { "....", "...." }, { "CT K", "    " } },
         .lecterns = { { .cell = { 1, 0, 1 }, .text = "Read this." } },
     }, "book edge audio"));
@@ -168,7 +168,7 @@ void testBookEdgesRequireAnActualOpenOrCloseAndHeldInputCannotReopen()
 void testBufferedBookOpeningDoesNotSoundWhileTheHeroIsStillWalking()
 {
     TEST("bufferedBookOpeningDoesNotSoundWhileTheHeroIsStillWalking");
-    Board board(Level::loadFromDefinition({
+    Board board(Puzzle::loadFromDefinition({
         .layers = { { "...." }, { "C T " } },
         .lecterns = { { .cell = { 2, 0, 1 }, .text = "Wait until arrival." } },
     }, "buffered book audio"));

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "engine/Level.hpp"
+#include "engine/Puzzle.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -37,10 +37,6 @@ struct OverworldLayout {
     uint32_t screenWidth = 0;
     uint32_t screenHeight = 0;
     std::vector<OverworldScreenSpec> screens;
-    // Legacy layouts unlock numbered screens in sequence. Maker campaigns
-    // store their unlock order on individual flags, including independent flags.
-    bool authoredSelectorOrder = false;
-
     bool operator==(const OverworldLayout&) const = default;
 };
 
@@ -53,12 +49,12 @@ void writeOverworldLayout(
     const OverworldLayout& layout);
 
 enum class OverworldValidationMode : uint8_t {
-    // Allows unassigned selectors and incomplete puzzle-screen coverage while
+    // Allows unassigned selectors and incomplete puzzle coverage while
     // authors build the map. Every assigned target must still exist.
     Structural,
     // Playable/shipping content: unassigned selectors remain inert so authors
-    // can repair orphaned flags in the editor. Every puzzle screen must still
-    // be covered, and one puzzle level may belong to only one overworld screen.
+    // can repair orphaned flags in the editor. Every puzzle must still
+    // be reachable through a selector. Flags can share targets across the overworld.
     Production,
 };
 
@@ -68,7 +64,7 @@ struct OverworldScreenRuntime {
     OverworldSlot slot {};
     GridPosition origin {};
     uint32_t depth = 0;
-    Level::Definition definition;
+    Puzzle::Definition definition;
 };
 
 struct OverworldSelectorRuntime {
@@ -76,7 +72,7 @@ struct OverworldSelectorRuntime {
     uint32_t localId = 0;
     uint32_t runtimeId = 0;
     GridPosition3 globalCell {};
-    std::optional<LevelLocation> target;
+    std::optional<PuzzleId> target;
     std::optional<std::string> draftName;
     std::optional<std::string> draftId;
     std::vector<uint32_t> prerequisites;
@@ -84,7 +80,7 @@ struct OverworldSelectorRuntime {
 
 struct OverworldDefinitionOverride {
     OverworldScreenId screen = 0;
-    Level::Definition definition;
+    Puzzle::Definition definition;
 };
 
 // An editor draft may replace the topology as well as any number of component
@@ -95,7 +91,7 @@ struct OverworldDraftOverride {
     std::vector<OverworldDefinitionOverride> definitions;
 };
 
-// Separately authored overworld chunks composed into one ordinary Level.
+// Separately authored overworld chunks composed into one ordinary Puzzle.
 // Gameplay can therefore cross a walkable physical seam without resetting Rules,
 // GameplaySession, presentation history, or the undo chain.
 class OverworldMap {
@@ -109,7 +105,7 @@ public:
             std::nullopt);
 
     [[nodiscard]] const OverworldLayout& layout() const { return layout_; }
-    [[nodiscard]] const Level& level() const { return level_; }
+    [[nodiscard]] const Puzzle& board() const { return board_; }
     [[nodiscard]] uint64_t fingerprint() const { return fingerprint_; }
     [[nodiscard]] GridPosition normalizationOffset() const
     {
@@ -142,9 +138,9 @@ public:
         OverworldScreenId activeScreen) const;
 
     // Catalog-dependent selector checks live here so the content pipeline,
-    // project store, and campaign setup can share exactly one ownership rule.
+    // project store, and campaign setup can share the same target validation.
     void validatePuzzleSelectors(
-        std::span<const int> puzzleScreenCounts,
+        std::span<const PuzzleId> puzzles,
         OverworldValidationMode mode) const;
 
 private:
@@ -159,10 +155,10 @@ private:
     // while it is still being built.
     static SlotExtent validateSlotSpanAndNormalize(OverworldMap& map);
     static void composeScreenGrid(
-        OverworldMap& map, Level::Definition& composed, uint32_t maximumDepth);
+        OverworldMap& map, Puzzle::Definition& composed, uint32_t maximumDepth);
 
     OverworldLayout layout_;
-    Level level_;
+    Puzzle board_;
     GridPosition normalizationOffset_ {};
     uint64_t fingerprint_ = 0;
     OverworldScreenId startScreen_ = 0;

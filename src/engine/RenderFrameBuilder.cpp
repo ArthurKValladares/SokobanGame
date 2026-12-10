@@ -81,9 +81,9 @@ float lilyPadFloatingAmount(const RenderFrameBuilder::GameplayInput& input,
     const auto& visuals = input.presentation.movables();
     const auto fromCell = index < visuals.size()
         ? motionEndpointCell(visuals[index], false) : pad.cell;
-    const float before = rules::isUnfilledWater(input.level, input.state, fromCell) ? 1.0f : 0.0f;
+    const float before = rules::isUnfilledWater(input.puzzle, input.state, fromCell) ? 1.0f : 0.0f;
     if (index >= visuals.size() || !visuals[index].moving) return before;
-    const float after = rules::isUnfilledWater(input.level, input.projectedState,
+    const float after = rules::isUnfilledWater(input.puzzle, input.projectedState,
         motionEndpointCell(visuals[index], true)) ? 1.0f : 0.0f;
     return before + (after - before) * motionProgress(visuals[index]);
 }
@@ -221,7 +221,7 @@ void appendControlComponents(
             original.effect != RenderSurfaceEffect::PlateEnergy) {
             continue;
         }
-        const auto control = input.level.plateAt(original.cell);
+        const auto control = input.puzzle.plateAt(original.cell);
         if (!control) {
             continue;
         }
@@ -238,7 +238,7 @@ void appendControlComponents(
             continue;
         }
         const float settledActivation = tileTypeIsButton(*control) ? 0.0f
-            : rules::isPressurePlateActive(input.level, input.state, original.cell) ? 1.0f : 0.0f;
+            : rules::isPressurePlateActive(input.puzzle, input.state, original.cell) ? 1.0f : 0.0f;
         const float activation = std::clamp(
             input.presentation.controlActivation(original.cell).value_or(settledActivation),
             0.0f, 1.0f);
@@ -280,7 +280,7 @@ void appendControlComponents(
 }
 
 StaticRenderCell staticRenderCellFor(
-    const Level& level,
+    const Puzzle& puzzle,
     uint32_t x,
     uint32_t y,
     uint32_t z,
@@ -289,7 +289,7 @@ StaticRenderCell staticRenderCellFor(
     float surfaceEntitySize,
     uint32_t playerFacingQuarterTurns)
 {
-    const TileType tile = fallenTile.value_or(level.tileAt(x, y, z));
+    const TileType tile = fallenTile.value_or(puzzle.tileAt(x, y, z));
     const bool surfaceEntity = tileTypeIsSurfaceEntity(tile);
     const bool edgeControl = tileTypeIsButton(tile) || tileTypeIsLever(tile);
     const uint32_t edgeControlQuarterTurns = tileTypeIsLever(tile)
@@ -321,7 +321,7 @@ StaticRenderCell staticRenderCellFor(
             : (conveyor
                     ? config::conveyorTileHeight
                     : (tileTypeIsSolidBlock(tile) ||
-                              tileTypeOccupiesLevelCell(tile) ||
+                              tileTypeOccupiesBoardCell(tile) ||
                               tileTypeIsMirror(tile) ||
                               tileTypeIsDecorative(tile) ||
                               tileTypeIsWardrobe(tile)
@@ -443,22 +443,22 @@ template <typename CellAt, typename ScaleForTile>
 void appendStaticTiles(
     RenderFrameData& frame,
     const AssetManifest& manifest,
-    const Level& level,
+    const Puzzle& puzzle,
     CellAt cellAt,
     ScaleForTile scaleForTile,
     float timeSeconds)
 {
-    for (uint32_t z = 0; z < level.depth(); ++z) {
-        for (uint32_t y = 0; y < level.height(); ++y) {
-            for (uint32_t x = 0; x < level.width(); ++x) {
+    for (uint32_t z = 0; z < puzzle.depth(); ++z) {
+        for (uint32_t y = 0; y < puzzle.height(); ++y) {
+            for (uint32_t x = 0; x < puzzle.width(); ++x) {
                 const StaticRenderCell cell = cellAt(x, y, z);
                 if (cell.tile == TileType::MinecartGate) {
                     const GridPosition3 position {
                         static_cast<int>(x), static_cast<int>(y), static_cast<int>(z),
                     };
                     appendMinecartGateVisual(frame, position,
-                        level.plateAt(position).value_or(TileType::Air),
-                        cell.gateOpenness, 1.0f, false, level.tileRotationQuarterTurns(position));
+                        puzzle.plateAt(position).value_or(TileType::Air),
+                        cell.gateOpenness, 1.0f, false, puzzle.tileRotationQuarterTurns(position));
                     continue;
                 }
                 if (cell.tile == TileType::Air ||
@@ -679,34 +679,34 @@ RenderFrameData initializeGameplayFrame(
         ? RenderFrameData(*arena)
         : RenderFrameData {};
     frame.viewMode = RenderViewMode::Isometric3D;
-    const CameraAngles angles = input.level.cameraAngles().value_or(CameraAngles {});
+    const CameraAngles angles = input.puzzle.cameraAngles().value_or(CameraAngles {});
     frame.cameraPitchDegrees = input.cameraPitchDegrees.value_or(angles.pitchDegrees);
     frame.cameraYawDegrees = input.cameraYawDegrees.value_or(angles.yawDegrees);
     frame.lighting = input.settings.renderLighting(
-        input.overworldLighting ? input.overworldLighting : input.level.lighting(), input.moodLibrary);
+        input.overworldLighting ? input.overworldLighting : input.puzzle.lighting(), input.moodLibrary);
     frame.gridOverlay = input.settings.renderGridOverlay();
     frame.outputTransform = input.settings.renderOutputTransform();
     frame.waterRendering = input.settings.water;
-    frame.levelWidth = input.level.width();
-    frame.levelHeight = input.level.height();
-    frame.levelDepth = input.level.depth();
+    frame.boardWidth = input.puzzle.width();
+    frame.boardHeight = input.puzzle.height();
+    frame.boardDepth = input.puzzle.depth();
     const std::optional<RenderFrameData::CameraExtent> gameplayExtent =
         gameplayExtentForTiles(
-        input.level.width(),
-        input.level.height(),
-        input.level.depth(),
+        input.puzzle.width(),
+        input.puzzle.height(),
+        input.puzzle.depth(),
         [&](uint32_t x, uint32_t y, uint32_t z) {
-            return input.level.authoredTileAt(x, y, z);
+            return input.puzzle.authoredTileAt(x, y, z);
         });
     std::optional<RenderFrameData::CameraExtent> authoredGameplayExtent =
         gameplayExtent;
-    for (const Level::PlayerStart& player : input.level.playerStarts()) {
+    for (const Puzzle::PlayerStart& player : input.puzzle.playerStarts()) {
         includeCameraCell(authoredGameplayExtent, player.position);
     }
-    for (const Level::MovableTile& movable : input.level.movableTiles()) {
+    for (const Puzzle::MovableTile& movable : input.puzzle.movableTiles()) {
         includeCameraCell(authoredGameplayExtent, movable.position);
     }
-    for (GridPosition3 enemy : input.level.enemyStarts()) {
+    for (GridPosition3 enemy : input.puzzle.enemyStarts()) {
         includeCameraCell(authoredGameplayExtent, enemy);
     }
     frame.waterGridBounds = waterGridBoundsFor(authoredGameplayExtent);
@@ -721,7 +721,7 @@ RenderFrameData initializeGameplayFrame(
         input.cameraExtentTransitionProgress;
     frame.cameraOffset = input.cameraOffset;
     frame.groundSplat = groundSplatTextures(input.manifest,
-        input.useNumberedGroundMaps ? input.levelLocation : std::nullopt);
+        input.useNumberedGroundMaps ? input.puzzleId : std::nullopt);
     frame.groundRockSideTexture = input.manifest.findTextureIdByName(groundRockSideTextureName);
     for (const RenderFrameBuilder::GameplayInput::GroundSplatRegion& source :
          input.groundSplatRegions) {
@@ -757,7 +757,7 @@ void appendSelectors(
     RenderFrameData& frame,
     const RenderFrameBuilder::GameplayInput& input)
 {
-    for (const Level::ScreenSelector& selector : input.level.selectors()) {
+    for (const Puzzle::PuzzleSelector& selector : input.puzzle.selectors()) {
         if (input.visibleCell && !input.visibleCell(selector.cell)) {
             continue;
         }
@@ -773,53 +773,53 @@ void appendSelectors(
 }
 
 // The water surfaces and the shoreline masks around them: three passes over
-// the level volume, plus the two lookups they share.
+// the board volume, plus the two lookups they share.
 //
 // Half of appendGameplayWorld() by line count, and the half that reads the
-// level rather than the presentation - which is why it moves as a unit and
+// board rather than the presentation - which is why it moves as a unit and
 // takes only the frame, the input and the state.
 void appendGameplayWaterAndShorelines(
     RenderFrameData& frame,
     const RenderFrameBuilder::GameplayInput& input,
     const GameState& state)
 {
-    auto levelTileAt = [&](GridPosition3 position) {
-        if (!input.level.inBounds(position)) {
+    auto boardTileAt = [&](GridPosition3 position) {
+        if (!input.puzzle.inBounds(position)) {
             return TileType::Air;
         }
-        return input.level.tileAt(
+        return input.puzzle.tileAt(
             static_cast<uint32_t>(position.x),
             static_cast<uint32_t>(position.y),
             static_cast<uint32_t>(position.z));
     };
     auto gameplayShorelineAt = [&](GridPosition3 position) {
-        if (!input.level.inBounds(position)) {
+        if (!input.puzzle.inBounds(position)) {
             return false;
         }
-        const TileType tile = levelTileAt(position);
+        const TileType tile = boardTileAt(position);
         return tileTypeIsSolidBlock(tile);
     };
     // Filled water still surrounds the sunken object. It blocks gameplay
     // currents, so use still water when resolving visible stream connections.
     auto surfaceTileAt = [&](GridPosition3 position) {
-        const TileType tile = levelTileAt(position);
+        const TileType tile = boardTileAt(position);
         if (tileTypeIsWaterStream(tile) &&
-            !rules::isUnfilledWater(input.level, state,
+            !rules::isUnfilledWater(input.puzzle, state,
                 { position.x, position.y, position.z + 1 })) {
             return TileType::Water;
         }
         return tile;
     };
-    for (uint32_t z = 0; z < input.level.depth(); ++z) {
-        for (uint32_t y = 0; y < input.level.height(); ++y) {
-            for (uint32_t x = 0; x < input.level.width(); ++x) {
+    for (uint32_t z = 0; z < input.puzzle.depth(); ++z) {
+        for (uint32_t y = 0; y < input.puzzle.height(); ++y) {
+            for (uint32_t x = 0; x < input.puzzle.width(); ++x) {
                 const GridPosition3 waterCell {
                     static_cast<int>(x),
                     static_cast<int>(y),
                     static_cast<int>(z),
                 };
                 if ((!input.visibleCell || input.visibleCell(waterCell)) &&
-                    tileTypeIsWater(levelTileAt(waterCell))) {
+                    tileTypeIsWater(boardTileAt(waterCell))) {
                     appendWaterCellSurface(
                         frame,
                         waterCell,
@@ -835,19 +835,19 @@ void appendGameplayWaterAndShorelines(
             }
         }
     }
-    if (input.level.waterLayer() && !input.visibleCell) {
+    if (input.puzzle.waterLayer() && !input.visibleCell) {
         appendUnboundedWaterExterior(
             frame,
-            input.level.width(),
-            input.level.height(),
-            *input.level.waterLayer(),
+            input.puzzle.width(),
+            input.puzzle.height(),
+            *input.puzzle.waterLayer(),
             false,
             gameplayShorelineAt);
     }
 
-    for (uint32_t z = 0; z < input.level.depth(); ++z) {
-        for (uint32_t y = 0; y < input.level.height(); ++y) {
-            for (uint32_t x = 0; x < input.level.width(); ++x) {
+    for (uint32_t z = 0; z < input.puzzle.depth(); ++z) {
+        for (uint32_t y = 0; y < input.puzzle.height(); ++y) {
+            for (uint32_t x = 0; x < input.puzzle.width(); ++x) {
                 const GridPosition3 cell {
                     static_cast<int>(x),
                     static_cast<int>(y),
@@ -859,26 +859,26 @@ void appendGameplayWaterAndShorelines(
                 appendLadderSegmentsForCell(
                     frame,
                     cell,
-                    levelTileAt,
+                    boardTileAt,
                     input.manifest);
             }
         }
     }
-    for (uint32_t z = 0; z < input.level.depth(); ++z) {
+    for (uint32_t z = 0; z < input.puzzle.depth(); ++z) {
         appendWaterEdgeFaces(
             frame,
-            input.level.width(),
-            input.level.height(),
+            input.puzzle.width(),
+            input.puzzle.height(),
             static_cast<float>(z) + 1.0f,
             [&, z](GridPosition position) {
-                if (input.level.waterLayer() == z &&
+                if (input.puzzle.waterLayer() == z &&
                     (position.x < 0 ||
                      position.y < 0 ||
-                     position.x >= static_cast<int>(input.level.width()) ||
-                     position.y >= static_cast<int>(input.level.height()))) {
+                     position.x >= static_cast<int>(input.puzzle.width()) ||
+                     position.y >= static_cast<int>(input.puzzle.height()))) {
                     return true;
                 }
-                return tileTypeIsWater(levelTileAt({
+                return tileTypeIsWater(boardTileAt({
                     position.x,
                     position.y,
                     static_cast<int>(z),
@@ -894,14 +894,14 @@ void appendGameplayWaterAndShorelines(
     }
 }
 
-// Units standing on a plate leave it in the level grid, where the static pass
+// Units standing on a plate leave it in the board grid, where the static pass
 // draws it. Carts and minecart gates retain their covered rail in metadata,
 // so it is drawn here. Rotators draw from their records.
 void appendCoveredStaticSurfaces(
     RenderFrameData& frame,
     const RenderFrameBuilder::GameplayInput& input)
 {
-    for (const Level::Plate& plate : input.level.coveredPlates()) {
+    for (const Puzzle::Plate& plate : input.puzzle.coveredPlates()) {
         const GridPosition3 cell = plate.cell;
         const bool edgeControl = tileTypeIsButton(plate.tile) || tileTypeIsLever(plate.tile);
         const uint32_t edgeControlQuarterTurns = tileTypeIsLever(plate.tile)
@@ -911,7 +911,7 @@ void appendCoveredStaticSurfaces(
             ? 1.0f
             : input.settings.geometry.surfaceEntityWidthDepth;
         const float offset = (1.0f - size) * 0.5f;
-        const TileType occupant = input.level.tileAt(
+        const TileType occupant = input.puzzle.tileAt(
             static_cast<uint32_t>(cell.x),
             static_cast<uint32_t>(cell.y),
             static_cast<uint32_t>(cell.z));
@@ -924,11 +924,11 @@ void appendCoveredStaticSurfaces(
         Vec4 color = tileColor(plate.tile);
         if (tileTypeIsSignalSource(plate.tile)) {
             if (const std::optional<Vec3> linkColor =
-                    input.level.pressurePlateLinkColor(cell)) {
+                    input.puzzle.pressurePlateLinkColor(cell)) {
                 // A cart holds pressure plates down, but buttons glow fully
                 // only during a pulse, just as they do in the static pass.
                 const float strength = rules::isPressurePlateActive(
-                    input.level, input.state, cell) ? 1.0f : 0.42f;
+                    input.puzzle, input.state, cell) ? 1.0f : 0.42f;
                 color = { linkColor->x * strength, linkColor->y * strength,
                     linkColor->z * strength, 1.0f };
             }
@@ -959,7 +959,7 @@ void appendCoveredStaticSurfaces(
         };
         applyTileScale(renderTile, input.settings.tileScale(plate.tile));
         if (tileTypeIsPortal(plate.tile)) {
-            if (const auto* portal = input.level.portalAt(cell)) {
+            if (const auto* portal = input.puzzle.portalAt(cell)) {
                 renderTile.color = {
                     portal->color.x, portal->color.y, portal->color.z, 1.0f
                 };
@@ -987,9 +987,9 @@ void appendGameplayWorld(
     const auto& movableVisuals = input.presentation.movables();
 
     frame.tiles.reserve(
-        static_cast<std::size_t>(input.level.width()) *
-        input.level.height() *
-        input.level.depth());
+        static_cast<std::size_t>(input.puzzle.width()) *
+        input.puzzle.height() *
+        input.puzzle.depth());
     auto fallenMovableIsMoving =
         [&state, &movableVisuals](const GameState::Movable* movable) {
             const auto index =
@@ -1025,7 +1025,7 @@ void appendGameplayWorld(
             }
 
             StaticRenderCell cell = staticRenderCellFor(
-                input.level,
+                input.puzzle,
                 x,
                 y,
                 z,
@@ -1055,11 +1055,11 @@ void appendGameplayWorld(
                 }
             }
             if (tileTypeIsPortal(cell.tile)) {
-                const Level::Portal* portal = input.level.portalAt(position);
+                const Puzzle::Portal* portal = input.puzzle.portalAt(position);
                 const Vec3 color =
                     portal ? portal->color : Vec3 { 0.64f, 0.30f, 1.0f };
                 const float strength =
-                    input.level.portalExit(position) ? 1.0f : 0.35f;
+                    input.puzzle.portalExit(position) ? 1.0f : 0.35f;
                 cell.colorOverride = Vec4 { color.x * strength,
                                             color.y * strength,
                                             color.z * strength,
@@ -1067,9 +1067,9 @@ void appendGameplayWorld(
             }
             if (tileTypeIsSignalSource(cell.tile)) {
                 if (const std::optional<Vec3> linkColor =
-                        input.level.pressurePlateLinkColor(position)) {
+                        input.puzzle.pressurePlateLinkColor(position)) {
                     const float strength = rules::isPressurePlateActive(
-                        input.level, state, position) ? 1.0f : 0.42f;
+                        input.puzzle, state, position) ? 1.0f : 0.42f;
                     cell.colorOverride = Vec4 {
                         linkColor->x * strength,
                         linkColor->y * strength,
@@ -1083,7 +1083,7 @@ void appendGameplayWorld(
     appendStaticTiles(
         frame,
         input.manifest,
-        input.level,
+        input.puzzle,
         staticCellAt,
         [&](TileType tile) { return input.settings.tileScale(tile); },
         input.presentation.worldAnimationTimeSeconds());
@@ -1108,11 +1108,11 @@ void appendGameplayWorld(
     appendCoveredStaticSurfaces(frame, input);
     const auto glow = input.manifest.findTextureIdByName("ParticleGlow");
     const float powerupTime = input.presentation.worldAnimationTimeSeconds();
-    for (const auto& powerup : input.level.powerups()) {
+    for (const auto& powerup : input.puzzle.powerups()) {
         if (std::ranges::find(state.collectedPowerups, powerup.cell) != state.collectedPowerups.end() ||
             (input.visibleCell && !input.visibleCell(powerup.cell))) continue;
         auto item = tileVisual(powerup.type, powerup.cell, input.manifest, input.settings);
-        applyAuthoredTileRotation(item, input.level.tileRotationQuarterTurns(powerup.cell));
+        applyAuthoredTileRotation(item, input.puzzle.tileRotationQuarterTurns(powerup.cell));
         item.color = { 1, 1, 1, 1 };
         item.showGrid = false;
         frame.tiles.push_back(item);
@@ -1138,18 +1138,18 @@ void appendGameplayWorld(
     // Receivers keep their authored open frame and claw heights instead of
     // compressing into a pressure-plate pad. Every receiver is drawn once,
     // including the ones retained underneath a movable in @plate metadata.
-    for (const GridPosition3 cell : input.level.gemReceivers()) {
+    for (const GridPosition3 cell : input.puzzle.gemReceivers()) {
         if (input.visibleCell && !input.visibleCell(cell)) continue;
         auto receiver = tileVisual(TileType::GemReceiver, cell,
             input.manifest, input.settings);
         const float activation = input.presentation.controlActivation(cell).value_or(
-            rules::isGemReceiverActive(input.level, state, cell) ? 1.0f : 0.0f);
+            rules::isGemReceiverActive(input.puzzle, state, cell) ? 1.0f : 0.0f);
         receiver.model = gemReceiverModel(input.manifest, activation >= 0.5f);
         frame.tiles.push_back(receiver);
     }
     appendDecorations(
         frame,
-        input.level.decorations(),
+        input.puzzle.decorations(),
         input.manifest,
         std::nullopt,
         std::nullopt,
@@ -1158,13 +1158,13 @@ void appendGameplayWorld(
     appendSelectors(frame, input);
 
     const float smoothProgress = inFlightActionProgress(input);
-    for (const Level::Gate& gate : input.level.gates()) {
+    for (const Puzzle::Gate& gate : input.puzzle.gates()) {
         if (input.visibleCell && !input.visibleCell(gate.cell)) {
             continue;
         }
-        const bool open = rules::isGateOpen(input.level, state, gate);
+        const bool open = rules::isGateOpen(input.puzzle, state, gate);
         const bool projectedOpen = rules::isGateOpen(
-            input.level, input.projectedState, gate);
+            input.puzzle, input.projectedState, gate);
         float closedOpacity = open ? 0.0f : 1.0f;
         if (open != projectedOpen) {
             closedOpacity = open
@@ -1182,16 +1182,16 @@ void appendGameplayWorld(
             input.presentation.worldAnimationTimeSeconds());
     }
 
-    for (const Level::Rotator& rotator : input.level.rotators()) {
+    for (const Puzzle::Rotator& rotator : input.puzzle.rotators()) {
         if (input.visibleCell && !input.visibleCell(rotator.cell)) {
             continue;
         }
-        const TileType tile = input.level.tileAt(
+        const TileType tile = input.puzzle.tileAt(
             static_cast<uint32_t>(rotator.cell.x),
             static_cast<uint32_t>(rotator.cell.y),
             static_cast<uint32_t>(rotator.cell.z));
         const float brightness =
-            rules::isRotatorEngaged(input.level, state, rotator)
+            rules::isRotatorEngaged(input.puzzle, state, rotator)
             ? 1.0f
             : config::rotatorIdleBrightness;
         // The gear spins with whatever the in-flight action is turning on
@@ -1211,11 +1211,11 @@ void appendGameplayWorld(
             input.manifest);
     }
 
-    for (const auto& plate : input.level.lockPlates()) {
+    for (const auto& plate : input.puzzle.lockPlates()) {
         if (input.visibleCell && !input.visibleCell(plate.cell)) {
             continue;
         }
-        const float brightness = rules::isLockPlateEnabled(input.level, state, plate)
+        const float brightness = rules::isLockPlateEnabled(input.puzzle, state, plate)
             ? 1.0f : 0.45f;
         frame.tiles.push_back(rotatorPlateTile(plate.cell,
             { plate.color.x * brightness, plate.color.y * brightness,
@@ -1224,12 +1224,12 @@ void appendGameplayWorld(
     }
 
     // Platforms draw where the presentation has them, so they travel with
-    // their riders. The authored cell in the level grid was skipped above.
+    // their riders. The authored cell in the board grid was skipped above.
     const auto& elevatorVisuals = input.presentation.elevators();
-    for (std::size_t index = 0; index < input.level.elevators().size(); ++index) {
-        const Level::Elevator& elevator = input.level.elevators()[index];
+    for (std::size_t index = 0; index < input.puzzle.elevators().size(); ++index) {
+        const Puzzle::Elevator& elevator = input.puzzle.elevators()[index];
         const GridPosition3 cell =
-            rules::elevatorPlatformCell(input.level, state, index);
+            rules::elevatorPlatformCell(input.puzzle, state, index);
         const Vec3 position = index < elevatorVisuals.size()
             ? elevatorVisuals[index].renderPosition
             : Vec3 {
@@ -1246,7 +1246,7 @@ void appendGameplayWorld(
             continue;
         }
         const float brightness =
-            rules::isElevatorEngaged(input.level, state, elevator)
+            rules::isElevatorEngaged(input.puzzle, state, elevator)
             ? 1.0f
             : config::elevatorIdleBrightness;
         RenderFrameData::Tile platform = elevatorPlatformTile(
@@ -1256,17 +1256,17 @@ void appendGameplayWorld(
             input.manifest.modelForTile(TileType::Elevator));
         platform.renderableId =
             resolvedEntityId(EntityKind::Elevator, invalidEntityId, index);
-        applyAuthoredTileRotation(platform, input.level.tileRotationQuarterTurns(elevator.cell));
+        applyAuthoredTileRotation(platform, input.puzzle.tileRotationQuarterTurns(elevator.cell));
         // No per-tile scale: scaling the slab would lift its top off the
         // layer surface it has to be flush with.
         frame.tiles.push_back(platform);
     }
 
     const auto& minecartVisuals = input.presentation.minecarts();
-    for (std::size_t index = 0; index < input.level.minecarts().size(); ++index) {
-        const Level::Minecart& minecart = input.level.minecarts()[index];
+    for (std::size_t index = 0; index < input.puzzle.minecarts().size(); ++index) {
+        const Puzzle::Minecart& minecart = input.puzzle.minecarts()[index];
         const GridPosition3 cell =
-            rules::minecartPlatformCell(input.level, state, index);
+            rules::minecartPlatformCell(input.puzzle, state, index);
         const Vec3 position = index < minecartVisuals.size()
             ? minecartVisuals[index].renderPosition
             : Vec3 {
@@ -1282,12 +1282,12 @@ void appendGameplayWorld(
         if (input.visibleCell && !input.visibleCell(drawnCell)) {
             continue;
         }
-        TileType rail = input.level.tileAt(
+        TileType rail = input.puzzle.tileAt(
             static_cast<uint32_t>(cell.x),
             static_cast<uint32_t>(cell.y),
             static_cast<uint32_t>(cell.z));
         if (tileTypeIsMinecart(rail) || rail == TileType::MinecartGate) {
-            rail = input.level.plateAt(cell).value_or(TileType::Air);
+            rail = input.puzzle.plateAt(cell).value_or(TileType::Air);
         }
         if (index < minecartVisuals.size() && minecartVisuals[index].moving) {
             const Vec3 direction =
@@ -1298,7 +1298,7 @@ void appendGameplayWorld(
                 : TileType::RailStraightNorthSouth;
         }
         const float brightness =
-            rules::isMinecartEngaged(input.level, state, minecart)
+            rules::isMinecartEngaged(input.puzzle, state, minecart)
             ? 1.0f
             : 0.82f;
         RenderFrameData::Tile cartTile {
@@ -1321,7 +1321,7 @@ void appendGameplayWorld(
         };
         cartTile.renderableId = resolvedEntityId(
             EntityKind::Minecart, invalidEntityId, index);
-        applyAuthoredTileRotation(cartTile, input.level.tileRotationQuarterTurns(minecart.cell));
+        applyAuthoredTileRotation(cartTile, input.puzzle.tileRotationQuarterTurns(minecart.cell));
         frame.tiles.push_back(cartTile);
     }
 
@@ -1592,8 +1592,8 @@ void appendClericImmunity(
 std::optional<std::size_t> movingCarrier(
     const RenderFrameBuilder::GameplayInput& input, GridPosition3 from, GridPosition3 to)
 {
-    auto before = rules::carryingPlayer(input.level, input.state, from);
-    auto after = rules::carryingPlayer(input.level, input.projectedState, to);
+    auto before = rules::carryingPlayer(input.puzzle, input.state, from);
+    auto after = rules::carryingPlayer(input.puzzle, input.projectedState, to);
     if (!before || !after ||
         resolvedEntityId(EntityKind::Player, input.state.players[*before].id, *before) !=
             resolvedEntityId(EntityKind::Player, input.projectedState.players[*after].id, *after) ||
@@ -1602,7 +1602,7 @@ std::optional<std::size_t> movingCarrier(
         return std::nullopt;
     }
     while (const auto lower = rules::carryingPlayer(
-               input.level, input.projectedState, input.projectedState.players[*after].cell)) {
+               input.puzzle, input.projectedState, input.projectedState.players[*after].cell)) {
         after = lower;
     }
     return after;
@@ -1646,7 +1646,7 @@ void appendGameplayEntities(
     std::unique_ptr<char[]> ownedProtection;
     std::span<char> clericProtection;
     if (std::ranges::any_of(state.players, [&](const auto& player) {
-            return !player.dead && player.abilities(input.level.character())
+            return !player.dead && player.abilities(input.puzzle.character())
                 .has(CharacterAbility::ProtectionAura);
         })) {
         const std::size_t count = state.players.size();
@@ -1658,7 +1658,7 @@ void appendGameplayEntities(
         if (storage != nullptr) {
             const std::span buffer(storage, 2 * count);
             clericProtection = buffer.first(count);
-            rules::clericGravityProtection(input.level, state,
+            rules::clericGravityProtection(input.puzzle, state,
                 clericProtection, buffer.last(count));
         }
     }
@@ -1700,7 +1700,7 @@ void appendGameplayEntities(
                 input.presentation.worldAnimationTimeSeconds(), playerIndex);
         }
         if (!state.players[playerIndex].dead &&
-            state.players[playerIndex].abilities(input.level.character())
+            state.players[playerIndex].abilities(input.puzzle.character())
                 .has(CharacterAbility::MovementAura)) {
             appendBardAura(
                 frame,
@@ -1729,7 +1729,7 @@ void appendGameplayEntities(
             .isPrimaryPlayer = primary,
             .model = input.manifest.characterModel(
                 state.players[playerIndex].character.value_or(
-                    input.level.character())),
+                    input.puzzle.character())),
             .animation = animation,
             .animationFallback = fallback,
             .animationInstanceId = actorAnimationInstance(visual.motion.target),
@@ -1773,7 +1773,7 @@ void appendGameplayEntities(
         const bool returningFromVoid = enemy.dead && !enemy.fallen && enemy.cell.z == 0 &&
             input.moving && enemyIndex < input.projectedState.enemies.size() &&
             !input.projectedState.enemies[enemyIndex].dead &&
-            !rules::minecartPlatformAt(input.level, state, enemy.cell);
+            !rules::minecartPlatformAt(input.puzzle, state, enemy.cell);
         if ((enemy.dead && !returningFromVoid) || (enemy.fallen && !visual.motion.moving)) {
             continue;
         }
@@ -1875,7 +1875,7 @@ void appendGameplayEntities(
         const bool turnedByRotator = !carrier &&
             movableIndex < input.projectedState.movables.size() &&
             tileTypeIsRotator(
-                input.level
+                input.puzzle
                     .plateAt(input.projectedState.movables[movableIndex].cell)
                     .value_or(TileType::Air));
         const int animatedQuarterTurns = turnedByRotator
@@ -1902,7 +1902,7 @@ void appendGameplayEntities(
             .facetedInteractionOutline = tileTypeIsCrystal(movable.type),
             .model = tileTypeIsBeamEmitter(movable.type)
                 ? beamEmitterModel(input.manifest, movable.type,
-                      rules::gemReceiversFilled(input.level, state))
+                      rules::gemReceiversFilled(input.puzzle, state))
                 : input.manifest.modelForTile(movable.type),
             .animation = tileTypeIsRobot(movable.type)
                 ? robotDriveAnimation(input.manifest) : noAnimation,
@@ -1931,7 +1931,7 @@ void appendGameplayEntities(
         }
         movableTile.baseElevation += lilyPadRiderElevationOffset(input, visual);
         if (const std::optional<Vec3> linkColor =
-                input.level.movableLinkColor(movableIndex)) {
+                input.puzzle.movableLinkColor(movableIndex)) {
             appendLinkedObjectAura(frame, movableTile, *linkColor);
         }
         frame.tiles.push_back(movableTile);
@@ -2075,7 +2075,7 @@ void appendMirrorGhostTile(
         .model = entity.player
             ? input.manifest.characterModel(
                   state.players[entity.playerIndex].character.value_or(
-                      input.level.character()))
+                      input.puzzle.character()))
             : (entity.enemy
                     ? input.manifest.enemyModel()
                     : input.manifest.modelForTile(
@@ -2157,11 +2157,11 @@ void appendMirrorGhostTile(
             if (std::ranges::any_of(result.players, [&](const auto& player) {
                     return !player.dead && !player.drowned && player.cell == cell;
                 })) return TileType::Player;
-            if (!input.level.inBounds(cell)) return TileType::Air;
-            const TileType tile = input.level.tileAt(static_cast<uint32_t>(cell.x),
+            if (!input.puzzle.inBounds(cell)) return TileType::Air;
+            const TileType tile = input.puzzle.tileAt(static_cast<uint32_t>(cell.x),
                 static_cast<uint32_t>(cell.y), static_cast<uint32_t>(cell.z));
             // A filled water cell presents a dry support surface.
-            return tileTypeIsWater(tile) && !rules::isUnfilledWater(input.level, result,
+            return tileTypeIsWater(tile) && !rules::isUnfilledWater(input.puzzle, result,
                 { cell.x, cell.y, cell.z + 1 }) ? TileType::Ground : tile;
         };
         applyEditorLilyPadSupport(pose, ghostType, tileAt,
@@ -2189,7 +2189,7 @@ void appendInvalidMirrorPreview(
     std::span<const rules::MirrorBeamSegment> beams = input.invalidMirrorBeams;
     std::span<const rules::MirrorEntityPreview> entities = input.invalidMirrorEntities;
     if (!input.cachedActivationPreviews) {
-        owned.emplace(rules::previewInvalidMirrors(input.level, input.state));
+        owned.emplace(rules::previewInvalidMirrors(input.puzzle, input.state));
         beams = owned->beamSegments;
         entities = owned->entities;
     }
@@ -2203,7 +2203,7 @@ void appendInvalidMirrorPreview(
         endBeams = input.projectedInvalidMirrorBeams;
         endEntities = input.projectedInvalidMirrorEntities;
     } else if (input.moving && !rules::anyPlayerDead(input.projectedState)) {
-        ownedEnd.emplace(rules::previewInvalidMirrors(input.level, input.projectedState));
+        ownedEnd.emplace(rules::previewInvalidMirrors(input.puzzle, input.projectedState));
         endBeams = ownedEnd->beamSegments;
         endEntities = ownedEnd->entities;
     }
@@ -2331,7 +2331,7 @@ void appendMirrorPreview(
         std::optional<rules::MirrorActivationPreview> ownedPreview;
         std::optional<rules::MirrorActivationPreview> ownedEndPreview;
         if (!input.cachedActivationPreviews) {
-            ownedPreview = rules::previewActivation(input.level, state);
+            ownedPreview = rules::previewActivation(input.puzzle, state);
         }
         const rules::MirrorActivationPreview* mirrorPreview = input.cachedActivationPreviews
             ? input.activationPreview : (ownedPreview ? &*ownedPreview : nullptr);
@@ -2341,7 +2341,7 @@ void appendMirrorPreview(
             if (input.cachedActivationPreviews) {
                 actionEndPreview = input.projectedActivationPreview;
             } else {
-                ownedEndPreview = rules::previewActivation(input.level, input.projectedState);
+                ownedEndPreview = rules::previewActivation(input.puzzle, input.projectedState);
                 actionEndPreview = ownedEndPreview ? &*ownedEndPreview : nullptr;
             }
         }
@@ -2532,10 +2532,10 @@ void applyScrollingMaterials(
     for (RenderFrameData::Tile& tile : frame.tiles) {
         if (tile.groundModule && tile.cell.z > 0) {
             const GridPosition3 below { tile.cell.x, tile.cell.y, tile.cell.z - 1 };
-            if (input.level.inBounds(below)) {
+            if (input.puzzle.inBounds(below)) {
                 // Visibility never changes whether native rock may extend
                 // into the lower cell. Thin surfaces and water leave it free.
-                const TileType support = input.level.tileAt(
+                const TileType support = input.puzzle.tileAt(
                     static_cast<uint32_t>(below.x), static_cast<uint32_t>(below.y), static_cast<uint32_t>(below.z));
                 // Ice belongs to live movable state, never its authored cell.
                 tile.groundModuleSupported = support != TileType::Ice && groundTileBottomSupport(support);
@@ -2559,7 +2559,7 @@ void applyScrollingMaterials(
                 }
             }
             if (!composed) {
-                applyGroundSplat(frame, tile, input.manifest, input.level.groundSplats(), input.level.groundPaint());
+                applyGroundSplat(frame, tile, input.manifest, input.puzzle.groundSplats(), input.puzzle.groundPaint());
             }
         }
         if (!tile.model.isCube() &&
@@ -2569,24 +2569,24 @@ void applyScrollingMaterials(
     }
 }
 
-void applyGameplayAuthoredRotations(RenderFrameData& frame, const Level& level)
+void applyGameplayAuthoredRotations(RenderFrameData& frame, const Puzzle& puzzle)
 {
     for (auto& tile : frame.tiles) {
         // Actors carry their authored orientation in GameState, so it follows
         // them when they move. Decorations have their own complete transform.
-        if (tile.renderableId != 0 || tile.modelTransform || !level.inBounds(tile.cell)) continue;
-        const uint32_t turns = level.tileRotationQuarterTurns(tile.cell);
+        if (tile.renderableId != 0 || tile.modelTransform || !puzzle.inBounds(tile.cell)) continue;
+        const uint32_t turns = puzzle.tileRotationQuarterTurns(tile.cell);
         if (turns == 0) continue;
-        const TileType authored = level.authoredTileAt(
+        const TileType authored = puzzle.authoredTileAt(
             static_cast<uint32_t>(tile.cell.x), static_cast<uint32_t>(tile.cell.y),
             static_cast<uint32_t>(tile.cell.z));
         // The static grid retains a covered plate where a unit was authored.
         // A rotation at that cell belongs to the unit, even after it moves.
         if (tileTypeIsPlate(authored) &&
-            (std::ranges::find(level.movableTiles(), tile.cell, &Level::MovableTile::position) != level.movableTiles().end() ||
-                std::ranges::find(level.playerStarts(), tile.cell, &Level::PlayerStart::position) != level.playerStarts().end() ||
-                std::ranges::find(level.enemyStarts(), tile.cell) != level.enemyStarts().end() ||
-                std::ranges::find(level.minecarts(), tile.cell, &Level::Minecart::cell) != level.minecarts().end())) continue;
+            (std::ranges::find(puzzle.movableTiles(), tile.cell, &Puzzle::MovableTile::position) != puzzle.movableTiles().end() ||
+                std::ranges::find(puzzle.playerStarts(), tile.cell, &Puzzle::PlayerStart::position) != puzzle.playerStarts().end() ||
+                std::ranges::find(puzzle.enemyStarts(), tile.cell) != puzzle.enemyStarts().end() ||
+                std::ranges::find(puzzle.minecarts(), tile.cell, &Puzzle::Minecart::cell) != puzzle.minecarts().end())) continue;
         if (tileTypeIsMovableObject(authored) || tileTypeIsPlayerStart(authored) ||
             authored == TileType::Enemy || tileTypeIsMinecart(authored) ||
             authored == TileType::MinecartGate) continue;
@@ -2598,7 +2598,7 @@ RenderFrameData buildGameplayFrame(const RenderFrameBuilder::GameplayInput& inpu
 {
     RenderFrameData frame = initializeGameplayFrame(input, arena);
     appendGameplayWorld(frame, input);
-    applyGameplayAuthoredRotations(frame, input.level);
+    applyGameplayAuthoredRotations(frame, input.puzzle);
     appendGameplayEntities(frame, input, arena);
     input.presentation.appendWaterRippleRenderData(frame);
     input.presentation.appendRockScratchRenderData(frame);

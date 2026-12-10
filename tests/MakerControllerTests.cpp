@@ -4,7 +4,7 @@
 #include "engine/BeamConfig.hpp"
 #include "engine/Input.hpp"
 #include "engine/InputRouter.hpp"
-#include "engine/LevelCatalog.hpp"
+#include "engine/PuzzleCatalog.hpp"
 #include "engine/MakerController.hpp"
 #include "engine/PresentationSettings.hpp"
 #include "engine/ui/FontAtlas.hpp"
@@ -62,6 +62,7 @@ struct FakeHost final : MakerHost {
     MakerController* maker = nullptr;
     std::function<void(std::string_view)> removeFromLibrary;
     std::function<CampaignInfo(std::string_view, std::string_view)> renameInLibrary;
+    fs::path repositoryRoot;
     bool sceneReady = true;
     std::optional<std::size_t> pickedDecoration;
     bool options = false;
@@ -149,6 +150,7 @@ struct FakeHost final : MakerHost {
 
     bool optionsOpen() override { return options; }
     void requestBack() override { ++backRequests; }
+    fs::path sourceCampaignPublishRoot() const override { return repositoryRoot; }
     void removeCampaign(std::string_view id) override
     {
         maker->leaveCampaignForRemoval(id);
@@ -174,19 +176,19 @@ struct FakeHost final : MakerHost {
     {
         ++playtestsConfigured;
     }
-    void ensureLevelAssets(const Level&) override { ++assetRequests; }
-    void setAtmosphere(const Level&) override { ++atmospheresSet; }
+    void ensurePuzzleAssets(const Puzzle&) override { ++assetRequests; }
+    void setAtmosphere(const Puzzle&) override { ++atmospheresSet; }
     void restoreAtmosphere() override { ++atmospheresRestored; }
-    void drawLectern(LecternDialog&, const Level&, GridPosition3, Vec2) override
+    void drawLectern(LecternDialog&, const Puzzle&, GridPosition3, Vec2) override
     {
     }
 };
 
 // The pieces Application wires together, without the window and the GPU.
 struct Fixture {
-    explicit Fixture(const FontAtlas& font)
+    explicit Fixture(const FontAtlas& font, const fs::path& bundledCampaign = {})
         : ui(font)
-        , maker(host, ui, input, manifest, settings, directory.root)
+        , maker(host, ui, input, manifest, settings, directory.root, bundledCampaign)
     {
         host.maker = &maker;
         maker.open();
@@ -523,7 +525,7 @@ void testMeshAndLightThroughMaker(const FontAtlas& font)
     CHECK(lit.lighting.pointLightCount >= 1 && lit.lighting.pointLights[0].intensity == 6.25f);
     CHECK(editor.documentLayers() == originalTiles);
     CHECK(maker.handleBack());
-    CHECK(editor.tool() == LevelEditor::Tool::Tiles);
+    CHECK(editor.tool() == PuzzleEditor::Tool::Tiles);
 }
 
 void testEditPlacedFenceThroughMaker(const FontAtlas& font)
@@ -649,9 +651,9 @@ void testBulkVariationsThroughPalette(const FontAtlas& font)
     }
 }
 
-void testScreenLightingFromProperties(const FontAtlas& font)
+void testBoardLightingFromProperties(const FontAtlas& font)
 {
-    TEST("screenLightingFromProperties");
+    TEST("boardLightingFromProperties");
     Fixture fixture(font);
     fixture.settings.lighting.sunAzimuthDegrees = 24.0f;
     fixture.settings.lighting.sunTiltDegrees = 88.0f;
@@ -661,11 +663,11 @@ void testScreenLightingFromProperties(const FontAtlas& font)
     fixture.clickUi({ 75.0f, 242.0f }); // Explicit daylight
     CHECK(
         editor.lighting() ==
-        (ScreenLighting { 24.0f, 88.0f, LightingMood::Daylight }));
+        (BoardLighting { 24.0f, 88.0f, LightingMood::Daylight }));
     CHECK(session.undo());
     CHECK(!editor.lighting());
     fixture.clickUi({ 187.0f, 242.0f }); // Golden hour
-    ScreenLighting expected { 24.0f, 88.0f, LightingMood::GoldenHour };
+    BoardLighting expected { 24.0f, 88.0f, LightingMood::GoldenHour };
     CHECK(editor.lighting() == expected);
     CHECK(session.hasUnsavedChanges());
     InputRouter::Frame nextMood;
@@ -782,7 +784,7 @@ void testLinkedMoodTracksLibrary(const FontAtlas& font)
     const auto moonlight = paletteFor(LightingMood::Moonlight);
     CHECK(maker.moodLibrary().save({ "Preview", overcast }));
     if (maker.moodLibrary().entries().empty()) return;
-    const ScreenLighting authored {
+    const BoardLighting authored {
         .sunAzimuthDegrees = 17.0f,
         .sunTiltDegrees = -37.0f,
         .customMood =
@@ -949,6 +951,68 @@ void testSaveLoadAndFailureSounds(const FontAtlas& font)
     CHECK((maker.takeSounds() == std::vector { UiSound::Confirm }));
 }
 
+void testOfficialSourcePublishConfirmation(const FontAtlas& font)
+{
+    TEST("official source publish requires a developer destination and confirmation");
+    TemporaryDirectory scratch;
+    const CampaignLibrary seed(scratch.root / "seed", {});
+    const auto starter = seed.create("Test package");
+    const auto source = scratch.root / "source";
+    const auto runtime = scratch.root / "runtime";
+    fs::copy(starter.contentRoot, source, fs::copy_options::recursive);
+    fs::copy(source, runtime, fs::copy_options::recursive);
+    Fixture fixture(font, runtime);
+    auto& maker = fixture.maker;
+    constexpr Vec2 campaigns {700, 31};
+    const auto menuRow = [&](int index, bool developerMenu) {
+        const auto dialog = UiDialogLayout::centered(viewportSize, 1.0f,
+            developerMenu ? Vec2{500, 630} : Vec2{500, 589}, developerMenu ? 658.0f : 617.0f);
+        fixture.clickUi(dialog.content.position + Vec2{110, 51.0f + 41.0f * index} * dialog.scale);
+    };
+    fixture.clickUi(campaigns);
+    menuRow(2, false); // Open Campaign
+    auto* search = maker.activeTextEdit();
+    CHECK(search);
+    if (!search) return;
+    search->setText("Official Campaign");
+    SDL_Event submit{};
+    submit.type = SDL_EVENT_KEY_DOWN;
+    submit.key.key = SDLK_RETURN;
+    CHECK(maker.handleTextResult(submit, SdlTextInputResult::Submit).value_or(false));
+    fixture.frame({});
+    CHECK(!maker.dialogOpen() && maker.session().overworld());
+    const auto layout = MakerView::layout(viewportSize);
+    fixture.clickUi(layout.palette.position + Vec2{layout.palette.size.x - 40, 22});
+    CHECK(!maker.session().overworld());
+    const auto file = fs::path("puzzles/puzzle0.scr");
+    const auto before = Puzzle::loadDefinitionFromFile(source / file);
+    const CameraAngles angles{ .pitchDegrees = 44, .yawDegrees = 71 };
+    CHECK(maker.session().setCameraAngles(angles));
+
+    // Without a source destination, the repository row cannot open another dialog.
+    fixture.clickUi(campaigns);
+    menuRow(8, true);
+    CHECK(maker.handleBack());
+    fixture.frame({});
+    CHECK(!maker.dialogOpen());
+
+    fixture.host.repositoryRoot = source;
+    fixture.clickUi(campaigns);
+    menuRow(8, true);
+    CHECK(maker.dialogOpen() && maker.session().hasUnsavedChanges());
+    InputRouter::Frame accept;
+    accept.navigationKeys.activatePressed = true;
+    fixture.frame(accept); // The initial selection cancels publication.
+    CHECK(maker.session().hasUnsavedChanges());
+    CHECK(Puzzle::loadDefinitionFromFile(source / file) == before);
+    menuRow(8, true);
+    accept.navigationKeys.right.pressed = true;
+    fixture.frame(accept);
+    CHECK(!maker.session().hasUnsavedChanges());
+    CHECK(Puzzle::loadDefinitionFromFile(source / file).cameraAngles == angles);
+    CHECK(Puzzle::loadDefinitionFromFile(runtime / file).cameraAngles == angles);
+}
+
 void testCampaignAuthoringKeepsBothWorkspaces(const FontAtlas& font)
 {
     TEST("campaignAuthoringKeepsBothWorkspaces");
@@ -1011,6 +1075,15 @@ void testCampaignAuthoringKeepsBothWorkspaces(const FontAtlas& font)
 
     CampaignLibrary library(fixture.directory.root, {});
     const auto created = library.list().back();
+    fixture.host.repositoryRoot = fixture.directory.root / "source";
+    fixture.clickUi(campaigns);
+    const auto repositoryMenu = UiDialogLayout::centered(viewportSize, 1.0f, {500, 630}, 658);
+    // Even in a developer build, a custom campaign cannot open the source confirmation.
+    fixture.clickUi(repositoryMenu.content.position + Vec2{110, 51 + 41 * 8} * repositoryMenu.scale);
+    CHECK(maker.handleBack());
+    fixture.frame({});
+    CHECK(!maker.dialogOpen());
+    fixture.host.repositoryRoot.clear();
     fixture.host.renameInLibrary = [&](std::string_view id, std::string_view name) {
         CHECK(id == created.id);
         return library.rename(id, name);
@@ -1061,7 +1134,7 @@ void testCampaignAuthoringKeepsBothWorkspaces(const FontAtlas& font)
 
     fixture.clickUi(campaigns);
     choose(3); // Publishing leaves the unrelated, unnamed puzzle in the editor.
-    CHECK(loadPuzzleCatalog(library.get(created.id).levelsRoot).levels.size() == 1);
+    CHECK(loadPuzzleCatalog(library.get(created.id).contentRoot).puzzles.size() == 1);
     CHECK(maker.handleBack());
     fixture.frame({});
     fixture.clickUi(switchMode);
@@ -1071,7 +1144,7 @@ void testCampaignAuthoringKeepsBothWorkspaces(const FontAtlas& font)
     fixture.frame(savePuzzle);
     submitText("Second Room");
     const MakerDraftStore shared(fixture.directory.root / "maker-drafts");
-    const auto secondRoom = shared.findLevelByName("Second Room");
+    const auto secondRoom = shared.findPuzzleByName("Second Room");
     CHECK(secondRoom.has_value());
     if (!secondRoom) return;
     CHECK(library.puzzleIds(created).size() == 1);
@@ -1090,7 +1163,7 @@ void testCampaignAuthoringKeepsBothWorkspaces(const FontAtlas& font)
 
     constexpr GridPosition3 flag { 4, 1, 1 };
     maker.session().selectLayer(flag.z);
-    maker.session().selectLevelSelectorBrush();
+    maker.session().selectPuzzleSelectorBrush();
     CHECK(maker.session().beginStroke(flag, MakerSession::StrokeMode::Brush));
     CHECK(maker.session().endStroke());
     InputRouter::Frame editFlag;
@@ -1099,7 +1172,7 @@ void testCampaignAuthoringKeepsBothWorkspaces(const FontAtlas& font)
     CHECK(maker.dialogOpen());
     submitText("Second Room");
     CHECK(!maker.dialogOpen());
-    const auto* attached = maker.session().levelSelectorAt(flag);
+    const auto* attached = maker.session().puzzleSelectorAt(flag);
     CHECK(attached && attached->draftId == secondRoom->id);
     InputRouter::Frame play;
     play.toggleMakerPlaytestPressed = true;
@@ -1116,10 +1189,10 @@ void testCampaignAuthoringKeepsBothWorkspaces(const FontAtlas& font)
     const auto saved =
         std::ranges::find(campaignsOnDisk, "Moon Orchid", &CampaignInfo::name);
     if (saved == campaignsOnDisk.end()) return;
-    CHECK(loadPuzzleCatalog(saved->levelsRoot).levels.size() == 2);
-    const auto playableRoot = saved->levelsRoot;
+    CHECK(loadPuzzleCatalog(saved->contentRoot).puzzles.size() == 2);
+    const auto playableRoot = saved->contentRoot;
     choose(4); // Online submission only displays its availability.
-    CHECK(library.get(saved->id).levelsRoot == playableRoot);
+    CHECK(library.get(saved->id).contentRoot == playableRoot);
     CHECK(maker.dialogOpen());
     choose(5); // Standalone working edits are offered for recovery.
     CHECK(maker.dialogOpen());
@@ -1149,7 +1222,7 @@ void testCampaignAuthoringKeepsBothWorkspaces(const FontAtlas& font)
     choose(7);
     fixture.frame(accept); // Confirm defaults to Cancel.
     CHECK(removalAttempts == 0);
-    CHECK(library.get(saved->id).levelsRoot == playableRoot);
+    CHECK(library.get(saved->id).contentRoot == playableRoot);
 
     choose(7);
     InputRouter::Frame confirm;
@@ -1159,7 +1232,7 @@ void testCampaignAuthoringKeepsBothWorkspaces(const FontAtlas& font)
     CHECK(removalAttempts == 1);
     CHECK(maker.dialogOpen());
     CHECK(!maker.session().overworld());
-    CHECK(library.get(saved->id).levelsRoot == playableRoot);
+    CHECK(library.get(saved->id).contentRoot == playableRoot);
     fixture.frame(confirm); // Retry the same ID after detaching its workspace.
     CHECK(removalAttempts == 2);
     CHECK(library.list().size() == 1);
@@ -1169,7 +1242,7 @@ void testCampaignAuthoringKeepsBothWorkspaces(const FontAtlas& font)
     CHECK(!maker.dialogOpen());
     CHECK(tileAt(maker.session(), { 2, 2, 1 }) == TileType::Wall);
     CHECK(!fs::exists(fixture.directory.root / "campaign-workspaces" / saved->id));
-    CHECK(shared.findLevelById(secondRoom->id) == secondRoom);
+    CHECK(shared.findPuzzleById(secondRoom->id) == secondRoom);
 
     // Browser deletion can detach a closed Maker with no campaign dialog.
     fixture.clickUi(campaigns);
@@ -1383,7 +1456,7 @@ void testTestPlayBorrowsTheHostAndReturns(const FontAtlas& font)
         host.atmospheresSet == 1);
     if (maker.playtest()) {
         const auto& board = maker.playtest()->activeBoard();
-        CHECK(board.level.width() == maker.session().editor().documentWidth());
+        CHECK(board.puzzle.width() == maker.session().editor().documentWidth());
         CHECK(!board.solved);
     }
 
@@ -1522,7 +1595,7 @@ void testTileVariationPopupOwnsBoardInput(const FontAtlas& font)
 void testConnectRedEmitterColorsGatesInEitherOrder(const FontAtlas& font)
 {
     TEST("connectRedEmitterColorsGatesInEitherOrder");
-    using Kind = LevelEditor::LinkEndpointKind;
+    using Kind = PuzzleEditor::LinkEndpointKind;
     Fixture fixture(font);
     auto& session = fixture.maker.session();
     auto& editor = session.editor();
@@ -1539,19 +1612,19 @@ void testConnectRedEmitterColorsGatesInEitherOrder(const FontAtlas& font)
     session.setTool(MakerSession::Tool::Connect);
     fixture.frame({});
     fixture.click({ emitter.x, emitter.y });
-    CHECK(session.selectedLinkEndpoint() == LevelEditor::LinkEndpoint({ emitter, Kind::GateColor }));
+    CHECK(session.selectedLinkEndpoint() == PuzzleEditor::LinkEndpoint({ emitter, Kind::GateColor }));
     fixture.click({ first.x, first.y });
     const Vec3 red = config::beamLightColor(BeamColor::Red);
     CHECK(editor.linkEndpointColor({ first, Kind::Device }) == red);
     CHECK(editor.linkSourcesForDevice(first).empty());
-    CHECK(session.selectedLinkEndpoint() == LevelEditor::LinkEndpoint({ emitter, Kind::GateColor }));
+    CHECK(session.selectedLinkEndpoint() == PuzzleEditor::LinkEndpoint({ emitter, Kind::GateColor }));
     CHECK(session.undo());
     CHECK(editor.linkEndpointColor({ first, Kind::Device }) != red);
     CHECK(session.redo());
     CHECK(editor.linkEndpointColor({ first, Kind::Device }) == red);
     session.clearLinkSelection();
     fixture.click({ second.x, second.y });
-    CHECK(session.selectedLinkEndpoint() == LevelEditor::LinkEndpoint({ second, Kind::Device }));
+    CHECK(session.selectedLinkEndpoint() == PuzzleEditor::LinkEndpoint({ second, Kind::Device }));
     fixture.click({ emitter.x, emitter.y });
     CHECK(editor.linkEndpointColor({ second, Kind::Device }) == red);
     CHECK(editor.linkSourcesForDevice(second).empty());
@@ -1604,13 +1677,13 @@ void testEditFrameShowsTheBoardBeingEdited(const FontAtlas& font)
     GroundGeometryCache groundGeometry;
     const MakerEditFrameEnvironment environment {
         .selectorState =
-            [](LevelLocation) { return ScreenSelectorViewState {}; },
+            [](PuzzleId) { return PuzzleSelectorViewState {}; },
         .groundGeometryCache = &groundGeometry,
     };
     const RenderFrameData frame = maker.buildEditFrame({}, arena, environment);
     const auto& editor = maker.session().editor();
-    CHECK(frame.levelWidth == editor.documentWidth());
-    CHECK(frame.levelHeight == editor.documentHeight());
+    CHECK(frame.boardWidth == editor.documentWidth());
+    CHECK(frame.boardHeight == editor.documentHeight());
     // A puzzle is framed with a one-cell margin around the board.
     CHECK(frame.cameraExtent.has_value());
     if (frame.cameraExtent) {
@@ -1699,7 +1772,7 @@ void testPanningAndZoomingKeepTheBoardOnScreen(const FontAtlas& font)
     GroundGeometryCache groundGeometry;
     const MakerEditFrameEnvironment environment {
         .selectorState =
-            [](LevelLocation) { return ScreenSelectorViewState {}; },
+            [](PuzzleId) { return PuzzleSelectorViewState {}; },
         .groundGeometryCache = &groundGeometry,
     };
     // FakeHost draws the board from the scene's top-left corner at 24 px a
@@ -1800,12 +1873,13 @@ int main()
     testMeshAndLightThroughMaker(font);
     testEditPlacedFenceThroughMaker(font);
     testBulkVariationsThroughPalette(font);
-    testScreenLightingFromProperties(font);
+    testBoardLightingFromProperties(font);
     testNamedMoodEditor(font);
     testLinkedMoodTracksLibrary(font);
     testEditsReachTheRecoveryJournal(font);
     testEditSoundsCommitOncePerStroke(font);
     testSaveLoadAndFailureSounds(font);
+    testOfficialSourcePublishConfirmation(font);
     testCampaignAuthoringKeepsBothWorkspaces(font);
     testPlaytestPanelAndBackSounds(font);
     testBackUnwindsOneLevelAtATime(font);

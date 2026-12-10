@@ -621,10 +621,10 @@ if (ImGui::CollapsingHeader("Lighting")) {
         "%u depth samples; sun and point lights use existing shadow maps.",
         config::atmosphereSampleCount);
     ImGui::EndDisabled();
-    // Independent of the atmosphere above: a second medium under the level.
+    // Independent of the atmosphere above: a second medium under the puzzle.
     ImGui::Checkbox("Island Mist", &lighting.islandMistEnabled);
     ImGui::TextDisabled(
-        "Mist below and around the level, where the sun draws shafts.\n"
+        "Mist below and around the board, where the sun draws shafts.\n"
         "Color, density and extent: Tuning > Island mist.");
     ImGui::Checkbox("Cloud Light", &lighting.cloudLightEnabled);
     ImGui::TextDisabled(
@@ -1131,9 +1131,7 @@ void ApplicationDebugUi::draw(const Context& context) const
             context.selectorTargetCount);
     } else {
         ImGui::Text(
-            "World: Puzzle %d:%d",
-            context.currentLevel,
-            context.currentScreen);
+            "World: Puzzle %d", context.currentPuzzle);
     }
     ImGui::Text(
         "Player (%d, %d, %d)",
@@ -1162,7 +1160,7 @@ void ApplicationDebugUi::draw(const Context& context) const
     if (admissions.refusedByReservation == 0 &&
         admissions.refusedByOwnership + admissions.admitted != 0) {
         ImGui::TextDisabled(
-            "No claim refusals yet this screen - ownership is carrying them.");
+            "No claim refusals on this board.");
     }
 
     ImGui::Text(
@@ -1177,47 +1175,47 @@ void ApplicationDebugUi::draw(const Context& context) const
         ImGui::Text("Invalid input bindings %zu", context.input.invalidBindingCount());
     }
     const std::size_t openGates = static_cast<std::size_t>(std::ranges::count_if(
-        context.level.gates(),
-        [&](const Level::Gate& gate) {
-            return rules::isGateOpen(context.level, state, gate);
+        context.puzzle.gates(),
+        [&](const Puzzle::Gate& gate) {
+            return rules::isGateOpen(context.puzzle, state, gate);
         }));
     ImGui::Text(
         "Gates %zu/%zu open",
         openGates,
-        context.level.gates().size());
+        context.puzzle.gates().size());
     const std::size_t engagedRotators = static_cast<std::size_t>(std::ranges::count_if(
-        context.level.rotators(),
-        [&](const Level::Rotator& rotator) {
-            return rules::isRotatorEngaged(context.level, state, rotator);
+        context.puzzle.rotators(),
+        [&](const Puzzle::Rotator& rotator) {
+            return rules::isRotatorEngaged(context.puzzle, state, rotator);
         }));
     ImGui::Text(
         "Rotators %zu/%zu engaged",
         engagedRotators,
-        context.level.rotators().size());
-    for (std::size_t index = 0; index < context.level.elevators().size(); ++index) {
-        const Level::Elevator& elevator = context.level.elevators()[index];
+        context.puzzle.rotators().size());
+    for (std::size_t index = 0; index < context.puzzle.elevators().size(); ++index) {
+        const Puzzle::Elevator& elevator = context.puzzle.elevators()[index];
         const GridPosition3 platform =
-            rules::elevatorPlatformCell(context.level, state, index);
+            rules::elevatorPlatformCell(context.puzzle, state, index);
         ImGui::Text(
             "Elevator (%d, %d) at layer %d%s",
             elevator.cell.x,
             elevator.cell.y,
             platform.z,
-            rules::isElevatorEngaged(context.level, state, elevator)
+            rules::isElevatorEngaged(context.puzzle, state, elevator)
                 ? ", engaged"
                 : "");
     }
-    for (std::size_t index = 0; index < context.level.minecarts().size(); ++index) {
-        const Level::Minecart& minecart = context.level.minecarts()[index];
+    for (std::size_t index = 0; index < context.puzzle.minecarts().size(); ++index) {
+        const Puzzle::Minecart& minecart = context.puzzle.minecarts()[index];
         const GridPosition3 platform =
-            rules::minecartPlatformCell(context.level, state, index);
+            rules::minecartPlatformCell(context.puzzle, state, index);
         ImGui::Text(
             "Minecart at (%d, %d, %d)%s%s",
             platform.x,
             platform.y,
             platform.z,
-            context.level.minecartRoutes()[index].loop ? ", loop" : ", shuttle",
-            rules::isMinecartEngaged(context.level, state, minecart)
+            context.puzzle.minecartRoutes()[index].loop ? ", loop" : ", shuttle",
+            rules::isMinecartEngaged(context.puzzle, state, minecart)
                 ? ", engaged"
                 : "");
     }

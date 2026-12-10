@@ -1,6 +1,6 @@
 #pragma once
 
-#include "engine/ScreenLighting.hpp"
+#include "engine/BoardLighting.hpp"
 
 #include <nlohmann/json.hpp>
 

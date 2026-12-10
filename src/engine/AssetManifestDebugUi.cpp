@@ -798,7 +798,7 @@ void AssetManifestDebugUi::drawMusic(AssetManifestEditor& editor)
         AssetManifest::MusicTrack track = editor.musicTracks()[i];
         const std::string label = track.character
             ? "Character: " + std::string(characterDefinition(*track.character).displayName)
-            : "Level " + std::to_string(track.level);
+            : "Puzzle " + std::to_string(track.puzzle);
         ImGui::PushID(static_cast<int>(i));
         const bool open = ImGui::TreeNode("Music", "%s", label.c_str());
         const ItemAction action = drawItemActions(i, editor.musicTracks().size());
@@ -834,8 +834,8 @@ void AssetManifestDebugUi::drawMusic(AssetManifestEditor& editor)
                     track.character = characterRoster[static_cast<std::size_t>(character)].type;
                     changed = true;
                 }
-            } else if (ImGui::InputInt("Level", &track.level)) {
-                track.level = std::max(track.level, 0);
+            } else if (ImGui::InputInt("Puzzle", &track.puzzle)) {
+                track.puzzle = std::max(track.puzzle, 0);
                 changed = true;
             }
             changed = ImGui::InputText("File", &track.file) || changed;

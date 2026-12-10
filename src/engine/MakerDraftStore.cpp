@@ -3,14 +3,17 @@
 #include "engine/AtomicFile.hpp"
 #include "engine/FileLock.hpp"
 #include "engine/MakerDraftCodec.hpp"
+#include "engine/PuzzleImportKey.hpp"
 #include "engine/PathText.hpp"
 
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <optional>
 #include <random>
 #include <tuple>
@@ -24,8 +27,10 @@ namespace fs = std::filesystem;
 constexpr std::string_view prefix = "draft-";
 constexpr std::string_view draftSuffix = ".draft";
 constexpr std::string_view overworldSuffix = ".world";
-constexpr std::string_view levelPrefix = "level-";
-constexpr std::string_view levelSuffix = ".level";
+constexpr std::string_view oldPrefix = "level-";
+constexpr std::string_view oldSuffix = ".level";
+constexpr std::string_view puzzlePrefix = "puzzle-";
+constexpr std::string_view puzzleSuffix = ".puzzle";
 constexpr std::string_view legacyIdPrefix = "legacy-";
 constexpr std::string_view hexDigits = "0123456789abcdef";
 constexpr std::size_t maxImportKeyBytes = 256;
@@ -121,7 +126,7 @@ std::optional<std::string> legacyName(std::string_view id)
     return nameFromHex(id.substr(legacyIdPrefix.size()));
 }
 
-bool validLevelId(std::string_view id)
+bool validPuzzleId(std::string_view id)
 {
     constexpr std::size_t idLength = 32;
     if (id.starts_with(legacyIdPrefix)) return legacyName(id).has_value();
@@ -130,15 +135,17 @@ bool validLevelId(std::string_view id)
            });
 }
 
-fs::path stableLevelPath(const fs::path& root, std::string_view id)
+fs::path stablePuzzlePath(const fs::path& root, std::string_view id)
 {
-    auto filename = std::string(levelPrefix);
+    const auto legacy = root / (std::string(oldPrefix) + std::string(id) + std::string(oldSuffix));
+    if (fs::exists(fs::symlink_status(legacy))) return legacy;
+    auto filename = std::string(puzzlePrefix);
     filename += id;
-    filename += levelSuffix;
+    filename += puzzleSuffix;
     return root / filename;
 }
 
-std::string newLevelId(const fs::path& root)
+std::string newPuzzleId(const fs::path& root)
 {
     std::random_device random;
     std::uniform_int_distribution<unsigned> byte(0, 255);
@@ -149,13 +156,13 @@ std::string newLevelId(const fs::path& root)
             id[position] = hexDigits[value >> 4];
             id[position + 1] = hexDigits[value & 15];
         }
-    } while (fs::exists(fs::symlink_status(stableLevelPath(root, id))));
+    } while (fs::exists(fs::symlink_status(stablePuzzlePath(root, id))));
     return id;
 }
 
 // Give the same shipped screen the same ID on a fresh installation. The full
 // source key in the header distinguishes imports even if two hashes collide.
-std::string importedLevelId(std::string_view sourceKey)
+std::string importedPuzzleId(std::string_view sourceKey)
 {
     uint64_t hash = 14695981039346656037ULL;
     for (const unsigned char byte : sourceKey) {
@@ -204,12 +211,12 @@ std::vector<std::string> listDraftNames(
     return names;
 }
 
-std::optional<fs::path> levelPathForId(
+std::optional<fs::path> puzzlePathForId(
     const fs::path& root,
     std::string_view id)
 {
-    if (!validLevelId(id)) return std::nullopt;
-    auto path = stableLevelPath(root, id);
+    if (!validPuzzleId(id)) return std::nullopt;
+    auto path = stablePuzzlePath(root, id);
     std::error_code error;
     const auto status = fs::symlink_status(path, error);
     if (!error && fs::is_regular_file(status)) return path;
@@ -223,12 +230,25 @@ std::optional<fs::path> levelPathForId(
     return std::nullopt;
 }
 
-struct StableLevelHeader {
-    MakerDraftStore::SavedLevel level;
+std::optional<PuzzleId> legacyDefaultSoundtrack(std::string_view key)
+{
+    if (!key.starts_with("default/")) return std::nullopt;
+    const auto canonical = canonicalPuzzleImportKey(key);
+    constexpr std::string_view defaultKeyPrefix = "default/puzzle/";
+    if (!canonical.starts_with(defaultKeyPrefix)) return std::nullopt;
+    int id = -1;
+    const auto* end = canonical.data() + canonical.size();
+    const auto parsed = std::from_chars(canonical.data() + defaultKeyPrefix.size(), end, id);
+    if (parsed.ec != std::errc{} || parsed.ptr != end || id < 0) return std::nullopt;
+    return PuzzleId{id};
+}
+
+struct StablePuzzleHeader {
+    MakerDraftStore::SavedPuzzle puzzle;
     bool deleted = false;
 };
 
-std::optional<StableLevelHeader> readStableLevel(
+std::optional<StablePuzzleHeader> readStablePuzzle(
     std::istream& stream,
     std::string_view id)
 {
@@ -257,50 +277,68 @@ std::optional<StableLevelHeader> readStableLevel(
         return std::nullopt;
     if (header.contains("importKey") && !header.at("importKey").is_string())
         return std::nullopt;
-    return StableLevelHeader {
+    const auto key = header.value("importKey", std::string {});
+    std::optional<PuzzleId> soundtrack;
+    if (const auto track = header.find("soundtrack"); track != header.end()) {
+        if (!track->is_null()) {
+            if (!track->is_number_integer() || *track < 0 || *track > std::numeric_limits<int>::max()) return std::nullopt;
+            soundtrack = PuzzleId{track->get<int>()};
+        }
+    } else {
+        soundtrack = legacyDefaultSoundtrack(key);
+    }
+    return StablePuzzleHeader {
         { std::string(id), std::move(name), std::move(alias),
-          header.value("defaultPuzzle", false), header.value("importKey", std::string {}) },
+          header.value("defaultPuzzle", false), key, soundtrack },
         header.value("deleted", false),
     };
 }
 
-std::optional<StableLevelHeader> readStableLevel(
+std::optional<StablePuzzleHeader> readStablePuzzle(
     const fs::path& path,
     std::string_view id)
 {
     std::ifstream input(path, std::ios::binary);
-    return readStableLevel(input, id);
+    return readStablePuzzle(input, id);
 }
 
-std::vector<StableLevelHeader> stableLevelRecords(const fs::path& root)
+std::vector<StablePuzzleHeader> stablePuzzleRecords(const fs::path& root)
 {
-    std::vector<StableLevelHeader> records;
+    std::vector<StablePuzzleHeader> records;
     if (!fs::exists(root)) return records;
     for (const auto& entry : fs::directory_iterator(root)) {
         const auto filename = pathText(entry.path().filename());
         std::string_view id(filename);
-        if (!id.starts_with(levelPrefix) || !id.ends_with(levelSuffix)) continue;
-        id.remove_prefix(levelPrefix.size());
-        id.remove_suffix(levelSuffix.size());
+        if (id.starts_with(puzzlePrefix) && id.ends_with(puzzleSuffix)) {
+            id.remove_prefix(puzzlePrefix.size());
+            id.remove_suffix(puzzleSuffix.size());
+        } else if (id.starts_with(oldPrefix) && id.ends_with(oldSuffix)) {
+            id.remove_prefix(oldPrefix.size());
+            id.remove_suffix(oldSuffix.size());
+        } else {
+            continue;
+        }
         std::error_code error;
-        if (!validLevelId(id) || !fs::is_regular_file(entry.symlink_status(error)) || error) continue;
-        if (auto record = readStableLevel(entry.path(), id)) records.push_back(std::move(*record));
+        if (!validPuzzleId(id) || !fs::is_regular_file(entry.symlink_status(error)) || error) continue;
+        if (auto record = readStablePuzzle(entry.path(), id)) records.push_back(std::move(*record));
     }
     return records;
 }
 
-std::optional<StableLevelHeader> importedRecord(const fs::path& root, std::string_view sourceKey)
+std::optional<StablePuzzleHeader> importedRecord(const fs::path& root, std::string_view sourceKey)
 {
     if (sourceKey.empty()) return std::nullopt;
-    const auto id = importedLevelId(sourceKey);
-    const auto path = stableLevelPath(root, id);
+    const auto id = importedPuzzleId(sourceKey);
+    const auto path = stablePuzzlePath(root, id);
     if (fs::is_regular_file(fs::symlink_status(path))) {
-        auto record = readStableLevel(path, id);
-        if (record && record->level.importKey == sourceKey) return record;
+        auto record = readStablePuzzle(path, id);
+        if (record && record->puzzle.importKey == sourceKey) return record;
     }
     // Older campaign workspaces normally preserve their pre-existing puzzle IDs.
-    for (auto& record : stableLevelRecords(root)) {
-        if (record.level.importKey == sourceKey) return std::move(record);
+    const auto canonical = canonicalPuzzleImportKey(sourceKey);
+    for (auto& record : stablePuzzleRecords(root)) {
+        if (record.puzzle.importKey == sourceKey || canonicalPuzzleImportKey(record.puzzle.importKey) == canonical)
+            return std::move(record);
     }
     return std::nullopt;
 }
@@ -311,31 +349,33 @@ std::string readBinaryFile(const fs::path& path)
     std::string content { std::istreambuf_iterator<char>(input),
                           std::istreambuf_iterator<char>() };
     if (input.bad())
-        throw std::runtime_error("Could not read the saved level.");
+        throw std::runtime_error("Could not read the saved puzzle.");
     return content;
 }
 
-nlohmann::json levelHeader(const MakerDraftStore::SavedLevel& level)
+nlohmann::json puzzleHeader(const MakerDraftStore::SavedPuzzle& puzzle)
 {
-    nlohmann::json header { { "format", 1 }, { "name", level.name } };
-    if (level.legacyName && !level.id.starts_with(legacyIdPrefix))
-        header["legacyName"] = *level.legacyName;
-    if (level.defaultPuzzle) header["defaultPuzzle"] = true;
-    if (!level.importKey.empty()) header["importKey"] = level.importKey;
+    nlohmann::json header { { "format", 1 }, { "name", puzzle.name } };
+    if (puzzle.legacyName && !puzzle.id.starts_with(legacyIdPrefix))
+        header["legacyName"] = *puzzle.legacyName;
+    if (puzzle.defaultPuzzle) header["defaultPuzzle"] = true;
+    if (puzzle.soundtrack) header["soundtrack"] = puzzle.soundtrack->value;
+    else if (puzzle.importKey.starts_with("default/")) header["soundtrack"] = nullptr;
+    if (!puzzle.importKey.empty()) header["importKey"] = puzzle.importKey;
     return header;
 }
 
-void writeSavedLevel(
+void writeSavedPuzzle(
     const fs::path& root,
-    const MakerDraftStore::SavedLevel& level,
-    const Level::Definition& definition)
+    const MakerDraftStore::SavedPuzzle& puzzle,
+    const Puzzle::Definition& definition)
 {
-    const auto path = stableLevelPath(root, level.id);
+    const auto path = stablePuzzlePath(root, puzzle.id);
     (void)regularFileExists(path);
     makerDraftCodec::validateDraftGrid(definition);
-    auto content = levelHeader(level).dump();
+    auto content = puzzleHeader(puzzle).dump();
     content += '\n';
-    for (const auto& line : Level::serializeDefinition(definition)) {
+    for (const auto& line : Puzzle::serializeDefinition(definition)) {
         content += line;
         content += '\n';
     }
@@ -359,127 +399,127 @@ MakerDraftStore::MakerDraftStore(std::filesystem::path puzzleRoot, std::filesyst
 std::vector<std::string> MakerDraftStore::list() const
 {
     std::vector<std::string> names;
-    for (auto& level : listLevels())
-        names.push_back(std::move(level.name));
+    for (auto& puzzle : listPuzzles())
+        names.push_back(std::move(puzzle.name));
     return names;
 }
 
-std::vector<MakerDraftStore::SavedLevel> MakerDraftStore::listLevels(
+std::vector<MakerDraftStore::SavedPuzzle> MakerDraftStore::listPuzzles(
     std::vector<std::string>* retiredNames) const
 {
-    std::vector<SavedLevel> levels;
+    std::vector<SavedPuzzle> puzzles;
     if (retiredNames) retiredNames->clear();
-    if (!fs::exists(root_)) return levels;
-    for (auto& record : stableLevelRecords(root_)) {
+    if (!fs::exists(root_)) return puzzles;
+    for (auto& record : stablePuzzleRecords(root_)) {
         if (!record.deleted) {
-            levels.push_back(std::move(record.level));
+            puzzles.push_back(std::move(record.puzzle));
         } else if (retiredNames) {
-            retiredNames->push_back(std::move(record.level.name));
-            if (record.level.legacyName)
-                retiredNames->push_back(std::move(*record.level.legacyName));
+            retiredNames->push_back(std::move(record.puzzle.name));
+            if (record.puzzle.legacyName)
+                retiredNames->push_back(std::move(*record.puzzle.legacyName));
         }
     }
     for (const auto& name : listDraftNames(root_, draftSuffix)) {
         auto id = legacyId(name);
-        const auto stable = stableLevelPath(root_, id);
+        const auto stable = stablePuzzlePath(root_, id);
         // Leave older .draft files intact. Once their canonical record exists
         // they are backups, not additional entries in the Maker library.
         if (fs::symlink_status(stable).type() == fs::file_type::not_found) {
-            levels.push_back({ std::move(id), name, name });
+            puzzles.push_back({ std::move(id), name, name });
         }
     }
     std::ranges::sort(
-        levels, [](const SavedLevel& first, const SavedLevel& second) {
+        puzzles, [](const SavedPuzzle& first, const SavedPuzzle& second) {
             return std::tie(first.name, first.id) <
                 std::tie(second.name, second.id);
         });
     // A manually copied file may duplicate a name. Keep the picker unambiguous.
-    const auto duplicates = std::ranges::unique(levels, {}, &SavedLevel::name);
-    levels.erase(duplicates.begin(), duplicates.end());
+    const auto duplicates = std::ranges::unique(puzzles, {}, &SavedPuzzle::name);
+    puzzles.erase(duplicates.begin(), duplicates.end());
     if (retiredNames) {
         std::ranges::sort(*retiredNames);
         const auto duplicateNames = std::ranges::unique(*retiredNames);
         retiredNames->erase(duplicateNames.begin(), duplicateNames.end());
     }
-    return levels;
+    return puzzles;
 }
 
-std::optional<MakerDraftStore::SavedLevel> MakerDraftStore::findLevelByName(
+std::optional<MakerDraftStore::SavedPuzzle> MakerDraftStore::findPuzzleByName(
     std::string_view name) const
 {
     if (!nameError(name).empty()) return std::nullopt;
-    auto levels = listLevels();
-    const auto found = std::ranges::find(levels, name, &SavedLevel::name);
-    return found == levels.end() ? std::nullopt
+    auto puzzles = listPuzzles();
+    const auto found = std::ranges::find(puzzles, name, &SavedPuzzle::name);
+    return found == puzzles.end() ? std::nullopt
                                  : std::optional(std::move(*found));
 }
 
-std::optional<MakerDraftStore::SavedLevel> MakerDraftStore::findLevelById(
+std::optional<MakerDraftStore::SavedPuzzle> MakerDraftStore::findPuzzleById(
     std::string_view id) const
 {
-    const auto path = levelPathForId(root_, id);
+    const auto path = puzzlePathForId(root_, id);
     if (!path) return std::nullopt;
-    if (path->extension() == levelSuffix) {
-        auto record = readStableLevel(*path, id);
+    if (path->extension() != draftSuffix) {
+        auto record = readStablePuzzle(*path, id);
         if (!record || record->deleted) return std::nullopt;
-        return std::move(record->level);
+        return std::move(record->puzzle);
     }
     const auto name = legacyName(id);
-    return SavedLevel { std::string(id), *name, name };
+    return SavedPuzzle { std::string(id), *name, name };
 }
 
-std::optional<MakerDraftStore::SavedLevel> MakerDraftStore::resolveLevel(
+std::optional<MakerDraftStore::SavedPuzzle> MakerDraftStore::resolvePuzzle(
     std::optional<std::string_view> id,
     std::optional<std::string_view> legacy) const
 {
-    if (id) return findLevelById(*id);
+    if (id) return findPuzzleById(*id);
     if (!legacy || !nameError(*legacy).empty()) return std::nullopt;
     const auto originalId = legacyId(*legacy);
-    if (auto existing = findLevelById(originalId)) return existing;
-    if (fs::exists(fs::symlink_status(stableLevelPath(root_, originalId))))
+    if (auto existing = findPuzzleById(originalId)) return existing;
+    if (fs::exists(fs::symlink_status(stablePuzzlePath(root_, originalId))))
         return std::nullopt;
     std::vector<std::string> retiredNames;
-    auto levels = listLevels(&retiredNames);
+    auto puzzles = listPuzzles(&retiredNames);
     const auto alias =
-        std::ranges::find_if(levels, [&](const SavedLevel& level) {
-            return level.legacyName && *level.legacyName == *legacy;
+        std::ranges::find_if(puzzles, [&](const SavedPuzzle& puzzle) {
+            return puzzle.legacyName && *puzzle.legacyName == *legacy;
         });
-    if (alias != levels.end()) return std::move(*alias);
+    if (alias != puzzles.end()) return std::move(*alias);
     if (std::ranges::binary_search(retiredNames, *legacy)) return std::nullopt;
-    const auto current = std::ranges::find(levels, *legacy, &SavedLevel::name);
-    return current == levels.end() ? std::nullopt
+    const auto current = std::ranges::find(puzzles, *legacy, &SavedPuzzle::name);
+    return current == puzzles.end() ? std::nullopt
                                    : std::optional(std::move(*current));
 }
 
-MakerDraftStore::SavedLevel MakerDraftStore::save(
+MakerDraftStore::SavedPuzzle MakerDraftStore::save(
     std::string_view name,
-    const Level::Definition& definition,
+    const Puzzle::Definition& definition,
     bool overwrite) const
 {
     const fs::path path = root_ / draftFilename(name, draftSuffix);
     const FileLock lock(root_ / ".writer.lock", "Maker draft writer");
     (void)regularFileExists(path);
-    auto existing = findLevelByName(name);
+    auto existing = findPuzzleByName(name);
     if (existing && !overwrite) throw NameExists {};
-    auto level = existing
+    auto puzzle = existing
         ? std::move(*existing)
-        : SavedLevel { newLevelId(root_), std::string(name), {} };
-    writeSavedLevel(root_, level, definition);
-    return level;
+        : SavedPuzzle { newPuzzleId(root_), std::string(name), {} };
+    writeSavedPuzzle(root_, puzzle, definition);
+    return puzzle;
 }
 
-std::optional<MakerDraftStore::SavedLevel> MakerDraftStore::findImportedLevel(std::string_view sourceKey) const
+std::optional<MakerDraftStore::SavedPuzzle> MakerDraftStore::findImportedPuzzle(std::string_view sourceKey) const
 {
     auto record = importedRecord(root_, sourceKey);
     if (!record || record->deleted) return std::nullopt;
-    return std::move(record->level);
+    return std::move(record->puzzle);
 }
 
-bool MakerDraftStore::levelRetired(std::string_view id) const
+bool MakerDraftStore::puzzleRetired(std::string_view id) const
 {
-    const auto path = levelPathForId(root_, id);
-    if (!path || path->extension() != levelSuffix) return false;
-    const auto record = readStableLevel(*path, id);
+    const auto path = puzzlePathForId(root_, id);
+    if (!path || path->extension() == draftSuffix) return false;
+    const auto record = readStablePuzzle(*path, id);
     return record && record->deleted;
 }
 
@@ -489,109 +529,112 @@ bool MakerDraftStore::importRetired(std::string_view sourceKey) const
     return record && record->deleted;
 }
 
-MakerDraftStore::SavedLevel MakerDraftStore::importLevel(
+MakerDraftStore::SavedPuzzle MakerDraftStore::importPuzzle(
     std::string_view sourceKey, std::string_view preferredId, std::string_view name,
-    const Level::Definition& definition, bool defaultPuzzle) const
+    const Puzzle::Definition& definition, bool defaultPuzzle, std::optional<PuzzleId> soundtrack) const
 {
     if (const auto error = nameError(name); !error.empty()) throw std::runtime_error(std::string(error));
     if (sourceKey.empty() || sourceKey.size() > maxImportKeyBytes ||
         std::ranges::any_of(sourceKey, [](unsigned char c) { return c < 32 || c == 127; }))
         throw std::invalid_argument("Invalid puzzle import key.");
-    if (!preferredId.empty() && !validLevelId(preferredId))
+    if (soundtrack && soundtrack->value < 0) throw std::invalid_argument("Invalid puzzle soundtrack ID.");
+    if (!preferredId.empty() && !validPuzzleId(preferredId))
         throw std::invalid_argument("Invalid puzzle draft ID.");
 
     const FileLock lock(root_ / ".writer.lock", "Maker draft writer");
     if (auto record = importedRecord(root_, sourceKey)) {
         if (record->deleted) throw std::runtime_error("The imported draft was deleted.");
-        return std::move(record->level);
+        return std::move(record->puzzle);
     }
 
     std::vector<std::string> retired;
-    const auto levels = listLevels(&retired);
+    const auto puzzles = listPuzzles(&retired);
     std::string displayName(name);
-    for (unsigned number = 2; std::ranges::find(levels, displayName, &SavedLevel::name) != levels.end(); ++number) {
+    for (unsigned number = 2; std::ranges::find(puzzles, displayName, &SavedPuzzle::name) != puzzles.end(); ++number) {
         const auto suffix = " (" + std::to_string(number) + ")";
         auto length = std::min(name.size(), maxNameBytes - suffix.size());
         while (length < name.size() && (static_cast<unsigned char>(name[length]) & 0xc0) == 0x80) --length;
         displayName = std::string(name.substr(0, length)) + suffix;
     }
 
-    auto id = preferredId.empty() ? importedLevelId(sourceKey) : std::string(preferredId);
+    auto id = preferredId.empty() ? importedPuzzleId(sourceKey) : std::string(preferredId);
     const auto alias = legacyName(id);
     // A private, name-derived ID cannot claim a standalone map's older link.
-    if (fs::exists(fs::symlink_status(stableLevelPath(root_, id))) ||
-        (alias && (resolveLevel(std::nullopt, *alias) || std::ranges::binary_search(retired, *alias)))) {
-        id = newLevelId(root_);
+    if (fs::exists(fs::symlink_status(stablePuzzlePath(root_, id))) ||
+        (alias && (resolvePuzzle(std::nullopt, *alias) || std::ranges::binary_search(retired, *alias)))) {
+        id = newPuzzleId(root_);
     }
-    SavedLevel result { id, std::move(displayName), legacyName(id), defaultPuzzle, std::string(sourceKey) };
-    writeSavedLevel(root_, result, definition);
+    if (!soundtrack && sourceKey.starts_with("default/") && !sourceKey.starts_with("default/puzzle/"))
+        soundtrack = legacyDefaultSoundtrack(sourceKey);
+    SavedPuzzle result { id, std::move(displayName), legacyName(id), defaultPuzzle, std::string(sourceKey), soundtrack };
+    writeSavedPuzzle(root_, result, definition);
     return result;
 }
 
-MakerDraftStore::SavedLevel MakerDraftStore::saveById(
+MakerDraftStore::SavedPuzzle MakerDraftStore::saveById(
     std::string_view id,
-    const Level::Definition& definition) const
+    const Puzzle::Definition& definition) const
 {
     const FileLock lock(root_ / ".writer.lock", "Maker draft writer");
-    auto level = findLevelById(id);
-    if (!level) throw std::runtime_error("This draft is no longer available.");
-    writeSavedLevel(root_, *level, definition);
-    return std::move(*level);
+    auto puzzle = findPuzzleById(id);
+    if (!puzzle) throw std::runtime_error("This draft is no longer available.");
+    writeSavedPuzzle(root_, *puzzle, definition);
+    return std::move(*puzzle);
 }
 
-MakerDraftStore::SavedLevel MakerDraftStore::renameLevel(
+MakerDraftStore::SavedPuzzle MakerDraftStore::renamePuzzle(
     std::string_view id,
     std::string_view name) const
 {
     const fs::path legacyPath = root_ / draftFilename(name, draftSuffix);
     const FileLock lock(root_ / ".writer.lock", "Maker draft writer");
-    auto level = findLevelById(id);
-    if (!level) throw std::runtime_error("This draft is no longer available.");
-    if (level->name != name) {
+    auto puzzle = findPuzzleById(id);
+    if (!puzzle) throw std::runtime_error("This draft is no longer available.");
+    if (puzzle->name != name) {
         (void)regularFileExists(legacyPath);
-        if (findLevelByName(name)) throw NameExists {};
-        const auto path = levelPathForId(root_, id);
+        if (findPuzzleByName(name)) throw NameExists {};
+        const auto path = puzzlePathForId(root_, id);
         if (!path)
             throw std::runtime_error("This draft is no longer available.");
-        if (!level->legacyName) {
-            const auto oldTarget = resolveLevel(std::nullopt, level->name);
+        if (!puzzle->legacyName) {
+            const auto oldTarget = resolvePuzzle(std::nullopt, puzzle->name);
             if (oldTarget && oldTarget->id == id)
-                level->legacyName = level->name;
+                puzzle->legacyName = puzzle->name;
         }
-        level->name = name;
-        if (path->extension() == levelSuffix) {
+        puzzle->name = name;
+        if (path->extension() != draftSuffix) {
             // The name lives only in the header line. Replace that line and
             // copy the board bytes, so a rename cannot alter board data.
             const auto content = readBinaryFile(*path);
             const auto headerEnd = content.find('\n');
             if (headerEnd == std::string::npos) {
                 throw std::runtime_error(
-                    "The saved level metadata is damaged.");
+                    "The saved puzzle metadata is damaged.");
             }
-            auto renamed = levelHeader(*level).dump();
+            auto renamed = puzzleHeader(*puzzle).dump();
             renamed.append(content, headerEnd);
             atomicFile::write(*path, renamed);
         } else {
             // A legacy draft has no header; renaming promotes it to a stable
-            // level file, which needs the parsed board.
-            writeSavedLevel(
-                root_, *level, Level::loadDefinitionFromFile(*path));
+            // puzzle file, which needs the parsed board.
+            writeSavedPuzzle(
+                root_, *puzzle, Puzzle::loadDefinitionFromFile(*path));
         }
     }
-    return std::move(*level);
+    return std::move(*puzzle);
 }
 
-void MakerDraftStore::deleteLevel(std::string_view id) const
+void MakerDraftStore::deletePuzzle(std::string_view id) const
 {
     const FileLock lock(root_ / ".writer.lock", "Maker draft writer");
-    const auto level = findLevelById(id);
-    if (!level) throw std::runtime_error("This draft is no longer available.");
-    if (level->defaultPuzzle)
+    const auto puzzle = findPuzzleById(id);
+    if (!puzzle) throw std::runtime_error("This draft is no longer available.");
+    if (puzzle->defaultPuzzle)
         throw std::runtime_error("Shipped default puzzles are kept in the puzzle library.");
 
-    const auto path = stableLevelPath(root_, id);
+    const auto path = stablePuzzlePath(root_, id);
     (void)regularFileExists(path);
-    auto header = levelHeader(*level);
+    auto header = puzzleHeader(*puzzle);
     header["deleted"] = true;
     // Retire the ID and remove the board in one write. A promoted draft's
     // old file remains hidden even if cleanup is interrupted.
@@ -606,23 +649,23 @@ void MakerDraftStore::deleteLevel(std::string_view id) const
     }
 }
 
-Level::Definition MakerDraftStore::load(std::string_view name) const
+Puzzle::Definition MakerDraftStore::load(std::string_view name) const
 {
-    const auto level = findLevelByName(name);
-    if (!level) throw std::runtime_error("This draft is no longer available.");
-    return loadById(level->id);
+    const auto puzzle = findPuzzleByName(name);
+    if (!puzzle) throw std::runtime_error("This draft is no longer available.");
+    return loadById(puzzle->id);
 }
 
-Level::Definition MakerDraftStore::loadById(std::string_view id) const
+Puzzle::Definition MakerDraftStore::loadById(std::string_view id) const
 {
-    const auto path = levelPathForId(root_, id);
+    const auto path = puzzlePathForId(root_, id);
     if (!path) throw std::runtime_error("This draft is no longer available.");
-    Level::Definition definition;
-    if (path->extension() == levelSuffix) {
+    Puzzle::Definition definition;
+    if (path->extension() != draftSuffix) {
         std::ifstream input(*path, std::ios::binary);
-        const auto record = readStableLevel(input, id);
+        const auto record = readStablePuzzle(input, id);
         if (!record)
-            throw std::runtime_error("The saved level metadata is damaged.");
+            throw std::runtime_error("The saved puzzle metadata is damaged.");
         if (record->deleted)
             throw std::runtime_error("This draft is no longer available.");
         std::vector<std::string> lines;
@@ -632,10 +675,10 @@ Level::Definition MakerDraftStore::loadById(std::string_view id) const
             lines.push_back(line);
         }
         if (input.bad())
-            throw std::runtime_error("Could not read the saved level.");
-        definition = Level::parseDefinition(lines, record->level.name);
+            throw std::runtime_error("Could not read the saved puzzle.");
+        definition = Puzzle::parseDefinition(lines, record->puzzle.name);
     } else {
-        definition = Level::loadDefinitionFromFile(*path);
+        definition = Puzzle::loadDefinitionFromFile(*path);
     }
     makerDraftCodec::validateDraftGrid(definition);
     return definition;
@@ -644,17 +687,17 @@ Level::Definition MakerDraftStore::loadById(std::string_view id) const
 std::optional<MakerDraftStore::DraftVersion> MakerDraftStore::draftVersion(
     std::string_view name) const
 {
-    const auto level = findLevelByName(name);
-    return level ? draftVersionById(level->id) : std::nullopt;
+    const auto puzzle = findPuzzleByName(name);
+    return puzzle ? draftVersionById(puzzle->id) : std::nullopt;
 }
 
 std::optional<MakerDraftStore::DraftVersion> MakerDraftStore::draftVersionById(
     std::string_view id) const
 {
-    const auto path = levelPathForId(root_, id);
+    const auto path = puzzlePathForId(root_, id);
     if (!path) return std::nullopt;
-    if (path->extension() == levelSuffix) {
-        const auto record = readStableLevel(*path, id);
+    if (path->extension() != draftSuffix) {
+        const auto record = readStablePuzzle(*path, id);
         if (!record || record->deleted) return std::nullopt;
     }
     std::error_code error;

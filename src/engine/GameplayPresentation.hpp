@@ -121,7 +121,7 @@ public:
     // states locate the contact; negative elapsed time keeps deferred entries
     // pending until their action actually reaches the water.
     void scheduleWaterEntries(
-        const Level& level,
+        const Puzzle& puzzle,
         const GameplaySession::Action& action,
         const std::vector<GameState>& legs,
         float mechanicalDurationSeconds,
@@ -131,7 +131,7 @@ public:
     // Pending contacts follow the recorded hops, so long routes retain their
     // first impacts even when later contacts exceed the GPU's live budget.
     void scheduleRoundRockSkips(
-        const Level& level, const GameplaySession::Action& action,
+        const Puzzle& puzzle, const GameplaySession::Action& action,
         float elapsedSeconds = 0.0f);
     void clearWaterRipples();
     void appendWaterRippleRenderData(RenderFrameData& frame) const;
@@ -139,7 +139,7 @@ public:
     // segment retains its deposition duration so reveal and fading follow the
     // rock's movement, including pending action starts.
     void scheduleRockScratches(
-        const Level& level,
+        const Puzzle& puzzle,
         const GameplaySession::Action& action,
         float elapsedSeconds = 0.0f);
     void advanceRockScratches(float dt);
@@ -151,7 +151,7 @@ public:
     // departure or adding travel time to mirror reflections.
     [[nodiscard]] ActionPresentationTimeline buildActionPresentation(
         const GameplaySession::Action& action,
-        const Level* level = nullptr,
+        const Puzzle* puzzle = nullptr,
         const std::vector<rules::PortalTransit>* transits = nullptr,
         float activationStepSeconds = config::stepDurationSeconds) const;
     // Chain-aware: `legs` are the states the action passes through, one per
@@ -160,7 +160,7 @@ public:
     [[nodiscard]] ActionPresentationTimeline buildActionPresentation(
         const GameplaySession::Action& action,
         const std::vector<GameState>& legs,
-        const Level* level = nullptr,
+        const Puzzle* puzzle = nullptr,
         const std::vector<plans::PlannedAction::PortalCue>* cues =
             nullptr,
         float activationStepSeconds = config::stepDurationSeconds,
@@ -168,7 +168,7 @@ public:
     [[nodiscard]] float reverseDuration(
         const GameplaySession::Action& action) const;
     [[nodiscard]] std::vector<GameplaySoundCue> buildActionSoundCues(
-        const Level& level,
+        const Puzzle& puzzle,
         const GameplaySession::Action& action,
         const std::vector<GameState>& legs,
         const std::vector<plans::PlannedAction::PortalCue>& portals,
@@ -179,7 +179,7 @@ public:
     // shoved off its spot by a hero, and a unit that dropped coming down on
     // ground. A platform's riders are carried, not dropped, and get none.
     [[nodiscard]] std::vector<GameplayFeedbackCue> buildActionFeedbackCues(
-        const Level& level,
+        const Puzzle& puzzle,
         const GameplaySession::Action& action) const;
     // A hero walked into something that will not move, and shoves at it: the
     // push animation, turned to face it, with a lean toward it and back. It
@@ -200,7 +200,7 @@ public:
     // Starts the bump of every hero whose report is due, and returns a cue
     // for each: where hero and obstacle meet.
     [[nodiscard]] std::vector<GameplayFeedbackCue> startDueStepBumps(
-        const Level& level, const GameState& state,
+        const Puzzle& puzzle, const GameState& state,
         std::span<const ActionScheduler::InFlight> actions = {});
     // How far a bumping hero is from its cell, along the ground.
     [[nodiscard]] Vec2 stepBumpOffset(EntityId playerId) const;
@@ -300,7 +300,7 @@ private:
     [[nodiscard]] AnimatedActorVisual* findAnimatedVisual(EntityTarget target);
     [[nodiscard]] ActionPresentationTimeline buildActionPresentationLeg(
         const GameplaySession::Action& action,
-        const Level* level,
+        const Puzzle* puzzle,
         const std::vector<rules::PortalTransit>* transits,
         bool buttonPulse,
         float activationStepSeconds,

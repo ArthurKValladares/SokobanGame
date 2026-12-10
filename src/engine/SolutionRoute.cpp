@@ -2,7 +2,7 @@
 
 #include "engine/AtomicFile.hpp"
 #include "engine/GameplayRoute.hpp"
-#include "engine/LevelCatalog.hpp"
+#include "engine/PuzzleCatalog.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -30,9 +30,19 @@ constexpr std::size_t maximumSourceBytes = 64 * 1024 * 1024;
     throw std::runtime_error("Solution route: " + std::move(message));
 }
 
-std::string locationText(LevelLocation location)
+std::filesystem::path solutionInputPath(const std::filesystem::path& directory, PuzzleId puzzle)
 {
-    return "level" + std::to_string(location.level) + "/screen" + std::to_string(location.screen);
+    const auto canonical = directory / solution::fileNameFor(puzzle);
+    if (std::filesystem::exists(canonical)) return canonical;
+    const auto [group, index] = legacyPuzzleAddress(puzzle);
+    const auto legacy = directory / ("level" + std::to_string(group) +
+        "-screen" + std::to_string(index) + ".solution");
+    return std::filesystem::exists(legacy) ? legacy : canonical;
+}
+
+std::string locationText(PuzzleId location)
+{
+    return "Puzzle " + std::to_string(location.value);
 }
 
 std::string readText(const std::filesystem::path& path, std::size_t maximumBytes)
@@ -55,14 +65,13 @@ void validateRoute(const SolutionRoute& route)
         std::ranges::any_of(route.name, [](unsigned char c) { return c < 0x20 || c == 0x7f; })) {
         fail("name must contain 1..128 bytes of non-control text");
     }
-    if (route.screens.empty() || route.screens.size() > solutionRouteMaximumScreens) {
-        fail("select between 1 and 256 puzzle screens");
+    if (route.puzzles.empty() || route.puzzles.size() > solutionRouteMaximumPuzzles) {
+        fail("select between 1 and 256 puzzles");
     }
-    std::set<std::pair<int, int>> selected;
-    for (const auto location : route.screens) {
-        if (location.level < 0 || location.screen < 0 ||
-            !selected.emplace(location.level, location.screen).second) {
-            fail("screen selections must be nonnegative and unique");
+    std::set<PuzzleId> selected;
+    for (const auto location : route.puzzles) {
+        if (location.value < 0 || !selected.insert(location).second) {
+            fail("puzzle selections must be nonnegative and unique");
         }
     }
 }
@@ -70,10 +79,10 @@ void validateRoute(const SolutionRoute& route)
 Json routeJson(const SolutionRoute& route)
 {
     validateRoute(route);
-    Json screens = Json::array();
-    for (const auto location : route.screens) screens.push_back({ { "level", location.level }, { "screen", location.screen } });
-    return { { "schema", "sokoban.performance.solution_route" }, { "schema_version", 1 },
-        { "name", route.name }, { "random_seed", route.randomSeed }, { "screens", std::move(screens) } };
+    Json puzzles = Json::array();
+    for (const auto location : route.puzzles) puzzles.push_back(location.value);
+    return { { "schema", "sokoban.performance.solution_route" }, { "schema_version", 2 },
+        { "name", route.name }, { "random_seed", route.randomSeed }, { "puzzles", std::move(puzzles) } };
 }
 
 void requireFields(const Json& value, std::initializer_list<std::string_view> fields)
@@ -112,7 +121,7 @@ void appendPart(std::string& into, std::string_view bytes)
     into += bytes;
 }
 
-SolutionRouteSegment compileSegment(LevelLocation location, const Level& level,
+SolutionRouteSegment compileSegment(PuzzleId location, const Puzzle& puzzle,
     const solution::Solution& recorded, const AnimationCatalog* animations, std::size_t& totalFrames)
 {
     const auto& run = recorded.run;
@@ -122,17 +131,17 @@ SolutionRouteSegment compileSegment(LevelLocation location, const Level& level,
     SolutionRouteSegment segment { .location = location, .playingDraft = run.playingDraft };
     segment.frames.reserve(run.frames.size());
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     GameplayPresentation presentation;
     presentation.setAnimationCatalog(animations);
     presentation.resetEntities(session.state());
     for (const auto& frame : run.frames) {
         presentation.advanceClocks(frame.elapsedSeconds, session.moving() && session.activeAction().reversed);
-        const auto result = GameplayLoop::update(level, session, presentation, frame.input,
+        const auto result = GameplayLoop::update(puzzle, session, presentation, frame.input,
             frame.elapsedSeconds, segment.playingDraft);
         segment.frames.push_back({ frame.input, frame.elapsedSeconds, solutionRouteStateFingerprint(session) });
         const bool finalFrame = segment.frames.size() == run.frames.size();
-        if ((result.screenSolved || result.draftSolved) != finalFrame)
+        if ((result.puzzleSolved || result.draftSolved) != finalFrame)
             fail(locationText(location) + ": solution wins on a different frame");
     }
     if (session.state() != run.finalState || session.activeHeroController() != run.activeHeroController ||
@@ -167,16 +176,26 @@ SolutionRoute parseSolutionRoute(std::string_view text)
         else if (event == Json::parse_event_t::key && !keys.back().insert(value.get<std::string>()).second) fail("duplicate JSON key");
         return true;
     });
-    requireFields(parsed, { "schema", "schema_version", "name", "random_seed", "screens" });
-    if (parsed.at("schema") != "sokoban.performance.solution_route" || unsignedNumber(parsed.at("schema_version"), 1) != 1) fail("unsupported definition schema");
-    if (!parsed.at("name").is_string() || !parsed.at("screens").is_array()) fail("invalid name or screens");
+    const auto version = unsignedNumber(parsed.at("schema_version"), 2);
+    if (parsed.at("schema") != "sokoban.performance.solution_route" || version < 1)
+        fail("unsupported definition schema");
+    const std::string_view field = version == 1 ? "screens" : "puzzles";
+    requireFields(parsed, { "schema", "schema_version", "name", "random_seed", field });
+    const auto& entries = parsed.at(std::string(field));
+    if (!parsed.at("name").is_string() || !entries.is_array()) fail("invalid name or puzzle list");
     SolutionRoute route { .name = parsed.at("name").get<std::string>(),
-        .screens = {}, .randomSeed = static_cast<uint32_t>(unsignedNumber(parsed.at("random_seed"), std::numeric_limits<uint32_t>::max())) };
-    if (parsed.at("screens").size() > solutionRouteMaximumScreens) fail("too many screens");
-    for (const auto& item : parsed.at("screens")) {
-        requireFields(item, { "level", "screen" });
-        route.screens.push_back({ static_cast<int>(unsignedNumber(item.at("level"), std::numeric_limits<int>::max())),
-            static_cast<int>(unsignedNumber(item.at("screen"), std::numeric_limits<int>::max())) });
+        .randomSeed = static_cast<uint32_t>(unsignedNumber(parsed.at("random_seed"), std::numeric_limits<uint32_t>::max())) };
+    if (entries.size() > solutionRouteMaximumPuzzles) fail("too many puzzles");
+    const auto index = [](const Json& value) {
+        return static_cast<int>(unsignedNumber(value, std::numeric_limits<int>::max()));
+    };
+    for (const auto& entry : entries) {
+        if (version == 1) {
+            requireFields(entry, { "level", "screen" });
+            route.puzzles.push_back(legacyPuzzleId(index(entry.at("level")), index(entry.at("screen"))));
+        } else {
+            route.puzzles.push_back({ index(entry) });
+        }
     }
     validateRoute(route);
     return route;
@@ -244,30 +263,26 @@ std::vector<SolutionRouteDocument> listSolutionRoutes(const std::filesystem::pat
     return result;
 }
 
-std::vector<SolutionRouteSource> scanSolutionRouteSources(const std::filesystem::path& levelsRoot,
+std::vector<SolutionRouteSource> scanSolutionRouteSources(const std::filesystem::path& campaignRoot,
     const std::filesystem::path& solutionsRoot, const AnimationCatalog* animations)
 {
     std::vector<SolutionRouteSource> result;
-    const auto catalog = loadPuzzleCatalog(levelsRoot);
-    for (std::size_t levelIndex = 0; levelIndex < catalog.levels.size(); ++levelIndex) {
-        const auto& entry = catalog.levels[levelIndex];
-        for (std::size_t screenIndex = 0; screenIndex < entry.screens.size(); ++screenIndex) {
-            const LevelLocation location { static_cast<int>(levelIndex), static_cast<int>(screenIndex) };
-            SolutionRouteSource source { .location = location,
-                .solutionFile = solutionsRoot / solution::fileNameFor(location),
-                .label = locationText(location) };
-            if (!entry.metadata.name.empty()) source.label += " - " + entry.metadata.name;
-            if (screenIndex < entry.metadata.screenNames.size() && !entry.metadata.screenNames[screenIndex].empty()) source.label += " / " + entry.metadata.screenNames[screenIndex];
-            try {
-                const auto definition = Level::loadDefinitionFromFile(entry.screens[screenIndex]);
-                const auto recorded = solution::parse(readText(source.solutionFile, maximumSourceBytes));
-                source.inputs = recorded.run.inputCount;
-                if (recorded.levelDigest != solution::levelDigest(definition)) fail("solution belongs to different gameplay content");
-                const auto report = solution::replay(Level::loadFromDefinition(definition, source.label), recorded, animations);
-                if (!report.passed) fail(report.message);
-            } catch (const std::exception& error) { source.error = error.what(); }
-            result.push_back(std::move(source));
-        }
+    const auto catalog = loadPuzzleCatalog(campaignRoot);
+    for (const auto& entry : catalog.puzzles) {
+        const auto location = entry.id;
+        SolutionRouteSource source { .location = location,
+            .solutionFile = solutionInputPath(solutionsRoot, location),
+            .label = locationText(location) };
+        if (!entry.name.empty()) source.label += " - " + entry.name;
+        try {
+            const auto definition = Puzzle::loadDefinitionFromFile(entry.path);
+            const auto recorded = solution::parse(readText(source.solutionFile, maximumSourceBytes));
+            source.inputs = recorded.run.inputCount;
+            if (recorded.puzzleDigest != solution::puzzleDigest(definition)) fail("solution belongs to different gameplay content");
+            const auto report = solution::replay(Puzzle::loadFromDefinition(definition, source.label), recorded, animations);
+            if (!report.passed) fail(report.message);
+        } catch (const std::exception& error) { source.error = error.what(); }
+        result.push_back(std::move(source));
     }
     return result;
 }
@@ -298,34 +313,34 @@ std::string solutionRouteStateFingerprint(const GameplaySession& session)
     return gameplayRouteTextFingerprint(state.str());
 }
 
-SolutionRoutePlan compileSolutionRoute(const SolutionRoute& route, const std::filesystem::path& levelsRoot,
+SolutionRoutePlan compileSolutionRoute(const SolutionRoute& route, const std::filesystem::path& campaignRoot,
     const std::filesystem::path& solutionsRoot, const AnimationCatalog* animations)
 {
     validateRoute(route);
     SolutionRoutePlan plan { .route = route };
-    const auto catalog = loadPuzzleCatalog(levelsRoot);
+    const auto catalog = loadPuzzleCatalog(campaignRoot);
     std::string solutions, content, finals, identity;
     auto workload = routeJson(route);
     workload.erase("name");
     appendPart(identity, workload.dump());
     appendPart(identity, solutionRoutePlaybackPolicy);
-    for (const auto location : route.screens) {
-        const auto* levelPath = catalog.findScreen(location);
-        if (!levelPath) fail("missing puzzle " + locationText(location));
-        const auto solutionPath = solutionsRoot / solution::fileNameFor(location);
+    for (const auto location : route.puzzles) {
+        const auto* entry = catalog.find(location);
+        if (!entry) fail("missing puzzle " + locationText(location));
+        const auto solutionPath = solutionInputPath(solutionsRoot, location);
         const auto solutionText = readText(solutionPath, maximumSourceBytes);
         const auto recorded = solution::parse(solutionText);
-        const auto definition = Level::loadDefinitionFromFile(*levelPath);
-        const auto level = Level::loadFromDefinition(definition, locationText(location));
-        if (recorded.levelDigest != solution::levelDigest(definition)) fail(locationText(location) + ": stale solution");
-        const auto replay = solution::replay(level, recorded, animations);
+        const auto definition = Puzzle::loadDefinitionFromFile(entry->path);
+        const auto puzzle = Puzzle::loadFromDefinition(definition, locationText(location));
+        if (recorded.puzzleDigest != solution::puzzleDigest(definition)) fail(locationText(location) + ": stale solution");
+        const auto replay = solution::replay(puzzle, recorded, animations);
         if (!replay.passed) fail(locationText(location) + ": " + replay.message);
-        auto segment = compileSegment(location, level, recorded, animations, plan.frameCount);
+        auto segment = compileSegment(location, puzzle, recorded, animations, plan.frameCount);
         segment.solutionFingerprint = gameplayRouteTextFingerprint(solutionText);
         appendPart(solutions, locationText(location));
         appendPart(solutions, solutionText);
         appendPart(content, locationText(location));
-        appendPart(content, readText(*levelPath, maximumSourceBytes));
+        appendPart(content, readText(entry->path, maximumSourceBytes));
         finals += segment.frames.back().stateFingerprint + '\n';
         identity += segment.playingDraft ? "draft|" : "campaign|";
         for (const auto& frame : segment.frames) {
@@ -339,8 +354,8 @@ SolutionRoutePlan compileSolutionRoute(const SolutionRoute& route, const std::fi
     }
     if (plan.frameCount == 0) fail("compiled route is empty");
     // Source checkouts keep catalogs in assets/, while the runtime keeps them
-    // beside levels/. Bind the bytes actually available to this launch.
-    auto assets = levelsRoot.parent_path();
+    // beside campaign/. Bind the bytes actually available to this launch.
+    auto assets = campaignRoot.parent_path();
     if (!std::filesystem::is_regular_file(assets / "animation_catalog.json")) assets /= "assets";
     for (const auto* file : { "manifest.json", "animation_catalog.json" }) {
         if (std::filesystem::is_regular_file(assets / file)) {

@@ -89,7 +89,7 @@ EditorInteraction::BrushPreview EditorInteraction::brushPreview(
 
 std::optional<DecorationGizmo::Geometry>
 EditorInteraction::decorationGizmoGeometry(
-    const Level::Decoration& decoration,
+    const Puzzle::Decoration& decoration,
     const ProjectToPixels& project,
     bool includeRotationRings)
 {
@@ -182,13 +182,13 @@ Vec2 EditorInteraction::pointerPixels(
 
 std::vector<EditorInteraction::SelectorLabel>
 EditorInteraction::selectorLabels(
-    const std::vector<Level::ScreenSelector>& selectors,
+    const std::vector<Puzzle::PuzzleSelector>& selectors,
     const ProjectToPixels& project,
     const SelectorText& text)
 {
     std::vector<SelectorLabel> labels;
     labels.reserve(selectors.size());
-    for (const Level::ScreenSelector& selector : selectors) {
+    for (const Puzzle::PuzzleSelector& selector : selectors) {
         const std::optional<Vec2> anchor = project({
             static_cast<float>(selector.cell.x) + 0.5f,
             static_cast<float>(selector.cell.y) + 0.5f,

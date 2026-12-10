@@ -1,5 +1,5 @@
 #include "engine/ContentPipeline.hpp"
-#include "engine/LevelProjectStore.hpp"
+#include "engine/PuzzleProjectStore.hpp"
 
 #include <exception>
 #include <filesystem>
@@ -57,8 +57,8 @@ int main(int argc, char** argv)
             const std::string_view option = argv[i];
             if (option == "--assets") {
                 roots.assets = valueAfter(i, argc, argv, option);
-            } else if (option == "--levels") {
-                roots.levels = valueAfter(i, argc, argv, option);
+            } else if (option == "--campaign") {
+                roots.campaign = valueAfter(i, argc, argv, option);
             } else if (option == "--shaders") {
                 roots.shaders = valueAfter(i, argc, argv, option);
             } else if (option == "--output") {
@@ -77,8 +77,8 @@ int main(int argc, char** argv)
             }
         }
 
-        if (roots.assets.empty() || roots.levels.empty() || roots.shaders.empty()) {
-            throw std::runtime_error("--assets, --levels, and --shaders are required");
+        if (roots.assets.empty() || roots.campaign.empty() || roots.shaders.empty()) {
+            throw std::runtime_error("--assets, --campaign, and --shaders are required");
         }
         if (!validateOnly && (output.empty() || version.empty())) {
             throw std::runtime_error("staging requires --output and --version");
@@ -92,7 +92,7 @@ int main(int argc, char** argv)
             return 0;
         }
 
-        sokoban::LevelProjectStore::recover(roots.levels);
+        sokoban::PuzzleProjectStore::recover(roots.campaign);
         const sokoban::ContentStageReport report =
             sokoban::stageContent(roots, output, version, options);
         if (report.upToDate) {

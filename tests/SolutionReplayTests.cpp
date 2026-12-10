@@ -1,5 +1,5 @@
 // Recorded solutions: file format, recording, readable replay failures, and a
-// replay of every recorded solution against the current rules and levels.
+// replay of every recorded solution against the current rules and puzzles.
 
 #include "ScopedTestDirectory.hpp"
 #include "TestHarness.hpp"
@@ -7,9 +7,9 @@
 #include "engine/AtomicFile.hpp"
 #include "engine/GameplayLoop.hpp"
 #include "engine/GameplayRoute.hpp"
-#include "engine/Level.hpp"
-#include "engine/LevelCatalog.hpp"
-#include "engine/LevelEditor.hpp"
+#include "engine/Puzzle.hpp"
+#include "engine/PuzzleCatalog.hpp"
+#include "engine/PuzzleEditor.hpp"
 #include "engine/Solution.hpp"
 #include "engine/SolutionCoverage.hpp"
 #include "engine/SolutionStore.hpp"
@@ -61,18 +61,18 @@ std::vector<solution::TimedFrame> timedMoves(
     return frames;
 }
 
-const Level::Definition walkAndPushDefinition {
+const Puzzle::Definition walkAndPushDefinition {
     .layers = {
         { "......", "......", "......" },
         { "C    E", "  R   ", "      " },
     },
 };
 
-const Level::Definition coverageWalkDefinition {
+const Puzzle::Definition coverageWalkDefinition {
     .layers = { { "..." }, { "C E" } },
 };
 
-const Level::Definition circlingPadDefinition {
+const Puzzle::Definition circlingPadDefinition {
     .layers = {
         { "......", "\",....", "'`...." },
         { "Q E   ", "$     ", "      " },
@@ -82,23 +82,23 @@ const Level::Definition circlingPadDefinition {
 void testEngineerGemActionsAndInventorySurviveSolutionReplay()
 {
     TEST("engineerGemActionsAndInventorySurviveSolutionReplay");
-    const auto definition = Level::parseDefinition({
+    const auto definition = Puzzle::parseDefinition({
         "@character engineer",
         "@gem {\"cell\":[1,0,1]}", "@gem {\"cell\":[2,0,1]}",
         "@layer 0", ".......", "@layer 1", "CRR   E",
     }, "engineer solution");
-    const auto level = Level::loadFromDefinition(definition, "engineer solution");
+    const auto puzzleBoard = Puzzle::loadFromDefinition(definition, "engineer solution");
     const std::array inputs {
         PlayerInput::Right, PlayerInput::HandleGem, PlayerInput::Right, PlayerInput::HandleGem,
         PlayerInput::Right, PlayerInput::Right, PlayerInput::Right, PlayerInput::Right,
     };
-    const auto recording = solution::recordTimed(level, definition, timedMoves(inputs, 0.5f), "engineer solution");
+    const auto recording = solution::recordTimed(puzzleBoard, definition, timedMoves(inputs, 0.5f), "engineer solution");
     CHECK_MESSAGE(recording.solved, recording.error.c_str());
     if (!recording.solved) return;
     const auto parsed = solution::parse(solution::serialize(recording.solution));
     CHECK(parsed == recording.solution);
     CHECK(parsed.run.frames[1].input.handleGemPressed);
-    CHECK(solution::replay(level, parsed).passed);
+    CHECK(solution::replay(puzzleBoard, parsed).passed);
     const auto& holding = parsed.run.finalState;
     if (holding.players.at(0).carriedGems.size() != 2) {
         CHECK_MESSAGE(false, "the Engineer carries both collected gems to the exit");
@@ -120,28 +120,28 @@ void testEngineerGemActionsAndInventorySurviveSolutionReplay()
 void testForcePushConsumptionAndGrantSurviveSolutionReplay()
 {
     TEST("forcePushConsumptionAndGrantSurviveSolutionReplay");
-    Level::Definition definition {
+    Puzzle::Definition definition {
         .layers = { { "......", "......" }, { "C R#  ", "     E" } },
         .character = CharacterType::Engineer,
     };
     definition.layers[1][0][1] = tileTypeToChar(TileType::PowerupForcePush);
-    const Level level = Level::loadFromDefinition(definition, "force push solution");
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition(definition, "force push solution");
     const std::vector<PlayerInput> inputs {
         PlayerInput::Right, PlayerInput::Interact, PlayerInput::Down,
         PlayerInput::Right, PlayerInput::Right, PlayerInput::Right, PlayerInput::Right,
     };
-    const auto recording = solution::recordTimed(level, definition, timedMoves(inputs, 0.5f), "force push solution");
+    const auto recording = solution::recordTimed(puzzleBoard, definition, timedMoves(inputs, 0.5f), "force push solution");
     CHECK_MESSAGE(recording.solved, recording.error.c_str());
     if (!recording.solved) return;
     CHECK(recording.solution.run.finalState.collectedPowerups ==
         std::vector<GridPosition3>({ { 1, 0, 1 } }));
-    CHECK(recording.solution.run.finalState.players[0].abilities(level.character()).has(CharacterAbility::ForcePush));
+    CHECK(recording.solution.run.finalState.players[0].abilities(puzzleBoard.character()).has(CharacterAbility::ForcePush));
     CHECK(recording.solution.run.finalState.movables[0].cell == GridPosition3({ 4, 0, 1 }));
     const auto text = solution::serialize(recording.solution);
     CHECK(text.find("collectedPowerups") != std::string::npos);
     const auto parsed = solution::parse(text);
     CHECK(parsed == recording.solution);
-    CHECK(solution::replay(level, parsed).passed);
+    CHECK(solution::replay(puzzleBoard, parsed).passed);
     for (const auto& cells : std::vector<std::vector<GridPosition3>> {
              { { 1, 0, 1 }, { 1, 0, 1 } }, { { 3, 0, 1 }, { 1, 0, 1 } },
              { { -1, 0, 1 } } }) {
@@ -152,23 +152,23 @@ void testForcePushConsumptionAndGrantSurviveSolutionReplay()
     }
     auto changed = recording.solution;
     changed.run.finalState.collectedPowerups = { { 2, 0, 1 } };
-    CHECK(!solution::replay(level, changed).passed);
+    CHECK(!solution::replay(puzzleBoard, changed).passed);
 
     auto direct = definition;
     direct.layers[1][0][1] = ' ';
-    CHECK(solution::levelDigest(direct) != solution::levelDigest(definition));
+    CHECK(solution::puzzleDigest(direct) != solution::puzzleDigest(definition));
     auto covered = direct;
     covered.plates.push_back({ .cell = { 0, 0, 1 }, .tile = TileType::PowerupForcePush });
-    CHECK(solution::levelDigest(covered) != solution::levelDigest(direct));
-    CHECK(solution::levelDigest(Level::parseDefinition(Level::serializeDefinition(covered), "covered powerup digest")) ==
-        solution::levelDigest(covered));
+    CHECK(solution::puzzleDigest(covered) != solution::puzzleDigest(direct));
+    CHECK(solution::puzzleDigest(Puzzle::parseDefinition(Puzzle::serializeDefinition(covered), "covered powerup digest")) ==
+        solution::puzzleDigest(covered));
 }
 
 void testStateDigestTracksMechanicalStateAndController()
 {
     TEST("stateDigestTracksMechanicalStateAndController");
-    const auto level = Level::loadFromDefinition(walkAndPushDefinition, "state digest");
-    const auto state = rules::initialState(level);
+    const auto puzzleBoard = Puzzle::loadFromDefinition(walkAndPushDefinition, "state digest");
+    const auto state = rules::initialState(puzzleBoard);
     const auto controller = rules::playerControllerId(state, 0);
     const auto digest = solution::stateDigest(state, controller, false);
     CHECK(solution::stateDigest(GameState(state), controller, false) == digest);
@@ -205,7 +205,7 @@ void testStateDigestTracksMechanicalStateAndController()
     changed([](auto& other) { other.collectedPowerups.push_back({ 1, 1, 1 }); });
 
     solution::Solution recording {
-        .levelDigest = solution::levelDigest(walkAndPushDefinition),
+        .puzzleDigest = solution::puzzleDigest(walkAndPushDefinition),
         .recordedFor = "state digest",
         .run = { .frames = timedMoves(std::array { PlayerInput::Right }), .inputCount = 1,
             .finalState = state, .activeHeroController = controller },
@@ -218,24 +218,24 @@ void testStateDigestTracksMechanicalStateAndController()
 void testDruidTransformationSurvivesSolutionReplay()
 {
     TEST("druidTransformationSurvivesSolutionReplay");
-    const auto puzzle = Level::parseDefinition({
+    const auto puzzle = Puzzle::parseDefinition({
         "@ranger {\"cell\":[0,0,1]}",
         "@druid {\"cell\":[1,0,1]}",
         "@layer 0", ".....",
         "@layer 1", "CC E ",
     }, "druid solution");
-    const auto puzzleLevel = Level::loadFromDefinition(puzzle, "druid solution");
+    const auto playablePuzzle = Puzzle::loadFromDefinition(puzzle, "druid solution");
     const std::array inputs {
         PlayerInput::CycleHero, PlayerInput::Left, PlayerInput::Left, PlayerInput::Undo,
         PlayerInput::Undo, PlayerInput::Left, PlayerInput::Right, PlayerInput::Right,
     };
     const auto frames = timedMoves(inputs, 0.5f);
     GameplaySession session;
-    session.reset(puzzleLevel);
+    session.reset(playablePuzzle);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
     const auto advance = [&](const solution::TimedFrame& frame) {
-        (void)GameplayLoop::update(puzzleLevel, session, presentation, frame.input, frame.elapsedSeconds, true);
+        (void)GameplayLoop::update(playablePuzzle, session, presentation, frame.input, frame.elapsedSeconds, true);
     };
     const auto original = session.state();
     advance(frames[0]);
@@ -249,7 +249,7 @@ void testDruidTransformationSurvivesSolutionReplay()
     advance(frames[4]);
     CHECK(session.state() == original);
 
-    const auto recording = solution::recordTimed(puzzleLevel, puzzle, frames, "druid solution");
+    const auto recording = solution::recordTimed(playablePuzzle, puzzle, frames, "druid solution");
     CHECK_MESSAGE(recording.solved, recording.error.c_str());
     if (recording.solved) {
         const auto parsed = solution::parse(solution::serialize(recording.solution));
@@ -257,20 +257,20 @@ void testDruidTransformationSurvivesSolutionReplay()
         CHECK(parsed.run.finalState.movables.at(0).type == TileType::SkippingCrystal);
         const auto& origin = parsed.run.finalState.movables.at(0).crystalOrigin;
         CHECK(origin && origin->character == CharacterType::Ranger);
-        CHECK(solution::replay(puzzleLevel, parsed).passed);
+        CHECK(solution::replay(playablePuzzle, parsed).passed);
     }
 }
 
 void testRecordSerializeParse()
 {
     TEST("timed solution control frames and final state round trip");
-    const auto level = Level::loadFromDefinition(walkAndPushDefinition, "solution test");
+    const auto puzzleBoard = Puzzle::loadFromDefinition(walkAndPushDefinition, "solution test");
     const std::array inputs {
         PlayerInput::Right, PlayerInput::Right, PlayerInput::Down, PlayerInput::Up,
         PlayerInput::Right, PlayerInput::Right, PlayerInput::Right,
     };
     auto frames = timedMoves(inputs);
-    const auto recording = solution::recordTimed(level, walkAndPushDefinition, frames, "test level", nullptr, false);
+    const auto recording = solution::recordTimed(puzzleBoard, walkAndPushDefinition, frames, "test puzzle", nullptr, false);
     CHECK_MESSAGE(recording.solved, recording.error.c_str());
     if (!recording.solved) return;
     const auto parsed = solution::parse(solution::serialize(recording.solution));
@@ -278,10 +278,10 @@ void testRecordSerializeParse()
     CHECK(parsed.run.frames == frames);
     CHECK(parsed.run.inputCount == inputs.size());
     CHECK(parsed.run.finalState.movables.at(0).cell == GridPosition3({ 2, 2, 1 }));
-    CHECK(solution::replay(level, parsed).passed);
+    CHECK(solution::replay(puzzleBoard, parsed).passed);
 
     frames.pop_back();
-    CHECK(!solution::recordTimed(level, walkAndPushDefinition, frames, "incomplete").solved);
+    CHECK(!solution::recordTimed(puzzleBoard, walkAndPushDefinition, frames, "incomplete").solved);
     const auto text = solution::serialize(parsed);
     const auto mode = text.find("mode campaign\n");
     auto missingMode = text;
@@ -300,16 +300,16 @@ void testRecordSerializeParse()
 void testCanonicalCharacterNamesInRecordings()
 {
     TEST("canonical hero names survive in players, wardrobes and crystal origins");
-    Level::Definition definition { .layers = { { "..." }, { "C E" } } };
-    const std::string levelFields = "@layer 0\n...\n@layer 1\nC E\n@water none";
-    CHECK(solution::digestText(solution::levelDigest(definition)) ==
-        gameplayRouteTextFingerprint(levelFields + "default"));
+    Puzzle::Definition definition { .layers = { { "..." }, { "C E" } } };
+    const std::string gameplayFields = "@layer 0\n...\n@layer 1\nC E\n@water none";
+    CHECK(solution::digestText(solution::puzzleDigest(definition)) ==
+        gameplayRouteTextFingerprint(gameplayFields + "default"));
     definition.character = CharacterType::Thief;
-    CHECK(solution::digestText(solution::levelDigest(definition)) ==
-        gameplayRouteTextFingerprint(levelFields + "thief"));
+    CHECK(solution::digestText(solution::puzzleDigest(definition)) ==
+        gameplayRouteTextFingerprint(gameplayFields + "thief"));
     definition.character = CharacterType::Druid;
-    CHECK(solution::digestText(solution::levelDigest(definition)) ==
-        gameplayRouteTextFingerprint(levelFields + "druid"));
+    CHECK(solution::digestText(solution::puzzleDigest(definition)) ==
+        gameplayRouteTextFingerprint(gameplayFields + "druid"));
 
     GameState state;
     state.players = { { .id = 1, .character = CharacterType::Thief },
@@ -344,16 +344,16 @@ void testCanonicalCharacterNamesInRecordings()
 void testWardrobeStateSurvivesSolutionRoundTrip()
 {
     TEST("wardrobeStateSurvivesSolutionRoundTrip");
-    const Level::Definition definition {
+    const Puzzle::Definition definition {
         .layers = {
             { "..." },
             { "C9E" },
         },
         .character = CharacterType::Lorekeeper,
     };
-    const Level level = Level::loadFromDefinition(definition, "wardrobe solution");
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition(definition, "wardrobe solution");
     const std::vector<PlayerInput> inputs { PlayerInput::Right, PlayerInput::Right };
-    const auto recording = solution::recordTimed(level, definition, timedMoves(inputs), "wardrobe solution");
+    const auto recording = solution::recordTimed(puzzleBoard, definition, timedMoves(inputs), "wardrobe solution");
     CHECK_MESSAGE(recording.solved, recording.error.c_str());
     if (!recording.solved) return;
     CHECK(recording.solution.run.finalState.players[0].character ==
@@ -365,21 +365,21 @@ void testWardrobeStateSurvivesSolutionRoundTrip()
     CHECK(text.find("\"wardrobes\"") != std::string::npos);
     const solution::Solution parsed = solution::parse(text);
     CHECK(parsed == recording.solution);
-    CHECK(solution::replay(level, parsed).passed);
+    CHECK(solution::replay(puzzleBoard, parsed).passed);
 }
 
 void testLeverStateSurvivesSolutionRoundTrip()
 {
     TEST("leverStateSurvivesSolutionRoundTrip");
-    const Level::Definition definition {
+    const Puzzle::Definition definition {
         .layers = { { "...." }, { "Q GE" } },
         .gates = { { .cell = { 2, 0, 1 }, .pressurePlates = { { 0, 0, 1 } } } },
         .plates = { { { 0, 0, 1 }, TileType::LeverWest } },
     };
-    const Level level = Level::loadFromDefinition(definition, "lever solution");
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition(definition, "lever solution");
     const std::vector<PlayerInput> inputs { PlayerInput::Interact, PlayerInput::Interact,
         PlayerInput::Interact, PlayerInput::Right, PlayerInput::Right, PlayerInput::Right };
-    const auto recording = solution::recordTimed(level, definition, timedMoves(inputs, 0.5f), "lever solution");
+    const auto recording = solution::recordTimed(puzzleBoard, definition, timedMoves(inputs, 0.5f), "lever solution");
     CHECK_MESSAGE(recording.solved, recording.error.c_str());
     if (!recording.solved) return;
     CHECK(recording.solution.run.finalState.activeLevers.size() == 1);
@@ -387,20 +387,20 @@ void testLeverStateSurvivesSolutionRoundTrip()
     CHECK(text.find("\"activeLevers\"") != std::string::npos);
     const auto parsed = solution::parse(text);
     CHECK(parsed == recording.solution);
-    CHECK(solution::replay(level, parsed).passed);
+    CHECK(solution::replay(puzzleBoard, parsed).passed);
 }
 
 void testRedGateUnlockStateSurvivesSolutionRoundTrip()
 {
     TEST("redGateUnlockStateSurvivesSolutionRoundTrip");
-    Level::Definition definition {
+    Puzzle::Definition definition {
         .layers = { { ".....", "....." }, { "     ", "QGE  " } },
         .gates = { { .cell = { 1, 1, 1 }, .color = { 1, 0, 0 } } },
     };
     definition.layers[1][0][0] = tileTypeToChar(TileType::BeamEmitterRedSouth);
-    const auto level = Level::loadFromDefinition(definition, "red gate solution");
+    const auto puzzleBoard = Puzzle::loadFromDefinition(definition, "red gate solution");
     const std::vector<PlayerInput> inputs { PlayerInput::Right, PlayerInput::Right, PlayerInput::Right };
-    const auto recording = solution::recordTimed(level, definition, timedMoves(inputs, 0.5f), "red gate solution");
+    const auto recording = solution::recordTimed(puzzleBoard, definition, timedMoves(inputs, 0.5f), "red gate solution");
     CHECK_MESSAGE(recording.solved, recording.error.c_str());
     if (!recording.solved) return;
     CHECK(recording.solution.run.finalState.unlockedGates == std::vector<GridPosition3>({ { 1, 1, 1 } }));
@@ -408,76 +408,76 @@ void testRedGateUnlockStateSurvivesSolutionRoundTrip()
     CHECK(text.find("\"unlockedGates\"") != std::string::npos);
     const auto parsed = solution::parse(text);
     CHECK(parsed == recording.solution);
-    CHECK(solution::replay(level, parsed).passed);
+    CHECK(solution::replay(puzzleBoard, parsed).passed);
 }
 
 void testDigestTracksGameplayContentOnly()
 {
     TEST("digestTracksGameplayContentOnly");
-    Level::Definition decorated = walkAndPushDefinition;
+    Puzzle::Definition decorated = walkAndPushDefinition;
     decorated.decorations.push_back({ .model = "tree" });
-    CHECK(solution::levelDigest(decorated) ==
-        solution::levelDigest(walkAndPushDefinition));
-    Level::Definition padded = walkAndPushDefinition;
+    CHECK(solution::puzzleDigest(decorated) ==
+        solution::puzzleDigest(walkAndPushDefinition));
+    Puzzle::Definition padded = walkAndPushDefinition;
     padded.layers[1][2] += "   ";
-    CHECK(solution::levelDigest(padded) ==
-        solution::levelDigest(walkAndPushDefinition));
-    Level::Definition moved = walkAndPushDefinition;
+    CHECK(solution::puzzleDigest(padded) ==
+        solution::puzzleDigest(walkAndPushDefinition));
+    Puzzle::Definition moved = walkAndPushDefinition;
     moved.layers[1][1] = "   R  ";
-    CHECK(solution::levelDigest(moved) !=
-        solution::levelDigest(walkAndPushDefinition));
-    Level::Definition linked = walkAndPushDefinition;
+    CHECK(solution::puzzleDigest(moved) !=
+        solution::puzzleDigest(walkAndPushDefinition));
+    Puzzle::Definition linked = walkAndPushDefinition;
     linked.objectLinks.push_back({
         .cell = { 2, 1, 1 },
         .color = { 0.2f, 0.4f, 1.0f },
     });
-    CHECK(solution::levelDigest(linked) !=
-        solution::levelDigest(walkAndPushDefinition));
+    CHECK(solution::puzzleDigest(linked) !=
+        solution::puzzleDigest(walkAndPushDefinition));
     auto portal = walkAndPushDefinition;
     portal.portals.push_back(
         { .cell = { 2, 1, 1 }, .color = { 0.2f, 0.4f, 1 } });
-    const auto portalDigest = solution::levelDigest(portal);
+    const auto portalDigest = solution::puzzleDigest(portal);
     auto lock = walkAndPushDefinition;
     lock.lockPlates.push_back({ .cell = { 2, 1, 1 } });
-    const auto lockDigest = solution::levelDigest(lock);
-    CHECK(lockDigest != solution::levelDigest(walkAndPushDefinition));
+    const auto lockDigest = solution::puzzleDigest(lock);
+    CHECK(lockDigest != solution::puzzleDigest(walkAndPushDefinition));
     lock.lockPlates[0].startEnabled = true;
-    CHECK(solution::levelDigest(lock) != lockDigest);
-    const auto enabledDigest = solution::levelDigest(lock);
+    CHECK(solution::puzzleDigest(lock) != lockDigest);
+    const auto enabledDigest = solution::puzzleDigest(lock);
     lock.lockPlates[0].pressurePlates.push_back({ 1, 1, 1 });
-    CHECK(solution::levelDigest(lock) != enabledDigest);
-    CHECK(portalDigest != solution::levelDigest(walkAndPushDefinition));
+    CHECK(solution::puzzleDigest(lock) != enabledDigest);
+    CHECK(portalDigest != solution::puzzleDigest(walkAndPushDefinition));
     portal.portals[0].color.x = 0.2001f;
-    CHECK(solution::levelDigest(portal) == portalDigest);
+    CHECK(solution::puzzleDigest(portal) == portalDigest);
     portal.portals[0].color.x = 1.0f;
-    CHECK(solution::levelDigest(portal) != portalDigest);
+    CHECK(solution::puzzleDigest(portal) != portalDigest);
 
     // Gates: only a start-open gate adds to the digest.
     auto gated = walkAndPushDefinition;
     gated.layers[1][2] = "G     ";
     gated.gates.push_back({ .cell = { 0, 2, 1 } });
-    const auto gatedDigest = solution::levelDigest(gated);
+    const auto gatedDigest = solution::puzzleDigest(gated);
     gated.gates[0].startOpen = true;
-    CHECK(solution::levelDigest(gated) != gatedDigest);
+    CHECK(solution::puzzleDigest(gated) != gatedDigest);
 }
 
-void testCoveredButtonDigestSurvivesLevelRoundTrip()
+void testCoveredButtonDigestSurvivesPuzzleRoundTrip()
 {
-    TEST("covered button digest survives level round trip");
-    const auto definition = Level::parseDefinition({
+    TEST("covered button digest survives puzzle round trip");
+    const auto definition = Puzzle::parseDefinition({
         "@plate {\"cell\":[0,0,1],\"tile\":\"Button\"}",
         "@layer 0", "...", "@layer 1", "Q E",
     }, "covered button");
-    const auto saved = Level::parseDefinition(Level::serializeDefinition(definition), "saved covered button");
-    CHECK(solution::levelDigest(saved) == solution::levelDigest(definition));
+    const auto saved = Puzzle::parseDefinition(Puzzle::serializeDefinition(definition), "saved covered button");
+    CHECK(solution::puzzleDigest(saved) == solution::puzzleDigest(definition));
 }
 
-void writeScreen(
-    const std::filesystem::path& path, const Level::Definition& definition)
+void writePuzzle(
+    const std::filesystem::path& path, const Puzzle::Definition& definition)
 {
     std::filesystem::create_directories(path.parent_path());
     std::ofstream stream(path, std::ios::binary | std::ios::trunc);
-    for (const std::string& line : Level::serializeDefinition(definition)) {
+    for (const std::string& line : Puzzle::serializeDefinition(definition)) {
         stream << line << '\n';
     }
 }
@@ -492,10 +492,10 @@ void writeText(const std::filesystem::path& path, std::string_view text)
 
 solution::Solution coverageWalkSolution()
 {
-    const Level level = Level::loadFromDefinition(coverageWalkDefinition, "coverage walk");
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition(coverageWalkDefinition, "coverage walk");
     const std::vector<PlayerInput> inputs { PlayerInput::Right, PlayerInput::Right };
     const auto recording =
-        solution::recordTimed(level, coverageWalkDefinition, timedMoves(inputs), "coverage walk");
+        solution::recordTimed(puzzleBoard, coverageWalkDefinition, timedMoves(inputs), "coverage walk");
     CHECK_MESSAGE(recording.solved, recording.error.c_str());
     return recording.solution;
 }
@@ -509,15 +509,14 @@ bool hasDiagnostic(const std::vector<std::string>& messages, std::string_view te
 
 void writeDraftCoverage(
     const std::filesystem::path& solutions,
-    LevelLocation location,
-    const Level::Definition& definition,
+    PuzzleId location,
+    const Puzzle::Definition& definition,
     std::string_view reason)
 {
     // Fixture reasons below contain no characters requiring JSON escaping.
     std::ostringstream text;
-    text << "{\"format\":1,\"drafts\":[{\"level\":" << location.level
-         << ",\"screen\":" << location.screen << ",\"level-digest\":\""
-         << solution::digestText(solution::levelDigest(definition))
+    text << "{\"format\":2,\"drafts\":[{\"puzzle\":" << location.value << ",\"puzzle-digest\":\""
+         << solution::digestText(solution::puzzleDigest(definition))
          << "\",\"reason\":\"" << reason << "\"}]}";
     writeText(solutions / "coverage.json", text.str());
 }
@@ -548,21 +547,21 @@ void testTimedSolveReplaysAndStoresWhileCurrentKeepsMoving()
 {
     TEST("timed solve verifies and stores a win while a lily pad is still circling");
     ScopedTestDirectory temp("sokoban-solution-timed-store");
-    const auto levels = temp.path() / "levels";
+    const auto campaignRoot = temp.path() / "campaign";
     const auto solutions = temp.path() / "solutions";
-    const auto screen = screenFilePath(levelDirectoryPath(levels, 0), 0);
-    writeScreen(screen, circlingPadDefinition);
-    LevelEditor editor;
-    editor.initialize(levels, temp.path() / "runtime", 0, 0);
-    const bool opened = editor.openDocument(screen);
+    const auto puzzleFile = puzzleFilePath(campaignRoot, { 0 });
+    writePuzzle(puzzleFile, circlingPadDefinition);
+    PuzzleEditor editor;
+    editor.initialize(campaignRoot, temp.path() / "runtime", { 0 });
+    const bool opened = editor.openDocument(puzzleFile);
     CHECK_MESSAGE(opened, editor.status().c_str());
     if (!opened) return;
     const auto playable = editor.beginDraftPlayback();
     CHECK_MESSAGE(playable.has_value(), editor.status().c_str());
     if (!playable) return;
-    const Level& level = *playable;
+    const Puzzle& puzzleBoard = *playable;
     const auto definition = editor.documentDefinition();
-    CHECK(solution::levelDigest(definition) == solution::levelDigest(circlingPadDefinition));
+    CHECK(solution::puzzleDigest(definition) == solution::puzzleDigest(circlingPadDefinition));
     const std::vector<PlayerInput> inputs { PlayerInput::Right, PlayerInput::Right };
 
     constexpr std::size_t winningFrameCount = 18;
@@ -577,11 +576,11 @@ void testTimedSolveReplaysAndStoresWhileCurrentKeepsMoving()
     frames.back().input.left.pressed = true;
 
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzleBoard);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
     for (std::size_t frame = 0; frame < winningFrameCount; ++frame) {
-        const auto update = GameplayLoop::update(level, session, presentation,
+        const auto update = GameplayLoop::update(puzzleBoard, session, presentation,
             frames[frame].input, frames[frame].elapsedSeconds, true);
         CHECK(update.draftSolved == (frame + 1 == winningFrameCount));
         if (frame == 6) {
@@ -592,7 +591,7 @@ void testTimedSolveReplaysAndStoresWhileCurrentKeepsMoving()
     CHECK(session.state().movables[0].cell == GridPosition3({ 1, 1, 1 }));
     CHECK(session.inFlight().size() == 1);
 
-    const auto recorded = solution::recordTimed(level, definition, frames, "screen0.scr (draft)");
+    const auto recorded = solution::recordTimed(puzzleBoard, definition, frames, "puzzle0.scr (draft)");
     CHECK_MESSAGE(recorded.solved, recorded.error.c_str());
     CHECK(recorded.solution.run.inputCount == inputs.size());
     CHECK(recorded.solution.run.frames.size() == winningFrameCount);
@@ -602,73 +601,73 @@ void testTimedSolveReplaysAndStoresWhileCurrentKeepsMoving()
     CHECK(text.find("format 6\n") != std::string::npos);
     const auto parsed = solution::parse(text);
     CHECK(parsed == recorded.solution);
-    CHECK(solution::replay(level, parsed).passed);
+    CHECK(solution::replay(puzzleBoard, parsed).passed);
 
     auto changed = parsed;
     changed.run.finalState.movables[0].cell = { 0, 1, 1 };
-    const auto wrongState = solution::replay(level, changed);
+    const auto wrongState = solution::replay(puzzleBoard, changed);
     CHECK(!wrongState.passed);
     CHECK(wrongState.message.find("frame 18") != std::string::npos);
     changed = parsed;
     changed.run.frames[6].input.right.pressed = false;
-    CHECK(!solution::replay(level, changed).passed);
+    CHECK(!solution::replay(puzzleBoard, changed).passed);
     changed = parsed;
     ++changed.run.inputCount;
-    CHECK(!solution::replay(level, changed).passed);
+    CHECK(!solution::replay(puzzleBoard, changed).passed);
 
-    const auto changes = solution::reconcileStore(levels, solutions,
-        solution::SolveToStore { "screen0.scr (draft)", definition, frames });
+    const auto changes = solution::reconcileStore(campaignRoot, solutions,
+        solution::SolveToStore { "puzzle0.scr (draft)", definition, frames });
     CHECK(std::ranges::any_of(changes, [&](const auto& change) {
         return change.kind == solution::StoreChange::Kind::Saved && change.inputCount == inputs.size();
     }));
-    const auto file = solutions / solution::fileNameFor({ 0, 0 });
+    const auto file = solutions / solution::fileNameFor({ 0 });
     CHECK(std::filesystem::is_regular_file(file));
     if (!std::filesystem::is_regular_file(file)) return;
     const auto stored = solution::parse(readText(file));
-    CHECK(stored.recordedFor == "level0/screen0");
+    CHECK(stored.recordedFor == "puzzle0");
     CHECK(stored.run == parsed.run);
-    const auto coverage = solution::auditCoverage(levels, solutions);
+    const auto coverage = solution::auditCoverage(campaignRoot, solutions);
     CHECK(coverage.passed());
-    CHECK(coverage.screens == 1 && coverage.replayed == 1);
+    CHECK(coverage.puzzles == 1 && coverage.replayed == 1);
 
     auto draft = definition;
     draft.layers[0][0].back() = 'W';
-    const auto draftLevel = Level::loadFromDefinition(draft, "edited circling lily pad");
-    const auto draftDigest = solution::levelDigest(draft);
-    CHECK(draftDigest != stored.levelDigest);
-    CHECK(hasKind(solution::reconcileStore(levels, solutions,
-        solution::SolveToStore { "screen0.scr (draft)", draft, frames }),
+    const auto draftPuzzle = Puzzle::loadFromDefinition(draft, "edited circling lily pad");
+    const auto draftDigest = solution::puzzleDigest(draft);
+    CHECK(draftDigest != stored.puzzleDigest);
+    CHECK(hasKind(solution::reconcileStore(campaignRoot, solutions,
+        solution::SolveToStore { "puzzle0.scr (draft)", draft, frames }),
         solution::StoreChange::Kind::Saved));
     const auto draftFile = solutions / "drafts" / (solution::digestText(draftDigest) + ".solution");
     CHECK(std::filesystem::is_regular_file(draftFile));
     if (!std::filesystem::is_regular_file(draftFile)) return;
     const std::string draftText = readText(draftFile);
     const auto draftProof = solution::parse(draftText);
-    CHECK(solution::replay(draftLevel, draftProof).passed);
+    CHECK(solution::replay(draftPuzzle, draftProof).passed);
     CHECK(solution::parse(readText(file)) == stored);
 
     auto invalidDraft = draftProof;
     ++invalidDraft.run.inputCount;
     writeText(draftFile, solution::serialize(invalidDraft));
-    writeScreen(screen, draft);
-    CHECK(!hasKind(solution::reconcileStore(levels, solutions), solution::StoreChange::Kind::Moved));
+    writePuzzle(puzzleFile, draft);
+    CHECK(!hasKind(solution::reconcileStore(campaignRoot, solutions), solution::StoreChange::Kind::Moved));
     CHECK(solution::parse(readText(file)) == stored);
-    CHECK(!solution::auditCoverage(levels, solutions).passed());
+    CHECK(!solution::auditCoverage(campaignRoot, solutions).passed());
 
     writeText(draftFile, draftText);
-    CHECK(hasKind(solution::reconcileStore(levels, solutions), solution::StoreChange::Kind::Moved));
+    CHECK(hasKind(solution::reconcileStore(campaignRoot, solutions), solution::StoreChange::Kind::Moved));
     CHECK(!std::filesystem::exists(draftFile));
     const auto promoted = solution::parse(readText(file));
-    CHECK(promoted.recordedFor == "level0/screen0");
-    CHECK(promoted.levelDigest == draftDigest);
+    CHECK(promoted.recordedFor == "puzzle0");
+    CHECK(promoted.puzzleDigest == draftDigest);
     CHECK(promoted.run == draftProof.run);
-    CHECK(solution::auditCoverage(levels, solutions).passed());
+    CHECK(solution::auditCoverage(campaignRoot, solutions).passed());
 }
 
 void testCampaignTimedSolveStopsOnWinningCommit()
 {
     TEST("campaign timed replay stops at the winning commit during continuous motion");
-    const auto level = Level::loadFromDefinition(circlingPadDefinition, "campaign current");
+    const auto puzzleBoard = Puzzle::loadFromDefinition(circlingPadDefinition, "campaign current");
     constexpr std::size_t winningFrameCount = 31;
     std::vector<solution::TimedFrame> frames(winningFrameCount + 1);
     for (auto& frame : frames) {
@@ -683,14 +682,14 @@ void testCampaignTimedSolveStopsOnWinningCommit()
 
     const auto play = [&](bool playingDraft) {
         GameplaySession session;
-        session.reset(level);
+        session.reset(puzzleBoard);
         GameplayPresentation presentation;
         presentation.resetEntities(session.state());
         for (std::size_t frame = 0; frame < winningFrameCount; ++frame) {
-            const auto update = GameplayLoop::update(level, session, presentation,
+            const auto update = GameplayLoop::update(puzzleBoard, session, presentation,
                 frames[frame].input, frames[frame].elapsedSeconds, playingDraft);
             const bool winningFrame = frame + 1 == winningFrameCount;
-            CHECK(update.screenSolved == (winningFrame && !playingDraft));
+            CHECK(update.puzzleSolved == (winningFrame && !playingDraft));
             CHECK(update.draftSolved == (winningFrame && playingDraft));
         }
         CHECK(session.playerMoveCount() == 2);
@@ -702,17 +701,17 @@ void testCampaignTimedSolveStopsOnWinningCommit()
     CHECK(play(true).movables[0].cell == GridPosition3({ 1, 2, 1 }));
 
     ScopedTestDirectory temp("sokoban-solution-campaign-timing");
-    const auto levels = temp.path() / "levels";
+    const auto campaignRoot = temp.path() / "campaign";
     const auto solutions = temp.path() / "solutions";
-    writeScreen(screenFilePath(levelDirectoryPath(levels, 0), 0), circlingPadDefinition);
-    const auto changes = solution::reconcileStore(levels, solutions, solution::SolveToStore {
-        .name = "level0/screen0",
+    writePuzzle(puzzleFilePath(campaignRoot, { 0 }), circlingPadDefinition);
+    const auto changes = solution::reconcileStore(campaignRoot, solutions, solution::SolveToStore {
+        .name = "puzzle0",
         .definition = circlingPadDefinition,
         .frames = frames,
         .playingDraft = false,
     });
     CHECK(hasKind(changes, solution::StoreChange::Kind::Saved));
-    const auto file = solutions / solution::fileNameFor({ 0, 0 });
+    const auto file = solutions / solution::fileNameFor({ 0 });
     CHECK(std::filesystem::is_regular_file(file));
     if (!std::filesystem::is_regular_file(file)) return;
     const auto stored = solution::parse(readText(file));
@@ -720,57 +719,57 @@ void testCampaignTimedSolveStopsOnWinningCommit()
     CHECK(stored.run.frames.size() == winningFrameCount);
     CHECK(stored.run.finalState == campaign);
     CHECK(!stored.run.playingDraft);
-    CHECK(solution::replay(level, stored).passed);
+    CHECK(solution::replay(puzzleBoard, stored).passed);
     auto wrongMode = stored;
     wrongMode.run.playingDraft = true;
-    CHECK(!solution::replay(level, wrongMode).passed);
-    CHECK(solution::auditCoverage(levels, solutions).passed());
+    CHECK(!solution::replay(puzzleBoard, wrongMode).passed);
+    CHECK(solution::auditCoverage(campaignRoot, solutions).passed());
 }
 
 void testStoreRejectsIncompleteTimedCapture()
 {
     TEST("the store only publishes a complete timed capture");
-    const auto level = Level::loadFromDefinition(coverageWalkDefinition, "timed walk");
+    const auto puzzleBoard = Puzzle::loadFromDefinition(coverageWalkDefinition, "timed walk");
     ScopedTestDirectory temp("sokoban-solution-timed-first");
-    const auto levels = temp.path() / "levels";
+    const auto campaignRoot = temp.path() / "campaign";
     const auto solutions = temp.path() / "solutions";
-    writeScreen(screenFilePath(levelDirectoryPath(levels, 0), 0), coverageWalkDefinition);
+    writePuzzle(puzzleFilePath(campaignRoot, { 0 }), coverageWalkDefinition);
     solution::SolveToStore solve {
-        .name = "level0/screen0",
+        .name = "puzzle0",
         .definition = coverageWalkDefinition,
         .playingDraft = false,
     };
-    const auto file = solutions / solution::fileNameFor({ 0, 0 });
-    CHECK(hasKind(solution::reconcileStore(levels, solutions, solve),
+    const auto file = solutions / solution::fileNameFor({ 0 });
+    CHECK(hasKind(solution::reconcileStore(campaignRoot, solutions, solve),
         solution::StoreChange::Kind::NotRecorded));
     CHECK(!std::filesystem::exists(file));
     solve.frames = timedMoves(std::array { PlayerInput::Right });
-    CHECK(hasKind(solution::reconcileStore(levels, solutions, solve),
+    CHECK(hasKind(solution::reconcileStore(campaignRoot, solutions, solve),
         solution::StoreChange::Kind::NotRecorded));
     CHECK(!std::filesystem::exists(file));
 
     solve.frames = timedMoves(std::array { PlayerInput::Right, PlayerInput::Right });
-    CHECK(hasKind(solution::reconcileStore(levels, solutions, solve),
+    CHECK(hasKind(solution::reconcileStore(campaignRoot, solutions, solve),
         solution::StoreChange::Kind::Saved));
     CHECK(std::filesystem::is_regular_file(file));
     if (!std::filesystem::is_regular_file(file)) return;
     const auto stored = solution::parse(readText(file));
     CHECK(stored.run.inputCount == 2);
-    CHECK(solution::replay(level, stored).passed);
+    CHECK(solution::replay(puzzleBoard, stored).passed);
 }
 
-void testStoreKeepsOneShortestRecordingPerScreen()
+void testStoreKeepsOneShortestRecordingPerPuzzle()
 {
-    TEST("storeKeepsOneShortestRecordingPerScreen");
+    TEST("storeKeepsOneShortestRecordingPerPuzzle");
     using Kind = solution::StoreChange::Kind;
     ScopedTestDirectory temp("sokoban-solution-store");
-    const std::filesystem::path levels = temp.path() / "levels";
+    const std::filesystem::path campaignRoot = temp.path() / "campaign";
     const std::filesystem::path solutions = temp.path() / "solutions";
-    const std::filesystem::path screen =
-        screenFilePath(levelDirectoryPath(levels, 0), 0);
-    const std::filesystem::path screenFile =
-        solutions / solution::fileNameFor({ .level = 0, .screen = 0 });
-    writeScreen(screen, walkAndPushDefinition);
+    const std::filesystem::path puzzleFile =
+        puzzleFilePath(campaignRoot, { 0 });
+    const std::filesystem::path solutionFile =
+        solutions / solution::fileNameFor({ 0 });
+    writePuzzle(puzzleFile, walkAndPushDefinition);
 
     const std::vector<PlayerInput> shortest {
         PlayerInput::Right, PlayerInput::Right, PlayerInput::Down, PlayerInput::Up,
@@ -780,108 +779,108 @@ void testStoreKeepsOneShortestRecordingPerScreen()
     longer.insert(longer.end(), shortest.begin(), shortest.end());
 
     // A longer solve is saved when nothing is stored yet...
-    auto changes = solution::reconcileStore(levels, solutions,
-        solution::SolveToStore { "screen0.scr", walkAndPushDefinition, timedMoves(longer) });
+    auto changes = solution::reconcileStore(campaignRoot, solutions,
+        solution::SolveToStore { "puzzle0.scr", walkAndPushDefinition, timedMoves(longer) });
     CHECK(hasKind(changes, Kind::Saved));
-    CHECK(inputCountIn(screenFile) == longer.size());
+    CHECK(inputCountIn(solutionFile) == longer.size());
     // ...replaced by a shorter one, which is then kept over a longer one.
-    changes = solution::reconcileStore(levels, solutions,
-        solution::SolveToStore { "screen0.scr", walkAndPushDefinition, timedMoves(shortest) });
+    changes = solution::reconcileStore(campaignRoot, solutions,
+        solution::SolveToStore { "puzzle0.scr", walkAndPushDefinition, timedMoves(shortest) });
     CHECK(hasKind(changes, Kind::Saved));
-    CHECK(inputCountIn(screenFile) == shortest.size());
-    changes = solution::reconcileStore(levels, solutions,
-        solution::SolveToStore { "screen0.scr", walkAndPushDefinition, timedMoves(longer) });
+    CHECK(inputCountIn(solutionFile) == shortest.size());
+    changes = solution::reconcileStore(campaignRoot, solutions,
+        solution::SolveToStore { "puzzle0.scr", walkAndPushDefinition, timedMoves(longer) });
     CHECK(hasKind(changes, Kind::KeptExisting));
     CHECK(!hasKind(changes, Kind::Saved));
-    CHECK(inputCountIn(screenFile) == shortest.size());
+    CHECK(inputCountIn(solutionFile) == shortest.size());
 
     // A solve that does not replay is reported and stores nothing.
-    changes = solution::reconcileStore(levels, solutions,
-        solution::SolveToStore { "screen0.scr", walkAndPushDefinition,
+    changes = solution::reconcileStore(campaignRoot, solutions,
+        solution::SolveToStore { "puzzle0.scr", walkAndPushDefinition,
             timedMoves(std::array { PlayerInput::Right }) });
     CHECK(hasKind(changes, Kind::NotRecorded));
 
     // A draft that is not on disk waits in drafts/...
-    Level::Definition draft = walkAndPushDefinition;
+    Puzzle::Definition draft = walkAndPushDefinition;
     draft.layers[1][0] = "C     ";
     draft.layers[1][2] = "     E";
     const std::vector<PlayerInput> draftInputs {
         PlayerInput::Down, PlayerInput::Down, PlayerInput::Right, PlayerInput::Right,
         PlayerInput::Right, PlayerInput::Right, PlayerInput::Right,
     };
-    changes = solution::reconcileStore(levels, solutions,
-        solution::SolveToStore { "screen0.scr (draft)", draft, timedMoves(draftInputs) });
+    changes = solution::reconcileStore(campaignRoot, solutions,
+        solution::SolveToStore { "puzzle0.scr (draft)", draft, timedMoves(draftInputs) });
     CHECK(hasKind(changes, Kind::Saved));
     const std::filesystem::path draftFile = solutions / "drafts" /
-        (solution::digestText(solution::levelDigest(draft)) + ".solution");
+        (solution::digestText(solution::puzzleDigest(draft)) + ".solution");
     CHECK(std::filesystem::is_regular_file(draftFile));
-    CHECK(inputCountIn(screenFile) == shortest.size());
+    CHECK(inputCountIn(solutionFile) == shortest.size());
 
-    // ...and takes the screen's file once the draft is saved. The old
+    // ...and takes the puzzle's file once the draft is saved. The old
     // recording is parked in drafts/ rather than lost.
-    writeScreen(screen, draft);
-    changes = solution::reconcileStore(levels, solutions);
+    writePuzzle(puzzleFile, draft);
+    changes = solution::reconcileStore(campaignRoot, solutions);
     CHECK(hasKind(changes, Kind::Moved));
-    CHECK(inputCountIn(screenFile) == draftInputs.size());
+    CHECK(inputCountIn(solutionFile) == draftInputs.size());
     CHECK(!std::filesystem::exists(draftFile));
     const std::filesystem::path parked = solutions / "drafts" /
-        (solution::digestText(solution::levelDigest(walkAndPushDefinition)) +
+        (solution::digestText(solution::puzzleDigest(walkAndPushDefinition)) +
             ".solution");
     CHECK(std::filesystem::is_regular_file(parked));
 
     // Undoing the edit brings the original recording back.
-    writeScreen(screen, walkAndPushDefinition);
-    changes = solution::reconcileStore(levels, solutions);
-    CHECK(inputCountIn(screenFile) == shortest.size());
+    writePuzzle(puzzleFile, walkAndPushDefinition);
+    changes = solution::reconcileStore(campaignRoot, solutions);
+    CHECK(inputCountIn(solutionFile) == shortest.size());
     CHECK(std::filesystem::is_regular_file(draftFile));
     CHECK(!std::filesystem::exists(parked));
 
     // Nothing to do leaves everything alone.
-    CHECK(solution::reconcileStore(levels, solutions).empty());
+    CHECK(solution::reconcileStore(campaignRoot, solutions).empty());
 }
 
 void testStorePrefersPassingRecordingsOverShorterInvalidOnes()
 {
     TEST("storePrefersPassingRecordingsOverShorterInvalidOnes");
     using Kind = solution::StoreChange::Kind;
-    const auto level = Level::loadFromDefinition(coverageWalkDefinition, "coverage walk");
+    const auto puzzleBoard = Puzzle::loadFromDefinition(coverageWalkDefinition, "coverage walk");
     auto invalid = coverageWalkSolution();
     ++invalid.run.finalState.players.at(0).cell.x;
-    CHECK(!solution::replay(level, invalid).passed);
+    CHECK(!solution::replay(puzzleBoard, invalid).passed);
     const auto invalidText = solution::serialize(invalid);
     const std::vector<PlayerInput> longer { PlayerInput::Right, PlayerInput::Left, PlayerInput::Right, PlayerInput::Right };
 
-    for (const bool savedScreen : { false, true }) {
+    for (const bool savedPuzzle : { false, true }) {
         ScopedTestDirectory temp("sokoban-solution-store-verify");
-        const auto levels = temp.path() / "levels";
+        const auto campaignRoot = temp.path() / "campaign";
         const auto solutions = temp.path() / "solutions";
         const auto draft = solutions / "drafts" /
-            (solution::digestText(invalid.levelDigest) + ".solution");
-        const auto canonical = solutions / solution::fileNameFor({ 0, 0 });
-        const auto& path = savedScreen ? canonical : draft;
-        if (savedScreen) {
-            writeScreen(screenFilePath(levelDirectoryPath(levels, 0), 0), coverageWalkDefinition);
+            (solution::digestText(invalid.puzzleDigest) + ".solution");
+        const auto canonical = solutions / solution::fileNameFor({ 0 });
+        const auto& path = savedPuzzle ? canonical : draft;
+        if (savedPuzzle) {
+            writePuzzle(puzzleFilePath(campaignRoot, { 0 }), coverageWalkDefinition);
         }
         writeText(path, invalidText);
 
-        CHECK(solution::reconcileStore(levels, solutions).empty());
+        CHECK(solution::reconcileStore(campaignRoot, solutions).empty());
         CHECK(readText(path) == invalidText);
 
-        const auto changes = solution::reconcileStore(levels, solutions,
+        const auto changes = solution::reconcileStore(campaignRoot, solutions,
             solution::SolveToStore { "coverage walk", coverageWalkDefinition, timedMoves(longer) });
         CHECK(hasKind(changes, Kind::Saved));
         CHECK(!hasKind(changes, Kind::KeptExisting));
         const auto passing = readText(path);
-        CHECK(solution::replay(level, solution::parse(passing)).passed);
+        CHECK(solution::replay(puzzleBoard, solution::parse(passing)).passed);
         CHECK(inputCountIn(path) == longer.size());
 
-        if (savedScreen) {
+        if (savedPuzzle) {
             // Reconcile-only must promote a passing draft even when the
-            // current screen already has a shorter, broken recording.
+            // current puzzle already has a shorter, broken recording.
             writeText(draft, passing);
             writeText(canonical, invalidText);
-            CHECK(hasKind(solution::reconcileStore(levels, solutions), Kind::Moved));
-            CHECK(solution::replay(level, solution::parse(readText(canonical))).passed);
+            CHECK(hasKind(solution::reconcileStore(campaignRoot, solutions), Kind::Moved));
+            CHECK(solution::replay(puzzleBoard, solution::parse(readText(canonical))).passed);
             CHECK(!std::filesystem::exists(draft));
         }
     }
@@ -890,10 +889,10 @@ void testStorePrefersPassingRecordingsOverShorterInvalidOnes()
 void testStoreRestoresOriginalsWhenPublicationFails()
 {
     TEST("storeRestoresOriginalsWhenPublicationFails");
-    const Level::Definition revised { .layers = { { "...." }, { "C  E" } } };
-    const auto level = Level::loadFromDefinition(revised, "revised coverage walk");
+    const Puzzle::Definition revised { .layers = { { "...." }, { "C  E" } } };
+    const auto puzzleBoard = Puzzle::loadFromDefinition(revised, "revised coverage walk");
     const std::vector<PlayerInput> inputs { PlayerInput::Right, PlayerInput::Right, PlayerInput::Right };
-    const auto recording = solution::recordTimed(level, revised, timedMoves(inputs), "draft");
+    const auto recording = solution::recordTimed(puzzleBoard, revised, timedMoves(inputs), "draft");
     CHECK_MESSAGE(recording.solved, recording.error.c_str());
     const auto original = coverageWalkSolution();
     const auto originalText = solution::serialize(original);
@@ -901,15 +900,15 @@ void testStoreRestoresOriginalsWhenPublicationFails()
 
     for (const bool afterInstall : { false, true }) {
         ScopedTestDirectory temp("sokoban-solution-store-rollback");
-        const auto levels = temp.path() / "levels";
+        const auto campaignRoot = temp.path() / "campaign";
         const auto solutions = temp.path() / "solutions";
-        const auto canonical = solutions / solution::fileNameFor({ 0, 0 });
+        const auto canonical = solutions / solution::fileNameFor({ 0 });
         const auto draft = solutions / "drafts" /
-            (solution::digestText(recording.solution.levelDigest) + ".solution");
+            (solution::digestText(recording.solution.puzzleDigest) + ".solution");
         const auto parked = solutions / "drafts" /
-            (solution::digestText(original.levelDigest) + ".solution");
+            (solution::digestText(original.puzzleDigest) + ".solution");
         const auto coverage = solutions / "coverage.json";
-        writeScreen(screenFilePath(levelDirectoryPath(levels, 0), 0), revised);
+        writePuzzle(puzzleFilePath(campaignRoot, { 0 }), revised);
         writeText(canonical, originalText);
         writeText(draft, draftText);
         writeText(coverage, "{\"format\":1,\"drafts\":[]}\n");
@@ -919,7 +918,7 @@ void testStoreRestoresOriginalsWhenPublicationFails()
         atomicFile::failReplaceAfterForTesting(5, std::errc::permission_denied, afterInstall);
         bool failed = false;
         try {
-            (void)solution::reconcileStore(levels, solutions);
+            (void)solution::reconcileStore(campaignRoot, solutions);
         } catch (const std::system_error& error) {
             failed = error.code() == std::make_error_code(std::errc::permission_denied);
         }
@@ -929,8 +928,8 @@ void testStoreRestoresOriginalsWhenPublicationFails()
         CHECK(!std::filesystem::exists(parked));
         CHECK(readText(coverage) == "{\"format\":1,\"drafts\":[]}\n");
 
-        CHECK(hasKind(solution::reconcileStore(levels, solutions), solution::StoreChange::Kind::Moved));
-        CHECK(solution::replay(level, solution::parse(readText(canonical))).passed);
+        CHECK(hasKind(solution::reconcileStore(campaignRoot, solutions), solution::StoreChange::Kind::Moved));
+        CHECK(solution::replay(puzzleBoard, solution::parse(readText(canonical))).passed);
         CHECK(readText(parked) == originalText);
         CHECK(!std::filesystem::exists(draft));
     }
@@ -940,64 +939,64 @@ void testCoverageRequiresCurrentPassingRecording()
 {
     TEST("coverageRequiresCurrentPassingRecording");
     ScopedTestDirectory temp("sokoban-solution-coverage-current");
-    const auto levels = temp.path() / "levels";
+    const auto campaignRoot = temp.path() / "campaign";
     const auto solutions = temp.path() / "solutions";
-    const auto screen = screenFilePath(levelDirectoryPath(levels, 0), 0);
-    const auto recordingFile = solutions / solution::fileNameFor({ 0, 0 });
-    writeScreen(screen, coverageWalkDefinition);
+    const auto puzzleFile = puzzleFilePath(campaignRoot, { 0 });
+    const auto recordingFile = solutions / solution::fileNameFor({ 0 });
+    writePuzzle(puzzleFile, coverageWalkDefinition);
 
-    const auto missing = solution::auditCoverage(levels, solutions);
+    const auto missing = solution::auditCoverage(campaignRoot, solutions);
     CHECK(!missing.passed());
-    CHECK(missing.screens == 1 && missing.replayed == 0 && missing.drafts == 0);
+    CHECK(missing.puzzles == 1 && missing.replayed == 0 && missing.drafts == 0);
     CHECK(missing.errors.size() == 1);
-    CHECK(hasDiagnostic(missing.errors, "level0/screen0: missing current recording"));
+    CHECK(hasDiagnostic(missing.errors, "puzzle0: missing current recording"));
 
     writeText(recordingFile, solution::serialize(coverageWalkSolution()));
-    const auto current = solution::auditCoverage(levels, solutions);
+    const auto current = solution::auditCoverage(campaignRoot, solutions);
     CHECK(current.passed());
-    CHECK(current.screens == 1 && current.replayed == 1 && current.drafts == 0);
+    CHECK(current.puzzles == 1 && current.replayed == 1 && current.drafts == 0);
     CHECK(current.notes.empty());
 
-    // The old recording still has this screen's filename and valid syntax,
+    // The old recording still has this puzzle's filename and valid syntax,
     // but changing gameplay content must make coverage fail until re-recorded.
-    Level::Definition changed { .layers = { { "...." }, { "C  E" } } };
-    CHECK(solution::levelDigest(changed) != solution::levelDigest(coverageWalkDefinition));
-    writeScreen(screen, changed);
-    const auto stale = solution::auditCoverage(levels, solutions);
+    Puzzle::Definition changed { .layers = { { "...." }, { "C  E" } } };
+    CHECK(solution::puzzleDigest(changed) != solution::puzzleDigest(coverageWalkDefinition));
+    writePuzzle(puzzleFile, changed);
+    const auto stale = solution::auditCoverage(campaignRoot, solutions);
     CHECK(!stale.passed());
-    CHECK(stale.screens == 1 && stale.replayed == 0 && stale.drafts == 0);
+    CHECK(stale.puzzles == 1 && stale.replayed == 0 && stale.drafts == 0);
     CHECK(stale.errors.size() == 1);
-    CHECK(hasDiagnostic(stale.errors, "level0/screen0: missing current recording"));
-    CHECK(hasDiagnostic(stale.notes, "level0-screen0.solution: matches no current screen"));
+    CHECK(hasDiagnostic(stale.errors, "puzzle0: missing current recording"));
+    CHECK(hasDiagnostic(stale.notes, "puzzle0.solution: matches no current puzzle"));
 }
 
 void testCoverageRejectsMatchingDigestWithInvalidReplay()
 {
     TEST("coverageRejectsMatchingDigestWithInvalidReplay");
     ScopedTestDirectory temp("sokoban-solution-coverage-replay");
-    const auto levels = temp.path() / "levels";
+    const auto campaignRoot = temp.path() / "campaign";
     const auto solutions = temp.path() / "solutions";
-    writeScreen(screenFilePath(levelDirectoryPath(levels, 0), 0), coverageWalkDefinition);
+    writePuzzle(puzzleFilePath(campaignRoot, { 0 }), coverageWalkDefinition);
     auto invalid = coverageWalkSolution();
     ++invalid.run.finalState.players.at(0).cell.x;
-    writeText(solutions / solution::fileNameFor({ 0, 0 }), solution::serialize(invalid));
+    writeText(solutions / solution::fileNameFor({ 0 }), solution::serialize(invalid));
     writeText(solutions / "zz-passing.solution", solution::serialize(coverageWalkSolution()));
 
-    const auto report = solution::auditCoverage(levels, solutions);
+    const auto report = solution::auditCoverage(campaignRoot, solutions);
     CHECK(!report.passed());
-    CHECK(report.screens == 1 && report.replayed == 0 && report.drafts == 0);
+    CHECK(report.puzzles == 1 && report.replayed == 0 && report.drafts == 0);
     CHECK(report.errors.size() == 1);
-    CHECK(hasDiagnostic(report.errors, "level0/screen0 (level0-screen0.solution)"));
+    CHECK(hasDiagnostic(report.errors, "puzzle0 (puzzle0.solution)"));
     CHECK(hasDiagnostic(report.errors, "frame 2 of 2"));
     CHECK(hasDiagnostic(report.errors, "should be 3 but is 2"));
 
     // A draft exempts missing coverage, not a matching recording that now
     // disagrees with the rules.
-    writeDraftCoverage(solutions, { 0, 0 }, coverageWalkDefinition,
+    writeDraftCoverage(solutions, { 0 }, coverageWalkDefinition,
         "Puzzle draft awaiting review.");
-    const auto exempted = solution::auditCoverage(levels, solutions);
+    const auto exempted = solution::auditCoverage(campaignRoot, solutions);
     CHECK(!exempted.passed());
-    CHECK(exempted.screens == 1 && exempted.replayed == 0 && exempted.drafts == 1);
+    CHECK(exempted.puzzles == 1 && exempted.replayed == 0 && exempted.drafts == 1);
     CHECK(hasDiagnostic(exempted.errors, "frame 2 of 2"));
     CHECK(hasDiagnostic(exempted.errors, "should be 3 but is 2"));
 }
@@ -1006,110 +1005,97 @@ void testCoverageDraftMustMatchCurrentScreenAndHaveReason()
 {
     TEST("coverageDraftMustMatchCurrentScreenAndHaveReason");
     ScopedTestDirectory temp("sokoban-solution-coverage-draft");
-    const auto levels = temp.path() / "levels";
+    const auto campaignRoot = temp.path() / "campaign";
     const auto solutions = temp.path() / "solutions";
-    const auto screen = screenFilePath(levelDirectoryPath(levels, 0), 0);
-    const Level::Definition draft { .layers = { { "..." }, { "C  " } } };
+    const auto puzzleFile = puzzleFilePath(campaignRoot, { 0 });
+    const Puzzle::Definition draft { .layers = { { "..." }, { "C  " } } };
     constexpr std::string_view reason = "Mechanics draft has no completion objective.";
-    writeScreen(screen, draft);
-    writeDraftCoverage(solutions, { 0, 0 }, draft, reason);
+    writePuzzle(puzzleFile, draft);
+    writeDraftCoverage(solutions, { 0 }, draft, reason);
 
-    const auto current = solution::auditCoverage(levels, solutions);
+    const auto current = solution::auditCoverage(campaignRoot, solutions);
     CHECK(current.passed());
-    CHECK(current.screens == 1 && current.replayed == 0 && current.drafts == 1);
+    CHECK(current.puzzles == 1 && current.replayed == 0 && current.drafts == 1);
     CHECK(current.notes.size() == 1);
-    CHECK(hasDiagnostic(current.notes, "level0/screen0: draft: Mechanics draft"));
+    CHECK(hasDiagnostic(current.notes, "puzzle0: draft: Mechanics draft"));
 
     CHECK(std::filesystem::remove(solutions / "coverage.json"));
-    const auto unlisted = solution::auditCoverage(levels, solutions);
+    const auto unlisted = solution::auditCoverage(campaignRoot, solutions);
     CHECK(!unlisted.passed());
-    CHECK(unlisted.screens == 1 && unlisted.drafts == 0);
-    CHECK(hasDiagnostic(unlisted.errors, "level0/screen0: missing current recording"));
-    writeDraftCoverage(solutions, { 0, 0 }, draft, reason);
+    CHECK(unlisted.puzzles == 1 && unlisted.drafts == 0);
+    CHECK(hasDiagnostic(unlisted.errors, "puzzle0: missing current recording"));
+    writeDraftCoverage(solutions, { 0 }, draft, reason);
 
-    Level::Definition changed = draft;
+    Puzzle::Definition changed = draft;
     changed.layers[1][0] = "CI ";
-    CHECK(solution::levelDigest(changed) != solution::levelDigest(draft));
-    writeScreen(screen, changed);
-    const auto stale = solution::auditCoverage(levels, solutions);
+    CHECK(solution::puzzleDigest(changed) != solution::puzzleDigest(draft));
+    writePuzzle(puzzleFile, changed);
+    const auto stale = solution::auditCoverage(campaignRoot, solutions);
     CHECK(!stale.passed());
-    CHECK(stale.screens == 1 && stale.replayed == 0 && stale.drafts == 0);
-    CHECK(hasDiagnostic(stale.errors, "level0/screen0: draft changed"));
-    CHECK(hasDiagnostic(stale.errors, "level0/screen0: missing current recording"));
+    CHECK(stale.puzzles == 1 && stale.replayed == 0 && stale.drafts == 0);
+    CHECK(hasDiagnostic(stale.errors, "puzzle0: draft changed"));
+    CHECK(hasDiagnostic(stale.errors, "puzzle0: missing current recording"));
 
-    writeScreen(screen, draft);
-    writeDraftCoverage(solutions, { 0, 0 }, draft, "   ");
-    const auto unexplained = solution::auditCoverage(levels, solutions);
+    writePuzzle(puzzleFile, draft);
+    writeDraftCoverage(solutions, { 0 }, draft, "   ");
+    const auto unexplained = solution::auditCoverage(campaignRoot, solutions);
     CHECK(!unexplained.passed());
     CHECK(unexplained.drafts == 0);
     CHECK(hasDiagnostic(unexplained.errors, "coverage.json: draft needs a nonempty reason"));
-    CHECK(hasDiagnostic(unexplained.errors, "level0/screen0: missing current recording"));
+    CHECK(hasDiagnostic(unexplained.errors, "puzzle0: missing current recording"));
 
-    writeDraftCoverage(solutions, { 0, 0 }, draft, reason);
-    CHECK(std::filesystem::remove(screen));
-    const auto missing = solution::auditCoverage(levels, solutions);
+    writeDraftCoverage(solutions, { 0 }, draft, reason);
+    CHECK(std::filesystem::remove(puzzleFile));
+    const auto missing = solution::auditCoverage(campaignRoot, solutions);
     CHECK(!missing.passed());
-    CHECK(missing.screens == 0 && missing.drafts == 0);
+    CHECK(missing.puzzles == 0 && missing.drafts == 0);
     CHECK(hasDiagnostic(missing.errors,
-        "level0/screen0: coverage exception names a missing screen"));
+        "puzzle0: coverage exception names a missing puzzle"));
 }
 
-void testCoverageEnumeratesBeyondLevelAndScreenGaps()
+void testCoverageEnumeratesSparsePuzzleIds()
 {
-    TEST("coverageEnumeratesBeyondLevelAndScreenGaps");
+    TEST("coverageEnumeratesSparsePuzzleIds");
     ScopedTestDirectory temp("sokoban-solution-coverage-gaps");
-    const auto levels = temp.path() / "levels";
+    const auto campaignRoot = temp.path() / "campaign";
     const auto solutions = temp.path() / "solutions";
-    const std::vector<LevelLocation> locations { { 0, 0 }, { 0, 2 }, { 2, 0 }, { 4, 3 } };
+    const std::vector<PuzzleId> locations { { 0 }, { 5 }, { 3 }, { 31 } };
     for (const auto location : locations) {
-        writeScreen(screenFilePath(levelDirectoryPath(levels, location.level), location.screen),
+        writePuzzle(puzzleFilePath(campaignRoot, location),
             coverageWalkDefinition);
     }
-    const auto missing = solution::auditCoverage(levels, solutions);
+    const auto missing = solution::auditCoverage(campaignRoot, solutions);
     CHECK(!missing.passed());
-    CHECK(missing.screens == locations.size());
+    CHECK(missing.puzzles == locations.size());
     CHECK(missing.replayed == 0 && missing.drafts == 0);
     CHECK(missing.errors.size() == locations.size());
     for (const auto location : locations) {
         CHECK(hasDiagnostic(missing.errors,
-            "level" + std::to_string(location.level) + "/screen" +
-                std::to_string(location.screen) + ": missing current recording"));
+            "puzzle" + std::to_string(location.value) + ": missing current recording"));
     }
 
-    // One matching gameplay digest covers each identical screen regardless of
-    // gaps or filenames; every discovered screen must still be replayed.
-    writeText(solutions / solution::fileNameFor({ 0, 0 }),
+    // One matching gameplay digest covers each identical puzzle regardless of
+    // gaps or filenames; every discovered puzzle must still be replayed.
+    writeText(solutions / solution::fileNameFor({ 0 }),
         solution::serialize(coverageWalkSolution()));
-    const auto covered = solution::auditCoverage(levels, solutions);
+    const auto covered = solution::auditCoverage(campaignRoot, solutions);
     CHECK(covered.passed());
-    CHECK(covered.screens == locations.size() && covered.replayed == locations.size());
+    CHECK(covered.puzzles == locations.size() && covered.replayed == locations.size());
     CHECK(covered.drafts == 0);
 }
 
-void testCoverageRejectsDuplicateNumericScreenLocations()
+void testCoverageRejectsNoncanonicalPuzzleNames()
 {
-    TEST("coverageRejectsDuplicateNumericScreenLocations");
-    for (const bool aliasLevel : { false, true }) {
-        ScopedTestDirectory temp("sokoban-solution-coverage-alias");
-        const auto levels = temp.path() / "levels";
-        const auto solutions = temp.path() / "solutions";
-        const auto screen = screenFilePath(levelDirectoryPath(levels, 1), 0);
-        const auto alias = aliasLevel
-            ? levels / "level01" / "screen0.scr"
-            : levels / "level1" / "screen00.scr";
-        writeScreen(screen, coverageWalkDefinition);
-        writeScreen(alias, coverageWalkDefinition);
-        writeText(solutions / solution::fileNameFor({ 1, 0 }),
-            solution::serialize(coverageWalkSolution()));
-
-        const auto report = solution::auditCoverage(levels, solutions);
-        CHECK(!report.passed());
-        CHECK(report.screens == 1 && report.replayed == 1 && report.drafts == 0);
-        CHECK(report.errors.size() == 1);
-        CHECK(hasDiagnostic(report.errors, "level1/screen0: duplicate screen location"));
-        CHECK(hasDiagnostic(report.errors, screen.string()));
-        CHECK(hasDiagnostic(report.errors, alias.string()));
-    }
+    TEST("coverageRejectsNoncanonicalPuzzleNames");
+    ScopedTestDirectory temp("sokoban-solution-coverage-alias");
+    const auto campaign = temp.path() / "campaign";
+    const auto alias = campaign / "puzzles" / "puzzle01.scr";
+    writePuzzle(puzzleFilePath(campaign, { 1 }), coverageWalkDefinition);
+    writePuzzle(alias, coverageWalkDefinition);
+    const auto report = solution::auditCoverage(campaign, temp.path() / "solutions");
+    CHECK(!report.passed());
+    CHECK(hasDiagnostic(report.errors, "Invalid puzzle file"));
+    CHECK(hasDiagnostic(report.errors, alias.filename().string()));
 }
 
 void testCurrentCampaignHasCompletePassingSolutionCoverage()
@@ -1117,15 +1103,15 @@ void testCurrentCampaignHasCompletePassingSolutionCoverage()
     TEST("currentCampaignHasCompletePassingSolutionCoverage");
     const auto started = std::chrono::steady_clock::now();
     const std::filesystem::path root = SOKOBAN_TEST_SOURCE_DIR;
-    const auto report = solution::auditCoverage(root / "levels", root / "solutions");
+    const auto report = solution::auditCoverage(root / "campaign", root / "solutions");
     std::string diagnostics = "Current campaign solution coverage failed:";
     for (const auto& error : report.errors) diagnostics += "\n  " + error;
     CHECK_MESSAGE(report.passed(), diagnostics.c_str());
-    CHECK(report.screens > 0);
+    CHECK(report.puzzles > 0);
     for (const auto& note : report.notes) std::cout << "  note: " << note << '\n';
     const double seconds = std::chrono::duration<double>(
         std::chrono::steady_clock::now() - started).count();
-    std::cout << "  audited " << report.screens << " puzzle screens: "
+    std::cout << "  audited " << report.puzzles << " puzzles: "
               << report.replayed << " current recordings replayed, " << report.drafts
               << " reviewed drafts in " << seconds << " s\n";
 }
@@ -1145,18 +1131,18 @@ int main()
         testWardrobeStateSurvivesSolutionRoundTrip();
         testLeverStateSurvivesSolutionRoundTrip();
         testDigestTracksGameplayContentOnly();
-        testCoveredButtonDigestSurvivesLevelRoundTrip();
+        testCoveredButtonDigestSurvivesPuzzleRoundTrip();
         testTimedSolveReplaysAndStoresWhileCurrentKeepsMoving();
         testCampaignTimedSolveStopsOnWinningCommit();
         testStoreRejectsIncompleteTimedCapture();
-        testStoreKeepsOneShortestRecordingPerScreen();
+        testStoreKeepsOneShortestRecordingPerPuzzle();
         testStorePrefersPassingRecordingsOverShorterInvalidOnes();
         testStoreRestoresOriginalsWhenPublicationFails();
         testCoverageRequiresCurrentPassingRecording();
         testCoverageRejectsMatchingDigestWithInvalidReplay();
         testCoverageDraftMustMatchCurrentScreenAndHaveReason();
-        testCoverageEnumeratesBeyondLevelAndScreenGaps();
-        testCoverageRejectsDuplicateNumericScreenLocations();
+        testCoverageEnumeratesSparsePuzzleIds();
+        testCoverageRejectsNoncanonicalPuzzleNames();
         testCurrentCampaignHasCompletePassingSolutionCoverage();
     } catch (const std::exception& error) {
         std::cerr << "SolutionReplayTests: unexpected exception: "

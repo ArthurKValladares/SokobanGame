@@ -52,7 +52,7 @@ constexpr UiControlId saveId = cancelId + 1;
 
 } // namespace
 
-MakerMoodDialog::MakerMoodDialog(ScreenLighting source, LightingPalette palette)
+MakerMoodDialog::MakerMoodDialog(BoardLighting source, LightingPalette palette)
     : lighting_(std::move(source))
 {
     if (lighting_.customMood) nameEdit_.setText(lighting_.customMood->name);

@@ -2,7 +2,7 @@
 
 #include "engine/AnimationCatalog.hpp"
 #include "engine/AtomicFile.hpp"
-#include "engine/LevelCatalog.hpp"
+#include "engine/PuzzleCatalog.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -27,48 +27,33 @@ struct Stored {
     Solution solution;
 };
 
-struct Screen {
-    LevelLocation location;
-    Level level;
+struct CatalogPuzzle {
+    PuzzleId location;
+    Puzzle board;
 };
 
-std::string locationName(LevelLocation location)
+std::string locationName(PuzzleId location)
 {
-    return "level" + std::to_string(location.level) + "/screen" +
-        std::to_string(location.screen);
+    return "puzzle" + std::to_string(location.value);
 }
 
-// Current screens by content digest. Unreadable screens are skipped; the
-// content pipeline reports those.
-std::map<std::uint64_t, Screen> currentScreens(
-    const std::filesystem::path& levelsRoot)
+// Unreadable puzzles are reported by the content pipeline.
+std::multimap<std::uint64_t, CatalogPuzzle> currentPuzzles(const std::filesystem::path& root)
 {
-    std::map<std::uint64_t, Screen> screens;
-    for (int levelIndex = 0;; ++levelIndex) {
-        const std::filesystem::path directory =
-            levelDirectoryPath(levelsRoot, levelIndex);
-        if (!std::filesystem::is_directory(directory)) {
-            break;
-        }
-        for (int screenIndex = 0;; ++screenIndex) {
-            const std::filesystem::path path =
-                screenFilePath(directory, screenIndex);
-            if (!std::filesystem::is_regular_file(path)) {
-                break;
-            }
-            try {
-                const Level::Definition definition = Level::loadDefinitionFromFile(path);
-                const LevelLocation location { .level = levelIndex, .screen = screenIndex };
-                screens.emplace(levelDigest(definition), Screen {
-                    .location = location,
-                    .level = Level::loadFromDefinition(definition, locationName(location)),
-                });
-            } catch (const std::exception&) {
-                continue;
-            }
+    std::multimap<std::uint64_t, CatalogPuzzle> puzzles;
+    if (!std::filesystem::exists(root)) return puzzles;
+    for (const auto& entry : loadPuzzleCatalog(root).puzzles) {
+        try {
+            const auto definition = Puzzle::loadDefinitionFromFile(entry.path);
+            puzzles.emplace(puzzleDigest(definition), CatalogPuzzle {
+                .location = entry.id,
+                .board = Puzzle::loadFromDefinition(definition, locationName(entry.id)),
+            });
+        } catch (const std::exception&) {
+            continue;
         }
     }
-    return screens;
+    return puzzles;
 }
 
 std::string readBytes(const std::filesystem::path& path)
@@ -106,19 +91,19 @@ std::vector<Stored> readRecordings(const std::filesystem::path& directory)
 }
 
 const Stored* bestRecording(
-    const std::vector<Stored>& stored, std::uint64_t digest, const Level& level,
+    const std::vector<Stored>& stored, std::uint64_t digest, const Puzzle& board,
     const std::filesystem::path& preferredPath, const AnimationCatalog* animations)
 {
     const Stored* best = nullptr;
     for (const Stored& entry : stored) {
-        if (entry.solution.levelDigest != digest) {
+        if (entry.solution.puzzleDigest != digest) {
             continue;
         }
         const std::size_t inputCount = entry.solution.run.inputCount;
         if ((best == nullptr || inputCount < best->solution.run.inputCount ||
                 (inputCount == best->solution.run.inputCount &&
                     entry.path == preferredPath)) &&
-            replay(level, entry.solution, animations).passed) {
+            replay(board, entry.solution, animations).passed) {
             best = &entry;
         }
     }
@@ -239,35 +224,35 @@ void publishChanges(
 } // namespace
 
 std::vector<StoreChange> reconcileStore(
-    const std::filesystem::path& levelsRoot,
+    const std::filesystem::path& campaignRoot,
     const std::filesystem::path& solutionsDir,
     const std::optional<SolveToStore>& solve)
 {
     static std::mutex storeMutex;
     const std::scoped_lock lock(storeMutex);
     const std::filesystem::path draftsDir = solutionsDir / "drafts";
-    const auto screens = currentScreens(levelsRoot);
+    const auto puzzles = currentPuzzles(campaignRoot);
     std::vector<Stored> stored = readRecordings(solutionsDir);
     for (Stored& draft : readRecordings(draftsDir)) {
         stored.push_back(std::move(draft));
     }
     const bool needsAnimations = (solve && !solve->frames.empty()) || !stored.empty();
     const auto animations = needsAnimations
-        ? loadReplayAnimationCatalog(levelsRoot.parent_path() / "assets") : std::nullopt;
+        ? loadReplayAnimationCatalog(campaignRoot.parent_path() / "assets") : std::nullopt;
 
     std::vector<StoreChange> changes;
     std::optional<Solution> candidate;
-    std::optional<Level> draftLevel;
+    std::optional<Puzzle> draftPuzzle;
     if (solve) {
-        const std::uint64_t digest = levelDigest(solve->definition);
-        const auto screen = screens.find(digest);
-        if (screen == screens.end()) {
-            draftLevel.emplace(Level::loadFromDefinition(solve->definition, solve->name));
+        const std::uint64_t digest = puzzleDigest(solve->definition);
+        const auto puzzle = puzzles.find(digest);
+        if (puzzle == puzzles.end()) {
+            draftPuzzle.emplace(Puzzle::loadFromDefinition(solve->definition, solve->name));
         }
-        const Level& level = draftLevel ? *draftLevel : screen->second.level;
-        const std::string recordedFor = draftLevel
-            ? solve->name : locationName(screen->second.location);
-        Recording recording = recordTimed(level, solve->definition, solve->frames,
+        const Puzzle& board = draftPuzzle ? *draftPuzzle : puzzle->second.board;
+        const std::string recordedFor = draftPuzzle
+            ? solve->name : locationName(puzzle->second.location);
+        Recording recording = recordTimed(board, solve->definition, solve->frames,
             recordedFor, animations ? &*animations : nullptr, solve->playingDraft);
         if (recording.solved) {
             candidate = std::move(recording.solution);
@@ -289,7 +274,7 @@ std::vector<StoreChange> reconcileStore(
     const auto placeVerified = [&](std::uint64_t digest, const Stored* best,
                                    const std::filesystem::path& target,
                                    std::string_view recordedFor) {
-        const bool hasCandidate = candidate && candidate->levelDigest == digest;
+        const bool hasCandidate = candidate && candidate->puzzleDigest == digest;
         if (best == nullptr && !hasCandidate) {
             return;
         }
@@ -314,17 +299,17 @@ std::vector<StoreChange> reconcileStore(
         }
     };
     const AnimationCatalog* replayAnimations = animations ? &*animations : nullptr;
-    for (const auto& [digest, screen] : screens) {
-        const auto target = solutionsDir / fileNameFor(screen.location);
+    for (const auto& [digest, puzzle] : puzzles) {
+        const auto target = solutionsDir / fileNameFor(puzzle.location);
         const Stored* best = bestRecording(
-            stored, digest, screen.level, target, replayAnimations);
-        placeVerified(digest, best, target, locationName(screen.location));
+            stored, digest, puzzle.board, target, replayAnimations);
+        placeVerified(digest, best, target, locationName(puzzle.location));
     }
-    if (candidate && draftLevel) {
-        const auto digest = candidate->levelDigest;
+    if (candidate && draftPuzzle) {
+        const auto digest = candidate->puzzleDigest;
         const auto preferred = draftPath(digest);
         const Stored* best = bestRecording(
-            stored, digest, *draftLevel, preferred, replayAnimations);
+            stored, digest, *draftPuzzle, preferred, replayAnimations);
         const auto& target = best && !layout.contains(best->path) ? best->path : preferred;
         placeVerified(digest, best, target, {});
     }
@@ -334,7 +319,7 @@ std::vector<StoreChange> reconcileStore(
     // existing draft whose content cannot be verified here.
     std::vector<const Stored*> displaced;
     for (const Stored& entry : stored) {
-        if (verifiedDigests.contains(entry.solution.levelDigest)) {
+        if (verifiedDigests.contains(entry.solution.puzzleDigest)) {
             continue;
         }
         if (layout.contains(entry.path)) {
@@ -344,7 +329,7 @@ std::vector<StoreChange> reconcileStore(
         }
     }
     for (const Stored* entry : displaced) {
-        const auto digest = entry->solution.levelDigest;
+        const auto digest = entry->solution.puzzleDigest;
         auto path = draftPath(digest);
         for (std::size_t suffix = 1; layout.contains(path) ||
              std::filesystem::exists(std::filesystem::symlink_status(path)); ++suffix) {

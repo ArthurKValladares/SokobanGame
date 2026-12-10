@@ -134,23 +134,23 @@ PlayerProfile SaveSlotManager::loadActiveProfile()
 
 SaveSlotManager::SlotSummary SaveSlotManager::summarize(
     const PlayerProfile& profile,
-    std::span<const LevelLocation> targets)
+    std::span<const PuzzleId> targets)
 {
     SlotSummary summary;
     summary.state = profile.progressEmpty()
         ? SaveSlotState::Empty
         : SaveSlotState::Ready;
-    for (LevelLocation target : targets) {
-        summary.completedLevels += profile.screenCompleted(target) ? 1 : 0;
+    for (PuzzleId target : targets) {
+        summary.completedPuzzles += profile.puzzleCompleted(target) ? 1 : 0;
     }
     summary.completed = !targets.empty() &&
-        summary.completedLevels == static_cast<int>(targets.size());
+        summary.completedPuzzles == static_cast<int>(targets.size());
     return summary;
 }
 
 SaveSlotManager::SlotSummary SaveSlotManager::inspectSlotSummary(
     int slot,
-    std::span<const LevelLocation> targets) const
+    std::span<const PuzzleId> targets) const
 {
     const SaveStore::InspectionResult inspection =
         SaveStore(progressDirectory_, slotFileStem(slot), ProfileSections::ProgressOnly)
@@ -179,7 +179,7 @@ SaveSlotManager::SlotSummary SaveSlotManager::inspectSlotSummary(
 
 std::vector<SaveSlotManager::SlotSummary> SaveSlotManager::slotSummaries(
     const PlayerProfile& activeProfile,
-    std::span<const LevelLocation> targets) const
+    std::span<const PuzzleId> targets) const
 {
     if (!std::ranges::equal(summaryCacheTargets_, targets)) {
         summaryCache_.assign(slotCount, std::nullopt);

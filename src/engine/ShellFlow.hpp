@@ -43,7 +43,7 @@ struct ShellFacts {
 
 namespace shell {
 
-struct LoadCurrentScreen {};
+struct LoadCurrentWorld {};
 struct ResumeCampaign {};
 struct CloseTitle {};
 struct OpenTitle {};
@@ -83,7 +83,7 @@ struct Quit {};
 } // namespace shell
 
 using ShellCommand = std::variant<
-    shell::LoadCurrentScreen,
+    shell::LoadCurrentWorld,
     shell::ResumeCampaign,
     shell::CloseTitle,
     shell::OpenTitle,

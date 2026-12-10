@@ -232,7 +232,7 @@ public:
     [[nodiscard]] bool waitForAssets(const RenderAssetRequirements& requirements);
 
     // Grows the per-texture slots to match a manifest that gained entries at
-    // runtime (the level editor creating a splat map). Returns true when it
+    // runtime (the puzzle editor creating a splat map). Returns true when it
     // grew. New slots start unrequested and load from disk on the next
     // ensureAssets; existing slots and their ids are untouched, because ids
     // are indices and the manifest only ever appends.
@@ -253,7 +253,7 @@ public:
         // invalidates the view every descriptor set points at.
         bool descriptorsChanged = false;
     };
-    // Replaces a published texture's pixels, for maps painted in the level
+    // Replaces a published texture's pixels, for maps painted in the puzzle
     // editor. Same-size updates write into the existing image and leave
     // descriptors valid; a size change - the board was resized - recreates the
     // image and requires the caller to refresh descriptors. Replacement is

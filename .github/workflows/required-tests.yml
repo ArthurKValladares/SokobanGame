@@ -322,7 +322,7 @@ jobs:
           echo "Using ICD ${VK_DRIVER_FILES} and layers ${VK_LAYER_PATH}"
 
           # A throwaway profile directory: a smoke run writes a checkpoint on
-          # level load, and that must not land in the runner's real prefs.
+          # puzzle load, and that must not land in the runner's real prefs.
           saves="${RUNNER_TEMP}/smoke-profile"
           mkdir -p "${saves}"
 

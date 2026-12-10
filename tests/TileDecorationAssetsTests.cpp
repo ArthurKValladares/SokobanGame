@@ -3,7 +3,7 @@
 
 #include "engine/AssetManifest.hpp"
 #include "engine/ContentPipeline.hpp"
-#include "engine/Level.hpp"
+#include "engine/Puzzle.hpp"
 #include "engine/TileDecorations.hpp"
 #include "engine/render/GltfMesh.hpp"
 #include "engine/render/RenderAssetRequirements.hpp"
@@ -159,7 +159,7 @@ void testGameReadyTileDecorations()
     const std::filesystem::path assets = testAssetRoot();
     const AssetManifest manifest = AssetManifest::loadFromFile(assets / "manifest.json");
     const RuntimeTextureCatalog textures = collectRuntimeTextureCatalog(assets, manifest);
-    std::vector<Level::Decoration> decorations;
+    std::vector<Puzzle::Decoration> decorations;
     for (const std::string_view style : { "Pebbles", "Grass", "Moss" }) {
         for (const std::string_view layout : { "Edge", "Corner", "Strip", "End" }) {
             for (int variant = 1; variant <= 4; ++variant) {
@@ -210,7 +210,7 @@ void testGameReadyTileDecorations()
             }
         }
     }
-    TEST("tile decoration level requirements");
+    TEST("tile decoration puzzle requirements");
     CHECK(decorations.size() == 48);
     CHECK(std::ranges::count_if(manifest.models(), [](const auto& model) {
         return model.name.starts_with("TileDecoration") &&
@@ -218,10 +218,10 @@ void testGameReadyTileDecorations()
     }) == std::ranges::count_if(TileDecorations::catalog, [](const auto& entry) {
         return entry.style != TileDecorations::Style::Fence;
     }));
-    const Level level = Level::loadFromLayers({ { "." }, { "C" } },
+    const Puzzle puzzle = Puzzle::loadFromLayers({ { "." }, { "C" } },
         "tile decorations", std::nullopt, decorations);
-    const RenderAssetRequirements requirements = renderAssetRequirementsForLevel(level, manifest);
-    for (const Level::Decoration& decoration : decorations) {
+    const RenderAssetRequirements requirements = renderAssetRequirementsForPuzzle(puzzle, manifest);
+    for (const Puzzle::Decoration& decoration : decorations) {
         CHECK(requirements.contains(manifest.modelIdByName(decoration.model)));
     }
 }
@@ -232,7 +232,7 @@ void testGameReadyModularFenceDecorations()
     const std::filesystem::path assets = testAssetRoot();
     const AssetManifest manifest = AssetManifest::loadFromFile(assets / "manifest.json");
     const RuntimeTextureCatalog textures = collectRuntimeTextureCatalog(assets, manifest);
-    std::vector<Level::Decoration> decorations;
+    std::vector<Puzzle::Decoration> decorations;
     for (const std::string_view part : { "Slats", "Post" }) {
         std::array<std::vector<std::array<float, 3>>, 4> variantPositions;
         std::array<std::size_t, 4> variantIndexCounts {};
@@ -334,15 +334,15 @@ void testGameReadyModularFenceDecorations()
             CHECK(variantIndexCounts[2] < variantIndexCounts[0]);
         }
     }
-    TEST("modular fence level requirements");
+    TEST("modular fence puzzle requirements");
     CHECK(decorations.size() == 8);
     CHECK(std::ranges::count_if(manifest.models(), [](const auto& model) {
         return model.name.starts_with("TileDecorationFence");
     }) == 8);
-    const Level level = Level::loadFromLayers({ { "." }, { "C" } },
+    const Puzzle puzzle = Puzzle::loadFromLayers({ { "." }, { "C" } },
         "modular fence decorations", std::nullopt, decorations);
-    const RenderAssetRequirements requirements = renderAssetRequirementsForLevel(level, manifest);
-    for (const Level::Decoration& decoration : decorations) {
+    const RenderAssetRequirements requirements = renderAssetRequirementsForPuzzle(puzzle, manifest);
+    for (const Puzzle::Decoration& decoration : decorations) {
         CHECK(requirements.contains(manifest.modelIdByName(decoration.model)));
     }
 }

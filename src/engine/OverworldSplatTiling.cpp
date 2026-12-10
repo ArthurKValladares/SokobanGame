@@ -45,7 +45,7 @@ std::string legacyMaskName(
 }
 
 bool sameMaterials(
-    const Level::GroundSplat& left, const Level::GroundSplat& right)
+    const Puzzle::GroundSplat& left, const Puzzle::GroundSplat& right)
 {
     const auto effective = [](const std::string& name, const char* fallback) -> std::string_view {
         return name.empty() ? std::string_view(fallback) : std::string_view(name);
@@ -56,7 +56,7 @@ bool sameMaterials(
 }
 
 bool sameSelection(
-    const Level::GroundSplat& left, const Level::GroundSplat& right)
+    const Puzzle::GroundSplat& left, const Puzzle::GroundSplat& right)
 {
     return left.name == right.name && sameMaterials(left, right) &&
         left.mask == right.mask;
@@ -70,10 +70,10 @@ bool screenOwnsMask(OverworldScreenId screen, const std::string& mask)
 
 } // namespace
 
-const Level::GroundSplat* matchingGroundSplat(
-    std::span<const Level::GroundSplat> maps, const Level::GroundSplat& selected)
+const Puzzle::GroundSplat* matchingGroundSplat(
+    std::span<const Puzzle::GroundSplat> maps, const Puzzle::GroundSplat& selected)
 {
-    const Level::GroundSplat* match = nullptr;
+    const Puzzle::GroundSplat* match = nullptr;
     std::size_t count = 0;
     for (const auto& map : maps) {
         if (!sameMaterials(map, selected)) continue;
@@ -111,10 +111,10 @@ OverworldSplatTilingPlan planOverworldSplatTiling(
         }
     }
 
-    Level::GroundSplat selected;
+    Puzzle::GroundSplat selected;
     if (request.selectedSplat) {
         const auto found = std::ranges::find_if(active->definition.groundSplats,
-            [&](const Level::GroundSplat& splat) {
+            [&](const Puzzle::GroundSplat& splat) {
                 return sameSelection(splat, *request.selectedSplat);
             });
         if (found == active->definition.groundSplats.end()) {
@@ -199,8 +199,8 @@ OverworldSplatTilingPlan planOverworldSplatTiling(
     const std::string fallbackPath = fallback ? pathIdentity(fallback->path) : std::string {};
     std::size_t skipped = 0;
     const auto appendMap = [&](const OverworldSplatScreen& screen, bool isActive) {
-        std::optional<Level::GroundSplat> before;
-        Level::GroundSplat after;
+        std::optional<Puzzle::GroundSplat> before;
+        Puzzle::GroundSplat after;
         if (screen.definition.groundSplats.empty()) {
             if (selected.base != groundSplatBaseTextureName ||
                 selected.detail != groundSplatDetailTextureName ||

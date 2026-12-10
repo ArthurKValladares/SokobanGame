@@ -1,50 +1,33 @@
 #pragma once
 
-#include "engine/ScreenSelectorState.hpp"
+#include "engine/PuzzleSelectorState.hpp"
 
 #include <array>
 #include <string_view>
 
 namespace sokoban::selectorRender {
 
-inline constexpr std::string_view aPlayableModelName =
-    "ScreenSelectorAPlayable";
-inline constexpr std::string_view aSolvedModelName =
-    "ScreenSelectorASolved";
-inline constexpr std::string_view aUnavailableModelName =
-    "ScreenSelectorAUnavailable";
-inline constexpr std::string_view bPlayableModelName =
-    "ScreenSelectorBPlayable";
-inline constexpr std::string_view bSolvedModelName =
-    "ScreenSelectorBSolved";
-inline constexpr std::string_view bUnavailableModelName =
-    "ScreenSelectorBUnavailable";
-
+inline constexpr std::string_view playableModelName =
+    "PuzzleSelectorAPlayable";
+inline constexpr std::string_view solvedModelName =
+    "PuzzleSelectorASolved";
+inline constexpr std::string_view unavailableModelName =
+    "PuzzleSelectorAUnavailable";
 inline constexpr std::array modelNames {
-    aPlayableModelName,
-    aSolvedModelName,
-    aUnavailableModelName,
-    bPlayableModelName,
-    bSolvedModelName,
-    bUnavailableModelName,
+    playableModelName,
+    solvedModelName,
+    unavailableModelName,
 };
 
 [[nodiscard]] constexpr std::string_view modelName(
-    ScreenSelectorViewState state)
+    PuzzleSelectorViewState state)
 {
-    if (state.lastScreenInLevel) {
-        switch (state.status) {
-        case ScreenSelectorStatus::Playable: return bPlayableModelName;
-        case ScreenSelectorStatus::Solved: return bSolvedModelName;
-        case ScreenSelectorStatus::Unavailable: return bUnavailableModelName;
-        }
-    }
     switch (state.status) {
-    case ScreenSelectorStatus::Playable: return aPlayableModelName;
-    case ScreenSelectorStatus::Solved: return aSolvedModelName;
-    case ScreenSelectorStatus::Unavailable: return aUnavailableModelName;
+    case PuzzleSelectorStatus::Playable: return playableModelName;
+    case PuzzleSelectorStatus::Solved: return solvedModelName;
+    case PuzzleSelectorStatus::Unavailable: return unavailableModelName;
     }
-    return aUnavailableModelName;
+    return unavailableModelName;
 }
 
 } // namespace sokoban::selectorRender

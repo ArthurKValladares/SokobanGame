@@ -84,9 +84,9 @@ sokoban::RenderFrameData sceneFrame()
 {
     sokoban::RenderFrameData frame;
     frame.viewMode = sokoban::RenderViewMode::Isometric3D;
-    frame.levelWidth = 4;
-    frame.levelHeight = 3;
-    frame.levelDepth = 1;
+    frame.boardWidth = 4;
+    frame.boardHeight = 3;
+    frame.boardDepth = 1;
     frame.tiles = {
         cube(0, 0),
         cube(1, 0, true),
@@ -555,9 +555,9 @@ void testCameraLayoutUsesConfiguredAngles()
 
     RenderFrameData frame;
     frame.viewMode = RenderViewMode::Isometric3D;
-    frame.levelWidth = 4;
-    frame.levelHeight = 2;
-    frame.levelDepth = 1;
+    frame.boardWidth = 4;
+    frame.boardHeight = 2;
+    frame.boardDepth = 1;
 
     const PreparedRenderScene scene =
         prepareScene(frame, { 1920.0f, 1080.0f });
@@ -621,11 +621,11 @@ void testFramedBoardAreaFollowsTheCameraExtent()
 
     RenderFrameData frame;
     frame.viewMode = RenderViewMode::Isometric3D;
-    frame.levelWidth = 27;
-    frame.levelHeight = 14;
-    frame.levelDepth = 2;
+    frame.boardWidth = 27;
+    frame.boardHeight = 14;
+    frame.boardDepth = 2;
 
-    // A frame that fits the camera to its content frames the whole level.
+    // A frame that fits the camera to its content frames the whole board.
     const FramedBoardArea whole = framedBoardArea(frame);
     CHECK(near(whole.minimum.x, 0.0f) && near(whole.minimum.y, 0.0f));
     CHECK(near(whole.maximum.x, 27.0f) && near(whole.maximum.y, 14.0f));
@@ -650,7 +650,7 @@ void testFramedBoardAreaFollowsTheCameraExtent()
     // ties the helper to calculateIsoLayout, which derives the same extent
     // for itself: with no yaw the camera looks along -Y, so it sits over
     // the rectangle's middle in X and its forward ray comes down on the
-    // middle in Y inside the level's depth.
+    // middle in Y inside the board's depth.
     frame.cameraOffset = { 0.75f, -1.5f };
     const FramedBoardArea aimed = framedBoardArea(frame);
     const IsoRenderLayout layout =
@@ -987,9 +987,9 @@ void testDepthRangeCoversTilesOutsideTheAuthoredCameraFit()
 
     RenderFrameData frame;
     frame.viewMode = RenderViewMode::Isometric3D;
-    frame.levelWidth = columns;
-    frame.levelHeight = rows;
-    frame.levelDepth = 1;
+    frame.boardWidth = columns;
+    frame.boardHeight = rows;
+    frame.boardDepth = 1;
     frame.cameraExtent = RenderFrameData::CameraExtent {
         .originX = 0,
         .originY = firstFramedRow,
@@ -1070,8 +1070,8 @@ void testCameraMatrixReproducesTheScalarProjection()
     std::size_t comparisons = 0;
     for (std::size_t variant = 0; variant < extents.size(); ++variant) {
         RenderFrameData frame = sceneFrame();
-        frame.levelWidth = widths[variant];
-        frame.levelHeight = heights[variant];
+        frame.boardWidth = widths[variant];
+        frame.boardHeight = heights[variant];
         frame.cameraPitchDegrees =
             20.0f + 20.0f * static_cast<float>(variant);
 
@@ -1251,8 +1251,8 @@ void testPickingConsumesPreparedFaces()
             scene,
             center,
             extent,
-            frame.levelWidth,
-            frame.levelHeight);
+            frame.boardWidth,
+            frame.boardHeight);
     CHECK(picked.has_value());
     CHECK((picked == sokoban::GridPosition3 { 3, 0, 0 }));
 }
@@ -1263,9 +1263,9 @@ void testModelBackedPickFacesUseLogicalBounds()
 
     RenderFrameData frame;
     frame.viewMode = RenderViewMode::Isometric3D;
-    frame.levelWidth = 3;
-    frame.levelHeight = 3;
-    frame.levelDepth = 2;
+    frame.boardWidth = 3;
+    frame.boardHeight = 3;
+    frame.boardDepth = 2;
     frame.tiles.push_back(cube(1, 1));
 
     RenderFrameData::Tile flag = cube(1, 1);
@@ -1313,8 +1313,8 @@ void testModelBackedPickFacesUseLogicalBounds()
         scene,
         center,
         extent,
-        frame.levelWidth,
-        frame.levelHeight) == flag.cell));
+        frame.boardWidth,
+        frame.boardHeight) == flag.cell));
 }
 
 void testPickingTracksAuthoredCameraAngles()
@@ -1322,9 +1322,9 @@ void testPickingTracksAuthoredCameraAngles()
     using namespace sokoban;
     RenderFrameData frame;
     frame.viewMode = RenderViewMode::Isometric3D;
-    frame.levelWidth = 3;
-    frame.levelHeight = 2;
-    frame.levelDepth = 1;
+    frame.boardWidth = 3;
+    frame.boardHeight = 2;
+    frame.boardDepth = 1;
     frame.tiles.push_back(cube(1, 0));
     const Vec2 extent { 1600.0f, 900.0f };
     for (float yaw : { -180.0f, -90.0f, 45.0f, 180.0f }) {
@@ -1339,7 +1339,7 @@ void testPickingTracksAuthoredCameraAngles()
                 (1.0f - projected.y) * 0.5f * extent.y,
             };
             CHECK((IsoScenePreparer {}.pickGridCell(
-                scene, pixel, extent, frame.levelWidth, frame.levelHeight) ==
+                scene, pixel, extent, frame.boardWidth, frame.boardHeight) ==
                 GridPosition3 { 1, 0, 0 }));
         }
     }
@@ -1350,9 +1350,9 @@ void testPlanePickingReachesEmptyOverworldCells()
     using namespace sokoban;
     RenderFrameData frame;
     frame.viewMode = RenderViewMode::Isometric3D;
-    frame.levelWidth = 3;
-    frame.levelHeight = 2;
-    frame.levelDepth = 2;
+    frame.boardWidth = 3;
+    frame.boardHeight = 2;
+    frame.boardDepth = 2;
     frame.tiles.push_back(cube(1, 0));
     frame.cameraExtent = RenderFrameData::CameraExtent { -3, -2, 0, 9, 6, 2 };
     const Vec2 renderExtent { 1600.0f, 900.0f };
@@ -1385,9 +1385,9 @@ void testPickingHonorsConfiguredGridBorder()
 {
     sokoban::RenderFrameData frame;
     frame.viewMode = sokoban::RenderViewMode::Isometric3D;
-    frame.levelWidth = 2;
-    frame.levelHeight = 2;
-    frame.levelDepth = 1;
+    frame.boardWidth = 2;
+    frame.boardHeight = 2;
+    frame.boardDepth = 1;
     sokoban::RenderFrameData::Tile borderCell = cube(-1, 0);
     borderCell.height = 0.0f;
     borderCell.pickOnly = true;
@@ -1417,13 +1417,13 @@ void testPickingHonorsConfiguredGridBorder()
 
     const sokoban::IsoScenePreparer preparer;
     CHECK(!preparer.pickGridCell(
-        scene, center, extent, frame.levelWidth, frame.levelHeight));
+        scene, center, extent, frame.boardWidth, frame.boardHeight));
     CHECK((preparer.pickGridCell(
         scene,
         center,
         extent,
-        frame.levelWidth,
-        frame.levelHeight,
+        frame.boardWidth,
+        frame.boardHeight,
         1) == sokoban::GridPosition3 { -1, 0, 0 }));
 }
 
@@ -1432,9 +1432,9 @@ void testScaledBorderTileCannotLeakIntoBoardPicking()
     using namespace sokoban;
     RenderFrameData frame;
     frame.viewMode = RenderViewMode::Isometric3D;
-    frame.levelWidth = 2;
-    frame.levelHeight = 2;
-    frame.levelDepth = 1;
+    frame.boardWidth = 2;
+    frame.boardHeight = 2;
+    frame.boardDepth = 1;
     auto borderCell = cube(2, 1);
     borderCell.position = { 1.9875f, 0.9875f };
     borderCell.size = { 1.025f, 1.025f };
@@ -1451,9 +1451,9 @@ void testScaledBorderTileCannotLeakIntoBoardPicking()
     };
     const IsoScenePreparer preparer;
     CHECK(!preparer.pickGridCell(
-        scene, pixel, extent, frame.levelWidth, frame.levelHeight));
+        scene, pixel, extent, frame.boardWidth, frame.boardHeight));
     CHECK((preparer.pickGridCell(
-        scene, pixel, extent, frame.levelWidth, frame.levelHeight, 1) ==
+        scene, pixel, extent, frame.boardWidth, frame.boardHeight, 1) ==
         borderCell.cell));
 }
 
@@ -1461,9 +1461,9 @@ void testVirtualPickPlaneMatchesPreviewTopUnderPerspective()
 {
     sokoban::RenderFrameData frame;
     frame.viewMode = sokoban::RenderViewMode::Isometric3D;
-    frame.levelWidth = 8;
-    frame.levelHeight = 8;
-    frame.levelDepth = 1;
+    frame.boardWidth = 8;
+    frame.boardHeight = 8;
+    frame.boardDepth = 1;
 
     sokoban::RenderFrameData::Tile pickPlane = cube(7, 7);
     pickPlane.baseElevation = 1.0f;
@@ -1508,15 +1508,15 @@ void testVirtualPickPlaneMatchesPreviewTopUnderPerspective()
         scene,
         center,
         extent,
-        frame.levelWidth,
-        frame.levelHeight) == sokoban::GridPosition3 { 7, 7, 0 }));
+        frame.boardWidth,
+        frame.boardHeight) == sokoban::GridPosition3 { 7, 7, 0 }));
 }
 
 void testTopDownPreparationSkipsIsoWork()
 {
     sokoban::RenderFrameData frame;
-    frame.levelWidth = 2;
-    frame.levelHeight = 2;
+    frame.boardWidth = 2;
+    frame.boardHeight = 2;
     frame.tiles.push_back(cube(0, 0, true));
 
     const sokoban::PreparedRenderScene scene =
@@ -1545,8 +1545,8 @@ void testPreparationReusesOutputWithoutStaleLists()
     CHECK(opaqueCapacity > 0);
 
     sokoban::RenderFrameData topDown;
-    topDown.levelWidth = 1;
-    topDown.levelHeight = 1;
+    topDown.boardWidth = 1;
+    topDown.boardHeight = 1;
     topDown.tiles.push_back(cube(0, 0));
     preparer.prepare(topDown, { 800.0f, 600.0f }, scene);
 
@@ -1622,9 +1622,9 @@ void testFrustumCullingFiltersOnlyMainSceneDrawLists()
 
     RenderFrameData frame;
     frame.viewMode = RenderViewMode::Isometric3D;
-    frame.levelWidth = 4;
-    frame.levelHeight = 3;
-    frame.levelDepth = 1;
+    frame.boardWidth = 4;
+    frame.boardHeight = 3;
+    frame.boardDepth = 1;
     frame.cameraExtent = RenderFrameData::CameraExtent {
         .width = 4,
         .height = 3,
@@ -1976,9 +1976,9 @@ void testAdjacentWaterFacesSharePerspectiveCoordinates()
 {
     sokoban::RenderFrameData frame;
     frame.viewMode = sokoban::RenderViewMode::Isometric3D;
-    frame.levelWidth = 4;
-    frame.levelHeight = 3;
-    frame.levelDepth = 1;
+    frame.boardWidth = 4;
+    frame.boardHeight = 3;
+    frame.boardDepth = 1;
     frame.waterSurfaces = {
         {
             .cell = { 0, 0, 0 },
@@ -2085,9 +2085,9 @@ void testMirrorEnergyIsTranslucentNonPickableAndShadowless()
 {
     sokoban::RenderFrameData frame;
     frame.viewMode = sokoban::RenderViewMode::Isometric3D;
-    frame.levelWidth = 3;
-    frame.levelHeight = 3;
-    frame.levelDepth = 1;
+    frame.boardWidth = 3;
+    frame.boardHeight = 3;
+    frame.boardDepth = 1;
     frame.tiles.push_back({
         .cell = { 2, 2, 0 },
         .position = { 2.0f, 2.0f },
@@ -2160,9 +2160,9 @@ void testTranslucentIsoFaceDoesNotOccludeOrCastShadows()
 
     RenderFrameData frame;
     frame.viewMode = RenderViewMode::Isometric3D;
-    frame.levelWidth = 3;
-    frame.levelHeight = 3;
-    frame.levelDepth = 2;
+    frame.boardWidth = 3;
+    frame.boardHeight = 3;
+    frame.boardDepth = 2;
     frame.isoFaces.push_back({
         .vertices = {
             Vec3 { 0.0f, 0.0f, 0.5f },
@@ -2193,9 +2193,9 @@ void testLinkedObjectAuraIsTranslucentNonPickableAndShadowless()
     using namespace sokoban;
     RenderFrameData frame;
     frame.viewMode = RenderViewMode::Isometric3D;
-    frame.levelWidth = 2;
-    frame.levelHeight = 2;
-    frame.levelDepth = 1;
+    frame.boardWidth = 2;
+    frame.boardHeight = 2;
+    frame.boardDepth = 1;
     frame.tiles.push_back({
         .cell = { 0, 0, 0 },
         .position = { -0.05f, -0.05f },
@@ -2221,9 +2221,9 @@ void testAlphaTintedModelUsesTheTranslucentPass()
 {
     sokoban::RenderFrameData frame;
     frame.viewMode = sokoban::RenderViewMode::Isometric3D;
-    frame.levelWidth = 2;
-    frame.levelHeight = 2;
-    frame.levelDepth = 1;
+    frame.boardWidth = 2;
+    frame.boardHeight = 2;
+    frame.boardDepth = 1;
     frame.tiles.push_back({
         .cell = { 1, 1, 0 },
         .position = { 1.0f, 1.0f },
@@ -2246,9 +2246,9 @@ void testParticlesBecomeSortedTranslucentBillboardsOnly()
 
     RenderFrameData frame;
     frame.viewMode = RenderViewMode::Isometric3D;
-    frame.levelWidth = 3;
-    frame.levelHeight = 3;
-    frame.levelDepth = 1;
+    frame.boardWidth = 3;
+    frame.boardHeight = 3;
+    frame.boardDepth = 1;
     frame.particles = {
         RenderFrameData::Particle {
             .position = { 1.5f, 1.5f, 1.0f },
@@ -2307,8 +2307,8 @@ void testFlameVolumesKeepWorldGeometryAcrossCameraChanges()
     using namespace sokoban;
     RenderFrameData frame;
     frame.viewMode = RenderViewMode::Isometric3D;
-    frame.levelWidth = frame.levelHeight = 5;
-    frame.levelDepth = 2;
+    frame.boardWidth = frame.boardHeight = 5;
+    frame.boardDepth = 2;
     const RenderFrameData::FlameVolume volume {
         .start = { 0.5f, 1.5f, 1.0f }, .end = { 3.5f, 1.5f, 1.0f },
         .radius = 0.36f,
@@ -2387,9 +2387,9 @@ void testDenseFlameVolumesShareABoundedGeometryBudget()
     using namespace sokoban;
     RenderFrameData frame;
     frame.viewMode = RenderViewMode::Isometric3D;
-    frame.levelWidth = 128;
-    frame.levelHeight = 8;
-    frame.levelDepth = 2;
+    frame.boardWidth = 128;
+    frame.boardHeight = 8;
+    frame.boardDepth = 2;
     for (std::size_t index = 0; index < RenderFrameData::flameVolumeCapacity; ++index) {
         frame.flameVolumes.push_back({
             .start = { 0.5f, 1.5f, 1.0f }, .end = { 100.5f, 1.5f, 1.0f },
@@ -2412,8 +2412,8 @@ void testCurvedFlameWispsShareEdgesAndFlowAcrossCameraChanges()
     using namespace sokoban;
     RenderFrameData frame;
     frame.viewMode = RenderViewMode::Isometric3D;
-    frame.levelWidth = frame.levelHeight = 5;
-    frame.levelDepth = 3;
+    frame.boardWidth = frame.boardHeight = 5;
+    frame.boardDepth = 3;
     const Vec3 start { 1.0f, 1.5f, 1.1f };
     const RenderFrameData::FlameWisp curve {
         .control = { 1.4f, 1.5f, 3.2f }, .end = { 2.7f, 1.9f, 1.6f },
@@ -2490,7 +2490,7 @@ void testProceduralFlameRetainsItsFlowWithoutATexture()
     using namespace sokoban;
     RenderFrameData frame;
     frame.viewMode = RenderViewMode::Isometric3D;
-    frame.levelWidth = frame.levelHeight = 4;
+    frame.boardWidth = frame.boardHeight = 4;
     const RenderFrameData::FlameStream flow {
         .timeSeconds = 2.5f, .pathOffset = 3.0f, .pathLength = 2.0f, .seed = 17.0f,
     };
@@ -2521,9 +2521,9 @@ void testParticleRibbonFollowsTheProjectedWorldPath()
 
     RenderFrameData frame;
     frame.viewMode = RenderViewMode::Isometric3D;
-    frame.levelWidth = 3;
-    frame.levelHeight = 3;
-    frame.levelDepth = 1;
+    frame.boardWidth = 3;
+    frame.boardHeight = 3;
+    frame.boardDepth = 1;
     frame.particles.push_back({
         .position = { 1.5f, 1.5f, 1.0f },
         .size = { 0.2f, 2.0f },
@@ -2589,9 +2589,9 @@ void testRockGroundModelsRetainPaintableTops()
     using namespace sokoban;
     RenderFrameData frame;
     frame.viewMode = RenderViewMode::Isometric3D;
-    frame.levelWidth = 2;
-    frame.levelHeight = 1;
-    frame.levelDepth = 2;
+    frame.boardWidth = 2;
+    frame.boardHeight = 1;
+    frame.boardDepth = 2;
     for (int x = 0; x < 2; ++x) {
         auto tile = cube(x, 0);
         tile.effect = RenderSurfaceEffect::GroundSplat;
@@ -2647,8 +2647,8 @@ void testGroundRimCacheKeepsOwnedScenesAndCurrentFrameState()
     constexpr Vec2 extent { 1280, 720 };
     RenderFrameData frame;
     frame.viewMode = RenderViewMode::Isometric3D;
-    frame.levelWidth = 3;
-    frame.levelHeight = 3;
+    frame.boardWidth = 3;
+    frame.boardHeight = 3;
     frame.cameraExtent = RenderFrameData::CameraExtent { 0, 0, 0, 3, 3, 1 };
     frame.lighting.shadows.enabled = true;
     frame.lighting.pointLightCount = 1;
@@ -2863,9 +2863,9 @@ void testGroundRimVisibleAndShadowCapsAgree()
     using namespace sokoban;
     RenderFrameData frame;
     frame.viewMode = RenderViewMode::Isometric3D;
-    frame.levelWidth = 3;
-    frame.levelHeight = 3;
-    frame.levelDepth = 1;
+    frame.boardWidth = 3;
+    frame.boardHeight = 3;
+    frame.boardDepth = 1;
     auto tile = cube(1, 1);
     tile.model = { 1 };
     tile.effect = RenderSurfaceEffect::GroundSplat;
@@ -3079,8 +3079,8 @@ void testBakedGroundRimSurfacesRespectResolvedFrames()
     using namespace sokoban;
     RenderFrameData frame;
     frame.viewMode = RenderViewMode::Isometric3D;
-    frame.levelWidth = 3;
-    frame.levelHeight = 3;
+    frame.boardWidth = 3;
+    frame.boardHeight = 3;
     auto tile = cube(1, 1);
     tile.model = { 1 };
     tile.effect = RenderSurfaceEffect::GroundSplat;
@@ -3157,9 +3157,9 @@ sokoban::RenderFrameData chunkSceneFrame()
     using namespace sokoban;
     RenderFrameData frame;
     frame.viewMode = RenderViewMode::Isometric3D;
-    frame.levelWidth = 3;
-    frame.levelHeight = 3;
-    frame.levelDepth = 3;
+    frame.boardWidth = 3;
+    frame.boardHeight = 3;
+    frame.boardDepth = 3;
     frame.cameraExtent = RenderFrameData::CameraExtent { 0, 0, 0, 3, 3, 3 };
     frame.groundSplat = { .base = { 1 }, .detail = { 2 }, .splatMap = { 3 } };
     for (int y = 0; y < 3; ++y) {
@@ -3380,7 +3380,7 @@ void testGroundChunkFrustumCullingKeepsSunCastersAndPicking()
     outsideTile.position = { 100.0f, 0.0f };
     outsideTile.affectsCameraFit = false;
     frame.tiles = { visibleTile, outsideTile };
-    frame.levelWidth = 101;
+    frame.boardWidth = 101;
     frame.cameraOverride = RenderFrameData::CameraOverride {
         .position = { 0.5f, 0.5f, 8.0f },
         .forward = { 0.0f, 0.0f, -1.0f },
@@ -3533,9 +3533,9 @@ void testRockScratchesOnlyUseActualGroundCaps()
     using namespace sokoban;
     RenderFrameData frame;
     frame.viewMode = RenderViewMode::Isometric3D;
-    frame.levelWidth = 5;
-    frame.levelHeight = 1;
-    frame.levelDepth = 2;
+    frame.boardWidth = 5;
+    frame.boardHeight = 1;
+    frame.boardDepth = 2;
     for (int x = 0; x < 5; ++x) {
         auto tile = cube(x, 0);
         tile.groundTop = x != 3;

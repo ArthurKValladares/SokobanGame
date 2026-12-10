@@ -228,8 +228,8 @@ InputRouter::Frame InputRouter::routeFrame(
         if (!context.makerPlaying) {
             frame.showOverworldMap =
                 input.actionDown(InputAction::ShowOverworldMap);
-            frame.previewScreen =
-                input.actionDown(InputAction::PreviewScreen);
+            frame.previewPuzzle =
+                input.actionDown(InputAction::PreviewPuzzle);
         }
         frame.gameplay = {
             .up = buttonState(input, InputAction::MoveUp),

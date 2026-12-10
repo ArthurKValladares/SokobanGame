@@ -184,10 +184,10 @@ public:
     };
 
     struct MusicTrack {
-        int level = 0;
+        int puzzle = 0;
         std::string file; // relative to the assets root
         float volume = 1.0f; // multiplies the global music volume
-        std::optional<CharacterType> character; // overrides level music while selected
+        std::optional<CharacterType> character; // overrides puzzle music while selected
 
         bool operator==(const MusicTrack&) const = default;
     };
@@ -207,8 +207,8 @@ public:
 
     [[nodiscard]] const std::vector<Texture>& textures() const { return textures_; }
 
-    // Appends a texture to the live manifest, for the level editor creating a
-    // splat map for a screen that has none yet. Returns the new id, or
+    // Appends a texture to the live manifest, for the puzzle editor creating a
+    // splat map for a board that has none yet. Returns the new id, or
     // `noTexture` when the name is already taken, the name or path is empty,
     // or the descriptor array is full - the same rules parsing enforces.
     //
@@ -266,11 +266,11 @@ public:
     [[nodiscard]] bool adoptLiveFields(const AssetManifest& updated);
 
     bool operator==(const AssetManifest&) const = default;
-    // Returns nullptr when the level has no soundtrack.
-    [[nodiscard]] const std::string* musicForLevel(int level) const;
-    // A selected character's track takes precedence; otherwise use level music.
+    // Returns nullptr when the puzzle has no soundtrack.
+    [[nodiscard]] const std::string* musicForPuzzle(int puzzle) const;
+    // A selected character's track takes precedence; otherwise use puzzle music.
     [[nodiscard]] const MusicTrack* musicTrackFor(
-        int level, std::optional<CharacterType> activeCharacter = std::nullopt) const;
+        int puzzle, std::optional<CharacterType> activeCharacter = std::nullopt) const;
 
 private:
     friend struct AssetManifestJsonParser;

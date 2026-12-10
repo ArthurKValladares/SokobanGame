@@ -9,18 +9,12 @@ namespace sokoban {
 
 void PlayerProfile::normalize()
 {
-    currentLevel = std::max(currentLevel, 0);
-    currentScreen = std::max(currentScreen, 0);
+    currentPuzzle.value = std::max(currentPuzzle.value, 0);
     settings.normalize();
-    for (ScreenProgress& screen : screens) {
-        screen.level = std::max(screen.level, 0);
-        screen.screen = std::max(screen.screen, 0);
+    for (PuzzleProgress& progress : puzzles) {
+        progress.puzzle.value = std::max(progress.puzzle.value, 0);
     }
-    std::ranges::sort(screens, [](const ScreenProgress& left,
-                                  const ScreenProgress& right) {
-        return std::pair { left.level, left.screen } <
-            std::pair { right.level, right.screen };
-    });
+    std::ranges::sort(puzzles, {}, &PuzzleProgress::puzzle);
     std::erase(overworldDiscovery.screens, 0U);
     std::ranges::sort(overworldDiscovery.screens);
     overworldDiscovery.screens.erase(
@@ -28,29 +22,25 @@ void PlayerProfile::normalize()
             overworldDiscovery.screens.begin(),
             overworldDiscovery.screens.end()),
         overworldDiscovery.screens.end());
-    if (activeScreen &&
-        (activeScreen->level != currentLevel || activeScreen->screen != currentScreen)) {
-        activeScreen.reset();
+    if (activePuzzle && activePuzzle->puzzle != currentPuzzle) {
+        activePuzzle.reset();
     }
 }
 
-void PlayerProfile::setCurrentScreen(int level, int screen)
+void PlayerProfile::setCurrentPuzzle(PuzzleId puzzle)
 {
-    const int normalizedLevel = std::max(level, 0);
-    const int normalizedScreen = std::max(screen, 0);
-    if (currentLevel != normalizedLevel || currentScreen != normalizedScreen) {
-        activeScreen.reset();
+    puzzle.value = std::max(puzzle.value, 0);
+    if (currentPuzzle != puzzle) {
+        activePuzzle.reset();
     }
-    currentLevel = normalizedLevel;
-    currentScreen = normalizedScreen;
+    currentPuzzle = puzzle;
 }
 
 void PlayerProfile::resetProgress()
 {
-    currentLevel = 0;
-    currentScreen = 0;
-    screens.clear();
-    activeScreen.reset();
+    currentPuzzle = {};
+    puzzles.clear();
+    activePuzzle.reset();
     overworldCheckpoint.reset();
     overworldDiscovery = {};
     worldContext = WorldContext::Overworld;
@@ -59,12 +49,11 @@ void PlayerProfile::resetProgress()
 
 bool PlayerProfile::progressEmpty() const
 {
-    return screens.empty() &&
-        !activeScreen &&
+    return puzzles.empty() &&
+        !activePuzzle &&
         !overworldCheckpoint &&
         overworldDiscovery.screens.empty() &&
-        currentLevel == 0 &&
-        currentScreen == 0;
+        currentPuzzle == PuzzleId {};
 }
 
 PlayerProfile PlayerProfile::settingsOnly() const
@@ -80,29 +69,21 @@ void PlayerProfile::adoptSettingsFrom(const PlayerProfile& other)
     normalize();
 }
 
-void PlayerProfile::recordScreenCompletion(
-    LevelLocation location,
+void PlayerProfile::recordPuzzleCompletion(
+    PuzzleId puzzle,
     int moves,
     std::optional<double> completionTimeSeconds)
 {
-    if (location.level < 0 || location.screen < 0 || moves < 0 ||
+    if (puzzle.value < 0 || moves < 0 ||
         (completionTimeSeconds &&
             (!std::isfinite(*completionTimeSeconds) ||
                 *completionTimeSeconds < 0.0))) {
-        throw std::invalid_argument("invalid screen completion metrics");
+        throw std::invalid_argument("invalid puzzle completion metrics");
     }
-    auto found = std::ranges::find_if(
-        screens,
-        [&](const ScreenProgress& progress) {
-            return progress.level == location.level &&
-                progress.screen == location.screen;
-        });
-    if (found == screens.end()) {
-        screens.push_back({
-            .level = location.level,
-            .screen = location.screen,
-        });
-        found = std::prev(screens.end());
+    auto found = std::ranges::find(puzzles, puzzle, &PuzzleProgress::puzzle);
+    if (found == puzzles.end()) {
+        puzzles.push_back({ .puzzle = puzzle });
+        found = std::prev(puzzles.end());
     }
     found->completed = true;
     if (!found->bestMoves || moves < *found->bestMoves) {
@@ -116,40 +97,23 @@ void PlayerProfile::recordScreenCompletion(
     normalize();
 }
 
-const PlayerProfile::ScreenProgress* PlayerProfile::progressForScreen(
-    LevelLocation location) const
+const PlayerProfile::PuzzleProgress* PlayerProfile::progressForPuzzle(
+    PuzzleId puzzle) const
 {
-    const auto found = std::ranges::find_if(
-        screens,
-        [&](const ScreenProgress& progress) {
-            return progress.level == location.level &&
-                progress.screen == location.screen;
-        });
-    return found == screens.end() ? nullptr : &*found;
+    const auto found = std::ranges::find(puzzles, puzzle, &PuzzleProgress::puzzle);
+    return found == puzzles.end() ? nullptr : &*found;
 }
 
-bool PlayerProfile::screenCompleted(LevelLocation location) const
+bool PlayerProfile::puzzleCompleted(PuzzleId puzzle) const
 {
-    const ScreenProgress* progress = progressForScreen(location);
+    const PuzzleProgress* progress = progressForPuzzle(puzzle);
     return progress && progress->completed;
 }
 
-ScreenSelectorStatus PlayerProfile::selectorStatus(
-    LevelLocation location) const
+PuzzleSelectorStatus PlayerProfile::selectorStatus(PuzzleId puzzle) const
 {
-    if (location.level < 0 || location.screen < 0) {
-        return ScreenSelectorStatus::Unavailable;
-    }
-    if (screenCompleted(location)) {
-        return ScreenSelectorStatus::Solved;
-    }
-    if (location.screen == 0 || screenCompleted({
-            .level = location.level,
-            .screen = location.screen - 1,
-        })) {
-        return ScreenSelectorStatus::Playable;
-    }
-    return ScreenSelectorStatus::Unavailable;
+    if (puzzle.value < 0) return PuzzleSelectorStatus::Unavailable;
+    return puzzleCompleted(puzzle) ? PuzzleSelectorStatus::Solved : PuzzleSelectorStatus::Playable;
 }
 
 } // namespace sokoban

@@ -217,7 +217,7 @@ endif()
 
 set(SHADER_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/shaders")
 set(SHADER_INCLUDE_DIR "${SHADER_SOURCE_DIR}/include")
-set(LEVEL_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/levels")
+set(CAMPAIGN_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/campaign")
 
 if(NOT SOKOBAN_HEADLESS_TESTS_ONLY)
 find_program(GLSLC_EXECUTABLE glslc
@@ -610,15 +610,15 @@ add_library(sokoban_core STATIC
     src/engine/GameplaySession.cpp
     src/engine/Input.cpp
     src/engine/InputBindings.cpp
-    src/engine/LevelTransition.cpp
-    src/engine/Level.cpp
-    src/engine/ScreenLighting.cpp
-    src/engine/LevelCatalog.cpp
+    src/engine/WorldTransition.cpp
+    src/engine/Puzzle.cpp
+    src/engine/BoardLighting.cpp
+    src/engine/PuzzleCatalog.cpp
     src/engine/OverworldMap.cpp
     src/engine/OverworldMapEditor.cpp
     src/engine/OverworldSplatTiling.cpp
     src/engine/OverworldView.cpp
-    src/engine/LevelEditor.cpp
+    src/engine/PuzzleEditor.cpp
     src/engine/MakerAutosaveWriter.cpp
     src/engine/MakerDraftCodec.cpp
     src/engine/MakerDraftStore.cpp
@@ -627,8 +627,8 @@ add_library(sokoban_core STATIC
     src/engine/MakerRecoveryStore.cpp
     src/engine/MakerSession.cpp
     src/engine/MakerSessionGroundPaint.cpp
-    src/engine/LevelProjectStore.cpp
-    src/engine/LevelAssetAssociations.cpp
+    src/engine/PuzzleProjectStore.cpp
+    src/engine/PuzzleAssetAssociations.cpp
     src/engine/Log.cpp
     src/engine/LogQueue.cpp
     src/engine/MirrorParticleEffect.cpp
@@ -651,7 +651,7 @@ add_library(sokoban_core STATIC
     src/engine/GroundGeometry.cpp
     src/engine/CliffWallGeometry.cpp
     src/engine/GroundTileGeometry.cpp
-    src/engine/GroundLevelGeometry.cpp
+    src/engine/BoardGroundGeometry.cpp
     src/engine/RenderFrameBuilderEditor.cpp
     src/engine/RenderFrameParts.cpp
     src/engine/render/RenderTypes.cpp
@@ -852,7 +852,7 @@ if(SOKOBAN_ENABLE_DEVELOPER_TOOLS)
     # This library already owns ImGui; player builds omit both.
     target_sources(sokoban_render_vulkan PRIVATE
         "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/DebugUi.cpp>"
-        "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/LevelEditorDebugUi.cpp>")
+        "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/PuzzleEditorDebugUi.cpp>")
     foreach(imgui_source IN LISTS SOKOBAN_IMGUI_SOURCES)
         target_sources(sokoban_render_vulkan PRIVATE
             "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:${imgui_source}>")
@@ -960,7 +960,7 @@ set_target_properties(sokoban PROPERTIES
 )
 
 # Every build validates the manifest, its external glTF dependencies, playable
-# levels, and compiled shaders before replacing the executable's content tree.
+# campaign puzzles, and compiled shaders before replacing the executable's content tree.
 # The tool copies only reachable assets, keeping vendor packs out of packages.
 #
 # The target has no declared outputs, so it runs on every build; which files a
@@ -986,7 +986,7 @@ endif()
 add_custom_target(sokoban_content ALL
     COMMAND "$<TARGET_FILE:sokoban_content_tool>"
         --assets "${CMAKE_CURRENT_SOURCE_DIR}/assets"
-        --levels "${LEVEL_SOURCE_DIR}"
+        --campaign "${CAMPAIGN_SOURCE_DIR}"
         --shaders "${SHADER_OUTPUT_DIR}"
         --output "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/assets"
         --version "${PROJECT_VERSION}"
@@ -1048,7 +1048,7 @@ target_compile_definitions(sokoban PRIVATE
     SOKOBAN_PROFILE_CONFIG="$<CONFIG>"
     SOKOBAN_PROFILE_COMPILER="${CMAKE_CXX_COMPILER_ID}-${CMAKE_CXX_COMPILER_VERSION}"
     SOKOBAN_PROFILE_SANITIZERS=$<BOOL:${SOKOBAN_ENABLE_SANITIZERS}>
-    "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:SOKOBAN_SOURCE_LEVEL_DIR=\"${LEVEL_SOURCE_DIR}\">"
+    "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:SOKOBAN_SOURCE_CAMPAIGN_DIR=\"${CAMPAIGN_SOURCE_DIR}\">"
     "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:SOKOBAN_SOURCE_ASSET_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/assets\">"
     "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:SOKOBAN_SOURCE_ROOT_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}\">"
 )
@@ -1310,7 +1310,7 @@ if(SOKOBAN_BUILD_TESTS)
     target_include_directories(sokoban_performance_tests PRIVATE src)
     target_compile_definitions(sokoban_performance_tests PRIVATE
         SOKOBAN_PERFORMANCE_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets"
-        SOKOBAN_PERFORMANCE_LEVEL_DIR="${LEVEL_SOURCE_DIR}")
+        SOKOBAN_PERFORMANCE_CAMPAIGN_DIR="${CAMPAIGN_SOURCE_DIR}")
     target_link_libraries(sokoban_performance_tests PRIVATE sokoban_core)
     sokoban_enable_warnings(sokoban_performance_tests)
     sokoban_enable_precompiled_headers(sokoban_performance_tests)
@@ -1540,13 +1540,13 @@ if(SOKOBAN_BUILD_TESTS)
         LIBS sokoban_core
         SOURCES tests/BeamsTests.cpp
     )
-    sokoban_add_test(NAME level
+    sokoban_add_test(NAME puzzle
         LIBS sokoban_core
-        SOURCES tests/LevelTests.cpp
+        SOURCES tests/PuzzleTests.cpp
     )
-    sokoban_add_test(NAME level_catalog
+    sokoban_add_test(NAME puzzle_catalog
         LIBS sokoban_core
-        SOURCES tests/LevelCatalogTests.cpp
+        SOURCES tests/PuzzleCatalogTests.cpp
     )
     sokoban_add_test(NAME overworld_map
         LIBS sokoban_core
@@ -1642,9 +1642,9 @@ if(SOKOBAN_BUILD_TESTS)
         LIBS sokoban_core
         SOURCES tests/CampaignSessionTests.cpp
     )
-    sokoban_add_test(NAME level_transition
+    sokoban_add_test(NAME world_transition
         LIBS sokoban_core
-        SOURCES tests/LevelTransitionTests.cpp
+        SOURCES tests/WorldTransitionTests.cpp
     )
     sokoban_add_test(NAME gameplay_loop
         LIBS sokoban_core
@@ -1743,9 +1743,9 @@ if(SOKOBAN_BUILD_TESTS)
         LIBS sokoban_core
         SOURCES tests/IsoScenePreparerTests.cpp
     )
-    sokoban_add_test(NAME level_editor
+    sokoban_add_test(NAME puzzle_editor
         LIBS sokoban_core
-        SOURCES tests/LevelEditorTests.cpp
+        SOURCES tests/PuzzleEditorTests.cpp
     )
     sokoban_add_test(NAME maker_session
         LIBS sokoban_core
@@ -1759,7 +1759,7 @@ if(SOKOBAN_BUILD_TESTS)
     sokoban_add_test(NAME campaign_library
         LIBS sokoban_core
         SOURCES tests/CampaignLibraryTests.cpp
-        DEFINITIONS "SOKOBAN_TEST_LEVELS=\"${CMAKE_CURRENT_SOURCE_DIR}/levels\""
+        DEFINITIONS "SOKOBAN_TEST_CAMPAIGN=\"${CMAKE_CURRENT_SOURCE_DIR}/campaign\""
     )
     sokoban_add_test(NAME maker_draft_store
         LIBS sokoban_core
@@ -1776,14 +1776,14 @@ if(SOKOBAN_BUILD_TESTS)
         SOURCES tests/MakerAutosaveWriterTests.cpp
     )
     if(SOKOBAN_ENABLE_DEVELOPER_TOOLS AND NOT SOKOBAN_HEADLESS_TESTS_ONLY)
-        sokoban_add_test(NAME level_editor_debug_ui
-            STANDALONE TARGET sokoban_level_editor_debug_ui_tests
+        sokoban_add_test(NAME puzzle_editor_debug_ui
+            STANDALONE TARGET sokoban_puzzle_editor_debug_ui_tests
             LIBS sokoban_render_vulkan
-            SOURCES tests/LevelEditorDebugUiTests.cpp
+            SOURCES tests/PuzzleEditorDebugUiTests.cpp
         )
-        target_include_directories(sokoban_level_editor_debug_ui_tests SYSTEM PRIVATE
+        target_include_directories(sokoban_puzzle_editor_debug_ui_tests SYSTEM PRIVATE
             third_party/imgui)
-        set_tests_properties(level_editor_debug_ui PROPERTIES
+        set_tests_properties(puzzle_editor_debug_ui PROPERTIES
             LABELS "editor;imgui" TIMEOUT 30 SKIP_RETURN_CODE 77)
     endif()
     sokoban_add_test(NAME decoration_mesh_catalog
@@ -2026,10 +2026,10 @@ if(SOKOBAN_BUILD_TESTS)
         LIBS sokoban_core
         SOURCES tests/GroundChunkGeometryTests.cpp
     )
-    sokoban_add_test(NAME ground_level_geometry
-        STANDALONE TARGET sokoban_ground_level_geometry_tests
+    sokoban_add_test(NAME board_ground_geometry
+        STANDALONE TARGET sokoban_board_ground_geometry_tests
         LIBS sokoban_core
-        SOURCES tests/GroundLevelGeometryTests.cpp
+        SOURCES tests/BoardGroundGeometryTests.cpp
     )
     sokoban_add_test(NAME tasks
         LIBS sokoban_core
@@ -2053,9 +2053,9 @@ if(SOKOBAN_BUILD_TESTS)
         SOURCES tests/AtomicFileTests.cpp
         DEFINITIONS SOKOBAN_ENABLE_TEST_HOOKS=1
     )
-    sokoban_add_test(NAME level_project_store
+    sokoban_add_test(NAME puzzle_project_store
         LIBS sokoban_core
-        SOURCES tests/LevelProjectStoreTests.cpp
+        SOURCES tests/PuzzleProjectStoreTests.cpp
         DEFINITIONS SOKOBAN_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
                     SOKOBAN_ENABLE_TEST_HOOKS=1
     )

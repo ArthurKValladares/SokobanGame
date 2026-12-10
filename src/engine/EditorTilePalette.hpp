@@ -9,13 +9,13 @@
 
 namespace sokoban::editorTilePalette {
 
-// Only the palette is grouped. Brushes and screen files still use the exact
+// Only the palette is grouped. Brushes and board files still use the exact
 // variant tile type chosen in the picker or with the eyedropper.
 struct Group {
     std::string_view name;
     std::array<TileType, std::max(groundRockVariantCount, characterRoster.size())> tiles;
     std::size_t count;
-    // Direction variants remain available to saved screens and the eyedropper,
+    // Direction variants remain available to saved boards and the eyedropper,
     // but share one selectable brush in the palette. Rotate changes direction.
     bool rotationOnly = false;
 

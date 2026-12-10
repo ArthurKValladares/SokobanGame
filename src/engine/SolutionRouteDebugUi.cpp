@@ -22,16 +22,14 @@ namespace sokoban {
 namespace {
 
 #if SOKOBAN_ENABLE_DEBUG_UI
-std::string screenLabel(LevelLocation location)
+std::string puzzleLabel(PuzzleId location)
 {
-    return "Level " + std::to_string(location.level) + " / Screen " +
-        std::to_string(location.screen);
+    return "Puzzle " + std::to_string(location.value);
 }
 
-bool locationLess(LevelLocation left, LevelLocation right)
+bool locationLess(PuzzleId left, PuzzleId right)
 {
-    return left.level < right.level ||
-        (left.level == right.level && left.screen < right.screen);
+    return left < right;
 }
 
 std::string routeSlug(const std::filesystem::path& file)
@@ -68,7 +66,7 @@ struct CatalogSnapshot {
 
 struct SolutionRouteDebugUi::Impl {
 #if SOKOBAN_ENABLE_DEBUG_UI
-    std::filesystem::path levelsRoot;
+    std::filesystem::path campaignRoot;
     std::filesystem::path solutionsRoot;
     std::filesystem::path routesRoot;
     std::vector<SolutionRouteSource> sources;
@@ -118,14 +116,14 @@ struct SolutionRouteDebugUi::Impl {
         if (scanning()) return;
         const std::optional<AnimationCatalog> animations = context.animations
             ? std::optional<AnimationCatalog>(*context.animations) : std::nullopt;
-        const auto levels = levelsRoot;
+        const auto root = campaignRoot;
         const auto solutions = solutionsRoot;
         const auto directory = routesRoot;
         try {
             scan = std::async(std::launch::async,
-                [levels, solutions, directory, animations] {
+                [root, solutions, directory, animations] {
                     CatalogSnapshot result;
-                    result.sources = scanSolutionRouteSources(levels, solutions,
+                    result.sources = scanSolutionRouteSources(root, solutions,
                         animations ? &*animations : nullptr);
                     std::ranges::sort(result.sources, [](const auto& left, const auto& right) {
                         return locationLess(left.location, right.location);
@@ -159,7 +157,7 @@ struct SolutionRouteDebugUi::Impl {
                 }
             }
             const auto available = std::ranges::count_if(sources, &SolutionRouteSource::available);
-            setStatus("Checked " + std::to_string(sources.size()) + " screens; " +
+            setStatus("Checked " + std::to_string(sources.size()) + " puzzles; " +
                 std::to_string(available) + " solutions available.");
         } catch (const std::exception& error) {
             scanned = true;
@@ -167,25 +165,25 @@ struct SolutionRouteDebugUi::Impl {
         }
     }
 
-    [[nodiscard]] const SolutionRouteSource* findSource(LevelLocation location) const
+    [[nodiscard]] const SolutionRouteSource* findSource(PuzzleId location) const
     {
         const auto found = std::ranges::find(sources, location, &SolutionRouteSource::location);
         return found == sources.end() ? nullptr : &*found;
     }
 
-    [[nodiscard]] bool selected(LevelLocation location) const
+    [[nodiscard]] bool selected(PuzzleId location) const
     {
-        return std::ranges::find(draft.screens, location) != draft.screens.end();
+        return std::ranges::find(draft.puzzles, location) != draft.puzzles.end();
     }
 
-    void select(LevelLocation location, bool value)
+    void select(PuzzleId location, bool value)
     {
         if (value) {
-            if (!selected(location) && draft.screens.size() < solutionRouteMaximumScreens) {
-                draft.screens.push_back(location);
+            if (!selected(location) && draft.puzzles.size() < solutionRouteMaximumPuzzles) {
+                draft.puzzles.push_back(location);
             }
         } else {
-            std::erase(draft.screens, location);
+            std::erase(draft.puzzles, location);
         }
     }
 
@@ -194,12 +192,12 @@ struct SolutionRouteDebugUi::Impl {
         if (!validSolutionRouteSlug(name)) {
             return "Use 1-64 letters, digits, '-' or '_' for the route name; start with a letter or digit.";
         }
-        if (draft.screens.empty()) return "Select at least one screen with an available solution.";
-        if (draft.screens.size() > solutionRouteMaximumScreens) return "A route can contain at most 256 screens.";
-        for (const auto location : draft.screens) {
+        if (draft.puzzles.empty()) return "Select at least one puzzle with an available solution.";
+        if (draft.puzzles.size() > solutionRouteMaximumPuzzles) return "A route can contain at most 256 puzzles.";
+        for (const auto location : draft.puzzles) {
             const auto* source = findSource(location);
             if (source == nullptr || !source->available()) {
-                return screenLabel(location) + " has no available solution. Remove it or refresh the catalog.";
+                return puzzleLabel(location) + " has no available solution. Remove it or refresh the catalog.";
             }
         }
         return {};
@@ -261,7 +259,7 @@ struct SolutionRouteDebugUi::Impl {
         ImGui::BeginDisabled(scanning() || context.runPending || dirty());
         if (ImGui::Button("New route")) {
             newDocument();
-            setStatus("New route: choose a name and screens.");
+            setStatus("New route: choose a name and puzzles.");
         }
         ImGui::EndDisabled();
         showHelp("Save or revert changes before opening another route.");
@@ -302,12 +300,12 @@ struct SolutionRouteDebugUi::Impl {
         if (ImGui::Button("Save route")) (void)saveDraft(draft.name, false);
         ImGui::EndDisabled();
         nextToolbarButton("Save as...");
-        bool screensUsable = !draft.screens.empty();
-        for (const auto location : draft.screens) {
+        bool puzzlesUsable = !draft.puzzles.empty();
+        for (const auto location : draft.puzzles) {
             const auto* source = findSource(location);
-            screensUsable = screensUsable && source != nullptr && source->available();
+            puzzlesUsable = puzzlesUsable && source != nullptr && source->available();
         }
-        ImGui::BeginDisabled(!screensUsable);
+        ImGui::BeginDisabled(!puzzlesUsable);
         if (ImGui::Button("Save as...")) {
             saveAsName = draft.name.empty() ? "new-route" : draft.name + "-copy";
             popupError.clear();
@@ -339,88 +337,49 @@ struct SolutionRouteDebugUi::Impl {
         }
     }
 
-    void drawScreenCatalog(const Context& context)
+    void drawPuzzleCatalog(const Context& context)
     {
-        ImGui::SeparatorText("Choose screens");
+        ImGui::SeparatorText("Choose puzzles");
         const auto available = static_cast<std::size_t>(std::ranges::count_if(sources,
             &SolutionRouteSource::available));
-        ImGui::Text("%zu selected / %zu available / %zu total", draft.screens.size(), available, sources.size());
+        ImGui::Text("%zu selected / %zu available / %zu total", draft.puzzles.size(), available, sources.size());
         ImGui::BeginDisabled(scanning() || context.runPending);
-        ImGui::BeginDisabled(available == 0 || available > solutionRouteMaximumScreens);
+        ImGui::BeginDisabled(available == 0 || available > solutionRouteMaximumPuzzles);
         if (ImGui::Button("All available")) {
-            draft.screens.clear();
+            draft.puzzles.clear();
             for (const auto& source : sources) {
-                if (source.available()) draft.screens.push_back(source.location);
+                if (source.available()) draft.puzzles.push_back(source.location);
             }
         }
         ImGui::EndDisabled();
-        if (available > solutionRouteMaximumScreens) showHelp("Choose up to 256 screens per route.");
+        if (available > solutionRouteMaximumPuzzles) showHelp("Choose up to 256 puzzles per route.");
         nextToolbarButton("None");
-        ImGui::BeginDisabled(draft.screens.empty());
-        if (ImGui::Button("None")) draft.screens.clear();
+        ImGui::BeginDisabled(draft.puzzles.empty());
+        if (ImGui::Button("None")) draft.puzzles.clear();
         ImGui::EndDisabled();
-        if (ImGui::BeginChild("RouteScreenCatalog", { 0.0f, 270.0f }, ImGuiChildFlags_Borders)) {
-            std::size_t begin = 0;
-            while (begin < sources.size()) {
-                const int level = sources[begin].location.level;
-                std::size_t end = begin;
-                std::size_t usable = 0;
-                std::size_t chosen = 0;
-                while (end < sources.size() && sources[end].location.level == level) {
-                    if (sources[end].available()) {
-                        ++usable;
-                        chosen += selected(sources[end].location) ? 1U : 0U;
-                    }
-                    ++end;
-                }
-                ImGui::PushID(level);
-                bool all = usable != 0 && chosen == usable;
-                const bool mixed = chosen != 0 && chosen < usable;
-                if (mixed) ImGui::PushItemFlag(ImGuiItemFlags_MixedValue, true);
-                const bool wouldExceed = draft.screens.size() + usable - chosen > solutionRouteMaximumScreens;
-                ImGui::BeginDisabled(usable == 0 || (!all && wouldExceed));
-                const bool toggled = ImGui::Checkbox("##SelectLevel", &all);
+        if (ImGui::BeginChild("RoutePuzzleCatalog", { 0.0f, 270.0f }, ImGuiChildFlags_Borders)) {
+            for (const auto& source : sources) {
+                ImGui::PushID(source.location.value);
+                bool checked = selected(source.location);
+                const bool capacity = draft.puzzles.size() >= solutionRouteMaximumPuzzles && !checked;
+                ImGui::BeginDisabled((!source.available() && !checked) || capacity);
+                const auto label = source.label.empty() ? puzzleLabel(source.location) : source.label;
+                if (ImGui::Checkbox("##Puzzle", &checked)) select(source.location, checked);
                 ImGui::EndDisabled();
-                if (mixed) ImGui::PopItemFlag();
-                showHelp("Select or clear every available solution in this level.");
-                if (toggled) {
-                    for (std::size_t index = begin; index < end; ++index) {
-                        if (sources[index].available()) select(sources[index].location, all);
-                    }
-                }
                 ImGui::SameLine();
-                const auto title = "Level " + std::to_string(level) + " (" +
-                    std::to_string(usable) + "/" + std::to_string(end - begin) + " solutions)";
-                if (ImGui::TreeNodeEx("Screens", ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_SpanAvailWidth,
-                        "%s", title.c_str())) {
-                    for (std::size_t index = begin; index < end; ++index) {
-                        const auto& source = sources[index];
-                        ImGui::PushID(source.location.screen);
-                        bool checked = selected(source.location);
-                        const bool capacity = draft.screens.size() >= solutionRouteMaximumScreens && !checked;
-                        ImGui::BeginDisabled((!source.available() && !checked) || capacity);
-                        const auto label = source.label.empty() ? screenLabel(source.location) : source.label;
-                        if (ImGui::Checkbox("##Screen", &checked)) select(source.location, checked);
-                        ImGui::EndDisabled();
-                        ImGui::SameLine();
-                        ImGui::TextUnformatted(label.c_str());
-                        ImGui::SameLine();
-                        if (source.available()) {
-                            ImGui::TextDisabled("%zu inputs", source.inputs);
-                            showHelp(pathText(source.solutionFile));
-                        } else {
-                            ImGui::TextColored({ 1.0f, 0.65f, 0.3f, 1.0f }, "Unavailable");
-                            showHelp(source.error);
-                        }
-                        if (capacity) showHelp("A route can contain at most 256 screens.");
-                        ImGui::PopID();
-                    }
-                    ImGui::TreePop();
+                ImGui::TextUnformatted(label.c_str());
+                ImGui::SameLine();
+                if (source.available()) {
+                    ImGui::TextDisabled("%zu inputs", source.inputs);
+                    showHelp(pathText(source.solutionFile));
+                } else {
+                    ImGui::TextColored({ 1.0f, 0.65f, 0.3f, 1.0f }, "Unavailable");
+                    showHelp(source.error);
                 }
+                if (capacity) showHelp("A route can contain at most 256 puzzles.");
                 ImGui::PopID();
-                begin = end;
             }
-            if (sources.empty()) ImGui::TextDisabled("No campaign screens found. Check the catalog status and refresh.");
+            if (sources.empty()) ImGui::TextDisabled("No campaign puzzles found. Check the catalog status and refresh.");
         }
         ImGui::EndChild();
         ImGui::EndDisabled();
@@ -429,35 +388,35 @@ struct SolutionRouteDebugUi::Impl {
     void drawPlaybackOrder(const Context& context)
     {
         ImGui::SeparatorText("Playback order");
-        if (draft.screens.empty()) ImGui::TextDisabled("Select screens above to build a route.");
+        if (draft.puzzles.empty()) ImGui::TextDisabled("Select puzzles above to build a route.");
         ImGui::BeginDisabled(scanning() || context.runPending);
         std::optional<std::size_t> remove;
         std::optional<std::pair<std::size_t, int>> reorder;
-        for (std::size_t index = 0; index < draft.screens.size(); ++index) {
+        for (std::size_t index = 0; index < draft.puzzles.size(); ++index) {
             ImGui::PushID(static_cast<int>(index));
             ImGui::BeginDisabled(index == 0);
             const bool moveUp = ImGui::SmallButton("Up");
             ImGui::EndDisabled();
             nextToolbarButton("Down");
-            ImGui::BeginDisabled(index + 1 == draft.screens.size());
+            ImGui::BeginDisabled(index + 1 == draft.puzzles.size());
             const bool moveDown = ImGui::SmallButton("Down");
             ImGui::EndDisabled();
             nextToolbarButton("Remove");
             if (ImGui::SmallButton("Remove")) remove = index;
             ImGui::SameLine();
-            const auto* source = findSource(draft.screens[index]);
-            const auto label = source && !source->label.empty() ? source->label : screenLabel(draft.screens[index]);
+            const auto* source = findSource(draft.puzzles[index]);
+            const auto label = source && !source->label.empty() ? source->label : puzzleLabel(draft.puzzles[index]);
             ImGui::Text("%zu. %s%s", index + 1, label.c_str(),
                 source && source->available() ? "" : " (unavailable)");
             if (moveUp) reorder = std::pair { index, -1 };
             if (moveDown) reorder = std::pair { index, 1 };
             ImGui::PopID();
         }
-        if (remove) draft.screens.erase(draft.screens.begin() + static_cast<std::ptrdiff_t>(*remove));
+        if (remove) draft.puzzles.erase(draft.puzzles.begin() + static_cast<std::ptrdiff_t>(*remove));
         else if (reorder) {
             const auto [index, direction] = *reorder;
             const auto next = direction < 0 ? index - 1 : index + 1;
-            std::swap(draft.screens[index], draft.screens[next]);
+            std::swap(draft.puzzles[index], draft.puzzles[next]);
         }
         ImGui::EndDisabled();
     }
@@ -518,14 +477,14 @@ void SolutionRouteDebugUi::draw(const Context& context)
 {
 #if SOKOBAN_ENABLE_DEBUG_UI
     impl_->collectScan();
-    const bool rootsChanged = impl_->levelsRoot != context.levelsRoot ||
+    const bool rootsChanged = impl_->campaignRoot != context.campaignRoot ||
         impl_->solutionsRoot != context.solutionsRoot || impl_->routesRoot != context.routesRoot;
     if (rootsChanged) {
         if (impl_->scanning()) {
             ImGui::TextDisabled("Waiting for the previous catalog refresh...");
             return;
         }
-        impl_->levelsRoot = context.levelsRoot;
+        impl_->campaignRoot = context.campaignRoot;
         impl_->solutionsRoot = context.solutionsRoot;
         impl_->routesRoot = context.routesRoot;
         impl_->sources.clear();
@@ -540,7 +499,7 @@ void SolutionRouteDebugUi::draw(const Context& context)
         "Run closes this editor and starts an isolated performance run.");
     impl_->drawLibrary(context);
     impl_->drawDraftActions(context);
-    impl_->drawScreenCatalog(context);
+    impl_->drawPuzzleCatalog(context);
     impl_->drawPlaybackOrder(context);
     ImGui::Separator();
     const bool canRun = !impl_->scanning() && !context.runPending && context.runAvailable && !impl_->dirty() &&

@@ -24,7 +24,7 @@ struct TemporaryDirectory {
     }
 };
 
-Level::Definition unfinishedPuzzle()
+Puzzle::Definition unfinishedPuzzle()
 {
     return {
         .layers = { { "...", "..." }, { "   ", "   " } },
@@ -72,7 +72,7 @@ void testRecoveryPersistsBothModesWithoutUpdatingSavedDrafts()
     const auto restoredPuzzle = reopened.load(MakerRecoveryKind::Puzzle);
     CHECK(restoredPuzzle && restoredPuzzle->draftName == "Puzzle");
     CHECK(restoredPuzzle && restoredPuzzle->draftId == "0123456789abcdef0123456789abcdef");
-    CHECK(restoredPuzzle && std::get<Level::Definition>(restoredPuzzle->document) == edited);
+    CHECK(restoredPuzzle && std::get<Puzzle::Definition>(restoredPuzzle->document) == edited);
     CHECK(saved.load("Puzzle") == puzzle);
     const auto restoredOverworld = reopened.load(MakerRecoveryKind::Overworld);
     CHECK(restoredOverworld && restoredOverworld->draftName.empty() && restoredOverworld->activeScreen == OverworldScreenId { 2 });
@@ -104,14 +104,14 @@ void testInterruptedRecoveryWritePreservesPreviousSnapshot()
     atomicFile::failReplaceAfterForTesting(0, std::errc::permission_denied);
     checkThrows([&] { store.save({ .document = edited }); }, "interrupted autosave");
     const auto recovered = store.load(MakerRecoveryKind::Puzzle);
-    CHECK(recovered && std::get<Level::Definition>(recovered->document) == puzzle);
+    CHECK(recovered && std::get<Puzzle::Definition>(recovered->document) == puzzle);
 
     atomicFile::failReplaceAfterForTesting(0, std::errc::permission_denied);
     checkThrows([&] { store.discard(MakerRecoveryKind::Puzzle); }, "interrupted discard");
     CHECK(store.load(MakerRecoveryKind::Puzzle).has_value());
     store.save({ .document = edited });
     const auto newer = store.load(MakerRecoveryKind::Puzzle);
-    CHECK(newer && std::get<Level::Definition>(newer->document) == edited);
+    CHECK(newer && std::get<Puzzle::Definition>(newer->document) == edited);
 }
 
 void testCorruptAutosaveRemainsIsolated()

@@ -1,0 +1,2431 @@
+// Headless tests for the .scr parser, serializer, normalization, and queries.
+
+#include "TestHarness.hpp"
+
+#include "engine/Puzzle.hpp"
+#include "engine/LightingMoodJson.hpp"
+#include "engine/Solution.hpp"
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <iostream>
+#include <limits>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace {
+
+using namespace sokoban;
+
+void checkThrowsContaining(const std::function<void()>& operation, std::string_view expected)
+{
+    try {
+        operation();
+        CHECK(false);
+    } catch (const std::runtime_error& error) {
+        CHECK_MESSAGE(std::string_view(error.what()).find(expected) != std::string_view::npos,
+            ("Expected '" + std::string(expected) + "' in: " + error.what()).c_str());
+    } catch (...) {
+        CHECK(false);
+    }
+}
+
+void testLegacyAndLayeredParsing()
+{
+    TEST("legacyAndLayeredParsing");
+    const std::vector<std::string> legacy { "C.", " #" };
+    const Puzzle::LayerRows legacyLayers = Puzzle::parseLayerRows(legacy, "legacy");
+    CHECK(legacyLayers.size() == 1);
+    CHECK(legacyLayers[0] == legacy);
+
+    const std::vector<std::string> layered {
+        "",
+        "@layer 0",
+        "...",
+        "...",
+        "",
+        "@layer 1",
+        "C R",
+        "",
+    };
+    const Puzzle::LayerRows layers = Puzzle::parseLayerRows(layered, "layered");
+    CHECK(layers.size() == 2);
+    CHECK(layers[0] == std::vector<std::string>({ "...", "..." }));
+    CHECK(layers[1] == std::vector<std::string>({ "C R" }));
+}
+
+void testButtonPlacementsRoundTripAndKeepPlateSemantics()
+{
+    TEST("buttonPlacementsRoundTripAndKeepPlateSemantics");
+    constexpr std::array buttons { TileType::ButtonNorth, TileType::ButtonEast,
+        TileType::ButtonSouth, TileType::ButtonWest };
+    const Puzzle::Definition definition {
+        .layers = { { "......" }, { "Qbyz~G" } },
+        .gates = { { .cell = { 5, 0, 1 },
+                     .pressurePlates = { { 1, 0, 1 }, { 2, 0, 1 },
+                                        { 3, 0, 1 }, { 4, 0, 1 } } } },
+    };
+    const auto lines = Puzzle::serializeDefinition(definition);
+    CHECK(Puzzle::parseDefinition(lines, "button placements") == definition);
+    const Puzzle puzzle = Puzzle::loadFromLines(lines, "button placements");
+    CHECK(puzzle.pressurePlates().size() == buttons.size());
+    for (std::size_t index = 0; index < buttons.size(); ++index) {
+        const TileType tile = buttons[index];
+        const GridPosition3 cell { static_cast<int>(index + 1), 0, 1 };
+        CHECK(puzzle.tileAt(cell.x, cell.y, cell.z) == tile);
+        CHECK(puzzle.plateAt(cell) == tile);
+        CHECK(puzzle.isWalkable(cell));
+        CHECK(tileTypeIsButton(tile) && tileTypeIsSignalSource(tile));
+        CHECK(tileTypeIsPlate(tile) && tileTypeIsSurfaceEntity(tile));
+        CHECK(!tileTypeIsSolidBlock(tile));
+        CHECK(buttonOrientationQuarterTurns(tile) == index);
+        CHECK(charToTileType(tileTypeToChar(tile)) == tile);
+        CHECK(tileTypeFromName(tileTypeName(tile)) == tile);
+    }
+
+    auto covered = definition;
+    covered.layers[1][0] = "QRRRRG";
+    for (std::size_t index = 0; index < buttons.size(); ++index) {
+        covered.plates.push_back({ { static_cast<int>(index + 1), 0, 1 }, buttons[index] });
+    }
+    const auto coveredLines = Puzzle::serializeDefinition(covered);
+    CHECK(Puzzle::parseDefinition(coveredLines, "covered button placements") == covered);
+    const Puzzle coveredPuzzle = Puzzle::loadFromLines(coveredLines, "covered button placements");
+    CHECK(coveredPuzzle.pressurePlates() == puzzle.pressurePlates());
+    for (std::size_t index = 0; index < buttons.size(); ++index) {
+        CHECK(coveredPuzzle.plateAt({ static_cast<int>(index + 1), 0, 1 }) == buttons[index]);
+    }
+    CHECK(TileType::Button == TileType::ButtonNorth);
+    CHECK(tileTypeToChar(TileType::Button) == 'b');
+    CHECK(tileTypeFromName("Button") == TileType::ButtonNorth);
+    CHECK(!tileTypeIsButton(TileType::PressurePlate));
+    CHECK(!buttonOrientationQuarterTurns(TileType::PressurePlate));
+    const auto legacyCovered = Puzzle::parseDefinition({
+        "@plate {\"cell\":[0,0,1],\"tile\":\"Button\"}",
+        "@layer 0", ".", "@layer 1", "Q",
+    }, "legacy covered button");
+    CHECK(legacyCovered.plates[0].tile == TileType::ButtonNorth);
+    const auto legacyLines = Puzzle::serializeDefinition(legacyCovered);
+    CHECK(std::ranges::find(legacyLines,
+        "@plate {\"cell\":[0,0,1],\"tile\":\"Button\"}") != legacyLines.end());
+    CHECK(Puzzle::parseDefinition(legacyLines, "saved legacy button") == legacyCovered);
+}
+
+void testLeverPlacementsRoundTripAndKeepPlateSemantics()
+{
+    TEST("leverPlacementsRoundTripAndKeepPlateSemantics");
+    constexpr std::array levers { TileType::LeverNorth, TileType::LeverEast,
+        TileType::LeverSouth, TileType::LeverWest };
+    const Puzzle::Definition definition {
+        .layers = { { "......" }, { "Q%&[]G" } },
+        .gates = { { .cell = { 5, 0, 1 },
+                     .pressurePlates = { { 1, 0, 1 }, { 2, 0, 1 },
+                                        { 3, 0, 1 }, { 4, 0, 1 } } } },
+    };
+    const auto lines = Puzzle::serializeDefinition(definition);
+    CHECK(Puzzle::parseDefinition(lines, "lever placements") == definition);
+    const Puzzle puzzle = Puzzle::loadFromLines(lines, "lever placements");
+    CHECK(puzzle.pressurePlates().size() == levers.size());
+    auto covered = definition;
+    covered.layers[1][0] = "QRRRRG";
+    for (std::size_t index = 0; index < levers.size(); ++index) {
+        const TileType tile = levers[index];
+        const GridPosition3 cell { static_cast<int>(index + 1), 0, 1 };
+        CHECK(puzzle.plateAt(cell) == tile);
+        CHECK(puzzle.isWalkable(cell));
+        CHECK(tileTypeIsLever(tile) && tileTypeIsSignalSource(tile));
+        CHECK(tileTypeIsPlate(tile) && tileTypeIsSurfaceEntity(tile));
+        CHECK(!tileTypeIsSolidBlock(tile));
+        CHECK(leverOrientationQuarterTurns(tile) == index);
+        CHECK(charToTileType(tileTypeToChar(tile)) == tile);
+        CHECK(tileTypeFromName(tileTypeName(tile)) == tile);
+        covered.plates.push_back({ cell, tile });
+    }
+    const auto coveredLines = Puzzle::serializeDefinition(covered);
+    CHECK(Puzzle::parseDefinition(coveredLines, "covered lever placements") == covered);
+    const Puzzle coveredPuzzle = Puzzle::loadFromLines(coveredLines, "covered lever placements");
+    CHECK(coveredPuzzle.pressurePlates() == puzzle.pressurePlates());
+    for (std::size_t index = 0; index < levers.size(); ++index) {
+        CHECK(coveredPuzzle.plateAt({ static_cast<int>(index + 1), 0, 1 }) == levers[index]);
+    }
+    CHECK(tileTypeFromName("Lever") == TileType::LeverNorth);
+    CHECK(!tileTypeIsLever(TileType::ButtonNorth));
+    CHECK(!leverOrientationQuarterTurns(TileType::ButtonNorth));
+}
+
+void testSerializationRoundTrip()
+{
+    TEST("serializationRoundTrip");
+    const Puzzle::LayerRows single { { "C.", " #" } };
+    CHECK(Puzzle::serializeLayerRows(single) == single[0]);
+
+    const Puzzle::LayerRows layered {
+        { "....", ".." },
+        { "C R", "  #" },
+    };
+    const std::vector<std::string> serialized = Puzzle::serializeLayerRows(layered);
+    CHECK(serialized.front() == "@layer 0");
+    CHECK(serialized[3].empty());
+    CHECK(serialized[4] == "@layer 1");
+    CHECK(Puzzle::parseLayerRows(serialized, "round trip") == layered);
+}
+
+void testRobotHeadingsRoundTripAsMovableUnits()
+{
+    TEST("robotHeadingsRoundTripAsMovableUnits");
+    constexpr std::array robots { TileType::RobotNorth, TileType::RobotEast,
+        TileType::RobotSouth, TileType::RobotWest };
+    const Puzzle::Definition definition {
+        .layers = { { "......" }, { "Q{}:; " } },
+        .plates = { { { 2, 0, 1 }, TileType::PressurePlate } },
+        .objectLinks = { { .cell = { 3, 0, 1 }, .color = { 0.2f, 0.4f, 0.8f } } },
+    };
+    const auto lines = Puzzle::serializeDefinition(definition);
+    CHECK(Puzzle::parseDefinition(lines, "robot headings") == definition);
+    const Puzzle puzzle = Puzzle::loadFromLines(lines, "robot headings");
+    CHECK(puzzle.movableTiles().size() == robots.size());
+    for (std::size_t index = 0; index < robots.size(); ++index) {
+        const TileType tile = robots[index];
+        const GridPosition3 cell { static_cast<int>(index + 1), 0, 1 };
+        CHECK(puzzle.movableTiles()[index].type == tile);
+        CHECK(puzzle.movableTiles()[index].position == cell);
+        CHECK(tileTypeIsRobot(tile));
+        CHECK(tileTypeIsMovableObject(tile));
+        CHECK(tileTypeOccupiesBoardCell(tile));
+        CHECK(tileTypeCanStandOnPlate(tile));
+        CHECK(tileTypeCanCoverSurface(tile, TileType::PressurePlate));
+        CHECK(!tileTypeCanCoverSurface(tile, TileType::RailStraightEastWest));
+        CHECK(!tileTypeAllowsEntity(tile));
+        CHECK(robotOrientationQuarterTurns(tile) == index);
+        CHECK(charToTileType(tileTypeToChar(tile)) == tile);
+        CHECK(tileTypeFromName(tileTypeName(tile)) == tile);
+        CHECK(rotateTileType(tile, 1) == robots[(index + 1) % robots.size()]);
+        CHECK(rotateTileType(tile, -1) == robots[(index + 3) % robots.size()]);
+        CHECK(puzzle.tileAt(cell.x, cell.y, cell.z) ==
+            (index == 1 ? TileType::PressurePlate : TileType::Air));
+    }
+    CHECK(puzzle.plateAt({ 2, 0, 1 }) == TileType::PressurePlate);
+    CHECK(puzzle.movableLinkColor(2) == std::optional<Vec3>(Vec3 { 0.2f, 0.4f, 0.8f }));
+    CHECK(tileTypeFromName("Robot") == TileType::RobotNorth);
+    CHECK(!tileTypeIsRobot(TileType::Rock));
+    CHECK(!robotOrientationQuarterTurns(TileType::Rock));
+}
+
+void testRoundRocksRoundTripAsLinkedMovableUnits()
+{
+    TEST("roundRocksRoundTripAsLinkedMovableUnits");
+    const Puzzle::Definition definition {
+        .layers = { { "...." }, { "Q\\R " } },
+        .plates = { { { 1, 0, 1 }, TileType::PressurePlate } },
+        .objectLinks = {
+            { .cell = { 1, 0, 1 }, .color = { 0.2f, 0.4f, 0.8f } },
+            { .cell = { 2, 0, 1 }, .color = { 0.2f, 0.4f, 0.8f } },
+        },
+    };
+    const auto lines = Puzzle::serializeDefinition(definition);
+    CHECK(Puzzle::parseDefinition(lines, "round rock authoring") == definition);
+    const Puzzle puzzle = Puzzle::loadFromLines(lines, "round rock authoring");
+    CHECK(puzzle.movableTiles().size() == 2);
+    CHECK(puzzle.movableTiles()[0].type == TileType::RoundRock);
+    CHECK(puzzle.movableTiles()[0].position == GridPosition3({ 1, 0, 1 }));
+    CHECK(puzzle.movableTiles()[1].type == TileType::Rock);
+    CHECK(puzzle.movablesAreLinked(0, 1));
+    CHECK(puzzle.tileAt(1, 0, 1) == TileType::PressurePlate);
+    CHECK(tileTypeIsMovableObject(TileType::RoundRock));
+    CHECK(tileTypeCanStandOnPlate(TileType::RoundRock));
+    CHECK(tileTypeToChar(TileType::RoundRock) == '\\');
+    CHECK(charToTileType('\\') == TileType::RoundRock);
+    CHECK(tileTypeFromName("Round Rock") == TileType::RoundRock);
+    CHECK(tileTypeFromName(tileTypeName(TileType::RoundRock)) == TileType::RoundRock);
+}
+
+void testCrystalAuthoringPreservesLegacySymbols()
+{
+    TEST("crystalAuthoringPreservesLegacySymbols");
+    CHECK(charToTileType('b') == TileType::ButtonNorth);
+    CHECK(charToTileType('g') == TileType::MinecartGate);
+    for (const auto& definition : tileTypeDefinitions()) {
+        CHECK(charToTileType(tileTypeToChar(definition.type)) == definition.type);
+    }
+    Puzzle::Definition definition { .layers = { { "....." }, { "QR\\b " } } };
+    definition.layers[1][0][1] = tileTypeToChar(TileType::Crystal);
+    definition.layers[1][0][2] = tileTypeToChar(TileType::SkippingCrystal);
+    const auto lines = Puzzle::serializeDefinition(definition);
+    CHECK(Puzzle::parseDefinition(lines, "crystals") == definition);
+    for (const auto& line : lines) {
+        CHECK(line.find('\x01') == std::string::npos);
+        CHECK(line.find('\x02') == std::string::npos);
+    }
+    const auto puzzle = Puzzle::loadFromLines(lines, "crystals");
+    CHECK(puzzle.movableTiles().size() == 2);
+    CHECK(puzzle.movableTiles()[0].type == TileType::Crystal);
+    CHECK(puzzle.movableTiles()[1].type == TileType::SkippingCrystal);
+    CHECK(puzzle.pressurePlates().size() == 1);
+    CHECK(tileTypeIsMovableObject(TileType::Crystal));
+    CHECK(tileTypeIsSkippingStone(TileType::SkippingCrystal));
+    CHECK(!tileTypeIsSkippingStone(TileType::Crystal));
+    // Single-layer saves must still include a layer header before metadata.
+    definition.layers = { { "Q " } };
+    definition.layers[0][0][1] = tileTypeToChar(TileType::Crystal);
+    CHECK(Puzzle::parseDefinition(Puzzle::serializeDefinition(definition), "single crystal") == definition);
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition({ "@crystal {\"cell\":[1,0,1]}",
+            "@layer 0", "..", "@layer 1", "Qb" }, "bad crystal");
+    }, "matching rock tile");
+}
+
+void testGemsAndReceiversRoundTripWithoutChangingLegacySymbols()
+{
+    TEST("gemsAndReceiversRoundTripWithoutChangingLegacySymbols");
+    CHECK(charToTileType('R') == TileType::Rock);
+    CHECK(charToTileType('P') == TileType::PressurePlate);
+    CHECK(tileTypeFromName("Gem") == TileType::Gem);
+    CHECK(tileTypeFromName("Gem Receiver") == TileType::GemReceiver);
+    CHECK(tileTypeIsMovableObject(TileType::Gem));
+    CHECK(tileTypeOccupiesBoardCell(TileType::Gem));
+    CHECK(!tileTypeIsOrganic(TileType::Gem));
+    CHECK(!tileTypeIsStone(TileType::Gem));
+    CHECK(tileTypeIsPlate(TileType::GemReceiver));
+    CHECK(tileTypeAllowsEntity(TileType::GemReceiver));
+    CHECK(!tileTypeIsSignalSource(TileType::GemReceiver));
+    CHECK(tileTypeCanCoverSurface(TileType::Gem, TileType::GemReceiver));
+
+    Puzzle::Definition definition {
+        .layers = { { "......" }, { "QRPP R" } },
+        .plates = {
+            { .cell = { 1, 0, 1 }, .tile = TileType::GemReceiver },
+            { .cell = { 5, 0, 1 }, .tile = TileType::PressurePlate },
+        },
+    };
+    definition.layers[1][0][1] = tileTypeToChar(TileType::Gem);
+    definition.layers[1][0][2] = tileTypeToChar(TileType::GemReceiver);
+    definition.layers[1][0][5] = tileTypeToChar(TileType::Gem);
+    const auto lines = Puzzle::serializeDefinition(definition);
+    CHECK(Puzzle::parseDefinition(lines, "gem puzzle") == definition);
+    for (const auto& line : lines) {
+        for (const char character : line)
+            CHECK(static_cast<unsigned char>(character) >= 0x20 &&
+                static_cast<unsigned char>(character) <= 0x7e);
+    }
+    CHECK(std::ranges::find(lines, R"(@gem {"cell":[1,0,1]})") != lines.end());
+    CHECK(std::ranges::find(lines, R"(@gemreceiver {"cell":[2,0,1]})") != lines.end());
+    CHECK(std::ranges::find(lines, R"(@plate {"cell":[1,0,1],"tile":"Gem Receiver"})") != lines.end());
+    const Puzzle puzzle = Puzzle::loadFromLines(lines, "gem puzzle");
+    CHECK(puzzle.movableTiles().size() == 2);
+    CHECK(puzzle.movableTiles()[0].type == TileType::Gem);
+    CHECK(puzzle.movableTiles()[1].type == TileType::Gem);
+    CHECK(puzzle.gemReceivers() == std::vector<GridPosition3>({ { 1, 0, 1 }, { 2, 0, 1 } }));
+    CHECK(puzzle.pressurePlates() == std::vector<GridPosition3>({ { 3, 0, 1 }, { 5, 0, 1 } }));
+    CHECK(puzzle.plateAt({ 1, 0, 1 }) == TileType::GemReceiver);
+    CHECK(puzzle.tileAt(1, 0, 1) == TileType::GemReceiver);
+    CHECK(puzzle.isWalkable({ 1, 0, 1 }));
+
+    definition.layers = { { "QR" } };
+    definition.plates.clear();
+    definition.layers[0][0][1] = tileTypeToChar(TileType::Gem);
+    CHECK(Puzzle::parseDefinition(Puzzle::serializeDefinition(definition), "single gem layer") == definition);
+    definition.layers[0][0][1] = tileTypeToChar(TileType::GemReceiver);
+    CHECK(Puzzle::parseDefinition(Puzzle::serializeDefinition(definition), "single receiver layer") == definition);
+
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition({ R"(@gem {"cell":[1,0,0]})", "@layer 0", "QP" }, "bad gem");
+    }, "requires a rock tile");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition({ R"(@gemreceiver {"cell":[1,0,0]})", "@layer 0", "QR" }, "bad receiver");
+    }, "requires a pressure plate tile");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition({ R"(@gem {"cell":[1,0,0]})", R"(@gem {"cell":[1,0,0]})",
+            "@layer 0", "QR" }, "duplicate gem");
+    }, "Duplicate gem piece cell");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition({ R"(@gemreceiver {"cell":[2,0,0]})", "@layer 0", "QP" }, "outside receiver");
+    }, "outside board");
+}
+
+void testPlainMirrorsAreMirrorRecordsOverTheMirrorSymbols()
+{
+    TEST("plainMirrorsAreMirrorRecordsOverTheMirrorSymbols");
+    // The four symbols a mirror has always had are still the magic mirrors,
+    // so every screen written before plain mirrors existed reads as it did.
+    CHECK(charToTileType('1') == TileType::MagicMirrorNorthWest);
+    CHECK(charToTileType('2') == TileType::MagicMirrorNorthEast);
+    CHECK(charToTileType('3') == TileType::MagicMirrorSouthWest);
+    CHECK(charToTileType('4') == TileType::MagicMirrorSouthEast);
+    // So are their stored names, which saves and recorded solutions hold,
+    // and the ids those names stand for.
+    CHECK(tileTypeName(TileType::MagicMirrorNorthWest) == "Mirror North-West");
+    CHECK(tileTypeFromName("Mirror South-East") == TileType::MagicMirrorSouthEast);
+    CHECK(static_cast<int>(TileType::MagicMirrorNorthWest) == 22);
+    CHECK(tileTypeFromName("Plain Mirror South-East") == TileType::PlainMirrorSouthEast);
+    // What a player reads is the other way about.
+    CHECK(tileTypeDisplayName(TileType::MagicMirrorNorthWest) == "Magic Mirror North-West");
+    CHECK(tileTypeDisplayName(TileType::PlainMirrorNorthWest) == "Mirror North-West");
+    CHECK(tileTypeDisplayName(TileType::PlainMirrorSouthEast) == "Mirror South-East");
+
+    Puzzle::Definition definition {
+        .layers = { { "......" }, { "Q1234." }, { "      " } } };
+    definition.layers[1][0][2] = tileTypeToChar(TileType::PlainMirrorNorthEast);
+    definition.layers[1][0][4] = tileTypeToChar(TileType::PlainMirrorSouthEast);
+    definition.layers[2][0][5] = tileTypeToChar(TileType::PlainMirrorSouthWest);
+    const auto lines = Puzzle::serializeDefinition(definition);
+    // On disk a plain mirror is a record over the magic mirror facing the
+    // same corner, so the grid stays printable and still shows the mirror.
+    for (const auto& line : lines) {
+        for (const char character : line) {
+            CHECK(static_cast<unsigned char>(character) >= 0x20);
+        }
+    }
+    const auto has = [&](const std::string& line) {
+        return std::ranges::find(lines, line) != lines.end();
+    };
+    CHECK(has(R"(@mirror {"cell":[2,0,1],"kind":"plain"})"));
+    CHECK(has(R"(@mirror {"cell":[4,0,1],"kind":"plain"})"));
+    CHECK(has(R"(@mirror {"cell":[5,0,2],"kind":"plain"})"));
+    CHECK(std::ranges::count_if(lines, [](const std::string& line) {
+        return line.starts_with("@mirror ");
+    }) == 3);
+    CHECK(has("Q1234."));
+    CHECK(has("     3"));
+    CHECK(Puzzle::parseDefinition(lines, "plain mirrors") == definition);
+    CHECK(Puzzle::serializeDefinition(Puzzle::parseDefinition(lines, "plain mirrors")) == lines);
+
+    const auto puzzle = Puzzle::loadFromLines(lines, "plain mirrors");
+    CHECK(puzzle.movableTiles().size() == 5);
+    CHECK(puzzle.movableTiles()[0].type == TileType::MagicMirrorNorthWest);
+    CHECK(puzzle.movableTiles()[1].type == TileType::PlainMirrorNorthEast);
+    CHECK(puzzle.movableTiles()[2].type == TileType::MagicMirrorSouthWest);
+    CHECK(puzzle.movableTiles()[3].type == TileType::PlainMirrorSouthEast);
+    CHECK(puzzle.movableTiles()[4].type == TileType::PlainMirrorSouthWest);
+
+    // A board without records is written as it always was.
+    const Puzzle::Definition magic { .layers = { { "....." }, { "Q1234" } } };
+    CHECK(std::ranges::none_of(Puzzle::serializeDefinition(magic),
+        [](const std::string& line) { return line.starts_with("@mirror "); }));
+    // Single-layer saves must still include a layer header before metadata.
+    Puzzle::Definition single { .layers = { { "Q " } } };
+    single.layers[0][0][1] = tileTypeToChar(TileType::PlainMirrorNorthWest);
+    CHECK(Puzzle::parseDefinition(Puzzle::serializeDefinition(single), "single mirror") == single);
+
+    // No mirror under the record, a kind nobody makes, a cell off the board,
+    // the same cell twice, and records that are not what a record is.
+    const std::vector<std::string> board { "@layer 0", "..", "@layer 1", "Q1" };
+    const auto rejected = [&](std::vector<std::string> records, std::string_view expected,
+                              std::vector<std::string> grid = {}) {
+        if (grid.empty()) grid = board;
+        records.insert(records.end(), grid.begin(), grid.end());
+        checkThrowsContaining([&] {
+            (void)Puzzle::parseDefinition(records, "bad mirror");
+        }, expected);
+    };
+    rejected({ R"(@mirror {"cell":[1,0,1],"kind":"plain"})" }, "matching mirror tile",
+        { "@layer 0", "..", "@layer 1", "QR" });
+    rejected({ R"(@mirror {"cell":[1,0,1],"kind":"silvered"})" }, "Unknown mirror kind");
+    rejected({ R"(@mirror {"cell":[7,0,1],"kind":"plain"})" }, "outside board");
+    rejected({ R"(@mirror {"cell":[1,0,1],"kind":"plain"})",
+        R"(@mirror {"cell":[1,0,1],"kind":"plain"})" }, "Duplicate mirror cell");
+    rejected({ R"(@mirror {"cell":[1,0,1]})" }, "Invalid mirror metadata");
+    rejected({ R"(@mirror [1,0,1])" }, "Invalid mirror metadata");
+    rejected({ R"(@mirror {"cell":[1,0],"kind":"plain"})" }, "three integers");
+}
+
+void testCameraMetadataRoundTripAndValidation()
+{
+    TEST("cameraMetadataRoundTripAndValidation");
+    const CameraAngles angles { .pitchDegrees = 52.5f, .yawDegrees = -125.0f };
+    const Puzzle::Definition definition {
+        .layers = { { "C." } },
+        .cameraAngles = angles,
+    };
+    const auto lines = Puzzle::serializeDefinition(definition);
+    CHECK(lines.front().starts_with("@camera "));
+    const auto parsed = Puzzle::parseDefinition(lines, "camera round trip");
+    CHECK(parsed == definition);
+    CHECK(Puzzle::loadFromDefinition(parsed, "camera").cameraAngles() == angles);
+    CHECK(!Puzzle::loadFromLines({ "C." }, "legacy").cameraAngles());
+    CHECK(Puzzle::serializeDefinition({ .layers = { { "C." } } }) ==
+        std::vector<std::string> { "C." });
+
+    for (const std::string payload : {
+             "{}", "[]", "{\"pitch\":30}", "{\"pitch\":true,\"yaw\":0}",
+             "{\"pitch\":\"30\",\"yaw\":0}", "{\"pitch\":-1,\"yaw\":0}",
+             "{\"pitch\":90,\"yaw\":0}", "{\"pitch\":30,\"yaw\":181}",
+             "{\"pitch\":30,\"yaw\":-181}", "{\"pitch\":1e100,\"yaw\":0}",
+             "{invalid}" }) {
+        checkThrowsContaining([&] {
+            (void)Puzzle::parseDefinition({ "@camera " + payload, "@layer 0", "C." }, "bad camera");
+        }, "amera");
+    }
+    checkThrowsContaining([&] {
+        (void)Puzzle::parseDefinition({ lines.front(), lines.front(), "@layer 0", "C." }, "duplicate camera");
+    }, "more than one '@camera'");
+    checkThrowsContaining([&] {
+        (void)Puzzle::parseDefinition({ "@layer 0", "C.", lines.front() }, "late camera");
+    }, "before '@layer 0'");
+    checkThrowsContaining([&] {
+        (void)Puzzle::parseDefinition({ lines.front(), "C." }, "missing layers");
+    }, "requires explicit");
+    Puzzle::Definition invalid = definition;
+    invalid.cameraAngles->pitchDegrees = std::numeric_limits<float>::infinity();
+    checkThrowsContaining([&] { (void)Puzzle::serializeDefinition(invalid); }, "finite");
+    checkThrowsContaining([&] { (void)Puzzle::loadFromDefinition(invalid, "bad camera"); }, "finite");
+    for (CameraAngles boundary : { CameraAngles { 0.0f, -180.0f }, CameraAngles { 89.0f, 180.0f } }) {
+        invalid.cameraAngles = boundary;
+        CHECK(Puzzle::parseDefinition(Puzzle::serializeDefinition(invalid), "boundary") == invalid);
+    }
+}
+
+void testBoardLightingRecord()
+{
+    TEST("boardLightingRecord");
+    Puzzle::Definition definition { .layers = { { "C." } } };
+    CHECK(!Puzzle::loadFromLines({ "C." }, "legacy screen").lighting());
+    for (const auto mood : lightingMoods) {
+        definition.lighting = BoardLighting { -142.5f, 72.25f, mood };
+        const auto preset = definition.lighting->palette();
+        CHECK(preset.groundFog == 0.0f);
+        CHECK(preset.groundFogColor == preset.atmosphereColor);
+        const auto lines = Puzzle::serializeDefinition(definition);
+        CHECK(lines.front().starts_with("@lighting "));
+        CHECK(Puzzle::parseDefinition(lines, "board lighting") == definition);
+        CHECK(Puzzle::loadFromLines(lines, "board lighting").lighting() == definition.lighting);
+    }
+    for (const std::string payload : {
+            R"({"azimuth":0,"tilt":0,"mood":"unknown"})",
+            R"({"azimuth":181,"tilt":0,"mood":"daylight"})",
+            R"({"azimuth":0,"tilt":-91,"mood":"daylight"})",
+            R"({"azimuth":false,"tilt":0,"mood":"overcast"})",
+            R"({"azimuth":0,"tilt":1e100,"mood":"moonlight"})",
+            R"({"azimuth":0,"tilt":0})" }) {
+        checkThrowsContaining([&] {
+            (void)Puzzle::parseDefinition({ "@lighting " + payload, "@layer 0", "C." }, "bad record");
+        }, "lighting");
+    }
+    const auto record = Puzzle::serializeDefinition(definition).front();
+    checkThrowsContaining([&] {
+        (void)Puzzle::parseDefinition({ record, record, "@layer 0", "C." }, "duplicate");
+    }, "more than one '@lighting'");
+    definition.lighting->sunTiltDegrees = std::numeric_limits<float>::quiet_NaN();
+    checkThrowsContaining([&] { (void)Puzzle::serializeDefinition(definition); }, "lighting");
+    checkThrowsContaining([&] { (void)Puzzle::loadFromDefinition(definition, "invalid"); }, "lighting");
+}
+
+void testCustomLightingSnapshotRoundTripAndValidation()
+{
+    TEST("customLightingSnapshotRoundTripAndValidation");
+    const NamedLightingMood lantern {
+        .name = "Lantern glow",
+        .palette = {
+            .sunColor = { 1, 0.4f, 0.2f }, .sunIntensity = 2.25f,
+            .ambientColor = { 0.5f, 0.25f, 0.1f }, .ambientIntensity = 0.4f,
+            .atmosphereColor = { 0.3f, 0.1f, 0.05f }, .skyTint = { 1.4f, 0.6f, 0.3f },
+            .groundFog = 0.65f, .groundFogColor = { 0.2f, 0.65f, 0.75f },
+        },
+    };
+    const nlohmann::json encoded = lantern;
+    CHECK(encoded.get<NamedLightingMood>() == lantern);
+    auto legacy = encoded;
+    auto expectedLegacy = lantern;
+    legacy.at("palette").erase("groundFogColor");
+    expectedLegacy.palette.groundFogColor = expectedLegacy.palette.atmosphereColor;
+    CHECK(legacy.get<NamedLightingMood>() == expectedLegacy);
+    legacy.at("palette").erase("groundFog");
+    expectedLegacy.palette.groundFog = 0.0f;
+    CHECK(legacy.get<NamedLightingMood>() == expectedLegacy);
+    Puzzle::Definition definition {
+        .layers = { { "C." } },
+        .lighting = BoardLighting { 90, -40, LightingMood::GoldenHour, lantern },
+    };
+    const auto lines = Puzzle::serializeDefinition(definition);
+    const auto puzzle = Puzzle::loadFromLines(lines, "standalone screen");
+    CHECK(puzzle.lighting() == definition.lighting);
+    CHECK(puzzle.lighting()->palette() == lantern.palette);
+    CHECK(puzzle.lighting()->moodName() == lantern.name);
+    definition.lighting->customMood.reset();
+    CHECK(Puzzle::serializeDefinition(definition).front().find("customMood") == std::string::npos);
+
+    for (const auto name : { "", " Day", "overCAST", "Golden hour", "bad\nname", "bad\xff" }) {
+        CHECK(!NamedLightingMood::validName(name));
+    }
+    CHECK(!NamedLightingMood::validName(std::string(NamedLightingMood::maxNameBytes + 1, 'a')));
+    for (const auto& [field, value] : std::vector<std::pair<std::string, nlohmann::json>> {
+             { "sunIntensity", 4.1f }, { "ambientIntensity", -1 }, { "ambientColor", { 0, 1 } },
+             { "sunColor", { true, 0, 1 } }, { "atmosphereColor", { 0, 0, 1.1f } },
+             { "skyTint", { 2.01f, 1, 1 } }, { "groundFog", -0.01f }, { "groundFog", 1.01f },
+             { "groundFog", false }, { "groundFog", nullptr }, { "groundFogColor", { 1, 0 } },
+             { "groundFogColor", { 0, true, 1 } }, { "groundFogColor", { -0.1f, 0, 1 } },
+             { "groundFogColor", { 0, 0, 1.01f } } }) {
+        auto invalid = encoded;
+        invalid.at("palette")[field] = value;
+        checkThrowsContaining([&] { (void)invalid.get<NamedLightingMood>(); }, "lighting");
+    }
+    definition.lighting->customMood = lantern;
+    definition.lighting->customMood->palette.skyTint.x = std::numeric_limits<float>::quiet_NaN();
+    checkThrowsContaining([&] { (void)Puzzle::serializeDefinition(definition); }, "lighting");
+    checkThrowsContaining([&] { (void)nlohmann::json(*definition.lighting->customMood); }, "lighting");
+}
+
+void testCharacterMetadataRoundTripAndLegacyDefault()
+{
+    TEST("characterMetadataRoundTripAndLegacyDefault");
+    const Puzzle::Definition definition {
+        .layers = {
+            { "..." },
+            { "C  " },
+        },
+        .character = CharacterType::Knight,
+    };
+    const std::vector<std::string> serialized =
+        Puzzle::serializeDefinition(definition);
+    CHECK(serialized[0] == "@character knight");
+    CHECK(serialized[1].empty());
+
+    const Puzzle::Definition parsed =
+        Puzzle::parseDefinition(serialized, "knight round trip");
+    CHECK(parsed == definition);
+    CHECK(Puzzle::loadFromDefinition(parsed, "knight").character() ==
+        CharacterType::Knight);
+
+    auto thiefDefinition = definition;
+    thiefDefinition.character = CharacterType::Thief;
+    const auto thiefSerialized = Puzzle::serializeDefinition(thiefDefinition);
+    CHECK(thiefSerialized[0] == "@character thief");
+    CHECK(Puzzle::loadFromLines(thiefSerialized, "thief").character() == CharacterType::Thief);
+
+    auto druidDefinition = definition;
+    druidDefinition.character = CharacterType::Druid;
+    auto druidSerialized = Puzzle::serializeDefinition(druidDefinition);
+    CHECK(druidSerialized[0] == "@character druid");
+    CHECK(Puzzle::loadFromLines(druidSerialized, "druid").character() == CharacterType::Druid);
+    druidSerialized[0] = "@character crystal-druid";
+    CHECK(Puzzle::parseDefinition(druidSerialized, "legacy druid name") == druidDefinition);
+
+    auto paladinDefinition = definition;
+    paladinDefinition.character = CharacterType::Rogue;
+    auto paladinSerialized = Puzzle::serializeDefinition(paladinDefinition);
+    CHECK(paladinSerialized[0] == "@character paladin");
+    CHECK(Puzzle::parseDefinition(paladinSerialized, "paladin round trip") ==
+        paladinDefinition);
+    paladinSerialized[0] = "@character rogue";
+    CHECK(Puzzle::parseDefinition(paladinSerialized, "legacy rogue") ==
+        paladinDefinition);
+
+    Puzzle::Definition witchDefinition = definition;
+    witchDefinition.character = CharacterType::Witch;
+    const std::vector<std::string> witchSerialized =
+        Puzzle::serializeDefinition(witchDefinition);
+    CHECK(witchSerialized[0] == "@character witch");
+    CHECK(Puzzle::parseDefinition(witchSerialized, "witch round trip") ==
+        witchDefinition);
+
+    Puzzle::Definition bardDefinition = definition;
+    bardDefinition.character = CharacterType::Bard;
+    const std::vector<std::string> bardSerialized =
+        Puzzle::serializeDefinition(bardDefinition);
+    CHECK(bardSerialized[0] == "@character bard");
+    CHECK(Puzzle::parseDefinition(bardSerialized, "bard round trip") ==
+        bardDefinition);
+
+    Puzzle::Definition lorekeeperDefinition = definition;
+    lorekeeperDefinition.character = CharacterType::Lorekeeper;
+    const std::vector<std::string> lorekeeperSerialized =
+        Puzzle::serializeDefinition(lorekeeperDefinition);
+    CHECK(lorekeeperSerialized[0] == "@character lorekeeper");
+    CHECK(Puzzle::parseDefinition(
+        lorekeeperSerialized, "lorekeeper round trip") == lorekeeperDefinition);
+
+    const Puzzle legacy = Puzzle::loadFromLines({ "C." }, "legacy rogue");
+    CHECK(legacy.character() == CharacterType::Rogue);
+}
+
+void testClericStartsAndWardrobesRoundTrip()
+{
+    TEST("cleric starts and wardrobes round trip without control bytes on disk");
+    Puzzle::Definition definition { .layers = { { "....." }, { "CQ R0" } } };
+    definition.layers[1][0][0] = tileTypeToChar(TileType::Cleric);
+    definition.layers[1][0][4] = tileTypeToChar(TileType::WardrobeCleric);
+    definition.layers[1][0][3] = tileTypeToChar(TileType::Crystal);
+    const auto serialized = Puzzle::serializeDefinition(definition);
+    CHECK(std::ranges::any_of(serialized, [](const auto& line) { return line.starts_with("@cleric "); }));
+    CHECK(std::ranges::none_of(serialized, [](const auto& line) {
+        return line.find('\x03') != std::string::npos || line.find('\x04') != std::string::npos;
+    }));
+    const auto parsed = Puzzle::parseDefinition(serialized, "Cleric round trip");
+    CHECK(parsed == definition);
+    const auto puzzle = Puzzle::loadFromDefinition(parsed, "Cleric round trip");
+    CHECK(puzzle.playerStarts().size() == 2);
+    CHECK(puzzle.playerStarts()[0].character == CharacterType::Cleric);
+    CHECK(puzzle.playerStarts()[1].character == CharacterType::Rogue);
+    CHECK(puzzle.wardrobes()[0].character == CharacterType::Cleric);
+    CHECK(puzzle.isWalkable({ 4, 0, 1 }));
+    definition.character = CharacterType::Cleric;
+    CHECK(Puzzle::parseDefinition(Puzzle::serializeDefinition(definition), "Cleric character") == definition);
+    CHECK(characterTypeFromName("cleric") == CharacterType::Cleric);
+
+    checkThrowsContaining([] { (void)Puzzle::parseDefinition({ "@cleric {\"cell\":[8,0,1]}",
+        "@layer 0", "...", "@layer 1", "C  " }, "bad Cleric cell"); }, "outside board");
+    checkThrowsContaining([] { (void)Puzzle::parseDefinition({ "@cleric {\"cell\":[0,0,1]}",
+        "@cleric {\"cell\":[0,0,1]}", "@layer 0", "...", "@layer 1", "C  " }, "duplicate Cleric"); }, "Duplicate cleric");
+    checkThrowsContaining([] { (void)Puzzle::parseDefinition({ "@cleric {\"cell\":[1,0,1]}",
+        "@layer 0", "...", "@layer 1", "CR " }, "Cleric on rock"); }, "matching player");
+}
+
+void testRangerStartsAndWardrobesRoundTrip()
+{
+    TEST("rangerStartsAndWardrobesRoundTrip");
+    Puzzle::Definition definition { .layers = { { "...." }, { "CC00" } } };
+    definition.layers[1][0][0] = tileTypeToChar(TileType::Ranger);
+    definition.layers[1][0][1] = tileTypeToChar(TileType::Cleric);
+    definition.layers[1][0][2] = tileTypeToChar(TileType::WardrobeRanger);
+    const auto serialized = Puzzle::serializeDefinition(definition);
+    CHECK(std::ranges::count_if(serialized, [](const auto& line) {
+        return line.starts_with("@ranger ");
+    }) == 2);
+    CHECK(Puzzle::parseDefinition(serialized, "ranger round trip") == definition);
+    const auto puzzle = Puzzle::loadFromDefinition(definition, "ranger tiles");
+    CHECK(puzzle.playerStarts()[0].character == CharacterType::Ranger);
+    CHECK(puzzle.playerStarts()[1].character == CharacterType::Cleric);
+    CHECK(puzzle.wardrobes()[0].character == CharacterType::Ranger);
+    const auto legacyStart = Puzzle::parseDefinition(
+        { "@character ranger", "@layer 0", "C." }, "ranger directive");
+    CHECK(legacyStart.character == CharacterType::Ranger);
+
+    definition.layers[1][0][1] = tileTypeToChar(TileType::Druid);
+    definition.layers[1][0][3] = tileTypeToChar(TileType::WardrobeDruid);
+    const auto druidSerialized = Puzzle::serializeDefinition(definition);
+    CHECK(std::ranges::count_if(druidSerialized, [](const auto& line) {
+        return line.starts_with("@druid ");
+    }) == 2);
+    CHECK(Puzzle::parseDefinition(druidSerialized, "druid round trip") == definition);
+
+    const auto mixed = Puzzle::loadFromLines({
+        "@character thief",
+        R"(@druid {"cell":[1,0,1]})",
+        R"(@druid {"cell":[3,0,1],"wardrobe":true})",
+        "@layer 0", "....", "@layer 1", "CC*0"
+    }, "Thief and Druid starts and wardrobes");
+    CHECK(mixed.playerStarts().size() == 2);
+    CHECK(mixed.playerStarts().at(0).character == CharacterType::Thief);
+    CHECK(mixed.playerStarts().at(1).character == CharacterType::Druid);
+    CHECK(mixed.wardrobes().size() == 2);
+    CHECK(mixed.wardrobes().at(0).character == CharacterType::Thief);
+    CHECK(mixed.wardrobes().at(1).character == CharacterType::Druid);
+}
+
+void testPowerupsRoundTripAndRemainWalkable()
+{
+    TEST("powerupsRoundTripAndRemainWalkable");
+    Puzzle::Definition definition {
+        .layers = { { "....." }, { "CCR D" } },
+        .plates = { { { 0, 0, 1 }, TileType::PowerupForcePush },
+                    { { 2, 0, 1 }, TileType::PowerupForcePush } },
+    };
+    definition.layers[1][0][4] = tileTypeToChar(TileType::PowerupForcePush);
+    const auto lines = Puzzle::serializeDefinition(definition);
+    CHECK(std::ranges::count_if(lines, [](const auto& line) {
+        return line.starts_with("@powerup ");
+    }) == 3);
+    CHECK(std::ranges::none_of(lines, [](const auto& line) {
+        return line.find('\x8e') != std::string::npos;
+    }));
+    CHECK(Puzzle::parseDefinition(lines, "powerup round trip") == definition);
+    const auto puzzle = Puzzle::loadFromDefinition(definition, "powerup tiles");
+    CHECK(puzzle.powerups() == (std::vector<Puzzle::Powerup> {
+        { { 0, 0, 1 }, TileType::PowerupForcePush },
+        { { 2, 0, 1 }, TileType::PowerupForcePush },
+        { { 4, 0, 1 }, TileType::PowerupForcePush },
+    }));
+    CHECK(puzzle.isWalkable({ 0, 0, 1 }));
+    CHECK(puzzle.isWalkable({ 4, 0, 1 }));
+    CHECK(puzzle.movableTiles().size() == 1);
+    CHECK(!tileTypeIsMovableObject(TileType::PowerupForcePush));
+    CHECK(!tileTypeSupportsEntity(TileType::PowerupForcePush));
+    CHECK(!tileTypeIsSignalSource(TileType::PowerupForcePush));
+    CHECK(puzzle.pressurePlates().empty());
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition({ "@powerup {\"cell\":[1,0,1],\"type\":\"unknown\"}",
+            "@layer 0", "..", "@layer 1", "CD" }, "bad powerup type");
+    }, "Unknown powerup");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition({ "@powerup {\"cell\":[1,0,1],\"type\":\"force-push\"}",
+            "@powerup {\"cell\":[1,0,1],\"type\":\"force-push\"}",
+            "@layer 0", "..", "@layer 1", "CD" }, "duplicate powerup");
+    }, "Duplicate powerup");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition({ "@powerup {\"cell\":[1,0,1],\"type\":\"force-push\"}",
+            "@layer 0", "..", "@layer 1", "C#" }, "powerup on wall");
+    }, "placeholder or a unit");
+}
+
+void testEngineerStartsAndWardrobesRoundTrip()
+{
+    TEST("engineerStartsAndWardrobesRoundTrip");
+    Puzzle::Definition definition { .layers = { { "...." }, { "CC00" } } };
+    definition.layers[1][0][0] = tileTypeToChar(TileType::Engineer);
+    definition.layers[1][0][2] = tileTypeToChar(TileType::WardrobeEngineer);
+    const auto serialized = Puzzle::serializeDefinition(definition);
+    CHECK(std::ranges::count_if(serialized, [](const auto& line) {
+        return line.starts_with("@engineer ");
+    }) == 2);
+    CHECK(std::ranges::none_of(serialized, [](const auto& line) {
+        return line.find('\x8c') != std::string::npos || line.find('\x8d') != std::string::npos;
+    }));
+    CHECK(Puzzle::parseDefinition(serialized, "engineer round trip") == definition);
+    const auto puzzle = Puzzle::loadFromDefinition(definition, "engineer tiles");
+    CHECK(puzzle.playerStarts()[0].character == CharacterType::Engineer);
+    CHECK(puzzle.playerStarts()[1].character == CharacterType::Rogue);
+    CHECK(puzzle.wardrobes()[0].character == CharacterType::Engineer);
+    CHECK(puzzle.isWalkable({ 2, 0, 1 }));
+    CHECK(tileTypeIsOrganic(TileType::Engineer));
+    CHECK(baseCharacterAbilities(CharacterType::Engineer).pushPower == 0);
+    CHECK(characterTypeName(CharacterType::Engineer) == "engineer");
+    const auto legacy = Puzzle::loadFromLines(
+        { "@character engineer", "@layer 0", "....", "@layer 1", "C   " },
+        "legacy Engineer");
+    CHECK(legacy.character() == CharacterType::Engineer);
+    CHECK(legacy.playerStarts()[0].character == CharacterType::Engineer);
+
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition({ "@engineer {\"cell\":[0,0,1]}",
+            "@engineer {\"cell\":[0,0,1]}", "@layer 0", "...", "@layer 1", "C  " },
+            "duplicate Engineer");
+    }, "Duplicate engineer");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition({ "@engineer {\"cell\":[1,0,1]}",
+            "@layer 0", "...", "@layer 1", "CR " }, "Engineer on rock");
+    }, "matching player");
+}
+
+void testWardrobeVariantsRoundTripAndRemainTraversable()
+{
+    TEST("wardrobeVariantsRoundTripAndRemainTraversable");
+    const Puzzle::Definition definition {
+        .layers = {
+            { "......." },
+            { "C09+*/?" },
+        },
+        .character = CharacterType::Lorekeeper,
+    };
+    const std::vector<std::string> serialized =
+        Puzzle::serializeDefinition(definition);
+    CHECK(Puzzle::parseDefinition(serialized, "wardrobe round trip") ==
+        definition);
+
+    const Puzzle puzzle = Puzzle::loadFromDefinition(definition, "wardrobes");
+    const std::array<CharacterType, 6> characters {
+        CharacterType::Lorekeeper,
+        CharacterType::Rogue,
+        CharacterType::Knight,
+        CharacterType::Thief,
+        CharacterType::Witch,
+        CharacterType::Bard,
+    };
+    CHECK(puzzle.wardrobes().size() == characters.size());
+    for (std::size_t i = 0; i < characters.size(); ++i) {
+        const GridPosition3 position { static_cast<int>(i + 1), 0, 1 };
+        CHECK(puzzle.isWalkable(position));
+        const Puzzle::Wardrobe* wardrobe = puzzle.wardrobeAt(position);
+        CHECK(wardrobe != nullptr);
+        CHECK(wardrobe && wardrobe->character == characters[i]);
+        CHECK(wardrobeTileForCharacter(characters[i]) ==
+            puzzle.tileAt(position.x, position.y, position.z));
+    }
+}
+
+void testStoneWallVariantsRoundTripAndSupportUnits()
+{
+    TEST("stoneWallVariantsRoundTripAndSupportUnits");
+    const Puzzle::Definition definition {
+        .layers = {
+            { "........." },
+            { "C#dfhikmr" },
+            { "         " },
+        },
+    };
+    const auto serialized = Puzzle::serializeDefinition(definition);
+    CHECK(Puzzle::parseDefinition(serialized, "stone wall round trip") == definition);
+    const Puzzle puzzle = Puzzle::loadFromLines(serialized, "stone walls");
+    const std::array walls {
+        TileType::Wall, TileType::WallStone02, TileType::WallStone03,
+        TileType::WallStone04, TileType::WallStone05, TileType::WallStone06,
+        TileType::WallStone07, TileType::WallStone08,
+    };
+    CHECK(walls.size() == wallStoneVariantCount);
+    CHECK(tileTypeToChar(TileType::Wall) == '#');
+    for (std::size_t i = 0; i < walls.size(); ++i) {
+        const int x = static_cast<int>(i + 1);
+        const TileType tile = walls[i];
+        CHECK(puzzle.tileAt(x, 0, 1) == tile);
+        CHECK(charToTileType(tileTypeToChar(tile)) == tile);
+        CHECK(tileTypeFromName(tileTypeName(tile)) == tile);
+        CHECK(tileTypeIsWall(tile));
+        CHECK(wallStoneVariantFor(tile) == i);
+        CHECK(tileTypeIsSolidBlock(tile));
+        CHECK(tileTypeSupportsEntity(tile));
+        CHECK(!tileTypeAllowsEntity(tile));
+        CHECK(!tileTypeIsGround(tile));
+        CHECK(!puzzle.isWalkable({ x, 0, 1 }));
+        CHECK(puzzle.isWalkable({ x, 0, 2 }));
+        CHECK(puzzle.supportingTileAt({ x, 0, 2 }) == tile);
+    }
+    CHECK(!tileTypeIsWall(TileType::Ground));
+    CHECK(!tileTypeIsWall(TileType::Rock));
+}
+
+void testWaterLayerMetadataAndTileResolution()
+{
+    TEST("waterLayerMetadataAndTileResolution");
+    const std::vector<std::string> lines {
+        "@water 0",
+        "",
+        "@layer 0",
+        " . ",
+        "",
+        "@layer 1",
+        "C  ",
+    };
+    const Puzzle::Definition definition =
+        Puzzle::parseDefinition(lines, "water metadata");
+    CHECK(definition.waterLayer == 0U);
+    CHECK(definition.layers.size() == 2);
+    CHECK(Puzzle::serializeDefinition(definition) == lines);
+
+    const Puzzle puzzle =
+        Puzzle::loadFromDefinition(definition, "water metadata");
+    CHECK(puzzle.waterLayer() == 0U);
+    CHECK(puzzle.authoredTileAt(0, 0, 0) == TileType::Air);
+    CHECK(puzzle.tileAt(0, 0, 0) == TileType::Water);
+    CHECK(puzzle.tileAt(1, 0, 0) == TileType::Ground);
+    CHECK(puzzle.tileAt(2, 0, 0) == TileType::Water);
+    CHECK(puzzle.width() == 3);
+    CHECK(puzzle.height() == 1);
+    CHECK(puzzle.isWalkable({ 0, 0, 1 }));
+}
+
+void testDecorationMetadataRoundTrip()
+{
+    TEST("decorationMetadataRoundTrip");
+    const Puzzle::Decoration decoration {
+        .model = "Stone",
+        .position = { 1.5f, 2.25f, 3.0f },
+        .rotationDegrees = { 15.0f, -25.0f, 90.0f },
+        .scale = { 0.5f, 1.25f, 2.0f },
+        .pointLight = Puzzle::Decoration::PointLight {
+            .offset = { 0.1f, -0.2f, 0.8f },
+            .color = { 0.25f, 0.5f, 1.0f },
+            .intensity = 3.5f,
+            .range = 7.0f,
+            .castsShadows = true,
+            .shadowBias = 0.004f,
+            .shadowOpacity = 0.7f,
+        },
+    };
+    const Puzzle::Definition definition {
+        .layers = {
+            { "..." },
+            { "C  " },
+        },
+        .decorations = { decoration },
+    };
+
+    const std::vector<std::string> serialized =
+        Puzzle::serializeDefinition(definition);
+    CHECK(serialized.front().starts_with("@decoration {"));
+    CHECK(serialized.front().find("\"light\"") != std::string::npos);
+    CHECK(serialized[1].empty());
+    CHECK(serialized[2] == "@layer 0");
+    const Puzzle::Definition parsed =
+        Puzzle::parseDefinition(serialized, "decoration round trip");
+    CHECK(parsed == definition);
+
+    const Puzzle puzzle =
+        Puzzle::loadFromDefinition(parsed, "decoration round trip");
+    CHECK(puzzle.decorations().size() == 1);
+    CHECK(puzzle.decorations().front() == decoration);
+    CHECK(puzzle.tileAt(1, 0, 1) == TileType::Air);
+    CHECK(puzzle.isWalkable({ 1, 0, 1 }));
+}
+
+void testSelectorMetadataRoundTripAndLookup()
+{
+    TEST("selectorMetadataRoundTripAndLookup");
+    const Puzzle::Definition definition {
+        .layers = {
+            { "..." },
+            { "C  " },
+        },
+        .selectors = {
+            {
+                .id = 1,
+                .cell = { 1, 0, 1 },
+                .target = PuzzleId { 18 },
+            },
+            {
+                .id = 4,
+                .cell = { 2, 0, 1 },
+                .target = std::nullopt,
+            },
+        },
+    };
+
+    const std::vector<std::string> serialized =
+        Puzzle::serializeDefinition(definition);
+    CHECK(serialized[0] ==
+        "@selector {\"cell\":[1,0,1],\"id\":1,\"target\":{\"puzzle\":18}}");
+    CHECK(serialized[1] ==
+        "@selector {\"cell\":[2,0,1],\"id\":4,\"target\":null}");
+    CHECK(serialized[2].empty());
+    auto legacy = serialized;
+    legacy[0] = R"(@selector {"cell":[1,0,1],"id":1,"target":{"level":2,"screen":3}})";
+    CHECK(Puzzle::parseDefinition(legacy, "legacy selector") == definition);
+
+    const Puzzle::Definition parsed =
+        Puzzle::parseDefinition(serialized, "selector round trip");
+    CHECK(parsed == definition);
+
+    const Puzzle puzzle =
+        Puzzle::loadFromDefinition(parsed, "selector round trip");
+    CHECK(puzzle.selectors().size() == 2);
+    CHECK(puzzle.selectorAt({ 1, 0, 1 }) != nullptr);
+    CHECK(puzzle.selectorAt({ 1, 0, 1 })->id == 1);
+    CHECK(puzzle.selectorAt({ 1, 0, 1 })->target ==
+        std::optional { PuzzleId { 18 } });
+    CHECK(puzzle.selectorAt({ 0, 0, 1 }) == nullptr);
+    CHECK(puzzle.tileAt(1, 0, 1) == TileType::Air);
+    CHECK(puzzle.isWalkable({ 1, 0, 1 }));
+}
+
+void testEnemyGateMetadataRoundTripAndValidation()
+{
+    TEST("enemy gate metadata round trip and validation");
+    const auto definition = Puzzle::parseDefinition({
+        "@gate {\"cell\":[2,0,1],\"plates\":[],\"color\":[1,0.025,0.68],\"enemyGate\":true,\"startOpen\":true}",
+        "@layer 0", "...", "@layer 1", "C G",
+    }, "enemy gate");
+    CHECK(charToTileType(definition.layers[1][0][2]) == TileType::EnemyGate);
+    CHECK(definition.gates[0].enemyGate);
+    CHECK(definition.gates[0].startOpen);
+    const auto serialized = Puzzle::serializeDefinition(definition);
+    CHECK(serialized.back() == "C G");
+    CHECK(Puzzle::parseDefinition(serialized, "enemy gate round trip") == definition);
+    const auto puzzle = Puzzle::loadFromDefinition(definition, "enemy gate runtime");
+    CHECK(puzzle.tileAt(2, 0, 1) == TileType::EnemyGate);
+    CHECK(!puzzle.isWalkable({ 2, 0, 1 }));
+    CHECK(tileTypeFromName("Enemy Gate") == TileType::EnemyGate);
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition({
+            "@gate {\"cell\":[2,0,1],\"plates\":[[1,0,1]],\"color\":[1,0,1],\"enemyGate\":true}",
+            "@layer 0", "...", "@layer 1", "CPG",
+        }, "invalid enemy gate links");
+    }, "cannot link");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition({
+            "@gate {\"cell\":[2,0,1],\"plates\":[],\"color\":[1,0,1],\"enemyGate\":\"yes\"}",
+            "@layer 0", "...", "@layer 1", "C G",
+        }, "invalid enemy gate mode");
+    }, "must be true or false");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition({
+            "@gate {\"cell\":[9,0,1],\"plates\":[],\"color\":[1,0,1],\"enemyGate\":true}",
+            "@layer 0", "...", "@layer 1", "C G",
+        }, "invalid enemy gate cell");
+    }, "inside the board");
+}
+
+void testGateMetadataRoundTripAndValidation()
+{
+    TEST("gateMetadataRoundTripAndValidation");
+    const Puzzle::Definition definition {
+        .layers = {
+            { "...." },
+            { "CPG " },
+        },
+        .gates = { Puzzle::Gate {
+            .cell = { 2, 0, 1 },
+            .pressurePlates = { { 1, 0, 1 } },
+            .color = { 0.2f, 0.65f, 1.0f },
+        } },
+    };
+    const std::vector<std::string> serialized =
+        Puzzle::serializeDefinition(definition);
+    CHECK(serialized.front().starts_with("@gate "));
+    const Puzzle::Definition parsed =
+        Puzzle::parseDefinition(serialized, "gate round trip");
+    CHECK(parsed == definition);
+
+    const Puzzle puzzle = Puzzle::loadFromDefinition(parsed, "gate puzzle");
+    CHECK(tileTypeToChar(TileType::Gate) == 'G');
+    CHECK(charToTileType('G') == TileType::Gate);
+    CHECK(puzzle.gates().size() == 1);
+    CHECK(puzzle.gateAt({ 2, 0, 1 }) == &puzzle.gates().front());
+    CHECK(puzzle.gateForPressurePlate({ 1, 0, 1 }) ==
+        &puzzle.gates().front());
+    CHECK(!puzzle.isWalkable({ 2, 0, 1 }));
+
+    checkThrowsContaining([] {
+        (void)Puzzle::loadFromDefinition({
+            .layers = {
+                { "..." },
+                { "C G" },
+            },
+        }, "gate missing metadata");
+    }, "requires an '@gate'");
+    checkThrowsContaining([] {
+        (void)Puzzle::loadFromDefinition({
+            .layers = {
+                { "..." },
+                { "C.G" },
+            },
+            .gates = { Puzzle::Gate {
+                .cell = { 2, 0, 1 },
+                .pressurePlates = { { 1, 0, 1 } },
+            } },
+        }, "gate bad link");
+    }, "Pressure, Button or Lever tiles");
+}
+
+void testRotatorMetadataRoundTripAndValidation()
+{
+    TEST("rotatorMetadataRoundTripAndValidation");
+    const Puzzle::Definition definition {
+        .layers = {
+            { "....." },
+            { "CP)(G" },
+        },
+        .gates = { Puzzle::Gate {
+            .cell = { 4, 0, 1 },
+            .pressurePlates = { { 1, 0, 1 } },
+        } },
+        .rotators = {
+            Puzzle::Rotator {
+                .cell = { 2, 0, 1 },
+                .pressurePlates = { { 1, 0, 1 } },
+                .color = { 0.9f, 0.3f, 0.2f },
+            },
+            Puzzle::Rotator { .cell = { 3, 0, 1 } },
+        },
+    };
+    const std::vector<std::string> serialized =
+        Puzzle::serializeDefinition(definition);
+    CHECK(std::ranges::count_if(serialized, [](const std::string& line) {
+        return line.starts_with("@rotator ");
+    }) == 2);
+    const Puzzle::Definition parsed =
+        Puzzle::parseDefinition(serialized, "rotator round trip");
+    CHECK(parsed == definition);
+
+    const Puzzle puzzle = Puzzle::loadFromDefinition(parsed, "rotator puzzle");
+    CHECK(tileTypeToChar(TileType::RotatorClockwise) == ')');
+    CHECK(tileTypeToChar(TileType::RotatorCounterClockwise) == '(');
+    CHECK(charToTileType(')') == TileType::RotatorClockwise);
+    CHECK(charToTileType('(') == TileType::RotatorCounterClockwise);
+    CHECK(rotatorQuarterTurns(TileType::RotatorClockwise) == 1);
+    CHECK(rotatorQuarterTurns(TileType::RotatorCounterClockwise) == -1);
+    CHECK(!rotatorQuarterTurns(TileType::PressurePlate));
+    CHECK(puzzle.rotators().size() == 2);
+    CHECK(puzzle.rotatorAt({ 2, 0, 1 }) == &puzzle.rotators().front());
+    CHECK(puzzle.rotatorForPressurePlate({ 1, 0, 1 }) ==
+        &puzzle.rotators().front());
+    CHECK(puzzle.isWalkable({ 2, 0, 1 }));
+    CHECK(puzzle.isWalkable({ 3, 0, 1 }));
+    // A plate linked to both a gate and a rotator takes the gate's color.
+    CHECK(puzzle.pressurePlateLinkColor({ 1, 0, 1 }) ==
+        std::optional<Vec3>(puzzle.gates().front().color));
+
+    checkThrowsContaining([] {
+        (void)Puzzle::loadFromDefinition({
+            .layers = {
+                { "..." },
+                { "C )" },
+            },
+        }, "rotator missing metadata");
+    }, "requires an '@rotator'");
+    checkThrowsContaining([] {
+        (void)Puzzle::loadFromDefinition({
+            .layers = {
+                { "..." },
+                { "C.)" },
+            },
+            .rotators = { Puzzle::Rotator {
+                .cell = { 2, 0, 1 },
+                .pressurePlates = { { 1, 0, 1 } },
+            } },
+        }, "rotator bad link");
+    }, "Pressure, Button or Lever tiles");
+    checkThrowsContaining([] {
+        (void)Puzzle::loadFromDefinition({
+            .layers = {
+                { "..." },
+                { "CP." },
+            },
+            .rotators = { Puzzle::Rotator {
+                .cell = { 2, 0, 1 },
+                .pressurePlates = { { 1, 0, 1 } },
+            } },
+        }, "rotator record without tile");
+    }, "must contain a Rotator tile");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition(
+            {
+                "@layer 0",
+                "...",
+                "@rotator {\"cell\":[2,0,1],\"plates\":[],\"color\":[2,0,0]}",
+            },
+            "rotator after layer");
+    }, "before '@layer 0'");
+}
+
+void testElevatorMetadataRoundTripAndValidation()
+{
+    TEST("elevatorMetadataRoundTripAndValidation");
+    const Puzzle::Definition definition {
+        .layers = {
+            { "....=" },
+            { "CP.  " },
+            { "     " },
+            { "     " },
+        },
+        .elevators = { Puzzle::Elevator {
+            .cell = { 4, 0, 0 },
+            .pressurePlates = { { 1, 0, 1 } },
+            .color = { 0.2f, 0.4f, 0.9f },
+            .levels = { 0, 3, 2 },
+        } },
+    };
+    const std::vector<std::string> serialized =
+        Puzzle::serializeDefinition(definition);
+    const auto record = std::ranges::find_if(
+        serialized,
+        [](const std::string& line) { return line.starts_with("@elevator "); });
+    CHECK(record != serialized.end());
+    // Stops keep their authored travel order.
+    CHECK(record != serialized.end() &&
+        record->find("\"levels\":[0,3,2]") != std::string::npos);
+    const Puzzle::Definition parsed =
+        Puzzle::parseDefinition(serialized, "elevator round trip");
+    CHECK(parsed == definition);
+
+    const Puzzle puzzle = Puzzle::loadFromDefinition(parsed, "elevator level");
+    CHECK(tileTypeToChar(TileType::Elevator) == '=');
+    CHECK(charToTileType('=') == TileType::Elevator);
+    CHECK(tileTypeIsElevator(TileType::Elevator));
+    CHECK(tileTypeIsSolidBlock(TileType::Elevator));
+    CHECK(!tileTypeAllowsEntity(TileType::Elevator));
+    CHECK(puzzle.elevators().size() == 1);
+    CHECK(puzzle.elevatorAt({ 4, 0, 0 }) == &puzzle.elevators().front());
+    CHECK(puzzle.elevatorForPressurePlate({ 1, 0, 1 }) ==
+        &puzzle.elevators().front());
+    CHECK(puzzle.elevators().front().startStop() == 0);
+    CHECK(puzzle.pressurePlateLinkColor({ 1, 0, 1 }) ==
+        std::optional<Vec3>(definition.elevators.front().color));
+    // The platform's starting cell supports a unit like any block.
+    CHECK(puzzle.isWalkable({ 4, 0, 1 }));
+
+    const auto loadWith = [](std::vector<int> levels, std::string top) {
+        return [levels = std::move(levels), top = std::move(top)] {
+            (void)Puzzle::loadFromDefinition({
+                .layers = {
+                    { "..=" },
+                    { "CP " },
+                    { std::string(top) },
+                },
+                .elevators = { Puzzle::Elevator {
+                    .cell = { 2, 0, 0 },
+                    .pressurePlates = { { 1, 0, 1 } },
+                    .levels = levels,
+                } },
+            }, "elevator validation");
+        };
+    };
+    checkThrowsContaining(loadWith({ 1, 2 }, "   "), "include the layer");
+    checkThrowsContaining(loadWith({ 0, 3 }, "   "), "existing layers");
+    checkThrowsContaining(loadWith({ 0, 2, 0 }, "   "), "more than once");
+    checkThrowsContaining(loadWith({}, "   "), "at least one stop");
+    checkThrowsContaining(loadWith({ 0, -1 }, "   "), "must not be negative");
+    checkThrowsContaining([] {
+        (void)Puzzle::loadFromDefinition({
+            .layers = { { "..=" }, { "C  " } },
+        }, "elevator missing metadata");
+    }, "requires an '@elevator'");
+    checkThrowsContaining([] {
+        (void)Puzzle::loadFromDefinition({
+            .layers = { { "..." }, { "CP " } },
+            .elevators = { Puzzle::Elevator {
+                .cell = { 2, 0, 0 },
+                .levels = { 0 },
+            } },
+        }, "elevator record without tile");
+    }, "must contain an Elevator tile");
+    checkThrowsContaining([] {
+        (void)Puzzle::loadFromDefinition({
+            .layers = { { "..=" }, { "C. " } },
+            .elevators = { Puzzle::Elevator {
+                .cell = { 2, 0, 0 },
+                .pressurePlates = { { 1, 0, 1 } },
+                .levels = { 0 },
+            } },
+        }, "elevator bad link");
+    }, "Pressure, Button or Lever tiles");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition(
+            {
+                "@elevator {\"cell\":[2,0,0],\"plates\":[],\"color\":[1,1,1]}",
+                "@layer 0",
+                "..=",
+            },
+            "elevator without levels");
+    }, "'levels'");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition(
+            {
+                "@layer 0",
+                "..=",
+                "@elevator {\"cell\":[2,0,0],\"plates\":[],\"color\":[1,1,1],\"levels\":[0]}",
+            },
+            "elevator after layer");
+    }, "before '@layer 0'");
+}
+
+void testGateStartOpenRoundTrips()
+{
+    TEST("gateStartOpenRoundTrips");
+    const Puzzle::Definition definition {
+        .layers = { { "...." }, { "CPGG" } },
+        .gates = {
+            Puzzle::Gate {
+                .cell = { 2, 0, 1 },
+                .pressurePlates = { { 1, 0, 1 } },
+            },
+            Puzzle::Gate {
+                .cell = { 3, 0, 1 },
+                .pressurePlates = { { 1, 0, 1 } },
+                .startOpen = true,
+            },
+        },
+    };
+    const std::vector<std::string> serialized =
+        Puzzle::serializeDefinition(definition);
+    // Only the start-open gate writes the field, so older screens are
+    // unchanged by a save.
+    CHECK(std::ranges::count_if(serialized, [](const std::string& line) {
+        return line.find("startOpen") != std::string::npos;
+    }) == 1);
+    const Puzzle::Definition parsed =
+        Puzzle::parseDefinition(serialized, "start-open round trip");
+    CHECK(parsed == definition);
+    const Puzzle puzzle = Puzzle::loadFromDefinition(parsed, "start-open puzzle");
+    CHECK(!puzzle.gateAt({ 2, 0, 1 })->startOpen);
+    CHECK(puzzle.gateAt({ 3, 0, 1 })->startOpen);
+
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition(
+            {
+                "@gate {\"cell\":[1,0,0],\"plates\":[],\"color\":[1,1,1],\"startOpen\":1}",
+                "@layer 0",
+                ".G",
+            },
+            "start-open not a boolean");
+    }, "'startOpen'");
+}
+
+void testEditorLinkColorsRoundTripAndDoNotAffectGameplay()
+{
+    TEST("editorLinkColorsRoundTripAndDoNotAffectGameplay");
+    const Puzzle::Definition definition {
+        .layers = { { "...." }, { "CPPG" } },
+        .gates = { Puzzle::Gate {
+            .cell = { 3, 0, 1 },
+            .pressurePlates = { { 1, 0, 1 } },
+        } },
+        .linkColors = { Puzzle::LinkColor {
+            .cell = { 2, 0, 1 },
+            .color = { 0.1f, 0.9f, 0.2f },
+        } },
+    };
+    const std::vector<std::string> serialized =
+        Puzzle::serializeDefinition(definition);
+    CHECK(std::ranges::count_if(serialized, [](const std::string& line) {
+        return line.starts_with("@linkcolor ");
+    }) == 1);
+    const Puzzle::Definition parsed =
+        Puzzle::parseDefinition(serialized, "link color round trip");
+    CHECK(parsed == definition);
+    // Gameplay reads only the explicit plate list.
+    const Puzzle puzzle = Puzzle::loadFromDefinition(parsed, "link color puzzle");
+    CHECK(puzzle.gateAt({ 3, 0, 1 })->pressurePlates ==
+        (std::vector<GridPosition3> { { 1, 0, 1 } }));
+    CHECK(!puzzle.pressurePlateLinkColor(GridPosition3 { 2, 0, 1 }).has_value());
+
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition(
+            {
+                "@linkcolor {\"cell\":[1,0,1],\"color\":[2,0,0]}",
+                "@layer 0",
+                "...",
+            },
+            "bad link color");
+    }, "from zero to one");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition(
+            {
+                "@layer 0",
+                "...",
+                "@linkcolor {\"cell\":[1,0,1],\"color\":[1,0,0]}",
+            },
+            "late link color");
+    }, "before '@layer 0'");
+}
+
+void testLinkGroupNamesRoundTripWithoutChangingGameplay()
+{
+    TEST("linkGroupNamesRoundTripWithoutChangingGameplay");
+    const Vec3 color { 0.25f, 0.5f, 0.75f };
+    const Puzzle::Definition legacy {
+        .layers = { { "...." }, { "CPRG" } },
+        .gates = { Puzzle::Gate {
+            .cell = { 3, 0, 1 },
+            .pressurePlates = { { 1, 0, 1 } },
+            .color = color,
+        } },
+        .objectLinks = { Puzzle::ObjectLink {
+            .cell = { 2, 0, 1 },
+            .color = color,
+        } },
+    };
+    CHECK(Puzzle::parseDefinition(Puzzle::serializeDefinition(legacy), "legacy links")
+        .linkGroupNames.empty());
+    Puzzle::Definition named = legacy;
+    const Puzzle::LinkGroupName device { .color = color, .name = "Porte \xc3\xa9troite" };
+    const Puzzle::LinkGroupName object {
+        .kind = Puzzle::LinkGroupKind::Object,
+        .color = color,
+        .name = "Counterweight",
+    };
+    named.linkGroupNames = { object, device };
+    const auto serialized = Puzzle::serializeDefinition(named);
+    const auto parsed = Puzzle::parseDefinition(serialized, "named links");
+    CHECK(parsed.linkGroupNames == (std::vector { device, object }));
+    CHECK(Puzzle::serializeDefinition(parsed) == serialized);
+    CHECK(parsed.gates == legacy.gates);
+    CHECK(parsed.objectLinks == legacy.objectLinks);
+    CHECK(solution::puzzleDigest(parsed) == solution::puzzleDigest(legacy));
+    const Puzzle puzzle = Puzzle::loadFromDefinition(parsed, "named links");
+    CHECK(puzzle.gateAt({ 3, 0, 1 })->pressurePlates ==
+        (std::vector<GridPosition3> { { 1, 0, 1 } }));
+    CHECK(puzzle.movableLinkColor(0) == std::optional(color));
+
+    Puzzle::Definition flat = Puzzle::parseDefinition({ "C." }, "flat screen");
+    flat.linkGroupNames.push_back(device);
+    CHECK(Puzzle::parseDefinition(Puzzle::serializeDefinition(flat), "flat named screen") == flat);
+}
+
+void testLinkGroupNameValidation()
+{
+    TEST("linkGroupNameValidation");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition({
+            R"(@linkname {"color":[0.25,0.5,0.75],"name":"First"})",
+            R"(@linkname {"color":[0.251,0.5,0.75],"kind":"device","name":"Second"})",
+            "@layer 0",
+            "C.",
+        }, "duplicate names");
+    }, "duplicate names");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition({
+            "@layer 0",
+            "C.",
+            R"(@linkname {"color":[0,0,0],"name":"Late"})",
+        }, "late name");
+    }, "before '@layer 0'");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition({
+            R"(@linkname {"color":[0,0,0],"kind":"portal","name":"Wrong kind"})",
+            "@layer 0",
+            "C.",
+        }, "wrong kind");
+    }, "'kind'");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition({
+            R"(@linkname {"color":[-0.5,0,0],"name":"Wrong color"})",
+            "@layer 0",
+            "C.",
+        }, "wrong color");
+    }, "from zero to one");
+    CHECK(!Puzzle::isValidLinkGroupName(""));
+    CHECK(!Puzzle::isValidLinkGroupName("   "));
+    CHECK(!Puzzle::isValidLinkGroupName("First\nSecond"));
+    CHECK(!Puzzle::isValidLinkGroupName("First\xe2\x80\xa8Second"));
+    CHECK(!Puzzle::isValidLinkGroupName("Invalid \xc0"));
+    CHECK(!Puzzle::isValidLinkGroupName(std::string(Puzzle::maxLinkGroupNameBytes + 1, 'a')));
+    CHECK(Puzzle::isValidLinkGroupName(std::string(Puzzle::maxLinkGroupNameBytes, 'a')));
+}
+
+void testObjectLinksRoundTripAndValidateMovableCells()
+{
+    TEST("objectLinksRoundTripAndValidateMovableCells");
+    const Vec3 blue { 0.2f, 0.4f, 1.0f };
+    const Puzzle::Definition definition {
+        .layers = { { "....." }, { "CR n " } },
+        .objectLinks = {
+            { .cell = { 1, 0, 1 }, .color = blue },
+            { .cell = { 3, 0, 1 }, .color = blue },
+        },
+    };
+    const std::vector<std::string> serialized =
+        Puzzle::serializeDefinition(definition);
+    CHECK(std::ranges::count_if(serialized, [](const std::string& line) {
+        return line.starts_with("@objectlink ");
+    }) == 2);
+    const Puzzle::Definition parsed =
+        Puzzle::parseDefinition(serialized, "object link round trip");
+    CHECK(parsed == definition);
+
+    const Puzzle puzzle = Puzzle::loadFromDefinition(parsed, "object link puzzle");
+    CHECK(puzzle.objectLinks() == definition.objectLinks);
+    CHECK(puzzle.movableLinkColor(0) == std::optional<Vec3>(blue));
+    CHECK(puzzle.movableLinkColor(1) == std::optional<Vec3>(blue));
+    CHECK(puzzle.movablesAreLinked(0, 1));
+    CHECK(!puzzle.movablesAreLinked(0, 99));
+
+    checkThrowsContaining([] {
+        (void)Puzzle::loadFromDefinition({
+            .layers = { { "..." }, { "C  " } },
+            .objectLinks = {
+                { .cell = { 1, 0, 1 }, .color = { 1.0f, 0.0f, 0.0f } },
+            },
+        }, "object link without object");
+    }, "must contain a movable object");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition(
+            {
+                "@objectlink {\"cell\":[1,0,1],\"color\":[2,0,0]}",
+                "@layer 0",
+                "...",
+            },
+            "bad object link color");
+    }, "from zero to one");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition(
+            {
+                "@layer 0",
+                "...",
+                "@objectlink {\"cell\":[1,0,1],\"color\":[1,0,0]}",
+            },
+            "late object link");
+    }, "before '@layer 0'");
+}
+
+void testOrganicPropertyIdentifiesCharactersCrystalsAndTurrets()
+{
+    TEST("organicPropertyIdentifiesCharactersCrystalsAndTurrets");
+    constexpr std::array organicTypes {
+        TileType::Player, TileType::Rogue, TileType::Knight, TileType::Thief,
+        TileType::Witch, TileType::Bard, TileType::Cleric, TileType::Ranger,
+        TileType::Druid, TileType::Engineer, TileType::Enemy,
+        TileType::Crystal, TileType::SkippingCrystal,
+        TileType::TurretNorth, TileType::TurretEast,
+        TileType::TurretSouth, TileType::TurretWest,
+    };
+    for (const auto& definition : tileTypeDefinitions()) {
+        const bool expected = std::ranges::find(organicTypes, definition.type) !=
+            organicTypes.end();
+        CHECK(tileTypeIsOrganic(definition.type) == expected);
+        CHECK(tileTypeHasProperty(definition.type, TileProperty::Organic) == expected);
+        CHECK(hasProperty(definition.properties, TileProperty::Organic) == expected);
+    }
+    CHECK(!tileTypeIsOrganic(TileType::Count));
+}
+
+void testPlatePropertyAndCoveredPlateRecords()
+{
+    TEST("platePropertyAndCoveredPlateRecords");
+    for (const TileType plate : {
+             TileType::PressurePlate,
+             TileType::End,
+             TileType::RotatorClockwise,
+             TileType::RotatorCounterClockwise,
+         }) {
+        CHECK(tileTypeIsPlate(plate));
+        CHECK(tileTypeHasProperty(plate, TileProperty::Plate));
+        CHECK(tileTypeIsSurfaceEntity(plate));
+        CHECK(!tileTypeCanStandOnPlate(plate));
+    }
+    for (const TileType other : {
+             TileType::Ground, TileType::Wall, TileType::Gate,
+             TileType::Rock, TileType::MagicMirrorNorthWest, TileType::Rogue,
+         }) {
+        CHECK(!tileTypeIsPlate(other));
+    }
+    for (const TileType occupant : {
+             TileType::Rock, TileType::Ice, TileType::Enemy,
+             TileType::TurretEast, TileType::Knight, TileType::Player,
+             TileType::MagicMirrorSouthEast,
+         }) {
+        CHECK(tileTypeCanStandOnPlate(occupant));
+    }
+    CHECK(!tileTypeCanStandOnPlate(TileType::Wall));
+    CHECK(!tileTypeCanStandOnPlate(TileType::Air));
+    CHECK(tileTypeFromName("Rotator Counter-Clockwise") ==
+        TileType::RotatorCounterClockwise);
+    CHECK(!tileTypeFromName("Not A Tile"));
+
+    const Puzzle::Definition definition {
+        .layers = {
+            { "......" },
+            { "QPR1(E" },
+        },
+        .rotators = {
+            Puzzle::Rotator {
+                .cell = { 3, 0, 1 },
+                .pressurePlates = { { 1, 0, 1 }, { 2, 0, 1 } },
+            },
+            Puzzle::Rotator { .cell = { 4, 0, 1 } },
+        },
+        .plates = {
+            Puzzle::Plate { .cell = { 2, 0, 1 }, .tile = TileType::PressurePlate },
+            Puzzle::Plate { .cell = { 0, 0, 1 }, .tile = TileType::End },
+            Puzzle::Plate { .cell = { 3, 0, 1 }, .tile = TileType::RotatorClockwise },
+        },
+    };
+    const std::vector<std::string> serialized =
+        Puzzle::serializeDefinition(definition);
+    CHECK(std::ranges::count_if(serialized, [](const std::string& line) {
+        return line.starts_with("@plate ");
+    }) == 3);
+    const Puzzle::Definition parsed =
+        Puzzle::parseDefinition(serialized, "plate round trip");
+    // Parsing puts records in canonical cell order.
+    CHECK(parsed.plates.size() == 3);
+    CHECK(parsed.plates.front().cell == GridPosition3({ 0, 0, 1 }));
+    CHECK(Puzzle::serializeDefinition(parsed) == serialized);
+
+    const Puzzle puzzle = Puzzle::loadFromDefinition(parsed, "plate puzzle");
+    CHECK(puzzle.coveredPlates().size() == 3);
+    // A unit standing on a plate leaves the plate in the static grid.
+    CHECK(puzzle.tileAt(0, 0, 1) == TileType::End);
+    CHECK(puzzle.tileAt(2, 0, 1) == TileType::PressurePlate);
+    // Mirrors leave their plate in the static grid, just like other units.
+    CHECK(puzzle.tileAt(3, 0, 1) == TileType::RotatorClockwise);
+    CHECK(puzzle.plateAt({ 3, 0, 1 }) == TileType::RotatorClockwise);
+    CHECK(puzzle.plateAt({ 4, 0, 1 }) == TileType::RotatorCounterClockwise);
+    CHECK(puzzle.plateAt({ 5, 0, 1 }) == TileType::End);
+    CHECK(!puzzle.plateAt({ 0, 0, 0 }));
+    CHECK(puzzle.pressurePlates().size() == 2);
+    CHECK(puzzle.ends().size() == 2);
+    CHECK(puzzle.movableTiles().size() == 2);
+    CHECK(puzzle.playerStarts().front().position == GridPosition3({ 0, 0, 1 }));
+
+    const auto plateUnder = [](char occupant, TileType plate) {
+        std::string row = "Q ";
+        row += occupant;
+        return Puzzle::Definition {
+            .layers = { { "..." }, { row } },
+            .plates = { Puzzle::Plate { .cell = { 2, 0, 1 }, .tile = plate } },
+        };
+    };
+    // Pushing the mirror away exposes the End for a hero.
+    const Puzzle coveredEnd = Puzzle::loadFromDefinition(
+        plateUnder('1', TileType::End), "end under mirror");
+    CHECK(coveredEnd.ends().size() == 1);
+    CHECK(coveredEnd.plateAt({ 2, 0, 1 }) == TileType::End);
+
+    checkThrowsContaining([&] {
+        (void)Puzzle::loadFromDefinition(
+            plateUnder('#', TileType::PressurePlate), "plate under wall");
+    }, "beneath a unit or mirror");
+    checkThrowsContaining([&] {
+        (void)Puzzle::loadFromDefinition(
+            plateUnder(' ', TileType::PressurePlate), "plate under air");
+    }, "beneath a unit or mirror");
+    checkThrowsContaining([&] {
+        (void)Puzzle::loadFromDefinition({
+            .layers = { { "..." }, { "Q R" } },
+            .plates = { Puzzle::Plate { .cell = { 7, 0, 1 } } },
+        }, "plate outside board");
+    }, "beneath a unit or mirror");
+    checkThrowsContaining([&] {
+        (void)Puzzle::loadFromDefinition(
+            plateUnder('R', TileType::RotatorClockwise), "rotator plate without record");
+    }, "requires an '@rotator'");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition(
+            {
+                "@plate {\"cell\":[1,0,1],\"tile\":\"Wall\"}",
+                "",
+                "@layer 0",
+                "..",
+            },
+            "non-plate record");
+    }, "must name a plate tile");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition(
+            {
+                "@plate {\"cell\":[1,0,1],\"tile\":\"End\"}",
+                "@plate {\"cell\":[1,0,1],\"tile\":\"Pressure\"}",
+                "",
+                "@layer 0",
+                "..",
+            },
+            "duplicate plate");
+    }, "more than one plate record");
+}
+
+void testParserRejectsMalformedStructure()
+{
+    TEST("parserRejectsMalformedStructure");
+    checkThrowsContaining([] { (void)Puzzle::parseLayerRows({}, "empty"); }, "Puzzle is empty");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseLayerRows({ "@layer 1", "C" }, "bad start");
+    }, "sequential");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseLayerRows({ "@layer 0", "C", "@layer 2", "." }, "gap");
+    }, "sequential");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseLayerRows({ "C", "@layer 0", "." }, "early data");
+    }, "before '@layer 0'");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseLayerRows({ "@layer 0", "C", "@layer 1", "" }, "empty layer");
+    }, "Every layer");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition({ "@water 0", "C" }, "water legacy");
+    }, "requires explicit");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition(
+            { "@decoration {}", "C" }, "decoration legacy");
+    }, "requires explicit");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition(
+            { "@selector {}", "C" }, "selector legacy");
+    }, "requires explicit");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition(
+            { "@character wizard", "@layer 0", "C" },
+            "unknown character");
+    }, "expected '@character lorekeeper'");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition(
+            { "@character rogue", "@character knight", "@layer 0", "C" },
+            "duplicate character");
+    }, "more than one '@character'");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition(
+            { "@layer 0", "C", "@character rogue" },
+            "late character");
+    }, "before '@layer 0'");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition(
+            { "@water nope", "@layer 0", "C" },
+            "bad water");
+    }, "expected '@water N'");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition(
+            { "@water 0", "@water 0", "@layer 0", "C" },
+            "duplicate water");
+    }, "more than one");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition(
+            { "@water 1", "@layer 0", "C" },
+            "missing water layer");
+    }, "existing layer");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition(
+            { "@layer 0", "C", "@water 0" },
+            "late water");
+    }, "before '@layer 0'");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition(
+            { "@decoration not-json", "@layer 0", "C" },
+            "bad decoration json");
+    }, "Invalid decoration JSON");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition(
+            { "@decoration {\"model\":\"Stone\",\"position\":[0,0,0],"
+              "\"rotation\":[0,0,0],\"scale\":[1,0,1]}",
+              "@layer 0", "C" },
+            "zero decoration scale");
+    }, "greater than zero");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition(
+            { "@decoration {\"model\":\"Lamp\",\"position\":[0,0,0],"
+              "\"rotation\":[0,0,0],\"scale\":[1,1,1],"
+              "\"light\":{\"offset\":[0,0,1],\"color\":[1,1,1],"
+              "\"intensity\":2,\"range\":0,\"castsShadows\":true,"
+              "\"shadowBias\":0.01,\"shadowOpacity\":1}}",
+              "@layer 0", "C" },
+            "zero point light range");
+    }, "out of range");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition(
+            { "@layer 0", "C",
+              "@decoration {\"model\":\"Stone\",\"position\":[0,0,0],"
+              "\"rotation\":[0,0,0],\"scale\":[1,1,1]}" },
+            "late decoration");
+    }, "before '@layer 0'");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition(
+            { "@selector not-json", "@layer 0", "C" },
+            "bad selector json");
+    }, "Invalid selector JSON");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition(
+            { "@selector {\"id\":0,\"cell\":[0,0,0],\"target\":null}",
+              "@layer 0", "C" },
+            "zero selector id");
+    }, "greater than zero");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition(
+            { "@selector {\"id\":1,\"cell\":[0,-1,0],\"target\":null}",
+              "@layer 0", "C" },
+            "negative selector cell");
+    }, "must not be negative");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition(
+            { "@selector {\"id\":1,\"cell\":[0,0,0],\"target\":null}",
+              "@selector {\"id\":1,\"cell\":[1,0,0],\"target\":null}",
+              "@layer 0", "C." },
+            "duplicate selector id");
+    }, "duplicate selector id");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition(
+            { "@selector {\"id\":1,\"cell\":[0,0,0],\"target\":null}",
+              "@selector {\"id\":2,\"cell\":[0,0,0],\"target\":null}",
+              "@layer 0", "C" },
+            "duplicate selector cell");
+    }, "more than one selector at cell");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition(
+            { "@layer 0", "C",
+              "@selector {\"id\":1,\"cell\":[0,0,0],\"target\":null}" },
+            "late selector");
+    }, "before '@layer 0'");
+}
+
+void testPuzzleValidationErrors()
+{
+    TEST("puzzleValidationErrors");
+    constexpr char unknownTile = [] {
+        for (int byte = 255; byte >= 0; --byte) {
+            const char candidate = static_cast<char>(byte);
+            if (!tileTypeDefinitionsContainCharacter(candidate)) return candidate;
+        }
+        return char {};
+    }();
+    static_assert(!tileTypeDefinitionsContainCharacter(unknownTile));
+    checkThrowsContaining([] {
+        (void)Puzzle::loadFromLayers({}, "no layers");
+    }, "no layers");
+    checkThrowsContaining([] {
+        (void)Puzzle::loadFromLayers({ { "" } }, "no tiles");
+    }, "no tiles");
+    checkThrowsContaining([] {
+        (void)Puzzle::loadFromLayers({ { "..." } }, "no player");
+    }, "missing a hero");
+    const Puzzle multipleHeroes = Puzzle::loadFromLayers(
+        { { "QKUHB" } }, "multiple heroes");
+    CHECK(multipleHeroes.playerStarts().size() == 5);
+    CHECK(multipleHeroes.playerStarts()[0].character == CharacterType::Rogue);
+    CHECK(multipleHeroes.playerStarts()[1].character == CharacterType::Knight);
+    CHECK(multipleHeroes.playerStarts()[2].character == CharacterType::Thief);
+    CHECK(multipleHeroes.playerStarts()[3].character == CharacterType::Witch);
+    CHECK(multipleHeroes.playerStarts()[4].character == CharacterType::Bard);
+    checkThrowsContaining([] {
+        (void)Puzzle::loadFromLayers({ { std::string("C") + unknownTile } }, "unknown tile");
+    }, "Unknown puzzle tile");
+    checkThrowsContaining([] {
+        (void)Puzzle::loadFromLayers({ { "..." }, { "LC " } }, "unsupported ladder");
+    }, "same layer");
+    checkThrowsContaining([] {
+        (void)Puzzle::loadFromLayers(
+            { { "." }, { "C" } },
+            "unsupported selector",
+            std::nullopt,
+            {},
+            { Puzzle::PuzzleSelector {
+                .id = 1,
+                .cell = { 0, 0, 0 },
+            } });
+    }, "supported walkable cell");
+}
+
+void testMinecartMetadataRoutesAndValidation()
+{
+    TEST("minecartMetadataRoutesAndValidation");
+    // The shared corner GLB is authored north-west. These rotations must
+    // agree with the connector masks or a track can look joined in the editor
+    // while route construction sees it as disconnected.
+    CHECK(railOrientationQuarterTurns(TileType::RailCornerNorthWest) == 0U);
+    CHECK(railOrientationQuarterTurns(TileType::RailCornerNorthEast) == 1U);
+    CHECK(railOrientationQuarterTurns(TileType::RailCornerSouthEast) == 2U);
+    CHECK(railOrientationQuarterTurns(TileType::RailCornerSouthWest) == 3U);
+    const Puzzle::Definition eastDefinition {
+        .layers = {
+            { "......" },
+            { "_-M-_C" },
+        },
+        .plates = {
+            { .cell = { 2, 0, 1 }, .tile = TileType::RailStopEastWest },
+        },
+        .minecarts = { Puzzle::Minecart {
+            .cell = { 2, 0, 1 },
+            .pressurePlates = {},
+            .initialDirection = 1,
+        } },
+        .character = CharacterType::Rogue,
+    };
+    const std::vector<std::string> serialized =
+        Puzzle::serializeDefinition(eastDefinition);
+    CHECK(Puzzle::parseDefinition(serialized, "minecart round trip") ==
+        eastDefinition);
+
+    const Puzzle east = Puzzle::loadFromDefinition(eastDefinition, "east route");
+    CHECK(east.minecarts().size() == 1);
+    CHECK(east.minecartRoutes()[0].stops ==
+        (std::vector<GridPosition3> {
+            { 2, 0, 1 }, { 4, 0, 1 },
+        }));
+    CHECK(!east.minecartRoutes()[0].loop);
+
+    Puzzle::Definition westDefinition = eastDefinition;
+    westDefinition.minecarts[0].initialDirection = 3;
+    const Puzzle west = Puzzle::loadFromDefinition(westDefinition, "west route");
+    CHECK(west.minecartRoutes()[0].stops ==
+        (std::vector<GridPosition3> {
+            { 2, 0, 1 }, { 0, 0, 1 },
+        }));
+
+    const Puzzle loop = Puzzle::loadFromDefinition({
+        .layers = {
+            { "....", "....", "...." },
+            { "6M7C", "| !P", "5_8." },
+        },
+        .plates = {
+            { .cell = { 1, 0, 1 }, .tile = TileType::RailStopEastWest },
+        },
+        .minecarts = { Puzzle::Minecart {
+            .cell = { 1, 0, 1 },
+            .pressurePlates = { { 3, 1, 1 } },
+            .initialDirection = 1,
+        } },
+        .character = CharacterType::Rogue,
+    }, "loop route");
+    CHECK(loop.minecartRoutes()[0].loop);
+    CHECK(loop.minecartRoutes()[0].stops ==
+        (std::vector<GridPosition3> {
+            { 1, 0, 1 }, { 2, 1, 1 }, { 1, 2, 1 },
+        }));
+
+    Puzzle::Definition missingStop = eastDefinition;
+    missingStop.plates.clear();
+    checkThrowsContaining([&] {
+        (void)Puzzle::loadFromDefinition(missingStop, "missing stop");
+    }, "on top of a Rail Stop");
+
+    Puzzle::Definition wrongDirection = eastDefinition;
+    wrongDirection.minecarts[0].initialDirection = 0;
+    checkThrowsContaining([&] {
+        (void)Puzzle::loadFromDefinition(wrongDirection, "wrong direction");
+    }, "must follow its starting Rail Stop");
+}
+
+void testRaggedLayersNormalizeToAir()
+{
+    TEST("raggedLayersNormalizeToAir");
+    const Puzzle puzzle = Puzzle::loadFromLayers({
+        { "....", ".." },
+        { "C", " R#" },
+    }, "ragged");
+
+    CHECK(puzzle.width() == 4);
+    CHECK(puzzle.height() == 2);
+    CHECK(puzzle.depth() == 2);
+    CHECK(puzzle.playerStart() == GridPosition3({ 0, 0, 1 }));
+    CHECK(puzzle.movableTiles().size() == 1);
+    CHECK(puzzle.movableTiles()[0].position == GridPosition3({ 1, 1, 1 }));
+    CHECK(puzzle.tileAt(0, 0, 1) == TileType::Air);
+    CHECK(puzzle.tileAt(1, 1, 1) == TileType::Air);
+    CHECK(puzzle.tileAt(3, 1, 1) == TileType::Air);
+    CHECK(puzzle.supportingTileAt({ 0, 0, 1 }) == TileType::Ground);
+    CHECK(puzzle.isWalkable({ 0, 0, 1 }));
+    CHECK(!puzzle.isWalkable({ 3, 1, 1 }));
+    CHECK(!puzzle.inBounds({ -1, 0, 0 }));
+    CHECK(!puzzle.supportingTileAt({ 0, 0, 0 }));
+}
+
+void testDecorativeTileIsSerializedAndGameplayTransparent()
+{
+    TEST("decorativeTileIsSerializedAndGameplayTransparent");
+    CHECK(tileTypeToChar(TileType::Decorative) == 'D');
+    CHECK(charToTileType('D') == TileType::Decorative);
+    CHECK(tileTypeName(TileType::Decorative) == "Decorative Block");
+    CHECK(tileTypeAllowsEntity(TileType::Decorative));
+    CHECK(!tileTypeIsSolidBlock(TileType::Decorative));
+    CHECK(!tileTypeSupportsEntity(TileType::Decorative));
+    CHECK(!tileTypeOccupiesBoardCell(TileType::Decorative));
+    CHECK(!tileTypeAffectsCameraFit(TileType::Decorative));
+
+    const Puzzle::LayerRows layers {
+        { "..." },
+        { "CD " },
+    };
+    const Puzzle puzzle = Puzzle::loadFromLayers(layers, "decorative tile");
+    CHECK(puzzle.tileAt(1, 0, 1) == TileType::Decorative);
+    CHECK(puzzle.isWalkable({ 1, 0, 1 }));
+    CHECK(Puzzle::parseLayerRows(
+        Puzzle::serializeLayerRows(layers), "decorative round trip") == layers);
+}
+
+void testLadderRequiresSameLayerGround()
+{
+    TEST("ladderRequiresSameLayerGround");
+    const Puzzle puzzle = Puzzle::loadFromLayers({
+        { "..." },
+        { "L.C" },
+    }, "valid ladder");
+    CHECK(puzzle.tileAt(0, 0, 1) == TileType::Ladder);
+    CHECK(puzzle.tileAt(1, 0, 1) == TileType::Ground);
+}
+
+void testFileLoadingHandlesCrLfAndMissingFiles()
+{
+    TEST("fileLoadingHandlesCrLfAndMissingFiles");
+    const auto unique = std::chrono::steady_clock::now().time_since_epoch().count();
+    const std::filesystem::path root = std::filesystem::temp_directory_path() /
+        ("sokoban_puzzle_tests_" + std::to_string(unique));
+    const std::filesystem::path path = root / "windows.scr";
+    std::filesystem::create_directories(root);
+    {
+        std::ofstream file(path, std::ios::binary);
+        file << "@layer 0\r\n..\r\n\r\n@layer 1\r\nC \r\n";
+    }
+
+    const Puzzle puzzle = Puzzle::loadFromFile(path);
+    CHECK(puzzle.width() == 2);
+    CHECK(puzzle.height() == 1);
+    CHECK(puzzle.depth() == 2);
+    CHECK(puzzle.playerStart() == GridPosition3({ 0, 0, 1 }));
+    checkThrowsContaining([&] {
+        (void)Puzzle::loadFromFile(root / "missing.scr");
+    }, "Failed to open");
+
+    std::error_code error;
+    std::filesystem::remove_all(root, error);
+}
+
+void testPortalMetadata()
+{
+    TEST("portalMetadataRoundTripsAndValidatesCells");
+    const Puzzle::Definition definition {
+        .layers = { { ".....", "....." }, { "CO   ", "   O " } },
+        .portals = { { .cell = { 1, 0, 1 }, .color = { 0.2f, 0.4f, 1.0f } },
+                     { .cell = { 3, 1, 1 }, .color = { 0.2f, 0.4f, 1.0f } } },
+    };
+    const auto lines = Puzzle::serializeDefinition(definition);
+    const auto parsed = Puzzle::parseDefinition(lines, "portal metadata");
+    CHECK(parsed == definition);
+    CHECK(
+        Puzzle::loadFromDefinition(parsed, "portals").portalExit({ 1, 0, 1 }) ==
+        GridPosition3({ 3, 1, 1 }));
+    auto invalid = definition;
+    invalid.portals[0].cell = { 0, 0, 1 };
+    checkThrowsContaining(
+        [&] { (void)Puzzle::loadFromDefinition(invalid, "bad cell"); },
+        "Portal metadata cell");
+    invalid = definition;
+    invalid.portals.push_back(invalid.portals.front());
+    checkThrowsContaining(
+        [&] { (void)Puzzle::loadFromDefinition(invalid, "duplicate"); },
+        "same cell");
+    invalid = definition;
+    invalid.portals[0].color.x = 2.0f;
+    checkThrowsContaining(
+        [&] { (void)Puzzle::loadFromDefinition(invalid, "invalid color"); },
+        "zero to one");
+    CHECK(tileTypeIsPlate(TileType::PortalNorth));
+    CHECK(tileTypeAllowsEntity(TileType::PortalNorth));
+    CHECK(!tileTypeIsMovableObject(TileType::PortalNorth));
+}
+
+
+void testLockPlateMetadata()
+{
+    TEST("lockPlateMetadata");
+    const Puzzle::Definition definition {
+        .layers = { { "...." }, { "CPRJ" } },
+        .lockPlates = {
+            { .cell = { 2, 0, 1 }, .pressurePlates = { { 1, 0, 1 } }, .startEnabled = true },
+            { .cell = { 3, 0, 1 } },
+        },
+        .plates = { { .cell = { 2, 0, 1 }, .tile = TileType::LockPlate } },
+    };
+    const auto parsed = Puzzle::parseDefinition(Puzzle::serializeDefinition(definition), "lock roundtrip");
+    CHECK(parsed == definition);
+    const auto puzzle = Puzzle::loadFromDefinition(parsed, "lock");
+    CHECK(puzzle.plateAt({ 2, 0, 1 }) == TileType::LockPlate);
+    CHECK(puzzle.lockPlateForPressurePlate({ 1, 0, 1 }) == puzzle.lockPlateAt({ 2, 0, 1 }));
+    CHECK(puzzle.pressurePlateLinkColor({ 1, 0, 1 }) == definition.lockPlates[0].color);
+    CHECK(tileTypeFromName("Lock Plate") == TileType::LockPlate);
+    auto invalid = definition;
+    invalid.lockPlates.clear();
+    checkThrowsContaining([&] { (void)Puzzle::loadFromDefinition(invalid, "missing"); }, "@lockplate");
+    invalid = definition;
+    invalid.lockPlates[0].pressurePlates = { { 0, 0, 1 } };
+    checkThrowsContaining([&] { (void)Puzzle::loadFromDefinition(invalid, "bad link"); }, "Pressure, Button or Lever tiles");
+    checkThrowsContaining([&] { (void)Puzzle::parseDefinition({
+        "@lockplate {\"cell\":[0,0,1],\"plates\":[],\"color\":[1,1,1],\"startEnabled\":1}",
+        "@layer 0", "..", "@layer 1", "CJ" }, "bad toggle"); }, "startEnabled");
+}
+
+void testMinecartGatePreservesRailsAndRoutes()
+{
+    TEST("minecartGatePreservesRailsAndRoutes");
+    CHECK(charToTileType('g') == TileType::MinecartGate);
+    CHECK(!tileTypeAllowsEntity(TileType::MinecartGate));
+    CHECK(!tileTypeSupportsEntity(TileType::MinecartGate));
+    for (TileType rail : { TileType::RailStraightNorthSouth,
+             TileType::RailStraightEastWest, TileType::RailCornerNorthEast,
+             TileType::RailCornerSouthEast, TileType::RailCornerSouthWest,
+             TileType::RailCornerNorthWest, TileType::RailStopNorthSouth,
+             TileType::RailStopEastWest }) {
+        const Puzzle::Definition definition {
+            .layers = { { ".." }, { "Cg" } },
+            .plates = { { .cell = { 1, 0, 1 }, .tile = rail } },
+        };
+        const auto text = Puzzle::serializeDefinition(definition);
+        const auto parsed = Puzzle::parseDefinition(text, "gate rail round trip");
+        const Puzzle puzzle = Puzzle::loadFromDefinition(parsed, "gate rail");
+        CHECK(puzzle.tileAt(1, 0, 1) == TileType::MinecartGate);
+        CHECK(puzzle.plateAt({ 1, 0, 1 }) == rail);
+        CHECK(Puzzle::serializeDefinition(parsed) == text);
+    }
+    const Puzzle loop = Puzzle::loadFromDefinition({
+        .layers = { { "....", "....", "...." },
+                    { "6MgC", "| !P", "5_8." } },
+        .plates = {
+            { .cell = { 1, 0, 1 }, .tile = TileType::RailStopEastWest },
+            { .cell = { 2, 0, 1 }, .tile = TileType::RailCornerSouthWest },
+        },
+        .minecarts = { { .cell = { 1, 0, 1 },
+            .pressurePlates = { { 3, 1, 1 } }, .initialDirection = 1 } },
+    }, "gate over corner");
+    CHECK(loop.minecartRoutes()[0].loop);
+    CHECK(std::ranges::find(loop.minecartRoutes()[0].cells, GridPosition3 { 2, 0, 1 }) !=
+        loop.minecartRoutes()[0].cells.end());
+    checkThrowsContaining([] {
+        (void)Puzzle::loadFromDefinition({
+            .layers = { { ".." }, { "Cg" } },
+            .plates = { { .cell = { 1, 0, 1 }, .tile = TileType::PressurePlate } },
+        }, "gate on wrong surface");
+    }, "compatible with its surface");
+}
+
+void testGroundSplatMetadata()
+{
+    TEST("groundSplatMetadata");
+    Puzzle::Definition definition {
+        .layers = { { "..." }, { "C  " } },
+        .groundSplats = {
+            { "Meadow", "Grass", "Stone", "MeadowMask", { 0, 1, 0 }, "AutumnGrass", "AutumnRock" },
+            { "Sand", "Sand", "Mud", "SandMask", { 1, 0, 0 } },
+        },
+        .groundPaint = { { { 2, 0, 0 }, "Sand" } },
+    };
+    const auto lines = Puzzle::serializeDefinition(definition);
+    const auto parsed = Puzzle::parseDefinition(lines, "ground round trip");
+    CHECK(parsed.groundSplats == definition.groundSplats);
+    CHECK(parsed.groundSplats[0].texture2 == "AutumnGrass");
+    CHECK(parsed.groundSplats[0].texture3 == "AutumnRock");
+    CHECK(parsed.groundSplats[1].texture2.empty());
+    CHECK(parsed.groundSplats[1].texture3.empty());
+    CHECK(parsed.groundPaint == definition.groundPaint);
+    const auto puzzle = Puzzle::loadFromDefinition(parsed, "ground runtime");
+    CHECK(puzzle.groundSplats() == definition.groundSplats);
+    CHECK(Puzzle::groundSplatAt(puzzle.groundSplats(), puzzle.groundPaint(), { 0, 0, 0 })->name == "Meadow");
+    CHECK(Puzzle::groundSplatAt(puzzle.groundSplats(), puzzle.groundPaint(), { 2, 0, 0 })->name == "Sand");
+    CHECK(Puzzle::groundSplatAt(puzzle.groundSplats(), puzzle.groundPaint(), { 2, 0, 1 })->name == "Meadow");
+    checkThrowsContaining([&] { auto bad = definition; bad.groundPaint[0].splat = "Missing";
+        (void)Puzzle::serializeDefinition(bad); }, "unknown splat");
+    checkThrowsContaining([&] { auto bad = definition; bad.groundSplats[1].color = { 0, 1, 0 };
+        (void)Puzzle::loadFromDefinition(bad, "duplicate colors"); }, "colors must be unique");
+    checkThrowsContaining([&] { auto bad = definition; bad.groundSplats[1].name = "Meadow";
+        (void)Puzzle::serializeDefinition(bad); }, "names must be unique");
+    checkThrowsContaining([&] { auto bad = definition; bad.groundPaint.push_back(bad.groundPaint[0]);
+        (void)Puzzle::serializeDefinition(bad); }, "Duplicate ground paint");
+    checkThrowsContaining([&] { auto bad = definition; bad.groundPaint[0].cell.z = 1;
+        (void)Puzzle::serializeDefinition(bad); }, "ground or cliff tile inside");
+    checkThrowsContaining([&] { auto bad = definition; bad.groundSplats[0].color.x = -1;
+        (void)Puzzle::serializeDefinition(bad); }, "finite and in");
+    checkThrowsContaining([&] { auto bad = definition; bad.groundSplats[0].mask.clear();
+        (void)Puzzle::serializeDefinition(bad); }, "must not be empty");
+    CHECK(Puzzle::parseDefinition({ "C." }, "legacy ground").groundSplats.empty());
+}
+
+void testTileRotationMetadata()
+{
+    TEST("tileRotationMetadataRoundTripsAndValidatesCells");
+    const Puzzle::Definition definition {
+        .layers = { { "#...", "...." }, { " CR ", "    " } },
+        .plates = { { .cell = { 2, 0, 1 }, .tile = TileType::PressurePlate } },
+        .tileRotations = {
+            { .cell = { 0, 0, 0 }, .quarterTurns = 1 },
+            { .cell = { 1, 0, 0 }, .quarterTurns = 2 },
+            { .cell = { 2, 0, 1 }, .quarterTurns = 3 },
+        },
+    };
+    const auto lines = Puzzle::serializeDefinition(definition);
+    CHECK(std::ranges::any_of(lines, [](const std::string& line) {
+        return line.starts_with("@tilerotation ");
+    }));
+    const auto parsed = Puzzle::parseDefinition(lines, "tile rotation round trip");
+    CHECK(parsed == definition);
+    const auto puzzle = Puzzle::loadFromDefinition(parsed, "tile rotation runtime");
+    CHECK(puzzle.tileRotations() == definition.tileRotations);
+    CHECK(puzzle.tileRotationQuarterTurns({ 0, 0, 0 }) == 1);
+    CHECK(puzzle.tileRotationQuarterTurns({ 1, 0, 0 }) == 2);
+    CHECK(puzzle.tileRotationQuarterTurns({ 2, 0, 1 }) == 3);
+    CHECK(puzzle.tileRotationQuarterTurns({ 3, 0, 0 }) == 0);
+    CHECK(puzzle.tileRotationQuarterTurns({ -1, 0, 0 }) == 0);
+    CHECK(puzzle.plateAt({ 2, 0, 1 }) == TileType::PressurePlate);
+    CHECK(Puzzle::loadFromLines(lines, "tile rotation lines").tileRotations() ==
+        definition.tileRotations);
+    auto unsorted = definition;
+    std::ranges::reverse(unsorted.tileRotations);
+    const auto reordered = Puzzle::loadFromDefinition(unsorted, "unsorted authored rotations");
+    CHECK(reordered.tileRotations() == definition.tileRotations);
+    CHECK(reordered.tileRotationQuarterTurns({ 0, 0, 0 }) == 1);
+    CHECK(reordered.tileRotationQuarterTurns({ 1, 0, 0 }) == 2);
+    CHECK(reordered.tileRotationQuarterTurns({ 2, 0, 1 }) == 3);
+    CHECK(reordered.tileRotationQuarterTurns({ 0, 1, 0 }) == 0);
+    CHECK(Puzzle::parseDefinition({
+        "@tilerotation {\"cell\":[2,0,1],\"quarterTurns\":3}",
+        "@tilerotation {\"cell\":[1,0,0],\"quarterTurns\":2}",
+        "@tilerotation {\"cell\":[0,0,0],\"quarterTurns\":1}",
+        "@plate {\"cell\":[2,0,1],\"tile\":\"Pressure\"}",
+        "@layer 0", "#...", "....", "@layer 1", " CR ", "    ",
+    }, "unsorted rotation records").tileRotations == definition.tileRotations);
+
+    // Adding rotation to a one-layer legacy document must retain it on save.
+    auto legacy = Puzzle::parseDefinition({ "C.#" }, "legacy tiles");
+    CHECK(legacy.tileRotations.empty());
+    CHECK(Puzzle::serializeDefinition(legacy) == std::vector<std::string>({ "C.#" }));
+    legacy.tileRotations.push_back({ .cell = { 2, 0, 0 }, .quarterTurns = 1 });
+    CHECK(Puzzle::parseDefinition(Puzzle::serializeDefinition(legacy),
+        "rotated legacy tiles") == legacy);
+
+    auto bad = definition;
+    bad.tileRotations.push_back(bad.tileRotations.front());
+    checkThrowsContaining([&] { (void)Puzzle::serializeDefinition(bad); }, "Duplicate tile rotation");
+    checkThrowsContaining([&] { (void)Puzzle::loadFromDefinition(bad, "duplicate rotation"); }, "Duplicate tile rotation");
+    for (const GridPosition3 cell : { GridPosition3 { -1, 0, 0 },
+             GridPosition3 { 4, 0, 0 }, GridPosition3 { 0, 2, 0 },
+             GridPosition3 { 0, 0, 2 }, GridPosition3 { 0, 0, 1 } }) {
+        bad = definition;
+        bad.tileRotations[0].cell = cell;
+        checkThrowsContaining([&] { (void)Puzzle::serializeDefinition(bad); }, "non-air tile inside");
+        checkThrowsContaining([&] { (void)Puzzle::loadFromDefinition(bad, "invalid rotation cell"); }, "non-air tile inside");
+    }
+    for (const uint8_t turns : { uint8_t { 0 }, uint8_t { 4 }, uint8_t { 255 } }) {
+        bad = definition;
+        bad.tileRotations[0].quarterTurns = turns;
+        checkThrowsContaining([&] { (void)Puzzle::serializeDefinition(bad); }, "quarterTurns");
+        checkThrowsContaining([&] { (void)Puzzle::loadFromDefinition(bad, "invalid rotation"); }, "quarterTurns");
+    }
+    for (const std::string value : { "-1", "0", "4", "256", "4294967296",
+             "18446744073709551615", "1.5", "true", "null", "\"east\"" }) {
+        checkThrowsContaining([&] {
+            (void)Puzzle::parseDefinition({
+                "@tilerotation {\"cell\":[1,0,0],\"quarterTurns\":" + value + "}",
+                "@layer 0", "C#",
+            }, "invalid rotation turns");
+        }, "quarterTurns");
+    }
+    for (const std::string coordinate : { "4294967297", "-4294967296", "-9223372036854775808" }) {
+        checkThrowsContaining([&] {
+            (void)Puzzle::parseDefinition({
+                "@tilerotation {\"cell\":[" + coordinate + ",0,0],\"quarterTurns\":1}",
+                "@layer 0", "C#",
+            }, "overflow rotation cell");
+        }, "out of range");
+    }
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition({
+            "@tilerotation {\"cell\":[1,0,0],\"quarterTurns\":1}",
+            "@tilerotation {\"cell\":[1,0,0],\"quarterTurns\":2}",
+            "@layer 0", "C#",
+        }, "duplicate parsed rotation");
+    }, "Duplicate tile rotation");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition({ "@layer 0", "C#",
+            "@tilerotation {\"cell\":[1,0,0],\"quarterTurns\":1}",
+        }, "late rotation");
+    }, "before '@layer 0'");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition({
+            "@tilerotation {\"cell\":[1,0,0],\"quarterTurns\":1}", "C#",
+        }, "unlayered rotation");
+    }, "explicit '@layer 0'");
+}
+
+void testCliffWallStylesAreSolidAndSaveSplatAssignments()
+{
+    TEST("cliffWallStylesAreSolidAndSaveSplatAssignments");
+    const Puzzle::Definition definition {
+        .layers = { { "..." }, { "Cux" }, { "   " } },
+        .groundSplats = {
+            { "Meadow", "Grass", "Stone", "MeadowMask", { 0, 1, 0 } },
+            { "Sand", "Sand", "Mud", "SandMask", { 1, 0, 0 } },
+        },
+        .groundPaint = { { { 1, 0, 1 }, "Sand" }, { { 2, 0, 1 }, "Sand" } },
+    };
+    const auto serialized = Puzzle::serializeDefinition(definition);
+    CHECK(Puzzle::parseDefinition(serialized, "cliff styles") == definition);
+    const Puzzle puzzle = Puzzle::loadFromLines(serialized, "cliff styles");
+    const std::array cliffs { TileType::CliffWall, TileType::CliffWall02 };
+    CHECK(cliffs.size() == cliffWallVariantCount);
+    for (std::size_t index = 0; index < cliffs.size(); ++index) {
+        const int x = static_cast<int>(index + 1);
+        const TileType tile = cliffs[index];
+        CHECK(puzzle.tileAt(x, 0, 1) == tile);
+        CHECK(tileTypeFromName(tileTypeName(tile)) == tile);
+        CHECK(charToTileType(tileTypeToChar(tile)) == tile);
+        CHECK(cliffWallVariantFor(tile) == index);
+        CHECK(tileTypeIsCliffWall(tile) && tileTypeIsWall(tile));
+        CHECK(!tileTypeIsGround(tile));
+        CHECK(tileTypeHasSplatTop(tile));
+        CHECK(tileTypeIsSolidBlock(tile) && tileTypeSupportsEntity(tile));
+        CHECK(!tileTypeAllowsEntity(tile));
+        CHECK(!puzzle.isWalkable({ x, 0, 1 }));
+        CHECK(puzzle.isWalkable({ x, 0, 2 }));
+        CHECK(puzzle.supportingTileAt({ x, 0, 2 }) == tile);
+        CHECK(Puzzle::groundSplatAt(puzzle.groundSplats(), puzzle.groundPaint(), { x, 0, 1 })->name == "Sand");
+    }
+    CHECK(tileTypeHasSplatTop(TileType::GroundRock10));
+    CHECK(!tileTypeHasSplatTop(TileType::WallStone02));
+    checkThrowsContaining([&] {
+        auto stone = definition;
+        stone.layers[1][0][1] = '#';
+        (void)Puzzle::serializeDefinition(stone);
+    }, "ground or cliff tile inside");
+}
+
+} // namespace
+
+int main()
+{
+    testEnemyGateMetadataRoundTripAndValidation();
+    testClericStartsAndWardrobesRoundTrip();
+    testRangerStartsAndWardrobesRoundTrip();
+    testEngineerStartsAndWardrobesRoundTrip();
+    testPowerupsRoundTripAndRemainWalkable();
+    TEST("lecternMetadata");
+    const Puzzle::Definition lecternDefinition {
+        .layers = { { "..." }, { "CT " } },
+        .lecterns = { { .cell = { 1, 0, 1 }, .text = "Use \"arrows\".\n\nPush the rock.\\" } },
+    };
+    const auto lecternLines = Puzzle::serializeDefinition(lecternDefinition);
+    CHECK(Puzzle::parseDefinition(lecternLines, "lectern").lecterns == lecternDefinition.lecterns);
+    const Puzzle lecternPuzzle = Puzzle::loadFromLines(lecternLines, "lectern");
+    CHECK(lecternPuzzle.lecternAt({ 1, 0, 1 }) != nullptr);
+    CHECK(lecternPuzzle.lecternAt({ 1, 0, 1 })->text == lecternDefinition.lecterns[0].text);
+    CHECK(!lecternPuzzle.isWalkable({ 1, 0, 1 }));
+    CHECK(!lecternPuzzle.lecternAt({ 0, 0, 1 }));
+    checkThrowsContaining([&] {
+        auto bad = lecternDefinition;
+        bad.lecterns.push_back(bad.lecterns[0]);
+        (void)Puzzle::loadFromDefinition(bad, "duplicate");
+    }, "Duplicate lectern");
+    checkThrowsContaining([&] {
+        auto bad = lecternDefinition;
+        bad.lecterns[0].cell = { 0, 0, 1 };
+        (void)Puzzle::loadFromDefinition(bad, "wrong tile");
+    }, "must reference");
+    checkThrowsContaining([] {
+        (void)Puzzle::parseDefinition({ "@lectern {\"cell\":[1,0,1],\"text\":3}", "@layer 0", "CT" }, "bad text");
+    }, "Invalid lectern");
+    CHECK(Puzzle::loadFromLayers({ { ".." }, { "CT" } }, "blank book").lecternAt({ 1, 0, 1 })->text.empty());
+    CHECK(lecternPuzzle.tileAt(1, 0, 1) == TileType::LecternSouth);
+    CHECK(Puzzle::loadFromLines({
+        "@lectern {\"cell\":[1,0,1],\"text\":\"Legacy book\"}",
+        "@layer 0", "..", "@layer 1", "CT",
+    }, "legacy book").tileAt(1, 0, 1) == TileType::LecternSouth);
+    constexpr std::array lecternTiles { TileType::LecternNorth, TileType::LecternEast,
+        TileType::LecternSouth, TileType::LecternWest };
+    for (std::size_t direction = 0; direction < lecternTiles.size(); ++direction) {
+        auto rotated = lecternDefinition;
+        rotated.layers[1][0][1] = tileTypeToChar(lecternTiles[direction]);
+        const auto lines = Puzzle::serializeDefinition(rotated);
+        CHECK(Puzzle::parseDefinition(lines, "rotated book").lecterns == rotated.lecterns);
+        const auto puzzle = Puzzle::loadFromLines(lines, "rotated book");
+        CHECK(puzzle.tileAt(1, 0, 1) == lecternTiles[direction]);
+        CHECK(puzzle.lecternAt({ 1, 0, 1 })->text == rotated.lecterns[0].text);
+        CHECK(!puzzle.isWalkable({ 1, 0, 1 }));
+        CHECK(Puzzle::loadFromLines({
+            "@lectern {\"cell\":[1,0,1],\"text\":\"Book\",\"direction\":" + std::to_string(direction) + "}",
+            "@layer 0", "..", "@layer 1", "CT",
+        }, "metadata direction").tileAt(1, 0, 1) == lecternTiles[direction]);
+    }
+    for (const std::string value : { "-1", "4", "256", "4294967296", "18446744073709551615",
+             "1.5", "true", "null", "\"north\"" }) {
+        checkThrowsContaining([&] {
+            (void)Puzzle::parseDefinition({
+                "@lectern {\"cell\":[1,0,1],\"text\":\"Book\",\"direction\":" + value + "}",
+                "@layer 0", "CT",
+            }, "bad direction");
+        }, "direction");
+    }
+    CHECK(tileTypeFromName("Lectern") == TileType::LecternSouth);
+    testLockPlateMetadata();
+    testPortalMetadata();
+    testGroundSplatMetadata();
+    testTileRotationMetadata();
+    testCliffWallStylesAreSolidAndSaveSplatAssignments();
+    testLegacyAndLayeredParsing();
+    testButtonPlacementsRoundTripAndKeepPlateSemantics();
+    testLeverPlacementsRoundTripAndKeepPlateSemantics();
+    testSerializationRoundTrip();
+    testRobotHeadingsRoundTripAsMovableUnits();
+    testRoundRocksRoundTripAsLinkedMovableUnits();
+    testCrystalAuthoringPreservesLegacySymbols();
+    testGemsAndReceiversRoundTripWithoutChangingLegacySymbols();
+    testPlainMirrorsAreMirrorRecordsOverTheMirrorSymbols();
+    testCameraMetadataRoundTripAndValidation();
+    testBoardLightingRecord();
+    testCustomLightingSnapshotRoundTripAndValidation();
+    testCharacterMetadataRoundTripAndLegacyDefault();
+    testWardrobeVariantsRoundTripAndRemainTraversable();
+    testStoneWallVariantsRoundTripAndSupportUnits();
+    testWaterLayerMetadataAndTileResolution();
+    testDecorationMetadataRoundTrip();
+    testSelectorMetadataRoundTripAndLookup();
+    testGateMetadataRoundTripAndValidation();
+    testRotatorMetadataRoundTripAndValidation();
+    testElevatorMetadataRoundTripAndValidation();
+    testEditorLinkColorsRoundTripAndDoNotAffectGameplay();
+    testLinkGroupNamesRoundTripWithoutChangingGameplay();
+    testLinkGroupNameValidation();
+    testGateStartOpenRoundTrips();
+    testObjectLinksRoundTripAndValidateMovableCells();
+    testOrganicPropertyIdentifiesCharactersCrystalsAndTurrets();
+    testPlatePropertyAndCoveredPlateRecords();
+    testParserRejectsMalformedStructure();
+    testPuzzleValidationErrors();
+    testMinecartMetadataRoutesAndValidation();
+    testMinecartGatePreservesRailsAndRoutes();
+    testRaggedLayersNormalizeToAir();
+    testDecorativeTileIsSerializedAndGameplayTransparent();
+    testLadderRequiresSameLayerGround();
+    testFileLoadingHandlesCrLfAndMissingFiles();
+
+    if (failures == 0) {
+        std::cout << "PuzzleTests: " << checks << " checks passed\n";
+        return 0;
+    }
+
+    std::cerr << "PuzzleTests: " << failures << " of " << checks << " checks failed\n";
+    return 1;
+}

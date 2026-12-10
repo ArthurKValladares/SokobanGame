@@ -1,0 +1,35 @@
+@groundsplat {"base":"GroundGrass","color":[0.25,0.75,0.3499999940395355],"detail":"GroundRock","mask":"GroundSplatMapPuzzle3","name":"Ground"}
+@water 1
+
+@layer 0
+DDDDDDDDDDDDDDD
+ DDDDDDDDDDDDD 
+ DDDDDDDDDDDDD 
+ DD    D    DD 
+ DD    D    DD 
+ DD    D    DD 
+ DD    D    DD 
+ DD    D    DD 
+  DDDDDDDDDDD  
+
+@layer 1
+               
+               
+               
+   S.Xc aYca   
+   Y... VaAS   
+   FZaF caFF   
+   aX.F Y.VA   
+   YacS ZY.A   
+               
+
+@layer 2
+               
+               
+               
+               
+               
+     QR  E     
+               
+               
+               

@@ -147,7 +147,7 @@ struct SunAmbientLanes {
 // what gets a position there, per unit of its height. A sun close to the
 // horizon would stretch that without limit, so the sun counts as no lower
 // than lowestCloudLightSunHeight here; below it shafts and pools part
-// company a little rather than the light smearing across the level.
+// company a little rather than the light smearing across the board.
 //
 // What is looked up there is the cloud light map: for a place on height
 // zero, how much of the sky beyond the clouds the camera sees through it.
@@ -189,7 +189,7 @@ struct CloudLightMapArea {
     Vec2 maximum {};
 };
 
-// How far above a level's top something may still stand and ask for its
+// How far above a board's top something may still stand and ask for its
 // sun, and the share of the map, at each edge, that CloudLight.glsl fades
 // to an open sun.
 inline constexpr float cloudLightMapHeadroom = 2.0f;
@@ -205,14 +205,14 @@ inline constexpr float cloudLightMapBorder = 1.0f / 16.0f;
     const RenderFrameData::Lighting& lighting,
     Vec2 boardMinimum,
     Vec2 boardMaximum,
-    float levelTop)
+    float boardTop)
 {
     const RenderFrameData::Lighting::IslandMist& mist = lighting.islandMist;
     const float reach = mist.enabled ? std::max(mist.reach, 0.0f) : 0.0f;
     const float lowest = mist.enabled
         ? std::min(mist.topHeight - std::max(mist.depth, 0.0f), 0.0f)
         : 0.0f;
-    const float highest = std::max(levelTop, 0.0f) + cloudLightMapHeadroom;
+    const float highest = std::max(boardTop, 0.0f) + cloudLightMapHeadroom;
     const Vec2 slope = cloudLightProjection(lighting);
     CloudLightMapArea area {
         .minimum = {

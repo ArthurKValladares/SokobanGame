@@ -56,8 +56,8 @@ void Application::appendEvidenceEffects(RenderFrameData& frame)
     }
     if (!evidenceEffectSnapshot_) {
         evidenceEffectSnapshot_.emplace();
-        evidenceEffectSnapshot_->levelWidth = frame.levelWidth;
-        evidenceEffectSnapshot_->levelHeight = frame.levelHeight;
+        evidenceEffectSnapshot_->boardWidth = frame.boardWidth;
+        evidenceEffectSnapshot_->boardHeight = frame.boardHeight;
         PerformanceEffectFixture fixture(assetManifest_);
         fixture.append(*evidenceEffectSnapshot_, assetManifest_, evidenceEffects_,
             evidenceEffects_ == "mixed-stress" ? 32U : 8U);
@@ -179,13 +179,13 @@ void Application::finishEvidenceCapture()
     report << "- Device: " << renderer_.physicalDeviceName()
            << " (" << renderer_.physicalDeviceTypeName() << ")\n";
     report << "- Evidence location: ";
-    if (evidenceLevel_ >= 0) {
-        report << "level " << evidenceLevel_ << ", screen " << evidenceScreen_;
+    if (evidencePuzzle_ >= 0) {
+        report << "puzzle " << evidencePuzzle_;
     } else {
         report << "overworld";
     }
     report << "\n- Developer workspace: "
-           << (evidenceDebugUi_ ? "visible (Level Editor)" : "hidden")
+           << (evidenceDebugUi_ ? "visible (Puzzle Editor)" : "hidden")
            << "\n- CPU profiler: "
            << (CpuProfiler::instance().enabled() ? "enabled" : "disabled") << "\n";
     report << "- Effect fixture: " << (evidenceEffects_.empty() ? "none" : evidenceEffects_)

@@ -31,7 +31,7 @@ namespace {
 
 using namespace sokoban;
 
-Level makeLevel(const std::vector<std::vector<std::string>>& layers,
+Puzzle makePuzzle(const std::vector<std::vector<std::string>>& layers,
     std::string_view character = {})
 {
     std::vector<std::string> lines;
@@ -43,7 +43,7 @@ Level makeLevel(const std::vector<std::vector<std::string>>& layers,
         lines.insert(lines.end(), layers[layer].begin(), layers[layer].end());
         lines.emplace_back();
     }
-    return Level::loadFromLines(lines, "action feedback test");
+    return Puzzle::loadFromLines(lines, "action feedback test");
 }
 
 // The least a manifest may hold, around the textures given.
@@ -75,10 +75,10 @@ AssetManifest tinyManifest(std::string_view declaredTextures = {})
 // One board, its session and its presentation, stepped the way the game steps
 // them.
 struct Board {
-    explicit Board(Level loaded, const AnimationCatalog* catalog = nullptr)
-        : level(std::move(loaded))
+    explicit Board(Puzzle loaded, const AnimationCatalog* catalog = nullptr)
+        : puzzle(std::move(loaded))
     {
-        session.reset(level);
+        session.reset(puzzle);
         session.setStepDurationSeconds(0.25f);
         presentation.setAnimationCatalog(catalog);
         presentation.resetEntities(session.state());
@@ -87,7 +87,7 @@ struct Board {
     std::vector<GameplayFeedbackCue> update(GameplayLoop::InputFrame input, float dt)
     {
         presentation.advanceClocks(dt, false);
-        return GameplayLoop::update(level, session, presentation, input, dt, true).feedback;
+        return GameplayLoop::update(puzzle, session, presentation, input, dt, true).feedback;
     }
 
     [[nodiscard]] Vec2 bumpOffset() const
@@ -106,7 +106,7 @@ struct Board {
         return presentation.players()[0].animationUse;
     }
 
-    Level level;
+    Puzzle puzzle;
     GameplaySession session;
     GameplayPresentation presentation;
 };
@@ -123,7 +123,7 @@ void testEngineerKeepsFacingWhenBlocked()
     for (const char obstacle : { '#', 'R' }) {
         std::string row = "C  ";
         row[1] = obstacle;
-        Board board(makeLevel({ { "...", "..." }, { row, "   " } }, "engineer"));
+        Board board(makePuzzle({ { "...", "..." }, { row, "   " } }, "engineer"));
         const auto facing = board.presentation.players()[0].facingQuarterTurns;
         (void)board.update(pressRight, frameSeconds);
         CHECK(board.shoveTurn() == 0.0f);
@@ -144,7 +144,7 @@ std::size_t count(const std::vector<GameplayFeedbackCue>& cues, GameplayFeedback
 void testPushedStoneRaisesDustWhereItSetsOff()
 {
     TEST("pushedStoneRaisesDustWhereItSetsOff");
-    Board board(makeLevel({ { "......" }, { "CR    " } }));
+    Board board(makePuzzle({ { "......" }, { "CR    " } }));
     const auto pushed = board.update({ .right = { .pressed = true } }, 0.05f);
     CHECK(pushed.size() == 1);
     if (pushed.size() == 1) {
@@ -188,9 +188,9 @@ struct ShippedHeroes {
 // A board whose footsteps are found the way the game finds them: each frame
 // stepped, its tiles built, and the tiles read.
 struct Walk {
-    Walk(const ShippedHeroes& shipped, Level level)
+    Walk(const ShippedHeroes& shipped, Puzzle puzzle)
         : heroes(shipped)
-        , board(std::move(level), &shipped.catalog)
+        , board(std::move(puzzle), &shipped.catalog)
     {
         tracker.setSkeletons(shipped.skeletons);
     }
@@ -200,7 +200,7 @@ struct Walk {
         (void)board.update(input, frameSeconds);
         const GameState projected = board.session.projectedState();
         const RenderFrameData drawn = RenderFrameBuilder::buildGameplay({
-            .manifest = heroes.manifest, .level = board.level, .state = board.session.state(),
+            .manifest = heroes.manifest, .puzzle = board.puzzle, .state = board.session.state(),
             .moving = board.session.moving(), .projectedState = projected,
             .presentation = board.presentation, .settings = settings,
             .animations = &heroes.catalog,
@@ -210,7 +210,7 @@ struct Walk {
         });
         CHECK(tile != drawn.tiles.end());
         hero = tile != drawn.tiles.end() ? *tile : RenderFrameData::Tile {};
-        heroesOnGround(board.level, board.presentation, onGround);
+        heroesOnGround(board.puzzle, board.presentation, onGround);
         const std::array walking {
             heroes.catalog.animation(AnimationUse::PlayerMove),
             heroes.catalog.animation(AnimationUse::PlayerPush),
@@ -240,7 +240,7 @@ struct Walk {
 void testAWalkingHeroRaisesDustWhereItsFeetAreDrawn(const ShippedHeroes& shipped)
 {
     TEST("aWalkingHeroRaisesDustWhereItsFeetAreDrawn");
-    Walk walk(shipped, makeLevel({ { "........." }, { "C        " } }, "knight"));
+    Walk walk(shipped, makePuzzle({ { "........." }, { "C        " } }, "knight"));
     const auto knight = std::ranges::find(shipped.skeletons.heroes,
         shipped.manifest.characterModel(CharacterType::Knight), &HeroSkeletons::Hero::model);
     const auto run = std::ranges::find(shipped.skeletons.clips,
@@ -340,7 +340,7 @@ void testFeetInTheAirOrWalkedBackwardRaiseNoDust(const ShippedHeroes& shipped)
 {
     TEST("feetInTheAirOrWalkedBackwardRaiseNoDust");
     // A ledge two tiles along: the hero walks off it and drops a floor.
-    Walk walk(shipped, makeLevel(
+    Walk walk(shipped, makePuzzle(
         { { "......." }, { "..     " }, { "C      " } }, "knight"));
     const uint64_t hero = walk.board.presentation.players()[0].motion.target.id;
     (void)walk.frame({});
@@ -395,7 +395,7 @@ void testStoneAndHeroLandWithDustFromADrop()
 {
     TEST("stoneAndHeroLandWithDustFromADrop");
     // A ledge two cells long, one layer above the rest of the floor.
-    Board board(makeLevel({ { "......" }, { "..    " }, { "CR    " } }));
+    Board board(makePuzzle({ { "......" }, { "..    " }, { "CR    " } }));
     const auto started = board.update({ .right = { .pressed = true } }, 0.05f);
     CHECK(count(started, GameplayFeedback::PushOff) == 1);
     CHECK(count(started, GameplayFeedback::Landing) == 0);
@@ -417,7 +417,7 @@ void testStoneAndHeroLandWithDustFromADrop()
     }
 
     // A hero is lighter than a stone and comes down softer.
-    Board walker(makeLevel({ { "......" }, { "..    " }, { " C    " } }));
+    Board walker(makePuzzle({ { "......" }, { "..    " }, { " C    " } }));
     std::vector<GameplayFeedbackCue> stepped = walker.update({ .right = { .pressed = true } }, 0.05f);
     for (int frame = 0; frame < 40 && walker.session.moving(); ++frame) {
         const auto cues = walker.update({}, 1.0f / 60.0f);
@@ -434,7 +434,7 @@ void testStoneAndHeroLandWithDustFromADrop()
 void testStoneSinkingInWaterRaisesNoLandingDust()
 {
     TEST("stoneSinkingInWaterRaisesNoLandingDust");
-    Board board(makeLevel({ { "..W..." }, { "CR    " } }));
+    Board board(makePuzzle({ { "..W..." }, { "CR    " } }));
     std::vector<GameplayFeedbackCue> cues = board.update({ .right = { .pressed = true } }, 0.05f);
     for (int frame = 0; frame < 40 && board.session.moving(); ++frame) {
         const auto more = board.update({}, 1.0f / 60.0f);
@@ -449,10 +449,10 @@ void testStoneSinkingInWaterRaisesNoLandingDust()
 void testCarriedAndClimbingUnitsDoNotLand()
 {
     TEST("carriedAndClimbingUnitsDoNotLand");
-    const Level level = makeLevel({ { "....." }, { ".  L." }, { "C    " } });
+    const Puzzle puzzle = makePuzzle({ { "....." }, { ".  L." }, { "C    " } });
     GameplayPresentation presentation;
     GameplaySession::Action action;
-    action.before = rules::initialState(level);
+    action.before = rules::initialState(puzzle);
     action.after = action.before;
     const EntityTarget hero { EntityKind::Player,
         resolvedEntityId(EntityKind::Player, action.before.players[0].id, 0) };
@@ -465,7 +465,7 @@ void testCarriedAndClimbingUnitsDoNotLand()
     };
     action.presentation.motions = { drop };
     action.presentation.durationSeconds = 0.25f;
-    auto cues = presentation.buildActionFeedbackCues(level, action);
+    auto cues = presentation.buildActionFeedbackCues(puzzle, action);
     CHECK(cues.size() == 1);
     if (cues.size() == 1) {
         CHECK(cues[0].kind == GameplayFeedback::Landing);
@@ -481,31 +481,31 @@ void testCarriedAndClimbingUnitsDoNotLand()
         .startSeconds = 0.0f,
         .durationSeconds = 0.25f,
     });
-    CHECK(presentation.buildActionFeedbackCues(level, action).empty());
+    CHECK(presentation.buildActionFeedbackCues(puzzle, action).empty());
 
     // Down onto a ladder is a climb.
     ActionMotionTrack climb = drop;
     climb.from = { 4.0f, 0.0f, 2.0f };
     climb.to = { 3.0f, 0.0f, 1.0f };
     action.presentation.motions = { climb };
-    CHECK(presentation.buildActionFeedbackCues(level, action).empty());
+    CHECK(presentation.buildActionFeedbackCues(puzzle, action).empty());
 
     // Below the board, or half sunk, is no ground to raise dust from.
     ActionMotionTrack sunk = drop;
     sunk.to.z = 0.4f;
     action.presentation.motions = { sunk };
-    CHECK(presentation.buildActionFeedbackCues(level, action).empty());
+    CHECK(presentation.buildActionFeedbackCues(puzzle, action).empty());
 
     // And an action running backward has no moments of its own.
     action.presentation.motions = { drop };
     action.reversed = true;
-    CHECK(presentation.buildActionFeedbackCues(level, action).empty());
+    CHECK(presentation.buildActionFeedbackCues(puzzle, action).empty());
 }
 
 void testWalkingIntoAWallBumpsOncePerPress()
 {
     TEST("walkingIntoAWallBumpsOncePerPress");
-    Board board(makeLevel({ { "...." }, { "C#  " } }));
+    Board board(makePuzzle({ { "...." }, { "C#  " } }));
     const GameState before = board.session.state();
 
     const auto pressed = board.update(pressRight, 1.0f / 60.0f);
@@ -554,7 +554,7 @@ void testWalkingIntoAWallBumpsOncePerPress()
 void testBlockedHeroShovesAtWhatStopsIt()
 {
     TEST("blockedHeroShovesAtWhatStopsIt");
-    Board board(makeLevel({ { "....", "...." }, { "C#  ", "    " } }));
+    Board board(makePuzzle({ { "....", "...." }, { "C#  ", "    " } }));
     const GameState before = board.session.state();
     const uint32_t facing = board.presentation.players()[0].facingQuarterTurns;
     CHECK(board.animation() == AnimationUse::PlayerIdle);
@@ -621,7 +621,7 @@ void testBlockedHeroShovesAtWhatStopsIt()
 
     // A shove the other way is half a turn from where the last one left the
     // hero looking, and a restart takes the turn with everything else.
-    Board turning(makeLevel({ { "....." }, { "#C#  " } }));
+    Board turning(makePuzzle({ { "....." }, { "#C#  " } }));
     const GameplayLoop::InputFrame pressLeft { .left = { .pressed = true, .down = true } };
     (void)turning.update(pressRight, frameSeconds);
     checkNear(turning.shoveTurn(), -quarterTurn, "turned to the wall on the right");
@@ -640,7 +640,7 @@ void testBlockedHeroShovesAtWhatStopsIt()
 
     // And so does going back: the wall above is shoved at, and undo, which
     // moves the hero, ends it.
-    Board rewound(makeLevel({ { "....", "...." }, { " #  ", "C   " } }));
+    Board rewound(makePuzzle({ { "....", "...." }, { " #  ", "C   " } }));
     (void)rewound.update(pressRight, frameSeconds);
     for (int frame = 0; frame < 40; ++frame) {
         (void)rewound.update({}, frameSeconds);
@@ -665,7 +665,7 @@ void testLongStepBumpsAtItsDestination()
         { ".....", "....." }, { "     ", "C #  " },
     };
     layers[1][0][0] = tileTypeToChar(TileType::BeamEmitterOrangeSouth);
-    Board board(Level::loadFromDefinition(
+    Board board(Puzzle::loadFromDefinition(
         { .layers = layers }, "long step bump"));
     const auto feedback = board.update(pressRight, frameSeconds);
     CHECK(count(feedback, GameplayFeedback::Bump) == 1);
@@ -687,9 +687,9 @@ void testBlockedPinkTeleportLeansBackAndMarksItsDestination()
             { "........", "........" }, { "        ", wall ? " K   #R " : " K   QR " },
         };
         layers[1][1][0] = tileTypeToChar(TileType::BeamEmitterPinkEast);
-        Board board(Level::loadFromDefinition({ .layers = layers }, "pink blocked feedback"));
+        Board board(Puzzle::loadFromDefinition({ .layers = layers }, "pink blocked feedback"));
         const GameState before = board.session.state();
-        CHECK(before.players[0].abilities(board.level.character()).pushPower ==
+        CHECK(before.players[0].abilities(board.puzzle.character()).pushPower ==
             CharacterAbilities::unlimitedPush);
         const auto pressed = board.update(pressRight, frameSeconds);
         CHECK(count(pressed, GameplayFeedback::TeleportBlocked) == 1);
@@ -736,12 +736,12 @@ void testShoveIsDrawnOnTheHeroAlone()
 {
     TEST("shoveIsDrawnOnTheHeroAlone");
     const AssetManifest manifest = tinyManifest();
-    Board board(makeLevel({ { "....", "...." }, { "C#  ", "    " } }));
+    Board board(makePuzzle({ { "....", "...." }, { "C#  ", "    " } }));
     PresentationSettings settings;
     const auto heroTile = [&] {
         const GameState& state = board.session.state();
         const RenderFrameData frame = RenderFrameBuilder::buildGameplay({
-            .manifest = manifest, .level = board.level, .state = state,
+            .manifest = manifest, .puzzle = board.puzzle, .state = state,
             .projectedState = state, .presentation = board.presentation,
             .settings = settings,
         });
@@ -781,7 +781,7 @@ void testAHeroLeftAloneGoesOnFacingWhatItShoved()
     TEST("aHeroLeftAloneGoesOnFacingWhatItShoved");
     // Two heroes, each under its own control. The first shoves at the wall
     // beside it; then the other one walks.
-    Board board(makeLevel({ { ".....", "....." }, { "C#   ", "  C  " } }));
+    Board board(makePuzzle({ { ".....", "....." }, { "C#   ", "  C  " } }));
     CHECK(board.session.state().players.size() == 2);
     (void)board.update(pressRight, frameSeconds);
     CHECK(board.animation() == AnimationUse::PlayerPush);
@@ -811,7 +811,7 @@ void testAHeroLeftAloneGoesOnFacingWhatItShoved()
 void testHeldDirectionBumpsWhenTheWalkEndsAtAWall()
 {
     TEST("heldDirectionBumpsWhenTheWalkEndsAtAWall");
-    Board board(makeLevel({ { "....." }, { "C  # " } }));
+    Board board(makePuzzle({ { "....." }, { "C  # " } }));
     (void)board.update(pressRight, 1.0f / 60.0f);
     std::size_t bumps = 0;
     for (int frame = 0; frame < 150; ++frame) {
@@ -831,7 +831,7 @@ void testHeldDirectionBumpsWhenTheWalkEndsAtAWall()
 
     // It walked up to the wall, so it shoves at it without turning, and is
     // left facing the way it already faced.
-    Board walker(makeLevel({ { "....." }, { "C  # " } }));
+    Board walker(makePuzzle({ { "....." }, { "C  # " } }));
     (void)walker.update(pressRight, frameSeconds);
     bool shoved = false;
     for (int frame = 0; frame < 60; ++frame) {
@@ -849,7 +849,7 @@ void testTurningAwayBeforeTheWallCancelsItsBump()
     TEST("turningAwayBeforeTheWallCancelsItsBump");
     // Turn away from the eastern wall, then stop at a different wall to the
     // south. The authored board edge is open air, so it cannot stop the walk.
-    Board board(makeLevel({ { ".....", ".....", "....." },
+    Board board(makePuzzle({ { ".....", ".....", "....." },
         { "C #  ", "     ", " #   " } }));
     (void)board.update(pressRight, 1.0f / 60.0f);
     std::size_t bumps = 0;
@@ -879,7 +879,7 @@ void testWalkingOffTheBoardFallsWithoutABumpOrDust()
     TEST("walkingOffTheBoardFallsWithoutABumpOrDust");
     // Open sky permits the step and an unsupported fall. There is no
     // obstacle to lean against and no surface for a dusty landing.
-    Board board(makeLevel({ { ".." }, { "C " } }));
+    Board board(makePuzzle({ { ".." }, { "C " } }));
     const GameState before = board.session.state();
     const GameplayLoop::InputFrame pressLeft { .left = { .pressed = true, .down = true } };
     CHECK(board.update(pressLeft, frameSeconds).empty());
@@ -902,13 +902,13 @@ void testWalkingOffTheBoardFallsWithoutABumpOrDust()
 void testSessionReportsBlockedStepsWithoutKeepingThem()
 {
     TEST("sessionReportsBlockedStepsWithoutKeepingThem");
-    const Level level = makeLevel({ { "...." }, { "C#  " } });
+    const Puzzle puzzle = makePuzzle({ { "...." }, { "C#  " } });
     GameplaySession session;
-    session.reset(level);
+    session.reset(puzzle);
     CHECK(session.takeBlockedSteps().empty());
 
     session.queueMove(MoveDirection::Right);
-    CHECK(!session.tryStartNextAction(level, {}));
+    CHECK(!session.tryStartNextAction(puzzle, {}));
     auto blocked = session.takeBlockedSteps();
     CHECK(blocked.size() == 1);
     if (blocked.size() == 1) {
@@ -922,7 +922,7 @@ void testSessionReportsBlockedStepsWithoutKeepingThem()
     // not pile the reports up.
     const GameplaySession::Controls held { .horizontalMove = MoveDirection::Right };
     for (int attempt = 0; attempt < 500; ++attempt) {
-        CHECK(!session.tryStartNextAction(level, held));
+        CHECK(!session.tryStartNextAction(puzzle, held));
     }
     blocked = session.takeBlockedSteps();
     CHECK(blocked.size() == 1);
@@ -932,10 +932,10 @@ void testSessionReportsBlockedStepsWithoutKeepingThem()
 
     // A step that can be taken is not reported, and a reset forgets.
     session.queueMove(MoveDirection::Right);
-    CHECK(!session.tryStartNextAction(level, {}));
-    session.reset(level);
+    CHECK(!session.tryStartNextAction(puzzle, {}));
+    session.reset(puzzle);
     CHECK(session.takeBlockedSteps().empty());
-    const Level open = makeLevel({ { "...." }, { "C   " } });
+    const Puzzle open = makePuzzle({ { "...." }, { "C   " } });
     session.reset(open);
     session.queueMove(MoveDirection::Right);
     CHECK(session.tryStartNextAction(open, {}));
@@ -1083,16 +1083,16 @@ void testYellowBreakFeedbackTargetsOnlyTheDestroyedStone()
         };
         layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterYellowSouth);
         if (longStep) layers[1][2][1] = tileTypeToChar(TileType::BeamEmitterOrangeNorth);
-        const auto level = Level::loadFromLayers(layers, "yellow break feedback");
-        const auto before = rules::initialState(level);
-        auto plan = plans::planPlayerStep(level, before, MoveDirection::Right, {}, 0.25f);
+        const auto puzzle = Puzzle::loadFromLayers(layers, "yellow break feedback");
+        const auto before = rules::initialState(puzzle);
+        auto plan = plans::planPlayerStep(puzzle, before, MoveDirection::Right, {}, 0.25f);
         CHECK(plan.has_value());
         if (!plan) continue;
         GameplayPresentation presentation;
         presentation.resetEntities(before);
         auto& action = plan->action;
-        action.presentation = presentation.buildActionPresentation(action, &level);
-        const auto cues = presentation.buildActionFeedbackCues(level, action);
+        action.presentation = presentation.buildActionPresentation(action, &puzzle);
+        const auto cues = presentation.buildActionFeedbackCues(puzzle, action);
         CHECK(count(cues, GameplayFeedback::StoneBreak) == 1);
         CHECK(count(cues, GameplayFeedback::PushOff) == 0);
         CHECK(count(cues, GameplayFeedback::Teleport) == 0);
@@ -1109,12 +1109,12 @@ void testYellowBreakFeedbackTargetsOnlyTheDestroyedStone()
             CHECK(shatter->entity.has_value());
         }
         action.reversed = true;
-        CHECK(presentation.buildActionFeedbackCues(level, action).empty());
+        CHECK(presentation.buildActionFeedbackCues(puzzle, action).empty());
         action.reversed = false;
         // An ambient ranged kill with no walking input must not produce a
         // Yellow shatter cue merely because a hero is standing in Yellow.
         action.facingDirection.reset();
-        CHECK(count(presentation.buildActionFeedbackCues(level, action),
+        CHECK(count(presentation.buildActionFeedbackCues(puzzle, action),
             GameplayFeedback::StoneBreak) == 0);
     }
 }
@@ -1260,9 +1260,9 @@ void testBlockedTeleportFlashesRedAtTheRejectedCell(const AssetManifest& manifes
 void testTeleportDoesNotImitateAPhysicalLanding()
 {
     TEST("teleportDoesNotImitateAPhysicalLanding");
-    const Level level = makeLevel({ { "...." }, { "C   " }, { "    " }, { "    " } });
+    const Puzzle puzzle = makePuzzle({ { "...." }, { "C   " }, { "    " }, { "    " } });
     ActionPlan action;
-    action.before = rules::initialState(level);
+    action.before = rules::initialState(puzzle);
     action.after = action.before;
     const EntityTarget hero { EntityKind::Player, action.before.players[0].id };
     action.presentation.motions.push_back({
@@ -1271,7 +1271,7 @@ void testTeleportDoesNotImitateAPhysicalLanding()
         .durationSeconds = 0.2f,
         .teleport = true,
     });
-    CHECK(physicalFeedbackCues(level, action).empty());
+    CHECK(physicalFeedbackCues(puzzle, action).empty());
 
     // A real descent is still a physical landing after the teleport.
     action.presentation.motions.push_back({
@@ -1280,7 +1280,7 @@ void testTeleportDoesNotImitateAPhysicalLanding()
         .startSeconds = 0.2f,
         .durationSeconds = 0.1f,
     });
-    const auto landed = physicalFeedbackCues(level, action);
+    const auto landed = physicalFeedbackCues(puzzle, action);
     CHECK(landed.size() == 1);
     if (landed.size() == 1) {
         CHECK(landed[0].kind == GameplayFeedback::Landing);
@@ -1288,7 +1288,7 @@ void testTeleportDoesNotImitateAPhysicalLanding()
         checkNear(landed[0].triggerSeconds, 0.3f, "teleport fall landing time");
     }
     action.reversed = true;
-    CHECK(physicalFeedbackCues(level, action).empty());
+    CHECK(physicalFeedbackCues(puzzle, action).empty());
 }
 
 } // namespace

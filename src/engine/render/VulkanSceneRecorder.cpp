@@ -171,7 +171,7 @@ bool baseAtmosphereSamplesSceneDepth(
         atmosphere.scatteringStrength > 0.0f;
 }
 
-// The mist needs a level to hang under as well as a medium worth marching.
+// The mist needs a board to hang under as well as a medium worth marching.
 bool islandMistSamplesSceneDepth(const RenderFrameData& frameData)
 {
     const RenderFrameData::Lighting::IslandMist& mist =
@@ -181,14 +181,14 @@ bool islandMistSamplesSceneDepth(const RenderFrameData& frameData)
         mist.depth > 0.0f &&
         mist.scatteringStrength > 0.0f &&
         mist.sampleCount > 0 &&
-        frameData.levelWidth > 0 &&
-        frameData.levelHeight > 0;
+        frameData.boardWidth > 0 &&
+        frameData.boardHeight > 0;
 }
 
 bool groundFogSamplesSceneDepth(const RenderFrameData& frameData)
 {
     return frameData.lighting.groundFog > 0.0f &&
-        frameData.viewMode == RenderViewMode::Isometric3D && frameData.levelWidth && frameData.levelHeight;
+        frameData.viewMode == RenderViewMode::Isometric3D && frameData.boardWidth && frameData.boardHeight;
 }
 
 bool atmosphereSamplesSceneDepth(const RenderFrameData& frameData)
@@ -544,7 +544,7 @@ public:
             mainDepthPublished, ssaoColorSnapshotCopied);
         if (previewFrameData && previewScene) {
             // Preserve the completed main view before the preview replaces
-            // the inset. ScreenPreviewOverlay samples this copy to feather
+            // the inset. PuzzlePreviewOverlay samples this copy to feather
             // the main view back over the preview at its perimeter.
             const auto previewStart = std::chrono::steady_clock::now();
             vulkanDebug::beginLabel(
@@ -769,7 +769,7 @@ public:
             frameData.lighting,
             framedBoard.minimum,
             framedBoard.maximum,
-            static_cast<float>(frameData.levelDepth));
+            static_cast<float>(frameData.boardDepth));
         const auto ripplesFor = [](const RenderFrameData& source) {
             return std::span<const RenderFrameData::WaterRipple>(
                 source.waterRipples.data(),
@@ -950,7 +950,7 @@ public:
         }
     }
 
-    // Everything after the scene is complete: the level transition, bloom,
+    // Everything after the scene is complete: the world transition, bloom,
     // the tonemap into the display image, the UI over it, and the hand-over
     // to presentation. Ends the command buffer.
     void recordOutput(const VulkanSceneRecorder::FrameInputs& inputs)
@@ -966,9 +966,9 @@ public:
             configuration_.descriptorFrameIndex,
             VulkanGpuPhase::Output);
         vulkanDebug::beginLabel(
-            device_, commandBuffer, "Level transition", { 1.0f, 0.4f, 0.2f, 1.0f });
-        recordLevelTransition(
-            commandBuffer, frameData.levelTransitionAmount);
+            device_, commandBuffer, "Puzzle transition", { 1.0f, 0.4f, 0.2f, 1.0f });
+        recordWorldTransition(
+            commandBuffer, frameData.worldTransitionAmount);
         vulkanDebug::endLabel(device_, commandBuffer);
         // The scene is complete. Unconditionally, and before either output
         // pass can bail out on a missing pipeline: bloom, the tonemap, the
@@ -1986,7 +1986,7 @@ private:
             .ambientScale = mist.ambientStrength,
             // Otherwise the glow would thicken toward the top of the
             // screen, where rays run flatter, and with every degree a
-            // level's camera is pitched away from straight down.
+            // board's camera is pitched away from straight down.
             .verticalThickness = 1.0f,
             .shadowSoftening = mist.shadowSoftening,
             .noiseScale = mist.noiseScale,
@@ -2350,7 +2350,7 @@ private:
         }
     }
 
-    void recordLevelTransition(
+    void recordWorldTransition(
         VkCommandBuffer commandBuffer,
         float amount)
     {
@@ -4304,8 +4304,8 @@ private:
         const TileRenderLayout& layout,
         const RenderFrameData& frameData)
     {
-        if (frameData.levelWidth == 0 ||
-            frameData.levelHeight == 0 ||
+        if (frameData.boardWidth == 0 ||
+            frameData.boardHeight == 0 ||
             frameData.gridOverlay.color.w <= 0.0f) {
             return;
         }
@@ -4324,10 +4324,10 @@ private:
         }
 
         const RenderFrameData::Lighting unlit {};
-        const float levelWidth =
-            static_cast<float>(frameData.levelWidth);
-        const float levelHeight =
-            static_cast<float>(frameData.levelHeight);
+        const float boardWidth =
+            static_cast<float>(frameData.boardWidth);
+        const float boardHeight =
+            static_cast<float>(frameData.boardHeight);
         const float halfLineWidth = lineWidth * 0.5f;
         auto drawRect = [&](float left, float bottom,
                             float right, float top) {
@@ -4366,25 +4366,25 @@ private:
                 true),
                 1);
         };
-        for (uint32_t x = 0; x <= frameData.levelWidth; ++x) {
+        for (uint32_t x = 0; x <= frameData.boardWidth; ++x) {
             const float center = static_cast<float>(x);
             drawRect(
                 std::clamp(
-                    center - halfLineWidth, 0.0f, levelWidth),
+                    center - halfLineWidth, 0.0f, boardWidth),
                 0.0f,
                 std::clamp(
-                    center + halfLineWidth, 0.0f, levelWidth),
-                levelHeight);
+                    center + halfLineWidth, 0.0f, boardWidth),
+                boardHeight);
         }
-        for (uint32_t y = 0; y <= frameData.levelHeight; ++y) {
+        for (uint32_t y = 0; y <= frameData.boardHeight; ++y) {
             const float center = static_cast<float>(y);
             drawRect(
                 0.0f,
                 std::clamp(
-                    center - halfLineWidth, 0.0f, levelHeight),
-                levelWidth,
+                    center - halfLineWidth, 0.0f, boardHeight),
+                boardWidth,
                 std::clamp(
-                    center + halfLineWidth, 0.0f, levelHeight));
+                    center + halfLineWidth, 0.0f, boardHeight));
         }
     }
 

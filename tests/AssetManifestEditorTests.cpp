@@ -3,9 +3,10 @@
 #include "TestHarness.hpp"
 
 #include "engine/AssetManifestEditor.hpp"
+#include "engine/PuzzleCatalog.hpp"
 #include "engine/AtomicFile.hpp"
 #include "engine/ContentPipeline.hpp"
-#include "engine/LevelAssetAssociations.hpp"
+#include "engine/PuzzleAssetAssociations.hpp"
 #include "engine/render/GltfMesh.hpp"
 #include "engine/render/CompressedTextureArtifact.hpp"
 #include "engine/render/ImageData.hpp"
@@ -226,10 +227,10 @@ public:
             {"name":"DeadIdle","path":"animations/old/clip.gltf","role":"player-dead-idle"}
           ],
           "sounds":[{"name":"step","files":["audio/old/step.ogg"]}],
-          "music":[{"level":0,"file":"audio/old/music.ogg"}]
+          "music":[{"puzzle":0,"file":"audio/old/music.ogg"}]
         })json");
         std::filesystem::copy(source, runtime, std::filesystem::copy_options::recursive);
-        writeFile(runtime / "levels/untouched.scr", "existing level");
+        writeFile(runtime / "campaign/puzzles/puzzle12.scr", "existing puzzle");
         writeFile(runtime / "shaders/untouched.spv", "existing shader");
         writeFile(runtime / "content.index", "format 1\ngame-version publication-test\n");
         CHECK(sokoban::refreshContentPackageIndex(runtime));
@@ -337,13 +338,12 @@ void testRoundTripAndMutations(const std::filesystem::path& sourceManifest)
         sokoban::AssetManifest::loadFromFile(sourceManifest).tileEntries().size(),
         "all authored tile entries loaded");
     CHECK_MESSAGE(editor.soundSets().size() >= 3, "sound sets loaded, including authoring drafts");
-    CHECK_MESSAGE(std::ranges::count_if(editor.musicTracks(),
-        [](const auto& track) { return !track.character; }) == 8, "level music tracks loaded");
-    for (int level = 0; level <= 7; ++level) {
-        CHECK_MESSAGE(std::ranges::count_if(editor.musicTracks(),
-            [level](const auto& track) {
-                return !track.character && track.level == level;
-            }) == 1, "each campaign soundtrack loaded once");
+    const auto catalog = sokoban::loadPuzzleCatalog(sourceManifest.parent_path().parent_path() / "campaign");
+    CHECK(!catalog.puzzles.empty());
+    for (const auto& puzzle : catalog.puzzles) {
+        CHECK_MESSAGE(std::ranges::count_if(editor.musicTracks(), [&](const auto& track) {
+            return !track.character && track.puzzle == puzzle.id.value;
+        }) == 1, "each shipped puzzle has its soundtrack");
     }
     CHECK_MESSAGE(std::ranges::count_if(editor.musicTracks(),
         [](const auto& track) { return track.character.has_value(); }) == 1,
@@ -497,7 +497,7 @@ void testCharacterMusicRoundTrip(const std::filesystem::path& sourceManifest)
     CHECK(editor.save());
     saved = sokoban::AssetManifest::loadFromFile(temporary.file());
     CHECK(saved.musicTracks()[index].character == sokoban::CharacterType::Rogue);
-    CHECK(saved.musicForLevel(0) && saved.musicTrackFor(0, sokoban::CharacterType::Bard)->file == *saved.musicForLevel(0));
+    CHECK(saved.musicForPuzzle(0) && saved.musicTrackFor(0, sokoban::CharacterType::Bard)->file == *saved.musicForPuzzle(0));
 }
 
 void testCollectionOperations(const std::filesystem::path& sourceManifest)
@@ -662,7 +662,7 @@ void testSavePublishesCompleteAssetClosureAndReplacesChangedBytes()
     CHECK(readFile(project.runtime / "audio/new/step.ogg") == "fixture sound");
     CHECK(readFile(project.runtime / "manifest.json") == project.editor.serialize());
     CHECK(readFile(project.source / "manifest.json") == project.editor.serialize());
-    CHECK(readFile(project.runtime / "levels/untouched.scr") == "existing level");
+    CHECK(readFile(project.runtime / "campaign/puzzles/puzzle12.scr") == "existing puzzle");
     CHECK(readFile(project.runtime / "shaders/untouched.spv") == "existing shader");
     sokoban::validateContentPackage(project.runtime, "publication-test");
 
@@ -982,17 +982,17 @@ void testAssetPublicationInstallFailuresRestoreBothTrees()
 }
 #endif
 
-void testLevelAssociationsFollowInsertDeleteAndRestore()
+void testPuzzleAssociationsSurviveDeleteAndRestore()
 {
-    ScopedTestDirectory directory("sokoban-level-association-tests");
+    ScopedTestDirectory directory("sokoban-puzzle-association-tests");
     const std::filesystem::path manifestPath =
         directory.path() / "manifest.json";
     std::ofstream(manifestPath, std::ios::binary) << R"json({
       "format": 1,
       "textures": [
-        { "name": "GroundSplatMap0_0", "path": "maps/first.png", "colorSpace": "linear", "splatWeights": true },
-        { "name": "GroundSplatMap0_1", "path": "maps/second.png", "colorSpace": "linear" },
-        { "name": "GroundSplatMap1_0", "path": "maps/third.png", "colorSpace": "linear" }
+        { "name": "GroundSplatMapPuzzle0", "path": "maps/first.png", "colorSpace": "linear", "splatWeights": true },
+        { "name": "GroundSplatMapPuzzle2", "path": "maps/second.png", "colorSpace": "linear" },
+        { "name": "GroundSplatMapPuzzle1", "path": "maps/third.png", "colorSpace": "linear" }
       ],
       "models": [
         { "name": "Hero", "path": "hero.glb", "geometry": "skinned", "role": "player" }
@@ -1006,92 +1006,34 @@ void testLevelAssociationsFollowInsertDeleteAndRestore()
       ],
       "music": [
         { "character": "bard", "file": "music/bard.ogg" },
-        { "level": 0, "file": "music/first.ogg" },
-        { "level": 1, "file": "music/second.ogg" }
+        { "puzzle": 0, "file": "music/first.ogg" },
+        { "puzzle": 1, "file": "music/second.ogg" }
       ]
     })json";
 
-    const std::array insertRemaps {
-        sokoban::LevelLocationAssociationRemap {
-            .source = { .level = 0, .screen = 0 },
-            .destination = sokoban::LevelLocation { .level = 0, .screen = 1 },
-        },
-        sokoban::LevelLocationAssociationRemap {
-            .source = { .level = 0, .screen = 1 },
-            .destination = sokoban::LevelLocation { .level = 0, .screen = 2 },
-        },
-        sokoban::LevelLocationAssociationRemap {
-            .source = { .level = 1, .screen = 0 },
-            .destination = sokoban::LevelLocation { .level = 2, .screen = 0 },
-        },
-    };
-    sokoban::remapLevelAssetAssociations(manifestPath, insertRemaps);
-    sokoban::AssetManifest inserted =
-        sokoban::AssetManifest::loadFromFile(manifestPath);
-    CHECK_MESSAGE(inserted.textureIdByName("GroundSplatMap0_1").index() == 0,
-        "first map follows its logical screen during insertion");
-    CHECK_MESSAGE(inserted.textureIdByName("GroundSplatMap0_2").index() == 1,
-        "second map follows its logical screen during insertion");
-    CHECK_MESSAGE(inserted.textureIdByName("GroundSplatMap2_0").index() == 2,
-        "map follows its logical level during insertion");
-    CHECK_MESSAGE(inserted.musicForLevel(0) &&
-            *inserted.musicForLevel(0) == "music/first.ogg",
-        "screen insertion keeps the owning level's music");
-    CHECK_MESSAGE(inserted.musicForLevel(2) &&
-            *inserted.musicForLevel(2) == "music/second.ogg",
-        "music follows its logical level during insertion");
-    CHECK(inserted.musicTrackFor(99, sokoban::CharacterType::Bard)->file == "music/bard.ogg");
+    const auto archived = sokoban::capturePuzzleAssetAssociations(manifestPath, { 0 });
+    const auto archivedPuzzle = directory.path() / "puzzle0.scr";
+    sokoban::writeDeletedPuzzleAssetAssociations(archivedPuzzle, archived);
+    sokoban::removePuzzleAssetAssociations(manifestPath, { 0 });
+    const auto remaining = sokoban::AssetManifest::loadFromFile(manifestPath);
+    CHECK(remaining.findTextureIdByName("GroundSplatMapPuzzle0").isNone());
+    CHECK(!remaining.musicForPuzzle(0));
+    CHECK(remaining.textureIdByName("GroundSplatMapPuzzle2").index() == 0);
+    CHECK(*remaining.musicForPuzzle(1) == "music/second.ogg");
+    CHECK(remaining.musicTrackFor(99, sokoban::CharacterType::Bard)->file == "music/bard.ogg");
 
-    const sokoban::DeletedLevelAssetAssociations archived =
-        sokoban::captureLevelAssetAssociations(manifestPath, 0);
-    CHECK(archived.music && archived.music->file == "music/first.ogg");
-    const std::filesystem::path deletedLevel = directory.path() / "DeletedLevel";
-    std::filesystem::create_directories(deletedLevel);
-    sokoban::writeDeletedLevelAssetAssociations(deletedLevel, archived);
-    const std::array deleteRemaps {
-        sokoban::LevelLocationAssociationRemap {
-            .source = { .level = 0, .screen = 1 },
-            .destination = std::nullopt,
-        },
-        sokoban::LevelLocationAssociationRemap {
-            .source = { .level = 0, .screen = 2 },
-            .destination = std::nullopt,
-        },
-        sokoban::LevelLocationAssociationRemap {
-            .source = { .level = 2, .screen = 0 },
-            .destination = sokoban::LevelLocation { .level = 1, .screen = 0 },
-        },
-    };
-    sokoban::remapLevelAssetAssociations(manifestPath, deleteRemaps);
-    const sokoban::AssetManifest deleted =
-        sokoban::AssetManifest::loadFromFile(manifestPath);
-    CHECK_MESSAGE(deleted.findTextureIdByName("GroundSplatMap0_1").isNone(),
-        "deleted level releases its active splat names");
-    CHECK_MESSAGE(deleted.textureIdByName("GroundSplatMap1_0").index() == 0,
-        "later map shifts down after level deletion");
-    CHECK_MESSAGE(deleted.musicForLevel(1) &&
-            *deleted.musicForLevel(1) == "music/second.ogg",
-        "later music shifts down after level deletion");
-    CHECK(deleted.musicTrackFor(99, sokoban::CharacterType::Bard)->file == "music/bard.ogg");
+    const auto archive = sokoban::readDeletedPuzzleAssetAssociations(archivedPuzzle);
+    CHECK(archive.has_value());
+    if (!archive) return;
+    sokoban::restorePuzzleAssetAssociations(manifestPath, *archive);
+    const auto restored = sokoban::AssetManifest::loadFromFile(manifestPath);
+    const auto texture = restored.textureIdByName("GroundSplatMapPuzzle0");
+    CHECK(restored.textures()[texture.index()].path == "maps/first.png");
+    CHECK(restored.textures()[texture.index()].splatWeights);
+    CHECK(*restored.musicForPuzzle(0) == "music/first.ogg");
+    sokoban::removeDeletedPuzzleAssetAssociations(archivedPuzzle);
+    CHECK(!sokoban::readDeletedPuzzleAssetAssociations(archivedPuzzle));
 
-    const auto restoredArchive =
-        sokoban::readDeletedLevelAssetAssociations(deletedLevel);
-    CHECK(restoredArchive.has_value());
-    sokoban::restoreLevelAssetAssociations(
-        manifestPath, *restoredArchive, 2);
-    const sokoban::AssetManifest restored =
-        sokoban::AssetManifest::loadFromFile(manifestPath);
-    const sokoban::RenderTexture restoredFirst =
-        restored.textureIdByName("GroundSplatMap2_1");
-    CHECK_MESSAGE(
-        restored.textures()[restoredFirst.index()].path == "maps/first.png",
-        "restored level recovers its original map path");
-    CHECK_MESSAGE(restored.textures()[restoredFirst.index()].splatWeights,
-        "restored level recovers its mask interpretation");
-    CHECK_MESSAGE(restored.musicForLevel(2) &&
-            *restored.musicForLevel(2) == "music/first.ogg",
-        "restored level recovers its original music");
-    CHECK(restored.musicTrackFor(99, sokoban::CharacterType::Bard)->file == "music/bard.ogg");
 }
 
 } // namespace
@@ -1123,7 +1065,7 @@ int main()
     testAssetPublicationInstallFailuresRestoreBothTrees();
 #endif
     testSoundSelection(sourceManifest);
-    testLevelAssociationsFollowInsertDeleteAndRestore();
+    testPuzzleAssociationsSurviveDeleteAndRestore();
 
     if (failures != 0) {
         std::cerr << failures << " asset manifest editor checks failed\n";

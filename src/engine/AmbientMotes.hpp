@@ -34,7 +34,7 @@ struct AmbientMoteField {
 };
 
 // The field for a gameplay frame: the framed board with the configured reach
-// around it, from below the level's floor to above its tallest layer.
+// around it, from below the board's floor to above its tallest layer.
 [[nodiscard]] AmbientMoteField ambientMoteField(const RenderFrameData& frame);
 
 // Appends the motes of one moment to the frame's particles and returns how
@@ -54,7 +54,7 @@ uint32_t appendAmbientMotes(
 // All the ambient life of a finished frame that asked for it: the configured
 // motes, lit by the frame's own cloud light and timed by its own effect
 // clock, if the session's switch is on. Every builder of a frame the player
-// watches ends with this, play and editor alike, so that a level looks the
+// watches ends with this, play and editor alike, so that a board looks the
 // same however it was opened. Call it last: the motes are the faintest
 // thing in the air, and nothing else should be drawn through them.
 uint32_t appendAmbientLife(

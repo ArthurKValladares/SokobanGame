@@ -24,42 +24,42 @@ bool onlySound(const GameplayLoop::UpdateResult& result, GameplaySound sound)
 struct Play {
     GameplaySession session;
     GameplayPresentation presentation;
-    explicit Play(const Level& level)
+    explicit Play(const Puzzle& puzzle)
     {
-        session.reset(level);
+        session.reset(puzzle);
         session.setStepDurationSeconds(0.1f);
         presentation.resetEntities(session.state());
     }
     GameplayLoop::UpdateResult update(
-        const Level& level,
+        const Puzzle& puzzle,
         GameplayLoop::InputFrame input = { },
         float dt = 0.2f,
         bool draft = true)
     {
         return GameplayLoop::update(
-            level, session, presentation, input, dt, draft);
+            puzzle, session, presentation, input, dt, draft);
     }
 };
 
 void testWitchExchangeIsOnceAndUndoIsSilent()
 {
     TEST("witchExchangeIsOnceAndUndoIsSilent");
-    const auto level =
-        Level::loadFromLayers({ { "....." }, { "H  N " } }, "witch audio");
-    Play play(level);
+    const auto puzzle =
+        Puzzle::loadFromLayers({ { "....." }, { "H  N " } }, "witch audio");
+    Play play(puzzle);
     const auto swap =
-        play.update(level, { .right = { .pressed = true } }, 0.01f);
+        play.update(puzzle, { .right = { .pressed = true } }, 0.01f);
     CHECK(count(swap, GameplaySound::WitchSwap) == 1);
     CHECK(swap.witchSwapped);
-    CHECK(count(play.update(level), GameplaySound::WitchSwap) == 0);
-    CHECK(onlySound(play.update(level, { .undoPressed = true }, 1.0f), GameplaySound::Undo));
+    CHECK(count(play.update(puzzle), GameplaySound::WitchSwap) == 0);
+    CHECK(onlySound(play.update(puzzle, { .undoPressed = true }, 1.0f), GameplaySound::Undo));
 }
 
 void testCrystalFormationAndReleaseFollowThePuff()
 {
     TEST("crystalFormationAndReleaseFollowThePuff");
-    const auto level = Level::loadFromDefinition(
-        Level::parseDefinition(
+    const auto puzzle = Puzzle::loadFromDefinition(
+        Puzzle::parseDefinition(
             {
                 "@druid {\"cell\":[0,0,1]}",
                 "@layer 0",
@@ -69,18 +69,18 @@ void testCrystalFormationAndReleaseFollowThePuff()
             },
             "crystal audio"),
         "crystal audio");
-    Play play(level);
-    auto first = play.update(level, { .right = { .pressed = true } }, 0.01f);
+    Play play(puzzle);
+    auto first = play.update(puzzle, { .right = { .pressed = true } }, 0.01f);
     CHECK(count(first, GameplaySound::CrystalForm) == 0);
-    const auto formed = play.update(level);
+    const auto formed = play.update(puzzle);
     CHECK(count(formed, GameplaySound::CrystalForm) == 1);
     CHECK(formed.crystalPuffs.size() == 1);
     CHECK(count(formed, GameplaySound::HeroDeath) == 0);
     CHECK(count(formed, GameplaySound::UnitDestroyed) == 0);
-    CHECK(count(play.update(level), GameplaySound::CrystalForm) == 0);
-    first = play.update(level, { .right = { .pressed = true } }, 0.01f);
+    CHECK(count(play.update(puzzle), GameplaySound::CrystalForm) == 0);
+    first = play.update(puzzle, { .right = { .pressed = true } }, 0.01f);
     CHECK(count(first, GameplaySound::CrystalRelease) == 0);
-    const auto released = play.update(level, { }, 2.0f);
+    const auto released = play.update(puzzle, { }, 2.0f);
     CHECK(count(released, GameplaySound::CrystalRelease) == 1);
     CHECK(released.crystalPuffs.size() == 1);
 }
@@ -88,24 +88,24 @@ void testCrystalFormationAndReleaseFollowThePuff()
 void testWardrobeArrivalAndRestartAreDistinct()
 {
     TEST("wardrobeArrivalAndRestartAreDistinct");
-    const auto level =
-        Level::loadFromLayers({ { "...." }, { "C+  " } }, "wardrobe audio");
-    Play play(level);
+    const auto puzzle =
+        Puzzle::loadFromLayers({ { "...." }, { "C+  " } }, "wardrobe audio");
+    Play play(puzzle);
     CHECK(
         count(
-            play.update(level, { .right = { .pressed = true } }, 0.02f),
+            play.update(puzzle, { .right = { .pressed = true } }, 0.02f),
             GameplaySound::WardrobeChange) == 0);
-    const auto changed = play.update(level);
+    const auto changed = play.update(puzzle);
     CHECK(count(changed, GameplaySound::WardrobeChange) == 1);
     CHECK(play.session.state().players[0].character == CharacterType::Knight);
-    CHECK(onlySound(play.update(level, { .restartPressed = true }, 1.0f), GameplaySound::Restart));
+    CHECK(onlySound(play.update(puzzle, { .restartPressed = true }, 1.0f), GameplaySound::Restart));
     CHECK(play.session.state().players[0].character != CharacterType::Knight);
 }
 
 void testProtectionEdgesCoalesceAlliesAndStaySilentWhenUnchanged()
 {
     TEST("protectionEdgesCoalesceAlliesAndStaySilentWhenUnchanged");
-    const auto level = Level::loadFromLayers(
+    const auto puzzle = Puzzle::loadFromLayers(
         {
             { ".....", ".....", "....." },
             { "     ", " C   ", "     " },
@@ -121,7 +121,7 @@ void testProtectionEdgesCoalesceAlliesAndStaySilentWhenUnchanged()
     action.after = action.before;
     action.after.enemies[0].cell = { 3, 1, 1 };
     std::vector<GameplaySoundCue> cues;
-    appendHeroSoundCues(cues, level, action, { });
+    appendHeroSoundCues(cues, puzzle, action, { });
     CHECK(
         std::ranges::count(
             cues, GameplaySound::ProtectionOn, &GameplaySoundCue::sound) == 1);
@@ -130,27 +130,27 @@ void testProtectionEdgesCoalesceAlliesAndStaySilentWhenUnchanged()
             cues, GameplaySound::ProtectionOff, &GameplaySoundCue::sound) == 0);
     action.before = action.after;
     cues.clear();
-    appendHeroSoundCues(cues, level, action, { });
+    appendHeroSoundCues(cues, puzzle, action, { });
     CHECK(cues.empty());
     action.after.enemies[0].cell = { 4, 1, 1 };
     cues.clear();
-    appendHeroSoundCues(cues, level, action, { });
+    appendHeroSoundCues(cues, puzzle, action, { });
     CHECK(
         std::ranges::count(
             cues, GameplaySound::ProtectionOff, &GameplaySoundCue::sound) == 1);
     action.reversed = true;
     cues.clear();
-    appendHeroSoundCues(cues, level, action, { });
+    appendHeroSoundCues(cues, puzzle, action, { });
     CHECK(cues.empty());
 }
 
 void testCompletionRewardsOnlyNewForwardSolves()
 {
     TEST("completionRewardsOnlyNewForwardSolves");
-    const auto level =
-        Level::loadFromLayers({ { ".." }, { "CE" } }, "completion audio");
-    Play play(level);
-    const auto solved = play.update(level, { .right = { .pressed = true } });
+    const auto puzzle =
+        Puzzle::loadFromLayers({ { ".." }, { "CE" } }, "completion audio");
+    Play play(puzzle);
+    const auto solved = play.update(puzzle, { .right = { .pressed = true } });
     CHECK(solved.draftSolved);
     CHECK(count(solved, GameplaySound::PuzzleComplete) == 1);
     const auto reward = std::ranges::find(
@@ -158,46 +158,46 @@ void testCompletionRewardsOnlyNewForwardSolves()
         GameplaySound::PuzzleComplete,
         &GameplaySoundEvent::sound);
     CHECK(reward != solved.sounds.end() && reward->source.survivesWorldChange);
-    CHECK(play.update(level).sounds.empty());
-    CHECK(onlySound(play.update(level, { .undoPressed = true }, 1.0f), GameplaySound::Undo));
+    CHECK(play.update(puzzle).sounds.empty());
+    CHECK(onlySound(play.update(puzzle, { .undoPressed = true }, 1.0f), GameplaySound::Undo));
     CHECK(
         count(
-            play.update(level, { .right = { .pressed = true } }),
+            play.update(puzzle, { .right = { .pressed = true } }),
             GameplaySound::PuzzleComplete) == 1);
 
     // A restored solved checkpoint reports completion without replaying reward.
-    const auto restored = play.update(level, { }, 0.2f, false);
-    CHECK(restored.screenSolved);
+    const auto restored = play.update(puzzle, { }, 0.2f, false);
+    CHECK(restored.puzzleSolved);
     CHECK(restored.sounds.empty());
 }
 
 void testTurretFireUsesTheAuthoritativeShotEvents()
 {
     TEST("turretFireUsesTheAuthoritativeShotEvents");
-    const auto level = Level::loadFromLayers(
+    const auto puzzle = Puzzle::loadFromLayers(
         { { ".....", "....." }, { "e    ", "  C  " } }, "turret fire audio");
-    Play play(level);
-    const auto result = play.update(level, { .up = { .pressed = true } }, 1.0f);
+    Play play(puzzle);
+    const auto result = play.update(puzzle, { .up = { .pressed = true } }, 1.0f);
     CHECK(!result.turretShots.empty());
     CHECK(
         count(result, GameplaySound::TurretFire) == result.turretShots.size());
     CHECK(count(result, GameplaySound::HeroDeath) == 1);
-    CHECK(count(play.update(level), GameplaySound::TurretFire) == 0);
-    CHECK(onlySound(play.update(level, { .undoPressed = true }, 1.0f), GameplaySound::Undo));
+    CHECK(count(play.update(puzzle), GameplaySound::TurretFire) == 0);
+    CHECK(onlySound(play.update(puzzle, { .undoPressed = true }, 1.0f), GameplaySound::Undo));
 }
 
 void testVisibleCharacterChangesWaitForLongAnimationCompletion()
 {
     TEST("visibleCharacterChangesWaitForLongAnimationCompletion");
-    const auto level = Level::loadFromLayers(
+    const auto puzzle = Puzzle::loadFromLayers(
         { { "...." }, { "C+  " } }, "late wardrobe audio");
     ActionPlan action;
     action.durationSeconds = 0.1f;
     action.presentation.durationSeconds = 1.5f;
-    action.before = rules::initialState(level);
-    action.after = rules::step(level, action.before, MoveDirection::Right);
+    action.before = rules::initialState(puzzle);
+    action.after = rules::step(puzzle, action.before, MoveDirection::Right);
     std::vector<GameplaySoundCue> cues;
-    appendHeroSoundCues(cues, level, action, { });
+    appendHeroSoundCues(cues, puzzle, action, { });
     const auto changed = std::ranges::find(
         cues, GameplaySound::WardrobeChange, &GameplaySoundCue::sound);
     CHECK(changed != cues.end());

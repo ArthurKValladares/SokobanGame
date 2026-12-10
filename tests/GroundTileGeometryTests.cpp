@@ -4,7 +4,7 @@
 #include "engine/CliffWallGeometry.hpp"
 #include "engine/GroundTileGeometry.hpp"
 #include "engine/GroundGeometry.hpp"
-#include "engine/GroundLevelGeometry.hpp"
+#include "engine/BoardGroundGeometry.hpp"
 #include "engine/OverworldMap.hpp"
 #include "engine/RenderFrameBuilder.hpp"
 #include "engine/Rules.hpp"
@@ -230,8 +230,8 @@ void testRotatedIslandsShareRenderShadowAndPaintCaps()
             .detail = RenderTexture { 2 }, .splatMap = RenderTexture { 3 } };
         RenderFrameData frame;
         frame.viewMode = RenderViewMode::Isometric3D;
-        frame.levelWidth = frame.levelHeight = 6;
-        frame.levelDepth = 3;
+        frame.boardWidth = frame.boardHeight = 6;
+        frame.boardDepth = 3;
         frame.cameraExtent = { 0, 0, 0, 6, 6, 3 };
         frame.tiles.push_back(tile);
         preparer.prepare(frame, extent, scene);
@@ -423,7 +423,7 @@ void testEverySquareShapeSharesAuthoredRenderShadowAndPaintCaps()
             }
             RenderFrameData frame;
             frame.viewMode = RenderViewMode::Isometric3D;
-            frame.levelWidth = frame.levelHeight = 6; frame.levelDepth = 2;
+            frame.boardWidth = frame.boardHeight = 6; frame.boardDepth = 2;
             frame.cameraExtent = { 0, 0, 0, 6, 6, 2 };
             frame.tiles.push_back(tile);
             preparer.prepare(frame, extent, scene);
@@ -470,7 +470,7 @@ void testAuthoredCapsMatchShadowsAndPaintPicking()
             tile.groundSplatOrigin = { -5, -9 };
             RenderFrameData frame;
             frame.viewMode = RenderViewMode::Isometric3D;
-            frame.levelWidth = frame.levelHeight = 6; frame.levelDepth = 3;
+            frame.boardWidth = frame.boardHeight = 6; frame.boardDepth = 3;
             frame.cameraExtent = { 0, 0, 0, 6, 6, 3 };
             frame.tiles.push_back(tile);
             preparer.prepare(frame, extent, scene);
@@ -688,7 +688,7 @@ void testFloatingBottomTopologyCapsBoundsAndShadows()
 
                 RenderFrameData frame;
                 frame.viewMode = RenderViewMode::Isometric3D;
-                frame.levelWidth = frame.levelHeight = 6; frame.levelDepth = 2;
+                frame.boardWidth = frame.boardHeight = 6; frame.boardDepth = 2;
                 frame.cameraExtent = { 2, 2, 0, 1, 1, 1 };
                 frame.tiles.push_back(tiles[0]);
                 preparer.prepare(frame, extent, scene);
@@ -782,7 +782,7 @@ void testFloatingBottomTopologyCapsBoundsAndShadows()
     // pan. They still contribute their underside to the scene's depth range.
     RenderFrameData framed;
     framed.viewMode = RenderViewMode::Isometric3D;
-    framed.levelWidth = framed.levelHeight = 6; framed.levelDepth = 2;
+    framed.boardWidth = framed.boardHeight = 6; framed.boardDepth = 2;
     framed.cameraExtent = { 2, 2, 0, 1, 1, 1 };
     auto center = ground({ 2, 2, 0 }, manifest);
     processGroundTileGeometry(std::span(&center, 1), manifest);
@@ -812,8 +812,8 @@ void testFloatingBottomOverhangCullingAndScaledBounds()
     const auto manifest = makeManifest({}, true);
     RenderFrameData frame;
     frame.viewMode = RenderViewMode::Isometric3D;
-    frame.levelWidth = frame.levelHeight = 6;
-    frame.levelDepth = 2;
+    frame.boardWidth = frame.boardHeight = 6;
+    frame.boardDepth = 2;
     auto tile = ground({ 2, 2, 0 }, manifest);
     processGroundTileGeometry(std::span(&tile, 1), manifest);
     tile.groundModuleSideMask = groundEastSide;
@@ -915,26 +915,26 @@ void checkRequirementsCoverFrame(const RenderFrameData& frame, const RenderAsset
     CHECK(bodiesMissingFrom(requirements, frame) == 0);
 }
 
-// The frame a level opens on, with `visibleCell` limiting what is drawn.
-RenderFrameData openingFrame(const Level& level, const AssetManifest& manifest,
+// The frame a puzzle opens on, with `visibleCell` limiting what is drawn.
+RenderFrameData openingFrame(const Puzzle& puzzle, const AssetManifest& manifest,
     std::function<bool(GridPosition3)> visibleCell = {})
 {
-    const GameState state = rules::initialState(level);
+    const GameState state = rules::initialState(puzzle);
     GameplayPresentation presentation;
     presentation.resetEntities(state);
     PresentationSettings settings;
     settings.applyTileScales(manifest);
     settings.geometry.processGroundGeometry = false;
     return RenderFrameBuilder::buildGameplay({
-        .manifest = manifest, .level = level, .state = state, .projectedState = state,
+        .manifest = manifest, .puzzle = puzzle, .state = state, .projectedState = state,
         .presentation = presentation, .settings = settings, .visibleCell = std::move(visibleCell),
     });
 }
 
-void checkRequirementsCoverOpeningFrame(const Level& level, const AssetManifest& manifest,
+void checkRequirementsCoverOpeningFrame(const Puzzle& puzzle, const AssetManifest& manifest,
     const RenderAssetRequirements& requirements)
 {
-    checkRequirementsCoverFrame(openingFrame(level, manifest), requirements);
+    checkRequirementsCoverFrame(openingFrame(puzzle, manifest), requirements);
 }
 
 void testFloatingBottomUsesActualWorldAndEditorSupport()
@@ -947,12 +947,12 @@ void testFloatingBottomUsesActualWorldAndEditorSupport()
     settings.geometry.processGroundGeometry = false;
     for (const auto support : supportTypes) {
         const bool supported = groundTileBottomSupport(support);
-        const Level level = Level::loadFromLayers({ { std::string { tileTypeToChar(support) } }, { "." }, { "C" } }, "floating bottom support");
-        GameState state = rules::initialState(level);
+        const Puzzle puzzle = Puzzle::loadFromLayers({ { std::string { tileTypeToChar(support) } }, { "." }, { "C" } }, "floating bottom support");
+        GameState state = rules::initialState(puzzle);
         GameplayPresentation presentation;
         presentation.resetEntities(state);
         RenderFrameBuilder::GameplayInput input {
-            .manifest = manifest, .level = level, .state = state, .projectedState = state,
+            .manifest = manifest, .puzzle = puzzle, .state = state, .projectedState = state,
             .presentation = presentation, .settings = settings,
             .visibleCell = [](GridPosition3 cell) { return cell.z > 0; },
         };
@@ -972,11 +972,11 @@ void testFloatingBottomUsesActualWorldAndEditorSupport()
             CHECK(movedGround);
             if (movedGround) checkSelected(*movedGround, manifest, 15, false, true);
         }
-        // A level asks for the bodies its board draws, not for every body of
+        // A board asks for the bodies its board draws, not for every body of
         // the variant. The rock at layer one is an island. It hangs a jagged
         // underside only over a cell nothing fixed supports; ice is the one
         // support that moves, so over ice it needs both bodies.
-        const auto requirements = renderAssetRequirementsForLevel(level, manifest);
+        const auto requirements = renderAssetRequirementsForPuzzle(puzzle, manifest);
         const auto asks = [&](std::size_t shape, bool square, bool bottom) {
             return requirements.contains(manifest.modelIdByName(groundTileModelName(shape, 0, square, bottom)));
         };
@@ -991,9 +991,9 @@ void testFloatingBottomUsesActualWorldAndEditorSupport()
                 for (const bool bottom : { false, true }) CHECK(!asks(shape, square, bottom));
             }
         }
-        checkRequirementsCoverOpeningFrame(level, manifest, requirements);
+        checkRequirementsCoverOpeningFrame(puzzle, manifest, requirements);
 
-        LevelEditor editor;
+        PuzzleEditor editor;
         editor.newDocument(1, 1, false);
         editor.setActiveLayer(0);
         (void)editor.setCell({ 0, 0, 0 }, support);
@@ -1041,14 +1041,14 @@ void testGameplayAndEditorVisibilityPaintAndResidency()
 {
     TEST("gameplayAndEditorVisibilityPaintAndResidency");
     const auto manifest = makeManifest();
-    const Level level = Level::loadFromLayers({ { "..." }, { "C  " } }, "native ground");
-    const GameState state = rules::initialState(level);
+    const Puzzle puzzle = Puzzle::loadFromLayers({ { "..." }, { "C  " } }, "native ground");
+    const GameState state = rules::initialState(puzzle);
     GameplayPresentation presentation;
     presentation.resetEntities(state);
     PresentationSettings settings;
     settings.geometry.processGroundGeometry = false;
     RenderFrameBuilder::GameplayInput input {
-        .manifest = manifest, .level = level, .state = state, .projectedState = state,
+        .manifest = manifest, .puzzle = puzzle, .state = state, .projectedState = state,
         .presentation = presentation, .settings = settings, .visibleCell = [](GridPosition3 cell) { return cell.x < 2; },
     };
     const auto visible = RenderFrameBuilder::buildGameplay(input);
@@ -1061,19 +1061,19 @@ void testGameplayAndEditorVisibilityPaintAndResidency()
     const auto* strip = groundAt(all, { 1, 0, 0 });
     CHECK(strip);
     if (strip) checkSelected(*strip, manifest, 5);
-    CHECK(!levelHasLegacyGroundGeometry(level, manifest));
-    CHECK(compileLevelGroundGeometry(level, manifest).entries.empty());
+    CHECK(!boardHasLegacyGroundGeometry(puzzle, manifest));
+    CHECK(compileBoardGroundGeometry(puzzle, manifest).entries.empty());
     RuntimeGroundGeometryStore store;
-    CHECK(!store.get("level0/screen0.scr", level, manifest, 1, "native-models-need-no-grm"));
-    CHECK(!store.get("level0/screen0.scr", level, manifest, 1, "native-models-need-no-grm"));
+    CHECK(!store.get("puzzles/puzzle0.scr", puzzle, manifest, 1, "native-models-need-no-grm"));
+    CHECK(!store.get("puzzles/puzzle0.scr", puzzle, manifest, 1, "native-models-need-no-grm"));
     // The row draws two ends and a strip. The island is the tile's base model
     // and stays as the fallback; no body the row does not draw is asked for.
-    const auto requirements = renderAssetRequirementsForLevel(level, manifest);
+    const auto requirements = renderAssetRequirementsForPuzzle(puzzle, manifest);
     for (std::size_t shape = 0; shape < shapes.size(); ++shape) {
         CHECK(requirements.contains(manifest.modelIdByName(groundTileModelName(shape, 0))) == (shape <= 2));
         CHECK(!requirements.contains(manifest.modelIdByName(groundTileModelName(shape, 0, true))));
     }
-    checkRequirementsCoverOpeningFrame(level, manifest, requirements);
+    checkRequirementsCoverOpeningFrame(puzzle, manifest, requirements);
     // An editor can change any cell's body with one edit, so it warms every
     // body of the variants its frame draws instead.
     CHECK(moduleBodyVariantsInFrame(all) == 1U);
@@ -1086,7 +1086,7 @@ void testGameplayAndEditorVisibilityPaintAndResidency()
         }
     }
     CHECK(renderAssetRequirementsForModuleVariants(0, manifest).modelCount() == 0);
-    LevelEditor editor;
+    PuzzleEditor editor;
     editor.newDocument(3, 1, false); editor.setActiveLayer(0);
     CHECK(editor.setCell({ 1, 0, 0 }, TileType::GroundRock10));
     CHECK(editor.setCell({ 2, 0, 0 }, TileType::Air));
@@ -1119,12 +1119,12 @@ void testGameplayAndEditorVisibilityPaintAndResidency()
     if (authored) { checkSelected(*authored, manifest, 7); CHECK(authored->effect == RenderSurfaceEffect::GroundSplat); }
     CHECK(charToTileType(editor.documentLayers()[0][0][1]) == TileType::GroundRock10);
 
-    const Level stacked = Level::loadFromLayers({ { ".." }, { ". " }, { "C " } }, "native ground stack");
+    const Puzzle stacked = Puzzle::loadFromLayers({ { ".." }, { ". " }, { "C " } }, "native ground stack");
     const GameState stackedState = rules::initialState(stacked);
     GameplayPresentation stackedPresentation;
     stackedPresentation.resetEntities(stackedState);
     RenderFrameBuilder::GameplayInput stackedInput {
-        .manifest = manifest, .level = stacked, .state = stackedState, .projectedState = stackedState,
+        .manifest = manifest, .puzzle = stacked, .state = stackedState, .projectedState = stackedState,
         .presentation = stackedPresentation, .settings = settings,
     };
     const auto stackedFrame = RenderFrameBuilder::buildGameplay(stackedInput);
@@ -1158,7 +1158,7 @@ void testGameplayAndEditorVisibilityPaintAndResidency()
 RenderFrameData overworldFrame(const OverworldMap& map, const AssetManifest& manifest,
     std::vector<OverworldScreenId> screens)
 {
-    return openingFrame(map.level(), manifest, [&map, screens = std::move(screens)](GridPosition3 cell) {
+    return openingFrame(map.board(), manifest, [&map, screens = std::move(screens)](GridPosition3 cell) {
         const auto owner = map.screenAt(cell);
         return owner && std::ranges::find(screens, *owner) != screens.end();
     });
@@ -1174,7 +1174,7 @@ void testOverworldRequirementsFollowTheDrawnScreens()
     const auto screen = [](uint32_t variant, const char* objects) {
         const TileType rock = variant == 0 ? TileType::Ground :
             static_cast<TileType>(static_cast<uint32_t>(TileType::GroundRock02) + variant - 1);
-        return Level::Definition { .layers = { { std::string(4, tileTypeToChar(rock)) }, { objects } } };
+        return Puzzle::Definition { .layers = { { std::string(4, tileTypeToChar(rock)) }, { objects } } };
     };
     const OverworldMap map = OverworldMap::load({}, OverworldDraftOverride {
         .layout = OverworldLayout {
@@ -1199,13 +1199,13 @@ void testOverworldRequirementsFollowTheDrawnScreens()
     };
 
     // Settled on the first screen, the second is the last one drawn, so its
-    // far cell is an end. The whole level would call that cell a strip.
+    // far cell is an end. The whole board would call that cell a strip.
     const auto start = renderAssetRequirementsForOverworldNeighborhood(map, 1, manifest);
     CHECK(asks(start, end, 0) && asks(start, strip, 0));
     CHECK(asks(start, end, 1) && asks(start, strip, 1));
     CHECK(!asks(start, end, 2) && !asks(start, strip, 2));
     checkRequirementsCoverFrame(overworldFrame(map, manifest, { 1, 2 }), start);
-    CHECK(!asks(renderAssetRequirementsForLevel(map.level(), manifest), end, 1));
+    CHECK(!asks(renderAssetRequirementsForPuzzle(map.board(), manifest), end, 1));
 
     // One crossing ahead of the first screen is the second, which also draws
     // the third: its rock, ending there. The fourth is two crossings away.
@@ -1310,14 +1310,14 @@ void testCampaignRequirementsCoverTheBodiesItsFramesDraw()
     TEST("campaignRequirementsCoverTheBodiesItsFramesDraw");
     const auto root = configuredTestAssetRoot();
     if (!root) return;
-    const auto levels = root->parent_path() / "levels";
-    if (!std::filesystem::is_directory(levels / "overworld")) return;
+    const auto campaign = root->parent_path() / "campaign";
+    if (!std::filesystem::is_directory(campaign / "overworld")) return;
     const auto manifest = AssetManifest::loadFromFile(*root / "manifest.json");
     const auto catalog = renderAssetRequirementsForModuleVariants(~0U, manifest);
     const std::size_t everyBody = catalog.modelCount();
     CHECK(everyBody == shapes.size() * 4 * groundRockVariantCount + cliffWallModelNames.size() * 2);
 
-    // The planner works from the level; a frame works from what it emits.
+    // The planner works from the board; a frame works from what it emits.
     // Every shipped board must agree, or a body would stream in late. The
     // frame's whole request is held to that: its other models, its textures
     // and its clips are planned by the same call.
@@ -1329,25 +1329,22 @@ void testCampaignRequirementsCoverTheBodiesItsFramesDraw()
             both.animationCount() == requirements.animationCount();
     };
     std::size_t puzzles = 0, uncovered = 0, mostBodies = 0;
-    for (const auto& directory : std::filesystem::directory_iterator(levels)) {
-        if (!directory.is_directory() || !directory.path().filename().string().starts_with("level")) continue;
-        for (const auto& file : std::filesystem::directory_iterator(directory.path())) {
-            if (file.path().extension() != ".scr") continue;
-            const Level level = Level::loadFromFile(file.path());
-            const auto requirements = renderAssetRequirementsForLevel(level, manifest);
-            ++puzzles;
-            if (!covers(openingFrame(level, manifest), requirements)) {
-                ++uncovered;
-                std::cerr << "  bodies missing for " << file.path() << '\n';
-            }
-            // RenderModel values are one past the manifest index.
-            std::size_t bodies = 0;
-            for (std::size_t index = 0; index < manifest.models().size(); ++index) {
-                const RenderModel id { static_cast<uint32_t>(index + 1) };
-                if (catalog.contains(id) && requirements.contains(id)) ++bodies;
-            }
-            mostBodies = std::max(mostBodies, bodies);
+    for (const auto& file : std::filesystem::directory_iterator(campaign / "puzzles")) {
+        if (file.path().extension() != ".scr") continue;
+        const Puzzle puzzle = Puzzle::loadFromFile(file.path());
+        const auto requirements = renderAssetRequirementsForPuzzle(puzzle, manifest);
+        ++puzzles;
+        if (!covers(openingFrame(puzzle, manifest), requirements)) {
+            ++uncovered;
+            std::cerr << "  bodies missing for " << file.path() << '\n';
         }
+        // RenderModel values are one past the manifest index.
+        std::size_t bodies = 0;
+        for (std::size_t index = 0; index < manifest.models().size(); ++index) {
+            const RenderModel id { static_cast<uint32_t>(index + 1) };
+            if (catalog.contains(id) && requirements.contains(id)) ++bodies;
+        }
+        mostBodies = std::max(mostBodies, bodies);
     }
     CHECK(puzzles != 0);
     CHECK(uncovered == 0);
@@ -1357,7 +1354,7 @@ void testCampaignRequirementsCoverTheBodiesItsFramesDraw()
     // The same for the overworld, whose frames draw a run of screens: the
     // settled view of every screen, and every step across a seam from it,
     // both while the view slides and once it has arrived.
-    const OverworldMap map = OverworldMap::load(levels / "overworld");
+    const OverworldMap map = OverworldMap::load(campaign / "overworld");
     std::size_t crossings = 0;
     for (const auto& screen : map.screens()) {
         const auto here = map.visibleNeighborhood(screen.id);
@@ -1436,8 +1433,8 @@ void testAllNativeGlbsLoadWithStrictPbrBindings()
                         for (uint32_t turn = 0; turn < 4; ++turn) {
                             RenderFrameData frame;
                             frame.viewMode = RenderViewMode::Isometric3D;
-                            frame.levelWidth = frame.levelHeight = 6;
-                            frame.levelDepth = 2;
+                            frame.boardWidth = frame.boardHeight = 6;
+                            frame.boardDepth = 2;
                             auto tile = ground({ 2, 2, 0 }, manifest);
                             tile.model = model;
                             tile.groundModuleBottom = true;

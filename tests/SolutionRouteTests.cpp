@@ -2,7 +2,7 @@
 #include "TestHarness.hpp"
 
 #include "engine/GameplayRoute.hpp"
-#include "engine/LevelCatalog.hpp"
+#include "engine/PuzzleCatalog.hpp"
 #include "engine/SolutionRoute.hpp"
 
 #include <filesystem>
@@ -34,65 +34,64 @@ std::string readText(const std::filesystem::path& path)
     return { std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>() };
 }
 
-void writeScreen(const std::filesystem::path& path, const Level::Definition& definition)
+void writePuzzle(const std::filesystem::path& path, const Puzzle::Definition& definition)
 {
     std::string text;
-    for (const auto& line : Level::serializeDefinition(definition)) text += line + '\n';
+    for (const auto& line : Puzzle::serializeDefinition(definition)) text += line + '\n';
     writeText(path, text);
 }
 
 struct Fixtures {
-    std::filesystem::path levels;
+    std::filesystem::path campaignRoot;
     std::filesystem::path solutions;
     solution::Solution campaign;
 
     explicit Fixtures(const std::filesystem::path& root)
-        : levels(root / "levels"), solutions(root / "solutions")
+        : campaignRoot(root / "campaign"), solutions(root / "solutions")
     {
-        const Level::Definition definition { .layers = { { "..." }, { "C E" } } };
-        const auto level = Level::loadFromDefinition(definition, "route fixture");
-        writeScreen(screenFilePath(levelDirectoryPath(levels, 0), 0), definition);
-        writeScreen(screenFilePath(levelDirectoryPath(levels, 0), 1), definition);
+        const Puzzle::Definition definition { .layers = { { "..." }, { "C E" } } };
+        const auto puzzle = Puzzle::loadFromDefinition(definition, "route fixture");
+        writePuzzle(puzzleFilePath(campaignRoot, { 0 }), definition);
+        writePuzzle(puzzleFilePath(campaignRoot, { 2 }), definition);
         std::vector<solution::TimedFrame> frames(100);
         for (auto& frame : frames) {
             frame.input.right.down = true;
             frame.elapsedSeconds = 0.02f;
         }
         frames.front().input.right.pressed = true;
-        const auto draft = solution::recordTimed(level, definition, frames, "draft fixture", nullptr, true);
+        const auto draft = solution::recordTimed(puzzle, definition, frames, "draft fixture", nullptr, true);
         if (!draft.solved) throw std::runtime_error(draft.error);
-        writeText(solutions / solution::fileNameFor({ 0, 0 }), solution::serialize(draft.solution));
+        writeText(solutions / solution::fileNameFor({ 0 }), solution::serialize(draft.solution));
         frames.front().elapsedSeconds = 0.01f;
-        const auto recording = solution::recordTimed(level, definition, frames, "campaign fixture", nullptr, false);
+        const auto recording = solution::recordTimed(puzzle, definition, frames, "campaign fixture", nullptr, false);
         if (!recording.solved) throw std::runtime_error(recording.error);
         campaign = recording.solution;
-        writeText(solutions / solution::fileNameFor({ 0, 1 }), solution::serialize(campaign));
+        writeText(solutions / solution::fileNameFor({ 2 }), solution::serialize(campaign));
     }
 };
 
-void verifyRenderedFrames(const SolutionRoutePlan& plan, const std::filesystem::path& levels,
+void verifyRenderedFrames(const SolutionRoutePlan& plan, const std::filesystem::path& campaignRoot,
     const AnimationCatalog* animations = nullptr)
 {
     std::string finals;
     std::size_t count = 0;
     for (const auto& segment : plan.segments) {
-        const auto definition = Level::loadDefinitionFromFile(screenFilePath(
-            levelDirectoryPath(levels, segment.location.level), segment.location.screen));
-        const auto level = Level::loadFromDefinition(definition, "independent plan replay");
+        const auto definition = Puzzle::loadDefinitionFromFile(puzzleFilePath(campaignRoot, segment.location));
+        const auto puzzle = Puzzle::loadFromDefinition(definition, "independent plan replay");
         GameplaySession session;
-        session.reset(level);
+        session.reset(puzzle);
         GameplayPresentation presentation;
         presentation.setAnimationCatalog(animations);
         presentation.resetEntities(session.state());
         for (const auto& frame : segment.frames) {
             presentation.advanceClocks(frame.elapsedSeconds,
                 session.moving() && session.activeAction().reversed);
-            (void)GameplayLoop::update(level, session, presentation, frame.input,
+            (void)GameplayLoop::update(puzzle, session, presentation, frame.input,
                 frame.elapsedSeconds, segment.playingDraft);
             CHECK(solutionRouteStateFingerprint(session) == frame.stateFingerprint);
             ++count;
         }
-        CHECK(rules::isAtUnlockedEnd(level, session.state()));
+        CHECK(rules::isAtUnlockedEnd(puzzle, session.state()));
         finals += solutionRouteStateFingerprint(session) + '\n';
     }
     CHECK(count == plan.frameCount);
@@ -103,19 +102,22 @@ void testDefinitionAndManagedLibrary()
 {
     TEST("solution route definitions and managed library");
     ScopedTestDirectory temp("sokoban-solution-route-library");
-    const SolutionRoute route { .name = "Two boards", .screens = { { 1, 2 }, { 0, 1 } }, .randomSeed = 123 };
+    const SolutionRoute route { .name = "Two boards", .puzzles = { { 8 }, { 2 } }, .randomSeed = 123 };
     const auto text = serializeSolutionRoute(route);
     CHECK(parseSolutionRoute(text) == route);
+    const auto old = parseSolutionRoute(R"({"schema":"sokoban.performance.solution_route","schema_version":1,
+        "name":"Two boards","random_seed":123,"screens":[{"level":1,"screen":2},{"level":0,"screen":1}]})");
+    CHECK(old == route);
     CHECK(validSolutionRouteSlug("route-2_A"));
     for (const auto slug : { "", "../escape", "route/name", "C:drive", ".hidden", " route", "bad name" }) {
         CHECK(!validSolutionRouteSlug(slug));
         checkThrows([&] { (void)saveSolutionRoute(temp.path(), slug, route); }, "invalid managed filename");
     }
     auto duplicate = route;
-    duplicate.screens.push_back(duplicate.screens.front());
-    checkThrows([&] { (void)serializeSolutionRoute(duplicate); }, "duplicate screen");
+    duplicate.puzzles.push_back(duplicate.puzzles.front());
+    checkThrows([&] { (void)serializeSolutionRoute(duplicate); }, "duplicate puzzle");
     auto empty = route;
-    empty.screens.clear();
+    empty.puzzles.clear();
     checkThrows([&] { (void)serializeSolutionRoute(empty); }, "empty route");
     auto badName = route;
     badName.name = "bad\nname";
@@ -146,13 +148,13 @@ void testCompilationAndSourceIdentity()
     TEST("campaign and draft solutions compile to their recorded gameplay frames in selected order");
     ScopedTestDirectory temp("sokoban-solution-route-compiler");
     Fixtures fixture(temp.path());
-    const SolutionRoute route { .name = "Mixed", .screens = { { 0, 1 }, { 0, 0 } } };
-    const auto sources = scanSolutionRouteSources(fixture.levels, fixture.solutions);
+    const SolutionRoute route { .name = "Mixed", .puzzles = { { 2 }, { 0 } } };
+    const auto sources = scanSolutionRouteSources(fixture.campaignRoot, fixture.solutions);
     CHECK(sources.size() == 2 && sources[0].available() && sources[1].available());
     CHECK(sources[1].inputs == fixture.campaign.run.inputCount);
-    const auto plan = compileSolutionRoute(route, fixture.levels, fixture.solutions);
+    const auto plan = compileSolutionRoute(route, fixture.campaignRoot, fixture.solutions);
     CHECK(plan.segments.size() == 2 && plan.frameCount > 0);
-    CHECK(plan.segments[0].location == LevelLocation({ 0, 1 }));
+    CHECK(plan.segments[0].location == PuzzleId({ 2 }));
     CHECK(!plan.segments[0].playingDraft && plan.segments[1].playingDraft);
     CHECK(plan.segments[0].frames.size() == fixture.campaign.run.frames.size());
     for (std::size_t i = 0; i < plan.segments[0].frames.size(); ++i) {
@@ -160,28 +162,28 @@ void testCompilationAndSourceIdentity()
         CHECK(plan.segments[0].frames[i].input == fixture.campaign.run.frames[i].input);
     }
     for (const auto& frame : plan.segments[1].frames) CHECK(frame.elapsedSeconds == 0.02f);
-    verifyRenderedFrames(plan, fixture.levels);
-    CHECK(compileSolutionRoute(route, fixture.levels, fixture.solutions).fingerprint == plan.fingerprint);
+    verifyRenderedFrames(plan, fixture.campaignRoot);
+    CHECK(compileSolutionRoute(route, fixture.campaignRoot, fixture.solutions).fingerprint == plan.fingerprint);
     auto renamed = route;
     renamed.name = "Display name changed";
-    CHECK(compileSolutionRoute(renamed, fixture.levels, fixture.solutions).fingerprint == plan.fingerprint);
+    CHECK(compileSolutionRoute(renamed, fixture.campaignRoot, fixture.solutions).fingerprint == plan.fingerprint);
     auto reseeded = route;
     ++reseeded.randomSeed;
-    CHECK(compileSolutionRoute(reseeded, fixture.levels, fixture.solutions).fingerprint != plan.fingerprint);
-    const auto path = fixture.solutions / solution::fileNameFor({ 0, 0 });
+    CHECK(compileSolutionRoute(reseeded, fixture.campaignRoot, fixture.solutions).fingerprint != plan.fingerprint);
+    const auto path = fixture.solutions / solution::fileNameFor({ 0 });
     const auto original = readText(path);
     writeText(path, original + "\n");
-    const auto changed = compileSolutionRoute(route, fixture.levels, fixture.solutions);
+    const auto changed = compileSolutionRoute(route, fixture.campaignRoot, fixture.solutions);
     CHECK(changed.fingerprint != plan.fingerprint && changed.solutionsFingerprint != plan.solutionsFingerprint);
     std::filesystem::remove(path);
-    const auto missing = scanSolutionRouteSources(fixture.levels, fixture.solutions);
+    const auto missing = scanSolutionRouteSources(fixture.campaignRoot, fixture.solutions);
     CHECK(!missing[0].available() && missing[1].available());
-    checkThrows([&] { (void)compileSolutionRoute(route, fixture.levels, fixture.solutions); }, "missing selection fails whole plan");
+    checkThrows([&] { (void)compileSolutionRoute(route, fixture.campaignRoot, fixture.solutions); }, "missing selection fails whole plan");
     auto stale = solution::parse(original);
-    ++stale.levelDigest;
+    ++stale.puzzleDigest;
     writeText(path, solution::serialize(stale));
-    CHECK(!scanSolutionRouteSources(fixture.levels, fixture.solutions)[0].available());
-    checkThrows([&] { (void)compileSolutionRoute(route, fixture.levels, fixture.solutions); }, "stale selection fails whole plan");
+    CHECK(!scanSolutionRouteSources(fixture.campaignRoot, fixture.solutions)[0].available());
+    checkThrows([&] { (void)compileSolutionRoute(route, fixture.campaignRoot, fixture.solutions); }, "stale selection fails whole plan");
 }
 
 void testEveryCurrentSolutionCompilesAndReplays()
@@ -191,16 +193,16 @@ void testEveryCurrentSolutionCompilesAndReplays()
     const auto animations = solution::loadReplayAnimationCatalog(root / "assets");
     CHECK(animations.has_value());
     if (!animations) return;
-    const auto sources = scanSolutionRouteSources(root / "levels", root / "solutions", &*animations);
+    const auto sources = scanSolutionRouteSources(root / "campaign", root / "solutions", &*animations);
     SolutionRoute route { .name = "Every current solution" };
     for (const auto& source : sources) {
         CHECK_MESSAGE(source.available(), source.error.c_str());
-        if (source.available()) route.screens.push_back(source.location);
+        if (source.available()) route.puzzles.push_back(source.location);
     }
-    CHECK(!route.screens.empty());
-    const auto plan = compileSolutionRoute(route, root / "levels", root / "solutions", &*animations);
+    CHECK(!route.puzzles.empty());
+    const auto plan = compileSolutionRoute(route, root / "campaign", root / "solutions", &*animations);
     CHECK(plan.segments.size() == sources.size());
-    verifyRenderedFrames(plan, root / "levels", &*animations);
+    verifyRenderedFrames(plan, root / "campaign", &*animations);
     std::cout << "Compiled " << plan.segments.size() << " solutions into " << plan.frameCount << " actual gameplay frames\n";
 }
 

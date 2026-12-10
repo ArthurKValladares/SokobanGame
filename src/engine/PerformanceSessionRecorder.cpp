@@ -228,8 +228,8 @@ uint64_t droppedCount(const PerformanceSessionStatus& status)
 struct WorstFrame {
     uint64_t frameId = 0;
     double milliseconds = 0.0;
-    int level = -1;
-    int screen = -1;
+    int puzzle = -1;
+    int overworldScreen = -1;
 };
 
 struct TraceCandidate {
@@ -454,7 +454,7 @@ struct PerformanceSessionRecorder::Impl {
                << ",\"interval_frame_id\":" << frame.intervalFrameId
                << ",\"elapsed_s\":";
         jsonMetric(frames, frame.elapsedSeconds, invalid);
-        frames << ",\"level\":" << frame.level << ",\"screen\":" << frame.screen
+        frames << ",\"puzzle\":" << frame.puzzle << ",\"overworldScreen\":" << frame.overworldScreen
                << ",\"context\":";
         jsonString(frames, frame.context);
         frames << ",\"context_truncated\":" << (frame.contextTruncated ? "true" : "false")
@@ -667,7 +667,7 @@ struct PerformanceSessionRecorder::Impl {
             worstFrames[index] = std::move(worstFrames[index - 1]);
         }
         worstFrames[offset] = { frame.frameId, frame.applicationMilliseconds,
-            frame.level, frame.screen };
+            frame.puzzle, frame.overworldScreen };
     }
 
     void summarize(const GpuFrameSample& sample)
@@ -1062,11 +1062,11 @@ struct PerformanceSessionRecorder::Impl {
         out << "\n## Slowest application frames\n\n"
             << "At most " << worstFrameCapacity << " retained; see frames.jsonl for all written rows. "
                "Application time excludes pacing and session recording.\n\n"
-            << "| Frame ID | Application ms | Level | Screen |\n|---|---:|---:|---:|\n";
+            << "| Frame ID | Application ms | Puzzle | Overworld screen |\n|---|---:|---:|---:|\n";
         for (std::size_t index = 0; index < worstFrameCount; ++index) {
             const auto& frame = worstFrames[index];
             out << "| " << frame.frameId << " | " << frame.milliseconds << " | "
-                << frame.level << " | " << frame.screen << " |\n";
+                << frame.puzzle << " | " << frame.overworldScreen << " |\n";
         }
         out << "\n## Bounded outlier traces\n\n"
                "[outliers.json](outliers.json) indexes the top eight frames for application work, "

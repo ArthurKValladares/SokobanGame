@@ -1,7 +1,7 @@
 # Sokoban 3D
 
 Sokoban 3D is a C++20, SDL3, and Vulkan 1.3 puzzle game and small game-engine
-codebase. It supports layered levels, animated 3D presentation, persistent save
+codebase. It supports layered puzzles, animated 3D presentation, persistent save
 slots and settings, keyboard/gamepad remapping, a manifest-driven content
 pipeline, and a headless editor model exposed through ImGui developer tools.
 
@@ -9,7 +9,7 @@ pipeline, and a headless editor model exposed through ImGui developer tools.
 
 - Layered Sokoban movement with rocks, pressure-plate gates, pulse buttons, persistent levers, rotator
   plates, lock plates, elevators, minecarts and rail gates, goals, undo, restart,
-  multi-screen levels, and completion tracking.
+  independent puzzles, and completion tracking.
 - Paladin, Ranger, Knight, Thief, Druid, Witch, Bard, Cleric and Engineer heroes with distinct movement abilities,
   switchable hero control, and pushable magic mirrors that create hero copies.
 - Ice, ladders, conveyors, floating lily pads, directional water streams,
@@ -29,8 +29,7 @@ pipeline, and a headless editor model exposed through ImGui developer tools.
   physical movement rules, and support skeleton-driven held-item attachments.
 - Animated mirror beams, destination ghosts, sound, and particle effects.
 - Pushed and pulled rocks leave uneven ground scratches that deepen with
-  repeated passes and fade over five minutes. Undo, restart, and screen
-  changes clear the trails.
+  repeated passes and fade over five minutes. Undoing a move, restarting, or loading another board clears the trails.
 - Round rocks skip across water with expanding impact rings, collect lily pads
   as slower rides, and send nearby pads drifting away with their wake.
 - Pixel-blur world transitions when entering a puzzle from the overworld and
@@ -38,7 +37,7 @@ pipeline, and a headless editor model exposed through ImGui developer tools.
 - Stylized procedural water with cellular ripples, two-tone shading,
   shorelines, tile borders, and submerged-entity rendering.
 - Floating-island sky with three procedural cloud layers, independent gentle
-  drift and world-space camera parallax beneath puzzle and overworld screens.
+  drift and world-space camera parallax beneath puzzles and the overworld.
   The sun is cut by those same clouds: pools of light on the board and shafts
   in the mist under it take the outlines of the clouds behind them and drift
   with them.
@@ -52,14 +51,14 @@ pipeline, and a headless editor model exposed through ImGui developer tools.
 - Shaped Unicode text with hinted small-size coverage, scalable analytic
   outlines, and inline vector/texture icons. See [text rendering](docs/text-rendering.md).
 - Versioned profiles with atomic writes, backups, corrupt-save recovery,
-  per-screen checkpoints, exact entity state, and undo-stack persistence.
+  puzzle checkpoints, exact entity state, and undo-stack persistence.
 - Manifest-driven lazy asset loading with task-system CPU preparation and
-  background prefetching for the overworld screens one crossing away, nearby
-  selectable puzzles and the next screen.
-- A transactional level editor whose document and filesystem logic do not
+  background prefetching for overworld screens one crossing away and nearby
+  puzzles at selectable flags.
+- A transactional puzzle editor whose document and filesystem logic do not
   depend on ImGui, SDL, or Vulkan.
-- Per-screen camera tilt and rotation authored in the level editor, with live
-  preview, undo/redo, and saved angles for puzzle and overworld screens.
+- Set camera tilt and rotation for each puzzle or overworld screen in the editor,
+  with live preview and undo/redo.
 - Manifest-backed mesh decorations with free translation, Euler rotation, and
   non-uniform scale; they render without participating in gameplay or camera
   framing.
@@ -101,21 +100,21 @@ protected heroes. Choose **Cleric** or **Wardrobe > Cleric** in the editor.
 
 Cleric tiles are saved as `@cleric {"cell":[x,y,z],"wardrobe":false}`
 metadata over a `C` grid cell (`true` over a `0` cell for a wardrobe), keeping
-existing screen symbols intact. `@character cleric` also works for legacy
+existing grid symbols intact. `@character cleric` also works for legacy
 generic player starts. See `docs/examples/cleric.scr` for a small test scene.
 
 ## Enemy Gates
 
 Enemy Gates are magenta energy cubes with dark frames and skull seals. Paint
 **Enemy Gate** in the editor, then select it under **Gates** to change **Start Open**.
-A default enemy gate stays closed while any enemy or turret in the screen is alive
+A default enemy gate stays closed while any enemy or turret on the board is alive
 and opens when all are defeated. Start Open reverses this behavior. Water deaths,
 enemy attacks, and crystallization count as defeat; restoring an enemy from a
-crystal makes it count as alive again. A screen with no enemies is already cleared.
+crystal makes it count as alive again. A board with no enemies is already cleared.
 Enemy gates use the regular gates' support, obstruction and crushing rules and
 do not use pressure-plate links. Undo and restart restore their state automatically.
 
-Screen files use a `G` grid cell and an `@gate` record with `"enemyGate":true`,
+Board files use a `G` grid cell and an `@gate` record with `"enemyGate":true`,
 `"plates":[]`, the gate's `"cell"` and `"color"`, and optional `"startOpen":true`.
 See `docs/examples/enemy-gates.scr` for both starting states beside a regular gate.
 
@@ -129,7 +128,7 @@ See `docs/examples/enemy-gates.scr` for both starting states beside a regular ga
 | Cycle active hero | `Q` | Left shoulder |
 | Hold top-down view | `T` | Remappable |
 | Whole overworld map | `Tab` | Left trigger |
-| Preview screen | `B` | Right shoulder |
+| Preview puzzle | `B` | Right shoulder |
 | Pick up / place gem (Engineer) | `V` | Right trigger |
 | Confirm / interact (mirrors, buttons and levers) | `Space` | South button |
 | Menu back/options | `Escape` | Start button |
@@ -146,8 +145,8 @@ value, including values above 10x. Rendering and editor input stay at normal
 speed while gameplay, animation, transitions, timers, and particle effects
 advance from the same scaled simulation clock.
 
-Profile format 41 stores current settings, per-screen progress and checkpoints.
-On load, earlier versions are renamed to `<name>.obsolete-format-<N>-<stamp>`
+Profile format 42 stores settings, per-puzzle progress and checkpoints.
+Format 41 saves migrate on load. Older versions are renamed to `<name>.obsolete-format-<N>-<stamp>`
 in the save directory and the game starts fresh.
 
 Keyboard and Controller tabs show and remap their
@@ -173,7 +172,7 @@ default). Blocked moves keep the text open. Gameplay pauses while reading
 without movement input, and opening the book does not spend a move. After using
 Activate or Back, release movement before opening the same book again.
 
-Screen grids use `t`, `j`, `T`, and `l` for lecterns facing North, East, South,
+Board grids use `t`, `j`, `T`, and `l` for lecterns facing North, East, South,
 and West, with text stored before the layers as
 `@lectern {"cell":[2,1,1],"text":"First paragraph.\n\nSecond paragraph."}`.
 Existing `T` tiles preserve their original south-facing orientation. Files
@@ -204,7 +203,7 @@ minimum exceeds the maximum, the minimum takes precedence.
 Space is Activate: it pulses every button and toggles every lever occupied by a living hero, and
 activates all eligible magic mirrors together, across all characters and copies.
 Buttons use `b`, `y`, `z`, and `~` for north, east, south, and west edge
-placements in screen grids, and share the pressure plates' link colors. Each
+placements in board grids, and share the pressure plates' link colors. Each
 round button sits on a raised metal pedestal facing the center of its tile.
 Choose its edge in the Button palette submenu, like other directional tiles.
 Existing `b` buttons and the `Button` plate name use the north placement.
@@ -255,7 +254,7 @@ cmake --build --preset dev        # the game and its content only
 `cmake --build --preset dev-all` also builds the tests, and
 `ctest --preset dev` runs them.
 
-For faster level authoring and playtesting, use `dev-fast`. It builds
+For faster puzzle authoring and playtesting, use `dev-fast`. It builds
 RelWithDebInfo with optimization and debugger symbols, retaining the full editor,
 profiler, live tuning, source-content discovery, and automatic solution recording.
 Vulkan validation is off, and optimized debugging may skip or reorder source
@@ -335,7 +334,7 @@ production libraries are the same CMake targets used by full builds.
 
 Debug and RelWithDebInfo include the ImGui developer tools when
 `SOKOBAN_ENABLE_DEVELOPER_TOOLS=ON` (the default), and can mirror edited source
-levels into staged runtime content. Set that option to `OFF` to omit the tools
+puzzles into staged runtime content. Set that option to `OFF` to omit the tools
 from either configuration. Release and MinSizeRel use only packaged,
 executable-relative assets. Shipping and headless presets force the tools off.
 Vulkan validation remains controlled separately by `SOKOBAN_ENABLE_VALIDATION`
@@ -351,7 +350,7 @@ not use it (see the comment above `sokoban_enable_precompiled_headers` in
 
 ## Tests
 
-CTest suites cover rules, level parsing,
+CTest suites cover rules, puzzle parsing,
 campaign and gameplay sessions, persistence, input routing,
 player UI, renderer state, scene preparation and picking, editor transactions,
 assets, animation, particles, tasks, logging, text rendering, and content
@@ -498,8 +497,7 @@ shared GPU particle time as a flame-only measurement. Comparisons also accept
 `--statistic tail5_mean` or `--statistic tail1_mean`.
 
 For repeatable gameplay measurements, open **Session → Performance Routes...**
-in a developer build. Create a named route, select whole levels or individual
-puzzle screens with available solutions, order them, and save. **Run saved
+in a developer build. Create a named route, select individual puzzles with available solutions, order them, and save. **Run saved
 route** closes the current editor session and plays every selected solution in
 an isolated profiling session. Save or discard unsaved editor documents first.
 Definitions live in `profiling/routes`; agents can run one on each build:
@@ -591,8 +589,8 @@ nonlinear scene scaling; compare numeric results only on the same machine
 and power state. Use `--filter scene-preparation` to isolate a group and
 `--quick` for a 12-sample run. `RunPerformanceSuites.ps1 -Quick` also runs a
 matched cold/warm application-startup pair plus baseline, point-light stress,
-serial-scene, level 5 screens 3/5, and all six effect GPU fixtures. Debug runs
-select the Level Editor in the developer workspace on puzzle/effect cases and add hidden
+serial-scene, puzzles 39 and 60, and all six effect GPU fixtures. Debug runs
+select the Puzzle Editor in the developer workspace on puzzle/effect cases and add hidden
 workspace and disabled CPU-profiler controls. The startup report records construction,
 first-frame, and process wall time, while its logs break out Vulkan instance,
 device, swapchain, render-resource, pipeline, audio, and renderer phases. Its
@@ -619,7 +617,7 @@ scanned. A launch with a fresh save directory always scans. The Vulkan
 startup benchmark separately measures CPU decoding and upload through the
 point where all requested assets are resident. Its
 full mode adds render-scale, AO, translucency, frustum-culling, point-shadow,
-and command-recorder A/B captures, all seven level 5 screens, and screen 5
+and command-recorder A/B captures, puzzles 15, 22, 30, 39, 49, 60 and 72, and puzzle 60
 water/reflections, render-scale, and 1x/8x MSAA controls. Repeated baselines
 expose thermal or power-state drift. Every evidence report uses the same
 ranked analyzer as the live profiler.
@@ -637,7 +635,7 @@ developer-workspace controls:
 .\tools\RunPerformanceSuites.ps1 -BuildDirectory out\dev -Configuration Debug
 ```
 
-The CPU suite also measures repeated editor document classification and level
+The CPU suite also measures repeated editor document classification and puzzle
 browser scans, plus repeated reads from the retained browser snapshot.
 The browser refreshes external changes within half a second and invalidates
 immediately after saves and project mutations. If `nvidia-smi` is available,
@@ -647,7 +645,7 @@ snapshots and the repeated baselines to identify hardware drift.
 
 Water rendering caches static cell features. Use `--disable-water-cell-cache`
 for the procedural control;
-the full performance matrix includes this comparison on level 5, screen 5.
+the full performance matrix includes this comparison on puzzle 60.
 
 Every quick and full GPU matrix also records a `vsync-disabled` control. Its
 report names the presentation mode the driver actually selected, allowing a
@@ -750,35 +748,38 @@ the available log and dump paths and asks players to include them in a support
 report. The dump is intentionally kept out of the install folder; its matching
 PDB belongs in the separately retained Symbols ZIP.
 
-## Level Format
+## Puzzle Format
 
-Screens are text `.scr` files containing sequential `@layer N` sections.
+Each campaign puzzle lives in `campaign/puzzles/puzzle<ID>.scr`. A sibling
+`puzzle<ID>.json` can give it a display name and soundtrack. Overworld screens live in
+`campaign/overworld/`. Both kinds of board use text `.scr` files containing
+sequential `@layer N` sections.
 `@character` selects the hero for generic player starts (`C`) and defaults
 to Paladin. Its values are `lorekeeper`, `paladin`, `knight`, `thief`,
 `witch`, `bard`, `cleric`, `ranger`, `druid`, and `engineer`. The reader
 also accepts `rogue` for Paladin and `crystal-druid` for Druid.
-In older screens that used `@character druid` for the pulling
-Thief, change that line to `@character thief`. The screen format has no
+In older boards that used `@character druid` for the pulling
+Thief, change that line to `@character thief`. The board format has no
 version marker to distinguish the old spelling from today's Druid.
 An `@ranger {"cell":[x,y,z]}` record turns a `C` tile
 into an explicit Ranger start. Add `"wardrobe":true` to target a wardrobe
 placeholder (`0`) at that cell. Use `@druid` with the same fields for Druid.
 An optional `@water N` directive makes Air on that layer resolve to Water and
 extends the water beyond the authored board without expanding camera bounds.
-An optional `@camera {"pitch":45,"yaw":90}` directive sets that screen's camera
+An optional `@camera {"pitch":45,"yaw":90}` directive sets the board's camera
 angles in degrees. Pitch ranges from 0 (straight down) to 89, and yaw from
--180 to 180, rotating the +Y viewpoint toward +X. Screens without it use the
-default 30-degree pitch and zero yaw. The level editor's **Screen Camera** panel
+-180 to 180, rotating the +Y viewpoint toward +X. Boards without it use the
+default 30-degree pitch and zero yaw. The puzzle editor's **Camera** panel
 provides **Tilt**, **Rotation**, and **Reset Camera To Default** controls; changes
-preview immediately and are saved with the screen. Gameplay, draft play, and
-screen previews use the authored angles, and the top-down control temporarily
+preview immediately and are saved with the board. Gameplay, draft play, and
+puzzle previews use the authored angles, and the top-down control temporarily
 sets pitch to zero before returning to the authored tilt.
 An optional `@lighting {"azimuth":-122.5,"tilt":52,"mood":"golden-hour"}`
-record sets the sun direction and lighting mood for one screen. Azimuth ranges
+record sets the sun direction and lighting mood for a puzzle or overworld screen. Azimuth ranges
 from -180 to 180 degrees around the board. Tilt ranges from -90 to 90 degrees,
 with zero directly overhead. Mood accepts `daylight`, `golden-hour`, `overcast`,
-or `moonlight`. Open **Properties → Screen lighting** in Maker or **Screen Lighting**
-in the ImGui level editor to preview changes on the board. Reset the lighting
+or `moonlight`. Open **Properties → Lighting** in Maker or **Lighting**
+in the ImGui puzzle editor to preview changes on the board. Reset the lighting
 to remove the record and use the current presentation lighting again.
 
 Both editors let you start from a preset or saved mood and adjust the sun and
@@ -786,11 +787,11 @@ ambient colors and intensities, atmosphere color, sky tint, and ground fog.
 **Ground fog** ranges from clear at zero to dense haze at maximum. It has its
 own RGB color and catches light and shadows near the board. Moods saved before
 the fog color control use their atmosphere color as the starting tint.
-Saving applies the named mood to the current screen and adds it to
+Saving applies the named mood to the current board and adds it to
 your local mood library.
-Updating a saved mood changes the palette on every screen using that name,
-including screens saved before the update. Each screen keeps its own sun
-azimuth and tilt. A saved screen also carries a fallback palette in its
+Updating a saved mood changes the palette on every board using that name,
+including boards saved before the update. Each keeps its own sun
+azimuth and tilt. Each board also carries a fallback palette in its
 `@lighting` record for use when its named mood is absent from the local library.
 
 Any number of `@decoration` directives may reference manifest model names and
@@ -805,7 +806,7 @@ ice block, or turret a linked-object color. Movable objects of the same color
 repeat one another's successful moves when their own destination is available.
 Portals come in four edge types: North (`O`), East (`o`), South (`p`),
 and West (`q`). Each uses `@portal {"cell":[x,y,z],"color":[r,g,b]}` metadata.
-Exactly two entrances with the same 8-bit RGB color in one screen form a pair;
+Exactly two entrances with the same 8-bit RGB color on one board form a pair;
 other group sizes stay inactive. An upright elongated oval marks the tile's
 cardinal edge, with animated light rings around a dark cool-purple center.
 A soft horizontal glow fades into the owning tile, carrying tiny scattered
@@ -829,9 +830,9 @@ existing grid symbols for gameplay direction. Rotation applies to the
 occupant when a cell also has a covered plate. Connected ground and cliffs
 constrain the visible rotation to orientations that preserve their joins.
 
-A `@linkcolor {"cell":[x,y,z],"color":[r,g,b]}` directive is level-editor
-bookkeeping: the color of a pressure plate, button or lever that drives nothing yet (see Link
-Colors under Level Editor). Gameplay ignores it and reads links only from the
+A `@linkcolor {"cell":[x,y,z],"color":[r,g,b]}` directive lets the editor
+save the color of a pressure plate, button or lever that drives nothing yet (see Link
+Colors under Puzzle Editor). Gameplay ignores it and reads links only from the
 explicit `plates` arrays. Metadata must appear before `@layer 0`.
 
 ```text
@@ -885,9 +886,9 @@ Common tile symbols:
 
 Decorative blocks render but have no gameplay, support, occupancy, camera-fit,
 or water-grid-bound semantics. New water layouts should use `@water N`; `W`
-remains supported for older screens.
+remains supported for older boards.
 
-The ImGui level editor's **Water Tiles** palette contains **Lily Pad** and
+The ImGui puzzle editor's **Water Tiles** palette contains **Lily Pad** and
 **Water Stream** brushes. Click existing water to place either: streams paint
 the water cell and lily pads float directly above it. Placement previews and
 clicks reject land, dry air, and obstructed pad positions. Drag to paint a
@@ -945,7 +946,7 @@ persistent on state. A Gate with no linked sources stays closed unless it is
 painted red and unlocked by a hero in red light. An optional
 `"startOpen":true` in its `@gate` record inverts it: open while its plates are
 not all active, closed while they are (an unlinked start-open Gate is always
-open). Set it with the Start Open checkbox under Gates in the level editor's
+open). Set it with the Start Open checkbox under Gates in the puzzle editor's
 Tiles palette, where such gates are drawn faded. An open Gate is empty space:
 units pass through it and fall through it. When a Gate opens, the column of
 units resting on top of it drops at once (bottom first), and can land on
@@ -954,7 +955,7 @@ or ice block in its cell cannot be destroyed and holds it open until it leaves.
 A unit with nothing below an opened Gate to land on stays where it is, as a
 move into a bottomless column is refused. The gate and its linked plates share
 the configured color in the game. Links are authored with link colors in the
-level editor (see Link Colors under Level Editor).
+puzzle editor (see Link Colors under Puzzle Editor).
 
 Linked rocks, ice blocks, and turrets use their 8-bit RGB link color as a
 group identity. Whenever one moves for any reason, each other object of that
@@ -988,7 +989,7 @@ linked movement and teleportation while enabled. The editor links it to all
 pressure plates, buttons and levers of its color and provides a **Start Enabled** toggle. With
 the toggle off, activating every linked source enables the lock; with it on,
 activating them disables the lock. Without links it keeps its start state.
-Its screen record is `@lockplate` with `cell`, `plates`, `color`, and optional
+Its board record is `@lockplate` with `cell`, `plates`, `color`, and optional
 `startEnabled: true`. The rounded-square plate and padlock model is generated by
 `tools/make_lock_plate_model.py`; disabled locks appear dimmed in gameplay.
 
@@ -1017,7 +1018,7 @@ shows the other stops as dithered platforms.
 
 Pressure plates, buttons, levers, rotators, lock plates, portals, rail stops and Ends use
 the Plate tile property (`TileProperty::Plate`) to support authored occupants.
-A screen can start with something already on a plate: the layer grid holds the
+A board can start with something already on a plate. The layer grid holds the
 occupant and a `@plate {"cell":[x,y,z],"tile":"<plate name>"}` line records the
 plate beneath it. Use the display name from `src/engine/TileTypes.hpp`, such as
 `Pressure`, `End`, `Button North`, `Button East`, `Button South`, `Button West`,
@@ -1029,7 +1030,7 @@ a unit or mirror, stacks the two; erasing lifts the occupant off and leaves the
 plate; any other tile replaces the whole stack. Units and mirrors can also be
 moved onto an unoccupied plate.
 
-Minecart Gates use `g` in screen grids. Paint one onto any rail piece to keep
+Minecart Gates use `g` in board grids. Paint one onto any rail piece to keep
 the track underneath, or paint the rail beneath an existing gate. The editor
 saves that rail in an `@plate` record. The striped horizontal barrier aligns
 with the track and lifts as a cart passes, closing once it clears. Empty carts
@@ -1060,8 +1061,8 @@ by it, changing the corners it reflects between. A mirror presses a pressure
 plate while standing on it. Pushing a mirror off an
 End exposes it for a hero, and that End counts towards completion.
 
-A screen is complete when every living hero stands on an End and every End
-holds a hero. Pressure plates control devices rather than completion. A screen
+A puzzle is complete when every living hero stands on an End and every End
+holds a hero. Pressure plates control devices. A puzzle
 with more Ends than heroes therefore needs mirror copies of a hero to finish;
 a rock on an End does not count.
 
@@ -1084,9 +1085,9 @@ from the emitter. What a beam meets decides what happens to it:
   and every other solid thing (a closed gate, a minecart or its gate, an
   elevator platform, a lectern) stops it at its near face.
 
-All beams in a screen share gem-receiver power. They are on while every
+All beams on a board share gem-receiver power. They are on while every
 Gem Receiver holds a Gem, and switch off as soon as any receiver is empty.
-Screens without receivers keep their beams on. Only a living gem in the
+Boards without receivers keep their beams on. Only a living gem in the
 receiver's own cell activates it; characters, rocks and organic crystals do
 not. Gems are pushable, non-organic blue gemstones. They stop beams and turret
 sightlines, cannot be reflected by magic mirrors, and are not broken by Yellow
@@ -1100,8 +1101,8 @@ on a gem, press **Pick up / place gem** (`V` or right trigger by default) to
 pick it up. The Engineer can carry any number of gems. Stand on an empty Gem
 Receiver and press the same button to place the most recently collected gem.
 Carried gems do not power receivers or block beams. Pickup and placement are
-separate from Activate, and can be rebound under Options > Controls. Preview
-screen now defaults to `B` to leave `V` for gem handling.
+separate from Activate, and can be rebound under Options > Controls. **Preview puzzle**
+defaults to `B` to leave `V` for gem handling.
 
 The Engineer changes facing only by walking in the new direction. A movement
 attempt against a wall or an immovable block leaves its facing unchanged.
@@ -1118,9 +1119,9 @@ landing cell, it is Force Pushed first, so a line of blocks can jump together.
 A push with no valid destination leaves the entire chain unchanged.
 
 The power belongs to the character that collected it for the rest of the
-current puzzle screen. Wardrobe changes and mirror copies retain the grant.
-Undo restores the pickup and its grant together; restart restores the screen's
-authored powerups. Starting another screen clears the power. Choose
+current puzzle. Wardrobe changes and mirror copies retain the grant.
+Undo restores the pickup and its grant together. Restarting restores the puzzle’s
+authored powerups. Starting another puzzle clears the power. Choose
 **Force Push** in the Maker's Powerups palette, or author
 `@powerup {"cell":[x,y,z],"type":"force-push"}` over a `D` grid cell.
 The same metadata can put a powerup under a hero or another occupant. See
@@ -1189,7 +1190,7 @@ teleports still require an empty endpoint.
 A hero standing in red light can unlock a closed regular gate painted red by
 trying to walk toward it. Unlocking finishes that attempt in place: entering
 the gate's cell takes another input. The unlocked gate stays open after the
-hero leaves the beam, until the action is undone or the screen is restarted.
+hero leaves the beam, until the action is undone or the puzzle is restarted.
 Other gate colors and enemy gates keep their normal activation rules.
 
 Because a beam reaches as far as a pressure plate's signal does, an action
@@ -1237,7 +1238,7 @@ destination.
 Mesh decoration positions are world-space tile coordinates, rotations are XYZ
 Euler degrees, and scales must be positive. Their `model` names must exist in
 the `models` section of `assets/manifest.json`. Decorations are non-pickable
-during gameplay and do not alter level bounds, rules, support, or camera fit.
+during gameplay and do not alter board bounds, rules, support, or camera fit.
 An optional `light` object attaches a point light in the decoration's local
 space, so its offset follows the mesh's scale and XYZ rotation. Up to eight
 visible point lights are active in one rendered view; each has independent
@@ -1249,7 +1250,7 @@ without erasing distant shadows.
 
 ## Campaigns in Maker
 
-A campaign contains one overworld and its puzzle screens. Choose **Campaign
+A campaign contains one overworld and its independent puzzles. Choose **Campaign
 Browser** on the title screen to select a campaign on this device, then use
 **New Game** or **Continue**. Each campaign has three play slots. Settings are
 shared, and the Official Campaign uses your existing saves.
@@ -1262,26 +1263,35 @@ shared, and the Official Campaign uses your existing saves.
    a standalone overworld, open it and choose **Create from This Overworld**.
    Maker keeps its screen dimensions and includes the saved puzzles its flags use.
 2. In **Puzzle**, use **New Draft** or **Load** and save your puzzle by name.
-   In **Overworld**, right-click a **Level Selector** to assign any saved puzzle.
+   In **Overworld**, right-click a **Puzzle Selector** to assign any saved puzzle.
    **Default Puzzles** lists puzzles used by the default campaign.
    **Saved Puzzles** lists the rest of the shared library. Several selectors
-   or campaigns can use the same draft. Choose **Detach level** on a selector
+   or campaigns can use the same draft. Choose **Detach puzzle** on a selector
    to clear its link. The draft stays in the library.
    Use **Order** to connect prerequisite flags and
-   **Test Play** to try the route. Existing multi-screen levels keep their
-   grouping. Each new puzzle becomes its own level.
+   **Test Play** to try the route. A selector with no prerequisite links is
+   immediately playable. Solving a puzzle returns you to the same overworld flag.
    In the overworld editor, **Show Screen Boundaries** outlines the active
    screen and any visible neighbors. On narrow windows, open **More** to find it.
 3. **Save** keeps working drafts. **Campaigns → Save Campaign for Play**
    updates that campaign's playable copy with the latest saved versions of
    the puzzles its selectors use. Other campaigns pick up shared edits when
    you next save them for play. If a map or puzzle fails validation, the previous
-   playable copy stays available. Editing the Official Campaign saves a local
-   version under the game's save directory.
+   playable copy stays available. **Save Campaign for Play** keeps the Official
+   Campaign's playable revision under the game's save directory.
+4. In a developer build (`dev` or `dev-fast`), open the **Official Campaign**
+   and choose **Campaigns → Publish to Repository** to ship your edits. Confirm
+   to write the campaign name, overworld, and linked puzzles into the checkout's
+   `campaign/` directory and update the development build's copy. Publishing
+   archives removed puzzles and overworld screens. If Maker and the checkout
+   changed the same file differently, Maker identifies the file so you can
+   resolve it and publish again. Review the resulting Git diff and commit the
+   campaign changes you want in the next build. If you already have a local
+   playable revision, use **Save Campaign for Play** to update that copy too.
+   For new puzzles or changes to puzzle mechanics, update the
+   [recorded solutions](#solutions) before merging.
 
-Progress follows a campaign across edits and added puzzles. If removing a
-puzzle changes the numbered screen list, the revised campaign gets fresh slots
-so an old completion cannot unlock a different puzzle.
+Progress is keyed by stable puzzle IDs. Adding, removing, or reordering selectors preserves other puzzles' completion records.
 
 Maker brings saved puzzle drafts from older campaign workspaces into the shared
 library when you open it. If two drafts have the same name, each keeps its own
@@ -1289,7 +1299,7 @@ entry and campaign flags keep their original targets.
 
 Choose **Rename** beside a campaign in the title-screen **Campaign Browser**, or
 open it in Maker and choose **Campaigns → Rename Campaign**. The new name appears
-immediately. The campaign keeps its levels, working drafts, and play saves. You
+immediately. The campaign keeps its puzzles, working drafts, and play saves. You
 can also rename the Official Campaign on this device and use **Restore** to
 restore its original name and shipped content.
 
@@ -1376,7 +1386,7 @@ Decorations remain in saved drafts and Test Play without changing puzzle rules.
 
 To edit an individual piece, choose **Decorations → Edit Placed Decorations**
 in the puzzle or overworld editor. Click the foliage, fence section, or post
-on the board, or select it from the list for the current screen. You can also
+on the board, or select it from the list for the current board. You can also
 right-click a piece while using a foliage or fence brush.
 
 Use **Move**, **Rotate**, or **Scale** to drag a handle or enter an exact axis
@@ -1392,18 +1402,18 @@ posts and slats keep their positions, rotations, scales, and attached lights.
 One **Undo** restores the previous variations.
 
 In either Maker editor, open **Layers → Show Debug View** to inspect the
-current screen. Amber silhouettes reveal hidden pieces. Colored links show
+current board. Amber silhouettes reveal hidden pieces. Colored links show
 which mechanisms are connected. Lines show turret sightlines, arrows show
 travel directions, and circles mark stops. Configurable objects show their grid
 coordinates. **Show Only This Layer** narrows the view to the active layer.
 Use **Hide Debug View** to return to the normal editing view.
 
-## Level Editor
+## Puzzle Editor
 
-Developer builds expose the headless `LevelEditor` through ImGui. The UI invokes
+Developer builds expose the headless `PuzzleEditor` through ImGui. The UI invokes
 editor commands but does not own document or filesystem policy.
 
-Choose **Resume Campaign** at the top of the Level Editor or in the **Session**
+Choose **Resume Campaign** at the top of the Puzzle Editor or in the **Session**
 menu to return to the campaign. Press `F11` to toggle the full-window game view.
 Enable **Show Debug View** to reveal hidden heroes, objects, and plates as amber
 silhouettes through solid geometry in the 3D editor.
@@ -1414,7 +1424,7 @@ silhouettes through solid geometry in the 3D editor.
 - **Ground rock versions:** click **Ground** in Terrain to open the
   thumbnail submenu, then choose **Rock 01–10**. Press `R` or click **Rotate**
   to rotate any tile brush clockwise in 90-degree steps before placing it.
-  Saved screens, the eyedropper, moving tiles and undo/redo preserve the chosen
+  Saved boards, the eyedropper, moving tiles and undo/redo preserve the chosen
   rotation. Joined terrain keeps its connections when using **Rotate** or
   **Randomize**: isolated tiles allow four orientations, strips allow two,
   and asymmetric connection shapes constrain the effective rotation.
@@ -1429,13 +1439,13 @@ silhouettes through solid geometry in the 3D editor.
   so L-shaped joints stay closed. Supported, fully surrounded tiles draw only
   a flat top; floating interiors retain their underside.
   Mixed styles share exact corner ramps, and their separate paintable caps
-  retain screen splats across both the center and chamfer. Gameplay keeps the
+  retain authored splats across both the center and chamfer. Gameplay keeps the
   same square solid cell.
   Existing `.` tiles use Rock 01; the other nine brushes save as the symbols
   above. Eyedropper, recent brushes, undo/redo, and moving a painted tile retain
   its chosen version and material assignment.
   **Randomize Ground** assigns a random version and quarter-turn rotation to
-  every ground tile on every layer of the edited screen. The whole action is
+  every ground tile on every layer of the edited board. The whole action is
   one undo/redo step and keeps each tile's splat assignment.
 - **Cliff walls:** click **Cliff Wall** to choose between two rock styles.
   The body automatically selects and rotates the matching module for all
@@ -1495,7 +1505,7 @@ silhouettes through solid geometry in the 3D editor.
   (choosing another group's color merges them). Colors are only an authoring
   aid for plates and devices: saving writes each device's explicit `plates`
   list. Movable-object colors remain gameplay metadata in `@objectlink`
-  records. Screens authored before link colors open with their links
+  records. Boards authored before link colors open with their links
   intact, giving devices that shared a color but not their plates distinct
   colors; links that colors cannot express at all are regrouped and the
   editor says so.
@@ -1507,7 +1517,7 @@ silhouettes through solid geometry in the 3D editor.
 - Hold `M` and click a tile object, then its destination, to move it as one
   undoable edit. The move tool is independent of the active palette: ordinary
   tiles, mirrors, pressure plates, ends, and overworld selector flags all use
-  the same workflow. Flags retain their IDs and screen assignments. Both the
+  the same workflow. Flags retain their IDs and target puzzles. Both the
   source and destination previews are dithered; releasing `M` cancels a pending
   move.
 - Hold `D` while clicking to delete; the target is shown with a dithered
@@ -1519,7 +1529,7 @@ silhouettes through solid geometry in the 3D editor.
   from its first cell.
 - Press `Z` to undo editor changes and `Y` (or `Ctrl+Shift+Z`) to redo them.
   Like undo history, redo history travels with a document's unsaved draft.
-  All screens share a limit of 128 retained undo/redo steps or 64 MiB of
+  All open and cached documents share a limit of 128 retained undo/redo steps or 64 MiB of
   estimated snapshot storage. Older steps expire without discarding draft
   contents. An edit larger than the budget still applies, but clears that
   document's history so undo cannot skip over it.
@@ -1537,12 +1547,12 @@ silhouettes through solid geometry in the 3D editor.
   | `R` | Rotate the active tile or tile-decoration brush clockwise by 90 degrees |
   | `PageUp` / `PageDown` | Change the active layer |
   | `L` | Lock edits to the active layer |
-  | `Tab` | Cycle Tiles, Mesh Decorations, Tile Decorations and (overworld) Screen Selectors |
+  | `Tab` | Cycle Tiles, Mesh Decorations, Tile Decorations and (overworld) Puzzle Selectors |
   | `T` / `R` / `S` | Decoration gizmo: move / rotate / scale |
 
 - Every editor control above can be rebound under **Options > Controls >
   Editor Controls** (developer builds, Keyboard tab), which groups them as
-  Editing, Playtest and Recent Tiles. The Level Editor panel lists the
+  Editing, Playtest and Recent Tiles. The Puzzle Editor panel lists the
   current bindings. Editor-only bindings may reuse gameplay keys; Undo, Back
   and Play/Stop Draft are live in both and so conflict with both.
 - `+ Layer Below` and `+ Layer Above` insert undoable Air layers and preserve
@@ -1552,7 +1562,7 @@ silhouettes through solid geometry in the 3D editor.
   selected or edited. Placement uses the active layer, and transforms stay
   within it while the lock is enabled.
 - Painting one cell beyond an edge expands every layer transactionally.
-- **Ground Paint** supports any number of screen-local splat maps. **Add Splat
+- **Ground Paint** supports any number of splat maps for each puzzle or overworld screen. **Add Splat
   Map** creates a board-sized blend mask and registers it in the asset manifest.
   Choose each map's name, **Texture 0 (R)** through **Texture 3 (A)**, **Blend Mask**,
   and unique **Assignment Color** from the panel. Texture selectors use the
@@ -1568,7 +1578,7 @@ silhouettes through solid geometry in the 3D editor.
   texture 3 rather than transparency. It remains available while painting
   tile assignments; clicking it switches to blend-mask painting. **New Blend
   Mask** creates and registers a fresh blank PNG for the selected map and opens
-  it for painting, keeping the previous mask file. Masks cover a screen once at 32
+  it for painting, keeping the previous mask file. Masks cover the board once at 32
   texels per tile and should use linear color space with clamped sampling.
   Composed-overworld blend painting follows the layout grid: a brush crossing
   an edge or corner spills into neighboring screens, including during a drag.
@@ -1579,13 +1589,13 @@ silhouettes through solid geometry in the 3D editor.
   **Save Map** saves every changed mask. Enable **Show Neighboring Screens** to
   see spillover while painting.
   Save the document to keep map definitions and tile assignments; **Save Map**
-  saves the blend-mask image. `Ctrl+S` saves both. Existing screens retain their
+  saves the blend-mask image. `Ctrl+S` saves both. Existing boards retain their
   original grass/rock blend masks: grayscale maps load as red = 1 - gray,
   green = gray, blue = alpha = 0, and save as RGBA after painting.
   New maps offer `GroundGrass`, `GroundRock`, `GroundAutumnGrass`, and
   `GroundAutumnRock`; the autumn set adds golden-orange turf and pale warm
-  limestone. Legacy documents without definitions keep the screen-map fallback.
-  Screen files store definitions as `@groundsplat` JSON records with `name`,
+  limestone. Legacy documents without definitions keep the fallback ground map.
+  Board files store definitions as `@groundsplat` JSON records with `name`,
   `base` (texture 0), `detail` (texture 1), optional `texture2` and `texture3`,
   `mask`, and RGB `color`, and assignments as `@groundpaint`
   records with `cell: [x,y,z]` and `splat` (the map name), before `@layer 0`.
@@ -1637,7 +1647,7 @@ silhouettes through solid geometry in the 3D editor.
   stone and cliff walls. Editable source is in
   `assets/custom/source/fences/modular_fence_kit.blend`; regenerate the kit with
   `blender --background --python tools/make_fence_models.py`.
-- Source saves, runtime mirroring, screen/level insertion and renumbering,
+- Source saves, runtime mirroring, independent puzzle creation and renaming,
   soft deletion, restore, and guarded permanent deletion are handled by the
   tested editor/project APIs.
 
@@ -1652,7 +1662,7 @@ rendering, shadows and blend-mask picking; world-space paint coordinates
 survive rotations. Supported interior ground skips the body draw and uses one
 square cap when no diagonal gap requires a concave wedge. Content staging packages
 the native meshes and shared PBR
-maps without generating ground rim artifacts for native-only screens.
+maps without generating ground rim artifacts for boards that use only native ground meshes.
 Ground touching another ground cell one layer above, including steps,
 diagonal corners and direct stacks, uses square-top variants across its
 same-layer connected group. Their full-height rock bodies and flat tops
@@ -1731,7 +1741,7 @@ neighbor's actual mesh is resident and validated.
 
 The current rendered view supplies a cached boundary description with exposed
 sides, diagonal neighbors and convex/concave corners. Gameplay, the editor and
-screen previews keep separate caches. Changes to eligible ground cells, model
+puzzle previews keep separate caches. Changes to eligible ground cells, model
 assignments, layer visibility or overworld screen visibility rebuild it;
 tile ordering, paint colors and unrelated actors reuse it. Edits and move/delete
 previews therefore update boundaries automatically. Cache storage is retained
@@ -1744,9 +1754,9 @@ facet normals and wall-blend weights. Main rendering, ground picking and shadows
 consume the same geometry. Terrain, model, resolved boundary/profile and elevation
 changes update the affected surfaces; tile ordering, camera movement and painting
 reuse them while projection and material bindings still refresh each frame.
-Gameplay and screen previews keep separate surface caches. Capacity is retained
+Gameplay and puzzle previews keep separate surface caches. Capacity is retained
 across updates, and renderer statistics/evidence report reused/generated surfaces,
-cache hits/rebuilds and retained bytes. Canonical gameplay and screen previews
+cache hits/rebuilds and retained bytes. Canonical gameplay and puzzle previews
 can seed these caches from validated build artifacts. Statistics also distinguish
 active baked surfaces, imports this preparation and cumulative imports.
 
@@ -1771,7 +1781,7 @@ bytes, vertex counts, a 16-entry cache-model ACMR, GPU/staging residency, upload
 counts and main chunk draws. ACMR is a model comparison, not a GPU measurement.
 
 This experiment applies to canonical isometric gameplay. Editor drafts and
-screen previews retain individual caps, and active point-shadow lights select
+puzzle previews retain individual caps, and active point-shadow lights select
 the existing path for the entire view. Unready uploads, stale keys, ambiguous
 cells and invalid materials also retain individual caps. GPU uploads are bounded
 to 8 MiB per generation and 32 MiB of retained device buffers, plus transient
@@ -1785,14 +1795,14 @@ size. It remains opt-in: GPU cost increases in the measured overworld view,
 and point-shadow support and persisted chunk payloads are follow-up work.
 
 `sokoban_content` compiles the default 0.12/0.10 rim profile into
-`geometry/ground/levelN/screenM.grm` and one `geometry/ground/overworld.grm` for
+`geometry/ground/puzzles/puzzleN.grm` and one `geometry/ground/overworld.grm` for
 the fully composed overworld. Artifacts contain owning cap vertices, normals and
 wall-blend weights; rock body index variants and shader deformation still use
 the existing runtime path. The artifact loader checks format/compiler versions,
 size bounds, checksum, geometry and a semantic source fingerprint. Unavailable,
 stale or invalid artifacts use live generation. Different rim settings, changed
 visibility boundaries and editor drafts also retain live generation. Source
-level files remain editable, and no manual processing command is required.
+puzzle files remain editable, and no manual processing command is required.
 
 Compare it live with **Tuning > Tile Geometry > Process Legacy Ground Geometry**, or
 launch a matched evidence capture with `--disable-ground-geometry`.
@@ -1879,13 +1889,12 @@ The `dev` and `dev-fast` builds add these to the workspace:
   its own `WaterConfig.hpp`, and sky colors live in its shader. See
   [stylized rendering](docs/stylized-rendering.md) for tuning and limits.
 - **Source watcher.** Every half second the game checks the source
-  `levels/` tree, `assets/manifest.json`, `assets/animation_catalog.json`
+  `campaign/` tree, `assets/manifest.json`, `assets/animation_catalog.json`
   and every texture the manifest names, and applies edits made outside the
   game:
-  - A `.scr` or level `.json` is mirrored into the staged tree. The editor
+  - A campaign board (`.scr`) or metadata file (`.json`) is mirrored into the staged tree. The editor
     reloads it if it is the open document and has no unsaved changes (it
-    keeps an unsaved draft and says so in the Log). If it is the puzzle
-    screen you are playing, the screen restarts from the new layout.
+    keeps an unsaved draft and says so in the Log). If you edit the layout of the puzzle you are playing, it restarts with your changes.
   - A texture is re-read and replaces the GPU copy in place.
   - A manifest edit that only changes tile scales or sound and music
     volumes applies live. Anything structural (a model, texture, animation,
@@ -1905,30 +1914,30 @@ Launch options for jumping straight to what you are working on:
 | --- | --- |
 | `--continue` | Continue the active save slot instead of showing the title (any build). |
 | `--title` | Show the title even if the developer session would resume. |
-| `--level <n> [--screen <m>]` | Continue, then enter puzzle screen `m` (default 0) of level `n`. Developer builds only (`dev` and `dev-fast`). |
-| `--edit <path>` | Continue, then open a level document in the editor, e.g. `--edit levels/level3/screen2.scr`. Developer builds only (`dev` and `dev-fast`). |
+| `--puzzle <id>` | Continue, then enter the puzzle with that ID. Developer builds only (`dev` and `dev-fast`). |
+| `--edit <path>` | Continue, then open a puzzle document in the editor, e.g. `--edit campaign/puzzles/puzzle17.scr`. Developer builds only (`dev` and `dev-fast`). |
 
 In Visual Studio's Open Folder mode, add arguments with the startup item's
 **Debug and Launch Settings** (`launch.vs.json`, kept under `.vs/`).
 
 ## Solutions
 
-Play each finished campaign screen or editor draft from its authored start.
+Play each finished campaign puzzle or editor draft from its authored start.
 Developer builds record the inputs from a successful playthrough automatically.
 
-1. For a campaign screen, open it through the campaign or launch a developer
-   build with `--level` and `--screen` to start a fresh attempt. For a draft,
+1. For a campaign puzzle, open it through the campaign or launch a developer
+   build with `--puzzle <id>` to start a fresh attempt. For a draft,
    use **Play Draft** or `F5` to start at the authored hero positions.
 
    ```powershell
-   .\out\dev\Debug\sokoban.exe --level 3 --screen 2
+   .\out\dev\Debug\sokoban.exe --puzzle 17
    ```
 
-2. Beat the screen. Campaign play and **Play Draft** capture the controls and
+2. Solve the puzzle. Campaign play and **Play Draft** capture the controls and
    simulation timing through the first winning frame. A worker replays the
    run and keeps the shortest passing recording, even on boards with
    continuous movement.
-   Check **Level Editor > Solutions** or the Log for the result.
+   Check **Puzzle Editor > Solutions** or the Log for the result.
 3. Review the recorded file in `solutions/` and run the coverage audit before
    merging.
 
@@ -1937,12 +1946,11 @@ Developer builds record the inputs from a successful playthrough automatically.
    ctest --preset dev -R '^solution_replay$' --output-on-failure
    ```
 
-Finished screens use `solutions/level<L>-screen<S>.solution`. A Play Draft win
-with the same gameplay content goes straight to that screen's recording. A win
+Finished puzzles use `solutions/puzzle<ID>.solution`. A Play Draft win
+with the same gameplay content goes straight to that puzzle's recording. A win
 on an unsaved layout goes to `solutions/drafts/<digest>.solution`, which Git
-ignores. Saving a screen with that content promotes the draft recording.
-The store matches by gameplay digest, so it can move recordings when screens
-are renumbered. When a new recording takes the filename of an older layout,
+ignores. Saving a puzzle with that content promotes the draft recording.
+The store matches recordings to puzzles by gameplay digest. When a new recording takes the filename of an older layout,
 the older recording moves to `drafts/` and can return if the layout is
 restored. Smoke and evidence runs leave the store untouched.
 
@@ -1953,11 +1961,11 @@ simulation time for each frame, and the input count and full mechanical state on
 the first winning frame. The verifier plays the frames through the gameplay loop
 and checks the winner's state, active hero controller and automatic-motion setting.
 
-Each recording has a gameplay digest covering the screen layout, characters,
+Each recording has a gameplay digest covering the puzzle layout, characters,
 devices and their links. Camera and decoration edits preserve the digest.
-See [the first campaign recording](solutions/level0-screen0.solution) for a
+See [the first campaign recording](solutions/puzzle0.solution) for a
 complete example.
-Play through the screen again to replace a recording invalidated by a
+Play through the puzzle again to replace a recording invalidated by a
 gameplay change.
 
 ## Content Pipeline
@@ -2044,8 +2052,8 @@ including height: silent at or beyond two tiles, half volume at one tile,
 and the sound set's full volume on its tile. All matching tiles share one loop
 at the nearest tile's volume, so long belts and nearby parallel belts do not
 stack voices or become louder. Brief fades smooth entering/leaving range and
-hero switches. Menus, screen transitions, editor mode and suspension stop these
-loops; loading a screen or draft rebuilds the emitter positions.
+hero switches. Menus, world transitions, editor mode and suspension stop these
+loops; loading another board or draft rebuilds the emitter positions.
 
 In the Asset Manifest sound editor, enable `Atmospheric loop` and choose its
 `Tile source`, `Audible distance (tiles)`, `Full-volume distance (tiles)`, and
@@ -2057,15 +2065,15 @@ object (`source`: `portal` or `conveyor`, `audibleDistanceTiles`,
 non-negative and less than the audible distance, and the exponent positive.
 Atmospheric sounds still use the global sound-effects and master volume.
 
-Selecting a bard replaces the level soundtrack with `Alpha Dance.ogg`, using a
+Selecting a bard replaces the puzzle soundtrack with `Alpha Dance.ogg`, using a
 0.6-second crossfade in both directions. Switching to another hero restores
-the level soundtrack. All authored levels 0–7 have assigned tracks. Title and
-Maker editing use the level-0 default; playtests honor the active character.
-Unmapped levels or unreadable tracks fall back to level 0, then the lowest
-loaded general level track; only an entirely unavailable general soundtrack
+the puzzle soundtrack. Every shipped puzzle has an assigned track. Title and
+Maker editing use the default soundtrack. A shipped puzzle keeps its assigned track when attached to another campaign. Playtests honor the active character.
+Unmapped puzzles or unreadable tracks fall back to puzzle 0, then the lowest
+loaded general puzzle track; only an entirely unavailable general soundtrack
 fades to silence. Repeated
 requests and rapid switches keep playing tracks' positions and fade levels.
-Character music is declared with `"character": "bard"` instead of `"level"`
+Character music is declared with `"character": "bard"` instead of `"puzzle"`
 in a manifest music entry. The Music editor's `Character soundtrack` option
 exposes the selector and track volume; playback uses the music and master
 volume controls. Character tracks also apply to editor draft playback.
@@ -2125,13 +2133,12 @@ per frame by a time budget, larger while the frame on screen is missing
 assets. The renderer requests the assets in the visible frame, including
 only the visible overworld neighborhood, and those load first. A world also
 warms what it will need but is not drawing yet, such as action clips, behind
-the visible set. A level asks for the ground and cliff bodies its board
+the visible set. A puzzle requests the ground and cliff bodies its board
 draws, not for every body of each variant; the editors warm every body of
 the variants on the board, because an edit changes the bodies around it.
 Speculative prefetch begins after the first draw. In the overworld it covers
 what one step across a screen seam would bring into view, then the
-selectable puzzles on the active screen; in a puzzle, the immediate next
-screen. The title warms its saved puzzle screen, or the overworld screens
+selectable puzzles on the active overworld screen. The title warms its saved puzzle, or the overworld screens
 around the saved one, without loading the whole campaign. The log reports
 `Visible assets ready` and `Asset queue drained` with frame counts and
 milliseconds when streaming ends.
@@ -2143,7 +2150,7 @@ prefetch path as gameplay models.
 
 ## Architecture
 
-- `src/engine/Rules.*`: pure gameplay rules over `Level` and `GameState`.
+- `src/engine/Rules.*`: pure gameplay rules over `Puzzle` and `GameState`.
 - `src/engine/Solution.*`, `SolutionStore.*`, and `SolutionCoverage.*`:
   deterministic playback and capture, recording placement by gameplay
   digest, and the campaign coverage audit.
@@ -2161,7 +2168,7 @@ prefetch path as gameplay models.
   that keeps source and staged runtime catalogs synchronized.
 - `src/engine/AnimationPreviewScene.*`: Vulkan-free construction of the
   isolated 3x3 animation-authoring stage.
-- `src/engine/LevelEditor.*`: headless document, history, validation, and
+- `src/engine/PuzzleEditor.*`: headless document, history, validation, and
   transactional project filesystem operations.
 - `src/engine/DecorationMeshCatalog.*`: Developer-authoring discovery of source
   GLTF/GLB files and their manifest-registration state.
@@ -2179,7 +2186,7 @@ prefetch path as gameplay models.
 - `tests/`: SDK-independent regression suites, Vulkan fixtures, allocation
   checks and the dedicated performance runner.
 
-Source assets and their licenses, authored `levels/`, recorded `solutions/`,
+Source assets and their licenses, authored `campaign/`, recorded `solutions/`,
 maintained `docs/` and examples, build/CI configuration, and tools belong in
 source control. Keep generated reports, screenshots, test output and temporary
 probes under ignored `out/` or a build directory. Dated reviews and completed
@@ -2189,9 +2196,9 @@ See [HANDOFF.md](HANDOFF.md) for implementation invariants, current limitations
 and guidance for continuing development.
 
 Crystal authoring: Crystal and Skipping Crystal appear beside the rock brushes
-in the level editor. They share Rock and Round Rock movement respectively;
+in the puzzle editor. They share Rock and Round Rock movement respectively;
 only the crystal variants can be reflected by mirrors. Since printable grid
-symbols are exhausted, screen files keep `R` or `\` in the grid and add an
+symbols are exhausted, board files keep `R` or `\` in the grid and add an
 `@crystal {"cell":[x,y,z],"skipping":false}` record before the layers
 (`true` for Skipping Crystal). Existing `b` buttons and `g` minecart gates
 retain their meanings. The editor writes these records automatically.
@@ -2199,7 +2206,7 @@ retain their meanings. The editor writes these records automatically.
 Beam emitter authoring: Green Beam Emitter, Orange Beam Emitter, Pink Beam
 Emitter, Blue Beam Emitter, Yellow Beam Emitter and Red Beam Emitter are
 separate brushes in both editors, and Rotate chooses the way it casts.
-In a screen file an emitter is the turret that faces the same way
+In a board file an emitter is the turret that faces the same way
 (`n`, `e`, `s` or `w`) plus a
 `@beam {"cell":[x,y,z],"color":"green"}` (or `"orange"`, `"pink"`, `"blue"`
 or `"yellow"` or `"red"`) record before the layers; the color names the beam
@@ -2211,13 +2218,13 @@ The emitter's model, with the arrow on its top that points the way it casts,
 is generated by `tools/make_beam_emitter_model.py`.
 
 Gem authoring: Maker includes Gem in Objects and Gem Receiver in Mechanisms.
-Screen files write `@gem {"cell":[x,y,z]}` over a rock symbol (`R`) and
+Board files write `@gem {"cell":[x,y,z]}` over a rock symbol (`R`) and
 `@gemreceiver {"cell":[x,y,z]}` over a pressure-plate symbol (`P`). A covered
 receiver uses `@plate {"cell":[x,y,z],"tile":"Gem Receiver"}` instead.
 These receivers power all beam colors directly and do not use signal links.
 
 Mirror authoring: Mirror and Magic Mirror are two brushes in both editors,
-and Rotate chooses the corner each faces. In a screen file `1`, `2`, `3` and
+and Rotate chooses the corner each faces. In a board file `1`, `2`, `3` and
 `4` are magic mirrors facing north-west, north-east, south-west and
 south-east, as they always were. A plain mirror is the same symbol plus an
 `@mirror {"cell":[x,y,z],"kind":"plain"}` record before the layers. The editor

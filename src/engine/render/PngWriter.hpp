@@ -9,7 +9,7 @@ namespace sokoban {
 // Minimal 8-bit greyscale PNG encoder.
 //
 // The engine only reads images (stb_image); this is the one place that writes
-// one, for splat maps painted in the level editor. It is deliberately narrow
+// one, for splat maps painted in the puzzle editor. It is deliberately narrow
 // rather than a general image library: greyscale is exactly what a splat
 // weight map is, and a quarter of the bytes of RGBA.
 //

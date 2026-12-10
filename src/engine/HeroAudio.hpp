@@ -11,7 +11,7 @@ namespace sokoban {
 // contacts from intermediate legs share their particle puff's completion time.
 void appendHeroSoundCues(
     std::vector<GameplaySoundCue>& cues,
-    const Level& level,
+    const Puzzle& puzzle,
     const ActionPlan& action,
     const std::vector<GameState>& legs);
 

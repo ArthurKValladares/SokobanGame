@@ -51,7 +51,7 @@ public:
 // The preview scene itself is rendered by Vulkan. This UI layer supplies the
 // proportional inset shared with the renderer and softens its edge after the
 // scene has been composited.
-class ScreenPreviewOverlay {
+class PuzzlePreviewOverlay {
 public:
     static constexpr float scale = 0.75f;
 

@@ -62,9 +62,9 @@ void testDepthFalloffThinsAMediumBelowItsBase()
     CHECK(near(atmosphereDensityAtHeight(0.1f, 0.0f, 2.0f, 0.0f, -3.0f), 0.1f));
 }
 
-void testIslandMistHangsBelowAndAroundTheLevel()
+void testIslandMistHangsBelowAndAroundThePuzzle()
 {
-    TEST("islandMistHangsBelowAndAroundTheLevel");
+    TEST("islandMistHangsBelowAndAroundThePuzzle");
     const AtmosphereVolumeBounds bounds = islandMistBounds(
         { 9.0f, -7.0f }, { 17.0f, -1.0f }, 0.5f, 9.0f, 10.0f);
     // Full density under the framed rectangle, fading out over `reach`
@@ -251,7 +251,7 @@ int main()
     testPhaseUsesForwardScatteringConvention();
     testHeightFalloffKeepsLowFogDense();
     testDepthFalloffThinsAMediumBelowItsBase();
-    testIslandMistHangsBelowAndAroundTheLevel();
+    testIslandMistHangsBelowAndAroundThePuzzle();
     testGroundFogUsesTheFramedTerrainAndWaterElevation();
     testReconstructionWeightsCancelTheIntegrationDither();
     testTheMarchDitherIsOneTheReconstructionTakesOut();

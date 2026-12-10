@@ -4,7 +4,7 @@
 #include "engine/DecorationGizmo.hpp"
 #include "engine/MakerSession.hpp"
 #include "engine/OverworldMap.hpp"
-#include "engine/ScreenLighting.hpp"
+#include "engine/BoardLighting.hpp"
 #include "engine/SplatCanvas.hpp"
 #include "engine/TileTypes.hpp"
 #include "engine/ui/MakerMeshFields.hpp"
@@ -90,7 +90,7 @@ enum class MakerPanel : uint8_t { Palette, Layers, Properties, Problems, GroundP
 }
 
 struct MakerMeshDecorationPanel {
-    std::span<const Level::Decoration> decorations;
+    std::span<const Puzzle::Decoration> decorations;
     std::optional<std::size_t> selected;
     std::string_view model;
     bool placing = false;
@@ -111,7 +111,7 @@ struct MakerMeshDecorationAction {
 };
 
 struct MakerGroundPaintPanel {
-    std::span<const Level::GroundSplat> maps;
+    std::span<const Puzzle::GroundSplat> maps;
     std::size_t selected = 0;
     bool assigning = false;
     bool showColors = false;
@@ -147,8 +147,8 @@ struct MakerPropertyPanel {
     std::string_view minecartRoute;
     std::optional<bool> elevatorStopOnLayer;
     std::string_view elevatorStops;
-    ScreenLighting lighting;
-    bool hasScreenLighting = false;
+    BoardLighting lighting;
+    bool hasBoardLighting = false;
     std::span<const NamedLightingMood> savedMoods;
     const NamedLightingMood* linkedMood = nullptr;
 };
@@ -299,7 +299,7 @@ struct MakerViewAction {
     std::optional<std::size_t> problem;
     std::optional<TileDecorations::Brush> tileDecoration;
     std::optional<bool> randomTileVariation;
-    std::optional<ScreenLighting> lighting;
+    std::optional<BoardLighting> lighting;
     MakerGroundPaintAction ground;
     MakerMeshDecorationAction mesh;
 };
@@ -328,6 +328,7 @@ enum class MakerDraftDialogMode : uint8_t {
     RenameCampaign,
     CampaignFromOverworld,
     ConfirmRemoveCampaign,
+    ConfirmPublishToRepository,
     RenameGroundMap,
     GroundTexture,
     GroundBrushValue,
@@ -362,6 +363,7 @@ struct MakerDraftDialogState {
     std::string_view campaignName;
     std::string_view campaignStatus;
     bool bundledCampaign = false;
+    bool canPublishToRepository = false;
     std::span<const MakerPuzzleRow> puzzles;
     std::size_t groundField = 0;
     MakerMeshField meshField = MakerMeshField::PositionX;
@@ -379,6 +381,7 @@ struct MakerDraftDialogAction {
         CampaignFromOverworld,
         OpenCampaign,
         SaveCampaign,
+        PublishToRepository,
         SubmitCampaign,
         StandaloneDrafts,
     };

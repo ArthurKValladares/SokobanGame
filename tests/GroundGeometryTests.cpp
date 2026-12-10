@@ -200,15 +200,15 @@ const RenderFrameData::Tile* groundAt(const RenderFrameData& frame, GridPosition
 void testGameplayVisibilityAndToggle()
 {
     TEST("gameplayVisibilityAndToggle");
-    const Level level = Level::loadFromLayers({ { "..." }, { "C  " } }, "ground experiment");
-    const GameState state = rules::initialState(level);
+    const Puzzle puzzle = Puzzle::loadFromLayers({ { "..." }, { "C  " } }, "ground experiment");
+    const GameState state = rules::initialState(puzzle);
     GameplayPresentation presentation;
     presentation.resetEntities(state);
     PresentationSettings settings;
     CHECK(settings.geometry.smoothGroundRim);
     GroundGeometryCache cache;
     RenderFrameBuilder::GameplayInput input {
-        .manifest = manifest(), .level = level, .state = state,
+        .manifest = manifest(), .puzzle = puzzle, .state = state,
         .projectedState = state, .presentation = presentation, .settings = settings,
         .visibleCell = [](GridPosition3 cell) { return cell.x < 2; },
         .groundGeometryCache = &cache,
@@ -240,17 +240,17 @@ void testGameplayVisibilityAndToggle()
     CHECK(unprocessedTile && unprocessedTile->groundSideMask == groundAllSides);
     CHECK(unprocessedTile && unprocessedTile->groundRimWidth == 0);
     CHECK(cache.rebuildCount() == 2);
-    CHECK(level.tileAt(1, 0, 0) == TileType::Ground);
+    CHECK(puzzle.tileAt(1, 0, 0) == TileType::Ground);
 }
 
 void testEditorNeighborsAndPreviews()
 {
     TEST("editorNeighborsAndPreviews");
-    LevelEditor editor;
+    PuzzleEditor editor;
     editor.newDocument(2, 1, false);
     editor.setActiveLayer(0);
     editor.setSelectedTile(TileType::Ground);
-    const Level::Definition neighborDefinition { .layers = { { "." }, { " " } } };
+    const Puzzle::Definition neighborDefinition { .layers = { { "." }, { " " } } };
     const std::array neighbors {
         RenderFrameBuilder::EditorInput::OverworldNeighbor {
             .screen = 9, .origin = { 2, 0 }, .width = 1, .height = 1,

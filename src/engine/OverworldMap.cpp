@@ -1,6 +1,6 @@
 #include "engine/OverworldMap.hpp"
 
-#include "engine/LevelCatalog.hpp"
+#include "engine/PuzzleCatalog.hpp"
 #include "engine/PathText.hpp"
 #include "engine/TileTypes.hpp"
 
@@ -153,8 +153,6 @@ OrderedJson layoutToJson(OverworldLayout layout)
         { "screenSize", { layout.screenWidth, layout.screenHeight } },
         { "screens", std::move(screens) },
     };
-    // Keep legacy layouts byte-identical for existing save fingerprints.
-    if (layout.authoredSelectorOrder) result["authoredSelectorOrder"] = true;
     return result;
 }
 
@@ -217,7 +215,7 @@ const OverworldScreenRuntime* findRuntimeScreen(
 }
 
 void validateComponentDefinition(
-    const Level::Definition& definition,
+    const Puzzle::Definition& definition,
     const OverworldScreenSpec& spec,
     uint32_t width,
     uint32_t height,
@@ -301,7 +299,7 @@ void validateComposedSize(uint64_t width, uint64_t height, uint64_t maximumDepth
 
 struct AuthoredSelector {
     OverworldScreenId screen;
-    const Level::ScreenSelector& selector;
+    const Puzzle::PuzzleSelector& selector;
 };
 
 // Runtime selectors have dense one-based IDs in composition order. Resolve
@@ -310,13 +308,13 @@ std::vector<std::vector<uint32_t>> resolveSelectorPrerequisites(
     const std::vector<AuthoredSelector>& selectors)
 {
     if (selectors.size() > std::numeric_limits<uint32_t>::max()) {
-        throw std::runtime_error("Overworld contains too many level selectors.");
+        throw std::runtime_error("Overworld contains too many puzzle selectors.");
     }
     std::map<std::pair<OverworldScreenId, uint32_t>, std::size_t> indices;
     for (std::size_t i = 0; i < selectors.size(); ++i) {
         const auto& [screen, selector] = selectors[i];
         if (selector.id == 0 || !indices.try_emplace({ screen, selector.id }, i).second) {
-            throw std::runtime_error("Overworld contains an invalid or duplicate level selector ID.");
+            throw std::runtime_error("Overworld contains an invalid or duplicate puzzle selector ID.");
         }
     }
 
@@ -328,7 +326,7 @@ std::vector<std::vector<uint32_t>> resolveSelectorPrerequisites(
         for (const auto& prerequisite : selectors[destination].selector.prerequisites) {
             const auto found = indices.find({ prerequisite.screen, prerequisite.id });
             if (found == indices.end()) {
-                throw std::runtime_error("A level selector connection references a missing selector.");
+                throw std::runtime_error("A puzzle selector connection references a missing selector.");
             }
             prerequisites[destination].push_back(static_cast<uint32_t>(found->second + 1));
             dependents[found->second].push_back(destination);
@@ -342,7 +340,7 @@ std::vector<std::vector<uint32_t>> resolveSelectorPrerequisites(
         }
     }
     if (ready.size() != selectors.size()) {
-        throw std::runtime_error("Level selector connections contain a cycle.");
+        throw std::runtime_error("Puzzle selector connections contain a cycle.");
     }
     return prerequisites;
 }
@@ -370,17 +368,25 @@ uint64_t fnvAppend(uint64_t hash, std::string_view text)
 
 // Use the original on-disk representation for checkpoint and discovery keys.
 // In a single-layer screen the lighting record can also introduce @layer 0.
-std::vector<std::string> topologyLines(const Level::Definition& definition, bool authoredOrder)
+std::vector<std::string> topologyLines(const Puzzle::Definition& definition)
 {
-    if (!definition.lighting && !authoredOrder) return Level::serializeDefinition(definition);
     auto topology = definition;
     topology.lighting.reset();
-    // Gates use current campaign progress. Changing a gate does not change
-    // the board or invalidate the player's saved position on it.
-    if (authoredOrder) {
-        for (auto& flag : topology.selectors) flag.prerequisites.clear();
+    // Unlock conditions do not affect geometry or saved positions.
+    for (auto& flag : topology.selectors) flag.prerequisites.clear();
+    auto lines = Puzzle::serializeDefinition(topology);
+    // Preserve checkpoint fingerprints across the puzzle-address format change.
+    for (auto& line : lines) {
+        constexpr std::string_view prefix = "@selector ";
+        if (!line.starts_with(prefix)) continue;
+        auto record = Json::parse(line.substr(prefix.size()));
+        auto& target = record.at("target");
+        if (target.is_null()) continue;
+        const auto [l, s] = legacyPuzzleAddress({ target.at("puzzle").get<int>() });
+        target = { { "level", l }, { "screen", s } };
+        line = std::string(prefix) + record.dump();
     }
-    return Level::serializeDefinition(topology);
+    return lines;
 }
 
 uint64_t mapFingerprint(
@@ -389,12 +395,11 @@ uint64_t mapFingerprint(
 {
     uint64_t hash = 14695981039346656037ULL;
     auto topologyLayout = layoutToJson(layout);
-    topologyLayout.erase("authoredSelectorOrder");
     hash = fnvAppend(hash, topologyLayout.dump());
     for (const OverworldScreenRuntime& screen : screens) {
         hash = fnvAppend(hash, "\nscreen:");
         hash = fnvAppend(hash, std::to_string(screen.id));
-        for (const std::string& line : topologyLines(screen.definition, layout.authoredSelectorOrder)) {
+        for (const std::string& line : topologyLines(screen.definition)) {
             hash = fnvAppend(hash, "\n");
             hash = fnvAppend(hash, line);
         }
@@ -447,7 +452,6 @@ OverworldLayout loadOverworldLayout(const std::filesystem::path& path)
             source);
 
         OverworldLayout layout;
-        layout.authoredSelectorOrder = root.value("authoredSelectorOrder", false);
         layout.format = integer(
             required(root, "format", source), source + ".format");
         const Json& screenSize = required(root, "screenSize", source);
@@ -515,7 +519,7 @@ void OverworldMap::validateDraft(const OverworldDraftOverride& draft)
     validateBasicLayout(map.layout_);
     const SlotExtent slots = validateSlotSpanAndNormalize(map);
 
-    std::map<OverworldScreenId, const Level::Definition*> definitions;
+    std::map<OverworldScreenId, const Puzzle::Definition*> definitions;
     for (const auto& entry : draft.definitions) {
         if (!definitions.emplace(entry.screen, &entry.definition).second) {
             throw std::runtime_error("The overworld draft contains duplicate screen definitions.");
@@ -530,7 +534,7 @@ void OverworldMap::validateDraft(const OverworldDraftOverride& draft)
         if (found == definitions.end()) {
             throw std::runtime_error("The overworld draft is missing a screen definition.");
         }
-        const Level::Definition& definition = *found->second;
+        const Puzzle::Definition& definition = *found->second;
         validateComponentDefinition(definition, spec,
             map.layout_.screenWidth, map.layout_.screenHeight, commonWaterLayer);
         maximumDepth = std::max(maximumDepth, definition.layers.size());
@@ -569,12 +573,13 @@ OverworldMap OverworldMap::load(
 
     std::optional<uint32_t> commonWaterLayer;
     bool firstScreen = true;
+    bool legacyTargets = false;
     std::size_t overridesUsed = 0;
     std::size_t playerTileCount = 0;
     uint32_t maximumDepth = 0;
     for (const OverworldScreenSpec& spec : map.layout_.screens) {
         const std::filesystem::path path = overworldRoot / spec.file;
-        Level::Definition definition;
+        Puzzle::Definition definition;
         const auto override = draftOverride
             ? std::ranges::find(
                   draftOverride->definitions,
@@ -585,7 +590,7 @@ OverworldMap OverworldMap::load(
             definition = override->definition;
             ++overridesUsed;
         } else {
-            definition = Level::loadDefinitionFromFile(path);
+            definition = Puzzle::loadDefinitionFromFile(path, &legacyTargets);
         }
         if (firstScreen) {
             commonWaterLayer = definition.waterLayer;
@@ -627,6 +632,28 @@ OverworldMap OverworldMap::load(
             .definition = std::move(definition),
         });
     }
+    // Read pre-Maker dependencies once at the legacy storage boundary.
+    if (!draftOverride && legacyTargets) {
+        std::ifstream input(overworldRoot / "layout.json");
+        if (!Json::parse(input).value("authoredSelectorOrder", false)) {
+            std::map<PuzzleId, Puzzle::SelectorRef> refs;
+            for (const auto& component : map.screens_)
+                for (const auto& flag : component.definition.selectors)
+                    if (flag.target) refs.try_emplace(*flag.target, Puzzle::SelectorRef{component.id, flag.id});
+            for (auto& component : map.screens_) {
+                for (auto& flag : component.definition.selectors) {
+                    // Before authored ordering, stored links were ignored at play time.
+                    flag.prerequisites.clear();
+                    if (!flag.target) continue;
+                    const auto [l, s] = legacyPuzzleAddress(*flag.target);
+                    if (s == 0) continue;
+                    const auto previous = refs.find(legacyPuzzleId(l, s - 1));
+                    if (previous != refs.end())
+                        flag.prerequisites.push_back(previous->second);
+                }
+            }
+        }
+    }
     if (draftOverride &&
         overridesUsed != draftOverride->definitions.size()) {
         throw std::runtime_error(
@@ -644,7 +671,7 @@ OverworldMap OverworldMap::load(
         static_cast<uint64_t>(slots.spanY) * map.layout_.screenHeight;
     validateComposedSize(composedWidth, composedHeight, maximumDepth);
 
-    Level::Definition composed;
+    Puzzle::Definition composed;
     composed.waterLayer = commonWaterLayer;
     composed.character = CharacterType::Lorekeeper;
     composed.layers.assign(
@@ -670,7 +697,7 @@ OverworldMap OverworldMap::load(
 
     composeScreenGrid(map, composed, maximumDepth);
 
-    map.level_ = Level::loadFromDefinition(composed, "composed overworld");
+    map.board_ = Puzzle::loadFromDefinition(composed, "composed overworld");
 
     map.fingerprint_ = mapFingerprint(map.layout_, map.screens_);
     return map;
@@ -724,11 +751,11 @@ OverworldMap::SlotExtent OverworldMap::validateSlotSpanAndNormalize(
     return { { minSlotX, minSlotY }, slotSpanX, slotSpanY };
 }
 
-// Copies every screen's authored layers into the composed level, caps the
+// Copies every screen's authored layers into the composed overworld, caps the
 // unauthored volume of short screens, translates decorations, and gives each
 // selector a runtime id. Also a stage of the factory, for the same reason.
 void OverworldMap::composeScreenGrid(
-    OverworldMap& map, Level::Definition& composed, uint32_t maximumDepth)
+    OverworldMap& map, Puzzle::Definition& composed, uint32_t maximumDepth)
 {
     uint32_t nextRuntimeSelectorId = 1;
     std::vector<AuthoredSelector> selectors;
@@ -759,59 +786,59 @@ void OverworldMap::composeScreenGrid(
                     tileTypeToChar(TileType::Wall));
             }
         }
-        for (const Level::TileRotation& authored : screen.definition.tileRotations) {
+        for (const Puzzle::TileRotation& authored : screen.definition.tileRotations) {
             composed.tileRotations.push_back({
                 .cell = translate(screen, authored.cell),
                 .quarterTurns = authored.quarterTurns,
             });
         }
-        for (const Level::Decoration& authored : screen.definition.decorations) {
-            Level::Decoration translated = authored;
+        for (const Puzzle::Decoration& authored : screen.definition.decorations) {
+            Puzzle::Decoration translated = authored;
             translated.position.x += static_cast<float>(screen.origin.x);
             translated.position.y += static_cast<float>(screen.origin.y);
             composed.decorations.push_back(std::move(translated));
         }
-        for (const Level::Gate& authored : screen.definition.gates) {
-            Level::Gate translated = authored;
+        for (const Puzzle::Gate& authored : screen.definition.gates) {
+            Puzzle::Gate translated = authored;
             translated.cell = translate(screen, authored.cell);
             for (GridPosition3& plate : translated.pressurePlates) {
                 plate = translate(screen, plate);
             }
             composed.gates.push_back(std::move(translated));
         }
-        for (const Level::Rotator& authored : screen.definition.rotators) {
-            Level::Rotator translated = authored;
+        for (const Puzzle::Rotator& authored : screen.definition.rotators) {
+            Puzzle::Rotator translated = authored;
             translated.cell = translate(screen, authored.cell);
             for (GridPosition3& plate : translated.pressurePlates) {
                 plate = translate(screen, plate);
             }
             composed.rotators.push_back(std::move(translated));
         }
-        for (const Level::LockPlate& authored : screen.definition.lockPlates) {
-            Level::LockPlate translated = authored;
+        for (const Puzzle::LockPlate& authored : screen.definition.lockPlates) {
+            Puzzle::LockPlate translated = authored;
             translated.cell = translate(screen, authored.cell);
             for (GridPosition3& plate : translated.pressurePlates) {
                 plate = translate(screen, plate);
             }
             composed.lockPlates.push_back(std::move(translated));
         }
-        for (const Level::Elevator& authored : screen.definition.elevators) {
-            Level::Elevator translated = authored;
+        for (const Puzzle::Elevator& authored : screen.definition.elevators) {
+            Puzzle::Elevator translated = authored;
             translated.cell = translate(screen, authored.cell);
             for (GridPosition3& plate : translated.pressurePlates) {
                 plate = translate(screen, plate);
             }
             composed.elevators.push_back(std::move(translated));
         }
-        for (const Level::Minecart& authored : screen.definition.minecarts) {
-            Level::Minecart translated = authored;
+        for (const Puzzle::Minecart& authored : screen.definition.minecarts) {
+            Puzzle::Minecart translated = authored;
             translated.cell = translate(screen, authored.cell);
             for (GridPosition3& plate : translated.pressurePlates) {
                 plate = translate(screen, plate);
             }
             composed.minecarts.push_back(std::move(translated));
         }
-        for (const Level::Portal& authored : screen.definition.portals) {
+        for (const Puzzle::Portal& authored : screen.definition.portals) {
             composed.portals.push_back({
                 .cell = translate(screen, authored.cell),
                 .color = authored.color,
@@ -819,30 +846,30 @@ void OverworldMap::composeScreenGrid(
                 .overworldPair = authored.overworldPair,
             });
         }
-        for (const Level::ObjectLink& authored : screen.definition.objectLinks) {
+        for (const Puzzle::ObjectLink& authored : screen.definition.objectLinks) {
             composed.objectLinks.push_back({
                 .cell = translate(screen, authored.cell),
                 .color = authored.color,
                 .scope = screen.id,
             });
         }
-        for (const Level::Plate& authored : screen.definition.plates) {
+        for (const Puzzle::Plate& authored : screen.definition.plates) {
             composed.plates.push_back({
                 .cell = translate(screen, authored.cell),
                 .tile = authored.tile,
             });
         }
-        for (const Level::Lectern& authored : screen.definition.lecterns) {
+        for (const Puzzle::Lectern& authored : screen.definition.lecterns) {
             composed.lecterns.push_back({
                 .cell = translate(screen, authored.cell), .text = authored.text,
             });
         }
-        for (const Level::ScreenSelector& authored : screen.definition.selectors) {
+        for (const Puzzle::PuzzleSelector& authored : screen.definition.selectors) {
             selectors.push_back({ screen.id, authored });
             if (nextRuntimeSelectorId == 0) {
                 throw std::runtime_error("overworld contains too many selectors");
             }
-            Level::ScreenSelector translated = authored;
+            Puzzle::PuzzleSelector translated = authored;
             translated.id = nextRuntimeSelectorId++;
             translated.cell = translate(screen, authored.cell);
             composed.selectors.push_back(translated);
@@ -936,61 +963,18 @@ std::vector<OverworldScreenId> OverworldMap::visibleNeighborhood(
 }
 
 void OverworldMap::validatePuzzleSelectors(
-    std::span<const int> puzzleScreenCounts,
-    OverworldValidationMode mode) const
+    std::span<const PuzzleId> puzzles, OverworldValidationMode mode) const
 {
-    std::vector<std::optional<OverworldScreenId>> ownerByLevel(
-        puzzleScreenCounts.size());
-    std::vector<std::vector<bool>> covered;
-    covered.reserve(puzzleScreenCounts.size());
-    for (int count : puzzleScreenCounts) {
-        if (count < 0) {
-            throw std::invalid_argument(
-                "puzzle screen counts must not be negative");
-        }
-        covered.emplace_back(static_cast<std::size_t>(count), false);
+    std::set<PuzzleId> available(puzzles.begin(), puzzles.end()), covered;
+    for (const auto& selector : selectors_) {
+        if (!selector.target) continue;
+        if (!available.contains(*selector.target))
+            throw std::runtime_error("Overworld selector " + std::to_string(selector.screen) +
+                ":" + std::to_string(selector.localId) + " targets a missing puzzle");
+        covered.insert(*selector.target);
     }
-
-    for (const OverworldSelectorRuntime& selector : selectors_) {
-        if (!selector.target) {
-            // Deleting a puzzle level or screen deliberately leaves its flag
-            // in place for the author to reassign or remove. It is inert in
-            // gameplay and remains editable after the game starts.
-            continue;
-        }
-        if (!levelLocationExists(puzzleScreenCounts, *selector.target)) {
-            throw std::runtime_error(
-                "overworld selector " + std::to_string(selector.screen) +
-                ":" + std::to_string(selector.localId) +
-                " targets a missing puzzle screen");
-        }
-        const std::size_t level =
-            static_cast<std::size_t>(selector.target->level);
-        if (!layout_.authoredSelectorOrder && ownerByLevel[level] &&
-            *ownerByLevel[level] != selector.screen) {
-            throw std::runtime_error(
-                "puzzle level " + std::to_string(selector.target->level) +
-                " has selectors in more than one overworld screen");
-        }
-        ownerByLevel[level] = selector.screen;
-        covered[level][static_cast<std::size_t>(selector.target->screen)] = true;
-    }
-
-    if (mode == OverworldValidationMode::Structural) {
-        return;
-    }
-    for (std::size_t level = 0; level < covered.size(); ++level) {
-        for (std::size_t screenIndex = 0;
-             screenIndex < covered[level].size();
-             ++screenIndex) {
-            if (!covered[level][screenIndex]) {
-                throw std::runtime_error(
-                    "overworld has no selector for puzzle level " +
-                    std::to_string(level) + " screen " +
-                    std::to_string(screenIndex));
-            }
-        }
-    }
+    if (mode != OverworldValidationMode::Structural && available != covered)
+        throw std::runtime_error("Overworld has puzzles without a selector");
 }
 
 } // namespace sokoban

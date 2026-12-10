@@ -67,7 +67,7 @@ public:
         EntityTarget unit {};
     };
 
-    void update(const Level& level, const GameState& state, float dt,
+    void update(const Puzzle& puzzle, const GameState& state, float dt,
         const GameplayPresentation* presentation = nullptr);
     // Adds the ribbons and their particles. Terrain is left as it is drawn:
     // a stretch of beam inside it gets a fainter ribbon drawn over the

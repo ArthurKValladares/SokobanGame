@@ -198,7 +198,7 @@ std::optional<uint32_t> leverOrientationQuarterTurns(TileType type)
 
 bool tileTypeCanStandOnPlate(TileType type)
 {
-    return tileTypeOccupiesLevelCell(type) || tileTypeIsMinecart(type);
+    return tileTypeOccupiesBoardCell(type) || tileTypeIsMinecart(type);
 }
 
 bool tileTypeCanCoverSurface(TileType occupant, TileType surface)
@@ -209,10 +209,10 @@ bool tileTypeCanCoverSurface(TileType occupant, TileType surface)
     if (tileTypeIsMinecart(occupant)) {
         return tileTypeIsRailStop(surface);
     }
-    return tileTypeOccupiesLevelCell(occupant) && tileTypeIsPlate(surface);
+    return tileTypeOccupiesBoardCell(occupant) && tileTypeIsPlate(surface);
 }
 
-bool tileTypeOccupiesLevelCell(TileType type)
+bool tileTypeOccupiesBoardCell(TileType type)
 {
     return tileTypeIsPlayerStart(type) || tileTypeIsStone(type) || type == TileType::Gem || type == TileType::LilyPad ||
         type == TileType::Ice || type == TileType::Enemy ||
@@ -222,7 +222,7 @@ bool tileTypeOccupiesLevelCell(TileType type)
 
 bool tileTypeIsSolidBlock(TileType type)
 {
-    // An elevator is solid wherever its platform currently rests. The level
+    // An elevator is solid wherever its platform currently rests. The board
     // grid only knows where it was authored; rules ask about the live
     // position (see rules::elevatorPlatformAt).
     return tileTypeIsGround(type) || tileTypeIsWall(type) ||

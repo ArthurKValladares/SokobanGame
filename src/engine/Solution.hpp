@@ -3,8 +3,8 @@
 #include "engine/AnimationCatalog.hpp"
 #include "engine/EntityId.hpp"
 #include "engine/GameplayLoop.hpp"
-#include "engine/Level.hpp"
-#include "engine/LevelLocation.hpp"
+#include "engine/Puzzle.hpp"
+#include "engine/PuzzleId.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -17,13 +17,9 @@
 
 // Recorded puzzle solutions and their replay.
 //
-// A recording replays one screen through the gameplay loop with its captured
-// frame durations and controls, and checks when and how the screen was won.
-//
-// Solutions live in `solutions/` at the repository root rather than beside
-// the screen, because level directories only admit screen and metadata files.
-// A solution names the gameplay content it was recorded against by digest,
-// so renumbering screens keeps it attached and editing a screen detaches it.
+// A recording replays one puzzle using the captured frame durations and inputs,
+// then checks when and how the puzzle was solved. The solutions/ directory
+// stores recordings by puzzle ID. Their gameplay digest verifies the content.
 namespace sokoban::solution {
 
 struct TimedFrame {
@@ -47,7 +43,7 @@ struct TimedRun {
 };
 
 struct Solution {
-    std::uint64_t levelDigest = 0;
+    std::uint64_t puzzleDigest = 0;
     // Where it was recorded, for people reading the file. Lookup uses the
     // digest.
     std::string recordedFor;
@@ -60,7 +56,7 @@ struct Solution {
 // when present, gate/rotator/lock links, elevator links and stops, minecart
 // links and direction, object/portal groups and plates authored beneath units.
 // Decorations and selectors do not affect a solution and are left out.
-[[nodiscard]] std::uint64_t levelDigest(const Level::Definition& definition);
+[[nodiscard]] std::uint64_t puzzleDigest(const Puzzle::Definition& definition);
 // Complete mechanical state, including the selected controller and ambient
 // motion policy, using the same canonical fields as the recording.
 [[nodiscard]] std::uint64_t stateDigest(const GameState& state,
@@ -71,8 +67,8 @@ struct Solution {
 // Throws std::runtime_error naming the line on malformed input.
 [[nodiscard]] Solution parse(std::string_view text);
 
-// `solutions/level<L>-screen<S>.solution` style name for a new recording.
-[[nodiscard]] std::string fileNameFor(LevelLocation location);
+// `solutions/puzzle<ID>.solution` style name for a new recording.
+[[nodiscard]] std::string fileNameFor(PuzzleId location);
 
 struct Recording {
     bool solved = false;
@@ -83,8 +79,8 @@ struct Recording {
 // Replays the controls and simulation deltas from the authored start through
 // the first winning frame, including inputs during concurrent board motion.
 [[nodiscard]] Recording recordTimed(
-    const Level& level,
-    const Level::Definition& definition,
+    const Puzzle& puzzle,
+    const Puzzle::Definition& definition,
     std::span<const TimedFrame> frames,
     std::string recordedFor,
     const AnimationCatalog* animations = nullptr,
@@ -101,7 +97,7 @@ struct ReplayReport {
     std::string message;
 };
 
-[[nodiscard]] ReplayReport replay(const Level& level, const Solution& solution,
+[[nodiscard]] ReplayReport replay(const Puzzle& puzzle, const Solution& solution,
     const AnimationCatalog* animations = nullptr);
 
 } // namespace sokoban::solution

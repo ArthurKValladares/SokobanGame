@@ -1,4 +1,4 @@
-// Headless tests for level/frame render asset planning.
+// Headless tests for puzzle/frame render asset planning.
 
 #include "TestHarness.hpp"
 
@@ -6,7 +6,7 @@
 #include "engine/AnimationCatalog.hpp"
 #include "engine/AssetManifest.hpp"
 #include "engine/CampaignSession.hpp"
-#include "engine/Level.hpp"
+#include "engine/Puzzle.hpp"
 #include "engine/OverworldMap.hpp"
 #include "engine/ParticleConfig.hpp"
 #include "engine/RenderFrameBuilder.hpp"
@@ -44,9 +44,9 @@ using namespace sokoban;
         { "name": "GroundRock", "path": "rock.png" },
         { "name": "GroundRockSide", "path": "rock_side.png" },
         { "name": "GroundSplatMap", "path": "splat.png" },
-        { "name": "GroundSplatMap0_0", "path": "splat0_0.png" },
-        { "name": "GroundSplatMap0_1", "path": "splat0_1.png" },
-        { "name": "GroundSplatMap2_0", "path": "splat2_0.png" },
+        { "name": "GroundSplatMapPuzzle0", "path": "splat0_0.png" },
+        { "name": "GroundSplatMapPuzzle2", "path": "splat0_1.png" },
+        { "name": "GroundSplatMapPuzzle3", "path": "splat2_0.png" },
         { "name": "GroundSplatMapOverworld1", "path": "overworld1.png" },
         { "name": "GroundSplatMapOverworld2", "path": "overworld2.png" },
         { "name": "Muzzle01", "path": "muzzle.png" },
@@ -60,12 +60,12 @@ using namespace sokoban;
         { "name": "Bricks", "path": "bricks.gltf" },
         { "name": "Conveyor", "path": "conveyor.gltf" },
         { "name": "Turret", "path": "turret.gltf" },
-        { "name": "ScreenSelectorAPlayable", "path": "flag-a-blue.gltf" },
-        { "name": "ScreenSelectorASolved", "path": "flag-a-green.gltf" },
-        { "name": "ScreenSelectorAUnavailable", "path": "flag-a-red.gltf" },
-        { "name": "ScreenSelectorBPlayable", "path": "flag-b-blue.gltf" },
-        { "name": "ScreenSelectorBSolved", "path": "flag-b-green.gltf" },
-        { "name": "ScreenSelectorBUnavailable", "path": "flag-b-red.gltf" },
+        { "name": "PuzzleSelectorAPlayable", "path": "flag-a-blue.gltf" },
+        { "name": "PuzzleSelectorASolved", "path": "flag-a-green.gltf" },
+        { "name": "PuzzleSelectorAUnavailable", "path": "flag-a-red.gltf" },
+        { "name": "PuzzleSelectorBPlayable", "path": "flag-b-blue.gltf" },
+        { "name": "PuzzleSelectorBSolved", "path": "flag-b-green.gltf" },
+        { "name": "PuzzleSelectorBUnavailable", "path": "flag-b-red.gltf" },
         { "name": "Hero", "path": "hero.glb", "geometry": "skinned", "role": "player" },
         { "name": "Knight", "path": "knight.glb", "geometry": "skinned" },
         { "name": "Enemy", "path": "enemy.glb", "geometry": "skinned", "role": "enemy" }
@@ -128,40 +128,37 @@ const AssetManifest& overworldTestManifest()
 void testSelectorRequirementsIncludeEveryFlagState()
 {
     TEST("selectorRequirementsIncludeEveryFlagState");
-    const Level level = Level::loadFromLayers(
+    const Puzzle puzzle = Puzzle::loadFromLayers(
         { { ".." }, { "C " } },
         "selector requirements",
         std::nullopt,
         {},
-        { Level::ScreenSelector {
+        { Puzzle::PuzzleSelector {
             .id = 1,
             .cell = { 1, 0, 1 },
-            .target = LevelLocation { .level = 0, .screen = 0 },
+            .target = PuzzleId { 0 },
         } });
     const AssetManifest& manifest = testManifest();
     const RenderAssetRequirements requirements =
-        renderAssetRequirementsForLevel(level, manifest);
+        renderAssetRequirementsForPuzzle(puzzle, manifest);
 
     for (std::string_view name : {
-            "ScreenSelectorAPlayable",
-            "ScreenSelectorASolved",
-            "ScreenSelectorAUnavailable",
-            "ScreenSelectorBPlayable",
-            "ScreenSelectorBSolved",
-            "ScreenSelectorBUnavailable",
+            "PuzzleSelectorAPlayable",
+            "PuzzleSelectorASolved",
+            "PuzzleSelectorAUnavailable",
         }) {
         CHECK(requirements.contains(manifest.modelIdByName(name)));
     }
 }
 
-void testLevelRequirementsIncludeDynamicAndStaticAssets()
+void testPuzzleRequirementsIncludeDynamicAndStaticAssets()
 {
-    TEST("levelRequirementsIncludeDynamicAndStaticAssets");
-    const Level level = Level::loadFromLayers({
+    TEST("puzzleRequirementsIncludeDynamicAndStaticAssets");
+    const Puzzle puzzle = Puzzle::loadFromLayers({
         { "........" },
         { "C#W>RINe" },
     }, "asset requirements", std::nullopt, {
-        Level::Decoration {
+        Puzzle::Decoration {
             .model = "Water",
             .position = { 2.5f, 0.5f, 2.0f },
         },
@@ -169,7 +166,7 @@ void testLevelRequirementsIncludeDynamicAndStaticAssets()
 
     const AssetManifest& manifest = testManifest();
     const RenderAssetRequirements requirements =
-        renderAssetRequirementsForLevel(level, manifest);
+        renderAssetRequirementsForPuzzle(puzzle, manifest);
     CHECK(requirements.contains(manifest.playerModel()));
     CHECK(requirements.contains(manifest.modelIdByName("Bricks")));
     // The water tile is procedural, but a decoration can explicitly use the
@@ -193,12 +190,12 @@ void testLevelRequirementsIncludeDynamicAndStaticAssets()
     // Three splat textures, side sandstone and the flame endpoint glow.
     CHECK(requirements.textureCount() == 5);
 
-    const Level mirrorLevel = Level::loadFromLayers({
+    const Puzzle mirrorPuzzle = Puzzle::loadFromLayers({
         { ".....", ".....", ".....", ".....", "....." },
         { "C    ", "     ", "  3  ", "     ", "     " },
     }, "mirror particle requirements");
     const RenderAssetRequirements mirrorRequirements =
-        renderAssetRequirementsForLevel(mirrorLevel, manifest);
+        renderAssetRequirementsForPuzzle(mirrorPuzzle, manifest);
     // Ten smoke textures plus the three splat textures and side sandstone.
     CHECK(mirrorRequirements.textureCount() == 14);
     CHECK(mirrorRequirements.contains(
@@ -243,10 +240,10 @@ void testActionRequirementsKeepFirstUseAssetsWithoutTerrainOrModels()
 {
     TEST("actionRequirementsKeepFirstUseAssetsWithoutTerrainOrModels");
     const AssetManifest& manifest = testManifest();
-    const Level quiet = Level::loadFromLayers(
+    const Puzzle quiet = Puzzle::loadFromLayers(
         { { "..." }, { "C.." } }, "quiet action requirements");
     const auto quietRequirements =
-        renderActionAssetRequirementsForLevel(quiet, manifest);
+        renderActionAssetRequirementsForPuzzle(quiet, manifest);
     CHECK(quietRequirements.modelCount() == 0);
     CHECK(quietRequirements.textureCount() == 0);
     CHECK(quietRequirements.animationCount() == 6);
@@ -258,8 +255,8 @@ void testActionRequirementsKeepFirstUseAssetsWithoutTerrainOrModels()
     CHECK(quietRequirements.contains(manifest.playerDeadIdleAnimation()));
     CHECK(!quietRequirements.contains(manifest.enemyAttackAnimation()));
 
-    // Dust can rise wherever a hero walks, so every level warms its sprites.
-    // The shared fixture declares none of them, which is why the quiet level
+    // Dust can rise wherever a hero walks, so every puzzle warms its sprites.
+    // The shared fixture declares none of them, which is why the quiet puzzle
     // above requires no texture at all.
     const AssetManifest dusty = [] {
         std::string json(testManifestJson());
@@ -277,7 +274,7 @@ void testActionRequirementsKeepFirstUseAssetsWithoutTerrainOrModels()
         json.insert(position, sprites);
         return AssetManifest::parse(json);
     }();
-    const auto dustRequirements = renderActionAssetRequirementsForLevel(quiet, dusty);
+    const auto dustRequirements = renderActionAssetRequirementsForPuzzle(quiet, dusty);
     CHECK(dustRequirements.modelCount() == 0);
     CHECK(dustRequirements.animationCount() == 6);
     CHECK(dustRequirements.textureCount() ==
@@ -286,13 +283,13 @@ void testActionRequirementsKeepFirstUseAssetsWithoutTerrainOrModels()
         CHECK(dustRequirements.contains(dusty.textureIdByName(name)));
     }
 
-    const Level effects = Level::loadFromDefinition({
+    const Puzzle effects = Puzzle::loadFromDefinition({
         .layers = { { "......" }, { "C3NGeP" } },
         .gates = { { .cell = { 3, 0, 1 },
                      .pressurePlates = { { 5, 0, 1 } } } },
     }, "brief action effects");
     const auto effectsRequirements =
-        renderActionAssetRequirementsForLevel(effects, manifest);
+        renderActionAssetRequirementsForPuzzle(effects, manifest);
     CHECK(effectsRequirements.modelCount() == 0);
     CHECK(effectsRequirements.animationCount() == 7);
     CHECK(effectsRequirements.contains(manifest.enemyAttackAnimation()));
@@ -308,22 +305,22 @@ void testActionRequirementsKeepFirstUseAssetsWithoutTerrainOrModels()
     CHECK(!effectsRequirements.contains(manifest.textureIdByName("GroundSplatMap")));
 
     // Gate and portal glows must also warm when no turret shares that texture.
-    const Level gate = Level::loadFromDefinition({
+    const Puzzle gate = Puzzle::loadFromDefinition({
         .layers = { { "..." }, { "CGP" } },
         .gates = { { .cell = { 1, 0, 1 },
                      .pressurePlates = { { 2, 0, 1 } } } },
     }, "gate action effect");
-    const auto gateRequirements = renderActionAssetRequirementsForLevel(gate, manifest);
+    const auto gateRequirements = renderActionAssetRequirementsForPuzzle(gate, manifest);
     CHECK(gateRequirements.textureCount() == 1);
     CHECK(gateRequirements.contains(manifest.textureIdByName("ParticleGlow")));
-    CHECK(renderAssetRequirementsForLevel(gate, manifest).contains(
+    CHECK(renderAssetRequirementsForPuzzle(gate, manifest).contains(
         manifest.textureIdByName("ParticleGlow")));
 
-    const Level portal = Level::loadFromDefinition({
+    const Puzzle portal = Puzzle::loadFromDefinition({
         .layers = { { "..." }, { "COO" } },
         .portals = { { .cell = { 1, 0, 1 } }, { .cell = { 2, 0, 1 } } },
     }, "portal action effect");
-    const auto portalRequirements = renderActionAssetRequirementsForLevel(portal, manifest);
+    const auto portalRequirements = renderActionAssetRequirementsForPuzzle(portal, manifest);
     CHECK(portalRequirements.modelCount() == 0);
     CHECK(portalRequirements.textureCount() == 1);
     CHECK(portalRequirements.contains(manifest.textureIdByName("ParticleGlow")));
@@ -352,10 +349,10 @@ void testActionRequirementsHonorCatalogAnimationBindings()
     }
     serialized << "]}";
     const AnimationCatalog catalog = AnimationCatalog::parse(serialized.str(), manifest);
-    const Level level = Level::loadFromLayers(
+    const Puzzle puzzle = Puzzle::loadFromLayers(
         { { "." }, { "C" } }, "catalog action requirements");
     const auto requirements =
-        renderActionAssetRequirementsForLevel(level, manifest, &catalog);
+        renderActionAssetRequirementsForPuzzle(puzzle, manifest, &catalog);
     CHECK(requirements.animationCount() == 1);
     CHECK(requirements.contains(manifest.enemyAttackAnimation()));
     CHECK(!requirements.contains(manifest.playerIdleAnimation()));
@@ -363,10 +360,10 @@ void testActionRequirementsHonorCatalogAnimationBindings()
     CHECK(requirements.textureCount() == 0);
 }
 
-void testKnightLevelRequiresKnightInsteadOfRogueModel()
+void testKnightPuzzleRequiresKnightInsteadOfRogueModel()
 {
-    TEST("knightLevelRequiresKnightInsteadOfRogueModel");
-    const Level level = Level::loadFromDefinition({
+    TEST("knightPuzzleRequiresKnightInsteadOfRogueModel");
+    const Puzzle puzzle = Puzzle::loadFromDefinition({
         .layers = {
             { "." },
             { "C" },
@@ -375,7 +372,7 @@ void testKnightLevelRequiresKnightInsteadOfRogueModel()
     }, "knight requirements");
     const AssetManifest& manifest = testManifest();
     const RenderAssetRequirements requirements =
-        renderAssetRequirementsForLevel(level, manifest);
+        renderAssetRequirementsForPuzzle(puzzle, manifest);
     CHECK(requirements.contains(manifest.modelIdByName("Knight")));
     CHECK(!requirements.contains(manifest.playerModel()));
     CHECK(requirements.contains(manifest.playerIdleAnimation()));
@@ -430,7 +427,7 @@ void testGroundSplatTexturesAreRequired()
 {
     TEST("groundSplatTexturesAreRequired");
     const AssetManifest& manifest = testManifest();
-    const Level level = Level::loadFromLayers({
+    const Puzzle puzzle = Puzzle::loadFromLayers({
         { "..." },
         { "C.." },
     }, "ground splat requirements");
@@ -438,15 +435,15 @@ void testGroundSplatTexturesAreRequired()
     // Regression: splat textures are sampled straight from the descriptor
     // array, so failing to require them leaves those slots holding the 1x1
     // fallback and the ground renders flat.
-    const RenderAssetRequirements levelRequirements =
-        renderAssetRequirementsForLevel(level, manifest);
-    CHECK(levelRequirements.contains(
+    const RenderAssetRequirements puzzleRequirements =
+        renderAssetRequirementsForPuzzle(puzzle, manifest);
+    CHECK(puzzleRequirements.contains(
         manifest.textureIdByName(groundSplatBaseTextureName)));
-    CHECK(levelRequirements.contains(
+    CHECK(puzzleRequirements.contains(
         manifest.textureIdByName(groundSplatDetailTextureName)));
-    CHECK(levelRequirements.contains(
+    CHECK(puzzleRequirements.contains(
         manifest.textureIdByName(groundSplatMapTextureName)));
-    CHECK(levelRequirements.contains(manifest.textureIdByName(groundRockSideTextureName)));
+    CHECK(puzzleRequirements.contains(manifest.textureIdByName(groundRockSideTextureName)));
 
     RenderFrameData frame;
     frame.groundSplat = {
@@ -507,7 +504,7 @@ void testTerrainPbrCompanionsAreRequired()
             .colorSpace = TextureColorSpace::Linear }).isNone());
     }
     const auto find = [&manifest](std::string_view name) { return manifest.findTextureIdByName(name); };
-    const GroundSplatTextures defaults = groundSplatTexturesForScreen(find, std::nullopt);
+    const GroundSplatTextures defaults = groundSplatTexturesForPuzzle(find, std::nullopt);
     CHECK(defaults.baseNormal == manifest.textureIdByName("GroundGrassNormal"));
     CHECK(defaults.detailNormal == manifest.textureIdByName("GroundRockNormal"));
     CHECK(defaults.baseOrm == manifest.textureIdByName("GroundGrassOrm"));
@@ -520,10 +517,10 @@ void testTerrainPbrCompanionsAreRequired()
     CHECK(defaults.rimWallNormal == manifest.textureIdByName("GroundRockSideNormal"));
     CHECK(defaults.rimWallOrm == manifest.textureIdByName("GroundRockSideOrm"));
     CHECK(defaults.sampledTextures().size() == 16);
-    const Level level = Level::loadFromLayers({ { "..." }, { "C.." } }, "terrain PBR residency");
-    const auto levelRequirements = renderAssetRequirementsForLevel(level, manifest);
+    const Puzzle puzzle = Puzzle::loadFromLayers({ { "..." }, { "C.." } }, "terrain PBR residency");
+    const auto puzzleRequirements = renderAssetRequirementsForPuzzle(puzzle, manifest);
     for (RenderTexture texture : defaults.sampledTextures()) {
-        if (!texture.isNone()) CHECK(levelRequirements.contains(texture));
+        if (!texture.isNone()) CHECK(puzzleRequirements.contains(texture));
     }
 
     // Editor-assigned layers may reverse base and detail. Resolve maps by the
@@ -569,13 +566,13 @@ void testRimWallTextureFallbacksAndPreviewRequirements()
     const auto find = [&manifest](std::string_view name) {
         return manifest.findTextureIdByName(name);
     };
-    const GroundSplatTextures albedoOnly = groundSplatTexturesForScreen(find, std::nullopt);
+    const GroundSplatTextures albedoOnly = groundSplatTexturesForPuzzle(find, std::nullopt);
     CHECK(albedoOnly.valid());
     CHECK(albedoOnly.rimWall == manifest.textureIdByName(groundRockSideTextureName));
     CHECK(albedoOnly.rimWallNormal.isNone());
     CHECK(albedoOnly.rimWallOrm.isNone());
 
-    const GroundSplatTextures missingWall = groundSplatTexturesForScreen(
+    const GroundSplatTextures missingWall = groundSplatTexturesForPuzzle(
         [&](std::string_view name) {
             return name.starts_with(groundRockSideTextureName) ? noTexture : find(name);
         }, std::nullopt);
@@ -624,124 +621,103 @@ void testRimWallTextureFallbacksAndPreviewRequirements()
     CHECK(!requirements.contains(noTexture));
 }
 
-void testPerScreenSplatMapsAreSelectedAndFallBack()
+void testPerPuzzleSplatMapsAreSelectedAndFallBack()
 {
-    TEST("perScreenSplatMapsAreSelectedAndFallBack");
+    TEST("perPuzzleSplatMapsAreSelectedAndFallBack");
     const AssetManifest& manifest = testManifest();
-    const Level level = Level::loadFromLayers({
+    const Puzzle puzzle = Puzzle::loadFromLayers({
         { "..." },
         { "C.." },
-    }, "per-screen splat requirements");
+    }, "per-puzzle splat requirements");
 
-    // The fixture declares maps for screens 0:0, 0:1 and 2:0 but deliberately
-    // not 1:0, so both the per-screen path and the shared fallback are covered.
+    // The fixture declares maps for puzzle IDs 0, 2, and 3.
     const RenderTexture shared =
         manifest.textureIdByName(groundSplatMapTextureName);
-    const RenderTexture screen00 =
-        manifest.textureIdByName("GroundSplatMap0_0");
-    const RenderTexture screen01 =
-        manifest.textureIdByName("GroundSplatMap0_1");
-    const RenderTexture screen20 =
-        manifest.textureIdByName("GroundSplatMap2_0");
-    CHECK(screen00 != shared);
+    const RenderTexture puzzle0Map =
+        manifest.textureIdByName("GroundSplatMapPuzzle0");
+    const RenderTexture puzzle2Map =
+        manifest.textureIdByName("GroundSplatMapPuzzle2");
+    const RenderTexture puzzle3Map =
+        manifest.textureIdByName("GroundSplatMapPuzzle3");
+    CHECK(puzzle0Map != shared);
 
-    // Screens of the same level get different maps - the whole point of
-    // keying on the screen rather than the level.
-    CHECK(screen00 != screen01);
+    CHECK(puzzle0Map != puzzle2Map);
 
-    // A screen preloads its own map and only its own map: pulling in every
-    // screen's map would defeat the point of requirement-driven residency.
+    // Each puzzle preloads its own map.
     const RenderAssetRequirements first =
-        renderAssetRequirementsForLevel(level, manifest, LevelLocation { 0, 0 });
-    CHECK(first.contains(screen00));
-    CHECK(!first.contains(screen01));
+        renderAssetRequirementsForPuzzle(puzzle, manifest, PuzzleId { 0 });
+    CHECK(first.contains(puzzle0Map));
+    CHECK(!first.contains(puzzle2Map));
     CHECK(!first.contains(shared));
-    CHECK(!first.contains(screen20));
+    CHECK(!first.contains(puzzle3Map));
 
     const RenderAssetRequirements second =
-        renderAssetRequirementsForLevel(level, manifest, LevelLocation { 0, 1 });
-    CHECK(second.contains(screen01));
-    CHECK(!second.contains(screen00));
+        renderAssetRequirementsForPuzzle(puzzle, manifest, PuzzleId { 2 });
+    CHECK(second.contains(puzzle2Map));
+    CHECK(!second.contains(puzzle0Map));
 
-    // Screen 1:0 has no map of its own, so it shares the fallback rather than
-    // rendering without one. Note this is not level 1 falling back as a whole:
-    // the fallback is per screen.
+    // Puzzle 1 uses the shared map.
     const RenderAssetRequirements missing =
-        renderAssetRequirementsForLevel(level, manifest, LevelLocation { 1, 0 });
+        renderAssetRequirementsForPuzzle(puzzle, manifest, PuzzleId { 1 });
     CHECK(missing.contains(shared));
-    CHECK(!missing.contains(screen00));
+    CHECK(!missing.contains(puzzle0Map));
 
-    // An unset location (the editor, and any caller that predates per-screen
+    // An unset location (the editor, and any caller that predates per-puzzle
     // maps) also lands on the shared map.
     const RenderAssetRequirements unlocated =
-        renderAssetRequirementsForLevel(level, manifest);
+        renderAssetRequirementsForPuzzle(puzzle, manifest);
     CHECK(unlocated.contains(shared));
 
     // One splat map either way, plus base, detail, and the side sandstone.
     CHECK(first.textureCount() == 4);
     CHECK(missing.textureCount() == 4);
 
-    // The name helper is what ties manifest entries to screens; if it drifts,
-    // every screen silently falls back to the shared map.
-    CHECK(groundSplatMapTextureNameForScreen({ 0, 0 }) == "GroundSplatMap0_0");
-    CHECK(groundSplatMapTextureNameForScreen({ 12, 3 }) == "GroundSplatMap12_3");
+    // The name helper is what ties manifest entries to puzzle IDs; if it drifts,
+    // every puzzle falls back to the shared map.
+    CHECK(groundSplatMapTextureNameForPuzzle({ 0 }) == "GroundSplatMapPuzzle0");
+    CHECK(groundSplatMapTextureNameForPuzzle({ 123 }) == "GroundSplatMapPuzzle123");
     CHECK(groundSplatMapTextureNameForOverworldScreen(42) ==
         "GroundSplatMapOverworld42");
     CHECK(groundSplatMapAssetPathForOverworldScreen(42) ==
         "custom/textures/ground_splat_overworld_42.png");
-    // Level/screen must not be ambiguous once concatenated: 1:23 and 12:3 are
-    // different screens and must not resolve to the same texture name.
-    CHECK(groundSplatMapTextureNameForScreen({ 1, 23 }) !=
-        groundSplatMapTextureNameForScreen({ 12, 3 }));
+    CHECK(groundSplatMapTextureNameForPuzzle({ 323 }) !=
+        groundSplatMapTextureNameForPuzzle({ 123 }));
 }
 
-void testPuzzlePrefetchOnlyPlansImmediateSuccessor()
+void testPlayingPuzzleDoesNotPrefetchAnUnrelatedPuzzle()
 {
-    TEST("puzzlePrefetchOnlyPlansImmediateSuccessor");
     CampaignSession campaign;
-    campaign.setLevelScreenCounts({ 3, 2 });
+    campaign.setPuzzleIds({ { 2 }, { 7 } });
     PlayerProfile profile;
-
-    CHECK(campaign.startPuzzle(profile, { 0, 1 }));
-    CHECK(profile.selectorStatus({ 0, 2 }) ==
-        ScreenSelectorStatus::Unavailable);
-    CHECK(puzzleAssetPrefetchTargets(campaign, profile) ==
-        (std::vector<LevelLocation> { { 0, 2 } }));
-
-    // Completing a level returns to the overworld, so its last screen must
-    // not speculate into every other level or even the next numbered level.
-    CHECK(campaign.startPuzzle(profile, { 0, 2 }));
+    CHECK(campaign.startPuzzle(profile, { 2 }));
     CHECK(puzzleAssetPrefetchTargets(campaign, profile).empty());
-    CHECK(campaign.startPuzzle(profile, { 1, 0 }));
-    CHECK(puzzleAssetPrefetchTargets(campaign, profile) ==
-        (std::vector<LevelLocation> { { 1, 1 } }));
 }
 
 void testOverworldPrefetchUsesOnlySelectableActiveScreenTargets()
 {
     TEST("overworldPrefetchUsesOnlySelectableActiveScreenTargets");
-    const Level::Definition active {
+    const Puzzle::Definition active {
         .layers = {
             { "....", "...." },
             { "    ", "C   " },
         },
         .selectors = {
-            { .id = 1, .cell = { 0, 0, 1 }, .target = LevelLocation { 0, 0 } },
-            { .id = 2, .cell = { 1, 0, 1 }, .target = LevelLocation { 0, 0 } },
-            { .id = 3, .cell = { 2, 0, 1 }, .target = LevelLocation { 0, 1 } },
+            { .id = 1, .cell = { 0, 0, 1 }, .target = PuzzleId { 0 } },
+            { .id = 2, .cell = { 1, 0, 1 }, .target = PuzzleId { 0 } },
+            { .id = 3, .cell = { 2, 0, 1 }, .target = PuzzleId { 2 }, .prerequisites = { { 1, 1 } } },
             { .id = 4, .cell = { 3, 0, 1 } },
-            { .id = 5, .cell = { 1, 1, 1 }, .target = LevelLocation { 99, 0 } },
+            { .id = 5, .cell = { 1, 1, 1 }, .target = PuzzleId { 4950 } },
         },
     };
-    const auto otherScreen = [](int targetLevel) {
-        return Level::Definition {
+    const auto otherScreen = [](int targetPuzzle) {
+        return Puzzle::Definition {
             .layers = {
                 { "....", "...." },
                 { "    ", "    " },
             },
             .selectors = {
                 { .id = 1, .cell = { 0, 0, 1 },
-                  .target = LevelLocation { targetLevel, 0 } },
+                  .target = PuzzleId { targetPuzzle } },
             },
         };
     };
@@ -761,28 +737,29 @@ void testOverworldPrefetchUsesOnlySelectableActiveScreenTargets()
         .definitions = {
             { .screen = 1, .definition = active },
             { .screen = 2, .definition = otherScreen(1) },
-            { .screen = 3, .definition = otherScreen(2) },
+            { .screen = 3, .definition = otherScreen(3) },
         },
     });
     CampaignSession campaign;
-    campaign.setLevelScreenCounts({ 2, 1, 1 });
+    campaign.setPuzzleIds({ { 0 }, { 1 }, { 2 }, { 3 } });
+    campaign.setAuthoredSelectorOrder(map.selectors());
     campaign.setOverworldTopology(map.fingerprint(), { 1, 2, 3 }, 1);
     PlayerProfile profile;
 
     // A duplicate flag, a locked successor, an unassigned flag, a missing
     // target and both other authored screens must not broaden disk work.
     CHECK(puzzleAssetPrefetchTargets(campaign, profile, &map) ==
-        (std::vector<LevelLocation> { { 0, 0 } }));
-    profile.recordScreenCompletion({ 0, 0 }, 3, 1.0);
+        (std::vector<PuzzleId> { { 0 } }));
+    profile.recordPuzzleCompletion({ 0 }, 3, 1.0);
     CHECK(puzzleAssetPrefetchTargets(campaign, profile, &map) ==
-        (std::vector<LevelLocation> { { 0, 0 }, { 0, 1 } }));
+        (std::vector<PuzzleId> { { 0 }, { 2 } }));
 
     CHECK(campaign.transitionOverworldScreen(profile, 2));
     CHECK(puzzleAssetPrefetchTargets(campaign, profile, &map) ==
-        (std::vector<LevelLocation> { { 1, 0 } }));
+        (std::vector<PuzzleId> { { 1 } }));
     CHECK(campaign.transitionOverworldScreen(profile, 3));
     CHECK(puzzleAssetPrefetchTargets(campaign, profile, &map) ==
-        (std::vector<LevelLocation> { { 2, 0 } }));
+        (std::vector<PuzzleId> { { 3 } }));
 }
 
 void testCustomCampaignGroundMasks()
@@ -790,15 +767,16 @@ void testCustomCampaignGroundMasks()
     TEST("customCampaignGroundMasks");
     const AssetManifest& manifest = overworldTestManifest();
     const RenderTexture shared = manifest.textureIdByName("GroundSplatMap");
-    const RenderTexture painted = manifest.textureIdByName("GroundSplatMap2_0");
+    const RenderTexture painted = manifest.textureIdByName("GroundSplatMapPuzzle3");
     const auto weights = GroundBlendMask::fromImage({
         .width = 1, .height = 1, .rgba = {std::byte{10}, std::byte{0}, std::byte{5}, std::byte{240}},
     });
-    const Level::Definition plain { .layers = { { ".." }, { "C " } } };
-    const Level::Definition neighbor {
+    const Puzzle::Definition plain { .layers = { { ".." }, { "C " } } };
+    const Puzzle::Definition neighbor {
         .layers = { { ".." }, { "  " } },
         .groundSplats = {
             { .name = "Grass", .base = "GroundGrass", .detail = "GroundRock", .mask = "GroundSplatMap" },
+            // An older saved draft explicitly references the mask now named GroundSplatMapPuzzle3.
             { .name = "Path", .base = "GroundRock", .detail = "GroundGrass", .mask = "GroundSplatMap2_0",
               .color = { 1, 0, 0 }, .paintedMask = weights },
         },
@@ -830,7 +808,7 @@ void testCustomCampaignGroundMasks()
         });
     };
     PresentationSettings settings;
-    const GameState state = rules::initialState(map.level());
+    const GameState state = rules::initialState(map.board());
     GameplayPresentation presentation;
     presentation.resetEntities(state);
     const std::array regions {
@@ -838,7 +816,7 @@ void testCustomCampaignGroundMasks()
         RenderFrameBuilder::GameplayInput::GroundSplatRegion { 2, { 2, 0 }, 2, 1, &neighbor },
     };
     RenderFrameBuilder::GameplayInput gameplay {
-        .manifest = manifest, .level = map.level(), .state = state, .projectedState = state,
+        .manifest = manifest, .puzzle = map.board(), .state = state, .projectedState = state,
         .presentation = presentation, .settings = settings, .groundSplatRegions = regions,
         .useNumberedGroundMaps = false,
     };
@@ -853,13 +831,13 @@ void testCustomCampaignGroundMasks()
     }));
 
     gameplay.groundSplatRegions = {};
-    gameplay.levelLocation = LevelLocation { 0, 0 };
+    gameplay.puzzleId = PuzzleId { 0 };
     CHECK(RenderFrameBuilder::buildGameplay(gameplay).groundSplat.splatMap == shared);
     gameplay.useNumberedGroundMaps = true;
     CHECK(RenderFrameBuilder::buildGameplay(gameplay).groundSplat.splatMap ==
-        manifest.textureIdByName("GroundSplatMap0_0"));
+        manifest.textureIdByName("GroundSplatMapPuzzle0"));
 
-    LevelEditor editor;
+    PuzzleEditor editor;
     editor.loadOverworldDraft(plain, 1);
     const std::array neighbors {
         RenderFrameBuilder::EditorInput::OverworldNeighbor { 2, { 2, 0 }, 2, 1, &neighbor },
@@ -892,7 +870,7 @@ void testOverworldNeighborhoodRequirementsStopAtTheVisibleScreens()
 {
     TEST("overworldNeighborhoodRequirementsStopAtTheVisibleScreens");
     const auto screen = [](const char* objects) {
-        return Level::Definition {
+        return Puzzle::Definition {
             .layers = {
                 { "....", "...." },
                 { objects, "    " },
@@ -900,7 +878,7 @@ void testOverworldNeighborhoodRequirementsStopAtTheVisibleScreens()
         };
     };
     // Four screens in a row. Only the first has a hero start, which is why
-    // the planner filters the composed level instead of loading each screen.
+    // the planner filters the composed overworld instead of loading each screen.
     const OverworldMap map = OverworldMap::load({}, OverworldDraftOverride {
         .layout = OverworldLayout {
             .format = 3,
@@ -926,9 +904,9 @@ void testOverworldNeighborhoodRequirementsStopAtTheVisibleScreens()
     const RenderModel stone = manifest.modelIdByName("Stone");
     const RenderModel glass = manifest.modelIdByName("Glass");
 
-    // The whole composed level names all of them.
+    // The whole composed overworld names all of them.
     const RenderAssetRequirements everything =
-        renderAssetRequirementsForLevel(map.level(), manifest);
+        renderAssetRequirementsForPuzzle(map.board(), manifest);
     CHECK(everything.contains(hero));
     CHECK(everything.contains(bricks));
     CHECK(everything.contains(stone));
@@ -947,7 +925,7 @@ void testOverworldNeighborhoodRequirementsStopAtTheVisibleScreens()
         manifest.textureIdByName("GroundSplatMapOverworld2")));
     CHECK(start.contains(manifest.playerIdleAnimation()));
 
-    // Actors are level-wide, so the hero stays; the board does not.
+    // Actors are board-wide, so the hero stays; the board does not.
     const RenderAssetRequirements distant =
         renderAssetRequirementsForOverworldNeighborhood(map, 4, manifest);
     CHECK(distant.contains(hero));
@@ -970,7 +948,7 @@ void testOverworldTransitionRequirementsReachOneCrossingAhead()
 {
     TEST("overworldTransitionRequirementsReachOneCrossingAhead");
     const auto screen = [](const char* objects) {
-        return Level::Definition {
+        return Puzzle::Definition {
             .layers = {
                 { "....", "...." },
                 { objects, "    " },
@@ -1053,7 +1031,7 @@ void testOverworldTransitionRequirementsCrossOneSeam()
 {
     TEST("overworldTransitionRequirementsCrossOneSeam");
     const auto screen = [](const char* objects) {
-        return Level::Definition {
+        return Puzzle::Definition {
             .layers = {
                 { "....", "...." },
                 { objects, "    " },
@@ -1104,41 +1082,40 @@ void testOverworldTransitionRequirementsCrossOneSeam()
             .contains(manifest.modelIdByName("Glass")));
 }
 
-void testLegacyOverworldPrefetchFiltersLockedTargets()
+void testUnorderedSelectorsPrefetchEveryAssignedPuzzle()
 {
-    TEST("legacyOverworldPrefetchFiltersLockedTargets");
+    TEST("unorderedSelectorsPrefetchEveryAssignedPuzzle");
     CampaignSession campaign;
-    campaign.setLevelScreenCounts({ 2, 1 });
-    campaign.setOverworldTargets({ { 0, 0 }, { 0, 1 }, { 1, 0 } });
+    campaign.setPuzzleIds({ {0}, {1}, {2} });
+    campaign.setOverworldTargets({ {0}, {2}, {1} });
     PlayerProfile profile;
-    CHECK(puzzleAssetPrefetchTargets(campaign, profile) ==
-        (std::vector<LevelLocation> { { 0, 0 }, { 1, 0 } }));
-    profile.recordScreenCompletion({ 0, 0 }, 3, 1.0);
-    CHECK(puzzleAssetPrefetchTargets(campaign, profile) ==
-        (std::vector<LevelLocation> { { 0, 0 }, { 0, 1 }, { 1, 0 } }));
+    const std::vector<PuzzleId> all { {0}, {1}, {2} };
+    CHECK(puzzleAssetPrefetchTargets(campaign, profile) == all);
+    profile.recordPuzzleCompletion({0}, 3, 1.0);
+    CHECK(puzzleAssetPrefetchTargets(campaign, profile) == all);
 }
 
 int main()
 {
-    testLevelRequirementsIncludeDynamicAndStaticAssets();
+    testPuzzleRequirementsIncludeDynamicAndStaticAssets();
     testSelectorRequirementsIncludeEveryFlagState();
     testFrameRequirementsOnlyContainReferencedAssets();
     testActionRequirementsKeepFirstUseAssetsWithoutTerrainOrModels();
     testActionRequirementsHonorCatalogAnimationBindings();
-    testKnightLevelRequiresKnightInsteadOfRogueModel();
+    testKnightPuzzleRequiresKnightInsteadOfRogueModel();
     testMergeDeduplicatesRequirements();
     testCubeAndNoneAreNeverRequirements();
     testGroundSplatTexturesAreRequired();
     testTerrainPbrCompanionsAreRequired();
     testRimWallTextureFallbacksAndPreviewRequirements();
-    testPerScreenSplatMapsAreSelectedAndFallBack();
-    testPuzzlePrefetchOnlyPlansImmediateSuccessor();
+    testPerPuzzleSplatMapsAreSelectedAndFallBack();
+    testPlayingPuzzleDoesNotPrefetchAnUnrelatedPuzzle();
     testOverworldPrefetchUsesOnlySelectableActiveScreenTargets();
     testCustomCampaignGroundMasks();
     testOverworldNeighborhoodRequirementsStopAtTheVisibleScreens();
     testOverworldTransitionRequirementsReachOneCrossingAhead();
     testOverworldTransitionRequirementsCrossOneSeam();
-    testLegacyOverworldPrefetchFiltersLockedTargets();
+    testUnorderedSelectorsPrefetchEveryAssignedPuzzle();
 
     if (failures == 0) {
         std::cout << "AssetRequirementsTests: "
