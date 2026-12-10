@@ -5,7 +5,6 @@
 #include "engine/ContentPipeline.hpp"
 #include "engine/GroundTileGeometry.hpp"
 #include "engine/render/GroundMeshGeometry.hpp"
-#include "engine/ui/UiConfig.hpp"
 
 #include <array>
 #include <filesystem>
@@ -59,7 +58,6 @@ public:
 
         std::filesystem::copy(runtimeAssets / "shaders", root_ / "shaders",
             std::filesystem::copy_options::recursive);
-        copyAsset(runtimeAssets, std::filesystem::path(config::titleBackgroundPath));
     }
 
     [[nodiscard]] const std::filesystem::path& root() const { return root_; }

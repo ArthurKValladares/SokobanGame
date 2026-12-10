@@ -5,7 +5,7 @@
 // plain numbers, where a mismatch is silent and does not look like a mismatch.
 //
 // The two describe one numeric space that crosses the CPU/GPU boundary, and a
-// mismatch is silent: a UI glyph would sample the title background, or a model
+// mismatch is silent: a UI glyph would draw the panel pattern, or a model
 // would take the procedural-texture path. Nothing else catches that. The
 // gpu_abi suite checks the *layout* of the blocks a shader reads; this checks a
 // value the shader compares against, which never reaches SPIR-V in a form worth
@@ -74,7 +74,7 @@ const std::vector<Expected>& expectedModes()
         { "DRAW_MODE_MANIFEST_TEXTURE", DrawMaterialMode::ManifestTexture },
         { "DRAW_MODE_GLTF_MATERIAL", DrawMaterialMode::GltfMaterial },
         { "DRAW_MODE_FONT_GLYPH", DrawMaterialMode::FontGlyph },
-        { "DRAW_MODE_TITLE_BACKGROUND", DrawMaterialMode::TitleBackground },
+        { "DRAW_MODE_PANEL_ARTWORK", DrawMaterialMode::PanelArtwork },
         { "DRAW_MODE_PROCEDURAL_TEXTURE", DrawMaterialMode::ProceduralTexture },
         { "DRAW_MODE_SCENE_IMAGE", DrawMaterialMode::SceneImage },
         { "DRAW_MODE_TEXTURE_IMAGE", DrawMaterialMode::TextureImage },
@@ -82,6 +82,7 @@ const std::vector<Expected>& expectedModes()
         { "DRAW_MODE_RESIZE_PREVIEW", DrawMaterialMode::ResizePreview },
         { "DRAW_MODE_UI_COLOR_GRADIENT", DrawMaterialMode::UiColorGradient },
         { "DRAW_MODE_BEAM_STREAM", DrawMaterialMode::BeamStream },
+        { "DRAW_MODE_UI_LATTICE_SURFACE", DrawMaterialMode::UiLatticeSurface },
     };
     return modes;
 }

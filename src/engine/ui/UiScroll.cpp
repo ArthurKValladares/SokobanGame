@@ -1,4 +1,5 @@
 #include "engine/ui/UiScroll.hpp"
+#include "engine/ui/UiTheme.hpp"
 
 #include "engine/ui/Ui.hpp"
 
@@ -53,8 +54,12 @@ void UiScroll::drawScrollbar(UiContext& ui, std::string_view id, UiRect track)
     if (!ui.mouseDown()) {
         scrollbarGrabOffset_.reset();
     }
-    ui.rect(track, { 0.20f, 0.23f, 0.23f, 1.0f });
-    ui.rect(thumb(), { 0.40f, 0.56f, 0.53f, 1.0f });
+    const float scale = track.size.x / 8.0f;
+    ui.rect({ track.position + Vec2 { 3.0f * scale, 0.0f },
+              { 2.0f * scale, track.size.y } }, uiTheme::rule);
+    const UiRect knob = thumb();
+    ui.latticeSurface(knob, uiTheme::mutedInk,
+        scrollbarGrabOffset_ || ui.hovered(knob) ? uiTheme::brass : uiTheme::ink, scale);
 }
 
 } // namespace sokoban

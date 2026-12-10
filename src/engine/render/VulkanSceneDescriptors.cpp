@@ -38,12 +38,7 @@ namespace {
 // hand; they are not indices into this array and their order here is only
 // convention.
 //
-// Binding 2 is deliberately vacant. No shader declares it and no C++ writes
-// it, and this file is the only record of that: the slot was retired and the
-// numbering was not compacted, because every later binding is named by hand in
-// the shaders that use it and renumbering would mean editing all of them to no
-// effect. **Do not reuse 2.** New bindings continue at 19; a reused 2 would
-// silently match any shader still carrying an old declaration.
+// Bindings 2 and 4 are retired. Keeping the gaps preserves the shader ABI.
 //
 // The array's size is deduced from the table rather than written beside it, so
 // adding a row cannot leave a count behind.
@@ -57,7 +52,6 @@ constexpr auto sceneBindings = std::to_array<SceneBinding>({
     SceneBinding { 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_SHADER_STAGE_FRAGMENT_BIT },
     SceneBinding { 1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_SHADER_STAGE_FRAGMENT_BIT },
     SceneBinding { 3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_SHADER_STAGE_FRAGMENT_BIT },
-    SceneBinding { 4, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_SHADER_STAGE_FRAGMENT_BIT },
     SceneBinding { 5, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_SHADER_STAGE_FRAGMENT_BIT },
     SceneBinding { 6, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_SHADER_STAGE_FRAGMENT_BIT },
     SceneBinding { 7, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER,
@@ -119,6 +113,7 @@ static_assert(sceneBindingType(7) == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER);
 static_assert(sceneBindingType(9) == VK_DESCRIPTOR_TYPE_STORAGE_BUFFER);
 static_assert(sceneBindingType(12) == VK_DESCRIPTOR_TYPE_STORAGE_BUFFER);
 static_assert(sceneBindingType(2) == VK_DESCRIPTOR_TYPE_MAX_ENUM);
+static_assert(sceneBindingType(4) == VK_DESCRIPTOR_TYPE_MAX_ENUM);
 static_assert(sceneBindingType(13) == VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER);
 static_assert(sceneBindingType(14) == VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER);
 static_assert(sceneBindingType(15) == VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER);
@@ -408,7 +403,7 @@ void VulkanSceneDescriptors::updateInternal(
     // and "resources are incomplete" told whoever hit it nothing about which
     // one. A missing entry here is a descriptor written from a null handle,
     // which validation catches but only on a validation build.
-    const std::array<std::pair<const char*, bool>, 18> required {
+    const std::array required {
         std::pair { "shadow", resources.shadow.valid() },
         std::pair { "pointShadows", resources.pointShadows.valid() },
         std::pair { "sceneColor", resources.sceneColor.valid() },
@@ -421,7 +416,6 @@ void VulkanSceneDescriptors::updateInternal(
         std::pair { "bloom", resources.bloom.valid() },
         std::pair { "uiFont", resources.uiFont.valid() },
         std::pair { "uiCurves", resources.uiCurves.valid() },
-        std::pair { "titleBackground", resources.titleBackground.valid() },
         std::pair { "cloudLight", resources.cloudLight.valid() },
         std::pair { "skinning", resources.skinning.valid() },
         std::pair { "drawInstances", resources.drawInstances.valid() },
@@ -429,6 +423,7 @@ void VulkanSceneDescriptors::updateInternal(
         std::pair { "waterCells", internalSetIndex / 2 < resources.waterCells.size()
             && resources.waterCells[internalSetIndex / 2].buffer != VK_NULL_HANDLE },
     };
+    static_assert(required.size() == sceneBindings.size());
     for (const auto& [name, present] : required) {
         if (!present) {
             throw std::runtime_error(
@@ -509,11 +504,6 @@ void VulkanSceneDescriptors::updateInternal(
         .imageView = resources.uiFont.imageView,
         .imageLayout = resources.uiFont.imageLayout,
     };
-    const VkDescriptorImageInfo titleBackground {
-        .sampler = resources.titleBackground.sampler,
-        .imageView = resources.titleBackground.imageView,
-        .imageLayout = resources.titleBackground.imageLayout,
-    };
     const VkDescriptorImageInfo uiCurves { .sampler = resources.uiCurves.sampler,
         .imageView = resources.uiCurves.imageView, .imageLayout = resources.uiCurves.imageLayout };
     const VkDescriptorImageInfo cloudLight {
@@ -531,7 +521,6 @@ void VulkanSceneDescriptors::updateInternal(
         SceneWriteSource { 0, &shadow, nullptr },
         SceneWriteSource { 1, &sceneColor, nullptr },
         SceneWriteSource { 3, &uiFont, nullptr },
-        SceneWriteSource { 4, &titleBackground, nullptr },
         SceneWriteSource { 5, &sceneDepth, nullptr },
         SceneWriteSource { 6, &ssao, nullptr },
         SceneWriteSource { 7, nullptr, &lighting },

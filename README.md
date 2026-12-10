@@ -233,7 +233,7 @@ saved checkpoints and solution replay.
 
 SDL3, miniaudio, nlohmann/json, stb, ImGui, cgltf, VMA, and bc7enc16 are
 vendored. FreeType, HarfBuzz (including its GPU encoder), SheenBidi and
-libunibreak build from pinned local archives; Karla and Noto fallback fonts
+libunibreak build from pinned local archives; DejaVu Serif and Noto fallback fonts
 are included. No dependency download is required during configuration.
 See [text dependencies](third_party/text/README.md) for versions and licenses.
 Texture decoding uses stb_image.
@@ -1015,9 +1015,16 @@ authored on top of the platform, stay where they are. An elevator with one
 stop or no linked plates never moves.
 
 In Maker, select the platform in **Properties** or **Connect** and choose
-**Edit Route**. Enter the layer numbers shown in Maker, separated by commas,
-in the order the platform should visit them. Include the platform's own layer
-once. For example, with the platform on layer 3, the route `1, 3, 2`
+**Place Stops**. Click heights along the shaft in the order you want the
+elevator to visit them. Each new stop shows its position in the route.
+Drag an existing stop to an empty layer to change its height, or select it
+and choose **Move** to pick its new layer. **Earlier** and **Later** change
+the travel order. The starting stop stays at the platform's height and can
+appear anywhere in that order. Maker shows a side elevation when the camera
+cuts off part of the shaft or brings its markers too close together to pick.
+
+You can also choose **Edit Route** and enter the layer numbers separated by
+commas. For example, with the platform on layer 3, the route `1, 3, 2`
 previews a round trip of **3 → 2 → 3 → 1 → 3**. Choose **Apply** to commit
 the whole route as one undoable edit. Maker labels the bottom layer 1, which
 corresponds to layer 0 in the puzzle file.
@@ -1256,12 +1263,15 @@ without erasing distant shadows.
 
 ## Campaigns in Maker
 
-A campaign contains one overworld and its independent puzzles. Choose **Campaign
-Browser** on the title screen to select a campaign on this device, then use
-**New Game** or **Continue**. Each campaign has three play slots. Settings are
-shared, and the Official Campaign uses your existing saves.
+A fresh install starts on the first overworld screen of the Official Campaign.
+Later launches resume the active campaign and save slot directly in gameplay.
+Press the menu Back binding (Escape by default) to open or close the start menu.
+Choose **Campaigns** there to select a campaign, then use **New game** or
+**Continue**. Each campaign has three play slots and shares the same settings.
+In developer builds, **Options → Develope Menu → Wipe off saves** clears play
+progress across campaigns and restarts the Official Campaign in slot 1.
 
-1. Open **Make → Campaigns → Create Campaign**. Enter a name and choose the
+1. Open **Maker → Campaigns → Create Campaign**. Enter a name and choose the
    width and height of each overworld screen in tiles. The default is 5 × 3.
    Each dimension can range from 1 to 64. New neighboring screens use the same
    size, and puzzles have their own dimensions. Choose **Open Campaign** to
@@ -1324,14 +1334,14 @@ Maker brings saved puzzle drafts from older campaign workspaces into the shared
 library when you open it. If two drafts have the same name, each keeps its own
 entry and campaign flags keep their original targets.
 
-Choose **Rename** beside a campaign in the title-screen **Campaign Browser**, or
+Choose **Rename** beside a campaign in the start menu's **Campaigns** list, or
 open it in Maker and choose **Campaigns → Rename Campaign**. The new name appears
 immediately. The campaign keeps its puzzles, working drafts, and play saves. You
 can also rename the Official Campaign on this device and use **Restore** to
 restore its original name and shipped content.
 
-To delete a custom campaign, use **Delete** beside its name in the title-screen
-**Campaign Browser**, or open it in Maker and choose **Campaigns → Delete Campaign**.
+To delete a custom campaign, use **Delete** beside its name in the start menu's
+**Campaigns** list, or open it in Maker and choose **Campaigns → Delete Campaign**.
 Confirming removes its playable copies, overworld workspace, and all its play saves
 from this device. Deleting the active campaign switches play to the Official
 Campaign. For the Official Campaign, **Restore Shipped Campaign** discards local
@@ -1367,7 +1377,7 @@ Campaign for Play** to update the playable campaign.
 
 ## Maker Decorations
 
-For free-standing props, open **Make → Decorations → Mesh Decorations** in
+For free-standing props, open **Maker → Decorations → Mesh Decorations** in
 either workspace. Choose **Browse Meshes**, search for a model, and click a
 surface to place it. Use **Stop Placing** when finished. Select a mesh on
 the board or in **Placed meshes** to move, rotate, scale, duplicate, or delete
@@ -1384,7 +1394,7 @@ The mesh browser lists installed models. In developer builds it also lists
 unregistered glTF and GLB files under the source asset directory. Selecting
 an **(add to manifest)** entry registers the mesh and its dependencies.
 
-Choose **Make** on the title screen. Tiles and decorations with variations have
+Choose **Maker** from the start menu. Tiles and decorations with variations have
 a small dot at the bottom right of their palette entry. Click the dot to open
 the variation menu, then choose a mesh thumbnail or **Random**. Ground, stone
 walls and cliff walls offer Random mesh selection, keeping the brush's rotation.
@@ -1929,18 +1939,16 @@ The `dev` and `dev-fast` builds add these to the workspace:
   - The animation catalog is reloaded unless the Animation tab has unsaved
     edits.
   - Models are not reloaded; restart for those.
-- **Resume on launch.** When a developer session ends, the game records where
-  you were in `dev-session.json` in the save directory. The next launch
-  skips the title, continues the active save slot, and reopens the editor
-  document you were editing. Turn this off in the **Session** menu, or
-  launch with `--title` once.
+- **Editor setup.** Launching the last editor document with `--edit` can
+  restore its tool and layer from `dev-session.json`. Toggle this in the
+  **Session** menu.
 
 Launch options for jumping straight to what you are working on:
 
 | Option | Effect |
 | --- | --- |
-| `--continue` | Continue the active save slot instead of showing the title (any build). |
-| `--title` | Show the title even if the developer session would resume. |
+| `--continue` | Explicitly request the default gameplay launch. |
+| `--title` | Launch with the start menu open over the campaign. |
 | `--puzzle <id>` | Continue, then enter the puzzle with that ID. Developer builds only (`dev` and `dev-fast`). |
 | `--edit <path>` | Continue, then open a puzzle document in the editor, e.g. `--edit campaign/puzzles/puzzle17.scr`. Developer builds only (`dev` and `dev-fast`). |
 

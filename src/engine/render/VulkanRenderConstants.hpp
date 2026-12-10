@@ -18,7 +18,7 @@ namespace sokoban {
 // itself, which the tonemap pass reads, and the cloud light map. The model
 // texture array is the remaining binding. Kept here so the descriptor pool
 // sizing and the device sampled-image limit check agree on the count.
-inline constexpr uint32_t sceneSingleImageBindings = 13;
+inline constexpr uint32_t sceneSingleImageBindings = 12;
 
 // Four explicit 32-bit integer lanes with the size and alignment of a GLSL
 // uvec4 under std140 and std430. Keeping this separate from Math.hpp avoids
@@ -188,7 +188,7 @@ enum class DrawMaterialMode : uint8_t {
     ManifestTexture = 1,
     GltfMaterial = 2,
     FontGlyph = 3,
-    TitleBackground = 4,
+    PanelArtwork = 4,
     ProceduralTexture = 5,
     SceneImage = 6,
     TextureImage = 7,
@@ -196,6 +196,7 @@ enum class DrawMaterialMode : uint8_t {
     ResizePreview = 9,
     UiColorGradient = 10,
     BeamStream = 11,
+    UiLatticeSurface = 12,
 };
 
 // The lane is a float because every other lane of that vec4 is one; the shader

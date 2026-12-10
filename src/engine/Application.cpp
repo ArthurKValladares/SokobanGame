@@ -34,6 +34,7 @@
 #include "engine/ui/SelectorPrompt.hpp"
 #include "engine/ui/UiConfig.hpp"
 #include "engine/ui/UiScale.hpp"
+#include "engine/ui/UiTheme.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -486,7 +487,6 @@ Application::Application(ApplicationOptions options)
     , evidencePuzzle_(options.evidencePuzzle)
     , evidenceEffects_(std::move(options.evidenceEffects))
     , evidenceMoves_(std::move(options.evidenceMoves))
-    , launchContinue_(options.continueGame)
     , launchShowTitle_(options.showTitle)
     , evidenceAmbientOcclusionEnabled_(
           options.evidenceAmbientOcclusionEnabled)
@@ -511,7 +511,6 @@ Application::Application(ApplicationOptions options)
     log::info(log::Category::Persistence)
         << saveSlots_.progressStatus();
     const auto puzzleCatalogStart = std::chrono::steady_clock::now();
-    std::string campaignLoadError;
     try {
         buildPuzzleCatalog();
     } catch (const std::exception& error) {
@@ -522,7 +521,6 @@ Application::Application(ApplicationOptions options)
         saveSlots_ = SaveSlotManager(saveDirectory_);
         playerProfile_ = saveSlots_.loadActiveProfile();
         buildPuzzleCatalog();
-        campaignLoadError = "The selected campaign could not be loaded. The shipped campaign is available.";
     }
     restoreProfileLocation();
     log::info(log::Category::Application)
@@ -571,10 +569,6 @@ Application::Application(ApplicationOptions options)
     puzzlePreviewPresentation_.setAnimationCatalog(&animationCatalog_);
     startHeroSkeletons();
     checkStartupClose(window_);
-    // The title needs no world assets. Speculative work starts after the first
-    // draw, using the saved puzzle or the nearby selectable puzzles only.
-    openTitleScreen();
-    if (!campaignLoadError.empty()) titleScreen_.setCampaignError(std::move(campaignLoadError));
 
 #if SOKOBAN_ENABLE_DEBUG_UI
     const auto toolsStartupStart = std::chrono::steady_clock::now();
@@ -889,29 +883,22 @@ void Application::saveDevSession() const
 
 void Application::applyLaunchRequest()
 {
-    bool continueGame = launchContinue_;
+    // Older builds let a player select a custom campaign and quit its menu
+    // without ever starting it. Only played slots have a location to resume.
+    if (!launchShowTitle_ && playerProfile_.progressEmpty() &&
+        activeCampaign_.id != CampaignLibrary::defaultId &&
+        launchPuzzle_ < 0 && launchEditDocument_.empty()) {
+        activateCampaign(campaignLibrary_.get(CampaignLibrary::defaultId), [&] {
+            atomicFile::write(saveDirectory_ / "active-campaign.txt",
+                std::string(CampaignLibrary::defaultId) + '\n');
+        });
+    }
     std::filesystem::path editDocument = launchEditDocument_;
     std::optional<PuzzleId> startLocation;
     if (launchPuzzle_ >= 0) {
         startLocation = PuzzleId { launchPuzzle_ };
     }
-#if SOKOBAN_ENABLE_DEBUG_UI
-    std::optional<DevSession> session;
-    const bool explicitRequest =
-        launchShowTitle_ || continueGame || startLocation || !editDocument.empty();
-    if (!explicitRequest) {
-        session = loadDevSession(devSessionPath_);
-        if (session && session->resumeOnLaunch) {
-            continueGame = true;
-            if (session->editingDocument) {
-                editDocument = session->editorDocument;
-            }
-            log::info(log::Category::Application)
-                << "Resuming the last developer session (Session menu, or "
-                   "--title, to start at the title instead).";
-        }
-    }
-#else
+#if !SOKOBAN_ENABLE_DEBUG_UI
     if (startLocation || !editDocument.empty()) {
         if (gameplayRouteMode()) {
             throw std::runtime_error("Route --puzzle selection requires a build with developer tools");
@@ -923,17 +910,8 @@ void Application::applyLaunchRequest()
         editDocument.clear();
     }
 #endif
-    if (!continueGame && !startLocation && editDocument.empty()) {
-        return;
-    }
-
-    // Continue exactly as the title's Continue does. A slot with no progress
-    // has nothing to continue, so start it the way New Game would.
-    if (playerProfile_.progressEmpty()) {
-        startNewGame();
-    } else {
-        handleShellEvent(ShellTitleAction { title::Continue {} });
-    }
+    handleShellEvent(ShellLaunchRequested { launchShowTitle_, playerProfile_.progressEmpty() });
+    if (launchShowTitle_) return;
 
 #if SOKOBAN_ENABLE_DEBUG_UI
     if (startLocation) {
@@ -961,7 +939,8 @@ void Application::applyLaunchRequest()
         }
         editor.selectDocument(path);
         if (editor.openDocument(path)) {
-            if (session && session->editorDocument == editDocument) {
+            const auto session = loadDevSession(devSessionPath_);
+            if (session && session->resumeOnLaunch && session->editorDocument == editor.loadedDocumentPath()) {
                 if (session->tool == "decorations") {
                     editor.setTool(PuzzleEditor::Tool::Decorations);
                 } else if (session->tool == "tile-decorations") {
@@ -1492,7 +1471,7 @@ bool Application::drawUiFrame(
             drawLecternDialog(lecternDialog_, activeBoard_, *cell, pixelSize);
         } else if (puzzlePreviewActive_) {
             drawPuzzlePreviewOverlay(pixelSize);
-        } else {
+        } else if (!shellMenuOpen()) {
             drawSelectorPrompt(
                 preparedRenderFrame_ ? &*preparedRenderFrame_ : nullptr);
         }
@@ -1519,11 +1498,10 @@ bool Application::drawUiFrame(
 
     if (maker_.isOpen()) {
         maker_.drawWorkspace(pixelSize, routedInput, mapPointerEdge(routedInput.pointer.wheelPosition));
-    } else if (titleScreen_.isOpen() && optionsMenu_.isOpen()) {
-        TitleScreen::drawBackground(ui_, pixelSize);
-    } else if (const std::optional<TitleAction> titleAction = titleScreen_.draw(
-                   ui_, pixelSize, routedInput.title)) {
-        handleShellEvent(ShellTitleAction { *titleAction });
+    } else if (!optionsMenu_.isOpen()) {
+        if (const auto titleAction = titleScreen_.draw(ui_, pixelSize, routedInput.title)) {
+            handleShellEvent(ShellTitleAction { *titleAction });
+        }
     }
 
     if (const auto query = optionsMenuView_.controlsSearchQuery(optionsMenu_.state());
@@ -1682,12 +1660,8 @@ void Application::startLaunch()
         // Route initialization loads each authored start directly.
         startNewGame();
     } else if (gameplayRouteMode()) {
-        launchContinue_ = true;
         applyLaunchRequest();
     } else if (smokeFrames_ > 0) {
-        // Nobody is here to press New Game, and the title screen draws no
-        // world behind it, so a smoke run that stayed on the title would
-        // never record a tile, model, shadow or AO pass.
         log::info(log::Category::Application)
             << "Smoke run: starting a new game and rendering "
             << smokeFrames_ << " frames.";
@@ -2239,7 +2213,7 @@ void Application::update(
         updateMakerPlaytest(dt, input);
         return;
     }
-    if (titleScreen_.isOpen() || maker_.isOpen()) {
+    if (maker_.isOpen()) {
         audioSystem_->playMusicForPuzzle();
     }
 #if !SOKOBAN_ENABLE_DEBUG_UI
@@ -2567,7 +2541,7 @@ void Application::updateGameplayAudio(float dt, const Puzzle& puzzleBoard, const
     audioSystem_->playMusicForPuzzle(currentSoundtrack(), session.activeHeroCharacter());
 }
 
-void Application::loadCurrentWorld()
+void Application::loadCurrentWorld(bool previewEmptySlot)
 {
     overworldFogReveal_.reset();
     refreshPuzzleCatalogIfNeeded();
@@ -2610,7 +2584,7 @@ void Application::loadCurrentWorld()
             playerProfile_.activePuzzle.reset();
         }
     }
-    campaign_.finishWorldLoad(playerProfile_);
+    if (!previewEmptySlot) campaign_.finishWorldLoad(playerProfile_);
 #if SOKOBAN_ENABLE_DEBUG_UI
     draftWorldLoaded_ = false;
     if (location && developerFilesWritable() && shippedPuzzles) {
@@ -2635,7 +2609,7 @@ void Application::loadCurrentWorld()
     tools_->hoverCell.reset();
     tools_->pickedCell.reset();
 #endif
-    checkpointCurrentWorld(true);
+    if (!previewEmptySlot) checkpointCurrentWorld(true);
     upcomingAssetPrefetchPending_ = true;
 
     log::debug(log::Category::Gameplay)
@@ -2700,7 +2674,6 @@ bool Application::applyPuzzle(
     turretFlames_.reset();
     beams_.reset();
     footfalls_.forget();
-    campaign_.markWorldLoaded();
     return restored;
 }
 
@@ -2997,20 +2970,17 @@ void Application::drawAssetLoadingOverlay(Vec2 viewport)
         return;
     }
 
-    const float width = std::min(460.0f, std::max(260.0f, viewport.x - 32.0f));
+    const float width = std::min(460.0f, viewport.x - 24.0f);
+    if (width <= 36.0f) return;
     const UiRect panel {
         .position = { (viewport.x - width) * 0.5f, 22.0f },
         .size = { width, stats.failedAssets > 0 ? 104.0f : 78.0f },
     };
-    ui_.rect(panel, { 0.025f, 0.035f, 0.045f, 0.90f });
-    ui_.rect({
-        .position = panel.position,
-        .size = { panel.size.x, 2.0f },
-    }, { 0.24f, 0.70f, 0.95f, 0.95f });
+    ui_.panel(panel);
     ui_.centeredText({
         .position = { panel.position.x, panel.position.y + 8.0f },
         .size = { panel.size.x, 24.0f },
-    }, "Loading world assets", { 0.91f, 0.95f, 1.0f, 1.0f }, 19.0f);
+    }, "Loading world assets", uiTheme::ink, 19.0f);
 
     const uint32_t requested = stats.visibleRequestedAssets;
     const uint32_t ready = requested - std::min(pending, requested);
@@ -3022,13 +2992,13 @@ void Application::drawAssetLoadingOverlay(Vec2 viewport)
             1.0f);
     const UiRect track {
         .position = { panel.position.x + 18.0f, panel.position.y + 39.0f },
-        .size = { panel.size.x - 36.0f, 10.0f },
+        .size = { panel.size.x - 36.0f, 6.0f },
     };
-    ui_.rect(track, { 0.12f, 0.16f, 0.20f, 1.0f });
+    ui_.rect(track, uiTheme::paperShade, 3.0f);
     ui_.rect({
         .position = track.position,
         .size = { track.size.x * progress, track.size.y },
-    }, { 0.24f, 0.70f, 0.95f, 1.0f });
+    }, uiTheme::accent, 3.0f);
 
     char detail[96] {};
     std::snprintf(detail, sizeof(detail), "%u / %u ready  -  %u pending",
@@ -3036,13 +3006,12 @@ void Application::drawAssetLoadingOverlay(Vec2 viewport)
     ui_.centeredText({
         .position = { panel.position.x, panel.position.y + 53.0f },
         .size = { panel.size.x, 20.0f },
-    }, detail, { 0.76f, 0.82f, 0.88f, 1.0f }, 15.0f);
+    }, detail, uiTheme::mutedInk, 15.0f);
     if (stats.failedAssets > 0) {
         ui_.centeredText({
             .position = { panel.position.x, panel.position.y + 76.0f },
             .size = { panel.size.x, 20.0f },
-        }, "Some art failed to load; fallback visuals are in use.",
-            { 1.0f, 0.72f, 0.38f, 1.0f }, 14.0f);
+        }, "Using fallback artwork for missing assets.", uiTheme::danger, 14.0f);
     }
 }
 
@@ -3051,12 +3020,19 @@ void Application::drawPuzzlePreviewOverlay(Vec2 viewport)
     PuzzlePreviewOverlay::draw(ui_, viewport);
 }
 
+void Application::ensureMenuWorld()
+{
+    // A newly selected empty slot has a real board behind the menu. Its first
+    // checkpoint and overworld discovery belong to entering gameplay.
+    if (!campaign_.gameLoaded()) loadCurrentWorld(playerProfile_.progressEmpty());
+}
+
 void Application::openTitleScreen()
 {
+    ensureMenuWorld();
     refreshCampaignList();
     titleScreen_.setSaveSlots(saveSlotInfos(), saveSlots_.activeSlot());
     titleScreen_.open();
-    audioSystem_->playMusicForPuzzle();
 }
 
 void Application::refreshCampaignList()
@@ -3079,7 +3055,6 @@ void Application::activateCampaign(CampaignInfo incoming, const std::function<vo
         activeCampaign_.name = std::move(incoming.name);
         return;
     }
-    auto content = loadCampaignContent(incoming.contentRoot);
     if (campaign_.gameLoaded()) checkpointCurrentWorld(true);
     else persistProfile(true);
     if (!saveSlots_.flush().allPersisted()) {
@@ -3093,6 +3068,7 @@ void Application::activateCampaign(CampaignInfo incoming, const std::function<vo
         incomingSlots.emplace(saveDirectory_, directory);
         profile = incomingSlots->loadForCampaignSwitch(playerProfile_);
     }
+    auto content = loadCampaignContent(incoming.contentRoot, {}, &profile);
     content.session.resetForProfile(profile);
 
     // The replacement is ready and the outgoing progress writer is idle. A failed
@@ -3100,6 +3076,11 @@ void Application::activateCampaign(CampaignInfo incoming, const std::function<vo
     commit();
     if (incomingSlots) saveSlots_ = std::move(*incomingSlots);
     playerProfile_ = std::move(profile);
+    installActiveCampaign(std::move(incoming), std::move(content));
+}
+
+void Application::installActiveCampaign(CampaignInfo incoming, CampaignContent content)
+{
     activeCampaign_ = std::move(incoming);
     installCampaignContent(std::move(content));
     worldTransition_ = {};
@@ -3168,6 +3149,7 @@ void Application::removeCampaign(std::string_view id)
     } else {
         remove();
     }
+    if (titleScreen_.isOpen() && !maker_.isOpen()) ensureMenuWorld();
     refreshCampaignList();
     titleScreen_.setSaveSlots(saveSlotInfos(), saveSlots_.activeSlot());
 }
@@ -3223,8 +3205,7 @@ bool Application::switchSaveSlot(int slot)
     log::info(log::Category::Persistence)
         << saveSlots_.progressStatus();
 
-    // The new slot's world loads on Continue/New Game, like at boot.
-    campaign_.resetForProfile(playerProfile_);
+    restoreProfileLocation();
     renderer_.cancelQueuedAssetPrefetches();
     upcomingAssetPrefetchPending_ = true;
     openTitleScreen();
@@ -3253,9 +3234,10 @@ void Application::deleteSaveSlot(int slot)
     if (slot == saveSlots_.activeSlot()) {
         // The file stays absent until the player starts playing again.
         playerProfile_.resetProgress();
-        campaign_.resetForProfile(playerProfile_);
+        restoreProfileLocation();
         renderer_.cancelQueuedAssetPrefetches();
         upcomingAssetPrefetchPending_ = true;
+        ensureMenuWorld();
     }
     titleScreen_.setSaveSlots(saveSlotInfos(), saveSlots_.activeSlot());
     if (deletion.cleanupPending) {
@@ -3265,6 +3247,33 @@ void Application::deleteSaveSlot(int slot)
         titleScreen_.setSaveSlotError({});
     }
 }
+
+#if SOKOBAN_ENABLE_DEBUG_UI
+void Application::wipeSaves()
+{
+    try {
+        auto official = campaignLibrary_.get(CampaignLibrary::defaultId);
+        auto content = loadCampaignContent(official.contentRoot);
+        const auto directory = campaignProgressDirectory(saveDirectory_, official);
+        const auto settings = saveSlots_.flush().settings;
+        if (settings.outcome != AsyncSaveStore::PersistenceOutcome::Persisted) {
+            throw std::runtime_error(settings.message);
+        }
+        saveSlots_.wipeAllProgress();
+        playerProfile_.resetProgress();
+        campaign_.resetForProfile(playerProfile_);
+        atomicFile::write(saveDirectory_ / "active-campaign.txt", official.id + '\n');
+        saveSlots_ = SaveSlotManager(saveDirectory_, directory);
+        installActiveCampaign(std::move(official), std::move(content));
+        optionsMenu_.close();
+        startNewGame();
+    } catch (const std::exception& error) {
+        const std::string message = std::string("Save reset failed: ") + error.what();
+        optionsMenu_.setWipeError(message);
+        log::error(log::Category::Persistence) << message;
+    }
+}
+#endif
 
 void Application::persistSettings(bool immediate)
 {
@@ -3346,6 +3355,9 @@ void Application::executeShellCommand(const ShellCommand& command)
             optionsMenu_.open(open.pauseContext);
         },
         [&](const shell::CloseOptions&) { optionsMenu_.close(); },
+#if SOKOBAN_ENABLE_DEBUG_UI
+        [&](const shell::WipeSaves&) { wipeSaves(); },
+#endif
         [&](const shell::OptionsBack&) { optionsMenu_.back(); },
         [&](const shell::ApplySettings& apply) {
             applySettingsEffects(
@@ -3370,6 +3382,9 @@ void Application::startNewGame()
 {
     titleScreen_.close();
     refreshPuzzleCatalogIfNeeded();
+    if (overworldMap_ && campaignStartNeedsReload(*overworldMap_, PlayerProfile {})) {
+        installCampaignContent(loadCampaignContent(activeCampaign_.contentRoot));
+    }
     campaign_.startNewGame(playerProfile_);
     loadCurrentWorld();
 }
@@ -3517,7 +3532,7 @@ void Application::refreshPuzzleCatalogIfNeeded()
 
 void Application::buildPuzzleCatalog()
 {
-    installCampaignContent(loadCampaignContent(activeCampaign_.contentRoot, campaign_));
+    installCampaignContent(loadCampaignContent(activeCampaign_.contentRoot, campaign_, &playerProfile_));
 }
 
 void Application::installCampaignContent(CampaignContent content)
@@ -3532,6 +3547,7 @@ void Application::installCampaignContent(CampaignContent content)
 void Application::restoreProfileLocation()
 {
     refreshPuzzleCatalogIfNeeded();
+    if (overworldMap_ && campaignStartNeedsReload(*overworldMap_, playerProfile_)) buildPuzzleCatalog();
     const bool restoringOverworld =
         playerProfile_.worldContext == PlayerProfile::WorldContext::Overworld;
     const auto saved = playerProfile_.currentPuzzle;
@@ -3720,6 +3736,7 @@ void Application::startEditorDraft(Puzzle puzzleBoard, bool fromAuthoredStart)
     tools_->splatPainter.close();
     (void)applyPuzzle(
         std::move(puzzleBoard), nullptr, draftLocation);
+    campaign_.markWorldLoaded();
     if (tools_->puzzleEditor.draftOverworldMap()) {
         gameplaySession_.setActionAdmissionPolicy(
             [this](const GameState& state) {
@@ -4430,8 +4447,7 @@ RenderFrameData Application::buildRenderFrame(const InputRouter::Frame& input)
     }
 #endif
 
-    if (!campaign_.gameLoaded()) {
-        // Title-only: nothing to draw behind the fullscreen menu.
+    if (activeBoard_.width() == 0) {
         return RenderFrameData {};
     }
 

@@ -15,13 +15,17 @@ void reduceBack(const ShellFacts& facts, std::vector<ShellCommand>& commands)
     }
     if (facts.titleOpen) {
         if (facts.titleAtMainPage) {
-            commands.push_back(shell::OpenOptions { .pauseContext = false });
+            if (facts.gameLoaded) {
+                commands.push_back(shell::CloseTitle {});
+            } else {
+                commands.push_back(shell::StartNewGame {});
+            }
         } else {
             commands.push_back(shell::TitleBack {});
         }
         return;
     }
-    commands.push_back(shell::OpenOptions { .pauseContext = true });
+    commands.push_back(shell::OpenTitle {});
 }
 
 void reduceTitle(
@@ -83,6 +87,11 @@ void reduceOptions(
         [&](const options::Quit&) {
             commands.push_back(shell::Quit {});
         },
+#if SOKOBAN_ENABLE_DEBUG_UI
+        [&](const options::WipeSaves&) {
+            commands.push_back(shell::WipeSaves {});
+        },
+#endif
         [&](const options::ExitToTitle&) {
             commands.push_back(shell::CloseOptions {});
             commands.push_back(shell::OpenTitle {});
@@ -99,6 +108,11 @@ void ShellFlow::reduce(
     std::vector<ShellCommand>& commands)
 {
     std::visit(flow::Overloaded {
+        [&](const ShellLaunchRequested& launch) {
+            if (launch.showMenu) commands.push_back(shell::OpenTitle {});
+            else if (launch.freshSlot) commands.push_back(shell::StartNewGame {});
+            else commands.push_back(shell::LoadCurrentWorld {});
+        },
         [&](const ShellBackPressed&) { reduceBack(facts, commands); },
         [&](const ShellCloseRequested&) {
             commands.push_back(shell::RequestQuitConfirmation {});

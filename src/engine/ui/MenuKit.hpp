@@ -14,6 +14,11 @@ class UiContext;
 // their state and actions.
 namespace menuKit {
 
+// A text-led menu entry. Its caller supplies pointer or navigation state
+// from the same hit rectangle used to resolve the action.
+void drawMenuRow(UiContext& ui, UiRect rect, std::string_view label, bool focused,
+                 bool hovered, bool danger = false, bool opensPage = false);
+
 // Builds a menu's focusable rows for one frame. Rows are appended (possibly
 // conditionally) and each returns its index; navigation then wraps over
 // exactly the rows that exist, so hand-maintained row enums and
@@ -77,11 +82,7 @@ struct MenuPage {
 [[nodiscard]] UiRect centeredPanel(
     Vec2 viewport,
     float desiredWidth,
-    float desiredHeight,
-    float minimumHeight);
-
-// A centered full-height column (fullscreen pages such as the title).
-[[nodiscard]] UiRect centeredColumn(Vec2 viewport, float desiredWidth);
+    float desiredHeight);
 
 // Right-aligned text inside a row, vertically centered.
 void trailingText(

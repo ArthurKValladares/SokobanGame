@@ -4,6 +4,7 @@
 #include "engine/ui/SelectorPrompt.hpp"
 #include "engine/ui/TextLayout.hpp"
 #include "engine/ui/UiControls.hpp"
+#include "engine/ui/UiTheme.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -245,23 +246,23 @@ void LecternDialog::draw(
     std::string_view text,
     const PromptContext& context)
 {
-    const float scale = std::min(viewport.x / 760.0f, viewport.y / 540.0f);
-    const float padding = 32.0f * scale;
-    const Vec2 size { std::min(720.0f * scale, viewport.x - 24.0f * scale),
-                      std::min(480.0f * scale, viewport.y - 24.0f * scale) };
-    const UiRect panel {
-        { (viewport.x - size.x) * 0.5f, (viewport.y - size.y) * 0.5f }, size
-    };
+    const float scale = std::min(viewport.x / 836.0f, viewport.y / 720.0f);
+    if (scale <= 0.0f) return;
+    const float pageWidth = 720.0f * scale;
+    const float maxHeight = 452.0f * scale;
+    const float padding = 44.0f * scale;
+    const float headerHeight = 95.0f * scale;
+    const float footerHeight = 76.0f * scale;
     const std::string_view contents =
         text.empty() ? "This book has no text yet." : text;
-    const float width = size.x - padding * 2.0f;
+    const float width = pageWidth - padding * 2.0f;
     // Keep the reading text proportional to the box, including on larger
     // displays.
     const float fontSize = boundedFontSize(
-        size.y / 15.0f,
+        32.0f * scale,
         config::lecternMinimumFontSize,
         config::lecternMaximumFontSize);
-    const float lineHeight = fontSize * 1.3f;
+    const float lineHeight = fontSize * 1.34f;
     const bool bindingsChanged = context.bindings
         ? !cachedBindings_ || *cachedBindings_ != *context.bindings
         : cachedBindings_.has_value();
@@ -287,35 +288,52 @@ void LecternDialog::draw(
         cachedFaceButtonLabels_ = context.gamepad.faceButtonLabels;
         rebuildLines(ui, contents, width, fontSize, context);
     }
-    const std::size_t perPage = static_cast<std::size_t>(
-        std::max(1.0f, std::floor((size.y - 158.0f * scale) / lineHeight)));
+    const std::size_t perPage = static_cast<std::size_t>(std::max(
+        1.0f,
+        std::floor((maxHeight - headerHeight - footerHeight) / lineHeight)));
     pageCount_ =
         std::max(std::size_t { 1 }, (lines_.size() + perPage - 1) / perPage);
     page_ = std::min(page_, pageCount_ - 1);
 
-    ui.rect({ {}, viewport }, { 0.015f, 0.025f, 0.035f, 0.62f });
-    ui.rect(
-        { { panel.position.x + 6.0f * scale, panel.position.y + 8.0f * scale },
-          size },
-        { 0.0f, 0.0f, 0.0f, 0.35f });
-    ui.rect(panel, { 0.84f, 0.64f, 0.32f, 1.0f });
-    ui.rect(
-        { { panel.position.x + 3.0f * scale, panel.position.y + 3.0f * scale },
-          { size.x - 6.0f * scale, size.y - 6.0f * scale } },
-        { 0.09f, 0.075f, 0.055f, 1.0f });
+    // Short notes sit on a smaller sheet. Keep all sheets of a longer
+    // message the same height so the buttons stay put between page turns.
+    const float bodyHeight =
+        static_cast<float>(std::min(lines_.size(), perPage)) * lineHeight;
+    const Vec2 size { pageWidth,
+                      std::min(
+                          viewport.y - 20.0f * scale,
+                          headerHeight + std::max(bodyHeight, 84.0f * scale) +
+                              footerHeight) };
+    const UiRect panel { (viewport - size) * 0.5f, size };
+    ui.rect({ {}, viewport }, uiTheme::veil);
+    ui.panel(panel, UiPanelPattern::Diamonds);
+    const Vec2 spine = panel.position + Vec2 { 60, 50 } * scale;
+    for (const float side : { -1.0f, 1.0f }) {
+        const Vec2 top = spine + Vec2 { side * 13.0f, -4.0f } * scale;
+        const Vec2 bottom = top + Vec2 { 0, 14 } * scale;
+        ui.line(spine, top, uiTheme::brass, 1.6f * scale);
+        ui.line(top, bottom, uiTheme::brass, 1.6f * scale);
+        ui.line(
+            bottom,
+            spine + Vec2 { 0, 14 } * scale,
+            uiTheme::brass,
+            1.6f * scale);
+    }
+    ui.line(
+        spine, spine + Vec2 { 0, 14 } * scale, uiTheme::brass, 1.6f * scale);
     ui.text(
-        { panel.position.x + padding, panel.position.y + 22.0f * scale },
-        "LECTERN",
-        { 0.95f, 0.79f, 0.48f, 1.0f },
-        20.0f * scale);
-    ui.rect(
-        { { panel.position.x + padding, panel.position.y + 57.0f * scale },
-          { size.x - padding * 2.0f, scale } },
-        { 0.43f, 0.34f, 0.22f, 1.0f });
+        panel.position + Vec2 { 88, 31 } * scale,
+        "Lectern",
+        uiTheme::ink,
+        33.0f * scale);
+    ui.divider(
+        { panel.position + Vec2 { padding, 81.0f * scale }, { width, scale } });
+    ui.pushClip({ panel.position + Vec2 { padding, headerHeight },
+                  { width, size.y - headerHeight - footerHeight } });
     for (std::size_t i = 0; i < perPage && page_ * perPage + i < lines_.size();
          ++i) {
         float x = panel.position.x + padding;
-        const float y = panel.position.y + 77.0f * scale +
+        const float y = panel.position.y + headerHeight +
             static_cast<float>(i) * lineHeight;
         for (const Run& run : lines_[page_ * perPage + i]) {
             const float runSize = fontSize * run.scale;
@@ -328,20 +346,22 @@ void LecternDialog::draw(
                 ui.inlineText(
                     position,
                     std::span(&inlineRun, 1),
-                    { 1.0f, 1.0f, 1.0f, 1.0f },
+                    uiTheme::accent,
                     runSize);
             } else {
                 ui.text(
                     position,
                     run.text,
-                    run.error ? Vec4 { 1.0f, 0.32f, 0.30f, 1.0f }
-                              : Vec4 { 0.98f, 0.95f, 0.87f, 1.0f },
+                    run.error ? uiTheme::danger : uiTheme::ink,
                     runSize);
             }
             x += run.width;
         }
     }
+    ui.popClip();
     const float footer = panel.position.y + size.y - 60.0f * scale;
+    ui.divider({ { panel.position.x + padding, footer - 8.0f * scale },
+                 { width, scale } });
     if (pageCount_ > 1) {
         const bool previous = uiControls::button(
             ui,
@@ -362,18 +382,19 @@ void LecternDialog::draw(
             { panel.position.x + padding + 215.0f * scale,
               footer + 7.0f * scale },
             page,
-            { 0.79f, 0.73f, 0.61f, 1.0f },
+            uiTheme::mutedInk,
             18.0f * scale);
     }
     constexpr std::string_view hint = "Move away to close";
     const float hintSize = 18.0f * scale;
-    ui.text(
-        { panel.position.x + size.x - padding -
-              ui.measureText(hint, hintSize).x,
-          footer + 7.0f * scale },
-        hint,
-        { 0.79f, 0.73f, 0.61f, 1.0f },
-        hintSize);
+    const Vec2 measured = ui.measureText(hint, hintSize);
+    const float mid = footer + 18.0f * scale;
+    const float hintX = panel.position.x + size.x - padding - measured.x;
+    // Movement dismisses the sheet. This inline cue also appears when a
+    // short passage needs no page-turn buttons.
+    uiControls::latticeMark(ui, { hintX - 13.0f * scale, mid },
+                            10.0f * scale, uiTheme::brass);
+    ui.text({ hintX, mid - measured.y * 0.5f }, hint, uiTheme::mutedInk, hintSize);
 }
 
 } // namespace sokoban

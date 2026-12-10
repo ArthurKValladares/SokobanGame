@@ -15,7 +15,8 @@ namespace sokoban::config {
 // a lost frame.
 inline constexpr std::size_t uiFrameCommandBudget = 8192;
 
-inline constexpr std::string_view uiFontPath = "ui/Karla-Regular.ttf";
+inline constexpr std::string_view uiFontPath = "ui/DejaVuSerif.ttf";
+inline constexpr std::string_view uiFontLicensePath = "ui/DejaVuSerif-LICENSE.txt";
 inline constexpr std::array<std::string_view, 4> uiFallbackFontPaths {
     "ui/NotoSans.ttf",
     "ui/NotoSansArabic.ttf",
@@ -24,7 +25,5 @@ inline constexpr std::array<std::string_view, 4> uiFallbackFontPaths {
 };
 inline constexpr float uiFontPixelHeight = 36.0f;
 inline constexpr uint32_t uiFontAtlasSize = 2048;
-inline constexpr std::string_view titleBackgroundPath =
-    "custom/ui/main-menu-rogue-pushing-rock-4k.png";
 
 } // namespace sokoban::config

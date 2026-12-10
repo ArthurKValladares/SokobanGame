@@ -38,6 +38,17 @@ template <typename Command>
     return commands.size() == 1 && commandAt<Command>(commands, 0) != nullptr;
 }
 
+void testLaunchRouting()
+{
+    ShellFlow flow;
+    CHECK(only<sokoban::shell::StartNewGame>(flow.handle(
+        sokoban::ShellLaunchRequested { .freshSlot = true }, {})));
+    CHECK(only<sokoban::shell::LoadCurrentWorld>(flow.handle(
+        sokoban::ShellLaunchRequested {}, {})));
+    CHECK(only<sokoban::shell::OpenTitle>(flow.handle(
+        sokoban::ShellLaunchRequested { .showMenu = true }, {})));
+}
+
 void testBackRouting()
 {
     ShellFlow flow;
@@ -51,26 +62,19 @@ void testBackRouting()
     CHECK(only<sokoban::shell::CloseMaker>(flow.handle(
         sokoban::ShellBackPressed {}, { .titleOpen = true, .makerOpen = true })));
 
-    // Title sub-pages step back; the main page opens title-context Options.
+    // Title sub-pages step back; closing the main page enters gameplay.
     CHECK(only<sokoban::shell::TitleBack>(flow.handle(
         sokoban::ShellBackPressed {},
         { .titleOpen = true, .titleAtMainPage = false })));
-    {
-        const std::vector<ShellCommand> commands = flow.handle(
-            sokoban::ShellBackPressed {},
-            { .titleOpen = true, .titleAtMainPage = true });
-        const auto* open = commandAt<sokoban::shell::OpenOptions>(commands, 0);
-        CHECK(commands.size() == 1 && open != nullptr);
-        CHECK(open != nullptr && !open->pauseContext);
-    }
+    CHECK(only<sokoban::shell::CloseTitle>(flow.handle(
+        sokoban::ShellBackPressed {},
+        { .gameLoaded = true, .titleOpen = true, .titleAtMainPage = true })));
+    CHECK(only<sokoban::shell::StartNewGame>(flow.handle(
+        sokoban::ShellBackPressed {},
+        { .titleOpen = true, .titleAtMainPage = true })));
 
-    // In gameplay, Back opens the pause menu.
-    {
-        const std::vector<ShellCommand> commands = flow.handle(
-            sokoban::ShellBackPressed {}, { .gameLoaded = true });
-        const auto* open = commandAt<sokoban::shell::OpenOptions>(commands, 0);
-        CHECK(open != nullptr && open->pauseContext);
-    }
+    CHECK(only<sokoban::shell::OpenTitle>(flow.handle(
+        sokoban::ShellBackPressed {}, { .gameLoaded = true })));
 
     // The window's close button always goes through the confirmation.
     CHECK(only<sokoban::shell::RequestQuitConfirmation>(flow.handle(
@@ -240,6 +244,10 @@ void testOptionsResults()
     }
     CHECK(only<sokoban::shell::Quit>(flow.handle(
         sokoban::ShellOptionsAction { sokoban::options::Quit {} }, {})));
+#if SOKOBAN_ENABLE_DEBUG_UI
+    CHECK(only<sokoban::shell::WipeSaves>(flow.handle(
+        sokoban::ShellOptionsAction { sokoban::options::WipeSaves {} }, {})));
+#endif
     {
         const std::vector<ShellCommand> commands = flow.handle(
             sokoban::ShellOptionsAction { sokoban::options::ExitToTitle {} }, {});
@@ -253,6 +261,7 @@ void testOptionsResults()
 
 int main()
 {
+    testLaunchRouting();
     testBackRouting();
     testTitleResults();
     testNewGameOnSlotStopsAfterSwitchFailure();

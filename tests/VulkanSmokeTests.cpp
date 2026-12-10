@@ -1720,9 +1720,7 @@ void exerciseRendererFrameOwnership(SDL_Window* window)
     const auto runtimeAssets = std::filesystem::path(SOKOBAN_VULKAN_TEST_ASSETS);
     ScopedTestDirectory temporary("renderer-frame-ownership");
     const auto assetRoot = temporary.path() / "assets";
-    const auto title = std::filesystem::path(config::titleBackgroundPath);
-    std::filesystem::create_directories((assetRoot / title).parent_path());
-    std::filesystem::copy_file(runtimeAssets / title, assetRoot / title);
+    std::filesystem::create_directories(assetRoot);
     std::filesystem::copy(runtimeAssets / "shaders", assetRoot / "shaders",
         std::filesystem::copy_options::recursive);
 

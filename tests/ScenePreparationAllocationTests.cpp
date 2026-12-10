@@ -769,7 +769,7 @@ void testMenuFrameAllocations()
 {
     using namespace sokoban;
     const auto font = FontAtlas::load(
-        std::filesystem::path(SOKOBAN_TEST_ASSET_DIR) / "ui/Karla-Regular.ttf");
+        std::filesystem::path(SOKOBAN_TEST_ASSET_DIR) / sokoban::config::uiFontPath);
     UiContext ui(font);
     OptionsMenuView view;
     UserSettings settings;

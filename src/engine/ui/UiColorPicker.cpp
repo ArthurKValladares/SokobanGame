@@ -1,4 +1,5 @@
 #include "engine/ui/UiColorPicker.hpp"
+#include "engine/ui/UiTheme.hpp"
 
 #include "engine/ui/UiColorValues.hpp"
 #include "engine/ui/UiControls.hpp"
@@ -35,13 +36,11 @@ constexpr UiControlId cancelId = copyId + 1;
 constexpr UiControlId applyId = cancelId + 1;
 constexpr UiControlId headerId = applyId + 1;
 
-constexpr Vec4 ink { 0.94f, 0.95f, 0.90f, 1.0f };
-constexpr Vec4 mutedInk { 0.68f, 0.75f, 0.72f, 1.0f };
-constexpr Vec4 accentInk { 0.54f, 0.86f, 0.77f, 1.0f };
-constexpr Vec4 errorInk { 1.0f, 0.66f, 0.57f, 1.0f };
-constexpr Vec4 dark { 0.02f, 0.027f, 0.028f, 1.0f };
-constexpr Vec4 titleBar { 0.10f, 0.14f, 0.14f, 1.0f };
-constexpr Vec4 activeTitleBar { 0.15f, 0.21f, 0.20f, 1.0f };
+using uiTheme::ink;
+using uiTheme::mutedInk;
+constexpr auto errorInk = uiTheme::danger;
+constexpr auto titleBar = uiTheme::paperShade;
+constexpr auto activeTitleBar = uiTheme::paper;
 
 Vec4 opaque(Vec3 color)
 {
@@ -56,8 +55,8 @@ float normalized(float coordinate, float start, float span)
 
 void drawFocus(UiContext& ui, UiRect bounds, float scale)
 {
-    const Vec2 inset { 2.0f * scale, 2.0f * scale };
-    ui.rect({ bounds.position - inset, bounds.size + inset * 2.0f }, accentInk);
+    const Vec2 inset { 1.5f * scale, 1.5f * scale };
+    ui.rect({ bounds.position - inset, bounds.size + inset * 2.0f }, uiTheme::brass);
 }
 
 void drawColorField(
@@ -71,10 +70,11 @@ void drawColorField(
     ui.colorGradient(bounds, { white, hueColor, {}, {} });
     const Vec2 point = bounds.position +
         Vec2 { bounds.size.x * indicator.x, bounds.size.y * indicator.y };
-    for (float radius : { 6.0f, 4.0f, 2.0f }) {
-        const Vec2 inset = Vec2 { radius, radius } * scale;
-        ui.rect({ point - inset, inset * 2.0f }, radius == 4.0f ? ink : dark);
-    }
+    const Vec3 sample = lerp(white, hueColor, indicator.x) * (1.0f - indicator.y);
+    const Vec2 radius = Vec2 { 6.0f, 6.0f } * scale;
+    const Vec2 inner = Vec2 { 4.0f, 4.0f } * scale;
+    ui.rect({ point - radius, radius * 2.0f }, ink);
+    ui.latticeSurface({ point - inner, inner * 2.0f }, opaque(sample), uiTheme::onAccent, scale);
 }
 
 void drawHueBar(UiContext& ui, UiRect bounds, float hue, float scale)
@@ -90,16 +90,12 @@ void drawHueBar(UiContext& ui, UiRect bounds, float hue, float scale)
               { step, bounds.size.y } },
             { left, right, left, right });
     }
-    const Vec2 center =
-        bounds.position + Vec2 { bounds.size.x * hue / 360.0f, 0.0f };
-    ui.rect(
-        { center - Vec2 { 4.0f, 3.0f } * scale,
-          { 8.0f * scale, bounds.size.y + 6.0f * scale } },
-        dark);
-    ui.rect(
-        { center - Vec2 { 2.0f, 1.0f } * scale,
-          { 4.0f * scale, bounds.size.y + 2.0f * scale } },
-        ink);
+    const Vec2 center = bounds.position +
+        Vec2 { bounds.size.x * hue / 360.0f, bounds.size.y * 0.5f };
+    const Vec2 radius = Vec2 { 7.0f, 7.0f } * scale;
+    ui.latticeSurface({ center - radius, radius * 2.0f }, uiTheme::field, ink, scale);
+    const Vec2 chip = Vec2 { 3.5f, 3.5f } * scale;
+    ui.rect({ center - chip, chip * 2.0f }, opaque(colorValues::fromHsv({ hue, 1.0f, 1.0f })));
 }
 
 bool isColorControl(UiControlId id)
@@ -386,7 +382,7 @@ UiColorPickerAction UiColorPicker::draw(
         if (activeField_) navigation.previous = navigation.next = false;
     }
 
-    ui.panel(panel);
+    ui.panel(panel, UiPanelPattern::Diamonds);
     const UiRect header { panel.position, { panelSize.x, headerHeight } };
     ui.rect(
         header, headerGrab_ || ui.hovered(header) ? activeTitleBar : titleBar);
@@ -407,11 +403,7 @@ UiColorPickerAction UiColorPicker::draw(
         { saturation_, 1.0f - value_ },
         scale);
     drawHueBar(ui, hue, hue_, scale);
-    ui.rect(swatch, mutedInk);
-    const Vec2 swatchInset = Vec2 { 1.0f, 1.0f } * scale;
-    ui.rect(
-        { swatch.position + swatchInset, swatch.size - swatchInset * 2.0f },
-        opaque(color_));
+    ui.latticeSurface(swatch, opaque(color_), ink, scale);
     ui.text(
         swatch.position + Vec2 { 66.0f, 2.0f } * scale,
         "Preview",

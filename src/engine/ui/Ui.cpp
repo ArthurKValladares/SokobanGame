@@ -2,6 +2,7 @@
 
 #include "engine/Log.hpp"
 #include "engine/ui/FontAtlas.hpp"
+#include "engine/ui/UiTheme.hpp"
 
 #include <algorithm>
 #include <cassert>
@@ -171,13 +172,6 @@ void UiContext::endFrame()
             << drawData_.commands.droppedCount()
             << " were dropped. Raise config::uiFrameCommandBudget.";
     }
-}
-
-bool UiContext::contains(UiRect rectValue, Vec2 point) const
-{
-    return point.x >= rectValue.position.x && point.y >= rectValue.position.y &&
-        point.x < rectValue.position.x + rectValue.size.x &&
-        point.y < rectValue.position.y + rectValue.size.y;
 }
 
 bool UiContext::hovered(UiRect rectValue) const
@@ -366,6 +360,19 @@ void UiContext::rect(UiRect rectValue, Vec4 color, float cornerRadius)
     });
 }
 
+void UiContext::latticeSurface(UiRect bounds, Vec4 fill, Vec4 edge, float scale)
+{
+    if (bounds.size.x <= 0.0f || bounds.size.y <= 0.0f) return;
+    pushCommand({
+        .kind = UiDrawKind::LatticeSurface,
+        .rect = bounds,
+        .uvRect = { {}, { 1.0f, 1.0f } },
+        .color = fill,
+        .effectOptions = edge,
+        .lattice = { uiTheme::brass, std::clamp(scale, 0.4f, 2.0f) },
+    });
+}
+
 void UiContext::line(Vec2 from, Vec2 to, Vec4 color, float thickness)
 {
     const Vec2 delta = to - from;
@@ -397,20 +404,6 @@ void UiContext::colorGradient(UiRect rectValue, std::array<Vec3, 4> corners)
         .rect = rectValue,
         .uvRect = { {}, { 1.0f, 1.0f } },
         .gradientColors = corners,
-    });
-}
-
-void UiContext::image(UiRect rectValue, UiRect uvRectValue, Vec4 color)
-{
-    if (rectValue.size.x <= 0.0f || rectValue.size.y <= 0.0f ||
-        color.w <= 0.0f) {
-        return;
-    }
-    pushCommand({
-        .kind = UiDrawKind::Image,
-        .rect = rectValue,
-        .uvRect = uvRectValue,
-        .color = color,
     });
 }
 
@@ -456,20 +449,28 @@ void UiContext::sceneImage(
     });
 }
 
-void UiContext::panel(UiRect rectValue)
+void UiContext::panel(UiRect rectValue, UiPanelPattern pattern)
 {
-    rect(rectValue, { 0.055f, 0.065f, 0.070f, 0.97f });
-    rect(
-        {
-            { rectValue.position.x + 1.0f, rectValue.position.y + 1.0f },
-            { rectValue.size.x - 2.0f, rectValue.size.y - 2.0f },
-        },
-        { 0.105f, 0.120f, 0.125f, 0.98f });
+    if (rectValue.size.x <= 2.0f || rectValue.size.y <= 2.0f) return;
+    const float scale = std::clamp(std::min(rectValue.size.x, rectValue.size.y) / 420.0f, 0.45f, 1.5f);
+    const Vec2 inset { scale, scale };
+    rect({ rectValue.position + Vec2 { 0.0f, 4.0f * scale }, rectValue.size },
+        { 0.007f, 0.015f, 0.017f, 0.28f }, 3.0f * scale);
+    rect(rectValue, uiTheme::rule, 3.0f * scale);
+    const UiRect sheet { rectValue.position + inset, rectValue.size - inset * 2.0f };
+    pushCommand({
+        .kind = UiDrawKind::PanelPaper,
+        .rect = sheet,
+        .uvRect = { {}, { 1.0f, 1.0f } },
+        .color = uiTheme::paper,
+        .effectOptions = { scale, pattern == UiPanelPattern::Diamonds ? 1.0f : 0.0f },
+        .cornerRadius = 2.0f * scale,
+    });
 }
 
 void UiContext::divider(UiRect rectValue)
 {
-    rect(rectValue, { 0.30f, 0.33f, 0.33f, 0.72f });
+    rect(rectValue, uiTheme::rule);
 }
 
 void UiContext::text(

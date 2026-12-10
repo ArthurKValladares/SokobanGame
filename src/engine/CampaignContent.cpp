@@ -5,8 +5,40 @@
 #include <utility>
 
 namespace sokoban {
+namespace {
 
-CampaignContent loadCampaignContent(const std::filesystem::path& contentRoot, CampaignSession session)
+// The shipped map before the Lorekeeper moved from screen 5 to screen 1.
+constexpr uint64_t previousOfficialTopology = 5650331997958203121ULL;
+constexpr uint64_t relocatedOfficialTopology = 8759884624627404367ULL;
+
+bool usesPreviousStart(const PlayerProfile& profile)
+{
+    return (profile.overworldCheckpoint ? profile.overworldCheckpoint->topologyFingerprint
+                                        : profile.overworldDiscovery.topologyFingerprint) == previousOfficialTopology;
+}
+
+OverworldMap loadPlayableOverworld(const std::filesystem::path& root, const PlayerProfile* profile)
+{
+    auto map = OverworldMap::load(root);
+    const bool savedAtPreviousStart = profile && usesPreviousStart(*profile);
+    const bool oldBoard = map.fingerprint() == previousOfficialTopology;
+    if (savedAtPreviousStart == oldBoard || (!oldBoard && map.fingerprint() != relocatedOfficialTopology)) return map;
+    OverworldDraftOverride spawn;
+    spawn.definitions = { { 1, map.screen(1)->definition }, { 5, map.screen(5)->definition } };
+    std::swap(spawn.definitions[0].definition.layers[2][4][2], spawn.definitions[1].definition.layers[1][6][0]);
+    return OverworldMap::load(root, std::move(spawn));
+}
+
+} // namespace
+
+bool campaignStartNeedsReload(const OverworldMap& map, const PlayerProfile& profile)
+{
+    return (map.fingerprint() == previousOfficialTopology && !usesPreviousStart(profile)) ||
+        (map.fingerprint() == relocatedOfficialTopology && usesPreviousStart(profile));
+}
+
+CampaignContent loadCampaignContent(const std::filesystem::path& contentRoot, CampaignSession session,
+    const PlayerProfile* profile)
 {
     CampaignContent content;
     content.puzzles = loadPuzzleCatalog(contentRoot);
@@ -14,7 +46,7 @@ CampaignContent loadCampaignContent(const std::filesystem::path& contentRoot, Ca
     session.setPuzzleIds(puzzles);
     const auto worldRoot = contentRoot / "overworld";
     if (std::filesystem::is_regular_file(worldRoot / "layout.json")) {
-        auto& map = content.overworld.emplace(OverworldMap::load(worldRoot));
+        auto& map = content.overworld.emplace(loadPlayableOverworld(worldRoot, profile));
         map.validatePuzzleSelectors(puzzles, OverworldValidationMode::Structural);
         session.setOverworldSelectors(map.board().selectors());
         session.setAuthoredSelectorOrder(map.selectors());

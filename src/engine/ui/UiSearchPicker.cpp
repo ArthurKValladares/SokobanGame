@@ -1,4 +1,5 @@
 #include "engine/ui/UiSearchPicker.hpp"
+#include "engine/ui/UiTheme.hpp"
 
 #include "engine/ui/UiControls.hpp"
 
@@ -20,9 +21,8 @@ constexpr float rowPitch = 41.0f;
 constexpr float rowActionWidth = 64.0f;
 constexpr float rowActionGap = 6.0f;
 constexpr float rowActionEndInset = 5.0f;
-constexpr Vec4 ink { 0.94f, 0.95f, 0.90f, 1.0f };
-constexpr Vec4 mutedInk { 0.68f, 0.75f, 0.72f, 1.0f };
-constexpr Vec4 errorInk { 1.0f, 0.66f, 0.57f, 1.0f };
+using uiTheme::mutedInk;
+using uiTheme::danger;
 
 enum class RowColumn : uint8_t { Choice, Rename, Delete };
 
@@ -355,12 +355,21 @@ UiSearchPickerResult UiSearchPicker::draw(
     if (tabbed) {
         for (std::size_t i = 0; i < tabBounds.size(); ++i) {
             const UiControlId id = firstTabId + i;
-            (void)uiControls::button(ui, tabBounds[i], options.tabs[i],
-                { .tone = i == tab_ ? Tone::Accent : Tone::Normal, .focused = interaction.focused == id,
-                  .activate = interaction.activated == id, .contentScale = 0.8f * scale });
+            const auto bounds = tabBounds[i];
+            const bool active = i == tab_;
+            const auto edge = active ? uiTheme::accent : uiTheme::rule;
+            ui.latticeSurface(bounds, active ? uiTheme::selectedField : uiTheme::field,
+                interaction.focused == id ? uiTheme::brass : edge, scale);
+            if (active) uiControls::selectionRule(ui, bounds, uiTheme::accent, scale);
+            const float textSize = 19.0f * scale;
+            const float width = ui.measureText(options.tabs[i], textSize).x;
+            const float available = std::max(0.0f, bounds.size.x - 18.0f * scale);
+            ui.centeredText(bounds, options.tabs[i], uiTheme::ink,
+                width > available ? textSize * available / width : textSize);
         }
     }
     ui.pushClip(list);
+    if (hasMatches) ui.rect(list, uiTheme::field);
     if (!hasMatches && options.error.empty()) {
         ui.text(
             list.position,
@@ -370,10 +379,24 @@ UiSearchPickerResult UiSearchPicker::draw(
     }
     for (std::size_t index = firstVisible; index < endVisible; ++index) {
         const UiRect row = rowBounds(index);
-        const Tone tone = index == selection_ ? Tone::Accent : Tone::Normal;
-        (void)uiControls::button(
-            ui, interaction, rowControl(index), row, "", tone);
-        const Vec2 labelPosition = row.position + Vec2 { 10.0f, 6.0f } * scale;
+        const auto id = rowControl(index);
+        const bool selected = index == selection_;
+        const bool applied = !options.currentChoice.empty() &&
+            matches[index].label == options.currentChoice;
+        if (selected || interaction.focused == id) {
+            ui.latticeSurface(row, selected ? uiTheme::selectedField : uiTheme::field,
+                interaction.focused == id ? uiTheme::brass : uiTheme::rule, scale);
+        } else if (interaction.hovered == id) {
+            ui.rect(row, uiTheme::paper);
+        }
+        if (selected) uiControls::selectionRule(ui, row, uiTheme::accent, scale);
+        if (applied) {
+            uiControls::latticeMark(ui,
+                row.position + Vec2 { 16.0f * scale, row.size.y * 0.5f },
+                10.0f * scale, uiTheme::accent);
+        }
+        const float leftInset = options.currentChoice.empty() ? 12.0f : 27.0f;
+        const Vec2 labelPosition = row.position + Vec2 { leftInset, 6.0f } * scale;
         float labelRight = row.position.x + row.size.x;
         for (const auto column : { RowColumn::Rename, RowColumn::Delete }) {
             if (!availableColumn(index, column)) continue;
@@ -390,7 +413,8 @@ UiSearchPickerResult UiSearchPicker::draw(
             ui.centeredText(
                 bounds,
                 rename ? options.rowRenameLabel : options.rowDeleteLabel,
-                ink,
+                uiControls::buttonInk(rename ? Tone::Normal : Tone::Danger,
+                    interaction.focused == rowControl(index, column)),
                 15.0f * scale);
             ui.popClip();
             labelRight =
@@ -402,7 +426,7 @@ UiSearchPickerResult UiSearchPicker::draw(
         ui.text(
             labelPosition,
             matches[index].label.empty() ? options.emptyChoiceLabel : matches[index].label,
-            ink,
+            uiTheme::ink,
             17.0f * scale);
         ui.popClip();
     }
@@ -421,7 +445,7 @@ UiSearchPickerResult UiSearchPicker::draw(
                 error.position +
                     Vec2 { 0.0f, static_cast<float>(line) * errorSize * 1.25f },
                 lines[line],
-                errorInk,
+                danger,
                 errorSize);
         }
         ui.popClip();

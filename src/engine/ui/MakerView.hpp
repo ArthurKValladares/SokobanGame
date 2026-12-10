@@ -240,6 +240,7 @@ enum class MakerCommand : uint8_t {
     ToggleLinkLayer,
     ToggleElevatorStop,
     EditElevatorRoute,
+    PlaceElevatorStops,
     EditLinkGroupColor,
     Help,
     Camera,
@@ -430,6 +431,32 @@ struct MakerCameraDialogAction {
     std::optional<CameraAngles> angles;
 };
 
+struct MakerElevatorPlacementState {
+    UiRect scene;
+    GridPosition3 cell;
+    uint32_t layerCount = 0;
+    std::span<const std::optional<Vec2>> projectedLayers;
+    std::span<const int> stops;
+    int selectedLayer = 0;
+    std::string_view error;
+};
+
+struct MakerElevatorPlacementAction {
+    enum class Command : uint8_t {
+        None,
+        ChooseLayer,
+        MoveStop,
+        Earlier,
+        Later,
+        Remove,
+        Apply,
+        Cancel
+    };
+    Command command = Command::None;
+    int layer = -1;
+    int fromLayer = -1;
+};
+
 struct MakerOverworldMapState {
     std::span<const OverworldScreenSpec> screens;
     OverworldScreenId activeScreen = 0;
@@ -460,6 +487,7 @@ struct MakerOverworldMapAction {
 class MakerView {
 public:
     [[nodiscard]] static MakerLayout layout(Vec2 viewport, float scale = 1.0f);
+    [[nodiscard]] static UiRect sceneViewport(UiRect board, Vec2 viewport);
     [[nodiscard]] static MakerLayout playtestLayout(
         Vec2 viewport,
         float scale = 1.0f);
@@ -510,6 +538,13 @@ public:
         UiContext& ui,
         const MakerLayout& layout,
         const MakerCameraDialogState& state,
+        const MakerViewInput& input = {});
+    void beginElevatorPlacement();
+    [[nodiscard]] bool cancelElevatorStopMove();
+    [[nodiscard]] MakerElevatorPlacementAction drawElevatorPlacement(
+        UiContext& ui,
+        const MakerLayout& layout,
+        const MakerElevatorPlacementState& state,
         const MakerViewInput& input = {});
     void beginOverworldMap();
     void chooseRestoreSlot(OverworldScreenId screen);
@@ -562,6 +597,7 @@ public:
     void blurDraftName();
 
 private:
+    static void drawChrome(UiContext& ui, const MakerLayout& layout);
     struct MapMove {
         OverworldScreenId screen;
         OverworldSlot origin;
@@ -610,6 +646,12 @@ private:
     UiScroll variationScroll_;
     UiControlId focus_ = 0;
     UiControlId cameraDialogFocus_ = 0;
+    UiControlId elevatorFocus_ = 0;
+    std::optional<int> elevatorDragLayer_;
+    std::optional<int> elevatorMoveLayer_;
+    int elevatorPage_ = -1;
+    int elevatorListSelection_ = -1;
+    UiScroll elevatorOrderScroll_;
     UiControlId overworldMapFocus_ = 0;
     std::optional<MapMove> overworldMapMove_;
     std::optional<OverworldScreenId> overworldMapDelete_;

@@ -6,6 +6,7 @@
 #include "engine/MakerSession.hpp"
 #include "engine/MoodLibrary.hpp"
 #include "engine/Rules.hpp"
+#include "engine/ui/MakerElevatorShaft.hpp"
 #include "engine/ui/MakerScreenBoundaries.hpp"
 
 #include <algorithm>
@@ -149,6 +150,42 @@ void testVisibleOverworldScreenBoundaries()
     from.x = -1.0f;
     to.x = -2.0f;
     CHECK(!clipMakerBoundaryToNearPlane(from, to, plane));
+}
+
+void testElevatorShaftProjectionAndPicking()
+{
+    TEST("makerElevatorShaftProjectionAndPicking");
+    const UiRect scene { { 10, 20 }, { 180, 130 } };
+    const GridPosition3 cell { 2, 3, 2 };
+    const auto project = [](Vec3 top) -> std::optional<Vec2> {
+        return Vec2 { 10 * top.x, 120 + 2 * top.y - 25 * top.z };
+    };
+    const auto shaft = projectMakerElevatorShaft(cell, 4, scene, project);
+    CHECK(shaft.size() == 4);
+    CHECK((shaft.front() == Vec2 { 25, 102 }));
+    CHECK((shaft.back() == Vec2 { 25, 27 }));
+    CHECK(!makerElevatorShaftNeedsElevation(shaft, 1.0f));
+    CHECK(makerElevatorShaftNeedsElevation(shaft, 2.0f));
+    CHECK(pickMakerElevatorLayer(shaft, scene, { 31, 31 }, 1.0f) == 3);
+    CHECK(!pickMakerElevatorLayer(shaft, scene, { 36, 27 }, 1.0f));
+    CHECK(!pickMakerElevatorLayer(shaft, scene, { 25, 19 }, 1.0f));
+
+    const auto nearPlane = planeFromPointNormal({ 0, 0, 2 }, { 0, 0, 1 });
+    const auto clipped = projectMakerElevatorShaft(cell, 5, scene, project, nearPlane);
+    CHECK(!clipped.front() && !clipped.back());
+    CHECK(clipped[1] == shaft[1]);
+    CHECK(makerElevatorShaftNeedsElevation(clipped, 1.0f));
+    CHECK(!pickMakerElevatorLayer(clipped, scene, *shaft[0], 1.0f));
+
+    const auto topDown = projectMakerElevatorShaft(cell, 3, scene, [](Vec3 top) {
+        return std::optional { Vec2 { top.x * 10, top.y * 10 } };
+    });
+    CHECK(makerElevatorShaftNeedsElevation(topDown, 1.0f));
+    const auto missing = projectMakerElevatorShaft(cell, 2, scene, [](Vec3 top) -> std::optional<Vec2> {
+        if (top.z == 1.0f) return std::nullopt;
+        return Vec2 { 25, std::numeric_limits<float>::quiet_NaN() };
+    });
+    CHECK(!missing[0] && !missing[1]);
 }
 
 void testOverworldLorekeeperAndMetadata()
@@ -3532,6 +3569,7 @@ int main()
 {
     testPaintingAcrossOverworldSeam();
     testVisibleOverworldScreenBoundaries();
+    testElevatorShaftProjectionAndPicking();
     testOverworldLorekeeperAndMetadata();
     testPuzzleLecternAndWardrobe();
     testLockedOverworldLayerDoesNotFallBackInNeighbors();

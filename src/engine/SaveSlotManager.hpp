@@ -92,6 +92,11 @@ public:
     // discards queued data only after the marker commits. A committed deletion
     // remains logically empty even when cleanup must be retried later.
     [[nodiscard]] DeleteResult deleteSlot(int slot);
+#if SOKOBAN_ENABLE_DEBUG_UI
+    // Clear play progress for every campaign revision. The caller replaces
+    // the live profile and manager with a fresh official campaign on success.
+    void wipeAllProgress();
+#endif
 
     void saveProgress(const PlayerProfile& profile, bool immediate);
     // Persists only the settings sections into the shared settings file.

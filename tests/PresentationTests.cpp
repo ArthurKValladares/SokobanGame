@@ -2762,6 +2762,28 @@ void testElevatorPlatformIsFlushAndCarriesItsRider()
         near(authored->baseElevation + authored->height, 1.0f));
     CHECK(ghost != editorPlatforms.end() &&
         near(ghost->baseElevation + ghost->height, 3.0f) && !ghost->pickable);
+
+    CHECK(editor.setCell({ 3, 0, 0 }, TileType::Elevator));
+    CHECK(editor.setElevatorLevels(1, { 0, 2 }));
+    editor.setActiveLayer(2);
+    editor.setLayerLocked(true);
+    const std::array pendingStops { 1, 0 };
+    const auto preview = RenderFrameBuilder::buildEditor({
+        .manifest = manifest, .editor = editor, .settings = {}, .showDebugView = true,
+        .elevatorRoutePreview = RenderFrameBuilder::EditorInput::ElevatorRoutePreview {
+            { 2, 0, 0 }, pendingStops },
+    });
+    std::vector<GridPosition3> ghostCells;
+    for (const auto& tile : platformTiles(preview)) {
+        if (tile.isEditorPreview) ghostCells.push_back(tile.cell);
+    }
+    CHECK((ghostCells == std::vector<GridPosition3> { { 2, 0, 1 }, { 3, 0, 2 } }));
+    CHECK(std::ranges::any_of(preview.debugItemLinks, [](const auto& link) {
+        return link.style == RenderFrameData::DebugItemLink::Style::BidirectionalArrows &&
+            link.from == Vec3 { 2.5f, 0.5f, 2.0f } && link.to == Vec3 { 2.5f, 0.5f, 1.0f };
+    }));
+    CHECK((editor.elevators()[0].levels == std::vector<int> { 0, 2 }));
+    CHECK(editor.layerLocked() && editor.activeLayer() == 2);
 }
 
 void testMinecartRendersOnItsStopAndCarriesItsRider()

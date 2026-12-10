@@ -1,4 +1,5 @@
 #include "engine/ui/UiDialog.hpp"
+#include "engine/ui/UiTheme.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -39,7 +40,7 @@ UiRect UiDialogLayout::footerButton(float width, float offsetFromRight) const
 void UiDialogLayout::draw(UiContext& ui, std::string_view title) const
 {
     ui.rect(
-        { {}, ui.drawData().viewportSize }, { 0.012f, 0.016f, 0.017f, 0.65f });
+        { {}, ui.drawData().viewportSize }, uiTheme::veil);
     drawDialogPanel(ui, panel, title, 20.0f * scale, scale);
 }
 
@@ -50,11 +51,10 @@ void drawDialogPanel(
     float inset,
     float scale)
 {
-    constexpr Vec4 ink { 0.94f, 0.95f, 0.90f, 1.0f };
     const float left = panel.position.x + inset;
-    ui.panel(panel);
+    ui.panel(panel, UiPanelPattern::Diamonds);
     ui.text(
-        { left, panel.position.y + 15.0f * scale }, title, ink, 25.0f * scale);
+        { left, panel.position.y + 15.0f * scale }, title, uiTheme::ink, 25.0f * scale);
     ui.divider({ { left, panel.position.y + 51.0f * scale },
                  { panel.size.x - 2.0f * inset, scale } });
 }

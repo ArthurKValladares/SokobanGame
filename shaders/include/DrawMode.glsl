@@ -19,7 +19,7 @@ const int DRAW_MODE_UNTEXTURED = 0;
 const int DRAW_MODE_MANIFEST_TEXTURE = 1;
 const int DRAW_MODE_GLTF_MATERIAL = 2;
 const int DRAW_MODE_FONT_GLYPH = 3;
-const int DRAW_MODE_TITLE_BACKGROUND = 4;
+const int DRAW_MODE_PANEL_ARTWORK = 4;
 const int DRAW_MODE_PROCEDURAL_TEXTURE = 5;
 const int DRAW_MODE_SCENE_IMAGE = 6;
 const int DRAW_MODE_TEXTURE_IMAGE = 7;
@@ -27,6 +27,7 @@ const int DRAW_MODE_FLAME_STREAM = 8;
 const int DRAW_MODE_RESIZE_PREVIEW = 9;
 const int DRAW_MODE_UI_COLOR_GRADIENT = 10;
 const int DRAW_MODE_BEAM_STREAM = 11;
+const int DRAW_MODE_UI_LATTICE_SURFACE = 12;
 
 // Only the pipelines that branch on a mode read textureOptions.x this way.
 // ground_splat reads it as a base texture handle and water reads it as a ripple

@@ -1,6 +1,7 @@
 #include "TestHarness.hpp"
 
 #include "engine/ui/FontAtlas.hpp"
+#include "engine/ui/UiTheme.hpp"
 #include "engine/ui/UiTextEdit.hpp"
 #include "engine/ui/UiTextField.hpp"
 
@@ -181,7 +182,7 @@ void testHorizontalScrollAndPreedit(const FontAtlas& font)
     CHECK(edit.selectedText() == "b");
     CHECK(std::ranges::any_of(ui.drawData().commands, [](const UiDrawCommand& command) {
         return command.kind == UiDrawKind::Solid && command.clip &&
-            command.color == Vec4 { 0.56f, 0.86f, 0.80f, 1.0f };
+            command.color == uiTheme::brass;
     }));
     CHECK(std::ranges::count_if(ui.drawData().commands, [](const UiDrawCommand& command) {
         return command.kind == UiDrawKind::FontGlyph;

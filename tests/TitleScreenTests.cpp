@@ -8,6 +8,7 @@
 #include "engine/ui/Ui.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <iostream>
 #include <variant>
@@ -28,7 +29,7 @@ template <typename Alternative, typename Action>
 }
 
 const std::filesystem::path fontPath =
-    std::filesystem::path(SOKOBAN_TEST_ASSET_DIR) / "ui/Karla-Regular.ttf";
+    std::filesystem::path(SOKOBAN_TEST_ASSET_DIR) / sokoban::config::uiFontPath;
 
 void testTitleNavigationAndResults()
 {
@@ -56,23 +57,17 @@ void testTitleNavigationAndResults()
     draw();
     const auto& commands = ui.drawData().commands;
     CHECK(!commands.empty());
-    CHECK(commands.front().kind == sokoban::UiDrawKind::Image);
-    CHECK(commands.front().rect.size.x == 1280.0f);
-    CHECK(commands.front().rect.size.y == 720.0f);
-    CHECK(commands.front().uvRect.position.x == 0.0f);
-    CHECK(commands.front().uvRect.position.y == 0.0f);
-    CHECK(commands.front().uvRect.size.x == 1.0f);
-    CHECK(commands.front().uvRect.size.y == 1.0f);
-    float rightmostGlyph = 0.0f;
-    for (const auto& command : commands) {
-        if (command.kind == sokoban::UiDrawKind::FontGlyph) {
-            rightmostGlyph = std::max(
-                rightmostGlyph,
-                command.rect.position.x + command.rect.size.x);
-        }
+    CHECK(commands.front().kind == sokoban::UiDrawKind::Solid);
+    CHECK(commands.front().rect.size == viewport && commands.front().color.w < 0.5f);
+    const auto paper = std::ranges::find(commands, sokoban::UiDrawKind::PanelPaper,
+        &sokoban::UiDrawCommand::kind);
+    CHECK(paper != commands.end());
+    if (paper != commands.end()) {
+        CHECK(paper->rect.size.x < viewport.x && paper->rect.size.y < viewport.y);
+        const auto centered = (viewport - paper->rect.size) * 0.5f;
+        CHECK(std::abs(paper->rect.position.x - centered.x) < 0.01f);
+        CHECK(std::abs(paper->rect.position.y - centered.y) < 0.01f);
     }
-    CHECK(rightmostGlyph > 0.0f);
-    CHECK(rightmostGlyph < 640.0f);
 
     // Active slot has a save: Continue, Save Slot, Make, Options, Campaign Browser, Quit.
     CHECK(isAction<sokoban::title::Continue>(draw({ .confirm = true })));
@@ -197,7 +192,7 @@ void testCampaignRemovalConfirmation()
     CHECK(title.page() == TitleScreen::Page::Campaigns);
 
     // Mouse opens the duplicate-named third row without selecting it for play.
-    constexpr Vec2 deleteThird { 515, 155 };
+    constexpr Vec2 deleteThird { 515, 171 };
     CHECK(!draw({}, { .position = deleteThird, .pressedAt = deleteThird, .releasedAt = deleteThird }));
     CHECK(title.page() == TitleScreen::Page::CampaignRemovalConfirmation);
     CHECK(!draw({ .confirm = true })); // Cancel has initial focus.
@@ -261,7 +256,7 @@ void testCampaignRename()
     draw({ .up = true, .confirm = true });
 
     // Select Rename on the second Garden without changing the active campaign.
-    CHECK(!click({ 125, 155 }));
+    CHECK(!click({ 125, 171 }));
     CHECK(title.page() == TitleScreen::Page::CampaignRename);
     CHECK(title.textFocused());
     auto* edit = title.activeTextEdit();
@@ -269,7 +264,7 @@ void testCampaignRename()
     if (!edit) return;
     draw();
     CHECK(title.textInputArea().size.y > 0);
-    constexpr Vec2 nameStart { 104, 82 }, nameEnd { 250, 82 };
+    constexpr Vec2 nameStart { 104, 163 }, nameEnd { 250, 163 };
     draw({}, { .position = nameStart, .down = true, .pressedAt = nameStart });
     draw({}, { .position = nameEnd, .releasedAt = nameEnd });
     CHECK(edit->selectedText() == "Garden");
@@ -307,7 +302,7 @@ void testCampaignRename()
     const auto shipped = draw({ .down = true, .confirm = true });
     const auto* renamedShipped = actionAs<title::RenameCampaign>(shipped);
     CHECK(renamedShipped && renamedShipped->id == "default" && renamedShipped->name == "Meu mundo");
-    CHECK(!click({ 450, 148 })); // Cancel
+    CHECK(!click({ 450, 270 })); // Cancel
     CHECK(title.page() == TitleScreen::Page::Campaigns);
 
     // A refresh may remove the campaign while its name is being edited.
@@ -461,8 +456,8 @@ void testMainTitlePointerActivation()
     TitleScreen title;
     title.open();
     constexpr Vec2 viewport { 1280.0f, 720.0f };
-    constexpr Vec2 makeButton { 250.0f, 282.0f };
-    constexpr Vec2 optionsButton { 250.0f, 354.0f };
+    constexpr Vec2 makeButton { 600.0f, 372.0f };
+    constexpr Vec2 optionsButton { 600.0f, 423.0f };
     constexpr Vec2 outside { 900.0f, 300.0f };
     const auto frame = [&](UiPointerInput pointer, TitleScreenInput input = {}) {
         ui.beginFrame(viewport, pointer);
@@ -561,14 +556,45 @@ void testOptionsTitleExitRow()
     draw({ .down = true });
     CHECK(isAction<sokoban::options::ExitToTitle>(draw({ .confirm = true })));
 
-    // Title context: the row is absent and the fourth row is Quit.
+    // In title context Back returns to the underlying overlay.
     menu.open(false);
-    draw({ .down = true });
-    draw({ .down = true });
-    draw({ .down = true });
-    CHECK(!isAction<sokoban::options::ExitToTitle>(draw({ .confirm = true })));
+    CHECK(!menu.dispatch(settings, sokoban::options::intent::ActivateRow { sokoban::OptionsMenuRowId::Back }));
+    CHECK(!menu.isOpen());
+    menu.open(false);
+    draw({ .up = true });
+    CHECK(!draw({ .confirm = true }));
     CHECK(menu.page() == sokoban::OptionsMenu::Page::QuitConfirmation);
+}
 
+void testDeveloperWipeConfirmation()
+{
+    using namespace sokoban;
+    OptionsMenu menu;
+    UserSettings settings;
+    menu.open();
+    const auto mainRows = optionsMenuRows(menu.state(), settings);
+    const auto entry = std::ranges::find(mainRows, "Developer Menu", &OptionsMenuRow::label);
+#if SOKOBAN_ENABLE_DEBUG_UI
+    CHECK(entry != mainRows.end());
+    const auto activate = [&](OptionsMenuRowId row) {
+        return menu.dispatch(settings, options::intent::ActivateRow {row});
+    };
+    CHECK(!activate(OptionsMenuRowId::ConfirmWipe));
+    CHECK(!activate(OptionsMenuRowId::Developer));
+    CHECK(menu.page() == OptionsMenu::Page::Developer);
+    CHECK(!activate(OptionsMenuRowId::WipeSaves));
+    CHECK(menu.page() == OptionsMenu::Page::WipeConfirmation);
+    CHECK(!menu.handleInput(settings, { .confirm = true }));
+    CHECK(menu.page() == OptionsMenu::Page::Developer);
+    CHECK(!activate(OptionsMenuRowId::WipeSaves));
+    menu.back();
+    CHECK(menu.page() == OptionsMenu::Page::Developer);
+    CHECK(!activate(OptionsMenuRowId::WipeSaves));
+    CHECK(isAction<options::WipeSaves>(menu.handleInput(settings, { .down = true, .confirm = true })));
+    CHECK(!activate(OptionsMenuRowId::ConfirmWipe));
+#else
+    CHECK(entry == mainRows.end());
+#endif
 }
 
 } // namespace
@@ -584,6 +610,7 @@ int main()
     testSaveSlotsPage();
     testDamagedSaveSlotBehavior();
     testOptionsTitleExitRow();
+    testDeveloperWipeConfirmation();
 
     if (failures == 0) {
         std::cout << "TitleScreenTests: " << checks << " checks passed\n";

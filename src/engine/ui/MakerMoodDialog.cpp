@@ -1,6 +1,7 @@
 #include "engine/ui/MakerMoodDialog.hpp"
 
 #include "engine/ui/UiControls.hpp"
+#include "engine/ui/UiTheme.hpp"
 
 #include <algorithm>
 #include <array>
@@ -10,9 +11,8 @@
 namespace sokoban {
 namespace {
 
-constexpr Vec4 ink { 0.94f, 0.95f, 0.90f, 1.0f };
-constexpr Vec4 muted { 0.68f, 0.75f, 0.72f, 1.0f };
-constexpr Vec4 errorInk { 1.0f, 0.66f, 0.57f, 1.0f };
+using uiTheme::ink;
+using uiTheme::mutedInk;
 constexpr UiControlId nameId = 1;
 constexpr UiControlId firstPreset = 2;
 constexpr UiControlId firstSection = firstPreset + lightingMoods.size();
@@ -112,13 +112,13 @@ MakerMoodDialog::Action MakerMoodDialog::draw(
         return UiRect { panel.position + Vec2 { 12.0f + x, y } * scale,
                         Vec2 { w, h } * scale };
     };
-    ui.rect(sidebar, { 0.089f, 0.112f, 0.115f, 1.0f });
+    ui.rect(sidebar, uiTheme::paperShade);
     ui.pushClip(panel);
-    ui.rect(panel, { 0.075f, 0.095f, 0.098f, 1.0f });
+    ui.panel(panel, UiPanelPattern::Lattice);
     ui.text(
         bounds(0, 8, width, 26).position, "Custom mood", ink, 23.0f * scale);
     ui.text(
-        bounds(0, 40, width, 17).position, "Mood name", muted, 14.0f * scale);
+        bounds(0, 40, width, 17).position, "Mood name", mutedInk, 14.0f * scale);
     nameBounds_ = bounds(0, 59, width, 28);
     textSize_ = 16.0f * scale;
     if (const auto press = ui.mousePressPosition(); press && !pressHandled_)
@@ -158,7 +158,7 @@ MakerMoodDialog::Action MakerMoodDialog::draw(
     ui.text(
         bounds(0, 94, width, 17).position,
         "Start from a preset",
-        muted,
+        mutedInk,
         14.0f * scale);
     for (std::size_t i = 0; i < lightingMoods.size(); ++i) {
         const auto id = firstPreset + i;
@@ -172,9 +172,9 @@ MakerMoodDialog::Action MakerMoodDialog::draw(
     ui.text(
         bounds(0, 177, width, 17).position,
         "Color to edit",
-        muted,
+        mutedInk,
         14.0f * scale);
-    ui.rect(bounds(width - 24, 178, 24, 14), muted);
+    ui.rect(bounds(width - 24, 178, 24, 14), mutedInk);
     ui.rect(
         bounds(width - 23, 179, 22, 12),
         { std::min(color.x, 1.0f),
@@ -212,7 +212,7 @@ MakerMoodDialog::Action MakerMoodDialog::draw(
             true,
             scale);
         ui.text(
-            bounds(0, y, width, 17).position, labels[i], muted, 14.0f * scale);
+            bounds(0, y, width, 17).position, labels[i], mutedInk, 14.0f * scale);
         char number[24];
         std::snprintf(
             number, sizeof(number), "%.2f", static_cast<double>(value));
@@ -238,20 +238,37 @@ MakerMoodDialog::Action MakerMoodDialog::draw(
                             std::string_view label,
                             bool accent = false) {
         const auto& region = controls[id - 1];
-        (void)uiControls::button(
-            ui,
-            region.bounds,
-            "",
-            { .tone = accent ? uiControls::ButtonTone::Accent
-                             : uiControls::ButtonTone::Normal,
-              .focused = focus_ == id,
-              .enabled = region.enabled,
-              .contentScale = scale * 0.7f });
+        const auto tone = accent ? uiControls::ButtonTone::Accent
+                                 : uiControls::ButtonTone::Normal;
+        const bool selected = accent && id != saveId;
+        if (selected) {
+            ui.latticeSurface(
+                region.bounds,
+                uiTheme::selectedField,
+                focus_ == id ? uiTheme::brass : uiTheme::accent,
+                scale);
+            uiControls::selectionRule(
+                ui, region.bounds, uiTheme::accent, scale);
+        } else {
+            (void)uiControls::button(
+                ui,
+                region.bounds,
+                "",
+                { .tone = tone,
+                  .focused = focus_ == id,
+                  .enabled = region.enabled,
+                  .contentScale = scale * 0.7f });
+        }
         const float textWidth = ui.measureText(label, textSize_).x;
         const float fitted = textSize_ *
             std::min(1.0f, (region.bounds.size.x - 6.0f * scale) / textWidth);
         ui.centeredText(
-            region.bounds, label, region.enabled ? ink : muted, fitted);
+            region.bounds,
+            label,
+            selected
+                ? uiTheme::ink
+                : uiControls::buttonInk(tone, focus_ == id, region.enabled),
+            fitted);
     };
     const auto activated = interaction.activated;
     for (std::size_t i = 0; i < lightingMoods.size(); ++i) {
@@ -296,7 +313,7 @@ MakerMoodDialog::Action MakerMoodDialog::draw(
             ui.text(
                 position,
                 line,
-                error_.empty() ? muted : errorInk,
+                error_.empty() ? mutedInk : uiTheme::danger,
                 13.0f * scale);
             position.y += 15.0f * scale;
         }

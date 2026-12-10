@@ -1,4 +1,5 @@
 #include "engine/ui/UiTextField.hpp"
+#include "engine/ui/UiTheme.hpp"
 
 #include "engine/ui/UiTextEdit.hpp"
 
@@ -217,19 +218,14 @@ UiTextFieldResult UiTextField::draw(
         std::max(0.0f, layout.extent.x + caretWidth - content.size.x);
     scrollX_ = std::clamp(scrollX_, 0.0f, maxScroll);
 
-    const Vec4 border = focused ? Vec4 { 0.30f, 0.80f, 0.72f, 1.0f }
-                                : Vec4 { 0.31f, 0.36f, 0.35f, 1.0f };
-    ui.rect(bounds, border);
-    ui.rect(
-        { bounds.position + Vec2 { 1.0f, 1.0f },
-          bounds.size - Vec2 { 2.0f, 2.0f } },
-        { 0.11f, 0.14f, 0.14f, 1.0f });
+    ui.latticeSurface(bounds, options.enabled ? uiTheme::field : uiTheme::paperShade,
+        focused ? uiTheme::brass : uiTheme::rule, options.textSize / 17.0f);
     ui.pushClip(content);
     const Vec2 origin { content.position.x - scrollX_,
                         content.position.y +
                             (content.size.y - layout.lineHeight) * 0.5f };
-    const Vec4 ink = options.enabled ? Vec4 { 0.92f, 0.94f, 0.92f, 1.0f }
-                                     : Vec4 { 0.58f, 0.62f, 0.60f, 1.0f };
+    const Vec4 ink = options.enabled ? uiTheme::ink
+                                     : uiTheme::mutedInk;
     if (focused)
         drawRange(
             ui,
@@ -237,14 +233,14 @@ UiTextFieldResult UiTextField::draw(
             selected,
             origin,
             layout.lineHeight,
-            { 0.18f, 0.42f, 0.39f, 1.0f });
+            { 0.42f, 0.64f, 0.57f, 1.0f });
     if (!displayed.empty()) {
         ui.drawTextLayout(origin, layout, ink, options.textSize);
     } else {
         ui.text(
             { content.position.x, origin.y },
             options.placeholder,
-            { 0.57f, 0.62f, 0.60f, 1.0f },
+            uiTheme::mutedInk,
             options.textSize);
     }
     if (preedit) {
@@ -254,13 +250,13 @@ UiTextFieldResult UiTextField::draw(
             composition,
             { origin.x, origin.y + layout.lineHeight - 2.0f },
             1.5f,
-            { 0.56f, 0.86f, 0.80f, 1.0f });
+            uiTheme::brass);
     }
     if (focused) {
         result.caret = ui.visibleRect(
             { { origin.x + cursorX, origin.y + 1.0f },
               { caretWidth, std::max(1.0f, layout.lineHeight - 2.0f) } });
-        ui.rect(result.caret, { 0.85f, 0.98f, 0.94f, 1.0f });
+        ui.rect(result.caret, uiTheme::accent);
     }
     ui.popClip();
     return result;

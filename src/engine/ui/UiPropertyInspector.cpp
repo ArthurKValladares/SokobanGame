@@ -1,6 +1,8 @@
 #include "engine/ui/UiPropertyInspector.hpp"
+#include "engine/ui/UiTheme.hpp"
 
 #include "engine/ui/TextLayout.hpp"
+#include "engine/ui/UiColorValues.hpp"
 
 #include <algorithm>
 #include <utility>
@@ -14,10 +16,8 @@ constexpr float minimumColumnWidth = 76.0f;
 constexpr float noteSize = 14.0f;
 constexpr float headingSize = 15.0f;
 constexpr float lineHeight = 17.5f;
-constexpr Vec4 noteInk { 0.68f, 0.75f, 0.72f, 1.0f };
-constexpr Vec4 headingInk { 0.54f, 0.86f, 0.77f, 1.0f };
-constexpr Vec4 actionInk { 0.92f, 0.94f, 0.92f, 1.0f };
-constexpr Vec4 disabledInk { 0.50f, 0.52f, 0.51f, 0.72f };
+using uiTheme::mutedInk;
+using uiTheme::accent;
 
 } // namespace
 
@@ -220,30 +220,34 @@ UiControlId UiPropertyInspector::draw(const UiInteraction& interaction) const
             ui_.text(
                 bounds.position,
                 row.label,
-                row.heading ? headingInk : noteInk,
+                row.heading ? accent : mutedInk,
                 (row.heading ? headingSize : noteSize) * scale_);
             continue;
         }
-        (void)uiControls::button(
-            ui_,
-            bounds,
-            "",
-            {
-                .tone = row.tone,
-                .focused = interaction.focused == row.id,
-                .enabled = row.enabled,
-                .contentScale = 0.72f * scale_,
-            });
+        const bool focused = interaction.focused == row.id;
+        const bool selected = row.enabled && row.tone == uiControls::ButtonTone::Accent;
+        if (selected) {
+            ui_.latticeSurface(bounds, uiTheme::selectedField,
+                focused ? uiTheme::brass : uiTheme::accent, scale_);
+            uiControls::selectionRule(ui_, bounds, uiTheme::accent, scale_);
+        } else {
+            (void)uiControls::button(ui_, bounds, "",
+                { .tone = row.tone, .focused = focused, .enabled = row.enabled,
+                  .contentScale = 0.72f * scale_ });
+        }
         auto labelBounds = bounds;
         if (row.swatch) {
-            const auto color = *row.swatch;
+            const Vec3 color = ui::color::displayLinear(*row.swatch);
             const auto side = 13.0f * scale_;
             const UiRect swatch {
-                bounds.position + Vec2 { 6.0f * scale_, (bounds.size.y - side) * 0.5f },
+                bounds.position + Vec2 { 9.0f * scale_, (bounds.size.y - side) * 0.5f },
                 { side, side } };
-            ui_.rect(swatch, { color.x, color.y, color.z, 1.0f }, 2.0f * scale_);
-            labelBounds.position.x += 21.0f * scale_;
-            labelBounds.size.x -= 21.0f * scale_;
+            ui_.latticeSurface(swatch, toVec4(color, 1.0f), uiTheme::ink, scale_);
+            labelBounds.position.x += 25.0f * scale_;
+            labelBounds.size.x -= 25.0f * scale_;
+        } else if (selected) {
+            labelBounds.position.x += 6.0f * scale_;
+            labelBounds.size.x -= 6.0f * scale_;
         }
         const float size = 15.0f * scale_;
         const float textWidth = ui_.measureText(row.label, size).x;
@@ -254,7 +258,7 @@ UiControlId UiPropertyInspector::draw(const UiInteraction& interaction) const
             ui_.centeredText(
                 labelBounds,
                 row.label,
-                row.enabled ? actionInk : disabledInk,
+                selected ? uiTheme::ink : uiControls::buttonInk(row.tone, focused, row.enabled),
                 fitted);
         }
         if (row.enabled && interaction.activated == row.id) activated = row.id;

@@ -307,10 +307,9 @@ void ApplicationTools::drawShaderHotReloadOverlay(const VulkanRenderer& renderer
 void ApplicationTools::drawSessionMenu()
 {
 #if SOKOBAN_ENABLE_DEBUG_UI
-    ImGui::MenuItem("Resume here on next launch", nullptr, &resumeOnLaunch);
+    ImGui::MenuItem("Restore editor tool and layer with --edit", nullptr, &resumeOnLaunch);
     ImGui::TextDisabled(
-        "Skips the title, continues the active save slot, and reopens the "
-        "editor document.\nLaunch with --title to show the title once.");
+        "Applies when launching the last editor document with --edit.");
 #endif
 }
 

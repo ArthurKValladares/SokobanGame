@@ -181,10 +181,10 @@ inline constexpr Row propertyRows[] {
     { "Minecarts",
       "Choose an available launch direction and read the route summary." },
     { "Elevator route",
-      "Select an elevator in Properties and choose Edit Route. Enter layer "
-      "numbers separated by commas in travel order, including the platform's "
-      "own layer once. The preview starts there and shows the round trip. "
-      "Choose Apply to keep the route." },
+      "Select an elevator in Properties and choose Place Stops. Click heights on "
+      "the shaft in travel order, or use the side elevation. Drag a stop to "
+      "change its height. Earlier and Later change its order. Choose Apply "
+      "to keep the route. Edit Route also accepts a list of layer numbers." },
 };
 
 inline constexpr Row areaRows[] {
@@ -270,9 +270,9 @@ inline constexpr Row connectionRows[] {
       "Choose Color to preview a new group color on the board. Drag the picker "
       "aside for a better view, then choose Apply." },
     { "Elevator stops",
-      "Select the platform in Connect and choose Edit Route to reorder its "
-      "stops. To add or remove a single stop, switch to that layer and choose "
-      "Add Stop or Remove Stop." },
+      "Select the platform in Connect and choose Place Stops to edit its route "
+      "on the shaft. The platform's own height always has a stop. For a single "
+      "change on the active layer, choose Add Stop or Remove Stop." },
 };
 
 inline constexpr Row draftRows[] {

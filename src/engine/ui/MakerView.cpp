@@ -10,6 +10,7 @@
 #include "engine/ui/UiColorValues.hpp"
 #include "engine/ui/UiControls.hpp"
 #include "engine/ui/UiPropertyInspector.hpp"
+#include "engine/ui/UiTheme.hpp"
 
 #include <algorithm>
 #include <array>
@@ -46,15 +47,13 @@ constexpr float areaRowGap = 6.0f;
 constexpr float sidebarTabHeight = 27.0f;
 constexpr float sidebarTabInset = 6.0f;
 
-constexpr Vec4 background { 0.061f, 0.078f, 0.081f, 1.0f };
-constexpr Vec4 chrome { 0.089f, 0.112f, 0.115f, 1.0f };
-constexpr Vec4 divider { 0.22f, 0.30f, 0.29f, 1.0f };
-constexpr Vec4 ink { 0.94f, 0.95f, 0.90f, 1.0f };
-constexpr Vec4 mutedInk { 0.68f, 0.75f, 0.72f, 1.0f };
-constexpr Vec4 accentInk { 0.54f, 0.86f, 0.77f, 1.0f };
-constexpr Vec4 buttonInk { 0.92f, 0.94f, 0.92f, 1.0f };
-constexpr Vec4 disabledButtonInk { 0.50f, 0.52f, 0.51f, 0.72f };
-constexpr Vec4 errorInk { 1.0f, 0.66f, 0.57f, 1.0f };
+using uiTheme::ink;
+using uiTheme::mutedInk;
+constexpr Vec4 background = uiTheme::paperShade;
+constexpr Vec4 chrome = uiTheme::paper;
+constexpr Vec4 divider = uiTheme::rule;
+constexpr Vec4 accentInk = uiTheme::accent;
+constexpr Vec4 errorInk = uiTheme::danger;
 constexpr Vec4 removedTileInk { 0.94f, 0.07f, 0.09f, 1.0f };
 constexpr Vec4 addedTileInk { 0.05f, 0.33f, 0.98f, 1.0f };
 
@@ -217,7 +216,7 @@ struct ToolbarControl {
 };
 
 constexpr std::size_t toolbarControlCount = 38;
-constexpr std::size_t linkActionCapacity = 8;
+constexpr std::size_t linkActionCapacity = 9;
 
 void drawColorSwatch(UiContext& ui, UiRect bounds, Vec3 color, float scale)
 {
@@ -240,6 +239,23 @@ float fitLabel(
                                   : textSize;
 }
 
+void drawChoiceTile(
+    UiContext& ui,
+    UiRect bounds,
+    bool selected,
+    bool focused,
+    float scale)
+{
+    ui.latticeSurface(
+        bounds,
+        selected ? uiTheme::selectedField : uiTheme::field,
+        focused        ? uiTheme::brass
+            : selected ? uiTheme::accent
+                       : uiTheme::rule,
+        scale);
+    if (selected) uiControls::selectionRule(ui, bounds, uiTheme::accent, scale);
+}
+
 bool drawToolbarControl(
     UiContext& ui,
     const ToolbarControl& control,
@@ -250,21 +266,42 @@ bool drawToolbarControl(
     if (control.bounds.size.x <= 0.0f || control.bounds.size.y <= 0.0f)
         return false;
     ui.pushClip(control.bounds);
-    (void)uiControls::button(
-        ui,
-        control.bounds,
-        "",
-        {
-            .tone = control.accented ? uiControls::ButtonTone::Accent
-                                     : uiControls::ButtonTone::Normal,
-            .focused =
-                showFocus && interaction.focused == commandId(control.command),
-            .enabled = control.enabled,
-            .contentScale = 0.72f * scale,
-        });
+    const auto tone = control.accented ? uiControls::ButtonTone::Accent
+                                       : uiControls::ButtonTone::Normal;
+    const bool focused =
+        showFocus && interaction.focused == commandId(control.command);
+    const bool selectedTool = control.accented && control.enabled &&
+        control.command != MakerCommand::TestPlay &&
+        control.command != MakerCommand::ReturnToMaker;
+    if (selectedTool) {
+        drawChoiceTile(ui, control.bounds, true, focused, scale);
+    } else {
+        (void)uiControls::button(
+            ui,
+            control.bounds,
+            "",
+            { .tone = tone,
+              .focused = focused,
+              .enabled = control.enabled,
+              .contentScale = 0.72f * scale });
+    }
     const float normalTextSize = 24.0f * 0.72f * scale;
     UiRect labelBounds = control.bounds;
-    if (control.swatch && control.bounds.size.x >= 45.0f * scale) {
+    const Vec4 labelInk = selectedTool
+        ? ink
+        : uiControls::buttonInk(tone, focused, control.enabled);
+    const bool brushMode = control.command == MakerCommand::Paint ||
+        control.command == MakerCommand::Erase;
+    if (brushMode && control.bounds.size.x >= 74.0f * scale) {
+        uiControls::latticeMark(
+            ui,
+            control.bounds.position +
+                Vec2 { 15.0f * scale, control.bounds.size.y * 0.5f },
+            9.0f * scale,
+            labelInk);
+        labelBounds.position.x += 19.0f * scale;
+        labelBounds.size.x -= 19.0f * scale;
+    } else if (control.swatch && control.bounds.size.x >= 45.0f * scale) {
         const Vec2 swatchSize { 12.0f * scale, 12.0f * scale };
         const Vec2 swatchPosition = control.bounds.position +
             Vec2 { 7.0f * scale,
@@ -279,7 +316,7 @@ bool drawToolbarControl(
         ui.centeredText(
             labelBounds,
             control.label,
-            control.enabled ? buttonInk : disabledButtonInk,
+            labelInk,
             fitLabel(ui, control.label, normalTextSize, innerWidth));
     }
     ui.popClip();
@@ -368,7 +405,7 @@ std::array<ToolbarControl, toolbarControlCount> toolbarControls(
     const bool showSelectionActions = state.area.hasSelection &&
         (!state.area.mode || state.area.mode == AreaMode::Rectangle);
     const float areaSwitchWidth = std::clamp(
-        modeSwitch.position.x - layout.palette.position.x - 62.0f * scale,
+        modeSwitch.position.x - layout.palette.position.x - 70.0f * scale,
         0.0f,
         55.0f * scale);
     const UiRect areaSwitch = showingPalette ? UiRect {
@@ -699,7 +736,9 @@ MakerCommand drawToolbar(
     return command;
 }
 
-void drawChrome(UiContext& ui, const MakerLayout& layout)
+} // namespace
+
+void MakerView::drawChrome(UiContext& ui, const MakerLayout& layout)
 {
     const UiRect board = layout.board;
     const float scale = layout.scale;
@@ -717,7 +756,7 @@ void drawChrome(UiContext& ui, const MakerLayout& layout)
     ui.rect({ { 0.0f, bottom }, { width, height - bottom } }, background);
     ui.rect(layout.toolbar, chrome);
     ui.rect(layout.footer, chrome);
-    ui.rect(layout.palette, chrome);
+    ui.panel(layout.palette);
     ui.divider({ { 0.0f, layout.toolbar.size.y - scale }, { width, scale } });
     ui.divider({ layout.footer.position, { width, scale } });
 
@@ -737,6 +776,8 @@ void drawChrome(UiContext& ui, const MakerLayout& layout)
     ui.rect({ { right, board.position.y }, { scale, board.size.y } }, divider);
 }
 
+namespace {
+
 void drawTitle(
     UiContext& ui,
     const MakerLayout& layout,
@@ -749,8 +790,21 @@ void drawTitle(
     ui.pushClip(
         { {},
           { std::max(0.0f, right - margin * scale), layout.toolbar.size.y } });
-    const Vec2 position =
-        Vec2 { margin + 4.0f, stacked ? 1.0f : 17.0f } * scale;
+    Vec2 position = Vec2 { margin + 4.0f, stacked ? 1.0f : 17.0f } * scale;
+    if (!stacked && right >= 168.0f * scale) {
+        // The isometric tile on the nameplate echoes the board's projection.
+        const Vec2 center = position + Vec2 { 9, 13 } * scale;
+        const Vec2 top = center - Vec2 { 0, 5 } * scale;
+        const Vec2 bottom = center + Vec2 { 0, 5 } * scale;
+        const Vec2 lip = Vec2 { 0, 4 } * scale;
+        for (float side : { -1.0f, 1.0f }) {
+            const Vec2 corner = center + Vec2 { 9 * side, 0 } * scale;
+            ui.line(top, corner, uiTheme::brass, 1.5f * scale);
+            ui.line(corner, bottom, uiTheme::brass, 1.5f * scale);
+            ui.line(corner + lip, bottom + lip, uiTheme::brass, 1.5f * scale);
+        }
+        position.x += 28.0f * scale;
+    }
     ui.text(
         position,
         title,
@@ -925,30 +979,22 @@ void drawTileThumbnail(
     float fallbackSize,
     const MakerViewInput& input)
 {
-    constexpr float cornerRadiusRatio = 0.16f;
     const RenderTexture texture =
         input.tileThumbnail ? input.tileThumbnail(tile) : noTexture;
     if (!texture.isNone()) {
-        ui.textureImage(
-            bounds,
-            texture,
-            { {}, { 1.0f, 1.0f } },
-            { 1.0f, 1.0f, 1.0f, 1.0f },
-            {},
-            bounds.size.x * cornerRadiusRatio);
+        ui.textureImage(bounds, texture);
     } else {
         const Vec2 size { fallbackSize, fallbackSize };
         ui.rect(
             { bounds.position + (bounds.size - size) * 0.5f, size },
-            tileColor(tile),
-            fallbackSize * cornerRadiusRatio);
+            tileColor(tile));
     }
 }
 
 void drawSelectorThumbnail(UiContext& ui, UiRect bounds)
 {
     const float scale = std::min(bounds.size.x, bounds.size.y) / 28.0f;
-    ui.rect(bounds, { 0.72f, 0.74f, 0.73f, 1.0f }, 4.0f * scale);
+    ui.rect(bounds, { 0.72f, 0.74f, 0.73f, 1.0f });
     ui.rect(
         { bounds.position + Vec2 { 8.0f, 6.0f } * scale,
           Vec2 { 2.0f, 17.0f } * scale },
@@ -965,7 +1011,7 @@ void drawDecorationThumbnail(
     TileDecorations::Style style)
 {
     const float scale = std::min(bounds.size.x, bounds.size.y) / 28.0f;
-    ui.rect(bounds, { 0.17f, 0.23f, 0.20f, 1.0f }, 4.0f * scale);
+    ui.rect(bounds, { 0.17f, 0.23f, 0.20f, 1.0f });
     const auto shape = [&](Vec2 position, Vec2 size, Vec4 color, float radius) {
         ui.rect(
             { bounds.position + position * scale, size * scale },
@@ -1112,9 +1158,9 @@ void drawPlacementHint(
         hintBounds.position.y = board.position.y + inset;
     }
     ui.pushClip(board);
-    ui.rect(hintBounds, background);
     const Vec4 color = blocked ? errorInk : accentInk;
-    ui.rect({ hintBounds.position, { width, scale } }, color);
+    ui.latticeSurface(hintBounds, uiTheme::paper, color, scale);
+    uiControls::selectionRule(ui, hintBounds, color, scale);
     float y = hintBounds.position.y + inset * 0.5f;
     for (const auto& line : lines) {
         ui.text({ hintBounds.position.x + inset, y }, line, color, textSize);
@@ -1342,7 +1388,14 @@ MakerViewAction drawLinkInspector(
             *inspector.elevatorStopOnLayer ? "Remove Stop" : "Add Stop",
             true);
     }
-    addAction(MakerCommand::EditElevatorRoute, "Edit Route", inspector.canEditElevatorRoute);
+    addAction(
+        MakerCommand::EditElevatorRoute,
+        "Edit Route",
+        inspector.canEditElevatorRoute);
+    addAction(
+        MakerCommand::PlaceElevatorStops,
+        "Place Stops",
+        inspector.canEditElevatorRoute);
     constexpr int buttonColumns = 2;
     const float buttonWidth = (width - gap) / buttonColumns;
     const float buttonHeight = 29.0f * scale;
@@ -1492,19 +1545,18 @@ MakerViewAction drawLinkInspector(
         const UiRect row = rowBounds(i);
         if (ui.visibleRect(row).size.y <= 0.0f) continue;
         const bool active = inspector.activeGroup == i;
-        const bool clicked = uiControls::button(
+        const UiControlId id = firstLinkGroupId + i;
+        drawChoiceTile(
             ui,
-            interaction,
-            firstLinkGroupId + i,
             row,
-            "",
-            active ? uiControls::ButtonTone::Accent
-                   : uiControls::ButtonTone::Normal);
-        if (clicked && !active) {
+            active,
+            interaction.focused == id || interaction.hovered == id,
+            scale);
+        if (interaction.activated == id && !active) {
             result.command = MakerCommand::AssignLinkGroup;
             result.linkGroup = i;
         }
-        float textInset = 7.0f * scale;
+        float textInset = 10.0f * scale;
         if (i < inspector.groupColors.size()) {
             const Vec2 size { 11.0f * scale, 11.0f * scale };
             drawColorSwatch(
@@ -2046,7 +2098,12 @@ MakerViewAction drawMakerDetailsPanel(
                 inspector.heading("Travel order");
                 if (!properties.elevatorStops.empty())
                     inspector.note(properties.elevatorStops);
-                button("Edit Route", { .command = MakerCommand::EditElevatorRoute });
+                button(
+                    "Edit Route",
+                    { .command = MakerCommand::EditElevatorRoute });
+                button(
+                    "Place Stops",
+                    { .command = MakerCommand::PlaceElevatorStops });
                 if (properties.elevatorStopOnLayer) {
                     inspector.heading(
                         "Active layer " + std::to_string(state.layer + 1));
@@ -2264,7 +2321,10 @@ MakerViewAction drawMakerProblemsPanel(
                     Vec2 { 8.0f, 7.0f + static_cast<float>(line) * 17.0f } *
                         scale,
                 label,
-                errorInk,
+                interaction.focused == id
+                    ? uiControls::buttonInk(
+                          uiControls::ButtonTone::Normal, true)
+                    : errorInk,
                 fitLabel(ui, label, textSize, textWidth));
         }
         std::string location = problem.screen
@@ -2278,7 +2338,9 @@ MakerViewAction drawMakerProblemsPanel(
         ui.text(
             row.position + Vec2 { 8.0f, 44.0f } * scale,
             location,
-            mutedInk,
+            interaction.focused == id
+                ? uiControls::buttonInk(uiControls::ButtonTone::Normal, true)
+                : mutedInk,
             fitLabel(ui, location, 13.0f * scale, textWidth));
         ui.popClip();
     }
@@ -2287,6 +2349,30 @@ MakerViewAction drawMakerProblemsPanel(
 }
 
 } // namespace
+
+UiRect MakerView::sceneViewport(UiRect bounds, Vec2 source)
+{
+    const Vec2 start { std::ceil(bounds.position.x),
+                       std::ceil(bounds.position.y) };
+    const Vec2 end {
+        std::floor(bounds.position.x + bounds.size.x),
+        std::floor(bounds.position.y + bounds.size.y),
+    };
+    const Vec2 available = end - start;
+    if (source.x <= 0.0f || source.y <= 0.0f || available.x <= 0.0f ||
+        available.y <= 0.0f) {
+        return { start, {} };
+    }
+    const float scale =
+        std::min(available.x / source.x, available.y / source.y);
+    const Vec2 size { std::floor(source.x * scale),
+                      std::floor(source.y * scale) };
+    const Vec2 spare = available - size;
+    return {
+        start + Vec2 { std::floor(spare.x * 0.5f), std::floor(spare.y * 0.5f) },
+        size,
+    };
+}
 
 MakerLayout MakerView::layout(Vec2 viewport, float scale)
 {
@@ -2525,16 +2611,7 @@ MakerViewAction MakerView::drawVariationMenu(
         ui.cancelPointerInteraction();
         return {};
     }
-    ui.rect(
-        { panel.position + Vec2 { 3, 5 } * scale, panel.size },
-        { 0, 0, 0, 0.38f },
-        15.0f * scale);
-    ui.rect(panel, { 0.025f, 0.032f, 0.031f, 1 }, 14.0f * scale);
-    ui.rect(
-        { panel.position + Vec2 { 1, 1 } * scale,
-          panel.size - Vec2 { 2, 2 } * scale },
-        { 0.006f, 0.009f, 0.009f, 1 },
-        13.0f * scale);
+    ui.panel(panel, UiPanelPattern::Diamonds);
     const auto title = decorating
         ? TileDecorations::styleLabel(*variationDecoration_)
         : makerPaletteVariants::tileFamilyLabel(current);
@@ -2705,26 +2782,19 @@ MakerViewAction MakerView::drawVariationMenu(
         const auto id = 100 + index;
         const bool focused = interaction.focused == id;
         const bool highlighted = focused || interaction.hovered == id;
-        const float radius =
-            option.color ? option.bounds.size.x * 0.5f : 7.0f * scale;
-        ui.rect(
+        ui.latticeSurface(
             option.bounds,
-            option.selected   ? accentInk
-                : highlighted ? mutedInk
-                              : Vec4 { 0.035f, 0.047f, 0.046f, 1 },
-            radius);
-        ui.rect(
-            { option.bounds.position + Vec2 { 1.5f, 1.5f } * scale,
-              option.bounds.size - Vec2 { 3, 3 } * scale },
-            option.selected ? Vec4 { 0.025f, 0.10f, 0.085f, 1 }
-                            : Vec4 { 0.012f, 0.018f, 0.019f, 1 },
-            radius - scale);
+            option.selected ? uiTheme::selectedField : uiTheme::field,
+            highlighted           ? uiTheme::brass
+                : option.selected ? uiTheme::accent
+                                  : uiTheme::rule,
+            scale);
         const UiRect icon { option.bounds.position + Vec2 { 4, 4 } * scale,
                             option.bounds.size - Vec2 { 8, 8 } * scale };
         if (option.randomVariation.value_or(false)) {
             ui.centeredText(icon, "Random", accentInk, 10.0f * scale);
         } else if (option.color) {
-            ui.rect(icon, *option.color, icon.size.x * 0.5f);
+            ui.rect(icon, *option.color);
         } else if (option.decoration && option.orientation) {
             makerPaletteVariants::drawDecorationOrientation(
                 ui, icon, *option.decoration, option.selected);
@@ -2734,19 +2804,23 @@ MakerViewAction MakerView::drawVariationMenu(
                 option.decoration->randomVariation
                     ? "Random"
                     : std::to_string(option.decoration->variant + 1),
-                makerPaletteVariants::decorationColor(option.decoration->style),
-                (option.decoration->randomVariation ? 9.0f : 21.0f) * scale);
+                ink,
+                (option.decoration->randomVariation ? 11.0f : 21.0f) * scale);
         } else if (option.tile) {
             drawTileThumbnail(ui, icon, *option.tile, 24.0f * scale, input);
         }
         if (option.selected) {
-            const UiRect check {
+            const UiRect stamp {
                 option.bounds.position +
-                    Vec2 { option.bounds.size.x - 15.0f * scale, 0 },
-                Vec2 { 15, 15 } * scale
+                    Vec2 { option.bounds.size.x - 14.0f * scale, 0 },
+                Vec2 { 14, 14 } * scale
             };
-            ui.rect(check, background, 7.0f * scale);
-            makerPaletteVariants::drawSelectionCheck(ui, check, ink);
+            ui.rect(stamp, uiTheme::accent);
+            uiControls::latticeMark(
+                ui,
+                stamp.position + stamp.size * 0.47f,
+                7.0f * scale,
+                uiTheme::onAccent);
         }
         if (interaction.hovered == id || focused) hint = option.label;
         if (interaction.activated == id) {
@@ -2822,7 +2896,7 @@ MakerViewAction MakerView::drawToolbarOverflow(
         return {};
     }
 
-    ui.panel(panel);
+    ui.panel(panel, UiPanelPattern::Diamonds);
     const UiRect list { panel.position + Vec2 { inset, inset },
                         { panelWidth - 3.0f * inset,
                           panelHeight - 2.0f * inset } };
@@ -3417,31 +3491,48 @@ MakerViewAction MakerView::drawEditorControls(
         const auto visible = ui.visibleRect(bounds);
         if (visible.size.y <= 0.0f) continue;
         if (tool) {
-            if (uiControls::button(ui, interaction, id, bounds, tool->label))
-                result.command = tool->command;
+            (void)uiControls::button(ui, bounds, tool->label,
+                { .focused = paletteKeyboardFocus_ && interaction.focused == id,
+                  .contentScale = 0.70f * scale });
+            if (interaction.activated == id) result.command = tool->command;
             continue;
         }
         if (!tile && !selector && !decoration) {
             const bool collapsed = collapsedSections[section];
-            const bool toggled = uiControls::button(
-                ui,
-                interaction,
-                id,
-                bounds,
-                "",
-                uiControls::ButtonTone::Normal);
+            const bool focused = interaction.focused == id;
+            if (focused || interaction.hovered == id)
+                drawChoiceTile(ui, bounds, false, focused, scale);
+            const Vec4 labelInk = accentInk;
+            const float labelWidth =
+                ui.measureText(groups[section].label, 15.0f * scale).x;
             ui.text(
-                bounds.position + Vec2 { 9.0f, 4.0f } * scale,
+                bounds.position + Vec2 { 9, 4 } * scale,
                 groups[section].label,
-                ink,
+                labelInk,
                 15.0f * scale);
-            ui.text(
-                bounds.position +
-                    Vec2 { bounds.size.x - 20.0f * scale, 4.0f * scale },
-                collapsed ? "\xe2\x96\xb8" : "\xe2\x96\xbe",
-                accentInk,
-                13.0f * scale);
-            if (toggled) collapsedSections[section] = !collapsed;
+            const Vec2 mark = bounds.position +
+                Vec2 { bounds.size.x - 14.0f * scale, 13.0f * scale };
+            const float ruleStart =
+                bounds.position.x + 16.0f * scale + labelWidth;
+            if (ruleStart < mark.x - 12.0f * scale)
+                ui.line(
+                    { ruleStart, mark.y },
+                    { mark.x - 12.0f * scale, mark.y },
+                    focused ? uiTheme::brass : divider,
+                    scale);
+            const Vec2 tip =
+                mark + (collapsed ? Vec2 { 3, 0 } : Vec2 { 0, 3 }) * scale;
+            for (float side : { -1.0f, 1.0f })
+                ui.line(
+                    tip,
+                    mark +
+                        (collapsed ? Vec2 { -1, side * 4 }
+                                   : Vec2 { side * 4, -1 }) *
+                            scale,
+                    labelInk,
+                    1.5f * scale);
+            if (interaction.activated == id)
+                collapsedSections[section] = !collapsed;
             continue;
         }
         const bool selected = !state.erasing &&
@@ -3450,18 +3541,11 @@ MakerViewAction MakerView::drawEditorControls(
                  : selector ? state.placingSelector
                             : !state.placingSelector && !state.tileDecoration &&
                      selectedTile(*tile, state.brush));
-        if (uiControls::button(
-                ui,
-                bounds,
-                "",
-                {
-                    .tone = selected ? uiControls::ButtonTone::Accent
-                                     : uiControls::ButtonTone::Normal,
-                    .focused = input.interactive && paletteKeyboardFocus_ &&
-                        focus_ == id,
-                    .activate = interaction.activated == id,
-                    .contentScale = 0.72f * scale,
-                })) {
+        const bool focused =
+            input.interactive && paletteKeyboardFocus_ && focus_ == id;
+        if (selected || focused || interaction.hovered == id)
+            drawChoiceTile(ui, bounds, selected, focused, scale);
+        if (interaction.activated == id) {
             if (decoration) {
                 auto brush =
                     state.tileDecoration.value_or(TileDecorations::Brush {});
@@ -3490,7 +3574,7 @@ MakerViewAction MakerView::drawEditorControls(
                 }
             }
         }
-        const UiRect icon { bounds.position + Vec2 { 4.0f, 2.0f } * scale,
+        const UiRect icon { bounds.position + Vec2 { 7.0f, 2.0f } * scale,
                             Vec2 { 28.0f, 28.0f } * scale };
         if (decoration)
             drawDecorationThumbnail(ui, icon, *decoration);
@@ -3525,12 +3609,15 @@ MakerViewAction MakerView::drawEditorControls(
                 ? makerPaletteVariants::decorationColor(*decoration)
                 : makerPaletteVariants::tileSwatchColor(*tile).value_or(
                       accentInk);
-            ui.rect(dot, active ? ink : background, dot.size.x * 0.5f);
+            ui.latticeSurface(
+                dot,
+                uiTheme::field,
+                active ? uiTheme::brass : uiTheme::rule,
+                scale);
             ui.rect(
                 { dot.position + Vec2 { 4, 4 } * scale,
                   dot.size - Vec2 { 8, 8 } * scale },
-                color,
-                7.0f * scale);
+                color);
             if (interaction.activated == dotId) {
                 variationTile_ = tile;
                 variationDecoration_ = decoration;
@@ -3634,7 +3721,7 @@ MakerCommand MakerView::drawPlaytest(
         title,
         solved ? accentInk : ink);
     const float hintLeft =
-        ui.measureText(title, 24.0f * scale).x + 36.0f * scale;
+        ui.measureText(title, 24.0f * scale).x + 64.0f * scale;
     const float hintWidth =
         returnControl.bounds.position.x - 12.0f * scale - hintLeft;
     if (!hint.empty() && hintWidth > 0.0f) {
@@ -3854,8 +3941,8 @@ MakerOverworldMapAction MakerView::drawOverworldMap(
         overworldMapFocus_ = interaction.focused;
     }
 
-    ui.rect({ {}, viewport }, { 0.012f, 0.016f, 0.017f, 0.72f });
-    ui.panel(panel);
+    ui.rect({ {}, viewport }, uiTheme::veil);
+    ui.panel(panel, UiPanelPattern::Diamonds);
     ui.pushClip(panel);
     ui.text(
         panel.position + Vec2 { inset, 15.0f * scale },
@@ -3918,11 +4005,10 @@ MakerOverworldMapAction MakerView::drawOverworldMap(
                 ui.rect(
                     { position,
                       block - Vec2 { 2.0f * cellInset, 2.0f * cellInset } },
-                    { 0.22f, 0.30f, 0.29f, 0.22f + density * 0.78f });
+                    { accentInk.x, accentInk.y, accentInk.z, 0.22f + density * 0.78f });
             }
         }
     }
-    constexpr Vec4 hoverFill { 0.30f, 0.49f, 0.46f, 1.0f };
     for (std::size_t index = 0; index < occupants.size(); ++index) {
         const auto occupant = occupants[index];
         const UiControlId id = firstSlotId + index;
@@ -3934,18 +4020,21 @@ MakerOverworldMapAction MakerView::drawOverworldMap(
         const UiRect face { cell.position + Vec2 { cellInset, cellInset },
                             cell.size -
                                 Vec2 { 2.0f * cellInset, 2.0f * cellInset } };
-        ui.rect(
-            face,
-            selected        ? accentInk
-                : highlight ? hoverFill
-                            : chrome,
-            std::min(4.0f * scale, pitch * 0.15f));
+        if ((selected || highlight) && pitch >= 18.0f * scale) {
+            drawChoiceTile(ui, face, selected, highlight, scale);
+        } else {
+            ui.rect(
+                face,
+                selected        ? accentInk
+                    : highlight ? uiTheme::field
+                                : chrome);
+        }
         if (occupant != 0 && pitch >= 18.0f * scale) {
             const auto label = std::to_string(occupant);
             ui.centeredText(
                 face,
                 label,
-                selected ? background : ink,
+                ink,
                 fitLabel(ui, label, 17.0f * scale, face.size.x - 4.0f * scale));
         }
     }
@@ -4039,8 +4128,8 @@ MakerOverworldMapAction MakerView::drawOverworldMap(
             confirmButton.position - Vec2 { 94.0f * scale + gap, 0.0f },
             { 94.0f * scale, buttonHeight },
         };
-        ui.rect({ {}, viewport }, { 0.012f, 0.016f, 0.017f, 0.72f });
-        ui.panel(confirm);
+        ui.rect({ {}, viewport }, uiTheme::veil);
+        ui.panel(confirm, UiPanelPattern::Diamonds);
         ui.pushClip(confirm);
         const auto title =
             "Delete screen " + std::to_string(*overworldMapDelete_) + "?";
@@ -4156,13 +4245,9 @@ bool MakerView::drawHelp(
         { right - closeWidth, panel.position.y + 11.0f * scale },
         { closeWidth, 34.0f * scale },
     };
-    ui.rect({ {}, viewport }, { 0.012f, 0.016f, 0.017f, 0.72f });
-    ui.panel(panel);
+    ui.rect({ {}, viewport }, uiTheme::veil);
+    ui.panel(panel, UiPanelPattern::Diamonds);
     ui.pushClip(panel);
-    ui.rect(
-        { panel.position + Vec2 { scale, scale },
-          { panel.size.x - 2.0f * scale, headerHeight - scale } },
-        chrome);
     ui.divider({ { panel.position.x, panel.position.y + headerHeight },
                  { panel.size.x, scale } });
     ui.pushClip({ panel.position + Vec2 { inset, 0.0f },
@@ -4306,7 +4391,7 @@ MakerCameraDialogAction MakerView::drawCameraDialog(
                             { buttonWidth, height * scale } };
         };
     ui.pushClip(panel);
-    ui.rect(panel, chrome);
+    ui.panel(panel, UiPanelPattern::Lattice);
     ui.text(
         position(12.0f),
         "Board Camera",
@@ -4405,13 +4490,13 @@ MakerCameraDialogAction MakerView::drawCameraDialog(
     cameraDialogFocus_ = interaction.focused;
     for (const auto& [region, label] : controls) {
         if (region.id == resetPose && !state.detached) continue;
+        const auto tone = region.id == apply ? uiControls::ButtonTone::Accent : uiControls::ButtonTone::Normal;
         (void)uiControls::button(
             ui,
             region.bounds,
             "",
             {
-                .tone = region.id == apply ? uiControls::ButtonTone::Accent
-                                           : uiControls::ButtonTone::Normal,
+                .tone = tone,
                 .focused = interaction.focused == region.id,
                 .activate = interaction.activated == region.id,
                 .enabled = region.enabled,
@@ -4420,7 +4505,8 @@ MakerCameraDialogAction MakerView::drawCameraDialog(
         ui.centeredText(
             region.bounds,
             label,
-            region.enabled ? buttonInk : disabledButtonInk,
+            uiControls::buttonInk(
+                tone, interaction.focused == region.id, region.enabled),
             fitLabel(
                 ui, label, 16.0f * scale, region.bounds.size.x - 6.0f * scale));
     }

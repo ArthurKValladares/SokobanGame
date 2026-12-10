@@ -771,6 +771,7 @@ add_library(sokoban_ui STATIC
     src/engine/ui/InputPrompts.cpp
     src/engine/ui/MenuKit.cpp
     src/engine/ui/MakerView.cpp
+    src/engine/ui/MakerElevatorPlacement.cpp
     src/engine/ui/OptionsMenu.cpp
     src/engine/ui/SdlTextInput.cpp
     src/engine/ui/SelectorPrompt.cpp
@@ -1430,6 +1431,8 @@ if(SOKOBAN_BUILD_TESTS)
         add_test(NAME maker_wiring_projection COMMAND sokoban_preview_rendering_tests --maker-wiring)
         set_tests_properties(maker_wiring_projection PROPERTIES LABELS "vulkan;render;ui" TIMEOUT 60)
         add_test(NAME ui_color_gradient_gpu COMMAND sokoban_preview_rendering_tests --ui-color-gradient)
+        add_test(NAME menu_overlays_gpu COMMAND sokoban_preview_rendering_tests --menu-overlays)
+        set_tests_properties(menu_overlays_gpu PROPERTIES LABELS "vulkan;render;ui" TIMEOUT 120)
         set_tests_properties(ui_color_gradient_gpu PROPERTIES LABELS "vulkan;render;ui" TIMEOUT 60)
         add_test(NAME resize_preview_gpu
             COMMAND sokoban_preview_rendering_tests --resize-preview

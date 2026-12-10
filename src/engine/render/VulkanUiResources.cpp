@@ -1,6 +1,5 @@
 #include "engine/render/VulkanUiResources.hpp"
 
-#include "engine/render/ImageData.hpp"
 #include "engine/render/VulkanMemoryAllocator.hpp"
 #include "engine/render/VulkanResourceUtils.hpp"
 #include "engine/ui/FontAtlas.hpp"
@@ -9,6 +8,7 @@
 #include <algorithm>
 #include <span>
 #include <stdexcept>
+#include <vector>
 
 namespace sokoban {
 namespace {
@@ -172,17 +172,11 @@ void VulkanUiResources::create(
     VkDevice device,
     VkCommandPool commandPool,
     VkQueue graphicsQueue,
-    const FontAtlas& font,
-    const ImageData& titleBackground)
+    const FontAtlas& font)
 {
     destroy();
     if (font.width() == 0 || font.height() == 0 || font.pixels().empty()) {
         throw std::runtime_error("UI font atlas contains no pixels");
-    }
-    if (titleBackground.width == 0 ||
-        titleBackground.height == 0 ||
-        titleBackground.rgba.empty()) {
-        throw std::runtime_error("Title background contains no pixels");
     }
     device_ = device;
     allocator_ = &allocator;
@@ -206,15 +200,6 @@ void VulkanUiResources::create(
             emptyCurves.empty() ? std::span<const std::byte>(font.curvePixels()) : std::span<const std::byte>(emptyCurves));
         fontRevision_ = font.updatesSince(0).revision;
         curveRevision_ = font.updatesSince(0, true).revision;
-        titleBackgroundImage_ = uploadImage(
-            allocator,
-            device_,
-            commandPool,
-            graphicsQueue,
-            titleBackground.width,
-            titleBackground.height,
-            VK_FORMAT_R8G8B8A8_SRGB,
-            titleBackground.rgba);
 
         const VkSamplerCreateInfo samplerInfo {
             .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
@@ -345,8 +330,6 @@ void VulkanUiResources::destroy()
         if (sampler_) {
             vkDestroySampler(device_, sampler_, nullptr);
         }
-        vulkanResources::destroyImage(
-            *allocator_, device_, titleBackgroundImage_);
         vulkanResources::destroyImage(*allocator_, device_, fontImage_);
         vulkanResources::destroyImage(*allocator_, device_, curveImage_);
     }
@@ -355,7 +338,6 @@ void VulkanUiResources::destroy()
     curveImage_ = {};
     font_ = nullptr;
     fontRevision_ = 0; curveRevision_ = 0;
-    titleBackgroundImage_ = {};
     fontImage_ = {};
     device_ = VK_NULL_HANDLE;
     allocator_ = nullptr;

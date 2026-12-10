@@ -73,9 +73,7 @@ static_assert(static_cast<uint32_t>(DrawMaterialMode::ManifestTexture)
 static_assert(static_cast<uint32_t>(DrawMaterialMode::GltfMaterial)
     == static_cast<uint32_t>(ModelMaterialMode::PrimitiveMaterials));
 
-// Which shading path a UI command takes. A switch rather than the nested
-// ternary this replaced, so adding a UiDrawKind is a compiler error here
-// instead of silently falling through to the title background.
+// Keep this switch exhaustive so each new UI command has an explicit shading path.
 [[nodiscard]] constexpr DrawMaterialMode uiDrawMaterialMode(UiDrawKind kind)
 {
     switch (kind) {
@@ -85,10 +83,12 @@ static_assert(static_cast<uint32_t>(DrawMaterialMode::GltfMaterial)
         return DrawMaterialMode::SceneImage;
     case UiDrawKind::TextureImage:
         return DrawMaterialMode::TextureImage;
-    case UiDrawKind::Image:
-        return DrawMaterialMode::TitleBackground;
+    case UiDrawKind::PanelPaper:
+        return DrawMaterialMode::PanelArtwork;
     case UiDrawKind::ColorGradient:
         return DrawMaterialMode::UiColorGradient;
+    case UiDrawKind::LatticeSurface:
+        return DrawMaterialMode::UiLatticeSurface;
     case UiDrawKind::Solid:
     case UiDrawKind::Line:
         break;
@@ -5322,6 +5322,9 @@ private:
             std::ranges::transform(command.gradientColors, passData.begin(), [](Vec3 color) {
                 return Vec4 { color.x, color.y, color.z, 1.0f };
             });
+        } else if (command.kind == UiDrawKind::LatticeSurface) {
+            passData[0] = command.lattice.etching;
+            passData[1].z = command.lattice.scale;
         }
         const GpuDrawInstance constants {
             .vertices = {

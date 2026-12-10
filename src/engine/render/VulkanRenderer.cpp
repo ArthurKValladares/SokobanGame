@@ -12,7 +12,6 @@
 #include "engine/render/VulkanDeviceSelection.hpp"
 #include "engine/render/VulkanFrameCapture.hpp"
 #include "engine/render/VulkanResourceUtils.hpp"
-#include "engine/ui/UiConfig.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -391,8 +390,7 @@ VulkanRenderer::VulkanRenderer(
                 deviceContext_.device(),
                 deviceContext_.commandPool(),
                 deviceContext_.graphicsQueue(),
-                uiFont,
-                loadRgbaImage(assetRoot_ / config::titleBackgroundPath));
+                uiFont);
             now = StartupClock::now();
             uiResourcesMicroseconds =
                 std::chrono::duration_cast<std::chrono::microseconds>(
@@ -2206,10 +2204,6 @@ VulkanSceneDescriptors::Resources VulkanRenderer::descriptorResources(
             .imageView = uiResources_.fontImageView(),
         },
         .uiCurves = { .sampler = uiResources_.curveSampler(), .imageView = uiResources_.curveImageView() },
-        .titleBackground = {
-            .sampler = uiResources_.sampler(),
-            .imageView = uiResources_.titleBackgroundImageView(),
-        },
         .cloudLight = {
             .sampler = cloudLightPass_.sampler(),
             .imageView = cloudLightPass_.imageView(),

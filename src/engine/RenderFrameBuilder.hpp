@@ -130,6 +130,11 @@ public:
             const Puzzle::Definition* definition = nullptr;
         };
 
+        struct ElevatorRoutePreview {
+            GridPosition3 cell;
+            std::span<const int> levels;
+        };
+
         const AssetManifest& manifest;
         const PuzzleEditor& editor;
         const PresentationSettings& settings;
@@ -177,6 +182,7 @@ public:
         const MoodLibrary* moodLibrary = nullptr;
         std::span<const GroundMaskPreview> groundMaskPreviews {};
         DecorationPickFilter decorationPickFilter = DecorationPickFilter::All;
+        std::optional<ElevatorRoutePreview> elevatorRoutePreview {};
     };
 
     [[nodiscard]] static RenderFrameData buildGameplay(const GameplayInput& input);

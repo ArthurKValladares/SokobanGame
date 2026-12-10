@@ -14,6 +14,10 @@ struct CampaignContent {
 };
 
 [[nodiscard]] CampaignContent loadCampaignContent(
-    const std::filesystem::path& contentRoot, CampaignSession session = {});
+    const std::filesystem::path& contentRoot, CampaignSession session = {},
+    const PlayerProfile* profile = nullptr);
+// Existing saves replay undo from the original spawn. Slot changes can switch
+// between that board and the current one without changing the campaign.
+[[nodiscard]] bool campaignStartNeedsReload(const OverworldMap& map, const PlayerProfile& profile);
 
 } // namespace sokoban

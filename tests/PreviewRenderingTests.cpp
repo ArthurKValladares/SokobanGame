@@ -22,6 +22,10 @@
 #include "engine/render/VulkanRenderer.hpp"
 #include "engine/render/WaterGeometry.hpp"
 #include "engine/ui/FontAtlas.hpp"
+#include "engine/ui/LecternDialog.hpp"
+#include "engine/ui/OptionsMenu.hpp"
+#include "engine/ui/TitleScreen.hpp"
+#include "engine/ui/MakerElevatorShaft.hpp"
 #include "engine/ui/MakerScreenBoundaries.hpp"
 #include "engine/ui/MakerView.hpp"
 #include "engine/ui/SelectorPrompt.hpp"
@@ -42,6 +46,7 @@
 #include <iostream>
 #include <memory>
 #include <optional>
+#include <ranges>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -111,6 +116,182 @@ double difference(const ImageData& left, const ImageData& right,
 }
 
 void saveRippleEvidence(const std::filesystem::path& path, const ImageData& image);
+
+void verifyPaperPatterns(const ImageData& lattice, const ImageData& diamonds, UiRect panel)
+{
+    // Sample whole patches a few pixels inside the sheet so the frame and
+    // shadow cannot count as pattern. Local contrast also ignores flat tints.
+    const auto width = static_cast<uint32_t>(panel.size.x * 0.2f);
+    const auto height = static_cast<uint32_t>(panel.size.y * 0.2f);
+    constexpr uint32_t step = 4;
+    verify(width > step && height > step, "The pattern sample is too small");
+    const auto localContrast = [&](const ImageData& image, uint32_t left, uint32_t top) {
+        double total = 0.0;
+        const std::size_t rowStep = std::size_t(step) * image.width * 4;
+        for (uint32_t y = top; y < top + height - step; ++y) {
+            for (uint32_t x = left; x < left + width - step; ++x) {
+                const auto pixel = (std::size_t(y) * image.width + x) * 4;
+                for (std::size_t channel = 0; channel < 3; ++channel) {
+                    const auto p = pixel + channel;
+                    const int value = std::to_integer<int>(image.rgba[p]);
+                    total += std::abs(value - std::to_integer<int>(image.rgba[p + step * 4]));
+                    total += std::abs(value - std::to_integer<int>(image.rgba[p + rowStep]));
+                }
+            }
+        }
+        return total / (6.0 * (width - step) * (height - step));
+    };
+    const auto x = [&](float u) { return static_cast<uint32_t>(panel.position.x + u * panel.size.x); };
+    const auto y = [&](float v) { return static_cast<uint32_t>(panel.position.y + v * panel.size.y); };
+    double latticeCorner = 0.0, diamondCorner = 0.0, cornerDifference = 0.0;
+    for (float u : { 0.025f, 0.775f }) {
+        for (float v : { 0.025f, 0.775f }) {
+            const uint32_t left = x(u), top = y(v);
+            latticeCorner = std::max(latticeCorner, localContrast(lattice, left, top));
+            diamondCorner = std::max(diamondCorner, localContrast(diamonds, left, top));
+            cornerDifference = std::max(cornerDifference,
+                difference(lattice, diamonds, left, top, left + width, top + height));
+        }
+    }
+    const auto verifyDetail = [&](const ImageData& image, double corners) {
+        const double center = localContrast(image, x(0.4f), y(0.4f));
+        std::cout << "Paper contrast: strongest corner=" << corners << ", center=" << center << '\n';
+        verify(corners > 1.0 && corners > 1.5 * center && center < 4.0,
+            "Paper is missing visible corner detail or its center is too busy");
+    };
+    verifyDetail(lattice, latticeCorner);
+    verifyDetail(diamonds, diamondCorner);
+    const double centerDifference = difference(lattice, diamonds,
+        x(0.4f), y(0.4f), x(0.4f) + width, y(0.4f) + height);
+    std::cout << "Paper pattern difference: corner=" << cornerDifference << ", center=" << centerDifference << '\n';
+    verify(cornerDifference > centerDifference + 1.0, "Both paper choices rendered the same corner pattern");
+}
+
+void verifyMenuOverlays(SDL_Window* window, const std::filesystem::path& root,
+    FontAtlas& font, const AssetManifest& manifest, const std::filesystem::path& cache,
+    const std::optional<std::filesystem::path>& evidence)
+{
+    verify(SDL_SetWindowSize(window, 1280, 720), SDL_GetError());
+    SDL_PumpEvents();
+    VulkanRenderer renderer(window, root, cache, manifest, font,
+        AntiAliasingMode::None, 100, { .vsync = false }, {}, false, true, true, false);
+    const auto extent = renderer.renderExtent();
+    const Vec2 viewport { static_cast<float>(extent.width), static_cast<float>(extent.height) };
+    const auto puzzle = Puzzle::loadFromFile(root / "campaign/overworld/screen1.scr");
+    GameplaySession session;
+    session.reset(puzzle);
+    GameplayPresentation presentation;
+    presentation.resetEntities(session.state());
+    const PresentationSettings settings;
+    const auto world = RenderFrameBuilder::buildGameplay({
+        .manifest = manifest, .puzzle = puzzle, .state = session.state(),
+        .projectedState = session.state(), .presentation = presentation, .settings = settings,
+    });
+    renderer.waitForAssets(renderAssetRequirementsForFrame(world));
+    if (evidence) std::filesystem::create_directories(*evidence);
+    UiContext ui(font);
+    const auto capture = [&](std::string_view name, auto draw) {
+        ui.beginFrame(viewport, {}, false, false);
+        draw();
+        ui.endFrame();
+        const auto paper = std::ranges::find(ui.drawData().commands, UiDrawKind::PanelPaper, &UiDrawCommand::kind);
+        verify(paper != ui.drawData().commands.end() && paper->rect.position.x > 0 &&
+            paper->rect.position.y > 0 && paper->rect.size.x < viewport.x * 0.9f,
+            "The popup did not leave a visible margin for gameplay");
+        const auto render = [&](const RenderFrameData& frame) {
+            renderer.beginDebugUiFrame();
+            renderer.drawFrame(renderer.prepareFrame(frame), ui.drawData(), true);
+            verify(!renderer.hasFatalFailure(), "Menu composition failed");
+            return renderer.captureRenderedFrame();
+        };
+        const auto empty = render(RenderFrameData {});
+        auto composed = render(world);
+        verify(difference(empty, composed, 0, 0,
+            static_cast<uint32_t>(paper->rect.position.x), extent.height) > 1.0,
+            "The menu covered the playable scene outside its paper panel");
+        if (evidence) saveRippleEvidence(*evidence / name, composed);
+        return composed;
+    };
+    TitleScreen title;
+    title.setCampaigns({ { "official", "Official Campaign", false } }, "official");
+    title.setSaveSlots({ { SaveSlotState::Ready }, {}, {} }, 0);
+    title.open();
+    const auto start = capture("start.png", [&] { (void)title.draw(ui, viewport, {}); });
+    const auto& commands = ui.drawData().commands;
+    const auto selection = std::ranges::find(commands, UiDrawKind::LatticeSurface, &UiDrawCommand::kind);
+    verify(selection != commands.end(), "The start menu has no focused action surface");
+    // Use the surrounding paper as a local reference, rather than pinning the
+    // palette or the menu's position. The two square notches expose the paper;
+    // the other two corners must carry the contrasting focus fill.
+    const auto bounds = selection->rect;
+    const int left = static_cast<int>(std::ceil(bounds.position.x));
+    const int right = static_cast<int>(std::floor(bounds.position.x + bounds.size.x)) - 1;
+    const int top = static_cast<int>(std::ceil(bounds.position.y)) + 1;
+    const int bottom = static_cast<int>(std::floor(bounds.position.y + bounds.size.y)) - 2;
+    const auto contrast = [&](int x, int y, int outsideX) {
+        const std::size_t row = std::size_t(y) * start.width * 4;
+        int peak = 0;
+        for (std::size_t c = 0; c < 3; ++c) {
+            const auto at = [&](int column) {
+                return std::to_integer<int>(start.rgba.at(row + std::size_t(column) * 4 + c));
+            };
+            peak = std::max(peak, std::abs(at(x) - at(outsideX)));
+        }
+        return peak;
+    };
+    verify(contrast(left + 1, top, left - 3) < 12 && contrast(right - 1, bottom, right + 3) < 12 &&
+           contrast(right - 1, top, right + 3) > 40 && contrast(left + 1, bottom, left - 3) > 40,
+        "The rendered start action is missing its opposing stepped corners");
+    const UserSettings userSettings;
+    OptionsMenuView options;
+    capture("settings.png", [&] {
+        (void)options.draw(ui, viewport, { .open = true, .page = OptionsMenuPage::Audio }, userSettings);
+    });
+    OptionsMenuState graphics { .open = true, .page = OptionsMenuPage::Graphics };
+    const auto rows = optionsMenuRows(graphics, userSettings);
+    const auto stepper = std::ranges::find(rows, OptionsMenuRowId::FrameRateLimit, &OptionsMenuRow::id);
+    verify(stepper != rows.end(), "Graphics settings are missing the frame rate stepper");
+    graphics.selectedRow = static_cast<int>(stepper - rows.begin());
+    capture("graphics.png", [&] { (void)options.draw(ui, viewport, graphics, userSettings); });
+    LecternDialog lectern;
+    capture("lectern.png", [&] {
+        lectern.draw(ui, viewport, "Move the stone onto the marked tile to open the path.");
+    });
+    constexpr std::string_view passage =
+        "Find the goal before moving a stone.\n"
+        "Look for a path to the marked tile.\n"
+        "Keep the approach clear.\n\n"
+        "Walk around the stone to change direction.\n"
+        "Stand on the side opposite the goal.\n\n"
+        "Check the next tile before you push.\n"
+        "A wall can block your way back.\n"
+        "Leave a path for your next move.\n\n"
+        "Work backward from the goal.\n"
+        "Where must the stone be before the final push?\n"
+        "Where will you need to stand?\n\n"
+        "Undo a push to try another path.\n"
+        "Return to the lectern to read these notes again.";
+    const auto drawPassage = [&] { lectern.draw(ui, viewport, passage); };
+    ui.beginFrame(viewport, {}, false, false);
+    drawPassage();
+    ui.endFrame();
+    std::vector<UiRect> pageButtons;
+    for (const auto& command : ui.drawData().commands)
+        if (command.kind == UiDrawKind::LatticeSurface) pageButtons.push_back(command.rect);
+    verify(pageButtons.size() == 2, "The multi-page lectern is missing its page controls");
+    const auto& next = pageButtons.back();
+    ui.beginFrame(viewport, next.position + next.size * 0.5f, true, true);
+    drawPassage();
+    ui.endFrame();
+    verify(lectern.takeSounds() == std::vector<UiSound> { UiSound::PageTurn },
+        "Clicking Next did not turn the lectern page");
+    capture("lectern-pages.png", drawPassage);
+    const UiRect sample { { viewport.x * 0.28f, viewport.y * 0.18f },
+                          { viewport.x * 0.44f, viewport.y * 0.64f } };
+    const auto lattice = capture("paper-lattice.png", [&] { ui.panel(sample, UiPanelPattern::Lattice); });
+    const auto diamonds = capture("paper-diamonds.png", [&] { ui.panel(sample, UiPanelPattern::Diamonds); });
+    verifyPaperPatterns(lattice, diamonds, sample);
+}
 
 ImageData verifyPreview(SDL_Window* window, const std::filesystem::path& root,
     FontAtlas& font, const AssetManifest& manifest, const std::filesystem::path& cache,
@@ -353,13 +534,12 @@ void verifyMakerVariationMenus(SDL_Window* window, const std::filesystem::path& 
             view.blurTileSearch();
         };
         const auto panelBounds = [&] {
-            const auto panel = std::ranges::find_if(ui.drawData().commands,
+            const auto frontToBack = ui.drawData().commands | std::views::reverse;
+            const auto panel = std::ranges::find_if(frontToBack,
                 [](const UiDrawCommand& command) {
-                    return command.kind == UiDrawKind::Solid &&
-                        command.color == Vec4(0.025f, 0.032f, 0.031f, 1) &&
-                        command.cornerRadius == 14.0f;
+                    return command.kind == UiDrawKind::PanelPaper;
                 });
-            verify(panel != ui.drawData().commands.end(), "Maker variation panel was not drawn");
+            verify(panel != frontToBack.end() && view.variationMenuOpen(), "Maker variation panel was not drawn");
             return panel->rect;
         };
         (void)draw();
@@ -735,10 +915,22 @@ void verifyMakerViewportNavigation(VulkanRenderer& renderer,
 }
 
 void verifyMakerWiringProjection(SDL_Window* window, const std::filesystem::path& root,
-    FontAtlas& font, const AssetManifest& manifest, const std::filesystem::path& cache)
+    FontAtlas& font, AssetManifest manifest, const std::filesystem::path& cache,
+    const std::optional<std::filesystem::path>& evidence)
 {
+    const auto boardCapture = evidence
+        ? manifest.addTexture({ .name = "MakerBoardCapture", .path = manifest.textures().front().path,
+              .filter = TextureFilter::Linear })
+        : noTexture;
     VulkanRenderer renderer(window, root, cache, manifest, font,
         AntiAliasingMode::None, 100, { .vsync = false }, {}, false, true, true, false);
+    if (evidence) {
+        // Publish the upload during the following frames so the texture is
+        // ready to receive the captured board when we compose the screenshot.
+        RenderAssetRequirements textures;
+        textures.requireTexture(boardCapture);
+        renderer.waitForAssets(textures);
+    }
     PuzzleEditor editor;
     editor.enableExplicitLinkEditing();
     editor.newDocument(9, 8, false);
@@ -848,6 +1040,77 @@ void verifyMakerWiringProjection(SDL_Window* window, const std::filesystem::path
     verify(!editor.dirty() && editor.documentDefinition() == committed &&
             afterPreview.undoRecords == history.undoRecords && afterPreview.redoRecords == history.redoRecords,
         "Live preview changed the Maker document or its edit history");
+
+    editor.newDocument(6, 6, false);
+    editor.addLayerAbove();
+    editor.addLayerAbove();
+    const GridPosition3 elevator { 3, 3, 1 };
+    verify(editor.setCell(elevator, TileType::Elevator), "Could not place the fixture elevator");
+    const std::array stops { 1, 3, 2 };
+    auto shaftFrame = RenderFrameBuilder::buildEditor({
+        .manifest = manifest, .editor = editor, .settings = settings, .allowBoardExpansion = false,
+        .elevatorRoutePreview = RenderFrameBuilder::EditorInput::ElevatorRoutePreview { elevator, stops },
+    });
+    shaftFrame.cameraOverride = RenderFrameData::CameraOverride {
+        .position = { 7.5f, -5.0f, 5.8f }, .forward = normalize(Vec3 { -4.0f, 8.5f, -3.3f }),
+        .verticalFovDegrees = 40.0f,
+    };
+    const auto layout = MakerView::layout(viewport.size);
+    const auto shaftViewport = MakerView::sceneViewport(layout.board, viewport.size);
+    renderer.waitForAssets(renderAssetRequirementsForFrame(shaftFrame));
+    const auto shaftScene = renderer.prepareFrame(shaftFrame);
+    const auto project = [&](Vec3 top) { return renderer.projectToPixels(shaftScene, top, shaftViewport); };
+    const auto layers = projectMakerElevatorShaft(elevator, editor.documentDepth(), shaftViewport, project);
+    verify(!makerElevatorShaftNeedsElevation(layers, layout.scale), "The fixture shaft is not selectable");
+    verify(renderer.pickIsoGridCell(shaftScene, *layers[elevator.z], shaftViewport) == elevator,
+        "The shaft marker misses the rendered elevator");
+    // Native Maker blits the tonemapped world into its viewport, then draws
+    // the UI. Readback sees that world before the blit. Map the marker into
+    // the source image and measure actual platform pixels against bare terrain.
+    ui.sceneViewport = shaftViewport;
+    const auto captureWorld = [&](const VulkanRenderer::PreparedFrame& board) {
+        renderer.beginDebugUiFrame();
+        renderer.drawFrame(board, ui);
+        verify(!renderer.hasFatalFailure(), "The elevator fixture failed to render");
+        return renderer.captureRenderedFrame();
+    };
+    const auto platforms = captureWorld(shaftScene);
+    auto bareFrame = shaftFrame;
+    const auto omitted = std::ranges::remove(bareFrame.tiles, manifest.modelForTile(TileType::Elevator),
+        &RenderFrameData::Tile::model);
+    bareFrame.tiles.erase(omitted.begin(), omitted.end());
+    const auto bare = captureWorld(renderer.prepareFrame(std::move(bareFrame)));
+    for (const int layer : stops) {
+        const Vec2 local = *layers[layer] - shaftViewport.position;
+        const auto x = static_cast<uint32_t>(local.x * static_cast<float>(platforms.width) / shaftViewport.size.x);
+        const auto y = static_cast<uint32_t>(local.y * static_cast<float>(platforms.height) / shaftViewport.size.y);
+        constexpr uint32_t radius = 3;
+        verify(x >= radius && y >= radius && x + radius <= platforms.width && y + radius <= platforms.height,
+            "The marker sample falls outside the board");
+        verify(difference(platforms, bare, x - radius, y - radius, x + radius, y + radius) > 4.0,
+            "A shaft marker misses the visible pixels of its platform");
+    }
+    if (evidence) {
+        std::filesystem::create_directories(*evidence);
+        // The capture target precedes the native swapchain blit. Reproduce
+        // that blit into the destination rectangle before drawing the real UI.
+        verify(renderer.updateTexture(boardCapture, platforms), "Could not upload the board capture");
+        UiContext placementUi(font);
+        MakerView view;
+        view.beginElevatorPlacement();
+        placementUi.beginFrame(viewport.size, {}, false, false);
+        placementUi.rect(viewport, { 0.012f, 0.015f, 0.019f, 1.0f });
+        placementUi.textureImage(shaftViewport, boardCapture);
+        (void)view.drawElevatorPlacement(placementUi, layout, {
+            .scene = shaftViewport, .cell = elevator, .layerCount = editor.documentDepth(),
+            .projectedLayers = layers, .stops = stops, .selectedLayer = stops.back(),
+        });
+        placementUi.endFrame();
+        renderer.beginDebugUiFrame();
+        renderer.drawFrame(renderer.prepareFrame(RenderFrameData {}), placementUi.drawData(), true);
+        verify(!renderer.hasFatalFailure(), "The elevator placement view failed to render");
+        saveRippleEvidence(*evidence / "elevator-place-stops.png", renderer.captureRenderedFrame());
+    }
     verifyMakerOverworldProjection(renderer, manifest, nativeViewport, font);
     verifyMakerOverworldNeighborPicking(renderer, manifest, nativeViewport);
     verifyMakerViewportNavigation(renderer, manifest, nativeViewport);
@@ -3734,6 +3997,12 @@ int main(int argc, char** argv)
         auto font = FontAtlas::loadDefault(root);
         const auto manifest = AssetManifest::loadFromFile(root / "manifest.json");
         ScopedTestDirectory temp("preview-rendering");
+        if (argc > 1 && std::string_view(argv[1]) == "--menu-overlays") {
+            verifyMenuOverlays(window.get(), root, font, manifest, temp.path() / "cache.bin",
+                argc > 2 ? std::optional<std::filesystem::path>(argv[2]) : std::nullopt);
+            verify(vulkanDebug::validationErrorCount() == 0, "Menu overlay validation error");
+            return 0;
+        }
         if (argc > 1 && std::string_view(argv[1]) == "--maker-thumbnail") {
             verifyMakerThumbnail(window.get(), root, font, manifest, temp.path() / "cache.bin");
             verifyMakerVariationMenus(window.get(), root, font, manifest, temp.path() / "variation-cache.bin");
@@ -3753,7 +4022,8 @@ int main(int argc, char** argv)
             return 0;
         }
         if (argc > 1 && std::string_view(argv[1]) == "--maker-wiring") {
-            verifyMakerWiringProjection(window.get(), root, font, manifest, temp.path() / "cache.bin");
+            verifyMakerWiringProjection(window.get(), root, font, manifest, temp.path() / "cache.bin",
+                argc > 2 ? std::optional<std::filesystem::path>(argv[2]) : std::nullopt);
             std::cout << "Maker wiring projection regression passed\n";
             return 0;
         }

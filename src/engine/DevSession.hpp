@@ -6,15 +6,10 @@
 
 namespace sokoban {
 
-// Where a developer left off, so a Debug launch can pick up there instead of
-// at the title screen. Written by builds with developer tools when the
-// application exits; never read or written by player builds.
-//
-// The game location itself is not stored here: the active save slot already
-// records it, and resuming simply continues that slot. This only carries what
-// the save does not: whether to skip the title at all, and the editor state.
+// Remember the last editor setup for explicit --edit launches. Ordinary game
+// launches always enter the world recorded in the active campaign save.
 struct DevSession {
-    // Continue the active slot on launch instead of showing the title.
+    // Restore tool and layer when explicitly reopening this document.
     bool resumeOnLaunch = true;
     // The puzzle document open in the editor, as a source path. Empty when the
     // editor had nothing open.

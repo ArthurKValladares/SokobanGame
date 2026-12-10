@@ -95,6 +95,47 @@ void testCampaignProgressUsesSeparateSlotsAndSharedSettings()
     CHECK(original.loadActiveProfile().currentPuzzle.value == 2);
 }
 
+#if SOKOBAN_ENABLE_DEBUG_UI
+void testWipeProgressAcrossCampaigns()
+{
+    TemporaryDirectory directory;
+    const auto custom = directory.path() / "campaign-progress" / "garden";
+    const auto revision = custom / "autumn";
+    const auto profile = profileWithProgress(2);
+    for (const auto& root : { directory.path(), custom, revision }) {
+        sokoban::SaveSlotManager slots(directory.path(), root, instantWrites);
+        for (int slot = 0; slot < sokoban::SaveSlotManager::slotCount; ++slot) {
+            if (slot) CHECK(slots.switchTo(slot, profile).has_value());
+            slots.saveProgress(profile, true);
+            CHECK(slots.flush().allPersisted());
+        }
+    }
+    const auto draft = directory.path() / "maker-drafts" / "garden.scr";
+    std::filesystem::create_directories(draft.parent_path());
+    std::ofstream(draft) << "my puzzle";
+    {
+        sokoban::SaveSlotManager live(directory.path(), revision, std::chrono::hours(1));
+        auto active = live.loadActiveProfile();
+        active.settings.audio.musicVolume = 0.35f;
+        live.saveSettings(active, true);
+        live.saveProgress(profileWithProgress(3), false);
+        live.wipeAllProgress();
+        CHECK(live.flush().allPersisted());
+    }
+    for (const auto& root : { directory.path(), custom, revision }) {
+        sokoban::SaveSlotManager reopened(directory.path(), root, instantWrites);
+        const auto fresh = reopened.loadActiveProfile();
+        CHECK(reopened.activeSlot() == 0);
+        CHECK(fresh.progressEmpty());
+        CHECK(fresh.settings.audio.musicVolume == 0.35f);
+        for (const auto& slot : reopened.slotSummaries(fresh, puzzleTargets)) {
+            CHECK(slot.state == sokoban::SaveSlotState::Empty);
+        }
+    }
+    CHECK(std::filesystem::is_regular_file(draft));
+}
+#endif
+
 void testUnsupportedActiveDataStopsLoading()
 {
     TemporaryDirectory directory;
@@ -769,6 +810,9 @@ int main()
 {
     testFreshInstallWritesNothing();
     testCampaignProgressUsesSeparateSlotsAndSharedSettings();
+#if SOKOBAN_ENABLE_DEBUG_UI
+    testWipeProgressAcrossCampaigns();
+#endif
     testUnsupportedActiveDataStopsLoading();
     testInterruptedActiveSlotMarkerRecovery();
     testOverworldTargetSummaries();

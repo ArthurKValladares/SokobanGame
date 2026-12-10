@@ -87,8 +87,7 @@ using TitleAction = std::variant<
     title::OpenOptions,
     title::Quit>;
 
-// Headless fullscreen title-screen state. The world is not loaded while the
-// main menu is up; only Continue/New Game results make the caller load it.
+// Start-menu overlay and its save and campaign pages.
 // The first main-menu row is Continue when the active slot has progress and
 // New Game otherwise; with no saves anywhere, New Game first asks which slot
 // to begin on. The Save Slots page switches slots and deletes saves (with a
@@ -139,7 +138,6 @@ public:
         return sounds_.takeSounds();
     }
 
-    static void drawBackground(UiContext& ui, Vec2 viewport);
     [[nodiscard]] std::optional<TitleAction> draw(
         UiContext& ui,
         Vec2 viewport,

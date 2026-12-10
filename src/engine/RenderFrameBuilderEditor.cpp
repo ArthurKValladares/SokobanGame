@@ -81,7 +81,8 @@ public:
         , activeLayer_(input.editor.activeLayer())
         , layerCount_(static_cast<uint32_t>(layers_.size()))
         , waterLayer_(input.editor.waterLayer())
-        , layerLocked_((input.editor.layerLocked() || input.isolateActiveLayer) && !input.resizePreviewSize)
+        , layerLocked_((input.editor.layerLocked() || input.isolateActiveLayer) &&
+              !input.resizePreviewSize && !input.elevatorRoutePreview)
     {
         beamsPowered_ = authoredGemReceiversFilled(layers_, input.editor.coveredPlates());
     }
@@ -154,6 +155,13 @@ public:
 
 private:
     using LinkColorKind = RenderFrameBuilder::EditorInput::LinkColorPreview::Kind;
+
+    [[nodiscard]] std::span<const int> elevatorStops(const Puzzle::Elevator& elevator) const
+    {
+        const auto& preview = input_.elevatorRoutePreview;
+        if (preview && preview->cell == elevator.cell) return preview->levels;
+        return elevator.levels;
+    }
 
     [[nodiscard]] Vec3 previewLinkColor(Vec3 authored, LinkColorKind kind, uint32_t scope = 0) const
     {
@@ -389,7 +397,8 @@ private:
             segment(cell, cell, position, position, color, Style::Stop);
         };
         for (const auto& elevator : input_.editor.elevators()) {
-            if (!visible(elevator.cell) || elevator.levels.size() < 2) {
+            const auto levels = elevatorStops(elevator);
+            if (!visible(elevator.cell) || levels.size() < 2) {
                 continue;
             }
             const auto platform = visualFor(elevator.cell, elevator.color, false);
@@ -399,14 +408,14 @@ private:
                 result.z += static_cast<float>(layer - elevator.cell.z);
                 return result;
             };
-            for (std::size_t index = 1; index < elevator.levels.size(); ++index) {
-                const int from = elevator.levels[index - 1];
-                const int to = elevator.levels[index];
+            for (std::size_t index = 1; index < levels.size(); ++index) {
+                const int from = levels[index - 1];
+                const int to = levels[index];
                 segment({ elevator.cell.x, elevator.cell.y, from },
                     { elevator.cell.x, elevator.cell.y, to }, point(from), point(to),
                     elevator.color, Style::BidirectionalArrows);
             }
-            for (int layer : elevator.levels) {
+            for (int layer : levels) {
                 stop({ elevator.cell.x, elevator.cell.y, layer }, point(layer), elevator.color);
             }
         }
@@ -1525,7 +1534,7 @@ private:
         if (found == input_.editor.elevators().end()) {
             return;
         }
-        for (const int stop : found->levels) {
+        for (const int stop : elevatorStops(*found)) {
             if (stop == cell.z) {
                 continue;
             }

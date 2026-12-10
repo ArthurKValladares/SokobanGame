@@ -19,10 +19,6 @@ namespace sokoban {
 struct LaunchOptions {
     // Render this many frames through the ordinary loop, start a game so the
     // scene pass is actually exercised, and exit. Zero runs until quit.
-    //
-    // A title-screen-only run would be close to worthless as a smoke test:
-    // buildRenderFrame returns an empty RenderFrameData while no game is
-    // loaded, so no tiles, models, shadows or SSAO are recorded at all.
     std::uint64_t smokeFrames = 0;
     // Opt-in capture of the ordinary gameplay loop. A unique session folder
     // is created under this root; does not change simulation or presentation.
@@ -79,9 +75,8 @@ struct LaunchOptions {
     // Diagnostic override for exercising residency pressure. Zero keeps the
     // normal renderer budget.
     std::uint64_t textureResidencyBudgetKiB = 0;
-    // Developer launch shortcuts. --continue loads the active save slot
-    // instead of showing the title. --title shows the title even when a
-    // developer session file would otherwise resume. --puzzle <id> enters that puzzle in a developer build.
+    // --continue explicitly requests the usual gameplay launch. --title opens
+    // the start menu over the world. --puzzle enters a puzzle in developer builds.
     // A negative ID leaves the saved location in use.
     bool continueGame = false;
     bool showTitle = false;

@@ -2,10 +2,12 @@
 
 #include "engine/CampaignSession.hpp"
 #include "engine/EditorTilePalette.hpp"
+#include "engine/ElevatorRoute.hpp"
 #include "engine/Log.hpp"
 #include "engine/RenderFrameBuilder.hpp"
 #include "engine/Rules.hpp"
 #include "engine/render/CameraConfig.hpp"
+#include "engine/ui/MakerElevatorShaft.hpp"
 #include "engine/ui/MakerHelp.hpp"
 #include "engine/ui/MakerScreenBoundaries.hpp"
 #include "engine/ui/MakerTileGuide.hpp"
@@ -29,28 +31,13 @@ namespace {
 
 using AreaMode = MakerAreaViewState::Mode;
 
-UiRect fitSceneViewport(UiRect bounds, Vec2 source)
+std::optional<Plane> makerNearPlane(MakerHost& host, const DetachedCamera& detached)
 {
-    const Vec2 start { std::ceil(bounds.position.x),
-                       std::ceil(bounds.position.y) };
-    const Vec2 end {
-        std::floor(bounds.position.x + bounds.size.x),
-        std::floor(bounds.position.y + bounds.size.y),
-    };
-    const Vec2 available = end - start;
-    if (source.x <= 0.0f || source.y <= 0.0f || available.x <= 0.0f ||
-        available.y <= 0.0f) {
-        return { start, {} };
-    }
-    const float scale =
-        std::min(available.x / source.x, available.y / source.y);
-    const Vec2 size { std::floor(source.x * scale),
-                      std::floor(source.y * scale) };
-    const Vec2 spare = available - size;
-    return {
-        start + Vec2 { std::floor(spare.x * 0.5f), std::floor(spare.y * 0.5f) },
-        size,
-    };
+    if (!detached.active()) return std::nullopt;
+    const auto camera = host.sceneCamera();
+    if (!camera || !camera->valid) return std::nullopt;
+    return planeFromPointNormal(
+        camera->position + camera->forward * config::freeCameraNearDistance, camera->forward);
 }
 
 bool showsMakerResizePreview(MakerDraftDialogMode mode)
@@ -655,6 +642,7 @@ void MakerController::open()
 void MakerController::close()
 {
     helpOpen_ = false;
+    elevatorPlacement_.reset();
     if (overworldMapOpen_) closeOverworldMap();
     if (cameraDialog_) closeCameraDialog();
     if (playtest_) endPlaytest();
@@ -691,7 +679,7 @@ bool MakerController::dialogOpen() const
 {
     return draftDialog_.has_value() || colorDialog_.has_value() ||
         moodDialog_.has_value() || helpOpen_ || cameraDialog_.has_value() ||
-        overworldMapOpen_ || view_.toolbarOverflowOpen() ||
+        elevatorPlacement_ || overworldMapOpen_ || view_.toolbarOverflowOpen() ||
         view_.variationMenuOpen();
 }
 
@@ -708,6 +696,10 @@ void MakerController::updateDetachedCamera(float dt)
 void MakerController::windowFocusLost()
 {
     panPosition_.reset();
+    if (elevatorPlacement_) {
+        (void)view_.cancelElevatorStopMove();
+        ui_.cancelPointerInteraction();
+    }
     (void)view_.closeVariationMenu();
     if (open_) {
         session_->endStroke();
@@ -723,7 +715,10 @@ bool MakerController::handleBack()
     const bool own = !host_.optionsOpen();
     // Help and the camera dialog read the press themselves while they draw.
     if ((helpOpen_ || cameraDialog_) && own) return true;
-    if (overworldMapOpen_ && !draftDialog_ && own) {
+    if (elevatorPlacement_ && own) {
+        if (!view_.cancelElevatorStopMove()) elevatorPlacement_.reset();
+        ui_.cancelPointerInteraction();
+    } else if (overworldMapOpen_ && !draftDialog_ && own) {
         if (!view_.cancelOverworldMapAction()) closeOverworldMap();
     } else if (panPosition_ && own) {
         panPosition_.reset();
@@ -785,6 +780,10 @@ void MakerController::releaseCameraMouse()
 void MakerController::prepareForQuitConfirmation()
 {
     finishMeshDrag();
+    if (elevatorPlacement_) {
+        (void)view_.cancelElevatorStopMove();
+        ui_.cancelPointerInteraction();
+    }
     detachedCamera_.releaseMouse(host_.window());
     (void)view_.closeVariationMenu();
     if (draftDialog_) draftDialog_->inputAction = {};
@@ -798,7 +797,7 @@ void MakerController::prepareForQuitConfirmation()
 
 bool MakerController::textFocused() const
 {
-    if (helpOpen_ || cameraDialog_) return false;
+    if (!textFieldsAvailable()) return false;
     if (colorDialog_) return colorPicker_.textFocused();
     if (moodDialog_) return moodDialog_->nameFocused();
     return draftDialog_ ? view_.draftNameFocused() : view_.tileSearchFocused();
@@ -828,7 +827,7 @@ UiRect MakerController::textCaret() const
 
 bool MakerController::handleTextPress(Vec2 position, bool extendSelection)
 {
-    if (view_.variationMenuOpen()) return false;
+    if (!textFieldsAvailable() || view_.variationMenuOpen()) return false;
     if (moodDialog_)
         return moodDialog_->handleTextPress(ui_, position, extendSelection);
     if (colorDialog_)
@@ -840,7 +839,7 @@ bool MakerController::handleTextPress(Vec2 position, bool extendSelection)
 
 bool MakerController::searchShortcutAvailable() const
 {
-    return (!draftDialog_ || isMakerDraftPicker(draftDialog_->mode)) &&
+    return textFieldsAvailable() && (!draftDialog_ || isMakerDraftPicker(draftDialog_->mode)) &&
         !colorDialog_ && !moodDialog_ && !view_.variationMenuOpen();
 }
 
@@ -990,6 +989,10 @@ void MakerController::drawEditingWorkspace(
                            .scale = scale,
                            .wheelPosition = wheelPosition };
     if (!beginWorkspaceFrame(frame)) return;
+    if (elevatorPlacement_) {
+        drawElevatorPlacement(frame);
+        return;
+    }
     // What the pointer and the board cursor are over.
     resolveBoardCells(frame);
     resolveAreaState(frame);
@@ -1025,18 +1028,9 @@ void MakerController::drawEditingWorkspace(
         ui_.popClip();
     }
     if (showScreenBoundaries_ && session_->overworld() && frame.projectionReady) {
-        std::optional<Plane> nearPlane;
-        if (detachedCamera_.active()) {
-            const auto camera = host_.sceneCamera();
-            if (camera && camera->valid) {
-                nearPlane = planeFromPointNormal(
-                    camera->position + camera->forward * config::freeCameraNearDistance,
-                    camera->forward);
-            }
-        }
         drawMakerScreenBoundaries(ui_, frame.scene, *session_, frame.scale,
             [this, &frame](Vec3 point) { return host_.projectToScene(point, frame.scene); },
-            nearPlane);
+            makerNearPlane(host_, detachedCamera_));
     }
     drawWorkspaceView(frame);
     // A modal is drawn after the view so this frame's pointer edges never
@@ -1044,6 +1038,105 @@ void MakerController::drawEditingWorkspace(
     if (drawModal(frame)) return;
     if (applyCommand(frame)) return;
     handleBoardPointer(frame);
+}
+
+void MakerController::drawElevatorPlacement(const WorkspaceFrame& frame)
+{
+    const auto& placement = *elevatorPlacement_;
+    const auto depth = session_->editor().documentDepth();
+    std::vector<std::optional<Vec2>> layers;
+    if (frame.projectionReady) {
+        layers = projectMakerElevatorShaft(placement.cell, depth, frame.scene,
+            [this, &frame](Vec3 point) { return host_.projectToScene(point, frame.scene); },
+            makerNearPlane(host_, detachedCamera_));
+    }
+    MakerViewInput input {
+        .wheelY = frame.input.pointer.wheel.y,
+        .wheelPosition = frame.wheelPosition,
+        .navigation = frame.input.maker,
+    };
+    input.navigation.previous |= navigationKeys_.up.pressed || navigationKeys_.left.pressed;
+    input.navigation.next |= navigationKeys_.down.pressed || navigationKeys_.right.pressed;
+    input.navigation.activate |= navigationKeys_.activatePressed;
+    const auto action = view_.drawElevatorPlacement(ui_, frame.layout, {
+        .scene = frame.scene,
+        .cell = placement.cell,
+        .layerCount = depth,
+        .projectedLayers = layers,
+        .stops = placement.stops,
+        .selectedLayer = placement.selectedLayer,
+        .error = placement.error,
+    }, input);
+    if (action.command != MakerElevatorPlacementAction::Command::None)
+        applyElevatorPlacement(action);
+}
+
+void MakerController::applyElevatorPlacement(const MakerElevatorPlacementAction& action)
+{
+    using Command = MakerElevatorPlacementAction::Command;
+    auto& placement = *elevatorPlacement_;
+    auto& stops = placement.stops;
+    const auto selected = std::ranges::find(stops, placement.selectedLayer);
+    const auto validLayer = [&](int z) {
+        return z >= 0 && std::cmp_less(z, session_->editor().documentDepth());
+    };
+    placement.error.clear();
+    switch (action.command) {
+    case Command::ChooseLayer:
+        if (!validLayer(action.layer)) return;
+        if (std::ranges::find(stops, action.layer) == stops.end()) {
+            if (stops.size() >= maximumElevatorStops) {
+                placement.error = "An elevator can have up to " +
+                    std::to_string(maximumElevatorStops) + " stops.";
+                break;
+            }
+            stops.push_back(action.layer);
+        }
+        placement.selectedLayer = action.layer;
+        break;
+    case Command::MoveStop: {
+        if (!validLayer(action.layer)) return;
+        const auto from = std::ranges::find(stops, action.fromLayer);
+        if (from == stops.end() || action.fromLayer == action.layer) return;
+        if (action.fromLayer == placement.cell.z)
+            placement.error = "The starting stop stays on the platform's layer.";
+        else if (std::ranges::find(stops, action.layer) != stops.end())
+            placement.error = "That layer already has a stop.";
+        else {
+            *from = action.layer;
+            placement.selectedLayer = action.layer;
+        }
+        break;
+    }
+    case Command::Earlier:
+        if (selected == stops.end() || selected == stops.begin()) return;
+        std::iter_swap(selected, selected - 1);
+        break;
+    case Command::Later:
+        if (selected == stops.end() || selected + 1 == stops.end()) return;
+        std::iter_swap(selected, selected + 1);
+        break;
+    case Command::Remove: {
+        if (selected == stops.end() || *selected == placement.cell.z) return;
+        const auto next = stops.erase(selected);
+        placement.selectedLayer = next == stops.end() ? stops.back() : *next;
+        break;
+    }
+    case Command::Apply:
+        if (!session_->setElevatorRoute(placement.cell, stops) && !session_->status().empty()) {
+            placement.error = session_->status();
+            break;
+        }
+        [[fallthrough]];
+    case Command::Cancel:
+        elevatorPlacement_.reset();
+        ui_.cancelPointerInteraction();
+        queueSound(action.command == Command::Apply ? UiSound::Confirm : UiSound::Back);
+        return;
+    case Command::None:
+        return;
+    }
+    queueSound(placement.error.empty() ? UiSound::Adjust : UiSound::Error);
 }
 
 RenderFrameData MakerController::buildEditFrame(
@@ -1200,7 +1293,7 @@ RenderFrameData MakerController::buildEditFrame(
             .selectorState = environment.selectorState,
             .groundGeometryCache = environment.groundGeometryCache,
             .resizePreviewSize = resizePreviewSize,
-            .isolateActiveLayer = !inspecting &&
+            .isolateActiveLayer = !elevatorPlacement_ && !inspecting &&
                 maker.tool() == MakerSession::Tool::Connect &&
                 maker.linkLayerIsolated(),
             .linkColorPreview = linkColorPreview,
@@ -1217,6 +1310,10 @@ RenderFrameData MakerController::buildEditFrame(
             .moodLibrary = &moodLibrary_,
             .groundMaskPreviews = maker.groundMaskTargets(),
             .decorationPickFilter = decorationPickFilter,
+            .elevatorRoutePreview = elevatorPlacement_
+                ? std::optional { RenderFrameBuilder::EditorInput::ElevatorRoutePreview {
+                      elevatorPlacement_->cell, elevatorPlacement_->stops } }
+                : std::nullopt,
         },
         arena);
     if (colorDialog_ && colorDialog_->meshLight) {
@@ -1638,6 +1735,7 @@ void MakerController::switchWorkspace(std::optional<CampaignInfo> campaign, bool
             "Could not save the working edits before switching campaigns.");
 
     if (draftDialog_) closeDraftDialog();
+    elevatorPlacement_.reset();
     draftStore_ = std::move(drafts);
     recoveryStore_ = MakerRecoveryStore(root / "maker-recovery");
     autosaveWriter_.emplace(recoveryStore_);
@@ -3290,7 +3388,7 @@ void MakerController::drawPlaytestWorkspace(
     const InputRouter::Frame& input)
 {
     const MakerLayout layout = MakerView::playtestLayout(viewport, scale);
-    const UiRect scene = fitSceneViewport(layout.board, viewport);
+    const UiRect scene = MakerView::sceneViewport(layout.board, viewport);
     ui_.setSceneViewport(scene);
     if (!host_.optionsOpen()) {
         auto& playtest = *playtest_;
@@ -3322,7 +3420,7 @@ bool MakerController::beginWorkspaceFrame(WorkspaceFrame& frame)
 {
     MakerSession& maker = *session_;
     frame.layout = MakerView::layout(frame.viewport, frame.scale);
-    frame.scene = fitSceneViewport(frame.layout.board, frame.viewport);
+    frame.scene = MakerView::sceneViewport(frame.layout.board, frame.viewport);
     ui_.setSceneViewport(frame.scene);
     // The previous prepared frame has the projection used by the scene the
     // pointer actually sees. After a resize, wait for the new layout to draw.
@@ -3341,7 +3439,7 @@ bool MakerController::beginWorkspaceFrame(WorkspaceFrame& frame)
         return false;
     }
     frame.modalOpen = draftDialog_ || colorDialog_ || moodDialog_ ||
-        helpOpen_ || cameraDialog_ || overworldMapOpen_;
+        helpOpen_ || cameraDialog_ || elevatorPlacement_ || overworldMapOpen_;
     frame.toolbarOverflowOpen = view_.toolbarOverflowOpen();
     frame.variationMenuOpen = view_.variationMenuOpen();
     frame.boardAvailable = !frame.modalOpen && !frame.toolbarOverflowOpen &&
@@ -4693,12 +4791,25 @@ bool MakerController::applyCommand(WorkspaceFrame& frame)
         else
             (void)maker.toggleSelectedElevatorStop();
         break;
+    case MakerCommand::PlaceElevatorStops:
     case MakerCommand::EditElevatorRoute: {
         if (!frame.properties && !frame.selectedLink) break;
         const auto cell = frame.properties ? frame.properties->cell : frame.selectedLink->cell;
         const auto& elevators = editor.elevators();
         const auto elevator = std::ranges::find(elevators, cell, &Puzzle::Elevator::cell);
         if (elevator == elevators.end()) break;
+        if (command == MakerCommand::PlaceElevatorStops) {
+            maker.endStroke();
+            maker.cancelMove();
+            host_.blurTextInput();
+            clearBoardCursor();
+            hover_.reset();
+            ui_.cancelPointerInteraction();
+            elevatorPlacement_ = ElevatorPlacement { cell, elevator->levels, cell.z };
+            view_.beginElevatorPlacement();
+            queueSound(UiSound::Navigate);
+            return true;
+        }
         openDraftDialog(MakerDraftDialogMode::ElevatorRoute, makerElevatorStopsText(elevator->levels));
         draftDialog_->itemCell = cell;
         return true;

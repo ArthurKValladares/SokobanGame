@@ -10,6 +10,7 @@
 #include "engine/ui/MakerTileGuide.hpp"
 #include "engine/ui/MakerView.hpp"
 #include "engine/ui/UiColorValues.hpp"
+#include "engine/ui/UiTheme.hpp"
 #include "engine/ui/UiTextEdit.hpp"
 
 #include <algorithm>
@@ -770,7 +771,8 @@ void testBeamColorMenuFitsEverySwatch(const FontAtlas& font)
             for (const auto& command : ui.drawData().commands) {
                 if (command.kind == UiDrawKind::Solid && command.clip &&
                     command.color == tileColor(tile) &&
-                    command.cornerRadius == command.rect.size.x * 0.5f)
+                    command.rect.size.x == command.rect.size.y &&
+                    command.rect.size.x > 16.0f * scale && command.cornerRadius == 0.0f)
                     swatch = command;
             }
             CHECK(swatch.has_value());
@@ -1070,7 +1072,7 @@ void testPaletteThumbnailsAndBoardGuide(const FontAtlas& font)
     }
     const auto warningText = [&](const UiDrawCommand& command) {
         return command.kind == UiDrawKind::FontGlyph && command.clip &&
-            intersects(*command.clip, layout.board) && command.color == Vec4 { 1.0f, 0.66f, 0.57f, 1.0f };
+            intersects(*command.clip, layout.board) && command.color == uiTheme::danger;
     };
     const auto warning = std::ranges::find_if(ui.drawData().commands, warningText);
     CHECK(warning != ui.drawData().commands.end());
@@ -1838,6 +1840,8 @@ void testLinkLayerAndElevatorControls(const FontAtlas& font)
     state.linkInspector->elevatorStopOnLayer.reset();
     state.linkInspector->canEditElevatorRoute = true;
     CHECK(click(stopButton) == MakerCommand::EditElevatorRoute);
+    CHECK(click({layout.palette.position.x + layout.palette.size.x * 0.75f, stopButton.y}) ==
+        MakerCommand::PlaceElevatorStops);
 }
 
 void testElevatorRouteDialog(const FontAtlas& font)
@@ -1878,6 +1882,116 @@ void testElevatorRouteDialog(const FontAtlas& font)
     edit->setText(route);
     const auto accepted = accept();
     CHECK(accepted.command == Command::Submit && accepted.name == route);
+}
+
+void testElevatorPlacementWithHiddenShaft(const FontAtlas& font)
+{
+    TEST("place and move elevator stops when projected layers overlap or leave the viewport");
+    constexpr Vec2 viewport{360, 400};
+    const auto layout = MakerView::layout(viewport);
+    UiContext ui(font);
+    MakerView view;
+    using Command = MakerElevatorPlacementAction::Command;
+    const std::array stops{1, 3};
+    std::array<std::optional<Vec2>, 5> projected{};
+    MakerElevatorPlacementState state{
+        .scene = layout.board, .cell = {2, 3, 1}, .layerCount = 5,
+        .projectedLayers = projected, .stops = stops, .selectedLayer = 3,
+    };
+    const auto click = [&](Vec2 point) {
+        ui.beginFrame(viewport, {.position = point, .pressedAt = point, .releasedAt = point});
+        const auto action = view.drawElevatorPlacement(ui, layout, state);
+        ui.endFrame();
+        return action;
+    };
+    const auto sideLayer = [&](int layer) {
+        return layout.board.position + Vec2{
+            std::min(0.38f * layout.board.size.x, 100.0f),
+            layout.board.size.y - 20.0f - 26.0f * static_cast<float>(layer)};
+    };
+    const auto move = layout.palette.position + Vec2{layout.palette.size.x * 0.25f, layout.palette.size.y - 22.0f};
+    view.beginElevatorPlacement();
+    const auto add = click(sideLayer(4));
+    CHECK(add.command == Command::ChooseLayer && add.layer == 4);
+    // A straight-down view projects every elevation to the same pixel.
+    projected.fill(layout.board.position + layout.board.size * 0.5f);
+    CHECK(click(move).command == Command::None);
+    const auto relocate = click(sideLayer(2));
+    CHECK(relocate.command == Command::MoveStop && relocate.fromLayer == 3 && relocate.layer == 2);
+    CHECK(click(move).command == Command::None);
+    CHECK(view.cancelElevatorStopMove());
+    const auto afterCancel = click(sideLayer(0));
+    CHECK(afterCancel.command == Command::ChooseLayer && afterCancel.layer == 0);
+    state.selectedLayer = state.cell.z;
+    CHECK(click(move).command == Command::None && !view.cancelElevatorStopMove());
+
+    // Traverse a shaft taller than the viewport. Also jump to the page of an
+    // authored stop by choosing its step in the travel order.
+    const std::array tallRoute{1, 63};
+    state.stops = tallRoute;
+    state.layerCount = 64;
+    state.projectedLayers = {};
+    view.beginElevatorPlacement();
+    CHECK(click(layout.board.position + Vec2{layout.board.size.x * 0.75f, 41}).command == Command::None);
+    const auto nextPage = click(sideLayer(0));
+    CHECK(nextPage.command == Command::ChooseLayer && nextPage.layer > 0 && nextPage.layer < 63);
+    CHECK(click(layout.board.position + Vec2{layout.board.size.x * 0.25f, 41}).command == Command::None);
+    CHECK(click(sideLayer(0)).layer == 0);
+    const auto lastStep = click(layout.palette.position + Vec2{60, 70});
+    CHECK(lastStep.command == Command::ChooseLayer && lastStep.layer == 63);
+    CHECK(click(sideLayer(0)).layer > nextPage.layer);
+    const auto cancel = layout.toolbar.position + Vec2{layout.toolbar.size.x - 126.0f, layout.toolbar.size.y * 0.5f};
+    CHECK(click(cancel).command == Command::Cancel);
+}
+
+void testKeyboardElevatorPlacement(const FontAtlas& font)
+{
+    TEST("move a stop with the keyboard and reveal long travel orders");
+    constexpr Vec2 viewport{360, 400};
+    const auto layout = MakerView::layout(viewport);
+    UiContext ui(font);
+    MakerView view;
+    using Command = MakerElevatorPlacementAction::Command;
+    std::array stops{1, 2};
+    MakerElevatorPlacementState state{
+        .scene = layout.board, .cell = {2, 3, 1}, .layerCount = 3, .stops = stops, .selectedLayer = 2,
+    };
+    const auto draw = [&](UiNavigation navigation, UiPointerInput pointer = {}) {
+        ui.beginFrame(viewport, pointer);
+        const auto action = view.drawElevatorPlacement(ui, layout, state, {.navigation = navigation});
+        ui.endFrame();
+        return action;
+    };
+    view.beginElevatorPlacement();
+    // Starting at the top marker, advance through the two order rows and
+    // Earlier to Move. Activating Move returns focus to the selected marker.
+    for (int i = 0; i < 4; ++i) CHECK(draw({.next = true}).command == Command::None);
+    CHECK(draw({.activate = true}).command == Command::None);
+    CHECK(draw({.previous = true}).command == Command::None);
+    CHECK(draw({.previous = true}).command == Command::None);
+    const auto moved = draw({.activate = true});
+    CHECK(moved.command == Command::MoveStop && moved.fromLayer == 2 && moved.layer == 0);
+    stops[1] = 0;
+    state.selectedLayer = 0;
+    CHECK(draw({.next = true}).command == Command::None);
+    CHECK(draw({.next = true}).command == Command::None);
+    const auto added = draw({.activate = true});
+    CHECK(added.command == Command::ChooseLayer && added.layer == 2);
+
+    const std::array longOrder{1, 3, 5, 7, 9, 11, 0, 2, 4, 6, 8, 10};
+    state.stops = longOrder;
+    state.selectedLayer = longOrder.front();
+    state.layerCount = static_cast<uint32_t>(longOrder.size());
+    view.beginElevatorPlacement();
+    const Vec2 firstRow = layout.palette.position + Vec2{60, 44};
+    CHECK(draw({}, {.position = firstRow, .pressedAt = firstRow, .releasedAt = firstRow}).layer == longOrder.front());
+    for (std::size_t i = 1; i < longOrder.size(); ++i) CHECK(draw({.next = true}).command == Command::None);
+    const auto lastStep = draw({.activate = true});
+    CHECK(lastStep.command == Command::ChooseLayer && lastStep.layer == longOrder.back());
+    // The focused bottom step is now visible and receives pointer input too.
+    const Vec2 lastRow = layout.palette.position + Vec2{60, layout.palette.size.y - 88.0f};
+    const auto revealed = draw({}, {.position = lastRow, .pressedAt = lastRow, .releasedAt = lastRow});
+    CHECK(revealed.command == Command::ChooseLayer && revealed.layer == longOrder.back());
 }
 
 void testOverworldMakerControls(const FontAtlas& font)
@@ -2612,6 +2726,8 @@ int main()
     testLinkInspectorNativeControls(font);
     testLinkLayerAndElevatorControls(font);
     testElevatorRouteDialog(font);
+    testElevatorPlacementWithHiddenShaft(font);
+    testKeyboardElevatorPlacement(font);
     testOverworldMakerControls(font);
     testMakerAreaToolControls(font);
     testMakerLayersAndProperties(font);

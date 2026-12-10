@@ -1,6 +1,7 @@
 #include "engine/ui/SelectorPrompt.hpp"
 
 #include "engine/ui/Ui.hpp"
+#include "engine/ui/UiTheme.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -147,89 +148,136 @@ const InputBinding* SelectorPrompt::bindingView(
     return &*found;
 }
 
+namespace {
+
+// Both the atlas and text fallback use one marker. Its tail points at the
+// selector even when the label has to shift away from a viewport edge.
+void drawSelectorMarker(
+    UiContext& ui,
+    Vec2 tip,
+    std::string_view enterLabel,
+    std::string_view previewLabel,
+    const InputPromptGlyph* enterGlyph,
+    const InputPromptGlyph* previewGlyph)
+{
+    const UiRect clip = ui.currentClip();
+    if (clip.size.x <= 0.0f || clip.size.y <= 0.0f) return;
+    const float scale =
+        std::min({ 1.0f, clip.size.x / 244.0f, clip.size.y / 64.0f });
+    const float textSize = 18.0f * scale;
+    const bool hasPreview = previewGlyph || !previewLabel.empty();
+    const auto keyWidth = [&](const InputPromptGlyph* glyph,
+                              std::string_view label) {
+        return glyph ? 32.0f * scale
+                     : std::clamp(
+                           ui.measureText(label, textSize).x + 8.0f * scale,
+                           22.0f * scale,
+                           80.0f * scale);
+    };
+    const float enterWidth = keyWidth(enterGlyph, enterLabel);
+    const float previewWidth = keyWidth(previewGlyph, previewLabel);
+    const float width = 40.0f * scale + enterWidth +
+        (hasPreview ? 34.0f * scale + previewWidth : 0.0f);
+    const float left = std::clamp(
+        tip.x - width * 0.5f,
+        clip.position.x,
+        clip.position.x + clip.size.x - width);
+    const UiRect badge { { left, tip.y - 51.0f * scale },
+                         { width, 40.0f * scale } };
+    // A flat map label points at the world. Only fallback keycaps carry
+    // the stepped control outline used for bindings elsewhere.
+    ui.rect(badge, uiTheme::brass, 2.0f * scale);
+    ui.rect(
+        { badge.position + Vec2 { 1, 1 } * scale,
+          badge.size - Vec2 { 2, 2 } * scale },
+        uiTheme::ink,
+        1.0f * scale);
+    const auto key = [&](float x,
+                         float w,
+                         const InputPromptGlyph* glyph,
+                         std::string_view label) {
+        const UiRect bounds { badge.position + Vec2 { x, 4.0f * scale },
+                              { w, 32.0f * scale } };
+        if (glyph) {
+            drawInputPromptGlyph(ui, bounds, *glyph);
+        } else {
+            ui.latticeSurface(bounds, uiTheme::paper, uiTheme::rule, scale);
+            const float measured = ui.measureText(label, textSize).x;
+            const float fit = measured > 0.0f
+                ? std::min(1.0f, (w - 6.0f * scale) / measured)
+                : 1.0f;
+            ui.centeredText(bounds, label, uiTheme::ink, textSize * fit);
+        }
+    };
+    key(7.0f * scale, enterWidth, enterGlyph, enterLabel);
+    const Vec2 arrow =
+        badge.position + Vec2 { 19.0f * scale + enterWidth, 21.0f * scale };
+    const float stroke = 1.8f * scale;
+    ui.line(
+        arrow + Vec2 { 0, -8 } * scale,
+        arrow + Vec2 { 0, 5 } * scale,
+        uiTheme::onAccent,
+        stroke);
+    for (float side : { -1.0f, 1.0f })
+        ui.line(
+            arrow + Vec2 { side * 5, 0 } * scale,
+            arrow + Vec2 { 0, 5 } * scale,
+            uiTheme::onAccent,
+            stroke);
+
+    if (hasPreview) {
+        ui.rect(
+            { badge.position +
+                  Vec2 { enterWidth + 34.0f * scale, 9.0f * scale },
+              { scale, 22.0f * scale } },
+            uiTheme::brass);
+        key(42.0f * scale + enterWidth,
+            previewWidth,
+            previewGlyph,
+            previewLabel);
+        const Vec2 eye =
+            badge.position + Vec2 { width - 17.0f * scale, 20.0f * scale };
+        for (float side : { -1.0f, 1.0f }) {
+            const Vec2 edge = eye + Vec2 { side * 8.0f, 0 } * scale;
+            ui.line(
+                edge, eye + Vec2 { 0, -5 } * scale, uiTheme::onAccent, stroke);
+            ui.line(
+                edge, eye + Vec2 { 0, 5 } * scale, uiTheme::onAccent, stroke);
+        }
+        ui.rect(
+            { eye - Vec2 { 2, 2 } * scale, Vec2 { 4, 4 } * scale },
+            uiTheme::onAccent,
+            2.0f * scale);
+    }
+    const float tailX =
+        std::clamp(tip.x, left + 5.0f * scale, left + width - 5.0f * scale);
+    ui.line(
+        { tailX, badge.position.y + badge.size.y },
+        { tailX, tip.y - 2.0f * scale },
+        uiTheme::brass,
+        stroke);
+    ui.rect(
+        { { tailX - 2.0f * scale, tip.y - 4.0f * scale },
+          Vec2 { 4, 4 } * scale },
+        uiTheme::brass);
+}
+
+} // namespace
+
 void SelectorPrompt::draw(
     UiContext& ui,
     Vec2 arrowTip,
     std::string_view enterBindingLabel,
     std::string_view previewBindingLabel)
 {
-    if (enterBindingLabel.empty()) {
-        return;
-    }
-
-    constexpr float keyHeight = 34.0f;
-    constexpr float iconHeight = 20.0f;
-    constexpr float labelSize = 20.0f;
-    constexpr float optionGap = 14.0f;
-    const float enterWidth =
-        std::max(38.0f, ui.measureText(enterBindingLabel, labelSize).x + 18.0f);
-    const float previewWidth = previewBindingLabel.empty()
-        ? 0.0f
-        : std::max(
-              38.0f, ui.measureText(previewBindingLabel, labelSize).x + 18.0f);
-    const float totalWidth =
-        enterWidth + (previewWidth > 0.0f ? optionGap + previewWidth : 0.0f);
-    const float keyY = arrowTip.y - iconHeight - keyHeight - 5.0f;
-
-    auto drawKey = [&](float x, float width, std::string_view label) {
-        const UiRect key { { x, keyY }, { width, keyHeight } };
-        ui.rect(
-            {
-                { key.position.x + 2.0f, key.position.y + 3.0f },
-                key.size,
-            },
-            { 0.01f, 0.015f, 0.018f, 0.55f });
-        ui.rect(key, { 0.72f, 0.78f, 0.76f, 0.98f });
-        ui.rect(
-            {
-                { key.position.x + 2.0f, key.position.y + 2.0f },
-                { key.size.x - 4.0f, key.size.y - 4.0f },
-            },
-            { 0.075f, 0.09f, 0.095f, 0.98f });
-        ui.rect(
-            {
-                { key.position.x + 4.0f, key.position.y + 4.0f },
-                { key.size.x - 8.0f, 1.0f },
-            },
-            { 0.58f, 0.76f, 0.70f, 0.82f });
-        ui.centeredText(key, label, { 0.96f, 0.98f, 0.97f, 1.0f }, labelSize);
-        return key.position.x + key.size.x * 0.5f;
-    };
-
-    const float left = arrowTip.x - totalWidth * 0.5f;
-    const float enterCenter = drawKey(left, enterWidth, enterBindingLabel);
-
-    constexpr Vec4 arrowColor { 0.96f, 0.78f, 0.31f, 1.0f };
-    ui.rect(
-        { { enterCenter - 2.0f, arrowTip.y - 15.0f }, { 4.0f, 7.0f } },
-        arrowColor);
-    ui.rect(
-        { { enterCenter - 8.0f, arrowTip.y - 9.0f }, { 16.0f, 3.0f } },
-        arrowColor);
-    ui.rect(
-        { { enterCenter - 5.0f, arrowTip.y - 6.0f }, { 10.0f, 3.0f } },
-        arrowColor);
-    ui.rect(
-        { { enterCenter - 2.0f, arrowTip.y - 3.0f }, { 4.0f, 3.0f } },
-        arrowColor);
-
-    if (previewWidth == 0.0f) return;
-    const float previewCenter = drawKey(
-        left + enterWidth + optionGap, previewWidth, previewBindingLabel);
-    // A small pixel-built eye stays crisp at every render scale and uses the
-    // same geometry-only language as the existing arrow.
-    const float eyeY = arrowTip.y - 13.0f;
-    ui.rect(
-        { { previewCenter - 9.0f, eyeY + 4.0f }, { 18.0f, 6.0f } }, arrowColor);
-    ui.rect(
-        { { previewCenter - 6.0f, eyeY + 1.0f }, { 12.0f, 12.0f } },
-        arrowColor);
-    ui.rect(
-        { { previewCenter - 3.0f, eyeY + 4.0f }, { 6.0f, 6.0f } },
-        { 0.075f, 0.09f, 0.095f, 1.0f });
-    ui.rect(
-        { { previewCenter - 1.0f, eyeY + 6.0f }, { 2.0f, 2.0f } },
-        { 0.96f, 0.98f, 0.97f, 1.0f });
+    if (!enterBindingLabel.empty())
+        drawSelectorMarker(
+            ui,
+            arrowTip,
+            enterBindingLabel,
+            previewBindingLabel,
+            nullptr,
+            nullptr);
 }
 
 void SelectorPrompt::draw(
@@ -238,47 +286,7 @@ void SelectorPrompt::draw(
     const InputPromptGlyph& enterBinding,
     const InputPromptGlyph& previewBinding)
 {
-    constexpr float glyphSize = 46.0f;
-    constexpr float iconHeight = 20.0f;
-    constexpr float optionGap = 14.0f;
-    const float totalWidth = glyphSize * 2.0f + optionGap;
-    const float glyphY = arrowTip.y - iconHeight - glyphSize - 3.0f;
-    const float left = arrowTip.x - totalWidth * 0.5f;
-    drawInputPromptGlyph(
-        ui, { { left, glyphY }, { glyphSize, glyphSize } }, enterBinding);
-    drawInputPromptGlyph(
-        ui,
-        { { left + glyphSize + optionGap, glyphY }, { glyphSize, glyphSize } },
-        previewBinding);
-
-    const float enterCenter = left + glyphSize * 0.5f;
-    const float previewCenter = left + glyphSize + optionGap + glyphSize * 0.5f;
-    constexpr Vec4 arrowColor { 0.96f, 0.78f, 0.31f, 1.0f };
-    ui.rect(
-        { { enterCenter - 2.0f, arrowTip.y - 15.0f }, { 4.0f, 7.0f } },
-        arrowColor);
-    ui.rect(
-        { { enterCenter - 8.0f, arrowTip.y - 9.0f }, { 16.0f, 3.0f } },
-        arrowColor);
-    ui.rect(
-        { { enterCenter - 5.0f, arrowTip.y - 6.0f }, { 10.0f, 3.0f } },
-        arrowColor);
-    ui.rect(
-        { { enterCenter - 2.0f, arrowTip.y - 3.0f }, { 4.0f, 3.0f } },
-        arrowColor);
-
-    const float eyeY = arrowTip.y - 13.0f;
-    ui.rect(
-        { { previewCenter - 9.0f, eyeY + 4.0f }, { 18.0f, 6.0f } }, arrowColor);
-    ui.rect(
-        { { previewCenter - 6.0f, eyeY + 1.0f }, { 12.0f, 12.0f } },
-        arrowColor);
-    ui.rect(
-        { { previewCenter - 3.0f, eyeY + 4.0f }, { 6.0f, 6.0f } },
-        { 0.075f, 0.09f, 0.095f, 1.0f });
-    ui.rect(
-        { { previewCenter - 1.0f, eyeY + 6.0f }, { 2.0f, 2.0f } },
-        { 0.96f, 0.98f, 0.97f, 1.0f });
+    drawSelectorMarker(ui, arrowTip, {}, {}, &enterBinding, &previewBinding);
 }
 
 UiRect PuzzlePreviewOverlay::previewRect(Vec2 viewport)

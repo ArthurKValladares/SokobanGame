@@ -295,6 +295,7 @@ void checkBundledRoundTrip()
     const auto original = loadPuzzleCatalog(official.contentRoot);
     const auto originalMap =
         OverworldMap::load(official.contentRoot / "overworld");
+    CHECK(originalMap.startScreen() == 1);
     const auto workspace = library.openWorkspace(official);
     const MakerDraftStore store(temp.path() / "maker-drafts", workspace / "maker-drafts");
     CHECK(official.bundled && official.progressKey.empty());

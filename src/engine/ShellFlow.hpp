@@ -14,6 +14,10 @@ namespace sokoban {
 // ---- Events: everything the shell reacts to. -------------------------------
 
 struct ShellBackPressed {};
+struct ShellLaunchRequested {
+    bool showMenu = false;
+    bool freshSlot = false;
+};
 // The window itself asked to close (e.g. SDL_EVENT_QUIT).
 struct ShellCloseRequested {};
 struct ShellTitleAction {
@@ -23,6 +27,7 @@ struct ShellOptionsAction {
     OptionsAction action;
 };
 using ShellEvent = std::variant<
+    ShellLaunchRequested,
     ShellBackPressed,
     ShellCloseRequested,
     ShellTitleAction,
@@ -80,6 +85,9 @@ struct ApplySettings {
 };
 struct RequestQuitConfirmation {};
 struct Quit {};
+#if SOKOBAN_ENABLE_DEBUG_UI
+struct WipeSaves {};
+#endif
 } // namespace shell
 
 using ShellCommand = std::variant<
@@ -101,6 +109,9 @@ using ShellCommand = std::variant<
     shell::CloseOptions,
     shell::OptionsBack,
     shell::ApplySettings,
+#if SOKOBAN_ENABLE_DEBUG_UI
+    shell::WipeSaves,
+#endif
     shell::RequestQuitConfirmation,
     shell::Quit>;
 

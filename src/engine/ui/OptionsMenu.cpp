@@ -8,6 +8,7 @@
 #include "engine/ui/Ui.hpp"
 #include "engine/ui/UiControls.hpp"
 #include "engine/ui/UiLayout.hpp"
+#include "engine/ui/UiTheme.hpp"
 
 #include <algorithm>
 #include <array>
@@ -156,6 +157,9 @@ void setPage(OptionsMenuState& state, OptionsMenuPage page)
     state.capturingAction.reset();
     state.customRenderScalePreview.reset();
     state.controlsFilter.clear();
+#if SOKOBAN_ENABLE_DEBUG_UI
+    state.wipeError.clear();
+#endif
 }
 
 void normalizeSelection(OptionsMenuState& state, const UserSettings& settings)
@@ -249,6 +253,23 @@ std::optional<OptionsAction> activateRow(
     case OptionsMenuRowId::Quit:
         setPage(state, OptionsMenuPage::QuitConfirmation);
         break;
+#if SOKOBAN_ENABLE_DEBUG_UI
+    case OptionsMenuRowId::Developer:
+        setPage(state, OptionsMenuPage::Developer);
+        break;
+    case OptionsMenuRowId::WipeSaves:
+        setPage(state, OptionsMenuPage::WipeConfirmation);
+        break;
+    case OptionsMenuRowId::CancelWipe:
+        setPage(state, OptionsMenuPage::Developer);
+        break;
+    case OptionsMenuRowId::ConfirmWipe:
+        if (state.open && state.page == OptionsMenuPage::WipeConfirmation) {
+            setPage(state, OptionsMenuPage::Developer);
+            return options::WipeSaves {};
+        }
+        break;
+#endif
     case OptionsMenuRowId::CustomRenderScale:
         settings.video.customRenderScale = !settings.video.customRenderScale;
         state.customRenderScalePreview.reset();
@@ -274,6 +295,10 @@ std::optional<OptionsAction> activateRow(
         }
         break;
     case OptionsMenuRowId::Back:
+        if (state.page == OptionsMenuPage::Main) {
+            state.open = false;
+            break;
+        }
         setPage(
             state,
             state.page == OptionsMenuPage::EditorControls
@@ -379,19 +404,38 @@ std::string_view pageTitle(OptionsMenuPage page)
 {
     switch (page) {
     case OptionsMenuPage::Main:
-        return "OPTIONS";
+        return "Options";
     case OptionsMenuPage::Graphics:
-        return "GRAPHICS";
+        return "Graphics";
     case OptionsMenuPage::Audio:
-        return "AUDIO";
+        return "Audio";
     case OptionsMenuPage::Controls:
-        return "CONTROLS";
+        return "Controls";
     case OptionsMenuPage::EditorControls:
-        return "EDITOR CONTROLS";
+        return "Editor controls";
     case OptionsMenuPage::QuitConfirmation:
-        return "QUIT GAME";
+        return "Quit game?";
+#if SOKOBAN_ENABLE_DEBUG_UI
+    case OptionsMenuPage::Developer:
+        return "Developer Menu";
+    case OptionsMenuPage::WipeConfirmation:
+        return "Wipe off saves?";
+#endif
     }
-    return "OPTIONS";
+    return "Options";
+}
+
+std::string_view pageMessage(const OptionsMenuState& state)
+{
+    if (state.page == OptionsMenuPage::QuitConfirmation)
+        return "Return to the desktop?";
+#if SOKOBAN_ENABLE_DEBUG_UI
+    if (state.page == OptionsMenuPage::WipeConfirmation)
+        return "Erase all campaign play saves and restart the main campaign? Settings and Maker work are kept.";
+    if (state.page == OptionsMenuPage::Developer)
+        return state.wipeError;
+#endif
+    return {};
 }
 
 uiControls::ButtonTone buttonTone(OptionsMenuRowTone tone)
@@ -449,6 +493,7 @@ void drawBindingRowText(
     UiRect row,
     std::string_view label,
     std::string_view binding,
+    Vec4 labelColor,
     Vec4 bindingColor,
     float contentScale)
 {
@@ -476,7 +521,7 @@ void drawBindingRowText(
             labelRect.position.y + (labelRect.size.y - labelMeasure.y) * 0.5f,
         },
         label,
-        { 0.92f, 0.94f, 0.92f, 1.0f },
+        labelColor,
         labelSize);
 
     const float bindingSize =
@@ -502,7 +547,7 @@ bool drawBindingRowPrompts(
     BindingDeviceClass device,
     const InputPromptCatalog& prompts,
     const GamepadPresentation& gamepad,
-    bool focused,
+    Vec4 color,
     float contentScale)
 {
     ArenaArray<InputPromptGlyph> glyphs(
@@ -534,7 +579,7 @@ bool drawBindingRowPrompts(
             labelRect.position.y + (labelRect.size.y - labelMeasure.y) * 0.5f,
         },
         label,
-        { 0.92f, 0.94f, 0.92f, 1.0f },
+        color,
         labelSize);
 
     const float glyphSize = std::max(
@@ -545,8 +590,6 @@ bool drawBindingRowPrompts(
         glyphCount * glyphSize + (glyphCount - 1.0f) * glyphGap;
     float x = row.position.x + row.size.x - horizontalPadding - totalWidth;
     const float y = row.position.y + (row.size.y - glyphSize) * 0.5f;
-    const Vec4 color = focused ? Vec4 { 1.0f, 1.0f, 1.0f, 1.0f }
-                               : Vec4 { 0.86f, 0.89f, 0.88f, 0.9f };
     for (const InputPromptGlyph& glyph : glyphs) {
         drawInputPromptGlyph(
             ui, { { x, y }, { glyphSize, glyphSize } }, glyph, color);
@@ -573,7 +616,6 @@ void appendMainRows(
         .id = OptionsMenuRowId::Graphics,
         .kind = OptionsMenuRowKind::Button,
         .label = "Graphics",
-        .tone = OptionsMenuRowTone::Accent,
     });
     rows.push_back({
         .id = OptionsMenuRowId::Audio,
@@ -589,9 +631,13 @@ void appendMainRows(
         rows.push_back({
             .id = OptionsMenuRowId::ExitToTitle,
             .kind = OptionsMenuRowKind::Button,
-            .label = "Exit To Title",
+            .label = "Start menu",
         });
     }
+#if SOKOBAN_ENABLE_DEBUG_UI
+    rows.push_back({ .id = OptionsMenuRowId::Developer, .label = "Developer Menu" });
+#endif
+    rows.push_back({ .id = OptionsMenuRowId::Back, .label = "Back" });
     rows.push_back({
         .id = OptionsMenuRowId::Quit,
         .kind = OptionsMenuRowKind::Button,
@@ -849,6 +895,20 @@ FrameArray<OptionsMenuRow> optionsMenuFrameRows(
     case OptionsMenuPage::QuitConfirmation:
         appendQuitConfirmationRows(rows);
         break;
+#if SOKOBAN_ENABLE_DEBUG_UI
+    case OptionsMenuPage::Developer:
+        rows = {
+            { .id = OptionsMenuRowId::WipeSaves, .label = "wipe off saves", .tone = OptionsMenuRowTone::Danger },
+            { .id = OptionsMenuRowId::Back, .label = "Back" },
+        };
+        break;
+    case OptionsMenuPage::WipeConfirmation:
+        rows = {
+            { .id = OptionsMenuRowId::CancelWipe, .label = "Cancel" },
+            { .id = OptionsMenuRowId::ConfirmWipe, .label = "wipe off saves", .tone = OptionsMenuRowTone::Danger },
+        };
+        break;
+#endif
     }
     return rows;
 }
@@ -889,6 +949,10 @@ OptionsMenuReduction reduceOptionsMenu(
                 } else if (
                     result.state.page == OptionsMenuPage::EditorControls) {
                     setPage(result.state, OptionsMenuPage::Controls);
+#if SOKOBAN_ENABLE_DEBUG_UI
+                } else if (result.state.page == OptionsMenuPage::WipeConfirmation) {
+                    setPage(result.state, OptionsMenuPage::Developer);
+#endif
                 } else {
                     setPage(result.state, OptionsMenuPage::Main);
                 }
@@ -1126,6 +1190,7 @@ OptionsMenuReduction reduceOptionsMenu(
             std::holds_alternative<options::intent::RequestQuitConfirmation>(
                 intent)) {
             if (result.action || result.state.page != currentState.page ||
+                result.state.open != currentState.open ||
                 result.state.capturingAction != currentState.capturingAction) {
                 const auto* activation =
                     std::get_if<options::intent::ActivateRow>(&intent);
@@ -1145,6 +1210,9 @@ OptionsMenuReduction reduceOptionsMenu(
                          OptionsMenuRowKind::CustomRenderScale);
                 result.sound = row == OptionsMenuRowId::Back ||
                         row == OptionsMenuRowId::CancelQuit
+#if SOKOBAN_ENABLE_DEBUG_UI
+                        || row == OptionsMenuRowId::CancelWipe
+#endif
                     ? UiSound::Back
                     : adjustment ? UiSound::Adjust
                                  : UiSound::Confirm;
@@ -1177,6 +1245,14 @@ void OptionsMenu::requestQuitConfirmation()
 {
     (void)dispatch({}, options::intent::RequestQuitConfirmation {});
 }
+
+#if SOKOBAN_ENABLE_DEBUG_UI
+void OptionsMenu::setWipeError(std::string message)
+{
+    state_.wipeError = std::move(message);
+    if (!state_.wipeError.empty()) sounds_.push(UiSound::Error);
+}
+#endif
 
 std::optional<OptionsAction> OptionsMenu::handleInput(
     const UserSettings& settings,
@@ -1326,14 +1402,14 @@ void layoutOptionsRows(
                 layout.tree.root(),
                 bindingPage(state.page)
                     ? 35.0f * verticalScale
-                    : (compactGraphics ? 32.0f : 52.0f) * verticalScale);
+                    : (compactGraphics ? 32.0f : 44.0f) * verticalScale);
             break;
         }
         if (index + 1 < rows.size() && !rows[index + 1].flexibleSpaceBefore) {
             layout.tree.spacer(
                 layout.tree.root(),
                 state.page == OptionsMenuPage::Main
-                    ? 16.0f * verticalScale
+                    ? 5.0f * verticalScale
                     : (bindingPage(state.page)
                            ? 2.0f * verticalScale
                            : (compactGraphics ? 3.0f : 10.0f) * verticalScale));
@@ -1381,7 +1457,13 @@ void drawButtonRow(const OptionsRowDraw& d)
     const bool focused = d.focused;
     std::optional<OptionsMenuIntent>& intent = d.intent;
 
-    if (uiControls::button(
+    if (d.state.page == OptionsMenuPage::Main) {
+        const bool opensPage = row.id != OptionsMenuRowId::Back && row.id != OptionsMenuRowId::Quit;
+        const auto bounds = layout.tree.rect(rowLayout.primary);
+        menuKit::drawMenuRow(ui, bounds, row.label, focused, ui.hovered(bounds),
+            row.tone == OptionsMenuRowTone::Danger, opensPage);
+        if (ui.clicked(bounds)) intent = options::intent::ActivateRow { row.id };
+    } else if (uiControls::button(
             ui,
             layout.tree.rect(rowLayout.primary),
             row.label,
@@ -1412,9 +1494,29 @@ void drawToggleRow(const OptionsRowDraw& d)
             value,
             focused && row.enabled,
             false,
-            d.contentScale)) {
+            d.contentScale,
+            row.enabled)) {
         intent = options::intent::SetToggle { row.id, value };
     }
+}
+
+// The caption and active value share one ink strip. The control beneath it
+// still owns pointer input, including the entire slider drag gesture.
+void drawSettingCaption(const OptionsRowDraw& d, std::string_view value = {})
+{
+    UiContext& ui = d.ui;
+    const UiRect heading = d.layout.tree.rect(d.rowLayout.primary);
+    const bool highlighted = d.focused && d.row.enabled;
+    if (highlighted) {
+        ui.latticeSurface(heading, uiTheme::accent, uiTheme::brass, d.contentScale);
+    }
+    const float padding = 14.0f * d.contentScale;
+    const float size = std::min(22.0f * d.contentScale, heading.size.y * 0.82f);
+    const Vec4 ink = uiControls::buttonInk(uiControls::ButtonTone::Normal, highlighted, d.row.enabled);
+    ui.text({ heading.position.x + padding, heading.position.y +
+              (heading.size.y - ui.measureText(d.row.label, size).y) * 0.5f },
+            d.row.label, ink, size);
+    if (!value.empty()) menuKit::trailingText(ui, heading, value, ink, size * 0.9f, padding);
 }
 
 // A row whose options are laid out side by side.
@@ -1427,11 +1529,7 @@ void drawSegmentedChoiceRow(const OptionsRowDraw& d)
     const bool focused = d.focused;
     std::optional<OptionsMenuIntent>& intent = d.intent;
 
-    ui.text(
-        layout.tree.rect(rowLayout.primary).position,
-        row.label,
-        { 0.83f, 0.86f, 0.83f, 1.0f },
-        22.0f * d.contentScale);
+    drawSettingCaption(d);
     FrameArray<uiControls::ChoiceOption> choices(
         ui.frameArena(), row.choices.size());
     choices.reserve(row.choices.size());
@@ -1462,11 +1560,7 @@ void drawStepperChoiceRow(const OptionsRowDraw& d)
     const bool focused = d.focused;
     std::optional<OptionsMenuIntent>& intent = d.intent;
 
-    ui.text(
-        layout.tree.rect(rowLayout.primary).position,
-        row.label,
-        { 0.83f, 0.86f, 0.83f, 1.0f },
-        22.0f * d.contentScale);
+    drawSettingCaption(d);
     FrameArray<uiControls::ChoiceOption> choices(
         ui.frameArena(), row.choices.size());
     choices.reserve(row.choices.size());
@@ -1496,13 +1590,6 @@ void drawSliderRow(const OptionsRowDraw& d)
     std::optional<OptionsMenuIntent>& intent = d.intent;
     const std::string& controlId = d.controlId;
 
-    const Vec4 labelColor = row.enabled ? Vec4 { 0.83f, 0.86f, 0.83f, 1.0f }
-                                        : Vec4 { 0.50f, 0.52f, 0.51f, 0.55f };
-    ui.text(
-        layout.tree.rect(rowLayout.primary).position,
-        row.label,
-        labelColor,
-        22.0f * d.contentScale);
     float value = row.sliderValue;
     if (uiControls::slider(
             ui,
@@ -1531,13 +1618,7 @@ void drawSliderRow(const OptionsRowDraw& d)
                            std::round(row.sliderValue * 100.0f))) +
             "%";
     }
-    menuKit::trailingText(
-        ui,
-        layout.tree.rect(rowLayout.primary),
-        displayValue,
-        row.enabled ? Vec4 { 0.68f, 0.88f, 0.82f, 1.0f }
-                    : Vec4 { 0.50f, 0.52f, 0.51f, 0.45f },
-        20.0f * d.contentScale);
+    drawSettingCaption(d, displayValue);
 }
 
 // The render-scale row, which is a slider plus the resolution it works out to.
@@ -1590,14 +1671,6 @@ void drawCustomRenderScaleRow(const OptionsRowDraw& d)
     }
     const int percentValue =
         static_cast<int>(std::round(row.sliderValue * 100.0f));
-    const std::string percent = std::to_string(percentValue) + "%";
-    menuKit::trailingText(
-        ui,
-        layout.tree.rect(rowLayout.primary),
-        percent,
-        row.enabled ? Vec4 { 0.68f, 0.88f, 0.82f, 1.0f }
-                    : Vec4 { 0.58f, 0.61f, 0.60f, 0.45f },
-        20.0f * d.contentScale);
     const int effectiveScale =
         row.enabled ? percentValue : settings.video.renderScalePercent;
     const PixelExtent internal = scaledRenderExtent(
@@ -1613,11 +1686,12 @@ void drawCustomRenderScaleRow(const OptionsRowDraw& d)
         "%u x %u internal",
         internal.width,
         internal.height);
-    ui.text(
-        layout.tree.rect(rowLayout.detail).position,
-        resolution,
-        { 0.58f, 0.63f, 0.62f, 1.0f },
-        18.0f * d.contentScale);
+    const auto detail = layout.tree.rect(rowLayout.detail);
+    const float detailSize = std::min(detail.size.y, 18.0f * d.contentScale);
+    ui.text(detail.position, resolution, uiTheme::mutedInk, detailSize);
+    const std::string percentage = std::to_string(percentValue) +
+        (row.enabled ? "%" : "% saved");
+    menuKit::trailingText(ui, detail, percentage, uiTheme::mutedInk, detailSize);
 }
 
 // One input binding, including the capture state while it is being rebound.
@@ -1648,6 +1722,7 @@ void drawBindingRow(const OptionsRowDraw& d)
         intent = options::intent::ActivateRow { row.id };
     }
     const bool capturing = action && state.capturingAction == action;
+    const auto ink = uiControls::buttonInk(buttonTone(row.tone), focused);
     const GamepadPresentation noGamepad;
     const bool drewPrompts = !capturing && action && inputPrompts &&
         drawBindingRowPrompts(
@@ -1659,7 +1734,7 @@ void drawBindingRow(const OptionsRowDraw& d)
             state.controlsBindingDevice,
             *inputPrompts,
             gamepad ? *gamepad : noGamepad,
-            focused,
+            ink,
             d.contentScale);
     if (!drewPrompts) {
         drawBindingRowText(
@@ -1675,9 +1750,8 @@ void drawBindingRow(const OptionsRowDraw& d)
                       *action,
                       state.controlsBindingDevice,
                       ui.frameArena()),
-            capturing ? Vec4 { 0.98f, 0.84f, 0.42f, 1.0f }
-                      : (focused ? Vec4 { 0.68f, 0.88f, 0.82f, 1.0f }
-                                 : Vec4 { 0.62f, 0.67f, 0.65f, 1.0f }),
+            ink,
+            focused || capturing ? ink : uiTheme::mutedInk,
             d.contentScale);
     }
 }
@@ -1793,12 +1867,11 @@ std::optional<OptionsMenuIntent> OptionsMenuView::draw(
         return std::nullopt;
     }
 
-    ui.rect({ { 0.0f, 0.0f }, viewport }, { 0.015f, 0.020f, 0.021f, 0.78f });
+    ui.rect({ {}, viewport }, uiTheme::veil);
     const auto rows = optionsMenuFrameRows(state, settings, &ui.frameArena());
     const bool compactGraphics = state.page == OptionsMenuPage::Graphics;
     const bool showSearch = bindingPage(state.page);
-    const float afterHeader =
-        showSearch ? 16.0f : (compactGraphics ? 16.0f : 28.0f);
+    constexpr float afterHeader = 16.0f;
     constexpr float searchHeight = 38.0f;
     constexpr float searchGap = 10.0f;
 
@@ -1825,11 +1898,13 @@ std::optional<OptionsMenuIntent> OptionsMenuView::draw(
         (void)measurement.tree.item(measurement.tree.root(), searchHeight);
         measurement.tree.spacer(measurement.tree.root(), searchGap);
     }
-    if (state.page == OptionsMenuPage::QuitConfirmation) {
-        measurement.tree.spacer(measurement.tree.root(), 20.0f);
-        (void)measurement.tree.item(measurement.tree.root(), 44.0f);
-        measurement.tree.spacer(measurement.tree.root(), 74.0f);
-    }
+    const std::string_view messageText = pageMessage(state);
+    const float panelWidth = compactGraphics || showSearch ? 560.0f : 456.0f;
+    const float textWidth = std::max(1.0f, std::min(panelWidth, viewport.x - 32.0f) - 84.0f);
+    const auto& messageLines = ui.wrapText(messageText, textWidth, 20.0f);
+    const float messageHeight = messageText.empty() ? 0.0f :
+        26.0f * static_cast<float>(messageLines.size()) + 16.0f;
+    (void)measurement.tree.item(measurement.tree.root(), messageHeight);
     layoutOptionsRows(
         measurement,
         measurementRows,
@@ -1845,16 +1920,9 @@ std::optional<OptionsMenuIntent> OptionsMenuView::draw(
         maximumPanelHeight / std::max(requiredHeight, 1.0f),
         minimumReadableScale,
         1.0f);
-    constexpr float comfortablePanelHeight = 540.0f;
-    const float desiredPanelHeight = std::max(
-        requiredHeight * verticalScale,
-        std::min(comfortablePanelHeight, maximumPanelHeight));
     const UiRect panel = menuKit::centeredPanel(
-        viewport,
-        560.0f,
-        desiredPanelHeight,
-        std::min(400.0f, maximumPanelHeight));
-    ui.panel(panel);
+        viewport, panelWidth, requiredHeight * verticalScale);
+    ui.panel(panel, UiPanelPattern::Diamonds);
 
     menuKit::MenuPage layout(
         afterHeader, false, verticalScale, &ui.frameArena());
@@ -1868,13 +1936,8 @@ std::optional<OptionsMenuIntent> OptionsMenuView::draw(
             layout.tree.item(layout.tree.root(), searchHeight * verticalScale);
         layout.tree.spacer(layout.tree.root(), searchGap * verticalScale);
     }
-    UiLayoutNode message {};
+    const auto message = layout.tree.item(layout.tree.root(), messageHeight * verticalScale);
     UiLayoutNode controlsPrompt {};
-    if (state.page == OptionsMenuPage::QuitConfirmation) {
-        layout.tree.spacer(layout.tree.root(), 20.0f * verticalScale);
-        message = layout.tree.item(layout.tree.root(), 44.0f * verticalScale);
-        layout.tree.spacer(layout.tree.root(), 74.0f * verticalScale);
-    }
     layoutOptionsRows(
         layout,
         rows,
@@ -1971,12 +2034,13 @@ std::optional<OptionsMenuIntent> OptionsMenuView::draw(
         scroll_.setExtents(0.0f, 0.0f);
     }
 
-    if (state.page == OptionsMenuPage::QuitConfirmation) {
-        ui.centeredText(
-            layout.tree.rect(message),
-            "Are you sure you want to quit?",
-            { 0.83f, 0.86f, 0.83f, 1.0f },
-            22.0f * verticalScale);
+    if (!messageText.empty()) {
+        auto lineRect = layout.tree.rect(message);
+        lineRect.size.y = 26.0f * verticalScale;
+        for (const auto& line : messageLines) {
+            ui.centeredText(lineRect, line, uiTheme::ink, 20.0f * verticalScale);
+            lineRect.position.y += lineRect.size.y;
+        }
     }
     if (showSearch) {
         const bool editorPage = state.page == OptionsMenuPage::EditorControls;
@@ -1992,7 +2056,7 @@ std::optional<OptionsMenuIntent> OptionsMenuView::draw(
                        : "Esc or Start cancels. Menu controls stay assigned.")
                 : (empty ? "No matching actions."
                          : "Choose a tab, then confirm a row to remap it."),
-            { 0.58f, 0.63f, 0.62f, 1.0f },
+            uiTheme::mutedInk,
             17.0f * verticalScale);
     }
 

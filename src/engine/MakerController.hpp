@@ -288,7 +288,7 @@ public:
     // editing() and the options menu is closed.
     [[nodiscard]] bool textFieldsAvailable() const
     {
-        return !helpOpen_ && !cameraDialog_;
+        return !helpOpen_ && !cameraDialog_ && !elevatorPlacement_;
     }
     [[nodiscard]] bool toolbarOverflowOpen() const
     {
@@ -393,6 +393,12 @@ private:
     struct CameraDialog {
         std::optional<CameraAngles> angles;
     };
+    struct ElevatorPlacement {
+        GridPosition3 cell;
+        std::vector<int> stops;
+        int selectedLayer;
+        std::string error;
+    };
 
     // The workspace frame, in the order drawWorkspace runs it.
     void drawPlaytestWorkspace(
@@ -407,6 +413,8 @@ private:
     void queueSound(UiSound sound);
     // False when the options menu owns the frame.
     [[nodiscard]] bool beginWorkspaceFrame(WorkspaceFrame& frame);
+    void drawElevatorPlacement(const WorkspaceFrame& frame);
+    void applyElevatorPlacement(const MakerElevatorPlacementAction& action);
     void resolveBoardCells(WorkspaceFrame& frame);
     void resolveAreaState(WorkspaceFrame& frame);
     void resolveHoverState(WorkspaceFrame& frame);
@@ -590,6 +598,7 @@ private:
     std::optional<ColorDialog> colorDialog_;
     std::optional<MakerMoodDialog> moodDialog_;
     std::optional<CameraDialog> cameraDialog_;
+    std::optional<ElevatorPlacement> elevatorPlacement_;
     DetachedCamera detachedCamera_;
     std::optional<Playtest> playtest_;
     std::optional<UiRect> viewport_;

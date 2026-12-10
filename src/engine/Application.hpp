@@ -174,11 +174,13 @@ private:
     void captureEvidenceScene();
     void finishEvidenceCapture();
     void appendEvidenceEffects(RenderFrameData& frame);
-    void loadCurrentWorld();
+    void loadCurrentWorld(bool previewEmptySlot = false);
+    void ensureMenuWorld();
     void openTitleScreen();
     void refreshCampaignList();
     void selectCampaign(std::string_view id);
     void activateCampaign(CampaignInfo incoming, const std::function<void()>& commit);
+    void installActiveCampaign(CampaignInfo incoming, CampaignContent content);
     void renameCampaign(std::string_view id, std::string_view name) override;
     void removeCampaign(std::string_view id) override;
     void startHeroSkeletons();
@@ -194,6 +196,9 @@ private:
     [[nodiscard]] std::vector<SaveSlotInfo> saveSlotInfos() const;
     [[nodiscard]] bool switchSaveSlot(int slot);
     void deleteSaveSlot(int slot);
+#if SOKOBAN_ENABLE_DEBUG_UI
+    void wipeSaves();
+#endif
     void persistSettings(bool immediate);
     void startNewGame();
     // Runs the launch shortcuts, or resumes the Debug session, before the
@@ -575,7 +580,6 @@ private:
     // Pure shell routing; Application executes the commands it emits.
     ShellFlow shellFlow_;
     InputRouter inputRouter_;
-    bool launchContinue_ = false;
     bool launchShowTitle_ = false;
     bool evidenceAmbientOcclusionEnabled_ = true;
     bool evidenceWaterEnabled_ = false;

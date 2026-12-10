@@ -2,6 +2,7 @@
 
 #include "engine/AssetManifest.hpp"
 #include "engine/ui/FontAtlas.hpp"
+#include "engine/ui/UiTheme.hpp"
 #include "engine/ui/InputPrompts.hpp"
 #include "engine/ui/OptionsMenu.hpp"
 #include "engine/ui/SelectorPrompt.hpp"
@@ -50,7 +51,7 @@ void applySettingsChange(
 }
 
 const std::filesystem::path fontPath =
-    std::filesystem::path(SOKOBAN_TEST_ASSET_DIR) / "ui/Karla-Regular.ttf";
+    std::filesystem::path(SOKOBAN_TEST_ASSET_DIR) / sokoban::config::uiFontPath;
 const std::filesystem::path assetRoot =
     std::filesystem::path(SOKOBAN_TEST_ASSET_DIR);
 
@@ -75,14 +76,11 @@ void testFontAtlasAndText()
     }));
 
     ui.beginFrame({ 1280.0f, 720.0f }, {}, false, false);
-    ui.image(
-        { { 0.0f, 0.0f }, { 1280.0f, 720.0f } },
-        { { 0.1f, 0.2f }, { 0.8f, 0.6f } });
+    ui.panel({ { 40.0f, 60.0f }, { 300.0f, 240.0f } }, sokoban::UiPanelPattern::Diamonds);
     ui.endFrame();
-    CHECK(ui.drawData().commands.size() == 1);
-    CHECK(ui.drawData().commands.front().kind == sokoban::UiDrawKind::Image);
-    CHECK(ui.drawData().commands.front().uvRect.position.x == 0.1f);
-    CHECK(ui.drawData().commands.front().uvRect.size.y == 0.6f);
+    CHECK(!ui.drawData().commands.empty());
+    CHECK(ui.drawData().commands.back().kind == sokoban::UiDrawKind::PanelPaper);
+    CHECK(ui.drawData().commands.back().effectOptions.y == 1.0f);
 
     ui.beginFrame({ 1280.0f, 720.0f }, {}, false, false);
     ui.textureImage(
@@ -133,8 +131,10 @@ void testShapedTextAndScalableIcons()
     (void)font.glyph(n, 32, sokoban::GlyphRendering::Coverage, 0.25f);
     CHECK(font.updatesSince(revision).width == 0);
 
-    for (const std::string_view text : { "\xce\x95\xce\xbb\xce\xbb\xce\xb7\xce\xbd\xce\xb9\xce\xba\xce\xac",
-             "\xd9\x84\xd8\xa7", "\xd7\x90\xd7\x91\xd7\x92", "\xe0\xa4\x95\xe0\xa4\xbf" }) {
+    const auto& greek = font.layoutText("\xce\x95\xce\xbb\xce\xbb\xce\xb7\xce\xbd\xce\xb9\xce\xba\xce\xac", 36);
+    CHECK(!greek.glyphs.empty());
+    CHECK(std::ranges::all_of(greek.glyphs, [](auto glyph) { return glyph.id != 0; }));
+    for (const std::string_view text : { "\xd9\x84\xd8\xa7", "\xd7\x90\xd7\x91\xd7\x92", "\xe0\xa4\x95\xe0\xa4\xbf" }) {
         const auto& layout = font.layoutText(text, 36);
         CHECK(!layout.glyphs.empty());
         CHECK(std::ranges::all_of(layout.glyphs, [](auto glyph) { return glyph.id != 0 && glyph.face != 0; }));
@@ -268,6 +268,10 @@ void testReusableControls()
         ui, { { 10.0f, 120.0f }, { 180.0f, 48.0f } },
         "Enabled", checked));
     CHECK(checked);
+    CHECK(!sokoban::uiControls::checkbox(
+        ui, { { 10.0f, 120.0f }, { 180.0f, 48.0f } },
+        "Disabled", checked, false, true, 1.0f, false));
+    CHECK(checked);
 }
 
 void testLayoutTree()
@@ -331,15 +335,9 @@ void testLayoutTree()
 [[nodiscard]] bool isFocusedOptionsCommand(
     const sokoban::UiDrawCommand& command)
 {
-    if (command.kind != sokoban::UiDrawKind::Solid) {
-        return false;
-    }
-    const sokoban::Vec4& color = command.color;
-    const bool focusedBorder = color.x == 0.30f && color.y == 0.80f &&
-        color.z == 0.72f && color.w == 1.0f;
-    const bool focusedSlider = color.x == 0.62f && color.y == 0.93f &&
-        color.z == 0.84f && color.w == 1.0f;
-    return focusedBorder || focusedSlider;
+    return (command.kind == sokoban::UiDrawKind::LatticeSurface &&
+            command.effectOptions == sokoban::uiTheme::brass) ||
+        (command.kind == sokoban::UiDrawKind::Solid && command.color == sokoban::uiTheme::focusKnob);
 }
 
 void testOptionsRemainReachableAtSupportedWindowSizes()
@@ -497,8 +495,8 @@ void testOptionsOverflowScrolling()
     const auto thumb = [&] {
         const auto it = std::ranges::find_if(ui.drawData().commands,
             [](const UiDrawCommand& command) {
-                return command.kind == UiDrawKind::Solid &&
-                    command.color == Vec4 { 0.40f, 0.56f, 0.53f, 1.0f };
+                return command.kind == UiDrawKind::LatticeSurface && command.color == uiTheme::mutedInk &&
+                    command.rect.size.y > command.rect.size.x;
             });
         CHECK(it != ui.drawData().commands.end());
         return it == ui.drawData().commands.end() ? UiRect {} : it->rect;
@@ -802,7 +800,7 @@ void testAudioOptionsExposeAndAdjustSoundEffects()
     const auto knob = std::ranges::find_if(ui.drawData().commands,
         [](const UiDrawCommand& command) {
             return command.kind == UiDrawKind::Solid &&
-                command.color == Vec4 { 0.62f, 0.93f, 0.84f, 1.0f };
+                command.color == uiTheme::focusKnob;
         });
     CHECK(knob != ui.drawData().commands.end());
     if (knob == ui.drawData().commands.end()) {
@@ -906,7 +904,7 @@ void testSliderFeedbackIsOncePerActualPointerAdjustment()
     CHECK(menu.takeSounds().empty());
     const auto knob = std::ranges::find_if(ui.drawData().commands, [](const auto& command) {
         return command.kind == UiDrawKind::Solid &&
-            command.color == Vec4 { 0.62f, 0.93f, 0.84f, 1.0f };
+            command.color == uiTheme::focusKnob;
     });
     CHECK(knob != ui.drawData().commands.end());
     if (knob == ui.drawData().commands.end()) return;
@@ -1212,9 +1210,10 @@ void testSelectorPromptShowsInteractAndPreviewBindings()
     CHECK(std::ranges::count_if(commands, [](const auto& command) {
         return command.kind == sokoban::UiDrawKind::FontGlyph;
     }) == 2);
-    CHECK(std::ranges::count_if(commands, [](const auto& command) {
-        return command.kind == sokoban::UiDrawKind::Solid;
-    }) >= 16);
+    CHECK(std::ranges::any_of(commands, [](const auto& command) {
+        return command.kind == sokoban::UiDrawKind::Line &&
+            command.color == sokoban::uiTheme::onAccent;
+    }));
     CHECK(std::ranges::any_of(commands, [](const auto& command) {
         return command.kind == sokoban::UiDrawKind::Solid &&
             command.rect.position.y + command.rect.size.y == 160.0f;
@@ -1566,13 +1565,12 @@ void testNestedClips()
 
     const UiRect imageRect { { 30, 25 }, { 90, 60 } };
     const UiRect uv { { 0.2f, 0.1f }, { 0.6f, 0.8f } };
-    ui.image(imageRect, uv);
     ui.textureImage(imageRect, RenderTexture { 7 }, uv, white,
         NineSlice::preserveSourcePixels({ 0.1f, 0.1f, 0.1f, 0.1f }));
     ui.sceneImage(imageRect, uv);
     ui.text({ 50, 35 }, "X", white);
     const std::size_t drawn = ui.drawData().commands.size();
-    CHECK(drawn == 6);
+    CHECK(drawn == 5);
 
     ui.rect({ { 170, 50 }, { 10, 10 } }, white);
     ui.pushClip({ { 175, 30 }, { 25, 10 } });
@@ -1587,20 +1585,20 @@ void testNestedClips()
     ui.endFrame();
 
     const auto& commands = ui.drawData().commands;
-    if (commands.size() == 8) {
+    if (commands.size() == 7) {
         CHECK(!commands[0].clip);
         CHECK(commands[1].clip == outer);
-        for (std::size_t i = 2; i < 6; ++i) {
+        for (std::size_t i = 2; i < 5; ++i) {
             CHECK(commands[i].clip == overlap);
         }
-        for (std::size_t i = 2; i < 5; ++i) {
+        for (std::size_t i = 2; i < 4; ++i) {
             CHECK(commands[i].rect == imageRect);
             CHECK(commands[i].uvRect == uv);
         }
-        CHECK(commands[6].clip == outer);
-        CHECK(!commands[7].clip);
+        CHECK(commands[5].clip == outer);
+        CHECK(!commands[6].clip);
     } else {
-        CHECK(commands.size() == 8);
+        CHECK(commands.size() == 7);
     }
 
     ui.beginFrame(viewport.size, { 170, 50 }, true, true);
@@ -1669,7 +1667,7 @@ void testOptionsReducerAndDeclarativeRows()
     CHECK(state.open);
     const std::vector<sokoban::OptionsMenuRow> mainRows =
         sokoban::optionsMenuRows(state, settings);
-    CHECK(mainRows.size() == 5);
+    CHECK(mainRows.size() == (SOKOBAN_ENABLE_DEBUG_UI ? 7u : 6u));
     CHECK(mainRows[3].id == sokoban::OptionsMenuRowId::ExitToTitle);
     CHECK(mainRows.back().tone == sokoban::OptionsMenuRowTone::Danger);
     CHECK(mainRows.back().dividerBefore);
@@ -2031,12 +2029,13 @@ void testLecternBindingPlaceholders()
         CHECK(actual[index].texture == expected->texture);
         CHECK(actual[index].uvRect.position == expected->uvRect.position);
         CHECK(actual[index].uvRect.size == expected->uvRect.size);
+        CHECK(actual[index].color == sokoban::uiTheme::accent);
     };
     const auto errorText = [&] {
         std::string result;
         for (const auto& command : ui.drawData().commands) {
             if (command.kind != sokoban::UiDrawKind::FontGlyph ||
-                command.color.x < 0.99f || command.color.y > 0.4f || command.color.z > 0.4f) continue;
+                command.color != sokoban::uiTheme::danger) continue;
             for (char c = '!'; c <= '~'; ++c) {
                 const auto& layout = font.layoutText(std::string_view(&c, 1), command.fontSize);
                 bool matches = false;
@@ -2491,8 +2490,9 @@ int main()
                 CHECK(command.rect.position.y >= 0.0f);
                 CHECK(command.rect.position.x + command.rect.size.x <= size.x);
                 CHECK(command.rect.position.y + command.rect.size.y <= size.y);
-                if (command.kind == sokoban::UiDrawKind::FontGlyph &&
-                    command.color.x > 0.97f && command.color.y > 0.94f) {
+                if (command.kind == sokoban::UiDrawKind::FontGlyph && command.clip &&
+                    command.color == sokoban::uiTheme::ink &&
+                    command.clip->size.x > size.x * 0.3f) {
                     result = command.fontSize;
                 }
             }

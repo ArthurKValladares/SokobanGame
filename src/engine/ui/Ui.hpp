@@ -63,11 +63,17 @@ struct UiInteraction {
 enum class UiDrawKind : uint8_t {
     Solid,
     FontGlyph,
-    Image,
+    PanelPaper,
     TextureImage,
     SceneImage,
     ColorGradient,
     Line,
+    LatticeSurface,
+};
+
+enum class UiPanelPattern : uint8_t {
+    Lattice,
+    Diamonds,
 };
 
 struct UiDrawCommand {
@@ -84,9 +90,14 @@ struct UiDrawCommand {
     float cornerRadius = 0.0f;
     std::optional<UiRect> clip {}; // In UI viewport coordinates.
     // Kind-specific data shares the same space in the per-frame command arena.
+    struct LatticeStyle {
+        Vec4 etching;
+        float scale;
+    };
     union {
         std::array<Vec3, 4> gradientColors {};
         std::array<Vec2, 4> lineCorners;
+        LatticeStyle lattice;
     };
 };
 
@@ -154,7 +165,15 @@ public:
     {
         return pointer_.pressedAt;
     }
-    [[nodiscard]] bool contains(UiRect rect, Vec2 point) const;
+    [[nodiscard]] std::optional<Vec2> mouseReleasePosition() const
+    {
+        return pointer_.releasedAt;
+    }
+    [[nodiscard]] static constexpr bool contains(UiRect rect, Vec2 point)
+    {
+        return point.x >= rect.position.x && point.y >= rect.position.y &&
+            point.x < rect.position.x + rect.size.x && point.y < rect.position.y + rect.size.y;
+    }
     [[nodiscard]] bool hovered(UiRect rect) const;
     [[nodiscard]] bool clicked(UiRect rect) const;
     // The captured drag keeps its owner outside the hit region and returns
@@ -187,13 +206,10 @@ public:
     void setSceneViewport(UiRect rect);
 
     void rect(UiRect rect, Vec4 color, float cornerRadius = 0.0f);
+    void latticeSurface(UiRect rect, Vec4 fill, Vec4 edge, float scale = 1.0f);
     void line(Vec2 from, Vec2 to, Vec4 color, float thickness);
     // Interpolates the sRGB corners in reading order before display conversion.
     void colorGradient(UiRect rect, std::array<Vec3, 4> corners);
-    void image(
-        UiRect rect,
-        UiRect uvRect = { {}, { 1.0f, 1.0f } },
-        Vec4 color = { 1.0f, 1.0f, 1.0f, 1.0f });
     void textureImage(
         UiRect rect,
         RenderTexture texture,
@@ -210,7 +226,7 @@ public:
         UiRect uvRect = { {}, { 1.0f, 1.0f } },
         Vec4 color = { 1.0f, 1.0f, 1.0f, 1.0f },
         Vec4 effectOptions = {});
-    void panel(UiRect rect);
+    void panel(UiRect rect, UiPanelPattern pattern = UiPanelPattern::Lattice);
     void divider(UiRect rect);
     void text(
         Vec2 position,

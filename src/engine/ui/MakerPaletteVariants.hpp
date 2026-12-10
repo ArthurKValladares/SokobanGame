@@ -216,24 +216,4 @@ inline void drawTileOrientation(
     }
 }
 
-inline void drawSelectionCheck(UiContext& ui, UiRect bounds, Vec4 color)
-{
-    const float unit = std::min(bounds.size.x, bounds.size.y) / 14.0f;
-    constexpr std::array points { Vec2 { 3, 7 },
-                                  Vec2 { 6, 10 },
-                                  Vec2 { 12, 3 } };
-    for (std::size_t segment = 0; segment + 1 < points.size(); ++segment) {
-        for (int step = 0; step <= 10; ++step) {
-            const Vec2 point = points[segment] +
-                (points[segment + 1] - points[segment]) *
-                    (static_cast<float>(step) / 10.0f);
-            ui.rect(
-                { bounds.position + (point - Vec2 { 1, 1 }) * unit,
-                  Vec2 { 2, 2 } * unit },
-                color,
-                unit);
-        }
-    }
-}
-
 } // namespace sokoban::makerPaletteVariants

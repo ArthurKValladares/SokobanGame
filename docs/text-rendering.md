@@ -20,7 +20,7 @@ descent, rather than changing existing UI sizes to em height. Fallback faces
 use the primary face's em scale, share its baseline, and select regular weight
 400 when a variable font provides a weight axis.
 
-`FontAtlas::loadDefault(assetRoot)` loads Karla and the configured Noto
+`FontAtlas::loadDefault(assetRoot)` loads DejaVu Serif and the configured Noto
 fallbacks. These cover Latin extensions, Greek, Cyrillic, Arabic, Hebrew and
 Devanagari. Add licensed fonts to `config::uiFallbackFontPaths` for additional
 scripts. Unsupported characters render the font's missing-glyph symbol.

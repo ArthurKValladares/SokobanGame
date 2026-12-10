@@ -75,7 +75,6 @@ public:
         ImageBinding bloom;
         ImageBinding uiFont;
         ImageBinding uiCurves;
-        ImageBinding titleBackground;
         // The cloud light map, which every lit scene shader and the
         // volumetric pass read. Both views' sets name the one map; the
         // preview has no cloud light of its own and does not sample it.

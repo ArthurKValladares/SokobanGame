@@ -28,6 +28,10 @@ enum class OptionsMenuPage : uint8_t {
     Controls,
     EditorControls,
     QuitConfirmation,
+#if SOKOBAN_ENABLE_DEBUG_UI
+    Developer,
+    WipeConfirmation,
+#endif
 };
 
 enum class OptionsMenuRowId : uint8_t {
@@ -59,6 +63,12 @@ enum class OptionsMenuRowId : uint8_t {
     Back,
     CancelQuit,
     ConfirmQuit,
+#if SOKOBAN_ENABLE_DEBUG_UI
+    Developer,
+    WipeSaves,
+    CancelWipe,
+    ConfirmWipe,
+#endif
     ConfirmInteract = MenuConfirm,
 };
 
@@ -126,6 +136,9 @@ struct OptionsMenuState {
     std::optional<InputAction> capturingAction;
     std::optional<int> customRenderScalePreview;
     std::string controlsFilter;
+#if SOKOBAN_ENABLE_DEBUG_UI
+    std::string wipeError;
+#endif
 
     bool operator==(const OptionsMenuState&) const = default;
 };
@@ -145,6 +158,9 @@ struct SettingsChanged {
 };
 struct Quit { };
 struct ExitToTitle { };
+#if SOKOBAN_ENABLE_DEBUG_UI
+struct WipeSaves { };
+#endif
 
 namespace intent {
 
@@ -190,8 +206,11 @@ struct SetControlsFilter {
 } // namespace intent
 } // namespace options
 
-using OptionsAction =
-    std::variant<options::SettingsChanged, options::Quit, options::ExitToTitle>;
+using OptionsAction = std::variant<options::SettingsChanged, options::Quit,
+#if SOKOBAN_ENABLE_DEBUG_UI
+    options::WipeSaves,
+#endif
+    options::ExitToTitle>;
 
 using OptionsMenuIntent = std::variant<
     options::intent::Open,
@@ -235,6 +254,9 @@ public:
     void close();
     void back();
     void requestQuitConfirmation();
+#if SOKOBAN_ENABLE_DEBUG_UI
+    void setWipeError(std::string message);
+#endif
 
     [[nodiscard]] std::optional<OptionsAction> handleInput(
         const UserSettings& settings,

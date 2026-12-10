@@ -21,6 +21,7 @@
 #include <iostream>
 #include <limits>
 #include <optional>
+#include <ranges>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -68,6 +69,7 @@ struct FakeHost final : MakerHost {
     fs::path repositoryRoot;
     std::vector<solution::SolveToStore> playtestSolutions;
     bool sceneReady = true;
+    float pixelsPerElevation = 0.0f;
     std::optional<std::size_t> pickedDecoration;
     bool options = false;
     int backRequests = 0;
@@ -138,7 +140,7 @@ struct FakeHost final : MakerHost {
     {
         if (!sceneReady) return std::nullopt;
         return scene.position +
-            Vec2 { worldPoint.x * cellSize, worldPoint.y * cellSize };
+            Vec2 { worldPoint.x * cellSize, worldPoint.y * cellSize - worldPoint.z * pixelsPerElevation };
     }
     std::optional<UiRect> primaryPlayerBounds() override
     {
@@ -242,10 +244,9 @@ struct Fixture {
 
     [[nodiscard]] std::optional<UiRect> variationPanel() const
     {
-        for (const auto& command : ui.drawData().commands) {
-            if (command.kind == UiDrawKind::Solid &&
-                command.cornerRadius >= 10.0f &&
-                command.color == Vec4(0.025f, 0.032f, 0.031f, 1.0f))
+        if (!maker.variationMenuOpen()) return std::nullopt;
+        for (const auto& command : ui.drawData().commands | std::views::reverse) {
+            if (command.kind == UiDrawKind::PanelPaper)
                 return command.rect;
         }
         return std::nullopt;
@@ -281,8 +282,8 @@ void testScreenBoundariesAreAnOverworldViewSetting(const FontAtlas& font)
     const Vec2 switchMode = layout.palette.position + Vec2 { layout.palette.size.x - 40, 22 };
     const Vec2 boundaries { 215, viewportSize.y - 17 };
     const auto visible = [&] {
-        return std::ranges::any_of(fixture.ui.drawData().commands, [](const auto& command) {
-            return command.kind == UiDrawKind::Line;
+        return std::ranges::any_of(fixture.ui.drawData().commands, [&](const auto& command) {
+            return command.kind == UiDrawKind::Line && command.clip == fixture.scene();
         });
     };
 
@@ -501,6 +502,98 @@ void testEditElevatorRouteThroughMaker(const FontAtlas& font)
     CHECK(maker.handleBack());
     fixture.frame({});
     CHECK(!maker.dialogOpen() && elevators.front().levels == (std::vector<int>{3, 1, 0, 2}));
+}
+
+void testPlaceElevatorStopsOnTheBoard(const FontAtlas& font)
+{
+    TEST("place elevator stops on the board and apply the pending route as one edit");
+    Fixture fixture(font);
+    auto& maker = fixture.maker;
+    auto& session = maker.session();
+    const auto& editor = session.editor();
+    CHECK(session.newDraft(8, 10));
+    for (int layer = 2; layer < 5; ++layer) CHECK(session.addLayer(true));
+    CHECK(session.selectLayer(1));
+    constexpr GridPosition platform{3, 8};
+    constexpr GridPosition other{4, 8};
+    session.selectTile(TileType::Elevator);
+    fixture.click(platform);
+    fixture.click(other);
+    const auto original = editor.documentDefinition();
+    CHECK(original.elevators.size() == 2);
+    if (original.elevators.size() != 2) return;
+    const auto revision = session.editRevision();
+    fixture.host.pixelsPerElevation = 26.0f;
+    const auto shaft = [&](int layer) {
+        // Stop handles meet the top face of the platform on each layer.
+        return *fixture.host.projectToScene(
+            {platform.x + 0.5f, platform.y + 0.5f, static_cast<float>(layer + 1)}, fixture.scene());
+    };
+    const auto drag = [&](int from, int to) {
+        const auto start = shaft(from);
+        const auto target = shaft(to);
+        fixture.frame({}, {.position = start, .down = true, .pressedAt = start});
+        fixture.frame({}, {.position = target, .down = true});
+        fixture.frame({}, {.position = target, .releasedAt = target});
+    };
+    const auto panel = MakerView::layout(viewportSize).palette;
+    const auto properties = panel.position + Vec2{panel.size.x * 0.54f, panel.size.y - 18.0f};
+    fixture.clickUi(properties);
+    fixture.click(platform);
+    fixture.clickUi(panel.position + Vec2{100, 183}); // Place Stops
+    CHECK(maker.dialogOpen() && !maker.activeTextEdit());
+    if (!maker.dialogOpen() || maker.activeTextEdit()) return;
+    fixture.clickUi(shaft(4));
+    fixture.clickUi(shaft(0));
+    drag(4, 2);
+    drag(1, 3); // The starting layer is fixed.
+    drag(2, 0); // An occupied stop cannot be used twice.
+    fixture.click(other); // An ordinary board click must not switch the active elevator.
+    fixture.clickUi(shaft(1));
+    const auto routeControl = [&](float column, float fromBottom) {
+        fixture.clickUi(panel.position + Vec2{panel.size.x * column, panel.size.y - fromBottom});
+    };
+    routeControl(0.75f, 22); // Remove is disabled on the starting layer.
+    fixture.clickUi(shaft(2));
+    routeControl(0.25f, 54); // Earlier: 2, 1, 0.
+    fixture.clickUi(shaft(1));
+    routeControl(0.75f, 54); // Later: 2, 0, 1.
+    fixture.clickUi(shaft(4));
+    routeControl(0.75f, 22); // Remove the newly placed stop.
+    CHECK(editor.documentDefinition() == original && session.editRevision() == revision);
+    const auto toolbar = MakerView::layout(viewportSize).toolbar;
+    const auto apply = toolbar.position + Vec2{toolbar.size.x - 48.0f, toolbar.size.y * 0.5f};
+    fixture.clickUi(apply);
+    CHECK(!maker.dialogOpen());
+    auto expected = original;
+    for (auto& elevator : expected.elevators) {
+        if (elevator.cell == GridPosition3{platform.x, platform.y, 1})
+            elevator.levels = {2, 0, 1};
+    }
+    CHECK(editor.documentDefinition() == expected);
+    CHECK(session.undo() && editor.documentDefinition() == original);
+    CHECK(session.redo() && editor.documentDefinition() == expected);
+
+    CHECK(maker.handleBack());
+    session.setTool(MakerSession::Tool::Connect);
+    fixture.frame({});
+    fixture.click(platform);
+    CHECK(session.selectedLinkEndpoint().has_value());
+    const auto connectPlaceStops = panel.position + Vec2{panel.size.x * 0.75f, 163};
+    fixture.clickUi(connectPlaceStops);
+    CHECK(maker.dialogOpen() && !maker.activeTextEdit());
+    if (!maker.dialogOpen() || maker.activeTextEdit()) return;
+    const auto beforeCancel = session.editRevision();
+    fixture.clickUi(shaft(4));
+    CHECK(maker.handleBack());
+    fixture.frame({});
+    CHECK(!maker.dialogOpen() && session.editRevision() == beforeCancel);
+    CHECK(editor.documentDefinition() == expected);
+    fixture.clickUi(connectPlaceStops);
+    CHECK(maker.dialogOpen());
+    fixture.clickUi(apply);
+    CHECK(!maker.dialogOpen() && session.editRevision() == beforeCancel);
+    CHECK(session.undo() && editor.documentDefinition() == original);
 }
 
 void testMeshAndLightThroughMaker(const FontAtlas& font)
@@ -2196,6 +2289,7 @@ int main()
     testPointerPaintsThePickedCell(font);
     testGroundPaintThroughMaker(font);
     testEditElevatorRouteThroughMaker(font);
+    testPlaceElevatorStopsOnTheBoard(font);
     testMeshAndLightThroughMaker(font);
     testEditPlacedFenceThroughMaker(font);
     testBulkVariationsThroughPalette(font);

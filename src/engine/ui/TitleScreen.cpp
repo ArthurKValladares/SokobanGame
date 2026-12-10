@@ -5,6 +5,7 @@
 #include "engine/ui/Ui.hpp"
 #include "engine/ui/UiControls.hpp"
 #include "engine/ui/UiLayout.hpp"
+#include "engine/ui/UiTheme.hpp"
 
 #include <algorithm>
 #include <array>
@@ -30,6 +31,8 @@ enum MainControl : uint8_t {
 };
 
 constexpr std::size_t campaignsPerPage = 5;
+constexpr float mainPageHeight = 456.0f;
+constexpr float mainPageHeightWithSlots = 508.0f;
 enum CampaignControl : UiControlId {
     PreviousPage = 1,
     NextPage,
@@ -47,31 +50,27 @@ UiControlId campaignRowId(std::size_t index)
     return FirstCampaign + index * controlsPerCampaign;
 }
 
-constexpr float titleBackgroundAspect = 16.0f / 9.0f;
-
-UiRect aspectFillUv(Vec2 viewport, float imageAspect)
+// An isometric crate resting on its goal, drawn like a small printer's mark.
+void drawCrateMark(UiContext& ui, UiRect bounds, float scale)
 {
-    if (viewport.x <= 0.0f || viewport.y <= 0.0f || imageAspect <= 0.0f) {
-        return { {}, { 1.0f, 1.0f } };
-    }
-    const float viewportAspect = viewport.x / viewport.y;
-    if (viewportAspect > imageAspect) {
-        const float height = imageAspect / viewportAspect;
-        return { { 0.0f, (1.0f - height) * 0.5f }, { 1.0f, height } };
-    }
-    const float width = viewportAspect / imageAspect;
-    return { { (1.0f - width) * 0.5f, 0.0f }, { width, 1.0f } };
-}
-
-UiRect leftColumn(Vec2 viewport, float desiredWidth)
-{
-    const float width =
-        std::min(desiredWidth, std::max(viewport.x - 32.0f, 0.0f));
-    const float preferredMargin = std::clamp(viewport.x * 0.055f, 16.0f, 96.0f);
-    return {
-        { std::min(preferredMargin, std::max(viewport.x - width, 0.0f)), 0.0f },
-        { width, viewport.y },
+    const Vec2 center {bounds.position.x + bounds.size.x * 0.5f,
+                       bounds.position.y + bounds.size.y * 0.5f};
+    const auto point = [&](float x, float y) {
+        return Vec2 {center.x + x * scale, center.y + y * scale};
     };
+    const auto stroke = [&](float x, float y, float x2, float y2, Vec4 color) {
+        ui.line(point(x, y), point(x2, y2), color, 1.6f * scale);
+    };
+    for (const float side : {-1.0f, 1.0f}) {
+        stroke(0, -19, side * 15, -11, uiTheme::ink);
+        stroke(side * 15, -11, 0, -3, uiTheme::ink);
+        stroke(side * 15, -11, side * 15, 5, uiTheme::ink);
+        stroke(side * 15, 5, 0, 13, uiTheme::ink);
+        stroke(side * 12, -6, side * 3, 7, uiTheme::brass);
+        stroke(side * 21, 8, 0, 19, uiTheme::brass);
+        stroke(side * 27, 0, side * 48, 0, uiTheme::rule);
+    }
+    stroke(0, -3, 0, 13, uiTheme::ink);
 }
 
 void drawCampaignName(
@@ -98,7 +97,7 @@ void drawCampaignNotice(UiContext& ui, UiRect bounds, std::string_view message, 
     auto line = bounds;
     line.size.y = 20.0f * scale;
     for (const auto& text : lines) {
-        ui.centeredText(line, text, { 1.0f, 0.76f, 0.63f, 1.0f }, size);
+        ui.centeredText(line, text, uiTheme::danger, size);
         line.position.y += line.size.y;
         if (line.position.y >= bounds.position.y + bounds.size.y) break;
     }
@@ -288,13 +287,6 @@ bool TitleScreen::anySaveExists() const
         });
 }
 
-void TitleScreen::drawBackground(UiContext& ui, Vec2 viewport)
-{
-    const UiRect fullscreen { {}, viewport };
-    ui.image(fullscreen, aspectFillUv(viewport, titleBackgroundAspect));
-    ui.rect(fullscreen, { 0.015f, 0.020f, 0.021f, 0.12f });
-}
-
 std::optional<TitleAction> TitleScreen::draw(
     UiContext& ui,
     Vec2 viewport,
@@ -304,10 +296,15 @@ std::optional<TitleAction> TitleScreen::draw(
         return std::nullopt;
     }
 
-    drawBackground(ui, viewport);
-    const UiRect panel = page_ == Page::Main
-        ? leftColumn(viewport, 520.0f)
-        : menuKit::centeredColumn(viewport, 520.0f);
+    const bool main = page_ == Page::Main;
+    float height = 400.0f;
+    if (main) height = anySaveExists() ? mainPageHeightWithSlots : mainPageHeight;
+    if (page_ == Page::Campaigns) height = 640.0f;
+    if (page_ == Page::CampaignRename) height = 306.0f;
+    if (page_ == Page::SaveSlots) height = 482.0f;
+    const UiRect panel = menuKit::centeredPanel(viewport, main ? 432.0f : 520.0f, height);
+    ui.rect({{}, viewport}, uiTheme::veil);
+    ui.panel(panel);
 
     const Page previousPage = page_;
     const int previousRow = selectedRow_;
@@ -359,49 +356,43 @@ std::optional<TitleAction> TitleScreen::drawMain(
         return std::nullopt;
     }
     const bool showSaveSlots = anySaveExists();
-    menuKit::MenuPage page(26.0f, true, 1.0f, &ui.frameArena());
-    UiLayoutTree& tree = page.tree;
-    tree.spacer(tree.root(), 36.0f);
-    const UiLayoutNode primaryRow = tree.item(tree.root(), 58.0f);
-    tree.spacer(tree.root(), 14.0f);
-    UiLayoutNode saveSlotsRow {};
-    if (showSaveSlots) {
-        saveSlotsRow = tree.item(tree.root(), 58.0f);
-        tree.spacer(tree.root(), 14.0f);
-    }
-    const UiLayoutNode makeRow = tree.item(tree.root(), 58.0f);
-    tree.spacer(tree.root(), 14.0f);
-    const UiLayoutNode optionsRow = tree.item(tree.root(), 58.0f);
-    tree.spacer(tree.root(), 14.0f);
-    const UiLayoutNode campaignsRow = tree.item(tree.root(), 58.0f);
-    tree.flexibleSpacer(tree.root());
-    const UiLayoutNode quitDivider = tree.item(tree.root(), 1.0f);
-    tree.spacer(tree.root(), 20.0f);
-    const UiLayoutNode quitRow = tree.item(tree.root(), 58.0f);
-    // Fit the complete menu in short windows, including the optional save slot.
-    const float layoutHeight = std::max(panel.size.y, tree.minimumSize().y);
-    const float verticalScale = panel.size.y / layoutHeight;
-    tree.arrange({ panel.position, { panel.size.x, layoutHeight } });
-    const auto rowRect = [&](UiLayoutNode node) {
-        UiRect rect = tree.rect(node);
-        rect.position.y = panel.position.y +
-            (rect.position.y - panel.position.y) * verticalScale;
-        rect.size.y *= verticalScale;
-        return rect;
+    const float scale = std::min(1.0f, panel.size.y / (showSaveSlots ? mainPageHeightWithSlots : mainPageHeight));
+    UiLayoutTree tree(UiLayoutAxis::Vertical, {36, 23 * scale, 36, 23 * scale}, 0, &ui.frameArena());
+    const auto root = tree.root();
+    const auto crest = tree.item(root, 42 * scale);
+    const auto heading = tree.item(root, 54 * scale);
+    const auto subtitle = tree.item(root, 24 * scale);
+    tree.spacer(root, 14 * scale);
+    const auto headerRule = tree.item(root, 1 * scale);
+    tree.spacer(root, 15 * scale);
+    const auto addRow = [&]() {
+        const auto row = tree.item(root, 44 * scale);
+        tree.spacer(root, 5 * scale);
+        return row;
     };
+    const auto primaryRow = addRow();
+    const auto saveSlotsRow = showSaveSlots ? addRow() : UiLayoutNode {};
+    const auto makeRow = addRow();
+    const auto optionsRow = addRow();
+    const auto campaignsRow = addRow();
+    tree.flexibleSpacer(root);
+    const auto quitDivider = tree.item(root, 1 * scale);
+    tree.spacer(root, 9 * scale);
+    const auto quitRow = tree.item(root, 41 * scale);
+    tree.arrange(panel);
 
     std::array<UiControlRegion, 6> controls;
     std::size_t controlCount = 0;
-    controls[controlCount++] = { MainControl::Play, rowRect(primaryRow) };
+    controls[controlCount++] = { MainControl::Play, tree.rect(primaryRow) };
     if (showSaveSlots) {
         controls[controlCount++] = { MainControl::SaveSlots,
-                                     rowRect(saveSlotsRow) };
+                                     tree.rect(saveSlotsRow) };
     }
-    controls[controlCount++] = { MainControl::Make, rowRect(makeRow) };
-    controls[controlCount++] = { MainControl::Options, rowRect(optionsRow) };
+    controls[controlCount++] = { MainControl::Make, tree.rect(makeRow) };
+    controls[controlCount++] = { MainControl::Options, tree.rect(optionsRow) };
     controls[controlCount++] = { MainControl::Campaigns,
-                                 rowRect(campaignsRow) };
-    controls[controlCount++] = { MainControl::Quit, rowRect(quitRow) };
+                                 tree.rect(campaignsRow) };
+    controls[controlCount++] = { MainControl::Quit, tree.rect(quitRow) };
     const auto regions = std::span(controls).first(controlCount);
     const UiInteraction interaction = ui.resolveControls(
         "TitleMain",
@@ -417,31 +408,22 @@ std::optional<TitleAction> TitleScreen::drawMain(
     selectedRow_ =
         focus == regions.end() ? 0 : static_cast<int>(focus - regions.begin());
 
-    // The brand block keeps its custom subtitle size.
-    ui.centeredText(
-        rowRect(page.title),
-        "SOKOBAN 3D",
-        { 0.94f, 0.96f, 0.93f, 1.0f },
-        44.0f * verticalScale);
-    const UiRect subtitle = rowRect(page.subtitle);
-    drawCampaignName(
-        ui,
-        subtitle,
-        activeCampaign_ ? std::string_view(campaigns_[*activeCampaign_].name)
-                        : "a tile-pushing puzzle",
-        { 0.62f, 0.67f, 0.65f, 1.0f },
-        18.0f * verticalScale);
-    ui.divider(rowRect(page.divider));
+    drawCrateMark(ui, tree.rect(crest), scale);
+    ui.centeredText(tree.rect(heading), "Sokoban 3D", uiTheme::ink, 44.0f * scale);
+    if (activeCampaign_)
+        drawCampaignName(ui, tree.rect(subtitle), campaigns_[*activeCampaign_].name,
+                         uiTheme::mutedInk, 19.0f * scale);
+    ui.divider(tree.rect(headerRule));
 
+    const auto menuRow = [&](MainControl control, UiLayoutNode node, std::string_view label,
+                             bool opensPage = false) {
+        menuKit::drawMenuRow(ui, tree.rect(node), label, focus_ == control,
+            interaction.hovered == control, control == MainControl::Quit, opensPage);
+        return interaction.activated == control;
+    };
     std::optional<TitleAction> action;
     const bool hasSave = activeSlotHasSave();
-    if (uiControls::button(
-            ui,
-            interaction,
-            MainControl::Play,
-            rowRect(primaryRow),
-            hasSave ? "Continue" : "New Game",
-            ButtonTone::Accent)) {
+    if (menuRow(MainControl::Play, primaryRow, hasSave ? "Continue" : "New game")) {
         if (hasSave) {
             action = title::Continue {};
         } else if (anySaveExists()) {
@@ -457,42 +439,20 @@ std::optional<TitleAction> TitleScreen::drawMain(
     std::snprintf(
         saveSlotLabel, sizeof(saveSlotLabel), "Save Slot %d", activeSlot_ + 1);
     if (showSaveSlots &&
-        uiControls::button(
-            ui,
-            interaction,
-            MainControl::SaveSlots,
-            rowRect(saveSlotsRow),
-            saveSlotLabel)) {
+        menuRow(MainControl::SaveSlots, saveSlotsRow, saveSlotLabel, true)) {
         setPage(Page::SaveSlots);
     }
-    if (uiControls::button(
-            ui, interaction, MainControl::Make, rowRect(makeRow), "Make")) {
+    if (menuRow(MainControl::Make, makeRow, "Maker", true)) {
         action = title::OpenMaker {};
     }
-    if (uiControls::button(
-            ui,
-            interaction,
-            MainControl::Options,
-            rowRect(optionsRow),
-            "Options")) {
+    if (menuRow(MainControl::Options, optionsRow, "Options", true)) {
         action = title::OpenOptions {};
     }
-    if (uiControls::button(
-            ui,
-            interaction,
-            MainControl::Campaigns,
-            rowRect(campaignsRow),
-            "Campaign Browser")) {
+    if (menuRow(MainControl::Campaigns, campaignsRow, "Campaigns", true)) {
         setPage(Page::Campaigns);
     }
-    ui.divider(rowRect(quitDivider));
-    if (uiControls::button(
-            ui,
-            interaction,
-            MainControl::Quit,
-            rowRect(quitRow),
-            "Quit",
-            ButtonTone::Danger)) {
+    ui.divider(tree.rect(quitDivider));
+    if (menuRow(MainControl::Quit, quitRow, "Quit game")) {
         action = title::Quit {};
     }
     return action;
@@ -504,7 +464,7 @@ std::optional<TitleAction> TitleScreen::drawCampaigns(
     const TitleScreenInput& input)
 {
     if (panel.size.x <= 0 || panel.size.y <= 0) return std::nullopt;
-    const float scale = std::min(1.0f, panel.size.y / 640.0f);
+    const float scale = std::min(1.0f, panel.size.y / 590.0f);
     const std::size_t first = campaignPage_ * campaignsPerPage;
     const std::size_t count =
         std::min(campaignsPerPage, campaigns_.size() - first);
@@ -533,13 +493,11 @@ std::optional<TitleAction> TitleScreen::drawCampaigns(
         next = tree.item(pager, UiLayoutSize::fill(), UiLayoutSize::fill());
     }
     tree.flexibleSpacer(root);
-    const auto online = tree.item(root, 24.0f * scale);
-    const auto status = tree.item(root, 26.0f * scale);
     tree.spacer(root, 8.0f * scale);
     const auto back = tree.item(root, 46.0f * scale);
     tree.arrange(panel);
     page.drawHeader(
-        ui, "CAMPAIGN BROWSER", 36.0f * scale, "Installed on this device");
+        ui, "Campaigns", 36.0f * scale, "Installed on this device");
 
     if (focus_ >= FirstCampaign) {
         const auto index = static_cast<std::size_t>((focus_ - FirstCampaign) / controlsPerCampaign);
@@ -586,24 +544,33 @@ std::optional<TitleAction> TitleScreen::drawCampaigns(
         const auto index = first + i;
         const auto bounds = tree.rect(items[i]);
         const auto& campaign = campaigns_[index];
+        const bool active = activeCampaign_ == index;
+        const auto tone = active ? ButtonTone::Accent : ButtonTone::Normal;
         const bool chosen = uiControls::button(
             ui,
             interaction,
             campaignRowId(index),
             bounds,
             {},
-            activeCampaign_ == index ? ButtonTone::Accent : ButtonTone::Normal);
+            tone);
+        UiRect nameBounds = bounds;
+        if (active) {
+            uiControls::selectionRule(ui, bounds, uiTheme::onAccent, scale);
+            nameBounds.position.x += 10.0f * scale;
+            nameBounds.size.x -= 20.0f * scale;
+        }
         drawCampaignName(
             ui,
-            bounds,
+            nameBounds,
             campaign.name,
-            { 0.92f, 0.94f, 0.92f, 1.0f },
+            uiControls::buttonInk(tone, focus_ == campaignRowId(index)),
             24.0f * scale);
         if (chosen) action = title::SelectCampaign { campaign.id };
         const auto renameBounds = tree.rect(renameItems[i]);
         const bool rename = uiControls::button(ui, interaction,
             campaignRowId(index) + renameOffset, renameBounds, {});
-        drawCampaignName(ui, renameBounds, "Rename", { 0.92f, 0.94f, 0.92f, 1.0f }, 19.0f * scale);
+        drawCampaignName(ui, renameBounds, "Rename",
+            uiControls::buttonInk(ButtonTone::Normal, focus_ == campaignRowId(index) + renameOffset), 19.0f * scale);
         if (rename) {
             pendingCampaignId_ = campaign.id;
             renameEdit_.setText(campaign.name);
@@ -617,7 +584,8 @@ std::optional<TitleAction> TitleScreen::drawCampaigns(
             const bool remove = uiControls::button(ui, interaction, campaignRowId(index) + removeOffset,
                 removeBounds, {}, ButtonTone::Danger);
             drawCampaignName(ui, removeBounds, restore ? "Restore" : "Delete",
-                { 0.96f, 0.88f, 0.85f, 1.0f }, 19.0f * scale);
+                uiControls::buttonInk(ButtonTone::Danger, focus_ == campaignRowId(index) + removeOffset),
+                19.0f * scale);
             if (remove) {
                 pendingCampaignId_ = campaign.id;
                 setPage(Page::CampaignRemovalConfirmation);
@@ -657,16 +625,6 @@ std::optional<TitleAction> TitleScreen::drawCampaigns(
             sounds_.push(UiSound::Navigate);
         }
     }
-    ui.centeredText(
-        tree.rect(online),
-        "Online catalog",
-        { 0.82f, 0.86f, 0.84f, 1.0f },
-        18.0f * scale);
-    ui.centeredText(
-        tree.rect(status),
-        "Downloads will open when the server is ready.",
-        { 0.65f, 0.70f, 0.68f, 1.0f },
-        16.0f * scale);
     if (uiControls::button(
             ui, interaction, BackToTitle, tree.rect(back), "Back"))
         setPage(Page::Main);
@@ -684,7 +642,7 @@ std::optional<TitleAction> TitleScreen::drawCampaignRemovalConfirmation(
         return std::nullopt;
     }
     const bool restore = campaign->id == CampaignLibrary::defaultId;
-    const float scale = std::min(1.0f, panel.size.y / 640.0f);
+    const float scale = std::min(1.0f, panel.size.y / 400.0f);
     menuKit::MenuPage page(20.0f, true, scale, &ui.frameArena());
     auto& tree = page.tree;
     const auto message = tree.item(tree.root(), UiLayoutSize::fill(), UiLayoutSize::fill());
@@ -693,10 +651,10 @@ std::optional<TitleAction> TitleScreen::drawCampaignRemovalConfirmation(
     const auto confirm = tree.item(tree.root(), 52.0f * scale);
     tree.arrange(panel);
 
-    drawCampaignName(ui, tree.rect(page.title), restore ? "RESTORE CAMPAIGN?" : "DELETE CAMPAIGN?",
-        { 0.94f, 0.96f, 0.93f, 1.0f }, 36.0f * scale);
+    drawCampaignName(ui, tree.rect(page.title), restore ? "Restore campaign?" : "Delete campaign?",
+        uiTheme::ink, 36.0f * scale);
     drawCampaignName(ui, tree.rect(page.subtitle), campaign->name,
-        { 0.82f, 0.86f, 0.83f, 1.0f }, 21.0f * scale);
+        uiTheme::mutedInk, 21.0f * scale);
     ui.divider(tree.rect(page.divider));
     const auto bounds = tree.rect(message);
     const auto detail = restore
@@ -707,7 +665,7 @@ std::optional<TitleAction> TitleScreen::drawCampaignRemovalConfirmation(
     line.size.y = 26.0f * scale;
     ui.pushClip(bounds);
     for (const auto& text : lines) {
-        ui.centeredText(line, text, { 0.90f, 0.76f, 0.68f, 1.0f }, 20.0f * scale);
+        ui.centeredText(line, text, uiTheme::ink, 20.0f * scale);
         line.position.y += line.size.y;
     }
     ui.popClip();
@@ -734,7 +692,7 @@ std::optional<TitleAction> TitleScreen::drawCampaignRename(
     UiContext& ui, UiRect panel, const TitleScreenInput& input)
 {
     if (panel.size.x <= 0 || panel.size.y <= 0) return std::nullopt;
-    const float scale = std::min(1.0f, panel.size.y / 640.0f);
+    const float scale = std::min(1.0f, panel.size.y / 330.0f);
     menuKit::MenuPage page(20.0f, false, scale, &ui.frameArena());
     auto& tree = page.tree;
     const auto root = tree.root();
@@ -745,8 +703,8 @@ std::optional<TitleAction> TitleScreen::drawCampaignRename(
     const auto save = tree.item(row, UiLayoutSize::fill(), UiLayoutSize::fill());
     const auto cancel = tree.item(row, UiLayoutSize::fill(), UiLayoutSize::fill());
     tree.arrange(panel);
-    drawCampaignName(ui, tree.rect(page.title), "RENAME CAMPAIGN",
-        { 0.94f, 0.96f, 0.93f, 1.0f }, 36.0f * scale);
+    drawCampaignName(ui, tree.rect(page.title), "Rename campaign",
+        uiTheme::ink, 36.0f * scale);
     ui.divider(tree.rect(page.divider));
     renameBounds_ = tree.rect(field);
     renameTextSize_ = 20.0f * scale;
@@ -792,28 +750,28 @@ std::optional<TitleAction> TitleScreen::drawSaveSlots(
     const int backRowIndex = rows.add();
     navigate(rows, input);
 
-    menuKit::MenuPage page(26.0f, true, 1.0f, &ui.frameArena());
+    const float scale = std::min(1.0f, panel.size.y / 482.0f);
+    menuKit::MenuPage page(16.0f, true, scale, &ui.frameArena());
     UiLayoutTree& tree = page.tree;
     FrameArray<UiLayoutNode> slotRows(ui.frameArena(), saveSlots_.size());
     slotRows.reserve(saveSlots_.size());
     for (std::size_t i = 0; i < saveSlots_.size(); ++i) {
-        slotRows.push_back(tree.item(tree.root(), 58.0f));
-        tree.spacer(tree.root(), 12.0f);
+        slotRows.push_back(tree.item(tree.root(), 54.0f * scale));
+        tree.spacer(tree.root(), 7.0f * scale);
     }
-    tree.spacer(tree.root(), 6.0f);
-    const UiLayoutNode notice = tree.item(tree.root(), 24.0f);
+    const UiLayoutNode notice = tree.item(tree.root(), 48.0f * scale);
     tree.flexibleSpacer(tree.root());
-    const UiLayoutNode backRow = tree.item(tree.root(), 52.0f);
+    const UiLayoutNode backRow = tree.item(tree.root(), 44.0f * scale);
     tree.arrange(panel);
 
     page.drawHeader(
-        ui, slotPickForNewGame_ ? "CHOOSE A SLOT" : "SAVE SLOTS", 40.0f);
+        ui, slotPickForNewGame_ ? "Choose a slot" : "Save slots", 38.0f * scale);
     drawCampaignName(
         ui,
         tree.rect(page.subtitle),
         activeCampaign_ ? std::string_view(campaigns_[*activeCampaign_].name) : "Local progress",
-        { 0.62f, 0.67f, 0.65f, 1.0f },
-        16.0f);
+        uiTheme::mutedInk,
+        17.0f * scale);
 
     std::optional<TitleAction> action;
     for (std::size_t i = 0; i < saveSlots_.size(); ++i) {
@@ -838,8 +796,8 @@ std::optional<TitleAction> TitleScreen::drawSaveSlots(
         const bool deleteFocused =
             rowFocused && deletable && deleteColumnFocused_;
 
-        constexpr float deleteWidth = 104.0f;
-        constexpr float deleteGap = 12.0f;
+        const float deleteWidth = std::min(88.0f * scale, row.size.x * 0.24f);
+        const float deleteGap = 8.0f * scale;
         UiRect slotRect = row;
         if (deletable) {
             slotRect.size.x -= deleteWidth + deleteGap;
@@ -850,12 +808,13 @@ std::optional<TitleAction> TitleScreen::drawSaveSlots(
         if (uiControls::button(
                 ui,
                 slotRect,
-                slotLabel,
+                {},
                 {
                     .tone = active ? ButtonTone::Accent : ButtonTone::Normal,
                     .focused = slotFocused,
                     .activate = input.confirm && slotFocused,
                     .enabled = loadable,
+                    .contentScale = scale,
                 })) {
             if (slotPickForNewGame_) {
                 action = title::NewGameOnSlot { static_cast<int>(i) };
@@ -878,6 +837,7 @@ std::optional<TitleAction> TitleScreen::drawSaveSlots(
                     .tone = ButtonTone::Danger,
                     .focused = deleteFocused,
                     .activate = input.confirm && deleteFocused,
+                    .contentScale = scale,
                 })) {
             pendingDeleteSlot_ = static_cast<int>(i);
             setPage(Page::SlotDeleteConfirmation);
@@ -919,29 +879,28 @@ std::optional<TitleAction> TitleScreen::drawSaveSlots(
             std::copy_n(activeStatus, sizeof(activeStatus), statusBuffer);
             status = statusBuffer;
         }
-        const bool damaged = slot.state == SaveSlotState::Corrupt ||
-            slot.state == SaveSlotState::Unavailable;
-        menuKit::trailingText(
-            ui,
-            slotRect,
-            status,
-            damaged ? Vec4 { 0.95f, 0.48f, 0.40f, 1.0f }
-                    : (rowFocused ? Vec4 { 0.68f, 0.88f, 0.82f, 1.0f }
-                                  : Vec4 { 0.62f, 0.67f, 0.65f, 1.0f }),
-            18.0f,
-            18.0f);
+        const Vec4 ink = uiControls::buttonInk(
+            active ? ButtonTone::Accent : ButtonTone::Normal, slotFocused, loadable);
+        if (active && !slotPickForNewGame_)
+            uiControls::selectionRule(ui, slotRect, ink, scale);
+        UiRect titleLine = slotRect;
+        titleLine.size.y *= 0.56f;
+        drawCampaignName(ui, titleLine, slotLabel, ink, 23.0f * scale);
+        UiRect statusLine = slotRect;
+        statusLine.position.y += titleLine.size.y;
+        statusLine.size.y -= titleLine.size.y;
+        drawCampaignName(ui, statusLine, status, ink, 16.0f * scale);
     }
 
     const bool hasError = !saveSlotError_.empty();
-    ui.centeredText(
-        tree.rect(notice),
-        hasError
-            ? std::string_view(saveSlotError_)
-            : (slotPickForNewGame_ ? "Choose a slot for this campaign."
-                                   : "Right focuses a slot's Delete button"),
-        hasError ? Vec4 { 0.95f, 0.48f, 0.40f, 1.0f }
-                 : Vec4 { 0.58f, 0.63f, 0.62f, 1.0f },
-        15.0f);
+    if (hasError) {
+        drawCampaignNotice(ui, tree.rect(notice), saveSlotError_, scale);
+    } else {
+        drawCampaignName(ui, tree.rect(notice),
+            slotPickForNewGame_ ? "Choose a slot for this campaign."
+                                : "Press right to select Delete.",
+            uiTheme::mutedInk, 16.0f * scale);
+    }
 
     const bool backFocused = selectedRow_ == backRowIndex;
     if (uiControls::button(
@@ -951,6 +910,7 @@ std::optional<TitleAction> TitleScreen::drawSaveSlots(
             {
                 .focused = backFocused,
                 .activate = input.confirm && backFocused,
+                .contentScale = scale,
             })) {
         slotPickForNewGame_ = false;
         setPage(Page::Main);
@@ -968,39 +928,40 @@ std::optional<TitleAction> TitleScreen::drawSlotDeleteConfirmation(
     const int confirmRowIndex = rows.add();
     navigate(rows, input);
 
-    menuKit::MenuPage page(26.0f, true, 1.0f, &ui.frameArena());
+    const float scale = std::min(1.0f, panel.size.y / 400.0f);
+    menuKit::MenuPage page(16.0f, true, scale, &ui.frameArena());
     UiLayoutTree& tree = page.tree;
-    tree.spacer(tree.root(), 8.0f);
-    const UiLayoutNode message = tree.item(tree.root(), 44.0f);
-    const UiLayoutNode detail = tree.item(tree.root(), 30.0f);
-    tree.spacer(tree.root(), 58.0f);
-    const UiLayoutNode cancelRow = tree.item(tree.root(), 58.0f);
-    tree.spacer(tree.root(), 18.0f);
-    const UiLayoutNode confirmRow = tree.item(tree.root(), 58.0f);
+    const UiLayoutNode message = tree.item(tree.root(), 35.0f * scale);
+    const UiLayoutNode detail = tree.item(tree.root(), 28.0f * scale);
     tree.flexibleSpacer(tree.root());
+    const UiLayoutNode cancelRow = tree.item(tree.root(), 46.0f * scale);
+    tree.spacer(tree.root(), 6.0f * scale);
+    const UiLayoutNode confirmRow = tree.item(tree.root(), 46.0f * scale);
     tree.arrange(panel);
 
     char heading[32] {};
     std::snprintf(
-        heading, sizeof(heading), "DELETE SLOT %d?", pendingDeleteSlot_ + 1);
-    page.drawHeader(ui, heading, 44.0f);
+        heading, sizeof(heading), "Delete slot %d?", pendingDeleteSlot_ + 1);
+    page.drawHeader(ui, heading, 38.0f * scale);
     if (activeCampaign_)
         drawCampaignName(
             ui,
             tree.rect(page.subtitle),
             campaigns_[*activeCampaign_].name,
-            { 0.62f, 0.67f, 0.65f, 1.0f },
-            16.0f);
-    ui.centeredText(
+            uiTheme::mutedInk,
+            17.0f * scale);
+    drawCampaignName(
+        ui,
         tree.rect(message),
         "Erase this campaign's progress in this slot?",
-        { 0.83f, 0.86f, 0.83f, 1.0f },
-        22.0f);
-    ui.centeredText(
+        uiTheme::ink,
+        22.0f * scale);
+    drawCampaignName(
+        ui,
         tree.rect(detail),
         "Its progress and best records will be gone for good.",
-        { 0.86f, 0.62f, 0.52f, 1.0f },
-        18.0f);
+        uiTheme::danger,
+        18.0f * scale);
 
     std::optional<TitleAction> action;
     const bool cancelFocused = selectedRow_ == cancelRowIndex;
@@ -1011,6 +972,7 @@ std::optional<TitleAction> TitleScreen::drawSlotDeleteConfirmation(
             {
                 .focused = cancelFocused,
                 .activate = input.confirm && cancelFocused,
+                .contentScale = scale,
             })) {
         setPage(Page::SaveSlots);
     }
@@ -1023,6 +985,7 @@ std::optional<TitleAction> TitleScreen::drawSlotDeleteConfirmation(
                 .tone = ButtonTone::Danger,
                 .focused = confirmFocused,
                 .activate = input.confirm && confirmFocused,
+                .contentScale = scale,
             })) {
         action = title::DeleteSlot { pendingDeleteSlot_ };
         setPage(Page::SaveSlots);

@@ -254,7 +254,7 @@ constexpr std::array debugUiThemes {
         DebugUiTheme::PaperAndInk,
         "Paper & Ink",
         "PaperAndInk",
-        "A bordered warm-paper theme with dark ink and blue accents.",
+        "Warm paper with dark teal ink and brass accents.",
         DebugUiThemeGroup::ImGuiGallery,
     },
     DebugUiThemeDefinition {
@@ -276,7 +276,7 @@ constexpr std::array debugUiThemes {
 struct DebugUiAppearanceState {
     ImGuiStyle baseStyle;
     float scale = 1.0f;
-    DebugUiTheme theme = DebugUiTheme::Dark;
+    DebugUiTheme theme = DebugUiTheme::PaperAndInk;
     bool baseStyleCaptured = false;
 };
 
@@ -1121,19 +1121,19 @@ void applyThemeColors(ImGuiStyle& style, DebugUiTheme theme)
     case DebugUiTheme::PaperAndInk:
         ImGui::StyleColorsLight(&style);
         applyPalette(style, {
-            .text = color(0x282620),
-            .textDisabled = color(0x847f73),
+            .text = color(0x233e42),
+            .textDisabled = color(0x596963),
             .window = color(0xf4efdf),
             .child = color(0xe9e2cf),
             .popup = color(0xfffbef),
             .border = color(0x6f6a5f),
             .surface = color(0xe2dac5),
-            .surfaceHovered = color(0xcad8df),
-            .surfaceActive = color(0xaec4d0),
-            .accent = color(0x26658c),
-            .accentHovered = color(0x347fa9),
-            .accentActive = color(0x174d70),
-            .warning = color(0xb56b22),
+            .surfaceHovered = color(0xcbd9ce),
+            .surfaceActive = color(0xafc7be),
+            .accent = color(0x285756),
+            .accentHovered = color(0x3b726d),
+            .accentActive = color(0x244a4b),
+            .warning = color(0x9b682e),
             .positive = color(0x4f7c4a),
         });
         return;
@@ -1554,7 +1554,7 @@ void resetDebugUiAppearanceSettings(
 {
     DebugUiAppearanceState& state = debugUiAppearanceState();
     state.scale = 1.0f;
-    state.theme = DebugUiTheme::Dark;
+    state.theme = DebugUiTheme::PaperAndInk;
 }
 
 void* openDebugUiAppearanceSettings(
@@ -1618,7 +1618,8 @@ void DebugUi::initialize()
     state.baseStyle = ImGui::GetStyle();
     state.baseStyleCaptured = true;
     state.scale = 1.0f;
-    state.theme = DebugUiTheme::Dark;
+    state.theme = DebugUiTheme::PaperAndInk;
+    applyDebugUiAppearance();
     workspaceState().gameplayFullWindow = false;
     refreshLayouts();
 

@@ -8,7 +8,6 @@
 layout(set = 0, binding = 1) uniform sampler2D sceneColor;
 layout(set = 1, binding = 0) uniform sampler2D modelTextures[];
 layout(set = 0, binding = 3) uniform sampler2D uiFont;
-layout(set = 0, binding = 4) uniform sampler2D titleBackground;
 
 layout(location = 1) in float inFaceCoordU;
 layout(location = 2) in float inFaceCoordV;
@@ -17,6 +16,7 @@ layout(location = 0) out vec4 outColor;
 
 #include "DrawInstance.glsl"
 #include "NineSlice.glsl"
+#include "PanelPaper.glsl"
 
 #define HB_GPU_ATLAS_2D
 #include "HbGpu.glsl"
@@ -65,6 +65,39 @@ vec3 colorGradient(vec2 uv)
         lessThanEqual(srgb, vec3(0.04045)));
 }
 
+// A right-angle engraving just inside each stepped corner.
+float cornerEtching(vec2 p, vec2 arms, float stroke, float aa)
+{
+    float bounds = min(min(p.x, p.y) + stroke * 0.5, min(arms.x - p.x, arms.y - p.y));
+    float line = stroke * 0.5 - min(abs(p.x), abs(p.y));
+    return clamp(0.5 + min(line, bounds) / aa, 0.0, 1.0);
+}
+
+vec4 latticeSurface(vec2 uv)
+{
+    vec2 size = draw.passData[1].xy;
+    float scale = draw.passData[1].z;
+    vec2 p = uv * size;
+    vec2 q = size - p;
+    float pixel = max(0.001, max(fwidth(p.x), fwidth(p.y)));
+    float notch = min(4.5 * scale, min(size.x, size.y) * 0.17);
+    float rectEdge = min(min(p.x, p.y), min(q.x, q.y));
+    float cutEdge = min(max(p.x, p.y), max(q.x, q.y)) - notch;
+    float inside = min(rectEdge, cutEdge);
+    float border = clamp(0.5 + (scale - inside) / pixel, 0.0, 1.0);
+    vec4 color = mix(draw.color, draw.shadowOptions, border);
+
+    // Keep narrow labels, small glyph buttons and swatches clear of the engraving.
+    float room = smoothstep(35.0, 64.0, size.x / scale) * smoothstep(16.0, 25.0, size.y / scale);
+    vec2 start = vec2(8.5, 4.1) * scale;
+    vec2 arms = vec2(13.0, 5.2) * scale;
+    float etching = max(cornerEtching(p - start, arms, scale, pixel),
+                        cornerEtching(q - start, arms, scale, pixel));
+    color.rgb = mix(color.rgb, draw.passData[0].rgb, etching * room * 0.67);
+    color.a *= clamp(0.5 + inside / pixel, 0.0, 1.0);
+    return color;
+}
+
 void main()
 {
     vec4 color = draw.color;
@@ -75,8 +108,10 @@ void main()
         color.a *= draw.textureOptions.z > 0.5
             ? _hb_gpu_slug(uv, 1.0 / max(fwidth(uv), vec2(0.00001)), uint(draw.textureOptions.y + 0.5))
             : texture(uiFont, uv).r;
-    } else if (mode == DRAW_MODE_TITLE_BACKGROUND) {
-        color *= texture(titleBackground, uv);
+    } else if (mode == DRAW_MODE_PANEL_ARTWORK) {
+        vec3 paper = panelPaper(uv, draw.passData[1].xy, draw.shadowOptions.x,
+            draw.shadowOptions.y > 0.5, color.rgb);
+        color.rgb = mix(color.rgb, paper, 0.82);
     } else if (mode == DRAW_MODE_SCENE_IMAGE) {
         // Scene alpha carries the ambient-light ratio, not opacity.
         color.rgb *= texture(sceneColor, uv).rgb;
@@ -97,13 +132,15 @@ void main()
             modelTextures[nonuniformEXT(textureIndex)], uv);
     } else if (mode == DRAW_MODE_UI_COLOR_GRADIENT) {
         color = vec4(colorGradient(uv), 1.0);
+    } else if (mode == DRAW_MODE_UI_LATTICE_SURFACE) {
+        color = latticeSurface(uv);
     } else if (mode != DRAW_MODE_UNTEXTURED) {
         // UiDrawKind is a closed CPU enum. Make a future unmapped kind
         // conspicuous instead of accidentally rendering it as a solid quad.
         color = vec4(1.0, 0.0, 1.0, color.a);
     }
 
-    if ((mode == DRAW_MODE_TEXTURE_IMAGE || mode == DRAW_MODE_UNTEXTURED) && draw.passData[1].w > 0.0) {
+    if ((mode == DRAW_MODE_TEXTURE_IMAGE || mode == DRAW_MODE_PANEL_ARTWORK || mode == DRAW_MODE_UNTEXTURED) && draw.passData[1].w > 0.0) {
         vec2 uvSpan = max(draw.materialOptions.yz, vec2(0.00001));
         vec2 localPosition = vec2(inFaceCoordU, inFaceCoordV) / uvSpan;
         float distance = roundedRectDistance(localPosition, draw.passData[1].xy, draw.passData[1].w);

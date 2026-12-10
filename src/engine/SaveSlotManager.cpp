@@ -114,6 +114,9 @@ SaveSlotManager::SaveSlotManager(
 PlayerProfile SaveSlotManager::loadActiveProfile()
 {
     const SaveStore::LoadResult slot = store_->load(progressChannel_);
+    if (slot.disposition == SaveStore::LoadDisposition::StorageUnavailable) {
+        throw std::runtime_error("The active save slot could not be read: " + slot.message);
+    }
     if (slot.disposition == SaveStore::LoadDisposition::UnsupportedFormat) {
         throw std::runtime_error(
             "active save slot uses an unsupported profile format: " +
@@ -328,6 +331,58 @@ SaveSlotManager::DeleteResult SaveSlotManager::deleteSlot(int slot)
         .message = deletion.message,
     };
 }
+
+#if SOKOBAN_ENABLE_DEBUG_UI
+void SaveSlotManager::wipeAllProgress()
+{
+    // Old published revisions can still own slots, even after the library
+    // points to a newer revision. Visit the two levels used for progress and
+    // touch only slot files and their selection markers.
+    namespace fs = std::filesystem;
+    std::vector<fs::path> directories { directory_ };
+    const fs::path campaigns = directory_ / "campaign-progress";
+    if (fs::exists(fs::symlink_status(campaigns))) {
+        if (!fs::is_directory(fs::symlink_status(campaigns))) {
+            throw std::runtime_error("Invalid campaign progress directory.");
+        }
+        for (const auto& campaign : fs::directory_iterator(campaigns)) {
+            if (!fs::is_directory(campaign.symlink_status())) continue;
+            directories.push_back(campaign.path());
+            for (const auto& revision : fs::directory_iterator(campaign.path())) {
+                if (fs::is_directory(revision.symlink_status())) directories.push_back(revision.path());
+            }
+        }
+    }
+    if (std::ranges::find(directories, progressDirectory_) == directories.end()) {
+        throw std::runtime_error("The active progress directory is outside the campaign save directories.");
+    }
+    summaryCache_.assign(slotCount, std::nullopt);
+    for (const auto& directory : directories) {
+        for (int slot = 0; slot < slotCount; ++slot) {
+            if (directory == progressDirectory_ && slot == activeSlot_) continue;
+            SaveStore slotStore(directory, slotFileStem(slot), ProfileSections::ProgressOnly);
+            if (std::ranges::any_of(slotStore.recoverableArtifactPaths(),
+                    [](const fs::path& path) { return fs::exists(fs::symlink_status(path)); })) {
+                const auto deletion = slotStore.deleteProfile();
+                if (!deletion.succeeded) throw std::runtime_error(deletion.message);
+            }
+        }
+        if (directory == progressDirectory_) continue;
+        const auto marker = directory / activeSlotMarkerName;
+        removeMarkerArtifact(marker.string() + ".tmp");
+        removeMarkerArtifact(marker.string() + ".replace-old");
+        removeMarkerArtifact(marker);
+    }
+    // Delete last through the live worker. A failed wipe cannot leave a
+    // deleted active slot that the application will checkpoint on shutdown.
+    writeActiveSlotMarker(0);
+    const auto deletion = deleteSlot(activeSlot_);
+    if (!deletion.succeeded) {
+        writeActiveSlotMarker(activeSlot_);
+        throw std::runtime_error(deletion.message);
+    }
+}
+#endif
 
 void SaveSlotManager::saveProgress(const PlayerProfile& profile, bool immediate)
 {

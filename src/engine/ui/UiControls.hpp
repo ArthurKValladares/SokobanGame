@@ -36,6 +36,11 @@ struct SegmentedControlOptions {
     float contentScale = 1.0f;
 };
 
+// For controls that draw a custom label or value over the button surface.
+[[nodiscard]] Vec4 buttonInk(ButtonTone tone, bool focused, bool enabled = true);
+void latticeMark(UiContext& ui, Vec2 center, float size, Vec4 color);
+void selectionRule(UiContext& ui, UiRect rect, Vec4 color, float scale = 1.0f);
+
 [[nodiscard]] bool button(
     UiContext& ui,
     UiRect rect,
@@ -65,7 +70,8 @@ struct SegmentedControlOptions {
     bool& value,
     bool focused = false,
     bool activate = false,
-    float contentScale = 1.0f);
+    float contentScale = 1.0f,
+    bool enabled = true);
 [[nodiscard]] bool segmentedControl(
     UiContext& ui,
     UiRect rect,
