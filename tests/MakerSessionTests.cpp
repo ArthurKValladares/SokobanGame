@@ -6,6 +6,7 @@
 #include "engine/MakerSession.hpp"
 #include "engine/MoodLibrary.hpp"
 #include "engine/Rules.hpp"
+#include "engine/TileTypes.hpp"
 #include "engine/ui/MakerElevatorShaft.hpp"
 #include "engine/ui/MakerScreenBoundaries.hpp"
 

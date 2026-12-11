@@ -3,6 +3,7 @@
 #include "engine/AssetManifest.hpp"
 #include "engine/GroundTileCapTypes.hpp"
 #include "engine/TileModuleGeometry.hpp"
+#include "engine/TileTypes.hpp"
 
 #include <array>
 #include <optional>
@@ -27,11 +28,6 @@ inline constexpr float groundTileBottomOverhang = 0.04f;
 // custom ground keep their original processing/fallback behavior.
 [[nodiscard]] std::optional<uint32_t> authoredGroundTileVariant(
     const AssetManifest::Model& model) noexcept;
-
-// The canonical cap contains the native broad chamfer and flat center. The
-// lookup is serialized from Blender meshes; it does not synthesize geometry.
-[[nodiscard]] const GroundTileCapSurface& groundTileCanonicalTopSurface(
-    std::size_t shapeIndex, uint32_t variant, uint8_t concaveCorners, bool square = false) noexcept;
 
 // Apply only the selected module's cell-center rotation and world transform.
 // Native vertices are never deformed, and all render/shadow/paint paths share

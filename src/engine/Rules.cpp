@@ -1,6 +1,7 @@
 #include "engine/Rules.hpp"
 
 #include "engine/Beams.hpp"
+#include "engine/TileTypes.hpp"
 #include "engine/TurretRayTrace.hpp"
 
 #include <algorithm>

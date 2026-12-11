@@ -6,7 +6,7 @@
 #include "engine/OverworldMap.hpp"
 #include "engine/BoardLighting.hpp"
 #include "engine/SplatCanvas.hpp"
-#include "engine/TileTypes.hpp"
+#include "engine/TileType.hpp"
 #include "engine/ui/MakerMeshFields.hpp"
 #include "engine/ui/Ui.hpp"
 #include "engine/ui/UiScroll.hpp"

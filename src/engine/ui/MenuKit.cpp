@@ -9,9 +9,9 @@
 namespace sokoban::menuKit {
 
 void drawMenuRow(UiContext& ui, UiRect rect, std::string_view label, bool focused,
-                 bool hovered, bool danger, bool opensPage)
+                 bool hovered, bool danger, bool opensPage, float contentScale)
 {
-    const float scale = std::min(1.0f, rect.size.y / 41.0f);
+    const float scale = std::min(contentScale, rect.size.y / 41.0f);
     const float mid = rect.position.y + rect.size.y * 0.5f;
     const float x = rect.position.x + 17.0f * scale;
     const Vec4 ink = focused ? uiTheme::onAccent : (danger ? uiTheme::danger : uiTheme::ink);
@@ -50,22 +50,22 @@ bool RowList::navigateCount(int& selectedRow, int rowCount, bool up, bool down)
 MenuPage::MenuPage(
     float afterHeader,
     bool withSubtitle,
-    float verticalScale,
+    float scale,
     FrameArena* arena)
     : tree(
           UiLayoutAxis::Vertical,
-          { 42.0f, 34.0f * verticalScale, 42.0f, 40.0f * verticalScale },
+          { 42.0f * scale, 34.0f * scale, 42.0f * scale, 40.0f * scale },
           0.0f,
           arena)
     , hasSubtitle(withSubtitle)
 {
-    title = tree.item(tree.root(), 58.0f * verticalScale);
+    title = tree.item(tree.root(), 58.0f * scale);
     if (withSubtitle) {
-        subtitle = tree.item(tree.root(), 24.0f * verticalScale);
+        subtitle = tree.item(tree.root(), 24.0f * scale);
     }
-    tree.spacer(tree.root(), 12.0f * verticalScale);
-    divider = tree.item(tree.root(), 1.0f * verticalScale);
-    tree.spacer(tree.root(), afterHeader * verticalScale);
+    tree.spacer(tree.root(), 12.0f * scale);
+    divider = tree.item(tree.root(), scale);
+    tree.spacer(tree.root(), afterHeader * scale);
 }
 
 void MenuPage::drawHeader(
@@ -81,7 +81,7 @@ void MenuPage::drawHeader(
             tree.rect(subtitle),
             subtitleText,
             uiTheme::mutedInk,
-            std::min(17.0f, tree.rect(subtitle).size.y * 0.78f));
+            tree.rect(subtitle).size.y * (17.0f / 24.0f));
     }
     ui.divider(tree.rect(divider));
 }

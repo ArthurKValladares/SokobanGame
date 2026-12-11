@@ -10,6 +10,7 @@
 #include "engine/ActionPlan.hpp"
 #include "engine/Reservation.hpp"
 #include "engine/StateDelta.hpp"
+#include "engine/TileTypes.hpp"
 
 #include <algorithm>
 #include <ranges>

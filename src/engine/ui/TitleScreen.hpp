@@ -2,7 +2,6 @@
 
 #include "engine/Math.hpp"
 #include "engine/SaveSlotState.hpp"
-#include "engine/ui/MenuKit.hpp"
 #include "engine/ui/SdlTextInput.hpp"
 #include "engine/ui/UiSound.hpp"
 #include "engine/ui/UiTextEdit.hpp"
@@ -15,6 +14,10 @@
 #include <vector>
 
 namespace sokoban {
+
+namespace menuKit {
+class RowList;
+}
 
 class UiContext;
 struct UiRect;
@@ -141,7 +144,8 @@ public:
     [[nodiscard]] std::optional<TitleAction> draw(
         UiContext& ui,
         Vec2 viewport,
-        const TitleScreenInput& input);
+        const TitleScreenInput& input,
+        float uiScale = 1.0f);
 
 private:
     void setPage(Page page);
@@ -152,26 +156,32 @@ private:
     [[nodiscard]] std::optional<TitleAction> drawMain(
         UiContext& ui,
         UiRect panel,
+        float scale,
         const TitleScreenInput& input);
     [[nodiscard]] std::optional<TitleAction> drawSaveSlots(
         UiContext& ui,
         UiRect panel,
+        float scale,
         const TitleScreenInput& input);
     [[nodiscard]] std::optional<TitleAction> drawCampaigns(
         UiContext& ui,
         UiRect panel,
+        float scale,
         const TitleScreenInput& input);
     [[nodiscard]] std::optional<TitleAction> drawCampaignRemovalConfirmation(
         UiContext& ui,
         UiRect panel,
+        float scale,
         const TitleScreenInput& input);
     [[nodiscard]] std::optional<TitleAction> drawCampaignRename(
         UiContext& ui,
         UiRect panel,
+        float scale,
         const TitleScreenInput& input);
     [[nodiscard]] std::optional<TitleAction> drawSlotDeleteConfirmation(
         UiContext& ui,
         UiRect panel,
+        float scale,
         const TitleScreenInput& input);
 
     bool open_ = false;

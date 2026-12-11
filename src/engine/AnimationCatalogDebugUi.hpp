@@ -3,7 +3,7 @@
 // The timeline helpers below name the catalog's own types, so this header
 // needs it rather than only forward declarations.
 #include "engine/AnimationCatalog.hpp"
-#include "engine/render/RenderTypes.hpp"
+#include "engine/render/RenderHandles.hpp"
 
 #include <span>
 #include <string>

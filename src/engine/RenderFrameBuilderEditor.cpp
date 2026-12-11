@@ -1787,6 +1787,9 @@ RenderFrameData::Tile tileVisual(
     const AssetManifest& manifest,
     const PresentationSettings& settings)
 {
+    if (tileTypeIsGround(tile)) {
+        return groundTileVisual(tile, cell, manifest, settings.tileScale(tile));
+    }
     const bool surfaceEntity = tileTypeIsSurfaceEntity(tile);
     const bool edgeControl = tileTypeIsButton(tile) || tileTypeIsLever(tile);
     const uint32_t edgeControlQuarterTurns = tileTypeIsLever(tile)
@@ -1894,9 +1897,6 @@ RenderFrameData::Tile tileVisual(
             : (tile == TileType::PressurePlate || edgeControl || tile == TileType::End)
             ? RenderSurfaceEffect::PlateEnergy
             : RenderSurfaceEffect::Standard,
-        .groundRockVariant = groundRockVariantFor(tile),
-        .groundModule = tileTypeIsGround(tile) && !model.isCube() &&
-            authoredGroundTileVariant(manifest.model(model)).has_value(),
         .cliffWall = tileTypeIsCliffWall(tile),
         .cliffWallVariant = cliffWallVariantFor(tile),
         .groundTop = tileTypeHasSplatTop(tile),

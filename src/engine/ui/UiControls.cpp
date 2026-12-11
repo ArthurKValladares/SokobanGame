@@ -24,7 +24,7 @@ void drawButton(
     bool hovered,
     bool pressed)
 {
-    const float scale = std::clamp(options.contentScale, 0.5f, 1.0f);
+    const float scale = options.contentScale;
     const bool focused = options.enabled && options.focused;
     ui.latticeSurface(rect, buttonColor(options, hovered, pressed),
         focused ? uiTheme::brass : (hovered ? uiTheme::mutedInk : uiTheme::rule), scale);
@@ -99,7 +99,8 @@ bool button(
     UiControlId id,
     UiRect rect,
     std::string_view label,
-    ButtonTone tone)
+    ButtonTone tone,
+    float contentScale)
 {
     const bool hovered = id != 0 && interaction.hovered == id;
     drawButton(
@@ -109,6 +110,7 @@ bool button(
         {
             .tone = tone,
             .focused = id != 0 && interaction.focused == id,
+            .contentScale = contentScale,
         },
         hovered,
         hovered && interaction.held == id);
@@ -139,7 +141,7 @@ bool slider(
     }
     value = std::clamp(value, minimum, maximum);
     const float fraction = (value - minimum) / (maximum - minimum);
-    const float scale = std::clamp(contentScale, 0.5f, 1.0f);
+    const float scale = contentScale;
     const float trackHeight = std::min(7.0f * scale, rect.size.y);
     const UiRect track {
         { rect.position.x,
@@ -183,7 +185,7 @@ bool checkbox(
     float contentScale,
     bool enabled)
 {
-    const float scale = std::clamp(contentScale, 0.5f, 1.0f);
+    const float scale = contentScale;
     const bool clicked = enabled && (ui.clicked(rect) || activate);
     if (clicked) {
         value = !value;
@@ -259,7 +261,7 @@ bool segmentedControl(
         selectedIndex = std::clamp(static_cast<int>(localX / segmentWidth), 0, static_cast<int>(choices.size()) - 1);
     }
     selectedValue = choices[static_cast<size_t>(selectedIndex)].value;
-    const float scale = std::clamp(options.contentScale, 0.5f, 1.0f);
+    const float scale = options.contentScale;
     for (size_t index = 0; index < choices.size(); ++index) {
         const UiRect segment {
             { rect.position.x + segmentWidth * static_cast<float>(index),
@@ -302,7 +304,7 @@ bool choiceStepper(
     int selectedIndex = selected == choices.end()
         ? 0
         : static_cast<int>(selected - choices.begin());
-    const float scale = std::clamp(contentScale, 0.5f, 1.0f);
+    const float scale = contentScale;
     const float arrowWidth = std::min(52.0f * scale, rect.size.x * 0.25f);
     if (button(
             ui,

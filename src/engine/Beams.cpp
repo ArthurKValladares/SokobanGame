@@ -1,4 +1,5 @@
 #include "engine/Beams.hpp"
+#include "engine/TileTypes.hpp"
 
 #include <algorithm>
 #include <limits>

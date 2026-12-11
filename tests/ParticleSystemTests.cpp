@@ -4,6 +4,7 @@
 #include "engine/GameplayPresentation.hpp"
 #include "engine/ParticleConfig.hpp"
 #include "engine/Profiler.hpp"
+#include "engine/TileTypes.hpp"
 #include "engine/TurretParticleEffect.hpp"
 
 #include <algorithm>

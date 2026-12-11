@@ -2,6 +2,7 @@
 
 #include "engine/GameplayAudioMotion.hpp"
 #include "engine/GameplayPresentation.hpp"
+#include "engine/TileTypes.hpp"
 
 #include <algorithm>
 #include <array>

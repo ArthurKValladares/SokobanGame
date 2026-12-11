@@ -158,12 +158,14 @@ void drawSelectorMarker(
     std::string_view enterLabel,
     std::string_view previewLabel,
     const InputPromptGlyph* enterGlyph,
-    const InputPromptGlyph* previewGlyph)
+    const InputPromptGlyph* previewGlyph,
+    float uiScale)
 {
     const UiRect clip = ui.currentClip();
     if (clip.size.x <= 0.0f || clip.size.y <= 0.0f) return;
     const float scale =
-        std::min({ 1.0f, clip.size.x / 244.0f, clip.size.y / 64.0f });
+        std::min({ uiScale, clip.size.x / 244.0f, clip.size.y / 64.0f });
+    tip.y = std::clamp(tip.y, clip.position.y + 51.0f * scale, clip.position.y + clip.size.y);
     const float textSize = 18.0f * scale;
     const bool hasPreview = previewGlyph || !previewLabel.empty();
     const auto keyWidth = [&](const InputPromptGlyph* glyph,
@@ -268,7 +270,8 @@ void SelectorPrompt::draw(
     UiContext& ui,
     Vec2 arrowTip,
     std::string_view enterBindingLabel,
-    std::string_view previewBindingLabel)
+    std::string_view previewBindingLabel,
+    float uiScale)
 {
     if (!enterBindingLabel.empty())
         drawSelectorMarker(
@@ -277,16 +280,18 @@ void SelectorPrompt::draw(
             enterBindingLabel,
             previewBindingLabel,
             nullptr,
-            nullptr);
+            nullptr,
+            uiScale);
 }
 
 void SelectorPrompt::draw(
     UiContext& ui,
     Vec2 arrowTip,
     const InputPromptGlyph& enterBinding,
-    const InputPromptGlyph& previewBinding)
+    const InputPromptGlyph& previewBinding,
+    float uiScale)
 {
-    drawSelectorMarker(ui, arrowTip, {}, {}, &enterBinding, &previewBinding);
+    drawSelectorMarker(ui, arrowTip, {}, {}, &enterBinding, &previewBinding, uiScale);
 }
 
 UiRect PuzzlePreviewOverlay::previewRect(Vec2 viewport)

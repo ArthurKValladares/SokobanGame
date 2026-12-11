@@ -9,6 +9,8 @@
 
 namespace sokoban {
 
+class AnimationCatalog;
+
 class PresentationTransactionBuilder {
 public:
     using AnimationIntentId = std::size_t;

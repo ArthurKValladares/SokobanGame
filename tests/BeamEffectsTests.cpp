@@ -12,6 +12,7 @@
 #include "engine/EffectLights.hpp"
 #include "engine/Puzzle.hpp"
 #include "engine/Rules.hpp"
+#include "engine/TileTypes.hpp"
 
 #include <algorithm>
 #include <cmath>

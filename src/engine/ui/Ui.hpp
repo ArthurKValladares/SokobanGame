@@ -3,7 +3,8 @@
 #include "engine/ArenaArray.hpp"
 #include "engine/FrameArena.hpp"
 #include "engine/Math.hpp"
-#include "engine/render/RenderTypes.hpp"
+#include "engine/render/NineSlice.hpp"
+#include "engine/render/RenderHandles.hpp"
 #include "engine/ui/TextLayout.hpp"
 #include "engine/ui/UiConfig.hpp"
 

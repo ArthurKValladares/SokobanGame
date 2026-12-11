@@ -65,25 +65,6 @@ Vec4 shade(Vec4 color, float multiplier)
     };
 }
 
-void applyTileScale(RenderFrameData::Tile& tile, float scale)
-{
-    scale = std::clamp(scale, config::minTileScale, config::maxTileScale);
-    if (std::abs(scale - 1.0f) < 0.0001f) {
-        return;
-    }
-
-    const Vec2 center {
-        tile.position.x + tile.size.x * 0.5f,
-        tile.position.y + tile.size.y * 0.5f,
-    };
-    tile.size = { tile.size.x * scale, tile.size.y * scale };
-    tile.position = {
-        center.x - tile.size.x * 0.5f,
-        center.y - tile.size.y * 0.5f,
-    };
-    tile.height *= scale;
-}
-
 void appendLinkedObjectAura(
     RenderFrameData& frame,
     const RenderFrameData::Tile& object,

@@ -1,6 +1,6 @@
 #include "engine/PuzzleProjectStore.hpp"
 
-#include "engine/CampaignLibrary.hpp"
+#include "engine/CampaignMetadata.hpp"
 #include "engine/ContentPipeline.hpp"
 #include "engine/AssetManifest.hpp"
 #include "engine/AtomicFile.hpp"

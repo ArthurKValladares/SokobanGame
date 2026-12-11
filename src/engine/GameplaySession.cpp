@@ -1,5 +1,6 @@
 #include "engine/GameplaySession.hpp"
 #include "engine/PuzzleCatalog.hpp"
+#include "engine/TileTypes.hpp"
 
 #include "engine/Beams.hpp"
 #include "engine/PresentationTransactionBuilder.hpp"

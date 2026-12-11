@@ -2,8 +2,7 @@
 #include "engine/GroundTileGeometry.hpp"
 
 #include "engine/GroundGeometry.hpp"
-#include "engine/PresentationSettings.hpp"
-#include "engine/RenderFrameBuilder.hpp"
+#include "engine/TileVisualGeometry.hpp"
 #include "engine/render/GroundMeshGeometry.hpp"
 
 #include <bit>
@@ -94,8 +93,6 @@ uint64_t boardGroundGeometryFingerprint(const Puzzle& puzzle, const AssetManifes
     hash.scalar(GroundRimProfile {}.bodyBand);
     hash.integer(GroundRimSurface::capacity);
 
-    PresentationSettings settings;
-    settings.applyTileScales(manifest);
     uint64_t count = 0;
     forEachAuthoredGround(puzzle, [&](TileType type, GridPosition3 cell) {
         ++count;
@@ -104,7 +101,7 @@ uint64_t boardGroundGeometryFingerprint(const Puzzle& puzzle, const AssetManifes
         hash.integer(static_cast<uint32_t>(cell.y));
         hash.integer(static_cast<uint32_t>(cell.z));
         hash.scalar(manifest.tileScale(type));
-        auto tile = tileVisual(type, cell, manifest, settings);
+        auto tile = groundTileVisual(type, cell, manifest, manifest.tileScale(type));
         tile.modelRotationQuarterTurns = puzzle.tileRotationQuarterTurns(cell);
         fingerprintModel(hash, tile.model, manifest);
         hash.scalar(tile.position.x);
@@ -135,14 +132,12 @@ bool boardHasLegacyGroundGeometry(const Puzzle& puzzle, const AssetManifest& man
 ProcessedGroundArtifact compileBoardGroundGeometry(const Puzzle& puzzle,
     const AssetManifest& manifest)
 {
-    PresentationSettings settings;
-    settings.applyTileScales(manifest);
     std::vector<RenderFrameData::Tile> tiles;
     forEachAuthoredGround(puzzle, [&](TileType type, GridPosition3 cell) {
         if (tiles.size() == RenderFrameData::tileCapacity) {
             throw std::runtime_error("authored ground exceeds the render tile capacity");
         }
-        auto tile = tileVisual(type, cell, manifest, settings);
+        auto tile = groundTileVisual(type, cell, manifest, manifest.tileScale(type));
         tile.authoredRotationQuarterTurns = puzzle.tileRotationQuarterTurns(cell);
         tile.modelRotationQuarterTurns = tile.authoredRotationQuarterTurns;
         tiles.push_back(tile);

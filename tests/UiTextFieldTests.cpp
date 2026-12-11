@@ -144,6 +144,34 @@ void testMixedDirectionCaretPlacement(const FontAtlas& font)
     CHECK(edit.caret() == rtl->end);
 }
 
+void testScaledCaretPlacement(const FontAtlas& font)
+{
+    TEST("scaledFieldKeepsPointerPlacementAndImeCaretAligned");
+    UiContext ui(font);
+    UiTextField field;
+    UiTextEdit edit;
+    ui.beginFrame(viewport, UiPointerInput {});
+    const auto normal = field.draw(ui, "test", fieldBounds, edit, focused).caret;
+    ui.endFrame();
+
+    constexpr float scale = 2.0f;
+    constexpr UiRect bounds { fieldBounds.position, fieldBounds.size * scale };
+    constexpr float textSize = focused.textSize * scale;
+    ui.beginFrame(viewport, UiPointerInput {});
+    const auto enlarged = field.draw(ui, "test", bounds, edit, { .focused = true, .textSize = textSize }).caret;
+    ui.endFrame();
+    CHECK(enlarged.position.x - bounds.position.x == (normal.position.x - bounds.position.x) * scale);
+    CHECK(enlarged.size.x == normal.size.x * scale);
+
+    edit.setText("iii");
+    const auto& layout = font.layoutText(edit.text(), textSize, TextLayoutPurpose::Editing);
+    CHECK(layout.caretSpans.size() == 3);
+    if (layout.caretSpans.size() != 3) return;
+    const Vec2 press = enlarged.position + Vec2 { layout.caretSpans.front().endX, 1.0f };
+    field.placeCaret(ui, bounds, edit, textSize, press, false);
+    CHECK(edit.caret() == 1);
+}
+
 void testHorizontalScrollAndPreedit(const FontAtlas& font)
 {
     TEST("textFieldClipsOverflowAndShowsImeComposition");
@@ -198,6 +226,7 @@ int main()
     testPointerSelection(font);
     testEventTimeCaretPlacement(font);
     testMixedDirectionCaretPlacement(font);
+    testScaledCaretPlacement(font);
     testHorizontalScrollAndPreedit(font);
     std::cout << checks << " checks, " << failures << " failures\n";
     return failures == 0 ? 0 : 1;

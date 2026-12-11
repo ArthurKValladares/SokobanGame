@@ -1,6 +1,6 @@
 #pragma once
 
-#include "engine/TileTypes.hpp"
+#include "engine/TileType.hpp"
 #include "engine/render/RenderTypes.hpp"
 #include "engine/render/VulkanResourceUtils.hpp"
 

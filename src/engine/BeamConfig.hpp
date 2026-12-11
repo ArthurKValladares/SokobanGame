@@ -1,7 +1,7 @@
 #pragma once
 
+#include "engine/BeamColor.hpp"
 #include "engine/Math.hpp"
-#include "engine/TileTypes.hpp"
 #include "engine/Tuning.hpp"
 
 #include <array>

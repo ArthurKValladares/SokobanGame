@@ -515,17 +515,31 @@ void testStagedContentIndexValidation()
         [&] { sokoban::validateContentPackage(output, "wrong-version"); },
         "content index rejects a different game version");
 
-    std::filesystem::remove(output / "textures/hero.png");
+    const auto texturePath = output / "textures/hero.png";
+    const auto externalTexture = temp.path() / "external.png";
+    std::filesystem::rename(texturePath, externalTexture);
+    std::error_code linkError;
+    std::filesystem::create_symlink(externalTexture, texturePath, linkError);
+    if (!linkError) {
+        checkThrows(
+            [&] { sokoban::validateContentPackage(output, "1.2.3"); },
+            "content index rejects a symbolic link to a same-size external file");
+        std::filesystem::remove(texturePath);
+    }
     checkThrows(
         [&] { sokoban::validateContentPackage(output, "1.2.3"); },
         "content index rejects a missing declared file");
 
-    (void)sokoban::stageContent(roots, output, "1.2.3");
-    std::ofstream(output / "textures/hero.png", std::ios::app | std::ios::binary)
-        << "tampered";
+    std::filesystem::rename(externalTexture, texturePath);
+    const auto modelPath = output / "models/hero.gltf";
+    const std::string textureBytes = readFile(texturePath);
+    const std::string modelBytes = readFile(modelPath);
+    CHECK(textureBytes.size() != modelBytes.size());
+    writeFile(texturePath, modelBytes);
+    writeFile(modelPath, textureBytes);
     checkThrows(
         [&] { sokoban::validateContentPackage(output, "1.2.3"); },
-        "content index rejects a changed declared size");
+        "content index rejects changed file sizes even when package size and count match");
 
     (void)sokoban::stageContent(roots, output, "1.2.3");
     writeFile(output / "unindexed-artifact.bin");
@@ -535,6 +549,19 @@ void testStagedContentIndexValidation()
 
     (void)sokoban::stageContent(roots, output, "1.2.3");
     const std::string validIndex = readFile(output / "content.index");
+    writeFile(output / "content.index", replaceFirst(validIndex, " textures/hero.png\n", " textures/HERO.png\n"));
+#ifdef _WIN32
+    const bool alternateSpellingAllowed = std::filesystem::exists(output / "textures/HERO.png");
+#else
+    constexpr bool alternateSpellingAllowed = false;
+#endif
+    if (alternateSpellingAllowed) {
+        sokoban::validateContentPackage(output, "1.2.3");
+    } else {
+        checkThrows(
+            [&] { sokoban::validateContentPackage(output, "1.2.3"); },
+            "index rejects an unmatched path spelling");
+    }
     const std::size_t finalEntry = validIndex.rfind("file ");
     writeFile(output / "content.index", validIndex.substr(0, finalEntry));
     checkThrows(

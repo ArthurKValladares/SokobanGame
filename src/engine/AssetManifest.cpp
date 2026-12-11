@@ -1,4 +1,6 @@
 #include "engine/AssetManifest.hpp"
+#include "engine/TileTypes.hpp"
+#include "engine/render/GroundSplatNames.hpp"
 #include "engine/PuzzleId.hpp"
 
 #include <charconv>

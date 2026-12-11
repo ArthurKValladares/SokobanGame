@@ -1383,7 +1383,7 @@ void Application::drawLecternDialog(
             .deviceClass = input_.activeDevice() == ActiveInputDevice::Gamepad
                 ? BindingDeviceClass::Gamepad : BindingDeviceClass::Keyboard,
             .gamepad = input_.activeGamepadPresentation(),
-        });
+        }, settingsCoordinator_.userSettings().video.uiScale());
         playUiSounds(dialog.takeSounds());
     }
 }
@@ -1497,9 +1497,11 @@ bool Application::drawUiFrame(
     }
 
     if (maker_.isOpen()) {
-        maker_.drawWorkspace(pixelSize, routedInput, mapPointerEdge(routedInput.pointer.wheelPosition));
+        maker_.drawWorkspace(pixelSize, routedInput, mapPointerEdge(routedInput.pointer.wheelPosition),
+            settingsCoordinator_.userSettings().video.uiScale());
     } else if (!optionsMenu_.isOpen()) {
-        if (const auto titleAction = titleScreen_.draw(ui_, pixelSize, routedInput.title)) {
+        if (const auto titleAction = titleScreen_.draw(ui_, pixelSize, routedInput.title,
+                settingsCoordinator_.userSettings().video.uiScale())) {
             handleShellEvent(ShellTitleAction { *titleAction });
         }
     }
@@ -2944,7 +2946,8 @@ void Application::drawSelectorPrompt(
         const std::optional<InputPromptGlyph> previewGlyph =
             inputPrompts_.glyphForBinding(*previewBinding, gamepad);
         if (enterGlyph && previewGlyph) {
-            SelectorPrompt::draw(ui_, *arrowTip, *enterGlyph, *previewGlyph);
+            SelectorPrompt::draw(ui_, *arrowTip, *enterGlyph, *previewGlyph,
+                settingsCoordinator_.userSettings().video.uiScale());
         } else {
             const std::string_view enterLabel =
                 SelectorPrompt::bindingLabel(
@@ -2953,7 +2956,8 @@ void Application::drawSelectorPrompt(
                 SelectorPrompt::bindingLabel(
                     input_.bindings(), InputAction::PreviewPuzzle, device, ui_.frameArena());
             if (!enterLabel.empty() && !previewLabel.empty()) {
-                SelectorPrompt::draw(ui_, *arrowTip, enterLabel, previewLabel);
+                SelectorPrompt::draw(ui_, *arrowTip, enterLabel, previewLabel,
+                    settingsCoordinator_.userSettings().video.uiScale());
             }
         }
     }
@@ -2970,17 +2974,19 @@ void Application::drawAssetLoadingOverlay(Vec2 viewport)
         return;
     }
 
-    const float width = std::min(460.0f, viewport.x - 24.0f);
-    if (width <= 36.0f) return;
+    const float scale = std::min({ settingsCoordinator_.userSettings().video.uiScale(),
+        viewport.x / 484.0f, viewport.y / 148.0f });
+    if (scale <= 0.0f) return;
+    const float width = 460.0f * scale;
     const UiRect panel {
-        .position = { (viewport.x - width) * 0.5f, 22.0f },
-        .size = { width, stats.failedAssets > 0 ? 104.0f : 78.0f },
+        .position = { (viewport.x - width) * 0.5f, 22.0f * scale },
+        .size = { width, (stats.failedAssets > 0 ? 104.0f : 78.0f) * scale },
     };
     ui_.panel(panel);
     ui_.centeredText({
-        .position = { panel.position.x, panel.position.y + 8.0f },
-        .size = { panel.size.x, 24.0f },
-    }, "Loading world assets", uiTheme::ink, 19.0f);
+        .position = panel.position + Vec2 { 0, 8 } * scale,
+        .size = { width, 24.0f * scale },
+    }, "Loading world assets", uiTheme::ink, 19.0f * scale);
 
     const uint32_t requested = stats.visibleRequestedAssets;
     const uint32_t ready = requested - std::min(pending, requested);
@@ -2991,27 +2997,27 @@ void Application::drawAssetLoadingOverlay(Vec2 viewport)
             0.0f,
             1.0f);
     const UiRect track {
-        .position = { panel.position.x + 18.0f, panel.position.y + 39.0f },
-        .size = { panel.size.x - 36.0f, 6.0f },
+        .position = panel.position + Vec2 { 18, 39 } * scale,
+        .size = Vec2 { 424, 6 } * scale,
     };
-    ui_.rect(track, uiTheme::paperShade, 3.0f);
+    ui_.rect(track, uiTheme::paperShade, 3.0f * scale);
     ui_.rect({
         .position = track.position,
         .size = { track.size.x * progress, track.size.y },
-    }, uiTheme::accent, 3.0f);
+    }, uiTheme::accent, 3.0f * scale);
 
     char detail[96] {};
     std::snprintf(detail, sizeof(detail), "%u / %u ready  -  %u pending",
         ready, requested, pending);
     ui_.centeredText({
-        .position = { panel.position.x, panel.position.y + 53.0f },
-        .size = { panel.size.x, 20.0f },
-    }, detail, uiTheme::mutedInk, 15.0f);
+        .position = panel.position + Vec2 { 0, 53 } * scale,
+        .size = { width, 20.0f * scale },
+    }, detail, uiTheme::mutedInk, 15.0f * scale);
     if (stats.failedAssets > 0) {
         ui_.centeredText({
-            .position = { panel.position.x, panel.position.y + 76.0f },
-            .size = { panel.size.x, 20.0f },
-        }, "Using fallback artwork for missing assets.", uiTheme::danger, 14.0f);
+            .position = panel.position + Vec2 { 0, 76 } * scale,
+            .size = { width, 20.0f * scale },
+        }, "Using fallback artwork for missing assets.", uiTheme::danger, 14.0f * scale);
     }
 }
 

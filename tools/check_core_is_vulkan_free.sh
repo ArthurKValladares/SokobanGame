@@ -41,7 +41,7 @@ DEF=(
 CXX="${CXX:-g++}"
 
 sources=$(awk '
-  /^add_library\(sokoban_core STATIC/ { inside = 1; next }
+  /^add_library\(sokoban_(core|content_pipeline) STATIC/ { inside = 1; next }
   inside && /^\)/                     { inside = 0 }
   inside && /^[ \t]+src\/.*\.cpp[ \t]*$/ {
     gsub(/[ \t]/, "", $0); print

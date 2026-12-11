@@ -140,6 +140,9 @@ struct ContentStageOptions {
     // Concurrent texture encodes. Zero picks a count from the hardware; one
     // encodes on the calling thread.
     unsigned encoderThreads = 0;
+    // Republish when the development build verified a byte change that
+    // sizes and timestamps alone could miss. Keep the texture cache active.
+    bool forceRestage = false;
 };
 
 struct ContentStageReport {

@@ -19,8 +19,7 @@ struct ButtonOptions {
     bool focused = false;
     bool activate = false;
     bool enabled = true;
-    // Scales internal strokes and type when a responsive layout shortens the
-    // supplied rectangle. Hit testing always uses the full rectangle.
+    // Scales internal strokes and type with the surrounding layout.
     float contentScale = 1.0f;
 };
 
@@ -52,7 +51,8 @@ void selectionRule(UiContext& ui, UiRect rect, Vec4 color, float scale = 1.0f);
     UiControlId id,
     UiRect rect,
     std::string_view label,
-    ButtonTone tone = ButtonTone::Normal);
+    ButtonTone tone = ButtonTone::Normal,
+    float contentScale = 1.0f);
 [[nodiscard]] bool slider(
     UiContext& ui,
     std::string_view id,

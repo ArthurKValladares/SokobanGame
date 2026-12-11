@@ -1,9 +1,9 @@
 #pragma once
 
-#include "engine/Puzzle.hpp"
-#include "engine/Math.hpp"
+#include "engine/BeamColor.hpp"
 #include "engine/EntityId.hpp"
-#include "engine/TileTypes.hpp"
+#include "engine/Math.hpp"
+#include "engine/Puzzle.hpp"
 
 #include <cstddef>
 #include <cstdint>

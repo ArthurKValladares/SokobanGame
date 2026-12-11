@@ -479,6 +479,7 @@ void testOptionsOverflowScrolling()
     UiContext ui(font);
     OptionsMenuView view;
     UserSettings settings;
+    settings.video.uiScalePercent = 100; // Baseline scrollbar geometry at the fixture's three sizes.
     settings.video.vsync = false;
     settings.video.customRenderScale = true;
     settings.video.ambientOcclusion = true;
@@ -824,6 +825,106 @@ void testAudioOptionsExposeAndAdjustSoundEffects()
     CHECK(settings.audio.soundVolume == slider->value);
     CHECK(settings.audio.masterVolume == config::masterVolume);
     CHECK(settings.audio.musicVolume == config::musicVolume);
+}
+
+void testUiScaleDragAndNavigation()
+{
+    TEST("uiScaleDragAndNavigation");
+    using namespace sokoban;
+    UserSettings settings;
+    settings.video.renderScalePercent = 75;
+    settings.video.customRenderScale = true;
+    settings.video.customRenderScalePercent = 67;
+    const auto initial = settings;
+    OptionsMenu menu;
+    menu.open();
+    const auto rows = optionsMenuRows(menu.state(), settings);
+    const auto item = std::ranges::find(rows, OptionsMenuRowId::UiScale, &OptionsMenuRow::id);
+    CHECK(item != rows.end());
+    if (item == rows.end()) return;
+    CHECK(item->label == "UI Scale" && item->kind == OptionsMenuRowKind::Slider);
+    CHECK(item->sliderMinimum == 0.75f && item->sliderValue == 1.25f && item->sliderMaximum == 1.75f);
+    for (auto it = rows.begin(); it != item; ++it) (void)menu.handleInput(settings, { .down = true });
+    applySettingsChange(menu.handleInput(settings, { .left = true }), settings);
+    CHECK(settings.video.uiScalePercent == 120);
+    applySettingsChange(menu.handleInput(settings, { .right = true }), settings);
+    CHECK(settings == initial);
+
+    const auto font = FontAtlas::load(fontPath);
+    UiContext ui(font);
+    OptionsMenuView view;
+    Vec2 viewport {1920, 1440};
+    const auto frame = [&](UiPointerInput pointer = {}) {
+        ui.beginFrame(viewport, pointer);
+        auto intent = view.draw(ui, viewport, menu.state(), settings);
+        ui.endFrame();
+        return intent;
+    };
+    const auto panelWidth = [&] {
+        const auto& commands = ui.drawData().commands;
+        const auto panel = std::ranges::find(commands, UiDrawKind::PanelPaper, &UiDrawCommand::kind);
+        CHECK(panel != commands.end());
+        return panel != commands.end() ? panel->rect.size.x : 0.0f;
+    };
+    const auto knobCenter = [&] {
+        const auto& commands = ui.drawData().commands;
+        const auto knob = std::ranges::find_if(commands, [](const UiDrawCommand& c) {
+            return c.kind == UiDrawKind::Solid && c.color == uiTheme::focusKnob;
+        });
+        CHECK(knob != commands.end());
+        return knob == commands.end() ? Vec2{} : knob->rect.position + knob->rect.size * 0.5f;
+    };
+    const auto glyphs = [&] {
+        std::vector<std::pair<UiRect, uint32_t>> result;
+        for (const auto& c : ui.drawData().commands)
+            if (c.kind == UiDrawKind::FontGlyph) result.emplace_back(c.uvRect, c.glyphCurveOffset);
+        return result;
+    };
+    CHECK(!frame());
+    const auto start = knobCenter();
+    const float originalWidth = panelWidth();
+    const auto originalGlyphs = glyphs();
+    const Vec2 outside {viewport.x + 10, start.y + 90};
+    CHECK(!frame({ .position = start, .down = true, .pressedAt = start }));
+    CHECK(!frame({ .position = outside, .down = true }));
+    CHECK(knobCenter().x > start.x);
+    CHECK(panelWidth() == originalWidth);
+    const auto previewGlyphs = glyphs();
+    CHECK(previewGlyphs != originalGlyphs);
+    const auto release = frame({ .position = outside, .releasedAt = outside });
+    CHECK(release.has_value());
+    if (!release) return;
+    applySettingsChange(menu.dispatch(settings, *release), settings);
+    CHECK(settings.video.uiScalePercent == 175);
+    CHECK(!frame());
+    CHECK(panelWidth() > originalWidth * 1.35f);
+    CHECK(!menu.handleInput(settings, { .right = true }));
+    CHECK(settings.video.renderScalePercent == initial.video.renderScalePercent &&
+          settings.video.customRenderScale == initial.video.customRenderScale &&
+          settings.video.customRenderScalePercent == initial.video.customRenderScalePercent);
+
+    // Loss of capture may be followed by a release anywhere in the window.
+    // Discard its provisional value in that case.
+    const Vec2 secondPress = knobCenter() - Vec2{100.0f, 0.0f};
+    CHECK(!frame({ .position = secondPress, .down = true, .pressedAt = secondPress }));
+    ui.cancelPointerInteraction();
+    CHECK(!frame({ .position = secondPress, .releasedAt = secondPress }));
+    CHECK(settings.video.uiScalePercent == 175);
+
+    // At the smallest supported viewport the enlarged page scrolls to Back.
+    viewport = {640, 480};
+    for (auto it = item; it != rows.end() && it->id != OptionsMenuRowId::Back; ++it)
+        (void)menu.handleInput(settings, { .down = true });
+    CHECK(!frame());
+    const auto& commands = ui.drawData().commands;
+    const auto focus = std::ranges::find_if(commands, isFocusedOptionsCommand);
+    CHECK(focus != commands.end());
+    if (focus == commands.end()) return;
+    CHECK(focus->clip.has_value());
+    const auto target = focus->rect.position + focus->rect.size * 0.5f;
+    const auto back = frame({ .position = target, .down = true, .pressedAt = target });
+    const auto* activation = back ? std::get_if<options::intent::ActivateRow>(&*back) : nullptr;
+    CHECK(activation && activation->row == OptionsMenuRowId::Back);
 }
 
 void testOptionsSemanticSoundsAndBindingAcceptance()
@@ -1218,6 +1319,14 @@ void testSelectorPromptShowsInteractAndPreviewBindings()
         return command.kind == sokoban::UiDrawKind::Solid &&
             command.rect.position.y + command.rect.size.y == 160.0f;
     }));
+
+    const float badgeHeight = commands.front().rect.size.y;
+    ui.beginFrame({ 800.0f, 480.0f }, {}, false, false);
+    sokoban::SelectorPrompt::draw(ui, { 3.0f, 10.0f }, "X", "V", 1.75f);
+    ui.endFrame();
+    const auto badge = ui.drawData().commands.front().rect;
+    CHECK(badge.size.y == badgeHeight * 1.75f);
+    CHECK(badge.position.x >= 0.0f && badge.position.y >= 0.0f);
 }
 
 void testInputPromptCatalogNamesAMalformedAtlasEntry()
@@ -1667,7 +1776,7 @@ void testOptionsReducerAndDeclarativeRows()
     CHECK(state.open);
     const std::vector<sokoban::OptionsMenuRow> mainRows =
         sokoban::optionsMenuRows(state, settings);
-    CHECK(mainRows.size() == (SOKOBAN_ENABLE_DEBUG_UI ? 7u : 6u));
+    CHECK(mainRows.size() == (SOKOBAN_ENABLE_DEBUG_UI ? 8u : 7u));
     CHECK(mainRows[3].id == sokoban::OptionsMenuRowId::ExitToTitle);
     CHECK(mainRows.back().tone == sokoban::OptionsMenuRowTone::Danger);
     CHECK(mainRows.back().dividerBefore);
@@ -2467,7 +2576,7 @@ int main()
         sokoban::LecternDialog dialog;
         for (const sokoban::Vec2 size : { sokoban::Vec2 { 640, 360 }, sokoban::Vec2 { 1920, 1080 } }) {
             ui.beginFrame(size, {}, false, false);
-            dialog.draw(ui, size, std::string(4000, 'W'));
+            dialog.draw(ui, size, std::string(4000, 'W'), {}, 1.75f);
             for (const auto& command : ui.drawData().commands) {
                 CHECK(command.rect.position.x >= 0.0f);
                 CHECK(command.rect.position.y >= 0.0f);
@@ -2555,6 +2664,7 @@ int main()
     testControlsSearchFiltersRemappableActions();
     testOptionsNavigationAndSettings();
     testAudioOptionsExposeAndAdjustSoundEffects();
+    testUiScaleDragAndNavigation();
     testOptionsSemanticSoundsAndBindingAcceptance();
     testSliderFeedbackIsOncePerActualPointerAdjustment();
     testBookPageSoundsOnlyActualTurns();

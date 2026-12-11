@@ -1,5 +1,6 @@
 #include "engine/Puzzle.hpp"
 #include "engine/ElevatorRoute.hpp"
+#include "engine/TileTypes.hpp"
 
 #include "engine/LightingMoodJson.hpp"
 #include "engine/PathText.hpp"

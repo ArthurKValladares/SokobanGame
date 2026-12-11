@@ -13,55 +13,16 @@
 #include "engine/render/MirrorConfig.hpp"
 
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 
 namespace sokoban::tileThumbnails {
 namespace {
-
-// "Conveyor Up" -> "conveyor_up", so the files sort readably and are safe on
-// every filesystem.
-[[nodiscard]] std::string slug(std::string_view name)
-{
-    std::string result;
-    result.reserve(name.size());
-    for (const char character : name) {
-        if (std::isalnum(static_cast<unsigned char>(character)) != 0) {
-            result.push_back(static_cast<char>(
-                std::tolower(static_cast<unsigned char>(character))));
-        } else if (!result.empty() && result.back() != '_') {
-            result.push_back('_');
-        }
-    }
-    while (!result.empty() && result.back() == '_') {
-        result.pop_back();
-    }
-    return result;
-}
 
 // How much of the subject cell's projected size to leave as margin, so a tile
 // is not cropped flush against its own silhouette.
 constexpr float cropPadding = 0.28f;
 
 } // namespace
-
-std::string assetPathFor(TileType tile)
-{
-    // Retain the existing thumbnail for the original south-facing stand.
-    if (tile == TileType::LecternSouth) {
-        return "custom/thumbnails/tile_lectern.png";
-    }
-    // The original button is the north placement; keep its existing icon path.
-    if (tile == TileType::ButtonNorth) {
-        return "custom/thumbnails/tile_button.png";
-    }
-    return "custom/thumbnails/tile_" + slug(tileTypeName(tile)) + ".png";
-}
-
-bool shouldBake(TileType tile)
-{
-    return tile != TileType::Air;
-}
 
 RenderFrameData buildBakeFrame(
     TileType tile,

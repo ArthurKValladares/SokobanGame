@@ -29,6 +29,11 @@ struct GroundTileCapSurface {
     }
 };
 
+// The canonical cap contains the native broad chamfer and flat center. The
+// lookup is serialized from Blender meshes; it does not synthesize geometry.
+[[nodiscard]] const GroundTileCapSurface& groundTileCanonicalTopSurface(
+    std::size_t shapeIndex, uint32_t variant, uint8_t concaveCorners, bool square = false) noexcept;
+
 struct GroundTileNativeCapRecord {
     uint8_t variant = 0;
     uint8_t shapeIndex = 0;

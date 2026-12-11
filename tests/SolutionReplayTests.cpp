@@ -13,6 +13,7 @@
 #include "engine/Solution.hpp"
 #include "engine/SolutionCoverage.hpp"
 #include "engine/SolutionStore.hpp"
+#include "engine/TileTypes.hpp"
 
 #include <nlohmann/json.hpp>
 

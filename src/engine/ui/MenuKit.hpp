@@ -17,7 +17,8 @@ namespace menuKit {
 // A text-led menu entry. Its caller supplies pointer or navigation state
 // from the same hit rectangle used to resolve the action.
 void drawMenuRow(UiContext& ui, UiRect rect, std::string_view label, bool focused,
-                 bool hovered, bool danger = false, bool opensPage = false);
+                 bool hovered, bool danger = false, bool opensPage = false,
+                 float contentScale = 1.0f);
 
 // Builds a menu's focusable rows for one frame. Rows are appended (possibly
 // conditionally) and each returns its index; navigation then wraps over
@@ -57,12 +58,10 @@ private:
 // subtitle row, and a divider. Pages append their content nodes to `tree`
 // and call `tree.arrange(panel)` themselves.
 struct MenuPage {
-    // verticalScale compresses the header scaffold with its page rows while
-    // preserving the standard horizontal panel margins.
     explicit MenuPage(
         float afterHeader = 26.0f,
         bool withSubtitle = false,
-        float verticalScale = 1.0f,
+        float scale = 1.0f,
         FrameArena* arena = nullptr);
 
     void drawHeader(

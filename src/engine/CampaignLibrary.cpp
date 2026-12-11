@@ -1,4 +1,5 @@
 #include "engine/CampaignLibrary.hpp"
+#include "engine/CampaignJson.hpp"
 
 #include "engine/AtomicFile.hpp"
 #include "engine/FileLock.hpp"
@@ -12,6 +13,7 @@
 #include "engine/MakerRecoveryStore.hpp"
 #include "engine/MakerSession.hpp"
 #include "engine/PathText.hpp"
+#include "engine/TileTypes.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -30,7 +32,6 @@ namespace {
 namespace fs = std::filesystem;
 using Json = nlohmann::json;
 constexpr std::string_view hex = "0123456789abcdef";
-constexpr std::string_view officialName = "Official Campaign";
 
 bool validId(std::string_view id)
 {
@@ -141,23 +142,12 @@ void recoverRemovals(const fs::path& campaigns)
     fs::remove(journals, ignored);
 }
 
-Json readJson(const fs::path& path, int maxFormat = 1)
-{
-    std::ifstream file(path, std::ios::binary);
-    if (!file) throw std::runtime_error("Cannot open " + pathText(path));
-    auto result = Json::parse(file);
-    const auto format = result.at("format").get<int>();
-    if (format < 1 || format > maxFormat)
-        throw std::runtime_error("Unsupported format in " + pathText(path));
-    return result;
-}
-
 Json campaignManifest(const fs::path& path, std::string_view id, const fs::path& bundled)
 {
     if (id == CampaignLibrary::defaultId && !fs::exists(path))
         return { { "format", 1 }, { "name", shippedCampaignName(bundled) },
                  { "revision", nullptr }, { "progressKey", "" } };
-    return readJson(path);
+    return readCampaignJson(path);
 }
 
 CampaignInfo infoFromManifest(
@@ -195,19 +185,6 @@ void writeDefinition(const fs::path& path, const Puzzle::Definition& definition)
     }
     fs::create_directories(path.parent_path());
     atomicFile::write(path, text);
-}
-
-void validateName(std::string_view name)
-{
-    if (name.empty() || name.size() > MakerDraftStore::maxNameBytes ||
-        name.front() == ' ' || name.back() == ' ' ||
-        std::ranges::any_of(
-            name, [](unsigned char c) { return c < 32 || c == 127; }))
-        throw std::runtime_error(
-            "Enter a campaign name of 1 to 64 bytes without surrounding spaces "
-            "or controls.");
-    (void)Json(std::string(name))
-        .dump(); // Reject malformed UTF-8 before creating any files.
 }
 
 // Caller holds the library lock across this check and the manifest write.
@@ -279,7 +256,7 @@ void installRevision(
         // failed. Remove only a revision that the pointer did not select.
         try {
             revision.retained = fs::exists(pointer) &&
-                readJson(pointer).at("revision") == manifest.at("revision");
+                readCampaignJson(pointer).at("revision") == manifest.at("revision");
         } catch (...) {
             revision.retained = true;
         }
@@ -341,7 +318,7 @@ std::string libraryIdentity(const fs::path& sharedRoot)
 {
     const auto path = sharedRoot / "library.json";
     if (fs::is_regular_file(path)) {
-        const auto id = readJson(path).at("id").get<std::string>();
+        const auto id = readCampaignJson(path).at("id").get<std::string>();
         if (!validId(id)) throw std::runtime_error("Invalid shared puzzle library identity.");
         return id;
     }
@@ -389,7 +366,7 @@ int sourceIdWatermark(const fs::path& root)
 {
     const auto file = root / "campaign.json";
     if (!fs::is_regular_file(file)) return -1;
-    const auto data = readJson(file);
+    const auto data = readCampaignJson(file);
     if (!data.contains("highestPuzzleId")) return -1;
     const auto& value = data.at("highestPuzzleId");
     if (!value.is_number_integer() || value < 0 || value > std::numeric_limits<int>::max())
@@ -403,7 +380,7 @@ Json importCatalog(const CampaignInfo& info, bool originalBundle, const fs::path
     const MakerDraftStore shared(sharedRoot);
     const auto revisionOrder = puzzleManifestPath(info.contentRoot.parent_path());
     const auto published = !originalBundle && fs::is_regular_file(revisionOrder)
-        ? readJson(revisionOrder, 2) : Json::object();
+        ? readCampaignJson(revisionOrder, 2) : Json::object();
     const auto catalog = loadPuzzleCatalog(info.contentRoot);
     auto puzzles = puzzleRecords(published);
     if (published.value("sharedPuzzles", false)) {
@@ -636,7 +613,7 @@ void stageWorkspaceMigration(const fs::path& workspace, const fs::path& bundled,
     const auto campaign = pathText(workspace.filename());
     MakerDraftStore local(workspace / "maker-drafts");
     auto puzzles = publishedPuzzles(puzzleRecords(order), local.listPuzzles());
-    const auto imported = readJson(workspace / "import.json", 2);
+    const auto imported = readCampaignJson(workspace / "import.json", 2);
     std::map<std::string, Json> originals;
     if (campaign == CampaignLibrary::defaultId && !bundled.empty() && imported.at("revision") == "") {
         for (const auto& entry : puzzleRecords(imported))
@@ -699,7 +676,7 @@ void migrateWorkspace(const fs::path& workspace, const fs::path& bundled, const 
 {
     const auto orderPath = puzzleManifestPath(workspace);
     if (!fs::is_regular_file(orderPath)) return;
-    const auto order = readJson(orderPath, 2);
+    const auto order = readCampaignJson(orderPath, 2);
     if (order.value("sharedPuzzles", false)) {
         if (!order.contains("puzzles"))
             atomicFile::write(workspace / "puzzles.json", puzzleManifest(puzzleRecords(order)).dump(2));
@@ -717,8 +694,8 @@ void migrateWorkspace(const fs::path& workspace, const fs::path& bundled, const 
     const MakerRecoveryStore stagedRecovery(pending / "maker-recovery"), recovery(workspace / "maker-recovery");
     for (const auto kind : { MakerRecoveryKind::Puzzle, MakerRecoveryKind::Overworld })
         if (const auto journal = stagedRecovery.load(kind)) recovery.save(*journal);
-    atomicFile::write(workspace / "shared-ids.json", readJson(pending / "shared-ids.json").dump());
-    atomicFile::write(workspace / "puzzles.json", readJson(puzzleManifestPath(pending), 2).dump(2));
+    atomicFile::write(workspace / "shared-ids.json", readCampaignJson(pending / "shared-ids.json").dump());
+    atomicFile::write(workspace / "puzzles.json", readCampaignJson(puzzleManifestPath(pending), 2).dump(2));
     std::error_code ignored;
     fs::remove_all(pending, ignored);
 }
@@ -737,7 +714,7 @@ fs::path campaignWorkspace(const fs::path& campaigns, const fs::path& bundled, c
     const auto sharedRoot = campaigns.parent_path() / "maker-drafts";
     const bool shipped = info.contentRoot == bundled;
     if (!shipped && !bundled.empty()) {
-        const CampaignInfo original { std::string(CampaignLibrary::defaultId), std::string(officialName), bundled, true, {} };
+        const CampaignInfo original { std::string(CampaignLibrary::defaultId), std::string(defaultCampaignName), bundled, true, {} };
         (void)importCatalog(original, true, sharedRoot);
     }
     importProject(info, staging.path, shipped, sharedRoot, bundled);
@@ -750,15 +727,15 @@ Json publishedPuzzleRecords(
     const fs::path& workspace,
     bool originalBundle)
 {
-    const auto imported = readJson(workspace / "import.json", 2);
+    const auto imported = readCampaignJson(workspace / "import.json", 2);
     const auto currentRevision = originalBundle
         ? ""
         : pathText(info.contentRoot.parent_path().filename());
     const auto baseline = imported.at("revision") == currentRevision
-        ? imported : readJson(puzzleManifestPath(info.contentRoot.parent_path()), 2);
+        ? imported : readCampaignJson(puzzleManifestPath(info.contentRoot.parent_path()), 2);
     auto puzzles = puzzleRecords(baseline);
     if (!baseline.value("sharedPuzzles", false) && fs::is_regular_file(workspace / "shared-ids.json")) {
-        const auto aliases = readJson(workspace / "shared-ids.json").at("ids");
+        const auto aliases = readCampaignJson(workspace / "shared-ids.json").at("ids");
         for (auto& entry : puzzles) {
             const auto id = entry.at("id").get<std::string>();
             entry["id"] = aliases.value(id, "missing-" + id);
@@ -934,8 +911,8 @@ Json mergeOfficialPuzzleRecords(Json local, const Json& source)
 Json sourceReceipt(const fs::path& workspace, const fs::path& bundled)
 {
     const auto path = workspace / "source-publication.json";
-    if (fs::is_regular_file(path)) return readJson(path);
-    const auto imported = readJson(workspace / "import.json", 2);
+    if (fs::is_regular_file(path)) return readCampaignJson(path);
+    const auto imported = readCampaignJson(workspace / "import.json", 2);
     return {{"format", 1}, {"files", imported.contains("sourceFiles") ?
         imported.at("sourceFiles") : sourceFiles(bundled)}, {"puzzles", Json::array()}};
 }
@@ -964,7 +941,7 @@ void preserveSourceIdWatermark(const fs::path& stage, const Json& records)
         highest <= sourceIdWatermark(stage)) return;
     const auto path = stage / "campaign.json";
     if (fs::is_symlink(path)) throw std::runtime_error("Cannot publish through a symbolic link: campaign.json");
-    auto metadata = fs::exists(path) ? readJson(path) : Json{{"format", 1}, {"name", officialName}};
+    auto metadata = fs::exists(path) ? readCampaignJson(path) : Json{{"format", 1}, {"name", defaultCampaignName}};
     metadata["highestPuzzleId"] = highest;
     atomicFile::write(path, metadata.dump(2) + '\n');
 }
@@ -1066,9 +1043,9 @@ void mergeOfficialSource(const fs::path& stage, const fs::path& projection,
         requireLocalPath(stage, file);
         const auto output = stage / file;
         if (key == "campaign.json") {
-            auto metadata = fs::exists(output) ? readJson(output) : Json{{"format", 1}};
+            auto metadata = fs::exists(output) ? readCampaignJson(output) : Json{{"format", 1}};
             metadata["name"] = draft;
-            if (draft.get_ref<const std::string&>() == officialName && metadata.size() == 2) fs::remove(output);
+            if (draft.get_ref<const std::string&>() == defaultCampaignName && metadata.size() == 2) fs::remove(output);
             else atomicFile::write(output, metadata.dump(2) + '\n');
             continue;
         }
@@ -1117,7 +1094,7 @@ void mergeOfficialSource(const fs::path& stage, const fs::path& projection,
                 fs::rename(stage / archive, output);
         }
         if (file.parent_path() == "puzzles" && file.extension() == ".json" && fs::exists(output)) {
-            auto metadata = readJson(output);
+            auto metadata = readCampaignJson(output);
             metadata.update(draft);
             if (!draft.contains("soundtrack")) metadata.erase("soundtrack");
             atomicFile::write(output, metadata.dump(2) + '\n');
@@ -1134,7 +1111,7 @@ CampaignInfo createCampaign(
     std::string_view name,
     const WriteProject& writeProject)
 {
-    validateName(name);
+    validateCampaignName(name);
     const FileLock lock(campaigns / ".library.lock", "campaign library");
     recoverRemovals(campaigns);
     requireAvailableName(library, name);
@@ -1151,15 +1128,6 @@ CampaignInfo createCampaign(
     return library.get(id);
 }
 } // namespace
-
-std::string shippedCampaignName(const fs::path& campaignRoot)
-{
-    const auto metadata = campaignRoot / "campaign.json";
-    if (campaignRoot.empty() || !fs::exists(metadata)) return std::string(officialName);
-    auto name = readJson(metadata).at("name").get<std::string>();
-    validateName(name);
-    return name;
-}
 
 CampaignLibrary::CampaignLibrary(
     fs::path saveDirectory,
@@ -1213,7 +1181,7 @@ CampaignInfo CampaignLibrary::get(std::string_view id) const
 CampaignInfo CampaignLibrary::rename(std::string_view id, std::string_view name) const
 {
     validateCampaignId(id);
-    validateName(name);
+    validateCampaignName(name);
     const FileLock lock(campaigns_ / ".library.lock", "campaign library");
     recoverRemovals(campaigns_);
     const auto directory = campaigns_ / id;
@@ -1449,7 +1417,7 @@ OverworldDefinitionOverride CampaignLibrary::loadArchivedOverworldScreen(
     const auto receipt = workspace / "source-publication.json";
     auto records = publishedPuzzleRecords(info, workspace, usesShippedPuzzles(info));
     if (fs::is_regular_file(receipt))
-        records = mergeOfficialPuzzleRecords(std::move(records), readJson(receipt).at("puzzles"));
+        records = mergeOfficialPuzzleRecords(std::move(records), readCampaignJson(receipt).at("puzzles"));
     std::map<int, std::string> bindings;
     for (const auto& record : records) {
         const auto draftId = record.at("id").get<std::string>();
@@ -1609,7 +1577,7 @@ CampaignInfo CampaignLibrary::publish(
     auto previousRecords = publishedPuzzleRecords(info, workspace, originalBundle);
     const auto receipt = workspace / "source-publication.json";
     if (info.id == defaultId && fs::is_regular_file(receipt))
-        previousRecords = mergeOfficialPuzzleRecords(std::move(previousRecords), readJson(receipt).at("puzzles"));
+        previousRecords = mergeOfficialPuzzleRecords(std::move(previousRecords), readCampaignJson(receipt).at("puzzles"));
     const auto project = prepareProject(previousRecords, store, sharedRoot, store.loadOverworld(overworldName));
     if (!originalBundle && project.matches(info.contentRoot))
         return info;
@@ -1654,7 +1622,7 @@ void CampaignLibrary::publishToSource(const CampaignInfo& campaign, const fs::pa
         const auto project = prepareProject(records, store, shared, world);
         FreshDirectory projection(campaigns_ / ".staging");
         project.write(projection.path);
-        if (info.name != officialName)
+        if (info.name != defaultCampaignName)
             atomicFile::write(projection.path / "campaign.json",
                 Json{{"format", 1}, {"name", info.name}}.dump(2) + '\n');
         validateProject(projection.path);

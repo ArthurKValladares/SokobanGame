@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/FrameArray.hpp"
 #include "engine/ui/Ui.hpp"
 
 #include <cstdint>

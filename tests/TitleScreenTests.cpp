@@ -482,6 +482,68 @@ void testMainTitlePointerActivation()
     CHECK(title.takeSounds() == std::vector<UiSound> { UiSound::Confirm });
 }
 
+void testMenuScaleAndPhysicalInput()
+{
+    using namespace sokoban;
+    const auto font = FontAtlas::load(fontPath);
+    UiContext ui(font);
+    TitleScreen title;
+    title.setCampaigns({ { "default", "Garden" } }, "default");
+    title.open();
+    Vec2 viewport { 1600.0f, 1080.0f };
+    const auto frame = [&](float scale, TitleScreenInput input = {}, UiPointerInput pointer = {}) {
+        ui.beginFrame(viewport, pointer);
+        const auto result = title.draw(ui, viewport, input, scale);
+        ui.endFrame();
+        return result;
+    };
+    const auto bounds = [&](UiDrawKind kind) {
+        const auto& commands = ui.drawData().commands;
+        const auto found = std::ranges::find(commands, kind, &UiDrawCommand::kind);
+        CHECK(found != commands.end());
+        return found == commands.end() ? UiRect {} : found->rect;
+    };
+    frame(1.0f, { .down = true }); // Maker
+    const auto baseRow = bounds(UiDrawKind::LatticeSurface);
+    const auto basePanel = bounds(UiDrawKind::PanelPaper);
+    frame(1.5f);
+    const auto largeRow = bounds(UiDrawKind::LatticeSurface);
+    CHECK(largeRow.size == baseRow.size * 1.5f);
+    CHECK(bounds(UiDrawKind::PanelPaper).size.x > basePanel.size.x * 1.48f);
+    CHECK(std::ranges::any_of(ui.drawData().commands, [](const UiDrawCommand& command) {
+        return command.kind == UiDrawKind::FontGlyph && command.fontSize == 66.0f;
+    }));
+    const Vec2 press { largeRow.position.x + 6.0f, largeRow.position.y + largeRow.size.y * 0.5f };
+    CHECK(!ui.contains(baseRow, press));
+    CHECK(isAction<title::OpenMaker>(frame(1.5f, {},
+        { .position = press, .pressedAt = press, .releasedAt = press })));
+
+    title.open();
+    frame(1.5f, { .up = true });
+    frame(1.5f, { .up = true, .confirm = true });
+    frame(1.5f, { .left = true, .confirm = true });
+    CHECK(title.page() == TitleScreen::Page::CampaignRename);
+    frame(1.0f);
+    const auto baseCaret = title.textInputArea();
+    frame(1.5f);
+    const auto largeCaret = title.textInputArea();
+    CHECK(baseCaret.size.y > 0.0f && largeCaret.size.y > baseCaret.size.y * 1.4f);
+    const auto field = bounds(UiDrawKind::LatticeSurface);
+    CHECK(ui.contains(field, largeCaret.position));
+    const Vec2 fieldPress { field.position.x + 2.0f, field.position.y + field.size.y * 0.5f };
+    CHECK(title.handleTextPress(ui, fieldPress, false));
+    const auto* edit = title.activeTextEdit();
+    CHECK(edit && edit->caret() == 0);
+
+    viewport = { 320.0f, 240.0f };
+    frame(1.75f);
+    const auto compact = bounds(UiDrawKind::PanelPaper);
+    CHECK(compact.position.x > 0.0f && compact.position.y > 0.0f);
+    CHECK(compact.position.x + compact.size.x < viewport.x);
+    CHECK(compact.position.y + compact.size.y < viewport.y);
+    CHECK(ui.contains(compact, title.textInputArea().position));
+}
+
 void testTitleSoundsFollowAcceptedSemanticActions()
 {
     TEST("titleSoundsFollowAcceptedSemanticActions");
@@ -606,6 +668,7 @@ int main()
     testCampaignRemovalConfirmation();
     testCampaignRename();
     testMainTitlePointerActivation();
+    testMenuScaleAndPhysicalInput();
     testTitleSoundsFollowAcceptedSemanticActions();
     testSaveSlotsPage();
     testDamagedSaveSlotBehavior();

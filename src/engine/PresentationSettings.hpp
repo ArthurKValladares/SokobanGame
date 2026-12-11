@@ -1,7 +1,7 @@
 #pragma once
 
 #include "engine/BoardLighting.hpp"
-#include "engine/TileTypes.hpp"
+#include "engine/TileType.hpp"
 #include "engine/render/RenderTypes.hpp"
 
 #include <array>

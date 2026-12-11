@@ -7,6 +7,7 @@
 #include "engine/CombatAudio.hpp"
 #include "engine/GameplayLoop.hpp"
 #include "engine/GameplayPresentation.hpp"
+#include "engine/TileTypes.hpp"
 
 #include <algorithm>
 #include <array>

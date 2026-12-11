@@ -1,6 +1,7 @@
 #include "TestHarness.hpp"
 
 #include "engine/MakerAutosaveWriter.hpp"
+#include "engine/TileTypes.hpp"
 
 #include <chrono>
 #include <filesystem>

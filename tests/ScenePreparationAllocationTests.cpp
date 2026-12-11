@@ -2,6 +2,7 @@
 
 #include "engine/TaskSystem.hpp"
 #include "engine/FrameArray.hpp"
+#include "engine/TileTypes.hpp"
 #include "engine/render/IsoScenePreparer.hpp"
 #include "engine/render/GroundChunkGeometry.hpp"
 #include "engine/render/ProcessedGroundArtifact.hpp"

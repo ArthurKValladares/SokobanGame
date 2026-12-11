@@ -1,6 +1,4 @@
 #include "engine/GroundTileGeometry.hpp"
-#include "engine/GroundTileCapData.hpp"
-#include "engine/GroundTileSquareCapData.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -117,19 +115,6 @@ std::optional<uint32_t> authoredGroundTileVariant(const AssetManifest::Model& mo
         }
     }
     return std::nullopt;
-}
-
-const GroundTileCapSurface& groundTileCanonicalTopSurface(
-    std::size_t shapeIndex, uint32_t variant, uint8_t concaveCorners, bool square) noexcept
-{
-    shapeIndex %= tileModuleCanonicalMasks.size();
-    variant %= static_cast<uint32_t>(groundRockVariantCount);
-    if (square) return groundTileSquareCaps[variant][shapeIndex];
-    uint16_t index = groundTileNativeCapIndices[variant][shapeIndex][concaveCorners & groundAllSides];
-    if (index == std::numeric_limits<uint16_t>::max()) {
-        index = groundTileNativeCapIndices[variant][shapeIndex][0];
-    }
-    return groundTileNativeCaps[index].surface;
 }
 
 GroundTileCapSurface groundTileTopSurface(const RenderFrameData::Tile& tile) noexcept

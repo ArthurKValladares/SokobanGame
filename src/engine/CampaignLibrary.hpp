@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/CampaignMetadata.hpp"
 #include "engine/MakerDraftStore.hpp"
 #include "engine/PuzzleCatalog.hpp"
 
@@ -13,9 +14,6 @@
 namespace sokoban {
 
 struct OverworldDraftOverride;
-
-// Older packages without campaign.json use the original display name.
-[[nodiscard]] std::string shippedCampaignName(const std::filesystem::path& campaignRoot);
 
 struct CampaignInfo {
     std::string id;

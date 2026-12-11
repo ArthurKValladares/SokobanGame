@@ -570,17 +570,55 @@ add_library(sokoban_meshoptimizer STATIC
 target_include_directories(sokoban_meshoptimizer SYSTEM PUBLIC third_party/meshoptimizer)
 sokoban_enable_lto(sokoban_meshoptimizer)
 
+# Shared readers, geometry compilation and texture encoding for the runtime and
+# offline packager. A gameplay-only edit must not relink the content tool:
+# the tool identity invalidates the incremental package when it changes.
+add_library(sokoban_content_pipeline STATIC
+    src/engine/AnimationCatalog.cpp
+    src/engine/AssetManifest.cpp
+    src/engine/AtomicFile.cpp
+    src/engine/BoardGroundGeometry.cpp
+    src/engine/BoardLighting.cpp
+    src/engine/CampaignMetadata.cpp
+    src/engine/ContentPipeline.cpp
+    src/engine/FileLock.cpp
+    src/engine/FrameArena.cpp
+    src/engine/GroundBlendMask.cpp
+    src/engine/GroundGeometry.cpp
+    src/engine/GroundTileCapLookup.cpp
+    src/engine/GroundTileGeometry.cpp
+    src/engine/Log.cpp
+    src/engine/LogQueue.cpp
+    src/engine/MoodLibrary.cpp
+    src/engine/OverworldMap.cpp
+    src/engine/Profiler.cpp
+    src/engine/Puzzle.cpp
+    src/engine/PuzzleCatalog.cpp
+    src/engine/PuzzleProjectStore.cpp
+    src/engine/TaskSystem.cpp
+    src/engine/TextureSource.cpp
+    src/engine/TileThumbnailPaths.cpp
+    src/engine/TileTypes.cpp
+    src/engine/TileVisualGeometry.cpp
+    src/engine/render/CgltfImplementation.cpp
+    src/engine/render/CompressedTextureArtifact.cpp
+    src/engine/render/GltfMesh.cpp
+    src/engine/render/GroundMeshGeometry.cpp
+    src/engine/render/GroundRimGeometry.cpp
+    src/engine/render/ImageData.cpp
+    src/engine/render/PngWriter.cpp
+    src/engine/render/ProcessedGroundArtifact.cpp
+    src/engine/render/StbImageImplementation.cpp
+    src/engine/render/TextureSourceLoader.cpp
+)
 add_library(sokoban_core STATIC
     src/engine/ActionPlan.cpp
     src/engine/ActionScheduler.cpp
-    src/engine/AnimationCatalog.cpp
     src/engine/AnimationCatalogEditor.cpp
     src/engine/AnimationEventSequencer.cpp
     src/engine/AnimationPreviewScene.cpp
-    src/engine/AtomicFile.cpp
     src/engine/AsyncSaveStore.cpp
     src/engine/ActionFeedbackEffects.cpp
-    src/engine/AssetManifest.cpp
     src/engine/AssetManifestEditor.cpp
     src/engine/AtmosphericAudio.cpp
     src/engine/AudioSystem.cpp
@@ -589,7 +627,6 @@ add_library(sokoban_core STATIC
     src/engine/CampaignContent.cpp
     src/engine/CampaignSession.cpp
     src/engine/BoardLayout.cpp
-    src/engine/ContentPipeline.cpp
     src/engine/CrashDiagnostics.cpp
     src/engine/DecorationAssetRegistry.cpp
     src/engine/DetachedCamera.cpp
@@ -597,9 +634,7 @@ add_library(sokoban_core STATIC
     src/engine/DecorationGizmo.cpp
     src/engine/DecorationMeshCatalog.cpp
     src/engine/EditorInteraction.cpp
-    src/engine/FileLock.cpp
     src/engine/Footfalls.cpp
-    src/engine/FrameArena.cpp
     src/engine/GameplayAudioMotion.cpp
     src/engine/CombatAudio.cpp
     src/engine/HeroAudio.cpp
@@ -611,10 +646,6 @@ add_library(sokoban_core STATIC
     src/engine/Input.cpp
     src/engine/InputBindings.cpp
     src/engine/WorldTransition.cpp
-    src/engine/Puzzle.cpp
-    src/engine/BoardLighting.cpp
-    src/engine/PuzzleCatalog.cpp
-    src/engine/OverworldMap.cpp
     src/engine/OverworldMapEditor.cpp
     src/engine/OverworldSplatTiling.cpp
     src/engine/OverworldView.cpp
@@ -623,14 +654,10 @@ add_library(sokoban_core STATIC
     src/engine/MakerDraftCodec.cpp
     src/engine/MakerDraftStore.cpp
     src/engine/CampaignLibrary.cpp
-    src/engine/MoodLibrary.cpp
     src/engine/MakerRecoveryStore.cpp
     src/engine/MakerSession.cpp
     src/engine/MakerSessionGroundPaint.cpp
-    src/engine/PuzzleProjectStore.cpp
     src/engine/PuzzleAssetAssociations.cpp
-    src/engine/Log.cpp
-    src/engine/LogQueue.cpp
     src/engine/MirrorParticleEffect.cpp
     src/engine/MiniaudioImpl.cpp
     src/engine/ParticleSystem.cpp
@@ -645,13 +672,9 @@ add_library(sokoban_core STATIC
     src/engine/PlayerProfile.cpp
     src/engine/PresentationTransactionBuilder.cpp
     src/engine/ProcessMemory.cpp
-    src/engine/Profiler.cpp
     src/engine/PerformanceFixtures.cpp
     src/engine/RenderFrameBuilder.cpp
-    src/engine/GroundGeometry.cpp
     src/engine/CliffWallGeometry.cpp
-    src/engine/GroundTileGeometry.cpp
-    src/engine/BoardGroundGeometry.cpp
     src/engine/RenderFrameBuilderEditor.cpp
     src/engine/RenderFrameParts.cpp
     src/engine/render/RenderTypes.cpp
@@ -668,46 +691,32 @@ add_library(sokoban_core STATIC
     src/engine/SettingsTypes.cpp
     src/engine/ShaderHotReload.cpp
     src/engine/SplatCanvas.cpp
-    src/engine/GroundBlendMask.cpp
     src/engine/SplatPainter.cpp
     src/engine/StateDelta.cpp
     src/engine/TileThumbnailBake.cpp
-    src/engine/TaskSystem.cpp
     src/engine/Tuning.cpp
-    src/engine/TextureSource.cpp
-    src/engine/TileTypes.cpp
     src/engine/Window.cpp
     src/engine/render/AnimationController.cpp
     src/engine/render/AtmosphereMath.cpp
     src/engine/render/AssetLoadScheduler.cpp
-    src/engine/render/CompressedTextureArtifact.cpp
-    src/engine/render/CgltfImplementation.cpp
     src/engine/render/DrawInstanceBudget.cpp
-    src/engine/render/GltfMesh.cpp
-    src/engine/render/GroundMeshGeometry.cpp
-    src/engine/render/GroundRimGeometry.cpp
-    src/engine/render/GroundRimSurfaceCache.cpp
-    src/engine/render/ProcessedGroundArtifact.cpp
-    src/engine/render/GroundChunkGeometry.cpp
-    src/engine/render/IndexedMeshOptimization.cpp
     src/engine/render/FrameResourceTracker.cpp
     src/engine/render/FrameTimeTelemetry.cpp
     src/engine/render/GeometrySuballocator.cpp
     src/engine/render/GpuMaterial.cpp
     src/engine/render/GpuSkinning.cpp
-    src/engine/render/ImageData.cpp
-    src/engine/render/StbImageImplementation.cpp
+    src/engine/render/GroundRimSurfaceCache.cpp
+    src/engine/render/GroundChunkGeometry.cpp
+    src/engine/render/IndexedMeshOptimization.cpp
     src/engine/render/MaterialRenderPolicy.cpp
     src/engine/render/OpaqueDrawSorter.cpp
     src/engine/render/PbrMaterial.cpp
-    src/engine/render/PngWriter.cpp
     src/engine/render/PointShadowFaceCache.cpp
     src/engine/render/RenderAssetRequirements.cpp
     src/engine/render/RenderResolution.cpp
     src/engine/render/RuntimeTextureCatalog.cpp
     src/engine/render/RuntimeTextureCatalogCache.cpp
     src/engine/render/SsaoMath.cpp
-    src/engine/render/TextureSourceLoader.cpp
     src/engine/render/TextureMipResidency.cpp
     src/engine/render/Tonemap.cpp
     src/engine/render/UploadRingAllocator.cpp
@@ -716,12 +725,17 @@ add_library(sokoban_core STATIC
     src/engine/render/IslandShadow.cpp
 )
 add_library(Sokoban::core ALIAS sokoban_core)
+target_include_directories(sokoban_content_pipeline PUBLIC src)
 target_include_directories(sokoban_core PUBLIC src)
 target_include_directories(sokoban_core SYSTEM PRIVATE third_party/miniaudio)
-target_link_libraries(sokoban_core
+target_link_libraries(sokoban_content_pipeline
     PUBLIC SDL3::SDL3
     PRIVATE Threads::Threads sokoban_json sokoban_stb sokoban_cgltf
-        sokoban_bc7enc16 sokoban_meshoptimizer
+        sokoban_bc7enc16
+)
+target_link_libraries(sokoban_core PUBLIC sokoban_content_pipeline
+    PRIVATE Threads::Threads sokoban_json sokoban_stb sokoban_cgltf
+        sokoban_meshoptimizer
 )
 if(WIN32)
     target_link_libraries(sokoban_core PRIVATE dbghelp psapi)
@@ -738,16 +752,18 @@ target_compile_definitions(sokoban_core PRIVATE
 # against an undefined flag by quietly defining it to 0 themselves, which is
 # what made that failure silent; they now refuse to compile instead, and this
 # is the definition that keeps them satisfied.
-target_compile_definitions(sokoban_core PUBLIC
+target_compile_definitions(sokoban_content_pipeline PUBLIC
     "SOKOBAN_ENABLE_DEBUG_UI=$<IF:${SOKOBAN_DEVELOPER_TOOLS_ENABLED},1,0>"
 )
 if(UNIX AND NOT APPLE)
     # miniaudio dynamically loads native audio backends on Unix-like systems.
     target_link_libraries(sokoban_core PRIVATE ${CMAKE_DL_LIBS} m)
 endif()
-sokoban_enable_warnings(sokoban_core)
-sokoban_enable_precompiled_headers(sokoban_core)
-sokoban_enable_lto(sokoban_core)
+foreach(library IN ITEMS sokoban_content_pipeline sokoban_core)
+    sokoban_enable_warnings(${library})
+    sokoban_enable_precompiled_headers(${library})
+    sokoban_enable_lto(${library})
+endforeach()
 
 if(MSVC)
     add_subdirectory(cmake/profile-codec)
@@ -892,7 +908,7 @@ else()
         PROPERTIES COMPILE_OPTIONS "-w")
 endif()
 
-target_link_libraries(sokoban_content_tool PRIVATE sokoban_core)
+target_link_libraries(sokoban_content_tool PRIVATE sokoban_content_pipeline)
 if(WIN32 AND MSVC)
     target_sources(sokoban_content_tool PRIVATE resources/WindowsLongPaths.manifest)
 endif()
@@ -918,7 +934,11 @@ if(SOKOBAN_ENABLE_DEVELOPER_TOOLS)
         "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:src/engine/TuningDebugUi.cpp>"
     )
 endif()
-add_executable(sokoban ${SOKOBAN_APPLICATION_SOURCES})
+# Staging is required before the executable target is ready to launch. Its
+# C++ files and PCH can compile while the tool and the assets are built.
+add_library(sokoban_application OBJECT ${SOKOBAN_APPLICATION_SOURCES})
+add_executable(sokoban)
+target_link_libraries(sokoban PRIVATE sokoban_application)
 
 if(WIN32)
     # Keep Explorer properties, the executable icon, and high-DPI behavior in
@@ -960,21 +980,19 @@ set_target_properties(sokoban PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>"
 )
 
-# Every build validates the manifest, its external glTF dependencies, playable
-# campaign puzzles, and compiled shaders before replacing the executable's content tree.
-# The tool copies only reachable assets, keeping vendor packs out of packages.
-#
-# The target has no declared outputs, so it runs on every build; which files a
-# stage reads is only known once the manifest and glTF documents are parsed.
-# Development builds therefore pass --incremental: the tool still collects and
-# validates the inventory (about 0.1 s), then leaves the tree alone when its
-# stage record says nothing changed. Compressed textures come from a
-# build-local cache keyed by source bytes, so a stage that does run re-encodes
-# only textures whose inputs changed. Both used to be absent, and BC7 encoding
-# every texture on every build cost about 29 s of each Debug build. Shipping
-# builds keep the clean, uncached stage their package gate was validated with.
+# Only the manifest, glTF documents and campaign can determine the complete
+# inventory. Check readiness on every game build and reuse compressed textures
+# by source bytes whenever a development package needs restaging.
 set(SOKOBAN_CONTENT_STAGE_OPTIONS)
+set(SOKOBAN_CONTENT_STAGE_COMMAND "$<TARGET_FILE:sokoban_content_tool>")
 if(SOKOBAN_INCREMENTAL_CONTENT)
+    # The developer wrapper checks the saved dependency inventory before
+    # launching the native validator. Shipping always runs the tool directly.
+    find_package(Python3 3.11 COMPONENTS Interpreter QUIET)
+    if(Python3_Interpreter_FOUND)
+        list(PREPEND SOKOBAN_CONTENT_STAGE_COMMAND
+            "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/stage_dev_content.py")
+    endif()
     list(APPEND SOKOBAN_CONTENT_STAGE_OPTIONS
         --incremental
         # Per configuration: floating-point code generation differs between
@@ -985,7 +1003,7 @@ if(SOKOBAN_INCREMENTAL_CONTENT)
     )
 endif()
 add_custom_target(sokoban_content ALL
-    COMMAND "$<TARGET_FILE:sokoban_content_tool>"
+    COMMAND ${SOKOBAN_CONTENT_STAGE_COMMAND}
         --assets "${CMAKE_CURRENT_SOURCE_DIR}/assets"
         --campaign "${CAMPAIGN_SOURCE_DIR}"
         --shaders "${SHADER_OUTPUT_DIR}"
@@ -999,20 +1017,20 @@ add_custom_target(sokoban_content ALL
 )
 add_dependencies(sokoban sokoban_content)
 
-target_include_directories(sokoban PRIVATE
+target_include_directories(sokoban_application PRIVATE
     src
     "${CMAKE_CURRENT_BINARY_DIR}/generated"
 )
-target_include_directories(sokoban SYSTEM PRIVATE
+target_include_directories(sokoban_application SYSTEM PRIVATE
     third_party/imgui
     third_party/imgui/backends
     third_party/imgui/misc/cpp
 )
-target_link_libraries(sokoban PRIVATE
+target_link_libraries(sokoban_application PUBLIC
     sokoban_core
     sokoban_ui
     sokoban_render_vulkan
-    sokoban_json
+    PRIVATE sokoban_json
 )
 
 # Provenance for locally recorded gameplay. These values describe configure
@@ -1041,14 +1059,18 @@ if(Git_FOUND)
     endif()
 endif()
 
-target_compile_definitions(sokoban PRIVATE
+file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/$<CONFIG>/BuildProvenance.hpp"
+    CONTENT "#pragma once
+#define SOKOBAN_PROFILE_REVISION \"${SOKOBAN_PROFILE_REVISION}\"
+#define SOKOBAN_PROFILE_DIRTY \"${SOKOBAN_PROFILE_DIRTY}\"
+#define SOKOBAN_PROFILE_CONFIG \"$<CONFIG>\"
+#define SOKOBAN_PROFILE_COMPILER \"${CMAKE_CXX_COMPILER_ID}-${CMAKE_CXX_COMPILER_VERSION}\"
+#define SOKOBAN_PROFILE_SANITIZERS $<BOOL:${SOKOBAN_ENABLE_SANITIZERS}>
+")
+target_include_directories(sokoban_application PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated/$<CONFIG>")
+target_compile_definitions(sokoban_application PRIVATE
     SDL_MAIN_USE_CALLBACKS=0
     SOKOBAN_GAME_VERSION="${PROJECT_VERSION}"
-    SOKOBAN_PROFILE_REVISION="${SOKOBAN_PROFILE_REVISION}"
-    SOKOBAN_PROFILE_DIRTY="${SOKOBAN_PROFILE_DIRTY}"
-    SOKOBAN_PROFILE_CONFIG="$<CONFIG>"
-    SOKOBAN_PROFILE_COMPILER="${CMAKE_CXX_COMPILER_ID}-${CMAKE_CXX_COMPILER_VERSION}"
-    SOKOBAN_PROFILE_SANITIZERS=$<BOOL:${SOKOBAN_ENABLE_SANITIZERS}>
     "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:SOKOBAN_SOURCE_CAMPAIGN_DIR=\"${CAMPAIGN_SOURCE_DIR}\">"
     "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:SOKOBAN_SOURCE_ASSET_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}/assets\">"
     "$<${SOKOBAN_DEVELOPER_TOOLS_ENABLED}:SOKOBAN_SOURCE_ROOT_DIR=\"${CMAKE_CURRENT_SOURCE_DIR}\">"
@@ -1058,8 +1080,10 @@ if(MSVC AND SOKOBAN_INSTALL_EXTERNAL_SYMBOLS)
     target_link_options(sokoban PRIVATE "$<$<CONFIG:Release>:/DEBUG:FULL>")
 endif()
 
+sokoban_enable_warnings(sokoban_application)
+sokoban_enable_precompiled_headers(sokoban_application <vulkan/vulkan.h>)
+sokoban_enable_lto(sokoban_application)
 sokoban_enable_warnings(sokoban)
-sokoban_enable_precompiled_headers(sokoban <vulkan/vulkan.h>)
 sokoban_enable_lto(sokoban)
 
 set(SOKOBAN_RUNTIME_SIGN_TARGET sokoban)
@@ -1259,6 +1283,7 @@ endfunction()
 
 if(SOKOBAN_BUILD_TESTS)
     target_compile_definitions(sokoban_core PRIVATE SOKOBAN_ENABLE_TEST_HOOKS=1)
+    target_compile_definitions(sokoban_content_pipeline PRIVATE SOKOBAN_ENABLE_TEST_HOOKS=1)
     enable_testing()
 
     # Fixture regressions join ordinary CTest runs when the local Python
@@ -2232,10 +2257,10 @@ if(SOKOBAN_BUILD_FUZZ_TESTS)
 
     # The harness receives the libFuzzer main at link time; core gets coverage
     # instrumentation but remains usable by ordinary executables.
-    target_compile_options(sokoban_core PRIVATE
-        -fsanitize=fuzzer-no-link,address,undefined
-        -fno-omit-frame-pointer
-    )
+    foreach(library IN ITEMS sokoban_content_pipeline sokoban_core)
+        target_compile_options(${library} PRIVATE
+            -fsanitize=fuzzer-no-link,address,undefined -fno-omit-frame-pointer)
+    endforeach()
     add_executable(sokoban_player_profile_fuzz
         tests/fuzz/PlayerProfileFuzz.cpp
     )

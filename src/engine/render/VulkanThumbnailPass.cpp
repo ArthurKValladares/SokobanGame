@@ -2,6 +2,7 @@
 
 #include "engine/Log.hpp"
 #include "engine/TileThumbnailBake.hpp"
+#include "engine/TileTypes.hpp"
 #include "engine/render/ImageData.hpp"
 #include "engine/render/VulkanMemoryAllocator.hpp"
 #include "engine/render/VulkanResourceUtils.hpp"

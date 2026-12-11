@@ -1,4 +1,5 @@
 #include "engine/ui/UiSearchPicker.hpp"
+#include "engine/FrameArray.hpp"
 #include "engine/ui/UiTheme.hpp"
 
 #include "engine/ui/UiControls.hpp"

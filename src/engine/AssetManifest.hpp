@@ -2,8 +2,8 @@
 
 #include "engine/Character.hpp"
 #include "engine/TextureSource.hpp"
-#include "engine/TileTypes.hpp"
-#include "engine/render/RenderTypes.hpp"
+#include "engine/TileType.hpp"
+#include "engine/render/RenderHandles.hpp"
 
 #include <array>
 #include <cstdint>

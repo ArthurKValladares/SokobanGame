@@ -949,13 +949,19 @@ std::optional<bool> MakerController::handleTextResult(
 void MakerController::drawWorkspace(
     Vec2 viewport,
     const InputRouter::Frame& input,
-    std::optional<Vec2> wheelPosition)
+    std::optional<Vec2> wheelPosition,
+    float userScale)
 {
+    if (viewport.x <= 0.0f || viewport.y <= 0.0f) return;
     navigationKeys_ = input.navigationKeys;
-    const float scale = std::clamp(
+    const float displayScale = std::clamp(
         std::max(host_.displayScale(), viewport.y / 1080.0f), 1.0f, 3.0f);
+    // The compact toolbar can overflow into More. Keep enough logical
+    // height for a palette row even with the area-selection actions open.
+    const float scale = std::min(
+        { displayScale * userScale, viewport.x / 480.0f, viewport.y / 400.0f });
     if (playtest_) {
-        drawPlaytestWorkspace(viewport, scale, input);
+        drawPlaytestWorkspace(viewport, scale, input, userScale);
         return;
     }
     const auto* editedSession = session_;
@@ -2819,7 +2825,7 @@ std::string MakerController::playtestSelectorHint(
     return target->name;
 }
 
-void MakerController::drawPlaytestSelectorPrompt(UiRect scene, Vec2 viewport)
+void MakerController::drawPlaytestSelectorPrompt(UiRect scene, Vec2 viewport, float userScale)
 {
     if (!host_.sceneCamera()) return;
     const auto bounds = host_.primaryPlayerBounds();
@@ -2837,8 +2843,8 @@ void MakerController::drawPlaytestSelectorPrompt(UiRect scene, Vec2 viewport)
     SelectorPrompt::draw(
         ui_,
         { playerTop.x,
-          std::max(playerTop.y - 10.0f, scene.position.y + 56.0f) },
-        label);
+          std::max(playerTop.y - 10.0f * userScale, scene.position.y + 56.0f * userScale) },
+        label, {}, userScale);
     ui_.popClip();
 }
 
@@ -3385,7 +3391,8 @@ void MakerController::jumpToProblem(const MakerSession::Problem& problem)
 void MakerController::drawPlaytestWorkspace(
     Vec2 viewport,
     float scale,
-    const InputRouter::Frame& input)
+    const InputRouter::Frame& input,
+    float userScale)
 {
     const MakerLayout layout = MakerView::playtestLayout(viewport, scale);
     const UiRect scene = MakerView::sceneViewport(layout.board, viewport);
@@ -3411,7 +3418,7 @@ void MakerController::drawPlaytestWorkspace(
             selector &&
             playtestSelectorStatus(*selector) !=
                 PuzzleSelectorStatus::Unavailable) {
-            drawPlaytestSelectorPrompt(scene, viewport);
+            drawPlaytestSelectorPrompt(scene, viewport, userScale);
         }
     }
 }

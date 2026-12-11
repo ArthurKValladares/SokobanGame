@@ -2,6 +2,7 @@
 
 #include "engine/GameplayPresentation.hpp"
 #include "engine/Puzzle.hpp"
+#include "engine/TileTypes.hpp"
 
 #include <algorithm>
 #include <cmath>

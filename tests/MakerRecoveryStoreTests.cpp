@@ -3,6 +3,7 @@
 #include "engine/AtomicFile.hpp"
 #include "engine/MakerDraftStore.hpp"
 #include "engine/MakerRecoveryStore.hpp"
+#include "engine/TileTypes.hpp"
 
 #include <chrono>
 #include <filesystem>

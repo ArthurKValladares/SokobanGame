@@ -5,6 +5,7 @@
 #include "engine/ProcessMemory.hpp"
 #include "engine/Profiler.hpp"
 #include "engine/TileThumbnailBake.hpp"
+#include "engine/TileTypes.hpp"
 #include "engine/render/ImageData.hpp"
 #include "engine/render/DrawInstanceBudget.hpp"
 #include "engine/render/GroundRimGeometry.hpp"

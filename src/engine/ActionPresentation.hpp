@@ -1,9 +1,9 @@
 #pragma once
 
-#include "engine/AnimationCatalog.hpp"
+#include "engine/AnimationUse.hpp"
+#include "engine/BeamColor.hpp"
 #include "engine/EntityId.hpp"
 #include "engine/Math.hpp"
-#include "engine/TileTypes.hpp"
 
 #include <optional>
 #include <vector>

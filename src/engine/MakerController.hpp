@@ -258,11 +258,13 @@ public:
     }
 
     // One frame of the workspace: layout, picking, overlays, the view, the
-    // command it returned and the pointer on the board.
+    // command it returned and the pointer on the board. Positions stay in
+    // physical pixels. userScale multiplies the native display/layout scale.
     void drawWorkspace(
         Vec2 viewport,
         const InputRouter::Frame& input,
-        std::optional<Vec2> wheelPosition);
+        std::optional<Vec2> wheelPosition,
+        float userScale);
     // Queues the autosave of the session being edited when it is due.
     void updateAutosave();
     void updateDetachedCamera(float dt);
@@ -404,7 +406,8 @@ private:
     void drawPlaytestWorkspace(
         Vec2 viewport,
         float scale,
-        const InputRouter::Frame& input);
+        const InputRouter::Frame& input,
+        float userScale);
     void drawEditingWorkspace(
         Vec2 viewport,
         float scale,
@@ -551,7 +554,7 @@ private:
         const OverworldSelectorRuntime& selector) const;
     [[nodiscard]] std::string playtestSelectorHint(
         const OverworldSelectorRuntime& selector) const;
-    void drawPlaytestSelectorPrompt(UiRect scene, Vec2 viewport);
+    void drawPlaytestSelectorPrompt(UiRect scene, Vec2 viewport, float userScale);
 
     MakerHost& host_;
     UiContext& ui_;

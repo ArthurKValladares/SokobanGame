@@ -2,6 +2,7 @@
 
 #include "engine/AssetManifest.hpp"
 #include "engine/render/GltfMesh.hpp"
+#include "engine/render/RenderTypes.hpp"
 
 #include <array>
 #include <cstdint>

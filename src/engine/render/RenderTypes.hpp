@@ -2,9 +2,11 @@
 
 #include "engine/FrameArray.hpp"
 #include "engine/GroundBlendMask.hpp"
-#include "engine/PuzzleId.hpp"
 #include "engine/Math.hpp"
+#include "engine/PuzzleId.hpp"
+#include "engine/render/GroundSplatNames.hpp"
 #include "engine/render/NineSlice.hpp"
+#include "engine/render/RenderHandles.hpp"
 #include "engine/render/Tonemap.hpp"
 
 #include <array>
@@ -14,7 +16,6 @@
 #include <memory>
 #include <optional>
 #include <span>
-#include <string>
 #include <string_view>
 #include <vector>
 
@@ -77,18 +78,6 @@ enum class WaterShorelineCorner : uint8_t {
     return static_cast<uint32_t>(corner);
 }
 
-// Runtime model identity: 0 is the built-in untextured unit cube, and any
-// other value addresses entry value-1 of the asset manifest's model list.
-struct RenderModel {
-    uint32_t value = 0;
-
-    [[nodiscard]] constexpr bool isCube() const { return value == 0; }
-    [[nodiscard]] constexpr std::size_t index() const { return value - 1; }
-    friend constexpr bool operator==(RenderModel, RenderModel) = default;
-};
-
-inline constexpr RenderModel cubeModel {};
-
 // Visible rock-body sides in authored tile coordinates: north (-Y), east
 // (+X), south (+Y), west (-X). Ground tops and bottoms are always retained.
 inline constexpr uint8_t groundNorthSide = 1U << 0;
@@ -100,67 +89,6 @@ inline constexpr uint8_t groundNorthWestCorner = 1;
 inline constexpr uint8_t groundNorthEastCorner = 2;
 inline constexpr uint8_t groundSouthEastCorner = 4;
 inline constexpr uint8_t groundSouthWestCorner = 8;
-
-// Runtime animation identity: 0 means "no animation"; any other value
-// addresses entry value-1 of the asset manifest's animation list.
-struct RenderAnimation {
-    uint32_t value = 0;
-
-    [[nodiscard]] constexpr bool isNone() const { return value == 0; }
-    [[nodiscard]] constexpr std::size_t index() const { return value - 1; }
-    friend constexpr bool operator==(RenderAnimation, RenderAnimation) = default;
-};
-
-inline constexpr RenderAnimation noAnimation {};
-
-// Runtime texture identity: 0 means no texture; any other value addresses
-// entry value-1 of the asset manifest's descriptor texture list.
-struct RenderTexture {
-    uint32_t value = 0;
-
-    [[nodiscard]] constexpr bool isNone() const { return value == 0; }
-    [[nodiscard]] constexpr std::size_t index() const { return value - 1; }
-    friend constexpr bool operator==(RenderTexture, RenderTexture) = default;
-};
-
-inline constexpr RenderTexture noTexture {};
-
-// Manifest texture names for ground splatting. Declared here so the frame
-// builder and the asset-requirement planner cannot drift apart: a texture
-// that is resolved but never required would silently sample the fallback.
-inline constexpr std::string_view groundSplatBaseTextureName = "GroundGrass";
-inline constexpr std::string_view groundSplatDetailTextureName = "GroundRock";
-inline constexpr std::string_view groundSplatTexture2Name = "GroundAutumnGrass";
-inline constexpr std::string_view groundSplatTexture3Name = "GroundAutumnRock";
-inline constexpr std::string_view groundRockSideTextureName = "GroundRockSide";
-inline constexpr std::string_view groundSplatMapTextureName = "GroundSplatMap";
-
-// Optional paint resources belong to a stable puzzle ID.
-[[nodiscard]] inline std::string groundSplatMapTextureNameForPuzzle(PuzzleId puzzle)
-{
-    return std::string(groundSplatMapTextureName) + "Puzzle" + std::to_string(puzzle.value);
-}
-
-[[nodiscard]] inline std::string groundSplatMapAssetPathForPuzzle(PuzzleId puzzle)
-{
-    return "custom/textures/" + groundSplatMapTextureNameForPuzzle(puzzle) + ".png";
-}
-
-// Stable-ID naming for separately authored overworld screens. These must not
-// use layout slots: moving a screen in the topology must preserve its paint.
-[[nodiscard]] inline std::string groundSplatMapTextureNameForOverworldScreen(
-    uint32_t screenId)
-{
-    return std::string(groundSplatMapTextureName) +
-        "Overworld" + std::to_string(screenId);
-}
-
-[[nodiscard]] inline std::string groundSplatMapAssetPathForOverworldScreen(
-    uint32_t screenId)
-{
-    return "custom/textures/ground_splat_overworld_" +
-        std::to_string(screenId) + ".png";
-}
 
 // Textures blended on splatted ground tops. Unset ids fall back to the flat
 // tile color, so a manifest without these entries still renders. The optional

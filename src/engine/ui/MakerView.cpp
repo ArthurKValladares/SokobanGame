@@ -1,4 +1,5 @@
 #include "engine/ui/MakerView.hpp"
+#include "engine/render/RenderTypes.hpp"
 
 #include "engine/CampaignLibrary.hpp"
 #include "engine/EditorTilePalette.hpp"
@@ -2561,9 +2562,8 @@ MakerViewAction MakerView::drawVariationMenu(
               32.0f + static_cast<float>(beamSwatches.size() - 1) * 48.0f +
                   40.0f)
         : 274.0f;
-    const float scale = std::min(
-        layout.scale,
-        std::max(0.1f, (layout.toolbar.size.x - 16.0f) / wantedWidth));
+    const float scale = std::min(layout.scale, layout.toolbar.size.x / (wantedWidth + 16.0f));
+    if (scale <= 0.0f) return {};
     const float cell = 42.0f * scale;
     const float pitch = 50.0f * scale;
     const float inset = 16.0f * scale;
@@ -2769,7 +2769,8 @@ MakerViewAction MakerView::drawVariationMenu(
     const auto interaction = ui.resolveControls(
         "Maker variations", regions, variationFocus_, navigation);
     variationFocus_ = interaction.focused;
-    if (uiControls::button(ui, interaction, 2, close, "\xc3\x97")) {
+    if (uiControls::button(ui, interaction, 2, close, "\xc3\x97",
+            uiControls::ButtonTone::Normal, scale)) {
         closeVariationMenu();
         ui.cancelPointerInteraction();
         return {};

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/Rules.hpp"
+#include "engine/TileTypes.hpp"
 
 #include <nlohmann/json.hpp>
 

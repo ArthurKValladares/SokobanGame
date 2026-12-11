@@ -244,12 +244,16 @@ void LecternDialog::draw(
     UiContext& ui,
     Vec2 viewport,
     std::string_view text,
-    const PromptContext& context)
+    const PromptContext& context,
+    float uiScale)
 {
-    const float scale = std::min(viewport.x / 836.0f, viewport.y / 720.0f);
+    const float baseScale = std::min(viewport.x / 836.0f, viewport.y / 720.0f);
+    // Let the page reflow before reducing the requested type size. The
+    // minimum sheet still has room for navigation and a full line of text.
+    const float scale = std::min({baseScale * uiScale, viewport.x / 620.0f, viewport.y / 350.0f});
     if (scale <= 0.0f) return;
-    const float pageWidth = 720.0f * scale;
-    const float maxHeight = 452.0f * scale;
+    const float pageWidth = std::min(720.0f * scale, viewport.x - 24.0f * scale);
+    const float maxHeight = std::min(452.0f * scale, viewport.y - 20.0f * scale);
     const float padding = 44.0f * scale;
     const float headerHeight = 95.0f * scale;
     const float footerHeight = 76.0f * scale;

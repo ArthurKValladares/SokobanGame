@@ -1,4 +1,5 @@
 #include "engine/PresentationTransactionBuilder.hpp"
+#include "engine/AnimationCatalog.hpp"
 
 #include <algorithm>
 #include <cmath>

@@ -1,6 +1,8 @@
 #include "engine/PlayerProfile.hpp"
 
+#include "engine/AnimationUse.hpp"
 #include "engine/CrystalOriginJson.hpp"
+#include "engine/UserSettingsConfig.hpp"
 #include "engine/render/RenderResolution.hpp"
 
 #include <nlohmann/json.hpp>
@@ -1541,7 +1543,7 @@ void parseSettingsSection(PlayerProfile& profile, const Json& settings)
     rejectUnknownProperties(video, {
         "fullscreen", "vsync", "allowTearing", "frameRateLimit",
         "antiAliasingSamples", "renderScalePercent",
-        "customRenderScale", "customRenderScalePercent", "ambientOcclusion",
+        "customRenderScale", "customRenderScalePercent", "uiScalePercent", "ambientOcclusion",
         "ambientOcclusionStrength", "exposureEv", "windowWidth", "windowHeight",
         "windowMaximized",
     }, "settings.video");
@@ -1561,6 +1563,8 @@ void parseSettingsSection(PlayerProfile& profile, const Json& settings)
         video, "customRenderScale", "settings.video");
     profile.settings.video.customRenderScalePercent = nonNegativeIntegerProperty(
         video, "customRenderScalePercent", "settings.video");
+    profile.settings.video.uiScalePercent = optionalNonNegativeInteger(
+        video, "uiScalePercent", "settings.video").value_or(config::uiScalePercent);
     profile.settings.video.ambientOcclusion = boolProperty(
         video, "ambientOcclusion", "settings.video");
     profile.settings.video.ambientOcclusionStrength = floatProperty(
@@ -1713,6 +1717,7 @@ std::string PlayerProfile::serialize(ProfileSections sections, bool validate) co
                 { "renderScalePercent", normalized.settings.video.renderScalePercent },
                 { "customRenderScale", normalized.settings.video.customRenderScale },
                 { "customRenderScalePercent", normalized.settings.video.customRenderScalePercent },
+                { "uiScalePercent", normalized.settings.video.uiScalePercent },
                 { "ambientOcclusion", normalized.settings.video.ambientOcclusion },
                 { "ambientOcclusionStrength", normalized.settings.video.ambientOcclusionStrength },
                 { "exposureEv", normalized.settings.video.exposureEv },

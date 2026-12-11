@@ -1,10 +1,7 @@
 #pragma once
 
-#include "engine/TileTypes.hpp"
+#include "engine/TileThumbnailPaths.hpp"
 #include "engine/render/RenderTypes.hpp"
-
-#include <filesystem>
-#include <string>
 
 namespace sokoban {
 
@@ -17,9 +14,6 @@ class PresentationSettings;
 // Render the game's tile models and materials under fixed studio lighting
 // and save the result as a PNG for the palettes.
 namespace tileThumbnails {
-
-// Where a baked thumbnail lives, relative to the assets root.
-[[nodiscard]] std::string assetPathFor(TileType tile);
 
 // A virtual camera extent with the subject in its middle cell.
 inline constexpr uint32_t studioSize = 3;
@@ -60,9 +54,6 @@ struct CropRect {
 // Water crops sit inside the surface so it fills the entire icon.
 [[nodiscard]] CropRect cropFor(
     const RenderFrameData& frame, uint32_t width, uint32_t height);
-
-// Tiles worth baking: everything the palette offers that is actually drawn.
-[[nodiscard]] bool shouldBake(TileType tile);
 
 } // namespace tileThumbnails
 } // namespace sokoban

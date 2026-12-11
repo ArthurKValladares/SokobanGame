@@ -227,6 +227,7 @@ void testRoundTripAndBests()
         .renderScalePercent = 50,
         .customRenderScale = true,
         .customRenderScalePercent = 63,
+        .uiScalePercent = 150,
         .ambientOcclusion = false,
         .ambientOcclusionStrength = 0.35f,
         .exposureEv = 1.25f,
@@ -260,6 +261,31 @@ void testRoundTripAndBests()
     incomplete["settings"]["gameplay"].erase("simulationSpeed");
     checkThrows([&] { (void)sokoban::decodePlayerProfile(incomplete.dump()); },
         "settings require the current simulation speed field");
+}
+
+void testUiScalePersistence()
+{
+    using namespace sokoban;
+    PlayerProfile profile;
+    CHECK(profile.settings.video.uiScalePercent == 125);
+    auto document = nlohmann::json::parse(profile.serialize(ProfileSections::SettingsOnly));
+    auto& video = document.at("settings").at("video");
+    video.erase("uiScalePercent");
+    CHECK(decodePlayerProfile(document.dump()).profile.settings.video.uiScalePercent == 125);
+
+    for (const auto [supplied, expected] : {
+            std::pair { 25, 75 }, std::pair { 100, 100 },
+            std::pair { 137, 137 }, std::pair { 250, 175 } }) {
+        video["uiScalePercent"] = supplied;
+        CHECK(decodePlayerProfile(document.dump()).profile.settings.video.uiScalePercent == expected);
+        profile.settings.video.uiScalePercent = supplied;
+        const auto saved = nlohmann::json::parse(profile.serialize(ProfileSections::SettingsOnly));
+        CHECK(saved.at("settings").at("video").at("uiScalePercent") == expected);
+    }
+    for (const auto& invalid : nlohmann::json::array({ nullptr, "125", 125.5, -1, 4294967296ULL })) {
+        video["uiScalePercent"] = invalid;
+        checkThrows([&] { (void)decodePlayerProfile(document.dump()); }, "invalid UI scale rejected");
+    }
 }
 
 void testProgressReset()
@@ -910,6 +936,7 @@ void testPreviousSaveMigratesToIndependentPuzzles()
 
     auto old = nlohmann::json::parse(expected.serialize());
     old["format"] = 41;
+    old["settings"]["video"].erase("uiScalePercent");
     auto& bindings = old["settings"]["input"];
     bindings["previewScreen"] = std::move(bindings.at("previewPuzzle"));
     bindings.erase("previewPuzzle");
@@ -1916,6 +1943,7 @@ int main(int argc, char** argv)
         testRobotCheckpointPersistsHeadingAndUndoHistory();
         testEngineerInventoryProfileValidation();
         testRoundTripAndBests();
+        testUiScalePersistence();
         testProgressReset();
         testSectionedSerialization();
         testActivePuzzleCheckpointRoundTrip();

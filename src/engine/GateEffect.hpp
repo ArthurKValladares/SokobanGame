@@ -3,6 +3,7 @@
 #include "engine/AssetManifest.hpp"
 #include "engine/Puzzle.hpp"
 #include "engine/ParticleConfig.hpp"
+#include "engine/TileTypes.hpp"
 #include "engine/render/RenderTypes.hpp"
 
 #include <algorithm>

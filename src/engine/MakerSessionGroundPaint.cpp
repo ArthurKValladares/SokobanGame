@@ -1,6 +1,7 @@
 #include "engine/MakerSession.hpp"
 
 #include "engine/OverworldSplatTiling.hpp"
+#include "engine/TileTypes.hpp"
 #include "engine/render/RenderTypes.hpp"
 
 #include <algorithm>

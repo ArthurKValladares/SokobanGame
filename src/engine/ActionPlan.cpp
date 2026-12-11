@@ -1,6 +1,7 @@
 #include "engine/ActionPlan.hpp"
 
 #include "engine/Beams.hpp"
+#include "engine/TileTypes.hpp"
 
 #include <algorithm>
 #include <cstddef>

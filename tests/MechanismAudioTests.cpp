@@ -3,6 +3,7 @@
 #include "engine/GameplayAudioMotion.hpp"
 #include "engine/GameplayLoop.hpp"
 #include "engine/MechanismAudio.hpp"
+#include "engine/TileTypes.hpp"
 
 #include <algorithm>
 #include <array>

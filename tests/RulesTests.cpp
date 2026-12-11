@@ -6,6 +6,7 @@
 #include "engine/Puzzle.hpp"
 #include "engine/Rules.hpp"
 #include "engine/StateDelta.hpp"
+#include "engine/TileTypes.hpp"
 
 #include <algorithm>
 #include <array>

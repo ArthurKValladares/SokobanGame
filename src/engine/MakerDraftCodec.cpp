@@ -1,4 +1,5 @@
 #include "engine/MakerDraftCodec.hpp"
+#include "engine/TileTypes.hpp"
 
 #include <algorithm>
 #include <stdexcept>

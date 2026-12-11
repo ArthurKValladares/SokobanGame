@@ -5,6 +5,7 @@
 
 #include "engine/GameplaySession.hpp"
 #include "engine/PlayerProfile.hpp"
+#include "engine/TileTypes.hpp"
 
 #include <algorithm>
 #include <iostream>

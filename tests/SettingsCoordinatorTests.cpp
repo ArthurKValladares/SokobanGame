@@ -139,6 +139,24 @@ void testPresentationAndPacingProduceTargetedEffects()
     CHECK(!effects.antiAliasingSamples.has_value());
 }
 
+void testUiScaleChangesPersistIndependentlyOfRendering()
+{
+    sokoban::PlayerProfile profile;
+    sokoban::PresentationSettings presentation;
+    sokoban::SettingsCoordinator coordinator(profile, presentation);
+    (void)coordinator.initialize();
+
+    auto settings = coordinator.userSettings();
+    settings.video.uiScalePercent = 150;
+    const auto effects = coordinator.applyUserSettings(settings);
+
+    CHECK(coordinator.userSettings().video.uiScalePercent == 150);
+    CHECK(effects.saveSettings);
+    CHECK(!effects.window && !effects.renderScalePercent && !effects.antiAliasingSamples);
+    CHECK(!effects.presentation && !effects.frameRateLimit);
+    CHECK(!effects.audio && !effects.input);
+}
+
 void testAudioPersistencePolicy()
 {
     sokoban::PlayerProfile profile;
@@ -187,6 +205,7 @@ int main()
     testMenuProjectionAndChangePlan();
     testUnchangedDomainsDoNotProduceRuntimeEffects();
     testPresentationAndPacingProduceTargetedEffects();
+    testUiScaleChangesPersistIndependentlyOfRendering();
     testAudioPersistencePolicy();
     testSimulationSpeedUpdatesLiveAndPersistsOnCommit();
 

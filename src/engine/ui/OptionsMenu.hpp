@@ -39,6 +39,7 @@ enum class OptionsMenuRowId : uint8_t {
     Audio,
     Controls,
     ExitToTitle,
+    UiScale,
     Quit,
     AntiAliasing,
     Vsync,
@@ -340,6 +341,7 @@ private:
     std::string lastControlsFilter_;
     std::optional<OptionsMenuRowId> lastSelectedRow_;
     Vec2 lastScrollViewport_ {};
+    float lastUiScale_ = 1.0f;
 };
 
 } // namespace sokoban

@@ -1,5 +1,6 @@
 #include "engine/PhysicalAudio.hpp"
 
+#include "engine/TileTypes.hpp"
 #include "engine/render/WaterGeometry.hpp"
 
 #include <algorithm>

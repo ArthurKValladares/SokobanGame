@@ -40,12 +40,14 @@ public:
         UiContext& ui,
         Vec2 arrowTip,
         std::string_view enterBindingLabel,
-        std::string_view previewBindingLabel = {});
+        std::string_view previewBindingLabel = {},
+        float uiScale = 1.0f);
     static void draw(
         UiContext& ui,
         Vec2 arrowTip,
         const InputPromptGlyph& enterBinding,
-        const InputPromptGlyph& previewBinding);
+        const InputPromptGlyph& previewBinding,
+        float uiScale = 1.0f);
 };
 
 // The preview scene itself is rendered by Vulkan. This UI layer supplies the

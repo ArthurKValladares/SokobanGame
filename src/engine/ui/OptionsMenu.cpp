@@ -337,6 +337,9 @@ std::optional<OptionsAction> adjustRow(
     }
     UserSettings settings = current;
     switch (row) {
+    case OptionsMenuRowId::UiScale:
+        settings.video.uiScalePercent += direction < 0 ? -5 : 5;
+        break;
     case OptionsMenuRowId::AntiAliasing:
         settings.video.antiAliasingSamples = cycleChoice(
             sampleCountChoices, settings.video.antiAliasingSamples, direction);
@@ -497,8 +500,8 @@ void drawBindingRowText(
     Vec4 bindingColor,
     float contentScale)
 {
-    constexpr float horizontalPadding = 16.0f;
-    constexpr float columnGap = 12.0f;
+    const float horizontalPadding = 16.0f * contentScale;
+    const float columnGap = 12.0f * contentScale;
     const float contentWidth =
         std::max(row.size.x - horizontalPadding * 2.0f - columnGap, 0.0f);
     const float labelWidth = contentWidth * 0.43f;
@@ -561,8 +564,8 @@ bool drawBindingRowPrompts(
     }
     if (glyphs.empty()) return false;
 
-    constexpr float horizontalPadding = 16.0f;
-    constexpr float columnGap = 12.0f;
+    const float horizontalPadding = 16.0f * contentScale;
+    const float columnGap = 12.0f * contentScale;
     const float contentWidth =
         std::max(row.size.x - horizontalPadding * 2.0f - columnGap, 0.0f);
     const float labelWidth = contentWidth * 0.43f;
@@ -582,10 +585,11 @@ bool drawBindingRowPrompts(
         color,
         labelSize);
 
-    const float glyphSize = std::max(
-        std::min(36.0f * contentScale, row.size.y - 4.0f * contentScale), 0.0f);
     const float glyphGap = 5.0f * contentScale;
     const float glyphCount = static_cast<float>(glyphs.size());
+    const float glyphSize = std::max(0.0f, std::min({
+        36.0f * contentScale, row.size.y - 4.0f * contentScale,
+        (contentWidth - labelWidth - (glyphCount - 1.0f) * glyphGap) / glyphCount }));
     const float totalWidth =
         glyphCount * glyphSize + (glyphCount - 1.0f) * glyphGap;
     float x = row.position.x + row.size.x - horizontalPadding - totalWidth;
@@ -610,7 +614,8 @@ bool drawBindingRowPrompts(
 // The main page: the four section buttons plus whatever the active game allows.
 void appendMainRows(
     FrameArray<OptionsMenuRow>& rows,
-    const OptionsMenuState& state)
+    const OptionsMenuState& state,
+    const UserSettings& settings)
 {
     rows.push_back({
         .id = OptionsMenuRowId::Graphics,
@@ -637,6 +642,14 @@ void appendMainRows(
 #if SOKOBAN_ENABLE_DEBUG_UI
     rows.push_back({ .id = OptionsMenuRowId::Developer, .label = "Developer Menu" });
 #endif
+    rows.push_back({
+        .id = OptionsMenuRowId::UiScale,
+        .kind = OptionsMenuRowKind::Slider,
+        .label = "UI Scale",
+        .sliderValue = settings.video.uiScale(),
+        .sliderMinimum = config::minimumUiScalePercent / 100.0f,
+        .sliderMaximum = config::maximumUiScalePercent / 100.0f,
+    });
     rows.push_back({ .id = OptionsMenuRowId::Back, .label = "Back" });
     rows.push_back({
         .id = OptionsMenuRowId::Quit,
@@ -878,7 +891,7 @@ FrameArray<OptionsMenuRow> optionsMenuFrameRows(
         : FrameArray<OptionsMenuRow>();
     switch (state.page) {
     case OptionsMenuPage::Main:
-        appendMainRows(rows, state);
+        appendMainRows(rows, state, settings);
         break;
     case OptionsMenuPage::Graphics:
         appendGraphicsRows(rows, state, settings);
@@ -1062,6 +1075,16 @@ OptionsMenuReduction reduceOptionsMenu(
             [&](const options::intent::SetSlider& slider) {
                 UserSettings settings = currentSettings;
                 switch (slider.row) {
+                case OptionsMenuRowId::UiScale: {
+                    if (!result.state.open || result.state.page != OptionsMenuPage::Main ||
+                        !slider.commit || !std::isfinite(slider.value)) return;
+                    const auto rows = optionsMenuRows(result.state, currentSettings);
+                    const auto item = std::ranges::find(rows, slider.row, &OptionsMenuRow::id);
+                    result.state.selectedRow = static_cast<int>(item - rows.begin());
+                    settings.video.uiScalePercent = static_cast<int>(std::round(
+                        std::clamp(slider.value, item->sliderMinimum, item->sliderMaximum) * 100.0f));
+                    break;
+                }
                 case OptionsMenuRowId::CustomRenderScale: {
                     const int percent = normalizedRenderScalePercent(
                         static_cast<int>(std::round(slider.value * 100.0f)));
@@ -1461,7 +1484,7 @@ void drawButtonRow(const OptionsRowDraw& d)
         const bool opensPage = row.id != OptionsMenuRowId::Back && row.id != OptionsMenuRowId::Quit;
         const auto bounds = layout.tree.rect(rowLayout.primary);
         menuKit::drawMenuRow(ui, bounds, row.label, focused, ui.hovered(bounds),
-            row.tone == OptionsMenuRowTone::Danger, opensPage);
+            row.tone == OptionsMenuRowTone::Danger, opensPage, d.contentScale);
         if (ui.clicked(bounds)) intent = options::intent::ActivateRow { row.id };
     } else if (uiControls::button(
             ui,
@@ -1591,7 +1614,7 @@ void drawSliderRow(const OptionsRowDraw& d)
     const std::string& controlId = d.controlId;
 
     float value = row.sliderValue;
-    if (uiControls::slider(
+    const bool changed = uiControls::slider(
             ui,
             controlId,
             layout.tree.rect(rowLayout.control),
@@ -1600,7 +1623,10 @@ void drawSliderRow(const OptionsRowDraw& d)
             row.sliderMaximum,
             focused && row.enabled,
             row.enabled,
-            d.contentScale)) {
+            d.contentScale);
+    // The knob and caption can follow the captured pointer every frame. Keep
+    // its track stationary until release, including a release off the panel.
+    if (changed && (row.id != OptionsMenuRowId::UiScale || !ui.mouseDown())) {
         intent = options::intent::SetSlider {
             row.id, value, true, ui.firstAdjustmentOfGesture()
         };
@@ -1615,7 +1641,7 @@ void drawSliderRow(const OptionsRowDraw& d)
             std::to_string(magnitude % 10) + " EV";
     } else {
         displayValue = std::to_string(static_cast<int>(
-                           std::round(row.sliderValue * 100.0f))) +
+                           std::round(value * 100.0f))) +
             "%";
     }
     drawSettingCaption(d, displayValue);
@@ -1899,8 +1925,9 @@ std::optional<OptionsMenuIntent> OptionsMenuView::draw(
         measurement.tree.spacer(measurement.tree.root(), searchGap);
     }
     const std::string_view messageText = pageMessage(state);
-    const float panelWidth = compactGraphics || showSearch ? 560.0f : 456.0f;
-    const float textWidth = std::max(1.0f, std::min(panelWidth, viewport.x - 32.0f) - 84.0f);
+    const float uiScale = settings.video.uiScale();
+    const float panelWidth = (compactGraphics || showSearch ? 560.0f : 456.0f) * uiScale;
+    const float textWidth = std::max(1.0f, std::min(panelWidth, viewport.x - 32.0f) / uiScale - 84.0f);
     const auto& messageLines = ui.wrapText(messageText, textWidth, 20.0f);
     const float messageHeight = messageText.empty() ? 0.0f :
         26.0f * static_cast<float>(messageLines.size()) + 16.0f;
@@ -1916,7 +1943,7 @@ std::optional<OptionsMenuIntent> OptionsMenuView::draw(
     const float requiredHeight = measurement.tree.minimumSize().y;
     const float maximumPanelHeight = std::max(viewport.y - 32.0f, 1.0f);
     constexpr float minimumReadableScale = 0.85f;
-    const float verticalScale = std::clamp(
+    const float verticalScale = uiScale * std::clamp(
         maximumPanelHeight / std::max(requiredHeight, 1.0f),
         minimumReadableScale,
         1.0f);
@@ -1996,12 +2023,13 @@ std::optional<OptionsMenuIntent> OptionsMenuView::draw(
         : std::nullopt;
     const bool revealSelection = input.revealSelection || pageChanged ||
         filterChanged || lastSelectedRow_ != selectedId ||
-        lastScrollViewport_ != viewport;
+        lastScrollViewport_ != viewport || lastUiScale_ != uiScale;
     lastSelectedRow_ = selectedId;
     lastScrollViewport_ = viewport;
+    lastUiScale_ = uiScale;
     const bool scrollable = contentPanel.size.y > panel.size.y + 0.01f;
     if (scrollable) {
-        constexpr float edgeInset = 8.0f;
+        const float edgeInset = 8.0f * uiScale;
         const float top = bodyTop;
         const UiRect body {
             { panel.position.x + 1.0f, top },
@@ -2018,7 +2046,7 @@ std::optional<OptionsMenuIntent> OptionsMenuView::draw(
                 layout.tree.rect(row.primary).position.y - top,
                 optionsRowBottom(layout.tree, row) - top);
         }
-        scroll_.scrollWheel(ui, body, input.wheelY, input.wheelPosition);
+        scroll_.scrollWheel(ui, body, input.wheelY, input.wheelPosition, 52.0f * uiScale);
 
         const UiRect track {
             { panel.position.x + panel.size.x - 2.0f * edgeInset, top },
@@ -2048,16 +2076,13 @@ std::optional<OptionsMenuIntent> OptionsMenuView::draw(
             std::ranges::none_of(rows, [](const OptionsMenuRow& row) {
                 return row.kind == OptionsMenuRowKind::Binding;
             });
-        ui.centeredText(
-            layout.tree.rect(controlsPrompt),
-            state.capturingAction
-                ? (editorPage
-                       ? "Hold Ctrl, Shift or Alt for a chord. Esc cancels."
-                       : "Esc or Start cancels. Menu controls stay assigned.")
-                : (empty ? "No matching actions."
-                         : "Choose a tab, then confirm a row to remap it."),
-            uiTheme::mutedInk,
-            17.0f * verticalScale);
+        const std::string_view hint = state.capturingAction
+            ? (editorPage ? "Hold Ctrl, Shift or Alt for a chord. Esc cancels."
+                          : "Esc or Start cancels. Menu controls stay assigned.")
+            : (empty ? "No matching actions." : "Choose a tab, then confirm a row to remap it.");
+        const auto bounds = layout.tree.rect(controlsPrompt);
+        ui.centeredText(bounds, hint, uiTheme::mutedInk,
+            fittedTextSize(ui, hint, 17.0f * verticalScale, bounds.size.x));
     }
 
     std::optional<OptionsMenuIntent> intent;

@@ -2,6 +2,7 @@
 
 #include "engine/AtomicFile.hpp"
 #include "engine/MakerDraftStore.hpp"
+#include "engine/TileTypes.hpp"
 
 #include <chrono>
 #include <filesystem>

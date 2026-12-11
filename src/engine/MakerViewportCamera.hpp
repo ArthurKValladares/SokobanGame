@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/ui/Ui.hpp"
+#include "engine/render/RenderTypes.hpp"
 
 #include <algorithm>
 #include <array>

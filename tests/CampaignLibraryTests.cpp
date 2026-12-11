@@ -7,6 +7,7 @@
 #include "engine/PuzzleAssetAssociations.hpp"
 #include "engine/MakerDraftStore.hpp"
 #include "engine/MakerRecoveryStore.hpp"
+#include "engine/TileTypes.hpp"
 
 #include <nlohmann/json.hpp>
 

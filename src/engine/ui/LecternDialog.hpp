@@ -41,7 +41,8 @@ public:
         UiContext& ui,
         Vec2 viewport,
         std::string_view text,
-        const PromptContext& context);
+        const PromptContext& context,
+        float uiScale = 1.0f);
 
 private:
     struct Run {

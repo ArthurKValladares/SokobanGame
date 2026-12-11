@@ -6,6 +6,7 @@
 #include "engine/OverworldMap.hpp"
 #include "engine/OverworldView.hpp"
 #include "engine/Rules.hpp"
+#include "engine/TileTypes.hpp"
 #include "engine/render/FogOfWarConfig.hpp"
 #include "engine/render/IsoScenePreparer.hpp"
 

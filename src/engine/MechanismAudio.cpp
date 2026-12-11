@@ -1,6 +1,7 @@
 #include "engine/MechanismAudio.hpp"
 
 #include "engine/PhysicalAudio.hpp"
+#include "engine/TileTypes.hpp"
 
 #include <algorithm>
 #include <cmath>

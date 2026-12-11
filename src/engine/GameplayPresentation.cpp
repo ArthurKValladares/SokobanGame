@@ -11,6 +11,7 @@
 #include "engine/PhysicalAudio.hpp"
 #include "engine/RockScratchConfig.hpp"
 #include "engine/RobotVisuals.hpp"
+#include "engine/TileTypes.hpp"
 #include "engine/render/AnimationConfig.hpp"
 #include "engine/render/CameraConfig.hpp"
 #include "engine/render/WaterGeometry.hpp"

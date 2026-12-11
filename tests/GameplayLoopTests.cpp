@@ -2,6 +2,7 @@
 
 #include "engine/GameplayLoop.hpp"
 #include "engine/RockScratchConfig.hpp"
+#include "engine/TileTypes.hpp"
 #include "engine/Time.hpp"
 #include "engine/render/WaterGeometry.hpp"
 

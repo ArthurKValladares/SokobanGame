@@ -2,6 +2,7 @@
 
 #include "engine/AtomicFile.hpp"
 #include "engine/ContentPipeline.hpp"
+#include "engine/TileTypes.hpp"
 
 #include <nlohmann/json.hpp>
 

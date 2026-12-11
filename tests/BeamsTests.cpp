@@ -8,6 +8,7 @@
 #include "engine/Rules.hpp"
 #include "engine/Solution.hpp"
 #include "engine/StateDelta.hpp"
+#include "engine/TileTypes.hpp"
 
 #include <algorithm>
 #include <array>

@@ -1,4 +1,5 @@
 #include "engine/OverworldSplatTiling.hpp"
+#include "engine/render/GroundSplatNames.hpp"
 
 #include "engine/AssetManifest.hpp"
 

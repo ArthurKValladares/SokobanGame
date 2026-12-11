@@ -1,5 +1,6 @@
 #include "engine/PuzzleEditor.hpp"
 #include "engine/PuzzleAssetAssociations.hpp"
+#include "engine/TileTypes.hpp"
 
 #include "engine/AtomicFile.hpp"
 #include "engine/BeamConfig.hpp"

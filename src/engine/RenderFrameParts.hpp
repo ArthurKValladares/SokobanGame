@@ -3,6 +3,7 @@
 #include "engine/AnimationCatalog.hpp"
 #include "engine/RenderFrameBuilder.hpp"
 #include "engine/TileTypes.hpp"
+#include "engine/TileVisualGeometry.hpp"
 #include "engine/render/WaterGeometry.hpp"
 
 #include <algorithm>
@@ -52,8 +53,6 @@ void applyGroundSplat(
 // from every face-appending helper below, which is why it sits first.
 
 Vec4 shade(Vec4 color, float multiplier);
-
-void applyTileScale(RenderFrameData::Tile& tile, float scale);
 
 inline void applyAuthoredTileRotation(RenderFrameData::Tile& tile, uint32_t quarterTurns)
 {

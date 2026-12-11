@@ -12,6 +12,7 @@
 #include "engine/PhysicalAudio.hpp"
 #include "engine/PresentationSettings.hpp"
 #include "engine/RenderFrameBuilder.hpp"
+#include "engine/TileTypes.hpp"
 #include "engine/render/AnimationConfig.hpp"
 
 #include <algorithm>

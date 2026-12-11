@@ -5,6 +5,7 @@
 #include "engine/Puzzle.hpp"
 #include "engine/LightingMoodJson.hpp"
 #include "engine/Solution.hpp"
+#include "engine/TileTypes.hpp"
 
 #include <algorithm>
 #include <array>

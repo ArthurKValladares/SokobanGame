@@ -81,7 +81,7 @@ void drawCampaignName(
     float size)
 {
     const float width = ui.measureText(name, size).x;
-    const float available = std::max(1.0f, bounds.size.x - 14.0f);
+    const float available = std::max(1.0f, bounds.size.x - size * 0.65f);
     ui.centeredText(
         bounds,
         name,
@@ -290,7 +290,8 @@ bool TitleScreen::anySaveExists() const
 std::optional<TitleAction> TitleScreen::draw(
     UiContext& ui,
     Vec2 viewport,
-    const TitleScreenInput& input)
+    const TitleScreenInput& input,
+    float uiScale)
 {
     if (!open_) {
         return std::nullopt;
@@ -302,7 +303,19 @@ std::optional<TitleAction> TitleScreen::draw(
     if (page_ == Page::Campaigns) height = 640.0f;
     if (page_ == Page::CampaignRename) height = 306.0f;
     if (page_ == Page::SaveSlots) height = 482.0f;
-    const UiRect panel = menuKit::centeredPanel(viewport, main ? 432.0f : 520.0f, height);
+    if (!std::isfinite(uiScale) || uiScale <= 0.0f) uiScale = 1.0f;
+    const float width = main ? 432.0f : 520.0f;
+    const UiRect panel = menuKit::centeredPanel(viewport, width * uiScale, height * uiScale);
+    // Campaign lists can give up vertical space below the last row. The
+    // rename form needs its full field, notice and footer even on short screens.
+    const float contentHeight = page_ == Page::Campaigns ? 590.0f :
+        (page_ == Page::CampaignRename ? 330.0f : height);
+    const float scale = std::min({ uiScale, panel.size.x / width, panel.size.y / contentHeight });
+    if (scale <= 0.0f) {
+        renameBounds_ = {};
+        renameCaret_ = {};
+        return std::nullopt;
+    }
     ui.rect({{}, viewport}, uiTheme::veil);
     ui.panel(panel);
 
@@ -312,22 +325,22 @@ std::optional<TitleAction> TitleScreen::draw(
     std::optional<TitleAction> action;
     switch (page_) {
     case Page::Main:
-        action = drawMain(ui, panel, input);
+        action = drawMain(ui, panel, scale, input);
         break;
     case Page::SaveSlots:
-        action = drawSaveSlots(ui, panel, input);
+        action = drawSaveSlots(ui, panel, scale, input);
         break;
     case Page::SlotDeleteConfirmation:
-        action = drawSlotDeleteConfirmation(ui, panel, input);
+        action = drawSlotDeleteConfirmation(ui, panel, scale, input);
         break;
     case Page::Campaigns:
-        action = drawCampaigns(ui, panel, input);
+        action = drawCampaigns(ui, panel, scale, input);
         break;
     case Page::CampaignRemovalConfirmation:
-        action = drawCampaignRemovalConfirmation(ui, panel, input);
+        action = drawCampaignRemovalConfirmation(ui, panel, scale, input);
         break;
     case Page::CampaignRename:
-        action = drawCampaignRename(ui, panel, input);
+        action = drawCampaignRename(ui, panel, scale, input);
         break;
     }
     if (action) {
@@ -350,14 +363,12 @@ std::optional<TitleAction> TitleScreen::draw(
 std::optional<TitleAction> TitleScreen::drawMain(
     UiContext& ui,
     UiRect panel,
+    float scale,
     const TitleScreenInput& input)
 {
-    if (panel.size.y <= 0.0f) {
-        return std::nullopt;
-    }
     const bool showSaveSlots = anySaveExists();
-    const float scale = std::min(1.0f, panel.size.y / (showSaveSlots ? mainPageHeightWithSlots : mainPageHeight));
-    UiLayoutTree tree(UiLayoutAxis::Vertical, {36, 23 * scale, 36, 23 * scale}, 0, &ui.frameArena());
+    UiLayoutTree tree(UiLayoutAxis::Vertical,
+        {36 * scale, 23 * scale, 36 * scale, 23 * scale}, 0, &ui.frameArena());
     const auto root = tree.root();
     const auto crest = tree.item(root, 42 * scale);
     const auto heading = tree.item(root, 54 * scale);
@@ -418,7 +429,7 @@ std::optional<TitleAction> TitleScreen::drawMain(
     const auto menuRow = [&](MainControl control, UiLayoutNode node, std::string_view label,
                              bool opensPage = false) {
         menuKit::drawMenuRow(ui, tree.rect(node), label, focus_ == control,
-            interaction.hovered == control, control == MainControl::Quit, opensPage);
+            interaction.hovered == control, control == MainControl::Quit, opensPage, scale);
         return interaction.activated == control;
     };
     std::optional<TitleAction> action;
@@ -461,10 +472,9 @@ std::optional<TitleAction> TitleScreen::drawMain(
 std::optional<TitleAction> TitleScreen::drawCampaigns(
     UiContext& ui,
     UiRect panel,
+    float scale,
     const TitleScreenInput& input)
 {
-    if (panel.size.x <= 0 || panel.size.y <= 0) return std::nullopt;
-    const float scale = std::min(1.0f, panel.size.y / 590.0f);
     const std::size_t first = campaignPage_ * campaignsPerPage;
     const std::size_t count =
         std::min(campaignsPerPage, campaigns_.size() - first);
@@ -474,7 +484,8 @@ std::optional<TitleAction> TitleScreen::drawCampaigns(
     std::array<UiLayoutNode, campaignsPerPage> items {};
     std::array<UiLayoutNode, campaignsPerPage> renameItems {};
     std::array<UiLayoutNode, campaignsPerPage> removeItems {};
-    const float actionWidth = std::min(90.0f * scale, std::max(0.0f, panel.size.x - 84.0f) * 0.22f);
+    const float actionWidth = std::min(90.0f * scale,
+        std::max(0.0f, panel.size.x - 84.0f * scale) * 0.22f);
     for (std::size_t i = 0; i < count; ++i) {
         const auto row = tree.row(root, UiLayoutSize::fixed(48.0f * scale), 8.0f * scale);
         renameItems[i] = tree.item(row, UiLayoutSize::fixed(actionWidth), UiLayoutSize::fill());
@@ -488,7 +499,7 @@ std::optional<TitleAction> TitleScreen::drawCampaigns(
     UiLayoutNode previous {}, next {};
     if (paginated) {
         const auto pager =
-            tree.row(root, UiLayoutSize::fixed(44.0f * scale), 10.0f);
+            tree.row(root, UiLayoutSize::fixed(44.0f * scale), 10.0f * scale);
         previous = tree.item(pager, UiLayoutSize::fill(), UiLayoutSize::fill());
         next = tree.item(pager, UiLayoutSize::fill(), UiLayoutSize::fill());
     }
@@ -552,7 +563,7 @@ std::optional<TitleAction> TitleScreen::drawCampaigns(
             campaignRowId(index),
             bounds,
             {},
-            tone);
+            tone, scale);
         UiRect nameBounds = bounds;
         if (active) {
             uiControls::selectionRule(ui, bounds, uiTheme::onAccent, scale);
@@ -568,7 +579,7 @@ std::optional<TitleAction> TitleScreen::drawCampaigns(
         if (chosen) action = title::SelectCampaign { campaign.id };
         const auto renameBounds = tree.rect(renameItems[i]);
         const bool rename = uiControls::button(ui, interaction,
-            campaignRowId(index) + renameOffset, renameBounds, {});
+            campaignRowId(index) + renameOffset, renameBounds, {}, ButtonTone::Normal, scale);
         drawCampaignName(ui, renameBounds, "Rename",
             uiControls::buttonInk(ButtonTone::Normal, focus_ == campaignRowId(index) + renameOffset), 19.0f * scale);
         if (rename) {
@@ -582,7 +593,7 @@ std::optional<TitleAction> TitleScreen::drawCampaigns(
             const auto removeBounds = tree.rect(removeItems[i]);
             const bool restore = campaign.id == CampaignLibrary::defaultId;
             const bool remove = uiControls::button(ui, interaction, campaignRowId(index) + removeOffset,
-                removeBounds, {}, ButtonTone::Danger);
+                removeBounds, {}, ButtonTone::Danger, scale);
             drawCampaignName(ui, removeBounds, restore ? "Restore" : "Delete",
                 uiControls::buttonInk(ButtonTone::Danger, focus_ == campaignRowId(index) + removeOffset),
                 19.0f * scale);
@@ -626,7 +637,7 @@ std::optional<TitleAction> TitleScreen::drawCampaigns(
         }
     }
     if (uiControls::button(
-            ui, interaction, BackToTitle, tree.rect(back), "Back"))
+            ui, interaction, BackToTitle, tree.rect(back), "Back", ButtonTone::Normal, scale))
         setPage(Page::Main);
     return action;
 }
@@ -634,6 +645,7 @@ std::optional<TitleAction> TitleScreen::drawCampaigns(
 std::optional<TitleAction> TitleScreen::drawCampaignRemovalConfirmation(
     UiContext& ui,
     UiRect panel,
+    float scale,
     const TitleScreenInput& input)
 {
     const auto campaign = std::ranges::find(campaigns_, pendingCampaignId_, &TitleCampaignInfo::id);
@@ -642,7 +654,6 @@ std::optional<TitleAction> TitleScreen::drawCampaignRemovalConfirmation(
         return std::nullopt;
     }
     const bool restore = campaign->id == CampaignLibrary::defaultId;
-    const float scale = std::min(1.0f, panel.size.y / 400.0f);
     menuKit::MenuPage page(20.0f, true, scale, &ui.frameArena());
     auto& tree = page.tree;
     const auto message = tree.item(tree.root(), UiLayoutSize::fill(), UiLayoutSize::fill());
@@ -662,10 +673,11 @@ std::optional<TitleAction> TitleScreen::drawCampaignRemovalConfirmation(
         : "Permanently delete this campaign, its overworld drafts and all its play saves from this device? Your shared puzzle drafts are kept.";
     const auto& lines = ui.wrapText(detail, bounds.size.x, 20.0f * scale);
     auto line = bounds;
-    line.size.y = 26.0f * scale;
+    line.size.y = std::min(26.0f * scale,
+        bounds.size.y / static_cast<float>(std::max<std::size_t>(lines.size(), 1)));
     ui.pushClip(bounds);
     for (const auto& text : lines) {
-        ui.centeredText(line, text, uiTheme::ink, 20.0f * scale);
+        ui.centeredText(line, text, uiTheme::ink, line.size.y * (20.0f / 26.0f));
         line.position.y += line.size.y;
     }
     ui.popClip();
@@ -677,10 +689,10 @@ std::optional<TitleAction> TitleScreen::drawCampaignRemovalConfirmation(
         { .previous = input.up, .next = input.down, .activate = input.confirm });
     focus_ = interaction.focused;
     selectedRow_ = focus_ == confirmId ? 1 : 0;
-    if (uiControls::button(ui, interaction, cancelId, tree.rect(cancel), "Cancel")) {
+    if (uiControls::button(ui, interaction, cancelId, tree.rect(cancel), "Cancel", ButtonTone::Normal, scale)) {
         setPage(Page::Campaigns);
     } else if (uiControls::button(ui, interaction, confirmId, tree.rect(confirm),
-                   restore ? "Restore Shipped Campaign" : "Delete Campaign", ButtonTone::Danger)) {
+                   restore ? "Restore Shipped Campaign" : "Delete Campaign", ButtonTone::Danger, scale)) {
         const title::RemoveCampaign action { campaign->id };
         setPage(Page::Campaigns);
         return action;
@@ -689,10 +701,8 @@ std::optional<TitleAction> TitleScreen::drawCampaignRemovalConfirmation(
 }
 
 std::optional<TitleAction> TitleScreen::drawCampaignRename(
-    UiContext& ui, UiRect panel, const TitleScreenInput& input)
+    UiContext& ui, UiRect panel, float scale, const TitleScreenInput& input)
 {
-    if (panel.size.x <= 0 || panel.size.y <= 0) return std::nullopt;
-    const float scale = std::min(1.0f, panel.size.y / 330.0f);
     menuKit::MenuPage page(20.0f, false, scale, &ui.frameArena());
     auto& tree = page.tree;
     const auto root = tree.root();
@@ -729,8 +739,9 @@ std::optional<TitleAction> TitleScreen::drawCampaignRename(
         renameFocused_ = true;
     if (!campaignError_.empty()) drawCampaignNotice(ui, tree.rect(notice), campaignError_, scale);
 
-    const bool saveClicked = uiControls::button(ui, interaction, SaveName, tree.rect(save), "Save", ButtonTone::Accent);
-    if (uiControls::button(ui, interaction, CancelRename, tree.rect(cancel), "Cancel")) {
+    const bool saveClicked = uiControls::button(ui, interaction, SaveName,
+        tree.rect(save), "Save", ButtonTone::Accent, scale);
+    if (uiControls::button(ui, interaction, CancelRename, tree.rect(cancel), "Cancel", ButtonTone::Normal, scale)) {
         setPage(Page::Campaigns);
     } else if (std::exchange(renameSubmit_, false) || saveClicked) {
         return title::RenameCampaign { pendingCampaignId_, renameEdit_.text() };
@@ -741,6 +752,7 @@ std::optional<TitleAction> TitleScreen::drawCampaignRename(
 std::optional<TitleAction> TitleScreen::drawSaveSlots(
     UiContext& ui,
     UiRect panel,
+    float scale,
     const TitleScreenInput& input)
 {
     menuKit::RowList rows;
@@ -750,7 +762,6 @@ std::optional<TitleAction> TitleScreen::drawSaveSlots(
     const int backRowIndex = rows.add();
     navigate(rows, input);
 
-    const float scale = std::min(1.0f, panel.size.y / 482.0f);
     menuKit::MenuPage page(16.0f, true, scale, &ui.frameArena());
     UiLayoutTree& tree = page.tree;
     FrameArray<UiLayoutNode> slotRows(ui.frameArena(), saveSlots_.size());
@@ -921,6 +932,7 @@ std::optional<TitleAction> TitleScreen::drawSaveSlots(
 std::optional<TitleAction> TitleScreen::drawSlotDeleteConfirmation(
     UiContext& ui,
     UiRect panel,
+    float scale,
     const TitleScreenInput& input)
 {
     menuKit::RowList rows;
@@ -928,7 +940,6 @@ std::optional<TitleAction> TitleScreen::drawSlotDeleteConfirmation(
     const int confirmRowIndex = rows.add();
     navigate(rows, input);
 
-    const float scale = std::min(1.0f, panel.size.y / 400.0f);
     menuKit::MenuPage page(16.0f, true, scale, &ui.frameArena());
     UiLayoutTree& tree = page.tree;
     const UiLayoutNode message = tree.item(tree.root(), 35.0f * scale);

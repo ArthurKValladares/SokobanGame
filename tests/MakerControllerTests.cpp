@@ -9,6 +9,7 @@
 #include "engine/PresentationSettings.hpp"
 #include "engine/SolutionCoverage.hpp"
 #include "engine/SolutionStore.hpp"
+#include "engine/TileTypes.hpp"
 #include "engine/ui/FontAtlas.hpp"
 #include "engine/ui/Ui.hpp"
 
@@ -68,6 +69,8 @@ struct FakeHost final : MakerHost {
     std::function<CampaignInfo(std::string_view, std::string_view)> renameInLibrary;
     fs::path repositoryRoot;
     std::vector<solution::SolveToStore> playtestSolutions;
+    Vec2 pixelSize = viewportSize;
+    float pixelDensity = 1.0f;
     bool sceneReady = true;
     float pixelsPerElevation = 0.0f;
     std::optional<std::size_t> pickedDecoration;
@@ -150,9 +153,9 @@ struct FakeHost final : MakerHost {
     RenderTexture tileThumbnail(TileType) override { return {}; }
 
     SDL_Window* window() override { return nullptr; }
-    Vec2 windowSize() override { return viewportSize; }
-    Vec2 windowPixelSize() override { return viewportSize; }
-    float displayScale() override { return 1.0f; }
+    Vec2 windowSize() override { return pixelSize / pixelDensity; }
+    Vec2 windowPixelSize() override { return pixelSize; }
+    float displayScale() override { return pixelDensity; }
 
     bool optionsOpen() override { return options; }
     void requestBack() override { ++backRequests; }
@@ -213,8 +216,8 @@ struct Fixture {
         UiPointerInput pointer = {},
         std::optional<Vec2> wheelPosition = std::nullopt)
     {
-        ui.beginFrame(viewportSize, pointer);
-        maker.drawWorkspace(viewportSize, routed, wheelPosition);
+        ui.beginFrame(host.pixelSize, pointer);
+        maker.drawWorkspace(host.pixelSize, routed, wheelPosition, userScale);
         ui.endFrame();
     }
 
@@ -257,6 +260,7 @@ struct Fixture {
     PresentationSettings settings;
     InputState input { false };
     FakeHost host;
+    float userScale = 1.0f;
     UiContext ui;
     MakerController maker;
 };
@@ -272,6 +276,86 @@ void testOpeningCreatesAnEditableSession(const FontAtlas& font)
     CHECK(!maker.session().overworld());
     CHECK(fixture.ui.drawData().sceneViewport.has_value());
     CHECK(!fixture.ui.drawData().commands.empty());
+}
+
+void testWorkspaceScale(const FontAtlas& font)
+{
+    TEST("makerUiScaleKeepsPickingAndTextInputInFramebufferPixels");
+    Fixture fixture(font);
+    fixture.host.pixelDensity = 2.0f;
+    fixture.host.pixelSize = viewportSize * fixture.host.pixelDensity;
+    const Vec2 pixels = fixture.host.pixelSize;
+    for (float userScale : { 0.75f, 1.25f, 1.75f }) {
+        fixture.userScale = userScale;
+        fixture.frame({});
+        const auto layout = MakerView::layout(pixels, 2.0f * userScale);
+        CHECK(fixture.scene() == MakerView::sceneViewport(layout.board, pixels));
+    }
+
+    const float scale = fixture.host.pixelDensity * fixture.userScale;
+    const auto layout = MakerView::layout(pixels, scale);
+    const UiRect search {
+        layout.palette.position + Vec2 { 10, 48 } * scale,
+        { layout.palette.size.x - 20.0f * scale, 32.0f * scale },
+    };
+    CHECK(fixture.maker.handleTextPress(search.position + search.size * 0.5f, false));
+    fixture.frame({});
+    CHECK(fixture.maker.textFocused());
+    const auto caret = fixture.maker.textCaret();
+    CHECK(caret.size.y > 0.0f && fixture.ui.contains(search, caret.position + caret.size * 0.5f));
+    fixture.maker.blurTextFields();
+
+    auto& session = fixture.maker.session();
+    session.selectTile(TileType::Wall);
+    // Pick below the scaled viewport controls.
+    constexpr GridPosition cell { 6, 6 };
+    const GridPosition3 target { cell.x, cell.y, static_cast<int>(session.editor().activeLayer()) };
+    CHECK(tileAt(session, target) == TileType::Air);
+    fixture.click(cell);
+    CHECK(tileAt(session, target) == TileType::Wall);
+
+    InputRouter::Frame save;
+    save.makerEditor.savePressed = true;
+    fixture.frame(save);
+    fixture.frame({});
+    CHECK(fixture.maker.dialogOpen());
+    const auto dialog = UiDialogLayout::centered(pixels, scale, { 510, 230 }, 260);
+    const auto nameCaret = fixture.maker.textCaret();
+    CHECK(nameCaret.size.y > 0 && fixture.ui.contains(dialog.content, nameCaret.position));
+    const auto cancel = dialog.footerButton(96.0f, 120.0f);
+    fixture.clickUi(cancel.position + cancel.size * 0.5f);
+    CHECK(!fixture.maker.dialogOpen());
+
+    InputRouter::Frame play;
+    play.toggleMakerPlaytestPressed = true;
+    fixture.frame(play);
+    fixture.frame({});
+    CHECK(fixture.maker.playing());
+    const auto playtest = MakerView::playtestLayout(pixels, scale);
+    CHECK(fixture.scene() == MakerView::sceneViewport(playtest.board, pixels));
+    fixture.clickUi({ pixels.x - 70.0f * scale, 31.0f * scale });
+    CHECK(fixture.maker.editing());
+}
+
+void testCompactWorkspaceScale(const FontAtlas& font)
+{
+    TEST("makerUiScaleKeepsTheCompactPaletteAndBoardReachable");
+    Fixture fixture(font);
+    fixture.userScale = 1.75f;
+    struct Display { Vec2 pixels; float fittedScale; };
+    for (const auto& [pixels, scale] : { Display { { 480, 600 }, 1.0f },
+                                        Display { { 720, 360 }, 0.9f } }) {
+        fixture.host.pixelSize = pixels;
+        fixture.frame({});
+        const auto layout = MakerView::layout(pixels, scale);
+        CHECK(fixture.scene() == MakerView::sceneViewport(layout.board, pixels));
+        CHECK(fixture.scene().size.x > 0 && fixture.scene().size.y > 0);
+        const auto switchMode = layout.palette.position +
+            Vec2 { layout.palette.size.x - 40.0f * scale, 22.0f * scale };
+        const bool wasOverworld = fixture.maker.session().overworld();
+        fixture.clickUi(switchMode);
+        CHECK(fixture.maker.session().overworld() != wasOverworld);
+    }
 }
 
 void testScreenBoundariesAreAnOverworldViewSetting(const FontAtlas& font)
@@ -2284,6 +2368,8 @@ int main()
     const auto font = sokoban::FontAtlas::loadDefault(
         std::filesystem::path(SOKOBAN_TEST_ASSET_DIR));
     testOpeningCreatesAnEditableSession(font);
+    testWorkspaceScale(font);
+    testCompactWorkspaceScale(font);
     testScreenBoundariesAreAnOverworldViewSetting(font);
     testDebugViewTogglesEditorOverlays(font);
     testPointerPaintsThePickedCell(font);

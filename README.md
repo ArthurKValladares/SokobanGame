@@ -133,6 +133,9 @@ See `docs/examples/enemy-gates.scr` for both starting states beside a regular ga
 | Confirm / interact (mirrors, buttons and levers) | `Space` | South button |
 | Menu back/options | `Escape` | Start button |
 
+**Options → UI Scale** adjusts menus, Maker, lecterns, and gameplay prompts
+from 75% to 175%. The default is 125%, and the setting is shared across campaigns.
+
 Bindings can be changed from Options > Controls and are persisted in the
 shared settings profile. A keyboard binding may be a chord: hold Ctrl, Shift
 or Alt while pressing the key during capture. When several bindings on one key

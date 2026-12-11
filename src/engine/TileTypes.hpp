@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/BeamColor.hpp"
 #include "engine/Character.hpp"
 #include "engine/Math.hpp"
 
@@ -10,18 +11,6 @@
 #include <cstdint>
 
 namespace sokoban {
-
-// Beams differ by color, and each color grants its own power to a hero
-// standing in it (see rules::traceBeams). Append new colors: emitters are
-// stored by tile type, four per color in this order.
-enum class BeamColor : uint8_t {
-    Green,
-    Orange,
-    Pink,
-    Blue,
-    Yellow,
-    Red,
-};
 
 [[nodiscard]] constexpr bool tileTypeIsBeamEmitter(TileType tile)
 {
@@ -272,7 +261,6 @@ struct TileTypeDefinition {
     return { hero.wardrobeTile, symbol, hero.wardrobeName, { 1.0f, 1.0f, 1.0f, 1.0f } };
 }
 
-inline constexpr auto tileTypeCount = static_cast<std::size_t>(TileType::Count);
 inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitionTable {
     TileTypeDefinition { TileType::Air, ' ', "Air", { 0.0f, 0.0f, 0.0f, 0.0f } },
     TileTypeDefinition { TileType::Ground, '.', "Ground", { 0.82f, 0.82f, 0.84f, 1.0f } },

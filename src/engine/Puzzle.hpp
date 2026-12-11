@@ -6,7 +6,7 @@
 #include "engine/Math.hpp"
 #include "engine/PuzzleId.hpp"
 #include "engine/BoardLighting.hpp"
-#include "engine/TileTypes.hpp"
+#include "engine/TileType.hpp"
 
 #include <cstddef>
 #include <cstdint>

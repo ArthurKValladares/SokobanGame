@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
 namespace sokoban {
@@ -188,5 +189,7 @@ enum class TileType : uint8_t {
     PowerupForcePush,
     Count,
 };
+
+inline constexpr auto tileTypeCount = static_cast<std::size_t>(TileType::Count);
 
 } // namespace sokoban

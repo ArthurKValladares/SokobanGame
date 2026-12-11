@@ -11,7 +11,12 @@
 namespace sokoban {
 namespace {
 
-constexpr float horizontalPadding = 9.0f;
+constexpr float referenceTextSize = UiTextFieldOptions{}.textSize;
+
+Vec2 fieldPadding(float textSize)
+{
+    return Vec2 { 9.0f, 2.0f } * (textSize / referenceTextSize);
+}
 
 struct CaretHit {
     std::size_t offset = 0;
@@ -125,7 +130,7 @@ void UiTextField::placeCaret(
         textSize,
         TextLayoutPurpose::Editing);
     auto hit = hitCaret(
-        layout, pointer.x - bounds.position.x - horizontalPadding + scrollX_);
+        layout, pointer.x - bounds.position.x - fieldPadding(textSize).x + scrollX_);
     if (preedit) {
         const UiTextRange replaced = edit.selection();
         const std::size_t preeditEnd =
@@ -152,11 +157,12 @@ UiTextFieldResult UiTextField::draw(
         options.textSize <= 0.0f)
         return {};
 
-    constexpr float verticalPadding = 2.0f;
+    const float scale = options.textSize / referenceTextSize;
+    const Vec2 padding = fieldPadding(options.textSize);
     const UiRect content {
-        bounds.position + Vec2 { horizontalPadding, verticalPadding },
-        { std::max(0.0f, bounds.size.x - horizontalPadding * 2.0f),
-          std::max(0.0f, bounds.size.y - verticalPadding * 2.0f) },
+        bounds.position + padding,
+        { std::max(0.0f, bounds.size.x - padding.x * 2.0f),
+          std::max(0.0f, bounds.size.y - padding.y * 2.0f) },
     };
     UiTextFieldResult result {
         .pressed = options.enabled &&
@@ -206,7 +212,7 @@ UiTextFieldResult UiTextField::draw(
     }
     const float cursorX =
         caretX(layout, caretOffset, !preedit && trailingCaret_ == caretOffset);
-    constexpr float caretWidth = 1.5f;
+    const float caretWidth = std::max(1.0f, 1.5f * scale);
     if (focused) {
         if (cursorX < scrollX_)
             scrollX_ = cursorX;
@@ -219,7 +225,7 @@ UiTextFieldResult UiTextField::draw(
     scrollX_ = std::clamp(scrollX_, 0.0f, maxScroll);
 
     ui.latticeSurface(bounds, options.enabled ? uiTheme::field : uiTheme::paperShade,
-        focused ? uiTheme::brass : uiTheme::rule, options.textSize / 17.0f);
+        focused ? uiTheme::brass : uiTheme::rule, scale);
     ui.pushClip(content);
     const Vec2 origin { content.position.x - scrollX_,
                         content.position.y +
@@ -248,14 +254,14 @@ UiTextFieldResult UiTextField::draw(
             ui,
             layout,
             composition,
-            { origin.x, origin.y + layout.lineHeight - 2.0f },
-            1.5f,
+            { origin.x, origin.y + layout.lineHeight - padding.y },
+            caretWidth,
             uiTheme::brass);
     }
     if (focused) {
         result.caret = ui.visibleRect(
-            { { origin.x + cursorX, origin.y + 1.0f },
-              { caretWidth, std::max(1.0f, layout.lineHeight - 2.0f) } });
+            { { origin.x + cursorX, origin.y + scale },
+              { caretWidth, std::max(1.0f, layout.lineHeight - 2.0f * scale) } });
         ui.rect(result.caret, uiTheme::accent);
     }
     ui.popClip();

@@ -212,11 +212,13 @@ void verifyMenuOverlays(SDL_Window* window, const std::filesystem::path& root,
         if (evidence) saveRippleEvidence(*evidence / name, composed);
         return composed;
     };
+    const UserSettings userSettings;
+    const float uiScale = userSettings.video.uiScale();
     TitleScreen title;
     title.setCampaigns({ { "official", "Official Campaign", false } }, "official");
     title.setSaveSlots({ { SaveSlotState::Ready }, {}, {} }, 0);
     title.open();
-    const auto start = capture("start.png", [&] { (void)title.draw(ui, viewport, {}); });
+    const auto start = capture("start.png", [&] { (void)title.draw(ui, viewport, {}, uiScale); });
     const auto& commands = ui.drawData().commands;
     const auto selection = std::ranges::find(commands, UiDrawKind::LatticeSurface, &UiDrawCommand::kind);
     verify(selection != commands.end(), "The start menu has no focused action surface");
@@ -242,8 +244,13 @@ void verifyMenuOverlays(SDL_Window* window, const std::filesystem::path& root,
     verify(contrast(left + 1, top, left - 3) < 12 && contrast(right - 1, bottom, right + 3) < 12 &&
            contrast(right - 1, top, right + 3) > 40 && contrast(left + 1, bottom, left - 3) > 40,
         "The rendered start action is missing its opposing stepped corners");
-    const UserSettings userSettings;
     OptionsMenuView options;
+    OptionsMenuState mainPage { .open = true, .page = OptionsMenuPage::Main };
+    const auto mainRows = optionsMenuRows(mainPage, userSettings);
+    const auto scaleRow = std::ranges::find(mainRows, OptionsMenuRowId::UiScale, &OptionsMenuRow::id);
+    verify(scaleRow != mainRows.end(), "Options is missing the UI Scale slider");
+    mainPage.selectedRow = static_cast<int>(scaleRow - mainRows.begin());
+    capture("ui-scale.png", [&] { (void)options.draw(ui, viewport, mainPage, userSettings); });
     capture("settings.png", [&] {
         (void)options.draw(ui, viewport, { .open = true, .page = OptionsMenuPage::Audio }, userSettings);
     });
@@ -255,7 +262,7 @@ void verifyMenuOverlays(SDL_Window* window, const std::filesystem::path& root,
     capture("graphics.png", [&] { (void)options.draw(ui, viewport, graphics, userSettings); });
     LecternDialog lectern;
     capture("lectern.png", [&] {
-        lectern.draw(ui, viewport, "Move the stone onto the marked tile to open the path.");
+        lectern.draw(ui, viewport, "Move the stone onto the marked tile to open the path.", {}, uiScale);
     });
     constexpr std::string_view passage =
         "Find the goal before moving a stone.\n"
@@ -271,7 +278,7 @@ void verifyMenuOverlays(SDL_Window* window, const std::filesystem::path& root,
         "Where will you need to stand?\n\n"
         "Undo a push to try another path.\n"
         "Return to the lectern to read these notes again.";
-    const auto drawPassage = [&] { lectern.draw(ui, viewport, passage); };
+    const auto drawPassage = [&] { lectern.draw(ui, viewport, passage, {}, uiScale); };
     ui.beginFrame(viewport, {}, false, false);
     drawPassage();
     ui.endFrame();

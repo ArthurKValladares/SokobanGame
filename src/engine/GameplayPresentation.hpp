@@ -14,6 +14,8 @@
 
 namespace sokoban {
 
+class AnimationCatalog;
+
 // Presentation-only state sampled from immutable action transactions. It owns
 // interpolation, animation clocks, facing, and world animation time, but never
 // mutates authoritative gameplay state.

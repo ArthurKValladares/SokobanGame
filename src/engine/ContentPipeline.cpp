@@ -3,7 +3,7 @@
 #include "engine/render/SelectorRenderConfig.hpp"
 
 #include "engine/AnimationCatalog.hpp"
-#include "engine/CampaignLibrary.hpp"
+#include "engine/CampaignMetadata.hpp"
 #include "engine/render/GltfMesh.hpp"
 #include "engine/render/CompressedTextureArtifact.hpp"
 #include "engine/render/TextureSourceLoader.hpp"
@@ -16,7 +16,7 @@
 #include "engine/PathText.hpp"
 #include "engine/render/ShaderCatalog.hpp"
 #include "engine/render/ProcessedGroundArtifact.hpp"
-#include "engine/TileThumbnailBake.hpp"
+#include "engine/TileThumbnailPaths.hpp"
 #include "engine/TileTypes.hpp"
 #include "engine/TaskSystem.hpp"
 #include "engine/ui/UiConfig.hpp"
@@ -533,8 +533,13 @@ private:
     void addNotices(const std::filesystem::path& root, std::filesystem::path directory)
     {
         while (isWithin(root, directory) && directory != root) {
+            // An earlier asset in this directory already collected its
+            // notices and those of every ancestor up to this source root.
+            if (!noticeDirectories_.emplace(root, directory).second) {
+                return;
+            }
             for (const auto& entry : std::filesystem::directory_iterator(directory)) {
-                if (entry.is_regular_file() && isNoticeFile(entry.path())) {
+                if (isNoticeFile(entry.path()) && entry.is_regular_file()) {
                     const std::filesystem::path relative = entry.path().lexically_relative(root);
                     addFile(root, relative, relative, "content notice", false);
                 }
@@ -906,6 +911,7 @@ private:
     ContentSourceRoots roots_;
     std::optional<AssetManifest> manifest_;
     std::map<std::string, PendingFile> files_;
+    std::set<std::pair<std::filesystem::path, std::filesystem::path>> noticeDirectories_;
     std::unordered_set<std::string> inspectedGltf_;
     std::unordered_set<std::string> textureSourceKeys_;
     std::vector<TextureSourceIdentity> textureSources_;
@@ -1012,8 +1018,12 @@ void validateContentPackage(
     const std::uintmax_t declaredCount = readNumberLine("file-count");
     const std::uintmax_t declaredTotal = readNumberLine("total-bytes");
 
-    std::unordered_set<std::string> declaredFiles;
-    std::uintmax_t actualTotal = 0;
+    struct IndexedFile {
+        std::filesystem::path relative;
+        std::uintmax_t size;
+    };
+    std::map<std::string, IndexedFile> remaining;
+    std::uintmax_t indexedTotal = 0;
     for (std::uintmax_t fileIndex = 0; fileIndex < declaredCount; ++fileIndex) {
         std::string line;
         if (!std::getline(index, line) || !line.starts_with("file ")) {
@@ -1030,40 +1040,27 @@ void validateContentPackage(
         const std::filesystem::path relative = indexEntryPath(
             std::string_view(line).substr(sizeEnd + 1), indexPath);
         const std::string key = contentPathKey(relative);
-        if (!declaredFiles.insert(key).second) {
+        if (!remaining.emplace(key, IndexedFile { relative, declaredSize }).second) {
             throw std::runtime_error(
                 "duplicate file entry in runtime content index: " + indexPath.string());
         }
-
-        const std::filesystem::path candidate =
-            std::filesystem::weakly_canonical(packageRoot / relative, error);
-        if (error || !isWithin(packageRoot, candidate) ||
-            !std::filesystem::is_regular_file(candidate, error) || error) {
-            throw std::runtime_error(
-                "runtime content file is missing or invalid: " + relative.string());
-        }
-        const std::uintmax_t actualSize = std::filesystem::file_size(candidate, error);
-        if (error || actualSize != declaredSize) {
-            throw std::runtime_error(
-                "runtime content file size does not match index: " +
-                relative.string());
-        }
-        if (actualTotal > std::numeric_limits<std::uintmax_t>::max() - actualSize) {
+        if (indexedTotal > std::numeric_limits<std::uintmax_t>::max() - declaredSize) {
             throw std::runtime_error("runtime content byte total overflows: " + indexPath.string());
         }
-        actualTotal += actualSize;
+        indexedTotal += declaredSize;
     }
     std::string extraLine;
     if (std::getline(index, extraLine) || !index.eof()) {
         throw std::runtime_error(
             "runtime content index has unexpected trailing data: " + indexPath.string());
     }
-    if (actualTotal != declaredTotal) {
+    if (indexedTotal != declaredTotal) {
         throw std::runtime_error(
             "runtime content byte total does not match index: " + indexPath.string());
     }
 
-    std::uintmax_t discoveredCount = 0;
+    // Match entries as we walk the package. The iterator supplies the actual
+    // paths and can reuse metadata gathered during directory enumeration.
     for (std::filesystem::recursive_directory_iterator it(packageRoot, error), end;
          it != end;
          it.increment(error)) {
@@ -1090,19 +1087,32 @@ void validateContentPackage(
         if (relative == "content.index") {
             continue;
         }
-        if (!declaredFiles.contains(contentPathKey(relative))) {
+        const auto expected = remaining.find(contentPathKey(relative));
+        if (expected == remaining.end()) {
             throw std::runtime_error(
                 "runtime content file is missing from index: " + relative.string());
         }
-        ++discoveredCount;
+        // Windows keys fold case, but a directory can enable case-sensitive
+        // names. A differently spelled index path must still resolve there.
+        if (relative != expected->second.relative &&
+            (!std::filesystem::equivalent(entry.path(), packageRoot / expected->second.relative, error) || error)) {
+            throw std::runtime_error(
+                "runtime content file is missing or invalid: " + expected->second.relative.string());
+        }
+        const auto actualSize = entry.file_size(error);
+        if (error || actualSize != expected->second.size) {
+            throw std::runtime_error(
+                "runtime content file size does not match index: " + relative.string());
+        }
+        remaining.erase(expected);
     }
     if (error) {
         throw std::runtime_error(
             "cannot enumerate runtime content: " + error.message());
     }
-    if (discoveredCount != declaredCount) {
+    if (!remaining.empty()) {
         throw std::runtime_error(
-            "runtime content file count does not match index: " + indexPath.string());
+            "runtime content file is missing or invalid: " + remaining.begin()->second.relative.string());
     }
 }
 
@@ -1628,7 +1638,7 @@ ContentStageReport stageContent(
         roots, inventory, gameVersion, options.toolIdentity);
 
     std::error_code error;
-    if (options.skipWhenUpToDate) {
+    if (options.skipWhenUpToDate && !options.forceRestage) {
         const std::optional<std::string> record = fileBytes(recordPath);
         const std::optional<std::string> indexDigest =
             stagedIndexDigest(outputRoot);
