@@ -388,7 +388,7 @@ UiColorPickerAction UiColorPicker::draw(
         header, headerGrab_ || ui.hovered(header) ? activeTitleBar : titleBar);
     const UiRect title = boundsAt(20.0f, 12.0f, logicalSize.x - 69.0f, 32.0f);
     ui.pushClip(title);
-    ui.text(title.position, title_, ink, 25.0f * scale);
+    ui.heading(title.position, title_, ink, 25.0f * scale);
     ui.popClip();
     for (float top : { 19.0f, 24.0f, 29.0f }) {
         ui.rect(boundsAt(logicalSize.x - 34.0f, top, 14.0f, 1.0f), mutedInk);

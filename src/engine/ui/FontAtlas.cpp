@@ -150,6 +150,8 @@ void appendCaretSpans(
 struct FontAtlas::Impl {
     FT_Library library = nullptr;
     std::vector<Face> faces;
+    // A single-font atlas uses its primary face for both roles.
+    uint16_t headingFace = 0;
     uint32_t side = 0;
     float baseSize = 0.0f, baseAscent = 0.0f, baseLineHeight = 0.0f;
     std::vector<std::byte> coverage;
@@ -463,12 +465,14 @@ struct FontAtlas::Impl {
         std::size_t clusterStart = 0;
         unsigned firstCodepoint = 0;
         hb_script_t previousScript = HB_SCRIPT_LATIN;
+        const uint16_t primaryFace =
+            purpose == TextLayoutPurpose::Heading ? headingFace : 0;
         for (const TextBoundary boundary : boundaries) {
             unsigned lastCodepoint = firstCodepoint;
             while (lastCodepoint < count &&
                    codepoints[lastCodepoint].cluster < boundary.end)
                 ++lastCodepoint;
-            uint16_t chosen = 0;
+            uint16_t chosen = primaryFace;
             hb_script_t script = HB_SCRIPT_COMMON;
             for (unsigned index = firstCodepoint; index < lastCodepoint;
                  ++index) {
@@ -482,8 +486,11 @@ struct FontAtlas::Impl {
             }
             if (script == HB_SCRIPT_COMMON) script = previousScript;
             previousScript = script;
-            for (std::size_t faceIndex = 0; faceIndex < faces.size();
+            for (std::size_t faceIndex = primaryFace; faceIndex < faces.size();
                  ++faceIndex) {
+                // Only the requested weight participates before the fallbacks.
+                if (faceIndex == headingFace && faceIndex != primaryFace)
+                    continue;
                 bool supported = true;
                 for (unsigned index = firstCodepoint; index < lastCodepoint;
                      ++index) {
@@ -643,8 +650,9 @@ FontAtlas FontAtlas::loadDefault(const std::filesystem::path& assetRoot)
         assetRoot / config::uiFontPath,
         config::uiFontPixelHeight,
         config::uiFontAtlasSize);
-    for (const std::string_view path : config::uiFallbackFontPaths)
-        font.addFallback(assetRoot / path);
+    for (const auto& face : std::span(config::uiFonts).subspan(1))
+        font.addFallback(assetRoot / face.path);
+    font.impl_->headingFace = config::uiHeadingFontIndex;
     return font;
 }
 

@@ -104,6 +104,39 @@ void testFontAtlasAndText()
     CHECK(nineSlice.sourcePixelScale == 2.0f);
 }
 
+void testHeadingTypography()
+{
+    using namespace sokoban;
+    TEST("headingTypography");
+    auto font = FontAtlas::loadDefault(assetRoot);
+    UiContext ui(font);
+    ui.beginFrame({ 640, 360 }, {}, false, false);
+    constexpr std::string_view title = "Sokoban Maker";
+    constexpr float size = 24.0f;
+    const auto& body = ui.layoutText(title, size);
+    const auto& heading = ui.layoutText(title, size, TextLayoutPurpose::Heading);
+    const auto& editing = ui.layoutText(title, size, TextLayoutPurpose::Editing);
+    CHECK(body.glyphs.front().face == 0);
+    CHECK(editing.glyphs.front().face == body.glyphs.front().face);
+    CHECK(heading.glyphs.front().face == config::uiHeadingFontIndex);
+    CHECK(heading.ascent == body.ascent && heading.lineHeight == body.lineHeight);
+    CHECK(ui.measureHeading(title, size) == heading.extent);
+    CHECK(ui.measureText(title, size) == body.extent);
+
+    // The same words in a label and a heading can wrap differently.
+    CHECK(heading.extent.x > body.extent.x);
+    const float width = (body.extent.x + heading.extent.x) * 0.5f;
+    CHECK(ui.wrapText(title, width, size).size() == 1);
+    CHECK(ui.wrapText(title, width, size, TextLayoutPurpose::Heading).size() == 2);
+    CHECK(ui.wrapText(title, width, size).size() == 1);
+
+    constexpr std::string_view arrow = "\xe2\x86\x94";
+    const auto& symbol = ui.layoutText(arrow, size, TextLayoutPurpose::Heading);
+    CHECK(symbol.glyphs.front().id != 0);
+    CHECK(symbol.glyphs.front().face == ui.layoutText(arrow, size).glyphs.front().face);
+    ui.endFrame();
+}
+
 void testShapedTextAndScalableIcons()
 {
     TEST("shapedTextAndScalableIcons");
@@ -134,7 +167,9 @@ void testShapedTextAndScalableIcons()
     const auto& greek = font.layoutText("\xce\x95\xce\xbb\xce\xbb\xce\xb7\xce\xbd\xce\xb9\xce\xba\xce\xac", 36);
     CHECK(!greek.glyphs.empty());
     CHECK(std::ranges::all_of(greek.glyphs, [](auto glyph) { return glyph.id != 0; }));
-    for (const std::string_view text : { "\xd9\x84\xd8\xa7", "\xd7\x90\xd7\x91\xd7\x92", "\xe0\xa4\x95\xe0\xa4\xbf" }) {
+    // Include the bidirectional arrow used in custom text, covered by DejaVu.
+    for (const std::string_view text : { "\xd9\x84\xd8\xa7", "\xd7\x90\xd7\x91\xd7\x92",
+                                        "\xe0\xa4\x95\xe0\xa4\xbf", "\xe2\x86\x94" }) {
         const auto& layout = font.layoutText(text, 36);
         CHECK(!layout.glyphs.empty());
         CHECK(std::ranges::all_of(layout.glyphs, [](auto glyph) { return glyph.id != 0 && glyph.face != 0; }));
@@ -2644,6 +2679,7 @@ int main()
 #endif
     }
     testFontAtlasAndText();
+    testHeadingTypography();
     testShapedTextAndScalableIcons();
     testNestedClips();
     testLineQuads();

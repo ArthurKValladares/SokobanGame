@@ -116,7 +116,7 @@ MakerMoodDialog::Action MakerMoodDialog::draw(
     ui.rect(sidebar, uiTheme::paperShade);
     ui.pushClip(panel);
     ui.panel(panel, UiPanelPattern::Lattice);
-    ui.text(
+    ui.heading(
         bounds(0, 8, width, 26).position, "Custom mood", ink, 23.0f * scale);
     ui.text(
         bounds(0, 40, width, 17).position, "Mood name", mutedInk, 14.0f * scale);

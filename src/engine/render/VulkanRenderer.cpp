@@ -17,6 +17,9 @@
 #include <SDL3/SDL.h>
 
 #if SOKOBAN_ENABLE_DEBUG_UI
+#include "engine/PathText.hpp"
+#include "engine/ui/UiConfig.hpp"
+
 #include <imgui.h>
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_vulkan.h>
@@ -2604,6 +2607,12 @@ void VulkanRenderer::initializeDebugUi()
         ImGuiIO& io = ImGui::GetIO();
         io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard |
             ImGuiConfigFlags_DockingEnable;
+        // A standalone renderer can use a minimal asset root without UI files.
+        ImFontConfig fontConfig;
+        fontConfig.Flags |= ImFontFlags_NoLoadError;
+        const auto fontPath = pathText(assetRoot_ / config::uiFontPath);
+        io.FontDefault = io.Fonts->AddFontFromFileTTF(fontPath.c_str(), 15.0f, &fontConfig);
+        if (!io.FontDefault) io.FontDefault = io.Fonts->AddFontDefault();
         ImGui::StyleColorsDark();
 
         if (!ImGui_ImplSDL3_InitForVulkan(window_)) {

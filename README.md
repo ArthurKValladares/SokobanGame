@@ -236,8 +236,8 @@ saved checkpoints and solution replay.
 
 SDL3, miniaudio, nlohmann/json, stb, ImGui, cgltf, VMA, and bc7enc16 are
 vendored. FreeType, HarfBuzz (including its GPU encoder), SheenBidi and
-libunibreak build from pinned local archives; DejaVu Serif and Noto fallback fonts
-are included. No dependency download is required during configuration.
+libunibreak build from pinned local archives. The game includes Outfit 450 and
+550 with Noto and DejaVu Serif fallbacks. Configuration runs offline.
 See [text dependencies](third_party/text/README.md) for versions and licenses.
 Texture decoding uses stb_image.
 

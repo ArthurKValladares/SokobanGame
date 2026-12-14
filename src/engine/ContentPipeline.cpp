@@ -612,13 +612,9 @@ private:
             "animation_catalog.json",
             "animation_catalog.json",
             "animation catalog");
-        addAssetPath(std::filesystem::path(config::uiFontPath), "UI font");
-        addAssetPath(std::filesystem::path(config::uiFontLicensePath), "UI font license");
-        for (const std::string_view font : config::uiFallbackFontPaths) {
-            addAssetPath(std::filesystem::path(font), "UI fallback font");
-            auto license = std::filesystem::path(font);
-            license.replace_filename(license.stem().string() + "-OFL.txt");
-            addAssetPath(license, "UI fallback font license");
+        for (const auto& font : config::uiFonts) {
+            addAssetPath(std::filesystem::path(font.path), "UI font");
+            addAssetPath(std::filesystem::path(font.license), "UI font license");
         }
         constexpr std::array<std::string_view, 7> inputPromptAtlases {
             "kenney_input-prompts_1.5/Keyboard & Mouse/keyboard-&-mouse_sheet_default.xml",

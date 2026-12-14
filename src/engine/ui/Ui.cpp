@@ -42,11 +42,13 @@ struct UiContext::WrapCache {
         std::string_view text;
         float width;
         float size;
+        TextLayoutPurpose purpose;
     };
     struct Key {
         std::string text;
         float width;
         float size;
+        TextLayoutPurpose purpose;
     };
     struct Hash {
         using is_transparent = void;
@@ -54,23 +56,25 @@ struct UiContext::WrapCache {
         {
             return std::hash<std::string_view>()(key.text) ^
                 (std::hash<float>()(key.width) << 1) ^
-                (std::hash<float>()(key.size) << 2);
+                (std::hash<float>()(key.size) << 2) ^
+                static_cast<std::size_t>(key.purpose);
         }
         std::size_t operator()(const Key& key) const
         {
-            return (*this)(Query { key.text, key.width, key.size });
+            return (*this)(Query { key.text, key.width, key.size, key.purpose });
         }
     };
     struct Equal {
         using is_transparent = void;
         bool operator()(Query a, const Key& b) const
         {
-            return a.width == b.width && a.size == b.size && a.text == b.text;
+            return a.width == b.width && a.size == b.size &&
+                a.purpose == b.purpose && a.text == b.text;
         }
         bool operator()(const Key& a, Query b) const { return (*this)(b, a); }
         bool operator()(const Key& a, const Key& b) const
         {
-            return (*this)(Query { a.text, a.width, a.size }, b);
+            return (*this)(Query { a.text, a.width, a.size, a.purpose }, b);
         }
     };
     struct Entry {
@@ -508,6 +512,17 @@ void UiContext::text(
     drawTextLayout(position, layoutText(value, size), color, size, rendering);
 }
 
+void UiContext::heading(
+    Vec2 position,
+    std::string_view value,
+    Vec4 color,
+    float size)
+{
+    if (value.empty() || size <= 0.0f || color.w <= 0.0f) return;
+    drawTextLayout(
+        position, layoutText(value, size, TextLayoutPurpose::Heading), color, size);
+}
+
 const TextLayout& UiContext::layoutText(
     std::string_view value,
     float size,
@@ -602,23 +617,29 @@ Vec2 UiContext::measureText(std::string_view value, float size) const
     return font_->measureText(value, size);
 }
 
+Vec2 UiContext::measureHeading(std::string_view value, float size) const
+{
+    return layoutText(value, size, TextLayoutPurpose::Heading).extent;
+}
+
 const std::vector<std::string>& UiContext::wrapText(
     std::string_view value,
     float width,
-    float size)
+    float size,
+    TextLayoutPurpose purpose)
 {
     WrapCache& cache = *wrapCache_;
-    auto found = cache.entries.find(WrapCache::Query { value, width, size });
+    auto found = cache.entries.find(WrapCache::Query { value, width, size, purpose });
     if (found == cache.entries.end()) {
         found = cache.entries
                     .emplace(
-                        WrapCache::Key { std::string(value), width, size },
+                        WrapCache::Key { std::string(value), width, size, purpose },
                         WrapCache::Entry {
                             .lines = wrapTextLines(
                                 value,
                                 width,
                                 [&](std::string_view line) {
-                                    return measureText(line, size).x;
+                                    return layoutText(line, size, purpose).extent.x;
                                 }),
                         })
                     .first;
@@ -636,19 +657,30 @@ void UiContext::centeredText(
     UiRect rectValue,
     std::string_view value,
     Vec4 color,
-    float size)
+    float size,
+    TextLayoutPurpose purpose)
 {
-    const Vec2 measured = measureText(value, size);
-    text(
+    if (value.empty() || size <= 0.0f || color.w <= 0.0f) return;
+    const auto& layout = layoutText(value, size, purpose);
+    drawTextLayout(
         {
             rectValue.position.x +
-                std::max((rectValue.size.x - measured.x) * 0.5f, 0.0f),
+                std::max((rectValue.size.x - layout.extent.x) * 0.5f, 0.0f),
             rectValue.position.y +
-                std::max((rectValue.size.y - measured.y) * 0.5f, 0.0f),
+                std::max((rectValue.size.y - layout.extent.y) * 0.5f, 0.0f),
         },
-        value,
+        layout,
         color,
         size);
+}
+
+void UiContext::centeredHeading(
+    UiRect rectValue,
+    std::string_view value,
+    Vec4 color,
+    float size)
+{
+    centeredText(rectValue, value, color, size, TextLayoutPurpose::Heading);
 }
 
 } // namespace sokoban

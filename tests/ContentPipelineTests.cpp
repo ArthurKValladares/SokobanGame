@@ -248,13 +248,9 @@ sokoban::ContentSourceRoots createValidContent(const std::filesystem::path& root
     writeFile(assets / "animation_catalog.json", animationCatalog());
     writeTinyPng(assets / "textures/hero.png");
     writeTinyPng(assets / "textures/boardgame.png");
-    writeFile(assets / "ui/DejaVuSerif.ttf");
-    writeFile(assets / "ui/DejaVuSerif-LICENSE.txt", "font license");
-    for (const std::string_view font : sokoban::config::uiFallbackFontPaths) {
-        writeFile(assets / font);
-        auto license = std::filesystem::path(font);
-        license.replace_filename(license.stem().string() + "-OFL.txt");
-        writeFile(assets / license, "fallback font license");
+    for (const auto& font : sokoban::config::uiFonts) {
+        writeFile(assets / font.path);
+        writeFile(assets / font.license, "font license");
     }
     constexpr std::array<std::string_view, 7> inputPromptAtlases {
         "kenney_input-prompts_1.5/Keyboard & Mouse/keyboard-&-mouse_sheet_default.xml",
@@ -456,8 +452,10 @@ void testInventoryAndStaging()
     CHECK_MESSAGE(contains(inventory, "models/sword.gltf"), "attachment mesh included");
     CHECK_MESSAGE(contains(inventory, "models/sword.bin"), "attachment dependency included");
     CHECK_MESSAGE(contains(inventory, "models/LICENSE.txt"), "nearby asset license included");
-    CHECK_MESSAGE(contains(inventory, "ui/DejaVuSerif.ttf"), "UI font included");
-    CHECK_MESSAGE(contains(inventory, "ui/DejaVuSerif-LICENSE.txt"), "UI font license included");
+    for (const auto& font : sokoban::config::uiFonts) {
+        CHECK_MESSAGE(contains(inventory, font.path), "UI font included");
+        CHECK_MESSAGE(contains(inventory, font.license), "UI font license included");
+    }
     CHECK_MESSAGE(
         contains(
             inventory,

@@ -34,7 +34,16 @@ The hashes of the retained archives are enforced in CMake. License copies are
 installed in the runtime package. This software uses the FreeType library;
 FreeType copyright belongs to its respective authors under the FreeType License.
 
-Fallback fonts in `assets/ui` were downloaded unmodified from the Google Fonts
+The body and heading fonts, `assets/ui/Outfit-450.ttf` and
+`assets/ui/Outfit-550.ttf`, are static instances of
+[Outfit](https://github.com/google/fonts/tree/main/ofl/outfit) 1.100 under the
+SIL Open Font License in `assets/ui/Outfit-OFL.txt`. They were created with
+fontTools from `Outfit[wght].ttf` at weights 450 and 550. The name records identify the
+weight. Both hhea and OS/2 typographic metrics use ascent 920, descent −222
+and zero line gap to match the game's text sizes. The source file's SHA-256
+digest is `fc7287273e66929776e2ba54f144fe699080bec29f61bf649d70d871468aeade`.
+
+The Noto fallback fonts in `assets/ui` were downloaded unmodified from the Google Fonts
 repository on 2026-10-06, under the SIL Open Font License. Each font has its own
 adjacent `-OFL.txt`. Sources are `ofl/notosans`, `ofl/notosansarabic`,
 `ofl/notosanshebrew`, and `ofl/notosansdevanagari`; all use `[wdth,wght]` variable
@@ -49,6 +58,7 @@ NotoSansDevanagari  14ec4af41f27482216d1c2229f417ff9b1425e1babb014e57d1d40d03229
 ```
 
 These cover Latin extensions, Greek, Cyrillic, Arabic, Hebrew and Devanagari.
-Additional writing systems require adding an appropriate licensed fallback to
-`config::uiFallbackFontPaths`. Color emoji and bitmap-only fonts are outside this
+DejaVu Serif is the final fallback for legacy text, with its license in
+`assets/ui/DejaVuSerif-LICENSE.txt`. Add further fonts and their licenses to
+`config::uiFonts`. Color emoji and bitmap-only fonts are outside this
 outline/coverage implementation.

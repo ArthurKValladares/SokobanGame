@@ -52,11 +52,14 @@ void drawDialogPanel(
     float scale)
 {
     const float left = panel.position.x + inset;
+    const float available = std::max(0.0f, panel.size.x - 2.0f * inset);
+    const float size = 25.0f * scale;
+    const float width = ui.measureHeading(title, size).x;
     ui.panel(panel, UiPanelPattern::Diamonds);
-    ui.text(
-        { left, panel.position.y + 15.0f * scale }, title, uiTheme::ink, 25.0f * scale);
+    ui.heading({ left, panel.position.y + 15.0f * scale }, title, uiTheme::ink,
+        width > available ? size * available / width : size);
     ui.divider({ { left, panel.position.y + 51.0f * scale },
-                 { panel.size.x - 2.0f * inset, scale } });
+                 { available, scale } });
 }
 
 } // namespace sokoban

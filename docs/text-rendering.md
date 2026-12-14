@@ -20,10 +20,18 @@ descent, rather than changing existing UI sizes to em height. Fallback faces
 use the primary face's em scale, share its baseline, and select regular weight
 400 when a variable font provides a weight axis.
 
-`FontAtlas::loadDefault(assetRoot)` loads DejaVu Serif and the configured Noto
-fallbacks. These cover Latin extensions, Greek, Cyrillic, Arabic, Hebrew and
-Devanagari. Add licensed fonts to `config::uiFallbackFontPaths` for additional
-scripts. Unsupported characters render the font's missing-glyph symbol.
+`FontAtlas::loadDefault(assetRoot)` uses Outfit 450 for controls and body text
+and Outfit 550 for titles and section headings. Use `UiContext::heading` or
+`centeredHeading` for headings and `measureHeading` to fit them. Pass
+`TextLayoutPurpose::Heading` to `layoutText` and `wrapText` when laying out
+headings manually. Both caches distinguish text roles even at the same size.
+The separate ImGui developer tools use Outfit 450.
+
+Both weights share the same fallbacks. Noto covers additional Latin characters,
+Greek, Cyrillic, Arabic, Hebrew and Devanagari. DejaVu Serif supplies remaining
+symbols and scripts used in custom text. Append fallback fonts and their
+licenses to `config::uiFonts` in lookup order.
+Unsupported characters render the font's missing-glyph symbol.
 Color emoji and bitmap-only fonts are not currently supported.
 
 `textBoundaries()` exposes Unicode grapheme boundaries and line-break

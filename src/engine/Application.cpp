@@ -2983,7 +2983,7 @@ void Application::drawAssetLoadingOverlay(Vec2 viewport)
         .size = { width, (stats.failedAssets > 0 ? 104.0f : 78.0f) * scale },
     };
     ui_.panel(panel);
-    ui_.centeredText({
+    ui_.centeredHeading({
         .position = panel.position + Vec2 { 0, 8 } * scale,
         .size = { width, 24.0f * scale },
     }, "Loading world assets", uiTheme::ink, 19.0f * scale);

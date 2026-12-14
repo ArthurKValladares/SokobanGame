@@ -47,7 +47,8 @@ void UiPropertyInspector::addText(std::string_view text, bool heading)
 {
     if (viewport_.size.x <= 0.0f || text.empty()) return;
     const float textSize = (heading ? headingSize : noteSize) * scale_;
-    for (const auto& line : ui_.wrapText(text, viewport_.size.x, textSize)) {
+    const auto purpose = heading ? TextLayoutPurpose::Heading : TextLayoutPurpose::Display;
+    for (const auto& line : ui_.wrapText(text, viewport_.size.x, textSize, purpose)) {
         rows_.push_back({
             .rect = { { 0.0f, height_ },
                       { viewport_.size.x / scale_, lineHeight } },
@@ -217,11 +218,10 @@ UiControlId UiPropertyInspector::draw(const UiInteraction& interaction) const
             continue;
         }
         if (!row.id) {
-            ui_.text(
-                bounds.position,
-                row.label,
-                row.heading ? accent : mutedInk,
-                (row.heading ? headingSize : noteSize) * scale_);
+            if (row.heading)
+                ui_.heading(bounds.position, row.label, accent, headingSize * scale_);
+            else
+                ui_.text(bounds.position, row.label, mutedInk, noteSize * scale_);
             continue;
         }
         const bool focused = interaction.focused == row.id;

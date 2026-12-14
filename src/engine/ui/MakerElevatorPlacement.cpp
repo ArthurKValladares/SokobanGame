@@ -145,7 +145,7 @@ MakerElevatorPlacementAction MakerView::drawElevatorPlacement(
         points = elevationPoints;
         drawBoardAnchor(ui, state, elevationPanel, s);
         ui.rect(elevationPanel, dark);
-        ui.text(
+        ui.heading(
             shaft.position + Vec2 { 8.0f * s, 4.0f * s },
             "Shaft elevation",
             uiTheme::onAccent,
@@ -363,7 +363,7 @@ MakerElevatorPlacementAction MakerView::drawElevatorPlacement(
     ui.pushClip(
         { layout.toolbar.position,
           { headerButton(1).position.x - inset, layout.toolbar.size.y } });
-    ui.centeredText(
+    ui.centeredHeading(
         { { inset, headerY },
           { std::min(164.0f * s, headerButton(1).position.x - inset * 2.0f),
             buttonH } },
@@ -371,7 +371,7 @@ MakerElevatorPlacementAction MakerView::drawElevatorPlacement(
         uiTheme::ink,
         20.0f * s);
     ui.popClip();
-    ui.text(
+    ui.heading(
         palette.position + Vec2 { inset, 4.0f * s },
         "Travel order",
         uiTheme::ink,

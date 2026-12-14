@@ -258,6 +258,11 @@ public:
         Vec4 color,
         float size = 24.0f,
         GlyphRendering rendering = GlyphRendering::Automatic);
+    void heading(
+        Vec2 position,
+        std::string_view text,
+        Vec4 color,
+        float size = 24.0f);
     [[nodiscard]] const TextLayout& layoutText(
         std::string_view text,
         float size,
@@ -278,17 +283,26 @@ public:
         float size = 24.0f) const;
     [[nodiscard]] Vec2 measureText(std::string_view text, float size = 24.0f)
         const;
+    [[nodiscard]] Vec2 measureHeading(std::string_view text, float size = 24.0f)
+        const;
     // `text` wrapped to `width` with wrapTextLines and this context's font.
     // Wrapping measures every prefix of every line, so the result is cached
-    // by text, width and size: a view that draws the same paragraph each
+    // by text, width, size and purpose. A view that draws the same paragraph each
     // frame wraps it once. The reference stays valid until the next
     // beginFrame().
     [[nodiscard]] const std::vector<std::string>& wrapText(
         std::string_view text,
         float width,
-        float size = 24.0f);
+        float size = 24.0f,
+        TextLayoutPurpose purpose = TextLayoutPurpose::Display);
     [[nodiscard]] std::size_t cachedWrapCount() const;
     void centeredText(
+        UiRect rect,
+        std::string_view text,
+        Vec4 color,
+        float size = 24.0f,
+        TextLayoutPurpose purpose = TextLayoutPurpose::Display);
+    void centeredHeading(
         UiRect rect,
         std::string_view text,
         Vec4 color,

@@ -13,7 +13,7 @@
 namespace sokoban {
 
 enum class GlyphRendering : uint8_t { Automatic, Coverage, Outline };
-enum class TextLayoutPurpose : uint8_t { Display, Editing };
+enum class TextLayoutPurpose : uint8_t { Display, Editing, Heading };
 
 // Layout contains glyph identities and positions, never atlas addresses. A
 // raster cache can be retired without invalidating a cached paragraph.

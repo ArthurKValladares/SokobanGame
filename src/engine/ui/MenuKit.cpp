@@ -86,8 +86,11 @@ void MenuPage::drawHeader(
     float titleSize,
     std::string_view subtitleText) const
 {
-    ui.centeredText(
-        tree.rect(title), titleText, uiTheme::ink, titleSize);
+    const auto bounds = tree.rect(title);
+    const float width = ui.measureHeading(titleText, titleSize).x;
+    const float available = std::max(1.0f, bounds.size.x - titleSize * 0.65f);
+    ui.centeredHeading(bounds, titleText, uiTheme::ink,
+        width > available ? titleSize * available / width : titleSize);
     if (hasSubtitle && !subtitleText.empty()) {
         ui.centeredText(
             tree.rect(subtitle),

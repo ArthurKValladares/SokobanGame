@@ -239,11 +239,25 @@ float fitLabel(
     UiContext& ui,
     std::string_view label,
     float textSize,
-    float availableWidth)
+    float availableWidth,
+    TextLayoutPurpose purpose = TextLayoutPurpose::Display)
 {
-    const float width = ui.measureText(label, textSize).x;
+    const float width = ui.layoutText(label, textSize, purpose).extent.x;
     return width > availableWidth ? textSize * availableWidth / width
                                   : textSize;
+}
+
+void drawFittedHeading(
+    UiContext& ui,
+    Vec2 position,
+    std::string_view title,
+    Vec4 color,
+    float size,
+    float availableWidth)
+{
+    if (availableWidth <= 0.0f) return;
+    ui.heading(position, title, color,
+        fitLabel(ui, title, size, availableWidth, TextLayoutPurpose::Heading));
 }
 
 void drawChoiceTile(
@@ -803,15 +817,13 @@ void drawTitle(
         }
         position.x += 28.0f * scale;
     }
-    ui.text(
+    drawFittedHeading(
+        ui,
         position,
         title,
         color,
-        fitLabel(
-            ui,
-            title,
-            24.0f * scale,
-            std::max(0.0f, right - margin * scale - position.x)));
+        24.0f * scale,
+        right - margin * scale - position.x);
     ui.popClip();
 }
 
@@ -1075,8 +1087,8 @@ void drawTileGuide(
     ui.divider({ panel.position, { panel.size.x, scale } });
     const Vec2 header = panel.position + Vec2 { 2.0f, 7.0f } * scale;
     if (tool) {
-        ui.text(header, tool->label, ink,
-            fitLabel(ui, tool->label, 18.0f * scale, panel.size.x - 4.0f * scale));
+        drawFittedHeading(ui, header, tool->label, ink,
+            18.0f * scale, panel.size.x - 4.0f * scale);
         drawWrappedText(ui,
             { panel.position + Vec2 { 2.0f, 32.0f } * scale,
               panel.size - Vec2 { 4.0f, 32.0f } * scale },
@@ -1097,15 +1109,13 @@ void drawTileGuide(
     const auto label = decoration ? TileDecorations::styleLabel(*decoration)
         : selector                ? makerTileGuide::puzzleSelectorName
                                   : makerTileGuide::name(tile, overworld);
-    ui.text(
+    drawFittedHeading(
+        ui,
         header + Vec2 { 38.0f, 3.0f } * scale,
         label,
         ink,
-        fitLabel(
-            ui,
-            label,
-            18.0f * scale,
-            std::max(0.0f, panel.size.x - 42.0f * scale)));
+        18.0f * scale,
+        panel.size.x - 42.0f * scale);
 
     const Vec2 copy = panel.position + Vec2 { 2.0f, 41.0f } * scale;
     const float copyWidth = panel.size.x - 4.0f * scale;
@@ -1322,20 +1332,18 @@ MakerViewAction drawLinkInspector(
     const auto mode = std::ranges::find(
         toolbar, MakerCommand::ToggleOverworldMode, &ToolbarControl::command);
     const auto title = linkKindTitle(inspector);
-    ui.text(
+    drawFittedHeading(
+        ui,
         content,
         title,
         ink,
-        fitLabel(
-            ui,
-            title,
-            22.0f * scale,
-            mode == toolbar.end() ? width
-                                  : mode->bounds.position.x - content.x - gap));
+        22.0f * scale,
+        mode == toolbar.end() ? width : mode->bounds.position.x - content.x - gap);
     ui.divider({ content + Vec2 { 0.0f, 31.0f } * scale, { width, scale } });
     float y = content.y + 39.0f * scale;
     if (!inspector.title.empty()) {
-        ui.text({ content.x, y }, inspector.title, accentInk, 16.0f * scale);
+        drawFittedHeading(
+            ui, { content.x, y }, inspector.title, accentInk, 16.0f * scale, width);
         y += 23.0f * scale;
     }
     const auto describe = [&](std::string_view text) {
@@ -1958,11 +1966,13 @@ MakerViewAction drawMakerDetailsPanel(
     const std::string_view title = layers ? "Layers" : groundPaint ? "Ground Paint" :
         meshes ? "Mesh Decorations" : tilePieces ? "Tile Decorations" : "Properties";
     ui.pushClip(layout.palette);
-    ui.text(
+    drawFittedHeading(
+        ui,
         layout.palette.position + Vec2 { 10.0f, 10.0f } * scale,
         title,
         ink,
-        fitLabel(ui, title, 22.0f * scale, std::max(0.0f, headerWidth)));
+        22.0f * scale,
+        headerWidth);
     ui.divider(
         { layout.palette.position + Vec2 { 10.0f, 32.0f } * scale,
           { std::max(0.0f, layout.palette.size.x - 20.0f * scale), scale } });
@@ -2190,11 +2200,13 @@ MakerViewAction drawMakerProblemsPanel(
     const std::string title =
         count == 0 ? "Problems" : "Problems (" + std::to_string(count) + ")";
     ui.pushClip(layout.palette);
-    ui.text(
+    drawFittedHeading(
+        ui,
         layout.palette.position + Vec2 { 10.0f, 10.0f } * scale,
         title,
         ink,
-        fitLabel(ui, title, 22.0f * scale, headerWidth));
+        22.0f * scale,
+        headerWidth);
     ui.divider(
         { layout.palette.position + Vec2 { 10.0f, 32.0f } * scale,
           { std::max(0.0f, layout.palette.size.x - 20.0f * scale), scale } });
@@ -2468,7 +2480,7 @@ void MakerView::drawTileSearch(
 {
     const float scale = layout.scale;
     ui.pushClip(layout.palette);
-    ui.text(
+    ui.heading(
         layout.palette.position + Vec2 { 12.0f, 10.0f } * scale,
         "Tiles",
         ink,
@@ -2612,11 +2624,13 @@ MakerViewAction MakerView::drawVariationMenu(
     const auto title = decorating
         ? TileDecorations::styleLabel(*variationDecoration_)
         : makerPaletteVariants::tileFamilyLabel(current);
-    ui.text(
+    drawFittedHeading(
+        ui,
         panel.position + Vec2 { 16, 13 } * scale,
         title,
         ink,
-        fitLabel(ui, title, 17.0f * scale, width - 62.0f * scale));
+        17.0f * scale,
+        width - 62.0f * scale);
     const UiRect content { panel.position + Vec2 { 8, 42 } * scale,
                            { width - 16.0f * scale,
                              std::max(0.0f, height - 68.0f * scale) } };
@@ -3702,7 +3716,7 @@ MakerCommand MakerView::drawPlaytest(
         title,
         solved ? accentInk : ink);
     const float hintLeft =
-        ui.measureText(title, 24.0f * scale).x + 64.0f * scale;
+        ui.measureHeading(title, 24.0f * scale).x + 64.0f * scale;
     const float hintWidth =
         returnControl.bounds.position.x - 12.0f * scale - hintLeft;
     if (!hint.empty() && hintWidth > 0.0f) {
@@ -3926,7 +3940,7 @@ MakerOverworldMapAction MakerView::drawOverworldMap(
     ui.rect({ {}, viewport }, uiTheme::veil);
     ui.panel(panel, UiPanelPattern::Diamonds);
     ui.pushClip(panel);
-    ui.text(
+    ui.heading(
         panel.position + Vec2 { inset, 15.0f * scale },
         "Overworld Map",
         ink,
@@ -4115,11 +4129,13 @@ MakerOverworldMapAction MakerView::drawOverworldMap(
         ui.pushClip(confirm);
         const auto title =
             "Delete screen " + std::to_string(*overworldMapDelete_) + "?";
-        ui.text(
+        drawFittedHeading(
+            ui,
             confirm.position + Vec2 { inset, 14.0f * scale },
             title,
             ink,
-            24.0f * scale);
+            24.0f * scale,
+            confirmSize.x - 2.0f * inset);
         ui.divider({ confirm.position + Vec2 { inset, 49.0f * scale },
                      { confirmSize.x - 2.0f * inset, scale } });
         const auto& lines = ui.wrapText(
@@ -4239,7 +4255,7 @@ bool MakerView::drawHelp(
                         panel.size.x - 2.0f * inset - closeButton.size.x -
                             8.0f * scale),
                     headerHeight } });
-    ui.text(
+    ui.heading(
         panel.position + Vec2 { inset, 13.0f * scale },
         "Maker Help",
         ink,
@@ -4251,28 +4267,30 @@ bool MakerView::drawHelp(
         Vec2 offset;
         float size;
         Vec4 color;
+        TextLayoutPurpose purpose = TextLayoutPurpose::Display;
     };
     std::vector<Line> lines;
     float y = 3.0f * scale;
-    const auto addLine = [&](std::string text, float size, Vec4 color) {
-        lines.push_back({ std::move(text), { 0.0f, y }, size, color });
-        y += size * 1.25f;
-    };
-    const auto addWrapped = [&](std::string_view text, float size, Vec4 color) {
-        if (ui.measureText(text, size).x <= body.size.x) {
-            addLine(std::string(text), size, color);
+    const auto addWrapped = [&](std::string_view text, float size, Vec4 color,
+                                TextLayoutPurpose purpose = TextLayoutPurpose::Display) {
+        const auto addLine = [&](std::string line) {
+            lines.push_back({ std::move(line), { 0.0f, y }, size, color, purpose });
+            y += size * 1.25f;
+        };
+        if (ui.layoutText(text, size, purpose).extent.x <= body.size.x) {
+            addLine(std::string(text));
             return;
         }
-        for (const auto& line : ui.wrapText(text, body.size.x, size)) {
-            addLine(line, size, color);
-        }
+        for (const auto& line : ui.wrapText(text, body.size.x, size, purpose))
+            addLine(line);
     };
     if (body.size.x > 0.0f && body.size.y > 0.0f) {
         constexpr float headingSize = 20.0f;
         const float actionSize = 17.0f * scale;
         const float detailSize = 15.0f * scale;
         for (const auto& section : makerHelp::sections) {
-            addWrapped(section.title, headingSize * scale, accentInk);
+            addWrapped(section.title, headingSize * scale, accentInk,
+                TextLayoutPurpose::Heading);
             y += 8.0f * scale;
             for (const auto& row : section.rows) {
                 auto shortcut = makerHelp::shortcutLabel(row, bindings);
@@ -4314,9 +4332,9 @@ bool MakerView::drawHelp(
     for (const auto& line : lines) {
         const float top = line.offset.y - scroll;
         if (top < body.size.y && top + line.size * 1.25f > 0.0f) {
-            ui.text(
+            ui.drawTextLayout(
                 body.position + Vec2 { line.offset.x, top },
-                line.text,
+                ui.layoutText(line.text, line.size, line.purpose),
                 line.color,
                 line.size);
         }
@@ -4376,11 +4394,8 @@ MakerCameraDialogAction MakerView::drawCameraDialog(
         };
     ui.pushClip(panel);
     ui.panel(panel, UiPanelPattern::Lattice);
-    ui.text(
-        position(12.0f),
-        "Board Camera",
-        ink,
-        fitLabel(ui, "Board Camera", 24.0f * scale, width));
+    drawFittedHeading(
+        ui, position(12.0f), "Board Camera", ink, 24.0f * scale, width);
     ui.divider({ position(45.0f), { width, scale } });
 
     constexpr UiControlId tiltMinus = 1;

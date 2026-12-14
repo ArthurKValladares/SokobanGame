@@ -325,7 +325,7 @@ void LecternDialog::draw(
     }
     ui.line(
         spine, spine + Vec2 { 0, 14 } * scale, uiTheme::brass, 1.6f * scale);
-    ui.text(
+    ui.heading(
         panel.position + Vec2 { 88, 31 } * scale,
         "Lectern",
         uiTheme::ink,

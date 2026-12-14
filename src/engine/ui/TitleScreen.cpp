@@ -420,7 +420,7 @@ std::optional<TitleAction> TitleScreen::drawMain(
         focus == regions.end() ? 0 : static_cast<int>(focus - regions.begin());
 
     drawCrateMark(ui, tree.rect(crest), scale);
-    ui.centeredText(tree.rect(heading), "Sokoban 3D", uiTheme::ink, 44.0f * scale);
+    ui.centeredHeading(tree.rect(heading), "Sokoban 3D", uiTheme::ink, 44.0f * scale);
     if (activeCampaign_)
         drawCampaignName(ui, tree.rect(subtitle), campaigns_[*activeCampaign_].name,
                          uiTheme::mutedInk, 19.0f * scale);
@@ -662,11 +662,9 @@ std::optional<TitleAction> TitleScreen::drawCampaignRemovalConfirmation(
     const auto confirm = tree.item(tree.root(), 52.0f * scale);
     tree.arrange(panel);
 
-    drawCampaignName(ui, tree.rect(page.title), restore ? "Restore campaign?" : "Delete campaign?",
-        uiTheme::ink, 36.0f * scale);
+    page.drawHeader(ui, restore ? "Restore campaign?" : "Delete campaign?", 36.0f * scale);
     drawCampaignName(ui, tree.rect(page.subtitle), campaign->name,
         uiTheme::mutedInk, 21.0f * scale);
-    ui.divider(tree.rect(page.divider));
     const auto bounds = tree.rect(message);
     const auto detail = restore
         ? "Restore the shipped name and overworld? Your shared puzzle drafts and play saves are kept."
@@ -713,9 +711,7 @@ std::optional<TitleAction> TitleScreen::drawCampaignRename(
     const auto save = tree.item(row, UiLayoutSize::fill(), UiLayoutSize::fill());
     const auto cancel = tree.item(row, UiLayoutSize::fill(), UiLayoutSize::fill());
     tree.arrange(panel);
-    drawCampaignName(ui, tree.rect(page.title), "Rename campaign",
-        uiTheme::ink, 36.0f * scale);
-    ui.divider(tree.rect(page.divider));
+    page.drawHeader(ui, "Rename campaign", 36.0f * scale);
     renameBounds_ = tree.rect(field);
     renameTextSize_ = 20.0f * scale;
     if (const auto press = ui.mousePressPosition(); press && !renamePressHandled_)
