@@ -146,7 +146,7 @@ inline constexpr Entry puzzleSelector {
     case TileType::PowerupForcePush:
         return { "Grants Force Push when a hero walks over it, for this puzzle.",
                  "Use Activate while facing an adjacent movable object to "
-                 "launch it to the first cell where it can land, even over walls.",
+                 "launch it to the first cell where it can land.",
                  "powerup pickup collect sword force push launch shove upgrade" };
     case TileType::PowerupRotator:
         return { "Grants Rotator when a hero walks over it, for this puzzle.",
