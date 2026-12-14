@@ -6,6 +6,7 @@
 #include "engine/AssetManifest.hpp"
 
 #if SOKOBAN_ENABLE_DEBUG_UI
+#include "engine/DebugUiColors.hpp"
 #include <imgui.h>
 #endif
 
@@ -252,7 +253,7 @@ void AnimationCatalogDebugUi::drawTimelineEventEditor(
     ImGui::EndDisabled();
     if (duplicateName) {
         ImGui::TextColored(
-            ImVec4(1.0f, 0.65f, 0.2f, 1.0f),
+            debugUiColors::warning(),
             "An event with this name already exists.");
     }
 

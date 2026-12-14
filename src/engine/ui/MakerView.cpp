@@ -5,6 +5,7 @@
 #include "engine/EditorTilePalette.hpp"
 #include "engine/Rules.hpp"
 #include "engine/ui/LecternDialog.hpp"
+#include "engine/ui/MakerControls.hpp"
 #include "engine/ui/MakerHelp.hpp"
 #include "engine/ui/MakerPaletteVariants.hpp"
 #include "engine/ui/MakerTileGuide.hpp"
@@ -229,7 +230,7 @@ void drawColorSwatch(UiContext& ui, UiRect bounds, Vec3 color, float scale)
 {
     const Vec2 inset { scale, scale };
     const Vec3 linear = ui::color::displayLinear(color);
-    ui.rect(bounds, ink);
+    ui.paperRect(bounds, ink, UiPaper::Swatch, scale);
     ui.rect(
         { bounds.position + inset, bounds.size - inset * 2.0f },
         { linear.x, linear.y, linear.z, 1.0f });
@@ -260,23 +261,6 @@ void drawFittedHeading(
         fitLabel(ui, title, size, availableWidth, TextLayoutPurpose::Heading));
 }
 
-void drawChoiceTile(
-    UiContext& ui,
-    UiRect bounds,
-    bool selected,
-    bool focused,
-    float scale)
-{
-    ui.buttonSurface(
-        bounds,
-        selected ? uiTheme::selectedField : uiTheme::field,
-        focused        ? uiTheme::brass
-            : selected ? uiTheme::accent
-                       : uiTheme::rule,
-        scale);
-    if (selected) uiControls::selectionRule(ui, bounds, uiTheme::accent, scale);
-}
-
 bool drawToolbarControl(
     UiContext& ui,
     const ToolbarControl& control,
@@ -286,16 +270,16 @@ bool drawToolbarControl(
 {
     if (control.bounds.size.x <= 0.0f || control.bounds.size.y <= 0.0f)
         return false;
-    ui.pushClip(control.bounds);
     const auto tone = control.accented ? uiControls::ButtonTone::Accent
                                        : uiControls::ButtonTone::Normal;
-    const bool focused =
-        showFocus && interaction.focused == commandId(control.command);
+    const auto id = commandId(control.command);
+    const bool focused = showFocus && interaction.focused == id;
     const bool selectedTool = control.accented && control.enabled &&
         control.command != MakerCommand::TestPlay &&
         control.command != MakerCommand::ReturnToMaker;
     if (selectedTool) {
-        drawChoiceTile(ui, control.bounds, true, focused, scale);
+        makerControls::choiceTile(
+            ui, interaction, id, control.bounds, true, focused, scale);
     } else {
         (void)uiControls::button(
             ui,
@@ -306,6 +290,7 @@ bool drawToolbarControl(
               .enabled = control.enabled,
               .contentScale = 0.72f * scale });
     }
+    ui.pushClip(control.bounds);
     const float normalTextSize = 24.0f * 0.72f * scale;
     UiRect labelBounds = control.bounds;
     const Vec4 labelInk = selectedTool
@@ -331,8 +316,7 @@ bool drawToolbarControl(
             fitLabel(ui, control.label, normalTextSize, innerWidth));
     }
     ui.popClip();
-    return control.enabled &&
-        interaction.activated == commandId(control.command);
+    return control.enabled && interaction.activated == id;
 }
 
 std::array<ToolbarControl, toolbarControlCount> toolbarControls(
@@ -728,9 +712,14 @@ MakerCommand drawToolbar(
 {
     MakerCommand command = MakerCommand::None;
     for (const auto& control : controls) {
+        // Floating board controls own only their individual rectangles. Keep
+        // their paper edges inside those bounds so they don't shade the puzzle.
+        const bool onBoard = ui.contains(layout.board, control.bounds.position);
+        if (onBoard) ui.pushClip(control.bounds);
         if (drawToolbarControl(
                 ui, control, interaction, showFocus, layout.scale))
             command = control.command;
+        if (onBoard) ui.popClip();
     }
     const auto lower = std::ranges::find(
         controls, MakerCommand::LayerDown, &ToolbarControl::command);
@@ -766,8 +755,8 @@ void MakerView::drawChrome(UiContext& ui, const MakerLayout& layout)
         { { right, board.position.y }, { width - right, board.size.y } },
         background);
     ui.rect({ { 0.0f, bottom }, { width, height - bottom } }, background);
-    ui.rect(layout.toolbar, chrome);
-    ui.rect(layout.footer, chrome);
+    ui.paperRect(layout.toolbar, chrome, UiPaper::Strip, scale);
+    ui.paperRect(layout.footer, chrome, UiPaper::Strip, scale);
     ui.panel(layout.palette);
     ui.divider({ { 0.0f, layout.toolbar.size.y - scale }, { width, scale } });
     ui.divider({ layout.footer.position, { width, scale } });
@@ -1167,7 +1156,7 @@ void drawPlacementHint(
     }
     ui.pushClip(board);
     const Vec4 color = blocked ? errorInk : accentInk;
-    ui.latticeSurface(hintBounds, uiTheme::paper, color, scale);
+    ui.latticeSurface(hintBounds, uiTheme::paper, color, scale, UiPaper::Raised);
     uiControls::selectionRule(ui, hintBounds, color, scale);
     float y = hintBounds.position.y + inset * 0.5f;
     for (const auto& line : lines) {
@@ -1245,7 +1234,7 @@ void drawLinkOverlay(
                 center = center + normal * (clearance + 5.0f * scale);
             }
             const UiRect label { center - size * 0.5f, size };
-            ui.rect(label, background);
+            ui.paperRect(label, background, UiPaper::Raised, scale);
             ui.pushClip(label);
             ui.centeredText(label, line.label, ink, textSize);
             ui.popClip();
@@ -1552,11 +1541,13 @@ MakerViewAction drawLinkInspector(
         if (ui.visibleRect(row).size.y <= 0.0f) continue;
         const bool active = inspector.activeGroup == i;
         const UiControlId id = firstLinkGroupId + i;
-        drawChoiceTile(
+        makerControls::choiceTile(
             ui,
+            interaction,
+            id,
             row,
             active,
-            interaction.focused == id || interaction.hovered == id,
+            interaction.focused == id,
             scale);
         if (interaction.activated == id && !active) {
             result.command = MakerCommand::AssignLinkGroup;
@@ -2793,14 +2784,14 @@ MakerViewAction MakerView::drawVariationMenu(
         const auto& option = options[index];
         const auto id = 100 + index;
         const bool focused = interaction.focused == id;
-        const bool highlighted = focused || interaction.hovered == id;
-        drawChoiceTile(ui, option.bounds, option.selected, highlighted, 0.65f * scale);
+        makerControls::choiceTile(
+            ui, interaction, id, option.bounds, option.selected, focused, 0.65f * scale);
         const UiRect icon { option.bounds.position + Vec2 { 5, 5 } * scale,
                             option.bounds.size - Vec2 { 10, 10 } * scale };
         if (option.randomVariation.value_or(false)) {
             ui.centeredText(icon, "Random", accentInk, 10.0f * scale);
         } else if (option.color) {
-            ui.rect(icon, *option.color);
+            ui.paperRect(icon, *option.color, UiPaper::Swatch, scale);
         } else if (option.decoration && option.orientation) {
             makerPaletteVariants::drawDecorationOrientation(
                 ui, icon, *option.decoration, option.selected);
@@ -3495,7 +3486,8 @@ MakerViewAction MakerView::drawEditorControls(
             const bool collapsed = collapsedSections[section];
             const bool focused = interaction.focused == id;
             if (focused || interaction.hovered == id)
-                drawChoiceTile(ui, bounds, false, focused, scale);
+                makerControls::choiceTile(
+                    ui, interaction, id, bounds, false, focused, scale);
             const Vec4 labelInk = accentInk;
             const float labelWidth =
                 ui.measureText(groups[section].label, 15.0f * scale).x;
@@ -3537,8 +3529,8 @@ MakerViewAction MakerView::drawEditorControls(
                      selectedTile(*tile, state.brush));
         const bool focused =
             input.interactive && paletteKeyboardFocus_ && focus_ == id;
-        if (selected || focused || interaction.hovered == id)
-            drawChoiceTile(ui, bounds, selected, focused, scale);
+        makerControls::choiceTile(
+            ui, interaction, id, bounds, selected, focused, scale);
         if (interaction.activated == id) {
             if (decoration) {
                 auto brush =
@@ -3597,21 +3589,16 @@ MakerViewAction MakerView::drawEditorControls(
                 Vec2 { 22.0f, 22.0f } * scale,
             };
             const auto dotId = firstVariationDotId + id;
-            const bool active =
-                interaction.hovered == dotId || interaction.focused == dotId;
             const Vec4 color = decoration
                 ? makerPaletteVariants::decorationColor(*decoration)
                 : makerPaletteVariants::tileSwatchColor(*tile).value_or(
                       accentInk);
-            ui.buttonSurface(
-                dot,
-                uiTheme::field,
-                active ? uiTheme::brass : uiTheme::rule,
-                0.55f * scale);
-            ui.rect(
+            makerControls::choiceTile(
+                ui, interaction, dotId, dot, false, interaction.focused == dotId, 0.55f * scale);
+            ui.paperRect(
                 { dot.position + Vec2 { 4, 4 } * scale,
                   dot.size - Vec2 { 8, 8 } * scale },
-                color);
+                color, UiPaper::Swatch, scale);
             if (interaction.activated == dotId) {
                 variationTile_ = tile;
                 variationDecoration_ = decoration;
@@ -3704,8 +3691,8 @@ MakerCommand MakerView::drawPlaytest(
         true,
         true,
     };
+    ui.paperRect(layout.toolbar, chrome, UiPaper::Strip, scale);
     ui.pushClip(layout.toolbar);
-    ui.rect(layout.toolbar, chrome);
     ui.divider({ { 0.0f, std::max(0.0f, layout.toolbar.size.y - scale) },
                  { width, scale } });
     const std::string_view title = solved ? "Draft solved" : "Test Play";
@@ -3959,7 +3946,7 @@ MakerOverworldMapAction MakerView::drawOverworldMap(
         description,
         mutedInk,
         15.0f * scale);
-    ui.rect(map, background);
+    ui.paperRect(map, background, UiPaper::Inset, scale);
     ui.pushClip(map);
     const float stroke = std::min(scale, pitch * 0.18f);
     for (int column = 0; pitch > 0.0f && column <= columns; ++column) {
@@ -4016,8 +4003,9 @@ MakerOverworldMapAction MakerView::drawOverworldMap(
         const UiRect face { cell.position + Vec2 { cellInset, cellInset },
                             cell.size -
                                 Vec2 { 2.0f * cellInset, 2.0f * cellInset } };
-        if ((selected || highlight) && pitch >= 18.0f * scale) {
-            drawChoiceTile(ui, face, selected, highlight, scale);
+        if (pitch >= 18.0f * scale) {
+            makerControls::choiceTile(
+                ui, interaction, id, face, selected, highlight, scale);
         } else {
             ui.rect(
                 face,
@@ -4392,8 +4380,8 @@ MakerCameraDialogAction MakerView::drawCameraDialog(
             return UiRect { position(y) + Vec2 { offset, 0.0f },
                             { buttonWidth, height * scale } };
         };
-    ui.pushClip(panel);
     ui.panel(panel, UiPanelPattern::Lattice);
+    ui.pushClip(panel);
     drawFittedHeading(
         ui, position(12.0f), "Board Camera", ink, 24.0f * scale, width);
     ui.divider({ position(45.0f), { width, scale } });
@@ -4979,9 +4967,9 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
     auto discardButton = dialog.footerButton(132.0f);
     discardButton.position.x = contentX;
     if (previewingResize) {
-        ui.pushClip(previewPanel);
-        ui.rect(previewPanel, chrome);
+        ui.paperRect(previewPanel, chrome, UiPaper::Strip, scale);
         drawDialogPanel(ui, panel, copy.title, inset, scale);
+        ui.pushClip(previewPanel);
     } else {
         dialog.draw(ui, copy.title);
     }
@@ -5257,10 +5245,10 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
         const auto drawSwatch =
             [&](float y, Vec4 color, std::string_view label) {
                 const Vec2 position { contentX, panel.position.y + y * scale };
-                ui.rect(
+                ui.paperRect(
                     { position + Vec2 { 0.0f, 3.0f } * scale,
                       Vec2 { 11.0f, 11.0f } * scale },
-                    color);
+                    color, UiPaper::Swatch, scale);
                 ui.text(
                     position + Vec2 { 18.0f, 0.0f } * scale,
                     label,

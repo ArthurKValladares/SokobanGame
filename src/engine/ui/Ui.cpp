@@ -375,23 +375,44 @@ void UiContext::rect(UiRect rectValue, Vec4 color, float cornerRadius)
     });
 }
 
-void UiContext::latticeSurface(UiRect bounds, Vec4 fill, Vec4 edge, float scale)
+float UiContext::paperScale(float scale) const
 {
-    drawLatticeSurface(bounds, fill, edge, { uiTheme::brass, scale, UiSurfaceShape::Etched });
+    // Keep the dense Maker toolbars light without reducing text or hit targets.
+    return std::clamp(scale, 0.4f, 2.0f) * (plainStyle_ ? 0.58f : 1.0f);
 }
 
-void UiContext::buttonSurface(UiRect bounds, Vec4 fill, Vec4 edge, float scale)
+void UiContext::paperRect(UiRect bounds, Vec4 fill, UiPaper paper, float scale)
 {
-    drawLatticeSurface(bounds, fill, edge, { {}, scale, UiSurfaceShape::Plain });
+    if (bounds.size.x <= 0.0f || bounds.size.y <= 0.0f || fill.w <= 0.0f) return;
+    pushCommand({
+        .kind = UiDrawKind::Solid,
+        .paper = paper,
+        .paperScale = paperScale(scale),
+        .rect = bounds,
+        .color = fill,
+    });
 }
 
-void UiContext::drawLatticeSurface(UiRect bounds, Vec4 fill, Vec4 edge, UiDrawCommand::LatticeStyle style)
+void UiContext::latticeSurface(UiRect bounds, Vec4 fill, Vec4 edge, float scale, UiPaper paper)
+{
+    drawLatticeSurface(bounds, fill, edge, { uiTheme::brass, scale, UiSurfaceShape::Etched }, paper);
+}
+
+void UiContext::buttonSurface(UiRect bounds, Vec4 fill, Vec4 edge, float scale, UiPaper paper)
+{
+    drawLatticeSurface(bounds, fill, edge, { {}, scale, UiSurfaceShape::Plain }, paper);
+}
+
+void UiContext::drawLatticeSurface(
+    UiRect bounds, Vec4 fill, Vec4 edge, UiDrawCommand::LatticeStyle style, UiPaper paper)
 {
     if (bounds.size.x <= 0.0f || bounds.size.y <= 0.0f) return;
     style.scale = std::clamp(style.scale, 0.4f, 2.0f);
     if (plainStyle_) style.shape = UiSurfaceShape::Plain;
     pushCommand({
         .kind = UiDrawKind::LatticeSurface,
+        .paper = paper,
+        .paperScale = paperScale(style.scale),
         .rect = bounds,
         .uvRect = { {}, { 1.0f, 1.0f } },
         .color = fill,
@@ -480,24 +501,21 @@ void UiContext::panel(UiRect rectValue, UiPanelPattern pattern)
 {
     if (rectValue.size.x <= 2.0f || rectValue.size.y <= 2.0f) return;
     const float scale = std::clamp(std::min(rectValue.size.x, rectValue.size.y) / 420.0f, 0.45f, 1.5f);
-    const Vec2 inset { scale, scale };
-    rect({ rectValue.position + Vec2 { 0.0f, 4.0f * scale }, rectValue.size },
-        { 0.007f, 0.015f, 0.017f, 0.28f }, 3.0f * scale);
-    rect(rectValue, uiTheme::rule, 3.0f * scale);
-    const UiRect sheet { rectValue.position + inset, rectValue.size - inset * 2.0f };
     pushCommand({
         .kind = UiDrawKind::PanelPaper,
-        .rect = sheet,
+        .paper = UiPaper::Sheet,
+        .paperScale = paperScale(scale),
+        .rect = rectValue,
         .uvRect = { {}, { 1.0f, 1.0f } },
         .color = uiTheme::paper,
         .effectOptions = { scale },
-        .cornerRadius = 2.0f * scale,
         .panelPattern = plainStyle_ ? UiPanelPattern::Plain : pattern,
     });
 }
 
 void UiContext::divider(UiRect rectValue)
 {
+    // Dividers are printed on the sheet and cast no shadow of their own.
     rect(rectValue, uiTheme::rule);
 }
 

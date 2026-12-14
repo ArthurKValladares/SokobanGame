@@ -353,6 +353,11 @@ UiSearchPickerResult UiSearchPicker::draw(
         }
     }
 
+    const auto choicePaper = [&](UiControlId id, bool selected) {
+        const bool hovered = interaction.hovered == id;
+        if (hovered && interaction.held == id) return UiPaper::Pressed;
+        return selected ? UiPaper::Selected : buttonPaper(false, hovered, false, input.interactive);
+    };
     if (tabbed) {
         for (std::size_t i = 0; i < tabBounds.size(); ++i) {
             const UiControlId id = firstTabId + i;
@@ -360,7 +365,7 @@ UiSearchPickerResult UiSearchPicker::draw(
             const bool active = i == tab_;
             const auto edge = active ? uiTheme::accent : uiTheme::rule;
             ui.buttonSurface(bounds, active ? uiTheme::selectedField : uiTheme::field,
-                interaction.focused == id ? uiTheme::brass : edge, scale);
+                interaction.focused == id ? uiTheme::brass : edge, scale, choicePaper(id, active));
             if (active) uiControls::selectionRule(ui, bounds, uiTheme::accent, scale);
             const float textSize = 19.0f * scale;
             const float width = ui.measureText(options.tabs[i], textSize).x;
@@ -370,7 +375,7 @@ UiSearchPickerResult UiSearchPicker::draw(
         }
     }
     ui.pushClip(list);
-    if (hasMatches) ui.rect(list, uiTheme::field);
+    if (hasMatches) ui.paperRect(list, uiTheme::field, UiPaper::Inset, scale);
     if (!hasMatches && options.error.empty()) {
         ui.text(
             list.position,
@@ -386,9 +391,9 @@ UiSearchPickerResult UiSearchPicker::draw(
             matches[index].label == options.currentChoice;
         if (selected || interaction.focused == id) {
             ui.buttonSurface(row, selected ? uiTheme::selectedField : uiTheme::field,
-                interaction.focused == id ? uiTheme::brass : uiTheme::rule, scale);
+                interaction.focused == id ? uiTheme::brass : uiTheme::rule, scale, choicePaper(id, selected));
         } else if (interaction.hovered == id) {
-            ui.rect(row, uiTheme::paper);
+            ui.paperRect(row, uiTheme::paper, choicePaper(id, false), scale);
         }
         if (selected) uiControls::selectionRule(ui, row, uiTheme::accent, scale);
         if (applied) {
@@ -403,7 +408,6 @@ UiSearchPickerResult UiSearchPicker::draw(
             if (!availableColumn(index, column)) continue;
             const auto bounds = actionBounds(row, column, index);
             const bool rename = column == RowColumn::Rename;
-            ui.pushClip(bounds);
             (void)uiControls::button(
                 ui,
                 interaction,
@@ -411,6 +415,7 @@ UiSearchPickerResult UiSearchPicker::draw(
                 bounds,
                 "",
                 rename ? Tone::Normal : Tone::Danger, scale);
+            ui.pushClip(bounds);
             ui.centeredText(
                 bounds,
                 rename ? options.rowRenameLabel : options.rowDeleteLabel,

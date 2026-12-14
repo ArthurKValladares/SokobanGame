@@ -3000,11 +3000,11 @@ void Application::drawAssetLoadingOverlay(Vec2 viewport)
         .position = panel.position + Vec2 { 18, 39 } * scale,
         .size = Vec2 { 424, 6 } * scale,
     };
-    ui_.rect(track, uiTheme::paperShade, 3.0f * scale);
-    ui_.rect({
+    ui_.paperRect(track, uiTheme::paperShade, UiPaper::Inset, scale);
+    ui_.paperRect({
         .position = track.position,
         .size = { track.size.x * progress, track.size.y },
-    }, uiTheme::accent, 3.0f * scale);
+    }, uiTheme::accent, UiPaper::Inset, scale);
 
     char detail[96] {};
     std::snprintf(detail, sizeof(detail), "%u / %u ready  -  %u pending",

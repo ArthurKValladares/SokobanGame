@@ -64,7 +64,8 @@ void drawColorField(
     UiRect bounds,
     Vec3 hueColor,
     Vec2 indicator,
-    float scale)
+    float scale,
+    UiPaper handle)
 {
     constexpr Vec3 white { 1.0f, 1.0f, 1.0f };
     ui.colorGradient(bounds, { white, hueColor, {}, {} });
@@ -73,11 +74,11 @@ void drawColorField(
     const Vec3 sample = lerp(white, hueColor, indicator.x) * (1.0f - indicator.y);
     const Vec2 radius = Vec2 { 6.0f, 6.0f } * scale;
     const Vec2 inner = Vec2 { 4.0f, 4.0f } * scale;
-    ui.rect({ point - radius, radius * 2.0f }, ink);
+    ui.paperRect({ point - radius, radius * 2.0f }, ink, handle, scale);
     ui.latticeSurface({ point - inner, inner * 2.0f }, opaque(sample), uiTheme::onAccent, scale);
 }
 
-void drawHueBar(UiContext& ui, UiRect bounds, float hue, float scale)
+void drawHueBar(UiContext& ui, UiRect bounds, float hue, float scale, UiPaper handle)
 {
     const float step = bounds.size.x / 6.0f;
     for (int segment = 0; segment < 6; ++segment) {
@@ -93,7 +94,7 @@ void drawHueBar(UiContext& ui, UiRect bounds, float hue, float scale)
     const Vec2 center = bounds.position +
         Vec2 { bounds.size.x * hue / 360.0f, bounds.size.y * 0.5f };
     const Vec2 radius = Vec2 { 7.0f, 7.0f } * scale;
-    ui.latticeSurface({ center - radius, radius * 2.0f }, uiTheme::field, ink, scale);
+    ui.latticeSurface({ center - radius, radius * 2.0f }, uiTheme::field, ink, scale, handle);
     const Vec2 chip = Vec2 { 3.5f, 3.5f } * scale;
     ui.rect({ center - chip, chip * 2.0f }, opaque(colorValues::fromHsv({ hue, 1.0f, 1.0f })));
 }
@@ -346,17 +347,19 @@ UiColorPickerAction UiColorPicker::draw(
 
     (void)updateField(false);
     if (pointer) adjusting_ = false;
-    if (const auto point = ui.dragPosition("color.saturation-value", sv)) {
+    const auto svPointer = ui.dragPosition("color.saturation-value", sv);
+    if (svPointer) {
         adjusting_ = false;
         setHsv(
             hue_,
-            normalized(point->x, sv.position.x, sv.size.x),
-            1.0f - normalized(point->y, sv.position.y, sv.size.y));
+            normalized(svPointer->x, sv.position.x, sv.size.x),
+            1.0f - normalized(svPointer->y, sv.position.y, sv.size.y));
     }
-    if (const auto point = ui.dragPosition("color.hue", hue)) {
+    const auto huePointer = ui.dragPosition("color.hue", hue);
+    if (huePointer) {
         adjusting_ = false;
         setHsv(
-            360.0f * normalized(point->x, hue.position.x, hue.size.x),
+            360.0f * normalized(huePointer->x, hue.position.x, hue.size.x),
             saturation_,
             value_);
     }
@@ -384,8 +387,8 @@ UiColorPickerAction UiColorPicker::draw(
 
     ui.panel(panel, UiPanelPattern::Diamonds);
     const UiRect header { panel.position, { panelSize.x, headerHeight } };
-    ui.rect(
-        header, headerGrab_ || ui.hovered(header) ? activeTitleBar : titleBar);
+    ui.paperRect(header, headerGrab_ || ui.hovered(header) ? activeTitleBar : titleBar,
+        headerGrab_ ? UiPaper::Pressed : UiPaper::Strip, scale);
     const UiRect title = boundsAt(20.0f, 12.0f, logicalSize.x - 69.0f, 32.0f);
     ui.pushClip(title);
     ui.heading(title.position, title_, ink, 25.0f * scale);
@@ -401,8 +404,10 @@ UiColorPickerAction UiColorPicker::draw(
         sv,
         colorValues::fromHsv({ hue_, 1.0f, 1.0f }),
         { saturation_, 1.0f - value_ },
-        scale);
-    drawHueBar(ui, hue, hue_, scale);
+        scale,
+        svPointer && ui.mouseDown() ? UiPaper::Pressed : UiPaper::Handle);
+    drawHueBar(ui, hue, hue_, scale,
+        huePointer && ui.mouseDown() ? UiPaper::Pressed : UiPaper::Handle);
     ui.latticeSurface(swatch, opaque(color_), ink, scale);
     ui.text(
         swatch.position + Vec2 { 66.0f, 2.0f } * scale,
@@ -481,8 +486,7 @@ UiColorPickerAction UiColorPicker::draw(
                             UiRect bounds,
                             std::string_view label,
                             uiControls::ButtonTone tone) {
-        ui.pushClip(bounds);
-        const bool pressed = uiControls::button(
+        return uiControls::button(
             ui,
             bounds,
             label,
@@ -492,8 +496,6 @@ UiColorPickerAction UiColorPicker::draw(
                 .activate = interaction.activated == id,
                 .contentScale = 0.73f * scale,
             });
-        ui.popClip();
-        return pressed;
     };
     const bool copied =
         button(copyId, copy, "Copy HEX", uiControls::ButtonTone::Normal);

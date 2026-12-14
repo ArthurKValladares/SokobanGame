@@ -186,15 +186,16 @@ void verifyPaperPatterns(const ImageData& lattice, const ImageData& diamonds, Ui
     }
 }
 
-void verifyPlainButton(const ImageData& image, const UiDrawCommand& button)
+void verifyPaperButton(const ImageData& image, const UiDrawCommand& button)
 {
+    verify(button.paper == UiPaper::Focused, "The focused button lost its raised paper style");
     const auto firstPixel = [](float start, float length, int direction) {
         // Pixel centers in the rectangular half-open interval [start, end).
         return direction > 0 ? static_cast<int>(std::ceil(start - 0.5f))
             : static_cast<int>(std::ceil(start + length - 0.5f)) - 1;
     };
     const float scale = button.lattice.scale;
-    const int middle = static_cast<int>(std::lround(4.0f * scale));
+    const int middle = static_cast<int>(std::lround(6.0f * scale));
     for (int dy : { 1, -1 }) {
         for (int dx : { 1, -1 }) {
             const int x = firstPixel(button.rect.position.x, button.rect.size.x, dx);
@@ -217,10 +218,18 @@ void verifyPlainButton(const ImageData& image, const UiDrawCommand& button)
                    contrast(middle, 0, middle, middle) > 12,
                 "A start action corner is transparent or its rectangular outline is missing");
 
-            // The fill inside each corner stays uniform up to the label padding.
-            const int inset = static_cast<int>(std::ceil(2.0f * scale));
+            // Keep the square corners plain, allowing for a narrow brass focus stripe
+            // down the leading edge and a paper highlight at the top.
+            if (dx > 0) {
+                const auto stripe = pixel(static_cast<int>(2.0f * scale), middle);
+                verify(std::to_integer<int>(image.rgba.at(stripe)) >
+                       std::to_integer<int>(image.rgba.at(stripe + 1)) + 15,
+                    "The focused button is missing its brass edge");
+            }
+            const int inset = static_cast<int>(std::ceil(3.0f * scale));
+            const int left = dx > 0 ? static_cast<int>(std::ceil(4.5f * scale)) : inset;
             for (int v = inset; v <= 10.0f * scale; ++v) {
-                for (int u = inset; u <= 10.0f * scale; ++u) {
+                for (int u = left; u <= 10.0f * scale; ++u) {
                     verify(contrast(u, v, middle, middle) <= 1,
                         "A focused start action has an ornament inside its frame");
                 }
@@ -292,7 +301,7 @@ void verifyMenuOverlays(SDL_Window* window, const std::filesystem::path& root,
         return isButton(command) && command.color == uiTheme::accent;
     });
     verify(selection != commands.end(), "The start menu has no focused action surface");
-    verifyPlainButton(start, *selection);
+    verifyPaperButton(start, *selection);
     OptionsMenuView options;
     OptionsMenuState mainPage { .open = true, .page = OptionsMenuPage::Main };
     const auto mainRows = optionsMenuRows(mainPage, userSettings);
@@ -353,6 +362,26 @@ void verifyMenuOverlays(SDL_Window* window, const std::filesystem::path& root,
     const auto lattice = capture("paper-lattice.png", [&] { ui.panel(sample, UiPanelPattern::Lattice); });
     const auto diamonds = capture("paper-diamonds.png", [&] { ui.panel(sample, UiPanelPattern::Diamonds); });
     verifyPaperPatterns(lattice, diamonds, sample);
+
+    // Compare identical buttons against the same paper with and without relief.
+    const UiRect raised { sample.position + Vec2 { 50, 80 }, { 150, 40 } };
+    const UiRect pressed { raised.position + Vec2 { 0, 80 }, raised.size };
+    const auto states = capture("paper-controls.png", [&] {
+        ui.panel(sample, UiPanelPattern::Plain);
+        ui.buttonSurface(raised, uiTheme::field, uiTheme::rule, 1, UiPaper::Raised);
+        ui.buttonSurface(pressed, uiTheme::field, uiTheme::rule, 1, UiPaper::Pressed);
+    });
+    const auto red = [&](Vec2 position) {
+        const auto index = std::size_t(position.y) * states.width + std::size_t(position.x);
+        return std::to_integer<int>(states.rgba.at(index * 4));
+    };
+    const Vec2 below { 75, 43 };
+    verify(red(raised.position + below) + 12 < red(pressed.position + below),
+        "The raised paper button needs a contact shadow that disappears when pressed");
+    const Vec2 bottom = sample.position + Vec2 { 80, sample.size.y };
+    verify(red(bottom + Vec2 { 0, 2 }) > 225 && red(bottom + Vec2 { 0, 6 }) > 225 &&
+           red(bottom + Vec2 { 0, 4 }) < 205,
+        "The two offset sheets under the popup are missing their cut edges");
 }
 
 ImageData verifyPreview(SDL_Window* window, const std::filesystem::path& root,

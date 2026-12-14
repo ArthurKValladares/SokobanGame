@@ -1,5 +1,6 @@
 #include "engine/ui/MakerMoodDialog.hpp"
 
+#include "engine/ui/MakerControls.hpp"
 #include "engine/ui/UiControls.hpp"
 #include "engine/ui/UiTheme.hpp"
 
@@ -113,9 +114,9 @@ MakerMoodDialog::Action MakerMoodDialog::draw(
         return UiRect { panel.position + Vec2 { 12.0f + x, y } * scale,
                         Vec2 { w, h } * scale };
     };
-    ui.rect(sidebar, uiTheme::paperShade);
-    ui.pushClip(panel);
+    ui.paperRect(sidebar, uiTheme::paperShade, UiPaper::Strip, scale);
     ui.panel(panel, UiPanelPattern::Lattice);
+    ui.pushClip(panel);
     ui.heading(
         bounds(0, 8, width, 26).position, "Custom mood", ink, 23.0f * scale);
     ui.text(
@@ -175,7 +176,7 @@ MakerMoodDialog::Action MakerMoodDialog::draw(
         "Color to edit",
         mutedInk,
         14.0f * scale);
-    ui.rect(bounds(width - 24, 178, 24, 14), mutedInk);
+    ui.paperRect(bounds(width - 24, 178, 24, 14), mutedInk, UiPaper::Swatch, scale);
     ui.rect(
         bounds(width - 23, 179, 22, 12),
         { std::min(color.x, 1.0f),
@@ -243,13 +244,8 @@ MakerMoodDialog::Action MakerMoodDialog::draw(
                                  : uiControls::ButtonTone::Normal;
         const bool selected = accent && id != saveId;
         if (selected) {
-            ui.buttonSurface(
-                region.bounds,
-                uiTheme::selectedField,
-                focus_ == id ? uiTheme::brass : uiTheme::accent,
-                scale);
-            uiControls::selectionRule(
-                ui, region.bounds, uiTheme::accent, scale);
+            makerControls::choiceTile(
+                ui, interaction, id, region.bounds, true, focus_ == id, scale);
         } else {
             (void)uiControls::button(
                 ui,

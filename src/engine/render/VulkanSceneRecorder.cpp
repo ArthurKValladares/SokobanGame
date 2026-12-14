@@ -84,17 +84,34 @@ static_assert(static_cast<uint32_t>(DrawMaterialMode::GltfMaterial)
     case UiDrawKind::TextureImage:
         return DrawMaterialMode::TextureImage;
     case UiDrawKind::PanelPaper:
-        return command.panelPattern == UiPanelPattern::Plain ?
-            DrawMaterialMode::Untextured : DrawMaterialMode::PanelArtwork;
+        return DrawMaterialMode::PanelArtwork;
     case UiDrawKind::ColorGradient:
         return DrawMaterialMode::UiColorGradient;
     case UiDrawKind::LatticeSurface:
         return DrawMaterialMode::UiLatticeSurface;
     case UiDrawKind::Solid:
+        return command.paper == UiPaper::Flat ?
+            DrawMaterialMode::Untextured : DrawMaterialMode::UiLatticeSurface;
     case UiDrawKind::Line:
         break;
     }
     return DrawMaterialMode::Untextured;
+}
+
+// Include the shadow in the same quad as its face. Keep the UI's layout,
+// clipping and interaction coordinates independent of the material.
+[[nodiscard]] constexpr float paperPadding(const UiDrawCommand& command)
+{
+    switch (command.paper) {
+    case UiPaper::Sheet: return 30.0f * command.paperScale;
+    case UiPaper::Focused:
+    case UiPaper::Hovered:
+    case UiPaper::Raised: return 9.0f * command.paperScale;
+    case UiPaper::Handle:
+    case UiPaper::Strip:
+    case UiPaper::Swatch: return 6.0f * command.paperScale;
+    default: return 0.0f;
+    }
 }
 
 [[nodiscard]] VkRect2D uiScissor(UiRect clip, Vec2 viewport, VkExtent2D target)
@@ -5267,24 +5284,16 @@ private:
         Vec2 viewportSize,
         const RenderFrameData::Lighting& lighting)
     {
-        const float left =
-            -1.0f + 2.0f * command.rect.position.x /
-                viewportSize.x;
-        const float right =
-            -1.0f + 2.0f *
-                (command.rect.position.x +
-                 command.rect.size.x) /
-                viewportSize.x;
-        const float top =
-            1.0f - 2.0f * command.rect.position.y /
-                viewportSize.y;
-        const float bottom =
-            1.0f - 2.0f *
-                (command.rect.position.y +
-                 command.rect.size.y) /
-                viewportSize.y;
+        const float pad = paperPadding(command);
+        const Vec2 padding { pad, pad };
+        const Vec2 low = command.rect.position - padding;
+        const Vec2 high = command.rect.position + command.rect.size + padding;
+        const float left = -1.0f + 2.0f * low.x / viewportSize.x;
+        const float right = -1.0f + 2.0f * high.x / viewportSize.x;
+        const float top = 1.0f - 2.0f * low.y / viewportSize.y;
+        const float bottom = 1.0f - 2.0f * high.y / viewportSize.y;
         if (command.kind == UiDrawKind::Line ||
-            (command.kind == UiDrawKind::Solid && command.cornerRadius <= 0.0f)) {
+            (command.kind == UiDrawKind::Solid && command.paper == UiPaper::Flat && command.cornerRadius <= 0.0f)) {
             std::array vertices {
                 Vec3 { left, top, 0.0f },
                 Vec3 { right, top, 0.0f },
@@ -5328,7 +5337,11 @@ private:
             passData[1].z = command.lattice.scale;
             passData[1].w = static_cast<float>(command.lattice.shape);
         } else if (command.kind == UiDrawKind::PanelPaper) {
-            passData[1].z = command.panelPattern == UiPanelPattern::Diamonds ? 1.0f : 0.0f;
+            passData[1].z = static_cast<float>(command.panelPattern);
+        }
+        if (command.paper != UiPaper::Flat) {
+            passData[2] = { static_cast<float>(command.paper), command.paperScale, pad,
+                            command.kind == UiDrawKind::LatticeSurface ? 1.0f : 0.0f };
         }
         const GpuDrawInstance constants {
             .vertices = {

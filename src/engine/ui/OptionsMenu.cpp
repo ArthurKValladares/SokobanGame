@@ -1532,7 +1532,7 @@ void drawSettingCaption(const OptionsRowDraw& d, std::string_view value = {})
     const UiRect heading = d.layout.tree.rect(d.rowLayout.primary);
     const bool highlighted = d.focused && d.row.enabled;
     if (highlighted) {
-        ui.buttonSurface(heading, uiTheme::accent, uiTheme::brass, d.contentScale);
+        ui.buttonSurface(heading, uiTheme::accent, uiTheme::brass, d.contentScale, UiPaper::Focused);
     }
     const float padding = 14.0f * d.contentScale;
     const float size = std::min(22.0f * d.contentScale, heading.size.y * 0.82f);

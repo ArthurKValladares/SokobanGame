@@ -225,7 +225,8 @@ UiTextFieldResult UiTextField::draw(
     scrollX_ = std::clamp(scrollX_, 0.0f, maxScroll);
 
     ui.latticeSurface(bounds, options.enabled ? uiTheme::field : uiTheme::paperShade,
-        focused ? uiTheme::brass : uiTheme::rule, scale);
+        focused ? uiTheme::brass : uiTheme::rule, scale,
+        options.enabled ? UiPaper::Inset : UiPaper::Disabled);
     ui.pushClip(content);
     const Vec2 origin { content.position.x - scrollX_,
                         content.position.y +

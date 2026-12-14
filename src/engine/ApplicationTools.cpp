@@ -33,6 +33,7 @@
 #include <vector>
 
 #if SOKOBAN_ENABLE_DEBUG_UI
+#include "engine/DebugUiColors.hpp"
 #include <imgui.h>
 #endif
 
@@ -222,7 +223,7 @@ void ApplicationTools::drawShaderHotReloadPanel(const VulkanRenderer& renderer)
     ImGui::TextWrapped("%s", shaderReloadStatus_.c_str());
     if (!renderer.shaderReloadError().empty()) {
         ImGui::TextColored(
-            ImVec4(1.0f, 0.45f, 0.4f, 1.0f),
+            debugUiColors::error(),
             "Pipelines were not rebuilt: %s",
             renderer.shaderReloadError().c_str());
     }
@@ -282,7 +283,7 @@ void ApplicationTools::drawShaderHotReloadOverlay(const VulkanRenderer& renderer
         ImGuiWindowFlags_NoDocking;
     if (ImGui::Begin("##ShaderCompileFailed", nullptr, flags)) {
         ImGui::TextColored(
-            ImVec4(1.0f, 0.45f, 0.4f, 1.0f),
+            debugUiColors::error(),
             shaderCompileFailed_ ? "Shader compile failed"
                                  : "Shader pipelines failed to rebuild");
         const std::string& detail = shaderCompileFailed_

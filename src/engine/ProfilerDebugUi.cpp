@@ -1,5 +1,6 @@
 #include "engine/ProfilerDebugUi.hpp"
 
+#include "engine/DebugUiColors.hpp"
 #include "engine/PerformanceAnalysis.hpp"
 #include "engine/Profiler.hpp"
 #include "engine/render/RenderTypes.hpp"
@@ -82,11 +83,19 @@ void drawTimingHistory(
         const float y = maximum.y - std::clamp(value / scale, 0.0f, 1.0f) * size.y;
         return ImVec2 { x, y };
     };
+    const bool light = debugUiColors::lightBackground();
+    const ImVec4 totalColor = light ? ImVec4(0.05f, 0.35f, 0.55f, 1.0f)
+                                    : ImVec4(0.41f, 0.80f, 1.0f, 1.0f);
+    const ImVec4 rendererColor = light ? ImVec4(0.15f, 0.40f, 0.22f, 1.0f)
+                                       : ImVec4(0.47f, 0.92f, 0.57f, 1.0f);
+    const ImVec4 gpuColor = light ? ImVec4(0.48f, 0.21f, 0.58f, 1.0f)
+                                  : ImVec4(0.82f, 0.49f, 1.0f, 1.0f);
+    const ImVec4 budgetColor = debugUiColors::warning();
     const float budgetY = point(0, budget, 1).y;
     draw->AddLine(
         { minimum.x, budgetY },
         { maximum.x, budgetY },
-        IM_COL32(240, 185, 70, 190));
+        ImGui::GetColorU32(budgetColor));
 
     const auto line = [&](const std::vector<float>& values, ImU32 color) {
         for (std::size_t index = 1; index < values.size(); ++index) {
@@ -99,12 +108,12 @@ void drawTimingHistory(
             }
         }
     };
-    line(total, IM_COL32(105, 205, 255, 255));
-    line(renderer, IM_COL32(120, 235, 145, 255));
-    line(gpu, IM_COL32(210, 125, 255, 255));
+    line(total, ImGui::GetColorU32(totalColor));
+    line(renderer, ImGui::GetColorU32(rendererColor));
+    line(gpu, ImGui::GetColorU32(gpuColor));
     draw->AddText(
         { minimum.x + 6.0f, minimum.y + 5.0f },
-        IM_COL32(200, 200, 200, 255),
+        ImGui::GetColorU32(ImGuiCol_Text),
         (std::to_string(static_cast<int>(std::ceil(scale))) + " ms").c_str());
 
     if (ImGui::IsItemHovered() && !total.empty()) {
@@ -120,17 +129,13 @@ void drawTimingHistory(
             renderer[index],
             gpu[index]);
     }
-    ImGui::TextColored(
-        ImVec4(0.41f, 0.80f, 1.0f, 1.0f), "Total CPU");
+    ImGui::TextColored(totalColor, "Total CPU");
     ImGui::SameLine();
-    ImGui::TextColored(
-        ImVec4(0.47f, 0.92f, 0.57f, 1.0f), "Renderer CPU");
+    ImGui::TextColored(rendererColor, "Renderer CPU");
     ImGui::SameLine();
-    ImGui::TextColored(
-        ImVec4(0.82f, 0.49f, 1.0f, 1.0f), "GPU");
+    ImGui::TextColored(gpuColor, "GPU");
     ImGui::SameLine();
-    ImGui::TextColored(
-        ImVec4(0.94f, 0.72f, 0.27f, 1.0f), "Budget %.2f ms", budget);
+    ImGui::TextColored(budgetColor, "Budget %.2f ms", budget);
 }
 
 void drawFlameChart(const CpuProfileFrame& frame)
@@ -345,10 +350,10 @@ void drawOptimizationCandidates(const PerformanceAnalysis& analysis)
     for (std::size_t index = 0; index < analysis.findings.size(); ++index) {
         const PerformanceFinding& finding = analysis.findings[index];
         const ImVec4 color = finding.priority == PerformancePriority::High
-            ? ImVec4(1.0f, 0.38f, 0.28f, 1.0f)
+            ? debugUiColors::error()
             : finding.priority == PerformancePriority::Medium
-                ? ImVec4(1.0f, 0.72f, 0.25f, 1.0f)
-                : ImVec4(0.55f, 0.78f, 1.0f, 1.0f);
+                ? debugUiColors::warning()
+                : ImGui::GetStyleColorVec4(ImGuiCol_TextLink);
         ImGui::PushID(static_cast<int>(index));
         ImGui::TextColored(
             color,

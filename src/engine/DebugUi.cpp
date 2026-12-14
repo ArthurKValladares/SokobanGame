@@ -57,6 +57,7 @@ enum class DebugUiTheme : uint8_t {
     Dark,
     Light,
     Classic,
+    LayeredPaper,
     HighContrast,
     Dracula,
     Nord,
@@ -80,6 +81,8 @@ enum class DebugUiTheme : uint8_t {
     RoseQuartz,
     NuklearGray,
 };
+
+constexpr DebugUiTheme defaultTheme = DebugUiTheme::LayeredPaper;
 
 enum class DebugUiThemeGroup : uint8_t {
     BuiltIn,
@@ -116,6 +119,13 @@ constexpr std::array debugUiThemes {
         "Classic",
         "Dear ImGui's original high-contrast palette.",
         DebugUiThemeGroup::BuiltIn,
+    },
+    DebugUiThemeDefinition {
+        DebugUiTheme::LayeredPaper,
+        "Layered Paper",
+        "LayeredPaper",
+        "Stacked ivory sheets with dark teal ink and fine brass accents.",
+        DebugUiThemeGroup::Curated,
     },
     DebugUiThemeDefinition {
         DebugUiTheme::HighContrast,
@@ -276,7 +286,7 @@ constexpr std::array debugUiThemes {
 struct DebugUiAppearanceState {
     ImGuiStyle baseStyle;
     float scale = 1.0f;
-    DebugUiTheme theme = DebugUiTheme::PaperAndInk;
+    DebugUiTheme theme = defaultTheme;
     bool baseStyleCaptured = false;
 };
 
@@ -472,6 +482,7 @@ void applyThemeGeometry(ImGuiStyle& style, DebugUiTheme theme)
     case DebugUiTheme::Light:
     case DebugUiTheme::Classic:
         return;
+    case DebugUiTheme::LayeredPaper:
     case DebugUiTheme::HighContrast:
         profile.windowPadding = { 8.0f, 8.0f };
         profile.framePadding = { 6.0f, 4.0f };
@@ -484,6 +495,13 @@ void applyThemeGeometry(ImGuiStyle& style, DebugUiTheme theme)
         profile.grabRounding = 0.0f;
         profile.tabRounding = 0.0f;
         profile.frameBorderSize = 1.0f;
+        if (theme == DebugUiTheme::LayeredPaper) {
+            profile.windowPadding = { 12.0f, 12.0f };
+            profile.itemSpacing = { 8.0f, 6.0f };
+            profile.scrollbarSize = 14.0f;
+            profile.grabMinSize = 12.0f;
+            profile.tabBorderSize = 1.0f;
+        }
         break;
     case DebugUiTheme::Dracula:
         profile.windowPadding = { 10.0f, 10.0f };
@@ -756,6 +774,36 @@ void applyThemeColors(ImGuiStyle& style, DebugUiTheme theme)
         return;
     case DebugUiTheme::Classic:
         ImGui::StyleColorsClassic(&style);
+        return;
+    case DebugUiTheme::LayeredPaper:
+        ImGui::StyleColorsLight(&style);
+        applyPalette(style, {
+            .text = color(0x203c40),
+            .textDisabled = color(0x546560),
+            .window = color(0xf3eddf),
+            .child = color(0xece4d2),
+            .popup = color(0xfffbf2),
+            .border = color(0xbaae96),
+            .surface = color(0xfffbf2),
+            .surfaceHovered = color(0xd6e5d9),
+            .surfaceActive = color(0xafccc4),
+            .accent = color(0x2c5c5d),
+            .accentHovered = color(0x36726c),
+            .accentActive = color(0x20494a),
+            .warning = color(0x875718),
+            .positive = color(0x386343),
+        });
+        style.Colors[ImGuiCol_BorderShadow] = color(0x503a21, 0.20f);
+        style.Colors[ImGuiCol_TabSelectedOverline] = color(0xb88946);
+        style.Colors[ImGuiCol_Header] = color(0xd6e5d9);
+        style.Colors[ImGuiCol_HeaderHovered] = color(0xc3dacf);
+        style.Colors[ImGuiCol_CheckboxSelectedBg] = color(0xd6e5d9);
+        style.Colors[ImGuiCol_ScrollbarGrab] = color(0x859f96);
+        style.Colors[ImGuiCol_ScrollbarGrabHovered] = color(0x567d76);
+        style.Colors[ImGuiCol_ScrollbarGrabActive] = color(0x2c5c5d);
+        // Slider values are drawn over the handle in the same ink as labels.
+        style.Colors[ImGuiCol_SliderGrab] = color(0xa0c2b7);
+        style.Colors[ImGuiCol_SliderGrabActive] = color(0x88aea4);
         return;
     case DebugUiTheme::HighContrast:
         ImGui::StyleColorsDark(&style);
@@ -1554,7 +1602,7 @@ void resetDebugUiAppearanceSettings(
 {
     DebugUiAppearanceState& state = debugUiAppearanceState();
     state.scale = 1.0f;
-    state.theme = DebugUiTheme::PaperAndInk;
+    state.theme = defaultTheme;
 }
 
 void* openDebugUiAppearanceSettings(
@@ -1618,7 +1666,7 @@ void DebugUi::initialize()
     state.baseStyle = ImGui::GetStyle();
     state.baseStyleCaptured = true;
     state.scale = 1.0f;
-    state.theme = DebugUiTheme::PaperAndInk;
+    state.theme = defaultTheme;
     applyDebugUiAppearance();
     workspaceState().gameplayFullWindow = false;
     refreshLayouts();

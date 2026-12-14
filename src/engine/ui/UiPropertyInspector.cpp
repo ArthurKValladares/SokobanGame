@@ -227,8 +227,10 @@ UiControlId UiPropertyInspector::draw(const UiInteraction& interaction) const
         const bool focused = interaction.focused == row.id;
         const bool selected = row.enabled && row.tone == uiControls::ButtonTone::Accent;
         if (selected) {
+            const bool pressed = interaction.held == row.id && interaction.hovered == row.id;
             ui_.buttonSurface(bounds, uiTheme::selectedField,
-                focused ? uiTheme::brass : uiTheme::accent, scale_);
+                focused ? uiTheme::brass : uiTheme::accent, scale_,
+                pressed ? UiPaper::Pressed : UiPaper::Selected);
             uiControls::selectionRule(ui_, bounds, uiTheme::accent, scale_);
         } else {
             (void)uiControls::button(ui_, bounds, "",

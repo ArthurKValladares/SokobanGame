@@ -13,6 +13,7 @@
 #include <vector>
 
 #if SOKOBAN_ENABLE_DEBUG_UI
+#include "engine/DebugUiColors.hpp"
 #include <imgui.h>
 #include <imgui_internal.h>
 #include <imgui_stdlib.h>
@@ -331,7 +332,7 @@ struct SolutionRouteDebugUi::Impl {
         if (!error.empty()) ImGui::TextWrapped("%s", error.c_str());
         if (!documentError.empty()) ImGui::TextWrapped("Saved file: %s", documentError.c_str());
         if (dirty()) {
-            ImGui::TextColored({ 1.0f, 0.75f, 0.3f, 1.0f }, "Unsaved changes");
+            ImGui::TextColored(debugUiColors::warning(), "Unsaved changes");
         } else if (!selectedFile.empty()) {
             ImGui::TextDisabled("Saved");
         }
@@ -373,7 +374,7 @@ struct SolutionRouteDebugUi::Impl {
                     ImGui::TextDisabled("%zu inputs", source.inputs);
                     showHelp(pathText(source.solutionFile));
                 } else {
-                    ImGui::TextColored({ 1.0f, 0.65f, 0.3f, 1.0f }, "Unavailable");
+                    ImGui::TextColored(debugUiColors::warning(), "Unavailable");
                     showHelp(source.error);
                 }
                 if (capacity) showHelp("A route can contain at most 256 puzzles.");
@@ -521,7 +522,7 @@ void SolutionRouteDebugUi::draw(const Context& context)
     if (!context.status.empty()) ImGui::TextWrapped("%s", context.status.c_str());
     if (!impl_->status.empty()) {
         if (impl_->statusError) {
-            ImGui::PushStyleColor(ImGuiCol_Text, ImVec4 { 1.0f, 0.65f, 0.3f, 1.0f });
+            ImGui::PushStyleColor(ImGuiCol_Text, debugUiColors::warning());
         }
         ImGui::TextWrapped("%s", impl_->status.c_str());
         if (impl_->statusError) ImGui::PopStyleColor();

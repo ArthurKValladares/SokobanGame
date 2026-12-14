@@ -27,7 +27,8 @@ void drawButton(
     const float scale = options.contentScale;
     const bool focused = options.enabled && options.focused;
     ui.buttonSurface(rect, buttonColor(options, hovered, pressed),
-        focused ? uiTheme::brass : (hovered ? uiTheme::mutedInk : uiTheme::rule), scale);
+        focused ? uiTheme::brass : (hovered ? uiTheme::mutedInk : uiTheme::rule), scale,
+        buttonPaper(focused, hovered, pressed, options.enabled));
     if (!label.empty()) {
         const float size = 24.0f * scale;
         const float width = ui.measureText(label, size).x;
@@ -124,8 +125,10 @@ bool slider(
         return false;
     }
     const float oldValue = value;
+    bool dragging = false;
     if (enabled && rect.size.x > 0.0f) {
         if (const auto pointer = ui.dragPosition(id, rect)) {
+            dragging = ui.mouseDown();
             const float fraction = std::clamp(
                 (pointer->x - rect.position.x) / rect.size.x, 0.0f, 1.0f);
             value = minimum + fraction * (maximum - minimum);
@@ -144,26 +147,20 @@ bool slider(
         if (!enabled) color.w *= 0.36f;
         return color;
     };
-    ui.rect(track, ink(uiTheme::rule));
-    ui.rect({ track.position + Vec2 { 0.0f, scale },
-        { track.size.x, trackHeight - 2.0f * scale } }, ink(uiTheme::selectedField));
-    ui.rect({ track.position, { track.size.x * fraction, track.size.y } }, ink(uiTheme::accent));
-    const int intervals = std::clamp(static_cast<int>(track.size.x / (17.0f * scale)), 1, 24);
-    for (int tick = 1; tick < intervals; ++tick) {
-        const float x = track.position.x + track.size.x * static_cast<float>(tick) / intervals;
-        Vec4 tickColor = uiTheme::brass;
-        tickColor.w = 0.46f;
-        ui.rect({ { x, track.position.y + scale }, { scale, 3.0f * scale } }, ink(tickColor));
-    }
+    ui.paperRect(track, ink(uiTheme::paperShade), UiPaper::Inset, scale);
+    ui.paperRect({ track.position, { track.size.x * fraction, track.size.y } },
+        ink(uiTheme::accent), UiPaper::Inset, scale);
     const float knobX = rect.position.x + rect.size.x * fraction;
     const float knobWidth = std::min(16.0f * scale, rect.size.y);
     const Vec2 knobSize { knobWidth, knobWidth };
     const Vec2 corner { knobX - knobWidth * 0.5f, rect.position.y + (rect.size.y - knobWidth) * 0.5f };
-    const Vec2 inset { 1.8f * scale, 1.8f * scale };
-    ui.rect({ corner, knobSize }, ink(focused ? uiTheme::focusKnob : uiTheme::ink));
+    const Vec2 inset { 1.4f * scale, 1.4f * scale };
+    ui.paperRect({ corner, knobSize }, ink(focused ? uiTheme::focusKnob : uiTheme::brass),
+        !enabled ? UiPaper::Disabled : (dragging ? UiPaper::Pressed : UiPaper::Handle), scale);
     ui.rect({ corner + inset, knobSize - inset * 2.0f }, ink(uiTheme::field));
-    ui.rect({ corner + inset * 2.0f, knobSize - inset * 4.0f }, ink(uiTheme::brass));
-    ui.rect({ corner + inset * 3.0f, knobSize - inset * 6.0f }, ink(uiTheme::field));
+    const float stripe = knobWidth * 0.21f;
+    ui.rect({ { knobX - stripe * 0.5f, corner.y + inset.y },
+        { stripe, knobWidth - 2.0f * inset.y } }, ink(uiTheme::brass));
     return std::abs(value - oldValue) > 0.0001f;
 }
 
@@ -182,9 +179,12 @@ bool checkbox(
     if (clicked) {
         value = !value;
     }
-    if (enabled && (focused || ui.hovered(rect))) {
+    const bool hovered = enabled && ui.hovered(rect);
+    const bool pressed = hovered && ui.mouseDown();
+    if (enabled && (focused || hovered)) {
         ui.buttonSurface(rect, focused ? uiTheme::selectedField : uiTheme::field,
-            focused ? uiTheme::brass : uiTheme::rule, scale);
+            focused ? uiTheme::brass : uiTheme::rule, scale,
+            pressed ? UiPaper::Pressed : (focused ? UiPaper::Selected : UiPaper::Hovered));
         if (focused) selectionRule(ui, rect, uiTheme::accent, scale);
     }
     const float height = std::min(19.0f * scale, rect.size.y * 0.79f);
@@ -196,12 +196,13 @@ bool checkbox(
         rect.position.y + (rect.size.y - height) * 0.5f };
     const Vec2 inset { scale, scale };
     const Vec4 thumbEdge = enabled ? (value ? uiTheme::brass : uiTheme::mutedInk) : uiTheme::rule;
-    ui.rect({ top, { width, height } }, enabled ? (focused ? uiTheme::brass : uiTheme::mutedInk) : uiTheme::rule);
-    ui.rect({ top + inset, Vec2 { width, height } - inset * 2.0f },
-        enabled ? (value ? uiTheme::accent : uiTheme::field) : uiTheme::paperShade);
+    ui.buttonSurface({ top, { width, height } },
+        enabled && value ? uiTheme::accent : uiTheme::paperShade,
+        enabled && focused ? uiTheme::brass : uiTheme::rule, scale, UiPaper::Inset);
     const float thumb = height - 6.0f * scale;
     const Vec2 thumbPos = top + Vec2 { value ? width - 3.0f * scale - thumb : 3.0f * scale, 3.0f * scale };
-    ui.rect({ thumbPos, { thumb, thumb } }, thumbEdge);
+    ui.paperRect({ thumbPos, { thumb, thumb } }, thumbEdge,
+        !enabled ? UiPaper::Disabled : (pressed ? UiPaper::Pressed : UiPaper::Handle), scale);
     ui.rect({ thumbPos + inset, Vec2 { thumb, thumb } - inset * 2.0f }, uiTheme::field);
     const Vec4 labelInk = enabled ? uiTheme::ink : uiTheme::mutedInk;
     if (stateWidth > 0.0f) {
@@ -262,9 +263,12 @@ bool segmentedControl(
         };
         const bool active = static_cast<int>(index) == selectedIndex;
         const bool focused = active && options.focused;
+        const bool hovered = ui.hovered(segment);
         ui.buttonSurface(segment, active ? uiTheme::selectedField :
-            (ui.hovered(segment) ? uiTheme::paperShade : uiTheme::field),
-            focused ? uiTheme::brass : (active ? uiTheme::accent : uiTheme::rule), scale);
+            (hovered ? uiTheme::paperShade : uiTheme::field),
+            focused ? uiTheme::brass : (active ? uiTheme::accent : uiTheme::rule), scale,
+            hovered && ui.mouseDown() ? UiPaper::Pressed :
+                (active ? UiPaper::Selected : buttonPaper(false, hovered, false)));
         if (active) {
             const float length = std::min(45.0f * scale, segment.size.x * 0.5f);
             ui.rect({ segment.position + Vec2 { (segment.size.x - length) * 0.5f, segment.size.y - 3.0f * scale },
@@ -309,12 +313,12 @@ bool choiceStepper(
         selectedIndex = (selectedIndex + static_cast<int>(choices.size()) - 1) %
             static_cast<int>(choices.size());
     }
-    ui.rect(
+    ui.paperRect(
         {
             { rect.position.x + arrowWidth + 2.0f, rect.position.y },
             { rect.size.x - arrowWidth * 2.0f - 4.0f, rect.size.y },
         },
-        uiTheme::paper);
+        uiTheme::paper, UiPaper::Inset, scale);
     ui.centeredText(
         {
             { rect.position.x + arrowWidth, rect.position.y },

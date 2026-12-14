@@ -12,6 +12,7 @@
 #include "engine/render/WaterConfig.hpp"
 
 #if SOKOBAN_ENABLE_DEBUG_UI
+#include "engine/DebugUiColors.hpp"
 #include <imgui.h>
 #endif
 
@@ -400,7 +401,7 @@ if (ImGui::CollapsingHeader("Audio")) {
     }
     ImGui::TextDisabled("Footsteps follow foot contacts; stones scrape only on ground.");
     if (!context.audio.available()) {
-        ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.3f, 1.0f), "Audio unavailable (no output device).");
+        ImGui::TextColored(debugUiColors::warning(), "Audio unavailable (no output device).");
     }
 }
 }
@@ -1243,7 +1244,7 @@ void ApplicationDebugUi::draw(const Context& context) const
     if (logDiagnostics.droppedMessages != 0 ||
         logDiagnostics.fileSinkFailures != 0) {
         ImGui::TextColored(
-            ImVec4(1.0f, 0.65f, 0.30f, 1.0f),
+            debugUiColors::warning(),
             "Log dropped %llu, sink failures %llu",
             static_cast<unsigned long long>(
                 logDiagnostics.droppedMessages),

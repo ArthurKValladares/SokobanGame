@@ -55,11 +55,12 @@ void UiScroll::drawScrollbar(UiContext& ui, std::string_view id, UiRect track)
         scrollbarGrabOffset_.reset();
     }
     const float scale = track.size.x / 8.0f;
-    ui.rect({ track.position + Vec2 { 3.0f * scale, 0.0f },
-              { 2.0f * scale, track.size.y } }, uiTheme::rule);
+    ui.paperRect({ track.position + Vec2 { 3.0f * scale, 0.0f },
+        { 2.0f * scale, track.size.y } }, uiTheme::rule, UiPaper::Inset, scale);
     const UiRect knob = thumb();
     ui.latticeSurface(knob, uiTheme::mutedInk,
-        scrollbarGrabOffset_ || ui.hovered(knob) ? uiTheme::brass : uiTheme::ink, scale);
+        scrollbarGrabOffset_ || ui.hovered(knob) ? uiTheme::brass : uiTheme::ink, scale,
+        scrollbarGrabOffset_ ? UiPaper::Pressed : UiPaper::Handle);
 }
 
 } // namespace sokoban

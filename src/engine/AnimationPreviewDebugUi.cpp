@@ -5,6 +5,7 @@
 #include "engine/PresentationSettings.hpp"
 
 #if SOKOBAN_ENABLE_DEBUG_UI
+#include "engine/DebugUiColors.hpp"
 #include <imgui.h>
 #endif
 
@@ -152,7 +153,7 @@ void AnimationPreviewDebugUi::draw(
 
     if (!error_.empty()) {
         ImGui::TextColored(
-            ImVec4(1.0f, 0.35f, 0.35f, 1.0f),
+            debugUiColors::error(),
             "%s",
             error_.c_str());
     }
@@ -229,7 +230,7 @@ void AnimationPreviewDebugUi::drawCatalogPreview(
     ImGui::PushID("CatalogEventPreview");
     if (!catalogError_.empty()) {
         ImGui::TextColored(
-            ImVec4(1.0f, 0.35f, 0.35f, 1.0f),
+            debugUiColors::error(),
             "%s",
             catalogError_.c_str());
     }
@@ -309,7 +310,7 @@ void AnimationPreviewDebugUi::drawCatalogPreview(
         ImGui::GetWindowDrawList()->AddLine(
             { x, timelineMin.y },
             { x, timelineMax.y },
-            IM_COL32(255, 205, 70, 255),
+            ImGui::GetColorU32(debugUiColors::warning()),
             2.0f);
     }
     char timelineLabel[64] {};
@@ -327,7 +328,7 @@ void AnimationPreviewDebugUi::drawCatalogPreview(
             timelineMin.y +
                 (timelineMax.y - timelineMin.y - labelSize.y) * 0.5f,
         },
-        IM_COL32(235, 240, 245, 255),
+        ImGui::GetColorU32(ImGuiCol_Text),
         timelineLabel);
     ImGui::EndDisabled();
     ImGui::PopID();

@@ -19,6 +19,7 @@
 
 #include "engine/render/LightingConfig.hpp"
 #include "engine/render/VulkanRenderConstants.hpp"
+#include "engine/ui/Ui.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -233,6 +234,32 @@ void testTheModelMarkerIsASignTest()
     }
 }
 
+void testPaperRoles()
+{
+    TEST("layeredPaperRoles");
+    const auto glsl = parseGlslConstants(
+        std::filesystem::path { SOKOBAN_TEST_SHADER_INCLUDE_DIR } / "LayeredPaper.glsl");
+    const auto matches = [&](const char* name, auto role) {
+        const auto found = glsl.find(name);
+        return found != glsl.end() && found->second == static_cast<long>(role);
+    };
+    CHECK(matches("PAPER_FLAT", UiPaper::Flat));
+    CHECK(matches("PAPER_SHEET", UiPaper::Sheet));
+    CHECK(matches("PAPER_RAISED", UiPaper::Raised));
+    CHECK(matches("PAPER_FOCUSED", UiPaper::Focused));
+    CHECK(matches("PAPER_HOVERED", UiPaper::Hovered));
+    CHECK(matches("PAPER_PRESSED", UiPaper::Pressed));
+    CHECK(matches("PAPER_INSET", UiPaper::Inset));
+    CHECK(matches("PAPER_HANDLE", UiPaper::Handle));
+    CHECK(matches("PAPER_SWATCH", UiPaper::Swatch));
+    CHECK(matches("PAPER_DISABLED", UiPaper::Disabled));
+    CHECK(matches("PAPER_STRIP", UiPaper::Strip));
+    CHECK(matches("PAPER_SELECTED", UiPaper::Selected));
+    CHECK(matches("PATTERN_LATTICE", UiPanelPattern::Lattice));
+    CHECK(matches("PATTERN_DIAMONDS", UiPanelPattern::Diamonds));
+    CHECK(matches("PATTERN_PLAIN", UiPanelPattern::Plain));
+}
+
 void testModesAreDistinctAndContiguous()
 {
     TEST("modesAreDistinctAndContiguous");
@@ -254,6 +281,7 @@ void testModesAreDistinctAndContiguous()
 int main()
 {
     testGlslMirrorsTheEnum();
+    testPaperRoles();
     testModesAreDistinctAndContiguous();
     testTheModelMarkerIsASignTest();
     testThePointShadowNearPlaneAgrees();

@@ -1,5 +1,6 @@
 #include "engine/ui/MakerView.hpp"
 
+#include "engine/ui/MakerControls.hpp"
 #include "engine/ui/MakerElevatorShaft.hpp"
 #include "engine/ui/UiControls.hpp"
 #include "engine/ui/UiTheme.hpp"
@@ -56,11 +57,12 @@ void drawBoardAnchor(
         ui.contains(elevationPanel, *platform))
         return;
     ui.pushClip(state.scene);
-    ui.latticeSurface(around(*platform, 10.0f * scale), dark, gold, scale);
+    ui.latticeSurface(
+        around(*platform, 10.0f * scale), dark, gold, scale, UiPaper::Raised);
     uiControls::latticeMark(ui, *platform, 9.0f * scale, gold);
     const UiRect label { *platform + Vec2 { -29.0f * scale, 12.0f * scale },
                          { 58.0f * scale, 18.0f * scale } };
-    ui.rect(label, dark);
+    ui.paperRect(label, dark, UiPaper::Raised, scale);
     ui.centeredText(label, "Elevator", gold, 13.0f * scale);
     ui.popClip();
 }
@@ -144,7 +146,7 @@ MakerElevatorPlacementAction MakerView::drawElevatorPlacement(
         }
         points = elevationPoints;
         drawBoardAnchor(ui, state, elevationPanel, s);
-        ui.rect(elevationPanel, dark);
+        ui.paperRect(elevationPanel, dark, UiPaper::Raised, s);
         ui.heading(
             shaft.position + Vec2 { 8.0f * s, 4.0f * s },
             "Shaft elevation",
@@ -383,16 +385,8 @@ MakerElevatorPlacementAction MakerView::drawElevatorPlacement(
         if (ui.visibleRect(row).size.y <= 0.0f) continue;
         const UiControlId id = orderBase + layer;
         const bool selected = layer == state.selectedLayer;
-        const bool highlighted =
-            interaction.focused == id || interaction.hovered == id;
-        ui.buttonSurface(
-            row,
-            selected ? uiTheme::selectedField : uiTheme::field,
-            highlighted    ? uiTheme::brass
-                : selected ? uiTheme::accent
-                           : uiTheme::rule,
-            s);
-        if (selected) uiControls::selectionRule(ui, row, uiTheme::accent, s);
+        makerControls::choiceTile(
+            ui, interaction, id, row, selected, interaction.focused == id, s);
         const UiRect badge { row.position + Vec2 { 5.0f * s, 0 },
                              { 24.0f * s, row.size.y } };
         ui.centeredText(
@@ -475,7 +469,7 @@ MakerElevatorPlacementAction MakerView::drawElevatorPlacement(
             : center.x - 12.0f * s - labelWidth;
         const UiRect labelBounds { { x, center.y - 9.0f * s },
                                    { labelWidth, 18.0f * s } };
-        ui.rect(labelBounds, dark);
+        ui.paperRect(labelBounds, dark, UiPaper::Raised, s);
         ui.centeredText(labelBounds, label, color, 13.0f * s);
     }
     ui.popClip();

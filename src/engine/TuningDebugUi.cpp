@@ -1,5 +1,6 @@
 #include "engine/TuningDebugUi.hpp"
 
+#include "engine/DebugUiColors.hpp"
 #include "engine/Log.hpp"
 #include "engine/Tuning.hpp"
 
@@ -102,7 +103,7 @@ void TuningDebugUi::draw()
     if (!status_.empty()) {
         if (statusIsError_) {
             ImGui::TextColored(
-                ImVec4(1.0f, 0.45f, 0.4f, 1.0f), "%s", status_.c_str());
+                debugUiColors::error(), "%s", status_.c_str());
         } else {
             ImGui::TextWrapped("%s", status_.c_str());
         }

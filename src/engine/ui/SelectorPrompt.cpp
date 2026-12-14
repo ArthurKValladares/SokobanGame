@@ -186,9 +186,7 @@ void drawSelectorMarker(
         clip.position.x + clip.size.x - width);
     const UiRect badge { { left, tip.y - 51.0f * scale },
                          { width, 40.0f * scale } };
-    // A flat map label points at the world. Only fallback keycaps carry
-    // the stepped control outline used for bindings elsewhere.
-    ui.rect(badge, uiTheme::brass, 2.0f * scale);
+    ui.paperRect(badge, uiTheme::brass, UiPaper::Raised, scale);
     ui.rect(
         { badge.position + Vec2 { 1, 1 } * scale,
           badge.size - Vec2 { 2, 2 } * scale },
@@ -203,7 +201,7 @@ void drawSelectorMarker(
         if (glyph) {
             drawInputPromptGlyph(ui, bounds, *glyph);
         } else {
-            ui.latticeSurface(bounds, uiTheme::paper, uiTheme::rule, scale);
+            ui.buttonSurface(bounds, uiTheme::paper, uiTheme::rule, scale, UiPaper::Handle);
             const float measured = ui.measureText(label, textSize).x;
             const float fit = measured > 0.0f
                 ? std::min(1.0f, (w - 6.0f * scale) / measured)

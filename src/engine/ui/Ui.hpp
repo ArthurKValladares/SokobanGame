@@ -78,6 +78,20 @@ enum class UiPanelPattern : uint8_t {
     Plain,
 };
 
+// Surface roles in LayeredPaper.glsl. The logical rectangle always describes
+// the face of the control, excluding the footprint of any sheets or shadows.
+enum class UiPaper : uint8_t {
+    Flat, Sheet, Raised, Focused, Hovered, Pressed, Inset, Handle, Swatch, Disabled, Strip, Selected,
+};
+
+[[nodiscard]] constexpr UiPaper buttonPaper(bool focused, bool hovered, bool pressed, bool enabled = true)
+{
+    if (!enabled) return UiPaper::Disabled;
+    if (pressed) return UiPaper::Pressed;
+    if (focused) return UiPaper::Focused;
+    return hovered ? UiPaper::Hovered : UiPaper::Raised;
+}
+
 // Encoded in the UI lattice shader's surface-shape lane.
 enum class UiSurfaceShape : uint8_t {
     Etched = 0,
@@ -86,6 +100,8 @@ enum class UiSurfaceShape : uint8_t {
 
 struct UiDrawCommand {
     UiDrawKind kind = UiDrawKind::Solid;
+    UiPaper paper = UiPaper::Flat;
+    float paperScale = 0.0f;
     UiRect rect {};
     UiRect uvRect {};
     Vec4 color {};
@@ -229,8 +245,9 @@ public:
     void setSceneViewport(UiRect rect);
 
     void rect(UiRect rect, Vec4 color, float cornerRadius = 0.0f);
-    void latticeSurface(UiRect rect, Vec4 fill, Vec4 edge, float scale = 1.0f);
-    void buttonSurface(UiRect rect, Vec4 fill, Vec4 edge, float scale = 1.0f);
+    void paperRect(UiRect rect, Vec4 fill, UiPaper paper, float scale = 1.0f);
+    void latticeSurface(UiRect rect, Vec4 fill, Vec4 edge, float scale = 1.0f, UiPaper paper = UiPaper::Swatch);
+    void buttonSurface(UiRect rect, Vec4 fill, Vec4 edge, float scale = 1.0f, UiPaper paper = UiPaper::Raised);
     void line(Vec2 from, Vec2 to, Vec4 color, float thickness);
     // Interpolates the sRGB corners in reading order before display conversion.
     void colorGradient(UiRect rect, std::array<Vec3, 4> corners);
@@ -309,7 +326,8 @@ public:
         float size = 24.0f);
 
 private:
-    void drawLatticeSurface(UiRect rect, Vec4 fill, Vec4 edge, UiDrawCommand::LatticeStyle style);
+    [[nodiscard]] float paperScale(float scale) const;
+    void drawLatticeSurface(UiRect rect, Vec4 fill, Vec4 edge, UiDrawCommand::LatticeStyle style, UiPaper paper);
     void pushCommand(UiDrawCommand command);
     void drawGlyph(
         Vec2 baseline,

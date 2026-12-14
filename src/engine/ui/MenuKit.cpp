@@ -25,10 +25,9 @@ void drawMenuRow(UiContext& ui, UiRect rect, std::string_view label, bool focuse
         edge = uiTheme::brass;
         ink = uiTheme::onAccent;
     } else if (hovered) {
-        fill = uiTheme::paperShade;
         edge = uiTheme::mutedInk;
     }
-    ui.buttonSurface(rect, fill, edge, scale);
+    ui.buttonSurface(rect, fill, edge, scale, buttonPaper(focused, hovered, pressed, enabled));
 
     const float nominal = 24.0f * scale;
     const float available = std::max(0.0f, rect.size.x - 2.0f * padding - (opensPage ? 12.0f * scale : 0.0f));

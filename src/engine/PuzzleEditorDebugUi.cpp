@@ -31,6 +31,7 @@
 #endif
 
 #if SOKOBAN_ENABLE_DEBUG_UI
+#include "engine/DebugUiColors.hpp"
 #include <imgui.h>
 #include <imgui_internal.h>
 #include <imgui_stdlib.h>
@@ -57,7 +58,7 @@ bool drawPaintButton(
         ? group->contains(selectedTile)
         : selectedTile == definition.type;
     if (selected) {
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.25f, 0.50f, 0.85f, 1.0f));
+        ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
     }
 
     ImGui::PushID(static_cast<int>(definition.type));
@@ -1387,7 +1388,7 @@ void PuzzleEditorDebugUi::drawLinkGroups(PuzzleEditor& editor)
         }
         if (group.hasDevice() && group.pressurePlates.empty()) {
             ImGui::TextColored(
-                ImVec4 { 1.0f, 0.65f, 0.3f, 1.0f },
+                debugUiColors::warning(),
                 "    No signal sources of this color: never activates.");
         }
         if (!group.portals.empty() && group.portals.size() != 2) {
@@ -1607,7 +1608,7 @@ void PuzzleEditorDebugUi::drawElevatorSettings(PuzzleEditor& editor)
         }
         if (elevatorLevelsError_) {
             ImGui::TextColored(
-                ImVec4 { 1.0f, 0.45f, 0.35f, 1.0f },
+                debugUiColors::error(),
                 "Stops must be whole layer numbers, e.g. 0, 3, 5, 7.");
         }
         const std::string cycle = elevatorCycleText(elevator);
@@ -2457,7 +2458,7 @@ void PuzzleEditorDebugUi::drawOverworldTab(
             if (screen.selected) {
                 ImGui::PushStyleColor(
                     ImGuiCol_Button,
-                    ImVec4(0.20f, 0.48f, 0.76f, 1.0f));
+                    ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
             }
             std::string label = "Screen " + std::to_string(screen.id) + "\n(" +
                 std::to_string(screen.slot.x) + ", " +

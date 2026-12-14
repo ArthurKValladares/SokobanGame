@@ -1,4 +1,5 @@
 #include "engine/LogDebugUi.hpp"
+#include "engine/DebugUiColors.hpp"
 
 #include <imgui.h>
 
@@ -28,9 +29,9 @@ ImVec4 colorForLevel(log::Level level)
     case log::Level::Info:
         return ImGui::GetStyleColorVec4(ImGuiCol_Text);
     case log::Level::Warning:
-        return { 1.0f, 0.72f, 0.25f, 1.0f };
+        return debugUiColors::warning();
     case log::Level::Error:
-        return { 1.0f, 0.35f, 0.32f, 1.0f };
+        return debugUiColors::error();
     }
     return ImGui::GetStyleColorVec4(ImGuiCol_Text);
 }

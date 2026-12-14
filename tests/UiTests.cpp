@@ -78,8 +78,9 @@ void testFontAtlasAndText()
     ui.beginFrame({ 1280.0f, 720.0f }, {}, false, false);
     ui.panel({ { 40.0f, 60.0f }, { 300.0f, 240.0f } }, sokoban::UiPanelPattern::Diamonds);
     ui.endFrame();
-    CHECK(!ui.drawData().commands.empty());
+    CHECK(ui.drawData().commands.size() == 1);
     CHECK(ui.drawData().commands.back().kind == sokoban::UiDrawKind::PanelPaper);
+    CHECK(ui.drawData().commands.back().paper == sokoban::UiPaper::Sheet);
     CHECK(ui.drawData().commands.back().panelPattern == sokoban::UiPanelPattern::Diamonds);
 
     ui.beginFrame({ 1280.0f, 720.0f }, {}, false, false);
@@ -217,6 +218,43 @@ void testShapedTextAndScalableIcons()
     CHECK(font.cachedLayoutCount() == layoutCount);
 }
 
+void testPaperSurfaces()
+{
+    using namespace sokoban;
+    const FontAtlas font = FontAtlas::load(fontPath);
+    UiContext ui(font);
+    const UiRect bounds { { 25, 20 }, { 100, 40 } };
+    const UiRect clip { { 40, 10 }, { 160, 90 } };
+    ui.beginFrame({ 320, 180 }, { 50, 62 }, false, false);
+    ui.pushClip(clip);
+    CHECK(!ui.hovered(bounds)); // Just below the control in its shadow.
+    ui.buttonSurface(bounds, uiTheme::field, uiTheme::rule);
+    {
+        UiContext::PlainStyle maker(ui);
+        ui.buttonSurface(bounds, uiTheme::field, uiTheme::rule);
+        ui.panel(bounds);
+    }
+    ui.paperRect(bounds, uiTheme::accent, UiPaper::Swatch);
+    ui.popClip();
+    ui.endFrame();
+
+    const auto& commands = ui.drawData().commands;
+    CHECK(commands.size() == 4);
+    if (commands.size() != 4) return;
+    CHECK(std::ranges::all_of(commands, [&](const UiDrawCommand& command) {
+        return command.rect == bounds && command.clip == clip;
+    }));
+    CHECK(commands[0].paper == UiPaper::Raised);
+    CHECK(commands[1].paperScale > 0 && commands[1].paperScale < commands[0].paperScale);
+    CHECK(commands[2].paper == UiPaper::Sheet && commands[2].panelPattern == UiPanelPattern::Plain);
+    CHECK(commands[3].paper == UiPaper::Swatch && commands[3].color == uiTheme::accent);
+    CHECK(commands[3].paperScale == commands[0].paperScale);
+    CHECK(buttonPaper(false, true, false) == UiPaper::Hovered);
+    CHECK(buttonPaper(true, true, false) == UiPaper::Focused);
+    CHECK(buttonPaper(true, true, true) == UiPaper::Pressed);
+    CHECK(buttonPaper(true, true, true, false) == UiPaper::Disabled);
+}
+
 void testReusableControls()
 {
     const sokoban::FontAtlas font = sokoban::FontAtlas::load(fontPath);
@@ -224,6 +262,7 @@ void testReusableControls()
     ui.beginFrame({ 400.0f, 200.0f }, { 50.0f, 25.0f }, true, true);
     CHECK(sokoban::uiControls::button(
         ui, { { 10.0f, 10.0f }, { 100.0f, 40.0f } }, "Button"));
+    CHECK(ui.drawData().commands[0].paper == sokoban::UiPaper::Pressed);
 
     float value = 0.0f;
     ui.beginFrame({ 400.0f, 200.0f }, { 110.0f, 85.0f }, true, true);
@@ -231,6 +270,8 @@ void testReusableControls()
         ui, "slider", { { 10.0f, 70.0f }, { 200.0f, 30.0f } },
         value, 0.0f, 1.0f));
     CHECK(value > 0.45f && value < 0.55f);
+    CHECK(ui.drawData().commands[0].paper == sokoban::UiPaper::Inset);
+    CHECK(ui.drawData().commands[2].paper == sokoban::UiPaper::Pressed);
     ui.endFrame();
     ui.beginFrame({ 400.0f, 200.0f }, {
         .position = { 110.0f, 85.0f },
@@ -240,6 +281,7 @@ void testReusableControls()
         ui, "slider", { { 10.0f, 70.0f }, { 200.0f, 30.0f } },
         value, 0.0f, 1.0f));
     CHECK(value == 1.0f);
+    CHECK(ui.drawData().commands[2].paper == sokoban::UiPaper::Handle);
     ui.endFrame();
 
     value = 0.25f;
@@ -2685,6 +2727,7 @@ int main()
     testLineQuads();
     testControlFocusAndPointerCapture();
     testUiFrameArenaCommandBudget();
+    testPaperSurfaces();
     testReusableControls();
     testPropertyInspectorReflowsAndRevealsActions();
     testWrappingMeasuresOnlyBreakOpportunities();
