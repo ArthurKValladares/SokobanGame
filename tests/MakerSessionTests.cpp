@@ -54,7 +54,7 @@ void testPaintingAcrossOverworldSeam()
     TEST("makerPaintingAcrossOverworldSeam");
     MakerSession maker;
     CHECK(maker.newOverworldDraft(9, 7));
-    CHECK(maker.overworld() && maker.showNeighbors());
+    CHECK(maker.overworld() && maker.showFullOverworld());
     CHECK(maker.currentScreenId() == 1);
     CHECK(!maker.hasUnsavedChanges());
     CHECK(!maker.canUndo());
@@ -81,12 +81,12 @@ void testPaintingAcrossOverworldSeam()
     CHECK(layout().screens.size() == 2);
     CHECK(maker.overworldDefinition(eastern.id)->layers == expectedLayers);
 
-    maker.toggleNeighbors();
-    CHECK(!maker.showNeighbors());
+    maker.toggleFullOverworld();
+    CHECK(!maker.showFullOverworld());
     CHECK(!maker.beginStroke({ 9, 2 }));
     CHECK(!maker.pickTile({ 9, 3, 1 }));
-    maker.toggleNeighbors();
-    CHECK(maker.showNeighbors());
+    maker.toggleFullOverworld();
+    CHECK(maker.showFullOverworld());
     CHECK(maker.pickTile({ 9, 3, 1 }));
     CHECK(maker.editor().selectedTile() == TileType::Wall);
     maker.setTool(MakerSession::Tool::Erase);
@@ -106,13 +106,13 @@ void testVisibleOverworldScreenBoundaries()
         .screenWidth = 9, .screenHeight = 7,
         .screens = {
             { 1, {}, active }, { 2, {}, { -3, 8 } }, { 3, {}, { -3, 7 } },
-            { 4, {}, { -2, 8 } }, // Outside the visible neighborhood.
+            { 4, {}, { -2, 8 } }, // Two screens east.
         },
     };
     using Edge = std::pair<GridPosition, GridPosition>;
-    const auto edges = [&](bool neighbors) {
+    const auto edges = [&](bool fullOverworld) {
         std::vector<Edge> result;
-        forEachMakerScreenBoundary(layout, active, neighbors, [&](GridPosition from, GridPosition to) {
+        forEachMakerScreenBoundary(layout, active, fullOverworld, [&](GridPosition from, GridPosition to) {
             result.emplace_back(from, to);
         });
         return result;
@@ -125,19 +125,19 @@ void testVisibleOverworldScreenBoundaries()
     CHECK(std::ranges::count(single, Edge { { 0, 0 }, { 0, 7 } }) == 1);
 
     const auto sparse = edges(true);
-    CHECK(sparse.size() == 10);
+    CHECK(sparse.size() == 13);
     for (const auto& edge : sparse) CHECK(std::ranges::count(sparse, edge) == 1);
     CHECK(std::ranges::count(sparse, Edge { { 9, 0 }, { 9, 7 } }) == 1);
     CHECK(std::ranges::count(sparse, Edge { { 9, -7 }, { 18, -7 } }) == 1);
     CHECK(std::ranges::count(sparse, Edge { { 0, -7 }, { 9, -7 } }) == 0);
-    CHECK(std::ranges::count(sparse, Edge { { 18, 0 }, { 27, 0 } }) == 0);
+    CHECK(std::ranges::count(sparse, Edge { { 18, 0 }, { 27, 0 } }) == 1);
 
     layout.screens.clear();
-    for (int y = -1; y <= 1; ++y)
-        for (int x = -1; x <= 1; ++x)
+    for (int y = -2; y <= 1; ++y)
+        for (int x = -1; x <= 2; ++x)
             layout.screens.push_back({ .slot = { active.x + x, active.y + y } });
     const auto full = edges(true);
-    CHECK(full.size() == 24);
+    CHECK(full.size() == 40);
     for (const auto& edge : full) CHECK(std::ranges::count(full, edge) == 1);
 
     const auto plane = planeFromPointNormal({}, { 1.0f, 0.0f, 0.0f });
@@ -406,10 +406,10 @@ void testPuzzleSelectorAttachmentsAndUnlockLinks()
     CHECK(std::ranges::any_of(connections, [&](const auto& link) {
         return link.source == second && link.destination == final;
     }));
-    maker.toggleNeighbors();
+    maker.toggleFullOverworld();
     CHECK(!maker.puzzleSelectorAt(final));
     CHECK(maker.puzzleSelectorConnections().empty());
-    maker.toggleNeighbors();
+    maker.toggleFullOverworld();
 
     CHECK(maker.saveDraft(store, "Puzzle Tour") == MakerSession::SaveDraftResult::Saved);
     const auto renamed = store.renamePuzzle(*finalPuzzleId, "Renamed Finale");
@@ -447,10 +447,16 @@ void testPuzzleSelectorAttachmentsAndUnlockLinks()
     CHECK(reopened.puzzleSelectorConnections().size() == 2);
 
     const auto eastId = reopened.overworldLayout().screens.back().id;
-    CHECK(reopened.moveOverworldScreen(eastId, { 0, 1 }));
-    constexpr GridPosition3 movedFinal { 0, 10, 1 };
+    CHECK(reopened.moveOverworldScreen(eastId, { -2, 3 }));
+    constexpr GridPosition3 movedFinal { -18, 24, 1 };
     const auto* movedSelector = reopened.puzzleSelectorAt(movedFinal);
     CHECK(movedSelector && movedSelector->draftName == "Final Puzzle" && movedSelector->prerequisites.size() == 2);
+    const auto movedLinks = reopened.puzzleSelectorConnections();
+    CHECK(movedLinks.size() == 2);
+    for (const auto& link : movedLinks) CHECK(link.destination == movedFinal);
+    reopened.toggleFullOverworld();
+    CHECK(!reopened.puzzleSelectorAt(movedFinal) && reopened.puzzleSelectorConnections().empty());
+    reopened.toggleFullOverworld();
     CHECK(reopened.selectOverworldScreen(eastId));
     CHECK(reopened.deleteOverworldScreen(1));
     const auto* remainingSelector = reopened.puzzleSelectorAt({ 0, 3, 1 });
@@ -805,7 +811,7 @@ void testProblemsCheckPortalMetadataAndSelectorPrerequisites()
     };
     store.saveOverworld("Diagnostics", fixture);
     CHECK(maker.loadDraft(store, "Diagnostics"));
-    maker.toggleNeighbors();
+    maker.toggleFullOverworld();
     int checksOfFinal = 0;
     const auto problems = maker.problems([&](std::string_view draft) {
         if (draft == "Final Puzzle") ++checksOfFinal;
@@ -866,7 +872,7 @@ void testWiringProblemsStayOnTheirOverworldScreen()
     store.saveOverworld("Wiring diagnostics", fixture);
     CHECK(maker.loadDraft(store, "Wiring diagnostics"));
     CHECK(maker.currentScreenId() == 1);
-    maker.toggleNeighbors();
+    maker.toggleFullOverworld();
     const auto problems = maker.problems();
     const auto hasProblem = [&](Kind kind, OverworldScreenId screen, GridPosition3 cell) {
         return std::ranges::any_of(problems, [&](const auto& problem) {
@@ -1751,8 +1757,8 @@ void testMakerOverworldBlendMaskSeam()
     CHECK(maker.addGroundSplat());
     // Match the active map by its material palette/name when another map has the same materials.
     CHECK(maker.selectOverworldScreen(1));
-    maker.toggleNeighbors();
-    CHECK(!maker.showNeighbors());
+    maker.toggleFullOverworld();
+    CHECK(!maker.showFullOverworld());
     const auto brush = SplatCanvas::Brush { .radiusTiles = 0.75f, .hardness = 1,
         .color = SplatCanvas::BrushColor::Layer2 };
     CHECK(maker.beginGroundMaskStroke({2.95f, 1.5f}, brush, {}));
@@ -3052,7 +3058,7 @@ void testOverworldMeshDecorationsAndLights()
     CHECK(world.placeMeshDecoration(*surface));
     CHECK(world.editor().decorations().empty());
     CHECK(world.overworldDefinition(east)->decorations.size() == 1);
-    world.toggleNeighbors();
+    world.toggleFullOverworld();
     CHECK(!world.placeMeshDecoration(*surface) && world.decorationPlacementPreviews(*surface).empty());
     CHECK(world.selectOverworldScreen(east) && world.selectDecoration(0));
     auto lit = world.editor().decorations()[0];

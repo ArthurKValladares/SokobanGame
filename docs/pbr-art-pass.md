@@ -1,7 +1,7 @@
 # Model and terrain PBR art pass
 
-The current manifest registers 426 models. The format-2 ownership inventory in
-`tools/pbr_art_pass.json` covers all 42 generated PBR variants and 384
+The current manifest registers 427 models. The format-2 ownership inventory in
+`tools/pbr_art_pass.json` covers all 42 generated PBR variants and 385
 retained models owned by other authoring workflows. The barbarian's held axe is
 one additional generated attachment. A retained entry records its exact active
 manifest path and the reason this tool must preserve it.
@@ -31,7 +31,7 @@ local recovery files and are ignored; committed revisions remain in Git history.
 | Stone | 1 | Artist-painted `assets/custom/source/chunky_boulder.blend` |
 | Round Rock | 1 | Artist-painted `assets/custom/models/round_rock.glb` |
 | Lorekeeper, Paladin, Thief, Druid, Ranger, Cleric and Engineer | 7 | Vendor-authored skinned characters with their original materials |
-| Force Push pickup | 1 | Geometry and materials from `tools/make_powerup_models.py` |
+| Force Push and Rotator pickups | 2 | Geometry and materials from `tools/make_powerup_models.py` |
 | Puzzle selectors | 6 | `tools/make_puzzle_selector_models.py` |
 | Beam emitters and unpowered variants | 12 | `tools/make_beam_emitter_model.py` |
 | Gem and receiver variants | 3 | `tools/make_gem_models.py` |

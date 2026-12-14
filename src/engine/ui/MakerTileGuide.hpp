@@ -146,8 +146,14 @@ inline constexpr Entry puzzleSelector {
     case TileType::PowerupForcePush:
         return { "Grants Force Push when a hero walks over it, for this puzzle.",
                  "Use Activate while facing an adjacent movable object to "
-                 "launch it until it hits an obstacle.",
+                 "launch it to the first cell where it can land, even over walls.",
                  "powerup pickup collect sword force push launch shove upgrade" };
+    case TileType::PowerupRotator:
+        return { "Grants Rotator when a hero walks over it, for this puzzle.",
+                 "Stand in a beam and press Activate. Every emitter lighting "
+                 "you turns to face your direction. Anything stacked on it "
+                 "turns with it.",
+                 "powerup pickup collect beam emitter rotate aim turn light upgrade" };
     case TileType::SkippingCrystal:
         return { "A pushable crystal that skips across water.",
                  "Place on shore and leave a straight path across the water.",

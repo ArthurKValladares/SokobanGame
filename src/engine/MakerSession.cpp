@@ -1847,10 +1847,10 @@ bool MakerSession::restoreArchivedScreen(
     return true;
 }
 
-void MakerSession::toggleNeighbors()
+void MakerSession::toggleFullOverworld()
 {
     endStroke();
-    showNeighbors_ = !showNeighbors_;
+    showFullOverworld_ = !showFullOverworld_;
 }
 
 void MakerSession::selectPuzzleSelectorBrush()
@@ -1874,8 +1874,7 @@ std::optional<MakerSession::OverworldCell> MakerSession::overworldCell(
     const auto origin = currentScreenSlot();
     const auto relativeX = floorDivide(cell.x, width);
     const auto relativeY = floorDivide(cell.y, height);
-    if (visibleOnly &&
-        (relativeX < -1 || relativeX > 1 || relativeY < -1 || relativeY > 1))
+    if (visibleOnly && !showFullOverworld_ && (relativeX != 0 || relativeY != 0))
         return std::nullopt;
     const auto x = static_cast<int64_t>(origin.x) + relativeX;
     const auto y = static_cast<int64_t>(origin.y) + relativeY;
@@ -1883,8 +1882,13 @@ std::optional<MakerSession::OverworldCell> MakerSession::overworldCell(
     const OverworldSlot slot { static_cast<int>(x), static_cast<int>(y) };
     const auto found =
         std::ranges::find(layout.screens, slot, &OverworldScreenSpec::slot);
-    if (visibleOnly && !showNeighbors_ && found != layout.screens.end() &&
-        found->id != currentScreen_)
+    // The picking plane is unbounded. Grow only into slots touching an
+    // existing screen, including diagonals, wherever it is on the map.
+    if (visibleOnly && found == layout.screens.end() &&
+        std::ranges::none_of(layout.screens, [&](const auto& screen) {
+            return std::abs(x - screen.slot.x) <= 1 &&
+                std::abs(y - screen.slot.y) <= 1;
+        }))
         return std::nullopt;
     return OverworldCell {
         .slot = slot,
@@ -1921,6 +1925,8 @@ std::optional<GridPosition3> MakerSession::puzzleSelectorCell(
     Puzzle::SelectorRef reference,
     bool visibleOnly) const
 {
+    if (visibleOnly && !showFullOverworld_ && reference.screen != currentScreen_)
+        return std::nullopt;
     const auto* selector = puzzleSelector(reference);
     if (!selector) return std::nullopt;
     const auto& layout = overworldLayout();
@@ -1929,10 +1935,6 @@ std::optional<GridPosition3> MakerSession::puzzleSelectorCell(
     const OverworldSlot origin = currentScreenSlot();
     const int x = screen->slot.x - origin.x;
     const int y = screen->slot.y - origin.y;
-    if (visibleOnly &&
-        (x < -1 || x > 1 || y < -1 || y > 1 ||
-         (!showNeighbors_ && reference.screen != currentScreen_)))
-        return std::nullopt;
     return GridPosition3 {
         selector->cell.x + x * static_cast<int>(layout.screenWidth),
         selector->cell.y + y * static_cast<int>(layout.screenHeight),

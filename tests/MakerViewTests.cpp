@@ -2012,22 +2012,22 @@ void testOverworldMakerControls(const FontAtlas& font)
         return draw({ .position = position, .pressedAt = position, .releasedAt = position });
     };
     const Vec2 modeButton = layout.palette.position + Vec2 { layout.palette.size.x - 55.0f, 23.0f };
-    const Vec2 neighborsButton { viewport.x - 75.0f, 70.0f };
+    const Vec2 fullOverworldButton { viewport.x - 75.0f, 70.0f };
     const Vec2 boundariesButton = layout.footer.position + Vec2 { 210.0f, 17.0f };
     const Vec2 firstTile = layout.palette.position + Vec2 { 100.0f, 132.0f };
     const Vec2 previous = layout.footer.position + Vec2 { 25.0f, 17.0f };
     const Vec2 next = layout.footer.position + Vec2 { 55.0f, 17.0f };
 
     CHECK(click(modeButton).command == MakerCommand::ToggleOverworldMode);
-    CHECK(click(neighborsButton).command == MakerCommand::ResizeBoard);
+    CHECK(click(fullOverworldButton).command == MakerCommand::ResizeBoard);
     CHECK(click(boundariesButton).command == MakerCommand::None);
-    CHECK(state.showNeighbors);
+    CHECK(state.showFullOverworld);
     state.overworld = true;
     CHECK(!state.showScreenBoundaries);
     CHECK(click(boundariesButton).command == MakerCommand::ToggleOverworldScreenBoundaries);
-    CHECK(click(neighborsButton).command == MakerCommand::ToggleOverworldNeighbors);
-    state.showNeighbors = false;
-    CHECK(click(neighborsButton).command == MakerCommand::ToggleOverworldNeighbors);
+    CHECK(click(fullOverworldButton).command == MakerCommand::ToggleFullOverworld);
+    state.showFullOverworld = false;
+    CHECK(click(fullOverworldButton).command == MakerCommand::ToggleFullOverworld);
     state.showScreenBoundaries = true;
     CHECK(click(boundariesButton).command == MakerCommand::ToggleOverworldScreenBoundaries);
     CHECK(click(previous).command == MakerCommand::None);
@@ -2077,6 +2077,7 @@ void testOverworldMakerControls(const FontAtlas& font)
     CHECK(search("objective").tile == TileType::End);
     CHECK(search("carry collect pickup").tile == TileType::Engineer);
     CHECK(search("powerup force push").tile == TileType::PowerupForcePush);
+    CHECK(search("powerup rotator").tile == TileType::PowerupRotator);
     CHECK(search("orange distance").tile == TileType::BeamEmitterOrangeNorth);
     CHECK(search("purple endpoint").tile == TileType::BeamEmitterPinkNorth);
     CHECK(search("cyan push").tile == TileType::BeamEmitterBlueNorth);

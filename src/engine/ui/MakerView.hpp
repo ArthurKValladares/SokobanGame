@@ -180,7 +180,7 @@ struct MakerViewState { // NOLINT(clang-analyzer-optin.performance.Padding)
     bool linkLayerIsolated = false;
     bool layerLocked = false;
     bool overworld = false;
-    bool showNeighbors = true;
+    bool showFullOverworld = true;
     bool showScreenBoundaries = false;
     bool showDebugView = false;
     GridPosition overworldScreen {};
@@ -245,7 +245,7 @@ enum class MakerCommand : uint8_t {
     Help,
     Camera,
     ToggleOverworldMode,
-    ToggleOverworldNeighbors,
+    ToggleFullOverworld,
     ToggleOverworldScreenBoundaries,
     PreviousOverworldScreen,
     NextOverworldScreen,

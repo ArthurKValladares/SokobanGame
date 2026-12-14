@@ -227,7 +227,7 @@ UiControlId UiPropertyInspector::draw(const UiInteraction& interaction) const
         const bool focused = interaction.focused == row.id;
         const bool selected = row.enabled && row.tone == uiControls::ButtonTone::Accent;
         if (selected) {
-            ui_.latticeSurface(bounds, uiTheme::selectedField,
+            ui_.buttonSurface(bounds, uiTheme::selectedField,
                 focused ? uiTheme::brass : uiTheme::accent, scale_);
             uiControls::selectionRule(ui_, bounds, uiTheme::accent, scale_);
         } else {

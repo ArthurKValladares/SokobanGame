@@ -547,8 +547,8 @@ bool collectPowerups(const Puzzle& puzzle, GameState& state)
             return !hero.dead && hero.cell == powerup.cell;
         });
         if (player == state.players.end()) continue;
-        if (powerup.type == TileType::PowerupForcePush) {
-            player->abilityGrants.grant(CharacterAbility::ForcePush);
+        if (const auto* definition = powerupDefinition(powerup.type)) {
+            player->abilityGrants.grant(definition->ability);
             state.collectedPowerups.push_back(powerup.cell);
             collected = true;
         }
@@ -1546,6 +1546,13 @@ void rotateUnit(GameState& state, LiveUnitAt unit, int turns)
         break;
     default: break;
     }
+}
+
+int quarterTurnsBetween(MoveDirection from, MoveDirection to)
+{
+    int turns = 0;
+    while (rotateDirection(from, turns) != to) ++turns;
+    return turns;
 }
 
 GridPosition3 riderLanding(GridPosition3 from, GridPosition3 to, GridPosition3 rider)
@@ -2981,6 +2988,46 @@ ForcePushResult applyForcePushes(
     return result;
 }
 
+bool applyRotatorPowerups(const Puzzle& puzzle, const GameState& before, GameState& after)
+{
+    // Use the original light paths and hero headings, even when Force Push
+    // moves the emitter or a mirror during this same activation.
+    struct Target {
+        std::size_t emitter;
+        MoveDirection facing;
+    };
+    std::optional<BeamTrace> trace;
+    std::vector<Target> targets;
+    for (const auto& player : before.players) {
+        if (player.dead || !player.abilities(puzzle.character()).has(CharacterAbility::Rotator)) continue;
+        if (!trace) trace = traceBeams(puzzle, before);
+        for (const auto& lit : trace->cells) {
+            if (lit.cell != player.cell) continue;
+            const auto index = trace->segments[lit.segment].emitter;
+            // A folded beam can visit a hero twice. As with Force Push, the
+            // first eligible hero in player order claims a shared target.
+            if (std::ranges::find(targets, index, &Target::emitter) == targets.end()) {
+                targets.push_back({ index, playerFacing(player) });
+            }
+        }
+    }
+
+    // Turn lower carriers first so a targeted emitter riding another one
+    // can still finish at its own requested heading.
+    std::ranges::sort(targets, {}, [&](const Target& target) {
+        return after.movables[target.emitter].cell.z;
+    });
+    bool rotated = false;
+    for (const auto& [index, facing] : targets) {
+        const int turns = quarterTurnsBetween(*beamEmitterDirection(after.movables[index]), facing);
+        if (turns == 0) continue;
+        rotateUnit(after, { EntityKind::Movable, index }, turns);
+        for (const auto rider : platformRiders(after, index)) rotateUnit(after, rider, turns);
+        rotated = true;
+    }
+    return rotated;
+}
+
 std::optional<MirrorActivationPreview> previewActivationImpl(
     const Puzzle& puzzle,
     const GameState& state,
@@ -2988,7 +3035,7 @@ std::optional<MirrorActivationPreview> previewActivationImpl(
     bool reflect,
     bool pulse,
     bool toggled = false,
-    bool forcePush = false)
+    bool usePowerups = false)
 {
     GameState after = signals;
     auto clericProtection = clericGravityProtection(puzzle, state);
@@ -3211,11 +3258,13 @@ std::optional<MirrorActivationPreview> previewActivationImpl(
     }
 
     ForcePushResult force;
-    if (forcePush) {
+    bool rotatedEmitters = false;
+    if (usePowerups) {
         force = applyForcePushes(puzzle, state, after, impacts, pressurePlateActivityChanged);
+        rotatedEmitters = applyRotatorPowerups(puzzle, state, after);
     }
     (void)collectPowerups(puzzle, after);
-    if ((!anyReflected && !pulse && !toggled && force.players.empty()) ||
+    if ((!anyReflected && !pulse && !toggled && force.players.empty() && !rotatedEmitters) ||
         !liveCellsAreUnique(puzzle, after) || (!pulse && !toggled && after == state)) {
         return std::nullopt;
     }
@@ -3266,6 +3315,7 @@ std::optional<MirrorActivationPreview> previewActivationImpl(
         .pressurePlateActivityChanged = pressurePlateActivityChanged,
         .forcePushedMovables = std::move(force.movables),
         .forcePushPlayers = std::move(force.players),
+        .rotatedEmitters = rotatedEmitters,
     };
 }
 
@@ -3283,7 +3333,7 @@ std::optional<MirrorActivationPreview> previewActivation(
     const ActivationSignals signals = activationSignals(puzzle, state);
     auto preview = previewActivationImpl(
         puzzle, state, signals.state, true, signals.pulse, signals.toggled, true);
-    // Invalid reflections do not discard independent switches or Force Push.
+    // Invalid reflections do not discard independent switches or powerups.
     if (!preview) {
         preview = previewActivationImpl(
             puzzle, state, signals.state, false, signals.pulse, signals.toggled, true);
@@ -6315,9 +6365,7 @@ private:
     int facePlayer(std::size_t index, MoveDirection direction)
     {
         auto& player = after_.players[index];
-        const auto previous = playerFacing(player);
-        int turns = 0;
-        while (rotateDirection(previous, turns) != direction) ++turns;
+        const int turns = quarterTurnsBetween(playerFacing(player), direction);
         player.facing = direction;
         return turns;
     }

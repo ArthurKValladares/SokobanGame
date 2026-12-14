@@ -74,9 +74,9 @@ static_assert(static_cast<uint32_t>(DrawMaterialMode::GltfMaterial)
     == static_cast<uint32_t>(ModelMaterialMode::PrimitiveMaterials));
 
 // Keep this switch exhaustive so each new UI command has an explicit shading path.
-[[nodiscard]] constexpr DrawMaterialMode uiDrawMaterialMode(UiDrawKind kind)
+[[nodiscard]] constexpr DrawMaterialMode uiDrawMaterialMode(const UiDrawCommand& command)
 {
-    switch (kind) {
+    switch (command.kind) {
     case UiDrawKind::FontGlyph:
         return DrawMaterialMode::FontGlyph;
     case UiDrawKind::SceneImage:
@@ -84,7 +84,8 @@ static_assert(static_cast<uint32_t>(DrawMaterialMode::GltfMaterial)
     case UiDrawKind::TextureImage:
         return DrawMaterialMode::TextureImage;
     case UiDrawKind::PanelPaper:
-        return DrawMaterialMode::PanelArtwork;
+        return command.panelPattern == UiPanelPattern::Plain ?
+            DrawMaterialMode::Untextured : DrawMaterialMode::PanelArtwork;
     case UiDrawKind::ColorGradient:
         return DrawMaterialMode::UiColorGradient;
     case UiDrawKind::LatticeSurface:
@@ -5313,7 +5314,7 @@ private:
         stats_.vertices += 6;
         stats_.triangles += 2;
         const float materialMode =
-            shaderValue(uiDrawMaterialMode(command.kind));
+            shaderValue(uiDrawMaterialMode(command));
         const NineSliceDrawData nineSlice = nineSliceDrawData(
             command.nineSlice, command.rect.size);
         std::array<Vec4, 4> passData { nineSlice.sourceBorders, nineSlice.targetExtentAndSourcePixelScale };
@@ -5325,6 +5326,9 @@ private:
         } else if (command.kind == UiDrawKind::LatticeSurface) {
             passData[0] = command.lattice.etching;
             passData[1].z = command.lattice.scale;
+            passData[1].w = static_cast<float>(command.lattice.shape);
+        } else if (command.kind == UiDrawKind::PanelPaper) {
+            passData[1].z = command.panelPattern == UiPanelPattern::Diamonds ? 1.0f : 0.0f;
         }
         const GpuDrawInstance constants {
             .vertices = {

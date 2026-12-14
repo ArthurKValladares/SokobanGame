@@ -108,6 +108,17 @@ UiContext::UiContext(const FontAtlas& font)
 
 UiContext::~UiContext() = default;
 
+UiContext::PlainStyle::PlainStyle(UiContext& ui)
+    : ui_(ui), previous_(ui.plainStyle_)
+{
+    ui_.plainStyle_ = true;
+}
+
+UiContext::PlainStyle::~PlainStyle()
+{
+    ui_.plainStyle_ = previous_;
+}
+
 bool UiContext::firstAdjustmentOfGesture()
 {
     if (adjustmentFeedbackGiven_) return false;
@@ -362,14 +373,26 @@ void UiContext::rect(UiRect rectValue, Vec4 color, float cornerRadius)
 
 void UiContext::latticeSurface(UiRect bounds, Vec4 fill, Vec4 edge, float scale)
 {
+    drawLatticeSurface(bounds, fill, edge, { uiTheme::brass, scale, UiSurfaceShape::Etched });
+}
+
+void UiContext::buttonSurface(UiRect bounds, Vec4 fill, Vec4 edge, float scale)
+{
+    drawLatticeSurface(bounds, fill, edge, { {}, scale, UiSurfaceShape::Plain });
+}
+
+void UiContext::drawLatticeSurface(UiRect bounds, Vec4 fill, Vec4 edge, UiDrawCommand::LatticeStyle style)
+{
     if (bounds.size.x <= 0.0f || bounds.size.y <= 0.0f) return;
+    style.scale = std::clamp(style.scale, 0.4f, 2.0f);
+    if (plainStyle_) style.shape = UiSurfaceShape::Plain;
     pushCommand({
         .kind = UiDrawKind::LatticeSurface,
         .rect = bounds,
         .uvRect = { {}, { 1.0f, 1.0f } },
         .color = fill,
         .effectOptions = edge,
-        .lattice = { uiTheme::brass, std::clamp(scale, 0.4f, 2.0f) },
+        .lattice = style,
     });
 }
 
@@ -463,8 +486,9 @@ void UiContext::panel(UiRect rectValue, UiPanelPattern pattern)
         .rect = sheet,
         .uvRect = { {}, { 1.0f, 1.0f } },
         .color = uiTheme::paper,
-        .effectOptions = { scale, pattern == UiPanelPattern::Diamonds ? 1.0f : 0.0f },
+        .effectOptions = { scale },
         .cornerRadius = 2.0f * scale,
+        .panelPattern = plainStyle_ ? UiPanelPattern::Plain : pattern,
     });
 }
 

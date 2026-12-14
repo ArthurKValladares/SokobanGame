@@ -165,6 +165,30 @@ void testForcePushConsumptionAndGrantSurviveSolutionReplay()
         solution::puzzleDigest(covered));
 }
 
+void testRotatorExampleReplaysBothPowerups()
+{
+    TEST("rotatorExampleReplaysBothPowerups");
+    const auto definition = Puzzle::loadDefinitionFromFile(
+        std::filesystem::path(SOKOBAN_TEST_SOURCE_DIR) / "docs/examples/rotator.scr");
+    const auto board = Puzzle::loadFromDefinition(definition, "Rotator example");
+    const std::vector<PlayerInput> inputs {
+        PlayerInput::Right, PlayerInput::Right, PlayerInput::Right,
+        PlayerInput::Down, PlayerInput::Right, PlayerInput::Interact,
+        PlayerInput::Right, PlayerInput::Down, PlayerInput::Down,
+        PlayerInput::Right, PlayerInput::Right, PlayerInput::Right, PlayerInput::Right,
+    };
+    const auto recording = solution::recordTimed(board, definition, timedMoves(inputs, 0.5f), "Rotator");
+    CHECK_MESSAGE(recording.solved, recording.error.c_str());
+    if (!recording.solved) return;
+    const auto parsed = solution::parse(solution::serialize(recording.solution));
+    CHECK(parsed == recording.solution);
+    const auto& final = parsed.run.finalState;
+    CHECK(final.collectedPowerups.size() == 2);
+    CHECK(final.players[0].abilities(board.character()).has(CharacterAbility::Rotator));
+    CHECK(final.players[0].abilities(board.character()).has(CharacterAbility::ForcePush));
+    CHECK(solution::replay(board, parsed).passed);
+}
+
 void testStateDigestTracksMechanicalStateAndController()
 {
     TEST("stateDigestTracksMechanicalStateAndController");
@@ -1124,6 +1148,7 @@ int main()
     try {
         testEngineerGemActionsAndInventorySurviveSolutionReplay();
         testForcePushConsumptionAndGrantSurviveSolutionReplay();
+        testRotatorExampleReplaysBothPowerups();
         testRedGateUnlockStateSurvivesSolutionRoundTrip();
         testStateDigestTracksMechanicalStateAndController();
         testDruidTransformationSurvivesSolutionReplay();

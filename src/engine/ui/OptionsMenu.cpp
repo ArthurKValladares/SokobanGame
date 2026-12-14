@@ -1484,8 +1484,8 @@ void drawButtonRow(const OptionsRowDraw& d)
         const bool opensPage = row.id != OptionsMenuRowId::Back && row.id != OptionsMenuRowId::Quit;
         const auto bounds = layout.tree.rect(rowLayout.primary);
         menuKit::drawMenuRow(ui, bounds, row.label, focused, ui.hovered(bounds),
-            row.tone == OptionsMenuRowTone::Danger, opensPage, d.contentScale);
-        if (ui.clicked(bounds)) intent = options::intent::ActivateRow { row.id };
+            row.tone == OptionsMenuRowTone::Danger, opensPage, d.contentScale, row.enabled);
+        if (row.enabled && ui.clicked(bounds)) intent = options::intent::ActivateRow { row.id };
     } else if (uiControls::button(
             ui,
             layout.tree.rect(rowLayout.primary),
@@ -1493,6 +1493,7 @@ void drawButtonRow(const OptionsRowDraw& d)
             {
                 .tone = buttonTone(row.tone),
                 .focused = focused,
+                .enabled = row.enabled,
                 .contentScale = d.contentScale,
             })) {
         intent = options::intent::ActivateRow { row.id };
@@ -1531,7 +1532,7 @@ void drawSettingCaption(const OptionsRowDraw& d, std::string_view value = {})
     const UiRect heading = d.layout.tree.rect(d.rowLayout.primary);
     const bool highlighted = d.focused && d.row.enabled;
     if (highlighted) {
-        ui.latticeSurface(heading, uiTheme::accent, uiTheme::brass, d.contentScale);
+        ui.buttonSurface(heading, uiTheme::accent, uiTheme::brass, d.contentScale);
     }
     const float padding = 14.0f * d.contentScale;
     const float size = std::min(22.0f * d.contentScale, heading.size.y * 0.82f);

@@ -232,6 +232,62 @@ void testForcePushPickupActivationRestoreUndoAndScreenReset()
     CHECK(!restored.state().players[0].abilities(nextScreen.character()).has(CharacterAbility::ForcePush));
 }
 
+void testCombinedPowerupsUseOneActivationAndUndo()
+{
+    TEST("combinedPowerupsUseOneActivationAndUndo");
+    for (const bool blocked : { false, true }) {
+        Puzzle::Definition definition {
+            .layers = { { "....." }, { blocked ? "C   #" : "C    " }, { "   R " } },
+            .character = CharacterType::Engineer,
+        };
+        definition.layers[1][0][1] = tileTypeToChar(TileType::PowerupRotator);
+        definition.layers[1][0][2] = tileTypeToChar(TileType::PowerupForcePush);
+        definition.layers[1][0][3] = tileTypeToChar(TileType::BeamEmitterGreenWest);
+        const auto puzzle = Puzzle::loadFromDefinition(definition, "rotating launch");
+        GameplaySession session;
+        session.reset(puzzle);
+        session.setStepDurationSeconds(0.25f);
+        const auto initial = session.state();
+        for (int i = 0; i < 2; ++i) {
+            session.queueMove(MoveDirection::Right);
+            CHECK(session.tryStartNextAction(puzzle, {}));
+            finishAction(session);
+        }
+        const auto ready = session.state();
+        const auto abilities = ready.players[0].abilities(puzzle.character());
+        CHECK(abilities.has(CharacterAbility::Rotator));
+        CHECK(abilities.has(CharacterAbility::ForcePush));
+        CHECK(ready.collectedPowerups.size() == 2);
+        session.queueActivate();
+        CHECK(session.tryStartNextAction(puzzle, {}));
+        CHECK(session.activeAction().rotatedEmitters);
+        CHECK(session.activeAction().playerPushing == !blocked);
+        CHECK(session.activeActionDuration() == 0.25f);
+        CHECK(session.state() == ready);
+        finishAction(session);
+        CHECK(session.playerMoveCount() == 2);
+        CHECK(session.inputLog().back() == PlayerInput::Interact);
+        CHECK(session.state().players == ready.players);
+        for (const auto& unit : session.state().movables) {
+            CHECK(unit.cell.x == (blocked ? 3 : 4));
+            CHECK(unit.quarterTurns == 2);
+        }
+        CHECK(!rules::previewActivation(puzzle, session.state()));
+
+        GameplaySession restored;
+        CHECK(restored.restore(puzzle, session.snapshot()));
+        restored.queueUndo();
+        CHECK(restored.tryStartNextAction(puzzle, {}));
+        CHECK(restored.activeAction().rotatedEmitters);
+        finishAction(restored);
+        CHECK(restored.state() == ready);
+        restored.queueRestart();
+        CHECK(restored.tryStartNextAction(puzzle, {}));
+        finishAction(restored);
+        CHECK(restored.state() == initial);
+    }
+}
+
 void testStationaryYellowBreakCompletesBeforeTheNextMoveAndRestores()
 {
     TEST("stationaryYellowBreakCompletesBeforeTheNextMoveAndRestores");
@@ -3239,6 +3295,7 @@ int main()
 {
     testEngineerGemInventoryCommitsRestoresUndoesAndRestarts();
     testForcePushPickupActivationRestoreUndoAndScreenReset();
+    testCombinedPowerupsUseOneActivationAndUndo();
     testRedGateUnlockSurvivesLeavingLightRestoreUndoAndRestart();
     testStationaryYellowBreakCompletesBeforeTheNextMoveAndRestores();
     testPinkBlockedReportsIdentifyTheHeroAndAttemptedEndpoint();

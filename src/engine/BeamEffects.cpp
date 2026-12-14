@@ -83,12 +83,18 @@ struct Life {
 
 // Where a unit is drawn, as the corner of the tile it fills.
 [[nodiscard]] Vec3 drawnPosition(const GameplayPresentation* presentation,
-    EntityTarget target, GridPosition3 cell)
+    EntityTarget target, GridPosition3 cell, uint8_t* seenTurns = nullptr)
 {
     if (presentation != nullptr) {
         if (target.kind == EntityKind::Movable) {
             for (const auto& visual : presentation->movables()) {
-                if (visual.target == target) return visual.renderPosition;
+                if (visual.target != target) continue;
+                // Switch the traced headings of emitters and mirrors together
+                // halfway through the turn. A half turn never lights a third path.
+                if (seenTurns && visual.activatedTurn.progress >= 0.5f) {
+                    *seenTurns = rules::addQuarterTurns(*seenTurns, visual.activatedTurn.quarterTurns);
+                }
+                return visual.renderPosition;
             }
         } else if (target.kind == EntityKind::Player) {
             for (const auto& visual : presentation->players()) {
@@ -443,7 +449,8 @@ void BeamEffectSystem::update(const Puzzle& puzzle, const GameState& state, floa
     for (std::size_t index = 0; index < state.movables.size(); ++index) {
         const GameState::Movable& movable = state.movables[index];
         movableDrawn[index] = drawnPosition(presentation, { EntityKind::Movable,
-            resolvedEntityId(EntityKind::Movable, movable.id, index) }, movable.cell);
+            resolvedEntityId(EntityKind::Movable, movable.id, index) }, movable.cell,
+            &seen.movables[index].quarterTurns);
         if (!movable.dead && !movable.fallen) {
             seen.movables[index].cell = nearestCell(movableDrawn[index]);
         }

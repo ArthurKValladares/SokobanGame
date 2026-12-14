@@ -396,6 +396,7 @@ void testActivePuzzleCheckpointRoundTrip()
     after.players[0].abilityGrants.grant(sokoban::CharacterAbility::Pull);
     after.players[0].abilityGrants.grant(sokoban::CharacterAbility::Crystallize);
     after.players[0].abilityGrants.grant(sokoban::CharacterAbility::ForcePush);
+    after.players[0].abilityGrants.grant(sokoban::CharacterAbility::Rotator);
     after.movables.front().quarterTurns = 1;
     after.movables.front().type = sokoban::TileType::Crystal;
     after.movables.front().crystalOrigin = sokoban::GameState::CrystalOrigin {
@@ -421,6 +422,7 @@ void testActivePuzzleCheckpointRoundTrip()
         .after = after,
         .playerPushing = true,
         .playerPulling = true,
+        .rotatedEmitters = true,
         .playerMoveCountBefore = 0,
         .playerMoveCountAfter = 1,
         .presentation = {

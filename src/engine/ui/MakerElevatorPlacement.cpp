@@ -99,6 +99,7 @@ MakerElevatorPlacementAction MakerView::drawElevatorPlacement(
     const MakerElevatorPlacementState& state,
     const MakerViewInput& input)
 {
+    const UiContext::PlainStyle plain(ui);
     using Command = MakerElevatorPlacementAction::Command;
     const float s = layout.scale;
     const int count = static_cast<int>(state.layerCount);
@@ -384,7 +385,7 @@ MakerElevatorPlacementAction MakerView::drawElevatorPlacement(
         const bool selected = layer == state.selectedLayer;
         const bool highlighted =
             interaction.focused == id || interaction.hovered == id;
-        ui.latticeSurface(
+        ui.buttonSurface(
             row,
             selected ? uiTheme::selectedField : uiTheme::field,
             highlighted    ? uiTheme::brass

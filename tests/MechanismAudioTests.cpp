@@ -203,6 +203,21 @@ void testElevatorDepartureAndArrivalFollowItsActualPlatformTrack()
 void testRobotReversalAndBardPulseRequireActualRuleOutcomes()
 {
     TEST("robotReversalAndBardPulseRequireActualRuleOutcomes");
+    auto layers = Puzzle::LayerRows { { "...." }, { "C   " }, { " }  " } };
+    layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterBlueWest);
+    const auto board = Puzzle::loadFromLayers(layers, "rotator audio");
+    auto before = rules::initialState(board);
+    before.players[0].facing = MoveDirection::Right;
+    before.players[0].abilityGrants.grant(CharacterAbility::Rotator);
+    const auto preview = rules::previewActivation(board, before);
+    CHECK(preview.has_value());
+    if (preview) {
+        std::vector<GameplaySoundCue> cues;
+        appendMechanismSoundCues(cues, board, plans::fromMirrorPreview(before, *preview), {}, 0.1f);
+        CHECK(count(cues, GameplaySound::RotatorTurn) == 1);
+        CHECK(count(cues, GameplaySound::RobotReverse) == 0);
+    }
+
     Board robot(Puzzle::loadFromLayers({ { "...." }, { "C }#" } }, "robot reversal audio"));
     const auto reverse = robot.update({}, 0.01f);
     CHECK(count(reverse.sounds, GameplaySound::RobotReverse) == 1);

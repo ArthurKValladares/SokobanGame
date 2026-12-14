@@ -520,6 +520,7 @@ struct MirrorActivationPreview {
     // have no mirror beam path. Identities include cascade blocks and riders.
     std::vector<EntityId> forcePushedMovables {};
     std::vector<EntityId> forcePushPlayers {};
+    bool rotatedEmitters = false;
 
     bool operator==(const MirrorActivationPreview&) const = default;
 };
@@ -538,8 +539,8 @@ struct InvalidMirrorPreview {
     const GameState& state);
 
 // One Activate transaction: pulse occupied buttons, toggle occupied levers,
-// reflect eligible units, and Force Push adjacent movables, using the same
-// starting board for eligibility.
+// reflect eligible units, and use all equipped powerups. The starting board
+// determines which movables to push and which beam emitters to turn.
 [[nodiscard]] std::optional<MirrorActivationPreview> previewActivation(
     const Puzzle& puzzle, const GameState& state);
 // Attempted reflection paths that cannot execute, including blocked incoming

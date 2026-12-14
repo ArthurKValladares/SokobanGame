@@ -30,6 +30,7 @@
 #include "engine/ui/MakerView.hpp"
 #include "engine/ui/SelectorPrompt.hpp"
 #include "engine/ui/Ui.hpp"
+#include "engine/ui/UiTheme.hpp"
 
 #include <SDL3/SDL.h>
 #if SOKOBAN_ENABLE_DEBUG_UI
@@ -119,52 +120,113 @@ void saveRippleEvidence(const std::filesystem::path& path, const ImageData& imag
 
 void verifyPaperPatterns(const ImageData& lattice, const ImageData& diamonds, UiRect panel)
 {
-    // Sample whole patches a few pixels inside the sheet so the frame and
-    // shadow cannot count as pattern. Local contrast also ignores flat tints.
+    // Average small blocks to suppress individual grains and quantization.
+    // Measure variation about each patch's own RGB mean so a different flat
+    // paper color cannot stand in for a printed pattern.
+    constexpr uint32_t block = 4;
     const auto width = static_cast<uint32_t>(panel.size.x * 0.2f);
     const auto height = static_cast<uint32_t>(panel.size.y * 0.2f);
-    constexpr uint32_t step = 4;
-    verify(width > step && height > step, "The pattern sample is too small");
-    const auto localContrast = [&](const ImageData& image, uint32_t left, uint32_t top) {
-        double total = 0.0;
-        const std::size_t rowStep = std::size_t(step) * image.width * 4;
-        for (uint32_t y = top; y < top + height - step; ++y) {
-            for (uint32_t x = left; x < left + width - step; ++x) {
-                const auto pixel = (std::size_t(y) * image.width + x) * 4;
-                for (std::size_t channel = 0; channel < 3; ++channel) {
-                    const auto p = pixel + channel;
-                    const int value = std::to_integer<int>(image.rgba[p]);
-                    total += std::abs(value - std::to_integer<int>(image.rgba[p + step * 4]));
-                    total += std::abs(value - std::to_integer<int>(image.rgba[p + rowStep]));
+    const uint32_t samples = (width / block) * (height / block);
+    verify(samples >= 16, "The pattern sample is too small");
+    const auto blockMean = [&](const ImageData& image, uint32_t x, uint32_t y, std::size_t channel) {
+        int total = 0;
+        for (uint32_t row = y; row < y + block; ++row) {
+            const auto start = (std::size_t(row) * image.width + x) * 4 + channel;
+            for (uint32_t col = 0; col < block; ++col)
+                total += std::to_integer<int>(image.rgba[start + col * 4]);
+        }
+        return static_cast<double>(total) / (block * block);
+    };
+    struct Contrast {
+        std::array<double, 3> sums {};
+        double squares = 0.0;
+
+        void add(std::size_t channel, double value) {
+            sums[channel] += value;
+            squares += value * value;
+        }
+
+        double rms(uint32_t count) const {
+            double variance = squares / count;
+            for (double sum : sums) variance -= (sum / count) * (sum / count);
+            return std::sqrt(std::max(0.0, variance / 3.0));
+        }
+    };
+    // The 3-by-3 grid covers the center, all four sides and all four corners.
+    // Leave a margin on the outside so borders and shadows are excluded.
+    for (float v : { 0.025f, 0.40f, 0.775f }) {
+        for (float u : { 0.025f, 0.40f, 0.775f }) {
+            const auto left = static_cast<uint32_t>(panel.position.x + u * panel.size.x);
+            const auto top = static_cast<uint32_t>(panel.position.y + v * panel.size.y);
+            Contrast latticeInk, diamondInk, patternDifference;
+            for (uint32_t y = top; y + block <= top + height; y += block) {
+                for (uint32_t x = left; x + block <= left + width; x += block) {
+                    for (std::size_t channel = 0; channel < 3; ++channel) {
+                        const double a = blockMean(lattice, x, y, channel);
+                        const double b = blockMean(diamonds, x, y, channel);
+                        latticeInk.add(channel, a);
+                        diamondInk.add(channel, b);
+                        patternDifference.add(channel, a - b);
+                    }
+                }
+            }
+            const double a = latticeInk.rms(samples);
+            const double b = diamondInk.rms(samples);
+            const double delta = patternDifference.rms(samples);
+            std::cout << "Paper patch (" << u << ", " << v << ") lattice=" << a
+                      << ", diamonds=" << b << ", spatial difference=" << delta << '\n';
+            verify(std::min(a, b) > 0.55 && std::max(a, b) < 4.0,
+                "Paper pattern is missing or too prominent in an interior patch");
+            // Compare spatial shapes after allowing a change in base tint
+            // and overall strength: matching shapes are highly correlated.
+            const double correlation = (a * a + b * b - delta * delta) / (2.0 * a * b);
+            verify(std::abs(correlation) < 0.92,
+                "The lattice and diamond papers share the same interior pattern");
+        }
+    }
+}
+
+void verifyPlainButton(const ImageData& image, const UiDrawCommand& button)
+{
+    const auto firstPixel = [](float start, float length, int direction) {
+        // Pixel centers in the rectangular half-open interval [start, end).
+        return direction > 0 ? static_cast<int>(std::ceil(start - 0.5f))
+            : static_cast<int>(std::ceil(start + length - 0.5f)) - 1;
+    };
+    const float scale = button.lattice.scale;
+    const int middle = static_cast<int>(std::lround(4.0f * scale));
+    for (int dy : { 1, -1 }) {
+        for (int dx : { 1, -1 }) {
+            const int x = firstPixel(button.rect.position.x, button.rect.size.x, dx);
+            const int y = firstPixel(button.rect.position.y, button.rect.size.y, dy);
+            const auto pixel = [&](int u, int v) {
+                return (std::size_t(y + dy * v) * image.width + std::size_t(x + dx * u)) * 4;
+            };
+            const auto contrast = [&](int u, int v, int refU, int refV) {
+                const auto a = pixel(u, v), b = pixel(refU, refV);
+                int peak = 0;
+                for (std::size_t c = 0; c < 3; ++c)
+                    peak = std::max(peak, std::abs(std::to_integer<int>(image.rgba.at(a + c))
+                        - std::to_integer<int>(image.rgba.at(b + c))));
+                return peak;
+            };
+            // Verify the very corner is filled against the surrounding paper
+            // and that both outer edges differ from the button fill.
+            verify(contrast(1, 1, -4, middle) > 40 &&
+                   contrast(0, middle, middle, middle) > 12 &&
+                   contrast(middle, 0, middle, middle) > 12,
+                "A start action corner is transparent or its rectangular outline is missing");
+
+            // The fill inside each corner stays uniform up to the label padding.
+            const int inset = static_cast<int>(std::ceil(2.0f * scale));
+            for (int v = inset; v <= 10.0f * scale; ++v) {
+                for (int u = inset; u <= 10.0f * scale; ++u) {
+                    verify(contrast(u, v, middle, middle) <= 1,
+                        "A focused start action has an ornament inside its frame");
                 }
             }
         }
-        return total / (6.0 * (width - step) * (height - step));
-    };
-    const auto x = [&](float u) { return static_cast<uint32_t>(panel.position.x + u * panel.size.x); };
-    const auto y = [&](float v) { return static_cast<uint32_t>(panel.position.y + v * panel.size.y); };
-    double latticeCorner = 0.0, diamondCorner = 0.0, cornerDifference = 0.0;
-    for (float u : { 0.025f, 0.775f }) {
-        for (float v : { 0.025f, 0.775f }) {
-            const uint32_t left = x(u), top = y(v);
-            latticeCorner = std::max(latticeCorner, localContrast(lattice, left, top));
-            diamondCorner = std::max(diamondCorner, localContrast(diamonds, left, top));
-            cornerDifference = std::max(cornerDifference,
-                difference(lattice, diamonds, left, top, left + width, top + height));
-        }
     }
-    const auto verifyDetail = [&](const ImageData& image, double corners) {
-        const double center = localContrast(image, x(0.4f), y(0.4f));
-        std::cout << "Paper contrast: strongest corner=" << corners << ", center=" << center << '\n';
-        verify(corners > 1.0 && corners > 1.5 * center && center < 4.0,
-            "Paper is missing visible corner detail or its center is too busy");
-    };
-    verifyDetail(lattice, latticeCorner);
-    verifyDetail(diamonds, diamondCorner);
-    const double centerDifference = difference(lattice, diamonds,
-        x(0.4f), y(0.4f), x(0.4f) + width, y(0.4f) + height);
-    std::cout << "Paper pattern difference: corner=" << cornerDifference << ", center=" << centerDifference << '\n';
-    verify(cornerDifference > centerDifference + 1.0, "Both paper choices rendered the same corner pattern");
 }
 
 void verifyMenuOverlays(SDL_Window* window, const std::filesystem::path& root,
@@ -220,30 +282,17 @@ void verifyMenuOverlays(SDL_Window* window, const std::filesystem::path& root,
     title.open();
     const auto start = capture("start.png", [&] { (void)title.draw(ui, viewport, {}, uiScale); });
     const auto& commands = ui.drawData().commands;
-    const auto selection = std::ranges::find(commands, UiDrawKind::LatticeSurface, &UiDrawCommand::kind);
-    verify(selection != commands.end(), "The start menu has no focused action surface");
-    // Use the surrounding paper as a local reference, rather than pinning the
-    // palette or the menu's position. The two square notches expose the paper;
-    // the other two corners must carry the contrasting focus fill.
-    const auto bounds = selection->rect;
-    const int left = static_cast<int>(std::ceil(bounds.position.x));
-    const int right = static_cast<int>(std::floor(bounds.position.x + bounds.size.x)) - 1;
-    const int top = static_cast<int>(std::ceil(bounds.position.y)) + 1;
-    const int bottom = static_cast<int>(std::floor(bounds.position.y + bounds.size.y)) - 2;
-    const auto contrast = [&](int x, int y, int outsideX) {
-        const std::size_t row = std::size_t(y) * start.width * 4;
-        int peak = 0;
-        for (std::size_t c = 0; c < 3; ++c) {
-            const auto at = [&](int column) {
-                return std::to_integer<int>(start.rgba.at(row + std::size_t(column) * 4 + c));
-            };
-            peak = std::max(peak, std::abs(at(x) - at(outsideX)));
-        }
-        return peak;
+    const auto isButton = [](const UiDrawCommand& command) {
+        return command.kind == UiDrawKind::LatticeSurface &&
+            command.lattice.shape == UiSurfaceShape::Plain;
     };
-    verify(contrast(left + 1, top, left - 3) < 12 && contrast(right - 1, bottom, right + 3) < 12 &&
-           contrast(right - 1, top, right + 3) > 40 && contrast(left + 1, bottom, left - 3) > 40,
-        "The rendered start action is missing its opposing stepped corners");
+    verify(std::ranges::count_if(commands, isButton) == 6,
+        "The start menu is missing a visible action button");
+    const auto selection = std::ranges::find_if(commands, [&](const UiDrawCommand& command) {
+        return isButton(command) && command.color == uiTheme::accent;
+    });
+    verify(selection != commands.end(), "The start menu has no focused action surface");
+    verifyPlainButton(start, *selection);
     OptionsMenuView options;
     OptionsMenuState mainPage { .open = true, .page = OptionsMenuPage::Main };
     const auto mainRows = optionsMenuRows(mainPage, userSettings);
@@ -284,15 +333,21 @@ void verifyMenuOverlays(SDL_Window* window, const std::filesystem::path& root,
     ui.endFrame();
     std::vector<UiRect> pageButtons;
     for (const auto& command : ui.drawData().commands)
-        if (command.kind == UiDrawKind::LatticeSurface) pageButtons.push_back(command.rect);
+        if (isButton(command)) pageButtons.push_back(command.rect);
     verify(pageButtons.size() == 2, "The multi-page lectern is missing its page controls");
-    const auto& next = pageButtons.back();
-    ui.beginFrame(viewport, next.position + next.size * 0.5f, true, true);
-    drawPassage();
-    ui.endFrame();
+    std::ranges::sort(pageButtons, {}, [](UiRect button) { return button.position.x; });
+    const auto clickPageButton = [&](UiRect button) {
+        ui.beginFrame(viewport, button.position + button.size * 0.5f, true, true);
+        drawPassage();
+        ui.endFrame();
+    };
+    clickPageButton(pageButtons.back());
     verify(lectern.takeSounds() == std::vector<UiSound> { UiSound::PageTurn },
         "Clicking Next did not turn the lectern page");
     capture("lectern-pages.png", drawPassage);
+    clickPageButton(pageButtons.front());
+    verify(lectern.takeSounds() == std::vector<UiSound> { UiSound::PageTurn },
+        "Clicking Previous did not turn the lectern page back");
     const UiRect sample { { viewport.x * 0.28f, viewport.y * 0.18f },
                           { viewport.x * 0.44f, viewport.y * 0.64f } };
     const auto lattice = capture("paper-lattice.png", [&] { ui.panel(sample, UiPanelPattern::Lattice); });
@@ -472,6 +527,29 @@ void verifyMakerThumbnail(SDL_Window* window, const std::filesystem::path& root,
         "Vulkan validation reported a native thumbnail error");
 }
 
+// The widest range of intensities in any RGB channel within a captured patch.
+int patchColorRange(const ImageData& image, UiRect patch)
+{
+    const auto left = static_cast<uint32_t>(std::ceil(patch.position.x));
+    const auto top = static_cast<uint32_t>(std::ceil(patch.position.y));
+    const auto right = static_cast<uint32_t>(std::floor(patch.position.x + patch.size.x));
+    const auto bottom = static_cast<uint32_t>(std::floor(patch.position.y + patch.size.y));
+    verify(left < right && top < bottom && right <= image.width && bottom <= image.height,
+        "The Maker style sample is outside the captured image");
+    std::array<int, 3> low { 255, 255, 255 }, high {};
+    for (uint32_t y = top; y < bottom; ++y) {
+        for (uint32_t x = left; x < right; ++x) {
+            const auto pixel = (std::size_t(y) * image.width + x) * 4;
+            for (std::size_t c = 0; c < 3; ++c) {
+                const int value = std::to_integer<int>(image.rgba[pixel + c]);
+                low[c] = std::min(low[c], value);
+                high[c] = std::max(high[c], value);
+            }
+        }
+    }
+    return std::max({ high[0] - low[0], high[1] - low[1], high[2] - low[2] });
+}
+
 void verifyMakerVariationMenus(SDL_Window* window, const std::filesystem::path& root,
     FontAtlas& font, const AssetManifest& manifest, const std::filesystem::path& cache,
     const std::optional<std::filesystem::path>& evidence = std::nullopt)
@@ -547,9 +625,38 @@ void verifyMakerVariationMenus(SDL_Window* window, const std::filesystem::path& 
                     return command.kind == UiDrawKind::PanelPaper;
                 });
             verify(panel != frontToBack.end() && view.variationMenuOpen(), "Maker variation panel was not drawn");
+            verify(panel->panelPattern == UiPanelPattern::Plain,
+                "The Maker variation popup requested printed paper");
             return panel->rect;
         };
+        const auto verifyPlainPaper = [&](const ImageData& image, UiRect panel) {
+            // The palette and variation popup both reserve a clear left margin.
+            // Probe a long strip to catch faint repeating motifs and paper grain.
+            const UiRect margin { panel.position + Vec2 { 3, 9 }, { 4, std::min(94.0f, panel.size.y - 18.0f) } };
+            verify(patchColorRange(image, margin) <= 1,
+                "The Maker panel has a printed pattern in its empty margin");
+        };
         (void)draw();
+        const auto& editorCommands = ui.drawData().commands;
+        const auto palette = std::ranges::find(editorCommands, UiDrawKind::PanelPaper, &UiDrawCommand::kind);
+        verify(palette != editorCommands.end() && palette->panelPattern == UiPanelPattern::Plain,
+            "The Maker editor palette is missing its plain paper");
+        verify(std::ranges::all_of(editorCommands, [](const UiDrawCommand& command) {
+            return command.kind != UiDrawKind::LatticeSurface || command.lattice.shape == UiSurfaceShape::Plain;
+        }), "A Maker editor control requested an ornamented border");
+        const auto toolbarButton = std::ranges::find_if(editorCommands, [&](const UiDrawCommand& command) {
+            return command.kind == UiDrawKind::LatticeSurface && command.rect.size.x >= 48 &&
+                ui.contains(layout.toolbar, command.rect.position + command.rect.size * 0.5f);
+        });
+        verify(toolbarButton != editorCommands.end(), "No Maker toolbar button was drawn");
+        const auto editorImage = renderer.captureRenderedFrame();
+        verifyPlainPaper(editorImage, palette->rect);
+        // Cross the old square's inner strokes in a corner clear of the label.
+        // Extending to the outer boundary must still find the button outline.
+        const Vec2 button = toolbarButton->rect.position;
+        verify(patchColorRange(editorImage, { button + Vec2 { 2, 2 }, { 11, 4 } }) <= 1 &&
+               patchColorRange(editorImage, { button + Vec2 { 2, 0 }, { 11, 6 } }) > 5,
+            "The Maker toolbar button needs a plain fill and a visible outer border");
         state.tileDecoration = TileDecorations::Brush {
             .style = TileDecorations::Style::Grass, .quarterTurns = 1,
         };
@@ -559,6 +666,15 @@ void verifyMakerVariationMenus(SDL_Window* window, const std::filesystem::path& 
         verify(view.variationMenuOpen(), "Grass variation dot did not open its popup");
         const ImageData grass = capture();
         const auto panel = panelBounds();
+        verifyPlainPaper(grass, panel);
+        const auto& popupCommands = ui.drawData().commands;
+        verify(std::ranges::any_of(popupCommands, [&](const UiDrawCommand& command) {
+            return command.kind == UiDrawKind::LatticeSurface && command.lattice.shape == UiSurfaceShape::Plain &&
+                ui.contains(panel, command.rect.position + command.rect.size * 0.5f);
+        }), "The variation choices are missing their plain controls");
+        verify(std::ranges::all_of(popupCommands, [](const UiDrawCommand& command) {
+            return command.kind != UiDrawKind::LatticeSurface || command.lattice.shape == UiSurfaceShape::Plain;
+        }), "A variation option requested an ornamented border");
         verify(panel.position.x >= 0 && panel.position.y >= 0 &&
                 panel.position.x + panel.size.x <= viewport.x &&
                 panel.position.y + panel.size.y <= viewport.y,
@@ -703,7 +819,7 @@ void verifyMakerOverworldProjection(VulkanRenderer& renderer,
     auto activeFrame = RenderFrameBuilder::buildEditor({
         .manifest = manifest, .editor = maker.editor(), .settings = settings,
         .allowBoardExpansion = false, .overworldScreen = maker.currentScreenId(),
-        .allowOverworldScreenExpansion = maker.showNeighbors(),
+        .allowOverworldScreenExpansion = maker.showFullOverworld(),
     });
     activeFrame.cameraExtent = RenderFrameData::CameraExtent { -1, -1, -1, 11, 9, 3 };
     const auto prepared = renderer.prepareFrame(std::move(activeFrame));

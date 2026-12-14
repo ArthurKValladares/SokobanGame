@@ -8,6 +8,7 @@
 #include "engine/AnimationPreviewScene.hpp"
 #include "engine/AssetManifest.hpp"
 #include "engine/BeamConfig.hpp"
+#include "engine/BeamEffects.hpp"
 #include "engine/ElevatorVisuals.hpp"
 #include "engine/MinecartGateVisuals.hpp"
 #include "engine/MoodLibrary.hpp"
@@ -92,6 +93,7 @@ const AssetManifest& testManifest()
       "models": [
         { "name": "Stone", "path": "stone.gltf" },
         { "name": "PowerupForcePush", "path": "force-push.glb", "preserveSourceScale": true },
+        { "name": "PowerupRotator", "path": "rotator.glb", "preserveSourceScale": true },
         { "name": "RoundRock", "path": "round-rock.glb" },
         { "name": "Ladder", "path": "ladder.glb", "preserveSourceScale": true },
         { "name": "Glass", "path": "glass.gltf" },
@@ -199,6 +201,7 @@ const AssetManifest& testManifest()
         { "tile": "Ladder", "model": "Ladder" },
         { "tile": "Rock", "model": "Stone" },
         { "tile": "Force Push", "model": "PowerupForcePush" },
+        { "tile": "Rotator", "model": "PowerupRotator" },
         { "tile": "Round Rock", "model": "RoundRock" },
         { "tile": "Ice", "model": "Glass" },
         { "tile": "Conveyor Up", "model": "Conveyor" },
@@ -5620,11 +5623,67 @@ void testForcePushPresentationKeepsTheCasterStationary()
     }));
 }
 
+void testRotatorTurnsBothEmittersAndTheirRidersTogether()
+{
+    TEST("rotatorTurnsBothEmittersAndTheirRidersTogether");
+    auto layers = Puzzle::LayerRows {
+        { "......", "......" }, { "      ", "  # C " }, { "      ", "   R  " },
+    };
+    layers[1][0][4] = tileTypeToChar(TileType::BeamEmitterBlueSouth);
+    layers[1][1][3] = tileTypeToChar(TileType::BeamEmitterGreenEast);
+    const auto board = Puzzle::loadFromLayers(layers, "Rotator with a stacked emitter");
+    auto before = rules::initialState(board);
+    before.players[0].abilityGrants.grant(CharacterAbility::Rotator);
+    before.players[0].facing = MoveDirection::Left;
+    for (const bool forcePush : { false, true }) {
+        if (forcePush) before.players[0].abilityGrants.grant(CharacterAbility::ForcePush);
+        const auto preview = rules::previewActivation(board, before);
+        CHECK(preview && preview->rotatedEmitters);
+        if (!preview) return;
+        auto action = plans::fromMirrorPreview(before, *preview);
+        CHECK(action.playerPushing == forcePush);
+        GameplayPresentation presentation;
+        presentation.resetEntities(before);
+        action.presentation = presentation.buildActionPresentation(action, &board);
+        CHECK(action.presentation.durationSeconds > 0.0f);
+        const auto checkTurn = [&](const ActionPlan& plan, float sign) {
+            presentation.beginAction(plan, plan.before);
+            presentation.seekAction(plan, plan.presentation.durationSeconds * 0.5f);
+            const auto frame = RenderFrameBuilder::buildGameplay({
+                .manifest = testManifest(), .puzzle = board, .state = plan.before, .moving = true,
+                .projectedState = plan.after, .presentation = presentation, .settings = {},
+            });
+            for (const auto& unit : plan.before.movables) {
+                const auto tile = std::ranges::find(frame.tiles, unit.id, &RenderFrameData::Tile::renderableId);
+                CHECK(tile != frame.tiles.end());
+                if (tile == frame.tiles.end()) continue;
+                // South to west is a quarter turn. East to west and the
+                // rock above it take the same half turn, even in mid-jump.
+                const float angle = unit.type == TileType::BeamEmitterBlueSouth ? pi * 0.25f : pi * 0.5f;
+                CHECK(near(tile->modelRotationOffsetRadians, sign * angle));
+            }
+            BeamEffectSystem beams;
+            presentation.seekAction(plan, plan.presentation.durationSeconds * 0.75f);
+            beams.update(board, plan.before, 0.0f, &presentation);
+            CHECK(beams.runs().size() == 2);
+            for (const auto& run : beams.runs()) {
+                if (!plan.reversed) CHECK(run.to.x < run.from.x);
+                else if (run.color == BeamColor::Blue) CHECK(run.to.y > run.from.y);
+                else CHECK(run.to.x > run.from.x);
+            }
+            presentation.finishAction(plan.after);
+        };
+        checkTurn(action, 1.0f);
+        checkTurn(plans::inverted(action), -1.0f);
+    }
+}
+
 void testPowerupDisappearsWhenCollectedAndReturnsOnUndo()
 {
     TEST("powerupDisappearsWhenCollectedAndReturnsOnUndo");
     auto layers = Puzzle::LayerRows { { "...." }, { "C   " } };
     layers[1][0][1] = tileTypeToChar(TileType::PowerupForcePush);
+    layers[1][0][2] = tileTypeToChar(TileType::PowerupRotator);
     const auto puzzleBoard = Puzzle::loadFromLayers(layers, "powerup rendering");
     const auto before = rules::initialState(puzzleBoard);
     const auto after = rules::step(puzzleBoard, before, MoveDirection::Right);
@@ -5635,15 +5694,21 @@ void testPowerupDisappearsWhenCollectedAndReturnsOnUndo()
             .manifest = testManifest(), .puzzle = puzzleBoard, .state = state,
             .projectedState = state, .presentation = presentation, .settings = {},
         });
-        return std::ranges::count(frame.tiles, testManifest().modelIdByName("PowerupForcePush"),
-            &RenderFrameData::Tile::model);
+        return std::ranges::count_if(frame.tiles, [](const auto& tile) {
+            return tile.model == testManifest().modelIdByName("PowerupForcePush") ||
+                tile.model == testManifest().modelIdByName("PowerupRotator");
+        });
     };
-    CHECK(countItems(before) == 1);
+    CHECK(countItems(before) == 2);
     CHECK(after.players[0].abilities(puzzleBoard.character()).has(CharacterAbility::ForcePush));
-    CHECK(countItems(after) == 0);
-    auto restored = after;
-    StateDelta::between(before, after).inverted().applyTo(restored);
+    CHECK(countItems(after) == 1);
+    const auto both = rules::step(puzzleBoard, after, MoveDirection::Right);
+    CHECK(countItems(both) == 0);
+    auto restored = both;
+    StateDelta::between(after, both).inverted().applyTo(restored);
     CHECK(countItems(restored) == 1);
+    StateDelta::between(before, after).inverted().applyTo(restored);
+    CHECK(countItems(restored) == 2);
 }
 
 void testEngineerGemPlacementAppearsOnlyAtItsReceiver()
@@ -8866,6 +8931,7 @@ int main()
     testPlayerCopiesShareTheInputFacing();
     testEngineerGemPlacementAppearsOnlyAtItsReceiver();
     testForcePushPresentationKeepsTheCasterStationary();
+    testRotatorTurnsBothEmittersAndTheirRidersTogether();
     testPowerupDisappearsWhenCollectedAndReturnsOnUndo();
     testBlockedEngineerCopyKeepsItsOwnFacing();
     testInactiveHeroesKeepTheirFacing();

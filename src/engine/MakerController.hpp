@@ -84,7 +84,7 @@ public:
     [[nodiscard]] virtual std::optional<Vec3> pickGroundPoint(Vec2 position, UiRect scene) = 0;
     [[nodiscard]] virtual std::optional<std::size_t> pickMeshDecoration(Vec2 position, UiRect scene) = 0;
     [[nodiscard]] virtual std::optional<ImageData> loadGroundMask(std::string_view name) = 0;
-    // Only portal apertures, including those on visible neighboring screens.
+    // Only portal apertures, including those on other visible screens.
     [[nodiscard]] virtual std::optional<GridPosition3> pickPortalCell(
         Vec2 position,
         UiRect scene) = 0;

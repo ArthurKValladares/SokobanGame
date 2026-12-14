@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Author the Force Push pickup: an ivory sword on a buckled leather pack.
+"""Author the Force Push and Rotator pickups on matching buckled packs.
 
-The shallow prop keeps the reference's brown satchel, dark/brass sword border,
-and bright blade readable from the game's high camera. Coordinates are in the
+The ivory sword and luminous circular arrow distinguish the shallow leather
+packs from the game's high camera. Coordinates are in the
 engine's unit tile (x east, y south, z up); load with preserveSourceScale.
 Only standard-library Python and the shared procedural geometry helpers are used.
 """
@@ -10,8 +10,8 @@ from __future__ import annotations
 
 import math
 
-from make_energy_plate_models import OUTPUT_DIRECTORY, material, write_glb
-from make_rotator_models import Primitive
+from make_energy_plate_models import OUTPUT_DIRECTORY, band, material, write_glb
+from make_rotator_models import CENTER, ICON_BASE, ICON_TOP, Primitive, add_icon, circle_outline
 
 
 def area(outline):
@@ -86,20 +86,16 @@ def rounded_rectangle(half_x, half_y, radius):
             for degree in range(start, start + 91, 30)]
 
 
-def force_push():
-    names = ("LeatherSides", "LeatherTop", "LeatherSeam", "Straps", "Brass", "SwordBorder", "Blade", "BladeEdge", "Gem")
-    meshes = {name: Primitive() for name in names}
+def leather_pack(emblem):
     materials = {
         "LeatherSides": material("LeatherSides", (.31, .135, .047), .0, .78),
         "LeatherTop": material("LeatherTop", (.46, .245, .092), .0, .72),
         "LeatherSeam": material("LeatherSeam", (.18, .075, .025), .0, .88),
         "Straps": material("Straps", (.36, .18, .052), .0, .74),
         "Brass": material("Brass", (.56, .36, .115), .62, .38),
-        "SwordBorder": material("SwordBorder", (.060, .085, .074), .52, .38),
-        "Blade": material("Blade", (.84, .94, .94), .20, .31),
-        "BladeEdge": material("BladeEdge", (.52, .70, .70), .38, .29),
-        "Gem": material("Gem", (.31, .77, .89), .18, .28, .16),
+        **emblem,
     }
+    meshes = {name: Primitive() for name in materials}
     bottom = rounded_rectangle(.36, .175, .08)
     waist = rounded_rectangle(.405, .205, .09)
     shoulder = rounded_rectangle(.39, .19, .085)
@@ -122,7 +118,16 @@ def force_push():
         inset = [(x - .020, -.188), (x + .020, -.188),
                  (x + .020, -.156), (x - .020, -.156)]
         prism(meshes["LeatherSeam"], inset, .305, .308)
+    return meshes, materials
 
+
+def force_push():
+    meshes, materials = leather_pack({
+        "SwordBorder": material("SwordBorder", (.060, .085, .074), .52, .38),
+        "Blade": material("Blade", (.84, .94, .94), .20, .31),
+        "BladeEdge": material("BladeEdge", (.52, .70, .70), .38, .29),
+        "Gem": material("Gem", (.31, .77, .89), .18, .28, .16),
+    })
     # Broad ivory blade with a dark outer edge, warm brass lip and flared guard.
     sword = [(-.425, -.045), (-.385, -.085), (-.315, -.070),
              (-.270, -.145), (-.225, -.145), (-.205, -.077),
@@ -145,7 +150,32 @@ def force_push():
     return meshes, materials
 
 
+def rotator():
+    meshes, materials = leather_pack({
+        "Dial": material("Dial", (.018, .042, .085), .36, .44),
+        "Arrow": material("Arrow", (.08, .82, .94), .10, .26, .28),
+    })
+    # A midnight blue dial with a beveled brass rim and a central pivot.
+    rim, face = circle_outline(.278, 40), circle_outline(.254, 40)
+    brass = meshes["Brass"]
+    brass.fan(CENTER, rim, .282, False)
+    brass.prism_walls(rim, .282, .315)
+    band(brass, rim, face, .315, .335)
+    meshes["Dial"].fan(CENTER, face, .335, True)
+    pin = circle_outline(.048, 12)
+    brass.prism_walls(pin, .335, .358)
+    brass.fan(CENTER, pin, .358, True)
+
+    # Reuse the rotator plate's arrow, flattened to a raised enamel inlay.
+    arrow = meshes["Arrow"]
+    add_icon(arrow, 1)
+    arrow.positions = [(.5 + (x - .5) * .78, .5 + (y - .5) * .78,
+                        .330 + (z - ICON_BASE) * .040 / (ICON_TOP - ICON_BASE))
+                       for x, y, z in arrow.positions]
+    return meshes, materials
+
+
 if __name__ == "__main__":
-    meshes, materials = force_push()
-    write_glb(OUTPUT_DIRECTORY / "powerup_force_push.glb", meshes, materials,
-              generator="tools/make_powerup_models.py")
+    for name, generate in (("force_push", force_push), ("rotator", rotator)):
+        write_glb(OUTPUT_DIRECTORY / f"powerup_{name}.glb", *generate(),
+                  generator="tools/make_powerup_models.py")

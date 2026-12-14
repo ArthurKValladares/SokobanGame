@@ -1126,22 +1126,36 @@ Choose **Engineer** or **Wardrobe > Engineer** in either editor, or use
 `@character engineer` for a generic player start. See
 [engineer.scr](docs/examples/engineer.scr) for two gems and two empty receivers.
 
-Force Push is a collectible powerup available to every character. Walk over
-the sword to collect it, then press **Activate** (`Space` or the controller's
-south button by default) while facing an adjacent movable. The hero stays in
+Every character can collect multiple powerups by walking over them.
+**Activate** (`Space` or the controller's south button by default) uses all
+of a hero's powerups together. Each uses the board as it was when you pressed
+the button. A blocked push doesn't prevent a rotation, and undo reverses the
+whole activation in one step.
+
+**Rotator** turns every emitter whose beam reaches the hero to face the
+direction the hero is facing. This works for every beam color, including
+light redirected through mirrors and portals. The emitter and everything
+stacked on it turn together. A beam that crosses itself still turns its
+emitter only once.
+
+**Force Push** launches the adjacent movable the hero faces. The hero stays in
 place, and the target jumps forward to the first cell where it can land,
 passing over walls and other invalid cells. If another movable occupies that
 landing cell, it is Force Pushed first, so a line of blocks can jump together.
 A push with no valid destination leaves the entire chain unchanged.
 
-The power belongs to the character that collected it for the rest of the
-current puzzle. Wardrobe changes and mirror copies retain the grant.
-Undo restores the pickup and its grant together. Restarting restores the puzzle’s
-authored powerups. Starting another puzzle clears the power. Choose
-**Force Push** in the Maker's Powerups palette, or author
-`@powerup {"cell":[x,y,z],"type":"force-push"}` over a `D` grid cell.
-The same metadata can put a powerup under a hero or another occupant. See
-[force_push.scr](docs/examples/force_push.scr) for a two-rock chain across walls.
+Heroes keep their powerups through wardrobe changes and mirror copies for
+the rest of the puzzle. Undoing a pickup puts it back on the floor. Restart
+restores the original pickups. Choose **Rotator** or **Force Push** in the
+Maker's Powerups palette, or place `@powerup {"cell":[x,y,z],"type":"rotator"}`
+or `@powerup {"cell":[x,y,z],"type":"force-push"}` over a `D` grid cell or
+under a hero or object.
+
+In [rotator.scr](docs/examples/rotator.scr), walk right three times, down
+once, then right into the crossing beams. Press **Activate** to launch the
+blue emitter and its rock over the wall and turn both emitters to the right.
+Follow the cleared passage down to the green beam and walk through the wall.
+[force_push.scr](docs/examples/force_push.scr) shows a two-rock chain.
 
 A hero standing in a beam has that color's power.
 In a green beam a hero may walk into terrain that a green beam lights, and on
@@ -1290,8 +1304,9 @@ progress across campaigns and restarts the Official Campaign in slot 1.
    Use **Order** to connect prerequisite flags and
    **Test Play** to try the route. A selector with no prerequisite links is
    immediately playable. Solving a puzzle returns you to the same overworld flag.
-   In the overworld editor, **Show Screen Boundaries** outlines the active
-   screen and any visible neighbors. On narrow windows, open **More** to find it.
+   **Show Full Overworld** is on by default. Paint across all screens or
+   turn it off to focus on the active screen. **Show Screen Boundaries**
+   outlines each visible screen. On narrow windows, find both controls in **More**.
 3. **Save** keeps working drafts. **Campaigns → Save Campaign for Play**
    updates that campaign's playable copy with the latest saved versions of
    the puzzles its selectors use. Other campaigns pick up shared edits when
@@ -1372,7 +1387,7 @@ In the **Terrain** palette, choose **Ground Paint**. You can also open it from
 - **Choose Blend Mask** starts with an installed texture. **New Blend Mask**
   starts with the first channel at full weight. On an overworld, blend
   strokes cross into adjoining screens with matching materials. Turn on
-  **Show Neighboring Screens** to see the stroke on both sides.
+  **Show Full Overworld** to see the stroke on both sides.
 
 Each drag is one undo step, including strokes that cross screen edges.
 **Save Draft** keeps the paint with the puzzle or overworld. Use **Save

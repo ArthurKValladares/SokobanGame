@@ -18,7 +18,7 @@ namespace menuKit {
 // from the same hit rectangle used to resolve the action.
 void drawMenuRow(UiContext& ui, UiRect rect, std::string_view label, bool focused,
                  bool hovered, bool danger = false, bool opensPage = false,
-                 float contentScale = 1.0f);
+                 float contentScale = 1.0f, bool enabled = true);
 
 // Builds a menu's focusable rows for one frame. Rows are appended (possibly
 // conditionally) and each returns its index; navigation then wraps over

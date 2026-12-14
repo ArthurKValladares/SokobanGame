@@ -312,6 +312,18 @@ void appendMechanismSoundCues(std::vector<GameplaySoundCue>& cues,
         }
         for (std::size_t index = 0; index < before.movables.size(); ++index) {
             const auto& unit = before.movables[index];
+            if (action.rotatedEmitters) {
+                // A robot riding an emitter can turn halfway around without
+                // reversing its patrol. Only the carrier makes a sound.
+                if (!tileTypeIsBeamEmitter(unit.type) || unit.dead || unit.fallen) continue;
+                const auto id = resolvedEntityId(EntityKind::Movable, unit.id, index);
+                const auto* next = sameEntity<EntityKind::Movable>(after.movables, id);
+                if (next && unit.quarterTurns != next->quarterTurns) {
+                    append(cues, GameplaySound::RotatorTurn, positionOf(unit.cell), start,
+                        SoundMaterial::Metal, EntityTarget { EntityKind::Movable, id });
+                }
+                continue;
+            }
             if (!tileTypeIsRobot(unit.type) || unit.dead || unit.fallen) continue;
             const auto id = resolvedEntityId(EntityKind::Movable, unit.id, index);
             const auto* next = sameEntity<EntityKind::Movable>(after.movables, id);

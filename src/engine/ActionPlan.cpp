@@ -763,16 +763,17 @@ std::vector<EntityId> waterStreamRiders(const Puzzle& puzzle, const GameState& s
 
 ActionPlan fromMirrorPreview(
     const GameState& before,
-    const rules::MirrorActivationPreview& preview)
+    const rules::MirrorActivationPreview& preview,
+    float stepDurationSeconds)
 {
     return {
         .before = before,
         .after = preview.after,
-        // A force cast has its own stationary effort and object travel. A
-        // mirror-only activation retains its instantaneous mechanical step.
-        .durationSeconds = preview.forcePushPlayers.empty()
-            ? 0.0f : config::stepDurationSeconds,
+        // Powerups share one animation step. Mirrors alone remain instantaneous.
+        .durationSeconds = preview.rotatedEmitters || !preview.forcePushPlayers.empty()
+            ? stepDurationSeconds : 0.0f,
         .playerPushing = !preview.forcePushPlayers.empty(),
+        .rotatedEmitters = preview.rotatedEmitters,
     };
 }
 
@@ -802,6 +803,7 @@ ActionPlan inverted(const ActionPlan& plan)
         .after = plan.before,
         .playerPushing = plan.playerPushing,
         .playerPulling = plan.playerPulling,
+        .rotatedEmitters = plan.rotatedEmitters,
         .reversed = true,
         .playerMoveCountBefore = plan.playerMoveCountAfter,
         .playerMoveCountAfter = plan.playerMoveCountBefore,

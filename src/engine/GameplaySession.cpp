@@ -1707,8 +1707,7 @@ GameplaySession::StartOutcome GameplaySession::planActivationAction(const Puzzle
     for (const rules::MirrorEntityPreview& entity : activation->entities) {
         lastMirrorSwapDestinations_.push_back(entity.destination);
     }
-    Action action = plans::fromMirrorPreview(current, *activation);
-    if (!activation->forcePushPlayers.empty()) action.durationSeconds = stepDurationSeconds_;
+    Action action = plans::fromMirrorPreview(current, *activation, stepDurationSeconds_);
     action.playerMoveCountBefore = playerMoveCount_;
     action.playerMoveCountAfter = playerMoveCount_;
     if (!actionAdmissionAllows(action)) {

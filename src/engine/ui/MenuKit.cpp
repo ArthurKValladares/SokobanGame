@@ -1,7 +1,6 @@
 #include "engine/ui/MenuKit.hpp"
 
 #include "engine/ui/Ui.hpp"
-#include "engine/ui/UiControls.hpp"
 #include "engine/ui/UiTheme.hpp"
 
 #include <algorithm>
@@ -9,26 +8,39 @@
 namespace sokoban::menuKit {
 
 void drawMenuRow(UiContext& ui, UiRect rect, std::string_view label, bool focused,
-                 bool hovered, bool danger, bool opensPage, float contentScale)
+                 bool hovered, bool danger, bool opensPage, float contentScale, bool enabled)
 {
     const float scale = std::min(contentScale, rect.size.y / 41.0f);
     const float mid = rect.position.y + rect.size.y * 0.5f;
-    const float x = rect.position.x + 17.0f * scale;
-    const Vec4 ink = focused ? uiTheme::onAccent : (danger ? uiTheme::danger : uiTheme::ink);
-    if (focused)
-        ui.latticeSurface(rect, danger ? uiTheme::danger : uiTheme::accent, uiTheme::brass, scale);
-    else if (hovered)
-        ui.latticeSurface(rect, uiTheme::field, uiTheme::rule, scale);
-    const float radius = 3.5f * scale;
-    const Vec4 mark = focused ? uiTheme::onAccent : uiTheme::mutedInk;
-    uiControls::latticeMark(ui, {x, mid}, 10.0f * scale, mark);
-    const float size = 24.0f * scale;
+    const float padding = 20.0f * scale;
+    const bool pressed = enabled && hovered && ui.mouseDown();
+    Vec4 fill = uiTheme::field;
+    Vec4 edge = uiTheme::rule;
+    Vec4 ink = danger ? uiTheme::danger : uiTheme::ink;
+    if (!enabled) {
+        fill = uiTheme::paperShade;
+        ink = uiTheme::mutedInk;
+    } else if (pressed || focused) {
+        fill = pressed ? uiTheme::ink : (danger ? uiTheme::danger : uiTheme::accent);
+        edge = uiTheme::brass;
+        ink = uiTheme::onAccent;
+    } else if (hovered) {
+        fill = uiTheme::paperShade;
+        edge = uiTheme::mutedInk;
+    }
+    ui.buttonSurface(rect, fill, edge, scale);
+
+    const float nominal = 24.0f * scale;
+    const float available = std::max(0.0f, rect.size.x - 2.0f * padding - (opensPage ? 12.0f * scale : 0.0f));
+    const float width = ui.measureText(label, nominal).x;
+    const float size = width > available ? nominal * available / width : nominal;
     const auto measured = ui.measureText(label, size);
-    ui.text({x + 16.0f * scale, mid - measured.y * 0.5f}, label, ink, size);
+    ui.text({rect.position.x + padding, mid - measured.y * 0.5f}, label, ink, size);
     if (opensPage) {
-        const float end = rect.position.x + rect.size.x - 18.0f * scale;
-        ui.line({end - radius, mid - radius}, {end, mid}, mark, scale);
-        ui.line({end, mid}, {end - radius, mid + radius}, mark, scale);
+        const float end = rect.position.x + rect.size.x - padding;
+        const float radius = 3.5f * scale;
+        ui.line({end - radius, mid - radius}, {end, mid}, ink, scale);
+        ui.line({end, mid}, {end - radius, mid + radius}, ink, scale);
     }
 }
 

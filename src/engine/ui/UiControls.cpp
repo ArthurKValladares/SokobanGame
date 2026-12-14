@@ -10,10 +10,10 @@ namespace {
 Vec4 buttonColor(ButtonOptions options, bool hovered, bool pressed)
 {
     if (!options.enabled) return uiTheme::paperShade;
-    if (options.tone == ButtonTone::Danger) return uiTheme::danger;
+    if (options.tone == ButtonTone::Danger) return pressed ? uiTheme::ink : uiTheme::danger;
     if (options.focused || options.tone == ButtonTone::Accent)
         return pressed ? uiTheme::ink : uiTheme::accent;
-    return pressed || hovered ? uiTheme::paperShade : uiTheme::field;
+    return pressed ? uiTheme::selectedField : (hovered ? uiTheme::paperShade : uiTheme::field);
 }
 
 void drawButton(
@@ -26,7 +26,7 @@ void drawButton(
 {
     const float scale = options.contentScale;
     const bool focused = options.enabled && options.focused;
-    ui.latticeSurface(rect, buttonColor(options, hovered, pressed),
+    ui.buttonSurface(rect, buttonColor(options, hovered, pressed),
         focused ? uiTheme::brass : (hovered ? uiTheme::mutedInk : uiTheme::rule), scale);
     if (!label.empty()) {
         const float size = 24.0f * scale;
@@ -34,14 +34,6 @@ void drawButton(
         const float available = std::max(0.0f, rect.size.x - 10.0f * scale);
         const float fitted = width > available ? size * available / width : size;
         const Vec4 ink = buttonInk(options.tone, focused, options.enabled);
-        const float markSpace = 20.0f * scale;
-        if (options.enabled && options.tone != ButtonTone::Normal &&
-            rect.size.y >= 26.0f * scale && width + markSpace + 16.0f * scale <= available) {
-            const float left = rect.position.x + (rect.size.x - width - markSpace) * 0.5f;
-            latticeMark(ui, { left + 6.0f * scale, rect.position.y + rect.size.y * 0.5f }, 12.0f * scale, ink);
-            rect.position.x += markSpace;
-            rect.size.x -= markSpace;
-        }
         ui.centeredText(rect, label, ink, fitted);
     }
 }
@@ -191,7 +183,7 @@ bool checkbox(
         value = !value;
     }
     if (enabled && (focused || ui.hovered(rect))) {
-        ui.latticeSurface(rect, focused ? uiTheme::selectedField : uiTheme::field,
+        ui.buttonSurface(rect, focused ? uiTheme::selectedField : uiTheme::field,
             focused ? uiTheme::brass : uiTheme::rule, scale);
         if (focused) selectionRule(ui, rect, uiTheme::accent, scale);
     }
@@ -270,7 +262,7 @@ bool segmentedControl(
         };
         const bool active = static_cast<int>(index) == selectedIndex;
         const bool focused = active && options.focused;
-        ui.latticeSurface(segment, active ? uiTheme::selectedField :
+        ui.buttonSurface(segment, active ? uiTheme::selectedField :
             (ui.hovered(segment) ? uiTheme::paperShade : uiTheme::field),
             focused ? uiTheme::brass : (active ? uiTheme::accent : uiTheme::rule), scale);
         if (active) {

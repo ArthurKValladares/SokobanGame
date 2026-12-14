@@ -194,6 +194,12 @@
       "skip": "Native pickup geometry and materials authored by tools/make_powerup_models.py."
     },
     {
+      "name": "PowerupRotator",
+      "ownership": "retained",
+      "source": "custom/models/powerup_rotator.glb",
+      "skip": "Native pickup geometry and materials authored by tools/make_powerup_models.py."
+    },
+    {
       "name": "Thief",
       "ownership": "retained",
       "source": "KayKit Adventurers 2.0/Characters/gltf/Rogue_Hooded.glb",

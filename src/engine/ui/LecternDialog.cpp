@@ -372,13 +372,14 @@ void LecternDialog::draw(
             { { panel.position.x + padding, footer },
               { 100.0f * scale, 36.0f * scale } },
             "Previous",
-            { .enabled = page_ > 0, .contentScale = scale });
+            { .tone = page_ + 1 == pageCount_ ? uiControls::ButtonTone::Accent : uiControls::ButtonTone::Normal,
+              .enabled = page_ > 0, .contentScale = scale });
         const bool next = uiControls::button(
             ui,
             { { panel.position.x + padding + 110.0f * scale, footer },
               { 90.0f * scale, 36.0f * scale } },
             "Next",
-            { .enabled = page_ + 1 < pageCount_, .contentScale = scale });
+            { .tone = uiControls::ButtonTone::Accent, .enabled = page_ + 1 < pageCount_, .contentScale = scale });
         turnPage(previous, next);
         const std::string page =
             std::to_string(page_ + 1) + " / " + std::to_string(pageCount_);

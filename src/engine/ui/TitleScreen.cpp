@@ -434,7 +434,7 @@ std::optional<TitleAction> TitleScreen::drawMain(
     };
     std::optional<TitleAction> action;
     const bool hasSave = activeSlotHasSave();
-    if (menuRow(MainControl::Play, primaryRow, hasSave ? "Continue" : "New game")) {
+    if (menuRow(MainControl::Play, primaryRow, hasSave ? "Continue" : "New game", !showSaveSlots)) {
         if (hasSave) {
             action = title::Continue {};
         } else if (anySaveExists()) {

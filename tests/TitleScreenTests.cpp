@@ -6,6 +6,7 @@
 #include "engine/ui/OptionsMenu.hpp"
 #include "engine/ui/TitleScreen.hpp"
 #include "engine/ui/Ui.hpp"
+#include "engine/ui/UiTheme.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -70,6 +71,10 @@ void testTitleNavigationAndResults()
     }
 
     // Active slot has a save: Continue, Save Slot, Make, Options, Campaign Browser, Quit.
+    CHECK(std::ranges::count_if(commands, [](const sokoban::UiDrawCommand& command) {
+        return command.kind == sokoban::UiDrawKind::LatticeSurface &&
+            command.lattice.shape == sokoban::UiSurfaceShape::Plain;
+    }) == 6);
     CHECK(isAction<sokoban::title::Continue>(draw({ .confirm = true })));
     draw({ .down = true });
     draw({ .down = true });
@@ -503,11 +508,20 @@ void testMenuScaleAndPhysicalInput()
         CHECK(found != commands.end());
         return found == commands.end() ? UiRect {} : found->rect;
     };
+    const auto focusedButton = [&] {
+        const auto& commands = ui.drawData().commands;
+        const auto found = std::ranges::find_if(commands, [](const UiDrawCommand& command) {
+            return command.kind == UiDrawKind::LatticeSurface && command.lattice.shape == UiSurfaceShape::Plain &&
+                command.effectOptions == uiTheme::brass;
+        });
+        CHECK(found != commands.end());
+        return found == commands.end() ? UiRect {} : found->rect;
+    };
     frame(1.0f, { .down = true }); // Maker
-    const auto baseRow = bounds(UiDrawKind::LatticeSurface);
+    const auto baseRow = focusedButton();
     const auto basePanel = bounds(UiDrawKind::PanelPaper);
     frame(1.5f);
-    const auto largeRow = bounds(UiDrawKind::LatticeSurface);
+    const auto largeRow = focusedButton();
     CHECK(largeRow.size == baseRow.size * 1.5f);
     CHECK(bounds(UiDrawKind::PanelPaper).size.x > basePanel.size.x * 1.48f);
     CHECK(std::ranges::any_of(ui.drawData().commands, [](const UiDrawCommand& command) {

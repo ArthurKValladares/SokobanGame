@@ -359,7 +359,7 @@ UiSearchPickerResult UiSearchPicker::draw(
             const auto bounds = tabBounds[i];
             const bool active = i == tab_;
             const auto edge = active ? uiTheme::accent : uiTheme::rule;
-            ui.latticeSurface(bounds, active ? uiTheme::selectedField : uiTheme::field,
+            ui.buttonSurface(bounds, active ? uiTheme::selectedField : uiTheme::field,
                 interaction.focused == id ? uiTheme::brass : edge, scale);
             if (active) uiControls::selectionRule(ui, bounds, uiTheme::accent, scale);
             const float textSize = 19.0f * scale;
@@ -385,7 +385,7 @@ UiSearchPickerResult UiSearchPicker::draw(
         const bool applied = !options.currentChoice.empty() &&
             matches[index].label == options.currentChoice;
         if (selected || interaction.focused == id) {
-            ui.latticeSurface(row, selected ? uiTheme::selectedField : uiTheme::field,
+            ui.buttonSurface(row, selected ? uiTheme::selectedField : uiTheme::field,
                 interaction.focused == id ? uiTheme::brass : uiTheme::rule, scale);
         } else if (interaction.hovered == id) {
             ui.rect(row, uiTheme::paper);
@@ -410,7 +410,7 @@ UiSearchPickerResult UiSearchPicker::draw(
                 rowControl(index, column),
                 bounds,
                 "",
-                rename ? Tone::Normal : Tone::Danger);
+                rename ? Tone::Normal : Tone::Danger, scale);
             ui.centeredText(
                 bounds,
                 rename ? options.rowRenameLabel : options.rowDeleteLabel,

@@ -1712,6 +1712,7 @@ void appendGameplayEntities(
         const Vec2 bump = input.presentation.stepBumpOffset(visual.motion.target.id);
         const float bumpTurn =
             input.presentation.shoveFacingOffsetRadians(visual.motion.target.id);
+        const auto& cast = visual.motion.activatedTurn;
         RenderFrameData::Tile playerTile {
             .cell = state.players[playerIndex].cell,
             .position = {
@@ -1744,7 +1745,9 @@ void appendGameplayEntities(
             // turning it; unwind that until the action has played out.
             .modelRotationQuarterTurns = visual.facingQuarterTurns,
             .modelRotationOffsetRadians = bumpTurn +
-                (carrier ? carrierFacingOffset(input, *carrier, turnProgress)
+                (cast.quarterTurns ? -static_cast<float>(cast.quarterTurns) *
+                    quarterTurnRadians * (1.0f - cast.progress)
+                    : carrier ? carrierFacingOffset(input, *carrier, turnProgress)
                     : -static_cast<float>(quarterTurnDeltaAt(
                           state.players, input.projectedState.players, playerIndex)) *
                           quarterTurnRadians * (1.0f - turnProgress)),
@@ -1868,17 +1871,16 @@ void appendGameplayEntities(
         const Vec2 turretRecoil = tileTypeIsTurret(movable.type)
             ? input.presentation.turretRecoilOffset(visual.target.id)
             : Vec2 {};
-        // Only a rotator plate's turn is animated. A portal crossing also
-        // changes quarterTurns, but that turn belongs to the moment the
-        // object passes through; animating it against turnProgress (which
-        // restarts every leg of a slide) spun the object the whole way.
-        const bool turnedByRotator = !carrier &&
+        // Only the Rotator powerup and rotator plates turn continuously.
+        // Portal turns belong to the instant of crossing, not the whole slide.
+        const auto& cast = visual.activatedTurn;
+        const bool turnedByRotator = cast.quarterTurns || (!carrier &&
             movableIndex < input.projectedState.movables.size() &&
             tileTypeIsRotator(
                 input.puzzle
                     .plateAt(input.projectedState.movables[movableIndex].cell)
-                    .value_or(TileType::Air));
-        const int animatedQuarterTurns = turnedByRotator
+                    .value_or(TileType::Air)));
+        const int animatedQuarterTurns = cast.quarterTurns ? cast.quarterTurns : turnedByRotator
             ? quarterTurnDeltaAt(
                   state.movables, input.projectedState.movables, movableIndex)
             : 0;
@@ -1918,9 +1920,9 @@ void appendGameplayEntities(
             .modelRotationOffsetRadians =
                 (tileTypeIsMirror(movable.type)
                         ? config::mirrorModelRotationOffsetRadians : 0.0f) +
-                (carrier ? carrierFacingOffset(input, *carrier, turnProgress) : 0.0f) +
+                (carrier && !cast.quarterTurns ? carrierFacingOffset(input, *carrier, turnProgress) : 0.0f) +
                 static_cast<float>(animatedQuarterTurns) *
-                quarterTurnRadians * turnProgress,
+                quarterTurnRadians * (cast.quarterTurns ? cast.progress : turnProgress),
         };
         applyTileScale(
             movableTile,

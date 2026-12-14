@@ -1,0 +1,26 @@
+@character engineer
+@powerup {"cell":[1,1,1],"type":"force-push"}
+@powerup {"cell":[2,1,1],"type":"rotator"}
+@beam {"cell":[5,2,1],"color":"blue"}
+@beam {"cell":[4,4,1],"color":"green"}
+
+@layer 0
+...........
+...........
+...........
+...........
+...........
+
+@layer 1
+###########
+CDD #######
+###  w#   #
+##### #####
+####n ## E#
+
+@layer 2
+          #
+          #
+     R    #
+          #
+          #

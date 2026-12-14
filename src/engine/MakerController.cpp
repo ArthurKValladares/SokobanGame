@@ -213,6 +213,13 @@ std::optional<MakerOverworldCell> makerOverworldCellAt(
     return std::nullopt;
 }
 
+bool makerCellVisible(const MakerSession& maker, GridPosition3 cell)
+{
+    return makerScreenContains(maker.editor(), cell) ||
+        (maker.overworld() && maker.showFullOverworld() &&
+         makerOverworldCellAt(maker, cell).has_value());
+}
+
 const MakerDraftStore::SavedPuzzle* makerPuzzleFromCatalog(
     std::span<const MakerDraftStore::SavedPuzzle> puzzles,
     const std::optional<std::string>& id,
@@ -1179,22 +1186,21 @@ RenderFrameData MakerController::buildEditFrame(
         !editor.tilePlacementError(*hoverCell, editor.selectedTile()).empty()) {
         hoverCell.reset();
     }
-    // At most the eight screens around the active one.
+    const bool fullOverworld = maker.overworld() && maker.showFullOverworld();
+    const auto& world = maker.overworldLayout();
     ArenaArray<RenderFrameBuilder::EditorInput::OverworldNeighbor> neighbors(
-        arena, 8);
+        arena, fullOverworld ? world.screens.size() : 0);
     int left = 0;
     int top = 0;
     int right = static_cast<int>(editor.documentWidth());
     int bottom = static_cast<int>(editor.documentHeight());
     uint32_t depth = editor.documentDepth();
-    if (maker.overworld() && maker.showNeighbors()) {
-        const auto& world = maker.overworldLayout();
+    if (fullOverworld) {
         const OverworldSlot active = maker.currentScreenSlot();
         for (const auto& screen : world.screens) {
+            if (screen.id == maker.currentScreenId()) continue;
             const int x = screen.slot.x - active.x;
             const int y = screen.slot.y - active.y;
-            if ((x == 0 && y == 0) || std::abs(x) > 1 || std::abs(y) > 1)
-                continue;
             if (const auto* definition = maker.overworldDefinition(screen.id)) {
                 const GridPosition origin {
                     x * static_cast<int>(world.screenWidth),
@@ -1303,8 +1309,8 @@ RenderFrameData MakerController::buildEditFrame(
                 maker.tool() == MakerSession::Tool::Connect &&
                 maker.linkLayerIsolated(),
             .linkColorPreview = linkColorPreview,
-            .allowOverworldScreenExpansion = maker.overworld() &&
-                maker.showNeighbors() && !maker.placingTileDecoration() && !editingDecorations,
+            .allowOverworldScreenExpansion = fullOverworld &&
+                !maker.placingTileDecoration() && !editingDecorations,
             .previewOverworldSelector =
                 !inspecting && maker.placingSelector() && !moving && !erasing,
             .pickOverworldPortals = maker.overworld(),
@@ -1404,19 +1410,23 @@ void MakerController::drawColorDialog(
         return static_cast<int>(
             gamepad ? input_.actionPressed(action) : key.pressed);
     };
-    const UiColorPickerAction action = colorPicker_.draw(
-        ui_,
-        viewport,
-        scale,
-        {
-            .navigation = navigation,
-            .extendTextSelection = input.extendTextSelection,
-            .horizontalStep =
-                pressed(InputAction::MoveRight, navigationKeys_.right) -
-                pressed(InputAction::MoveLeft, navigationKeys_.left),
-            .verticalStep = pressed(InputAction::MoveUp, navigationKeys_.up) -
-                pressed(InputAction::MoveDown, navigationKeys_.down),
-        });
+    UiColorPickerAction action;
+    {
+        const UiContext::PlainStyle plain(ui_);
+        action = colorPicker_.draw(
+            ui_,
+            viewport,
+            scale,
+            {
+                .navigation = navigation,
+                .extendTextSelection = input.extendTextSelection,
+                .horizontalStep =
+                    pressed(InputAction::MoveRight, navigationKeys_.right) -
+                    pressed(InputAction::MoveLeft, navigationKeys_.left),
+                .verticalStep = pressed(InputAction::MoveUp, navigationKeys_.up) -
+                    pressed(InputAction::MoveDown, navigationKeys_.down),
+            });
+    }
     using Command = UiColorPickerAction::Command;
     if (colorDialog_->cancelRequested || action.command == Command::Cancel) {
         closeColorDialog();
@@ -3483,7 +3493,7 @@ std::optional<GridPosition3> MakerController::pickBoardCell(
     if (const auto cell = host_.pickCell(position, frame.scene)) {
         return cell;
     }
-    if (!frame.inspecting && maker.overworld() && maker.showNeighbors()) {
+    if (!frame.inspecting && maker.overworld() && maker.showFullOverworld()) {
         return host_.pickCellOnPlane(
             position,
             frame.scene,
@@ -3732,15 +3742,8 @@ void MakerController::buildLinkOverlay(WorkspaceFrame& frame)
                 ((maker.linkLayerIsolated() || editor.layerLocked()) &&
                  std::cmp_not_equal(endpoint.cell.z, editor.activeLayer())))
                 return std::nullopt;
-            if (maker.overworld() &&
-                !makerScreenContains(editor, endpoint.cell)) {
-                const auto width = static_cast<int>(editor.documentWidth());
-                const auto height = static_cast<int>(editor.documentHeight());
-                if (!maker.showNeighbors() || endpoint.cell.x < -width ||
-                    endpoint.cell.x >= width * 2 || endpoint.cell.y < -height ||
-                    endpoint.cell.y >= height * 2)
-                    return std::nullopt;
-            }
+            if (maker.overworld() && !makerCellVisible(maker, endpoint.cell))
+                return std::nullopt;
             return host_.projectToScene(
                 makerLinkAnchor(
                     maker, endpoint, assetManifest_, presentationSettings_),
@@ -4042,7 +4045,6 @@ void MakerController::buildPropertyPanel(WorkspaceFrame& frame)
 void MakerController::resolveFrameRegion(WorkspaceFrame& frame)
 {
     MakerSession& maker = *session_;
-    const PuzzleEditor& editor = maker.editor();
     frame.frameRegion = frame.areaSelection;
     const auto frameCell = [&]() -> std::optional<GridPosition3> {
         if (frame.properties) return frame.properties->cell;
@@ -4051,13 +4053,7 @@ void MakerController::resolveFrameRegion(WorkspaceFrame& frame)
             return maker.selectedPuzzleSelectorSource();
         return frame.areaSelection ? std::nullopt : frame.cursorCell;
     }();
-    if (frameCell &&
-        (makerScreenContains(editor, *frameCell) ||
-         (maker.overworld() && maker.showNeighbors() &&
-          frameCell->x >= -static_cast<int>(editor.documentWidth()) &&
-          frameCell->x < 2 * static_cast<int>(editor.documentWidth()) &&
-          frameCell->y >= -static_cast<int>(editor.documentHeight()) &&
-          frameCell->y < 2 * static_cast<int>(editor.documentHeight())))) {
+    if (frameCell && makerCellVisible(maker, *frameCell)) {
         frame.frameRegion = MakerSession::Region { *frameCell, *frameCell };
     }
 }
@@ -4106,7 +4102,7 @@ void MakerController::drawWorkspaceView(WorkspaceFrame& frame)
         .linkLayerIsolated = maker.linkLayerIsolated(),
         .layerLocked = editor.layerLocked(),
         .overworld = maker.overworld(),
-        .showNeighbors = maker.showNeighbors(),
+        .showFullOverworld = maker.showFullOverworld(),
         .showScreenBoundaries = maker.overworld() && showScreenBoundaries_,
         .showDebugView = showDebugView_,
         .overworldScreen = maker.overworld() ? GridPosition { maker.currentScreenSlot().x, maker.currentScreenSlot().y }
@@ -4545,10 +4541,10 @@ bool MakerController::applyCommand(WorkspaceFrame& frame)
         else
             viewportCamera_.resetFraming();
         return true;
-    case MakerCommand::ToggleOverworldNeighbors:
+    case MakerCommand::ToggleFullOverworld:
         maker.endStroke();
         maker.cancelMove();
-        maker.toggleNeighbors();
+        maker.toggleFullOverworld();
         resetViewportFraming();
         break;
     case MakerCommand::ToggleOverworldScreenBoundaries:

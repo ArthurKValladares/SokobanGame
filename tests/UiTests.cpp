@@ -80,7 +80,7 @@ void testFontAtlasAndText()
     ui.endFrame();
     CHECK(!ui.drawData().commands.empty());
     CHECK(ui.drawData().commands.back().kind == sokoban::UiDrawKind::PanelPaper);
-    CHECK(ui.drawData().commands.back().effectOptions.y == 1.0f);
+    CHECK(ui.drawData().commands.back().panelPattern == sokoban::UiPanelPattern::Diamonds);
 
     ui.beginFrame({ 1280.0f, 720.0f }, {}, false, false);
     ui.textureImage(
@@ -387,6 +387,8 @@ void testOptionsRemainReachableAtSupportedWindowSizes()
             if (focused == ui.drawData().commands.end()) {
                 continue;
             }
+            CHECK(focused->kind == sokoban::UiDrawKind::LatticeSurface &&
+                focused->lattice.shape == sokoban::UiSurfaceShape::Plain);
             const sokoban::Vec2 clickPosition {
                 focused->rect.position.x + focused->rect.size.x * 0.5f,
                 focused->rect.position.y + focused->rect.size.y * 0.5f,

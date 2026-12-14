@@ -125,7 +125,7 @@ void MakerController::handleMeshPointer(UiRect scene, const InputRouter::Frame& 
                 (void)maker.deleteSelectedDecoration();
         } else if (maker.placingMeshDecoration() && !input.makerEditor.deleting) {
             auto cell = host_.pickCell(*press, scene);
-            if (!cell && maker.overworld() && maker.showNeighbors())
+            if (!cell && maker.overworld() && maker.showFullOverworld())
                 cell = host_.pickCellOnPlane(*press, scene, static_cast<int>(editor.activeLayer()));
             if (cell) {
                 if (const auto surface = maker.previewCell(*cell, MakerSession::StrokeMode::Brush))

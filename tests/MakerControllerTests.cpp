@@ -322,6 +322,9 @@ void testWorkspaceScale(const FontAtlas& font)
     const auto dialog = UiDialogLayout::centered(pixels, scale, { 510, 230 }, 260);
     const auto nameCaret = fixture.maker.textCaret();
     CHECK(nameCaret.size.y > 0 && fixture.ui.contains(dialog.content, nameCaret.position));
+    const auto panels = fixture.ui.drawData().commands | std::views::reverse;
+    const auto draftPaper = std::ranges::find(panels, UiDrawKind::PanelPaper, &UiDrawCommand::kind);
+    CHECK(draftPaper != panels.end() && draftPaper->panelPattern == UiPanelPattern::Plain);
     const auto cancel = dialog.footerButton(96.0f, 120.0f);
     fixture.clickUi(cancel.position + cancel.size * 0.5f);
     CHECK(!fixture.maker.dialogOpen());
@@ -335,6 +338,24 @@ void testWorkspaceScale(const FontAtlas& font)
     CHECK(fixture.scene() == MakerView::sceneViewport(playtest.board, pixels));
     fixture.clickUi({ pixels.x - 70.0f * scale, 31.0f * scale });
     CHECK(fixture.maker.editing());
+}
+
+void testMakerRestoresTheGameOverlayStyle(const FontAtlas& font)
+{
+    TEST("makerRestoresTheGameOverlayStyle");
+    Fixture fixture(font);
+    auto& ui = fixture.ui;
+    ui.beginFrame(fixture.host.pixelSize, UiPointerInput {});
+    fixture.maker.drawWorkspace(fixture.host.pixelSize, {}, {}, fixture.userScale);
+    // An ordinary game popup may draw over the workspace in the same frame.
+    const UiRect overlay { { 300, 100 }, { 100, 80 } };
+    ui.panel(overlay, UiPanelPattern::Diamonds);
+    const auto& paper = ui.drawData().commands.back();
+    CHECK(paper.kind == UiDrawKind::PanelPaper && paper.panelPattern == UiPanelPattern::Diamonds);
+    ui.latticeSurface({ { 310, 130 }, { 80, 30 } }, { 1, 1, 1, 1 }, { 0, 0, 0, 1 });
+    const auto& field = ui.drawData().commands.back();
+    CHECK(field.kind == UiDrawKind::LatticeSurface && field.lattice.shape == UiSurfaceShape::Etched);
+    ui.endFrame();
 }
 
 void testCompactWorkspaceScale(const FontAtlas& font)
@@ -356,6 +377,62 @@ void testCompactWorkspaceScale(const FontAtlas& font)
         fixture.clickUi(switchMode);
         CHECK(fixture.maker.session().overworld() != wasOverworld);
     }
+}
+
+void testFullOverworldFraming(const FontAtlas& font)
+{
+    TEST("fullOverworldFramesEveryScreenAndCanFocusOnOne");
+    Fixture fixture(font);
+    const auto palette = MakerView::layout(viewportSize).palette;
+    fixture.clickUi(palette.position + Vec2 { palette.size.x - 40, 22 });
+    auto& world = fixture.maker.session();
+    CHECK(world.newOverworldDraft(3, 3));
+    CHECK(world.showFullOverworld());
+
+    // Extend the map from the west end, then view it from the east end.
+    world.selectTile(TileType::Wall);
+    for (int i = 0; i < 10; ++i) {
+        CHECK(world.beginStroke({ 3 * i, 1 }));
+        CHECK(world.endStroke());
+    }
+    CHECK(world.overworldLayout().screens.size() == 10);
+    CHECK(!world.previewCell(GridPosition { 33, 1 }));
+    CHECK(world.pickTile({ 27, 1, 1 }));
+    fixture.clickUi({ 215, viewportSize.y - 17 });
+    // Eleven vertical edges and twenty horizontal edges, each drawn twice.
+    CHECK(std::ranges::count_if(fixture.ui.drawData().commands, [&](const auto& command) {
+        return command.kind == UiDrawKind::Line && command.clip == fixture.scene();
+    }) == 62);
+    CHECK(world.selectOverworldScreen(world.overworldLayout().screens.back().id));
+    const auto revision = world.editRevision();
+    FrameArena arena("Maker full overworld", renderFrameArenaBytes());
+    const auto checkFrame = [&](bool full) {
+        arena.reset();
+        const auto frame = fixture.maker.buildEditFrame({}, arena, {});
+        CHECK(frame.cameraExtent.has_value());
+        if (frame.cameraExtent) {
+            CHECK(frame.cameraExtent->originX == (full ? -28 : -1));
+            CHECK(frame.cameraExtent->width == (full ? 32U : 5U));
+            CHECK(frame.cameraExtent->originY == -1 && frame.cameraExtent->height == 5);
+        }
+        for (int i = 0; i < 10; ++i) {
+            const bool drawn = std::ranges::any_of(frame.tiles, [i](const auto& tile) {
+                return !tile.pickOnly && tile.cell.x == -3 * i && tile.cell.y == 1;
+            });
+            CHECK(drawn == (full || i == 0));
+        }
+    };
+    checkFrame(true);
+    const Vec2 toggle { viewportSize.x - 75, 70 };
+    fixture.clickUi(toggle);
+    CHECK(!world.showFullOverworld());
+    CHECK(!world.pickTile({ -27, 1, 1 }));
+    CHECK(!world.beginStroke({ 3, 1 }));
+    checkFrame(false);
+    fixture.clickUi(toggle);
+    CHECK(world.showFullOverworld());
+    checkFrame(true);
+    CHECK(world.editRevision() == revision);
 }
 
 void testScreenBoundariesAreAnOverworldViewSetting(const FontAtlas& font)
@@ -2369,7 +2446,9 @@ int main()
         std::filesystem::path(SOKOBAN_TEST_ASSET_DIR));
     testOpeningCreatesAnEditableSession(font);
     testWorkspaceScale(font);
+    testMakerRestoresTheGameOverlayStyle(font);
     testCompactWorkspaceScale(font);
+    testFullOverworldFraming(font);
     testScreenBoundariesAreAnOverworldViewSetting(font);
     testDebugViewTogglesEditorOverlays(font);
     testPointerPaintsThePickedCell(font);

@@ -2045,6 +2045,112 @@ Layers foldedPinkLayers(bool plain = false)
     return layers;
 }
 
+void testRotatorTargetsTheSourceOfEveryLiveBeam()
+{
+    TEST("Rotator turns the source once even where a reflected beam crosses itself");
+    for (const int y : { 4, 5 }) {
+        auto layers = foldedPinkLayers(true);
+        place(layers, cell(4, 4), TileType::Air);
+        place(layers, cell(3, y), TileType::Player);
+        const auto puzzle = makePuzzle(layers);
+        auto before = rules::initialState(puzzle);
+        CHECK(!rules::activate(puzzle, before));
+        before.players[0].abilityGrants.grant(CharacterAbility::Rotator);
+        CHECK(!rules::activateMirrors(puzzle, before));
+        const auto source = movableAt(before, cell(0, 4));
+        // At y=5 the local segment already goes south. Its source faces east.
+        before.movables.push_back({ .id = 80, .type = TileType::Rock, .cell = cell(0, 4, 2) });
+        const auto cast = rules::previewActivation(puzzle, before);
+        CHECK(cast && cast->rotatedEmitters && cast->pressurePlateActivityChanged);
+        if (!cast) continue;
+        auto expected = before;
+        expected.movables[source].quarterTurns = 1;
+        expected.movables.back().quarterTurns = 1;
+        CHECK(cast->after == expected);
+        CHECK(!rules::activate(puzzle, cast->after));
+    }
+
+    TEST("Rotator ignores dark, blocked and already aligned beams");
+    Layers layers { { ".....", "....." }, { "  C  ", "     " } };
+    place(layers, cell(0, 0), emitter(MoveDirection::Right));
+    place(layers, cell(4, 1), TileType::GemReceiver);
+    const auto board = makePuzzle(layers);
+    auto state = rules::initialState(board);
+    state.players[0].abilityGrants.grant(CharacterAbility::Rotator);
+    CHECK(!rules::activate(board, state));
+    state.movables.push_back({ .id = 50, .type = TileType::Gem, .cell = cell(4, 1) });
+    CHECK(rules::activate(board, state).has_value());
+    state.players[0].facing = MoveDirection::Right;
+    CHECK(!rules::activate(board, state));
+    state.players[0].facing = MoveDirection::Up;
+    state.movables.push_back({ .id = 51, .type = TileType::Rock, .cell = cell(1, 0) });
+    CHECK(!rules::activate(board, state));
+}
+
+void testRotatorTurnsCrossingBeamsAndTheirWholeStacks()
+{
+    TEST("Rotator uses live emitter headings and turns stacked units by the same angle");
+    Layers layers { { ".....", ".....", "....." }, { "     ", "  C  ", "     " } };
+    place(layers, cell(2, 0), emitter(MoveDirection::Up, BeamColor::Red));
+    place(layers, cell(0, 1), emitter(MoveDirection::Right));
+    place(layers, cell(4, 2), emitter(MoveDirection::Left, BeamColor::Blue));
+    const auto board = makePuzzle(layers);
+    auto before = rules::initialState(board);
+    before.players[0].abilityGrants.grant(CharacterAbility::Rotator);
+    before.players[0].facing = MoveDirection::Up;
+    const auto top = movableAt(before, cell(2, 0));
+    const auto left = movableAt(before, cell(0, 1));
+    before.movables[top].quarterTurns = 2;
+    before.movables.push_back({ .id = 50, .type = TileType::Rock,
+        .cell = cell(0, 1, 2), .quarterTurns = 2 });
+    before.players.push_back({ .id = 51, .cell = cell(0, 1, 3),
+        .character = CharacterType::Knight, .controller = 51, .facing = MoveDirection::Left });
+    auto expected = before;
+    expected.movables[top].quarterTurns = 0;
+    expected.movables[left].quarterTurns = 3;
+    expected.movables.back().quarterTurns = 1;
+    expected.players.back().quarterTurns = 3;
+    expected.players.back().facing = MoveDirection::Down;
+    CHECK(rules::activate(board, before) == expected);
+
+    TEST("Turning a green beam away immediately removes its protection");
+    layers[1][1][3] = '#';
+    const auto wall = makePuzzle(layers);
+    before.players.push_back({ .id = 52, .cell = cell(3, 1), .controller = 52 });
+    CHECK(rules::heroesLostInTerrain(wall, before).empty());
+    const auto cast = rules::activate(wall, before);
+    CHECK(cast && cast->players.back().dead && !cast->players.front().dead);
+}
+
+void testRotatorSamplesEachHerosFacingBeforeTurningStacks()
+{
+    TEST("A targeted upper emitter finishes at its own requested heading");
+    Layers layers { { "...." }, { " CR " }, { "  K " } };
+    place(layers, cell(0, 0), emitter(MoveDirection::Right));
+    place(layers, cell(0, 0, 2), emitter(MoveDirection::Right, BeamColor::Red));
+    const auto puzzle = makePuzzle(layers);
+    auto before = rules::initialState(puzzle);
+    const auto lower = movableAt(before, cell(0, 0));
+    const auto upper = movableAt(before, cell(0, 0, 2));
+    for (auto& player : before.players) {
+        player.abilityGrants.grant(CharacterAbility::Rotator);
+        player.facing = player.cell.z == 1 ? MoveDirection::Up : MoveDirection::Down;
+    }
+    // The upper emitter is targeted first, then turned by its carrier.
+    std::ranges::reverse(before.players);
+    auto cast = rules::activate(puzzle, before);
+    CHECK(cast && rules::beamEmitterDirection(cast->movables[lower]) == MoveDirection::Up);
+    CHECK(cast && rules::beamEmitterDirection(cast->movables[upper]) == MoveDirection::Down);
+
+    TEST("The first equipped hero in player order claims a shared emitter");
+    before.players.front().cell = cell(1, 0);
+    before.players.back().cell = cell(2, 0);
+    before.movables[movableAt(before, cell(2, 0))].cell = cell(3, 0);
+    cast = rules::activate(puzzle, before);
+    CHECK(cast && rules::beamEmitterDirection(cast->movables[lower]) == MoveDirection::Down);
+    CHECK(cast && rules::beamEmitterDirection(cast->movables[upper]) == MoveDirection::Down);
+}
+
 void testBlueCountsReflectedBeamInstancesAndContinuesThroughPortals()
 {
     TEST("blueCountsReflectedBeamInstancesAndContinuesThroughPortals");
@@ -2346,6 +2452,9 @@ void testScreenFilesKeepEmittersAsBeamRecords()
 
 int main()
 {
+    testRotatorTargetsTheSourceOfEveryLiveBeam();
+    testRotatorTurnsCrossingBeamsAndTheirWholeStacks();
+    testRotatorSamplesEachHerosFacingBeforeTurningStacks();
     testAllReceiversPowerEveryBeamColorAndOnlyAcceptGems();
     testPushingGemsSwitchesBeamsAndUndoRestoresTheirPower();
     testRemovingAGemWithdrawsGreenSupportAcrossThePuzzle();

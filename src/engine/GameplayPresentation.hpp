@@ -24,6 +24,12 @@ public:
     GameplayPresentation();
 
     struct EntityVisual {
+        // Activate can turn a whole stack without any translation. Sample
+        // this separately so even a simultaneous Force Push jump can turn.
+        struct ActivatedTurn {
+            int quarterTurns = 0;
+            float progress = 0.0f;
+        };
         struct RobotDriveSample {
             // Motion vector storage survives scheduler action moves. This is
             // an identity only; completed actions' pointers are never read.
@@ -40,6 +46,7 @@ public:
         float animationSecondsPerTile = 0.0f;
         float arcHeight = 0.0f;
         bool moving = false;
+        ActivatedTurn activatedTurn {};
         // Signed physical tread travel, independent of idle/world clocks.
         // Per-action deltas make seeks idempotent and let deferred slide
         // continuations inherit the phase reached by their cause.

@@ -153,8 +153,8 @@ public:
         OverworldDefinitionOverride source,
         OverworldSlot destination);
     void setRepositoryArchivedScreenIds(std::vector<OverworldScreenId> ids);
-    [[nodiscard]] bool showNeighbors() const { return showNeighbors_; }
-    void toggleNeighbors();
+    [[nodiscard]] bool showFullOverworld() const { return showFullOverworld_; }
+    void toggleFullOverworld();
     [[nodiscard]] bool placingSelector() const { return placingSelector_; }
     void selectPuzzleSelectorBrush();
     [[nodiscard]] const Puzzle::PuzzleSelector* puzzleSelectorAt(
@@ -501,7 +501,7 @@ private:
     OverworldScreenId currentScreen_ = 0;
     uint64_t nextOverworldRevision_ = 0;
     uint64_t savedOverworldRevision_ = 0;
-    bool showNeighbors_ = true;
+    bool showFullOverworld_ = true;
     bool placingSelector_ = false;
     bool placingTileDecoration_ = false;
     bool randomTileVariation_ = false;

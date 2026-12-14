@@ -829,7 +829,7 @@ GameplaySession::Action undoActionFromJson(
 {
     rejectUnknownProperties(value, {
         "after", "playerPushing", "playerPulling", "moveCountBefore",
-        "moveCountAfter", "presentation",
+        "moveCountAfter", "presentation", "rotatedEmitters",
     }, context);
     GameplaySession::Action action;
     action.before = std::move(before);
@@ -838,6 +838,8 @@ GameplaySession::Action undoActionFromJson(
         std::string(context) + ".after");
     action.playerPushing = boolProperty(value, "playerPushing", context);
     action.playerPulling = boolProperty(value, "playerPulling", context);
+    action.rotatedEmitters = value.contains("rotatedEmitters") &&
+        boolProperty(value, "rotatedEmitters", context);
     action.playerMoveCountBefore =
         nonNegativeIntegerProperty(value, "moveCountBefore", context);
     action.playerMoveCountAfter =
@@ -1013,10 +1015,11 @@ GameplaySession::Action undoActionFromJson(
 
 OrderedJson undoActionToJson(const GameplaySession::Action& action)
 {
-    OrderedJson result = objectWithCapacity(6);
+    OrderedJson result = objectWithCapacity(action.rotatedEmitters ? 7 : 6);
     result["after"] = gameStateToJson(action.after);
     result["playerPushing"] = action.playerPushing;
     result["playerPulling"] = action.playerPulling;
+    if (action.rotatedEmitters) result["rotatedEmitters"] = true;
     result["moveCountBefore"] = action.playerMoveCountBefore;
     result["moveCountAfter"] = action.playerMoveCountAfter;
     OrderedJson& presentation = result["presentation"] = objectWithCapacity(4);

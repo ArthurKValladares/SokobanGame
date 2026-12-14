@@ -4,46 +4,46 @@
 #include "engine/MakerSession.hpp"
 #include "engine/ui/Ui.hpp"
 
+#include <algorithm>
 #include <array>
-#include <cstddef>
-#include <cstdint>
+#include <bitset>
 #include <optional>
-#include <span>
 
 namespace sokoban {
 
-// Screen slots in the editor are relative to the active screen. A 3-by-3
-// neighborhood has 12 horizontal and 12 vertical segments, including seams.
+// Draw each shared edge once, in tile coordinates relative to the active screen.
 template<class Emit>
 void forEachMakerScreenBoundary(
-    const OverworldLayout& layout, OverworldSlot active, bool showNeighbors, Emit emit)
+    const OverworldLayout& layout, OverworldSlot active, bool fullOverworld, Emit emit)
 {
-    std::array<std::array<bool, 3>, 3> visible {};
-    visible[1][1] = true;
-    if (showNeighbors) {
-        for (const auto& screen : layout.screens) {
-            const auto dx = static_cast<std::int64_t>(screen.slot.x) - active.x;
-            const auto dy = static_cast<std::int64_t>(screen.slot.y) - active.y;
-            if (dx >= -1 && dx <= 1 && dy >= -1 && dy <= 1) {
-                visible[dy + 1][dx + 1] = true;
-            }
-        }
+    // Valid layouts fit within maxSlotSpan. Leave an empty row and column
+    // beyond the map for the bottom and right edge checks.
+    constexpr auto size = OverworldLayout::maxSlotSpan + 1;
+    std::array<std::bitset<size>, size> visible {};
+    OverworldSlot first = active;
+    for (const auto& screen : layout.screens) {
+        first.x = std::min(first.x, screen.slot.x);
+        first.y = std::min(first.y, screen.slot.y);
+    }
+    for (const auto& screen : layout.screens) {
+        if (fullOverworld || screen.slot == active)
+            visible[screen.slot.y - first.y].set(screen.slot.x - first.x);
     }
     const int width = static_cast<int>(layout.screenWidth);
     const int height = static_cast<int>(layout.screenHeight);
-    for (int row = 0; row < 3; ++row) {
-        for (int col = 0; col < 3; ++col) {
-            if (!visible[row][col]) continue;
-            const int x = (col - 1) * width;
-            const int y = (row - 1) * height;
-            emit(GridPosition { x, y }, GridPosition { x + width, y });
-            emit(GridPosition { x, y }, GridPosition { x, y + height });
-            // The next screen supplies a shared edge as its top or left.
-            if (col == 2 || !visible[row][col + 1])
-                emit(GridPosition { x + width, y }, GridPosition { x + width, y + height });
-            if (row == 2 || !visible[row + 1][col])
-                emit(GridPosition { x, y + height }, GridPosition { x + width, y + height });
-        }
+    for (const auto& screen : layout.screens) {
+        const int row = screen.slot.y - first.y;
+        const int col = screen.slot.x - first.x;
+        if (!visible[row][col]) continue;
+        const int x = (screen.slot.x - active.x) * width;
+        const int y = (screen.slot.y - active.y) * height;
+        emit(GridPosition { x, y }, GridPosition { x + width, y });
+        emit(GridPosition { x, y }, GridPosition { x, y + height });
+        // The next screen supplies a shared edge as its top or left.
+        if (!visible[row][col + 1])
+            emit(GridPosition { x + width, y }, GridPosition { x + width, y + height });
+        if (!visible[row + 1][col])
+            emit(GridPosition { x, y + height }, GridPosition { x + width, y + height });
     }
 }
 
@@ -63,21 +63,21 @@ void drawMakerScreenBoundaries(
     std::optional<Plane> nearPlane = {})
 {
     struct Segment { Vec2 from, to; };
-    std::array<Segment, 24> lines;
-    std::size_t count = 0;
+    const auto& layout = maker.overworldLayout();
+    const auto screenCount = maker.showFullOverworld() ? layout.screens.size() : 1;
+    ArenaArray<Segment> segments(ui.frameArena(), 4 * screenCount);
     const auto groundCorner = [](GridPosition cell) -> Vec3 {
         return { static_cast<float>(cell.x), static_cast<float>(cell.y), 1.0f };
     };
-    forEachMakerScreenBoundary(maker.overworldLayout(), maker.currentScreenSlot(), maker.showNeighbors(),
+    forEachMakerScreenBoundary(layout, maker.currentScreenSlot(), maker.showFullOverworld(),
         [&](GridPosition from, GridPosition to) {
             auto start = groundCorner(from);
             auto end = groundCorner(to);
             if (nearPlane && !clipMakerBoundaryToNearPlane(start, end, *nearPlane)) return;
             const auto a = project(start);
             const auto b = project(end);
-            if (a && b) lines[count++] = { *a, *b };
+            if (a && b) segments.push_back({ *a, *b });
         });
-    const auto segments = std::span(lines).first(count);
     ui.pushClip(scene);
     // A dark casing keeps the boundary legible over both stone and water.
     // Draw it first so it never covers the bright line at a shared corner.

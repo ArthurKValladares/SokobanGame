@@ -42,6 +42,7 @@ constexpr std::string_view objectLinkPrefix = "@objectlink ";
 constexpr std::string_view linkColorPrefix = "@linkcolor ";
 constexpr std::string_view linkGroupNamePrefix = "@linkname ";
 constexpr std::string_view platePrefix = "@plate ";
+constexpr std::string_view powerupPrefix = "@powerup ";
 constexpr std::string_view groundSplatPrefix = "@groundsplat ";
 constexpr std::string_view groundPaintPrefix = "@groundpaint ";
 constexpr std::string_view tileRotationPrefix = "@tilerotation ";
@@ -973,17 +974,19 @@ Puzzle::Plate parsePlate(std::string_view payload, std::string_view sourceName)
     }
 }
 
+std::string serializePowerup(const PowerupDefinition& powerup, Json cell)
+{
+    const Json object { { "cell", std::move(cell) }, { "type", powerup.name } };
+    return std::string(powerupPrefix) + object.dump();
+}
+
 std::string serializePlate(const Puzzle::Plate& plate)
 {
     if (!tileTypeIsPlate(plate.tile) && !tileTypeIsRail(plate.tile)) {
         throw std::runtime_error("Cannot serialize a plate record for a non-plate tile");
     }
-    if (tileTypeIsPowerup(plate.tile)) {
-        const Json object {
-            { "cell", { plate.cell.x, plate.cell.y, plate.cell.z } },
-            { "type", "force-push" },
-        };
-        return "@powerup " + object.dump();
+    if (const auto* powerup = powerupDefinition(plate.tile)) {
+        return serializePowerup(*powerup, { plate.cell.x, plate.cell.y, plate.cell.z });
     }
     // Retain the original spelling for the north placement so unchanged
     // legacy boards keep their serialized content and map fingerprints.
@@ -1636,7 +1639,7 @@ Puzzle::Definition parseWithGemPieces(
 
 [[nodiscard]] bool isPowerupLine(const std::string& line)
 {
-    return line.starts_with("@powerup ");
+    return line.starts_with(powerupPrefix);
 }
 
 // Named collectibles preserve printable board rows. An uncovered item uses
@@ -1655,15 +1658,17 @@ Puzzle::Definition parseWithPowerups(
             continue;
         }
         try {
-            const Json object = Json::parse(line.substr(9));
-            if (object.at("type") != "force-push") {
+            const Json object = Json::parse(line.substr(powerupPrefix.size()));
+            const auto powerup = std::ranges::find(powerupDefinitions,
+                object.at("type").get<std::string>(), &PowerupDefinition::name);
+            if (powerup == powerupDefinitions.end()) {
                 throw std::runtime_error("Unknown powerup type: " + source);
             }
             const auto cell = parseLinkedCell(object.at("cell"), "cell", sourceName, "Powerup");
             if (std::ranges::any_of(powerups, [&](const auto& entry) { return entry.first == cell; })) {
                 throw std::runtime_error("Duplicate powerup cell: " + source);
             }
-            powerups.emplace_back(cell, TileType::PowerupForcePush);
+            powerups.emplace_back(cell, powerup->tile);
         } catch (const Json::exception& error) {
             throw std::runtime_error("Invalid powerup metadata: " + std::string(error.what()));
         }
@@ -2198,9 +2203,8 @@ std::vector<std::string> Puzzle::serializeDefinition(
                     token = tileTypeToChar(receiver ? TileType::PressurePlate : TileType::Rock);
                     continue;
                 }
-                if (tileTypeIsPowerup(type)) {
-                    const Json object { { "cell", { x, y, z } }, { "type", "force-push" } };
-                    powerups.push_back("@powerup " + object.dump());
+                if (const auto* powerup = powerupDefinition(type)) {
+                    powerups.push_back(serializePowerup(*powerup, { x, y, z }));
                     token = tileTypeToChar(TileType::Decorative);
                     continue;
                 }

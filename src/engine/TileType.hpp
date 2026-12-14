@@ -187,6 +187,7 @@ enum class TileType : uint8_t {
     Engineer,
     WardrobeEngineer,
     PowerupForcePush,
+    PowerupRotator,
     Count,
 };
 

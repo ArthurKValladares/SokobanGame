@@ -398,6 +398,7 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
     heroStartDefinition(CharacterType::Engineer, '\x8c', { 0.94f, 0.64f, 0.22f, 1.0f }),
     wardrobeDefinition(CharacterType::Engineer, '\x8d'),
     TileTypeDefinition { TileType::PowerupForcePush, '\x8e', "Force Push", { 1.0f, 1.0f, 1.0f, 1.0f }, {}, TileProperty::Plate },
+    TileTypeDefinition { TileType::PowerupRotator, '\x8f', "Rotator", { 1.0f, 1.0f, 1.0f, 1.0f }, {}, TileProperty::Plate },
 };
 
 [[nodiscard]] const std::array<TileTypeDefinition, tileTypeCount>& tileTypeDefinitions();
@@ -419,12 +420,33 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
 [[nodiscard]] bool tileTypeIsOrganic(TileType type);
 // Pressure plates, rotators and Ends: see TileProperty::Plate.
 [[nodiscard]] bool tileTypeIsPlate(TileType type);
+
 // Collectible floor items share surface authoring with plates, without
 // becoming signal sources or physical occupants.
+struct PowerupDefinition {
+    TileType tile;
+    std::string_view name;
+    CharacterAbility ability;
+};
+
+inline constexpr std::array powerupDefinitions {
+    PowerupDefinition { TileType::PowerupForcePush, "force-push", CharacterAbility::ForcePush },
+    PowerupDefinition { TileType::PowerupRotator, "rotator", CharacterAbility::Rotator },
+};
+
+[[nodiscard]] constexpr const PowerupDefinition* powerupDefinition(TileType type)
+{
+    for (const auto& powerup : powerupDefinitions) {
+        if (powerup.tile == type) return &powerup;
+    }
+    return nullptr;
+}
+
 [[nodiscard]] constexpr bool tileTypeIsPowerup(TileType type)
 {
-    return type == TileType::PowerupForcePush;
+    return powerupDefinition(type) != nullptr;
 }
+
 [[nodiscard]] constexpr bool tileTypeIsButton(TileType type)
 {
     return type == TileType::ButtonNorth || type == TileType::ButtonEast ||

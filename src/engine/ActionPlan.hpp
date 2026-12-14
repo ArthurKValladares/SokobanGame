@@ -29,6 +29,8 @@ struct ActionPlan {
     float durationSeconds = config::stepDurationSeconds;
     bool playerPushing = false;
     bool playerPulling = false;
+    // Animate the Rotator cast and its undo separately from portal turns.
+    bool rotatedEmitters = false;
     bool reversed = false;
     int playerMoveCountBefore = 0;
     int playerMoveCountAfter = 0;
@@ -207,12 +209,12 @@ inline constexpr int maxChainedSteps = 512;
 // also reports conveyor riders.
 [[nodiscard]] bool anySlideMomentum(const GameState& state);
 
-// Mirror activation, from the transaction `rules::previewMirrorActivation`
-// already validated. Takes the preview rather than recomputing it, because the
-// caller also needs its per-entity destinations.
+// Activate, including any simultaneous powerups. The caller also uses the
+// validated preview for its per-entity reflection destinations.
 [[nodiscard]] ActionPlan fromMirrorPreview(
     const GameState& before,
-    const rules::MirrorActivationPreview& preview);
+    const rules::MirrorActivationPreview& preview,
+    float stepDurationSeconds = config::stepDurationSeconds);
 
 // Back to the puzzle's opening state. No plan when a player is dead, or when
 // the state is already the initial one.

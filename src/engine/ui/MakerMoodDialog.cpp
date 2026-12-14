@@ -96,6 +96,7 @@ MakerMoodDialog::Action MakerMoodDialog::draw(
     bool extendSelection,
     std::span<const NamedLightingMood> library)
 {
+    const UiContext::PlainStyle plain(ui);
     constexpr float height = 530.0f;
     if (cancelRequested_) return Action::Cancel;
     scale = std::min(
@@ -242,7 +243,7 @@ MakerMoodDialog::Action MakerMoodDialog::draw(
                                  : uiControls::ButtonTone::Normal;
         const bool selected = accent && id != saveId;
         if (selected) {
-            ui.latticeSurface(
+            ui.buttonSurface(
                 region.bounds,
                 uiTheme::selectedField,
                 focus_ == id ? uiTheme::brass : uiTheme::accent,

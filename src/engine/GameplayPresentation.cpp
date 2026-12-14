@@ -1901,6 +1901,10 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentationLeg(
     }
 
     ActionPresentationTimeline timeline = builder.build();
+    // A cast without translation still needs a clock, also retained for undo.
+    if (action.rotatedEmitters) {
+        timeline.durationSeconds = std::max(timeline.durationSeconds, motionDuration);
+    }
     if (puzzle) {
         appendControlTracks(timeline, action, *puzzle, elevators, buttonPulse);
     }
@@ -2166,6 +2170,25 @@ void GameplayPresentation::seekAction(
             : elapsed,
         0.0f,
         timeline.durationSeconds);
+    if (action.rotatedEmitters && timeline.durationSeconds > 0.0f) {
+        const float t = std::clamp(elapsed / timeline.durationSeconds, 0.0f, 1.0f);
+        const float progress = t * t * (3.0f - 2.0f * t);
+        const auto sampleTurns = [&]<EntityKind kind>(const auto& before, const auto& after) {
+            for (std::size_t index = 0; index < before.size(); ++index) {
+                const auto next = matchingIndex<kind>(before, index, after);
+                if (!next || before[index].quarterTurns == after[*next].quarterTurns) continue;
+                const EntityTarget target { kind, resolvedEntityId(kind, before[index].id, index) };
+                if (auto* visual = findMotionVisual(target)) {
+                    const int delta = (after[*next].quarterTurns - before[index].quarterTurns + 4) % 4;
+                    // A half turn must retrace the same arc on undo.
+                    const int turns = delta == 3 ? -1 : delta == 2 && action.reversed ? -2 : delta;
+                    visual->activatedTurn = { turns, progress };
+                }
+            }
+        };
+        sampleTurns.operator()<EntityKind::Movable>(action.before.movables, action.after.movables);
+        sampleTurns.operator()<EntityKind::Player>(action.before.players, action.after.players);
+    }
     for (EntityVisual& visual : movables_) {
         const auto sample = std::ranges::find(visual.robotDriveSamples,
             timeline.motions.data(), &EntityVisual::RobotDriveSample::timeline);
@@ -2413,6 +2436,7 @@ void GameplayPresentation::syncToGameState(const GameState& state)
                 : players_.front().facingQuarterTurns;
         }
         visual.motion.target = target;
+        visual.motion.activatedTurn = {};
         setImmediatePosition(
             visual.motion,
             playerRenderTarget(player.cell, player.drowned, diedInVoid(state, player.cell, player.dead)));
@@ -2435,6 +2459,7 @@ void GameplayPresentation::syncToGameState(const GameState& state)
             visual = *existing;
         }
         visual.target = target;
+        visual.activatedTurn = {};
         setImmediatePosition(
             visual,
             movableRenderTarget(movable.cell, movable.fallen, diedInVoid(state, movable.cell, movable.dead)));

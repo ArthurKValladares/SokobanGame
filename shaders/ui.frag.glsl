@@ -80,8 +80,12 @@ vec4 latticeSurface(vec2 uv)
     vec2 p = uv * size;
     vec2 q = size - p;
     float pixel = max(0.001, max(fwidth(p.x), fwidth(p.y)));
-    float notch = min(4.5 * scale, min(size.x, size.y) * 0.17);
     float rectEdge = min(min(p.x, p.y), min(q.x, q.y));
+    if (draw.passData[1].w > 0.5) { // UiSurfaceShape::Plain
+        float frame = clamp(0.5 + (scale - rectEdge) / pixel, 0.0, 1.0);
+        return mix(draw.color, draw.shadowOptions, frame);
+    }
+    float notch = min(4.5 * scale, min(size.x, size.y) * 0.17);
     float cutEdge = min(max(p.x, p.y), max(q.x, q.y)) - notch;
     float inside = min(rectEdge, cutEdge);
     float border = clamp(0.5 + (scale - inside) / pixel, 0.0, 1.0);
@@ -109,9 +113,8 @@ void main()
             ? _hb_gpu_slug(uv, 1.0 / max(fwidth(uv), vec2(0.00001)), uint(draw.textureOptions.y + 0.5))
             : texture(uiFont, uv).r;
     } else if (mode == DRAW_MODE_PANEL_ARTWORK) {
-        vec3 paper = panelPaper(uv, draw.passData[1].xy, draw.shadowOptions.x,
-            draw.shadowOptions.y > 0.5, color.rgb);
-        color.rgb = mix(color.rgb, paper, 0.82);
+        color.rgb = panelPaper(uv, draw.passData[1].xy, draw.shadowOptions.x,
+            draw.passData[1].z > 0.5, color.rgb);
     } else if (mode == DRAW_MODE_SCENE_IMAGE) {
         // Scene alpha carries the ambient-light ratio, not opacity.
         color.rgb *= texture(sceneColor, uv).rgb;

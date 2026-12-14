@@ -725,29 +725,38 @@ void testPowerupsRoundTripAndRemainWalkable()
     Puzzle::Definition definition {
         .layers = { { "....." }, { "CCR D" } },
         .plates = { { { 0, 0, 1 }, TileType::PowerupForcePush },
-                    { { 2, 0, 1 }, TileType::PowerupForcePush } },
+                    { { 2, 0, 1 }, TileType::PowerupRotator } },
     };
+    definition.layers[1][0][3] = tileTypeToChar(TileType::PowerupRotator);
     definition.layers[1][0][4] = tileTypeToChar(TileType::PowerupForcePush);
     const auto lines = Puzzle::serializeDefinition(definition);
     CHECK(std::ranges::count_if(lines, [](const auto& line) {
-        return line.starts_with("@powerup ");
-    }) == 3);
+        return line.starts_with("@powerup ") && line.find(R"("type":"rotator")") != std::string::npos;
+    }) == 2);
+    CHECK(std::ranges::count_if(lines, [](const auto& line) {
+        return line.starts_with("@powerup ") && line.find(R"("type":"force-push")") != std::string::npos;
+    }) == 2);
     CHECK(std::ranges::none_of(lines, [](const auto& line) {
-        return line.find('\x8e') != std::string::npos;
+        return line.find_first_of("\x8e\x8f") != std::string::npos;
     }));
     CHECK(Puzzle::parseDefinition(lines, "powerup round trip") == definition);
     const auto puzzle = Puzzle::loadFromDefinition(definition, "powerup tiles");
     CHECK(puzzle.powerups() == (std::vector<Puzzle::Powerup> {
         { { 0, 0, 1 }, TileType::PowerupForcePush },
-        { { 2, 0, 1 }, TileType::PowerupForcePush },
+        { { 2, 0, 1 }, TileType::PowerupRotator },
+        { { 3, 0, 1 }, TileType::PowerupRotator },
         { { 4, 0, 1 }, TileType::PowerupForcePush },
     }));
     CHECK(puzzle.isWalkable({ 0, 0, 1 }));
+    CHECK(puzzle.isWalkable({ 3, 0, 1 }));
     CHECK(puzzle.isWalkable({ 4, 0, 1 }));
     CHECK(puzzle.movableTiles().size() == 1);
-    CHECK(!tileTypeIsMovableObject(TileType::PowerupForcePush));
-    CHECK(!tileTypeSupportsEntity(TileType::PowerupForcePush));
-    CHECK(!tileTypeIsSignalSource(TileType::PowerupForcePush));
+    for (const auto type : { TileType::PowerupForcePush, TileType::PowerupRotator }) {
+        CHECK(!tileTypeIsMovableObject(type));
+        CHECK(!tileTypeSupportsEntity(type));
+        CHECK(!tileTypeIsSignalSource(type));
+        CHECK(!tileTypeIsRotator(type));
+    }
     CHECK(puzzle.pressurePlates().empty());
     checkThrowsContaining([] {
         (void)Puzzle::parseDefinition({ "@powerup {\"cell\":[1,0,1],\"type\":\"unknown\"}",
@@ -755,7 +764,7 @@ void testPowerupsRoundTripAndRemainWalkable()
     }, "Unknown powerup");
     checkThrowsContaining([] {
         (void)Puzzle::parseDefinition({ "@powerup {\"cell\":[1,0,1],\"type\":\"force-push\"}",
-            "@powerup {\"cell\":[1,0,1],\"type\":\"force-push\"}",
+            "@powerup {\"cell\":[1,0,1],\"type\":\"rotator\"}",
             "@layer 0", "..", "@layer 1", "CD" }, "duplicate powerup");
     }, "Duplicate powerup");
     checkThrowsContaining([] {

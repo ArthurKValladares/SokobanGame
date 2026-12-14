@@ -75,6 +75,13 @@ enum class UiDrawKind : uint8_t {
 enum class UiPanelPattern : uint8_t {
     Lattice,
     Diamonds,
+    Plain,
+};
+
+// Encoded in the UI lattice shader's surface-shape lane.
+enum class UiSurfaceShape : uint8_t {
+    Etched = 0,
+    Plain = 1,
 };
 
 struct UiDrawCommand {
@@ -94,11 +101,13 @@ struct UiDrawCommand {
     struct LatticeStyle {
         Vec4 etching;
         float scale;
+        UiSurfaceShape shape;
     };
     union {
         std::array<Vec3, 4> gradientColors {};
         std::array<Vec2, 4> lineCorners;
         LatticeStyle lattice;
+        UiPanelPattern panelPattern;
     };
 };
 
@@ -131,6 +140,19 @@ struct UiDrawData {
 
 class UiContext {
 public:
+    // Shared widgets inherit the plain treatment only while their owner draws.
+    class PlainStyle {
+    public:
+        explicit PlainStyle(UiContext& ui);
+        ~PlainStyle();
+        PlainStyle(const PlainStyle&) = delete;
+        PlainStyle& operator=(const PlainStyle&) = delete;
+
+    private:
+        UiContext& ui_;
+        bool previous_;
+    };
+
     explicit UiContext(const FontAtlas& font);
     ~UiContext();
 
@@ -208,6 +230,7 @@ public:
 
     void rect(UiRect rect, Vec4 color, float cornerRadius = 0.0f);
     void latticeSurface(UiRect rect, Vec4 fill, Vec4 edge, float scale = 1.0f);
+    void buttonSurface(UiRect rect, Vec4 fill, Vec4 edge, float scale = 1.0f);
     void line(Vec2 from, Vec2 to, Vec4 color, float thickness);
     // Interpolates the sRGB corners in reading order before display conversion.
     void colorGradient(UiRect rect, std::array<Vec3, 4> corners);
@@ -272,6 +295,7 @@ public:
         float size = 24.0f);
 
 private:
+    void drawLatticeSurface(UiRect rect, Vec4 fill, Vec4 edge, UiDrawCommand::LatticeStyle style);
     void pushCommand(UiDrawCommand command);
     void drawGlyph(
         Vec2 baseline,
@@ -285,6 +309,7 @@ private:
     // survive beginFrame(). Sized from the same budget the command array
     // asks for, so the one allocation a frame makes cannot fail to fit.
     FrameArena frameArena_;
+    bool plainStyle_ = false;
     // Holds no storage of its own, so beginFrame() overwrites it rather than
     // having to destroy it before the arena underneath can be reset.
     UiDrawData drawData_;

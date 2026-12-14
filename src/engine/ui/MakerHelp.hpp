@@ -259,7 +259,7 @@ inline constexpr Row connectionRows[] {
       "order. The gate turns red and keeps its existing signal connections." },
     { "Pair portals",
       "In Connect, click two unpaired portals. In an overworld, the other "
-      "portal can be on a visible neighboring screen." },
+      "portal can be on any visible screen." },
     { "Synchronize objects",
       "In Connect, click two movable objects, such as stones, to put them in "
       "one sync group." },
@@ -277,9 +277,10 @@ inline constexpr Row connectionRows[] {
 
 inline constexpr Row draftRows[] {
     { "Powerups",
-      "Choose an item in Powerups and place it on a walking path. A hero "
-      "collects it by stepping over it; its ability lasts for this puzzle. "
-      "Force Push uses Activate to launch the adjacent object ahead." },
+      "Place powerups on a path. Heroes keep each one they walk over for "
+      "the rest of the puzzle. Activate uses them all at once. Force Push "
+      "launches the object directly ahead. Rotator turns every emitter "
+      "lighting a hero to face the same way as that hero." },
     { "Problems",
       "Open Problems below the palette to check player starts, portal pairs, "
       "device wiring, and Puzzle Selector links. Select an issue to jump to its "
@@ -347,12 +348,11 @@ inline constexpr Row overworldRows[] {
       "Use Overworld in the palette header to edit an overworld. Use Puzzle to "
       "switch back to puzzle drafts." },
     { "Grow the map",
-      "Paint beyond the active screen's edge to create a neighboring screen "
-      "with the tile you painted and air everywhere else. You can also paint "
-      "on visible neighboring screens." },
-    { "Show Neighbors",
-      "Neighbors are visible by default. Turn them off to focus on one screen. "
-      "Use the arrows in the footer to browse screens." },
+      "With Show Full Overworld on, paint beyond any screen's edge to create "
+      "a screen with the tile you painted and air everywhere else." },
+    { "Show Full Overworld",
+      "See and paint across every screen by default. Turn this off to focus "
+      "on the active screen. Use the arrows in the footer to browse screens." },
     { "Show Screen Boundaries",
       "Outline each visible overworld screen. Use the button next to Map, or "
       "open More in a narrow window." },

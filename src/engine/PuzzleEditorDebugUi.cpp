@@ -1280,7 +1280,15 @@ void drawSelectedTileNotes(const PuzzleEditor& editor)
         ImGui::TextWrapped("Every gem receiver must contain a gem for beams to turn on. Paint a receiver beneath a gem, or a gem on a receiver, in either order. Receivers need no signal links; puzzles with no receivers keep their beams on.");
     }
     if (tileTypeIsPowerup(editor.selectedTile())) {
-        ImGui::TextWrapped("A hero collects a powerup automatically by walking over it. Force Push lasts for this puzzle: use Activate while facing an adjacent movable object to launch it until blocked. Paint beneath a hero or object in either order; the item remains on the floor.");
+        ImGui::TextWrapped("Paint beneath a hero or object in either order. A hero keeps each "
+            "powerup they walk over for the rest of the puzzle. Activate uses them all at once.");
+        if (editor.selectedTile() == TileType::PowerupRotator) {
+            ImGui::TextWrapped("Stand in a beam and press Activate. Every emitter lighting you "
+                "turns to face your direction. Anything stacked on it turns with it.");
+        } else if (editor.selectedTile() == TileType::PowerupForcePush) {
+            ImGui::TextWrapped("Press Activate while facing an adjacent movable object to launch "
+                "it to the first cell where it can land, even over walls.");
+        }
     }
     if (editor.selectedTile() == TileType::LilyPad) {
         ImGui::TextWrapped("Lily pads can be placed only on water. Click a water surface to float a pad above it. Place riders on the layer above the pad, or board from shore. Water streams carry the pad and its riders together when their path is clear.");
