@@ -1,6 +1,5 @@
 #include "TestHarness.hpp"
 
-#include "engine/AssetManifest.hpp"
 #include "engine/Localization.hpp"
 #include "engine/ui/FontAtlas.hpp"
 #include "engine/ui/UiTheme.hpp"
@@ -19,9 +18,7 @@
 #include <array>
 #include <cstddef>
 #include <cmath>
-#include <chrono>
 #include <filesystem>
-#include <fstream>
 #include <iostream>
 #include <limits>
 #include <optional>
@@ -294,6 +291,134 @@ void testButtonFeedback()
     CHECK(selected == 2);
     CHECK(markerCount(uiTheme::brass, box) == 1);
     CHECK(markerCount(uiTheme::accent, { { 64, 10 }, box.size }) == 1);
+}
+
+void testPaperMotion()
+{
+    TEST("buttonMotionKeepsTheHitTargetAndMovesAllPrintedDetails");
+    using namespace sokoban;
+    const auto font = FontAtlas::load(fontPath);
+    UiContext ui(font);
+    const Vec2 viewport { 640, 360 };
+    const UiRect box { { 20, 20 }, { 120, 40 } };
+    const Vec2 edge { 32, 59.95f };
+    constexpr float dt = 1.0f / 60.0f;
+    const auto drawButton = [&](UiPointerInput input, bool enabled = true) {
+        ui.beginFrame(viewport, input, dt);
+        const bool activated = uiControls::button(ui, box, "Play", { .enabled = enabled });
+        CHECK(activated == (enabled && input.pressedAt.has_value()));
+        CHECK(ui.hovered(box) == UiContext::contains(box, input.position));
+        ui.rect(box, uiTheme::rule);
+        ui.endFrame();
+        const auto& commands = ui.drawData().commands;
+        CHECK(commands[commands.size() - 1].rect == box);
+        const auto glyph = std::ranges::find(commands, UiDrawKind::FontGlyph, &UiDrawCommand::kind);
+        CHECK(glyph != commands.end());
+        return std::pair { commands[0].rect.position.y - box.position.y, glyph->rect.position.y };
+    };
+    const auto idle = drawButton({});
+    const auto hover = drawButton({ .position = edge });
+    CHECK(hover.first < 0 && hover.first > -1.5f);
+    CHECK(std::abs(hover.second - idle.second - hover.first) < 0.001f);
+    for (int i = 0; i < 12; ++i) (void)drawButton({ .position = edge });
+    CHECK(drawButton({ .position = edge }).first == -1.5f);
+    ui.beginFrame(viewport, { .position = edge, .pressedAt = edge, .releasedAt = edge }, 1.0f / 240.0f);
+    CHECK(uiControls::button(ui, box, "Play"));
+    ui.endFrame();
+    CHECK(ui.drawData().commands[0].rect.position.y > box.position.y);
+    CHECK(drawButton({ .position = edge, .down = true, .pressedAt = edge }).first > 0);
+    CHECK(drawButton({ .position = edge, .releasedAt = edge }).first < 0);
+    for (int i = 0; i < 12; ++i) (void)drawButton({});
+    CHECK(drawButton({}) == idle);
+    CHECK(drawButton({ .position = edge, .pressedAt = edge, .releasedAt = edge }).first > 0);
+    CHECK(drawButton({ .position = edge }, false).first == 0);
+
+    TEST("popupMotionReplaysOnlyPaintAndRetiresItOnClose");
+    const auto drawSheet = [&](UiPopup id, float seconds) {
+        ui.beginFrame(viewport, UiPointerInput {}, seconds);
+        if (id != UiPopup::None) {
+            const UiContext::Popup popup(ui, id);
+            ui.rect({ {}, viewport }, uiTheme::veil);
+            ui.panel(box);
+            ui.pushClip(box);
+            ui.line({ 30, 30 }, { 50, 30 }, uiTheme::ink, 2);
+            ui.buttonSurface(box, uiTheme::field, uiTheme::brass);
+            ui.colorGradient(box, {});
+            ui.popClip();
+        }
+        ui.endFrame();
+    };
+    const auto checkTransition = [&] {
+        const auto& c = ui.drawData().commands;
+        CHECK(c.size() == 5);
+        const float dy = c[1].rect.position.y - box.position.y;
+        CHECK(dy > 0 && dy < 4);
+        CHECK(c[0].rect.position.y == 0);
+        CHECK(c[1].color.w > 0 && c[1].color.w < 1);
+        CHECK(c[2].clip == c[1].rect);
+        CHECK(std::abs(c[2].lineCorners[0].y - 29 - dy) < 0.001f);
+        CHECK(c[3].effectOptions.w == c[3].color.w);
+        CHECK(c[4].color.w == c[1].color.w);
+        return c[1].color.w;
+    };
+    drawSheet(UiPopup::Title, dt);
+    const float first = checkTransition();
+    drawSheet(UiPopup::Title, dt);
+    CHECK(checkTransition() > first);
+    for (int i = 0; i < 10; ++i) drawSheet(UiPopup::Title, dt);
+    CHECK(ui.drawData().commands[1].rect == box);
+    ui.beginFrame(viewport, {}, dt);
+    for (const auto id : { UiPopup::Title, UiPopup::Options }) {
+        const UiContext::Popup popup(ui, id);
+        ui.rect({ {}, viewport }, uiTheme::veil);
+        ui.panel(box);
+    }
+    ui.endFrame();
+    CHECK(ui.drawData().commands.size() == 2);
+    CHECK(ui.drawData().commands[0].color == uiTheme::veil);
+    CHECK(ui.drawData().commands[1].rect.position.y > box.position.y);
+    drawSheet(UiPopup::Options, 0.1f);
+    CHECK(ui.drawData().commands[1].rect == box);
+    drawSheet(UiPopup::None, dt);
+    const float fading = checkTransition();
+    drawSheet(UiPopup::None, dt);
+    CHECK(checkTransition() < fading);
+    drawSheet(UiPopup::MakerHelp, dt);
+    CHECK(checkTransition() == first);
+    drawSheet(UiPopup::MakerHelp, 0.1f);
+    drawSheet(UiPopup::None, 0.1f);
+    CHECK(ui.drawData().commands.empty());
+    drawSheet(UiPopup::Lectern, 0);
+    CHECK(ui.drawData().commands[1].rect == box);
+    drawSheet(UiPopup::None, 0);
+    CHECK(ui.drawData().commands.empty());
+    drawSheet(UiPopup::MakerOptions, 0.1f);
+    ui.beginFrame({ 800, 600 }, UiPointerInput {}, dt);
+    ui.endFrame();
+    CHECK(ui.drawData().commands.empty());
+
+    TEST("nestedConfirmationClosesOverTheStationaryParent");
+    const auto drawMap = [&](bool confirm) {
+        ui.beginFrame(viewport, {}, 0.05f);
+        {
+            const UiContext::Popup map(ui, UiPopup::MakerMap);
+            ui.panel(box);
+            if (confirm) {
+                const UiContext::Popup child(ui, UiPopup::MakerMapConfirm);
+                ui.panel(box);
+            }
+        }
+        ui.endFrame();
+    };
+    for (int i = 0; i < 3; ++i) drawMap(true);
+    drawMap(false);
+    CHECK(ui.drawData().commands.size() == 2);
+    CHECK(ui.drawData().commands[0].rect == box);
+    CHECK(ui.drawData().commands[1].color.w < 1);
+    drawMap(true);
+    CHECK(ui.drawData().commands.size() == 2);
+    for (int i = 0; i < 3; ++i) drawMap(false);
+    CHECK(ui.drawData().commands.size() == 1);
 }
 
 void testReusableControls()
@@ -1452,82 +1577,61 @@ void testSelectorPromptShowsInteractAndPreviewBindings()
     CHECK(badge.position.x >= 0.0f && badge.position.y >= 0.0f);
 }
 
-void testInputPromptCatalogNamesAMalformedAtlasEntry()
+void testCompiledSvgIcons()
 {
-    TEST("inputPromptCatalogNamesAMalformedAtlasEntry");
-    const sokoban::AssetManifest manifest =
-        sokoban::AssetManifest::loadFromFile(assetRoot / "manifest.json");
-    // The keyboard atlas is the first one the catalog reads.
-    const std::filesystem::path root = std::filesystem::temp_directory_path() /
-        ("sokoban_ui_tests_" + std::to_string(
-            std::chrono::steady_clock::now().time_since_epoch().count()));
-    const std::filesystem::path atlas = root /
-        "kenney_input-prompts_1.5/Keyboard & Mouse/keyboard-&-mouse_sheet_default.xml";
-    std::filesystem::create_directories(atlas.parent_path());
-
-    const auto failure = [&](std::string_view secondEntry) {
-        {
-            std::ofstream file(atlas, std::ios::binary | std::ios::trunc);
-            file << "<TextureAtlas>\n"
-                 << "  <SubTexture name=\"keyboard_a\" x=\"0\" y=\"0\" width=\"64\" height=\"64\"/>\n"
-                 << "  " << secondEntry << "\n"
-                 << "</TextureAtlas>\n";
+    TEST("compiledSvgIconsKeepLayersAndShareOutlinesAcrossSizes");
+    using namespace sokoban;
+    const auto table = svgIcons();
+    CHECK(table.size() >= 829);
+    CHECK(!findSvgIcon("missing"));
+    const auto font = FontAtlas::load(fontPath);
+    for (const SvgIcon& icon : table) {
+        CHECK(findSvgIcon(icon.name) == &icon);
+        CHECK(!icon.layers.empty());
+        CHECK(icon.aspectRatio > 0);
+        for (const SvgLayer& layer : icon.layers) {
+            const auto glyph = font.svgGlyph(layer, 32);
+            CHECK(glyph.outline && glyph.size.x > 0 && glyph.size.y > 0);
         }
-        try {
-            const sokoban::InputPromptCatalog prompts(root, manifest);
-        } catch (const std::runtime_error& error) {
-            return std::string(error.what());
-        }
-        return std::string();
-    };
-    const auto names = [](const std::string& message, std::string_view part) {
-        return message.find(part) != std::string::npos;
-    };
-
-    // The message carries the file, the line and the value at fault.
-    const std::string garbage = failure(
-        "<SubTexture name=\"keyboard_b\" x=\"64\" y=\"0\" width=\"wide\" height=\"64\"/>");
-    CHECK(names(garbage, "keyboard-&-mouse_sheet_default.xml:3"));
-    CHECK(names(garbage, "width=\"wide\""));
-    // A number with something after it is not a number, and a region cannot
-    // start left of the sheet.
-    CHECK(names(failure(
-        "<SubTexture name=\"keyboard_b\" x=\"64px\" y=\"0\" width=\"64\" height=\"64\"/>"),
-        "x=\"64px\""));
-    CHECK(names(failure(
-        "<SubTexture name=\"keyboard_b\" x=\"-64\" y=\"0\" width=\"64\" height=\"64\"/>"),
-        "x=\"-64\""));
-    CHECK(names(failure("<SubTexture name=\"keyboard_b\" x=\"64\" y=\"0\"/>"),
-        "keyboard-&-mouse_sheet_default.xml:3"));
-
-    std::error_code ignored;
-    std::filesystem::remove_all(root, ignored);
+    }
+    const auto* dpad = findSvgIcon("xbox_dpad_up");
+    CHECK(dpad && dpad->layers.size() == 2);
+    if (!dpad || dpad->layers.size() != 2) return;
+    const auto revision = font.updatesSince(0, true).revision;
+    UiContext ui(font);
+    const std::array runs { UiInlineRun { .svgIcon = dpad } };
+    CHECK(ui.measureInlineText(runs, 120).x == 120);
+    constexpr Vec4 tint { 0.1f, 0.2f, 0.3f, 0.5f };
+    ui.beginFrame({ 800, 480 }, {}, false, false);
+    ui.inlineText({ 80, 64 }, runs, tint, 120);
+    ui.endFrame();
+    const auto& commands = ui.drawData().commands;
+    CHECK(commands.size() == 2);
+    if (commands.size() != 2) return;
+    CHECK(commands[0].color == tint);
+    CHECK(commands[1].color.w == tint.w && commands[1].color.x > 0.7f);
+    CHECK(commands[1].rect.position.y < commands[0].rect.position.y);
+    for (std::size_t i = 0; i < 2; ++i) {
+        CHECK(commands[i].outlineGlyph);
+        CHECK(commands[i].glyphCurveOffset == font.svgGlyph(dpad->layers[i], 32).curveOffset);
+    }
+    CHECK(font.updatesSince(0, true).revision == revision);
 }
 
 void testInputPromptCatalogUsesKeyboardAndControllerSpecificGlyphs()
 {
-    const sokoban::AssetManifest manifest =
-        sokoban::AssetManifest::loadFromFile(assetRoot / "manifest.json");
-    const sokoban::InputPromptCatalog prompts(assetRoot, manifest);
-
+    const sokoban::InputPromptCatalog prompts;
     const auto space = prompts.glyphForBinding(
         sokoban::KeyboardBinding { "Space" });
     const auto letter = prompts.glyphForBinding(
         sokoban::KeyboardBinding { "V" });
     const auto moveUp = prompts.glyphForBinding(
         sokoban::KeyboardBinding { "W" });
-    CHECK(space.has_value());
-    CHECK(letter.has_value());
-    CHECK(moveUp.has_value());
-    CHECK(space->texture == manifest.textureIdByName("InputPromptsKeyboard"));
-    CHECK(space->uvRect.position.x != letter->uvRect.position.x ||
-        space->uvRect.position.y != letter->uvRect.position.y);
-    // Kenney XML uses bottom-origin Y. W is declared at y=832 in a 1024px
-    // sheet, so its top-origin PNG row begins at 128, not 832.
-    CHECK(std::abs(
-        moveUp->uvRect.position.y - (128.5f / 1024.0f)) < 0.00001f);
-    CHECK(std::abs(
-        space->uvRect.position.y - (256.5f / 1024.0f)) < 0.00001f);
+    CHECK(space && space->name == "keyboard_space");
+    CHECK(letter && letter->name == "keyboard_v");
+    CHECK(moveUp && moveUp->name == "keyboard_w");
+    if (!space || !letter) return;
+    CHECK(!prompts.glyphForBinding(sokoban::KeyboardBinding { "Unsupported Key" }));
 
     sokoban::GamepadPresentation xbox {
         .type = SDL_GAMEPAD_TYPE_XBOXONE,
@@ -1544,15 +1648,8 @@ void testInputPromptCatalogUsesKeyboardAndControllerSpecificGlyphs()
     const auto xboxShoulder = prompts.glyphForBinding(
         sokoban::GamepadButtonBinding { "rightshoulder" }, xbox);
     CHECK(prompts.themeForGamepad(xbox) == sokoban::InputPromptTheme::Xbox);
-    CHECK(xboxSouth.has_value());
-    CHECK(xboxShoulder.has_value());
-    CHECK(xboxSouth->texture == manifest.textureIdByName("InputPromptsXbox"));
-    // Xbox A is declared at bottom-origin y=0 in a 640px sheet, while RB is
-    // at y=448. Both must be converted to their top-origin PNG rows.
-    CHECK(std::abs(
-        xboxSouth->uvRect.position.y - (576.5f / 640.0f)) < 0.00001f);
-    CHECK(std::abs(
-        xboxShoulder->uvRect.position.y - (128.5f / 640.0f)) < 0.00001f);
+    CHECK(xboxSouth && xboxSouth->name == "xbox_button_a");
+    CHECK(xboxShoulder && xboxShoulder->name == "xbox_rb");
 
     sokoban::GamepadPresentation playStation = xbox;
     playStation.type = SDL_GAMEPAD_TYPE_PS5;
@@ -1565,9 +1662,7 @@ void testInputPromptCatalogUsesKeyboardAndControllerSpecificGlyphs()
     };
     const auto cross = prompts.glyphForBinding(
         sokoban::GamepadButtonBinding { "south" }, playStation);
-    CHECK(cross.has_value());
-    CHECK(cross->texture ==
-        manifest.textureIdByName("InputPromptsPlayStation"));
+    CHECK(cross && cross->name == "playstation_button_cross");
 
     sokoban::GamepadPresentation switchPad = xbox;
     switchPad.type = SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO;
@@ -1580,21 +1675,25 @@ void testInputPromptCatalogUsesKeyboardAndControllerSpecificGlyphs()
     };
     const auto switchSouth = prompts.glyphForBinding(
         sokoban::GamepadButtonBinding { "south" }, switchPad);
-    CHECK(switchSouth.has_value());
-    CHECK(switchSouth->texture == manifest.textureIdByName("InputPromptsSwitch"));
+    CHECK(switchSouth && switchSouth->name == "switch_button_b");
 
     const sokoban::FontAtlas font = sokoban::FontAtlas::load(fontPath);
     sokoban::UiContext ui(font);
     ui.beginFrame({ 400.0f, 240.0f }, {}, false, false);
-    sokoban::SelectorPrompt::draw(ui, { 200.0f, 160.0f }, *space, *letter);
+    sokoban::SelectorPrompt::draw(ui, { 200.0f, 160.0f }, *space, letter);
     ui.endFrame();
-    CHECK(std::ranges::count_if(ui.drawData().commands, [](const auto& command) {
-        return command.kind == sokoban::UiDrawKind::TextureImage;
-    }) == 2);
-    CHECK(std::ranges::all_of(ui.drawData().commands, [](const auto& command) {
-        return command.kind != sokoban::UiDrawKind::TextureImage ||
-            !command.texture.isNone();
-    }));
+    const auto checkPrompt = [&](const sokoban::SvgIcon* icon) {
+        CHECK(icon != nullptr);
+        if (!icon) return;
+        for (const auto& layer : icon->layers) {
+            const auto offset = font.svgGlyph(layer, 32).curveOffset;
+            CHECK(std::ranges::any_of(ui.drawData().commands, [&](const auto& command) {
+                return command.outlineGlyph && command.glyphCurveOffset == offset;
+            }));
+        }
+    };
+    checkPrompt(space);
+    checkPrompt(letter);
 
     sokoban::OptionsMenuState controls {
         .open = true,
@@ -1607,9 +1706,14 @@ void testInputPromptCatalogUsesKeyboardAndControllerSpecificGlyphs()
     (void)optionsView.draw(
         ui, { 1280.0f, 900.0f }, controls, settings, &prompts, &xbox);
     ui.endFrame();
-    CHECK(std::ranges::count_if(ui.drawData().commands, [](const auto& command) {
-        return command.kind == sokoban::UiDrawKind::TextureImage;
-    }) >= 8);
+    checkPrompt(moveUp);
+    controls.controlsBindingDevice = sokoban::BindingDeviceClass::Gamepad;
+    ui.beginFrame({ 1280.0f, 900.0f }, {}, false, false);
+    (void)optionsView.draw(
+        ui, { 1280.0f, 900.0f }, controls, settings, &prompts, &xbox);
+    ui.endFrame();
+    checkPrompt(sokoban::findSvgIcon("xbox_dpad_up"));
+    checkPrompt(sokoban::findSvgIcon("xbox_stick_l_up"));
 }
 
 void testScreenPreviewOverlayUsesCenteredSeventyFivePercentInset()
@@ -2331,8 +2435,7 @@ void testUnicodeMandatoryLines()
 void testLecternBindingPlaceholders()
 {
     TEST("lecternBindingPlaceholdersTrackRebindingAndActiveDevice");
-    const auto manifest = sokoban::AssetManifest::loadFromFile(assetRoot / "manifest.json");
-    const sokoban::InputPromptCatalog prompts(assetRoot, manifest);
+    const sokoban::InputPromptCatalog prompts;
     const auto font = sokoban::FontAtlas::load(fontPath);
     sokoban::UiContext ui(font);
     sokoban::LecternDialog dialog;
@@ -2355,20 +2458,18 @@ void testLecternBindingPlaceholders()
     const auto images = [&] {
         std::vector<sokoban::UiDrawCommand> result;
         for (const auto& command : ui.drawData().commands) {
-            if (command.kind == sokoban::UiDrawKind::TextureImage) result.push_back(command);
+            if (command.outlineGlyph && command.color == sokoban::uiTheme::accent) result.push_back(command);
         }
         return result;
     };
     const auto checkIcon = [&](std::size_t index, const sokoban::InputBinding& binding) {
         const auto expected = prompts.glyphForBinding(binding, context.gamepad);
         const auto actual = images();
-        CHECK(expected.has_value());
+        CHECK(expected != nullptr);
         CHECK(index < actual.size());
         if (!expected || index >= actual.size()) return;
-        CHECK(actual[index].texture == expected->texture);
-        CHECK(actual[index].uvRect.position == expected->uvRect.position);
-        CHECK(actual[index].uvRect.size == expected->uvRect.size);
-        CHECK(actual[index].color == sokoban::uiTheme::accent);
+        const auto glyph = font.svgGlyph(expected->layers.front(), actual[index].fontSize);
+        CHECK(actual[index].glyphCurveOffset == glyph.curveOffset);
     };
     const auto errorText = [&] {
         std::string result;
@@ -2472,7 +2573,20 @@ void testLecternBindingPlaceholders()
     draw("<!Move Up!>", { 640, 360 });
     const auto chord = images();
     CHECK(chord.size() == 4);
-    for (const auto& glyph : chord) CHECK(glyph.rect.position.y == chord[0].rect.position.y);
+    // Shift, Ctrl and the letter key have different ink bounds. The chord
+    // must share one baseline even when the whole run shrinks to fit.
+    constexpr std::array names { "keyboard_ctrl", "keyboard_shift", "keyboard_alt", "keyboard_s" };
+    float baseline = 0;
+    for (std::size_t i = 0; i < std::min(chord.size(), names.size()); ++i) {
+        const auto* icon = sokoban::findSvgIcon(names[i]);
+        CHECK(icon != nullptr);
+        if (!icon) continue;
+        const auto expected = font.svgGlyph(icon->layers.front(), chord[i].fontSize);
+        CHECK(chord[i].glyphCurveOffset == expected.curveOffset);
+        const float y = chord[i].rect.position.y - expected.offset.y;
+        if (i == 0) baseline = y;
+        CHECK(std::abs(y - baseline) < 0.001f);
+    }
     sokoban::config::lecternMinimumFontSize = savedMinimum;
     sokoban::config::lecternMaximumFontSize = savedMaximum;
 #endif
@@ -2481,14 +2595,13 @@ void testLecternBindingPlaceholders()
 void testActionRegistryConsumers()
 {
     TEST("everyControlsRowRebindsTheActionUsedByInputAndLecterns");
-    const auto manifest = sokoban::AssetManifest::loadFromFile(assetRoot / "manifest.json");
-    const sokoban::InputPromptCatalog prompts(assetRoot, manifest);
+    const sokoban::InputPromptCatalog prompts;
     const auto font = sokoban::FontAtlas::load(fontPath);
     sokoban::UiContext ui(font);
     sokoban::LecternDialog dialog;
     const sokoban::KeyboardBinding candidate { "F12" };
     const auto glyph = prompts.glyphForBinding(candidate, {});
-    CHECK(glyph.has_value());
+    CHECK(glyph != nullptr);
     for (const auto& definition : sokoban::inputActionDefinitions) {
         sokoban::OptionsMenuState state { .open = true, .page = sokoban::OptionsMenuPage::Controls };
         switch (definition.group) {
@@ -2537,12 +2650,10 @@ void testActionRegistryConsumers()
         ui.endFrame();
         std::size_t icons = 0;
         for (const auto& command : ui.drawData().commands) {
-            if (command.kind != sokoban::UiDrawKind::TextureImage) continue;
+            if (!command.outlineGlyph || command.color != sokoban::uiTheme::accent) continue;
             ++icons;
             if (!glyph) continue;
-            CHECK(command.texture == glyph->texture);
-            CHECK(command.uvRect.position == glyph->uvRect.position);
-            CHECK(command.uvRect.size == glyph->uvRect.size);
+            CHECK(command.glyphCurveOffset == font.svgGlyph(glyph->layers.front(), command.fontSize).curveOffset);
         }
         CHECK(icons == 1);
     }
@@ -2880,13 +2991,14 @@ int main()
     testUiFrameArenaCommandBudget();
     testPaperSurfaces();
     testButtonFeedback();
+    testPaperMotion();
     testReusableControls();
     testPropertyInspectorReflowsAndRevealsActions();
     testWrappingMeasuresOnlyBreakOpportunities();
     testWrappedTextIsCachedAndLayoutsEvictGradually();
     testSelectorPromptShowsInteractAndPreviewBindings();
     testInputPromptCatalogUsesKeyboardAndControllerSpecificGlyphs();
-    testInputPromptCatalogNamesAMalformedAtlasEntry();
+    testCompiledSvgIcons();
     testUnicodeMandatoryLines();
     testLecternBindingPlaceholders();
     testActionRegistryConsumers();

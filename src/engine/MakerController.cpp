@@ -7,6 +7,7 @@
 #include "engine/RenderFrameBuilder.hpp"
 #include "engine/Rules.hpp"
 #include "engine/render/CameraConfig.hpp"
+#include "engine/ui/InputPrompts.hpp"
 #include "engine/ui/MakerElevatorShaft.hpp"
 #include "engine/ui/MakerHelp.hpp"
 #include "engine/ui/MakerScreenBoundaries.hpp"
@@ -2885,18 +2886,23 @@ void MakerController::drawPlaytestSelectorPrompt(UiRect scene, Vec2 viewport, fl
     const auto device = input_.activeDevice() == ActiveInputDevice::Gamepad
         ? BindingDeviceClass::Gamepad
         : BindingDeviceClass::Keyboard;
-    const auto label = SelectorPrompt::bindingLabel(
-        input_.bindings(), InputAction::MenuConfirm, device, ui_.frameArena());
+    const auto* binding = SelectorPrompt::bindingView(input_.bindings(), InputAction::MenuConfirm, device);
+    if (!binding) return;
+    const auto* icon = InputPromptCatalog {}.glyphForBinding(*binding, input_.activeGamepadPresentation());
     const Vec2 playerTop = scene.position +
         scaleUiPosition(bounds->position + Vec2 { bounds->size.x * 0.5f, 0.0f },
                         viewport,
                         scene.size);
+    const Vec2 tip { playerTop.x,
+        std::max(playerTop.y - 10.0f * userScale, scene.position.y + 56.0f * userScale) };
     ui_.pushClip(scene);
-    SelectorPrompt::draw(
-        ui_,
-        { playerTop.x,
-          std::max(playerTop.y - 10.0f * userScale, scene.position.y + 56.0f * userScale) },
-        label, {}, userScale);
+    if (icon) {
+        SelectorPrompt::draw(ui_, tip, *icon, nullptr, userScale);
+    } else {
+        const auto label = SelectorPrompt::bindingLabel(
+            input_.bindings(), InputAction::MenuConfirm, device, ui_.frameArena());
+        SelectorPrompt::draw(ui_, tip, label, {}, userScale);
+    }
     ui_.popClip();
 }
 

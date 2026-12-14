@@ -177,6 +177,9 @@ struct FontAtlas::Impl {
         Curve curve;
     };
     std::vector<Icon> icons;
+    std::unordered_map<const SvgLayer*, Curve> svgCurves;
+
+    Curve encodeIcon(const VectorIcon& icon);
 
     ~Impl()
     {
@@ -656,7 +659,7 @@ FontAtlas FontAtlas::loadDefault(const std::filesystem::path& assetRoot)
     return font;
 }
 
-void FontAtlas::beginFrame() const
+bool FontAtlas::beginFrame() const
 {
     Impl& data = *impl_;
     // Past the retained size, drop only the layouts the previous frame did
@@ -686,7 +689,9 @@ void FontAtlas::beginFrame() const
         data.shelfHeight = 0;
         data.changed(
             0, data.permanentY, data.side, data.side - data.permanentY);
+        return true;
     }
+    return false;
 }
 
 const FontGlyph& FontAtlas::glyph(char character) const
@@ -759,6 +764,12 @@ uint32_t FontAtlas::registerIcon(std::string_view name, const VectorIcon& icon)
         throw std::invalid_argument(
             "Vector icons require a unique name, outline and positive advance");
     }
+    impl_->icons.push_back({ std::string(name), impl_->encodeIcon(icon) });
+    return static_cast<uint32_t>(impl_->icons.size());
+}
+
+Curve FontAtlas::Impl::encodeIcon(const VectorIcon& icon)
+{
     Encoder encoder(hb_gpu_draw_create_or_fail(), hb_gpu_draw_destroy);
     if (!encoder) throw std::runtime_error("Cannot allocate UI icon encoder");
     hb_gpu_draw_set_scale(encoder.get(), 1000, 1000);
@@ -795,10 +806,20 @@ uint32_t FontAtlas::registerIcon(std::string_view name, const VectorIcon& icon)
             break;
         }
     }
-    impl_->icons.push_back(
-        { std::string(name),
-          impl_->encode(encoder.get(), 1000.0f, icon.advance * 1000.0f) });
-    return static_cast<uint32_t>(impl_->icons.size());
+    return encode(encoder.get(), 1000.0f, icon.advance * 1000.0f);
+}
+
+FontGlyph FontAtlas::svgGlyph(const SvgLayer& layer, float size) const
+{
+    if (size <= 0.0f || !std::isfinite(size)) return {};
+    // Generated layers have static storage. Only the icons the player uses
+    // occupy curve atlas space, and the same curve serves every UI scale.
+    auto& cache = impl_->svgCurves;
+    auto it = cache.find(&layer);
+    if (it == cache.end()) {
+        it = cache.emplace(&layer, impl_->encodeIcon({ layer.path })).first;
+    }
+    return curveGlyph(it->second, size);
 }
 
 uint32_t FontAtlas::findIcon(std::string_view name) const

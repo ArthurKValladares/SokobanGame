@@ -39,7 +39,41 @@ opportunities. Lectern wrapping never splits a UTF-8 sequence, combining
 sequence or emoji joiner sequence. A binding chord remains atomic. The
 lectern's merged text-run width is remeasured after shaping.
 
-## Custom icons
+## SVG icons
+
+Add an icon to `assets/ui/icons/` and rebuild. The filename without `.svg`
+is its unique name. CMake runs `tools/compile_ui_icons.py` with Python 3.9+
+and links the generated path tables into the UI. The same build step checks
+the seven Kenney input prompt sets against their XML lists. The game needs
+neither SVG parsing nor a sprite sheet at runtime.
+
+```cpp
+ui.svgIcon(bounds, "lectern-book", uiTheme::brass);
+const std::array runs {
+    UiInlineRun { .text = "Press " },
+    UiInlineRun { .svgIcon = findSvgIcon("keyboard_w") },
+};
+ui.inlineText(position, runs, uiTheme::accent, 32.0f);
+```
+
+Use a `viewBox` or numeric width and height. Export filled paths with
+nonzero winding, using absolute or relative `M L H V Q C Z`. Outline strokes
+and text, expand transforms, and convert other shapes to paths. The compiler
+reports unsupported elements and attributes with the source filename.
+
+Use `currentColor` or white for tintable shapes. Other solid RGB fills retain
+their authored colors, including the highlighted D-pad direction. Each path
+is a layer in document order. Put cutouts in the same path as their outer
+contour with opposite winding. The UI applies tint opacity across all layers.
+An icon fits its bounds with the original padding and aspect ratio. Inline
+icons occupy one em vertically with 85% above the text baseline.
+
+The font atlas encodes each layer on first draw and reuses it at every size.
+Use `findSvgIcon` for optional artwork. It returns a stable pointer or null.
+Lecterns and selector prompts still resolve the current binding, active device
+and controller labels before looking up the icon. Missing icons use text.
+
+## Programmatic icons
 
 Icons do not need Unicode codepoints or an icon font. Register named filled
 paths, consisting of moves, lines, quadratic curves, cubic curves and closed
@@ -67,15 +101,12 @@ ui.inlineText(position, runs, color, 32.0f);
 
 Vector icons use the same atlas, analytic shader, color, opacity, baseline,
 advance and batching as outline text. `UiInlineRun` can also hold a texture
-and UV rectangle, preserving existing Kenney keyboard/controller artwork.
+and UV rectangle.
 Inline runs describe a single line in supplied order; shape a complete text
 run together, and let a paragraph layout owner wrap runs before drawing.
-The existing lectern action tags still resolve the current binding, device
-and controller theme before producing the inline icon.
 
 Generated vector paths can be registered at runtime on the UI thread. Names
-and numeric icon IDs are independent of localized prose. A later SVG importer
-or procedural keycap generator can feed this path API without renderer changes.
+and numeric icon IDs are independent of localized prose.
 
 ## Cache and GPU lifetime
 
@@ -114,8 +145,9 @@ Optimized builds require zero allocations; MSVC Debug permits the expected
 iterator proxies while detecting additional payload allocations.
 
 With `SOKOBAN_BUILD_VULKAN_SMOKE_TESTS=ON`, `text_rendering` renders small and
-large text, multiple scripts and a generated icon through the real Vulkan
-renderer. It compares analytic glyphs with an independent FreeType raster
+large text, multiple scripts and vector icons through the Vulkan renderer.
+It checks the W key cutout and D-pad colors at 48 and 160 pixels,
+compares analytic glyphs with an independent FreeType raster
 reference, inserts glyphs while two frames are in flight, and verifies capture
 dimensions at 100% and 50% scene scale. Pass an output PNG path to
 `sokoban_text_rendering_tests` to inspect its rendered chart.

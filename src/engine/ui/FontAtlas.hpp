@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/ui/SvgIcons.hpp"
 #include "engine/ui/TextLayout.hpp"
 #include "engine/ui/Ui.hpp"
 
@@ -22,13 +23,7 @@ struct FontGlyph {
     bool outline = false;
 };
 
-// Vector coordinates use em units, with y pointing up and the baseline at 0.
 // Icons have stable named identities independent of Unicode or font files.
-struct IconPathCommand {
-    enum class Kind : uint8_t { Move, Line, Quadratic, Cubic, Close };
-    Kind kind = Kind::Move;
-    Vec2 points[3] {};
-};
 struct VectorIcon {
     std::span<const IconPathCommand> path;
     float advance = 1.0f;
@@ -57,8 +52,8 @@ public:
     [[nodiscard]] static FontAtlas loadDefault(
         const std::filesystem::path& assetRoot);
     void addFallback(const std::filesystem::path& path);
-    // Eviction happens only before commands are produced for the next frame.
-    void beginFrame() const;
+    // True when eviction invalidated the previous frame's raster glyph UVs.
+    bool beginFrame() const;
     [[nodiscard]] const FontGlyph& glyph(char character) const;
     [[nodiscard]] FontGlyph glyph(
         const PositionedGlyph& glyph,
@@ -76,6 +71,8 @@ public:
         const VectorIcon& icon);
     [[nodiscard]] uint32_t findIcon(std::string_view name) const;
     [[nodiscard]] FontGlyph iconGlyph(uint32_t icon, float size) const;
+    // The layer must come from the immutable svgIcons() table.
+    [[nodiscard]] FontGlyph svgGlyph(const SvgLayer& layer, float size) const;
 
     [[nodiscard]] uint32_t width() const;
     [[nodiscard]] uint32_t height() const;

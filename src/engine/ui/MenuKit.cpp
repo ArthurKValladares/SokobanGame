@@ -15,11 +15,11 @@ void drawMenuRow(UiContext& ui, UiRect rect, std::string_view label, bool focuse
     const float mid = rect.position.y + rect.size.y * 0.5f;
     const float padding = 20.0f * scale;
     const bool pressed = enabled && hovered && ui.mouseDown();
-    auto ink = uiControls::drawButtonSurface(ui, rect, {
+    const auto face = uiControls::drawButtonSurface(ui, rect, {
         .tone = danger && focused ? uiControls::ButtonTone::Danger : uiControls::ButtonTone::Normal,
         .focused = focused, .hovered = hovered, .pressed = pressed, .enabled = enabled,
     }, scale);
-    if (danger && enabled && !focused) ink = uiTheme::danger;
+    const auto ink = danger && enabled && !focused ? uiTheme::danger : face.ink;
 
     const float nominal = 24.0f * scale;
     const float available = std::max(0.0f, rect.size.x - 2.0f * padding - (opensPage ? 12.0f * scale : 0.0f));
@@ -29,9 +29,8 @@ void drawMenuRow(UiContext& ui, UiRect rect, std::string_view label, bool focuse
     ui.text({rect.position.x + padding, mid - measured.y * 0.5f}, label, ink, size);
     if (opensPage) {
         const float end = rect.position.x + rect.size.x - padding;
-        const float radius = 3.5f * scale;
-        ui.line({end - radius, mid - radius}, {end, mid}, ink, scale);
-        ui.line({end, mid}, {end - radius, mid + radius}, ink, scale);
+        ui.svgIcon({ { end - 4 * scale, mid - 4 * scale }, Vec2 { 5, 8 } * scale },
+            "menu-chevron", ink);
     }
 }
 

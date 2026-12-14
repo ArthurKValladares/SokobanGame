@@ -150,15 +150,15 @@ const InputBinding* SelectorPrompt::bindingView(
 
 namespace {
 
-// Both the atlas and text fallback use one marker. Its tail points at the
+// Both the vector icon and text fallback use one marker. Its tail points at the
 // selector even when the label has to shift away from a viewport edge.
 void drawSelectorMarker(
     UiContext& ui,
     Vec2 tip,
     std::string_view enterLabel,
     std::string_view previewLabel,
-    const InputPromptGlyph* enterGlyph,
-    const InputPromptGlyph* previewGlyph,
+    const SvgIcon* enterGlyph,
+    const SvgIcon* previewGlyph,
     float uiScale)
 {
     const UiRect clip = ui.currentClip();
@@ -168,7 +168,7 @@ void drawSelectorMarker(
     tip.y = std::clamp(tip.y, clip.position.y + 51.0f * scale, clip.position.y + clip.size.y);
     const float textSize = 18.0f * scale;
     const bool hasPreview = previewGlyph || !previewLabel.empty();
-    const auto keyWidth = [&](const InputPromptGlyph* glyph,
+    const auto keyWidth = [&](const SvgIcon* glyph,
                               std::string_view label) {
         return glyph ? 32.0f * scale
                      : std::clamp(
@@ -194,12 +194,12 @@ void drawSelectorMarker(
         1.0f * scale);
     const auto key = [&](float x,
                          float w,
-                         const InputPromptGlyph* glyph,
+                         const SvgIcon* glyph,
                          std::string_view label) {
         const UiRect bounds { badge.position + Vec2 { x, 4.0f * scale },
                               { w, 32.0f * scale } };
         if (glyph) {
-            drawInputPromptGlyph(ui, bounds, *glyph);
+            ui.svgIcon(bounds, *glyph);
         } else {
             ui.buttonSurface(bounds, uiTheme::paper, uiTheme::rule, scale, UiPaper::Handle);
             const float measured = ui.measureText(label, textSize).x;
@@ -285,11 +285,11 @@ void SelectorPrompt::draw(
 void SelectorPrompt::draw(
     UiContext& ui,
     Vec2 arrowTip,
-    const InputPromptGlyph& enterBinding,
-    const InputPromptGlyph& previewBinding,
+    const SvgIcon& enterBinding,
+    const SvgIcon* previewBinding,
     float uiScale)
 {
-    drawSelectorMarker(ui, arrowTip, {}, {}, &enterBinding, &previewBinding, uiScale);
+    drawSelectorMarker(ui, arrowTip, {}, {}, &enterBinding, previewBinding, uiScale);
 }
 
 UiRect PuzzlePreviewOverlay::previewRect(Vec2 viewport)

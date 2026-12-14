@@ -750,18 +750,17 @@ void optionsStringBookkeeping(
             if (row.sliderDisplay == OptionsMenuSliderDisplay::ExposureEv) {
                 const int tenths = static_cast<int>(std::round(row.sliderValue * 10.0f));
                 const int magnitude = std::abs(tenths);
-                displayValue = (tenths > 0 ? "+" : (tenths < 0 ? "-" : "")) +
+                const std::string stops = (tenths > 0 ? "+" : (tenths < 0 ? "-" : "")) +
                     std::to_string(magnitude / 10) + "." +
-                    std::to_string(magnitude % 10) + " EV";
+                    std::to_string(magnitude % 10);
+                // Exposure suffixes and the custom render-scale percentage
+                // are formatted in stack buffers, without temporary strings.
+                displayValue.assign(stops).append(" EV");
             } else {
                 displayValue = std::to_string(static_cast<int>(
                     std::round(row.sliderValue * 100.0f))) + "%";
             }
             CHECK(displayValue.size() <= smallStringCapacity);
-        } else if (row.kind == OptionsMenuRowKind::CustomRenderScale) {
-            const std::string percent = std::to_string(static_cast<int>(
-                std::round(row.sliderValue * 100.0f))) + "%";
-            CHECK(percent.size() <= smallStringCapacity);
         }
     }
 }
@@ -787,9 +786,7 @@ void testMenuFrameAllocations()
             CHECK(!ui.frameArena().exhausted());
         }, [&] { optionsStringBookkeeping(rows, smallStringCapacity); });
     }
-    const auto manifest = AssetManifest::loadFromFile(
-        std::filesystem::path(SOKOBAN_TEST_ASSET_DIR) / "manifest.json");
-    InputPromptCatalog prompts(SOKOBAN_TEST_ASSET_DIR, manifest);
+    InputPromptCatalog prompts;
     for (const auto type : { SDL_GAMEPAD_TYPE_UNKNOWN, SDL_GAMEPAD_TYPE_XBOXONE,
             SDL_GAMEPAD_TYPE_PS5, SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO,
             SDL_GAMEPAD_TYPE_GAMECUBE }) {

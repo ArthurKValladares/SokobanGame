@@ -17,7 +17,7 @@ void drawButton(
     bool pressed)
 {
     const float scale = options.contentScale;
-    const auto ink = drawButtonSurface(ui, rect,
+    const auto face = drawButtonSurface(ui, rect,
         { .tone = options.tone, .selected = options.selected, .focused = options.focused,
           .hovered = hovered, .pressed = pressed, .enabled = options.enabled }, scale);
     if (!label.empty()) {
@@ -25,7 +25,7 @@ void drawButton(
         const float width = ui.measureText(label, size).x;
         const auto bounds = buttonLabelBounds(rect, scale);
         const float fitted = width > bounds.size.x ? size * bounds.size.x / width : size;
-        ui.centeredText(bounds, label, ink, fitted);
+        ui.centeredText(bounds, label, face.ink, fitted);
     }
 }
 
@@ -72,7 +72,7 @@ Vec4 ButtonState::fill() const
     }
     if (pressed) return uiTheme::paperShade;
     if (hovered) return uiTheme::paper;
-    return selected ? uiTheme::selectedField : uiTheme::field;
+    return selected ? uiTheme::selectedField : idleFill;
 }
 
 void ButtonState::drawMarker(UiContext& ui, UiRect rect, float scale) const
@@ -84,20 +84,27 @@ void ButtonState::drawMarker(UiContext& ui, UiRect rect, float scale) const
         selectionRule(ui, rect, uiTheme::accent, scale);
 }
 
-Vec4 drawButtonSurface(UiContext& ui, UiRect rect, ButtonState state, float scale)
+ButtonFace::ButtonFace(UiContext& ui, UiRect rect, ButtonState state, float scale)
+    : motion(ui, rect, state.hovered, state.pressed, state.enabled ? scale : 0.0f)
 {
     const bool choice = state.choice || state.selected;
     const bool highlighted = state.enabled && (state.focused || state.hovered);
+    ink = buttonInk(choice ? ButtonTone::Normal : state.tone, state.focused && !choice, state.enabled);
+    if (state.quiet && !highlighted && !state.selected) return;
     const auto edge = highlighted ? uiTheme::brass :
         state.enabled && state.selected ? uiTheme::accent : uiTheme::rule;
     const auto paper = state.enabled && state.selected && !state.pressed ? UiPaper::Selected :
         buttonPaper(state.focused && !choice, highlighted, state.pressed, state.enabled);
     ui.buttonSurface(rect, state.fill(), edge, scale, paper);
     state.drawMarker(ui, rect, scale);
-    return buttonInk(choice ? ButtonTone::Normal : state.tone, state.focused && !choice, state.enabled);
 }
 
-Vec4 drawButtonSurface(UiContext& ui, const UiInteraction& interaction, UiControlId id,
+ButtonFace drawButtonSurface(UiContext& ui, UiRect rect, ButtonState state, float scale)
+{
+    return { ui, rect, state, scale };
+}
+
+ButtonFace drawButtonSurface(UiContext& ui, const UiInteraction& interaction, UiControlId id,
     UiRect rect, ButtonState state, float scale)
 {
     state.focused = id != 0 && interaction.focused == id;
@@ -223,10 +230,8 @@ bool checkbox(
     }
     const bool hovered = enabled && ui.hovered(rect);
     const bool pressed = hovered && ui.mouseDown();
-    if (enabled && (focused || hovered)) {
-        drawButtonSurface(ui, rect, { .focused = focused, .hovered = hovered,
-            .pressed = pressed, .choice = true }, scale);
-    }
+    const auto face = drawButtonSurface(ui, rect, { .focused = focused, .hovered = hovered,
+        .pressed = pressed, .enabled = enabled, .choice = true, .quiet = true }, scale);
     const float height = std::min(19.0f * scale, rect.size.y * 0.79f);
     const float width = 2.1f * height;
     const float padding = 10.0f * scale;
@@ -308,13 +313,13 @@ bool segmentedControl(
         const bool active = static_cast<int>(index) == selectedIndex;
         const bool focused = active && options.focused;
         const bool hovered = ui.hovered(segment);
-        drawButtonSurface(ui, segment, { .selected = active, .focused = focused,
+        const auto face = drawButtonSurface(ui, segment, { .selected = active, .focused = focused,
             .hovered = hovered, .pressed = hovered && ui.mouseDown(), .choice = true }, scale);
         const auto label = choices[index].label;
         const float size = 23.0f * scale;
         const float width = ui.measureText(label, size).x;
         const auto labelRect = buttonLabelBounds(segment, scale);
-        ui.centeredText(labelRect, label, uiTheme::ink,
+        ui.centeredText(labelRect, label, face.ink,
             width > labelRect.size.x ? size * labelRect.size.x / width : size);
     }
     return selectedValue != oldValue;

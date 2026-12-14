@@ -55,24 +55,13 @@ UiControlId campaignRowId(std::size_t index)
 // An isometric crate resting on its goal, drawn like a small printer's mark.
 void drawCrateMark(UiContext& ui, UiRect bounds, float scale)
 {
-    const Vec2 center {bounds.position.x + bounds.size.x * 0.5f,
-                       bounds.position.y + bounds.size.y * 0.5f};
-    const auto point = [&](float x, float y) {
-        return Vec2 {center.x + x * scale, center.y + y * scale};
-    };
-    const auto stroke = [&](float x, float y, float x2, float y2, Vec4 color) {
-        ui.line(point(x, y), point(x2, y2), color, 1.6f * scale);
-    };
+    const Vec2 center = bounds.position + bounds.size * 0.5f;
+    const Vec2 size = Vec2 { 44, 40 } * scale;
+    ui.svgIcon({ center - size * 0.5f, size }, "crate-mark", uiTheme::ink);
     for (const float side : {-1.0f, 1.0f}) {
-        stroke(0, -19, side * 15, -11, uiTheme::ink);
-        stroke(side * 15, -11, 0, -3, uiTheme::ink);
-        stroke(side * 15, -11, side * 15, 5, uiTheme::ink);
-        stroke(side * 15, 5, 0, 13, uiTheme::ink);
-        stroke(side * 12, -6, side * 3, 7, uiTheme::brass);
-        stroke(side * 21, 8, 0, 19, uiTheme::brass);
-        stroke(side * 27, 0, side * 48, 0, uiTheme::rule);
+        ui.line(center + Vec2 { side * 27, 0 } * scale, center + Vec2 { side * 48, 0 } * scale,
+            uiTheme::rule, 1.6f * scale);
     }
-    stroke(0, -3, 0, 13, uiTheme::ink);
 }
 
 void drawCampaignName(
@@ -318,6 +307,7 @@ std::optional<TitleAction> TitleScreen::draw(
         renameCaret_ = {};
         return std::nullopt;
     }
+    const UiContext::Popup popup(ui, UiPopup::Title);
     ui.rect({{}, viewport}, uiTheme::veil);
     ui.panel(panel);
 
@@ -565,28 +555,23 @@ std::optional<TitleAction> TitleScreen::drawCampaigns(
         std::ranges::find(regions, focus_, &UiControlRegion::id);
     selectedRow_ = static_cast<int>(focused - regions.begin());
 
+    const auto campaignButton = [&](UiControlId id, UiRect bounds, std::string_view label,
+                                    uiControls::ButtonState state, float size) {
+        const auto face = uiControls::drawButtonSurface(ui, interaction, id, bounds, state, scale);
+        drawCampaignName(ui, bounds, label, face.ink, size * scale);
+        return interaction.activated == id;
+    };
     std::optional<TitleAction> action;
     for (std::size_t i = 0; i < count; ++i) {
         const auto index = first + i;
-        const auto bounds = tree.rect(items[i]);
+        const auto id = campaignRowId(index);
         const auto& campaign = campaigns_[index];
-        const bool active = activeCampaign_ == index;
-        const auto campaignInk = uiControls::drawButtonSurface(ui, interaction, campaignRowId(index),
-            bounds, { .selected = active, .choice = true }, scale);
-        drawCampaignName(ui, bounds, campaign.name, campaignInk, 24.0f * scale);
-        if (interaction.activated == campaignRowId(index)) action = title::SelectCampaign { campaign.id };
-        const auto renameBounds = tree.rect(renameItems[i]);
-        const bool rename = uiControls::button(ui, interaction,
-            campaignRowId(index) + renameOffset, renameBounds, {}, ButtonTone::Normal, scale);
-        drawCampaignName(
-            ui,
-            renameBounds,
-            tr(CommonText::Rename),
-            uiControls::buttonInk(
-                ButtonTone::Normal,
-                focus_ == campaignRowId(index) + renameOffset),
-            19.0f * scale);
-        if (rename) {
+        if (campaignButton(id, tree.rect(items[i]), campaign.name,
+                { .selected = activeCampaign_ == index, .choice = true }, 24.0f)) {
+            action = title::SelectCampaign { campaign.id };
+        }
+        if (campaignButton(id + renameOffset, tree.rect(renameItems[i]),
+                tr(CommonText::Rename), {}, 19.0f)) {
             pendingCampaignId_ = campaign.id;
             renameEdit_.setText(campaign.name);
             renameEdit_.selectAll();
@@ -594,19 +579,10 @@ std::optional<TitleAction> TitleScreen::drawCampaigns(
             return std::nullopt;
         }
         if (campaign.canRemove) {
-            const auto removeBounds = tree.rect(removeItems[i]);
             const bool restore = campaign.id == CampaignLibrary::defaultId;
-            const bool remove = uiControls::button(ui, interaction, campaignRowId(index) + removeOffset,
-                removeBounds, {}, ButtonTone::Danger, scale);
-            drawCampaignName(
-                ui,
-                removeBounds,
-                restore ? tr(CommonText::Restore) : tr(CommonText::Delete),
-                uiControls::buttonInk(
-                    ButtonTone::Danger,
-                    focus_ == campaignRowId(index) + removeOffset),
-                19.0f * scale);
-            if (remove) {
+            if (campaignButton(id + removeOffset, tree.rect(removeItems[i]),
+                    restore ? tr(CommonText::Restore) : tr(CommonText::Delete),
+                    { .tone = ButtonTone::Danger }, 19.0f)) {
                 pendingCampaignId_ = campaign.id;
                 setPage(Page::CampaignRemovalConfirmation);
                 return std::nullopt;
@@ -874,17 +850,7 @@ std::optional<TitleAction> TitleScreen::drawSaveSlots(
         const std::string_view slotLabel =
             slotText.format(ShellText::SlotNumber, { { "slot", i + 1 } });
         const bool selected = active && !slotPickForNewGame_;
-        if (uiControls::button(
-                ui,
-                slotRect,
-                {},
-                {
-                    .focused = slotFocused,
-                    .activate = input.confirm && slotFocused,
-                    .enabled = loadable,
-                    .contentScale = scale,
-                    .selected = selected,
-                })) {
+        if (loadable && (ui.clicked(slotRect) || (input.confirm && slotFocused))) {
             if (slotPickForNewGame_) {
                 action = title::NewGameOnSlot { static_cast<int>(i) };
             } else if (active) {
@@ -938,14 +904,17 @@ std::optional<TitleAction> TitleScreen::drawSaveSlots(
             status = activeStatusText.format(
                 ShellText::SlotActive, { { "status", status } });
         }
-        const Vec4 ink = uiControls::buttonInk(ButtonTone::Normal, slotFocused && !selected, loadable);
+        const bool hovered = loadable && ui.hovered(slotRect);
+        const auto face = uiControls::drawButtonSurface(ui, slotRect,
+            { .selected = selected, .focused = slotFocused, .hovered = hovered,
+              .pressed = hovered && ui.mouseDown(), .enabled = loadable }, scale);
         UiRect titleLine = slotRect;
         titleLine.size.y *= 0.56f;
-        drawCampaignName(ui, titleLine, slotLabel, ink, 23.0f * scale);
+        drawCampaignName(ui, titleLine, slotLabel, face.ink, 23.0f * scale);
         UiRect statusLine = slotRect;
         statusLine.position.y += titleLine.size.y;
         statusLine.size.y -= titleLine.size.y;
-        drawCampaignName(ui, statusLine, status, ink, 16.0f * scale);
+        drawCampaignName(ui, statusLine, status, face.ink, 16.0f * scale);
     }
 
     const bool hasError = !saveSlotError_.empty();

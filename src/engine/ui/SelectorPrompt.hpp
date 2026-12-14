@@ -1,8 +1,9 @@
 #pragma once
 
+#include "engine/FrameArena.hpp"
 #include "engine/InputBindings.hpp"
 #include "engine/Math.hpp"
-#include "engine/ui/InputPrompts.hpp"
+#include "engine/ui/SvgIcons.hpp"
 
 #include <optional>
 #include <string>
@@ -45,8 +46,8 @@ public:
     static void draw(
         UiContext& ui,
         Vec2 arrowTip,
-        const InputPromptGlyph& enterBinding,
-        const InputPromptGlyph& previewBinding,
+        const SvgIcon& enterBinding,
+        const SvgIcon* previewBinding = nullptr,
         float uiScale = 1.0f);
 };
 

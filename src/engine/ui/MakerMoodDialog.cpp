@@ -114,6 +114,7 @@ MakerMoodDialog::Action MakerMoodDialog::draw(
                         Vec2 { w, h } * scale };
     };
     ui.paperRect(sidebar, uiTheme::paperShade, UiPaper::Strip, scale);
+    const UiContext::Popup popup(ui, UiPopup::MakerMood);
     ui.panel(panel, UiPanelPattern::Lattice);
     ui.pushClip(panel);
     ui.heading(
@@ -239,14 +240,14 @@ MakerMoodDialog::Action MakerMoodDialog::draw(
                             std::string_view label,
                             bool selected = false) {
         const auto& region = controls[id - 1];
-        const auto textColor = uiControls::drawButtonSurface(ui, interaction, id, region.bounds,
+        const auto face = uiControls::drawButtonSurface(ui, interaction, id, region.bounds,
             { .tone = id == saveId ? uiControls::ButtonTone::Accent : uiControls::ButtonTone::Normal,
               .selected = selected, .enabled = region.enabled, .choice = id < firstStep }, scale);
         const auto labelBounds = uiControls::buttonLabelBounds(region.bounds, scale);
         const float textWidth = ui.measureText(label, textSize_).x;
         const float fitted = textWidth > labelBounds.size.x
             ? textSize_ * labelBounds.size.x / textWidth : textSize_;
-        ui.centeredText(labelBounds, label, textColor, fitted);
+        ui.centeredText(labelBounds, label, face.ink, fitted);
     };
     const auto activated = interaction.activated;
     for (std::size_t i = 0; i < lightingMoods.size(); ++i) {

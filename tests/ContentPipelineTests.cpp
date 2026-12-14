@@ -262,18 +262,6 @@ sokoban::ContentSourceRoots createValidContent(const std::filesystem::path& root
         writeFile(assets / font.path);
         writeFile(assets / font.license, "font license");
     }
-    constexpr std::array<std::string_view, 7> inputPromptAtlases {
-        "kenney_input-prompts_1.5/Keyboard & Mouse/keyboard-&-mouse_sheet_default.xml",
-        "kenney_input-prompts_1.5/Generic/generic_sheet_default.xml",
-        "kenney_input-prompts_1.5/Xbox Series/xbox-series_sheet_default.xml",
-        "kenney_input-prompts_1.5/PlayStation Series/playstation-series_sheet_default.xml",
-        "kenney_input-prompts_1.5/Nintendo Switch/nintendo-switch_sheet_default.xml",
-        "kenney_input-prompts_1.5/Nintendo Gamecube/nintendo-gamecube_sheet_default.xml",
-        "kenney_input-prompts_1.5/Steam Deck/steam-deck_sheet_default.xml",
-    };
-    for (const std::string_view atlas : inputPromptAtlases) {
-        writeFile(assets / atlas, "<TextureAtlas imagePath=\"fixture.png\"/>");
-    }
     writeFile(
         assets / "kenney_input-prompts_1.5/License.txt",
         "input prompt license");
@@ -469,11 +457,6 @@ void testInventoryAndStaging()
         CHECK_MESSAGE(contains(inventory, font.path), "UI font included");
         CHECK_MESSAGE(contains(inventory, font.license), "UI font license included");
     }
-    CHECK_MESSAGE(
-        contains(
-            inventory,
-            "kenney_input-prompts_1.5/Keyboard & Mouse/keyboard-&-mouse_sheet_default.xml"),
-        "input prompt atlas included");
     CHECK_MESSAGE(
         contains(inventory, "kenney_input-prompts_1.5/License.txt"),
         "input prompt license included");

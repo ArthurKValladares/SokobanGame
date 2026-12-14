@@ -385,7 +385,7 @@ MakerElevatorPlacementAction MakerView::drawElevatorPlacement(
         if (ui.visibleRect(row).size.y <= 0.0f) continue;
         const UiControlId id = orderBase + layer;
         const bool selected = layer == state.selectedLayer;
-        makerControls::choiceTile(
+        const auto face = makerControls::choiceTile(
             ui, interaction, id, row, selected, interaction.focused == id, s);
         const UiRect badge { uiControls::buttonLabelBounds(row, s).position,
                              { 24.0f * s, row.size.y } };
@@ -394,7 +394,7 @@ MakerElevatorPlacementAction MakerView::drawElevatorPlacement(
         ui.text(
             row.position + Vec2 { 34.0f * s, 2.0f * s },
             layerLabel(layer) + (layer == state.cell.z ? "  Start" : ""),
-            uiTheme::ink,
+            face.ink,
             15.0f * s);
     }
     ui.popClip();

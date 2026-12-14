@@ -387,6 +387,7 @@ UiColorPickerAction UiColorPicker::draw(
         if (activeField_) navigation.previous = navigation.next = false;
     }
 
+    const UiContext::Popup popup(ui, UiPopup::ColorPicker);
     ui.panel(panel, UiPanelPattern::Diamonds);
     const UiRect header { panel.position, { panelSize.x, headerHeight } };
     ui.paperRect(header, headerGrab_ || ui.hovered(header) ? activeTitleBar : titleBar,

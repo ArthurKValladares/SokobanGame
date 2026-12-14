@@ -358,12 +358,12 @@ UiSearchPickerResult UiSearchPicker::draw(
         for (std::size_t i = 0; i < tabBounds.size(); ++i) {
             const UiControlId id = firstTabId + i;
             const auto bounds = tabBounds[i];
-            const auto ink = uiControls::drawButtonSurface(ui, interaction, id, bounds,
+            const auto face = uiControls::drawButtonSurface(ui, interaction, id, bounds,
                 { .selected = i == tab_, .choice = true }, scale);
             const auto labelBounds = uiControls::buttonLabelBounds(bounds, scale);
             const float textSize = 19.0f * scale;
             const float width = ui.measureText(options.tabs[i], textSize).x;
-            ui.centeredText(labelBounds, options.tabs[i], ink,
+            ui.centeredText(labelBounds, options.tabs[i], face.ink,
                 width > labelBounds.size.x ? textSize * labelBounds.size.x / width : textSize);
         }
     }
@@ -382,10 +382,8 @@ UiSearchPickerResult UiSearchPicker::draw(
         const bool selected = index == selection_;
         const bool applied = !options.currentChoice.empty() &&
             matches[index].label == options.currentChoice;
-        if (selected || interaction.focused == id || interaction.hovered == id) {
-            (void)uiControls::drawButtonSurface(ui, interaction, id, row,
-                { .selected = selected, .choice = true }, scale);
-        }
+        const auto face = uiControls::drawButtonSurface(ui, interaction, id, row,
+            { .selected = selected, .choice = true, .quiet = true }, scale);
         if (applied) {
             uiControls::latticeMark(ui,
                 row.position + Vec2 { 16.0f * scale, row.size.y * 0.5f },

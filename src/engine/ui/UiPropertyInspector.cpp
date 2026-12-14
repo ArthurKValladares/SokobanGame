@@ -225,7 +225,7 @@ UiControlId UiPropertyInspector::draw(const UiInteraction& interaction) const
             continue;
         }
         const bool selected = row.enabled && row.tone == uiControls::ButtonTone::Accent;
-        const auto ink = uiControls::drawButtonSurface(ui_, interaction, row.id, bounds,
+        const auto face = uiControls::drawButtonSurface(ui_, interaction, row.id, bounds,
             { .tone = selected ? uiControls::ButtonTone::Normal : row.tone,
               .selected = selected, .enabled = row.enabled }, scale_);
         auto labelBounds = uiControls::buttonLabelBounds(bounds, scale_);
@@ -245,7 +245,7 @@ UiControlId UiPropertyInspector::draw(const UiInteraction& interaction) const
         const float available = std::max(0.0f, labelBounds.size.x);
         const float fitted =
             textWidth > available ? size * (available / textWidth) : size;
-        if (fitted > 0.0f) ui_.centeredText(labelBounds, row.label, ink, fitted);
+        if (fitted > 0.0f) ui_.centeredText(labelBounds, row.label, face.ink, fitted);
         if (row.enabled && interaction.activated == row.id) activated = row.id;
     }
     ui_.popClip();

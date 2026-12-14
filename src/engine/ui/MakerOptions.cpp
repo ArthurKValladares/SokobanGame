@@ -73,14 +73,14 @@ void MakerOptions::draw(UiContext& ui, float maximumScale) const
 {
     const UiContext::PlainStyle plain(ui);
     const float s = scale_;
+    const UiContext::Popup popup(ui, UiPopup::MakerOptions);
     ui.panel(panel_);
     ui.heading(panel_.position + Vec2 { 20, 13 } * s, tr(ShellText::Options), uiTheme::ink, 25 * s);
     ui.divider({ panel_.position + Vec2 { 20, 51 } * s, Vec2 { 296, 1 } * s });
     const bool focused = interaction_.focused == sliderId;
     const UiRect caption { panel_.position + Vec2 { 18, 61 } * s, Vec2 { 300, 31 } * s };
-    if (focused)
-        uiControls::drawButtonSurface(ui, caption, { .focused = true }, s);
-    const auto ink = focused ? uiTheme::onAccent : uiTheme::ink;
+    const auto face = uiControls::drawButtonSurface(ui, caption, { .focused = focused, .quiet = true }, s);
+    const auto ink = face.ink;
     const auto label = tr(ShellText::OptionsMakerUiScale);
     const float size = 18 * s * std::min(1.0f, 217 * s / ui.measureText(label, 18 * s).x);
     ui.text(caption.position + Vec2 { 10 * s, (caption.size.y - ui.measureText(label, size).y) * 0.5f },

@@ -119,7 +119,6 @@ struct StartupManifest {
 struct StartupAssets {
     AnimationCatalog animations;
     FontAtlas font;
-    InputPromptCatalog inputPrompts;
     std::vector<LanguageCatalog> languages;
 };
 
@@ -292,10 +291,9 @@ private:
     [[nodiscard]] FrameArena& beginRenderFrameArena();
     // One UI frame; returns whether the developer workspace is visible, which
     // the renderer needs too.
-    // dt reaches only the animation preview, so it is unused when the debug
-    // UI is compiled out.
+    // UI motion uses wall-clock seconds independently of gameplay speed.
     [[nodiscard]] bool drawUiFrame(
-        const InputRouter::Frame& routedInput, [[maybe_unused]] float dt);
+        const InputRouter::Frame& routedInput, float dt);
     void updateMakerPlaytest(float dt, const InputRouter::Frame& input);
     [[nodiscard]] RenderFrameData buildMakerPlaytestFrame(FrameArena& arena);
     void drawLecternDialog(LecternDialog& dialog, const Puzzle& puzzle,
@@ -404,9 +402,7 @@ private:
     //
     // The small files go before texture discovery because discovery takes
     // every task worker for about half a second of a Debug launch, and
-    // whatever parses beside it takes many times as long as it does alone:
-    // the input prompts needed 12 ms on the main thread by themselves and
-    // 90 to 300 ms beside discovery.
+    // whatever parses beside it takes many times as long as it does alone.
     std::shared_future<std::filesystem::path> contentRootStartup_;
     std::shared_future<std::shared_ptr<const StartupManifest>> manifestStartup_;
     std::shared_future<std::shared_ptr<StartupAssets>> startupAssetsStartup_;

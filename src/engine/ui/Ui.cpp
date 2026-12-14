@@ -8,6 +8,7 @@
 #include <cassert>
 #include <cmath>
 #include <functional>
+#include <stdexcept>
 #include <unordered_map>
 
 namespace sokoban {
@@ -98,9 +99,172 @@ struct UiContext::WrapCache {
     uint64_t frame = 0;
 };
 
+struct UiContext::Motion {
+    struct Button {
+        UiPopup owner;
+        UiRect bounds;
+        float offset = 0;
+        bool drawn = false;
+    };
+
+    struct Sheet {
+        UiPopup id = UiPopup::None;
+        float progress = 0;
+        float handoff = 0;
+        bool drawn = false;
+        std::size_t first = 0;
+        std::size_t last = 0;
+        // Owned values, never spans into the frame arena. Only used on exit.
+        std::vector<UiDrawCommand> snapshot;
+    };
+
+    float dt = 0;
+    float offset = 0;
+    std::size_t clipDepth = 0;
+    std::vector<Button> buttons;
+    std::vector<Sheet> sheets;
+    std::size_t depth = 0;
+    bool workspace = false;
+
+    void beginFrame(float seconds, bool invalidate)
+    {
+        dt = std::isfinite(seconds) ? std::clamp(seconds, 0.0f, 0.1f) : 0.0f;
+        if (dt == 0 || invalidate) buttons.clear();
+        for (auto& button : buttons) button.drawn = false;
+        for (auto& sheet : sheets) {
+            sheet.drawn = false;
+            if (dt == 0 || invalidate) sheet.snapshot.clear();
+        }
+    }
+
+    float lift(UiRect bounds, bool hovered, bool pressed, float scale)
+    {
+        if (dt == 0 || scale <= 0) return 0;
+        const auto owner = depth ? sheets[depth - 1].id : UiPopup::None;
+        auto it = std::ranges::find_if(buttons, [&](const Button& button) {
+            return button.owner == owner && button.bounds == bounds;
+        });
+        if (it == buttons.end()) {
+            if (!hovered && !pressed) return 0;
+            buttons.push_back({ owner, bounds });
+            it = buttons.end() - 1;
+        }
+        // Approach the new resting height without overshoot, even on a
+        // reversal mid-lift. A short tap needs to register within one frame.
+        const float target = (pressed ? 0.9f : hovered ? -1.5f : 0.0f) * std::min(scale, 2.0f);
+        const float response = pressed ? 0.009f : 0.033f;
+        const float step = pressed ? std::max(dt, 0.012f) : dt;
+        it->offset += (target - it->offset) * (1.0f - std::exp(-step / response));
+        if (std::abs(target - it->offset) < 0.02f) it->offset = target;
+        it->drawn = true;
+        return it->offset;
+    }
+
+    static void translate(UiDrawCommand& command, float y, bool moveClip)
+    {
+        command.rect.position.y += y;
+        if (command.kind == UiDrawKind::Line)
+            for (auto& point : command.lineCorners) point.y += y;
+        if (moveClip && command.clip) command.clip->position.y += y;
+    }
+
+    void endFrame(UiDrawData& data)
+    {
+        std::erase_if(buttons, [](const Button& button) {
+            return !button.drawn || button.offset == 0;
+        });
+        auto& commands = data.commands;
+        const bool changedScene = workspace != data.sceneViewport.has_value();
+        workspace = data.sceneViewport.has_value();
+        for (std::size_t i = 0; i < sheets.size(); ++i) {
+            auto& sheet = sheets[i];
+            sheet.handoff = dt == 0 ? 0.0f : std::max(0.0f, sheet.handoff - dt / 0.1f);
+            if (sheet.drawn) {
+                sheet.progress = dt == 0 ? 1.0f : std::min(1.0f, sheet.progress + dt / 0.145f);
+                if (dt == 0) continue;
+                // Nested confirmations are separate sheets above the parent.
+                if (i + 1 < sheets.size() && sheets[i + 1].drawn)
+                    sheet.last = sheets[i + 1].first;
+                sheet.snapshot.assign(commands.begin() + sheet.first, commands.begin() + sheet.last);
+            } else {
+                sheet.progress -= dt / 0.105f;
+                if (changedScene || sheet.progress <= 0 || sheet.snapshot.empty() ||
+                    sheet.snapshot.size() > commands.capacity() - commands.size()) {
+                    sheets.resize(i);
+                    break;
+                }
+                // Replay paint only. The closed dialog owns no focus or input.
+                sheet.first = commands.size();
+                for (const auto& command : sheet.snapshot) commands.push_back(command);
+                sheet.last = commands.size();
+            }
+            if (sheet.progress >= 1 && sheet.handoff == 0) continue;
+            const float t = sheet.progress;
+            const float opacity = t * t * (3.0f - 2.0f * t);
+            const float distance = std::clamp(data.viewportSize.y / 120.0f, 3.0f, 10.0f);
+            const float y = distance * std::max((1.0f - t) * (1.0f - t),
+                                                0.5f * sheet.handoff * sheet.handoff);
+            for (std::size_t j = sheet.first; j < sheet.last; ++j) {
+                auto& command = commands[j];
+                // The dimming veil covers the viewport throughout the fade.
+                if (command.rect != UiRect { {}, data.viewportSize })
+                    translate(command, y, true);
+                command.color.w *= opacity;
+                if (command.kind == UiDrawKind::LatticeSurface)
+                    command.effectOptions.w *= opacity;
+            }
+        }
+    }
+};
+
+UiContext::Popup::Popup(UiContext& ui, UiPopup id) : ui_(ui)
+{
+    auto& motion = *ui.motion_;
+    auto& commands = ui.drawData_.commands;
+    if (motion.depth == motion.sheets.size()) motion.sheets.emplace_back();
+    auto& sheet = motion.sheets[motion.depth++];
+    if (sheet.id != id) {
+        // A menu action can draw the next page in this same frame. Replace
+        // the old panel instead of stacking two veils during the handoff.
+        if (sheet.drawn && sheet.last == commands.size())
+            commands.erase(commands.begin() + sheet.first, commands.end());
+        motion.sheets.resize(motion.depth);
+        // Start and Options share the same backdrop. Keep its opacity and
+        // let the incoming sheet settle a few pixels without flashing the board.
+        const bool handoff = (sheet.id == UiPopup::Title && id == UiPopup::Options) ||
+            (sheet.id == UiPopup::Options && id == UiPopup::Title);
+        if (!handoff) sheet.progress = 0;
+        sheet.handoff = handoff ? 1.0f : 0.0f;
+        sheet.id = id;
+    }
+    sheet.drawn = true;
+    sheet.first = commands.size();
+}
+
+UiContext::Popup::~Popup()
+{
+    auto& motion = *ui_.motion_;
+    motion.sheets[--motion.depth].last = ui_.drawData_.commands.size();
+}
+
+UiContext::ButtonMotion::ButtonMotion(UiContext& ui, UiRect bounds, bool hovered, bool pressed, float scale)
+    : ui_(ui), previousOffset_(ui.motion_->offset), previousClipDepth_(ui.motion_->clipDepth)
+{
+    const bool tap = hovered && ui.pointer_.pressedAt && contains(bounds, *ui.pointer_.pressedAt);
+    ui.motion_->offset = ui.motion_->lift(bounds, hovered, pressed || tap, scale);
+    ui.motion_->clipDepth = ui.clips_.size();
+}
+
+UiContext::ButtonMotion::~ButtonMotion()
+{
+    ui_.motion_->offset = previousOffset_;
+    ui_.motion_->clipDepth = previousClipDepth_;
+}
+
 UiContext::UiContext(const FontAtlas& font)
     : font_(&font)
     , wrapCache_(std::make_unique<WrapCache>())
+    , motion_(std::make_unique<Motion>())
     , frameArena_(
           "UI",
           arenaBytesFor<UiDrawCommand>(config::uiFrameCommandBudget) +
@@ -149,9 +313,10 @@ void UiContext::beginFrame(
         });
 }
 
-void UiContext::beginFrame(Vec2 viewportSize, UiPointerInput pointer)
+void UiContext::beginFrame(Vec2 viewportSize, UiPointerInput pointer, float dt)
 {
-    font_->beginFrame();
+    const bool glyphsEvicted = font_->beginFrame();
+    motion_->beginFrame(dt, glyphsEvicted || viewportSize != drawData_.viewportSize);
     wrapCache_->beginFrame();
     // The head goes back to the start and last frame's commands cease to
     // exist. Nothing needs destroying first: the arena holds trivially
@@ -169,8 +334,14 @@ void UiContext::beginFrame(Vec2 viewportSize, UiPointerInput pointer)
     }
 }
 
+float UiContext::animationDeltaSeconds() const
+{
+    return motion_->dt;
+}
+
 void UiContext::endFrame()
 {
+    motion_->endFrame(drawData_);
     if (!pointer_.down) {
         activeControl_.clear();
     }
@@ -358,6 +529,8 @@ void UiContext::pushCommand(UiDrawCommand command)
         // scissor clips the result, including text and nine-slice borders.
         command.clip = currentClip();
     }
+    if (motion_->offset != 0)
+        Motion::translate(command, motion_->offset, clips_.size() > motion_->clipDepth);
     drawData_.commands.push_back(command);
 }
 
@@ -451,6 +624,7 @@ void UiContext::colorGradient(UiRect rectValue, std::array<Vec3, 4> corners)
         .kind = UiDrawKind::ColorGradient,
         .rect = rectValue,
         .uvRect = { {}, { 1.0f, 1.0f } },
+        .color = { 1, 1, 1, 1 },
         .gradientColors = corners,
     });
 }
@@ -586,6 +760,32 @@ void UiContext::drawGlyph(
                   .fontSize = size });
 }
 
+void UiContext::drawSvgLayers(Vec2 baseline, const SvgIcon& icon, Vec4 tint, float size)
+{
+    for (const SvgLayer& layer : icon.layers) {
+        const Vec4 fill = layer.fill;
+        const Vec4 color = fill.x == 1 && fill.y == 1 && fill.z == 1
+            ? Vec4 { tint.x, tint.y, tint.z, fill.w * tint.w }
+            : Vec4 { fill.x, fill.y, fill.z, fill.w * tint.w };
+        drawGlyph(baseline, font_->svgGlyph(layer, size), color, size);
+    }
+}
+
+void UiContext::svgIcon(UiRect bounds, const SvgIcon& icon, Vec4 tint)
+{
+    const float size = std::min(bounds.size.y, bounds.size.x / icon.aspectRatio);
+    if (size <= 0.0f || tint.w <= 0.0f) return;
+    const Vec2 padding = (bounds.size - Vec2 { size * icon.aspectRatio, size }) * 0.5f;
+    drawSvgLayers(bounds.position + padding + Vec2 { 0, size * 0.85f }, icon, tint, size);
+}
+
+void UiContext::svgIcon(UiRect bounds, std::string_view name, Vec4 tint)
+{
+    const SvgIcon* icon = findSvgIcon(name);
+    if (!icon) throw std::invalid_argument("Missing compiled UI icon: " + std::string(name));
+    svgIcon(bounds, *icon, tint);
+}
+
 Vec2 UiContext::measureInlineText(std::span<const UiInlineRun> runs, float size)
     const
 {
@@ -593,6 +793,8 @@ Vec2 UiContext::measureInlineText(std::span<const UiInlineRun> runs, float size)
     for (const UiInlineRun& run : runs) {
         if (run.vectorIcon)
             extent.x += font_->iconGlyph(run.vectorIcon, size).advance;
+        else if (run.svgIcon)
+            extent.x += size * run.svgIcon->aspectRatio;
         else if (!run.texture.isNone())
             extent.x += size * run.iconAspectRatio;
         else
@@ -615,6 +817,9 @@ void UiContext::inlineText(
             const FontGlyph glyph = font_->iconGlyph(run.vectorIcon, size);
             drawGlyph({ position.x, baseline }, glyph, color, size);
             position.x += glyph.advance;
+        } else if (run.svgIcon) {
+            drawSvgLayers({ position.x, baseline }, *run.svgIcon, color, size);
+            position.x += size * run.svgIcon->aspectRatio;
         } else if (!run.texture.isNone()) {
             const float width = size * run.iconAspectRatio;
             textureImage(

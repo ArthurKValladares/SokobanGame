@@ -151,9 +151,9 @@ void LecternDialog::rebuildLines(
     const auto appendBinding = [&](const InputBinding& binding) {
         std::vector<Run> parts;
         const auto appendPart = [&](const InputBinding& part) {
-            const auto glyph = context.prompts
+            const SvgIcon* glyph = context.prompts
                 ? context.prompts->glyphForBinding(part, context.gamepad)
-                : std::nullopt;
+                : nullptr;
             if (glyph) {
                 parts.push_back(
                     { .glyph = glyph, .width = fontSize * glyph->aspectRatio });
@@ -315,22 +315,11 @@ void LecternDialog::draw(
                           headerHeight + std::max(bodyHeight, 84.0f * scale) +
                               footerHeight) };
     const UiRect panel { (viewport - size) * 0.5f, size };
+    const UiContext::Popup popup(ui, UiPopup::Lectern);
     ui.rect({ {}, viewport }, uiTheme::veil);
     ui.panel(panel, UiPanelPattern::Diamonds);
-    const Vec2 spine = panel.position + Vec2 { 60, 50 } * scale;
-    for (const float side : { -1.0f, 1.0f }) {
-        const Vec2 top = spine + Vec2 { side * 13.0f, -4.0f } * scale;
-        const Vec2 bottom = top + Vec2 { 0, 14 } * scale;
-        ui.line(spine, top, uiTheme::brass, 1.6f * scale);
-        ui.line(top, bottom, uiTheme::brass, 1.6f * scale);
-        ui.line(
-            bottom,
-            spine + Vec2 { 0, 14 } * scale,
-            uiTheme::brass,
-            1.6f * scale);
-    }
-    ui.line(
-        spine, spine + Vec2 { 0, 14 } * scale, uiTheme::brass, 1.6f * scale);
+    ui.svgIcon({ panel.position + Vec2 { 46, 38 } * scale, Vec2 { 28, 20 } * scale },
+        "lectern-book", uiTheme::brass);
     ui.heading(
         panel.position + Vec2 { 88, 31 } * scale,
         tr(ShellText::LecternTitle),
@@ -349,10 +338,7 @@ void LecternDialog::draw(
             const float runSize = fontSize * run.scale;
             const Vec2 position { x, y + (fontSize - runSize) * 0.5f };
             if (run.glyph) {
-                const UiInlineRun inlineRun { .texture = run.glyph->texture,
-                                              .uvRect = run.glyph->uvRect,
-                                              .iconAspectRatio =
-                                                  run.glyph->aspectRatio };
+                const UiInlineRun inlineRun { .svgIcon = run.glyph };
                 ui.inlineText(
                     position,
                     std::span(&inlineRun, 1),

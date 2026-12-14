@@ -4,6 +4,7 @@
 #include "engine/render/VulkanDebugUtils.hpp"
 #include "engine/render/VulkanRenderer.hpp"
 #include "engine/ui/FontAtlas.hpp"
+#include "engine/ui/SvgIcons.hpp"
 #include "engine/ui/Ui.hpp"
 
 #include <SDL3/SDL.h>
@@ -33,6 +34,13 @@ ImageData render(SDL_Window* window, const std::filesystem::path& root, FontAtla
     VulkanRenderer renderer(window, root, cache, manifest, font, AntiAliasingMode::None, scale,
         { .vsync = false }, {}, false, true, true, false);
     UiContext ui(font);
+    const auto* key = findSvgIcon("keyboard_w");
+    const auto* dpad = findSvgIcon("xbox_dpad_up");
+    verify(key && dpad, "Missing keyboard or gamepad SVG prompt");
+    constexpr std::array keycaps {
+        UiRect { { 1256, 264 }, { 48, 48 } }, UiRect { { 1200, 360 }, { 160, 160 } }
+    };
+    constexpr uint32_t dpadOffset = 180;
     const auto draw = [&](float phase) {
         ui.beginFrame({ 1600, 900 }, {}, false, false);
         ui.rect({ {}, { 1600, 900 } }, { 0, 0, 0, 1 });
@@ -56,6 +64,10 @@ ImageData render(SDL_Window* window, const std::filesystem::path& root, FontAtla
         ui.popClip();
         ui.popClip();
         ui.rect({ { 1530, 24 }, { 30, 25 } }, { 1, 1, 1, 1 });
+        for (const UiRect bounds : keycaps) {
+            ui.svgIcon(bounds, *key, { 1, 1, 1, 1 });
+            ui.svgIcon({ bounds.position + Vec2 { dpadOffset, 0 }, bounds.size }, *dpad, { 1, 1, 1, 1 });
+        }
         ui.endFrame();
         renderer.beginDebugUiFrame();
 #if SOKOBAN_ENABLE_DEBUG_UI
@@ -74,21 +86,34 @@ ImageData render(SDL_Window* window, const std::filesystem::path& root, FontAtla
         "Capture dimensions changed with native UI composition");
     verify(image.rgba.size() == std::size_t(image.width) * image.height * 4,
         "Capture size changed with native UI composition");
-    const auto hasColor = [&](uint32_t x, uint32_t y, std::array<bool, 3> rgb) {
+    const auto hasColor = [&](uint32_t x, uint32_t y, std::array<int, 3> rgb) {
         const std::size_t pixel = std::size_t(y * image.height / 900) * image.width +
             x * image.width / 1600;
         for (std::size_t channel = 0; channel < rgb.size(); ++channel) {
-            const auto value = std::to_integer<uint8_t>(image.rgba[pixel * 4 + channel]);
-            if (rgb[channel] ? value < 240 : value > 15) return false;
+            const int value = std::to_integer<int>(image.rgba[pixel * 4 + channel]);
+            if (std::abs(value - rgb[channel]) > 15) return false;
         }
         return true;
     };
-    verify(hasColor(1238, 120, { true, false, false }) &&
-            hasColor(1240, 120, { false, true, false }) &&
-            hasColor(1400, 120, { false, false, true }) &&
-            hasColor(1540, 140, { true, false, false }) &&
-            hasColor(1540, 34, { true, true, true }),
+    constexpr std::array white { 255, 255, 255 };
+    verify(hasColor(1238, 120, { 255, 0, 0 }) &&
+            hasColor(1240, 120, { 0, 255, 0 }) &&
+            hasColor(1400, 120, { 0, 0, 255 }) &&
+            hasColor(1540, 140, { 255, 0, 0 }) &&
+            hasColor(1540, 34, white),
         "Native UI did not intersect nested scissors and restore the full viewport");
+    for (const UiRect bounds : keycaps) {
+        const auto x = static_cast<uint32_t>(bounds.position.x);
+        const auto y = static_cast<uint32_t>(bounds.position.y);
+        const auto size = static_cast<uint32_t>(bounds.size.x);
+        // In the 64-unit artwork the W cuts through the face at (32, 30).
+        verify(hasColor(x + size / 4, y + size / 2, white) &&
+                hasColor(x + size / 2, y + size * 30 / 64, { 0, 0, 0 }),
+            "The SVG keycap lost its face or the W cutout");
+        verify(hasColor(x + dpadOffset + size / 2, y + size / 4, { 0xe7, 0x32, 0x46 }) &&
+                hasColor(x + dpadOffset + size / 2, y + size * 3 / 4, white),
+            "The SVG D-pad lost its red upper arm or white lower arm");
+    }
     if (scale == 100) {
         uint64_t difference = 0, ink = 0;
         for (uint32_t y = 0; y < 140; ++y) {

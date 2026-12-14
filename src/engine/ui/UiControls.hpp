@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/ui/Ui.hpp"
+#include "engine/ui/UiTheme.hpp"
 
 #include <cstdint>
 #include <span>
@@ -34,6 +35,8 @@ struct ButtonState {
     bool pressed = false;
     bool enabled = true;
     bool choice = false;
+    bool quiet = false; // Leave idle rows printed directly on the sheet.
+    Vec4 idleFill = uiTheme::field;
 
     [[nodiscard]] Vec4 fill() const;
     void drawMarker(UiContext& ui, UiRect rect, float scale) const;
@@ -54,9 +57,15 @@ struct SegmentedControlOptions {
 // For controls that draw a custom label or value over the button surface.
 [[nodiscard]] Vec4 buttonInk(ButtonTone tone, bool focused, bool enabled = true);
 [[nodiscard]] UiRect buttonLabelBounds(UiRect rect, float scale);
-// Paint only, returning the matching ink for custom labels and icons.
-Vec4 drawButtonSurface(UiContext& ui, UiRect rect, ButtonState state, float scale);
-Vec4 drawButtonSurface(UiContext& ui, const UiInteraction& interaction, UiControlId id,
+// Hold the face through the label and icons so they travel with the paper.
+struct ButtonFace {
+    UiContext::ButtonMotion motion;
+    Vec4 ink;
+
+    ButtonFace(UiContext& ui, UiRect rect, ButtonState state, float scale);
+};
+[[nodiscard]] ButtonFace drawButtonSurface(UiContext& ui, UiRect rect, ButtonState state, float scale);
+[[nodiscard]] ButtonFace drawButtonSurface(UiContext& ui, const UiInteraction& interaction, UiControlId id,
     UiRect rect, ButtonState state, float scale);
 void latticeMark(UiContext& ui, Vec2 center, float size, Vec4 color);
 void selectionRule(UiContext& ui, UiRect rect, Vec4 color, float scale = 1.0f);

@@ -165,7 +165,7 @@ in the save directory and the game starts fresh.
 
 Keyboard and Controller tabs show and remap their
 respective bindings independently. Binding rows and contextual gameplay
-prompts use Kenney Input Prompts glyphs. SDL3 identifies the active controller
+prompts use scalable Kenney SVG icons. SDL3 identifies the active controller
 and supplies its physical face-button labels, so Xbox, PlayStation, Nintendo
 Switch, GameCube, and Steam Deck controls use their matching symbols; unknown
 controllers fall back to the generic glyph set.
@@ -199,7 +199,7 @@ Embed current binding icons with tags such as `<!Move Up!>`, `<!Undo!>`,
 and underscores; internal names such as `moveUp` also work. Icons follow
 rebinding and switch between keyboard and controller prompts automatically.
 Modifier chords show all required keys. Unknown actions, unbound actions,
-and malformed tags show an inline error in red; keys without an atlas icon
+and malformed tags show an inline error in red. Keys without a matching icon
 fall back to their binding label.
 
 Action identifiers, saved names, controls-menu labels, tutorial aliases, input
@@ -241,6 +241,7 @@ saved checkpoints and solution replay.
 ## Requirements
 
 - CMake 3.25+
+- Python 3.9+ to [compile SVG icons](docs/text-rendering.md#svg-icons) at build time (standard library only)
 - Visual Studio 2022 or another C++20 compiler
 - Vulkan SDK 1.3+ with `glslc` available for the game and renderer tests
 - A Vulkan-capable GPU and driver to run the game
@@ -609,10 +610,10 @@ workspace and disabled CPU-profiler controls. The startup report records constru
 first-frame, and process wall time, while its logs break out Vulkan instance,
 device, swapchain, render-resource, pipeline, audio, and renderer phases. Its
 `Asset startup phase (us)` logs also measure content validation, manifest and
-animation catalog loading, font and input-prompt preparation, and runtime
-texture discovery; the startup JSON retains these in `AssetPhasesMicroseconds`.
-Validation, the manifest, the font atlas, animation catalog and input
-prompts, and texture discovery run on workers while SDL starts and the
+animation catalog loading, font preparation, and runtime texture discovery.
+The startup JSON retains these in `AssetPhasesMicroseconds`.
+Validation, the manifest, font atlas, animation catalog and texture
+discovery run on workers while SDL starts and the
 window is created, so `content-wait`, `manifest-wait` and
 `startup-assets-wait` report how long the main thread actually waited for
 them. The Vulkan instance is created on a worker during gamepad start-up

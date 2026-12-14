@@ -605,14 +605,14 @@ bool drawBindingRowPrompts(
     Vec4 color,
     float contentScale)
 {
-    ArenaArray<InputPromptGlyph> glyphs(
+    ArenaArray<const SvgIcon*> glyphs(
         ui.frameArena(), bindings.forAction(action).size());
     for (const InputBinding& binding : bindings.forAction(action)) {
         if (bindingDeviceClass(binding) != device) continue;
-        const std::optional<InputPromptGlyph> glyph =
+        const SvgIcon* glyph =
             prompts.glyphForBinding(binding, gamepad);
         if (!glyph) return false;
-        glyphs.push_back(*glyph);
+        glyphs.push_back(glyph);
     }
     if (glyphs.empty()) return false;
 
@@ -646,9 +646,8 @@ bool drawBindingRowPrompts(
         glyphCount * glyphSize + (glyphCount - 1.0f) * glyphGap;
     float x = row.position.x + row.size.x - horizontalPadding - totalWidth;
     const float y = row.position.y + (row.size.y - glyphSize) * 0.5f;
-    for (const InputPromptGlyph& glyph : glyphs) {
-        drawInputPromptGlyph(
-            ui, { { x, y }, { glyphSize, glyphSize } }, glyph, color);
+    for (const SvgIcon* glyph : glyphs) {
+        ui.svgIcon({ { x, y }, { glyphSize, glyphSize } }, *glyph, color);
         x += glyphSize + glyphGap;
     }
     return true;
@@ -1602,15 +1601,14 @@ void drawSettingCaption(const OptionsRowDraw& d, std::string_view value = {})
     UiContext& ui = d.ui;
     const UiRect heading = d.layout.tree.rect(d.rowLayout.primary);
     const bool highlighted = d.focused && d.row.enabled;
-    if (highlighted) {
-        uiControls::drawButtonSurface(ui, heading, { .focused = true }, d.contentScale);
-    }
+    const auto face = uiControls::drawButtonSurface(ui, heading,
+        { .focused = highlighted, .enabled = d.row.enabled, .quiet = true }, d.contentScale);
     const float padding = 14.0f * d.contentScale;
     const float size = std::min(22.0f * d.contentScale, heading.size.y * 0.82f);
     const float valueWidth = value.empty() ? 0.0f : ui.measureText(value, size * 0.9f).x + padding;
     const float labelSize = fittedTextSize(
         ui, d.row.label, size, std::max(0.0f, heading.size.x - 2.0f * padding - valueWidth));
-    const Vec4 ink = uiControls::buttonInk(uiControls::ButtonTone::Normal, highlighted, d.row.enabled);
+    const Vec4 ink = face.ink;
     ui.text({ heading.position.x + padding, heading.position.y +
               (heading.size.y - ui.measureText(d.row.label, labelSize).y) * 0.5f },
             d.row.label, ink, labelSize);
@@ -1975,6 +1973,7 @@ std::optional<OptionsMenuIntent> OptionsMenuView::draw(
         return std::nullopt;
     }
 
+    const UiContext::Popup popup(ui, UiPopup::Options);
     ui.rect({ {}, viewport }, uiTheme::veil);
     const auto rows = optionsMenuFrameRows(state, settings, &ui.frameArena());
     const bool compactGraphics = state.page == OptionsMenuPage::Graphics;

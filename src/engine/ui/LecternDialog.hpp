@@ -47,7 +47,7 @@ public:
 private:
     struct Run {
         std::string text;
-        std::optional<InputPromptGlyph> glyph;
+        const SvgIcon* glyph = nullptr;
         float width = 0.0f;
         float scale = 1.0f;
         bool error = false;

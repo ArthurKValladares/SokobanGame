@@ -98,7 +98,7 @@ void main()
         color *= texture(
             modelTextures[nonuniformEXT(textureIndex)], uv);
     } else if (mode == DRAW_MODE_UI_COLOR_GRADIENT) {
-        color = vec4(colorGradient(uv), 1.0);
+        color.rgb = colorGradient(uv);
     } else if (mode == DRAW_MODE_UI_LATTICE_SURFACE) {
         color = paperControl(uv);
     } else if (mode != DRAW_MODE_UNTEXTURED) {

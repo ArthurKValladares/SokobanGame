@@ -180,7 +180,7 @@ std::shared_future<std::shared_ptr<StartupAssets>> startStartupAssetLoad(
                 return result;
             };
             // The font first: the renderer needs it before anything needs
-            // the other two.
+            // the other assets.
             FontAtlas font = timed("font-atlas", [&root] {
                 return FontAtlas::loadDefault(root);
             });
@@ -188,10 +188,6 @@ std::shared_future<std::shared_ptr<StartupAssets>> startStartupAssetLoad(
                 timed("animation-catalog", [&root, &assets] {
                     return AnimationCatalog::loadFromFile(
                         root / "animation_catalog.json", assets);
-                });
-            InputPromptCatalog inputPrompts =
-                timed("input-prompts", [&root, &assets] {
-                    return InputPromptCatalog(root, assets);
                 });
             // A language that does not read is logged and left out.
             std::vector<LanguageCatalog> languages =
@@ -201,7 +197,6 @@ std::shared_future<std::shared_ptr<StartupAssets>> startStartupAssetLoad(
             return std::make_shared<StartupAssets>(StartupAssets {
                 .animations = std::move(animations),
                 .font = std::move(font),
-                .inputPrompts = std::move(inputPrompts),
                 .languages = std::move(languages),
             });
         }).share();
@@ -426,7 +421,6 @@ Application::Application(ApplicationOptions options)
           window_, "startup-assets-wait", startupAssetsStartup_))
     , animationCatalog_(std::move(startupAssets_->animations))
     , uiFont_(std::move(startupAssets_->font))
-    , inputPrompts_(std::move(startupAssets_->inputPrompts))
     , renderer_(
           window_.nativeHandle(),
           assetRoot_,
@@ -513,7 +507,7 @@ Application::Application(ApplicationOptions options)
     sessionLaunchArguments_ = std::move(options.launchArguments);
     // Languages go in before the settings are applied, which choose one.
     installLanguages(std::move(startupAssets_->languages));
-    // Emptied into animationCatalog_, uiFont_ and inputPrompts_ above.
+    // Emptied into animationCatalog_ and uiFont_ above.
     startupAssets_.reset();
     startupAssetsStartup_ = {};
     checkStartupClose(window_);
@@ -1412,7 +1406,7 @@ void Application::drawLecternDialog(
 // this phase leaves behind, which is what made it liftable out of a 281-line
 // loop body.
 bool Application::drawUiFrame(
-    const InputRouter::Frame& routedInput, [[maybe_unused]] float dt)
+    const InputRouter::Frame& routedInput, float dt)
 {
     const auto uiStart = std::chrono::steady_clock::now();
     const Vec2 windowSize = window_.size();
@@ -1441,7 +1435,7 @@ bool Application::drawUiFrame(
         .down = routedInput.pointer.primaryDown,
         .pressedAt = mapPointerEdge(routedInput.pointer.primaryPressedAt),
         .releasedAt = mapPointerEdge(routedInput.pointer.primaryReleasedAt),
-    });
+    }, dt);
 
     const auto debugFrameStart = std::chrono::steady_clock::now();
     renderer_.beginDebugUiFrame();
@@ -2958,12 +2952,12 @@ void Application::drawSelectorPrompt(
             input_.bindings(), InputAction::PreviewPuzzle, device);
     if (arrowTip && enterBinding && previewBinding) {
         const GamepadPresentation gamepad = input_.activeGamepadPresentation();
-        const std::optional<InputPromptGlyph> enterGlyph =
+        const SvgIcon* enterGlyph =
             inputPrompts_.glyphForBinding(*enterBinding, gamepad);
-        const std::optional<InputPromptGlyph> previewGlyph =
+        const SvgIcon* previewGlyph =
             inputPrompts_.glyphForBinding(*previewBinding, gamepad);
         if (enterGlyph && previewGlyph) {
-            SelectorPrompt::draw(ui_, *arrowTip, *enterGlyph, *previewGlyph,
+            SelectorPrompt::draw(ui_, *arrowTip, *enterGlyph, previewGlyph,
                 settingsCoordinator_.userSettings().video.uiScale());
         } else {
             const std::string_view enterLabel =

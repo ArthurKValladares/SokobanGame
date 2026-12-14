@@ -775,7 +775,24 @@ endif()
 
 add_subdirectory(cmake/text)
 
+# Compile filled SVG paths once. The resulting immutable tables are linked
+# into the UI, including in headless tests. Python is only used at build time.
+find_package(Python3 3.9 COMPONENTS Interpreter REQUIRED)
+file(GLOB SOKOBAN_ICON_INPUTS CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/assets/kenney_input-prompts_1.5/*/Vector/*.svg"
+    "${CMAKE_CURRENT_SOURCE_DIR}/assets/kenney_input-prompts_1.5/*/*_sheet_default.xml"
+    "${CMAKE_CURRENT_SOURCE_DIR}/assets/ui/icons/*.svg")
+set(SOKOBAN_ICON_TABLE "${CMAKE_CURRENT_BINARY_DIR}/generated/UiIcons.inc")
+add_custom_command(
+    OUTPUT "${SOKOBAN_ICON_TABLE}"
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/compile_ui_icons.py"
+        --assets "${CMAKE_CURRENT_SOURCE_DIR}/assets" --output "${SOKOBAN_ICON_TABLE}"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/tools/compile_ui_icons.py" ${SOKOBAN_ICON_INPUTS}
+    COMMENT "Compiling SVG paths for the UI"
+    VERBATIM)
+
 add_library(sokoban_ui STATIC
+    "${SOKOBAN_ICON_TABLE}"
     src/engine/InputRouter.cpp
     src/engine/MakerController.cpp
     src/engine/MakerControllerGroundPaint.cpp
@@ -793,6 +810,7 @@ add_library(sokoban_ui STATIC
     src/engine/ui/OptionsMenu.cpp
     src/engine/ui/SdlTextInput.cpp
     src/engine/ui/SelectorPrompt.cpp
+    src/engine/ui/SvgIcons.cpp
     src/engine/ui/LecternDialog.cpp
     src/engine/ui/TitleScreen.cpp
     src/engine/ui/Ui.cpp
@@ -807,7 +825,7 @@ add_library(sokoban_ui STATIC
     src/engine/ui/UiTextField.cpp
 )
 add_library(Sokoban::ui ALIAS sokoban_ui)
-target_include_directories(sokoban_ui PUBLIC src)
+target_include_directories(sokoban_ui PUBLIC src PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_link_libraries(sokoban_ui
     PUBLIC sokoban_core
     PRIVATE sokoban_text_dependencies

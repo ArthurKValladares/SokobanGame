@@ -21,6 +21,7 @@
 namespace sokoban {
 
 class FontAtlas;
+struct SvgIcon;
 
 struct UiRect {
     Vec2 position {};
@@ -34,6 +35,12 @@ struct UiPointerInput {
     bool down = false;
     std::optional<Vec2> pressedAt;
     std::optional<Vec2> releasedAt;
+};
+
+// A popup keeps the same identity while its contents or selection change.
+enum class UiPopup : uint8_t {
+    None, Title, Options, Lectern, MakerHelp, MakerVariations, MakerOverflow,
+    MakerMap, MakerMapConfirm, MakerCamera, MakerDraft, MakerMood, MakerOptions, ColorPicker,
 };
 
 using UiControlId = uint64_t;
@@ -132,6 +139,7 @@ struct UiDrawCommand {
 struct UiInlineRun {
     std::string_view text;
     uint32_t vectorIcon = 0;
+    const SvgIcon* svgIcon = nullptr;
     RenderTexture texture = noTexture;
     UiRect uvRect { {}, { 1.0f, 1.0f } };
     float iconAspectRatio = 1.0f;
@@ -156,6 +164,32 @@ struct UiDrawData {
 
 class UiContext {
 public:
+    // These scopes affect drawing only. Layout, input and pointer capture
+    // always use the resting positions, including during transitions.
+    class Popup {
+    public:
+        Popup(UiContext& ui, UiPopup id);
+        ~Popup();
+        Popup(const Popup&) = delete;
+        Popup& operator=(const Popup&) = delete;
+
+    private:
+        UiContext& ui_;
+    };
+
+    class ButtonMotion {
+    public:
+        ButtonMotion(UiContext& ui, UiRect bounds, bool hovered, bool pressed, float scale);
+        ~ButtonMotion();
+        ButtonMotion(const ButtonMotion&) = delete;
+        ButtonMotion& operator=(const ButtonMotion&) = delete;
+
+    private:
+        UiContext& ui_;
+        float previousOffset_;
+        std::size_t previousClipDepth_;
+    };
+
     // Shared widgets inherit the plain treatment only while their owner draws.
     class PlainStyle {
     public:
@@ -177,9 +211,11 @@ public:
         Vec2 mousePosition,
         bool mouseDown,
         bool mousePressed);
-    void beginFrame(Vec2 viewportSize, UiPointerInput pointer);
+    // Untimed renders (thumbnails and static captures) draw the settled UI.
+    void beginFrame(Vec2 viewportSize, UiPointerInput pointer, float dt = 0.0f);
     void endFrame();
 
+    [[nodiscard]] float animationDeltaSeconds() const;
     [[nodiscard]] const UiDrawData& drawData() const { return drawData_; }
     // Scratch data is consumed during this frame and dies at beginFrame().
     [[nodiscard]] FrameArena& frameArena() { return frameArena_; }
@@ -251,6 +287,9 @@ public:
     void line(Vec2 from, Vec2 to, Vec4 color, float thickness);
     // Interpolates the sRGB corners in reading order before display conversion.
     void colorGradient(UiRect rect, std::array<Vec3, 4> corners);
+    // Fits a compiled icon in the given box, preserving its canvas padding.
+    void svgIcon(UiRect bounds, const SvgIcon& icon, Vec4 tint = { 1, 1, 1, 1 });
+    void svgIcon(UiRect bounds, std::string_view name, Vec4 tint);
     void textureImage(
         UiRect rect,
         RenderTexture texture,
@@ -329,14 +368,17 @@ private:
     [[nodiscard]] float paperScale(float scale) const;
     void drawLatticeSurface(UiRect rect, Vec4 fill, Vec4 edge, UiDrawCommand::LatticeStyle style, UiPaper paper);
     void pushCommand(UiDrawCommand command);
+    void drawSvgLayers(Vec2 baseline, const SvgIcon& icon, Vec4 tint, float size);
     void drawGlyph(
         Vec2 baseline,
         const struct FontGlyph& glyph,
         Vec4 color,
         float size);
     struct WrapCache;
+    struct Motion;
     const FontAtlas* font_ = nullptr;
     std::unique_ptr<WrapCache> wrapCache_;
+    std::unique_ptr<Motion> motion_;
     // UI commands are consumed synchronously by drawFrame(), so none may
     // survive beginFrame(). Sized from the same budget the command array
     // asks for, so the one allocation a frame makes cannot fail to fit.

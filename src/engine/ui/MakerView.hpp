@@ -499,7 +499,11 @@ public:
         Vec2 position,
         bool extendSelection);
     void blurTileSearch();
-    void hideTileGuide() { tileGuideOpen_ = false; }
+    void hideTileGuide()
+    {
+        tileGuideOpen_ = false;
+        tileGuideProgress_ = 0.0f;
+    }
     [[nodiscard]] bool tileSearchFocused() const { return searchFocused_; }
     [[nodiscard]] UiTextEdit* activeTextEdit()
     {
@@ -628,9 +632,11 @@ private:
 
     UiScroll paletteScroll_;
     bool tileGuideOpen_ = false;
+    float tileGuideProgress_ = 0.0f;
     using PaletteSections = std::array<bool, 9>;
     PaletteSections collapsedPaletteSections_ {};
     PaletteSections collapsedSearchSections_ {};
+    std::array<float, std::tuple_size_v<PaletteSections>> paletteCollapseProgress_ {};
     UiScroll linkScroll_;
     UiScroll helpScroll_;
     UiScroll layerScroll_;

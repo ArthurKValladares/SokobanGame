@@ -281,6 +281,8 @@ void testMakerButtonFeedback(const FontAtlas& font)
         const Vec2 tabRow = layout.palette.position + Vec2 { 0, layout.palette.size.y - 19.5f * scale };
         const Vec2 tiles = tabRow + Vec2 { 28, 0 } * scale;
         const Vec2 properties = tabRow + Vec2 { 146, 0 } * scale;
+        const Vec2 basics = layout.palette.position + Vec2 { 90, 102 } * scale;
+        const Vec2 ground = layout.palette.position + Vec2 { 90, 132 } * scale;
         const Vec2 rock = layout.palette.position + Vec2 { 90, 196 } * scale;
 
         draw({});
@@ -299,6 +301,10 @@ void testMakerButtonFeedback(const FontAtlas& font)
         const auto tabFill = appearance(properties).fill;
         const auto rockFill = appearance(rock).fill;
         const auto disabledFill = appearance(undo).fill;
+        const auto groupFill = appearance(basics).fill;
+        CHECK(groupFill != rockFill && groupFill != appearance(ground).fill && groupFill != tabFill);
+        draw(basics);
+        CHECK(appearance(basics).fill != groupFill && appearance(basics).marker == uiTheme::brass);
         draw(properties);
         const auto hover = appearance(properties);
         CHECK(hover.marker == uiTheme::brass && hover.fill != tabFill);
@@ -1021,14 +1027,14 @@ void testPaletteVariantCatalog()
 
 void testPaletteGroupCollapse(const FontAtlas& font)
 {
-    TEST("makerPaletteGroupCollapseSeparatesNormalAndSearchState");
+    TEST("makerPaletteGroupsSlideAndReverseWithoutFocusingClosingRows");
     constexpr Vec2 viewport { 1280.0f, 900.0f };
     const MakerLayout layout = MakerView::layout(viewport);
     UiContext ui(font);
     MakerView view;
     const auto textureFor = [](TileType tile) { return RenderTexture { static_cast<uint32_t>(tile) + 1 }; };
-    const auto draw = [&](UiPointerInput pointer = {}, UiNavigation navigation = {}) {
-        ui.beginFrame(viewport, pointer);
+    const auto draw = [&](UiPointerInput pointer = {}, UiNavigation navigation = {}, float dt = 0.0f) {
+        ui.beginFrame(viewport, pointer, dt);
         const auto action = view.draw(ui, layout, {}, { .navigation = navigation, .tileThumbnail = textureFor });
         ui.endFrame();
         return action;
@@ -1058,14 +1064,72 @@ void testPaletteGroupCollapse(const FontAtlas& font)
 
     (void)draw();
     CHECK(row(TileType::Wall) && row(TileType::CliffWall));
-    constexpr float centerYInFirstHeader = 88.0f + 14.0f;
+    const UiRect basicsHeader { layout.palette.position + Vec2 { 10, 88 },
+        { layout.palette.size.x - 28.0f, 28.0f } };
     // Click near the right edge to exercise the full-width header hit area.
-    const Vec2 basics = layout.palette.position + Vec2 { layout.palette.size.x - 23.0f, centerYInFirstHeader };
+    const Vec2 basics = basicsHeader.position + Vec2 { basicsHeader.size.x - 5.0f, 14.0f };
     constexpr Vec2 collapsedStep { 0, 28.0f + 2.0f };
     const Vec2 terrainBelowClosedBasics = basics + collapsedStep;
     const auto firstTile = row(TileType::Ground);
     CHECK(firstTile.has_value());
     if (!firstTile) return;
+
+    constexpr float dt = 1.0f / 60.0f;
+    const auto terrainY = [&] { return row(TileType::CliffWall).value_or(Vec2 {}).y; };
+    const float expanded = terrainY();
+    const float collapsed = firstTile->y + collapsedStep.y;
+    for (bool opening : { false, true }) {
+        CHECK(noAction(draw(click(basics), {}, dt)));
+        float previous = opening ? collapsed : expanded;
+        CHECK(terrainY() == previous);
+        for (int frame = 0; frame < 15; ++frame) {
+            CHECK(noAction(draw({}, {}, dt)));
+            const float y = terrainY();
+            CHECK(opening ? (previous <= y && y <= expanded) : (previous >= y && y >= collapsed));
+            if (frame == 3) CHECK(collapsed < y && y < expanded);
+            previous = y;
+        }
+        CHECK(previous == (opening ? expanded : collapsed));
+        CHECK(opening ? row(TileType::Ground) == firstTile : !row(TileType::Ground));
+        // Both idle states keep a full-width paper face without a rule across the label.
+        CHECK(std::ranges::any_of(ui.drawData().commands, [&](const UiDrawCommand& cmd) {
+            return cmd.kind == UiDrawKind::LatticeSurface && cmd.paper != UiPaper::Flat &&
+                cmd.rect == basicsHeader;
+        }));
+        CHECK(std::ranges::none_of(ui.drawData().commands, [&](const UiDrawCommand& cmd) {
+            return cmd.kind == UiDrawKind::Line && intersects(cmd.rect, basicsHeader) &&
+                cmd.rect.size.x > basicsHeader.size.x * 0.25f;
+        }));
+    }
+
+    // Ground is still visible, but two steps from Basics must reach Terrain's first tile.
+    CHECK(noAction(draw(click(basics), {}, dt)));
+    CHECK(noAction(draw({}, { .next = true }, dt)));
+    CHECK(noAction(draw({}, { .next = true }, dt)));
+    CHECK(draw({}, { .activate = true }, dt).tile == TileType::CliffWall);
+    const auto sliding = row(TileType::Ground);
+    CHECK(sliding && sliding->y < firstTile->y);
+    CHECK(noAction(draw(click(basics), {}, dt)));
+    const float turning = terrainY();
+    CHECK(collapsed < turning && turning < expanded);
+    CHECK(noAction(draw({}, {}, dt)));
+    CHECK(turning < terrainY() && terrainY() < expanded);
+    for (int i = 0; i < 15; ++i) (void)draw({}, {}, dt);
+    CHECK(terrainY() == expanded && row(TileType::Ground) == firstTile);
+
+    // As Ground emerges, its hidden top must not steal a click from Basics.
+    CHECK(noAction(draw(click(basics), {}, dt)));
+    (void)draw();
+    CHECK(noAction(draw(click(basics), {}, dt)));
+    const Vec2 headerEdge = *firstTile - Vec2 { 0, 18 };
+    CHECK(noAction(draw(click(headerEdge), {}, dt)));
+    (void)draw();
+    CHECK(!row(TileType::Ground) && terrainY() == collapsed);
+    CHECK(noAction(draw(click(basics), {}, dt)));
+    CHECK(draw(click(*firstTile), {}, 0.08f).tile == TileType::Ground);
+    (void)draw();
+
+    TEST("makerPaletteGroupCollapseSeparatesNormalAndSearchState");
     const Vec2 board = layout.board.position + layout.board.size * 0.5f;
     CHECK(noAction(draw({ .position = basics, .down = true, .pressedAt = basics })));
     CHECK(noAction(draw({ .position = board, .releasedAt = board })));
@@ -1198,7 +1262,8 @@ void testPaletteThumbnailsAndBoardGuide(const FontAtlas& font)
     draw(toggle, {}, true);
     draw({});
     CHECK(!requested.empty() && requested.back() == TileType::Ground);
-    CHECK(listHeight() > 0.0f && listHeight() < expandedHeight);
+    const float reducedHeight = listHeight();
+    CHECK(reducedHeight > 0.0f && reducedHeight < expandedHeight);
     const auto swatches = visibleTileSwatches(ui, layout);
     CHECK(swatches.size() == 1);
     if (swatches.empty()) return;
@@ -1254,6 +1319,111 @@ void testPaletteThumbnailsAndBoardGuide(const FontAtlas& font)
     CHECK(listHeight() == expandedHeight);
     CHECK(thumbnail(TileType::PortalEast, 30.0f) == ui.drawData().commands.end());
     CHECK(std::ranges::any_of(ui.drawData().commands, warningText));
+
+    TEST("makerTileGuideSlidesClippedTextAndReversesInPlace");
+    const auto tick = [&](bool click = false) {
+        const auto pointer = click
+            ? UiPointerInput { .position = toggle, .pressedAt = toggle, .releasedAt = toggle }
+            : UiPointerInput {};
+        ui.beginFrame(viewport, pointer, 1.0f / 60.0f);
+        (void)view.draw(ui, layout, {}, input);
+        ui.endFrame();
+        return listHeight();
+    };
+    const auto descriptionGlyph = [&] {
+        const auto icon = thumbnail(TileType::Ground, 30.0f);
+        const auto end = ui.drawData().commands.end();
+        if (icon != end) {
+            const auto glyph = std::find_if(icon, end, [&](const UiDrawCommand& cmd) {
+                return cmd.kind == UiDrawKind::FontGlyph && cmd.clip &&
+                    cmd.clip->position.y > icon->rect.position.y + icon->rect.size.y;
+            });
+            if (glyph != end) return *glyph;
+        }
+        return UiDrawCommand {};
+    };
+    for (bool opening : { true, false }) {
+        float previous = tick(true);
+        CHECK(previous == (opening ? expandedHeight : reducedHeight));
+        UiDrawCommand sliding {};
+        for (int frame = 1; frame <= 14; ++frame) {
+            const float height = tick();
+            CHECK(opening ? height <= previous : height >= previous);
+            if (frame == 1) CHECK(reducedHeight < height && height < expandedHeight);
+            if (opening && frame == 7) sliding = descriptionGlyph();
+            previous = height;
+        }
+        CHECK(previous == (opening ? reducedHeight : expandedHeight));
+        if (!opening) continue;
+        const auto settled = descriptionGlyph();
+        CHECK(sliding.clip && settled.clip && sliding.clip->size.y < settled.clip->size.y);
+        CHECK(sliding.rect.position.y > settled.rect.position.y);
+        CHECK(sliding.fontSize == settled.fontSize && sliding.rect.size == settled.rect.size);
+    }
+    (void)tick(true);
+    for (int i = 0; i < 4; ++i) (void)tick();
+    const float turning = tick(true);
+    const float reversing = tick();
+    CHECK(reducedHeight < turning && turning < reversing && reversing < expandedHeight);
+    draw({});
+    CHECK(listHeight() == expandedHeight);
+
+    TEST("makerGuideKeepsScrolledTilesInPlaceAndCoversTheirHitTargets");
+    input.wheelPosition = layout.palette.position + Vec2 { 40, 110 };
+    input.wheelY = -3.0f;
+    draw({});
+    input.wheelY = 0;
+    const auto cliffPosition = [&] {
+        const auto cliff = thumbnail(TileType::CliffWall, 28.0f);
+        return cliff == ui.drawData().commands.end() ? Vec2 {} : cliff->rect.position;
+    };
+    const auto scrolled = cliffPosition();
+    CHECK(scrolled.y > 0);
+    (void)tick(true);
+    for (int i = 0; i < 12; ++i) {
+        (void)tick();
+        CHECK(cliffPosition() == scrolled);
+    }
+    draw(scrolled + Vec2 { 10, 74 }, {}, true);
+    (void)tick(true);
+    for (int i = 0; i < 12; ++i) {
+        (void)tick();
+        CHECK(cliffPosition() == scrolled);
+    }
+}
+
+void testCompactTileGuideSlide(const FontAtlas& font)
+{
+    TEST("makerCompactGuideCoversSearchAndAreaButtonsAsItSlides");
+    const Vec2 viewport { 640, 360 };
+    const auto layout = MakerView::layout(viewport);
+    UiContext ui(font);
+    MakerView view;
+    const MakerViewState state { .area = { .mode = MakerAreaViewState::Mode::Rectangle } };
+    const auto toggle = layout.palette.position + Vec2 { 61, 23 };
+    const auto floodFill = layout.palette.position + Vec2 { 50, 112 };
+    const auto tick = [&](Vec2 point, float dt) {
+        ui.beginFrame(viewport, { .position = point, .pressedAt = point, .releasedAt = point }, dt);
+        const auto result = view.draw(ui, layout, state);
+        ui.endFrame();
+        CHECK(!result.tile);
+        return result.command;
+    };
+    CHECK(tick(floodFill, 0) == MakerCommand::FloodFill);
+    CHECK(tick(toggle, 0.016f) == MakerCommand::None);
+    // Halfway up, only the top of the Flood Fill button is still visible.
+    CHECK(tick(floodFill, 0.085f) == MakerCommand::None);
+    CHECK(view.focusTileSearch());
+    CHECK(tick(floodFill, 0.09f) == MakerCommand::None);
+    CHECK(!view.focusTileSearch());
+    CHECK(tick(toggle, 0.016f) == MakerCommand::None);
+    CHECK(tick(floodFill, 0.085f) == MakerCommand::None);
+    CHECK(tick(floodFill, 0.09f) == MakerCommand::FloodFill);
+    CHECK(view.focusTileSearch());
+    (void)tick(toggle, 0.016f);
+    (void)tick(floodFill, 0.1f);
+    view.hideTileGuide();
+    CHECK(tick(floodFill, 0.016f) == MakerCommand::FloodFill);
 }
 
 void testPaletteKeyboardRevealsRows(const FontAtlas& font)
@@ -2887,6 +3057,7 @@ int main()
     testPaletteGroupCollapse(font);
     testPaletteSelectsDistinctObjectsAndRotators(font);
     testPaletteThumbnailsAndBoardGuide(font);
+    testCompactTileGuideSlide(font);
     testPaletteKeyboardRevealsRows(font);
     testPaletteSearchPressOwnsGesture(font);
     testDraftSaveDialog(font);

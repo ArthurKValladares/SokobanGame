@@ -52,6 +52,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <variant>
 #include <vector>
 
 namespace {
@@ -240,7 +241,7 @@ void verifyPaperButton(const ImageData& image, const UiDrawCommand& button)
 
 void verifyMenuOverlays(SDL_Window* window, const std::filesystem::path& root,
     FontAtlas& font, const AssetManifest& manifest, const std::filesystem::path& cache,
-    const std::optional<std::filesystem::path>& evidence)
+    const std::optional<std::filesystem::path>& evidence, bool motion)
 {
     verify(SDL_SetWindowSize(window, 1280, 720), SDL_GetError());
     SDL_PumpEvents();
@@ -261,6 +262,12 @@ void verifyMenuOverlays(SDL_Window* window, const std::filesystem::path& root,
     renderer.waitForAssets(renderAssetRequirementsForFrame(world));
     if (evidence) std::filesystem::create_directories(*evidence);
     UiContext ui(font);
+    const auto render = [&](const RenderFrameData& frame, const UiDrawData& data) {
+        renderer.beginDebugUiFrame();
+        renderer.drawFrame(renderer.prepareFrame(frame), data, true);
+        verify(!renderer.hasFatalFailure(), "Menu composition failed");
+        return renderer.captureRenderedFrame();
+    };
     const auto capture = [&](std::string_view name, auto draw) {
         ui.beginFrame(viewport, {}, false, false);
         draw();
@@ -269,18 +276,12 @@ void verifyMenuOverlays(SDL_Window* window, const std::filesystem::path& root,
         verify(paper != ui.drawData().commands.end() && paper->rect.position.x > 0 &&
             paper->rect.position.y > 0 && paper->rect.size.x < viewport.x * 0.9f,
             "The popup did not leave a visible margin for gameplay");
-        const auto render = [&](const RenderFrameData& frame) {
-            renderer.beginDebugUiFrame();
-            renderer.drawFrame(renderer.prepareFrame(frame), ui.drawData(), true);
-            verify(!renderer.hasFatalFailure(), "Menu composition failed");
-            return renderer.captureRenderedFrame();
-        };
-        const auto empty = render(RenderFrameData {});
-        auto composed = render(world);
+        const auto empty = render(RenderFrameData {}, ui.drawData());
+        auto composed = render(world, ui.drawData());
         verify(difference(empty, composed, 0, 0,
             static_cast<uint32_t>(paper->rect.position.x), extent.height) > 1.0,
             "The menu covered the playable scene outside its paper panel");
-        if (evidence) saveRippleEvidence(*evidence / name, composed);
+        if (evidence && !motion) saveRippleEvidence(*evidence / name, composed);
         return composed;
     };
     const UserSettings userSettings;
@@ -302,6 +303,60 @@ void verifyMenuOverlays(SDL_Window* window, const std::filesystem::path& root,
     });
     verify(selection != commands.end(), "The start menu has no focused action surface");
     verifyPaperButton(start, *selection);
+    if (motion) {
+        // Start with bare gameplay. Drive the same pointer and popup lifetime as
+        // the game, including closing the menu on release of Continue.
+        if (evidence) std::filesystem::create_directories(*evidence / "motion");
+        UiContext animated(font);
+        const UiRect button = selection->rect;
+        const Vec2 center = button.position + button.size * 0.5f;
+        const auto buttonDifference = [&](const ImageData& a, const ImageData& b) {
+            return difference(a, b, static_cast<uint32_t>(button.position.x),
+                static_cast<uint32_t>(button.position.y),
+                static_cast<uint32_t>(button.position.x + button.size.x),
+                static_cast<uint32_t>(button.position.y + button.size.y));
+        };
+        constexpr int open = 4, hover = 17, press = 28, release = 32, frames = 45;
+        ImageData idle, hovered;
+        title.close();
+        for (int index = 0; index < frames; ++index) {
+            if (index == open) title.open();
+            UiPointerInput pointer;
+            if (index >= hover) pointer.position = center;
+            pointer.down = index >= press && index < release;
+            if (index == press) pointer.pressedAt = center;
+            if (index == release) pointer.releasedAt = center;
+            animated.beginFrame(viewport, pointer, 1.0f / 30.0f);
+            if (index >= open && index <= release) {
+                const auto action = title.draw(animated, viewport, {}, uiScale);
+                if (index == release) {
+                    verify(action && std::holds_alternative<sokoban::title::Continue>(*action),
+                        "Continue failed to activate after the animated press");
+                    title.close();
+                }
+            }
+            animated.endFrame();
+            auto image = render(world, animated.drawData());
+            if (evidence) saveRippleEvidence(*evidence / "motion" /
+                ("frame-" + std::to_string(1000 + index).substr(1) + ".png"), image);
+            if (index == open - 1) idle = image;
+            if (index == open + 1 || index == release + 1) {
+                verify(difference(idle, image, 0, 0, image.width, image.height) > 1.0 &&
+                    difference(start, image, 0, 0, image.width, image.height) > 0.1,
+                    "The menu skipped an intermediate popup frame");
+            }
+            if (index == press - 1) {
+                verify(buttonDifference(start, image) > 1.0, "Continue did not respond to hover");
+                hovered = image;
+            }
+            if (index == release - 1)
+                verify(buttonDifference(hovered, image) > 1.0, "Continue did not respond to press");
+            if (index == frames - 1)
+                verify(difference(idle, image, 0, 0, image.width, image.height) < 1.0,
+                    "The closing menu left pixels over gameplay");
+        }
+        return;
+    }
     OptionsMenuView options;
     OptionsMenuState mainPage { .open = true, .page = OptionsMenuPage::Main };
     const auto mainRows = optionsMenuRows(mainPage, userSettings);
@@ -318,9 +373,28 @@ void verifyMenuOverlays(SDL_Window* window, const std::filesystem::path& root,
     verify(stepper != rows.end(), "Graphics settings are missing the frame rate stepper");
     graphics.selectedRow = static_cast<int>(stepper - rows.begin());
     capture("graphics.png", [&] { (void)options.draw(ui, viewport, graphics, userSettings); });
+    const InputPromptCatalog prompts;
+    const GamepadPresentation xbox { .type = SDL_GAMEPAD_TYPE_XBOXONE };
+    OptionsMenuState controls { .open = true, .page = OptionsMenuPage::Controls };
+    capture("keyboard-controls.png", [&] {
+        (void)options.draw(ui, viewport, controls, userSettings, &prompts, &xbox);
+    });
+    controls.controlsBindingDevice = BindingDeviceClass::Gamepad;
+    capture("gamepad-controls.png", [&] {
+        (void)options.draw(ui, viewport, controls, userSettings, &prompts, &xbox);
+    });
     LecternDialog lectern;
+    constexpr std::string_view instructions =
+        "Press <!Move Up!> to push the stone forward.\n"
+        "Press <!Undo!> to take back a move.";
+    LecternDialog::PromptContext input { .bindings = &userSettings.input, .prompts = &prompts };
     capture("lectern.png", [&] {
-        lectern.draw(ui, viewport, "Move the stone onto the marked tile to open the path.", {}, uiScale);
+        lectern.draw(ui, viewport, instructions, input, uiScale);
+    });
+    input.deviceClass = BindingDeviceClass::Gamepad;
+    input.gamepad = xbox;
+    capture("lectern-gamepad.png", [&] {
+        lectern.draw(ui, viewport, instructions, input, uiScale);
     });
     constexpr std::string_view passage =
         "Find the goal before moving a stone.\n"
@@ -579,9 +653,12 @@ int patchColorRange(const ImageData& image, UiRect patch)
     return std::max({ high[0] - low[0], high[1] - low[1], high[2] - low[2] });
 }
 
+enum class MakerCapture { Variations, GroupMotion, GuideMotion };
+
 void verifyMakerVariationMenus(SDL_Window* window, const std::filesystem::path& root,
     FontAtlas& font, const AssetManifest& manifest, const std::filesystem::path& cache,
-    const std::optional<std::filesystem::path>& evidence = std::nullopt)
+    const std::optional<std::filesystem::path>& evidence = std::nullopt,
+    MakerCapture mode = MakerCapture::Variations)
 {
     if (evidence) std::filesystem::create_directories(*evidence);
     const auto save = [&](std::string_view name, const ImageData& image) {
@@ -589,7 +666,9 @@ void verifyMakerVariationMenus(SDL_Window* window, const std::filesystem::path& 
     };
     // Rendering the real Maker UI to the renderer's capture target also works
     // when the Windows desktop cannot be captured by UI automation.
-    for (const Vec2 requested : { Vec2 { 1280, 900 }, Vec2 { 640, 360 } }) {
+    const bool animated = mode != MakerCapture::Variations;
+    const Vec2 large = animated ? Vec2 { 1280, 720 } : Vec2 { 1280, 900 };
+    for (const Vec2 requested : { large, Vec2 { 640, 360 } }) {
         verify(SDL_SetWindowSize(window, static_cast<int>(requested.x),
             static_cast<int>(requested.y)), SDL_GetError());
         SDL_PumpEvents();
@@ -619,7 +698,7 @@ void verifyMakerVariationMenus(SDL_Window* window, const std::filesystem::path& 
         const auto draw = [&](UiPointerInput pointer = {}, MakerViewInput input = {},
                               MakerOptions* options = nullptr, int percent = 100) {
             input.tileThumbnail = [&](TileType tile) { return renderer.makerTileThumbnail(tile); };
-            ui.beginFrame(viewport, pointer);
+            ui.beginFrame(viewport, pointer, animated ? 1.0f / 60.0f : 0.0f);
             if (options) {
                 options->update(ui, viewport, 1.0f, percent, {}, 0);
                 percent = options->percent();
@@ -705,6 +784,69 @@ void verifyMakerVariationMenus(SDL_Window* window, const std::filesystem::path& 
         };
         state.brush = TileType::Wall;
         waitForThumbnail(state.brush);
+        if (animated) {
+            const bool guideMotion = mode == MakerCapture::GuideMotion;
+            waitForThumbnail(TileType::Decorative);
+            if (!guideMotion) {
+                // Include thumbnails that enter the viewport as Basics folds.
+                waitForThumbnail(TileType::Rogue);
+                waitForThumbnail(TileType::Knight);
+            }
+            const std::string directory = guideMotion ? "guide-motion" : "group-motion";
+            if (evidence) std::filesystem::create_directories(*evidence / directory);
+            constexpr int toggle = 18, restore = 60, frames = 96;
+            const Vec2 target = guideMotion ? guideToggle : layout.palette.position + Vec2 { 60, 88 + 14 };
+            const VkRect2D sidebar {
+                .offset = { 0, static_cast<int32_t>(layout.toolbar.size.y) },
+                .extent = { static_cast<uint32_t>(layout.board.position.x),
+                    static_cast<uint32_t>(layout.footer.position.y - layout.toolbar.size.y) },
+            };
+            // Sample the lower half above the tabs for the guide, or the rows
+            // below Basics for a group. Avoid thumbnails and the scrollbar.
+            const auto labelDifference = [&](const ImageData& a, const ImageData& b) {
+                const Vec2 origin = layout.palette.position - Vec2 { 0, layout.toolbar.size.y };
+                const float top = guideMotion ? layout.palette.size.y * 0.5f : 88 + 28 + 4;
+                const float bottom = guideMotion ? layout.palette.size.y - 40 : 88 + 28 + 4 * 32;
+                return difference(a, b, static_cast<uint32_t>(origin.x + 50),
+                    static_cast<uint32_t>(origin.y + top),
+                    static_cast<uint32_t>(origin.x + layout.palette.size.x - 32),
+                    static_cast<uint32_t>(origin.y + bottom));
+            };
+            ImageData initial, moving, toggled;
+            for (int index = 0; index < frames; ++index) {
+                UiPointerInput pointer;
+                if (index >= toggle - 10 && index <= restore + 4) pointer.position = target;
+                pointer.down = (index >= toggle - 3 && index < toggle) ||
+                    (index >= restore - 3 && index < restore);
+                if (index == toggle - 3 || index == restore - 3) pointer.pressedAt = target;
+                if (index == toggle || index == restore) pointer.releasedAt = target;
+                const auto action = draw(pointer);
+                verify(!action.tile && action.command == MakerCommand::None,
+                    "Toggling the palette changed the editing tool");
+                auto image = renderer.captureRenderedFrame(sidebar);
+                save(directory + "/frame-" + std::to_string(1000 + index).substr(1) + ".png", image);
+                if (index == 0) {
+                    initial = std::move(image);
+                } else if (index == toggle + 4) {
+                    moving = std::move(image);
+                } else if (index == restore - 4) {
+                    toggled = std::move(image);
+                    verify(labelDifference(initial, toggled) > 1.0,
+                        guideMotion ? "The Wall guide did not open" : "Basics did not collapse");
+                    verify(labelDifference(initial, moving) > 1.0 && labelDifference(toggled, moving) > 1.0,
+                        guideMotion ? "The Wall guide skipped its opening animation" :
+                                      "Basics skipped the intermediate collapse frame");
+                } else if (index == restore + 4) {
+                    verify(labelDifference(initial, image) > 1.0 && labelDifference(toggled, image) > 1.0,
+                        guideMotion ? "The Wall guide skipped its closing animation" :
+                                      "Basics skipped the intermediate expansion frame");
+                } else if (index == frames - 1) {
+                    verify(labelDifference(initial, image) < 1.0,
+                        guideMotion ? "The Wall guide did not close" : "Basics did not return to its original layout");
+                }
+            }
+            break;
+        }
         const ImageData tiles = capture();
         const auto toggleGuide = [&] {
             const auto action = click(guideToggle);
@@ -768,6 +910,22 @@ void verifyMakerVariationMenus(SDL_Window* window, const std::filesystem::path& 
                 }
                 waitForThumbnail(TileType::MinecartGate);
                 save("tile-groups.png", capture());
+                const auto captureGroups = [&](const char* name) {
+                    (void)draw({}, {}, nullptr, 150);
+                    const auto largeLayout = MakerView::layout(viewport, 1.5f);
+                    save(name, renderer.captureRenderedFrame(VkRect2D {
+                        .offset = { 0, static_cast<int32_t>(largeLayout.toolbar.size.y) },
+                        .extent = { static_cast<uint32_t>(largeLayout.board.position.x),
+                            static_cast<uint32_t>(largeLayout.footer.position.y - largeLayout.toolbar.size.y) },
+                    }));
+                };
+                captureGroups("dropdowns-open.png");
+                // Close Basics, Rails, Powerups and Decorations via their arrow ends.
+                for (int group : { 0, 5, 6, 7 }) {
+                    const Vec2 arrow { layout.palette.size.x - 32, 102.0f + 30.0f * group };
+                    (void)click(layout.palette.position + arrow);
+                }
+                captureGroups("dropdowns-closed.png");
             }
         }
         state.tileDecoration = TileDecorations::Brush {
@@ -4233,9 +4391,10 @@ int main(int argc, char** argv)
         auto font = FontAtlas::loadDefault(root);
         const auto manifest = AssetManifest::loadFromFile(root / "manifest.json");
         ScopedTestDirectory temp("preview-rendering");
-        if (argc > 1 && std::string_view(argv[1]) == "--menu-overlays") {
+        const bool motion = argc > 1 && std::string_view(argv[1]) == "--ui-motion";
+        if (motion || (argc > 1 && std::string_view(argv[1]) == "--menu-overlays")) {
             verifyMenuOverlays(window.get(), root, font, manifest, temp.path() / "cache.bin",
-                argc > 2 ? std::optional<std::filesystem::path>(argv[2]) : std::nullopt);
+                argc > 2 ? std::optional<std::filesystem::path>(argv[2]) : std::nullopt, motion);
             verify(vulkanDebug::validationErrorCount() == 0, "Menu overlay validation error");
             return 0;
         }
@@ -4245,10 +4404,16 @@ int main(int argc, char** argv)
             std::cout << "Maker thumbnail GPU regression passed\n";
             return 0;
         }
-        if (argc > 1 && std::string_view(argv[1]) == "--maker-variations") {
+        const std::string_view makerMode = argc > 1 ? argv[1] : "";
+        if (makerMode == "--maker-group-motion" || makerMode == "--maker-guide-motion" ||
+            makerMode == "--maker-variations") {
+            const auto capture = makerMode == "--maker-group-motion" ? MakerCapture::GroupMotion :
+                makerMode == "--maker-guide-motion" ? MakerCapture::GuideMotion : MakerCapture::Variations;
             verifyMakerVariationMenus(window.get(), root, font, manifest, temp.path() / "variation-cache.bin",
-                argc > 2 ? std::optional<std::filesystem::path>(argv[2]) : std::nullopt);
-            std::cout << "Maker variation popup GPU regression passed\n";
+                argc > 2 ? std::optional<std::filesystem::path>(argv[2]) : std::nullopt, capture);
+            std::cout << (capture == MakerCapture::GuideMotion ? "Maker guide motion GPU regression passed\n" :
+                capture == MakerCapture::GroupMotion ? "Maker group motion GPU regression passed\n" :
+                                                       "Maker variation popup GPU regression passed\n");
             return 0;
         }
         if (argc > 1 && std::string_view(argv[1]) == "--thumbnail-studio") {
