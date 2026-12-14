@@ -256,6 +256,46 @@ void testPaperSurfaces()
     CHECK(buttonPaper(true, true, true, false) == UiPaper::Disabled);
 }
 
+void testButtonFeedback()
+{
+    TEST("sharedButtonFeedbackKeepsTheMarkerClearOfLabels");
+    using namespace sokoban;
+    using namespace uiControls;
+    const auto font = FontAtlas::load(fontPath);
+    UiContext ui(font);
+    const UiRect box { { 10, 10 }, { 54, 32 } };
+    const Vec2 pointer { 20, 20 };
+    const auto markerCount = [&](Vec4 color, UiRect bounds) {
+        return std::ranges::count_if(ui.drawData().commands, [&](const UiDrawCommand& cmd) {
+            return cmd.kind == UiDrawKind::Solid && cmd.color == color &&
+                cmd.rect.size.y > cmd.rect.size.x && ui.contains(bounds, cmd.rect.position) &&
+                cmd.rect.position.x + cmd.rect.size.x <= buttonLabelBounds(bounds, 1).position.x;
+        });
+    };
+    for (const auto tone : { ButtonTone::Normal, ButtonTone::Accent, ButtonTone::Danger }) {
+        const auto draw = [&](Vec2 mouse, bool enabled) {
+            ui.beginFrame({ 240, 100 }, UiPointerInput { .position = mouse });
+            CHECK(!button(ui, box, "Apply", { .tone = tone, .enabled = enabled }));
+            ui.endFrame();
+            return ui.drawData().commands[0].color;
+        };
+        const auto idle = draw({}, true);
+        CHECK(draw(pointer, true) != idle);
+        CHECK(markerCount(uiTheme::brass, box) == 1);
+        const auto disabled = draw({}, false);
+        CHECK(draw(pointer, false) == disabled);
+        CHECK(markerCount(uiTheme::brass, box) == 0);
+    }
+    constexpr std::array choices { ChoiceOption { 1, "A" }, ChoiceOption { 2, "B" } };
+    int selected = 2;
+    ui.beginFrame({ 240, 100 }, UiPointerInput { .position = pointer });
+    CHECK(!segmentedControl(ui, { box.position, { 108, 32 } }, choices, selected));
+    ui.endFrame();
+    CHECK(selected == 2);
+    CHECK(markerCount(uiTheme::brass, box) == 1);
+    CHECK(markerCount(uiTheme::accent, { { 64, 10 }, box.size }) == 1);
+}
+
 void testReusableControls()
 {
     const sokoban::FontAtlas font = sokoban::FontAtlas::load(fontPath);
@@ -912,6 +952,7 @@ void testUiScaleDragAndNavigation()
     TEST("uiScaleDragAndNavigation");
     using namespace sokoban;
     UserSettings settings;
+    settings.video.makerUiScalePercent = 90;
     settings.video.renderScalePercent = 75;
     settings.video.customRenderScale = true;
     settings.video.customRenderScalePercent = 67;
@@ -924,6 +965,7 @@ void testUiScaleDragAndNavigation()
     if (item == rows.end()) return;
     CHECK(item->label == "UI Scale" && item->kind == OptionsMenuRowKind::Slider);
     CHECK(item->sliderMinimum == 0.75f && item->sliderValue == 1.25f && item->sliderMaximum == 1.75f);
+    CHECK(std::ranges::count(rows, OptionsMenuRowKind::Slider, &OptionsMenuRow::kind) == 1);
     for (auto it = rows.begin(); it != item; ++it) (void)menu.handleInput(settings, { .down = true });
     applySettingsChange(menu.handleInput(settings, { .left = true }), settings);
     CHECK(settings.video.uiScalePercent == 120);
@@ -990,6 +1032,7 @@ void testUiScaleDragAndNavigation()
     ui.cancelPointerInteraction();
     CHECK(!frame({ .position = secondPress, .releasedAt = secondPress }));
     CHECK(settings.video.uiScalePercent == 175);
+    CHECK(settings.video.makerUiScalePercent == initial.video.makerUiScalePercent);
 
     // At the smallest supported viewport the enlarged page scrolls to Back.
     viewport = {640, 480};
@@ -2836,6 +2879,7 @@ int main()
     testControlFocusAndPointerCapture();
     testUiFrameArenaCommandBudget();
     testPaperSurfaces();
+    testButtonFeedback();
     testReusableControls();
     testPropertyInspectorReflowsAndRevealsActions();
     testWrappingMeasuresOnlyBreakOpportunities();

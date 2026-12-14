@@ -1,6 +1,7 @@
 #include "engine/ui/MenuKit.hpp"
 
 #include "engine/ui/Ui.hpp"
+#include "engine/ui/UiControls.hpp"
 #include "engine/ui/UiTheme.hpp"
 
 #include <algorithm>
@@ -14,20 +15,11 @@ void drawMenuRow(UiContext& ui, UiRect rect, std::string_view label, bool focuse
     const float mid = rect.position.y + rect.size.y * 0.5f;
     const float padding = 20.0f * scale;
     const bool pressed = enabled && hovered && ui.mouseDown();
-    Vec4 fill = uiTheme::field;
-    Vec4 edge = uiTheme::rule;
-    Vec4 ink = danger ? uiTheme::danger : uiTheme::ink;
-    if (!enabled) {
-        fill = uiTheme::paperShade;
-        ink = uiTheme::mutedInk;
-    } else if (pressed || focused) {
-        fill = pressed ? uiTheme::ink : (danger ? uiTheme::danger : uiTheme::accent);
-        edge = uiTheme::brass;
-        ink = uiTheme::onAccent;
-    } else if (hovered) {
-        edge = uiTheme::mutedInk;
-    }
-    ui.buttonSurface(rect, fill, edge, scale, buttonPaper(focused, hovered, pressed, enabled));
+    auto ink = uiControls::drawButtonSurface(ui, rect, {
+        .tone = danger && focused ? uiControls::ButtonTone::Danger : uiControls::ButtonTone::Normal,
+        .focused = focused, .hovered = hovered, .pressed = pressed, .enabled = enabled,
+    }, scale);
+    if (danger && enabled && !focused) ink = uiTheme::danger;
 
     const float nominal = 24.0f * scale;
     const float available = std::max(0.0f, rect.size.x - 2.0f * padding - (opensPage ? 12.0f * scale : 0.0f));

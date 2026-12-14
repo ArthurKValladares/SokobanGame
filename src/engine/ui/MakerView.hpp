@@ -243,6 +243,7 @@ enum class MakerCommand : uint8_t {
     PlaceElevatorStops,
     EditLinkGroupColor,
     Help,
+    Options,
     Camera,
     ToggleOverworldMode,
     ToggleFullOverworld,
@@ -498,6 +499,7 @@ public:
         Vec2 position,
         bool extendSelection);
     void blurTileSearch();
+    void hideTileGuide() { tileGuideOpen_ = false; }
     [[nodiscard]] bool tileSearchFocused() const { return searchFocused_; }
     [[nodiscard]] UiTextEdit* activeTextEdit()
     {
@@ -603,10 +605,11 @@ private:
         OverworldSlot origin;
     };
 
-    void drawTileSearch(
+    void drawPaletteHeader(
         UiContext& ui,
         const MakerLayout& layout,
-        const MakerViewInput& input);
+        const MakerViewInput& input,
+        bool guideOnly);
     [[nodiscard]] MakerViewAction drawEditorControls(
         UiContext& ui,
         const MakerLayout& layout,
@@ -624,6 +627,7 @@ private:
         const MakerViewInput& input);
 
     UiScroll paletteScroll_;
+    bool tileGuideOpen_ = false;
     using PaletteSections = std::array<bool, 9>;
     PaletteSections collapsedPaletteSections_ {};
     PaletteSections collapsedSearchSections_ {};

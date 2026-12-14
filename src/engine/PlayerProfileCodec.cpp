@@ -1546,9 +1546,9 @@ void parseSettingsSection(PlayerProfile& profile, const Json& settings)
     rejectUnknownProperties(video, {
         "fullscreen", "vsync", "allowTearing", "frameRateLimit",
         "antiAliasingSamples", "renderScalePercent",
-        "customRenderScale", "customRenderScalePercent", "uiScalePercent", "ambientOcclusion",
-        "ambientOcclusionStrength", "exposureEv", "windowWidth", "windowHeight",
-        "windowMaximized",
+        "customRenderScale", "customRenderScalePercent", "uiScalePercent",
+        "makerUiScalePercent", "ambientOcclusion", "ambientOcclusionStrength",
+        "exposureEv", "windowWidth", "windowHeight", "windowMaximized",
     }, "settings.video");
     profile.settings.video.fullscreen =
         boolProperty(video, "fullscreen", "settings.video");
@@ -1566,8 +1566,13 @@ void parseSettingsSection(PlayerProfile& profile, const Json& settings)
         video, "customRenderScale", "settings.video");
     profile.settings.video.customRenderScalePercent = nonNegativeIntegerProperty(
         video, "customRenderScalePercent", "settings.video");
-    profile.settings.video.uiScalePercent = optionalNonNegativeInteger(
-        video, "uiScalePercent", "settings.video").value_or(config::uiScalePercent);
+    const auto uiScale = optionalNonNegativeInteger(video, "uiScalePercent", "settings.video");
+    profile.settings.video.uiScalePercent = uiScale.value_or(config::uiScalePercent);
+    // Before format 44, Maker shared the player's saved UI scale. Keep that
+    // size on upgrade, then save both preferences independently.
+    const auto makerUiScale = optionalNonNegativeInteger(video, "makerUiScalePercent", "settings.video");
+    profile.settings.video.makerUiScalePercent =
+        makerUiScale.value_or(uiScale.value_or(config::makerUiScalePercent));
     profile.settings.video.ambientOcclusion = boolProperty(
         video, "ambientOcclusion", "settings.video");
     profile.settings.video.ambientOcclusionStrength = floatProperty(
@@ -1734,6 +1739,7 @@ std::string PlayerProfile::serialize(ProfileSections sections, bool validate) co
                 { "customRenderScale", normalized.settings.video.customRenderScale },
                 { "customRenderScalePercent", normalized.settings.video.customRenderScalePercent },
                 { "uiScalePercent", normalized.settings.video.uiScalePercent },
+                { "makerUiScalePercent", normalized.settings.video.makerUiScalePercent },
                 { "ambientOcclusion", normalized.settings.video.ambientOcclusion },
                 { "ambientOcclusionStrength", normalized.settings.video.ambientOcclusionStrength },
                 { "exposureEv", normalized.settings.video.exposureEv },

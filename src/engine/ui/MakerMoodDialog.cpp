@@ -1,6 +1,5 @@
 #include "engine/ui/MakerMoodDialog.hpp"
 
-#include "engine/ui/MakerControls.hpp"
 #include "engine/ui/UiControls.hpp"
 #include "engine/ui/UiTheme.hpp"
 
@@ -238,34 +237,16 @@ MakerMoodDialog::Action MakerMoodDialog::draw(
     if (focus_ != nameId && nameFocused_) blurName();
     const auto button = [&](UiControlId id,
                             std::string_view label,
-                            bool accent = false) {
+                            bool selected = false) {
         const auto& region = controls[id - 1];
-        const auto tone = accent ? uiControls::ButtonTone::Accent
-                                 : uiControls::ButtonTone::Normal;
-        const bool selected = accent && id != saveId;
-        if (selected) {
-            makerControls::choiceTile(
-                ui, interaction, id, region.bounds, true, focus_ == id, scale);
-        } else {
-            (void)uiControls::button(
-                ui,
-                region.bounds,
-                "",
-                { .tone = tone,
-                  .focused = focus_ == id,
-                  .enabled = region.enabled,
-                  .contentScale = scale * 0.7f });
-        }
+        const auto textColor = uiControls::drawButtonSurface(ui, interaction, id, region.bounds,
+            { .tone = id == saveId ? uiControls::ButtonTone::Accent : uiControls::ButtonTone::Normal,
+              .selected = selected, .enabled = region.enabled, .choice = id < firstStep }, scale);
+        const auto labelBounds = uiControls::buttonLabelBounds(region.bounds, scale);
         const float textWidth = ui.measureText(label, textSize_).x;
-        const float fitted = textSize_ *
-            std::min(1.0f, (region.bounds.size.x - 6.0f * scale) / textWidth);
-        ui.centeredText(
-            region.bounds,
-            label,
-            selected
-                ? uiTheme::ink
-                : uiControls::buttonInk(tone, focus_ == id, region.enabled),
-            fitted);
+        const float fitted = textWidth > labelBounds.size.x
+            ? textSize_ * labelBounds.size.x / textWidth : textSize_;
+        ui.centeredText(labelBounds, label, textColor, fitted);
     };
     const auto activated = interaction.activated;
     for (std::size_t i = 0; i < lightingMoods.size(); ++i) {
@@ -297,7 +278,7 @@ MakerMoodDialog::Action MakerMoodDialog::draw(
             return sameLightingMoodName(mood.name, nameEdit_.text());
         });
     button(cancelId, "Cancel");
-    button(saveId, updating ? "Update & apply" : "Save & apply", true);
+    button(saveId, updating ? "Update & apply" : "Save & apply");
     const UiRect messageBounds = bounds(0, 454, width, 35);
     if (!error_.empty() || updating) {
         ui.pushClip(messageBounds);

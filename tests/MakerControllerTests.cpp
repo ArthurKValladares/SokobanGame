@@ -158,6 +158,8 @@ struct FakeHost final : MakerHost {
     float displayScale() override { return pixelDensity; }
 
     bool optionsOpen() override { return options; }
+    std::vector<int> savedMakerScales;
+    void saveMakerUiScale(int percent) override { savedMakerScales.push_back(percent); }
     void requestBack() override { ++backRequests; }
     fs::path sourceCampaignPublishRoot() const override { return repositoryRoot; }
     void savePlaytestSolution(solution::SolveToStore solve) override
@@ -217,7 +219,10 @@ struct Fixture {
         std::optional<Vec2> wheelPosition = std::nullopt)
     {
         ui.beginFrame(host.pixelSize, pointer);
-        maker.drawWorkspace(host.pixelSize, routed, wheelPosition, userScale);
+        const auto saves = host.savedMakerScales.size();
+        maker.drawWorkspace(host.pixelSize, routed, wheelPosition, userScale, 1.0f);
+        if (host.savedMakerScales.size() != saves)
+            userScale = static_cast<float>(host.savedMakerScales.back()) / 100.0f;
         ui.endFrame();
     }
 
@@ -346,7 +351,7 @@ void testMakerRestoresTheGameOverlayStyle(const FontAtlas& font)
     Fixture fixture(font);
     auto& ui = fixture.ui;
     ui.beginFrame(fixture.host.pixelSize, UiPointerInput {});
-    fixture.maker.drawWorkspace(fixture.host.pixelSize, {}, {}, fixture.userScale);
+    fixture.maker.drawWorkspace(fixture.host.pixelSize, {}, {}, fixture.userScale, 1.0f);
     // An ordinary game popup may draw over the workspace in the same frame.
     const UiRect overlay { { 300, 100 }, { 100, 80 } };
     ui.panel(overlay, UiPanelPattern::Diamonds);
@@ -356,6 +361,70 @@ void testMakerRestoresTheGameOverlayStyle(const FontAtlas& font)
     const auto& field = ui.drawData().commands.back();
     CHECK(field.kind == UiDrawKind::LatticeSurface && field.lattice.shape == UiSurfaceShape::Etched);
     ui.endFrame();
+}
+
+void testMakerOptions(const FontAtlas& font)
+{
+    TEST("makerOptionsPreviewLiveWithAStationarySlider");
+    Fixture fixture(font);
+    auto& maker = fixture.maker;
+    maker.session().selectTile(TileType::Wall);
+    const auto revision = maker.session().editRevision();
+    const auto& saves = fixture.host.savedMakerScales;
+    const auto sceneAt = [](float scale) {
+        return MakerView::sceneViewport(MakerView::layout(viewportSize, scale).board, viewportSize);
+    };
+    fixture.clickUi({ viewportSize.x - 150, 31 });
+    CHECK(maker.dialogOpen() && !maker.textFieldsAvailable());
+    const auto track = [&]() -> UiRect {
+        const auto commands = fixture.ui.drawData().commands | std::views::reverse;
+        const auto rail = std::ranges::find_if(commands, [](const UiDrawCommand& command) {
+            return command.kind == UiDrawKind::Solid && command.paper == UiPaper::Inset &&
+                command.rect.size.y == 7 && command.rect.size.x > 240;
+        });
+        return rail == commands.end() ? UiRect {} : rail->rect;
+    };
+    const auto rail = track();
+    CHECK(rail.size.x > 0);
+    if (rail.size.x <= 0) return;
+    const auto point = [&](float f) {
+        return rail.position + Vec2 { f * rail.size.x, rail.size.y * 0.5f };
+    };
+    const auto start = point(0.25f);
+    fixture.frame({}, { .position = start, .down = true, .pressedAt = start });
+    fixture.frame({}, { .position = point(0.5f), .down = true });
+    CHECK(fixture.scene() == sceneAt(1.25f) && track() == rail);
+    fixture.frame({}, { .position = point(0.75f), .down = true });
+    CHECK(fixture.scene() == sceneAt(1.50f) && track() == rail);
+    CHECK(saves.empty());
+    // Releasing outside the track still commits the final clamped value once.
+    const auto end = point(1.1f);
+    fixture.frame({}, { .position = end, .releasedAt = end });
+    fixture.frame({});
+    CHECK(fixture.scene() == sceneAt(1.75f) && track() == rail);
+    CHECK(saves == std::vector<int> { 175 });
+    fixture.click({ 6, 6 });
+    CHECK(maker.session().editRevision() == revision);
+    CHECK(maker.dialogOpen());
+
+    InputRouter::Frame left;
+    left.navigationKeys.left.pressed = true;
+    fixture.frame(left);
+    CHECK(fixture.scene() == sceneAt(1.70f));
+    CHECK(saves.size() == 2 && saves.back() == 170);
+    fixture.clickUi(point(0.25f) + Vec2 { 0, 60 }); // Reset
+    CHECK(saves.size() == 3 && saves.back() == 100);
+    CHECK(fixture.scene() == sceneAt(1.0f) && maker.dialogOpen());
+    fixture.clickUi(point(0.75f));
+    fixture.clickUi(point(0.85f) + Vec2 { 0, 60 }); // Back
+    CHECK(!maker.dialogOpen() && fixture.scene() == sceneAt(1.5f));
+    CHECK(saves.size() == 4 && saves.back() == 150);
+    fixture.clickUi({ viewportSize.x - 150 * 1.5f, 31 * 1.5f });
+    CHECK(maker.dialogOpen() && track() == rail);
+    CHECK(maker.handleBack());
+    fixture.frame({});
+    CHECK(!maker.dialogOpen() && saves.size() == 4);
+    CHECK(maker.session().editRevision() == revision);
 }
 
 void testCompactWorkspaceScale(const FontAtlas& font)
@@ -2447,6 +2516,7 @@ int main()
     testOpeningCreatesAnEditableSession(font);
     testWorkspaceScale(font);
     testMakerRestoresTheGameOverlayStyle(font);
+    testMakerOptions(font);
     testCompactWorkspaceScale(font);
     testFullOverworldFraming(font);
     testScreenBoundariesAreAnOverworldViewSetting(font);

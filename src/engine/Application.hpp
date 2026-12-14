@@ -326,6 +326,7 @@ private:
     [[nodiscard]] Vec2 windowPixelSize() override;
     [[nodiscard]] float displayScale() override;
     [[nodiscard]] bool optionsOpen() override;
+    void saveMakerUiScale(int percent) override;
     void requestBack() override;
     [[nodiscard]] bool textInputFocused() override;
     void blurTextInput() override;

@@ -136,8 +136,16 @@ See `docs/examples/enemy-gates.scr` for both starting states beside a regular ga
 | Confirm / interact (mirrors, buttons and levers) | `Space` | South button |
 | Menu back/options | `Escape` | Start button |
 
-**Options → UI Scale** adjusts menus, Maker, lecterns, and gameplay prompts
-from 75% to 175%. The default is 125%, and the setting is shared across campaigns.
+**Options → UI Scale** adjusts menus, lecterns, and gameplay prompts (default 125%).
+In Maker, use **Options → Maker UI Scale** on the toolbar to resize the editor
+and its playtest toolbar separately (default 100%). The editor previews changes
+as you drag and saves the scale on release. If the window is too small, the
+popup shows the largest scale that fits and keeps your preferred setting.
+Both settings range from 75% to 175% and apply across campaigns.
+Existing profiles start with their previous scale for both settings.
+
+Click **?** beside **Tiles** in Maker to show tile descriptions and placement hints.
+Click it again to give that space back to the tile list.
 
 Bindings can be changed from Options > Controls and are persisted in the
 shared settings profile. A keyboard binding may be a chord: hold Ctrl, Shift
@@ -151,8 +159,8 @@ value, including values above 10x. Rendering and editor input stay at normal
 speed while gameplay, animation, transitions, timers, and particle effects
 advance from the same scaled simulation clock.
 
-Profile format 43 stores settings, including the chosen language, per-puzzle
-progress and checkpoints. Formats 41 and 42 migrate on load. Older versions are renamed to `<name>.obsolete-format-<N>-<stamp>`
+Profile format 44 stores settings, including the chosen language and Maker UI scale,
+per-puzzle progress and checkpoints. Formats 41–43 migrate on load. Older versions are renamed to `<name>.obsolete-format-<N>-<stamp>`
 in the save directory and the game starts fresh.
 
 Keyboard and Controller tabs show and remap their

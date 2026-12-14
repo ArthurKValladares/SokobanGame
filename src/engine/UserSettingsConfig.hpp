@@ -32,6 +32,7 @@ inline constexpr int renderScalePercent = 100;
 inline constexpr bool customRenderScale = false;
 inline constexpr int customRenderScalePercent = 100;
 inline constexpr int uiScalePercent = 125;
+inline constexpr int makerUiScalePercent = 100;
 inline constexpr int minimumUiScalePercent = 75;
 inline constexpr int maximumUiScalePercent = 175;
 inline constexpr bool ambientOcclusion = true;

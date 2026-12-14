@@ -4,6 +4,7 @@
 #include "engine/CampaignLibrary.hpp"
 #include "engine/EditorTilePalette.hpp"
 #include "engine/Rules.hpp"
+#include "engine/text/ShellText.hpp"
 #include "engine/ui/LecternDialog.hpp"
 #include "engine/ui/MakerControls.hpp"
 #include "engine/ui/MakerHelp.hpp"
@@ -36,18 +37,21 @@ constexpr float toolbarOverflowWidth = 640.0f;
 constexpr float footerHeight = 34.0f;
 constexpr float screenBoundariesWidth = 160.0f;
 constexpr float tileHeight = 32.0f;
-constexpr float tileGap = 4.0f;
 constexpr float groupHeight = 28.0f;
-constexpr float groupGap = 9.0f;
+constexpr float expandedGroupGap = 6.0f;
+constexpr float collapsedGroupGap = 2.0f;
 constexpr float searchTop = 48.0f;
 constexpr float searchHeight = 32.0f;
 constexpr float listTop = searchTop + searchHeight + 8.0f;
 constexpr float guideHeight = 157.0f;
-constexpr float compactGuideHeight = 100.0f;
+constexpr float compactGuideHeight = 108.0f;
+constexpr float paletteHeaderHeight = 42.0f;
+constexpr float compactPaletteWidth = 236.0f;
 constexpr float areaRowHeight = 28.0f;
 constexpr float areaRowGap = 6.0f;
 constexpr float sidebarTabHeight = 27.0f;
 constexpr float sidebarTabInset = 6.0f;
+constexpr float toolbarLabelSize = 24.0f * 0.72f;
 
 using uiTheme::ink;
 using uiTheme::mutedInk;
@@ -189,6 +193,8 @@ constexpr std::size_t paletteTileCount = basics.size() + terrain.size() +
     furnishings.size() + 1 + TileDecorations::styles.size() + paletteTools.size();
 constexpr UiControlId firstTileId = 100;
 constexpr UiControlId firstPaletteSectionId = firstTileId - groups.size();
+constexpr UiControlId tileGuideId = firstPaletteSectionId - 1;
+static_assert(tileGuideId > static_cast<UiControlId>(MakerCommand::ToggleDebugView));
 constexpr std::size_t paletteRowCapacity = paletteTileCount + groups.size();
 constexpr UiControlId selectorTileId = firstTileId + tileTypeCount;
 constexpr UiControlId firstDecorationId = selectorTileId + 1;
@@ -223,7 +229,7 @@ struct ToolbarControl {
     bool inOverflow = false;
 };
 
-constexpr std::size_t toolbarControlCount = 38;
+constexpr std::size_t toolbarControlCount = 39;
 constexpr std::size_t linkActionCapacity = 9;
 
 void drawColorSwatch(UiContext& ui, UiRect bounds, Vec3 color, float scale)
@@ -270,32 +276,19 @@ bool drawToolbarControl(
 {
     if (control.bounds.size.x <= 0.0f || control.bounds.size.y <= 0.0f)
         return false;
-    const auto tone = control.accented ? uiControls::ButtonTone::Accent
-                                       : uiControls::ButtonTone::Normal;
     const auto id = commandId(control.command);
-    const bool focused = showFocus && interaction.focused == id;
-    const bool selectedTool = control.accented && control.enabled &&
-        control.command != MakerCommand::TestPlay &&
-        control.command != MakerCommand::ReturnToMaker;
-    if (selectedTool) {
-        makerControls::choiceTile(
-            ui, interaction, id, control.bounds, true, focused, scale);
-    } else {
-        (void)uiControls::button(
-            ui,
-            control.bounds,
-            "",
-            { .tone = tone,
-              .focused = focused,
-              .enabled = control.enabled,
-              .contentScale = 0.72f * scale });
-    }
+    const bool primary = control.command == MakerCommand::TestPlay ||
+        control.command == MakerCommand::ReturnToMaker;
+    const bool hovered = interaction.hovered == id;
+    const auto labelInk = uiControls::drawButtonSurface(ui, control.bounds, {
+        .tone = primary ? uiControls::ButtonTone::Accent : uiControls::ButtonTone::Normal,
+        .selected = control.accented && !primary,
+        .focused = showFocus && interaction.focused == id,
+        .hovered = hovered, .pressed = hovered && interaction.held == id,
+        .enabled = control.enabled, .choice = !primary,
+    }, scale);
     ui.pushClip(control.bounds);
-    const float normalTextSize = 24.0f * 0.72f * scale;
-    UiRect labelBounds = control.bounds;
-    const Vec4 labelInk = selectedTool
-        ? ink
-        : uiControls::buttonInk(tone, focused, control.enabled);
+    UiRect labelBounds = uiControls::buttonLabelBounds(control.bounds, scale);
     if (control.swatch && control.bounds.size.x >= 45.0f * scale) {
         const Vec2 swatchSize { 12.0f * scale, 12.0f * scale };
         const Vec2 swatchPosition = control.bounds.position +
@@ -303,25 +296,37 @@ bool drawToolbarControl(
                    (control.bounds.size.y - swatchSize.y) * 0.5f };
         drawColorSwatch(
             ui, { swatchPosition, swatchSize }, *control.swatch, scale);
-        labelBounds.position.x += 21.0f * scale;
-        labelBounds.size.x -= 21.0f * scale;
+        labelBounds.position.x += 14.0f * scale;
+        labelBounds.size.x -= 14.0f * scale;
     }
-    const float padding = control.command == MakerCommand::ToggleFullOverworld ? 18.0f : 8.0f;
-    const float innerWidth = labelBounds.size.x - padding * scale;
+    const float innerWidth = labelBounds.size.x;
     if (innerWidth > 0.0f) {
         ui.centeredText(
             labelBounds,
             control.label,
             labelInk,
-            fitLabel(ui, control.label, normalTextSize, innerWidth));
+            fitLabel(ui, control.label, toolbarLabelSize * scale, innerWidth));
     }
     ui.popClip();
     return control.enabled && interaction.activated == id;
 }
 
+UiRect tileGuideButton(const MakerLayout& layout)
+{
+    // Keep the question mark beside the heading, even on the narrowest palette.
+    const bool compact = layout.palette.size.x < compactPaletteWidth * layout.scale;
+    const float side = compact ? 22.0f : 28.0f;
+    return {
+        layout.palette.position + Vec2 { compact ? 50.0f : 62.0f, 23.0f - side * 0.5f } * layout.scale,
+        Vec2 { side, side } * layout.scale,
+    };
+}
+
 std::array<ToolbarControl, toolbarControlCount> toolbarControls(
+    UiContext& ui,
     const MakerLayout& layout,
-    const MakerViewState& state)
+    const MakerViewState& state,
+    bool guideOnly = false)
 {
     const float scale = layout.scale;
     const float height = 34.0f * scale;
@@ -332,18 +337,23 @@ std::array<ToolbarControl, toolbarControlCount> toolbarControls(
     const bool narrow = width < toolbarOverflowWidth * scale;
     const UiRect help { { width - inset - height, 14.0f * scale },
                         { height, height } };
-    const float backWidth = std::min(88.0f * scale, width * 0.18f);
+    // Share the file controls' existing footprint with Options so changing
+    // the editor scale never pushes it into the overflow menu.
+    const float backWidth = 58.0f * scale;
     const UiRect back { { help.position.x - gap - backWidth, help.position.y },
                         { backWidth, height } };
-    const float testWidth = std::min(120.0f * scale, width * 0.23f);
-    const UiRect test { { back.position.x - gap - testWidth, back.position.y },
+    const float optionsWidth = 72.0f * scale;
+    const UiRect options { { back.position.x - gap - optionsWidth, back.position.y },
+                           { optionsWidth, height } };
+    const float testWidth = 84.0f * scale;
+    const UiRect test { { options.position.x - gap - testWidth, options.position.y },
                         { testWidth, height } };
-    const float fileWidth = std::min(68.0f * scale, width * 0.13f);
+    const float fileWidth = 64.0f * scale;
     const UiRect load { { test.position.x - gap - fileWidth, back.position.y },
                         { fileWidth, height } };
     const UiRect save { { load.position.x - gap - fileWidth, back.position.y },
                         { fileWidth, height } };
-    const float newWidth = std::min(104.0f * scale, width * 0.23f);
+    const float newWidth = 100.0f * scale;
     const UiRect newDraft { { save.position.x - gap - newWidth,
                               back.position.y },
                             { newWidth, height } };
@@ -386,26 +396,26 @@ std::array<ToolbarControl, toolbarControlCount> toolbarControls(
     const bool connecting = state.linkInspector.has_value();
     const bool ordering = connecting &&
         state.linkInspector->kind == MakerLinkInspector::Kind::Selector;
+    const bool showingPalette = !connecting && state.panel == MakerPanel::Palette;
+    const bool compactHeader = showingPalette && layout.palette.size.x < compactPaletteWidth * scale;
     const float modeWidth =
-        std::min(88.0f * scale, layout.palette.size.x * 0.46f);
+        std::min((compactHeader ? 74.0f : 88.0f) * scale, layout.palette.size.x * 0.46f);
     const UiRect modeSwitch {
         layout.palette.position +
             Vec2 { layout.palette.size.x - inset - modeWidth, 9.0f * scale },
         { modeWidth, 28.0f * scale },
     };
     using AreaMode = MakerAreaViewState::Mode;
-    const bool showingPalette =
-        !connecting && state.panel == MakerPanel::Palette;
     const bool showAreaTools =
-        showingPalette && (state.area.mode || state.area.hasSelection);
+        showingPalette && !guideOnly && (state.area.mode || state.area.hasSelection);
     const bool showSelectionActions = state.area.hasSelection &&
         (!state.area.mode || state.area.mode == AreaMode::Rectangle);
+    const UiRect guide = tileGuideButton(layout);
+    const float headerGap = (compactHeader ? 4.0f : 6.0f) * scale;
     const float areaSwitchWidth = std::clamp(
-        modeSwitch.position.x - layout.palette.position.x - 70.0f * scale,
-        0.0f,
-        55.0f * scale);
+        modeSwitch.position.x - guide.position.x - guide.size.x - 2.0f * headerGap, 0.0f, 55.0f * scale);
     const UiRect areaSwitch = showingPalette ? UiRect {
-        modeSwitch.position - Vec2 { areaSwitchWidth + 6.0f * scale, 0.0f }, { areaSwitchWidth, modeSwitch.size.y },
+        modeSwitch.position - Vec2 { areaSwitchWidth + headerGap, 0.0f }, { areaSwitchWidth, modeSwitch.size.y },
     } : UiRect {};
     const auto areaButton = [&](int row, int column, int count) -> UiRect {
         if (!showAreaTools || (row == 1 && !showSelectionActions)) return {};
@@ -460,27 +470,32 @@ std::array<ToolbarControl, toolbarControlCount> toolbarControls(
         frameSelection.position + Vec2 { frameSelection.size.x + gap, 0.0f },
         { cursorWidth, viewHeight },
     };
-    const auto panelTab = [&](std::size_t column) -> UiRect {
-        constexpr std::array columnEdges { 0.0f, 0.18f, 0.38f, 0.70f, 1.0f };
-        const float tabWidths = std::max(
-            0.0f,
-            layout.palette.size.x -
-                static_cast<float>(columnEdges.size()) * sidebarTabInset *
-                    scale);
-        const float tabRowHeight =
-            std::min(layout.palette.size.y, sidebarTabHeight * scale);
-        const float tabY = layout.palette.position.y +
-            std::max(0.0f,
-                     layout.palette.size.y - tabRowHeight -
-                         sidebarTabInset * scale);
-        return {
-            { layout.palette.position.x + tabWidths * columnEdges[column] +
-                  static_cast<float>(column + 1) * sidebarTabInset * scale,
-              tabY },
-            { tabWidths * (columnEdges[column + 1] - columnEdges[column]),
-              tabRowHeight },
-        };
-    };
+    // Reserve the same marker gutter in every tab, then divide the remaining
+    // space by label width so all four labels fit at the same type size.
+    constexpr std::array<std::string_view, 4> tabs { "Tiles", "Layers", "Properties", "Problems" };
+    constexpr float tabCount = static_cast<float>(tabs.size());
+    const float tabInset = sidebarTabInset * scale;
+    const float tabHeight = std::min(layout.palette.size.y, sidebarTabHeight * scale);
+    const float tabY = layout.palette.position.y +
+        std::max(0.0f, layout.palette.size.y - tabHeight - tabInset);
+    const float tabSpace = std::max(0.0f, layout.palette.size.x - (tabCount + 1) * tabInset);
+    const UiRect averageTab { {}, { tabSpace / tabCount, tabHeight } };
+    const float labelSpace = uiControls::buttonLabelBounds(averageTab, scale).size.x * tabCount;
+    const float padding = (tabSpace - labelSpace) / tabCount;
+    std::array<float, tabs.size()> textWidths;
+    float totalText = 0;
+    for (std::size_t i = 0; i < tabs.size(); ++i) {
+        textWidths[i] = ui.measureText(tabs[i], toolbarLabelSize * scale).x;
+        totalText += textWidths[i];
+    }
+    std::array<UiRect, tabs.size()> panelTabs;
+    float tabX = layout.palette.position.x + tabInset;
+    const float ratio = labelSpace / std::max(1.0f, totalText);
+    for (std::size_t i = 0; i < tabs.size(); ++i) {
+        const float tabWidth = padding + textWidths[i] * ratio;
+        panelTabs[i] = { { tabX, tabY }, { tabWidth, tabHeight } };
+        tabX += tabWidth + tabInset;
+    }
     std::array<ToolbarControl, toolbarControlCount> controls { {
         { MakerCommand::Paint,
           tool(0),
@@ -544,6 +559,7 @@ std::array<ToolbarControl, toolbarControlCount> toolbarControls(
           "Load",
           state.campaignName.empty() || !state.overworld },
         { MakerCommand::TestPlay, test, "Test Play", true, true },
+        { MakerCommand::Options, options, tr(ShellText::Options) },
         { MakerCommand::Back, back, "Back" },
         { MakerCommand::Help, help, "?" },
         { MakerCommand::ToggleOverworldMode,
@@ -589,23 +605,23 @@ std::array<ToolbarControl, toolbarControlCount> toolbarControls(
           "Erase",
           state.area.hasSelection },
         { MakerCommand::ShowPalette,
-          panelTab(0),
-          "Tiles",
+          panelTabs[0],
+          tabs[0],
           true,
           showingPalette },
         { MakerCommand::ShowLayers,
-          panelTab(1),
-          "Layers",
+          panelTabs[1],
+          tabs[1],
           true,
           state.panel == MakerPanel::Layers },
         { MakerCommand::ShowProperties,
-          panelTab(2),
-          "Properties",
+          panelTabs[2],
+          tabs[2],
           true,
           state.panel == MakerPanel::Properties },
         { MakerCommand::ShowProblems,
-          panelTab(3),
-          "Problems",
+          panelTabs[3],
+          tabs[3],
           true,
           state.panel == MakerPanel::Problems },
         { MakerCommand::ToggleTopDown,
@@ -670,10 +686,11 @@ std::array<ToolbarControl, toolbarControlCount> toolbarControls(
             x -= gap;
         };
     placeRight(MakerCommand::Help, 34.0f, available >= 410.0f * scale);
-    placeRight(MakerCommand::Back, 64.0f, available >= 250.0f * scale);
-    placeRight(MakerCommand::ToggleToolbarOverflow, 72.0f, true);
-    placeRight(MakerCommand::TestPlay, 96.0f, available >= 210.0f * scale);
-    placeRight(MakerCommand::Save, 58.0f, available >= 390.0f * scale);
+    placeRight(MakerCommand::Back, 56.0f, available >= 250.0f * scale);
+    placeRight(MakerCommand::Options, 68.0f, available >= 140.0f * scale);
+    placeRight(MakerCommand::ToggleToolbarOverflow, 56.0f, true);
+    placeRight(MakerCommand::TestPlay, 80.0f, available >= 290.0f * scale);
+    placeRight(MakerCommand::Save, 50.0f, available >= 420.0f * scale);
 
     x = inset;
     const auto placeTool = [&](MakerCommand command, float logicalWidth) {
@@ -824,7 +841,48 @@ struct PaletteRow {
     bool selector = false;
     std::optional<TileDecorations::Style> decoration;
     const PaletteTool* tool = nullptr;
+
+    bool heading() const { return !tile && !selector && !decoration && !tool; }
+
+    std::optional<UiRect> variationButton(float scale) const
+    {
+        if (!decoration && !(tile && makerPaletteVariants::hasTileVariants(*tile)))
+            return std::nullopt;
+        const float side = 22.0f * scale;
+        return UiRect {
+            bounds.position + Vec2 { bounds.size.x - side - 2.0f * scale, (bounds.size.y - side) * 0.5f },
+            { side, side },
+        };
+    }
 };
+
+// The group owns the paper edge and shadow. Keep feedback inside each row
+// so hovering or selecting a tile never adds a second border at the seam.
+void drawPaletteRow(
+    UiContext& ui, const UiInteraction& interaction, const PaletteRow& row,
+    UiRect block, bool selected, bool focused, float scale)
+{
+    const auto bounds = row.bounds;
+    const float line = std::max(1.0f, std::round(0.75f * scale));
+    const bool first = bounds.position.y == block.position.y;
+    if (!first)
+        ui.rect({ bounds.position, { bounds.size.x, line } }, uiTheme::paperShade);
+    const bool hovered = interaction.hovered == row.id;
+    if (!selected && !focused && !hovered) return;
+
+    const float bottom = std::min(bounds.position.y + bounds.size.y, block.position.y + block.size.y - line);
+    const UiRect face { bounds.position + Vec2 { line, line },
+                        { bounds.size.x - 2 * line, bottom - bounds.position.y - line } };
+    const uiControls::ButtonState state {
+        .selected = selected, .focused = focused, .hovered = hovered,
+        .pressed = hovered && interaction.held == row.id, .choice = true,
+    };
+    if (state.pressed)
+        ui.paperRect(face, state.fill(), UiPaper::Pressed, scale);
+    else
+        ui.rect(face, state.fill());
+    state.drawMarker(ui, bounds, scale);
+}
 
 struct DraftDialogCopy {
     std::string_view title;
@@ -2296,15 +2354,7 @@ MakerViewAction drawMakerProblemsPanel(
         const float textWidth = row.size.x - 16.0f * scale;
         if (textWidth <= 0.0f || ui.visibleRect(row).size.y <= 0.0f) continue;
         const UiControlId id = firstProblemId + index;
-        if (uiControls::button(
-                ui,
-                row,
-                "",
-                {
-                    .focused = interaction.focused == id,
-                    .activate = interaction.activated == id,
-                    .contentScale = 0.72f * scale,
-                })) {
+        if (uiControls::button(ui, interaction, id, row, "", uiControls::ButtonTone::Normal, scale)) {
             result = { .command = MakerCommand::JumpToProblem,
                        .problem = index };
         }
@@ -2465,27 +2515,29 @@ void MakerView::blurTileSearch()
     searchEdit_.clearComposition();
 }
 
-void MakerView::drawTileSearch(
+void MakerView::drawPaletteHeader(
     UiContext& ui,
     const MakerLayout& layout,
-    const MakerViewInput& input)
+    const MakerViewInput& input,
+    bool guideOnly)
 {
     const float scale = layout.scale;
     ui.pushClip(layout.palette);
-    ui.heading(
-        layout.palette.position + Vec2 { 12.0f, 10.0f } * scale,
-        "Tiles",
-        ink,
-        23.0f * scale);
-    ui.divider(
-        { layout.palette.position + Vec2 { 10.0f, 42.0f } * scale,
-          { std::max(0.0f, layout.palette.size.x - 20.0f * scale), scale } });
+    const float titleWidth = tileGuideButton(layout).position.x - layout.palette.position.x - 14.0f * scale;
+    const float titleSize = fitLabel(ui, "Tiles", 23.0f * scale, titleWidth, TextLayoutPurpose::Heading);
+    ui.heading(layout.palette.position + Vec2 { 10.0f * scale, 23.0f * scale - titleSize * 0.56f },
+        "Tiles", ink, titleSize);
+    if (!guideOnly) {
+        ui.divider(
+            { layout.palette.position + Vec2 { 10.0f, paletteHeaderHeight } * scale,
+              { std::max(0.0f, layout.palette.size.x - 20.0f * scale), scale } });
+    }
     searchBounds_ = {
         layout.palette.position + Vec2 { 10.0f, searchTop } * scale,
         { std::max(0.0f, layout.palette.size.x - 20.0f * scale),
           searchHeight * scale },
     };
-    searchHitBounds_ = ui.visibleRect(searchBounds_);
+    searchHitBounds_ = guideOnly ? UiRect {} : ui.visibleRect(searchBounds_);
     searchTextSize_ = 16.0f * scale;
     const bool pressHandled = std::exchange(searchPressHandled_, false);
     if (searchHitBounds_.size.x <= 0.0f || searchHitBounds_.size.y <= 0.0f) {
@@ -2836,7 +2888,7 @@ MakerViewAction MakerView::drawToolbarOverflow(
 {
     std::array<ToolbarControl, toolbarControlCount> entries;
     std::size_t count = 0;
-    const auto controls = toolbarControls(layout, state);
+    const auto controls = toolbarControls(ui, layout, state);
     for (const auto& control : controls) {
         if (control.inOverflow) entries[count++] = control;
     }
@@ -3133,18 +3185,30 @@ MakerViewAction MakerView::drawEditorControls(
     const MakerViewInput& input)
 {
     const float scale = workspace.scale;
-    auto controls = toolbarControls(workspace, state);
+    auto layout = workspace;
+    layout.palette.size.y = std::max(
+        0.0f,
+        layout.palette.size.y -
+            (sidebarTabHeight + sidebarTabInset * 2.0f) * scale);
+    const bool showSelectionActions = state.area.hasSelection &&
+        (!state.area.mode ||
+         state.area.mode == MakerAreaViewState::Mode::Rectangle);
+    const float areaHeight = showSelectionActions
+        ? 2.0f * (areaRowHeight + areaRowGap)
+        : state.area.mode ? areaRowHeight + areaRowGap
+                          : 0.0f;
+    // On very short windows give the guide the space below the header.
+    // Keep the toggle and panel tabs accessible without covering the board.
+    const float bottomInset = tileGuideOpen_ ? 5.0f : 11.0f;
+    const float available = layout.palette.size.y - (listTop + areaHeight + bottomInset) * scale;
+    const bool guideOnly = tileGuideOpen_ && available < (compactGuideHeight + groupHeight + tileHeight) * scale;
+    auto controls = toolbarControls(ui, workspace, state, guideOnly);
     if (auto more = std::ranges::find(
             controls,
             MakerCommand::ToggleToolbarOverflow,
             &ToolbarControl::command);
         more != controls.end())
         more->accented = toolbarOverflowOpen_;
-    auto layout = workspace;
-    layout.palette.size.y = std::max(
-        0.0f,
-        layout.palette.size.y -
-            (sidebarTabHeight + sidebarTabInset * 2.0f) * scale);
     ui.divider({ { workspace.palette.position.x,
                    workspace.palette.position.y + layout.palette.size.y },
                  { workspace.palette.size.x, scale } });
@@ -3214,28 +3278,14 @@ MakerViewAction MakerView::drawEditorControls(
         }
         return action;
     }
-    drawTileSearch(ui, layout, input);
-    const bool showSelectionActions = state.area.hasSelection &&
-        (!state.area.mode ||
-         state.area.mode == MakerAreaViewState::Mode::Rectangle);
-    const float areaHeight = showSelectionActions
-        ? 2.0f * (areaRowHeight + areaRowGap)
-        : state.area.mode ? areaRowHeight + areaRowGap
-                          : 0.0f;
-    const float paletteListTop = listTop + areaHeight;
-    const float listAndGuideHeight = std::max(
-        0.0f, layout.palette.size.y - (paletteListTop + 11.0f) * scale);
-    const float basicsHeight =
-        (groupHeight +
-         static_cast<float>(basics.size()) * (tileHeight + tileGap)) *
-        scale;
-    const float minimumListHeight = std::clamp(
-        listAndGuideHeight - compactGuideHeight * scale,
-        84.0f * scale,
-        basicsHeight);
-    const float guideSize = std::min(
-        guideHeight * scale,
-        std::max(0.0f, listAndGuideHeight - minimumListHeight));
+    drawPaletteHeader(ui, layout, input, guideOnly);
+    const UiRect guideButton = tileGuideButton(layout);
+    const float paletteListTop = guideOnly ? paletteHeaderHeight : listTop + areaHeight;
+    const float listAndGuideHeight = std::max(0.0f, guideOnly
+        ? layout.palette.size.y - (paletteListTop + bottomInset) * scale : available);
+    const float basicsHeight = (groupHeight + basics.size() * tileHeight) * scale;
+    const float guideSize = !tileGuideOpen_ ? 0.0f : guideOnly ? listAndGuideHeight :
+        std::clamp(listAndGuideHeight - basicsHeight, compactGuideHeight * scale, guideHeight * scale);
     const UiRect list {
         layout.palette.position + Vec2 { 10.0f, paletteListTop } * scale,
         { std::max(0.0f, layout.palette.size.x - 28.0f * scale),
@@ -3270,7 +3320,7 @@ MakerViewAction MakerView::drawEditorControls(
     std::array<PaletteRow, paletteRowCapacity> rows;
     std::size_t rowCount = 0;
     float y = list.position.y;
-    for (std::size_t index = 0; index < groups.size(); ++index) {
+    for (std::size_t index = 0; !guideOnly && index < groups.size(); ++index) {
         if (!state.overworld && index == overworldSection) continue;
         bool hasMatches = false;
         const auto appendRow = [&](UiControlId id,
@@ -3298,7 +3348,7 @@ MakerViewAction MakerView::drawEditorControls(
                 decoration,
                 tool
             };
-            y += (tileHeight + tileGap) * scale;
+            y += tileHeight * scale;
         };
         const auto appendTile = [&](TileType tile) {
             if (state.overworld && tile == TileType::End) return;
@@ -3365,24 +3415,26 @@ MakerViewAction MakerView::drawEditorControls(
             if (!searching || matchesSearchTerms(fields, query))
                 appendRow(firstPaletteToolId + i, std::nullopt, false, {}, &tool);
         }
-        if (hasMatches) y += groupGap * scale;
+        if (hasMatches)
+            y += (collapsedSections[index] ? collapsedGroupGap : expandedGroupGap) * scale;
     }
     // Keep the scroll offset in logical units across monitor scale changes.
-    paletteScroll_.setExtents(
-        list.size.y / scale, (y - list.position.y) / scale);
-    if (input.interactive) {
+    if (!guideOnly)
+        paletteScroll_.setExtents(list.size.y / scale, (y - list.position.y) / scale);
+    if (!guideOnly && input.interactive) {
         paletteScroll_.scrollWheel(
             ui, layout.palette, input.wheelY, input.wheelPosition);
     }
 
-    std::array<UiControlRegion, controls.size() + paletteRowCapacity * 2>
-        regions;
+    constexpr auto regionCapacity = controls.size() + 1 + paletteRowCapacity * 2;
+    std::array<UiControlRegion, regionCapacity> regions;
     std::size_t regionCount = 0;
     for (const auto& control : controls) {
         regions[regionCount++] = { commandId(control.command),
                                    control.bounds,
                                    control.enabled };
     }
+    regions[regionCount++] = { tileGuideId, guideButton };
     UiNavigation navigation =
         searchFocused_ ? UiNavigation {} : input.navigation;
     const auto paletteRows = std::span(rows).first(rowCount);
@@ -3391,17 +3443,16 @@ MakerViewAction MakerView::drawEditorControls(
         !ui.mouseDown()) {
         // Resolve the complete palette's navigation before its clipped
         // pointer regions are submitted, so offscreen rows can receive focus.
-        std::array<UiControlId, controls.size() + paletteRowCapacity * 2>
-            focusOrder;
+        std::array<UiControlId, regionCapacity> focusOrder;
         std::size_t focusCount = 0;
         for (const auto& control : controls) {
             if (control.enabled && control.bounds.size.x > 0.0f)
                 focusOrder[focusCount++] = commandId(control.command);
         }
+        focusOrder[focusCount++] = tileGuideId;
         for (const auto& row : paletteRows) {
             focusOrder[focusCount++] = row.id;
-            if (row.decoration ||
-                (row.tile && makerPaletteVariants::hasTileVariants(*row.tile)))
+            if (row.variationButton(scale))
                 focusOrder[focusCount++] = firstVariationDotId + row.id;
         }
         const auto order = std::span(focusOrder).first(focusCount);
@@ -3427,22 +3478,22 @@ MakerViewAction MakerView::drawEditorControls(
         }
         navigation.previous = navigation.next = false;
     }
-    if (input.interactive)
+    if (!guideOnly && input.interactive)
         paletteScroll_.drawScrollbar(ui, "maker.palette.scroll", scrollbar);
     const float scroll = paletteScroll_.offset() * scale;
     ui.pushClip(list);
+    std::array<UiRect, groups.size()> blocks {};
     for (auto& row : paletteRows) {
         row.bounds.position.y -= scroll;
+        if (!row.heading()) {
+            auto& block = blocks[row.section];
+            if (block.size.y == 0.0f) block = row.bounds;
+            block.size.y = row.bounds.position.y + row.bounds.size.y - block.position.y;
+        }
         regions[regionCount++] = { row.id, ui.visibleRect(row.bounds) };
-        if (row.decoration ||
-            (row.tile && makerPaletteVariants::hasTileVariants(*row.tile))) {
-            const UiRect dot {
-                row.bounds.position + row.bounds.size -
-                    Vec2 { 24.0f, 24.0f } * scale,
-                Vec2 { 22.0f, 22.0f } * scale,
-            };
+        if (const auto dot = row.variationButton(scale)) {
             regions[regionCount++] = { firstVariationDotId + row.id,
-                                       ui.visibleRect(dot) };
+                                       ui.visibleRect(*dot) };
         }
     }
     ui.popClip();
@@ -3461,31 +3512,30 @@ MakerViewAction MakerView::drawEditorControls(
     palettePointer_ = ui.mousePosition();
     MakerViewAction result {
         .command = drawToolbar(
-            ui, layout, state, controls, interaction, !searchFocused_)
+            ui, layout, state, controls, interaction, paletteKeyboardFocus_ && !searchFocused_)
     };
+    if (interaction.activated == tileGuideId) tileGuideOpen_ = !tileGuideOpen_;
+    makerControls::choiceTile(ui, interaction, tileGuideId, guideButton, tileGuideOpen_,
+        paletteKeyboardFocus_ && focus_ == tileGuideId, scale);
+    ui.centeredText(guideButton, "?", ink, 18.0f * scale);
 
     ui.pushClip(list);
-    if (paletteRows.empty()) {
+    if (!guideOnly && paletteRows.empty()) {
         ui.text(
             list.position + Vec2 { 2.0f, 6.0f } * scale,
             "No matching tiles or decorations",
             mutedInk,
             15.0f * scale);
     }
-    for (const auto& [id, bounds, section, tile, selector, decoration, tool] :
-         paletteRows) {
+    for (const auto& block : blocks)
+        ui.buttonSurface(block, uiTheme::field, divider, scale);
+    for (const auto& row : paletteRows) {
+        const auto& [id, bounds, section, tile, selector, decoration, tool] = row;
         const auto visible = ui.visibleRect(bounds);
         if (visible.size.y <= 0.0f) continue;
-        if (tool) {
-            (void)uiControls::button(ui, bounds, tool->label,
-                { .focused = paletteKeyboardFocus_ && interaction.focused == id,
-                  .contentScale = 0.70f * scale });
-            if (interaction.activated == id) result.command = tool->command;
-            continue;
-        }
-        if (!tile && !selector && !decoration) {
+        if (row.heading()) {
             const bool collapsed = collapsedSections[section];
-            const bool focused = interaction.focused == id;
+            const bool focused = paletteKeyboardFocus_ && interaction.focused == id;
             if (focused || interaction.hovered == id)
                 makerControls::choiceTile(
                     ui, interaction, id, bounds, false, focused, scale);
@@ -3522,7 +3572,7 @@ MakerViewAction MakerView::drawEditorControls(
                 collapsedSections[section] = !collapsed;
             continue;
         }
-        const bool selected = !state.erasing &&
+        const bool selected = !tool && !state.erasing &&
             (decoration ? state.tileDecoration &&
                      state.tileDecoration->style == *decoration
                  : selector ? state.placingSelector
@@ -3530,8 +3580,14 @@ MakerViewAction MakerView::drawEditorControls(
                      selectedTile(*tile, state.brush));
         const bool focused =
             input.interactive && paletteKeyboardFocus_ && focus_ == id;
-        makerControls::choiceTile(
-            ui, interaction, id, bounds, selected, focused, scale);
+        drawPaletteRow(ui, interaction, row, blocks[section], selected, focused, scale);
+        if (tool) {
+            const auto labelBounds = uiControls::buttonLabelBounds(bounds, scale);
+            ui.centeredText(labelBounds, tool->label, accentInk,
+                fitLabel(ui, tool->label, 16.0f * scale, labelBounds.size.x));
+            if (interaction.activated == id) result.command = tool->command;
+            continue;
+        }
         if (interaction.activated == id) {
             if (decoration) {
                 auto brush =
@@ -3583,27 +3639,22 @@ MakerViewAction MakerView::drawEditorControls(
                 label,
                 16.0f * scale,
                 std::max(0.0f, bounds.size.x - 68.0f * scale)));
-        if (decoration ||
-            (tile && makerPaletteVariants::hasTileVariants(*tile))) {
-            const UiRect dot {
-                bounds.position + bounds.size - Vec2 { 24.0f, 24.0f } * scale,
-                Vec2 { 22.0f, 22.0f } * scale,
-            };
+        if (const auto dot = row.variationButton(scale)) {
             const auto dotId = firstVariationDotId + id;
             const Vec4 color = decoration
                 ? makerPaletteVariants::decorationColor(*decoration)
                 : makerPaletteVariants::tileSwatchColor(*tile).value_or(
                       accentInk);
             makerControls::choiceTile(
-                ui, interaction, dotId, dot, false, interaction.focused == dotId, 0.55f * scale);
+                ui, interaction, dotId, *dot, false, paletteKeyboardFocus_ && focus_ == dotId, 0.55f * scale);
             ui.paperRect(
-                { dot.position + Vec2 { 4, 4 } * scale,
-                  dot.size - Vec2 { 8, 8 } * scale },
+                { dot->position + Vec2 { 4, 4 } * scale,
+                  dot->size - Vec2 { 8, 8 } * scale },
                 color, UiPaper::Swatch, scale);
             if (interaction.activated == dotId) {
                 variationTile_ = tile;
                 variationDecoration_ = decoration;
-                variationAnchor_ = dot;
+                variationAnchor_ = *dot;
                 variationFocus_ = 100;
                 variationScroll_ = {};
                 blurTileSearch();
@@ -3622,30 +3673,30 @@ MakerViewAction MakerView::drawEditorControls(
     }
     ui.popClip();
 
-    TileType inspected = state.erasing ? TileType::Air : state.brush;
-    bool inspectingSelector = state.placingSelector && !state.erasing;
-    std::optional<TileDecorations::Style> inspectingDecoration =
-        state.tileDecoration ? std::optional { state.tileDecoration->style }
-                             : std::nullopt;
-    const PaletteTool* inspectedTool = nullptr;
-    if (state.hovered && !inspectingDecoration) {
-        inspected = state.boardTile.value_or(inspected);
-        if (state.boardTile) inspectingSelector = false;
-    } else if (input.interactive) {
-        const UiControlId inspectId =
-            paletteKeyboardFocus_ ? interaction.focused : interaction.hovered;
-        const auto inspectedRow =
-            std::ranges::find(paletteRows, inspectId, &PaletteRow::id);
-        if (inspectedRow != paletteRows.end()) inspectedTool = inspectedRow->tool;
-        if (!searchFocused_ && inspectedRow != paletteRows.end() &&
-            (inspectedRow->tile || inspectedRow->selector ||
-             inspectedRow->decoration)) {
-            inspected = inspectedRow->tile.value_or(inspected);
-            inspectingSelector = inspectedRow->selector;
-            inspectingDecoration = inspectedRow->decoration;
-        }
-    }
     if (guideSize > 0.0f) {
+        TileType inspected = state.erasing ? TileType::Air : state.brush;
+        bool inspectingSelector = state.placingSelector && !state.erasing;
+        std::optional<TileDecorations::Style> inspectingDecoration =
+            state.tileDecoration ? std::optional { state.tileDecoration->style }
+                                 : std::nullopt;
+        const PaletteTool* inspectedTool = nullptr;
+        if (state.hovered && !inspectingDecoration) {
+            inspected = state.boardTile.value_or(inspected);
+            if (state.boardTile) inspectingSelector = false;
+        } else if (input.interactive) {
+            const UiControlId inspectId =
+                paletteKeyboardFocus_ ? interaction.focused : interaction.hovered;
+            const auto inspectedRow =
+                std::ranges::find(paletteRows, inspectId, &PaletteRow::id);
+            if (inspectedRow != paletteRows.end()) inspectedTool = inspectedRow->tool;
+            if (!searchFocused_ && inspectedRow != paletteRows.end() &&
+                (inspectedRow->tile || inspectedRow->selector ||
+                 inspectedRow->decoration)) {
+                inspected = inspectedRow->tile.value_or(inspected);
+                inspectingSelector = inspectedRow->selector;
+                inspectingDecoration = inspectedRow->decoration;
+            }
+        }
         drawTileGuide(
             ui,
             { { list.position.x, list.position.y + list.size.y },
@@ -4016,11 +4067,12 @@ MakerOverworldMapAction MakerView::drawOverworldMap(
         }
         if (occupant != 0 && pitch >= 18.0f * scale) {
             const auto label = std::to_string(occupant);
+            const auto labelBounds = uiControls::buttonLabelBounds(face, scale);
             ui.centeredText(
-                face,
+                labelBounds,
                 label,
                 ink,
-                fitLabel(ui, label, 17.0f * scale, face.size.x - 4.0f * scale));
+                fitLabel(ui, label, 17.0f * scale, labelBounds.size.x));
         }
     }
     ui.popClip();
@@ -4068,17 +4120,7 @@ MakerOverworldMapAction MakerView::drawOverworldMap(
                             std::string_view label,
                             Tone tone,
                             bool enabled) {
-        return uiControls::button(
-            ui,
-            bounds,
-            label,
-            {
-                .tone = tone,
-                .focused = interaction.focused == id,
-                .activate = interaction.activated == id,
-                .enabled = enabled,
-                .contentScale = 0.70f * scale,
-            });
+        return uiControls::button(ui, interaction, id, bounds, label, tone, 0.70f * scale, enabled);
     };
     const bool close =
         button(closeButton, closeId, "Back to Board", Tone::Normal, true);
@@ -4336,15 +4378,8 @@ bool MakerView::drawHelp(
         regions,
         closeId,
         { .activate = input.navigation.activate && !ui.mousePressPosition() });
-    const bool close = uiControls::button(
-        ui,
-        closeButton,
-        "Close",
-        {
-            .focused = interaction.focused == closeId,
-            .activate = interaction.activated == closeId,
-            .contentScale = 0.76f * scale,
-        });
+    const bool close = uiControls::button(ui, interaction, closeId, closeButton, "Close",
+        uiControls::ButtonTone::Normal, 0.76f * scale);
     ui.popClip();
     return close;
 }
@@ -4479,24 +4514,11 @@ MakerCameraDialogAction MakerView::drawCameraDialog(
     for (const auto& [region, label] : controls) {
         if (region.id == resetPose && !state.detached) continue;
         const auto tone = region.id == apply ? uiControls::ButtonTone::Accent : uiControls::ButtonTone::Normal;
-        (void)uiControls::button(
-            ui,
-            region.bounds,
-            "",
-            {
-                .tone = tone,
-                .focused = interaction.focused == region.id,
-                .activate = interaction.activated == region.id,
-                .enabled = region.enabled,
-                .contentScale = 0.7f * scale,
-            });
-        ui.centeredText(
-            region.bounds,
-            label,
-            uiControls::buttonInk(
-                tone, interaction.focused == region.id, region.enabled),
-            fitLabel(
-                ui, label, 16.0f * scale, region.bounds.size.x - 6.0f * scale));
+        const auto color = uiControls::drawButtonSurface(ui, interaction, region.id,
+            region.bounds, { .tone = tone, .enabled = region.enabled }, scale);
+        const auto labelBounds = uiControls::buttonLabelBounds(region.bounds, scale);
+        ui.centeredText(labelBounds, label, color,
+            fitLabel(ui, label, 16.0f * scale, labelBounds.size.x));
     }
 
     const auto activated = interaction.activated;
@@ -4759,16 +4781,10 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
         draftDialogFocus_ = interaction.focused;
         for (std::size_t i = 0; i < actions.size(); ++i) {
             const auto& row = regions[i];
-            if (uiControls::button(
-                    ui,
-                    row.bounds,
-                    actions[i].label,
-                    { .tone = actions[i].command == Command::Delete ? uiControls::ButtonTone::Danger
-                                                                   : uiControls::ButtonTone::Normal,
-                      .focused = interaction.focused == row.id,
-                      .activate = interaction.activated == row.id,
-                      .enabled = row.enabled,
-                      .contentScale = 0.8f * unit }))
+            const auto tone = actions[i].command == Command::Delete
+                ? uiControls::ButtonTone::Danger : uiControls::ButtonTone::Normal;
+            if (uiControls::button(ui, interaction, row.id, row.bounds, actions[i].label,
+                    tone, 0.8f * unit, row.enabled))
                 return { .command = actions[i].command };
         }
         drawWrappedText(
@@ -5281,17 +5297,7 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
                                 std::string_view label,
                                 uiControls::ButtonTone tone,
                                 bool enabled) {
-        return uiControls::button(
-            ui,
-            bounds,
-            label,
-            {
-                .tone = tone,
-                .focused = interaction.focused == id,
-                .activate = interaction.activated == id,
-                .enabled = enabled,
-                .contentScale = 0.76f * scale,
-            });
+        return uiControls::button(ui, interaction, id, bounds, label, tone, 0.76f * scale, enabled);
     };
     if (chooseDimensions) {
         const auto dimension = [&](std::string_view label,

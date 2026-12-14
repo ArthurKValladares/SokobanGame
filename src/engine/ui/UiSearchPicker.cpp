@@ -354,25 +354,17 @@ UiSearchPickerResult UiSearchPicker::draw(
         }
     }
 
-    const auto choicePaper = [&](UiControlId id, bool selected) {
-        const bool hovered = interaction.hovered == id;
-        if (hovered && interaction.held == id) return UiPaper::Pressed;
-        return selected ? UiPaper::Selected : buttonPaper(false, hovered, false, input.interactive);
-    };
     if (tabbed) {
         for (std::size_t i = 0; i < tabBounds.size(); ++i) {
             const UiControlId id = firstTabId + i;
             const auto bounds = tabBounds[i];
-            const bool active = i == tab_;
-            const auto edge = active ? uiTheme::accent : uiTheme::rule;
-            ui.buttonSurface(bounds, active ? uiTheme::selectedField : uiTheme::field,
-                interaction.focused == id ? uiTheme::brass : edge, scale, choicePaper(id, active));
-            if (active) uiControls::selectionRule(ui, bounds, uiTheme::accent, scale);
+            const auto ink = uiControls::drawButtonSurface(ui, interaction, id, bounds,
+                { .selected = i == tab_, .choice = true }, scale);
+            const auto labelBounds = uiControls::buttonLabelBounds(bounds, scale);
             const float textSize = 19.0f * scale;
             const float width = ui.measureText(options.tabs[i], textSize).x;
-            const float available = std::max(0.0f, bounds.size.x - 18.0f * scale);
-            ui.centeredText(bounds, options.tabs[i], uiTheme::ink,
-                width > available ? textSize * available / width : textSize);
+            ui.centeredText(labelBounds, options.tabs[i], ink,
+                width > labelBounds.size.x ? textSize * labelBounds.size.x / width : textSize);
         }
     }
     ui.pushClip(list);
@@ -390,13 +382,10 @@ UiSearchPickerResult UiSearchPicker::draw(
         const bool selected = index == selection_;
         const bool applied = !options.currentChoice.empty() &&
             matches[index].label == options.currentChoice;
-        if (selected || interaction.focused == id) {
-            ui.buttonSurface(row, selected ? uiTheme::selectedField : uiTheme::field,
-                interaction.focused == id ? uiTheme::brass : uiTheme::rule, scale, choicePaper(id, selected));
-        } else if (interaction.hovered == id) {
-            ui.paperRect(row, uiTheme::paper, choicePaper(id, false), scale);
+        if (selected || interaction.focused == id || interaction.hovered == id) {
+            (void)uiControls::drawButtonSurface(ui, interaction, id, row,
+                { .selected = selected, .choice = true }, scale);
         }
-        if (selected) uiControls::selectionRule(ui, row, uiTheme::accent, scale);
         if (applied) {
             uiControls::latticeMark(ui,
                 row.position + Vec2 { 16.0f * scale, row.size.y * 0.5f },
@@ -414,16 +403,9 @@ UiSearchPickerResult UiSearchPicker::draw(
                 interaction,
                 rowControl(index, column),
                 bounds,
-                "",
-                rename ? Tone::Normal : Tone::Danger, scale);
-            ui.pushClip(bounds);
-            ui.centeredText(
-                bounds,
                 rename ? options.rowRenameLabel : options.rowDeleteLabel,
-                uiControls::buttonInk(rename ? Tone::Normal : Tone::Danger,
-                    interaction.focused == rowControl(index, column)),
-                15.0f * scale);
-            ui.popClip();
+                rename ? Tone::Normal : Tone::Danger,
+                0.625f * scale);
             labelRight =
                 std::min(labelRight, bounds.position.x - rowActionGap * scale);
         }
@@ -457,27 +439,13 @@ UiSearchPickerResult UiSearchPicker::draw(
         }
         ui.popClip();
     }
-    (void)uiControls::button(
-        ui,
-        cancel,
-        tr(CommonText::Cancel),
-        {
-            .focused = interaction.focused == cancelId,
-            .contentScale = 0.76f * scale,
-        });
-    (void)uiControls::button(
-        ui,
-        submit,
-        options.submitLabel,
-        {
-            .tone = Tone::Accent,
-            .focused = interaction.focused == submitId,
-            .enabled = hasMatches,
-            .contentScale = 0.76f * scale,
-        });
+    (void)uiControls::button(ui, interaction, cancelId, cancel, tr(CommonText::Cancel),
+        Tone::Normal, 0.76f * scale);
+    (void)uiControls::button(ui, interaction, submitId, submit, options.submitLabel,
+        Tone::Accent, 0.76f * scale, hasMatches);
     if (hasSecondary) {
-        (void)uiControls::button(ui, secondary, options.secondaryLabel,
-            { .focused = interaction.focused == secondaryId, .contentScale = 0.76f * scale });
+        (void)uiControls::button(ui, interaction, secondaryId, secondary, options.secondaryLabel,
+            Tone::Normal, 0.76f * scale);
         if (interaction.activated == secondaryId) return { .command = Command::Secondary };
     }
     if (tabbed && interaction.activated >= firstTabId && interaction.activated < firstRowId) {

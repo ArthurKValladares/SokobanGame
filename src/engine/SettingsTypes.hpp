@@ -34,6 +34,7 @@ struct UserSettings {
         bool customRenderScale = config::customRenderScale;
         int customRenderScalePercent = config::customRenderScalePercent;
         int uiScalePercent = config::uiScalePercent;
+        int makerUiScalePercent = config::makerUiScalePercent;
         bool ambientOcclusion = config::ambientOcclusion;
         float ambientOcclusionStrength =
             config::userAmbientOcclusionStrength;
@@ -44,6 +45,7 @@ struct UserSettings {
 
         [[nodiscard]] int effectiveRenderScalePercent() const;
         [[nodiscard]] float uiScale() const { return static_cast<float>(uiScalePercent) / 100.0f; }
+        [[nodiscard]] float makerUiScale() const { return static_cast<float>(makerUiScalePercent) / 100.0f; }
         bool operator==(const Video&) const = default;
     };
 

@@ -228,6 +228,7 @@ void testRoundTripAndBests()
         .customRenderScale = true,
         .customRenderScalePercent = 63,
         .uiScalePercent = 150,
+        .makerUiScalePercent = 90,
         .ambientOcclusion = false,
         .ambientOcclusionStrength = 0.35f,
         .exposureEv = 1.25f,
@@ -280,13 +281,16 @@ void testLanguagePersistence()
     CHECK(decodePlayerProfile(saved).profile.settings.locale.language == "pt-BR");
     CHECK(decodePlayerProfile(saved).profile.settings == profile.settings);
 
-    // The format before had no locale section; nothing else differs.
+    // Format 42 had no locale or separate Maker scale.
     auto previous = nlohmann::json::parse(saved);
     previous["format"] = 42;
     previous.at("settings").erase("locale");
+    previous.at("settings").at("video").erase("makerUiScalePercent");
     const auto migrated = decodePlayerProfile(previous.dump()).profile;
     CHECK(migrated.settings.locale.language.empty());
-    CHECK(migrated.settings.video == profile.settings.video);
+    auto expectedVideo = profile.settings.video;
+    expectedVideo.makerUiScalePercent = expectedVideo.uiScalePercent;
+    CHECK(migrated.settings.video == expectedVideo);
 
     // Anything that is not a tag reads as "follow the system".
     for (const char* invalid : { "pt BR", "../x", "pt_BR", "ação" }) {
@@ -323,6 +327,36 @@ void testUiScalePersistence()
     for (const auto& invalid : nlohmann::json::array({ nullptr, "125", 125.5, -1, 4294967296ULL })) {
         video["uiScalePercent"] = invalid;
         checkThrows([&] { (void)decodePlayerProfile(document.dump()); }, "invalid UI scale rejected");
+    }
+}
+
+void testMakerUiScalePersistence()
+{
+    using namespace sokoban;
+    PlayerProfile profile;
+    CHECK(profile.settings.video.makerUiScale() == 1.0f);
+    auto previous = nlohmann::json::parse(profile.serialize(ProfileSections::SettingsOnly));
+    previous["format"] = 43;
+    auto& video = previous.at("settings").at("video");
+    video.erase("makerUiScalePercent");
+    video["uiScalePercent"] = 150;
+    profile = decodePlayerProfile(previous.dump()).profile;
+    CHECK(profile.settings.video.makerUiScale() == 1.5f);
+
+    profile.settings.video.uiScalePercent = 125;
+    for (const auto& [supplied, expected] : {
+            std::pair { 25, 75 }, std::pair { 150, 150 }, std::pair { 250, 175 } }) {
+        profile.settings.video.makerUiScalePercent = supplied;
+        const auto saved = profile.serializeForSave(ProfileSections::SettingsOnly);
+        const auto loaded = decodePlayerProfile(saved).profile.settings.video;
+        CHECK(loaded.uiScalePercent == 125);
+        CHECK(loaded.makerUiScalePercent == expected);
+    }
+
+    auto document = nlohmann::json::parse(profile.serialize(ProfileSections::SettingsOnly));
+    for (const auto& invalid : nlohmann::json::array({ nullptr, "100", 100.5, -1, 4294967296ULL })) {
+        document["settings"]["video"]["makerUiScalePercent"] = invalid;
+        checkThrows([&] { (void)decodePlayerProfile(document.dump()); }, "invalid Maker UI scale rejected");
     }
 }
 
@@ -977,6 +1011,8 @@ void testPreviousSaveMigratesToIndependentPuzzles()
     auto old = nlohmann::json::parse(expected.serialize());
     old["format"] = 41;
     old["settings"]["video"].erase("uiScalePercent");
+    old["settings"]["video"].erase("makerUiScalePercent");
+    old["settings"].erase("locale");
     auto& bindings = old["settings"]["input"];
     bindings["previewScreen"] = std::move(bindings.at("previewPuzzle"));
     bindings.erase("previewPuzzle");
@@ -1984,6 +2020,7 @@ int main(int argc, char** argv)
         testEngineerInventoryProfileValidation();
         testRoundTripAndBests();
         testUiScalePersistence();
+        testMakerUiScalePersistence();
         testLanguagePersistence();
         testProgressReset();
         testSectionedSerialization();

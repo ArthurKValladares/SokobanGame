@@ -8,15 +8,6 @@
 namespace sokoban::uiControls {
 namespace {
 
-Vec4 buttonColor(ButtonOptions options, bool hovered, bool pressed)
-{
-    if (!options.enabled) return uiTheme::paperShade;
-    if (options.tone == ButtonTone::Danger) return pressed ? uiTheme::ink : uiTheme::danger;
-    if (options.focused || options.tone == ButtonTone::Accent)
-        return pressed ? uiTheme::ink : uiTheme::accent;
-    return pressed ? uiTheme::selectedField : (hovered ? uiTheme::paperShade : uiTheme::field);
-}
-
 void drawButton(
     UiContext& ui,
     UiRect rect,
@@ -26,17 +17,15 @@ void drawButton(
     bool pressed)
 {
     const float scale = options.contentScale;
-    const bool focused = options.enabled && options.focused;
-    ui.buttonSurface(rect, buttonColor(options, hovered, pressed),
-        focused ? uiTheme::brass : (hovered ? uiTheme::mutedInk : uiTheme::rule), scale,
-        buttonPaper(focused, hovered, pressed, options.enabled));
+    const auto ink = drawButtonSurface(ui, rect,
+        { .tone = options.tone, .selected = options.selected, .focused = options.focused,
+          .hovered = hovered, .pressed = pressed, .enabled = options.enabled }, scale);
     if (!label.empty()) {
         const float size = 24.0f * scale;
         const float width = ui.measureText(label, size).x;
-        const float available = std::max(0.0f, rect.size.x - 10.0f * scale);
-        const float fitted = width > available ? size * available / width : size;
-        const Vec4 ink = buttonInk(options.tone, focused, options.enabled);
-        ui.centeredText(rect, label, ink, fitted);
+        const auto bounds = buttonLabelBounds(rect, scale);
+        const float fitted = width > bounds.size.x ? size * bounds.size.x / width : size;
+        ui.centeredText(bounds, label, ink, fitted);
     }
 }
 
@@ -58,16 +47,63 @@ void latticeMark(UiContext& ui, Vec2 center, float size, Vec4 color)
 
 void selectionRule(UiContext& ui, UiRect rect, Vec4 color, float scale)
 {
-    // On compact toolbar tiles the label can use almost the full width.
-    if (rect.size.x < 72.0f * scale) {
-        const float width = std::min(22.0f * scale, rect.size.x * 0.5f);
-        ui.rect({ rect.position + Vec2 { (rect.size.x - width) * 0.5f, rect.size.y - 3.0f * scale },
-            { width, 2.0f * scale } }, color);
-        return;
-    }
+    const float strokeScale = std::min(scale, rect.size.x / 24.0f);
     const float height = std::min(18.0f * scale, rect.size.y * 0.58f);
-    ui.rect({ rect.position + Vec2 { 3.0f * scale, (rect.size.y - height) * 0.5f },
-        { 2.5f * scale, height } }, color);
+    ui.rect({ rect.position + Vec2 { 3.0f * strokeScale, (rect.size.y - height) * 0.5f },
+        { 2.5f * strokeScale, height } }, color);
+}
+
+UiRect buttonLabelBounds(UiRect rect, float scale)
+{
+    // Always reserve the marker's gutter so a hover cannot shift the label.
+    const float unit = std::min(scale, rect.size.x / 24.0f);
+    rect.position.x += 7.0f * unit;
+    rect.size.x -= 10.5f * unit;
+    return rect;
+}
+
+Vec4 ButtonState::fill() const
+{
+    if (!enabled) return uiTheme::paperShade;
+    if (!selected && !choice && (focused || tone != ButtonTone::Normal)) {
+        const Vec4 base = tone == ButtonTone::Danger ? uiTheme::danger : uiTheme::accent;
+        if (pressed) return uiTheme::ink;
+        return hovered ? base * 0.68f + uiTheme::ink * 0.32f : base;
+    }
+    if (pressed) return uiTheme::paperShade;
+    if (hovered) return uiTheme::paper;
+    return selected ? uiTheme::selectedField : uiTheme::field;
+}
+
+void ButtonState::drawMarker(UiContext& ui, UiRect rect, float scale) const
+{
+    if (!enabled) return;
+    if (hovered || (focused && !selected))
+        selectionRule(ui, rect, uiTheme::brass, scale);
+    else if (selected)
+        selectionRule(ui, rect, uiTheme::accent, scale);
+}
+
+Vec4 drawButtonSurface(UiContext& ui, UiRect rect, ButtonState state, float scale)
+{
+    const bool choice = state.choice || state.selected;
+    const bool highlighted = state.enabled && (state.focused || state.hovered);
+    const auto edge = highlighted ? uiTheme::brass :
+        state.enabled && state.selected ? uiTheme::accent : uiTheme::rule;
+    const auto paper = state.enabled && state.selected && !state.pressed ? UiPaper::Selected :
+        buttonPaper(state.focused && !choice, highlighted, state.pressed, state.enabled);
+    ui.buttonSurface(rect, state.fill(), edge, scale, paper);
+    state.drawMarker(ui, rect, scale);
+    return buttonInk(choice ? ButtonTone::Normal : state.tone, state.focused && !choice, state.enabled);
+}
+
+Vec4 drawButtonSurface(UiContext& ui, const UiInteraction& interaction, UiControlId id,
+    UiRect rect, ButtonState state, float scale)
+{
+    state.focused = id != 0 && interaction.focused == id;
+    state.hovered = id != 0 && interaction.hovered == id;
+    state.pressed = state.hovered && interaction.held == id;
+    return drawButtonSurface(ui, rect, state, scale);
 }
 
 Vec4 buttonInk(ButtonTone tone, bool focused, bool enabled)
@@ -94,9 +130,10 @@ bool button(
     UiRect rect,
     std::string_view label,
     ButtonTone tone,
-    float contentScale)
+    float contentScale,
+    bool enabled)
 {
-    const bool hovered = id != 0 && interaction.hovered == id;
+    const bool hovered = enabled && id != 0 && interaction.hovered == id;
     drawButton(
         ui,
         rect,
@@ -104,11 +141,12 @@ bool button(
         {
             .tone = tone,
             .focused = id != 0 && interaction.focused == id,
+            .enabled = enabled,
             .contentScale = contentScale,
         },
         hovered,
         hovered && interaction.held == id);
-    return id != 0 && interaction.activated == id;
+    return enabled && id != 0 && interaction.activated == id;
 }
 
 bool slider(
@@ -137,6 +175,13 @@ bool slider(
     }
     value = std::clamp(value, minimum, maximum);
     const float fraction = (value - minimum) / (maximum - minimum);
+    drawSlider(ui, rect, fraction, focused, enabled, dragging, contentScale);
+    return std::abs(value - oldValue) > 0.0001f;
+}
+
+void drawSlider(UiContext& ui, UiRect rect, float fraction, bool focused,
+    bool enabled, bool dragging, float contentScale)
+{
     const float scale = contentScale;
     const float trackHeight = std::min(7.0f * scale, rect.size.y);
     const UiRect track {
@@ -159,7 +204,6 @@ bool slider(
     ui.paperRect({ corner, knobSize }, ink(focused ? uiTheme::focusKnob : uiTheme::brass),
         !enabled ? UiPaper::Disabled : (dragging ? UiPaper::Pressed : UiPaper::Handle), scale);
     ui.rect({ corner + inset, knobSize - inset * 2.0f }, ink(uiTheme::field));
-    return std::abs(value - oldValue) > 0.0001f;
 }
 
 bool checkbox(
@@ -180,10 +224,8 @@ bool checkbox(
     const bool hovered = enabled && ui.hovered(rect);
     const bool pressed = hovered && ui.mouseDown();
     if (enabled && (focused || hovered)) {
-        ui.buttonSurface(rect, focused ? uiTheme::selectedField : uiTheme::field,
-            focused ? uiTheme::brass : uiTheme::rule, scale,
-            pressed ? UiPaper::Pressed : (focused ? UiPaper::Selected : UiPaper::Hovered));
-        if (focused) selectionRule(ui, rect, uiTheme::accent, scale);
+        drawButtonSurface(ui, rect, { .focused = focused, .hovered = hovered,
+            .pressed = pressed, .choice = true }, scale);
     }
     const float height = std::min(19.0f * scale, rect.size.y * 0.79f);
     const float width = 2.1f * height;
@@ -266,21 +308,14 @@ bool segmentedControl(
         const bool active = static_cast<int>(index) == selectedIndex;
         const bool focused = active && options.focused;
         const bool hovered = ui.hovered(segment);
-        ui.buttonSurface(segment, active ? uiTheme::selectedField :
-            (hovered ? uiTheme::paperShade : uiTheme::field),
-            focused ? uiTheme::brass : (active ? uiTheme::accent : uiTheme::rule), scale,
-            hovered && ui.mouseDown() ? UiPaper::Pressed :
-                (active ? UiPaper::Selected : buttonPaper(false, hovered, false)));
-        if (active) {
-            const float length = std::min(45.0f * scale, segment.size.x * 0.5f);
-            ui.rect({ segment.position + Vec2 { (segment.size.x - length) * 0.5f, segment.size.y - 3.0f * scale },
-                { length, 2.5f * scale } }, uiTheme::accent);
-        }
+        drawButtonSurface(ui, segment, { .selected = active, .focused = focused,
+            .hovered = hovered, .pressed = hovered && ui.mouseDown(), .choice = true }, scale);
         const auto label = choices[index].label;
         const float size = 23.0f * scale;
         const float width = ui.measureText(label, size).x;
-        const float available = std::max(0.0f, segment.size.x - 10.0f * scale);
-        ui.centeredText(segment, label, uiTheme::ink, width > available ? size * available / width : size);
+        const auto labelRect = buttonLabelBounds(segment, scale);
+        ui.centeredText(labelRect, label, uiTheme::ink,
+            width > labelRect.size.x ? size * labelRect.size.x / width : size);
     }
     return selectedValue != oldValue;
 }

@@ -387,7 +387,7 @@ MakerElevatorPlacementAction MakerView::drawElevatorPlacement(
         const bool selected = layer == state.selectedLayer;
         makerControls::choiceTile(
             ui, interaction, id, row, selected, interaction.focused == id, s);
-        const UiRect badge { row.position + Vec2 { 5.0f * s, 0 },
+        const UiRect badge { uiControls::buttonLabelBounds(row, s).position,
                              { 24.0f * s, row.size.y } };
         ui.centeredText(
             badge, std::to_string(i + 1), uiTheme::accent, 15.0f * s);
@@ -406,15 +406,9 @@ MakerElevatorPlacementAction MakerView::drawElevatorPlacement(
               { 7.0f * s, list.size.y } });
     for (const auto& b : buttons) {
         if (!paged && (b.id == Lower || b.id == Higher)) continue;
-        (void)uiControls::button(
-            ui,
-            b.bounds,
-            b.label,
-            { .tone = b.id == Apply ? uiControls::ButtonTone::Accent
-                                    : uiControls::ButtonTone::Normal,
-              .focused = interaction.focused == b.id,
-              .enabled = b.enabled,
-              .contentScale = 0.65f * s });
+        (void)uiControls::button(ui, interaction, b.id, b.bounds, b.label,
+            b.id == Apply ? uiControls::ButtonTone::Accent : uiControls::ButtonTone::Normal,
+            0.65f * s, b.enabled);
     }
 
     ui.pushClip(shaft);

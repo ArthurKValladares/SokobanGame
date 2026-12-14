@@ -27,6 +27,7 @@
 #include "engine/ui/TitleScreen.hpp"
 #include "engine/ui/MakerElevatorShaft.hpp"
 #include "engine/ui/MakerScreenBoundaries.hpp"
+#include "engine/ui/MakerOptions.hpp"
 #include "engine/ui/MakerView.hpp"
 #include "engine/ui/SelectorPrompt.hpp"
 #include "engine/ui/Ui.hpp"
@@ -218,18 +219,17 @@ void verifyPaperButton(const ImageData& image, const UiDrawCommand& button)
                    contrast(middle, 0, middle, middle) > 12,
                 "A start action corner is transparent or its rectangular outline is missing");
 
-            // Keep the square corners plain, allowing for a narrow brass focus stripe
-            // down the leading edge and a paper highlight at the top.
+            // The brass marker is centered on the left edge, clear of both corners.
             if (dx > 0) {
-                const auto stripe = pixel(static_cast<int>(2.0f * scale), middle);
+                const auto stripe = pixel(static_cast<int>(4.0f * scale),
+                    static_cast<int>(button.rect.size.y * 0.5f));
                 verify(std::to_integer<int>(image.rgba.at(stripe)) >
                        std::to_integer<int>(image.rgba.at(stripe + 1)) + 15,
                     "The focused button is missing its brass edge");
             }
             const int inset = static_cast<int>(std::ceil(3.0f * scale));
-            const int left = dx > 0 ? static_cast<int>(std::ceil(4.5f * scale)) : inset;
             for (int v = inset; v <= 10.0f * scale; ++v) {
-                for (int u = left; u <= 10.0f * scale; ++u) {
+                for (int u = inset; u <= 10.0f * scale; ++u) {
                     verify(contrast(u, v, middle, middle) <= 1,
                         "A focused start action has an ornament inside its frame");
                 }
@@ -615,11 +615,21 @@ void verifyMakerVariationMenus(SDL_Window* window, const std::filesystem::path& 
             .layerCount = maker.editor().documentDepth(),
             .draftName = "Variation preview",
         };
-        const auto draw = [&](UiPointerInput pointer = {}, MakerViewInput input = {}) {
+        const float fit = std::min(viewport.x / 480.0f, viewport.y / 400.0f);
+        const auto draw = [&](UiPointerInput pointer = {}, MakerViewInput input = {},
+                              MakerOptions* options = nullptr, int percent = 100) {
             input.tileThumbnail = [&](TileType tile) { return renderer.makerTileThumbnail(tile); };
             ui.beginFrame(viewport, pointer);
-            ui.setSceneViewport(layout.board);
-            const auto action = view.draw(ui, layout, state, input);
+            if (options) {
+                options->update(ui, viewport, 1.0f, percent, {}, 0);
+                percent = options->percent();
+                input.interactive = false;
+            }
+            const auto preview = options || percent != 100
+                ? MakerView::layout(viewport, std::min(fit, percent / 100.0f)) : layout;
+            ui.setSceneViewport(preview.board);
+            const auto action = view.draw(ui, preview, state, input);
+            if (options) options->draw(ui, fit);
             ui.endFrame();
             renderer.beginDebugUiFrame();
             renderer.drawFrame(renderer.prepareFrame(sceneFrame), ui.drawData(), true);
@@ -686,6 +696,80 @@ void verifyMakerVariationMenus(SDL_Window* window, const std::filesystem::path& 
         verify(patchColorRange(editorImage, { button + Vec2 { 2, 2 }, { 11, 4 } }) <= 1 &&
                patchColorRange(editorImage, { button + Vec2 { 2, 0 }, { 11, 6 } }) > 5,
             "The Maker toolbar button needs a plain fill and a visible outer border");
+        const auto guideToggle = layout.palette.position + Vec2 { requested.x < 1000 ? 61.0f : 76.0f, 23 };
+        const auto waitForThumbnail = [&](TileType tile) {
+            for (int frame = 0; frame < 100 && renderer.makerTileThumbnail(tile).isNone(); ++frame) {
+                (void)draw();
+                SDL_Delay(5);
+            }
+        };
+        state.brush = TileType::Wall;
+        waitForThumbnail(state.brush);
+        const ImageData tiles = capture();
+        const auto toggleGuide = [&] {
+            const auto action = click(guideToggle);
+            verify(!action.tile && action.command == MakerCommand::None,
+                "Toggling the tile guide changed the editing tool");
+            return capture();
+        };
+        const ImageData guide = toggleGuide();
+        const auto paletteDifference = [&](const ImageData& first, const ImageData& second) {
+            // Thumbnails arrive asynchronously. Compare the stable label column.
+            const auto end = layout.palette.position + layout.palette.size;
+            return difference(first, second,
+                static_cast<uint32_t>(layout.palette.position.x + 50),
+                static_cast<uint32_t>(layout.palette.position.y + 48),
+                static_cast<uint32_t>(end.x),
+                static_cast<uint32_t>(end.y - 40));
+        };
+        verify(paletteDifference(tiles, guide) > 1.0, "The tile guide did not appear");
+        const ImageData restored = toggleGuide();
+        verify(paletteDifference(tiles, restored) < 1.0, "The tile guide did not return space to the list");
+        if (requested.x >= 1000) {
+            // Sample the empty label margin where Rock meets End at 100%.
+            // Both faces should stay flat right up to the one-pixel divider.
+            const Vec2 seam = layout.palette.position + Vec2 { 120, 88 + 28 + 3 * 32 };
+            verify(patchColorRange(restored, { seam - Vec2 { 0, 5 }, { 24, 5 } }) <= 1 &&
+                   patchColorRange(restored, { seam + Vec2 { 0, 1 }, { 24, 5 } }) <= 1 &&
+                   patchColorRange(restored, { seam, { 24, 2 } }) > 5,
+                "The Maker tile group needs one thin divider without per-row shadows");
+        }
+        save(requested.x < 1000 ? "compact-tiles.png" : "tiles.png", restored);
+        save(requested.x < 1000 ? "compact-guide.png" : "tile-guide.png", guide);
+        MakerOptions options;
+        const auto optionsCapture = [&](int percent) {
+            (void)draw({}, {}, &options, percent);
+            const auto commands = ui.drawData().commands | std::views::reverse;
+            const auto popup = std::ranges::find(commands, UiDrawKind::PanelPaper, &UiDrawCommand::kind);
+            verify(popup != commands.end() && popup->panelPattern == UiPanelPattern::Plain &&
+                popup->rect.position.x > layout.palette.size.x, "Missing Maker options beside the palette");
+            const auto image = renderer.captureRenderedFrame();
+            verifyPlainPaper(image, popup->rect);
+            save(requested.x < 1000 ? "compact-options.png" :
+                (percent == 100 ? "maker-options.png" : "maker-options-large.png"), image);
+            return popup->rect;
+        };
+        const auto optionsPanel = optionsCapture(150);
+        if (requested.x >= 1000) {
+            verify(optionsCapture(100) == optionsPanel, "Maker options moved with the editor scale");
+            if (evidence) {
+                const auto largePalette = MakerView::layout(viewport, 1.5f).palette;
+                const auto hover = [&](const char* name, Vec2 local) {
+                    (void)draw({ .position = largePalette.position + local * 1.5f }, {}, nullptr, 150);
+                    save(name, renderer.captureRenderedFrame());
+                };
+                hover("hover-rock.png", { 85, 196 });
+                hover("hover-properties.png", { largePalette.size.x / 1.5f * 0.59f, largePalette.size.y / 1.5f - 19 });
+                // Leave Basics and Rails open around four consecutive collapsed headings.
+                Vec2 header = layout.palette.position + Vec2 { 60, 88 + 28 + 4 * 32 + 6 + 14 };
+                for (int group = 0; group < 4; ++group) {
+                    (void)click(header);
+                    header.y += 28 + 2;
+                }
+                waitForThumbnail(TileType::MinecartGate);
+                save("tile-groups.png", capture());
+            }
+        }
         state.tileDecoration = TileDecorations::Brush {
             .style = TileDecorations::Style::Grass, .quarterTurns = 1,
         };

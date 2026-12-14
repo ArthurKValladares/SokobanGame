@@ -1603,14 +1603,17 @@ void drawSettingCaption(const OptionsRowDraw& d, std::string_view value = {})
     const UiRect heading = d.layout.tree.rect(d.rowLayout.primary);
     const bool highlighted = d.focused && d.row.enabled;
     if (highlighted) {
-        ui.buttonSurface(heading, uiTheme::accent, uiTheme::brass, d.contentScale, UiPaper::Focused);
+        uiControls::drawButtonSurface(ui, heading, { .focused = true }, d.contentScale);
     }
     const float padding = 14.0f * d.contentScale;
     const float size = std::min(22.0f * d.contentScale, heading.size.y * 0.82f);
+    const float valueWidth = value.empty() ? 0.0f : ui.measureText(value, size * 0.9f).x + padding;
+    const float labelSize = fittedTextSize(
+        ui, d.row.label, size, std::max(0.0f, heading.size.x - 2.0f * padding - valueWidth));
     const Vec4 ink = uiControls::buttonInk(uiControls::ButtonTone::Normal, highlighted, d.row.enabled);
     ui.text({ heading.position.x + padding, heading.position.y +
-              (heading.size.y - ui.measureText(d.row.label, size).y) * 0.5f },
-            d.row.label, ink, size);
+              (heading.size.y - ui.measureText(d.row.label, labelSize).y) * 0.5f },
+            d.row.label, ink, labelSize);
     if (!value.empty()) menuKit::trailingText(ui, heading, value, ink, size * 0.9f, padding);
 }
 
@@ -1652,9 +1655,10 @@ void drawStepperChoiceRow(const OptionsRowDraw& d)
     menuKit::MenuPage& layout = d.layout;
     const OptionsMenuRow& row = d.row;
     const RowLayout& rowLayout = d.rowLayout;
-    const bool focused = d.focused;
     std::optional<OptionsMenuIntent>& intent = d.intent;
 
+    // The caption owns keyboard focus. Only the arrow under the pointer
+    // should display a preview.
     drawSettingCaption(d);
     FrameArray<uiControls::ChoiceOption> choices(
         ui.frameArena(), row.choices.size());
@@ -1668,7 +1672,7 @@ void drawStepperChoiceRow(const OptionsRowDraw& d)
             layout.tree.rect(rowLayout.control),
             choices,
             selectedValue,
-            focused,
+            false,
             d.contentScale)) {
         intent = options::intent::SelectChoice { row.id, selectedValue };
     }

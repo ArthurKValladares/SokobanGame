@@ -1042,8 +1042,10 @@ and the required real-device checks are recorded.
   may request snapshots through the documented synchronized boundary. Flush and
   channel replacement return revisions and a typed durable/retryable outcome;
   an empty queue is not evidence that bytes reached storage.
-- The player profile writer uses format 43, which added `settings.locale`. The reader migrates format 41 puzzle progress and checkpoints
-  and reads format 42 as it is. Bump `currentPlayerProfileFormat`
+- The player profile writer uses format 44, which adds `settings.video.makerUiScalePercent`.
+  Profiles without that key inherit their saved UI scale. The reader accepts formats 41–43,
+  including format 41 puzzle progress and checkpoints and format 43's `settings.locale`.
+  Bump `currentPlayerProfileFormat`
   when the document shape or meaning changes. `SaveStore` renames files older than `oldestReadablePlayerProfileFormat` (41)
   to `.obsolete-format-<N>-<stamp>`.
   A decoded valid profile remains usable if promotion cannot be persisted.

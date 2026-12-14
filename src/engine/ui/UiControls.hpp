@@ -21,6 +21,22 @@ struct ButtonOptions {
     bool enabled = true;
     // Scales internal strokes and type with the surrounding layout.
     float contentScale = 1.0f;
+    bool selected = false;
+};
+
+// Persistent choices keep dark ink and a light face, including during keyboard
+// navigation. Action buttons can use a dark face for primary actions or focus.
+struct ButtonState {
+    ButtonTone tone = ButtonTone::Normal;
+    bool selected = false;
+    bool focused = false;
+    bool hovered = false;
+    bool pressed = false;
+    bool enabled = true;
+    bool choice = false;
+
+    [[nodiscard]] Vec4 fill() const;
+    void drawMarker(UiContext& ui, UiRect rect, float scale) const;
 };
 
 struct ChoiceOption {
@@ -37,6 +53,11 @@ struct SegmentedControlOptions {
 
 // For controls that draw a custom label or value over the button surface.
 [[nodiscard]] Vec4 buttonInk(ButtonTone tone, bool focused, bool enabled = true);
+[[nodiscard]] UiRect buttonLabelBounds(UiRect rect, float scale);
+// Paint only, returning the matching ink for custom labels and icons.
+Vec4 drawButtonSurface(UiContext& ui, UiRect rect, ButtonState state, float scale);
+Vec4 drawButtonSurface(UiContext& ui, const UiInteraction& interaction, UiControlId id,
+    UiRect rect, ButtonState state, float scale);
 void latticeMark(UiContext& ui, Vec2 center, float size, Vec4 color);
 void selectionRule(UiContext& ui, UiRect rect, Vec4 color, float scale = 1.0f);
 
@@ -52,7 +73,8 @@ void selectionRule(UiContext& ui, UiRect rect, Vec4 color, float scale = 1.0f);
     UiRect rect,
     std::string_view label,
     ButtonTone tone = ButtonTone::Normal,
-    float contentScale = 1.0f);
+    float contentScale = 1.0f,
+    bool enabled = true);
 [[nodiscard]] bool slider(
     UiContext& ui,
     std::string_view id,
@@ -63,6 +85,9 @@ void selectionRule(UiContext& ui, UiRect rect, Vec4 color, float scale = 1.0f);
     bool focused = false,
     bool enabled = true,
     float contentScale = 1.0f);
+// For controls whose value must be resolved before the workspace is laid out.
+void drawSlider(UiContext& ui, UiRect rect, float fraction, bool focused,
+    bool enabled, bool dragging, float contentScale);
 [[nodiscard]] bool checkbox(
     UiContext& ui,
     UiRect rect,

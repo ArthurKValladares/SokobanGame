@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <filesystem>
 #include <iostream>
 #include <iterator>
@@ -205,6 +206,115 @@ std::vector<Vec2> visibleTileSwatches(const UiContext& ui, const MakerLayout& la
     return result;
 }
 
+void testContiguousPaletteRows(const FontAtlas& font)
+{
+    TEST("makerTileGroupsShareRowEdgesWithoutSharingClicks");
+    constexpr Vec2 viewport { 1280, 900 };
+    constexpr float scale = 1.25f;
+    const auto layout = MakerView::layout(viewport, scale);
+    UiContext ui(font);
+    MakerView view;
+    const auto draw = [&](UiPointerInput pointer = {}) {
+        ui.beginFrame(viewport, pointer);
+        const auto action = view.draw(ui, layout, {});
+        ui.endFrame();
+        return action.tile;
+    };
+    (void)draw();
+    const auto rows = visibleTileSwatches(ui, layout);
+    CHECK(rows.size() >= 6);
+    if (rows.size() < 6) return;
+    constexpr float pitch = 32.0f * scale;
+    CHECK(rows[0].y == layout.palette.position.y + 132.0f * scale);
+    for (std::size_t i = 1; i < 4; ++i)
+        CHECK(rows[i].y - rows[i - 1].y == pitch);
+    // Keep space for the Terrain heading and a gap between the two groups.
+    CHECK(rows[4].y - rows[3].y == pitch + (28.0f + 6.0f) * scale);
+    CHECK(rows[5].y - rows[4].y == pitch);
+
+    const Vec2 wall = rows[1] - Vec2 { 0, pitch * 0.5f };
+    const Vec2 ground = wall - Vec2 { 0, 1 };
+    CHECK(draw({ .position = ground, .pressedAt = ground, .releasedAt = ground }) == TileType::Ground);
+    CHECK(draw({ .position = wall, .pressedAt = wall, .releasedAt = wall }) == TileType::Wall);
+    CHECK(!draw({ .position = ground, .down = true, .pressedAt = ground }));
+    CHECK(!draw({ .position = wall, .releasedAt = wall }));
+}
+
+void testMakerButtonFeedback(const FontAtlas& font)
+{
+    TEST("makerToolsTabsAndTilesShareLeftSelectionAndHoverMarkers");
+    for (float scale : { 1.0f, 1.75f }) {
+        const Vec2 viewport = Vec2 { 1280, 900 } * scale;
+        const auto layout = MakerView::layout(viewport, scale);
+        UiContext ui(font);
+        MakerView view;
+        const auto draw = [&](Vec2 pointer) {
+            ui.beginFrame(viewport, UiPointerInput { .position = pointer });
+            const auto action = view.draw(ui, layout, {});
+            ui.endFrame();
+            CHECK(!action.tile && action.command == MakerCommand::None);
+        };
+        // Inspect the last face under the label, then its vertical marker.
+        // Tile rows share a background until one is hovered or selected.
+        const auto appearance = [&](Vec2 point) {
+            struct Appearance { Vec4 fill; Vec4 marker; };
+            Appearance result {};
+            float left = 0;
+            for (const auto& command : ui.drawData().commands) {
+                if (command.kind != UiDrawKind::LatticeSurface && command.kind != UiDrawKind::Solid) continue;
+                if (command.clip && !ui.contains(*command.clip, point)) continue;
+                const auto rect = command.rect;
+                if (ui.contains(rect, point)) {
+                    left = rect.position.x;
+                    result = { command.color, {} };
+                } else if (command.kind == UiDrawKind::Solid && rect.position.x >= left &&
+                           rect.position.x + rect.size.x <= left + 8 * scale &&
+                           rect.size.y > 2 * rect.size.x && rect.size.y >= 8 * scale &&
+                           ui.contains(rect, { rect.position.x, point.y })) {
+                    result.marker = command.color;
+                }
+            }
+            return result;
+        };
+        const Vec2 paint = Vec2 { 58, 70 } * scale;
+        const Vec2 undo = Vec2 { 450, 70 } * scale;
+        const Vec2 tabRow = layout.palette.position + Vec2 { 0, layout.palette.size.y - 19.5f * scale };
+        const Vec2 tiles = tabRow + Vec2 { 28, 0 } * scale;
+        const Vec2 properties = tabRow + Vec2 { 146, 0 } * scale;
+        const Vec2 rock = layout.palette.position + Vec2 { 90, 196 } * scale;
+
+        draw({});
+        CHECK(appearance(paint).marker == uiTheme::accent);
+        CHECK(appearance(tiles).marker == uiTheme::accent);
+        float tabSize = 0.0f;
+        for (const auto& command : ui.drawData().commands) {
+            if (command.kind != UiDrawKind::FontGlyph || !command.clip ||
+                !ui.contains(layout.palette, command.clip->position) ||
+                std::abs(command.clip->position.y - (tiles.y - 13.5f * scale)) > 0.1f)
+                continue;
+            if (tabSize == 0.0f) tabSize = command.fontSize;
+            CHECK(std::abs(tabSize - command.fontSize) < 0.1f);
+        }
+        CHECK(tabSize > 0.0f);
+        const auto tabFill = appearance(properties).fill;
+        const auto rockFill = appearance(rock).fill;
+        const auto disabledFill = appearance(undo).fill;
+        draw(properties);
+        const auto hover = appearance(properties);
+        CHECK(hover.marker == uiTheme::brass && hover.fill != tabFill);
+        CHECK(appearance(tiles).marker == uiTheme::accent);
+        draw(rock);
+        CHECK(appearance(rock).marker == uiTheme::brass);
+        CHECK(appearance(rock).fill != rockFill && appearance(rock).fill == hover.fill);
+        CHECK(appearance(properties).fill == tabFill && appearance(properties).marker == Vec4 {});
+        draw(tiles);
+        CHECK(appearance(tiles).marker == uiTheme::brass);
+        draw(undo);
+        CHECK(appearance(undo).fill == disabledFill && appearance(undo).marker == Vec4 {});
+        CHECK(appearance(tiles).marker == uiTheme::accent);
+    }
+}
+
 void testPlaytestControls(const FontAtlas& font)
 {
     TEST("makerTestPlayAndReturnPreservePaletteSearch");
@@ -254,6 +364,34 @@ void testPlaytestControls(const FontAtlas& font)
     CHECK(view.focusTileSearch());
     CHECK(edit->text() == "terrain cliff");
     CHECK(visibleTileSwatches(ui, layout).size() == 1);
+}
+
+void testMakerOptionsButton(const FontAtlas& font)
+{
+    TEST("makerOptionsStaysBesideBackAcrossToolbarLayouts");
+    for (const float width : { 480.0f, 640.0f, 1280.0f, 1440.0f }) {
+        constexpr float scale = 1.75f;
+        const Vec2 viewport = Vec2 { width, 600.0f } * scale;
+        const auto layout = MakerView::layout(viewport, scale);
+        UiContext ui(font);
+        MakerView view;
+        const auto draw = [&](UiPointerInput pointer, UiNavigation navigation = {}) {
+            ui.beginFrame(viewport, pointer);
+            const auto action = view.draw(ui, layout, {}, { .navigation = navigation });
+            ui.endFrame();
+            return action.command;
+        };
+        const Vec2 options = Vec2 { width - 150.0f, 31.0f } * scale;
+        const Vec2 back = Vec2 { width - 80.0f, 31.0f } * scale;
+        CHECK(draw({ .position = options, .down = true, .pressedAt = options }) == MakerCommand::None);
+        CHECK(draw({ .position = back, .releasedAt = back }) == MakerCommand::None);
+        CHECK(draw({ .position = options, .pressedAt = options, .releasedAt = options }) == MakerCommand::Options);
+        CHECK(!view.toolbarOverflowOpen());
+        CHECK(draw({}, { .next = true }) == MakerCommand::None);
+        CHECK(draw({}, { .activate = true }) == MakerCommand::Back);
+        CHECK(draw({}, { .previous = true }) == MakerCommand::None);
+        CHECK(draw({}, { .activate = true }) == MakerCommand::Options);
+    }
 }
 
 void testHelpDialog(const FontAtlas& font)
@@ -600,7 +738,7 @@ void testPaletteVariationMenus(const FontAtlas& font)
         (void)draw();
         view.blurTileSearch();
     };
-    const Vec2 dot = layout.palette.position + Vec2 { layout.palette.size.x - 31, 135 };
+    const Vec2 dot = layout.palette.position + Vec2 { layout.palette.size.x - 31, 132 };
     // This viewport leaves sufficient room for the anchored popup beside the palette.
     const Vec2 popup { dot.x + 19, dot.y - 21 };
     (void)draw();
@@ -923,7 +1061,11 @@ void testPaletteGroupCollapse(const FontAtlas& font)
     constexpr float centerYInFirstHeader = 88.0f + 14.0f;
     // Click near the right edge to exercise the full-width header hit area.
     const Vec2 basics = layout.palette.position + Vec2 { layout.palette.size.x - 23.0f, centerYInFirstHeader };
-    const Vec2 terrainBelowClosedBasics = basics + Vec2 { 0.0f, 28.0f + 9.0f };
+    constexpr Vec2 collapsedStep { 0, 28.0f + 2.0f };
+    const Vec2 terrainBelowClosedBasics = basics + collapsedStep;
+    const auto firstTile = row(TileType::Ground);
+    CHECK(firstTile.has_value());
+    if (!firstTile) return;
     const Vec2 board = layout.board.position + layout.board.size * 0.5f;
     CHECK(noAction(draw({ .position = basics, .down = true, .pressedAt = basics })));
     CHECK(noAction(draw({ .position = board, .releasedAt = board })));
@@ -932,11 +1074,13 @@ void testPaletteGroupCollapse(const FontAtlas& font)
     CHECK(noAction(draw(click(basics))));
     (void)draw();
     CHECK(!row(TileType::Ground) && !row(TileType::Wall) && row(TileType::CliffWall));
+    CHECK(row(TileType::CliffWall) == *firstTile + collapsedStep);
     // The next keyboard stop after a collapsed header is the next section.
     CHECK(noAction(draw({}, { .next = true })));
     CHECK(noAction(draw({}, { .activate = true })));
     (void)draw();
     CHECK(!row(TileType::Wall) && !row(TileType::CliffWall) && row(TileType::Rogue));
+    CHECK(row(TileType::Rogue) == *firstTile + collapsedStep * 2.0f);
     CHECK(noAction(draw({}, { .activate = true })));
     (void)draw();
     CHECK(!row(TileType::Wall) && row(TileType::CliffWall));
@@ -992,6 +1136,7 @@ void testPaletteSelectsDistinctObjectsAndRotators(const FontAtlas& font)
         CHECK(rows.size() == expected.size());
         if (rows.size() != expected.size()) return;
         for (std::size_t i = 0; i < rows.size(); ++i) {
+            if (i > 0) CHECK(rows[i].y - rows[i - 1].y == 32.0f * layout.scale);
             const Vec2 point = rows[i];
             CHECK(draw({ .position = point, .pressedAt = point, .releasedAt = point }).tile == expected[i]);
         }
@@ -1023,10 +1168,11 @@ void testPaletteThumbnailsAndBoardGuide(const FontAtlas& font)
         requested.push_back(tile);
         return tile == TileType::Wall ? noTexture : textureFor(tile);
     };
-    const auto draw = [&](Vec2 position, const MakerViewState& state = {}) {
+    const auto draw = [&](Vec2 position, const MakerViewState& state = {}, bool click = false) {
         requested.clear();
-        ui.beginFrame(viewport, UiPointerInput { .position = position });
-        (void)view.draw(ui, layout, state, input);
+        ui.beginFrame(viewport, position, false, click);
+        const auto action = view.draw(ui, layout, state, input);
+        CHECK(!action.tile && action.command == MakerCommand::None);
         ui.endFrame();
     };
     const auto thumbnail = [&](TileType tile, float size) {
@@ -1039,14 +1185,29 @@ void testPaletteThumbnailsAndBoardGuide(const FontAtlas& font)
     draw({});
     CHECK(requested.size() < 10);
     CHECK(std::ranges::find(requested, TileType::Minecart) == requested.end());
+    CHECK(thumbnail(TileType::Ground, 30.0f) == ui.drawData().commands.end());
+    const auto listHeight = [&] {
+        const auto first = thumbnail(TileType::Ground, 28.0f);
+        return first != ui.drawData().commands.end() && first->clip ? first->clip->size.y : 0.0f;
+    };
+    const float expandedHeight = listHeight();
+    CHECK(expandedHeight > 0.0f);
+    const Vec2 toggle = layout.palette.position + Vec2 { 61, 23 };
+    draw(toggle);
+    CHECK(listHeight() == expandedHeight);
+    draw(toggle, {}, true);
+    draw({});
     CHECK(!requested.empty() && requested.back() == TileType::Ground);
-    CHECK(visibleTileSwatches(ui, layout).size() == 1);
+    CHECK(listHeight() > 0.0f && listHeight() < expandedHeight);
+    const auto swatches = visibleTileSwatches(ui, layout);
+    CHECK(swatches.size() == 1);
+    if (swatches.empty()) return;
     const auto ground = thumbnail(TileType::Ground, 28.0f);
     CHECK(ground != ui.drawData().commands.end());
     if (ground == ui.drawData().commands.end()) return;
     CHECK(ground->clip && intersects(*ground->clip, layout.palette));
 
-    const auto wallSwatch = visibleTileSwatches(ui, layout).front();
+    const auto wallSwatch = swatches.front();
     draw(wallSwatch);
     CHECK(!requested.empty() && requested.back() == TileType::Wall);
 
@@ -1088,6 +1249,11 @@ void testPaletteThumbnailsAndBoardGuide(const FontAtlas& font)
     if (movedWarning != ui.drawData().commands.end()) {
         CHECK(movedWarning->rect.position.y < board.y);
     }
+    draw(toggle, {}, true);
+    draw(board, blockedPlacement);
+    CHECK(listHeight() == expandedHeight);
+    CHECK(thumbnail(TileType::PortalEast, 30.0f) == ui.drawData().commands.end());
+    CHECK(std::ranges::any_of(ui.drawData().commands, warningText));
 }
 
 void testPaletteKeyboardRevealsRows(const FontAtlas& font)
@@ -1099,6 +1265,10 @@ void testPaletteKeyboardRevealsRows(const FontAtlas& font)
     MakerView view;
     std::optional<TileType> inspected;
     MakerViewInput input;
+    // Enable inspection before checking that keyboard focus updates the guide.
+    ui.beginFrame(viewport, layout.palette.position + Vec2 { 61, 23 }, false, true);
+    (void)view.draw(ui, layout, {}, input);
+    ui.endFrame();
     input.navigation.next = true;
     input.tileThumbnail = [&](TileType tile) {
         inspected = tile;
@@ -2582,8 +2752,8 @@ void testMakerToolbarOverflow(const FontAtlas& font)
         ui.endFrame();
         return std::pair { action, boardClick };
     };
-    constexpr Vec2 more { 322.0f, 31.0f };
-    CHECK(click({ 235.0f, 31.0f }).first.command == MakerCommand::TestPlay);
+    constexpr Vec2 more { 264.0f, 31.0f };
+    CHECK(click({ 190.0f, 31.0f }).first.command == MakerCommand::TestPlay);
     CHECK(click(more, false).first.command == MakerCommand::None && !view.toolbarOverflowOpen());
     CHECK(click(more).first.command == MakerCommand::None && view.toolbarOverflowOpen());
     CHECK(click({ 230.0f, 77.0f }).first.command == MakerCommand::None && view.toolbarOverflowOpen());
@@ -2604,7 +2774,7 @@ void testMakerToolbarOverflow(const FontAtlas& font)
         ui.endFrame();
         return action.command;
     };
-    constexpr Vec2 narrowMore { 245.0f, 31.0f };
+    constexpr Vec2 narrowMore { 184.0f, 31.0f };
     CHECK(navigate({ .position = narrowMore, .pressedAt = narrowMore, .releasedAt = narrowMore }) == MakerCommand::None);
     CHECK(view.toolbarOverflowOpen());
     CHECK(navigate({}) == MakerCommand::None);
@@ -2701,7 +2871,10 @@ int main()
     testBoardStaysOpen(font);
     testPalettePointerOwnership(font);
     testDisplayScale(font);
+    testContiguousPaletteRows(font);
+    testMakerButtonFeedback(font);
     testPlaytestControls(font);
+    testMakerOptionsButton(font);
     testHelpDialog(font);
     testCameraDialog(font);
     testPaletteSearchFiltersWithinGroups(font);

@@ -571,27 +571,10 @@ std::optional<TitleAction> TitleScreen::drawCampaigns(
         const auto bounds = tree.rect(items[i]);
         const auto& campaign = campaigns_[index];
         const bool active = activeCampaign_ == index;
-        const auto tone = active ? ButtonTone::Accent : ButtonTone::Normal;
-        const bool chosen = uiControls::button(
-            ui,
-            interaction,
-            campaignRowId(index),
-            bounds,
-            {},
-            tone, scale);
-        UiRect nameBounds = bounds;
-        if (active) {
-            uiControls::selectionRule(ui, bounds, uiTheme::onAccent, scale);
-            nameBounds.position.x += 10.0f * scale;
-            nameBounds.size.x -= 20.0f * scale;
-        }
-        drawCampaignName(
-            ui,
-            nameBounds,
-            campaign.name,
-            uiControls::buttonInk(tone, focus_ == campaignRowId(index)),
-            24.0f * scale);
-        if (chosen) action = title::SelectCampaign { campaign.id };
+        const auto campaignInk = uiControls::drawButtonSurface(ui, interaction, campaignRowId(index),
+            bounds, { .selected = active, .choice = true }, scale);
+        drawCampaignName(ui, bounds, campaign.name, campaignInk, 24.0f * scale);
+        if (interaction.activated == campaignRowId(index)) action = title::SelectCampaign { campaign.id };
         const auto renameBounds = tree.rect(renameItems[i]);
         const bool rename = uiControls::button(ui, interaction,
             campaignRowId(index) + renameOffset, renameBounds, {}, ButtonTone::Normal, scale);
@@ -890,16 +873,17 @@ std::optional<TitleAction> TitleScreen::drawSaveSlots(
         TextBuffer<64> slotText;
         const std::string_view slotLabel =
             slotText.format(ShellText::SlotNumber, { { "slot", i + 1 } });
+        const bool selected = active && !slotPickForNewGame_;
         if (uiControls::button(
                 ui,
                 slotRect,
                 {},
                 {
-                    .tone = active ? ButtonTone::Accent : ButtonTone::Normal,
                     .focused = slotFocused,
                     .activate = input.confirm && slotFocused,
                     .enabled = loadable,
                     .contentScale = scale,
+                    .selected = selected,
                 })) {
             if (slotPickForNewGame_) {
                 action = title::NewGameOnSlot { static_cast<int>(i) };
@@ -954,10 +938,7 @@ std::optional<TitleAction> TitleScreen::drawSaveSlots(
             status = activeStatusText.format(
                 ShellText::SlotActive, { { "status", status } });
         }
-        const Vec4 ink = uiControls::buttonInk(
-            active ? ButtonTone::Accent : ButtonTone::Normal, slotFocused, loadable);
-        if (active && !slotPickForNewGame_)
-            uiControls::selectionRule(ui, slotRect, ink, scale);
+        const Vec4 ink = uiControls::buttonInk(ButtonTone::Normal, slotFocused && !selected, loadable);
         UiRect titleLine = slotRect;
         titleLine.size.y *= 0.56f;
         drawCampaignName(ui, titleLine, slotLabel, ink, 23.0f * scale);

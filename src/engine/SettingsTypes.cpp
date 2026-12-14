@@ -52,6 +52,8 @@ void UserSettings::normalize()
         video.customRenderScalePercent);
     video.uiScalePercent = std::clamp(video.uiScalePercent,
         config::minimumUiScalePercent, config::maximumUiScalePercent);
+    video.makerUiScalePercent = std::clamp(video.makerUiScalePercent,
+        config::minimumUiScalePercent, config::maximumUiScalePercent);
     video.ambientOcclusionStrength = std::clamp(
         video.ambientOcclusionStrength,
         config::minimumUserAmbientOcclusionStrength,

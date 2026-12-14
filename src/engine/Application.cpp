@@ -1252,6 +1252,13 @@ bool Application::optionsOpen()
     return optionsMenu_.isOpen();
 }
 
+void Application::saveMakerUiScale(int percent)
+{
+    auto settings = settingsCoordinator_.userSettings();
+    settings.video.makerUiScalePercent = percent;
+    applySettingsEffects(settingsCoordinator_.applyUserSettings(settings));
+}
+
 void Application::requestBack()
 {
     handleShellEvent(ShellBackPressed {});
@@ -1506,8 +1513,9 @@ bool Application::drawUiFrame(
     }
 
     if (maker_.isOpen()) {
+        const auto& video = settingsCoordinator_.userSettings().video;
         maker_.drawWorkspace(pixelSize, routedInput, mapPointerEdge(routedInput.pointer.wheelPosition),
-            settingsCoordinator_.userSettings().video.uiScale());
+            video.makerUiScale(), video.uiScale());
     } else if (!optionsMenu_.isOpen()) {
         if (const auto titleAction = titleScreen_.draw(ui_, pixelSize, routedInput.title,
                 settingsCoordinator_.userSettings().video.uiScale())) {

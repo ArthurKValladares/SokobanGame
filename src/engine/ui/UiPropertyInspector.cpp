@@ -224,45 +224,28 @@ UiControlId UiPropertyInspector::draw(const UiInteraction& interaction) const
                 ui_.text(bounds.position, row.label, mutedInk, noteSize * scale_);
             continue;
         }
-        const bool focused = interaction.focused == row.id;
         const bool selected = row.enabled && row.tone == uiControls::ButtonTone::Accent;
-        if (selected) {
-            const bool pressed = interaction.held == row.id && interaction.hovered == row.id;
-            ui_.buttonSurface(bounds, uiTheme::selectedField,
-                focused ? uiTheme::brass : uiTheme::accent, scale_,
-                pressed ? UiPaper::Pressed : UiPaper::Selected);
-            uiControls::selectionRule(ui_, bounds, uiTheme::accent, scale_);
-        } else {
-            (void)uiControls::button(ui_, bounds, "",
-                { .tone = row.tone, .focused = focused, .enabled = row.enabled,
-                  .contentScale = 0.72f * scale_ });
-        }
-        auto labelBounds = bounds;
+        const auto ink = uiControls::drawButtonSurface(ui_, interaction, row.id, bounds,
+            { .tone = selected ? uiControls::ButtonTone::Normal : row.tone,
+              .selected = selected, .enabled = row.enabled }, scale_);
+        auto labelBounds = uiControls::buttonLabelBounds(bounds, scale_);
         if (row.swatch) {
             const Vec3 color = ui::color::displayLinear(*row.swatch);
             const auto side = 13.0f * scale_;
             const UiRect swatch {
-                bounds.position + Vec2 { 9.0f * scale_, (bounds.size.y - side) * 0.5f },
+                labelBounds.position + Vec2 { 0, (bounds.size.y - side) * 0.5f },
                 { side, side } };
             ui_.latticeSurface(swatch, toVec4(color, 1.0f), uiTheme::ink, scale_);
-            labelBounds.position.x += 25.0f * scale_;
-            labelBounds.size.x -= 25.0f * scale_;
-        } else if (selected) {
-            labelBounds.position.x += 6.0f * scale_;
-            labelBounds.size.x -= 6.0f * scale_;
+            const float inset = side + 6.0f * scale_;
+            labelBounds.position.x += inset;
+            labelBounds.size.x -= inset;
         }
         const float size = 15.0f * scale_;
         const float textWidth = ui_.measureText(row.label, size).x;
-        const float available = std::max(0.0f, labelBounds.size.x - 8.0f * scale_);
+        const float available = std::max(0.0f, labelBounds.size.x);
         const float fitted =
             textWidth > available ? size * (available / textWidth) : size;
-        if (fitted > 0.0f) {
-            ui_.centeredText(
-                labelBounds,
-                row.label,
-                selected ? uiTheme::ink : uiControls::buttonInk(row.tone, focused, row.enabled),
-                fitted);
-        }
+        if (fitted > 0.0f) ui_.centeredText(labelBounds, row.label, ink, fitted);
         if (row.enabled && interaction.activated == row.id) activated = row.id;
     }
     ui_.popClip();

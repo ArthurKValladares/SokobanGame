@@ -33,6 +33,7 @@
 #include "engine/render/RenderTypes.hpp"
 #include "engine/ui/LecternDialog.hpp"
 #include "engine/ui/MakerMoodDialog.hpp"
+#include "engine/ui/MakerOptions.hpp"
 #include "engine/ui/MakerView.hpp"
 #include "engine/ui/SdlTextInput.hpp"
 #include "engine/ui/Ui.hpp"
@@ -117,6 +118,7 @@ public:
 
     // The shell and the text-input service shared with the options menu.
     [[nodiscard]] virtual bool optionsOpen() = 0;
+    virtual void saveMakerUiScale(int percent) = 0;
     virtual void requestBack() = 0;
     virtual void removeCampaign(std::string_view id) = 0;
     virtual void renameCampaign(std::string_view id, std::string_view name) = 0;
@@ -264,7 +266,8 @@ public:
         Vec2 viewport,
         const InputRouter::Frame& input,
         std::optional<Vec2> wheelPosition,
-        float userScale);
+        float makerScale,
+        float gameplayScale);
     // Queues the autosave of the session being edited when it is due.
     void updateAutosave();
     void updateDetachedCamera(float dt);
@@ -290,7 +293,7 @@ public:
     // editing() and the options menu is closed.
     [[nodiscard]] bool textFieldsAvailable() const
     {
-        return !helpOpen_ && !cameraDialog_ && !elevatorPlacement_;
+        return !helpOpen_ && !makerOptions_ && !cameraDialog_ && !elevatorPlacement_;
     }
     [[nodiscard]] bool toolbarOverflowOpen() const
     {
@@ -639,6 +642,7 @@ private:
     InputRouter::NavigationKeys navigationKeys_;
     bool open_ = false;
     bool helpOpen_ = false;
+    std::optional<MakerOptions> makerOptions_;
     bool overworldMapOpen_ = false;
 };
 

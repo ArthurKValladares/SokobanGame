@@ -649,6 +649,7 @@ void MakerController::open()
 void MakerController::close()
 {
     helpOpen_ = false;
+    makerOptions_.reset();
     elevatorPlacement_.reset();
     if (overworldMapOpen_) closeOverworldMap();
     if (cameraDialog_) closeCameraDialog();
@@ -657,6 +658,7 @@ void MakerController::close()
     if (colorDialog_) closeColorDialog();
     (void)view_.closeToolbarOverflow();
     (void)view_.closeVariationMenu();
+    view_.hideTileGuide();
     clearBoardCursor();
     host_.blurTextInput();
     moodDialog_.reset();
@@ -685,7 +687,7 @@ void MakerController::shutdown()
 bool MakerController::dialogOpen() const
 {
     return draftDialog_.has_value() || colorDialog_.has_value() ||
-        moodDialog_.has_value() || helpOpen_ || cameraDialog_.has_value() ||
+        moodDialog_.has_value() || helpOpen_ || makerOptions_ || cameraDialog_.has_value() ||
         elevatorPlacement_ || overworldMapOpen_ || view_.toolbarOverflowOpen() ||
         view_.variationMenuOpen();
 }
@@ -720,6 +722,10 @@ bool MakerController::handleBack()
     // While the options menu is open the press is its own, apart from a
     // focused text field, which always gives up focus first.
     const bool own = !host_.optionsOpen();
+    if (makerOptions_ && own) {
+        makerOptions_->requestClose();
+        return true;
+    }
     // Help and the camera dialog read the press themselves while they draw.
     if ((helpOpen_ || cameraDialog_) && own) return true;
     if (elevatorPlacement_ && own) {
@@ -787,6 +793,10 @@ void MakerController::releaseCameraMouse()
 void MakerController::prepareForQuitConfirmation()
 {
     finishMeshDrag();
+    if (makerOptions_) {
+        makerOptions_.reset();
+        ui_.cancelPointerInteraction();
+    }
     if (elevatorPlacement_) {
         (void)view_.cancelElevatorStopMove();
         ui_.cancelPointerInteraction();
@@ -957,7 +967,8 @@ void MakerController::drawWorkspace(
     Vec2 viewport,
     const InputRouter::Frame& input,
     std::optional<Vec2> wheelPosition,
-    float userScale)
+    float makerScale,
+    float gameplayScale)
 {
     if (viewport.x <= 0.0f || viewport.y <= 0.0f) return;
     navigationKeys_ = input.navigationKeys;
@@ -965,16 +976,47 @@ void MakerController::drawWorkspace(
         std::max(host_.displayScale(), viewport.y / 1080.0f), 1.0f, 3.0f);
     // The compact toolbar can overflow into More. Keep enough logical
     // height for a palette row even with the area-selection actions open.
-    const float scale = std::min(
-        { displayScale * userScale, viewport.x / 480.0f, viewport.y / 400.0f });
+    const float fit = std::min(viewport.x / 480.0f, viewport.y / 400.0f);
+    const bool showOptions = makerOptions_ && !host_.optionsOpen();
+    if (showOptions) {
+        // Resolve the slider before laying out the board and toolbar so that
+        // even a held pointer previews its new value on this frame.
+        const int saved = static_cast<int>(std::lround(makerScale * 100.0f));
+        const bool left = navigationKeys_.left.pressed || input_.actionPressed(InputAction::MoveLeft);
+        const bool right = navigationKeys_.right.pressed || input_.actionPressed(InputAction::MoveRight);
+        const UiNavigation navigation {
+            .previous = navigationKeys_.up.pressed || (input.maker.previous && !left),
+            .next = navigationKeys_.down.pressed || (input.maker.next && !right),
+            .activate = navigationKeys_.activatePressed || input.maker.activate,
+        };
+        makerOptions_->update(ui_, viewport, displayScale, saved, navigation, int(right) - int(left));
+        const int preview = makerOptions_->percent();
+        makerScale = static_cast<float>(preview) / 100.0f;
+        if (preview != saved && !makerOptions_->dragging()) {
+            host_.saveMakerUiScale(preview);
+            queueSound(UiSound::Adjust);
+        }
+    }
+    const float scale = std::min(displayScale * makerScale, fit);
     if (playtest_) {
-        drawPlaytestWorkspace(viewport, scale, input, userScale);
+        // The return toolbar belongs to Maker. Prompts match normal gameplay.
+        drawPlaytestWorkspace(viewport, scale, input, gameplayScale);
         return;
     }
     const auto* editedSession = session_;
     const auto revision = session_->editRevision();
     const auto soundRevision = soundRevision_;
     drawEditingWorkspace(viewport, scale, input, wheelPosition);
+    if (showOptions) {
+        if (makerOptions_->closing() || input_.actionPressed(InputAction::MenuBack)) {
+            makerOptions_.reset();
+            ui_.cancelPointerInteraction();
+            queueSound(UiSound::Back);
+        } else {
+            makerOptions_->draw(ui_, fit / displayScale);
+        }
+        return;
+    }
     // Revisions commit once when a stroke ends. A held drag can cross many
     // cells and frames without flooding the queue. Save/load/playtest feedback
     // already describes its action, so it takes precedence over an edit tick.
@@ -3456,7 +3498,7 @@ bool MakerController::beginWorkspaceFrame(WorkspaceFrame& frame)
         return false;
     }
     frame.modalOpen = draftDialog_ || colorDialog_ || moodDialog_ ||
-        helpOpen_ || cameraDialog_ || elevatorPlacement_ || overworldMapOpen_;
+        helpOpen_ || makerOptions_ || cameraDialog_ || elevatorPlacement_ || overworldMapOpen_;
     frame.toolbarOverflowOpen = view_.toolbarOverflowOpen();
     frame.variationMenuOpen = view_.variationMenuOpen();
     frame.boardAvailable = !frame.modalOpen && !frame.toolbarOverflowOpen &&
@@ -4153,6 +4195,7 @@ void MakerController::drawWorkspaceView(WorkspaceFrame& frame)
 
 bool MakerController::drawModal(WorkspaceFrame& frame)
 {
+    if (makerOptions_) return true; // Handled around the workspace layout in drawWorkspace.
     MakerSession& maker = *session_;
     if (overworldMapOpen_ && !draftDialog_) {
         MakerViewInput mapInput = frame.viewInput;
@@ -4575,14 +4618,19 @@ bool MakerController::applyCommand(WorkspaceFrame& frame)
     case MakerCommand::PaintSelector:
         maker.selectPuzzleSelectorBrush();
         break;
+    case MakerCommand::Options:
     case MakerCommand::Help:
         maker.endStroke();
         maker.cancelMove();
         host_.blurTextInput();
         ui_.cancelPointerInteraction();
         hover_.reset();
-        view_.beginHelp();
-        helpOpen_ = true;
+        if (command == MakerCommand::Options) {
+            makerOptions_.emplace();
+        } else {
+            view_.beginHelp();
+            helpOpen_ = true;
+        }
         return true;
     case MakerCommand::Camera:
         maker.endStroke();

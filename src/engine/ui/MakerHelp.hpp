@@ -30,7 +30,7 @@ struct Section {
 inline constexpr Row boardRows[] {
     { "Find a tile",
       "Search the palette and click a group heading to expand or collapse it. "
-      "The tile guide shows placement rules.",
+      "Click ? beside Tiles to show or hide descriptions and placement rules.",
       {},
       "Ctrl+F" },
     { "Choose a variation",

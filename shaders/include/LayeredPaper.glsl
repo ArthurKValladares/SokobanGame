@@ -108,15 +108,13 @@ vec4 paperControl(vec2 uv)
     } else if (role == PAPER_RAISED || lifted) {
         // Slightly lighter stock for the button face. Preserve dark ink fills.
         float light = smoothstep(0.42, 0.91, face.g);
-        face.rgb += light * vec3(0.043, 0.037, 0.033);
+        // Resting buttons are lighter than the paper. Preserve the shared
+        // hover tint so raised buttons and continuous list rows match.
+        if (!lifted) face.rgb += light * vec3(0.043, 0.037, 0.033);
         rule.rgb = mix(rule.rgb, face.rgb, 0.50 * light);
         float shine = 1.0 - smoothstep(line, line + 1.25 * s, p.y);
         face.rgb = mix(face.rgb, vec3(1.0), mix(0.045, 0.55, light) * shine);
-        if (focused) {
-            rule.rgb = draw.color.rgb * 0.58;
-            float stripe = clamp(0.5 + (line + 2.7 * s - p.x) / pixel, 0.0, 1.0);
-            face.rgb = mix(face.rgb, vec3(0.58, 0.35, 0.12), stripe);
-        }
+        if (focused) rule.rgb = draw.color.rgb * 0.58;
     }
     if (framed) {
         float frame = clamp(0.5 + (edge + line) / pixel, 0.0, 1.0);

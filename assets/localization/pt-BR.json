@@ -66,6 +66,8 @@
       "OptionsEditorControls": "Controles do editor",
       "OptionsStartMenu": "Menu inicial",
       "OptionsUiScale": "Escala da interface",
+      "OptionsMakerUiScale": "Escala da interface do Criador",
+      "MakerScaleLimit": "A janela limita a prévia a {value}%",
       "OptionsLanguage": "Idioma",
       "OptionsLanguageSystem": "Padrão do sistema",
       "OptionsQuitGame": "Sair do jogo",
