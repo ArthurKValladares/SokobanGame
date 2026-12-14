@@ -1,6 +1,7 @@
 #include "TestHarness.hpp"
 
 #include "engine/AssetManifest.hpp"
+#include "engine/Localization.hpp"
 #include "engine/ui/FontAtlas.hpp"
 #include "engine/ui/UiTheme.hpp"
 #include "engine/ui/InputPrompts.hpp"
@@ -1855,7 +1856,7 @@ void testOptionsReducerAndDeclarativeRows()
     CHECK(state.open);
     const std::vector<sokoban::OptionsMenuRow> mainRows =
         sokoban::optionsMenuRows(state, settings);
-    CHECK(mainRows.size() == (SOKOBAN_ENABLE_DEBUG_UI ? 8u : 7u));
+    CHECK(mainRows.size() == (SOKOBAN_ENABLE_DEBUG_UI ? 9u : 8u));
     CHECK(mainRows[3].id == sokoban::OptionsMenuRowId::ExitToTitle);
     CHECK(mainRows.back().tone == sokoban::OptionsMenuRowTone::Danger);
     CHECK(mainRows.back().dividerBefore);
@@ -1928,6 +1929,113 @@ void testOptionsReducerAndDeclarativeRows()
         &*reduction.action);
     CHECK(changed->settings.video.renderScalePercent == 50);
     CHECK(!changed->settings.video.customRenderScale);
+}
+
+// Every shipped language, and the pseudo-language developers switch to, can
+// be drawn: no string asks the UI fonts for a character none of them has.
+void testShippedLanguagesHaveGlyphs()
+{
+    const sokoban::FontAtlas font = sokoban::FontAtlas::loadDefault(assetRoot);
+    auto languages = sokoban::loadShippedLanguages(assetRoot);
+    CHECK(languages.size() == sokoban::config::shippedLanguages.size());
+    languages.push_back(sokoban::pseudoLanguageCatalog());
+    for (const sokoban::LanguageCatalog& language : languages) {
+        std::size_t missing = 0;
+        std::string firstMissing;
+        const auto check = [&](std::string_view text) {
+            if (text.empty()) return;
+            for (const auto& glyph : font.layoutText(text, 24.0f).glyphs) {
+                if (glyph.id != 0) continue;
+                if (missing++ == 0) firstMissing = text;
+            }
+        };
+        check(language.name);
+        for (const auto& domain : language.text) {
+            for (const std::string& text : domain) check(text);
+        }
+        for (const auto& plural : language.plurals) {
+            for (const std::string& form : plural.forms) check(form);
+        }
+        ++checks;
+        if (missing != 0) {
+            ++failures;
+            std::cerr << "FAIL: language " << language.tag << " has " << missing
+                      << " character(s) no UI font covers, first in \"" << firstMissing << "\"\n";
+        }
+    }
+}
+
+// The Language row offers "System default", English and every installed
+// language under its own name, saves the chosen tag, and the menu then
+// reads in that language.
+void testOptionsLanguageRow()
+{
+    auto portuguese = sokoban::parseLanguageCatalog(
+        R"json({"format":1,"language":"pt-BR","name":"Português (Brasil)",
+            "strings":{"Shell":{"OptionsGraphics":"Gráficos","OptionsLanguage":"Idioma"},
+            "Controls":{"undo":"Desfazer"}}})json");
+    CHECK(portuguese.ok());
+    std::vector<sokoban::LanguageCatalog> languages;
+    languages.push_back(std::move(portuguese.catalog));
+    sokoban::localization::installLanguages(std::move(languages));
+
+    sokoban::UserSettings settings;
+    sokoban::OptionsMenuState state;
+    auto reduction = sokoban::reduceOptionsMenu(
+        state, settings, sokoban::options::intent::Open {});
+    state = reduction.state;
+    const auto languageRow = [&] {
+        const auto rows = sokoban::optionsMenuRows(state, settings);
+        const auto row = std::ranges::find(
+            rows, sokoban::OptionsMenuRowId::Language, &sokoban::OptionsMenuRow::id);
+        CHECK(row != rows.end());
+        return *row;
+    };
+    auto row = languageRow();
+    CHECK(row.kind == sokoban::OptionsMenuRowKind::StepperChoice);
+    CHECK(row.label == "Language");
+    CHECK(row.choices.size() == 3);
+    CHECK(row.choiceValue == 0);
+    CHECK(row.choices[0].label == "System default");
+    CHECK(row.choices[1].label == "English");
+    CHECK(row.choices[2].label == "Português (Brasil)");
+
+    reduction = sokoban::reduceOptionsMenu(
+        state,
+        settings,
+        sokoban::options::intent::SelectChoice { sokoban::OptionsMenuRowId::Language, 2 });
+    const auto* changed =
+        std::get_if<sokoban::options::SettingsChanged>(&*reduction.action);
+    CHECK(changed != nullptr && changed->settings.locale.language == "pt-BR");
+    settings = changed->settings;
+    CHECK(languageRow().choiceValue == 2);
+
+    {
+        // What Application does with the saved choice.
+        const sokoban::localization::ScopedLanguage active(settings.locale.language);
+        row = languageRow();
+        CHECK(row.label == "Idioma");
+        CHECK(row.choices[0].label == "System default"); // untranslated here
+        const auto rows = sokoban::optionsMenuRows(state, settings);
+        CHECK(rows.front().label == "Gráficos");
+        CHECK(sokoban::inputActionLabel(sokoban::InputAction::Undo) == "Desfazer");
+        // Markup and saved text keep resolving against the English registry.
+        CHECK(sokoban::inputActionDefinition(sokoban::InputAction::Undo).label == "Undo");
+        CHECK(sokoban::findInputAction("Undo") == sokoban::InputAction::Undo);
+    }
+    CHECK(sokoban::optionsMenuRows(state, settings).front().label == "Graphics");
+
+    // "System default" clears the saved tag, and a tag this build does not
+    // offer reads as the system default too.
+    reduction = sokoban::reduceOptionsMenu(
+        state,
+        settings,
+        sokoban::options::intent::SelectChoice { sokoban::OptionsMenuRowId::Language, 0 });
+    changed = std::get_if<sokoban::options::SettingsChanged>(&*reduction.action);
+    CHECK(changed != nullptr && changed->settings.locale.language.empty());
+    settings.locale.language = "ja";
+    CHECK(languageRow().choiceValue == 0);
+    sokoban::localization::installLanguages({});
 }
 
 void testOptionsReducerDraftAndBindingSemantics()
@@ -2752,6 +2860,8 @@ int main()
     testFrameRateStepperPreservesSemanticValues();
     testControlsRemapping();
     testOptionsReducerAndDeclarativeRows();
+    testShippedLanguagesHaveGlyphs();
+    testOptionsLanguageRow();
     testOptionsReducerDraftAndBindingSemantics();
 #if SOKOBAN_ENABLE_DEBUG_UI
     testDebugEditorControlBindings();

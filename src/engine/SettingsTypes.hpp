@@ -5,6 +5,8 @@
 #include "engine/UserSettingsConfig.hpp"
 #include "engine/render/Tonemap.hpp"
 
+#include <string>
+
 namespace sokoban {
 
 struct UserSettings {
@@ -45,9 +47,18 @@ struct UserSettings {
         bool operator==(const Video&) const = default;
     };
 
+    struct Locale {
+        // BCP 47 tag of the language the player chose, such as "pt-BR".
+        // Empty follows the system's preferred languages.
+        std::string language;
+
+        bool operator==(const Locale&) const = default;
+    };
+
     Gameplay gameplay;
     Audio audio;
     Video video;
+    Locale locale;
     InputBindings input = defaultInputBindings();
 
     void normalize();

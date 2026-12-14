@@ -3,7 +3,10 @@
 #include "engine/ui/InputPrompts.hpp"
 
 #include "engine/Flow.hpp"
+#include "engine/Localization.hpp"
 #include "engine/render/RenderResolution.hpp"
+#include "engine/text/CommonText.hpp"
+#include "engine/text/ShellText.hpp"
 #include "engine/ui/MenuKit.hpp"
 #include "engine/ui/Ui.hpp"
 #include "engine/ui/UiControls.hpp"
@@ -21,22 +24,27 @@ namespace sokoban {
 namespace {
 
 constexpr std::array sampleCountChoices {
-    OptionsMenuChoice { 1, "Off" },
-    OptionsMenuChoice { 2, "2x" },
-    OptionsMenuChoice { 4, "4x" },
-    OptionsMenuChoice { 8, "8x" },
+    OptionsMenuChoice { 1, CommonText::Off },
+    OptionsMenuChoice { 2, Text::fixed("2x") },
+    OptionsMenuChoice { 4, Text::fixed("4x") },
+    OptionsMenuChoice { 8, Text::fixed("8x") },
 };
 
 constexpr std::array renderScaleChoices {
-    OptionsMenuChoice { 100, "100%" }, OptionsMenuChoice { 75, "75%" },
-    OptionsMenuChoice { 67, "67%" },   OptionsMenuChoice { 50, "50%" },
-    OptionsMenuChoice { 25, "25%" },
+    OptionsMenuChoice { 100, Text::fixed("100%") },
+    OptionsMenuChoice { 75, Text::fixed("75%") },
+    OptionsMenuChoice { 67, Text::fixed("67%") },
+    OptionsMenuChoice { 50, Text::fixed("50%") },
+    OptionsMenuChoice { 25, Text::fixed("25%") },
 };
 
 constexpr std::array frameRateLimitChoices {
-    OptionsMenuChoice { 0, "Unlimited" }, OptionsMenuChoice { 30, "30 FPS" },
-    OptionsMenuChoice { 60, "60 FPS" },   OptionsMenuChoice { 120, "120 FPS" },
-    OptionsMenuChoice { 144, "144 FPS" }, OptionsMenuChoice { 240, "240 FPS" },
+    OptionsMenuChoice { 0, ShellText::OptionsUnlimited },
+    OptionsMenuChoice { 30, Text::fixed("30 FPS") },
+    OptionsMenuChoice { 60, Text::fixed("60 FPS") },
+    OptionsMenuChoice { 120, Text::fixed("120 FPS") },
+    OptionsMenuChoice { 144, Text::fixed("144 FPS") },
+    OptionsMenuChoice { 240, Text::fixed("240 FPS") },
 };
 
 struct DisplayMode {
@@ -48,12 +56,12 @@ struct DisplayMode {
 };
 
 constexpr std::array displayModes {
-    DisplayMode { { 0, "Fullscreen" }, true, false, 0, 0 },
-    DisplayMode { { 1, "Maximized" }, false, true, 0, 0 },
-    DisplayMode { { 2, "1920 x 1080" }, false, false, 1920, 1080 },
-    DisplayMode { { 3, "1600 x 900" }, false, false, 1600, 900 },
-    DisplayMode { { 4, "1280 x 720" }, false, false, 1280, 720 },
-    DisplayMode { { 5, "1024 x 768" }, false, false, 1024, 768 },
+    DisplayMode { { 0, ShellText::OptionsFullscreen }, true, false, 0, 0 },
+    DisplayMode { { 1, ShellText::OptionsMaximized }, false, true, 0, 0 },
+    DisplayMode { { 2, Text::fixed("1920 x 1080") }, false, false, 1920, 1080 },
+    DisplayMode { { 3, Text::fixed("1600 x 900") }, false, false, 1600, 900 },
+    DisplayMode { { 4, Text::fixed("1280 x 720") }, false, false, 1280, 720 },
+    DisplayMode { { 5, Text::fixed("1024 x 768") }, false, false, 1024, 768 },
 };
 
 constexpr std::array displayChoices {
@@ -62,8 +70,8 @@ constexpr std::array displayChoices {
 };
 
 constexpr std::array bindingDeviceChoices {
-    OptionsMenuChoice { 0, "Keyboard" },
-    OptionsMenuChoice { 1, "Controller" },
+    OptionsMenuChoice { 0, ShellText::OptionsKeyboard },
+    OptionsMenuChoice { 1, ShellText::OptionsController },
 };
 
 int bindingDeviceChoice(BindingDeviceClass deviceClass)
@@ -104,9 +112,9 @@ InputActionGroup editorActionGroup(EditorControlsSection section)
 }
 
 constexpr std::array editorControlsSectionChoices {
-    OptionsMenuChoice { 0, "Editing" },
-    OptionsMenuChoice { 1, "Playtest" },
-    OptionsMenuChoice { 2, "Recent Tiles" },
+    OptionsMenuChoice { 0, ShellText::OptionsEditing },
+    OptionsMenuChoice { 1, ShellText::OptionsPlaytest },
+    OptionsMenuChoice { 2, ShellText::OptionsRecentTiles },
 };
 
 int editorControlsSectionChoice(EditorControlsSection section)
@@ -208,6 +216,46 @@ void applyDisplayMode(UserSettings& settings, int index)
             settings.video.windowHeight = mode.height;
         }
     }
+}
+
+// The language list: "System default" as 0, then every available language
+// under its own name, counted from 1 in the order they are offered. Row
+// choices point into it, as they point into the fixed tables above, so it
+// is rebuilt in place whenever rows are built.
+std::span<const OptionsMenuChoice> languageChoices()
+{
+    // Fixed storage: the menu is held to zero allocations a frame.
+    static std::array<OptionsMenuChoice, 48> choices;
+    std::size_t count = 0;
+    choices[count++] = { 0, ShellText::OptionsLanguageSystem };
+    const std::size_t languages = localization::languageCount();
+    for (std::size_t i = 0; i < languages && count < choices.size(); ++i) {
+        choices[count] = { static_cast<int>(count),
+                           Text::fixed(localization::languageAt(i).name) };
+        ++count;
+    }
+    return { choices.data(), count };
+}
+
+int languageChoiceValue(const UserSettings& settings)
+{
+    if (settings.locale.language.empty()) return 0;
+    const std::size_t languages = localization::languageCount();
+    for (std::size_t i = 0; i < languages; ++i) {
+        if (localization::languageAt(i).tag == settings.locale.language) {
+            return static_cast<int>(i + 1);
+        }
+    }
+    // A saved language this build does not offer follows the system.
+    return 0;
+}
+
+std::string languageForChoice(int value)
+{
+    const auto index = static_cast<std::size_t>(value - 1);
+    return value >= 1 && index < localization::languageCount()
+        ? std::string(localization::languageAt(index).tag)
+        : std::string();
 }
 
 int cycleChoice(
@@ -340,6 +388,10 @@ std::optional<OptionsAction> adjustRow(
     case OptionsMenuRowId::UiScale:
         settings.video.uiScalePercent += direction < 0 ? -5 : 5;
         break;
+    case OptionsMenuRowId::Language:
+        settings.locale.language = languageForChoice(cycleChoice(
+            languageChoices(), languageChoiceValue(settings), direction));
+        break;
     case OptionsMenuRowId::AntiAliasing:
         settings.video.antiAliasingSamples = cycleChoice(
             sampleCountChoices, settings.video.antiAliasingSamples, direction);
@@ -407,17 +459,17 @@ std::string_view pageTitle(OptionsMenuPage page)
 {
     switch (page) {
     case OptionsMenuPage::Main:
-        return "Options";
+        return tr(ShellText::Options);
     case OptionsMenuPage::Graphics:
-        return "Graphics";
+        return tr(ShellText::OptionsGraphics);
     case OptionsMenuPage::Audio:
-        return "Audio";
+        return tr(ShellText::OptionsAudio);
     case OptionsMenuPage::Controls:
-        return "Controls";
+        return tr(ShellText::OptionsControls);
     case OptionsMenuPage::EditorControls:
-        return "Editor controls";
+        return tr(ShellText::OptionsEditorControlsTitle);
     case OptionsMenuPage::QuitConfirmation:
-        return "Quit game?";
+        return tr(ShellText::OptionsQuitGameQuestion);
 #if SOKOBAN_ENABLE_DEBUG_UI
     case OptionsMenuPage::Developer:
         return "Developer Menu";
@@ -425,13 +477,13 @@ std::string_view pageTitle(OptionsMenuPage page)
         return "Wipe off saves?";
 #endif
     }
-    return "Options";
+    return tr(ShellText::Options);
 }
 
 std::string_view pageMessage(const OptionsMenuState& state)
 {
     if (state.page == OptionsMenuPage::QuitConfirmation)
-        return "Return to the desktop?";
+        return tr(ShellText::OptionsReturnToDesktop);
 #if SOKOBAN_ENABLE_DEBUG_UI
     if (state.page == OptionsMenuPage::WipeConfirmation)
         return "Erase all campaign play saves and restart the main campaign? Settings and Maker work are kept.";
@@ -620,23 +672,23 @@ void appendMainRows(
     rows.push_back({
         .id = OptionsMenuRowId::Graphics,
         .kind = OptionsMenuRowKind::Button,
-        .label = "Graphics",
+        .label = tr(ShellText::OptionsGraphics),
     });
     rows.push_back({
         .id = OptionsMenuRowId::Audio,
         .kind = OptionsMenuRowKind::Button,
-        .label = "Audio",
+        .label = tr(ShellText::OptionsAudio),
     });
     rows.push_back({
         .id = OptionsMenuRowId::Controls,
         .kind = OptionsMenuRowKind::Button,
-        .label = "Controls",
+        .label = tr(ShellText::OptionsControls),
     });
     if (state.allowTitleExit) {
         rows.push_back({
             .id = OptionsMenuRowId::ExitToTitle,
             .kind = OptionsMenuRowKind::Button,
-            .label = "Start menu",
+            .label = tr(ShellText::OptionsStartMenu),
         });
     }
 #if SOKOBAN_ENABLE_DEBUG_UI
@@ -645,16 +697,24 @@ void appendMainRows(
     rows.push_back({
         .id = OptionsMenuRowId::UiScale,
         .kind = OptionsMenuRowKind::Slider,
-        .label = "UI Scale",
+        .label = tr(ShellText::OptionsUiScale),
         .sliderValue = settings.video.uiScale(),
         .sliderMinimum = config::minimumUiScalePercent / 100.0f,
         .sliderMaximum = config::maximumUiScalePercent / 100.0f,
     });
-    rows.push_back({ .id = OptionsMenuRowId::Back, .label = "Back" });
+    rows.push_back({
+        .id = OptionsMenuRowId::Language,
+        .kind = OptionsMenuRowKind::StepperChoice,
+        .label = tr(ShellText::OptionsLanguage),
+        .choices = languageChoices(),
+        .choiceValue = languageChoiceValue(settings),
+    });
+    rows.push_back(
+        { .id = OptionsMenuRowId::Back, .label = tr(CommonText::Back) });
     rows.push_back({
         .id = OptionsMenuRowId::Quit,
         .kind = OptionsMenuRowKind::Button,
-        .label = "Quit Game",
+        .label = tr(ShellText::OptionsQuitGame),
         .tone = OptionsMenuRowTone::Danger,
         .flexibleSpaceBefore = true,
         .dividerBefore = true,
@@ -671,41 +731,41 @@ void appendGraphicsRows(
         {
             .id = OptionsMenuRowId::AntiAliasing,
             .kind = OptionsMenuRowKind::SegmentedChoice,
-            .label = "Anti-aliasing",
+            .label = tr(ShellText::OptionsAntiAliasing),
             .choices = sampleCountChoices,
             .choiceValue = settings.video.antiAliasingSamples,
         },
         {
             .id = OptionsMenuRowId::Vsync,
             .kind = OptionsMenuRowKind::Toggle,
-            .label = "VSync",
+            .label = tr(ShellText::OptionsVsync),
             .toggleValue = settings.video.vsync,
         },
         {
             .id = OptionsMenuRowId::AllowTearing,
             .kind = OptionsMenuRowKind::Toggle,
-            .label = "Allow tearing",
+            .label = tr(ShellText::OptionsAllowTearing),
             .toggleValue = settings.video.allowTearing,
             .enabled = !settings.video.vsync,
         },
         {
             .id = OptionsMenuRowId::FrameRateLimit,
             .kind = OptionsMenuRowKind::StepperChoice,
-            .label = "Frame rate limit",
+            .label = tr(ShellText::OptionsFrameRateLimit),
             .choices = frameRateLimitChoices,
             .choiceValue = settings.video.frameRateLimit,
         },
         {
             .id = OptionsMenuRowId::RenderScalePreset,
             .kind = OptionsMenuRowKind::SegmentedChoice,
-            .label = "Render scale",
+            .label = tr(ShellText::OptionsRenderScale),
             .choices = renderScaleChoices,
             .choiceValue = settings.video.renderScalePercent,
         },
         {
             .id = OptionsMenuRowId::CustomRenderScale,
             .kind = OptionsMenuRowKind::CustomRenderScale,
-            .label = "Custom",
+            .label = tr(ShellText::OptionsCustom),
             .sliderValue =
                 static_cast<float>(state.customRenderScalePreview.value_or(
                     settings.video.customRenderScalePercent)) /
@@ -716,7 +776,7 @@ void appendGraphicsRows(
         {
             .id = OptionsMenuRowId::Exposure,
             .kind = OptionsMenuRowKind::Slider,
-            .label = "Exposure",
+            .label = tr(ShellText::OptionsExposure),
             .sliderValue = settings.video.exposureEv,
             .sliderMinimum = minimumExposureEv,
             .sliderMaximum = maximumExposureEv,
@@ -725,27 +785,27 @@ void appendGraphicsRows(
         {
             .id = OptionsMenuRowId::AmbientOcclusion,
             .kind = OptionsMenuRowKind::Toggle,
-            .label = "Ambient occlusion",
+            .label = tr(ShellText::OptionsAmbientOcclusion),
             .toggleValue = settings.video.ambientOcclusion,
         },
         {
             .id = OptionsMenuRowId::AmbientOcclusionStrength,
             .kind = OptionsMenuRowKind::Slider,
-            .label = "AO strength",
+            .label = tr(ShellText::OptionsAoStrength),
             .sliderValue = settings.video.ambientOcclusionStrength,
             .enabled = settings.video.ambientOcclusion,
         },
         {
             .id = OptionsMenuRowId::Display,
             .kind = OptionsMenuRowKind::StepperChoice,
-            .label = "Display",
+            .label = tr(ShellText::OptionsDisplay),
             .choices = displayChoices,
             .choiceValue = displayIndex(settings),
         },
         {
             .id = OptionsMenuRowId::Back,
             .kind = OptionsMenuRowKind::Button,
-            .label = "Back",
+            .label = tr(CommonText::Back),
             .flexibleSpaceBefore = true,
         },
     };
@@ -760,25 +820,25 @@ void appendAudioRows(
         {
             .id = OptionsMenuRowId::MasterVolume,
             .kind = OptionsMenuRowKind::Slider,
-            .label = "Master volume",
+            .label = tr(ShellText::OptionsMasterVolume),
             .sliderValue = settings.audio.masterVolume,
         },
         {
             .id = OptionsMenuRowId::MusicVolume,
             .kind = OptionsMenuRowKind::Slider,
-            .label = "Music volume",
+            .label = tr(ShellText::OptionsMusicVolume),
             .sliderValue = settings.audio.musicVolume,
         },
         {
             .id = OptionsMenuRowId::SoundVolume,
             .kind = OptionsMenuRowKind::Slider,
-            .label = "Sound effects volume",
+            .label = tr(ShellText::OptionsSoundVolume),
             .sliderValue = settings.audio.soundVolume,
         },
         {
             .id = OptionsMenuRowId::Back,
             .kind = OptionsMenuRowKind::Button,
-            .label = "Back",
+            .label = tr(CommonText::Back),
             .flexibleSpaceBefore = true,
         },
     };
@@ -797,12 +857,13 @@ void appendControlsRows(
     });
     for (const auto& binding : orderedActionDefinitions) {
         if (binding.group != InputActionGroup::Controls ||
-            !matchesSearchTerms(binding.label, state.controlsFilter))
+            !matchesSearchTerms(
+                inputActionLabel(binding.action), state.controlsFilter))
             continue;
         rows.push_back({
             .id = rowForAction(binding.action),
             .kind = OptionsMenuRowKind::Binding,
-            .label = binding.label,
+            .label = inputActionLabel(binding.action),
             .tone = state.capturingAction == binding.action
                 ? OptionsMenuRowTone::Accent
                 : OptionsMenuRowTone::Normal,
@@ -811,7 +872,7 @@ void appendControlsRows(
     rows.push_back({
         .id = OptionsMenuRowId::ResetBindings,
         .kind = OptionsMenuRowKind::Button,
-        .label = "Reset To Defaults",
+        .label = tr(ShellText::OptionsResetToDefaults),
         .flexibleSpaceBefore = true,
     });
 #if SOKOBAN_ENABLE_DEBUG_UI
@@ -819,14 +880,14 @@ void appendControlsRows(
         rows.push_back({
             .id = OptionsMenuRowId::EditorControls,
             .kind = OptionsMenuRowKind::Button,
-            .label = "Editor Controls",
+            .label = tr(ShellText::OptionsEditorControls),
         });
     }
 #endif
     rows.push_back({
         .id = OptionsMenuRowId::Back,
         .kind = OptionsMenuRowKind::Button,
-        .label = "Back",
+        .label = tr(CommonText::Back),
     });
 }
 
@@ -843,13 +904,14 @@ void appendEditorControlsRows(
     });
     for (const auto& binding : orderedActionDefinitions) {
         if (binding.group != editorActionGroup(state.editorControlsSection) ||
-            !matchesSearchTerms(binding.label, state.controlsFilter)) {
+            !matchesSearchTerms(
+                inputActionLabel(binding.action), state.controlsFilter)) {
             continue;
         }
         rows.push_back({
             .id = rowForAction(binding.action),
             .kind = OptionsMenuRowKind::Binding,
-            .label = binding.label,
+            .label = inputActionLabel(binding.action),
             .tone = state.capturingAction == binding.action
                 ? OptionsMenuRowTone::Accent
                 : OptionsMenuRowTone::Normal,
@@ -858,7 +920,7 @@ void appendEditorControlsRows(
     rows.push_back({
         .id = OptionsMenuRowId::Back,
         .kind = OptionsMenuRowKind::Button,
-        .label = "Back",
+        .label = tr(CommonText::Back),
         .flexibleSpaceBefore = true,
     });
 }
@@ -870,12 +932,12 @@ void appendQuitConfirmationRows(FrameArray<OptionsMenuRow>& rows)
         {
             .id = OptionsMenuRowId::CancelQuit,
             .kind = OptionsMenuRowKind::Button,
-            .label = "Cancel",
+            .label = tr(CommonText::Cancel),
         },
         {
             .id = OptionsMenuRowId::ConfirmQuit,
             .kind = OptionsMenuRowKind::Button,
-            .label = "Quit",
+            .label = tr(ShellText::OptionsQuit),
             .tone = OptionsMenuRowTone::Danger,
         },
     };
@@ -911,14 +973,19 @@ FrameArray<OptionsMenuRow> optionsMenuFrameRows(
 #if SOKOBAN_ENABLE_DEBUG_UI
     case OptionsMenuPage::Developer:
         rows = {
-            { .id = OptionsMenuRowId::WipeSaves, .label = "wipe off saves", .tone = OptionsMenuRowTone::Danger },
-            { .id = OptionsMenuRowId::Back, .label = "Back" },
+            { .id = OptionsMenuRowId::WipeSaves,
+              .label = "wipe off saves",
+              .tone = OptionsMenuRowTone::Danger },
+            { .id = OptionsMenuRowId::Back, .label = tr(CommonText::Back) },
         };
         break;
     case OptionsMenuPage::WipeConfirmation:
         rows = {
-            { .id = OptionsMenuRowId::CancelWipe, .label = "Cancel" },
-            { .id = OptionsMenuRowId::ConfirmWipe, .label = "wipe off saves", .tone = OptionsMenuRowTone::Danger },
+            { .id = OptionsMenuRowId::CancelWipe,
+              .label = tr(CommonText::Cancel) },
+            { .id = OptionsMenuRowId::ConfirmWipe,
+              .label = "wipe off saves",
+              .tone = OptionsMenuRowTone::Danger },
         };
         break;
 #endif
@@ -1032,6 +1099,10 @@ OptionsMenuReduction reduceOptionsMenu(
                     break;
                 case OptionsMenuRowId::Display:
                     applyDisplayMode(settings, selection.value);
+                    break;
+                case OptionsMenuRowId::Language:
+                    settings.locale.language =
+                        languageForChoice(selection.value);
                     break;
                 case OptionsMenuRowId::BindingDevice:
                     result.state.controlsBindingDevice =
@@ -1637,9 +1708,12 @@ void drawSliderRow(const OptionsRowDraw& d)
         const int tenths =
             static_cast<int>(std::round(row.sliderValue * 10.0f));
         const int magnitude = std::abs(tenths);
-        displayValue = (tenths > 0 ? "+" : (tenths < 0 ? "-" : "")) +
+        const std::string stops = (tenths > 0 ? "+" : (tenths < 0 ? "-" : "")) +
             std::to_string(magnitude / 10) + "." +
-            std::to_string(magnitude % 10) + " EV";
+            std::to_string(magnitude % 10);
+        TextBuffer<48> exposure;
+        displayValue = exposure.format(
+            ShellText::OptionsExposureValue, { { "value", stops } });
     } else {
         displayValue = std::to_string(static_cast<int>(
                            std::round(value * 100.0f))) +
@@ -1706,18 +1780,21 @@ void drawCustomRenderScaleRow(const OptionsRowDraw& d)
             .height = static_cast<uint32_t>(std::max(viewport.y, 0.0f)),
         },
         effectiveScale);
-    char resolution[64] {};
-    std::snprintf(
-        resolution,
-        sizeof(resolution),
-        "%u x %u internal",
-        internal.width,
-        internal.height);
+    TextBuffer<96> resolutionText;
+    const std::string_view resolution = resolutionText.format(
+        ShellText::OptionsInternalResolution,
+        { { "width", internal.width }, { "height", internal.height } });
     const auto detail = layout.tree.rect(rowLayout.detail);
     const float detailSize = std::min(detail.size.y, 18.0f * d.contentScale);
     ui.text(detail.position, resolution, uiTheme::mutedInk, detailSize);
-    const std::string percentage = std::to_string(percentValue) +
-        (row.enabled ? "%" : "% saved");
+    TextBuffer<64> percentageText;
+    const std::string_view percentage = row.enabled
+        ? formatTextTo(
+              percentageText.storage(),
+              "{percent}%",
+              { { "percent", percentValue } })
+        : percentageText.format(
+              ShellText::OptionsPercentSaved, { { "percent", percentValue } });
     menuKit::trailingText(ui, detail, percentage, uiTheme::mutedInk, detailSize);
 }
 
@@ -1770,8 +1847,8 @@ void drawBindingRow(const OptionsRowDraw& d)
             row.label,
             capturing
                 ? (state.controlsBindingDevice == BindingDeviceClass::Keyboard
-                       ? "Press a key..."
-                       : "Press a controller input...")
+                       ? tr(ShellText::OptionsPressKey)
+                       : tr(ShellText::OptionsPressControllerInput))
                 : actionBindingsDisplay(
                       settings.input,
                       *action,
@@ -2004,7 +2081,7 @@ std::optional<OptionsMenuIntent> OptionsMenuView::draw(
                 .enabled = !state.capturingAction,
                 .extendSelection = input.extendTextSelection,
                 .pressAlreadyHandled = pressHandled,
-                .placeholder = "Search actions (Ctrl+F)",
+                .placeholder = tr(ShellText::OptionsSearchActions),
                 .textSize = searchTextSize_,
             });
         textCaret_ = field.caret;
@@ -2078,9 +2155,10 @@ std::optional<OptionsMenuIntent> OptionsMenuView::draw(
                 return row.kind == OptionsMenuRowKind::Binding;
             });
         const std::string_view hint = state.capturingAction
-            ? (editorPage ? "Hold Ctrl, Shift or Alt for a chord. Esc cancels."
-                          : "Esc or Start cancels. Menu controls stay assigned.")
-            : (empty ? "No matching actions." : "Choose a tab, then confirm a row to remap it.");
+            ? (editorPage ? tr(ShellText::OptionsChordHint)
+                          : tr(ShellText::OptionsCaptureCancelHint))
+            : (empty ? tr(ShellText::OptionsNoMatchingActions)
+                     : tr(ShellText::OptionsRemapHint));
         const auto bounds = layout.tree.rect(controlsPrompt);
         ui.centeredText(bounds, hint, uiTheme::mutedInk,
             fittedTextSize(ui, hint, 17.0f * verticalScale, bounds.size.x));

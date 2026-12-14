@@ -1,6 +1,6 @@
 # Sokoban 3D handoff
 
-Updated 2026-12-03. This file describes current operating guidance, implementation
+Updated 2026-12-14. This file describes current operating guidance, implementation
 contracts and known limitations. [README.md](README.md) covers player controls,
 authoring formats, supported commands and packaging.
 
@@ -26,6 +26,12 @@ The player UI shapes UTF-8 with HarfBuzz and SheenBidi, uses FreeType coverage
 for small text and analytic outlines for large text, and supports inline vector
 and texture icons. See [docs/text-rendering.md](docs/text-rendering.md).
 
+Text a player reads comes from a registry and is read in the active language
+with `tr()`. English is compiled in; other languages are files under
+`assets/localization/`. The game outside the Maker is converted and has a
+draft Brazilian Portuguese file; the Maker, lectern prose and campaign names
+are still English literals. See Localization contracts below.
+
 CTest is the source of truth for suite availability: use
 `ctest --preset dev --show-only`. SDK-free builds omit renderer/device suites;
 the package gate is Windows-only. Keep counts out of scripts and operating
@@ -38,6 +44,46 @@ remains release-signoff work in
 
 ## Current validation and limitations
 
+- Localization, 2026-12-14. Not built with MSVC, not run on a GPU and not
+  seen on a screen. Built as `headless-tests` on Ubuntu 24.04 with GCC 13 on
+  top of `e89d2078`, with `-DSDL_X11=OFF -DSDL_UNIX_CONSOLE_BUILD=ON` because
+  that machine lacked SDL's X11 extension headers, from a copy of the tree
+  whose `assets/` held only the manifest, the animation catalog, the fonts
+  and the input prompt sheets. Of the 129 suites 116 pass. The 13 others
+  fail there on the unchanged tree as well: twelve need models or textures,
+  and `profiler` ends in a segmentation fault that was not looked into.
+  `localization` is the new suite: every domain's keys are unique and its
+  rows have English; the Controls domain is `InputActions.def` row for row;
+  placeholders, doubled braces, numbers to the ends of their range and the
+  fixed-storage forms, which cut between characters; the plural categories
+  of ten languages; each way a language file can be wrong, by the line
+  that reports it; the English template reading back as the registry; the
+  active language, its fallback to English, the pseudo-language, and text
+  read before a reinstall staying valid; a saved or system language resolving
+  to an offered one; and `pt-BR.json` itself against the registry. `ui`
+  covers the Language row: its choices, the tag it saves, the menu and the
+  control names reading in the chosen language while markup still resolves
+  against the English labels. `content_pipeline` stages the language file
+  and refuses one with an unknown key, a dropped placeholder, another
+  language's tag or no file. `scene_preparation_allocations` holds the menus
+  to no allocation a frame with the formatted labels in them; the first
+  version of this work failed it with `trf`, which is why `TextBuffer`
+  exists. Clang 18 read the changed sources with `-Wshorten-64-to-32
+  -Wimplicit-int-conversion -Wimplicit-float-conversion` and raised nothing.
+  `Application.cpp`, `main.cpp`, `VulkanDiagnostics.cpp` and
+  `tools/ContentTool.cpp` are not in that preset: they were compiled without
+  linking, the first three against Khronos' Vulkan headers with developer
+  tools on and off. The fatal dialog's `MessageBoxW` path is Windows-only
+  and was not compiled at all. Limits: the Maker (about 1,100 strings),
+  lectern prose and campaign names are not converted; the Portuguese is a
+  machine draft that no native speaker has read; key names, `Pad` labels
+  and `FPS` are fixed text; no CJK font is bundled; a language file is read
+  at launch only; a label formatted into a `TextBuffer` is cut if a
+  translation outgrows it, and nothing checks that; a hero's or tile's
+  localized name has no caller until the Maker is converted. The tree at
+  `9c9ea49b` did not build with GCC: `-Werror=shadow` on `label` in
+  `MakerView.cpp` and `-Werror=range-loop-construct` in `RulesTests.cpp`
+  and `PlayerProfileTests.cpp`. All three are fixed here.
 - Two kinds of mirror, 2026-12-02. Not built with MSVC and not run on a GPU.
   Built as `ci-debug` on Ubuntu 24.04 with GCC 13 on top of `3c2987d0` and
   run on lavapipe. All 160 tests pass, in two full runs with nothing else
@@ -615,9 +661,13 @@ Known limitations:
   migrations. Define compatibility before promising public-release save
   upgrades.
 - Source models require a restart after edits.
-- Text supports the configured fallback scripts; color emoji, bitmap-only
-  fonts and a localization-resource system are not implemented. Additional
-  scripts need licensed fallback fonts.
+- Text supports the configured fallback scripts; color emoji and
+  bitmap-only fonts are not implemented. Additional scripts need licensed
+  fallback fonts, and none is bundled for Chinese, Japanese or Korean.
+- The Maker, lectern prose and campaign names are not localized. A review
+  of the Maker's literals, with a Portuguese draft for most, is in
+  `Claude outputs/localization/maker-review.json` on the owner's machine
+  (ignored by Git); see Localization contracts.
 - Maker decoration controls are documented in [README.md](README.md); the
   in-game Help covers the remaining Maker controls.
 
@@ -663,6 +713,74 @@ were recorded only here moved into those sections.
 - Reading a lectern pauses gameplay when there is no movement input. Walking
   away closes it; Activate or Back closes it and requires movement release
   before reopening the same book. Font limits live in `ui/LecternConfig.hpp`.
+
+## Localization contracts
+
+- Everything a player reads is a row in a registry and is read with `tr()`
+  (`engine/Text.hpp`). Logs, exception text, developer tools and anything
+  written to a file stay English and do not go through it.
+- A registry is a domain: one table of key and English. `Common`, `Shell`,
+  `Maker`, `MakerHelp` and `MakerGuide` are `.def` files under
+  `src/engine/text/`, each with an enum beside it (`ShellText::SlotEmpty`).
+  `Controls` is `InputActions.def`, keyed by an action's saved name;
+  `Heroes` is `characterRoster`, keyed by the name board files use; `Tiles`
+  is the tile table, keyed by `tileTypeDisplayName` with everything but
+  letters and digits removed. `Localization.cpp` lists them. Append rows.
+  A key is what a language file names, so renaming one, or a tile, orphans
+  its translations and staging fails until the files follow.
+- English is compiled in. `tr()` returns it when no language is active or
+  the language lacks the entry, so text exists before content loads and a
+  half-translated language is usable. Language tables are never freed: a
+  view from `tr()` stays valid for the process, in the language it was read
+  in. Do not keep one across frames if it should follow a language change.
+- Never build a sentence by joining pieces. Register the whole sentence
+  with `{name}` placeholders and fill it with `trf`. A counted string is
+  `SOKOBAN_TEXT_PLURAL(Id, "one", "other")` read with `trn`, which picks the
+  language's CLDR category; `pluralCategory` lists the languages it knows
+  and counts any other as English does.
+- Drawing code that runs every frame must not allocate, and
+  `scene_preparation_allocations` holds the menus to that. `trf` and `trn`
+  return `std::string`; a label rebuilt every frame uses `TextBuffer<N>`,
+  `formatTextTo` or `trnTo`. Size the buffer for the longest translation:
+  text that does not fit is cut at a character boundary, silently.
+- A table built before a language is known holds `Text`, never a `tr()`
+  result: `Text` is a registered string read on use, or `Text::fixed` for
+  text that is the same everywhere. A namespace-scope or `static` table
+  initialized with `tr()` would freeze in English. `OptionsMenuChoice` is
+  the model, and the Maker's tables need the same when they are converted.
+- `InputActionDefinition::label`, `tileTypeName`, `tileTypeDisplayName` and
+  the roster's `displayName` stay English, because lectern markup, files,
+  developer tools and tests refer to them. What a player sees comes from
+  `inputActionLabel`, `tileTypeLocalizedName` and `characterLocalizedName`.
+- A language is `assets/localization/<tag>.json` (format 1: `language`,
+  `name`, optional `comment`, and `strings` by domain and key; a counted
+  string is an object of plural forms) and its tag in
+  `config::shippedLanguages`. Staging copies exactly those files and fails
+  on a key or domain the registry lacks, a placeholder or `<!action!>` tag
+  that differs from the English (tags are compared as written), a plural
+  form the language does not use, or a counted string without `other`. The
+  game applies the same checks, logs a file that fails them and leaves that
+  language out; a language file is never a reason for a launch to fail. A
+  missing entry is not an error: the `Language pt-BR: N of M strings
+  translated` log line counts the rest.
+- `sokoban_content_tool --language-template <file>` writes every key with
+  its English, which is what a translator starts from.
+- The saved choice is `settings.locale.language`, a BCP 47 tag; absent
+  follows the system. `Application::applyLanguage` resolves it against
+  `SDL_GetPreferredLocales`: the same tag, then the same language from
+  another country, then English. The Language row in Options lists "System
+  default", English and each installed language under its own name.
+- Developer builds also install the pseudo-language `qps-ploc`: accented,
+  padded English in brackets. Text on screen without brackets did not come
+  through `tr()`; text that is cut has no room for a longer language.
+- The fatal error dialog is UTF-8 handed to `MessageBoxW`. Do not go back
+  to `MessageBoxA`, which reads it in the system code page.
+- Next step: the Maker. Its literals were reviewed on 2026-12-14 against
+  `9c9ea49b`; the result, keyed by English text, is in
+  `Claude outputs/localization/maker-review.json` (ignored by Git, on the
+  owner's machine): which are player-facing, a Portuguese draft for 830 of
+  them, which sit in static tables, and 117 fragments that must first be
+  rewritten as whole sentences. `MakerTileGuide.hpp` was not reviewed.
 
 ## Build and validation
 
@@ -924,8 +1042,9 @@ and the required real-device checks are recorded.
   may request snapshots through the documented synchronized boundary. Flush and
   channel replacement return revisions and a typed durable/retryable outcome;
   an empty queue is not evidence that bytes reached storage.
-- The player profile writer uses format 42. The reader migrates format 41 puzzle progress and checkpoints. Bump `currentPlayerProfileFormat`
-  when the document shape or meaning changes. `SaveStore` renames files older than format 41
+- The player profile writer uses format 43, which added `settings.locale`. The reader migrates format 41 puzzle progress and checkpoints
+  and reads format 42 as it is. Bump `currentPlayerProfileFormat`
+  when the document shape or meaning changes. `SaveStore` renames files older than `oldestReadablePlayerProfileFormat` (41)
   to `.obsolete-format-<N>-<stamp>`.
   A decoded valid profile remains usable if promotion cannot be persisted.
   Future formats stay on disk for a compatible build.

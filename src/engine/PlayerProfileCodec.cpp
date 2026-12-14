@@ -1522,7 +1522,7 @@ void parseSettingsSection(PlayerProfile& profile, const Json& settings)
 {
     rejectUnknownProperties(
         settings,
-        { "gameplay", "audio", "video", "input" },
+        { "gameplay", "audio", "video", "input", "locale" },
         "settings");
 
     const Json& gameplay = requiredProperty(settings, "gameplay", "settings");
@@ -1584,6 +1584,19 @@ void parseSettingsSection(PlayerProfile& profile, const Json& settings)
     profile.settings.input = inputBindingsFromJson(
         requiredProperty(settings, "input", "settings"),
         "settings.input");
+
+    // Added in format 43. A format 42 document has no locale, and the
+    // language then follows the system.
+    if (settings.contains("locale")) {
+        const Json& locale = settings["locale"];
+        requireObject(locale, "settings.locale");
+        rejectUnknownProperties(locale, { "language" }, "settings.locale");
+        // Absent means "follow the system"; the writer leaves it out then.
+        if (locale.contains("language")) {
+            profile.settings.locale.language =
+                stringProperty(locale, "language", "settings.locale");
+        }
+    }
 }
 
 template <bool RetainHistory, typename Json>
@@ -1729,7 +1742,11 @@ std::string PlayerProfile::serialize(ProfileSections sections, bool validate) co
                 { "windowMaximized", normalized.settings.video.windowMaximized },
             } },
             { "input", inputBindingsToJson(normalized.settings.input) },
+            { "locale", ProfileJson::object() },
         };
+        if (!normalized.settings.locale.language.empty()) {
+            root["settings"]["locale"]["language"] = normalized.settings.locale.language;
+        }
     }
 
     // The writer already has the entire document in memory. Run the same
@@ -1777,7 +1794,7 @@ DecodedPlayerProfile decodePlayerProfile(std::string_view text)
         if (format < 1 || format > currentPlayerProfileFormat) {
             throw UnsupportedPlayerProfileFormat(format);
         }
-        if (format < 41) throw ObsoletePlayerProfileFormat(format);
+        if (format < oldestReadablePlayerProfileFormat) throw ObsoletePlayerProfileFormat(format);
         if (format == 41) {
             if (root.contains("progress")) migrateFormat41(root.at("progress"));
             if (root.contains("settings")) {

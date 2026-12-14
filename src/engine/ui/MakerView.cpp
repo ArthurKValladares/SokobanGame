@@ -1843,8 +1843,9 @@ void appendDecorationControls(
     };
     const auto* selected = panel.selected && *panel.selected < panel.decorations.size()
         ? &panel.decorations[*panel.selected] : nullptr;
-    if (const auto label = selected ? editableName(*selected) : std::nullopt) {
-        inspector.heading(*label);
+    if (const auto selectedName =
+            selected ? editableName(*selected) : std::nullopt) {
+        inspector.heading(*selectedName);
         const auto modeButton = [&](std::string_view label, Mode mode) {
             return control(label, { .command = Command::SetGizmo, .gizmo = mode },
                 panel.gizmo == mode ? Tone::Accent : Tone::Normal);

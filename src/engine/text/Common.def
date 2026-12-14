@@ -1,0 +1,15 @@
+// Words shared by every screen. Rows are SOKOBAN_TEXT(Id, "English"); the
+// Id is the key in a language file. Append new rows; see engine/Text.hpp.
+
+SOKOBAN_TEXT(Back, "Back")
+SOKOBAN_TEXT(Cancel, "Cancel")
+SOKOBAN_TEXT(Delete, "Delete")
+SOKOBAN_TEXT(Save, "Save")
+SOKOBAN_TEXT(Rename, "Rename")
+SOKOBAN_TEXT(Restore, "Restore")
+SOKOBAN_TEXT(Previous, "Previous")
+SOKOBAN_TEXT(Next, "Next")
+SOKOBAN_TEXT(Apply, "Apply")
+SOKOBAN_TEXT(On, "On")
+SOKOBAN_TEXT(Off, "Off")
+SOKOBAN_TEXT(Unbound, "Unbound")

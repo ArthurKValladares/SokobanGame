@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/text/ShellText.hpp"
 #include "engine/ui/Ui.hpp"
 #include "engine/ui/UiTextEdit.hpp"
 #include "engine/ui/UiTextField.hpp"
@@ -31,7 +32,9 @@ struct UiColorPickerAction {
 // A native modal whose pending color belongs to the picker until Apply.
 class UiColorPicker {
 public:
-    void open(Vec3 initial, std::string_view title = "Group Color");
+    void open(
+        Vec3 initial,
+        std::string_view title = tr(ShellText::ColorGroupTitle));
     void setError(std::string_view error);
     [[nodiscard]] Vec3 color() const { return color_; }
     [[nodiscard]] UiColorPickerAction draw(

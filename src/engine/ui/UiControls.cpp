@@ -1,4 +1,5 @@
 #include "engine/ui/UiControls.hpp"
+#include "engine/text/CommonText.hpp"
 #include "engine/ui/UiTheme.hpp"
 
 #include <algorithm>
@@ -158,9 +159,6 @@ bool slider(
     ui.paperRect({ corner, knobSize }, ink(focused ? uiTheme::focusKnob : uiTheme::brass),
         !enabled ? UiPaper::Disabled : (dragging ? UiPaper::Pressed : UiPaper::Handle), scale);
     ui.rect({ corner + inset, knobSize - inset * 2.0f }, ink(uiTheme::field));
-    const float stripe = knobWidth * 0.21f;
-    ui.rect({ { knobX - stripe * 0.5f, corner.y + inset.y },
-        { stripe, knobWidth - 2.0f * inset.y } }, ink(uiTheme::brass));
     return std::abs(value - oldValue) > 0.0001f;
 }
 
@@ -206,8 +204,12 @@ bool checkbox(
     ui.rect({ thumbPos + inset, Vec2 { thumb, thumb } - inset * 2.0f }, uiTheme::field);
     const Vec4 labelInk = enabled ? uiTheme::ink : uiTheme::mutedInk;
     if (stateWidth > 0.0f) {
-        ui.centeredText({ { end - stateWidth, rect.position.y }, { stateWidth, rect.size.y } },
-            value ? "On" : "Off", labelInk, 18.0f * scale);
+        ui.centeredText(
+            { { end - stateWidth, rect.position.y },
+              { stateWidth, rect.size.y } },
+            value ? tr(CommonText::On) : tr(CommonText::Off),
+            labelInk,
+            18.0f * scale);
     }
     const float nominal = 23.0f * scale;
     const float labelWidth = ui.measureText(label, nominal).x;

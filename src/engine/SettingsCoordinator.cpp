@@ -24,6 +24,7 @@ SettingsEffects SettingsCoordinator::initialize()
     };
     effects.audio = profile_.settings.audio;
     effects.input = profile_.settings.input;
+    effects.language = profile_.settings.locale.language;
     effects.presentation = PresentationPolicy {
         .vsync = profile_.settings.video.vsync,
         .allowTearing = profile_.settings.video.allowTearing,
@@ -89,6 +90,9 @@ SettingsEffects SettingsCoordinator::applyUserSettings(
     }
     if (!(oldSettings.input == profile_.settings.input)) {
         effects.input = profile_.settings.input;
+    }
+    if (!(oldSettings.locale == profile_.settings.locale)) {
+        effects.language = profile_.settings.locale.language;
     }
     effects.saveProgress = true;
     effects.saveSettings = true;

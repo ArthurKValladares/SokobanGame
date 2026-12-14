@@ -1,0 +1,4 @@
+// The Maker's tile guide. Rows are SOKOBAN_TEXT(Id, "English"); see
+// engine/Text.hpp.
+
+SOKOBAN_TEXT(TileGuide, "Tile guide")

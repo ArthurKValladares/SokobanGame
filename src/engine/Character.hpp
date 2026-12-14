@@ -81,6 +81,10 @@ static_assert([] {
         ? index : static_cast<std::size_t>(CharacterType::Rogue)];
 }
 
+// The hero's name in the active language; `displayName` in the roster is
+// its English. Defined in Localization.cpp, beside the registry it reads.
+[[nodiscard]] std::string_view characterLocalizedName(CharacterType type);
+
 [[nodiscard]] constexpr std::string_view characterTypeName(CharacterType type)
 {
     return characterDefinition(type).name;

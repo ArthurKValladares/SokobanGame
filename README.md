@@ -48,6 +48,9 @@ pipeline, and a headless editor model exposed through ImGui developer tools.
   GLTF models, skeletal animation, and real-font UI.
 - Main menu, save-slot selection, options, remappable SDL3 keyboard/gamepad
   input, and animated top-down camera pitch.
+- A language setting. English is built in; other languages are files, and a
+  draft Brazilian Portuguese covers the menus, options and control names.
+  The Maker and lectern text are English only for now. See [Languages](#languages).
 - Shaped Unicode text with hinted small-size coverage, scalable analytic
   outlines, and inline vector/texture icons. See [text rendering](docs/text-rendering.md).
 - Versioned profiles with atomic writes, backups, corrupt-save recovery,
@@ -148,8 +151,8 @@ value, including values above 10x. Rendering and editor input stay at normal
 speed while gameplay, animation, transitions, timers, and particle effects
 advance from the same scaled simulation clock.
 
-Profile format 42 stores settings, per-puzzle progress and checkpoints.
-Format 41 saves migrate on load. Older versions are renamed to `<name>.obsolete-format-<N>-<stamp>`
+Profile format 43 stores settings, including the chosen language, per-puzzle
+progress and checkpoints. Formats 41 and 42 migrate on load. Older versions are renamed to `<name>.obsolete-format-<N>-<stamp>`
 in the save directory and the game starts fresh.
 
 Keyboard and Controller tabs show and remap their
@@ -737,6 +740,72 @@ The signed preset signs and verifies the game executable before staging, then
 signs and verifies the final installer with SHA-256 and an RFC 3161 timestamp.
 It fails rather than emitting an unsigned artifact when the certificate or
 signing tools are unavailable.
+
+## Languages
+
+**Options → Language** lists "System default", English and every language
+the package ships. System default follows the operating system's preferred
+languages and falls back to English. The choice is saved with the other
+settings.
+
+Text the game shows is registered in `src/engine/text/*.def`:
+
+```cpp
+SOKOBAN_TEXT(SlotEmpty, "Empty")
+SOKOBAN_TEXT(SlotDeleteQuestion, "Delete slot {slot}?")
+SOKOBAN_TEXT_PLURAL(SlotPuzzlesSolved, "{count} puzzle solved", "{count} puzzles solved")
+```
+
+and read where it is drawn:
+
+```cpp
+tr(ShellText::SlotEmpty)
+trf(ShellText::SlotDeleteQuestion, { { "slot", slot + 1 } })
+trn(ShellText::SlotPuzzlesSolved, solved)
+```
+
+A label rebuilt every frame formats into a `TextBuffer` instead of `trf`,
+because the menus may not allocate. Control, hero and tile names are not
+repeated in a `.def` file: they come from `InputActions.def`, the hero
+roster and the tile table. `HANDOFF.md` has the rules.
+
+A language is one file, `assets/localization/<tag>.json`:
+
+```json
+{
+  "format": 1,
+  "language": "pt-BR",
+  "name": "Português (Brasil)",
+  "strings": {
+    "Shell": {
+      "SlotEmpty": "Vazio",
+      "SlotDeleteQuestion": "Excluir o espaço {slot}?",
+      "SlotPuzzlesSolved": { "one": "{count} puzzle resolvido", "other": "{count} puzzles resolvidos" }
+    }
+  }
+}
+```
+
+To add one:
+
+1. Write every key with its English to start from:
+   `sokoban_content_tool --language-template en.json`.
+2. Translate it, keep each `{placeholder}` and `<!action!>` tag as written,
+   and save it as `assets/localization/<tag>.json`. An entry you leave out
+   shows in English.
+3. Add the tag to `config::shippedLanguages` in
+   `src/engine/LocalizationConfig.hpp`.
+4. If the script is not Latin, Greek, Cyrillic, Arabic, Hebrew or
+   Devanagari, add a licensed font for it to the UI fallback fonts.
+
+Content staging checks every shipped language against the registry and fails
+the build on a key that no longer exists or a placeholder that does not
+match. The `localization` test does the same for the files in the source
+tree.
+
+Developer builds add a pseudo-language to the list: accented English, padded
+by a third, in brackets. Anything on screen without brackets is text that
+has not been converted, and anything cut off needs more room.
 
 ## Crash and Log Diagnostics
 

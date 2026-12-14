@@ -410,6 +410,10 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
 // and shown as "Magic Mirror ...", and a plain one is stored as
 // "Plain Mirror ..." and shown as "Mirror ...".
 [[nodiscard]] std::string_view tileTypeDisplayName(TileType type);
+// tileTypeDisplayName() in the active language, for anything a player
+// reads. The two above stay English: files, developer tools and tests name
+// tiles by them. Defined in Localization.cpp, beside the registry it reads.
+[[nodiscard]] std::string_view tileTypeLocalizedName(TileType type);
 // Clockwise visual turns. Directional tiles encode their orientation in the
 // tile type; other tiles retain their type and can use authored rotation data.
 [[nodiscard]] TileType rotateTileType(TileType type, int quarterTurns);

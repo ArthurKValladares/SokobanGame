@@ -1,4 +1,6 @@
 #include "engine/CrashDiagnostics.hpp"
+#include "engine/PathText.hpp"
+#include "engine/text/ShellText.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -110,20 +112,46 @@ std::optional<std::filesystem::path> writeMinidump() noexcept
 #endif
 }
 
+#ifdef _WIN32
+namespace {
+
+[[nodiscard]] std::wstring wideText(std::string_view utf8)
+{
+    if (utf8.empty()) return {};
+    const int length = MultiByteToWideChar(
+        CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()), nullptr, 0);
+    if (length <= 0) return {};
+    std::wstring wide(static_cast<std::size_t>(length), L'\0');
+    (void)MultiByteToWideChar(
+        CP_UTF8, 0, utf8.data(), static_cast<int>(utf8.size()), wide.data(), length);
+    return wide;
+}
+
+} // namespace
+#endif
+
 std::string fatalErrorMessage(
     std::string_view cause,
     const std::filesystem::path& logPath,
     const std::optional<std::filesystem::path>& dumpPath)
 {
-    std::string message = "Sokoban 3D encountered a fatal error and must close.\n\n";
-    message += cause.empty() ? "No additional error detail was available." : cause;
+    // Composed from whole sentences in the active language. The cause is
+    // an exception's text and stays as it was thrown.
+    std::string message(tr(ShellText::FatalIntro));
+    message += "\n\n";
+    message += cause.empty() ? tr(ShellText::FatalNoDetail) : cause;
     if (!logPath.empty()) {
-        message += "\n\nDiagnostic log:\n" + logPath.string();
+        message += "\n\n";
+        message += tr(ShellText::FatalLog);
+        message += '\n' + pathText(logPath);
     }
     if (dumpPath) {
-        message += "\n\nCrash dump:\n" + dumpPath->string();
+        message += "\n\n";
+        message += tr(ShellText::FatalDump);
+        message += '\n' + pathText(*dumpPath);
     }
-    message += "\n\nPlease restart the game. If this repeats, include these files in a support report.";
+    message += "\n\n";
+    message += tr(ShellText::FatalAdvice);
     return message;
 }
 
@@ -134,13 +162,16 @@ void showFatalErrorDialog(
 {
     try {
         const std::string message = fatalErrorMessage(cause, logPath, dumpPath);
+        const std::string title(tr(ShellText::FatalTitle));
 #ifdef _WIN32
-        (void)MessageBoxA(
-            nullptr, message.c_str(), "Sokoban 3D - Fatal error",
+        // The text is UTF-8, which MessageBoxA would read in the system
+        // code page and garble in any language but English.
+        (void)MessageBoxW(
+            nullptr, wideText(message).c_str(), wideText(title).c_str(),
             MB_OK | MB_ICONERROR | MB_TASKMODAL);
 #else
         (void)SDL_ShowSimpleMessageBox(
-            SDL_MESSAGEBOX_ERROR, "Sokoban 3D - Fatal error",
+            SDL_MESSAGEBOX_ERROR, title.c_str(),
             message.c_str(), nullptr);
 #endif
     } catch (...) {

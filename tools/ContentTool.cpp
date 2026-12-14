@@ -1,8 +1,10 @@
 #include "engine/ContentPipeline.hpp"
+#include "engine/Localization.hpp"
 #include "engine/PuzzleProjectStore.hpp"
 
 #include <exception>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <system_error>
 #include <stdexcept>
@@ -65,6 +67,20 @@ int main(int argc, char** argv)
                 output = valueAfter(i, argc, argv, option);
             } else if (option == "--version") {
                 version = valueAfter(i, argc, argv, option);
+            } else if (option == "--language-template") {
+                // Every registered string with its English, as the language
+                // file a translator starts from. Needs no content roots.
+                const std::filesystem::path file =
+                    valueAfter(i, argc, argv, option);
+                std::ofstream template_(file, std::ios::binary);
+                template_ << sokoban::sourceLanguageTemplate();
+                if (!template_.flush()) {
+                    throw std::runtime_error(
+                        "cannot write the language template: " + file.string());
+                }
+                std::cout << "Wrote " << sokoban::sourceTextCount()
+                          << " strings to " << file.string() << '\n';
+                return 0;
             } else if (option == "--validate-only") {
                 validateOnly = true;
             } else if (option == "--texture-cache") {

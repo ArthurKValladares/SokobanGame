@@ -65,6 +65,17 @@ void UserSettings::normalize()
         video.windowHeight,
         config::minimumWindowHeight,
         config::maximumWindowHeight);
+    // A tag is letters, digits and hyphens. Anything else was not written
+    // by the options menu, and following the system is the safe reading.
+    const bool wellFormed = locale.language.size() <= 35 &&
+        std::all_of(locale.language.begin(), locale.language.end(), [](char character) {
+            return (character >= 'a' && character <= 'z') ||
+                (character >= 'A' && character <= 'Z') ||
+                (character >= '0' && character <= '9') || character == '-';
+        });
+    if (!wellFormed) {
+        locale.language.clear();
+    }
 }
 
 } // namespace sokoban

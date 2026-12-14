@@ -25,6 +25,7 @@
 #include "engine/BoardGroundGeometry.hpp"
 #include "engine/InputRouter.hpp"
 #include "engine/LaunchOptions.hpp"
+#include "engine/Localization.hpp"
 #include "engine/Input.hpp"
 #include "engine/GameplaySession.hpp"
 #include "engine/Puzzle.hpp"
@@ -119,6 +120,7 @@ struct StartupAssets {
     AnimationCatalog animations;
     FontAtlas font;
     InputPromptCatalog inputPrompts;
+    std::vector<LanguageCatalog> languages;
 };
 
 #if SOKOBAN_ENABLE_DEBUG_UI
@@ -256,6 +258,11 @@ private:
     void drawAssetLoadingOverlay(Vec2 viewport);
     void checkpointCurrentWorld(bool immediateSave);
     void applySettingsEffects(const SettingsEffects& effects);
+    // Makes the shipped languages selectable, and the pseudo-language too
+    // in a developer build.
+    void installLanguages(std::vector<LanguageCatalog> languages);
+    // Selects the saved language, or the system's when none is saved.
+    void applyLanguage(std::string_view saved);
     void persistProfile(bool immediate);
     void update(
         float dt,

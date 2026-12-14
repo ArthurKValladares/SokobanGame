@@ -1,5 +1,6 @@
 #include "engine/ContentPipeline.hpp"
 #include "engine/AtomicFile.hpp"
+#include "engine/Localization.hpp"
 #include "engine/render/SelectorRenderConfig.hpp"
 
 #include "engine/AnimationCatalog.hpp"
@@ -631,6 +632,29 @@ private:
         addAssetPath(
             "kenney_input-prompts_1.5/License.txt",
             "Kenney Input Prompts license");
+        // Language files are checked here as well as copied: a key the
+        // registry no longer has, or a placeholder that differs from the
+        // English, fails the build instead of reaching a player.
+        for (const std::string_view tag : config::shippedLanguages) {
+            const std::filesystem::path relative =
+                std::filesystem::path(config::localizationDirectory) /
+                (std::string(tag) + ".json");
+            const std::string label = "language file '" + std::string(tag) + "'";
+            addAssetPath(relative, label);
+            LanguageParseResult language =
+                loadLanguageCatalog(sourceFile(roots_.assets, relative, label));
+            if (language.ok() && language.catalog.tag != tag) {
+                language.problems.push_back(
+                    "\"language\" is " + language.catalog.tag + ", not " + std::string(tag));
+            }
+            if (!language.ok()) {
+                std::string message = label + " (" + relative.generic_string() + ") is not valid:";
+                for (const std::string& problem : language.problems) {
+                    message += "\n  " + problem;
+                }
+                throw std::runtime_error(message);
+            }
+        }
         manifest_ = AssetManifest::loadFromFile(
             roots_.assets / "manifest.json");
         const AssetManifest& manifest = *manifest_;

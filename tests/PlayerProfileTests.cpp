@@ -263,6 +263,44 @@ void testRoundTripAndBests()
         "settings require the current simulation speed field");
 }
 
+// The language choice came with format 43. It is a tag, or absent for
+// "follow the system", and a format 42 document simply has none.
+void testLanguagePersistence()
+{
+    using namespace sokoban;
+    PlayerProfile profile;
+    CHECK(profile.settings.locale.language.empty());
+    auto document = nlohmann::json::parse(profile.serialize(ProfileSections::SettingsOnly));
+    CHECK(document.at("format") == currentPlayerProfileFormat);
+    CHECK(document.at("settings").at("locale").empty());
+
+    profile.settings.locale.language = "pt-BR";
+    const std::string saved = profile.serialize(ProfileSections::SettingsOnly);
+    CHECK(nlohmann::json::parse(saved).at("settings").at("locale").at("language") == "pt-BR");
+    CHECK(decodePlayerProfile(saved).profile.settings.locale.language == "pt-BR");
+    CHECK(decodePlayerProfile(saved).profile.settings == profile.settings);
+
+    // The format before had no locale section; nothing else differs.
+    auto previous = nlohmann::json::parse(saved);
+    previous["format"] = 42;
+    previous.at("settings").erase("locale");
+    const auto migrated = decodePlayerProfile(previous.dump()).profile;
+    CHECK(migrated.settings.locale.language.empty());
+    CHECK(migrated.settings.video == profile.settings.video);
+
+    // Anything that is not a tag reads as "follow the system".
+    for (const char* invalid : { "pt BR", "../x", "pt_BR", "ação" }) {
+        profile.settings.locale.language = invalid;
+        CHECK(decodePlayerProfile(profile.serialize(ProfileSections::SettingsOnly))
+                  .profile.settings.locale.language.empty());
+    }
+    auto wrongType = nlohmann::json::parse(saved);
+    wrongType.at("settings").at("locale")["language"] = 7;
+    checkThrows([&] { (void)decodePlayerProfile(wrongType.dump()); }, "language must be a string");
+    wrongType.at("settings").at("locale") = { { "tongue", "pt-BR" } };
+    checkThrows([&] { (void)decodePlayerProfile(wrongType.dump()); }, "unknown locale property rejected");
+}
+
 void testUiScalePersistence()
 {
     using namespace sokoban;
@@ -273,7 +311,7 @@ void testUiScalePersistence()
     video.erase("uiScalePercent");
     CHECK(decodePlayerProfile(document.dump()).profile.settings.video.uiScalePercent == 125);
 
-    for (const auto [supplied, expected] : {
+    for (const auto& [supplied, expected] : {
             std::pair { 25, 75 }, std::pair { 100, 100 },
             std::pair { 137, 137 }, std::pair { 250, 175 } }) {
         video["uiScalePercent"] = supplied;
@@ -1297,13 +1335,13 @@ void testObsoleteProfilesAreSetAsideAndDoubleCorruption()
 {
     nlohmann::json obsoleteJson =
         nlohmann::json::parse(sokoban::PlayerProfile {}.serialize());
-    obsoleteJson["format"] = sokoban::currentPlayerProfileFormat - 2;
+    obsoleteJson["format"] = sokoban::oldestReadablePlayerProfileFormat - 1;
     const std::string obsolete = obsoleteJson.dump();
     try {
         (void)sokoban::decodePlayerProfile(obsolete);
         CHECK_MESSAGE(false, "an older format is not decoded");
     } catch (const sokoban::ObsoletePlayerProfileFormat& error) {
-        CHECK_MESSAGE(error.format() == sokoban::currentPlayerProfileFormat - 2,
+        CHECK_MESSAGE(error.format() == sokoban::oldestReadablePlayerProfileFormat - 1,
             "the obsolete format is reported");
     }
     checkThrows([] {
@@ -1316,7 +1354,7 @@ void testObsoleteProfilesAreSetAsideAndDoubleCorruption()
              std::filesystem::directory_iterator(directory)) {
             if (entry.path().filename().string().find(
                     ".obsolete-format-" + std::to_string(
-                        sokoban::currentPlayerProfileFormat - 2) + "-") !=
+                        sokoban::oldestReadablePlayerProfileFormat - 1) + "-") !=
                 std::string::npos) {
                 ++count;
             }
@@ -1946,6 +1984,7 @@ int main(int argc, char** argv)
         testEngineerInventoryProfileValidation();
         testRoundTripAndBests();
         testUiScalePersistence();
+        testLanguagePersistence();
         testProgressReset();
         testSectionedSerialization();
         testActivePuzzleCheckpointRoundTrip();

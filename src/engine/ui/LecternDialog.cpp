@@ -1,5 +1,7 @@
 #include "engine/ui/LecternDialog.hpp"
 
+#include "engine/text/CommonText.hpp"
+#include "engine/text/ShellText.hpp"
 #include "engine/ui/LecternConfig.hpp"
 #include "engine/ui/SelectorPrompt.hpp"
 #include "engine/ui/TextLayout.hpp"
@@ -211,7 +213,7 @@ void LecternDialog::rebuildLines(
             appendText(part.substr(position, begin - position), false);
             const std::size_t end = part.find("!>", begin + 2);
             if (end == std::string_view::npos) {
-                appendText("[Invalid keybind tag]", true);
+                appendText(tr(ShellText::LecternInvalidTag), true);
                 break;
             }
             const std::string_view name =
@@ -222,9 +224,13 @@ void LecternDialog::rebuildLines(
                       *context.bindings, *action, context.deviceClass)
                 : nullptr;
             if (!action)
-                appendText("[Unknown action: " + std::string(name) + "]", true);
+                appendText(
+                    trf(ShellText::LecternUnknownAction, { { "name", name } }),
+                    true);
             else if (!binding)
-                appendText("[Unbound action: " + std::string(name) + "]", true);
+                appendText(
+                    trf(ShellText::LecternUnboundAction, { { "name", name } }),
+                    true);
             else
                 appendBinding(*binding);
             position = end + 2;
@@ -258,7 +264,7 @@ void LecternDialog::draw(
     const float headerHeight = 95.0f * scale;
     const float footerHeight = 76.0f * scale;
     const std::string_view contents =
-        text.empty() ? "This book has no text yet." : text;
+        text.empty() ? tr(ShellText::LecternEmpty) : text;
     const float width = pageWidth - padding * 2.0f;
     // Keep the reading text proportional to the box, including on larger
     // displays.
@@ -327,7 +333,7 @@ void LecternDialog::draw(
         spine, spine + Vec2 { 0, 14 } * scale, uiTheme::brass, 1.6f * scale);
     ui.heading(
         panel.position + Vec2 { 88, 31 } * scale,
-        "Lectern",
+        tr(ShellText::LecternTitle),
         uiTheme::ink,
         33.0f * scale);
     ui.divider(
@@ -371,15 +377,19 @@ void LecternDialog::draw(
             ui,
             { { panel.position.x + padding, footer },
               { 100.0f * scale, 36.0f * scale } },
-            "Previous",
-            { .tone = page_ + 1 == pageCount_ ? uiControls::ButtonTone::Accent : uiControls::ButtonTone::Normal,
-              .enabled = page_ > 0, .contentScale = scale });
+            tr(CommonText::Previous),
+            { .tone = page_ + 1 == pageCount_ ? uiControls::ButtonTone::Accent
+                                              : uiControls::ButtonTone::Normal,
+              .enabled = page_ > 0,
+              .contentScale = scale });
         const bool next = uiControls::button(
             ui,
             { { panel.position.x + padding + 110.0f * scale, footer },
               { 90.0f * scale, 36.0f * scale } },
-            "Next",
-            { .tone = uiControls::ButtonTone::Accent, .enabled = page_ + 1 < pageCount_, .contentScale = scale });
+            tr(CommonText::Next),
+            { .tone = uiControls::ButtonTone::Accent,
+              .enabled = page_ + 1 < pageCount_,
+              .contentScale = scale });
         turnPage(previous, next);
         const std::string page =
             std::to_string(page_ + 1) + " / " + std::to_string(pageCount_);
@@ -390,7 +400,7 @@ void LecternDialog::draw(
             uiTheme::mutedInk,
             18.0f * scale);
     }
-    constexpr std::string_view hint = "Move away to close";
+    const std::string_view hint = tr(ShellText::LecternMoveAway);
     const float hintSize = 18.0f * scale;
     const Vec2 measured = ui.measureText(hint, hintSize);
     const float mid = footer + 18.0f * scale;

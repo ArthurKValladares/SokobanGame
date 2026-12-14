@@ -166,6 +166,9 @@ inline constexpr std::array inputActionDefinitions {
 static_assert(inputActionDefinitions.size() == inputActionCount);
 
 [[nodiscard]] const InputActionDefinition& inputActionDefinition(InputAction action);
+// The action's name in the active language. `InputActionDefinition::label`
+// stays English: it is what tutorial markup and saved text refer to.
+[[nodiscard]] std::string_view inputActionLabel(InputAction action);
 // Resolves saved names, controls-menu labels, and aliases for tutorial markup.
 // Ignores case, whitespace, underscores, hyphens, and slashes.
 [[nodiscard]] std::optional<InputAction> findInputAction(std::string_view name);

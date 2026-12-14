@@ -587,6 +587,7 @@ add_library(sokoban_content_pipeline STATIC
     src/engine/GroundGeometry.cpp
     src/engine/GroundTileCapLookup.cpp
     src/engine/GroundTileGeometry.cpp
+    src/engine/Localization.cpp
     src/engine/Log.cpp
     src/engine/LogQueue.cpp
     src/engine/MoodLibrary.cpp
@@ -1602,6 +1603,11 @@ if(SOKOBAN_BUILD_TESTS)
     sokoban_add_test(NAME input
         LIBS sokoban_core
         SOURCES tests/InputTests.cpp
+    )
+    sokoban_add_test(NAME localization
+        LIBS sokoban_core
+        ASSET_DIR
+        SOURCES tests/LocalizationTests.cpp
     )
     sokoban_add_test(NAME image_data
         LIBS sokoban_core

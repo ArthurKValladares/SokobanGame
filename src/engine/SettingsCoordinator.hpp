@@ -6,6 +6,7 @@
 #include "engine/SettingsTypes.hpp"
 
 #include <optional>
+#include <string>
 
 namespace sokoban {
 
@@ -26,6 +27,8 @@ struct SettingsEffects {
     std::optional<int> frameRateLimit;
     std::optional<PlayerProfile::AudioSettings> audio;
     std::optional<InputBindings> input;
+    // The saved language choice; empty follows the system.
+    std::optional<std::string> language;
     bool saveProgress = false;
     bool saveSettings = false;
     bool immediatePersistence = false;

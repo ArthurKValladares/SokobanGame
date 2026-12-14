@@ -2,6 +2,7 @@
 #include "TestHarness.hpp"
 
 #include "engine/ContentPipeline.hpp"
+#include "engine/Localization.hpp"
 #include "engine/BoardGroundGeometry.hpp"
 #include "engine/CampaignContent.hpp"
 #include "engine/CampaignLibrary.hpp"
@@ -238,6 +239,15 @@ std::string animationCatalog()
 })json";
 }
 
+// A language file with one translated string, or with `strings` as given.
+std::string languageFile(
+    std::string_view language,
+    std::string_view strings = R"({"Common":{"Back":"Voltar"}})")
+{
+    return R"({"format":1,"language":")" + std::string(language) +
+        R"(","name":"Fixture","strings":)" + std::string(strings) + "}";
+}
+
 sokoban::ContentSourceRoots createValidContent(const std::filesystem::path& root)
 {
     const std::filesystem::path assets = root / "source-assets";
@@ -267,6 +277,9 @@ sokoban::ContentSourceRoots createValidContent(const std::filesystem::path& root
     writeFile(
         assets / "kenney_input-prompts_1.5/License.txt",
         "input prompt license");
+    for (const std::string_view language : sokoban::config::shippedLanguages) {
+        writeFile(sokoban::languageFilePath(assets, language), languageFile(language));
+    }
     writeFile(
         assets / "models/hero.gltf",
         R"({"asset":{"version":"2.0"},"buffers":[{"uri":"hero.bin","byteLength":4}]})");
@@ -464,6 +477,11 @@ void testInventoryAndStaging()
     CHECK_MESSAGE(
         contains(inventory, "kenney_input-prompts_1.5/License.txt"),
         "input prompt license included");
+    for (const std::string_view language : sokoban::config::shippedLanguages) {
+        CHECK_MESSAGE(
+            contains(inventory, "localization/" + std::string(language) + ".json"),
+            "language file included");
+    }
     CHECK_MESSAGE(contains(inventory, "campaign/puzzles/puzzle0.scr"), "playable puzzle included");
     CHECK_MESSAGE(contains(inventory, "campaign/overworld.scr"), "overworld included");
     CHECK_MESSAGE(contains(inventory, "campaign/puzzles/puzzle0.json"),
@@ -1424,6 +1442,43 @@ void testUnsupportedGltfTextureSemanticsHaveContext()
         "unsupported UV set reports model, material and texture");
 }
 
+// A language file is checked against the registry when it is staged, so a
+// stale key or a broken placeholder stops the build.
+void testLanguageFilesAreValidated()
+{
+    ScopedTestDirectory temp("sokoban-content-languages");
+    const auto roots = createValidContent(temp.path());
+    const std::string_view language = sokoban::config::shippedLanguages.front();
+    const auto file = sokoban::languageFilePath(roots.assets, language);
+
+    writeFile(file, languageFile(language, R"({"Common":{"Bcak":"Voltar"}})"));
+    checkThrowsContaining(
+        [&] { (void)sokoban::collectContentInventory(roots); },
+        { "language file", "Common.Bcak", "no such string" },
+        "a key the registry lacks is reported by name");
+
+    writeFile(file, languageFile(language, R"({"Shell":{"SlotNumber":"Espaço"}})"));
+    checkThrowsContaining(
+        [&] { (void)sokoban::collectContentInventory(roots); },
+        { "Shell.SlotNumber", "placeholders differ", "{slot}" },
+        "a dropped placeholder is reported");
+
+    writeFile(file, languageFile("xx"));
+    checkThrowsContaining(
+        [&] { (void)sokoban::collectContentInventory(roots); },
+        { "\"language\" is xx" },
+        "a file that names another language is rejected");
+
+    std::filesystem::remove(file);
+    checkThrowsContaining(
+        [&] { (void)sokoban::collectContentInventory(roots); },
+        { "language file", "missing" },
+        "a shipped language without a file is rejected");
+
+    writeFile(file, languageFile(language));
+    (void)sokoban::collectContentInventory(roots);
+}
+
 void testDraftSoundSets()
 {
     ScopedTestDirectory temp("sokoban-content-draft-sounds");
@@ -1572,6 +1627,7 @@ int main()
         testEmbeddedGlbTextureSourcesEnterInventory();
         testGltfTextureTraversalIsRejected();
         testUnsupportedGltfTextureSemanticsHaveContext();
+        testLanguageFilesAreValidated();
         testDraftSoundSets();
         testPuzzleCatalogRejectsPaddedNamesAndAliases();
         testValidationFailures();

@@ -2,6 +2,7 @@
 
 #include "engine/Math.hpp"
 #include "engine/SettingsTypes.hpp"
+#include "engine/Text.hpp"
 #include "engine/ui/UiScroll.hpp"
 #include "engine/ui/UiSound.hpp"
 #include "engine/ui/UiTextEdit.hpp"
@@ -40,6 +41,7 @@ enum class OptionsMenuRowId : uint8_t {
     Controls,
     ExitToTitle,
     UiScale,
+    Language,
     Quit,
     AntiAliasing,
     Vsync,
@@ -104,7 +106,8 @@ enum class OptionsMenuSliderDisplay : uint8_t {
 
 struct OptionsMenuChoice {
     int value = 0;
-    std::string_view label;
+    // Read in the active language when the row is drawn.
+    Text label;
 };
 
 // Pure presentation data. The renderer consumes these rows without deciding

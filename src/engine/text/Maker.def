@@ -1,0 +1,4 @@
+// The Maker: its workspace, panels, dialogs and messages. Rows are
+// SOKOBAN_TEXT(Id, "English"); see engine/Text.hpp.
+
+SOKOBAN_TEXT(Maker, "Maker")

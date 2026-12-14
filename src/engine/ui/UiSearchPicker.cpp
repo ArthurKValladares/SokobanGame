@@ -2,6 +2,7 @@
 #include "engine/FrameArray.hpp"
 #include "engine/ui/UiTheme.hpp"
 
+#include "engine/text/CommonText.hpp"
 #include "engine/ui/UiControls.hpp"
 
 #include <algorithm>
@@ -459,7 +460,7 @@ UiSearchPickerResult UiSearchPicker::draw(
     (void)uiControls::button(
         ui,
         cancel,
-        "Cancel",
+        tr(CommonText::Cancel),
         {
             .focused = interaction.focused == cancelId,
             .contentScale = 0.76f * scale,

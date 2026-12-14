@@ -1,6 +1,8 @@
 #include "engine/ui/UiColorPicker.hpp"
 #include "engine/ui/UiTheme.hpp"
 
+#include "engine/text/CommonText.hpp"
+#include "engine/text/ShellText.hpp"
 #include "engine/ui/UiColorValues.hpp"
 #include "engine/ui/UiControls.hpp"
 
@@ -411,13 +413,13 @@ UiColorPickerAction UiColorPicker::draw(
     ui.latticeSurface(swatch, opaque(color_), ink, scale);
     ui.text(
         swatch.position + Vec2 { 66.0f, 2.0f } * scale,
-        "Preview",
+        tr(ShellText::ColorPreview),
         mutedInk,
         15.0f * scale);
     if (adjusting_) {
         ui.text(
             swatch.position + Vec2 { 130.0f, 4.0f } * scale,
-            "Arrow keys adjust color",
+            tr(ShellText::ColorArrowKeys),
             mutedInk,
             13.0f * scale);
     }
@@ -497,17 +499,23 @@ UiColorPickerAction UiColorPicker::draw(
                 .contentScale = 0.73f * scale,
             });
     };
-    const bool copied =
-        button(copyId, copy, "Copy HEX", uiControls::ButtonTone::Normal);
-    const bool cancelled =
-        button(cancelId, cancel, "Cancel", uiControls::ButtonTone::Normal);
-    const bool submitted =
-        button(applyId, apply, "Apply", uiControls::ButtonTone::Accent);
+    const bool copied = button(
+        copyId,
+        copy,
+        tr(ShellText::ColorCopyHex),
+        uiControls::ButtonTone::Normal);
+    const bool cancelled = button(
+        cancelId,
+        cancel,
+        tr(CommonText::Cancel),
+        uiControls::ButtonTone::Normal);
+    const bool submitted = button(
+        applyId, apply, tr(CommonText::Apply), uiControls::ButtonTone::Accent);
     if (submitted || copied) submitText();
     const UiRect errorBounds =
         boundsAt(20.0f, logicalSize.y - 86.0f, logicalSize.x - 40.0f, 23.0f);
     const std::string_view error = fieldError_
-        ? std::string_view("Enter a valid value for the selected color format.")
+        ? std::string_view(tr(ShellText::ColorInvalidValue))
         : std::string_view(error_);
     ui.pushClip(errorBounds);
     ui.text(errorBounds.position, error, errorInk, 15.0f * scale);

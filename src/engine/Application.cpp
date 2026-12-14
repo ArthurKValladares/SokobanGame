@@ -35,6 +35,7 @@
 #include "engine/ui/UiConfig.hpp"
 #include "engine/ui/UiScale.hpp"
 #include "engine/ui/UiTheme.hpp"
+#include "engine/text/ShellText.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -192,10 +193,16 @@ std::shared_future<std::shared_ptr<StartupAssets>> startStartupAssetLoad(
                 timed("input-prompts", [&root, &assets] {
                     return InputPromptCatalog(root, assets);
                 });
+            // A language that does not read is logged and left out.
+            std::vector<LanguageCatalog> languages =
+                timed("languages", [&root] {
+                    return loadShippedLanguages(root);
+                });
             return std::make_shared<StartupAssets>(StartupAssets {
                 .animations = std::move(animations),
                 .font = std::move(font),
                 .inputPrompts = std::move(inputPrompts),
+                .languages = std::move(languages),
             });
         }).share();
 }
@@ -504,6 +511,8 @@ Application::Application(ApplicationOptions options)
         : std::filesystem::path(options.performanceSessionDirectory);
     performanceToggleRequested_ = !options.performanceSessionDirectory.empty();
     sessionLaunchArguments_ = std::move(options.launchArguments);
+    // Languages go in before the settings are applied, which choose one.
+    installLanguages(std::move(startupAssets_->languages));
     // Emptied into animationCatalog_, uiFont_ and inputPrompts_ above.
     startupAssets_.reset();
     startupAssetsStartup_ = {};
@@ -2986,7 +2995,7 @@ void Application::drawAssetLoadingOverlay(Vec2 viewport)
     ui_.centeredHeading({
         .position = panel.position + Vec2 { 0, 8 } * scale,
         .size = { width, 24.0f * scale },
-    }, "Loading world assets", uiTheme::ink, 19.0f * scale);
+    }, tr(ShellText::LoadingWorldAssets), uiTheme::ink, 19.0f * scale);
 
     const uint32_t requested = stats.visibleRequestedAssets;
     const uint32_t ready = requested - std::min(pending, requested);
@@ -3006,9 +3015,9 @@ void Application::drawAssetLoadingOverlay(Vec2 viewport)
         .size = { track.size.x * progress, track.size.y },
     }, uiTheme::accent, UiPaper::Inset, scale);
 
-    char detail[96] {};
-    std::snprintf(detail, sizeof(detail), "%u / %u ready  -  %u pending",
-        ready, requested, pending);
+    TextBuffer<160> detailText;
+    const std::string_view detail = detailText.format(ShellText::LoadingProgress,
+        { { "ready", ready }, { "requested", requested }, { "pending", pending } });
     ui_.centeredText({
         .position = panel.position + Vec2 { 0, 53 } * scale,
         .size = { width, 20.0f * scale },
@@ -3017,7 +3026,7 @@ void Application::drawAssetLoadingOverlay(Vec2 viewport)
         ui_.centeredText({
             .position = panel.position + Vec2 { 0, 76 } * scale,
             .size = { width, 20.0f * scale },
-        }, "Using fallback artwork for missing assets.", uiTheme::danger, 14.0f * scale);
+        }, tr(ShellText::LoadingFallbackArtwork), uiTheme::danger, 14.0f * scale);
     }
 }
 
@@ -3196,11 +3205,10 @@ bool Application::switchSaveSlot(int slot)
     try {
         switched = saveSlots_.switchTo(slot, playerProfile_);
     } catch (const std::exception& error) {
-        const std::string message =
-            "Could not switch to save slot " + std::to_string(slot + 1) +
-            ": " + error.what();
-        log::error(log::Category::Persistence) << message;
-        titleScreen_.setSaveSlotError(message);
+        log::error(log::Category::Persistence)
+            << "Could not switch to save slot " << slot + 1 << ": " << error.what();
+        titleScreen_.setSaveSlotError(trf(ShellText::SlotSwitchFailed,
+            { { "slot", slot + 1 }, { "reason", error.what() } }));
         return false;
     }
     if (!switched) {
@@ -3225,15 +3233,14 @@ void Application::deleteSaveSlot(int slot)
     }
     const SaveSlotManager::DeleteResult deletion = saveSlots_.deleteSlot(slot);
     if (!deletion.succeeded) {
-        const std::string message =
-            "Could not delete save slot " + std::to_string(slot + 1) +
-            ": " + deletion.message;
-        log::error(log::Category::Persistence) << message;
+        log::error(log::Category::Persistence)
+            << "Could not delete save slot " << slot + 1 << ": " << deletion.message;
         // Keep the current profile and world exactly as they were. Refreshing
         // the summaries retains the saved slot instead of presenting a false
         // empty state.
         titleScreen_.setSaveSlots(saveSlotInfos(), saveSlots_.activeSlot());
-        titleScreen_.setSaveSlotError(message);
+        titleScreen_.setSaveSlotError(trf(ShellText::SlotDeleteFailed,
+            { { "slot", slot + 1 }, { "reason", deletion.message } }));
         return;
     }
 
@@ -3407,6 +3414,40 @@ void Application::checkpointCurrentWorld(bool immediateSave)
     persistProfile(immediateSave);
 }
 
+void Application::installLanguages(std::vector<LanguageCatalog> languages)
+{
+#if SOKOBAN_ENABLE_DEBUG_UI
+    // Developer builds also offer the pseudo-language, which shows up text
+    // that bypasses tr() and layouts with no room for longer languages.
+    languages.push_back(pseudoLanguageCatalog());
+#endif
+    localization::installLanguages(std::move(languages));
+}
+
+void Application::applyLanguage(std::string_view saved)
+{
+    // An empty choice follows the system's languages, most preferred first.
+    std::vector<std::string> preferred;
+    int count = 0;
+    if (SDL_Locale** locales = SDL_GetPreferredLocales(&count)) {
+        for (int i = 0; i < count; ++i) {
+            if (locales[i] == nullptr || locales[i]->language == nullptr) continue;
+            std::string tag = locales[i]->language;
+            if (locales[i]->country != nullptr) {
+                tag += '-';
+                tag += locales[i]->country;
+            }
+            preferred.push_back(std::move(tag));
+        }
+        SDL_free(locales);
+    }
+    const std::string language = localization::resolveLanguage(saved, preferred);
+    localization::setActiveLanguage(language);
+    log::info(log::Category::Application)
+        << "Language: " << localization::activeLanguage()
+        << (saved.empty() ? " (system default)" : "");
+}
+
 void Application::applySettingsEffects(const SettingsEffects& effects)
 {
     if (effects.window) {
@@ -3439,6 +3480,9 @@ void Application::applySettingsEffects(const SettingsEffects& effects)
     }
     if (effects.input) {
         input_.setBindings(*effects.input);
+    }
+    if (effects.language) {
+        applyLanguage(*effects.language);
     }
     if (effects.saveProgress) {
         persistProfile(effects.immediatePersistence);

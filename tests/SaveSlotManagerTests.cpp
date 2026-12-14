@@ -288,7 +288,7 @@ void testObsoleteSavesStartFresh()
     TemporaryDirectory directory;
     nlohmann::json obsolete = nlohmann::json::parse(
         profileWithProgress(2).serialize());
-    obsolete["format"] = sokoban::currentPlayerProfileFormat - 2;
+    obsolete["format"] = sokoban::oldestReadablePlayerProfileFormat - 1;
     obsolete["settings"]["audio"]["musicVolume"] = 0.1;
     for (const char* name :
          { "profile.json", "settings.json", "profile-slot2.json" }) {

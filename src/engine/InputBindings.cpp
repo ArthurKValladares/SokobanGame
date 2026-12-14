@@ -1,5 +1,6 @@
 #include "engine/InputBindings.hpp"
 #include "engine/FrameArena.hpp"
+#include "engine/text/CommonText.hpp"
 
 #include <SDL3/SDL_keyboard.h>
 
@@ -239,6 +240,12 @@ std::string_view keyModifierName(KeyModifier modifier)
     throw std::invalid_argument("invalid key modifier");
 }
 
+std::string_view inputActionLabel(InputAction action)
+{
+    // The Controls domain is InputActions.def in its own order.
+    return tr(TextId { TextDomain::Controls, static_cast<std::uint16_t>(action) });
+}
+
 std::string keyModifierPrefix(std::uint8_t modifiers)
 {
     std::string prefix;
@@ -276,7 +283,7 @@ std::string actionBindingsDisplay(const InputBindings& bindings, InputAction act
         }
         result += bindingDisplayName(binding);
     }
-    return result.empty() ? "Unbound" : result;
+    return result.empty() ? std::string(tr(CommonText::Unbound)) : result;
 }
 
 std::string actionBindingsDisplay(
@@ -294,7 +301,7 @@ std::string actionBindingsDisplay(
         }
         result += bindingDisplayName(binding);
     }
-    return result.empty() ? "Unbound" : result;
+    return result.empty() ? std::string(tr(CommonText::Unbound)) : result;
 }
 
 std::string_view actionBindingsDisplay(
@@ -330,7 +337,7 @@ std::string_view actionBindingsDisplay(
     std::size_t bytes = 0;
     visitPieces([&](std::string_view piece) { bytes += piece.size(); });
     if (bytes == 0) {
-        return "Unbound";
+        return tr(CommonText::Unbound);
     }
     char* const text = arena.allocateUninitialized<char>(bytes);
     if (!text) {

@@ -1,6 +1,7 @@
 #include "engine/render/VulkanDiagnostics.hpp"
 
 #include "engine/Log.hpp"
+#include "engine/text/ShellText.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -22,32 +23,26 @@ std::string_view vulkanFailureTitle(VulkanFailure failure)
 {
     switch (failure) {
     case VulkanFailure::DeviceLost:
-        return "Graphics device lost";
+        return tr(ShellText::GraphicsDeviceLostTitle);
     case VulkanFailure::SurfaceLost:
-        return "Graphics display connection lost";
+        return tr(ShellText::GraphicsSurfaceLostTitle);
     case VulkanFailure::UnsupportedHardware:
-        return "Unsupported graphics hardware";
+        return tr(ShellText::GraphicsUnsupportedTitle);
     }
-    return "Graphics error";
+    return tr(ShellText::GraphicsErrorTitle);
 }
 
 std::string_view vulkanFailureMessage(VulkanFailure failure)
 {
     switch (failure) {
     case VulkanFailure::DeviceLost:
-        return "The graphics device stopped responding. Sokoban 3D will close "
-               "safely; please restart the game.";
+        return tr(ShellText::GraphicsDeviceLostMessage);
     case VulkanFailure::SurfaceLost:
-        return "The display connection used by Vulkan was lost. Sokoban 3D will "
-               "close safely; please restart the game.";
+        return tr(ShellText::GraphicsSurfaceLostMessage);
     case VulkanFailure::UnsupportedHardware:
-        return "Sokoban 3D requires a Vulkan 1.3 GPU with dynamic rendering, "
-               "synchronization2, cube-map arrays, extended dynamic state, and "
-               "descriptor indexing for runtime texture arrays, plus the "
-               "required descriptor capacity. Update the graphics driver or use "
-               "supported graphics hardware.";
+        return tr(ShellText::GraphicsUnsupportedMessage);
     }
-    return "An unrecoverable graphics error occurred.";
+    return tr(ShellText::GraphicsErrorMessage);
 }
 
 void showVulkanFailureDialog(SDL_Window* window, VulkanFailure failure) noexcept

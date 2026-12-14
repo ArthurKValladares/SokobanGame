@@ -907,7 +907,7 @@ void testLinkedRockCanRemoveProtectionGainedDuringClericShove()
 void testKnightPushesClericBeyondEveryBoardEdge()
 {
     TEST("Knight keeps pushing a protected Cleric beyond every board edge");
-    for (const auto [direction, turret] : {
+    for (const auto& [direction, turret] : {
              std::pair { MoveDirection::Up, 'n' },
              std::pair { MoveDirection::Down, 's' },
              std::pair { MoveDirection::Left, 'w' },

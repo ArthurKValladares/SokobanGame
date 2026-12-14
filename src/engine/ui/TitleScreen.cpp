@@ -1,6 +1,8 @@
 #include "engine/ui/TitleScreen.hpp"
 
 #include "engine/CampaignLibrary.hpp"
+#include "engine/text/CommonText.hpp"
+#include "engine/text/ShellText.hpp"
 #include "engine/ui/MenuKit.hpp"
 #include "engine/ui/Ui.hpp"
 #include "engine/ui/UiControls.hpp"
@@ -434,7 +436,12 @@ std::optional<TitleAction> TitleScreen::drawMain(
     };
     std::optional<TitleAction> action;
     const bool hasSave = activeSlotHasSave();
-    if (menuRow(MainControl::Play, primaryRow, hasSave ? "Continue" : "New game", !showSaveSlots)) {
+    if (menuRow(
+            MainControl::Play,
+            primaryRow,
+            hasSave ? tr(ShellText::TitleContinue)
+                    : tr(ShellText::TitleNewGame),
+            !showSaveSlots)) {
         if (hasSave) {
             action = title::Continue {};
         } else if (anySaveExists()) {
@@ -446,24 +453,29 @@ std::optional<TitleAction> TitleScreen::drawMain(
             slotPickForNewGame_ = true;
         }
     }
-    char saveSlotLabel[32] {};
-    std::snprintf(
-        saveSlotLabel, sizeof(saveSlotLabel), "Save Slot %d", activeSlot_ + 1);
+    TextBuffer<96> saveSlotText;
+    const std::string_view saveSlotLabel = saveSlotText.format(
+        ShellText::TitleSaveSlot, { { "slot", activeSlot_ + 1 } });
     if (showSaveSlots &&
         menuRow(MainControl::SaveSlots, saveSlotsRow, saveSlotLabel, true)) {
         setPage(Page::SaveSlots);
     }
-    if (menuRow(MainControl::Make, makeRow, "Maker", true)) {
+    if (menuRow(MainControl::Make, makeRow, tr(ShellText::TitleMaker), true)) {
         action = title::OpenMaker {};
     }
-    if (menuRow(MainControl::Options, optionsRow, "Options", true)) {
+    if (menuRow(
+            MainControl::Options, optionsRow, tr(ShellText::Options), true)) {
         action = title::OpenOptions {};
     }
-    if (menuRow(MainControl::Campaigns, campaignsRow, "Campaigns", true)) {
+    if (menuRow(
+            MainControl::Campaigns,
+            campaignsRow,
+            tr(ShellText::TitleCampaigns),
+            true)) {
         setPage(Page::Campaigns);
     }
     ui.divider(tree.rect(quitDivider));
-    if (menuRow(MainControl::Quit, quitRow, "Quit game")) {
+    if (menuRow(MainControl::Quit, quitRow, tr(ShellText::TitleQuitGame))) {
         action = title::Quit {};
     }
     return action;
@@ -508,7 +520,10 @@ std::optional<TitleAction> TitleScreen::drawCampaigns(
     const auto back = tree.item(root, 46.0f * scale);
     tree.arrange(panel);
     page.drawHeader(
-        ui, "Campaigns", 36.0f * scale, "Installed on this device");
+        ui,
+        tr(ShellText::TitleCampaigns),
+        36.0f * scale,
+        tr(ShellText::CampaignsInstalledHere));
 
     if (focus_ >= FirstCampaign) {
         const auto index = static_cast<std::size_t>((focus_ - FirstCampaign) / controlsPerCampaign);
@@ -580,8 +595,14 @@ std::optional<TitleAction> TitleScreen::drawCampaigns(
         const auto renameBounds = tree.rect(renameItems[i]);
         const bool rename = uiControls::button(ui, interaction,
             campaignRowId(index) + renameOffset, renameBounds, {}, ButtonTone::Normal, scale);
-        drawCampaignName(ui, renameBounds, "Rename",
-            uiControls::buttonInk(ButtonTone::Normal, focus_ == campaignRowId(index) + renameOffset), 19.0f * scale);
+        drawCampaignName(
+            ui,
+            renameBounds,
+            tr(CommonText::Rename),
+            uiControls::buttonInk(
+                ButtonTone::Normal,
+                focus_ == campaignRowId(index) + renameOffset),
+            19.0f * scale);
         if (rename) {
             pendingCampaignId_ = campaign.id;
             renameEdit_.setText(campaign.name);
@@ -594,8 +615,13 @@ std::optional<TitleAction> TitleScreen::drawCampaigns(
             const bool restore = campaign.id == CampaignLibrary::defaultId;
             const bool remove = uiControls::button(ui, interaction, campaignRowId(index) + removeOffset,
                 removeBounds, {}, ButtonTone::Danger, scale);
-            drawCampaignName(ui, removeBounds, restore ? "Restore" : "Delete",
-                uiControls::buttonInk(ButtonTone::Danger, focus_ == campaignRowId(index) + removeOffset),
+            drawCampaignName(
+                ui,
+                removeBounds,
+                restore ? tr(CommonText::Restore) : tr(CommonText::Delete),
+                uiControls::buttonInk(
+                    ButtonTone::Danger,
+                    focus_ == campaignRowId(index) + removeOffset),
                 19.0f * scale);
             if (remove) {
                 pendingCampaignId_ = campaign.id;
@@ -605,8 +631,12 @@ std::optional<TitleAction> TitleScreen::drawCampaigns(
         }
     }
     if (!campaignError_.empty() || campaigns_.empty()) {
-        drawCampaignNotice(ui, tree.rect(notice),
-            campaignError_.empty() ? "No installed campaigns" : std::string_view(campaignError_), scale);
+        drawCampaignNotice(
+            ui,
+            tree.rect(notice),
+            campaignError_.empty() ? tr(ShellText::CampaignsNoneInstalled)
+                                   : std::string_view(campaignError_),
+            scale);
     }
     if (paginated) {
         const auto pageButton = [&](UiControlId id,
@@ -622,14 +652,15 @@ std::optional<TitleAction> TitleScreen::drawCampaigns(
                   .enabled = enabled,
                   .contentScale = scale });
         };
-        if (pageButton(PreviousPage, previous, "Previous", first > 0)) {
+        if (pageButton(
+                PreviousPage, previous, tr(CommonText::Previous), first > 0)) {
             --campaignPage_;
             focus_ = campaignRowId(campaignPage_ * campaignsPerPage);
             sounds_.push(UiSound::Navigate);
         } else if (pageButton(
                        NextPage,
                        next,
-                       "Next",
+                       tr(CommonText::Next),
                        first + count < campaigns_.size())) {
             ++campaignPage_;
             focus_ = campaignRowId(campaignPage_ * campaignsPerPage);
@@ -637,7 +668,13 @@ std::optional<TitleAction> TitleScreen::drawCampaigns(
         }
     }
     if (uiControls::button(
-            ui, interaction, BackToTitle, tree.rect(back), "Back", ButtonTone::Normal, scale))
+            ui,
+            interaction,
+            BackToTitle,
+            tree.rect(back),
+            tr(CommonText::Back),
+            ButtonTone::Normal,
+            scale))
         setPage(Page::Main);
     return action;
 }
@@ -662,13 +699,16 @@ std::optional<TitleAction> TitleScreen::drawCampaignRemovalConfirmation(
     const auto confirm = tree.item(tree.root(), 52.0f * scale);
     tree.arrange(panel);
 
-    page.drawHeader(ui, restore ? "Restore campaign?" : "Delete campaign?", 36.0f * scale);
+    page.drawHeader(
+        ui,
+        restore ? tr(ShellText::CampaignRestoreQuestion)
+                : tr(ShellText::CampaignDeleteQuestion),
+        36.0f * scale);
     drawCampaignName(ui, tree.rect(page.subtitle), campaign->name,
         uiTheme::mutedInk, 21.0f * scale);
     const auto bounds = tree.rect(message);
-    const auto detail = restore
-        ? "Restore the shipped name and overworld? Your shared puzzle drafts and play saves are kept."
-        : "Permanently delete this campaign, its overworld drafts and all its play saves from this device? Your shared puzzle drafts are kept.";
+    const auto detail = restore ? tr(ShellText::CampaignRestoreBody)
+                                : tr(ShellText::CampaignDeleteBody);
     const auto& lines = ui.wrapText(detail, bounds.size.x, 20.0f * scale);
     auto line = bounds;
     line.size.y = std::min(26.0f * scale,
@@ -687,10 +727,24 @@ std::optional<TitleAction> TitleScreen::drawCampaignRemovalConfirmation(
         { .previous = input.up, .next = input.down, .activate = input.confirm });
     focus_ = interaction.focused;
     selectedRow_ = focus_ == confirmId ? 1 : 0;
-    if (uiControls::button(ui, interaction, cancelId, tree.rect(cancel), "Cancel", ButtonTone::Normal, scale)) {
+    if (uiControls::button(
+            ui,
+            interaction,
+            cancelId,
+            tree.rect(cancel),
+            tr(CommonText::Cancel),
+            ButtonTone::Normal,
+            scale)) {
         setPage(Page::Campaigns);
-    } else if (uiControls::button(ui, interaction, confirmId, tree.rect(confirm),
-                   restore ? "Restore Shipped Campaign" : "Delete Campaign", ButtonTone::Danger, scale)) {
+    } else if (uiControls::button(
+                   ui,
+                   interaction,
+                   confirmId,
+                   tree.rect(confirm),
+                   restore ? tr(ShellText::CampaignRestoreShipped)
+                           : tr(ShellText::CampaignDelete),
+                   ButtonTone::Danger,
+                   scale)) {
         const title::RemoveCampaign action { campaign->id };
         setPage(Page::Campaigns);
         return action;
@@ -711,14 +765,20 @@ std::optional<TitleAction> TitleScreen::drawCampaignRename(
     const auto save = tree.item(row, UiLayoutSize::fill(), UiLayoutSize::fill());
     const auto cancel = tree.item(row, UiLayoutSize::fill(), UiLayoutSize::fill());
     tree.arrange(panel);
-    page.drawHeader(ui, "Rename campaign", 36.0f * scale);
+    page.drawHeader(ui, tr(ShellText::CampaignRename), 36.0f * scale);
     renameBounds_ = tree.rect(field);
     renameTextSize_ = 20.0f * scale;
     if (const auto press = ui.mousePressPosition(); press && !renamePressHandled_)
         handleTextPress(ui, *press, false);
-    const auto name = renameField_.draw(ui, "TitleCampaignRenameField", renameBounds_, renameEdit_,
-        { .focused = renameFocused_, .pressAlreadyHandled = std::exchange(renamePressHandled_, false),
-          .placeholder = "Campaign name", .textSize = renameTextSize_ });
+    const auto name = renameField_.draw(
+        ui,
+        "TitleCampaignRenameField",
+        renameBounds_,
+        renameEdit_,
+        { .focused = renameFocused_,
+          .pressAlreadyHandled = std::exchange(renamePressHandled_, false),
+          .placeholder = tr(ShellText::CampaignNamePlaceholder),
+          .textSize = renameTextSize_ });
     if (renameFocused_) renameCaret_ = name.caret;
 
     const std::array controls {
@@ -735,9 +795,22 @@ std::optional<TitleAction> TitleScreen::drawCampaignRename(
         renameFocused_ = true;
     if (!campaignError_.empty()) drawCampaignNotice(ui, tree.rect(notice), campaignError_, scale);
 
-    const bool saveClicked = uiControls::button(ui, interaction, SaveName,
-        tree.rect(save), "Save", ButtonTone::Accent, scale);
-    if (uiControls::button(ui, interaction, CancelRename, tree.rect(cancel), "Cancel", ButtonTone::Normal, scale)) {
+    const bool saveClicked = uiControls::button(
+        ui,
+        interaction,
+        SaveName,
+        tree.rect(save),
+        tr(CommonText::Save),
+        ButtonTone::Accent,
+        scale);
+    if (uiControls::button(
+            ui,
+            interaction,
+            CancelRename,
+            tree.rect(cancel),
+            tr(CommonText::Cancel),
+            ButtonTone::Normal,
+            scale)) {
         setPage(Page::Campaigns);
     } else if (std::exchange(renameSubmit_, false) || saveClicked) {
         return title::RenameCampaign { pendingCampaignId_, renameEdit_.text() };
@@ -772,11 +845,15 @@ std::optional<TitleAction> TitleScreen::drawSaveSlots(
     tree.arrange(panel);
 
     page.drawHeader(
-        ui, slotPickForNewGame_ ? "Choose a slot" : "Save slots", 38.0f * scale);
+        ui,
+        slotPickForNewGame_ ? tr(ShellText::SlotsChoose)
+                            : tr(ShellText::SlotsTitle),
+        38.0f * scale);
     drawCampaignName(
         ui,
         tree.rect(page.subtitle),
-        activeCampaign_ ? std::string_view(campaigns_[*activeCampaign_].name) : "Local progress",
+        activeCampaign_ ? std::string_view(campaigns_[*activeCampaign_].name)
+                        : tr(ShellText::SlotsLocalProgress),
         uiTheme::mutedInk,
         17.0f * scale);
 
@@ -810,8 +887,9 @@ std::optional<TitleAction> TitleScreen::drawSaveSlots(
             slotRect.size.x -= deleteWidth + deleteGap;
         }
 
-        char slotLabel[32];
-        std::snprintf(slotLabel, sizeof(slotLabel), "Slot %zu", i + 1);
+        TextBuffer<64> slotText;
+        const std::string_view slotLabel =
+            slotText.format(ShellText::SlotNumber, { { "slot", i + 1 } });
         if (uiControls::button(
                 ui,
                 slotRect,
@@ -839,7 +917,7 @@ std::optional<TitleAction> TitleScreen::drawSaveSlots(
                       row.position.y },
                     { deleteWidth, row.size.y },
                 },
-                "Delete",
+                tr(CommonText::Delete),
                 {
                     .tone = ButtonTone::Danger,
                     .focused = deleteFocused,
@@ -851,40 +929,30 @@ std::optional<TitleAction> TitleScreen::drawSaveSlots(
             pendingDeleteSlot_ = static_cast<int>(i);
         }
 
-        char statusBuffer[64] {};
+        TextBuffer<128> statusText;
+        TextBuffer<160> activeStatusText;
         std::string_view status;
         if (slot.state == SaveSlotState::Empty) {
-            status = "Empty";
+            status = tr(ShellText::SlotEmpty);
         } else if (slot.state == SaveSlotState::Recoverable) {
-            status = "Backup available";
+            status = tr(ShellText::SlotBackupAvailable);
         } else if (slot.state == SaveSlotState::Corrupt) {
-            status = "Corrupt";
+            status = tr(ShellText::SlotCorrupt);
         } else if (slot.state == SaveSlotState::Unavailable) {
-            status = "Unavailable";
+            status = tr(ShellText::SlotUnavailable);
         } else if (slot.completed) {
-            status = "Completed!";
+            status = tr(ShellText::SlotCompleted);
         } else {
             if (slot.completedPuzzles > 0) {
-                std::snprintf(
-                    statusBuffer,
-                    sizeof(statusBuffer),
-                    "%d puzzles solved",
-                    slot.completedPuzzles);
-                status = statusBuffer;
+                status = statusText.count(
+                    ShellText::SlotPuzzlesSolved, slot.completedPuzzles);
             } else {
-                status = "Overworld";
+                status = tr(ShellText::SlotOverworld);
             }
         }
         if (active && !slotPickForNewGame_) {
-            char activeStatus[64] {};
-            std::snprintf(
-                activeStatus,
-                sizeof(activeStatus),
-                "%.*s  (active)",
-                static_cast<int>(status.size()),
-                status.data());
-            std::copy_n(activeStatus, sizeof(activeStatus), statusBuffer);
-            status = statusBuffer;
+            status = activeStatusText.format(
+                ShellText::SlotActive, { { "status", status } });
         }
         const Vec4 ink = uiControls::buttonInk(
             active ? ButtonTone::Accent : ButtonTone::Normal, slotFocused, loadable);
@@ -903,17 +971,20 @@ std::optional<TitleAction> TitleScreen::drawSaveSlots(
     if (hasError) {
         drawCampaignNotice(ui, tree.rect(notice), saveSlotError_, scale);
     } else {
-        drawCampaignName(ui, tree.rect(notice),
-            slotPickForNewGame_ ? "Choose a slot for this campaign."
-                                : "Press right to select Delete.",
-            uiTheme::mutedInk, 16.0f * scale);
+        drawCampaignName(
+            ui,
+            tree.rect(notice),
+            slotPickForNewGame_ ? tr(ShellText::SlotsChooseForCampaign)
+                                : tr(ShellText::SlotsPressRightToDelete),
+            uiTheme::mutedInk,
+            16.0f * scale);
     }
 
     const bool backFocused = selectedRow_ == backRowIndex;
     if (uiControls::button(
             ui,
             tree.rect(backRow),
-            "Back",
+            tr(CommonText::Back),
             {
                 .focused = backFocused,
                 .activate = input.confirm && backFocused,
@@ -946,9 +1017,9 @@ std::optional<TitleAction> TitleScreen::drawSlotDeleteConfirmation(
     const UiLayoutNode confirmRow = tree.item(tree.root(), 46.0f * scale);
     tree.arrange(panel);
 
-    char heading[32] {};
-    std::snprintf(
-        heading, sizeof(heading), "Delete slot %d?", pendingDeleteSlot_ + 1);
+    TextBuffer<96> headingText;
+    const std::string_view heading = headingText.format(
+        ShellText::SlotDeleteQuestion, { { "slot", pendingDeleteSlot_ + 1 } });
     page.drawHeader(ui, heading, 38.0f * scale);
     if (activeCampaign_)
         drawCampaignName(
@@ -960,13 +1031,13 @@ std::optional<TitleAction> TitleScreen::drawSlotDeleteConfirmation(
     drawCampaignName(
         ui,
         tree.rect(message),
-        "Erase this campaign's progress in this slot?",
+        tr(ShellText::SlotEraseProgress),
         uiTheme::ink,
         22.0f * scale);
     drawCampaignName(
         ui,
         tree.rect(detail),
-        "Its progress and best records will be gone for good.",
+        tr(ShellText::SlotEraseWarning),
         uiTheme::danger,
         18.0f * scale);
 
@@ -975,7 +1046,7 @@ std::optional<TitleAction> TitleScreen::drawSlotDeleteConfirmation(
     if (uiControls::button(
             ui,
             tree.rect(cancelRow),
-            "Cancel",
+            tr(CommonText::Cancel),
             {
                 .focused = cancelFocused,
                 .activate = input.confirm && cancelFocused,
@@ -987,7 +1058,7 @@ std::optional<TitleAction> TitleScreen::drawSlotDeleteConfirmation(
     if (uiControls::button(
             ui,
             tree.rect(confirmRow),
-            "Delete Save",
+            tr(ShellText::SlotDeleteSave),
             {
                 .tone = ButtonTone::Danger,
                 .focused = confirmFocused,
