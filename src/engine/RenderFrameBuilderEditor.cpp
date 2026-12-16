@@ -85,6 +85,9 @@ public:
               !input.resizePreviewSize && !input.elevatorRoutePreview)
     {
         beamsPowered_ = authoredGemReceiversFilled(layers_, input.editor.coveredPlates());
+        if (input.deleting && input.hoverCell && !input.resizePreviewSize) {
+            erasedFence_ = input.editor.fenceToErase(*input.hoverCell);
+        }
     }
 
     [[nodiscard]] RenderFrameData build()
@@ -351,7 +354,6 @@ private:
                 devices(group.gates, false);
                 devices(group.rotators, true);
                 devices(group.lockPlates, true);
-                devices(group.elevators, false);
                 devices(group.minecarts, false);
             }
             // Movable groups synchronize together; a star keeps large groups
@@ -390,7 +392,7 @@ private:
             if (!visible(elevator.cell) || levels.size() < 2) {
                 continue;
             }
-            const auto platform = visualFor(elevator.cell, elevator.color, false);
+            const auto platform = visualFor(elevator.cell, elevator.color, true);
             outline(platform);
             const auto point = [&](int layer) {
                 Vec3 result = anchor(platform);
@@ -580,7 +582,8 @@ private:
     {
         const std::optional<PuzzleEditor::MoveObject>& move =
             input_.editor.pendingMove();
-        return move && move->kind == PuzzleEditor::MoveObject::Kind::Tile
+        // An edge move leaves the contents of its cell in place.
+        return move && move->kind == PuzzleEditor::MoveObject::Kind::Tile && !tileTypeIsFence(move->tile)
             ? std::optional<GridPosition3> { move->source }
             : std::nullopt;
     }
@@ -698,13 +701,21 @@ private:
 
     void appendEditorCamera(RenderFrameData& frame) const
     {
-        const auto gameplayExtent = gameplayExtentForTiles(
+        auto gameplayExtent = gameplayExtentForTiles(
             frame.boardWidth,
             frame.boardHeight,
             layerCount_,
             [this](uint32_t x, uint32_t y, uint32_t z) {
                 return documentTileAt(x, y, z);
             });
+        for (const auto& fence : input_.editor.fences()) {
+            includeCameraCell(gameplayExtent, fence.cell);
+        }
+        for (const auto& elevator : input_.editor.elevators()) {
+            for (int z : elevator.levels) {
+                includeCameraCell(gameplayExtent, { elevator.cell.x, elevator.cell.y, z });
+            }
+        }
         frame.cameraExtent =
             gameplayExtent.value_or(RenderFrameData::CameraExtent {});
         frame.waterGridBounds = waterGridBoundsFor(gameplayExtent);
@@ -1049,6 +1060,11 @@ private:
                 }
             }
 
+            for (const auto& fence : definition.fences) {
+                if (layerLocked_ && fence.cell.z != static_cast<int>(activeLayer_)) continue;
+                appendOverworldNeighborTile(frame, definition, neighbor.screen,
+                    neighbor.origin, fence.cell, fence.tile, 0U);
+            }
             appendDecorations(
                 frame,
                 definition.decorations,
@@ -1293,7 +1309,7 @@ private:
                 input_.editor.elevators(), cell, &Puzzle::Elevator::cell);
             renderTile.color = elevatorPlatformColor(
                 found != input_.editor.elevators().end()
-                    ? previewLinkColor(found->color, LinkColorKind::Device)
+                    ? found->color
                     : Puzzle::Elevator {}.color,
                 1.0f);
         }
@@ -1476,6 +1492,7 @@ private:
                         continue;
                     }
                     const bool deletePreviewTarget = !input_.resizePreviewSize &&
+                        !erasedFence_ && !tileTypeIsFence(input_.editor.selectedTile()) &&
                         input_.deleting && input_.hoverCell &&
                         *input_.hoverCell == GridPosition3 {
                             static_cast<int>(x),
@@ -1536,7 +1553,7 @@ private:
                 { cell.x, cell.y, stop },
                 input_.manifest,
                 input_.settings);
-            ghost.color = elevatorPlatformColor(previewLinkColor(found->color, LinkColorKind::Device), 1.0f);
+            ghost.color = elevatorPlatformColor(found->color, 1.0f);
             ghost.isEditorPreview = true;
             ghost.pickable = false;
             ghost.showGrid = false;
@@ -1558,6 +1575,7 @@ private:
         }
         const std::size_t first = frame.tiles.size();
         appendEditorTile(frame, cell.x, cell.y, cell.z, covered->tile, false, false, 0U);
+        if (tileTypeIsElevator(covered->tile)) appendElevatorStops(frame, cell);
         for (std::size_t index = first; index < frame.tiles.size(); ++index) {
             frame.tiles[index].pickable = false;
         }
@@ -1623,6 +1641,20 @@ private:
     {
         appendExpansionPickCells(frame);
         appendAuthoredCells(frame);
+        const auto& move = input_.editor.pendingMove();
+        for (const auto& fence : input_.editor.fences()) {
+            if (layerLocked_ && fence.cell.z != static_cast<int>(activeLayer_)) continue;
+            auto visual = tileVisual(fence.tile, fence.cell, input_.manifest, input_.settings);
+            visual.isEditorPreview = erasedFence_ == fence ||
+                (move && move->source == fence.cell && move->tile == fence.tile);
+            if (visual.isEditorPreview) {
+                auto pickVolume = visual;
+                pickVolume.isEditorPreview = false;
+                pickVolume.pickOnly = true;
+                frame.tiles.push_back(pickVolume);
+            }
+            frame.tiles.push_back(visual);
+        }
         appendEditorWater(frame);
         appendDecorations(
             frame,
@@ -1643,7 +1675,7 @@ private:
                 selector.cell.z != static_cast<int>(activeLayer_)) {
                 continue;
             }
-            const bool hoveredMoveSource =
+            const bool hoveredMoveSource = !tileTypeIsFence(input_.editor.selectedTile()) &&
                 input_.selectingMoveSource && input_.hoverCell &&
                 selector.cell == *input_.hoverCell;
             appendSelector(
@@ -1675,7 +1707,16 @@ private:
         if (input_.previewOverworldSelector && input_.hoverCell && !input_.deleting) {
             appendSelector(frame, { .cell = *input_.hoverCell }, input_.manifest,
                 input_.selectorState, true, false);
-        } else if (hoverAllowsTilePreview(selectedTile)) {
+        } else if (tileTypeIsFence(selectedTile) && hoverAllowsTilePreview(selectedTile)) {
+            const Puzzle::Fence preview { *input_.hoverCell, selectedTile };
+            // Painting the same edge from either side is a no-op.
+            if (!std::ranges::binary_search(input_.editor.fences(), preview.edgeKey(),
+                    {}, &Puzzle::Fence::edgeKey)) {
+                appendEditorTile(frame, preview.cell.x, preview.cell.y, preview.cell.z,
+                    preview.tile, true, false, 0U);
+            }
+        } else if (hoverAllowsTilePreview(selectedTile) && !erasedFence_ &&
+            !(input_.deleting && tileTypeIsFence(input_.editor.selectedTile()))) {
             const TileType hoveredTile =
                 documentTileAt(*input_.hoverCell);
             const TileType previewTile = selectedTile == TileType::Air
@@ -1743,6 +1784,7 @@ private:
     std::optional<uint32_t> waterLayer_;
     bool layerLocked_ = false;
     bool beamsPowered_ = true;
+    std::optional<Puzzle::Fence> erasedFence_;
 };
 
 } // namespace
@@ -1778,6 +1820,27 @@ RenderFrameData::Tile tileVisual(
     if (tileTypeIsGround(tile)) {
         return groundTileVisual(tile, cell, manifest, settings.tileScale(tile));
     }
+    if (tileTypeIsFence(tile)) {
+        // The model and pick volume straddle only the shared edge. Neither
+        // the scale nor the authored rotation of the underlying tile applies.
+        const GridPosition edge = fenceEdgeOffset(tile);
+        const Vec2 size = edge.x == 0 ? Vec2 { 1.0f, 0.10f } : Vec2 { 0.10f, 1.0f };
+        return {
+            .cell = cell,
+            .position = {
+                static_cast<float>(cell.x) + (1.0f + edge.x - size.x) * 0.5f,
+                static_cast<float>(cell.y) + (1.0f + edge.y - size.y) * 0.5f,
+            },
+            .size = size,
+            .color = tileColor(tile),
+            .baseElevation = static_cast<float>(cell.z),
+            .height = 0.84f,
+            .showGrid = false,
+            .model = manifest.modelForTile(tile),
+            .modelRotationQuarterTurns = static_cast<uint32_t>(tile) -
+                static_cast<uint32_t>(TileType::FenceNorth),
+        };
+    }
     const bool surfaceEntity = tileTypeIsSurfaceEntity(tile);
     const bool edgeControl = tileTypeIsButton(tile) || tileTypeIsLever(tile);
     const uint32_t edgeControlQuarterTurns = tileTypeIsLever(tile)
@@ -1789,7 +1852,7 @@ RenderFrameData::Tile tileVisual(
     const bool elevator = tileTypeIsElevator(tile);
     // Edge controls keep their authored compact footprint and edge placement
     // inside a unit tile transform, just like the other source-scale models.
-    const float tileSize = rail || edgeControl || tile == TileType::GemReceiver || tileTypeIsPowerup(tile)
+    const float tileSize = rail || elevator || edgeControl || tile == TileType::GemReceiver || tileTypeIsPowerup(tile)
         ? 1.0f
         : rotator
         ? config::rotatorPlateWidthDepth
@@ -1819,12 +1882,7 @@ RenderFrameData::Tile tileVisual(
         },
         .size = { tileSize, tileSize },
         .color = color,
-        // An elevator platform is a thin slab whose top is flush with the
-        // top of its layer (see ElevatorVisuals.hpp).
-        .baseElevation = elevator
-            ? static_cast<float>(cell.z) + 1.0f -
-                config::elevatorPlatformHeight
-            : static_cast<float>(cell.z),
+        .baseElevation = static_cast<float>(cell.z),
         // Conveyors are the reason this is shared: they are neither a surface
         // entity nor a solid block, so anything that only tests those two ends
         // up drawing them flat.

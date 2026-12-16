@@ -50,8 +50,6 @@ struct MakerLinkInspector {
     bool canRename = false;
     bool canCreate = false;
     bool canSelectOther = false;
-    std::optional<bool> elevatorStopOnLayer;
-    bool canEditElevatorRoute = false;
     std::optional<Vec3> groupColor;
     std::span<const Vec3> groupColors;
 };
@@ -84,7 +82,14 @@ struct MakerAreaViewState {
     std::optional<Outline> outline;
 };
 
-enum class MakerPanel : uint8_t { Palette, Layers, Properties, Problems, GroundPaint, MeshDecorations, TileDecorations };
+enum class MakerPanel : uint8_t {
+    Palette, Layers, TileProperties, LevelProperties, Problems, GroundPaint, MeshDecorations, TileDecorations
+};
+
+[[nodiscard]] constexpr bool isMakerPropertyPanel(MakerPanel panel)
+{
+    return panel == MakerPanel::TileProperties || panel == MakerPanel::LevelProperties;
+}
 
 [[nodiscard]] constexpr bool isMakerDecorationPanel(MakerPanel panel)
 {
@@ -139,7 +144,7 @@ struct MakerLayerPanel {
     bool canSetWater = false;
 };
 
-struct MakerPropertyPanel {
+struct MakerTilePropertyPanel {
     std::optional<GridPosition3> cell;
     std::optional<TileType> tile;
     std::optional<bool> gateStartOpen;
@@ -147,8 +152,20 @@ struct MakerPropertyPanel {
     std::optional<uint8_t> minecartDirection;
     std::span<const uint8_t> minecartDirections;
     std::string_view minecartRoute;
-    std::optional<bool> elevatorStopOnLayer;
-    std::string_view elevatorStops;
+    std::optional<int> elevatorOtherLayer;
+    bool selector = false;
+    bool lectern = false;
+    std::span<const TileType> variants;
+    std::span<const TileType> stack;
+    std::size_t focus = 0;
+    std::optional<uint32_t> rotationQuarterTurns;
+    std::string_view selectorTarget;
+    std::string_view lecternText;
+    bool canEditConnections = false;
+    std::span<const std::string> connections;
+};
+
+struct MakerLevelPropertyPanel {
     BoardLighting lighting;
     bool hasBoardLighting = false;
     std::span<const NamedLightingMood> savedMoods;
@@ -190,7 +207,8 @@ struct MakerViewState { // NOLINT(clang-analyzer-optin.performance.Padding)
     MakerAreaViewState area;
     MakerPanel panel = MakerPanel::Palette;
     MakerLayerPanel layerPanel;
-    MakerPropertyPanel propertyPanel;
+    MakerTilePropertyPanel tilePanel;
+    MakerLevelPropertyPanel levelPanel;
     bool topDown = false;
     bool canFrameSelection = false;
     bool showViewportControls = true;
@@ -239,9 +257,7 @@ enum class MakerCommand : uint8_t {
     AssignLinkGroup,
     SelectOtherLinkEndpoint,
     ToggleLinkLayer,
-    ToggleElevatorStop,
-    EditElevatorRoute,
-    PlaceElevatorStops,
+    SetElevatorStop,
     EditLinkGroupColor,
     Help,
     Options,
@@ -262,7 +278,7 @@ enum class MakerCommand : uint8_t {
     PasteArea,
     ShowPalette,
     ShowLayers,
-    ShowProperties,
+    ShowLevelProperties,
     SelectLayer,
     AddLayerAbove,
     AddLayerBelow,
@@ -272,6 +288,13 @@ enum class MakerCommand : uint8_t {
     ToggleGateStartOpen,
     ToggleLockPlateStartEnabled,
     SetMinecartDirection,
+    SetInspectionFocus,
+    SetTileVariant,
+    SetTileRotation,
+    SetElevatorLayer,
+    EditSelectorTarget,
+    EditLecternText,
+    EditConnections,
     ToggleTopDown,
     FrameSelection,
     OverworldMap,
@@ -301,6 +324,8 @@ struct MakerViewAction {
     std::optional<std::size_t> linkGroup;
     std::optional<uint32_t> layer;
     std::optional<uint8_t> minecartDirection;
+    std::size_t inspectionFocus = 0;
+    uint32_t quarterTurns = 0;
     std::optional<std::size_t> problem;
     std::optional<TileDecorations::Brush> tileDecoration;
     std::optional<bool> randomTileVariation;
@@ -321,7 +346,6 @@ enum class MakerDraftDialogMode : uint8_t {
     NameLinkGroup,
     RenameLinkGroup,
     LecternText,
-    ElevatorRoute,
     SelectorTarget,
     ConfirmDeleteLayer,
     RenameDraft,
@@ -384,8 +408,6 @@ struct MakerDraftDialogState {
     bool repositoryArchive = false;
     std::size_t groundField = 0;
     MakerMeshField meshField = MakerMeshField::PositionX;
-    int elevatorStartLayer = 0;
-    uint32_t elevatorLayerCount = 1;
 };
 
 struct MakerDraftDialogAction {
@@ -438,7 +460,6 @@ struct MakerElevatorPlacementState {
     GridPosition3 cell;
     uint32_t layerCount = 0;
     std::span<const std::optional<Vec2>> projectedLayers;
-    std::span<const int> stops;
     int selectedLayer = 0;
     std::string_view error;
 };
@@ -447,16 +468,11 @@ struct MakerElevatorPlacementAction {
     enum class Command : uint8_t {
         None,
         ChooseLayer,
-        MoveStop,
-        Earlier,
-        Later,
-        Remove,
         Apply,
         Cancel
     };
     Command command = Command::None;
     int layer = -1;
-    int fromLayer = -1;
 };
 
 struct MakerOverworldMapState {
@@ -547,7 +563,6 @@ public:
         const MakerCameraDialogState& state,
         const MakerViewInput& input = {});
     void beginElevatorPlacement();
-    [[nodiscard]] bool cancelElevatorStopMove();
     [[nodiscard]] MakerElevatorPlacementAction drawElevatorPlacement(
         UiContext& ui,
         const MakerLayout& layout,
@@ -641,7 +656,10 @@ private:
     UiScroll linkScroll_;
     UiScroll helpScroll_;
     UiScroll layerScroll_;
-    UiScroll propertyScroll_;
+    UiScroll tilePropertyScroll_;
+    UiScroll levelPropertyScroll_;
+    std::optional<GridPosition3> inspectedCell_;
+    std::size_t inspectionFocus_ = 0;
     UiScroll groundPaintScroll_;
     UiScroll meshDecorationScroll_;
     UiScroll tileDecorationScroll_;
@@ -658,11 +676,7 @@ private:
     UiControlId focus_ = 0;
     UiControlId cameraDialogFocus_ = 0;
     UiControlId elevatorFocus_ = 0;
-    std::optional<int> elevatorDragLayer_;
-    std::optional<int> elevatorMoveLayer_;
     int elevatorPage_ = -1;
-    int elevatorListSelection_ = -1;
-    UiScroll elevatorOrderScroll_;
     UiControlId overworldMapFocus_ = 0;
     std::optional<MapMove> overworldMapMove_;
     std::optional<OverworldScreenId> overworldMapDelete_;
@@ -694,7 +708,6 @@ private:
     uint32_t draftHeight_ = 0;
     uint32_t resizeOriginalWidth_ = 0;
     uint32_t resizeOriginalHeight_ = 0;
-    float elevatorDialogHeight_ = 0.0f;
 };
 
 } // namespace sokoban

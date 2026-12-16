@@ -95,6 +95,7 @@ const AssetManifest& testManifest()
         { "name": "Stone", "path": "stone.gltf" },
         { "name": "PowerupForcePush", "path": "force-push.glb", "preserveSourceScale": true },
         { "name": "PowerupRotator", "path": "rotator.glb", "preserveSourceScale": true },
+        { "name": "EdgeFence", "path": "edge_fence.glb", "preserveSourceScale": true },
         { "name": "RoundRock", "path": "round-rock.glb" },
         { "name": "Ladder", "path": "ladder.glb", "preserveSourceScale": true },
         { "name": "Glass", "path": "glass.gltf" },
@@ -203,6 +204,10 @@ const AssetManifest& testManifest()
         { "tile": "Rock", "model": "Stone" },
         { "tile": "Force Push", "model": "PowerupForcePush" },
         { "tile": "Rotator", "model": "PowerupRotator" },
+        { "tile": "Fence North", "model": "EdgeFence" },
+        { "tile": "Fence East", "model": "EdgeFence" },
+        { "tile": "Fence South", "model": "EdgeFence" },
+        { "tile": "Fence West", "model": "EdgeFence" },
         { "tile": "Round Rock", "model": "RoundRock" },
         { "tile": "Ice", "model": "Glass" },
         { "tile": "Conveyor Up", "model": "Conveyor" },
@@ -479,11 +484,13 @@ void testPressureControlsFollowLegsOccupantsAndBoarding()
     // within the same leg. The gate ends closed, just as it started.
     constexpr GridPosition3 gate { 0, 0, 1 };
     const Puzzle elevator = Puzzle::loadFromDefinition({
-        .layers = { { "...=." }, { "G CP." }, { "    ." }, { "     " } },
+        .layers = { { "....." }, { "G CP." }, { "    ." }, { "   = " } },
         .gates = { { .cell = gate, .pressurePlates = { { 3, 0, 1 } } } },
-        .elevators = { { .cell = { 3, 0, 0 }, .pressurePlates = { { 3, 0, 1 } }, .levels = { 0, 2 } } },
+        .elevators = { { .cell = { 3, 0, 3 }, .levels = { 1, 3 } } },
     }, "control boarding");
-    const GameState before = rules::initialState(elevator);
+    GameState before = rules::initialState(elevator);
+    // The lift has already been called to the pressure plate at the lower stop.
+    before.elevators[0] = { .cell = { 3, 0, 1 }, .phase = 0 };
     const GameState after = rules::step(elevator, before, MoveDirection::Right);
     CHECK(after.players[0].cell == GridPosition3({ 3, 0, 3 }));
     GameplaySession::Action ride { .before = before, .after = after, .durationSeconds = 1.0f };
@@ -518,8 +525,8 @@ void testPressureControlsFollowLegsOccupantsAndBoarding()
     presentation.seekAction(ride, 0.18f);
     CHECK(near(presentation.controlActivation({ 3, 0, 1 }).value_or(-1.0f), 0.5f));
     CHECK(presentation.elevators()[0].moving);
-    CHECK(presentation.elevators()[0].renderPosition.z > 0.0f);
-    CHECK(presentation.elevators()[0].renderPosition.z < 2.0f);
+    CHECK(presentation.elevators()[0].renderPosition.z > 1.0f);
+    CHECK(presentation.elevators()[0].renderPosition.z < 3.0f);
 }
 
 void testCameraPitchTransition()
@@ -2681,23 +2688,22 @@ void testRotatorPlateSpinsWithTheUnitItTurns()
         near(editorPressure->color.x, rotatorColor.x));
 }
 
-void testElevatorPlatformIsFlushAndCarriesItsRider()
+void testElevatorSurfaceCarriesItsRider()
 {
-    TEST("elevatorPlatformIsFlushAndCarriesItsRider");
+    TEST("elevatorSurfaceCarriesItsRider");
     const Vec3 elevatorColor { 0.2f, 0.5f, 0.9f };
-    // The plate is on the platform, so the hero rides when it steps on.
+    // The hero boards the elevator on the same layer as the floor surface.
     const Puzzle puzzleBoard = Puzzle::loadFromDefinition({
         .layers = {
-            { "....=." },
-            { "  C P." },
+            { "......" },
+            { "  C =." },
             { "     ." },
             { "      " },
         },
         .elevators = { Puzzle::Elevator {
-            .cell = { 4, 0, 0 },
-            .pressurePlates = { { 4, 0, 1 } },
+            .cell = { 4, 0, 1 },
             .color = elevatorColor,
-            .levels = { 0, 2 },
+            .levels = { 1, 3 },
         } },
     }, "elevator presentation");
     const AssetManifest& manifest = testManifest();
@@ -2727,23 +2733,26 @@ void testElevatorPlatformIsFlushAndCarriesItsRider()
         .presentation = presentation,
         .settings = {},
     });
-    // One platform, its top flush with the top of layer 0, where a unit on
-    // layer 1 stands; the authored grid cell is not drawn a second time.
+    // The lift sits on the floor and is drawn only once.
     const std::vector<RenderFrameData::Tile> idlePlatforms =
         platformTiles(idleFrame);
     CHECK(idlePlatforms.size() == 1);
+    CHECK(std::ranges::count_if(idleFrame.tiles, [&](const auto& tile) {
+        return tile.cell == GridPosition3 { 4, 0, 3 } && !tile.pickable &&
+            xyz(tile.color) == elevatorColor;
+    }) == 8);
     if (!idlePlatforms.empty()) {
         const RenderFrameData::Tile& platform = idlePlatforms.front();
-        CHECK(near(platform.baseElevation + platform.height, 1.0f));
+        CHECK(near(platform.baseElevation, 1.0f));
         CHECK(near(platform.height, config::elevatorPlatformHeight));
         CHECK(near(platform.position.x, 4.0f));
         CHECK(near(platform.size.x, 1.0f));
-        CHECK(platform.cell == (GridPosition3 { 4, 0, 0 }));
+        CHECK(platform.cell == (GridPosition3 { 4, 0, 1 }));
         CHECK(platform.color.z > platform.color.x);
     }
 
     const GameState arrived = rules::step(puzzleBoard, start, MoveDirection::Right);
-    CHECK(arrived.elevators[0].cell == (GridPosition3 { 4, 0, 2 }));
+    CHECK(arrived.elevators[0].cell == (GridPosition3 { 4, 0, 3 }));
     CHECK(arrived.players[0].cell == (GridPosition3 { 4, 0, 3 }));
     GameplaySession::Action action {
         .before = start,
@@ -2759,7 +2768,7 @@ void testElevatorPlatformIsFlushAndCarriesItsRider()
     CHECK(std::ranges::any_of(action.presentation.motions,
         [&](const ActionMotionTrack& track) {
             return track.target == elevatorTarget &&
-                near(track.from.z, 0.0f) && near(track.to.z, 2.0f);
+                near(track.from.z, 1.0f) && near(track.to.z, 3.0f);
         }));
     // The hero walks onto the platform in the step's own second, then the
     // platform climbs two layers at 0.6 steps per layer, carrying it.
@@ -2785,16 +2794,16 @@ void testElevatorPlatformIsFlushAndCarriesItsRider()
     };
     presentation.beginAction(action, action.before);
     const float walkingTop = platformTopAt(0.5f);
-    CHECK(near(walkingTop, 1.0f));
+    CHECK(near(walkingTop, 1.0f + config::elevatorPlatformHeight));
     CHECK(near(presentation.players()[0].motion.renderPosition.x, 3.5f));
     CHECK(near(presentation.players()[0].motion.renderPosition.z, 1.0f));
     const float ridingTop =
         platformTopAt(1.0f + config::elevatorSecondsPerLayerPerStep);
     CHECK(presentation.elevators()[0].moving);
-    CHECK(near(ridingTop, 2.0f));
+    CHECK(near(ridingTop, 2.0f + config::elevatorPlatformHeight));
     // The rider stands on the platform the whole way up.
     CHECK(near(presentation.players()[0].motion.renderPosition.x, 4.0f));
-    CHECK(near(presentation.players()[0].motion.renderPosition.z, ridingTop));
+    CHECK(near(presentation.players()[0].motion.renderPosition.z + config::elevatorPlatformHeight, ridingTop));
 
     GameplayPresentation settled;
     settled.resetEntities(arrived);
@@ -2810,9 +2819,7 @@ void testElevatorPlatformIsFlushAndCarriesItsRider()
     const std::vector<RenderFrameData::Tile> arrivedPlatforms =
         platformTiles(arrivedFrame);
     CHECK(arrivedPlatforms.size() == 1 &&
-        near(arrivedPlatforms.front().baseElevation +
-                arrivedPlatforms.front().height,
-            3.0f));
+        near(arrivedPlatforms.front().baseElevation, 3.0f));
 
     // The editor draws the platform flush on its own layer and a dithered,
     // unpickable platform at each other stop.
@@ -2835,9 +2842,9 @@ void testElevatorPlatformIsFlushAndCarriesItsRider()
     const auto ghost = std::ranges::find_if(editorPlatforms,
         [](const RenderFrameData::Tile& tile) { return tile.isEditorPreview; });
     CHECK(authored != editorPlatforms.end() &&
-        near(authored->baseElevation + authored->height, 1.0f));
+        near(authored->baseElevation, 0.0f));
     CHECK(ghost != editorPlatforms.end() &&
-        near(ghost->baseElevation + ghost->height, 3.0f) && !ghost->pickable);
+        near(ghost->baseElevation, 2.0f) && !ghost->pickable);
 
     CHECK(editor.setCell({ 3, 0, 0 }, TileType::Elevator));
     CHECK(editor.setElevatorLevels(1, { 0, 2 }));
@@ -2856,7 +2863,8 @@ void testElevatorPlatformIsFlushAndCarriesItsRider()
     CHECK((ghostCells == std::vector<GridPosition3> { { 2, 0, 1 }, { 3, 0, 2 } }));
     CHECK(std::ranges::any_of(preview.debugItemLinks, [](const auto& link) {
         return link.style == RenderFrameData::DebugItemLink::Style::BidirectionalArrows &&
-            link.from == Vec3 { 2.5f, 0.5f, 2.0f } && link.to == Vec3 { 2.5f, 0.5f, 1.0f };
+            link.from == Vec3 { 2.5f, 0.5f, 1.0f + config::elevatorPlatformHeight } &&
+            near(link.to.z, config::elevatorPlatformHeight);
     }));
     CHECK((editor.elevators()[0].levels == std::vector<int> { 0, 2 }));
     CHECK(editor.layerLocked() && editor.activeLayer() == 2);
@@ -3229,6 +3237,59 @@ void testGameplayEndsStayActiveAcrossPressurePlateChanges()
     }
 }
 
+void testFencePreviewsAndGameplayShareEdges()
+{
+    TEST("Fence pick volumes follow the same edges as gameplay and preserve the plate");
+    constexpr GridPosition3 cell { 1, 1, 1 };
+    Puzzle::Definition definition {
+        .layers = { { "...", "...", "..." }, { "Q  ", " E ", "   " } },
+        .tileRotations = { { cell, 3 } },
+        .fences = { { cell, TileType::FenceNorth }, { cell, TileType::FenceEast } },
+    };
+    const auto& manifest = testManifest();
+    const auto model = manifest.modelIdByName("EdgeFence");
+    PuzzleEditor editor;
+    editor.loadDraft(definition);
+    editor.setLayerLocked(false);
+    editor.setSelectedTile(TileType::FenceWest);
+    const auto frame = RenderFrameBuilder::buildEditor({
+        .manifest = manifest, .editor = editor, .settings = {}, .hoverCell = cell,
+    });
+    CHECK(std::ranges::count(frame.tiles, model, &RenderFrameData::Tile::model) == 3);
+    for (const auto& tile : frame.tiles) {
+        if (tile.model != model) continue;
+        CHECK(tile.cell == cell);
+        CHECK(tile.isEditorPreview == (tile.modelRotationQuarterTurns == 3));
+        CHECK(tile.modelRotationQuarterTurns != 2);
+        CHECK(near(tile.size.x * tile.size.y, 0.10f));
+        CHECK(!tile.showGrid && tile.pickable);
+    }
+    const auto erasing = RenderFrameBuilder::buildEditor({
+        .manifest = manifest, .editor = editor, .settings = {},
+        .hoverCell = GridPosition3 { 2, 1, 1 }, .deleting = true,
+    });
+    CHECK(std::ranges::count_if(erasing.tiles, [&](const auto& tile) {
+        return tile.model == model && tile.isEditorPreview && tile.modelRotationQuarterTurns == 1;
+    }) == 1);
+    const auto puzzle = Puzzle::loadFromDefinition(definition, "edge rendering");
+    const auto state = rules::initialState(puzzle);
+    GameplayPresentation presentation;
+    presentation.resetEntities(state);
+    const auto play = RenderFrameBuilder::buildGameplay({
+        .manifest = manifest, .puzzle = puzzle, .state = state, .projectedState = state,
+        .presentation = presentation, .settings = {},
+    });
+    CHECK(std::ranges::count(play.tiles, model, &RenderFrameData::Tile::model) == 2);
+    for (const auto& tile : play.tiles) {
+        if (tile.model != model) continue;
+        CHECK(near(tile.baseElevation, 1.0f));
+        CHECK(std::ranges::find(frame.tiles, tile) != frame.tiles.end());
+    }
+    CHECK(std::ranges::any_of(play.tiles, [&](const auto& tile) {
+        return tile.cell == cell && tile.effect == RenderSurfaceEffect::PlateEnergy;
+    }));
+}
+
 void testEditorDrawsPlatesBeneathTheirOccupants()
 {
     TEST("editorDrawsPlatesBeneathTheirOccupants");
@@ -3412,7 +3473,6 @@ void testEditorLinkedItemVisualization()
     CHECK(editor.setCell({ 3, 0, 1 }, TileType::RotatorClockwise));
     CHECK(editor.setCell({ 3, 0, 1 }, TileType::Rock));
     CHECK(editor.setCell({ 4, 0, 1 }, TileType::LockPlate));
-    CHECK(editor.setCell({ 5, 0, 2 }, TileType::Elevator));
     CHECK(editor.setCell({ 0, 1, 1 }, TileType::Rock));
     CHECK(editor.setCell({ 1, 1, 1 }, TileType::Rock));
     CHECK(editor.setLinkColor({ 0, 1, 1 }, color));
@@ -3434,8 +3494,8 @@ void testEditorLinkedItemVisualization()
     CHECK(disabled.debugItemLinks.empty());
     const auto enabled = build(true);
     CHECK(std::ranges::equal(disabled.tiles, enabled.tiles));
-    CHECK(enabled.debugItemOutlines.size() == 8);
-    CHECK(enabled.debugItemLinks.size() == 9);
+    CHECK(enabled.debugItemOutlines.size() == 7);
+    CHECK(enabled.debugItemLinks.size() == 7);
     for (const auto& outline : enabled.debugItemOutlines) {
         CHECK(PuzzleEditor::sameLinkColor(xyz(outline.color), color));
         CHECK(!outline.pickable && !outline.affectsCameraFit);
@@ -3452,7 +3512,7 @@ void testEditorLinkedItemVisualization()
     CHECK(rotator->model == manifest.modelForTile(TileType::RotatorClockwise));
     CHECK(std::ranges::count_if(enabled.debugItemLinks, [](const auto& link) {
         return link.to.z > 2.5f;
-    }) == 2);
+    }) == 0);
     const auto gate = std::ranges::find(
         enabled.debugItemOutlines, GridPosition3 { 2, 0, 1 },
         &RenderFrameData::Tile::cell);
@@ -3493,7 +3553,7 @@ void testEditorLinkedItemVisualization()
     CHECK(build(true).debugItemLinks.size() == 7);
     editor.setLayerLocked(false);
     CHECK(editor.setLinkColor({ 2, 0, 1 }, otherColor));
-    CHECK(build(true).debugItemLinks.size() == 7);
+    CHECK(build(true).debugItemLinks.size() == 5);
 }
 
 void testEditorDebugCoordinateLabels()
@@ -3585,7 +3645,7 @@ void testEditorDebugRoutesAndSightlines()
     const Vec3 cycleColor { 0.2f, 0.8f, 0.4f };
     editor.setActiveLinkColor(cycleColor);
     CHECK(editor.setCell({ 7, 4, 1 }, TileType::Elevator));
-    CHECK(editor.setElevatorLevels(0, { 1, 3, 2 }));
+    CHECK(editor.setElevatorLevels(0, { 1, 3 }));
     CHECK(editor.setCell({ 1, 0, 1 }, TileType::RailStopEastWest));
     CHECK(editor.setCell({ 1, 0, 1 }, TileType::Minecart));
     CHECK(editor.minecarts()[0].initialDirection == 1);
@@ -3618,16 +3678,17 @@ void testEditorDebugRoutesAndSightlines()
     };
     const auto frame = build();
     CHECK(std::ranges::count(frame.debugItemLinks, Style::Stop,
-        &RenderFrameData::DebugItemLink::style) == 8);
+        &RenderFrameData::DebugItemLink::style) == 7);
     CHECK(std::ranges::count(frame.debugItemLinks, Style::BidirectionalArrows,
-        &RenderFrameData::DebugItemLink::style) == 4);
+        &RenderFrameData::DebugItemLink::style) == 3);
     CHECK(std::ranges::count(frame.debugItemLinks, Style::Arrows,
         &RenderFrameData::DebugItemLink::style) == 9); // eight loop edges + conveyor
     const auto elevatorLeg = std::ranges::find_if(frame.debugItemLinks, [](const auto& link) {
         return link.style == Style::BidirectionalArrows && near(link.from.x, 7.5f);
     });
     CHECK(elevatorLeg != frame.debugItemLinks.end());
-    CHECK(near(elevatorLeg->from.z, 2.0f) && near(elevatorLeg->to.z, 4.0f));
+    CHECK(near(elevatorLeg->from.z, 1.0f + config::elevatorPlatformHeight) &&
+        near(elevatorLeg->to.z, 3.0f + config::elevatorPlatformHeight));
     CHECK(std::ranges::none_of(frame.debugItemLinks, [](const auto& link) {
         return link.style == Style::BidirectionalArrows && near(link.from.y, 0.5f) &&
             (link.from.x < 1.5f || link.to.x > 3.5f);
@@ -3635,7 +3696,7 @@ void testEditorDebugRoutesAndSightlines()
     CHECK(editor.setMinecartInitialDirection(0, 3));
     const auto west = build();
     CHECK(std::ranges::count(west.debugItemLinks, Style::BidirectionalArrows,
-        &RenderFrameData::DebugItemLink::style) == 3);
+        &RenderFrameData::DebugItemLink::style) == 2);
     CHECK(std::ranges::any_of(west.debugItemLinks, [](const auto& link) {
         return link.style == Style::BidirectionalArrows && near(link.from.y, 0.5f) &&
             near(link.from.x, 1.5f) && near(link.to.x, 0.5f);
@@ -9060,13 +9121,14 @@ int main()
     testLadderSectionsJoinAndFaceEveryAdjacentGroundWall();
     testLockPlateRendersUnderOccupantsAndDimsWhenDisabled();
     testRotatorPlateSpinsWithTheUnitItTurns();
-    testElevatorPlatformIsFlushAndCarriesItsRider();
+    testElevatorSurfaceCarriesItsRider();
     testMinecartRendersOnItsStopAndCarriesItsRider();
     testMinecartGateOpensForPassageAndClosesAfterUndo();
     testTurnedHeroFacesItsNewDirectionSmoothly();
     testMirrorOnPlatesDrawsPlateAndTurns();
     testGameplayEndsStayActiveAcrossPressurePlateChanges();
     testEditorDrawsPlatesBeneathTheirOccupants();
+    testFencePreviewsAndGameplayShareEdges();
     testEditorLinkColorPreviewTintsSceneByGroupAndScope();
     testEditorOccludedEntityVisualization();
     testEditorLinkedItemVisualization();

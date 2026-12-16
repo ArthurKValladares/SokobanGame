@@ -1203,7 +1203,7 @@ void ApplicationDebugUi::draw(const Context& context) const
             elevator.cell.y,
             platform.z,
             rules::isElevatorEngaged(context.puzzle, state, elevator)
-                ? ", engaged"
+                ? ", occupied"
                 : "");
     }
     for (std::size_t index = 0; index < context.puzzle.minecarts().size(); ++index) {

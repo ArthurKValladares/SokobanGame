@@ -400,8 +400,7 @@ private:
     };
     struct ElevatorPlacement {
         GridPosition3 cell;
-        std::vector<int> stops;
-        int selectedLayer;
+        std::array<int, 2> stops;
         std::string error;
     };
 
@@ -501,9 +500,9 @@ private:
     void refreshProblems(bool force = false);
     [[nodiscard]] bool problemTargetPlayable(std::string_view name);
     void jumpToProblem(const MakerSession::Problem& problem);
-    [[nodiscard]] bool openBoardItem(
-        GridPosition3 cell,
-        bool selectorsOnly = false);
+    void inspectBoardCell(GridPosition3 cell);
+    [[nodiscard]] bool openSelectorTarget(GridPosition3 cell);
+    void openLecternText(GridPosition3 cell);
     void openDraftDialog(MakerDraftDialogMode mode, std::string_view name = {}, std::string error = {});
     void closeDraftDialog();
     void handleDraftDialogAction(const MakerDraftDialogAction& action);

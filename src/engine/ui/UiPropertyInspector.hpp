@@ -21,6 +21,7 @@ public:
         uiControls::ButtonTone tone = uiControls::ButtonTone::Normal;
         bool enabled = true;
         std::optional<Vec3> swatch = std::nullopt;
+        RenderTexture thumbnail = noTexture;
     };
 
     struct Input {
@@ -39,7 +40,7 @@ public:
     void heading(std::string_view text);
     void note(std::string_view text);
     void action(Action action);
-    void actionRow(std::span<const Action> actions);
+    void actionRow(std::span<const Action> actions, float minimumColumnWidth = 76.0f);
     void stepperRow(Action decrease, Action editValue, Action increase);
     // The caller owns the displayed value until draw() finishes.
     void sliderRow(Action decrease, std::string_view dragKey, float& value,
@@ -64,6 +65,7 @@ private:
         bool enabled = true;
         bool heading = false;
         std::optional<Vec3> swatch = std::nullopt;
+        RenderTexture thumbnail = noTexture;
         struct Slider {
             std::string_view key;
             float* value;

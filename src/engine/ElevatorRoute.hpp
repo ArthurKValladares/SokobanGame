@@ -8,16 +8,14 @@
 
 namespace sokoban {
 
-// A complete round trip must fit in the gameplay state's 8-bit phase.
-inline constexpr std::size_t maximumElevatorStops = 64;
+inline constexpr std::size_t elevatorStopCount = 2;
 
 // Stops and startLayer use the caller's numbering (Maker displays layers from 1).
 inline std::string elevatorRouteError(
     std::span<const int> stops, int startLayer, int firstLayer, uint32_t layerCount)
 {
-    if (stops.empty()) return "Enter at least one elevator stop.";
-    if (stops.size() > maximumElevatorStops)
-        return "An elevator can have up to " + std::to_string(maximumElevatorStops) + " stops.";
+    if (stops.size() != elevatorStopCount)
+        return "An elevator needs exactly two stops.";
     const auto lastLayer = static_cast<int64_t>(firstLayer) + layerCount - 1;
     for (auto it = stops.begin(); it != stops.end(); ++it) {
         if (*it < firstLayer || *it > lastLayer)

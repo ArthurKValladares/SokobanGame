@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/ElevatorVisuals.hpp"
 #include "engine/Geometry.hpp"
 #include "engine/ui/Ui.hpp"
 
@@ -11,7 +12,7 @@
 
 namespace sokoban {
 
-// The platform's upper face is at layer + 1. Coordinates are local to the
+// The platform sits on the rider's layer. Coordinates are local to the
 // puzzle or active overworld screen, just as they are in the editor frame.
 template<class Project>
 [[nodiscard]] std::vector<std::optional<Vec2>> projectMakerElevatorShaft(
@@ -22,7 +23,7 @@ template<class Project>
     for (std::uint32_t layer = 0; layer < layerCount; ++layer) {
         const Vec3 top {
             static_cast<float>(cell.x) + 0.5f, static_cast<float>(cell.y) + 0.5f,
-            static_cast<float>(layer) + 1.0f,
+            static_cast<float>(layer) + config::elevatorPlatformHeight,
         };
         if (nearPlane && signedDistance(*nearPlane, top) < 0.0f) continue;
         const auto point = project(top);

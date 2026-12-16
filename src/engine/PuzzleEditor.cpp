@@ -6,6 +6,7 @@
 #include "engine/BeamConfig.hpp"
 #include "engine/ContentPipeline.hpp"
 #include "engine/CliffWallGeometry.hpp"
+#include "engine/EditorTilePalette.hpp"
 #include "engine/ElevatorRoute.hpp"
 #include "engine/OverworldMapEditor.hpp"
 #include "engine/SplatCanvas.hpp"
@@ -205,13 +206,6 @@ void shiftLinkedRecordsForInsertedLayer(
         if (record.cell.z >= insertionIndex) {
             ++record.cell.z;
         }
-        if constexpr (requires { record.levels; }) {
-            for (int& stop : record.levels) {
-                if (stop >= insertionIndex) {
-                    ++stop;
-                }
-            }
-        }
         for (GridPosition3& plate : record.pressurePlates) {
             if (plate.z >= insertionIndex) {
                 ++plate.z;
@@ -229,14 +223,6 @@ void removeLinkedRecordLayer(std::vector<Record>& records, int deletedLayer)
         }
         if (record.cell.z > deletedLayer) {
             --record.cell.z;
-        }
-        if constexpr (requires { record.levels; }) {
-            std::erase(record.levels, deletedLayer);
-            for (int& stop : record.levels) {
-                if (stop > deletedLayer) {
-                    --stop;
-                }
-            }
         }
         std::erase_if(record.pressurePlates, [&](GridPosition3& plate) {
             if (plate.z == deletedLayer) {
@@ -520,7 +506,6 @@ void forEachLinkedDevice(auto& definition, const auto& visit)
     visitRecords(definition.gates);
     visitRecords(definition.rotators);
     visitRecords(definition.lockPlates);
-    visitRecords(definition.elevators);
     visitRecords(definition.minecarts);
 }
 
@@ -1629,18 +1614,23 @@ std::optional<Puzzle::Fence> PuzzleEditor::fenceToErase(GridPosition3 position) 
     return std::nullopt;
 }
 
+bool PuzzleEditor::eraseFence(Puzzle::Fence fence)
+{
+    const auto at = std::ranges::lower_bound(document_.fences, fence.edgeKey(), {}, &Puzzle::Fence::edgeKey);
+    if (at == document_.fences.end() || *at != fence) return false;
+    auto before = captureBeforeDocumentChange();
+    document_.fences.erase(at);
+    document_.activeLayer = fence.cell.z;
+    document_.status = "Removed fence.";
+    recordDocumentChange(std::move(before));
+    return true;
+}
+
 bool PuzzleEditor::eraseCell(GridPosition3 position)
 {
     // With a fence brush, a missed edge must never erase the underlying
     // occupant or a different edge. The same edge is reachable from either side.
-    if (const auto edge = fenceToErase(position)) {
-        auto before = captureBeforeDocumentChange();
-        std::erase(document_.fences, *edge);
-        document_.activeLayer = position.z;
-        document_.status = "Removed fence.";
-        recordDocumentChange(std::move(before));
-        return true;
-    }
+    if (const auto edge = fenceToErase(position)) return eraseFence(*edge);
     if (tileTypeIsFence(selectedTile())) return false;
     if (tileTypeIsWaterStream(authoredTileAt(position))) {
         const bool implicitWater = document_.waterLayer &&
@@ -2219,6 +2209,18 @@ const std::optional<PuzzleEditor::MoveObject>& PuzzleEditor::pendingMove() const
 
 bool PuzzleEditor::beginMove(GridPosition3 source)
 {
+    if (tileTypeIsFence(selectedTile())) {
+        // Match the highlighted edge even when its owner is on the far side.
+        const auto fence = fenceToErase(source);
+        if (!fence) {
+            pendingMove_.reset();
+            document_.status = "Select a fence on this edge to move.";
+            return false;
+        }
+        pendingMove_ = MoveObject { .source = fence->cell, .tile = fence->tile };
+        document_.status = "Fence selected. Hold Move Tile and click its destination.";
+        return true;
+    }
     const auto selector = std::ranges::find(
         document_.selectors, source, &Puzzle::PuzzleSelector::cell);
     if (selector != document_.selectors.end()) {
@@ -2608,6 +2610,15 @@ GridPosition3 PuzzleEditor::resolveEditTarget(
     }
 
     const std::optional<int> occupied = topmostOccupiedLayer();
+    if (occupied) {
+        const GridPosition3 top { pickedCell.x, pickedCell.y, *occupied };
+        const auto tile = authoredTileAt(top);
+        if ((tileTypeIsElevator(placementTile) && (tileTypeIsElevator(tile) ||
+                tileTypeCanCoverSurface(tile, placementTile))) ||
+            (tileTypeIsElevator(tile) && tileTypeCanCoverSurface(placementTile, tile))) {
+            return top;
+        }
+    }
     pickedCell.z = occupied ? *occupied + 1 : 0;
     return pickedCell;
 }
@@ -2667,6 +2678,98 @@ bool PuzzleEditor::setCell(GridPosition3 position, TileType tile)
         rotation = tileRotationQuarterTurns(position);
     }
     return setCellWithRotation(position, tile, rotation);
+}
+
+std::vector<TileType> PuzzleEditor::tileVariants(TileType tile) const
+{
+    std::vector<TileType> choices;
+    if (tileTypeIsBeamEmitter(tile)) {
+        for (const auto& group : editorTilePalette::groups) {
+            if (!tileTypeIsBeamEmitter(group.tiles.front())) continue;
+            const auto variants = group.variants();
+            choices.insert(choices.end(), variants.begin(), variants.end());
+        }
+    } else if (tileTypeIsPlayerStart(tile)) {
+        if (!editingOverworld()) {
+            for (const auto& hero : characterRoster) {
+                if (hero.startTile != TileType::Player) choices.push_back(hero.startTile);
+            }
+        }
+    } else if (tileTypeIsWater(tile)) {
+        choices = { TileType::Water, TileType::StreamUp, TileType::StreamRight,
+            TileType::StreamDown, TileType::StreamLeft };
+    } else if (tileTypeIsCrystal(tile)) {
+        choices = { TileType::Crystal, TileType::SkippingCrystal };
+    } else if (tile == TileType::Rock || tile == TileType::RoundRock) {
+        choices = { TileType::Rock, TileType::RoundRock };
+    } else if (tileTypeIsPowerup(tile)) {
+        for (const auto& powerup : powerupDefinitions) choices.push_back(powerup.tile);
+    } else if (const auto* group = editorTilePalette::groupFor(tile)) {
+        const auto variants = group->variants();
+        choices.assign(variants.begin(), variants.end());
+    }
+    return choices;
+}
+
+bool PuzzleEditor::setTileVariant(GridPosition3 cell, TileType current, TileType replacement)
+{
+    if (current == replacement || !containsRegion(cell, cell)) return false;
+    const auto choices = tileVariants(current);
+    if (std::ranges::find(choices, replacement) == choices.end()) return false;
+
+    // Edit the precise record being inspected. Repainting would re-stack the
+    // occupant, reset rotations, or change the active layer and link color.
+    if (tileTypeIsFence(current)) {
+        const Puzzle::Fence edge { cell, replacement };
+        const auto fence = std::ranges::find(document_.fences, Puzzle::Fence { cell, current });
+        if (fence == document_.fences.end() ||
+            std::ranges::binary_search(document_.fences, edge.edgeKey(), {}, &Puzzle::Fence::edgeKey))
+            return false;
+        auto before = captureBeforeDocumentChange();
+        *fence = edge;
+        std::ranges::sort(document_.fences, {}, &Puzzle::Fence::edgeKey);
+        recordDocumentChange(std::move(before));
+        return true;
+    }
+
+    const auto top = authoredTileAt(cell);
+    const bool implicitWater = current == TileType::Water && top == TileType::Air && documentHasWater(cell);
+    const auto plate = std::ranges::find(document_.plates, cell, &Puzzle::Plate::cell);
+    if (current != top && !implicitWater &&
+        (plate == document_.plates.end() || plate->tile != current ||
+            !tileTypeCanCoverSurface(top, replacement)))
+        return false;
+    if (const auto error = tilePlacementError(cell, replacement); !error.empty()) {
+        document_.status = error;
+        return false;
+    }
+
+    auto before = captureBeforeDocumentChange();
+    if (current == top || implicitWater) {
+        document_.layers[cell.z][cell.y][cell.x] = tileTypeToChar(replacement);
+    } else {
+        plate->tile = replacement;
+        if (tileTypeIsMinecart(top)) {
+            // Rotating a stop also turns its cart onto the new track axis.
+            const auto cart = std::ranges::find(document_.minecarts, cell, &Puzzle::Minecart::cell);
+            if (cart != document_.minecarts.end())
+                cart->initialDirection = static_cast<uint8_t>((cart->initialDirection + 1) % 4);
+        }
+    }
+    recordDocumentChange(std::move(before));
+    return true;
+}
+
+bool PuzzleEditor::setAuthoredTileRotation(GridPosition3 cell, uint32_t quarterTurns)
+{
+    const auto tile = authoredTileAt(cell);
+    if (tile == TileType::Air || rotateTileType(tile, 1) != tile ||
+        quarterTurns > 3 || quarterTurns == tileRotationQuarterTurns(cell))
+        return false;
+    auto before = captureBeforeDocumentChange();
+    setTileRotation(cell, quarterTurns);
+    recordDocumentChange(std::move(before));
+    return true;
 }
 
 bool PuzzleEditor::documentHasWater(GridPosition3 position) const
@@ -2822,7 +2925,6 @@ bool PuzzleEditor::setCellWithRotation(GridPosition3 position, TileType tile, ui
             const bool linkable = tileTypeIsSignalSource(tile) ||
                 tile == TileType::Gate || tileTypeIsPortal(tile) ||
                 tileTypeIsRotator(tile) || tileTypeIsLockPlate(tile) ||
-                tile == TileType::Elevator ||
                 tileTypeIsMinecart(tile) || tileTypeIsMovableObject(tile);
             const std::optional<Vec3> color = tileTypeIsMovableObject(tile)
                 ? objectLinkColorAt(translatedPosition)
@@ -2879,8 +2981,7 @@ bool PuzzleEditor::setCellWithRotation(GridPosition3 position, TileType tile, ui
             document_.rotators, prependColumns, prependRows);
         translateLinkedRecords(
             document_.lockPlates, prependColumns, prependRows);
-        translateLinkedRecords(
-            document_.elevators, prependColumns, prependRows);
+        translateLinkColors(document_.elevators, prependColumns, prependRows);
         translateLinkedRecords(
             document_.minecarts, prependColumns, prependRows);
         translatePlateRecords(document_.plates, prependColumns, prependRows);
@@ -3002,20 +3103,28 @@ bool PuzzleEditor::setCellWithRotation(GridPosition3 position, TileType tile, ui
             .color = placedLinkColor(),
         });
     }
-    if (previous.top == TileType::Elevator &&
-        painted.top != TileType::Elevator) {
+    if (tileTypeIsElevator(previousPlate) && !tileTypeIsElevator(paintedPlate)) {
         std::erase_if(document_.elevators, [&](const Puzzle::Elevator& elevator) {
             return elevator.cell == translatedPosition;
         });
     }
-    if (painted.top == TileType::Elevator &&
-        previous.top != TileType::Elevator) {
-        // A new elevator has only its own layer as a stop, so it does not
-        // move until the editor gives it more.
+    if (tileTypeIsElevator(paintedPlate) && !tileTypeIsElevator(previousPlate)) {
+        // Prefer a clear stop above. An upper landing can reach down into
+        // an open shaft. On a new board, add headroom above the floor.
+        const int start = translatedPosition.z;
+        const auto clear = [&](int layer) {
+            const GridPosition3 stop { translatedPosition.x, translatedPosition.y, layer };
+            return layer >= 0 && std::cmp_less(layer, documentDepth()) &&
+                authoredTileAt(stop) == TileType::Air && !documentHasWater(stop);
+        };
+        const int other = !clear(start + 1) && clear(start - 1) ? start - 1 : start + 1;
+        if (std::cmp_greater_equal(other, documentDepth()) && !historySuppressed_) {
+            document_.layers.emplace_back(static_cast<std::size_t>(height),
+                std::string(static_cast<std::size_t>(width), tileTypeToChar(TileType::Air)));
+        }
         document_.elevators.push_back({
             .cell = translatedPosition,
-            .color = placedLinkColor(),
-            .levels = { translatedPosition.z },
+            .levels = { start, other },
         });
     }
     if (tileTypeIsMinecart(previous.top) &&
@@ -3721,7 +3830,7 @@ bool PuzzleEditor::hasLinkEndpoint(LinkEndpoint endpoint) const
     switch (endpoint.kind) {
     case LinkEndpointKind::Source: return tileTypeIsSignalSource(plate);
     case LinkEndpointKind::Device:
-        return top == TileType::Gate || top == TileType::Elevator || tileTypeIsMinecart(top) ||
+        return top == TileType::Gate || tileTypeIsMinecart(top) ||
             tileTypeIsRotator(plate) || tileTypeIsLockPlate(plate);
     case LinkEndpointKind::Portal: return tileTypeIsPortal(plate);
     case LinkEndpointKind::Object: return tileTypeIsMovableObject(top);
@@ -3748,7 +3857,6 @@ std::optional<Vec3> PuzzleEditor::linkEndpointColor(LinkEndpoint endpoint) const
         if (const auto color = colorOf(document_.gates)) return color;
         if (const auto color = colorOf(document_.rotators)) return color;
         if (const auto color = colorOf(document_.lockPlates)) return color;
-        if (const auto color = colorOf(document_.elevators)) return color;
         return colorOf(document_.minecarts);
     case LinkEndpointKind::Portal: return colorOf(document_.portals);
     case LinkEndpointKind::Object: return objectLinkColorAt(endpoint.cell);
@@ -3858,12 +3966,7 @@ void PuzzleEditor::updateLinkEndpoint(LinkEndpoint endpoint, Vec3 color)
         const auto top = authoredTileAt(endpoint.cell);
         const auto plate = documentPlateAt(endpoint.cell).value_or(TileType::Air);
         if (top == TileType::Gate) recolorOrInsert(document_.gates);
-        else if (top == TileType::Elevator) {
-            const auto found = std::ranges::find(document_.elevators, endpoint.cell, &Puzzle::Elevator::cell);
-            if (found != document_.elevators.end()) found->color = color;
-            else document_.elevators.push_back({ .cell = endpoint.cell, .color = color,
-                .levels = { endpoint.cell.z } });
-        } else if (tileTypeIsMinecart(top)) {
+        else if (tileTypeIsMinecart(top)) {
             const auto found = std::ranges::find(document_.minecarts, endpoint.cell, &Puzzle::Minecart::cell);
             if (found != document_.minecarts.end()) found->color = color;
             else {
@@ -4204,9 +4307,6 @@ std::optional<Vec3> PuzzleEditor::linkColorAt(GridPosition3 cell) const
     if (const std::optional<Vec3> color = colorOf(document_.lockPlates)) {
         return color;
     }
-    if (const std::optional<Vec3> color = colorOf(document_.elevators)) {
-        return color;
-    }
     if (const auto color = colorOf(document_.portals)) {
         return color;
     }
@@ -4244,10 +4344,9 @@ const std::vector<PuzzleEditor::LinkGroup>& PuzzleEditor::linkGroupsView() const
         records(document_.gates, 1);
         records(document_.rotators, 2);
         records(document_.lockPlates, 3);
-        records(document_.elevators, 4);
-        records(document_.minecarts, 5);
-        records(document_.portals, 6);
-        records(document_.objectLinks, 7);
+        records(document_.minecarts, 4);
+        records(document_.portals, 5);
+        records(document_.objectLinks, 6);
     };
     std::size_t count = 0;
     bool changed = false;
@@ -4281,9 +4380,6 @@ const std::vector<PuzzleEditor::LinkGroup>& PuzzleEditor::linkGroupsView() const
     }
     for (const Puzzle::LockPlate& lockPlate : document_.lockPlates) {
         groupFor(lockPlate.color).lockPlates.push_back(lockPlate.cell);
-    }
-    for (const Puzzle::Elevator& elevator : document_.elevators) {
-        groupFor(elevator.color).elevators.push_back(elevator.cell);
     }
     for (const Puzzle::Minecart& minecart : document_.minecarts) {
         groupFor(minecart.color).minecarts.push_back(minecart.cell);
@@ -4408,7 +4504,6 @@ bool PuzzleEditor::setLinkColor(GridPosition3 cell, Vec3 color)
         recolor(document_.gates);
         recolor(document_.rotators);
         recolor(document_.lockPlates);
-        recolor(document_.elevators);
         recolor(document_.minecarts);
         recolor(document_.portals);
     }
@@ -4461,7 +4556,7 @@ bool PuzzleEditor::paintLinkColorAt(GridPosition3 pickedCell)
     if (!target || (!linkColorAt(*target) && !movableObject && !portal)) {
         document_.status =
             "The link-color brush paints pressure plates, buttons, levers, gates, rotators, lock plates, "
-            "elevators, minecarts, portals and movable objects.";
+            "minecarts, portals and movable objects.";
         return false;
     }
     return setLinkColor(*target, activeLinkColor_);
@@ -4492,7 +4587,6 @@ bool PuzzleEditor::recolorLinkGroup(Vec3 from, Vec3 to)
     recolor(document_.gates);
     recolor(document_.rotators);
     recolor(document_.lockPlates);
-    recolor(document_.elevators);
     recolor(document_.minecarts);
     recolor(document_.objectLinks);
     recolor(document_.portals);
@@ -4524,9 +4618,7 @@ bool PuzzleEditor::setElevatorLevels(std::size_t index, std::vector<int> levels)
     }
     auto before = captureBeforeDocumentChange();
     document_.elevators[index].levels = std::move(levels);
-    document_.status = document_.elevators[index].levels.size() < 2
-        ? "Updated elevator; it will not move until it has a second stop."
-        : "Updated elevator stops.";
+    document_.status = "Updated elevator stops.";
     recordDocumentChange(std::move(before));
     return true;
 }
@@ -4838,7 +4930,9 @@ void PuzzleEditor::resizeDocument(int width, int height, bool recordHistory)
     cropLinkedRecords(document_.gates, width, height);
     cropLinkedRecords(document_.rotators, width, height);
     cropLinkedRecords(document_.lockPlates, width, height);
-    cropLinkedRecords(document_.elevators, width, height);
+    std::erase_if(document_.elevators, [&](const Puzzle::Elevator& elevator) {
+        return elevator.cell.x >= width || elevator.cell.y >= height;
+    });
     cropLinkedRecords(document_.minecarts, width, height);
     std::erase_if(document_.portals, [&](const Puzzle::Portal& portal) {
         return portal.cell.x >= width || portal.cell.y >= height;
@@ -4905,7 +4999,12 @@ void PuzzleEditor::insertLayerAt(int insertionIndex, const char* status)
     shiftLinkedRecordsForInsertedLayer(document_.gates, insertionIndex);
     shiftLinkedRecordsForInsertedLayer(document_.rotators, insertionIndex);
     shiftLinkedRecordsForInsertedLayer(document_.lockPlates, insertionIndex);
-    shiftLinkedRecordsForInsertedLayer(document_.elevators, insertionIndex);
+    for (auto& elevator : document_.elevators) {
+        if (elevator.cell.z >= insertionIndex) ++elevator.cell.z;
+        for (int& stop : elevator.levels) {
+            if (stop >= insertionIndex) ++stop;
+        }
+    }
     shiftLinkedRecordsForInsertedLayer(document_.minecarts, insertionIndex);
     for (Puzzle::Plate& plate : document_.plates) {
         if (plate.cell.z >= insertionIndex) {
@@ -5006,11 +5105,36 @@ void PuzzleEditor::deleteActiveLayer()
         document_.rotators, static_cast<int>(deletedLayer));
     removeLinkedRecordLayer(
         document_.lockPlates, static_cast<int>(deletedLayer));
-    removeLinkedRecordLayer(
-        document_.elevators, static_cast<int>(deletedLayer));
+    std::erase_if(document_.elevators, [&](Puzzle::Elevator& elevator) {
+        const int removed = static_cast<int>(deletedLayer);
+        if (elevator.cell.z == removed) return true;
+        if (elevator.cell.z > removed) --elevator.cell.z;
+        if (documentDepth() == 1) {
+            // No second stop is possible. Keep a unit standing over the lift.
+            const auto cell = elevator.cell;
+            if (tileTypeIsElevator(authoredTileAt(cell))) {
+                document_.layers[cell.z][cell.y][cell.x] = tileTypeToChar(TileType::Air);
+                setTileRotation(cell, 0);
+            }
+            return true;
+        }
+        const int last = static_cast<int>(documentDepth()) - 1;
+        for (int& stop : elevator.levels) {
+            if (stop == removed) {
+                // Retain the nearest surviving landing in the same direction
+                // when possible, otherwise put it on the other side.
+                stop = removed > elevator.cell.z ? std::min(removed, last) : std::max(removed - 1, 0);
+                if (stop == elevator.cell.z) stop = stop == 0 ? 1 : stop - 1;
+            } else if (stop > removed) {
+                --stop;
+            }
+        }
+        return false;
+    });
     removeLinkedRecordLayer(
         document_.minecarts, static_cast<int>(deletedLayer));
     std::erase_if(document_.plates, [&](Puzzle::Plate& plate) {
+        if (documentDepth() == 1 && tileTypeIsElevator(plate.tile)) return true;
         if (plate.cell.z == static_cast<int>(deletedLayer)) {
             return true;
         }
@@ -5704,7 +5828,7 @@ std::size_t PuzzleEditor::snapshotStorageBytes(const DocumentVersion& snapshot)
     linked(snapshot.gates);
     linked(snapshot.rotators);
     linked(snapshot.lockPlates);
-    linked(snapshot.elevators);
+    vector(snapshot.elevators);
     for (const auto& elevator : snapshot.elevators) vector(elevator.levels);
     linked(snapshot.minecarts);
     vector(snapshot.plates);

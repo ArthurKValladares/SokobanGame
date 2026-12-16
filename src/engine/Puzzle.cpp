@@ -697,16 +697,9 @@ void validateLinkedRecord(
             std::string(sourceName));
     }
     if constexpr (requires { record.levels; }) {
-        if (record.levels.empty()) {
-            throw std::runtime_error(
-                std::string(kind) + " must list at least one stop level: " +
+        if (record.levels.size() != elevatorStopCount) {
+            throw std::runtime_error("Elevator requires exactly two stop levels: " +
                 std::string(sourceName));
-        }
-        if (record.levels.size() > maximumElevatorStops) {
-            throw std::runtime_error(
-                std::string(kind) + " lists more than " +
-                std::to_string(maximumElevatorStops) +
-                " stop levels: " + std::string(sourceName));
         }
         for (std::size_t i = 0; i < record.levels.size(); ++i) {
             if (record.levels[i] < 0) {
@@ -741,24 +734,26 @@ void validateLinkedRecord(
                 std::string(sourceName));
         }
     }
-    for (std::size_t i = 0; i < record.pressurePlates.size(); ++i) {
-        const GridPosition3 plate = record.pressurePlates[i];
-        if (plate.x < 0 || plate.y < 0 || plate.z < 0) {
-            throw std::runtime_error(
-                std::string(kind) +
-                " pressure-plate coordinates must not be negative: " +
-                std::string(sourceName));
-        }
-        if (std::ranges::find(
-                record.pressurePlates.begin(),
-                record.pressurePlates.begin() +
-                    static_cast<std::ptrdiff_t>(i),
-                plate) != record.pressurePlates.begin() +
-                    static_cast<std::ptrdiff_t>(i)) {
-            throw std::runtime_error(
-                std::string(kind) +
-                " contains the same pressure plate more than once: " +
-                std::string(sourceName));
+    if constexpr (requires { record.pressurePlates; }) {
+        for (std::size_t i = 0; i < record.pressurePlates.size(); ++i) {
+            const GridPosition3 plate = record.pressurePlates[i];
+            if (plate.x < 0 || plate.y < 0 || plate.z < 0) {
+                throw std::runtime_error(
+                    std::string(kind) +
+                    " pressure-plate coordinates must not be negative: " +
+                    std::string(sourceName));
+            }
+            if (std::ranges::find(
+                    record.pressurePlates.begin(),
+                    record.pressurePlates.begin() +
+                        static_cast<std::ptrdiff_t>(i),
+                    plate) != record.pressurePlates.begin() +
+                        static_cast<std::ptrdiff_t>(i)) {
+                throw std::runtime_error(
+                    std::string(kind) +
+                    " contains the same pressure plate more than once: " +
+                    std::string(sourceName));
+            }
         }
     }
 }
@@ -767,7 +762,8 @@ template <typename Record>
 Record parseLinkedRecord(
     std::string_view payload,
     std::string_view sourceName,
-    std::string_view kind)
+    std::string_view kind,
+    bool* legacyElevator = nullptr)
 {
     const std::string lower = lowercaseKind(kind);
     try {
@@ -781,11 +777,13 @@ Record parseLinkedRecord(
         if (cell == object.end()) {
             throw std::runtime_error(lower + " 'cell' is required");
         }
-        if (plates == object.end() || !plates->is_array()) {
-            throw std::runtime_error(lower + " 'plates' must be an array");
+        if constexpr (requires(Record r) { r.pressurePlates; }) {
+            if (plates == object.end() || !plates->is_array()) {
+                throw std::runtime_error(lower + " 'plates' must be an array");
+            }
         }
-        if (color == object.end() || !color->is_array() ||
-            color->size() != 3) {
+        if ((color == object.end() && !requires(Record r) { r.levels; }) ||
+            (color != object.end() && (!color->is_array() || color->size() != 3))) {
             throw std::runtime_error(
                 lower + " 'color' must be an array of three numbers");
         }
@@ -804,33 +802,52 @@ Record parseLinkedRecord(
                 throw std::runtime_error("enemy gates cannot link to pressure plates");
             }
         }
-        record.pressurePlates.reserve(plates->size());
-        for (const Json& plate : *plates) {
-            record.pressurePlates.push_back(
-                parseLinkedCell(plate, "plates", sourceName, kind));
-        }
-        float* components[] {
-            &record.color.x, &record.color.y, &record.color.z,
-        };
-        for (std::size_t i = 0; i < 3; ++i) {
-            if (!(*color)[i].is_number()) {
-                throw std::runtime_error(
-                    lower + " 'color' must contain only numbers");
+        if constexpr (requires { record.pressurePlates; }) {
+            record.pressurePlates.reserve(plates->size());
+            for (const Json& plate : *plates) {
+                record.pressurePlates.push_back(
+                    parseLinkedCell(plate, "plates", sourceName, kind));
             }
-            *components[i] = (*color)[i].get<float>();
+        }
+        if (color != object.end()) {
+            float* components[] {
+                &record.color.x, &record.color.y, &record.color.z,
+            };
+            for (std::size_t i = 0; i < 3; ++i) {
+                if (!(*color)[i].is_number()) {
+                    throw std::runtime_error(
+                        lower + " 'color' must contain only numbers");
+                }
+                *components[i] = (*color)[i].get<float>();
+            }
         }
         if constexpr (requires { record.levels; }) {
+            // Old Maker always wrote a plates array, including for an
+            // unlinked lift. Only that format may have an unfinished route.
+            if (plates != object.end() && !plates->is_array()) {
+                throw std::runtime_error(lower + " 'plates' must be an array");
+            }
+            const bool legacy = legacyElevator && plates != object.end();
             const auto levels = object.find("levels");
-            if (levels == object.end() || !levels->is_array()) {
+            if (levels == object.end() ? !legacy : !levels->is_array()) {
                 throw std::runtime_error(
                     lower + " 'levels' must be an array of layer numbers");
             }
-            for (const Json& stop : *levels) {
-                if (!stop.is_number_integer()) {
-                    throw std::runtime_error(
-                        lower + " 'levels' must contain only integers");
+            if (levels != object.end()) {
+                for (const Json& stop : *levels) {
+                    if (!stop.is_number_integer() || stop < std::numeric_limits<int>::min() ||
+                        stop > std::numeric_limits<int>::max()) {
+                        throw std::runtime_error(
+                            lower + " 'levels' must contain only integers");
+                    }
+                    record.levels.push_back(stop.get<int>());
                 }
-                record.levels.push_back(stop.get<int>());
+            }
+            if (legacy) {
+                // Defer validation until the board and its occupants are
+                // known and the old block has been converted to a plate.
+                *legacyElevator = true;
+                return record;
             }
         }
         if constexpr (requires { record.startEnabled; }) {
@@ -886,15 +903,17 @@ std::string serializeLinkedRecord(
     std::string_view kind)
 {
     validateLinkedRecord(record, "serialized puzzle", kind);
-    Json plates = Json::array();
-    for (GridPosition3 plate : record.pressurePlates) {
-        plates.push_back({ plate.x, plate.y, plate.z });
-    }
     Json object {
         { "cell", { record.cell.x, record.cell.y, record.cell.z } },
-        { "plates", std::move(plates) },
         { "color", { record.color.x, record.color.y, record.color.z } },
     };
+    if constexpr (requires { record.pressurePlates; }) {
+        Json plates = Json::array();
+        for (GridPosition3 plate : record.pressurePlates) {
+            plates.push_back({ plate.x, plate.y, plate.z });
+        }
+        object["plates"] = std::move(plates);
+    }
     if constexpr (requires { record.enemyGate; }) {
         if (record.enemyGate) object["enemyGate"] = true;
     }
@@ -1495,6 +1514,14 @@ Puzzle::Fence parseFence(std::string_view body, std::string_view sourceName)
     }
 }
 
+void sortFenceEdges(std::vector<Puzzle::Fence>& fences, std::string_view sourceName)
+{
+    std::ranges::sort(fences, {}, &Puzzle::Fence::edgeKey);
+    if (std::ranges::adjacent_find(fences, {}, &Puzzle::Fence::edgeKey) != fences.end()) {
+        throw std::runtime_error("Duplicate fence edge: " + std::string(sourceName));
+    }
+}
+
 void canonicalizeFences(std::vector<Puzzle::Fence>& fences,
     const Puzzle::Definition& definition, std::string_view sourceName)
 {
@@ -1504,10 +1531,7 @@ void canonicalizeFences(std::vector<Puzzle::Fence>& fences,
                 std::string(sourceName));
         }
     }
-    std::ranges::sort(fences, {}, &Puzzle::Fence::edgeKey);
-    if (std::ranges::adjacent_find(fences, {}, &Puzzle::Fence::edgeKey) != fences.end()) {
-        throw std::runtime_error("Duplicate fence edge: " + std::string(sourceName));
-    }
+    sortFenceEdges(fences, sourceName);
 }
 
 // Hero tiles with printable ASCII symbols stay in the grid. Other heroes use
@@ -1950,7 +1974,8 @@ bool readPresentationRecord(const RecordLine& line, Puzzle::Definition& definiti
 // decorations, devices, portals and link groups. Returns whether the line
 // was one of them.
 bool readPlacedRecord(
-    const RecordLine& line, Puzzle::Definition& definition, CellTiles& legacyLecternDirections)
+    const RecordLine& line, Puzzle::Definition& definition, CellTiles& legacyLecternDirections,
+    std::vector<Puzzle::Elevator>& legacyElevators)
 {
     const std::string_view sourceName = line.sourceName;
     if (const auto body = line.body(lecternPrefix, "Lectern")) {
@@ -1976,8 +2001,9 @@ bool readPlacedRecord(
         definition.lockPlates.push_back(
             parseLinkedRecord<Puzzle::LockPlate>(*lockPlate, sourceName, "LockPlate"));
     } else if (const auto elevator = line.body(elevatorPrefix, "Elevator")) {
-        definition.elevators.push_back(
-            parseLinkedRecord<Puzzle::Elevator>(*elevator, sourceName, "Elevator"));
+        bool legacy = false;
+        auto record = parseLinkedRecord<Puzzle::Elevator>(*elevator, sourceName, "Elevator", &legacy);
+        (legacy ? legacyElevators : definition.elevators).push_back(std::move(record));
     } else if (const auto minecart = line.body(minecartPrefix, "Minecart")) {
         definition.minecarts.push_back(
             parseLinkedRecord<Puzzle::Minecart>(*minecart, sourceName, "Minecart"));
@@ -2071,6 +2097,127 @@ void applyLegacyLecternDirections(
     }
 }
 
+// Legacy lifts were solid blocks. Their passengers and landing surfaces
+// were one layer higher than the stored stops. Convert only in memory, so
+// opening a draft cannot rewrite the original file.
+void upgradeLegacyElevators(Puzzle::Definition& board,
+    const std::vector<Puzzle::Elevator>& oldLifts, const std::string& source)
+{
+    if (oldLifts.empty()) return;
+    const int depth = static_cast<int>(board.layers.size());
+    int width = 0, height = 0;
+    for (const auto& layer : board.layers) {
+        height = std::max(height, static_cast<int>(layer.size()));
+        for (const auto& row : layer) width = std::max(width, static_cast<int>(row.size()));
+    }
+    const auto tileAt = [&](GridPosition3 cell) {
+        if (!definitionContains(board, cell)) return TileType::Air;
+        return charToTileType(board.layers[cell.z][cell.y][cell.x]).value_or(TileType::Wall);
+    };
+    const auto ensureLayer = [&](int z) {
+        while (std::cmp_greater_equal(z, board.layers.size()))
+            board.layers.emplace_back(height, std::string(width, ' '));
+    };
+    const auto writeTile = [&](GridPosition3 cell, TileType type) {
+        auto& rows = board.layers[cell.z];
+        if (std::cmp_greater_equal(cell.y, rows.size())) rows.resize(cell.y + 1, " ");
+        auto& row = rows[cell.y];
+        if (std::cmp_greater_equal(cell.x, row.size())) row.resize(cell.x + 1, ' ');
+        row[cell.x] = tileTypeToChar(type);
+    };
+
+    for (const auto& old : oldLifts) {
+        const GridPosition3 base = old.cell;
+        if (tileAt(base) != TileType::Elevator) {
+            throw std::runtime_error("Elevator metadata cell must contain an Elevator tile: " + source);
+        }
+        GridPosition3 start { base.x, base.y, base.z + 1 };
+        const TileType occupant = tileAt(start);
+        const bool freeSurface = std::ranges::find(board.plates, start, &Puzzle::Plate::cell)
+            == board.plates.end();
+        // Never replace a second surface, scenery or a blocked ceiling.
+        const bool raise = freeSurface &&
+            (occupant == TileType::Air || tileTypeCanCoverSurface(occupant, TileType::Elevator));
+        if (!raise) start = base;
+        std::vector<int> destinations;
+        for (const int stop : old.levels) {
+            if (stop < 0 || stop >= depth) {
+                throw std::runtime_error("Elevator stop levels must refer to existing layers: " + source);
+            }
+            const int landing = stop + (raise ? 1 : 0);
+            if (landing != start.z && std::ranges::find(destinations, landing) == destinations.end())
+                destinations.push_back(landing);
+        }
+        if (destinations.empty()) {
+            // An unconfigured old lift needs a second stop. Prefer the
+            // layer above, or descend if a ceiling prevents that.
+            const bool ceiling = tileAt({ start.x, start.y, start.z + 1 }) != TileType::Air;
+            destinations.push_back(ceiling && start.z > 0 ? start.z - 1 : start.z + 1);
+        }
+        ensureLayer(std::max(start.z, std::ranges::max(destinations)));
+        if (raise) {
+            // Continue the surrounding floor only below the shaft. A
+            // descending lift needs that cell to remain open.
+            TileType floor = TileType::Air;
+            if (destinations.front() > start.z) {
+                for (GridPosition offset : std::array { GridPosition { -1, 0 }, GridPosition { 1, 0 },
+                         GridPosition { 0, -1 }, GridPosition { 0, 1 } }) {
+                    const auto adjacent = tileAt({ base.x + offset.x, base.y + offset.y, base.z });
+                    if (tileTypeIsGround(adjacent)) {
+                        floor = adjacent;
+                        break;
+                    }
+                }
+            }
+            writeTile(base, floor);
+            if (occupant == TileType::Air) writeTile(start, TileType::Elevator);
+            else board.plates.push_back({ start, TileType::Elevator });
+            if (floor == TileType::Air) {
+                for (auto& rotation : board.tileRotations)
+                    if (rotation.cell == base) rotation.cell = start;
+            }
+        }
+        board.elevators.push_back({ .cell = start, .color = old.color,
+            .levels = { start.z, destinations.front() } });
+
+        // Split additional stops into two-stop lifts serving the original
+        // landing. Choose the nearest clear column, preferring north on a
+        // tie. If the board is full, use a new column at the right edge.
+        for (std::size_t n = 1; n < destinations.size(); ++n) {
+            const int target = destinations[n];
+            GridPosition3 extra { width, start.y, target };
+            int best = std::numeric_limits<int>::max();
+            for (int y = 0; y < height; ++y) {
+                for (int x = 0; x < width; ++x) {
+                    const int distance = std::abs(x - start.x) + std::abs(y - start.y);
+                    if (distance == 0 || distance >= best) continue;
+                    const auto sharesColumn = [x, y](const Puzzle::Elevator& lift) {
+                        return lift.cell.x == x && lift.cell.y == y;
+                    };
+                    if (std::ranges::any_of(board.elevators, sharesColumn) ||
+                        std::ranges::any_of(oldLifts, sharesColumn)) continue;
+                    bool clear = true;
+                    for (int z = std::min(start.z, target); z <= std::max(start.z, target); ++z) {
+                        if (tileAt({ x, y, z }) != TileType::Air ||
+                            board.waterLayer == static_cast<uint32_t>(z)) {
+                            clear = false;
+                            break;
+                        }
+                    }
+                    if (clear) {
+                        extra = { x, y, target };
+                        best = distance;
+                    }
+                }
+            }
+            if (extra.x == width) ++width;
+            writeTile(extra, TileType::Elevator);
+            board.elevators.push_back({ .cell = extra, .color = old.color,
+                .levels = { start.z, target } });
+        }
+    }
+}
+
 // An enemy gate is a Gate tile on disk with a flag on its record.
 void markEnemyGates(Puzzle::Definition& definition, const std::string& source)
 {
@@ -2128,6 +2275,7 @@ Puzzle::Definition Puzzle::parseDefinition(
 
     Definition definition;
     CellTiles legacyLecternDirections;
+    std::vector<Elevator> legacyElevators;
     for (const std::string& text : lines) {
         const RecordLine line {
             .text = text,
@@ -2136,7 +2284,7 @@ Puzzle::Definition Puzzle::parseDefinition(
             .layersStarted = !definition.layers.empty(),
         };
         if (readPresentationRecord(line, definition) ||
-            readPlacedRecord(line, definition, legacyLecternDirections) ||
+            readPlacedRecord(line, definition, legacyLecternDirections, legacyElevators) ||
             readWaterRecord(line, definition)) {
             continue;
         }
@@ -2161,6 +2309,7 @@ Puzzle::Definition Puzzle::parseDefinition(
     requireCompleteLayers(definition, source);
     canonicalizeSelectors(definition, sourceName);
     applyLegacyLecternDirections(definition, legacyLecternDirections, source);
+    upgradeLegacyElevators(definition, legacyElevators, source);
 
     canonicalizeLinkedRecords(definition.gates, sourceName, "Gate");
     markEnemyGates(definition, source);
@@ -2206,6 +2355,14 @@ std::vector<std::string> Puzzle::serializeDefinition(
             for (std::size_t x = 0; x < disk.layers[z][y].size(); ++x) {
                 char& token = disk.layers[z][y][x];
                 const auto type = charToTileType(token).value_or(TileType::Air);
+                if (tileTypeIsFence(type)) {
+                    // Internal row tokens are convenient for generated puzzles.
+                    // On disk the edge always has its own printable record.
+                    disk.fences.push_back({ { static_cast<int>(x), static_cast<int>(y),
+                        static_cast<int>(z) }, type });
+                    token = tileTypeToChar(TileType::Air);
+                    continue;
+                }
                 if (type == TileType::EnemyGate) {
                     token = tileTypeToChar(TileType::Gate);
                     convertedEnemyGates = true;
@@ -2255,7 +2412,8 @@ std::vector<std::string> Puzzle::serializeDefinition(
             }
         }
     }
-    if (convertedEnemyGates || !crystals.empty() || !namedHeroes.empty() ||
+    if (convertedEnemyGates || disk.fences.size() != definition.fences.size() ||
+        !crystals.empty() || !namedHeroes.empty() ||
         !beamEmitters.empty() || !plainMirrors.empty() || !gemPieces.empty() || !powerups.empty()) {
         auto lines = serializeDefinition(disk);
         if (disk.layers.size() == 1 && std::ranges::none_of(lines,
@@ -2510,8 +2668,10 @@ Puzzle Puzzle::loadFromDefinition(
         definition.lecterns);
     puzzle.cameraAngles_ = definition.cameraAngles;
     puzzle.lighting_ = definition.lighting;
-    puzzle.fences_ = definition.fences;
-    canonicalizeFences(puzzle.fences_, definition, sourceName);
+    if (!definition.fences.empty()) {
+        puzzle.fences_.insert(puzzle.fences_.end(), definition.fences.begin(), definition.fences.end());
+        canonicalizeFences(puzzle.fences_, definition, sourceName);
+    }
     validateGroundSplats(definition, sourceName);
     validateTileRotations(definition, sourceName);
     puzzle.groundSplats_ = definition.groundSplats;
@@ -2680,9 +2840,13 @@ Puzzle Puzzle::loadFromLayers(
                     static_cast<int>(z),
                 };
 
-                const std::optional<TileType> tile = charToTileType(character);
+                auto tile = charToTileType(character);
                 if (!tile) {
                     throw unknownPuzzleCharacter(character);
+                }
+                if (tileTypeIsFence(*tile)) {
+                    puzzle.fences_.push_back({ position, *tile });
+                    tile = TileType::Air;
                 }
 
                 if (tileTypeIsPlayerStart(*tile)) {
@@ -2751,6 +2915,7 @@ Puzzle Puzzle::loadFromLayers(
         }
     }
 
+    sortFenceEdges(puzzle.fences_, sourceName);
     if (matchedCoveredPlates != puzzle.coveredPlates_.size()) {
         throw std::runtime_error(
             "A '@plate' record must lie beneath a unit or mirror (or a minecart or minecart gate): " + source);
@@ -2823,11 +2988,7 @@ Puzzle Puzzle::loadFromLayers(
         }
     }
     for (const Elevator& elevator : puzzle.elevators_) {
-        if (!puzzle.inBounds(elevator.cell) ||
-            puzzle.authoredTileAt(
-                static_cast<uint32_t>(elevator.cell.x),
-                static_cast<uint32_t>(elevator.cell.y),
-                static_cast<uint32_t>(elevator.cell.z)) != TileType::Elevator) {
+        if (puzzle.plateAt(elevator.cell) != TileType::Elevator) {
             throw std::runtime_error(
                 "Elevator metadata cell must contain an Elevator tile: " + source);
         }
@@ -2836,12 +2997,6 @@ Puzzle Puzzle::loadFromLayers(
                 throw std::runtime_error(
                     "Elevator stop levels must refer to existing layers: " +
                     source);
-            }
-        }
-        for (GridPosition3 plate : elevator.pressurePlates) {
-            if (!tileTypeIsSignalSource(puzzle.plateAt(plate).value_or(TileType::Air))) {
-                throw std::runtime_error(
-                    "Elevator links must refer to Pressure, Button or Lever tiles: " + source);
             }
         }
     }
@@ -2885,7 +3040,7 @@ Puzzle Puzzle::loadFromLayers(
                     static_cast<int>(z),
                 };
                 const TileType authored = puzzle.authoredTileAt(x, y, z);
-                if (authored == TileType::Elevator &&
+                if (puzzle.plateAt(cell) == TileType::Elevator &&
                     puzzle.elevatorAt(cell) == nullptr) {
                     throw std::runtime_error(
                         "Every Elevator tile requires an '@elevator' metadata record: " +
@@ -3041,9 +3196,8 @@ bool Puzzle::isWalkable(GridPosition3 position) const
         static_cast<uint32_t>(position.y),
         static_cast<uint32_t>(position.z));
     const std::optional<TileType> support = supportingTileAt(position);
-    return tileTypeAllowsEntity(tile) &&
-        support &&
-        tileTypeSupportsEntity(*support);
+    return tileTypeIsElevator(tile) ||
+        (tileTypeAllowsEntity(tile) && support && tileTypeSupportsEntity(*support));
 }
 
 bool Puzzle::isEnd(GridPosition3 position) const
@@ -3139,17 +3293,6 @@ const Puzzle::Elevator* Puzzle::elevatorAt(GridPosition3 cell) const
     return found == elevators_.end() ? nullptr : &*found;
 }
 
-const Puzzle::Elevator* Puzzle::elevatorForPressurePlate(GridPosition3 cell) const
-{
-    const auto found = std::ranges::find_if(
-        elevators_,
-        [cell](const Elevator& elevator) {
-            return std::ranges::find(elevator.pressurePlates, cell) !=
-                elevator.pressurePlates.end();
-        });
-    return found == elevators_.end() ? nullptr : &*found;
-}
-
 const Puzzle::Minecart* Puzzle::minecartAt(GridPosition3 cell) const
 {
     const auto found = std::ranges::find(minecarts_, cell, &Minecart::cell);
@@ -3193,9 +3336,6 @@ std::optional<Vec3> Puzzle::pressurePlateLinkColor(GridPosition3 cell) const
     }
     if (const LockPlate* lockPlate = lockPlateForPressurePlate(cell)) {
         return lockPlate->color;
-    }
-    if (const Elevator* elevator = elevatorForPressurePlate(cell)) {
-        return elevator->color;
     }
     if (const Minecart* minecart = minecartForPressurePlate(cell)) {
         return minecart->color;

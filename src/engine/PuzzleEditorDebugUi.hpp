@@ -143,10 +143,6 @@ private:
     std::optional<std::size_t> selectedLockPlateIndex_;
     std::optional<std::size_t> selectedElevatorIndex_;
     std::optional<std::size_t> selectedMinecartIndex_;
-    // The elevator stop list being typed, and which record (index and stops)
-    // it was last filled from.
-    std::string elevatorLevelsBuffer_;
-    std::optional<std::pair<std::size_t, std::vector<int>>> elevatorLevelsSource_;
     int requestedWidth_ = 12;
     int requestedHeight_ = 8;
     std::optional<PuzzleEditor::PuzzleFile> pendingRenamePuzzle_;
@@ -158,8 +154,6 @@ private:
     int overworldRestoreSlot_[2] { 0, 0 };
     bool showDebugView_ = false;
     bool decorationScaleAxesLocked_ = false;
-    bool elevatorLevelsEditing_ = false;
-    bool elevatorLevelsError_ = false;
     bool renamePopupOpen_ = false;
     bool deletePuzzleConfirmationOpen_ = false;
     bool permanentDeleteConfirmationOpen_ = false;

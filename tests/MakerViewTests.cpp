@@ -2153,9 +2153,9 @@ void testLinkInspectorNativeControls(const FontAtlas& font)
     CHECK(view.submitDraftName().command == MakerDraftDialogAction::Command::None);
 }
 
-void testLinkLayerAndElevatorControls(const FontAtlas& font)
+void testLinkLayerControls(const FontAtlas& font)
 {
-    TEST("makerLinkLayerAndElevatorControls");
+    TEST("makerLinkLayerControls");
     constexpr Vec2 viewport { 640.0f, 480.0f };
     const MakerLayout layout = MakerView::layout(viewport);
     UiContext ui(font);
@@ -2171,7 +2171,7 @@ void testLinkLayerAndElevatorControls(const FontAtlas& font)
     CHECK(click(layerButton) == MakerCommand::Rotate);
     state.linkInspector = MakerLinkInspector {
         .kind = MakerLinkInspector::Kind::Device,
-        .title = "Elevator",
+        .title = "Gate",
         .detail = "Connect to a lever.",
     };
     CHECK(click(layerButton) == MakerCommand::None);
@@ -2179,73 +2179,20 @@ void testLinkLayerAndElevatorControls(const FontAtlas& font)
     CHECK(click(layerButton) == MakerCommand::ToggleLinkLayer);
     state.linkLayerIsolated = true;
     CHECK(click(layerButton) == MakerCommand::ToggleLinkLayer);
-
-    constexpr Vec2 stopButton { 56.0f, 211.0f };
-    CHECK(click(stopButton) == MakerCommand::None);
-    state.linkInspector->elevatorStopOnLayer = false;
-    CHECK(click(stopButton) == MakerCommand::ToggleElevatorStop);
-    state.linkInspector->elevatorStopOnLayer = true;
-    CHECK(click(stopButton) == MakerCommand::ToggleElevatorStop);
-    state.linkInspector->elevatorStopOnLayer.reset();
-    state.linkInspector->canEditElevatorRoute = true;
-    CHECK(click(stopButton) == MakerCommand::EditElevatorRoute);
-    CHECK(click({layout.palette.position.x + layout.palette.size.x * 0.75f, stopButton.y}) ==
-        MakerCommand::PlaceElevatorStops);
-}
-
-void testElevatorRouteDialog(const FontAtlas& font)
-{
-    TEST("Maker elevator route preserves travel order and validates while typing");
-    constexpr Vec2 viewport { 360.0f, 320.0f };
-    constexpr auto mode = MakerDraftDialogMode::ElevatorRoute;
-    using Command = MakerDraftDialogAction::Command;
-    UiContext ui(font);
-    MakerView view;
-    const auto accept = [&] {
-        ui.beginFrame(viewport, UiPointerInput {});
-        const auto action = view.drawDraftDialog(ui, viewport, 1.0f,
-            { .mode = mode, .elevatorStartLayer = 1, .elevatorLayerCount = 64 },
-            { .navigation = { .activate = true } });
-        ui.endFrame();
-        return action;
-    };
-    view.beginDraftDialog(mode, "1, 3, 2");
-    CHECK(view.draftNameFocused());
-    const auto initial = accept();
-    CHECK(initial.command == Command::Submit && initial.name == "1, 3, 2");
-    auto* edit = view.activeDraftNameEdit();
-    CHECK(edit != nullptr);
-    if (!edit) return;
-    edit->setText("3, 1");
-    CHECK(accept().command == Command::None);
-    CHECK(view.draftNameFocused() && edit->text() == "3, 1");
-    edit->setText("2, 3, 3");
-    CHECK(accept().command == Command::None);
-    edit->setText("2, 65");
-    CHECK(accept().command == Command::None);
-    std::string route;
-    for (int layer = 64; layer > 0; --layer) {
-        if (!route.empty()) route += ",  ";
-        route += std::to_string(layer);
-    }
-    edit->setText(route);
-    const auto accepted = accept();
-    CHECK(accepted.command == Command::Submit && accepted.name == route);
 }
 
 void testElevatorPlacementWithHiddenShaft(const FontAtlas& font)
 {
-    TEST("place and move elevator stops when projected layers overlap or leave the viewport");
+    TEST("choose the other stop when projected layers overlap or leave the viewport");
     constexpr Vec2 viewport{360, 400};
     const auto layout = MakerView::layout(viewport);
     UiContext ui(font);
     MakerView view;
     using Command = MakerElevatorPlacementAction::Command;
-    const std::array stops{1, 3};
     std::array<std::optional<Vec2>, 5> projected{};
     MakerElevatorPlacementState state{
         .scene = layout.board, .cell = {2, 3, 1}, .layerCount = 5,
-        .projectedLayers = projected, .stops = stops, .selectedLayer = 3,
+        .projectedLayers = projected, .selectedLayer = 3,
     };
     const auto click = [&](Vec2 point) {
         ui.beginFrame(viewport, {.position = point, .pressedAt = point, .releasedAt = point});
@@ -2258,89 +2205,60 @@ void testElevatorPlacementWithHiddenShaft(const FontAtlas& font)
             std::min(0.38f * layout.board.size.x, 100.0f),
             layout.board.size.y - 20.0f - 26.0f * static_cast<float>(layer)};
     };
-    const auto move = layout.palette.position + Vec2{layout.palette.size.x * 0.25f, layout.palette.size.y - 22.0f};
     view.beginElevatorPlacement();
-    const auto add = click(sideLayer(4));
-    CHECK(add.command == Command::ChooseLayer && add.layer == 4);
+    CHECK(click(sideLayer(1)).command == Command::None); // The start cannot move.
+    const auto choose = click(sideLayer(4));
+    CHECK(choose.command == Command::ChooseLayer && choose.layer == 4);
     // A straight-down view projects every elevation to the same pixel.
     projected.fill(layout.board.position + layout.board.size * 0.5f);
-    CHECK(click(move).command == Command::None);
     const auto relocate = click(sideLayer(2));
-    CHECK(relocate.command == Command::MoveStop && relocate.fromLayer == 3 && relocate.layer == 2);
-    CHECK(click(move).command == Command::None);
-    CHECK(view.cancelElevatorStopMove());
-    const auto afterCancel = click(sideLayer(0));
-    CHECK(afterCancel.command == Command::ChooseLayer && afterCancel.layer == 0);
-    state.selectedLayer = state.cell.z;
-    CHECK(click(move).command == Command::None && !view.cancelElevatorStopMove());
+    CHECK(relocate.command == Command::ChooseLayer && relocate.layer == 2);
 
-    // Traverse a shaft taller than the viewport. Also jump to the page of an
-    // authored stop by choosing its step in the travel order.
-    const std::array tallRoute{1, 63};
-    state.stops = tallRoute;
+    // A tall shaft opens at the other stop. Both labels jump between stops.
     state.layerCount = 64;
+    state.selectedLayer = 63;
     state.projectedLayers = {};
     view.beginElevatorPlacement();
+    const auto lastPage = click(sideLayer(0));
+    CHECK(lastPage.command == Command::ChooseLayer && lastPage.layer > 0);
+    CHECK(click(layout.palette.position + Vec2{60, 44}).command == Command::None);
+    CHECK(click(sideLayer(0)).layer == 0);
     CHECK(click(layout.board.position + Vec2{layout.board.size.x * 0.75f, 41}).command == Command::None);
     const auto nextPage = click(sideLayer(0));
     CHECK(nextPage.command == Command::ChooseLayer && nextPage.layer > 0 && nextPage.layer < 63);
     CHECK(click(layout.board.position + Vec2{layout.board.size.x * 0.25f, 41}).command == Command::None);
     CHECK(click(sideLayer(0)).layer == 0);
-    const auto lastStep = click(layout.palette.position + Vec2{60, 70});
-    CHECK(lastStep.command == Command::ChooseLayer && lastStep.layer == 63);
-    CHECK(click(sideLayer(0)).layer > nextPage.layer);
+    CHECK(click(layout.palette.position + Vec2{60, 78}).command == Command::None);
+    CHECK(click(sideLayer(0)).layer == lastPage.layer);
     const auto cancel = layout.toolbar.position + Vec2{layout.toolbar.size.x - 126.0f, layout.toolbar.size.y * 0.5f};
     CHECK(click(cancel).command == Command::Cancel);
 }
 
 void testKeyboardElevatorPlacement(const FontAtlas& font)
 {
-    TEST("move a stop with the keyboard and reveal long travel orders");
+    TEST("keyboard navigation skips the fixed elevator stop");
     constexpr Vec2 viewport{360, 400};
     const auto layout = MakerView::layout(viewport);
     UiContext ui(font);
     MakerView view;
     using Command = MakerElevatorPlacementAction::Command;
-    std::array stops{1, 2};
     MakerElevatorPlacementState state{
-        .scene = layout.board, .cell = {2, 3, 1}, .layerCount = 3, .stops = stops, .selectedLayer = 2,
+        .scene = layout.board, .cell = {2, 3, 1}, .layerCount = 3, .selectedLayer = 2,
     };
-    const auto draw = [&](UiNavigation navigation, UiPointerInput pointer = {}) {
-        ui.beginFrame(viewport, pointer);
+    const auto draw = [&](UiNavigation navigation) {
+        ui.beginFrame(viewport, UiPointerInput {});
         const auto action = view.drawElevatorPlacement(ui, layout, state, {.navigation = navigation});
         ui.endFrame();
         return action;
     };
     view.beginElevatorPlacement();
-    // Starting at the top marker, advance through the two order rows and
-    // Earlier to Move. Activating Move returns focus to the selected marker.
-    for (int i = 0; i < 4; ++i) CHECK(draw({.next = true}).command == Command::None);
-    CHECK(draw({.activate = true}).command == Command::None);
     CHECK(draw({.previous = true}).command == Command::None);
-    CHECK(draw({.previous = true}).command == Command::None);
-    const auto moved = draw({.activate = true});
-    CHECK(moved.command == Command::MoveStop && moved.fromLayer == 2 && moved.layer == 0);
-    stops[1] = 0;
+    const auto lower = draw({.activate = true});
+    CHECK(lower.command == Command::ChooseLayer && lower.layer == 0);
     state.selectedLayer = 0;
     CHECK(draw({.next = true}).command == Command::None);
-    CHECK(draw({.next = true}).command == Command::None);
-    const auto added = draw({.activate = true});
-    CHECK(added.command == Command::ChooseLayer && added.layer == 2);
-
-    const std::array longOrder{1, 3, 5, 7, 9, 11, 0, 2, 4, 6, 8, 10};
-    state.stops = longOrder;
-    state.selectedLayer = longOrder.front();
-    state.layerCount = static_cast<uint32_t>(longOrder.size());
-    view.beginElevatorPlacement();
-    const Vec2 firstRow = layout.palette.position + Vec2{60, 44};
-    CHECK(draw({}, {.position = firstRow, .pressedAt = firstRow, .releasedAt = firstRow}).layer == longOrder.front());
-    for (std::size_t i = 1; i < longOrder.size(); ++i) CHECK(draw({.next = true}).command == Command::None);
-    const auto lastStep = draw({.activate = true});
-    CHECK(lastStep.command == Command::ChooseLayer && lastStep.layer == longOrder.back());
-    // The focused bottom step is now visible and receives pointer input too.
-    const Vec2 lastRow = layout.palette.position + Vec2{60, layout.palette.size.y - 88.0f};
-    const auto revealed = draw({}, {.position = lastRow, .pressedAt = lastRow, .releasedAt = lastRow});
-    CHECK(revealed.command == Command::ChooseLayer && revealed.layer == longOrder.back());
+    const auto higher = draw({.activate = true});
+    CHECK(higher.command == Command::ChooseLayer && higher.layer == 2);
 }
 
 void testOverworldMakerControls(const FontAtlas& font)
@@ -2499,7 +2417,7 @@ void testMakerLayersAndProperties(const FontAtlas& font)
         return action;
     };
     CHECK(click({ 72.0f, 414.0f }).command == MakerCommand::ShowLayers);
-    CHECK(click({ 122.0f, 414.0f }).command == MakerCommand::ShowProperties);
+    CHECK(click({ 122.0f, 414.0f }).command == MakerCommand::ShowLevelProperties);
     state.panel = MakerPanel::Layers;
     state.layerPanel = { .waterLayer = 1, .canAdd = true, .canDelete = true, .canSetWater = true };
     CHECK(click({ 66.0f, 162.0f }).command == MakerCommand::AddLayerAbove);
@@ -2523,18 +2441,127 @@ void testMakerLayersAndProperties(const FontAtlas& font)
     CHECK(click({ 33.0f, 414.0f }).command == MakerCommand::ShowPalette);
     CHECK(!view.focusTileSearch());
 
-    state.panel = MakerPanel::Properties;
-    state.propertyPanel = { .cell = GridPosition3 { 2, 4, 1 }, .tile = TileType::Gate, .gateStartOpen = false };
+    state.panel = MakerPanel::TileProperties;
+    state.tilePanel = { .cell = GridPosition3 { 2, 4, 1 }, .tile = TileType::Gate, .gateStartOpen = false };
     CHECK(click({ 104.0f, 232.0f }).command == MakerCommand::ToggleGateStartOpen);
     CHECK(click({ 104.0f, 232.0f }, false).command == MakerCommand::None);
-    state.propertyPanel = { .cell = GridPosition3 { 2, 4, 1 }, .tile = TileType::LockPlate, .lockPlateStartEnabled = true };
+    state.tilePanel = { .cell = GridPosition3 { 2, 4, 1 }, .tile = TileType::LockPlate, .lockPlateStartEnabled = true };
     CHECK(click({ 104.0f, 232.0f }).command == MakerCommand::ToggleLockPlateStartEnabled);
     constexpr std::array<uint8_t, 2> directions { 0, 2 };
-    state.propertyPanel = { .cell = GridPosition3 { 2, 4, 1 }, .tile = TileType::Minecart,
+    state.tilePanel = { .cell = GridPosition3 { 2, 4, 1 }, .tile = TileType::Minecart,
         .minecartDirection = 0, .minecartDirections = directions, .minecartRoute = "Two stops" };
     CHECK(click({ 157.0f, 232.0f }).command == MakerCommand::None);
     const auto direction = click({ 66.0f, 267.0f });
     CHECK(direction.command == MakerCommand::SetMinecartDirection && direction.minecartDirection == 2);
+}
+
+void testTilePropertyChoices(const FontAtlas& font)
+{
+    TEST("properties edit the inspected tile independently of the paint brush");
+    constexpr Vec2 viewport { 1280, 720 };
+    const auto layout = MakerView::layout(viewport);
+    UiContext ui(font);
+    MakerView view;
+    MakerViewState state { .layerCount = 6, .panel = MakerPanel::TileProperties };
+    auto& panel = state.tilePanel;
+    const auto textureFor = [](TileType tile) { return RenderTexture { static_cast<uint32_t>(tile) + 1 }; };
+    const auto draw = [&](UiPointerInput pointer = {}, MakerViewInput input = {}) {
+        ui.beginFrame(viewport, pointer);
+        input.tileThumbnail = textureFor;
+        const auto action = view.draw(ui, layout, state, input);
+        ui.endFrame();
+        return action;
+    };
+    const auto click = [&](float x, float y) {
+        const auto point = layout.palette.position + Vec2 { x, y };
+        return draw({ .position = point, .pressedAt = point, .releasedAt = point });
+    };
+    const auto selected = [&](float x, float y) {
+        const auto point = layout.palette.position + Vec2 { x, y };
+        return std::ranges::any_of(ui.drawData().commands, [&](const auto& command) {
+            return command.paper == UiPaper::Selected && ui.contains(command.rect, point);
+        });
+    };
+    const auto choose = [&](TileType tile) {
+        (void)draw();
+        const auto& commands = ui.drawData().commands;
+        const auto thumbnail = std::ranges::find_if(commands, [&](const auto& command) {
+            return command.kind == UiDrawKind::TextureImage && command.texture == textureFor(tile);
+        });
+        CHECK(thumbnail != commands.end());
+        if (thumbnail == commands.end()) return;
+        const auto at = thumbnail->rect.position + thumbnail->rect.size * 0.5f - layout.palette.position;
+        const auto action = click(at.x, at.y);
+        CHECK(action.command == MakerCommand::SetTileVariant && action.tile == tile);
+    };
+
+    constexpr GridPosition3 cell { 3, 2, 3 };
+    const auto beams = makerPaletteVariants::tileVariants(TileType::BeamEmitterOrangeWest);
+    panel = { .cell = cell, .tile = TileType::BeamEmitterOrangeWest, .variants = beams };
+    (void)draw();
+    CHECK(selected(180, 125)); // Orange
+    CHECK(selected(180, 289)); // West
+    const auto red = click(180, 195);
+    CHECK(red.command == MakerCommand::SetTileVariant && red.tile == TileType::BeamEmitterRedWest);
+    choose(TileType::BeamEmitterOrangeSouth);
+
+    const auto walls = makerPaletteVariants::tileVariants(TileType::Wall);
+    panel = { .cell = cell, .tile = TileType::WallStone03, .variants = walls, .rotationQuarterTurns = 1 };
+    choose(TileType::WallStone08);
+    const auto turn = click(156, 219);
+    CHECK(turn.command == MakerCommand::SetTileRotation && turn.quarterTurns == 2);
+    const auto grounds = makerPaletteVariants::tileVariants(TileType::Ground);
+    panel = { .cell = cell, .tile = TileType::Ground, .variants = grounds };
+    choose(TileType::GroundRock10);
+    constexpr std::array heroes { TileType::Rogue, TileType::Engineer };
+    panel = { .cell = cell, .tile = TileType::Rogue, .variants = heroes };
+    choose(TileType::Engineer);
+    constexpr std::array edges { TileType::FenceEast, TileType::FenceWest };
+    panel = { .cell = cell, .tile = TileType::FenceEast, .variants = edges };
+    choose(TileType::FenceWest);
+
+    // The two panels must stay independent even if both snapshots have data.
+    panel = { .cell = cell, .tile = TileType::Elevator, .elevatorOtherLayer = 4 };
+    state.levelPanel.hasBoardLighting = true;
+    CHECK(click(65, 242).command == MakerCommand::None); // No lighting below the stops.
+    state.panel = MakerPanel::LevelProperties;
+    CHECK(click(65, 101).command == MakerCommand::SetLighting);
+    CHECK(click(100, 160).command != MakerCommand::SetElevatorStop);
+    state.panel = MakerPanel::TileProperties;
+    CHECK(click(100, 160).command == MakerCommand::SetElevatorStop);
+
+    constexpr std::array stack { TileType::Elevator, TileType::Rock };
+    panel = { .cell = cell, .tile = TileType::Elevator, .elevatorOtherLayer = 4, .stack = stack };
+    const auto lower = click(24, 160);
+    CHECK(lower.command == MakerCommand::SetElevatorLayer && lower.layer == 2); // Skip start.
+    const auto higher = click(235, 160);
+    CHECK(higher.command == MakerCommand::SetElevatorLayer && higher.layer == 5);
+    panel.elevatorOtherLayer = 5;
+    CHECK(click(235, 160).command == MakerCommand::None);
+    CHECK(click(100, 195).command == MakerCommand::SetElevatorStop);
+    const auto focus = click(180, 101);
+    CHECK(focus.command == MakerCommand::SetInspectionFocus && focus.inspectionFocus == 1);
+
+    panel = { .cell = cell, .tile = TileType::Air, .selector = true, .selectorTarget = "The Garden" };
+    CHECK(click(100, 101).command == MakerCommand::EditSelectorTarget);
+    panel = { .cell = cell, .tile = TileType::LecternEast, .lectern = true, .lecternText = "Hello\nSecond line" };
+    CHECK(click(100, 101).command == MakerCommand::EditLecternText);
+
+    // A long list scrolls as part of the inspector. A new tile and a new
+    // focus within the same cell both bring the controls back into view.
+    const std::vector<std::string> connections(80, "Gate on layer 2");
+    panel = { .cell = cell, .tile = TileType::PressurePlate, .rotationQuarterTurns = 0,
+              .canEditConnections = true, .connections = connections };
+    CHECK(click(100, 184).command == MakerCommand::EditConnections);
+    const MakerViewInput scroll { .wheelY = -12, .wheelPosition = layout.palette.position + Vec2 { 30, 90 } };
+    (void)draw({}, scroll);
+    CHECK(click(100, 184).command == MakerCommand::None);
+    panel.cell = GridPosition3 { 5, 2, 3 };
+    CHECK(click(100, 184).command == MakerCommand::EditConnections);
+    (void)draw({}, scroll);
+    panel = { .cell = panel.cell, .tile = TileType::Rock, .stack = stack, .focus = 1 };
+    const auto returnToLift = click(55, 101);
+    CHECK(returnToLift.command == MakerCommand::SetInspectionFocus && returnToLift.inspectionFocus == 0);
 }
 
 void testBulkVariationPaletteActions(const FontAtlas& font)
@@ -3121,13 +3148,13 @@ int main()
     testNewCampaignScreenDimensions(font);
     testResizeBoardDialog(font);
     testLinkInspectorNativeControls(font);
-    testLinkLayerAndElevatorControls(font);
-    testElevatorRouteDialog(font);
+    testLinkLayerControls(font);
     testElevatorPlacementWithHiddenShaft(font);
     testKeyboardElevatorPlacement(font);
     testOverworldMakerControls(font);
     testMakerAreaToolControls(font);
     testMakerLayersAndProperties(font);
+    testTilePropertyChoices(font);
     testBulkVariationPaletteActions(font);
     testMakerGroundPaint(font);
     testMakerMeshDecorations(font);

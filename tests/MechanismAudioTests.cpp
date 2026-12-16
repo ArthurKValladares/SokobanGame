@@ -180,13 +180,11 @@ void testElevatorDepartureAndArrivalFollowItsActualPlatformTrack()
 {
     TEST("elevatorDepartureAndArrivalFollowItsActualPlatformTrack");
     Board board(Puzzle::loadFromDefinition({
-        .layers = { { "....=." }, { "Q   R " }, { "      " }, { "      " } },
-        .plates = { { { 0, 0, 1 }, TileType::Button } },
-        .elevators = { { .cell = { 4, 0, 0 },
-            .pressurePlates = { { 0, 0, 1 } }, .levels = { 0, 2 } } },
+        .layers = { { "......" }, { "   Q= " }, { "      " }, { "      " } },
+        .elevators = { { .cell = { 4, 0, 1 }, .levels = { 1, 3 } } },
     }, "elevator travel audio"));
-    auto sounds = board.update({ .interactPressed = true }, 0.01f).sounds;
-    CHECK(count(sounds, GameplaySound::ElevatorDepart) == 1);
+    auto sounds = board.update({ .right = { .pressed = true } }, 0.01f).sounds;
+    CHECK(count(sounds, GameplaySound::ElevatorDepart) == 0);
     for (int frame = 0; frame < 100 && board.session.moving(); ++frame) {
         const auto result = board.update({}, 0.01f);
         sounds.insert(sounds.end(), result.sounds.begin(), result.sounds.end());
@@ -195,7 +193,7 @@ void testElevatorDepartureAndArrivalFollowItsActualPlatformTrack()
     CHECK(count(sounds, GameplaySound::ElevatorArrive) == 1);
     const auto arrival = std::ranges::find(sounds, GameplaySound::ElevatorArrive, &GameplaySoundEvent::sound);
     if (arrival != sounds.end()) {
-        CHECK(arrival->source.position == Vec3({ 4, 0, 2 }));
+        CHECK(arrival->source.position == Vec3({ 4, 0, 3 }));
         CHECK(arrival->source.entity && arrival->source.entity->kind == EntityKind::Elevator);
     }
 }

@@ -853,9 +853,6 @@ void OverworldMap::composeScreenGrid(
         for (const Puzzle::Elevator& authored : screen.definition.elevators) {
             Puzzle::Elevator translated = authored;
             translated.cell = translate(screen, authored.cell);
-            for (GridPosition3& plate : translated.pressurePlates) {
-                plate = translate(screen, plate);
-            }
             composed.elevators.push_back(std::move(translated));
         }
         for (const Puzzle::Minecart& authored : screen.definition.minecarts) {

@@ -129,10 +129,17 @@ std::optional<std::size_t> supportingLilyPad(
     return std::nullopt;
 }
 
-float lilyPadRiderElevationOffset(const RenderFrameBuilder::GameplayInput& input,
+float riderElevationOffset(const RenderFrameBuilder::GameplayInput& input,
     const GameplayPresentation::EntityVisual& motion)
 {
     const auto offsetFor = [&](GridPosition3 supportCell, bool end) {
+        // Walking on and off the shallow platform blends the height of its
+        // deck. During the ride both motion endpoints share the lift's cell.
+        for (const auto& lift : input.presentation.elevators()) {
+            if (motionEndpointCell(lift, end) == supportCell) {
+                return config::elevatorPlatformHeight;
+            }
+        }
         float offset = 0.0f;
         while (const auto index = supportingLilyPad(input, supportCell, end)) {
             if (*index >= input.state.movables.size() ||
@@ -709,6 +716,14 @@ RenderFrameData initializeGameplayFrame(
     for (GridPosition3 enemy : input.puzzle.enemyStarts()) {
         includeCameraCell(authoredGameplayExtent, enemy);
     }
+    for (const auto& fence : input.puzzle.fences()) {
+        includeCameraCell(authoredGameplayExtent, fence.cell);
+    }
+    for (const auto& elevator : input.puzzle.elevators()) {
+        for (int z : elevator.levels) {
+            includeCameraCell(authoredGameplayExtent, { elevator.cell.x, elevator.cell.y, z });
+        }
+    }
     frame.waterGridBounds = waterGridBoundsFor(authoredGameplayExtent);
     frame.cameraExtent = authoredGameplayExtent.value_or(
         RenderFrameData::CameraExtent {});
@@ -949,6 +964,40 @@ void appendCoveredStaticSurfaces(
                     config::turretGlowTextureName));
         } else {
             frame.tiles.push_back(renderTile);
+        }
+    }
+}
+
+void appendElevatorLandingMarks(RenderFrameData& frame,
+    const RenderFrameBuilder::GameplayInput& input, const Puzzle::Elevator& elevator,
+    float platformHeight)
+{
+    const GridPosition3 cell = elevator.cell;
+    // Mark the empty landing with four open corners. Keep the shaft
+    // transparent so a player on the lower stop remains visible.
+    for (int z : elevator.levels) {
+        const GridPosition3 stop { cell.x, cell.y, z };
+        if (std::abs(platformHeight - static_cast<float>(z)) < config::elevatorPlatformHeight ||
+            (input.visibleCell && !input.visibleCell(stop))) continue;
+        constexpr float length = 0.22f, width = 0.05f;
+        for (int corner = 0; corner < 4; ++corner) {
+            for (Vec2 size : { Vec2 { length, width }, Vec2 { width, length - width } }) {
+                const float insetY = size.x == width ? width : 0.0f;
+                RenderFrameData::Tile mark;
+                mark.cell = stop;
+                mark.position = {
+                    static_cast<float>(cell.x) + ((corner & 1) ? 1.0f - size.x : 0.0f),
+                    static_cast<float>(cell.y) + ((corner & 2) ? 1.0f - size.y - insetY : insetY),
+                };
+                mark.size = size;
+                mark.color = { elevator.color.x, elevator.color.y, elevator.color.z, 1.0f };
+                mark.baseElevation = static_cast<float>(z);
+                mark.height = 0.035f;
+                mark.showGrid = false;
+                mark.pickable = false;
+                mark.affectsCameraFit = false;
+                frame.tiles.push_back(mark);
+            }
         }
     }
 }
@@ -1210,6 +1259,7 @@ void appendGameplayWorld(
             cell.y,
             static_cast<int>(std::lround(position.z)),
         };
+        appendElevatorLandingMarks(frame, input, elevator, position.z);
         if (input.visibleCell && !input.visibleCell(drawnCell)) {
             continue;
         }
@@ -1225,8 +1275,7 @@ void appendGameplayWorld(
         platform.renderableId =
             resolvedEntityId(EntityKind::Elevator, invalidEntityId, index);
         applyAuthoredTileRotation(platform, input.puzzle.tileRotationQuarterTurns(elevator.cell));
-        // No per-tile scale: scaling the slab would lift its top off the
-        // layer surface it has to be flush with.
+        // The deck must match the rider offset at every scale.
         frame.tiles.push_back(platform);
     }
 
@@ -1723,7 +1772,7 @@ void appendGameplayEntities(
         applyTileScale(
             playerTile,
             input.settings.tileScale(TileType::Player));
-        playerTile.baseElevation += lilyPadRiderElevationOffset(input, visual.motion);
+        playerTile.baseElevation += riderElevationOffset(input, visual.motion);
         frame.tiles.push_back(playerTile);
     }
 
@@ -1791,7 +1840,7 @@ void appendGameplayEntities(
             .modelRotationOffsetRadians = carriedYaw,
         };
         applyTileScale(enemyTile, input.settings.tileScale(TileType::Enemy));
-        enemyTile.baseElevation += lilyPadRiderElevationOffset(input, visual.motion);
+        enemyTile.baseElevation += riderElevationOffset(input, visual.motion);
         frame.tiles.push_back(enemyTile);
     }
 
@@ -1899,7 +1948,7 @@ void appendGameplayEntities(
             applyLilyPadVisual(movableTile, input.presentation.worldAnimationTimeSeconds(),
                 lilyPadFloatingAmount(input, movableIndex));
         }
-        movableTile.baseElevation += lilyPadRiderElevationOffset(input, visual);
+        movableTile.baseElevation += riderElevationOffset(input, visual);
         if (const std::optional<Vec3> linkColor =
                 input.puzzle.movableLinkColor(movableIndex)) {
             appendLinkedObjectAura(frame, movableTile, *linkColor);
@@ -2569,6 +2618,11 @@ RenderFrameData buildGameplayFrame(const RenderFrameBuilder::GameplayInput& inpu
     RenderFrameData frame = initializeGameplayFrame(input, arena);
     appendGameplayWorld(frame, input);
     applyGameplayAuthoredRotations(frame, input.puzzle);
+    // An edge has its own direction, independent of a rotated tile in the cell.
+    for (const auto& fence : input.puzzle.fences()) {
+        if (input.visibleCell && !input.visibleCell(fence.cell)) continue;
+        frame.tiles.push_back(tileVisual(fence.tile, fence.cell, input.manifest, input.settings));
+    }
     appendGameplayEntities(frame, input, arena);
     input.presentation.appendWaterRippleRenderData(frame);
     input.presentation.appendRockScratchRenderData(frame);

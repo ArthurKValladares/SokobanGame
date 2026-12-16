@@ -1313,6 +1313,11 @@ void verifyMakerWiringProjection(SDL_Window* window, const std::filesystem::path
     FontAtlas& font, AssetManifest manifest, const std::filesystem::path& cache,
     const std::optional<std::filesystem::path>& evidence)
 {
+    if (evidence) {
+        // Show the entire sidebar when comparing the two properties panels.
+        verify(SDL_SetWindowSize(window, 1280, 720), SDL_GetError());
+        SDL_PumpEvents();
+    }
     const auto boardCapture = evidence
         ? manifest.addTexture({ .name = "MakerBoardCapture", .path = manifest.textures().front().path,
               .filter = TextureFilter::Linear })
@@ -1441,7 +1446,7 @@ void verifyMakerWiringProjection(SDL_Window* window, const std::filesystem::path
     editor.addLayerAbove();
     const GridPosition3 elevator { 3, 3, 1 };
     verify(editor.setCell(elevator, TileType::Elevator), "Could not place the fixture elevator");
-    const std::array stops { 1, 3, 2 };
+    const std::array stops { 1, 3 };
     auto shaftFrame = RenderFrameBuilder::buildEditor({
         .manifest = manifest, .editor = editor, .settings = settings, .allowBoardExpansion = false,
         .elevatorRoutePreview = RenderFrameBuilder::EditorInput::ElevatorRoutePreview { elevator, stops },
@@ -1498,13 +1503,33 @@ void verifyMakerWiringProjection(SDL_Window* window, const std::filesystem::path
         placementUi.textureImage(shaftViewport, boardCapture);
         (void)view.drawElevatorPlacement(placementUi, layout, {
             .scene = shaftViewport, .cell = elevator, .layerCount = editor.documentDepth(),
-            .projectedLayers = layers, .stops = stops, .selectedLayer = stops.back(),
+            .projectedLayers = layers, .selectedLayer = stops.back(),
         });
         placementUi.endFrame();
         renderer.beginDebugUiFrame();
         renderer.drawFrame(renderer.prepareFrame(RenderFrameData {}), placementUi.drawData(), true);
         verify(!renderer.hasFatalFailure(), "The elevator placement view failed to render");
         saveRippleEvidence(*evidence / "elevator-place-stops.png", renderer.captureRenderedFrame());
+
+        const auto captureProperties = [&](MakerPanel panel, const char* file) {
+            placementUi.beginFrame(viewport.size, {}, false, false);
+            placementUi.textureImage(shaftViewport, boardCapture);
+            (void)view.draw(placementUi, layout, {
+                .brush = TileType::Elevator,
+                .layer = static_cast<uint32_t>(elevator.z),
+                .layerCount = editor.documentDepth(),
+                .panel = panel,
+                .tilePanel = { .cell = elevator, .tile = TileType::Elevator,
+                    .elevatorOtherLayer = stops.back(), .rotationQuarterTurns = 0U },
+            }, {});
+            placementUi.endFrame();
+            renderer.beginDebugUiFrame();
+            renderer.drawFrame(renderer.prepareFrame(RenderFrameData {}), placementUi.drawData(), true);
+            verify(!renderer.hasFatalFailure(), "The properties panel failed to render");
+            saveRippleEvidence(*evidence / file, renderer.captureRenderedFrame());
+        };
+        captureProperties(MakerPanel::TileProperties, "elevator-properties.png");
+        captureProperties(MakerPanel::LevelProperties, "level-properties.png");
     }
     verifyMakerOverworldProjection(renderer, manifest, nativeViewport, font);
     verifyMakerOverworldNeighborPicking(renderer, manifest, nativeViewport);
@@ -1672,8 +1697,14 @@ void verifyThumbnailStudio(SDL_Window* window, const std::filesystem::path& root
     FontAtlas& font, const AssetManifest& manifest, const std::filesystem::path& cache,
     const std::optional<std::filesystem::path>& evidence)
 {
+    if (evidence) {
+        // Save palette art at the same resolution as a normal development bake.
+        verify(SDL_SetWindowSize(window, 1280, 720), SDL_GetError());
+        SDL_PumpEvents();
+    }
     VulkanRenderer renderer(window, root, cache, manifest, font,
-        AntiAliasingMode::None, 100, { .vsync = false }, {}, false, true, true, false);
+        evidence ? AntiAliasingMode::Msaa4x : AntiAliasingMode::None,
+        100, { .vsync = false }, {}, false, true, true, false);
     UiContext ui(font);
     const VkExtent2D extent = renderer.renderExtent();
     const Vec2 viewport { static_cast<float>(extent.width), static_cast<float>(extent.height) };
@@ -1749,6 +1780,11 @@ void verifyThumbnailStudio(SDL_Window* window, const std::filesystem::path& root
 
     if (evidence) std::filesystem::create_directories(*evidence);
     (void)capture(TileType::Rock);
+    for (const TileType fence : { TileType::FenceNorth, TileType::FenceEast,
+             TileType::FenceSouth, TileType::FenceWest }) {
+        verify(!manifest.modelForTile(fence).isCube(), "Missing Fence model");
+        (void)capture(fence);
+    }
     const auto water = capture(TileType::Water);
     for (const auto& definition : tileTypeDefinitions()) {
         if (!tileTypeIsWater(definition.type) || definition.type == TileType::Water) continue;

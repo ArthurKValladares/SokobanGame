@@ -12,7 +12,6 @@ namespace {
 
 constexpr float rowGap = 6.0f;
 constexpr float actionHeight = 29.0f;
-constexpr float minimumColumnWidth = 76.0f;
 constexpr float noteSize = 14.0f;
 constexpr float headingSize = 15.0f;
 constexpr float lineHeight = 17.5f;
@@ -65,19 +64,18 @@ void UiPropertyInspector::action(Action action)
     actionRow(std::span { &action, 1 });
 }
 
-void UiPropertyInspector::actionRow(std::span<const Action> actions)
+void UiPropertyInspector::actionRow(std::span<const Action> actions, float minimumColumnWidth)
 {
     if (viewport_.size.x <= 0.0f || actions.empty()) return;
     const float width = viewport_.size.x / scale_;
-    const std::size_t columns = std::max<std::size_t>(
-        1,
-        static_cast<std::size_t>(
-            (width + rowGap) / (minimumColumnWidth + rowGap)));
+    const auto columns = std::clamp<std::size_t>(
+        static_cast<std::size_t>((width + rowGap) / (minimumColumnWidth + rowGap)),
+        1, actions.size());
+    // Keep the final row aligned with the choices above it.
+    const float actionWidth =
+        (width - static_cast<float>(columns - 1) * rowGap) / static_cast<float>(columns);
     while (!actions.empty()) {
         const auto count = std::min(columns, actions.size());
-        const float actionWidth =
-            (width - static_cast<float>(count - 1) * rowGap) /
-            static_cast<float>(count);
         for (std::size_t column = 0; column < count; ++column) {
             const auto& action = actions[column];
             const float left =
@@ -89,7 +87,8 @@ void UiPropertyInspector::actionRow(std::span<const Action> actions)
                   action.tone,
                   action.enabled,
                   false,
-                  action.swatch });
+                  action.swatch,
+                  action.thumbnail });
         }
         height_ += actionHeight + rowGap;
         actions = actions.subspan(count);
@@ -229,7 +228,16 @@ UiControlId UiPropertyInspector::draw(const UiInteraction& interaction) const
             { .tone = selected ? uiControls::ButtonTone::Normal : row.tone,
               .selected = selected, .enabled = row.enabled }, scale_);
         auto labelBounds = uiControls::buttonLabelBounds(bounds, scale_);
-        if (row.swatch) {
+        if (!row.thumbnail.isNone()) {
+            const float side = 23.0f * scale_;
+            ui_.textureImage(
+                { bounds.position + Vec2 { 4.0f * scale_, (bounds.size.y - side) * 0.5f },
+                  { side, side } },
+                row.thumbnail);
+            const float inset = 21.0f * scale_;
+            labelBounds.position.x += inset;
+            labelBounds.size.x -= inset;
+        } else if (row.swatch) {
             const Vec3 color = ui::color::displayLinear(*row.swatch);
             const auto side = 13.0f * scale_;
             const UiRect swatch {

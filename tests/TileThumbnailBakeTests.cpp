@@ -687,7 +687,8 @@ void testBakeFrameContainsOnlyTheSubject()
         const RenderFrameData::Tile& subject = frame.tiles.back();
         const float midX = subject.position.x + subject.size.x * 0.5f;
         const float midY = subject.position.y + subject.size.y * 0.5f;
-        const auto edge = portalEdgeOffset(definition.type);
+        const auto edge = tileTypeIsFence(definition.type)
+            ? fenceEdgeOffset(definition.type) : portalEdgeOffset(definition.type);
         CHECK(std::abs(midX - (centre + 0.5f + edge.x * 0.5f)) < 0.001f);
         const float ladderOffset = definition.type == TileType::Ladder ? 0.38f : 0.0f;
         CHECK(std::abs(midY - (centre + 0.5f + edge.y * 0.5f + ladderOffset)) < 0.001f);

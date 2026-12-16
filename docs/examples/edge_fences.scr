@@ -1,0 +1,17 @@
+@camera {"pitch":46,"yaw":-28}
+@fence {"cell":[2,2,1],"edge":"north"}
+@fence {"cell":[2,2,1],"edge":"east"}
+@fence {"cell":[4,1,1],"edge":"north"}
+@beam {"cell":[0,2,1],"color":"green"}
+
+@layer 0
+......
+......
+......
+......
+
+@layer 1
+#    #
+     #
+e EQ1
+     #

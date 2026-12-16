@@ -309,9 +309,9 @@ void parseState(const Json& value, GameState& output,
             });
     }
     for (const auto& item : array("elevators")) {
-        state.elevators.push_back(
-            { .cell = parseCell(item.at("cell")),
-              .phase = exactInteger<uint8_t>(item.at("phase")) });
+        const auto phase = exactInteger<uint8_t>(item.at("phase"));
+        if (phase > 1) throw std::runtime_error("Elevator phase must be 0 or 1");
+        state.elevators.push_back({ .cell = parseCell(item.at("cell")), .phase = phase });
     }
     for (const auto& item : array("minecarts")) {
         state.minecarts.push_back(
@@ -443,23 +443,15 @@ std::uint64_t puzzleDigest(const Puzzle::Definition& definition)
         }
         hashBytes(hash, text + "\n");
     }
-    // Elevator links and stops decide which plates move which platforms and
-    // where to; hashed only when present, like rotators.
+    // The two automatic stops and initial position determine the ride.
     std::vector<Puzzle::Elevator> elevators = definition.elevators;
     std::ranges::sort(elevators, { }, [&](const Puzzle::Elevator& elevator) {
         return cellOrder(elevator.cell);
     });
-    for (Puzzle::Elevator& elevator : elevators) {
-        std::ranges::sort(elevator.pressurePlates, { }, cellOrder);
+    for (const Puzzle::Elevator& elevator : elevators) {
         std::string text = "@elevator " + std::to_string(elevator.cell.x) +
             "," + std::to_string(elevator.cell.y) + "," +
-            std::to_string(elevator.cell.z) + ":";
-        for (GridPosition3 plate : elevator.pressurePlates) {
-            text += " " + std::to_string(plate.x) + "," +
-                std::to_string(plate.y) + "," + std::to_string(plate.z);
-        }
-        text += " levels";
-        // Stop order is travel order, so it is hashed as authored.
+            std::to_string(elevator.cell.z) + ": automatic";
         for (const int stop : elevator.levels) {
             text += " " + std::to_string(stop);
         }

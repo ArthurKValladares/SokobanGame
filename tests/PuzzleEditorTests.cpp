@@ -906,7 +906,7 @@ void testRedEmitterColorsGateWithoutChangingSignalWires()
     CHECK(editor.setCell(otherBeam, TileType::BeamEmitterBlueEast));
     CHECK(editor.connectLinkEndpoints({ source, Kind::Source }, { gate, Kind::Device }));
     CHECK(editor.connectLinkEndpoints({ source, Kind::Source }, { otherGate, Kind::Device }));
-    CHECK(editor.connectLinkEndpoints({ source, Kind::Source }, { elevator, Kind::Device }));
+    CHECK(!editor.connectLinkEndpoints({ source, Kind::Source }, { elevator, Kind::Device }));
     const auto before = editor.documentDefinition();
     const Vec3 red = config::beamLightColor(BeamColor::Red);
     CHECK(editor.linkEndpointAt(emitter) == PuzzleEditor::LinkEndpoint({ emitter, Kind::GateColor }));
@@ -984,86 +984,104 @@ void testElevatorStopsPersistAndFollowEditorCommands()
     PuzzleEditor editor = makeEditor(project);
     editor.newDocument(6, 3, false);
 
-    const GridPosition3 plate { 1, 1, 1 };
-    const GridPosition3 elevatorCell { 3, 1, 0 };
+    const GridPosition3 plate { 1, 1, 1 }, lift { 3, 1, 1 };
     CHECK(editor.setCell(plate, TileType::PressurePlate));
-    CHECK(editor.setCell(elevatorCell, TileType::Elevator));
+    CHECK(editor.setCell(lift, TileType::Elevator));
     CHECK(editor.elevators().size() == 1);
-    CHECK(editor.elevators()[0].cell == elevatorCell);
-    // A new elevator stops only where it was painted.
-    CHECK(editor.elevators()[0].levels == std::vector<int> { 0 });
-    // Painted in the plate's color, it is linked to it.
-    const Vec3 color = editor.elevators()[0].color;
-    CHECK(editor.linkedPressurePlates(color) == Plates { plate });
-    // Two more layers for the platform to travel to.
-    CHECK(editor.setCell({ 5, 2, 3 }, TileType::Wall));
-    CHECK(editor.documentDepth() == 4);
+    CHECK(editor.elevators()[0].cell == lift);
+    CHECK(editor.elevators()[0].levels == (std::vector<int> { 1, 2 }));
+    CHECK(editor.documentDepth() == 3);
+    CHECK(!editor.linkEndpointAt(lift));
+    CHECK(!editor.linkColorAt(lift));
+    CHECK(!editor.setLinkColor(lift, editor.activeLinkColor()));
+    CHECK(editor.devicesDrivenBy(plate).empty());
+    CHECK(!editor.documentToPuzzle().pressurePlateLinkColor(plate));
+    CHECK(!editor.setCell(lift, TileType::Elevator));
 
-    CHECK(editor.setElevatorLevels(0, { 0, 3, 2 }));
-    CHECK(editor.elevators()[0].levels == (std::vector<int> { 0, 3, 2 }));
-    const Puzzle puzzle = editor.documentToPuzzle();
-    CHECK(puzzle.elevatorAt(elevatorCell) != nullptr &&
-        puzzle.elevatorAt(elevatorCell)->pressurePlates == Plates { plate });
-    CHECK(puzzle.pressurePlateLinkColor(plate) == std::optional<Vec3>(color));
-
-    // Invalid stops are refused without touching the document.
-    CHECK(!editor.setElevatorLevels(0, { 1, 3 }));
-    CHECK(!editor.setElevatorLevels(0, { 0, 4 }));
-    CHECK(!editor.setElevatorLevels(0, { 0, 2, 2 }));
+    editor.setActiveLayer(2);
+    editor.addLayerAbove();
+    CHECK(editor.setElevatorLevels(0, { 1, 3 }));
+    CHECK(!editor.setElevatorLevels(0, { 2, 3 }));
+    CHECK(!editor.setElevatorLevels(0, { 1, 4 }));
+    CHECK(!editor.setElevatorLevels(0, { 1, 1 }));
+    CHECK(!editor.setElevatorLevels(0, { 1, 2, 3 }));
+    CHECK(!editor.setElevatorLevels(0, { 1 }));
     CHECK(!editor.setElevatorLevels(0, {}));
-    CHECK(!editor.setElevatorLevels(0, { 0, 3, 2 }));
-    CHECK(editor.elevators()[0].levels == (std::vector<int> { 0, 3, 2 }));
-
+    CHECK(!editor.setElevatorLevels(0, { 1, 3 }));
     CHECK(editor.tryUndoEdit());
-    CHECK(editor.elevators()[0].levels == std::vector<int> { 0 });
+    CHECK(editor.elevators()[0].levels == (std::vector<int> { 1, 2 }));
     CHECK(editor.tryRedoEdit());
-    CHECK(editor.elevators()[0].levels == (std::vector<int> { 0, 3, 2 }));
 
-    // Inserting a layer underneath shifts the elevator, its stops and links.
+    // The lift and its stops follow their layers. Deleting a destination
+    // keeps the nearest surviving layer on that side.
     editor.setActiveLayer(0);
     editor.addLayerBelow();
-    CHECK(editor.elevators()[0].cell == (GridPosition3 { 3, 1, 1 }));
-    CHECK(editor.elevators()[0].levels == (std::vector<int> { 1, 4, 3 }));
-    CHECK(editor.linkedPressurePlates(color) ==
-        (Plates { { 1, 1, 2 } }));
-    // Deleting a stop's layer drops just that stop.
-    editor.setActiveLayer(3);
+    CHECK(editor.elevators()[0].cell == (GridPosition3 { 3, 1, 2 }));
+    CHECK(editor.elevators()[0].levels == (std::vector<int> { 2, 4 }));
+    editor.setActiveLayer(4);
     editor.deleteActiveLayer();
+    CHECK(editor.elevators()[0].levels == (std::vector<int> { 2, 3 }));
+    CHECK(editor.tryUndoEdit());
+    CHECK(editor.tryUndoEdit());
+    CHECK(editor.elevators()[0].cell == lift);
+
+    // A passenger shares the lift cell. Moving the passenger away leaves
+    // the lift and its authored destination in place.
+    editor.setSelectedTile(TileType::Rock);
+    CHECK(editor.resolveEditTarget({ 3, 1, 0 }, false, false) == lift);
+    CHECK(editor.paintCell(lift));
+    CHECK(editor.pickTile(lift) == TileType::Rock);
+    CHECK(editor.documentPlateAt(lift) == TileType::Elevator);
     CHECK(editor.elevators()[0].levels == (std::vector<int> { 1, 3 }));
+    CHECK(editor.beginMove(lift));
+    CHECK(editor.moveObject({ 4, 1, 1 }));
+    CHECK(editor.pickTile(lift) == TileType::Elevator);
+    CHECK(editor.documentToPuzzle().elevatorAt(lift) != nullptr);
     CHECK(editor.tryUndoEdit());
+    const auto copy = editor.copyRegion(lift, lift);
+    CHECK(copy.has_value());
+    if (!copy) return;
+    CHECK(editor.pasteRegion({ 4, 1, 1 }, *copy));
+    CHECK(editor.elevators().size() == 2);
+    CHECK(editor.documentPlateAt({ 4, 1, 1 }) == TileType::Elevator);
     CHECK(editor.tryUndoEdit());
-    CHECK(editor.elevators()[0].cell == elevatorCell);
-    CHECK(editor.elevators()[0].levels == (std::vector<int> { 0, 3, 2 }));
 
-    // Moving the tile to another layer moves its own stop with it.
-    const GridPosition3 movedElevator { 4, 1, 1 };
-    CHECK(editor.beginMove(elevatorCell));
-    CHECK(editor.moveObject(movedElevator));
-    CHECK(editor.elevators().size() == 1);
-    CHECK(editor.elevators()[0].cell == movedElevator);
-    CHECK(editor.elevators()[0].levels == (std::vector<int> { 1, 3, 2 }));
-    CHECK(editor.elevators()[0].color == color);
-    CHECK(editor.documentToPuzzle().elevatorAt(movedElevator) != nullptr);
-
-    const std::filesystem::path path =
-        project.source / "puzzles/puzzle0.scr";
+    const auto path = project.source / "puzzles/puzzle0.scr";
     CHECK(editor.saveDocument(path));
     PuzzleEditor loaded = makeEditor(project);
     CHECK(loaded.loadDocument(path, false));
     CHECK(loaded.elevators() == editor.elevators());
-    CHECK(loaded.documentLayers()[1][1][4] ==
-        tileTypeToChar(TileType::Elevator));
-
-    // Erasing a linked plate unlinks it; painting over the elevator removes
-    // its record, and undo brings both back.
-    CHECK(loaded.setCell(plate, TileType::Air));
-    CHECK(loaded.linkedPressurePlates(color).empty());
-    CHECK(loaded.setCell(movedElevator, TileType::Wall));
+    CHECK(loaded.documentPlateAt(lift) == TileType::Elevator);
+    CHECK(loaded.eraseCell(lift));
+    CHECK(loaded.pickTile(lift) == TileType::Elevator);
+    CHECK(loaded.beginMove(lift));
+    const GridPosition3 moved { 4, 1, 2 };
+    CHECK(loaded.moveObject(moved));
+    CHECK(loaded.elevators()[0].cell == moved);
+    CHECK(loaded.elevators()[0].levels == (std::vector<int> { 2, 3 }));
+    CHECK(loaded.setElevatorLevels(0, { 2, 1 }));
+    CHECK(loaded.setCell(moved, TileType::Wall));
     CHECK(loaded.elevators().empty());
     CHECK(loaded.tryUndoEdit());
-    CHECK(loaded.elevators().size() == 1);
-    CHECK(loaded.tryUndoEdit());
-    CHECK(loaded.elevators() == editor.elevators());
+    CHECK(loaded.elevators()[0].levels == (std::vector<int> { 2, 1 }));
+
+    // Painting under an existing unit preserves it, even on a one-layer
+    // draft. Deleting the sole destination can only remove the platform.
+    editor.loadDraft({ .layers = { { "Q " } } });
+    const GridPosition3 start { 0, 0, 0 };
+    editor.setSelectedTile(TileType::Elevator);
+    CHECK(editor.resolveEditTarget(start, false, false) == start);
+    CHECK(editor.paintCell(start));
+    CHECK(editor.documentDepth() == 2);
+    CHECK(editor.elevators().front().levels == (std::vector<int> { 0, 1 }));
+    CHECK(editor.documentPlateAt(start) == TileType::Elevator);
+    editor.setActiveLayer(1);
+    editor.deleteActiveLayer();
+    CHECK(editor.elevators().empty());
+    CHECK(!editor.documentPlateAt(start));
+    CHECK(editor.documentLayers()[0][0][0] == 'Q');
+    CHECK(editor.tryUndoEdit());
+    CHECK(editor.documentPlateAt(start) == TileType::Elevator);
 }
 
 void testMinecartRequiresStopAndPersistsRouteDirection()
@@ -4998,6 +5016,151 @@ void testRandomizeWallsEndsStrokeAndHandlesNoWalls()
     CHECK(!emptyEditor.canUndo());
 }
 
+void testFenceEdgesPreserveTheCellAndFollowEdits()
+{
+    TEST("fenceEdgesPreserveTheCellAndFollowEdits");
+    TemporaryProject project;
+    auto editor = makeEditor(project);
+    editor.newDocument(6, 4, false);
+    const GridPosition3 cell { 1, 1, 1 }, east { 2, 1, 1 }, north { 1, 0, 1 };
+    CHECK(editor.setCell(cell, TileType::PressurePlate));
+    editor.setSelectedTile(TileType::Rock);
+    editor.rotateSelectedTile();
+    CHECK(editor.paintCell(cell));
+    const auto original = editor.documentDefinition();
+
+    editor.setSelectedTile(TileType::FenceNorth);
+    CHECK(editor.resolveEditTarget({ 1, 1, 0 }, false, false) == cell);
+    CHECK(editor.resolveEditTarget({ 2, 1, 0 }, false, false) == east);
+    CHECK(editor.paintCell(cell));
+    editor.rotateSelectedTile();
+    CHECK(editor.paintCell(cell));
+    CHECK(editor.pickTile(cell) == TileType::FenceEast);
+    CHECK(editor.selectedTileQuarterTurns() == 0);
+    CHECK(!editor.paintCell(cell));
+    CHECK(!editor.setCell(east, TileType::FenceWest));
+    CHECK(editor.fences().size() == 2);
+    CHECK(editor.documentLayers() == original.layers);
+    CHECK(editor.coveredPlates() == original.plates);
+    CHECK(editor.tileRotations() == original.tileRotations);
+    CHECK(editor.documentToPuzzle().hasFenceBetween(cell, north));
+
+    editor.setSelectedTile(TileType::FenceWest);
+    CHECK(!editor.eraseCell(cell));
+    CHECK(!editor.beginMove(cell));
+    CHECK(editor.beginMove(east));
+    CHECK(editor.pendingMove() && editor.pendingMove()->source == cell &&
+        editor.pendingMove()->tile == TileType::FenceEast);
+    editor.cancelMove();
+    CHECK(editor.resolveEditTarget({ 2, 1, 0 }, true, false) == east);
+    CHECK(editor.fenceToErase(east) == (Puzzle::Fence { cell, TileType::FenceEast }));
+    CHECK(editor.eraseCell(east));
+    CHECK(editor.fences().size() == 1);
+    CHECK(!editor.documentToPuzzle().hasFenceBetween(cell, east));
+    CHECK(editor.tryUndoEdit());
+    CHECK(editor.fences().size() == 2);
+    CHECK(editor.tryRedoEdit());
+
+    editor.setSelectedTile(TileType::FenceNorth);
+    CHECK(editor.beginMove(cell));
+    CHECK(editor.moveObject(east));
+    CHECK(editor.documentLayers() == original.layers);
+    CHECK(editor.tileRotations() == original.tileRotations);
+    CHECK(editor.pickTile(east) == TileType::FenceNorth);
+    CHECK(editor.tryUndoEdit());
+    CHECK(editor.setCell(east, TileType::FenceNorth));
+    CHECK(editor.beginMove(cell));
+    CHECK(!editor.moveObject(east));
+    CHECK(editor.fences().size() == 2);
+    const auto path = project.source / "edge-fences.scr";
+    CHECK(editor.saveDocument(path).sourceSaved());
+    auto loaded = makeEditor(project);
+    CHECK(loaded.loadDocument(path, false));
+    CHECK(loaded.fences() == editor.fences());
+    CHECK(loaded.documentToPuzzle().hasFenceBetween(north, cell));
+
+    const auto copy = editor.copyRegion(cell, cell);
+    CHECK(copy.has_value());
+    if (!copy) return;
+    CHECK(editor.setCell({ 4, 0, 1 }, TileType::FenceSouth));
+    CHECK(editor.pasteRegion({ 4, 1, 1 }, *copy));
+    CHECK(editor.fences().size() == 3); // The neighbor already owns this edge.
+    CHECK(editor.pasteRegion({ 4, 2, 1 }, *copy));
+    CHECK(editor.fences().size() == 4);
+    CHECK(editor.documentToPuzzle().hasFenceBetween({ 4, 2, 1 }, { 4, 1, 1 }));
+    CHECK(editor.fillRegion({ 4, 2, 1 }, { 4, 2, 1 }, true));
+    CHECK(editor.fences().size() == 3);
+    editor.resizeDocument(3, 4);
+    CHECK(editor.fences().size() == 2);
+    CHECK(editor.setCell({ -1, 0, 0 }, TileType::Ground));
+    editor.setActiveLayer(1);
+    editor.addLayerBelow();
+    CHECK(editor.fences().front().cell == (GridPosition3 { 2, 1, 2 }));
+    editor.deleteActiveLayer();
+    CHECK(editor.fences().front().cell == east);
+    editor.deleteActiveLayer();
+    CHECK(editor.fences().empty());
+    CHECK(editor.tryUndoEdit());
+    CHECK(editor.fences().size() == 2);
+}
+
+void testChangingPlacedTileVariantsPreservesOtherRecords()
+{
+    TEST("changingPlacedTileVariantsPreservesOtherRecords");
+    PuzzleEditor editor;
+    editor.enableExplicitLinkEditing();
+    editor.newDocument(7, 3, false);
+    const GridPosition3 ground { 1, 0, 0 }, device { 1, 1, 1 }, emitter { 2, 1, 1 };
+    CHECK(editor.addGroundSplat({ "Grass", "Grass", "Stone", "Mask", { 0, 1, 0 } }));
+    CHECK(editor.addGroundSplat({ "Stone", "Stone", "Grass", "Mask", { 1, 0, 0 } }));
+    CHECK(editor.paintGroundSplat(ground));
+    CHECK(editor.setAuthoredTileRotation(ground, 2));
+    CHECK(editor.setCell(device, TileType::RotatorClockwise));
+    CHECK(editor.setCell(emitter, TileType::ButtonEast));
+    CHECK(editor.setCell(emitter, TileType::BeamEmitterBlueNorth));
+    using Kind = PuzzleEditor::LinkEndpointKind;
+    CHECK(editor.connectLinkEndpoints({ emitter, Kind::Source }, { device, Kind::Device }));
+    CHECK(editor.createLinkGroup({ emitter, Kind::Object }, "Lights"));
+    editor.setSelectedTile(TileType::WallStone03);
+    editor.rotateSelectedTile();
+    const auto before = editor.documentDefinition();
+    const auto brush = editor.recentTiles();
+    CHECK(!editor.setTileVariant(ground, TileType::Ground, TileType::Wall));
+    CHECK(!editor.setTileVariant(ground, TileType::GroundRock02, TileType::GroundRock03));
+    CHECK(!editor.setTileVariant({ -1, 0, 0 }, TileType::Ground, TileType::GroundRock03));
+    CHECK(!editor.setAuthoredTileRotation(emitter, 1));
+    CHECK(!editor.setAuthoredTileRotation(ground, 4));
+    CHECK(editor.documentDefinition() == before);
+    CHECK(editor.setTileVariant(ground, TileType::Ground, TileType::GroundRock10));
+    CHECK(editor.setTileVariant(device, TileType::RotatorClockwise, TileType::RotatorCounterClockwise));
+    CHECK(editor.setTileVariant(emitter, TileType::ButtonEast, TileType::ButtonSouth));
+    CHECK(editor.setTileVariant(emitter, TileType::BeamEmitterBlueNorth, TileType::BeamEmitterRedWest));
+    auto expected = before;
+    expected.layers[0][0][1] = tileTypeToChar(TileType::GroundRock10);
+    expected.layers[1][1][1] = tileTypeToChar(TileType::RotatorCounterClockwise);
+    expected.layers[1][1][2] = tileTypeToChar(TileType::BeamEmitterRedWest);
+    expected.plates.front().tile = TileType::ButtonSouth;
+    CHECK(editor.documentDefinition() == expected);
+    CHECK(editor.selectedTile() == TileType::WallStone03 && editor.selectedTileQuarterTurns() == 1);
+    CHECK(editor.recentTiles() == brush && editor.activeLayer() == 1);
+    for (int i = 0; i < 4; ++i) CHECK(editor.tryUndoEdit());
+    CHECK(editor.documentDefinition() == before);
+    for (int i = 0; i < 4; ++i) CHECK(editor.tryRedoEdit());
+    CHECK(editor.documentDefinition() == expected);
+    CHECK(editor.setAuthoredTileRotation(ground, 0));
+    CHECK(editor.tileRotationQuarterTurns(ground) == 0);
+    CHECK(editor.tryUndoEdit() && editor.documentDefinition() == expected);
+
+    const GridPosition3 cart { 5, 1, 1 };
+    CHECK(editor.setCell(cart, TileType::RailStopNorthSouth));
+    CHECK(editor.setCell(cart, TileType::Minecart));
+    const auto track = editor.documentDefinition();
+    CHECK(editor.setTileVariant(cart, TileType::RailStopNorthSouth, TileType::RailStopEastWest));
+    CHECK(editor.documentPlateAt(cart) == TileType::RailStopEastWest);
+    CHECK(editor.minecarts().front().initialDirection == 1);
+    CHECK(editor.tryUndoEdit() && editor.documentDefinition() == track);
+}
+
 void testDirectionalBrushesRotateTheirTileTypes()
 {
     TEST("directionalBrushesRotateTheirTileTypes");
@@ -5813,6 +5976,7 @@ int main()
     testHistoryBudgetIsGlobalAcrossDraftsAndFailedOpen();
     testOversizedEditIsAnUndoBarrierWithoutDiscardingOtherDrafts();
     testHistoryAccountingFollowsPuzzleArchivesAndReloads();
+    testChangingPlacedTileVariantsPreservesOtherRecords();
     testDirectionalBrushesRotateTheirTileTypes();
     testRobotBrushPreservesHeadingPlatesAndUndoThroughSave();
     testWaterStreamsAndLilyPadsSurviveEditingAndSaving();
@@ -5829,6 +5993,7 @@ int main()
     testRockGroundVariantsPreserveBrushesAndPaint();
     testStoneWallVariantsPreserveBrushesAndSave();
     testGroupedPalettePreservesDirectionalBrushes();
+    testFenceEdgesPreserveTheCellAndFollowEdits();
     TEST("lecternTextFollowsEditorTransactions");
     {
         TemporaryProject project;

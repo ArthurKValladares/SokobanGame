@@ -227,12 +227,8 @@ bool tileTypeOccupiesBoardCell(TileType type)
 
 bool tileTypeIsSolidBlock(TileType type)
 {
-    // An elevator is solid wherever its platform currently rests. The board
-    // grid only knows where it was authored; rules ask about the live
-    // position (see rules::elevatorPlatformAt).
     return tileTypeIsGround(type) || tileTypeIsWall(type) ||
-        type == TileType::Elevator || type == TileType::Minecart ||
-        tileTypeIsLectern(type);
+        type == TileType::Minecart || tileTypeIsLectern(type);
 }
 
 bool tileTypeSupportsEntity(TileType type)

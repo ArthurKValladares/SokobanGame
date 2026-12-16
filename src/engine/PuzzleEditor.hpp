@@ -215,8 +215,13 @@ public:
     // Each returns whether the document changed.
     bool paintCell(GridPosition3 position);
     [[nodiscard]] std::optional<Puzzle::Fence> fenceToErase(GridPosition3 position) const;
+    bool eraseFence(Puzzle::Fence fence);
     bool eraseCell(GridPosition3 position);
     bool setCell(GridPosition3 position, TileType tile);
+    // In-place property edits preserve the stack, wiring and brush settings.
+    [[nodiscard]] std::vector<TileType> tileVariants(TileType tile) const;
+    bool setTileVariant(GridPosition3 cell, TileType current, TileType replacement);
+    bool setAuthoredTileRotation(GridPosition3 cell, uint32_t quarterTurns);
     struct RegionClipboard {
         uint32_t width = 0;
         uint32_t height = 0;
@@ -376,7 +381,7 @@ public:
     [[nodiscard]] bool setLecternText(std::size_t index, std::string text);
     [[nodiscard]] std::optional<std::size_t> selectedSelectorIndex() const;
     [[nodiscard]] const Puzzle::PuzzleSelector* selectedSelector() const;
-    // Gates, rotators, lock plates, elevators and minecarts of the document. In the editor a device
+    // Gates, rotators, lock plates and minecarts of the document. In the editor a device
     // is linked to every pressure plate of its color (see linkGroups), so
     // these records carry their color but no explicit `pressurePlates`; the
     // lists are filled in from the color groups when the document becomes a
@@ -404,15 +409,13 @@ public:
         std::vector<GridPosition3> gates;
         std::vector<GridPosition3> rotators;
         std::vector<GridPosition3> lockPlates;
-        std::vector<GridPosition3> elevators;
         std::vector<GridPosition3> minecarts;
         std::vector<GridPosition3> objects;
         std::vector<GridPosition3> portals;
 
         [[nodiscard]] bool hasDevice() const
         {
-            return !gates.empty() || !rotators.empty() || !lockPlates.empty() || !elevators.empty() ||
-                !minecarts.empty();
+            return !gates.empty() || !rotators.empty() || !lockPlates.empty() || !minecarts.empty();
         }
     };
     [[nodiscard]] static bool sameLinkColor(Vec3 left, Vec3 right);
@@ -468,10 +471,7 @@ public:
     // Recolors every member of the group colored `from`, one undoable
     // command. Choosing another group's color merges the two.
     [[nodiscard]] bool recolorLinkGroup(Vec3 from, Vec3 to);
-    // An elevator's stops: the layers its platform travels between, in
-    // order. They must be distinct existing layers and include the layer the
-    // Elevator tile is on, which is where the platform starts. One undoable
-    // command.
+    // The two stops must include the authored starting layer.
     [[nodiscard]] bool setElevatorLevels(std::size_t index, std::vector<int> levels);
     // Inverts a gate so it is open while its plates are released and closed
     // while they are all pressed. One undoable command.

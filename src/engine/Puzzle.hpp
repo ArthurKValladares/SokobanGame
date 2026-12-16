@@ -83,18 +83,10 @@ public:
         bool operator==(const LockPlate&) const = default;
     };
 
-    // An Elevator tile's authored record. The tile marks the platform's
-    // starting cell; `levels` lists the layers the platform stops at, in
-    // travel order, and always includes the starting layer. Activation follows
-    // the rotator rule (it fires once each time every linked pressure plate
-    // becomes occupied) and moves the platform one stop along the list,
-    // turning back at either end: [0, 3, 5, 7] travels
-    // 0 -> 3 -> 5 -> 7 -> 5 -> 3 -> 0 -> 3 ... A platform resting at layer L
-    // is a solid block in cell (x, y, L), its top flush with the other blocks
-    // of that layer, and it carries whatever stands on it.
+    // A lift occupies the same layer as its rider. Its two stops share a
+    // column, with the platform initially at cell. Color is purely visual.
     struct Elevator {
         GridPosition3 cell {};
-        std::vector<GridPosition3> pressurePlates;
         Vec3 color { 0.38f, 0.80f, 0.44f };
         std::vector<int> levels;
 
@@ -154,7 +146,7 @@ public:
     };
 
     // Puzzle-editor bookkeeping, never read by gameplay. In the editor a
-    // pressure plate drives every gate, rotator, lock plate and elevator of its color;
+    // pressure plate drives every gate, rotator, lock plate and minecart of its color;
     // saving turns those color groups into the explicit `pressurePlates`
     // lists above, which are what gameplay uses. Linked plates take their
     // color back from their device when a board is loaded, so only a
@@ -475,7 +467,6 @@ public:
     [[nodiscard]] const std::vector<Elevator>& elevators() const { return elevators_; }
     // The elevator authored at `cell` (its starting cell), if any.
     [[nodiscard]] const Elevator* elevatorAt(GridPosition3 cell) const;
-    [[nodiscard]] const Elevator* elevatorForPressurePlate(GridPosition3 cell) const;
     [[nodiscard]] const std::vector<Minecart>& minecarts() const { return minecarts_; }
     [[nodiscard]] const std::vector<MinecartRoute>& minecartRoutes() const
     {
@@ -483,7 +474,7 @@ public:
     }
     [[nodiscard]] const Minecart* minecartAt(GridPosition3 cell) const;
     [[nodiscard]] const Minecart* minecartForPressurePlate(GridPosition3 cell) const;
-    // The color a pressure plate takes from the gate, rotator, lock plate or elevator it
+    // The color a pressure plate takes from the gate, rotator, lock plate or minecart it
     // drives, in that order of precedence. Empty for unlinked plates.
     [[nodiscard]] std::optional<Vec3> pressurePlateLinkColor(GridPosition3 cell) const;
     // The plate at `cell`, whether it is uncovered or has something authored

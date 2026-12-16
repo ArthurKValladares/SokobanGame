@@ -1015,18 +1015,17 @@ void testUndoRoundTrip()
 void testElevatorRideCommitsUndoesAndRestores()
 {
     TEST("elevatorRideCommitsUndoesAndRestores");
-    // The plate is on the platform: stepping onto it rides it up to layer 2.
+    // Boarding the lift at layer 1 carries the hero to layer 3.
     const Puzzle puzzle = Puzzle::loadFromDefinition({
         .layers = {
-            { "....=." },
-            { "  C P." },
+            { "......" },
+            { "  C =." },
             { "     ." },
             { "      " },
         },
         .elevators = { Puzzle::Elevator {
-            .cell = { 4, 0, 0 },
-            .pressurePlates = { { 4, 0, 1 } },
-            .levels = { 0, 2 },
+            .cell = { 4, 0, 1 },
+            .levels = { 1, 3 },
         } },
     }, "elevator session");
     GameplaySession session;
@@ -1036,9 +1035,9 @@ void testElevatorRideCommitsUndoesAndRestores()
     finishAction(session);
     session.queueMove(MoveDirection::Right);
     CHECK(session.tryStartNextAction(puzzle, {}));
-    CHECK(session.activeAction().after.elevators[0].cell == cell(4, 0, 2));
+    CHECK(session.activeAction().after.elevators[0].cell == cell(4, 0, 3));
     finishAction(session);
-    CHECK(session.state().elevators[0].cell == cell(4, 0, 2));
+    CHECK(session.state().elevators[0].cell == cell(4, 0, 3));
     CHECK(session.state().elevators[0].phase == 1);
     CHECK(session.state().players[0].cell == cell(4, 0, 3));
 
@@ -1051,7 +1050,7 @@ void testElevatorRideCommitsUndoesAndRestores()
     session.queueUndo();
     CHECK(session.tryStartNextAction(puzzle, {}));
     finishAction(session);
-    CHECK(session.state().elevators[0].cell == cell(4, 0, 0));
+    CHECK(session.state().elevators[0].cell == cell(4, 0, 1));
     CHECK(session.state().elevators[0].phase == 0);
     CHECK(session.state().players[0].cell == cell(3, 0, 1));
 }

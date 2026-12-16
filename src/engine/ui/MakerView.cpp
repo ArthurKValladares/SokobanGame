@@ -5,7 +5,6 @@
 
 #include "engine/CampaignLibrary.hpp"
 #include "engine/EditorTilePalette.hpp"
-#include "engine/Rules.hpp"
 #include "engine/text/ShellText.hpp"
 #include "engine/ui/LecternDialog.hpp"
 #include "engine/ui/MakerControls.hpp"
@@ -248,7 +247,7 @@ struct ToolbarControl {
 };
 
 constexpr std::size_t toolbarControlCount = 39;
-constexpr std::size_t linkActionCapacity = 9;
+constexpr std::size_t linkActionCapacity = 6;
 
 void drawColorSwatch(UiContext& ui, UiRect bounds, Vec3 color, float scale)
 {
@@ -423,6 +422,11 @@ std::array<ToolbarControl, toolbarControlCount> toolbarControls(
     const bool ordering = connecting &&
         state.linkInspector->kind == MakerLinkInspector::Kind::Selector;
     const bool showingPalette = !connecting && state.panel == MakerPanel::Palette;
+    const auto& inspected = state.tilePanel;
+    const bool canRotate = state.panel == MakerPanel::TileProperties
+        ? inspected.rotationQuarterTurns.has_value() ||
+            (inspected.tile && inspected.variants.size() > 1 && rotateTileType(*inspected.tile, 1) != *inspected.tile)
+        : state.panel != MakerPanel::LevelProperties && !state.erasing;
     const bool compactHeader = showingPalette && layout.palette.size.x < compactPaletteWidth * scale;
     const float modeWidth =
         std::min((compactHeader ? 74.0f : 88.0f) * scale, layout.palette.size.x * 0.46f);
@@ -500,7 +504,7 @@ std::array<ToolbarControl, toolbarControlCount> toolbarControls(
     // space by label width so all four labels fit at the same type size.
     const std::array<std::string_view, 4> tabs { tr(MakerText::Tiles),
                                                  tr(MakerText::Layers),
-                                                 tr(MakerText::Properties),
+                                                 tr(MakerText::Level),
                                                  tr(MakerText::Problems) };
     constexpr float tabCount = static_cast<float>(tabs.size());
     const float tabInset = sidebarTabInset * scale;
@@ -531,7 +535,7 @@ std::array<ToolbarControl, toolbarControlCount> toolbarControls(
           tr(MakerText::Paint),
           true,
           !state.erasing && !connecting && !state.area.mode &&
-              state.panel != MakerPanel::Properties &&
+              !isMakerPropertyPanel(state.panel) &&
               state.panel != MakerPanel::GroundPaint &&
               !isMakerDecorationPanel(state.panel) },
         { MakerCommand::Erase,
@@ -552,10 +556,7 @@ std::array<ToolbarControl, toolbarControlCount> toolbarControls(
                                    : tr(MakerText::AllLayers),
                                state.layerCount > 1,
                                state.linkLayerIsolated }
-            : ToolbarControl { MakerCommand::Rotate,
-                               tool(3),
-                               tr(MakerText::Rotate),
-                               !state.erasing },
+            : ToolbarControl { MakerCommand::Rotate, tool(3), tr(MakerText::Rotate), canRotate },
         { MakerCommand::Undo, tool(4), tr(MakerText::Undo), state.canUndo },
         { MakerCommand::Redo, tool(5), tr(MakerText::Redo), state.canRedo },
         { MakerCommand::ConnectSelectors,
@@ -645,11 +646,11 @@ std::array<ToolbarControl, toolbarControlCount> toolbarControls(
           tabs[1],
           true,
           state.panel == MakerPanel::Layers },
-        { MakerCommand::ShowProperties,
+        { MakerCommand::ShowLevelProperties,
           panelTabs[2],
           tabs[2],
           true,
-          state.panel == MakerPanel::Properties },
+          state.panel == MakerPanel::LevelProperties },
         { MakerCommand::ShowProblems,
           panelTabs[3],
           tabs[3],
@@ -1086,10 +1087,6 @@ DraftDialogCopy draftDialogCopy(MakerDraftDialogMode mode, bool overworld, bool 
         return { tr(MakerText::LecternText),
                  tr(CommonText::Apply),
                  "Maker Lectern Text" };
-    case MakerDraftDialogMode::ElevatorRoute:
-        return { tr(MakerText::ElevatorRoute),
-                 tr(CommonText::Apply),
-                 "Maker Elevator Route" };
     case MakerDraftDialogMode::SelectorTarget:
         return { tr(MakerText::AttachPuzzle),
                  tr(CommonText::Apply),
@@ -1132,23 +1129,7 @@ bool nameDialog(MakerDraftDialogMode mode)
         mode == MakerDraftDialogMode::RenameDraft ||
         mode == MakerDraftDialogMode::NameLinkGroup ||
         mode == MakerDraftDialogMode::RenameLinkGroup ||
-        mode == MakerDraftDialogMode::LecternText ||
-        mode == MakerDraftDialogMode::ElevatorRoute;
-}
-
-std::string elevatorCyclePreview(int startLayer, std::vector<int> stops)
-{
-    if (stops.size() == 1)
-        return trf(MakerText::StaysOnLayer, { { "layer", startLayer + 1 } });
-    const Puzzle::Elevator elevator { .cell = { 0, 0, startLayer }, .levels = std::move(stops) };
-    const auto count = elevator.levels.size();
-    auto phase = rules::elevatorInitialPhase(elevator);
-    std::string cycle = std::to_string(startLayer + 1);
-    for (std::size_t step = 0; step < 2 * (count - 1); ++step) {
-        phase = rules::elevatorNextPhase(count, phase);
-        cycle += " \xe2\x86\x92 " + std::to_string(elevator.levels[rules::elevatorStopIndex(count, phase)] + 1);
-    }
-    return cycle;
+        mode == MakerDraftDialogMode::LecternText;
 }
 
 float drawWrappedText(
@@ -1584,21 +1565,6 @@ MakerViewAction drawLinkInspector(
             ? tr(MakerText::CoveredTile)
             : tr(MakerText::TopTile),
         inspector.canSelectOther);
-    if (inspector.elevatorStopOnLayer) {
-        addAction(
-            MakerCommand::ToggleElevatorStop,
-            *inspector.elevatorStopOnLayer ? tr(MakerText::RemoveStop)
-                                           : tr(MakerText::AddStop),
-            true);
-    }
-    addAction(
-        MakerCommand::EditElevatorRoute,
-        tr(MakerText::EditRoute),
-        inspector.canEditElevatorRoute);
-    addAction(
-        MakerCommand::PlaceElevatorStops,
-        tr(MakerText::PlaceStops),
-        inspector.canEditElevatorRoute);
     constexpr int buttonColumns = 2;
     const float buttonWidth = (width - gap) / buttonColumns;
     const float buttonHeight = 29.0f * scale;
@@ -1811,12 +1777,211 @@ MakerViewAction drawLinkInspector(
     return result;
 }
 
-void appendBoardLightingControls(
+constexpr UiControlId firstPropertyControlId = UiControlId { 1 } << 32;
+
+std::string_view variantLabel(TileType tile)
+{
+    if (const auto character = wardrobeCharacterForTile(tile))
+        return characterLocalizedName(*character);
+    if (tileTypeIsPlayerStart(tile))
+        return characterLocalizedName(characterForStartTile(tile));
+    switch (tile) {
+    case TileType::RailStraightNorthSouth:
+    case TileType::RailStopNorthSouth: return tr(MakerText::NorthSouth);
+    case TileType::RailStraightEastWest:
+    case TileType::RailStopEastWest: return tr(MakerText::EastWest);
+    case TileType::MagicMirrorNorthWest:
+    case TileType::PlainMirrorNorthWest:
+    case TileType::RailCornerNorthWest: return tr(MakerText::NorthWest);
+    case TileType::MagicMirrorNorthEast:
+    case TileType::PlainMirrorNorthEast:
+    case TileType::RailCornerNorthEast: return tr(MakerText::NorthEast);
+    case TileType::MagicMirrorSouthWest:
+    case TileType::PlainMirrorSouthWest:
+    case TileType::RailCornerSouthWest: return tr(MakerText::SouthWest);
+    case TileType::MagicMirrorSouthEast:
+    case TileType::PlainMirrorSouthEast:
+    case TileType::RailCornerSouthEast: return tr(MakerText::SouthEast);
+    default: break;
+    }
+    // All cardinal families are ordered clockwise from north. A fence's
+    // available variants can omit occupied edges, so use its full family.
+    const auto* group = editorTilePalette::groupFor(tile);
+    if (group && group->rotationOnly && group->count == 4) {
+        constexpr std::array labels {
+            MakerText::North, MakerText::East, MakerText::South, MakerText::West };
+        const auto variants = group->variants();
+        return tr(labels[static_cast<std::size_t>(
+            std::ranges::find(variants, tile) - variants.begin())]);
+    }
+    return tileTypeLocalizedName(tile);
+}
+
+void appendTileProperties(
     UiPropertyInspector& inspector,
-    const MakerPropertyPanel& properties,
+    const MakerViewState& state,
+    const MakerViewInput& input,
     std::vector<std::pair<UiControlId, MakerViewAction>>& actions)
 {
-    // Tile property controls occupy IDs below 200 in the same focus scope.
+    const auto& properties = state.tilePanel;
+    if (!properties.cell || !properties.tile) {
+        inspector.note(tr(MakerText::ClickAPlacedTileToInspect));
+        return;
+    }
+    const TileType tile = *properties.tile;
+    const auto cell = *properties.cell;
+    using Tone = uiControls::ButtonTone;
+    using Control = UiPropertyInspector::Action;
+    UiControlId nextId = firstPropertyControlId;
+    const auto control = [&](std::string_view label, MakerViewAction action,
+                             bool selected = false, bool enabled = true) {
+        const auto id = nextId++;
+        actions.emplace_back(id, action);
+        return Control { id, label, selected ? Tone::Accent : Tone::Normal, enabled };
+    };
+    const auto thumbnail = [&](TileType type) {
+        return input.tileThumbnail && type != TileType::Air ? input.tileThumbnail(type) : noTexture;
+    };
+
+    inspector.heading(properties.selector ? makerTileGuide::puzzleSelectorName()
+                                          : makerTileGuide::brushName(tile, state.overworld));
+    inspector.note(trf(properties.elevatorOtherLayer ? MakerText::ElevatorLocation : MakerText::CellLocation,
+        { { "layer", cell.z + 1 }, { "x", cell.x }, { "y", cell.y } }));
+    if (properties.stack.size() > 1) {
+        std::vector<Control> stack;
+        for (const TileType item : properties.stack) {
+            const auto name = item == TileType::Air ? makerTileGuide::puzzleSelectorName()
+                : makerTileGuide::brushName(item, state.overworld);
+            stack.push_back(control(name,
+                { .command = MakerCommand::SetInspectionFocus, .inspectionFocus = stack.size() },
+                properties.focus == stack.size()));
+        }
+        inspector.actionRow(stack);
+    }
+    if (properties.selector) {
+        inspector.action(control(tr(MakerText::ChoosePuzzle), { .command = MakerCommand::EditSelectorTarget }));
+        inspector.note(properties.selectorTarget.empty() ? tr(MakerText::UnassignedPuzzleSelector)
+                                                         : properties.selectorTarget);
+    } else if (properties.lectern) {
+        inspector.action(control(tr(MakerText::EditText), { .command = MakerCommand::EditLecternText }));
+        if (!properties.lecternText.empty()) {
+            // Limit the preview to one short paragraph without cutting UTF-8.
+            const auto text = properties.lecternText;
+            auto end = std::min<std::size_t>(text.find_first_of("\r\n"), 64);
+            if (end < text.size()) {
+                while (end > 0 && (text[end] & 0xc0) == 0x80) --end;
+                inspector.note(std::string(text.substr(0, end)) + "...");
+            } else {
+                inspector.note(text);
+            }
+        }
+    } else if (properties.gateStartOpen) {
+        inspector.heading(tr(MakerText::InitialState));
+        inspector.action(control(*properties.gateStartOpen ? tr(MakerText::StartsOpen) : tr(MakerText::StartsClosed),
+            { .command = MakerCommand::ToggleGateStartOpen }, *properties.gateStartOpen));
+    } else if (properties.lockPlateStartEnabled) {
+        inspector.heading(tr(MakerText::InitialState));
+        inspector.action(control(*properties.lockPlateStartEnabled ? tr(MakerText::StartsEnabled) : tr(MakerText::StartsDisabled),
+            { .command = MakerCommand::ToggleLockPlateStartEnabled }, *properties.lockPlateStartEnabled));
+    } else if (properties.minecartDirection) {
+        inspector.heading(tr(MakerText::LaunchDirection));
+        const std::array names { tr(MakerText::North), tr(MakerText::East), tr(MakerText::South), tr(MakerText::West) };
+        const auto directionControl = [&](uint8_t direction) {
+            const auto allowed = std::ranges::find(properties.minecartDirections, direction) != properties.minecartDirections.end();
+            return control(names[direction],
+                { .command = MakerCommand::SetMinecartDirection, .minecartDirection = direction },
+                properties.minecartDirection == direction, allowed);
+        };
+        inspector.actionRow(std::array { directionControl(0), directionControl(1) });
+        inspector.actionRow(std::array { directionControl(2), directionControl(3) });
+        inspector.note(properties.minecartRoute.empty() ? tr(MakerText::ConnectRailsToThisStopTo)
+                                                      : properties.minecartRoute);
+    } else if (properties.elevatorOtherLayer) {
+        inspector.heading(tr(MakerText::OtherStop));
+        const int destination = *properties.elevatorOtherLayer;
+        const auto step = [&](int delta) {
+            int to = destination + delta;
+            if (to == cell.z) to += delta;
+            const bool valid = to >= 0 && std::cmp_less(to, state.layerCount);
+            return control(delta < 0 ? "-" : "+",
+                { .command = MakerCommand::SetElevatorLayer, .layer = static_cast<uint32_t>(valid ? to : destination) },
+                false, valid);
+        };
+        inspector.stepperRow(step(-1),
+            control(trf(MakerText::LayerNumber, { { "number", destination + 1 } }),
+                { .command = MakerCommand::SetElevatorStop }, true), step(1));
+        inspector.action(control(tr(MakerText::SetOtherStop), { .command = MakerCommand::SetElevatorStop }));
+    } else if (properties.variants.size() < 2 && !properties.rotationQuarterTurns &&
+               !properties.canEditConnections && properties.connections.empty()) {
+        inspector.note(tr(MakerText::ThisTileHasNoAdjustableProperties));
+    }
+
+    if (properties.variants.size() > 1) {
+        const auto variant = [&](TileType type, std::string_view label) {
+            auto option = control(label, { .tile = type, .command = MakerCommand::SetTileVariant }, tile == type);
+            option.thumbnail = thumbnail(type);
+            return option;
+        };
+        const auto color = beamColorForTile(tile);
+        if (color) {
+            inspector.heading(tr(MakerText::Color));
+            constexpr std::array labels { MakerText::Green, MakerText::Orange, MakerText::Pink,
+                                          MakerText::Blue, MakerText::Yellow, MakerText::Red };
+            std::vector<Control> colors;
+            for (const TileType type : makerPaletteVariants::beamSwatches(tile)) {
+                const Vec4 swatch = tileColor(type);
+                auto option = control(tr(labels[colors.size()]),
+                    { .tile = type, .command = MakerCommand::SetTileVariant }, type == tile);
+                option.swatch = Vec3 { swatch.x, swatch.y, swatch.z };
+                colors.push_back(option);
+            }
+            inspector.actionRow(colors);
+        }
+        const bool models = tileTypeIsGround(tile) || tileTypeIsWall(tile);
+        const auto* family = editorTilePalette::groupFor(tile);
+        const bool direction = (family && family->rotationOnly) || tileTypeIsWater(tile) || tileTypeIsRotator(tile);
+        inspector.heading(tr(models ? MakerText::Model : direction ? MakerText::Direction
+            : tileTypeIsPlayerStart(tile) || tileTypeIsWardrobe(tile) ? MakerText::Characters : MakerText::Variant));
+        std::vector<Control> choices;
+        std::vector<std::string> numbers;
+        if (models) numbers.reserve(properties.variants.size());
+        for (const TileType type : properties.variants) {
+            if (color && beamColorForTile(type) != color) continue;
+            if (models) {
+                numbers.push_back(std::to_string(numbers.size() + 1));
+                choices.push_back(variant(type, numbers.back()));
+            } else {
+                choices.push_back(variant(type, variantLabel(type)));
+            }
+        }
+        inspector.actionRow(choices, models ? 53.0f : 76.0f);
+    }
+    if (properties.rotationQuarterTurns) {
+        inspector.heading(tr(MakerText::Rotation));
+        constexpr std::array angles { "0\xc2\xb0", "90\xc2\xb0", "180\xc2\xb0", "270\xc2\xb0" };
+        std::array<Control, 4> turns {};
+        for (uint32_t i = 0; i < angles.size(); ++i)
+            turns[i] = control(angles[i], { .command = MakerCommand::SetTileRotation, .quarterTurns = i },
+                *properties.rotationQuarterTurns == i);
+        inspector.actionRow(turns, 43.0f);
+    }
+    if (tileTypeHasSplatTop(tile))
+        inspector.action(control(tr(MakerText::GroundPaint), { .command = MakerCommand::ShowGroundPaint }));
+    if (properties.canEditConnections || !properties.connections.empty()) {
+        inspector.heading(tr(MakerHelpText::Connections));
+        if (properties.canEditConnections)
+            inspector.action(control(tr(MakerText::EditConnections), { .command = MakerCommand::EditConnections }));
+        if (properties.connections.empty()) inspector.note(tr(MakerText::NoConnections));
+        for (const auto& connection : properties.connections)
+            inspector.note(connection);
+    }
+}
+
+void appendBoardLightingControls(
+    UiPropertyInspector& inspector,
+    const MakerLevelPropertyPanel& properties,
+    std::vector<std::pair<UiControlId, MakerViewAction>>& actions)
+{
     UiControlId nextId = 200;
     using Tone = uiControls::ButtonTone;
     const auto control = [&](std::string_view label,
@@ -2245,6 +2410,7 @@ MakerViewAction drawMakerDetailsPanel(
 {
     constexpr UiControlId firstValueRow = 100;
     const bool layers = state.panel == MakerPanel::Layers;
+    const bool level = state.panel == MakerPanel::LevelProperties;
     const bool groundPaint = state.panel == MakerPanel::GroundPaint;
     const bool meshes = state.panel == MakerPanel::MeshDecorations;
     const bool tilePieces = state.panel == MakerPanel::TileDecorations;
@@ -2262,7 +2428,8 @@ MakerViewAction drawMakerDetailsPanel(
         : groundPaint                     ? tr(MakerText::GroundPaint)
         : meshes                          ? tr(MakerText::MeshDecorations)
         : tilePieces                      ? tr(MakerText::TileDecorations)
-                                          : tr(MakerText::Properties);
+        : level                           ? tr(MakerText::LevelProperties)
+                                          : tr(MakerText::TileProperties);
     ui.pushClip(layout.palette);
     drawFittedHeading(
         ui,
@@ -2285,10 +2452,7 @@ MakerViewAction drawMakerDetailsPanel(
             MakerViewAction action,
             bool enabled = true,
             Tone tone = Tone::Normal) -> UiPropertyInspector::Action {
-        const auto id = action.layer ? firstValueRow + *action.layer
-            : action.minecartDirection
-            ? firstValueRow + *action.minecartDirection
-            : commandId(action.command);
+        const auto id = action.layer ? firstValueRow + *action.layer : commandId(action.command);
         actions.emplace_back(id, action);
         return { id, label, tone, enabled };
     };
@@ -2352,94 +2516,10 @@ MakerViewAction drawMakerDetailsPanel(
                 true,
                 state.layer == layer - 1 ? Tone::Accent : Tone::Normal);
         }
+    } else if (level) {
+        appendBoardLightingControls(inspector, state.levelPanel, actions);
     } else {
-        const auto& properties = state.propertyPanel;
-        if (!properties.cell || !properties.tile) {
-            inspector.note(tr(MakerText::ClickAPlacedTileToInspect));
-        } else {
-            inspector.heading(
-                makerTileGuide::name(*properties.tile, state.overworld));
-            inspector.note(
-                trf(MakerText::CellLocation,
-                    { { "layer", properties.cell->z + 1 },
-                      { "x", properties.cell->x },
-                      { "y", properties.cell->y } }));
-            if (properties.gateStartOpen) {
-                inspector.heading(tr(MakerText::InitialState));
-                button(
-                    *properties.gateStartOpen ? tr(MakerText::StartsOpen)
-                                              : tr(MakerText::StartsClosed),
-                    { .command = MakerCommand::ToggleGateStartOpen },
-                    true,
-                    *properties.gateStartOpen ? Tone::Accent : Tone::Normal);
-            } else if (properties.lockPlateStartEnabled) {
-                inspector.heading(tr(MakerText::InitialState));
-                button(
-                    *properties.lockPlateStartEnabled
-                        ? tr(MakerText::StartsEnabled)
-                        : tr(MakerText::StartsDisabled),
-                    { .command = MakerCommand::ToggleLockPlateStartEnabled },
-                    true,
-                    *properties.lockPlateStartEnabled ? Tone::Accent
-                                                      : Tone::Normal);
-            } else if (properties.minecartDirection) {
-                inspector.heading(tr(MakerText::LaunchDirection));
-                const std::array names { tr(MakerText::North),
-                                         tr(MakerText::East),
-                                         tr(MakerText::South),
-                                         tr(MakerText::West) };
-                const auto directionControl = [&](uint8_t direction) {
-                    const bool allowed =
-                        std::ranges::find(
-                            properties.minecartDirections, direction) !=
-                        properties.minecartDirections.end();
-                    return makeAction(
-                        names[direction],
-                        { .command = MakerCommand::SetMinecartDirection,
-                          .minecartDirection = direction },
-                        allowed,
-                        properties.minecartDirection == direction
-                            ? Tone::Accent
-                            : Tone::Normal);
-                };
-                inspector.actionRow(
-                    std::array { directionControl(0), directionControl(1) });
-                inspector.actionRow(
-                    std::array { directionControl(2), directionControl(3) });
-                inspector.note(
-                    properties.minecartRoute.empty()
-                        ? tr(MakerText::ConnectRailsToThisStopTo)
-                        : properties.minecartRoute);
-            } else if (*properties.tile == TileType::Elevator) {
-                inspector.heading(tr(MakerText::TravelOrder));
-                if (!properties.elevatorStops.empty())
-                    inspector.note(properties.elevatorStops);
-                button(
-                    tr(MakerText::EditRoute),
-                    { .command = MakerCommand::EditElevatorRoute });
-                button(
-                    tr(MakerText::PlaceStops),
-                    { .command = MakerCommand::PlaceElevatorStops });
-                if (properties.elevatorStopOnLayer) {
-                    inspector.heading(
-                        trf(MakerText::ActiveLayer,
-                            { { "number", state.layer + 1 } }));
-                    button(
-                        *properties.elevatorStopOnLayer
-                            ? tr(MakerText::RemoveStop)
-                            : tr(MakerText::AddStop),
-                        { .command = MakerCommand::ToggleElevatorStop });
-                }
-            } else {
-                inspector.note(
-                    tr(MakerText::ThisTileHasNoAdjustableProperties));
-            }
-        }
-        if (properties.tile && tileTypeHasSplatTop(*properties.tile))
-            button(
-                tr(MakerText::GroundPaint),
-                { .command = MakerCommand::ShowGroundPaint });
-        appendBoardLightingControls(inspector, properties, actions);
+        appendTileProperties(inspector, state, input, actions);
     }
 
     std::vector<UiControlRegion> regions;
@@ -2449,9 +2529,9 @@ MakerViewAction drawMakerDetailsPanel(
             { commandId(control.command), control.bounds, control.enabled });
     const auto interaction = inspector.resolve(
         layers ? "Maker Layers" : groundPaint ? "Maker Ground Paint" : meshes ? "Maker Mesh Decorations" :
-            tilePieces ? "Maker Tile Decorations" : "Maker Properties",
+            tilePieces ? "Maker Tile Decorations" : level ? "Maker Level Properties" : "Maker Tile Properties",
         layers ? "maker.layers.scroll" : groundPaint ? "maker.ground.scroll" : meshes ? "maker.meshes.scroll" :
-            tilePieces ? "maker.tileDecorations.scroll" : "maker.properties.scroll",
+            tilePieces ? "maker.tileDecorations.scroll" : level ? "maker.levelProperties.scroll" : "maker.tileProperties.scroll",
         regions,
         focus,
         {
@@ -2475,12 +2555,12 @@ MakerViewAction drawMakerDetailsPanel(
         sliderBrush.opacity != state.groundPaint.brush.opacity)
         result = { .command = MakerCommand::GroundPaint,
             .ground = { .command = MakerGroundPaintAction::Command::SetBrush, .brush = sliderBrush } };
-    if (input.interactive && !layers && !state.linkMarkers.empty()) {
+    if (input.interactive && state.panel == MakerPanel::TileProperties && !state.linkMarkers.empty()) {
         drawLinkOverlay(
             ui,
             state.linkViewport.value_or(layout.board),
             scale,
-            {},
+            state.linkLines,
             state.linkMarkers);
     }
     return result;
@@ -3347,7 +3427,7 @@ MakerViewAction MakerView::draw(
     const float footerY = layout.footer.position.y + 7.0f * scale;
     const float footerInset = margin * scale;
     const float footerText = 15.0f * scale;
-    const bool inspecting = state.panel == MakerPanel::Properties;
+    const bool inspecting = isMakerPropertyPanel(state.panel);
     float leftWidth = 0.0f;
     if (state.overworld) {
         const float boundariesSpace = layout.toolbar.size.x >= toolbarOverflowWidth * scale
@@ -3429,6 +3509,7 @@ MakerViewAction MakerView::draw(
                : state.groundPaint.paintingMask
                ? tr(MakerText::DragToPaintTheSelectedTexture)
                : tr(MakerText::ChooseAGroundPaintTool))
+        : state.panel == MakerPanel::LevelProperties ? tr(MakerText::LevelPropertiesHint)
         : inspecting          ? tr(MakerText::ClickATileToInspectIts)
         : state.linkInspector ? tr(MakerText::ClickATileToInspectItsConnections)
         : state.area.mode == MakerAreaViewState::Mode::Rectangle
@@ -3443,7 +3524,9 @@ MakerViewAction MakerView::draw(
         : state.placingSelector ? tr(MakerText::ClickToPlaceAPuzzleSelector)
         : state.tileDecoration  ? tr(MakerText::DragToPaintDecorations)
         : state.overworld       ? tr(MakerText::PaintBeyondTheEdgeToAdd)
-                                : tr(MakerText::DragToPaint);
+        : ui.measureText(tr(MakerText::DragToPaintRightClick), footerText).x <= statusWidth
+        ? tr(MakerText::DragToPaintRightClick)
+        : tr(MakerText::DragToPaint);
     ui.text(
         { std::max(leftWidth, footerInset), footerY },
         state.status.empty() ? defaultStatus : state.status,
@@ -3537,6 +3620,13 @@ MakerViewAction MakerView::drawEditorControls(
         focus_ = firstDecorationControlId;
     }
     inspectedTileDecoration_ = selectedPiece;
+    const auto selectedCell = state.panel == MakerPanel::TileProperties ? state.tilePanel.cell : std::nullopt;
+    if (selectedCell != inspectedCell_ || (selectedCell && state.tilePanel.focus != inspectionFocus_)) {
+        tilePropertyScroll_ = {};
+        if (selectedCell) focus_ = firstPropertyControlId;
+    }
+    inspectedCell_ = selectedCell;
+    inspectionFocus_ = state.tilePanel.focus;
     if (state.panel != MakerPanel::Palette || state.linkInspector) {
         blurTileSearch();
         searchHitBounds_ = {};
@@ -3569,7 +3659,8 @@ MakerViewAction MakerView::drawEditorControls(
                     : state.panel == MakerPanel::MeshDecorations ? meshDecorationScroll_
                     : state.panel == MakerPanel::TileDecorations ? tileDecorationScroll_
                     : state.panel == MakerPanel::Layers ? layerScroll_
-                                                  : propertyScroll_);
+                    : state.panel == MakerPanel::LevelProperties ? levelPropertyScroll_
+                    : tilePropertyScroll_);
         }
         if (input.interactive && !state.placementHint.empty()) {
             drawPlacementHint(
@@ -4946,10 +5037,8 @@ void MakerView::beginDraftDialog(
         mode == MakerDraftDialogMode::SelectorTarget;
     if (nameDialog(mode)) {
         const bool lectern = mode == MakerDraftDialogMode::LecternText;
-        const bool elevator = mode == MakerDraftDialogMode::ElevatorRoute;
-        elevatorDialogHeight_ = 0.0f;
         draftNameField_ = {};
-        draftNameEdit_ = UiTextEdit(lectern || elevator ? std::numeric_limits<std::size_t>::max() : 256U);
+        draftNameEdit_ = UiTextEdit(lectern ? std::numeric_limits<std::size_t>::max() : 256U);
         draftNameEdit_.setText(initialName);
         if (!lectern) draftNameEdit_.selectAll();
         draftNameFocused_ = true;
@@ -5305,26 +5394,10 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
     const bool previewingResize = resize || crop;
     const bool confirmation = !enterName && !chooseDimensions;
     const bool tallConfirmation = deleteLayer || deleteDraft || purgePuzzle || recovering || removeCampaign || publishToRepository;
-    float preferredHeight = newCampaign ? 370.0f
+    const float preferredHeight = newCampaign ? 370.0f
         : chooseDimensions                        ? 278.0f
         : tallConfirmation                         ? 286.0f
                                                    : 230.0f;
-    const bool elevatorRoute = state.mode == MakerDraftDialogMode::ElevatorRoute;
-    std::string routeError;
-    std::string routePreview;
-    if (elevatorRoute) {
-        if (auto stops = parseMakerElevatorRoute(draftNameEdit_.text(), state.elevatorStartLayer,
-                state.elevatorLayerCount, routeError))
-            routePreview = elevatorCyclePreview(state.elevatorStartLayer, std::move(*stops));
-        constexpr float baseHeight = 312.0f;
-        const auto base = UiDialogLayout::centered(viewport, scale, { 510.0f, baseHeight }, baseHeight + 30.0f);
-        if (base.scale <= 0.0f) return {};
-        const auto lineCount = ui.wrapText(routePreview, base.content.size.x, 15.0f * base.scale).size();
-        // Keep the field in place when a partially typed stop temporarily hides a long preview.
-        const float extraLines = std::max(0.0f, static_cast<float>(lineCount) - 2.0f);
-        elevatorDialogHeight_ = std::max(elevatorDialogHeight_, baseHeight + extraLines * 19.0f);
-        preferredHeight = elevatorDialogHeight_;
-    }
     const UiRect previewPanel = previewingResize
         ? state.resizePreviewPanel.value_or(layout(viewport, scale).palette)
         : UiRect {};
@@ -5333,8 +5406,7 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
         viewport,
         scale,
         { 510.0f, preferredHeight },
-        chooseDimensions || tallConfirmation || elevatorRoute ? preferredHeight + 30.0f
-                                             : 260.0f);
+        chooseDimensions || tallConfirmation ? preferredHeight + 30.0f : 260.0f);
     scale = previewingResize
         ? std::min({ scale,
                      previewPanel.size.x / 190.0f,
@@ -5388,7 +5460,6 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
                                        tr(MakerText::OpacityRange) };
         const std::string_view label = lectern
             ? R"(Message (use \n for a new line))"
-            : elevatorRoute ? tr(MakerText::StopLayersCommaSeparated)
             : state.mode == MakerDraftDialogMode::RenameGroundMap
             ? tr(MakerText::MapName)
             : state.mode == MakerDraftDialogMode::MeshValue
@@ -5434,8 +5505,6 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
                         .pressAlreadyHandled = pressHandled,
                         .placeholder = lectern
                             ? tr(MakerText::WriteTheMessageForThisLectern)
-                            : elevatorRoute
-                            ? tr(MakerText::LayerNumbersInTravelOrder)
                             : state.mode ==
                                 MakerDraftDialogMode::RenameGroundMap
                             ? tr(MakerText::NameThisMap)
@@ -5554,25 +5623,7 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
             17.0f * scale);
     }
 
-    if (elevatorRoute) {
-        const auto hint =
-            trf(MakerText::ElevatorRouteHint,
-                { { "count", state.elevatorLayerCount },
-                  { "start", state.elevatorStartLayer + 1 } });
-        drawWrappedText(ui, {{contentX, panel.position.y + 133.0f * scale},
-            {contentWidth, 44.0f * scale}}, hint, mutedInk, 14.0f * scale);
-        if (routeError.empty() && state.error.empty()) {
-            ui.text(
-                { contentX, panel.position.y + 181.0f * scale },
-                tr(MakerText::RoundTrip),
-                accentInk,
-                15.0f * scale);
-            const float previewY = panel.position.y + 205.0f * scale;
-            drawWrappedText(ui, {{contentX, previewY}, {contentWidth, buttonY - previewY - 5.0f * scale}},
-                routePreview, ink, 15.0f * scale);
-        }
-    }
-    const bool submitEnabled = routeError.empty() &&
+    const bool submitEnabled =
         (!enterName || state.mode == MakerDraftDialogMode::LecternText || !draftNameEdit_.text().empty()) &&
         (!recovering || state.canRecoverAutosave);
     UiNavigation navigation = input.navigation;
@@ -5688,7 +5739,6 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
     }
     const float errorY = panel.position.y +
         (newCampaign            ? 255.0f
-             : elevatorRoute    ? 181.0f
              : resize           ? 241.0f
              : tallConfirmation ? 190.0f
              : crop             ? 178.0f
@@ -5700,7 +5750,7 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
         ui,
         { { contentX, errorY },
           { contentWidth, errorBottom - errorY - 5.0f * scale } },
-        routeError.empty() ? state.error : std::string_view(routeError),
+        state.error,
         errorInk,
         15.0f * scale);
     const auto drawButton = [&](UiControlId id,

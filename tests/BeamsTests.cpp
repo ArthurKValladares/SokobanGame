@@ -409,9 +409,16 @@ void testFencesPassLightAndMirrorReflections()
     const auto trace = rules::traceBeams(puzzle, state);
     CHECK(rules::beamLights(trace, cell(2, 2), BeamColor::Green));
     CHECK(rules::beamLights(trace, cell(3, 0), BeamColor::Green));
-    CHECK(rules::step(puzzle, state, MoveDirection::Right) == state);
+    const auto across = rules::step(puzzle, state, MoveDirection::Right);
+    CHECK(across.players[0].cell == cell(2, 2));
+    CHECK(rules::step(puzzle, across, MoveDirection::Left).players[0].cell == cell(1, 2));
     const auto reflected = rules::activateMirrors(puzzle, state);
     CHECK(reflected && reflected->players[0].cell == cell(3, 0));
+    if (reflected) {
+        const auto down = rules::step(puzzle, *reflected, MoveDirection::Down);
+        CHECK(down.players[0].cell == cell(3, 1));
+        CHECK(rules::step(puzzle, down, MoveDirection::Up).players[0].cell == cell(3, 0));
+    }
 
     TEST("beam teleports skip the fenced edge");
     for (const auto color : { BeamColor::Orange, BeamColor::Pink }) {
@@ -424,6 +431,60 @@ void testFencesPassLightAndMirrorReflections()
         const auto landed = rules::step(jump, rules::initialState(jump), MoveDirection::Right);
         CHECK(landed.players[0].cell == cell(3, 0));
     }
+}
+
+void testGreenFenceCrossingRequiresLightOnBothSides()
+{
+    TEST("only the green-lit edge of a fenced corner opens for the hero");
+    Layers layers { { "....", "...." }, { "    ", " C  " } };
+    place(layers, cell(0, 1), emitter(MoveDirection::Right));
+    const auto puzzle = Puzzle::loadFromDefinition({
+        .layers = layers,
+        .fences = { { cell(2, 1), TileType::FenceWest },
+            { cell(2, 1), TileType::FenceNorth } },
+    }, "green fence");
+    const auto start = rules::initialState(puzzle);
+    auto inside = rules::step(puzzle, start, MoveDirection::Right);
+    CHECK(inside.players[0].cell == cell(2, 1));
+    CHECK(rules::step(puzzle, inside, MoveDirection::Up).players[0].cell == cell(2, 1));
+    auto outside = start;
+    outside.players[0].cell = cell(2, 0);
+    CHECK(rules::step(puzzle, outside, MoveDirection::Down).players[0].cell == cell(2, 0));
+
+    TEST("turning the beam away closes the edge without trapping the hero in terrain");
+    inside.movables.front().quarterTurns = 1;
+    const auto held = rules::step(puzzle, inside, MoveDirection::Left);
+    CHECK(!held.players[0].dead && held.players[0].cell == cell(2, 1));
+    CHECK(rules::step(puzzle, held, MoveDirection::Right).players[0].cell == cell(3, 1));
+    for (const auto color : { BeamColor::Blue, BeamColor::Yellow, BeamColor::Red }) {
+        auto other = start;
+        other.movables.front().type = emitter(MoveDirection::Right, color);
+        CHECK(rules::step(puzzle, other, MoveDirection::Right).players[0].cell == cell(1, 1));
+    }
+
+    TEST("a hero cannot shove another green-lit hero through a fence");
+    auto pair = start;
+    pair.players[0].cell = cell(2, 1);
+    pair.players.push_back({ .id = 50, .cell = cell(3, 1),
+        .character = CharacterType::Rogue, .controller = 50 });
+    const auto shove = rules::scopedStep(puzzle, pair, MoveDirection::Left, {}, { .actors = { 50 } });
+    CHECK(shove.players[0].cell == cell(2, 1));
+    CHECK(shove.players[1].cell == cell(3, 1));
+    const auto together = rules::step(puzzle, pair, MoveDirection::Left);
+    CHECK(together.players[0].cell == cell(1, 1));
+    CHECK(together.players[1].cell == cell(2, 1));
+
+    TEST("green light lets a sliding hero keep momentum across a fence");
+    Layers ice { { "...W." }, { " CI  " } };
+    place(ice, cell(0, 0), emitter(MoveDirection::Right));
+    const auto rink = Puzzle::loadFromDefinition({
+        .layers = ice,
+        .fences = { { cell(3, 0), TileType::FenceEast } },
+    }, "green ice");
+    const auto filled = rules::step(rink, rules::initialState(rink), MoveDirection::Right);
+    const auto onIce = rules::step(rink, filled, MoveDirection::Right);
+    CHECK(onIce.players[0].sliding == MoveDirection::Right);
+    CHECK(rules::step(rink, onIce).players[0].cell == cell(4, 0));
 }
 
 void testMirrorsTurnABeamAtAFaceAndStopItAtTheirBack()
@@ -2501,6 +2562,7 @@ int main()
     testABeamStopsAtEverythingElse();
     testEveryBeamColorPassesThroughEveryTurretOrientation();
     testFencesPassLightAndMirrorReflections();
+    testGreenFenceCrossingRequiresLightOnBothSides();
     testMirrorsTurnABeamAtAFaceAndStopItAtTheirBack();
     testAPlainMirrorCarriesABeamExactlyAsAMagicOneDoes();
     testABeamThatComesBackRoundEndsOnItsOwnEmitter();

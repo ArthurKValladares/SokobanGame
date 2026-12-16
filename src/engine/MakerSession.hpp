@@ -20,10 +20,6 @@ namespace sokoban {
 class MakerDraftStore;
 struct MakerRecoverySnapshot;
 
-// Maker displays layer 1 for board index 0. A valid route retains input order.
-[[nodiscard]] std::optional<std::vector<int>> parseMakerElevatorRoute(
-    std::string_view text, int startLayer, uint32_t layerCount, std::string& error);
-
 // Owns the active Maker draft and its edit history independently of the
 // campaign.
 class MakerSession {
@@ -75,12 +71,18 @@ public:
     struct TileProperties {
         GridPosition3 cell;
         TileType tile;
+        bool selector = false;
+        bool lectern = false;
+        // The selector is a separate record, represented by Air in the stack.
+        std::vector<TileType> stack;
+        std::size_t focus = 0;
+        std::vector<TileType> variants;
+        std::optional<uint32_t> rotationQuarterTurns;
         std::optional<bool> gateStartOpen;
         std::optional<bool> lockPlateStartEnabled;
         std::optional<uint8_t> minecartDirection;
         uint8_t minecartDirectionsMask = 0;
         std::optional<MinecartRouteInfo> minecartRoute;
-        std::optional<bool> elevatorStopOnLayer;
         std::vector<int> elevatorStops;
     };
 
@@ -158,7 +160,7 @@ public:
     [[nodiscard]] bool placingSelector() const { return placingSelector_; }
     void selectPuzzleSelectorBrush();
     [[nodiscard]] const Puzzle::PuzzleSelector* puzzleSelectorAt(
-        GridPosition3 cell) const;
+        GridPosition3 cell, bool visibleOnly = true) const;
     bool attachSelectorPuzzle(
         GridPosition3 cell,
         std::optional<std::string> draftName,
@@ -167,8 +169,8 @@ public:
         const;
     bool clickPuzzleSelectorConnection(GridPosition3 cell);
     void clearPuzzleSelectorSource();
-    [[nodiscard]] std::vector<SelectorConnection> puzzleSelectorConnections()
-        const;
+    [[nodiscard]] std::vector<SelectorConnection> puzzleSelectorConnections(
+        bool visibleOnly = true) const;
     [[nodiscard]] const Puzzle::Lectern* lecternAt(GridPosition3 cell) const;
     bool editLectern(GridPosition3 cell, std::string text);
     [[nodiscard]] std::size_t resizeTileLossCount(
@@ -266,10 +268,12 @@ public:
     bool inspectTile(GridPosition3 cell);
     [[nodiscard]] std::optional<TileProperties> tileProperties() const;
     void clearTileInspection();
+    bool setInspectionFocus(std::size_t focus);
+    bool setInspectedTileVariant(TileType tile);
+    bool setInspectedTileRotation(uint32_t quarterTurns);
     bool setInspectedGateStartOpen(bool startOpen);
     bool setInspectedLockPlateStartEnabled(bool startEnabled);
     bool setInspectedMinecartDirection(uint8_t direction);
-    bool toggleInspectedElevatorStop();
     bool setElevatorRoute(GridPosition3 cell, std::vector<int> stops);
     [[nodiscard]] std::optional<Region> selection() const;
     bool selectArea(GridPosition3 anchor, GridPosition3 corner);
@@ -315,7 +319,6 @@ public:
         Vec3 color,
         std::string name);
     bool recolorSelectedLinkGroup(Vec3 color);
-    bool toggleSelectedElevatorStop();
 
     // Finish an open edit stroke and compile a playable puzzle for Test
     // Play. Invalid drafts stay editable and report the loader's explanation.
@@ -417,13 +420,13 @@ private:
     void removeOverworldPlayerFromOtherScreens(OverworldScreenId screen);
     [[nodiscard]] bool regionContains(GridPosition3 cell) const;
     void commitRegionEdit();
+    [[nodiscard]] bool acceptLayerGrowth(PuzzleEditor& edited, OverworldSlot slot, uint32_t oldDepth);
     [[nodiscard]] bool editOverworldLayers(
         LayerEdit edit,
         uint32_t layer,
         std::optional<uint32_t> water);
     [[nodiscard]] std::optional<TileProperties> tilePropertiesAt(
         GridPosition3 cell) const;
-    bool toggleElevatorStopAt(GridPosition3 cell);
     [[nodiscard]] bool hasOverworldPortal(GridPosition3 cell) const;
     [[nodiscard]] Vec3 unusedOverworldPortalColor(
         std::optional<Vec3> reserved = std::nullopt) const;
@@ -483,6 +486,8 @@ private:
     std::optional<PuzzleEditor::LinkEndpoint> selectedLinkEndpoint_;
     std::optional<Puzzle::SelectorRef> selectedPuzzleSelectorSource_;
     std::optional<GridPosition3> inspectedCell_;
+    std::size_t inspectedFocus_ = 0;
+    std::vector<TileType> otherInspectedFences_;
     std::optional<Region> selection_;
     std::optional<PuzzleEditor::RegionClipboard> clipboard_;
     bool linkLayerIsolated_ = false;

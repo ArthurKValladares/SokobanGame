@@ -1612,44 +1612,42 @@ void testSwitchMinecartTravelUsesConfiguredStepDuration()
     }
 }
 
-void testButtonElevatorAnimatesItsRider()
+void testApproachingElevatorCallsItsRider()
 {
-    TEST("buttonElevatorAnimatesItsRider");
+    TEST("approachingElevatorCallsItsRider");
     const Puzzle puzzle = Puzzle::loadFromDefinition({
-        .layers = { { "....=." }, { "Q   R " }, { "      " }, { "      " } },
-        .plates = { { { 0, 0, 1 }, TileType::Button } },
-        .elevators = { { .cell = { 4, 0, 0 },
-            .pressurePlates = { { 0, 0, 1 } }, .levels = { 0, 2 } } },
-    }, "button elevator and rider");
+        .layers = { { "......" }, { "  Q   " }, { "      " }, { "    R " } },
+        .plates = { { { 4, 0, 3 }, TileType::Elevator } },
+        .elevators = { { .cell = { 4, 0, 3 }, .levels = { 1, 3 } } },
+    }, "call elevator and rider");
     GameplaySession session;
     session.reset(puzzle);
     session.setStepDurationSeconds(0.4f);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
     const auto started = GameplayLoop::update(puzzle, session, presentation,
-        { .interactPressed = true }, 0.1f, false);
+        { .right = { .pressed = true } }, 0.6f, false);
     CHECK(std::ranges::count(started.sounds,
-        GameplaySound::ButtonPress, &GameplaySoundEvent::sound) == 1);
+        GameplaySound::ButtonPress, &GameplaySoundEvent::sound) == 0);
     CHECK(presentation.elevators()[0].moving);
-    CHECK(presentation.elevators()[0].renderPosition.z > 0.0f);
-    CHECK(presentation.elevators()[0].renderPosition.z < 2.0f);
+    CHECK(presentation.elevators()[0].renderPosition.z > 1.0f);
+    CHECK(presentation.elevators()[0].renderPosition.z < 3.0f);
     checkNear(presentation.movables()[0].renderPosition.z,
-        presentation.elevators()[0].renderPosition.z + 1.0f,
-        "button elevator carries rider throughout travel");
+        presentation.elevators()[0].renderPosition.z,
+        "called elevator carries rider throughout travel");
     (void)GameplayLoop::update(puzzle, session, presentation, {}, 0.5f, false);
     CHECK(!session.moving());
     CHECK(!presentation.elevators()[0].moving);
-    CHECK(session.state().elevators[0].cell == GridPosition3({ 4, 0, 2 }));
-    CHECK(session.state().movables[0].cell == GridPosition3({ 4, 0, 3 }));
+    CHECK(session.state().elevators[0].cell == GridPosition3({ 4, 0, 1 }));
+    CHECK(session.state().movables[0].cell == GridPosition3({ 4, 0, 1 }));
 }
 
 void testElevatorLoopUsesPlatformMotionOnly()
 {
     TEST("elevatorLoopUsesPlatformMotionOnly");
     const auto puzzle = Puzzle::loadFromDefinition({
-        .layers = { { "....=." }, { "  C P." }, { "     ." }, { "      " } },
-        .elevators = { { .cell = { 4, 0, 0 },
-            .pressurePlates = { { 4, 0, 1 } }, .levels = { 0, 2 } } },
+        .layers = { { "......" }, { "  C =." }, { "     ." }, { "      " } },
+        .elevators = { { .cell = { 4, 0, 1 }, .levels = { 1, 3 } } },
     }, "elevator audio");
     GameplaySession session;
     session.reset(puzzle);
@@ -1673,11 +1671,11 @@ void testElevatorLoopUsesPlatformMotionOnly()
             result.sounds, GameplaySound::PressurePlateRelease, &GameplaySoundEvent::sound));
         observedTravel |= presentation.elevators()[0].moving;
     }
-    CHECK(platePresses == 1);
-    CHECK(plateReleases == 1);
+    CHECK(platePresses == 0);
+    CHECK(plateReleases == 0);
     CHECK(observedTravel);
     CHECK(!presentation.elevators()[0].moving);
-    CHECK(session.state().elevators[0].cell == GridPosition3({ 4, 0, 2 }));
+    CHECK(session.state().elevators[0].cell == GridPosition3({ 4, 0, 3 }));
 }
 
 void testLecternClosesWhenReaderWalksAway()
@@ -2197,7 +2195,7 @@ int main()
     testMinecartGateSoundFollowsTheMovingCart();
     testButtonMinecartAnimatesRiderRepeatedPulsesAndUndo();
     testSwitchMinecartTravelUsesConfiguredStepDuration();
-    testButtonElevatorAnimatesItsRider();
+    testApproachingElevatorCallsItsRider();
     testElevatorLoopUsesPlatformMotionOnly();
     testPortalIceFallFiresAtStationaryHeroAndUndoesTogether();
     testPortalCrossingsReachTheLivePresentation();

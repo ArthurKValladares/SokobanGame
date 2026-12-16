@@ -378,13 +378,11 @@ void testTurretReactionWaitsForElevatorRiderArrival()
     TEST("turretReactionWaitsForElevatorRiderArrival");
     const Puzzle puzzle = Puzzle::loadFromDefinition(
         {
-            .layers = { { "....=." },
-                        { "  CPQ." },
+            .layers = { { "......" },
+                        { "   C=." },
                         { "     ." },
                         { "     w" } },
-            .elevators = { { .cell = { 4, 0, 0 },
-                             .pressurePlates = { { 3, 0, 1 } },
-                             .levels = { 0, 2 } } },
+            .elevators = { { .cell = { 4, 0, 1 }, .levels = { 1, 3 } } },
         },
         "turret reaction after elevator arrival");
     GameplaySession session;
@@ -392,8 +390,7 @@ void testTurretReactionWaitsForElevatorRiderArrival()
     session.setStepDurationSeconds(0.25f);
     GameplayPresentation presentation;
     presentation.resetEntities(session.state());
-    // Walking onto the plate takes one mechanical step. Its elevator then
-    // carries the other hero up two layers into the turret's line of sight.
+    // The boarding step precedes the ride into the turret's line of sight.
     const auto walking = GameplayLoop::update(
         puzzle,
         session,

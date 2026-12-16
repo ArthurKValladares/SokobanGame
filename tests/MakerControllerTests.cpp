@@ -2,6 +2,7 @@
 
 #include "engine/AssetManifest.hpp"
 #include "engine/BeamConfig.hpp"
+#include "engine/ElevatorVisuals.hpp"
 #include "engine/Input.hpp"
 #include "engine/InputRouter.hpp"
 #include "engine/PuzzleCatalog.hpp"
@@ -237,6 +238,15 @@ struct Fixture {
             routed,
             { .position = position, .down = true, .pressedAt = position });
         frame({}, { .position = position, .releasedAt = position });
+        frame({}, { .position = position });
+    }
+
+    void rightClick(GridPosition cell)
+    {
+        const Vec2 position = FakeHost::cellCenter(scene(), cell);
+        InputRouter::Frame routed;
+        routed.makerEditor.secondaryPressed = true;
+        frame(routed, { .position = position });
         frame({}, { .position = position });
     }
 
@@ -677,66 +687,77 @@ void testGroundPaintThroughMaker(const FontAtlas& font)
     CHECK(MakerDraftStore(fixture.directory.root / "maker-drafts").load("Painted clearing") == painted);
 }
 
-void testEditElevatorRouteThroughMaker(const FontAtlas& font)
+void testRightClickProperties(const FontAtlas& font)
 {
-    TEST("edit the entire elevator route from Properties and Connect");
+    TEST("right-click edits a specific tile without painting or changing the brush");
     Fixture fixture(font);
     auto& maker = fixture.maker;
     auto& session = maker.session();
-    constexpr GridPosition platform{3, 2};
-    CHECK(session.newDraft(6, 4));
-    CHECK(session.addLayer(true) && session.addLayer(true));
-    CHECK(session.selectLayer(1));
-    session.selectTile(TileType::Elevator);
-    fixture.click(platform);
-    const auto& elevators = session.editor().elevators();
-    CHECK(elevators.size() == 1);
-    if (elevators.empty()) return;
-    const auto initial = elevators.front().levels;
-    const auto revision = session.editRevision();
-    const auto panel = MakerView::layout(viewportSize).palette;
-    fixture.clickUi(panel.position + Vec2{panel.size.x * 0.54f, panel.size.y - 18.0f});
-    fixture.click(platform);
-    fixture.clickUi(panel.position + Vec2{100, 148});
-    CHECK(maker.dialogOpen() && maker.activeTextEdit());
-    if (!maker.activeTextEdit()) return;
-    CHECK(maker.activeTextEdit()->text() == "2");
+    CHECK(session.newDraft(8, 8));
+    CHECK(session.editor().activeLayer() == 1);
+    session.selectTile(TileType::BeamEmitterGreenEast);
+    fixture.click({ 1, 1 });
+    session.selectTile(TileType::Wall);
+    fixture.click({ 2, 1 });
+    session.selectTile(TileType::PressurePlate);
+    fixture.click({ 3, 1 });
+    session.selectTile(TileType::Rock);
+    fixture.click({ 3, 1 });
+    session.selectTile(TileType::Gate);
+    fixture.click({ 4, 1 });
+    const auto& editor = session.editor();
+    const auto panel = MakerView::layout(viewportSize).palette.position;
+    const auto original = editor.documentDefinition();
+    session.setTool(MakerSession::Tool::Erase);
+    fixture.rightClick({ 1, 1 });
+    CHECK(!maker.dialogOpen() && session.tileProperties() &&
+        session.tileProperties()->tile == TileType::BeamEmitterGreenEast);
+    CHECK(editor.documentDefinition() == original);
+    fixture.clickUi(panel + Vec2 { 165, 160 });
+    CHECK(tileAt(session, { 1, 1, 1 }) == TileType::BeamEmitterBlueEast);
+    InputRouter::Frame rotate;
+    rotate.makerEditor.rotateTilePressed = true;
+    fixture.frame(rotate);
+    CHECK(tileAt(session, { 1, 1, 1 }) == TileType::BeamEmitterBlueSouth);
+    CHECK(session.undo() && tileAt(session, { 1, 1, 1 }) == TileType::BeamEmitterBlueEast);
+    CHECK(editor.selectedTile() == TileType::Gate);
+    CHECK(session.undo() && editor.documentDefinition() == original);
+    fixture.rightClick({ 2, 1 });
+    const auto wall = session.tileProperties();
+    CHECK(wall && wall->tile == TileType::Wall && wall->variants.size() > 1);
+    if (!wall || wall->variants.size() < 2) return;
+    fixture.clickUi(panel + Vec2 { 100, 125 });
+    CHECK(tileAt(session, { 2, 1, 1 }) == wall->variants[1]);
+    CHECK(session.undo() && editor.documentDefinition() == original);
 
-    const auto submit = [&](std::string text) {
-        maker.activeTextEdit()->setText(std::move(text));
-        SDL_Event key{};
-        key.type = SDL_EVENT_KEY_DOWN;
-        key.key.key = SDLK_RETURN;
-        CHECK(maker.handleTextResult(key, SdlTextInputResult::Submit).value_or(false));
-        fixture.frame({});
-    };
-    submit("2, 4, 4");
-    CHECK(maker.dialogOpen() && maker.activeTextEdit());
-    CHECK(session.editRevision() == revision && elevators.front().levels == initial);
-    if (!maker.activeTextEdit()) return;
-    submit("4, 2, 1, 3");
-    CHECK(!maker.dialogOpen() && elevators.front().levels == (std::vector<int>{3, 1, 0, 2}));
-    CHECK(session.undo() && elevators.front().levels == initial);
-    CHECK(session.redo() && elevators.front().levels == (std::vector<int>{3, 1, 0, 2}));
-
-    CHECK(maker.handleBack());
-    session.setTool(MakerSession::Tool::Connect);
-    fixture.frame({});
-    fixture.click(platform);
-    CHECK(session.selectedLinkEndpoint().has_value());
-    fixture.clickUi(panel.position + Vec2{70, 163});
-    CHECK(maker.dialogOpen() && maker.activeTextEdit());
-    if (!maker.activeTextEdit()) return;
-    CHECK(maker.activeTextEdit()->text() == "4, 2, 1, 3");
-    maker.activeTextEdit()->setText("2");
-    CHECK(maker.handleBack());
-    fixture.frame({});
-    CHECK(!maker.dialogOpen() && elevators.front().levels == (std::vector<int>{3, 1, 0, 2}));
+    fixture.rightClick({ 3, 1 });
+    CHECK(session.tileProperties() && session.tileProperties()->tile == TileType::Rock);
+    fixture.clickUi(panel + Vec2 { 165, 101 });
+    CHECK(session.tileProperties() && session.tileProperties()->tile == TileType::PressurePlate);
+    fixture.clickUi(panel + Vec2 { 100, 160 });
+    CHECK(session.tool() == MakerSession::Tool::Connect);
+    CHECK(session.selectedLinkEndpoint() && session.selectedLinkEndpoint()->kind ==
+        PuzzleEditor::LinkEndpointKind::Source);
+    fixture.click({ 4, 1 });
+    const GridPosition3 plate { 3, 1, 1 };
+    const GridPosition3 gate { 4, 1, 1 };
+    CHECK(editor.devicesDrivenBy(plate) == std::vector<GridPosition3> { gate });
+    const auto linked = editor.documentDefinition();
+    fixture.rightClick({ 4, 1 });
+    CHECK(session.tileProperties() && session.tileProperties()->tile == TileType::Gate);
+    CHECK(editor.documentDefinition() == linked);
+    // The signal link is drawn on the board without switching back to Connect.
+    const Vec2 midpoint = (FakeHost::cellCenter(fixture.scene(), { 3, 1 }) +
+        FakeHost::cellCenter(fixture.scene(), { 4, 1 })) * 0.5f;
+    CHECK(std::ranges::any_of(fixture.ui.drawData().commands, [&](const auto& draw) {
+        return draw.kind == UiDrawKind::Solid && draw.rect.size == Vec2 { 4, 4 } &&
+            length(draw.rect.position + Vec2 { 2, 2 } - midpoint) < 5.0f;
+    }));
 }
 
 void testPlaceElevatorStopsOnTheBoard(const FontAtlas& font)
 {
-    TEST("place elevator stops on the board and apply the pending route as one edit");
+    TEST("choose the other stop of a covered elevator in Properties as one edit");
     Fixture fixture(font);
     auto& maker = fixture.maker;
     auto& session = maker.session();
@@ -749,47 +770,32 @@ void testPlaceElevatorStopsOnTheBoard(const FontAtlas& font)
     session.selectTile(TileType::Elevator);
     fixture.click(platform);
     fixture.click(other);
+    session.selectTile(TileType::Rock);
+    fixture.click(platform);
     const auto original = editor.documentDefinition();
     CHECK(original.elevators.size() == 2);
     if (original.elevators.size() != 2) return;
+    CHECK(editor.documentPlateAt({3, 8, 1}) == TileType::Elevator);
+    CHECK(tileAt(session, {3, 8, 1}) == TileType::Rock);
     const auto revision = session.editRevision();
     fixture.host.pixelsPerElevation = 26.0f;
     const auto shaft = [&](int layer) {
-        // Stop handles meet the top face of the platform on each layer.
         return *fixture.host.projectToScene(
-            {platform.x + 0.5f, platform.y + 0.5f, static_cast<float>(layer + 1)}, fixture.scene());
-    };
-    const auto drag = [&](int from, int to) {
-        const auto start = shaft(from);
-        const auto target = shaft(to);
-        fixture.frame({}, {.position = start, .down = true, .pressedAt = start});
-        fixture.frame({}, {.position = target, .down = true});
-        fixture.frame({}, {.position = target, .releasedAt = target});
+            {platform.x + 0.5f, platform.y + 0.5f, static_cast<float>(layer) + config::elevatorPlatformHeight},
+            fixture.scene());
     };
     const auto panel = MakerView::layout(viewportSize).palette;
-    const auto properties = panel.position + Vec2{panel.size.x * 0.54f, panel.size.y - 18.0f};
-    fixture.clickUi(properties);
-    fixture.click(platform);
-    fixture.clickUi(panel.position + Vec2{100, 183}); // Place Stops
+    fixture.rightClick(platform);
+    CHECK(session.tileProperties() && session.tileProperties()->tile == TileType::Elevator);
+    CHECK(session.editRevision() == revision);
+    const auto setOther = panel.position + Vec2{100, 194};
+    fixture.clickUi(setOther);
     CHECK(maker.dialogOpen() && !maker.activeTextEdit());
     if (!maker.dialogOpen() || maker.activeTextEdit()) return;
-    fixture.clickUi(shaft(4));
-    fixture.clickUi(shaft(0));
-    drag(4, 2);
-    drag(1, 3); // The starting layer is fixed.
-    drag(2, 0); // An occupied stop cannot be used twice.
+    fixture.clickUi(shaft(3));
+    fixture.clickUi(shaft(4)); // Replace the pending choice.
+    fixture.clickUi(shaft(1)); // The starting layer is fixed.
     fixture.click(other); // An ordinary board click must not switch the active elevator.
-    fixture.clickUi(shaft(1));
-    const auto routeControl = [&](float column, float fromBottom) {
-        fixture.clickUi(panel.position + Vec2{panel.size.x * column, panel.size.y - fromBottom});
-    };
-    routeControl(0.75f, 22); // Remove is disabled on the starting layer.
-    fixture.clickUi(shaft(2));
-    routeControl(0.25f, 54); // Earlier: 2, 1, 0.
-    fixture.clickUi(shaft(1));
-    routeControl(0.75f, 54); // Later: 2, 0, 1.
-    fixture.clickUi(shaft(4));
-    routeControl(0.75f, 22); // Remove the newly placed stop.
     CHECK(editor.documentDefinition() == original && session.editRevision() == revision);
     const auto toolbar = MakerView::layout(viewportSize).toolbar;
     const auto apply = toolbar.position + Vec2{toolbar.size.x - 48.0f, toolbar.size.y * 0.5f};
@@ -798,32 +804,36 @@ void testPlaceElevatorStopsOnTheBoard(const FontAtlas& font)
     auto expected = original;
     for (auto& elevator : expected.elevators) {
         if (elevator.cell == GridPosition3{platform.x, platform.y, 1})
-            elevator.levels = {2, 0, 1};
+            elevator.levels = {1, 4};
     }
     CHECK(editor.documentDefinition() == expected);
-    CHECK(session.undo() && editor.documentDefinition() == original);
-    CHECK(session.redo() && editor.documentDefinition() == expected);
-
-    CHECK(maker.handleBack());
-    session.setTool(MakerSession::Tool::Connect);
-    fixture.frame({});
-    fixture.click(platform);
-    CHECK(session.selectedLinkEndpoint().has_value());
-    const auto connectPlaceStops = panel.position + Vec2{panel.size.x * 0.75f, 163};
-    fixture.clickUi(connectPlaceStops);
+    fixture.clickUi(setOther);
     CHECK(maker.dialogOpen() && !maker.activeTextEdit());
     if (!maker.dialogOpen() || maker.activeTextEdit()) return;
     const auto beforeCancel = session.editRevision();
-    fixture.clickUi(shaft(4));
+    fixture.clickUi(shaft(3));
     CHECK(maker.handleBack());
     fixture.frame({});
     CHECK(!maker.dialogOpen() && session.editRevision() == beforeCancel);
     CHECK(editor.documentDefinition() == expected);
-    fixture.clickUi(connectPlaceStops);
+    fixture.clickUi(setOther);
     CHECK(maker.dialogOpen());
     fixture.clickUi(apply);
     CHECK(!maker.dialogOpen() && session.editRevision() == beforeCancel);
     CHECK(session.undo() && editor.documentDefinition() == original);
+    CHECK(session.redo() && editor.documentDefinition() == expected);
+
+    fixture.rightClick(other);
+    fixture.clickUi(panel.position + Vec2 { panel.size.x - 32.0f, 125 });
+    CHECK(!maker.dialogOpen());
+    CHECK(session.tileProperties() &&
+        session.tileProperties()->elevatorStops == (std::vector<int> { 1, 3 }));
+    CHECK(session.undo() && editor.documentDefinition() == expected);
+    CHECK(maker.handleBack());
+    session.setTool(MakerSession::Tool::Connect);
+    fixture.frame({});
+    fixture.click(other);
+    CHECK(!session.selectedLinkEndpoint());
 }
 
 void testMeshAndLightThroughMaker(const FontAtlas& font)
@@ -1039,22 +1049,66 @@ void testBulkVariationsThroughPalette(const FontAtlas& font)
     }
 }
 
-void testBoardLightingFromProperties(const FontAtlas& font)
+namespace levelPanel {
+constexpr Vec2 tab { 173.0f, 654.0f };
+constexpr Vec2 daylight { 75.0f, 210.0f };
+constexpr Vec2 goldenHour { 187.0f, 210.0f };
+constexpr Vec2 defaultLighting { 100.0f, 397.0f };
+constexpr Vec2 editMood { 100.0f, 432.0f };
+constexpr Vec2 firstSavedMood { 100.0f, 490.0f };
+} // namespace levelPanel
+
+void testLevelAndTilePropertiesStaySeparate(const FontAtlas& font)
 {
-    TEST("boardLightingFromProperties");
+    TEST("right-click switches from Level to a tile and Level clears tile inspection");
+    Fixture fixture(font);
+    auto& session = fixture.maker.session();
+    const auto& editor = session.editor();
+    CHECK(session.newDraft(8, 8));
+    session.selectTile(TileType::Wall);
+    fixture.click({ 2, 1 });
+    fixture.clickUi(levelPanel::tab);
+    fixture.clickUi(levelPanel::goldenHour);
+    CHECK(editor.lighting() && editor.lighting()->mood == LightingMood::GoldenHour);
+
+    fixture.rightClick({ 2, 1 });
+    const auto wall = session.tileProperties();
+    CHECK(wall && wall->tile == TileType::Wall && wall->variants.size() > 1);
+    if (!wall || wall->variants.size() < 2) return;
+    const auto panel = MakerView::layout(viewportSize).palette.position;
+    fixture.clickUi(panel + Vec2 { 100, 125 });
+    CHECK(tileAt(session, { 2, 1, 1 }) == wall->variants[1]);
+
+    // Daylight used to appear directly below the wall's model and rotation.
+    const auto revision = session.editRevision();
+    fixture.clickUi(panel + Vec2 { 63, 301 });
+    CHECK(session.editRevision() == revision);
+    CHECK(editor.lighting() && editor.lighting()->mood == LightingMood::GoldenHour);
+    CHECK(session.tileProperties() && session.tileProperties()->tile == wall->variants[1]);
+
+    fixture.clickUi(levelPanel::tab);
+    CHECK(!session.tileProperties());
+    fixture.clickUi(levelPanel::daylight);
+    CHECK(editor.lighting() && editor.lighting()->mood == LightingMood::Daylight);
+    CHECK(tileAt(session, { 2, 1, 1 }) == wall->variants[1]);
+}
+
+void testBoardLightingFromLevel(const FontAtlas& font)
+{
+    TEST("boardLightingFromLevel");
     Fixture fixture(font);
     fixture.settings.lighting.sunAzimuthDegrees = 24.0f;
     fixture.settings.lighting.sunTiltDegrees = 88.0f;
     auto& session = fixture.maker.session();
     const auto& editor = session.editor();
-    fixture.clickUi({ 173.0f, 654.0f }); // Properties
-    fixture.clickUi({ 75.0f, 242.0f }); // Explicit daylight
+    fixture.clickUi(levelPanel::tab);
+    fixture.clickUi(levelPanel::daylight);
     CHECK(
         editor.lighting() ==
         (BoardLighting { 24.0f, 88.0f, LightingMood::Daylight }));
     CHECK(session.undo());
     CHECK(!editor.lighting());
-    fixture.clickUi({ 187.0f, 242.0f }); // Golden hour
+    fixture.clickUi(levelPanel::goldenHour);
     BoardLighting expected { 24.0f, 88.0f, LightingMood::GoldenHour };
     CHECK(editor.lighting() == expected);
     CHECK(session.hasUnsavedChanges());
@@ -1063,16 +1117,16 @@ void testBoardLightingFromProperties(const FontAtlas& font)
     fixture.frame(nextMood);
     expected.mood = LightingMood::Overcast;
     CHECK(editor.lighting() == expected);
-    fixture.clickUi({ 187.0f, 335.0f }); // Azimuth +
+    fixture.clickUi({ 187.0f, 303.0f }); // Azimuth +
     expected.sunAzimuthDegrees += 15.0f;
     CHECK(editor.lighting() == expected);
-    fixture.clickUi({ 187.0f, 394.0f }); // Tilt +
+    fixture.clickUi({ 187.0f, 362.0f }); // Tilt +
     expected.sunTiltDegrees = config::maximumSunTiltDegrees;
     CHECK(editor.lighting() == expected);
     const auto revision = session.editRevision();
-    fixture.clickUi({ 187.0f, 394.0f });
+    fixture.clickUi({ 187.0f, 362.0f });
     CHECK(session.editRevision() == revision);
-    fixture.clickUi({ 100.0f, 429.0f }); // Use default lighting
+    fixture.clickUi(levelPanel::defaultLighting); // Use default lighting
     CHECK(!editor.lighting());
     CHECK(session.undo());
     CHECK(editor.lighting() == expected);
@@ -1085,9 +1139,9 @@ void testNamedMoodEditor(const FontAtlas& font)
     auto& maker = fixture.maker;
     auto& session = maker.session();
     const auto& editor = session.editor();
-    fixture.clickUi({ 173.0f, 654.0f }); // Properties
+    fixture.clickUi(levelPanel::tab);
     const auto open = [&] {
-        fixture.clickUi({ 100.0f, 464.0f }); // Edit mood
+        fixture.clickUi(levelPanel::editMood);
         CHECK(maker.dialogOpen());
     };
     const auto name = [&](std::string_view text) {
@@ -1154,9 +1208,9 @@ void testNamedMoodEditor(const FontAtlas& font)
         amber.palette().skyTint.x >
         paletteFor(LightingMood::GoldenHour).skyTint.x);
     CHECK(session.editRevision() == revision + 1);
-    fixture.clickUi({ 100.0f, 429.0f }); // Default lighting
+    fixture.clickUi(levelPanel::defaultLighting); // Default lighting
     CHECK(!editor.lighting());
-    fixture.clickUi({ 100.0f, 522.0f }); // Saved Amber
+    fixture.clickUi(levelPanel::firstSavedMood); // Saved Amber
     CHECK(
         editor.lighting() && editor.lighting()->customMood == amber.customMood);
 }
@@ -1196,14 +1250,12 @@ void testLinkedMoodTracksLibrary(const FontAtlas& font)
         arena.reset();
         return maker.buildEditFrame({}, arena, {}).lighting.sun;
     };
-    fixture.clickUi({ 173.0f, 654.0f }); // Properties
-    fixture.clickUi(
-        { 100.0f, 522.0f }); // Already linked under different capitalization
+    fixture.clickUi(levelPanel::tab);
+    fixture.clickUi(levelPanel::firstSavedMood); // Already linked under different capitalization
     CHECK(session.editRevision() == revision);
     CHECK(editor.lighting() == authored);
     CHECK(sun().color == overcast.sunColor);
-    constexpr Vec2 openMood { 100.0f, 464.0f };
-    fixture.clickUi(openMood);
+    fixture.clickUi(levelPanel::editMood);
     CHECK(maker.dialogOpen());
     CHECK(sun().color == overcast.sunColor);
     fixture.clickUi({ 96.0f, 182.0f }); // Name follows the library's spelling
@@ -1219,17 +1271,17 @@ void testLinkedMoodTracksLibrary(const FontAtlas& font)
     CHECK(sun().color == overcast.sunColor);
     CHECK(editor.lighting() == authored && session.editRevision() == revision);
 
-    fixture.clickUi(openMood);
+    fixture.clickUi(levelPanel::editMood);
     fixture.clickUi(moonlightButton);
     fixture.clickUi({ 196.0f, 616.0f }); // Update & apply
     CHECK(!maker.dialogOpen());
     CHECK(maker.moodLibrary().entries().front().palette == moonlight);
     CHECK(editor.lighting() == authored && session.editRevision() == revision);
-    fixture.clickUi({ 100.0f, 429.0f }); // Remove the link from the screen
+    fixture.clickUi(levelPanel::defaultLighting); // Remove the link from the screen
     CHECK(!editor.lighting());
     CHECK(session.undo());
     CHECK(editor.lighting() == authored);
-    fixture.clickUi(openMood);
+    fixture.clickUi(levelPanel::editMood);
     CHECK(sun().color == moonlight.sunColor);
     CHECK(sun().direction == direction);
     CHECK(maker.handleBack());
@@ -1659,9 +1711,12 @@ void testCampaignAuthoringKeepsBothWorkspaces(const FontAtlas& font)
     maker.session().selectPuzzleSelectorBrush();
     CHECK(maker.session().beginStroke(flag, MakerSession::StrokeMode::Brush));
     CHECK(maker.session().endStroke());
-    InputRouter::Frame editFlag;
-    editFlag.makerEditor.secondaryPressed = true;
-    fixture.frame(editFlag, { .position = FakeHost::cellCenter(fixture.scene(), {flag.x, flag.y}) });
+    fixture.rightClick({flag.x, flag.y});
+    const auto flagProperties = maker.session().tileProperties();
+    CHECK(!maker.dialogOpen() && flagProperties && flagProperties->selector);
+    if (!flagProperties) return;
+    fixture.clickUi(MakerView::layout(viewportSize).palette.position +
+        Vec2 { 100, flagProperties->stack.size() > 1 ? 136.0f : 101.0f });
     CHECK(maker.dialogOpen());
     submitText("Second Room");
     CHECK(!maker.dialogOpen());
@@ -1867,11 +1922,11 @@ void testPuzzleLecternAndWardrobeThroughMaker(const FontAtlas& font)
     fixture.click({2, 2});
     CHECK(tileAt(session, {2, 2, 1}) == TileType::LecternEast);
 
-    // The mouse opens the text field on the placed lectern.
-    InputRouter::Frame inspect;
-    inspect.makerEditor.secondaryPressed = true;
+    const auto editText = panel.position + Vec2 { 100, 101 };
     const auto center = FakeHost::cellCenter(fixture.scene(), {2, 2});
-    fixture.frame(inspect, {.position = center});
+    fixture.rightClick({2, 2});
+    CHECK(!maker.dialogOpen() && session.tileProperties() && session.tileProperties()->lectern);
+    fixture.clickUi(editText);
     CHECK(maker.dialogOpen() && maker.activeTextEdit());
     if (!maker.activeTextEdit()) return;
     maker.activeTextEdit()->setText(R"(Find the wardrobe.\nThen return.)");
@@ -1884,13 +1939,15 @@ void testPuzzleLecternAndWardrobeThroughMaker(const FontAtlas& font)
     const auto* lectern = session.lecternAt({2, 2, 1});
     CHECK(lectern && lectern->text == "Find the wardrobe.\nThen return.");
 
-    // The keyboard/controller context action reopens the same message.
+    // The keyboard/controller context action opens the same Properties panel.
     InputRouter::Frame focus;
     focus.makerBoard.togglePressed = true;
     fixture.frame(focus, {.position = center});
     InputRouter::Frame context;
     context.makerBoard.contextPressed = true;
     fixture.frame(context);
+    CHECK(!maker.dialogOpen() && session.tileProperties() && session.tileProperties()->lectern);
+    fixture.clickUi(editText);
     CHECK(maker.dialogOpen() && maker.activeTextEdit());
     if (maker.activeTextEdit())
         CHECK(maker.activeTextEdit()->text() == R"(Find the wardrobe.\nThen return.)");
@@ -2523,12 +2580,13 @@ int main()
     testDebugViewTogglesEditorOverlays(font);
     testPointerPaintsThePickedCell(font);
     testGroundPaintThroughMaker(font);
-    testEditElevatorRouteThroughMaker(font);
+    testRightClickProperties(font);
     testPlaceElevatorStopsOnTheBoard(font);
     testMeshAndLightThroughMaker(font);
     testEditPlacedFenceThroughMaker(font);
     testBulkVariationsThroughPalette(font);
-    testBoardLightingFromProperties(font);
+    testLevelAndTilePropertiesStaySeparate(font);
+    testBoardLightingFromLevel(font);
     testNamedMoodEditor(font);
     testLinkedMoodTracksLibrary(font);
     testEditsReachTheRecoveryJournal(font);

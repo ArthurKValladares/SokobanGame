@@ -22,9 +22,9 @@ pipeline, and a headless editor model exposed through ImGui developer tools.
   preserving slide or conveyor momentum. Swirling sparks mark the front.
 - Beams of light from pushable emitters. A beam passes through terrain and
   organic units, is turned by mirrors of either kind and stopped by everything else, and a
-  hero standing in one has its power: green allows walking through whatever
-  terrain the beam passes through; each orange beam doubles step distance;
-  pink-purple beams teleport heroes toward their endpoints.
+  hero standing in one gains its power. Green lets heroes walk through
+  terrain and fences when both ends of the step are lit. Each orange beam
+  doubles step distance. Pink-purple beams teleport heroes toward their endpoints.
 - Animated enemies that track and attack adjacent players, participate in
   physical movement rules, and support skeleton-driven held-item attachments.
 - Animated mirror beams, destination ghosts, sound, and particle effects.
@@ -175,7 +175,7 @@ controllers fall back to the generic glyph set.
 Lecterns are fixed blocks that open a reading box when a hero walks into them.
 In Maker, choose **Objects → Lectern** in a puzzle or **Overworld → Lectern**
 on an overworld map. Press `R` or click **Rotate** to choose its facing before
-placing it. Right-click the stand to edit its text. In the ImGui editor,
+placing it. Right-click the stand and choose **Edit Text**. In the ImGui editor,
 select the stand in the **Lecterns** section. Repainting a lectern in another
 direction preserves its message and supports undo/redo.
 The eyedropper and Recent tiles retain the direction.
@@ -221,8 +221,7 @@ placements in board grids, and share the pressure plates' link colors. Each
 round button sits on a raised metal pedestal facing the center of its tile.
 Choose its edge in the Button palette submenu, like other directional tiles.
 Existing `b` buttons and the `Button` plate name use the north placement.
-A pulse triggers linked rotators,
-elevators and minecarts once per press; gates receive input through the next
+A pulse triggers linked rotators and minecarts once per press. Gates receive input through the next
 game step and then close, using their normal obstruction and crushing rules.
 
 Levers use `%`, `&`, `[`, and `]` for north, east, south, and west edge
@@ -872,7 +871,7 @@ An optional `@lighting {"azimuth":-122.5,"tilt":52,"mood":"golden-hour"}`
 record sets the sun direction and lighting mood for a puzzle or overworld screen. Azimuth ranges
 from -180 to 180 degrees around the board. Tilt ranges from -90 to 90 degrees,
 with zero directly overhead. Mood accepts `daylight`, `golden-hour`, `overcast`,
-or `moonlight`. Open **Properties → Lighting** in Maker or **Lighting**
+or `moonlight`. Open **Level → Lighting** in Maker or **Lighting**
 in the ImGui puzzle editor to preview changes on the board. Reset the lighting
 to remove the record and use the current presentation lighting again.
 
@@ -892,8 +891,8 @@ Any number of `@decoration` directives may reference manifest model names and
 provide authored transforms. Each Gate tile has an accompanying `@gate`
 directive that identifies its cell, the pressure plates, buttons or levers that drive it, and its
 RGB color. Each Rotator tile likewise has an `@rotator` directive with the
-same fields, and each Elevator tile an `@elevator` directive with the same
-fields plus `levels`, its list of stop layers. A `@plate` directive records
+same fields. Each Elevator has an `@elevator` record with its starting
+`cell`, two `levels` and an optional display `color`. A `@plate` directive records
 a plate authored beneath something already standing on it (see Plates below).
 A `@objectlink {"cell":[x,y,z],"color":[r,g,b]}` directive gives a rock,
 ice block, or turret a linked-object color. Movable objects of the same color
@@ -917,6 +916,18 @@ Units can be authored on a portal with `@plate` metadata. The portal brush
 uses the active Link Color and the existing color tools in every orientation.
 A playable example is [portals.scr](docs/examples/portals.scr).
 
+The **Fence** brush places a two-way barrier along one edge of a cell.
+An `@fence {"cell":[2,2,1],"edge":"east"}` record before `@layer 0`
+blocks the crossing between (2,2,1) and (3,2,1). Use `north`, `east`,
+`south` or `west` on the character's layer. Several edges can share the
+same cell, including one with a start, an End or a pressure plate. Record
+a shared edge only once. A hero can walk or slide through a fence when green
+light reaches the cells on both sides. A fence still stops a shove. Beams,
+mirror reflections and teleportation pass through. In
+[edge_fences.scr](docs/examples/edge_fences.scr), step west through the
+green-lit fence onto the goal, or activate the mirror and step north
+through the fence on the reflected beam.
+
 An optional `@tilerotation {"cell":[x,y,z],"quarterTurns":1}` directive
 stores a tile's additional clockwise appearance rotation before `@layer 0`.
 Use 1, 2 or 3 quarter turns; omit zero. Directional devices retain their
@@ -934,7 +945,7 @@ explicit `plates` arrays. Metadata must appear before `@layer 0`.
 @water 0
 @gate {"cell":[4,1,1],"plates":[[1,1,1],[2,1,1]],"color":[1.0,0.72,0.12]}
 @rotator {"cell":[3,1,1],"plates":[[2,1,1]],"color":[0.24,0.62,0.92]}
-@elevator {"cell":[5,2,0],"color":[0.38,0.8,0.44],"levels":[0,3,5,7],"plates":[[1,1,1]]}
+@elevator {"cell":[5,2,1],"color":[0.38,0.8,0.44],"levels":[1,3]}
 @objectlink {"cell":[2,2,1],"color":[0.2,0.4,1.0]}
 @plate {"cell":[3,1,1],"tile":"Rotator Clockwise"}
 @decoration {"model":"Tree","position":[4.5,2.5,1.0],"rotation":[0.0,0.0,30.0],"scale":[1.0,1.0,1.25]}
@@ -1087,43 +1098,32 @@ Its board record is `@lockplate` with `cell`, `plates`, `color`, and optional
 `startEnabled: true`. The rounded-square plate and padlock model is generated by
 `tools/make_lock_plate_model.py`; disabled locks appear dimmed in gameplay.
 
-An Elevator is a moving platform, drawn with the Kenney Platformer Kit
-`platform` model. Its tile marks where the platform starts: a platform resting
-on layer L is a solid block in that cell whose top is flush with the top of
-the other layer-L blocks, so units stand on it from layer L + 1. Its
-`levels` list holds the layers it stops at, in travel order, and must include
-the tile's own layer (where it starts). Each time every source in its
-`plates` array becomes active (the rotator rule: once per activation) it moves
-one stop along the list and turns back at either end, so `[0, 3, 5, 7]`
-travels 0 -> 3 -> 5 -> 7 -> 5 -> 3 -> 0 -> 3 and so on. A platform authored
-part-way along the list starts there, heading towards the end of the list.
-It carries the column of heroes, rocks, ice blocks, turrets and enemies
-stacked on it. If anything blocks the shaft it would sweep through (a static
-tile, a closed gate, another platform, or a unit that is not riding), it does
-not move and the press is lost. A carried unit counts as having moved:
-turrets fire at a unit carried into their line, a carried turret fires along
-its line at the new level, and enemies and heroes carried next to each other
-attack. While the platform is elsewhere its starting cell is open shaft that
-units can fall into. Static tiles in the shaft, including a pressure plate
-authored on top of the platform, stay where they are. An elevator with one
-stop or no linked plates never moves.
+An **Elevator** connects two stops in the same column. Walk to a square
+immediately north, east, south or west of either stop to call the platform
+to that height. If you already stand beside an empty stop, step toward it
+to call the platform. Step onto the platform to ride to the other stop.
+You can wait there or step off. To return, step off and board again.
+The lift carries the whole stack of riders. A blocked shaft prevents travel.
+Buttons, levers and pressure plates do not control elevators.
 
-In Maker, select the platform in **Properties** or **Connect** and choose
-**Place Stops**. Click heights along the shaft in the order you want the
-elevator to visit them. Each new stop shows its position in the route.
-Drag an existing stop to an empty layer to change its height, or select it
-and choose **Move** to pick its new layer. **Earlier** and **Later** change
-the travel order. The starting stop stays at the platform's height and can
-appear anywhere in that order. Maker shows a side elevation when the camera
-cuts off part of the shaft or brings its markers too close together to pick.
+In [automatic_elevator.scr](docs/examples/automatic_elevator.scr), walk
+east once to call the platform down. Walk east again to ride up, then
+continue east to the goal.
 
-You can also choose **Edit Route** and enter the layer numbers separated by
-commas. For example, with the platform on layer 3, the route `1, 3, 2`
-previews a round trip of **3 → 2 → 3 → 1 → 3**. Choose **Apply** to commit
-the whole route as one undoable edit. Maker labels the bottom layer 1, which
-corresponds to layer 0 in the puzzle file.
+In Maker, paint **Elevator** on the layer where the hero stands, just like
+a pressure plate. The platform can sit on a floor or over an open shaft.
+Right-click the platform to open **Tile Properties**. Use **−** or **+** under
+**Other stop** to change its destination, or choose **Set Other Stop**,
+click a layer on the shaft or side view and choose **Apply**. The starting
+stop stays on the painted layer. Maker counts layers from 1. The puzzle file
+counts from 0. The two distinct heights in `levels` must include the starting
+layer.
 
-Pressure plates, buttons, levers, rotators, lock plates, portals, rail stops and Ends use
+Maker converts older switch-operated lifts when loading a draft. Extra
+destinations become separate two-stop lifts near the original shaft.
+The old switches stay on the board. Saving writes the converted layout.
+
+Pressure plates, elevators, buttons, levers, rotators, lock plates, portals, rail stops and Ends use
 the Plate tile property (`TileProperty::Plate`) to support authored occupants.
 A board can start with something already on a plate. The layer grid holds the
 occupant and a `@plate {"cell":[x,y,z],"tile":"<plate name>"}` line records the
@@ -1189,8 +1189,8 @@ from the emitter. What a beam meets decides what happens to it:
 - A portal's front carries it to the paired portal, as it carries a turret's
   fire.
 - Every other unit (rocks, ice, robots, lily pads and other emitters)
-  and every other solid thing (a closed gate, a minecart or its gate, an
-  elevator platform, a lectern) stops it at its near face.
+  and every other solid thing (a closed gate, a minecart or its gate, a
+  lectern) stops it at its near face. Light passes over elevator platforms.
 
 All beams on a board share gem-receiver power. They are on while every
 Gem Receiver holds a Gem, and switch off as soon as any receiver is empty.
@@ -1249,10 +1249,10 @@ Follow the cleared passage down to the green beam and walk through the wall.
 [force_push.scr](docs/examples/force_push.scr) shows a two-rock chain.
 
 A hero standing in a beam has that color's power.
-In a green beam a hero may walk into terrain that a green beam lights, and on
-through it for as long as each step starts and ends in the light: along the
-beam, along a stretch a mirror has turned, or across to another green beam
-where two cross. A beam changes nothing about how terrain is drawn: it shows
+In a green beam a hero may walk through terrain and fences as long as each
+step starts and ends in green light. This works along a direct beam, along
+a stretch a mirror has turned, or across to another green beam where two
+cross. A beam changes nothing about how terrain is drawn: it shows
 faintly over the rock it is inside, and a hero in there is hidden by the
 rock, marked by the cloud the light raises round it. Only heroes have the
 power, and only when they move themselves: a rock a hero pushes still meets
@@ -1387,7 +1387,8 @@ progress across campaigns and restarts the Official Campaign in slot 1.
    a standalone overworld, open it and choose **Create from This Overworld**.
    Maker keeps its screen dimensions and includes the saved puzzles its flags use.
 2. In **Puzzle**, use **New Draft** or **Load** and save your puzzle by name.
-   In **Overworld**, right-click a **Puzzle Selector** to assign any saved puzzle.
+   In **Overworld**, right-click a **Puzzle Selector** and choose **Choose Puzzle**
+   to assign a saved puzzle.
    **Default Puzzles** lists puzzles used by the default campaign.
    **Saved Puzzles** lists the rest of the shared library. Several selectors
    or campaigns can use the same draft. Choose **Detach puzzle** on a selector
@@ -1461,10 +1462,29 @@ status. The **Online catalog** section of the browser is reserved for future
 downloads. Both await a campaign server. Campaign creation, selection, and play
 work offline today.
 
+## Level and tile properties in Maker
+
+Select **Level** at the bottom of the sidebar to open **Level Properties**.
+Choose a lighting mood and adjust the sun's azimuth and tilt for the whole board.
+
+Right-click a placed tile to open **Tile Properties**. While this panel is
+open, left-click another tile to inspect it. When several pieces share a cell,
+use the buttons at the top to switch between them. You can edit a plate under
+a rock without moving the rock.
+
+Choose a model for a wall or ground tile, change a beam's color or
+direction, or adjust the starting state of a gate. **Rotate** or `R` turns
+the selected piece. These changes support undo and keep your current brush.
+
+**Connections** lists the selected piece's links and highlights them on the
+board. Choose **Edit Connections** to continue in the connection tool with
+that piece selected. Puzzle selectors show both prerequisites and the puzzles
+they unlock.
+
 ## Ground Paint in Maker
 
 In the **Terrain** palette, choose **Ground Paint**. You can also open it from
-**Properties** on a ground or cliff tile.
+**Tile Properties** on a ground or cliff tile.
 
 - To blend the existing ground, choose **Paint Blend Mask**, select one of the
   four texture channels, and drag over a ground or cliff top. **Radius** is
@@ -1517,14 +1537,20 @@ In a puzzle, choose **Objects → Wardrobe** and use its variation dot to pick
 the character inside. You can also search for a specific wardrobe by name,
 such as **Wardrobe Engineer**. A hero who enters it swaps characters with it.
 
+Choose **Terrain → Fence** on the character's layer (usually layer 1).
+Use **Rotate** (`R` by default) to pick a side, then click or drag to place it.
+Rotate and paint again on the same tile to make a corner. To remove one
+edge, keep the Fence brush selected, rotate to that side and use **Erase**.
+The other sides and the contents of the cell stay in place.
+
 Expand **Decorations** and choose **Grass**, **Pebbles**, **Moss**, **Fallen Leaves**,
-or **Fence**; the palette search finds them too. Their variation menus show
+or **Wooden Fence**. The palette search finds them too. Their variation menus show
 one tile-edge icon for each of the four layouts, plus four mesh versions and
 **Random**. Changing layouts keeps the current rotation. Use **Rotate** to turn
 the brush before placement. Click a surface or drag across cells to paint.
 
-Fences attach to exposed stone or cliff wall faces. Their layout is one edge;
-their variation menu contains mesh choices only. Rotate the brush to choose its
+Wooden fences attach to exposed stone or cliff wall faces. Their layout is one edge.
+Their variation menu contains mesh choices only. Rotate the brush to choose its
 side. Neighboring sections join and share posts automatically. With a decoration
 brush selected, use **Erase** or hold the delete
 binding while painting to remove decorations. Each drag is one undo step.
@@ -1757,7 +1783,7 @@ silhouettes through solid geometry in the 3D editor.
   deleted, and undone. A selected decoration can attach or detach a point
   light and edit all of its lighting and shadow settings in place.
 - **Tile Decorations**, next to Mesh Decorations, offers the Blender-authored
-  **Pebbles**, **Grass**, **Moss** and **Fence** sets. Pebbles are a dotted line of
+  **Pebbles**, **Grass**, **Moss** and **Wooden Fence** sets. Pebbles are a dotted line of
   small grey stones, grass is a loose trail of short slim leaves, and moss is a
   few rounded green lumps. Choose one edge, two adjacent edges, two
   opposite edges, or three edges, then one of four variations or **Random**.
@@ -1778,7 +1804,7 @@ silhouettes through solid geometry in the 3D editor.
   touching its decorated tile edges. The opposite-edge layout has separate
   bands on both borders and leaves the tile center clear. A complete gallery is
   available in `docs/examples/tile-decorations.scr`.
-  **Fence** places sections of four weathered wooden slats against exposed stone or
+  **Wooden Fence** places sections of four weathered wooden slats against exposed stone or
   cliff wall faces. Its four variations are intact, crooked, missing slats,
   and broken; **Random** advances to a different variation after each successful
   placement. **Randomize Fences** changes the variations of existing fence parts

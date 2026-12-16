@@ -222,11 +222,16 @@ public:
     void chooseComboItem(const char* combo, const char* item)
     {
         click(combo);
+        chooseOpenComboItem(item);
+    }
+
+    void chooseOpenComboItem(const char* item)
+    {
         (void)frame();
         ImGuiWindow* popup = ImGui::FindWindowByName("##Combo_00");
-        if (!popup || !popup->Active) throw std::runtime_error("Missing texture combo popup");
+        if (!popup || !popup->Active) throw std::runtime_error("Missing combo popup");
         const auto located = frame(nullptr, Widget { popup->GetID(item), popup });
-        if (!located.buttonCenter) throw std::runtime_error("Missing texture combo choice");
+        if (!located.buttonCenter) throw std::runtime_error("Missing combo choice");
         clickAt(*located.buttonCenter);
     }
 
@@ -660,6 +665,28 @@ void gemsAndReceiversHaveSelectableBrushesAndExplainBeamPower()
     CHECK(panel.editor.selectedTile() == TileType::GemReceiver);
     CHECK(panel.shows("Every gem receiver must contain a gem for beams to turn on."));
     CHECK(std::ranges::none_of(panel.frame().icons, iconIsInPopup));
+}
+
+void coveredElevatorOffersOneOtherStop()
+{
+    TEST("coveredElevatorOffersOneOtherStop");
+    EditorPanel panel(PuzzleEditor::Tool::Tiles);
+    panel.editor.addLayerAbove();
+    panel.editor.addLayerAbove();
+    panel.clickIcon(TileType::Elevator);
+    CHECK(panel.editor.selectedTile() == TileType::Elevator);
+    CHECK(panel.editor.setCell({ 1, 1, 1 }, TileType::Elevator));
+    CHECK(panel.editor.setCell({ 1, 1, 1 }, TileType::Rock));
+    CHECK(panel.shows("Walk next to either stop"));
+    CHECK(panel.shows("Starting layer: 1"));
+    CHECK(panel.editor.elevators().size() == 1);
+    if (panel.editor.elevators().empty()) return;
+    const auto initial = panel.editor.elevators().front().levels;
+    panel.clickPaletteControl("Other Stop");
+    panel.chooseOpenComboItem("3");
+    CHECK(panel.editor.elevators().front().levels == (std::vector<int>{ 1, 3 }));
+    CHECK(panel.editor.tryUndoEdit());
+    CHECK(panel.editor.elevators().front().levels == initial);
 }
 
 void waterTilesSectionOffersLilyPadsAndDirectionalStreams()
@@ -1228,6 +1255,7 @@ int main()
         waterTilesSectionOffersLilyPadsAndDirectionalStreams();
         roundRockBrushAppearsInRocksAndExplainsWaterBehavior();
         gemsAndReceiversHaveSelectableBrushesAndExplainBeamPower();
+        coveredElevatorOffersOneOtherStop();
         terrainPickersKeepEveryStyleAndRecentBrushes();
         directionalFamiliesUseOneBrushAndRotateWithoutPickers();
         rotateControlKeepsArtAndBehaviorVariants();

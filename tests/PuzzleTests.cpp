@@ -62,6 +62,62 @@ void testLegacyAndLayeredParsing()
     CHECK(layers[1] == std::vector<std::string>({ "C R" }));
 }
 
+void testFenceEdgesRoundTripIndependentlyOfOccupants()
+{
+    TEST("fenceEdgesRoundTripIndependentlyOfOccupants");
+    constexpr GridPosition3 center { 1, 1, 1 };
+    Puzzle::Definition definition {
+        .layers = { { "...", "...", "..." }, { "   ", " Q ", "   " } },
+        .plates = { { center, TileType::End } },
+    };
+    const auto original = solution::puzzleDigest(definition);
+    for (int turn = 0; turn < 4; ++turn) {
+        const auto tile = rotateTileType(TileType::FenceNorth, turn);
+        CHECK(tileTypeIsFence(tile));
+        CHECK(rotateTileType(tile, -turn) == TileType::FenceNorth);
+        CHECK(tileTypeFromName(tileTypeName(tile)) == tile);
+        definition.fences.push_back({ center, tile });
+    }
+    const auto lines = Puzzle::serializeDefinition(definition);
+    CHECK(std::ranges::count_if(lines, [](const auto& line) { return line.starts_with("@fence "); }) == 4);
+    const auto parsed = Puzzle::parseDefinition(lines, "four fences");
+    CHECK(parsed.layers == definition.layers);
+    CHECK(Puzzle::serializeDefinition(parsed) == lines);
+    const auto board = Puzzle::loadFromDefinition(parsed, "four fences");
+    CHECK(board.fences().size() == 4);
+    CHECK(board.playerStart() == center && board.isEnd(center) && board.isWalkable(center));
+    for (const auto& fence : definition.fences) {
+        const auto edge = fenceEdgeOffset(fence.tile);
+        const GridPosition3 neighbor { center.x + edge.x, center.y + edge.y, 1 };
+        CHECK(board.hasFenceBetween(center, neighbor));
+        CHECK(board.hasFenceBetween(neighbor, center));
+    }
+    CHECK(!board.hasFenceBetween(center, { 2, 2, 1 }));
+    CHECK(!board.hasFenceBetween(center, { 1, 1, 2 }));
+    CHECK(!board.hasFenceBetween(center, { std::numeric_limits<int>::min(), 1, 1 }));
+    const auto digest = solution::puzzleDigest(parsed);
+    CHECK(digest != original);
+    std::ranges::reverse(definition.fences);
+    definition.fences.back() = { { 1, 0, 1 }, TileType::FenceSouth };
+    CHECK(solution::puzzleDigest(definition) == digest);
+    definition.fences.push_back({ center, TileType::FenceNorth });
+    checkThrowsContaining([&] { (void)Puzzle::serializeDefinition(definition); }, "Duplicate fence");
+    auto rows = definition.layers;
+    rows[1][1][0] = tileTypeToChar(TileType::FenceEast);
+    const auto generated = Puzzle::loadFromLayers(rows, "generated edge");
+    CHECK(generated.isWalkable({ 0, 1, 1 }));
+    CHECK(generated.hasFenceBetween({ 0, 1, 1 }, center));
+    const auto disk = Puzzle::parseDefinition(Puzzle::serializeLayerRows(rows), "generated edge");
+    CHECK(disk.fences == generated.fences());
+    CHECK(disk.layers[1][1][0] == ' ');
+    for (const std::string bad : { R"({"cell":[0,0,0],"edge":"up"})",
+             R"({"cell":[1,0,0],"edge":"west"})", R"({"cell":[4294967296,0,0],"edge":"west"})" }) {
+        checkThrowsContaining([&] {
+            (void)Puzzle::parseDefinition({ "@fence " + bad, "@layer 0", "Q" }, "bad fence");
+        }, "Fence");
+    }
+}
+
 void testButtonPlacementsRoundTripAndKeepPlateSemantics()
 {
     TEST("buttonPlacementsRoundTripAndKeepPlateSemantics");
@@ -1195,102 +1251,84 @@ void testElevatorMetadataRoundTripAndValidation()
 {
     TEST("elevatorMetadataRoundTripAndValidation");
     const Puzzle::Definition definition {
-        .layers = {
-            { "....=" },
-            { "CP.  " },
-            { "     " },
-            { "     " },
-        },
-        .elevators = { Puzzle::Elevator {
-            .cell = { 4, 0, 0 },
-            .pressurePlates = { { 1, 0, 1 } },
+        .layers = { { "....." }, { "CP. =" }, { "     " }, { "     " } },
+        .elevators = { {
+            .cell = { 4, 0, 1 },
             .color = { 0.2f, 0.4f, 0.9f },
-            .levels = { 0, 3, 2 },
+            .levels = { 1, 3 },
         } },
     };
-    const std::vector<std::string> serialized =
-        Puzzle::serializeDefinition(definition);
+    const auto serialized = Puzzle::serializeDefinition(definition);
     const auto record = std::ranges::find_if(
         serialized,
         [](const std::string& line) { return line.starts_with("@elevator "); });
-    CHECK(record != serialized.end());
-    // Stops keep their authored travel order.
-    CHECK(record != serialized.end() &&
-        record->find("\"levels\":[0,3,2]") != std::string::npos);
-    const Puzzle::Definition parsed =
-        Puzzle::parseDefinition(serialized, "elevator round trip");
+    CHECK(record != serialized.end() && record->find("\"levels\":[1,3]") != std::string::npos);
+    CHECK(record != serialized.end() && record->find("\"plates\"") == std::string::npos);
+    const auto parsed = Puzzle::parseDefinition(serialized, "elevator round trip");
     CHECK(parsed == definition);
-
     const Puzzle puzzle = Puzzle::loadFromDefinition(parsed, "elevator level");
     CHECK(tileTypeToChar(TileType::Elevator) == '=');
     CHECK(charToTileType('=') == TileType::Elevator);
     CHECK(tileTypeIsElevator(TileType::Elevator));
-    CHECK(tileTypeIsSolidBlock(TileType::Elevator));
-    CHECK(!tileTypeAllowsEntity(TileType::Elevator));
+    CHECK(tileTypeIsPlate(TileType::Elevator));
+    CHECK(!tileTypeIsSolidBlock(TileType::Elevator));
+    CHECK(tileTypeAllowsEntity(TileType::Elevator));
     CHECK(puzzle.elevators().size() == 1);
-    CHECK(puzzle.elevatorAt({ 4, 0, 0 }) == &puzzle.elevators().front());
-    CHECK(puzzle.elevatorForPressurePlate({ 1, 0, 1 }) ==
-        &puzzle.elevators().front());
+    CHECK(puzzle.elevatorAt({ 4, 0, 1 }) == &puzzle.elevators().front());
     CHECK(puzzle.elevators().front().startStop() == 0);
-    CHECK(puzzle.pressurePlateLinkColor({ 1, 0, 1 }) ==
-        std::optional<Vec3>(definition.elevators.front().color));
-    // The platform's starting cell supports a unit like any block.
+    CHECK(!puzzle.pressurePlateLinkColor({ 1, 0, 1 }));
     CHECK(puzzle.isWalkable({ 4, 0, 1 }));
+    CHECK(!puzzle.isWalkable({ 4, 0, 2 }));
 
-    const auto loadWith = [](std::vector<int> levels, std::string top) {
-        return [levels = std::move(levels), top = std::move(top)] {
-            (void)Puzzle::loadFromDefinition({
-                .layers = {
-                    { "..=" },
-                    { "CP " },
-                    { std::string(top) },
-                },
-                .elevators = { Puzzle::Elevator {
-                    .cell = { 2, 0, 0 },
-                    .pressurePlates = { { 1, 0, 1 } },
-                    .levels = levels,
-                } },
-            }, "elevator validation");
+    auto occupied = definition;
+    occupied.layers[1][0][4] = 'R';
+    occupied.plates.push_back({ { 4, 0, 1 }, TileType::Elevator });
+    const auto covered = Puzzle::parseDefinition(Puzzle::serializeDefinition(occupied), "loaded lift");
+    CHECK(covered == occupied);
+    const auto loaded = Puzzle::loadFromDefinition(covered, "loaded lift");
+    CHECK(loaded.plateAt({ 4, 0, 1 }) == TileType::Elevator);
+    CHECK(loaded.movableTiles().size() == 1);
+    occupied.elevators.clear();
+    checkThrowsContaining([&] { (void)Puzzle::loadFromDefinition(occupied, "missing lift"); },
+        "requires an '@elevator'");
+
+    const auto loadWith = [&](std::vector<int> levels) {
+        return [&, levels = std::move(levels)] {
+            auto invalid = definition;
+            invalid.elevators.front().levels = levels;
+            (void)Puzzle::loadFromDefinition(invalid, "elevator validation");
         };
     };
-    checkThrowsContaining(loadWith({ 1, 2 }, "   "), "include the layer");
-    checkThrowsContaining(loadWith({ 0, 3 }, "   "), "existing layers");
-    checkThrowsContaining(loadWith({ 0, 2, 0 }, "   "), "more than once");
-    checkThrowsContaining(loadWith({}, "   "), "at least one stop");
-    checkThrowsContaining(loadWith({ 0, -1 }, "   "), "must not be negative");
-    checkThrowsContaining([] {
-        (void)Puzzle::loadFromDefinition({
-            .layers = { { "..=" }, { "C  " } },
-        }, "elevator missing metadata");
-    }, "requires an '@elevator'");
+    checkThrowsContaining(loadWith({ 0, 2 }), "include the layer");
+    checkThrowsContaining(loadWith({ 1, 4 }), "existing layers");
+    checkThrowsContaining(loadWith({ 1, 1 }), "more than once");
+    checkThrowsContaining(loadWith({}), "exactly two");
+    checkThrowsContaining(loadWith({ 1 }), "exactly two");
+    checkThrowsContaining(loadWith({ 1, 2, 3 }), "exactly two");
+    checkThrowsContaining(loadWith({ 1, -1 }), "must not be negative");
     checkThrowsContaining([] {
         (void)Puzzle::loadFromDefinition({
             .layers = { { "..." }, { "CP " } },
-            .elevators = { Puzzle::Elevator {
-                .cell = { 2, 0, 0 },
-                .levels = { 0 },
-            } },
+            .elevators = { { .cell = { 2, 0, 0 }, .levels = { 0, 1 } } },
         }, "elevator record without tile");
     }, "must contain an Elevator tile");
     checkThrowsContaining([] {
-        (void)Puzzle::loadFromDefinition({
-            .layers = { { "..=" }, { "C. " } },
-            .elevators = { Puzzle::Elevator {
-                .cell = { 2, 0, 0 },
-                .pressurePlates = { { 1, 0, 1 } },
-                .levels = { 0 },
-            } },
-        }, "elevator bad link");
-    }, "Pressure, Button or Lever tiles");
-    checkThrowsContaining([] {
         (void)Puzzle::parseDefinition(
             {
-                "@elevator {\"cell\":[2,0,0],\"plates\":[],\"color\":[1,1,1]}",
+                "@elevator {\"cell\":[2,0,0],\"color\":[1,1,1]}",
                 "@layer 0",
                 "..=",
             },
             "elevator without levels");
     }, "'levels'");
+    for (const std::string levels : { "[]", "[0]", "[0,1,2]" }) {
+        checkThrowsContaining([&] {
+            (void)Puzzle::parseDefinition({
+                R"(@elevator {"cell":[2,0,0],"levels":)" + levels + "}",
+                "@layer 0", "..=", "@layer 1", "C  ", "@layer 2", "   ",
+            }, "invalid two-stop route");
+        }, "exactly two");
+    }
     checkThrowsContaining([] {
         (void)Puzzle::parseDefinition(
             {
@@ -1300,6 +1338,86 @@ void testElevatorMetadataRoundTripAndValidation()
             },
             "elevator after layer");
     }, "before '@layer 0'");
+}
+
+void testLegacyElevatorMigration()
+{
+    TEST("old three-stop lifts retain all destinations at rider height");
+    const std::vector<std::string> lines {
+        R"(@elevator {"cell":[2,1,0],"color":[0.1,0.7,1.0],"levels":[0,1,3],"plates":[[1,1,1]]})",
+        "@layer 0", "FFFF", "FF=A",
+        "@layer 1", "   .", "CP .",
+        "@layer 2", "   .", "    ",
+        "@layer 3", "   .", "   .",
+    };
+    const auto original = lines;
+    const auto upgraded = Puzzle::parseDefinition(lines, "legacy multi-stop lift");
+    CHECK(lines == original);
+    CHECK(upgraded.layers.size() == 5);
+    CHECK(upgraded.layers[0][1] == "FFFA");
+    CHECK(upgraded.layers[1][1] == "CP=.");
+    CHECK(upgraded.layers.back()[0] == "  = ");
+    CHECK(upgraded.elevators.size() == 2);
+    const auto puzzle = Puzzle::loadFromDefinition(upgraded, "upgraded lift");
+    const auto* low = puzzle.elevatorAt({ 2, 1, 1 });
+    const auto* high = puzzle.elevatorAt({ 2, 0, 4 });
+    CHECK(low && low->levels == std::vector<int>({ 1, 2 }));
+    CHECK(high && high->levels == std::vector<int>({ 1, 4 }));
+    CHECK(low && high && low->color == high->color && low->color.y == 0.7f);
+    CHECK(!puzzle.pressurePlateLinkColor({ 1, 1, 1 }));
+    const auto saved = Puzzle::serializeDefinition(upgraded);
+    CHECK(std::ranges::none_of(saved, [](const auto& line) {
+        return line.starts_with("@elevator ") && line.find("\"plates\"") != std::string::npos;
+    }));
+    CHECK(Puzzle::parseDefinition(saved, "upgraded lift reload") == upgraded);
+
+    TEST("nonsequential legacy routes allocate separate shafts for each additional stop");
+    const auto extra = Puzzle::loadFromLines({
+        R"(@elevator {"cell":[2,0,0],"levels":[0,1,3,2],"plates":[]})",
+        "@layer 0", "FF=FF", "@layer 1", "C    ", "@layer 2", "     ", "@layer 3", "     ",
+    }, "four old stops");
+    CHECK(extra.elevators().size() == 3);
+    CHECK(extra.elevatorAt({ 2, 0, 1 }) != nullptr);
+    CHECK(extra.elevatorAt({ 1, 0, 4 }) != nullptr);
+    CHECK(extra.elevatorAt({ 3, 0, 3 }) != nullptr);
+
+    TEST("unfinished old routes gain a second stop without displacing a rider");
+    for (const std::string levels : { "", R"(,"levels":[])", R"(,"levels":[0])" }) {
+        const auto draft = Puzzle::parseDefinition({
+            R"(@elevator {"cell":[1,0,0],"plates":[])" + levels + "}",
+            "@layer 0", ".=.", "@layer 1", " C ",
+        }, "legacy draft");
+        CHECK(draft.layers[1][0] == " C ");
+        CHECK(draft.layers.size() == 3);
+        CHECK(draft.elevators.size() == 1);
+        CHECK(draft.elevators.front().levels == std::vector<int>({ 1, 2 }));
+        const auto board = Puzzle::loadFromDefinition(draft, "covered old lift");
+        CHECK(board.plateAt({ 1, 0, 1 }) == TileType::Elevator);
+        CHECK((board.playerStart() == GridPosition3 { 1, 0, 1 }));
+        CHECK(Puzzle::parseDefinition(Puzzle::serializeDefinition(draft), "saved draft") == draft);
+    }
+
+    TEST("a descending old lift leaves the shaft open and carries its existing occupant");
+    const auto descending = Puzzle::parseDefinition({
+        R"(@elevator {"cell":[1,0,2],"levels":[0,2],"plates":[]})",
+        "@layer 0", "...", "@layer 1", "C  ", "@layer 2", ".=.", "@layer 3", " R ",
+    }, "descending legacy lift");
+    CHECK(descending.layers[2][0] == ". .");
+    CHECK(descending.layers[3][0] == " R ");
+    const auto lower = Puzzle::loadFromDefinition(descending, "lower landing");
+    CHECK(lower.elevatorAt({ 1, 0, 3 }) != nullptr);
+    CHECK(lower.plateAt({ 1, 0, 3 }) == TileType::Elevator);
+    CHECK(lower.movableTiles().size() == 1);
+
+    TEST("existing surfaces above an old lift stay intact");
+    const auto occupied = Puzzle::parseDefinition({
+        R"(@elevator {"cell":[1,0,0],"levels":[0,2],"plates":[]})",
+        R"(@plate {"cell":[1,0,1],"tile":"End"})",
+        "@layer 0", ".=.", "@layer 1", " C ", "@layer 2", "   ",
+    }, "covered goal over legacy lift");
+    const auto retained = Puzzle::loadFromDefinition(occupied, "retained goal");
+    CHECK(retained.plateAt({ 1, 0, 1 }) == TileType::End);
+    CHECK(retained.elevatorAt({ 1, 0, 0 }) != nullptr);
 }
 
 void testGateStartOpenRoundTrips()
@@ -2395,6 +2513,7 @@ int main()
     testTileRotationMetadata();
     testCliffWallStylesAreSolidAndSaveSplatAssignments();
     testLegacyAndLayeredParsing();
+    testFenceEdgesRoundTripIndependentlyOfOccupants();
     testButtonPlacementsRoundTripAndKeepPlateSemantics();
     testLeverPlacementsRoundTripAndKeepPlateSemantics();
     testSerializationRoundTrip();
@@ -2415,6 +2534,7 @@ int main()
     testGateMetadataRoundTripAndValidation();
     testRotatorMetadataRoundTripAndValidation();
     testElevatorMetadataRoundTripAndValidation();
+    testLegacyElevatorMigration();
     testEditorLinkColorsRoundTripAndDoNotAffectGameplay();
     testLinkGroupNamesRoundTripWithoutChangingGameplay();
     testLinkGroupNameValidation();

@@ -127,13 +127,9 @@ struct GameState {
     // Where an elevator's platform is, one entry per Puzzle::elevators() record
     // in the same order. Screens without elevators have an empty list.
     struct Elevator {
-        // The platform's current cell: the authored column, at the layer of
-        // its current stop. The platform's top is flush with that layer's
-        // blocks, so riders stand in the cell above.
+        // The plate and the first rider share a cell, even over open air.
         GridPosition3 cell {};
-        // Position in the back-and-forth cycle over the stops (see
-        // rules::elevatorStopIndex): 0..n-1 travelling forward through the
-        // authored list, then n..2n-3 travelling back.
+        // Index of the current stop in the elevator's two authored levels.
         uint8_t phase = 0;
 
         bool operator==(const Elevator&) const = default;
@@ -357,13 +353,11 @@ struct MirrorFaces {
 };
 [[nodiscard]] std::optional<MirrorFaces> mirrorFaces(TileType tile);
 
-// Elevator cycles. With n stops the phase runs 0..2n-3: phases below n are
-// stops 0..n-1 travelling forward, later phases come back down the list, so
-// [0, 3, 5, 7] visits 0, 3, 5, 7, 5, 3, 0, 3, ... A single stop never moves.
+// The two stops alternate. Incomplete editor previews stay at stop zero.
 [[nodiscard]] std::size_t elevatorStopIndex(
     std::size_t stopCount, uint8_t phase);
 [[nodiscard]] uint8_t elevatorNextPhase(std::size_t stopCount, uint8_t phase);
-// The phase an elevator starts in: at its authored layer, travelling forward.
+// The platform starts at the authored layer.
 [[nodiscard]] uint8_t elevatorInitialPhase(const Puzzle::Elevator& elevator);
 // Where elevator `index`'s platform currently is. States built without
 // elevator entries (hand-written tests) fall back to the authored cell.
@@ -383,7 +377,7 @@ struct MirrorFaces {
 // The static tile at `position` as the live board has it. Equal to
 // Puzzle::tileAt except around moving platforms: an elevator's authored cell is
 // open shaft while it rests elsewhere, and a minecart's authored cell reveals
-// its covered stop after it leaves. A live platform cell reads as solid.
+// its covered stop after it leaves. Both platforms support a unit in their cell.
 [[nodiscard]] TileType liveTileAt(
     const Puzzle& puzzle, const GameState& state, GridPosition3 position);
 
@@ -399,9 +393,8 @@ struct MirrorFaces {
 // passable here. Use cellAllowsEntity for state-aware collision.
 [[nodiscard]] bool staticCellAllowsEntity(const Puzzle& puzzle, GridPosition3 position);
 // State-aware static collision. A Gate cell allows entry only while every
-// pressure plate linked by its authored gate record has a live occupant. An
-// A moving platform blocks the cell it currently rests in; its authored cell
-// is open, or reveals its covered rail stop, while it is elsewhere.
+// pressure plate linked by its authored gate record has a live occupant.
+// A platform can share its cell with a rider.
 [[nodiscard]] bool cellAllowsEntity(
     const Puzzle& puzzle,
     const GameState& state,
@@ -465,8 +458,8 @@ struct MirrorFaces {
     const Puzzle& puzzle,
     const GameState& state,
     const Puzzle::Rotator& rotator);
-// True while every pressure plate linked to the elevator has a live occupant.
-// Like a rotator, an elevator moves only on the step this becomes true.
+// True while a live unit occupies the platform. Motion is triggered by a
+// hero arriving on the platform or beside the other stop.
 [[nodiscard]] bool isElevatorEngaged(
     const Puzzle& puzzle,
     const GameState& state,

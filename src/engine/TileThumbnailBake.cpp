@@ -64,6 +64,11 @@ RenderFrameData buildBakeFrame(
         // Centre the narrow wall-mounted section in the crop.
         subject.position.y += 0.38f;
     }
+    if (tileTypeIsFence(tile)) {
+        // Keep both the long rails and the gaps between pickets visible.
+        frame.cameraYawDegrees = 45.0f;
+        frame.cameraPitchDegrees = 55.0f;
+    }
     if (animations != nullptr &&
         (tileTypeIsPlayerStart(tile) || tile == TileType::Enemy)) {
         const AnimationUse use = tile == TileType::Enemy

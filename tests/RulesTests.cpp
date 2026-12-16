@@ -3,6 +3,7 @@
 
 #include "TestHarness.hpp"
 
+#include "engine/Beams.hpp"
 #include "engine/Puzzle.hpp"
 #include "engine/Rules.hpp"
 #include "engine/StateDelta.hpp"
@@ -1244,7 +1245,7 @@ void testButtonsTriggerAllLinkedDevicesPerPress()
     };
     const Puzzle puzzle = Puzzle::loadFromDefinition({
         .layers = {
-            { "....=...", "........", "........" },
+            { "........", "........", "........" },
             { "Q R R R ", "  M-_   ", "K       " },
             { "        ", "        ", "        " },
             { "        ", "        ", "        " },
@@ -1257,8 +1258,6 @@ void testButtonsTriggerAllLinkedDevicesPerPress()
             { cell(6, 0, 1), TileType::PressurePlate },
             { cell(2, 1, 1), TileType::RailStopEastWest },
         },
-        .elevators = { { .cell = cell(4, 0, 0), .pressurePlates = links,
-                         .levels = { 0, 2 } } },
         .minecarts = { { .cell = cell(2, 1, 1), .pressurePlates = links,
                          .initialDirection = 1 } },
     }, "mixed button and pressure links");
@@ -1269,25 +1268,21 @@ void testButtonsTriggerAllLinkedDevicesPerPress()
     if (!first) { return; }
     CHECK(first->activeButtons.size() == 2);
     CHECK(first->movables[0].quarterTurns == 1);
-    CHECK(first->elevators[0].cell == cell(4, 0, 2));
-    CHECK(first->movables[1].cell == cell(4, 0, 3));
+    CHECK(first->movables[1].cell == cell(4, 0, 1));
     CHECK(first->minecarts[0].cell == cell(4, 1, 1));
     const auto second = rules::activate(puzzle, *first);
     CHECK(second.has_value());
     if (!second) { return; }
     CHECK(second->movables[0].quarterTurns == 2);
-    CHECK(second->elevators[0].cell == cell(4, 0, 0));
     CHECK(second->minecarts[0].cell == cell(2, 1, 1));
     const GameState expired = rules::step(puzzle, *second);
     CHECK(expired.activeButtons.empty());
     CHECK(expired.movables[0].quarterTurns == 2);
-    CHECK(expired.elevators == second->elevators);
     CHECK(expired.minecarts == second->minecarts);
     GameState incomplete = before;
     incomplete.players[1].cell = cell(1, 2, 1);
     const auto partial = rules::activate(puzzle, incomplete);
     CHECK(partial.has_value());
-    CHECK(partial && partial->elevators == before.elevators);
     CHECK(partial && partial->minecarts == before.minecarts);
     CHECK(partial && partial->movables[0].quarterTurns == 0);
 }
@@ -1384,7 +1379,7 @@ void testLeversAndButtonsDriveLinkedDevicesOnRisingEdges()
     };
     const Puzzle puzzle = Puzzle::loadFromDefinition({
         .layers = {
-            { "....=...", "........", "........" },
+            { "........", "........", "........" },
             { "Q R R R ", "  M-_   ", "K       " },
             { "        ", "        ", "        " },
             { "        ", "        ", "        " },
@@ -1397,8 +1392,6 @@ void testLeversAndButtonsDriveLinkedDevicesOnRisingEdges()
             { cell(6, 0, 1), TileType::PressurePlate },
             { cell(2, 1, 1), TileType::RailStopEastWest },
         },
-        .elevators = { { .cell = cell(4, 0, 0), .pressurePlates = links,
-                         .levels = { 0, 2 } } },
         .minecarts = { { .cell = cell(2, 1, 1), .pressurePlates = links,
                          .initialDirection = 1 } },
     }, "mixed lever button pressure links");
@@ -1409,25 +1402,21 @@ void testLeversAndButtonsDriveLinkedDevicesOnRisingEdges()
     CHECK(first->activeLevers.size() == 1);
     CHECK(first->activeButtons.size() == 1);
     CHECK(first->movables[0].quarterTurns == 1);
-    CHECK(first->elevators[0].cell == cell(4, 0, 2));
     CHECK(first->minecarts[0].cell == cell(4, 1, 1));
     const auto off = rules::activate(puzzle, *first);
     CHECK(off.has_value());
     if (!off) return;
     CHECK(off->activeLevers.empty());
     CHECK(off->movables == first->movables);
-    CHECK(off->elevators == first->elevators);
     CHECK(off->minecarts == first->minecarts);
     const auto onAgain = rules::activate(puzzle, *off);
     CHECK(onAgain.has_value());
     if (!onAgain) return;
     CHECK(onAgain->movables[0].quarterTurns == 2);
-    CHECK(onAgain->elevators[0].cell == cell(4, 0, 0));
     CHECK(onAgain->minecarts[0].cell == cell(2, 1, 1));
     const GameState settled = rules::step(puzzle, *onAgain);
     CHECK(settled.activeButtons.empty());
     CHECK(settled.activeLevers == onAgain->activeLevers);
-    CHECK(settled.elevators == onAgain->elevators);
     CHECK(settled.minecarts == onAgain->minecarts);
 }
 
@@ -3460,213 +3449,226 @@ void testStateDeltaCarriesMirrorTurns()
     CHECK(applied == before);
 }
 
-// Layer 0 holds the elevator platform at x=4 with a rock riding it at
-// (4, 0, 1). The hero walks left from x=2 onto the linked plate at x=0.
-Puzzle makeElevatorPuzzle(
-    std::vector<int> levels,
-    std::string layerTwo = "      ")
+Puzzle::Definition elevatorBoard(bool startsHigh = false)
 {
-    return Puzzle::loadFromDefinition({
-        .layers = {
-            { "....=." },
-            { "P C R " },
-            { std::move(layerTwo) },
-            { "      " },
-        },
-        .elevators = { Puzzle::Elevator {
-            .cell = cell(4, 0, 0),
-            .pressurePlates = { cell(0, 0, 1) },
-            .levels = std::move(levels),
-        } },
-    }, "elevator level");
-}
-
-// Steps off the plate and back on, which presses it once more.
-GameState repressElevatorPlate(const Puzzle& puzzle, GameState state)
-{
-    state = rules::step(puzzle, state, MoveDirection::Right);
-    return rules::step(puzzle, state, MoveDirection::Left);
-}
-
-void testElevatorCycleHelpers()
-{
-    TEST("elevatorCycleHelpers");
-    // [0, 3, 5, 7] travels 0 -> 3 -> 5 -> 7 -> 5 -> 3 -> 0.
-    const std::vector<std::size_t> expected { 0, 1, 2, 3, 2, 1, 0, 1 };
-    uint8_t phase = 0;
-    for (const std::size_t stop : expected) {
-        CHECK(rules::elevatorStopIndex(4, phase) == stop);
-        phase = rules::elevatorNextPhase(4, phase);
-    }
-    CHECK(rules::elevatorNextPhase(1, 0) == 0);
-    CHECK(rules::elevatorStopIndex(1, 0) == 0);
-    CHECK(rules::elevatorNextPhase(2, 1) == 0);
-
-    // A platform authored part-way along starts there, travelling forward.
-    const Puzzle::Elevator middle {
-        .cell = cell(0, 0, 5),
-        .levels = { 0, 3, 5, 7 },
+    Puzzle::Definition definition {
+        .layers = { { ".... ." }, { " C    " }, { "   . ." }, { "      " }, { "      " } },
+        .elevators = { { .cell = cell(4, 0, startsHigh ? 3 : 1), .levels = { 1, 3 } } },
     };
-    CHECK(rules::elevatorInitialPhase(middle) == 2);
-    const Puzzle::Elevator last {
-        .cell = cell(0, 0, 7),
-        .levels = { 0, 3, 5, 7 },
-    };
-    CHECK(rules::elevatorStopIndex(
-              4, rules::elevatorNextPhase(4, rules::elevatorInitialPhase(last))) ==
-        2);
+    definition.layers[startsHigh ? 3 : 1][0][4] = '=';
+    return definition;
 }
 
-void testElevatorCarriesItsRidersAroundTheCycle()
+void testElevatorCallsAndBoarding()
 {
-    TEST("elevatorCarriesItsRidersAroundTheCycle");
-    const Puzzle puzzle = makeElevatorPuzzle({ 0, 2, 3 });
-    GameState state = rules::initialState(puzzle);
-    CHECK(state.elevators.size() == 1);
-    CHECK(state.elevators[0].cell == cell(4, 0, 0));
-    CHECK(state.elevators[0].phase == 0);
-    CHECK(rules::liveTileAt(puzzle, state, cell(4, 0, 0)) == TileType::Elevator);
-    CHECK(!rules::cellAllowsEntity(puzzle, state, cell(4, 0, 0)));
-
-    state = rules::step(puzzle, state, MoveDirection::Left);
-    CHECK(state.players[0].cell == cell(1, 0, 1));
-    CHECK(state.elevators[0].cell == cell(4, 0, 0));
-
-    // Pressing the plate lifts the platform and its rock to the next stop.
-    state = rules::step(puzzle, state, MoveDirection::Left);
-    CHECK(state.players[0].cell == cell(0, 0, 1));
-    CHECK(state.elevators[0].cell == cell(4, 0, 2));
+    TEST("moving beside an absent lift summons it and boarding rides to the other stop");
+    const auto puzzle = Puzzle::loadFromDefinition(elevatorBoard(true), "automatic elevator");
+    const auto& lift = puzzle.elevators().front();
+    auto state = rules::initialState(puzzle);
     CHECK(state.elevators[0].phase == 1);
-    CHECK(state.movables[0].cell == cell(4, 0, 3));
-    CHECK(!state.movables[0].fallen);
-    CHECK(!rules::hasPendingMotion(puzzle, state));
-    // The authored cell is open shaft now, and the platform is solid.
-    CHECK(rules::liveTileAt(puzzle, state, cell(4, 0, 0)) == TileType::Air);
-    CHECK(rules::cellAllowsEntity(puzzle, state, cell(4, 0, 0)));
-    CHECK(rules::liveTileAt(puzzle, state, cell(4, 0, 2)) == TileType::Elevator);
-    CHECK(!rules::cellAllowsEntity(puzzle, state, cell(4, 0, 2)));
-    CHECK(rules::elevatorPlatformAt(puzzle, state, cell(4, 0, 2)) ==
-        std::optional<std::size_t>(0));
-
-    // Staying on the plate does not move it again.
-    state = rules::step(puzzle, state);
-    CHECK(state.players[0].cell == cell(0, 0, 1));
-    CHECK(!state.players[0].dead);
-    CHECK(state.elevators[0].cell == cell(4, 0, 2));
-
-    // The top stop puts the rock on the plane above the top layer.
-    state = repressElevatorPlate(puzzle, state);
     CHECK(state.elevators[0].cell == cell(4, 0, 3));
-    CHECK(state.elevators[0].phase == 2);
-    CHECK(state.movables[0].cell == cell(4, 0, 4));
+    CHECK(rules::elevatorInitialPhase(lift) == 1);
+    CHECK(rules::elevatorNextPhase(2, 1) == 0);
+    CHECK(rules::elevatorStopIndex(2, 0) == 0);
+    CHECK(!rules::isElevatorEngaged(puzzle, state, lift));
+    CHECK(rules::step(puzzle, state) == state);
 
-    // Then it turns back: 3 -> 2 -> 0, and on round again.
-    state = repressElevatorPlate(puzzle, state);
-    CHECK(state.elevators[0].cell == cell(4, 0, 2));
-    CHECK(state.elevators[0].phase == 3);
-    CHECK(state.movables[0].cell == cell(4, 0, 3));
-    state = repressElevatorPlate(puzzle, state);
-    CHECK(state.elevators[0].cell == cell(4, 0, 0));
+    state = rules::step(puzzle, state, MoveDirection::Right);
+    CHECK(state.players[0].cell == cell(2, 0, 1));
+    CHECK(state.elevators[0].cell == cell(4, 0, 3));
+    state = rules::step(puzzle, state, MoveDirection::Right);
+    CHECK(state.players[0].cell == cell(3, 0, 1));
+    CHECK(state.elevators[0].cell == cell(4, 0, 1));
     CHECK(state.elevators[0].phase == 0);
-    CHECK(state.movables[0].cell == cell(4, 0, 1));
-    state = repressElevatorPlate(puzzle, state);
-    CHECK(state.elevators[0].cell == cell(4, 0, 2));
+    CHECK(rules::liveTileAt(puzzle, state, cell(4, 0, 3)) == TileType::Air);
+    CHECK(rules::liveTileAt(puzzle, state, cell(4, 0, 1)) == TileType::Elevator);
+    CHECK(rules::cellAllowsEntity(puzzle, state, cell(4, 0, 1)));
+    CHECK(!rules::isElevatorEngaged(puzzle, state, lift));
+    CHECK(rules::step(puzzle, state) == state);
+
+    const auto waiting = state;
+    state = rules::scopedStep(puzzle, state, MoveDirection::Right, {},
+        { .actors = { state.players[0].id } });
+    CHECK(state.elevators[0].cell == cell(4, 0, 3));
     CHECK(state.elevators[0].phase == 1);
+    CHECK(state.players[0].cell == state.elevators[0].cell);
+    CHECK(!state.players[0].dead && rules::playerHasSupport(puzzle, state, 0));
+    CHECK(rules::isElevatorEngaged(puzzle, state, lift));
+    CHECK(rules::step(puzzle, state) == state);
+    CHECK(!rules::hasPendingMotion(puzzle, state));
+    auto undone = state;
+    StateDelta::between(waiting, state).inverted().applyTo(undone);
+    CHECK(undone == waiting);
+
+    state = rules::step(puzzle, state, MoveDirection::Left);
+    CHECK(state.players[0].cell == cell(3, 0, 3));
+    CHECK(state.elevators[0].cell == cell(4, 0, 3));
+    state = rules::step(puzzle, state, MoveDirection::Right);
+    CHECK(state.players[0].cell == cell(4, 0, 1));
+    CHECK(state.elevators[0].cell == state.players[0].cell);
+    CHECK(state.elevators[0].phase == 0);
+    CHECK(rules::step(puzzle, state) == state);
+
+    TEST("a hero starting beside an empty stop calls it safely before boarding");
+    state = rules::initialState(puzzle);
+    state.players[0].cell = cell(3, 0, 1);
+    CHECK(rules::step(puzzle, state) == state);
+    const auto called = rules::step(puzzle, state, MoveDirection::Right);
+    CHECK(called.players == state.players);
+    CHECK(called.elevators[0].cell == cell(4, 0, 1));
+    CHECK(rules::step(puzzle, called, MoveDirection::Right).players[0].cell == cell(4, 0, 3));
+
+    TEST("a fast step stops to board the lift");
+    const auto fast = rules::step(puzzle, waiting, MoveDirection::Right, { .playerMove = 2 });
+    CHECK(fast.players[0].cell == cell(4, 0, 3));
+}
+
+void testElevatorCallsOnlyAtTheOtherStop()
+{
+    TEST("a diagonal or a different layer cannot call an elevator");
+    const auto puzzle = Puzzle::loadFromDefinition({
+        .layers = {
+            { ".....", ".....", "....." },
+            { " C   ", "     ", "     " },
+            { "     ", "     ", "     " },
+            { "     ", "   = ", "     " },
+        },
+        .elevators = { { .cell = cell(3, 1, 3), .levels = { 1, 3 } } },
+    }, "elevator approach");
+    const auto initial = rules::initialState(puzzle);
+    const auto diagonal = rules::step(puzzle, initial, MoveDirection::Right);
+    CHECK(diagonal.players[0].cell == cell(2, 0, 1));
+    CHECK(diagonal.elevators == initial.elevators);
+    const auto north = rules::step(puzzle, diagonal, MoveDirection::Right);
+    CHECK(north.elevators[0].cell == cell(3, 1, 1));
+    const auto west = rules::step(puzzle, diagonal, MoveDirection::Down);
+    CHECK(west.elevators == north.elevators);
+    const auto passing = rules::step(puzzle, diagonal, MoveDirection::Right, { .playerMove = 2 });
+    CHECK(passing.players[0].cell == cell(4, 0, 1));
+    CHECK(passing.elevators == north.elevators);
+    auto otherLayer = initial;
+    otherLayer.players[0].cell = cell(1, 1, 2);
+    otherLayer.movables.push_back({ .id = 90, .type = TileType::Rock, .cell = cell(2, 1, 1) });
+    const auto above = rules::step(puzzle, otherLayer, MoveDirection::Right);
+    CHECK(above.players[0].cell == cell(2, 1, 2));
+    CHECK(above.elevators == initial.elevators);
+}
+
+void testElevatorSupportAndStacking()
+{
+    TEST("an occupied plate supports a hero above a current without moving while idle");
+    const auto covered = Puzzle::loadFromDefinition({
+        .layers = { { ".\"." }, { " C " }, { "   " } },
+        .plates = { { cell(1, 0, 1), TileType::Elevator } },
+        .elevators = { { .cell = cell(1, 0, 1), .levels = { 1, 2 } } },
+    }, "elevator over water");
+    const auto passenger = rules::initialState(covered);
+    CHECK(rules::playerHasSupport(covered, passenger, 0));
+    CHECK(!rules::isUnfilledWater(covered, passenger, cell(1, 0, 1)));
+    CHECK(!rules::hasPendingMotion(covered, passenger));
+    CHECK(rules::step(covered, passenger) == passenger);
+    const auto left = rules::step(covered, passenger, MoveDirection::Left);
+    const auto right = rules::step(covered, left, MoveDirection::Right);
+    CHECK(right.players[0].cell == cell(1, 0, 2));
+    CHECK(!right.players[0].dead);
+    CHECK(rules::isUnfilledWater(covered, right, cell(1, 0, 1)));
+
+    TEST("a rock dropped onto an elevator lands in its cell and stays there");
+    const auto drop = Puzzle::loadFromDefinition({
+        .layers = { { "..W." }, { "..= " }, { "CR  " }, { "    " } },
+        .elevators = { { .cell = cell(2, 0, 1), .levels = { 1, 3 } } },
+    }, "catch falling rock");
+    const auto landed = rules::step(drop, rules::initialState(drop), MoveDirection::Right);
+    CHECK(landed.movables[0].cell == cell(2, 0, 1));
+    CHECK(!landed.movables[0].fallen && !landed.movables[0].dead);
+    CHECK(landed.elevators[0].cell == landed.movables[0].cell);
+
+    TEST("the lowest stop catches a falling hero even at layer zero");
+    const auto bottom = Puzzle::loadFromDefinition({
+        .layers = { { ".=" }, { "C " }, { "  " } },
+        .elevators = { { .cell = cell(1, 0, 0), .levels = { 0, 2 } } },
+    }, "bottom stop");
+    const auto caught = rules::step(bottom, rules::initialState(bottom), MoveDirection::Right);
+    CHECK(!caught.players[0].dead);
+    CHECK(caught.players[0].cell == cell(1, 0, 2));
+    CHECK(caught.elevators[0].cell == caught.players[0].cell);
+
+    TEST("the elevator supports its load independently of a hero directly underneath");
+    const auto overhead = Puzzle::loadFromDefinition({
+        .layers = { { "..." }, { " C " }, { " R " }, { " R " }, { "   " } },
+        .plates = { { cell(1, 0, 2), TileType::Elevator } },
+        .elevators = { { .cell = cell(1, 0, 2), .levels = { 2, 4 } } },
+    }, "occupied elevator overhead");
+    const auto beneath = rules::initialState(overhead);
+    CHECK(rules::step(overhead, beneath) == beneath);
+    const auto walked = rules::step(overhead, beneath, MoveDirection::Right);
+    CHECK(!walked.players[0].dead && walked.players[0].cell == cell(2, 0, 1));
+    CHECK(walked.elevators == beneath.elevators);
+    CHECK(walked.movables == beneath.movables);
 }
 
 void testBlockedElevatorStaysAndKeepsItsPhase()
 {
-    TEST("blockedElevatorStaysAndKeepsItsPhase");
-    // A wall above the rock's destination blocks the climb.
-    const Puzzle walled = makeElevatorPuzzle({ 0, 2 }, "    # ");
-    GameState state = rules::initialState(walled);
-    state.players[0].cell = cell(1, 0, 1);
-    state = rules::step(walled, state, MoveDirection::Left);
-    CHECK(state.players[0].cell == cell(0, 0, 1));
-    CHECK(state.elevators[0].cell == cell(4, 0, 0));
-    CHECK(state.elevators[0].phase == 0);
-    CHECK(state.movables[0].cell == cell(4, 0, 1));
+    TEST("a shaft obstruction blocks the ride and a call without dropping the hero");
+    for (const bool startsHigh : { false, true }) {
+        auto definition = elevatorBoard(startsHigh);
+        definition.layers[2][0][4] = '#';
+        const auto puzzle = Puzzle::loadFromDefinition(definition, "blocked shaft");
+        auto state = rules::initialState(puzzle);
+        state.players[0].cell = cell(3, 0, 1);
+        const auto attempt = rules::step(puzzle, state, MoveDirection::Right);
+        CHECK(attempt.elevators == state.elevators);
+        CHECK(!attempt.players[0].dead);
+        CHECK(attempt.players[0].cell == cell(startsHigh ? 3 : 4, 0, 1));
+        CHECK(rules::step(puzzle, attempt) == attempt);
+    }
 
-    // A unit standing in the shaft blocks the descent.
-    const Puzzle puzzle = makeElevatorPuzzle({ 0, 2 });
-    GameState raised = rules::initialState(puzzle);
-    raised.players[0].cell = cell(1, 0, 1);
-    raised = rules::step(puzzle, raised, MoveDirection::Left);
-    CHECK(raised.elevators[0].cell == cell(4, 0, 2));
-    raised.movables.push_back({
-        .id = 50,
-        .type = TileType::Rock,
-        .cell = cell(4, 0, 1),
-    });
-    const GameState blocked = repressElevatorPlate(puzzle, raised);
-    CHECK(blocked.elevators[0].cell == cell(4, 0, 2));
-    CHECK(blocked.elevators[0].phase == 1);
-    CHECK(blocked.movables[0].cell == cell(4, 0, 3));
-
-    // An elevator with a single stop, or no linked plate, never moves.
-    const Puzzle single = makeElevatorPuzzle({ 0 });
-    GameState still = rules::initialState(single);
-    still.players[0].cell = cell(1, 0, 1);
-    still = rules::step(single, still, MoveDirection::Left);
-    CHECK(still.elevators[0] == rules::initialState(single).elevators[0]);
+    TEST("the entire rider stack needs headroom before the elevator moves");
+    for (const bool blocked : { false, true }) {
+        auto definition = elevatorBoard();
+        definition.layers[1][0] = "   C= ";
+        definition.layers[2][0] = "   R  ";
+        if (blocked) definition.layers[4][0][4] = '#';
+        const auto puzzle = Puzzle::loadFromDefinition(definition, "carried rock");
+        const auto boarded = rules::step(puzzle, rules::initialState(puzzle), MoveDirection::Right);
+        const auto z = blocked ? 1 : 3;
+        CHECK(boarded.elevators[0].cell == cell(4, 0, z));
+        CHECK(boarded.players[0].cell == cell(4, 0, z));
+        CHECK(boarded.movables[0].cell == cell(4, 0, z + 1));
+    }
 }
 
 void testHeroRidesAnElevatorAndTurretsSeeTheArrival()
 {
-    TEST("heroRidesAnElevatorAndTurretsSeeTheArrival");
-    // The plate sits on the platform itself, so stepping on rides it. The
-    // turret at the top stop faces west, across the cell the hero arrives in.
-    const Puzzle puzzle = Puzzle::loadFromDefinition({
-        .layers = {
-            { "....=." },
-            { "  C P." },
-            { "     ." },
-            { "     w" },
-        },
-        .elevators = { Puzzle::Elevator {
-            .cell = cell(4, 0, 0),
-            .pressurePlates = { cell(4, 0, 1) },
-            .levels = { 0, 2 },
-        } },
-    }, "elevator turret");
-    GameState state = rules::initialState(puzzle);
-    state = rules::step(puzzle, state, MoveDirection::Right);
-    CHECK(state.players[0].cell == cell(3, 0, 1));
-    const rules::StepResult result =
-        rules::stepWithEvents(puzzle, state, MoveDirection::Right);
-    CHECK(result.state.elevators[0].cell == cell(4, 0, 2));
+    TEST("a turret sees a hero arrive on an elevator");
+    auto definition = elevatorBoard();
+    definition.layers[3][0][5] = 'w';
+    const auto puzzle = Puzzle::loadFromDefinition(definition, "elevator turret");
+    auto state = rules::initialState(puzzle);
+    state.players[0].cell = cell(3, 0, 1);
+    const auto result = rules::stepWithEvents(puzzle, state, MoveDirection::Right);
+    CHECK(result.state.elevators[0].cell == cell(4, 0, 3));
     CHECK(result.state.players[0].cell == cell(4, 0, 3));
-    CHECK(result.state.players[0].dead);
-    CHECK(!result.state.players[0].drowned);
+    CHECK(result.state.players[0].dead && !result.state.players[0].drowned);
     CHECK(result.turretShots.size() == 1);
-    CHECK(result.turretShots.front().targetCell == cell(4, 0, 3));
+    if (!result.turretShots.empty()) CHECK(result.turretShots.front().targetCell == cell(4, 0, 3));
 
-    // Without the turret the hero simply arrives, and the scoped step that
-    // moved it carries it too.
-    const Puzzle quiet = Puzzle::loadFromDefinition({
-        .layers = {
-            { "....=." },
-            { "  C P." },
-            { "     ." },
-            { "      " },
-        },
-        .elevators = { Puzzle::Elevator {
-            .cell = cell(4, 0, 0),
-            .pressurePlates = { cell(4, 0, 1) },
-            .levels = { 0, 2 },
-        } },
-    }, "elevator ride");
-    GameState ride = rules::initialState(quiet);
-    ride.players[0].cell = cell(3, 0, 1);
-    const GameState arrived = rules::scopedStep(
-        quiet,
-        ride,
-        MoveDirection::Right,
-        {},
-        { .actors = { ride.players[0].id } });
-    CHECK(arrived.elevators[0].cell == cell(4, 0, 2));
-    CHECK(arrived.players[0].cell == cell(4, 0, 3));
-    CHECK(!arrived.players[0].dead);
+    TEST("a mirror can land a hero on a suspended elevator and trigger a ride");
+    const auto mirror = Puzzle::loadFromDefinition({
+        .layers = { { ".. ", "..." }, { "  =", " C1" }, { "   ", "   " } },
+        .elevators = { { .cell = cell(2, 0, 1), .levels = { 1, 2 } } },
+    }, "reflected rider");
+    const auto reflected = rules::activateMirrors(mirror, rules::initialState(mirror));
+    CHECK(reflected && reflected->players[0].cell == cell(2, 0, 2));
+    CHECK(reflected && reflected->elevators[0].cell == cell(2, 0, 2));
+
+    TEST("an empty elevator plate lets light through");
+    definition = elevatorBoard();
+    definition.layers[1][0][2] = tileTypeToChar(TileType::BeamEmitterGreenEast);
+    const auto beam = Puzzle::loadFromDefinition(definition, "light above elevator");
+    const auto trace = rules::traceBeams(beam, rules::initialState(beam));
+    CHECK(rules::beamLights(trace, cell(4, 0, 1), BeamColor::Green));
+    CHECK(rules::beamLights(trace, cell(5, 0, 1), BeamColor::Green));
 }
 
 void testStateDeltaCarriesElevators()
@@ -3678,7 +3680,7 @@ void testStateDeltaCarriesElevators()
     before.elevators.push_back({ .cell = cell(5, 0, 1), .phase = 1 });
     GameState after = before;
     after.players[0].cell = cell(1, 0, 1);
-    after.elevators[1] = { .cell = cell(5, 0, 3), .phase = 2 };
+    after.elevators[1] = { .cell = cell(5, 0, 3), .phase = 0 };
 
     const StateDelta delta = StateDelta::between(before, after);
     CHECK(delta.elevators.size() == 1);
@@ -5578,24 +5580,19 @@ void testDeviceChangesExposeStationaryTurretTargets()
     CHECK(opened.state.players[0].dead);
     CHECK(opened.turretShots.size() == 1);
 
-    TEST("emptyElevatorUncoversStationaryTurretTarget");
+    TEST("an empty elevator plate leaves turret sightlines open");
     const Puzzle elevator = Puzzle::loadFromDefinition({
         .layers = { { ".....", "....." },
-                    { "RP   ", "e = C" },
+                    { "    C", "e =  " },
                     { "     ", "     " },
                     { "     ", "     " } },
-        .elevators = { { .cell = { 2, 1, 1 },
-                         .pressurePlates = { { 1, 0, 1 } },
-                         .levels = { 1, 3 } } },
+        .elevators = { { .cell = { 2, 1, 1 }, .levels = { 1, 3 } } },
     }, "empty elevator turret reaction");
     state = rules::initialState(elevator);
-    state.movables[0].sliding = MoveDirection::Right;
-    const auto lifted = rules::scopedStepWithEvents(
-        elevator, state, std::nullopt, {},
-        rules::StepScope { .actors = { state.movables[0].id } });
-    CHECK(lifted.state.elevators[0].cell == cell(2, 1, 3));
-    CHECK(lifted.state.players[0].dead);
-    CHECK(lifted.turretShots.size() == 1);
+    const auto entered = rules::stepWithEvents(elevator, state, MoveDirection::Down);
+    CHECK(entered.state.elevators == state.elevators);
+    CHECK(entered.state.players[0].dead);
+    CHECK(entered.turretShots.size() == 1);
 }
 
 void testTurretDeathsCanOpenAnotherTurretsSightline()
@@ -7144,17 +7141,19 @@ void testEngineerGemOverlapWorksWithLaddersPowersAndPlatforms()
     CHECK(!rode.players[1].dead && !rode.movables[0].dead);
 
     TEST("Engineer and a gem sharing a cell both ride elevators");
-    const auto elevator = makeElevatorPuzzle({ 0, 2 });
+    const auto elevator = Puzzle::loadFromDefinition({
+        .layers = { { "..." }, { " CR" }, { "   " } },
+        .plates = { { cell(2, 0, 1), TileType::Elevator } },
+        .elevators = { { .cell = cell(2, 0, 1), .levels = { 1, 2 } } },
+    }, "engineer and gem elevator");
     board = rules::initialState(elevator);
     board.movables[0].type = TileType::Gem;
-    board.players[0].cell = cell(1, 0, 1);
-    board.players.push_back({ .id = 50, .cell = board.movables[0].cell,
-        .character = CharacterType::Engineer, .controller = 50 });
-    const auto lifted = rules::scopedStep(elevator, board, MoveDirection::Left, {},
+    board.players[0].character = CharacterType::Engineer;
+    const auto lifted = rules::scopedStep(elevator, board, MoveDirection::Right, {},
         { .actors = { board.players[0].id } });
-    CHECK(lifted.elevators[0].cell == cell(4, 0, 2));
-    CHECK(lifted.players[1].cell == cell(4, 0, 3));
-    CHECK(lifted.movables[0].cell == cell(4, 0, 3));
+    CHECK(lifted.elevators[0].cell == cell(2, 0, 2));
+    CHECK(lifted.players[0].cell == cell(2, 0, 2));
+    CHECK(lifted.movables[0].cell == cell(2, 0, 2));
 }
 
 void testEngineerInventorySurvivesCrystalsAndMirrorMerging()
@@ -7338,8 +7337,9 @@ int main()
     testPushingMirrorReleasesPressurePlate();
     testMirrorOnPressurePlateHoldsItPressed();
     testStateDeltaCarriesMirrorTurns();
-    testElevatorCycleHelpers();
-    testElevatorCarriesItsRidersAroundTheCycle();
+    testElevatorCallsAndBoarding();
+    testElevatorCallsOnlyAtTheOtherStop();
+    testElevatorSupportAndStacking();
     testBlockedElevatorStaysAndKeepsItsPhase();
     testHeroRidesAnElevatorAndTurretsSeeTheArrival();
     testStateDeltaCarriesElevators();

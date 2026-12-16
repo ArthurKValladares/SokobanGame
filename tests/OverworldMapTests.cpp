@@ -810,6 +810,22 @@ int main()
         CHECK(draft.board().tileRotationQuarterTurns({ 3, 0, 1 }) == 2);
         CHECK(draft.fingerprint() != originalFingerprint);
     }
+    TEST("one shared fence at a screen boundary and one translated interior edge");
+    {
+        TestProject project("fences");
+        auto west = westDefinition();
+        auto east = eastDefinition();
+        west.fences = { { { 2, 1, 1 }, TileType::FenceEast } };
+        east.fences = { { { 0, 1, 1 }, TileType::FenceWest },
+            { { 1, 1, 1 }, TileType::FenceNorth } };
+        project.writeScreen(1, west);
+        project.writeScreen(2, east);
+        project.writeLayout(eastWestLayout());
+        const auto map = OverworldMap::load(project.root);
+        CHECK(map.board().fences().size() == 2);
+        CHECK(map.board().hasFenceBetween({ 2, 1, 1 }, { 3, 1, 1 }));
+        CHECK(map.board().hasFenceBetween({ 4, 0, 1 }, { 4, 1, 1 }));
+    }
     TEST("lecternTextTranslatesWithOverworldScreens");
     {
         TestProject project("lectern");

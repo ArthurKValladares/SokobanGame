@@ -1,6 +1,7 @@
 #include "engine/Rules.hpp"
 
 #include "engine/Beams.hpp"
+#include "engine/ElevatorRoute.hpp"
 #include "engine/TileTypes.hpp"
 #include "engine/TurretRayTrace.hpp"
 
@@ -161,14 +162,28 @@ bool crossesFence(const Puzzle& puzzle, GridPosition3 from, GridPosition3 entry)
             puzzle.hasFenceBetween({ from.x, from.y, entry.z }, entry));
 }
 
+bool fenceBlocksStep(const Puzzle& puzzle, const GameState& state,
+    GridPosition3 from, GridPosition3 entry, bool movingHero)
+{
+    if (!crossesFence(puzzle, from, entry)) return false;
+    // Like walking through a wall, a hero's own step needs green light at
+    // both ends. A fence can border open floor, so neither cell need be solid.
+    if (!movingHero || !hasLiveBeamEmitter(state)) return true;
+    const auto trace = traceBeams(puzzle, state);
+    return !beamLights(trace, from, BeamColor::Green) ||
+        !beamLights(trace, entry, BeamColor::Green);
+}
+
 bool canStartSlide(const Puzzle& puzzle, const GameState& state, GridPosition3 from,
-    MoveDirection direction, int stepDistance = 1)
+    MoveDirection direction, std::optional<std::size_t> playerIndex = std::nullopt)
 {
     if (const auto portal = puzzle.portalCrossing(from, directionOffset(direction))) {
         return cellAllowsEntity(puzzle, state, portal->exit);
     }
-    const auto next = movementTarget(from, direction, stepDistance);
-    return !puzzle.hasFenceBetween(from, next) && cellAllowsEntity(puzzle, state, next);
+    const auto next = movementTarget(from, direction,
+        playerIndex ? heroStepDistance(puzzle, state, *playerIndex) : 1);
+    return !fenceBlocksStep(puzzle, state, from, next, playerIndex.has_value()) &&
+        cellAllowsEntity(puzzle, state, next);
 }
 
 bool movableBlocksAt(const GameState& state, GridPosition3 position, size_t ignoreIndex)
@@ -282,7 +297,13 @@ FallResult fallTarget(
     if (minecartPlatformAt(puzzle, state, current)) {
         return { .cell = current, .fallen = false };
     }
-    while (current.z > 0) {
+    // An elevator catches a fall at its own height, including the bottom
+    // layer. An occupied platform still stops a falling unit one cell above.
+    for (;;) {
+        if (elevatorPlatformAt(puzzle, state, current)) {
+            return { .cell = current };
+        }
+        if (current.z <= 0) break;
         const GridPosition3 below { current.x, current.y, current.z - 1 };
         const TileType support = liveTileAt(puzzle, state, below);
 
@@ -618,6 +639,7 @@ MoveDirection playerFacing(const GameState::Player& player)
 std::optional<std::size_t> carryingPlayer(
     const Puzzle& puzzle, const GameState& state, GridPosition3 cell)
 {
+    if (elevatorPlatformAt(puzzle, state, cell)) return std::nullopt;
     --cell.z;
     if (tileTypeIsSolidBlock(liveTileAt(puzzle, state, cell))) {
         return std::nullopt;
@@ -684,7 +706,7 @@ std::optional<MoveDirection> waterStreamDirectionForTile(TileType tile)
 std::optional<MoveDirection> conveyorDirectionAt(
     const Puzzle& puzzle, const GameState& state, GridPosition3 position)
 {
-    if (!puzzle.inBounds(position)) {
+    if (!puzzle.inBounds(position) || elevatorPlatformAt(puzzle, state, position)) {
         return std::nullopt;
     }
     if (const auto belt = conveyorDirectionForTile(tileAt(puzzle, position))) {
@@ -833,22 +855,12 @@ std::optional<MirrorFaces> mirrorFaces(TileType tile)
 
 std::size_t elevatorStopIndex(std::size_t stopCount, uint8_t phase)
 {
-    if (stopCount <= 1) {
-        return 0;
-    }
-    const std::size_t period = 2 * (stopCount - 1);
-    const std::size_t wrapped = static_cast<std::size_t>(phase) % period;
-    return wrapped < stopCount ? wrapped : period - wrapped;
+    return stopCount == elevatorStopCount ? phase % stopCount : 0U;
 }
 
 uint8_t elevatorNextPhase(std::size_t stopCount, uint8_t phase)
 {
-    if (stopCount <= 1) {
-        return 0;
-    }
-    const std::size_t period = 2 * (stopCount - 1);
-    return static_cast<uint8_t>(
-        (static_cast<std::size_t>(phase) % period + 1) % period);
+    return stopCount == elevatorStopCount ? static_cast<uint8_t>((phase + 1U) % stopCount) : 0;
 }
 
 uint8_t elevatorInitialPhase(const Puzzle::Elevator& elevator)
@@ -954,8 +966,7 @@ bool staticCellAllowsEntity(const Puzzle& puzzle, GridPosition3 position)
     }
 
     const TileType tile = tileAt(puzzle, position);
-    return tileTypeAllowsEntity(tile) || tileTypeIsGate(tile) ||
-        tile == TileType::Elevator || tile == TileType::Minecart;
+    return tileTypeAllowsEntity(tile) || tileTypeIsGate(tile) || tile == TileType::Minecart;
 }
 
 bool cellAllowsEntity(
@@ -971,16 +982,8 @@ bool cellAllowsEntity(
     }
     if ((!puzzle.elevators().empty() || !puzzle.minecarts().empty()) &&
         puzzle.inBounds(position)) {
-        if (elevatorPlatformAt(puzzle, state, position)) {
-            return false;
-        }
-        if (tileAt(puzzle, position) == TileType::Elevator) {
-            // The authored cell, while the platform is somewhere else.
-            return true;
-        }
-        if (minecartPlatformAt(puzzle, state, position)) {
-            // Unlike the full-height elevator block, the cart is a platform
-            // within the rail cell and may be occupied by a unit.
+        if (elevatorPlatformAt(puzzle, state, position) ||
+            minecartPlatformAt(puzzle, state, position)) {
             return true;
         }
         if (tileAt(puzzle, position) == TileType::Minecart) {
@@ -1048,7 +1051,7 @@ const GameState::Enemy* fallenEnemyAt(const GameState& state, GridPosition3 posi
 
 bool isUnfilledWater(const Puzzle& puzzle, const GameState& state, GridPosition3 position)
 {
-    if (!puzzle.inBounds(position)) {
+    if (!puzzle.inBounds(position) || elevatorPlatformAt(puzzle, state, position)) {
         return false;
     }
 
@@ -1060,6 +1063,7 @@ bool isUnfilledWater(const Puzzle& puzzle, const GameState& state, GridPosition3
 static bool isUnfilledStream(const Puzzle& puzzle, const GameState& state, GridPosition3 cell)
 {
     return waterStreamDirectionAt(puzzle, cell).has_value() &&
+        !elevatorPlatformAt(puzzle, state, cell) &&
         fallenMovableAt(state, cell) == nullptr &&
         !conveyorDirectionForTile(tileAt(puzzle, cell));
 }
@@ -1319,12 +1323,11 @@ bool isElevatorEngaged(
     const GameState& state,
     const Puzzle::Elevator& elevator)
 {
-    return !elevator.pressurePlates.empty() &&
-        std::ranges::all_of(
-            elevator.pressurePlates,
-            [&](GridPosition3 plate) {
-                return isPressurePlateActive(puzzle, state, plate);
-            });
+    const auto& elevators = puzzle.elevators();
+    const auto found = std::ranges::find(elevators, elevator.cell, &Puzzle::Elevator::cell);
+    if (found == elevators.end()) return false;
+    const auto index = static_cast<std::size_t>(found - elevators.begin());
+    return liveUnitAt(state, elevatorPlatformCell(puzzle, state, index)).has_value();
 }
 
 bool isMinecartEngaged(
@@ -1409,17 +1412,6 @@ RotatedOccupants applyRotatorActivations(
     return rotated;
 }
 
-// Per-elevator engagement, in Puzzle::elevators() order.
-std::vector<char> elevatorEngagement(const Puzzle& puzzle, const GameState& state)
-{
-    std::vector<char> engaged(puzzle.elevators().size(), 0);
-    for (std::size_t i = 0; i < engaged.size(); ++i) {
-        engaged[i] = static_cast<char>(
-            isElevatorEngaged(puzzle, state, puzzle.elevators()[i]));
-    }
-    return engaged;
-}
-
 std::vector<char> minecartEngagement(const Puzzle& puzzle, const GameState& state)
 {
     std::vector<char> engaged(puzzle.minecarts().size(), 0);
@@ -1481,7 +1473,7 @@ std::optional<std::size_t> supportingHero(
         if (unit->kind == EntityKind::Player) {
             return unit->index;
         }
-        if (minecartPlatformAt(puzzle, state, cell)) {
+        if (minecartPlatformAt(puzzle, state, cell) || elevatorPlatformAt(puzzle, state, cell)) {
             break;
         }
         --cell.z;
@@ -1522,7 +1514,10 @@ std::vector<LiveUnitAt> stackAbove(const GameState& state, GridPosition3 cell)
     std::vector<LiveUnitAt> riders;
     for (++cell.z; ; ++cell.z) {
         const auto occupants = liveUnitsAt(state, cell);
-        if (occupants.empty()) {
+        // A platform supports its own load even when a unit walks directly
+        // underneath it. That load must stay behind when the unit leaves.
+        if (occupants.empty() ||
+            std::ranges::find(state.elevators, cell, &GameState::Elevator::cell) != state.elevators.end()) {
             return riders;
         }
         riders.insert(riders.end(), occupants.begin(), occupants.end());
@@ -1758,6 +1753,7 @@ bool dropStackAbove(
     // Visit the original column bottom first. Higher units can land on a
     // rider that just fell, including one that now fills a water cell.
     for (++support.z; liveUnitAt(state, support); ++support.z) {
+        if (elevatorPlatformAt(puzzle, state, support)) break;
         for (const auto rider : liveUnitsAt(state, support)) {
             if (dropUnit(puzzle, state, rider, impacts)) {
                 plateActivity.observe(state);
@@ -1802,6 +1798,7 @@ bool crushOverloadedHero(
         GridPosition3 cell = hero.cell;
         int load = 0;
         for (++cell.z; liveUnitAt(state, cell); ++cell.z) {
+            if (elevatorPlatformAt(puzzle, state, cell)) break;
             if (++load > capacity) {
                 overloaded = i;
                 break;
@@ -1890,52 +1887,76 @@ SupportChanges applySupportChanges(
     return changes;
 }
 
-// Moves every elevator whose linked plates became fully pressed since
-// `engagedBefore` was sampled one stop along its cycle, carrying the column
-// of live units stacked on its platform. The move is all or nothing: when any
-// cell the platform or its riders would pass through is blocked (by a static
-// tile, a closed gate, another platform or a unit that is not riding), the
-// elevator stays where it is and keeps its phase, so the activation is lost.
-// Elevators resolve in Puzzle::elevators() order, each against the board the
-// previous one left.
+bool besideStop(GridPosition3 hero, GridPosition3 stop)
+{
+    return hero.z == stop.z &&
+        std::abs(int64_t { hero.x } - stop.x) + std::abs(int64_t { hero.y } - stop.y) == 1;
+}
+
+std::optional<GridPosition3> otherElevatorStop(
+    const Puzzle& puzzle, const GameState& state, std::size_t index)
+{
+    const auto& levels = puzzle.elevators()[index].levels;
+    if (levels.size() != elevatorStopCount || index >= state.elevators.size()) return std::nullopt;
+    const auto& platform = state.elevators[index];
+    return GridPosition3 { platform.cell.x, platform.cell.y,
+        levels[elevatorNextPhase(levels.size(), platform.phase)] };
+}
+
+// Arriving on the plate boards the lift. Arriving beside its other stop
+// calls it. Sample all arrivals before moving any platforms, so a ride
+// never re-triggers that lift or calls another.
+void requestElevatorsForArrival(
+    const Puzzle& puzzle, const GameState& state, GridPosition3 arrival,
+    std::vector<char>& requests)
+{
+    for (std::size_t e = 0; e < requests.size(); ++e) {
+        const auto other = otherElevatorStop(puzzle, state, e);
+        if (arrival == elevatorPlatformCell(puzzle, state, e) || (other && besideStop(arrival, *other))) {
+            requests[e] = true;
+        }
+    }
+}
+
 ElevatorRiders applyElevatorActivations(
     const Puzzle& puzzle,
     GameState& state,
-    const std::vector<char>& engagedBefore,
-    const PressurePlateActivityTracker& plateActivity)
+    const PressurePlateActivityTracker& plateActivity,
+    std::vector<char> requests = {})
 {
-    plateActivity.observe(state);
     ElevatorRiders riders;
-    if (state.elevators.size() != puzzle.elevators().size()) {
+    if (puzzle.elevators().empty() || state.elevators.size() != puzzle.elevators().size()) {
         return riders;
     }
+    if (requests.empty()) {
+        // Non-walking actions have no micro-steps. Reflections can add
+        // copies or merge them, so compare the two boards by identity.
+        requests.resize(state.elevators.size());
+        for (const auto& hero : state.players) {
+            if (hero.dead || std::ranges::any_of(plateActivity.before.players, [&](const auto& old) {
+                    return !old.dead && old.id == hero.id && old.cell == hero.cell;
+                })) continue;
+            requestElevatorsForArrival(puzzle, state, hero.cell, requests);
+        }
+    }
+    plateActivity.observe(state);
     for (std::size_t e = 0; e < puzzle.elevators().size(); ++e) {
         const Puzzle::Elevator& elevator = puzzle.elevators()[e];
-        if ((e < engagedBefore.size() && engagedBefore[e]) ||
-            elevator.levels.size() < 2 ||
-            !isElevatorEngaged(puzzle, state, elevator)) {
-            continue;
-        }
+        if (!requests[e] || elevator.levels.size() != elevatorStopCount) continue;
         GameState::Elevator& platform = state.elevators[e];
-        const uint8_t nextPhase =
-            elevatorNextPhase(elevator.levels.size(), platform.phase);
-        const int targetZ = elevator.levels[
-            elevatorStopIndex(elevator.levels.size(), nextPhase)];
+        const uint8_t nextPhase = elevatorNextPhase(elevatorStopCount, platform.phase);
+        const int targetZ = elevator.levels[nextPhase];
         const GridPosition3 from = platform.cell;
         const int delta = targetZ - from.z;
-        if (delta == 0) {
-            platform.phase = nextPhase;
-            continue;
-        }
+        if (delta == 0) continue;
 
-        // The stack standing on the platform, bottom first.
+        // The bottom rider shares the plate cell. A gem and an Engineer
+        // can travel together without adding an extra layer of headroom.
         std::vector<LiveUnitAt> stack;
         int stackHeight = 0;
-        // The plane above the top layer holds units too (see
-        // staticCellAllowsEntity), so the stack may reach z == depth.
-        for (GridPosition3 cell { from.x, from.y, from.z + 1 };
-             cell.z <= static_cast<int>(puzzle.depth());
-             ++cell.z) {
+        for (GridPosition3 cell = from; ; ++cell.z) {
+            if (cell != from && (elevatorPlatformAt(puzzle, state, cell) ||
+                    minecartPlatformAt(puzzle, state, cell))) break;
             const auto occupants = liveUnitsAt(state, cell);
             if (occupants.empty()) {
                 break;
@@ -1946,14 +1967,16 @@ ElevatorRiders applyElevatorActivations(
 
         // Cells the moving column sweeps into: above the stack going up,
         // below the platform going down.
-        const int firstSwept = delta > 0 ? from.z + 1 + stackHeight : targetZ;
-        const int lastSwept = delta > 0 ? targetZ + stackHeight : from.z - 1;
+        const int height = std::max(1, stackHeight);
+        const int firstSwept = delta > 0 ? from.z + height : targetZ;
+        const int lastSwept = delta > 0 ? targetZ + height - 1 : from.z - 1;
         bool blocked = std::ranges::any_of(stack, [&](LiveUnitAt unit) {
             return isUnitLocked(puzzle, state, unitCell(state, unit));
         });
         for (int z = firstSwept; z <= lastSwept && !blocked; ++z) {
             const GridPosition3 cell { from.x, from.y, z };
             blocked = !cellAllowsEntity(puzzle, state, cell) ||
+                elevatorPlatformAt(puzzle, state, cell) || minecartPlatformAt(puzzle, state, cell) ||
                 anyUnitIn(state, cell);
         }
         if (blocked) {
@@ -2073,6 +2096,7 @@ MinecartRiders applyMinecartActivations(
              };
              cell.z <= static_cast<int>(puzzle.depth());
              ++cell.z) {
+            if (elevatorPlatformAt(puzzle, state, cell)) break;
             const auto occupants = liveUnitsAt(state, cell);
             if (occupants.empty()) {
                 break;
@@ -2098,7 +2122,8 @@ MinecartRiders applyMinecartActivations(
             }
             const std::optional<std::size_t> other =
                 minecartPlatformAt(puzzle, state, railCell);
-            if ((other && *other != m) || anyUnitIn(state, railCell) ||
+            if ((other && *other != m) || elevatorPlatformAt(puzzle, state, railCell) ||
+                anyUnitIn(state, railCell) ||
                 puzzle.hasFenceBetween(previous, railCell)) {
                 blocked = true;
                 break;
@@ -2112,7 +2137,7 @@ MinecartRiders applyMinecartActivations(
                 const bool carriedThroughGate = cartGate && height == 0;
                 if ((!carriedThroughGate &&
                         !cellAllowsEntity(puzzle, state, riderCell)) ||
-                    anyUnitIn(state, riderCell) ||
+                    elevatorPlatformAt(puzzle, state, riderCell) || anyUnitIn(state, riderCell) ||
                     (height > 0 && puzzle.hasFenceBetween(
                         { previous.x, previous.y, riderCell.z }, riderCell))) {
                     blocked = true;
@@ -3306,8 +3331,7 @@ std::optional<MirrorActivationPreview> previewActivationImpl(
     // step can, so linked rotators fire here too.
     (void)applyRotatorActivations(
         puzzle, after, rotatorEngagement(puzzle, engagementBefore));
-    (void)applyElevatorActivations(
-        puzzle, after, elevatorEngagement(puzzle, engagementBefore), plateActivity);
+    (void)applyElevatorActivations(puzzle, after, plateActivity);
     (void)applyMinecartActivations(
         puzzle, after, minecartEngagement(puzzle, engagementBefore), plateActivity);
     (void)applySupportChanges(puzzle, after, gatesOpen, plateActivity, impacts);
@@ -3518,7 +3542,7 @@ std::optional<GameState> handleGem(
     FallImpacts impacts;
     (void)applySupportChanges(puzzle, after, gatesOpen, plateActivity, impacts);
     (void)applyRotatorActivations(puzzle, after, rotatorEngagement(puzzle, state));
-    (void)applyElevatorActivations(puzzle, after, elevatorEngagement(puzzle, state), plateActivity);
+    (void)applyElevatorActivations(puzzle, after, plateActivity);
     (void)applyMinecartActivations(puzzle, after, minecartEngagement(puzzle, state), plateActivity);
     (void)applySupportChanges(puzzle, after, gatesOpen, plateActivity, impacts);
     if (!dropLostClericProtection(puzzle, after, clericProtection, impacts).empty()) {
@@ -3613,7 +3637,7 @@ public:
         , portalTransits_(portalTransits)
         , crystalChanges_(crystalChanges)
         , rotatorsEngagedAtStart_(rotatorEngagement(puzzle, after))
-        , elevatorsEngagedAtStart_(elevatorEngagement(puzzle, after))
+        , elevatorCalls_(puzzle.elevators().size())
         , minecartsEngagedAtStart_(minecartEngagement(puzzle, after))
         , gatesOpen_(gateOpenness(puzzle, after))
     {
@@ -3707,6 +3731,15 @@ public:
                     }
                 }
                 resolveReactions();
+                // A fast hero can pass an adjacent stop before the last
+                // micro-step. Retain its call until the action settles.
+                if (!elevatorCalls_.empty()) {
+                    for (std::size_t i = 0; i < playerCount_; ++i) {
+                        if (status_[entityIndexForPlayer(i)].movedThisMicro && !playerDead(after_, i)) {
+                            requestElevatorsForArrival(board_, after_, playerCell(after_, i), elevatorCalls_);
+                        }
+                    }
+                }
             }
         }
         if (faceBlockedCopies()) {
@@ -4163,6 +4196,7 @@ private:
         const auto* pad = movableAt(after_, adjacent);
         const auto support = board_.supportingTileAt(adjacent);
         if (pad == nullptr || pad->type != TileType::LilyPad ||
+            elevatorPlatformAt(board_, after_, adjacent) ||
             !support || !tileTypeIsWater(*support)) {
             return std::nullopt;
         }
@@ -4302,6 +4336,20 @@ private:
              ++playerIndex) {
             if (after_.players[playerIndex].abilities(board_.character()).has(CharacterAbility::MovementAura) &&
                 movementIntentForPlayer(playerIndex)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // A hero may start beside an absent lift. Call it before walking
+    // into the gap, but allow ordinary pushes to clear an occupied shaft.
+    bool callMissingElevator(GridPosition3 target)
+    {
+        if (elevatorPlatformAt(board_, after_, target) || anyUnitIn(after_, target)) return false;
+        for (std::size_t e = 0; e < elevatorCalls_.size(); ++e) {
+            if (otherElevatorStop(board_, after_, e) == target) {
+                elevatorCalls_[e] = true;
                 return true;
             }
         }
@@ -4470,9 +4518,16 @@ private:
                 // Beam jumps already continued above. Swaps and portals also
                 // transport units without walking across the intervening edge.
                 if (!status.witchSwapTarget &&
-                    crossesFence(board_, cellOf(i), *status.target) &&
+                    fenceBlocksStep(board_, after_, cellOf(i), *status.target, isPlayer(i)) &&
                     !board_.portalCrossing(cellOf(i), directionOffset(*status.intent))) {
                     status.target.reset();
+                }
+                if (status.target && isPlayer(i) && !status.witchSwapTarget &&
+                    !elevatorCalls_.empty() && besideStop(cellOf(i), *status.target) &&
+                    !board_.portalCrossing(cellOf(i), directionOffset(*status.intent)) &&
+                    callMissingElevator(*status.target)) {
+                    status.target.reset();
+                    status.done = true;
                 }
             }
         }
@@ -5895,8 +5950,8 @@ private:
         }
     }
 
-    // Elevators act after rotators, once the step's movement has settled, on
-    // the same edge rule. Carried units join the closure because they are
+    // Elevators act after rotators, once the step's movement has settled.
+    // Carried units join the closure because they are
     // written, and count as having just moved: a turret sees a unit carried
     // into its line, and an enemy carried next to a hero (or a hero carried
     // next to an enemy) attacks. A carried turret sweeps its line at the new
@@ -5904,7 +5959,7 @@ private:
     void resolveElevators()
     {
         const ElevatorRiders carried = applyElevatorActivations(
-            board_, after_, elevatorsEngagedAtStart_, plateActivity_);
+            board_, after_, plateActivity_, std::move(elevatorCalls_));
         if (carried.empty()) {
             return;
         }
@@ -5924,12 +5979,10 @@ private:
             status_[index].active = true;
             status_[index].movedThisMicro = true;
         }
-        // An empty platform can also uncover a ray or change a gate's state.
         resolveReactions();
     }
 
-    // Minecarts use the elevator's edge-trigger and rider semantics, but move
-    // horizontally between stops derived from their oriented rail route.
+    // Minecarts follow linked inputs and travel horizontally along rails.
     void resolveMinecarts()
     {
         const MinecartRiders carried = applyMinecartActivations(
@@ -6520,12 +6573,16 @@ private:
         playerSliding(after_, playerIndex) =
             (!fell && !playerDead(after_, playerIndex) &&
              (portalMomentum || isIceFloor(board_, after_, fall.cell)) &&
-             canStartSlide(board_, after_, fall.cell, direction,
-                 heroStepDistance(board_, after_, playerIndex)))
+             canStartSlide(board_, after_, fall.cell, direction, playerIndex))
             ? std::optional<MoveDirection>(direction)
             : std::nullopt;
         if (!fell && !playerDead(after_, playerIndex)) {
             applyWardrobeSwap(playerIndex);
+        }
+        if (!died && elevatorPlatformAt(board_, after_, fall.cell)) {
+            // Even a fast walk ends on the plate for this ride.
+            status_[entityIndex].done = true;
+            playerSliding(after_, playerIndex).reset();
         }
         ++status_[entityIndex].consumed;
         applyRiderMoves(riders, from, fall.cell, facePlayer(playerIndex, direction));
@@ -6654,9 +6711,8 @@ private:
     // rotator activates on the step that presses its last plate, never on a
     // step that merely leaves it pressed.
     std::vector<char> rotatorsEngagedAtStart_;
-    // Which elevators had every linked plate pressed when the step began; the
-    // same edge rule as rotators.
-    std::vector<char> elevatorsEngagedAtStart_;
+    // Each lift can answer at most one call or boarding per step.
+    std::vector<char> elevatorCalls_;
     // Which minecarts had every linked plate pressed when the step began.
     std::vector<char> minecartsEngagedAtStart_;
     // Which gates were open when last looked at (see applySupportChanges). Unlike

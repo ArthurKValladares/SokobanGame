@@ -73,7 +73,7 @@ MeetingResult meet(
         return { gate != nullptr && isGateOpen(puzzle, state, *gate)
                 ? Meeting::Lit : Meeting::Stopped };
     }
-    if (tile == TileType::Elevator || tile == TileType::Minecart ||
+    if (tile == TileType::Minecart ||
         tile == TileType::MinecartGate || tileTypeIsLectern(tile)) {
         return { Meeting::Stopped };
     }

@@ -163,18 +163,18 @@ void testElevatorShaftProjectionAndPicking()
     };
     const auto shaft = projectMakerElevatorShaft(cell, 4, scene, project);
     CHECK(shaft.size() == 4);
-    CHECK((shaft.front() == Vec2 { 25, 102 }));
-    CHECK((shaft.back() == Vec2 { 25, 27 }));
+    CHECK(shaft.front() == project({ 2.5f, 3.5f, config::elevatorPlatformHeight }));
+    CHECK(shaft.back() == project({ 2.5f, 3.5f, 3.0f + config::elevatorPlatformHeight }));
     CHECK(!makerElevatorShaftNeedsElevation(shaft, 1.0f));
     CHECK(makerElevatorShaftNeedsElevation(shaft, 2.0f));
-    CHECK(pickMakerElevatorLayer(shaft, scene, { 31, 31 }, 1.0f) == 3);
-    CHECK(!pickMakerElevatorLayer(shaft, scene, { 36, 27 }, 1.0f));
+    CHECK(pickMakerElevatorLayer(shaft, scene, { 31, 50 }, 1.0f) == 3);
+    CHECK(!pickMakerElevatorLayer(shaft, scene, { 36, 50 }, 1.0f));
     CHECK(!pickMakerElevatorLayer(shaft, scene, { 25, 19 }, 1.0f));
 
     const auto nearPlane = planeFromPointNormal({ 0, 0, 2 }, { 0, 0, 1 });
-    const auto clipped = projectMakerElevatorShaft(cell, 5, scene, project, nearPlane);
-    CHECK(!clipped.front() && !clipped.back());
-    CHECK(clipped[1] == shaft[1]);
+    const auto clipped = projectMakerElevatorShaft(cell, 6, scene, project, nearPlane);
+    CHECK(!clipped.front() && !clipped[1] && !clipped.back());
+    CHECK(clipped[2] == shaft[2]);
     CHECK(makerElevatorShaftNeedsElevation(clipped, 1.0f));
     CHECK(!pickMakerElevatorLayer(clipped, scene, *shaft[0], 1.0f));
 
@@ -183,7 +183,7 @@ void testElevatorShaftProjectionAndPicking()
     });
     CHECK(makerElevatorShaftNeedsElevation(topDown, 1.0f));
     const auto missing = projectMakerElevatorShaft(cell, 2, scene, [](Vec3 top) -> std::optional<Vec2> {
-        if (top.z == 1.0f) return std::nullopt;
+        if (top.z == config::elevatorPlatformHeight) return std::nullopt;
         return Vec2 { 25, std::numeric_limits<float>::quiet_NaN() };
     });
     CHECK(!missing[0] && !missing[1]);
@@ -409,6 +409,9 @@ void testPuzzleSelectorAttachmentsAndUnlockLinks()
     maker.toggleFullOverworld();
     CHECK(!maker.puzzleSelectorAt(final));
     CHECK(maker.puzzleSelectorConnections().empty());
+    // Properties lists links even when the remote screen is hidden.
+    CHECK(maker.puzzleSelectorAt(final, false));
+    CHECK(maker.puzzleSelectorConnections(false).size() == 2);
     maker.toggleFullOverworld();
 
     CHECK(maker.saveDraft(store, "Puzzle Tour") == MakerSession::SaveDraftResult::Saved);
@@ -1328,6 +1331,66 @@ void testPlacementHintsMatchPainting()
     paint(TileType::LilyPad);
 }
 
+void testPlayableFenceBrush()
+{
+    TEST("makerPlayableFenceBrush");
+    MakerSession maker;
+    const GridPosition3 start { 1, 3, 1 };
+    const auto original = maker.editor().documentLayers();
+    maker.selectTile(TileType::FenceNorth);
+    CHECK(maker.beginStroke({ 1, 3 }));
+    CHECK(maker.continueStroke(GridPosition { 3, 3 }));
+    CHECK(maker.endStroke());
+    CHECK(maker.editor().fences().size() == 3);
+    CHECK(maker.editor().documentLayers() == original);
+    CHECK(maker.undo());
+    CHECK(maker.editor().fences().empty());
+    CHECK(maker.redo());
+    maker.rotateTile();
+    CHECK(maker.beginStroke({ 1, 3 }));
+    CHECK(maker.endStroke());
+    CHECK(maker.editor().fences().size() == 4);
+    const auto puzzle = maker.buildPlaytestPuzzle();
+    CHECK(puzzle.has_value());
+    if (!puzzle) return;
+    CHECK(puzzle->playerStart() == start);
+    CHECK(puzzle->hasFenceBetween(start, { 1, 2, 1 }));
+    CHECK(puzzle->hasFenceBetween(start, { 2, 3, 1 }));
+    maker.setTool(MakerSession::Tool::Erase);
+    CHECK(maker.beginStroke({ 1, 3 }));
+    CHECK(maker.endStroke());
+    CHECK(maker.editor().fences().size() == 3);
+    CHECK(maker.editor().documentLayers() == original);
+
+    TemporaryDraftDirectory directory;
+    MakerDraftStore store(directory.root);
+    CHECK(maker.saveDraft(store, "Fenced") == MakerSession::SaveDraftResult::Saved);
+    MakerSession loaded;
+    CHECK(loaded.loadDraft(store, "Fenced"));
+    CHECK(loaded.editor().fences() == maker.editor().fences());
+    CHECK(loaded.newDraft(3, 2));
+    loaded.selectTile(TileType::FenceEast);
+    CHECK(loaded.beginStroke({ 2, 0 }));
+    CHECK(loaded.endStroke());
+    CHECK(loaded.layerLoss().tiles == 1);
+    CHECK(!loaded.deleteLayer(false));
+    CHECK(loaded.resizeTileLossCount(2, 2) == 3); // Two ground blocks and the fence.
+
+    TEST("painting from opposite sides of an overworld seam edits one fence");
+    CHECK(maker.newOverworldDraft(6, 4));
+    maker.selectTile(TileType::FenceEast);
+    CHECK(maker.beginStroke({ 5, 2 }) && maker.endStroke());
+    maker.selectTile(TileType::FenceWest);
+    CHECK(maker.beginStroke({ 6, 2 }) && !maker.endStroke());
+    CHECK(maker.overworldLayout().screens.size() == 1);
+    CHECK(maker.beginStroke({ 6, 1 }) && maker.endStroke());
+    CHECK(maker.overworldLayout().screens.size() == 2);
+    maker.setTool(MakerSession::Tool::Erase);
+    CHECK(maker.beginStroke({ 6, 2 }) && maker.endStroke());
+    CHECK(maker.editor().fences().empty());
+    CHECK(maker.undo() && maker.editor().fences().size() == 1);
+}
+
 void testPlaytestSnapshotsUnsavedDraft()
 {
     TEST("makerPlaytestSnapshotsUnsavedDraft");
@@ -2180,9 +2243,8 @@ void testNativeDeviceProperties()
     CHECK(maker.editor().minecarts().front().initialDirection == startingDirection);
     CHECK(maker.redo());
     paintLinkTile(maker, elevator, TileType::Elevator);
-    CHECK(maker.addLayer(true));
     CHECK(maker.inspectTile(elevator));
-    CHECK(maker.toggleInspectedElevatorStop());
+    CHECK(maker.tileProperties()->elevatorStops == (std::vector<int> { 1, 2 }));
     CHECK(maker.editor().elevators().front().levels == (std::vector<int> { 1, 2 }));
     CHECK(maker.saveDraft(store, "Devices") == MakerSession::SaveDraftResult::Saved);
     const auto saved = store.load("Devices");
@@ -2190,6 +2252,121 @@ void testNativeDeviceProperties()
     CHECK(saved.lockPlates.front().startEnabled);
     CHECK(saved.minecarts.front().initialDirection == newDirection);
     CHECK(saved.elevators.front().levels == (std::vector<int> { 1, 2 }));
+}
+
+void testInspectPlacedTileVariants()
+{
+    TEST("makerInspectPlacedTileVariants");
+    TemporaryDraftDirectory directory;
+    const MakerDraftStore store(directory.root);
+    MakerSession maker;
+    CHECK(maker.newDraft(7, 4));
+    const GridPosition3 start { 0, 1, 1 }, second { 1, 1, 1 }, beam { 2, 1, 1 };
+    const GridPosition3 book { 3, 1, 1 }, wall { 4, 1, 1 };
+    paintLinkTile(maker, start, TileType::Knight);
+    paintLinkTile(maker, second, TileType::Rogue);
+    paintLinkTile(maker, beam, TileType::PortalEast);
+    paintLinkTile(maker, beam, TileType::BeamEmitterGreenEast);
+    paintLinkTile(maker, book, TileType::LecternSouth);
+    CHECK(maker.editLectern(book, "The light turns west."));
+    paintLinkTile(maker, wall, TileType::WallStone03);
+    maker.selectTile(TileType::GroundRock02);
+    maker.rotateTile();
+    const auto brush = maker.editor().recentTiles();
+    const auto revision = maker.editRevision();
+    CHECK(!maker.inspectTile({ 6, 3, 1 }));
+    CHECK(maker.inspectTile(beam));
+    CHECK(maker.tileProperties()->stack == (std::vector<TileType> {
+        TileType::BeamEmitterGreenEast, TileType::PortalEast }));
+    CHECK(maker.tileProperties()->variants.size() == 24);
+    CHECK(!maker.setInspectedTileVariant(TileType::Rock));
+    CHECK(!maker.setInspectedTileVariant(TileType::BeamEmitterGreenEast));
+    CHECK(!maker.setInspectedTileRotation(1));
+    CHECK(!maker.setInspectionFocus(2));
+    CHECK(maker.editRevision() == revision);
+    const auto before = maker.editor().documentDefinition();
+    CHECK(maker.setInspectedTileVariant(TileType::BeamEmitterPinkWest));
+    CHECK(maker.setInspectionFocus(1));
+    CHECK(maker.tileProperties()->tile == TileType::PortalEast);
+    CHECK(maker.setInspectedTileVariant(TileType::PortalNorth));
+    CHECK(maker.editor().documentPlateAt(beam) == TileType::PortalNorth);
+    CHECK(maker.editor().documentDefinition().portals == before.portals);
+    CHECK(tileAt(maker, beam) == TileType::BeamEmitterPinkWest);
+    CHECK(maker.undo() && maker.tileProperties()->tile == TileType::PortalEast);
+    CHECK(maker.undo() && maker.editor().documentDefinition() == before);
+    CHECK(maker.redo() && maker.redo());
+
+    CHECK(maker.inspectTile(start));
+    CHECK(maker.tileProperties()->variants.size() == characterRoster.size() - 1);
+    CHECK(!maker.setInspectedTileVariant(TileType::Player));
+    CHECK(maker.setInspectedTileVariant(TileType::Ranger));
+    CHECK(tileAt(maker, second) == TileType::Rogue);
+    CHECK(maker.inspectTile(book) && maker.tileProperties()->lectern);
+    CHECK(maker.setInspectedTileVariant(TileType::LecternNorth));
+    CHECK(maker.lecternAt(book)->text == "The light turns west.");
+    CHECK(maker.inspectTile(wall));
+    CHECK(maker.tileProperties()->rotationQuarterTurns == 0U);
+    CHECK(maker.setInspectedTileRotation(3));
+    CHECK(maker.setInspectedTileVariant(TileType::WallStone08));
+    CHECK(maker.tileProperties()->rotationQuarterTurns == 3U);
+    CHECK(maker.editor().recentTiles() == brush && maker.editor().selectedTile() == TileType::GroundRock02);
+    CHECK(maker.editor().selectedTileQuarterTurns() == 1);
+    CHECK(maker.saveDraft(store, "Properties") == MakerSession::SaveDraftResult::Saved);
+    MakerSession reopened;
+    CHECK(reopened.loadDraft(store, "Properties"));
+    CHECK(tileAt(reopened, start) == TileType::Ranger);
+    CHECK(tileAt(reopened, beam) == TileType::BeamEmitterPinkWest);
+    CHECK(reopened.editor().documentPlateAt(beam) == TileType::PortalNorth);
+    CHECK(reopened.editor().tileRotationQuarterTurns(wall) == 3U);
+    CHECK(reopened.lecternAt(book)->text == "The light turns west.");
+
+    const GridPosition3 water { 6, 3, 1 };
+    CHECK(maker.setWaterLayer(true));
+    paintLinkTile(maker, water, TileType::FenceEast);
+    CHECK(maker.inspectTile(water) && maker.setInspectionFocus(1));
+    CHECK(maker.tileProperties()->tile == TileType::Water);
+    CHECK(!maker.setInspectedTileRotation(2));
+    CHECK(maker.setInspectedTileVariant(TileType::StreamLeft));
+    CHECK(maker.setInspectedTileVariant(TileType::StreamDown));
+    CHECK(maker.setInspectedTileVariant(TileType::Water));
+    CHECK(tileAt(maker, water) == TileType::Water);
+}
+
+void testInspectFencesAndSelectors()
+{
+    TEST("makerInspectFencesAndSelectors");
+    MakerSession maker;
+    CHECK(maker.newOverworldDraft(4, 3));
+    constexpr GridPosition3 edge { 3, 1, 1 }, flag { 1, 1, 1 };
+    paintLinkTile(maker, edge, TileType::FenceNorth);
+    paintLinkTile(maker, edge, TileType::FenceSouth);
+    paintLinkTile(maker, { 4, 1, 1 }, TileType::FenceWest);
+    CHECK(maker.inspectTile(edge));
+    CHECK(maker.tileProperties()->tile == TileType::FenceNorth);
+    CHECK(maker.tileProperties()->variants == (std::vector<TileType> {
+        TileType::FenceNorth, TileType::FenceWest }));
+    CHECK(!maker.setInspectedTileVariant(TileType::FenceSouth));
+    CHECK(!maker.setInspectedTileVariant(TileType::FenceEast));
+    CHECK(maker.setInspectedTileVariant(TileType::FenceWest));
+    CHECK(maker.tileProperties()->tile == TileType::FenceWest);
+    CHECK(maker.undo() && maker.tileProperties()->tile == TileType::FenceNorth);
+    CHECK(maker.redo() && maker.tileProperties()->tile == TileType::FenceWest);
+    CHECK(maker.editor().fences().size() == 2);
+
+    maker.selectPuzzleSelectorBrush();
+    CHECK(maker.beginStroke({ flag.x, flag.y }) && maker.endStroke());
+    CHECK(maker.inspectTile(flag) && maker.tileProperties()->selector);
+    CHECK(maker.attachSelectorPuzzle(flag, std::string("Destination")));
+    paintLinkTile(maker, flag, TileType::FenceNorth);
+    CHECK(maker.inspectTile(flag) && maker.tileProperties()->selector);
+    CHECK(!maker.setInspectedTileVariant(TileType::Ground));
+    CHECK(maker.setInspectionFocus(1));
+    CHECK(maker.setInspectedTileVariant(TileType::FenceEast));
+    CHECK(maker.puzzleSelectorAt(flag)->draftName == "Destination");
+    paintLinkTile(maker, { 0, 0, 1 }, TileType::Player);
+    CHECK(maker.inspectTile({ 0, 0, 1 }));
+    CHECK(maker.tileProperties()->variants.empty());
+    CHECK(!maker.setInspectedTileVariant(TileType::Knight));
 }
 
 void testOverworldLayersKeepComponentsAndReferencesAligned()
@@ -2595,7 +2772,6 @@ void testEverySignalSourceConnectsToEveryDeviceInEitherOrder()
         DeviceCase { TileType::RotatorClockwise, compiledLinkSources<&Puzzle::rotatorAt> },
         DeviceCase { TileType::RotatorCounterClockwise, compiledLinkSources<&Puzzle::rotatorAt> },
         DeviceCase { TileType::LockPlate, compiledLinkSources<&Puzzle::lockPlateAt> },
-        DeviceCase { TileType::Elevator, compiledLinkSources<&Puzzle::elevatorAt> },
         DeviceCase { TileType::Minecart, compiledLinkSources<&Puzzle::minecartAt> },
     };
     constexpr GridPosition3 sourceCell { 1, 5, 1 };
@@ -2758,108 +2934,60 @@ void testConnectedStoneCombinationsMoveInPlaytest()
     }
 }
 
-void testWiredElevatorMovesBetweenMakerStops()
+void testMakerAutomaticElevator()
 {
-    TEST("makerWiredElevatorMovesBetweenMakerStops");
-    MakerSession maker;
-    CHECK(maker.newDraft(6, 4));
-    constexpr GridPosition3 hero { 1, 1, 1 };
-    constexpr GridPosition3 elevator { 4, 1, 0 };
-    constexpr GridPosition3 upperStop { 4, 1, 1 };
-    paintLinkTile(maker, hero, TileType::ButtonNorth);
-    paintLinkTile(maker, hero, TileType::Rogue);
-    maker.stepLayer(-1);
-    paintLinkTile(maker, elevator, TileType::Elevator);
-
-    maker.setTool(MakerSession::Tool::Connect);
-    CHECK(maker.connectCell(elevator));
-    CHECK(!maker.toggleSelectedElevatorStop());
-    maker.toggleLinkLayer();
-    CHECK(maker.linkLayerIsolated());
-    maker.stepLayer(1);
-    CHECK(maker.connectCell(hero));
-    CHECK(maker.toggleSelectedElevatorStop());
-    CHECK(maker.editor().elevators().front().levels == (std::vector<int> { 0, 1 }));
-    CHECK(maker.undo());
-    CHECK(maker.editor().elevators().front().levels == std::vector<int> { 0 });
-    CHECK(maker.redo());
-    const auto puzzleBoard = maker.buildPlaytestPuzzle();
-    CHECK(puzzleBoard.has_value());
-    if (!puzzleBoard) return;
-    const auto moved = rules::activate(*puzzleBoard, rules::initialState(*puzzleBoard));
-    CHECK(moved.has_value());
-    if (moved) CHECK(moved->elevators.front().cell == upperStop);
-    CHECK(maker.toggleSelectedElevatorStop());
-    CHECK(maker.editor().elevators().front().levels == std::vector<int> { 0 });
-}
-
-void testMakerElevatorRouteInput()
-{
-    TEST("makerElevatorRouteInput");
-    std::string error;
-    const auto stops = parseMakerElevatorRoute(" 4 , 2\t3 ", 1, 4, error);
-    CHECK(stops && *stops == (std::vector<int>{3, 1, 2}) && error.empty());
-    for (const auto text : {"", " ", "2,2", "1 4", "0 2", "2,5", "2,-1",
-             "2a", "2,,3", ",2", "2,", "2.5", "20000000000000000000"}) {
-        CHECK(!parseMakerElevatorRoute(text, 1, 4, error) && !error.empty());
-    }
-    std::string longest = "1";
-    for (int layer = 2; layer <= 64; ++layer)
-        longest += "," + std::to_string(layer);
-    const auto full = parseMakerElevatorRoute(longest, 63, 100, error);
-    CHECK(full && full->size() == 64 && error.empty());
-    CHECK(!parseMakerElevatorRoute(longest + ",65", 63, 100, error));
-    CHECK(error.find("64") != std::string::npos);
-}
-
-void testMakerAuthorsFullElevatorRoute()
-{
-    TEST("makerAuthorsFullElevatorRoute");
+    TEST("makerAutomaticElevator");
     TemporaryDraftDirectory directory;
     const MakerDraftStore store(directory.root);
     MakerSession maker;
     CHECK(maker.newDraft(6, 4));
-    constexpr GridPosition3 hero{1, 1, 1}, elevator{4, 1, 1};
-    paintLinkTile(maker, hero, TileType::ButtonNorth);
+    constexpr GridPosition3 hero { 1, 1, 1 }, lift { 2, 1, 1 };
     paintLinkTile(maker, hero, TileType::Rogue);
-    paintLinkTile(maker, elevator, TileType::Elevator);
+    paintLinkTile(maker, lift, TileType::Elevator);
+    CHECK(maker.editor().documentDepth() == 3);
+    CHECK(maker.editor().elevators().front().levels == (std::vector<int> { 1, 2 }));
+    CHECK(maker.problems().empty());
     maker.setTool(MakerSession::Tool::Connect);
-    CHECK(maker.connectCell(elevator));
-    CHECK(maker.connectCell(hero));
+    CHECK(!maker.connectCell(lift));
+    CHECK(maker.undo());
+    CHECK(maker.editor().documentDepth() == 2);
+    CHECK(maker.editor().elevators().empty());
+    CHECK(maker.redo());
     CHECK(maker.addLayer(true));
-    CHECK(maker.addLayer(true));
+    // Inserting layer 2 between the two stops pushes the old upper stop up.
     const auto before = maker.editor().documentDefinition();
+    CHECK(before.elevators.front().levels == (std::vector<int> { 1, 3 }));
     const auto revision = maker.editRevision();
     for (const auto& invalid : std::vector<std::vector<int>>{
-             {}, {1, 4}, {-1, 1}, {2, 1, 2}, {2, 3}}) {
-        CHECK(!maker.setElevatorRoute(elevator, invalid));
+             {}, {1}, {1, 4}, {-1, 1}, {1, 1}, {1, 2, 3}, {2, 3}}) {
+        CHECK(!maker.setElevatorRoute(lift, invalid));
         CHECK(!maker.status().empty() && maker.editRevision() == revision);
     }
-    CHECK(!maker.setElevatorRoute(elevator, {1}));
-    CHECK(maker.status().empty() && maker.editRevision() == revision);
-    CHECK(!maker.setElevatorRoute(hero, {1}));
+    CHECK(!maker.setElevatorRoute(hero, {1, 2}));
     CHECK(maker.editor().documentDefinition() == before);
-
-    const std::vector<int> route{3, 1, 2};
-    CHECK(maker.setElevatorRoute(elevator, route));
-    CHECK(maker.editor().elevators().front().levels == route);
-    CHECK(maker.editor().elevators().front().color == before.elevators.front().color);
+    CHECK(maker.setElevatorRoute(lift, { 1, 2 }));
     CHECK(maker.undo() && maker.editor().documentDefinition() == before);
-    CHECK(maker.redo() && maker.editor().elevators().front().levels == route);
+    CHECK(maker.redo());
+    CHECK(maker.layerLoss().elevatorStops == 1);
+    CHECK(!maker.deleteLayer(false));
     CHECK(maker.saveDraft(store, "Freight") == MakerSession::SaveDraftResult::Saved);
     MakerSession reopened;
     CHECK(reopened.loadDraft(store, "Freight"));
     const auto playable = reopened.buildPlaytestPuzzle();
-    CHECK(playable && playable->elevators().front().levels == route);
+    CHECK(playable.has_value());
     if (!playable) return;
-    auto state = rules::initialState(*playable);
-    CHECK(state.elevators.front().cell == elevator);
-    for (const int expected : {2, 1, 3, 1}) {
-        const auto activated = rules::activate(*playable, state);
-        CHECK(activated && activated->elevators.front().cell.z == expected);
-        if (!activated) return;
-        state = *activated;
-    }
+    const auto moved = rules::step(*playable, rules::initialState(*playable), MoveDirection::Right);
+    CHECK(moved.elevators.front().cell == (GridPosition3 { 2, 1, 2 }));
+    CHECK(moved.players.front().cell == moved.elevators.front().cell);
+
+    // Properties still edit the lift when a unit covers it.
+    paintLinkTile(reopened, lift, TileType::Rock);
+    CHECK(reopened.inspectTile(lift));
+    CHECK(reopened.tileProperties()->tile == TileType::Elevator);
+    CHECK(reopened.tileProperties()->elevatorStops == (std::vector<int> { 1, 2 }));
+    CHECK(reopened.setElevatorRoute(lift, { 1, 3 }));
+    CHECK(reopened.editor().documentPlateAt(lift) == TileType::Elevator);
+    CHECK(reopened.buildPlaytestPuzzle().has_value());
 }
 
 void testMakerOverworldElevatorRoute()
@@ -2869,16 +2997,33 @@ void testMakerOverworldElevatorRoute()
     const MakerDraftStore store(directory.root);
     MakerSession maker;
     CHECK(maker.newOverworldDraft(3, 3));
-    constexpr GridPosition3 elevator{1, 1, 1};
+    constexpr GridPosition3 elevator { 1, 1, 1 };
     paintLinkTile(maker, elevator, TileType::Elevator);
+    CHECK(maker.editor().elevators().front().levels == (std::vector<int> { 1, 2 }));
     CHECK(maker.addLayer(true));
-    CHECK(maker.setElevatorRoute(elevator, {2, 0, 1}));
+    CHECK(maker.setElevatorRoute(elevator, { 1, 2 }));
     CHECK(maker.undo());
-    CHECK(maker.overworldDefinition(maker.currentScreenId())->elevators.front().levels == std::vector<int>{1});
+    CHECK(maker.overworldDefinition(maker.currentScreenId())->elevators.front().levels ==
+        (std::vector<int> { 1, 3 }));
     CHECK(maker.redo());
     CHECK(maker.saveDraft(store, "Freight yard") == MakerSession::SaveDraftResult::Saved);
     const auto saved = store.loadOverworld("Freight yard");
-    CHECK(saved.definitions.front().definition.elevators.front().levels == (std::vector<int>{2, 0, 1}));
+    CHECK(saved.definitions.front().definition.elevators.front().levels == (std::vector<int> { 1, 2 }));
+
+    // A sparse 38 by 38 layout fits two layers but not a third. Automatic
+    // headroom must obey the same limit as the Add Layer command.
+    CHECK(maker.newOverworldDraft(64, 64));
+    for (int i = 1; i < 38; ++i)
+        paintLinkTile(maker, { i * 64, i * 64, 1 }, TileType::Wall);
+    CHECK(!maker.canAddLayer());
+    const auto revision = maker.editRevision();
+    maker.selectTile(TileType::Elevator);
+    CHECK(maker.beginStroke({ 1, 1 }));
+    CHECK(!maker.endStroke());
+    CHECK(maker.selectArea(elevator, { 2, 2, 1 }));
+    CHECK(!maker.fillSelection());
+    CHECK(maker.editRevision() == revision);
+    CHECK(maker.editor().elevators().empty() && maker.editor().documentDepth() == 2);
 }
 
 void testRemainingMovablesFollowConnectedRock()
@@ -3602,6 +3747,7 @@ int main()
     testEraseVisitsCoveredCellOnce();
     testRejectedPaintReportsPlacementRule();
     testPlacementHintsMatchPainting();
+    testPlayableFenceBrush();
     testPlaytestSnapshotsUnsavedDraft();
     testPlaytestSolveKeepsEditorHistory();
     testPlaytestReportsInvalidDraft();
@@ -3622,6 +3768,8 @@ int main()
     testResizeDraftAcceptsEmptyEdgesAndExistingLargeBoards();
     testNativeLayerEditingAndDeletion();
     testNativeDeviceProperties();
+    testInspectPlacedTileVariants();
+    testInspectFencesAndSelectors();
     testOverworldLayersKeepComponentsAndReferencesAligned();
     testConnectDeviceAndPreserveExistingDrivers();
     testConnectPortalsAndMovableObjects();
@@ -3630,9 +3778,7 @@ int main()
     testEverySignalSourceConnectsToEveryDeviceInEitherOrder();
     testCoveredConnectionUsesTheRequestedEndpoint();
     testConnectedStoneCombinationsMoveInPlaytest();
-    testWiredElevatorMovesBetweenMakerStops();
-    testMakerElevatorRouteInput();
-    testMakerAuthorsFullElevatorRoute();
+    testMakerAutomaticElevator();
     testMakerOverworldElevatorRoute();
     testRemainingMovablesFollowConnectedRock();
     testPortalFacingsPairAndCrossInEitherOrder();

@@ -28,7 +28,7 @@ namespace sokoban::rules {
 //     turret's fire;
 //   - every other unit (rocks, ice, robots, lily pads, other
 //     emitters) and every other solid thing (a closed gate, a minecart or its
-//     gate, an elevator platform, a lectern) stops it.
+//     gate, a lectern) stops it. Elevator plates sit below the ray.
 //
 // A hero standing in a beam has that color's power. Green: the hero may walk
 // into terrain the same beam passes through, and stand inside it for as long

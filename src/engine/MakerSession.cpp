@@ -2,14 +2,12 @@
 
 #include "engine/EditorInteraction.hpp"
 #include "engine/EditorTilePalette.hpp"
-#include "engine/ElevatorRoute.hpp"
 #include "engine/MakerDraftStore.hpp"
 #include "engine/MakerRecoveryStore.hpp"
 #include "engine/text/MakerText.hpp"
 
 #include <algorithm>
 #include <array>
-#include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <limits>
@@ -37,6 +35,26 @@ bool compatibleConnectionKinds(
     using Kind = PuzzleEditor::LinkEndpointKind;
     return second == connectionTargetKind(first) ||
         (first == Kind::Device && second == Kind::GateColor);
+}
+
+// Painting an elevator can add headroom to one screen. The composed board
+// must still fit, including an adjacent slot created by the current stroke.
+uint64_t overworldLayerCapacity(const OverworldLayout& layout, OverworldSlot slot)
+{
+    int left = slot.x, right = slot.x, top = slot.y, bottom = slot.y;
+    for (const auto& screen : layout.screens) {
+        left = std::min(left, screen.slot.x);
+        right = std::max(right, screen.slot.x);
+        top = std::min(top, screen.slot.y);
+        bottom = std::max(bottom, screen.slot.y);
+    }
+    const auto width = static_cast<int64_t>(right) - left + 1;
+    const auto height = static_cast<int64_t>(bottom) - top + 1;
+    if (width > OverworldLayout::maxSlotSpan || height > OverworldLayout::maxSlotSpan)
+        return 0;
+    const uint64_t cells = static_cast<uint64_t>(width * height) *
+        layout.screenWidth * layout.screenHeight;
+    return OverworldLayout::maxComposedCells / cells;
 }
 
 Puzzle::Definition emptyOverworldComponent(
@@ -97,8 +115,7 @@ ValidationTile::Kind validationTileKind(TileType tile)
     if (tileTypeIsPlayerStart(tile)) return Kind::Hero;
     if (tileTypeIsSignalSource(tile)) return Kind::SignalSource;
     if (tile == TileType::Gate || tileTypeIsRotator(tile) ||
-        tileTypeIsLockPlate(tile) || tileTypeIsElevator(tile) ||
-        tileTypeIsMinecart(tile))
+        tileTypeIsLockPlate(tile) || tileTypeIsMinecart(tile))
         return Kind::Device;
     return Kind::Other;
 }
@@ -121,7 +138,6 @@ struct WiringRecords {
     std::span<const Puzzle::Gate> gates;
     std::span<const Puzzle::Rotator> rotators;
     std::span<const Puzzle::LockPlate> lockPlates;
-    std::span<const Puzzle::Elevator> elevators;
     std::span<const Puzzle::Minecart> minecarts;
 };
 
@@ -256,45 +272,6 @@ std::optional<std::size_t> recordIndex(
 }
 
 } // namespace
-
-std::optional<std::vector<int>> parseMakerElevatorRoute(
-    std::string_view text, int startLayer, uint32_t layerCount, std::string& error)
-{
-    constexpr std::string_view whitespace = " \t\r\n";
-    const auto trimLeft = [&] { text.remove_prefix(std::min(text.size(), text.find_first_not_of(whitespace))); };
-    trimLeft();
-    std::vector<int> stops;
-    while (!text.empty()) {
-        int stop = 0;
-        const auto* end = text.data() + text.size();
-        const auto parsed = std::from_chars(text.data(), end, stop);
-        if (parsed.ec != std::errc{}) {
-            error = tr(MakerText::EnterLayerNumbersSeparatedByCommas);
-            return std::nullopt;
-        }
-        stops.push_back(stop);
-        if (stops.size() > maximumElevatorStops) break;
-        text.remove_prefix(static_cast<std::size_t>(parsed.ptr - text.data()));
-        if (text.empty()) break;
-        const bool separated = whitespace.find(text.front()) != std::string_view::npos;
-        trimLeft();
-        if (text.starts_with(',')) {
-            text.remove_prefix(1);
-            trimLeft();
-            if (text.empty()) {
-                error = tr(MakerText::EnterALayerNumberAfterThe);
-                return std::nullopt;
-            }
-        } else if (!separated) {
-            error = tr(MakerText::SeparateElevatorStopsWithCommasOr);
-            return std::nullopt;
-        }
-    }
-    error = elevatorRouteError(stops, startLayer + 1, 1, layerCount);
-    if (!error.empty()) return std::nullopt;
-    for (int& stop : stops) --stop;
-    return stops;
-}
 
 MakerSession::MakerSession()
 {
@@ -669,19 +646,6 @@ bool MakerSession::canAddLayer() const
     }
     if (!overworld_) return true;
 
-    const auto& layout = overworld_->layout;
-    const auto [left, right] = std::ranges::minmax_element(
-        layout.screens, {}, [](const OverworldScreenSpec& screen) {
-            return screen.slot.x;
-        });
-    const auto [top, bottom] = std::ranges::minmax_element(
-        layout.screens, {}, [](const OverworldScreenSpec& screen) {
-            return screen.slot.y;
-        });
-    const auto widest = static_cast<uint64_t>(
-        static_cast<int64_t>(right->slot.x) - left->slot.x + 1);
-    const auto tallest = static_cast<uint64_t>(
-        static_cast<int64_t>(bottom->slot.y) - top->slot.y + 1);
     const auto deepest = std::ranges::max(
                              overworld_->components,
                              {},
@@ -689,9 +653,18 @@ bool MakerSession::canAddLayer() const
                                  return component.definition->layers.size();
                              })
                              .definition->layers.size();
-    const uint64_t cellsPerLayer =
-        widest * tallest * layout.screenWidth * layout.screenHeight;
-    return deepest < OverworldLayout::maxComposedCells / cellsPerLayer;
+    return deepest < overworldLayerCapacity(overworld_->layout, currentScreenSlot());
+}
+
+bool MakerSession::acceptLayerGrowth(PuzzleEditor& edited, OverworldSlot slot, uint32_t oldDepth)
+{
+    if (edited.documentDepth() <= oldDepth ||
+        edited.documentDepth() <= overworldLayerCapacity(overworld_->layout, slot))
+        return true;
+    if (&edited == &editor_)
+        editor_.loadOverworldDraft(*overworldDefinition(currentScreen_), currentScreen_);
+    status_ = tr(MakerText::AddingALayerWouldExceedThe);
+    return false;
 }
 
 bool MakerSession::addLayer(bool above)
@@ -762,12 +735,12 @@ MakerSession::LayerLoss MakerSession::layerLoss() const
                 return decoration.position.z >= floor &&
                     decoration.position.z < ceiling;
             }));
-        loss.elevatorStops += static_cast<std::size_t>(std::ranges::count_if(
-            elevators, [&](const Puzzle::Elevator& elevator) {
-                return elevator.cell.z != z &&
-                    std::ranges::find(elevator.levels, z) !=
-                    elevator.levels.end();
-            }));
+        for (const auto& elevator : elevators) {
+            if (elevator.cell.z == z || std::ranges::find(elevator.levels, z) == elevator.levels.end())
+                continue;
+            ++loss.elevatorStops;
+            if (layers.size() == 2) ++loss.tiles;
+        }
     };
     if (overworld_) {
         for (const auto& component : overworld_->components) {
@@ -901,6 +874,7 @@ bool MakerSession::fillSelection()
     if (!area) return false;
     endStroke();
     editor_.clearStatus();
+    const auto oldDepth = editor_.documentDepth();
     bool changed = false;
     if (randomTileVariation_) {
         std::vector<GridPosition3> cells;
@@ -918,6 +892,7 @@ bool MakerSession::fillSelection()
             : editor_.status();
         return false;
     }
+    if (overworld_ && !acceptLayerGrowth(editor_, currentScreenSlot(), oldDepth)) return false;
     commitRegionEdit();
     status_ = tr(MakerText::FilledSelection);
     return true;
@@ -949,6 +924,7 @@ bool MakerSession::floodFill(GridPosition3 cell)
     }
     endStroke();
     editor_.clearStatus();
+    const auto oldDepth = editor_.documentDepth();
     bool changed = false;
     if (randomTileVariation_) {
         const auto kindAt = [&](GridPosition3 position) {
@@ -997,6 +973,7 @@ bool MakerSession::floodFill(GridPosition3 cell)
             : editor_.status();
         return false;
     }
+    if (overworld_ && !acceptLayerGrowth(editor_, currentScreenSlot(), oldDepth)) return false;
     commitRegionEdit();
     status_ = tr(MakerText::FloodFilledArea);
     return true;
@@ -1332,20 +1309,12 @@ bool MakerSession::recolorSelectedLinkGroup(Vec3 color)
     return changed;
 }
 
-bool MakerSession::toggleSelectedElevatorStop()
-{
-    const auto selected = selectedLinkEndpoint();
-    if (!selected || selected->kind != PuzzleEditor::LinkEndpointKind::Device)
-        return false;
-    return toggleElevatorStopAt(selected->cell);
-}
-
 bool MakerSession::inspectTile(GridPosition3 cell)
 {
     endStroke();
     if (editor_.layerLocked()) cell.z = static_cast<int>(editor_.activeLayer());
+    clearTileInspection();
     if (!tilePropertiesAt(cell)) {
-        clearTileInspection();
         const auto address = overworldCell(cell);
         status_ =
             address && address->screen != 0 && address->screen != currentScreen_
@@ -1368,23 +1337,77 @@ std::optional<MakerSession::TileProperties> MakerSession::tilePropertiesAt(
 {
     if (!regionContains(cell)) return std::nullopt;
     const auto glyph = editor_.documentLayers()[cell.z][cell.y][cell.x];
-    auto tile = charToTileType(glyph).value_or(TileType::Air);
-    if (tile == TileType::Air &&
-        editor_.waterLayer() == static_cast<uint32_t>(cell.z)) {
-        tile = TileType::Water;
-    }
-    if (tile == TileType::Air) return std::nullopt;
+    const auto top = charToTileType(glyph).value_or(TileType::Air);
+    TileProperties properties { .cell = cell, .tile = top };
+    auto& stack = properties.stack;
+    if (recordIndex(editor_.selectors(), cell)) stack.push_back(TileType::Air);
 
-    TileProperties properties { .cell = cell, .tile = tile };
-    if (const auto gate = recordIndex(editor_.gates(), cell)) {
+    // Keep the existing device controls first on covered locks and lifts.
+    // Everything sharing the cell remains independently selectable.
+    const auto plate = editor_.documentPlateAt(cell);
+    const bool deviceFirst = plate == TileType::LockPlate || plate == TileType::Elevator;
+    if (plate && *plate != top && deviceFirst) stack.push_back(*plate);
+    if (top != TileType::Air && !tileTypeIsWater(top)) stack.push_back(top);
+    if (plate && *plate != top && !deviceFirst) stack.push_back(*plate);
+    const auto& fences = editor_.fences();
+    for (const auto side : { TileType::FenceNorth, TileType::FenceEast,
+             TileType::FenceSouth, TileType::FenceWest }) {
+        const Puzzle::Fence edge { cell, side };
+        const auto found = std::ranges::lower_bound(fences, edge.edgeKey(), {}, &Puzzle::Fence::edgeKey);
+        if (found != fences.end() && *found == edge) stack.push_back(side);
+    }
+    // Keep water in the same slot when a stream replaces implicit water
+    // underneath a fence.
+    if (tileTypeIsWater(top))
+        stack.push_back(top);
+    else if (top == TileType::Air && editor_.waterLayer() == static_cast<uint32_t>(cell.z))
+        stack.push_back(TileType::Water);
+    if (stack.empty()) return std::nullopt;
+
+    properties.focus = inspectedFocus_ < stack.size() ? inspectedFocus_ : 0;
+    // An edge can change its position in the stack when rotated or undone.
+    // Keep following it by excluding the other fences that stayed put.
+    if (!otherInspectedFences_.empty()) {
+        const auto moved = std::ranges::find_if(stack, [&](TileType side) {
+            return tileTypeIsFence(side) &&
+                std::ranges::find(otherInspectedFences_, side) == otherInspectedFences_.end();
+        });
+        if (moved != stack.end()) properties.focus = static_cast<std::size_t>(moved - stack.begin());
+    }
+    properties.tile = stack[properties.focus];
+    const auto tile = properties.tile;
+    properties.selector = tile == TileType::Air;
+    properties.lectern = tileTypeIsLectern(tile);
+    if (properties.selector) return properties;
+
+    properties.variants = editor_.tileVariants(tile);
+    if (tileTypeIsFence(tile)) {
+        // The opposite side of a shared edge may belong to a different screen.
+        std::erase_if(properties.variants, [&](TileType side) {
+            if (side == tile) return false;
+            const Puzzle::Fence edge { cell, side };
+            if (std::ranges::binary_search(fences, edge.edgeKey(), {}, &Puzzle::Fence::edgeKey))
+                return true;
+            if (!overworld_) return false;
+            const auto offset = fenceEdgeOffset(side);
+            const auto neighbor = overworldCell({ cell.x + offset.x, cell.y + offset.y, cell.z }, false);
+            if (!neighbor || !neighbor->screen || neighbor->screen == currentScreen_) return false;
+            const auto& other = overworldDefinition(neighbor->screen)->fences;
+            const Puzzle::Fence opposite { neighbor->local, rotateTileType(side, 2) };
+            return std::ranges::find(other, opposite) != other.end();
+        });
+    }
+    if (tile == top && rotateTileType(tile, 1) == tile)
+        properties.rotationQuarterTurns = editor_.tileRotationQuarterTurns(cell);
+
+    if (const auto gate = recordIndex(editor_.gates(), cell); gate && tileTypeIsGate(tile)) {
         properties.gateStartOpen = editor_.gates()[*gate].startOpen;
     }
-    if (const auto lock = recordIndex(editor_.lockPlates(), cell)) {
-        properties.tile = TileType::LockPlate;
+    if (const auto lock = recordIndex(editor_.lockPlates(), cell); lock && tileTypeIsLockPlate(tile)) {
         properties.lockPlateStartEnabled =
             editor_.lockPlates()[*lock].startEnabled;
     }
-    if (const auto cart = recordIndex(editor_.minecarts(), cell)) {
+    if (const auto cart = recordIndex(editor_.minecarts(), cell); cart && tileTypeIsMinecart(tile)) {
         properties.minecartDirection =
             editor_.minecarts()[*cart].initialDirection;
         properties.minecartDirectionsMask = railConnectionMask(
@@ -1396,14 +1419,8 @@ std::optional<MakerSession::TileProperties> MakerSession::tilePropertiesAt(
                                                            route->loop };
         }
     }
-    if (const auto elevator = recordIndex(editor_.elevators(), cell)) {
+    if (const auto elevator = recordIndex(editor_.elevators(), cell); elevator && tileTypeIsElevator(tile)) {
         properties.elevatorStops = editor_.elevators()[*elevator].levels;
-        const auto layer = static_cast<int>(editor_.activeLayer());
-        if (cell.z != layer) {
-            properties.elevatorStopOnLayer =
-                std::ranges::find(properties.elevatorStops, layer) !=
-                properties.elevatorStops.end();
-        }
     }
     return properties;
 }
@@ -1411,12 +1428,53 @@ std::optional<MakerSession::TileProperties> MakerSession::tilePropertiesAt(
 void MakerSession::clearTileInspection()
 {
     inspectedCell_.reset();
+    inspectedFocus_ = 0;
+    otherInspectedFences_.clear();
+}
+
+bool MakerSession::setInspectionFocus(std::size_t focus)
+{
+    const auto properties = tileProperties();
+    if (!properties || focus >= properties->stack.size() || focus == properties->focus) return false;
+    inspectedFocus_ = focus;
+    otherInspectedFences_.clear();
+    status_.clear();
+    return true;
+}
+
+bool MakerSession::setInspectedTileVariant(TileType tile)
+{
+    endStroke();
+    const auto properties = tileProperties();
+    if (!properties || properties->tile == tile ||
+        std::ranges::find(properties->variants, tile) == properties->variants.end())
+        return false;
+    editor_.clearStatus();
+    if (!finishEditorEdit(editor_.setTileVariant(properties->cell, properties->tile, tile))) return false;
+    if (tileTypeIsFence(tile)) {
+        otherInspectedFences_.clear();
+        for (const auto side : properties->stack) {
+            if (tileTypeIsFence(side) && side != properties->tile)
+                otherInspectedFences_.push_back(side);
+        }
+    }
+    return true;
+}
+
+bool MakerSession::setInspectedTileRotation(uint32_t quarterTurns)
+{
+    endStroke();
+    const auto properties = tileProperties();
+    if (!properties || !properties->rotationQuarterTurns) return false;
+    editor_.clearStatus();
+    return finishEditorEdit(editor_.setAuthoredTileRotation(properties->cell, quarterTurns));
 }
 
 bool MakerSession::setInspectedGateStartOpen(bool startOpen)
 {
-    if (!inspectedCell_) return false;
     endStroke();
+    const auto properties = tileProperties();
+    if (!properties || !properties->gateStartOpen) return false;
     const auto gate = recordIndex(editor_.gates(), *inspectedCell_);
     if (!gate) return false;
     editor_.clearStatus();
@@ -1428,8 +1486,9 @@ bool MakerSession::setInspectedGateStartOpen(bool startOpen)
 
 bool MakerSession::setInspectedLockPlateStartEnabled(bool startEnabled)
 {
-    if (!inspectedCell_) return false;
     endStroke();
+    const auto properties = tileProperties();
+    if (!properties || !properties->lockPlateStartEnabled) return false;
     const auto lock = recordIndex(editor_.lockPlates(), *inspectedCell_);
     if (!lock) return false;
     editor_.clearStatus();
@@ -1441,8 +1500,9 @@ bool MakerSession::setInspectedLockPlateStartEnabled(bool startEnabled)
 
 bool MakerSession::setInspectedMinecartDirection(uint8_t direction)
 {
-    if (!inspectedCell_) return false;
     endStroke();
+    const auto properties = tileProperties();
+    if (!properties || !properties->minecartDirection) return false;
     const auto cart = recordIndex(editor_.minecarts(), *inspectedCell_);
     if (!cart) return false;
     editor_.clearStatus();
@@ -1450,22 +1510,6 @@ bool MakerSession::setInspectedMinecartDirection(uint8_t direction)
     status_ = editor_.status();
     if (changed) updateUnsavedChanges();
     return changed;
-}
-
-bool MakerSession::toggleInspectedElevatorStop()
-{
-    return inspectedCell_ && toggleElevatorStopAt(*inspectedCell_);
-}
-
-bool MakerSession::toggleElevatorStopAt(GridPosition3 cell)
-{
-    const auto elevator = recordIndex(editor_.elevators(), cell);
-    const auto layer = static_cast<int>(editor_.activeLayer());
-    if (!elevator || cell.z == layer) return false;
-
-    auto stops = editor_.elevators()[*elevator].levels;
-    if (std::erase(stops, layer) == 0) stops.push_back(layer);
-    return setElevatorRoute(cell, std::move(stops));
 }
 
 bool MakerSession::setElevatorRoute(GridPosition3 cell, std::vector<int> stops)
@@ -1916,9 +1960,9 @@ std::optional<MakerSession::OverworldCell> MakerSession::overworldCell(
 }
 
 const Puzzle::PuzzleSelector* MakerSession::puzzleSelectorAt(
-    GridPosition3 cell) const
+    GridPosition3 cell, bool visibleOnly) const
 {
-    const auto address = overworldCell(cell);
+    const auto address = overworldCell(cell, visibleOnly);
     const auto* definition =
         address ? overworldDefinition(address->screen) : nullptr;
     if (!definition) return nullptr;
@@ -1971,7 +2015,7 @@ void MakerSession::clearPuzzleSelectorSource()
 }
 
 std::vector<MakerSession::SelectorConnection> MakerSession::
-    puzzleSelectorConnections() const
+    puzzleSelectorConnections(bool visibleOnly) const
 {
     std::vector<SelectorConnection> connections;
     if (!overworld_) return connections;
@@ -1979,10 +2023,10 @@ std::vector<MakerSession::SelectorConnection> MakerSession::
         for (const auto& selector : component.definition->selectors) {
             if (selector.prerequisites.empty()) continue;
             const auto destination =
-                puzzleSelectorCell({ component.screen, selector.id }, true);
+                puzzleSelectorCell({ component.screen, selector.id }, visibleOnly);
             if (!destination) continue;
             for (const auto& prerequisite : selector.prerequisites) {
-                if (const auto source = puzzleSelectorCell(prerequisite, true)) {
+                if (const auto source = puzzleSelectorCell(prerequisite, visibleOnly)) {
                     connections.push_back(
                         { .source = *source, .destination = *destination });
                 }
@@ -3027,7 +3071,6 @@ std::vector<MakerSession::Problem> MakerSession::problems(
             inspectInputs(wiring.gates, TileType::Gate);
             inspectInputs(wiring.rotators, TileType::RotatorClockwise);
             inspectInputs(wiring.lockPlates, TileType::LockPlate);
-            inspectInputs(wiring.elevators, TileType::Elevator);
             inspectInputs(wiring.minecarts, TileType::Minecart);
         };
 
@@ -3055,7 +3098,6 @@ std::vector<MakerSession::Problem> MakerSession::problems(
                 { definition.gates,
                   definition.rotators,
                   definition.lockPlates,
-                  definition.elevators,
                   definition.minecarts });
         }
     } else {
@@ -3069,7 +3111,6 @@ std::vector<MakerSession::Problem> MakerSession::problems(
             { editor_.gates(),
               editor_.rotators(),
               editor_.lockPlates(),
-              editor_.elevators(),
               editor_.minecarts() });
     }
 
@@ -3576,17 +3617,30 @@ bool MakerSession::visitOverworldCell(GridPosition3 cell)
         return false;
     auto address = *overworldCell(*target);
     auto& layout = overworld_->layout;
+    const bool deleting = strokeMode_ == StrokeMode::Delete ||
+        (strokeMode_ == StrokeMode::Brush && tool_ == Tool::Erase);
+    std::optional<Puzzle::Fence> borderFence;
+    if (tileTypeIsFence(editor_.selectedTile()) && !placingTileDecoration_ &&
+        !placingSelector_ && !editor_.groundAssignmentPainting()) {
+        // At a seam the same edge can belong to the other screen. Redirect
+        // an erase to its owner, and never grow a screen to paint a duplicate.
+        const auto side = fenceEdgeOffset(editor_.selectedTile());
+        const auto neighbor = overworldCell({ target->x + side.x, target->y + side.y, target->z });
+        if (neighbor && neighbor->screen != 0 && neighbor->screen != address.screen) {
+            const Puzzle::Fence opposite { neighbor->local, rotateTileType(editor_.selectedTile(), 2) };
+            const auto& edges = overworldDefinition(neighbor->screen)->fences;
+            if (std::ranges::find(edges, opposite) != edges.end()) {
+                if (!deleting) return false;
+                address = *neighbor;
+                borderFence = opposite;
+            }
+        }
+    }
     const bool creating = address.screen == 0;
     if (creating) {
-        int minimumX = address.slot.x, maximumX = address.slot.x;
-        int minimumY = address.slot.y, maximumY = address.slot.y;
         OverworldScreenId latest = 0;
         std::size_t depth = 2;
         for (const auto& screen : layout.screens) {
-            minimumX = std::min(minimumX, screen.slot.x);
-            maximumX = std::max(maximumX, screen.slot.x);
-            minimumY = std::min(minimumY, screen.slot.y);
-            maximumY = std::max(maximumY, screen.slot.y);
             latest = std::max(latest, screen.id);
             depth =
                 std::max(depth, overworldDefinition(screen.id)->layers.size());
@@ -3595,13 +3649,7 @@ bool MakerSession::visitOverworldCell(GridPosition3 cell)
             latest = std::max(latest, archived.screen);
         if (!repositoryArchivedScreenIds_.empty())
             latest = std::max(latest, repositoryArchivedScreenIds_.back());
-        const auto width = static_cast<int64_t>(maximumX) - minimumX + 1;
-        const auto height = static_cast<int64_t>(maximumY) - minimumY + 1;
-        if (width > OverworldLayout::maxSlotSpan ||
-            height > OverworldLayout::maxSlotSpan ||
-            static_cast<uint64_t>(width * height) * layout.screenWidth *
-                    layout.screenHeight * depth >
-                OverworldLayout::maxComposedCells) {
+        if (depth > overworldLayerCapacity(layout, address.slot)) {
             status_ = tr(MakerText::TheOverworldCannotExpandBeyondThe);
             return false;
         }
@@ -3652,13 +3700,14 @@ bool MakerSession::visitOverworldCell(GridPosition3 cell)
         }
     }
     PuzzleEditor& editor = otherEditor ? *otherEditor : editor_;
+    const auto oldDepth = editor.documentDepth();
     editor.clearStatus();
-    const bool deleting = strokeMode_ == StrokeMode::Delete ||
-        (strokeMode_ == StrokeMode::Brush && tool_ == Tool::Erase);
     const bool selectorPlacement = !deleting && placingSelector_;
     bool changed = false;
     std::optional<Puzzle::SelectorRef> deletedSelector;
-    if (editor.groundAssignmentPainting()) {
+    if (borderFence) {
+        changed = editor.eraseFence(*borderFence);
+    } else if (editor.groundAssignmentPainting()) {
         changed = editor.paintGroundSplat(address.local);
     } else if (placingTileDecoration_) {
         changed = editTileDecorations(editor, address.local, deleting);
@@ -3687,6 +3736,7 @@ bool MakerSession::visitOverworldCell(GridPosition3 cell)
         if (!editor.status().empty()) status_ = editor.status();
         return false;
     }
+    if (!acceptLayerGrowth(editor, address.slot, oldDepth)) return false;
     if (creating) {
         layout.screens.push_back({
             .id = address.screen,

@@ -3,7 +3,6 @@
 #include "engine/EditorTilePalette.hpp"
 #include "engine/AssetManifest.hpp"
 #include "engine/MoodLibrary.hpp"
-#include "engine/Rules.hpp"
 #include "engine/Profiler.hpp"
 #include "engine/TileTypes.hpp"
 #include "engine/render/RenderTypes.hpp"
@@ -11,12 +10,10 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
-#include <charconv>
 #include <cstdint>
 #include <exception>
 #include <optional>
 #include <string>
-#include <system_error>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -627,13 +624,13 @@ void PuzzleEditorDebugUi::draw(
         ImGui::BulletText(
             "%s + click: eyedropper (the cursor turns into one) - pick up "
             "the tile under the pointer, and the link color of a pressure "
-            "plate, gate, rotator, lock plate or elevator",
+            "plate, gate, rotator, lock plate or minecart",
             actionBindingsDisplay(
                 bindings, InputAction::EditorPickTile).c_str());
         ImGui::BulletText(
             "%s + click or drag: link-color brush (the cursor turns into a "
             "brush dipped in the link color) - give each pressure plate, button, lever, "
-            "gate, rotator, lock plate or elevator touched the active link color; the "
+            "gate, rotator, lock plate or minecart touched the active link color; the "
             "whole drag is one undo step",
             actionBindingsDisplay(
                 bindings, InputAction::EditorPaintLinkColor).c_str());
@@ -933,8 +930,7 @@ std::string linkGroupText(const PuzzleEditor::LinkGroup& group)
     }
     std::vector<std::string> devices;
     devices.reserve(group.gates.size() + group.rotators.size() +
-        group.lockPlates.size() + group.elevators.size() +
-        group.minecarts.size());
+        group.lockPlates.size() + group.minecarts.size());
     for (const GridPosition3 cell : group.gates) {
         devices.push_back("Gate " + cellText(cell));
     }
@@ -944,73 +940,11 @@ std::string linkGroupText(const PuzzleEditor::LinkGroup& group)
     for (const GridPosition3 cell : group.lockPlates) {
         devices.push_back("Lock Plate " + cellText(cell));
     }
-    for (const GridPosition3 cell : group.elevators) {
-        devices.push_back("Elevator " + cellText(cell));
-    }
     for (const GridPosition3 cell : group.minecarts) {
         devices.push_back("Minecart " + cellText(cell));
     }
     for (std::size_t i = 0; i < devices.size(); ++i) {
         text += (i == 0 ? " -> " : ", ") + devices[i];
-    }
-    return text;
-}
-
-// "0, 3, 5, 7", "[0 3 5 7]" and similar: integers separated by commas,
-// spaces or semicolons, optionally bracketed. Empty when anything else is
-// in the text.
-std::optional<std::vector<int>> parseElevatorLevels(std::string_view text)
-{
-    std::vector<int> levels;
-    std::size_t position = 0;
-    const auto separator = [](char character) {
-        return character == ',' || character == ';' || character == '[' ||
-            character == ']' || std::isspace(static_cast<unsigned char>(character));
-    };
-    while (position < text.size()) {
-        if (separator(text[position])) {
-            ++position;
-            continue;
-        }
-        int value = 0;
-        const char* begin = text.data() + position;
-        const char* end = text.data() + text.size();
-        const auto [next, error] = std::from_chars(begin, end, value);
-        if (error != std::errc {} || next == begin ||
-            (next != end && !separator(*next))) {
-            return std::nullopt;
-        }
-        levels.push_back(value);
-        position = static_cast<std::size_t>(next - text.data());
-    }
-    return levels;
-}
-
-std::string formatElevatorLevels(const std::vector<int>& levels)
-{
-    std::string text;
-    for (std::size_t i = 0; i < levels.size(); ++i) {
-        text += (i == 0 ? "" : ", ") + std::to_string(levels[i]);
-    }
-    return text;
-}
-
-// One full trip from the start: 0 -> 3 -> 5 -> 7 -> 5 -> 3 -> 0 for [0, 3, 5,
-// 7] starting at 0. Starting part-way along shows the trip from there.
-std::string elevatorCycleText(const Puzzle::Elevator& elevator)
-{
-    if (elevator.levels.size() < 2) {
-        return "stays at layer " + std::to_string(elevator.cell.z);
-    }
-    const std::size_t stops = elevator.levels.size();
-    uint8_t phase = rules::elevatorInitialPhase(elevator);
-    std::string text = std::to_string(
-        elevator.levels[rules::elevatorStopIndex(stops, phase)]);
-    for (std::size_t step = 0; step < 2 * (stops - 1); ++step) {
-        phase = rules::elevatorNextPhase(stops, phase);
-        text += " -> " +
-            std::to_string(
-                elevator.levels[rules::elevatorStopIndex(stops, phase)]);
     }
     return text;
 }
@@ -1302,7 +1236,7 @@ void drawSelectedTileNotes(const PuzzleEditor& editor)
         ImGui::TextWrapped("Water streams can be placed only on water. Click an existing water surface to paint a current; Rotate chooses its exit direction. Feed a stream from either side to make a smooth corner automatically. Streams carry floating lily pads like conveyors; unprotected units still sink in water.");
     }
     ImGui::TextWrapped(
-        "Plates (Pressure, Gem Receivers, Buttons, Levers, End, Rotators, Lock Plates, Rail Stops) stack with units and mirrors; "
+        "Plates (Pressure, Gem Receivers, Buttons, Levers, End, Rotators, Lock Plates, Elevators, Rail Stops) stack with units and mirrors; "
         "a Minecart can only stack on a Rail Stop. A Minecart Gate stacks on "
         "any rail and lifts for passing carts and their character riders; "
         "loose blocks cannot pass, even aboard a cart. Paint "
@@ -1316,10 +1250,10 @@ void drawLinkColorControls(PuzzleEditor& editor, const InputBindings& bindings)
     ImGui::Separator();
     ImGui::TextUnformatted("Links");
     ImGui::TextWrapped(
-        "Gates, rotators, lock plates, elevators and minecarts are driven by every pressure "
+        "Gates, rotators, lock plates and minecarts are driven by every pressure "
         "plate, button and lever of their color: give sources and devices the same color to link "
         "them. A gate opens while all of its sources are active; a rotator "
-        "turns and an elevator or minecart moves each time they all become "
+        "turns and a minecart moves each time they all become "
         "active. A device with no sources of its color never activates. "
         "Movable objects of the same color repeat one another's successful "
         "moves when their own path is clear.");
@@ -1554,11 +1488,8 @@ void PuzzleEditorDebugUi::drawElevatorSettings(PuzzleEditor& editor)
     ImGui::Separator();
     ImGui::TextUnformatted("Elevator Stops");
     ImGui::TextWrapped(
-        "An elevator platform moves to its next stop each time it activates, "
-        "carrying whatever stands on it, and turns back at the first and "
-        "last stop: 0, 3, 5, 7 travels 0 -> 3 -> 5 -> 7 -> 5 -> 3 -> 0. It "
-        "starts on its tile's layer, which must be one of the stops. A "
-        "blocked shaft cancels the move.");
+        "Walk next to either stop to call the elevator, then step on to ride to the other stop. "
+        "Set the second stop below and leave the shaft clear.");
     const std::vector<Puzzle::Elevator>& elevators = editor.elevators();
     if (selectedElevatorIndex_ && *selectedElevatorIndex_ >= elevators.size()) {
         selectedElevatorIndex_.reset();
@@ -1583,40 +1514,21 @@ void PuzzleEditorDebugUi::drawElevatorSettings(PuzzleEditor& editor)
             ImGui::EndCombo();
         }
         const Puzzle::Elevator& elevator = elevators[*selectedElevatorIndex_];
-        // Rebuild the text whenever the record it describes changes
-        // underneath it (another elevator selected, undo, a layer inserted),
-        // but never while the user is typing in it.
-        const std::pair<std::size_t, std::vector<int>> source {
-            *selectedElevatorIndex_, elevator.levels,
-        };
-        if (elevatorLevelsSource_ != source && !elevatorLevelsEditing_) {
-            elevatorLevelsSource_ = source;
-            elevatorLevelsBuffer_ = formatElevatorLevels(elevator.levels);
-        }
-        ImGui::InputText("Stop Layers", &elevatorLevelsBuffer_);
-        elevatorLevelsEditing_ = ImGui::IsItemActive();
-        if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip(
-                "Layers the platform stops at, in travel order, e.g. "
-                "0, 3, 5, 7. Press Enter or click away to apply.");
-        }
-        if (ImGui::IsItemDeactivatedAfterEdit()) {
-            const std::optional<std::vector<int>> parsed =
-                parseElevatorLevels(elevatorLevelsBuffer_);
-            elevatorLevelsError_ = !parsed;
-            if (parsed) {
-                (void)editor.setElevatorLevels(*selectedElevatorIndex_, *parsed);
+        const int start = elevator.cell.z;
+        const auto other = std::ranges::find_if(elevator.levels, [start](int layer) { return layer != start; });
+        const int destination = other == elevator.levels.end() ? -1 : *other;
+        const std::string selected = destination >= 0 ? std::to_string(destination) : "Choose a layer";
+        ImGui::Text("Starting layer: %d", start);
+        if (ImGui::BeginCombo("Other Stop", selected.c_str())) {
+            for (int layer = 0; layer < static_cast<int>(editor.documentDepth()); ++layer) {
+                if (layer == start) continue;
+                if (ImGui::Selectable(std::to_string(layer).c_str(), layer == destination) && layer != destination) {
+                    (void)editor.setElevatorLevels(*selectedElevatorIndex_, { start, layer });
+                }
+                if (layer == destination) ImGui::SetItemDefaultFocus();
             }
-            // Show the stored stops again if the editor refuses these.
-            elevatorLevelsSource_.reset();
+            ImGui::EndCombo();
         }
-        if (elevatorLevelsError_) {
-            ImGui::TextColored(
-                debugUiColors::error(),
-                "Stops must be whole layer numbers, e.g. 0, 3, 5, 7.");
-        }
-        const std::string cycle = elevatorCycleText(elevator);
-        ImGui::TextWrapped("Cycle: %s", cycle.c_str());
     }
 }
 

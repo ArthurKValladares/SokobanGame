@@ -53,7 +53,7 @@ struct Solution {
 };
 
 // Digest of what gameplay depends on: layers, water layer, character and,
-// when present, gate/rotator/lock links, elevator links and stops, minecart
+// when present, gate/rotator/lock links, elevator stops, minecart
 // links and direction, object/portal groups and plates authored beneath units.
 // Decorations and selectors do not affect a solution and are left out.
 [[nodiscard]] std::uint64_t puzzleDigest(const Puzzle::Definition& definition);

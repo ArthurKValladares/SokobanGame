@@ -136,7 +136,7 @@ inline constexpr Row propertyRows[] {
       MakerHelpText::ChooseWhetherAGateStartsOpen },
     { MakerHelpText::Minecarts,
       MakerHelpText::ChooseAnAvailableLaunchDirectionAnd },
-    { MakerHelpText::ElevatorRoute,
+    { MakerHelpText::ElevatorStops,
       MakerHelpText::SelectAnElevatorInPropertiesAnd },
 };
 
@@ -194,8 +194,8 @@ inline constexpr Row viewportRows[] {
     { MakerHelpText::UseTheTool,
       MakerHelpText::ConfirmOrPressEnterToApply,
       InputAction::MenuConfirm },
-    { MakerHelpText::OpenItemAtCursor,
-      MakerHelpText::OpenAPuzzleSelectorOrLectern,
+    { MakerHelpText::InspectAtCursor,
+      MakerHelpText::OpenPropertiesAtCursor,
       InputAction::MakerBoardContext },
 };
 
@@ -211,8 +211,6 @@ inline constexpr Row connectionRows[] {
     { MakerHelpText::InspectLinks,
       MakerHelpText::SelectAConnectedTileToHighlight },
     { MakerHelpText::GroupColors, MakerHelpText::ChooseColorToPreviewANew },
-    { MakerHelpText::ElevatorStops,
-      MakerHelpText::SelectThePlatformInConnectAnd },
 };
 
 inline constexpr Row draftRows[] {
