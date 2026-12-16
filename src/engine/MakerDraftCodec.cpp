@@ -1,5 +1,6 @@
 #include "engine/MakerDraftCodec.hpp"
 #include "engine/TileTypes.hpp"
+#include "engine/text/MakerText.hpp"
 
 #include <algorithm>
 #include <stdexcept>
@@ -19,7 +20,7 @@ template <typename Integer> Integer draftInteger(const nlohmann::json& value)
         if (std::in_range<Integer>(number)) return static_cast<Integer>(number);
     }
     throw std::runtime_error(
-        "The overworld draft contains an invalid integer.");
+        std::string(tr(MakerText::TheOverworldDraftContainsAnInvalid)));
 }
 
 nlohmann::json encodeScreen(const OverworldDefinitionOverride& component)
@@ -62,8 +63,8 @@ void validateDraftGrid(const Puzzle::Definition& definition)
                 throw std::runtime_error("The draft contains an empty row.");
             if (std::ranges::any_of(
                     row, [](char tile) { return !charToTileType(tile); })) {
-                throw std::runtime_error(
-                    "The draft contains an unrecognized tile.");
+                throw std::runtime_error(std::string(
+                    tr(MakerText::TheDraftContainsAnUnrecognizedTile)));
             }
         }
     }
@@ -114,14 +115,14 @@ OverworldDraftOverride decodeOverworld(
             static_cast<std::size_t>(
                 OverworldLayout::maxSlotSpan * OverworldLayout::maxSlotSpan)) {
         throw std::runtime_error(
-            "The overworld draft has an invalid number of screens.");
+            std::string(tr(MakerText::TheOverworldDraftHasAnInvalid)));
     }
     for (const auto& screen : screens) {
         auto component = decodeScreen(screen, name);
         const auto& slot = screen.at("slot");
         if (!slot.is_array() || slot.size() != 2) {
-            throw std::runtime_error(
-                "The overworld draft has an invalid screen slot.");
+            throw std::runtime_error(std::string(
+                tr(MakerText::TheOverworldDraftHasAnInvalidScreenSlot)));
         }
         layout.screens.push_back({
             .id = component.screen,
@@ -133,8 +134,8 @@ OverworldDraftOverride decodeOverworld(
     if (format == 2) {
         const auto& archived = encoded.at("archivedScreens");
         if (!archived.is_array())
-            throw std::runtime_error(
-                "The overworld draft has an invalid screen archive.");
+            throw std::runtime_error(std::string(
+                tr(MakerText::TheOverworldDraftHasAnInvalidScreenArchive)));
         for (const auto& screen : archived)
             draft.archivedScreens.push_back(decodeScreen(screen, name));
     }

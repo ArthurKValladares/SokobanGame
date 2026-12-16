@@ -7,6 +7,7 @@
 #include "engine/RenderFrameBuilder.hpp"
 #include "engine/Rules.hpp"
 #include "engine/render/CameraConfig.hpp"
+#include "engine/text/MakerText.hpp"
 #include "engine/ui/InputPrompts.hpp"
 #include "engine/ui/MakerElevatorShaft.hpp"
 #include "engine/ui/MakerHelp.hpp"
@@ -390,7 +391,7 @@ void populateMakerLinkInspector(
         }
     };
     if (endpoint.kind == LinkKind::GateColor) {
-        view.inspector.detail = "Click a regular gate to color it red. This emitter's color is fixed.";
+        view.inspector.detail = tr(MakerText::ClickARegularGateToColor);
         return;
     }
     if (endpoint.kind == LinkKind::Portal) {
@@ -402,8 +403,8 @@ void populateMakerLinkInspector(
                 continue;
             if (group.portals.size() == 2) {
                 addPeers(group.portals, LinkKind::Portal);
-                view.connectionLabel =
-                    "Portal pair " + std::to_string(pairNumber);
+                view.connectionLabel = trf(
+                    MakerText::PortalPairNumber, { { "number", pairNumber } });
                 view.title = view.connectionLabel;
                 view.inspector.groupColor = color;
             }
@@ -411,11 +412,10 @@ void populateMakerLinkInspector(
             break;
         }
         view.inspector.detail = !view.peers.empty()
-            ? "These two portals lead to each other."
+            ? tr(MakerText::TheseTwoPortalsLeadToEach)
             : view.inspector.canDisconnect
-            ? "More than two portals share this pair. Unpair this portal to "
-              "change its exit."
-            : "Click another unpaired portal to set its exit.";
+            ? tr(MakerText::MoreThanTwoPortalsShareThis)
+            : tr(MakerText::ClickAnotherUnpairedPortalToSet);
         return;
     }
 
@@ -430,10 +430,10 @@ void populateMakerLinkInspector(
     const auto addGroup = [&](Vec3 groupColor, std::string_view name) {
         view.groupColors.push_back(groupColor);
         view.groupNames.push_back(
-            name.empty()
-                ? (object ? "Existing sync group " : "Existing device group ") +
-                    std::to_string(view.groupColors.size())
-                : std::string(name));
+            name.empty() ? trf(object ? MakerText::ExistingSyncGroup
+                                      : MakerText::ExistingDeviceGroup,
+                               { { "number", view.groupColors.size() } })
+                         : std::string(name));
     };
     for (const auto& group : groups) {
         const auto name = editor.linkGroupName(groupKind, group.color);
@@ -468,13 +468,11 @@ void populateMakerLinkInspector(
     view.inspector.canDisconnect =
         !view.peers.empty() || view.inspector.activeGroup.has_value();
     view.inspector.detail = object
-        ? "Click another movable object or choose a group. Group members copy "
-          "successful moves."
-        : source
-        ? "Click a device to connect it to this signal source."
+        ? tr(MakerText::ClickAnotherMovableObjectOrChoose)
+        : source ? tr(MakerText::ClickADeviceToConnectIt)
         : makerLinkTile(editor, endpoint) == TileType::Gate
-        ? "Click a pressure plate, button, or lever to drive this gate, or a red beam emitter to color it red."
-        : "Click a pressure plate, button, or lever to drive this device.";
+        ? tr(MakerText::ClickAPressurePlateButtonOr)
+        : tr(MakerText::ClickAPressurePlateButtonOrLeverTo);
     if (endpoint.kind == LinkKind::Device &&
         makerLinkTile(editor, endpoint) == TileType::Elevator) {
         const auto& elevators = editor.elevators();
@@ -488,14 +486,14 @@ void populateMakerLinkInspector(
                 elevator->levels.end();
         }
         if (elevator != elevators.end() && elevator->levels.size() < 2) {
-            view.inspector.detail = "Use Edit Route to add stops. Connect a signal source to move the platform.";
+            view.inspector.detail = tr(MakerText::UseEditRouteToAddStops);
         }
     }
     if (view.inspector.activeGroup) {
         view.connectionLabel = view.groupNames[*view.inspector.activeGroup];
         view.inspector.groupColor = color;
     } else if (!view.peers.empty()) {
-        view.connectionLabel = "Signal connection";
+        view.connectionLabel = tr(MakerText::SignalConnection);
     }
 }
 
@@ -514,16 +512,15 @@ void populateMakerOverworldPortalInspector(
     }
     view.inspector.canDisconnect = !view.peers.empty();
     if (view.peers.size() == 1) {
-        view.connectionLabel = "Portal pair";
+        view.connectionLabel = tr(MakerText::PortalPair);
         view.title = view.connectionLabel;
         if (const auto* portal = maker.overworldPortalAt(endpoint.cell))
             view.inspector.groupColor = portal->color;
-        view.inspector.detail = "These two portals lead to each other.";
+        view.inspector.detail = tr(MakerText::TheseTwoPortalsLeadToEach);
     } else {
         view.inspector.detail = view.inspector.canDisconnect
-            ? "More than two portals share this pair. Unpair this portal to "
-              "change its exit."
-            : "Click another unpaired portal to set its exit.";
+            ? tr(MakerText::MoreThanTwoPortalsShareThis)
+            : tr(MakerText::ClickAnotherUnpairedPortalToSet);
     }
 }
 
@@ -1142,8 +1139,9 @@ void MakerController::applyElevatorPlacement(const MakerElevatorPlacementAction&
         if (!validLayer(action.layer)) return;
         if (std::ranges::find(stops, action.layer) == stops.end()) {
             if (stops.size() >= maximumElevatorStops) {
-                placement.error = "An elevator can have up to " +
-                    std::to_string(maximumElevatorStops) + " stops.";
+                placement.error =
+                    trf(MakerText::ElevatorStopLimit,
+                        { { "count", maximumElevatorStops } });
                 break;
             }
             stops.push_back(action.layer);
@@ -1155,9 +1153,9 @@ void MakerController::applyElevatorPlacement(const MakerElevatorPlacementAction&
         const auto from = std::ranges::find(stops, action.fromLayer);
         if (from == stops.end() || action.fromLayer == action.layer) return;
         if (action.fromLayer == placement.cell.z)
-            placement.error = "The starting stop stays on the platform's layer.";
+            placement.error = tr(MakerText::TheStartingStopStaysOnThe);
         else if (std::ranges::find(stops, action.layer) != stops.end())
-            placement.error = "That layer already has a stop.";
+            placement.error = tr(MakerText::ThatLayerAlreadyHasAStop);
         else {
             *from = action.layer;
             placement.selectedLayer = action.layer;
@@ -1426,8 +1424,9 @@ void MakerController::openColorDialog(
     host_.blurTextInput();
     ui_.cancelPointerInteraction();
     hover_.reset();
-    const std::string title =
-        groupName.empty() ? "Group Color" : std::string(groupName) + " Color";
+    const std::string title = groupName.empty()
+        ? std::string(tr(MakerText::GroupColor))
+        : trf(MakerText::NamedGroupColor, { { "name", groupName } });
     colorPicker_.open(color, title);
     colorDialog_ = ColorDialog { .endpoint = endpoint, .initial = color };
 }
@@ -1506,14 +1505,14 @@ void MakerController::drawColorDialog(
             const auto status = session_->status();
             colorPicker_.setError(
                 !sameGroup || status.empty()
-                    ? "The selected group is unavailable."
+                    ? tr(MakerText::TheSelectedGroupIsUnavailable)
                     : status);
             queueSound(UiSound::Error);
         }
     } else if (
         action.command == Command::CopyHex &&
         !SDL_SetClipboardText(action.hex.c_str())) {
-        colorPicker_.setError("Could not copy the color to the clipboard.");
+        colorPicker_.setError(tr(MakerText::CouldNotCopyTheColorTo));
         queueSound(UiSound::Error);
     }
 }
@@ -1646,8 +1645,13 @@ void MakerController::openDraftDialog(
             if (!dialog.repositoryPublishRoot.empty()) {
                 for (const auto& entry : campaignLibrary_.archivedPuzzles(dialog.repositoryPublishRoot)) {
                     const auto number = std::to_string(entry.id.value);
-                    dialog.archivedPuzzles.push_back({ "repository/" + number,
-                        entry.name.empty() ? "Puzzle " + number : entry.name + " (#" + number + ")", entry.id });
+                    dialog.archivedPuzzles.push_back(
+                        { "repository/" + number,
+                          entry.name.empty()
+                              ? trf(MakerText::PuzzleNumber,
+                                    { { "number", number } })
+                              : entry.name + " (#" + number + ")",
+                          entry.id });
                 }
             }
         } catch (const std::exception& error) {
@@ -1657,7 +1661,8 @@ void MakerController::openDraftDialog(
         refreshRepositoryScreenIds(*session_, campaign_, &dialog.error);
         dialog.archivedScreens = session_->archivedOverworldScreens();
         for (const auto id : dialog.archivedScreens)
-            dialog.names.push_back("Screen " + std::to_string(id));
+            dialog.names.push_back(
+                trf(MakerText::ScreenNumber, { { "number", id } }));
     } else if (mode == MakerDraftDialogMode::GroundTexture) {
         for (const auto& texture : assetManifest_.textures())
             dialog.names.push_back(texture.name);
@@ -1791,7 +1796,7 @@ void MakerController::switchWorkspace(std::optional<CampaignInfo> campaign, bool
     applyAutosaveResults();
     if (std::ranges::any_of(autosaves_, &AutosaveSlot::writeError))
         throw std::runtime_error(
-            "Could not save the working edits before switching campaigns.");
+            std::string(tr(MakerText::CouldNotSaveTheWorkingEdits)));
 
     if (draftDialog_) closeDraftDialog();
     elevatorPlacement_.reset();
@@ -1916,7 +1921,7 @@ void MakerController::handleCampaignAction(const MakerDraftDialogAction& action)
             if (mode == MakerDraftDialogMode::Campaigns && campaign_) {
                 saveCampaignDrafts();
                 campaign_ = campaignLibrary_.publish(*campaign_);
-                campaignStatus_ = "Saved for play. Choose this campaign on the title screen.";
+                campaignStatus_ = tr(MakerText::SavedForPlayChooseThisCampaign);
                 openDraftDialog(MakerDraftDialogMode::Campaigns);
             }
             return;
@@ -1931,9 +1936,7 @@ void MakerController::handleCampaignAction(const MakerDraftDialogAction& action)
             return;
         case Command::SubmitCampaign:
             draftDialog_->error.clear();
-            campaignStatus_ =
-                "Submission is offline until a campaign server is available. "
-                "Your campaign stays on this device.";
+            campaignStatus_ = tr(MakerText::SubmissionIsOfflineUntilACampaign);
             return;
         case Command::StandaloneDrafts:
             switchWorkspace(std::nullopt);
@@ -1945,7 +1948,8 @@ void MakerController::handleCampaignAction(const MakerDraftDialogAction& action)
                     throw std::runtime_error("The repository destination changed. Reopen Campaigns to publish.");
                 saveCampaignDrafts();
                 host_.publishSourceCampaign(campaignLibrary_, *campaign_, root);
-                campaignStatus_ = "Published the official campaign to the repository and refreshed this build's copy.";
+                campaignStatus_ =
+                    tr(MakerText::PublishedTheOfficialCampaignToThe);
                 openDraftDialog(MakerDraftDialogMode::Campaigns);
             } else if (mode == MakerDraftDialogMode::ConfirmRemoveCampaign) {
                 // The host may switch this workspace before removing the on-disk campaign.
@@ -1958,13 +1962,13 @@ void MakerController::handleCampaignAction(const MakerDraftDialogAction& action)
                     throw;
                 }
                 campaignStatus_ = id == CampaignLibrary::defaultId
-                    ? "Restored the shipped campaign."
-                    : "Deleted " + name + ".";
+                    ? std::string(tr(MakerText::RestoredTheShippedCampaign))
+                    : trf(MakerText::DeletedCampaign, { { "name", name } });
                 openDraftDialog(MakerDraftDialogMode::Campaigns);
                 checkRecovery();
             } else if (mode == MakerDraftDialogMode::RenameCampaign && campaign_) {
                 host_.renameCampaign(campaign_->id, action.name);
-                campaignStatus_ = "Campaign renamed.";
+                campaignStatus_ = tr(MakerText::CampaignRenamed);
                 openDraftDialog(MakerDraftDialogMode::Campaigns);
             } else if (mode == MakerDraftDialogMode::NewCampaign) {
                 switchWorkspace(campaignLibrary_.create(action.name, action.width, action.height));
@@ -1972,9 +1976,8 @@ void MakerController::handleCampaignAction(const MakerDraftDialogAction& action)
                 mode == MakerDraftDialogMode::CampaignFromOverworld &&
                 !campaign_ && session_->overworld()) {
                 if (std::ranges::any_of(autosaves_, &AutosaveSlot::unresolved))
-                    throw std::runtime_error(
-                        "Recover or discard the pending working edits before "
-                        "copying this overworld.");
+                    throw std::runtime_error(std::string(
+                        tr(MakerText::RecoverOrDiscardThePendingWorking)));
                 switchWorkspace(campaignLibrary_.createFromDraft(action.name, session_->overworldDraft()));
             } else if (mode == MakerDraftDialogMode::OpenCampaign) {
                 const auto found =
@@ -2008,10 +2011,10 @@ std::string_view MakerController::selectorLabel(
             return saved->name;
         }
         if (selector->draftId || selector->draftName)
-            return "Missing saved puzzle";
-        if (selector->target) return "Legacy puzzle";
+            return tr(MakerText::MissingSavedPuzzle);
+        if (selector->target) return tr(MakerText::LegacyPuzzle);
     }
-    return "Unassigned Puzzle Selector";
+    return tr(MakerText::UnassignedPuzzleSelector);
 }
 
 bool MakerController::recoveryMatchesSaved(
@@ -2076,8 +2079,9 @@ void MakerController::openRecovery(MakerRecoveryKind kind, bool confirmDiscard)
     if (!slot.unresolved()) return;
     const auto mode = confirmDiscard ? MakerDraftDialogMode::DiscardAutosave
                                      : MakerDraftDialogMode::RecoverAutosave;
-    std::string name = kind == MakerRecoveryKind::Puzzle ? "Untitled Puzzle"
-                                                         : "Untitled Overworld";
+    std::string name = kind == MakerRecoveryKind::Puzzle
+        ? std::string(tr(MakerText::UntitledPuzzle))
+        : std::string(tr(MakerText::UntitledOverworld));
     if (slot.pending) {
         const auto* saved = makerPuzzleFromCatalog(
             savedPuzzles_, slot.pending->draftId, std::nullopt);
@@ -2275,7 +2279,9 @@ void MakerController::handlePuzzleArchiveAction(const MakerDraftDialogAction& ac
                 : draftStore_.restoreArchivedPuzzle(puzzle->key);
             refreshSavedPuzzles();
             if (origin == Mode::Campaigns)
-                campaignStatus_ = "Restored " + restored.name + " to the shared puzzle library.";
+                campaignStatus_ =
+                    trf(MakerText::RestoredToSharedLibrary,
+                        { { "name", restored.name } });
             goBack(restored.name);
         }
     } catch (const std::exception& error) {
@@ -2408,7 +2414,7 @@ void MakerController::applyDraftDialogAction(
                     openDraftDialog(mode, saved->name);
                     draftDialog_->savedPuzzleId = saved->id;
                 } else {
-                    dialog.error = "This saved puzzle is no longer available.";
+                    dialog.error = tr(MakerText::ThisSavedPuzzleIsNoLonger);
                 }
             }
         } catch (const std::exception& error) {
@@ -2475,7 +2481,7 @@ void MakerController::applyDraftDialogAction(
                     draftStore_.deleteOverworld(dialog.pendingName);
                 }
             } else {
-                dialog.error = "This saved puzzle is no longer available.";
+                dialog.error = tr(MakerText::ThisSavedPuzzleIsNoLonger);
                 return;
             }
         } catch (const std::exception& error) {
@@ -2507,7 +2513,7 @@ void MakerController::applyDraftDialogAction(
         const auto& elevators = maker.editor().elevators();
         const auto elevator = std::ranges::find(elevators, *dialog.itemCell, &Puzzle::Elevator::cell);
         if (elevator == elevators.end()) {
-            dialog.error = "This elevator is no longer on the board.";
+            dialog.error = tr(MakerText::ThisElevatorIsNoLongerOn);
             return;
         }
         std::string inputError;
@@ -2539,8 +2545,7 @@ void MakerController::applyDraftDialogAction(
                         ? std::nullopt
                         : draftStore_.findPuzzleById(action.puzzleId);
                     if (!saved && !action.name.empty()) {
-                        dialog.error =
-                            "This saved puzzle is no longer available.";
+                        dialog.error = tr(MakerText::ThisSavedPuzzleIsNoLonger);
                         return;
                     }
                     const auto name =
@@ -2621,7 +2626,7 @@ void MakerController::applyDraftDialogAction(
             closeDraftDialog();
         else
             dialog.error = maker.status().empty()
-                ? "Select a link endpoint first."
+                ? tr(MakerText::SelectALinkEndpointFirst)
                 : maker.status();
         return;
     }
@@ -2856,11 +2861,14 @@ std::string MakerController::playtestSelectorHint(
 {
     const auto& playtest = *playtest_;
     if (!selector.draftName && !selector.draftId)
-        return "Attach a saved puzzle to this selector in Maker.";
+        return std::string(tr(MakerText::AttachASavedPuzzleToThis));
     const auto* target = playtestTarget(selector);
     if (!target)
-        return "Saved puzzle missing: " +
-            selector.draftName.value_or("Puzzle Selector target");
+        return trf(
+            MakerText::SavedPuzzleMissing,
+            { { "name",
+                selector.draftName.value_or(
+                    std::string(tr(MakerText::PuzzleSelectorTarget))) } });
     if (const auto error = playtest.invalidPuzzles.find(target->id);
         error != playtest.invalidPuzzles.end()) {
         return error->second;
@@ -2872,8 +2880,10 @@ std::string MakerController::playtestSelectorHint(
         const auto* required =
             prerequisite ? playtestTarget(*prerequisite) : nullptr;
         return required
-            ? "Complete " + required->name + " to unlock " + target->name + "."
-            : "The prerequisite selector needs a saved puzzle attached.";
+            ? trf(MakerText::CompleteToUnlock,
+                  { { "required", required->name },
+                    { "target", target->name } })
+            : std::string(tr(MakerText::ThePrerequisiteSelectorNeedsASaved));
     }
     return target->name;
 }
@@ -3076,10 +3086,11 @@ std::string_view MakerController::boardCursorHint()
     }
     if (!current) {
         boardCursorHint_.device = device;
-        boardCursorHint_.text =
-            makerHelp::boardCursorDirectionsLabel(bindings, device);
-        boardCursorHint_.text += gamepad ? " to move. Confirm uses the tool."
-                                         : " to move. Enter uses the tool.";
+        boardCursorHint_.text = trf(
+            gamepad ? MakerText::BoardCursorHintGamepad
+                    : MakerText::BoardCursorHintKeyboard,
+            { { "keys",
+                makerHelp::boardCursorDirectionsLabel(bindings, device) } });
     }
     return boardCursorHint_.text;
 }
@@ -3300,9 +3311,11 @@ void MakerController::drawOverworldMap(
         }
         view_.beginOverworldMap();
         if (!changed) {
-            const auto number = std::to_string(action.screen);
-            openDraftDialog(MakerDraftDialogMode::ArchivedScreens, "Screen " + number,
-                "Could not restore screen " + number + ". " + failure);
+            openDraftDialog(
+                MakerDraftDialogMode::ArchivedScreens,
+                trf(MakerText::ScreenNumber, { { "number", action.screen } }),
+                trf(MakerText::CouldNotRestoreScreen,
+                    { { "screen", action.screen }, { "reason", failure } }));
             return;
         }
         queueSound(UiSound::Confirm);
@@ -3466,7 +3479,8 @@ void MakerController::drawPlaytestWorkspace(
                 ui_,
                 layout,
                 board.solved,
-                playtest.puzzle ? "Return to Overworld" : "Return to Maker",
+                playtest.puzzle ? tr(MakerText::ReturnToOverworld)
+                                : tr(MakerText::ReturnToMaker),
                 hint) == MakerCommand::ReturnToMaker) {
             exitPlaytestBoard();
         } else if (const auto cell = board.session.readingLectern()) {
@@ -3773,8 +3787,7 @@ void MakerController::buildLinkOverlay(WorkspaceFrame& frame)
     const PuzzleEditor& editor = maker.editor();
     if (frame.connecting) {
         frame.wiring.inspector.detail =
-            "Select a device, signal source, portal, movable object, or red beam emitter on the "
-            "board.";
+            tr(MakerText::SelectADeviceSignalSourcePortal);
         if (frame.selectedLink) {
             if (maker.overworld() &&
                 frame.selectedLink->kind == LinkKind::Portal) {
@@ -3853,9 +3866,9 @@ void MakerController::buildLinkOverlay(WorkspaceFrame& frame)
             if (const auto target = makerLinkTile(maker, *endpoint);
                 target != frame.boardTile &&
                 makerScreenContains(editor, endpoint->cell)) {
-                frame.coveredLinkHint = "Connect to " +
-                    std::string(makerTileGuide::name(target)) +
-                    " under this tile";
+                frame.coveredLinkHint =
+                    trf(MakerText::ConnectToUnderTile,
+                        { { "tile", makerTileGuide::name(target) } });
             }
         }
         frame.wiring.inspector.title = frame.wiring.title;
@@ -3877,14 +3890,13 @@ void MakerController::buildSelectorOverlay(WorkspaceFrame& frame)
         frame.wiring.inspector.kind = MakerLinkInspector::Kind::Selector;
         frame.wiring.inspector.canClear = source.has_value();
         frame.wiring.inspector.detail = source
-            ? "Click the puzzle this prerequisite unlocks. Click the same "
-              "destination again to remove the connection."
-            : "Click a Puzzle Selector to choose the prerequisite.";
+            ? tr(MakerText::ClickThePuzzleThisPrerequisiteUnlocks)
+            : tr(MakerText::ClickAPuzzleSelectorToChoose);
         if (source) {
             if (const auto* selector = maker.puzzleSelectorAt(*source)) {
                 frame.wiring.title = std::string(selectorLabel(selector));
             } else {
-                frame.wiring.title = "Prerequisite selected";
+                frame.wiring.title = tr(MakerText::PrerequisiteSelected);
             }
         }
         const auto projectSelector =
@@ -3909,20 +3921,26 @@ void MakerController::buildSelectorOverlay(WorkspaceFrame& frame)
             const Vec4 color = highlight ? selected : connected;
             if (from && to)
                 frame.wiring.lines.push_back(
-                    { *from, *to, color, highlight ? "Unlocks" : "", true });
+                    { *from,
+                      *to,
+                      color,
+                      highlight ? tr(MakerText::Unlocks) : "",
+                      true });
             if (source == connection.source) {
                 if (to) frame.wiring.markers.push_back({ *to, color, false });
                 frame.wiring.members.push_back(
-                    "Unlocks " +
-                    std::string(selectorLabel(
-                        maker.puzzleSelectorAt(connection.destination))));
+                    trf(MakerText::UnlocksName,
+                        { { "name",
+                            selectorLabel(maker.puzzleSelectorAt(
+                                connection.destination)) } }));
             } else if (source == connection.destination) {
                 if (from)
                     frame.wiring.markers.push_back({ *from, color, false });
                 frame.wiring.members.push_back(
-                    "Requires " +
-                    std::string(selectorLabel(
-                        maker.puzzleSelectorAt(connection.source))));
+                    trf(MakerText::RequiresName,
+                        { { "name",
+                            selectorLabel(maker.puzzleSelectorAt(
+                                connection.source)) } }));
             }
         }
         if (source) {
@@ -3999,9 +4017,8 @@ void MakerController::resolvePlacementHint(WorkspaceFrame& frame)
         maker.decorationPlacementPreviews(*hover_).empty()) {
         frame.placementError =
             editor.tileDecorationBrush().style == TileDecorations::Style::Fence
-            ? "Choose an exposed stone or cliff wall edge. Existing fence "
-              "sections are already filled."
-            : "Place tile decorations on a board surface.";
+            ? tr(MakerText::ChooseAnExposedStoneOrCliff)
+            : tr(MakerText::PlaceTileDecorationsOnABoard);
     }
     if (frame.hoveredSelector && frame.painting && !frame.moving &&
         !maker.placingTileDecoration() && !keys.pickModifier &&
@@ -4019,12 +4036,13 @@ std::string_view MakerController::placementHint(
     const PuzzleEditor& editor = maker.editor();
     if (frame.inspecting && maker.overworld() && frame.hovered &&
         !makerScreenContains(editor, *frame.hovered)) {
-        return "Switch to this screen to edit its tile properties.";
+        return tr(MakerText::SwitchToThisScreenToEdit);
     }
     if (frame.area.mode == AreaMode::Paste && frame.areaHovered &&
         !frame.validPaste) {
-        return maker.overworld() ? "The copied area must fit on this screen."
-                                 : "The copied area must fit on the board.";
+        return maker.overworld()
+            ? tr(MakerText::TheCopiedAreaMustFitOn)
+            : tr(MakerText::TheCopiedAreaMustFitOnTheBoard);
     }
     if (!frame.selectorHint.empty()) return frame.selectorHint;
     if (!frame.showPlacementHint) return frame.coveredLinkHint;
@@ -4032,14 +4050,13 @@ std::string_view MakerController::placementHint(
     if (maker.placingTileDecoration()) {
         return editor.tileDecorationBrush().style ==
                 TileDecorations::Style::Fence
-            ? "Drag to add fence sections. Rotate to choose the wall edge."
-            : "Drag to add tile decorations. Erase removes decorations from "
-              "the surface.";
+            ? tr(MakerText::DragToAddFenceSectionsRotate)
+            : tr(MakerText::DragToAddTileDecorationsErase);
     }
     if (frame.newOverworldScreen)
-        return "Paint here to create an overworld screen.";
+        return tr(MakerText::PaintHereToCreateAnOverworld);
     if (maker.placingSelector())
-        return makerTileGuide::puzzleSelector.placementHint;
+        return makerTileGuide::puzzleSelector().placementHint;
     return makerTileGuide::forTile(frame.brush, maker.overworld())
         .placementHint;
 }
@@ -4059,10 +4076,16 @@ void MakerController::buildPropertyPanel(WorkspaceFrame& frame)
             }
         }
         if (const auto& route = frame.properties->minecartRoute) {
-            frame.minecartRoute = route->loop ? "Loop" : "Out and back";
-            frame.minecartRoute += " | " + std::to_string(route->cells) +
-                " cells, " + std::to_string(route->stops) +
-                (route->stops == 1 ? " stop" : " stops");
+            frame.minecartRoute = trf(
+                MakerText::MinecartRouteSummary,
+                { { "kind",
+                    tr(route->loop ? MakerText::Loop : MakerText::OutAndBack) },
+                  { "cells",
+                    trn(MakerText::RouteCells,
+                        static_cast<long long>(route->cells)) },
+                  { "stops",
+                    trn(MakerText::RouteStops,
+                        static_cast<long long>(route->stops)) } });
         }
         frame.elevatorStops = makerElevatorStopsText(frame.properties->elevatorStops);
         frame.propertyPanel = {
@@ -4136,7 +4159,7 @@ void MakerController::drawWorkspaceView(WorkspaceFrame& frame)
         .canRedo = maker.canRedo(),
         .hovered = frame.area.mode ? frame.areaHovered : frame.connecting || frame.ordering || frame.inspecting ? frame.hovered : hover_,
         .status = maker.status().empty() && host_.boardAssetsLoading()
-            ? "Loading board assets" : maker.status(),
+            ? tr(MakerText::LoadingBoardAssets) : maker.status(),
         .draftName = maker.draftName(),
         .campaignName = campaign_ ? std::string_view(campaign_->name) : std::string_view{},
         .unsavedChanges = maker.hasUnsavedChanges(),
@@ -4257,9 +4280,9 @@ bool MakerController::drawModal(WorkspaceFrame& frame)
                             named.name, lightingMoodName(preset));
                     });
                 moodDialog_->setError(
-                    reserved ? "Preset names are reserved. Choose another name."
-                             : "Avoid control characters and spaces at the "
-                               "ends of the name.");
+                    reserved
+                        ? tr(MakerText::PresetNamesAreReservedChooseAnother)
+                        : tr(MakerText::AvoidControlCharactersAndSpacesAt));
                 queueSound(UiSound::Error);
                 return true;
             }
@@ -4497,11 +4520,10 @@ bool MakerController::applyCommand(WorkspaceFrame& frame)
         break;
     case MakerCommand::Campaigns:
         campaignStatus_ = campaign_
-            ? "Save Campaign for Play makes your overworld and its linked puzzles "
-              "available on the title screen."
-            : maker.overworld() ? "Create from This Overworld copies the map and its "
-                                  "puzzle links into a new campaign."
-                                : "Create a campaign or open one to edit its overworld.";
+            ? tr(MakerText::SaveCampaignForPlayMakesYour)
+            : maker.overworld()
+            ? tr(MakerText::CreateFromThisOverworldCopiesThe)
+            : tr(MakerText::CreateACampaignOrOpenOne);
         openDraftDialog(MakerDraftDialogMode::Campaigns);
         return true;
     case MakerCommand::ToggleToolbarOverflow:

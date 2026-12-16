@@ -1,4 +1,5 @@
 #include "engine/MakerController.hpp"
+#include "engine/text/MakerText.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -24,7 +25,8 @@ void MakerController::populateMeshModels(DraftDialog& dialog)
     }
     std::ranges::sort(dialog.names);
     for (const auto& path : host_.unregisteredDecorationMeshes()) {
-        auto label = path.generic_string() + " (add to manifest)";
+        auto label = trf(
+            MakerText::AddToManifest, { { "path", path.generic_string() } });
         dialog.sourceMeshes.emplace(label, path);
         dialog.names.push_back(std::move(label));
     }
@@ -78,7 +80,7 @@ void MakerController::handleMeshDecorationAction(const MakerMeshDecorationAction
             host_.blurTextInput();
             ui_.cancelPointerInteraction();
             const auto color = edited.pointLight->color;
-            colorPicker_.open(color, "Point Light Color");
+            colorPicker_.open(color, tr(MakerText::PointLightColor));
             colorDialog_ = ColorDialog { .meshLight = editor.selectedDecorationIndex(), .initial = color };
         }
         return;
@@ -115,13 +117,13 @@ void MakerController::submitMeshDialog(std::string_view value)
         if (const auto source = dialog.sourceMeshes.find(model); source != dialog.sourceMeshes.end()) {
             const auto registered = host_.registerDecorationMesh(source->second);
             if (!registered) {
-                dialog.error = "Could not register this mesh. See the asset log for details.";
+                dialog.error = tr(MakerText::CouldNotRegisterThisMeshSee);
                 return;
             }
             model = *registered;
         }
         if (!assetManifest_.findModelIdByName(model) || TileDecorations::isTileDecoration(model)) {
-            dialog.error = "Choose a mesh from the list.";
+            dialog.error = tr(MakerText::ChooseAMeshFromTheList);
             return;
         }
         session_->selectMeshDecoration(std::move(model));
@@ -132,14 +134,17 @@ void MakerController::submitMeshDialog(std::string_view value)
     const auto* selected = session_->editor().selectedDecoration();
     const auto& field = makerMeshFieldInfo(dialog.meshField);
     if (!selected || (!field.transform && !selected->pointLight)) {
-        dialog.error = "Select a decoration to edit.";
+        dialog.error = tr(MakerText::SelectADecorationToEdit);
         return;
     }
     float number = 0;
     const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), number);
     if (error != std::errc{} || end != value.data() + value.size() || !std::isfinite(number) ||
         number < field.minimum || number > field.maximum) {
-        dialog.error = "Enter a value from " + numberText(field.minimum) + " to " + numberText(field.maximum) + ".";
+        dialog.error =
+            trf(MakerText::EnterValueRange,
+                { { "minimum", numberText(field.minimum) },
+                  { "maximum", numberText(field.maximum) } });
         return;
     }
     auto edited = *selected;
@@ -161,7 +166,7 @@ void MakerController::applyMeshLightColor(Vec3 color)
             return;
         }
     }
-    colorPicker_.setError("The selected light is unavailable.");
+    colorPicker_.setError(tr(MakerText::TheSelectedLightIsUnavailable));
     queueSound(UiSound::Error);
 }
 

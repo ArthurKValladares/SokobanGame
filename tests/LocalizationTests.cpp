@@ -8,6 +8,8 @@
 #include <algorithm>
 #include <array>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <limits>
 #include <set>
 #include <span>
@@ -18,6 +20,18 @@
 namespace {
 
 using namespace sokoban;
+
+// Enough of JSON's string escaping for prose: quotes and backslashes.
+std::string jsonQuoted(std::string_view text)
+{
+    std::string quoted = "\"";
+    for (const char character : text) {
+        if (character == '"' || character == '\\') quoted += '\\';
+        quoted += character;
+    }
+    quoted += '"';
+    return quoted;
+}
 
 bool mentions(const std::vector<std::string>& problems, std::string_view needle)
 {
@@ -263,6 +277,38 @@ void languageFilesAreChecked()
     CHECK(mentions(
         loadLanguageCatalog("no/such/file.json").problems,
         "could not be opened"));
+
+    // Campaign prose is keyed by the text as authored.
+    const auto prose = parseLanguageCatalog(R"json({
+        "format": 1, "language": "pt-BR", "name": "Test", "strings": {},
+        "campaign": {
+            "Push the rock.": "Empurre a pedra.",
+            "Move with <!Move Up!>": "Mova-se com <!Move Up!>",
+            "Untranslated": ""
+        }
+    })json");
+    CHECK(prose.ok());
+    CHECK(prose.catalog.campaign.size() == 2);
+    CHECK(prose.catalog.findCampaign("Push the rock.") == "Empurre a pedra.");
+    CHECK(prose.catalog.findCampaign("Untranslated").empty());
+    CHECK(prose.catalog.findCampaign("Push the rock").empty());
+    CHECK(prose.catalog.translated == 0);
+    CHECK(mentions(
+        parseLanguageCatalog(
+            R"json({"format":1,"language":"x","name":"y","strings":{},
+                "campaign":{"Move with <!Move Up!>":"Mova-se"}})json")
+            .problems,
+        "placeholders differ"));
+    CHECK(mentions(
+        parseLanguageCatalog(
+            R"json({"format":1,"language":"x","name":"y","strings":{},"campaign":[]})json")
+            .problems,
+        "\"campaign\" must be"));
+    CHECK(mentions(
+        parseLanguageCatalog(
+            R"json({"format":1,"language":"x","name":"y","strings":{},"campaign":{"A":1}})json")
+            .problems,
+        "must be text"));
 }
 
 void sourceTemplateRoundTrips()
@@ -299,6 +345,8 @@ void activeLanguageDrivesLookup()
     })");
     CHECK(portuguese.ok());
     std::vector<LanguageCatalog> installed;
+    portuguese.catalog.campaign.push_back(
+        { "Push the rock.", "Empurre a pedra." });
     installed.push_back(std::move(portuguese.catalog));
     installed.push_back(pseudoLanguageCatalog());
     localization::installLanguages(std::move(installed));
@@ -318,10 +366,14 @@ void activeLanguageDrivesLookup()
     CHECK(available[2].tag == pseudoLanguageTag);
 
     const std::string_view englishBack = tr(CommonText::Back);
+    CHECK(localization::campaignText("Push the rock.") == "Push the rock.");
     {
         const localization::ScopedLanguage language("pt-br");
         CHECK(localization::activeLanguage() == "pt-BR");
         CHECK(tr(CommonText::Back) == "Voltar");
+        CHECK(
+            localization::campaignText("Push the rock.") == "Empurre a pedra.");
+        CHECK(localization::campaignText("Pull the rock.") == "Pull the rock.");
         // Untranslated strings read in English.
         CHECK(tr(CommonText::Cancel) == "Cancel");
         CHECK(
@@ -406,6 +458,21 @@ void shippedLanguagesAreValid()
 {
     TEST("shipped");
     const std::filesystem::path assets = SOKOBAN_TEST_ASSET_DIR;
+    // A campaign translation is keyed by the authored text, so rewording a
+    // lectern orphans its translation. The shipped campaign stores that text
+    // as a JSON string, which is how it is looked for here.
+    std::string shippedCampaign;
+    const std::filesystem::path campaign = assets.parent_path() / "campaign";
+    if (std::filesystem::is_directory(campaign)) {
+        for (const auto& entry :
+             std::filesystem::recursive_directory_iterator(campaign)) {
+            if (!entry.is_regular_file()) continue;
+            std::ifstream input(entry.path(), std::ios::binary);
+            shippedCampaign.append(std::istreambuf_iterator<char>(input), {});
+            shippedCampaign += '\n';
+        }
+    }
+    CHECK(!shippedCampaign.empty());
     for (const std::string_view tag : config::shippedLanguages) {
         const auto file = languageFilePath(assets, tag);
         const auto result = loadLanguageCatalog(file);
@@ -416,6 +483,17 @@ void shippedLanguagesAreValid()
         }
         CHECK(result.catalog.tag == tag);
         CHECK(!result.catalog.name.empty());
+        for (const auto& prose : result.catalog.campaign) {
+            if (shippedCampaign.find(jsonQuoted(prose.authored)) !=
+                std::string::npos) {
+                ++checks;
+                continue;
+            }
+            ++failures;
+            std::cerr << "FAIL [shipped] " << file.string()
+                      << ": no shipped lectern says \"" << prose.authored
+                      << "\"\n";
+        }
         std::cout << "language " << tag << ": " << result.catalog.translated
                   << " of " << sourceTextCount() << " strings translated\n";
     }

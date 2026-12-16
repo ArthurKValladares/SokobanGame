@@ -1,4 +1,6 @@
 #include "engine/ui/MakerMoodDialog.hpp"
+#include "engine/text/CommonText.hpp"
+#include "engine/text/MakerText.hpp"
 
 #include "engine/ui/UiControls.hpp"
 #include "engine/ui/UiTheme.hpp"
@@ -18,33 +20,33 @@ constexpr UiControlId firstPreset = 2;
 constexpr UiControlId firstSection = firstPreset + lightingMoods.size();
 
 struct Section {
-    std::string_view label;
+    Text label;
     Vec3 LightingPalette::* color;
     float LightingPalette::* amount = nullptr;
     float colorMax = 1.0f;
     float amountMax = 1.0f;
-    std::string_view amountLabel = "Intensity";
+    Text amountLabel = MakerText::Intensity;
 };
 constexpr std::array sections {
-    Section { "Sun",
+    Section { MakerText::Sun,
               &LightingPalette::sunColor,
               &LightingPalette::sunIntensity,
               1.0f,
               config::maximumSunIntensity },
-    Section { "Ambient",
+    Section { MakerText::Ambient,
               &LightingPalette::ambientColor,
               &LightingPalette::ambientIntensity,
               1.0f,
               config::maximumAmbientLightIntensity },
-    Section { "Sky tint",
+    Section { MakerText::SkyTint,
               &LightingPalette::skyTint,
               nullptr,
               LightingPalette::maximumSkyTint },
-    Section { "Atmosphere", &LightingPalette::atmosphereColor },
-    Section { .label = "Ground fog",
+    Section { MakerText::Atmosphere, &LightingPalette::atmosphereColor },
+    Section { .label = MakerText::GroundFog,
               .color = &LightingPalette::groundFogColor,
               .amount = &LightingPalette::groundFog,
-              .amountLabel = "Fog amount" },
+              .amountLabel = MakerText::FogAmount },
 };
 constexpr UiControlId firstStep = firstSection + sections.size();
 constexpr UiControlId cancelId = firstStep + 8;
@@ -118,9 +120,15 @@ MakerMoodDialog::Action MakerMoodDialog::draw(
     ui.panel(panel, UiPanelPattern::Lattice);
     ui.pushClip(panel);
     ui.heading(
-        bounds(0, 8, width, 26).position, "Custom mood", ink, 23.0f * scale);
+        bounds(0, 8, width, 26).position,
+        tr(MakerText::CustomMood),
+        ink,
+        23.0f * scale);
     ui.text(
-        bounds(0, 40, width, 17).position, "Mood name", mutedInk, 14.0f * scale);
+        bounds(0, 40, width, 17).position,
+        tr(MakerText::MoodName),
+        mutedInk,
+        14.0f * scale);
     nameBounds_ = bounds(0, 59, width, 28);
     textSize_ = 16.0f * scale;
     if (const auto press = ui.mousePressPosition(); press && !pressHandled_)
@@ -134,7 +142,7 @@ MakerMoodDialog::Action MakerMoodDialog::draw(
             .focused = nameFocused_,
             .extendSelection = extendSelection,
             .pressAlreadyHandled = std::exchange(pressHandled_, false),
-            .placeholder = "Name this mood",
+            .placeholder = tr(MakerText::NameThisMood),
             .textSize = textSize_,
         });
     if (nameFocused_) caret_ = field.caret;
@@ -148,9 +156,10 @@ MakerMoodDialog::Action MakerMoodDialog::draw(
         &color.z,
         section.amount ? &(palette.*section.amount) : nullptr,
     };
-    const std::array<std::string_view, 4> labels {
-        "Red", "Green", "Blue", section.amountLabel
-    };
+    const std::array<std::string_view, 4> labels { tr(MakerText::Red),
+                                                   tr(MakerText::Green),
+                                                   tr(MakerText::Blue),
+                                                   section.amountLabel };
     constexpr std::array sliderIds { "maker.mood.red",
                                      "maker.mood.green",
                                      "maker.mood.blue",
@@ -159,7 +168,7 @@ MakerMoodDialog::Action MakerMoodDialog::draw(
     controls[nameId - 1] = { nameId, nameBounds_ };
     ui.text(
         bounds(0, 94, width, 17).position,
-        "Start from a preset",
+        tr(MakerText::StartFromAPreset),
         mutedInk,
         14.0f * scale);
     for (std::size_t i = 0; i < lightingMoods.size(); ++i) {
@@ -173,7 +182,7 @@ MakerMoodDialog::Action MakerMoodDialog::draw(
     }
     ui.text(
         bounds(0, 177, width, 17).position,
-        "Color to edit",
+        tr(MakerText::ColorToEdit),
         mutedInk,
         14.0f * scale);
     ui.paperRect(bounds(width - 24, 178, 24, 14), mutedInk, UiPaper::Swatch, scale);
@@ -278,14 +287,16 @@ MakerMoodDialog::Action MakerMoodDialog::draw(
         std::ranges::any_of(library, [&](const NamedLightingMood& mood) {
             return sameLightingMoodName(mood.name, nameEdit_.text());
         });
-    button(cancelId, "Cancel");
-    button(saveId, updating ? "Update & apply" : "Save & apply");
+    button(cancelId, tr(CommonText::Cancel));
+    button(
+        saveId,
+        updating ? tr(MakerText::UpdateApply) : tr(MakerText::SaveApply));
     const UiRect messageBounds = bounds(0, 454, width, 35);
     if (!error_.empty() || updating) {
         ui.pushClip(messageBounds);
         auto position = messageBounds.position;
         const std::string_view message = error_.empty()
-            ? std::string_view("Updates apply to every screen using this mood.")
+            ? std::string_view(tr(MakerText::UpdatesApplyToEveryScreenUsing))
             : std::string_view(error_);
         for (const auto& line :
              ui.wrapText(message, messageBounds.size.x, 13.0f * scale)) {

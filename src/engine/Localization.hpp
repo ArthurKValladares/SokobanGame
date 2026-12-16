@@ -77,7 +77,18 @@ struct LanguageCatalog {
 
     std::size_t translated = 0;
 
+    // Campaign prose such as lectern text. A campaign is content rather than
+    // code, so its text has no registry row: the file's "campaign" object
+    // maps the text as authored to its translation. Sorted by `authored`.
+    struct AuthoredText {
+        std::string authored;
+        std::string translation;
+    };
+    std::vector<AuthoredText> campaign;
+
     [[nodiscard]] std::string_view find(TextId id) const;
+    [[nodiscard]] std::string_view findCampaign(
+        std::string_view authored) const;
     [[nodiscard]] std::string_view findPlural(
         TextId id,
         PluralCategory category) const;
@@ -149,6 +160,11 @@ void installLanguages(std::vector<LanguageCatalog> languages);
 // False, and English, when no installed language has that tag.
 bool setActiveLanguage(std::string_view tag);
 [[nodiscard]] std::string_view activeLanguage();
+
+// Campaign prose in the active language: the translation when the language
+// file's "campaign" object has one for this text, otherwise the text as
+// authored. The Maker edits the authored text and never calls this.
+[[nodiscard]] std::string_view campaignText(std::string_view authored);
 
 // The available language that best fits what was asked for: `requested`
 // when it names one, otherwise the first of `preferredLocales` ("pt-BR",

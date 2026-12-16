@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <optional>
 #include <string_view>
+#include "engine/text/MakerText.hpp"
 
 namespace sokoban::TileDecorations {
 
@@ -139,27 +140,27 @@ inline constexpr std::array<std::string_view, variantCount> fencePostModels {
     return static_cast<uint8_t>(((mask << turns) | (mask >> (4 - turns))) & 15);
 }
 
-[[nodiscard]] constexpr std::string_view styleLabel(Style style)
+[[nodiscard]] inline std::string_view styleLabel(Style style)
 {
     switch (style) {
-    case Style::Pebbles: return "Pebbles";
-    case Style::Grass: return "Grass";
-    case Style::Moss: return "Moss";
-    case Style::Leaves: return "Fallen Leaves";
-    case Style::Fence: return "Fence";
+    case Style::Pebbles: return tr(MakerText::Pebbles);
+    case Style::Grass: return tr(MakerText::Grass);
+    case Style::Moss: return tr(MakerText::Moss);
+    case Style::Leaves: return tr(MakerText::FallenLeaves);
+    case Style::Fence: return tr(MakerText::Fence);
     }
-    return "Grass";
+    return tr(MakerText::Grass);
 }
 
-[[nodiscard]] constexpr std::string_view layoutLabel(Layout layout)
+[[nodiscard]] inline std::string_view layoutLabel(Layout layout)
 {
     switch (layout) {
-    case Layout::Edge: return "One edge";
-    case Layout::Corner: return "Two adjacent edges";
-    case Layout::Strip: return "Two opposite edges";
-    case Layout::End: return "Three edges";
+    case Layout::Edge: return tr(MakerText::OneEdge);
+    case Layout::Corner: return tr(MakerText::TwoAdjacentEdges);
+    case Layout::Strip: return tr(MakerText::TwoOppositeEdges);
+    case Layout::End: return tr(MakerText::ThreeEdges);
     }
-    return "One edge";
+    return tr(MakerText::OneEdge);
 }
 
 [[nodiscard]] constexpr Brush normalized(Brush brush)

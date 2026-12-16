@@ -277,6 +277,36 @@ void checkTokens(
         list(expected) + ", this has " + list(actual) + ")");
 }
 
+// Campaign prose is keyed by the text as authored, so there is no registry
+// row to check a key against. The action tags must still survive
+// translation, or a lectern would show a prompt for nothing.
+void readCampaign(LanguageParseResult& result, const Json& entries)
+{
+    if (!entries.is_object()) {
+        result.problems.emplace_back(
+            "\"campaign\" must be an object of authored text to translation");
+        return;
+    }
+    for (const auto& [authored, translation] : entries.items()) {
+        const std::string where = "campaign: \"" + authored + "\"";
+        if (!translation.is_string()) {
+            result.problems.push_back(where + ": the translation must be text");
+            continue;
+        }
+        auto text = translation.get<std::string>();
+        if (authored.empty() || text.empty()) continue;
+        checkTokens(result.problems, where, authored, text);
+        result.catalog.campaign.push_back({ authored, std::move(text) });
+    }
+    std::sort(
+        result.catalog.campaign.begin(),
+        result.catalog.campaign.end(),
+        [](const LanguageCatalog::AuthoredText& left,
+           const LanguageCatalog::AuthoredText& right) {
+            return left.authored < right.authored;
+        });
+}
+
 void readDomain(
     LanguageParseResult& result,
     TextDomain domain,
@@ -508,6 +538,19 @@ std::string_view LanguageCatalog::findPlural(TextId id, PluralCategory category)
         });
     if (entry == plurals.end() || entry->id != id) return {};
     return entry->forms[static_cast<std::size_t>(category)];
+}
+
+std::string_view LanguageCatalog::findCampaign(std::string_view authored) const
+{
+    const auto entry = std::lower_bound(
+        campaign.begin(),
+        campaign.end(),
+        authored,
+        [](const AuthoredText& prose, std::string_view key) {
+            return std::string_view(prose.authored) < key;
+        });
+    if (entry == campaign.end() || entry->authored != authored) return {};
+    return entry->translation;
 }
 
 std::string_view tr(TextId id)
@@ -826,7 +869,7 @@ LanguageParseResult parseLanguageCatalog(std::string_view json)
     }
     for (const auto& [key, value] : root.items()) {
         if (key != "format" && key != "language" && key != "name" &&
-            key != "comment" && key != "strings") {
+            key != "comment" && key != "strings" && key != "campaign") {
             result.problems.push_back("unknown property \"" + key + "\"");
         }
     }
@@ -861,6 +904,7 @@ LanguageParseResult parseLanguageCatalog(std::string_view json)
         }
         readDomain(result, *domain, entries, categoriesUsed);
     }
+    if (root.contains("campaign")) readCampaign(result, root["campaign"]);
     std::sort(
         result.catalog.plurals.begin(),
         result.catalog.plurals.end(),
@@ -1060,6 +1104,18 @@ std::string_view activeLanguage()
         languages().active.load(std::memory_order_acquire);
     return language != nullptr ? std::string_view(language->tag)
                                : sourceLanguageTag;
+}
+
+std::string_view campaignText(std::string_view authored)
+{
+    if (const LanguageCatalog* language =
+            languages().active.load(std::memory_order_acquire)) {
+        if (const auto translated = language->findCampaign(authored);
+            !translated.empty()) {
+            return translated;
+        }
+    }
+    return authored;
 }
 
 std::string resolveLanguage(

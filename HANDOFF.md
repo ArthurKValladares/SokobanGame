@@ -28,9 +28,10 @@ and texture icons. See [docs/text-rendering.md](docs/text-rendering.md).
 
 Text a player reads comes from a registry and is read in the active language
 with `tr()`. English is compiled in; other languages are files under
-`assets/localization/`. The game outside the Maker is converted and has a
-draft Brazilian Portuguese file; the Maker, lectern prose and campaign names
-are still English literals. See Localization contracts below.
+`assets/localization/`. The game and the Maker are converted, and a draft
+Brazilian Portuguese file covers both and the shipped campaign's lecterns.
+Campaign, puzzle and mood names stay as their author wrote them. See
+Localization contracts below.
 
 CTest is the source of truth for suite availability: use
 `ctest --preset dev --show-only`. SDK-free builds omit renderer/device suites;
@@ -44,6 +45,30 @@ remains release-signoff work in
 
 ## Current validation and limitations
 
+- Maker localization, 2026-12-15. Not built with MSVC, not run on a GPU and
+  not seen on a screen, in either language. Built as `headless-tests` on
+  Ubuntu 24.04 with GCC 13 on top of `7001653b`, the same way and from the
+  same partial `assets/` as the entry below, plus the prompt SVGs the icon
+  step needs. Of the 129 suites 116 pass and the same 13 fail as on the
+  unchanged tree. The Maker's suites assert its English text throughout and
+  pass unchanged, which is the evidence that the English reads as it did.
+  `localization` now also covers the `campaign` object of a language file
+  and checks that each key in a shipped one is still the text of a shipped
+  lectern; `maker_view` checks that the help, tile guide and palette tables
+  follow the active language while a palette group's name stays English;
+  `ui` finds a glyph for every character of the 1,286 Portuguese strings;
+  `scene_preparation_allocations` still holds the menus to no allocation.
+  Clang 18 read the changed sources with the narrowing warnings of the
+  entry below and with `-Wdangling-gsl`, which is what catches
+  `condition ? tr(...) : someString + "..."` bound to a view; it raised
+  nothing on a changed line. `Application.cpp` was compiled without linking
+  against Khronos' Vulkan headers, developer tools on and off. Limits: the
+  Portuguese is a machine draft that no native speaker has read, and none
+  of it has been seen in the Maker's layout, where it runs about a sixth
+  longer than the English; a few status lines are two sentences joined by
+  a space; exception text a dialog shows for an unexpected failure, and the
+  developer tools, are English; campaign, puzzle and mood names are shown
+  as authored.
 - Localization, 2026-12-14. Not built with MSVC, not run on a GPU and not
   seen on a screen. Built as `headless-tests` on Ubuntu 24.04 with GCC 13 on
   top of `e89d2078`, with `-DSDL_X11=OFF -DSDL_UNIX_CONSOLE_BUILD=ON` because
@@ -74,13 +99,11 @@ remains release-signoff work in
   `tools/ContentTool.cpp` are not in that preset: they were compiled without
   linking, the first three against Khronos' Vulkan headers with developer
   tools on and off. The fatal dialog's `MessageBoxW` path is Windows-only
-  and was not compiled at all. Limits: the Maker (about 1,100 strings),
-  lectern prose and campaign names are not converted; the Portuguese is a
-  machine draft that no native speaker has read; key names, `Pad` labels
-  and `FPS` are fixed text; no CJK font is bundled; a language file is read
-  at launch only; a label formatted into a `TextBuffer` is cut if a
-  translation outgrows it, and nothing checks that; a hero's or tile's
-  localized name has no caller until the Maker is converted. The tree at
+  and was not compiled at all. Limits: the Portuguese is a machine draft
+  that no native speaker has read; key names, `Pad` labels and `FPS` are
+  fixed text; no CJK font is bundled; a language file is read at launch
+  only; a label formatted into a `TextBuffer` is cut if a translation
+  outgrows it, and nothing checks that. The tree at
   `9c9ea49b` did not build with GCC: `-Werror=shadow` on `label` in
   `MakerView.cpp` and `-Werror=range-loop-construct` in `RulesTests.cpp`
   and `PlayerProfileTests.cpp`. All three are fixed here.
@@ -664,10 +687,9 @@ Known limitations:
 - Text supports the configured fallback scripts; color emoji and
   bitmap-only fonts are not implemented. Additional scripts need licensed
   fallback fonts, and none is bundled for Chinese, Japanese or Korean.
-- The Maker, lectern prose and campaign names are not localized. A review
-  of the Maker's literals, with a Portuguese draft for most, is in
-  `Claude outputs/localization/maker-review.json` on the owner's machine
-  (ignored by Git); see Localization contracts.
+- Campaign, puzzle and mood names are not localized, and lectern prose is
+  only where a language file's `campaign` object has the authored text; see
+  Localization contracts.
 - Maker decoration controls are documented in [README.md](README.md); the
   in-game Help covers the remaining Maker controls.
 
@@ -746,8 +768,26 @@ were recorded only here moved into those sections.
 - A table built before a language is known holds `Text`, never a `tr()`
   result: `Text` is a registered string read on use, or `Text::fixed` for
   text that is the same everywhere. A namespace-scope or `static` table
-  initialized with `tr()` would freeze in English. `OptionsMenuChoice` is
-  the model, and the Maker's tables need the same when they are converted.
+  initialized with `tr()` would freeze in English. `OptionsMenuChoice`,
+  `makerHelp::Row` and the Maker's palette tables are the model. A table
+  local to a function may hold `tr()` results if it is not `static`.
+- A sentence is one row. Never join fragments around a name or a number:
+  register the sentence with `{placeholders}` and fill them with `trf`, or
+  with `trn` and a `SOKOBAN_TEXT_PLURAL` row when a count decides the
+  wording. Two complete sentences may be joined with a space.
+- `tr()` returns a view. Where a `std::string` is needed, write
+  `std::string(tr(...))`, and write it on both sides of a `?:` whose other
+  side is a `std::string`: `condition ? tr(A) : name + suffix` compiles to
+  a view of a temporary.
+- A palette group's `name` in `EditorTilePalette.hpp` identifies the group
+  to developer tools and tests and stays English; the Maker shows
+  `editorTilePalette::localizedName`. `makerTileGuide::name` is the
+  localized name of a tile as the palette shows it, and the tile guide's
+  `aliases` are English search keywords that are never shown.
+- Exception text a player can read because a Maker dialog shows `what()`
+  (a draft name that is taken, a file that is not a draft) is registered
+  and thrown as `std::runtime_error(std::string(tr(...)))`. Other exception
+  text and all logs stay English.
 - `InputActionDefinition::label`, `tileTypeName`, `tileTypeDisplayName` and
   the roster's `displayName` stay English, because lectern markup, files,
   developer tools and tests refer to them. What a player sees comes from
@@ -763,6 +803,13 @@ were recorded only here moved into those sections.
   language out; a language file is never a reason for a launch to fail. A
   missing entry is not an error: the `Language pt-BR: N of M strings
   translated` log line counts the rest.
+- Campaign prose is content, so it has no registry row. A language file's
+  optional `campaign` object maps lectern text as authored to its
+  translation, and `localization::campaignText` returns the translation
+  when the active language has one and the authored text otherwise. Only
+  reading a lectern calls it; the Maker edits the authored text. Its
+  `<!action!>` tags are checked like any other. Rewording a shipped lectern
+  orphans its translations, which the `localization` test reports.
 - `sokoban_content_tool --language-template <file>` writes every key with
   its English, which is what a translator starts from.
 - The saved choice is `settings.locale.language`, a BCP 47 tag; absent
@@ -775,12 +822,10 @@ were recorded only here moved into those sections.
   through `tr()`; text that is cut has no room for a longer language.
 - The fatal error dialog is UTF-8 handed to `MessageBoxW`. Do not go back
   to `MessageBoxA`, which reads it in the system code page.
-- Next step: the Maker. Its literals were reviewed on 2026-12-14 against
-  `9c9ea49b`; the result, keyed by English text, is in
-  `Claude outputs/localization/maker-review.json` (ignored by Git, on the
-  owner's machine): which are player-facing, a Portuguese draft for 830 of
-  them, which sit in static tables, and 117 fragments that must first be
-  rewritten as whole sentences. `MakerTileGuide.hpp` was not reviewed.
+- Next step: a native speaker's review of `pt-BR.json`, with the Maker open
+  in Portuguese and in the pseudo-language to find labels that no longer
+  fit. After that, campaign and puzzle names, which need a place in the
+  campaign format rather than in a language file.
 
 ## Build and validation
 

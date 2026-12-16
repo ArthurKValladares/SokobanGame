@@ -1,3 +1,5 @@
+#include "engine/text/CommonText.hpp"
+#include "engine/text/MakerText.hpp"
 #include "engine/ui/MakerView.hpp"
 
 #include "engine/ui/MakerControls.hpp"
@@ -63,7 +65,7 @@ void drawBoardAnchor(
     const UiRect label { *platform + Vec2 { -29.0f * scale, 12.0f * scale },
                          { 58.0f * scale, 18.0f * scale } };
     ui.paperRect(label, dark, UiPaper::Raised, scale);
-    ui.centeredText(label, "Elevator", gold, 13.0f * scale);
+    ui.centeredText(label, tr(MakerText::Elevator), gold, 13.0f * scale);
     ui.popClip();
 }
 
@@ -108,7 +110,7 @@ MakerElevatorPlacementAction MakerView::drawElevatorPlacement(
     const int rank = stopRank(state.stops, state.selectedLayer);
     const bool movable = rank != 0 && state.selectedLayer != state.cell.z;
     const auto layerLabel = [](int layer) {
-        return "Layer " + std::to_string(layer + 1);
+        return trf(MakerText::LayerNumber, { { "number", layer + 1 } });
     };
 
     drawChrome(ui, layout);
@@ -149,7 +151,7 @@ MakerElevatorPlacementAction MakerView::drawElevatorPlacement(
         ui.paperRect(elevationPanel, dark, UiPaper::Raised, s);
         ui.heading(
             shaft.position + Vec2 { 8.0f * s, 4.0f * s },
-            "Shaft elevation",
+            tr(MakerText::ShaftElevation),
             uiTheme::onAccent,
             16.0f * s);
     }
@@ -209,25 +211,30 @@ MakerElevatorPlacementAction MakerView::drawElevatorPlacement(
     };
     const bool paged = elevation && lastPage > 0;
     const std::array buttons {
-        PlacementButton { Earlier, sidebarButton(0, 0), "Earlier", rank > 1 },
+        PlacementButton {
+            Earlier, sidebarButton(0, 0), tr(MakerText::Earlier), rank > 1 },
         PlacementButton { Later,
                           sidebarButton(1, 0),
-                          "Later",
+                          tr(MakerText::Later),
                           rank > 0 &&
                               rank < static_cast<int>(state.stops.size()) },
         PlacementButton { Move,
                           sidebarButton(0, 1),
-                          elevatorMoveLayer_ ? "Stop move" : "Move",
+                          elevatorMoveLayer_ ? tr(MakerText::StopMove)
+                                             : tr(MakerText::Move),
                           movable },
-        PlacementButton { Remove, sidebarButton(1, 1), "Remove", movable },
         PlacementButton {
-            Lower, pageButton(0), "Lower", paged && elevatorPage_ > 0 },
+            Remove, sidebarButton(1, 1), tr(MakerText::Remove), movable },
+        PlacementButton { Lower,
+                          pageButton(0),
+                          tr(MakerText::Lower),
+                          paged && elevatorPage_ > 0 },
         PlacementButton { Higher,
                           pageButton(1),
-                          "Higher",
+                          tr(MakerText::Higher),
                           paged && elevatorPage_ < lastPage },
-        PlacementButton { Cancel, headerButton(1), "Cancel" },
-        PlacementButton { Apply, headerButton(0), "Apply" },
+        PlacementButton { Cancel, headerButton(1), tr(CommonText::Cancel) },
+        PlacementButton { Apply, headerButton(0), tr(CommonText::Apply) },
     };
 
     std::vector<UiControlRegion> regions;
@@ -369,13 +376,13 @@ MakerElevatorPlacementAction MakerView::drawElevatorPlacement(
         { { inset, headerY },
           { std::min(164.0f * s, headerButton(1).position.x - inset * 2.0f),
             buttonH } },
-        "Elevator stops",
+        tr(MakerText::ElevatorStops),
         uiTheme::ink,
         20.0f * s);
     ui.popClip();
     ui.heading(
         palette.position + Vec2 { inset, 4.0f * s },
-        "Travel order",
+        tr(MakerText::TravelOrder),
         uiTheme::ink,
         17.0f * s);
     ui.pushClip(list);
@@ -393,7 +400,9 @@ MakerElevatorPlacementAction MakerView::drawElevatorPlacement(
             badge, std::to_string(i + 1), uiTheme::accent, 15.0f * s);
         ui.text(
             row.position + Vec2 { 34.0f * s, 2.0f * s },
-            layerLabel(layer) + (layer == state.cell.z ? "  Start" : ""),
+            layer == state.cell.z
+                ? trf(MakerText::LayerNumberStart, { { "number", layer + 1 } })
+                : layerLabel(layer),
             face.ink,
             15.0f * s);
     }
@@ -454,7 +463,9 @@ MakerElevatorPlacementAction MakerView::drawElevatorPlacement(
         else
             ui.rect(around(center, 2.5f * s), dark);
         if (!elevation && !start && !active) continue;
-        const std::string label = layerLabel(layer) + (start ? "  Start" : "");
+        const std::string label = start
+            ? trf(MakerText::LayerNumberStart, { { "number", layer + 1 } })
+            : layerLabel(layer);
         const float labelWidth = ui.measureText(label, 13.0f * s).x + 8.0f * s;
         const bool fitsRight = center.x + 12.0f * s + labelWidth <=
             shaft.position.x + shaft.size.x;
@@ -468,11 +479,10 @@ MakerElevatorPlacementAction MakerView::drawElevatorPlacement(
     }
     ui.popClip();
 
-    std::string_view hint =
-        "Click a layer to add a stop. Drag a stop to move it.";
+    std::string_view hint = tr(MakerText::ClickALayerToAddA);
     if (layout.footer.size.x < 460.0f * s)
-        hint = "Click to place. Drag to move.";
-    if (elevatorMoveLayer_) hint = "Choose an empty layer for this stop.";
+        hint = tr(MakerText::ClickToPlaceDragToMove);
+    if (elevatorMoveLayer_) hint = tr(MakerText::ChooseAnEmptyLayerForThis);
     if (!state.error.empty()) hint = state.error;
     ui.pushClip(layout.footer);
     ui.text(

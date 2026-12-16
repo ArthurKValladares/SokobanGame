@@ -12,6 +12,7 @@
 #include "engine/ElevatorVisuals.hpp"
 #include "engine/MinecartGateVisuals.hpp"
 #include "engine/MoodLibrary.hpp"
+#include "engine/GameplayLoop.hpp"
 #include "engine/GameplayPresentation.hpp"
 #include "engine/ParticleConfig.hpp"
 #include "engine/RockScratchConfig.hpp"
@@ -474,8 +475,12 @@ void testPressureControlsFollowLegsOccupantsAndBoarding()
         CHECK(timeline.controls.size() == (occupant < 3 ? 1 : 0));
     }
 
+    // Boarding presses the plate and the elevator takes the rider off it
+    // within the same leg. The gate ends closed, just as it started.
+    constexpr GridPosition3 gate { 0, 0, 1 };
     const Puzzle elevator = Puzzle::loadFromDefinition({
-        .layers = { { "...=." }, { "  CP." }, { "    ." }, { "     " } },
+        .layers = { { "...=." }, { "G CP." }, { "    ." }, { "     " } },
+        .gates = { { .cell = gate, .pressurePlates = { { 3, 0, 1 } } } },
         .elevators = { { .cell = { 3, 0, 0 }, .pressurePlates = { { 3, 0, 1 } }, .levels = { 0, 2 } } },
     }, "control boarding");
     const GameState before = rules::initialState(elevator);
@@ -483,15 +488,18 @@ void testPressureControlsFollowLegsOccupantsAndBoarding()
     CHECK(after.players[0].cell == GridPosition3({ 3, 0, 3 }));
     GameplaySession::Action ride { .before = before, .after = after, .durationSeconds = 1.0f };
     ride.presentation = presentation.buildActionPresentation(ride, &elevator);
-    CHECK(ride.presentation.controls.size() == 2);
+    CHECK(ride.presentation.controls.size() == 4);
     presentation.resetEntities(before);
     presentation.beginAction(ride, before);
     presentation.seekAction(ride, 0.94f);
     CHECK(near(presentation.controlActivation({ 3, 0, 1 }).value_or(-1.0f), 0.5f));
+    CHECK(near(presentation.controlActivation(gate).value_or(-1.0f), 0.5f));
     presentation.seekAction(ride, 1.0f);
     CHECK(near(presentation.controlActivation({ 3, 0, 1 }).value_or(-1.0f), 1.0f));
+    CHECK(near(presentation.controlActivation(gate).value_or(-1.0f), 1.0f));
     presentation.seekAction(ride, 1.06f);
     CHECK(near(presentation.controlActivation({ 3, 0, 1 }).value_or(-1.0f), 0.5f));
+    CHECK(near(presentation.controlActivation(gate).value_or(-1.0f), 0.5f));
     ride.reversed = true;
     presentation.beginAction(ride, after);
     presentation.seekAction(ride, ride.presentation.durationSeconds - 0.94f);
@@ -2326,9 +2334,9 @@ void testGateEnergyCubeFadesAndPressurePlateMatchesColor()
         .durationSeconds = 1.0f,
         .facingDirection = MoveDirection::Right,
     };
-    action.presentation = presentation.buildActionPresentation(action);
+    action.presentation = presentation.buildActionPresentation(action, &puzzleBoard);
     presentation.beginAction(action, action.before);
-    presentation.seekAction(action, 0.5f);
+    presentation.seekAction(action, 0.94f); // Halfway through the plate's 0.12 s press.
     const RenderFrameData fadingFrame = RenderFrameBuilder::buildGameplay({
         .manifest = testManifest(),
         .puzzle = puzzleBoard,
@@ -2403,6 +2411,71 @@ void testGateEnergyCubeFadesAndPressurePlateMatchesColor()
         [](const RenderFrameData::Tile& tile) {
             return tile.cell == GridPosition3 { 2, 0, 1 } && tile.pickOnly;
         }));
+}
+
+void testGateWaitsForSlidingRockToPressPlate()
+{
+    TEST("gateWaitsForSlidingRockToPressPlate");
+    constexpr GridPosition3 plate { 5, 0, 1 };
+    constexpr GridPosition3 gate { 6, 0, 1 };
+    for (const bool startOpen : { false, true }) {
+        const Puzzle board = Puzzle::loadFromDefinition({
+            .layers = { { "..WWW.." }, { "CRIIIPG" } },
+            .gates = { { .cell = gate, .pressurePlates = { plate }, .startOpen = startOpen } },
+        }, "rock sliding over sunken ice");
+        auto initial = rules::initialState(board);
+        for (auto& block : initial.movables) {
+            if (block.type == TileType::Ice) block.fallen = true;
+        }
+        GameplaySession session;
+        session.resetToState(initial, initial.players[0].controller);
+        session.setStepDurationSeconds(0.25f);
+        GameplayPresentation presentation;
+        presentation.resetEntities(initial);
+        int gateSounds = 0;
+        const auto update = [&](float dt, GameplayLoop::InputFrame input = {}) {
+            const auto result = GameplayLoop::update(board, session, presentation, input, dt, false);
+            for (const auto& event : result.sounds) {
+                if (event.sound == GameplaySound::GateOpen || event.sound == GameplaySound::GateClose) {
+                    CHECK(event.sound == (startOpen ? GameplaySound::GateClose : GameplaySound::GateOpen));
+                    ++gateSounds;
+                }
+            }
+            const auto frame = RenderFrameBuilder::buildGameplay({
+                .manifest = testManifest(), .puzzle = board, .state = session.state(),
+                .moving = session.moving(), .projectedState = session.projectedStateView(),
+                .presentation = presentation, .settings = {},
+            });
+            const auto shell = std::ranges::find_if(frame.tiles, [&](const auto& tile) {
+                return tile.cell == gate && tile.effect == RenderSurfaceEffect::GateEnergy;
+            });
+            const float opacity = shell == frame.tiles.end() ? 0.0f
+                : shell->color.w / config::gateEnergyShellAlpha;
+            const float press = presentation.controlActivation(plate).value_or(
+                rules::isPressurePlateActive(board, session.state(), plate) ? 1.0f : 0.0f);
+            CHECK(near(opacity, startOpen ? press : 1.0f - press));
+            return press;
+        };
+
+        // The deferred slide already projects a pressed plate during the push.
+        CHECK(near(update(0.125f, { .right = { .pressed = true } }), 0.0f));
+        CHECK(rules::isPressurePlateActive(board, session.projectedStateView(), plate));
+        for (int step = 0; step < 3; ++step) {
+            CHECK(near(update(0.25f), 0.0f));
+        }
+        CHECK(gateSounds == 0);
+        const float pressing = update(0.0625f);
+        CHECK(pressing > 0.0f && pressing < 1.0f);
+        CHECK(gateSounds == 1);
+        CHECK(near(update(0.0625f), 1.0f));
+        CHECK(!session.moving());
+
+        CHECK(near(update(0.0625f, { .undoPressed = true }), pressing));
+        CHECK(near(update(0.25f), 0.0f));
+        CHECK(near(update(0.6875f), 0.0f));
+        CHECK(!session.moving());
+        CHECK(gateSounds == 1);
+    }
 }
 
 void testLockPlateRendersUnderOccupantsAndDimsWhenDisabled()
@@ -8897,6 +8970,7 @@ int main()
     testConfigurableGroundSplats();
     testGameplayVisibleCellFiltersComposedWorldFrame();
     testGateEnergyCubeFadesAndPressurePlateMatchesColor();
+    testGateWaitsForSlidingRockToPressPlate();
     testLadderSectionsJoinAndFaceEveryAdjacentGroundWall();
     testLockPlateRendersUnderOccupantsAndDimsWhenDisabled();
     testRotatorPlateSpinsWithTheUnitItTurns();

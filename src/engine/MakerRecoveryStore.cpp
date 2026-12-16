@@ -4,6 +4,7 @@
 #include "engine/FileLock.hpp"
 #include "engine/MakerDraftCodec.hpp"
 #include "engine/MakerDraftStore.hpp"
+#include "engine/text/MakerText.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -38,7 +39,7 @@ void validateRecoveryIdentity(const MakerRecoverySnapshot& snapshot)
          (snapshot.draftId->empty() ||
           snapshot.draftId->size() > maximumIdBytes))) {
         throw std::runtime_error(
-            "The Maker recovery draft identity is invalid.");
+            std::string(tr(MakerText::TheMakerRecoveryDraftIdentityIs)));
     }
 }
 

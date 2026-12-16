@@ -421,16 +421,15 @@ void appendControlTracks(
         timeline.controls.push_back({ cell, from, to, start, duration });
         timeline.durationSeconds = std::max(timeline.durationSeconds, start + duration);
     };
-    const auto pressureEdge = [&](GridPosition3 cell, const GameState& from,
-                                  const GameState& to, float start, float duration) {
-        const bool wasPressed = rules::isPressurePlateActive(puzzle, from, cell);
-        const bool pressed = rules::isPressurePlateActive(puzzle, to, cell);
-        if (wasPressed == pressed) return;
+    const auto pressureEdge = [&](GridPosition3 cell, bool wasActive, bool active,
+                                  float start, float duration, bool inverted = false) {
+        if (wasActive == active) return;
         const float travel = duration > 0.0f
             ? std::min(pressureTravelSeconds, duration)
             : pressureTravelSeconds;
         // A departing foot releases early; an arriving foot presses near the
-        // end of its movement. Platform travel is a separate phase.
+        // end of its movement. An inverted gate closes on the same press.
+        const bool pressed = active != inverted;
         float edgeStart = start + (pressed ? std::max(duration - travel, 0.0f) : 0.0f);
         // Reflection has no mechanical travel time. Give its pressure edges
         // visible travel too, and keep an instantaneous boarding press/release
@@ -440,7 +439,7 @@ void appendControlTracks(
                 edgeStart = std::max(edgeStart, previous.startSeconds + previous.durationSeconds);
             }
         }
-        add(cell, wasPressed ? 1.0f : 0.0f, pressed ? 1.0f : 0.0f,
+        add(cell, wasActive ? 1.0f : 0.0f, active ? 1.0f : 0.0f,
             edgeStart, travel);
     };
     auto pressureCells = puzzle.pressurePlates();
@@ -464,24 +463,37 @@ void appendControlTracks(
                     0.0f, leverTravelSeconds);
             }
         } else {
-            pressureEdge(cell, action.before, settled, 0.0f, motionSeconds);
-            pressureEdge(cell, settled, action.after, motionSeconds, platformSeconds);
+            const bool pressedAtBoarding = rules::isPressurePlateActive(puzzle, settled, cell);
+            pressureEdge(cell, rules::isPressurePlateActive(puzzle, action.before, cell),
+                pressedAtBoarding, 0.0f, motionSeconds);
+            pressureEdge(cell, pressedAtBoarding,
+                rules::isPressurePlateActive(puzzle, action.after, cell), motionSeconds, platformSeconds);
         }
     }
-    // Red can open a gate while every unit stays still, so motion progress
-    // cannot supply its fade. Record this mechanical transition explicitly;
-    // the same track runs backward on undo.
+    // Record effective openness on the leg that changes it. A slide can
+    // cross a plate and leave it again before the action commits.
     for (const auto& gate : puzzle.gates()) {
-        const bool wasUnlocked = std::ranges::find(action.before.unlockedGates, gate.cell) !=
-            action.before.unlockedGates.end();
-        const bool unlocked = std::ranges::find(action.after.unlockedGates, gate.cell) !=
-            action.after.unlockedGates.end();
-        if (wasUnlocked == unlocked) continue;
-        const bool wasOpen = rules::isGateOpen(puzzle, action.before, gate);
-        const bool open = rules::isGateOpen(puzzle, action.after, gate);
-        if (wasOpen != open) {
-            add(gate.cell, wasOpen ? 1.0f : 0.0f, open ? 1.0f : 0.0f,
-                0.0f, motionSeconds);
+        const auto gateEdge = [&](const GameState& from, const GameState& to,
+                                  float start, float duration) {
+            const bool wasOpen = rules::isGateOpen(puzzle, from, gate);
+            const bool open = rules::isGateOpen(puzzle, to, gate);
+            if (wasOpen == open) return;
+            const bool pressureChanged = std::ranges::any_of(gate.pressurePlates,
+                [&](GridPosition3 cell) {
+                    return puzzle.plateAt(cell) == TileType::PressurePlate &&
+                        rules::isPressurePlateActive(puzzle, from, cell) !=
+                        rules::isPressurePlateActive(puzzle, to, cell);
+                });
+            if (pressureChanged) {
+                pressureEdge(gate.cell, wasOpen, open, start, duration, gate.startOpen);
+            } else {
+                // Other transitions, including stationary red unlocks, use the whole step.
+                add(gate.cell, wasOpen ? 1.0f : 0.0f, open ? 1.0f : 0.0f, start, duration);
+            }
+        };
+        gateEdge(action.before, settled, 0.0f, motionSeconds);
+        if (!moves.empty()) {
+            gateEdge(settled, action.after, motionSeconds, platformSeconds);
         }
     }
 }
@@ -2521,6 +2533,16 @@ std::vector<GameplaySoundCue> GameplayPresentation::buildActionSoundCues(
     if (action.reversed) {
         return cues;
     }
+    // Gate sounds start with the corresponding fade, including a press and
+    // release in different phases of the same step.
+    for (const auto& track : action.presentation.controls) {
+        if (!puzzle.gateAt(track.cell)) continue;
+        cues.push_back({
+            .sound = track.to > track.from ? GameplaySound::GateOpen : GameplaySound::GateClose,
+            .triggerSeconds = track.startSeconds,
+            .source = { .position = toVec3(track.cell), .material = SoundMaterial::Metal },
+        });
+    }
     const std::size_t legCount = std::max<std::size_t>(legs.size(), 1);
     const auto durations = plans::legDurations(
         &puzzle, action.before, legs, mechanicalDurationSeconds);
@@ -2531,20 +2553,6 @@ std::vector<GameplaySoundCue> GameplayPresentation::buildActionSoundCues(
         const float stepSeconds = durations[leg];
         const auto moves = platformMoves(before, after, stepSeconds, &puzzle, activationStepSeconds);
         const float legEnd = legStart + stepSeconds + platformExtraSeconds(moves);
-        // Gates fade toward the projected state while the leg moves. Start
-        // their sound with that fade, using the effective state so inverted
-        // gates and gates held open by blocks choose the correct effect.
-        for (const auto& gate : puzzle.gates()) {
-            const bool wasOpen = rules::isGateOpen(puzzle, before, gate);
-            const bool open = rules::isGateOpen(puzzle, after, gate);
-            if (wasOpen != open) {
-                cues.push_back({
-                    .sound = open ? GameplaySound::GateOpen : GameplaySound::GateClose,
-                    .triggerSeconds = legStart,
-                    .source = { .position = toVec3(gate.cell), .material = SoundMaterial::Metal },
-                });
-            }
-        }
         // Rules resolve boarding and platform travel together. Recover the
         // boarding pose so a plate can press, start its elevator, and release
         // when the rider leaves it, all within the same world-step leg.

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/Puzzle.hpp"
+#include "engine/text/MakerText.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -14,7 +15,7 @@ enum class MakerMeshField : uint8_t {
 };
 
 struct MakerMeshFieldInfo {
-    std::string_view label;
+    Text label;
     float minimum;
     float maximum;
     Vec3 Puzzle::Decoration::* transform = nullptr;
@@ -27,22 +28,54 @@ inline const MakerMeshFieldInfo& makerMeshFieldInfo(MakerMeshField field)
     using Decoration = Puzzle::Decoration;
     using Light = Decoration::PointLight;
     static constexpr MakerMeshFieldInfo fields[] {
-        { "Position X", -1000, 1000, &Decoration::position, &Vec3::x },
-        { "Position Y", -1000, 1000, &Decoration::position, &Vec3::y },
-        { "Position Z", -1000, 1000, &Decoration::position, &Vec3::z },
-        { "Rotation X (degrees)", -3600, 3600, &Decoration::rotationDegrees, &Vec3::x },
-        { "Rotation Y (degrees)", -3600, 3600, &Decoration::rotationDegrees, &Vec3::y },
-        { "Rotation Z (degrees)", -3600, 3600, &Decoration::rotationDegrees, &Vec3::z },
-        { "Scale X", 0.001f, 100, &Decoration::scale, &Vec3::x },
-        { "Scale Y", 0.001f, 100, &Decoration::scale, &Vec3::y },
-        { "Scale Z", 0.001f, 100, &Decoration::scale, &Vec3::z },
-        { "Light intensity", 0, 100, nullptr, nullptr, &Light::intensity },
-        { "Light range (tiles)", 0.05f, 100, nullptr, nullptr, &Light::range },
-        { "Light offset X", -100, 100, nullptr, &Vec3::x },
-        { "Light offset Y", -100, 100, nullptr, &Vec3::y },
-        { "Light offset Z", -100, 100, nullptr, &Vec3::z },
-        { "Shadow bias (world units)", 0, 0.25f, nullptr, nullptr, &Light::shadowBias },
-        { "Shadow opacity", 0, 1, nullptr, nullptr, &Light::shadowOpacity },
+        { MakerText::PositionX, -1000, 1000, &Decoration::position, &Vec3::x },
+        { MakerText::PositionY, -1000, 1000, &Decoration::position, &Vec3::y },
+        { MakerText::PositionZ, -1000, 1000, &Decoration::position, &Vec3::z },
+        { MakerText::RotationXDegrees,
+          -3600,
+          3600,
+          &Decoration::rotationDegrees,
+          &Vec3::x },
+        { MakerText::RotationYDegrees,
+          -3600,
+          3600,
+          &Decoration::rotationDegrees,
+          &Vec3::y },
+        { MakerText::RotationZDegrees,
+          -3600,
+          3600,
+          &Decoration::rotationDegrees,
+          &Vec3::z },
+        { MakerText::ScaleX, 0.001f, 100, &Decoration::scale, &Vec3::x },
+        { MakerText::ScaleY, 0.001f, 100, &Decoration::scale, &Vec3::y },
+        { MakerText::ScaleZ, 0.001f, 100, &Decoration::scale, &Vec3::z },
+        { MakerText::LightIntensity,
+          0,
+          100,
+          nullptr,
+          nullptr,
+          &Light::intensity },
+        { MakerText::LightRangeTiles,
+          0.05f,
+          100,
+          nullptr,
+          nullptr,
+          &Light::range },
+        { MakerText::LightOffsetX, -100, 100, nullptr, &Vec3::x },
+        { MakerText::LightOffsetY, -100, 100, nullptr, &Vec3::y },
+        { MakerText::LightOffsetZ, -100, 100, nullptr, &Vec3::z },
+        { MakerText::ShadowBiasWorldUnits,
+          0,
+          0.25f,
+          nullptr,
+          nullptr,
+          &Light::shadowBias },
+        { MakerText::ShadowOpacity,
+          0,
+          1,
+          nullptr,
+          nullptr,
+          &Light::shadowOpacity },
     };
     return fields[static_cast<std::size_t>(field)];
 }

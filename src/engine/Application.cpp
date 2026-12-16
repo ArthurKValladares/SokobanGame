@@ -1387,7 +1387,7 @@ void Application::drawLecternDialog(
     LecternDialog& dialog, const Puzzle& puzzleBoard, GridPosition3 cell, Vec2 viewport)
 {
     if (const auto* lectern = puzzleBoard.lecternAt(cell)) {
-        dialog.draw(ui_, viewport, lectern->text, {
+        dialog.draw(ui_, viewport, localization::campaignText(lectern->text), {
             .bindings = &input_.bindings(),
             .prompts = &inputPrompts_,
             .deviceClass = input_.activeDevice() == ActiveInputDevice::Gamepad

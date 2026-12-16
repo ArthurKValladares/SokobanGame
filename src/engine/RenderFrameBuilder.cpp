@@ -555,7 +555,7 @@ float yawRadians(Quat orientation)
 
 // How far the in-flight actions have progressed, eased. There is no single
 // action clock once actions overlap, so this follows the furthest-along
-// moving entity; gates fade and rotators turn on it.
+// moving entity for rotator turns.
 float inFlightActionProgress(const RenderFrameBuilder::GameplayInput& input)
 {
     float actionProgress = 0.0f;
@@ -1157,31 +1157,23 @@ void appendGameplayWorld(
         input.visibleCell);
     appendSelectors(frame, input);
 
-    const float smoothProgress = inFlightActionProgress(input);
     for (const Puzzle::Gate& gate : input.puzzle.gates()) {
         if (input.visibleCell && !input.visibleCell(gate.cell)) {
             continue;
         }
-        const bool open = rules::isGateOpen(input.puzzle, state, gate);
-        const bool projectedOpen = rules::isGateOpen(
-            input.puzzle, input.projectedState, gate);
-        float closedOpacity = open ? 0.0f : 1.0f;
-        if (open != projectedOpen) {
-            closedOpacity = open
-                ? smoothProgress
-                : 1.0f - smoothProgress;
-        }
-        if (const auto openness = input.presentation.controlActivation(gate.cell)) {
-            closedOpacity = 1.0f - std::clamp(*openness, 0.0f, 1.0f);
-        }
+        // The projected state includes deferred slides before they start.
+        // Hold the committed pose until the gate's own track takes over.
+        const float openness = input.presentation.controlActivation(gate.cell).value_or(
+            rules::isGateOpen(input.puzzle, state, gate) ? 1.0f : 0.0f);
         appendGateEffect(
             frame,
             gate,
             input.manifest,
-            closedOpacity,
+            1.0f - openness,
             input.presentation.worldAnimationTimeSeconds());
     }
 
+    const float smoothProgress = inFlightActionProgress(input);
     for (const Puzzle::Rotator& rotator : input.puzzle.rotators()) {
         if (input.visibleCell && !input.visibleCell(rotator.cell)) {
             continue;

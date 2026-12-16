@@ -2,6 +2,7 @@
 
 #include "engine/CampaignLibrary.hpp"
 #include "engine/InputBindings.hpp"
+#include "engine/Localization.hpp"
 #include "engine/MakerSession.hpp"
 #include "engine/ui/FontAtlas.hpp"
 #include "engine/ui/UiDialog.hpp"
@@ -3032,12 +3033,52 @@ void testOverworldItemDialogs(const FontAtlas& font)
     CHECK(cleared.command == Command::Submit && cleared.name.empty());
 }
 
+// The help, tile guide and palette tables are built before a language is
+// chosen, so they must look their text up when it is read.
+void testMakerTextFollowsLanguage()
+{
+    TEST("maker language");
+    std::vector<LanguageCatalog> languages;
+    languages.push_back(pseudoLanguageCatalog());
+    localization::installLanguages(std::move(languages));
+
+    const std::string section(std::string_view(makerHelp::sections[0].title));
+    const std::string action(std::string_view(makerHelp::boardRows[0].action));
+    const std::string ground(makerTileGuide::forTile(TileType::Ground).description);
+    const std::string rock(makerTileGuide::name(TileType::Rock));
+    const auto* conveyor = editorTilePalette::groupFor(TileType::ConveyorUp);
+    CHECK(conveyor != nullptr);
+    if (conveyor == nullptr) return;
+    CHECK(!section.empty() && !action.empty() && !ground.empty() && !rock.empty());
+    CHECK(editorTilePalette::localizedName(*conveyor) == conveyor->name);
+    CHECK(makerTileGuide::puzzleSelectorName() == "Puzzle Selector");
+    {
+        const localization::ScopedLanguage language(pseudoLanguageTag);
+        CHECK(std::string_view(makerHelp::sections[0].title) != section);
+        CHECK(std::string_view(makerHelp::boardRows[0].action) != action);
+        CHECK(makerTileGuide::forTile(TileType::Ground).description != ground);
+        CHECK(makerTileGuide::name(TileType::Rock) != rock);
+        CHECK(makerTileGuide::puzzleSelectorName() != "Puzzle Selector");
+        CHECK(makerTileGuide::puzzleSelector().description !=
+            makerTileGuide::puzzleSelector().aliases);
+        // A group's name identifies it to tools, so only its label changes.
+        CHECK(conveyor->name == "Conveyor");
+        CHECK(editorTilePalette::localizedName(*conveyor) != conveyor->name);
+        CHECK(makerPaletteVariants::tileFamilyLabel(TileType::ConveyorUp) ==
+            editorTilePalette::localizedName(*conveyor));
+    }
+    CHECK(std::string_view(makerHelp::sections[0].title) == section);
+    CHECK(makerTileGuide::name(TileType::Rock) == rock);
+    localization::installLanguages({});
+}
+
 } // namespace
 
 int main()
 {
     const auto font = sokoban::FontAtlas::loadDefault(
         std::filesystem::path(SOKOBAN_TEST_ASSET_DIR));
+    testMakerTextFollowsLanguage();
     testBoardStaysOpen(font);
     testPalettePointerOwnership(font);
     testDisplayScale(font);

@@ -3,6 +3,7 @@
 #include "engine/OverworldSplatTiling.hpp"
 #include "engine/TileTypes.hpp"
 #include "engine/render/RenderTypes.hpp"
+#include "engine/text/MakerText.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -42,7 +43,7 @@ bool MakerSession::addGroundSplat()
 {
     endStroke();
     if (!GroundBlendMask::supportsBoardDimensions(editor_.documentWidth(), editor_.documentHeight())) {
-        status_ = "This board exceeds the blend mask size limit.";
+        status_ = tr(MakerText::ThisBoardExceedsTheBlendMask);
         return false;
     }
     auto splat = editor_.selectedGroundSplat() ? *editor_.selectedGroundSplat() : defaultSplat();
@@ -108,7 +109,7 @@ bool MakerSession::resetGroundMask()
     const auto* selected = editor_.selectedGroundSplat();
     if (!selected) return addGroundSplat();
     if (!GroundBlendMask::supportsBoardDimensions(editor_.documentWidth(), editor_.documentHeight())) {
-        status_ = "This board exceeds the blend mask size limit.";
+        status_ = tr(MakerText::ThisBoardExceedsTheBlendMask);
         return false;
     }
     auto splat = *selected;
@@ -145,7 +146,7 @@ bool MakerSession::beginGroundMaskStroke(Vec2 position, const SplatCanvas::Brush
 {
     endStroke();
     if (!GroundBlendMask::supportsBoardDimensions(editor_.documentWidth(), editor_.documentHeight())) {
-        status_ = "This board exceeds the blend mask size limit.";
+        status_ = tr(MakerText::ThisBoardExceedsTheBlendMask);
         return false;
     }
     if (!std::isfinite(position.x) || !std::isfinite(position.y) ||

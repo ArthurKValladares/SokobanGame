@@ -3,8 +3,9 @@
 #include "engine/AtomicFile.hpp"
 #include "engine/FileLock.hpp"
 #include "engine/MakerDraftCodec.hpp"
-#include "engine/PuzzleImportKey.hpp"
 #include "engine/PathText.hpp"
+#include "engine/PuzzleImportKey.hpp"
+#include "engine/text/MakerText.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -38,26 +39,26 @@ constexpr std::size_t maxImportKeyBytes = 256;
 std::string_view nameError(std::string_view name)
 {
     if (name.empty() || name.find_first_not_of(' ') == std::string_view::npos) {
-        return "Enter a draft name.";
+        return tr(MakerText::EnterADraftName);
     }
     if (name.size() > MakerDraftStore::maxNameBytes) {
-        return "The draft name is too long.";
+        return tr(MakerText::TheDraftNameIsTooLong);
     }
     if (name.front() == ' ' || name.back() == ' ') {
-        return "Remove spaces from the beginning and end of the draft name.";
+        return tr(MakerText::RemoveSpacesFromTheBeginningAnd);
     }
     if (name == "." || name == ".." ||
         name.find_first_of("/\\") != std::string_view::npos ||
         std::ranges::any_of(name, [](unsigned char byte) {
             return byte < 32 || byte == 127;
         })) {
-        return "The draft name contains an unsupported character.";
+        return tr(MakerText::TheDraftNameContainsAnUnsupported);
     }
     try {
         // The JSON encoder checks that every input byte is valid UTF-8.
         (void)nlohmann::json(std::string(name)).dump();
     } catch (const nlohmann::json::type_error&) {
-        return "The draft name must be valid UTF-8 text.";
+        return tr(MakerText::TheDraftNameMustBeValid);
     }
     return {};
 }
@@ -185,7 +186,7 @@ bool regularFileExists(const fs::path& path)
     }
     if (!fs::is_regular_file(status)) {
         throw std::runtime_error(
-            "The draft path is occupied by a non-draft file.");
+            std::string(tr(MakerText::TheDraftPathIsOccupiedBy)));
     }
     return true;
 }
@@ -814,7 +815,7 @@ void MakerDraftStore::renameOverworld(
     const FileLock lock(overworldRoot_ / ".writer.lock", "Maker draft writer");
     if (!regularFileExists(source))
         throw std::runtime_error(
-            "This overworld draft is no longer available.");
+            std::string(tr(MakerText::ThisOverworldDraftIsNoLonger)));
     if (source == destination) return;
     if (regularFileExists(destination)) throw NameExists {};
     atomicFile::replace(destination, source);
@@ -826,7 +827,7 @@ void MakerDraftStore::deleteOverworld(std::string_view name) const
     const FileLock lock(overworldRoot_ / ".writer.lock", "Maker draft writer");
     if (!regularFileExists(path) || !fs::remove(path)) {
         throw std::runtime_error(
-            "This overworld draft is no longer available.");
+            std::string(tr(MakerText::ThisOverworldDraftIsNoLonger)));
     }
 }
 
@@ -836,7 +837,7 @@ OverworldDraftOverride MakerDraftStore::loadOverworld(
     const fs::path path = overworldRoot_ / draftFilename(name, overworldSuffix);
     if (!regularFileExists(path))
         throw std::runtime_error(
-            "This overworld draft is no longer available.");
+            std::string(tr(MakerText::ThisOverworldDraftIsNoLonger)));
     std::ifstream input(path, std::ios::binary);
     if (!input) throw std::runtime_error("Could not read the overworld draft.");
     try {

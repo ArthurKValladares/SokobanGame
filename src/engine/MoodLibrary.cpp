@@ -3,6 +3,7 @@
 #include "engine/AtomicFile.hpp"
 #include "engine/FileLock.hpp"
 #include "engine/LightingMoodJson.hpp"
+#include "engine/text/MakerText.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -49,7 +50,7 @@ MoodLibrary::MoodLibrary(std::filesystem::path path)
     try {
         entries_ = readMoods(path_);
     } catch (const std::exception& error) {
-        status_ = std::string("Could not load moods: ") + error.what();
+        status_ = trf(MakerText::CouldNotLoadMoods, { { "reason", std::string_view(error.what()) } });
     }
 }
 
@@ -88,7 +89,7 @@ bool MoodLibrary::save(const NamedLightingMood& mood)
         status_.clear();
         return true;
     } catch (const std::exception& error) {
-        status_ = std::string("Could not save mood: ") + error.what();
+        status_ = trf(MakerText::CouldNotSaveMood, { { "reason", std::string_view(error.what()) } });
         return false;
     }
 }

@@ -5,6 +5,7 @@
 #include "engine/ElevatorRoute.hpp"
 #include "engine/MakerDraftStore.hpp"
 #include "engine/MakerRecoveryStore.hpp"
+#include "engine/text/MakerText.hpp"
 
 #include <algorithm>
 #include <array>
@@ -126,11 +127,11 @@ struct WiringRecords {
 
 std::string_view wiringTileName(TileType tile)
 {
-    if (tile == TileType::PressurePlate) return "Pressure Plate";
-    if (tileTypeIsButton(tile)) return "Button";
-    if (tileTypeIsLever(tile)) return "Lever";
-    if (tileTypeIsRotator(tile)) return "Rotator Plate";
-    return tileTypeName(tile);
+    if (tile == TileType::PressurePlate) return tr(MakerText::PressurePlate);
+    if (tileTypeIsButton(tile)) return tr(MakerText::Button);
+    if (tileTypeIsLever(tile)) return tr(MakerText::Lever);
+    if (tileTypeIsRotator(tile)) return tr(MakerText::RotatorPlate);
+    return tileTypeLocalizedName(tile);
 }
 
 uint32_t portalColorKey(Vec3 color)
@@ -160,12 +161,16 @@ std::string reconcileRestoredScreen(
 {
     auto& definition = restored.definition;
     std::string adjustments;
+    const auto note = [&adjustments](std::string_view sentence) {
+        adjustments += ' ';
+        adjustments += sentence;
+    };
     const bool activeStart =
         std::ranges::any_of(active.definitions, [](const auto& component) {
             return hasOverworldPlayer(component.definition);
         });
     if (activeStart && PuzzleEditor::removeOverworldPlayer(definition))
-        adjustments += " Kept the existing Lorekeeper start.";
+        note(tr(MakerText::KeptTheExistingLorekeeperStart));
 
     const auto water = active.definitions.front().definition.waterLayer;
     if (definition.waterLayer != water) {
@@ -179,7 +184,7 @@ std::string reconcileRestoredScreen(
                         active.layout->screenWidth,
                         tileTypeToChar(TileType::Air))));
         }
-        adjustments += " Used the current map's water layer.";
+        note(tr(MakerText::UsedTheCurrentMapSWater));
     }
 
     std::set<std::pair<OverworldScreenId, uint32_t>> selectors;
@@ -201,10 +206,11 @@ std::string reconcileRestoredScreen(
                     { prerequisite.screen, prerequisite.id });
             });
     if (missing == 1)
-        adjustments += " Removed one missing selector prerequisite.";
+        note(tr(MakerText::RemovedOneMissingSelectorPrerequisite));
     else if (missing > 1)
-        adjustments += " Removed " + std::to_string(missing) +
-            " missing selector prerequisites.";
+        note(
+            trn(MakerText::RemovedMissingPrerequisites,
+                static_cast<long long>(missing)));
 
     // An archived ID can already be a complete pair in the current map.
     // Preserve live links and keep any archived partners local to this screen.
@@ -234,9 +240,8 @@ std::string reconcileRestoredScreen(
             unmatched |= total != 2;
         }
     }
-    if (!localColors.empty())
-        adjustments += " Kept the current map's portal pairs.";
-    if (unmatched) adjustments += " Use Connect to pair unmatched portals.";
+    if (!localColors.empty()) note(tr(MakerText::KeptTheCurrentMapSPortal));
+    if (unmatched) note(tr(MakerText::UseConnectToPairUnmatchedPortals));
     return adjustments;
 }
 
@@ -264,7 +269,7 @@ std::optional<std::vector<int>> parseMakerElevatorRoute(
         const auto* end = text.data() + text.size();
         const auto parsed = std::from_chars(text.data(), end, stop);
         if (parsed.ec != std::errc{}) {
-            error = "Enter layer numbers separated by commas or spaces.";
+            error = tr(MakerText::EnterLayerNumbersSeparatedByCommas);
             return std::nullopt;
         }
         stops.push_back(stop);
@@ -277,11 +282,11 @@ std::optional<std::vector<int>> parseMakerElevatorRoute(
             text.remove_prefix(1);
             trimLeft();
             if (text.empty()) {
-                error = "Enter a layer number after the comma.";
+                error = tr(MakerText::EnterALayerNumberAfterThe);
                 return std::nullopt;
             }
         } else if (!separated) {
-            error = "Separate elevator stops with commas or spaces.";
+            error = tr(MakerText::SeparateElevatorStopsWithCommasOr);
             return std::nullopt;
         }
     }
@@ -343,7 +348,7 @@ void MakerSession::setTool(Tool tool)
 void MakerSession::selectTile(TileType tile)
 {
     if (overworld() && tile == TileType::End) {
-        status_ = "End tiles are only available in puzzles.";
+        status_ = tr(MakerText::EndTilesAreOnlyAvailableIn);
         return;
     }
     placingTileDecoration_ = false;
@@ -478,7 +483,8 @@ bool MakerSession::placeMeshDecoration(GridPosition3 surfaceCell)
             auto before = *overworld_;
             if (!updateOverworldDefinition(address->screen, std::move(edited))) return false;
             recordOverworldChange(std::move(before));
-            status_ = "Placed decoration " + addition->model + ".";
+            status_ = trf(
+                MakerText::PlacedDecoration, { { "name", addition->model } });
             return true;
         }
     }
@@ -692,7 +698,7 @@ bool MakerSession::addLayer(bool above)
 {
     endStroke();
     if (!canAddLayer()) {
-        status_ = "Adding a layer would exceed the draft size limit.";
+        status_ = tr(MakerText::AddingALayerWouldExceedThe);
         return false;
     }
     cancelMove();
@@ -712,7 +718,8 @@ bool MakerSession::addLayer(bool above)
     clearLinkSelection();
     if (inspectedCell_ && std::cmp_greater_equal(inspectedCell_->z, layer))
         ++inspectedCell_->z;
-    status_ = above ? "Added layer above." : "Added layer below.";
+    status_ =
+        above ? tr(MakerText::AddedLayerAbove) : tr(MakerText::AddedLayerBelow);
     return true;
 }
 
@@ -782,11 +789,11 @@ bool MakerSession::deleteLayer(bool allowLoss)
 {
     endStroke();
     if (!canDeleteLayer()) {
-        status_ = "A draft needs at least one layer.";
+        status_ = tr(MakerText::ADraftNeedsAtLeastOne);
         return false;
     }
     if (!allowLoss && layerLoss().any()) {
-        status_ = "Confirm deleting this layer and its contents.";
+        status_ = tr(MakerText::ConfirmDeletingThisLayerAndIts);
         return false;
     }
     cancelMove();
@@ -808,7 +815,7 @@ bool MakerSession::deleteLayer(bool allowLoss)
         clearTileInspection();
     else if (inspectedCell_ && std::cmp_greater(inspectedCell_->z, layer))
         --inspectedCell_->z;
-    status_ = "Deleted layer.";
+    status_ = tr(MakerText::DeletedLayer);
     return true;
 }
 
@@ -822,9 +829,10 @@ bool MakerSession::setWaterLayer(bool enabled)
         if (!editOverworldLayers(
                 LayerEdit::Water, editor_.activeLayer(), water))
             return false;
-        status_ = water ? "Set the overworld water layer to " +
-                std::to_string(*water + 1) + "."
-                        : "Removed the overworld water layer.";
+        status_ = water
+            ? trf(MakerText::SetOverworldWaterLayer,
+                  { { "layer", *water + 1 } })
+            : std::string(tr(MakerText::RemovedTheOverworldWaterLayer));
     } else {
         editor_.clearStatus();
         editor_.setWaterLayer(water);
@@ -857,9 +865,8 @@ bool MakerSession::selectArea(GridPosition3 anchor, GridPosition3 corner)
     const auto layer = static_cast<int>(editor_.activeLayer());
     anchor.z = corner.z = layer;
     if (!regionContains(anchor)) {
-        status_ = overworld()
-            ? "Start the selection on the active overworld screen."
-            : "Start the selection on the board.";
+        status_ = overworld() ? tr(MakerText::StartTheSelectionOnTheActive)
+                              : tr(MakerText::StartTheSelectionOnTheBoard);
         return false;
     }
     endStroke();
@@ -871,9 +878,10 @@ bool MakerSession::selectArea(GridPosition3 anchor, GridPosition3 corner)
         { std::min(anchor.x, corner.x), std::min(anchor.y, corner.y), layer },
         { std::max(anchor.x, corner.x), std::max(anchor.y, corner.y), layer },
     };
-    status_ = "Selected " +
-        std::to_string(selection_->max.x - selection_->min.x + 1) + " x " +
-        std::to_string(selection_->max.y - selection_->min.y + 1) + " tiles";
+    status_ =
+        trf(MakerText::SelectedTiles,
+            { { "width", selection_->max.x - selection_->min.x + 1 },
+              { "height", selection_->max.y - selection_->min.y + 1 } });
     return true;
 }
 
@@ -901,12 +909,12 @@ bool MakerSession::fillSelection()
     }
     if (!changed) {
         status_ = editor_.status().empty()
-            ? "Selection already matches the brush."
+            ? tr(MakerText::SelectionAlreadyMatchesTheBrush)
             : editor_.status();
         return false;
     }
     commitRegionEdit();
-    status_ = "Filled selection";
+    status_ = tr(MakerText::FilledSelection);
     return true;
 }
 
@@ -917,12 +925,12 @@ bool MakerSession::clearSelectionTiles()
     endStroke();
     editor_.clearStatus();
     if (!editor_.fillRegion(area->min, area->max, true)) {
-        status_ = editor_.status().empty() ? "The selection is empty."
+        status_ = editor_.status().empty() ? tr(MakerText::TheSelectionIsEmpty)
                                            : editor_.status();
         return false;
     }
     commitRegionEdit();
-    status_ = "Cleared selection";
+    status_ = tr(MakerText::ClearedSelection);
     return true;
 }
 
@@ -930,9 +938,8 @@ bool MakerSession::floodFill(GridPosition3 cell)
 {
     cell.z = static_cast<int>(editor_.activeLayer());
     if (!regionContains(cell)) {
-        status_ = overworld()
-            ? "Flood fill starts on the active overworld screen."
-            : "Flood fill starts on the board.";
+        status_ = overworld() ? tr(MakerText::FloodFillStartsOnTheActive)
+                              : tr(MakerText::FloodFillStartsOnTheBoard);
         return false;
     }
     endStroke();
@@ -981,12 +988,12 @@ bool MakerSession::floodFill(GridPosition3 cell)
     }
     if (!changed) {
         status_ = editor_.status().empty()
-            ? "This area already matches the brush."
+            ? tr(MakerText::ThisAreaAlreadyMatchesTheBrush)
             : editor_.status();
         return false;
     }
     commitRegionEdit();
-    status_ = "Flood filled area";
+    status_ = tr(MakerText::FloodFilledArea);
     return true;
 }
 
@@ -998,7 +1005,7 @@ bool MakerSession::copySelection()
     auto copied = editor_.copyRegion(area->min, area->max);
     if (!copied) return false;
     clipboard_ = std::move(copied);
-    status_ = "Copied selection";
+    status_ = tr(MakerText::CopiedSelection);
     return true;
 }
 
@@ -1017,7 +1024,7 @@ bool MakerSession::cutSelection()
         return false;
     }
     clipboard_ = std::move(copied);
-    status_ = "Cut selection";
+    status_ = tr(MakerText::CutSelection);
     return true;
 }
 
@@ -1049,22 +1056,21 @@ bool MakerSession::pasteSelection(GridPosition3 origin)
     if (!clipboard_) return false;
     const auto area = pastePreview(origin);
     if (!area) {
-        status_ = overworld()
-            ? "The copied area must fit on the active overworld screen."
-            : "The copied area must fit on the board.";
+        status_ = overworld() ? tr(MakerText::TheCopiedAreaMustFitOnTheActive)
+                              : tr(MakerText::TheCopiedAreaMustFitOnTheBoard);
         return false;
     }
     endStroke();
     editor_.clearStatus();
     if (!editor_.pasteRegion(area->min, *clipboard_)) {
         status_ = editor_.status().empty()
-            ? "The board already matches the copied area."
+            ? tr(MakerText::TheBoardAlreadyMatchesTheCopied)
             : editor_.status();
         return false;
     }
     commitRegionEdit();
     selection_ = *area;
-    status_ = "Pasted selection";
+    status_ = tr(MakerText::PastedSelection);
     return true;
 }
 
@@ -1086,7 +1092,7 @@ bool MakerSession::moveCell(GridPosition3 cell)
     endStroke();
     const auto target = moveTarget(cell);
     if (!target) {
-        status_ = "Move target must be within the board.";
+        status_ = tr(MakerText::MoveTargetMustBeWithinThe);
         return false;
     }
     if (!editor_.pendingMove()) {
@@ -1197,7 +1203,7 @@ bool MakerSession::connectCell(GridPosition3 cell)
     const auto clicked = linkTargetAt(cell);
     if (!clicked) {
         clearLinkSelection();
-        status_ = "Select a source, device, portal, movable object, or red beam emitter.";
+        status_ = tr(MakerText::SelectASourceDevicePortalMovable);
         return false;
     }
     const auto selected = selectedLinkEndpoint();
@@ -1338,8 +1344,8 @@ bool MakerSession::inspectTile(GridPosition3 cell)
         const auto address = overworldCell(cell);
         status_ =
             address && address->screen != 0 && address->screen != currentScreen_
-            ? "Switch to that overworld screen to inspect its tiles."
-            : "Select a tile to inspect its properties.";
+            ? tr(MakerText::SwitchToThatOverworldScreenTo)
+            : tr(MakerText::SelectATileToInspectIts);
         return false;
     }
     inspectedCell_ = cell;
@@ -1462,7 +1468,7 @@ bool MakerSession::setElevatorRoute(GridPosition3 cell, std::vector<int> stops)
     endStroke();
     const auto elevator = recordIndex(editor_.elevators(), cell);
     if (!elevator) {
-        status_ = "The selected elevator is no longer on this board.";
+        status_ = tr(MakerText::TheSelectedElevatorIsNoLonger);
         return false;
     }
     editor_.clearStatus();
@@ -1477,9 +1483,10 @@ bool MakerSession::newDraft(uint32_t width, uint32_t height)
     if (overworld()) return newOverworldDraft(width, height);
     if (width < minDraftDimension || width > maxDraftDimension ||
         height < minDraftDimension || height > maxDraftDimension) {
-        status_ = "Board width and height must be between " +
-            std::to_string(minDraftDimension) + " and " +
-            std::to_string(maxDraftDimension) + ".";
+        status_ =
+            trf(MakerText::BoardSizeLimits,
+                { { "minimum", minDraftDimension },
+                  { "maximum", maxDraftDimension } });
         return false;
     }
 
@@ -1488,7 +1495,7 @@ bool MakerSession::newDraft(uint32_t width, uint32_t height)
         std::vector<std::string>(height, std::string(width, tileTypeToChar(TileType::Air))),
     } }, {});
     editor_.setActiveLayer(1);
-    status_ = "Created new draft";
+    status_ = tr(MakerText::CreatedNewDraft);
     return true;
 }
 
@@ -1496,9 +1503,10 @@ bool MakerSession::newOverworldDraft(uint32_t width, uint32_t height)
 {
     if (width < minDraftDimension || width > maxDraftDimension ||
         height < minDraftDimension || height > maxDraftDimension) {
-        status_ = "Overworld screen width and height must be between " +
-            std::to_string(minDraftDimension) + " and " +
-            std::to_string(maxDraftDimension) + " tiles.";
+        status_ =
+            trf(MakerText::OverworldScreenSizeLimits,
+                { { "minimum", minDraftDimension },
+                  { "maximum", maxDraftDimension } });
         return false;
     }
     auto firstScreen = emptyOverworldComponent(width, height);
@@ -1518,7 +1526,7 @@ bool MakerSession::newOverworldDraft(uint32_t width, uint32_t height)
         },
         {});
     editor_.setActiveLayer(1);
-    status_ = "Created overworld draft";
+    status_ = tr(MakerText::CreatedOverworldDraft);
     return true;
 }
 
@@ -1584,7 +1592,7 @@ bool MakerSession::selectOverworldScreen(OverworldScreenId screen)
                 static_cast<int>(overworldLayout().screenHeight);
         }
     }
-    status_ = "Selected overworld screen " + std::to_string(screen);
+    status_ = trf(MakerText::SelectedOverworldScreen, { { "screen", screen } });
     return true;
 }
 
@@ -1598,12 +1606,12 @@ bool MakerSession::moveOverworldScreen(
     const auto source =
         std::ranges::find(screens, screen, &OverworldScreenSpec::id);
     if (source == screens.end()) {
-        status_ = "That overworld screen no longer exists.";
+        status_ = tr(MakerText::ThatOverworldScreenNoLongerExists);
         return false;
     }
     if (std::ranges::find(screens, destination, &OverworldScreenSpec::slot) !=
         screens.end()) {
-        status_ = "Choose an empty overworld slot.";
+        status_ = tr(MakerText::ChooseAnEmptyOverworldSlot);
         return false;
     }
 
@@ -1617,7 +1625,7 @@ bool MakerSession::moveOverworldScreen(
     overworld_->layout = std::move(*draft.layout);
     clearLinkSelection();
     recordOverworldChange(std::move(before));
-    status_ = "Moved overworld screen " + std::to_string(screen) + ".";
+    status_ = trf(MakerText::MovedOverworldScreen, { { "screen", screen } });
     return true;
 }
 
@@ -1626,11 +1634,11 @@ bool MakerSession::deleteOverworldScreen(OverworldScreenId screen)
     endStroke();
     const auto* definition = overworldDefinition(screen);
     if (!definition) {
-        status_ = "That overworld screen no longer exists.";
+        status_ = tr(MakerText::ThatOverworldScreenNoLongerExists);
         return false;
     }
     if (overworld_->layout.screens.size() == 1) {
-        status_ = "The overworld needs at least one screen.";
+        status_ = tr(MakerText::TheOverworldNeedsAtLeastOne);
         return false;
     }
 
@@ -1724,9 +1732,11 @@ bool MakerSession::deleteOverworldScreen(OverworldScreenId screen)
         selectedPuzzleSelectorSource_->screen == screen)
         clearPuzzleSelectorSource();
     recordOverworldChange(std::move(before));
-    status_ = "Archived overworld screen " + std::to_string(screen) + ".";
-    if (removedStart)
-        status_ += " Place a new Lorekeeper start before Test Play.";
+    status_ = trf(MakerText::ArchivedOverworldScreen, { { "screen", screen } });
+    if (removedStart) {
+        status_ += ' ';
+        status_ += tr(MakerText::PlaceANewLorekeeperStartBefore);
+    }
     return true;
 }
 
@@ -1772,7 +1782,7 @@ bool MakerSession::restoreOverworldScreen(
     const auto found =
         std::ranges::find(archive, screen, &OverworldComponent::screen);
     if (found == archive.end()) {
-        status_ = "That overworld screen is no longer archived.";
+        status_ = tr(MakerText::ThatOverworldScreenIsNoLonger);
         return false;
     }
     return restoreArchivedScreen(
@@ -1799,13 +1809,13 @@ bool MakerSession::restoreArchivedScreen(
     endStroke();
     const auto screen = restored.screen;
     if (!screen || overworldDefinition(screen)) {
-        status_ = "That overworld screen ID is unavailable.";
+        status_ = tr(MakerText::ThatOverworldScreenIDIsUnavailable);
         return false;
     }
     const auto& screens = overworld_->layout.screens;
     if (std::ranges::find(screens, destination, &OverworldScreenSpec::slot) !=
         screens.end()) {
-        status_ = "Choose an empty overworld slot.";
+        status_ = tr(MakerText::ChooseAnEmptyOverworldSlot);
         return false;
     }
     OverworldScreenSpec spec {
@@ -1842,7 +1852,8 @@ bool MakerSession::restoreArchivedScreen(
     clearPuzzleSelectorSource();
     restoreCurrentOverworldScreen();
     recordOverworldChange(std::move(before));
-    status_ = "Restored overworld screen " + std::to_string(screen) + "." +
+    status_ =
+        trf(MakerText::RestoredOverworldScreen, { { "screen", screen } }) +
         adjustments;
     return true;
 }
@@ -2004,19 +2015,19 @@ bool MakerSession::clickPuzzleSelectorConnection(GridPosition3 cell)
     const auto* selector = puzzleSelectorAt(cell);
     if (!selector) {
         clearPuzzleSelectorSource();
-        status_ = "Choose a puzzle selector to complete first.";
+        status_ = tr(MakerText::ChooseAPuzzleSelectorToComplete);
         return false;
     }
     const auto address = *overworldCell(cell);
     const Puzzle::SelectorRef clicked { address.screen, selector->id };
     if (!selectedPuzzleSelectorSource_) {
         selectedPuzzleSelectorSource_ = clicked;
-        status_ = "Choose the puzzle selector to unlock.";
+        status_ = tr(MakerText::ChooseThePuzzleSelectorToUnlock);
         return true;
     }
     const auto source = *selectedPuzzleSelectorSource_;
     if (source == clicked) {
-        status_ = "Choose a different puzzle selector to unlock.";
+        status_ = tr(MakerText::ChooseADifferentPuzzleSelectorTo);
         return false;
     }
 
@@ -2028,7 +2039,7 @@ bool MakerSession::clickPuzzleSelectorConnection(GridPosition3 cell)
     const bool removed = std::erase(prerequisites, source) != 0;
     if (!removed) {
         if (dependsOnSelector(source, clicked)) {
-            status_ = "That connection would create a cycle.";
+            status_ = tr(MakerText::ThatConnectionWouldCreateACycle);
             return false;
         }
         prerequisites.push_back(source);
@@ -2037,8 +2048,8 @@ bool MakerSession::clickPuzzleSelectorConnection(GridPosition3 cell)
     (void)updateOverworldDefinition(clicked.screen, std::move(definition));
     if (clicked.screen == currentScreen_) restoreCurrentOverworldScreen();
     recordOverworldChange(std::move(before));
-    status_ = removed ? "Removed puzzle selector connection"
-                      : "Connected puzzle selectors";
+    status_ = removed ? tr(MakerText::RemovedPuzzleSelectorConnection)
+                      : tr(MakerText::ConnectedPuzzleSelectors);
     return true;
 }
 
@@ -2166,7 +2177,7 @@ bool MakerSession::connectOverworldPortals(
 {
     if (!overworldPortalPeers(first).empty() ||
         !overworldPortalPeers(second).empty()) {
-        status_ = "Disconnect an assigned portal before making a new pair.";
+        status_ = tr(MakerText::DisconnectAnAssignedPortalBeforeMaking);
         return false;
     }
     const auto firstAddress = overworldCell(first, false);
@@ -2192,7 +2203,8 @@ bool MakerSession::connectOverworldPortals(
         Puzzle::Portal { .cell = first, .color = color, .overworldPair = pair },
         Puzzle::Portal { .cell = second, .color = color, .overworldPair = pair },
     };
-    return updateOverworldPortals(updates, "Paired portals.");
+    return updateOverworldPortals(
+        updates, std::string(tr(MakerText::PairedPortals)));
 }
 
 bool MakerSession::disconnectOverworldPortal(GridPosition3 cell)
@@ -2205,7 +2217,8 @@ bool MakerSession::disconnectOverworldPortal(GridPosition3 cell)
         updates.push_back({ .cell = peers.front(),
                             .color = unusedOverworldPortalColor(color) });
     }
-    return updateOverworldPortals(updates, "Unpaired portal.");
+    return updateOverworldPortals(
+        updates, std::string(tr(MakerText::UnpairedPortal)));
 }
 
 bool MakerSession::recolorOverworldPortals(GridPosition3 cell, Vec3 color)
@@ -2233,7 +2246,7 @@ bool MakerSession::recolorOverworldPortals(GridPosition3 cell, Vec3 color)
                 existing.cell.z,
             };
             if (std::ranges::find(members, relative) == members.end()) {
-                status_ = "That color is already used by other portals.";
+                status_ = tr(MakerText::ThatColorIsAlreadyUsedBy);
                 return false;
             }
         }
@@ -2242,7 +2255,8 @@ bool MakerSession::recolorOverworldPortals(GridPosition3 cell, Vec3 color)
         updated.color = color;
         updates.push_back(updated);
     }
-    return updateOverworldPortals(updates, "Updated portal color.");
+    return updateOverworldPortals(
+        updates, std::string(tr(MakerText::UpdatedPortalColor)));
 }
 
 bool MakerSession::updateOverworldPortals(
@@ -2505,7 +2519,7 @@ bool MakerSession::attachSelectorPuzzle(
 {
     endStroke();
     if ((draftName && draftName->empty()) || (draftId && draftId->empty())) {
-        status_ = "Choose a saved Maker puzzle.";
+        status_ = tr(MakerText::ChooseASavedMakerPuzzle);
         return false;
     }
     const auto address = overworldCell(cell);
@@ -2527,9 +2541,11 @@ bool MakerSession::attachSelectorPuzzle(
     (void)updateOverworldDefinition(address->screen, std::move(definition));
     if (address->screen == currentScreen_) restoreCurrentOverworldScreen();
     recordOverworldChange(std::move(before));
-    status_ = draftName ? "Attached " + *draftName
-        : attached      ? "Attached saved puzzle"
-                        : "Removed puzzle attachment";
+    status_ = draftName
+        ? trf(MakerText::AttachedName, { { "name", *draftName } })
+        : std::string(
+              tr(attached ? MakerText::AttachedSavedPuzzle
+                          : MakerText::RemovedPuzzleAttachment));
     return true;
 }
 
@@ -2565,7 +2581,7 @@ bool MakerSession::editLectern(GridPosition3 cell, std::string text)
     definition.lecterns[*index].text = std::move(text);
     (void)updateOverworldDefinition(address->screen, std::move(definition));
     recordOverworldChange(std::move(before));
-    status_ = "Updated lectern text.";
+    status_ = tr(MakerText::UpdatedLecternText);
     return true;
 }
 
@@ -2599,8 +2615,7 @@ std::size_t MakerSession::resizeTileLossCount(uint32_t width, uint32_t height)
 bool MakerSession::resizeDraft(uint32_t width, uint32_t height, bool allowCrop)
 {
     if (overworld()) {
-        status_ = "Overworld screens share one size. Paint beyond an edge to "
-                  "add a screen.";
+        status_ = tr(MakerText::OverworldScreensShareOneSizePaint);
         return false;
     }
     const auto currentWidth = editor_.documentWidth();
@@ -2609,18 +2624,19 @@ bool MakerSession::resizeDraft(uint32_t width, uint32_t height, bool allowCrop)
     const auto maxHeight = std::max(maxDraftDimension, currentHeight);
     if (width < minDraftDimension || width > maxWidth ||
         height < minDraftDimension || height > maxHeight) {
-        status_ = "Board width must be between " +
-            std::to_string(minDraftDimension) + " and " +
-            std::to_string(maxWidth) + ", and height between " +
-            std::to_string(minDraftDimension) + " and " +
-            std::to_string(maxHeight) + " tiles.";
+        status_ =
+            trf(MakerText::BoardWidthHeightLimits,
+                { { "minWidth", minDraftDimension },
+                  { "maxWidth", maxWidth },
+                  { "minHeight", minDraftDimension },
+                  { "maxHeight", maxHeight } });
         return false;
     }
     if (width == currentWidth && height == currentHeight) {
         return true;
     }
     if (!allowCrop && resizeTileLossCount(width, height) != 0) {
-        status_ = "Shrinking to this size would remove tiles.";
+        status_ = tr(MakerText::ShrinkingToThisSizeWouldRemove);
         return false;
     }
 
@@ -2632,7 +2648,7 @@ bool MakerSession::resizeDraft(uint32_t width, uint32_t height, bool allowCrop)
     }
     if (!selection()) clearSelection();
     updateUnsavedChanges();
-    status_ = "Resized board";
+    status_ = tr(MakerText::ResizedBoard);
     return true;
 }
 
@@ -2673,7 +2689,7 @@ MakerSession::SaveDraftResult MakerSession::saveDraft(
         unsavedChanges_ = false;
         needsSave_ = false;
         ++editRevision_;
-        status_ = "Saved draft";
+        status_ = tr(MakerText::SavedDraft);
         return SaveDraftResult::Saved;
     } catch (const MakerDraftStore::NameExists& error) {
         status_ = error.what();
@@ -2700,7 +2716,7 @@ bool MakerSession::loadDraft(
             replaceDraft(std::move(definition), std::move(saved->name));
             draftId_ = std::move(saved->id);
         }
-        status_ = "Loaded draft";
+        status_ = tr(MakerText::LoadedDraft);
         return true;
     } catch (const std::exception& error) {
         status_ = error.what();
@@ -2739,8 +2755,7 @@ void MakerSession::detachDeletedDraft(
     draftName_.clear();
     needsSave_ = true;
     ++editRevision_;
-    status_ =
-        "Saved draft deleted. This board is still open as an unsaved draft.";
+    status_ = tr(MakerText::SavedDraftDeletedThisBoardIs);
 }
 
 MakerRecoverySnapshot MakerSession::recoverySnapshot() const
@@ -2762,8 +2777,10 @@ bool MakerSession::restoreRecovery(MakerRecoverySnapshot snapshot)
         auto* world = std::get_if<OverworldDraftOverride>(&snapshot.document);
         if ((world != nullptr) != overworld()) {
             throw std::runtime_error(
-                overworld() ? "Open Puzzle Maker to recover this draft."
-                            : "Open Overworld Maker to recover this draft.");
+                overworld()
+                    ? std::string(tr(MakerText::OpenPuzzleMakerToRecoverThis))
+                    : std::string(
+                          tr(MakerText::OpenOverworldMakerToRecoverThis)));
         }
         if (world) {
             replaceOverworld(std::move(*world), std::move(snapshot.draftName));
@@ -2784,7 +2801,7 @@ bool MakerSession::restoreRecovery(MakerRecoverySnapshot snapshot)
             draftId_ = std::move(snapshot.draftId);
         }
         needsSave_ = true;
-        status_ = "Recovered autosaved edits";
+        status_ = tr(MakerText::RecoveredAutosavedEdits);
         return true;
     } catch (const std::exception& error) {
         status_ = error.what();
@@ -3077,8 +3094,9 @@ std::vector<MakerSession::Problem> MakerSession::problems(
             .screen = overworld_
                 ? std::optional { overworld_->layout.screens.front().id }
                 : std::nullopt,
-            .message = overworld_ ? "Place a Lorekeeper start in the overworld."
-                                  : "Place a player start on the board.",
+            .message = overworld_
+                ? std::string(tr(MakerText::PlaceALorekeeperStartInThe))
+                : std::string(tr(MakerText::PlaceAPlayerStartOnThe)),
         });
     }
     for (const auto& portal : portals) {
@@ -3090,27 +3108,28 @@ std::vector<MakerSession::Problem> MakerSession::problems(
             .screen = portal.screen,
             .cell = portal.cell,
             .message = count > 2
-                ? "This portal has multiple exits. A pair needs exactly two "
-                  "portals."
-                : "Use Connect to pair this portal with another.",
+                ? std::string(tr(MakerText::ThisPortalHasMultipleExitsA))
+                : std::string(tr(MakerText::UseConnectToPairThisPortal)),
         });
     }
     for (const auto& [position, source] : sources) {
         if (!source.connected) {
-            result.push_back({ ProblemKind::UnusedSignalSource,
-                               source.screen,
-                               source.cell,
-                               std::string(wiringTileName(source.tile)) +
-                                   " drives no devices." });
+            result.push_back(
+                { ProblemKind::UnusedSignalSource,
+                  source.screen,
+                  source.cell,
+                  trf(MakerText::DrivesNoDevices,
+                      { { "tile", wiringTileName(source.tile) } }) });
         }
     }
     for (const auto& [position, device] : devices) {
         if (!device.connected) {
-            result.push_back({ ProblemKind::UnwiredDevice,
-                               device.screen,
-                               device.cell,
-                               std::string(wiringTileName(device.tile)) +
-                                   " has no connected signal source." });
+            result.push_back(
+                { ProblemKind::UnwiredDevice,
+                  device.screen,
+                  device.cell,
+                  trf(MakerText::NoConnectedSignalSource,
+                      { { "tile", wiringTileName(device.tile) } }) });
         }
     }
 
@@ -3129,16 +3148,16 @@ std::vector<MakerSession::Problem> MakerSession::problems(
                 if (inserted) draft->second = lookup(*key);
                 if (!draft->second) {
                     message = selector.draftName
-                        ? "\"" + *selector.draftName +
-                            "\" is missing or cannot be played."
-                        : "The attached saved puzzle is missing or cannot be "
-                          "played.";
+                        ? trf(MakerText::NamedPuzzleMissing,
+                              { { "name", *selector.draftName } })
+                        : std::string(
+                              tr(MakerText::TheAttachedSavedPuzzleIsMissing));
                 }
             }
         } else {
             message = selector.target
-                ? "Replace the legacy target with a saved Maker puzzle."
-                : "Attach a saved Maker puzzle to this selector.";
+                ? tr(MakerText::ReplaceTheLegacyTargetWithA)
+                : tr(MakerText::AttachASavedMakerPuzzleTo);
         }
         usableSelectors.emplace(
             SelectorKey { site.screen.value_or(0), selector.id },
@@ -3160,9 +3179,8 @@ std::vector<MakerSession::Problem> MakerSession::problems(
                 .screen = site.screen,
                 .cell = site.selector->cell,
                 .message = found == usableSelectors.end()
-                    ? "An unlock link points to a missing Puzzle Selector."
-                    : "An unlock link depends on a Puzzle Selector without a "
-                      "playable puzzle.",
+                    ? std::string(tr(MakerText::AnUnlockLinkPointsToA))
+                    : std::string(tr(MakerText::AnUnlockLinkDependsOnA)),
             });
             break;
         }
@@ -3541,7 +3559,7 @@ bool MakerSession::editTileDecorations(
     editor.clearDecorationSelection();
     editor.setTileDecorationBrush(brush, true);
     if (tool_ == Tool::Erase) editor.cancelDecorationPlacement();
-    if (!changed) status_ = "No tile decorations to erase here.";
+    if (!changed) status_ = tr(MakerText::NoTileDecorationsToEraseHere);
     return changed;
 }
 
@@ -3578,7 +3596,7 @@ bool MakerSession::visitOverworldCell(GridPosition3 cell)
             static_cast<uint64_t>(width * height) * layout.screenWidth *
                     layout.screenHeight * depth >
                 OverworldLayout::maxComposedCells) {
-            status_ = "The overworld cannot expand beyond the map size limit.";
+            status_ = tr(MakerText::TheOverworldCannotExpandBeyondThe);
             return false;
         }
         address.screen = latest + 1;
@@ -3597,7 +3615,7 @@ bool MakerSession::visitOverworldCell(GridPosition3 cell)
                 ++address.screen;
             }
             if (address.screen == 0) {
-                status_ = "All overworld screen IDs are in use.";
+                status_ = tr(MakerText::AllOverworldScreenIDsAreIn);
                 return false;
             }
         }
@@ -3674,7 +3692,9 @@ bool MakerSession::visitOverworldCell(GridPosition3 cell)
             .definition = std::make_shared<const Puzzle::Definition>(
                 editor.documentDefinition()),
         });
-        status_ = "Created overworld screen " + std::to_string(address.screen);
+        status_ =
+            trf(MakerText::CreatedOverworldScreen,
+                { { "screen", address.screen } });
     } else if (!updateOverworldDefinition(
                    address.screen, editor.documentDefinition())) {
         return false;

@@ -1,12 +1,13 @@
 #pragma once
 
+#include "engine/BoardLighting.hpp"
 #include "engine/CameraAngles.hpp"
 #include "engine/DecorationGizmo.hpp"
 #include "engine/MakerSession.hpp"
 #include "engine/OverworldMap.hpp"
-#include "engine/BoardLighting.hpp"
 #include "engine/SplatCanvas.hpp"
 #include "engine/TileType.hpp"
+#include "engine/text/MakerText.hpp"
 #include "engine/ui/MakerMeshFields.hpp"
 #include "engine/ui/Ui.hpp"
 #include "engine/ui/UiScroll.hpp"
@@ -530,7 +531,7 @@ public:
         UiContext& ui,
         const MakerLayout& layout,
         bool solved,
-        std::string_view returnLabel = "Return to Maker",
+        std::string_view returnLabel = tr(MakerText::ReturnToMaker),
         std::string_view hint = {});
     void beginHelp();
     [[nodiscard]] bool drawHelp(

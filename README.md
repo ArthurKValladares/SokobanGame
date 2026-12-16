@@ -49,8 +49,8 @@ pipeline, and a headless editor model exposed through ImGui developer tools.
 - Main menu, save-slot selection, options, remappable SDL3 keyboard/gamepad
   input, and animated top-down camera pitch.
 - A language setting. English is built in; other languages are files, and a
-  draft Brazilian Portuguese covers the menus, options and control names.
-  The Maker and lectern text are English only for now. See [Languages](#languages).
+  draft Brazilian Portuguese covers the game, the Maker and the shipped
+  campaign's lecterns. See [Languages](#languages).
 - Shaped Unicode text with hinted small-size coverage, scalable analytic
   outlines, and inline vector/texture icons. See [text rendering](docs/text-rendering.md).
 - Versioned profiles with atomic writes, backups, corrupt-save recovery,
@@ -791,9 +791,17 @@ A language is one file, `assets/localization/<tag>.json`:
       "SlotDeleteQuestion": "Excluir o espaço {slot}?",
       "SlotPuzzlesSolved": { "one": "{count} puzzle resolvido", "other": "{count} puzzles resolvidos" }
     }
+  },
+  "campaign": {
+    "You can move into a rock to push them.": "Você pode andar contra uma pedra para empurrá-la."
   }
 }
 ```
+
+`strings` holds registered text by domain and key. `campaign` is optional
+and holds lectern text, which is authored in the Maker and has no key: each
+entry maps the text exactly as written to its translation. A lectern whose
+text is not listed reads as written.
 
 To add one:
 
@@ -815,6 +823,11 @@ tree.
 Developer builds add a pseudo-language to the list: accented English, padded
 by a third, in brackets. Anything on screen without brackets is text that
 has not been converted, and anything cut off needs more room.
+
+The Maker's text is registered the same way, in `Maker.def`, `MakerHelp.def`
+(the help overlay) and `MakerGuide.def` (the tile guide). A sentence with a
+name or a number in it is one row with placeholders, never pieces joined in
+code, so a translator can put the words in their own order.
 
 ## Crash and Log Diagnostics
 

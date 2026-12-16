@@ -1,9 +1,12 @@
 #pragma once
 
 #include "engine/TileTypes.hpp"
+#include "engine/text/MakerText.hpp"
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
+#include <functional>
 #include <span>
 #include <string_view>
 
@@ -111,6 +114,45 @@ inline constexpr std::array<Group, 24> groups {{
                      TileType::RailStopEastWest }, 2, true },
     wardrobeGroup(),
 }};
+
+// A group's name also identifies it to tools and tests, so it stays English.
+// These are the names the Maker shows, in the order of the groups above.
+inline constexpr std::array<MakerText, groups.size()> groupLabels {
+    MakerText::PaletteGround,
+    MakerText::PaletteWall,
+    MakerText::PaletteCliffWall,
+    MakerText::PaletteConveyor,
+    MakerText::PaletteWaterStream,
+    MakerText::PaletteMirror,
+    MakerText::PaletteMagicMirror,
+    MakerText::PaletteTurret,
+    MakerText::PaletteRobot,
+    MakerText::PaletteGreenBeamEmitter,
+    MakerText::PaletteOrangeBeamEmitter,
+    MakerText::PalettePinkBeamEmitter,
+    MakerText::PaletteBlueBeamEmitter,
+    MakerText::PaletteYellowBeamEmitter,
+    MakerText::PaletteRedBeamEmitter,
+    MakerText::PalettePortal,
+    MakerText::PaletteButton,
+    MakerText::PaletteLever,
+    MakerText::PaletteLectern,
+    MakerText::PaletteRotator,
+    MakerText::PaletteRailStraight,
+    MakerText::PaletteRailCorner,
+    MakerText::PaletteRailStop,
+    MakerText::PaletteWardrobe,
+};
+
+[[nodiscard]] inline std::string_view localizedName(const Group& group)
+{
+    const Group* first = groups.data();
+    const std::less<const Group*> before;
+    if (before(&group, first) || !before(&group, first + groups.size())) {
+        return group.name;
+    }
+    return tr(groupLabels[static_cast<std::size_t>(&group - first)]);
+}
 
 [[nodiscard]] constexpr bool isTerrain(TileType tile)
 {

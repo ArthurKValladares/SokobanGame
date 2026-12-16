@@ -1,4 +1,5 @@
 #include "engine/MakerController.hpp"
+#include "engine/text/MakerText.hpp"
 
 #include <array>
 #include <charconv>
@@ -60,7 +61,7 @@ void MakerController::handleGroundPaintAction(const MakerGroundPaintAction& acti
         if (map) {
             host_.blurTextInput();
             ui_.cancelPointerInteraction();
-            colorPicker_.open(map->color, "Assignment Color");
+            colorPicker_.open(map->color, tr(MakerText::AssignmentColor));
             colorDialog_ = ColorDialog { .groundMap = index, .initial = map->color };
         }
         break;
@@ -122,7 +123,10 @@ void MakerController::submitGroundPaintDialog(std::string_view value)
         const auto [end, error] = std::from_chars(value.data(), value.data() + value.size(), number);
         if (error != std::errc{} || end != value.data() + value.size() || !std::isfinite(number) ||
             number < field.min || number > field.max) {
-            dialog.error = "Enter a value from " + brushNumber(field.min) + " to " + brushNumber(field.max) + ".";
+            dialog.error =
+                trf(MakerText::EnterValueRange,
+                    { { "minimum", brushNumber(field.min) },
+                      { "maximum", brushNumber(field.max) } });
             return;
         }
         groundBrush_.*field.value = number;
@@ -132,7 +136,7 @@ void MakerController::submitGroundPaintDialog(std::string_view value)
     const auto& editor = session_->editor();
     const auto* selected = editor.selectedGroundSplat();
     if (!selected) {
-        dialog.error = "Select a ground map first.";
+        dialog.error = tr(MakerText::SelectAGroundMapFirst);
         return;
     }
     auto edited = *selected;
@@ -141,20 +145,20 @@ void MakerController::submitGroundPaintDialog(std::string_view value)
     } else {
         const auto texture = assetManifest_.findTextureIdByName(value);
         if (texture.isNone()) {
-            dialog.error = "Choose a texture from the list.";
+            dialog.error = tr(MakerText::ChooseATextureFromTheList);
             return;
         }
         edited.*textureFields.at(dialog.groundField) = value;
         if (dialog.groundField == 4) {
             if (!GroundBlendMask::supportsBoardDimensions(editor.documentWidth(), editor.documentHeight())) {
-                dialog.error = "This board exceeds the blend mask size limit.";
+                dialog.error = tr(MakerText::ThisBoardExceedsTheBlendMask);
                 return;
             }
             try {
                 const auto image = host_.loadGroundMask(value);
                 auto canvas = image ? SplatCanvas::fromImage(*image) : std::nullopt;
                 if (!canvas) {
-                    dialog.error = "Could not read the selected blend mask.";
+                    dialog.error = tr(MakerText::CouldNotReadTheSelectedBlend);
                     return;
                 }
                 (void)canvas->resizeToBoard(editor.documentWidth(), editor.documentHeight());

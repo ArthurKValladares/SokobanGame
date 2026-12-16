@@ -2,6 +2,7 @@
 
 #include "engine/EditorTilePalette.hpp"
 #include "engine/TileDecorations.hpp"
+#include "engine/text/MakerText.hpp"
 #include "engine/ui/Ui.hpp"
 
 #include <algorithm>
@@ -66,15 +67,15 @@ inline constexpr std::array beamColors { BeamColor::Green,
 
 [[nodiscard]] inline std::string_view tileFamilyLabel(TileType tile)
 {
-    if (tileTypeIsBeamEmitter(tile)) return "Beam Emitter";
+    if (tileTypeIsBeamEmitter(tile)) return tr(MakerText::BeamEmitter);
     if (const auto* group = editorTilePalette::groupFor(tile))
-        return group->name;
-    return tileTypeDisplayName(tile);
+        return editorTilePalette::localizedName(*group);
+    return tileTypeLocalizedName(tile);
 }
 
 [[nodiscard]] inline std::string_view tileVariantLabel(TileType tile)
 {
-    return tileTypeDisplayName(tile);
+    return tileTypeLocalizedName(tile);
 }
 
 [[nodiscard]] constexpr std::array<TileType, beamColors.size()> beamSwatches(
