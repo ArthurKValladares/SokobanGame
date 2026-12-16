@@ -83,7 +83,7 @@ constexpr std::array basics {
 constexpr std::array terrain {
     TileType::CliffWall, TileType::Ladder,  TileType::Water,
     TileType::StreamUp,  TileType::LilyPad, TileType::Decorative,
-    TileType::FenceNorth,
+    TileType::FenceNorth, TileType::CrumblingFloor,
 };
 constexpr auto characters = [] {
     std::array<TileType, characterRoster.size() - 1> tiles {};

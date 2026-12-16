@@ -43,6 +43,7 @@ constexpr std::string_view linkColorPrefix = "@linkcolor ";
 constexpr std::string_view linkGroupNamePrefix = "@linkname ";
 constexpr std::string_view platePrefix = "@plate ";
 constexpr std::string_view fencePrefix = "@fence ";
+constexpr std::string_view crumblePrefix = "@crumble ";
 constexpr std::string_view powerupPrefix = "@powerup ";
 constexpr std::string_view groundSplatPrefix = "@groundsplat ";
 constexpr std::string_view groundPaintPrefix = "@groundpaint ";
@@ -1867,6 +1868,7 @@ Puzzle::Definition parseWithPlainMirrors(
         line.starts_with(linkGroupNamePrefix) ||
         line.starts_with(platePrefix) ||
         line.starts_with(fencePrefix) ||
+        line.starts_with(crumblePrefix) ||
         line.starts_with(groundSplatPrefix) ||
         line.starts_with(groundPaintPrefix) ||
         line.starts_with(tileRotationPrefix);
@@ -2276,6 +2278,7 @@ Puzzle::Definition Puzzle::parseDefinition(
     Definition definition;
     CellTiles legacyLecternDirections;
     std::vector<Elevator> legacyElevators;
+    std::vector<GridPosition3> crumblingFloors;
     for (const std::string& text : lines) {
         const RecordLine line {
             .text = text,
@@ -2286,6 +2289,16 @@ Puzzle::Definition Puzzle::parseDefinition(
         if (readPresentationRecord(line, definition) ||
             readPlacedRecord(line, definition, legacyLecternDirections, legacyElevators) ||
             readWaterRecord(line, definition)) {
+            continue;
+        }
+        if (const auto body = line.body(crumblePrefix, "Crumbling floor")) {
+            try {
+                const Json object = Json::parse(*body);
+                crumblingFloors.push_back(parseLinkedCell(
+                    object.at("cell"), "cell", sourceName, "Crumbling floor"));
+            } catch (const Json::exception& error) {
+                throw std::runtime_error("Invalid crumbling floor in " + source + ": " + error.what());
+            }
             continue;
         }
         if (text.starts_with(layerPrefix)) {
@@ -2307,6 +2320,15 @@ Puzzle::Definition Puzzle::parseDefinition(
     }
 
     requireCompleteLayers(definition, source);
+    // Each record replaces one plain ground symbol. Converting it immediately
+    // also rejects a second record for the same cell.
+    for (const auto cell : crumblingFloors) {
+        if (!definitionContains(definition, cell) ||
+            definition.layers[cell.z][cell.y][cell.x] != tileTypeToChar(TileType::Ground)) {
+            throw std::runtime_error("Crumbling floor requires a '.' ground tile inside the board: " + source);
+        }
+        definition.layers[cell.z][cell.y][cell.x] = tileTypeToChar(TileType::CrumblingFloor);
+    }
     canonicalizeSelectors(definition, sourceName);
     applyLegacyLecternDirections(definition, legacyLecternDirections, source);
     upgradeLegacyElevators(definition, legacyElevators, source);
@@ -2346,6 +2368,7 @@ std::vector<std::string> Puzzle::serializeDefinition(
     std::vector<std::string> namedHeroes;
     std::vector<std::string> crystals;
     std::vector<std::string> gemPieces;
+    std::vector<std::string> crumblingFloors;
     std::vector<std::string> powerups;
     std::vector<std::string> beamEmitters;
     std::vector<std::string> plainMirrors;
@@ -2355,6 +2378,12 @@ std::vector<std::string> Puzzle::serializeDefinition(
             for (std::size_t x = 0; x < disk.layers[z][y].size(); ++x) {
                 char& token = disk.layers[z][y][x];
                 const auto type = charToTileType(token).value_or(TileType::Air);
+                if (type == TileType::CrumblingFloor) {
+                    const Json object { { "cell", { x, y, z } } };
+                    crumblingFloors.push_back(std::string(crumblePrefix) + object.dump());
+                    token = tileTypeToChar(TileType::Ground);
+                    continue;
+                }
                 if (tileTypeIsFence(type)) {
                     // Internal row tokens are convenient for generated puzzles.
                     // On disk the edge always has its own printable record.
@@ -2413,8 +2442,12 @@ std::vector<std::string> Puzzle::serializeDefinition(
         }
     }
     if (convertedEnemyGates || disk.fences.size() != definition.fences.size() ||
-        !crystals.empty() || !namedHeroes.empty() ||
+        !crystals.empty() || !namedHeroes.empty() || !crumblingFloors.empty() ||
         !beamEmitters.empty() || !plainMirrors.empty() || !gemPieces.empty() || !powerups.empty()) {
+        // A '.' placeholder would otherwise make the slab look paintable.
+        if (!crumblingFloors.empty() && !definition.groundPaint.empty()) {
+            validateGroundSplats(definition, "serialized puzzle");
+        }
         auto lines = serializeDefinition(disk);
         if (disk.layers.size() == 1 && std::ranges::none_of(lines,
                 [](const std::string& line) { return line.starts_with(layerPrefix); }))
@@ -2423,6 +2456,7 @@ std::vector<std::string> Puzzle::serializeDefinition(
         lines.insert(lines.begin(), beamEmitters.begin(), beamEmitters.end());
         lines.insert(lines.begin(), crystals.begin(), crystals.end());
         lines.insert(lines.begin(), gemPieces.begin(), gemPieces.end());
+        lines.insert(lines.begin(), crumblingFloors.begin(), crumblingFloors.end());
         lines.insert(lines.begin(), powerups.begin(), powerups.end());
         lines.insert(lines.begin(), namedHeroes.begin(), namedHeroes.end());
         return lines;

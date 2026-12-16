@@ -3554,6 +3554,132 @@ void testElevatorCallsOnlyAtTheOtherStop()
     CHECK(above.elevators == initial.elevators);
 }
 
+void testCrumblingFloor()
+{
+    TEST("crumbling floor holds until a successful departure, then becomes air");
+    auto layers = Puzzle::LayerRows { { "...", "..." }, { "C  ", " # " } };
+    layers[0][0][1] = tileTypeToChar(TileType::CrumblingFloor);
+    const auto puzzle = makePuzzle(layers);
+    const auto floor = cell(1, 0, 0);
+    const auto initial = rules::initialState(puzzle);
+    const auto entered = rules::step(puzzle, initial, MoveDirection::Right);
+    CHECK(entered.players[0].cell == cell(1, 0, 1));
+    CHECK(entered.crumbledFloors.empty());
+    CHECK(rules::playerHasSupport(puzzle, entered, 0));
+    CHECK(rules::liveTileAt(puzzle, entered, floor) == TileType::CrumblingFloor);
+    CHECK(!rules::cellAllowsEntity(puzzle, entered, floor));
+    CHECK(rules::cellIsBeamTerrain(puzzle, entered, floor));
+    CHECK(rules::step(puzzle, entered) == entered);
+    const auto blocked = rules::step(puzzle, entered, MoveDirection::Down);
+    CHECK(blocked.players[0].cell == entered.players[0].cell);
+    CHECK(blocked.crumbledFloors.empty());
+
+    const auto left = rules::stepWithEvents(puzzle, blocked, MoveDirection::Right);
+    CHECK(left.state.players[0].cell == cell(2, 0, 1));
+    CHECK(left.state.crumbledFloors == std::vector<GridPosition3> { floor });
+    CHECK(left.pressurePlateActivityChanged);
+    CHECK(rules::liveTileAt(puzzle, left.state, floor) == TileType::Air);
+    CHECK(rules::cellAllowsEntity(puzzle, left.state, floor));
+    CHECK(!rules::cellIsBeamTerrain(puzzle, left.state, floor));
+    const auto returned = rules::step(puzzle, left.state, MoveDirection::Left);
+    CHECK(returned.players[0].cell == floor);
+    CHECK(returned.players[0].dead && !returned.players[0].drowned);
+    CHECK(rules::initialState(puzzle) == initial);
+
+    TEST("fast walking breaks every departed floor in board order and undo restores them");
+    auto bridge = Puzzle::LayerRows { { "...." }, { "...." }, { "   C" } };
+    for (std::size_t x = 1; x <= 3; ++x) bridge[1][0][x] = tileTypeToChar(TileType::CrumblingFloor);
+    const auto raised = makePuzzle(bridge);
+    const auto before = rules::initialState(raised);
+    auto crossed = rules::step(raised, before, MoveDirection::Left, { .playerMove = 3 });
+    CHECK(crossed.players[0].cell == cell(0, 0, 2));
+    CHECK((crossed.crumbledFloors == std::vector<GridPosition3> {
+        cell(1, 0, 1), cell(2, 0, 1), cell(3, 0, 1) }));
+    const auto dropped = rules::step(raised, crossed, MoveDirection::Right);
+    CHECK(dropped.players[0].cell == cell(1, 0, 1));
+    CHECK(!dropped.players[0].dead);
+    StateDelta::between(before, crossed).inverted().applyTo(crossed);
+    CHECK(crossed == before);
+}
+
+void testCrumblingFloorInteractions()
+{
+    TEST("a rock can rest on the slab, then drops the pusher when it leaves");
+    auto layers = Puzzle::LayerRows { { "...." }, { "CR  " } };
+    layers[0][0][2] = tileTypeToChar(TileType::CrumblingFloor);
+    const auto pushed = makePuzzle(layers);
+    const auto onTile = rules::step(pushed, rules::initialState(pushed), MoveDirection::Right);
+    CHECK(onTile.movables[0].cell == cell(2, 0, 1));
+    CHECK(onTile.crumbledFloors.empty());
+    CHECK(rules::step(pushed, onTile) == onTile);
+    const auto away = rules::scopedStep(pushed, onTile, MoveDirection::Right, {},
+        { .actors = { onTile.players[0].id } });
+    CHECK(away.movables[0].cell == cell(3, 0, 1));
+    CHECK(away.crumbledFloors == std::vector<GridPosition3> { cell(2, 0, 0) });
+    CHECK(away.players[0].cell == cell(2, 0, 0));
+    CHECK(away.players[0].dead && !away.players[0].drowned);
+
+    TEST("a blocked push leaves the rock and its support in place");
+    layers[1][0] = " CR#";
+    const auto blocked = makePuzzle(layers);
+    const auto stuck = rules::step(blocked, rules::initialState(blocked), MoveDirection::Right);
+    CHECK(stuck.movables[0].cell == cell(2, 0, 1));
+    CHECK(stuck.crumbledFloors.empty());
+
+    TEST("a Force Push cascade drops the trailing rock onto the lower floor");
+    layers[0][0][1] = tileTypeToChar(TileType::CrumblingFloor);
+    const auto cascade = makePuzzle({ { "...." }, layers[0], { "CRR " } });
+    const auto cast = rules::activate(cascade, forcePushState(cascade));
+    CHECK(cast && cast->players[0].cell == cell(0, 0, 2));
+    CHECK(cast && cast->movables[1].cell == cell(3, 0, 2));
+    CHECK(cast && cast->movables[0].cell == cell(2, 0, 1) && !cast->movables[0].dead);
+    CHECK((cast && cast->crumbledFloors == std::vector<GridPosition3> {
+        cell(1, 0, 1), cell(2, 0, 1) }));
+
+    TEST("a patrolling robot breaks each slab it leaves without player input");
+    const auto patrol = makePuzzle({ layers[0], { "C}  " } });
+    const auto crossed = rules::step(patrol, rules::initialState(patrol), std::nullopt, { .robot = 2 });
+    CHECK(crossed.movables[0].cell == cell(3, 0, 1));
+    CHECK((crossed.crumbledFloors == std::vector<GridPosition3> {
+        cell(1, 0, 0), cell(2, 0, 0) }));
+
+    TEST("a rock pulled into a departing hero's cell falls in the same action");
+    layers[1][0] = "RU  ";
+    const auto pull = makePuzzle(layers);
+    const auto start = rules::initialState(pull);
+    const auto pulled = rules::scopedStep(pull, start, MoveDirection::Right, {},
+        { .actors = { start.players[0].id } });
+    CHECK(pulled.players[0].cell == cell(2, 0, 1));
+    CHECK(pulled.movables[0].cell == cell(1, 0, 0));
+    CHECK(pulled.movables[0].dead);
+
+    TEST("mirror departure breaks the floor and a return to empty space is invalid");
+    auto reflected = Puzzle::LayerRows { { "..", ".." }, { " C", " 1" } };
+    reflected[0][0][1] = tileTypeToChar(TileType::CrumblingFloor);
+    const auto mirror = makePuzzle(reflected);
+    const auto activation = rules::previewActivation(mirror, rules::initialState(mirror));
+    CHECK(activation && activation->after.players[0].cell == cell(0, 1, 1));
+    CHECK(activation && activation->after.crumbledFloors == std::vector<GridPosition3> { cell(1, 0, 0) });
+    CHECK(activation && !rules::activate(mirror, activation->after));
+
+    TEST("a reflected enemy breaks the floor it left");
+    reflected[1][0] = "CN";
+    const auto enemy = makePuzzle(reflected);
+    const auto reflectedEnemy = rules::activate(enemy, rules::initialState(enemy));
+    CHECK(reflectedEnemy && reflectedEnemy->enemies[0].cell == cell(0, 1, 1));
+    CHECK(reflectedEnemy && reflectedEnemy->crumbledFloors == std::vector<GridPosition3> { cell(1, 0, 0) });
+
+    TEST("an elevator carries its own passenger above a crumbling floor");
+    const auto lift = Puzzle::loadFromDefinition({
+        .layers = { layers[0], { " C  " }, { "    " } },
+        .plates = { { cell(1, 0, 1), TileType::Elevator } },
+        .elevators = { { .cell = cell(1, 0, 1), .levels = { 1, 2 } } },
+    }, "elevator over a crumbling floor");
+    const auto offLift = rules::step(lift, rules::initialState(lift), MoveDirection::Left);
+    CHECK(offLift.players[0].cell == cell(0, 0, 1));
+    CHECK(offLift.crumbledFloors.empty());
+}
+
 void testElevatorSupportAndStacking()
 {
     TEST("an occupied plate supports a hero above a current without moving while idle");
@@ -7339,6 +7465,8 @@ int main()
     testStateDeltaCarriesMirrorTurns();
     testElevatorCallsAndBoarding();
     testElevatorCallsOnlyAtTheOtherStop();
+    testCrumblingFloor();
+    testCrumblingFloorInteractions();
     testElevatorSupportAndStacking();
     testBlockedElevatorStaysAndKeepsItsPhase();
     testHeroRidesAnElevatorAndTurretsSeeTheArrival();

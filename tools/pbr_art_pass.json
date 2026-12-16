@@ -2599,6 +2599,24 @@
       "ownership": "retained",
       "source": "custom/models/magic_mirror.glb",
       "skip": "Native procedural PBR and emissive materials with an embedded glass texture; regenerate with make_mirror_models.py."
+    },
+    {
+      "name": "EdgeFence",
+      "ownership": "retained",
+      "source": "custom/models/edge_fence.glb",
+      "skip": "The edge-mounted fence uses geometry and materials from tools/make_edge_fence.py."
+    },
+    {
+      "name": "CrumblingFloor",
+      "ownership": "retained",
+      "source": "custom/models/crumbling_floor.glb",
+      "skip": "The cracked ceramic slab and its embedded material come from tools/generate_crumbling_floor.py."
+    },
+    {
+      "name": "CrumblingFloorShards",
+      "ownership": "retained",
+      "source": "custom/models/crumbling_floor.glb",
+      "skip": "The break animation uses the same mesh and materials as the intact slab."
     }
   ],
   "attachments": [

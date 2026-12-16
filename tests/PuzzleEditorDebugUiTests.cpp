@@ -597,7 +597,11 @@ void terrainSectionCollapsesWithWallsAndDecorativeBlocks()
             return !iconIsInPopup(icon) && editorTilePalette::isTerrain(icon.tile);
         });
     };
-    CHECK(terrainIconCount(expanded) == 5);
+    CHECK(terrainIconCount(expanded) == 6);
+    panel.clickIcon(TileType::CrumblingFloor);
+    CHECK(panel.editor.selectedTile() == TileType::CrumblingFloor);
+    CHECK(panel.shows("The floor breaks when a hero, enemy, or object moves off it."));
+    CHECK(panel.shows("A hero who pushes a rock off can fall through."));
     panel.clickIcon(TileType::FenceNorth);
     CHECK(panel.editor.selectedTile() == TileType::FenceNorth);
     CHECK(panel.shows("Each fence blocks movement in both directions."));
@@ -619,7 +623,7 @@ void terrainSectionCollapsesWithWallsAndDecorativeBlocks()
     })) == wallStoneVariantCount);
     panel.clickIcon(TileType::WallStone08, true);
     CHECK(panel.editor.selectedTile() == TileType::WallStone08);
-    CHECK(terrainIconCount(panel.frame()) == 5);
+    CHECK(terrainIconCount(panel.frame()) == 6);
 }
 
 void roundRockBrushAppearsInRocksAndExplainsWaterBehavior()

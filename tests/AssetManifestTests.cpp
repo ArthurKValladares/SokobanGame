@@ -859,6 +859,24 @@ void testRealManifestFile()
     CHECK_MESSAGE(manifest.modelForTile(sokoban::TileType::Decorative).isCube(),
         "real manifest decorative block defaults to procedural cube");
 
+    // The static slab and the first frame must share every fracture line.
+    const auto& slab = manifest.model(manifest.modelForTile(sokoban::TileType::CrumblingFloor));
+    const auto& shards = manifest.model(manifest.modelIdByName("CrumblingFloorShards"));
+    const auto& crumble = manifest.animation(manifest.animationIdByName("FloorCrumble"));
+    CHECK(slab.geometry == sokoban::ModelGeometry::Static);
+    CHECK(shards.geometry == sokoban::ModelGeometry::Skinned);
+    CHECK(slab.path == shards.path && slab.path == crumble.path);
+    const auto intact = sokoban::loadGltfMesh(*root / slab.path);
+    const auto rig = sokoban::loadGltfSkinnedMesh(*root / shards.path);
+    const auto clip = sokoban::loadGltfAnimationClip(*root / crumble.path, crumble.clip);
+    CHECK(rig.jointNodeIndices.size() > 1);
+    const auto first = sokoban::skinGltfMesh(rig, clip, 0.0f);
+    CHECK(std::ranges::equal(first.vertices, intact.vertices, [](const auto& a, const auto& b) {
+        return sokoban::length(a.position - b.position) < 0.0001f;
+    }));
+    const auto fallen = sokoban::skinGltfMesh(rig, clip, clip.durationSeconds * 0.9f);
+    CHECK(std::ranges::all_of(fallen.vertices, [](const auto& v) { return v.position.z < 0.0f; }));
+
     const sokoban::RenderModel wall = manifest.modelIdByName("BricksA");
     const sokoban::RenderModel rock = manifest.modelIdByName("Stone");
     CHECK_MESSAGE(

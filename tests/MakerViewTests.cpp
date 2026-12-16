@@ -2312,6 +2312,7 @@ void testOverworldMakerControls(const FontAtlas& font)
     };
     CHECK(search("lorekeeper player").tile == TileType::Player);
     CHECK(search("terrain fence").tile == TileType::FenceNorth);
+    CHECK(search("terrain crumbling floor").tile == TileType::CrumblingFloor);
     const auto checkWardrobes = [&] {
         for (const auto& character : characterRoster) {
             const std::string wardrobeName = "Wardrobe " + std::string(character.displayName);
@@ -2345,6 +2346,7 @@ void testOverworldMakerControls(const FontAtlas& font)
     CHECK(search("objective").tile == TileType::End);
     CHECK(search("fence").tile == TileType::FenceNorth);
     CHECK(search("fence east").tile == TileType::FenceEast);
+    CHECK(search("cracked platform").tile == TileType::CrumblingFloor);
     CHECK(search("carry collect pickup").tile == TileType::Engineer);
     CHECK(search("powerup force push").tile == TileType::PowerupForcePush);
     CHECK(search("powerup rotator").tile == TileType::PowerupRotator);

@@ -184,6 +184,8 @@ const AssetManifest& testManifest()
         { "name": "RotatorIconClockwise", "path": "rotator-icon-cw.glb", "preserveSourceScale": true },
         { "name": "RotatorIconCounterClockwise", "path": "rotator-icon-ccw.glb", "preserveSourceScale": true },
         { "name": "ElevatorPlatform", "path": "platform.glb" },
+        { "name": "CrumblingFloor", "path": "slab.glb" },
+        { "name": "CrumblingFloorShards", "path": "slab.glb", "geometry": "skinned" },
         { "name": "MinecartRailStraight", "path": "rail-straight.glb", "preserveSourceScale": true },
         { "name": "MinecartRailStop", "path": "rail-stop.glb", "preserveSourceScale": true },
         { "name": "MinecartRailCorner", "path": "rail-corner.glb", "preserveSourceScale": true },
@@ -196,7 +198,8 @@ const AssetManifest& testManifest()
         { "name": "Death", "path": "a.glb", "role": "player-death" },
         { "name": "DeadIdle", "path": "a.glb", "role": "player-dead-idle" },
         { "name": "EnemyAttack", "path": "a.glb", "role": "enemy-attack" },
-        { "name": "RobotDrive", "path": "robot.glb", "clip": 0 }
+        { "name": "RobotDrive", "path": "robot.glb", "clip": 0 },
+        { "name": "FloorCrumble", "path": "slab.glb" }
       ],
       "tiles": [
         { "tile": "Wall", "model": "Bricks" },
@@ -232,6 +235,7 @@ const AssetManifest& testManifest()
         { "tile": "Lock Plate", "model": "LockPlate" },
         { "tile": "Rotator Counter-Clockwise", "model": "RotatorCounterClockwise" },
         { "tile": "Elevator", "model": "ElevatorPlatform" },
+        { "tile": "Crumbling Floor", "model": "CrumblingFloor" },
         { "tile": "Rail Straight North-South", "model": "MinecartRailStraight" },
         { "tile": "Rail Straight East-West", "model": "MinecartRailStraight" },
         { "tile": "Rail Corner North-East", "model": "MinecartRailCorner" },
@@ -261,7 +265,8 @@ AnimationCatalog testAnimationCatalog()
         { "animation": "Death", "speed": 1.0, "duration": 1.0 },
         { "animation": "DeadIdle", "speed": 1.0, "duration": 0.0 },
         { "animation": "EnemyAttack", "speed": 1.0, "duration": 1.0 },
-        { "animation": "RobotDrive", "speed": 1.0, "duration": 2.0 }
+        { "animation": "RobotDrive", "speed": 1.0, "duration": 2.0 },
+        { "animation": "FloorCrumble", "speed": 1.0, "duration": 0.6 }
       ],
       "uses": [
         { "id": "player.idle", "animation": "Idle", "speed": 1.0 },
@@ -2686,6 +2691,128 @@ void testRotatorPlateSpinsWithTheUnitItTurns()
         });
     CHECK(editorPressure != editorFrame.tiles.end() &&
         near(editorPressure->color.x, rotatorColor.x));
+}
+
+void testCrumblingFloorPresentation()
+{
+    TEST("cracked slab stays underfoot, breaks on departure and rewinds on undo");
+    const auto& manifest = testManifest();
+    const auto slab = manifest.modelForTile(TileType::CrumblingFloor);
+    const auto shards = manifest.modelIdByName("CrumblingFloorShards");
+    const auto crumble = manifest.animationIdByName("FloorCrumble");
+    constexpr GridPosition3 cell { 1, 0, 0 };
+    auto layers = Puzzle::LayerRows { { "...." }, { "C   " } };
+    layers[0][0][1] = tileTypeToChar(TileType::CrumblingFloor);
+    const auto board = Puzzle::loadFromDefinition({ .layers = layers }, "one-use bridge");
+    const auto requirements = renderAssetRequirementsForPuzzle(board, manifest);
+    CHECK(requirements.contains(slab));
+    CHECK(requirements.contains(shards));
+    CHECK(requirements.contains(crumble));
+    const auto brush = tileVisual(TileType::CrumblingFloor, cell, manifest, {});
+    CHECK(brush.height > 0.0f && brush.height < 0.25f);
+    CHECK(near(brush.baseElevation + brush.height, 1.0f));
+
+    GameplaySession session;
+    const auto initial = rules::initialState(board);
+    session.resetToState(initial, initial.players[0].controller);
+    session.setStepDurationSeconds(0.2f);
+    GameplayPresentation presentation;
+    presentation.resetEntities(initial);
+    const auto update = [&](float dt, GameplayLoop::InputFrame input = {}) {
+        (void)GameplayLoop::update(board, session, presentation, input, dt, false);
+        const auto frame = RenderFrameBuilder::buildGameplay({
+            .manifest = manifest, .puzzle = board, .state = session.state(),
+            .moving = session.moving(), .projectedState = session.projectedStateView(),
+            .presentation = presentation, .settings = {},
+        });
+        RenderFrameData::Tile result;
+        for (const auto& tile : frame.tiles) {
+            if (tile.cell != cell || (tile.model != slab && tile.model != shards)) continue;
+            CHECK(result.model.isCube());
+            CHECK(near(tile.baseElevation, brush.baseElevation));
+            CHECK(near(tile.height, brush.height));
+            result = tile;
+        }
+        return result;
+    };
+    const GameplayLoop::InputFrame right { .right = { .pressed = true } };
+    CHECK(update(0.25f, right).model == slab);
+    CHECK(update(1.0f).model == slab);
+    CHECK(update(0.08f, right).model == slab);
+    const auto breaking = update(0.10f);
+    CHECK(breaking.model == shards && breaking.animation == crumble);
+    CHECK(!breaking.animationLoops && !breaking.animationCrossfades && !breaking.pickable);
+    const auto falling = update(0.20f);
+    CHECK(!session.moving());
+    CHECK(falling.model == shards && falling.animationTimeSeconds > breaking.animationTimeSeconds);
+    CHECK(update(0.60f).model.isCube());
+    CHECK(update(0.04f, { .undoPressed = true }).model == shards);
+    CHECK(update(0.20f).model == slab);
+    CHECK(!presentation.floorBreakAge(cell));
+    CHECK(update(0.23f, right).model == shards);
+    CHECK(update(0.25f, { .restartPressed = true }).model == slab);
+
+    TEST("a pushed rock or enemy sets the break time even as the pusher falls through");
+    for (const auto* row : { "KR  ", "KN  " }) {
+        const auto pushBoard = Puzzle::loadFromDefinition(
+            { .layers = { layers[0], { row } } }, "push off a cracked slab");
+        const auto before = rules::initialState(pushBoard);
+        const auto planned = plans::planPlayerStep(pushBoard, before, MoveDirection::Right, {}, 1.0f);
+        CHECK(planned.has_value());
+        if (!planned) continue;
+        auto push = planned->action;
+        CHECK(push.after.players[0].dead);
+        presentation.resetEntities(before);
+        push.presentation = presentation.buildActionPresentation(push, &pushBoard);
+        presentation.beginAction(push, before);
+        presentation.advanceWorldEffects(0.50f);
+        CHECK(presentation.floorBreakAge(cell).value_or(0.0f) < 0.0f);
+        presentation.advanceWorldEffects(0.10f);
+        CHECK(near(presentation.floorBreakAge(cell).value_or(0.0f), 0.05f));
+        presentation.seekAction(push, 0.60f);
+        CHECK(near(presentation.players()[0].motion.renderPosition.z, 1.0f));
+        presentation.seekAction(push, 0.90f);
+        CHECK(presentation.players()[0].motion.renderPosition.z < 1.0f);
+
+        auto undo = plans::inverted(push);
+        undo.durationSeconds = presentation.reverseDuration(undo);
+        presentation.beginAction(undo, push.after);
+        presentation.advanceWorldEffects(undo.durationSeconds);
+        CHECK(!presentation.floorBreakAge(cell));
+
+        push.durationSeconds = config::stepDurationSeconds;
+        push.presentation = presentation.buildActionPresentation(push, &pushBoard);
+        presentation.beginAction(push, before);
+        presentation.advanceWorldEffects(0.18f);
+        presentation.seekAction(push, 0.18f);
+        CHECK(presentation.floorBreakAge(cell).value_or(0.0f) > 0.12f);
+        CHECK(near(presentation.players()[0].motion.renderPosition.z, 1.0f));
+    }
+
+    TEST("fast walking staggers breaks and spent slabs stay hidden through the whole action");
+    layers[0][0][0] = layers[0][0][2] = tileTypeToChar(TileType::CrumblingFloor);
+    const auto bridge = Puzzle::loadFromDefinition({ .layers = layers }, "three slabs");
+    ActionPlan stride;
+    stride.before = rules::initialState(bridge);
+    stride.after = rules::step(bridge, stride.before, MoveDirection::Right, { .playerMove = 3 });
+    stride.durationSeconds = 1.5f;
+    presentation.resetEntities(stride.before);
+    stride.presentation = presentation.buildActionPresentation(stride, &bridge);
+    presentation.beginAction(stride, stride.before);
+    presentation.advanceWorldEffects(1.0f);
+    const auto partial = RenderFrameBuilder::buildGameplay({
+        .manifest = manifest, .puzzle = bridge, .state = stride.before,
+        .moving = true, .projectedState = stride.after, .presentation = presentation,
+        .settings = {},
+    });
+    const auto count = [&](int x, RenderModel model) {
+        return std::ranges::count_if(partial.tiles, [&](const auto& tile) {
+            return tile.cell == GridPosition3 { x, 0, 0 } && tile.model == model;
+        });
+    };
+    CHECK(count(0, slab) == 0 && count(0, shards) == 0);
+    CHECK(count(1, shards) == 1);
+    CHECK(count(2, slab) == 1);
 }
 
 void testElevatorSurfaceCarriesItsRider()
@@ -9121,6 +9248,7 @@ int main()
     testLadderSectionsJoinAndFaceEveryAdjacentGroundWall();
     testLockPlateRendersUnderOccupantsAndDimsWhenDisabled();
     testRotatorPlateSpinsWithTheUnitItTurns();
+    testCrumblingFloorPresentation();
     testElevatorSurfaceCarriesItsRider();
     testMinecartRendersOnItsStopAndCarriesItsRider();
     testMinecartGateOpensForPassageAndClosesAfterUndo();

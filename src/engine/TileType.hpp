@@ -193,6 +193,8 @@ enum class TileType : uint8_t {
     FenceEast,
     FenceSouth,
     FenceWest,
+    // Supports a unit until it moves off, then becomes air.
+    CrumblingFloor,
     Count,
 };
 

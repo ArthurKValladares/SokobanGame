@@ -1,0 +1,15 @@
+@camera {"pitch":44,"yaw":-28}
+@crumble {"cell":[2,1,0]}
+@crumble {"cell":[3,1,0]}
+@crumble {"cell":[4,1,0]}
+@tilerotation {"cell":[3,1,0],"quarterTurns":1}
+@tilerotation {"cell":[4,1,0],"quarterTurns":3}
+
+@layer 0
+..   ..
+.......
+..   ..
+
+@layer 1
+#     #
+ Q    E

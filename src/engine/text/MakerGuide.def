@@ -9,6 +9,8 @@ SOKOBAN_TEXT(OverworldStartDescription, "The starting character for the overworl
 SOKOBAN_TEXT(OverworldStartPlacement, "The whole overworld has one Lorekeeper start.")
 SOKOBAN_TEXT(GroundDescription, "A solid floor that supports tiles above it.")
 SOKOBAN_TEXT(GroundPlacement, "Paint on the floor layer to build a walking surface.")
+SOKOBAN_TEXT(CrumblingFloorDescription, "This cracked platform breaks as soon as a hero, enemy, or object moves off it.")
+SOKOBAN_TEXT(CrumblingFloorPlacement, "Paint on the floor layer. A hero who pushes a rock off can fall through.")
 SOKOBAN_TEXT(CliffWallDescription, "A solid cliff with a walkable top.")
 SOKOBAN_TEXT(CliffWallPlacement, "Place next to other cliffs to form a raised ledge.")
 SOKOBAN_TEXT(WallDescription, "A solid barrier that blocks movement and sight.")

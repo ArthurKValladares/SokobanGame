@@ -1,7 +1,6 @@
 #include "engine/StateDelta.hpp"
 
 #include <algorithm>
-#include <array>
 #include <cstddef>
 #include <utility>
 
@@ -200,6 +199,50 @@ void collectWardrobes(
     }
 }
 
+// Both cell lists are sorted in board order. A long path of already broken
+// tiles should only cost a single pass when computing a new movement delta.
+void collectCells(
+    const std::vector<GridPosition3>& before,
+    const std::vector<GridPosition3>& after,
+    std::vector<StateDelta::CellChange>& changes)
+{
+    auto from = before.begin();
+    auto to = after.begin();
+    while (from != before.end() || to != after.end()) {
+        if (to == after.end() ||
+            (from != before.end() && gridOrder(*from) < gridOrder(*to))) {
+            changes.push_back({ .cell = *from++, .before = true });
+        } else if (from == before.end() || gridOrder(*to) < gridOrder(*from)) {
+            changes.push_back({ .cell = *to++, .after = true });
+        } else {
+            ++from;
+            ++to;
+        }
+    }
+}
+
+void applyCells(const std::vector<StateDelta::CellChange>& changes,
+    std::vector<GridPosition3>& cells)
+{
+    for (const auto& change : changes) {
+        const auto found = std::ranges::lower_bound(cells, gridOrder(change.cell), {}, gridOrder);
+        const bool present = found != cells.end() && *found == change.cell;
+        if (change.after && !present) {
+            cells.insert(found, change.cell);
+        } else if (!change.after && present) {
+            cells.erase(found);
+        }
+    }
+}
+
+std::vector<StateDelta::CellChange> invertCells(std::vector<StateDelta::CellChange> changes)
+{
+    for (auto& change : changes) {
+        std::swap(change.before, change.after);
+    }
+    return changes;
+}
+
 } // namespace
 
 StateDelta StateDelta::between(
@@ -219,26 +262,9 @@ StateDelta StateDelta::between(
     if (before.activeLevers != after.activeLevers) {
         delta.levers = LeverChange { before.activeLevers, after.activeLevers };
     }
-    for (const GridPosition3 cell : before.unlockedGates) {
-        if (std::ranges::find(after.unlockedGates, cell) == after.unlockedGates.end()) {
-            delta.gateUnlocks.push_back({ .cell = cell, .before = true });
-        }
-    }
-    for (const GridPosition3 cell : after.unlockedGates) {
-        if (std::ranges::find(before.unlockedGates, cell) == before.unlockedGates.end()) {
-            delta.gateUnlocks.push_back({ .cell = cell, .after = true });
-        }
-    }
-    for (const GridPosition3 cell : before.collectedPowerups) {
-        if (std::ranges::find(after.collectedPowerups, cell) == after.collectedPowerups.end()) {
-            delta.powerupCollections.push_back({ .cell = cell, .before = true });
-        }
-    }
-    for (const GridPosition3 cell : after.collectedPowerups) {
-        if (std::ranges::find(before.collectedPowerups, cell) == before.collectedPowerups.end()) {
-            delta.powerupCollections.push_back({ .cell = cell, .after = true });
-        }
-    }
+    collectCells(before.unlockedGates, after.unlockedGates, delta.gateUnlocks);
+    collectCells(before.collectedPowerups, after.collectedPowerups, delta.powerupCollections);
+    collectCells(before.crumbledFloors, after.crumbledFloors, delta.crumbledFloors);
     return delta;
 }
 
@@ -253,32 +279,9 @@ void StateDelta::applyTo(GameState& state) const
     if (levers) {
         state.activeLevers = levers->after;
     }
-    for (const GateUnlockChange& change : gateUnlocks) {
-        const auto found = std::ranges::find(state.unlockedGates, change.cell);
-        if (change.after && found == state.unlockedGates.end()) {
-            state.unlockedGates.push_back(change.cell);
-        } else if (!change.after && found != state.unlockedGates.end()) {
-            state.unlockedGates.erase(found);
-        }
-    }
-    if (!gateUnlocks.empty()) {
-        std::ranges::sort(state.unlockedGates, {}, [](GridPosition3 cell) {
-            return std::array { cell.z, cell.y, cell.x };
-        });
-    }
-    for (const PowerupCollectionChange& change : powerupCollections) {
-        const auto found = std::ranges::find(state.collectedPowerups, change.cell);
-        if (change.after && found == state.collectedPowerups.end()) {
-            state.collectedPowerups.push_back(change.cell);
-        } else if (!change.after && found != state.collectedPowerups.end()) {
-            state.collectedPowerups.erase(found);
-        }
-    }
-    if (!powerupCollections.empty()) {
-        std::ranges::sort(state.collectedPowerups, {}, [](GridPosition3 cell) {
-            return std::array { cell.z, cell.y, cell.x };
-        });
-    }
+    applyCells(gateUnlocks, state.unlockedGates);
+    applyCells(powerupCollections, state.collectedPowerups);
+    applyCells(crumbledFloors, state.crumbledFloors);
     for (const ElevatorChange& change : elevators) {
         if (change.index < state.elevators.size()) {
             state.elevators[change.index] = change.after;
@@ -327,18 +330,6 @@ StateDelta StateDelta::inverted() const
             .after = change.before,
         });
     }
-    std::vector<GateUnlockChange> invertedGateUnlocks;
-    invertedGateUnlocks.reserve(gateUnlocks.size());
-    for (const GateUnlockChange& change : gateUnlocks) {
-        invertedGateUnlocks.push_back({
-            .cell = change.cell, .before = change.after, .after = change.before });
-    }
-    std::vector<PowerupCollectionChange> invertedPowerupCollections;
-    invertedPowerupCollections.reserve(powerupCollections.size());
-    for (const PowerupCollectionChange& change : powerupCollections) {
-        invertedPowerupCollections.push_back({
-            .cell = change.cell, .before = change.after, .after = change.before });
-    }
     return {
         .players = invert(players),
         .movables = invert(movables),
@@ -352,8 +343,9 @@ StateDelta StateDelta::inverted() const
         .levers = levers
             ? std::optional<LeverChange> { { levers->after, levers->before } }
             : std::nullopt,
-        .gateUnlocks = std::move(invertedGateUnlocks),
-        .powerupCollections = std::move(invertedPowerupCollections),
+        .gateUnlocks = invertCells(gateUnlocks),
+        .powerupCollections = invertCells(powerupCollections),
+        .crumbledFloors = invertCells(crumbledFloors),
     };
 }
 
@@ -362,7 +354,7 @@ bool StateDelta::empty() const
     return players.empty() && movables.empty() && enemies.empty() &&
         elevators.empty() && minecarts.empty() &&
         wardrobes.empty() && !buttons && !levers && gateUnlocks.empty() &&
-        powerupCollections.empty();
+        powerupCollections.empty() && crumbledFloors.empty();
 }
 
 std::size_t StateDelta::changedEntityCount() const

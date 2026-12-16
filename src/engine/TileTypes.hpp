@@ -403,6 +403,7 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
     TileTypeDefinition { TileType::FenceEast, '\x91', "Fence East", { 1.0f, 1.0f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::FenceSouth, '\x92', "Fence South", { 1.0f, 1.0f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::FenceWest, '\x93', "Fence West", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::CrumblingFloor, '\x94', "Crumbling Floor", { 0.88f, 0.52f, 0.32f, 1.0f } },
 };
 
 [[nodiscard]] const std::array<TileTypeDefinition, tileTypeCount>& tileTypeDefinitions();

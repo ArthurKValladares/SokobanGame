@@ -446,19 +446,49 @@ bool sameUndirectedSegment(
             samePoint(left.to, right.from));
 }
 
-template <typename CellAt, typename ScaleForTile>
+void appendCrumblingFloor(RenderFrameData& frame,
+    const RenderFrameBuilder::GameplayInput& input, GridPosition3 position)
+{
+    const auto age = input.presentation.floorBreakAge(position);
+    if (age ? *age >= GameplayPresentation::floorBreakDuration
+            : rules::liveTileAt(input.puzzle, input.state, position) != TileType::CrumblingFloor) {
+        return;
+    }
+    auto slab = tileVisual(TileType::CrumblingFloor, position, input.manifest, input.settings);
+    if (age && *age > 0.0f) {
+        // Only falling slabs need a skin. Both views use the same mesh so
+        // the shards separate precisely along the intact tile's cracks.
+        const auto shards = input.manifest.findModelIdByName("CrumblingFloorShards");
+        if (!shards) return;
+        slab.model = *shards;
+        slab.animation = input.manifest.animationIdByName("FloorCrumble");
+        slab.animationInstanceId = authoredAnimationInstance(TileType::CrumblingFloor, position);
+        slab.animationTimeSeconds = *age;
+        slab.animationLoops = false;
+        slab.animationCrossfades = false;
+        slab.pickable = false;
+        slab.affectsCameraFit = false;
+    }
+    frame.tiles.push_back(slab);
+}
+
+template <typename CellAt>
 void appendStaticTiles(
     RenderFrameData& frame,
-    const AssetManifest& manifest,
-    const Puzzle& puzzle,
-    CellAt cellAt,
-    ScaleForTile scaleForTile,
-    float timeSeconds)
+    const RenderFrameBuilder::GameplayInput& input,
+    CellAt cellAt)
 {
+    const auto& puzzle = input.puzzle;
+    const auto& manifest = input.manifest;
     for (uint32_t z = 0; z < puzzle.depth(); ++z) {
         for (uint32_t y = 0; y < puzzle.height(); ++y) {
             for (uint32_t x = 0; x < puzzle.width(); ++x) {
                 const StaticRenderCell cell = cellAt(x, y, z);
+                if (cell.tile == TileType::CrumblingFloor) {
+                    appendCrumblingFloor(frame, input,
+                        { static_cast<int>(x), static_cast<int>(y), static_cast<int>(z) });
+                    continue;
+                }
                 if (cell.tile == TileType::MinecartGate) {
                     const GridPosition3 position {
                         static_cast<int>(x), static_cast<int>(y), static_cast<int>(z),
@@ -536,13 +566,13 @@ void appendStaticTiles(
                     renderTile.animationCrossfades = false;
                     renderTile.animationTimeSeconds = cell.robotDriveTimeSeconds;
                 }
-                applyTileScale(renderTile, scaleForTile(cell.tile));
+                applyTileScale(renderTile, input.settings.tileScale(cell.tile));
                 if (tileTypeIsPortal(cell.tile)) {
                     appendPortalVisual(
                         frame,
                         renderTile,
                         cell.tile,
-                        timeSeconds,
+                        input.presentation.worldAnimationTimeSeconds(),
                         manifest.findTextureIdByName(
                             config::turretGlowTextureName));
                 } else {
@@ -797,10 +827,12 @@ void appendGameplayWaterAndShorelines(
         if (!input.puzzle.inBounds(position)) {
             return TileType::Air;
         }
-        return input.puzzle.tileAt(
-            static_cast<uint32_t>(position.x),
-            static_cast<uint32_t>(position.y),
-            static_cast<uint32_t>(position.z));
+        const auto tile = input.puzzle.tileAt(static_cast<uint32_t>(position.x),
+            static_cast<uint32_t>(position.y), static_cast<uint32_t>(position.z));
+        // Only spent slabs alter the static shoreline. Keep the authored
+        // water and ladder queries independent of moving platform positions.
+        return tile == TileType::CrumblingFloor
+            ? rules::liveTileAt(input.puzzle, state, position) : tile;
     };
     auto gameplayShorelineAt = [&](GridPosition3 position) {
         if (!input.puzzle.inBounds(position)) {
@@ -1105,13 +1137,7 @@ void appendGameplayWorld(
             }
             return cell;
         };
-    appendStaticTiles(
-        frame,
-        input.manifest,
-        input.puzzle,
-        staticCellAt,
-        [&](TileType tile) { return input.settings.tileScale(tile); },
-        input.presentation.worldAnimationTimeSeconds());
+    appendStaticTiles(frame, input, staticCellAt);
     for (const GameState::Wardrobe& wardrobe : state.wardrobes) {
         if (input.visibleCell && !input.visibleCell(wardrobe.cell)) {
             continue;

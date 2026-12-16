@@ -87,6 +87,10 @@ struct Entry {
         return { tr(MakerGuideText::AirDescription),
                  tr(MakerGuideText::AirPlacement),
                  "erase remove void" };
+    case TileType::CrumblingFloor:
+        return { tr(MakerGuideText::CrumblingFloorDescription),
+                 tr(MakerGuideText::CrumblingFloorPlacement),
+                 "cracked fragile breakable collapsing platform bridge" };
     case TileType::End:
         return { tr(MakerGuideText::EndDescription),
                  tr(MakerGuideText::EndPlacement),

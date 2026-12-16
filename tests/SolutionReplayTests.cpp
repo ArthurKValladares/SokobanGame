@@ -165,6 +165,30 @@ void testForcePushConsumptionAndGrantSurviveSolutionReplay()
         solution::puzzleDigest(covered));
 }
 
+void testCrumblingFloorExampleReplay()
+{
+    TEST("crumblingFloorExampleReplay");
+    const auto definition = Puzzle::loadDefinitionFromFile(
+        std::filesystem::path(SOKOBAN_TEST_SOURCE_DIR) / "docs/examples/crumbling_floor.scr");
+    const auto board = Puzzle::loadFromDefinition(definition, "Crumbling floor example");
+    const std::vector<PlayerInput> inputs(5, PlayerInput::Right);
+    const auto recording = solution::recordTimed(
+        board, definition, timedMoves(inputs, 0.5f), "Crumbling floor");
+    CHECK_MESSAGE(recording.solved, recording.error.c_str());
+    if (!recording.solved) return;
+    const auto parsed = solution::parse(solution::serialize(recording.solution));
+    CHECK(parsed == recording.solution);
+    CHECK(parsed.run.finalState.crumbledFloors ==
+        std::vector<GridPosition3>({ { 2, 1, 0 }, { 3, 1, 0 }, { 4, 1, 0 } }));
+    CHECK(solution::replay(board, parsed).passed);
+    auto changed = parsed;
+    changed.run.finalState.crumbledFloors.clear();
+    CHECK(!solution::replay(board, changed).passed);
+    changed.run.finalState.crumbledFloors = { { 2, 1, 0 }, { 2, 1, 0 } };
+    checkThrows([&] { (void)solution::parse(solution::serialize(changed)); },
+        "solution state rejects duplicate broken floors");
+}
+
 void testRotatorExampleReplaysBothPowerups()
 {
     TEST("rotatorExampleReplaysBothPowerups");
@@ -228,6 +252,7 @@ void testStateDigestTracksMechanicalStateAndController()
     changed([](auto& other) { other.activeLevers.push_back({ 1, 1, 1 }); });
     changed([](auto& other) { other.unlockedGates.push_back({ 1, 1, 1 }); });
     changed([](auto& other) { other.collectedPowerups.push_back({ 1, 1, 1 }); });
+    changed([](auto& other) { other.crumbledFloors.push_back({ 1, 1, 0 }); });
 
     solution::Solution recording {
         .puzzleDigest = solution::puzzleDigest(walkAndPushDefinition),
@@ -1148,6 +1173,7 @@ int main()
     try {
         testEngineerGemActionsAndInventorySurviveSolutionReplay();
         testForcePushConsumptionAndGrantSurviveSolutionReplay();
+        testCrumblingFloorExampleReplay();
         testRotatorExampleReplaysBothPowerups();
         testRedGateUnlockStateSurvivesSolutionRoundTrip();
         testStateDigestTracksMechanicalStateAndController();

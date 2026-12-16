@@ -154,6 +154,11 @@ public:
     void advanceRockScratches(float dt);
     void clearRockScratches();
     void appendRockScratchRenderData(RenderFrameData& frame) const;
+    // A break starts as the hero crosses the edge and can outlast the move.
+    // Keep the effect clock independent of the action scheduler's lifetime.
+    static constexpr float floorBreakDuration = 0.60f;
+    [[nodiscard]] std::optional<float> floorBreakAge(GridPosition3 cell) const;
+    void advanceWorldEffects(float dt);
     [[nodiscard]] Vec2 turretRecoilOffset(EntityId turretId) const;
     // Zero-time activations still move platforms at the current world-step
     // speed. Use activationStepSeconds for their travel without delaying
@@ -223,7 +228,8 @@ public:
     // `worldState` is the session's current state, used to create and remove
     // visuals. Deliberately not taken from `action.before`: see the definition.
     void beginAction(
-        const GameplaySession::Action& action, const GameState& worldState);
+        const GameplaySession::Action& action, const GameState& worldState,
+        float elapsedSeconds = 0.0f);
     void seekAction(
         const GameplaySession::Action& action,
         float elapsedSeconds);
@@ -269,6 +275,15 @@ public:
     [[nodiscard]] std::optional<float> controlActivation(GridPosition3 cell) const;
 
 private:
+    struct FloorBreak {
+        GridPosition3 cell;
+        float age;
+        float untilCommit;
+        float playbackRate;
+    };
+    void scheduleFloorBreaks(const GameplaySession::Action& action, float elapsedSeconds);
+    std::vector<FloorBreak> floorBreaks_;
+
     struct ControlVisual {
         GridPosition3 cell {};
         float activation = 0.0f;

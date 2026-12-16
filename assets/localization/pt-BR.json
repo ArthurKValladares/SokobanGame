@@ -343,7 +343,8 @@
       "FenceNorth": "Cerca Norte",
       "FenceEast": "Cerca Leste",
       "FenceSouth": "Cerca Sul",
-      "FenceWest": "Cerca Oeste"
+      "FenceWest": "Cerca Oeste",
+      "CrumblingFloor": "Piso frágil"
     },
     "Maker": {
       "PaletteWardrobe": "Guarda-roupa",
@@ -1226,6 +1227,8 @@
       "OverworldStartPlacement": "O mapa-múndi inteiro tem um único início do Guardião do Saber.",
       "GroundDescription": "Um piso sólido que sustenta os blocos acima dele.",
       "GroundPlacement": "Pinte na camada do piso para criar uma superfície onde se anda.",
+      "CrumblingFloorDescription": "A plataforma rachada se desfaz assim que um herói, inimigo ou objeto sai dela.",
+      "CrumblingFloorPlacement": "Pinte na camada do piso. Ao empurrar uma pedra para fora da plataforma, o herói pode cair.",
       "CliffWallDescription": "Um penhasco sólido com topo onde se pode andar.",
       "CliffWallPlacement": "Coloque ao lado de outros penhascos para formar uma saliência elevada.",
       "WallDescription": "Uma barreira sólida que bloqueia o movimento e a visão.",

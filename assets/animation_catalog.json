@@ -40,6 +40,11 @@
       "animation": "BarbarianAttack",
       "speed": 1.5,
       "duration": 1.3666666746139526
+    },
+    {
+      "animation": "FloorCrumble",
+      "speed": 1.0,
+      "duration": 0.6
     }
   ],
   "uses": [

@@ -453,6 +453,12 @@ RenderAssetRequirements puzzleAssetRequirements(
                 }
                 const TileType tile = puzzle.tileAt(x, y, z);
                 requirements.requireModel(manifest.modelForTile(tile));
+                if (tile == TileType::CrumblingFloor) {
+                    if (const auto shards = manifest.findModelIdByName("CrumblingFloorShards")) {
+                        requirements.requireModel(*shards);
+                        requirements.requireAnimation(manifest.animationIdByName("FloorCrumble"));
+                    }
+                }
                 if (tile == TileType::GemReceiver) {
                     requirements.requireModel(gemReceiverModel(manifest, true));
                 }

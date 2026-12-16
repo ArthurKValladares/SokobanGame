@@ -260,6 +260,12 @@ struct GridPosition3 {
     friend constexpr bool operator==(GridPosition3, GridPosition3) = default;
 };
 
+// Layer, row, column is the authored order of cells in a puzzle.
+[[nodiscard]] constexpr std::array<int, 3> gridOrder(GridPosition3 cell)
+{
+    return { cell.z, cell.y, cell.x };
+}
+
 [[nodiscard]] constexpr GridPosition xy(GridPosition3 position)
 {
     return { position.x, position.y };

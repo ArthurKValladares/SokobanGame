@@ -120,6 +120,23 @@ void queueUnsupportedRiders(
     }
 }
 
+// A push, pull or swap can replace the departing unit in the same micro-step.
+// Drop the replacement stack through the same support pass as opening gates.
+void crumbleFloorOnDeparture(
+    const Puzzle& puzzle, GameState& state, GridPosition3 from, FallImpacts& impacts)
+{
+    if (puzzle.supportingTileAt(from) != TileType::CrumblingFloor ||
+        elevatorPlatformAt(puzzle, state, from) || minecartPlatformAt(puzzle, state, from)) {
+        return;
+    }
+    const GridPosition3 floor { from.x, from.y, from.z - 1 };
+    auto& broken = state.crumbledFloors;
+    const auto place = std::ranges::lower_bound(broken, gridOrder(floor), {}, gridOrder);
+    if (place != broken.end() && *place == floor) return;
+    broken.insert(place, floor);
+    queueUnsupportedRiders(state, floor, impacts);
+}
+
 std::optional<std::size_t> supportingHero(
     const Puzzle& puzzle, const GameState& state, GridPosition3 cell);
 
@@ -594,9 +611,7 @@ bool collectPowerups(const Puzzle& puzzle, GameState& state)
         }
     }
     if (collected) {
-        std::ranges::sort(state.collectedPowerups, [](auto first, auto second) {
-            return std::array { first.z, first.y, first.x } < std::array { second.z, second.y, second.x };
-        });
+        std::ranges::sort(state.collectedPowerups, {}, gridOrder);
     }
     return collected;
 }
@@ -939,7 +954,11 @@ TileType liveTileAt(
     if (!puzzle.inBounds(position)) {
         return TileType::Air;
     }
-    const TileType tile = tileAt(puzzle, position);
+    TileType tile = tileAt(puzzle, position);
+    if (tile == TileType::CrumblingFloor &&
+        std::ranges::binary_search(state.crumbledFloors, gridOrder(position), {}, gridOrder)) {
+        tile = TileType::Air;
+    }
     if (puzzle.elevators().empty() && puzzle.minecarts().empty()) {
         return tile;
     }
@@ -980,20 +999,9 @@ bool cellAllowsEntity(
         tileAt(puzzle, position) == TileType::MinecartGate) {
         return false;
     }
-    if ((!puzzle.elevators().empty() || !puzzle.minecarts().empty()) &&
-        puzzle.inBounds(position)) {
-        if (elevatorPlatformAt(puzzle, state, position) ||
-            minecartPlatformAt(puzzle, state, position)) {
-            return true;
-        }
-        if (tileAt(puzzle, position) == TileType::Minecart) {
-            // Reveal the stop rail when the cart has moved away.
-            return true;
-        }
-    }
-    if (!puzzle.inBounds(position) ||
-        !tileTypeIsGate(tileAt(puzzle, position))) {
-        return staticCellAllowsEntity(puzzle, position);
+    const TileType tile = liveTileAt(puzzle, state, position);
+    if (!tileTypeIsGate(tile)) {
+        return tileTypeAllowsEntity(tile) || tile == TileType::Minecart;
     }
     const Puzzle::Gate* gate = puzzle.gateAt(position);
     return gate != nullptr && isGateOpen(puzzle, state, *gate);
@@ -1212,9 +1220,10 @@ bool pressurePlateActivityChanged(
     const GameState& before,
     const GameState& after)
 {
-    // An unlocked gate changes collision, support and sightlines globally,
-    // just as a linked source changing state does.
-    if (before.unlockedGates != after.unlockedGates) return true;
+    // Unlocked gates and broken floors change collision, support and
+    // sightlines globally, just as a linked source changing state does.
+    if (before.unlockedGates != after.unlockedGates ||
+        before.crumbledFloors != after.crumbledFloors) return true;
     for (const auto cell : puzzle.gemReceivers()) {
         if (isGemReceiverActive(puzzle, before, cell) !=
             isGemReceiverActive(puzzle, after, cell)) return true;
@@ -3023,6 +3032,14 @@ ForcePushResult applyForcePushes(
         const PressurePlateActivityTracker tracker { puzzle, before, &trialSignalsChanged };
         if (!forcePushMovable(puzzle, trial, index, direction, moved, result.movables, trialImpacts, tracker)) continue;
         if (!liveCellsAreUnique(puzzle, trial)) continue;
+        // Wait for the entire cascade so a following rock can fall into
+        // the hole left by the one ahead of it.
+        for (const auto movedIndex : moved) {
+            const auto from = after.movables[movedIndex].cell;
+            if (from != trial.movables[movedIndex].cell) {
+                crumbleFloorOnDeparture(puzzle, trial, from, trialImpacts);
+            }
+        }
         after = std::move(trial);
         signalChanged = signalChanged || trialSignalsChanged;
         impacts.victims.insert(impacts.victims.end(), trialImpacts.victims.begin(), trialImpacts.victims.end());
@@ -3268,6 +3285,11 @@ std::optional<MirrorActivationPreview> previewActivationImpl(
     }
 
     FallImpacts impacts;
+    for (const auto& entity : entities) {
+        if (entity.start != entity.destination) {
+            crumbleFloorOnDeparture(puzzle, after, entity.start, impacts);
+        }
+    }
     for (std::size_t playerIndex : reflectedPlayerIndices) {
         const FallResult fall = playerFallTarget(
             puzzle, after, playerIndex, playerCell(after, playerIndex));
@@ -3717,6 +3739,14 @@ public:
                 settleBlocked();
                 suppressBardInfluences_ = false;
             }
+            // Commit only actual departures, after any cancelled Bard pulse
+            // has been replayed and before the next movement attempt.
+            for (std::size_t i = 0; i < status_.size(); ++i) {
+                const auto& status = status_[i];
+                if (status.movedThisMicro && status.origin != cellOf(i)) {
+                    crumbleFloorOnDeparture(board_, after_, status.origin, fallImpacts_);
+                }
+            }
             (void)collectPowerups(board_, after_);
             anyMovement = resolveSupportChanges() || anyMovement;
             (void)collectPowerups(board_, after_);
@@ -3793,6 +3823,7 @@ private:
         // an entity resuming after it had already stopped.
         bool active = false;
         // Re-derived every micro-step.
+        GridPosition3 origin {};
         std::optional<MoveDirection> intent;
         std::optional<GridPosition3> target;
         bool contested = false;
@@ -4364,6 +4395,7 @@ private:
             0);
         for (std::size_t i = 0; i < status_.size(); ++i) {
             Status& status = status_[i];
+            status.origin = cellOf(i);
             status.intent.reset();
             status.target.reset();
             status.contested = false;

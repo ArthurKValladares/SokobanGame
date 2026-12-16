@@ -488,6 +488,7 @@ void testActivePuzzleCheckpointRoundTrip()
     after.activeLevers = { { 1, 1, 1 }, { 3, 1, 1 } };
     after.unlockedGates = { { 2, 1, 1 }, { 4, 1, 1 } };
     after.collectedPowerups = { { 1, 1, 1 }, { 3, 1, 1 } };
+    after.crumbledFloors = { { 3, 1, 0 }, { 1, 1, 2 } };
 
     sokoban::GameplaySession::Action move {
         .before = before,
@@ -597,6 +598,9 @@ void testActivePuzzleCheckpointRoundTrip()
         "permanent gate unlocks round-trip in the committed checkpoint");
     CHECK_MESSAGE(decoded.profile.activePuzzle->session.state.collectedPowerups == after.collectedPowerups,
         "consumed powerups round-trip in the committed checkpoint");
+    CHECK_MESSAGE(decoded.profile.activePuzzle->session.undoStack[0].after.crumbledFloors ==
+            after.crumbledFloors,
+        "broken floors round-trip in undo history");
 
     TemporaryDirectory directory;
     sokoban::SaveStore store(directory.path());
@@ -618,14 +622,16 @@ void testActivePuzzleCheckpointRoundTrip()
     const auto position = [](int x) {
         return nlohmann::json { { "x", x }, { "y", 1 }, { "z", 1 } };
     };
-    for (const auto& invalidPowerups : {
+    for (const auto& invalidCells : {
              nlohmann::json::array({ position(1), position(1) }),
              nlohmann::json::array({ position(3), position(1) }),
              nlohmann::json::array({ position(-1) }), nlohmann::json(true) }) {
-        auto invalid = current;
-        invalid["progress"]["activePuzzle"]["session"]["state"]["collectedPowerups"] = invalidPowerups;
-        checkThrows([&] { (void)sokoban::decodePlayerProfile(invalid.dump()); },
-            "checkpoint rejects duplicate, unordered, negative or non-array consumed powerups");
+        for (const auto* name : { "collectedPowerups", "crumbledFloors" }) {
+            auto invalid = current;
+            invalid["progress"]["activePuzzle"]["session"]["state"][name] = invalidCells;
+            checkThrows([&] { (void)sokoban::decodePlayerProfile(invalid.dump()); },
+                "checkpoint rejects duplicate, unordered, negative or non-array cells");
+        }
     }
     for (const auto& invalidGates : {
              nlohmann::json { { 2, 1, 1 }, { 2, 1, 1 } },

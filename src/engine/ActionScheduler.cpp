@@ -15,19 +15,21 @@ std::optional<ActionScheduler::Rejection> ActionScheduler::ownershipConflict(
     // owns that domain interpretation and preserves its canonical kind order.
     const std::vector<EntityId> wanted =
         StateDelta::between(plan.before, plan.after).changedEntityIds();
+    // A floor breaking can change support and open a sightline. Like switch
+    // and gate changes, it invalidates plans made on the old board.
+    const auto changesCollision = [](const ActionPlan& candidate) {
+        const auto& before = candidate.before;
+        const auto& after = candidate.after;
+        return !before.activeButtons.empty() || !after.activeButtons.empty() ||
+            before.activeLevers != after.activeLevers ||
+            before.unlockedGates != after.unlockedGates ||
+            before.crumbledFloors != after.crumbledFloors;
+    };
     for (const InFlight& action : inFlight_) {
         if (causalGroup != 0 && action.causalGroup == causalGroup) {
             continue;
         }
-        // Pulses and lever transitions affect collision across the board.
-        // Serialize these changes so other actions cannot use stale signals.
-        if (!plan.before.activeButtons.empty() || !plan.after.activeButtons.empty() ||
-            !action.plan.before.activeButtons.empty() ||
-            !action.plan.after.activeButtons.empty() ||
-            plan.before.activeLevers != plan.after.activeLevers ||
-            action.plan.before.activeLevers != action.plan.after.activeLevers ||
-            plan.before.unlockedGates != plan.after.unlockedGates ||
-            action.plan.before.unlockedGates != action.plan.after.unlockedGates ||
+        if (changesCollision(plan) || changesCollision(action.plan) ||
             StateDelta::between(action.plan.before, action.plan.after)
                 .changesAny(wanted)) {
             return Rejection {

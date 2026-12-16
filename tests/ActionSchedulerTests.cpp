@@ -151,6 +151,25 @@ void testLeverTransitionsSerializeButSteadySignalsAllowConcurrentMovement()
     CHECK(scheduler.state().activeLevers == toggle.after.activeLevers);
 }
 
+void testFloorCollapseExcludesStalePlans()
+{
+    TEST("floorCollapseExcludesStalePlans");
+    const auto before = twoRocks();
+    ActionPlan leave { .before = before, .after = before, .durationSeconds = 0.1f };
+    leave.after.players[0].cell = cell(1, 0);
+    leave.after.crumbledFloors.push_back(cell(0, 0, 0));
+    const auto [move, claims] = movePlan(before, 0, cell(6, 0), 0.5f);
+    ActionScheduler scheduler;
+    scheduler.reset(before, 0.1f);
+    CHECK(started(scheduler.tryStart(move, claims)));
+    CHECK(!started(scheduler.tryStart(leave, {})));
+    scheduler.reset(before, 0.1f);
+    CHECK(started(scheduler.tryStart(leave, {})));
+    CHECK(!started(scheduler.tryStart(move, claims)));
+    (void)scheduler.advance(0.1f);
+    CHECK(scheduler.state() == leave.after);
+}
+
 void testPressurePlateTransitionsSerializeBothAdmissionOrders()
 {
     TEST("pressurePlateTransitionsSerializeBothAdmissionOrders");
@@ -510,6 +529,7 @@ void testZeroDurationActionCompletesImmediately()
 int main()
 {
     testPressurePlateTransitionsSerializeBothAdmissionOrders();
+    testFloorCollapseExcludesStalePlans();
     testPressurePlateTransitionExemptsItsOwnCausalGroup();
     testPressurePlateTransitionRejectsAnEntireBatch();
     testLeverTransitionsSerializeButSteadySignalsAllowConcurrentMovement();

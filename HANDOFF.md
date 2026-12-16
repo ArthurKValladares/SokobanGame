@@ -1437,6 +1437,16 @@ local edits to the bundled campaign under the save directory.
 
 ## Gameplay and input contracts
 
+- Crumbling floors occupy the support layer. When a hero, enemy, or movable
+  object moves off a platform, the floor becomes air in that micro-step.
+  Resolve falls for any replacement, including a hero pushing a rock off.
+  Query `rules::liveTileAt` for collision and support. The puzzle stays intact
+  while `GameState::crumbledFloors` records spent cells in z/y/x order.
+  Files use `@crumble` over a plain ground symbol. The static slab and the
+  falling shards share `assets/custom/models/crumbling_floor.glb`. Regenerate
+  both with `python tools/generate_crumbling_floor.py` using NumPy and Pillow.
+  Keep the clip length aligned with `GameplayPresentation::floorBreakDuration`
+  and the animation catalog. The effect continues after the move commits.
 - Action planning uses `planPlayerStep`, `planSlides` and `planConveyorRides`.
   Slide and conveyor batches arbitrate simultaneous motion in one scope;
   their tests must exercise these runtime entry points. Checkpoint validation

@@ -326,7 +326,8 @@ GameState gameStateFromJson(const Json& value, std::string_view context)
 {
     rejectUnknownProperties(
         value,
-        { "players", "movables", "enemies", "elevators", "minecarts", "wardrobes", "activeButtons", "activeLevers", "unlockedGates", "collectedPowerups" },
+        { "players", "movables", "enemies", "elevators", "minecarts", "wardrobes",
+            "activeButtons", "activeLevers", "unlockedGates", "collectedPowerups", "crumbledFloors" },
         context);
     GameState state;
     const Json& players = requiredProperty(value, "players", context);
@@ -539,42 +540,27 @@ GameState gameStateFromJson(const Json& value, std::string_view context)
             state.activeLevers.push_back(cell);
         }
     }
-    if (value.contains("unlockedGates")) {
-        const Json& gates = value["unlockedGates"];
-        if (!gates.is_array()) fail(context, "property 'unlockedGates' must be an array");
-        for (const Json& gate : gates) {
-            const GridPosition3 cell = positionFromJson(gate, context);
-            if (cell.x < 0 || cell.y < 0 || cell.z < 0) {
-                fail(context, "unlocked gate coordinates must not be negative");
-            }
-            if (!state.unlockedGates.empty()) {
-                const auto previous = state.unlockedGates.back();
-                if (std::array { cell.z, cell.y, cell.x } <=
-                    std::array { previous.z, previous.y, previous.x }) {
-                    fail(context, "unlocked gates must be unique and in z/y/x order");
-                }
-            }
-            state.unlockedGates.push_back(cell);
+    const auto readOrderedCells = [&](const char* name, std::vector<GridPosition3>& cells) {
+        const auto property = value.find(name);
+        if (property == value.end()) return;
+        if (!property->is_array()) {
+            fail(context, std::string("property '") + name + "' must be an array");
         }
-    }
-    if (value.contains("collectedPowerups")) {
-        const Json& powerups = value["collectedPowerups"];
-        if (!powerups.is_array()) fail(context, "property 'collectedPowerups' must be an array");
-        for (const Json& powerup : powerups) {
-            const GridPosition3 cell = positionFromJson(powerup, context);
+        cells.reserve(property->size());
+        for (const Json& item : *property) {
+            const GridPosition3 cell = positionFromJson(item, context);
             if (cell.x < 0 || cell.y < 0 || cell.z < 0) {
-                fail(context, "collected powerup coordinates must not be negative");
+                fail(context, std::string(name) + " coordinates must not be negative");
             }
-            if (!state.collectedPowerups.empty()) {
-                const auto previous = state.collectedPowerups.back();
-                if (std::array { cell.z, cell.y, cell.x } <=
-                    std::array { previous.z, previous.y, previous.x }) {
-                    fail(context, "collected powerups must be unique and in z/y/x order");
-                }
+            if (!cells.empty() && gridOrder(cell) <= gridOrder(cells.back())) {
+                fail(context, std::string(name) + " must be unique and in z/y/x order");
             }
-            state.collectedPowerups.push_back(cell);
+            cells.push_back(cell);
         }
-    }
+    };
+    readOrderedCells("unlockedGates", state.unlockedGates);
+    readOrderedCells("collectedPowerups", state.collectedPowerups);
+    readOrderedCells("crumbledFloors", state.crumbledFloors);
     std::vector<EntityId> carriedGemIds;
     const auto validateInventory = [&](const auto& inventory) {
         for (const EntityId id : inventory) {
@@ -598,7 +584,7 @@ GameState gameStateFromJson(const Json& value, std::string_view context)
 
 OrderedJson gameStateToJson(const GameState& state)
 {
-    OrderedJson result = objectWithCapacity(10);
+    OrderedJson result = objectWithCapacity(11);
     OrderedJson& players = result["players"] = arrayWithCapacity(state.players.size());
     for (const GameState::Player& player : state.players) {
         OrderedJson item = objectWithCapacity(10);
@@ -690,34 +676,18 @@ OrderedJson gameStateToJson(const GameState& state)
             wardrobes.push_back(std::move(item));
         }
     }
-    if (!state.activeButtons.empty()) {
-        OrderedJson& buttons = result["activeButtons"] =
-            arrayWithCapacity(state.activeButtons.size());
-        for (const GridPosition3 cell : state.activeButtons) {
-            buttons.push_back(positionToJson(cell));
+    const auto writeCells = [&](const char* name, const std::vector<GridPosition3>& cells) {
+        if (cells.empty()) return;
+        OrderedJson& items = result[name] = arrayWithCapacity(cells.size());
+        for (const GridPosition3 cell : cells) {
+            items.push_back(positionToJson(cell));
         }
-    }
-    if (!state.activeLevers.empty()) {
-        OrderedJson& levers = result["activeLevers"] =
-            arrayWithCapacity(state.activeLevers.size());
-        for (const GridPosition3 cell : state.activeLevers) {
-            levers.push_back(positionToJson(cell));
-        }
-    }
-    if (!state.unlockedGates.empty()) {
-        OrderedJson& gates = result["unlockedGates"] =
-            arrayWithCapacity(state.unlockedGates.size());
-        for (const GridPosition3 cell : state.unlockedGates) {
-            gates.push_back(positionToJson(cell));
-        }
-    }
-    if (!state.collectedPowerups.empty()) {
-        OrderedJson& powerups = result["collectedPowerups"] =
-            arrayWithCapacity(state.collectedPowerups.size());
-        for (const GridPosition3 cell : state.collectedPowerups) {
-            powerups.push_back(positionToJson(cell));
-        }
-    }
+    };
+    writeCells("activeButtons", state.activeButtons);
+    writeCells("activeLevers", state.activeLevers);
+    writeCells("unlockedGates", state.unlockedGates);
+    writeCells("collectedPowerups", state.collectedPowerups);
+    writeCells("crumbledFloors", state.crumbledFloors);
     return result;
 }
 

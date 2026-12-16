@@ -31,6 +31,11 @@ bool cellOnBoard(const Puzzle& puzzle, GridPosition3 cell)
 
 enum class Meeting : uint8_t { Lit, LitTerrain, Turned, Stopped };
 
+bool isBeamTerrain(TileType tile)
+{
+    return tileTypeIsGround(tile) || tileTypeIsWall(tile) || tile == TileType::CrumblingFloor;
+}
+
 struct MeetingResult {
     Meeting meeting = Meeting::Lit;
     std::optional<std::size_t> movable;
@@ -65,7 +70,7 @@ MeetingResult meet(
         return {};
     }
     const TileType tile = liveTileAt(puzzle, state, cell);
-    if (tileTypeIsGround(tile) || tileTypeIsWall(tile)) {
+    if (isBeamTerrain(tile)) {
         return { Meeting::LitTerrain };
     }
     if (tileTypeIsGate(tile)) {
@@ -342,8 +347,7 @@ bool cellIsBeamTerrain(
     if (!puzzle.inBounds(cell)) {
         return false;
     }
-    const TileType tile = liveTileAt(puzzle, state, cell);
-    return tileTypeIsGround(tile) || tileTypeIsWall(tile);
+    return isBeamTerrain(liveTileAt(puzzle, state, cell));
 }
 
 bool beamAdmitsHero(const BeamTrace& trace, GridPosition3 from, GridPosition3 to)

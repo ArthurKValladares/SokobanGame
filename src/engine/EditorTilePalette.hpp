@@ -159,7 +159,7 @@ inline constexpr std::array<MakerText, groups.size()> groupLabels {
 
 [[nodiscard]] constexpr bool isTerrain(TileType tile)
 {
-    return tileTypeIsGround(tile) || tileTypeIsWall(tile) ||
+    return tileTypeIsGround(tile) || tileTypeIsWall(tile) || tile == TileType::CrumblingFloor ||
         tileTypeIsFence(tile) || tile == TileType::Decorative;
 }
 

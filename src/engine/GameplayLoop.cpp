@@ -90,7 +90,7 @@ void startPresentation(
     session.setActionFeedbackCues(
         actionId, presentation.buildActionFeedbackCues(puzzle, started->plan));
     started = session.findInFlight(actionId);
-    presentation.beginAction(started->plan, session.state());
+    presentation.beginAction(started->plan, session.state(), started->elapsedSeconds);
     presentation.scheduleWaterEntries(
         puzzle, started->plan, started->legs,
         started->mechanicalDurationSeconds, started->elapsedSeconds,
@@ -351,8 +351,7 @@ GameplayLoop::UpdateResult GameplayLoop::update(
         appendReadyFeedback(puzzle, session, presentation, result);
         const auto robotWake = session.timeToNextRobotPatrol();
         if (!session.moving() && !robotWake) {
-            presentation.advanceWaterRipples(remainingTime);
-            presentation.advanceRockScratches(remainingTime);
+            presentation.advanceWorldEffects(remainingTime);
             appendLecternSounds();
             return result;
         }
@@ -361,8 +360,7 @@ GameplayLoop::UpdateResult GameplayLoop::update(
         if (session.moving()) step = std::min(step, session.timeToNextCompletion());
         if (robotWake) step = std::min(step, *robotWake);
         remainingTime -= step;
-        presentation.advanceWaterRipples(step);
-        presentation.advanceRockScratches(step);
+        presentation.advanceWorldEffects(step);
         session.advanceActiveAction(step);
         for (UpdateResult::TurretShotPresentation& shot : result.turretShots) {
             shot.impactDelaySeconds = std::max(
@@ -400,8 +398,7 @@ GameplayLoop::UpdateResult GameplayLoop::update(
                 result.draftSolved = true;
             } else {
                 result.puzzleSolved = true;
-                presentation.advanceWaterRipples(remainingTime);
-                presentation.advanceRockScratches(remainingTime);
+                presentation.advanceWorldEffects(remainingTime);
                 appendLecternSounds();
                 return result;
             }

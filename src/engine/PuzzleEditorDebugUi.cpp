@@ -1202,6 +1202,10 @@ void drawSelectedTileNotes(const PuzzleEditor& editor)
     if (tileTypeHasSplatTop(editor.selectedTile())) {
         ImGui::TextWrapped("Terrain shapes join automatically. Rotate and Randomize preserve those joins: isolated tiles allow four orientations, strips allow two, and asymmetric connections constrain rotation. Paint their tops with Ground Paint.");
     }
+    if (editor.selectedTile() == TileType::CrumblingFloor) {
+        ImGui::TextWrapped("Paint on the floor layer. The floor breaks when a hero, enemy, or object moves off it. "
+            "A hero who pushes a rock off can fall through.");
+    }
     if (tileTypeIsFence(editor.selectedTile())) {
         ImGui::TextWrapped("Rotate to choose an edge to paint or erase. You can fence several sides of one tile. "
             "Each fence blocks movement in both directions. Beams and mirror reflections pass through.");

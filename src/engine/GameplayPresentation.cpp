@@ -656,6 +656,7 @@ void GameplayPresentation::resetEntities(const GameState& state)
     stepBumps_.clear();
     stepBumpArmed_.clear();
     pendingBlockedSteps_.clear();
+    floorBreaks_.clear();
     clearWaterRipples();
     clearRockScratches();
     syncToGameState(state);
@@ -1656,6 +1657,18 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentationLeg(
                 return addSegment(emerged, to, motionDuration * 0.5f, motionDuration * 0.5f);
             }
         }
+        // A follower can drop through a slab as its previous occupant
+        // leaves. Keep the follower level past the break cue even when
+        // a deep pit would otherwise spend most of the motion falling.
+        const auto support = gridOrder({ after.x, after.y, before.z - 1 });
+        if (to.z < from.z && (from.x != to.x || from.y != to.y) &&
+            std::ranges::binary_search(action.after.crumbledFloors, support, {}, gridOrder) &&
+            !std::ranges::binary_search(action.before.crumbledFloors, support, {}, gridOrder)) {
+            const Vec3 edge { to.x, to.y, from.z };
+            const float approach = motionDuration * 0.75f;
+            addSegment(from, edge, 0.0f, approach);
+            return addSegment(edge, to, approach, motionDuration - approach);
+        }
         return addSegment(from, to, 0.0f, motionDuration);
     };
 
@@ -1931,9 +1944,93 @@ float GameplayPresentation::reverseDuration(
         : action.presentation.durationSeconds;
 }
 
-void GameplayPresentation::beginAction(
-    const GameplaySession::Action& action, const GameState& worldState)
+void GameplayPresentation::scheduleFloorBreaks(
+    const GameplaySession::Action& action, float elapsedSeconds)
 {
+    const auto& before = action.before.crumbledFloors;
+    const auto& after = action.after.crumbledFloors;
+    if (before == after) return;
+
+    // Follow the departing unit's motion, including intermediate cells of
+    // a long stride. A teleport touches only its starting and ending cells.
+    const auto departureTime = [&](GridPosition3 cell) {
+        const Vec3 feet = toVec3(cell) + Vec3 { 0, 0, 1 };
+        // At normal push speed, the shards need a head start to visibly
+        // separate before a follower falls through the vacated cell.
+        const auto& motions = action.presentation.motions;
+        const auto drop = std::ranges::find_if(motions, [&](const auto& track) {
+            return track.from == feet && track.to.x == feet.x && track.to.y == feet.y &&
+                track.to.z < feet.z;
+        });
+        for (const auto& track : motions) {
+            if (track.target.kind == EntityKind::Elevator || track.target.kind == EntityKind::Minecart ||
+                (track.teleport && track.from != feet)) continue;
+            if (track.to.x == feet.x && track.to.y == feet.y && track.to.z <= feet.z) continue;
+            const float distance = gridDistance(track.from, track.to);
+            const float walked = gridDistance(track.from, feet);
+            if (walked >= distance ||
+                interpolateGridMotion(track.from, track.to, walked, 1.0f) != feet) continue;
+            const float fraction = track.teleport ? 0.5f
+                : std::min(1.0f, (walked + 0.55f) / distance);
+            const float departure = track.startSeconds + track.durationSeconds * fraction;
+            constexpr float shardSeparationSeconds = 0.15f;
+            return drop == motions.end() ? departure :
+                std::clamp(drop->startSeconds - shardSeparationSeconds, track.startSeconds, departure);
+        }
+        return action.durationSeconds * 0.5f;
+    };
+    const bool restoring = after.size() < before.size();
+    const auto& broken = restoring ? before : after;
+    const auto& previous = restoring ? after : before;
+    for (GridPosition3 cell : broken) {
+        if (std::ranges::binary_search(previous, gridOrder(cell), {}, gridOrder)) continue;
+        // Undo may catch the same shards still falling. Bring them back
+        // from their current pose before the returning unit reaches them.
+        const float age = std::clamp(
+            floorBreakAge(cell).value_or(floorBreakDuration), 0.0f, floorBreakDuration);
+        std::erase_if(floorBreaks_, [cell](const auto& b) { return b.cell == cell; });
+        if (restoring && !action.reversed) continue; // Restart restores at commit.
+        const float departure = departureTime(cell);
+        const float rate = restoring
+            ? -age / std::max(0.001f, action.durationSeconds - departure)
+            : 1.0f;
+        floorBreaks_.push_back({
+            .cell = cell,
+            .age = restoring ? age + elapsedSeconds * rate : elapsedSeconds - departure,
+            .untilCommit = action.durationSeconds - elapsedSeconds,
+            .playbackRate = rate,
+        });
+    }
+}
+
+void GameplayPresentation::advanceWorldEffects(float dt)
+{
+    advanceWaterRipples(dt);
+    advanceRockScratches(dt);
+    for (auto& effect : floorBreaks_) {
+        effect.age += effect.playbackRate * dt;
+        effect.untilCommit -= dt;
+    }
+    // A long action still owns its pre-move world. Keep hiding a spent
+    // tile until the broken cell has made it into the committed state.
+    std::erase_if(floorBreaks_, [](const FloorBreak& effect) {
+        return effect.untilCommit <= 0.00001f &&
+            (effect.playbackRate <= 0.0f || effect.age >= floorBreakDuration);
+    });
+}
+
+std::optional<float> GameplayPresentation::floorBreakAge(GridPosition3 cell) const
+{
+    const auto found = std::ranges::find(floorBreaks_, cell, &FloorBreak::cell);
+    if (found == floorBreaks_.end()) return std::nullopt;
+    return found->age;
+}
+
+void GameplayPresentation::beginAction(
+    const GameplaySession::Action& action, const GameState& worldState,
+    float elapsedSeconds)
+{
+    scheduleFloorBreaks(action, elapsedSeconds);
     // Structural sync - creating visuals for players a mirror just made, and
     // dropping ones undo removed - comes from the world, not from this action's
     // snapshot of it. The two are the same value today, because state does not

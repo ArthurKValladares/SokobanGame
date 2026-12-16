@@ -228,7 +228,7 @@ bool tileTypeOccupiesBoardCell(TileType type)
 bool tileTypeIsSolidBlock(TileType type)
 {
     return tileTypeIsGround(type) || tileTypeIsWall(type) ||
-        type == TileType::Minecart || tileTypeIsLectern(type);
+        type == TileType::CrumblingFloor || type == TileType::Minecart || tileTypeIsLectern(type);
 }
 
 bool tileTypeSupportsEntity(TileType type)

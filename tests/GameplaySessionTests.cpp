@@ -159,6 +159,84 @@ void testEngineerGemInventoryCommitsRestoresUndoesAndRestarts()
     CHECK(session.playerMoveCount() == 0);
 }
 
+void testCrumblingFloorCommitRestoreUndoAndRestart()
+{
+    TEST("crumblingFloorCommitRestoreUndoAndRestart");
+    Puzzle::Definition definition { .layers = { { "....." }, { "C    " } } };
+    definition.layers[0][0][1] = tileTypeToChar(TileType::CrumblingFloor);
+    definition.layers[0][0][3] = tileTypeToChar(TileType::CrumblingFloor);
+    const auto puzzle = Puzzle::loadFromDefinition(definition, "crumbling floor session");
+    GameplaySession session;
+    session.reset(puzzle);
+    const auto initial = session.state();
+    session.queueMove(MoveDirection::Right);
+    CHECK(session.tryStartNextAction(puzzle, {}));
+    finishAction(session);
+    const auto onFloor = session.state();
+    CHECK(onFloor.crumbledFloors.empty());
+
+    session.queueMove(MoveDirection::Right);
+    CHECK(session.tryStartNextAction(puzzle, {}));
+    CHECK(session.state() == onFloor);
+    const auto projected = session.projectedState();
+    CHECK(projected.crumbledFloors == std::vector<GridPosition3> { cell(1, 0, 0) });
+    finishAction(session);
+    CHECK(session.state() == projected);
+    const auto checkpoint = session.snapshot();
+    GameplaySession restored;
+    CHECK(restored.restore(puzzle, checkpoint));
+    CHECK(restored.snapshot() == checkpoint);
+    for (const auto& cells : std::vector<std::vector<GridPosition3>> {
+             {}, { cell(1, 0, 0), cell(1, 0, 0) }, { cell(3, 0, 0), cell(1, 0, 0) },
+             { cell(0, 0, 0) }, { cell(99, 0, 0) }, { cell(1, 0, 0), cell(3, 0, 0) } }) {
+        auto invalid = checkpoint;
+        invalid.state.crumbledFloors = cells;
+        invalid.undoStack.back().after.crumbledFloors = cells;
+        CHECK(!restored.restore(puzzle, invalid));
+        CHECK(restored.snapshot() == checkpoint);
+    }
+
+    restored.queueUndo();
+    CHECK(restored.tryStartNextAction(puzzle, {}));
+    finishAction(restored);
+    CHECK(restored.state() == onFloor);
+    CHECK(rules::playerHasSupport(puzzle, restored.state(), 0));
+    session.queueRestart();
+    CHECK(session.tryStartNextAction(puzzle, {}));
+    finishAction(session);
+    CHECK(session.state() == initial);
+}
+
+void testUndoRockLeavingCrumblingFloor()
+{
+    TEST("undo restores the slab, rock and fallen pusher together");
+    Puzzle::Definition definition { .layers = { { "...." }, { "CR  " } } };
+    definition.layers[0][0][2] = tileTypeToChar(TileType::CrumblingFloor);
+    const auto puzzle = Puzzle::loadFromDefinition(definition, "push off a crumbling floor");
+    GameplaySession session;
+    session.reset(puzzle);
+    session.queueMove(MoveDirection::Right);
+    CHECK(session.tryStartNextAction(puzzle, {}));
+    finishAction(session);
+    const auto onSlab = session.state();
+    CHECK(onSlab.movables[0].cell == cell(2, 0, 1));
+    CHECK(onSlab.crumbledFloors.empty());
+
+    session.queueMove(MoveDirection::Right);
+    CHECK(session.tryStartNextAction(puzzle, {}));
+    finishAction(session);
+    CHECK(session.state().players[0].dead);
+    CHECK(session.state().movables[0].cell == cell(3, 0, 1));
+    CHECK(session.state().crumbledFloors == std::vector<GridPosition3> { cell(2, 0, 0) });
+
+    GameplaySession restored;
+    CHECK(restored.restore(puzzle, session.snapshot()));
+    restored.queueUndo();
+    CHECK(restored.tryStartNextAction(puzzle, {}));
+    finishAction(restored);
+    CHECK(restored.state() == onSlab);
+}
+
 void testForcePushPickupActivationRestoreUndoAndScreenReset()
 {
     TEST("forcePushPickupActivationRestoreUndoAndScreenReset");
@@ -3316,6 +3394,8 @@ void testPadCoastAndOrdinarySlideKeepTheirLegClocksWithoutRoundRock()
 int main()
 {
     testEngineerGemInventoryCommitsRestoresUndoesAndRestarts();
+    testCrumblingFloorCommitRestoreUndoAndRestart();
+    testUndoRockLeavingCrumblingFloor();
     testForcePushPickupActivationRestoreUndoAndScreenReset();
     testCombinedPowerupsUseOneActivationAndUndo();
     testRedGateUnlockSurvivesLeavingLightRestoreUndoAndRestart();

@@ -287,6 +287,26 @@ void testGateUnlockDeltasMergeAndInvertWithoutLosingOtherChanges()
     CHECK(cleared == merged);
 }
 
+void testBrokenFloorDeltasComposeInBoardOrder()
+{
+    TEST("brokenFloorDeltasComposeInBoardOrder");
+    GameState before;
+    before.crumbledFloors = { cell(3, 3, 0) };
+    GameState changed = before;
+    changed.crumbledFloors = { cell(4, 1, 0), cell(3, 3, 0), cell(0, 0, 1) };
+    const auto delta = StateDelta::between(before, changed);
+    CHECK(!delta.empty());
+    CHECK(delta.crumbledFloors.size() == 2);
+    GameState merged = before;
+    merged.crumbledFloors.push_back(cell(4, 3, 0));
+    const auto independent = merged;
+    delta.applyTo(merged);
+    CHECK(merged.crumbledFloors == std::vector<GridPosition3>(
+        { cell(4, 1, 0), cell(3, 3, 0), cell(4, 3, 0), cell(0, 0, 1) }));
+    delta.inverted().applyTo(merged);
+    CHECK(merged == independent);
+}
+
 void testWardrobeChangesApplyAndInvert()
 {
     TEST("wardrobeChangesApplyAndInvert");
@@ -364,6 +384,7 @@ void testPowerupCollectionDeltasMergeAndInvertWithoutClobberingOtherPickups()
 int main()
 {
     testGateUnlockDeltasMergeAndInvertWithoutLosingOtherChanges();
+    testBrokenFloorDeltasComposeInBoardOrder();
     testPowerupCollectionDeltasMergeAndInvertWithoutClobberingOtherPickups();
     testUnchangedEntitiesAreAbsent();
     testApplyingReproducesAfter();

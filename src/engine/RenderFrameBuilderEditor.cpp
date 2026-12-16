@@ -1820,6 +1820,19 @@ RenderFrameData::Tile tileVisual(
     if (tileTypeIsGround(tile)) {
         return groundTileVisual(tile, cell, manifest, settings.tileScale(tile));
     }
+    if (tile == TileType::CrumblingFloor) {
+        // The slab hangs from the walking plane at the top of its support cell.
+        constexpr float thickness = 0.14f;
+        return {
+            .cell = cell,
+            .position = { static_cast<float>(cell.x), static_cast<float>(cell.y) },
+            .color = tileColor(tile),
+            .baseElevation = static_cast<float>(cell.z + 1) - thickness,
+            .height = thickness,
+            .showGrid = false,
+            .model = manifest.modelForTile(tile),
+        };
+    }
     if (tileTypeIsFence(tile)) {
         // The model and pick volume straddle only the shared edge. Neither
         // the scale nor the authored rotation of the underlying tile applies.

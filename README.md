@@ -928,6 +928,15 @@ mirror reflections and teleportation pass through. In
 green-lit fence onto the goal, or activate the mirror and step north
 through the fence on the reflected beam.
 
+Choose **Terrain → Crumbling Floor** in Maker and paint on the ground layer.
+The platform holds until a hero, enemy, or movable object leaves it.
+It breaks even if something takes its place in the same step. Push a rock
+off the platform and your hero can fall through the gap. Undo the step or
+restart to restore the platform. In [crumbling_floor.scr](docs/examples/crumbling_floor.scr),
+walk right five times to cross the bridge and reach the goal. Each platform
+uses a `.` in the floor grid and a record such as
+`@crumble {"cell":[2,1,0]}` before `@layer 0`.
+
 An optional `@tilerotation {"cell":[x,y,z],"quarterTurns":1}` directive
 stores a tile's additional clockwise appearance rotation before `@layer 0`.
 Use 1, 2 or 3 quarter turns; omit zero. Directional devices retain their

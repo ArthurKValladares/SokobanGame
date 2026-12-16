@@ -66,6 +66,20 @@ bool validCollectedPowerups(const Puzzle& puzzle, const GameState& state)
     return true;
 }
 
+bool validPersistentCells(const Puzzle& puzzle, const GameState& state)
+{
+    GridPosition3 previous { 0, 0, -1 };
+    for (const GridPosition3 cell : state.crumbledFloors) {
+        if (!puzzle.inBounds(cell) || gridOrder(cell) <= gridOrder(previous) ||
+            puzzle.authoredTileAt(static_cast<uint32_t>(cell.x), static_cast<uint32_t>(cell.y),
+                static_cast<uint32_t>(cell.z)) != TileType::CrumblingFloor) {
+            return false;
+        }
+        previous = cell;
+    }
+    return validUnlockedGates(puzzle, state) && validCollectedPowerups(puzzle, state);
+}
+
 bool countsAsPlayerMove(const GameState& before, const GameState& after)
 {
     return plans::anyPlayerMoved(before, after) ||
@@ -731,8 +745,7 @@ bool GameplaySession::restore(
         return false;
     }
 
-    if (!validUnlockedGates(puzzle, snapshot.state) ||
-        !validCollectedPowerups(puzzle, snapshot.state)) return false;
+    if (!validPersistentCells(puzzle, snapshot.state)) return false;
 
     GameState initial = rules::initialState(puzzle);
     if (checkpointController(snapshot.state, snapshot.activeHeroController) !=
@@ -741,10 +754,8 @@ bool GameplaySession::restore(
     int expectedMoveCount = 0;
     for (const Action& action : snapshot.undoStack) {
         if (action.reversed ||
-            !validUnlockedGates(puzzle, action.before) ||
-            !validUnlockedGates(puzzle, action.after) ||
-            !validCollectedPowerups(puzzle, action.before) ||
-            !validCollectedPowerups(puzzle, action.after) ||
+            !validPersistentCells(puzzle, action.before) ||
+            !validPersistentCells(puzzle, action.after) ||
             action.playerMoveCountBefore < 0 ||
             action.playerMoveCountAfter < 0 ||
             action.before != *expectedState ||

@@ -812,6 +812,27 @@ void testGemsAndReceiversKeepStacksThroughEditingAndSaving()
     CHECK(loaded.documentDefinition() == moved);
 }
 
+void testCrumblingFloorBrushReplacesGroundAndKeepsRotation()
+{
+    TEST("crumblingFloorBrushReplacesGroundAndKeepsRotation");
+    TemporaryProject project;
+    PuzzleEditor editor = makeEditor(project);
+    editor.newDocument(3, 1, false);
+    const GridPosition3 cell { 1, 0, 0 };
+    editor.setSelectedTile(TileType::CrumblingFloor);
+    editor.rotateSelectedTile(1);
+    CHECK(editor.paintCell(cell));
+    CHECK(editor.pickTile(cell) == TileType::CrumblingFloor);
+    CHECK(editor.documentToPuzzle().isWalkable({ 1, 0, 1 }));
+    CHECK(editor.tileRotationQuarterTurns(cell) == 1);
+    CHECK(editor.tryUndoEdit());
+    CHECK(editor.documentToPuzzle().tileAt(1, 0, 0) == TileType::Ground);
+    CHECK(editor.tryRedoEdit());
+    const auto path = project.source / "bridge.scr";
+    CHECK(editor.saveDocument(path).sourceSaved());
+    CHECK(Puzzle::loadDefinitionFromFile(path) == editor.documentDefinition());
+}
+
 void testPowerupsKeepFloorPlacementThroughEditingAndSaving()
 {
     TEST("powerupsKeepFloorPlacementThroughEditingAndSaving");
@@ -6083,6 +6104,7 @@ int main()
     testUnitsAndMirrorsStackOnPlates();
     testGemsAndReceiversKeepStacksThroughEditingAndSaving();
     testPowerupsKeepFloorPlacementThroughEditingAndSaving();
+    testCrumblingFloorBrushReplacesGroundAndKeepsRotation();
     testTileValidationAndMultipleHeroPlacement();
     testAddLayerBelowShiftsContentAndWaterAndIsUndoable();
     testSaveLoadAndRuntimeMirror();

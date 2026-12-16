@@ -62,6 +62,38 @@ void testLegacyAndLayeredParsing()
     CHECK(layers[1] == std::vector<std::string>({ "C R" }));
 }
 
+void testCrumblingFloorRoundTripAndValidation()
+{
+    TEST("crumblingFloorRoundTripAndValidation");
+    constexpr auto tile = TileType::CrumblingFloor;
+    CHECK(tileTypeFromName("Crumbling Floor") == tile);
+    CHECK(tileTypeIsSolidBlock(tile));
+    CHECK(!tileTypeAllowsEntity(tile));
+    CHECK(!tileTypeHasSplatTop(tile));
+    Puzzle::Definition definition { .layers = { { "..." }, { "Q E" } } };
+    const auto plain = solution::puzzleDigest(definition);
+    definition.layers[0][0][1] = tileTypeToChar(tile);
+    const auto lines = Puzzle::serializeDefinition(definition);
+    const std::string record = R"(@crumble {"cell":[1,0,0]})";
+    CHECK(std::ranges::find(lines, record) != lines.end());
+    CHECK(std::ranges::find(lines, "...") != lines.end());
+    CHECK(Puzzle::parseDefinition(lines, "bridge") == definition);
+    CHECK(solution::puzzleDigest(definition) != plain);
+    const auto board = Puzzle::loadFromLines(lines, "bridge");
+    CHECK(board.tileAt(1, 0, 0) == tile);
+    CHECK(board.isWalkable({ 1, 0, 1 }));
+    CHECK(!board.isWalkable({ 1, 0, 0 }));
+    checkThrowsContaining([&] {
+        (void)Puzzle::parseDefinition({ record, record, "@layer 0", ".." }, "duplicate");
+    }, "Crumbling floor");
+    checkThrowsContaining([&] {
+        (void)Puzzle::parseDefinition({ record, "@layer 0", "." }, "outside");
+    }, "Crumbling floor");
+    checkThrowsContaining([&] {
+        (void)Puzzle::parseDefinition({ record, "@layer 0", ".#" }, "wall");
+    }, "Crumbling floor");
+}
+
 void testFenceEdgesRoundTripIndependentlyOfOccupants()
 {
     TEST("fenceEdgesRoundTripIndependentlyOfOccupants");
@@ -2286,6 +2318,11 @@ void testGroundSplatMetadata()
         (void)Puzzle::serializeDefinition(bad); }, "Duplicate ground paint");
     checkThrowsContaining([&] { auto bad = definition; bad.groundPaint[0].cell.z = 1;
         (void)Puzzle::serializeDefinition(bad); }, "ground or cliff tile inside");
+    checkThrowsContaining([&] {
+        auto bad = definition;
+        bad.layers[0][0][2] = tileTypeToChar(TileType::CrumblingFloor);
+        (void)Puzzle::serializeDefinition(bad);
+    }, "ground or cliff tile inside");
     checkThrowsContaining([&] { auto bad = definition; bad.groundSplats[0].color.x = -1;
         (void)Puzzle::serializeDefinition(bad); }, "finite and in");
     checkThrowsContaining([&] { auto bad = definition; bad.groundSplats[0].mask.clear();
@@ -2513,6 +2550,7 @@ int main()
     testTileRotationMetadata();
     testCliffWallStylesAreSolidAndSaveSplatAssignments();
     testLegacyAndLayeredParsing();
+    testCrumblingFloorRoundTripAndValidation();
     testFenceEdgesRoundTripIndependentlyOfOccupants();
     testButtonPlacementsRoundTripAndKeepPlateSemantics();
     testLeverPlacementsRoundTripAndKeepPlateSemantics();

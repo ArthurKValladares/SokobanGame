@@ -170,6 +170,9 @@ struct GameState {
     std::vector<GridPosition3> unlockedGates;
     // Collected floor items, in authored z/y/x order for this board.
     std::vector<GridPosition3> collectedPowerups {};
+    // Broken support cells, one layer below the units that left them.
+    // Kept in z/y/x order so simultaneous departures have a canonical state.
+    std::vector<GridPosition3> crumbledFloors {};
 
     bool operator==(const GameState&) const = default;
 };
@@ -374,10 +377,10 @@ struct MirrorFaces {
     const Puzzle& puzzle, const GameState& state, std::size_t index);
 [[nodiscard]] std::optional<std::size_t> minecartPlatformAt(
     const Puzzle& puzzle, const GameState& state, GridPosition3 cell);
-// The static tile at `position` as the live board has it. Equal to
-// Puzzle::tileAt except around moving platforms: an elevator's authored cell is
-// open shaft while it rests elsewhere, and a minecart's authored cell reveals
-// its covered stop after it leaves. Both platforms support a unit in their cell.
+// The tile at `position` on the live board. Broken floors become air, an
+// elevator's authored cell is open shaft while it rests elsewhere, and a
+// minecart reveals its covered stop after it leaves. Both moving platforms
+// support a unit in their cell.
 [[nodiscard]] TileType liveTileAt(
     const Puzzle& puzzle, const GameState& state, GridPosition3 position);
 
@@ -432,8 +435,8 @@ struct MirrorFaces {
     const GameState& state,
     GridPosition3 plate);
 
-// Physical pressure plates and gem receivers: buttons and levers have explicit signal
-// state. Useful when an action has endpoints but no intermediate rule events.
+// Changes to physical plates, gem receivers, unlocked gates or broken floors
+// can affect other actions. Buttons and levers have explicit signal state.
 [[nodiscard]] bool pressurePlateActivityChanged(
     const Puzzle& puzzle,
     const GameState& before,
