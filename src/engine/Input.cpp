@@ -80,6 +80,7 @@ void InputState::beginFrame()
     mouseButtonsPressed_.fill(false);
     primaryPressPosition_.reset();
     primaryReleasePosition_.reset();
+    primaryReleaseClicks_ = 0;
     middlePressPosition_.reset();
     middleReleasePosition_.reset();
     mouseWheel_ = {};
@@ -137,6 +138,7 @@ void InputState::handleEvent(
         mousePosition_ = { event.button.x, event.button.y };
         if (event.button.button == SDL_BUTTON_LEFT) {
             primaryReleasePosition_ = mousePosition_;
+            primaryReleaseClicks_ = event.button.clicks;
         } else if (event.button.button == SDL_BUTTON_MIDDLE) {
             middleReleasePosition_ = mousePosition_;
         }
@@ -174,6 +176,7 @@ void InputState::handleEvent(
         mouseButtonsPressed_.fill(false);
         primaryPressPosition_.reset();
         primaryReleasePosition_.reset();
+        primaryReleaseClicks_ = 0;
         middlePressPosition_.reset();
         middleReleasePosition_.reset();
         mouseWheel_ = {};

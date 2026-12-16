@@ -5405,6 +5405,8 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
             .extendSelection = input.extendTextSelection,
             .interactive = input.interactive,
             .rowActionStep = input.pickerRowActionStep,
+            .doubleClick = state.mode == MakerDraftDialogMode::Load &&
+                input.primaryReleaseClicks >= 2,
         };
         if (savedPuzzlePicker_) {
             drawPuzzleTileFilter(ui, dialog, state.puzzles, input, pickerInput);

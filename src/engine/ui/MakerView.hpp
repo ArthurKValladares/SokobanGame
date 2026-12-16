@@ -232,6 +232,7 @@ struct MakerViewInput {
     bool interactive = true;
     std::function<RenderTexture(TileType)> tileThumbnail;
     int pickerRowActionStep = 0;
+    std::uint8_t primaryReleaseClicks = 0;
 };
 
 enum class MakerCommand : uint8_t {

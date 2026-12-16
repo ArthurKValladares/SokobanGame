@@ -319,6 +319,7 @@ InputRouter::Frame InputRouter::routeFrame(
         .primaryDown = input.mouseButtonDown(SDL_BUTTON_LEFT),
         .primaryPressedAt = input.primaryPressPosition(),
         .primaryReleasedAt = input.primaryReleasePosition(),
+        .primaryReleaseClicks = input.primaryReleaseClicks(),
         .wheel = input.mouseWheel(),
         .wheelPosition = input.mouseWheelPosition(),
         .middleDown = input.mouseButtonDown(SDL_BUTTON_MIDDLE),

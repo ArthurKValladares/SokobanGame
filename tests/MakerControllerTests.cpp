@@ -250,11 +250,13 @@ struct Fixture {
         frame({}, { .position = position });
     }
 
-    void clickUi(Vec2 position)
+    void clickUi(Vec2 position, std::uint8_t clicks = 1)
     {
         frame(
             {}, { .position = position, .down = true, .pressedAt = position });
-        frame({}, { .position = position, .releasedAt = position });
+        InputRouter::Frame release;
+        release.pointer.primaryReleaseClicks = clicks;
+        frame(release, { .position = position, .releasedAt = position });
         frame({}, { .position = position });
     }
 
@@ -1432,10 +1434,37 @@ void testLoadFiltersPuzzlesByTile(const FontAtlas& font)
     const auto center = submit.position + submit.size * 0.5f;
     fixture.clickUi(center); // Apply
     CHECK(maker.dialogOpen());
-    fixture.clickUi(center); // Load
+    const auto row = dialog.content.position + Vec2 { 100, 130 } * dialog.scale;
+    fixture.clickUi(row);
+    CHECK(maker.dialogOpen());
+    fixture.clickUi(row, 2);
     CHECK(!maker.dialogOpen());
     CHECK(maker.session().draftId() == target.id);
     CHECK(tileAt(maker.session(), { 1, 0, 1 }) == TileType::ConveyorLeft);
+}
+
+void testDoubleClickLoadConfirmsUnsavedEdits(const FontAtlas& font)
+{
+    TEST("double-clicking a draft still asks before discarding edits");
+    Fixture fixture(font);
+    auto& maker = fixture.maker;
+    const MakerDraftStore store(fixture.directory.root / "maker-drafts");
+    const auto saved =
+        store.save("Bridge", { .layers = { { ".." }, { "CE" } } });
+    fixture.click({ 2, 2 });
+    CHECK(maker.session().hasUnsavedChanges());
+    fixture.clickUi({ viewportSize.x - 306.0f, 31.0f });
+    const auto dialog =
+        UiDialogLayout::centered(viewportSize, 1.0f, { 510, 472 }, 502);
+    const auto row = dialog.content.position + Vec2 { 100, 106 } * dialog.scale;
+    fixture.clickUi(row);
+    fixture.clickUi(row, 2);
+    CHECK(maker.dialogOpen() && maker.session().hasUnsavedChanges());
+    InputRouter::Frame confirm;
+    confirm.maker = { .next = true, .activate = true };
+    fixture.frame(confirm);
+    CHECK(!maker.dialogOpen());
+    CHECK(maker.session().draftId() == saved.id);
 }
 
 void testOfficialSourcePublishConfirmation(const FontAtlas& font)
@@ -2640,6 +2669,7 @@ int main()
     testEditSoundsCommitOncePerStroke(font);
     testSaveLoadAndFailureSounds(font);
     testLoadFiltersPuzzlesByTile(font);
+    testDoubleClickLoadConfirmsUnsavedEdits(font);
     testOfficialSourcePublishConfirmation(font);
     testRecoverSharedPuzzleThroughMaker(font);
     testRecoverOverworldScreenThroughMap(font);

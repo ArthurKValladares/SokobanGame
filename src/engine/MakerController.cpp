@@ -4288,6 +4288,8 @@ bool MakerController::drawModal(WorkspaceFrame& frame)
     if (auto& dialog = draftDialog_) {
         MakerViewInput dialogInput = frame.viewInput;
         dialogInput.interactive = true;
+        dialogInput.primaryReleaseClicks =
+            frame.input.pointer.primaryReleaseClicks;
         const bool resizePreview = showsMakerResizePreview(dialog->mode);
         const auto keyboardNavigation = std::exchange(dialog->keyboardNavigation, {});
         dialogInput.navigation.previous |= keyboardNavigation.previous;

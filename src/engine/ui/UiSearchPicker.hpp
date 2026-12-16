@@ -55,6 +55,7 @@ struct UiSearchPickerInput {
     bool extendSelection = false;
     bool interactive = true;
     int rowActionStep = 0;
+    bool doubleClick = false;
 };
 
 struct UiSearchPickerResult {
@@ -109,6 +110,7 @@ private:
     std::size_t tab_ = 0;
     std::string lastQuery_;
     std::string initialChoice_;
+    std::string lastClickedChoice_;
     bool initializeSelection_ = true;
     bool searchFocused_ = false;
     bool searchPressHandled_ = false;

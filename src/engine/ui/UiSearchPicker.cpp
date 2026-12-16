@@ -57,6 +57,7 @@ void UiSearchPicker::open(std::string_view initialChoice)
 
 void UiSearchPicker::resetResults()
 {
+    lastClickedChoice_.clear();
     selection_ = 0;
     focus_ = 0;
     scroll_ = {};
@@ -398,6 +399,22 @@ UiSearchPickerResult UiSearchPicker::draw(
         }
     }
 
+    // SDL can count clicks on adjacent rows as a double-click. Only a pair
+    // of completed clicks on the same choice should submit it.
+    bool doubleClickedChoice = false;
+    if (ui.mouseReleasePosition()) {
+        if (interaction.activated >= firstRowId &&
+            controlColumn(interaction.activated) == RowColumn::Choice) {
+            const auto& choice = matches[selection_];
+            const auto key = choice.key.empty() ? choice.label : choice.key;
+            doubleClickedChoice =
+                input.doubleClick && !key.empty() && lastClickedChoice_ == key;
+            lastClickedChoice_ = key;
+        } else {
+            lastClickedChoice_.clear();
+        }
+    }
+
     if (tabbed) {
         for (std::size_t i = 0; i < tabBounds.size(); ++i) {
             const UiControlId id = firstTabId + i;
@@ -529,7 +546,7 @@ UiSearchPickerResult UiSearchPicker::draw(
     if (interaction.activated >= firstRowId) {
         switch (controlColumn(interaction.activated)) {
         case RowColumn::Choice:
-            if (interaction.released == 0)
+            if (interaction.released == 0 || doubleClickedChoice)
                 return { Command::Choose, matches[selection_].label, matches[selection_].key };
             break;
         case RowColumn::Rename:

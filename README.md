@@ -1400,6 +1400,7 @@ progress across campaigns and restarts the Official Campaign in slot 1.
    to assign a saved puzzle.
    **Default Puzzles** lists puzzles used by the default campaign.
    **Saved Puzzles** lists the rest of the shared library.
+   In **Load**, double-click a puzzle to open it or select it and choose **Load**.
    In **Load** or **Choose Puzzle**, open **Filter by tiles**, select one or
    more tiles, and choose **Apply**. Both tabs show puzzles that use every
    selected tile, and you can still search by puzzle name. Rotations and

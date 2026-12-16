@@ -68,6 +68,7 @@ public:
         bool primaryDown = false;
         std::optional<Vec2> primaryPressedAt;
         std::optional<Vec2> primaryReleasedAt;
+        std::uint8_t primaryReleaseClicks = 0;
         Vec2 wheel;
         std::optional<Vec2> wheelPosition;
         bool middleDown = false;

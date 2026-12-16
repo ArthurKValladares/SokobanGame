@@ -1043,6 +1043,7 @@ void testPrimaryPointerEdgesKeepEventPositions()
     release.type = SDL_EVENT_MOUSE_BUTTON_UP;
     release.button.x = 35.0f;
     release.button.y = 42.0f;
+    release.button.clicks = 2;
     (void)router.routeEvent(release, input, { .mouseCaptured = true });
     SDL_Event move {};
     move.type = SDL_EVENT_MOUSE_MOTION;
@@ -1054,9 +1055,12 @@ void testPrimaryPointerEdgesKeepEventPositions()
     CHECK(!pointer.primaryDown);
     CHECK(pointer.primaryPressedAt == (Vec2 { 12.0f, 23.0f }));
     CHECK(pointer.primaryReleasedAt == (Vec2 { 35.0f, 42.0f }));
+    CHECK(pointer.primaryReleaseClicks == 2);
     CHECK(pointer.position == (Vec2 { 73.0f, 84.0f }));
 
     input.beginFrame();
+    CHECK(router.routeFrame(input, {}).pointer.primaryReleaseClicks == 0);
+    (void)router.routeEvent(release, input, {});
     (void)router.routeEvent(press, input, {});
     SDL_Event focusLost {};
     focusLost.type = SDL_EVENT_WINDOW_FOCUS_LOST;
@@ -1065,6 +1069,7 @@ void testPrimaryPointerEdgesKeepEventPositions()
     CHECK(!canceled.primaryDown);
     CHECK(!canceled.primaryPressedAt);
     CHECK(!canceled.primaryReleasedAt);
+    CHECK(canceled.primaryReleaseClicks == 0);
 }
 
 void testNativeTextFocusSuppressesActions()

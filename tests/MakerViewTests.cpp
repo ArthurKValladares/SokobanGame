@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <filesystem>
 #include <iostream>
 #include <iterator>
@@ -1833,6 +1834,50 @@ void testSelectorBrowsesSharedPuzzleTabs(const FontAtlas& font)
     CHECK(result.command == Command::Delete && result.puzzleId == "two");
 }
 
+void testDoubleClickLoadsOnlyTheSamePuzzle(const FontAtlas& font)
+{
+    TEST("Double-click loads only the same puzzle in the Load dialog");
+    using Command = MakerDraftDialogAction::Command;
+    using Mode = MakerDraftDialogMode;
+    constexpr Vec2 viewport { 360, 280 };
+    UiContext ui(font);
+    MakerView view;
+    const std::array puzzles {
+        MakerPuzzleRow { "saved", "Garden" },
+        MakerPuzzleRow { "first", "Gatehouse", true, true },
+        MakerPuzzleRow { "second", "Frozen Lake", true, true },
+    };
+    auto mode = Mode::Load;
+    const auto click = [&](Vec2 point, std::uint8_t clicks) {
+        ui.beginFrame(viewport, { .position = point, .pressedAt = point, .releasedAt = point });
+        const auto action = view.drawDraftDialog(ui, viewport, 1.0f,
+            { .mode = mode, .puzzles = puzzles }, { .primaryReleaseClicks = clicks });
+        ui.endFrame();
+        return action;
+    };
+
+    view.beginDraftDialog(mode);
+    const auto load = UiDialogLayout::centered(viewport, 1.0f, { 510, 472 }, 502);
+    const auto defaults = load.content.position + Vec2 { 330, 14 } * load.scale;
+    const auto first = load.content.position + Vec2 { 120, 106 } * load.scale;
+    const auto second = first + Vec2 { 0, 41 } * load.scale;
+    CHECK(click(first, 1).command == Command::None);
+    CHECK(click(defaults, 1).command == Command::None);
+    CHECK(click(first, 2).command == Command::None); // Same row, different tab.
+    CHECK(click(first, 1).command == Command::None);
+    CHECK(click(second, 2).command == Command::None); // Adjacent rows can be within SDL's click radius.
+    CHECK(click(first, 1).command == Command::None);
+    const auto result = click(first, 2);
+    CHECK(result.command == Command::Submit && result.puzzleId == "first" && result.name == "Gatehouse");
+
+    mode = Mode::SelectorTarget;
+    view.beginDraftDialog(mode);
+    const auto choose = UiDialogLayout::centered(viewport, 1.0f, { 510, 530 }, 560);
+    const auto row = choose.content.position + Vec2 { 120, 130 } * choose.scale;
+    CHECK(click(row, 1).command == Command::None);
+    CHECK(click(row, 2).command == Command::None);
+}
+
 void testPuzzleTileFilter(const FontAtlas& font)
 {
     TEST("Maker filters both puzzle tabs by all selected tiles");
@@ -3214,6 +3259,7 @@ int main()
     testDraftRowActionsAndRecoveryDialogs(font);
     testCampaignManagementOnSmallViewport(font);
     testSelectorBrowsesSharedPuzzleTabs(font);
+    testDoubleClickLoadsOnlyTheSamePuzzle(font);
     testPuzzleTileFilter(font);
     testNewDraftDialog(font);
     testNewCampaignScreenDimensions(font);

@@ -1183,7 +1183,7 @@
       "ChooseDetachCameraAndClickThe": "Escolha Soltar câmera e clique no tabuleiro para olhar livremente ao redor. Pressione Esc para liberar o mouse.",
       "NameYourDraftSoYouCan": "Dê um nome ao rascunho para reabri-lo depois com Carregar.",
       "Load": "Carregar",
-      "ChooseASavedDraftBothNew": "Escolha um rascunho salvo. Em Carregar ou Escolher puzzle, use Filtrar por blocos para encontrar puzzles com todos os blocos selecionados. Novo rascunho e Carregar perguntam antes de descartar edições não salvas.",
+      "ChooseASavedDraftBothNew": "Clique duas vezes em um rascunho salvo ou selecione-o e escolha Carregar. Em Carregar ou Escolher puzzle, use Filtrar por blocos para encontrar puzzles com todos os blocos selecionados. Novo rascunho e Carregar perguntam antes de descartar edições não salvas.",
       "RenameOrDeleteADraft": "Renomear ou excluir um rascunho",
       "OpenLoadAndUseRenameOr": "Abra Carregar e use Renomear ou Excluir à direita de um puzzle ou mapa-múndi salvo. Os seletores de puzzle mantêm seus vínculos quando um puzzle é renomeado.",
       "RecoverAPuzzle": "Recuperar um puzzle",
