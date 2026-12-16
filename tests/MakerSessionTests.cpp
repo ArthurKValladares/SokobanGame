@@ -2,6 +2,7 @@
 
 #include "engine/GameplayLoop.hpp"
 #include "engine/MakerDraftStore.hpp"
+#include "engine/MakerPuzzleTiles.hpp"
 #include "engine/MakerRecoveryStore.hpp"
 #include "engine/MakerSession.hpp"
 #include "engine/MoodLibrary.hpp"
@@ -1496,6 +1497,36 @@ void testPlaytestReportsInvalidDraft()
     if (unfinished) {
         CHECK(unfinished->ends().empty());
     }
+}
+
+void testMakerPuzzleTiles()
+{
+    TEST("makerPuzzleTiles");
+    // A draft can lack a hero and still contain covered and metadata-only tiles.
+    Puzzle::Definition draft {
+        .layers = { { ".. " }, { "R <" } },
+        .waterLayer = 0,
+        .plates = { { { 0, 0, 1 }, TileType::PressurePlate } },
+        .fences = { { { 0, 0, 1 }, TileType::FenceEast } },
+    };
+    draft.layers[1][0][1] = tileTypeToChar(TileType::BeamEmitterRedWest);
+    const auto saved = Puzzle::parseDefinition(Puzzle::serializeDefinition(draft), "tile filter");
+    const auto used = makerPuzzleTiles(saved);
+    constexpr std::array expected {
+        TileType::Ground, TileType::Water, TileType::Rock, TileType::PressurePlate,
+        TileType::FenceNorth, TileType::BeamEmitterRedNorth, TileType::ConveyorUp,
+    };
+    CHECK(used.count() == expected.size());
+    for (auto tile : expected) CHECK(used.test(static_cast<std::size_t>(tile)));
+
+    Puzzle::Definition legacy { .layers = { { "C " } } };
+    const auto defaultStart = makerPuzzleTiles(legacy);
+    CHECK(defaultStart.count() == 1 && defaultStart.test(static_cast<std::size_t>(TileType::Rogue)));
+    legacy.character = CharacterType::Witch;
+    const auto witchStart = makerPuzzleTiles(legacy);
+    CHECK(witchStart.count() == 1 && witchStart.test(static_cast<std::size_t>(TileType::Witch)));
+    legacy.layers[0][0] = "  ";
+    CHECK(makerPuzzleTiles(legacy).none());
 }
 
 void testSaveAndLoadIncompleteDraft()
@@ -3751,6 +3782,7 @@ int main()
     testPlaytestSnapshotsUnsavedDraft();
     testPlaytestSolveKeepsEditorHistory();
     testPlaytestReportsInvalidDraft();
+    testMakerPuzzleTiles();
     testSaveAndLoadIncompleteDraft();
     testRecoverDraftsKeepsSavedIdentityAndActiveScreen();
     testDeletingSavedDraftKeepsTheWorkingBoard();

@@ -5024,6 +5024,8 @@ void MakerView::beginDraftDialog(
 {
     blurTileSearch();
     blurDraftName();
+    savedPuzzlePicker_.reset();
+    puzzleTileFilter_.reset();
     draftNameBounds_ = {};
     draftNamePressHandled_ = false;
     draftDialogFocus_ = 0;
@@ -5060,6 +5062,139 @@ void MakerView::beginDraftDialog(
         draftWidth_ = MakerSession::defaultDraftWidth;
         draftHeight_ = MakerSession::defaultDraftHeight;
         resumeBoardSizeDialog();
+    }
+}
+
+void MakerView::beginPuzzleTileFilter()
+{
+    draftPicker_.blurSearch();
+    savedPuzzlePicker_ = std::move(draftPicker_);
+    pendingTileFilter_ = puzzleTileFilter_;
+    draftPicker_.open();
+}
+
+bool MakerView::closePuzzleTileFilter()
+{
+    if (!savedPuzzlePicker_) return false;
+    draftPicker_ = std::move(*savedPuzzlePicker_);
+    savedPuzzlePicker_.reset();
+    return true;
+}
+
+namespace {
+
+std::string_view puzzleTileLabel(TileType tile)
+{
+    if (tile == TileType::RotatorClockwise) return tr(MakerText::RotatorPlate);
+    if (const auto* group = editorTilePalette::groupFor(tile))
+        return editorTilePalette::localizedName(*group);
+    return makerTileGuide::name(tile);
+}
+
+std::string puzzleTileSummary(
+    UiContext& ui,
+    const UiDialogLayout& layout,
+    const MakerPuzzleTiles& filter)
+{
+    std::string summary;
+    auto remaining = filter.count();
+    for (const auto& tile : tileTypeDefinitions()) {
+        if (remaining == 0) break;
+        if (!filter.test(static_cast<std::size_t>(tile.type))) continue;
+        const auto label = puzzleTileLabel(tile.type);
+        if (!summary.empty()) {
+            const auto width = ui.measureText(summary, 15.0f * layout.scale).x +
+                ui.measureText(label, 15.0f * layout.scale).x;
+            if (width + 44.0f * layout.scale > layout.content.size.x) {
+                summary += " +";
+                summary += std::to_string(remaining);
+                break;
+            }
+            summary += ", ";
+        }
+        summary += label;
+        --remaining;
+    }
+    return summary;
+}
+
+} // namespace
+
+void MakerView::drawPuzzleTileFilter(
+    UiContext& ui,
+    const UiDialogLayout& layout,
+    std::span<const MakerPuzzleRow> puzzles,
+    const MakerViewInput& input,
+    const UiSearchPickerInput& pickerInput)
+{
+    // Offer tiles from both tabs, independent of the current puzzle name
+    // search.
+    MakerPuzzleTiles available;
+    for (const auto& puzzle : puzzles)
+        available |= puzzle.tiles;
+    std::vector<UiSearchPickerEntry> entries;
+    entries.reserve(available.count());
+    for (const auto& tile : tileTypeDefinitions()) {
+        if (available.test(static_cast<std::size_t>(tile.type)))
+            entries.push_back(
+                { .label = puzzleTileLabel(tile.type), .key = tile.name });
+    }
+    std::ranges::sort(entries, { }, &UiSearchPickerEntry::label);
+    const float scale = layout.scale;
+    const auto drawTile = [&](const UiSearchPickerEntry& entry,
+                              UiRect row,
+                              bool focused,
+                              bool activated) {
+        const auto tile = tileTypeFromName(entry.key);
+        if (!tile) return;
+        const auto index = static_cast<std::size_t>(*tile);
+        bool checked = pendingTileFilter_.test(index);
+        const UiRect icon { row.position + Vec2 { 4.0f, 4.0f } * scale,
+                            Vec2 { 28.0f, 28.0f } * scale };
+        drawTileThumbnail(ui, icon, *tile, 16.0f * scale, input);
+        row.position.x += 34.0f * scale;
+        row.size.x -= 34.0f * scale;
+        if (uiControls::checkbox(
+                ui,
+                row,
+                entry.label,
+                checked,
+                focused,
+                activated,
+                0.74f * scale,
+                input.interactive))
+            pendingTileFilter_.set(index, checked);
+    };
+    const auto summary = puzzleTileSummary(ui, layout, pendingTileFilter_);
+    const auto result = draftPicker_.draw(
+        ui,
+        layout,
+        {
+            .scope = "maker.puzzle.tiles",
+            .title = tr(MakerText::FilterByTiles),
+            .submitLabel = tr(CommonText::Apply),
+            .description = tr(MakerText::MatchAllTiles),
+            .placeholder = tr(MakerText::SearchTiles),
+            .emptyMessage = tr(MakerText::NoTilesUsed),
+            .noMatchesMessage = tr(MakerText::NoMatchingTiles),
+            .entries = entries,
+            .secondaryLabel = tr(MakerText::Clear),
+            .filterSummary = summary,
+            .drawToggle = drawTile,
+        },
+        pickerInput);
+    using Command = UiSearchPickerResult::Command;
+    if (result.command == Command::Secondary) {
+        pendingTileFilter_.reset();
+    } else if (
+        result.command == Command::Cancel || result.command == Command::Apply) {
+        (void)closePuzzleTileFilter();
+        if (result.command == Command::Apply &&
+            puzzleTileFilter_ != pendingTileFilter_) {
+            puzzleTileFilter_ = pendingTileFilter_;
+            draftPicker_.resetResults();
+        }
+        ui.cancelPointerInteraction();
     }
 }
 
@@ -5262,9 +5397,23 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
             scale,
             { 510.0f, height },
             chooseTarget || puzzleTabs || archivedPuzzles || archivedScreens ? height + 30.0f : 260.0f);
+        const UiContext::Popup popup(ui, UiPopup::MakerDraft);
+        const UiSearchPickerInput pickerInput {
+            .navigation = input.navigation,
+            .wheelPosition = input.wheelPosition,
+            .wheelY = input.wheelY,
+            .extendSelection = input.extendTextSelection,
+            .interactive = input.interactive,
+            .rowActionStep = input.pickerRowActionStep,
+        };
+        if (savedPuzzlePicker_) {
+            drawPuzzleTileFilter(ui, dialog, state.puzzles, input, pickerInput);
+            return { };
+        }
         std::vector<UiSearchPickerEntry> entries;
         entries.reserve(state.puzzles.size());
         for (const auto& puzzle : state.puzzles) {
+            if ((puzzle.tiles & puzzleTileFilter_) != puzzleTileFilter_) continue;
             entries.push_back({ .label = puzzle.name, .key = puzzle.id,
                 .tab = puzzle.defaultPuzzle ? 1U : 0U,
                 .canDelete = !puzzle.shippedPuzzle });
@@ -5284,7 +5433,7 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
                 description = trf(
                     MakerText::AttachedTo, { { "name", state.pendingName } });
         }
-        const UiContext::Popup popup(ui, UiPopup::MakerDraft);
+        const auto summary = puzzleTileSummary(ui, dialog, puzzleTileFilter_);
         const auto result = draftPicker_.draw(
             ui,
             dialog,
@@ -5352,15 +5501,12 @@ MakerDraftDialogAction MakerView::drawDraftDialog(
                 .entries = entries,
                 .secondaryLabel =
                     puzzleTabs ? tr(MakerText::ArchivedPuzzles) : "",
+                .filterLabel = puzzleTabs ? tr(MakerText::FilterByTiles) : "",
+                .filterSummary = summary,
             },
-            {
-                .navigation = input.navigation,
-                .wheelPosition = input.wheelPosition,
-                .wheelY = input.wheelY,
-                .extendSelection = input.extendTextSelection,
-                .interactive = input.interactive,
-                .rowActionStep = input.pickerRowActionStep,
-            });
+            pickerInput);
+        if (result.command == UiSearchPickerResult::Command::Filter)
+            return { .command = Command::FilterPuzzleTiles };
         if (result.command == UiSearchPickerResult::Command::Cancel)
             return { .command = Command::Cancel };
         if (result.command == UiSearchPickerResult::Command::Secondary)

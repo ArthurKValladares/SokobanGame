@@ -2255,6 +2255,31 @@ void MakerController::applyDraftDialogAction(
 
     auto& dialog = *draftDialog_;
     auto& maker = *session_;
+    if (action.command == Command::FilterPuzzleTiles) {
+        // Read each saved board at most once per picker, and only on demand.
+        if (!dialog.puzzleTilesLoaded) {
+            for (auto& puzzle : dialog.puzzles) {
+                try {
+                    puzzle.tiles =
+                        makerPuzzleTiles(draftStore_.loadById(puzzle.id));
+                } catch (const std::exception& error) {
+                    // Keep damaged drafts accessible in the unfiltered list.
+                    log::warning(log::Category::Persistence)
+                        << "Could not read tiles for Maker puzzle " << puzzle.id
+                        << ": " << error.what();
+                }
+            }
+            dialog.puzzleTilesLoaded = true;
+        }
+        view_.beginPuzzleTileFilter();
+        ui_.cancelPointerInteraction();
+        queueSound(UiSound::Navigate);
+        return;
+    }
+    if (action.command == Command::Cancel && view_.closePuzzleTileFilter()) {
+        ui_.cancelPointerInteraction();
+        return;
+    }
     if (action.command == Command::BrowseArchivedPuzzles || dialog.mode == MakerDraftDialogMode::ArchivedPuzzles ||
         dialog.mode == MakerDraftDialogMode::ConfirmPurgePuzzle) {
         handlePuzzleArchiveAction(action);

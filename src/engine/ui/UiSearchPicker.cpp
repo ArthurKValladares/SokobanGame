@@ -16,7 +16,8 @@ constexpr UiControlId cancelId = 1;
 constexpr UiControlId submitId = 2;
 constexpr UiControlId secondaryId = 3;
 constexpr UiControlId firstTabId = 4;
-constexpr UiControlId firstRowId = 6;
+constexpr UiControlId filterId = 6;
+constexpr UiControlId firstRowId = 7;
 constexpr UiControlId controlsPerRow = 3;
 constexpr float rowHeight = 36.0f;
 constexpr float rowPitch = 41.0f;
@@ -52,6 +53,13 @@ void UiSearchPicker::open(std::string_view initialChoice)
     *this = UiSearchPicker {};
     initialChoice_ = initialChoice;
     focusSearch();
+}
+
+void UiSearchPicker::resetResults()
+{
+    selection_ = 0;
+    focus_ = 0;
+    scroll_ = {};
 }
 
 void UiSearchPicker::focusSearch()
@@ -129,6 +137,17 @@ UiSearchPickerResult UiSearchPicker::draw(
             Vec2 { 0.0f, options.description.empty() ? 0.0f : 24.0f } * scale,
         { layout.content.size.x, 36.0f * scale }
     };
+    const bool hasFilter = !options.filterLabel.empty();
+    const bool filtered = !options.filterSummary.empty();
+    UiRect filter;
+    if (hasFilter) {
+        const float width =
+            std::min(140.0f * scale, layout.content.size.x * 0.42f);
+        searchBounds_.size.x -= width + 8.0f * scale;
+        filter = { searchBounds_.position +
+                       Vec2 { searchBounds_.size.x + 8.0f * scale, 0.0f },
+                   { width, searchBounds_.size.y } };
+    }
     searchTextSize_ = 17.0f * scale;
     const bool pressHandled = std::exchange(searchPressHandled_, false);
     if (input.interactive && !pressHandled) {
@@ -167,7 +186,8 @@ UiSearchPickerResult UiSearchPicker::draw(
     }
     std::vector<UiSearchPickerEntry> matches;
     matches.reserve(options.entries.size() + options.choices.size() + 1);
-    const bool showEmptyChoice = !options.emptyChoiceLabel.empty() &&
+    const bool showEmptyChoice = !filtered &&
+        !options.emptyChoiceLabel.empty() &&
         query.find_first_not_of(" \t") == std::string::npos;
     if (showEmptyChoice) matches.emplace_back();
     if (tabbed || !options.entries.empty()) {
@@ -183,9 +203,7 @@ UiSearchPickerResult UiSearchPicker::draw(
 
     if (lastQuery_ != query) {
         lastQuery_ = query;
-        selection_ = 0;
-        focus_ = 0;
-        scroll_ = {};
+        resetResults();
         if (input.interactive) ui.cancelPointerInteraction();
     }
     if (std::exchange(initializeSelection_, false)) {
@@ -194,25 +212,40 @@ UiSearchPickerResult UiSearchPicker::draw(
             : std::ranges::find(matches, initial, &UiSearchPickerEntry::label);
         if (selected != matches.end())
             selection_ = static_cast<std::size_t>(selected - matches.begin());
-        else if (
-            !options.selectEmptyChoiceInitially && matches.size() > 1 &&
-            matches.front().label.empty())
-            selection_ = 1;
     }
+    // Clearing a search or a filter can bring back the detach action.
+    // Prefer a real result until the user explicitly selects that action.
+    if (showEmptyChoice && !options.selectEmptyChoiceInitially && focus_ == 0 &&
+        selection_ == 0 && matches.size() > 1)
+        selection_ = 1;
 
     const bool hasSecondary = !options.secondaryLabel.empty();
     const float footerScale = hasSecondary ? std::min(1.0f, layout.content.size.x / (392.0f * scale)) : 1.0f;
     const auto submit = layout.footerButton(126.0f * footerScale);
     const auto cancel = layout.footerButton(96.0f * footerScale, 136.0f * footerScale);
     const auto secondary = layout.footerButton(150.0f * footerScale, 242.0f * footerScale);
-    const float listTop =
+    float listTop =
         searchBounds_.position.y + searchBounds_.size.y + 12.0f * scale;
+    if (filtered || options.drawToggle) {
+        const UiRect summary { { layout.content.position.x,
+                                 listTop - 5.0f * scale },
+                               { layout.content.size.x, 22.0f * scale } };
+        ui.pushClip(summary);
+        ui.text(
+            summary.position,
+            options.filterSummary,
+            uiTheme::accent,
+            15.0f * scale);
+        ui.popClip();
+        listTop += 24.0f * scale;
+    }
     const float listBottom = layout.content.position.y + layout.content.size.y -
         (options.error.empty() ? 0.0f : 42.0f * scale);
     const UiRect list { { layout.content.position.x, listTop },
                         { layout.content.size.x - 14.0f * scale,
                           std::max(0.0f, listBottom - listTop) } };
     const bool hasMatches = !matches.empty();
+    const bool canSubmit = hasMatches || options.drawToggle;
     selection_ = hasMatches ? std::min(selection_, matches.size() - 1) : 0;
     const bool canDelete = !options.rowDeleteLabel.empty();
     const auto availableColumn = [&](std::size_t index, RowColumn column) {
@@ -251,14 +284,16 @@ UiSearchPickerResult UiSearchPicker::draw(
         navigation = {};
         actionStep = 0;
     }
-    if (input.interactive && (hasMatches || tabbed || hasSecondary)) {
+    if (input.interactive &&
+        (canSubmit || tabbed || hasSecondary || hasFilter)) {
         if (focus_ == 0 || focus_ >= rowControl(matches.size())) {
             focus_ = hasMatches ? rowControl(selection_) : tabbed ? firstTabId + tab_ : cancelId;
             if (hasMatches) revealSelection();
         }
         scroll_.scrollWheel(ui, list, input.wheelY, input.wheelPosition);
         const auto previousFocus = focus_;
-        if (actionStep != 0 && tabbed && focus_ >= firstTabId && focus_ < firstRowId) {
+        if (actionStep != 0 && tabbed && focus_ >= firstTabId &&
+            focus_ < filterId) {
             focus_ = actionStep > 0 ? firstTabId + 1 : firstTabId;
         } else if (actionStep != 0 && focus_ >= firstRowId) {
             const auto row = controlRow(focus_);
@@ -273,24 +308,29 @@ UiSearchPickerResult UiSearchPicker::draw(
                 }
             }
         } else if (navigation.previous != navigation.next) {
-            // Walk tabs, results, then footer buttons, including off-screen results.
+            // Walk tabs, filter, results and footer, including off-screen
+            // results.
             const std::size_t tabCount = tabbed ? tabBounds.size() : 0;
-            const auto firstFooter = tabCount + matches.size();
-            const auto count = firstFooter + 1 + static_cast<std::size_t>(hasMatches) + hasSecondary;
+            const auto firstResult = tabCount + hasFilter;
+            const auto firstFooter = firstResult + matches.size();
+            const auto count = firstFooter + 1 + canSubmit + hasSecondary;
             std::size_t position = focus_ == secondaryId ? count - 1 : firstFooter + (focus_ == submitId);
             auto column = RowColumn::Choice;
             if (focus_ >= firstRowId) {
-                position = tabCount + controlRow(focus_);
+                position = firstResult + controlRow(focus_);
                 column = controlColumn(focus_);
+            } else if (focus_ == filterId) {
+                position = tabCount;
             } else if (focus_ >= firstTabId) {
                 position = static_cast<std::size_t>(focus_ - firstTabId);
             }
             position = (position + (navigation.next ? 1 : count - 1)) % count;
             if (position < tabCount) focus_ = firstTabId + position;
+            else if (position < firstResult) focus_ = filterId;
             else if (position >= firstFooter)
                 focus_ = position == firstFooter ? cancelId : hasSecondary && position == count - 1 ? secondaryId : submitId;
             else {
-                const auto row = position - tabCount;
+                const auto row = position - firstResult;
                 focus_ = rowControl(row, availableColumn(row, column) ? column : RowColumn::Choice);
             }
         }
@@ -309,7 +349,10 @@ UiSearchPickerResult UiSearchPicker::draw(
                 { 8.0f * scale, list.size.y },
             });
     }
-    if (!hasMatches && !tabbed && searchFocused_) navigation.activate = false;
+    // Enter on a missed search must not dismiss the checklist and lose edits.
+    if (!hasMatches && !tabbed && searchFocused_ &&
+        (!options.drawToggle || focus_ == cancelId))
+        navigation.activate = false;
 
     const auto firstVisible =
         static_cast<std::size_t>(scroll_.offset() / rowPitch);
@@ -321,11 +364,12 @@ UiSearchPickerResult UiSearchPicker::draw(
     if (input.interactive) {
         FrameArray<UiControlRegion> regions(
             ui.frameArena(),
-            (endVisible - firstVisible) * controlsPerRow + 5);
+            (endVisible - firstVisible) * controlsPerRow + 6);
         if (tabbed) {
             for (std::size_t i = 0; i < tabBounds.size(); ++i)
                 regions.push_back({ firstTabId + i, tabBounds[i] });
         }
+        if (hasFilter) regions.push_back({ filterId, filter });
         ui.pushClip(list);
         for (std::size_t index = firstVisible; index < endVisible; ++index) {
             const auto row = rowBounds(index);
@@ -340,7 +384,7 @@ UiSearchPickerResult UiSearchPicker::draw(
         }
         ui.popClip();
         regions.push_back({ cancelId, cancel });
-        regions.push_back({ submitId, submit, hasMatches });
+        regions.push_back({ submitId, submit, canSubmit });
         if (hasSecondary) regions.push_back({ secondaryId, secondary });
         interaction =
             ui.resolveControls(options.scope, regions, focus_, navigation);
@@ -367,18 +411,36 @@ UiSearchPickerResult UiSearchPicker::draw(
                 width > labelBounds.size.x ? textSize * labelBounds.size.x / width : textSize);
         }
     }
+    if (hasFilter) {
+        (void)uiControls::button(
+            ui,
+            interaction,
+            filterId,
+            filter,
+            options.filterLabel,
+            filtered ? Tone::Accent : Tone::Normal,
+            0.72f * scale);
+    }
     ui.pushClip(list);
     if (hasMatches) ui.paperRect(list, uiTheme::field, UiPaper::Inset, scale);
     if (!hasMatches && options.error.empty()) {
         ui.text(
             list.position,
-            query.empty() ? options.emptyMessage : options.noMatchesMessage,
+            query.empty() && !filtered ? options.emptyMessage : options.noMatchesMessage,
             mutedInk,
             16.0f * scale);
     }
     for (std::size_t index = firstVisible; index < endVisible; ++index) {
         const UiRect row = rowBounds(index);
         const auto id = rowControl(index);
+        if (options.drawToggle) {
+            options.drawToggle(
+                matches[index],
+                row,
+                interaction.focused == id,
+                interaction.activated == id);
+            continue;
+        }
         const bool selected = index == selection_;
         const bool applied = !options.currentChoice.empty() &&
             matches[index].label == options.currentChoice;
@@ -440,23 +502,28 @@ UiSearchPickerResult UiSearchPicker::draw(
     (void)uiControls::button(ui, interaction, cancelId, cancel, tr(CommonText::Cancel),
         Tone::Normal, 0.76f * scale);
     (void)uiControls::button(ui, interaction, submitId, submit, options.submitLabel,
-        Tone::Accent, 0.76f * scale, hasMatches);
+        Tone::Accent, 0.76f * scale, canSubmit);
     if (hasSecondary) {
         (void)uiControls::button(ui, interaction, secondaryId, secondary, options.secondaryLabel,
             Tone::Normal, 0.76f * scale);
         if (interaction.activated == secondaryId) return { .command = Command::Secondary };
     }
-    if (tabbed && interaction.activated >= firstTabId && interaction.activated < firstRowId) {
+    if (interaction.activated == filterId)
+        return { .command = Command::Filter };
+    if (tabbed && interaction.activated >= firstTabId &&
+        interaction.activated < filterId) {
         tab_ = static_cast<std::size_t>(interaction.activated - firstTabId);
         // Prefer the first result to the detach action. The next draw clamps
         // this to zero when detaching is the only choice in the new tab.
+        resetResults();
         selection_ = showEmptyChoice ? 1 : 0;
-        scroll_ = {};
-        focus_ = 0;
         return {};
     }
     if (interaction.activated == cancelId)
         return { .command = Command::Cancel };
+    if (options.drawToggle)
+        return { .command = interaction.activated == submitId ? Command::Apply
+                                                              : Command::None };
     if (hasMatches && interaction.activated == submitId)
         return { Command::Choose, matches[selection_].label, matches[selection_].key };
     if (interaction.activated >= firstRowId) {

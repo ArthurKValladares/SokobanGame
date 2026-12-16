@@ -364,6 +364,7 @@ private:
         MakerDraftDialogMode mode;
         std::vector<std::string> names;
         std::vector<MakerPuzzleRow> puzzles;
+        bool puzzleTilesLoaded = false;
         std::vector<MakerArchivedPuzzleRow> archivedPuzzles;
         std::vector<OverworldScreenId> archivedScreens;
         MakerDraftDialogMode archiveOrigin = MakerDraftDialogMode::Load;

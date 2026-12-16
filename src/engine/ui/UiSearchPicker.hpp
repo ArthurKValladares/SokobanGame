@@ -6,6 +6,7 @@
 #include "engine/ui/UiTextField.hpp"
 
 #include <array>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -38,6 +39,13 @@ struct UiSearchPickerOptions {
     std::array<std::string_view, 2> tabs {};
     std::span<const UiSearchPickerEntry> entries;
     std::string_view secondaryLabel;
+    std::string_view filterLabel;
+    std::string_view filterSummary;
+    // A checklist handles each visible toggle in place. Submit applies the
+    // whole selection, including choices hidden by the current search.
+    std::function<
+        void(const UiSearchPickerEntry&, UiRect, bool focused, bool activated)>
+        drawToggle;
 };
 
 struct UiSearchPickerInput {
@@ -50,7 +58,16 @@ struct UiSearchPickerInput {
 };
 
 struct UiSearchPickerResult {
-    enum class Command : uint8_t { None, Cancel, Choose, Rename, Delete, Secondary };
+    enum class Command : uint8_t {
+        None,
+        Cancel,
+        Choose,
+        Rename,
+        Delete,
+        Secondary,
+        Filter,
+        Apply
+    };
     Command command = Command::None;
     // Valid for the lifetime of the choices supplied to draw(). An empty
     // value can be explicitly chosen when emptyChoiceLabel is supplied.
@@ -61,6 +78,7 @@ struct UiSearchPickerResult {
 class UiSearchPicker {
 public:
     void open(std::string_view initialChoice = {});
+    void resetResults();
     void focusSearch();
     void blurSearch();
     [[nodiscard]] bool searchFocused() const { return searchFocused_; }

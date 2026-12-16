@@ -1833,6 +1833,74 @@ void testSelectorBrowsesSharedPuzzleTabs(const FontAtlas& font)
     CHECK(result.command == Command::Delete && result.puzzleId == "two");
 }
 
+void testPuzzleTileFilter(const FontAtlas& font)
+{
+    TEST("Maker filters both puzzle tabs by all selected tiles");
+    using Command = MakerDraftDialogAction::Command;
+    constexpr auto mode = MakerDraftDialogMode::SelectorTarget;
+    constexpr Vec2 viewport { 360, 280 };
+    const auto layout = UiDialogLayout::centered(viewport, 1.0f, { 510, 530 }, 560);
+    const auto center = [](UiRect rect) { return rect.position + rect.size * 0.5f; };
+    const auto apply = center(layout.footerButton(126));
+    const auto clear = center(layout.footerButton(150, 242));
+    const auto filter = layout.content.position + Vec2 { 410, 82 } * layout.scale;
+    const auto defaults = layout.content.position + Vec2 { 330, 14 } * layout.scale;
+    const auto saved = layout.content.position + Vec2 { 110, 14 } * layout.scale;
+    const std::array puzzles {
+        MakerPuzzleRow { "ice", "Glacier", false, false, makerPuzzleTiles({ .layers = { { "I" } } }) },
+        MakerPuzzleRow { "rock", "Peak", false, false, makerPuzzleTiles({ .layers = { { "R" } } }) },
+        MakerPuzzleRow { "both", "Avalanche", true, true, makerPuzzleTiles({ .layers = { { "RI" } } }) },
+    };
+    UiContext ui(font);
+    MakerView view;
+    view.beginDraftDialog(mode, "Glacier");
+    const auto draw = [&](UiNavigation nav = {}, UiPointerInput pointer = {}) {
+        ui.beginFrame(viewport, pointer);
+        const auto action = view.drawDraftDialog(ui, viewport, 1.0f,
+            { .mode = mode, .pendingName = "Glacier", .puzzles = puzzles },
+            { .navigation = nav });
+        ui.endFrame();
+        return action;
+    };
+    const auto click = [&](Vec2 p) {
+        return draw({}, { .position = p, .pressedAt = p, .releasedAt = p });
+    };
+    // From the attached puzzle, move past Detach and into the filter.
+    (void)draw();
+    (void)draw({ .previous = true });
+    CHECK(draw({ .previous = true, .activate = true }).command == Command::FilterPuzzleTiles);
+    view.beginPuzzleTileFilter();
+    auto* edit = view.activeDraftNameEdit();
+    CHECK(edit);
+    if (!edit) return;
+    edit->setText("ice");
+    (void)draw();
+    const auto firstTile = layout.content.position + Vec2 { 120, 112 } * layout.scale;
+    CHECK(click(firstTile).command == Command::None);
+    CHECK(view.focusDraftSearch());
+    edit->setText("rock");
+    (void)draw({ .activate = true });
+    edit->setText("no such tile");
+    (void)draw({ .activate = true });
+    CHECK(click(apply).command == Command::None);
+    // Neither single-tile puzzle matches. Detach must not become the default.
+    CHECK(click(apply).command == Command::None);
+    (void)click(defaults);
+    CHECK(draw({ .activate = true }).puzzleId == "both");
+
+    CHECK(click(filter).command == Command::FilterPuzzleTiles);
+    view.beginPuzzleTileFilter();
+    (void)click(clear);
+    CHECK(view.closePuzzleTileFilter());
+    (void)click(saved);
+    CHECK(click(apply).command == Command::None);
+    CHECK(click(filter).command == Command::FilterPuzzleTiles);
+    view.beginPuzzleTileFilter();
+    (void)click(clear);
+    (void)click(apply);
+    CHECK(draw({ .activate = true }).puzzleId == "ice");
+}
+
 void testNewDraftDialog(const FontAtlas& font)
 {
     TEST("makerNewDraftSelectsBoardSizeAndSafelyConfirms");
@@ -3146,6 +3214,7 @@ int main()
     testDraftRowActionsAndRecoveryDialogs(font);
     testCampaignManagementOnSmallViewport(font);
     testSelectorBrowsesSharedPuzzleTabs(font);
+    testPuzzleTileFilter(font);
     testNewDraftDialog(font);
     testNewCampaignScreenDimensions(font);
     testResizeBoardDialog(font);

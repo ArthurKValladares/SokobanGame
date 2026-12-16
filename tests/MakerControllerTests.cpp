@@ -1391,6 +1391,53 @@ void testSaveLoadAndFailureSounds(const FontAtlas& font)
     CHECK((maker.takeSounds() == std::vector { UiSound::Confirm }));
 }
 
+void testLoadFiltersPuzzlesByTile(const FontAtlas& font)
+{
+    TEST("Load combines the puzzle name with the tiles on the saved board");
+    Fixture fixture(font);
+    auto& maker = fixture.maker;
+    const MakerDraftStore store(fixture.directory.root / "maker-drafts");
+    // Each filter on its own would select an earlier draft.
+    store.save("Bypass", { .layers = { { "..." }, { "C>E" } } });
+    store.save("Conveyor Workshop", { .layers = { { "..." }, { "C E" } } });
+    const auto target =
+        store.save("West Workshop", { .layers = { { "..." }, { "E<C" } } });
+
+    fixture.clickUi({ viewportSize.x - 306.0f, 31.0f }); // Load
+    CHECK(maker.activeTextEdit());
+    if (!maker.activeTextEdit()) return;
+    maker.activeTextEdit()->setText("workshop");
+    fixture.frame({ });
+    const auto dialog =
+        UiDialogLayout::centered(viewportSize, 1.0f, { 510, 472 }, 502);
+    const Vec2 filter = dialog.content.position +
+        Vec2 { dialog.content.size.x - 55.0f * dialog.scale,
+               58.0f * dialog.scale };
+    fixture.clickUi(filter);
+    CHECK(maker.handleBack());
+    fixture.frame({ });
+    CHECK(maker.dialogOpen());
+    fixture.clickUi(filter);
+    auto* search = maker.activeTextEdit();
+    CHECK(search && search->text().empty());
+    if (!search) return;
+    search->setText("conveyor");
+    SDL_Event enter { };
+    enter.type = SDL_EVENT_KEY_DOWN;
+    enter.key.key = SDLK_RETURN;
+    CHECK(maker.handleTextResult(enter, SdlTextInputResult::Submit)
+              .value_or(false));
+    fixture.frame({ }); // Toggle the matching tile.
+    const auto submit = dialog.footerButton(126);
+    const auto center = submit.position + submit.size * 0.5f;
+    fixture.clickUi(center); // Apply
+    CHECK(maker.dialogOpen());
+    fixture.clickUi(center); // Load
+    CHECK(!maker.dialogOpen());
+    CHECK(maker.session().draftId() == target.id);
+    CHECK(tileAt(maker.session(), { 1, 0, 1 }) == TileType::ConveyorLeft);
+}
+
 void testOfficialSourcePublishConfirmation(const FontAtlas& font)
 {
     TEST("official source publish requires a developer destination and confirmation");
@@ -2592,6 +2639,7 @@ int main()
     testEditsReachTheRecoveryJournal(font);
     testEditSoundsCommitOncePerStroke(font);
     testSaveLoadAndFailureSounds(font);
+    testLoadFiltersPuzzlesByTile(font);
     testOfficialSourcePublishConfirmation(font);
     testRecoverSharedPuzzleThroughMaker(font);
     testRecoverOverworldScreenThroughMap(font);

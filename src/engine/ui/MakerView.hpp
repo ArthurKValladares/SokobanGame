@@ -3,6 +3,7 @@
 #include "engine/BoardLighting.hpp"
 #include "engine/CameraAngles.hpp"
 #include "engine/DecorationGizmo.hpp"
+#include "engine/MakerPuzzleTiles.hpp"
 #include "engine/MakerSession.hpp"
 #include "engine/OverworldMap.hpp"
 #include "engine/SplatCanvas.hpp"
@@ -374,6 +375,7 @@ struct MakerPuzzleRow {
     std::string name;
     bool defaultPuzzle = false;
     bool shippedPuzzle = false;
+    MakerPuzzleTiles tiles {};
 };
 
 struct MakerArchivedPuzzleRow {
@@ -426,6 +428,7 @@ struct MakerDraftDialogAction {
         SubmitCampaign,
         StandaloneDrafts,
         BrowseArchivedPuzzles,
+        FilterPuzzleTiles,
     };
     Command command = Command::None;
     std::string name;
@@ -583,6 +586,8 @@ public:
         MakerDraftDialogMode mode,
         std::string_view initialName = {});
     void beginResizeBoardDialog(uint32_t width, uint32_t height);
+    void beginPuzzleTileFilter();
+    [[nodiscard]] bool closePuzzleTileFilter();
     [[nodiscard]] GridPosition resizePreviewSize() const
     {
         return { static_cast<int>(draftWidth_),
@@ -619,6 +624,12 @@ public:
     void blurDraftName();
 
 private:
+    void drawPuzzleTileFilter(
+        UiContext& ui,
+        const UiDialogLayout& layout,
+        std::span<const MakerPuzzleRow> puzzles,
+        const MakerViewInput& input,
+        const UiSearchPickerInput& pickerInput);
     static void drawChrome(UiContext& ui, const MakerLayout& layout);
     struct MapMove {
         OverworldScreenId screen;
@@ -704,6 +715,10 @@ private:
     bool draftUsesPicker_ = false;
     UiControlId draftDialogFocus_ = 0;
     UiSearchPicker draftPicker_;
+    // Save the puzzle list's query, tab and scroll position while editing its filter.
+    std::optional<UiSearchPicker> savedPuzzlePicker_;
+    MakerPuzzleTiles puzzleTileFilter_;
+    MakerPuzzleTiles pendingTileFilter_;
     uint32_t draftWidth_ = 0;
     uint32_t draftHeight_ = 0;
     uint32_t resizeOriginalWidth_ = 0;

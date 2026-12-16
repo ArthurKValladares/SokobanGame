@@ -1399,9 +1399,14 @@ progress across campaigns and restarts the Official Campaign in slot 1.
    In **Overworld**, right-click a **Puzzle Selector** and choose **Choose Puzzle**
    to assign a saved puzzle.
    **Default Puzzles** lists puzzles used by the default campaign.
-   **Saved Puzzles** lists the rest of the shared library. Several selectors
-   or campaigns can use the same draft. Choose **Detach puzzle** on a selector
-   to clear its link. The draft stays in the library.
+   **Saved Puzzles** lists the rest of the shared library.
+   In **Load** or **Choose Puzzle**, open **Filter by tiles**, select one or
+   more tiles, and choose **Apply**. Both tabs show puzzles that use every
+   selected tile, and you can still search by puzzle name. Rotations and
+   terrain styles count together. Beam colors are separate. To remove the
+   filter, open it again and choose **Clear** then **Apply**.
+   Several selectors or campaigns can use the same draft. Choose **Detach puzzle**
+   on a selector to clear its link. The draft stays in the library.
    Use **Order** to connect prerequisite flags and
    **Test Play** to try the route. A selector with no prerequisite links is
    immediately playable. Solving a puzzle returns you to the same overworld flag.
