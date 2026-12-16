@@ -1299,7 +1299,8 @@ GameplaySession::StartOutcome GameplaySession::tryStartPlayerStep(
                 rules::isUnitLocked(puzzle, current, player.cell)) continue;
             const GridPosition3 destination =
                 rules::heroMovementTarget(puzzle, current, i, input).cell;
-            if (puzzle.lecternAt(destination)) {
+            if (puzzle.lecternAt(destination) &&
+                !puzzle.hasFenceBetween(player.cell, destination)) {
                 // Buffered bumps wait until every animation has committed,
                 // so the reading box opens over a settled world.
                 if (moving()) return StartOutcome::Refused;
@@ -1471,7 +1472,8 @@ GameplaySession::StartOutcome GameplaySession::planPlayerStep(
                 [&](MoveDirection direction) {
                     const auto target =
                         rules::heroMovementTarget(puzzle, destination, index, direction).cell;
-                    return target == *readingLectern_;
+                    return target == *readingLectern_ &&
+                        !puzzle.hasFenceBetween(hero->cell, target);
                 });
         };
         if (!canReachLectern()) {

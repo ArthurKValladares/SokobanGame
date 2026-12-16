@@ -532,6 +532,14 @@ std::uint64_t puzzleDigest(const Puzzle::Definition& definition)
                 std::to_string(colorChannel(portal.color.y)) + "," +
                 std::to_string(colorChannel(portal.color.z)) + "\n");
     }
+    // The physical edge is the same whichever side was painted.
+    auto fences = definition.fences;
+    std::ranges::sort(fences, {}, &Puzzle::Fence::edgeKey);
+    for (const auto& fence : fences) {
+        const auto [z, y, x, axis] = fence.edgeKey();
+        hashBytes(hash, "@fence " + std::to_string(x) + "," + std::to_string(y) +
+            "," + std::to_string(z) + ":" + std::to_string(axis) + "\n");
+    }
     // Plates authored beneath units change what the puzzle does from its
     // first step; hashed only when present, like rotators.
     std::vector<Puzzle::Plate> plates = definition.plates;

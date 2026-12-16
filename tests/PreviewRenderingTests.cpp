@@ -11,6 +11,7 @@
 #include "engine/PresentationSettings.hpp"
 #include "engine/RenderFrameBuilder.hpp"
 #include "engine/RockScratchConfig.hpp"
+#include "engine/Rules.hpp"
 #include "engine/TileThumbnailBake.hpp"
 #include "engine/render/IslandShadow.hpp"
 #include "engine/render/IsoScenePreparer.hpp"
@@ -982,7 +983,7 @@ void verifyMakerVariationMenus(SDL_Window* window, const std::filesystem::path& 
         state.tileDecoration = TileDecorations::Brush {
             .style = TileDecorations::Style::Fence, .quarterTurns = 3,
         };
-        search("fence");
+        search("wooden fence");
         (void)click(dot);
         verify(view.variationMenuOpen(), "Fence variation dot did not open its popup");
         (void)capture();
@@ -2351,6 +2352,19 @@ void verifyWaterStreams(SDL_Window* window, const std::filesystem::path& root,
     VulkanRenderer renderer(window, root, cache, manifest, font,
         AntiAliasingMode::None, 100, { .vsync = false }, {}, false, true, true, false);
     UiContext ui(font);
+    const auto captureFrame = [&](const RenderFrameData& frame) {
+        for (int slot = 0; slot < 3; ++slot) {
+            ui.beginFrame({ 640, 360 }, {}, false, false);
+            ui.endFrame();
+            renderer.beginDebugUiFrame();
+#if SOKOBAN_ENABLE_DEBUG_UI
+            ImGui::Render();
+#endif
+            renderer.drawFrame(renderer.prepareFrame(frame), ui.drawData(), false);
+            verify(!renderer.hasFatalFailure(), "Water fixture failed to render");
+        }
+        return renderer.captureRenderedFrame();
+    };
     const auto capture = [&](uint32_t flow, float time) {
         auto frame = scene({ 0.16f, 0.18f, 0.22f, 1.0f }, false);
         frame.boardWidth = 1;
@@ -2373,17 +2387,7 @@ void verifyWaterStreams(SDL_Window* window, const std::filesystem::path& root,
             .streamDirection = flow,
             .streamBoundaryMask = 15,
         });
-        for (int slot = 0; slot < 3; ++slot) {
-            ui.beginFrame({ 640, 360 }, {}, false, false);
-            ui.endFrame();
-            renderer.beginDebugUiFrame();
-#if SOKOBAN_ENABLE_DEBUG_UI
-            ImGui::Render();
-#endif
-            renderer.drawFrame(renderer.prepareFrame(frame), ui.drawData(), false);
-            verify(!renderer.hasFatalFailure(), "Water stream fixture failed to render");
-        }
-        return renderer.captureRenderedFrame();
+        return captureFrame(frame);
     };
     const auto quietEarly = capture(0, 0.17f);
     const auto quietLate = capture(0, 0.40f);
@@ -2419,6 +2423,45 @@ void verifyWaterStreams(SDL_Window* window, const std::filesystem::path& root,
                 "Curved water stream rendered as a straight stream");
         }
         saveRippleEvidence(evidence / ("flow-" + std::to_string(flow) + ".png"), early);
+    }
+
+    // The raised pool should meet the floor along both visible sides. Compare
+    // against the same top alone, sampling just above the floor and below the lip.
+    const auto puzzle = Puzzle::loadFromLayers({
+        { "....", "....", "....", "...." },
+        { "    ", " WW ", " WW ", "C   " },
+    }, "raised water");
+    const auto state = rules::initialState(puzzle);
+    GameplayPresentation presentation;
+    presentation.resetEntities(state);
+    auto pool = RenderFrameBuilder::buildGameplay({
+        .manifest = manifest, .puzzle = puzzle, .state = state,
+        .projectedState = state, .presentation = presentation, .settings = {},
+    });
+    pool.skyCloudsEnabled = false;
+    pool.cameraOverride = RenderFrameData::CameraOverride {
+        .position = { 5.7f, 7.0f, 4.5f }, .forward = { -3.7f, -5.0f, -3.2f },
+        .verticalFovDegrees = 30.0f,
+    };
+    renderer.waitForAssets(renderAssetRequirementsForFrame(pool));
+    const auto raised = captureFrame(pool);
+    for (auto& surface : pool.waterSurfaces) surface.exposedSides = 0;
+    const auto topOnly = captureFrame(pool);
+    saveRippleEvidence(evidence / "raised-water.png", raised);
+    saveRippleEvidence(evidence / "raised-water-top-only.png", topOnly);
+    const auto prepared = renderer.prepareFrame(pool);
+    for (const float z : { 1.15f, 1.65f }) {
+        for (const Vec3 point : { Vec3 { 2.5f, 3.0f, z }, Vec3 { 3.0f, 1.5f, z } }) {
+            const auto pixel = renderer.projectToPixels(prepared, point);
+            verify(pixel && pixel->x >= 3 && pixel->y >= 3 &&
+                    pixel->x + 3 <= static_cast<float>(raised.width) &&
+                    pixel->y + 3 <= static_cast<float>(raised.height),
+                "Raised water side sample fell outside the image");
+            const auto x = static_cast<uint32_t>(pixel->x);
+            const auto y = static_cast<uint32_t>(pixel->y);
+            verify(difference(raised, topOnly, x - 3, y - 3, x + 3, y + 3) > 8.0,
+                "Exposed water side left a gap between the surface and floor");
+        }
     }
     verify(vulkanDebug::validationErrorCount() == 0,
         "Vulkan validation reported a water stream rendering error");

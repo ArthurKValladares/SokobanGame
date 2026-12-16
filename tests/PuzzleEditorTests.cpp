@@ -4577,8 +4577,14 @@ void testGroupedPalettePreservesDirectionalBrushes()
             CHECK(editor.selectedTile() == variant);
             CHECK(editor.recentTiles().front() == variant);
             CHECK(editor.paintCell({ 2, 1, 1 }));
-            CHECK(editor.documentLayers()[1][1][2] == tileTypeToChar(variant));
-            CHECK(editor.setCell({ 2, 1, 1 }, TileType::Air));
+            if (tileTypeIsFence(variant)) {
+                CHECK(editor.documentLayers()[1][1][2] == tileTypeToChar(TileType::Air));
+                CHECK(editor.pickTile({ 2, 1, 1 }) == variant);
+                CHECK(editor.eraseCell({ 2, 1, 1 }));
+            } else {
+                CHECK(editor.documentLayers()[1][1][2] == tileTypeToChar(variant));
+                CHECK(editor.setCell({ 2, 1, 1 }, TileType::Air));
+            }
         }
     }
     for (const auto& definition : tileTypeDefinitions()) {
@@ -4591,7 +4597,7 @@ void testGroupedPalettePreservesDirectionalBrushes()
             tileTypeIsRotator(definition.type) || tileTypeIsLectern(definition.type) ||
             tileTypeIsWardrobe(definition.type) || tileTypeIsButton(definition.type) ||
             tileTypeIsLever(definition.type) || tileTypeIsRobot(definition.type) ||
-            tileTypeIsBeamEmitter(definition.type);
+            tileTypeIsBeamEmitter(definition.type) || tileTypeIsFence(definition.type);
         CHECK(membership[static_cast<std::size_t>(definition.type)] ==
             (directional ? 1 : 0));
     }
@@ -5026,6 +5032,8 @@ void testDirectionalBrushesRotateTheirTileTypes()
             TileType::LecternNorth, TileType::LecternEast },
         std::array { TileType::PortalNorth, TileType::PortalEast,
             TileType::PortalSouth, TileType::PortalWest },
+        std::array { TileType::FenceNorth, TileType::FenceEast,
+            TileType::FenceSouth, TileType::FenceWest },
         std::array { TileType::RailCornerNorthWest, TileType::RailCornerNorthEast,
             TileType::RailCornerSouthEast, TileType::RailCornerSouthWest },
     };

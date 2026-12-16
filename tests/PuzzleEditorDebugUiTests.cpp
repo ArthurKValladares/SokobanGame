@@ -592,7 +592,10 @@ void terrainSectionCollapsesWithWallsAndDecorativeBlocks()
             return !iconIsInPopup(icon) && editorTilePalette::isTerrain(icon.tile);
         });
     };
-    CHECK(terrainIconCount(expanded) == 4);
+    CHECK(terrainIconCount(expanded) == 5);
+    panel.clickIcon(TileType::FenceNorth);
+    CHECK(panel.editor.selectedTile() == TileType::FenceNorth);
+    CHECK(panel.shows("Each fence blocks movement in both directions."));
     CHECK(expanded.text.find("Terrain") < expanded.text.find("Randomize Ground"));
     CHECK(expanded.text.find("Randomize Ground") < expanded.text.find("Randomize Walls"));
     CHECK(expanded.text.find("Miscelaneous") != std::string::npos);
@@ -611,7 +614,7 @@ void terrainSectionCollapsesWithWallsAndDecorativeBlocks()
     })) == wallStoneVariantCount);
     panel.clickIcon(TileType::WallStone08, true);
     CHECK(panel.editor.selectedTile() == TileType::WallStone08);
-    CHECK(terrainIconCount(panel.frame()) == 4);
+    CHECK(terrainIconCount(panel.frame()) == 5);
 }
 
 void roundRockBrushAppearsInRocksAndExplainsWaterBehavior()
@@ -803,7 +806,7 @@ void directionalFamiliesUseOneBrushAndRotateWithoutPickers()
             CHECK(std::ranges::none_of(panel.frame().icons, iconIsInPopup));
         }
     }
-    CHECK(families == 19);
+    CHECK(families == 20);
     CHECK(rotatedOrangeEmitter);
     CHECK(rotatedPinkEmitter);
     CHECK(rotatedBlueEmitter);
@@ -1076,7 +1079,7 @@ void fencePaletteBuildsSeparatePartsAndKeepsRandomPreviewStable()
     panel.editor.setSelectedTile(TileType::CliffWall);
     CHECK(panel.editor.paintCell({ 1, 1, 0 }));
     panel.clickToolTab("Tile Decorations");
-    panel.clickToolControl("Fence");
+    panel.clickToolControl("Wooden Fence");
     panel.clickToolControl("One edge");
     panel.clickToolControl("Variation 3");
     CHECK(panel.editor.selectedTileDecorationModel() == "TileDecorationFenceSlats03");
@@ -1121,7 +1124,7 @@ void incompleteFenceKitDoesNotEnablePlacement()
     panel.editor.setLayerLocked(false);
     CHECK(panel.editor.setCell({ 1, 1, 0 }, TileType::Wall));
     panel.clickToolTab("Tile Decorations");
-    panel.clickToolControl("Fence");
+    panel.clickToolControl("Wooden Fence");
     CHECK(panel.shows("This decoration is missing from the asset manifest."));
     CHECK(!panel.editor.placingDecoration());
     CHECK(!panel.editor.placeDecoration({ 1, 1, 1 }));

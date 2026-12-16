@@ -5862,6 +5862,141 @@ Puzzle::Definition edgePortalDefinition(
     return definition;
 }
 
+void testFenceEdges()
+{
+    TEST("each fence blocks both directions and leaves every other side of the plate open");
+    constexpr std::array sides { TileType::FenceNorth, TileType::FenceEast,
+        TileType::FenceSouth, TileType::FenceWest };
+    constexpr std::array directions { MoveDirection::Up, MoveDirection::Right,
+        MoveDirection::Down, MoveDirection::Left };
+    const auto center = cell(1, 1, 1);
+    for (std::size_t side = 0; side < sides.size(); ++side) {
+        const auto puzzle = Puzzle::loadFromDefinition({
+            .layers = { { "...", "...", "..." }, { "   ", " C ", "   " } },
+            .plates = { { center, TileType::PressurePlate } },
+            .fences = { { center, sides[side] } },
+        }, "fenced plate");
+        const auto start = rules::initialState(puzzle);
+        CHECK(rules::isPressurePlateActive(puzzle, start, center));
+        for (std::size_t i = 0; i < directions.size(); ++i) {
+            const auto next = rules::movementTarget(center, directions[i]);
+            const auto outward = rules::step(puzzle, start, directions[i]);
+            CHECK(outward.players[0].cell == (i == side ? center : next));
+            auto outside = start;
+            outside.players[0].cell = next;
+            const auto inward = rules::step(puzzle, outside, directions[(i + 2) % 4]);
+            CHECK(inward.players[0].cell == (i == side ? next : center));
+            CHECK(rules::isPressurePlateActive(puzzle, inward, center) == (i != side));
+        }
+    }
+
+    TEST("a fenced board edge prevents a fall while two open sides remain usable");
+    const auto corner = Puzzle::loadFromDefinition({
+        .layers = { { "..", ".." }, { "C ", "  " } },
+        .fences = { { cell(0, 0, 1), TileType::FenceNorth },
+            { cell(0, 0, 1), TileType::FenceWest } },
+    }, "corner fences");
+    const auto start = rules::initialState(corner);
+    CHECK(rules::step(corner, start, MoveDirection::Up) == start);
+    CHECK(rules::step(corner, start, MoveDirection::Left) == start);
+    CHECK(rules::step(corner, start, MoveDirection::Right).players[0].cell == cell(1, 0, 1));
+    CHECK(rules::step(corner, start, MoveDirection::Down).players[0].cell == cell(0, 1, 1));
+}
+
+void testFenceMovement()
+{
+    TEST("fast steps, conveyor belts and slides stop at a fence");
+    const auto belt = Puzzle::loadFromDefinition({
+        .layers = { { "...." }, { "C>  " } },
+        .fences = { { cell(2, 0, 1), TileType::FenceWest } },
+    }, "fenced conveyor");
+    auto stopped = rules::step(belt, rules::initialState(belt), MoveDirection::Right,
+        { .playerMove = 3 });
+    CHECK(stopped.players[0].cell == cell(1, 0, 1));
+    CHECK(rules::step(belt, stopped) == stopped);
+    stopped.players[0].sliding = MoveDirection::Right;
+    const auto settled = rules::step(belt, stopped);
+    CHECK(settled.players[0].cell == cell(1, 0, 1));
+    CHECK(!settled.players[0].sliding);
+
+    TEST("a fenced-off mover cannot contest another unit entering the same tile");
+    const auto contest = Puzzle::loadFromDefinition({
+        .layers = { { "...", "...", "..." }, { " C ", "  R", "   " } },
+        .fences = { { cell(1, 1, 1), TileType::FenceEast } },
+    }, "fenced approach");
+    auto approach = rules::initialState(contest);
+    approach.movables[0].sliding = MoveDirection::Left;
+    const auto entered = rules::step(contest, approach, MoveDirection::Down);
+    CHECK(entered.players[0].cell == cell(1, 1, 1));
+    CHECK(entered.movables[0].cell == cell(2, 1, 1));
+    CHECK(!entered.movables[0].sliding);
+
+    TEST("a fence blocks a shove before any part of the chain moves");
+    for (const auto& row : { "CR  ", "KRR ", "KRN " }) {
+        const auto puzzle = Puzzle::loadFromDefinition({
+            .layers = { { "...." }, { row } },
+            .fences = { { cell(1, 0, 1), TileType::FenceEast } },
+        }, "fenced push");
+        const auto before = rules::initialState(puzzle);
+        CHECK(rules::step(puzzle, before, MoveDirection::Right) == before);
+    }
+
+    TEST("a robot cannot push a hero through a fence");
+    const auto robot = Puzzle::loadFromDefinition({
+        .layers = { { "...." }, { " }C " } },
+        .fences = { { cell(2, 0, 1), TileType::FenceEast } },
+    }, "fenced robot push");
+    const auto reversed = rules::step(robot, rules::initialState(robot));
+    CHECK(reversed.players[0].cell == cell(2, 0, 1));
+    CHECK(reversed.movables[0].cell == cell(1, 0, 1));
+    CHECK(rules::robotDirection(reversed.movables[0]) == MoveDirection::Left);
+
+    TEST("a thief can leave an object behind a fence");
+    const auto thief = Puzzle::loadFromDefinition({
+        .layers = { { "..." }, { "RU " } },
+        .fences = { { cell(1, 0, 1), TileType::FenceWest } },
+    }, "fenced pull");
+    const auto leftBehind = rules::step(thief, rules::initialState(thief), MoveDirection::Right);
+    CHECK(leftBehind.players[0].cell == cell(2, 0, 1));
+    CHECK(leftBehind.movables[0].cell == cell(0, 0, 1));
+}
+
+void testFenceHeights()
+{
+    TEST("a fence on a ledge blocks climbing or falling across its edge");
+    const auto ladder = Puzzle::loadFromDefinition({
+        .layers = { { "..." }, { ".LC" }, { "   " } },
+        .fences = { { cell(0, 0, 2), TileType::FenceEast } },
+    }, "fenced ladder");
+    auto climber = rules::step(ladder, rules::initialState(ladder), MoveDirection::Left);
+    CHECK(climber.players[0].cell == cell(1, 0, 1));
+    CHECK(rules::step(ladder, climber, MoveDirection::Left) == climber);
+    climber.players[0].cell = cell(0, 0, 2);
+    CHECK(rules::step(ladder, climber, MoveDirection::Right) == climber);
+
+    TEST("a fence at rider height blocks a moving platform and its passenger");
+    const auto ride = Puzzle::loadFromDefinition({
+        .layers = { { "...." }, { "CR  " }, { " C  " } },
+        .fences = { { cell(1, 0, 2), TileType::FenceEast } },
+    }, "fenced rider");
+    const auto before = rules::initialState(ride);
+    CHECK(rules::scopedStep(ride, before, MoveDirection::Right, {},
+        { .actors = { before.players[0].id } }) == before);
+
+    TEST("minecart checks every edge between stops");
+    const auto cart = Puzzle::loadFromDefinition({
+        .layers = { { "....." }, { "CPM-_" } },
+        .plates = { { cell(2, 0, 1), TileType::RailStopEastWest } },
+        .minecarts = { { .cell = cell(2, 0, 1),
+            .pressurePlates = { cell(1, 0, 1) }, .initialDirection = 1 } },
+        .fences = { { cell(3, 0, 1), TileType::FenceEast } },
+    }, "fenced rail");
+    const auto parked = rules::initialState(cart);
+    const auto triggered = rules::step(cart, parked, MoveDirection::Right);
+    CHECK(triggered.players[0].cell == cell(1, 0, 1));
+    CHECK(triggered.minecarts == parked.minecarts);
+}
+
 void testPortals()
 {
     TEST("edgePortalsOnlyActivateFromTheFrontInEveryOrientation");
@@ -7137,6 +7272,9 @@ int main()
     testDeviceChangesExposeStationaryTurretTargets();
     testTurretDeathsCanOpenAnotherTurretsSightline();
     testPortalIceFallExposesStationaryHero();
+    testFenceEdges();
+    testFenceMovement();
+    testFenceHeights();
     testPortals();
     testInitialState();
     testEachAuthoredHeroKeepsItsOwnCharacterAbility();

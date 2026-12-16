@@ -397,6 +397,29 @@ void testRedGateUnlockSurvivesLeavingLightRestoreUndoAndRestart()
     CHECK(session.state() == before);
 }
 
+void testFencedLecternRequiresAnOpenApproach()
+{
+    TEST("a fence stops a lectern bump only from the closed side");
+    const auto puzzle = Puzzle::loadFromDefinition({
+        .layers = { { "..", ".." }, { "CT", "  " } },
+        .fences = { { cell(0, 0, 1), TileType::FenceEast } },
+    }, "fenced lectern");
+    GameplaySession session;
+    session.reset(puzzle);
+    session.queueMove(MoveDirection::Right);
+    CHECK(!session.tryStartNextAction(puzzle, {}));
+    CHECK(!session.readingLectern());
+    CHECK(session.playerMoveCount() == 0);
+    for (const auto direction : { MoveDirection::Down, MoveDirection::Right }) {
+        session.queueMove(direction);
+        CHECK(session.tryStartNextAction(puzzle, {}));
+        finishAction(session);
+    }
+    session.queueMove(MoveDirection::Up);
+    CHECK(!session.tryStartNextAction(puzzle, {}));
+    CHECK(session.readingLectern() == cell(1, 0, 1));
+}
+
 void testLongStepLecternInteractionUsesTheDestination()
 {
     TEST("longStepLecternInteractionUsesTheDestination");
@@ -3303,6 +3326,7 @@ int main()
     testReflectedPinkEndpointPersistsAndUndoes();
     testReflectedPinkRejectionReportsTheFinalEndpoint();
     testPinkEndpointDoesNotReadTheLecternBeyondIt();
+    testFencedLecternRequiresAnOpenApproach();
     testLongStepLecternInteractionUsesTheDestination();
     testKnightInterceptsTurretWithClericProtectionThroughUndoAndRestore();
     testKnightPushesProtectedClericOverGapWithUndoAndRestore();

@@ -188,6 +188,11 @@ enum class TileType : uint8_t {
     WardrobeEngineer,
     PowerupForcePush,
     PowerupRotator,
+    // Edge brushes are stored in @fence records, independent of the grid.
+    FenceNorth,
+    FenceEast,
+    FenceSouth,
+    FenceWest,
     Count,
 };
 

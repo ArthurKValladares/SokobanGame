@@ -1027,33 +1027,34 @@ bool PuzzleEditor::selectRecentTile(std::size_t slot)
     return true;
 }
 
+TileType PuzzleEditor::pickableTileAt(GridPosition3 cell) const
+{
+    // A fence brush can pick or move its own edge over an occupied square.
+    // Other brushes can still reach the unit or surface in the same cell.
+    const TileType tile = authoredTileAt(cell);
+    if (tileTypeIsFence(selectedTile()) &&
+        std::ranges::find(fences(), Puzzle::Fence { cell, selectedTile() }) != fences().end()) {
+        return selectedTile();
+    }
+    if (tile != TileType::Air) return tile;
+    const auto fence = std::ranges::find(fences(), cell, &Puzzle::Fence::cell);
+    return fence != fences().end() ? fence->tile : TileType::Air;
+}
+
 std::optional<TileType> PuzzleEditor::pickTile(GridPosition3 pickedCell)
 {
-    const auto tileAt = [&](int x, int y, int z) {
-        if (x < 0 || y < 0 || z < 0 ||
-            x >= static_cast<int>(documentWidth()) ||
-            y >= static_cast<int>(documentHeight()) ||
-            z >= static_cast<int>(documentDepth())) {
-            return TileType::Air;
-        }
-        return charToTileType(
-            document_.layers[static_cast<std::size_t>(z)]
-                [static_cast<std::size_t>(y)]
-                [static_cast<std::size_t>(x)]).value_or(TileType::Air);
-    };
-
     std::optional<TileType> picked;
     GridPosition3 selectedCell = pickedCell;
     if (document_.layerLocked) {
         const TileType tile =
-            tileAt(pickedCell.x, pickedCell.y, document_.activeLayer);
+            pickableTileAt({ pickedCell.x, pickedCell.y, document_.activeLayer });
         if (tile != TileType::Air) {
             picked = tile;
             selectedCell.z = document_.activeLayer;
         }
     } else {
         for (int z = static_cast<int>(documentDepth()) - 1; z >= 0; --z) {
-            const TileType tile = tileAt(pickedCell.x, pickedCell.y, z);
+            const TileType tile = pickableTileAt({ pickedCell.x, pickedCell.y, z });
             if (tile != TileType::Air) {
                 picked = tile;
                 selectedCell.z = z;
@@ -1066,9 +1067,10 @@ std::optional<TileType> PuzzleEditor::pickTile(GridPosition3 pickedCell)
         return std::nullopt;
     }
     setSelectedTile(*picked);
-    document_.selectedTileQuarterTurns = tileRotationQuarterTurns(selectedCell);
     document_.status =
         "Picked " + std::string(tileTypeDisplayName(*picked)) + ".";
+    if (tileTypeIsFence(*picked)) return picked;
+    document_.selectedTileQuarterTurns = tileRotationQuarterTurns(selectedCell);
     // Picking a pressure plate, device, or linked movable object also picks
     // up its link color.
     for (int z = static_cast<int>(documentDepth()) - 1; z >= 0; --z) {
@@ -1076,7 +1078,7 @@ std::optional<TileType> PuzzleEditor::pickTile(GridPosition3 pickedCell)
             continue;
         }
         const GridPosition3 cell { pickedCell.x, pickedCell.y, z };
-        if (tileAt(cell.x, cell.y, cell.z) == TileType::Air) {
+        if (authoredTileAt(cell) == TileType::Air) {
             continue;
         }
         const std::optional<Vec3> color = tileTypeIsMovableObject(*picked)
@@ -1613,16 +1615,34 @@ bool PuzzleEditor::paintCell(GridPosition3 position)
     return setCellWithRotation(position, document_.selectedTile, document_.selectedTileQuarterTurns);
 }
 
+std::optional<Puzzle::Fence> PuzzleEditor::fenceToErase(GridPosition3 position) const
+{
+    if (!containsRegion(position, position) || fences().empty()) return std::nullopt;
+    if (tileTypeIsFence(selectedTile())) {
+        const auto key = Puzzle::Fence { position, selectedTile() }.edgeKey();
+        const auto edge = std::ranges::lower_bound(fences(), key, {}, &Puzzle::Fence::edgeKey);
+        if (edge != fences().end() && edge->edgeKey() == key) return *edge;
+    } else if (authoredTileAt(position) == TileType::Air) {
+        const auto edge = std::ranges::find(fences(), position, &Puzzle::Fence::cell);
+        if (edge != fences().end()) return *edge;
+    }
+    return std::nullopt;
+}
+
 bool PuzzleEditor::eraseCell(GridPosition3 position)
 {
-    if (position.x >= 0 && position.y >= 0 && position.z >= 0 &&
-        position.x < static_cast<int>(documentWidth()) &&
-        position.y < static_cast<int>(documentHeight()) &&
-        position.z < static_cast<int>(documentDepth()) &&
-        tileTypeIsWaterStream(charToTileType(
-            document_.layers[static_cast<std::size_t>(position.z)]
-                [static_cast<std::size_t>(position.y)][static_cast<std::size_t>(position.x)])
-                .value_or(TileType::Air))) {
+    // With a fence brush, a missed edge must never erase the underlying
+    // occupant or a different edge. The same edge is reachable from either side.
+    if (const auto edge = fenceToErase(position)) {
+        auto before = captureBeforeDocumentChange();
+        std::erase(document_.fences, *edge);
+        document_.activeLayer = position.z;
+        document_.status = "Removed fence.";
+        recordDocumentChange(std::move(before));
+        return true;
+    }
+    if (tileTypeIsFence(selectedTile())) return false;
+    if (tileTypeIsWaterStream(authoredTileAt(position))) {
         const bool implicitWater = document_.waterLayer &&
             static_cast<uint32_t>(position.z) == *document_.waterLayer;
         return setCell(position, implicitWater ? TileType::Air : TileType::Water);
@@ -1660,6 +1680,7 @@ void visitRegionRecordFields(const auto& visit)
     visit(&Puzzle::Definition::rotators);
     visit(&Puzzle::Definition::lockPlates);
     visit(&Puzzle::Definition::plates);
+    visit(&Puzzle::Definition::fences);
     visit(&Puzzle::Definition::elevators);
     visit(&Puzzle::Definition::minecarts);
     visit(&Puzzle::Definition::objectLinks);
@@ -1867,6 +1888,11 @@ bool PuzzleEditor::pasteRegion(GridPosition3 origin, const RegionClipboard& clip
 
     auto destination = static_cast<const Puzzle::Definition&>(document_);
     eraseRegionContents(destination, { origin, max }, screen);
+    // An adjacent cell outside the pasted area may already own a border edge.
+    std::erase_if(pasted.fences, [&](Puzzle::Fence fence) {
+        translate(fence.cell);
+        return std::ranges::binary_search(destination.fences, fence.edgeKey(), {}, &Puzzle::Fence::edgeKey);
+    });
     auto& rows = pasted.layers.front();
     const bool overworld = editingOverworld();
     if (overworld && std::ranges::any_of(pasted.plates, [](const auto& plate) { return plate.tile == TileType::End; })) {
@@ -1918,6 +1944,7 @@ bool PuzzleEditor::pasteRegion(GridPosition3 origin, const RegionClipboard& clip
     }
     for (auto& group : pasted.linkGroupNames) destination.linkGroupNames.push_back(std::move(group));
     sortLinkColors(destination.linkColors);
+    std::ranges::sort(destination.fences, {}, &Puzzle::Fence::edgeKey);
     std::ranges::sort(destination.tileRotations, {}, [](const Puzzle::TileRotation& rotation) {
         return std::array { rotation.cell.z, rotation.cell.y, rotation.cell.x };
     });
@@ -2207,20 +2234,7 @@ bool PuzzleEditor::beginMove(GridPosition3 source)
         return true;
     }
 
-    const auto tileAt = [&](GridPosition3 cell) {
-        if (cell.x < 0 || cell.y < 0 || cell.z < 0 ||
-            cell.x >= static_cast<int>(documentWidth()) ||
-            cell.y >= static_cast<int>(documentHeight()) ||
-            cell.z >= static_cast<int>(documentDepth())) {
-            return TileType::Air;
-        }
-        return charToTileType(
-            document_.layers[static_cast<std::size_t>(cell.z)]
-                [static_cast<std::size_t>(cell.y)]
-                [static_cast<std::size_t>(cell.x)]).value_or(TileType::Air);
-    };
-
-    const TileType tile = tileAt(source);
+    const TileType tile = pickableTileAt(source);
     if (tile == TileType::Air) {
         pendingMove_.reset();
         document_.status = "Select an occupied object to move.";
@@ -2319,8 +2333,9 @@ bool PuzzleEditor::moveObject(GridPosition3 destination)
     const bool ontoPlate = tileTypeCanCoverSurface(move->tile, tileAt(destination));
     const bool ontoWater = tileTypeIsWaterStream(move->tile) &&
         tileTypeIsWater(tileAt(destination));
-    if ((tileAt(destination) != TileType::Air && !ontoPlate && !ontoWater) ||
-        selectorAt(destination) != document_.selectors.end()) {
+    const bool movingFence = tileTypeIsFence(move->tile);
+    if (!movingFence && ((tileAt(destination) != TileType::Air && !ontoPlate && !ontoWater) ||
+        selectorAt(destination) != document_.selectors.end())) {
         document_.status = move->tile == TileType::MinecartGate
             ? "Move destination must be empty or an unoccupied rail."
             : tileTypeCanStandOnPlate(move->tile)
@@ -2333,15 +2348,21 @@ bool PuzzleEditor::moveObject(GridPosition3 destination)
     // The erase and the placement are one command: record neither
     // separately, and leave the history untouched if the placement fails.
     historySuppressed_ = true;
-    (void)setCell(move->source,
-        tileTypeIsWaterStream(move->tile) ? TileType::Water : TileType::Air);
-    const bool placed = setCell(destination, move->tile) ||
-        (tileTypeIsWaterStream(move->tile) && tileAt(destination) == move->tile);
+    const bool removed = movingFence
+        ? std::erase(document_.fences, Puzzle::Fence { move->source, move->tile }) != 0
+        : setCell(move->source, tileTypeIsWaterStream(move->tile) ? TileType::Water : TileType::Air);
+    const bool placed = removed && (setCell(destination, move->tile) ||
+        (tileTypeIsWaterStream(move->tile) && tileAt(destination) == move->tile));
     historySuppressed_ = false;
     if (!placed) {
         applyDocumentSnapshot(before);
         document_.status = "Tile cannot be moved to that destination.";
         return false;
+    }
+    if (movingFence) {
+        document_.status = "Moved fence.";
+        recordDocumentChange(std::move(before));
+        return true;
     }
 
     // Placing beyond the left/top edge prepends columns/rows. All metadata
@@ -2515,12 +2536,27 @@ GridPosition3 PuzzleEditor::resolveEditTarget(
     };
 
     if (deleting) {
-        pickedCell.z = topmostOccupiedLayer().value_or(pickedCell.z);
+        auto occupied = topmostOccupiedLayer();
+        for (const auto& fence : fences()) {
+            if (occupied && fence.cell.z <= *occupied) continue;
+            const GridPosition3 cell { pickedCell.x, pickedCell.y, fence.cell.z };
+            if (fence.cell == cell || (tileTypeIsFence(selectedTile()) &&
+                    fence.edgeKey() == Puzzle::Fence { cell, selectedTile() }.edgeKey())) {
+                occupied = fence.cell.z;
+            }
+        }
+        pickedCell.z = occupied.value_or(pickedCell.z);
         return pickedCell;
     }
     const TileType placementTile = pendingMove_
         ? pendingMove_->kind == MoveObject::Kind::Tile ? pendingMove_->tile : TileType::Air
         : document_.tool == Tool::Tiles ? document_.selectedTile : TileType::Air;
+    if (tileTypeIsFence(placementTile)) {
+        // Fences share the walker's layer, even over a plate or starting unit.
+        if (!replaceLayer) pickedCell.z = topmostOccupiedLayer().value_or(pickedCell.z);
+        if (tileTypeSupportsEntity(authoredTileAt(pickedCell))) ++pickedCell.z;
+        return pickedCell;
+    }
     if (placementTile == TileType::LilyPad || tileTypeIsWaterStream(placementTile)) {
         // A water brush follows the surface that was actually picked, never
         // the normal "add another block" height. A pad is the only occupied
@@ -2768,7 +2804,12 @@ bool PuzzleEditor::setCellWithRotation(GridPosition3 position, TileType tile, ui
                 : std::nullopt,
         };
     };
-    if (!expandsDocument &&
+    if (tileTypeIsFence(tile)) {
+        const Puzzle::Fence candidate { position, tile };
+        if (std::ranges::binary_search(fences(), candidate.edgeKey(), {}, &Puzzle::Fence::edgeKey)) {
+            return false;
+        }
+    } else if (!expandsDocument &&
         translatedPosition.z < static_cast<int>(document_.layers.size())) {
         const PaintedCell current = paintedCellAt(translatedPosition);
         const PaintedCell painted = stackPaint(current, tile);
@@ -2832,6 +2873,7 @@ bool PuzzleEditor::setCellWithRotation(GridPosition3 position, TileType tile, ui
             paint.cell.y += prependRows;
         }
         translateLinkColors(document_.tileRotations, prependColumns, prependRows);
+        translateLinkColors(document_.fences, prependColumns, prependRows);
         translateLinkedRecords(document_.gates, prependColumns, prependRows);
         translateLinkedRecords(
             document_.rotators, prependColumns, prependRows);
@@ -2855,6 +2897,15 @@ bool PuzzleEditor::setCellWithRotation(GridPosition3 position, TileType tile, ui
             std::string(static_cast<size_t>(width), tileTypeToChar(TileType::Air)));
     }
 
+    if (tileTypeIsFence(tile)) {
+        const Puzzle::Fence fence { translatedPosition, tile };
+        const auto at = std::ranges::lower_bound(document_.fences, fence.edgeKey(), {}, &Puzzle::Fence::edgeKey);
+        document_.fences.insert(at, fence);
+        document_.activeLayer = translatedPosition.z;
+        document_.status = "Placed " + std::string(tileTypeDisplayName(tile)) + ".";
+        recordDocumentChange(std::move(before));
+        return true;
+    }
     if (editingOverworld() && tile == TileType::Player) {
         (void)removePlayerTiles(document_.layers, document_.plates, document_.tileRotations);
     }
@@ -4781,6 +4832,9 @@ void PuzzleEditor::resizeDocument(int width, int height, bool recordHistory)
     std::erase_if(document_.tileRotations, [&](const Puzzle::TileRotation& rotation) {
         return rotation.cell.x >= width || rotation.cell.y >= height;
     });
+    std::erase_if(document_.fences, [&](const Puzzle::Fence& fence) {
+        return fence.cell.x >= width || fence.cell.y >= height;
+    });
     cropLinkedRecords(document_.gates, width, height);
     cropLinkedRecords(document_.rotators, width, height);
     cropLinkedRecords(document_.lockPlates, width, height);
@@ -4879,6 +4933,9 @@ void PuzzleEditor::insertLayerAt(int insertionIndex, const char* status)
     for (Puzzle::TileRotation& rotation : document_.tileRotations) {
         if (rotation.cell.z >= insertionIndex) ++rotation.cell.z;
     }
+    for (Puzzle::Fence& fence : document_.fences) {
+        if (fence.cell.z >= insertionIndex) ++fence.cell.z;
+    }
     document_.activeLayer = insertionIndex;
     document_.status = status;
     recordDocumentChange(std::move(before));
@@ -4937,6 +4994,11 @@ void PuzzleEditor::deleteActiveLayer()
     std::erase_if(document_.tileRotations, [&](Puzzle::TileRotation& rotation) {
         if (rotation.cell.z == static_cast<int>(deletedLayer)) return true;
         if (rotation.cell.z > static_cast<int>(deletedLayer)) --rotation.cell.z;
+        return false;
+    });
+    std::erase_if(document_.fences, [&](Puzzle::Fence& fence) {
+        if (fence.cell.z == static_cast<int>(deletedLayer)) return true;
+        if (fence.cell.z > static_cast<int>(deletedLayer)) --fence.cell.z;
         return false;
     });
     removeLinkedRecordLayer(document_.gates, static_cast<int>(deletedLayer));
@@ -5158,6 +5220,7 @@ void PuzzleEditor::installDocument(Puzzle::Definition definition, const std::fil
         coloring = colorLinks(definition);
     }
 
+    std::ranges::sort(definition.fences, {}, &Puzzle::Fence::edgeKey);
     std::ranges::sort(definition.tileRotations, {}, [](const Puzzle::TileRotation& rotation) {
         return std::array { rotation.cell.z, rotation.cell.y, rotation.cell.x };
     });
@@ -5633,6 +5696,7 @@ std::size_t PuzzleEditor::snapshotStorageBytes(const DocumentVersion& snapshot)
     vector(snapshot.groundPaint);
     for (const auto& paint : snapshot.groundPaint) string(paint.splat);
     vector(snapshot.tileRotations);
+    vector(snapshot.fences);
     const auto linked = [&](const auto& records) {
         vector(records);
         for (const auto& record : records) vector(record.pressurePlates);

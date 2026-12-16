@@ -694,6 +694,11 @@
       "preserveSourceScale": true
     },
     {
+      "name": "EdgeFence",
+      "path": "custom/models/edge_fence.glb",
+      "preserveSourceScale": true
+    },
+    {
       "name": "Barbarian",
       "path": "custom/pbr/models/Barbarian.glb",
       "geometry": "skinned",
@@ -2947,6 +2952,22 @@
     {
       "tile": "Pressure",
       "model": "PressurePlate"
+    },
+    {
+      "tile": "Fence North",
+      "model": "EdgeFence"
+    },
+    {
+      "tile": "Fence East",
+      "model": "EdgeFence"
+    },
+    {
+      "tile": "Fence South",
+      "model": "EdgeFence"
+    },
+    {
+      "tile": "Fence West",
+      "model": "EdgeFence"
     },
     {
       "tile": "Button North",

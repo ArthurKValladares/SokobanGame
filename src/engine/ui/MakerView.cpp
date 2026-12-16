@@ -84,6 +84,7 @@ constexpr std::array basics {
 constexpr std::array terrain {
     TileType::CliffWall, TileType::Ladder,  TileType::Water,
     TileType::StreamUp,  TileType::LilyPad, TileType::Decorative,
+    TileType::FenceNorth,
 };
 constexpr auto characters = [] {
     std::array<TileType, characterRoster.size() - 1> tiles {};
@@ -1295,7 +1296,7 @@ void drawTileGuide(
         drawTileThumbnail(ui, icon, tile, 20.0f * scale, input);
     const auto label = decoration ? TileDecorations::styleLabel(*decoration)
         : selector                ? makerTileGuide::puzzleSelectorName()
-                                  : makerTileGuide::name(tile, overworld);
+                                  : makerTileGuide::brushName(tile, overworld);
     drawFittedHeading(
         ui,
         header + Vec2 { 38.0f, 3.0f } * scale,
@@ -3378,7 +3379,7 @@ MakerViewAction MakerView::draw(
             : state.tileDecoration
             ? std::string(
                   TileDecorations::styleLabel(state.tileDecoration->style))
-            : std::string(makerTileGuide::name(state.brush, state.overworld));
+            : std::string(makerTileGuide::brushName(state.brush, state.overworld));
         const uint32_t quarterTurns = state.tileDecoration
             ? state.tileDecoration->quarterTurns
             : state.quarterTurns;
@@ -3619,7 +3620,7 @@ MakerViewAction MakerView::drawEditorControls(
             [](unsigned char left, unsigned char right) { return std::tolower(left) == std::tolower(right); });
     };
     const auto hasExactName = [&](TileType variant) {
-        return isExactLabel(makerTileGuide::name(variant, state.overworld));
+        return isExactLabel(makerTileGuide::brushName(variant, state.overworld));
     };
     static_assert(std::tuple_size_v<PaletteSections> == groups.size());
     auto& collapsedSections =
@@ -3940,6 +3941,7 @@ MakerViewAction MakerView::drawEditorControls(
             : selector                ? makerTileGuide::puzzleSelectorName()
             : makerPaletteVariants::hasTileVariants(*tile)
             ? makerPaletteVariants::tileFamilyLabel(*tile)
+            : selected ? makerTileGuide::brushName(*tile, state.overworld)
             : makerTileGuide::name(*tile, state.overworld);
         ui.text(
             bounds.position + Vec2 { 37.0f, 6.0f } * scale,

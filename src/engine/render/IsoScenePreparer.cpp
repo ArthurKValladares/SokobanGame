@@ -2100,7 +2100,7 @@ void orderIsoFaces(PreparedRenderScene& scene, bool opaqueFrontToBackSort)
 
 } // namespace
 
-// Water surfaces: a plane footprint each, clipped to the visible board.
+// Water tops and their exposed sides share one set of culling bounds.
 //
 // This stays a member because it records water through reconcileRenderable,
 // which owns the per-kind caches and identity counter.
@@ -2167,11 +2167,15 @@ void IsoScenePreparer::appendWaterFaces(
                 Vec3 { right, bottom, water.elevation },
                 Vec3 { left, bottom, water.elevation },
         };
+        const std::array<Vec3, 2> bounds {
+            Vec3 { left, top, water.exposedSides ? water.sideBaseElevation : water.elevation },
+            waterVertices[2],
+        };
         const bool mainSceneVisible = appendRenderable(culling,
             reconcileRenderable(
                 PreparedRenderable::Kind::WaterSurface,
                 waterIndex,
-                waterVertices,
+                bounds,
                 water.cell,
                 cubeModel,
                 0,
@@ -2198,6 +2202,28 @@ void IsoScenePreparer::appendWaterFaces(
             .streamDirection = water.streamDirection,
             .streamBoundaryMask = water.streamBoundaryMask,
         });
+        if (!water.exposedSides) continue;
+        constexpr std::array<Vec3, 4> normals {{
+            { 0, -1, 0 }, { 1, 0, 0 }, { 0, 1, 0 }, { -1, 0, 0 },
+        }};
+        for (std::size_t side = 0; side < waterVertices.size(); ++side) {
+            if ((water.exposedSides & (1U << side)) == 0) continue;
+            const Vec3 a = waterVertices[side];
+            const Vec3 b = waterVertices[(side + 1) % waterVertices.size()];
+            appendIsoFace(scene, {
+                .vertices = { Vec3 { a.x, a.y, water.sideBaseElevation },
+                              Vec3 { b.x, b.y, water.sideBaseElevation }, b, a },
+                .normal = normals[side],
+                .color = water.color,
+                .cell = water.cell,
+                .editorPreview = water.isEditorPreview,
+                .drawable = mainSceneVisible,
+                .gridSize = { side % 2 == 0 ? water.size.x : water.size.y,
+                              water.elevation - water.sideBaseElevation },
+                .material = water.isResizePreview ? PreparedSurfaceMaterial::ResizePreview
+                                                 : PreparedSurfaceMaterial::Water,
+            });
+        }
     }
 }
 void IsoScenePreparer::prepare(

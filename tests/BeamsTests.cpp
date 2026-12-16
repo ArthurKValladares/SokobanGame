@@ -395,6 +395,37 @@ void testEveryBeamColorPassesThroughEveryTurretOrientation()
     }
 }
 
+void testFencesPassLightAndMirrorReflections()
+{
+    TEST("beams and magic mirror reflections cross fences on both legs");
+    Layers layers { { "....", "....", "...." }, { "    ", "    ", " C 1" } };
+    place(layers, cell(0, 2), emitter(MoveDirection::Right));
+    const auto puzzle = Puzzle::loadFromDefinition({
+        .layers = layers,
+        .fences = { { cell(2, 2), TileType::FenceWest },
+            { cell(3, 1), TileType::FenceNorth } },
+    }, "fenced mirror");
+    const auto state = rules::initialState(puzzle);
+    const auto trace = rules::traceBeams(puzzle, state);
+    CHECK(rules::beamLights(trace, cell(2, 2), BeamColor::Green));
+    CHECK(rules::beamLights(trace, cell(3, 0), BeamColor::Green));
+    CHECK(rules::step(puzzle, state, MoveDirection::Right) == state);
+    const auto reflected = rules::activateMirrors(puzzle, state);
+    CHECK(reflected && reflected->players[0].cell == cell(3, 0));
+
+    TEST("beam teleports skip the fenced edge");
+    for (const auto color : { BeamColor::Orange, BeamColor::Pink }) {
+        Layers row { { "....." }, { " C  R" } };
+        place(row, cell(0, 0), emitter(MoveDirection::Right, color));
+        const auto jump = Puzzle::loadFromDefinition({
+            .layers = row,
+            .fences = { { cell(1, 0), TileType::FenceEast } },
+        }, "jump over fence");
+        const auto landed = rules::step(jump, rules::initialState(jump), MoveDirection::Right);
+        CHECK(landed.players[0].cell == cell(3, 0));
+    }
+}
+
 void testMirrorsTurnABeamAtAFaceAndStopItAtTheirBack()
 {
     TEST("mirrorsTurnABeamAtAFaceAndStopItAtTheirBack");
@@ -2469,6 +2500,7 @@ int main()
     testABeamPassesTerrainAndEverythingOrganic();
     testABeamStopsAtEverythingElse();
     testEveryBeamColorPassesThroughEveryTurretOrientation();
+    testFencesPassLightAndMirrorReflections();
     testMirrorsTurnABeamAtAFaceAndStopItAtTheirBack();
     testAPlainMirrorCarriesABeamExactlyAsAMagicOneDoes();
     testABeamThatComesBackRoundEndsOnItsOwnEmitter();

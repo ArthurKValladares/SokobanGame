@@ -636,6 +636,10 @@ struct RenderFrameData {
         // Fade the current where it meets a different flow or still water.
         // Uses WaterShorelineEdge bits, independent of shoreline foam.
         uint32_t streamBoundaryMask = 0;
+        // Outward faces bordering open space, in WaterShorelineEdge order.
+        // A stacked block reaches the recessed surface of the water below.
+        uint32_t exposedSides = 0;
+        float sideBaseElevation = static_cast<float>(cell.z);
         bool isEditorPreview = false;
         bool pickable = true;
         bool isResizePreview = false;

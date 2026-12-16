@@ -42,6 +42,13 @@ struct Entry {
     return tileTypeLocalizedName(tile);
 }
 
+// Multiple fences can share a cell. Identify the precise edge the brush
+// targets while keeping one Fence entry in the palette.
+[[nodiscard]] inline std::string_view brushName(TileType tile, bool overworld = false)
+{
+    return tileTypeIsFence(tile) ? tileTypeLocalizedName(tile) : name(tile, overworld);
+}
+
 [[nodiscard]] inline Entry forTile(TileType tile, bool overworld = false)
 {
     if (overworld && tile == TileType::Player) {
@@ -169,6 +176,10 @@ struct Entry {
         return { tr(MakerGuideText::LadderDescription),
                  tr(MakerGuideText::LadderPlacement),
                  "stairs vertical ramp climb" };
+    case TileType::FenceNorth:
+        return { tr(MakerGuideText::FenceDescription),
+                 tr(MakerGuideText::FencePlacement),
+                 "barrier side border bars fences" };
     case TileType::Decorative:
         return { tr(MakerGuideText::DecorativeDescription),
                  tr(MakerGuideText::DecorativePlacement),
@@ -315,7 +326,7 @@ struct Entry {
     bool overworld = false)
 {
     const Entry entry = forTile(tile, overworld);
-    const std::array fields { name(tile, overworld),
+    const std::array fields { brushName(tile, overworld),
                               group,
                               entry.description,
                               entry.placementHint,

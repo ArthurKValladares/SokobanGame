@@ -214,6 +214,7 @@ public:
 
     // Each returns whether the document changed.
     bool paintCell(GridPosition3 position);
+    [[nodiscard]] std::optional<Puzzle::Fence> fenceToErase(GridPosition3 position) const;
     bool eraseCell(GridPosition3 position);
     bool setCell(GridPosition3 position, TileType tile);
     struct RegionClipboard {
@@ -390,6 +391,7 @@ public:
     [[nodiscard]] const std::vector<Puzzle::Portal>& portals() const;
     // Plates authored beneath a unit or mirror (see Puzzle::Plate).
     [[nodiscard]] const std::vector<Puzzle::Plate>& coveredPlates() const;
+    [[nodiscard]] const std::vector<Puzzle::Fence>& fences() const { return document_.fences; }
     // The plate at `cell` in the document, uncovered or beneath something.
     [[nodiscard]] std::optional<TileType> documentPlateAt(GridPosition3 cell) const;
 
@@ -580,6 +582,7 @@ private:
     [[nodiscard]] bool containsRegion(GridPosition3 min, GridPosition3 max) const;
     bool paintRegionCells(std::span<const GridPosition3> cells);
     [[nodiscard]] TileType authoredTileAt(GridPosition3 cell) const;
+    [[nodiscard]] TileType pickableTileAt(GridPosition3 cell) const;
     [[nodiscard]] Vec3 unusedLinkColor() const;
     [[nodiscard]] bool hasLinkGroup(Puzzle::LinkGroupKind kind, Vec3 color) const;
     [[nodiscard]] bool portalIsPaired(LinkEndpoint endpoint) const;

@@ -45,7 +45,7 @@ struct Group {
     return group;
 }
 
-inline constexpr std::array<Group, 24> groups {{
+inline constexpr std::array<Group, 25> groups {{
     { "Ground", { TileType::Ground, TileType::GroundRock02,
                   TileType::GroundRock03, TileType::GroundRock04,
                   TileType::GroundRock05, TileType::GroundRock06,
@@ -56,6 +56,8 @@ inline constexpr std::array<Group, 24> groups {{
                 TileType::WallStone05, TileType::WallStone06,
                 TileType::WallStone07, TileType::WallStone08 }, wallStoneVariantCount },
     { "Cliff Wall", { TileType::CliffWall, TileType::CliffWall02 }, cliffWallVariantCount },
+    { "Fence", { TileType::FenceNorth, TileType::FenceEast,
+                 TileType::FenceSouth, TileType::FenceWest }, 4, true },
     { "Conveyor", { TileType::ConveyorUp, TileType::ConveyorRight,
                     TileType::ConveyorDown, TileType::ConveyorLeft }, 4, true },
     { "Water Stream", { TileType::StreamUp, TileType::StreamRight,
@@ -121,6 +123,7 @@ inline constexpr std::array<MakerText, groups.size()> groupLabels {
     MakerText::PaletteGround,
     MakerText::PaletteWall,
     MakerText::PaletteCliffWall,
+    MakerText::PaletteFence,
     MakerText::PaletteConveyor,
     MakerText::PaletteWaterStream,
     MakerText::PaletteMirror,
@@ -156,7 +159,8 @@ inline constexpr std::array<MakerText, groups.size()> groupLabels {
 
 [[nodiscard]] constexpr bool isTerrain(TileType tile)
 {
-    return tileTypeIsGround(tile) || tileTypeIsWall(tile) || tile == TileType::Decorative;
+    return tileTypeIsGround(tile) || tileTypeIsWall(tile) ||
+        tileTypeIsFence(tile) || tile == TileType::Decorative;
 }
 
 [[nodiscard]] constexpr const Group* groupFor(TileType tile)

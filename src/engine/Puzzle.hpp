@@ -8,6 +8,7 @@
 #include "engine/BoardLighting.hpp"
 #include "engine/TileType.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -311,6 +312,23 @@ public:
         bool operator==(const TileRotation&) const = default;
     };
 
+    // Occupants and plates keep their own cells. Each side can independently
+    // carry a fence at the height of the occupant.
+    struct Fence {
+        GridPosition3 cell {};
+        TileType tile = TileType::FenceNorth;
+
+        // Upper/left endpoint and axis, identical from either adjacent cell.
+        [[nodiscard]] constexpr std::array<int, 4> edgeKey() const
+        {
+            return { cell.z, cell.y + (tile == TileType::FenceSouth),
+                cell.x + (tile == TileType::FenceEast),
+                tile == TileType::FenceWest || tile == TileType::FenceEast };
+        }
+
+        bool operator==(const Fence&) const = default;
+    };
+
     struct Definition {
         LayerRows layers;
         std::optional<uint32_t> waterLayer;
@@ -337,6 +355,7 @@ public:
         std::vector<GroundSplat> groundSplats;
         std::vector<GroundPaint> groundPaint;
         std::vector<TileRotation> tileRotations;
+        std::vector<Fence> fences;
 
         bool operator==(const Definition&) const = default;
     };
@@ -472,6 +491,8 @@ public:
     [[nodiscard]] std::optional<TileType> plateAt(GridPosition3 cell) const;
     // Every `@plate` record (plates authored beneath an occupant).
     [[nodiscard]] const std::vector<Plate>& coveredPlates() const { return coveredPlates_; }
+    [[nodiscard]] const std::vector<Fence>& fences() const { return fences_; }
+    [[nodiscard]] bool hasFenceBetween(GridPosition3 from, GridPosition3 to) const;
     [[nodiscard]] const std::vector<GridPosition3>& ends() const { return ends_; }
     [[nodiscard]] std::optional<uint32_t> waterLayer() const { return waterLayer_; }
     [[nodiscard]] std::optional<CameraAngles> cameraAngles() const { return cameraAngles_; }
@@ -515,6 +536,7 @@ private:
     std::vector<Minecart> minecarts_;
     std::vector<MinecartRoute> minecartRoutes_;
     std::vector<Plate> coveredPlates_;
+    std::vector<Fence> fences_;
     std::vector<GridPosition3> ends_;
     std::vector<TileType> tiles_;
     std::optional<uint32_t> waterLayer_;

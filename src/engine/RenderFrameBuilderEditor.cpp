@@ -246,17 +246,6 @@ private:
         }
     }
 
-    static void tintRemovedWaterFaces(RenderFrameData& frame, std::size_t first)
-    {
-        for (std::size_t i = first; i < frame.isoFaces.size(); ++i) {
-            auto& face = frame.isoFaces[i];
-            face.isResizePreview = true;
-            face.color = resizeRemovedColor;
-            face.translucent = true;
-            face.castsShadows = false;
-        }
-    }
-
     void appendDebugView(RenderFrameData& frame) const
     {
         if (!input_.showDebugView) {
@@ -1157,6 +1146,10 @@ private:
                 // flush with the surrounding shader instead of floating above it.
                 frame.waterSurfaces.back().elevation -= 0.02f;
             }
+            if (preview && frame.waterSurfaces.size() > firstSurface) {
+                appendWaterCellEdges(frame, frame.waterSurfaces.back(),
+                    [this](GridPosition3 cell) { return waterNeighborAt(cell); });
+            }
             return;
         }
         if (tile == TileType::Ladder) {
@@ -1580,8 +1573,31 @@ private:
         return true;
     }
 
+    [[nodiscard]] TileType waterNeighborAt(GridPosition3 cell) const
+    {
+        if (layerLocked_ && cell.z != static_cast<int>(activeLayer_)) return TileType::Air;
+        if (cell.x >= 0 && cell.y >= 0 &&
+            cell.x < static_cast<int>(input_.editor.documentWidth()) &&
+            cell.y < static_cast<int>(input_.editor.documentHeight())) {
+            return documentTileAt(cell);
+        }
+        for (const auto& neighbor : input_.overworldNeighbors) {
+            const int x = cell.x - neighbor.origin.x;
+            const int y = cell.y - neighbor.origin.y;
+            if (neighbor.definition && x >= 0 && y >= 0 &&
+                x < static_cast<int>(neighbor.width) && y < static_cast<int>(neighbor.height)) {
+                return definitionTileAt(*neighbor.definition, { x, y, cell.z });
+            }
+        }
+        return waterLayer_ == static_cast<uint32_t>(cell.z) ? TileType::Water : TileType::Air;
+    }
+
     void appendEditorWater(RenderFrameData& frame) const
     {
+        for (auto& water : frame.waterSurfaces) {
+            appendWaterCellEdges(frame, water,
+                [this](GridPosition3 cell) { return waterNeighborAt(cell); });
+        }
         const auto size = input_.resizePreviewSize;
         if (waterLayer_ &&
             (!layerLocked_ || *waterLayer_ == activeLayer_)) {
@@ -1600,34 +1616,6 @@ private:
                 [this](GridPosition3 position) {
                     return tileTypeIsSolidBlock(documentTileAt(position));
                 });
-        }
-
-        for (uint32_t z = 0; z < layerCount_; ++z) {
-            if (layerLocked_ && z != activeLayer_) {
-                continue;
-            }
-            const auto waterAt = [this, &frame, z](GridPosition position) {
-                if (position.x < 0 || position.y < 0 ||
-                    position.x >= static_cast<int>(frame.boardWidth) ||
-                    position.y >= static_cast<int>(frame.boardHeight)) {
-                    return waterLayer_ == z;
-                }
-                return tileTypeIsWater(documentTileAt(
-                    static_cast<uint32_t>(position.x), static_cast<uint32_t>(position.y), z));
-            };
-            const auto appendEdges = [&](bool removed) {
-                appendWaterEdgeFaces(frame, frame.boardWidth, frame.boardHeight,
-                    static_cast<float>(z) + 1.0f, waterAt, [&, this](GridPosition position) {
-                        return removedByResize({ position.x, position.y, static_cast<int>(z) }) == removed;
-                    });
-            };
-            appendEdges(false);
-            if (size && (size->x < static_cast<int>(frame.boardWidth) ||
-                         size->y < static_cast<int>(frame.boardHeight))) {
-                const std::size_t firstRemovedFace = frame.isoFaces.size();
-                appendEdges(true);
-                tintRemovedWaterFaces(frame, firstRemovedFace);
-            }
         }
     }
 

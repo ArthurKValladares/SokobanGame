@@ -772,12 +772,7 @@ void appendSelectors(
     }
 }
 
-// The water surfaces and the shoreline masks around them: three passes over
-// the board volume, plus the two lookups they share.
-//
-// Half of appendGameplayWorld() by line count, and the half that reads the
-// board rather than the presentation - which is why it moves as a unit and
-// takes only the frame, the input and the state.
+// Resolve water boundaries against the full board, even for a partial view.
 void appendGameplayWaterAndShorelines(
     RenderFrameData& frame,
     const RenderFrameBuilder::GameplayInput& input,
@@ -835,6 +830,15 @@ void appendGameplayWaterAndShorelines(
             }
         }
     }
+    for (auto& water : frame.waterSurfaces) {
+        appendWaterCellEdges(frame, water, [&](GridPosition3 adjacent) {
+            if (!input.puzzle.inBounds(adjacent) &&
+                input.puzzle.waterLayer() == static_cast<uint32_t>(adjacent.z)) {
+                return TileType::Water;
+            }
+            return boardTileAt(adjacent);
+        });
+    }
     if (input.puzzle.waterLayer() && !input.visibleCell) {
         appendUnboundedWaterExterior(
             frame,
@@ -863,34 +867,6 @@ void appendGameplayWaterAndShorelines(
                     input.manifest);
             }
         }
-    }
-    for (uint32_t z = 0; z < input.puzzle.depth(); ++z) {
-        appendWaterEdgeFaces(
-            frame,
-            input.puzzle.width(),
-            input.puzzle.height(),
-            static_cast<float>(z) + 1.0f,
-            [&, z](GridPosition position) {
-                if (input.puzzle.waterLayer() == z &&
-                    (position.x < 0 ||
-                     position.y < 0 ||
-                     position.x >= static_cast<int>(input.puzzle.width()) ||
-                     position.y >= static_cast<int>(input.puzzle.height()))) {
-                    return true;
-                }
-                return tileTypeIsWater(boardTileAt({
-                    position.x,
-                    position.y,
-                    static_cast<int>(z),
-                }));
-            },
-            [&, z](GridPosition position) {
-                return !input.visibleCell || input.visibleCell({
-                    position.x,
-                    position.y,
-                    static_cast<int>(z),
-                });
-            });
     }
 }
 

@@ -42,6 +42,7 @@ constexpr std::string_view objectLinkPrefix = "@objectlink ";
 constexpr std::string_view linkColorPrefix = "@linkcolor ";
 constexpr std::string_view linkGroupNamePrefix = "@linkname ";
 constexpr std::string_view platePrefix = "@plate ";
+constexpr std::string_view fencePrefix = "@fence ";
 constexpr std::string_view powerupPrefix = "@powerup ";
 constexpr std::string_view groundSplatPrefix = "@groundsplat ";
 constexpr std::string_view groundPaintPrefix = "@groundpaint ";
@@ -565,7 +566,8 @@ GridPosition3 parseLinkedCell(
     GridPosition3 cell;
     int* components[] { &cell.x, &cell.y, &cell.z };
     for (std::size_t i = 0; i < 3; ++i) {
-        if (!value[i].is_number_integer()) {
+        if (!value[i].is_number_integer() || value[i] > std::numeric_limits<int>::max() ||
+            value[i] < std::numeric_limits<int>::min()) {
             throw std::runtime_error(
                 std::string(kind) + " '" + std::string(field) +
                 "' must contain only integers: " +
@@ -1475,6 +1477,39 @@ using CellTiles = std::vector<std::pair<GridPosition3, TileType>>;
         static_cast<std::size_t>(cell.x) < definition.layers[cell.z][cell.y].size();
 }
 
+constexpr std::array<std::string_view, 4> fenceEdges { "north", "east", "south", "west" };
+
+Puzzle::Fence parseFence(std::string_view body, std::string_view sourceName)
+{
+    try {
+        const Json object = Json::parse(body);
+        const auto cell = parseLinkedCell(object.at("cell"), "cell", sourceName, "Fence");
+        const auto edge = std::ranges::find(fenceEdges, object.at("edge").get<std::string>());
+        if (edge == fenceEdges.end()) {
+            throw std::runtime_error("Fence edge must be north, east, south or west: " +
+                std::string(sourceName));
+        }
+        return { cell, rotateTileType(TileType::FenceNorth, static_cast<int>(edge - fenceEdges.begin())) };
+    } catch (const Json::exception& error) {
+        throw std::runtime_error("Invalid fence in " + std::string(sourceName) + ": " + error.what());
+    }
+}
+
+void canonicalizeFences(std::vector<Puzzle::Fence>& fences,
+    const Puzzle::Definition& definition, std::string_view sourceName)
+{
+    for (const auto& fence : fences) {
+        if (!tileTypeIsFence(fence.tile) || !definitionContains(definition, fence.cell)) {
+            throw std::runtime_error("Fence requires a valid edge and cell inside the board: " +
+                std::string(sourceName));
+        }
+    }
+    std::ranges::sort(fences, {}, &Puzzle::Fence::edgeKey);
+    if (std::ranges::adjacent_find(fences, {}, &Puzzle::Fence::edgeKey) != fences.end()) {
+        throw std::runtime_error("Duplicate fence edge: " + std::string(sourceName));
+    }
+}
+
 // Hero tiles with printable ASCII symbols stay in the grid. Other heroes use
 // named records over generic player or wardrobe placeholders.
 [[nodiscard]] bool needsNamedHeroToken(char token)
@@ -1807,6 +1842,7 @@ Puzzle::Definition parseWithPlainMirrors(
         line.starts_with(linkColorPrefix) ||
         line.starts_with(linkGroupNamePrefix) ||
         line.starts_with(platePrefix) ||
+        line.starts_with(fencePrefix) ||
         line.starts_with(groundSplatPrefix) ||
         line.starts_with(groundPaintPrefix) ||
         line.starts_with(tileRotationPrefix);
@@ -1931,6 +1967,8 @@ bool readPlacedRecord(
         definition.gates.push_back(parseLinkedRecord<Puzzle::Gate>(*gate, sourceName, "Gate"));
     } else if (const auto plate = line.body(platePrefix, "Plate")) {
         definition.plates.push_back(parsePlate(*plate, sourceName));
+    } else if (const auto fence = line.body(fencePrefix, "Fence")) {
+        definition.fences.push_back(parseFence(*fence, sourceName));
     } else if (const auto rotator = line.body(rotatorPrefix, "Rotator")) {
         definition.rotators.push_back(
             parseLinkedRecord<Puzzle::Rotator>(*rotator, sourceName, "Rotator"));
@@ -2133,6 +2171,7 @@ Puzzle::Definition Puzzle::parseDefinition(
     canonicalizeObjectLinks(definition.objectLinks, sourceName);
     canonicalizeObjectLinks(definition.portals, sourceName);
     canonicalizePlates(definition.plates, sourceName);
+    canonicalizeFences(definition.fences, definition, sourceName);
     canonicalizeLinkColors(definition.linkColors, sourceName);
     canonicalizeLinkGroupNames(definition.linkGroupNames, sourceName);
     validateGroundSplats(definition, sourceName);
@@ -2241,7 +2280,7 @@ std::vector<std::string> Puzzle::serializeDefinition(
         definition.minecarts.empty() && definition.objectLinks.empty() &&
         definition.portals.empty() && definition.linkColors.empty() &&
         definition.linkGroupNames.empty() &&
-        definition.plates.empty() && definition.groundSplats.empty() &&
+        definition.plates.empty() && definition.fences.empty() && definition.groundSplats.empty() &&
         definition.groundPaint.empty() && definition.tileRotations.empty()) {
         return definition.layers.front();
     }
@@ -2388,6 +2427,15 @@ std::vector<std::string> Puzzle::serializeDefinition(
     for (const Plate& plate : plates) {
         lines.push_back(serializePlate(plate));
     }
+    canonicalizeFences(disk.fences, definition, "serialized puzzle");
+    for (const Fence& fence : disk.fences) {
+        const Json object {
+            { "cell", { fence.cell.x, fence.cell.y, fence.cell.z } },
+            { "edge", fenceEdges[static_cast<std::size_t>(fence.tile) -
+                static_cast<std::size_t>(TileType::FenceNorth)] },
+        };
+        lines.push_back(std::string(fencePrefix) + object.dump());
+    }
     std::vector<LinkColor> linkColors = definition.linkColors;
     canonicalizeLinkColors(linkColors, "serialized puzzle");
     for (const LinkColor& record : linkColors) {
@@ -2462,6 +2510,8 @@ Puzzle Puzzle::loadFromDefinition(
         definition.lecterns);
     puzzle.cameraAngles_ = definition.cameraAngles;
     puzzle.lighting_ = definition.lighting;
+    puzzle.fences_ = definition.fences;
+    canonicalizeFences(puzzle.fences_, definition, sourceName);
     validateGroundSplats(definition, sourceName);
     validateTileRotations(definition, sourceName);
     puzzle.groundSplats_ = definition.groundSplats;
@@ -2967,6 +3017,17 @@ bool Puzzle::inBounds(GridPosition3 position) const
         position.x < static_cast<int>(width_) &&
         position.y < static_cast<int>(height_) &&
         position.z < static_cast<int>(depth_);
+}
+
+bool Puzzle::hasFenceBetween(GridPosition3 from, GridPosition3 to) const
+{
+    if (fences_.empty() || from.z != to.z) return false;
+    const bool eastWest = from.y == to.y && std::abs(int64_t { from.x } - to.x) == 1;
+    const bool northSouth = from.x == to.x && std::abs(int64_t { from.y } - to.y) == 1;
+    if (!eastWest && !northSouth) return false;
+    const std::array<int, 4> edge { from.z, std::max(from.y, to.y),
+        std::max(from.x, to.x), eastWest };
+    return std::ranges::binary_search(fences_, edge, {}, &Fence::edgeKey);
 }
 
 bool Puzzle::isWalkable(GridPosition3 position) const

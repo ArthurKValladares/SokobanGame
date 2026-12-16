@@ -48,6 +48,8 @@ TileType rotateTileType(TileType type, int quarterTurns)
                  TileType::LecternNorth, TileType::LecternEast },
              std::array { TileType::PortalNorth, TileType::PortalEast,
                  TileType::PortalSouth, TileType::PortalWest },
+             std::array { TileType::FenceNorth, TileType::FenceEast,
+                 TileType::FenceSouth, TileType::FenceWest },
              std::array { TileType::RailCornerNorthWest, TileType::RailCornerNorthEast,
                  TileType::RailCornerSouthEast, TileType::RailCornerSouthWest } }) {
         if (const auto result = rotated(variants)) return *result;
@@ -123,6 +125,9 @@ std::optional<TileType> tileTypeFromName(std::string_view name)
     }
     if (name == "Portal") {
         return TileType::PortalNorth;
+    }
+    if (name == "Fence") {
+        return TileType::FenceNorth;
     }
     if (name == "Lectern") {
         return TileType::LecternSouth;

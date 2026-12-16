@@ -283,76 +283,52 @@ uint32_t streamBoundaryMaskForWaterCell(
 RenderFrameData::WaterGridBounds waterGridBoundsFor(
     const std::optional<RenderFrameData::CameraExtent>& gameplayExtent);
 
-void appendWaterEdgeFaces(
+// A bank fills the narrow strip above the waterline. At an open edge the
+// water itself has a side below the waterline, drawn with its surface.
+void appendWaterCellEdges(
     RenderFrameData& frame,
-    uint32_t width,
-    uint32_t height,
-    float layerElevation,
-    const auto& isUnfilledWaterAt,
-    const auto& shouldAppendAt)
+    RenderFrameData::WaterSurface& water,
+    const auto& tileAt)
 {
-    const float bottom = layerElevation - config::waterDepthBelowGround;
-    const float top = layerElevation;
-    const Vec4 color = shade(tileColor(TileType::Ground), 0.78f);
-
-    auto appendEdge = [&](std::array<Vec3, 4> vertices, Vec3 normal, Vec4 edgeColor) {
-        frame.isoFaces.push_back({
-            .vertices = vertices,
-            .normal = normal,
-            .color = edgeColor,
-        });
-    };
-    auto neighborIsOpenWater = [&](GridPosition position) {
-        return isUnfilledWaterAt(position);
-    };
-
-    for (uint32_t y = 0; y < height; ++y) {
-        for (uint32_t x = 0; x < width; ++x) {
-            const GridPosition position {
-                static_cast<int>(x),
-                static_cast<int>(y),
-            };
-            if (!shouldAppendAt(position) || !isUnfilledWaterAt(position)) {
-                continue;
-            }
-            const float left = static_cast<float>(x);
-            const float right = left + 1.0f;
-            const float nearY = static_cast<float>(y);
-            const float farY = nearY + 1.0f;
-
-            if (!neighborIsOpenWater({ position.x, position.y - 1 })) {
-                appendEdge({
-                    Vec3 { left, nearY, bottom },
-                    Vec3 { right, nearY, bottom },
-                    Vec3 { right, nearY, top },
-                    Vec3 { left, nearY, top },
-                }, { 0.0f, -1.0f, 0.0f }, shade(color, 0.92f));
-            }
-            if (!neighborIsOpenWater({ position.x + 1, position.y })) {
-                appendEdge({
-                    Vec3 { right, nearY, bottom },
-                    Vec3 { right, farY, bottom },
-                    Vec3 { right, farY, top },
-                    Vec3 { right, nearY, top },
-                }, { 1.0f, 0.0f, 0.0f }, shade(color, 0.82f));
-            }
-            if (!neighborIsOpenWater({ position.x, position.y + 1 })) {
-                appendEdge({
-                    Vec3 { right, farY, bottom },
-                    Vec3 { left, farY, bottom },
-                    Vec3 { left, farY, top },
-                    Vec3 { right, farY, top },
-                }, { 0.0f, 1.0f, 0.0f }, shade(color, 0.70f));
-            }
-            if (!neighborIsOpenWater({ position.x - 1, position.y })) {
-                appendEdge({
-                    Vec3 { left, farY, bottom },
-                    Vec3 { left, nearY, bottom },
-                    Vec3 { left, nearY, top },
-                    Vec3 { left, farY, top },
-                }, { -1.0f, 0.0f, 0.0f }, shade(color, 0.82f));
-            }
+    constexpr std::array<GridPosition, 4> offsets {{
+        { 0, -1 }, { 1, 0 }, { 0, 1 }, { -1, 0 },
+    }};
+    constexpr std::array<Vec3, 4> normals {{
+        { 0, -1, 0 }, { 1, 0, 0 }, { 0, 1, 0 }, { -1, 0, 0 },
+    }};
+    constexpr std::array<float, 4> shades { 0.92f, 0.82f, 0.70f, 0.82f };
+    const auto cell = water.cell;
+    const float x = water.position.x;
+    const float y = water.position.y;
+    const float z = water.elevation;
+    const std::array<Vec3, 4> corners {{
+        { x, y, z }, { x + 1, y, z }, { x + 1, y + 1, z }, { x, y + 1, z },
+    }};
+    for (std::size_t side = 0; side < offsets.size(); ++side) {
+        const auto adjacent = tileAt(GridPosition3 {
+            cell.x + offsets[side].x, cell.y + offsets[side].y, cell.z });
+        if (tileTypeIsWater(adjacent)) continue;
+        if (!tileTypeIsSolidBlock(adjacent)) {
+            water.exposedSides |= 1U << side;
+            continue;
         }
+        if (water.isEditorPreview) continue;
+        const Vec3 a = corners[side];
+        const Vec3 b = corners[(side + 1) % corners.size()];
+        const float top = static_cast<float>(cell.z + 1);
+        frame.isoFaces.push_back({
+            .vertices = { a, b, Vec3 { b.x, b.y, top }, Vec3 { a.x, a.y, top } },
+            .normal = normals[side],
+            .color = water.isResizePreview ? water.color
+                : shade(tileColor(TileType::Ground), 0.78f * shades[side]),
+            .translucent = water.isResizePreview,
+            .castsShadows = !water.isResizePreview,
+            .isResizePreview = water.isResizePreview,
+        });
+    }
+    if (water.exposedSides && cell.z > 0 &&
+        tileTypeIsWater(tileAt(GridPosition3 { cell.x, cell.y, cell.z - 1 }))) {
+        water.sideBaseElevation -= config::waterDepthBelowGround;
     }
 }
 

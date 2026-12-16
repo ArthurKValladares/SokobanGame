@@ -781,6 +781,7 @@ void OverworldMap::composeScreenGrid(
 {
     uint32_t nextRuntimeSelectorId = 1;
     std::vector<AuthoredSelector> selectors;
+    std::set<std::array<int, 4>> fenceEdges;
     for (const OverworldScreenRuntime& screen : map.screens_) {
         for (std::size_t z = 0; z < screen.definition.layers.size(); ++z) {
             for (uint32_t y = 0; y < map.layout_.screenHeight; ++y) {
@@ -807,6 +808,11 @@ void OverworldMap::composeScreenGrid(
                     map.layout_.screenWidth,
                     tileTypeToChar(TileType::Wall));
             }
+        }
+        for (const auto& authored : screen.definition.fences) {
+            // Two screens can each own the same border.
+            const Puzzle::Fence fence { translate(screen, authored.cell), authored.tile };
+            if (fenceEdges.insert(fence.edgeKey()).second) composed.fences.push_back(fence);
         }
         for (const Puzzle::TileRotation& authored : screen.definition.tileRotations) {
             composed.tileRotations.push_back({

@@ -66,6 +66,7 @@ inline constexpr Row boardRows[] {
       true },
     { MakerHelpText::LecternsAndWardrobes,
       MakerHelpText::FindThemInObjectsWhenEditing },
+    { MakerHelpText::FenceEdges, MakerHelpText::ChooseFenceInTerrain },
 };
 
 inline constexpr Row groundPaintRows[] {

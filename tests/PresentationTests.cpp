@@ -5065,6 +5065,16 @@ void testGameplayFrameBuildsProceduralWaterSurface()
             waterShorelineBit(WaterShorelineEdge::NegativeX) |
             waterShorelineBit(WaterShorelineEdge::PositiveX);
         CHECK(water.shorelineMask == expectedShorelineMask);
+        CHECK(water.exposedSides == (waterShorelineBit(WaterShorelineEdge::NegativeY) |
+            waterShorelineBit(WaterShorelineEdge::PositiveY)));
+        CHECK(near(water.sideBaseElevation, 0.0f));
+    }
+    // Only the two banks have ground-colored lips above the waterline.
+    CHECK(frame.isoFaces.size() == 2);
+    for (const auto& face : frame.isoFaces) {
+        CHECK(std::abs(face.normal.x) == 1.0f);
+        CHECK(near(face.vertices[0].z, 1.0f - config::waterDepthBelowGround));
+        CHECK(near(face.vertices[2].z, 1.0f));
     }
     CHECK(near(
         frame.waterRendering.underwaterCausticStrength,
@@ -5102,6 +5112,80 @@ void testGameplayFrameBuildsProceduralWaterSurface()
     });
     CHECK(filledFrame.waterSurfaces.size() == frame.waterSurfaces.size());
     CHECK(filledFrame.waterSurfaces[0].shorelineMask == frame.waterSurfaces[0].shorelineMask);
+    CHECK(filledFrame.waterSurfaces[0].exposedSides == frame.waterSurfaces[0].exposedSides);
+}
+
+void testRaisedWaterHasOnlyExteriorSides()
+{
+    TEST("raisedWaterHasOnlyExteriorSides");
+    constexpr GridPosition3 left { 1, 1, 1 };
+    constexpr GridPosition3 right { 2, 1, 1 };
+    const auto board = Puzzle::loadFromLayers({
+        { "....", "....", "...." },
+        { "C   ", " WW ", "    " },
+    }, "raised pool");
+    const auto state = rules::initialState(board);
+    GameplayPresentation presentation;
+    presentation.resetEntities(state);
+    auto frame = RenderFrameBuilder::buildGameplay({
+        .manifest = testManifest(), .puzzle = board, .state = state,
+        .projectedState = state, .presentation = presentation, .settings = {},
+    });
+    const auto checkPool = [&](const RenderFrameData& data) {
+        CHECK(data.waterSurfaces.size() == 2);
+        CHECK(data.isoFaces.empty());
+        for (const auto& water : data.waterSurfaces) {
+            const auto shared = water.cell == left
+                ? WaterShorelineEdge::PositiveX : WaterShorelineEdge::NegativeX;
+            CHECK(water.exposedSides == (15U ^ waterShorelineBit(shared)));
+            CHECK(near(water.sideBaseElevation, 1.0f));
+        }
+    };
+    checkPool(frame);
+    // Look from opposite corners to exercise the winding of all four sides.
+    for (const float sign : { -1.0f, 1.0f }) {
+        frame.cameraOverride = RenderFrameData::CameraOverride {
+            .position = { 2.0f + sign * 4.0f, 1.5f + sign * 4.0f, 5.0f },
+            .forward = { -sign * 4.0f, -sign * 4.0f, -3.5f },
+        };
+        PreparedRenderScene scene;
+        IsoScenePreparer().prepare(frame, { 1280, 720 }, scene);
+        int sides = 0;
+        for (const auto index : scene.translucentFaceIndices) {
+            const auto& face = scene.isoFaces[index];
+            if (face.material != PreparedSurfaceMaterial::Water || face.normal.z != 0) continue;
+            ++sides;
+            CHECK(!face.pickable);
+            CHECK(face.normal.x == sign || face.normal.y == sign);
+            CHECK(near(face.worldVertices[0].z, 1.0f));
+            CHECK(near(face.worldVertices[3].z, 2.0f - config::waterDepthBelowGround));
+        }
+        CHECK(sides == 3);
+        for (const auto& item : scene.renderables) {
+            if (item.kind == PreparedRenderable::Kind::WaterSurface) {
+                CHECK(near(item.worldBounds.minimum.z, 1.0f));
+                CHECK(near(item.worldBounds.maximum.z, 2.0f - config::waterDepthBelowGround));
+            }
+        }
+    }
+    PuzzleEditor editor;
+    editor.newDocument(4, 3, false);
+    CHECK(editor.setCell(left, TileType::Water));
+    CHECK(editor.setCell(right, TileType::Water));
+    CHECK(editor.setCell(right, TileType::StreamRight));
+    checkPool(RenderFrameBuilder::buildEditor({
+        .manifest = testManifest(), .editor = editor, .settings = {},
+    }));
+
+    // A raised cell over more water reaches the lower waterline.
+    CHECK(editor.setCell({ 1, 1, 0 }, TileType::Water));
+    const auto stacked = RenderFrameBuilder::buildEditor({
+        .manifest = testManifest(), .editor = editor, .settings = {},
+    });
+    const auto upper = std::ranges::find(stacked.waterSurfaces, left,
+        &RenderFrameData::WaterSurface::cell);
+    CHECK(upper != stacked.waterSurfaces.end() &&
+        near(upper->sideBaseElevation, 1.0f - config::waterDepthBelowGround));
 }
 
 void testWaterStreamCornersAndConnectedBoundaries()
@@ -6101,6 +6185,8 @@ void testWaterLayerBuildsUnboundedNonPickableExterior()
             .settings = {},
         });
     CHECK(allWaterFrame.isoFaces.empty());
+    CHECK(std::ranges::none_of(allWaterFrame.waterSurfaces,
+        [](const auto& water) { return water.exposedSides != 0; }));
 }
 
 void testTransparentIceContactsFollowTheirRenderedWaterline()
@@ -9012,6 +9098,7 @@ int main()
     testMirrorDuplicationPreviewsEveryDestination();
     testMirrorCloneMergeShowsOneGhostAndSyncsSurvivor();
     testGameplayFrameBuildsProceduralWaterSurface();
+    testRaisedWaterHasOnlyExteriorSides();
     testWaterStreamCornersAndConnectedBoundaries();
     testEditorWaterMechanicPreviewsRequireWater();
     testWaterStreamsAndFloatingLilyPadPresentation();

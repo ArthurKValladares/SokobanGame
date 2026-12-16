@@ -1268,6 +1268,10 @@ void drawSelectedTileNotes(const PuzzleEditor& editor)
     if (tileTypeHasSplatTop(editor.selectedTile())) {
         ImGui::TextWrapped("Terrain shapes join automatically. Rotate and Randomize preserve those joins: isolated tiles allow four orientations, strips allow two, and asymmetric connections constrain rotation. Paint their tops with Ground Paint.");
     }
+    if (tileTypeIsFence(editor.selectedTile())) {
+        ImGui::TextWrapped("Rotate to choose an edge to paint or erase. You can fence several sides of one tile. "
+            "Each fence blocks movement in both directions. Beams and mirror reflections pass through.");
+    }
     if (tileTypeIsRobot(editor.selectedTile())) {
         ImGui::TextWrapped("Robots patrol along their arrow axis and reverse when blocked or facing an unsafe drop. Rotate chooses their initial heading and axis. They push one unit, including a hero. Push a robot to reposition it, or stand on top to ride along.");
     }

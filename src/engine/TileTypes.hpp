@@ -399,6 +399,10 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
     wardrobeDefinition(CharacterType::Engineer, '\x8d'),
     TileTypeDefinition { TileType::PowerupForcePush, '\x8e', "Force Push", { 1.0f, 1.0f, 1.0f, 1.0f }, {}, TileProperty::Plate },
     TileTypeDefinition { TileType::PowerupRotator, '\x8f', "Rotator", { 1.0f, 1.0f, 1.0f, 1.0f }, {}, TileProperty::Plate },
+    TileTypeDefinition { TileType::FenceNorth, '\x90', "Fence North", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::FenceEast, '\x91', "Fence East", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::FenceSouth, '\x92', "Fence South", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::FenceWest, '\x93', "Fence West", { 1.0f, 1.0f, 1.0f, 1.0f } },
 };
 
 [[nodiscard]] const std::array<TileTypeDefinition, tileTypeCount>& tileTypeDefinitions();
@@ -576,6 +580,22 @@ inline constexpr auto wardrobeCharactersByTile = [] {
         tileTypeIsLectern(type) || tileTypeIsWardrobe(type) ||
         type == TileType::Ladder || tileTypeIsConveyor(type);
 }
+[[nodiscard]] constexpr bool tileTypeIsFence(TileType type)
+{
+    return type >= TileType::FenceNorth && type <= TileType::FenceWest;
+}
+
+[[nodiscard]] constexpr GridPosition fenceEdgeOffset(TileType type)
+{
+    switch (type) {
+    case TileType::FenceNorth: return { 0, -1 };
+    case TileType::FenceEast: return { 1, 0 };
+    case TileType::FenceSouth: return { 0, 1 };
+    case TileType::FenceWest: return { -1, 0 };
+    default: return {};
+    }
+}
+
 [[nodiscard]] constexpr bool tileTypeIsPortal(TileType type)
 {
     return type >= TileType::PortalNorth && type <= TileType::PortalWest;

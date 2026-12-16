@@ -688,7 +688,7 @@ void testDecorationPalette(const FontAtlas& font)
         CHECK(*leaves.tileDecoration == expected);
     }
 
-    search("fence");
+    search("wooden fence");
     const auto fence = click(layout.palette.position + Vec2 { 60.0f, 132.0f });
     CHECK(fence.tileDecoration.has_value());
     if (fence.tileDecoration) {
@@ -814,7 +814,7 @@ void testPaletteVariationMenus(const FontAtlas& font)
 
     state.tileDecoration = TileDecorations::Brush { .style = TileDecorations::Style::Fence,
         .quarterTurns = 3 };
-    search("fence");
+    search("wooden fence");
     (void)click(dot);
     CHECK(view.variationMenuOpen());
     const auto randomFence = click(popup + Vec2 { 228, 80 });
@@ -1015,6 +1015,14 @@ void testPaletteVariantCatalog()
     CHECK(!supportsRandomTileVariation(TileType::WardrobeKnight));
     CHECK(!supportsRandomTileVariation(TileType::BeamEmitterGreenNorth));
     CHECK(tileFamily(TileType::WardrobeKnight) == TileType::WardrobeRogue);
+    for (const auto tile : { TileType::FenceNorth, TileType::FenceEast,
+             TileType::FenceSouth, TileType::FenceWest }) {
+        CHECK(tileFamily(tile) == TileType::FenceNorth);
+        CHECK(!hasTileVariants(tile));
+        CHECK(makerTileGuide::name(tile) == "Fence");
+        CHECK(makerTileGuide::brushName(tile) == tileTypeName(tile));
+        CHECK(makerTileGuide::matches(tile, "Terrain", "fence mirror reflections"));
+    }
     CHECK(tileVariants(TileType::WardrobeRogue).size() == characterRoster.size());
     const auto beams = tileVariants(TileType::BeamEmitterGreenNorth);
     CHECK(beams.size() == 24);
@@ -2385,6 +2393,7 @@ void testOverworldMakerControls(const FontAtlas& font)
         return click(firstTile);
     };
     CHECK(search("lorekeeper player").tile == TileType::Player);
+    CHECK(search("terrain fence").tile == TileType::FenceNorth);
     const auto checkWardrobes = [&] {
         for (const auto& character : characterRoster) {
             const std::string wardrobeName = "Wardrobe " + std::string(character.displayName);
@@ -2416,6 +2425,8 @@ void testOverworldMakerControls(const FontAtlas& font)
     CHECK(search("Objects wardrobe ranger").tile == TileType::WardrobeRanger);
     checkWardrobes();
     CHECK(search("objective").tile == TileType::End);
+    CHECK(search("fence").tile == TileType::FenceNorth);
+    CHECK(search("fence east").tile == TileType::FenceEast);
     CHECK(search("carry collect pickup").tile == TileType::Engineer);
     CHECK(search("powerup force push").tile == TileType::PowerupForcePush);
     CHECK(search("powerup rotator").tile == TileType::PowerupRotator);

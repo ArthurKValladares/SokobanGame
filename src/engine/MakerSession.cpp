@@ -740,6 +740,7 @@ MakerSession::LayerLoss MakerSession::layerLoss() const
     const auto ceiling = floor + 1.0f;
     LayerLoss loss { .water = editor_.waterLayer() == layer };
     const auto count = [&](const Puzzle::LayerRows& layers,
+                           const auto& fences,
                            const auto& selectors,
                            const auto& decorations,
                            const auto& elevators) {
@@ -750,6 +751,8 @@ MakerSession::LayerLoss MakerSession::layerLoss() const
                     row, [&](char tile) { return tile != air; }));
             }
         }
+        loss.tiles += static_cast<std::size_t>(std::ranges::count_if(
+            fences, [z](const Puzzle::Fence& fence) { return fence.cell.z == z; }));
         loss.selectors += static_cast<std::size_t>(std::ranges::count_if(
             selectors, [&](const Puzzle::PuzzleSelector& selector) {
                 return selector.cell.z == z;
@@ -771,6 +774,7 @@ MakerSession::LayerLoss MakerSession::layerLoss() const
             const auto& definition = *component.definition;
             count(
                 definition.layers,
+                definition.fences,
                 definition.selectors,
                 definition.decorations,
                 definition.elevators);
@@ -778,6 +782,7 @@ MakerSession::LayerLoss MakerSession::layerLoss() const
     } else {
         count(
             editor_.documentLayers(),
+            editor_.fences(),
             editor_.selectors(),
             editor_.decorations(),
             editor_.elevators());
@@ -2604,11 +2609,12 @@ std::size_t MakerSession::resizeTileLossCount(uint32_t width, uint32_t height)
                 row.substr(kept), [air](char tile) { return tile != air; }));
         }
     }
-    count += static_cast<std::size_t>(std::ranges::count_if(
-        editor_.coveredPlates(), [width, height](const Puzzle::Plate& plate) {
-            return std::cmp_greater_equal(plate.cell.x, width) ||
-                std::cmp_greater_equal(plate.cell.y, height);
-        }));
+    const auto cropped = [width, height](const auto& record) {
+        return std::cmp_greater_equal(record.cell.x, width) ||
+            std::cmp_greater_equal(record.cell.y, height);
+    };
+    count += static_cast<std::size_t>(std::ranges::count_if(editor_.coveredPlates(), cropped));
+    count += static_cast<std::size_t>(std::ranges::count_if(editor_.fences(), cropped));
     return count;
 }
 
@@ -3662,7 +3668,7 @@ bool MakerSession::visitOverworldCell(GridPosition3 cell)
         const auto& selectors = editor.selectors();
         const auto selector = std::ranges::find(
             selectors, address.local, &Puzzle::PuzzleSelector::cell);
-        if (selector != selectors.end()) {
+        if (selector != selectors.end() && !tileTypeIsFence(editor.selectedTile())) {
             deletedSelector =
                 Puzzle::SelectorRef { address.screen, selector->id };
             (void)editor.selectSelector(

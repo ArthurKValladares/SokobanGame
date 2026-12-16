@@ -1177,7 +1177,12 @@ void main()
         }
     }
 
-    vec2 worldPosition = draw.gridColor.xy + vec2(inFaceCoordU, inFaceCoordV);
+    // Side quads run from the base to the waterline. Continue the surface
+    // pattern down the cut face in world space, including across tile seams.
+    bool side = draw.vertices[0].z != draw.vertices[3].z;
+    float depth = max(draw.vertices[3].z - inWorldPosition.z, 0.0);
+    vec2 worldPosition = side ? inWorldPosition.xy + vec2(0.65, 0.65) * depth
+        : draw.gridColor.xy + vec2(inFaceCoordU, inFaceCoordV);
     float frequency = max(draw.textureOptions.x, 0.01);
     float time = draw.gridColor.z * draw.textureOptions.y;
     uint waterFlags = uint(max(draw.textureOptions.w, 0.0) + 0.5);
@@ -1202,6 +1207,28 @@ void main()
         secondaryThicknessScale,
         caustics,
         secondaryCaustics);
+    float bodyTone = broadWaterTone(
+        worldPosition,
+        draw.gridColor.z,
+        draw.sunDirectionAndAmbientGreen.x,
+        draw.sunDirectionAndAmbientGreen.w,
+        draw.sunRadianceAndAmbientBlue.x);
+    vec3 waterTint = draw.color.rgb * mix(
+        draw.sunDirectionAndAmbientGreen.y,
+        draw.sunDirectionAndAmbientGreen.z,
+        bodyTone);
+    if (side) {
+        if (visualizeCausticsOnly) discard;
+        // Only horizontal water reflects the sky, bends the scene and carries
+        // foam. Let the floor show through the deeper, darker sides.
+        float falloff = smoothstep(0.0, 1.0, depth);
+        float rim = 1.0 - smoothstep(0.0, max(0.025, fwidth(depth)), depth);
+        float glints = (caustics.x * 0.15 + caustics.y * 0.45) * draw.passData[3].x;
+        vec3 tint = waterTint * mix(0.92, 0.46, falloff);
+        tint = mix(tint, draw.shadowOptions.rgb, glints + 0.26 * rim);
+        outColor = vec4(tint, clamp(draw.color.a * (1.05 + 0.20 * falloff), 0.0, 1.0));
+        return;
+    }
     vec2 impactRipples = waterImpactRipples(worldPosition, inWorldPosition.z);
 
     // Treat the shared ripple field as a thin refractive lens. Its
@@ -1304,18 +1331,6 @@ void main()
         return;
     }
 
-    float bodyTone = broadWaterTone(
-        worldPosition,
-        draw.gridColor.z,
-        draw.sunDirectionAndAmbientGreen.x,
-        draw.sunDirectionAndAmbientGreen.w,
-        draw.sunRadianceAndAmbientBlue.x);
-    float bodyToneMultiplier = mix(
-        draw.sunDirectionAndAmbientGreen.y,
-        draw.sunDirectionAndAmbientGreen.z,
-        bodyTone);
-    vec3 waterTint =
-        draw.color.rgb * bodyToneMultiplier;
     vec3 waterColor = mix(
         diffractedScene,
         waterTint,
