@@ -45,6 +45,40 @@ remains release-signoff work in
 
 ## Current validation and limitations
 
+- Square columns and smooth trees for the background islands, 2026-12-17,
+  after the owner's first look at them on his own display: the columns
+  read as irregular shapes and the canopies showed their triangles.
+  `tools/make_background_islands.py` now stands each island on a grid of
+  square columns, one cell wide or two (`BLOCK_SHARE`), where it had cut
+  uneven cells round jittered points; the radii, peaks and keels are as
+  they were, so the catalogue's extents are unchanged and
+  `--bake-background-islands` rewrote no puzzle. Only the tree places
+  changed: 41, 34 and 32 where there were 53, 41 and 43, a wide column
+  being one place. The trees are smooth-shaded and painted by the vertex,
+  their bunches of leaves are whole 80-triangle balls pushed out of round
+  by smooth noise where they were 20-triangle ones, and their foliage
+  carries custom normals that lean 65% toward the way out of the canopy's
+  middle (`MASS_SHADING`), so `background_island.frag.glsl` lights a canopy
+  as one mass; its wrap on foliage went from 0.80 to 0.60 with that. A tree
+  is 3,300 to 4,100 triangles where it was about 1,100, and a far copy
+  13,400 to 17,100 where it was 5,800 to 8,900, with its foliage kept
+  smooth and its custom normals dropped. The whole kit, the `.blend`
+  included, was built headless with the `bpy` 5.1 module, because the
+  owner's Blender was not connected; his `.blend` was first checked
+  against a fresh run of the old script and held nothing that run did not.
+  The old kit is in `Claude outputs/background-islands/kit-before-square-columns/`.
+  `export()` used to move an object that has a parent a little further
+  from it at every export, which had carried two islands' rocks 60 tiles
+  off in the old `.blend` (never in the exported files); it puts back what
+  it took away now. Built as `ci-debug` on Ubuntu 24.04 with GCC 13 and run
+  on lavapipe under Xvfb: 165 of 167 tests passed, with the same two
+  failures as the entry below, and `vulkan_smoke` took 25 seconds. Puzzles
+  28 and 29 were captured at 1280 by 720 with `--require-validation` and no
+  error, and the canopies were looked at enlarged three times: rounded
+  lobes, no triangle or facet to be seen. Not built with MSVC, not run on a
+  hardware GPU, not seen on the owner's display, where the fault was found.
+  How a canopy of overlapping lobes reads there, beside leaves he first
+  asked to be less smooth and then bushier, is his to judge.
 - Level types and baked islands, 2026-12-17, on top of the background
   islands below: built as `ci-debug` on Ubuntu 24.04 with GCC 13 and run on
   lavapipe under Xvfb. Of the 167 tests 165 passed; `maker_thumbnail_gpu`

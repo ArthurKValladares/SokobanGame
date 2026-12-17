@@ -46,11 +46,12 @@ void main()
         normal = -normal;
     }
     vec3 sun = normalize(pc.sunDirection.xyz);
-    // The light is let round the form a little on stone and a long way on
-    // foliage. A canopy is flat facets, and under a hard sun each one would
-    // be either lit or dark: scattered shards, not a mass of leaves.
+    // The light is let round the form a little on stone and further on
+    // foliage, whose normals already lean out of the middle of its canopy
+    // (tools/make_background_islands.py): a tree is lit as one soft mass,
+    // and its bunches of leaves show in its outline and its paint.
     float leaf = clamp(inLeaf, 0.0, 1.0);
-    float wrap = mix(0.20, 0.80, leaf);
+    float wrap = mix(0.20, 0.60, leaf);
     float lit = max((dot(normal, normalize(pc.lightDirection.xyz)) + wrap) / (1.0 + wrap), 0.0);
     vec3 light = pc.ambientRadiance.rgb * (0.62 + 0.38 * normal.z)
         + pc.sunRadiance.rgb * lit * mix(1.0, 0.85, leaf);

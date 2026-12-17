@@ -285,9 +285,10 @@ under **Tuning > Island shadow**.
 
 ## Background islands
 
-Other islands float far below the board: stepped stacks of stone columns
-over a keel of hanging columns, with pale roots down their sides,
-broad-leaved trees on their terraces and loose rocks adrift beside them.
+Other islands float far below the board: stepped stacks of square stone
+columns, a tile wide or two, over a keel of hanging columns, with pale roots
+down their sides, broad-leaved trees on their terraces and loose rocks adrift
+beside them.
 They are scenery. They stand in two layers, 30 to 46 tiles under the board
 and 62 to 86, among the sky's cloud banks, so the clouds drift over them
 and the depth takes their colour: the nearer ones keep their greens, the

@@ -3,11 +3,12 @@
 Run in Blender's scripting workspace, or blender --background --python this.py.
 Preserves existing scenes; creates BackgroundIslands with editable mesh islands.
 
-The kit is the look settled in Claude outputs/background-islands/round-3:
-stepped-peak islands built from uneven stone columns, with a keel of hanging
-columns, pale roots down the faces, loose rocks off the rim and broadleaf
-trees. Everything is surfaced with vertex colours (the float colour attribute
-"Col"); there are no textures.
+The kit is the look settled in Claude outputs/background-islands/round-3,
+with its columns made square since: stepped-peak islands built from square
+stone columns of two sizes, with a keel of hanging columns, pale roots down
+the faces, loose rocks off the rim and broadleaf trees with smooth, clumped
+canopies. Everything is surfaced with vertex colours (the float colour
+attribute "Col"); there are no textures.
 
 Set BACKGROUND_ISLANDS_SKIP_PREVIEWS=1 to skip the three Cycles preview renders.
 Set BACKGROUND_ISLANDS_ONLY_TREES=1 to rebuild only the trees (and the far copies,
@@ -77,8 +78,11 @@ ISLANDS = [
     dict(name='BackgroundIsland02', seed=8, radius=5.0, cell=1.0, peak=6.5, keel=2.1),
     dict(name='BackgroundIsland03', seed=4, radius=4.5, cell=0.9, peak=9.0, keel=2.4),
 ]
-JITTER = 0.7            # 0: square columns, 0.9: very uneven
-CHAMFER = 0.08          # worn edge round each column top
+BLOCK_SHARE = 0.16      # share of the grid's cells where a column two cells wide may start
+TILT = 0.10             # how far a column's top leans, as a slope
+BEVEL = 0.07            # width of the worn edge round each column top, in cells
+MASS_SHADING = 0.65     # how far foliage normals lean toward "out of the canopy": 0 lights each bunch as a ball
+CHAMFER = 0.08          # and its depth
 ROOT_SHARE = 0.55       # share of open rim edges that carry a root
 ROCK_SHARE = 0.42
 TREE_SHARE = 0.38
@@ -149,7 +153,9 @@ class Island:
         self.peak_at = (0.26 * r * math.cos(turn), 0.26 * r * math.sin(turn))
         self.keel_depth = self.keel * r
         self.step = max(0.75, self.cell * 1.25)
+        # One entry a column, by its lowest cell; and the column on each cell.
         self.columns = {}
+        self.cells = {}
 
     # Signed distance to the outline seen from above; negative inside.
     def footprint(self, x, y):
@@ -161,68 +167,68 @@ class Island:
         d += (noise(x * 1.9, y * 1.9, self.seed + 7) - 0.5) * 0.45
         return d
 
-    def site(self, i, j):
-        s = self.cell
-        return ((i + 0.5 + (hash2(i, j, self.seed) - 0.5) * JITTER) * s,
-                (j + 0.5 + (hash2(i, j, self.seed + 1) - 0.5) * JITTER) * s)
-
-
-def clip(polygon, middle, normal, label):
-    """Keeps the side of a labelled polygon where (p - middle) . normal <= 0."""
-    out = []
-    count = len(polygon)
-    for index in range(count):
-        (a, a_label), (b, _) = polygon[index], polygon[(index + 1) % count]
-        da = (a[0] - middle[0]) * normal[0] + (a[1] - middle[1]) * normal[1]
-        db = (b[0] - middle[0]) * normal[0] + (b[1] - middle[1]) * normal[1]
-        if da <= 0:
-            out.append((a, a_label))
-        if (da <= 0) != (db <= 0):
-            t = da / (da - db)
-            cut = (lerp(a[0], b[0], t), lerp(a[1], b[1], t))
-            out.append((cut, label if da <= 0 else a_label))
-    return out
-
 
 def build_columns(island):
+    """Square columns on the island's grid, some of them two cells wide.
+
+    A column's outline runs anticlockwise from its lowest corner in steps of one
+    cell, and each step is labelled with the cell across it, so a wide column
+    meets each of its neighbours along an edge of its own.
+    """
     s, r = island.cell, island.radius
     reach = int((1.4 * r + 2.0) / s) + 2
-    for i in range(-reach, reach):
-        for j in range(-reach, reach):
-            x, y = island.site(i, j)
-            f = island.footprint(x, y)
-            if f > 0:
-                continue
-            polygon = [((x - 2 * s, y - 2 * s), None), ((x + 2 * s, y - 2 * s), None),
-                       ((x + 2 * s, y + 2 * s), None), ((x - 2 * s, y + 2 * s), None)]
-            for di in range(-2, 3):
-                for dj in range(-2, 3):
-                    if di == 0 and dj == 0:
-                        continue
-                    qx, qy = island.site(i + di, j + dj)
-                    polygon = clip(polygon, ((x + qx) / 2, (y + qy) / 2), (qx - x, qy - y), (i + di, j + dj))
-            points = [p for p, _ in polygon]
-            cx = sum(p[0] for p in points) / len(points)
-            cy = sum(p[1] for p in points) / len(points)
-            h1, h2 = hash2(i, j, island.seed + 11), hash2(i, j, island.seed + 12)
-            inside = min(max(-f / (0.55 * r), 0.0), 1.0)
-            climb = 1.0 - smoothstep(0.0, 0.66 * r, math.hypot(x - island.peak_at[0], y - island.peak_at[1]))
-            level = island.peak * climb * climb
-            top = math.floor(level / island.step + 0.5 + (h2 - 0.5) * 0.35) * island.step
-            top += (h1 - 0.5) * 0.45 * island.step
-            under = 1.0 - smoothstep(0.0, 0.95 * r, math.hypot(x + 0.6 * island.peak_at[0], y + 0.6 * island.peak_at[1]))
-            bottom = -(0.9 + 1.2 * h1 + island.keel_depth * (0.55 + 0.45 * under * under)
-                       * (0.45 + 0.75 * h2) * (0.70 + 0.30 * inside))
-            green = noise(x * 0.20, y * 0.20, island.seed + 3) * 0.75 + noise(x * 0.75, y * 0.75, island.seed + 4) * 0.25
-            mossy = green > 0.38 and level < island.peak * 0.82
-            gold = noise(x * 0.13, y * 0.13, island.seed + 5) > 0.70
-            island.columns[(i, j)] = dict(
-                key=(i, j), points=points, labels=[label for _, label in polygon], centre=(cx, cy),
-                top=top, bottom=bottom, level=level, inside=inside,
-                slope=((hash2(i, j, island.seed + 13) - 0.5) * 0.30, (hash2(i, j, island.seed + 14) - 0.5) * 0.30),
-                tone=0.90 + 0.20 * hash2(i, j, island.seed + 15),
-                cap=mix(STONE, mix(MOSS, GOLD, 1.0 if gold else 0.0), 1.0 if mossy else 0.0),
-                mossy=mossy, gold=gold)
+    land = {(i, j) for i in range(-reach, reach) for j in range(-reach, reach)
+            if island.footprint((i + 0.5) * s, (j + 0.5) * s) <= 0}
+    # A cell that touches the rest only at a corner would hang beside the island.
+    land = {(i, j) for i, j in land if {(i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)} & land}
+    blocks = {}
+    for i, j in sorted(land):
+        four = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
+        if hash2(i, j, island.seed + 2) < BLOCK_SHARE and all(cell in land and cell not in blocks for cell in four):
+            for cell in four:
+                blocks[cell] = (i, j, 2)
+    for cell in sorted(land):
+        blocks.setdefault(cell, (cell[0], cell[1], 1))
+    for i, j, n in sorted(set(blocks.values())):
+        x0, y0, w = i * s, j * s, n * s
+        x, y = x0 + w / 2, y0 + w / 2
+        points, labels = [], []
+        for k in range(n):
+            points.append((x0 + k * s, y0))
+            labels.append((i + k, j - 1))
+        for k in range(n):
+            points.append((x0 + w, y0 + k * s))
+            labels.append((i + n, j + k))
+        for k in range(n):
+            points.append((x0 + w - k * s, y0 + w))
+            labels.append((i + n - 1 - k, j + n))
+        for k in range(n):
+            points.append((x0, y0 + w - k * s))
+            labels.append((i - 1, j + n - 1 - k))
+        f = min(island.footprint(x, y), 0.0)
+        h1, h2 = hash2(i, j, island.seed + 11), hash2(i, j, island.seed + 12)
+        inside = min(max(-f / (0.55 * r), 0.0), 1.0)
+        climb = 1.0 - smoothstep(0.0, 0.66 * r, math.hypot(x - island.peak_at[0], y - island.peak_at[1]))
+        level = island.peak * climb * climb
+        top = math.floor(level / island.step + 0.5 + (h2 - 0.5) * 0.35) * island.step
+        top += (h1 - 0.5) * 0.45 * island.step
+        under = 1.0 - smoothstep(0.0, 0.95 * r, math.hypot(x + 0.6 * island.peak_at[0], y + 0.6 * island.peak_at[1]))
+        bottom = -(0.9 + 1.2 * h1 + island.keel_depth * (0.55 + 0.45 * under * under)
+                   * (0.45 + 0.75 * h2) * (0.70 + 0.30 * inside))
+        green = noise(x * 0.20, y * 0.20, island.seed + 3) * 0.75 + noise(x * 0.75, y * 0.75, island.seed + 4) * 0.25
+        mossy = green > 0.38 and level < island.peak * 0.82
+        gold = noise(x * 0.13, y * 0.13, island.seed + 5) > 0.70
+        column = dict(
+            key=(i, j), points=points, labels=labels, centre=(x, y), box=(x0, y0, w),
+            top=top, bottom=bottom, level=level, inside=inside,
+            slope=((hash2(i, j, island.seed + 13) - 0.5) * TILT, (hash2(i, j, island.seed + 14) - 0.5) * TILT),
+            tone=0.90 + 0.20 * hash2(i, j, island.seed + 15),
+            cap=mix(STONE, mix(MOSS, GOLD, 1.0 if gold else 0.0), 1.0 if mossy else 0.0),
+            mossy=mossy, gold=gold)
+        island.columns[(i, j)] = column
+        for cell, block in blocks.items():
+            if block == (i, j, n):
+                island.cells[cell] = column
 
 
 def top_at(column, x, y):
@@ -342,12 +348,13 @@ def add_root(painter, rng, island, column, a, b, outward):
 def build_body(island):
     painter = Painter()
     rng = random.Random(island.seed * 101)
-    columns = island.columns
-    for column in columns.values():
+    for column in island.columns.values():
         points, labels = column['points'], column['labels']
-        cx, cy = column['centre']
         cap = scaled(column['cap'], column['tone'])
-        inset = [(lerp(x, cx, 0.13), lerp(y, cy, 0.13)) for x, y in points]
+        # The worn edge is as wide round a large column as round a small one.
+        x0, y0, w = column['box']
+        edge = BEVEL * island.cell
+        inset = [(min(max(x, x0 + edge), x0 + w - edge), min(max(y, y0 + edge), y0 + w - edge)) for x, y in points]
         painter.face([(x, y, top_at(column, x, y)) for x, y in inset], [cap] * len(inset))
         painter.face([(x, y, column['bottom']) for x, y in reversed(points)], [UNDERSIDE] * len(points))
         band = (0.30 + 0.45 * hash2(column['key'][0], column['key'][1], island.seed + 21)) if column['mossy'] else 0.22
@@ -358,20 +365,20 @@ def build_body(island):
             worn = scaled(cap, 0.80)
             painter.face([(ia[0], ia[1], top_at(column, *ia)), (a[0], a[1], za), (b[0], b[1], zb),
                           (ib[0], ib[1], top_at(column, *ib))], [cap, worn, worn, cap])
-            neighbour = columns.get(labels[index])
+            neighbour = island.cells.get(labels[index])
             low = column['bottom']
+            # The outline runs anticlockwise: its right-hand side is the way out.
+            outward = (b[1] - a[1], a[0] - b[0])
             if neighbour is None:
                 add_side(painter, island, column, a, b, za, zb, low, low, band)
-                site = island.site(*labels[index]) if labels[index] else (2 * a[0] - cx, 2 * a[1] - cy)
                 if za - low > 1.2 and rng.random() < ROOT_SHARE:
-                    add_root(painter, rng, island, column, a, b, (site[0] - cx, site[1] - cy))
+                    add_root(painter, rng, island, column, a, b, outward)
                 continue
             na, nb = top_at(neighbour, *a) - CHAMFER, top_at(neighbour, *b) - CHAMFER
             if za > na + 1e-3 or zb > nb + 1e-3:
                 add_side(painter, island, column, a, b, za, zb, max(min(na, za), low), max(min(nb, zb), low), band)
                 if min(za - na, zb - nb) > 1.4 and rng.random() < ROOT_SHARE * 0.5:
-                    add_root(painter, rng, island, column, a, b,
-                             (neighbour['centre'][0] - cx, neighbour['centre'][1] - cy))
+                    add_root(painter, rng, island, column, a, b, outward)
             if low < neighbour['bottom'] - 1e-3:
                 upper = min(neighbour['bottom'], min(za, zb))
                 add_side(painter, island, column, a, b, upper, upper, low, low, 0.0)
@@ -437,15 +444,29 @@ def evaluated(mesh, add_modifiers):
     return result
 
 
+def unit_ball(subdivisions):
+    """An icosphere of radius one as points and triangles."""
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=subdivisions, radius=1.0)
+    bm.verts.index_update()
+    points = [vert.co.copy() for vert in bm.verts]
+    triangles = [tuple(vert.index for vert in face.verts) for face in bm.faces]
+    bm.free()
+    return points, triangles
+
+
 def build_tree(name, style, leaves, seed):
     """A broadleaf tree: a leaning trunk that forks into boughs, under one lumpy canopy.
 
     The canopy starts as clumps of foliage round the end of each bough. They are fused
-    into a single surface, pushed in and out by noise so no clump stays a ball, and
-    reduced to a few hundred flat facets. Small rounded bunches of leaves are then set
-    into that surface, and every facet is painted its own tone: dark underneath, light
-    on top, in patches that lean yellow or blue. The canopy is flat-shaded; the trunk
-    and boughs are smooth.
+    into a single surface, pushed in and out by broad noise so no clump stays a ball,
+    reduced and then relaxed, so that what is left is rounded. Bunches of leaves, each a
+    small uneven mound, are set into that surface. The whole tree is smooth-shaded and
+    painted by the vertex, never by the face, so no triangle shows as one. Foliage is
+    lit as one mass: its normals lean most of the way toward the direction out of the
+    middle of the canopy, so a bunch shows in the outline and in its paint, and not as
+    a ball with a lit and a dark side of its own. The paint is dark underneath and at
+    the foot of each bunch, light on top, in patches that lean yellow or blue.
     """
     rng = random.Random(seed)
     size = style['size']
@@ -512,8 +533,8 @@ def build_tree(name, style, leaves, seed):
     drift = Vector((seed * 1.7, seed * 0.9, seed * 2.3))
     scale = size / 0.5
     for vert in bm.verts:
-        # Broad lumps with a finer layer over them, so the mass is not a soft cloud.
-        push = noise3.noise(vert.co * 1.5 + drift) * 0.18 + noise3.noise(vert.co * 3.6 - drift) * 0.08
+        # Broad lumps, with a little of a finer layer so the mass is not a soft cloud.
+        push = noise3.noise(vert.co * 1.5 + drift) * 0.17 + noise3.noise(vert.co * 3.2 - drift) * 0.05
         vert.co += vert.normal * push * scale
     bm.to_mesh(canopy)
     triangles = sum(len(face.verts) - 2 for face in bm.faces)
@@ -524,6 +545,8 @@ def build_tree(name, style, leaves, seed):
 
     painter = Painter()
     bm = painter.bm
+    # Made before any vertex is held: a new layer moves them all.
+    mass = bm.verts.layers.float_vector.new('MassNormal')
     bm.from_mesh(limbs)
     bark = set(bm.faces)
     for face in bark:
@@ -531,56 +554,88 @@ def build_tree(name, style, leaves, seed):
         for loop in face.loops:
             loop[painter.colour] = (*scaled(TRUNK, lerp(0.85, 1.15, min(max(loop.vert.co.z / (height + 0.6), 0.0), 1.0))), 1.0)
     bm.from_mesh(canopy)
+    foliage = [vert for vert in bm.verts if not any(face in bark for face in vert.link_faces)]
+    # Reducing leaves corners behind; relaxing the surface rounds them off.
+    for _ in range(2):
+        bmesh.ops.smooth_vert(bm, verts=foliage, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
     bm.normal_update()
-    # Bunches of leaves: small rounded clumps, flattened against the canopy and half sunk
-    # into it, so the outline is scalloped rather than smooth or spiky.
-    outer = [vert for vert in {v for face in bm.faces if face not in bark for v in face.verts} if vert.normal.z > -0.35]
+    # Bunches of leaves: low mounds half sunk into the canopy, so the outline is
+    # scalloped. Each is pushed out of round by noise that is smooth across it.
+    outer = [vert for vert in foliage if vert.normal.z > -0.35]
     outer.sort(key=lambda vert: tuple(vert.co))
-    tufts = set()
+    tones = {vert: 0.95 for vert in foliage}
+    # Built by hand from a ball made elsewhere: an operator that subdivides rebuilds
+    # this mesh's vertices and would leave every vertex held here dangling. The ball
+    # is whole, though half of it is hidden: where the canopy curves away under a
+    # bunch, an open rim would show.
+    ball_points, ball_triangles = unit_ball(2)
     for vert in rng.sample(outer, min(style['bunches'], len(outer))):
-        radius = rng.uniform(0.15, 0.32) * scale
-        centre = vert.co + vert.normal * radius * 0.06
-        placed = (Matrix.Translation(centre) @ vert.normal.to_track_quat('Z', 'Y').to_matrix().to_4x4()
-                  @ Matrix.Diagonal((1, 1, rng.uniform(0.62, 0.80), 1)) @ Matrix.Rotation(rng.uniform(0, math.tau), 4, 'Z'))
-        bunch = bmesh.ops.create_icosphere(bm, subdivisions=1, radius=radius, matrix=placed)['verts']
+        radius = rng.uniform(0.11, 0.32) * scale
+        up = vert.normal.copy()
+        centre = vert.co + up * radius * 0.04
+        placed = (Matrix.Translation(centre) @ up.to_track_quat('Z', 'Y').to_matrix().to_4x4()
+                  @ Matrix.Diagonal((1, rng.uniform(0.75, 1.0), rng.uniform(0.50, 0.72), 1))
+                  @ Matrix.Rotation(rng.uniform(0, math.tau), 4, 'Z'))
+        bunch = [bm.verts.new(placed @ (point * radius)) for point in ball_points]
+        for a, b, c in ball_triangles:
+            bm.faces.new((bunch[a], bunch[b], bunch[c]))
+        # A bunch is a shade of its own, but only just: told apart by more than that,
+        # the bunches read as so many balls.
+        tone = rng.uniform(0.97, 1.08)
         for corner in bunch:
-            corner.co = centre + (corner.co - centre) * rng.uniform(0.90, 1.10)
-        tufts.update(face for corner in bunch for face in corner.link_faces)
+            away = corner.co - centre
+            corner.co = centre + away * (1.0 + 0.32 * noise3.noise(corner.co * (1.5 / scale) + drift * 3.0))
+            tones[corner] = tone * lerp(0.86, 1.0, smoothstep(-0.30, 0.25, away.dot(up) / radius))
     bm.normal_update()
-    low = min(vert.co.z for face in bm.faces if face not in bark for vert in face.verts)
-    high = max(vert.co.z for face in bm.faces if face not in bark for vert in face.verts)
+    low = min(vert.co.z for vert in tones)
+    high = max(vert.co.z for vert in tones)
+    middle = sum((vert.co for vert in tones), Vector()) / len(tones)
+    middle.z = lerp(low, high, 0.25)
+    paints = {}
+    for vert, tone in tones.items():
+        normal = vert.normal.lerp((vert.co - middle).normalized(), MASS_SHADING).normalized()
+        vert[mass] = normal
+        light = normal.z * 0.5 + 0.5
+        colour = mix(leaves[0], leaves[1], smoothstep(0.10, 0.55, light))
+        colour = mix(colour, leaves[2], smoothstep(0.55, 0.95, light))
+        warm = noise3.noise(vert.co * 0.9 + drift)
+        # The underside of the canopy is darker, and broad patches of it vary.
+        tone *= lerp(0.78, 1.0, smoothstep(0.0, 0.45, (vert.co.z - low) / max(high - low, 1e-3)))
+        tone *= 1.0 + 0.14 * noise3.noise(vert.co * 1.2 - drift)
+        paints[vert] = (colour[0] * tone * (1.0 + 0.22 * warm), colour[1] * tone, colour[2] * tone * (1.0 - 0.26 * warm), 1.0)
+    for vert in bm.verts:
+        if vert not in tones:
+            vert[mass] = vert.normal
     for face in bm.faces:
         if face in bark:
             continue
-        face.smooth = False
-        centre = face.calc_center_median()
-        light = face.normal.z * 0.5 + 0.5
-        colour = mix(leaves[0], leaves[1], smoothstep(0.10, 0.55, light))
-        colour = mix(colour, leaves[2], smoothstep(0.55, 0.95, light))
-        warm = noise3.noise(centre * 0.9 + drift)
-        # Every facet its own tone, the bunches a little lighter, the underside of the canopy darker.
-        tone = rng.uniform(0.86, 1.12) * (1.06 if face in tufts else 1.0)
-        tone *= lerp(0.78, 1.0, smoothstep(0.0, 0.45, (centre.z - low) / max(high - low, 1e-3)))
-        paint = (colour[0] * tone * (1.0 + 0.22 * warm), colour[1] * tone, colour[2] * tone * (1.0 - 0.26 * warm), 1.0)
+        face.smooth = True
         for loop in face.loops:
-            loop[painter.colour] = paint
+            loop[painter.colour] = paints[loop.vert]
             loop[painter.leaf] = 1.0
     bpy.data.meshes.remove(limbs)
     bpy.data.meshes.remove(canopy)
-    return painter.to_object(name, assets_collection, smooth=None)
+    tree = painter.to_object(name, assets_collection, smooth=None)
+    # The normals worked out above become the mesh's own, and the layer they were
+    # carried in goes.
+    carried = tree.data.attributes['MassNormal']
+    normals = [tuple(item.vector) for item in carried.data]
+    tree.data.attributes.remove(carried)
+    tree.data.normals_split_custom_set_from_vertices(normals)
+    return tree
 
 
 # size: radius of a clump of foliage. trunk: height of the fork. spread and rise: how far
 # the boughs reach and climb. crown: height of the clump over the fork. toward: all boughs
 # lean that way (radians), for a tree that hangs over a rim. triangles: the canopy's
-# facets before the bunches, of which there are `bunches`, at 20 triangles each.
+# triangles before the bunches, of which there are `bunches`, at 80 triangles each.
 TREES = [
-    ('BackgroundTree01', dict(size=0.50, trunk=0.80, boughs=3, spread=0.75, rise=0.50, crown=0.70, triangles=360, bunches=24), LEAF_GREEN, 11),
-    ('BackgroundTree02', dict(size=0.48, trunk=0.65, boughs=4, spread=1.15, rise=0.22, crown=0.45, triangles=400, bunches=28), LEAF_GREEN, 23),
-    ('BackgroundTree03', dict(size=0.44, trunk=1.35, boughs=3, spread=0.60, rise=0.95, crown=1.00, lean=0.22, triangles=360, bunches=22), LEAF_GREEN, 37),
-    ('BackgroundTree04', dict(size=0.46, trunk=0.55, boughs=3, spread=1.25, rise=-0.45, crown=0.45, toward=0.0, lean=0.05, triangles=380, bunches=24), LEAF_GREEN, 41),
-    ('BackgroundTree05', dict(size=0.50, trunk=0.80, boughs=3, spread=0.75, rise=0.50, crown=0.70, triangles=360, bunches=24), LEAF_GOLD, 53),
-    ('BackgroundTree06', dict(size=0.48, trunk=0.65, boughs=4, spread=1.15, rise=0.22, crown=0.45, triangles=400, bunches=28), LEAF_GOLD, 67),
+    ('BackgroundTree01', dict(size=0.50, trunk=0.80, boughs=3, spread=0.75, rise=0.50, crown=0.70, triangles=700, bunches=32), LEAF_GREEN, 11),
+    ('BackgroundTree02', dict(size=0.48, trunk=0.65, boughs=4, spread=1.15, rise=0.22, crown=0.45, triangles=800, bunches=38), LEAF_GREEN, 23),
+    ('BackgroundTree03', dict(size=0.44, trunk=1.35, boughs=3, spread=0.60, rise=0.95, crown=1.00, lean=0.22, triangles=700, bunches=30), LEAF_GREEN, 37),
+    ('BackgroundTree04', dict(size=0.46, trunk=0.55, boughs=3, spread=1.25, rise=-0.45, crown=0.45, toward=0.0, lean=0.05, triangles=750, bunches=32), LEAF_GREEN, 41),
+    ('BackgroundTree05', dict(size=0.50, trunk=0.80, boughs=3, spread=0.75, rise=0.50, crown=0.70, triangles=700, bunches=32), LEAF_GOLD, 53),
+    ('BackgroundTree06', dict(size=0.48, trunk=0.65, boughs=4, spread=1.15, rise=0.22, crown=0.45, triangles=800, bunches=38), LEAF_GOLD, 67),
 ]
 
 
@@ -676,8 +731,10 @@ def build_far(island, body, rocks, placed, trees):
     # that, each triangle shrinks by itself and the island comes apart into shards: join
     # the corners first, so that what is reduced is a set of closed shells.
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
+    # Stone, bark and roots are flat facets; foliage stays smooth, as on the trees.
+    leaf = bm.loops.layers.float.get('Leaf')
     for face in bm.faces:
-        face.smooth = False
+        face.smooth = leaf is not None and all(loop[leaf] > 0.5 for loop in face.loops)
     mesh = bpy.data.meshes.new(island.name + '_far_full')
     bm.to_mesh(mesh)
     bm.free()
@@ -689,6 +746,10 @@ def build_far(island, body, rocks, placed, trees):
     reduced = bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))
     reduced.name = island.name + '_far'
     reduced.validate()
+    # The trees' leaning normals do not survive joining and reducing; a far copy is
+    # shaded by its own surface.
+    if 'custom_normal' in reduced.attributes:
+        reduced.attributes.remove(reduced.attributes['custom_normal'])
     obj.modifiers.clear()
     obj.data = reduced
     bpy.data.meshes.remove(mesh)
@@ -725,16 +786,18 @@ def export(obj):
         other.select_set(False)
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
-    kept, parent = obj.matrix_world.copy(), obj.parent
+    # Exported from the origin, whatever it stands on in the scene. What is put back is
+    # what was taken away, so nothing drifts however often this runs.
+    kept = obj.parent, obj.matrix_parent_inverse.copy(), obj.matrix_basis.copy()
     obj.parent = None
-    obj.matrix_world = Matrix.Identity(4)
+    obj.matrix_basis = Matrix.Identity(4)
+    bpy.context.view_layer.update()
     path = MODELS / (obj.name + '.glb')
     bpy.ops.export_scene.gltf(filepath=str(path), export_format='GLB', use_selection=True, use_active_scene=True,
                               export_animations=False, export_normals=True, export_texcoords=True, export_yup=True,
                               export_attributes=True, export_materials='EXPORT', export_vertex_color='ACTIVE',
                               export_all_vertex_colors=False)
-    obj.parent = parent
-    obj.matrix_world = kept
+    obj.parent, obj.matrix_parent_inverse, obj.matrix_basis = kept
     return path
 
 
