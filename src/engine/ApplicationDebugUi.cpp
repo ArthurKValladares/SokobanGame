@@ -627,6 +627,10 @@ if (ImGui::CollapsingHeader("Lighting")) {
     ImGui::TextDisabled(
         "Mist below and around the board, where the sun draws shafts.\n"
         "Color, density and extent: Tuning > Island mist.");
+    ImGui::Checkbox("Background Islands", &lighting.backgroundIslandsEnabled);
+    ImGui::TextDisabled(
+        "Islands far below the board, with mist round them and drifting rocks.\n"
+        "Density, haze and mist: Tuning > Background islands.");
     ImGui::Checkbox("Cloud Light", &lighting.cloudLightEnabled);
     ImGui::TextDisabled(
         "Drifting gaps in the sun: pools on the ground, shafts in the mist.\n"

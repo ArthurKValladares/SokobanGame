@@ -4,6 +4,7 @@
 #include "engine/GroundBlendMask.hpp"
 #include "engine/Math.hpp"
 #include "engine/PuzzleId.hpp"
+#include "engine/render/BackgroundIslands.hpp"
 #include "engine/render/GroundSplatNames.hpp"
 #include "engine/render/NineSlice.hpp"
 #include "engine/render/RenderHandles.hpp"
@@ -443,6 +444,23 @@ struct RenderFrameData {
         Vec3 groundFogColor = atmosphere.color;
         IslandMist islandMist {};
         CloudLight cloudLight {};
+        // Islands far below the board as scenery, with the mist that gathers
+        // round them (BackgroundIslands.hpp). Off by default like the cloud
+        // light, and drawn only in a frame that draws the sky. The values
+        // are tunables in BackgroundIslandsConfig.hpp.
+        struct BackgroundIslands {
+            bool enabled = false;
+            BackgroundIslandSettings placement {};
+            // How far a loose rock drifts, in tiles.
+            float rockDrift = 0.0f;
+            // Haze for each tile an island lies below the board, and how far
+            // its colour follows the sky behind.
+            float haze = 0.0f;
+            float hazeToSky = 0.0f;
+            float mistOpacity = 0.0f;
+            float mistGather = 0.0f;
+        };
+        BackgroundIslands backgroundIslands {};
 
         // The wind that sways grass and foliage: every vertex a model marks
         // with a _WIND weight leans downwind as gusts pass over it. Off
@@ -858,6 +876,12 @@ struct RenderFrameData {
     // Procedural, world-space cloud layers below the islands. Asset thumbnails
     // can retain their neutral studio background by disabling this.
     bool skyCloudsEnabled = true;
+    // The models background islands are drawn from, as the manifest names
+    // them; all cubes, and so no islands, until a frame's builder fills them.
+    BackgroundIslandModels backgroundIslandModels {};
+    // Which arrangement of islands this frame's world has. Zero takes one
+    // from the board's size, so puzzles differ without being told to.
+    uint32_t backgroundIslandSeed = 0;
     // Linear scene color seen through uncovered pixels.
     Vec3 backgroundColor { 0.03f, 0.04f, 0.06f };
     std::optional<float> cameraPitchDegrees;

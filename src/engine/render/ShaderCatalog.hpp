@@ -76,6 +76,8 @@ inline constexpr std::string_view bloomWideVerticalFrag = "bloom_wide_vertical.f
 inline constexpr std::string_view worldTransitionFrag =
     "world_transition.frag.glsl";
 inline constexpr std::string_view skyCloudsFrag = "sky_clouds.frag.glsl";
+inline constexpr std::string_view backgroundIslandVert = "background_island.vert.glsl";
+inline constexpr std::string_view backgroundIslandFrag = "background_island.frag.glsl";
 inline constexpr std::string_view cloudLightMapFrag = "cloud_light_map.frag.glsl";
 inline constexpr std::string_view outlineVert = "outline.vert.glsl";
 inline constexpr std::string_view outlineSkinnedVert = "outline_skinned.vert.glsl";
@@ -115,6 +117,8 @@ inline constexpr auto sources = std::to_array<std::string_view>({
     debugLinkVert,
     portalEnergyFrag,
     skyCloudsFrag,
+    backgroundIslandVert,
+    backgroundIslandFrag,
     cloudLightMapFrag,
     groundChunkVert,
     groundChunkShadowVert,

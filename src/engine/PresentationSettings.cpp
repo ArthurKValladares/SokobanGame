@@ -4,6 +4,7 @@
 #include "engine/EffectLightConfig.hpp"
 #include "engine/AssetManifest.hpp"
 #include "engine/MoodLibrary.hpp"
+#include "engine/render/BackgroundIslandsConfig.hpp"
 #include "engine/render/CloudLightConfig.hpp"
 #include "engine/render/GroundSeamConfig.hpp"
 #include "engine/render/IslandMistConfig.hpp"
@@ -94,6 +95,7 @@ PresentationSettings::PresentationSettings()
           .atmosphereAnisotropy = config::atmosphereAnisotropy,
           .islandMistEnabled = config::islandMistEnabled,
           .cloudLightEnabled = config::cloudLightEnabled,
+          .backgroundIslandsEnabled = config::backgroundIslandsEnabled,
           .ambientMotesEnabled = config::ambientMotesEnabled,
           .windEnabled = config::windEnabled,
           .effectLightsEnabled = config::effectLightsEnabled,
@@ -380,6 +382,20 @@ RenderFrameData::Lighting PresentationSettings::renderLighting(
             .mediumGain = std::max(config::cloudLightMediumGain, 1.0f),
             .mediumOpenSky = std::clamp(
                 config::cloudLightMediumOpenSky, 0.0f, 1.0f),
+        },
+        .backgroundIslands = {
+            .enabled = lighting.backgroundIslandsEnabled,
+            .placement = {
+                .density = std::clamp(config::backgroundIslandsDensity, 0.0f, 1.0f),
+                .farDensity = std::clamp(config::backgroundIslandsFarDensity, 0.0f, 1.0f),
+                .treeShare = std::clamp(config::backgroundIslandsTreeShare, 0.0f, 1.0f),
+                .bob = std::max(config::backgroundIslandsBob, 0.0f),
+            },
+            .rockDrift = std::max(config::backgroundIslandsRockDrift, 0.0f),
+            .haze = std::max(config::backgroundIslandsHaze, 0.0f),
+            .hazeToSky = std::clamp(config::backgroundIslandsHazeToSky, 0.0f, 1.0f),
+            .mistOpacity = std::max(config::backgroundIslandsMistOpacity, 0.0f),
+            .mistGather = std::clamp(config::backgroundIslandsMistGather, 0.0f, 0.9f),
         },
         // The grass leans the way the clouds drift: one wind for all of it.
         .wind = {

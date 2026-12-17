@@ -664,6 +664,9 @@ private:
         frame.lighting = input_.lightingPreview
             ? input_.settings.renderLighting(input_.lightingPreview)
             : input_.settings.renderLighting(input_.editor.lighting(), input_.moodLibrary);
+        if (frame.lighting.backgroundIslands.enabled) {
+            frame.backgroundIslandModels = resolveBackgroundIslandModels(input_.manifest);
+        }
         frame.gridOverlay = input_.settings.renderGridOverlay();
         frame.outputTransform = input_.settings.renderOutputTransform();
         frame.waterRendering = input_.settings.water;

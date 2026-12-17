@@ -723,6 +723,9 @@ RenderFrameData initializeGameplayFrame(
     frame.cameraYawDegrees = input.cameraYawDegrees.value_or(angles.yawDegrees);
     frame.lighting = input.settings.renderLighting(
         input.overworldLighting ? input.overworldLighting : input.puzzle.lighting(), input.moodLibrary);
+    if (frame.lighting.backgroundIslands.enabled) {
+        frame.backgroundIslandModels = resolveBackgroundIslandModels(input.manifest);
+    }
     frame.gridOverlay = input.settings.renderGridOverlay();
     frame.outputTransform = input.settings.renderOutputTransform();
     frame.waterRendering = input.settings.water;

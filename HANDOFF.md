@@ -45,6 +45,48 @@ remains release-signoff work in
 
 ## Current validation and limitations
 
+- Background islands, 2026-12-17: built as `ci-debug` on Ubuntu 24.04 with
+  GCC 13 on top of the pistons below and run on lavapipe under Xvfb. Of the
+  166 tests 163 passed. `maker_thumbnail_gpu` and `rock_scratches` ran into
+  CTest's 60 seconds on that machine: `rock_scratches` passed alone in 57,
+  and `maker_thumbnail_gpu` took 338 seconds with the islands and 349 with
+  `backgroundIslandsEnabled` false, so neither is this change. `vulkan_smoke`
+  took 29 seconds with the islands and 30 without against a limit of 30,
+  and timed out in one of two full runs. `puzzle_editor_debug_ui` fails
+  `families == 20` in `directionalFamiliesUseOneBrushAndRotateWithoutPickers`
+  with and without the island models in the manifest, and was not looked
+  into. `background_islands` covers that a seed and a view give the same
+  field and another seed another; that every island lies in its layer and
+  ends below the board; that an island keeps its place when the camera
+  moves and only rises and falls; and that the settings take the islands
+  and the trees away. `ground_tile_geometry` holds every shipped board's
+  plan to what its opening frame asks for, which is why
+  `puzzleAssetRequirements` plans the island models with every board.
+  `--require-validation` runs at four samples of puzzles 15 and 28 reported
+  no error. Puzzles 3, 15, 28 and 32 were looked at in 1280 by 720 software
+  captures, 15 and 28 with the models Blender 5.3.1 exported and 3 and 32
+  with the same script's from the `bpy` 5.1 module: puzzle 28 has open sky
+  round it and shows three islands with their trees, roots and rocks, cloud
+  over one and mist round all; 15 and 32 fill the view and show an island
+  at an edge or through a gap in the board; 3 is all water and shows none,
+  though it draws them. Two `--evidence-animate` captures of puzzle 28 six
+  seconds apart, at half scale, show the rocks moved against their island
+  and the islands risen or fallen. Not built with MSVC, not run on a
+  hardware GPU, and not seen moving or on the owner's display. Every pixel
+  of an island pays for the cloud banks and mist sheets above it, as many
+  as five lookups of the cloud function, the islands behind the board are
+  drawn like the rest, and a view can hold twenty islands and some two
+  hundred draws, where puzzle 15's holds ten and about a hundred; no
+  hardware has timed any of it. The densities, the
+  trees' share, the drift, the haze and the mist are first choices made
+  from those captures. The first far copies were reduced to 15% of their
+  triangles corner by corner and came apart into shards at the size the
+  far layer shows them; they are joined first now and kept at 35%.
+  Whether the Maker's thumbnails and the overworld show the islands, and
+  how they look under a moving camera, was not looked at.
+  `tests/TileThumbnailBakeTests.cpp` did not build under GCC
+  (`-Werror=range-loop-construct`); its two loops take their pairs by
+  reference now.
 - Pistons, 2026-12-16. Built the Windows MSVC `dev` game, shared tests,
   profile tests and GPU preview runner. The focused piston suite and shared
   core/UI regression suites pass. The four palette icons were baked through
@@ -2585,6 +2627,44 @@ local edits to the bundled campaign under the save directory.
   patch's edge shows, along the board's down-sun sides; a view with sky
   all round an island, as the `island_shadow_render` fixture has, shows
   the whole of it.
+- Islands float below the board as scenery (`BackgroundIslands.hpp`,
+  [docs/stylized-rendering.md](docs/stylized-rendering.md)).
+  `placeBackgroundIslands` is the whole of where they are: two layers of a
+  lattice fixed in the world, 30 to 46 and 62 to 86 tiles under the board,
+  in which a seed decides which cells hold an island, where in its cell it
+  stands, its model, turn, size and rise and fall, and which of its tree
+  places (`BackgroundIslandCatalog.hpp`, written by
+  `tools/make_background_islands.py`) carry which tree. It keeps the ten
+  islands of each layer nearest the middle of what the view sees of that
+  layer and gives the sky the first seven as spheres for the mist.
+  A nearer island is its body, its loose rocks and a draw for each tree; a
+  far one is a single merged model. `VulkanSceneRecorder::drawBackgroundIslands`
+  draws them straight after the sky in the first opaque scene pass, through
+  the frame's camera with a depth range fitted to them, and then clears
+  depth: the board, ambient occlusion, outlines, fog and every pass that
+  reads depth find the buffer as the pass began it. Nothing is drawn until
+  all fifteen models are loaded, and `renderAssetRequirementsForFrame` asks
+  for them whenever the islands are on and the sky is drawn. The seed is
+  `RenderFrameData::backgroundIslandSeed`, or a mix of the board's width,
+  height and depth when that is zero, which is all gameplay gives it today.
+  The Lighting panel's **Background Islands** switch gates it, and
+  `BackgroundIslandsConfig.hpp` has the densities, the trees' share, the
+  rocks' drift, the haze and the mist.
+- The island models are painted, and `MeshVertex` has no colour: the paint
+  travels in the texture charts, `TEXCOORD_0` as red and green and
+  `TEXCOORD_1` as blue and a leaf flag, written by `pack_paint` in the
+  generator. Only `background_island.vert.glsl` reads them that way, and
+  the models must never be drawn as ordinary tiles. Loose rocks carry the
+  ground debris' `_GROUND_DEBRIS` seed and drift in that vertex shader.
+  The draw's push constants fill `GpuDrawInstance`'s 256 bytes
+  (`BackgroundIslandDraw.glsl`; `BackgroundIslandPush` in the recorder is
+  its twin). The mist is three sheets of the sky's cloud function between
+  the banks (`BackgroundIslandMist.glsl`), skipped wherever no island is
+  near: `sky_clouds.frag.glsl` lays them between its banks from push
+  constants at offsets 128 and up, and `background_island.frag.glsl` lays
+  the banks and sheets that stand above a point of an island over that
+  point. The two shaders hold the banks' colours twice and must be kept
+  alike by hand.
 - On painted ground the board's grid is drawn as the joints between
   flagstones instead of as lines: one stone to a cell, and between two of
   them a narrow crevice in the ground's own colour that wanders, chips at

@@ -278,6 +278,8 @@ void VulkanPipelineFactory::create(CreateInfo createInfo)
         const VkShaderModule portalEnergyFrag =
             shaderModule(shaderCatalog::portalEnergyFrag);
         const VkShaderModule skyCloudsFrag = shaderModule(shaderCatalog::skyCloudsFrag);
+        const VkShaderModule backgroundIslandVert = shaderModule(shaderCatalog::backgroundIslandVert);
+        const VkShaderModule backgroundIslandFrag = shaderModule(shaderCatalog::backgroundIslandFrag);
         const VkShaderModule cloudLightMapFrag =
             shaderModule(shaderCatalog::cloudLightMapFrag);
         const VkShaderModule groundChunkVert =
@@ -333,6 +335,12 @@ void VulkanPipelineFactory::create(CreateInfo createInfo)
         // Its fragment alpha is zero, so SSAO has no ambient surface to shade.
         skyClouds_ = createScenePipeline(
             fullscreenVert, skyCloudsFrag, VertexLayout::None,
+            createInfo.sampleCount, createInfo.depthFormat, sceneFormat,
+            false, Target::SceneOpaque);
+        // The islands below the board draw straight after the sky, into the
+        // same target and with the same zero alpha.
+        backgroundIslands_ = createScenePipeline(
+            backgroundIslandVert, backgroundIslandFrag, VertexLayout::Mesh,
             createInfo.sampleCount, createInfo.depthFormat, sceneFormat,
             false, Target::SceneOpaque);
         water_ = createScenePipeline(
@@ -440,6 +448,7 @@ void VulkanPipelineFactory::create(CreateInfo createInfo)
             std::pair { scene_, "Scene pipeline" },
             std::pair { sceneOpaque_, "Scene pipeline (opaque)" },
             std::pair { skyClouds_, "Layered sky clouds pipeline" },
+            std::pair { backgroundIslands_, "Background islands pipeline" },
             std::pair { groundSplatOpaque_, "Ground splat pipeline (opaque)" },
             std::pair { groundChunkOpaque_, "Ground chunk pipeline (opaque)" },
             std::pair { modelOpaque_, "Model pipeline (opaque)" },
@@ -507,7 +516,7 @@ void VulkanPipelineFactory::destroy()
 {
     if (device_) {
         const std::array pipelines {
-            scene_, sceneOpaque_, skyClouds_, water_, waterCells_, mirrorEnergy_, portalEnergy_, groundSplat_,
+            scene_, sceneOpaque_, skyClouds_, backgroundIslands_, water_, waterCells_, mirrorEnergy_, portalEnergy_, groundSplat_,
             groundSplatOpaque_, ui_, model_, modelOpaque_,
             groundChunkOpaque_, groundChunkShadow_,
             mirrorEnergyModel_, skinnedModel_, skinnedModelOpaque_,
@@ -536,6 +545,7 @@ void VulkanPipelineFactory::destroy()
     scene_ = VK_NULL_HANDLE;
     sceneOpaque_ = VK_NULL_HANDLE;
     skyClouds_ = VK_NULL_HANDLE;
+    backgroundIslands_ = VK_NULL_HANDLE;
     groundSplatOpaque_ = VK_NULL_HANDLE;
     groundChunkOpaque_ = VK_NULL_HANDLE;
     groundChunkShadow_ = VK_NULL_HANDLE;

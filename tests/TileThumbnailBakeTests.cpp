@@ -1598,7 +1598,7 @@ void testTransientPistonStrokeRendersSoundsAndRoundTripsForUndo()
         std::pair { end, 0.0f },
     };
     presentation.beginAction(action, before);
-    for (const auto [time, pose] : samples) checkRenderedPose(action, before, time, pose);
+    for (const auto& [time, pose] : samples) checkRenderedPose(action, before, time, pose);
 
     PlayerProfile profile;
     profile.setCurrentPuzzle({ 17 });
@@ -1617,7 +1617,7 @@ void testTransientPistonStrokeRendersSoundsAndRoundTripsForUndo()
     reverse.reversed = true;
     presentation.finishAction(after);
     presentation.beginAction(reverse, after);
-    for (const auto [time, pose] : samples) checkRenderedPose(reverse, after, end - time, pose);
+    for (const auto& [time, pose] : samples) checkRenderedPose(reverse, after, end - time, pose);
     CHECK(presentation.buildActionSoundCues(
         puzzle, reverse, {}, {}, action.durationSeconds, 0.4f).empty());
 

@@ -44,6 +44,8 @@ public:
         bool islandMistEnabled = false;
         // Likewise for the cloud light and CloudLightConfig.hpp.
         bool cloudLightEnabled = false;
+        // And for the islands below the board and BackgroundIslandsConfig.hpp.
+        bool backgroundIslandsEnabled = false;
         // And for the motes in the air and AmbientMotesConfig.hpp.
         bool ambientMotesEnabled = false;
         // And for the wind in the grass and WindConfig.hpp.

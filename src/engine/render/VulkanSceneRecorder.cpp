@@ -4,6 +4,7 @@
 
 #include "engine/Profiler.hpp"
 #include "engine/render/AtmosphereMath.hpp"
+#include "engine/render/BackgroundIslands.hpp"
 #include "engine/render/BloomConfig.hpp"
 #include "engine/render/VulkanDebugUtils.hpp"
 #include "engine/render/VulkanAtmospherePass.hpp"
@@ -44,6 +45,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include <optional>
 #include <vector>
 #include <cstdint>
@@ -2528,7 +2530,14 @@ private:
 
         if (frameData.viewMode == RenderViewMode::Isometric3D &&
             frameData.skyCloudsEnabled && !translucentPass && !options.loadColor) {
-            drawSkyClouds(commandBuffer, frameData, scene, writeDepth, renderArea);
+            const BackgroundIslandField& islands = placeBackgroundIslandsFor(frameData, scene);
+            drawSkyClouds(commandBuffer, frameData, scene, writeDepth, renderArea, islands);
+            // The islands use the depth buffer among themselves and then
+            // hand it back empty, so only a pass that starts with an empty
+            // one of its own can draw them.
+            if (writeDepth && !options.loadDepth && swapchain_.depthView()) {
+                drawBackgroundIslands(commandBuffer, frameData, scene, renderArea, islands);
+            }
         }
 
         if (options.outlineDepth) {
@@ -2710,12 +2719,31 @@ private:
         const RenderFrameData& frameData,
         const PreparedRenderScene& scene,
         bool writeDepth,
-        VkRect2D renderArea)
+        VkRect2D renderArea,
+        const BackgroundIslandField& islands)
     {
         // Draw before geometry so refraction, fog and the preview inset
         // all see the same sky. Leave depth clear and the ambient mask at
         // zero: clouds must neither occlude tiles nor receive SSAO.
         GpuDrawInstance sky {};
+        // The mist that gathers round the islands below the board is part
+        // of the sky: sky_clouds.frag.glsl reads its strength at offset 128
+        // and the islands in the seven lanes after it.
+        const auto& islandSettings = frameData.lighting.backgroundIslands;
+        sky.color = {
+            islandSettings.mistOpacity,
+            islandSettings.mistGather,
+            static_cast<float>(islands.mistSphereCount),
+            0.0f,
+        };
+        const std::array<Vec4*, backgroundIslandMistSphereCount> mistLanes {
+            &sky.normalAndAmbientRed, &sky.sunDirectionAndAmbientGreen,
+            &sky.sunRadianceAndAmbientBlue, &sky.shadowOptions,
+            &sky.materialOptions, &sky.gridColor, &sky.textureOptions,
+        };
+        for (std::size_t index = 0; index < islands.mistSphereCount; ++index) {
+            *mistLanes[index] = islands.mistSpheres[index];
+        }
         sky.vertices = matrixColumns(inverse(
             isoClipFromWorld(scene.isoLayout, scene.renderExtent)));
         sky.passData[0] = {
@@ -2748,6 +2776,203 @@ private:
             swapchain_.depthView() ? VK_TRUE : VK_FALSE);
         vkCmdSetDepthWriteEnable(commandBuffer,
             swapchain_.depthView() && writeDepth ? VK_TRUE : VK_FALSE);
+    }
+
+    // The islands in view for this scene, placed afresh for every pass: a
+    // refraction or an inset sees them from its own camera.
+    const BackgroundIslandField& placeBackgroundIslandsFor(
+        const RenderFrameData& frameData,
+        const PreparedRenderScene& scene)
+    {
+        BackgroundIslandField& field = backgroundIslandField_;
+        field.draws.clear();
+        field.mistSphereCount = 0;
+        field.islandCount = 0;
+        const auto& settings = frameData.lighting.backgroundIslands;
+        if (!settings.enabled) {
+            return field;
+        }
+        // The same corners of the view the sky's own rays leave through.
+        const Mat4 worldFromClip = inverse(
+            isoClipFromWorld(scene.isoLayout, scene.renderExtent));
+        BackgroundIslandView view { .eye = scene.isoLayout.cameraPosition };
+        constexpr std::array<Vec2, 4> corners {
+            Vec2 { -1.0f, -1.0f }, Vec2 { 1.0f, -1.0f },
+            Vec2 { 1.0f, 1.0f }, Vec2 { -1.0f, 1.0f },
+        };
+        for (std::size_t index = 0; index < corners.size(); ++index) {
+            const std::array<float, 4> clip { corners[index].x, corners[index].y, 0.999f, 1.0f };
+            std::array<float, 4> world {};
+            for (std::size_t row = 0; row < 4; ++row) {
+                for (std::size_t column = 0; column < 4; ++column) {
+                    world[row] += worldFromClip.values[column * 4 + row] * clip[column];
+                }
+            }
+            const float inverseW = std::abs(world[3]) > 1.0e-6f ? 1.0f / world[3] : 1.0f;
+            view.cornerRays[index] = normalizeOr(
+                Vec3 { world[0] * inverseW, world[1] * inverseW, world[2] * inverseW } - view.eye,
+                Vec3 { 0.0f, 0.0f, -1.0f });
+        }
+        // A frame that names no arrangement gets one from its board's size,
+        // so puzzles of different sizes do not share their scenery.
+        const uint32_t seed = frameData.backgroundIslandSeed != 0
+            ? frameData.backgroundIslandSeed
+            : 0x9e3779b9U ^ (frameData.boardWidth * 73856093U) ^
+                (frameData.boardHeight * 19349663U) ^ (frameData.boardDepth * 83492791U);
+        placeBackgroundIslands(seed, view, frameData.effectAnimationTimeSeconds,
+            settings.placement, field);
+        // All of it or none: an island without its trees, or the mist of an
+        // island that is not there yet, would show for the frames its models
+        // take to load. The frame asks for every model whatever is in view
+        // (renderAssetRequirementsForFrame), so this ends once and for good.
+        for (const BackgroundIslandDraw& draw : field.draws) {
+            const RenderModel model = frameData.backgroundIslandModels[draw.model];
+            if (model.isCube() || !models_.modelReady(model)) {
+                field.draws.clear();
+                field.mistSphereCount = 0;
+                field.islandCount = 0;
+                break;
+            }
+        }
+        return field;
+    }
+
+    // The CPU twin of shaders/include/BackgroundIslandDraw.glsl.
+    struct BackgroundIslandPush {
+        // Pushed for every draw.
+        Mat4 worldFromModel;
+        Vec4 part;
+        Vec4 island;
+        // Pushed once for the pass.
+        Mat4 clipFromWorld;
+        Vec4 air;
+        Vec4 sunDirection;
+        Vec4 skyTint;
+        Vec4 sunRadiance;
+        Vec4 ambientRadiance;
+        Vec4 lightDirection;
+    };
+    static_assert(offsetof(BackgroundIslandPush, clipFromWorld) == 96);
+    static_assert(sizeof(BackgroundIslandPush) == sizeof(GpuDrawInstance));
+
+    // Draws straight after the sky and restores the opaque scene pipeline
+    // and its depth state, as drawSkyClouds does. The islands lie far beyond
+    // the scene's own depth range, so they are projected with a range of
+    // their own, and the depth they wrote is cleared when they are done:
+    // nothing on the board, and no pass that reads depth afterwards, ever
+    // meets them. They are part of the background, like the sky.
+    void drawBackgroundIslands(
+        VkCommandBuffer commandBuffer,
+        const RenderFrameData& frameData,
+        const PreparedRenderScene& scene,
+        VkRect2D renderArea,
+        const BackgroundIslandField& islands)
+    {
+        if (islands.draws.empty()) {
+            return;
+        }
+        const auto& settings = frameData.lighting.backgroundIslands;
+        // A depth range of their own, fitted to the islands in view: they
+        // stand dozens of tiles beyond the board, outside the scene's range.
+        IsoRenderLayout reach = scene.isoLayout;
+        float nearest = std::numeric_limits<float>::max();
+        float farthest = 0.0f;
+        for (const BackgroundIslandDraw& draw : islands.draws) {
+            const Vec3 centre { draw.sphere.x, draw.sphere.y, draw.sphere.z };
+            const float depth = dot(centre - reach.cameraPosition, reach.cameraForward);
+            // Peak, keel, trees and drifting rocks all lie within this of
+            // the middle of the rim.
+            const float bound = draw.sphere.w * 2.5f + 6.0f;
+            nearest = std::min(nearest, depth - bound);
+            farthest = std::max(farthest, depth + bound);
+        }
+        reach.nearestDepth = std::max(nearest * 0.9f, 1.0f);
+        reach.farthestDepth = std::max(farthest * 1.1f, reach.nearestDepth + 1.0f);
+        BackgroundIslandPush push {};
+        push.clipFromWorld = isoClipFromWorld(reach, scene.renderExtent);
+        push.air = {
+            frameData.effectAnimationTimeSeconds,
+            settings.haze,
+            settings.hazeToSky,
+            settings.mistOpacity,
+        };
+        const Vec3 sun = frameData.lighting.skySunDirection;
+        const Vec3 tint = frameData.lighting.skyTint;
+        push.sunDirection = { sun.x, sun.y, sun.z, settings.mistGather };
+        push.skyTint = { tint.x, tint.y, tint.z, 0.0f };
+        const Vec3 sunRadiance =
+            frameData.lighting.sun.color * frameData.lighting.sun.intensity;
+        const Vec3 ambientRadiance =
+            frameData.lighting.ambient.color * frameData.lighting.ambient.intensity;
+        push.sunRadiance = { sunRadiance.x, sunRadiance.y, sunRadiance.z, 0.0f };
+        push.ambientRadiance = { ambientRadiance.x, ambientRadiance.y, ambientRadiance.z, 0.0f };
+        const Vec3 light = normalizeOr(frameData.lighting.sun.direction, sun);
+        push.lightDirection = { light.x, light.y, light.z, 0.0f };
+
+        vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+            pipelines_.backgroundIslands());
+        ++stats_.pipelineBinds;
+        vkCmdSetCullMode(commandBuffer, VK_CULL_MODE_NONE);
+        vkCmdSetDepthTestEnable(commandBuffer, VK_TRUE);
+        vkCmdSetDepthWriteEnable(commandBuffer, VK_TRUE);
+        constexpr uint32_t perPassOffset = offsetof(BackgroundIslandPush, clipFromWorld);
+        vkCmdPushConstants(commandBuffer, pipelines_.layout(),
+            VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+            perPassOffset, sizeof(BackgroundIslandPush) - perPassOffset,
+            &push.clipFromWorld);
+
+        RenderFrameData::Tile tile {};
+        for (const BackgroundIslandDraw& draw : islands.draws) {
+            const RenderModel model = frameData.backgroundIslandModels[draw.model];
+            if (model.isCube() || !models_.modelReady(model)) {
+                continue;
+            }
+            tile.model = model;
+            const auto mesh = models_.meshForTile(tile, configuration_.descriptorFrameIndex);
+            if (mesh.vertexBuffer == VK_NULL_HANDLE || mesh.indexCount == 0) {
+                continue;
+            }
+            push.worldFromModel = draw.worldFromModel;
+            // A rock's drift is given in tiles; the model is scaled.
+            push.part = {
+                draw.seed,
+                settings.rockDrift / std::max(draw.scale, 0.01f),
+                draw.scale,
+                0.0f,
+            };
+            push.island = draw.sphere;
+            vkCmdPushConstants(commandBuffer, pipelines_.layout(),
+                VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+                0, perPassOffset, &push);
+            const VkBuffer vertexBuffer = mesh.vertexBuffer;
+            const VkDeviceSize vertexOffset = mesh.vertexOffset;
+            vkCmdBindVertexBuffers(commandBuffer, 0, 1, &vertexBuffer, &vertexOffset);
+            vkCmdBindIndexBuffer(commandBuffer, mesh.indexBuffer, mesh.indexOffset,
+                VK_INDEX_TYPE_UINT32);
+            vkCmdDrawIndexed(commandBuffer, mesh.indexCount, 1, 0, 0, 0);
+            ++stats_.drawCalls;
+            stats_.vertices += mesh.indexCount;
+            stats_.triangles += mesh.indexCount / 3;
+        }
+
+        // Hand the depth buffer back as the pass began it.
+        const VkClearAttachment clear {
+            .aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT,
+            .clearValue = { .depthStencil = { .depth = 1.0f, .stencil = 0 } },
+        };
+        const VkClearRect area {
+            .rect = renderArea,
+            .baseArrayLayer = 0,
+            .layerCount = 1,
+        };
+        vkCmdClearAttachments(commandBuffer, 1, &clear, 1, &area);
+
+        vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+            flatScenePipeline(true));
+        ++stats_.pipelineBinds;
+        vkCmdSetCullMode(commandBuffer, VK_CULL_MODE_NONE);
+        vkCmdSetDepthTestEnable(commandBuffer, VK_TRUE);
+        vkCmdSetDepthWriteEnable(commandBuffer, VK_TRUE);
     }
 
     void drawTopDownTiles(
@@ -5408,6 +5633,8 @@ private:
     FrameTimeTelemetry& previewTimeTelemetry_;
     FrameTimeTelemetry& outputTimeTelemetry_;
     RenderStats stats_ {};
+    // Reused between passes so placing the islands allocates only at first.
+    BackgroundIslandField backgroundIslandField_ {};
 };
 
 RenderStats VulkanSceneRecorder::record(

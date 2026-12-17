@@ -4,6 +4,7 @@
 #include "SceneFrame.glsl"
 #include "SkyCloudLayer.glsl"
 #include "IslandShadow.glsl"
+#include "BackgroundIslandMist.glsl"
 
 layout(location = 0) out vec4 outColor;
 
@@ -16,6 +17,12 @@ layout(push_constant) uniform PushConstants
     layout(offset = 80) vec4 animation;
     layout(offset = 96) vec4 sunDirection;
     layout(offset = 112) vec4 skyTint;
+    // The mist that gathers round the islands below the board
+    // (BackgroundIslandMist.glsl). x = its opacity, y = how strongly it
+    // gathers, z = how many of the islands that follow are set.
+    layout(offset = 128) vec4 islandMist;
+    // Each an island's centre and radius.
+    layout(offset = 144) vec4 islands[backgroundIslandMistSphereCapacity];
 } pc;
 
 vec3 nightStars(vec3 ray)
@@ -157,12 +164,25 @@ void main()
     // A muted distant bank, darker blue-violet middle clouds, and peach-lit
     // nearer puffs, in SkyCloudLayer.glsl's order. Broken coverage leaves
     // the deep atmosphere visible.
+    // A sheet of mist lies above each bank where an island is near.
+    int islandCount = int(pc.islandMist.z + 0.5);
+    vec3 sun = pc.sunDirection.xyz;
+    vec4 mist;
     sky = compositeCloudBank(sky, camera, ray, 0, 0.55,
         vec3(0.27, 0.28, 0.49), vec3(0.66, 0.56, 0.61), islandShadowBelow);
+    mist = backgroundIslandMistSheet(camera, ray, 0, pc.animation.x, sun,
+        pc.islandMist.xy, pc.islands, islandCount);
+    sky = mix(sky, mist.rgb, mist.a);
     sky = compositeCloudBank(sky, camera, ray, 1, 0.18,
         vec3(0.18, 0.20, 0.42), vec3(0.54, 0.44, 0.53), islandShadowBelow);
+    mist = backgroundIslandMistSheet(camera, ray, 1, pc.animation.x, sun,
+        pc.islandMist.xy, pc.islands, islandCount);
+    sky = mix(sky, mist.rgb, mist.a);
     sky = compositeCloudBank(sky, camera, ray, 2, 0.05,
         vec3(0.34, 0.32, 0.55), vec3(0.95, 0.71, 0.58), islandShadow);
+    mist = backgroundIslandMistSheet(camera, ray, 2, pc.animation.x, sun,
+        pc.islandMist.xy, pc.islands, islandCount);
+    sky = mix(sky, mist.rgb, mist.a);
     // Scene alpha is the ambient-occlusion mask, never background opacity.
     outColor = vec4(sky * pc.skyTint.rgb, 0.0);
 }

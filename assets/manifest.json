@@ -2783,6 +2783,81 @@
       "name": "CrumblingFloorShards",
       "path": "custom/models/crumbling_floor.glb",
       "geometry": "skinned"
+    },
+    {
+      "name": "BackgroundIsland01",
+      "path": "custom/models/background_islands/BackgroundIsland01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BackgroundIsland01_rocks",
+      "path": "custom/models/background_islands/BackgroundIsland01_rocks.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BackgroundIsland01_far",
+      "path": "custom/models/background_islands/BackgroundIsland01_far.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BackgroundIsland02",
+      "path": "custom/models/background_islands/BackgroundIsland02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BackgroundIsland02_rocks",
+      "path": "custom/models/background_islands/BackgroundIsland02_rocks.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BackgroundIsland02_far",
+      "path": "custom/models/background_islands/BackgroundIsland02_far.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BackgroundIsland03",
+      "path": "custom/models/background_islands/BackgroundIsland03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BackgroundIsland03_rocks",
+      "path": "custom/models/background_islands/BackgroundIsland03_rocks.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BackgroundIsland03_far",
+      "path": "custom/models/background_islands/BackgroundIsland03_far.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BackgroundTree01",
+      "path": "custom/models/background_islands/BackgroundTree01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BackgroundTree02",
+      "path": "custom/models/background_islands/BackgroundTree02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BackgroundTree03",
+      "path": "custom/models/background_islands/BackgroundTree03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BackgroundTree04",
+      "path": "custom/models/background_islands/BackgroundTree04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BackgroundTree05",
+      "path": "custom/models/background_islands/BackgroundTree05.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BackgroundTree06",
+      "path": "custom/models/background_islands/BackgroundTree06.glb",
+      "preserveSourceScale": true
     }
   ],
   "animations": [

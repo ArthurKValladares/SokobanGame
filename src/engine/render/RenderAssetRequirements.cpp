@@ -4,6 +4,7 @@
 #include "engine/PistonVisuals.hpp"
 #include "engine/GemVisuals.hpp"
 #include "engine/GroundTileGeometry.hpp"
+#include "engine/render/BackgroundIslands.hpp"
 #include "engine/render/SelectorRenderConfig.hpp"
 
 #include "engine/ActionFeedbackConfig.hpp"
@@ -540,6 +541,14 @@ RenderAssetRequirements puzzleAssetRequirements(
             requirements.requireModel(manifest.modelIdByName(modelName));
         }
     }
+    // The islands under the board are in every frame that draws the sky,
+    // whatever the board holds (renderAssetRequirementsForFrame), so they
+    // are planned with every board and are there when it opens.
+    for (const RenderModel model : resolveBackgroundIslandModels(manifest)) {
+        if (!model.isCube()) {
+            requirements.requireModel(model);
+        }
+    }
     return requirements;
 }
 
@@ -879,6 +888,15 @@ void renderAssetRequirementsForFrame(
     RenderAssetRequirements& requirements)
 {
     requirements.clear();
+    if (frame.lighting.backgroundIslands.enabled && frame.skyCloudsEnabled) {
+        // Asked for whether or not an island is in view this frame, so that
+        // one drifting into view is already there to draw.
+        for (const RenderModel model : frame.backgroundIslandModels) {
+            if (!model.isCube()) {
+                requirements.requireModel(model);
+            }
+        }
+    }
     for (const RenderFrameData::Tile& tile : frame.tiles) {
         requirements.requireModel(tile.model);
         requirements.requireAnimation(tile.animation);

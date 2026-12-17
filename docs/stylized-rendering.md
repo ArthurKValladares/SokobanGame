@@ -283,6 +283,70 @@ under **Tuning > Island shadow**.
 | Drop | How far under the board the shadow is drawn, in tiles. 26 is the nearest bank's own depth, and out of the picture. | 2.5 |
 | Softness | The width of the shadow's soft edge, in tiles. | 1.8 |
 
+## Background islands
+
+Other islands float far below the board: stepped stacks of stone columns
+over a keel of hanging columns, with pale roots down their sides,
+broad-leaved trees on their terraces and loose rocks adrift beside them.
+They are scenery. They stand in two layers, 30 to 46 tiles under the board
+and 62 to 86, among the sky's cloud banks, so the clouds drift over them
+and the depth takes their colour: the nearer ones keep their greens, the
+far ones are little more than shapes in the haze.
+
+There are three island models and six trees, and no two islands in the
+world look alike. Each island has its own turn, size and height, rises and
+falls on its own slow beat, and is wooded by chance: every place a tree can
+stand either carries one or does not, of a kind, turn and size of its own.
+One island is thinly wooded and the next thickly, and an island's trees
+gather toward one side of it. The trees that lean stand on the rims and
+lean outward.
+
+The islands have places in the world, on a grid no one sees, and keep them
+when the camera moves. Which places are taken follows from the board's
+width, height and depth, so a puzzle always has the same islands under it
+and two puzzles of different sizes do not share theirs. A frame can name an
+arrangement of its own with `RenderFrameData::backgroundIslandSeed`.
+
+Three thin sheets of mist lie between the cloud banks, 17, 40 and 70 tiles
+under the board. In open sky a sheet holds nothing. It gathers round each
+island, so an island stands in a veil of its own, with mist in front of it
+and behind, and that is what sets the layers apart in depth.
+
+An island's loose rocks drift: each rises, falls and sways a little on a
+beat of its own, like the debris under the board's ground tiles but far
+enough to show from above.
+
+The islands are lit by the board's sun and ambient fill, the foliage more
+softly than the stone. They are part of the background, like the sky: they
+cast and take no shadows, the cloud light and the island's shadow pass them
+by, and ambient occlusion, outlines, the island mist and the fog never see
+them. On a board that fills the view they show at its edges and through
+its gaps. A frame that draws no sky has none.
+
+Toggle **Background Islands** in the **Lighting** panel. The tunables are in
+[`BackgroundIslandsConfig.hpp`](../src/engine/render/BackgroundIslandsConfig.hpp),
+under **Tuning > Background islands**.
+
+| Control | Effect | Default |
+| --- | --- | --- |
+| Density | The share of the nearer layer's places that hold an island. | 0.6 |
+| Far Density | The same for the far layer. | 0.6 |
+| Tree Share | The share of an island's tree places that carry a tree, before each island's own leaning toward more or fewer. | 0.34 |
+| Rock Drift | How far a loose rock rises and falls, in tiles. | 0.45 |
+| Bob | How far an island itself rises and falls, in tiles. | 0.35 |
+| Haze | The haze an island takes on for each tile it lies under the board. | 0.010 |
+| Haze To Sky | How far the haze's colour follows the sky behind the island instead of plain lavender air. | 0.65 |
+| Mist Opacity | How thick a mist sheet is where it forms. At 0 there is no mist. | 0.45 |
+| Mist Gather | How strongly a sheet gathers round an island. At 0 only the thinnest wisps form there. | 0.44 |
+
+The models are painted, not textured.
+[`tools/make_background_islands.py`](../tools/make_background_islands.py)
+builds them in Blender and writes the places a tree can stand to
+`BackgroundIslandCatalog.hpp`; see
+[`assets/custom/source/background_islands/README.md`](../assets/custom/source/background_islands/README.md).
+An evidence capture freezes the effect clock, so it shows the rocks and the
+mist where they start unless `--evidence-animate` is given.
+
 ## Bloom
 
 Bloom has two scales. A tight core, a few pixels wide, keeps a highlight
