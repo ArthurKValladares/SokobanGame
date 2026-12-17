@@ -96,11 +96,20 @@ struct StateDelta {
         bool operator==(const WardrobeChange&) const = default;
     };
 
+    struct PistonChange {
+        std::size_t index = 0;
+        GameState::Piston before;
+        GameState::Piston after;
+
+        bool operator==(const PistonChange&) const = default;
+    };
+
     std::vector<Change<GameState::Player>> players;
     std::vector<Change<GameState::Movable>> movables;
     std::vector<Change<GameState::Enemy>> enemies;
     std::vector<ElevatorChange> elevators;
     std::vector<MinecartChange> minecarts;
+    std::vector<PistonChange> pistons;
     std::vector<WardrobeChange> wardrobes;
     struct ButtonChange {
         std::vector<GridPosition3> before;

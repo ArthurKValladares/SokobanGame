@@ -410,6 +410,13 @@ void ReservationTable::release(std::size_t actionId)
     });
 }
 
+void ReservationTable::holdUntilCompletion(std::size_t actionId)
+{
+    const auto entry = std::ranges::find(entries_, actionId, &Entry::actionId);
+    if (entry == entries_.end()) return;
+    for (auto& cell : entry->reservations.cells) cell.lastStep.reset();
+}
+
 void ReservationTable::clear()
 {
     entries_.clear();

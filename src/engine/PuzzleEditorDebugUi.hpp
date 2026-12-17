@@ -89,6 +89,7 @@ private:
     void drawGateSettings(PuzzleEditor& editor);
     void drawLecternSettings(PuzzleEditor& editor);
     void drawLockPlateSettings(PuzzleEditor& editor);
+    void drawPistonSettings(PuzzleEditor& editor);
     void drawElevatorSettings(PuzzleEditor& editor);
     void drawMinecartSettings(PuzzleEditor& editor);
     // The two halves of the decoration palette: the mesh library, and the

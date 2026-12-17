@@ -202,6 +202,12 @@ Json stateJson(
                 { "phase", minecart.phase },
             });
     }
+    if (!state.pistons.empty()) {
+        result["pistons"] = Json::array();
+        for (const auto& piston : state.pistons) {
+            result["pistons"].push_back({ { "extended", piston.extended } });
+        }
+    }
     for (const auto& wardrobe : state.wardrobes) {
         result["wardrobes"].push_back(
             {
@@ -317,6 +323,11 @@ void parseState(const Json& value, GameState& output,
             { .cell = parseCell(item.at("cell")),
               .phase = exactInteger<uint16_t>(item.at("phase")) });
     }
+    if (value.contains("pistons")) {
+        for (const auto& item : array("pistons")) {
+            state.pistons.push_back({ .extended = item.at("extended").get<bool>() });
+        }
+    }
     for (const auto& item : array("wardrobes")) {
         const std::optional<CharacterType> character =
             characterTypeFromName(item.at("character").get<std::string>());
@@ -407,6 +418,20 @@ std::uint64_t puzzleDigest(const Puzzle::Definition& definition)
             std::to_string(rotator.cell.y) + "," +
             std::to_string(rotator.cell.z) + ":";
         for (GridPosition3 plate : rotator.pressurePlates) {
+            text += " " + std::to_string(plate.x) + "," +
+                std::to_string(plate.y) + "," + std::to_string(plate.z);
+        }
+        hashBytes(hash, text + "\n");
+    }
+    std::vector<Puzzle::Piston> pistons = definition.pistons;
+    std::ranges::sort(pistons, {}, [&](const Puzzle::Piston& piston) {
+        return cellOrder(piston.cell);
+    });
+    for (auto& piston : pistons) {
+        std::ranges::sort(piston.pressurePlates, {}, cellOrder);
+        std::string text = "@piston " + std::to_string(piston.cell.x) + "," +
+            std::to_string(piston.cell.y) + "," + std::to_string(piston.cell.z) + ":";
+        for (const auto plate : piston.pressurePlates) {
             text += " " + std::to_string(plate.x) + "," +
                 std::to_string(plate.y) + "," + std::to_string(plate.z);
         }

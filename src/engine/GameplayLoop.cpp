@@ -67,7 +67,8 @@ void startPresentation(
             actionId,
             presentation.buildActionPresentation(
                 source, started->legs, &puzzle, &started->portalTransits,
-                session.stepDurationSeconds(), started->crystalChanges));
+                session.stepDurationSeconds(), started->crystalChanges, started->pistonChanges,
+                started->pulsedButtons));
         // Re-fetched after every mutation: the setters write through the
         // scheduler, and holding a pointer across them invites a stale read.
         started = session.findInFlight(actionId);
@@ -79,13 +80,14 @@ void startPresentation(
     }
     session.setActionPresentationLegEnds(actionId, physicalActionLegEnds(
         puzzle, started->plan, started->legs,
-        started->mechanicalDurationSeconds, session.stepDurationSeconds()));
+        started->mechanicalDurationSeconds, session.stepDurationSeconds(), started->pistonChanges));
     started = session.findInFlight(actionId);
     session.setActionSoundCues(actionId, started->silentReset
         ? std::vector<GameplaySoundCue> {}
         : presentation.buildActionSoundCues(
             puzzle, started->plan, started->legs, started->portalTransits,
-            started->mechanicalDurationSeconds, session.stepDurationSeconds(), started->turretShots));
+            started->mechanicalDurationSeconds, session.stepDurationSeconds(), started->turretShots,
+            started->pistonChanges, started->pulsedButtons));
     started = session.findInFlight(actionId);
     session.setActionFeedbackCues(
         actionId, presentation.buildActionFeedbackCues(puzzle, started->plan));
@@ -94,7 +96,7 @@ void startPresentation(
     presentation.scheduleWaterEntries(
         puzzle, started->plan, started->legs,
         started->mechanicalDurationSeconds, started->elapsedSeconds,
-        session.stepDurationSeconds());
+        session.stepDurationSeconds(), started->pistonChanges);
     presentation.scheduleRockScratches(
         puzzle, started->plan, started->elapsedSeconds);
     presentation.scheduleRoundRockSkips(

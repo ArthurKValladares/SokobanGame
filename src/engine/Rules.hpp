@@ -152,15 +152,23 @@ struct GameState {
         bool operator==(const Wardrobe&) const = default;
     };
 
+    struct Piston {
+        bool extended = false;
+
+        bool operator==(const Piston&) const = default;
+    };
+
     std::vector<Player> players;
     std::vector<Movable> movables;
     std::vector<Enemy> enemies;
     std::vector<Elevator> elevators;
     std::vector<Minecart> minecarts;
+    std::vector<Piston> pistons;
     std::vector<Wardrobe> wardrobes;
-    // Button pulses remain high through the next world step, then expire.
-    // Eligibility is sampled before reflection, so copies cannot press newly
-    // reached buttons during the same Activate action.
+    // Button signals are high only while Activate resolves its ON phase.
+    // The OFF phase settles before the action returns. Legacy snapshots may
+    // retain pulses until the next world step. Eligibility is sampled before
+    // reflection, so copies cannot press newly reached buttons in that action.
     std::vector<GridPosition3> activeButtons;
     // Levers latch until another Activate action toggles them off. Cells are
     // stored in Puzzle::pressurePlates() order, independent of hero order.
@@ -247,6 +255,16 @@ struct CrystalChange {
     bool operator==(const CrystalChange&) const = default;
 };
 
+// A committed actuator pose change, in rule-resolution order. The fixed
+// base cell identifies the piston even when a stroke retracts again before
+// the action ends. Presentation metadata only; never part of GameState.
+struct PistonChange {
+    GridPosition3 cell {};
+    bool extended = false;
+
+    bool operator==(const PistonChange&) const = default;
+};
+
 struct StepResult {
     GameState state;
     std::vector<TurretShot> turretShots;
@@ -257,6 +275,7 @@ struct StepResult {
     bool pressurePlateActivityChanged = false;
     // An input-driven move actually displaced another player.
     bool playerPushedAlly = false;
+    std::vector<PistonChange> pistonChanges;
 
     bool operator==(const StepResult&) const = default;
 };
@@ -471,6 +490,18 @@ struct MirrorFaces {
     const Puzzle& puzzle,
     const GameState& state,
     const Puzzle::Minecart& minecart);
+[[nodiscard]] bool isPistonEngaged(
+    const Puzzle& puzzle, const GameState& state, const Puzzle::Piston& piston);
+[[nodiscard]] GridPosition3 pistonHeadCell(
+    const Puzzle& puzzle, const Puzzle::Piston& piston);
+// An End authored one layer above a movable stays on that original support.
+// An End covered by a unit in its own cell remains part of the fixed floor.
+[[nodiscard]] std::optional<std::size_t> endSupportMovableIndex(
+    const Puzzle& puzzle, GridPosition3 authoredEnd);
+// Authored End cells are stable identities. A missing or destroyed support
+// removes its End from the live world without satisfying that goal.
+[[nodiscard]] std::optional<GridPosition3> endCell(
+    const Puzzle& puzzle, const GameState& state, GridPosition3 authoredEnd);
 // A puzzle is solved when every living hero stands on an End and every End
 // holds a hero. A puzzle with more Ends than heroes needs hero copies (mirrors)
 // to be solved. Pressure plates now control Gates rather than completion.
@@ -517,6 +548,10 @@ struct MirrorActivationPreview {
     std::vector<EntityId> forcePushedMovables {};
     std::vector<EntityId> forcePushPlayers {};
     bool rotatedEmitters = false;
+    std::vector<PistonChange> pistonChanges;
+    // Sampled before reflections or device shoves, retained for presentation
+    // after the logical pulse has already returned to its OFF state.
+    std::vector<GridPosition3> pulsedButtons;
 
     bool operator==(const MirrorActivationPreview&) const = default;
 };
@@ -553,9 +588,11 @@ struct InvalidMirrorPreview {
 // Engineers pick up the live gem underfoot, or place their most recently
 // picked-up gem into an empty receiver underfoot. An optional controller
 // restricts the transaction to that independently controlled hero group.
+// The optional sink appends committed piston transitions in resolution order.
 [[nodiscard]] std::optional<GameState> handleGem(
     const Puzzle& puzzle, const GameState& state,
-    std::optional<EntityId> controller = std::nullopt);
+    std::optional<EntityId> controller = std::nullopt,
+    std::vector<PistonChange>* pistonChanges = nullptr);
 
 // Each magic mirror reflects the closest visible live unit across its two
 // rays; equally close units conflict. Plain mirrors take no part. All

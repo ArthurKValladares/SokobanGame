@@ -326,7 +326,7 @@ GameState gameStateFromJson(const Json& value, std::string_view context)
 {
     rejectUnknownProperties(
         value,
-        { "players", "movables", "enemies", "elevators", "minecarts", "wardrobes",
+        { "players", "movables", "enemies", "elevators", "minecarts", "pistons", "wardrobes",
             "activeButtons", "activeLevers", "unlockedGates", "collectedPowerups", "crumbledFloors" },
         context);
     GameState state;
@@ -489,6 +489,16 @@ GameState gameStateFromJson(const Json& value, std::string_view context)
         }
     }
 
+    if (value.contains("pistons")) {
+        const Json& pistons = value["pistons"];
+        if (!pistons.is_array()) fail(context, "property 'pistons' must be an array");
+        for (std::size_t i = 0; i < pistons.size(); ++i) {
+            const std::string pistonContext = std::string(context) +
+                ".pistons[" + std::to_string(i) + "]";
+            rejectUnknownProperties(pistons[i], { "extended" }, pistonContext);
+            state.pistons.push_back({ boolProperty(pistons[i], "extended", pistonContext) });
+        }
+    }
     if (value.contains("wardrobes")) {
         const Json& wardrobes = value["wardrobes"];
         if (!wardrobes.is_array()) {
@@ -664,6 +674,14 @@ OrderedJson gameStateToJson(const GameState& state)
             item["cell"] = positionToJson(minecart.cell);
             item["phase"] = minecart.phase;
             minecarts.push_back(std::move(item));
+        }
+    }
+    if (!state.pistons.empty()) {
+        OrderedJson& pistons = result["pistons"] = arrayWithCapacity(state.pistons.size());
+        for (const auto& piston : state.pistons) {
+            OrderedJson item = objectWithCapacity(1);
+            item["extended"] = piston.extended;
+            pistons.push_back(std::move(item));
         }
     }
     if (!state.wardrobes.empty()) {

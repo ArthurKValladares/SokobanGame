@@ -43,6 +43,58 @@ struct Board {
     }
 };
 
+void testButtonPulseSoundsIncludeBothGateEdgesAndRotatorTurns()
+{
+    TEST("buttonPulseSoundsIncludeBothGateEdgesAndRotatorTurns");
+    constexpr GridPosition3 button { 0, 0, 1 }, rotator { 2, 0, 1 }, gate { 5, 0, 1 };
+    for (const bool startOpen : { false, true }) {
+        Board board(Puzzle::loadFromDefinition({
+            .layers = { { "........" }, { "C R  G  " } },
+            .gates = { { .cell = gate, .pressurePlates = { button }, .startOpen = startOpen } },
+            .rotators = { { .cell = rotator, .pressurePlates = { button } } },
+            .plates = { { .cell = button, .tile = TileType::Button },
+                { .cell = rotator, .tile = TileType::RotatorClockwise } },
+        }, "button pulse mechanism audio"));
+        for (int pulse = 0; pulse < 2; ++pulse) {
+            const auto result = board.update({ .interactPressed = true }, 0.5f);
+            CHECK(count(result.sounds, GameplaySound::ButtonPress) == 1);
+            CHECK(count(result.sounds, GameplaySound::GateOpen) == 1);
+            CHECK(count(result.sounds, GameplaySound::GateClose) == 1);
+            CHECK(count(result.sounds, GameplaySound::RotatorTurn) == 1);
+            CHECK(board.session.state().activeButtons.empty());
+            CHECK(rules::isGateOpen(board.puzzle, board.session.state(), board.puzzle.gates().front()) == startOpen);
+            CHECK(board.session.state().movables.front().quarterTurns == pulse + 1);
+            CHECK(board.update({}, 0.5f).sounds.empty());
+        }
+        const auto undo = board.update({ .undoPressed = true }, 0.5f);
+        CHECK(count(undo.sounds, GameplaySound::ButtonPress) == 0);
+        CHECK(count(undo.sounds, GameplaySound::GateOpen) == 0);
+        CHECK(count(undo.sounds, GameplaySound::GateClose) == 0);
+        CHECK(count(undo.sounds, GameplaySound::RotatorTurn) == 0);
+    }
+}
+
+void testGemHandlingOnAButtonDoesNotInventAPulse()
+{
+    TEST("gemHandlingOnAButtonDoesNotInventAPulse");
+    constexpr GridPosition3 button { 1, 0, 1 };
+    Puzzle::Definition definition {
+        .layers = { { "...." }, { "C   " } },
+        .plates = { { .cell = button, .tile = TileType::Button } },
+        .character = CharacterType::Engineer,
+    };
+    definition.layers[1][0][1] = tileTypeToChar(TileType::Gem);
+    Board board(Puzzle::loadFromDefinition(definition, "gem over button audio"));
+    const auto walked = board.update({ .right = { .pressed = true } }, 0.5f);
+    CHECK(count(walked.sounds, GameplaySound::ButtonPress) == 0);
+    CHECK(board.session.state().players.front().cell == button);
+    const auto pickedUp = board.update({ .handleGemPressed = true }, 0.5f);
+    CHECK(count(pickedUp.sounds, GameplaySound::ButtonPress) == 0);
+    CHECK(board.session.state().players.front().carriedGems.size() == 1);
+    CHECK(board.session.state().activeButtons.empty());
+    CHECK(!board.presentation.controlActivation(button));
+}
+
 void testLeversAndLocksHaveDirectionalEdgesWithoutLatchedRepetition()
 {
     TEST("leversAndLocksHaveDirectionalEdgesWithoutLatchedRepetition");
@@ -93,6 +145,39 @@ void testGoalsSpeakOnOccupancyEdgesAndCoalesceMultipleHeroes()
     cues.clear();
     appendMechanismSoundCues(cues, puzzle, action, {}, 0.1f);
     CHECK(cues.empty());
+}
+
+void testGoalsRideTheirRockWithoutSpuriousOccupancySounds()
+{
+    TEST("goalsRideTheirRockWithoutSpuriousOccupancySounds");
+    const auto puzzle = Puzzle::loadFromLayers({
+        { "....." }, { "CR   " }, { " E   " },
+    }, "moving goal audio");
+    ActionPlan action;
+    action.before = rules::initialState(puzzle);
+    action.before.players.front().cell = { 1, 0, 2 };
+    action.after = action.before;
+    ++action.after.movables.front().cell.x;
+    ++action.after.players.front().cell.x;
+    std::vector<GameplaySoundCue> cues;
+    appendMechanismSoundCues(cues, puzzle, action, {}, 0.1f);
+    CHECK(count(cues, GameplaySound::GoalEnter) == 0);
+    CHECK(count(cues, GameplaySound::GoalLeave) == 0);
+
+    action.before = action.after;
+    ++action.after.players.front().cell.x;
+    cues.clear();
+    appendMechanismSoundCues(cues, puzzle, action, {}, 0.1f);
+    CHECK(count(cues, GameplaySound::GoalLeave) == 1);
+    const auto leave = std::ranges::find(cues, GameplaySound::GoalLeave, &GameplaySoundCue::sound);
+    if (leave != cues.end()) CHECK(leave->source.position == Vec3({ 2, 0, 2 }));
+
+    std::swap(action.before, action.after);
+    cues.clear();
+    appendMechanismSoundCues(cues, puzzle, action, {}, 0.1f);
+    CHECK(count(cues, GameplaySound::GoalEnter) == 1);
+    const auto enter = std::ranges::find(cues, GameplaySound::GoalEnter, &GameplaySoundCue::sound);
+    if (enter != cues.end()) CHECK(enter->source.position == Vec3({ 2, 0, 2 }));
 }
 
 void testRedUnlockHasOneGateOpenSoundWithoutMovementOrBlockedFeedback()
@@ -419,8 +504,11 @@ void testMovementBedsRequireForwardPhysicalMotionAndTheRightSurface()
 int main()
 {
     testRedUnlockHasOneGateOpenSoundWithoutMovementOrBlockedFeedback();
+    testButtonPulseSoundsIncludeBothGateEdgesAndRotatorTurns();
+    testGemHandlingOnAButtonDoesNotInventAPulse();
     testLeversAndLocksHaveDirectionalEdgesWithoutLatchedRepetition();
     testGoalsSpeakOnOccupancyEdgesAndCoalesceMultipleHeroes();
+    testGoalsRideTheirRockWithoutSpuriousOccupancySounds();
     testCartTripHasOneDepartureArrivalAndRearClearGateClose();
     testElevatorDepartureAndArrivalFollowItsActualPlatformTrack();
     testRobotReversalAndBardPulseRequireActualRuleOutcomes();

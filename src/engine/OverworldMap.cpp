@@ -842,6 +842,14 @@ void OverworldMap::composeScreenGrid(
             }
             composed.rotators.push_back(std::move(translated));
         }
+        for (const Puzzle::Piston& authored : screen.definition.pistons) {
+            Puzzle::Piston translated = authored;
+            translated.cell = translate(screen, authored.cell);
+            for (GridPosition3& plate : translated.pressurePlates) {
+                plate = translate(screen, plate);
+            }
+            composed.pistons.push_back(std::move(translated));
+        }
         for (const Puzzle::LockPlate& authored : screen.definition.lockPlates) {
             Puzzle::LockPlate translated = authored;
             translated.cell = translate(screen, authored.cell);

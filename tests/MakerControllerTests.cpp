@@ -282,6 +282,27 @@ struct Fixture {
     MakerController maker;
 };
 
+std::vector<UiRect> connectInspectorButtons(const Fixture& fixture)
+{
+    const auto palette = MakerView::layout(fixture.host.pixelSize, fixture.userScale).palette;
+    const float width = (palette.size.x - 26.0f * fixture.userScale) * 0.5f;
+    std::vector<UiRect> buttons;
+    for (const auto& draw : fixture.ui.drawData().commands) {
+        if (draw.kind != UiDrawKind::FontGlyph || !draw.clip) continue;
+        const auto bounds = *draw.clip;
+        if (std::abs(bounds.size.x - width) > 0.01f ||
+            std::abs(bounds.size.y - 29.0f * fixture.userScale) > 0.01f ||
+            bounds.position.x < palette.position.x || bounds.position.y < palette.position.y)
+            continue;
+        if (std::ranges::find(buttons, bounds) == buttons.end()) buttons.push_back(bounds);
+    }
+    std::ranges::sort(buttons, [](const UiRect& left, const UiRect& right) {
+        return left.position.y != right.position.y ? left.position.y < right.position.y
+                                                   : left.position.x < right.position.x;
+    });
+    return buttons;
+}
+
 void testOpeningCreatesAnEditableSession(const FontAtlas& font)
 {
     TEST("openingCreatesAnEditableSession");
@@ -2373,6 +2394,119 @@ void testTileVariationPopupOwnsBoardInput(const FontAtlas& font)
     CHECK(session.editor().tileRotationQuarterTurns({ 8, 6, 1 }) == 2);
 }
 
+void testConnectButtonPistonsDisconnectAndDeselectThroughNativeControls(const FontAtlas& font)
+{
+    TEST("native Connect controls disconnect a button from all pistons or one piston independently");
+    using Kind = PuzzleEditor::LinkEndpointKind;
+    Fixture fixture(font);
+    auto& maker = fixture.maker;
+    auto& session = maker.session();
+    const auto& editor = session.editor();
+    CHECK(session.newDraft(12, 8));
+    constexpr GridPosition3 button { 2, 4, 1 }, first { 6, 4, 1 }, second { 9, 4, 1 };
+    const auto paint = [&](GridPosition3 cell, TileType tile) {
+        session.selectTile(tile);
+        fixture.click({ cell.x, cell.y });
+    };
+    paint(button, TileType::ButtonNorth);
+    paint(first, TileType::PistonEast);
+    paint(second, TileType::PistonEast);
+    session.setTool(MakerSession::Tool::Connect);
+    fixture.frame({});
+    for (const auto piston : { first, second }) {
+        fixture.click({ piston.x, piston.y });
+        fixture.click({ button.x, button.y });
+    }
+    CHECK(editor.linkSourcesForDevice(first) == std::vector<GridPosition3> { button });
+    CHECK(editor.linkSourcesForDevice(second) == std::vector<GridPosition3> { button });
+    const auto connected = editor.documentDefinition();
+    // Clicking an existing connection selects that endpoint, so the button
+    // can be inspected after adding it as a source to several pistons.
+    fixture.click({ button.x, button.y });
+    CHECK(session.selectedLinkEndpoint() == PuzzleEditor::LinkEndpoint({ button, Kind::Source }));
+    auto controls = connectInspectorButtons(fixture);
+    CHECK(controls.size() == 5); // New, Rename, Color, Disconnect, Deselect.
+    if (controls.size() != 5) return;
+    fixture.clickUi(controls[3].position + controls[3].size * 0.5f);
+    CHECK(editor.linkSourcesForDevice(first).empty());
+    CHECK(editor.linkSourcesForDevice(second).empty());
+    CHECK(session.selectedLinkEndpoint() == PuzzleEditor::LinkEndpoint({ button, Kind::Source }));
+    fixture.frame({});
+    CHECK(editor.devicesDrivenBy(button).empty());
+    CHECK(session.undo());
+    CHECK(editor.documentDefinition() == connected);
+    fixture.frame({});
+
+    fixture.click({ first.x, first.y });
+    CHECK(session.selectedLinkEndpoint() == PuzzleEditor::LinkEndpoint({ first, Kind::Device }));
+    controls = connectInspectorButtons(fixture);
+    CHECK(controls.size() == 5);
+    if (controls.size() != 5) return;
+    fixture.clickUi(controls[3].position + controls[3].size * 0.5f);
+    CHECK(editor.linkSourcesForDevice(first).empty());
+    CHECK(editor.linkSourcesForDevice(second) == std::vector<GridPosition3> { button });
+    fixture.frame({});
+    CHECK(editor.linkSourcesForDevice(first).empty());
+    CHECK(session.undo());
+    CHECK(editor.documentDefinition() == connected);
+    fixture.frame({});
+    controls = connectInspectorButtons(fixture);
+    CHECK(controls.size() == 5);
+    if (controls.size() != 5) return;
+    const auto revision = session.editRevision();
+    fixture.clickUi(controls[4].position + controls[4].size * 0.5f);
+    CHECK(!session.selectedLinkEndpoint());
+    CHECK(editor.documentDefinition() == connected && session.editRevision() == revision);
+    fixture.frame({});
+    CHECK(!session.selectedLinkEndpoint());
+    fixture.rightClick({ first.x, first.y });
+    CHECK(session.tileProperties() && session.tileProperties()->cell == first);
+    CHECK(!session.selectedLinkEndpoint());
+}
+
+void testConnectInspectorCommandsConsumeSimultaneousBoardActivation(const FontAtlas& font)
+{
+    TEST("Disconnect and Deselect consume their frame before the board cursor can reconnect or reselect");
+    Fixture fixture(font);
+    auto& session = fixture.maker.session();
+    CHECK(session.newDraft(10, 8));
+    constexpr GridPosition3 button { 2, 4, 1 }, piston { 6, 4, 1 };
+    session.selectTile(TileType::ButtonNorth);
+    fixture.click({ button.x, button.y });
+    session.selectTile(TileType::PistonEast);
+    fixture.click({ piston.x, piston.y });
+    session.setTool(MakerSession::Tool::Connect);
+    fixture.frame({});
+    fixture.click({ piston.x, piston.y });
+    fixture.click({ button.x, button.y });
+    InputRouter::Frame focusBoard;
+    focusBoard.makerBoard.togglePressed = true;
+    fixture.frame(focusBoard, { .position = FakeHost::cellCenter(fixture.scene(), { button.x, button.y }) });
+    fixture.frame({});
+    CHECK(fixture.maker.boardCursorFocused());
+    const auto clickWithBoardActivation = [&](UiRect bounds) {
+        const auto point = bounds.position + bounds.size * 0.5f;
+        fixture.frame({}, { .position = point, .down = true, .pressedAt = point });
+        InputRouter::Frame release;
+        release.makerBoard.activatePressed = true;
+        fixture.frame(release, { .position = point, .releasedAt = point });
+        fixture.frame({}, { .position = point });
+    };
+    auto controls = connectInspectorButtons(fixture);
+    CHECK(controls.size() == 5);
+    if (controls.size() != 5) return;
+    clickWithBoardActivation(controls[3]);
+    CHECK(session.editor().linkSourcesForDevice(piston).empty());
+    CHECK(session.undo());
+    fixture.frame({});
+    controls = connectInspectorButtons(fixture);
+    CHECK(controls.size() == 5);
+    if (controls.size() != 5) return;
+    clickWithBoardActivation(controls[4]);
+    CHECK(!session.selectedLinkEndpoint());
+    CHECK(session.editor().linkSourcesForDevice(piston) == std::vector<GridPosition3> { button });
+}
+
 void testConnectRedEmitterColorsGatesInEitherOrder(const FontAtlas& font)
 {
     TEST("connectRedEmitterColorsGatesInEitherOrder");
@@ -2686,6 +2820,8 @@ int main()
     testDecorationPalettePaintAndErase(font);
     testTileVariationPopupOwnsBoardInput(font);
     testConnectRedEmitterColorsGatesInEitherOrder(font);
+    testConnectButtonPistonsDisconnectAndDeselectThroughNativeControls(font);
+    testConnectInspectorCommandsConsumeSimultaneousBoardActivation(font);
     testDecorationGhostDoesNotPreviewTerrainDeletion(font);
     testViewportPanLimit();
     testPanningAndZoomingKeepTheBoardOnScreen(font);

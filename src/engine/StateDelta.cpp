@@ -255,6 +255,11 @@ StateDelta StateDelta::between(
     collect<EntityKind::Enemy>(before.enemies, after.enemies, delta.enemies);
     collectElevators(before, after, delta.elevators);
     collectMinecarts(before, after, delta.minecarts);
+    for (std::size_t i = 0; i < std::min(before.pistons.size(), after.pistons.size()); ++i) {
+        if (before.pistons[i] != after.pistons[i]) {
+            delta.pistons.push_back({ i, before.pistons[i], after.pistons[i] });
+        }
+    }
     collectWardrobes(before, after, delta.wardrobes);
     if (before.activeButtons != after.activeButtons) {
         delta.buttons = ButtonChange { before.activeButtons, after.activeButtons };
@@ -292,6 +297,11 @@ void StateDelta::applyTo(GameState& state) const
             state.minecarts[change.index] = change.after;
         }
     }
+    for (const PistonChange& change : pistons) {
+        if (change.index < state.pistons.size()) {
+            state.pistons[change.index] = change.after;
+        }
+    }
     for (const WardrobeChange& change : wardrobes) {
         const auto found = std::ranges::find(
             state.wardrobes, change.cell, &GameState::Wardrobe::cell);
@@ -303,6 +313,11 @@ void StateDelta::applyTo(GameState& state) const
 
 StateDelta StateDelta::inverted() const
 {
+    std::vector<PistonChange> invertedPistons;
+    invertedPistons.reserve(pistons.size());
+    for (const PistonChange& change : pistons) {
+        invertedPistons.push_back({ change.index, change.after, change.before });
+    }
     std::vector<ElevatorChange> invertedElevators;
     invertedElevators.reserve(elevators.size());
     for (const ElevatorChange& change : elevators) {
@@ -336,6 +351,7 @@ StateDelta StateDelta::inverted() const
         .enemies = invert(enemies),
         .elevators = std::move(invertedElevators),
         .minecarts = std::move(invertedMinecarts),
+        .pistons = std::move(invertedPistons),
         .wardrobes = std::move(invertedWardrobes),
         .buttons = buttons
             ? std::optional<ButtonChange> { { buttons->after, buttons->before } }
@@ -352,7 +368,7 @@ StateDelta StateDelta::inverted() const
 bool StateDelta::empty() const
 {
     return players.empty() && movables.empty() && enemies.empty() &&
-        elevators.empty() && minecarts.empty() &&
+        elevators.empty() && minecarts.empty() && pistons.empty() &&
         wardrobes.empty() && !buttons && !levers && gateUnlocks.empty() &&
         powerupCollections.empty() && crumbledFloors.empty();
 }

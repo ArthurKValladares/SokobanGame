@@ -10,6 +10,9 @@
 #include "engine/FrameArena.hpp"
 #include "engine/AssetManifest.hpp"
 #include "engine/GateEffect.hpp"
+#include "engine/PistonVisuals.hpp"
+#include "engine/PhysicalAudio.hpp"
+#include "engine/PlayerProfile.hpp"
 #include "engine/PresentationSettings.hpp"
 #include "engine/RenderFrameBuilder.hpp"
 #include "engine/RenderFrameParts.hpp"
@@ -49,6 +52,10 @@ const AssetManifest& testManifest(bool components = false)
         { "name": "Knight", "path": "k.glb", "geometry": "skinned" },
         { "name": "Ladder", "path": "ladder.glb", "preserveSourceScale": true },
         { "name": "PulseButton", "path": "pulse_button.glb", "preserveSourceScale": true },
+        { "name": "Piston", "path": "piston.glb", "preserveSourceScale": true },
+        { "name": "PistonBase", "path": "piston_base.glb", "preserveSourceScale": true },
+        { "name": "PistonRod", "path": "piston_rod.glb", "preserveSourceScale": true },
+        { "name": "PistonHead", "path": "piston_head.glb", "preserveSourceScale": true },
         { "name": "LeverOff", "path": "lever_off.glb", "preserveSourceScale": true },
         { "name": "LeverOn", "path": "lever_on.glb", "preserveSourceScale": true },
         { "name": "Thief", "path": "d.glb", "geometry": "skinned" },
@@ -75,6 +82,10 @@ const AssetManifest& testManifest(bool components = false)
       ],
       "tiles": [
         { "tile": "Wall", "model": "Bricks" },
+        { "tile": "Piston North", "model": "Piston" },
+        { "tile": "Piston East", "model": "Piston" },
+        { "tile": "Piston South", "model": "Piston" },
+        { "tile": "Piston West", "model": "Piston" },
         { "tile": "Force Push", "model": "PowerupForcePush" },
         { "tile": "Rotator", "model": "PowerupRotator" },
         { "tile": "Robot North", "model": "Robot" },
@@ -1369,10 +1380,414 @@ void testRobotEditorAndThumbnailUseFrozenDrivePose()
     CHECK(decor.animationTimeSeconds == 0.0f);
 }
 
+void testPistonsFaceTheirWorkingCellsInThumbnailsAndMaker()
+{
+    TEST("pistonsFaceTheirWorkingCellsInThumbnailsAndMaker");
+    const auto& manifest = testManifest();
+    const auto model = manifest.modelIdByName("Piston");
+    constexpr std::array variants { TileType::PistonNorth, TileType::PistonEast,
+        TileType::PistonSouth, TileType::PistonWest };
+    constexpr std::array<uint32_t, 4> rotations { 2, 3, 0, 1 };
+    constexpr GridPosition3 cell { 2, 2, 1 };
+    constexpr Vec3 linkColor { 0.24f, 0.72f, 0.91f };
+    for (std::size_t index = 0; index < variants.size(); ++index) {
+        const auto tile = variants[index];
+        CHECK(manifest.modelForTile(tile) == model);
+        CHECK(manifest.model(model).preserveSourceScale);
+        CHECK(tileThumbnails::shouldBake(tile));
+        const auto baked = tileThumbnails::buildBakeFrame(tile, manifest, {});
+        const auto thumbnail = std::ranges::find(baked.tiles, model,
+            &RenderFrameData::Tile::model);
+        CHECK(thumbnail != baked.tiles.end());
+        if (thumbnail != baked.tiles.end()) {
+            CHECK(thumbnail->modelRotationQuarterTurns == rotations[index]);
+            CHECK(thumbnail->height == 1.0f);
+        }
+        PuzzleEditor editor;
+        editor.newDocument(5, 5, false);
+        editor.setActiveLinkColor(linkColor);
+        CHECK(editor.setCell(cell, tile));
+        const auto frame = RenderFrameBuilder::buildEditor({
+            .manifest = manifest, .editor = editor, .settings = {},
+        });
+        const auto visual = std::ranges::find_if(frame.tiles, [&](const auto& candidate) {
+            return candidate.cell == cell && candidate.model == model && !candidate.pickOnly;
+        });
+        CHECK(visual != frame.tiles.end());
+        if (visual != frame.tiles.end()) {
+            CHECK(visual->modelRotationQuarterTurns == rotations[index]);
+            CHECK(visual->color == Vec4({ linkColor.x, linkColor.y, linkColor.z, 1.0f }));
+            CHECK(visual->pickable && visual->interactionOutline);
+        }
+    }
+}
+
+void testPistonHeadAndShaftFollowRecordedExtensionAndUndo()
+{
+    TEST("pistonHeadAndShaftFollowRecordedExtensionAndUndo");
+    const auto& manifest = testManifest();
+    const auto& settings = testSettings();
+    const auto parts = *pistonModelParts(manifest);
+    constexpr GridPosition3 cell { 2, 2, 1 };
+    constexpr std::array variants { TileType::PistonNorth, TileType::PistonEast,
+        TileType::PistonSouth, TileType::PistonWest };
+    constexpr std::array<Vec2, 4> directions {
+        Vec2 { 0, -1 }, Vec2 { 1, 0 }, Vec2 { 0, 1 }, Vec2 { -1, 0 },
+    };
+    const auto near = [](float actual, float expected) {
+        CHECK(std::abs(actual - expected) < 0.0001f);
+    };
+    for (std::size_t index = 0; index < variants.size(); ++index) {
+        PuzzleEditor editor;
+        editor.newDocument(5, 5, false);
+        CHECK(editor.setCell(cell, variants[index]));
+        const auto puzzle = editor.documentToPuzzle();
+        const auto required = renderAssetRequirementsForPuzzle(puzzle, manifest);
+        CHECK(required.contains(manifest.modelForTile(variants[index])));
+        CHECK(required.contains(parts.base));
+        CHECK(required.contains(parts.rod));
+        CHECK(required.contains(parts.head));
+        auto before = rules::initialState(puzzle);
+        CHECK(before.pistons.size() == 1);
+        if (before.pistons.size() != 1) continue;
+        before.pistons[0].extended = false;
+        auto after = before;
+        after.pistons[0].extended = true;
+        GameplayPresentation presentation;
+        presentation.resetEntities(before);
+        GameplaySession::Action forward {
+            .before = before, .after = after, .durationSeconds = 0.4f,
+        };
+        forward.presentation = presentation.buildActionPresentation(forward, &puzzle);
+        const auto control = std::ranges::find(forward.presentation.controls, cell,
+            &ActionControlTrack::cell);
+        CHECK(control != forward.presentation.controls.end());
+        if (control != forward.presentation.controls.end()) {
+            CHECK(control->from == 0.0f && control->to == 1.0f);
+        }
+        const auto checkPose = [&](const GameState& state, float amount) {
+            const auto frame = RenderFrameBuilder::buildGameplay({
+                .manifest = manifest, .puzzle = puzzle, .state = state,
+                .projectedState = state, .presentation = presentation, .settings = settings,
+            });
+            const auto find = [&](RenderModel model) {
+                return std::ranges::find_if(frame.tiles, [&](const auto& tile) {
+                    return tile.cell == cell && tile.model == model;
+                });
+            };
+            const auto base = find(parts.base);
+            const auto head = find(parts.head);
+            const auto rod = find(parts.rod);
+            CHECK(base != frame.tiles.end() && head != frame.tiles.end() && rod != frame.tiles.end());
+            CHECK(find(manifest.modelForTile(variants[index])) == frame.tiles.end());
+            if (base == frame.tiles.end() || head == frame.tiles.end() || rod == frame.tiles.end()) return;
+            CHECK(base->position == Vec2({ 2.0f, 2.0f }));
+            near(head->position.x, 2.0f + directions[index].x * amount);
+            near(head->position.y, 2.0f + directions[index].y * amount);
+            CHECK(head->cell == cell && base->cell == cell);
+            CHECK(rod->modelTransform.has_value() && !rod->pickable);
+            if (rod->modelTransform) near(rod->modelTransform->scale.y, 0.30f + amount);
+            // The head and rod must cast the same moving silhouettes that
+            // the main pass draws, with separate stable renderable identities.
+            PreparedRenderScene scene;
+            IsoScenePreparer {}.prepare(frame, { 800, 600 }, scene);
+            for (const auto part : { base, head, rod }) {
+                const auto slot = static_cast<std::size_t>(part - frame.tiles.begin());
+                CHECK(std::ranges::find(scene.shadowModelIndices, slot) != scene.shadowModelIndices.end());
+            }
+            CHECK(scene.renderables[head - frame.tiles.begin()].identity !=
+                scene.renderables[base - frame.tiles.begin()].identity);
+        };
+        presentation.beginAction(forward, before);
+        for (const float elapsed : { 0.0f, 0.2f, 0.4f }) {
+            presentation.seekAction(forward, elapsed);
+            checkPose(before, elapsed / 0.4f);
+        }
+        presentation.finishAction(after);
+        checkPose(after, 1.0f);
+        auto reverse = forward;
+        reverse.before = after;
+        reverse.after = before;
+        reverse.reversed = true;
+        presentation.beginAction(reverse, after);
+        for (const float elapsed : { 0.0f, 0.2f, 0.4f }) {
+            presentation.seekAction(reverse, elapsed);
+            checkPose(after, 1.0f - elapsed / 0.4f);
+        }
+        presentation.finishAction(before);
+        checkPose(before, 0.0f);
+    }
+}
+
+void testTransientPistonStrokeRendersSoundsAndRoundTripsForUndo()
+{
+    TEST("transientPistonStrokeRendersSoundsAndRoundTripsForUndo");
+    const auto& manifest = testManifest();
+    const auto parts = *pistonModelParts(manifest);
+    constexpr GridPosition3 cell { 2, 2, 1 };
+    PuzzleEditor editor;
+    editor.newDocument(6, 5, false);
+    CHECK(editor.setCell(cell, TileType::PistonEast));
+    CHECK(editor.setCell({ 3, 2, 1 }, TileType::Rock));
+    const auto puzzle = editor.documentToPuzzle();
+    auto before = rules::initialState(puzzle);
+    auto after = before;
+    CHECK(!before.pistons.empty() && !before.movables.empty());
+    if (before.pistons.empty() || before.movables.empty()) return;
+    before.pistons[0].extended = false;
+    after.pistons[0].extended = false;
+    after.movables[0].cell = { 4, 2, 1 };
+    GameplaySession::Action action {
+        .before = before, .after = after, .durationSeconds = 0.4f,
+    };
+    const std::vector<plans::PlannedAction::PistonCue> changes {
+        { { cell, true }, 0 }, { { cell, false }, 0 },
+    };
+    GameplayPresentation presentation;
+    presentation.resetEntities(before);
+    action.presentation = presentation.buildActionPresentation(action,
+        std::vector<GameState> { after }, &puzzle, nullptr, 0.4f, {}, changes);
+    const auto& controls = action.presentation.controls;
+    CHECK(controls.size() == 2);
+    if (controls.size() != 2) return;
+    CHECK(controls[0].cell == cell && controls[1].cell == cell);
+    CHECK(controls[0].from == 0.0f && controls[0].to == 1.0f);
+    CHECK(controls[1].from == 1.0f && controls[1].to == 0.0f);
+    CHECK(controls[0].startSeconds == 0.0f);
+    CHECK(controls[1].startSeconds >= controls[0].startSeconds + controls[0].durationSeconds);
+    CHECK(action.presentation.durationSeconds > action.durationSeconds);
+    CHECK(!action.presentation.motions.empty());
+    if (!action.presentation.motions.empty()) {
+        const auto& motion = action.presentation.motions.front();
+        CHECK(motion.startSeconds < controls[0].startSeconds + controls[0].durationSeconds);
+        CHECK(motion.startSeconds + motion.durationSeconds > controls[0].startSeconds);
+    }
+    const auto sounds = presentation.buildActionSoundCues(
+        puzzle, action, { after }, {}, action.durationSeconds, 0.4f);
+    CHECK(std::ranges::count(sounds, GameplaySound::GateClose, &GameplaySoundCue::sound) == 1);
+    CHECK(std::ranges::count(sounds, GameplaySound::GateOpen, &GameplaySoundCue::sound) == 1);
+    for (const auto& cue : sounds) {
+        if (cue.sound == GameplaySound::GateClose) {
+            CHECK(cue.triggerSeconds == controls[0].startSeconds);
+        } else if (cue.sound == GameplaySound::GateOpen) {
+            CHECK(cue.triggerSeconds == controls[1].startSeconds);
+        }
+    }
+    const auto checkRenderedPose = [&](const GameplaySession::Action& sample,
+                                       const GameState& state, float elapsed, float expected) {
+        presentation.seekAction(sample, elapsed);
+        const auto frame = RenderFrameBuilder::buildGameplay({
+            .manifest = manifest, .puzzle = puzzle, .state = state,
+            .projectedState = state, .presentation = presentation, .settings = {},
+        });
+        const auto head = std::ranges::find(frame.tiles, parts.head, &RenderFrameData::Tile::model);
+        const auto rod = std::ranges::find(frame.tiles, parts.rod, &RenderFrameData::Tile::model);
+        CHECK(head != frame.tiles.end() && rod != frame.tiles.end());
+        if (head != frame.tiles.end()) CHECK(std::abs(head->position.x - 2.0f - expected) < 0.0001f);
+        if (rod != frame.tiles.end() && rod->modelTransform) {
+            CHECK(std::abs(rod->modelTransform->scale.y - 0.30f - expected) < 0.0001f);
+        }
+    };
+    const float extensionMiddle = controls[0].startSeconds + controls[0].durationSeconds * 0.5f;
+    const float fullyExtended = controls[1].startSeconds;
+    const float retractionMiddle = controls[1].startSeconds + controls[1].durationSeconds * 0.5f;
+    const float end = action.presentation.durationSeconds;
+    const std::array samples {
+        std::pair { 0.0f, 0.0f }, std::pair { extensionMiddle, 0.5f },
+        std::pair { fullyExtended, 1.0f }, std::pair { retractionMiddle, 0.5f },
+        std::pair { end, 0.0f },
+    };
+    presentation.beginAction(action, before);
+    for (const auto [time, pose] : samples) checkRenderedPose(action, before, time, pose);
+
+    PlayerProfile profile;
+    profile.setCurrentPuzzle({ 17 });
+    profile.worldContext = PlayerProfile::WorldContext::Puzzle;
+    profile.activePuzzle = PlayerProfile::ActivePuzzle {
+        .puzzle = { 17 },
+        .session = { .state = after, .undoStack = { action },
+            .activeHeroController = rules::playerControllerId(after, 0) },
+    };
+    const auto restored = decodePlayerProfile(profile.serialize()).profile;
+    CHECK(restored.activePuzzle.has_value());
+    if (!restored.activePuzzle || restored.activePuzzle->session.undoStack.empty()) return;
+    auto reverse = restored.activePuzzle->session.undoStack.front();
+    CHECK(reverse.presentation == action.presentation);
+    std::swap(reverse.before, reverse.after);
+    reverse.reversed = true;
+    presentation.finishAction(after);
+    presentation.beginAction(reverse, after);
+    for (const auto [time, pose] : samples) checkRenderedPose(reverse, after, end - time, pose);
+    CHECK(presentation.buildActionSoundCues(
+        puzzle, reverse, {}, {}, action.durationSeconds, 0.4f).empty());
+
+    // Without transition cues, preserve the old endpoint-only behavior.
+    const auto legacy = presentation.buildActionPresentation(action, &puzzle);
+    CHECK(std::ranges::none_of(legacy.controls,
+        [cell](const auto& track) { return track.cell == cell; }));
+}
+
+void testChainedPistonStrokesShareTheirLegClockWithActorsAndSounds()
+{
+    TEST("chainedPistonStrokesShareTheirLegClockWithActorsAndSounds");
+    constexpr GridPosition3 first { 2, 2, 1 };
+    constexpr GridPosition3 second { 4, 3, 1 };
+    PuzzleEditor editor;
+    editor.newDocument(7, 5, false);
+    CHECK(editor.setCell(first, TileType::PistonEast));
+    CHECK(editor.setCell(second, TileType::PistonNorth));
+    CHECK(editor.setCell({ 3, 2, 1 }, TileType::Rock));
+    const auto puzzle = editor.documentToPuzzle();
+    auto before = rules::initialState(puzzle);
+    auto middle = before;
+    auto after = before;
+    CHECK(!before.movables.empty());
+    if (before.movables.empty()) return;
+    middle.movables[0].cell = { 4, 2, 1 };
+    after.movables[0].cell = { 5, 2, 1 };
+    GameplaySession::Action action {
+        .before = before, .after = after, .durationSeconds = 0.4f,
+    };
+    const std::vector<GameState> legs { middle, after };
+    // Interleave two independent devices. Their return strokes finish before
+    // the next leg's actors and heads set off together.
+    const std::vector<plans::PlannedAction::PistonCue> changes {
+        { { first, true }, 0 }, { { second, true }, 0 },
+        { { first, false }, 0 }, { { second, false }, 0 },
+        { { first, true }, 1 }, { { first, false }, 1 },
+    };
+    GameplayPresentation presentation;
+    const auto timeline = presentation.buildActionPresentation(
+        action, legs, &puzzle, nullptr, 0.2f, {}, changes);
+    for (const auto cell : { first, second }) {
+        float previousEnd = 0.0f;
+        float previousPose = 0.0f;
+        std::size_t count = 0;
+        for (const auto& track : timeline.controls) {
+            if (track.cell != cell) continue;
+            CHECK(track.startSeconds + 0.00001f >= previousEnd);
+            CHECK(track.from == previousPose);
+            previousEnd = track.startSeconds + track.durationSeconds;
+            previousPose = track.to;
+            ++count;
+        }
+        CHECK(count == (cell == first ? 4U : 2U));
+        CHECK(previousPose == 0.0f);
+        CHECK(timeline.durationSeconds >= previousEnd);
+    }
+    CHECK(timeline.durationSeconds > action.durationSeconds);
+    const auto durations = plans::legDurations(&puzzle, before, legs, action.durationSeconds);
+    CHECK(durations.size() == 2);
+    const auto legEnds = physicalActionLegEnds(puzzle, action, legs,
+        action.durationSeconds, 0.2f, changes);
+    CHECK(legEnds.size() == 2);
+    if (legEnds.size() != 2 || durations.size() != 2) return;
+    CHECK(std::abs(legEnds[0] - (durations[0] + 0.12f)) < 0.0001f);
+    CHECK(std::abs(legEnds[1] - (durations[0] + durations[1] + 0.24f)) < 0.0001f);
+    CHECK(std::abs(timeline.durationSeconds - legEnds.back()) < 0.0001f);
+    CHECK(std::ranges::any_of(timeline.motions, [&](const auto& motion) {
+        return motion.from.x == 4.0f && motion.to.x == 5.0f &&
+            std::abs(motion.startSeconds - legEnds[0]) < 0.0001f;
+    }));
+    CHECK(std::ranges::any_of(timeline.controls, [&](const auto& track) {
+        return track.cell == first && track.to == 1.0f &&
+            std::abs(track.startSeconds - legEnds[0]) < 0.0001f;
+    }));
+    action.presentation = timeline;
+    const auto sounds = presentation.buildActionSoundCues(
+        puzzle, action, legs, {}, action.durationSeconds, 0.2f, {}, changes);
+    CHECK(std::ranges::count(sounds, GameplaySound::GateClose, &GameplaySoundCue::sound) == 3);
+    CHECK(std::ranges::any_of(sounds, [&](const auto& cue) {
+        return cue.sound == GameplaySound::GateClose &&
+            std::abs(cue.triggerSeconds - legEnds[0]) < 0.0001f;
+    }));
+}
+
+void testStationaryLeverActivationAnimatesItsSelfReleasingPistonCargo()
+{
+    TEST("stationaryLeverActivationAnimatesItsSelfReleasingPistonCargo");
+    constexpr GridPosition3 base { 2, 2, 1 };
+    constexpr GridPosition3 head { 3, 2, 1 };
+    constexpr GridPosition3 lever { 1, 1, 1 };
+    constexpr GridPosition3 destination { 4, 2, 1 };
+    constexpr float stepSeconds = 0.2f;
+    PuzzleEditor editor;
+    editor.newDocument(6, 5, false);
+    editor.setActiveLinkColor({ 0.9f, 0.3f, 0.1f });
+    CHECK(editor.setCell(base, TileType::PistonEast));
+    CHECK(editor.setCell(head, TileType::PressurePlate));
+    CHECK(editor.setCell(head, TileType::Rock));
+    CHECK(editor.setCell(lever, TileType::LeverNorth));
+    const auto puzzle = editor.documentToPuzzle();
+    CHECK(puzzle.pistons().size() == 1);
+    if (puzzle.pistons().size() != 1) return;
+    CHECK(puzzle.pistons().front().pressurePlates.size() == 2);
+    auto before = rules::initialState(puzzle);
+    CHECK(!before.players.empty() && before.movables.size() == 1);
+    if (before.players.empty() || before.movables.size() != 1) return;
+    before.players.front().cell = lever;
+    CHECK(!before.pistons.front().extended);
+    const auto preview = rules::previewActivation(puzzle, before);
+    CHECK(preview.has_value());
+    if (!preview) return;
+    CHECK(preview->pistonChanges.size() == 2);
+    CHECK(preview->after.movables.front().cell == destination);
+    CHECK(!preview->after.pistons.front().extended);
+    CHECK(preview->after.players.front().cell == lever);
+    CHECK(preview->forcePushPlayers.empty() && !preview->rotatedEmitters);
+    auto action = plans::fromMirrorPreview(before, *preview, stepSeconds);
+    CHECK(action.durationSeconds == stepSeconds);
+    std::vector<plans::PlannedAction::PistonCue> changes;
+    for (const auto& change : preview->pistonChanges) changes.push_back({ change, 0 });
+    GameplayPresentation presentation;
+    presentation.resetEntities(before);
+    action.presentation = presentation.buildActionPresentation(
+        action, std::vector<GameState> {}, &puzzle, nullptr, stepSeconds, {}, changes);
+    const auto cargo = std::ranges::find_if(action.presentation.motions, [](const auto& track) {
+        return track.target.kind == EntityKind::Movable &&
+            track.from == Vec3({ 3.0f, 2.0f, 1.0f }) &&
+            track.to == Vec3({ 4.0f, 2.0f, 1.0f });
+    });
+    CHECK(cargo != action.presentation.motions.end());
+    if (cargo == action.presentation.motions.end()) return;
+    CHECK(cargo->durationSeconds > 0.0f);
+    CHECK(cargo->durationSeconds == stepSeconds);
+    std::vector<ActionControlTrack> stroke;
+    for (const auto& track : action.presentation.controls) {
+        if (track.cell == base) stroke.push_back(track);
+    }
+    CHECK(stroke.size() == 2);
+    if (stroke.size() != 2) return;
+    CHECK(stroke[0].from == 0.0f && stroke[0].to == 1.0f);
+    CHECK(stroke[1].from == 1.0f && stroke[1].to == 0.0f);
+    CHECK(stroke[0].startSeconds == cargo->startSeconds);
+    CHECK(stroke[0].durationSeconds == cargo->durationSeconds);
+    CHECK(stroke[1].startSeconds >= cargo->startSeconds + cargo->durationSeconds);
+    presentation.beginAction(action, before);
+    presentation.seekAction(action, stepSeconds * 0.5f);
+    CHECK(!presentation.movables().empty());
+    if (!presentation.movables().empty()) {
+        CHECK(std::abs(presentation.movables().front().renderPosition.x - 3.5f) < 0.0001f);
+    }
+    const auto frame = RenderFrameBuilder::buildGameplay({
+        .manifest = testManifest(), .puzzle = puzzle, .state = before,
+        .projectedState = preview->after, .presentation = presentation, .settings = {},
+    });
+    const auto headModel = testManifest().modelIdByName("PistonHead");
+    const auto visual = std::ranges::find(frame.tiles, headModel, &RenderFrameData::Tile::model);
+    CHECK(visual != frame.tiles.end());
+    if (visual != frame.tiles.end()) CHECK(std::abs(visual->position.x - 2.5f) < 0.0001f);
+}
+
 } // namespace
 
 int main()
 {
+    testPistonsFaceTheirWorkingCellsInThumbnailsAndMaker();
+    testPistonHeadAndShaftFollowRecordedExtensionAndUndo();
+    testTransientPistonStrokeRendersSoundsAndRoundTripsForUndo();
+    testChainedPistonStrokesShareTheirLegClockWithActorsAndSounds();
+    testStationaryLeverActivationAnimatesItsSelfReleasingPistonCargo();
     testRobotEditorAndThumbnailUseFrozenDrivePose();
     testAssetPathsAreUniqueAndTidy();
     testDrawablePaletteTilesAreBaked();

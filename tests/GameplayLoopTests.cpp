@@ -1189,7 +1189,7 @@ void testButtonCyclesRepeatWithoutHoldingTheCapDown()
         CHECK(std::abs(presentation.controlActivation({ 0, 0, 1 }).value_or(-1.0f) - 0.5f) < 0.0001f);
         update({}, 0.061f);
         CHECK(!session.moving());
-        CHECK(session.state().activeButtons == std::vector<GridPosition3>({ { 0, 0, 1 } }));
+        CHECK(session.state().activeButtons.empty());
         CHECK(!presentation.controlActivation({ 0, 0, 1 }));
     }
     update({ .right = { .pressed = true } }, 0.03f);
@@ -1338,9 +1338,9 @@ void testEveryButtonPulseHasOneSound()
         CHECK(std::ranges::count(result.sounds,
             GameplaySound::ButtonPress, &GameplaySoundEvent::sound) == 1);
         CHECK(std::ranges::count(result.sounds,
-            GameplaySound::GateOpen, &GameplaySoundEvent::sound) == (pulse == 0 ? 1 : 0));
+            GameplaySound::GateOpen, &GameplaySoundEvent::sound) == 1);
         CHECK(std::ranges::count(result.sounds,
-            GameplaySound::GateClose, &GameplaySoundEvent::sound) == 0);
+            GameplaySound::GateClose, &GameplaySoundEvent::sound) == 1);
         const auto button = std::ranges::find(
             result.sounds, GameplaySound::ButtonPress, &GameplaySoundEvent::sound);
         if (button != result.sounds.end()) {
@@ -1354,7 +1354,7 @@ void testEveryButtonPulseHasOneSound()
     const auto expired = GameplayLoop::update(puzzle, session, presentation,
         { .right = { .pressed = true } }, 0.15f, false);
     CHECK(std::ranges::count(expired.sounds,
-        GameplaySound::GateClose, &GameplaySoundEvent::sound) == 1);
+        GameplaySound::GateClose, &GameplaySoundEvent::sound) == 0);
     CHECK(std::ranges::count(expired.sounds,
         GameplaySound::GateOpen, &GameplaySoundEvent::sound) == 0);
 }

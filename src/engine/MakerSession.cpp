@@ -114,7 +114,7 @@ ValidationTile::Kind validationTileKind(TileType tile)
     if (tile == TileType::Player) return Kind::Player;
     if (tileTypeIsPlayerStart(tile)) return Kind::Hero;
     if (tileTypeIsSignalSource(tile)) return Kind::SignalSource;
-    if (tile == TileType::Gate || tileTypeIsRotator(tile) ||
+    if (tile == TileType::Gate || tileTypeIsPiston(tile) || tileTypeIsRotator(tile) ||
         tileTypeIsLockPlate(tile) || tileTypeIsMinecart(tile))
         return Kind::Device;
     return Kind::Other;
@@ -139,6 +139,7 @@ struct WiringRecords {
     std::span<const Puzzle::Rotator> rotators;
     std::span<const Puzzle::LockPlate> lockPlates;
     std::span<const Puzzle::Minecart> minecarts;
+    std::span<const Puzzle::Piston> pistons;
 };
 
 std::string_view wiringTileName(TileType tile)
@@ -1192,6 +1193,18 @@ bool MakerSession::connectCell(GridPosition3 cell)
     if (clicked == selected) return true;
     if (!selected || !compatibleConnectionKinds(selected->kind, clicked->kind))
         return selectLinkEndpoint(*clicked);
+    using Kind = PuzzleEditor::LinkEndpointKind;
+    if ((selected->kind == Kind::Source && clicked->kind == Kind::Device) ||
+        (selected->kind == Kind::Device && clicked->kind == Kind::Source)) {
+        const auto source = selected->kind == Kind::Source ? *selected : *clicked;
+        const auto device = selected->kind == Kind::Device ? *selected : *clicked;
+        const auto sources = editor_.linkSourcesForDevice(device.cell);
+        // An existing wire is a way to inspect its other endpoint. Otherwise
+        // clicking a connected button can leave a different device selected
+        // when the user chooses Disconnect.
+        if (std::ranges::find(sources, source.cell) != sources.end())
+            return selectLinkEndpoint(*clicked);
+    }
     if (overworld() && clicked->kind == PuzzleEditor::LinkEndpointKind::Portal) {
         (void)connectOverworldPortals(selected->cell, clicked->cell);
         return true;
@@ -1200,11 +1213,8 @@ bool MakerSession::connectCell(GridPosition3 cell)
     editor_.clearStatus();
     if (editor_.connectLinkEndpoints(*selected, *clicked)) {
         updateUnsavedChanges();
-        // Keep the device selected for adding sources, or keep the red
-        // emitter selected for coloring more gates.
-        if (clicked->kind == PuzzleEditor::LinkEndpointKind::Device &&
-            selected->kind != PuzzleEditor::LinkEndpointKind::GateColor)
-            selectedLinkEndpoint_ = *clicked;
+        // Keep the starting endpoint selected: a source can drive several
+        // devices, and a device can receive several sources.
     }
     status_ = editor_.status();
     return true;
@@ -3072,6 +3082,7 @@ std::vector<MakerSession::Problem> MakerSession::problems(
             inspectInputs(wiring.rotators, TileType::RotatorClockwise);
             inspectInputs(wiring.lockPlates, TileType::LockPlate);
             inspectInputs(wiring.minecarts, TileType::Minecart);
+            inspectInputs(wiring.pistons, TileType::PistonNorth);
         };
 
     if (overworld_) {
@@ -3098,7 +3109,8 @@ std::vector<MakerSession::Problem> MakerSession::problems(
                 { definition.gates,
                   definition.rotators,
                   definition.lockPlates,
-                  definition.minecarts });
+                  definition.minecarts,
+                  definition.pistons });
         }
     } else {
         inspect(
@@ -3111,7 +3123,8 @@ std::vector<MakerSession::Problem> MakerSession::problems(
             { editor_.gates(),
               editor_.rotators(),
               editor_.lockPlates(),
-              editor_.minecarts() });
+              editor_.minecarts(),
+              editor_.pistons() });
     }
 
     // Use the authored input lists, which also preserve legacy connections
@@ -3122,7 +3135,8 @@ std::vector<MakerSession::Problem> MakerSession::problems(
         const auto deviceTile = device->second.tile;
         if (deviceTile != inputs.tile &&
             !(inputs.tile == TileType::RotatorClockwise &&
-              tileTypeIsRotator(deviceTile)))
+              tileTypeIsRotator(deviceTile)) &&
+            !(inputs.tile == TileType::PistonNorth && tileTypeIsPiston(deviceTile)))
             continue;
         for (const auto cell : inputs.sources) {
             if (const auto source =

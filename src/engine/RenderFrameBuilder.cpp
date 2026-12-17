@@ -12,6 +12,7 @@
 #include "engine/GroundTileGeometry.hpp"
 #include "engine/MinecartGateVisuals.hpp"
 #include "engine/ParticleConfig.hpp"
+#include "engine/PistonVisuals.hpp"
 #include "engine/RenderFrameParts.hpp"
 #include "engine/RotatorVisuals.hpp"
 #include "engine/RobotVisuals.hpp"
@@ -504,6 +505,7 @@ void appendStaticTiles(
                     tileTypeIsGate(cell.tile) ||
                     tileTypeIsRotator(cell.tile) ||
                     tileTypeIsLockPlate(cell.tile) ||
+                    tileTypeIsPiston(cell.tile) ||
                     cell.tile == TileType::GemReceiver ||
                     tileTypeIsPowerup(cell.tile) ||
                     tileTypeIsElevator(cell.tile) ||
@@ -1090,6 +1092,12 @@ void appendGameplayWorld(
                 input.settings.geometry.surfaceEntityHeight,
                 input.settings.geometry.surfaceEntityWidthDepth,
                 primaryPlayerVisual.facingQuarterTurns);
+            if (cell.tile == TileType::End &&
+                rules::endSupportMovableIndex(input.puzzle, position)) {
+                // Goals authored on a movable's top follow that support in
+                // the pass below instead of leaving a copy in the grid.
+                return StaticRenderCell { .tile = TileType::Air };
+            }
             if (tileTypeIsLever(cell.tile) &&
                 std::ranges::find(state.activeLevers, position) != state.activeLevers.end()) {
                 cell.modelOverride = input.manifest.findModelIdByName("LeverOn");
@@ -1225,6 +1233,25 @@ void appendGameplayWorld(
     }
 
     const float smoothProgress = inFlightActionProgress(input);
+    for (std::size_t index = 0; index < input.puzzle.pistons().size(); ++index) {
+        const auto& piston = input.puzzle.pistons()[index];
+        if (input.visibleCell && !input.visibleCell(piston.cell) &&
+            !input.visibleCell(rules::pistonHeadCell(input.puzzle, piston))) {
+            continue;
+        }
+        const TileType tile = input.puzzle.tileAt(
+            static_cast<uint32_t>(piston.cell.x),
+            static_cast<uint32_t>(piston.cell.y),
+            static_cast<uint32_t>(piston.cell.z));
+        const float extension = input.presentation.controlActivation(piston.cell).value_or(
+            index < state.pistons.size() && state.pistons[index].extended ? 1.0f : 0.0f);
+        const float brightness = rules::isPistonEngaged(input.puzzle, state, piston)
+            ? 1.0f : 0.72f;
+        appendPistonVisual(frame, piston.cell, tile,
+            { piston.color.x * brightness, piston.color.y * brightness,
+              piston.color.z * brightness, 1.0f },
+            extension, input.manifest);
+    }
     for (const Puzzle::Rotator& rotator : input.puzzle.rotators()) {
         if (input.visibleCell && !input.visibleCell(rotator.cell)) {
             continue;
@@ -1983,6 +2010,36 @@ void appendGameplayEntities(
     }
 }
 
+void appendAttachedEnds(
+    RenderFrameData& frame, const RenderFrameBuilder::GameplayInput& input)
+{
+    for (const auto authoredEnd : input.puzzle.ends()) {
+        const auto support = rules::endSupportMovableIndex(input.puzzle, authoredEnd);
+        if (!support || *support >= input.state.movables.size()) continue;
+        auto cell = rules::endCell(input.puzzle, input.state, authoredEnd);
+        if (!cell && input.moving) {
+            // Undo can restore a destroyed support before it commits.
+            cell = rules::endCell(input.puzzle, input.projectedState, authoredEnd);
+        }
+        if (!cell) continue;
+        const auto id = resolvedEntityId(EntityKind::Movable,
+            input.state.movables[*support].id, *support);
+        const auto carrier = std::ranges::find_if(frame.tiles, [&](const auto& tile) {
+            return tile.renderableId == id && !tile.pickOnly;
+        });
+        if (carrier == frame.tiles.end()) continue;
+        auto goal = tileVisual(TileType::End, *cell, input.manifest, input.settings);
+        // Follow the actual drawn deck, including interpolation, falling,
+        // shallow supports and undo, rather than the action's endpoint cell.
+        goal.position = carrier->position + (carrier->size - goal.size) * 0.5f;
+        const float deckHeight = input.state.movables[*support].type == TileType::LilyPad
+            ? config::lilyPadRideHeight * carrier->height : carrier->height;
+        goal.baseElevation = carrier->baseElevation + deckHeight;
+        applyAuthoredTileRotation(goal, input.puzzle.tileRotationQuarterTurns(authoredEnd));
+        frame.tiles.push_back(goal);
+    }
+}
+
 // Shared state for building one previewed mirror entity's beam segments and
 // destination ghost.
 struct MirrorEntityPreviewContext {
@@ -2650,6 +2707,7 @@ RenderFrameData buildGameplayFrame(const RenderFrameBuilder::GameplayInput& inpu
         frame.tiles.push_back(tileVisual(fence.tile, fence.cell, input.manifest, input.settings));
     }
     appendGameplayEntities(frame, input, arena);
+    appendAttachedEnds(frame, input);
     input.presentation.appendWaterRippleRenderData(frame);
     input.presentation.appendRockScratchRenderData(frame);
     appendMirrorPreview(frame, input, arena);

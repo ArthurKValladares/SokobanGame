@@ -252,7 +252,7 @@ void addChanged(
     rules::StepResult firstStep = rules::scopedStepWithEvents(
         puzzle, state, playerInput, rates, scope);
     GameState current = std::move(firstStep.state);
-    if (current == state) {
+    if (current == state && firstStep.pistonChanges.empty()) {
         return std::nullopt;
     }
 
@@ -261,6 +261,9 @@ void addChanged(
     planned.pressurePlateActivityChanged = firstStep.pressurePlateActivityChanged;
     for (const auto& transit : firstStep.portalTransits) {
         planned.portalTransits.push_back({ .transit = transit, .legIndex = 0 });
+    }
+    for (const auto& change : firstStep.pistonChanges) {
+        planned.pistonChanges.push_back({ .change = change, .legIndex = 0 });
     }
     planned.legs.push_back(current);
     for (rules::TurretShot& shot : firstStep.turretShots) {
@@ -287,7 +290,7 @@ void addChanged(
                 planned.pressurePlateActivityChanged ||
                 step.pressurePlateActivityChanged;
             GameState next = std::move(step.state);
-            if (next == current) {
+            if (next == current && step.pistonChanges.empty()) {
                 // Momentum that cannot be spent - nothing would change by
                 // asking again, so stop rather than spin.
                 break;
@@ -297,6 +300,9 @@ void addChanged(
             current = std::move(next);
             planned.legs.push_back(current);
             const std::size_t legIndex = planned.legs.size() - 1;
+            for (const auto& change : step.pistonChanges) {
+                planned.pistonChanges.push_back({ .change = change, .legIndex = legIndex });
+            }
             for (const auto& transit : step.portalTransits) {
                 planned.portalTransits.push_back(
                     { .transit = transit, .legIndex = legIndex });
@@ -769,8 +775,10 @@ ActionPlan fromMirrorPreview(
     return {
         .before = before,
         .after = preview.after,
-        // Powerups share one animation step. Mirrors alone remain instantaneous.
-        .durationSeconds = preview.rotatedEmitters || !preview.forcePushPlayers.empty()
+        // Physical device shoves and powerups have travel; mirror-only
+        // reflections retain their instantaneous mechanical clock.
+        .durationSeconds = preview.rotatedEmitters || !preview.forcePushPlayers.empty() ||
+                !preview.pistonChanges.empty()
             ? stepDurationSeconds : 0.0f,
         .playerPushing = !preview.forcePushPlayers.empty(),
         .rotatedEmitters = preview.rotatedEmitters,

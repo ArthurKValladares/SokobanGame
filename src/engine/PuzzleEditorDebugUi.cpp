@@ -6,6 +6,7 @@
 #include "engine/Profiler.hpp"
 #include "engine/TileTypes.hpp"
 #include "engine/render/RenderTypes.hpp"
+#include "engine/ui/MakerTileGuide.hpp"
 
 #include <algorithm>
 #include <array>
@@ -624,13 +625,13 @@ void PuzzleEditorDebugUi::draw(
         ImGui::BulletText(
             "%s + click: eyedropper (the cursor turns into one) - pick up "
             "the tile under the pointer, and the link color of a pressure "
-            "plate, gate, rotator, lock plate or minecart",
+            "plate, gate, rotator, lock plate, piston or minecart",
             actionBindingsDisplay(
                 bindings, InputAction::EditorPickTile).c_str());
         ImGui::BulletText(
             "%s + click or drag: link-color brush (the cursor turns into a "
             "brush dipped in the link color) - give each pressure plate, button, lever, "
-            "gate, rotator, lock plate or minecart touched the active link color; the "
+            "gate, rotator, lock plate, piston or minecart touched the active link color; the "
             "whole drag is one undo step",
             actionBindingsDisplay(
                 bindings, InputAction::EditorPaintLinkColor).c_str());
@@ -930,7 +931,7 @@ std::string linkGroupText(const PuzzleEditor::LinkGroup& group)
     }
     std::vector<std::string> devices;
     devices.reserve(group.gates.size() + group.rotators.size() +
-        group.lockPlates.size() + group.minecarts.size());
+        group.lockPlates.size() + group.minecarts.size() + group.pistons.size());
     for (const GridPosition3 cell : group.gates) {
         devices.push_back("Gate " + cellText(cell));
     }
@@ -942,6 +943,9 @@ std::string linkGroupText(const PuzzleEditor::LinkGroup& group)
     }
     for (const GridPosition3 cell : group.minecarts) {
         devices.push_back("Minecart " + cellText(cell));
+    }
+    for (const GridPosition3 cell : group.pistons) {
+        devices.push_back(std::string(tr(MakerText::PalettePiston)) + " " + cellText(cell));
     }
     for (std::size_t i = 0; i < devices.size(); ++i) {
         text += (i == 0 ? " -> " : ", ") + devices[i];
@@ -1206,6 +1210,11 @@ void drawSelectedTileNotes(const PuzzleEditor& editor)
         ImGui::TextWrapped("Paint on the floor layer. The floor breaks when a hero, enemy, or object moves off it. "
             "A hero who pushes a rock off can fall through.");
     }
+    if (tileTypeIsPiston(editor.selectedTile())) {
+        const auto guide = makerTileGuide::forTile(editor.selectedTile());
+        ImGui::TextWrapped("%.*s", static_cast<int>(guide.description.size()), guide.description.data());
+        ImGui::TextWrapped("%.*s", static_cast<int>(guide.placementHint.size()), guide.placementHint.data());
+    }
     if (tileTypeIsFence(editor.selectedTile())) {
         ImGui::TextWrapped("Rotate to choose an edge to paint or erase. You can fence several sides of one tile. "
             "Each fence blocks movement in both directions. Beams and mirror reflections pass through.");
@@ -1254,7 +1263,7 @@ void drawLinkColorControls(PuzzleEditor& editor, const InputBindings& bindings)
     ImGui::Separator();
     ImGui::TextUnformatted("Links");
     ImGui::TextWrapped(
-        "Gates, rotators, lock plates and minecarts are driven by every pressure "
+        "Gates, rotators, lock plates, pistons and minecarts are driven by every pressure "
         "plate, button and lever of their color: give sources and devices the same color to link "
         "them. A gate opens while all of its sources are active; a rotator "
         "turns and a minecart moves each time they all become "
@@ -1487,6 +1496,27 @@ void PuzzleEditorDebugUi::drawLockPlateSettings(PuzzleEditor& editor)
     }
 }
 
+void PuzzleEditorDebugUi::drawPistonSettings(PuzzleEditor& editor)
+{
+    ImGui::Separator();
+    const auto heading = tr(MakerText::PalettePiston);
+    ImGui::TextUnformatted(heading.data(), heading.data() + heading.size());
+    const auto guide = makerTileGuide::forTile(TileType::PistonNorth);
+    ImGui::TextWrapped("%.*s", static_cast<int>(guide.description.size()), guide.description.data());
+    ImGui::TextWrapped("%.*s", static_cast<int>(guide.placementHint.size()), guide.placementHint.data());
+    if (editor.pistons().empty()) {
+        const auto empty = tr(MakerText::PaintAPistonTileToList);
+        ImGui::TextDisabled("%.*s", static_cast<int>(empty.size()), empty.data());
+    }
+    for (const auto& piston : editor.pistons()) {
+        const auto cell = piston.cell;
+        const auto token = editor.documentLayers()[static_cast<std::size_t>(cell.z)]
+            [static_cast<std::size_t>(cell.y)][static_cast<std::size_t>(cell.x)];
+        const auto name = tileTypeLocalizedName(charToTileType(token).value_or(TileType::PistonNorth));
+        ImGui::BulletText("%.*s %s", static_cast<int>(name.size()), name.data(), cellText(piston.cell).c_str());
+    }
+}
+
 void PuzzleEditorDebugUi::drawElevatorSettings(PuzzleEditor& editor)
 {
     ImGui::Separator();
@@ -1634,6 +1664,7 @@ void PuzzleEditorDebugUi::drawTilePalette(
     drawGateSettings(editor);
     drawLecternSettings(editor);
     drawLockPlateSettings(editor);
+    drawPistonSettings(editor);
     drawElevatorSettings(editor);
     drawMinecartSettings(editor);
 #else

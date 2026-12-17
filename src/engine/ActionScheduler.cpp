@@ -23,7 +23,8 @@ std::optional<ActionScheduler::Rejection> ActionScheduler::ownershipConflict(
         return !before.activeButtons.empty() || !after.activeButtons.empty() ||
             before.activeLevers != after.activeLevers ||
             before.unlockedGates != after.unlockedGates ||
-            before.crumbledFloors != after.crumbledFloors;
+            before.crumbledFloors != after.crumbledFloors ||
+            before.pistons != after.pistons;
     };
     for (const InFlight& action : inFlight_) {
         if (causalGroup != 0 && action.causalGroup == causalGroup) {
@@ -66,6 +67,23 @@ int ActionScheduler::currentStep() const
 void ActionScheduler::setStepDurationSeconds(float seconds)
 {
     stepDurationSeconds_ = std::max(seconds, 0.0001f);
+}
+
+void ActionScheduler::delayDeferredConsequences(std::size_t sourceActionId, float extraSeconds)
+{
+    if (!std::isfinite(extraSeconds) || extraSeconds <= 0.0f) return;
+    const auto source = std::ranges::find(inFlight_, sourceActionId, &InFlight::id);
+    if (source == inFlight_.end() || source->causalGroup == 0) return;
+    const auto group = source->causalGroup;
+    bool changed = false;
+    for (auto& action : inFlight_) {
+        if (action.id <= sourceActionId || action.causalGroup != group ||
+            action.elapsedSeconds >= 0.0f) continue;
+        action.elapsedSeconds -= extraSeconds;
+        reservations_.holdUntilCompletion(action.id);
+        changed = true;
+    }
+    if (changed) ++stateRevision_;
 }
 
 const GameState& ActionScheduler::InFlight::stateAtCurrentProgress() const
@@ -180,7 +198,9 @@ ActionScheduler::tryStart(
     std::vector<plans::TurretShotCue> turretShots,
     std::vector<plans::PlannedAction::PortalCue> portalTransits,
     std::vector<float> legDurationsSeconds,
-    std::vector<rules::CrystalChange> crystalChanges)
+    std::vector<rules::CrystalChange> crystalChanges,
+    std::vector<plans::PlannedAction::PistonCue> pistonChanges,
+    std::vector<GridPosition3> pulsedButtons)
 {
     // Rounded down deliberately. An action starting part-way through a step
     // gets claims that begin fractionally early, which can only make the check
@@ -216,6 +236,8 @@ ActionScheduler::tryStart(
         .turretShots = std::move(turretShots),
         .portalTransits = std::move(portalTransits),
         .crystalChanges = std::move(crystalChanges),
+        .pistonChanges = std::move(pistonChanges),
+        .pulsedButtons = std::move(pulsedButtons),
         .mechanicalDurationSeconds = plan.durationSeconds,
         // Counts up to zero first. The action is admitted and holds its claims
         // from now, so nothing can take the cells out from under it, but it
@@ -262,7 +284,9 @@ std::optional<ActionScheduler::Rejection> ActionScheduler::tryStartAll(
             std::move(pending.turretShots),
             std::move(pending.portalTransits),
             std::move(pending.legDurationsSeconds),
-            std::move(pending.crystalChanges));
+            std::move(pending.crystalChanges),
+            std::move(pending.pistonChanges),
+            std::move(pending.pulsedButtons));
         // Unreachable: every member was just checked against the same table,
         // and admitting a member of this group cannot refuse a later one - the
         // group is exempt from itself.

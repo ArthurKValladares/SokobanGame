@@ -381,13 +381,14 @@ public:
     [[nodiscard]] bool setLecternText(std::size_t index, std::string text);
     [[nodiscard]] std::optional<std::size_t> selectedSelectorIndex() const;
     [[nodiscard]] const Puzzle::PuzzleSelector* selectedSelector() const;
-    // Gates, rotators, lock plates and minecarts of the document. In the editor a device
+    // Gates, rotators, lock plates, minecarts and pistons of the document. In the editor a device
     // is linked to every pressure plate of its color (see linkGroups), so
     // these records carry their color but no explicit `pressurePlates`; the
     // lists are filled in from the color groups when the document becomes a
     // Puzzle or is saved.
     [[nodiscard]] const std::vector<Puzzle::Gate>& gates() const;
     [[nodiscard]] const std::vector<Puzzle::Rotator>& rotators() const;
+    [[nodiscard]] const std::vector<Puzzle::Piston>& pistons() const;
     [[nodiscard]] const std::vector<Puzzle::LockPlate>& lockPlates() const;
     [[nodiscard]] bool setLockPlateStartEnabled(std::size_t index, bool startEnabled);
     [[nodiscard]] const std::vector<Puzzle::Elevator>& elevators() const;
@@ -410,12 +411,13 @@ public:
         std::vector<GridPosition3> rotators;
         std::vector<GridPosition3> lockPlates;
         std::vector<GridPosition3> minecarts;
+        std::vector<GridPosition3> pistons;
         std::vector<GridPosition3> objects;
         std::vector<GridPosition3> portals;
 
         [[nodiscard]] bool hasDevice() const
         {
-            return !gates.empty() || !rotators.empty() || !lockPlates.empty() || !minecarts.empty();
+            return !gates.empty() || !rotators.empty() || !lockPlates.empty() || !minecarts.empty() || !pistons.empty();
         }
     };
     [[nodiscard]] static bool sameLinkColor(Vec3 left, Vec3 right);

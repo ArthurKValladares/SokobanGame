@@ -66,6 +66,9 @@ public:
         int baseStep,
         std::size_t causalGroup = 0);
     void release(std::size_t actionId);
+    // A deferred action's visible start moved later. Preserve the original
+    // conservative start of every path claim and release them only at commit.
+    void holdUntilCompletion(std::size_t actionId);
     void clear();
 
     // `exemptGroup`, when non-zero, skips actions belonging to that causal

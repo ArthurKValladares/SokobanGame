@@ -2526,6 +2526,68 @@ void testConnectDeviceAndPreserveExistingDrivers()
     CHECK(editor.linkSourcesForDevice(gate) == twoSources);
 }
 
+void testButtonFansOutToPistonsAndDisconnectsTheSelectedEndpoint()
+{
+    TEST("makerButtonFansOutToPistonsAndDisconnectsTheSelectedEndpoint");
+    using Kind = PuzzleEditor::LinkEndpointKind;
+    using Endpoint = PuzzleEditor::LinkEndpoint;
+    MakerSession maker;
+    TemporaryDraftDirectory directory;
+    MakerDraftStore store(directory.root);
+    constexpr GridPosition3 button { 0, 5, 1 };
+    constexpr std::array pistons {
+        GridPosition3 { 0, 4, 1 }, GridPosition3 { 2, 4, 1 },
+        GridPosition3 { 4, 4, 1 }, GridPosition3 { 6, 4, 1 },
+    };
+    constexpr std::array tiles { TileType::PistonNorth, TileType::PistonEast,
+        TileType::PistonSouth, TileType::PistonWest };
+    paintLinkTile(maker, button, TileType::ButtonNorth);
+    for (std::size_t i = 0; i < pistons.size(); ++i)
+        paintLinkTile(maker, pistons[i], tiles[i]);
+    maker.setTool(MakerSession::Tool::Connect);
+    const auto& editor = maker.editor();
+    CHECK(maker.connectCell(button));
+    for (const auto piston : pistons) {
+        CHECK(maker.connectCell(piston));
+        CHECK((maker.selectedLinkEndpoint() == Endpoint { button, Kind::Source }));
+        CHECK(editor.linkSourcesForDevice(piston) == std::vector<GridPosition3> { button });
+    }
+    const auto wired = editor.documentDefinition();
+    CHECK(maker.saveDraft(store, "Piston button") == MakerSession::SaveDraftResult::Saved);
+    const auto revision = maker.editRevision();
+
+    // Existing wires select their other endpoint, without editing the draft.
+    CHECK(maker.connectCell(pistons.front()));
+    CHECK((maker.selectedLinkEndpoint() == Endpoint { pistons.front(), Kind::Device }));
+    CHECK(maker.connectCell(button));
+    CHECK((maker.selectedLinkEndpoint() == Endpoint { button, Kind::Source }));
+    CHECK(maker.editRevision() == revision && !maker.hasUnsavedChanges());
+    CHECK(editor.documentDefinition() == wired);
+
+    CHECK(maker.connectCell(pistons.front()));
+    CHECK(maker.disconnectSelectedLink());
+    CHECK(editor.linkSourcesForDevice(pistons.front()).empty());
+    for (std::size_t i = 1; i < pistons.size(); ++i)
+        CHECK(editor.linkSourcesForDevice(pistons[i]) == std::vector<GridPosition3> { button });
+    CHECK(maker.undo());
+    CHECK(editor.documentDefinition() == wired && !maker.hasUnsavedChanges());
+
+    CHECK(maker.connectCell(button));
+    CHECK((maker.selectedLinkEndpoint() == Endpoint { button, Kind::Source }));
+    CHECK(maker.disconnectSelectedLink());
+    for (const auto piston : pistons)
+        CHECK(editor.linkSourcesForDevice(piston).empty());
+    CHECK(editor.devicesDrivenBy(button).empty());
+    const auto disconnected = editor.documentDefinition();
+    CHECK(maker.undo() && editor.documentDefinition() == wired);
+    CHECK(maker.redo() && editor.documentDefinition() == disconnected);
+    CHECK(maker.saveDraft(store, "Piston button", true) == MakerSession::SaveDraftResult::Saved);
+    MakerSession reopened;
+    CHECK(reopened.loadDraft(store, "Piston button"));
+    for (const auto piston : pistons)
+        CHECK(reopened.editor().linkSourcesForDevice(piston).empty());
+}
+
 void testConnectPortalsAndMovableObjects()
 {
     TEST("makerConnectPortalsAndMovableObjects");
@@ -2884,7 +2946,7 @@ void testCoveredConnectionUsesTheRequestedEndpoint()
                     (sourceFirst ? device : source));
                 CHECK(maker.connectCell(sourceFirst ? deviceCell : sourceCell));
                 CHECK(editor.linkSourcesForDevice(deviceCell) == expectedSources);
-                CHECK(maker.selectedLinkEndpoint() == device);
+                CHECK(maker.selectedLinkEndpoint() == (sourceFirst ? source : device));
                 CHECK(editor.objectLinks() == objectsBefore);
                 const auto puzzleBoard = maker.buildPlaytestPuzzle();
                 CHECK(puzzleBoard.has_value());
@@ -3804,6 +3866,7 @@ int main()
     testInspectFencesAndSelectors();
     testOverworldLayersKeepComponentsAndReferencesAligned();
     testConnectDeviceAndPreserveExistingDrivers();
+    testButtonFansOutToPistonsAndDisconnectsTheSelectedEndpoint();
     testConnectPortalsAndMovableObjects();
     testConnectKeepsLegacyExplicitEdges();
     testRecolorLinkGroupsPreservesNamespacesAndExplicitWires();

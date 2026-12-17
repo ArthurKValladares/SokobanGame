@@ -94,6 +94,84 @@ void testCrumblingFloorRoundTripAndValidation()
     }, "Crumbling floor");
 }
 
+void testPistonMetadataRejectsInvalidDirectionsCellsAndSources()
+{
+    TEST("pistonMetadataRejectsInvalidDirectionsCellsAndSources");
+    const auto record = [](std::string_view direction) {
+        return std::string(R"(@piston {"cell":[5,0,1],"plates":[[1,0,1],[2,0,1],[3,0,1]],"color":[0.95,0.55,0.16],"direction":)") +
+            std::string(direction) + "}";
+    };
+    const auto linesFor = [](const std::string& metadata) {
+        return std::vector<std::string> { metadata, "@layer 0", "......", "@layer 1", "QPb% D" };
+    };
+    constexpr std::array directions { "north", "east", "south", "west" };
+    for (uint32_t turn = 0; turn < directions.size(); ++turn) {
+        const auto lines = linesFor(record("\"" + std::string(directions[turn]) + "\""));
+        const auto parsed = Puzzle::parseDefinition(lines, "directional piston");
+        const auto puzzle = Puzzle::loadFromDefinition(parsed, "directional piston");
+        const auto type = puzzle.authoredTileAt(5, 0, 1);
+        CHECK(pistonOrientationQuarterTurns(type) == turn);
+        CHECK(puzzle.pistons().size() == 1);
+        CHECK(puzzle.pistons()[0].pressurePlates.size() == 3);
+        CHECK(puzzle.pistonForPressurePlate({ 2, 0, 1 }) == puzzle.pistonAt({ 5, 0, 1 }));
+        CHECK(!puzzle.pistonForPressurePlate({ 0, 0, 1 }));
+        CHECK(Puzzle::parseDefinition(Puzzle::serializeDefinition(parsed), "piston canonical") == parsed);
+        for (const auto& line : Puzzle::serializeDefinition(parsed)) {
+            CHECK(std::ranges::all_of(line, [](unsigned char value) { return value < 128; }));
+        }
+    }
+    for (const std::string value : { "null", "0", "4", "true", "\"up\"", "\"North\"" }) {
+        checkThrowsContaining([&] {
+            (void)Puzzle::parseDefinition(linesFor(record(value)), "invalid direction");
+        }, "direction");
+    }
+    checkThrowsContaining([&] {
+        (void)Puzzle::parseDefinition(linesFor(
+            R"(@piston {"cell":[5,0,1],"plates":[],"color":[1,0.5,0.2]})"), "missing direction");
+    }, "direction");
+    const auto valid = record("\"east\"");
+    checkThrowsContaining([&] {
+        auto lines = linesFor(valid);
+        lines.back() = "QPb% #";
+        (void)Puzzle::parseDefinition(lines, "wrong placeholder");
+    }, "placeholder");
+    checkThrowsContaining([&] {
+        auto lines = linesFor(valid);
+        lines.back() = "QPb%";
+        (void)Puzzle::parseDefinition(lines, "outside piston");
+    }, "placeholder");
+    checkThrowsContaining([&] {
+        auto lines = linesFor(valid);
+        lines.insert(lines.begin(), valid);
+        (void)Puzzle::parseDefinition(lines, "duplicate piston");
+    }, "Piston");
+    checkThrowsContaining([&] {
+        auto lines = linesFor(valid);
+        lines.erase(lines.begin());
+        lines.push_back(valid);
+        (void)Puzzle::parseDefinition(lines, "late piston");
+    }, "before");
+    checkThrowsContaining([&] {
+        (void)Puzzle::parseDefinition({ valid, "C" }, "unlayered piston");
+    }, "explicit '@layer");
+    auto definition = Puzzle::parseDefinition(linesFor(valid), "valid piston");
+    definition.pistons[0].pressurePlates = { { 0, 0, 1 } };
+    checkThrowsContaining([&] {
+        (void)Puzzle::loadFromDefinition(definition, "hero is not a signal source");
+    }, "links must refer");
+    definition.pistons[0].pressurePlates = { { 1, 0, 1 }, { 1, 0, 1 } };
+    checkThrowsContaining([&] {
+        (void)Puzzle::loadFromDefinition(definition, "duplicate source");
+    }, "same pressure plate");
+    definition.pistons.clear();
+    checkThrowsContaining([&] {
+        (void)Puzzle::loadFromDefinition(definition, "missing piston record");
+    }, "requires an '@piston'");
+    checkThrowsContaining([&] {
+        (void)Puzzle::serializeDefinition(definition);
+    }, "requires an '@piston'");
+}
+
 void testFenceEdgesRoundTripIndependentlyOfOccupants()
 {
     TEST("fenceEdgesRoundTripIndependentlyOfOccupants");
@@ -2551,6 +2629,7 @@ int main()
     testCliffWallStylesAreSolidAndSaveSplatAssignments();
     testLegacyAndLayeredParsing();
     testCrumblingFloorRoundTripAndValidation();
+    testPistonMetadataRejectsInvalidDirectionsCellsAndSources();
     testFenceEdgesRoundTripIndependentlyOfOccupants();
     testButtonPlacementsRoundTripAndKeepPlateSemantics();
     testLeverPlacementsRoundTripAndKeepPlateSemantics();

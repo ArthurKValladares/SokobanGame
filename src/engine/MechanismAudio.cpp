@@ -263,17 +263,39 @@ unsigned rotatorTurn(const Puzzle& puzzle, const GameState& before,
 
 void appendMechanismSoundCues(std::vector<GameplaySoundCue>& cues,
     const Puzzle& puzzle, const ActionPlan& action, const std::vector<GameState>& legs,
-    float mechanicalDurationSeconds, float activationStepSeconds)
+    float mechanicalDurationSeconds, float activationStepSeconds,
+    std::span<const plans::PlannedAction::PistonCue> pistonChanges)
 {
     if (action.reversed) return;
+    // Physical control tracks preserve short strokes whose endpoint poses
+    // match. Use their actual ordering and times, including a retraction
+    // that finishes after its mechanical leg, without replaying undo sounds.
+    for (const auto& track : action.presentation.controls) {
+        if (!puzzle.pistonAt(track.cell) || std::abs(track.to - track.from) < epsilon) continue;
+        append(cues, track.to > track.from ? GameplaySound::GateClose : GameplaySound::GateOpen,
+            positionOf(track.cell), track.startSeconds, SoundMaterial::Metal);
+    }
     const auto ends = physicalActionLegEnds(
-        puzzle, action, legs, mechanicalDurationSeconds, activationStepSeconds);
+        puzzle, action, legs, mechanicalDurationSeconds, activationStepSeconds, pistonChanges);
     const std::size_t count = std::max<std::size_t>(legs.size(), 1);
     float start = 0.0f;
     for (std::size_t leg = 0; leg < count; ++leg) {
         const auto& before = leg == 0 ? action.before : legs[leg - 1];
         const auto& after = legs.empty() ? action.after : legs[leg];
         const float end = ends[leg];
+        for (std::size_t index = 0; index < puzzle.pistons().size(); ++index) {
+            const auto cell = puzzle.pistons()[index].cell;
+            if (std::ranges::any_of(action.presentation.controls,
+                    [cell](const auto& track) { return track.cell == cell; })) continue;
+            // Callers reconstructing an older endpoint-only action still
+            // receive its single mechanical edge when no track was stored.
+            const bool wasExtended = index < before.pistons.size() && before.pistons[index].extended;
+            const bool extended = index < after.pistons.size() && after.pistons[index].extended;
+            if (wasExtended != extended) {
+                append(cues, extended ? GameplaySound::GateClose : GameplaySound::GateOpen,
+                    positionOf(cell), start, SoundMaterial::Metal);
+            }
+        }
         for (const auto& plate : puzzle.lockPlates()) {
             const bool wasLocked = rules::isLockPlateEnabled(puzzle, before, plate);
             const bool locked = rules::isLockPlateEnabled(puzzle, after, plate);
@@ -293,19 +315,21 @@ void appendMechanismSoundCues(std::vector<GameplaySoundCue>& cues,
         }
         bool entered = false;
         bool left = false;
-        for (const auto cell : puzzle.ends()) {
-            const auto* previous = goalOccupant(before, cell);
-            const auto* current = goalOccupant(after, cell);
+        for (const auto authoredEnd : puzzle.ends()) {
+            const auto previousCell = rules::endCell(puzzle, before, authoredEnd);
+            const auto currentCell = rules::endCell(puzzle, after, authoredEnd);
+            const auto* previous = previousCell ? goalOccupant(before, *previousCell) : nullptr;
+            const auto* current = currentCell ? goalOccupant(after, *currentCell) : nullptr;
             if (!previous && current && !entered) {
                 const auto target = playerTarget(after, *current);
-                append(cues, GameplaySound::GoalEnter, positionOf(cell),
-                    goalContactTime(action, target, cell, start, end, true),
+                append(cues, GameplaySound::GoalEnter, positionOf(*currentCell),
+                    goalContactTime(action, target, *currentCell, start, end, true),
                     SoundMaterial::Stone, target, 0.8f);
                 entered = true;
             } else if (previous && !current && !left) {
                 const auto target = playerTarget(before, *previous);
-                append(cues, GameplaySound::GoalLeave, positionOf(cell),
-                    goalContactTime(action, target, cell, start, end, false),
+                append(cues, GameplaySound::GoalLeave, positionOf(*previousCell),
+                    goalContactTime(action, target, *previousCell, start, end, false),
                     SoundMaterial::Stone, target, 0.6f);
                 left = true;
             }

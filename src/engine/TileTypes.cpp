@@ -50,6 +50,8 @@ TileType rotateTileType(TileType type, int quarterTurns)
                  TileType::PortalSouth, TileType::PortalWest },
              std::array { TileType::FenceNorth, TileType::FenceEast,
                  TileType::FenceSouth, TileType::FenceWest },
+             std::array { TileType::PistonNorth, TileType::PistonEast,
+                 TileType::PistonSouth, TileType::PistonWest },
              std::array { TileType::RailCornerNorthWest, TileType::RailCornerNorthEast,
                  TileType::RailCornerSouthEast, TileType::RailCornerSouthWest } }) {
         if (const auto result = rotated(variants)) return *result;
@@ -228,7 +230,8 @@ bool tileTypeOccupiesBoardCell(TileType type)
 bool tileTypeIsSolidBlock(TileType type)
 {
     return tileTypeIsGround(type) || tileTypeIsWall(type) ||
-        type == TileType::CrumblingFloor || type == TileType::Minecart || tileTypeIsLectern(type);
+        type == TileType::CrumblingFloor || type == TileType::Minecart ||
+        tileTypeIsLectern(type) || tileTypeIsPiston(type);
 }
 
 bool tileTypeSupportsEntity(TileType type)

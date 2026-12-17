@@ -61,12 +61,13 @@ std::vector<WaterContact> waterEntryContacts(
     const ActionPlan& action,
     const std::vector<GameState>& legs,
     float mechanicalDurationSeconds,
-    float activationStepSeconds)
+    float activationStepSeconds,
+    std::span<const plans::PlannedAction::PistonCue> pistonChanges)
 {
     std::vector<WaterContact> contacts;
     if (action.reversed) return contacts;
     const auto legEnds = physicalActionLegEnds(
-        puzzle, action, legs, mechanicalDurationSeconds, activationStepSeconds);
+        puzzle, action, legs, mechanicalDurationSeconds, activationStepSeconds, pistonChanges);
     float legStart = 0.0f;
     for (std::size_t leg = 0; leg < legEnds.size(); ++leg) {
         const GameState& before = leg == 0 ? action.before : legs[leg - 1];
@@ -342,7 +343,8 @@ void appendPhysicalSoundCues(
     const ActionPlan& action,
     const std::vector<GameState>& legs,
     float mechanicalDurationSeconds,
-    float activationStepSeconds)
+    float activationStepSeconds,
+    std::span<const plans::PlannedAction::PistonCue> pistonChanges)
 {
     if (action.reversed) return;
     const auto appendWater = [&](const WaterContact& contact) {
@@ -363,7 +365,8 @@ void appendPhysicalSoundCues(
              action,
              legs,
              mechanicalDurationSeconds,
-             activationStepSeconds))
+             activationStepSeconds,
+             pistonChanges))
         appendWater(contact);
     for (const auto& contact : waterSkipContacts(puzzle, action))
         appendWater(contact);

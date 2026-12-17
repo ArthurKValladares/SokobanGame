@@ -8,7 +8,7 @@ pipeline, and a headless editor model exposed through ImGui developer tools.
 ## Current Features
 
 - Layered Sokoban movement with rocks, pressure-plate gates, pulse buttons, persistent levers, rotator
-  plates, lock plates, elevators, minecarts and rail gates, goals, undo, restart,
+  plates, lock plates, pistons, elevators, minecarts and rail gates, goals, undo, restart,
   independent puzzles, and completion tracking.
 - Paladin, Ranger, Knight, Thief, Druid, Witch, Bard, Cleric and Engineer heroes with distinct movement abilities,
   switchable hero control, and pushable magic mirrors that create hero copies.
@@ -120,6 +120,27 @@ do not use pressure-plate links. Undo and restart restore their state automatica
 Board files use a `G` grid cell and an `@gate` record with `"enemyGate":true`,
 `"plates":[]`, the gate's `"cell"` and `"color"`, and optional `"startOpen":true`.
 See `docs/examples/enemy-gates.scr` for both starting states beside a regular gate.
+
+## Pistons
+
+Choose **Mechanisms > Piston** in Maker, rotate it to the direction it pushes,
+and connect it to pressure plates, buttons or levers using the usual link tools.
+The fixed base extends a solid head one cell while every linked source is active.
+It pushes heroes, mirrors and other movable units, including chains and their
+riders, using the ordinary movement, portal, ice and hazard rules. Obstructions,
+fences and enabled lock plates stop a stroke; the piston waits retracted and
+tries again after the board changes. It never crushes a blocked chain.
+Releasing its sources retracts the head without pulling anything back. Units
+resting on the head then fall normally. A piston without links stays retracted.
+Undo, restart and checkpoints retain its actual extended or retracted state.
+Complete extend-and-retract strokes within one action are animated and undo
+replays their recorded movement in reverse.
+
+Board files use a `D` placeholder and an
+`@piston {"cell":[2,3,1],"plates":[[1,1,1]],"color":[0.95,0.55,0.16],"direction":"east"}`
+record before `@layer 0`. Direction is `north`, `east`, `south` or `west`.
+Open [pistons.scr](docs/examples/pistons.scr) for a plate-driven sliding ice block
+and a lever-driven mirror and stone chain.
 
 ## Default Controls
 
@@ -1181,6 +1202,8 @@ A puzzle is complete when every living hero stands on an End and every End
 holds a hero. Pressure plates control devices. A puzzle
 with more Ends than heroes therefore needs mirror copies of a hero to finish;
 a rock on an End does not count.
+An End placed on top of a movable block travels with that block, including
+when a piston pushes it. An End underneath a block stays on the floor.
 
 Beam emitters are pushable movables that cast a beam of light along their
 facing, on the layer they stand on. Like a turret, an emitter is turned by a
@@ -1496,6 +1519,13 @@ board. Choose **Edit Connections** to continue in the connection tool with
 that piece selected. Puzzle selectors show both prerequisites and the puzzles
 they unlock.
 
+In **Connect**, the starting piece stays selected while you add links. Select a
+button, then click each piston to drive several pistons from that button. Click
+an already connected piece to select it for editing. **Disconnect** removes all
+links from the selected piece: selecting the button disconnects it from every
+piston, while selecting one piston disconnects only that piston. **Deselect**
+clears the selection and keeps the existing links.
+
 ## Ground Paint in Maker
 
 In the **Terrain** palette, choose **Ground Paint**. You can also open it from
@@ -1648,7 +1678,10 @@ silhouettes through solid geometry in the 3D editor.
   have their own choices. Changing placement preserves link colors
   and covered occupants; undo/redo, the eyedropper and Recent tiles retain the
   chosen placement. Levers keep their on/off state during play until activated
-  again, while buttons supply one-step pulses.
+  again, while buttons switch on and off within one Activate action. A button
+  makes a connected piston extend and retract without requiring the hero to
+  step away; a pressure plate holds it extended while occupied, and a lever
+  holds it extended until toggled off.
   During play, lever handles swing between positions and button caps press
   down and spring back. Pressure plates lower under an occupying unit and
   remain pressed until it leaves. These motions also follow undo and restart.

@@ -102,6 +102,14 @@ struct PlannedAction {
     };
     std::vector<PortalCue> portalTransits;
     std::vector<rules::CrystalChange> crystalChanges;
+    struct PistonCue {
+        rules::PistonChange change;
+        std::size_t legIndex = 0;
+        bool operator==(const PistonCue&) const = default;
+    };
+    // Every actual device edge, including cycles absent from endpoint states.
+    // The resolved control tracks, rather than these planning cues, are saved.
+    std::vector<PistonCue> pistonChanges;
     // Latched across all rule steps, including intermediate press/release
     // activity that is absent from the action's endpoints.
     bool pressurePlateActivityChanged = false;

@@ -3,6 +3,7 @@
 #include "engine/ActionPlan.hpp"
 #include "engine/GameplaySound.hpp"
 
+#include <span>
 #include <vector>
 
 namespace sokoban {
@@ -15,6 +16,7 @@ void appendMechanismSoundCues(
     const ActionPlan& action,
     const std::vector<GameState>& legs,
     float mechanicalDurationSeconds,
-    float activationStepSeconds = config::stepDurationSeconds);
+    float activationStepSeconds = config::stepDurationSeconds,
+    std::span<const plans::PlannedAction::PistonCue> pistonChanges = {});
 
 } // namespace sokoban

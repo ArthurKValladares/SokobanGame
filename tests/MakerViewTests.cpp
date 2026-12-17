@@ -2233,6 +2233,7 @@ void testLinkInspectorNativeControls(const FontAtlas& font)
     auto colored = state;
     colored.linkInspector->groupColor = colors.front();
     colored.linkInspector->groupColors = colors;
+    colored.linkInspector->canSelectOther = true;
     ui.beginFrame(viewport, click({ 56.0f, 247.0f }));
     CHECK(view.draw(ui, layout, colored).command == MakerCommand::EditLinkGroupColor);
     ui.endFrame();
@@ -2242,6 +2243,28 @@ void testLinkInspectorNativeControls(const FontAtlas& font)
             command.color == Vec4 { linear.x, linear.y, linear.z, 1.0f } &&
             command.clip && ui.contains(*command.clip, { 56.0f, 247.0f });
     }));
+
+    // The production inspector includes Color, moving Disconnect to the
+    // second column and Deselect to the next row. Use real pointer phases:
+    // a held press cannot activate, release activates once, and idle stays
+    // quiet so the controller can keep its newly cleared selection.
+    const auto drawColored = [&](UiPointerInput pointer) {
+        ui.beginFrame(viewport, pointer);
+        const auto action = view.draw(ui, layout, colored);
+        ui.endFrame();
+        return action;
+    };
+    const auto clickColored = [&](Vec2 position, MakerCommand expected) {
+        CHECK(drawColored({ .position = position, .down = true,
+                  .pressedAt = position }).command == MakerCommand::None);
+        CHECK(drawColored({ .position = position, .down = true }).command == MakerCommand::None);
+        CHECK(drawColored({ .position = position,
+                  .releasedAt = position }).command == expected);
+        CHECK(drawColored({ .position = position }).command == MakerCommand::None);
+    };
+    clickColored({ 153.0f, 247.0f }, MakerCommand::Disconnect);
+    clickColored({ 56.0f, 282.0f }, MakerCommand::ClearLinkSelection);
+    clickColored({ 153.0f, 282.0f }, MakerCommand::SelectOtherLinkEndpoint);
 
     std::vector<MakerLinkLine> crowdedLines(200, lines.front());
     std::vector<MakerLinkMarker> crowdedMarkers(400, markers.front());

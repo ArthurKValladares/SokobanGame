@@ -12,6 +12,7 @@
 #include "engine/GroundTileGeometry.hpp"
 #include "engine/MinecartGateVisuals.hpp"
 #include "engine/ParticleConfig.hpp"
+#include "engine/PistonVisuals.hpp"
 #include "engine/RenderFrameParts.hpp"
 #include "engine/RotatorVisuals.hpp"
 #include "engine/Rules.hpp"
@@ -304,6 +305,7 @@ private:
         };
         const auto configurable = [](TileType type) {
             return tileTypeIsSignalSource(type) || tileTypeIsGate(type) ||
+                tileTypeIsPiston(type) ||
                 tileTypeIsRotator(type) || type == TileType::LockPlate ||
                 type == TileType::Elevator || type == TileType::Minecart ||
                 tileTypeIsPortal(type) || tileTypeIsLectern(type) ||
@@ -354,6 +356,7 @@ private:
                 devices(group.gates, false);
                 devices(group.rotators, true);
                 devices(group.lockPlates, true);
+                devices(group.pistons, false);
                 devices(group.minecarts, false);
             }
             // Movable groups synchronize together; a star keeps large groups
@@ -904,6 +907,13 @@ private:
                 : Puzzle::LockPlate {}.color;
             renderTile.color = { color.x, color.y, color.z, 1.0f };
         }
+        if (tileTypeIsPiston(tile)) {
+            const auto found = std::ranges::find(
+                definition.pistons, localCell, &Puzzle::Piston::cell);
+            const Vec3 color = found != definition.pistons.end()
+                ? found->color : Puzzle::Piston {}.color;
+            renderTile.color = { color.x, color.y, color.z, 1.0f };
+        }
         if (tileTypeIsElevator(tile)) {
             const auto found = std::ranges::find(
                 definition.elevators, localCell, &Puzzle::Elevator::cell);
@@ -1341,6 +1351,15 @@ private:
             const Vec3 color = found != input_.editor.lockPlates().end()
                 ? previewLinkColor(found->color, LinkColorKind::Device)
                 : Puzzle::LockPlate {}.color;
+            renderTile.color = { color.x, color.y, color.z, 1.0f };
+        }
+        if (tileTypeIsPiston(tile)) {
+            const GridPosition3 cell { x, y, z };
+            const auto found = std::ranges::find(
+                input_.editor.pistons(), cell, &Puzzle::Piston::cell);
+            const Vec3 color = found != input_.editor.pistons().end()
+                ? previewLinkColor(found->color, LinkColorKind::Device)
+                : Puzzle::Piston {}.color;
             renderTile.color = { color.x, color.y, color.z, 1.0f };
         }
         if (tileTypeIsPlayerStart(tile)) {
@@ -1935,7 +1954,9 @@ RenderFrameData::Tile tileVisual(
         // Conveyors, robots, turrets, mirrors, rails and edge controls carry an
         // orientation in their tile type. Each family rotates one shared model.
         .modelRotationQuarterTurns =
-            edgeControl
+            tileTypeIsPiston(tile)
+            ? pistonModelQuarterTurns(tile)
+            : edgeControl
             ? edgeControlQuarterTurns
             : rules::conveyorDirectionForTile(tile)
             ? facingQuarterTurns(*rules::conveyorDirectionForTile(tile))

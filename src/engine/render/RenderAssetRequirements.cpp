@@ -1,6 +1,7 @@
 #include "engine/render/RenderAssetRequirements.hpp"
 #include "engine/CliffWallGeometry.hpp"
 #include "engine/ControlVisuals.hpp"
+#include "engine/PistonVisuals.hpp"
 #include "engine/GemVisuals.hpp"
 #include "engine/GroundTileGeometry.hpp"
 #include "engine/render/SelectorRenderConfig.hpp"
@@ -17,6 +18,7 @@
 #include "engine/RenderFrameBuilder.hpp"
 #include "engine/RenderFrameParts.hpp"
 #include "engine/RotatorVisuals.hpp"
+#include "engine/Rules.hpp"
 #include "engine/RobotVisuals.hpp"
 #include "engine/TileTypes.hpp"
 
@@ -507,6 +509,15 @@ RenderAssetRequirements puzzleAssetRequirements(
             requirements.requireModel(manifest.modelForTile(movable.type));
             if (tileTypeIsBeamEmitter(movable.type)) {
                 requirements.requireModel(beamEmitterModel(manifest, movable.type, false));
+            }
+        }
+    }
+    for (const auto& piston : puzzle.pistons()) {
+        if (included(piston.cell) || included(rules::pistonHeadCell(puzzle, piston))) {
+            if (const auto parts = pistonModelParts(manifest)) {
+                requirements.requireModel(parts->base);
+                requirements.requireModel(parts->rod);
+                requirements.requireModel(parts->head);
             }
         }
     }

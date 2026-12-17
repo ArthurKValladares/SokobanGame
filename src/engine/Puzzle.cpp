@@ -34,6 +34,7 @@ constexpr std::string_view lecternPrefix = "@lectern ";
 constexpr std::string_view selectorPrefix = "@selector ";
 constexpr std::string_view gatePrefix = "@gate ";
 constexpr std::string_view rotatorPrefix = "@rotator ";
+constexpr std::string_view pistonPrefix = "@piston ";
 constexpr std::string_view lockPlatePrefix = "@lockplate ";
 constexpr std::string_view elevatorPrefix = "@elevator ";
 constexpr std::string_view minecartPrefix = "@minecart ";
@@ -1860,6 +1861,7 @@ Puzzle::Definition parseWithPlainMirrors(
         line.starts_with(lecternPrefix) ||
         line.starts_with(gatePrefix) ||
         line.starts_with(rotatorPrefix) ||
+        line.starts_with(pistonPrefix) ||
         line.starts_with(lockPlatePrefix) ||
         line.starts_with(elevatorPrefix) ||
         line.starts_with(minecartPrefix) ||
@@ -1977,7 +1979,7 @@ bool readPresentationRecord(const RecordLine& line, Puzzle::Definition& definiti
 // was one of them.
 bool readPlacedRecord(
     const RecordLine& line, Puzzle::Definition& definition, CellTiles& legacyLecternDirections,
-    std::vector<Puzzle::Elevator>& legacyElevators)
+    std::vector<Puzzle::Elevator>& legacyElevators, CellTiles& pistonDirections)
 {
     const std::string_view sourceName = line.sourceName;
     if (const auto body = line.body(lecternPrefix, "Lectern")) {
@@ -1999,6 +2001,21 @@ bool readPlacedRecord(
     } else if (const auto rotator = line.body(rotatorPrefix, "Rotator")) {
         definition.rotators.push_back(
             parseLinkedRecord<Puzzle::Rotator>(*rotator, sourceName, "Rotator"));
+    } else if (const auto piston = line.body(pistonPrefix, "Piston")) {
+        const auto record = parseLinkedRecord<Puzzle::Piston>(*piston, sourceName, "Piston");
+        const Json object = Json::parse(*piston);
+        const auto direction = object.find("direction");
+        constexpr std::array<std::string_view, 4> names { "north", "east", "south", "west" };
+        if (direction == object.end() || !direction->is_string()) {
+            throw std::runtime_error("Piston 'direction' must be north, east, south or west: " + line.source);
+        }
+        const auto found = std::ranges::find(names, direction->get<std::string>());
+        if (found == names.end()) {
+            throw std::runtime_error("Piston 'direction' must be north, east, south or west: " + line.source);
+        }
+        pistonDirections.emplace_back(record.cell, static_cast<TileType>(
+            static_cast<uint32_t>(TileType::PistonNorth) + static_cast<uint32_t>(found - names.begin())));
+        definition.pistons.push_back(record);
     } else if (const auto lockPlate = line.body(lockPlatePrefix, "LockPlate")) {
         definition.lockPlates.push_back(
             parseLinkedRecord<Puzzle::LockPlate>(*lockPlate, sourceName, "LockPlate"));
@@ -2277,6 +2294,7 @@ Puzzle::Definition Puzzle::parseDefinition(
 
     Definition definition;
     CellTiles legacyLecternDirections;
+    CellTiles pistonDirections;
     std::vector<Elevator> legacyElevators;
     std::vector<GridPosition3> crumblingFloors;
     for (const std::string& text : lines) {
@@ -2287,7 +2305,7 @@ Puzzle::Definition Puzzle::parseDefinition(
             .layersStarted = !definition.layers.empty(),
         };
         if (readPresentationRecord(line, definition) ||
-            readPlacedRecord(line, definition, legacyLecternDirections, legacyElevators) ||
+            readPlacedRecord(line, definition, legacyLecternDirections, legacyElevators, pistonDirections) ||
             readWaterRecord(line, definition)) {
             continue;
         }
@@ -2320,6 +2338,13 @@ Puzzle::Definition Puzzle::parseDefinition(
     }
 
     requireCompleteLayers(definition, source);
+    for (const auto& [cell, tile] : pistonDirections) {
+        if (!definitionContains(definition, cell) ||
+            definition.layers[cell.z][cell.y][cell.x] != tileTypeToChar(TileType::Decorative)) {
+            throw std::runtime_error("Piston requires a 'D' placeholder inside the board: " + source);
+        }
+        definition.layers[cell.z][cell.y][cell.x] = tileTypeToChar(tile);
+    }
     // Each record replaces one plain ground symbol. Converting it immediately
     // also rejects a second record for the same cell.
     for (const auto cell : crumblingFloors) {
@@ -2336,6 +2361,7 @@ Puzzle::Definition Puzzle::parseDefinition(
     canonicalizeLinkedRecords(definition.gates, sourceName, "Gate");
     markEnemyGates(definition, source);
     canonicalizeLinkedRecords(definition.rotators, sourceName, "Rotator");
+    canonicalizeLinkedRecords(definition.pistons, sourceName, "Piston");
     canonicalizeLinkedRecords(definition.lockPlates, sourceName, "LockPlate");
     canonicalizeLinkedRecords(definition.elevators, sourceName, "Elevator");
     canonicalizeLinkedRecords(definition.minecarts, sourceName, "Minecart");
@@ -2365,6 +2391,24 @@ std::vector<std::string> Puzzle::serializeDefinition(
     const Definition& definition)
 {
     Definition disk = definition;
+    std::vector<std::string> pistonRecords;
+    canonicalizeLinkedRecords(disk.pistons, "serialized puzzle", "Piston");
+    for (const Piston& piston : disk.pistons) {
+        if (!definitionContains(definition, piston.cell)) {
+            throw std::runtime_error("Piston metadata cell is outside the board: serialized puzzle");
+        }
+        char& token = disk.layers[piston.cell.z][piston.cell.y][piston.cell.x];
+        const auto turns = pistonOrientationQuarterTurns(charToTileType(token).value_or(TileType::Air));
+        if (!turns) {
+            throw std::runtime_error("Piston metadata cell must contain a Piston tile: serialized puzzle");
+        }
+        Json object = Json::parse(serializeLinkedRecord(piston, "", "Piston"));
+        constexpr std::array<std::string_view, 4> names { "north", "east", "south", "west" };
+        object["direction"] = names[*turns];
+        pistonRecords.push_back(std::string(pistonPrefix) + object.dump());
+        token = tileTypeToChar(TileType::Decorative);
+    }
+    disk.pistons.clear();
     std::vector<std::string> namedHeroes;
     std::vector<std::string> crystals;
     std::vector<std::string> gemPieces;
@@ -2378,6 +2422,9 @@ std::vector<std::string> Puzzle::serializeDefinition(
             for (std::size_t x = 0; x < disk.layers[z][y].size(); ++x) {
                 char& token = disk.layers[z][y][x];
                 const auto type = charToTileType(token).value_or(TileType::Air);
+                if (tileTypeIsPiston(type)) {
+                    throw std::runtime_error("Every Piston tile requires an '@piston' metadata record: serialized puzzle");
+                }
                 if (type == TileType::CrumblingFloor) {
                     const Json object { { "cell", { x, y, z } } };
                     crumblingFloors.push_back(std::string(crumblePrefix) + object.dump());
@@ -2441,7 +2488,7 @@ std::vector<std::string> Puzzle::serializeDefinition(
             }
         }
     }
-    if (convertedEnemyGates || disk.fences.size() != definition.fences.size() ||
+    if (!pistonRecords.empty() || convertedEnemyGates || disk.fences.size() != definition.fences.size() ||
         !crystals.empty() || !namedHeroes.empty() || !crumblingFloors.empty() ||
         !beamEmitters.empty() || !plainMirrors.empty() || !gemPieces.empty() || !powerups.empty()) {
         // A '.' placeholder would otherwise make the slab look paintable.
@@ -2453,6 +2500,7 @@ std::vector<std::string> Puzzle::serializeDefinition(
                 [](const std::string& line) { return line.starts_with(layerPrefix); }))
             lines.insert(lines.begin(), "@layer 0");
         lines.insert(lines.begin(), plainMirrors.begin(), plainMirrors.end());
+        lines.insert(lines.begin(), pistonRecords.begin(), pistonRecords.end());
         lines.insert(lines.begin(), beamEmitters.begin(), beamEmitters.end());
         lines.insert(lines.begin(), crystals.begin(), crystals.end());
         lines.insert(lines.begin(), gemPieces.begin(), gemPieces.end());
@@ -2467,7 +2515,7 @@ std::vector<std::string> Puzzle::serializeDefinition(
         !definition.waterLayer && !definition.cameraAngles && !definition.lighting &&
         definition.decorations.empty() &&
         definition.selectors.empty() && definition.lecterns.empty() && definition.gates.empty() &&
-        definition.rotators.empty() && definition.lockPlates.empty() &&
+        definition.rotators.empty() && definition.pistons.empty() && definition.lockPlates.empty() &&
         definition.elevators.empty() &&
         definition.minecarts.empty() && definition.objectLinks.empty() &&
         definition.portals.empty() && definition.linkColors.empty() &&
@@ -2699,7 +2747,8 @@ Puzzle Puzzle::loadFromDefinition(
         definition.objectLinks,
         definition.portals,
         definition.lockPlates,
-        definition.lecterns);
+        definition.lecterns,
+        definition.pistons);
     puzzle.cameraAngles_ = definition.cameraAngles;
     puzzle.lighting_ = definition.lighting;
     if (!definition.fences.empty()) {
@@ -2794,7 +2843,8 @@ Puzzle Puzzle::loadFromLayers(
     const std::vector<ObjectLink>& objectLinks,
     const std::vector<Portal>& portals,
     const std::vector<LockPlate>& lockPlates,
-    const std::vector<Lectern>& lecterns)
+    const std::vector<Lectern>& lecterns,
+    const std::vector<Piston>& pistons)
 {
     const std::string source(sourceName);
     if (sourceLayers.empty()) {
@@ -2835,6 +2885,8 @@ Puzzle Puzzle::loadFromLayers(
     canonicalizeLinkedRecords(puzzle.gates_, sourceName, "Gate");
     puzzle.rotators_ = rotators;
     canonicalizeLinkedRecords(puzzle.rotators_, sourceName, "Rotator");
+    puzzle.pistons_ = pistons;
+    canonicalizeLinkedRecords(puzzle.pistons_, sourceName, "Piston");
     puzzle.lockPlates_ = lockPlates;
     canonicalizeLinkedRecords(puzzle.lockPlates_, sourceName, "LockPlate");
     puzzle.elevators_ = elevators;
@@ -2995,6 +3047,18 @@ Puzzle Puzzle::loadFromLayers(
             }
         }
     }
+    for (const Piston& piston : puzzle.pistons_) {
+        if (!puzzle.inBounds(piston.cell) || !tileTypeIsPiston(puzzle.authoredTileAt(
+                static_cast<uint32_t>(piston.cell.x), static_cast<uint32_t>(piston.cell.y),
+                static_cast<uint32_t>(piston.cell.z)))) {
+            throw std::runtime_error("Piston metadata cell must contain a Piston tile: " + source);
+        }
+        for (GridPosition3 plate : piston.pressurePlates) {
+            if (!tileTypeIsSignalSource(puzzle.plateAt(plate).value_or(TileType::Air))) {
+                throw std::runtime_error("Piston links must refer to Pressure, Button or Lever tiles: " + source);
+            }
+        }
+    }
     for (const Rotator& rotator : puzzle.rotators_) {
         if (!tileTypeIsRotator(
                 puzzle.plateAt(rotator.cell).value_or(TileType::Air))) {
@@ -3091,6 +3155,9 @@ Puzzle Puzzle::loadFromLayers(
                     throw std::runtime_error(
                         "Every Gate tile requires an '@gate' metadata record: " +
                         source);
+                }
+                if (tileTypeIsPiston(authored) && puzzle.pistonAt(cell) == nullptr) {
+                    throw std::runtime_error("Every Piston tile requires an '@piston' metadata record: " + source);
                 }
                 if (tileTypeIsRotator(puzzle.plateAt(cell).value_or(authored)) &&
                     puzzle.rotatorAt(cell) == nullptr) {
@@ -3285,6 +3352,20 @@ const Puzzle::Rotator* Puzzle::rotatorAt(GridPosition3 cell) const
     return found == rotators_.end() ? nullptr : &*found;
 }
 
+const Puzzle::Piston* Puzzle::pistonAt(GridPosition3 cell) const
+{
+    const auto found = std::ranges::find(pistons_, cell, &Piston::cell);
+    return found == pistons_.end() ? nullptr : &*found;
+}
+
+const Puzzle::Piston* Puzzle::pistonForPressurePlate(GridPosition3 cell) const
+{
+    const auto found = std::ranges::find_if(pistons_, [cell](const Piston& piston) {
+        return std::ranges::find(piston.pressurePlates, cell) != piston.pressurePlates.end();
+    });
+    return found == pistons_.end() ? nullptr : &*found;
+}
+
 const Puzzle::LockPlate* Puzzle::lockPlateAt(GridPosition3 cell) const
 {
     const auto found = std::ranges::find(lockPlates_, cell, &LockPlate::cell);
@@ -3373,6 +3454,9 @@ std::optional<Vec3> Puzzle::pressurePlateLinkColor(GridPosition3 cell) const
     }
     if (const Minecart* minecart = minecartForPressurePlate(cell)) {
         return minecart->color;
+    }
+    if (const Piston* piston = pistonForPressurePlate(cell)) {
+        return piston->color;
     }
     return std::nullopt;
 }

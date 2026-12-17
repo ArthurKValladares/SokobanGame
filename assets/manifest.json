@@ -937,6 +937,26 @@
       "preserveSourceScale": true
     },
     {
+      "name": "Piston",
+      "path": "custom/models/piston.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "PistonBase",
+      "path": "custom/models/piston_base.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "PistonRod",
+      "path": "custom/models/piston_rod.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "PistonHead",
+      "path": "custom/models/piston_head.glb",
+      "preserveSourceScale": true
+    },
+    {
       "name": "PressurePlate",
       "path": "custom/models/pressure_plate.glb",
       "preserveSourceScale": true
@@ -2961,6 +2981,22 @@
     {
       "tile": "Lock Plate",
       "model": "LockPlate"
+    },
+    {
+      "tile": "Piston North",
+      "model": "Piston"
+    },
+    {
+      "tile": "Piston East",
+      "model": "Piston"
+    },
+    {
+      "tile": "Piston South",
+      "model": "Piston"
+    },
+    {
+      "tile": "Piston West",
+      "model": "Piston"
     },
     {
       "tile": "Pressure",

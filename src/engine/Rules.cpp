@@ -18,6 +18,11 @@
 namespace sokoban::rules {
 namespace {
 
+void applyPistonChanges(const Puzzle& puzzle, const GameState& before,
+    GameState& after, bool* pressurePlateActivityChanged = nullptr,
+    std::vector<PistonChange>* pistonChanges = nullptr,
+    bool finishButtonPulse = false);
+
 // Compare against the immutable input rather than copying every intermediate
 // board. Once a physical plate differs, later reactions cannot undo the fact
 // that this action changed a signal along the way. A beam is such a signal
@@ -583,6 +588,7 @@ GameState initialState(const Puzzle& puzzle)
     for (const Puzzle::Minecart& minecart : puzzle.minecarts()) {
         state.minecarts.push_back({ .cell = minecart.cell, .phase = 0 });
     }
+    state.pistons.resize(puzzle.pistons().size());
     state.wardrobes.reserve(puzzle.wardrobes().size());
     for (const Puzzle::Wardrobe& wardrobe : puzzle.wardrobes()) {
         state.wardrobes.push_back({
@@ -592,6 +598,10 @@ GameState initialState(const Puzzle& puzzle)
     }
 
     (void)collectPowerups(puzzle, state);
+    if (!state.pistons.empty()) {
+        const GameState beforePistons = state;
+        applyPistonChanges(puzzle, beforePistons, state);
+    }
     return state;
 }
 
@@ -951,6 +961,14 @@ std::optional<std::size_t> minecartPlatformAt(
 TileType liveTileAt(
     const Puzzle& puzzle, const GameState& state, GridPosition3 position)
 {
+    // A head is a solid extension of its base, including over air beyond
+    // the authored terrain bounds. It is never a movable unit.
+    for (std::size_t i = 0; i < std::min(puzzle.pistons().size(), state.pistons.size()); ++i) {
+        const auto& piston = puzzle.pistons()[i];
+        if (state.pistons[i].extended && pistonHeadCell(puzzle, piston) == position) {
+            return tileAt(puzzle, piston.cell);
+        }
+    }
     if (!puzzle.inBounds(position)) {
         return TileType::Air;
     }
@@ -1222,7 +1240,7 @@ bool pressurePlateActivityChanged(
 {
     // Unlocked gates and broken floors change collision, support and
     // sightlines globally, just as a linked source changing state does.
-    if (before.unlockedGates != after.unlockedGates ||
+    if (before.pistons != after.pistons || before.unlockedGates != after.unlockedGates ||
         before.crumbledFloors != after.crumbledFloors) return true;
     for (const auto cell : puzzle.gemReceivers()) {
         if (isGemReceiverActive(puzzle, before, cell) !=
@@ -1282,6 +1300,13 @@ bool isGateOpen(
     if (const GameState::Movable* movable = movableAt(state, gate.cell);
         movable != nullptr && !tileTypeIsTurret(movable->type)) {
         return true;
+    }
+    // Like an indestructible stone, an extended head holds an open gate
+    // apart until the actuator retracts; a closing gate cannot crush it.
+    for (std::size_t i = 0; i < std::min(puzzle.pistons().size(), state.pistons.size()); ++i) {
+        if (state.pistons[i].extended && pistonHeadCell(puzzle, puzzle.pistons()[i]) == gate.cell) {
+            return true;
+        }
     }
     const bool activated = gate.enemyGate
         ? std::ranges::none_of(state.enemies, [](const auto& enemy) {
@@ -1350,6 +1375,23 @@ bool isMinecartEngaged(
             [&](GridPosition3 plate) {
                 return isPressurePlateActive(puzzle, state, plate);
             });
+}
+
+bool isPistonEngaged(
+    const Puzzle& puzzle, const GameState& state, const Puzzle::Piston& piston)
+{
+    return !piston.pressurePlates.empty() &&
+        std::ranges::all_of(piston.pressurePlates, [&](GridPosition3 plate) {
+            return isPressurePlateActive(puzzle, state, plate);
+        });
+}
+
+GridPosition3 pistonHeadCell(const Puzzle& puzzle, const Puzzle::Piston& piston)
+{
+    const auto turns = pistonOrientationQuarterTurns(tileAt(puzzle, piston.cell)).value_or(0);
+    constexpr std::array directions { MoveDirection::Up, MoveDirection::Right,
+        MoveDirection::Down, MoveDirection::Left };
+    return movementTarget(piston.cell, directions[turns % directions.size()]);
 }
 
 namespace {
@@ -2195,6 +2237,38 @@ MinecartRiders applyMinecartActivations(
 
 } // namespace
 
+std::optional<std::size_t> endSupportMovableIndex(
+    const Puzzle& puzzle, GridPosition3 authoredEnd)
+{
+    if (!puzzle.isEnd(authoredEnd) || authoredEnd.z <= 0) {
+        return std::nullopt;
+    }
+    const GridPosition3 below { authoredEnd.x, authoredEnd.y, authoredEnd.z - 1 };
+    const auto& movables = puzzle.movableTiles();
+    const auto support = std::ranges::find(movables, below, &Puzzle::MovableTile::position);
+    if (support == movables.end() || !tileTypeIsMovableObject(support->type)) {
+        return std::nullopt;
+    }
+    return static_cast<std::size_t>(support - movables.begin());
+}
+
+std::optional<GridPosition3> endCell(
+    const Puzzle& puzzle, const GameState& state, GridPosition3 authoredEnd)
+{
+    if (!puzzle.isEnd(authoredEnd)) {
+        return std::nullopt;
+    }
+    const auto support = endSupportMovableIndex(puzzle, authoredEnd);
+    if (!support) {
+        return authoredEnd;
+    }
+    if (*support >= state.movables.size() || state.movables[*support].dead) {
+        return std::nullopt;
+    }
+    const GridPosition3 cell = state.movables[*support].cell;
+    return GridPosition3 { cell.x, cell.y, cell.z + 1 };
+}
+
 bool isAtUnlockedEnd(const Puzzle& puzzle, const GameState& state)
 {
     if (puzzle.ends().empty() || anyPlayerDead(state)) {
@@ -2203,12 +2277,15 @@ bool isAtUnlockedEnd(const Puzzle& puzzle, const GameState& state)
     // Every hero stands on an End, and every End holds a hero.
     for (const std::size_t i :
          std::views::iota(std::size_t { 0 }, state.players.size())) {
-        if (!puzzle.isEnd(playerCell(state, i))) {
+        if (!std::ranges::any_of(puzzle.ends(), [&](GridPosition3 authoredEnd) {
+                return endCell(puzzle, state, authoredEnd) == playerCell(state, i);
+            })) {
             return false;
         }
     }
-    return std::ranges::all_of(puzzle.ends(), [&](GridPosition3 end) {
-        return playerBlocksAt(state, end);
+    return std::ranges::all_of(puzzle.ends(), [&](GridPosition3 authoredEnd) {
+        const auto cell = endCell(puzzle, state, authoredEnd);
+        return cell && playerBlocksAt(state, *cell);
     });
 }
 
@@ -3105,11 +3182,14 @@ std::optional<MirrorActivationPreview> previewActivationImpl(
 {
     GameState after = signals;
     auto clericProtection = clericGravityProtection(puzzle, state);
-    bool pressurePlateActivityChanged = false;
+    // A complete ON/OFF pulse changes collision and support during this
+    // transaction even when every settled endpoint is identical.
+    bool pressurePlateActivityChanged = pulse;
     const PressurePlateActivityTracker plateActivity {
         puzzle, state, &pressurePlateActivityChanged,
     };
     std::vector<MirrorEntityPreview> entities;
+    std::vector<PistonChange> pistonChanges;
     bool anyReflected = false;
     const std::size_t originalPlayerCount = state.players.size();
     std::vector<std::size_t> reflectedPlayerIndices;
@@ -3366,6 +3446,7 @@ std::optional<MirrorActivationPreview> previewActivationImpl(
     if (!dropLostClericProtection(puzzle, after, clericProtection, impacts).empty()) {
         (void)applySupportChanges(puzzle, after, gatesOpen, plateActivity, impacts);
     }
+    applyPistonChanges(puzzle, state, after, &pressurePlateActivityChanged, &pistonChanges, pulse);
     (void)collectPowerups(puzzle, after);
     for (MirrorEntityPreview& entity : entities) {
         if (entity.player) {
@@ -3386,6 +3467,8 @@ std::optional<MirrorActivationPreview> previewActivationImpl(
         .forcePushedMovables = std::move(force.movables),
         .forcePushPlayers = std::move(force.players),
         .rotatedEmitters = rotatedEmitters,
+        .pistonChanges = std::move(pistonChanges),
+        .pulsedButtons = pulse ? signals.activeButtons : std::vector<GridPosition3> {},
     };
 }
 
@@ -3518,7 +3601,8 @@ std::optional<GameState> activateMirrors(
 }
 
 std::optional<GameState> handleGem(
-    const Puzzle& puzzle, const GameState& state, std::optional<EntityId> controller)
+    const Puzzle& puzzle, const GameState& state, std::optional<EntityId> controller,
+    std::vector<PistonChange>* pistonChanges)
 {
     if (anyPlayerDead(state)) return std::nullopt;
     GameState after = state;
@@ -3572,6 +3656,7 @@ std::optional<GameState> handleGem(
     }
     resolveEnemyAttacks(puzzle, after, impacts);
     (void)applySupportChanges(puzzle, after, gatesOpen, plateActivity, impacts);
+    applyPistonChanges(puzzle, state, after, nullptr, pistonChanges);
     (void)collectPowerups(puzzle, after);
     return after;
 }
@@ -3640,7 +3725,8 @@ public:
         std::vector<TurretShot>* turretShots = nullptr,
         std::vector<PortalTransit>* portalTransits = nullptr,
         bool* pressurePlateActivityChanged = nullptr,
-        std::vector<CrystalChange>* crystalChanges = nullptr)
+        std::vector<CrystalChange>* crystalChanges = nullptr,
+        std::vector<PistonChange>* pistonChanges = nullptr)
         : board_(puzzle)
         , after_(after)
         , plateActivity_ { puzzle, before, pressurePlateActivityChanged }
@@ -3658,9 +3744,12 @@ public:
         , turretShots_(turretShots)
         , portalTransits_(portalTransits)
         , crystalChanges_(crystalChanges)
+        , pistonChanges_(pistonChanges)
         , rotatorsEngagedAtStart_(rotatorEngagement(puzzle, after))
         , elevatorCalls_(puzzle.elevators().size())
+        , elevatorsAnsweredThisAction_(puzzle.elevators().size())
         , minecartsEngagedAtStart_(minecartEngagement(puzzle, after))
+        , pistonsExtendedThisAction_(puzzle.pistons().size())
         , gatesOpen_(gateOpenness(puzzle, after))
     {
         for (Status& status : status_) {
@@ -3668,6 +3757,11 @@ public:
         }
         for (const EntityId actor : scope.actors) {
             activate(actor);
+        }
+        for (std::size_t i = 0; i < std::min(before.elevators.size(), after.elevators.size()); ++i) {
+            if (i < elevatorsAnsweredThisAction_.size()) {
+                elevatorsAnsweredThisAction_[i] = before.elevators[i] != after.elevators[i];
+            }
         }
         for (std::size_t i = 0; i < playerCount_; ++i) {
             status_[entityIndexForPlayer(i)].done = playerDead(after_, i);
@@ -3775,6 +3869,7 @@ public:
         if (faceBlockedCopies()) {
             resolveReactions();
         }
+        resolvePistonDevices();
         resolveRotators();
         resolveElevators();
         while (resolveSupportChanges()) {
@@ -3784,9 +3879,11 @@ public:
         while (resolveSupportChanges()) {
             resolveReactions();
         }
+        resolvePistonDevices();
         // A pulse supplies input for one complete step, including movement
         // through its gates. Expiration uses normal gate crush/fall reactions.
         after_.activeButtons.clear();
+        resolvePistonDevices();
         while (resolveSupportChanges()) {
             resolveReactions();
         }
@@ -3799,6 +3896,79 @@ public:
     }
 
     [[nodiscard]] bool playerPushedAlly() const { return playerPushedAlly_; }
+
+    // Device strokes have their own physical micro-step. They share the
+    // ordinary atomic push path, riders, linked motion and hazard reactions,
+    // but never consume a second player command or ambient movement beat.
+    void resolvePistonDevices()
+    {
+        if (board_.pistons().empty()) return;
+        if (turretSightlines_.empty()) turretSightlines_ = captureTurretSightlines();
+        for (;;) {
+            for (std::size_t i = 0; i < status_.size(); ++i) {
+                status_[i].origin = cellOf(i);
+                status_[i].movedThisMicro = false;
+                status_[i].resolved = true;
+            }
+            std::ranges::fill(movableMovedDirections_, std::nullopt);
+            std::ranges::fill(enemyMovedThisMicro_, 0);
+            if (!resolvePistons()) break;
+            (void)resolveLinkedMoves();
+            for (std::size_t i = 0; i < status_.size(); ++i) {
+                if (status_[i].movedThisMicro && status_[i].origin != cellOf(i)) {
+                    crumbleFloorOnDeparture(board_, after_, status_[i].origin, fallImpacts_);
+                }
+            }
+            (void)collectPowerups(board_, after_);
+            (void)resolveSupportChanges();
+            resolveReactions();
+            while (resolveSupportChanges()) resolveReactions();
+            resolveRotators();
+            rotatorsEngagedAtStart_ = rotatorEngagement(board_, after_);
+            if (!elevatorCalls_.empty()) {
+                for (std::size_t i = 0; i < playerCount_; ++i) {
+                    if (status_[entityIndexForPlayer(i)].movedThisMicro && !playerDead(after_, i)) {
+                        requestElevatorsForArrival(board_, after_, playerCell(after_, i), elevatorCalls_);
+                    }
+                }
+                resolveElevators();
+            }
+            resolveMinecarts();
+            minecartsEngagedAtStart_ = minecartEngagement(board_, after_);
+            while (resolveSupportChanges()) resolveReactions();
+        }
+    }
+
+    // A button is a complete pulse inside Activate. Keep the same resolver
+    // across both phases so a feedback circuit cannot gain a second stroke
+    // when its OFF reactions move another source. No input or ambient beat
+    // is spent here; only consequences of the falling signal are settled.
+    void finishButtonPulse()
+    {
+        if (after_.activeButtons.empty()) return;
+        if (turretSightlines_.empty()) turretSightlines_ = captureTurretSightlines();
+        // The OFF phase has no ambient actors. Only units affected by a
+        // retracting head, changing support, or newly exposed sightline join
+        // its reactions; an unrelated stationary turret gets no extra beat.
+        for (auto& status : status_) {
+            status.active = false;
+            status.movedThisMicro = false;
+        }
+        after_.activeButtons.clear();
+        plateActivity_.observe(after_);
+        resolvePistonDevices();
+        (void)resolveSupportChanges();
+        resolveReactions();
+        resolveRotators();
+        rotatorsEngagedAtStart_ = rotatorEngagement(board_, after_);
+        resolveElevators();
+        while (resolveSupportChanges()) resolveReactions();
+        resolveMinecarts();
+        minecartsEngagedAtStart_ = minecartEngagement(board_, after_);
+        while (resolveSupportChanges()) resolveReactions();
+        resolvePistonDevices();
+        (void)collectPowerups(board_, after_);
+    }
 
 private:
     // Rocks, ice, turrets, and enemies all participate in forced movement.
@@ -5645,12 +5815,12 @@ private:
     [[nodiscard]] std::vector<LiveUnitAt> pushChainAt(
         GridPosition3 firstCell,
         MoveDirection direction,
-        std::size_t pusherIndex) const
+        std::optional<std::size_t> pusherIndex) const
     {
         std::vector<LiveUnitAt> chain;
         GridPosition3 cell = firstCell;
         while (const std::optional<LiveUnitAt> unit = liveUnitAt(after_, cell)) {
-            if (unit->kind == EntityKind::Player && unit->index == pusherIndex) {
+            if (unit->kind == EntityKind::Player && pusherIndex && unit->index == *pusherIndex) {
                 break;
             }
             if (std::ranges::any_of(chain, [&](LiveUnitAt seen) {
@@ -5685,10 +5855,11 @@ private:
     // or hero exactly one newly vacated destination and keeps a failed push
     // atomic.
     [[nodiscard]] bool pushChain(
-        std::size_t pusherIndex,
+        std::optional<std::size_t> pusherIndex,
         GridPosition3 pusherTarget,
         const std::vector<LiveUnitAt>& chain,
-        MoveDirection direction)
+        MoveDirection direction,
+        std::optional<GridPosition3> mustVacate = std::nullopt)
     {
         // As in the two-hero shove, a Cleric's protection is judged where the
         // whole line comes to rest, before any hero in it falls.
@@ -5697,7 +5868,7 @@ private:
                 return unit.kind == EntityKind::Player;
             })) {
             GameState shoved = after_;
-            shoved.players[pusherIndex].cell = pusherTarget;
+            if (pusherIndex) shoved.players[*pusherIndex].cell = pusherTarget;
             for (const LiveUnitAt unit : chain) {
                 setUnitCell(shoved, unit,
                     movementDestination(unitCell(after_, unit), direction));
@@ -5799,6 +5970,7 @@ private:
         if (!shielded.empty() && !liveCellsAreUnique(board_, trial)) {
             return false;
         }
+        if (mustVacate && liveUnitAt(trial, *mustVacate)) return false;
 
         for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
             const LiveUnitAt unit = *it;
@@ -5820,12 +5992,50 @@ private:
                 shoved.movedThisMicro = true;
                 shoved.done = true; // A passive shove does not spend another input.
                 shoved.usedProjectedClericProtection = shielded[unit.index];
-                playerPushedAlly_ = true;
+                if (pusherIndex) playerPushedAlly_ = true;
             } else {
                 applyEnemyMove(unit.index, direction);
             }
         }
         return true;
+    }
+
+    [[nodiscard]] bool resolvePistons()
+    {
+        bool changed = false;
+        const std::size_t count = std::min(board_.pistons().size(), after_.pistons.size());
+        // Retract before attempting extensions, so a released head can make
+        // room for a different actuator in this same action.
+        for (std::size_t i = 0; i < count; ++i) {
+            const auto& piston = board_.pistons()[i];
+            if (after_.pistons[i].extended && !isPistonEngaged(board_, after_, piston)) {
+                after_.pistons[i].extended = false;
+                if (pistonChanges_) pistonChanges_->push_back({ piston.cell, false });
+                fallImpacts_.lostSupports.push_back(pistonHeadCell(board_, piston));
+                plateActivity_.observe(after_);
+                changed = true;
+            }
+        }
+        for (std::size_t i = 0; i < count; ++i) {
+            const auto& piston = board_.pistons()[i];
+            if (after_.pistons[i].extended || pistonsExtendedThisAction_[i] ||
+                !isPistonEngaged(board_, after_, piston)) continue;
+            const GridPosition3 head = pistonHeadCell(board_, piston);
+            if (!cellAllowsEntity(board_, after_, head) ||
+                elevatorPlatformAt(board_, after_, head) || minecartPlatformAt(board_, after_, head) ||
+                board_.hasFenceBetween(piston.cell, head)) continue;
+            const auto direction = rotateDirection(MoveDirection::Up,
+                static_cast<int>(pistonOrientationQuarterTurns(tileAt(board_, piston.cell)).value_or(0)));
+            const auto chain = pushChainAt(head, direction, std::nullopt);
+            if (liveUnitAt(after_, head) && chain.empty()) continue;
+            if (!chain.empty() && !pushChain(std::nullopt, head, chain, direction, head)) continue;
+            after_.pistons[i].extended = true;
+            if (pistonChanges_) pistonChanges_->push_back({ piston.cell, true });
+            pistonsExtendedThisAction_[i] = true;
+            plateActivity_.observe(after_);
+            changed = true;
+        }
+        return changed;
     }
 
     [[nodiscard]] bool canPushEnemy(
@@ -5990,8 +6200,15 @@ private:
     // board, like a turret a rotator has turned.
     void resolveElevators()
     {
+        if (elevatorCalls_.empty()) return;
+        auto requests = elevatorCalls_;
+        std::ranges::fill(elevatorCalls_, 0);
+        for (std::size_t i = 0; i < requests.size(); ++i) {
+            if (elevatorsAnsweredThisAction_[i]) requests[i] = false;
+        }
         const ElevatorRiders carried = applyElevatorActivations(
-            board_, after_, plateActivity_, std::move(elevatorCalls_));
+            board_, after_, plateActivity_, std::move(requests));
+        for (const std::size_t i : carried.elevators) elevatorsAnsweredThisAction_[i] = true;
         if (carried.empty()) {
             return;
         }
@@ -6736,6 +6953,7 @@ private:
     std::vector<TurretShot>* turretShots_ = nullptr;
     std::vector<PortalTransit>* portalTransits_ = nullptr;
     std::vector<CrystalChange>* crystalChanges_ = nullptr;
+    std::vector<PistonChange>* pistonChanges_ = nullptr;
     FallImpacts fallImpacts_;
     bool suppressBardInfluences_ = false;
     bool playerPushedAlly_ = false;
@@ -6745,13 +6963,29 @@ private:
     std::vector<char> rotatorsEngagedAtStart_;
     // Each lift can answer at most one call or boarding per step.
     std::vector<char> elevatorCalls_;
+    std::vector<char> elevatorsAnsweredThisAction_;
     // Which minecarts had every linked plate pressed when the step began.
     std::vector<char> minecartsEngagedAtStart_;
+    // A stroke may release its own source. Allow its immediate retraction,
+    // but never repeatedly extend a feedback circuit within one action.
+    std::vector<char> pistonsExtendedThisAction_;
     // Which gates were open when last looked at (see applySupportChanges). Unlike
     // the engagement samples above this is kept current through the step,
     // so a gate that closes and opens again drops what has since stepped on.
     std::vector<char> gatesOpen_;
 };
+
+void applyPistonChanges(const Puzzle& puzzle, const GameState& before,
+    GameState& after, bool* pressurePlateActivityChanged,
+    std::vector<PistonChange>* pistonChanges, bool finishButtonPulse)
+{
+    if (puzzle.pistons().empty() && !finishButtonPulse) return;
+    const StepRates rates { .playerMove = 0, .slide = 0, .conveyor = 0, .robot = 0 };
+    MicroStepResolver resolver(puzzle, before, after, std::nullopt, rates, StepScope {},
+        nullptr, nullptr, pressurePlateActivityChanged, nullptr, pistonChanges);
+    resolver.resolvePistonDevices();
+    if (finishButtonPulse) resolver.finishButtonPulse();
+}
 
 } // namespace
 
@@ -6805,7 +7039,8 @@ StepResult scopedStepWithEvents(
         &result.turretShots,
         &result.portalTransits,
         &result.pressurePlateActivityChanged,
-        &result.crystalChanges);
+        &result.crystalChanges,
+        &result.pistonChanges);
     resolver.run();
     result.playerPushedAlly = resolver.playerPushedAlly();
     return result;

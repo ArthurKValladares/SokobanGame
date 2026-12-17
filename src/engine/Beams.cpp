@@ -79,7 +79,8 @@ MeetingResult meet(
                 ? Meeting::Lit : Meeting::Stopped };
     }
     if (tile == TileType::Minecart ||
-        tile == TileType::MinecartGate || tileTypeIsLectern(tile)) {
+        tile == TileType::MinecartGate || tileTypeIsLectern(tile) ||
+        tileTypeIsPiston(tile)) {
         return { Meeting::Stopped };
     }
     return {};

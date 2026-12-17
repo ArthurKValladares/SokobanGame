@@ -507,6 +507,7 @@ void forEachLinkedDevice(auto& definition, const auto& visit)
     visitRecords(definition.rotators);
     visitRecords(definition.lockPlates);
     visitRecords(definition.minecarts);
+    visitRecords(definition.pistons);
 }
 
 using LinkColorKeys = std::set<std::array<long, 3>>;
@@ -1668,6 +1669,7 @@ void visitRegionRecordFields(const auto& visit)
     visit(&Puzzle::Definition::lecterns);
     visit(&Puzzle::Definition::gates);
     visit(&Puzzle::Definition::rotators);
+    visit(&Puzzle::Definition::pistons);
     visit(&Puzzle::Definition::lockPlates);
     visit(&Puzzle::Definition::plates);
     visit(&Puzzle::Definition::fences);
@@ -2403,6 +2405,8 @@ bool PuzzleEditor::moveObject(GridPosition3 destination)
         tileTypeIsRotator(move->tile),
         move->source,
         destination, prepend);
+    restoreRecordAfterMove(document_.pistons, before.pistons, tileTypeIsPiston(move->tile),
+        move->source, destination, prepend);
     restoreRecordAfterMove(
         document_.lockPlates,
         before.lockPlates,
@@ -2923,7 +2927,7 @@ bool PuzzleEditor::setCellWithRotation(GridPosition3 position, TileType tile, ui
             // gives it the active link color. This is how an ordinary object
             // first joins a linked group.
             const bool linkable = tileTypeIsSignalSource(tile) ||
-                tile == TileType::Gate || tileTypeIsPortal(tile) ||
+                tile == TileType::Gate || tileTypeIsPiston(tile) || tileTypeIsPortal(tile) ||
                 tileTypeIsRotator(tile) || tileTypeIsLockPlate(tile) ||
                 tileTypeIsMinecart(tile) || tileTypeIsMovableObject(tile);
             const std::optional<Vec3> color = tileTypeIsMovableObject(tile)
@@ -2979,6 +2983,7 @@ bool PuzzleEditor::setCellWithRotation(GridPosition3 position, TileType tile, ui
         translateLinkedRecords(document_.gates, prependColumns, prependRows);
         translateLinkedRecords(
             document_.rotators, prependColumns, prependRows);
+        translateLinkedRecords(document_.pistons, prependColumns, prependRows);
         translateLinkedRecords(
             document_.lockPlates, prependColumns, prependRows);
         translateLinkColors(document_.elevators, prependColumns, prependRows);
@@ -3041,6 +3046,11 @@ bool PuzzleEditor::setCellWithRotation(GridPosition3 position, TileType tile, ui
         });
     }
     // Swapping a rotator's direction keeps its record, and so its links.
+    if (tileTypeIsPiston(previous.top) && !tileTypeIsPiston(painted.top)) {
+        std::erase_if(document_.pistons, [&](const Puzzle::Piston& piston) {
+            return piston.cell == translatedPosition;
+        });
+    }
     if (tileTypeIsRotator(previousPlate) && !tileTypeIsRotator(paintedPlate)) {
         std::erase_if(document_.rotators, [&](const Puzzle::Rotator& rotator) {
             return rotator.cell == translatedPosition;
@@ -3096,6 +3106,9 @@ bool PuzzleEditor::setCellWithRotation(GridPosition3 position, TileType tile, ui
             .cell = translatedPosition,
             .color = placedLinkColor(),
         });
+    }
+    if (tileTypeIsPiston(painted.top) && !tileTypeIsPiston(previous.top)) {
+        document_.pistons.push_back({ .cell = translatedPosition, .color = placedLinkColor() });
     }
     if (tileTypeIsLockPlate(paintedPlate) && !tileTypeIsLockPlate(previousPlate)) {
         document_.lockPlates.push_back({
@@ -3722,6 +3735,11 @@ const std::vector<Puzzle::Rotator>& PuzzleEditor::rotators() const
     return document_.rotators;
 }
 
+const std::vector<Puzzle::Piston>& PuzzleEditor::pistons() const
+{
+    return document_.pistons;
+}
+
 const std::vector<Puzzle::LockPlate>& PuzzleEditor::lockPlates() const
 {
     return document_.lockPlates;
@@ -3830,7 +3848,7 @@ bool PuzzleEditor::hasLinkEndpoint(LinkEndpoint endpoint) const
     switch (endpoint.kind) {
     case LinkEndpointKind::Source: return tileTypeIsSignalSource(plate);
     case LinkEndpointKind::Device:
-        return top == TileType::Gate || tileTypeIsMinecart(top) ||
+        return top == TileType::Gate || tileTypeIsPiston(top) || tileTypeIsMinecart(top) ||
             tileTypeIsRotator(plate) || tileTypeIsLockPlate(plate);
     case LinkEndpointKind::Portal: return tileTypeIsPortal(plate);
     case LinkEndpointKind::Object: return tileTypeIsMovableObject(top);
@@ -3857,6 +3875,7 @@ std::optional<Vec3> PuzzleEditor::linkEndpointColor(LinkEndpoint endpoint) const
         if (const auto color = colorOf(document_.gates)) return color;
         if (const auto color = colorOf(document_.rotators)) return color;
         if (const auto color = colorOf(document_.lockPlates)) return color;
+        if (const auto color = colorOf(document_.pistons)) return color;
         return colorOf(document_.minecarts);
     case LinkEndpointKind::Portal: return colorOf(document_.portals);
     case LinkEndpointKind::Object: return objectLinkColorAt(endpoint.cell);
@@ -3966,6 +3985,7 @@ void PuzzleEditor::updateLinkEndpoint(LinkEndpoint endpoint, Vec3 color)
         const auto top = authoredTileAt(endpoint.cell);
         const auto plate = documentPlateAt(endpoint.cell).value_or(TileType::Air);
         if (top == TileType::Gate) recolorOrInsert(document_.gates);
+        else if (tileTypeIsPiston(top)) recolorOrInsert(document_.pistons);
         else if (tileTypeIsMinecart(top)) {
             const auto found = std::ranges::find(document_.minecarts, endpoint.cell, &Puzzle::Minecart::cell);
             if (found != document_.minecarts.end()) found->color = color;
@@ -4310,6 +4330,7 @@ std::optional<Vec3> PuzzleEditor::linkColorAt(GridPosition3 cell) const
     if (const auto color = colorOf(document_.portals)) {
         return color;
     }
+    if (const auto color = colorOf(document_.pistons)) return color;
     return colorOf(document_.minecarts);
 }
 
@@ -4347,6 +4368,7 @@ const std::vector<PuzzleEditor::LinkGroup>& PuzzleEditor::linkGroupsView() const
         records(document_.minecarts, 4);
         records(document_.portals, 5);
         records(document_.objectLinks, 6);
+        records(document_.pistons, 7);
     };
     std::size_t count = 0;
     bool changed = false;
@@ -4383,6 +4405,9 @@ const std::vector<PuzzleEditor::LinkGroup>& PuzzleEditor::linkGroupsView() const
     }
     for (const Puzzle::Minecart& minecart : document_.minecarts) {
         groupFor(minecart.color).minecarts.push_back(minecart.cell);
+    }
+    for (const Puzzle::Piston& piston : document_.pistons) {
+        groupFor(piston.color).pistons.push_back(piston.cell);
     }
     for (const Puzzle::Portal& portal : document_.portals) {
         groupFor(portal.color).portals.push_back(portal.cell);
@@ -4503,6 +4528,7 @@ bool PuzzleEditor::setLinkColor(GridPosition3 cell, Vec3 color)
         recolor(document_.linkColors);
         recolor(document_.gates);
         recolor(document_.rotators);
+        recolor(document_.pistons);
         recolor(document_.lockPlates);
         recolor(document_.minecarts);
         recolor(document_.portals);
@@ -4555,7 +4581,7 @@ bool PuzzleEditor::paintLinkColorAt(GridPosition3 pickedCell)
         tileTypeIsPortal(documentPlateAt(*target).value_or(TileType::Air));
     if (!target || (!linkColorAt(*target) && !movableObject && !portal)) {
         document_.status =
-            "The link-color brush paints pressure plates, buttons, levers, gates, rotators, lock plates, "
+            "The link-color brush paints pressure plates, buttons, levers, gates, rotators, lock plates, pistons, "
             "minecarts, portals and movable objects.";
         return false;
     }
@@ -4586,6 +4612,7 @@ bool PuzzleEditor::recolorLinkGroup(Vec3 from, Vec3 to)
     recolor(document_.linkColors);
     recolor(document_.gates);
     recolor(document_.rotators);
+    recolor(document_.pistons);
     recolor(document_.lockPlates);
     recolor(document_.minecarts);
     recolor(document_.objectLinks);
@@ -4929,6 +4956,7 @@ void PuzzleEditor::resizeDocument(int width, int height, bool recordHistory)
     });
     cropLinkedRecords(document_.gates, width, height);
     cropLinkedRecords(document_.rotators, width, height);
+    cropLinkedRecords(document_.pistons, width, height);
     cropLinkedRecords(document_.lockPlates, width, height);
     std::erase_if(document_.elevators, [&](const Puzzle::Elevator& elevator) {
         return elevator.cell.x >= width || elevator.cell.y >= height;
@@ -4998,6 +5026,7 @@ void PuzzleEditor::insertLayerAt(int insertionIndex, const char* status)
     }
     shiftLinkedRecordsForInsertedLayer(document_.gates, insertionIndex);
     shiftLinkedRecordsForInsertedLayer(document_.rotators, insertionIndex);
+    shiftLinkedRecordsForInsertedLayer(document_.pistons, insertionIndex);
     shiftLinkedRecordsForInsertedLayer(document_.lockPlates, insertionIndex);
     for (auto& elevator : document_.elevators) {
         if (elevator.cell.z >= insertionIndex) ++elevator.cell.z;
@@ -5101,6 +5130,7 @@ void PuzzleEditor::deleteActiveLayer()
         return false;
     });
     removeLinkedRecordLayer(document_.gates, static_cast<int>(deletedLayer));
+    removeLinkedRecordLayer(document_.pistons, static_cast<int>(deletedLayer));
     removeLinkedRecordLayer(
         document_.rotators, static_cast<int>(deletedLayer));
     removeLinkedRecordLayer(
@@ -5827,6 +5857,7 @@ std::size_t PuzzleEditor::snapshotStorageBytes(const DocumentVersion& snapshot)
     };
     linked(snapshot.gates);
     linked(snapshot.rotators);
+    linked(snapshot.pistons);
     linked(snapshot.lockPlates);
     vector(snapshot.elevators);
     for (const auto& elevator : snapshot.elevators) vector(elevator.levels);

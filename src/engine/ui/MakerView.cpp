@@ -118,6 +118,7 @@ constexpr std::array mechanisms {
     TileType::ConveyorUp,
     TileType::RotatorClockwise,
     TileType::RotatorCounterClockwise,
+    TileType::PistonNorth,
     TileType::Elevator,
     TileType::PortalNorth,
     TileType::TurretNorth,
@@ -1557,7 +1558,7 @@ MakerViewAction drawLinkInspector(
         MakerCommand::ClearLinkSelection,
         inspector.kind == MakerLinkInspector::Kind::Selector
             ? tr(MakerText::ClearSource)
-            : tr(MakerText::Clear),
+            : tr(MakerText::Deselect),
         inspector.canClear);
     addAction(
         MakerCommand::SelectOtherLinkEndpoint,

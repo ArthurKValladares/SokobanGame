@@ -377,6 +377,70 @@ void testPresentationTransactionRejectsDependencyCycles()
     CHECK(threw);
 }
 
+void testButtonPulseTracksSurviveIdenticalEndpoints()
+{
+    TEST("buttonPulseTracksSurviveIdenticalEndpoints");
+    const GridPosition3 button { 0, 0, 1 }, gate { 3, 0, 1 };
+    const auto puzzle = Puzzle::loadFromDefinition({
+        .layers = { { "...." }, { "C  G" } },
+        .gates = { { .cell = gate, .pressurePlates = { button } } },
+        .plates = { { .cell = button, .tile = TileType::Button } },
+    }, "transient button controls");
+    const auto before = rules::initialState(puzzle);
+    const auto preview = rules::previewActivation(puzzle, before);
+    CHECK(preview.has_value());
+    if (!preview) return;
+    CHECK(preview->after == before);
+    CHECK(preview->pulsedButtons == std::vector<GridPosition3> { button });
+    auto action = plans::fromMirrorPreview(before, *preview, 0.1f);
+    GameplayPresentation presentation;
+    presentation.resetEntities(before);
+    action.presentation = presentation.buildActionPresentation(action, std::vector<GameState> {},
+        &puzzle, nullptr, 0.1f, {}, {}, preview->pulsedButtons);
+    CHECK(std::ranges::count(action.presentation.controls, button, &ActionControlTrack::cell) == 2);
+    CHECK(std::ranges::count(action.presentation.controls, gate, &ActionControlTrack::cell) == 2);
+    CHECK(action.presentation.durationSeconds >= 0.22f);
+    action.durationSeconds = action.presentation.durationSeconds;
+    presentation.beginAction(action, before);
+    presentation.seekAction(action, 0.035f);
+    CHECK(near(presentation.controlActivation(button).value_or(-1.0f), 0.5f));
+    CHECK(near(presentation.controlActivation(gate).value_or(-1.0f), 0.5f));
+    presentation.seekAction(action, action.durationSeconds);
+    CHECK(near(presentation.controlActivation(button).value_or(-1.0f), 0.0f));
+    CHECK(near(presentation.controlActivation(gate).value_or(-1.0f), 0.0f));
+}
+
+void testUnlinkedButtonPulseIsUndoableAndRestorable()
+{
+    TEST("unlinkedButtonPulseIsUndoableAndRestorable");
+    const GridPosition3 button { 0, 0, 1 };
+    const auto puzzle = Puzzle::loadFromDefinition({
+        .layers = { { "...." }, { "C   " } },
+        .plates = { { .cell = button, .tile = TileType::Button } },
+    }, "unlinked button presentation");
+    GameplaySession session;
+    session.reset(puzzle);
+    GameplayPresentation presentation;
+    presentation.resetEntities(session.state());
+    const auto before = session.state();
+    (void)GameplayLoop::update(puzzle, session, presentation, { .interactPressed = true }, 0.035f, false);
+    CHECK(session.moving());
+    CHECK(session.activeAction().before == session.activeAction().after);
+    CHECK(session.inFlight().front().pulsedButtons == std::vector<GridPosition3> { button });
+    CHECK(near(presentation.controlActivation(button).value_or(-1.0f), 0.5f));
+    (void)GameplayLoop::update(puzzle, session, presentation, {}, 0.5f, false);
+    CHECK(!session.moving() && session.state() == before);
+    CHECK(session.undoCount() == 1);
+    const auto snapshot = session.snapshot();
+    if (snapshot.undoStack.empty()) return;
+    CHECK(snapshot.undoStack.front().presentation.controls.size() == 2);
+    GameplaySession restored;
+    CHECK(restored.restore(puzzle, snapshot));
+    CHECK(restored.state() == before && restored.undoCount() == 1);
+    (void)GameplayLoop::update(puzzle, session, presentation, { .undoPressed = true }, 0.5f, false);
+    CHECK(session.state() == before && session.undoCount() == 0);
+}
+
 void testControlTracksComposeSeekAndReverse()
 {
     TEST("controlTracksComposeSeekAndReverse");
@@ -5806,6 +5870,74 @@ void testWaterStreamsAndFloatingLilyPadPresentation()
     }
 }
 
+void testAttachedEndRendersWithItsSupportingRock()
+{
+    TEST("attachedEndRendersWithItsSupportingRock");
+    const auto board = Puzzle::loadFromLayers({
+        { "....." }, { "CR   " }, { " E   " },
+    }, "goal riding a pushed rock");
+    const auto before = rules::initialState(board);
+    const auto after = rules::step(board, before, MoveDirection::Right);
+    CHECK(after.movables.front().cell == GridPosition3({ 2, 0, 1 }));
+    GameplayPresentation presentation;
+    presentation.resetEntities(before);
+    ActionPlan action { .before = before, .after = after, .durationSeconds = 1.0f };
+    action.presentation = presentation.buildActionPresentation(action, &board);
+    const auto checkGoal = [&](const GameState& state, bool moving) {
+        const auto frame = RenderFrameBuilder::buildGameplay({
+            .manifest = testManifest(), .puzzle = board, .state = state,
+            .moving = moving, .projectedState = after,
+            .presentation = presentation, .settings = {},
+        });
+        const auto goal = std::ranges::find_if(frame.tiles, [](const auto& tile) {
+            return tile.effect == RenderSurfaceEffect::PlateEnergy;
+        });
+        CHECK(std::ranges::count_if(frame.tiles, [](const auto& tile) {
+            return tile.effect == RenderSurfaceEffect::PlateEnergy;
+        }) == 1);
+        if (goal == frame.tiles.end()) return;
+        const auto visual = tileVisual(TileType::End, { 0, 0, 0 }, testManifest(), {});
+        const auto at = presentation.movables().front().renderPosition;
+        CHECK(near(goal->position.x, at.x + visual.position.x));
+        CHECK(near(goal->position.y, at.y + visual.position.y));
+        CHECK(near(goal->baseElevation, at.z + 1.0f));
+    };
+    presentation.beginAction(action, before);
+    presentation.seekAction(action, 0.5f);
+    CHECK(presentation.movables().front().renderPosition.x > 1.0f);
+    CHECK(presentation.movables().front().renderPosition.x < 2.0f);
+    checkGoal(before, true);
+    presentation.resetEntities(after);
+    checkGoal(after, false);
+    const auto undo = plans::inverted(action);
+    presentation.beginAction(undo, after);
+    presentation.seekAction(undo, 0.5f);
+    checkGoal(after, true);
+
+    // A thin floating support collapses its logical layer in the renderer.
+    // Goals must keep contact with that deck, including a rock riding it.
+    for (const auto& layers : std::array {
+             Puzzle::LayerRows { { "W." }, { "$C" }, { "E " } },
+             Puzzle::LayerRows { { "W." }, { "$C" }, { "R " }, { "E " } } }) {
+        const auto floatingBoard = Puzzle::loadFromLayers(layers, "floating goal support");
+        const auto floating = rules::initialState(floatingBoard);
+        GameplayPresentation floatingPresentation;
+        floatingPresentation.resetEntities(floating);
+        const auto frame = RenderFrameBuilder::buildGameplay({
+            .manifest = testManifest(), .puzzle = floatingBoard, .state = floating,
+            .projectedState = floating, .presentation = floatingPresentation, .settings = {},
+        });
+        const auto goal = std::ranges::find_if(frame.tiles, [](const auto& tile) {
+            return tile.effect == RenderSurfaceEffect::PlateEnergy;
+        });
+        CHECK(goal != frame.tiles.end());
+        if (goal == frame.tiles.end()) continue;
+        const bool rockOnPad = layers.size() == 4;
+        CHECK(near(goal->baseElevation, 1.0f - config::waterDepthBelowGround +
+            config::lilyPadRideHeight + (rockOnPad ? 1.0f : 0.0f)));
+    }
+}
+
 void testCarriedObjectsRenderWithTheirHeroTurn()
 {
     TEST("carriedObjectsRenderWithTheirHeroTurn");
@@ -9210,6 +9342,8 @@ int main()
     testInteractionOutlinesFollowGameplayRoles();
     testPresentationTransactionResolvesActorIndependentDependencies();
     testPresentationTransactionRejectsDependencyCycles();
+    testButtonPulseTracksSurviveIdenticalEndpoints();
+    testUnlinkedButtonPulseIsUndoableAndRestorable();
     testControlTracksComposeSeekAndReverse();
     testPressureControlsFollowLegsOccupantsAndBoarding();
     testCameraPitchTransition();
@@ -9277,6 +9411,7 @@ int main()
     testMirrorPreviewOnlyShowsClosestUnitAcrossBothRays();
     testInvalidMirrorPreviewsUseRedRaysAndGhosts();
     testPlayerCopiesRenderAndInterpolateTogether();
+    testAttachedEndRendersWithItsSupportingRock();
     testCarriedObjectsRenderWithTheirHeroTurn();
     testPlayerCopiesShareTheInputFacing();
     testEngineerGemPlacementAppearsOnlyAtItsReceiver();

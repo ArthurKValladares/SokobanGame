@@ -228,6 +228,10 @@ struct Entry {
         return { tr(MakerGuideText::LockPlateDescription),
                  tr(MakerGuideText::LockPlatePlacement),
                  "freeze trap stop hold immobilize" };
+    case TileType::PistonNorth:
+        return { tr(MakerGuideText::PistonDescription),
+                 tr(MakerGuideText::PistonPlacement),
+                 "ram actuator push extend retract mechanical" };
     case TileType::ButtonNorth:
         return { tr(MakerGuideText::ButtonDescription),
                  tr(MakerGuideText::ButtonPlacement),

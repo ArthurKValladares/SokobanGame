@@ -195,6 +195,11 @@ enum class TileType : uint8_t {
     FenceWest,
     // Supports a unit until it moves off, then becomes air.
     CrumblingFloor,
+    // Fixed, linked actuators. The head extends into the neighbouring cell.
+    PistonNorth,
+    PistonEast,
+    PistonSouth,
+    PistonWest,
     Count,
 };
 

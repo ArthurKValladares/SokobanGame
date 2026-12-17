@@ -442,7 +442,7 @@ void populateMakerLinkInspector(
     for (const auto& group : groups) {
         const auto name = editor.linkGroupName(groupKind, group.color);
         const auto deviceCount = group.gates.size() + group.rotators.size() +
-            group.lockPlates.size() + group.minecarts.size();
+            group.lockPlates.size() + group.minecarts.size() + group.pistons.size();
         const bool active =
             color && PuzzleEditor::sameLinkColor(*color, group.color);
         const bool legacyGroup = object
@@ -4689,13 +4689,13 @@ bool MakerController::applyCommand(WorkspaceFrame& frame)
         break;
     case MakerCommand::Disconnect:
         (void)maker.disconnectSelectedLink();
-        break;
+        return true;
     case MakerCommand::ClearLinkSelection:
         if (frame.ordering)
             maker.clearPuzzleSelectorSource();
         else
             maker.clearLinkSelection();
-        break;
+        return true;
     case MakerCommand::NewLinkGroup:
         openDraftDialog(MakerDraftDialogMode::NameLinkGroup);
         return true;

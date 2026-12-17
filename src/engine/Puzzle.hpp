@@ -73,6 +73,15 @@ public:
         bool operator==(const Rotator&) const = default;
     };
 
+    // A fixed directional base. Every linked source must be active to extend.
+    struct Piston {
+        GridPosition3 cell {};
+        std::vector<GridPosition3> pressurePlates;
+        Vec3 color { 0.95f, 0.55f, 0.16f };
+
+        bool operator==(const Piston&) const = default;
+    };
+
     // Holds occupants in place while enabled; linked plates invert the start state.
     struct LockPlate {
         GridPosition3 cell {};
@@ -146,7 +155,7 @@ public:
     };
 
     // Puzzle-editor bookkeeping, never read by gameplay. In the editor a
-    // pressure plate drives every gate, rotator, lock plate and minecart of its color;
+    // pressure plate drives every gate, rotator, lock plate, minecart and piston of its color;
     // saving turns those color groups into the explicit `pressurePlates`
     // lists above, which are what gameplay uses. Linked plates take their
     // color back from their device when a board is loaded, so only a
@@ -331,6 +340,7 @@ public:
         std::vector<Lectern> lecterns;
         std::vector<Gate> gates;
         std::vector<Rotator> rotators;
+        std::vector<Piston> pistons;
         std::vector<LockPlate> lockPlates;
         std::vector<Plate> plates;
         std::vector<Elevator> elevators;
@@ -394,7 +404,8 @@ public:
         const std::vector<ObjectLink>& objectLinks = {},
         const std::vector<Portal>& portals = {},
         const std::vector<LockPlate>& lockPlates = {},
-        const std::vector<Lectern>& lecterns = {});
+        const std::vector<Lectern>& lecterns = {},
+        const std::vector<Piston>& pistons = {});
     [[nodiscard]] static Definition parseDefinition(
         const std::vector<std::string>& lines,
         std::string_view sourceName);
@@ -461,6 +472,9 @@ public:
     [[nodiscard]] const std::vector<Rotator>& rotators() const { return rotators_; }
     [[nodiscard]] const Rotator* rotatorAt(GridPosition3 cell) const;
     [[nodiscard]] const Rotator* rotatorForPressurePlate(GridPosition3 cell) const;
+    [[nodiscard]] const std::vector<Piston>& pistons() const { return pistons_; }
+    [[nodiscard]] const Piston* pistonAt(GridPosition3 cell) const;
+    [[nodiscard]] const Piston* pistonForPressurePlate(GridPosition3 cell) const;
     [[nodiscard]] const std::vector<LockPlate>& lockPlates() const { return lockPlates_; }
     [[nodiscard]] const LockPlate* lockPlateAt(GridPosition3 cell) const;
     [[nodiscard]] const LockPlate* lockPlateForPressurePlate(GridPosition3 cell) const;
@@ -474,7 +488,7 @@ public:
     }
     [[nodiscard]] const Minecart* minecartAt(GridPosition3 cell) const;
     [[nodiscard]] const Minecart* minecartForPressurePlate(GridPosition3 cell) const;
-    // The color a pressure plate takes from the gate, rotator, lock plate or minecart it
+    // The color a pressure plate takes from the gate, rotator, lock plate, minecart or piston it
     // drives, in that order of precedence. Empty for unlinked plates.
     [[nodiscard]] std::optional<Vec3> pressurePlateLinkColor(GridPosition3 cell) const;
     // The plate at `cell`, whether it is uncovered or has something authored
@@ -522,6 +536,7 @@ private:
     std::vector<Powerup> powerups_;
     std::vector<Gate> gates_;
     std::vector<Rotator> rotators_;
+    std::vector<Piston> pistons_;
     std::vector<LockPlate> lockPlates_;
     std::vector<Elevator> elevators_;
     std::vector<Minecart> minecarts_;

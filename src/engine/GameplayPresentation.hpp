@@ -135,7 +135,8 @@ public:
         const std::vector<GameState>& legs,
         float mechanicalDurationSeconds,
         float elapsedSeconds = 0.0f,
-        float activationStepSeconds = config::stepDurationSeconds);
+        float activationStepSeconds = config::stepDurationSeconds,
+        std::span<const plans::PlannedAction::PistonCue> pistonChanges = {});
     void advanceWaterRipples(float dt);
     // Pending contacts follow the recorded hops, so long routes retain their
     // first impacts even when later contacts exceed the GPU's live budget.
@@ -167,7 +168,8 @@ public:
         const GameplaySession::Action& action,
         const Puzzle* puzzle = nullptr,
         const std::vector<rules::PortalTransit>* transits = nullptr,
-        float activationStepSeconds = config::stepDurationSeconds) const;
+        float activationStepSeconds = config::stepDurationSeconds,
+        std::span<const GridPosition3> pulsedButtons = {}) const;
     // Chain-aware: `legs` are the states the action passes through, one per
     // world step, so a slide animates tile by tile instead of interpolating
     // once from start to finish. One leg (or none) is the ordinary case above.
@@ -178,7 +180,9 @@ public:
         const std::vector<plans::PlannedAction::PortalCue>* cues =
             nullptr,
         float activationStepSeconds = config::stepDurationSeconds,
-        std::span<const rules::CrystalChange> crystalChanges = {}) const;
+        std::span<const rules::CrystalChange> crystalChanges = {},
+        std::span<const plans::PlannedAction::PistonCue> pistonChanges = {},
+        std::span<const GridPosition3> pulsedButtons = {}) const;
     [[nodiscard]] float reverseDuration(
         const GameplaySession::Action& action) const;
     [[nodiscard]] std::vector<GameplaySoundCue> buildActionSoundCues(
@@ -188,7 +192,9 @@ public:
         const std::vector<plans::PlannedAction::PortalCue>& portals,
         float mechanicalDurationSeconds,
         float activationStepSeconds = config::stepDurationSeconds,
-        std::span<const plans::TurretShotCue> shots = {}) const;
+        std::span<const plans::TurretShotCue> shots = {},
+        std::span<const plans::PlannedAction::PistonCue> pistonChanges = {},
+        std::span<const GridPosition3> pulsedButtons = {}) const;
     // The action's physical moments, read off its motion timeline: a stone
     // shoved off its spot by a hero, and a unit that dropped coming down on
     // ground. A platform's riders are carried, not dropped, and get none.
@@ -328,7 +334,9 @@ private:
         const std::vector<rules::PortalTransit>* transits,
         bool buttonPulse,
         float activationStepSeconds,
-        std::span<const rules::CrystalChange> crystalChanges = {}) const;
+        std::span<const rules::CrystalChange> crystalChanges = {},
+        std::span<const rules::PistonChange> pistonChanges = {},
+        std::span<const GridPosition3> pulsedButtons = {}) const;
 
     std::vector<PlayerVisual> players_;
     std::vector<EntityVisual> movables_;

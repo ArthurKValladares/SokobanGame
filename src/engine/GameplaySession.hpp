@@ -421,7 +421,9 @@ private:
         std::size_t causalGroup = 0,
         ActionDeferral deferral = {},
         std::vector<plans::PlannedAction::PortalCue> portalTransits = {},
-        std::vector<EntityId> robotPatrolActors = {});
+        std::vector<EntityId> robotPatrolActors = {},
+        std::vector<plans::PlannedAction::PistonCue> pistonChanges = {},
+        std::vector<GridPosition3> pulsedButtons = {});
     [[nodiscard]] bool actionAdmissionAllows(const Action& action) const;
     [[nodiscard]] bool actionAdmissionAllows(
         const std::vector<ActionScheduler::Pending>& actions) const;
@@ -434,7 +436,9 @@ private:
         const std::vector<GameState>& legs,
         const std::vector<plans::TurretShotCue>& turretShots,
         ActionDeferral deferral,
-        const std::vector<plans::PlannedAction::PortalCue>& portalTransits = {})
+        const std::vector<plans::PlannedAction::PortalCue>& portalTransits = {},
+        const std::vector<plans::PlannedAction::PistonCue>& pistonChanges = {},
+        const std::vector<GridPosition3>& pulsedButtons = {})
         const;
     // Drops entities some action in flight is already moving.
     //

@@ -4,6 +4,7 @@
 #include "engine/GameplayFeedback.hpp"
 #include "engine/GameplaySound.hpp"
 
+#include <span>
 #include <vector>
 
 namespace sokoban {
@@ -20,19 +21,26 @@ struct WaterContact {
 };
 
 // Implemented alongside the presentation's existing platform timing helpers.
+[[nodiscard]] float pistonStrokeExtraSeconds(
+    float motionSeconds,
+    float platformExtraSeconds,
+    std::span<const rules::PistonChange> changes);
+
 [[nodiscard]] std::vector<float> physicalActionLegEnds(
     const Puzzle& puzzle,
     const ActionPlan& action,
     const std::vector<GameState>& legs,
     float mechanicalDurationSeconds,
-    float activationStepSeconds);
+    float activationStepSeconds,
+    std::span<const plans::PlannedAction::PistonCue> pistonChanges = {});
 
 [[nodiscard]] std::vector<WaterContact> waterEntryContacts(
     const Puzzle& puzzle,
     const ActionPlan& action,
     const std::vector<GameState>& legs,
     float mechanicalDurationSeconds,
-    float activationStepSeconds = config::stepDurationSeconds);
+    float activationStepSeconds = config::stepDurationSeconds,
+    std::span<const plans::PlannedAction::PistonCue> pistonChanges = {});
 [[nodiscard]] std::vector<WaterContact> waterSkipContacts(
     const Puzzle& puzzle,
     const ActionPlan& action);
@@ -48,6 +56,7 @@ void appendPhysicalSoundCues(
     const ActionPlan& action,
     const std::vector<GameState>& legs,
     float mechanicalDurationSeconds,
-    float activationStepSeconds = config::stepDurationSeconds);
+    float activationStepSeconds = config::stepDurationSeconds,
+    std::span<const plans::PlannedAction::PistonCue> pistonChanges = {});
 
 } // namespace sokoban

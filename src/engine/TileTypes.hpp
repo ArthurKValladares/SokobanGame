@@ -12,6 +12,19 @@
 
 namespace sokoban {
 
+[[nodiscard]] constexpr bool tileTypeIsPiston(TileType tile)
+{
+    return tile >= TileType::PistonNorth && tile <= TileType::PistonWest;
+}
+
+[[nodiscard]] constexpr std::optional<uint32_t> pistonOrientationQuarterTurns(TileType tile)
+{
+    return tileTypeIsPiston(tile)
+        ? std::optional<uint32_t>(static_cast<uint32_t>(tile) -
+              static_cast<uint32_t>(TileType::PistonNorth))
+        : std::nullopt;
+}
+
 [[nodiscard]] constexpr bool tileTypeIsBeamEmitter(TileType tile)
 {
     return (tile >= TileType::BeamEmitterGreenNorth &&
@@ -404,6 +417,10 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
     TileTypeDefinition { TileType::FenceSouth, '\x92', "Fence South", { 1.0f, 1.0f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::FenceWest, '\x93', "Fence West", { 1.0f, 1.0f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::CrumblingFloor, '\x94', "Crumbling Floor", { 0.88f, 0.52f, 0.32f, 1.0f } },
+    TileTypeDefinition { TileType::PistonNorth, '\x95', "Piston North", { 0.95f, 0.55f, 0.16f, 1.0f } },
+    TileTypeDefinition { TileType::PistonEast, '\x96', "Piston East", { 0.95f, 0.55f, 0.16f, 1.0f } },
+    TileTypeDefinition { TileType::PistonSouth, '\x97', "Piston South", { 0.95f, 0.55f, 0.16f, 1.0f } },
+    TileTypeDefinition { TileType::PistonWest, '\x98', "Piston West", { 0.95f, 0.55f, 0.16f, 1.0f } },
 };
 
 [[nodiscard]] const std::array<TileTypeDefinition, tileTypeCount>& tileTypeDefinitions();
@@ -576,7 +593,7 @@ inline constexpr auto wardrobeCharactersByTile = [] {
     }
     return tileTypeIsPlayerStart(type) || type == TileType::Enemy ||
         tileTypeIsMovableObject(type) || tileTypeIsPlate(type) ||
-        tileTypeIsGate(type) || type == TileType::MinecartGate ||
+        tileTypeIsGate(type) || tileTypeIsPiston(type) || type == TileType::MinecartGate ||
         tileTypeIsElevator(type) || tileTypeIsMinecart(type) ||
         tileTypeIsLectern(type) || tileTypeIsWardrobe(type) ||
         type == TileType::Ladder || tileTypeIsConveyor(type);

@@ -45,7 +45,7 @@ struct Group {
     return group;
 }
 
-inline constexpr std::array<Group, 25> groups {{
+inline constexpr std::array<Group, 26> groups {{
     { "Ground", { TileType::Ground, TileType::GroundRock02,
                   TileType::GroundRock03, TileType::GroundRock04,
                   TileType::GroundRock05, TileType::GroundRock06,
@@ -106,6 +106,8 @@ inline constexpr std::array<Group, 25> groups {{
                    TileType::LecternSouth, TileType::LecternWest }, 4, true },
     { "Rotator", { TileType::RotatorClockwise,
                    TileType::RotatorCounterClockwise }, 2 },
+    { "Piston", { TileType::PistonNorth, TileType::PistonEast,
+                  TileType::PistonSouth, TileType::PistonWest }, 4, true },
     { "Rail Straight", { TileType::RailStraightNorthSouth,
                          TileType::RailStraightEastWest }, 2, true },
     { "Rail Corner", { TileType::RailCornerNorthEast,
@@ -141,6 +143,7 @@ inline constexpr std::array<MakerText, groups.size()> groupLabels {
     MakerText::PaletteLever,
     MakerText::PaletteLectern,
     MakerText::PaletteRotator,
+    MakerText::PalettePiston,
     MakerText::PaletteRailStraight,
     MakerText::PaletteRailCorner,
     MakerText::PaletteRailStop,

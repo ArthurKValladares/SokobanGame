@@ -1584,6 +1584,11 @@ if(SOKOBAN_BUILD_TESTS)
         LIBS sokoban_core
         SOURCES tests/RulesTests.cpp
     )
+    sokoban_add_test(NAME pistons
+        LIBS sokoban_core
+        SOURCES tests/PistonTests.cpp tests/PistonEdgeTests.cpp
+        DEFINITIONS SOKOBAN_TEST_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+    )
     sokoban_add_test(NAME beams
         LIBS sokoban_core
         SOURCES tests/BeamsTests.cpp

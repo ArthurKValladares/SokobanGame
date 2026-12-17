@@ -5,6 +5,7 @@
 #include "engine/FrameArena.hpp"
 #include "engine/GateEffect.hpp"
 #include "engine/GroundGeometry.hpp"
+#include "engine/GameplayLoop.hpp"
 #include "engine/MakerSession.hpp"
 #include "engine/MakerViewportCamera.hpp"
 #include "engine/PerformanceFixtures.hpp"
@@ -50,6 +51,7 @@
 #include <memory>
 #include <optional>
 #include <ranges>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -1693,9 +1695,108 @@ void saveRippleEvidence(const std::filesystem::path& path, const ImageData& imag
     writeRgbaPng(path, image.width, image.height, pixels);
 }
 
+void capturePistonStroke(SDL_Window* window, const std::filesystem::path& root,
+    FontAtlas& font, const AssetManifest& manifest, const std::filesystem::path& cache,
+    const std::filesystem::path& output, bool buttonGoal = false)
+{
+    verify(SDL_SetWindowSize(window, 1280, 720), SDL_GetError());
+    SDL_PumpEvents();
+    for (const auto name : { "PistonBase", "PistonRod", "PistonHead" })
+        verify(manifest.findModelIdByName(name).has_value(), "Missing split piston model");
+    VulkanRenderer renderer(window, root, cache, manifest, font,
+        AntiAliasingMode::Msaa4x, 100, { .vsync = false }, {}, false, true, true, false);
+    Puzzle::Definition definition { .layers = { { ".....", ".....", "....." },
+        { "  C  ", "  P  ", "    E" } } };
+    constexpr GridPosition3 base { 1, 1, 1 };
+    if (buttonGoal) {
+        definition.layers = { { ".......", ".......", "......." },
+            { "C      ", "  R    ", "       " },
+            { "       ", "  E    ", "       " } };
+        definition.plates = { { { 0, 0, 1 }, TileType::ButtonNorth } };
+    }
+    definition.layers[1][1][1] = tileTypeToChar(TileType::PistonEast);
+    definition.pistons.push_back({ .cell = base,
+        .pressurePlates = { buttonGoal ? GridPosition3 { 0, 0, 1 } : GridPosition3 { 2, 1, 1 } } });
+    const auto puzzle = Puzzle::loadFromDefinition(definition, "piston stroke GPU capture");
+    GameplaySession session;
+    session.reset(puzzle);
+    session.setStepDurationSeconds(0.4f);
+    GameplayPresentation presentation;
+    presentation.resetEntities(session.state());
+    PresentationSettings settings;
+    settings.applyTileScales(manifest);
+    GroundGeometryCache grounds;
+    UiDrawData ui;
+    ui.viewportSize = { 1280, 720 };
+    std::filesystem::create_directories(output);
+    const auto capture = [&](std::string_view name) {
+        auto frame = RenderFrameBuilder::buildGameplay({ .manifest = manifest, .puzzle = puzzle,
+            .state = session.state(), .moving = session.moving(), .projectedState = session.projectedStateView(),
+            .presentation = presentation, .settings = settings, .groundGeometryCache = &grounds });
+        if (buttonGoal) {
+            const auto goal = std::ranges::find_if(frame.tiles, [&](const auto& tile) {
+                return tile.model == manifest.modelForTile(TileType::End) && !tile.isEditorPreview;
+            });
+            const auto rock = std::ranges::find(frame.tiles, session.state().movables.front().id,
+                &RenderFrameData::Tile::renderableId);
+            verify(goal != frame.tiles.end() && rock != frame.tiles.end(), "Moving goal or support disappeared");
+            verify(std::abs(goal->position.x + goal->size.x * 0.5f -
+                       rock->position.x - rock->size.x * 0.5f) < 0.0001f &&
+                    std::abs(goal->baseElevation - rock->baseElevation - rock->height) < 0.0001f,
+                "Goal detached from its rock during the piston pulse or undo");
+        }
+        frame.skyCloudsEnabled = false;
+        frame.cameraOverride = RenderFrameData::CameraOverride { .position = { 6.6f, 6.5f, 6.4f },
+            .forward = { -4.1f, -5.0f, -4.8f }, .verticalFovDegrees = 35.0f };
+        renderer.waitForAssets(renderAssetRequirementsForFrame(frame));
+        for (int repeat = 0; repeat < 3; ++repeat) {
+            renderer.beginDebugUiFrame();
+#if SOKOBAN_ENABLE_DEBUG_UI
+            ImGui::Render();
+#endif
+            renderer.drawFrame(renderer.prepareFrame(frame), ui, true);
+        }
+        verify(!renderer.hasFatalFailure() && renderer.renderStats().unavailableModels == 0,
+            "Piston stroke capture failed or omitted a model");
+        saveRippleEvidence(output / name, renderer.captureRenderedFrame());
+    };
+    capture("00-retracted.png");
+    GameplayLoop::InputFrame input;
+    if (buttonGoal) input.interactPressed = true;
+    else input.down.pressed = true;
+    (void)GameplayLoop::update(puzzle, session, presentation, input, 0.001f, true);
+    verify(session.moving(), "Piston stroke did not start through GameplayLoop");
+    const auto action = session.activeAction();
+    std::vector<ActionControlTrack> tracks;
+    for (const auto& track : action.presentation.controls) if (track.cell == base) tracks.push_back(track);
+    verify(tracks.size() == 2, "Piston stroke did not record extension and retraction");
+    for (const auto& [name, time] : std::array {
+             std::pair { "01-extension-mid.png", tracks[0].startSeconds + tracks[0].durationSeconds * 0.5f },
+             std::pair { "02-fully-extended.png", tracks[1].startSeconds },
+             std::pair { "03-retraction-mid.png", tracks[1].startSeconds + tracks[1].durationSeconds * 0.5f } }) {
+        presentation.seekAction(action, time);
+        capture(name);
+    }
+    (void)GameplayLoop::update(puzzle, session, presentation, {}, 2.0f, true);
+    if (buttonGoal) {
+        verify(session.state().activeButtons.empty() && !session.state().pistons.front().extended &&
+                session.state().players.front().cell == GridPosition3 { 0, 0, 1 },
+            "Button failed to release its piston while the hero stayed on it");
+        verify(rules::endCell(puzzle, session.state(), { 2, 1, 2 }) == GridPosition3 { 3, 1, 2 },
+            "Goal did not move with its piston-pushed rock");
+    }
+    capture("04-settled.png");
+    (void)GameplayLoop::update(puzzle, session, presentation, { .undoPressed = true }, 0.001f, true);
+    verify(session.moving() && session.activeAction().reversed, "Piston undo did not start");
+    presentation.seekAction(session.activeAction(), action.presentation.durationSeconds - tracks[1].startSeconds);
+    capture("05-undo-extended.png");
+    verify(vulkanDebug::validationErrorCount() == 0, "Piston stroke capture validation error");
+}
+
 void verifyThumbnailStudio(SDL_Window* window, const std::filesystem::path& root,
     FontAtlas& font, const AssetManifest& manifest, const std::filesystem::path& cache,
-    const std::optional<std::filesystem::path>& evidence)
+    const std::optional<std::filesystem::path>& evidence,
+    std::span<const TileType> selected = {})
 {
     if (evidence) {
         // Save palette art at the same resolution as a normal development bake.
@@ -1779,6 +1880,17 @@ void verifyThumbnailStudio(SDL_Window* window, const std::filesystem::path& root
     };
 
     if (evidence) std::filesystem::create_directories(*evidence);
+    if (!selected.empty()) {
+        // Opt-in selective baking uses the same studio, crop and PNG writer
+        // without rewriting the existing palette art for unrelated tiles.
+        for (const TileType tile : selected) {
+            verify(!manifest.modelForTile(tile).isCube(), "Missing selected thumbnail model");
+            (void)capture(tile);
+        }
+        verify(vulkanDebug::validationErrorCount() == 0,
+            "Vulkan validation reported a selected thumbnail error");
+        return;
+    }
     (void)capture(TileType::Rock);
     for (const TileType fence : { TileType::FenceNorth, TileType::FenceEast,
              TileType::FenceSouth, TileType::FenceWest }) {
@@ -4493,6 +4605,23 @@ int main(int argc, char** argv)
             std::cout << (capture == MakerCapture::GuideMotion ? "Maker guide motion GPU regression passed\n" :
                 capture == MakerCapture::GroupMotion ? "Maker group motion GPU regression passed\n" :
                                                        "Maker variation popup GPU regression passed\n");
+            return 0;
+        }
+        if (argc > 1 && (std::string_view(argv[1]) == "--piston-stroke" ||
+                std::string_view(argv[1]) == "--button-piston")) {
+            verify(argc > 2, "--piston-stroke requires an output directory");
+            capturePistonStroke(window.get(), root, font, manifest, temp.path() / "cache.bin", argv[2],
+                std::string_view(argv[1]) == "--button-piston");
+            std::cout << "Captured piston stroke and undo through production gameplay\n";
+            return 0;
+        }
+        if (argc > 1 && std::string_view(argv[1]) == "--piston-thumbnails") {
+            verify(argc > 2, "--piston-thumbnails requires an output directory");
+            constexpr std::array pistons { TileType::PistonNorth, TileType::PistonEast,
+                TileType::PistonSouth, TileType::PistonWest };
+            verifyThumbnailStudio(window.get(), root, font, manifest, temp.path() / "cache.bin",
+                std::filesystem::path(argv[2]), pistons);
+            std::cout << "Baked four piston thumbnails with the production studio path\n";
             return 0;
         }
         if (argc > 1 && std::string_view(argv[1]) == "--thumbnail-studio") {

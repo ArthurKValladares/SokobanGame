@@ -9,6 +9,7 @@
 #include "engine/AssetManifest.hpp"
 #include "engine/BeamConfig.hpp"
 #include "engine/OverworldMapEditor.hpp"
+#include "engine/OverworldMap.hpp"
 #include "engine/TileTypes.hpp"
 
 #include <algorithm>
@@ -3947,6 +3948,112 @@ void testPortalColorGroups()
 }
 
 
+void testPistonsKeepWiresThroughRegionMoveRecolorAndLayerEdits()
+{
+    TEST("pistonsKeepWiresThroughRegionMoveRecolorAndLayerEdits");
+    TemporaryProject project;
+    auto editor = makeEditor(project);
+    Puzzle::Definition definition {
+        .layers = { { "........", "........", "........" },
+            { "Q       ", " P      ", "        " } },
+    };
+    constexpr GridPosition3 source { 1, 1, 1 }, base { 2, 1, 1 };
+    definition.layers[1][1][2] = tileTypeToChar(TileType::PistonEast);
+    definition.pistons.push_back({ .cell = base, .pressurePlates = { source } });
+    editor.loadDraft(definition);
+    const auto originalColor = editor.pistons()[0].color;
+    CHECK(editor.linkGroups()[0].hasDevice());
+    CHECK(editor.linkGroups()[0].pistons == (std::vector<GridPosition3> { base }));
+
+    const auto clipboard = editor.copyRegion(source, base);
+    CHECK(clipboard.has_value());
+    if (!clipboard) return;
+    CHECK(editor.pasteRegion({ 4, 2, 1 }, *clipboard));
+    CHECK(editor.pistons().size() == 2);
+    auto puzzle = editor.documentToPuzzle();
+    const auto* copied = puzzle.pistonAt({ 5, 2, 1 });
+    CHECK(copied != nullptr);
+    if (copied) CHECK(copied->pressurePlates == (std::vector<GridPosition3> { { 4, 2, 1 } }));
+    CHECK(puzzle.pistonAt(base)->pressurePlates == (std::vector<GridPosition3> { source }));
+
+    CHECK(editor.beginMove(base));
+    CHECK(editor.moveObject({ -1, 1, 1 }));
+    puzzle = editor.documentToPuzzle();
+    const auto* moved = puzzle.pistonAt({ 0, 1, 1 });
+    CHECK(moved != nullptr);
+    if (moved) CHECK(moved->pressurePlates == (std::vector<GridPosition3> { { 2, 1, 1 } }));
+    CHECK(puzzle.pistonAt({ 6, 2, 1 }) != nullptr);
+    CHECK(editor.tryUndoEdit());
+    CHECK(editor.documentToPuzzle().pistonAt(base) != nullptr);
+
+    const Vec3 green { 0.2f, 0.8f, 0.3f };
+    CHECK(editor.recolorLinkGroup(originalColor, green));
+    puzzle = editor.documentToPuzzle();
+    CHECK(puzzle.pistonAt(base)->color == green);
+    CHECK(puzzle.pressurePlateLinkColor(source) == green);
+    CHECK(puzzle.pistonAt(base)->pressurePlates == (std::vector<GridPosition3> { source }));
+    CHECK(editor.tryUndoEdit());
+    CHECK(editor.documentToPuzzle().pistonAt(base)->color == originalColor);
+
+    editor.resizeDocument(4, 3);
+    CHECK(editor.pistons().size() == 1);
+    CHECK(editor.documentToPuzzle().pistonAt(base)->pressurePlates == (std::vector<GridPosition3> { source }));
+    editor.setActiveLayer(1);
+    editor.addLayerBelow();
+    puzzle = editor.documentToPuzzle();
+    const auto* raised = puzzle.pistonAt({ 2, 1, 2 });
+    CHECK(raised != nullptr);
+    if (raised) CHECK(raised->pressurePlates == (std::vector<GridPosition3> { { 1, 1, 2 } }));
+    editor.setActiveLayer(2);
+    editor.deleteActiveLayer();
+    CHECK(editor.pistons().empty());
+    CHECK(editor.tryUndoEdit());
+    CHECK(editor.pistons().size() == 1);
+    CHECK(editor.tryUndoEdit());
+    CHECK(editor.documentToPuzzle().pistonAt(base) != nullptr);
+    CHECK(editor.fillRegion(source, source, true));
+    CHECK(editor.documentToPuzzle().pistonAt(base)->pressurePlates.empty());
+    CHECK(editor.tryUndoEdit());
+    CHECK(editor.documentToPuzzle().pistonAt(base)->pressurePlates == (std::vector<GridPosition3> { source }));
+
+    const auto path = project.source / "puzzles/puzzle0.scr";
+    CHECK(editor.saveDocument(path));
+    auto loaded = makeEditor(project);
+    CHECK(loaded.loadDocument(path, false));
+    CHECK(loaded.documentDefinition().pistons == editor.documentDefinition().pistons);
+    CHECK(loaded.documentToPuzzle().authoredTileAt(2, 1, 1) == TileType::PistonEast);
+}
+
+void testPistonOverworldCompositionTranslatesSignalSources()
+{
+    TEST("pistonOverworldCompositionTranslatesSignalSources");
+    TemporaryProject project;
+    const auto root = project.source / "overworld";
+    std::filesystem::create_directories(root);
+    const OverworldLayout layout {
+        .format = 3, .screenWidth = 3, .screenHeight = 2,
+        .screens = { { .id = 1, .file = "screen1.scr", .slot = { 0, 0 } },
+            { .id = 2, .file = "screen2.scr", .slot = { 1, 0 } } },
+    };
+    writeOverworldLayout(root / "layout.json", layout);
+    Puzzle::Definition west { .layers = { { "...", "..." }, { " C ", "P  " } } };
+    Puzzle::Definition east { .layers = { { "...", "..." }, { "   ", "b  " } } };
+    west.layers[1][1][2] = tileTypeToChar(TileType::PistonEast);
+    east.layers[1][1][2] = tileTypeToChar(TileType::PistonWest);
+    west.pistons.push_back({ .cell = { 2, 1, 1 }, .pressurePlates = { { 0, 1, 1 } } });
+    east.pistons.push_back({ .cell = { 2, 1, 1 }, .pressurePlates = { { 0, 1, 1 } } });
+    for (const auto& [id, definition] : std::array { std::pair { 1, west }, std::pair { 2, east } }) {
+        std::ofstream file(root / ("screen" + std::to_string(id) + ".scr"));
+        for (const auto& line : Puzzle::serializeDefinition(definition)) file << line << '\n';
+    }
+    const auto map = OverworldMap::load(root);
+    const auto& board = map.board();
+    CHECK(board.pistons().size() == 2);
+    CHECK(board.pistonAt({ 2, 1, 1 })->pressurePlates == (std::vector<GridPosition3> { { 0, 1, 1 } }));
+    CHECK(board.pistonAt({ 5, 1, 1 })->pressurePlates == (std::vector<GridPosition3> { { 3, 1, 1 } }));
+    CHECK(board.authoredTileAt(5, 1, 1) == TileType::PistonWest);
+}
+
 void testLockPlateEditor()
 {
     TEST("lockPlateEditor");
@@ -4636,7 +4743,8 @@ void testGroupedPalettePreservesDirectionalBrushes()
             tileTypeIsRotator(definition.type) || tileTypeIsLectern(definition.type) ||
             tileTypeIsWardrobe(definition.type) || tileTypeIsButton(definition.type) ||
             tileTypeIsLever(definition.type) || tileTypeIsRobot(definition.type) ||
-            tileTypeIsBeamEmitter(definition.type) || tileTypeIsFence(definition.type);
+            tileTypeIsBeamEmitter(definition.type) || tileTypeIsFence(definition.type) ||
+            tileTypeIsPiston(definition.type);
         CHECK(membership[static_cast<std::size_t>(definition.type)] ==
             (directional ? 1 : 0));
     }
@@ -6087,6 +6195,8 @@ int main()
     testPerPuzzleLightingEditingAndPersistence();
     testSaveRefreshesLinkedMoodOnlyOnTheSavedPuzzle();
     testLockPlateEditor();
+    testPistonsKeepWiresThroughRegionMoveRecolorAndLayerEdits();
+    testPistonOverworldCompositionTranslatesSignalSources();
     testPortalColorGroups();
     testGroundSplatEditing();
     testGroundMaskMigrationPreservesActiveAndParkedDrafts();

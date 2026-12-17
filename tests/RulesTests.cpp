@@ -217,8 +217,10 @@ void testForcePushComposesWithSwitchesAndMirrors()
     }, "Force Push button");
     const auto result = rules::previewActivation(puzzle, forcePushState(puzzle));
     CHECK(result && result->after.movables[0].cell == cell(3, 0, 1));
-    CHECK(result && !result->after.activeButtons.empty());
-    CHECK(result && rules::isGateOpen(puzzle, result->after, puzzle.gates()[0]));
+    CHECK(result && result->pulsedButtons ==
+        std::vector<GridPosition3> { cell(0, 0, 1) });
+    CHECK(result && result->after.activeButtons.empty());
+    CHECK(result && !rules::isGateOpen(puzzle, result->after, puzzle.gates()[0]));
 
     TEST("Force Push releases physical plates and marks global signal activity");
     const auto plate = Puzzle::loadFromDefinition({
@@ -1193,11 +1195,16 @@ void testButtonPulseLifetimeAndEligibility()
     const GameState before = rules::initialState(puzzle);
     CHECK(!rules::isPressurePlateActive(puzzle, before, cell(0, 0, 1)));
     CHECK(rules::step(puzzle, before) == before);
+    const auto preview = rules::previewActivation(puzzle, before);
+    CHECK(preview && preview->pulsedButtons ==
+        std::vector<GridPosition3> { cell(0, 0, 1) });
+    CHECK(preview && preview->pressurePlateActivityChanged);
     const auto pressed = rules::activate(puzzle, before);
     CHECK(pressed.has_value());
     if (!pressed) { return; }
-    CHECK(pressed->activeButtons == std::vector<GridPosition3> { cell(0, 0, 1) });
-    CHECK(rules::isGateOpen(puzzle, *pressed, puzzle.gates()[0]));
+    CHECK(preview && *pressed == preview->after);
+    CHECK(pressed->activeButtons.empty());
+    CHECK(!rules::isGateOpen(puzzle, *pressed, puzzle.gates()[0]));
     CHECK(!rules::isPressurePlateActive(puzzle, *pressed, cell(2, 0, 1)));
     CHECK(!rules::isPressurePlateActive(puzzle, *pressed, cell(4, 0, 1)));
     const GameState expired = rules::step(puzzle, *pressed);
@@ -1206,7 +1213,6 @@ void testButtonPulseLifetimeAndEligibility()
     CHECK(expired.players[0].cell == before.players[0].cell);
     GameState applied = before;
     const StateDelta delta = StateDelta::between(before, *pressed);
-    CHECK(!delta.empty());
     delta.applyTo(applied);
     CHECK(applied == *pressed);
     delta.inverted().applyTo(applied);
@@ -1214,8 +1220,8 @@ void testButtonPulseLifetimeAndEligibility()
     applied.players[0].dead = true;
     CHECK(!rules::activate(puzzle, applied));
 
-    // Gates remain usable during the next step, and closing still crushes
-    // actors left inside them at that step's completion.
+    // A button's pulse has already finished before the next command, so
+    // unrelated movement cannot use its gate during a later world step.
     const Puzzle crossing = Puzzle::loadFromDefinition({
         .layers = { { "....." }, { "QKG  " } },
         .gates = { { .cell = cell(2, 0, 1),
@@ -1226,15 +1232,15 @@ void testButtonPulseLifetimeAndEligibility()
     CHECK(open.has_value());
     if (!open) { return; }
     const rules::StepScope knight { .actors = { open->players[1].id } };
-    const GameState crossed = rules::scopedStep(
+    const GameState fastAttempt = rules::scopedStep(
         crossing, *open, MoveDirection::Right, { .playerMove = 2 }, knight);
-    CHECK(crossed.players[1].cell == cell(3, 0, 1));
-    CHECK(!crossed.players[1].dead);
-    CHECK(!rules::isGateOpen(crossing, crossed, crossing.gates()[0]));
-    const GameState crushed = rules::scopedStep(
+    CHECK(fastAttempt.players[1].cell == cell(1, 0, 1));
+    CHECK(!fastAttempt.players[1].dead);
+    CHECK(!rules::isGateOpen(crossing, fastAttempt, crossing.gates()[0]));
+    const GameState attempt = rules::scopedStep(
         crossing, *open, MoveDirection::Right, {}, knight);
-    CHECK(crushed.players[1].cell == cell(2, 0, 1));
-    CHECK(crushed.players[1].dead);
+    CHECK(attempt.players[1].cell == cell(1, 0, 1));
+    CHECK(!attempt.players[1].dead);
 }
 
 void testButtonsTriggerAllLinkedDevicesPerPress()
@@ -1266,7 +1272,7 @@ void testButtonsTriggerAllLinkedDevicesPerPress()
     const auto first = rules::activate(puzzle, before);
     CHECK(first.has_value());
     if (!first) { return; }
-    CHECK(first->activeButtons.size() == 2);
+    CHECK(first->activeButtons.empty());
     CHECK(first->movables[0].quarterTurns == 1);
     CHECK(first->movables[1].cell == cell(4, 0, 1));
     CHECK(first->minecarts[0].cell == cell(4, 1, 1));
@@ -1305,20 +1311,22 @@ void testButtonPlacementsShareActivationRules()
             std::vector<GridPosition3> { cell(0, 0, 1) });
         CHECK(!rules::isPressurePlateActive(puzzle, before, cell(0, 0, 1)));
         CHECK(!rules::isPressurePlateActive(puzzle, before, cell(2, 0, 1)));
-        const auto pressed = rules::activate(puzzle, before);
+        const auto pressed = rules::previewActivation(puzzle, before);
         CHECK(pressed.has_value());
         if (!pressed) continue;
-        CHECK(rules::isGateOpen(puzzle, *pressed, puzzle.gates()[0]));
-        CHECK(pressed->activeButtons == std::vector<GridPosition3> { cell(0, 0, 1) });
-        GameState expired = rules::step(puzzle, *pressed);
+        CHECK(!rules::isGateOpen(puzzle, pressed->after, puzzle.gates()[0]));
+        CHECK(pressed->pulsedButtons == std::vector<GridPosition3> { cell(0, 0, 1) });
+        CHECK(pressed->after.activeButtons.empty());
+        GameState expired = rules::step(puzzle, pressed->after);
         CHECK(expired.activeButtons.empty());
         CHECK(!rules::isGateOpen(puzzle, expired, puzzle.gates()[0]));
         expired.players[0].cell = cell(1, 0, 1);
         CHECK(rules::activatableButtons(puzzle, expired) ==
             std::vector<GridPosition3> { cell(1, 0, 1) });
-        const auto direct = rules::activate(puzzle, expired);
-        CHECK(direct && direct->activeButtons ==
+        const auto direct = rules::previewActivation(puzzle, expired);
+        CHECK(direct && direct->pulsedButtons ==
             std::vector<GridPosition3> { cell(1, 0, 1) });
+        CHECK(direct && direct->after.activeButtons.empty());
     }
 }
 
@@ -1400,7 +1408,7 @@ void testLeversAndButtonsDriveLinkedDevicesOnRisingEdges()
     CHECK(first.has_value());
     if (!first) return;
     CHECK(first->activeLevers.size() == 1);
-    CHECK(first->activeButtons.size() == 1);
+    CHECK(first->activeButtons.empty());
     CHECK(first->movables[0].quarterTurns == 1);
     CHECK(first->minecarts[0].cell == cell(4, 1, 1));
     const auto off = rules::activate(puzzle, *first);
@@ -1500,14 +1508,16 @@ void testInvalidReflectionPreservesIndependentLeverAndButtonActivation()
     CHECK(on->entities.empty());
     CHECK(on->after.players == before.players);
     CHECK(on->after.activeLevers == std::vector<GridPosition3> { cell(0, 0, 1) });
-    CHECK(on->after.activeButtons == std::vector<GridPosition3> { cell(4, 0, 1) });
-    CHECK(rules::isGateOpen(puzzle, on->after, puzzle.gates()[0]));
+    CHECK(on->pulsedButtons == std::vector<GridPosition3> { cell(4, 0, 1) });
+    CHECK(on->after.activeButtons.empty());
+    CHECK(!rules::isGateOpen(puzzle, on->after, puzzle.gates()[0]));
     const auto off = rules::previewActivation(puzzle, on->after);
     CHECK(off.has_value());
     CHECK(off && off->entities.empty());
     CHECK(off && off->after.players == before.players);
     CHECK(off && off->after.activeLevers.empty());
     CHECK(off && off->after.activeButtons == on->after.activeButtons);
+    CHECK(off && off->pulsedButtons == on->pulsedButtons);
     CHECK(off && !rules::isGateOpen(puzzle, off->after, puzzle.gates()[0]));
 }
 
@@ -1531,15 +1541,17 @@ void testActivateCombinesMultipleMirrorsAndButtonsFromStartingBoard()
     CHECK(preview->entities.size() == 2);
     CHECK(preview->after.players[0].cell == cell(0, 2, 1));
     CHECK(preview->after.players[1].cell == cell(10, 2, 1));
-    CHECK(preview->after.activeButtons ==
+    CHECK(preview->pulsedButtons ==
         (std::vector<GridPosition3> { cell(2, 0, 1), cell(8, 0, 1) }));
+    CHECK(preview->after.activeButtons.empty());
     CHECK(!rules::isPressurePlateActive(puzzle, preview->after, cell(0, 2, 1)));
-    CHECK(rules::isGateOpen(puzzle, preview->after, puzzle.gates()[0]));
+    CHECK(!rules::isGateOpen(puzzle, preview->after, puzzle.gates()[0]));
     GameState reordered = before;
     std::ranges::reverse(reordered.players);
     const auto reversed = rules::previewActivation(puzzle, reordered);
     CHECK(reversed.has_value());
     CHECK(reversed && reversed->after.activeButtons == preview->after.activeButtons);
+    CHECK(reversed && reversed->pulsedButtons == preview->pulsedButtons);
     CHECK(reversed && reversed->after.players[0].cell == cell(10, 2, 1));
     CHECK(reversed && reversed->after.players[1].cell == cell(0, 2, 1));
 }
@@ -3277,6 +3289,95 @@ void testUnitsAuthoredOnPlatesUseThem()
     const GameState opening = rules::initialState(startsDone);
     CHECK(rules::isAtUnlockedEnd(startsDone, opening));
     CHECK(rules::isGateOpen(startsDone, opening, startsDone.gates().front()));
+}
+
+void testEndsTravelOnTheirAuthoredMovableSupports()
+{
+    TEST("an End above a pushed rock travels with it while an End underneath stays fixed");
+    constexpr GridPosition3 floorEnd { 1, 0, 1 }, carriedEnd { 1, 0, 2 };
+    const auto puzzle = Puzzle::loadFromDefinition({
+        .layers = { { "....." }, { "CR   " }, { " C   " } },
+        .plates = { { floorEnd, TileType::End }, { carriedEnd, TileType::End } },
+    }, "Ends on and under a rock");
+    const auto before = rules::initialState(puzzle);
+    CHECK(!rules::endSupportMovableIndex(puzzle, floorEnd));
+    CHECK(rules::endSupportMovableIndex(puzzle, carriedEnd) == 0);
+    CHECK(rules::endCell(puzzle, before, carriedEnd) == carriedEnd);
+    CHECK(!rules::endCell(puzzle, before, cell(0, 0, 1)));
+    CHECK(!rules::isAtUnlockedEnd(puzzle, before));
+    const auto pushed = rules::scopedStep(puzzle, before, MoveDirection::Right, {},
+        { .actors = { before.players[0].id } });
+    CHECK(pushed.movables[0].cell == cell(2, 0, 1));
+    CHECK(pushed.players[0].cell == floorEnd);
+    CHECK(pushed.players[1].cell == cell(2, 0, 2));
+    CHECK(rules::endCell(puzzle, pushed, floorEnd) == floorEnd);
+    CHECK(rules::endCell(puzzle, pushed, carriedEnd) == cell(2, 0, 2));
+    CHECK(puzzle.isEnd(carriedEnd) && !puzzle.isEnd(cell(2, 0, 2)));
+    CHECK(rules::isAtUnlockedEnd(puzzle, pushed));
+    const auto delta = StateDelta::between(before, pushed);
+    auto restored = pushed;
+    delta.inverted().applyTo(restored);
+    CHECK(restored == before);
+    CHECK(rules::endCell(puzzle, restored, carriedEnd) == carriedEnd);
+    CHECK(!rules::isAtUnlockedEnd(puzzle, restored));
+    delta.applyTo(restored);
+    CHECK(rules::isAtUnlockedEnd(puzzle, restored));
+
+    TEST("a missing or destroyed End support cannot remove a completion requirement");
+    for (const bool missing : { false, true }) {
+        auto lost = pushed;
+        if (missing) lost.movables.clear();
+        else lost.movables[0].dead = true;
+        CHECK(!rules::endCell(puzzle, lost, carriedEnd));
+        CHECK(!rules::isAtUnlockedEnd(puzzle, lost));
+        // Neither the old authored position nor the last carried position
+        // can satisfy an End whose original support no longer exists.
+        lost.players[1].cell = carriedEnd;
+        CHECK(!rules::isAtUnlockedEnd(puzzle, lost));
+    }
+
+    TEST("an End never attaches to a rock that moves underneath it later");
+    const auto fixed = makePuzzle({ { "......" }, { "CR    " }, { "   E  " } });
+    auto moved = rules::initialState(fixed);
+    for (int step = 0; step < 3; ++step) {
+        moved = rules::step(fixed, moved, MoveDirection::Right);
+        CHECK(rules::endCell(fixed, moved, cell(3, 0, 2)) == cell(3, 0, 2));
+    }
+    CHECK(moved.movables[0].cell == cell(4, 0, 1));
+    CHECK(!rules::endSupportMovableIndex(fixed, cell(3, 0, 2)));
+
+    TEST("the carried End follows a rock down to its pushed landing height");
+    const auto drop = makePuzzle({ { "....." }, { "..   " },
+        { "CR   " }, { " E   " } });
+    const auto landed = rules::step(drop, rules::initialState(drop), MoveDirection::Right);
+    CHECK(landed.movables[0].cell == cell(2, 0, 1));
+    CHECK(rules::endCell(drop, landed, cell(1, 0, 3)) == cell(2, 0, 2));
+}
+
+void testPistonCarriesAnEndOnItsPushedRock()
+{
+    TEST("a piston moves a rock's attached End without adding independent state");
+    Puzzle::Definition definition;
+    definition.layers = { std::vector<std::string>(3, "......."),
+        std::vector<std::string>(3, "       "),
+        std::vector<std::string>(3, "       ") };
+    definition.layers[1][0][0] = 'C';
+    definition.layers[1][1][0] = 'P';
+    definition.layers[1][1][2] = tileTypeToChar(TileType::PistonEast);
+    definition.layers[1][1][3] = 'R';
+    definition.layers[2][1][3] = 'E';
+    definition.pistons.push_back({ .cell = cell(2, 1, 1),
+        .pressurePlates = { cell(0, 1, 1) } });
+    const auto puzzle = Puzzle::loadFromDefinition(definition, "piston carries End");
+    const auto before = rules::initialState(puzzle);
+    const auto pushed = rules::step(puzzle, before, MoveDirection::Down);
+    CHECK(pushed.pistons[0].extended);
+    CHECK(pushed.movables[0].cell == cell(4, 1, 1));
+    CHECK(rules::endCell(puzzle, pushed, cell(3, 1, 2)) == cell(4, 1, 2));
+    auto restored = pushed;
+    StateDelta::between(before, pushed).inverted().applyTo(restored);
+    CHECK(restored == before);
+    CHECK(rules::endCell(puzzle, restored, cell(3, 1, 2)) == cell(3, 1, 2));
 }
 
 void testMirrorsPushAndReflectFromTheirCurrentCell()
@@ -7459,6 +7560,8 @@ int main()
     testRotationHelpers();
     testUnitsAuthoredOnPlatesUseThem();
     testMirrorOnRotatorTurnsAndReflectsDifferently();
+    testEndsTravelOnTheirAuthoredMovableSupports();
+    testPistonCarriesAnEndOnItsPushedRock();
     testMirrorsPushAndReflectFromTheirCurrentCell();
     testPushingMirrorReleasesPressurePlate();
     testMirrorOnPressurePlateHoldsItPressed();

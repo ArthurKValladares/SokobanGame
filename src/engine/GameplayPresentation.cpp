@@ -27,6 +27,8 @@
 namespace sokoban {
 namespace {
 
+constexpr float pistonTravelSeconds = 0.12f;
+
 template <EntityKind kind, typename Entity>
 std::optional<std::size_t> matchingIndex(
     const std::vector<Entity>& before, std::size_t index,
@@ -407,7 +409,9 @@ void appendControlTracks(
     const GameplaySession::Action& action,
     const Puzzle& puzzle,
     const std::vector<ElevatorMove>& moves,
-    bool buttonPulse)
+    bool buttonPulse,
+    std::span<const rules::PistonChange> pistonChanges,
+    std::span<const GridPosition3> pulsedButtons)
 {
     constexpr float pressureTravelSeconds = 0.12f;
     constexpr float leverTravelSeconds = 0.22f;
@@ -450,8 +454,7 @@ void appendControlTracks(
         if (tileTypeIsButton(tile)) {
             // Each Activate is a fresh physical cycle, including consecutive
             // pulses whose logical before/after states are identical.
-            if (buttonPulse && std::ranges::find(action.after.activeButtons, cell) !=
-                    action.after.activeButtons.end()) {
+            if (buttonPulse && std::ranges::find(pulsedButtons, cell) != pulsedButtons.end()) {
                 add(cell, 0.0f, 1.0f, 0.0f, buttonPressSeconds);
                 add(cell, 1.0f, 0.0f, buttonReleaseStartSeconds, buttonReleaseSeconds);
             }
@@ -491,9 +494,50 @@ void appendControlTracks(
                 add(gate.cell, wasOpen ? 1.0f : 0.0f, open ? 1.0f : 0.0f, start, duration);
             }
         };
-        gateEdge(action.before, settled, 0.0f, motionSeconds);
-        if (!moves.empty()) {
-            gateEdge(settled, action.after, motionSeconds, platformSeconds);
+        if (buttonPulse && !pulsedButtons.empty()) {
+            GameState powered = settled;
+            powered.activeButtons.assign(pulsedButtons.begin(), pulsedButtons.end());
+            gateEdge(action.before, powered, 0.0f, buttonPressSeconds);
+            gateEdge(powered, action.after,
+                std::max(motionSeconds + platformSeconds, buttonReleaseStartSeconds), buttonReleaseSeconds);
+        } else {
+            gateEdge(action.before, settled, 0.0f, motionSeconds);
+            if (!moves.empty()) {
+                gateEdge(settled, action.after, motionSeconds, platformSeconds);
+            }
+        }
+    }
+    // Recorded physical transitions include a successful shove that releases
+    // its own source and retracts before the rule step ends. Endpoint states
+    // alone cannot show that stroke. A jammed head has no transition to draw.
+    // Keep the endpoint path for older recordings and callers without cues.
+    const auto pistonCount = std::min({ puzzle.pistons().size(),
+        action.before.pistons.size(), action.after.pistons.size() });
+    for (std::size_t index = 0; index < pistonCount; ++index) {
+        const bool wasExtended = action.before.pistons[index].extended;
+        const bool extended = action.after.pistons[index].extended;
+        const GridPosition3 cell = puzzle.pistons()[index].cell;
+        bool pose = wasExtended;
+        bool recorded = false;
+        float start = 0.0f;
+        for (const auto& change : pistonChanges) {
+            if (change.cell != cell) continue;
+            recorded = true;
+            if (change.extended == pose) continue;
+            // The working stroke overlaps the unit's mechanical travel;
+            // another transition of this head follows with visible travel.
+            const float travel = start == 0.0f
+                ? std::max(motionSeconds, pistonTravelSeconds)
+                : pistonTravelSeconds;
+            add(cell, pose ? 1.0f : 0.0f, change.extended ? 1.0f : 0.0f,
+                start, travel);
+            start += travel;
+            pose = change.extended;
+        }
+        if (!recorded && wasExtended != extended) {
+            add(cell,
+                wasExtended ? 1.0f : 0.0f, extended ? 1.0f : 0.0f,
+                0.0f, std::max(motionSeconds, pistonTravelSeconds));
         }
     }
 }
@@ -706,12 +750,33 @@ void GameplayPresentation::triggerTurretShot(
     });
 }
 
+float pistonStrokeExtraSeconds(
+    float motionSeconds,
+    float platformSeconds,
+    std::span<const rules::PistonChange> changes)
+{
+    float longestStroke = 0.0f;
+    for (std::size_t index = 0; index < changes.size(); ++index) {
+        const auto previous = changes.first(index);
+        if (std::ranges::find(previous, changes[index].cell, &rules::PistonChange::cell) !=
+            previous.end()) continue;
+        const auto edges = std::ranges::count(changes, changes[index].cell,
+            &rules::PistonChange::cell);
+        longestStroke = std::max(longestStroke,
+            std::max(motionSeconds, pistonTravelSeconds) +
+                static_cast<float>(edges - 1) * pistonTravelSeconds);
+    }
+    return std::max(0.0f, longestStroke -
+        (std::max(motionSeconds, 0.0f) + std::max(platformSeconds, 0.0f)));
+}
+
 std::vector<float> physicalActionLegEnds(
     const Puzzle& puzzle,
     const ActionPlan& action,
     const std::vector<GameState>& legs,
     float mechanicalDurationSeconds,
-    float activationStepSeconds)
+    float activationStepSeconds,
+    std::span<const plans::PlannedAction::PistonCue> pistonChanges)
 {
     const std::size_t legCount = std::max<std::size_t>(legs.size(), 1);
     const auto durations = plans::legDurations(
@@ -723,8 +788,14 @@ std::vector<float> physicalActionLegEnds(
         const GameState& before = leg == 0 ? action.before : legs[leg - 1];
         const GameState& after = legs.empty() ? action.after : legs[leg];
         const float stepSeconds = durations[leg];
-        legStart += stepSeconds + platformExtraSeconds(
+        const float platformSeconds = platformExtraSeconds(
             platformMoves(before, after, stepSeconds, &puzzle, activationStepSeconds));
+        std::vector<rules::PistonChange> changes;
+        for (const auto& cue : pistonChanges) {
+            if (cue.legIndex == leg) changes.push_back(cue.change);
+        }
+        legStart += stepSeconds + platformSeconds +
+            pistonStrokeExtraSeconds(stepSeconds, platformSeconds, changes);
         ends.push_back(legStart);
     }
     return ends;
@@ -736,14 +807,15 @@ void GameplayPresentation::scheduleWaterEntries(
     const std::vector<GameState>& legs,
     float mechanicalDurationSeconds,
     float elapsedSeconds,
-    float activationStepSeconds)
+    float activationStepSeconds,
+    std::span<const plans::PlannedAction::PistonCue> pistonChanges)
 {
     if (action.reversed) {
         clearWaterRipples();
         return;
     }
     for (const auto& contact : waterEntryContacts(
-             puzzle, action, legs, mechanicalDurationSeconds, activationStepSeconds)) {
+             puzzle, action, legs, mechanicalDurationSeconds, activationStepSeconds, pistonChanges)) {
         if (waterRippleCount_ == waterRipples_.size()) {
             // Preserve the visual budget by retiring the oldest admission.
             std::move(waterRipples_.begin() + 1, waterRipples_.end(),
@@ -1333,7 +1405,9 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentation(
     const Puzzle* puzzle,
     const std::vector<plans::PlannedAction::PortalCue>* cues,
     float activationStepSeconds,
-    std::span<const rules::CrystalChange> crystalChanges) const
+    std::span<const rules::CrystalChange> crystalChanges,
+    std::span<const plans::PlannedAction::PistonCue> pistonChanges,
+    std::span<const GridPosition3> pulsedButtons) const
 {
     const auto legTransits = [&](std::size_t leg) {
         std::vector<rules::PortalTransit> events;
@@ -1344,11 +1418,19 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentation(
         }
         return events;
     };
+    const auto legPistonChanges = [&](std::size_t leg) {
+        std::vector<rules::PistonChange> events;
+        for (const auto& cue : pistonChanges) {
+            if (cue.legIndex == leg) events.push_back(cue.change);
+        }
+        return events;
+    };
     if (legs.size() <= 1) {
         const auto events = legTransits(0);
+        const auto pistonEvents = legPistonChanges(0);
         return buildActionPresentationLeg(
             action, puzzle, cues ? &events : nullptr, legs.empty(), activationStepSeconds,
-            crystalChanges);
+            crystalChanges, pistonEvents, pulsedButtons);
     }
 
     // A chained slide is one action spanning several world steps. Interpolating
@@ -1369,11 +1451,11 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentation(
     // are momentum spending itself out; carrying either flag through would
     // play an effort animation for the whole length of a slide.
     //
-    // A leg in which a platform moves runs longer by its travel
-    // time, and every later leg starts that much later.
+    // Platforms and piston return strokes extend their mechanical leg. Every
+    // later actor and device starts after that visible travel has finished.
     ActionPresentationTimeline timeline;
     float legStart = 0.0f;
-    float platformSeconds = 0.0f;
+    float extraSeconds = 0.0f;
     struct PreviousHop {
         EntityTarget target;
         Vec3 end;
@@ -1391,9 +1473,11 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentation(
         legAction.playerPulling = leg == 0 && action.playerPulling;
 
         const auto events = legTransits(leg);
+        const auto pistonEvents = legPistonChanges(leg);
         auto legTimeline = buildActionPresentationLeg(
             legAction, puzzle, cues ? &events : nullptr, false, activationStepSeconds,
-            leg == 0 ? crystalChanges : std::span<const rules::CrystalChange> {});
+            leg == 0 ? crystalChanges : std::span<const rules::CrystalChange> {},
+            pistonEvents);
         // A shared leg can carry a slow leaf and an independent skipping
         // stone. Keep their visible clocks independent while the immutable
         // rule plan and its conservative path claims retain the shared step.
@@ -1424,10 +1508,12 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentation(
             std::move(timeline),
             legTimeline,
             legStart);
-        const float extra = platformExtraSeconds(
+        const float platformExtra = platformExtraSeconds(
             platformMoves(
                 legAction.before, legAction.after, stepDuration, puzzle, activationStepSeconds));
-        platformSeconds += extra;
+        const float extra = platformExtra +
+            pistonStrokeExtraSeconds(stepDuration, platformExtra, pistonEvents);
+        extraSeconds += extra;
         legStart += stepDuration + extra;
     }
     // Mechanical leg boundaries still determine travel and platform offsets.
@@ -1435,7 +1521,7 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentation(
     // the resolved animation ends so the action reaches their contact cues
     // and finishes the poses it already scheduled.
     timeline.durationSeconds = std::max(
-        timeline.durationSeconds, action.durationSeconds + platformSeconds);
+        timeline.durationSeconds, action.durationSeconds + extraSeconds);
     return timeline;
 }
 
@@ -1443,9 +1529,13 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentation(
     const GameplaySession::Action& action,
     const Puzzle* puzzle,
     const std::vector<rules::PortalTransit>* transits,
-    float activationStepSeconds) const
+    float activationStepSeconds, std::span<const GridPosition3> pulsedButtons) const
 {
-    return buildActionPresentationLeg(action, puzzle, transits, true, activationStepSeconds);
+    // The simple overload also accepts older callers' explicit powered
+    // endpoint. Live session actions supply the sampled pulse list instead.
+    if (pulsedButtons.empty()) pulsedButtons = action.after.activeButtons;
+    return buildActionPresentationLeg(action, puzzle, transits, true, activationStepSeconds,
+        {}, {}, pulsedButtons);
 }
 
 ActionPresentationTimeline GameplayPresentation::buildActionPresentationLeg(
@@ -1454,7 +1544,9 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentationLeg(
     const std::vector<rules::PortalTransit>* transits,
     bool buttonPulse,
     float activationStepSeconds,
-    std::span<const rules::CrystalChange> crystalChanges) const
+    std::span<const rules::CrystalChange> crystalChanges,
+    std::span<const rules::PistonChange> pistonChanges,
+    std::span<const GridPosition3> pulsedButtons) const
 {
     PresentationTransactionBuilder builder(animationCatalog_);
     const float motionDuration = std::max(action.durationSeconds, 0.0f);
@@ -1931,7 +2023,7 @@ ActionPresentationTimeline GameplayPresentation::buildActionPresentationLeg(
         timeline.durationSeconds = std::max(timeline.durationSeconds, motionDuration);
     }
     if (puzzle) {
-        appendControlTracks(timeline, action, *puzzle, elevators, buttonPulse);
+        appendControlTracks(timeline, action, *puzzle, elevators, buttonPulse, pistonChanges, pulsedButtons);
     }
     return timeline;
 }
@@ -2624,7 +2716,9 @@ std::vector<GameplaySoundCue> GameplayPresentation::buildActionSoundCues(
     const std::vector<plans::PlannedAction::PortalCue>& portals,
     float mechanicalDurationSeconds,
     float activationStepSeconds,
-    std::span<const plans::TurretShotCue> shots) const
+    std::span<const plans::TurretShotCue> shots,
+    std::span<const plans::PlannedAction::PistonCue> pistonChanges,
+    std::span<const GridPosition3> pulsedButtons) const
 {
     std::vector<GameplaySoundCue> cues;
     if (action.reversed) {
@@ -2643,13 +2737,15 @@ std::vector<GameplaySoundCue> GameplayPresentation::buildActionSoundCues(
     const std::size_t legCount = std::max<std::size_t>(legs.size(), 1);
     const auto durations = plans::legDurations(
         &puzzle, action.before, legs, mechanicalDurationSeconds);
+    const auto legEnds = physicalActionLegEnds(
+        puzzle, action, legs, mechanicalDurationSeconds, activationStepSeconds, pistonChanges);
     float legStart = 0.0f;
     for (std::size_t leg = 0; leg < legCount; ++leg) {
         const GameState& before = leg == 0 ? action.before : legs[leg - 1];
         const GameState& after = legs.empty() ? action.after : legs[leg];
         const float stepSeconds = durations[leg];
         const auto moves = platformMoves(before, after, stepSeconds, &puzzle, activationStepSeconds);
-        const float legEnd = legStart + stepSeconds + platformExtraSeconds(moves);
+        const float legEnd = legEnds[leg];
         // Rules resolve boarding and platform travel together. Recover the
         // boarding pose so a plate can press, start its elevator, and release
         // when the rider leaves it, all within the same world-step leg.
@@ -2676,26 +2772,28 @@ std::vector<GameplaySoundCue> GameplayPresentation::buildActionSoundCues(
             }
         };
         plateEdges(before, settled, legStart + stepSeconds);
-        plateEdges(settled, after, legEnd);
+        plateEdges(settled, after, legStart + stepSeconds + platformExtraSeconds(moves));
         // Activation plans have no legs. Each pulse is a fresh press, even
         // when consecutive Activate actions leave activeButtons identical.
-        const bool pulse = legs.empty() && !after.activeButtons.empty();
+        const bool pulse = legs.empty() && !pulsedButtons.empty();
         GameState engagementBefore = before;
+        GameState energized = settled;
         if (pulse) {
             engagementBefore.activeButtons.clear();
-            for (std::size_t button = 0; button < after.activeButtons.size(); ++button) {
+            energized.activeButtons.assign(pulsedButtons.begin(), pulsedButtons.end());
+            for (const auto button : pulsedButtons) {
                 cues.push_back({
                     .sound = GameplaySound::ButtonPress,
                     .triggerSeconds = legStart,
-                    .source = { .position = toVec3(after.activeButtons[button]),
+                    .source = { .position = toVec3(button),
                         .material = SoundMaterial::Metal },
                 });
             }
         }
         for (const auto& rotator : puzzle.rotators()) {
             if (!rules::isRotatorEngaged(puzzle, engagementBefore, rotator) &&
-                rules::isRotatorEngaged(puzzle, settled, rotator) &&
-                rules::isPressurePlateActive(puzzle, settled, rotator.cell)) {
+                rules::isRotatorEngaged(puzzle, energized, rotator) &&
+                rules::isPressurePlateActive(puzzle, energized, rotator.cell)) {
                 cues.push_back({
                     .sound = GameplaySound::RotatorTurn,
                     .triggerSeconds = legStart + stepSeconds,
@@ -2763,14 +2861,12 @@ std::vector<GameplaySoundCue> GameplayPresentation::buildActionSoundCues(
             }
         }
     }
-    const auto legEnds = physicalActionLegEnds(
-        puzzle, action, legs, mechanicalDurationSeconds, activationStepSeconds);
     appendPhysicalSoundCues(cues, puzzle, action, legs,
-        mechanicalDurationSeconds, activationStepSeconds);
+        mechanicalDurationSeconds, activationStepSeconds, pistonChanges);
     appendCombatSoundCues(cues, puzzle, action, animationCatalog_, shots, legEnds, legs);
     appendHeroSoundCues(cues, puzzle, action, legs);
     appendMechanismSoundCues(cues, puzzle, action, legs,
-        mechanicalDurationSeconds, activationStepSeconds);
+        mechanicalDurationSeconds, activationStepSeconds, pistonChanges);
     std::ranges::stable_sort(cues, {}, &GameplaySoundCue::triggerSeconds);
     return cues;
 }

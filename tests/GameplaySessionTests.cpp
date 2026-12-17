@@ -637,7 +637,8 @@ void testActivateButtonsAndMirrorsIsOneUndoableRestorableAction()
     session.queueActivate();
     CHECK(session.tryStartNextAction(puzzle, {}));
     CHECK(session.inFlight().size() == 1);
-    CHECK(session.activeAction().after.activeButtons.size() == 2);
+    CHECK(session.activeAction().after.activeButtons.empty());
+    CHECK(session.inFlight().front().pulsedButtons.size() == 2);
     CHECK(session.activeAction().after.players[0].cell == cell(0, 2, 1));
     CHECK(session.activeAction().after.players[1].cell == cell(10, 2, 1));
     finishAction(session);
@@ -676,7 +677,7 @@ void testActivateButtonsAndMirrorsIsOneUndoableRestorableAction()
     CHECK(session.tryStartNextAction(buttonOnly, {}));
     finishAction(session);
     CHECK(session.mirrorActivationSequence() == 0);
-    CHECK(session.state().activeButtons.size() == 1);
+    CHECK(session.state().activeButtons.empty());
     CHECK(restored.restore(buttonOnly, session.snapshot()));
     session.queueActivate();
     CHECK(session.tryStartNextAction(buttonOnly, {}));

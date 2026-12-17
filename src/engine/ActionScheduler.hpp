@@ -75,6 +75,8 @@ public:
         std::vector<plans::TurretShotCue> turretShots;
         std::vector<plans::PlannedAction::PortalCue> portalTransits;
         std::vector<rules::CrystalChange> crystalChanges;
+        std::vector<plans::PlannedAction::PistonCue> pistonChanges;
+        std::vector<GridPosition3> pulsedButtons;
         std::vector<GameplaySoundCue> soundCues;
         std::vector<GameplayFeedbackCue> feedbackCues;
         // Duration assigned by rules before presentation clips are installed.
@@ -137,6 +139,8 @@ public:
         std::vector<plans::TurretShotCue> turretShots;
         std::vector<plans::PlannedAction::PortalCue> portalTransits;
         std::vector<rules::CrystalChange> crystalChanges;
+        std::vector<plans::PlannedAction::PistonCue> pistonChanges;
+        std::vector<GridPosition3> pulsedButtons;
         ActionDeferral deferral;
     };
 
@@ -169,7 +173,9 @@ public:
         std::vector<plans::TurretShotCue> turretShots = {},
         std::vector<plans::PlannedAction::PortalCue> portalTransits = {},
         std::vector<float> legDurationsSeconds = {},
-        std::vector<rules::CrystalChange> crystalChanges = {});
+        std::vector<rules::CrystalChange> crystalChanges = {},
+        std::vector<plans::PlannedAction::PistonCue> pistonChanges = {},
+        std::vector<GridPosition3> pulsedButtons = {});
 
     // Admits a whole causal group, or none of it.
     //
@@ -217,6 +223,11 @@ public:
     // Mutable because a presentation timeline is installed after the action has
     // started - `GameplayLoop` builds it from the plan the scheduler accepted.
     [[nodiscard]] InFlight* find(std::size_t id);
+
+    // Piston travel may outlast the mechanical step that admitted a slide.
+    // Delay only consequences that have not begun, keeping their paths held
+    // until they commit instead of expiring on the earlier mechanical clock.
+    void delayDeferredConsequences(std::size_t sourceActionId, float extraSeconds);
 
     void setStepDurationSeconds(float seconds);
 

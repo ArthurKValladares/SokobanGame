@@ -45,6 +45,14 @@ remains release-signoff work in
 
 ## Current validation and limitations
 
+- Pistons, 2026-12-16. Built the Windows MSVC `dev` game, shared tests,
+  profile tests and GPU preview runner. The focused piston suite and shared
+  core/UI regression suites pass. The four palette icons were baked through
+  the production studio with Vulkan validation, and a normal game smoke run
+  completed. Every actual piston transition is captured by the rules and
+  carried through planning into recorded control tracks, including feedback
+  strokes whose head or entire world returns to its initial state. Forward
+  playback, sounds, checkpointed history and undo use those same tracks.
 - Maker localization, 2026-12-15. Not built with MSVC, not run on a GPU and
   not seen on a screen, in either language. Built as `headless-tests` on
   Ubuntu 24.04 with GCC 13 on top of `7001653b`, the same way and from the
@@ -1437,6 +1445,24 @@ local edits to the bundled campaign under the save directory.
 
 ## Gameplay and input contracts
 
+- Pistons are fixed directional solid bases with one-cell solid heads. Their
+  `@piston` records carry ordinary all-source links and a required direction over
+  a `D` placeholder; internal tiles encode the direction. `GameState::pistons`
+  follows canonical authored order and stores actual extension, including jams.
+  Device strokes reuse the mixed atomic push path, including riders, linked
+  moves, portals, fences, locks and hazards. Source release retracts without
+  pulling and settles lost support. Each piston can extend once per resolved
+  action; feedback may retract it immediately, and a powered jam retries after
+  subsequent board changes. Pose changes serialize with other world signals.
+  The optional nonempty state array preserves existing saves/solution digests
+  for boards without pistons. Split model parts and control tracks animate the
+  actual ordered strokes, including extend/retract cycles and undo. Chained
+  movement and physical cue clocks include added stroke travel. Deferred
+  consequences wait for their source stroke and retain path claims until
+  completion, including at simulation steps shorter than mechanical travel.
+  Maker exposes all four directional brushes and
+  the usual links. `pistons` is the focused regression suite.
+
 - Crumbling floors occupy the support layer. When a hero, enemy, or movable
   object moves off a platform, the floor becomes air in that micro-step.
   Resolve falls for any replacement, including a hero pushing a rock off.
@@ -1562,11 +1588,19 @@ local edits to the bundled campaign under the save directory.
   file is rejected unless it re-serializes to itself, and the profile reader
   matches the table exactly.
 - Completion requires every living hero on an End and every End occupied by a
-  hero. Pressure plates drive devices; a rock or mirror on an End cannot satisfy
+  hero. An End authored one cell above a movable binds to that original
+  movable's stable index. `rules::endCell` derives its current cell; an End
+  beneath a block stays fixed. Missing/dead supports cannot remove a goal from
+  completion requirements. Rendering follows the support's actual drawn deck,
+  and goal audio resolves each before/after position. No extra save fields are
+  needed because attachment derives from the authored board and live movables.
+  Pressure plates drive devices; a rock or mirror on an End cannot satisfy
   completion. Space/Activate pulses all buttons and toggles all levers occupied
   by living heroes, and activates eligible magic mirrors together. Button pulses
-  expire after the next step; lever signals persist until toggled again.
-  Both states belong in deltas and replay expectations.
+  switch on and off within that activation, resolving both device phases before
+  commit; lever signals persist until toggled again. Transient button cues retain
+  physical cap/gate cycles and sounds when final signal state matches the start.
+  Persistent switch state belongs in deltas and replay expectations.
 - Levers, buttons and pressure plates animate through ordinary action
   timelines. Control travel is recorded for chained movement, concurrent
   actions, undo/restart and profile persistence. An empty control track
@@ -1581,7 +1615,14 @@ local edits to the bundled campaign under the save directory.
   designate Button North. Solution digests use the full tile name. Append new enum variants to
   preserve existing raw tile IDs. Use `buttonOrientationQuarterTurns` and
   `leverOrientationQuarterTurns` from the north-edge asset orientation.
-- Signal-source links are authored by color, and only in the editor.
+- Maker enables `PuzzleEditor::enableExplicitLinkEditing`: device source lists
+  remain authoritative, including different lists on same-colored devices.
+  Connect keeps its starting endpoint selected for source fan-out or device
+  fan-in. Clicking an existing source/device wire selects the clicked endpoint
+  without recording an edit. Disconnect detaches the selected endpoint;
+  Deselect only clears selection. These menu commands consume their frame so
+  board-cursor activation cannot immediately reconnect or reselect.
+- The legacy puzzle editor authors signal-source links by color.
   `PuzzleEditor` keeps a color for every pressure plate, button and lever
   (`Document::plateColors`) and device; a device is linked to the plates of
   its color (`linkGroups`, `linkedPressurePlates`, compared as 8-bit RGB).

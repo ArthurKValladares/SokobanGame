@@ -23,8 +23,18 @@ namespace {
 bool worldSignalsChanged(
     const Puzzle& puzzle, const GameState& before, const GameState& after)
 {
-    return rules::pressurePlateActivityChanged(puzzle, before, after) ||
+    return before.pistons != after.pistons ||
+        rules::pressurePlateActivityChanged(puzzle, before, after) ||
         rules::beamsChanged(puzzle, before, after);
+}
+
+std::vector<plans::PlannedAction::PistonCue> firstLegPistonCues(
+    const std::vector<rules::PistonChange>& changes)
+{
+    std::vector<plans::PlannedAction::PistonCue> cues;
+    cues.reserve(changes.size());
+    for (const auto& change : changes) cues.push_back({ .change = change, .legIndex = 0 });
+    return cues;
 }
 
 EntityId checkpointController(const GameState& state, EntityId selected)
@@ -68,6 +78,7 @@ bool validCollectedPowerups(const Puzzle& puzzle, const GameState& state)
 
 bool validPersistentCells(const Puzzle& puzzle, const GameState& state)
 {
+    if (state.pistons.size() != puzzle.pistons().size()) return false;
     GridPosition3 previous { 0, 0, -1 };
     for (const GridPosition3 cell : state.crumbledFloors) {
         if (!puzzle.inBounds(cell) || gridOrder(cell) <= gridOrder(previous) ||
@@ -206,9 +217,9 @@ bool replayMatches(
         MoveDirection::Right,
     };
     return std::ranges::any_of(inputs, [&](std::optional<MoveDirection> input) {
-        GameState current =
-            rules::scopedStep(puzzle, action.before, input, rates, scope);
-        if (current == action.before) {
+        auto firstStep = rules::scopedStepWithEvents(puzzle, action.before, input, rates, scope);
+        GameState current = std::move(firstStep.state);
+        if (current == action.before && firstStep.pistonChanges.empty()) {
             return false;
         }
         // A move counts once, judged on the input-driven first step, however
@@ -1399,7 +1410,8 @@ GameplaySession::StartOutcome GameplaySession::planPlayerStep(
         step->legs,
         step->turretShots,
         ActionDeferral {},
-        step->portalTransits));
+        step->portalTransits,
+        step->pistonChanges));
     batch.back().crystalChanges = std::move(step->crystalChanges);
     for (const auto& change : batch.back().crystalChanges) {
         const auto& players = step->action.before.players;
@@ -1431,7 +1443,8 @@ GameplaySession::StartOutcome GameplaySession::planPlayerStep(
             slide->legs,
             slide->turretShots,
             ActionDeferral { .steps = stepLegs, .seconds = stepDuration },
-            slide->portalTransits));
+            slide->portalTransits,
+            slide->pistonChanges));
     }
 
     if (!actionAdmissionAllows(batch)) {
@@ -1586,7 +1599,7 @@ GameplaySession::StartOutcome GameplaySession::planAmbientMotion(const Puzzle& p
                    std::move(volley->turretShots),
                    0,
                    {},
-                   std::move(volley->portalTransits))
+                   std::move(volley->portalTransits), {}, std::move(volley->pistonChanges))
             ? StartOutcome::Started
             : StartOutcome::Refused;
     }
@@ -1614,7 +1627,7 @@ GameplaySession::StartOutcome GameplaySession::planAmbientMotion(const Puzzle& p
                    std::move(slide->turretShots),
                    group,
                    {},
-                   std::move(slide->portalTransits))
+                   std::move(slide->portalTransits), {}, std::move(slide->pistonChanges))
             ? StartOutcome::Started
             : StartOutcome::Refused;
     }
@@ -1653,7 +1666,7 @@ GameplaySession::StartOutcome GameplaySession::planAmbientMotion(const Puzzle& p
                        std::move(ride->turretShots),
                        0,
                        {},
-                       std::move(ride->portalTransits))
+                       std::move(ride->portalTransits), {}, std::move(ride->pistonChanges))
                 ? StartOutcome::Started
                 : StartOutcome::Refused;
         }
@@ -1685,7 +1698,7 @@ GameplaySession::StartOutcome GameplaySession::planAmbientMotion(const Puzzle& p
                    0,
                    {},
                    std::move(patrol->portalTransits),
-                   std::move(robotActors))
+                   std::move(robotActors), std::move(patrol->pistonChanges))
             ? StartOutcome::Started
             : StartOutcome::Refused;
     }
@@ -1727,7 +1740,9 @@ GameplaySession::StartOutcome GameplaySession::planActivationAction(const Puzzle
         lastMirrorSwapDestinations_.clear();
         return StartOutcome::Impossible;
     }
-    if (!beginAction(puzzle, action, activation->pressurePlateActivityChanged)) {
+    if (!beginAction(puzzle, action, activation->pressurePlateActivityChanged,
+            {}, {}, 0, {}, {}, {}, firstLegPistonCues(activation->pistonChanges),
+            activation->pulsedButtons)) {
         lastMirrorSwapDestinations_.clear();
         return StartOutcome::Refused;
     }
@@ -1743,7 +1758,8 @@ GameplaySession::StartOutcome GameplaySession::tryStartGemAction(
     const Puzzle& puzzle, EntityId controller)
 {
     const GameState& current = planningState();
-    auto handled = rules::handleGem(puzzle, current, controller);
+    std::vector<rules::PistonChange> pistonChanges;
+    auto handled = rules::handleGem(puzzle, current, controller, &pistonChanges);
     if (!handled) return StartOutcome::Impossible;
     Action action {
         .before = current,
@@ -1753,7 +1769,9 @@ GameplaySession::StartOutcome GameplaySession::tryStartGemAction(
         .playerMoveCountAfter = playerMoveCount_,
     };
     if (!actionAdmissionAllows(action)) return StartOutcome::Impossible;
-    if (!beginAction(puzzle, action, worldSignalsChanged(puzzle, action.before, action.after))) {
+    if (!beginAction(puzzle, action,
+            !pistonChanges.empty() || worldSignalsChanged(puzzle, action.before, action.after),
+            {}, {}, 0, {}, {}, {}, firstLegPistonCues(pistonChanges))) {
         return StartOutcome::Refused;
     }
     autoMotionPaused_ = false;
@@ -1892,6 +1910,22 @@ void GameplaySession::setActionPresentation(
     if (action == nullptr) {
         return;
     }
+    const auto pistonBoundary = [&](const ActionPresentationTimeline& timeline) {
+        float boundary = action->mechanicalDurationSeconds;
+        for (const auto& track : timeline.controls) {
+            if (std::ranges::any_of(action->pistonChanges, [&](const auto& cue) {
+                    return cue.change.cell == track.cell;
+                })) {
+                boundary = std::max(boundary, track.startSeconds + track.durationSeconds);
+            }
+        }
+        return boundary;
+    };
+    // A slide is admitted with the step that caused it. If its piston still
+    // has return travel, keep that consequence deferred until the recorded
+    // stroke finishes rather than letting two actions drive the same head.
+    const float pistonDelay = std::max(
+        pistonBoundary(presentation) - pistonBoundary(action->plan.presentation), 0.0f);
     action->plan.presentation = std::move(presentation);
     // Initial/rest animation tracks can make a timeline structurally non-empty
     // without giving it any playback time. Keep the mechanic's planned duration
@@ -1903,6 +1937,7 @@ void GameplaySession::setActionPresentation(
         action->elapsedSeconds =
             std::min(action->elapsedSeconds, action->plan.durationSeconds);
     }
+    if (pistonDelay > 0.0f) scheduler_.delayDeferredConsequences(actionId, pistonDelay);
 }
 
 void GameplaySession::setActionPresentationLegEnds(
@@ -1934,11 +1969,13 @@ bool GameplaySession::beginAction(
     std::size_t causalGroup,
     ActionDeferral deferral,
     std::vector<plans::PlannedAction::PortalCue> portalTransits,
-    std::vector<EntityId> robotPatrolActors)
+    std::vector<EntityId> robotPatrolActors,
+    std::vector<plans::PlannedAction::PistonCue> pistonChanges,
+    std::vector<GridPosition3> pulsedButtons)
 {
     if (actionUsesMovingPlatformSupport(action)) return false;
     ActionScheduler::Pending pending = makePending(puzzle, action,
-        pressurePlateActivityChanged, legs, turretShots, deferral, portalTransits);
+        pressurePlateActivityChanged, legs, turretShots, deferral, portalTransits, pistonChanges, pulsedButtons);
     const auto admission = scheduler_.tryStart(
         action,
         pending.reservations,
@@ -1947,7 +1984,7 @@ bool GameplaySession::beginAction(
         deferral,
         std::move(turretShots),
         std::move(portalTransits),
-        std::move(pending.legDurationsSeconds));
+        std::move(pending.legDurationsSeconds), {}, std::move(pistonChanges), std::move(pulsedButtons));
     const auto* started = std::get_if<ActionScheduler::Started>(&admission);
     if (!started) return false;
     if (!robotPatrolActors.empty()) {
@@ -1993,7 +2030,9 @@ ActionScheduler::Pending GameplaySession::makePending(
     const std::vector<GameState>& legs,
     const std::vector<plans::TurretShotCue>& turretShots,
     ActionDeferral deferral,
-    const std::vector<plans::PlannedAction::PortalCue>& portalTransits) const
+    const std::vector<plans::PlannedAction::PortalCue>& portalTransits,
+    const std::vector<plans::PlannedAction::PistonCue>& pistonChanges,
+    const std::vector<GridPosition3>& pulsedButtons) const
 {
     // Two different needs, deliberately not conflated.
     //
@@ -2012,7 +2051,8 @@ ActionScheduler::Pending GameplaySession::makePending(
         .action = action,
         .legs = legs.empty() ? std::vector<GameState> { action.after } : legs,
         .portalTransits = portalTransits,
-        .pressurePlateActivityChanged = pressurePlateActivityChanged,
+        .pistonChanges = pistonChanges,
+        .pressurePlateActivityChanged = pressurePlateActivityChanged || !pulsedButtons.empty(),
     };
     ActionReservations reservations = plans::reservationsFor(claimed);
     // An already-facing hero can break a stone without changing any of its
@@ -2063,6 +2103,8 @@ ActionScheduler::Pending GameplaySession::makePending(
             : std::vector<float> {},
         .turretShots = turretShots,
         .portalTransits = portalTransits,
+        .pistonChanges = pistonChanges,
+        .pulsedButtons = pulsedButtons,
         .deferral = deferral,
     };
 }
