@@ -5,6 +5,7 @@
 #include "engine/Log.hpp"
 #include "engine/RenderFrameBuilder.hpp"
 #include "engine/Rules.hpp"
+#include "engine/render/BackgroundIslandBake.hpp"
 #include "engine/render/CameraConfig.hpp"
 #include "engine/text/MakerText.hpp"
 #include "engine/ui/InputPrompts.hpp"
@@ -1133,6 +1134,43 @@ void MakerController::applyElevatorPlacement(const MakerElevatorPlacementAction&
     queueSound(placement.error.empty() ? UiSound::Adjust : UiSound::Error);
 }
 
+MakerSession& MakerController::islandBaking(MakerSession& maker)
+{
+    maker.setBackgroundIslandBaker(
+        [this](const Puzzle::Definition& definition, uint32_t seed) {
+            return bakeBackgroundIslands(definition, assetManifest_, seed);
+        });
+    return maker;
+}
+
+std::span<const BackgroundIsland> MakerController::previewedIslands(
+    MakerSession& maker)
+{
+    // The seed tells one puzzle from another where a new session has taken
+    // the last one's place. A stroke changes the board with every cell it
+    // crosses; the islands wait for it to end.
+    const uint32_t seed = maker.backgroundIslandSeed();
+    const bool sameDraft =
+        islandPreview_.session == &maker && islandPreview_.seed == seed;
+    const bool current =
+        sameDraft && islandPreview_.revision == maker.editRevision();
+    if (!current && !(sameDraft && maker.strokeActive())) {
+        islandPreview_.session = &maker;
+        islandPreview_.revision = maker.editRevision();
+        islandPreview_.seed = seed;
+        islandPreview_.islands.clear();
+        const Puzzle::Definition definition =
+            maker.editor().documentDefinition();
+        if (definition.levelType == LevelType::Floating) {
+            if (auto islands =
+                    bakeBackgroundIslands(definition, assetManifest_, seed)) {
+                islandPreview_.islands = std::move(*islands);
+            }
+        }
+    }
+    return islandPreview_.islands;
+}
+
 RenderFrameData MakerController::buildEditFrame(
     const InputRouter::Frame& input,
     FrameArena& arena,
@@ -1281,6 +1319,9 @@ RenderFrameData MakerController::buildEditFrame(
             .overworldScreen = maker.overworld()
                 ? std::optional { maker.currentScreenId() }
                 : std::nullopt,
+            .backgroundIslands = maker.overworld()
+                ? std::nullopt
+                : std::optional { previewedIslands(*session_) },
             .useNumberedGroundMaps = false,
             .overworldNeighbors = neighbors,
             .selectorState = environment.selectorState,
@@ -1808,7 +1849,8 @@ void MakerController::saveCampaignDrafts()
     overworldSession_->endStroke();
     if (puzzle.hasUnsavedChanges() && puzzle.draftId() &&
         currentOverworldPuzzleIds().contains(*puzzle.draftId())) {
-        if (puzzle.saveDraft(draftStore_, puzzle.draftName(), true, &moodLibrary_) !=
+        if (islandBaking(puzzle).saveDraft(
+                draftStore_, puzzle.draftName(), true, &moodLibrary_) !=
             MakerSession::SaveDraftResult::Saved)
             throw std::runtime_error(std::string(puzzle.status()));
         refreshSavedPuzzles();
@@ -2603,7 +2645,8 @@ void MakerController::applyDraftDialogAction(
         dialog.mode == MakerDraftDialogMode::Overwrite) {
         const bool overwrite = dialog.mode == MakerDraftDialogMode::Overwrite ||
             name == maker.draftName();
-        switch (maker.saveDraft(draftStore_, name, overwrite, &moodLibrary_)) {
+        switch (islandBaking(maker).saveDraft(
+            draftStore_, name, overwrite, &moodLibrary_)) {
         case MakerSession::SaveDraftResult::Saved:
             if (!maker.overworld()) refreshSavedPuzzles();
             updateAutosave(maker, true);
@@ -2647,7 +2690,8 @@ void MakerController::startPlaytest()
             capture.emplace();
             capture->name = session_->draftName().empty() ? "Maker puzzle draft" : session_->draftName();
         }
-        puzzleBoard = session_->buildPlaytestPuzzle(capture ? &capture->definition : nullptr);
+        puzzleBoard = islandBaking(*session_).buildPlaytestPuzzle(
+            capture ? &capture->definition : nullptr);
     }
     if (!puzzleBoard) {
         queueSound(UiSound::Error);
@@ -4071,6 +4115,7 @@ void MakerController::buildPropertyPanel(WorkspaceFrame& frame)
         };
     }
     if (panel_ != MakerPanel::LevelProperties) return;
+    frame.levelPanel.levelType = session_->editor().levelType();
     const auto lighting = session_->editor().lighting();
     frame.levelPanel.hasBoardLighting = lighting.has_value();
     frame.levelPanel.savedMoods = moodLibrary_.entries();
@@ -4874,6 +4919,10 @@ bool MakerController::applyCommand(WorkspaceFrame& frame)
         break;
     case MakerCommand::SetLighting:
         (void)maker.setLighting(frame.action.lighting);
+        break;
+    case MakerCommand::SetLevelType:
+        if (frame.action.levelType)
+            (void)maker.setLevelType(*frame.action.levelType);
         break;
     case MakerCommand::EditLightingMood: {
         maker.endStroke();

@@ -45,6 +45,50 @@ remains release-signoff work in
 
 ## Current validation and limitations
 
+- Level types and baked islands, 2026-12-17, on top of the background
+  islands below: built as `ci-debug` on Ubuntu 24.04 with GCC 13 and run on
+  lavapipe under Xvfb. Of the 167 tests 165 passed; `maker_thumbnail_gpu`
+  ran into CTest's 60 seconds and `puzzle_editor_debug_ui` fails
+  `families == 20`, both as in the entry below. `background_island_bake` is
+  new: the cover map's fill, that every island a bake keeps shows at least
+  the asked share past the board, that a level and a seed give the same
+  islands and another seed others, that a Grounded or unloadable level
+  gets none, that the record round-trips exactly, that baking a campaign
+  folder writes each puzzle once and nothing the second time, and that
+  every shipped Floating puzzle carries an `@islands` record none of whose
+  islands is behind its board (held to 24% showing, not to equality with a
+  fresh bake, because two compilers may round a grazing sample to
+  different sides). `puzzle` covers the `@level` and `@islands` records,
+  `maker_session` the level type's undo and the bake on save and test
+  play, `maker_view` and `maker_controller` the Level panel's new row, and
+  `background_islands` that baked islands are drawn where they were baked.
+  The Level panel's lighting controls moved down by the height of the new
+  heading and row, 58.5 units; the Maker tests that click them were moved
+  with them. All thirty shipped puzzles were baked with
+  `--bake-background-islands`: 73 islands, from none to five a puzzle. Ten
+  puzzles get none because water covers their whole picture. Each file
+  gained one `@islands` line; `puzzle22.scr` also had an `@elevator` line
+  moved by the serializer's canonical order and `puzzle37.scr`, which had
+  no records, gained the blank line that follows them. A second run
+  rewrote nothing, and `solution_replay`, `solution_route` and
+  `content_pipeline` pass on the baked files. Puzzles 15, 28 and 29 were
+  captured at 1280 by 720 with `--require-validation` and no error:
+  28 shows five islands round its board, 29 five in the open sky between
+  and beside its two platforms, and 15, whose board fills the picture, two
+  at its upper edge. Puzzle 29 was also captured as a Grounded level, plain
+  and under a custom mood with ground fog at 0.75, from a temporary copy:
+  no sky, no islands, the tiles lit and fogged by the mood, and the same
+  flat magenta in both, sRGB (187, 0, 187) after the tone curve, over 67%
+  of the picture. A bake takes one to three milliseconds a level in that
+  debug build. Not built with MSVC, not run on a hardware GPU, and the
+  Maker's Level type row and its live preview of the bake were exercised
+  only through the headless Maker tests, never seen. The bake's counts,
+  the 40% share, the separations and the preference for the picture's
+  edge are first choices made from those three captures. The developer
+  Puzzle Editor bakes on save but has no control for the level type; a
+  shipped puzzle is made Grounded in the Maker or by its `@level` line.
+  Nothing rebakes a level when the island models' sizes change: run
+  `--bake-background-islands` after regenerating them.
 - Background islands, 2026-12-17: built as `ci-debug` on Ubuntu 24.04 with
   GCC 13 on top of the pistons below and run on lavapipe under Xvfb. Of the
   166 tests 163 passed. `maker_thumbnail_gpu` and `rock_scratches` ran into
@@ -61,7 +105,8 @@ remains release-signoff work in
   moves and only rises and falls; and that the settings take the islands
   and the trees away. `ground_tile_geometry` holds every shipped board's
   plan to what its opening frame asks for, which is why
-  `puzzleAssetRequirements` plans the island models with every board.
+  `puzzleAssetRequirements` plans the island models with every board that
+  has baked islands.
   `--require-validation` runs at four samples of puzzles 15 and 28 reported
   no error. Puzzles 3, 15, 28 and 32 were looked at in 1280 by 720 software
   captures, 15 and 28 with the models Blender 5.3.1 exported and 3 and 32
@@ -2629,14 +2674,18 @@ local edits to the bundled campaign under the save directory.
   the whole of it.
 - Islands float below the board as scenery (`BackgroundIslands.hpp`,
   [docs/stylized-rendering.md](docs/stylized-rendering.md)).
-  `placeBackgroundIslands` is the whole of where they are: two layers of a
-  lattice fixed in the world, 30 to 46 and 62 to 86 tiles under the board,
-  in which a seed decides which cells hold an island, where in its cell it
-  stands, its model, turn, size and rise and fall, and which of its tree
-  places (`BackgroundIslandCatalog.hpp`, written by
-  `tools/make_background_islands.py`) carry which tree. It keeps the ten
-  islands of each layer nearest the middle of what the view sees of that
-  layer and gives the sky the first seven as spheres for the mist.
+  They stand in two layers, 30 to 46 and 62 to 86 tiles under the board.
+  A puzzle's are baked into its file and `expandBackgroundIslands` draws
+  what the file holds (next bullet). The overworld's are
+  `placeBackgroundIslands`: a lattice fixed in the world in which a seed
+  decides which cells hold an island and where in its cell it stands, of
+  which it keeps the ten of each layer nearest the middle of what the view
+  sees of that layer. `RenderFrameData::backgroundIslandSource` says which
+  of the two a frame uses. Either way an island's model, turn and size are
+  the placement's, and its rise and fall, its rocks' drift and which of its
+  tree places (`BackgroundIslandCatalog.hpp`, written by
+  `tools/make_background_islands.py`) carry which tree follow from its key.
+  The sky gets the first seven islands as spheres for the mist.
   A nearer island is its body, its loose rocks and a draw for each tree; a
   far one is a single merged model. `VulkanSceneRecorder::drawBackgroundIslands`
   draws them straight after the sky in the first opaque scene pass, through
@@ -2644,12 +2693,62 @@ local edits to the bundled campaign under the save directory.
   depth: the board, ambient occlusion, outlines, fog and every pass that
   reads depth find the buffer as the pass began it. Nothing is drawn until
   all fifteen models are loaded, and `renderAssetRequirementsForFrame` asks
-  for them whenever the islands are on and the sky is drawn. The seed is
-  `RenderFrameData::backgroundIslandSeed`, or a mix of the board's width,
-  height and depth when that is zero, which is all gameplay gives it today.
-  The Lighting panel's **Background Islands** switch gates it, and
-  `BackgroundIslandsConfig.hpp` has the densities, the trees' share, the
-  rocks' drift, the haze and the mist.
+  for them when the islands are on, the sky is drawn and the frame has
+  islands to draw: a baked level with none asks for no model and records no
+  island pass. The world grid's seed is `RenderFrameData::backgroundIslandSeed`,
+  or a mix of the board's width, height and depth when that is zero, which
+  is all the overworld gives it today. The Lighting panel's **Background
+  Islands** switch gates it, and `BackgroundIslandsConfig.hpp` has the
+  world grid's densities, the trees' share, the rocks' drift, the haze and
+  the mist.
+- A puzzle's islands are derived data kept in its file: `@islands
+  {"seed":N,"placed":[{"at":[x,y,z],"turn":degrees,"scale":s,"kind":k,"key":n,"far":true}]}`,
+  at most twelve, written only for a Floating level that has been baked
+  (`"placed":[]` is a baked level with room for none; no record is an
+  unbaked one, which draws none). `bakeBackgroundIslands`
+  (`BackgroundIslandBake.hpp`) builds the frame the level opens on with
+  default presentation settings, lays its camera over a 16:9 picture, marks
+  on a 192 by 108 `TerrainCoverMap` what the frame's tile boxes, water and
+  opaque authored faces cover, and keeps of a seeded, jittered lattice of
+  places in each layer those from which at least 40% of an island's
+  sampled outline shows, ranked by that share, a random preference and
+  nearness to the picture's edge, and kept apart in the picture. Places
+  are stepped to sixteenths of a tile, sizes to sixty-fourths and turns to
+  whole degrees so the text round-trips exactly. The seed is chosen once
+  per document, survives undo, and is what makes a second bake of an
+  unchanged board a no-op. `BakedBackgroundIslands::operator==` is always
+  true: the islands never make two definitions differ, so baking marks
+  nothing dirty and adds no undo step. `PuzzleEditor::bakedDocumentDefinition`
+  is the one place a document is baked, through a baker its owner installs
+  because the editor has no manifest: `MakerController::islandBaking` for
+  Maker **Save** and **Test Play**, `Application` for the developer Puzzle
+  Editor's save. The Maker also bakes the open puzzle for its own viewport
+  whenever `editRevision` moves and no stroke is in progress
+  (`MakerController::previewedIslands`). Shipped puzzles are baked by
+  `sokoban --bake-background-islands` (developer builds, headless, source
+  tree), which rewrites `campaign/puzzles/*.scr` only where the text
+  changes; rebuild afterwards so the staged copy and `content.index`
+  follow. Overworld screens are never baked. The bake judges the opening
+  frame only, in a 16:9 picture: a camera the player turns, a board that
+  changes shape in play and a window of another shape are not considered.
+- A level is Floating or Grounded (`LevelType` in `LevelBackground.hpp`;
+  `@level {"type":"grounded"}`, with no record meaning Floating so every
+  older file is one). It is authored content: part of `Definition`'s
+  equality, one undo step (`PuzzleEditor::setLevelType`), and the Maker's
+  **Level > Level type** choice (`MakerCommand::SetLevelType`), which sits
+  above the lighting controls. It is not part of `solution::puzzleDigest`,
+  so changing it leaves recorded solutions valid. `applyLevelBackground` in
+  `RenderFrameBuilder.cpp` is where it reaches a frame, for gameplay and
+  for both editors: Grounded turns off `skyCloudsEnabled`, the background
+  islands, the island mist, the cloud light and the island shadow, sets
+  `backgroundColor` to `config::groundedBackgroundColor` (linear magenta,
+  under the bloom threshold) and sets `flatBackground`, which the recorder
+  passes to `atmosphere_composite.frag.glsl` as 2 in `targetExtent.z`
+  beside the multisample bit so fog and atmosphere leave uncovered pixels
+  untouched. The overworld takes the type from the active screen
+  (`OverworldView::levelType`), like its lighting. A Grounded level keeps
+  no `@islands` record and a Grounded save drops the one it had, seed and
+  all: switched back after a reload, it is arranged afresh.
 - The island models are painted, and `MeshVertex` has no colour: the paint
   travels in the texture charts, `TEXCOORD_0` as red and green and
   `TEXCOORD_1` as blue and a leaf flag, written by `pack_paint` in the

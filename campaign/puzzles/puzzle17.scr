@@ -2,6 +2,7 @@
 @crystal {"cell":[14,4,2],"skipping":false}
 @crystal {"cell":[14,11,2],"skipping":false}
 @groundsplat {"base":"GroundGrass","color":[0.25,0.75,0.3499999940395355],"detail":"GroundRock","mask":"GroundSplatMapPuzzle17","name":"Ground"}
+@islands {"placed":[],"seed":2011308319}
 @water 1
 @linkcolor {"cell":[6,7,2],"color":[1.0,0.7200000286102295,0.11999999731779099]}
 @linkcolor {"cell":[6,8,2],"color":[1.0,0.7200000286102295,0.11999999731779099]}

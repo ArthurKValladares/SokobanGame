@@ -11,6 +11,7 @@
 #include "engine/SolutionCoverage.hpp"
 #include "engine/SolutionStore.hpp"
 #include "engine/TileTypes.hpp"
+#include "engine/render/BackgroundIslandBake.hpp"
 #include "engine/ui/FontAtlas.hpp"
 #include "engine/ui/Ui.hpp"
 
@@ -1074,11 +1075,15 @@ void testBulkVariationsThroughPalette(const FontAtlas& font)
 
 namespace levelPanel {
 constexpr Vec2 tab { 173.0f, 654.0f };
-constexpr Vec2 daylight { 75.0f, 210.0f };
-constexpr Vec2 goldenHour { 187.0f, 210.0f };
-constexpr Vec2 defaultLighting { 100.0f, 397.0f };
-constexpr Vec2 editMood { 100.0f, 432.0f };
-constexpr Vec2 firstSavedMood { 100.0f, 490.0f };
+// The level type's heading and its row of two choices come first.
+constexpr Vec2 floating { 75.0f, 184.0f };
+constexpr Vec2 grounded { 187.0f, 184.0f };
+constexpr float lightingTop = 58.5f;
+constexpr Vec2 daylight { 75.0f, 210.0f + lightingTop };
+constexpr Vec2 goldenHour { 187.0f, 210.0f + lightingTop };
+constexpr Vec2 defaultLighting { 100.0f, 397.0f + lightingTop };
+constexpr Vec2 editMood { 100.0f, 432.0f + lightingTop };
+constexpr Vec2 firstSavedMood { 100.0f, 490.0f + lightingTop };
 } // namespace levelPanel
 
 void testLevelAndTilePropertiesStaySeparate(const FontAtlas& font)
@@ -1140,19 +1145,68 @@ void testBoardLightingFromLevel(const FontAtlas& font)
     fixture.frame(nextMood);
     expected.mood = LightingMood::Overcast;
     CHECK(editor.lighting() == expected);
-    fixture.clickUi({ 187.0f, 303.0f }); // Azimuth +
+    fixture.clickUi({ 187.0f, 303.0f + levelPanel::lightingTop }); // Azimuth +
     expected.sunAzimuthDegrees += 15.0f;
     CHECK(editor.lighting() == expected);
-    fixture.clickUi({ 187.0f, 362.0f }); // Tilt +
+    fixture.clickUi({ 187.0f, 362.0f + levelPanel::lightingTop }); // Tilt +
     expected.sunTiltDegrees = config::maximumSunTiltDegrees;
     CHECK(editor.lighting() == expected);
     const auto revision = session.editRevision();
-    fixture.clickUi({ 187.0f, 362.0f });
+    fixture.clickUi({ 187.0f, 362.0f + levelPanel::lightingTop });
     CHECK(session.editRevision() == revision);
     fixture.clickUi(levelPanel::defaultLighting); // Use default lighting
     CHECK(!editor.lighting());
     CHECK(session.undo());
     CHECK(editor.lighting() == expected);
+}
+
+void testLevelTypeFromLevel(const FontAtlas& font)
+{
+    TEST("levelTypeFromLevel");
+    Fixture fixture(font);
+    auto& session = fixture.maker.session();
+    const auto& editor = session.editor();
+    CHECK(editor.levelType() == LevelType::Floating);
+    fixture.clickUi(levelPanel::tab);
+    const auto revision = session.editRevision();
+    fixture.clickUi(levelPanel::floating); // Already floating: nothing to undo.
+    CHECK(session.editRevision() == revision && !session.hasUnsavedChanges());
+    fixture.clickUi(levelPanel::grounded);
+    CHECK(editor.levelType() == LevelType::Grounded);
+    CHECK(session.hasUnsavedChanges());
+    // A grounded level has no sky to draw: the Maker shows the flat fill
+    // the player is meant to cover.
+    FrameArena groundedArena(
+        "Maker grounded level frame", renderFrameArenaBytes());
+    const RenderFrameData groundedFrame =
+        fixture.maker.buildEditFrame({}, groundedArena, {});
+    CHECK(groundedFrame.flatBackground && !groundedFrame.skyCloudsEnabled);
+    CHECK(groundedFrame.backgroundColor == config::groundedBackgroundColor);
+    CHECK(!groundedFrame.lighting.backgroundIslands.enabled);
+    CHECK(groundedFrame.backgroundIslandCount == 0);
+    // The note under the choices moves the lighting controls down; the
+    // choices themselves stay where they were.
+    fixture.clickUi(levelPanel::floating);
+    CHECK(editor.levelType() == LevelType::Floating);
+    CHECK(session.undo());
+    CHECK(editor.levelType() == LevelType::Grounded);
+    CHECK(session.undo());
+    CHECK(editor.levelType() == LevelType::Floating);
+    FrameArena floatingArena(
+        "Maker floating level frame", renderFrameArenaBytes());
+    const RenderFrameData floatingFrame =
+        fixture.maker.buildEditFrame({}, floatingArena, {});
+    CHECK(!floatingFrame.flatBackground && floatingFrame.skyCloudsEnabled);
+    CHECK(
+        floatingFrame.backgroundIslandSource ==
+        RenderFrameData::BackgroundIslandSource::Baked);
+    // The Maker shows the islands a save would keep.
+    const auto saved = bakeBackgroundIslands(
+        editor.documentDefinition(),
+        fixture.manifest,
+        session.backgroundIslandSeed());
+    CHECK(saved && !saved->empty());
+    CHECK(saved && floatingFrame.backgroundIslandCount == saved->size());
 }
 
 void testNamedMoodEditor(const FontAtlas& font)
@@ -2797,6 +2851,7 @@ int main()
     testBulkVariationsThroughPalette(font);
     testLevelAndTilePropertiesStaySeparate(font);
     testBoardLightingFromLevel(font);
+    testLevelTypeFromLevel(font);
     testNamedMoodEditor(font);
     testLinkedMoodTracksLibrary(font);
     testEditsReachTheRecoveryJournal(font);

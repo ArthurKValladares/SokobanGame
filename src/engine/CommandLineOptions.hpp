@@ -31,6 +31,8 @@ struct CommandLineOptions : LaunchOptions {
     bool requireValidation = false;
     // Re-bake the editor's tile palette pictures and exit.
     bool bakeTileThumbnails = false;
+    // Bake the islands under every shipped puzzle into its file and exit.
+    bool bakeBackgroundIslands = false;
     // Destination of the evidence archive; see LaunchOptions. Empty means an
     // ordinary run, which never performs readback.
     std::string evidenceOutputDirectory;
@@ -72,6 +74,8 @@ struct CommandLineOptions : LaunchOptions {
         evidenceOptionSpecified = evidenceOptionSpecified || argument.starts_with("--evidence-");
         if (argument == "--bake-tile-thumbnails") {
             options.bakeTileThumbnails = true;
+        } else if (argument == "--bake-background-islands") {
+            options.bakeBackgroundIslands = true;
         } else if (argument == "--require-validation") {
             options.requireValidation = true;
         } else if (argument == "--smoke-frames") {
@@ -323,9 +327,10 @@ struct CommandLineOptions : LaunchOptions {
         return reject("--record-route and --replay-route are mutually exclusive");
     }
     if ((recordingRoute || replayingRoute || solutionRoute) && (options.smokeRun() || evidenceOptionSpecified ||
-            options.showTitle || !options.editDocument.empty() || options.bakeTileThumbnails)) {
+            options.showTitle || !options.editDocument.empty() || options.bakeTileThumbnails ||
+            options.bakeBackgroundIslands)) {
         return reject("Route modes cannot be combined with --smoke-frames, evidence options, "
-            "--title, --edit, or --bake-tile-thumbnails");
+            "--title, --edit, --bake-tile-thumbnails, or --bake-background-islands");
     }
     if ((replayingRoute || solutionRoute) && (options.continueGame || options.startLocationRequested())) {
         return reject("Route playback restores its own start; do not combine it with --continue, --puzzle");
@@ -431,7 +436,7 @@ inline constexpr std::string_view commandLineUsage =
     "[--disable-point-shadow-optimizations] "
     "[--disable-recorder-scratch-reuse] "
     "[--disable-water-cell-cache] "
-    "[--bake-tile-thumbnails] "
+    "[--bake-tile-thumbnails] [--bake-background-islands] "
     "[--evidence-output <directory> "
     "--evidence-render-scale <25..100> [--evidence-msaa <1|2|4|8>] "
     "[--evidence-disable-vsync] "

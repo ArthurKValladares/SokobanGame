@@ -18,6 +18,7 @@
 #include "engine/ParticleConfig.hpp"
 #include "engine/PerformanceFixtures.hpp"
 #include "engine/GroundTileGeometry.hpp"
+#include "engine/render/BackgroundIslandBake.hpp"
 #include "engine/render/CameraConfig.hpp"
 #include "engine/render/CompressedTextureArtifact.hpp"
 #include "engine/render/ImageData.hpp"
@@ -577,6 +578,12 @@ Application::Application(ApplicationOptions options)
     const auto toolsStartupStart = std::chrono::steady_clock::now();
     DebugUi::initialize();
     tools_->puzzleEditor.setMoodLibrary(&maker_.moodLibrary());
+    // A puzzle saved from the developer editor keeps its islands in step
+    // with its board, as one saved from the Maker does.
+    tools_->puzzleEditor.setBackgroundIslandBaker(
+        [this](const Puzzle::Definition& definition, uint32_t seed) {
+            return bakeBackgroundIslands(definition, assetManifest_, seed);
+        });
     tools_->overworldMapEditor.setMoodLibrary(&maker_.moodLibrary());
     tools_->initialize(
         SOKOBAN_SOURCE_CAMPAIGN_DIR,
@@ -4417,6 +4424,8 @@ RenderFrameData Application::buildMakerPlaytestFrame(FrameArena& arena)
         .conveyorBeltScrollOffset = presentation.conveyorBeltScrollOffset(
             session.stepDurationSeconds()),
         .overworldLighting = worldView ? worldView->lighting : std::nullopt,
+        .overworldLevelType = worldView ? std::optional { worldView->levelType } : std::nullopt,
+        .worldGridBackgroundIslands = worldView.has_value(),
         .cameraPitchDegrees = presentation.cameraPitchDegrees(),
         .cameraYawDegrees = presentation.cameraYawDegrees(),
         .cameraExtent = worldView ? std::optional { worldView->cameraExtent } : std::nullopt,
@@ -4615,6 +4624,8 @@ RenderFrameData Application::buildGameplayFrame(FrameArena& arena, float beltScr
         .animations = &animationCatalog_,
         .conveyorBeltScrollOffset = beltScrollOffset,
         .overworldLighting = overworldView ? overworldView->lighting : std::nullopt,
+        .overworldLevelType = overworldView ? std::optional { overworldView->levelType } : std::nullopt,
+        .worldGridBackgroundIslands = overworldView.has_value(),
         .cameraPitchDegrees = presentation_.cameraPitchDegrees(),
         .cameraYawDegrees = presentation_.cameraYawDegrees(),
         .cameraExtent = overworldView

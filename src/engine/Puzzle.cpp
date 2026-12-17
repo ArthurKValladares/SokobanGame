@@ -28,6 +28,8 @@ constexpr std::string_view layerPrefix = "@layer ";
 constexpr std::string_view waterPrefix = "@water ";
 constexpr std::string_view cameraPrefix = "@camera ";
 constexpr std::string_view lightingPrefix = "@lighting ";
+constexpr std::string_view levelPrefix = "@level ";
+constexpr std::string_view islandsPrefix = "@islands ";
 constexpr std::string_view characterPrefix = "@character ";
 constexpr std::string_view decorationPrefix = "@decoration ";
 constexpr std::string_view lecternPrefix = "@lectern ";
@@ -84,6 +86,91 @@ CameraAngles parseCameraAngles(
         throw std::runtime_error(
             "Invalid camera JSON in " + std::string(sourceName) +
             ": " + error.what());
+    }
+}
+
+LevelType parseLevelType(std::string_view payload, std::string_view sourceName)
+{
+    try {
+        const Json object = Json::parse(payload);
+        const auto type = object.is_object() && object.contains("type") && object.at("type").is_string()
+            ? levelTypeFromName(object.at("type").get<std::string>())
+            : std::nullopt;
+        if (!type) {
+            throw std::runtime_error(
+                "Level metadata requires 'type' to be 'floating' or 'grounded': " +
+                std::string(sourceName));
+        }
+        return *type;
+    } catch (const Json::exception& error) {
+        throw std::runtime_error(
+            "Invalid level JSON in " + std::string(sourceName) + ": " + error.what());
+    }
+}
+
+// What a baked island may be. The renderer leaves out a kind it has no model
+// for, so this only keeps nonsense out of a level.
+void validateBackgroundIslands(
+    const BakedBackgroundIslands& baked, std::string_view sourceName)
+{
+    if (!baked.islands) return;
+    const auto fail = [&](std::string_view reason) {
+        throw std::runtime_error(
+            "Invalid background islands (" + std::string(reason) + "): " + std::string(sourceName));
+    };
+    if (baked.islands->size() > backgroundIslandBakeCapacity) fail("too many");
+    for (const BackgroundIsland& island : *baked.islands) {
+        const Vec3 at = island.position;
+        if (!std::isfinite(at.x) || !std::isfinite(at.y) || !std::isfinite(at.z) ||
+            std::abs(at.x) > 100000.0f || std::abs(at.y) > 100000.0f) fail("position");
+        if (!(at.z < 0.0f) || at.z < -1000.0f) fail("an island must lie below the board");
+        if (!std::isfinite(island.yawDegrees) || std::abs(island.yawDegrees) > 360.0f) fail("turn");
+        if (!(island.scale >= 0.25f && island.scale <= 4.0f)) fail("scale");
+        if (island.kind > 15) fail("kind");
+    }
+}
+
+BakedBackgroundIslands parseBackgroundIslands(
+    std::string_view payload, std::string_view sourceName)
+{
+    const auto fail = [&](std::string_view reason) {
+        throw std::runtime_error(
+            "Invalid background islands (" + std::string(reason) + "): " + std::string(sourceName));
+    };
+    // A whole number that fits `limit`; JSON has no narrower kind.
+    const auto whole = [&](const Json& value, uint64_t limit, std::string_view name) {
+        if (!value.is_number_unsigned() || value.get<uint64_t>() > limit) fail(name);
+        return value.get<uint64_t>();
+    };
+    try {
+        const Json object = Json::parse(payload);
+        if (!object.is_object() || !object.contains("seed") || !object.contains("placed") ||
+            !object.at("placed").is_array()) {
+            fail("expected a 'seed' and a 'placed' list");
+        }
+        BakedBackgroundIslands baked;
+        baked.seed = static_cast<uint32_t>(
+            whole(object.at("seed"), std::numeric_limits<uint32_t>::max(), "seed"));
+        baked.islands.emplace();
+        for (const Json& entry : object.at("placed")) {
+            if (!entry.is_object()) fail("an island must be an object");
+            const Json& at = entry.at("at");
+            if (!at.is_array() || at.size() != 3) fail("'at' must be [x, y, z]");
+            baked.islands->push_back({
+                .position = { at[0].get<float>(), at[1].get<float>(), at[2].get<float>() },
+                .yawDegrees = entry.at("turn").get<float>(),
+                .scale = entry.at("scale").get<float>(),
+                .kind = static_cast<uint8_t>(whole(entry.at("kind"), 255, "kind")),
+                .farCopy = entry.value("far", false),
+                .key = static_cast<uint32_t>(
+                    whole(entry.at("key"), std::numeric_limits<uint32_t>::max(), "key")),
+            });
+        }
+        validateBackgroundIslands(baked, sourceName);
+        return baked;
+    } catch (const Json::exception& error) {
+        throw std::runtime_error(
+            "Invalid background island JSON in " + std::string(sourceName) + ": " + error.what());
     }
 }
 
@@ -1955,6 +2042,22 @@ bool readPresentationRecord(const RecordLine& line, Puzzle::Definition& definiti
         definition.lighting = parseLighting(*body, line.sourceName);
         return true;
     }
+    if (const auto body = line.body(levelPrefix, "Level")) {
+        if (definition.levelType != LevelType::Floating) {
+            throw std::runtime_error(
+                "Puzzle contains more than one '@level' directive: " + line.source);
+        }
+        definition.levelType = parseLevelType(*body, line.sourceName);
+        return true;
+    }
+    if (const auto body = line.body(islandsPrefix, "Background island")) {
+        if (definition.backgroundIslands.islands || definition.backgroundIslands.seed != 0) {
+            throw std::runtime_error(
+                "Puzzle contains more than one '@islands' directive: " + line.source);
+        }
+        definition.backgroundIslands = parseBackgroundIslands(*body, line.sourceName);
+        return true;
+    }
     if (const auto body = line.body(characterPrefix, "Character")) {
         if (definition.character) {
             throw std::runtime_error(
@@ -2513,6 +2616,7 @@ std::vector<std::string> Puzzle::serializeDefinition(
     validateTileRotations(definition, "serialized puzzle");
     if (definition.layers.size() == 1 && !definition.character &&
         !definition.waterLayer && !definition.cameraAngles && !definition.lighting &&
+        definition.levelType == LevelType::Floating && !definition.backgroundIslands.islands &&
         definition.decorations.empty() &&
         definition.selectors.empty() && definition.lecterns.empty() && definition.gates.empty() &&
         definition.rotators.empty() && definition.pistons.empty() && definition.lockPlates.empty() &&
@@ -2579,6 +2683,31 @@ std::vector<std::string> Puzzle::serializeDefinition(
         if (definition.lighting->customMood)
             object["customMood"] = *definition.lighting->customMood;
         lines.push_back(std::string(lightingPrefix) + object.dump());
+    }
+    if (definition.levelType != LevelType::Floating) {
+        const Json object { { "type", levelTypeName(definition.levelType) } };
+        lines.push_back(std::string(levelPrefix) + object.dump());
+    }
+    // Only a Floating level has islands, and only once it has been baked.
+    if (definition.levelType == LevelType::Floating && definition.backgroundIslands.islands) {
+        validateBackgroundIslands(definition.backgroundIslands, "serialized puzzle");
+        Json placed = Json::array();
+        for (const BackgroundIsland& island : *definition.backgroundIslands.islands) {
+            Json entry {
+                { "at", { island.position.x, island.position.y, island.position.z } },
+                { "turn", island.yawDegrees },
+                { "scale", island.scale },
+                { "kind", island.kind },
+                { "key", island.key },
+            };
+            if (island.farCopy) entry["far"] = true;
+            placed.push_back(std::move(entry));
+        }
+        const Json object {
+            { "seed", definition.backgroundIslands.seed },
+            { "placed", std::move(placed) },
+        };
+        lines.push_back(std::string(islandsPrefix) + object.dump());
     }
     if (definition.character) {
         lines.push_back(
@@ -2751,6 +2880,11 @@ Puzzle Puzzle::loadFromDefinition(
         definition.pistons);
     puzzle.cameraAngles_ = definition.cameraAngles;
     puzzle.lighting_ = definition.lighting;
+    puzzle.levelType_ = definition.levelType;
+    validateBackgroundIslands(definition.backgroundIslands, sourceName);
+    if (definition.levelType == LevelType::Floating && definition.backgroundIslands.islands) {
+        puzzle.backgroundIslands_ = *definition.backgroundIslands.islands;
+    }
     if (!definition.fences.empty()) {
         puzzle.fences_.insert(puzzle.fences_.end(), definition.fences.begin(), definition.fences.end());
         canonicalizeFences(puzzle.fences_, definition, sourceName);

@@ -301,11 +301,33 @@ One island is thinly wooded and the next thickly, and an island's trees
 gather toward one side of it. The trees that lean stand on the rims and
 lean outward.
 
-The islands have places in the world, on a grid no one sees, and keep them
-when the camera moves. Which places are taken follows from the board's
-width, height and depth, so a puzzle always has the same islands under it
-and two puzzles of different sizes do not share theirs. A frame can name an
-arrangement of its own with `RenderFrameData::backgroundIslandSeed`.
+Where a puzzle's islands stand is decided when the puzzle is saved, and
+kept in its file. The islands hang dozens of tiles under a board that fills
+most of the picture, so a place chosen blind is usually behind the board.
+The bake ([`BackgroundIslandBake.hpp`](../src/engine/render/BackgroundIslandBake.hpp))
+first draws a map of what the level covers of the picture its camera opens
+on: a coarse grid, each cell covered or open, from the boxes its tiles
+stand in, its water and its authored faces. It then tries a few hundred
+places in each layer and keeps those from which at least two fifths of an
+island shows past the terrain, most of all toward the picture's edges and
+well apart from one another: at most two nearer islands and three far
+ones, and fewer the less sky the picture has. A level whose picture is all
+terrain or water gets none, and draws none.
+
+The game draws what the file holds and never works a place out while it
+runs. A puzzle saved before the bake existed has no islands until it is
+saved again. The Maker bakes on **Save** and on **Test Play**, and shows the
+islands a save would keep while you edit; the developer Puzzle Editor bakes
+on save; and `sokoban --bake-background-islands` bakes every shipped puzzle
+where it lies, which is how the campaign's were made. Each puzzle keeps a
+seed with its islands, so baking it again without changing its board
+changes nothing, and changing its board moves only what the new terrain
+asks for.
+
+The overworld is not baked. Its islands have places on a grid in the
+world that no one sees, and which places are taken follows from the
+screen's width, height and depth; the camera travels there, and the
+islands keep their places as it does.
 
 Three thin sheets of mist lie between the cloud banks, 17, 40 and 70 tiles
 under the board. In open sky a sheet holds nothing. It gathers round each
@@ -329,7 +351,7 @@ under **Tuning > Background islands**.
 
 | Control | Effect | Default |
 | --- | --- | --- |
-| Density | The share of the nearer layer's places that hold an island. | 0.6 |
+| Density | The share of the nearer layer's places that hold an island. Overworld only: a puzzle's islands are baked. | 0.6 |
 | Far Density | The same for the far layer. | 0.6 |
 | Tree Share | The share of an island's tree places that carry a tree, before each island's own leaning toward more or fewer. | 0.34 |
 | Rock Drift | How far a loose rock rises and falls, in tiles. | 0.45 |
@@ -339,6 +361,10 @@ under **Tuning > Background islands**.
 | Mist Opacity | How thick a mist sheet is where it forms. At 0 there is no mist. | 0.45 |
 | Mist Gather | How strongly a sheet gathers round an island. At 0 only the thinnest wisps form there. | 0.44 |
 
+What the bake keeps is set in `BackgroundIslandBakeSettings` in
+`BackgroundIslandBake.hpp`. It is not under **Tuning**: a change there shows
+only once the puzzles are baked again.
+
 The models are painted, not textured.
 [`tools/make_background_islands.py`](../tools/make_background_islands.py)
 builds them in Blender and writes the places a tree can stand to
@@ -346,6 +372,29 @@ builds them in Blender and writes the places a tree can stand to
 [`assets/custom/source/background_islands/README.md`](../assets/custom/source/background_islands/README.md).
 An evidence capture freezes the effect clock, so it shows the rocks and the
 mist where they start unless `--evidence-animate` is given.
+
+## Level types
+
+A level is **Floating** or **Grounded**, chosen for each puzzle and each
+overworld screen under **Level > Level type** in the Maker. It is part of
+the level's file (`@level {"type":"grounded"}`; a Floating level says
+nothing) and one undo step.
+
+A Floating level is the island in the sky: everything above. A Grounded
+level has no sky. Nothing behind its tiles is drawn but one flat colour,
+magenta, so that a hole in the scenery is plain to see; the background is
+the author's to build from tiles and mesh decorations. The cloud sky, the
+background islands and their mist sheets, the island mist and its light
+shafts, the cloud light and the island shadow are all the sky's and are
+not run for it. The level's lighting mood, its fog and atmosphere on the
+tiles, ambient occlusion, outlines and bloom work as before, and the fog
+and atmosphere leave the uncovered pixels alone, so the magenta stays the
+magenta in every mood. The colour is `config::groundedBackgroundColor` in
+`LevelBackground.hpp`, kept under the brightness at which bloom begins.
+
+The overworld follows the screen the player is on, as it does for
+lighting: stepping from a Floating screen to a Grounded one changes the
+background at that step.
 
 ## Bloom
 

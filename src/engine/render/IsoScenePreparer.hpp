@@ -87,6 +87,11 @@ struct FramedBoardArea {
 [[nodiscard]] IsoRenderLayout isoRenderLayout(
     const RenderFrameData& frameData, Vec2 renderExtent);
 
+// The eight corners of the box a tile's geometry stands in, in world units:
+// what the camera fit and the depth range take a tile to be. A ground tile
+// with a rocky underside reaches down and outward by that much.
+[[nodiscard]] std::array<Vec3, 8> isoTileCorners(const RenderFrameData::Tile& tile);
+
 // The rectangle of a level plane a view sees, in world units: what its four
 // corners' rays meet of the plane at `planeHeight`, with a little to spare.
 // Nothing when a corner's ray never comes down to the plane.

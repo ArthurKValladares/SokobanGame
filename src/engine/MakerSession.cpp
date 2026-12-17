@@ -2736,7 +2736,8 @@ MakerSession::SaveDraftResult MakerSession::saveDraft(
             }
             savedOverworldRevision_ = overworld_->revision;
         } else {
-            auto definition = editor_.documentDefinition();
+            // Saving is when a puzzle's islands are placed.
+            auto definition = editor_.bakedDocumentDefinition();
             refreshBoardMood(definition.lighting, library);
             auto saved = overwrite && draftId_ && savedName == draftName_
                 ? store.saveById(*draftId_, definition)
@@ -2893,6 +2894,18 @@ bool MakerSession::setLighting(std::optional<BoardLighting> lighting)
     return changed;
 }
 
+bool MakerSession::setLevelType(LevelType type)
+{
+    const auto previous = editor_.levelType();
+    if (previous == type) return false;
+    endStroke();
+    editor_.setLevelType(type);
+    status_ = editor_.status();
+    const bool changed = editor_.levelType() != previous;
+    if (changed) updateUnsavedChanges();
+    return changed;
+}
+
 void MakerSession::replaceDraft(Puzzle::Definition definition, std::string name)
 {
     endStroke();
@@ -2921,7 +2934,8 @@ std::optional<Puzzle> MakerSession::buildPlaytestPuzzle(
     endStroke();
     status_.clear();
     try {
-        auto definition = editor_.documentDefinition();
+        // A test play shows the islands the draft would be saved with.
+        auto definition = editor_.bakedDocumentDefinition();
         auto puzzle =
             Puzzle::loadFromDefinition(definition, "puzzle editor draft");
         if (testedDefinition) *testedDefinition = std::move(definition);

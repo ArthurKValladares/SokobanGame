@@ -4,6 +4,7 @@
 @groundpaint {"cell":[16,1,2],"splat":"Ground 2"}
 @groundpaint {"cell":[14,5,2],"splat":"Ground 2"}
 @groundpaint {"cell":[16,5,2],"splat":"Ground 2"}
+@islands {"placed":[],"seed":173478447}
 @water 1
 @gate {"cell":[3,3,1],"color":[0.0,1.0,1.0],"plates":[[15,3,2]],"startOpen":true}
 @gate {"cell":[4,3,1],"color":[0.0,1.0,1.0],"plates":[[15,3,2]],"startOpen":true}

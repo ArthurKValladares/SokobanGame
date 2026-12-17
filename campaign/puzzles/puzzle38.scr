@@ -1,6 +1,7 @@
 @druid {"cell":[7,2,2],"wardrobe":false}
 @ranger {"cell":[5,8,2],"wardrobe":false}
 @druid {"cell":[7,8,2],"wardrobe":false}
+@islands {"placed":[],"seed":2078617308}
 @water 1
 
 @layer 0

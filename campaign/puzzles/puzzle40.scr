@@ -1,4 +1,5 @@
 @groundsplat {"base":"GroundGrass","color":[0.25,0.75,0.3499999940395355],"detail":"GroundRock","mask":"GroundSplatMap","name":"Ground"}
+@islands {"placed":[],"seed":3947019223}
 @water 1
 @gate {"cell":[1,1,2],"color":[1.0,0.7200000286102295,0.11999999731779099],"plates":[[7,5,2]]}
 

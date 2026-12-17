@@ -818,6 +818,11 @@ IsoRenderLayout isoRenderLayout(
     return calculateIsoLayout(frameData, renderExtent);
 }
 
+std::array<Vec3, 8> isoTileCorners(const RenderFrameData::Tile& tile)
+{
+    return tileCorners(tile);
+}
+
 std::optional<FramedBoardArea> visiblePlaneArea(
     const IsoRenderLayout& layout, Vec2 renderExtent, float planeHeight)
 {

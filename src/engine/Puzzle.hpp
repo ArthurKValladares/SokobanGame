@@ -2,6 +2,7 @@
 
 #include "engine/Character.hpp"
 #include "engine/GroundBlendMask.hpp"
+#include "engine/LevelBackground.hpp"
 #include "engine/CameraAngles.hpp"
 #include "engine/Math.hpp"
 #include "engine/PuzzleId.hpp"
@@ -359,6 +360,14 @@ public:
         std::vector<TileRotation> tileRotations;
         std::vector<Fence> fences;
 
+        // Floating unless the `@level` record says otherwise.
+        LevelType levelType = LevelType::Floating;
+        // The `@islands` record: where the islands under a Floating level
+        // stand. Written when the level is saved, by whoever saves it
+        // (PuzzleEditor::bakedDocumentDefinition); a level without one has
+        // no islands. Never part of a comparison: see BakedBackgroundIslands.
+        BakedBackgroundIslands backgroundIslands;
+
         bool operator==(const Definition&) const = default;
     };
 
@@ -503,6 +512,12 @@ public:
     [[nodiscard]] std::optional<CameraAngles> cameraAngles() const { return cameraAngles_; }
     [[nodiscard]] const std::optional<BoardLighting>& lighting() const & { return lighting_; }
     [[nodiscard]] std::optional<BoardLighting> lighting() && { return std::move(lighting_); }
+    [[nodiscard]] LevelType levelType() const { return levelType_; }
+    // The islands baked for this level, none if it was never baked.
+    [[nodiscard]] const std::vector<BackgroundIsland>& backgroundIslands() const
+    {
+        return backgroundIslands_;
+    }
     [[nodiscard]] const std::vector<Decoration>& decorations() const { return decorations_; }
     [[nodiscard]] const std::vector<PuzzleSelector>& selectors() const { return selectors_; }
     [[nodiscard]] const PuzzleSelector* selectorAt(GridPosition3 cell) const;
@@ -548,6 +563,8 @@ private:
     std::optional<uint32_t> waterLayer_;
     std::optional<CameraAngles> cameraAngles_;
     std::optional<BoardLighting> lighting_;
+    LevelType levelType_ = LevelType::Floating;
+    std::vector<BackgroundIsland> backgroundIslands_;
     std::vector<Decoration> decorations_;
     std::vector<PuzzleSelector> selectors_;
     std::vector<Lectern> lecterns_;

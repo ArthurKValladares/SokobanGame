@@ -4,6 +4,7 @@
 
 #include "engine/Profiler.hpp"
 #include "engine/render/AtmosphereMath.hpp"
+#include "engine/render/BackgroundIslandBake.hpp"
 #include "engine/render/BackgroundIslands.hpp"
 #include "engine/render/BloomConfig.hpp"
 #include "engine/render/VulkanDebugUtils.hpp"
@@ -2213,7 +2214,10 @@ private:
         pushConstants.gridColor = {
             static_cast<float>(integrationExtent.width),
             static_cast<float>(integrationExtent.height),
-            multisampleComposite ? 1.0f : 0.0f,
+            // Two flags for the composite: one that it replaces the scene,
+            // two that it leaves alone what no geometry covers.
+            (multisampleComposite ? 1.0f : 0.0f) +
+                (pass.frameData.flatBackground ? 2.0f : 0.0f),
             volume != nullptr ? std::max(style.shadowSoftening, 0.0f) : 0.0f,
         };
         const CloudLightMedium clouds =
@@ -2792,35 +2796,24 @@ private:
         if (!settings.enabled) {
             return field;
         }
-        // The same corners of the view the sky's own rays leave through.
-        const Mat4 worldFromClip = inverse(
-            isoClipFromWorld(scene.isoLayout, scene.renderExtent));
-        BackgroundIslandView view { .eye = scene.isoLayout.cameraPosition };
-        constexpr std::array<Vec2, 4> corners {
-            Vec2 { -1.0f, -1.0f }, Vec2 { 1.0f, -1.0f },
-            Vec2 { 1.0f, 1.0f }, Vec2 { -1.0f, 1.0f },
-        };
-        for (std::size_t index = 0; index < corners.size(); ++index) {
-            const std::array<float, 4> clip { corners[index].x, corners[index].y, 0.999f, 1.0f };
-            std::array<float, 4> world {};
-            for (std::size_t row = 0; row < 4; ++row) {
-                for (std::size_t column = 0; column < 4; ++column) {
-                    world[row] += worldFromClip.values[column * 4 + row] * clip[column];
-                }
-            }
-            const float inverseW = std::abs(world[3]) > 1.0e-6f ? 1.0f / world[3] : 1.0f;
-            view.cornerRays[index] = normalizeOr(
-                Vec3 { world[0] * inverseW, world[1] * inverseW, world[2] * inverseW } - view.eye,
-                Vec3 { 0.0f, 0.0f, -1.0f });
+        const BackgroundIslandView view =
+            backgroundIslandView(scene.isoLayout, scene.renderExtent);
+        if (frameData.backgroundIslandSource ==
+            RenderFrameData::BackgroundIslandSource::Baked) {
+            // The level's own islands, where its bake put them.
+            expandBackgroundIslands(
+                { frameData.backgroundIslands.data(), frameData.backgroundIslandCount },
+                view, frameData.effectAnimationTimeSeconds, settings.placement, field);
+        } else {
+            // A frame that names no arrangement gets one from its board's
+            // size, so worlds of different sizes do not share their scenery.
+            const uint32_t seed = frameData.backgroundIslandSeed != 0
+                ? frameData.backgroundIslandSeed
+                : 0x9e3779b9U ^ (frameData.boardWidth * 73856093U) ^
+                    (frameData.boardHeight * 19349663U) ^ (frameData.boardDepth * 83492791U);
+            placeBackgroundIslands(seed, view, frameData.effectAnimationTimeSeconds,
+                settings.placement, field);
         }
-        // A frame that names no arrangement gets one from its board's size,
-        // so puzzles of different sizes do not share their scenery.
-        const uint32_t seed = frameData.backgroundIslandSeed != 0
-            ? frameData.backgroundIslandSeed
-            : 0x9e3779b9U ^ (frameData.boardWidth * 73856093U) ^
-                (frameData.boardHeight * 19349663U) ^ (frameData.boardDepth * 83492791U);
-        placeBackgroundIslands(seed, view, frameData.effectAnimationTimeSeconds,
-            settings.placement, field);
         // All of it or none: an island without its trees, or the mist of an
         // island that is not there yet, would show for the frames its models
         // take to load. The frame asks for every model whatever is in view

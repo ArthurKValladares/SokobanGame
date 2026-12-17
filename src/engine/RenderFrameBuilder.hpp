@@ -37,6 +37,17 @@ enum class DecorationPickFilter : uint8_t { None, All, Mesh, Tile };
     const AssetManifest& manifest,
     const PresentationSettings& settings);
 
+// Gives a frame the background its level stands in, once its lighting is
+// set. A Grounded level's frame draws no sky and nothing that belongs to
+// one, and clears to the flat colour its level is meant to cover. A
+// Floating level's frame takes the level's baked islands, or stands them on
+// the world's grid when it is given none to take: a composed overworld.
+void applyLevelBackground(
+    RenderFrameData& frame,
+    LevelType type,
+    std::optional<std::span<const BackgroundIsland>> bakedIslands,
+    const AssetManifest& manifest);
+
 class RenderFrameBuilder {
 public:
     using GroundMaskPreview = sokoban::GroundMaskPreview;
@@ -76,6 +87,11 @@ public:
         float conveyorBeltScrollOffset = 0.0f;
         // A composed overworld takes its lighting from the active component.
         std::optional<BoardLighting> overworldLighting;
+        // And its level type. A composed overworld is also too wide to bake
+        // islands for from one camera, so its frames stand them on the
+        // world's grid instead of reading the board's own.
+        std::optional<LevelType> overworldLevelType;
+        bool worldGridBackgroundIslands = false;
         std::optional<float> cameraPitchDegrees;
         std::optional<float> cameraYawDegrees;
         // Optional authored viewport. Composed overworlds provide the current
@@ -158,6 +174,10 @@ public:
         // than the shared fallback; unset for scratch documents.
         std::optional<PuzzleId> puzzleId;
         std::optional<OverworldScreenId> overworldScreen;
+        // The islands the puzzle being edited would be saved with, when the
+        // caller keeps them up to date as it changes. Without them the
+        // frame shows the ones the document was last saved with.
+        std::optional<std::span<const BackgroundIsland>> backgroundIslands;
         bool useNumberedGroundMaps = true;
         // Optional read-only context around the actively edited overworld
         // screen. Origins are relative to the active screen's local origin.

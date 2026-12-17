@@ -723,9 +723,13 @@ RenderFrameData initializeGameplayFrame(
     frame.cameraYawDegrees = input.cameraYawDegrees.value_or(angles.yawDegrees);
     frame.lighting = input.settings.renderLighting(
         input.overworldLighting ? input.overworldLighting : input.puzzle.lighting(), input.moodLibrary);
-    if (frame.lighting.backgroundIslands.enabled) {
-        frame.backgroundIslandModels = resolveBackgroundIslandModels(input.manifest);
-    }
+    applyLevelBackground(
+        frame,
+        input.overworldLevelType.value_or(input.puzzle.levelType()),
+        input.worldGridBackgroundIslands
+            ? std::nullopt
+            : std::optional<std::span<const BackgroundIsland>> { input.puzzle.backgroundIslands() },
+        input.manifest);
     frame.gridOverlay = input.settings.renderGridOverlay();
     frame.outputTransform = input.settings.renderOutputTransform();
     frame.waterRendering = input.settings.water;
@@ -2737,6 +2741,39 @@ RenderFrameData buildGameplayFrame(const RenderFrameBuilder::GameplayInput& inpu
 }
 
 } // namespace
+
+void applyLevelBackground(
+    RenderFrameData& frame,
+    LevelType type,
+    std::optional<std::span<const BackgroundIsland>> bakedIslands,
+    const AssetManifest& manifest)
+{
+    frame.backgroundIslandCount = 0;
+    if (type == LevelType::Grounded) {
+        // No sky, so nothing that draws it, floats in it, hangs under the
+        // board in it or is cut out of its clouds.
+        frame.skyCloudsEnabled = false;
+        frame.backgroundColor = config::groundedBackgroundColor;
+        frame.flatBackground = true;
+        frame.lighting.backgroundIslands.enabled = false;
+        frame.lighting.islandMist.enabled = false;
+        frame.lighting.cloudLight.enabled = false;
+        frame.lighting.islandShadow.enabled = false;
+        return;
+    }
+    if (bakedIslands) {
+        frame.backgroundIslandSource = RenderFrameData::BackgroundIslandSource::Baked;
+        frame.backgroundIslandCount = static_cast<uint32_t>(
+            std::min(bakedIslands->size(), frame.backgroundIslands.size()));
+        std::copy_n(bakedIslands->begin(), frame.backgroundIslandCount, frame.backgroundIslands.begin());
+    } else {
+        frame.backgroundIslandSource = RenderFrameData::BackgroundIslandSource::WorldGrid;
+    }
+    if (frame.lighting.backgroundIslands.enabled &&
+        (!bakedIslands || frame.backgroundIslandCount != 0)) {
+        frame.backgroundIslandModels = resolveBackgroundIslandModels(manifest);
+    }
+}
 
 RenderFrameData RenderFrameBuilder::buildGameplay(const GameplayInput& input)
 {

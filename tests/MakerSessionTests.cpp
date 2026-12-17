@@ -301,6 +301,89 @@ void testPuzzleLecternAndWardrobe()
     CHECK(puzzleBoard->wardrobeAt(wardrobe) && puzzleBoard->wardrobeAt(wardrobe)->character == CharacterType::Engineer);
 }
 
+void testLevelTypeAndBakedIslands()
+{
+    TEST("makerLevelTypeAndBakedIslands");
+    TemporaryDraftDirectory directory;
+    const MakerDraftStore store(directory.root);
+    MakerSession maker;
+    CHECK(maker.newDraft(6, 3));
+    const auto place = [&](TileType tile, GridPosition cell) {
+        maker.selectTile(tile);
+        CHECK(maker.beginStroke(cell));
+        CHECK(maker.endStroke());
+    };
+    place(TileType::Player, { 0, 1 });
+    place(TileType::End, { 5, 1 });
+    CHECK(maker.editor().levelType() == LevelType::Floating);
+
+    // Whoever owns the session places the islands; this one puts one island
+    // per column of the board, so a change to the board shows in the bake.
+    std::vector<uint32_t> seeds;
+    maker.setBackgroundIslandBaker(
+        [&](const Puzzle::Definition& definition, uint32_t seed) {
+            seeds.push_back(seed);
+            std::vector<BackgroundIsland> islands;
+            for (std::size_t x = 0; x < definition.layers.front().front().size(); ++x) {
+                islands.push_back({ .position = { static_cast<float>(x), 0.0f, -40.0f },
+                                    .key = seed + static_cast<uint32_t>(x) });
+            }
+            return std::optional { std::move(islands) };
+        });
+
+    // Test play and saving both bake, under one seed that stays.
+    const auto revision = maker.editRevision();
+    const auto played = maker.buildPlaytestPuzzle();
+    CHECK(played && played->backgroundIslands().size() == 6);
+    CHECK(seeds.size() == 1 && seeds.front() != 0);
+    CHECK(maker.backgroundIslandSeed() == seeds.front());
+    // Baking is no edit.
+    CHECK(maker.editRevision() == revision);
+    CHECK(maker.saveDraft(store, "Islands") == MakerSession::SaveDraftResult::Saved);
+    CHECK(!maker.hasUnsavedChanges());
+    CHECK(seeds.size() == 2 && seeds.back() == seeds.front());
+    {
+        MakerSession loaded;
+        CHECK(loaded.loadDraft(store, "Islands"));
+        CHECK(loaded.editor().levelType() == LevelType::Floating);
+        CHECK(loaded.backgroundIslandSeed() == seeds.front());
+        const auto& islands = loaded.editor().backgroundIslands().islands;
+        CHECK(islands && islands->size() == 6);
+        // With nobody to bake for it, a session plays what was saved.
+        const auto replayed = loaded.buildPlaytestPuzzle();
+        CHECK(replayed && replayed->backgroundIslands().size() == 6);
+        CHECK(!loaded.hasUnsavedChanges());
+    }
+
+    // Undoing to before the seed was chosen keeps the seed.
+    CHECK(maker.undo() && maker.undo());
+    CHECK(maker.backgroundIslandSeed() == seeds.front());
+    CHECK(maker.redo() && maker.redo());
+
+    // A grounded level keeps no islands, in play or in its file.
+    CHECK(maker.setLevelType(LevelType::Grounded));
+    CHECK(!maker.setLevelType(LevelType::Grounded));
+    CHECK(maker.hasUnsavedChanges());
+    const auto grounded = maker.buildPlaytestPuzzle();
+    CHECK(grounded && grounded->levelType() == LevelType::Grounded);
+    CHECK(grounded && grounded->backgroundIslands().empty());
+    CHECK(maker.saveDraft(store, "Islands", true) == MakerSession::SaveDraftResult::Saved);
+    CHECK(seeds.size() == 2);
+    {
+        MakerSession loaded;
+        CHECK(loaded.loadDraft(store, "Islands"));
+        CHECK(loaded.editor().levelType() == LevelType::Grounded);
+        CHECK(!loaded.editor().backgroundIslands().islands);
+    }
+    // And one undo brings the sky back.
+    CHECK(maker.undo());
+    CHECK(maker.editor().levelType() == LevelType::Floating);
+    CHECK(maker.hasUnsavedChanges());
+    const auto floating = maker.buildPlaytestPuzzle();
+    CHECK(floating && floating->backgroundIslands().size() == 6);
+    CHECK(seeds.back() == seeds.front());
+}
+
 void testLockedOverworldLayerDoesNotFallBackInNeighbors()
 {
     TEST("makerLockedOverworldLayerDoesNotFallBackInNeighbors");
@@ -3817,6 +3900,7 @@ int main()
     testElevatorShaftProjectionAndPicking();
     testOverworldLorekeeperAndMetadata();
     testPuzzleLecternAndWardrobe();
+    testLevelTypeAndBakedIslands();
     testLockedOverworldLayerDoesNotFallBackInNeighbors();
     testPuzzleSelectorAttachmentsAndUnlockLinks();
     testOverworldPortalsPairAcrossScreens();

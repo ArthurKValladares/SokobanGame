@@ -1978,6 +1978,37 @@ void appendTileProperties(
     }
 }
 
+// Floating or Grounded. The two ids lie just under the lighting controls',
+// which follow in the same panel.
+void appendLevelTypeControls(
+    UiPropertyInspector& inspector,
+    const MakerLevelPropertyPanel& properties,
+    std::vector<std::pair<UiControlId, MakerViewAction>>& actions)
+{
+    using Tone = uiControls::ButtonTone;
+    constexpr UiControlId firstLevelTypeId = 198;
+    constexpr std::array types { LevelType::Floating, LevelType::Grounded };
+    inspector.heading(tr(MakerText::LevelType));
+    std::array<UiPropertyInspector::Action, types.size()> choices;
+    for (std::size_t i = 0; i < types.size(); ++i) {
+        const UiControlId id = firstLevelTypeId + i;
+        actions.emplace_back(
+            id,
+            MakerViewAction { .command = MakerCommand::SetLevelType,
+                              .levelType = types[i] });
+        choices[i] = {
+            id,
+            tr(types[i] == LevelType::Grounded ? MakerText::LevelTypeGrounded
+                                               : MakerText::LevelTypeFloating),
+            properties.levelType == types[i] ? Tone::Accent : Tone::Normal,
+            true,
+        };
+    }
+    inspector.actionRow(choices);
+    if (properties.levelType == LevelType::Grounded)
+        inspector.note(tr(MakerText::LevelTypeGroundedNote));
+}
+
 void appendBoardLightingControls(
     UiPropertyInspector& inspector,
     const MakerLevelPropertyPanel& properties,
@@ -2518,6 +2549,7 @@ MakerViewAction drawMakerDetailsPanel(
                 state.layer == layer - 1 ? Tone::Accent : Tone::Normal);
         }
     } else if (level) {
+        appendLevelTypeControls(inspector, state.levelPanel, actions);
         appendBoardLightingControls(inspector, state.levelPanel, actions);
     } else {
         appendTileProperties(inspector, state, input, actions);

@@ -1,8 +1,10 @@
 #include "engine/Application.hpp"
+#include "engine/AssetManifest.hpp"
 #include "engine/CommandLineOptions.hpp"
 #include "engine/CrashDiagnostics.hpp"
 #include "engine/Log.hpp"
 #include "engine/SaveStore.hpp"
+#include "engine/render/BackgroundIslandBake.hpp"
 #include "engine/render/VulkanDebugUtils.hpp"
 
 #include <SDL3/SDL_error.h>
@@ -167,11 +169,32 @@ int main(int argc, char** argv)
 #if !SOKOBAN_ENABLE_DEBUG_UI
         // Recognised everywhere so the flag reports a policy rather than
         // looking like a typo, but only a developer build can do the work.
-        if (options.bakeTileThumbnails) {
+        if (options.bakeTileThumbnails || options.bakeBackgroundIslands) {
             sokoban::log::error(sokoban::log::Category::Application)
-                << "--bake-tile-thumbnails is unavailable in a shipping build";
+                << (options.bakeTileThumbnails ? "--bake-tile-thumbnails" : "--bake-background-islands")
+                << " is unavailable in a shipping build";
             sokoban::log::shutdown();
             return 2;
+        }
+#else
+        // Places the islands under every shipped puzzle and writes them
+        // into the puzzle's source file. No window and no renderer: the
+        // bake reads the boards and the manifest and nothing else. Run it
+        // after changing a shipped board outside the editors, or the bake.
+        if (options.bakeBackgroundIslands) {
+            const sokoban::AssetManifest manifest = sokoban::AssetManifest::loadFromFile(
+                std::filesystem::path(SOKOBAN_SOURCE_ASSET_DIR) / "manifest.json");
+            const sokoban::BackgroundIslandBakeReport report =
+                sokoban::bakeCampaignBackgroundIslands(SOKOBAN_SOURCE_CAMPAIGN_DIR, manifest);
+            for (const std::string& failure : report.failures) {
+                sokoban::log::error(sokoban::log::Category::Application) << failure;
+            }
+            sokoban::log::info(sokoban::log::Category::Application)
+                << "Baked background islands: " << report.puzzles << " puzzles, "
+                << report.written << " files rewritten, " << report.islands << " islands in "
+                << SOKOBAN_SOURCE_CAMPAIGN_DIR;
+            sokoban::log::shutdown();
+            return report.failures.empty() ? 0 : 1;
         }
 #endif
         std::optional<sokoban::UserSettings> routeSettings;

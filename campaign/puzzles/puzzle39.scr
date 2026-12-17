@@ -22,6 +22,7 @@
 @groundpaint {"cell":[7,8,1],"splat":"Ground 2"}
 @groundpaint {"cell":[7,9,1],"splat":"Ground 2"}
 @groundpaint {"cell":[7,10,1],"splat":"Ground 2"}
+@islands {"placed":[{"at":[26.4375,-18.375,-37.6875],"key":3140481337,"kind":1,"scale":0.984375,"turn":64.0},{"at":[-22.1875,-38.8125,-75.75],"far":true,"key":4271722164,"kind":1,"scale":1.71875,"turn":225.0}],"seed":712956434}
 @gate {"cell":[3,4,1],"color":[0.0,0.9843137264251709,1.0],"plates":[[6,5,1],[14,5,1]]}
 @gate {"cell":[11,4,1],"color":[0.0,0.9843137264251709,1.0],"plates":[[6,5,1],[14,5,1]]}
 @objectlink {"cell":[8,9,1],"color":[1.0,0.7200000286102295,0.11999999731779099]}

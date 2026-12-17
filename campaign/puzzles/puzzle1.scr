@@ -4,6 +4,7 @@
 @groundpaint {"cell":[6,1,1],"splat":"Wall"}
 @groundpaint {"cell":[6,3,1],"splat":"Wall"}
 @groundpaint {"cell":[6,4,1],"splat":"Wall"}
+@islands {"placed":[{"at":[-4.25,-29.8125,-38.3125],"key":1219917214,"kind":1,"scale":0.921875,"turn":30.0},{"at":[12.9375,-25.75,-31.5],"key":891299866,"kind":1,"scale":0.953125,"turn":35.0},{"at":[32.75,-50.3125,-72.875],"far":true,"key":3016453446,"kind":0,"scale":1.75,"turn":23.0},{"at":[7.375,-22.3125,-68.375],"far":true,"key":352322821,"kind":1,"scale":1.390625,"turn":355.0}],"seed":824213747}
 
 @layer 0
 AZYVY..SaS.SV

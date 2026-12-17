@@ -683,6 +683,128 @@ void testBoardLightingRecord()
     checkThrowsContaining([&] { (void)Puzzle::loadFromDefinition(definition, "invalid"); }, "lighting");
 }
 
+void testLevelTypeRecord()
+{
+    TEST("levelTypeRecord");
+    // A level is Floating unless it says otherwise, and a Floating level
+    // says nothing: every file written before the record existed is one.
+    Puzzle::Definition definition { .layers = { { "C." } } };
+    CHECK(definition.levelType == LevelType::Floating);
+    CHECK(Puzzle::loadFromLines({ "C." }, "legacy").levelType() == LevelType::Floating);
+    for (const std::string& line : Puzzle::serializeDefinition(definition)) {
+        CHECK(!line.starts_with("@level"));
+    }
+    definition.levelType = LevelType::Grounded;
+    const auto lines = Puzzle::serializeDefinition(definition);
+    CHECK(std::ranges::count(lines, std::string { R"(@level {"type":"grounded"})" }) == 1);
+    const Puzzle::Definition read = Puzzle::parseDefinition(lines, "grounded");
+    CHECK(read == definition && read.levelType == LevelType::Grounded);
+    CHECK(Puzzle::loadFromLines(lines, "grounded").levelType() == LevelType::Grounded);
+    CHECK(Puzzle::serializeDefinition(read) == lines);
+    // Two levels that differ only in their type are different levels.
+    Puzzle::Definition floating = definition;
+    floating.levelType = LevelType::Floating;
+    CHECK(!(floating == definition));
+    CHECK(Puzzle::parseDefinition({ R"(@level {"type":"floating"})", "@layer 0", "C." }, "said aloud")
+        .levelType == LevelType::Floating);
+
+    for (const std::string payload : {
+            R"({"type":"underwater"})", R"({"type":3})", R"({})", R"(["grounded"])", R"({"type":"Grounded"})" }) {
+        checkThrowsContaining([&] {
+            (void)Puzzle::parseDefinition({ "@level " + payload, "@layer 0", "C." }, "bad record");
+        }, "requires 'type'");
+    }
+    checkThrowsContaining([&] {
+        (void)Puzzle::parseDefinition(
+            { lines.front(), lines.front(), "@layer 0", "C." }, "duplicate");
+    }, "more than one '@level'");
+}
+
+void testBackgroundIslandsRecord()
+{
+    TEST("backgroundIslandsRecord");
+    Puzzle::Definition definition { .layers = { { "C." } } };
+    // Unbaked: no record, and no islands to draw.
+    for (const std::string& line : Puzzle::serializeDefinition(definition)) {
+        CHECK(!line.starts_with("@islands"));
+    }
+    CHECK(Puzzle::loadFromDefinition(definition, "unbaked").backgroundIslands().empty());
+
+    const std::vector<BackgroundIsland> islands {
+        { .position = { -18.875f, -34.875f, -34.8125f }, .yawDegrees = 287.0f, .scale = 1.09375f,
+          .kind = 1, .farCopy = false, .key = 4270505812U },
+        { .position = { 62.8125f, -69.75f, -85.625f }, .yawDegrees = 0.0f, .scale = 1.421875f,
+          .kind = 2, .farCopy = true, .key = 0U },
+    };
+    definition.backgroundIslands = { .seed = 1527245519U, .islands = islands };
+    const auto lines = Puzzle::serializeDefinition(definition);
+    CHECK(std::ranges::count_if(lines, [](const std::string& line) {
+        return line.starts_with("@islands ");
+    }) == 1);
+    const Puzzle::Definition read = Puzzle::parseDefinition(lines, "baked");
+    CHECK(read.backgroundIslands.seed == 1527245519U);
+    CHECK(read.backgroundIslands.islands == islands);
+    CHECK(Puzzle::serializeDefinition(read) == lines);
+    CHECK(Puzzle::loadFromLines(lines, "baked").backgroundIslands() == islands);
+
+    // Where the islands stand follows from the rest of the level: two
+    // levels are the same level whatever was baked for each.
+    Puzzle::Definition unbaked = definition;
+    unbaked.backgroundIslands = {};
+    CHECK(unbaked == definition);
+
+    // Baked and found to have room for none is not the same as unbaked.
+    definition.backgroundIslands.islands = std::vector<BackgroundIsland> {};
+    const auto none = Puzzle::serializeDefinition(definition);
+    CHECK(std::ranges::count(none, std::string { R"(@islands {"placed":[],"seed":1527245519})" }) == 1);
+    const Puzzle::Definition empty = Puzzle::parseDefinition(none, "no room");
+    CHECK(empty.backgroundIslands.islands.has_value() && empty.backgroundIslands.islands->empty());
+    CHECK(empty.backgroundIslands.seed == 1527245519U);
+
+    // A Grounded level has no sky: it keeps no islands in its file and
+    // draws none it was handed.
+    definition.backgroundIslands.islands = islands;
+    definition.levelType = LevelType::Grounded;
+    for (const std::string& line : Puzzle::serializeDefinition(definition)) {
+        CHECK(!line.starts_with("@islands"));
+    }
+    CHECK(Puzzle::loadFromDefinition(definition, "grounded").backgroundIslands().empty());
+    definition.levelType = LevelType::Floating;
+
+    const auto bad = [](std::string payload) {
+        checkThrowsContaining([&] {
+            (void)Puzzle::parseDefinition({ "@islands " + payload, "@layer 0", "C." }, "bad record");
+        }, "background island");
+    };
+    bad(R"({"seed":1})");
+    bad(R"({"placed":[]})");
+    bad(R"({"seed":-1,"placed":[]})");
+    bad(R"({"seed":1,"placed":{}})");
+    bad(R"({"seed":1,"placed":[{"at":[0,0],"turn":0,"scale":1,"kind":0,"key":1}]})");
+    bad(R"({"seed":1,"placed":[{"at":[0,0,5],"turn":0,"scale":1,"kind":0,"key":1}]})"); // above the board
+    bad(R"({"seed":1,"placed":[{"at":[0,0,-40],"turn":0,"scale":9,"kind":0,"key":1}]})");
+    bad(R"({"seed":1,"placed":[{"at":[0,0,-40],"turn":0,"scale":1,"kind":99,"key":1}]})");
+    bad(R"({"seed":1,"placed":[{"at":[0,0,-40],"turn":1e9,"scale":1,"kind":0,"key":1}]})");
+    bad(R"({"seed":1,"placed":[{"at":[0,0,-40],"turn":0,"scale":1,"kind":0}]})");
+    std::string crowded = R"({"seed":1,"placed":[)";
+    for (std::size_t index = 0; index <= backgroundIslandBakeCapacity; ++index) {
+        crowded += index == 0 ? "" : ",";
+        crowded += R"({"at":[0,0,-40],"turn":0,"scale":1,"kind":0,"key":1})";
+    }
+    bad(crowded + "]}");
+    const std::string record = *std::ranges::find_if(lines, [](const std::string& line) {
+        return line.starts_with("@islands ");
+    });
+    checkThrowsContaining([&] {
+        (void)Puzzle::parseDefinition({ record, record, "@layer 0", "C." }, "duplicate");
+    }, "more than one '@islands'");
+    // What cannot be read back cannot be written either.
+    definition.backgroundIslands.islands = std::vector<BackgroundIsland> {
+        { .position = { 0.0f, 0.0f, std::numeric_limits<float>::quiet_NaN() } } };
+    checkThrowsContaining([&] { (void)Puzzle::serializeDefinition(definition); }, "background island");
+    checkThrowsContaining([&] { (void)Puzzle::loadFromDefinition(definition, "invalid"); }, "background island");
+}
+
 void testCustomLightingSnapshotRoundTripAndValidation()
 {
     TEST("customLightingSnapshotRoundTripAndValidation");
@@ -2641,6 +2763,8 @@ int main()
     testPlainMirrorsAreMirrorRecordsOverTheMirrorSymbols();
     testCameraMetadataRoundTripAndValidation();
     testBoardLightingRecord();
+    testLevelTypeRecord();
+    testBackgroundIslandsRecord();
     testCustomLightingSnapshotRoundTripAndValidation();
     testCharacterMetadataRoundTripAndLegacyDefault();
     testWardrobeVariantsRoundTripAndRemainTraversable();

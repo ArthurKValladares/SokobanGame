@@ -76,6 +76,16 @@ void main()
     float centerDepth = texelFetch(depthTexture, pixel, 0).r;
     float centerDistance = endpointDistance(uv, centerDepth);
     bool centerSky = centerDepth >= 0.9999;
+    // targetExtent.z carries two flags: one says this composite replaces
+    // the scene instead of blending over it, two says the frame's
+    // background is a flat backdrop that no medium may tint.
+    bool replacesScene = mod(pc.targetExtent.z, 2.0) > 0.5;
+    if (centerSky && pc.targetExtent.z > 1.5) {
+        outColor = replacesScene
+            ? texelFetch(sceneColor, pixel, 0)
+            : vec4(0.0, 0.0, 0.0, 1.0);
+        return;
+    }
 
     // A surface in front of a bounded medium has none of it over it, and
     // that is decided here rather than left to the filter below. The filter
@@ -85,7 +95,7 @@ void main()
     // This is what keeps the island mist off everything above its top.
     if (pc.volumeMinimumAndMode.w > 0.5 && !centerSky &&
         !rayEntersVolumeBefore(reconstructWorldPosition(uv, centerDepth))) {
-        if (pc.targetExtent.z > 0.5) {
+        if (replacesScene) {
             outColor = texelFetch(sceneColor, pixel, 0);
         } else {
             // Blended as source + destination * alpha: the scene, unchanged.
@@ -172,7 +182,7 @@ void main()
     }
 
     float transmittance = clamp(medium.a, 0.0, 1.0);
-    if (pc.targetExtent.z > 0.5) {
+    if (replacesScene) {
         // The mirror-over-fog path composites into the preserved multisample
         // scene and resolves it again. Its source is the already-resolved scene
         // (including SSAO and earlier media), so it still replaces the target.

@@ -2663,7 +2663,15 @@ void testTilePropertyChoices(const FontAtlas& font)
     state.levelPanel.hasBoardLighting = true;
     CHECK(click(65, 242).command == MakerCommand::None); // No lighting below the stops.
     state.panel = MakerPanel::LevelProperties;
-    CHECK(click(65, 101).command == MakerCommand::SetLighting);
+    const auto type = click(187, 78);
+    CHECK(type.command == MakerCommand::SetLevelType && type.levelType == LevelType::Grounded);
+    CHECK(click(65, 78).levelType == LevelType::Floating);
+    CHECK(click(65, 159.5f).command == MakerCommand::SetLighting);
+    // The note a grounded level shows pushes the lighting further down.
+    state.levelPanel.levelType = LevelType::Grounded;
+    CHECK(click(65, 78).command == MakerCommand::SetLevelType);
+    CHECK(click(65, 159.5f).command != MakerCommand::SetLighting);
+    state.levelPanel.levelType = LevelType::Floating;
     CHECK(click(100, 160).command != MakerCommand::SetElevatorStop);
     state.panel = MakerPanel::TileProperties;
     CHECK(click(100, 160).command == MakerCommand::SetElevatorStop);

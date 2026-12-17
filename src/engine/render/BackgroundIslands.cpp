@@ -23,21 +23,15 @@ static_assert(goldTreeModel + catalog::goldTrees.size() == backgroundIslandModel
 
 constexpr float twoPi = 6.28318530718f;
 
-// One layer of islands: a square lattice with at most one island a cell.
-struct Layer {
+// The world grid of one layer of islands: a square lattice with at most one
+// island a cell.
+struct Lattice {
     float cell;
-    // The heights its islands' rims lie between.
-    float top;
-    float bottom;
-    float smallest;
-    float largest;
-    // Far islands are one reduced mesh each, trees and rocks included.
-    bool farCopies;
     uint32_t salt;
 };
-constexpr std::array<Layer, 2> layers { {
-    { 34.0f, backgroundIslandNearestHeight, -46.0f, 0.85f, 1.25f, false, 0x51ed270bU },
-    { 46.0f, -62.0f, backgroundIslandFarthestHeight, 1.30f, 1.90f, true, 0x9e3779b9U },
+constexpr std::array<Lattice, backgroundIslandLayers.size()> lattices { {
+    { 34.0f, 0x51ed270bU },
+    { 46.0f, 0x9e3779b9U },
 } };
 // The most islands one layer puts in a view. A view wide enough to hold more
 // keeps the ones nearest its middle.
@@ -186,6 +180,75 @@ void addTrees(
     }
 }
 
+// Everything an island is drawn from: its body and rocks and a draw for
+// each tree, or its one merged model, and its place among the mist.
+void emit(
+    const Island& island,
+    const BackgroundIslandSettings& settings,
+    BackgroundIslandField& field)
+{
+    const catalog::Island& source = catalog::islands[island.kind];
+    const Mat4 worldFromIsland = placed(island.position, island.yaw, island.scale);
+    const Vec4 sphere {
+        island.position.x, island.position.y, island.position.z,
+        source.radius * island.scale,
+    };
+    ++field.islandCount;
+    if (field.mistSphereCount < field.mistSpheres.size()) {
+        field.mistSpheres[field.mistSphereCount++] = sphere;
+    }
+    if (island.farCopy) {
+        field.draws.push_back({
+            .model = static_cast<uint32_t>(farModel + island.kind),
+            .worldFromModel = worldFromIsland,
+            .seed = island.seed,
+            .scale = island.scale,
+            .sphere = sphere,
+        });
+        return;
+    }
+    field.draws.push_back({
+        .model = static_cast<uint32_t>(bodyModel + island.kind),
+        .worldFromModel = worldFromIsland,
+        .seed = island.seed,
+        .scale = island.scale,
+        .sphere = sphere,
+    });
+    field.draws.push_back({
+        .model = static_cast<uint32_t>(rocksModel + island.kind),
+        .worldFromModel = worldFromIsland,
+        .seed = island.seed,
+        .scale = island.scale,
+        .sphere = sphere,
+    });
+    addTrees(island, worldFromIsland, settings, sphere, field.draws);
+}
+
+// Whether a ball can show in the view: on the inner side of each of the
+// four planes through the eye and two neighbouring corner rays.
+bool inView(const BackgroundIslandView& view, Vec3 centre, float radius)
+{
+    const Vec3 middle = view.cornerRays[0] + view.cornerRays[1] +
+        view.cornerRays[2] + view.cornerRays[3];
+    const Vec3 toCentre = centre - view.eye;
+    for (std::size_t corner = 0; corner < view.cornerRays.size(); ++corner) {
+        Vec3 normal = cross(view.cornerRays[corner],
+            view.cornerRays[(corner + 1) % view.cornerRays.size()]);
+        const float length = std::sqrt(dot(normal, normal));
+        if (length < 1.0e-6f) {
+            continue;
+        }
+        normal = normal * (1.0f / length);
+        if (dot(normal, middle) < 0.0f) {
+            normal = normal * -1.0f;
+        }
+        if (dot(normal, toCentre) < -radius) {
+            return false;
+        }
+    }
+    return true;
+}
+
 } // namespace
 
 const std::array<std::string_view, backgroundIslandModelCount>&
@@ -220,6 +283,59 @@ BackgroundIslandModels resolveBackgroundIslandModels(const AssetManifest& manife
     return models;
 }
 
+std::size_t backgroundIslandKindCount()
+{
+    return islandKinds;
+}
+
+BackgroundIslandExtent backgroundIslandExtent(std::size_t kind)
+{
+    if (kind >= islandKinds) {
+        return {};
+    }
+    const catalog::Island& source = catalog::islands[kind];
+    return { source.radius, source.peak, source.keelDepth };
+}
+
+void expandBackgroundIslands(
+    std::span<const BackgroundIsland> islands,
+    const BackgroundIslandView& view,
+    float seconds,
+    const BackgroundIslandSettings& settings,
+    BackgroundIslandField& field)
+{
+    field.draws.clear();
+    field.mistSphereCount = 0;
+    field.islandCount = 0;
+    for (const BackgroundIsland& baked : islands) {
+        if (baked.kind >= islandKinds) {
+            continue;
+        }
+        // What the bake left to the moment: the beat the island rises and
+        // falls on and the number its rocks drift by.
+        Random random(mix(baked.key ^ 0x1f83d9abU));
+        Island island {
+            .position = baked.position,
+            .yaw = baked.yawDegrees * (twoPi / 360.0f),
+            .scale = baked.scale,
+            .seed = random.next(),
+            .kind = baked.kind,
+            .key = baked.key,
+            .farCopy = baked.farCopy,
+        };
+        island.position.z += settings.bob *
+            std::sin(seconds * random.between(0.12f, 0.22f) + random.next() * twoPi);
+        // Peak, keel, trees and drifting rocks all lie within this of the
+        // middle of the rim.
+        const catalog::Island& source = catalog::islands[island.kind];
+        const float reach = source.radius * island.scale * 2.5f + 6.0f;
+        if (!inView(view, island.position, reach)) {
+            continue;
+        }
+        emit(island, settings, field);
+    }
+}
+
 void placeBackgroundIslands(
     uint32_t seed,
     const BackgroundIslandView& view,
@@ -233,9 +349,11 @@ void placeBackgroundIslands(
 
     // The islands kept, layer after layer and the nearest of each first. A
     // fixed array: this runs for every pass that draws the sky.
-    std::array<Island, layers.size() * mostIslandsPerLayer> islands {};
+    std::array<Island, backgroundIslandLayers.size() * mostIslandsPerLayer> islands {};
     std::size_t islandCount = 0;
-    for (const Layer& layer : layers) {
+    for (std::size_t layerIndex = 0; layerIndex < backgroundIslandLayers.size(); ++layerIndex) {
+        const BackgroundIslandLayer& layer = backgroundIslandLayers[layerIndex];
+        const Lattice& lattice = lattices[layerIndex];
         const Footprint footprint = footprintAt(view, (layer.top + layer.bottom) * 0.5f);
         if (!footprint.valid) {
             continue;
@@ -243,17 +361,17 @@ void placeBackgroundIslands(
         const float density = layer.farCopies ? settings.farDensity : settings.density;
         // An island reaches past its cell's place by its own radius.
         const float margin = 9.0f * layer.largest;
-        const auto firstX = static_cast<int32_t>(std::floor((footprint.minX - margin) / layer.cell));
-        const auto lastX = static_cast<int32_t>(std::floor((footprint.maxX + margin) / layer.cell));
-        const auto firstY = static_cast<int32_t>(std::floor((footprint.minY - margin) / layer.cell));
-        const auto lastY = static_cast<int32_t>(std::floor((footprint.maxY + margin) / layer.cell));
+        const auto firstX = static_cast<int32_t>(std::floor((footprint.minX - margin) / lattice.cell));
+        const auto lastX = static_cast<int32_t>(std::floor((footprint.maxX + margin) / lattice.cell));
+        const auto firstY = static_cast<int32_t>(std::floor((footprint.minY - margin) / lattice.cell));
+        const auto lastY = static_cast<int32_t>(std::floor((footprint.maxY + margin) / lattice.cell));
         if (lastX - firstX > 64 || lastY - firstY > 64) {
             continue;
         }
         const std::size_t firstOfLayer = islandCount;
         for (int32_t y = firstY; y <= lastY; ++y) {
             for (int32_t x = firstX; x <= lastX; ++x) {
-                const uint32_t key = cellKey(seed, layer.salt, x, y);
+                const uint32_t key = cellKey(seed, lattice.salt, x, y);
                 Random random(key);
                 if (random.next() >= density) {
                     continue;
@@ -261,8 +379,8 @@ void placeBackgroundIslands(
                 Island island;
                 island.key = key;
                 island.farCopy = layer.farCopies;
-                island.position.x = (static_cast<float>(x) + random.between(0.2f, 0.8f)) * layer.cell;
-                island.position.y = (static_cast<float>(y) + random.between(0.2f, 0.8f)) * layer.cell;
+                island.position.x = (static_cast<float>(x) + random.between(0.2f, 0.8f)) * lattice.cell;
+                island.position.y = (static_cast<float>(y) + random.between(0.2f, 0.8f)) * lattice.cell;
                 island.position.z = random.between(layer.bottom, layer.top);
                 island.kind = std::min<uint32_t>(
                     static_cast<uint32_t>(random.next() * static_cast<float>(islandKinds)),
@@ -297,43 +415,8 @@ void placeBackgroundIslands(
         }
     }
 
-    field.islandCount = static_cast<uint32_t>(islandCount);
     for (std::size_t index = 0; index < islandCount; ++index) {
-        const Island& island = islands[index];
-        const catalog::Island& source = catalog::islands[island.kind];
-        const Mat4 worldFromIsland = placed(island.position, island.yaw, island.scale);
-        const Vec4 sphere {
-            island.position.x, island.position.y, island.position.z,
-            source.radius * island.scale,
-        };
-        if (field.mistSphereCount < field.mistSpheres.size()) {
-            field.mistSpheres[field.mistSphereCount++] = sphere;
-        }
-        if (island.farCopy) {
-            field.draws.push_back({
-                .model = static_cast<uint32_t>(farModel + island.kind),
-                .worldFromModel = worldFromIsland,
-                .seed = island.seed,
-                .scale = island.scale,
-                .sphere = sphere,
-            });
-            continue;
-        }
-        field.draws.push_back({
-            .model = static_cast<uint32_t>(bodyModel + island.kind),
-            .worldFromModel = worldFromIsland,
-            .seed = island.seed,
-            .scale = island.scale,
-            .sphere = sphere,
-        });
-        field.draws.push_back({
-            .model = static_cast<uint32_t>(rocksModel + island.kind),
-            .worldFromModel = worldFromIsland,
-            .seed = island.seed,
-            .scale = island.scale,
-            .sphere = sphere,
-        });
-        addTrees(island, worldFromIsland, settings, sphere, field.draws);
+        emit(islands[index], settings, field);
     }
 }
 

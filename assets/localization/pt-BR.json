@@ -1032,7 +1032,11 @@
       "CreatedOverworldScreen": "Tela {screen} do mapa-múndi criada",
       "LayerNumberStart": "Camada {number}  Início",
       "CouldNotLoadMoods": "Não foi possível carregar os climas: {reason}",
-      "CouldNotSaveMood": "Não foi possível salvar o clima: {reason}"
+      "CouldNotSaveMood": "Não foi possível salvar o clima: {reason}",
+      "LevelType": "Tipo de nível",
+      "LevelTypeFloating": "Flutuante",
+      "LevelTypeGrounded": "No solo",
+      "LevelTypeGroundedNote": "Nenhum céu é desenhado. Cubra o magenta com blocos e decorações."
     },
     "MakerHelp": {
       "FindATile": "Encontrar um bloco",

@@ -3,6 +3,7 @@
 #include "engine/BoardLighting.hpp"
 #include "engine/CameraAngles.hpp"
 #include "engine/DecorationGizmo.hpp"
+#include "engine/LevelBackground.hpp"
 #include "engine/MakerPuzzleTiles.hpp"
 #include "engine/MakerSession.hpp"
 #include "engine/OverworldMap.hpp"
@@ -167,6 +168,7 @@ struct MakerTilePropertyPanel {
 };
 
 struct MakerLevelPropertyPanel {
+    LevelType levelType = LevelType::Floating;
     BoardLighting lighting;
     bool hasBoardLighting = false;
     std::span<const NamedLightingMood> savedMoods;
@@ -318,6 +320,7 @@ enum class MakerCommand : uint8_t {
     RandomizeWalls,
     RandomizeFences,
     ToggleDebugView,
+    SetLevelType,
 };
 
 struct MakerViewAction {
@@ -332,6 +335,7 @@ struct MakerViewAction {
     std::optional<TileDecorations::Brush> tileDecoration;
     std::optional<bool> randomTileVariation;
     std::optional<BoardLighting> lighting;
+    std::optional<LevelType> levelType;
     MakerGroundPaintAction ground;
     MakerMeshDecorationAction mesh;
 };

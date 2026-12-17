@@ -595,6 +595,20 @@ private:
     std::optional<MakerSession> puzzleSession_;
     std::optional<MakerSession> overworldSession_;
     MakerSession* session_ = nullptr;
+    // The islands the puzzle on screen would be saved with, worked out
+    // again whenever it changes, so the Maker shows what a save will keep.
+    struct IslandPreview {
+        const MakerSession* session = nullptr;
+        uint64_t revision = 0;
+        uint32_t seed = 0;
+        std::vector<BackgroundIsland> islands;
+    };
+    IslandPreview islandPreview_;
+    [[nodiscard]] std::span<const BackgroundIsland> previewedIslands(
+        MakerSession& maker);
+    // Gives a session the means to place its puzzle's islands when it
+    // saves or test plays, and returns it.
+    MakerSession& islandBaking(MakerSession& maker);
     std::vector<MakerSession::Problem> problems_;
     std::optional<MakerSession::Problem> problemFocus_;
     std::chrono::steady_clock::time_point problemsCheckedAt_;

@@ -1,4 +1,5 @@
 @groundsplat {"base":"GroundGrass","color":[0.25,0.75,0.3499999940395355],"detail":"GroundRock","mask":"GroundSplatMap","name":"Ground"}
+@islands {"placed":[{"at":[-6.875,-35.1875,-44.875],"key":789560921,"kind":0,"scale":0.90625,"turn":12.0},{"at":[14.75,-27.6875,-31.125],"key":3910597993,"kind":1,"scale":0.921875,"turn":285.0},{"at":[-12.3125,-23.5625,-84.0625],"far":true,"key":3339936650,"kind":2,"scale":1.296875,"turn":342.0},{"at":[5.9375,-62.5,-81.8125],"far":true,"key":2982181896,"kind":0,"scale":1.640625,"turn":355.0}],"seed":1142894146}
 @lockplate {"cell":[4,3,1],"color":[1.0,0.7200000286102295,0.11999999731779099],"plates":[[15,3,1]],"startEnabled":true}
 @lockplate {"cell":[12,3,1],"color":[0.0,1.0,1.0],"plates":[[1,3,1]],"startEnabled":true}
 @plate {"cell":[4,3,1],"tile":"Lock Plate"}

@@ -664,9 +664,23 @@ private:
         frame.lighting = input_.lightingPreview
             ? input_.settings.renderLighting(input_.lightingPreview)
             : input_.settings.renderLighting(input_.editor.lighting(), input_.moodLibrary);
-        if (frame.lighting.backgroundIslands.enabled) {
-            frame.backgroundIslandModels = resolveBackgroundIslandModels(input_.manifest);
-        }
+        // A screen of the overworld is edited among its neighbours, as it is
+        // played: on the world's grid. A puzzle shows the islands it would
+        // be saved with if whoever draws it worked those out, and otherwise
+        // the ones it was last saved with.
+        const std::vector<BackgroundIsland>* stored = input_.editor.backgroundIslands().islands
+            ? &*input_.editor.backgroundIslands().islands : nullptr;
+        applyLevelBackground(
+            frame,
+            input_.editor.levelType(),
+            input_.overworldScreen || input_.editor.editingOverworld()
+                ? std::nullopt
+                : input_.backgroundIslands
+                    ? input_.backgroundIslands
+                    : std::optional<std::span<const BackgroundIsland>> {
+                          stored ? std::span<const BackgroundIsland> { *stored }
+                                 : std::span<const BackgroundIsland> {} },
+            input_.manifest);
         frame.gridOverlay = input_.settings.renderGridOverlay();
         frame.outputTransform = input_.settings.renderOutputTransform();
         frame.waterRendering = input_.settings.water;

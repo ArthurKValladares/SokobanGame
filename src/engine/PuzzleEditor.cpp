@@ -847,6 +847,48 @@ void PuzzleEditor::setLighting(std::optional<BoardLighting> lighting)
     recordDocumentChange(std::move(before));
 }
 
+void PuzzleEditor::setLevelType(LevelType type)
+{
+    if (document_.levelType == type) return;
+    auto before = captureBeforeDocumentChange();
+    document_.levelType = type;
+    document_.status = type == LevelType::Grounded
+        ? "Level is grounded: no sky is drawn."
+        : "Level is floating.";
+    recordDocumentChange(std::move(before));
+}
+
+uint32_t PuzzleEditor::backgroundIslandSeed()
+{
+    while (document_.backgroundIslands.seed == 0) {
+        document_.backgroundIslands.seed = std::random_device {}();
+    }
+    return document_.backgroundIslands.seed;
+}
+
+void PuzzleEditor::bakeBackgroundIslands(Puzzle::Definition& definition)
+{
+    if (editingOverworld()) return;
+    if (definition.levelType != LevelType::Floating) {
+        definition.backgroundIslands.islands.reset();
+    } else if (islandBaker_) {
+        definition.backgroundIslands.seed = backgroundIslandSeed();
+        if (auto islands = islandBaker_(definition, definition.backgroundIslands.seed)) {
+            definition.backgroundIslands.islands = std::move(islands);
+        }
+    }
+    // Derived from the rest of the document, and never part of a
+    // comparison: remembering it is no edit.
+    document_.backgroundIslands = definition.backgroundIslands;
+}
+
+Puzzle::Definition PuzzleEditor::bakedDocumentDefinition()
+{
+    Puzzle::Definition definition = documentDefinition();
+    bakeBackgroundIslands(definition);
+    return definition;
+}
+
 void PuzzleEditor::setCharacter(CharacterType character)
 {
     if (editingOverworld()) {
@@ -5431,9 +5473,14 @@ bool PuzzleEditor::reloadFromDisk()
         // Compare all persisted content in its canonical serialized order.
         // The editor's own saves and reordered records must preserve history,
         // while changes to any metadata must be adopted before the next save.
-        const Puzzle::Definition current = documentDefinition();
+        Puzzle::Definition current = documentDefinition();
+        // Baked islands follow from the rest of the file. A file that
+        // differs only in them is the same document with a fresher bake:
+        // take the bake and keep the history.
+        current.backgroundIslands = onDisk.backgroundIslands;
         if (Puzzle::serializeDefinition(onDisk) ==
             Puzzle::serializeDefinition(current)) {
+            document_.backgroundIslands = onDisk.backgroundIslands;
             return false;
         }
     } catch (const std::exception&) {
@@ -5486,7 +5533,7 @@ PuzzleEditor::SaveResult PuzzleEditor::saveDocument(
             (!puzzle || sourcePath != normalizedAbsolutePath(puzzleFilePath(document_.browserRoot, *puzzle)))) {
             throw std::runtime_error("use a canonical puzzle<N>.scr filename");
         }
-        auto definition = documentDefinition();
+        auto definition = overworld ? documentDefinition() : bakedDocumentDefinition();
         refreshBoardMood(definition.lighting, moodLibrary_);
         serialized = Puzzle::serializeDefinition(definition);
         if (!overworld) {
@@ -5895,7 +5942,11 @@ std::size_t PuzzleEditor::recordStorageBytes(const EditActionRecord& record)
 void PuzzleEditor::applyDocumentSnapshot(const DocumentVersion& snapshot)
 {
     pendingMove_.reset();
+    // The seed a document's islands are arranged by is chosen once and is
+    // no edit: going back to before it was chosen keeps it.
+    const uint32_t islandSeed = document_.backgroundIslands.seed;
     static_cast<DocumentVersion&>(document_) = snapshot;
+    if (document_.backgroundIslands.seed == 0) document_.backgroundIslands.seed = islandSeed;
     document_.playingDraft = false;
     document_.editingDocument = true;
 }

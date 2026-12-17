@@ -1,5 +1,6 @@
 @cleric {"cell":[2,1,1],"wardrobe":false}
 @tilerotation {"cell":[2,5,1],"quarterTurns":1}
+@islands {"placed":[{"at":[7.0625,-15.625,-41.5],"key":2326931599,"kind":2,"scale":1.125,"turn":59.0},{"at":[17.1875,-29.125,-44.25],"key":89330604,"kind":0,"scale":1.03125,"turn":23.0},{"at":[33.875,-47.75,-68.3125],"far":true,"key":398512921,"kind":2,"scale":1.546875,"turn":278.0},{"at":[21.4375,-21.875,-66.375],"far":true,"key":564633152,"kind":2,"scale":1.3125,"turn":169.0},{"at":[-20.0,-54.875,-77.125],"far":true,"key":2206638419,"kind":1,"scale":1.40625,"turn":130.0}],"seed":504691046}
 
 @layer 0
 ....         

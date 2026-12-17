@@ -202,6 +202,20 @@ public:
     [[nodiscard]] bool restoreRecovery(MakerRecoverySnapshot snapshot);
     bool setCameraAngles(std::optional<CameraAngles> angles);
     bool setLighting(std::optional<BoardLighting> lighting);
+    // Floating or Grounded, for the puzzle or the overworld screen on
+    // screen. One undo step, like the lighting.
+    bool setLevelType(LevelType type);
+    // Who places the islands under a puzzle when it is saved or test
+    // played. See PuzzleEditor::setBackgroundIslandBaker.
+    void setBackgroundIslandBaker(PuzzleEditor::BackgroundIslandBaker baker)
+    {
+        editor_.setBackgroundIslandBaker(std::move(baker));
+    }
+    // The seed the puzzle's islands are arranged by; chosen now if needed.
+    [[nodiscard]] uint32_t backgroundIslandSeed()
+    {
+        return editor_.backgroundIslandSeed();
+    }
     bool addGroundSplat();
     bool addGroundSplat(Puzzle::GroundSplat splat);
     bool updateGroundSplat(std::size_t index, const Puzzle::GroundSplat& splat);

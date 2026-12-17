@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <deque>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <optional>
 #include <random>
@@ -108,6 +109,18 @@ public:
     void setCameraAngles(std::optional<CameraAngles> angles);
     void setLighting(std::optional<BoardLighting> lighting);
     void setMoodLibrary(const MoodLibrary* library) { moodLibrary_ = library; }
+    void setLevelType(LevelType type);
+    // Places the islands under a Floating level (render/BackgroundIslandBake.hpp):
+    // given the level and the seed its arrangement keeps, returns its
+    // islands, or nothing when the level cannot be baked. The editor has no
+    // asset manifest of its own, so whoever owns it supplies this. Without
+    // one, a document keeps the islands it was loaded with.
+    using BackgroundIslandBaker = std::function<
+        std::optional<std::vector<BackgroundIsland>>(const Puzzle::Definition&, uint32_t seed)>;
+    void setBackgroundIslandBaker(BackgroundIslandBaker baker) { islandBaker_ = std::move(baker); }
+    // The seed the document's islands are arranged by, chosen now if it has
+    // none yet. Choosing one is not an edit.
+    [[nodiscard]] uint32_t backgroundIslandSeed();
     void setCharacter(CharacterType character);
     void setLayerLocked(bool locked);
     // The L shortcut; reports the new state in status().
@@ -178,6 +191,11 @@ public:
     // never-saved document has no such file and needs an explicit path.
     [[nodiscard]] SaveResult saveLoadedDocument();
     [[nodiscard]] Puzzle::Definition documentDefinition() const;
+    // The document as it is written and played: documentDefinition() with
+    // its islands baked afresh, which the document then keeps. Baking is
+    // not an edit: it leaves the undo history and the saved state alone.
+    // An overworld screen is returned as it is; the overworld has no bake.
+    [[nodiscard]] Puzzle::Definition bakedDocumentDefinition();
     // Active and parked drafts take precedence over their saved component.
     [[nodiscard]] std::optional<Puzzle::Definition> definitionForDocument(
         const std::filesystem::path& path) const;
@@ -360,6 +378,11 @@ public:
     [[nodiscard]] std::optional<uint32_t> waterLayer() const;
     [[nodiscard]] std::optional<CameraAngles> cameraAngles() const;
     [[nodiscard]] const std::optional<BoardLighting>& lighting() const { return document_.lighting; }
+    [[nodiscard]] LevelType levelType() const { return document_.levelType; }
+    [[nodiscard]] const BakedBackgroundIslands& backgroundIslands() const
+    {
+        return document_.backgroundIslands;
+    }
     [[nodiscard]] uint64_t documentIdentity() const { return document_.identity; }
     [[nodiscard]] CharacterType character() const;
     [[nodiscard]] bool layerLocked() const;
@@ -638,6 +661,9 @@ private:
     mutable std::vector<std::optional<Puzzle::MinecartRoute>> cachedMinecartRoutes_;
     Document document_;
     const MoodLibrary* moodLibrary_ = nullptr;
+    BackgroundIslandBaker islandBaker_;
+    // Bakes `definition` in place, as bakedDocumentDefinition describes.
+    void bakeBackgroundIslands(Puzzle::Definition& definition);
     struct BrowserSnapshot {
         std::vector<PuzzleFile> puzzles;
         std::chrono::steady_clock::time_point refreshedAt;

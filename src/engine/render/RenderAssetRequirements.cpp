@@ -388,6 +388,16 @@ void requireAuthoredGroundSplats(RenderAssetRequirements& requirements,
 // set. `includeCell`, when set, limits the board, its movable objects and its
 // decorations to the cells it accepts. Actors, effects and splat textures are
 // board-wide and are always included.
+void requireBackgroundIslandModels(
+    RenderAssetRequirements& requirements, const AssetManifest& manifest)
+{
+    for (const RenderModel model : resolveBackgroundIslandModels(manifest)) {
+        if (!model.isCube()) {
+            requirements.requireModel(model);
+        }
+    }
+}
+
 RenderAssetRequirements puzzleAssetRequirements(
     const Puzzle& puzzle,
     const AssetManifest& manifest,
@@ -541,13 +551,11 @@ RenderAssetRequirements puzzleAssetRequirements(
             requirements.requireModel(manifest.modelIdByName(modelName));
         }
     }
-    // The islands under the board are in every frame that draws the sky,
-    // whatever the board holds (renderAssetRequirementsForFrame), so they
-    // are planned with every board and are there when it opens.
-    for (const RenderModel model : resolveBackgroundIslandModels(manifest)) {
-        if (!model.isCube()) {
-            requirements.requireModel(model);
-        }
+    // A board with islands baked under it draws them in every frame that
+    // shows its sky (renderAssetRequirementsForFrame), so their models are
+    // planned with it and are there when it opens.
+    if (!puzzle.backgroundIslands().empty()) {
+        requireBackgroundIslandModels(requirements, manifest);
     }
     return requirements;
 }
@@ -607,6 +615,9 @@ RenderAssetRequirements puzzleAssetRequirements(
     };
     RenderAssetRequirements requirements = puzzleAssetRequirements(
         map.board(), manifest, std::nullopt, animations, &onScreens);
+    // A composed overworld's islands stand on the world's grid, under
+    // whichever screen is in view.
+    requireBackgroundIslandModels(requirements, manifest);
     // Composed frames sample one map per visible screen rather than only the
     // shared one the board-wide set names.
     for (const OverworldScreenId screen : screens) {
@@ -888,9 +899,11 @@ void renderAssetRequirementsForFrame(
     RenderAssetRequirements& requirements)
 {
     requirements.clear();
-    if (frame.lighting.backgroundIslands.enabled && frame.skyCloudsEnabled) {
+    if (frame.lighting.backgroundIslands.enabled && frame.skyCloudsEnabled &&
+        (frame.backgroundIslandSource == RenderFrameData::BackgroundIslandSource::WorldGrid ||
+            frame.backgroundIslandCount != 0)) {
         // Asked for whether or not an island is in view this frame, so that
-        // one drifting into view is already there to draw.
+        // one coming into view is already there to draw.
         for (const RenderModel model : frame.backgroundIslandModels) {
             if (!model.isCube()) {
                 requirements.requireModel(model);

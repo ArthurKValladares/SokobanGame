@@ -879,9 +879,24 @@ struct RenderFrameData {
     // The models background islands are drawn from, as the manifest names
     // them; all cubes, and so no islands, until a frame's builder fills them.
     BackgroundIslandModels backgroundIslandModels {};
-    // Which arrangement of islands this frame's world has. Zero takes one
-    // from the board's size, so puzzles differ without being told to.
+    // Where the islands below the board come from.
+    enum class BackgroundIslandSource : uint8_t {
+        // The level's own, baked when it was saved: backgroundIslands,
+        // which holds none for a level that was never baked.
+        Baked,
+        // A lattice fixed in the world, for a world too wide to bake from
+        // one camera: the overworld. See placeBackgroundIslands.
+        WorldGrid,
+    };
+    BackgroundIslandSource backgroundIslandSource = BackgroundIslandSource::Baked;
+    std::array<BackgroundIsland, backgroundIslandBakeCapacity> backgroundIslands {};
+    uint32_t backgroundIslandCount = 0;
+    // Which arrangement the world grid has. Zero takes one from the board's
+    // size.
     uint32_t backgroundIslandSeed = 0;
+    // Pixels no geometry covers keep backgroundColor exactly: the media
+    // that fill the air leave them alone. A Grounded level's frames set it.
+    bool flatBackground = false;
     // Linear scene color seen through uncovered pixels.
     Vec3 backgroundColor { 0.03f, 0.04f, 0.06f };
     std::optional<float> cameraPitchDegrees;

@@ -89,6 +89,7 @@
 @tilerotation {"cell":[9,9,1],"quarterTurns":2}
 @tilerotation {"cell":[10,9,1],"quarterTurns":2}
 @tilerotation {"cell":[12,9,1],"quarterTurns":3}
+@islands {"placed":[],"seed":484801468}
 @water 1
 
 @layer 0

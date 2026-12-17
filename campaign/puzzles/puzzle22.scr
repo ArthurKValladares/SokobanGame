@@ -6,9 +6,10 @@
 @groundpaint {"cell":[1,4,1],"splat":"Ground 2"}
 @groundpaint {"cell":[1,5,1],"splat":"Ground 2"}
 @groundpaint {"cell":[1,6,1],"splat":"Ground 2"}
+@islands {"placed":[{"at":[1.9375,-28.8125,-35.4375],"key":1654590027,"kind":1,"scale":1.09375,"turn":185.0},{"at":[29.625,-26.5,-45.5625],"key":3984054629,"kind":1,"scale":1.046875,"turn":353.0},{"at":[38.375,-68.5,-81.6875],"far":true,"key":2330507025,"kind":1,"scale":1.390625,"turn":282.0},{"at":[-25.75,-41.8125,-72.625],"far":true,"key":2038857847,"kind":0,"scale":1.828125,"turn":36.0}],"seed":4003533152}
 @gate {"cell":[1,3,1],"color":[1.0,0.7200000286102295,0.11999999731779099],"plates":[[11,1,2],[12,6,2]]}
-@elevator {"cell":[9,5,4],"color":[0.0,1.0,0.9900331497192383],"levels":[1,4]}
 @elevator {"cell":[9,6,1],"color":[0.0,1.0,0.9900331497192383],"levels":[1,2]}
+@elevator {"cell":[9,5,4],"color":[0.0,1.0,0.9900331497192383],"levels":[1,4]}
 
 @layer 0
 XXAA.FYFZcAVa

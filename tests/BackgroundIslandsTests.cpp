@@ -1,7 +1,8 @@
 // The islands that float below the board as scenery: that a seed and a view
 // always give the same field, that seeds differ, that an island keeps its
 // place while the camera moves, that every island lies in its layer and well
-// below the board, and that the settings switch islands and trees off.
+// below the board, and that the settings switch islands and trees off; and
+// that a level's baked islands are drawn where they were baked.
 //
 // The settings are this file's own, so retuning BackgroundIslandsConfig.hpp
 // does not move it.
@@ -12,9 +13,11 @@
 #include "engine/render/BackgroundIslands.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <iostream>
 #include <set>
+#include <span>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -159,6 +162,86 @@ void testTheSettingsSwitchIslandsAndTreesOff()
     CHECK(wooded.draws.size() > treeless.draws.size());
 }
 
+// A baked island on the ray through the middle of viewOver's picture.
+BackgroundIsland bakedUnder(Vec2 target, float height, uint32_t key)
+{
+    const float below = 14.0f - height;
+    return {
+        .position = { target.x, target.y + 8.0f - 0.5f * below, height },
+        .yawDegrees = 40.0f,
+        .scale = 1.0f,
+        .kind = 0,
+        .farCopy = false,
+        .key = key,
+    };
+}
+
+void testBakedIslandsAreDrawnWhereTheyWereBaked()
+{
+    const Vec2 target { 3.0f, 2.0f };
+    const std::array baked {
+        bakedUnder(target, -40.0f, 11),
+        BackgroundIsland { .position = { 500.0f, 0.0f, -40.0f }, .kind = 1, .key = 12 },
+    };
+    BackgroundIslandField field;
+    expandBackgroundIslands(baked, viewOver(target), 0.0f, still(), field);
+    // The one in the picture is drawn with its parts; the one far outside
+    // it is left out.
+    CHECK(field.islandCount == 1);
+    CHECK(field.mistSphereCount == 1);
+    CHECK(!field.draws.empty());
+    for (const BackgroundIslandDraw& draw : field.draws) {
+        CHECK(std::abs(draw.sphere.x - baked[0].position.x) < 1.0e-3f);
+        CHECK(std::abs(draw.sphere.y - baked[0].position.y) < 1.0e-3f);
+    }
+    // The same islands give the same field, and nothing about the camera
+    // moves an island: only what is in view changes.
+    BackgroundIslandField again;
+    expandBackgroundIslands(baked, viewOver(target), 0.0f, still(), again);
+    CHECK(sameField(field, again));
+    BackgroundIslandField nudged;
+    expandBackgroundIslands(baked, viewOver(target + Vec2 { 1.5f, -1.0f }), 0.0f, still(), nudged);
+    CHECK(sameField(field, nudged));
+
+    // Its whole island is one model when it was baked as a far copy.
+    std::array farAway { baked[0] };
+    farAway[0].farCopy = true;
+    BackgroundIslandField merged;
+    expandBackgroundIslands(farAway, viewOver(target), 0.0f, still(), merged);
+    CHECK(merged.islandCount == 1 && merged.draws.size() == 1);
+
+    // An island keeps its rocks' drift and its rise and fall by its key.
+    BackgroundIslandSettings bobbing = still();
+    bobbing.bob = 0.5f;
+    std::array other { baked[0] };
+    other[0].key = 99;
+    BackgroundIslandField one;
+    BackgroundIslandField two;
+    expandBackgroundIslands(std::span { baked }.first(1), viewOver(target), 3.0f, bobbing, one);
+    expandBackgroundIslands(other, viewOver(target), 3.0f, bobbing, two);
+    CHECK(!one.draws.empty() && !two.draws.empty());
+    if (!one.draws.empty() && !two.draws.empty()) {
+        CHECK(one.draws.front().seed != two.draws.front().seed);
+        CHECK(placeOf(one.draws.front()).z != placeOf(two.draws.front()).z);
+    }
+
+    // A kind there is no model for, a level with no islands, and islands
+    // switched off all draw nothing.
+    const std::array unknown { BackgroundIsland { .position = baked[0].position, .kind = 200 } };
+    BackgroundIslandField none;
+    expandBackgroundIslands(unknown, viewOver(target), 0.0f, still(), none);
+    CHECK(none.draws.empty() && none.islandCount == 0);
+    expandBackgroundIslands({}, viewOver(target), 0.0f, still(), none);
+    CHECK(none.draws.empty() && none.mistSphereCount == 0);
+    BackgroundIslandSettings off = still();
+    off.density = 0.0f;
+    off.farDensity = 0.0f;
+    BackgroundIslandField unaffected;
+    expandBackgroundIslands(baked, viewOver(target), 0.0f, off, unaffected);
+    // Density thins the world grid; a baked level's islands are its own.
+    CHECK(unaffected.islandCount == 1);
+}
+
 void testTheCatalogueNamesEveryModelOnce()
 {
     const auto& names = backgroundIslandModelNames();
@@ -178,6 +261,7 @@ int main()
     testEveryIslandLiesInItsLayerBelowTheBoard();
     testAnIslandKeepsItsPlaceWhileTheCameraMoves();
     testTheSettingsSwitchIslandsAndTreesOff();
+    testBakedIslandsAreDrawnWhereTheyWereBaked();
     testTheCatalogueNamesEveryModelOnce();
 
     if (failures != 0) {

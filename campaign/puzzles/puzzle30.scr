@@ -11,6 +11,7 @@
 @groundpaint {"cell":[9,2,1],"splat":"Ground 2"}
 @groundpaint {"cell":[10,2,1],"splat":"Ground 2"}
 @groundpaint {"cell":[12,2,1],"splat":"Ground 2"}
+@islands {"placed":[{"at":[-4.375,-36.9375,-45.6875],"key":1656623715,"kind":2,"scale":1.171875,"turn":9.0}],"seed":1576936931}
 @minecart {"cell":[6,5,1],"color":[0.0,1.0,1.0],"direction":1,"plates":[[8,3,1]]}
 @plate {"cell":[1,2,1],"tile":"Rail Straight North-South"}
 @plate {"cell":[11,2,1],"tile":"Rail Straight North-South"}

@@ -725,6 +725,7 @@ add_library(sokoban_core STATIC
     src/engine/render/IsoScenePreparer.cpp
     src/engine/render/IslandShadow.cpp
     src/engine/render/BackgroundIslands.cpp
+    src/engine/render/BackgroundIslandBake.cpp
 )
 add_library(Sokoban::core ALIAS sokoban_core)
 target_include_directories(sokoban_content_pipeline PUBLIC src)
@@ -2035,6 +2036,11 @@ if(SOKOBAN_BUILD_TESTS)
     sokoban_add_test(NAME background_islands
         LIBS sokoban_core
         SOURCES tests/BackgroundIslandsTests.cpp
+    )
+    sokoban_add_test(NAME background_island_bake
+        LIBS sokoban_core sokoban_json
+        SOURCES tests/BackgroundIslandBakeTests.cpp
+        ASSETS_ENV
     )
     sokoban_add_test(NAME nine_slice
         LIBS sokoban_core
