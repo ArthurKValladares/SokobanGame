@@ -19,6 +19,7 @@ layout(push_constant) uniform PushConstants
     layout(offset = 160) vec4 air;
     // xyz = toward the sun, w = how strongly mist gathers round an island.
     layout(offset = 176) vec4 sunDirection;
+    // rgb = the sky's tint, w = how strongly each material's grain is drawn.
     layout(offset = 192) vec4 skyTint;
     // Linear light: the sun's and the ambient fill's.
     layout(offset = 208) vec4 sunRadiance;

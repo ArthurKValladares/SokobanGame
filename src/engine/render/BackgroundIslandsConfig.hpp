@@ -41,5 +41,10 @@ SOKOBAN_TUNABLE_FLOAT(
     backgroundIslandsTuning, backgroundIslandsMistOpacity, 0.45f, 0.0f, 2.0f);
 SOKOBAN_TUNABLE_FLOAT(
     backgroundIslandsTuning, backgroundIslandsMistGather, 0.44f, 0.0f, 0.9f);
+// How strongly the grain of each material is drawn over an island's paint:
+// the beds of its rock, the cracks and tufts of its tops, the clumps of its
+// foliage, the grooves of its bark. 0 leaves the paint plain.
+SOKOBAN_TUNABLE_FLOAT(
+    backgroundIslandsTuning, backgroundIslandsSurfaceDetail, 1.0f, 0.0f, 2.0f);
 
 } // namespace sokoban::config

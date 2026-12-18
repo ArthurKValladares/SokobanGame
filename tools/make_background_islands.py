@@ -29,9 +29,12 @@ Outputs, under assets/custom:
 and src/engine/render/BackgroundIslandCatalog.hpp, the same anchors for the game.
 
 The game's mesh loader has no vertex colours, so export() also writes the paint into
-the two UV maps: TEXCOORD_0 = (red, green), TEXCOORD_1 = (blue, leaf), linear, where
-leaf is 1 on foliage. Only
-shaders/background_island.frag.glsl reads them that way.
+the two UV maps: TEXCOORD_0 = (red, green), TEXCOORD_1 = (blue, surface), linear, where
+surface says what the face is made of, as its kind over eight (the KIND_ numbers
+below). Only shaders/background_island.frag.glsl reads them that way: it lights
+foliage as foliage, and it draws the grain of each material over the paint (beds
+in the rock, cracks and tufts on the tops, clumps of leaves, grooves in the bark),
+which is why none of that is in these models or their previews.
 
 One unit is one tile and Z is up. An island's origin is the middle of its rim
 level; a tree's origin is the foot of its trunk, and the edge its roots go over
@@ -87,6 +90,10 @@ BEVEL = 0.07            # width of the worn edge round each column top, in cells
 MASS_SHADING = 0.65     # how far foliage normals lean toward "out of the canopy": 0 lights each bunch as a ball
 CHAMFER = 0.08          # and its depth
 ROOT_REACH = 0.36       # from the foot of a trunk to where its roots turn down, at scale one
+
+# What a face is made of. The game draws each material's grain
+# (shaders/include/BackgroundIslandSurface.glsl, which has the same numbers).
+KIND_ROCK, KIND_STONE_TOP, KIND_GRASS_TOP, KIND_BARK, KIND_ROOT, KIND_LEAF = 0, 1, 2, 3, 4, 8
 OPEN_DROP = 0.8         # a side of a column is open to roots when the ground falls this far along it
 ROCK_SHARE = 0.42
 TREE_SHARE = 0.38
@@ -245,10 +252,10 @@ class Painter:
     def __init__(self):
         self.bm = bmesh.new()
         self.colour = self.bm.loops.layers.float_color.new('Col')
-        # 1 on foliage, which the game lights more softly than stone and bark.
-        self.leaf = self.bm.loops.layers.float.new('Leaf')
+        # What each face is made of: its kind over eight, at every corner of it.
+        self.surface = self.bm.loops.layers.float.new('Surface')
 
-    def face(self, points, colours):
+    def face(self, points, colours, surface=KIND_ROCK):
         # A wall that closes to nothing at one end arrives as a quad with a doubled corner.
         kept = [(p, c) for index, (p, c) in enumerate(zip(points, colours))
                 if (Vector(p) - Vector(points[index - 1])).length > 1e-5]
@@ -258,6 +265,7 @@ class Painter:
         face = self.bm.faces.new([self.bm.verts.new(p) for p in points])
         for loop, colour in zip(face.loops, colours):
             loop[self.colour] = (colour[0], colour[1], colour[2], 1.0)
+            loop[self.surface] = surface / 8
         return face
 
     def to_object(self, name, collection, smooth=False):
@@ -315,7 +323,7 @@ def add_side(painter, island, column, a, b, top_a, top_b, low_a, low_b, band):
         wall(top_a, top_b, low_a, low_b, rock, rock)
 
 
-def add_tube(painter, path, colours, facing):
+def add_tube(painter, path, colours, facing, surface=KIND_ROOT):
     """A three-sided tube through `path`, a list of (point, radius), closed at its far end.
 
     `colours` has one colour for each point. `facing` is roughly square to the tube,
@@ -332,8 +340,8 @@ def add_tube(painter, path, colours, facing):
         c0, c1 = colours[index], colours[index + 1]
         for side in range(3):
             p, q = rings[index], rings[index + 1]
-            painter.face([p[side], p[(side + 1) % 3], q[(side + 1) % 3], q[side]], [c0, c0, c1, c1])
-    painter.face(list(reversed(rings[-1])), [colours[-1]] * 3)
+            painter.face([p[side], p[(side + 1) % 3], q[(side + 1) % 3], q[side]], [c0, c0, c1, c1], surface)
+    painter.face(list(reversed(rings[-1])), [colours[-1]] * 3, surface)
 
 
 def add_tree_roots(painter, rng, style):
@@ -383,7 +391,8 @@ def build_body(island):
         x0, y0, w = column['box']
         edge = BEVEL * island.cell
         inset = [(min(max(x, x0 + edge), x0 + w - edge), min(max(y, y0 + edge), y0 + w - edge)) for x, y in points]
-        painter.face([(x, y, top_at(column, x, y)) for x, y in inset], [cap] * len(inset))
+        ground = KIND_GRASS_TOP if column['mossy'] else KIND_STONE_TOP
+        painter.face([(x, y, top_at(column, x, y)) for x, y in inset], [cap] * len(inset), ground)
         painter.face([(x, y, column['bottom']) for x, y in reversed(points)], [UNDERSIDE] * len(points))
         band = (0.30 + 0.45 * hash2(column['key'][0], column['key'][1], island.seed + 21)) if column['mossy'] else 0.22
         for index, a in enumerate(points):
@@ -392,7 +401,7 @@ def build_body(island):
             za, zb = top_at(column, *a) - CHAMFER, top_at(column, *b) - CHAMFER
             worn = scaled(cap, 0.80)
             painter.face([(ia[0], ia[1], top_at(column, *ia)), (a[0], a[1], za), (b[0], b[1], zb),
-                          (ib[0], ib[1], top_at(column, *ib))], [cap, worn, worn, cap])
+                          (ib[0], ib[1], top_at(column, *ib))], [cap, worn, worn, cap], ground)
             neighbour = island.cells.get(labels[index])
             low = column['bottom']
             if neighbour is None:
@@ -576,6 +585,7 @@ def build_tree(name, style, leaves, seed):
         face.smooth = True
         for loop in face.loops:
             loop[painter.colour] = (*scaled(TRUNK, lerp(0.85, 1.15, min(max(loop.vert.co.z / (height + 0.6), 0.0), 1.0))), 1.0)
+            loop[painter.surface] = KIND_BARK / 8
     # The roots are flat facets, each with corners of its own. They count as bark
     # from here on: everything that is not foliage.
     add_tree_roots(painter, random.Random(seed * 13 + 5), style)
@@ -639,7 +649,7 @@ def build_tree(name, style, leaves, seed):
         face.smooth = True
         for loop in face.loops:
             loop[painter.colour] = paints[loop.vert]
-            loop[painter.leaf] = 1.0
+            loop[painter.surface] = KIND_LEAF / 8
     bpy.data.meshes.remove(limbs)
     bpy.data.meshes.remove(canopy)
     tree = painter.to_object(name, assets_collection, smooth=None)
@@ -830,9 +840,9 @@ def build_far(island, body, rocks, placed, trees):
     # the corners first, so that what is reduced is a set of closed shells.
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
     # Stone, bark and roots are flat facets; foliage stays smooth, as on the trees.
-    leaf = bm.loops.layers.float.get('Leaf')
+    surface = bm.loops.layers.float.get('Surface')
     for face in bm.faces:
-        face.smooth = leaf is not None and all(loop[leaf] > 0.5 for loop in face.loops)
+        face.smooth = surface is not None and all(loop[surface] > 0.9 for loop in face.loops)
     mesh = bpy.data.meshes.new(island.name + '_far_full')
     bm.to_mesh(mesh)
     bm.free()
@@ -844,6 +854,17 @@ def build_far(island, body, rocks, placed, trees):
     reduced = bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))
     reduced.name = island.name + '_far'
     reduced.validate()
+    # Reducing blends what meets at a corner. A face is one material: each takes the
+    # kind most of its corners are nearest to.
+    kinds = reduced.attributes.get('Surface')
+    if kinds and kinds.domain == 'CORNER':
+        for polygon in reduced.polygons:
+            nearest = [min((KIND_ROCK, KIND_STONE_TOP, KIND_GRASS_TOP, KIND_BARK, KIND_ROOT, KIND_LEAF),
+                           key=lambda kind: abs(kind / 8 - kinds.data[index].value))
+                       for index in polygon.loop_indices]
+            kind = max(set(nearest), key=nearest.count)
+            for index in polygon.loop_indices:
+                kinds.data[index].value = kind / 8
     # The trees' leaning normals do not survive joining and reducing; a far copy is
     # shaded by its own surface.
     if 'custom_normal' in reduced.attributes:
@@ -857,12 +878,12 @@ def build_far(island, body, rocks, placed, trees):
 def pack_paint(mesh):
     """Copies the paint into two UV maps, the only per-vertex channels the game loads.
 
-    PaintRG holds red and green, PaintB blue and the Leaf attribute. Blender's exporter
-    writes v as 1 - v, so the second component of each is stored flipped here.
+    PaintRG holds red and green, PaintB blue and the Surface attribute. Blender's
+    exporter writes v as 1 - v, so the second component of each is stored flipped here.
     """
     colours = mesh.color_attributes['Col'].data
-    leaf = mesh.attributes.get('Leaf')
-    leaves = leaf.data if leaf and leaf.domain == 'CORNER' and len(leaf.data) == len(colours) else None
+    surface = mesh.attributes.get('Surface')
+    kinds = surface.data if surface and surface.domain == 'CORNER' and len(surface.data) == len(colours) else None
     for name in ('PaintRG', 'PaintB'):
         if name not in mesh.uv_layers:
             mesh.uv_layers.new(name=name, do_init=False)
@@ -870,7 +891,7 @@ def pack_paint(mesh):
     for index, colour in enumerate(colours):
         r, g, b = (min(max(c, 0.0), 1.0) for c in colour.color[:3])
         red_green[index].uv = (r, 1.0 - g)
-        blue[index].uv = (b, 1.0 - (min(max(leaves[index].value, 0.0), 1.0) if leaves else 0.0))
+        blue[index].uv = (b, 1.0 - (min(max(kinds[index].value, 0.0), 1.0) if kinds else 0.0))
     mesh.uv_layers['PaintRG'].active_render = True
     # A far copy is a new mesh and has no active colour yet: without one the exporter
     # leaves COLOR_0 out, and the viewport shows the copy unpainted.

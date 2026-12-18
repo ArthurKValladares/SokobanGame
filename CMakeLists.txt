@@ -2033,9 +2033,14 @@ if(SOKOBAN_BUILD_TESTS)
         LIBS sokoban_core
         SOURCES tests/WaterCellCacheTests.cpp
     )
+    # Also reads BackgroundIslandSurface.glsl and the script that builds the
+    # models as text, to hold their material numbers to one another.
     sokoban_add_test(NAME background_islands
         LIBS sokoban_core
         SOURCES tests/BackgroundIslandsTests.cpp
+        DEFINITIONS
+            SOKOBAN_TEST_SHADER_INCLUDE_DIR="${SHADER_INCLUDE_DIR}"
+            SOKOBAN_TEST_TOOLS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tools"
     )
     sokoban_add_test(NAME background_island_bake
         LIBS sokoban_core sokoban_json

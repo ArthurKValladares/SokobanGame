@@ -4,12 +4,15 @@
 #include "SceneFrame.glsl"
 #include "SkyCloudLayer.glsl"
 #include "BackgroundIslandMist.glsl"
+#include "BackgroundIslandSurface.glsl"
 #include "BackgroundIslandDraw.glsl"
 
 layout(location = 0) in vec3 inWorldPosition;
 layout(location = 1) in vec3 inNormal;
 layout(location = 2) in vec3 inPaint;
-layout(location = 3) in float inLeaf;
+layout(location = 3) in float inSurface;
+layout(location = 4) in vec3 inModelPosition;
+layout(location = 5) in vec3 inModelNormal;
 
 layout(location = 0) out vec4 outColor;
 
@@ -50,12 +53,16 @@ void main()
     // foliage, whose normals already lean out of the middle of its canopy
     // (tools/make_background_islands.py): a tree is lit as one soft mass,
     // and its bunches of leaves show in its outline and its paint.
-    float leaf = clamp(inLeaf, 0.0, 1.0);
+    int kind = int(inSurface * 8.0 + 0.5);
+    float leaf = kind == backgroundIslandLeaf ? 1.0 : 0.0;
     float wrap = mix(0.20, 0.60, leaf);
     float lit = max((dot(normal, normalize(pc.lightDirection.xyz)) + wrap) / (1.0 + wrap), 0.0);
     vec3 light = pc.ambientRadiance.rgb * (0.62 + 0.38 * normal.z)
         + pc.sunRadiance.rgb * lit * mix(1.0, 0.85, leaf);
-    vec3 color = inPaint * light;
+    // The grain of what the surface is made of, over its paint.
+    float pixel = max(length(dFdx(inModelPosition)), length(dFdy(inModelPosition)));
+    vec3 color = inPaint * light * backgroundIslandSurfaceTone(kind, inModelPosition,
+        normalize(inModelNormal), pixel, pc.part.x, pc.skyTint.w);
 
     // Haze thickens with depth below the board. Its colour leans toward the
     // open sky behind, so a far island fades into the air instead of going

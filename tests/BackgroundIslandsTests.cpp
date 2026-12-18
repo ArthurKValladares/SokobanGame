@@ -3,8 +3,9 @@
 // place while the camera moves, that every island lies in its layer and well
 // below the board, and that the settings switch islands and trees off; that
 // a level's baked islands are drawn where they were baked; that every tree
-// stands where its roots lie on the stone; and that two islands of the world
-// grid cannot touch.
+// stands where its roots lie on the stone; that two islands of the world
+// grid cannot touch; and that the shader and the script that builds the
+// models give the materials the same numbers.
 //
 // The settings are this file's own, so retuning BackgroundIslandsConfig.hpp
 // does not move it.
@@ -16,10 +17,16 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
+#include <map>
 #include <set>
 #include <span>
+#include <sstream>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -362,6 +369,89 @@ void testWorldGridNeighboursDoNotTouch()
     (void)catalog::islands;
 }
 
+std::string textOf(const std::filesystem::path& file)
+{
+    std::ifstream input(file, std::ios::binary);
+    std::stringstream text;
+    text << input.rdbuf();
+    return text.str();
+}
+
+std::string lowered(std::string_view text)
+{
+    std::string result;
+    for (const char letter : text) {
+        if (letter != '_') {
+            const int lower = std::tolower(static_cast<unsigned char>(letter));
+            result.push_back(static_cast<char>(lower));
+        }
+    }
+    return result;
+}
+
+// The script that builds the models marks each face with what it is made
+// of, as a number; the shader draws each material's grain by that number.
+// Neither includes the other: this reads both as text.
+void testTheShaderAndTheKitNameTheSameMaterials()
+{
+    std::map<std::string, int> drawn;
+    {
+        std::istringstream lines(textOf(std::filesystem::path { SOKOBAN_TEST_SHADER_INCLUDE_DIR }
+            / "BackgroundIslandSurface.glsl"));
+        constexpr std::string_view opening = "const int backgroundIsland";
+        for (std::string line; std::getline(lines, line);) {
+            if (!line.starts_with(opening)) {
+                continue;
+            }
+            const std::size_t equals = line.find('=');
+            CHECK(equals != std::string::npos);
+            if (equals == std::string::npos) {
+                continue;
+            }
+            const std::size_t end = line.find(' ', opening.size());
+            const std::string name
+                = lowered(line.substr(opening.size(), end - opening.size()));
+            drawn[name] = std::stoi(line.substr(equals + 1));
+        }
+    }
+    std::map<std::string, int> built;
+    {
+        std::istringstream lines(textOf(std::filesystem::path { SOKOBAN_TEST_TOOLS_DIR }
+            / "make_background_islands.py"));
+        for (std::string line; std::getline(lines, line);) {
+            if (!line.starts_with("KIND_")) {
+                continue;
+            }
+            const std::size_t equals = line.find('=');
+            CHECK(equals != std::string::npos);
+            if (equals == std::string::npos) {
+                continue;
+            }
+            std::istringstream names(line.substr(0, equals));
+            std::istringstream numbers(line.substr(equals + 1));
+            std::string name, number;
+            while (std::getline(names, name, ',') && std::getline(numbers, number, ',')) {
+                name.erase(0, name.find_first_not_of(' '));
+                name.erase(name.find_last_not_of(' ') + 1);
+                CHECK(name.starts_with("KIND_"));
+                built[lowered(name.substr(5))] = std::stoi(number);
+            }
+        }
+    }
+    CHECK(drawn.size() == 6);
+    CHECK(drawn == built);
+    // A kind travels as itself over eight, in a channel that holds 0 to 1,
+    // and the shader lights the eighth as foliage.
+    std::set<int> numbers;
+    for (const auto& [name, number] : drawn) {
+        CHECK(number >= 0 && number <= 8);
+        numbers.insert(number);
+    }
+    CHECK(numbers.size() == drawn.size());
+    CHECK(drawn.contains("rock") && drawn["rock"] == 0);
+    CHECK(drawn.contains("leaf") && drawn["leaf"] == 8);
+}
+
 void testTheCatalogueNamesEveryModelOnce()
 {
     const auto& names = backgroundIslandModelNames();
@@ -384,6 +474,7 @@ int main()
     testBakedIslandsAreDrawnWhereTheyWereBaked();
     testEveryTreeStandsBesideAnEdgeOfItsColumn();
     testWorldGridNeighboursDoNotTouch();
+    testTheShaderAndTheKitNameTheSameMaterials();
     testTheCatalogueNamesEveryModelOnce();
 
     if (failures != 0) {

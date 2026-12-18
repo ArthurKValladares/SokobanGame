@@ -459,6 +459,9 @@ struct RenderFrameData {
             float hazeToSky = 0.0f;
             float mistOpacity = 0.0f;
             float mistGather = 0.0f;
+            // How strongly the grain of each material is drawn over an
+            // island's paint: 0 leaves the paint plain.
+            float surfaceDetail = 0.0f;
         };
         BackgroundIslands backgroundIslands {};
 

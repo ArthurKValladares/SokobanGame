@@ -396,6 +396,7 @@ RenderFrameData::Lighting PresentationSettings::renderLighting(
             .hazeToSky = std::clamp(config::backgroundIslandsHazeToSky, 0.0f, 1.0f),
             .mistOpacity = std::max(config::backgroundIslandsMistOpacity, 0.0f),
             .mistGather = std::clamp(config::backgroundIslandsMistGather, 0.0f, 0.9f),
+            .surfaceDetail = std::clamp(config::backgroundIslandsSurfaceDetail, 0.0f, 2.0f),
         },
         // The grass leans the way the clouds drift: one wind for all of it.
         .wind = {

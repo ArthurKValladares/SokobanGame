@@ -66,14 +66,31 @@ the far copies and the Blender scene's linked copies under
 `Presentation | do not export` use, and the triangle counts.
 
 Everything is painted with vertex colours in the float colour attribute `Col`
-(exported as `COLOR_0`, linear), with no textures. The game's mesh loader has
-no vertex colours, so `export()` also writes the paint into two UV maps,
+(exported as `COLOR_0`, linear), with no textures; the one material,
+`BackgroundIslandPaint`, is matte and non-metallic. The game's mesh loader
+has no vertex colours, so `export()` also writes the paint into two UV maps,
 which is where the game reads it: `PaintRG` (`TEXCOORD_0`) holds red and
 green, and `PaintB` (`TEXCOORD_1`) holds blue and the corner attribute
-`Leaf`, 1 on foliage, which the game lights more softly than stone and bark.
-Paint in `Col` and set `Leaf` in Blender; the UV maps are overwritten at
-every export. The one material, `BackgroundIslandPaint`, is matte and
-non-metallic.
+`Surface`. Paint in `Col` and set `Surface` in Blender; the UV maps are
+overwritten at every export.
+
+`Surface` says what a face is made of, as a number over eight that is the
+same at every corner of the face: 0 rock (walls, undersides and the loose
+rocks), 1 a bare stone top, 2 a grass top, 3 bark, 4 a root, 8 foliage. The
+game lights foliage more softly than the rest, and it draws the grain of
+each material over the paint in its shader
+(`shaders/include/BackgroundIslandSurface.glsl`): uneven beds, soft seams
+that fade away and crooked cracks in the rock, soft cracks between the
+slabs of a bare top, faint warmer and cooler bands through both, patches,
+streaks and soft blades in the grass, clumps in the foliage, grooves in
+the bark. None of that grain is in
+these models, so Blender and the previews here show the paint alone. A face
+left at 0 is drawn as rock, and a face whose corners disagree is drawn with
+a blend of their numbers, which is some other material: keep a face's
+corners alike. The script does that for a far copy after thinning it, by
+setting each face to the commonest material of its corners. The numbers are
+`KIND_*` at the top of the script and `backgroundIsland*` in the shader's
+file; the `background_islands` test fails if the two lists differ.
 
 Stone, roots and rocks are flat facets. The rest of a tree is smooth, and two
 things keep its triangles from showing. It is painted by the vertex: every corner at a

@@ -2892,7 +2892,7 @@ private:
         const Vec3 sun = frameData.lighting.skySunDirection;
         const Vec3 tint = frameData.lighting.skyTint;
         push.sunDirection = { sun.x, sun.y, sun.z, settings.mistGather };
-        push.skyTint = { tint.x, tint.y, tint.z, 0.0f };
+        push.skyTint = { tint.x, tint.y, tint.z, settings.surfaceDetail };
         const Vec3 sunRadiance =
             frameData.lighting.sun.color * frameData.lighting.sun.intensity;
         const Vec3 ambientRadiance =

@@ -366,15 +366,42 @@ under **Tuning > Background islands**.
 | Haze To Sky | How far the haze's colour follows the sky behind the island instead of plain lavender air. | 0.65 |
 | Mist Opacity | How thick a mist sheet is where it forms. At 0 there is no mist. | 0.45 |
 | Mist Gather | How strongly a sheet gathers round an island. At 0 only the thinnest wisps form there. | 0.44 |
+| Surface Detail | How strongly the grain of each material is drawn over an island's paint. At 0 the islands are plain paint. | 1.0 |
 
 What the bake keeps is set in `BackgroundIslandBakeSettings` in
 `BackgroundIslandBake.hpp`. It is not under **Tuning**: a change there shows
 only once the puzzles are baked again.
 
-The models are painted, not textured.
+The models are painted by the vertex and carry no textures. The grain of
+what each surface is made of is drawn over that paint by the islands' own
+shader ([`BackgroundIslandSurface.glsl`](../shaders/include/BackgroundIslandSurface.glsl)),
+from where a point lies on its model. The walls are beds of rock like worn
+ledges, no two as thick, each lighter along its top, over a seam that
+bends, deepens, shallows and fades away, with here and there a crooked
+crack that starts at a seam and dies out across the bed. A bare top is
+slabs of no one size with crooked cracks between them that deepen in
+places and fade in others. A grass top lies in lighter and darker
+patches, combed into fine streaks and thick with short soft blades that
+lean much the same way. The foliage is clumps that are each a shade of
+their own with a soft crease between them, and the bark is grooved along
+the trunk. Stone is mottled as well, so no bed or slab is one flat shade,
+and it is not one colour through: faint bands of it run a little warmer
+or a little cooler than its paint, about a bed deep and lying with the
+beds on a wall, and in wavering strips one way across a bare top. They
+are the only part of the grain that changes a surface's colour and not
+just how light it is, and they are kept to a few parts in a hundred.
+The stone and the grass are shaded, not inked: a seam, a crack or a blade
+is a crease that is deepest along its middle and fades away to either
+side with no edge to it, and one bed's or slab's shade passes into the
+next's.
+Every mark is a few shades from its paint, so an island stays quieter than
+the board above it; a line thinner than a pixel fades instead of
+flickering, and a material's grain leaves altogether before it is too
+small to show, which is why the farthest islands are plain.
+**Surface Detail** sets how strongly all of it is drawn.
 [`tools/make_background_islands.py`](../tools/make_background_islands.py)
-builds them in Blender and writes the places a tree can stand to
-`BackgroundIslandCatalog.hpp`; see
+builds the models in Blender, marks each face with its material and writes
+the places a tree can stand to `BackgroundIslandCatalog.hpp`; see
 [`assets/custom/source/background_islands/README.md`](../assets/custom/source/background_islands/README.md).
 An evidence capture freezes the effect clock, so it shows the rocks and the
 mist where they start unless `--evidence-animate` is given.

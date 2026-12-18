@@ -45,6 +45,157 @@ remains release-signoff work in
 
 ## Current validation and limitations
 
+- Bands of colour in the background islands' stone and quieter grass
+  blades, 2026-12-18, at the owner's asking: a little colour variation in
+  the stone, in irregular bands and very subtle, and a little less
+  variation between the grass's blades. Again only
+  `shaders/include/BackgroundIslandSurface.glsl` changed.
+  `backgroundIslandStoneTint` gives each band of stone a tint of its own
+  between a cooler one (red 0.92, green 0.985, blue 1.07 of the paint)
+  and a warmer (1.07, 1.0, 0.90); no two bands are as wide and each passes
+  into the next over six tenths of its width. On a wall and on the loose
+  rocks the bands lie with the beds, 1.25 beds deep, and drift off them
+  along the wall; across a bare top they run one way in strips 0.42 of a
+  tile wide that waver and take no notice of the flags. The surface
+  functions for rock and for a bare top, and `backgroundIslandSurfaceTone`
+  itself, return a colour where they returned a shade, and the bands fade
+  with distance and follow **Surface Detail** like the rest. A grass blade
+  is now 0.13 lighter or 0.10 darker than the green under it at its
+  middle, where it was 0.17 and 0.14; the patches and the streaks are as
+  they were. Built and run as below: of 167 tests 164 passed.
+  `maker_thumbnail_gpu` and `puzzle_editor_debug_ui` fail as in the
+  entries below. `vulkan_smoke`, which draws no islands, ran into CTest's
+  limit of 30 seconds in the full run; by hand it ran into it once more
+  and then passed in 28 seconds, as it has hovered all day on this
+  machine. Puzzles 28 and 29 were captured at 1280 by 720 with
+  `--require-validation` and no error, and puzzle 29's middle island at
+  2.4 times its baked size from a
+  working copy that was put back. Against the capture of the entry below
+  the stone's red and blue moved against each other by 2.6% of themselves
+  at the median and by 6% or less over nine tenths of the stone, in
+  wavering strips across the tops and roughly level bands down the walls:
+  at the island's real size it shows on a lit top as a warmer strip
+  beside a cooler one when looked for, and on the shaded walls hardly at
+  all. A first setting at two thirds of these tints, in wider bands,
+  could not be seen even with the picture's colour pushed threefold. Not
+  built with MSVC, not run on a hardware GPU, not seen on the owner's
+  display.
+- Softer marks on the background islands' rock and grass, 2026-12-18,
+  after the owner's look at the entry below: a step the right way, but
+  the lines of the rock and the grass were too discrete and harsh. Again
+  only `shaders/include/BackgroundIslandSurface.glsl` changed. Seams,
+  cracks and blades were drawn by `backgroundIslandLine`, full strength
+  to a width and gone a pixel past it. `backgroundIslandCrease` replaces
+  it for all of them: deepest along its middle, six tenths of its depth
+  gone a `core` to either side and the rest fading out to a `reach` about
+  2.4 times as far (1.7 times for a blade), with no edge anywhere. The
+  marks are also a little
+  fainter at their deepest (a seam 0.27 where it was 0.32, a wall's crack
+  0.20 for 0.24, a top's crack 0.22 for 0.26, a blade 0.17 for 0.20) and
+  come and go more slowly along their length: a seam fades in over a wide
+  band of its weight instead of a narrow one, a top's crack falls to a
+  fifth of its depth in places where it fell to under a half, and a
+  wall's crack starts at the seam over or under its bed and narrows to
+  nothing on the way to the other, where it ran the bed's whole height at
+  one weight. Two hard steps of shade went as well: across a seam one
+  bed's shade now passes into the next's over 0.09 of a tile each side
+  (`backgroundIslandBedTone`; both sides are the mean of the two at the
+  seam itself), and a flag's own shade is fullest in its middle and gone
+  at its borders, so none ends at an edge where no crack runs. Built and
+  run as below: of 167 tests 165 passed, and `maker_thumbnail_gpu` and
+  `puzzle_editor_debug_ui` fail as in the entries below. Puzzles 28 and 29
+  were captured at 1280 by 720 with `--require-validation` and no error,
+  and puzzle 29's
+  middle island again at 2.4 times its baked size from a working copy
+  that was put back: the tops' cracks read as shaded crevices, the walls'
+  seams as the soft undersides of ledges and the grass as a soft sward in
+  which single blades can still be made out up close. A first attempt
+  with one wide fall-off and no core was looked at the same way and
+  dropped: at that size the cracks read as out-of-focus smudges and the
+  blades were lost. Not built with MSVC, not run on a hardware GPU, not
+  seen on the owner's display.
+- Rougher rock and thicker grass on the background islands, 2026-12-18,
+  after the owner's first look at the grain of the entry below: the rock
+  read as too clean and regular and the grass as too sparse. Only
+  `shaders/include/BackgroundIslandSurface.glsl` changed; the models, the
+  material numbers and **Surface Detail** are as they were. The walls'
+  beds were of nearly one height under an unbroken seam, with straight
+  upright joints, and read as laid brick. `backgroundIslandSeamAt` now puts each
+  seam off its even place and lets it wander along the wall, so beds
+  differ in thickness and swell and pinch; a seam bends at three sizes,
+  varies in weight, breaks off where its weight is low and widens into
+  chips; each bed is lighter along its top than at its foot, like a ledge;
+  and the joints are cracks that stand off their even places, lean and
+  run crooked. A bare top's flags were even cells with a line of one
+  weight round each: the cells are now more scattered and bent out of
+  straight, three cracks in ten are left out so that neighbours join into
+  slabs of no one size, and a crack varies in weight and chips.
+  `backgroundIslandMottle` lays broad blotches and a finer roughness over
+  both, so no bed or slab is one flat shade. The grass had a stroke in
+  about half of its cells of 0.31; it now has two blades to a cell of
+  0.17, nearly everywhere, leaning within 0.75 of a radian of one
+  direction, over fine streaks combed the same way: ten times as many
+  marks, each half the size, so five times the cover. Grass's `grain` in
+  `backgroundIslandSurfaceTone` went from 0.31 to 0.17 with it. Built and
+  run as below: of 167 tests 164 passed. `maker_thumbnail_gpu` and
+  `puzzle_editor_debug_ui` fail as in the entries below, and `vulkan_smoke`
+  ran into CTest's limit of 30 seconds in the full run and passed twice by
+  hand, in 27 and 28 seconds. Puzzles 28 and 29 were captured at
+  1280 by 720 with `--require-validation` and no error. Since an island is
+  some 350 pixels across there, puzzle 29's middle island was also
+  captured at 2.4 times its baked size, by editing its record's scale in
+  the working copy and putting it back, to see the grain as a display of
+  about 1,700 lines shows it: the walls read as weathered ledges, the tops
+  as cracked slabs, the grass as a thick sward, and none of it is louder
+  than the board's own ground. Not built with MSVC, not run on a hardware
+  GPU, not seen on the owner's display. A rock fragment now makes a dozen
+  noise lookups where it made one, and a grass fragment tries eighteen
+  blades where it tried nine strokes, on the share of the picture the
+  islands cover; the cost was not measured.
+- Grain on the background islands, 2026-12-18, later the same day: the
+  owner found their flat paint too plain and asked for rock, grass, leaf
+  and bark textures that stay simple and clean. There are still no texture
+  files. Every face of the kit now says what it is made of (the corner
+  attribute `Surface` in place of `Leaf`, exported in `TEXCOORD_1`'s second
+  channel as before), and `background_island.frag.glsl` draws that
+  material's grain over the paint from
+  `shaders/include/BackgroundIslandSurface.glsl`: beds about 0.6 of a tile
+  high at scale one in the rock, each a shade of its own with a seam under
+  it and an upright joint here and there; flags about half a tile across
+  with thin cracks between them on a bare top; lighter and darker patches and short
+  strokes for tufts on a grass top; clumps in the foliage, each a shade of
+  its own and lighter on its upper side, with a soft crease between them;
+  grooves along the bark and a faint ripple along the roots. A shade is
+  within about a tenth of its paint, and a line (a seam, a joint, a crack,
+  a tuft) is thin and 20 to 30% off it. See the contract below for how it
+  fades and what must be kept alike.
+  **Tuning > Background islands > Surface Detail**
+  (`backgroundIslandsSurfaceDetail`, 1 by default, 0 for the plain paint
+  of before, up to 2) sets its strength. The catalogue, the bake, the
+  shipped puzzles and the three loose-rock models are unchanged; the three
+  bodies, their far copies and the six trees were exported again with
+  their materials marked, and a far copy's faces are set to the commonest
+  material of their corners after it is thinned, so that none blends two.
+  The paint did not change, and the kit's three previews came out the same
+  pixel for pixel, so they were left as they were. Built as `ci-debug` on
+  Ubuntu 24.04 with GCC 13 and run on lavapipe under Xvfb: of 167 tests
+  165 passed, and `maker_thumbnail_gpu` and `puzzle_editor_debug_ui` fail
+  as in the entries below (`vulkan_smoke` and `rock_scratches` kept within
+  their limits this time, at 29 and 53 seconds). `background_islands` now
+  also reads the shader's material numbers and the generator's as text
+  and fails if they differ; changing one of them by hand made it fail.
+  Every triangle of the fifteen exported models was read back: each has
+  one of the six materials, the same at its three corners. Puzzles 28 and
+  29 were captured at 1280 by 720 with `--require-validation` and no
+  error; on the island in the middle of puzzle 29, enlarged three times,
+  the flags, the tufts, the foliage's clumps and the beds of the walls
+  each show and none is louder than the board's own ground, and the far
+  islands of puzzle 28 are plain, as meant. Bark and roots are a few
+  pixels wide at these sizes and their grain was not seen. The kit was
+  built headless with `bpy` 5.1 as before. Not built with MSVC, not run on
+  a hardware GPU, not seen on the owner's display, and the grain's
+  strength was chosen on lavapipe captures alone: it is the first thing
+  to turn if it reads as too much or too little.
 - Islands that do not overlap, and roots that belong to trees, 2026-12-18.
   The bake kept two islands apart by a fixed distance between their
   middles, which let a large one overlap its neighbour or stand in front
@@ -2846,9 +2997,25 @@ local edits to the bundled campaign under the save directory.
   all: switched back after a reload, it is arranged afresh.
 - The island models are painted, and `MeshVertex` has no colour: the paint
   travels in the texture charts, `TEXCOORD_0` as red and green and
-  `TEXCOORD_1` as blue and a leaf flag, written by `pack_paint` in the
-  generator. Only `background_island.vert.glsl` reads them that way, and
-  the models must never be drawn as ordinary tiles. Loose rocks carry the
+  `TEXCOORD_1` as blue and what the face is made of, written by
+  `pack_paint` in the generator. Only `background_island.vert.glsl` reads
+  them that way, and the models must never be drawn as ordinary tiles.
+  The material is a number over eight, the same at every corner of a face:
+  0 rock, 1 a bare stone top, 2 a grass top, 3 bark, 4 a root, 8 foliage
+  (`KIND_*` in the generator, `backgroundIsland*` in
+  `BackgroundIslandSurface.glsl`; `background_islands` reads both as text
+  and fails if they differ). The models hold no grain: the fragment shader
+  draws each material's over the paint from the point's place on its
+  model, before the island is turned, scaled or its rocks drift, so the
+  grain rides with the stone and is as large as the island. It fades each
+  line that is thinner than a pixel and a whole material's grain before a
+  pixel is as wide as one of its marks, so a change to a pattern's size
+  needs its `grain` in `backgroundIslandSurfaceTone` changed with it.
+  That function returns a colour to multiply the paint by, not a shade:
+  everything is grey but the stone's bands (`backgroundIslandStoneTint`).
+  `backgroundIslandsSurfaceDetail` scales all of it and reaches the shader
+  in `skyTint.w`, the last free float of the push constants beside
+  `part.w`. Loose rocks carry the
   ground debris' `_GROUND_DEBRIS` seed and drift in that vertex shader.
   The draw's push constants fill `GpuDrawInstance`'s 256 bytes
   (`BackgroundIslandDraw.glsl`; `BackgroundIslandPush` in the recorder is
