@@ -1,5 +1,5 @@
 @groundsplat {"base":"GroundGrass","color":[0.25,0.75,0.3499999940395355],"detail":"GroundRock","mask":"GroundSplatMap","name":"Ground"}
-@islands {"placed":[{"at":[-13.6875,-35.6875,-43.9375],"key":1305752841,"kind":0,"scale":0.9375,"turn":124.0},{"at":[29.5,-24.1875,-41.625],"key":4280356672,"kind":0,"scale":1.015625,"turn":352.0},{"at":[36.375,-25.125,-80.375],"far":true,"key":2118417895,"kind":2,"scale":1.703125,"turn":263.0}],"seed":2873205740}
+@islands {"placed":[{"at":[-13.6875,-35.6875,-43.9375],"key":1305752841,"kind":0,"scale":0.9375,"turn":124.0},{"at":[29.5,-24.1875,-41.625],"key":4280356672,"kind":0,"scale":1.015625,"turn":352.0}],"seed":2873205740}
 
 @layer 0
 VASaX.cYVcSAZ

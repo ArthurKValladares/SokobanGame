@@ -23,6 +23,18 @@ static_assert(goldTreeModel + catalog::goldTrees.size() == backgroundIslandModel
 
 constexpr float twoPi = 6.28318530718f;
 
+// The widest island of the kit, at scale one.
+constexpr float widestRadius = [] {
+    float widest = 0.0f;
+    for (const catalog::Island& island : catalog::islands) {
+        widest = std::max(widest, island.radius);
+    }
+    return widest;
+}();
+// The way out of a column across each of its sides, in the order an anchor
+// gives how far the ground falls along them.
+constexpr std::array<Vec2, 4> sideOut { { { 1.0f, 0.0f }, { 0.0f, 1.0f }, { -1.0f, 0.0f }, { 0.0f, -1.0f } } };
+
 // The world grid of one layer of islands: a square lattice with at most one
 // island a cell.
 struct Lattice {
@@ -156,23 +168,57 @@ void addTrees(
         if (random.next() >= share * (0.35f + 1.3f * toward)) {
             continue;
         }
+        // A tree's roots are its own: they run from its trunk toward its
+        // +X, turn down `rootReach` away and hang. So a tree stands that
+        // far from an edge of its column and faces it, and its roots lie
+        // over the edge and down the stone under it. An edge the ground
+        // falls away along is taken if the column has one, the further
+        // the fall the likelier; otherwise any, and the roots go into the
+        // stone next door. tools/make_background_islands.py stands the
+        // far copies' trees the same way.
+        float open = 0.0f;
+        for (const float drop : anchor.drop) {
+            open += drop >= catalog::openDrop ? drop : 0.0f;
+        }
+        std::size_t side = std::min<std::size_t>(
+            static_cast<std::size_t>(random.next() * 4.0f), 3);
+        if (open > 0.0f) {
+            float pick = random.next() * open;
+            for (std::size_t candidate = 0; candidate < sideOut.size(); ++candidate) {
+                if (anchor.drop[candidate] < catalog::openDrop) {
+                    continue;
+                }
+                side = candidate;
+                pick -= anchor.drop[candidate];
+                if (pick < 0.0f) {
+                    break;
+                }
+            }
+        }
         std::size_t model = greenTreeModel +
             std::min<std::size_t>(static_cast<std::size_t>(random.next() *
                     static_cast<float>(catalog::greenTrees.size())),
                 catalog::greenTrees.size() - 1);
-        float yaw = random.next() * twoPi;
         if (anchor.gold && random.next() < 0.7f) {
             model = goldTreeModel + (random.next() < 0.5f ? 0U : 1U);
-        } else if (anchor.rim && random.next() < 0.6f) {
-            // The rim tree leans toward its own +X: point that off the island.
+        } else if (anchor.rim && open > 0.0f && random.next() < 0.6f) {
+            // The rim tree leans the way its roots go: out over the edge.
             model = rimTreeModel;
-            yaw = std::atan2(anchor.y, anchor.x) + random.between(-0.45f, 0.45f);
         }
         const float scale = random.between(1.05f, 1.60f) * source.cell;
+        const Vec2 out = sideOut[side];
+        const float back = anchor.half - catalog::rootReach * scale;
+        // Anywhere along the edge that leaves the roots on it.
+        const float aside = random.between(-1.0f, 1.0f) *
+            std::max(anchor.half - 0.38f * source.cell, 0.0f);
+        const float dx = out.x * back - out.y * aside;
+        const float dy = out.y * back + out.x * aside;
         draws.push_back({
             .model = static_cast<uint32_t>(model),
-            .worldFromModel = worldFromIsland *
-                placed({ anchor.x, anchor.y, anchor.z }, yaw, scale),
+            .worldFromModel = worldFromIsland * placed(
+                { anchor.x + dx, anchor.y + dy,
+                  anchor.z + anchor.leanX * dx + anchor.leanY * dy },
+                static_cast<float>(side) * (twoPi * 0.25f), scale),
             .seed = island.seed,
             .scale = island.scale * scale,
             .sphere = sphere,
@@ -379,8 +425,13 @@ void placeBackgroundIslands(
                 Island island;
                 island.key = key;
                 island.farCopy = layer.farCopies;
-                island.position.x = (static_cast<float>(x) + random.between(0.2f, 0.8f)) * lattice.cell;
-                island.position.y = (static_cast<float>(y) + random.between(0.2f, 0.8f)) * lattice.cell;
+                // An island keeps far enough from the sides of its cell
+                // that the widest two of a layer, in cells side by side,
+                // cannot touch.
+                const float edge = std::clamp(
+                    widestRadius * layer.largest * 1.1f / lattice.cell, 0.2f, 0.45f);
+                island.position.x = (static_cast<float>(x) + random.between(edge, 1.0f - edge)) * lattice.cell;
+                island.position.y = (static_cast<float>(y) + random.between(edge, 1.0f - edge)) * lattice.cell;
                 island.position.z = random.between(layer.bottom, layer.top);
                 island.kind = std::min<uint32_t>(
                     static_cast<uint32_t>(random.next() * static_cast<float>(islandKinds)),

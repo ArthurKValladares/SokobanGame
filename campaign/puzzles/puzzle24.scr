@@ -4,7 +4,7 @@
 @groundpaint {"cell":[6,1,1],"splat":"Wall"}
 @groundpaint {"cell":[6,9,1],"splat":"Wall"}
 @groundpaint {"cell":[6,10,1],"splat":"Wall"}
-@islands {"placed":[{"at":[30.3125,-14.875,-38.5625],"key":495405129,"kind":2,"scale":1.03125,"turn":86.0},{"at":[39.375,-54.25,-70.375],"far":true,"key":4230339276,"kind":1,"scale":1.328125,"turn":197.0},{"at":[-22.75,-51.9375,-74.5],"far":true,"key":2947980622,"kind":1,"scale":1.625,"turn":178.0}],"seed":441320275}
+@islands {"placed":[{"at":[30.3125,-14.875,-38.5625],"key":495405129,"kind":2,"scale":1.03125,"turn":86.0},{"at":[-22.75,-51.9375,-74.5],"far":true,"key":2947980622,"kind":1,"scale":1.625,"turn":178.0},{"at":[22.5625,-66.5625,-79.375],"far":true,"key":612356461,"kind":1,"scale":1.53125,"turn":129.0}],"seed":441320275}
 
 @layer 0
 .ca.AcASZ.aS.

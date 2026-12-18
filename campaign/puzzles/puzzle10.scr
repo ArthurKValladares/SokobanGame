@@ -6,7 +6,7 @@
 @groundpaint {"cell":[4,4,1],"splat":"Wall"}
 @groundpaint {"cell":[4,5,1],"splat":"Wall"}
 @groundpaint {"cell":[4,6,1],"splat":"Wall"}
-@islands {"placed":[{"at":[-16.9375,-27.125,-41.625],"key":1661564173,"kind":2,"scale":0.859375,"turn":214.0},{"at":[29.6875,-16.9375,-45.625],"key":3862626437,"kind":0,"scale":1.109375,"turn":170.0},{"at":[41.875,-52.5625,-69.5],"far":true,"key":1825299245,"kind":1,"scale":1.703125,"turn":106.0},{"at":[-21.0,-34.75,-76.9375],"far":true,"key":1135362528,"kind":0,"scale":1.75,"turn":182.0}],"seed":917490205}
+@islands {"placed":[{"at":[-16.9375,-27.125,-41.625],"key":1661564173,"kind":2,"scale":0.859375,"turn":214.0},{"at":[29.6875,-16.9375,-45.625],"key":3862626437,"kind":0,"scale":1.109375,"turn":170.0},{"at":[36.0,-65.125,-73.0],"far":true,"key":3808356013,"kind":2,"scale":1.484375,"turn":76.0}],"seed":917490205}
 
 @layer 0
 aa..acZSZ

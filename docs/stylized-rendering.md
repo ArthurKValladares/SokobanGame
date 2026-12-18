@@ -286,9 +286,9 @@ under **Tuning > Island shadow**.
 ## Background islands
 
 Other islands float far below the board: stepped stacks of square stone
-columns, a tile wide or two, over a keel of hanging columns, with pale roots
-down their sides, broad-leaved trees on their terraces and loose rocks adrift
-beside them.
+columns, a tile wide or two, over a keel of hanging columns, with
+broad-leaved trees on their terraces, each tree's pale roots hanging down
+the stone under it, and loose rocks adrift beside them.
 They are scenery. They stand in two layers, 30 to 46 tiles under the board
 and 62 to 86, among the sky's cloud banks, so the clouds drift over them
 and the depth takes their colour: the nearer ones keep their greens, the
@@ -310,9 +310,10 @@ first draws a map of what the level covers of the picture its camera opens
 on: a coarse grid, each cell covered or open, from the boxes its tiles
 stand in, its water and its authored faces. It then tries a few hundred
 places in each layer and keeps those from which at least two fifths of an
-island shows past the terrain, most of all toward the picture's edges and
-well apart from one another: at most two nearer islands and three far
-ones, and fewer the less sky the picture has. A level whose picture is all
+island shows past the terrain, most of all toward the picture's edges, and
+never one whose island would overlap another's in the picture, beside it
+or behind it: at most two nearer islands and three far ones, and fewer the
+less sky the picture has. A level whose picture is all
 terrain or water gets none, and draws none.
 
 The game draws what the file holds and never works a place out while it
@@ -328,7 +329,11 @@ asks for.
 The overworld is not baked. Its islands have places on a grid in the
 world that no one sees, and which places are taken follows from the
 screen's width, height and depth; the camera travels there, and the
-islands keep their places as it does.
+islands keep their places as it does. Two islands of a layer cannot touch
+there, each keeping to the middle of its cell of the grid by its own
+width. One may still pass in front of another as the camera moves: which
+islands line up depends on where the camera is, and no fixed places can
+prevent it.
 
 Three thin sheets of mist lie between the cloud banks, 17, 40 and 70 tiles
 under the board. In open sky a sheet holds nothing. It gathers round each

@@ -76,10 +76,10 @@ struct BackgroundIslandBakeSettings {
     // The spacing of the places tried in each layer, in tiles.
     float nearSpacing = 11.0f;
     float farSpacing = 15.0f;
-    // How far apart two kept islands must stand in the picture, as a share
-    // of its height: in the same layer, and one in front of the other.
-    float sameLayerSeparation = 0.5f;
-    float crossLayerSeparation = 0.32f;
+    // No two kept islands overlap in the picture, whichever layers they are
+    // in: this much of it at least is clear between the boxes they fill, as
+    // a share of its height.
+    float gap = 0.03f;
     // How much a place toward the picture's edge is preferred to one in
     // its middle, against the share of the island that shows there.
     float edgePreference = 0.3f;
@@ -104,9 +104,29 @@ struct BackgroundIslandBakeSettings {
     const IsoRenderLayout& layout,
     Vec2 renderExtent);
 
+// The upright box an island fills in the picture: its rim with the rocks
+// and trees round it, its peak and its keel. In picture heights from the
+// picture's middle, x growing rightward.
+struct BackgroundIslandPictureBox {
+    Vec2 minimum {};
+    Vec2 maximum {};
+
+    // Whether less than `gap` of the picture lies between the two.
+    [[nodiscard]] bool within(const BackgroundIslandPictureBox& other, float gap) const
+    {
+        return minimum.x < other.maximum.x + gap && other.minimum.x < maximum.x + gap &&
+            minimum.y < other.maximum.y + gap && other.minimum.y < maximum.y + gap;
+    }
+};
+
+// Nothing for an island any part of which is behind the camera.
+[[nodiscard]] std::optional<BackgroundIslandPictureBox> backgroundIslandPictureBox(
+    const BackgroundIsland& island, const IsoRenderLayout& layout, Vec2 renderExtent);
+
 // The islands for the level `frame` shows as it opens. The same frame and
 // seed always give the same islands, and a different seed tries different
-// places. A frame that draws no sky gets none.
+// places. No two of them overlap in the picture. A frame that draws no sky
+// gets none.
 [[nodiscard]] std::vector<BackgroundIsland> bakeBackgroundIslands(
     const RenderFrameData& frame,
     uint32_t seed,

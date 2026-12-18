@@ -126,10 +126,50 @@ float visibleShare(
     return static_cast<float>(showing) / static_cast<float>(islandSampleCount);
 }
 
+// The box round everything an island shows: rings at its rim, where its
+// loose rocks and the trees that lean off it reach past the stone, at the
+// height of the canopies, round its peak, and round its keel and the roots
+// that hang beside it.
+std::optional<BackgroundIslandPictureBox> pictureBox(
+    const BackgroundIsland& island, const Mat4& clipFromWorld, float aspect)
+{
+    const BackgroundIslandExtent extent = backgroundIslandExtent(island.kind);
+    const float radius = extent.radius * island.scale;
+    BackgroundIslandPictureBox box {
+        { std::numeric_limits<float>::max(), std::numeric_limits<float>::max() },
+        { std::numeric_limits<float>::lowest(), std::numeric_limits<float>::lowest() },
+    };
+    bool whole = true;
+    const auto ring = [&](float reach, float lift) {
+        constexpr std::size_t points = 8;
+        for (std::size_t index = 0; index < points; ++index) {
+            const float angle = twoPi * static_cast<float>(index) / static_cast<float>(points);
+            const std::optional<Vec2> clip = pictureFrom(clipFromWorld, island.position + Vec3 {
+                std::cos(angle) * reach, std::sin(angle) * reach, lift,
+            });
+            if (!clip) {
+                whole = false;
+                return;
+            }
+            const Vec2 place { clip->x * aspect * 0.5f, clip->y * 0.5f };
+            box.minimum = { std::min(box.minimum.x, place.x), std::min(box.minimum.y, place.y) };
+            box.maximum = { std::max(box.maximum.x, place.x), std::max(box.maximum.y, place.y) };
+        }
+    };
+    ring(radius * 1.2f, 0.0f);
+    ring(radius * 1.1f, 3.0f * island.scale);
+    ring(radius * 0.45f, (extent.peak + 1.0f) * island.scale);
+    ring(radius * 1.05f, -0.6f * extent.keelDepth * island.scale);
+    ring(radius * 0.6f, -1.1f * extent.keelDepth * island.scale);
+    if (!whole) {
+        return std::nullopt;
+    }
+    return box;
+}
+
 struct Candidate {
     BackgroundIsland island;
-    // Where its middle falls in the picture, in picture heights.
-    Vec2 place {};
+    BackgroundIslandPictureBox box;
     float share = 0.0f;
     float rank = 0.0f;
 };
@@ -328,6 +368,13 @@ float backgroundIslandVisibleShare(
     return visibleShare(island, cover, isoClipFromWorld(layout, renderExtent));
 }
 
+std::optional<BackgroundIslandPictureBox> backgroundIslandPictureBox(
+    const BackgroundIsland& island, const IsoRenderLayout& layout, Vec2 renderExtent)
+{
+    return pictureBox(island, isoClipFromWorld(layout, renderExtent),
+        std::max(renderExtent.x, 1.0f) / std::max(renderExtent.y, 1.0f));
+}
+
 std::vector<BackgroundIsland> bakeBackgroundIslands(
     const RenderFrameData& frame,
     uint32_t seed,
@@ -352,11 +399,7 @@ std::vector<BackgroundIsland> bakeBackgroundIslands(
         return Vec2 { clip->x * aspect * 0.5f, clip->y * 0.5f };
     };
 
-    struct Kept {
-        Vec2 place;
-        std::size_t layer;
-    };
-    std::array<Kept, backgroundIslandBakeCapacity> kept {};
+    std::array<BackgroundIslandPictureBox, backgroundIslandBakeCapacity> kept {};
     std::size_t keptCount = 0;
     std::vector<Candidate> candidates;
     for (std::size_t layerIndex = 0; layerIndex < backgroundIslandLayers.size(); ++layerIndex) {
@@ -402,10 +445,12 @@ std::vector<BackgroundIsland> bakeBackgroundIslands(
                 island.key = mix(key ^ 0x3c6ef372U);
                 const float preference = random.next();
                 const std::optional<Vec2> middle = place(island.position);
-                if (!middle) {
+                const std::optional<BackgroundIslandPictureBox> box =
+                    pictureBox(island, clipFromWorld, aspect);
+                if (!middle || !box) {
                     continue;
                 }
-                candidate.place = *middle;
+                candidate.box = *box;
                 candidate.share = visibleShare(island, cover, clipFromWorld);
                 if (candidate.share < settings.minimumVisibleShare) {
                     continue;
@@ -428,20 +473,17 @@ std::vector<BackgroundIsland> bakeBackgroundIslands(
             if (taken >= budget || keptCount >= kept.size()) {
                 break;
             }
-            bool crowded = false;
-            for (std::size_t index = 0; index < keptCount; ++index) {
-                const Vec2 apart = candidate.place - kept[index].place;
-                const float separation = kept[index].layer == layerIndex
-                    ? settings.sameLayerSeparation : settings.crossLayerSeparation;
-                if (apart.x * apart.x + apart.y * apart.y < separation * separation) {
-                    crowded = true;
-                    break;
-                }
-            }
+            // The best place first, and then only places whose island
+            // would overlap none already kept: not one beside it in its
+            // own layer, and not one in front of it or behind.
+            const bool crowded = std::any_of(kept.begin(), kept.begin() + keptCount,
+                [&](const BackgroundIslandPictureBox& other) {
+                    return candidate.box.within(other, settings.gap);
+                });
             if (crowded) {
                 continue;
             }
-            kept[keptCount++] = { candidate.place, layerIndex };
+            kept[keptCount++] = candidate.box;
             islands.push_back(candidate.island);
             ++taken;
         }

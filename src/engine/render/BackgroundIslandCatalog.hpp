@@ -7,16 +7,31 @@
 
 namespace sokoban::backgroundIslandCatalog {
 
-// A place a tree may stand, in the island model's own space (Z up, tiles).
+// A column a tree may stand on, in the island model's own space (Z up, tiles).
 struct Anchor {
+    // The middle of the column's top.
     float x;
     float y;
     float z;
+    // Half the column's width.
+    float half;
+    // How its top leans: the rise for one tile along X and along Y.
+    float leanX;
+    float leanY;
+    // How far the ground falls away along its +X, +Y, -X and -Y sides.
+    float drop[4];
     // On the island's rim, where a tree may lean out over the edge.
     bool rim;
     // Where the island's moss has turned gold.
     bool gold;
 };
+
+// A tree's roots leave its trunk toward its own +X, cross the ground to an edge this
+// far from the foot of the trunk at scale one, and hang down the face under it. A
+// tree stands that far from an edge of its column, facing it.
+inline constexpr float rootReach = 0.360f;
+// A side of a column is open to roots when the ground falls at least this far along it.
+inline constexpr float openDrop = 0.800f;
 
 struct Island {
     std::string_view body;
@@ -33,119 +48,119 @@ struct Island {
 };
 
 inline constexpr Anchor anchors01[] = {
-    { -4.500f, -0.500f, 0.146f, true, false },
-    { -4.000f, 1.000f, 0.179f, false, false },
-    { -3.000f, -1.000f, 1.004f, false, false },
-    { -3.500f, 2.500f, 0.134f, true, false },
-    { -2.500f, -2.500f, 1.233f, true, false },
-    { -2.500f, 0.500f, 0.974f, false, false },
-    { -2.500f, 1.500f, 0.087f, false, false },
-    { -2.500f, 2.500f, 0.096f, true, false },
-    { -2.500f, 3.500f, 0.279f, true, false },
-    { -1.000f, 1.000f, 1.111f, false, false },
-    { -1.500f, 2.500f, 0.177f, true, false },
-    { -1.500f, 3.500f, 0.198f, false, false },
-    { -1.500f, 4.500f, 0.111f, false, false },
-    { -1.500f, 5.500f, 0.129f, true, false },
-    { -0.500f, 2.500f, -0.026f, false, false },
-    { 0.000f, 4.000f, 0.125f, false, false },
-    { -0.500f, 5.500f, -0.077f, false, false },
-    { 0.500f, -2.500f, 2.780f, false, false },
-    { 0.500f, -0.500f, 3.512f, false, false },
-    { 0.500f, 0.500f, 1.347f, false, false },
-    { 0.500f, 1.500f, 0.115f, false, false },
-    { 0.500f, 2.500f, -0.122f, false, false },
-    { 0.500f, 5.500f, -0.093f, true, false },
-    { 1.500f, -3.500f, -0.008f, true, false },
-    { 1.500f, -2.500f, 1.487f, true, false },
-    { 1.500f, -1.500f, 1.122f, false, false },
-    { 1.500f, -0.500f, 1.427f, false, false },
-    { 1.500f, 0.500f, 0.055f, false, false },
-    { 1.500f, 1.500f, -0.140f, false, false },
-    { 1.500f, 2.500f, 0.018f, false, false },
-    { 1.500f, 3.500f, -0.274f, false, false },
-    { 1.500f, 4.500f, 0.086f, false, false },
-    { 2.500f, -2.500f, 0.207f, true, false },
-    { 2.500f, -1.500f, -0.002f, true, false },
-    { 2.500f, -0.500f, 0.071f, false, false },
-    { 2.500f, 0.500f, -0.144f, false, false },
-    { 2.500f, 1.500f, 0.195f, true, false },
-    { 2.500f, 2.500f, 0.216f, false, false },
-    { 2.500f, 3.500f, -0.112f, false, false },
-    { 2.500f, 4.500f, -0.113f, true, false },
-    { 3.500f, -0.500f, 0.193f, true, false },
+    { -4.500f, -0.500f, 0.146f, 0.500f, -0.0473f, 0.0399f, { 0.000f, 0.000f, 6.296f, 6.248f }, true, false },
+    { -4.000f, 1.000f, 0.179f, 1.000f, 0.0222f, 0.0152f, { 0.000f, 0.014f, 4.807f, 0.000f }, false, false },
+    { -3.000f, -1.000f, 1.004f, 1.000f, 0.0182f, 0.0112f, { 0.000f, 0.047f, 0.855f, 0.000f }, false, false },
+    { -3.500f, 2.500f, 0.134f, 0.500f, -0.0464f, -0.0461f, { 0.024f, 5.753f, 5.800f, 0.000f }, true, false },
+    { -2.500f, -2.500f, 1.233f, 0.500f, 0.0353f, -0.0138f, { 0.000f, 0.216f, 5.149f, 5.163f }, true, false },
+    { -2.500f, 0.500f, 0.974f, 0.500f, 0.0329f, 0.0091f, { 0.000f, 0.836f, 0.761f, 0.000f }, false, false },
+    { -2.500f, 1.500f, 0.087f, 0.500f, -0.0414f, -0.0371f, { 0.000f, 0.000f, 0.000f, 0.000f }, false, false },
+    { -2.500f, 2.500f, 0.096f, 0.500f, 0.0346f, -0.0309f, { 0.000f, 0.000f, 0.000f, 0.005f }, true, false },
+    { -2.500f, 3.500f, 0.279f, 0.500f, -0.0186f, 0.0314f, { 0.058f, 4.591f, 4.578f, 0.156f }, true, false },
+    { -1.000f, 1.000f, 1.111f, 1.000f, 0.0447f, 0.0000f, { 0.000f, 0.914f, 0.071f, 0.000f }, false, false },
+    { -1.500f, 2.500f, 0.177f, 0.500f, 0.0134f, 0.0360f, { 0.185f, 0.000f, 0.023f, 0.000f }, true, false },
+    { -1.500f, 3.500f, 0.198f, 0.500f, -0.0239f, 0.0289f, { 0.034f, 0.063f, 0.000f, 0.000f }, false, false },
+    { -1.500f, 4.500f, 0.111f, 0.500f, 0.0320f, -0.0210f, { 0.032f, 0.000f, 4.907f, 0.000f }, false, false },
+    { -1.500f, 5.500f, 0.129f, 0.500f, 0.0121f, -0.0117f, { 0.211f, 7.214f, 7.214f, 0.025f }, true, false },
+    { -0.500f, 2.500f, -0.026f, 0.500f, -0.0308f, 0.0186f, { 0.053f, 0.000f, 0.000f, 0.000f }, false, false },
+    { 0.000f, 4.000f, 0.125f, 1.000f, 0.0202f, -0.0322f, { 0.028f, 0.166f, 0.000f, 0.138f }, false, false },
+    { -0.500f, 5.500f, -0.077f, 0.500f, 0.0373f, 0.0287f, { 0.045f, 3.698f, 0.000f, 0.000f }, false, false },
+    { 0.500f, -2.500f, 2.780f, 0.500f, -0.0395f, -0.0009f, { 1.244f, 0.000f, 0.000f, 7.803f }, false, false },
+    { 0.500f, -0.500f, 3.512f, 0.500f, -0.0450f, -0.0330f, { 2.054f, 2.145f, 0.000f, 0.000f }, false, false },
+    { 0.500f, 0.500f, 1.347f, 0.500f, -0.0068f, 0.0335f, { 1.282f, 1.230f, 0.178f, 0.000f }, false, false },
+    { 0.500f, 1.500f, 0.115f, 0.500f, -0.0208f, -0.0241f, { 0.219f, 0.242f, 0.000f, 0.000f }, false, false },
+    { 0.500f, 2.500f, -0.122f, 0.500f, -0.0318f, 0.0433f, { 0.000f, 0.000f, 0.000f, 0.000f }, false, false },
+    { 0.500f, 5.500f, -0.093f, 0.500f, 0.0307f, 0.0193f, { 5.571f, 5.560f, 0.000f, 0.000f }, true, false },
+    { 1.500f, -3.500f, -0.008f, 0.500f, -0.0255f, 0.0406f, { 6.153f, 0.000f, 6.179f, 6.153f }, true, false },
+    { 1.500f, -2.500f, 1.487f, 0.500f, -0.0108f, 0.0467f, { 1.237f, 0.359f, 0.000f, 1.444f }, true, false },
+    { 1.500f, -1.500f, 1.122f, 0.500f, 0.0340f, -0.0151f, { 1.132f, 0.000f, 0.000f, 0.000f }, false, false },
+    { 1.500f, -0.500f, 1.427f, 0.500f, -0.0028f, -0.0455f, { 1.341f, 1.333f, 0.000f, 0.317f }, false, false },
+    { 1.500f, 0.500f, 0.055f, 0.500f, 0.0251f, -0.0056f, { 0.192f, 0.177f, 0.000f, 0.000f }, false, false },
+    { 1.500f, 1.500f, -0.140f, 0.500f, -0.0172f, 0.0114f, { 0.000f, 0.000f, 0.000f, 0.000f }, false, false },
+    { 1.500f, 2.500f, 0.018f, 0.500f, -0.0208f, 0.0135f, { 0.000f, 0.286f, 0.151f, 0.144f }, false, false },
+    { 1.500f, 3.500f, -0.274f, 0.500f, -0.0030f, -0.0089f, { 0.000f, 0.000f, 0.000f, 0.000f }, false, false },
+    { 1.500f, 4.500f, 0.086f, 0.500f, -0.0018f, -0.0028f, { 0.206f, 5.303f, 0.000f, 0.366f }, false, false },
+    { 2.500f, -2.500f, 0.207f, 0.500f, 0.0184f, -0.0481f, { 7.189f, 0.196f, 0.000f, 7.218f }, true, false },
+    { 2.500f, -1.500f, -0.002f, 0.500f, 0.0270f, 0.0308f, { 7.797f, 0.000f, 0.000f, 0.000f }, true, false },
+    { 2.500f, -0.500f, 0.071f, 0.500f, 0.0043f, -0.0139f, { 0.000f, 0.227f, 0.000f, 0.053f }, false, false },
+    { 2.500f, 0.500f, -0.144f, 0.500f, 0.0151f, 0.0493f, { 4.773f, 0.000f, 0.000f, 0.000f }, false, false },
+    { 2.500f, 1.500f, 0.195f, 0.500f, -0.0251f, 0.0235f, { 7.494f, 0.000f, 0.351f, 0.283f }, true, false },
+    { 2.500f, 2.500f, 0.216f, 0.500f, 0.0081f, -0.0342f, { 6.689f, 0.296f, 0.180f, 0.009f }, false, false },
+    { 2.500f, 3.500f, -0.112f, 0.500f, 0.0074f, -0.0291f, { 5.947f, 0.000f, 0.150f, 0.000f }, false, false },
+    { 2.500f, 4.500f, -0.113f, 0.500f, 0.0354f, -0.0237f, { 4.816f, 4.780f, 0.000f, 0.011f }, true, false },
+    { 3.500f, -0.500f, 0.193f, 0.500f, -0.0265f, 0.0079f, { 4.507f, 4.515f, 0.122f, 4.507f }, true, false },
 };
 
 inline constexpr Anchor anchors02[] = {
-    { -4.500f, 0.500f, -0.223f, true, false },
-    { -3.500f, -0.500f, 0.012f, false, false },
-    { -3.500f, 0.500f, 0.175f, false, false },
-    { -3.500f, 1.500f, -0.021f, false, false },
-    { -3.500f, 2.500f, -0.178f, true, false },
-    { -2.500f, -0.500f, -0.220f, false, false },
-    { -2.500f, 0.500f, 0.052f, false, false },
-    { -2.500f, 1.500f, 0.044f, false, false },
-    { -2.500f, 2.500f, -0.193f, true, false },
-    { -1.500f, -1.500f, 0.152f, true, false },
-    { -1.500f, -0.500f, -0.167f, false, false },
-    { -1.500f, 0.500f, 0.159f, false, false },
-    { -1.500f, 1.500f, 1.142f, false, false },
-    { -1.500f, 2.500f, -0.273f, true, false },
-    { -0.500f, -2.500f, 0.009f, false, false },
-    { -0.500f, -1.500f, -0.095f, false, false },
-    { -0.500f, -0.500f, 1.219f, false, false },
-    { -0.500f, 0.500f, 3.598f, false, false },
-    { -0.500f, 2.500f, 1.313f, false, false },
-    { -0.500f, 3.500f, -0.147f, true, false },
-    { -0.500f, 4.500f, 0.031f, true, false },
-    { 0.500f, -2.500f, -0.000f, true, false },
-    { 1.000f, -1.000f, -0.203f, false, false },
-    { 0.500f, 2.500f, 2.748f, false, false },
-    { 0.500f, 3.500f, -0.069f, false, false },
-    { 0.500f, 4.500f, 0.106f, true, false },
-    { 2.000f, 1.000f, 2.688f, false, false },
-    { 1.500f, 2.500f, 1.210f, false, false },
-    { 1.500f, 3.500f, -0.132f, true, false },
-    { 2.500f, -1.500f, 0.207f, false, false },
-    { 2.500f, -0.500f, -0.212f, false, false },
-    { 3.500f, -1.500f, -0.150f, true, false },
-    { 3.500f, -0.500f, 0.247f, false, false },
-    { 3.500f, 0.500f, 0.154f, true, false },
+    { -4.500f, 0.500f, -0.223f, 0.500f, -0.0461f, -0.0374f, { 0.000f, 3.044f, 3.090f, 3.081f }, true, false },
+    { -3.500f, -0.500f, 0.012f, 0.500f, 0.0071f, -0.0303f, { 0.226f, 0.000f, 6.598f, 6.628f }, false, false },
+    { -3.500f, 0.500f, 0.175f, 0.500f, 0.0087f, -0.0482f, { 0.138f, 0.145f, 0.411f, 0.201f }, false, false },
+    { -3.500f, 1.500f, -0.021f, 0.500f, -0.0152f, -0.0313f, { 0.000f, 0.128f, 5.299f, 0.000f }, false, false },
+    { -3.500f, 2.500f, -0.178f, 0.500f, -0.0166f, -0.0254f, { 0.001f, 3.517f, 3.533f, 0.000f }, true, false },
+    { -2.500f, -0.500f, -0.220f, 0.500f, -0.0015f, -0.0139f, { 0.000f, 0.000f, 0.000f, 5.192f }, false, false },
+    { -2.500f, 0.500f, 0.052f, 0.500f, 0.0351f, -0.0352f, { 0.000f, 0.000f, 0.000f, 0.278f }, false, false },
+    { -2.500f, 1.500f, 0.044f, 0.500f, 0.0019f, 0.0303f, { 0.000f, 0.241f, 0.041f, 0.000f }, false, false },
+    { -2.500f, 2.500f, -0.193f, 0.500f, -0.0019f, -0.0179f, { 0.044f, 3.877f, 0.000f, 0.000f }, true, false },
+    { -1.500f, -1.500f, 0.152f, 0.500f, -0.0484f, 0.0477f, { 0.212f, 0.326f, 9.018f, 8.970f }, true, false },
+    { -1.500f, -0.500f, -0.167f, 0.500f, -0.0334f, -0.0173f, { 0.000f, 0.000f, 0.069f, 0.000f }, false, false },
+    { -1.500f, 0.500f, 0.159f, 0.500f, -0.0215f, 0.0121f, { 0.000f, 0.000f, 0.076f, 0.322f }, false, false },
+    { -1.500f, 1.500f, 1.142f, 0.500f, 0.0205f, -0.0227f, { 0.000f, 1.410f, 1.060f, 0.967f }, false, false },
+    { -1.500f, 2.500f, -0.273f, 0.500f, -0.0088f, 0.0443f, { 0.000f, 4.339f, 0.000f, 0.000f }, true, false },
+    { -0.500f, -2.500f, 0.009f, 0.500f, -0.0032f, 0.0069f, { 0.000f, 0.113f, 5.807f, 5.804f }, false, false },
+    { -0.500f, -1.500f, -0.095f, 0.500f, 0.0063f, 0.0221f, { 0.130f, 0.000f, 0.000f, 0.000f }, false, false },
+    { -0.500f, -0.500f, 1.219f, 0.500f, 0.0317f, -0.0079f, { 1.463f, 0.000f, 1.381f, 1.294f }, false, false },
+    { -0.500f, 0.500f, 3.598f, 0.500f, -0.0340f, 0.0076f, { 0.000f, 0.000f, 3.465f, 2.347f }, false, false },
+    { -0.500f, 2.500f, 1.313f, 0.500f, -0.0034f, -0.0425f, { 0.000f, 1.453f, 1.548f, 0.000f }, false, false },
+    { -0.500f, 3.500f, -0.147f, 0.500f, -0.0189f, 0.0463f, { 0.000f, 0.000f, 3.120f, 0.000f }, true, false },
+    { -0.500f, 4.500f, 0.031f, 0.500f, 0.0160f, 0.0210f, { 0.000f, 6.385f, 6.364f, 0.126f }, true, false },
+    { 0.500f, -2.500f, -0.000f, 0.500f, -0.0428f, -0.0004f, { 6.557f, 0.181f, 0.010f, 6.558f }, true, false },
+    { 1.000f, -1.000f, -0.203f, 1.000f, 0.0296f, 0.0002f, { 0.000f, 0.000f, 0.000f, 0.000f }, false, false },
+    { 0.500f, 2.500f, 2.748f, 0.500f, 0.0398f, -0.0144f, { 1.563f, 2.819f, 1.403f, 0.000f }, false, false },
+    { 0.500f, 3.500f, -0.069f, 0.500f, 0.0272f, 0.0322f, { 0.051f, 0.000f, 0.066f, 0.000f }, false, false },
+    { 0.500f, 4.500f, 0.106f, 0.500f, 0.0308f, -0.0284f, { 4.741f, 4.711f, 0.027f, 0.171f }, true, false },
+    { 2.000f, 1.000f, 2.688f, 1.000f, -0.0408f, -0.0125f, { 2.474f, 1.453f, 0.000f, 2.849f }, false, false },
+    { 1.500f, 2.500f, 1.210f, 0.500f, 0.0400f, 0.0156f, { 5.203f, 1.323f, 0.000f, 0.000f }, false, false },
+    { 1.500f, 3.500f, -0.132f, 0.500f, -0.0496f, 0.0350f, { 4.817f, 4.852f, 0.000f, 0.000f }, true, false },
+    { 2.500f, -1.500f, 0.207f, 0.500f, 0.0030f, -0.0164f, { 0.347f, 0.416f, 0.370f, 6.410f }, false, false },
+    { 2.500f, -0.500f, -0.212f, 0.500f, 0.0194f, 0.0262f, { 0.000f, 0.000f, 0.000f, 0.000f }, false, false },
+    { 3.500f, -1.500f, -0.150f, 0.500f, -0.0054f, -0.0335f, { 3.347f, 0.000f, 0.000f, 3.381f }, true, false },
+    { 3.500f, -0.500f, 0.247f, 0.500f, -0.0418f, -0.0163f, { 6.892f, 0.073f, 0.449f, 0.404f }, false, false },
+    { 3.500f, 0.500f, 0.154f, 0.500f, -0.0408f, -0.0227f, { 5.086f, 5.086f, 0.000f, 0.000f }, true, false },
 };
 
 inline constexpr Anchor anchors03[] = {
-    { -2.250f, -0.450f, 0.131f, true, false },
-    { -2.250f, 0.450f, 0.110f, true, false },
-    { -2.250f, 1.350f, -0.242f, true, false },
-    { -2.250f, 2.250f, -0.132f, true, false },
-    { -1.350f, -1.350f, -0.112f, true, false },
-    { -1.350f, -0.450f, -0.217f, false, false },
-    { -1.350f, 0.450f, 1.170f, false, false },
-    { -1.350f, 1.350f, 1.009f, false, false },
-    { -1.350f, 2.250f, -0.168f, false, false },
-    { -1.350f, 3.150f, 0.224f, true, false },
-    { -0.450f, -2.250f, -0.239f, false, false },
-    { 0.000f, -0.900f, -0.174f, false, false },
-    { -0.450f, 0.450f, 4.487f, false, false },
-    { -0.450f, 2.250f, 2.482f, false, false },
-    { -0.450f, 3.150f, -0.228f, true, false },
-    { 0.450f, -2.250f, -0.249f, false, false },
-    { 0.450f, 3.150f, 0.163f, true, false },
-    { 1.350f, -3.150f, -0.038f, true, false },
-    { 1.350f, -2.250f, -0.088f, false, false },
-    { 1.350f, -1.350f, -0.194f, false, false },
-    { 1.800f, 0.000f, 1.112f, false, false },
-    { 1.350f, 3.150f, -0.176f, true, false },
-    { 2.700f, -2.700f, -0.128f, false, false },
-    { 2.250f, -1.350f, -0.082f, false, false },
-    { 2.250f, 1.350f, 1.113f, true, false },
-    { 3.150f, -1.350f, -0.093f, false, false },
-    { 3.150f, -0.450f, -0.182f, false, false },
-    { 3.150f, 0.450f, -0.125f, true, false },
-    { 4.050f, -3.150f, 0.141f, true, false },
-    { 4.050f, -2.250f, 0.059f, false, false },
-    { 4.050f, -1.350f, 0.026f, false, false },
-    { 4.050f, -0.450f, -0.086f, true, false },
+    { -2.250f, -0.450f, 0.131f, 0.450f, 0.0225f, -0.0037f, { 0.353f, 0.000f, 6.492f, 6.495f }, true, false },
+    { -2.250f, 0.450f, 0.110f, 0.450f, -0.0455f, -0.0270f, { 0.000f, 0.283f, 7.144f, 0.000f }, true, false },
+    { -2.250f, 1.350f, -0.242f, 0.450f, 0.0459f, -0.0348f, { 0.000f, 0.000f, 6.021f, 0.000f }, true, false },
+    { -2.250f, 2.250f, -0.132f, 0.450f, -0.0241f, 0.0204f, { 0.000f, 3.092f, 3.095f, 0.085f }, true, false },
+    { -1.350f, -1.350f, -0.112f, 0.450f, 0.0073f, 0.0260f, { 0.051f, 0.107f, 8.023f, 8.023f }, true, false },
+    { -1.350f, -0.450f, -0.217f, 0.450f, 0.0021f, -0.0173f, { 0.000f, 0.000f, 0.000f, 0.000f }, false, false },
+    { -1.350f, 0.450f, 1.170f, 0.450f, -0.0093f, -0.0437f, { 0.000f, 0.108f, 1.077f, 1.409f }, false, false },
+    { -1.350f, 1.350f, 1.009f, 0.450f, -0.0380f, -0.0450f, { 0.000f, 1.174f, 1.243f, 0.000f }, false, false },
+    { -1.350f, 2.250f, -0.168f, 0.450f, -0.0411f, 0.0421f, { 0.000f, 0.000f, 0.000f, 0.000f }, false, false },
+    { -1.350f, 3.150f, 0.224f, 0.450f, 0.0223f, 0.0097f, { 0.414f, 6.471f, 6.462f, 0.340f }, true, false },
+    { -0.450f, -2.250f, -0.239f, 0.450f, -0.0195f, -0.0111f, { 0.013f, 0.000f, 6.166f, 6.158f }, false, false },
+    { 0.000f, -0.900f, -0.174f, 0.900f, 0.0103f, -0.0145f, { 0.000f, 0.000f, 0.000f, 0.064f }, false, false },
+    { -0.450f, 0.450f, 4.487f, 0.450f, -0.0271f, 0.0228f, { 0.000f, 0.047f, 3.303f, 4.652f }, false, false },
+    { -0.450f, 2.250f, 2.482f, 0.450f, -0.0246f, -0.0359f, { 0.000f, 2.661f, 2.645f, 0.000f }, false, false },
+    { -0.450f, 3.150f, -0.228f, 0.450f, -0.0498f, -0.0473f, { 0.000f, 3.026f, 0.000f, 0.000f }, true, false },
+    { 0.450f, -2.250f, -0.249f, 0.450f, 0.0315f, -0.0060f, { 0.000f, 0.000f, 0.000f, 7.602f }, false, false },
+    { 0.450f, 3.150f, 0.163f, 0.450f, -0.0188f, -0.0443f, { 0.312f, 4.614f, 0.420f, 0.000f }, true, false },
+    { 1.350f, -3.150f, -0.038f, 0.450f, -0.0225f, 0.0064f, { 0.039f, 0.029f, 4.851f, 4.831f }, true, false },
+    { 1.350f, -2.250f, -0.088f, 0.450f, 0.0381f, 0.0073f, { 0.000f, 0.060f, 0.124f, 0.000f }, false, false },
+    { 1.350f, -1.350f, -0.194f, 0.450f, -0.0336f, -0.0386f, { 0.000f, 0.000f, 0.000f, 0.000f }, false, false },
+    { 1.800f, 0.000f, 1.112f, 0.900f, 0.0400f, 0.0305f, { 1.255f, 0.000f, 0.000f, 1.183f }, false, false },
+    { 1.350f, 3.150f, -0.176f, 0.450f, 0.0419f, 0.0388f, { 4.599f, 4.597f, 0.000f, 0.000f }, true, false },
+    { 2.700f, -2.700f, -0.128f, 0.900f, -0.0490f, 0.0425f, { 0.000f, 0.000f, 0.000f, 6.773f }, false, false },
+    { 2.250f, -1.350f, -0.082f, 0.450f, -0.0068f, -0.0448f, { 0.000f, 0.000f, 0.128f, 0.000f }, false, false },
+    { 2.250f, 1.350f, 1.113f, 0.450f, -0.0438f, 0.0291f, { 6.149f, 6.175f, 0.000f, 0.000f }, true, false },
+    { 3.150f, -1.350f, -0.093f, 0.450f, 0.0036f, 0.0412f, { 0.000f, 0.088f, 0.000f, 0.000f }, false, false },
+    { 3.150f, -0.450f, -0.182f, 0.450f, -0.0225f, -0.0173f, { 0.000f, 0.000f, 0.000f, 0.000f }, false, false },
+    { 3.150f, 0.450f, -0.125f, 0.450f, -0.0259f, -0.0133f, { 4.785f, 4.785f, 0.000f, 0.070f }, true, false },
+    { 4.050f, -3.150f, 0.141f, 0.450f, -0.0406f, 0.0094f, { 4.369f, 0.059f, 0.335f, 4.369f }, true, false },
+    { 4.050f, -2.250f, 0.059f, 0.450f, 0.0347f, 0.0150f, { 5.322f, 0.027f, 0.184f, 0.000f }, false, false },
+    { 4.050f, -1.350f, 0.026f, 0.450f, 0.0344f, -0.0290f, { 4.015f, 0.072f, 0.071f, 0.000f }, false, false },
+    { 4.050f, -0.450f, -0.086f, 0.450f, 0.0149f, -0.0401f, { 5.781f, 5.767f, 0.090f, 0.000f }, true, false },
 };
 
 inline constexpr std::array<Island, 3> islands { {
@@ -154,7 +169,8 @@ inline constexpr std::array<Island, 3> islands { {
     { "BackgroundIsland03", "BackgroundIsland03_rocks", "BackgroundIsland03_far", 4.50f, 9.00f, 10.80f, 0.90f, anchors03, 32 },
 } };
 
-// 01 round, 02 broad, 03 tall, 04 leans out toward +X; 05 and 06 are gold.
+// 01 round, 02 broad, 03 tall, 04 leans out toward +X; 05 and 06 are gold. All have
+// their roots toward +X.
 inline constexpr std::array<std::string_view, 3> greenTrees { {
     "BackgroundTree01", "BackgroundTree02", "BackgroundTree03",
 } };

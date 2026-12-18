@@ -1,12 +1,13 @@
 // The bake that decides where a Floating level's background islands stand:
 // that the map of what the level covers of its picture is right, that every
-// island the bake keeps shows past the terrain, that a level and a seed
-// always give the same islands, that a Grounded level gets none, and that
-// baking a campaign's puzzles where they lie changes each file once.
+// island the bake keeps shows past the terrain and overlaps no other in the
+// picture, that a level and a seed always give the same islands, that a
+// Grounded level gets none, and that baking a campaign's puzzles where they
+// lie changes each file once.
 //
 // With the shipped campaign at hand it also holds every shipped puzzle to
-// the bake it was saved with: a Floating puzzle carries islands, and none of
-// them has ended up behind the board.
+// the bake it was saved with: a Floating puzzle carries islands, none of
+// them has ended up behind the board, and no two of them overlap.
 
 #include "TestAssetRoot.hpp"
 #include "TestHarness.hpp"
@@ -111,6 +112,23 @@ void testTheCoverMapMarksWhatAnOutlineCovers()
     CHECK(none.covered({ 0.0f, 0.0f }) && none.coveredShare() == 1.0f);
 }
 
+void testPictureBoxesKnowWhenTheyAreTooClose()
+{
+    TEST("pictureBoxesKnowWhenTheyAreTooClose");
+    const BackgroundIslandPictureBox box { { -0.2f, -0.1f }, { 0.2f, 0.3f } };
+    const BackgroundIslandPictureBox inside { { -0.1f, 0.0f }, { 0.1f, 0.1f } };
+    const BackgroundIslandPictureBox beside { { 0.25f, -0.1f }, { 0.5f, 0.3f } };
+    const BackgroundIslandPictureBox above { { -0.2f, 0.36f }, { 0.2f, 0.6f } };
+    const BackgroundIslandPictureBox cornerwise { { 0.25f, 0.36f }, { 0.5f, 0.6f } };
+    CHECK(box.within(box, 0.0f) && box.within(inside, 0.0f) && inside.within(box, 0.0f));
+    // Clear of one another, until more room is asked for than there is.
+    CHECK(!box.within(beside, 0.0f) && !beside.within(box, 0.04f));
+    CHECK(box.within(beside, 0.06f) && beside.within(box, 0.06f));
+    CHECK(!box.within(above, 0.05f) && box.within(above, 0.07f));
+    // Apart along either way is apart.
+    CHECK(!box.within(cornerwise, 0.055f) && box.within(cornerwise, 0.07f));
+}
+
 void testSeedsFromNamesAreSteadyAndNeverZero()
 {
     TEST("seedsFromNamesAreSteadyAndNeverZero");
@@ -161,6 +179,15 @@ void testEveryBakedIslandShowsPastTheBoard(const AssetManifest& manifest)
         }
         CHECK(keys.size() == islands->size());
         CHECK(nearer <= settings.nearIslands && farther <= settings.farIslands);
+        // No island overlaps another in the picture, in its layer or out.
+        for (std::size_t a = 0; a < islands->size(); ++a) {
+            const auto first = backgroundIslandPictureBox((*islands)[a], layout, settings.pictureExtent);
+            CHECK(first.has_value());
+            for (std::size_t b = a + 1; first && b < islands->size(); ++b) {
+                const auto second = backgroundIslandPictureBox((*islands)[b], layout, settings.pictureExtent);
+                CHECK(second && !first->within(*second, settings.gap));
+            }
+        }
         // The same level and seed give the same islands.
         CHECK(bakeBackgroundIslands(definition, manifest, seed) == islands);
         CHECK(bakeBackgroundIslands(frame, seed) == *islands);
@@ -168,6 +195,20 @@ void testEveryBakedIslandShowsPastTheBoard(const AssetManifest& manifest)
     CHECK(placed >= 10);
     // A different seed tries different places.
     CHECK(bakeBackgroundIslands(definition, manifest, 1) != bakeBackgroundIslands(definition, manifest, 2));
+
+    // With no gap asked for they may stand closer, and so more may fit; with
+    // a picture's width asked for, one is all there is room for.
+    BackgroundIslandBakeSettings close;
+    close.gap = 0.0f;
+    BackgroundIslandBakeSettings lonely;
+    lonely.gap = 4.0f;
+    std::size_t closer = 0, apart = 0;
+    for (const uint32_t seed : { 1U, 2U, 77U, 4242U, 0xfeedf00dU }) {
+        closer += bakeBackgroundIslands(frame, seed, close).size();
+        apart += bakeBackgroundIslands(frame, seed).size();
+        CHECK(bakeBackgroundIslands(frame, seed, lonely).size() == 1);
+    }
+    CHECK(closer >= apart);
 
     // An island straight under the middle of the board is hidden by it, and
     // one far to the side is in the open.
@@ -333,11 +374,19 @@ void testEveryShippedPuzzleIsBaked(const AssetManifest& manifest, const std::fil
         const TerrainCoverMap cover = terrainCoverMap(
             frame, layout, settings.pictureExtent, settings.mapWidth, settings.mapHeight);
         CHECK(frame.backgroundIslandCount == definition.backgroundIslands.islands->size());
-        for (const BackgroundIsland& island : *definition.backgroundIslands.islands) {
+        const auto& baked = *definition.backgroundIslands.islands;
+        for (std::size_t index = 0; index < baked.size(); ++index) {
             ++islands;
-            const float share = backgroundIslandVisibleShare(island, cover, layout, settings.pictureExtent);
+            const float share = backgroundIslandVisibleShare(baked[index], cover, layout, settings.pictureExtent);
             CHECK_MESSAGE(share >= settings.minimumVisibleShare * 0.6f,
                 (name + " has an island behind its board: run sokoban --bake-background-islands").c_str());
+            const auto box = backgroundIslandPictureBox(baked[index], layout, settings.pictureExtent);
+            CHECK(box.has_value());
+            for (std::size_t other = index + 1; box && other < baked.size(); ++other) {
+                const auto next = backgroundIslandPictureBox(baked[other], layout, settings.pictureExtent);
+                CHECK_MESSAGE(next && !box->within(*next, settings.gap * 0.5f),
+                    (name + " has islands that overlap: run sokoban --bake-background-islands").c_str());
+            }
         }
     }
     CHECK(puzzles > 0);
@@ -349,6 +398,7 @@ void testEveryShippedPuzzleIsBaked(const AssetManifest& manifest, const std::fil
 int main()
 {
     testTheCoverMapMarksWhatAnOutlineCovers();
+    testPictureBoxesKnowWhenTheyAreTooClose();
     testSeedsFromNamesAreSteadyAndNeverZero();
 
     const auto root = configuredTestAssetRoot();

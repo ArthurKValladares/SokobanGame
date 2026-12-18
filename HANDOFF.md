@@ -45,6 +45,52 @@ remains release-signoff work in
 
 ## Current validation and limitations
 
+- Islands that do not overlap, and roots that belong to trees, 2026-12-18.
+  The bake kept two islands apart by a fixed distance between their
+  middles, which let a large one overlap its neighbour or stand in front
+  of one in the other layer. It now keeps a place only if its island's
+  `BackgroundIslandPictureBox` is clear of every kept island's by 3% of
+  the picture's height (`BackgroundIslandBakeSettings::gap`, in place of
+  the two separations). All thirty shipped puzzles were baked again:
+  seventeen files changed and they hold 61 islands where they held 73, from
+  none to five a puzzle; puzzle 29, two small boards in open sky, has
+  three where it had five. In the overworld's world grid two islands of a
+  layer could touch; each now keeps to the middle of its cell by 1.1 times
+  the widest island's radius at the layer's largest scale. The overworld
+  can still show one island in front of another, since that depends on
+  where its camera is. The roots were part of each island's body, on a
+  share of its open edges, and so hung where no tree stood. They are now
+  part of each tree model (two or three that hang 1.1 to 5.4 tiles at scale
+  one, and two short ones that go into the ground), and a tree is stood
+  `rootReach` from an edge of its column so that they lie on the stone:
+  see the contract below. The catalogue's anchors carry what that needs
+  (half the column's width, its lean, the fall along each side), the body
+  models lost their roots (1,200, 908 and 910 triangles) and the trees
+  gained theirs (3,500 to 4,300). Trees now face one of four ways on their
+  island and stand off the middle of their columns. Built as `ci-debug` on
+  Ubuntu 24.04 with GCC 13 and run on lavapipe under Xvfb, on a machine
+  that ran the water tests in 45 seconds where the day before's ran them
+  in 37: of 167 tests 163 passed. `maker_thumbnail_gpu` and
+  `puzzle_editor_debug_ui` fail as in the entries below, and `vulkan_smoke`
+  and `rock_scratches` ran into CTest's limits of 30 and 60 seconds; run by
+  hand both passed, in 35 and 57 seconds. `background_islands` now checks
+  that every tree of every island kind, over twelve arrangements each,
+  faces squarely along X or Y from exactly `rootReach` times its scale
+  short of an edge of the one column it is over, an open edge wherever the
+  column has one, and that no two islands of a world-grid layer touch over
+  forty seeds; `background_island_bake` that no two baked islands' boxes
+  come within the gap, for five seeds on a test board and, at half the
+  gap, for every shipped puzzle. Puzzles 28 and 29 were captured at 1280
+  by 720 with `--require-validation` and no error: five and three islands,
+  none overlapping another, and on the island in the middle of puzzle 29,
+  enlarged three times, each root starts under a trunk, crosses the edge of
+  its column and hangs down the face. The kit was again built headless
+  with `bpy` 5.1; the previous one is in
+  `Claude outputs/background-islands/kit-before-roots-on-trees/`. Not built
+  with MSVC, not run on a hardware GPU, not seen on the owner's display.
+  The box is upright and generous, so two islands that would not quite
+  have touched are also kept apart, and a level can hold fewer islands
+  than its sky has room for.
 - Square columns and smooth trees for the background islands, 2026-12-17,
   after the owner's first look at them on his own display: the columns
   read as irregular shapes and the canopies showed their triangles.
@@ -2714,12 +2760,22 @@ local edits to the bundled campaign under the save directory.
   `placeBackgroundIslands`: a lattice fixed in the world in which a seed
   decides which cells hold an island and where in its cell it stands, of
   which it keeps the ten of each layer nearest the middle of what the view
-  sees of that layer. `RenderFrameData::backgroundIslandSource` says which
-  of the two a frame uses. Either way an island's model, turn and size are
-  the placement's, and its rise and fall, its rocks' drift and which of its
-  tree places (`BackgroundIslandCatalog.hpp`, written by
+  sees of that layer. An island keeps far enough from the sides of its cell
+  that two of a layer cannot touch; nothing stops one passing in front of
+  another as the overworld's camera moves. `RenderFrameData::backgroundIslandSource`
+  says which of the two a frame uses. Either way an island's model, turn
+  and size are the placement's, and its rise and fall, its rocks' drift and
+  which of its tree places (`BackgroundIslandCatalog.hpp`, written by
   `tools/make_background_islands.py`) carry which tree follow from its key.
-  The sky gets the first seven islands as spheres for the mist.
+  The roots that hang down an island are its trees' own, modelled on each
+  tree's +X side to turn down `rootReach` from the foot of its trunk, and
+  the island's body has none. So `addTrees` does not stand a tree on the
+  middle of its column: it picks one of the column's four sides, one the
+  ground falls away along by `openDrop` or more if the anchor has any, and
+  stands the tree `rootReach` times its scale back from that edge, facing
+  it. A tree placed any other way has roots in the air or in the stone, and
+  `stand_tree()` in the script must keep to the same rule for the far
+  copies. The sky gets the first seven islands as spheres for the mist.
   A nearer island is its body, its loose rocks and a draw for each tree; a
   far one is a single merged model. `VulkanSceneRecorder::drawBackgroundIslands`
   draws them straight after the sky in the first opaque scene pass, through
@@ -2746,7 +2802,12 @@ local edits to the bundled campaign under the save directory.
   opaque authored faces cover, and keeps of a seeded, jittered lattice of
   places in each layer those from which at least 40% of an island's
   sampled outline shows, ranked by that share, a random preference and
-  nearness to the picture's edge, and kept apart in the picture. Places
+  nearness to the picture's edge. The best is kept, and then only places
+  whose island overlaps none already kept: an island's
+  `BackgroundIslandPictureBox` is the upright box round its rim with its
+  rocks and trees, its peak and its keel as the picture shows them, and two
+  boxes must have `gap` (3% of the picture's height) clear between them,
+  whichever layers they are in. Places
   are stepped to sixteenths of a tile, sizes to sixty-fourths and turns to
   whole degrees so the text round-trips exactly. The seed is chosen once
   per document, survives undo, and is what makes a second bake of an

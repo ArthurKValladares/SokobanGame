@@ -1,8 +1,10 @@
 // The islands that float below the board as scenery: that a seed and a view
 // always give the same field, that seeds differ, that an island keeps its
 // place while the camera moves, that every island lies in its layer and well
-// below the board, and that the settings switch islands and trees off; and
-// that a level's baked islands are drawn where they were baked.
+// below the board, and that the settings switch islands and trees off; that
+// a level's baked islands are drawn where they were baked; that every tree
+// stands where its roots lie on the stone; and that two islands of the world
+// grid cannot touch.
 //
 // The settings are this file's own, so retuning BackgroundIslandsConfig.hpp
 // does not move it.
@@ -242,6 +244,124 @@ void testBakedIslandsAreDrawnWhereTheyWereBaked()
     CHECK(unaffected.islandCount == 1);
 }
 
+// A tree's roots are part of its model and go over an edge `rootReach` from
+// its trunk, on its +X side. They lie on the island only if the tree stands
+// that far from an edge of the column it is on and faces it.
+void testEveryTreeStandsBesideAnEdgeOfItsColumn()
+{
+    namespace catalog = backgroundIslandCatalog;
+    const Vec2 target { 3.0f, 2.0f };
+    std::size_t trees = 0, onOpenSides = 0;
+    for (uint8_t kind = 0; kind < catalog::islands.size(); ++kind) {
+        const catalog::Island& source = catalog::islands[kind];
+        for (uint32_t key = 1; key <= 12; ++key) {
+            // Unturned and at scale one, so the island's space is the
+            // world's but for where it is.
+            BackgroundIsland island = bakedUnder(target, -40.0f, key * 7919U);
+            island.kind = kind;
+            island.yawDegrees = 0.0f;
+            BackgroundIslandSettings wooded = still();
+            wooded.treeShare = 1.0f;
+            BackgroundIslandField field;
+            expandBackgroundIslands(std::span { &island, 1 }, viewOver(target), 0.0f, wooded, field);
+            // The body and the rocks, then a draw for each tree.
+            CHECK(field.draws.size() > 2);
+            for (std::size_t index = 2; index < field.draws.size(); ++index) {
+                const Mat4& placed = field.draws[index].worldFromModel;
+                const Vec2 foot { placed.values[12] - island.position.x,
+                    placed.values[13] - island.position.y };
+                const float scale = std::sqrt(placed.values[0] * placed.values[0] +
+                    placed.values[1] * placed.values[1]);
+                const Vec2 out { placed.values[0] / scale, placed.values[1] / scale };
+                // It faces squarely along X or along Y.
+                CHECK(std::abs(std::abs(out.x) + std::abs(out.y) - 1.0f) < 1.0e-4f);
+                CHECK(std::min(std::abs(out.x), std::abs(out.y)) < 1.0e-4f);
+                // The column it is on: the only one its foot is over.
+                const catalog::Anchor* column = nullptr;
+                std::size_t columns = 0;
+                for (uint32_t place = 0; place < source.anchorCount; ++place) {
+                    const catalog::Anchor& anchor = source.anchors[place];
+                    if (std::abs(foot.x - anchor.x) < anchor.half &&
+                        std::abs(foot.y - anchor.y) < anchor.half) {
+                        column = &anchor;
+                        ++columns;
+                    }
+                }
+                CHECK(columns == 1);
+                if (!column) {
+                    continue;
+                }
+                ++trees;
+                // The edge it faces is where its roots turn down.
+                const float toEdge = column->half -
+                    ((foot.x - column->x) * out.x + (foot.y - column->y) * out.y);
+                CHECK(std::abs(toEdge - catalog::rootReach * scale) < 2.0e-3f);
+                // And where it could choose, the ground falls away there.
+                const std::size_t side = std::abs(out.x) > 0.5f
+                    ? (out.x > 0.0f ? 0U : 2U) : (out.y > 0.0f ? 1U : 3U);
+                const float deepest = *std::max_element(
+                    std::begin(column->drop), std::end(column->drop));
+                if (deepest >= catalog::openDrop) {
+                    CHECK(column->drop[side] >= catalog::openDrop);
+                    ++onOpenSides;
+                }
+                // It stands on the stone, at the height of the top there.
+                const float top = column->z + column->leanX * (foot.x - column->x) +
+                    column->leanY * (foot.y - column->y);
+                CHECK(std::abs(placed.values[14] - island.position.z - top) < 2.0e-3f);
+            }
+        }
+        for (uint32_t place = 0; place < source.anchorCount; ++place) {
+            const catalog::Anchor& anchor = source.anchors[place];
+            CHECK(anchor.half > 0.0f);
+            // The largest tree's roots still reach an edge from on the column.
+            CHECK(catalog::rootReach * 1.6f * source.cell < anchor.half * 2.0f - 0.2f * source.cell);
+            for (const float drop : anchor.drop) {
+                CHECK(drop >= 0.0f);
+            }
+        }
+    }
+    CHECK(trees > 100);
+    CHECK(onOpenSides > trees / 2);
+}
+
+// In the world grid two islands of a layer cannot touch, however the seed
+// falls: each keeps to the middle of its cell by its own width.
+void testWorldGridNeighboursDoNotTouch()
+{
+    namespace catalog = backgroundIslandCatalog;
+    std::size_t pairs = 0;
+    for (uint32_t seed = 1; seed <= 40; ++seed) {
+        BackgroundIslandSettings bare = still();
+        bare.treeShare = 0.0f;
+        BackgroundIslandField field;
+        placeBackgroundIslands(seed, viewOver({ static_cast<float>(seed) * 13.0f, 4.0f }), 0.0f, bare, field);
+        // One sphere an island, taken from its first draw.
+        std::vector<Vec4> spheres;
+        for (const BackgroundIslandDraw& draw : field.draws) {
+            if (spheres.empty() || !(spheres.back() == draw.sphere)) {
+                spheres.push_back(draw.sphere);
+            }
+        }
+        for (std::size_t a = 0; a < spheres.size(); ++a) {
+            for (std::size_t b = a + 1; b < spheres.size(); ++b) {
+                const bool sameLayer =
+                    (spheres[a].z > -54.0f) == (spheres[b].z > -54.0f);
+                if (!sameLayer) {
+                    continue;
+                }
+                ++pairs;
+                const float dx = spheres[a].x - spheres[b].x;
+                const float dy = spheres[a].y - spheres[b].y;
+                CHECK(std::sqrt(dx * dx + dy * dy) >= spheres[a].w + spheres[b].w);
+            }
+        }
+    }
+    CHECK(pairs > 100);
+    CHECK(backgroundIslandLayers[0].bottom > -54.0f && backgroundIslandLayers[1].top < -54.0f);
+    (void)catalog::islands;
+}
+
 void testTheCatalogueNamesEveryModelOnce()
 {
     const auto& names = backgroundIslandModelNames();
@@ -262,6 +382,8 @@ int main()
     testAnIslandKeepsItsPlaceWhileTheCameraMoves();
     testTheSettingsSwitchIslandsAndTreesOff();
     testBakedIslandsAreDrawnWhereTheyWereBaked();
+    testEveryTreeStandsBesideAnEdgeOfItsColumn();
+    testWorldGridNeighboursDoNotTouch();
     testTheCatalogueNamesEveryModelOnce();
 
     if (failures != 0) {

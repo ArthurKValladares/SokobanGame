@@ -5,10 +5,12 @@ Preserves existing scenes; creates BackgroundIslands with editable mesh islands.
 
 The kit is the look settled in Claude outputs/background-islands/round-3,
 with its columns made square since: stepped-peak islands built from square
-stone columns of two sizes, with a keel of hanging columns, pale roots down
-the faces, loose rocks off the rim and broadleaf trees with smooth, clumped
-canopies. Everything is surfaced with vertex colours (the float colour
-attribute "Col"); there are no textures.
+stone columns of two sizes, with a keel of hanging columns, loose rocks off
+the rim and broadleaf trees with smooth, clumped canopies. The pale roots
+that hang down the islands' faces are the trees' own: each tree has them on
+its +X side, and stands that side toward an edge of its column. Everything is
+surfaced with vertex colours (the float colour attribute "Col"); there are no
+textures.
 
 Set BACKGROUND_ISLANDS_SKIP_PREVIEWS=1 to skip the three Cycles preview renders.
 Set BACKGROUND_ISLANDS_ONLY_TREES=1 to rebuild only the trees (and the far copies,
@@ -17,11 +19,11 @@ Set BACKGROUND_ISLANDS_ONLY_EXPORT=1 to export the existing scene's meshes again
 hand edits included, without rebuilding anything.
 
 Outputs, under assets/custom:
-  models/background_islands/BackgroundIsland0N.glb        island body with its roots
+  models/background_islands/BackgroundIsland0N.glb        island body
   models/background_islands/BackgroundIsland0N_rocks.glb  its loose rocks, one mesh island each,
                                                           each with a _GROUND_DEBRIS seed
   models/background_islands/BackgroundIsland0N_far.glb    body, rocks and trees merged and reduced
-  models/background_islands/BackgroundTree0N.glb          the tree kit
+  models/background_islands/BackgroundTree0N.glb          the tree kit, each with its roots
   source/background_islands/background_islands.json       each island's trees and tree anchors
   source/background_islands/previews/*.png
 and src/engine/render/BackgroundIslandCatalog.hpp, the same anchors for the game.
@@ -32,7 +34,8 @@ leaf is 1 on foliage. Only
 shaders/background_island.frag.glsl reads them that way.
 
 One unit is one tile and Z is up. An island's origin is the middle of its rim
-level; a tree's origin is the foot of its trunk.
+level; a tree's origin is the foot of its trunk, and the edge its roots go over
+is ROOT_REACH from there along +X.
 """
 from pathlib import Path
 import json
@@ -83,7 +86,8 @@ TILT = 0.10             # how far a column's top leans, as a slope
 BEVEL = 0.07            # width of the worn edge round each column top, in cells
 MASS_SHADING = 0.65     # how far foliage normals lean toward "out of the canopy": 0 lights each bunch as a ball
 CHAMFER = 0.08          # and its depth
-ROOT_SHARE = 0.55       # share of open rim edges that carry a root
+ROOT_REACH = 0.36       # from the foot of a trunk to where its roots turn down, at scale one
+OPEN_DROP = 0.8         # a side of a column is open to roots when the ground falls this far along it
 ROCK_SHARE = 0.42
 TREE_SHARE = 0.38
 FAR_RATIO = 0.35        # triangles kept in the far copies
@@ -311,43 +315,67 @@ def add_side(painter, island, column, a, b, top_a, top_b, low_a, low_b, band):
         wall(top_a, top_b, low_a, low_b, rock, rock)
 
 
-def add_root(painter, rng, island, column, a, b, outward):
-    """A pale root over the rim: thick where it leaves the top, thinning as it hangs."""
-    w = rng.uniform(0.2, 0.8)
-    base = Vector((lerp(a[0], b[0], w), lerp(a[1], b[1], w), 0.0))
-    along = Vector((b[0] - a[0], b[1] - a[1], 0.0)).normalized()
-    out = Vector((outward[0], outward[1], 0.0)).normalized()
-    top = top_at(column, base.x, base.y)
-    length = (1.6 + 7.0 * rng.random() ** 2) * (0.5 + 0.1 * island.radius)
-    sway, phase = rng.uniform(0.10, 0.28), rng.uniform(0, math.tau)
-    path = [(base - out * 0.34 + Vector((0, 0, top + 0.02)), 0.045),
-            (base - out * 0.06 + Vector((0, 0, top + 0.05)), 0.085),
-            (base + out * 0.07 + Vector((0, 0, top - 0.14)), 0.085)]
-    depth = 0.55
-    while depth < length:
-        k = depth / length
-        path.append((base + out * 0.07 + along * (sway * math.sin(depth * 1.2 + phase) * (0.4 + k))
-                     + Vector((0, 0, top - depth)), lerp(0.08, 0.022, k)))
-        depth += 0.6
+def add_tube(painter, path, colours, facing):
+    """A three-sided tube through `path`, a list of (point, radius), closed at its far end.
+
+    `colours` has one colour for each point. `facing` is roughly square to the tube,
+    and keeps its three sides from twisting along it.
+    """
     rings = []
     for index, (point, radius) in enumerate(path):
-        ahead = path[min(index + 1, len(path) - 1)][0] - path[max(index - 1, 0)][0]
-        tangent = ahead.normalized()
-        u = (out - tangent * out.dot(tangent)).normalized()
+        tangent = (path[min(index + 1, len(path) - 1)][0] - path[max(index - 1, 0)][0]).normalized()
+        u = facing - tangent * facing.dot(tangent)
+        u = u.normalized() if u.length > 1e-4 else tangent.orthogonal().normalized()
         v = tangent.cross(u)
         rings.append([point + (u * math.cos(t) + v * math.sin(t)) * radius for t in (0.0, math.tau / 3, 2 * math.tau / 3)])
     for index in range(len(rings) - 1):
-        k0, k1 = index / len(rings), (index + 1) / len(rings)
-        c0, c1 = scaled(ROOT_PALE, lerp(1.0, 0.78, k0)), scaled(ROOT_PALE, lerp(1.0, 0.78, k1))
+        c0, c1 = colours[index], colours[index + 1]
         for side in range(3):
             p, q = rings[index], rings[index + 1]
             painter.face([p[side], p[(side + 1) % 3], q[(side + 1) % 3], q[side]], [c0, c0, c1, c1])
-    painter.face(list(reversed(rings[-1])), [scaled(ROOT_PALE, 0.78)] * 3)
+    painter.face(list(reversed(rings[-1])), [colours[-1]] * 3)
+
+
+def add_tree_roots(painter, rng, style):
+    """A tree's roots, in the tree's own space.
+
+    The long ones leave the foot of the trunk toward +X, cross the ground to the edge
+    ROOT_REACH away, turn over it and hang down the face below, swaying along it. The
+    game and place_trees() stand every tree that far from an edge of its column, facing
+    it, so the roots lie on the stone wherever the tree is put. The short ones spread
+    the other ways and go into the ground.
+    """
+    out, along, up = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
+    bark = scaled(TRUNK, 0.95)
+    for length, across in style['roots']:
+        sway, phase = rng.uniform(0.06, 0.15), rng.uniform(0, math.tau)
+        path = [(out * 0.02 + along * across * 0.25 + up * 0.11, 0.075),
+                (out * 0.17 + along * across * 0.75 + up * 0.05, 0.068),
+                (out * (ROOT_REACH - 0.10) + along * across + up * 0.03, 0.062),
+                (out * (ROOT_REACH - 0.005) + along * across - up * 0.01, 0.060),
+                (out * (ROOT_REACH + 0.055) + along * across - up * 0.13, 0.058)]
+        depth = 0.42
+        while depth < length:
+            k = depth / length
+            path.append((out * (ROOT_REACH + 0.055) + along * (across + sway * math.sin(depth * 1.5 + phase) * (0.4 + k))
+                         - up * depth, lerp(0.055, 0.016, k)))
+            depth += 0.45
+        # Bark where it leaves the trunk, pale by the time it reaches the edge, and a
+        # little darker again toward its tip.
+        colours = [bark, mix(bark, ROOT_PALE, 0.6), ROOT_PALE, ROOT_PALE, ROOT_PALE]
+        colours += [scaled(ROOT_PALE, lerp(1.0, 0.78, index / max(len(path) - 5, 1))) for index in range(len(path) - 5)]
+        add_tube(painter, path, colours, out)
+    # Away from the edge, and to either side of it.
+    for turn in (rng.uniform(2.3, 3.9), rng.choice((-1, 1)) * rng.uniform(1.2, 1.9)):
+        heading = out * math.cos(turn) + along * math.sin(turn)
+        reach = rng.uniform(0.16, 0.22)
+        path = [(heading * 0.03 + up * 0.10, 0.070), (heading * reach * 0.5 + up * 0.04, 0.052),
+                (heading * reach + up * 0.0, 0.034), (heading * reach * 1.18 - up * 0.07, 0.014)]
+        add_tube(painter, path, [bark, mix(bark, ROOT_PALE, 0.45), mix(bark, ROOT_PALE, 0.8), ROOT_PALE], up)
 
 
 def build_body(island):
     painter = Painter()
-    rng = random.Random(island.seed * 101)
     for column in island.columns.values():
         points, labels = column['points'], column['labels']
         cap = scaled(column['cap'], column['tone'])
@@ -367,18 +395,12 @@ def build_body(island):
                           (ib[0], ib[1], top_at(column, *ib))], [cap, worn, worn, cap])
             neighbour = island.cells.get(labels[index])
             low = column['bottom']
-            # The outline runs anticlockwise: its right-hand side is the way out.
-            outward = (b[1] - a[1], a[0] - b[0])
             if neighbour is None:
                 add_side(painter, island, column, a, b, za, zb, low, low, band)
-                if za - low > 1.2 and rng.random() < ROOT_SHARE:
-                    add_root(painter, rng, island, column, a, b, outward)
                 continue
             na, nb = top_at(neighbour, *a) - CHAMFER, top_at(neighbour, *b) - CHAMFER
             if za > na + 1e-3 or zb > nb + 1e-3:
                 add_side(painter, island, column, a, b, za, zb, max(min(na, za), low), max(min(nb, zb), low), band)
-                if min(za - na, zb - nb) > 1.4 and rng.random() < ROOT_SHARE * 0.5:
-                    add_root(painter, rng, island, column, a, b, outward)
             if low < neighbour['bottom'] - 1e-3:
                 upper = min(neighbour['bottom'], min(za, zb))
                 add_side(painter, island, column, a, b, upper, upper, low, low, 0.0)
@@ -456,7 +478,8 @@ def unit_ball(subdivisions):
 
 
 def build_tree(name, style, leaves, seed):
-    """A broadleaf tree: a leaning trunk that forks into boughs, under one lumpy canopy.
+    """A broadleaf tree: a leaning trunk that forks into boughs, under one lumpy canopy,
+    with roots that run to the edge on its +X side and hang down it (add_tree_roots).
 
     The canopy starts as clumps of foliage round the end of each bough. They are fused
     into a single surface, pushed in and out by broad noise so no clump stays a ball,
@@ -553,6 +576,10 @@ def build_tree(name, style, leaves, seed):
         face.smooth = True
         for loop in face.loops:
             loop[painter.colour] = (*scaled(TRUNK, lerp(0.85, 1.15, min(max(loop.vert.co.z / (height + 0.6), 0.0), 1.0))), 1.0)
+    # The roots are flat facets, each with corners of its own. They count as bark
+    # from here on: everything that is not foliage.
+    add_tree_roots(painter, random.Random(seed * 13 + 5), style)
+    bark = set(bm.faces)
     bm.from_mesh(canopy)
     foliage = [vert for vert in bm.verts if not any(face in bark for face in vert.link_faces)]
     # Reducing leaves corners behind; relaxing the surface rounds them off.
@@ -628,27 +655,88 @@ def build_tree(name, style, leaves, seed):
 # size: radius of a clump of foliage. trunk: height of the fork. spread and rise: how far
 # the boughs reach and climb. crown: height of the clump over the fork. toward: all boughs
 # lean that way (radians), for a tree that hangs over a rim. triangles: the canopy's
-# triangles before the bunches, of which there are `bunches`, at 80 triangles each.
+# triangles before the bunches, of which there are `bunches`, at 80 triangles each. roots:
+# for each root that hangs over the edge, how far it hangs and where along the edge it
+# crosses, both at scale one; a tree stands at 1.05 to 1.6 times that.
 TREES = [
-    ('BackgroundTree01', dict(size=0.50, trunk=0.80, boughs=3, spread=0.75, rise=0.50, crown=0.70, triangles=700, bunches=32), LEAF_GREEN, 11),
-    ('BackgroundTree02', dict(size=0.48, trunk=0.65, boughs=4, spread=1.15, rise=0.22, crown=0.45, triangles=800, bunches=38), LEAF_GREEN, 23),
-    ('BackgroundTree03', dict(size=0.44, trunk=1.35, boughs=3, spread=0.60, rise=0.95, crown=1.00, lean=0.22, triangles=700, bunches=30), LEAF_GREEN, 37),
-    ('BackgroundTree04', dict(size=0.46, trunk=0.55, boughs=3, spread=1.25, rise=-0.45, crown=0.45, toward=0.0, lean=0.05, triangles=750, bunches=32), LEAF_GREEN, 41),
-    ('BackgroundTree05', dict(size=0.50, trunk=0.80, boughs=3, spread=0.75, rise=0.50, crown=0.70, triangles=700, bunches=32), LEAF_GOLD, 53),
-    ('BackgroundTree06', dict(size=0.48, trunk=0.65, boughs=4, spread=1.15, rise=0.22, crown=0.45, triangles=800, bunches=38), LEAF_GOLD, 67),
+    ('BackgroundTree01', dict(size=0.50, trunk=0.80, boughs=3, spread=0.75, rise=0.50, crown=0.70, triangles=700, bunches=32,
+                              roots=[(3.4, -0.10), (1.3, 0.13)]), LEAF_GREEN, 11),
+    ('BackgroundTree02', dict(size=0.48, trunk=0.65, boughs=4, spread=1.15, rise=0.22, crown=0.45, triangles=800, bunches=38,
+                              roots=[(2.2, 0.0), (4.6, -0.16), (1.1, 0.15)]), LEAF_GREEN, 23),
+    ('BackgroundTree03', dict(size=0.44, trunk=1.35, boughs=3, spread=0.60, rise=0.95, crown=1.00, lean=0.22, triangles=700, bunches=30,
+                              roots=[(5.4, 0.05), (2.0, -0.13)]), LEAF_GREEN, 37),
+    ('BackgroundTree04', dict(size=0.46, trunk=0.55, boughs=3, spread=1.25, rise=-0.45, crown=0.45, toward=0.0, lean=0.05, triangles=750, bunches=32,
+                              roots=[(4.2, -0.15), (1.4, 0.0), (2.8, 0.15)]), LEAF_GREEN, 41),
+    ('BackgroundTree05', dict(size=0.50, trunk=0.80, boughs=3, spread=0.75, rise=0.50, crown=0.70, triangles=700, bunches=32,
+                              roots=[(2.6, 0.08), (1.2, -0.12)]), LEAF_GOLD, 53),
+    ('BackgroundTree06', dict(size=0.48, trunk=0.65, boughs=4, spread=1.15, rise=0.22, crown=0.45, triangles=800, bunches=38,
+                              roots=[(3.8, -0.05), (1.6, 0.14)]), LEAF_GOLD, 67),
 ]
 
 
+SIDES = ((1, 0), (0, 1), (-1, 0), (0, -1))
+
+
+def side_drops(island, column):
+    """How far the ground falls away along each side of a column: +X, +Y, -X, -Y.
+
+    Along the rim that is the height of the column's own wall. A side with two
+    neighbours falls as far as the nearer of them.
+    """
+    points, labels = column['points'], column['labels']
+    count = len(points) // 4
+    drops = []
+    for side in (1, 2, 3, 0):   # the outline runs along -Y first, then +X, +Y and -X
+        lowest = None
+        for index in range(side * count, side * count + count):
+            a, b = points[index], points[(index + 1) % len(points)]
+            neighbour = island.cells.get(labels[index])
+            if neighbour is None:
+                drop = min(top_at(column, *a), top_at(column, *b)) - column['bottom']
+            else:
+                drop = min(top_at(column, *a) - top_at(neighbour, *a), top_at(column, *b) - top_at(neighbour, *b))
+            lowest = drop if lowest is None else min(lowest, drop)
+        drops.append(round(max(lowest, 0.0), 3))
+    return drops
+
+
 def tree_anchors(island):
-    """Every column a tree may stand on: x, y, top, 1 on the rim, 1 where the moss is gold."""
+    """Every column a tree may stand on.
+
+    x, y and the height of the middle of its top; half its width; how its top leans,
+    as the rise for one tile along X and along Y; how far the ground falls along its
+    +X, +Y, -X and -Y sides; 1 on the rim; 1 where the moss is gold.
+    """
     anchors = []
     for column in island.columns.values():
         if column['level'] > island.peak * 0.5:
             continue
         x, y = column['centre']
-        anchors.append([round(x, 3), round(y, 3), round(column['top'], 3),
+        anchors.append([round(x, 3), round(y, 3), round(column['top'], 3), round(column['box'][2] / 2, 3),
+                        round(column['slope'][0], 4), round(column['slope'][1], 4), *side_drops(island, column),
                         1 if column['inside'] < 0.22 else 0, 1 if column['gold'] else 0])
     return anchors
+
+
+def stand_tree(anchor, scale, cell, rng):
+    """Where a tree of that scale stands on an anchor's column, and its yaw in degrees.
+
+    Its +X side faces an edge of the column from ROOT_REACH away, so its roots cross
+    the ground, turn over that edge and hang down the face under it: an edge the
+    ground falls away along if the column has one, the further the fall the likelier,
+    and otherwise any, where the roots go into the stone next door. The game does the
+    same in addTrees() (BackgroundIslands.cpp).
+    """
+    x, y, z, half, lean_x, lean_y = anchor[:6]
+    drops = anchor[6:10]
+    weights = [drop if drop >= OPEN_DROP else 0.0 for drop in drops]
+    side = rng.choices(range(4), weights)[0] if sum(weights) > 0 else rng.randrange(4)
+    out = SIDES[side]
+    back = half - ROOT_REACH * scale
+    # Anywhere along the edge that leaves the roots on it.
+    aside = rng.uniform(-1, 1) * max(half - 0.38 * cell, 0.0)
+    dx, dy = out[0] * back - out[1] * aside, out[1] * back + out[0] * aside
+    return [round(x + dx, 3), round(y + dy, 3), round(z + lean_x * dx + lean_y * dy, 3)], side * 90.0
 
 
 def write_game_catalog(catalog):
@@ -656,10 +744,19 @@ def write_game_catalog(catalog):
     lines = ['// Generated by tools/make_background_islands.py. Do not edit by hand.',
              '#pragma once', '', '#include <array>', '#include <cstdint>', '#include <string_view>', '',
              'namespace sokoban::backgroundIslandCatalog {', '',
-             '// A place a tree may stand, in the island model\'s own space (Z up, tiles).',
-             'struct Anchor {', '    float x;', '    float y;', '    float z;',
+             '// A column a tree may stand on, in the island model\'s own space (Z up, tiles).',
+             'struct Anchor {', '    // The middle of the column\'s top.', '    float x;', '    float y;', '    float z;',
+             '    // Half the column\'s width.', '    float half;',
+             '    // How its top leans: the rise for one tile along X and along Y.', '    float leanX;', '    float leanY;',
+             '    // How far the ground falls away along its +X, +Y, -X and -Y sides.', '    float drop[4];',
              '    // On the island\'s rim, where a tree may lean out over the edge.', '    bool rim;',
              '    // Where the island\'s moss has turned gold.', '    bool gold;', '};', '',
+             '// A tree\'s roots leave its trunk toward its own +X, cross the ground to an edge this',
+             '// far from the foot of the trunk at scale one, and hang down the face under it. A',
+             '// tree stands that far from an edge of its column, facing it.',
+             'inline constexpr float rootReach = %.3ff;' % ROOT_REACH,
+             '// A side of a column is open to roots when the ground falls at least this far along it.',
+             'inline constexpr float openDrop = %.3ff;' % OPEN_DROP, '',
              'struct Island {', '    std::string_view body;', '    std::string_view rocks;',
              '    std::string_view farCopy;', '    // Half the island\'s width, the height of its peak and the depth of its keel.',
              '    float radius;', '    float peak;', '    float keelDepth;',
@@ -667,8 +764,10 @@ def write_game_catalog(catalog):
              '    const Anchor* anchors;', '    uint32_t anchorCount;', '};', '']
     for island in catalog['islands']:
         lines.append('inline constexpr Anchor anchors%s[] = {' % island['model'][-2:])
-        for x, y, z, rim, gold in island['anchors']:
-            lines.append('    { %.3ff, %.3ff, %.3ff, %s, %s },' % (x, y, z, 'true' if rim else 'false', 'true' if gold else 'false'))
+        for x, y, z, half, lean_x, lean_y, east, north, west, south, rim, gold in island['anchors']:
+            lines.append('    { %.3ff, %.3ff, %.3ff, %.3ff, %.4ff, %.4ff, { %.3ff, %.3ff, %.3ff, %.3ff }, %s, %s },' % (
+                x, y, z, half, lean_x, lean_y, east, north, west, south,
+                'true' if rim else 'false', 'true' if gold else 'false'))
         lines += ['};', '']
     lines.append('inline constexpr std::array<Island, %d> islands { {' % len(catalog['islands']))
     for island in catalog['islands']:
@@ -676,7 +775,8 @@ def write_game_catalog(catalog):
             island['model'], island['rocks'], island['far'], island['radius'], island['peak'], island['keelDepth'],
             island['cell'], island['model'][-2:], len(island['anchors'])))
     lines += ['} };', '',
-              '// 01 round, 02 broad, 03 tall, 04 leans out toward +X; 05 and 06 are gold.',
+              '// 01 round, 02 broad, 03 tall, 04 leans out toward +X; 05 and 06 are gold. All have',
+              '// their roots toward +X.',
               'inline constexpr std::array<std::string_view, %d> greenTrees { {' % 3,
               '    "BackgroundTree01", "BackgroundTree02", "BackgroundTree03",', '} };',
               'inline constexpr std::string_view rimTree = "BackgroundTree04";',
@@ -688,27 +788,25 @@ def write_game_catalog(catalog):
     header.write_text('\n'.join(lines), encoding='utf-8')
 
 
-def place_trees(island):
-    """Trees gather on the lower terraces and lean over the rim."""
+def place_trees(island, anchors):
+    """The trees of the far copy: gathered on the lower terraces, each beside an edge."""
     rng = random.Random(island.seed * 307)
     placed = []
-    for column in island.columns.values():
-        x, y = column['centre']
+    for anchor in anchors:
+        x, y = anchor[0], anchor[1]
         grove = noise(x * 0.3, y * 0.3, island.seed + 31)
-        if column['level'] > island.peak * 0.5 or rng.random() > TREE_SHARE * (0.35 + 1.3 * grove):
+        if rng.random() > TREE_SHARE * (0.35 + 1.3 * grove):
             continue
-        rim = column['inside'] < 0.22
-        if column['gold']:
+        rim, gold = anchor[-2], anchor[-1]
+        if gold:
             model = rng.choice(['BackgroundTree05', 'BackgroundTree06'])
-        elif rim and rng.random() < 0.6:
+        elif rim and max(anchor[6:10]) >= OPEN_DROP and rng.random() < 0.6:
             model = 'BackgroundTree04'
         else:
             model = rng.choice(['BackgroundTree01', 'BackgroundTree02', 'BackgroundTree02', 'BackgroundTree03'])
-        yaw = rng.uniform(0, 360)
-        if model == 'BackgroundTree04':
-            yaw = math.degrees(math.atan2(y, x)) + rng.uniform(-25, 25)
-        placed.append(dict(model=model, position=[round(x, 3), round(y, 3), round(column['top'], 3)],
-                           yawDegrees=round(yaw, 1), scale=round(rng.uniform(1.05, 1.60) * island.cell, 3)))
+        scale = round(rng.uniform(1.05, 1.60) * island.cell, 3)
+        position, yaw = stand_tree(anchor, scale, island.cell, rng)
+        placed.append(dict(model=model, position=position, yawDegrees=yaw, scale=scale))
     return placed
 
 
@@ -866,7 +964,8 @@ def build_everything():
         build_columns(island)
         body = build_body(island)
         rocks, rock_count = build_rocks(island)
-        placed = place_trees(island)
+        anchors = tree_anchors(island)
+        placed = place_trees(island, anchors)
         far = build_far(island, body, rocks, placed, tree_objects)
         offset = Vector(((index - 1) * DISPLAY_SPACING, 0.0, 0.0))
         body.location = offset
@@ -883,7 +982,7 @@ def build_everything():
             'model': island.name, 'rocks': island.name + '_rocks', 'far': island.name + '_far',
             'radius': island.radius, 'peak': island.peak, 'keelDepth': round(island.keel_depth, 2),
             'cell': island.cell, 'columns': len(island.columns), 'looseRocks': rock_count,
-            'anchors': tree_anchors(island),
+            'anchors': anchors,
             'triangles': {'body': triangles(body), 'rocks': triangles(rocks), 'far': triangles(far)},
             'trees': placed})
 
