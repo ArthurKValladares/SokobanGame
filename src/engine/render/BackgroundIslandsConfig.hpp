@@ -46,5 +46,12 @@ SOKOBAN_TUNABLE_FLOAT(
 // foliage, the grooves of its bark. 0 leaves the paint plain.
 SOKOBAN_TUNABLE_FLOAT(
     backgroundIslandsTuning, backgroundIslandsSurfaceDetail, 1.0f, 0.0f, 2.0f);
+// The share of islands that have a waterfall, and how much its water hides
+// of what is behind it: 1 as designed, 0 draws none. Which islands have one
+// is each island's own, so a larger share adds falls and moves none.
+SOKOBAN_TUNABLE_FLOAT(
+    backgroundIslandsTuning, backgroundIslandsWaterfallShare, 0.4f, 0.0f, 1.0f);
+SOKOBAN_TUNABLE_FLOAT(
+    backgroundIslandsTuning, backgroundIslandsWaterfallOpacity, 1.0f, 0.0f, 1.5f);
 
 } // namespace sokoban::config

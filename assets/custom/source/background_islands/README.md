@@ -3,7 +3,7 @@
 Islands that float below the puzzle board as scenery. The game draws them
 behind every board that shows the sky: see **Background islands** in
 `docs/stylized-rendering.md` and `src/engine/render/BackgroundIslands.hpp`.
-The fifteen models are in `assets/manifest.json` and are drawn only by
+The sixteen models are in `assets/manifest.json` and are drawn only by
 `shaders/background_island.*.glsl`, never as tiles.
 
 `tools/make_background_islands.py` builds everything here from code. Run it in
@@ -26,9 +26,9 @@ The look follows the mockups in `Claude outputs/background-islands/`, with the
 columns made square since: stepped peaks built from square stone columns, one
 tile wide or two, on a grid; a keel of hanging columns; loose rocks off the
 rim; and broadleaf trees with low, clumped canopies that are smooth, with no
-facet showing, and pale roots that hang down the island under them. One unit
-is one tile. An island's origin is the middle of its rim level; a tree's
-origin is the foot of its trunk.
+facet showing, and roots in the colour of their trunks that hang down the
+island under them. One unit is one tile. An island's origin is the middle of
+its rim level; a tree's origin is the foot of its trunk.
 
 The roots are the trees' own, and an island's body has none: a root can
 only be where a tree is. Each tree's roots leave its trunk toward its own +X,
@@ -49,6 +49,7 @@ roots with it and they will no longer follow the stone.
 | `BackgroundIsland0N_rocks.glb` | That island's loose rocks, positioned around it. Every rock carries its own `_GROUND_DEBRIS` seed, the attribute the ground tiles' floating debris uses, and the game drifts each rock by it. |
 | `BackgroundIsland0N_far.glb` | Body, rocks and the trees of `background_islands.json` in one mesh, its corners joined and then reduced to 35% of its triangles. The game draws the far layer of islands with these, one draw to an island. Its foliage is smooth and shaded by its own surface. |
 | `BackgroundTree01.glb` to `06.glb` | The tree kit, each with its roots. 01 to 04 are green (round, broad, tall, leaning over a rim toward its own +X); 05 and 06 are gold. Trunk, boughs and canopy are smooth-shaded and the roots are flat facets, at 3,500 to 4,300 triangles in all. |
+| `BackgroundPond.glb` | The pond a waterfall pours from, built of squares like the islands: level water in a stepped outline inside a kerb of square stone blocks, with the gap the water leaves by toward +X. See below. |
 
 The game does not use the script's own tree placements for the nearer
 islands. It decides for itself which of an island's tree places carry a tree,
@@ -56,7 +57,13 @@ so that no two islands are wooded alike. The places are the `anchors` in
 `background_islands.json`, one for each column a tree may stand on: x, y and
 the height of the middle of its top; half its width; how its top leans, as
 the rise for one tile along X and along Y; how far the ground falls away
-along its +X, +Y, -X and -Y sides; 1 on the rim; 1 where the moss is gold.
+along its +X, +Y, -X and -Y sides; 1 on the rim; 1 where the moss is gold;
+and the column's number. The game draws each column's tree by that number,
+not by the column's place in the list, and the number outlasts changes to
+the island: a column that was there before the islands had places for ponds
+kept the one it had, and the far copies keep the trees of the columns that
+are still there (`column_numbers()` and `far_trees()` in the script). So a
+change to an island's columns moves no tree anywhere else.
 The script writes the same list, with `ROOT_REACH` and `OPEN_DROP`, to
 `src/engine/render/BackgroundIslandCatalog.hpp`, which is what the game
 compiles in. A full build writes both; the two modes above write neither, so
@@ -64,6 +71,51 @@ an island whose columns are moved by hand needs its anchors moved in both
 files by hand as well. `background_islands.json` also lists the placements
 the far copies and the Blender scene's linked copies under
 `Presentation | do not export` use, and the triangle counts.
+
+An island that has a waterfall has a pond, and the fall pours from it.
+`BackgroundPond.glb` is the one pond model, and it is built of squares like
+the islands. `POND_PLAN` in the script is its water seen from above, a
+character for each tile of a grid `POND_TILE` wide (a sixth of an island's
+tile): `#` is water, `o` a stone that stands in it, and +X, the side the
+water leaves by, is on the right. The plan is a few rectangles pushed
+together, offset from each other by two tiles or more, so the pond is
+plainly made of squares without being one; change the plan to change the
+pond. The water is pale in the tiles against the kerb and darker a tile in.
+The kerb is every dry tile that touches the water: square stone blocks one
+to three tiles long, each of its own height and shade, a little taller
+where the kerb turns. The plan's middle rows run on through the kerb toward
++X between two posts, to the edge of the top and a little over it. The
+model is made for the top
+of a column two tiles wide, the square from -1 to 1 with the origin in the
+middle at the top's height, and the game scales it by half the width of the
+column it lays it on and turns its +X to the side the water falls from. Its
+water stands `POND_WATER` above the origin so that it is level however the
+top leans, and its blocks are sunk below the origin for the same
+reason. `POND_SPILL` is half the width of those middle rows, and with
+`POND_LIP` and `POND_LIP_DROP` it says how wide the gap is
+and where the water ends past the edge; the script writes all four to the
+header, because the waterfall's particles begin there
+(`shaders/background_island_waterfall.vert.glsl`; the falling water has no
+model). The water's faces are marked as water (`Surface` 5) and the game
+draws the ripples.
+
+A pond needs a column two cells wide on the rim with open air and a high
+wall along the whole of one side. `build_columns()` gives each island one
+such place looking each way where its rim allows: it takes a wide column
+that is already there, or joins four single cells into one, which changes
+those four cells and nothing else. A place on a corner is open on two sides
+and its pond may empty over either. They are the `ponds` of
+`background_islands.json` and of the header: the number of an anchor and a
+side, 0 to 3 for +X, +Y, -X and -Y. No tree may hang over a pond's water.
+A near island's trees are placed by the game, which knows which place its
+pond is on: it leaves the tree off that column and any tree whose foot is
+within `POND_CLEAR` of it. A far copy's trees are part of its mesh and one
+copy serves every island of its kind, so they keep off every place, and
+`POND_CLEAR_FAR` from each: less far than the game keeps, because further
+would leave the smallest island nearly bare. `far_trees()` plants a tree on
+a free column for each one that costs, so a far copy has as many trees as
+it had. In the Blender scene each island has a linked copy of the pond on
+its first place, for the previews.
 
 Everything is painted with vertex colours in the float colour attribute `Col`
 (exported as `COLOR_0`, linear), with no textures; the one material,
@@ -76,7 +128,8 @@ overwritten at every export.
 
 `Surface` says what a face is made of, as a number over eight that is the
 same at every corner of the face: 0 rock (walls, undersides and the loose
-rocks), 1 a bare stone top, 2 a grass top, 3 bark, 4 a root, 8 foliage. The
+rocks), 1 a bare stone top, 2 a grass top, 3 bark, 4 a root, 5 the pond's
+water, 8 foliage. The
 game lights foliage more softly than the rest, and it draws the grain of
 each material over the paint in its shader
 (`shaders/include/BackgroundIslandSurface.glsl`): uneven beds, soft seams
@@ -107,8 +160,9 @@ The constants at the top of the script set the look: `ISLANDS` (radius, column
 width, peak height, keel depth and seed of each island), `BLOCK_SHARE` (how
 many columns are two cells wide: 0 makes every column one cell), `TILT` (how
 far a column's top leans), `BEVEL` and `CHAMFER` (the worn edge round each
-top), `ROOT_REACH`, `OPEN_DROP`, `ROCK_SHARE`, `TREE_SHARE`, `MASS_SHADING`
-and `FAR_RATIO`. `TREES` describes each tree: the size of its foliage clumps,
+top), `ROOT_REACH`, `OPEN_DROP`, `ROCK_SHARE`, `TREE_SHARE`, `MASS_SHADING`,
+`FAR_RATIO` and the `POND_` constants (`POND_WALL` is the least wall a
+pond's side needs under it). `TREES` describes each tree: the size of its foliage clumps,
 the trunk's height, how far its boughs reach and climb, its canopy's
 triangles, how many bunches of leaves are set into it, and its `roots`: for
 each one that hangs, how far, and where along the edge it crosses. The game's bake reads an island's

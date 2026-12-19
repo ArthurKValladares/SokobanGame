@@ -6,11 +6,14 @@ Preserves existing scenes; creates BackgroundIslands with editable mesh islands.
 The kit is the look settled in Claude outputs/background-islands/round-3,
 with its columns made square since: stepped-peak islands built from square
 stone columns of two sizes, with a keel of hanging columns, loose rocks off
-the rim and broadleaf trees with smooth, clumped canopies. The pale roots
-that hang down the islands' faces are the trees' own: each tree has them on
-its +X side, and stands that side toward an edge of its column. Everything is
-surfaced with vertex colours (the float colour attribute "Col"); there are no
-textures.
+the rim and broadleaf trees with smooth, clumped canopies. The roots that
+hang down the islands' faces are the trees' own, in the colour of their
+trunks: each tree has them on its +X side, and stands that side toward an
+edge of its column. An island has a few places on its rim where a pond may
+lie, each a column two cells wide, and there is one pond model for all of
+them; the game lays it on the island that has a waterfall, which pours from
+it. Everything is surfaced with vertex colours (the float colour attribute
+"Col"); there are no textures.
 
 Set BACKGROUND_ISLANDS_SKIP_PREVIEWS=1 to skip the three Cycles preview renders.
 Set BACKGROUND_ISLANDS_ONLY_TREES=1 to rebuild only the trees (and the far copies,
@@ -24,7 +27,9 @@ Outputs, under assets/custom:
                                                           each with a _GROUND_DEBRIS seed
   models/background_islands/BackgroundIsland0N_far.glb    body, rocks and trees merged and reduced
   models/background_islands/BackgroundTree0N.glb          the tree kit, each with its roots
-  source/background_islands/background_islands.json       each island's trees and tree anchors
+  models/background_islands/BackgroundPond.glb            the pond a waterfall pours from
+  source/background_islands/background_islands.json       each island's trees, tree anchors and
+                                                          pond places
   source/background_islands/previews/*.png
 and src/engine/render/BackgroundIslandCatalog.hpp, the same anchors for the game.
 
@@ -33,12 +38,13 @@ the two UV maps: TEXCOORD_0 = (red, green), TEXCOORD_1 = (blue, surface), linear
 surface says what the face is made of, as its kind over eight (the KIND_ numbers
 below). Only shaders/background_island.frag.glsl reads them that way: it lights
 foliage as foliage, and it draws the grain of each material over the paint (beds
-in the rock, cracks and tufts on the tops, clumps of leaves, grooves in the bark),
-which is why none of that is in these models or their previews.
+in the rock, cracks and tufts on the tops, clumps of leaves, grooves in the bark,
+ripples on the water), which is why none of that is in these models or their previews.
 
 One unit is one tile and Z is up. An island's origin is the middle of its rim
 level; a tree's origin is the foot of its trunk, and the edge its roots go over
-is ROOT_REACH from there along +X.
+is ROOT_REACH from there along +X. The pond's origin is the middle of the top it
+lies on, at that top's height, and its water leaves toward +X.
 """
 from pathlib import Path
 import json
@@ -93,12 +99,49 @@ ROOT_REACH = 0.36       # from the foot of a trunk to where its roots turn down,
 
 # What a face is made of. The game draws each material's grain
 # (shaders/include/BackgroundIslandSurface.glsl, which has the same numbers).
-KIND_ROCK, KIND_STONE_TOP, KIND_GRASS_TOP, KIND_BARK, KIND_ROOT, KIND_LEAF = 0, 1, 2, 3, 4, 8
+KIND_ROCK, KIND_STONE_TOP, KIND_GRASS_TOP, KIND_BARK, KIND_ROOT, KIND_WATER, KIND_LEAF = 0, 1, 2, 3, 4, 5, 8
 OPEN_DROP = 0.8         # a side of a column is open to roots when the ground falls this far along it
 ROCK_SHARE = 0.42
 TREE_SHARE = 0.38
 FAR_RATIO = 0.35        # triangles kept in the far copies
+# The pond a waterfall pours from lies on a column two cells wide on the rim. The pond
+# model is made for a top two tiles wide, the square from -1 to 1, and the game scales
+# it by half the width of the column it puts it on; these are in that model's tiles.
+POND = 'BackgroundPond'
+# The pond is built of squares, like the islands: its water and the stones of its kerb
+# are laid out on a grid of tiles this wide. POND_PLAN is the water, '#', seen from
+# above with +Y at the top and +X, the side the water leaves by, on the right; 'o' is a
+# stone that stands in it. The plan is as wide as it is tall and lies in the middle of
+# the top, and one more ring of tiles round it has room for the kerb. The outline is a
+# few rectangles pushed together, not one square, and they are offset by two tiles or
+# more: a jog of a single tile is lost from as far as the islands are seen, and many of
+# them make the outline look like a round one drawn in squares.
+POND_TILE = 1.0 / 6.0
+POND_PLAN = (
+    '####.....',
+    '####.....',
+    '########.',
+    '#########',
+    '#o#######',
+    '#########',
+    '...#####.',
+    '...#####.',
+    '.........',
+)
+POND_WATER = 0.09       # how far its water stands above the middle of the top
+POND_SPILL = 0.25       # half the width of the gap in its kerb the water leaves by: the plan's middle rows
+POND_LIP = 0.07         # how far past the edge of the top its water reaches before it falls
+POND_LIP_DROP = 0.13    # and how far below the water's level it has turned down by there
+POND_WALL = 3.3         # a pond's column has at least this much wall under the side its water leaves by
+# No tree stands nearer a pond's column than this, in tiles, to hang over its water. The
+# game clears that much round the one pond an island has. A far copy's trees are part of
+# its mesh and have to keep clear of every place a pond may lie, so they keep less far:
+# further, and the smallest island would have hardly a tree left.
+POND_CLEAR = 0.9
+POND_CLEAR_FAR = 0.45
 DISPLAY_SPACING = 20.0
+# The way out of a column across each of its sides, in the order the game counts them.
+SIDES = ((1, 0), (0, 1), (-1, 0), (0, -1))
 
 # Linear colours, as in the mockup shader.
 STONE = (0.50, 0.47, 0.38)
@@ -107,8 +150,10 @@ GOLD = (0.68, 0.50, 0.10)
 ROCK_HIGH = (0.46, 0.40, 0.34)
 ROCK_LOW = (0.25, 0.23, 0.30)
 UNDERSIDE = (0.20, 0.18, 0.22)
-ROOT_PALE = (0.82, 0.78, 0.68)
 TRUNK = (0.26, 0.19, 0.14)
+WATER_DEEP = (0.06, 0.20, 0.36)
+WATER_SHALLOW = (0.20, 0.47, 0.60)
+WATER_FOAM = (0.72, 0.86, 0.92)
 LEAF_GREEN = ((0.06, 0.15, 0.08), (0.13, 0.29, 0.12), (0.30, 0.45, 0.15))
 LEAF_GOLD = ((0.34, 0.21, 0.05), (0.62, 0.44, 0.09), (0.86, 0.68, 0.22))
 
@@ -179,12 +224,14 @@ class Island:
         return d
 
 
-def build_columns(island):
+def build_columns(island, ponds=True):
     """Square columns on the island's grid, some of them two cells wide.
 
     A column's outline runs anticlockwise from its lowest corner in steps of one
     cell, and each step is labelled with the cell across it, so a wide column
-    meets each of its neighbours along an edge of its own.
+    meets each of its neighbours along an edge of its own. Without `ponds` the island
+    is laid out as it was before it had places for a pond, which is how its columns
+    and trees keep the numbers they had (column_numbers()).
     """
     s, r = island.cell, island.radius
     reach = int((1.4 * r + 2.0) / s) + 2
@@ -200,7 +247,9 @@ def build_columns(island):
                 blocks[cell] = (i, j, 2)
     for cell in sorted(land):
         blocks.setdefault(cell, (cell[0], cell[1], 1))
-    for i, j, n in sorted(set(blocks.values())):
+
+    def describe(i, j, n):
+        """The column `n` cells wide whose lowest cell is (i, j): all of it follows from those."""
         x0, y0, w = i * s, j * s, n * s
         x, y = x0 + w / 2, y0 + w / 2
         points, labels = [], []
@@ -229,13 +278,53 @@ def build_columns(island):
         green = noise(x * 0.20, y * 0.20, island.seed + 3) * 0.75 + noise(x * 0.75, y * 0.75, island.seed + 4) * 0.25
         mossy = green > 0.38 and level < island.peak * 0.82
         gold = noise(x * 0.13, y * 0.13, island.seed + 5) > 0.70
-        column = dict(
+        return dict(
             key=(i, j), points=points, labels=labels, centre=(x, y), box=(x0, y0, w),
             top=top, bottom=bottom, level=level, inside=inside,
             slope=((hash2(i, j, island.seed + 13) - 0.5) * TILT, (hash2(i, j, island.seed + 14) - 0.5) * TILT),
             tone=0.90 + 0.20 * hash2(i, j, island.seed + 15),
             cap=mix(STONE, mix(MOSS, GOLD, 1.0 if gold else 0.0), 1.0 if mossy else 0.0),
             mossy=mossy, gold=gold)
+
+    # Where a pond may lie, and a waterfall pour from it: one place looking each way,
+    # where the rim allows one. Each is a column two cells wide, low enough to carry
+    # trees, with open air and a high wall along the whole of one side. A wide column
+    # that is there already is taken as it is; otherwise four single cells are joined
+    # into one, which changes those four and nothing else. Of the places that would do
+    # for a side, the one furthest out that way is taken. A place on a corner of the
+    # island is open on two sides, and its pond may empty over either.
+    def open_side(i, j, side):
+        beyond = ([(i + 2, j), (i + 2, j + 1)], [(i, j + 2), (i + 1, j + 2)],
+                  [(i - 1, j), (i - 1, j + 1)], [(i, j - 1), (i + 1, j - 1)])[side]
+        return not any(cell in land for cell in beyond)
+
+    places = []
+    taken = set()
+    for side, (dx, dy) in enumerate(SIDES if ponds else ()):
+        best = None
+        for i, j in sorted(land):
+            four = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
+            if not all(cell in land and cell not in taken for cell in four) or not open_side(i, j, side):
+                continue
+            owners = {blocks[cell] for cell in four}
+            if owners != {(i, j, 2)} and any(n != 1 for _, _, n in owners):
+                continue
+            column = describe(i, j, 2)
+            if column['level'] > island.peak * 0.5 or column['top'] - column['bottom'] < POND_WALL:
+                continue
+            outward = column['centre'][0] * dx + column['centre'][1] * dy
+            if best is None or outward > best[0] + 1e-6:
+                best = (outward, i, j)
+        if best is not None:
+            _, i, j = best
+            for cell in [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]:
+                blocks[cell] = (i, j, 2)
+                taken.add(cell)
+            places.append((i, j))
+    island.ponds = [((i, j), side) for i, j in places for side in range(len(SIDES)) if open_side(i, j, side)]
+
+    for i, j, n in sorted(set(blocks.values())):
+        column = describe(i, j, n)
         island.columns[(i, j)] = column
         for cell, block in blocks.items():
             if block == (i, j, n):
@@ -354,7 +443,9 @@ def add_tree_roots(painter, rng, style):
     the other ways and go into the ground.
     """
     out, along, up = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
-    bark = scaled(TRUNK, 0.95)
+    # The trunk's own colour as it is at its foot, the whole way: a root is the tree's
+    # wood, and reads as part of the tree it hangs from.
+    bark = scaled(TRUNK, 0.88)
     for length, across in style['roots']:
         sway, phase = rng.uniform(0.06, 0.15), rng.uniform(0, math.tau)
         path = [(out * 0.02 + along * across * 0.25 + up * 0.11, 0.075),
@@ -368,10 +459,9 @@ def add_tree_roots(painter, rng, style):
             path.append((out * (ROOT_REACH + 0.055) + along * (across + sway * math.sin(depth * 1.5 + phase) * (0.4 + k))
                          - up * depth, lerp(0.055, 0.016, k)))
             depth += 0.45
-        # Bark where it leaves the trunk, pale by the time it reaches the edge, and a
-        # little darker again toward its tip.
-        colours = [bark, mix(bark, ROOT_PALE, 0.6), ROOT_PALE, ROOT_PALE, ROOT_PALE]
-        colours += [scaled(ROOT_PALE, lerp(1.0, 0.78, index / max(len(path) - 5, 1))) for index in range(len(path) - 5)]
+        # A little darker toward its tip, as the trunk is toward its foot.
+        colours = [bark] * 5
+        colours += [scaled(bark, lerp(1.0, 0.85, index / max(len(path) - 5, 1))) for index in range(len(path) - 5)]
         add_tube(painter, path, colours, out)
     # Away from the edge, and to either side of it.
     for turn in (rng.uniform(2.3, 3.9), rng.choice((-1, 1)) * rng.uniform(1.2, 1.9)):
@@ -379,7 +469,7 @@ def add_tree_roots(painter, rng, style):
         reach = rng.uniform(0.16, 0.22)
         path = [(heading * 0.03 + up * 0.10, 0.070), (heading * reach * 0.5 + up * 0.04, 0.052),
                 (heading * reach + up * 0.0, 0.034), (heading * reach * 1.18 - up * 0.07, 0.014)]
-        add_tube(painter, path, [bark, mix(bark, ROOT_PALE, 0.45), mix(bark, ROOT_PALE, 0.8), ROOT_PALE], up)
+        add_tube(painter, path, [bark, bark, scaled(bark, 0.93), scaled(bark, 0.85)], up)
 
 
 def build_body(island):
@@ -460,6 +550,125 @@ def build_rocks(island):
             count += 1
     obj = painter.to_object(island.name + '_rocks', assets_collection)
     return obj, count
+
+
+def build_pond():
+    """The pond a waterfall pours from, for the top of a column two tiles wide.
+
+    The top is the square from -1 to 1 and the origin the middle of it, at its height.
+    The pond is built of squares on the grid of POND_PLAN: level water in the plan's
+    shape, darker a tile in from its edge, and round it a kerb one tile wide of square
+    stone blocks, each of its own length, height and shade, a little taller where the
+    kerb turns a corner. The water stands POND_WATER above the origin so that it is level however the
+    top under it leans, and the blocks are sunk below the origin for the same reason. On
+    the +X side the middle rows of the plan run on through the kerb, between two posts,
+    to the edge of the top at x = 1 and a little way over it, where the waterfall's
+    particles begin. The game scales the model by half the width of the column it lies
+    on and turns its +X to the side the water falls from.
+    """
+    rng = random.Random(977)
+    painter = Painter()
+    level, tile = POND_WATER, POND_TILE
+    rows, columns = len(POND_PLAN), len(POND_PLAN[0])
+    assert all(len(row) == columns for row in POND_PLAN) and rows == columns
+    left = lambda column: (column - columns / 2) * tile
+    upper = lambda row: (rows / 2 - row) * tile
+    spill = [row for row in range(rows) if abs(upper(row) - tile / 2) < POND_SPILL]
+    assert abs(upper(spill[0]) - POND_SPILL) < 1e-6 and abs(upper(spill[-1] + 1) + POND_SPILL) < 1e-6
+    assert all(POND_PLAN[row][columns - 1] == '#' for row in spill)
+
+    def what(row, column):
+        if 0 <= row < rows and 0 <= column < columns:
+            return POND_PLAN[row][column]
+        # The channel the water leaves by carries the middle rows on through the kerb.
+        return '#' if column == columns and row in spill else '.'
+
+    def wet(row, column):
+        return what(row, column) == '#'
+
+    def around(row, column, reach=1):
+        return [(row + dr, column + dc) for dr in range(-reach, reach + 1) for dc in range(-reach, reach + 1)
+                if (dr, dc) != (0, 0)]
+
+    # The water, a tile at a time: pale against the kerb and darker a tile in.
+    edge_water = mix(WATER_DEEP, WATER_SHALLOW, 0.9)
+    deep_water = mix(WATER_DEEP, WATER_SHALLOW, 0.28)
+    for row in range(rows):
+        for column in range(columns):
+            if what(row, column) == '.':
+                continue   # there is water under a stone that stands in it, too
+            inner = all(what(*cell) != '.' for cell in around(row, column))
+            tone = scaled(deep_water if inner else edge_water, 1.0 + 0.05 * (hash2(row, column, 977) - 0.5))
+            x0, x1, y0, y1 = left(column), left(column + 1), upper(row + 1), upper(row)
+            painter.face([(x0, y0, level), (x1, y0, level), (x1, y1, level), (x0, y1, level)], [tone] * 4, KIND_WATER)
+    # The channel: quicker and whiter toward the edge, and turned down over it.
+    quickening = mix(WATER_SHALLOW, WATER_FOAM, 0.55)
+    mouth = left(columns)
+    painter.face([(mouth, -POND_SPILL, level), (1.0, -POND_SPILL, level), (1.0, POND_SPILL, level),
+                  (mouth, POND_SPILL, level)], [edge_water, quickening, quickening, edge_water], KIND_WATER)
+    painter.face([(1.0, -POND_SPILL, level), (1.0 + POND_LIP, -POND_SPILL, level - POND_LIP_DROP),
+                  (1.0 + POND_LIP, POND_SPILL, level - POND_LIP_DROP), (1.0, POND_SPILL, level)],
+                 [quickening, WATER_FOAM, WATER_FOAM, quickening], KIND_WATER)
+
+    def block(x0, x1, y0, y1, height, stone):
+        """A square-cut stone: a flat top and four walls down into the ground."""
+        top = scaled(stone, 1.08)
+        painter.face([(x0, y0, height), (x1, y0, height), (x1, y1, height), (x0, y1, height)], [top] * 4,
+                     KIND_STONE_TOP)
+        corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+        for index, a in enumerate(corners):
+            b = corners[(index + 1) % 4]
+            shade = scaled(stone, 0.80 if index in (0, 1) else 0.70)
+            painter.face([(a[0], a[1], -0.10), (b[0], b[1], -0.10), (b[0], b[1], height), (a[0], a[1], height)],
+                         [scaled(shade, 0.9), scaled(shade, 0.9), shade, shade])
+
+    # The kerb: every dry tile that touches the water, corner to corner as well. A
+    # straight run of them is cut into blocks one to three tiles long; a tile where the
+    # kerb turns is a block of its own, and so are the two posts the channel runs between.
+    kerb = {cell for row in range(-1, rows + 1) for column in range(-1, columns + 1)
+            if what(row, column) == '.' and any(wet(*cell) for cell in around(row, column))
+            for cell in [(row, column)]}
+    gate = {cell for cell in kerb if cell[1] == columns}
+
+    def run_of(cell):
+        row, column = cell
+        along = (row, column - 1) in kerb or (row, column + 1) in kerb
+        across = (row - 1, column) in kerb or (row + 1, column) in kerb
+        if cell in gate or along == across:
+            return None
+        return (0, 1) if along else (1, 0)
+
+    used = set()
+    for cell in sorted(kerb):
+        if cell in used:
+            continue
+        cells, step = [cell], run_of(cell)
+        used.add(cell)
+        if step:
+            length = rng.choice((1, 2, 2, 3))
+            following = (cell[0] + step[0], cell[1] + step[1])
+            while len(cells) < length and following in kerb and following not in used and run_of(following) == step:
+                cells.append(following)
+                used.add(following)
+                following = (following[0] + step[0], following[1] + step[1])
+        x0, x1 = left(min(c for _, c in cells)), left(max(c for _, c in cells) + 1)
+        y0, y1 = upper(max(r for r, _ in cells) + 1), upper(min(r for r, _ in cells))
+        stone = scaled(mix(ROCK_HIGH, STONE, rng.uniform(0.1, 0.9)), rng.uniform(0.84, 1.12))
+        if cell in gate:
+            block(x0, 0.985, y0, y1, 0.24, stone)
+        elif step is None:
+            block(x0, x1, y0, y1, rng.uniform(0.16, 0.21), stone)
+        else:
+            block(x0, x1, y0, y1, rng.uniform(0.12, 0.17), stone)
+
+    # Stones that stand in the water: low, flat, and a little smaller than their tile.
+    for row in range(rows):
+        for column in range(columns):
+            if what(row, column) == 'o':
+                inset = 0.02
+                block(left(column) + inset, left(column + 1) - inset, upper(row + 1) + inset, upper(row) - inset,
+                      level + 0.045, scaled(mix(ROCK_HIGH, STONE, 0.6), 0.95))
+    return painter.to_object(POND, assets_collection)
 
 
 def evaluated(mesh, add_modifiers):
@@ -684,9 +893,6 @@ TREES = [
 ]
 
 
-SIDES = ((1, 0), (0, 1), (-1, 0), (0, -1))
-
-
 def side_drops(island, column):
     """How far the ground falls away along each side of a column: +X, +Y, -X, -Y.
 
@@ -710,12 +916,13 @@ def side_drops(island, column):
     return drops
 
 
-def tree_anchors(island):
+def tree_anchors(island, numbers=None):
     """Every column a tree may stand on.
 
     x, y and the height of the middle of its top; half its width; how its top leans,
     as the rise for one tile along X and along Y; how far the ground falls along its
-    +X, +Y, -X and -Y sides; 1 on the rim; 1 where the moss is gold.
+    +X, +Y, -X and -Y sides; 1 on the rim; 1 where the moss is gold; and the column's
+    number (column_numbers()), which without `numbers` is its place in this list.
     """
     anchors = []
     for column in island.columns.values():
@@ -724,8 +931,43 @@ def tree_anchors(island):
         x, y = column['centre']
         anchors.append([round(x, 3), round(y, 3), round(column['top'], 3), round(column['box'][2] / 2, 3),
                         round(column['slope'][0], 4), round(column['slope'][1], 4), *side_drops(island, column),
-                        1 if column['inside'] < 0.22 else 0, 1 if column['gold'] else 0])
+                        1 if column['inside'] < 0.22 else 0, 1 if column['gold'] else 0,
+                        numbers[column['key']] if numbers else len(anchors)])
     return anchors
+
+
+def pond_anchors(island):
+    """Each place a pond may lie, as the place of its column among the anchors and its side."""
+    places = {}
+    for column in island.columns.values():
+        if column['level'] <= island.peak * 0.5:
+            places[column['key']] = len(places)
+    return [(places[key], side) for key, side in island.ponds]
+
+
+def column_numbers(island, before):
+    """A number for each column a tree may stand on, that outlasts changes to the island.
+
+    `before` is the same island laid out without its pond places. A column that is in
+    both has the place it had among that island's anchors; a column that is new, where
+    cells were joined for a pond, has a number past all of those. The game draws each
+    column's tree by this number and the far copies keep the trees of the columns that
+    are still there, so making room for ponds moved no tree anywhere else.
+    """
+    same = lambda column: (column['key'], column['box'][2])
+    was = {}
+    for column in before.columns.values():
+        if column['level'] <= before.peak * 0.5:
+            was[same(column)] = len(was)
+    numbers, fresh = {}, len(was)
+    for column in island.columns.values():
+        if column['level'] <= island.peak * 0.5:
+            if same(column) in was:
+                numbers[column['key']] = was[same(column)]
+            else:
+                numbers[column['key']] = fresh
+                fresh += 1
+    return numbers
 
 
 def stand_tree(anchor, scale, cell, rng):
@@ -760,7 +1002,14 @@ def write_game_catalog(catalog):
              '    // How its top leans: the rise for one tile along X and along Y.', '    float leanX;', '    float leanY;',
              '    // How far the ground falls away along its +X, +Y, -X and -Y sides.', '    float drop[4];',
              '    // On the island\'s rim, where a tree may lean out over the edge.', '    bool rim;',
-             '    // Where the island\'s moss has turned gold.', '    bool gold;', '};', '',
+             '    // Where the island\'s moss has turned gold.', '    bool gold;',
+             '    // The number its tree is drawn by. It is the column\'s own and outlasts changes to',
+             '    // the kit round it, so that an island keeps its trees: not its place in this list.',
+             '    uint32_t tree;', '};', '',
+             '// Where a pond may lie: an anchor whose column is two cells wide and on the rim, and the',
+             '// side of it the pond\'s water leaves by and falls from: 0 to 3 for +X, +Y, -X and -Y.',
+             '// The far copy has no tree on such a column.',
+             'struct Pond {', '    uint32_t anchor;', '    uint32_t side;', '};', '',
              '// A tree\'s roots leave its trunk toward its own +X, cross the ground to an edge this',
              '// far from the foot of the trunk at scale one, and hang down the face under it. A',
              '// tree stands that far from an edge of its column, facing it.',
@@ -771,19 +1020,23 @@ def write_game_catalog(catalog):
              '    std::string_view farCopy;', '    // Half the island\'s width, the height of its peak and the depth of its keel.',
              '    float radius;', '    float peak;', '    float keelDepth;',
              '    // Column width: a tree is this many tiles across at scale one.', '    float cell;',
-             '    const Anchor* anchors;', '    uint32_t anchorCount;', '};', '']
+             '    const Anchor* anchors;', '    uint32_t anchorCount;',
+             '    const Pond* ponds;', '    uint32_t pondCount;', '};', '']
     for island in catalog['islands']:
         lines.append('inline constexpr Anchor anchors%s[] = {' % island['model'][-2:])
-        for x, y, z, half, lean_x, lean_y, east, north, west, south, rim, gold in island['anchors']:
-            lines.append('    { %.3ff, %.3ff, %.3ff, %.3ff, %.4ff, %.4ff, { %.3ff, %.3ff, %.3ff, %.3ff }, %s, %s },' % (
+        for x, y, z, half, lean_x, lean_y, east, north, west, south, rim, gold, number in island['anchors']:
+            lines.append('    { %.3ff, %.3ff, %.3ff, %.3ff, %.4ff, %.4ff, { %.3ff, %.3ff, %.3ff, %.3ff }, %s, %s, %d },' % (
                 x, y, z, half, lean_x, lean_y, east, north, west, south,
-                'true' if rim else 'false', 'true' if gold else 'false'))
+                'true' if rim else 'false', 'true' if gold else 'false', number))
+        lines += ['};', '']
+        lines.append('inline constexpr Pond ponds%s[] = {' % island['model'][-2:])
+        lines += ['    { %d, %d },' % (anchor, side) for anchor, side in island['ponds']]
         lines += ['};', '']
     lines.append('inline constexpr std::array<Island, %d> islands { {' % len(catalog['islands']))
     for island in catalog['islands']:
-        lines.append('    { "%s", "%s", "%s", %.2ff, %.2ff, %.2ff, %.2ff, anchors%s, %d },' % (
+        lines.append('    { "%s", "%s", "%s", %.2ff, %.2ff, %.2ff, %.2ff, anchors%s, %d, ponds%s, %d },' % (
             island['model'], island['rocks'], island['far'], island['radius'], island['peak'], island['keelDepth'],
-            island['cell'], island['model'][-2:], len(island['anchors'])))
+            island['cell'], island['model'][-2:], len(island['anchors']), island['model'][-2:], len(island['ponds'])))
     lines += ['} };', '',
               '// 01 round, 02 broad, 03 tall, 04 leans out toward +X; 05 and 06 are gold. All have',
               '// their roots toward +X.',
@@ -792,32 +1045,90 @@ def write_game_catalog(catalog):
               'inline constexpr std::string_view rimTree = "BackgroundTree04";',
               'inline constexpr std::array<std::string_view, 2> goldTrees { {',
               '    "BackgroundTree05", "BackgroundTree06",', '} };', '',
+              '// The pond a waterfall pours from. The model is made for a top two tiles wide and is',
+              '// scaled by half the width of the column it lies on, its +X toward the side its water',
+              '// leaves by. In its own tiles, its water stands this far above the middle of the top,',
+              '// and leaves through a gap this wide to either side of the middle of the edge.',
+              'inline constexpr std::string_view pond = "%s";' % POND,
+              'inline constexpr float pondWater = %.3ff;' % POND_WATER,
+              'inline constexpr float pondSpill = %.3ff;' % POND_SPILL,
+              '// Its water reaches this far past the edge, and has turned down this far below its',
+              '// level by there: where the waterfall begins.',
+              'inline constexpr float pondLip = %.3ff;' % POND_LIP,
+              'inline constexpr float pondLipDrop = %.3ff;' % POND_LIP_DROP,
+              '// No tree of a nearer island stands nearer the column its pond lies on than this, in the',
+              '// island\'s tiles: it would hang over the water. The far copies\' trees keep less far.',
+              'inline constexpr float pondClear = %.3ff;' % POND_CLEAR, '',
               '} // namespace sokoban::backgroundIslandCatalog', '']
     header = ROOT / 'src/engine/render/BackgroundIslandCatalog.hpp'
     header.parent.mkdir(parents=True, exist_ok=True)
     header.write_text('\n'.join(lines), encoding='utf-8')
 
 
+def plant(island, anchor, rng):
+    """A tree for a far copy on an anchor's column: its kind, its size and where it stands."""
+    rim, gold = anchor[10], anchor[11]
+    if gold:
+        model = rng.choice(['BackgroundTree05', 'BackgroundTree06'])
+    elif rim and max(anchor[6:10]) >= OPEN_DROP and rng.random() < 0.6:
+        model = 'BackgroundTree04'
+    else:
+        model = rng.choice(['BackgroundTree01', 'BackgroundTree02', 'BackgroundTree02', 'BackgroundTree03'])
+    scale = round(rng.uniform(1.05, 1.60) * island.cell, 3)
+    position, yaw = stand_tree(anchor, scale, island.cell, rng)
+    return dict(model=model, position=position, yawDegrees=yaw, scale=scale, column=anchor[12])
+
+
 def place_trees(island, anchors):
-    """The trees of the far copy: gathered on the lower terraces, each beside an edge."""
+    """The trees of a far copy: gathered on the lower terraces, each beside an edge.
+
+    Each says the number of the column it stands on, for far_trees().
+    """
     rng = random.Random(island.seed * 307)
     placed = []
     for anchor in anchors:
-        x, y = anchor[0], anchor[1]
-        grove = noise(x * 0.3, y * 0.3, island.seed + 31)
+        grove = noise(anchor[0] * 0.3, anchor[1] * 0.3, island.seed + 31)
         if rng.random() > TREE_SHARE * (0.35 + 1.3 * grove):
             continue
-        rim, gold = anchor[-2], anchor[-1]
-        if gold:
-            model = rng.choice(['BackgroundTree05', 'BackgroundTree06'])
-        elif rim and max(anchor[6:10]) >= OPEN_DROP and rng.random() < 0.6:
-            model = 'BackgroundTree04'
-        else:
-            model = rng.choice(['BackgroundTree01', 'BackgroundTree02', 'BackgroundTree02', 'BackgroundTree03'])
-        scale = round(rng.uniform(1.05, 1.60) * island.cell, 3)
-        position, yaw = stand_tree(anchor, scale, island.cell, rng)
-        placed.append(dict(model=model, position=position, yawDegrees=yaw, scale=scale))
+        placed.append(plant(island, anchor, rng))
     return placed
+
+
+def far_trees(island, before, anchors):
+    """The trees of the island's far copy.
+
+    They are placed on the island as it was laid out before it had places for a pond,
+    so that each stands where it always stood, and then the ones whose column was
+    joined into a pond's, or is a pond's place, or lies within POND_CLEAR_FAR of one, are
+    left out: a far copy's trees are part of its one mesh, and the game could not take
+    one away to make room for a pond or to let it be seen. Others are planted for them
+    on columns that were bare.
+    """
+    places = [anchors[place] for place, _ in pond_anchors(island)]
+    ponds = {anchor[12] for anchor in places}
+    still = {anchor[12] for anchor in anchors} - ponds
+
+    def clear(entry):
+        """Whether a tree stands far enough from every pond's column not to hang over it."""
+        x, y = entry['position'][:2]
+        return all(max(abs(x - place[0]), abs(y - place[1])) - place[3] >= POND_CLEAR_FAR for place in places)
+
+    placed = place_trees(before, tree_anchors(before))
+    kept = [entry for entry in placed if entry['column'] in still and clear(entry)]
+    # As many again as were left out, on the columns that had none: the likeliest
+    # for a tree first, by the same lie of the groves. The island stays as wooded,
+    # if it has the room.
+    wooded = {entry['column'] for entry in kept}
+    bare = [anchor for anchor in anchors if anchor[12] in still and anchor[12] not in wooded]
+    bare.sort(key=lambda anchor: -noise(anchor[0] * 0.3, anchor[1] * 0.3, island.seed + 31))
+    rng = random.Random(island.seed * 311)
+    for anchor in bare:
+        if len(kept) >= len(placed):
+            break
+        entry = plant(island, anchor, rng)
+        if clear(entry):
+            kept.append(entry)
+    return [{name: value for name, value in entry.items() if name != 'column'} for entry in kept]
 
 
 def tree_matrix(entry):
@@ -859,7 +1170,7 @@ def build_far(island, body, rocks, placed, trees):
     kinds = reduced.attributes.get('Surface')
     if kinds and kinds.domain == 'CORNER':
         for polygon in reduced.polygons:
-            nearest = [min((KIND_ROCK, KIND_STONE_TOP, KIND_GRASS_TOP, KIND_BARK, KIND_ROOT, KIND_LEAF),
+            nearest = [min((KIND_ROCK, KIND_STONE_TOP, KIND_GRASS_TOP, KIND_BARK, KIND_ROOT, KIND_WATER, KIND_LEAF),
                            key=lambda kind: abs(kind / 8 - kinds.data[index].value))
                        for index in polygon.loop_indices]
             kind = max(set(nearest), key=nearest.count)
@@ -979,14 +1290,20 @@ def build_everything():
         tree_objects[name] = tree
         catalog['trees'].append({'model': name, 'triangles': sum(len(p.vertices) - 2 for p in tree.data.polygons)})
 
-    exports = list(tree_objects.values())
+    pond = build_pond()
+    pond.location = (0.0, 6.0, -40.0)
+    catalog['pond'] = {'model': POND, 'triangles': sum(len(p.vertices) - 2 for p in pond.data.polygons)}
+
+    exports = list(tree_objects.values()) + [pond]
     for index, spec in enumerate(ISLANDS):
         island = Island(spec)
         build_columns(island)
+        before = Island(spec)
+        build_columns(before, ponds=False)
         body = build_body(island)
         rocks, rock_count = build_rocks(island)
-        anchors = tree_anchors(island)
-        placed = place_trees(island, anchors)
+        anchors = tree_anchors(island, column_numbers(island, before))
+        placed = far_trees(island, before, anchors)
         far = build_far(island, body, rocks, placed, tree_objects)
         offset = Vector(((index - 1) * DISPLAY_SPACING, 0.0, 0.0))
         body.location = offset
@@ -997,6 +1314,17 @@ def build_everything():
             display_collection.objects.link(instance)
             instance.parent = body
             instance.matrix_local = tree_matrix(entry)
+        # For the previews, a pond on the first of the island's places, as the game
+        # lays one on an island that has a waterfall.
+        ponds = pond_anchors(island)
+        if ponds:
+            number, side = ponds[0]
+            x, y, top, half = anchors[number][:4]
+            instance = bpy.data.objects.new(island.name + '_pond', pond.data)
+            display_collection.objects.link(instance)
+            instance.parent = body
+            instance.matrix_local = (Matrix.Translation((x, y, top)) @ Matrix.Rotation(side * math.tau / 4, 4, 'Z')
+                                     @ Matrix.Scale(half, 4))
         exports += [body, rocks, far]
         triangles = lambda obj: sum(len(p.vertices) - 2 for p in obj.data.polygons)
         catalog['islands'].append({
@@ -1004,6 +1332,7 @@ def build_everything():
             'radius': island.radius, 'peak': island.peak, 'keelDepth': round(island.keel_depth, 2),
             'cell': island.cell, 'columns': len(island.columns), 'looseRocks': rock_count,
             'anchors': anchors,
+            'ponds': [list(place) for place in ponds],
             'triangles': {'body': triangles(body), 'rocks': triangles(rocks), 'far': triangles(far)},
             'trees': placed})
 
@@ -1033,14 +1362,14 @@ def build_everything():
         scene.render.resolution_x, scene.render.resolution_y = 1280, 720
         scene.view_settings.view_transform = 'Standard'
         for obj in scene.objects:
-            if obj.name.endswith('_far') or obj in tree_objects.values():
+            if obj.name.endswith('_far') or obj in tree_objects.values() or obj is pond:
                 obj.hide_render = True
         render_preview('islands_from_the_side', (-6.0, -66.0, 16.0), (0.0, 0.0, -4.0), 38.0)
         game = Vector((math.sin(math.radians(-32)) * math.sin(math.radians(38)),
                        math.cos(math.radians(-32)) * math.sin(math.radians(38)), math.cos(math.radians(38))))
         render_preview('islands_from_the_game_camera', tuple(game * 78.0), (0.0, 0.0, -3.0), 50.0)
         for obj in scene.objects:
-            obj.hide_render = obj.type == 'MESH' and obj not in tree_objects.values()
+            obj.hide_render = obj.type == 'MESH' and obj not in tree_objects.values() and obj is not pond
         render_preview('trees', (0.0, -16.5, -37.9), (0.0, 0.0, -38.9), 24.0)
         for obj in scene.objects:
             obj.hide_render = False
@@ -1050,7 +1379,7 @@ def build_everything():
 def export_only():
     """Exports the scene's kit meshes as they stand, hand edits included."""
     catalog = json.loads((KIT / 'background_islands.json').read_text(encoding='utf-8'))
-    names = [tree['model'] for tree in catalog['trees']]
+    names = [tree['model'] for tree in catalog['trees']] + [catalog['pond']['model']]
     for island in catalog['islands']:
         names += [island['model'], island['rocks'], island['far']]
     bpy.context.view_layer.update()

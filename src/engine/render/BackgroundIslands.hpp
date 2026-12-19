@@ -31,10 +31,18 @@ class AssetManifest;
 //
 // The models, their tree places and their names come from
 // BackgroundIslandCatalog.hpp, which tools/make_background_islands.py writes.
+//
+// Some islands have a waterfall. It pours from a pond: one more model of
+// the kit, a ring of stones round a sheet of water, laid on one of the few
+// columns of the island's rim that are wide enough for it, with the gap in
+// its bank toward the edge. Which column, and which of its open sides, comes
+// from the island's key and the same catalogue. The falling water has no
+// model: it is particles that background_island_waterfall.vert.glsl moves by
+// the clock alone.
 
 // Every model an island can be drawn from, in the order of
 // backgroundIslandModelNames().
-inline constexpr std::size_t backgroundIslandModelCount = 15;
+inline constexpr std::size_t backgroundIslandModelCount = 16;
 using BackgroundIslandModels = std::array<RenderModel, backgroundIslandModelCount>;
 
 [[nodiscard]] const std::array<std::string_view, backgroundIslandModelCount>&
@@ -52,6 +60,8 @@ struct BackgroundIslandSettings {
     float treeShare = 0.45f;
     // How far an island rises and falls, in tiles.
     float bob = 0.35f;
+    // The share of islands, baked or of the grid, that have a waterfall.
+    float waterfallShare = 0.4f;
 };
 
 // What the camera sees: its eye and the rays through the view's four corners.
@@ -72,11 +82,36 @@ struct BackgroundIslandDraw {
     Vec4 sphere {};
 };
 
+// A waterfall pouring off an island, out of its pond. `worldFromFall` places
+// the space its water moves in: the origin where the pond's water ends,
+// just past the edge of the column and already turning down, +X out from
+// the wall, +Y along the edge and +Z up, measured in the island model's
+// tiles.
+struct BackgroundIslandWaterfall {
+    Mat4 worldFromFall = mat4Identity;
+    // The island's, in [0, 1): no two falls move alike.
+    float seed = 0.0f;
+    // How far the water falls before the last of it is mist, and how wide
+    // it is where it begins: as wide as the gap in the pond's bank.
+    float fall = 0.0f;
+    float width = 0.0f;
+    // The island's centre and radius, for the mist that gathers round it.
+    Vec4 sphere {};
+};
+
+// The particles one waterfall is drawn as, six vertices each. The shader
+// that moves them has the same number
+// (shaders/include/BackgroundIslandWaterfall.glsl).
+inline constexpr uint32_t backgroundIslandWaterfallParticles = 80;
+
 // As many as the sky's push constants have room for.
 inline constexpr std::size_t backgroundIslandMistSphereCount = 7;
 
 struct BackgroundIslandField {
     std::vector<BackgroundIslandDraw> draws;
+    // At most one for an island, and for most none. An island that has one
+    // has its pond among the draws.
+    std::vector<BackgroundIslandWaterfall> waterfalls;
     // The islands nearest the middle of the view, for the mist.
     std::array<Vec4, backgroundIslandMistSphereCount> mistSpheres {};
     uint32_t mistSphereCount = 0;

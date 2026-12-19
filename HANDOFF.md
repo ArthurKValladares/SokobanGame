@@ -45,6 +45,138 @@ remains release-signoff work in
 
 ## Current validation and limitations
 
+- A pond for each background island's waterfall and roots in the colour
+  of their trunks, 2026-12-19, at the owner's asking: the source of a
+  waterfall should look like a mid-sized pond with real geometry in the
+  island rather than a small particle effect, and the roots should match
+  the trunks. The contract below says how a pond is placed and drawn; this
+  is what was done and seen. The pond is a sixteenth model of the kit,
+  `BackgroundPond` (400 triangles), and it is built of squares like the
+  islands: its first form, a round pool in a bank of rough stones, the
+  owner found out of the game's style the same day and asked for one made
+  of tiles that is still not a plain square. `POND_PLAN` in the kit's
+  script is its water on a grid of tiles a sixth of an island's tile wide:
+  a few rectangles pushed together, offset by two tiles or more (a first
+  plan with jogs of one tile read as a round pond drawn in squares), and
+  one stone standing in the water. The water is pale in the tiles against
+  the kerb and darker a tile in; the kerb is a ring of square stone blocks
+  one to three tiles long, each of its own height and shade; and the
+  plan's middle rows run on between two posts to the edge of the column
+  and over it. Its water is a seventh material the island shader
+  ripples by the effect clock, and lights as if it lay level so that the
+  strip turned down over the lip is not a dark bar. The fall's particles
+  now begin at that lip; the spring particle of the entry below is gone,
+  and so is the catalogue's `farTree`. A pond needs the whole top of a
+  column two cells wide on the rim, and the islands had one or two such
+  columns each, so `build_columns()` now joins four single rim cells into
+  one where a side has none: the three islands went from 48, 37 and 35
+  columns to 42, 28 and 26 and have three, three and four places a pond
+  may lie. That changes the islands' shapes on those cells, for every
+  island and not only the ones with a waterfall: an island without one
+  shows the places as open terraces. Columns carry a number of their own
+  now (`Anchor::tree`), and the game seeds each column's tree by it, so
+  the trees elsewhere stayed: of the 33, 22 and 20 columns that kept
+  their number, 27, 18 and 13 are the same in every field, and the rest
+  differ only in how far the ground falls on a side that faces a joined
+  terrace, which can turn a tree to another edge. A first build without
+  the numbers reshuffled every tree, and one without `far_trees()` cost
+  the far copies trees; with it they have 12, 11 and 12 as before, 8, 8
+  and 6 of them the same trees. No tree hangs over a pond: the game
+  leaves off any within `pondClear` (0.9 tiles) of the pond's column, and
+  the far copies' trees keep 0.45 from every place (0.9 there left the
+  smallest island's far copy five trees). The roots are painted the
+  trunk's colour at 0.88, which is the trunk's near its foot, down to
+  0.75 at their tips, instead of the pale `ROOT_PALE`; the six tree
+  models changed in paint only. The kit was built headless with `bpy`
+  5.1, previews and `.blend` included; the three `_rocks` models came out
+  byte for byte as they were, and the build for the tile-built pond
+  changed no model but the pond's (`pondSpill` went from 0.26 to 0.25,
+  half the width of the plan's three middle rows). `BackgroundPond` is in
+  `assets/manifest.json` and in `tools/pbr_art_pass.json`, without which
+  `python_regressions` fails. Baking every shipped puzzle again rewrote
+  no file. Built as `ci-debug` on Ubuntu 24.04 with GCC 13 and run on
+  lavapipe under Xvfb: of 167 tests 165 passed, and `maker_thumbnail_gpu`
+  and `puzzle_editor_debug_ui` fail as in the entries below.
+  `background_islands` checks that a pond is the last draw of its island,
+  on one of the catalogue's places, level and as wide as its column, that
+  the fall begins at its lip, that no tree is within `pondClear`, that
+  each kind has at least three places with a wall of three tiles or more
+  under them, and that the numbers are unique; with the clearance taken
+  out of `addTrees` it failed more than 270 checks. Puzzles 28 and 29 were
+  captured at 1280 by 720 with `--require-validation` and no error. At
+  the default share as many islands have a fall as before, two far ones
+  of puzzle 29 and two of puzzle 28's five, and each has its pond in the
+  open; with the share at 1 for a look the near island of puzzle 29 has
+  one too, and there it reads as a stepped pool of squares in a kerb of
+  stone blocks, three quarters of its column across and in line with the
+  island's squares, with the fall leaving it. Two
+  frames half a second apart, with `--evidence-animate` and MSAA off,
+  show the ripples somewhere else; they were taken of the round pond,
+  whose water had the material the tile-built one has. The roots are dark like the trunks in
+  the same captures. Not done or not known: not built with MSVC, not run
+  on a hardware GPU, not seen on the owner's display or in motion at full
+  frame rate; the overworld was not looked at; the owner's Blender was not
+  connected, so the `.blend` was saved from the headless build and wants
+  reloading. Known limits: the roots show less than they did against a
+  wall in shade, being as dark as it; a far copy's canopy may still reach
+  over the edge of a pond, since its trees keep only 0.45 away; an island
+  with a waterfall has a few trees fewer than the same island without;
+  and the limits of the entry below about which edge a fall takes still
+  hold.
+- Waterfalls on some of the background islands, 2026-12-18, at the
+  owner's asking: on some islands and not all, as an animated particle
+  effect, to make the islands feel alive. About two islands in five now
+  have one (**Tuning > Background islands > Waterfall Share**, 0.4), and
+  **Waterfall Opacity** scales how much the water hides. The contract
+  below says how a fall is placed and drawn; this is what was done and
+  seen. A fall is eighty particles drawn without vertex buffers by two new
+  shaders, `background_island_waterfall.vert.glsl` and `.frag.glsl`,
+  through a new blended pipeline: a sheet from the lip down whose strands
+  are drawn by how long the water at a point has been falling, forty
+  streaks that slide down over it, twenty drops, and balls of mist at its
+  foot: eighteen then, when one particle more was a spring on the top,
+  which the entry above replaced with a pond. Water leaves the lip at 1.1 tiles a
+  second and gathers 2.2 a second each second, slower than the world's on
+  purpose, so a fall of nine tiles takes about two and a half seconds.
+  The haze and the lay of the banks and mist over a point moved out of
+  `background_island.frag.glsl` into `BackgroundIslandAir.glsl`, as one
+  function both that shader and the waterfall's vertex shader call; the
+  island on puzzle 29 that has no fall is the same pixel for pixel as in
+  the capture of the entry below. The kit's script recorded which
+  anchor each of a far copy's trees stands on (`anchor` in
+  `background_islands.json`) and marked those anchors in the catalogue
+  (`farTree`, replaced since by the pond places of the entry above),
+  because a first try poured a far copy's fall out from under one of its
+  trees. The kit was built again headless with `bpy` 5.1 for that: the
+  then fifteen models came out byte for byte as they were, and the
+  previews and the `.blend` were left alone. Baking every shipped
+  puzzle again rewrote no file. Built as `ci-debug` on Ubuntu 24.04 with
+  GCC 13 and run on lavapipe under Xvfb: of 167 tests 165 passed, and
+  `maker_thumbnail_gpu` and `puzzle_editor_debug_ui` fail as in the
+  entries below. `background_islands` gained the checks of where a fall
+  may be, of the share, and of the particle count the draw and the shader
+  share; breaking the rule three ways at once (any side, a tree left on
+  the spring's column, a far copy's trees ignored) failed 256 of its
+  checks, and a wrong count in the shader failed one. Puzzles 28 and 29
+  were captured at 1280 by 720 with `--require-validation` and no error:
+  at the default share puzzle 29's two far islands have a fall and its
+  near one has none, and two of puzzle 28's five have one. With the share
+  at 1 for a look, all eight islands of the two had one, each off an edge
+  toward the camera, and they read as waterfalls at the islands' real size: a pale
+  ribbon in strands with a patch of water above it (the spring, now a
+  pond) and a puff of mist below. Eight frames of puzzle 28 a fifteenth of a second apart, taken
+  with `--evidence-animate` and MSAA off, show the strands, streaks, drops
+  and mist each somewhere else in every frame. Not done or not known: not
+  built with MSVC, not run on a hardware GPU, not seen on the owner's
+  display or in motion at full frame rate; the cost was not measured (a
+  fall is 480 vertices that each work the air out, and its fragments are
+  cheap); the overworld was not looked at; a fall seen at 2.4 times its
+  island's size was looked at once, early, and the sheet's strands were
+  lengthened after it without another close look. Known limits: a fall's edge is
+  chosen as a wall of the rim only by how far the ground drops there, so
+  one could in principle pour onto a lower terrace and go on through it,
+  hidden; and a refraction or inset that looks another way would choose
+  another edge.
 - Bands of colour in the background islands' stone and quieter grass
   blades, 2026-12-18, at the owner's asking: a little colour variation in
   the stone, in irregular bands and very subtle, and a little less
@@ -2933,7 +3065,7 @@ local edits to the bundled campaign under the save directory.
   the frame's camera with a depth range fitted to them, and then clears
   depth: the board, ambient occlusion, outlines, fog and every pass that
   reads depth find the buffer as the pass began it. Nothing is drawn until
-  all fifteen models are loaded, and `renderAssetRequirementsForFrame` asks
+  all sixteen models are loaded, and `renderAssetRequirementsForFrame` asks
   for them when the islands are on, the sky is drawn and the frame has
   islands to draw: a baked level with none asks for no model and records no
   island pass. The world grid's seed is `RenderFrameData::backgroundIslandSeed`,
@@ -3014,18 +3146,59 @@ local edits to the bundled campaign under the save directory.
   That function returns a colour to multiply the paint by, not a shade:
   everything is grey but the stone's bands (`backgroundIslandStoneTint`).
   `backgroundIslandsSurfaceDetail` scales all of it and reaches the shader
-  in `skyTint.w`, the last free float of the push constants beside
-  `part.w`. Loose rocks carry the
+  in `skyTint.w`. Loose rocks carry the
   ground debris' `_GROUND_DEBRIS` seed and drift in that vertex shader.
   The draw's push constants fill `GpuDrawInstance`'s 256 bytes
   (`BackgroundIslandDraw.glsl`; `BackgroundIslandPush` in the recorder is
-  its twin). The mist is three sheets of the sky's cloud function between
-  the banks (`BackgroundIslandMist.glsl`), skipped wherever no island is
-  near: `sky_clouds.frag.glsl` lays them between its banks from push
-  constants at offsets 128 and up, and `background_island.frag.glsl` lays
-  the banks and sheets that stand above a point of an island over that
-  point. The two shaders hold the banks' colours twice and must be kept
-  alike by hand.
+  its twin), and every float of them is now spoken for but an island
+  draw's `part.w`: the last floats of `sunRadiance`, `ambientRadiance` and
+  `lightDirection` are the waterfalls'. The mist is three sheets of the
+  sky's cloud function between the banks (`BackgroundIslandMist.glsl`),
+  skipped wherever no island is near: `sky_clouds.frag.glsl` lays them
+  between its banks from push constants at offsets 128 and up, and
+  `BackgroundIslandAir.glsl` lays the banks and sheets that stand above a
+  point over that point, after the haze, for an island's fragments and a
+  waterfall's particles alike. That file and `sky_clouds.frag.glsl` hold
+  the banks' colours twice and must be kept alike by hand.
+- A background island's waterfall pours from a pond, and neither is
+  stored anywhere. Whether an island has them, and where, is worked out in
+  `emit` each time the islands are placed, from the island's key, the
+  places the catalogue gives its kind (`ponds`: an anchor and a side) and
+  which way the view looks over the ground (`waterfallPlace` in
+  `BackgroundIslands.cpp`): a place whose side faces the viewer by 0.45 or
+  more, the squarer the likelier. An island none of whose places looks
+  that way has neither. Nothing of it is in `@islands`, so a change to the
+  rule moves ponds without any bake; and a view turned about the vertical
+  moves a pond to another place, which the game's fixed camera never does.
+  The pond is the kit's sixteenth model (`BackgroundPond`, the last of an
+  island's draws), level and scaled by half the width of its column. No
+  tree may hang over it: a near island leaves the tree off that column and
+  any whose foot is within `pondClear` (0.9 of the island's tiles) of it,
+  and the kit stands none of a far copy's trees on a pond's place or
+  within 0.45 of one (`POND_CLEAR_FAR`; a far copy's trees are in its mesh
+  and must suit whichever place the pond is on). The falling water has no
+  model.
+  `BackgroundIslandField::waterfalls` carries each fall as a matrix that
+  places its own space (the origin where the pond model's water ends, past
+  the edge and turned down by `pondLip` and `pondLipDrop`; +X out, +Y
+  along the edge, +Z up), and `drawBackgroundIslands` draws them after
+  the islands and before it clears their depth, with
+  `backgroundIslandWaterfalls`: a blended scene pipeline with no vertex
+  input, depth-tested and writing none, six vertices to a particle.
+  `background_island_waterfall.vert.glsl` makes each particle from its
+  number and the effect clock alone: the sheet stays put and its water is
+  drawn running through it by the fragment shader, and the streaks, drops
+  and mist move. The count of particles is in `BackgroundIslands.hpp` and
+  in `BackgroundIslandWaterfall.glsl`, and `background_islands` fails if
+  the two differ. Each particle works the air out once, in the vertex
+  shader, which is why nothing in `SkyCloudLayer.glsl` or
+  `BackgroundIslandMist.glsl` may take a derivative or sample a texture.
+  The sheet and the streaks lie flat to the wall so that it never cuts
+  them; only drops and mist are turned to the camera. The pond's water is
+  the island shader's seventh material (`Surface` 5), the only one that
+  moves: `backgroundIslandSurfaceTone` takes the effect clock for it, and
+  `background_island.frag.glsl` lights it by a normal straight up
+  whatever its face.
 - On painted ground the board's grid is drawn as the joints between
   flagstones instead of as lines: one stone to a cell, and between two of
   them a narrow crevice in the ground's own colour that wanders, chips at

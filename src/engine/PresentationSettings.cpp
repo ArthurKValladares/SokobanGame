@@ -390,6 +390,8 @@ RenderFrameData::Lighting PresentationSettings::renderLighting(
                 .farDensity = std::clamp(config::backgroundIslandsFarDensity, 0.0f, 1.0f),
                 .treeShare = std::clamp(config::backgroundIslandsTreeShare, 0.0f, 1.0f),
                 .bob = std::max(config::backgroundIslandsBob, 0.0f),
+                .waterfallShare =
+                    std::clamp(config::backgroundIslandsWaterfallShare, 0.0f, 1.0f),
             },
             .rockDrift = std::max(config::backgroundIslandsRockDrift, 0.0f),
             .haze = std::max(config::backgroundIslandsHaze, 0.0f),
@@ -397,6 +399,8 @@ RenderFrameData::Lighting PresentationSettings::renderLighting(
             .mistOpacity = std::max(config::backgroundIslandsMistOpacity, 0.0f),
             .mistGather = std::clamp(config::backgroundIslandsMistGather, 0.0f, 0.9f),
             .surfaceDetail = std::clamp(config::backgroundIslandsSurfaceDetail, 0.0f, 2.0f),
+            .waterfallOpacity =
+                std::clamp(config::backgroundIslandsWaterfallOpacity, 0.0f, 1.5f),
         },
         // The grass leans the way the clouds drift: one wind for all of it.
         .wind = {

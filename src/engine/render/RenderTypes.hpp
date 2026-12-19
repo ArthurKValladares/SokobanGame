@@ -462,6 +462,9 @@ struct RenderFrameData {
             // How strongly the grain of each material is drawn over an
             // island's paint: 0 leaves the paint plain.
             float surfaceDetail = 0.0f;
+            // How much the water of a waterfall hides of what is behind it:
+            // 1 as designed, 0 draws none.
+            float waterfallOpacity = 0.0f;
         };
         BackgroundIslands backgroundIslands {};
 

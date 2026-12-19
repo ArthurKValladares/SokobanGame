@@ -2858,6 +2858,11 @@
       "name": "BackgroundTree06",
       "path": "custom/models/background_islands/BackgroundTree06.glb",
       "preserveSourceScale": true
+    },
+    {
+      "name": "BackgroundPond",
+      "path": "custom/models/background_islands/BackgroundPond.glb",
+      "preserveSourceScale": true
     }
   ],
   "animations": [

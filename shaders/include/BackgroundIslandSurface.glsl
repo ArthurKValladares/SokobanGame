@@ -22,6 +22,7 @@ const int backgroundIslandStoneTop = 1;
 const int backgroundIslandGrassTop = 2;
 const int backgroundIslandBark = 3;
 const int backgroundIslandRoot = 4;
+const int backgroundIslandWater = 5;
 const int backgroundIslandLeaf = 8;
 
 float backgroundIslandHash(vec2 p)
@@ -345,14 +346,28 @@ float backgroundIslandRootTone(vec3 p)
     return mix(0.90, 1.06, smoothstep(0.30, 0.70, grain));
 }
 
+// The water of a pond is never still: a slow swell crosses it, and thin
+// bright ripples travel over it toward the gap in the pond's bank, which is
+// the pond model's +X. It is the one material that moves, by the effect
+// clock.
+float backgroundIslandWaterTone(vec3 p, float pixel, float time)
+{
+    float swell = backgroundIslandNoise(vec3(p.xy * 2.4 - vec2(time * 0.22, 0.0), time * 0.17));
+    float bend = backgroundIslandNoise(vec3(p.xy * 1.9, time * 0.11)) - 0.5;
+    float crest = 0.5 + 0.5 * sin(p.x * 17.0 - time * 2.6 + bend * 9.0);
+    crest = smoothstep(0.72, 0.98, crest) * (1.0 - smoothstep(0.03, 0.10, pixel));
+    return 0.93 + 0.12 * swell + 0.20 * crest;
+}
+
 // The tone to multiply a surface's paint by: a colour, though only stone's
 // bands give it any, and the rest is grey. `p` and `normal` are the point
 // and the way its face looks on the model, `pixel` how much of the model one
 // pixel spans, `seed` the island's own, so no two islands of a kind are
-// marked alike. A material's marks leave before they are smaller than a
-// pixel can show, so a far island is plain, as its distance has it.
+// marked alike, and `time` the effect clock, which only water moves by. A
+// material's marks leave before they are smaller than a pixel can show, so
+// a far island is plain, as its distance has it.
 vec3 backgroundIslandSurfaceTone(int kind, vec3 p, vec3 normal, float pixel, float seed,
-    float strength)
+    float strength, float time)
 {
     if (strength <= 0.0) {
         return vec3(1.0);
@@ -363,6 +378,9 @@ vec3 backgroundIslandSurfaceTone(int kind, vec3 p, vec3 normal, float pixel, flo
     if (kind == backgroundIslandLeaf) {
         tone = vec3(backgroundIslandLeafTone(p));
         grain = 0.15;
+    } else if (kind == backgroundIslandWater) {
+        tone = vec3(backgroundIslandWaterTone(p, pixel, time));
+        grain = 0.3;
     } else if (kind == backgroundIslandStoneTop) {
         tone = backgroundIslandStoneTopTone(p, pixel);
         grain = 0.5;

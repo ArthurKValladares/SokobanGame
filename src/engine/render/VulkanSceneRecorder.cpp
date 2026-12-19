@@ -2790,6 +2790,7 @@ private:
     {
         BackgroundIslandField& field = backgroundIslandField_;
         field.draws.clear();
+        field.waterfalls.clear();
         field.mistSphereCount = 0;
         field.islandCount = 0;
         const auto& settings = frameData.lighting.backgroundIslands;
@@ -2822,6 +2823,7 @@ private:
             const RenderModel model = frameData.backgroundIslandModels[draw.model];
             if (model.isCube() || !models_.modelReady(model)) {
                 field.draws.clear();
+                field.waterfalls.clear();
                 field.mistSphereCount = 0;
                 field.islandCount = 0;
                 break;
@@ -2897,10 +2899,16 @@ private:
             frameData.lighting.sun.color * frameData.lighting.sun.intensity;
         const Vec3 ambientRadiance =
             frameData.lighting.ambient.color * frameData.lighting.ambient.intensity;
-        push.sunRadiance = { sunRadiance.x, sunRadiance.y, sunRadiance.z, 0.0f };
-        push.ambientRadiance = { ambientRadiance.x, ambientRadiance.y, ambientRadiance.z, 0.0f };
+        // The last float of each of these three is the waterfalls': how much
+        // their water hides, and the picture's size in pixels, by which a
+        // particle too small to show is widened.
+        push.sunRadiance = { sunRadiance.x, sunRadiance.y, sunRadiance.z,
+            settings.waterfallOpacity };
+        push.ambientRadiance = { ambientRadiance.x, ambientRadiance.y, ambientRadiance.z,
+            static_cast<float>(renderArea.extent.width) };
         const Vec3 light = normalizeOr(frameData.lighting.sun.direction, sun);
-        push.lightDirection = { light.x, light.y, light.z, 0.0f };
+        push.lightDirection = { light.x, light.y, light.z,
+            static_cast<float>(renderArea.extent.height) };
 
         vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
             pipelines_.backgroundIslands());
@@ -2946,6 +2954,32 @@ private:
             ++stats_.drawCalls;
             stats_.vertices += mesh.indexCount;
             stats_.triangles += mesh.indexCount / 3;
+        }
+
+        // The waterfalls, over the islands and behind whatever of them is
+        // nearer: tested against the depth the islands wrote, writing none.
+        // No vertex buffers: the shader makes each particle from its number.
+        if (!islands.waterfalls.empty() && settings.waterfallOpacity > 0.0f) {
+            vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                pipelines_.backgroundIslandWaterfalls());
+            ++stats_.pipelineBinds;
+            vkCmdSetCullMode(commandBuffer, VK_CULL_MODE_NONE);
+            vkCmdSetDepthTestEnable(commandBuffer, VK_TRUE);
+            vkCmdSetDepthWriteEnable(commandBuffer, VK_FALSE);
+            constexpr uint32_t vertexCount = backgroundIslandWaterfallParticles * 6U;
+            for (const BackgroundIslandWaterfall& waterfall : islands.waterfalls) {
+                push.worldFromModel = waterfall.worldFromFall;
+                push.part = { waterfall.seed, waterfall.fall, waterfall.width, 0.0f };
+                push.island = waterfall.sphere;
+                vkCmdPushConstants(commandBuffer, pipelines_.layout(),
+                    VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+                    0, perPassOffset, &push);
+                vkCmdDraw(commandBuffer, vertexCount, 1, 0, 0);
+                ++stats_.drawCalls;
+                stats_.vertices += vertexCount;
+                stats_.triangles += vertexCount / 3;
+            }
+            vkCmdSetDepthWriteEnable(commandBuffer, VK_TRUE);
         }
 
         // Hand the depth buffer back as the pass began it.

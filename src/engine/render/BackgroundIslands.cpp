@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <optional>
 
 namespace sokoban {
 namespace {
@@ -19,7 +20,8 @@ constexpr std::size_t farModel = rocksModel + islandKinds;
 constexpr std::size_t greenTreeModel = farModel + islandKinds;
 constexpr std::size_t rimTreeModel = greenTreeModel + catalog::greenTrees.size();
 constexpr std::size_t goldTreeModel = rimTreeModel + 1;
-static_assert(goldTreeModel + catalog::goldTrees.size() == backgroundIslandModelCount);
+constexpr std::size_t pondModel = goldTreeModel + catalog::goldTrees.size();
+static_assert(pondModel + 1 == backgroundIslandModelCount);
 
 constexpr float twoPi = 6.28318530718f;
 
@@ -146,11 +148,144 @@ struct Island {
     bool farCopy = false;
 };
 
+// The water goes on falling this far past the foot of the wall under its
+// pond, in the model's tiles, thinning into mist as it goes.
+constexpr float waterfallTail = 2.6f;
+// A pond empties over a side only if that side looks toward the viewer by
+// at least this, as the cosine of the angle between the way out of it and
+// the way to the viewer over the ground. A fall on the far side of its
+// island is a fall nobody sees.
+constexpr float waterfallLeastFacing = 0.45f;
+
+// Which way the viewer is from the scene, over the ground: the opposite of
+// the way the middle of the view looks. Nothing when it looks straight down.
+Vec2 towardViewer(const BackgroundIslandView& view)
+{
+    const Vec3 middle = view.cornerRays[0] + view.cornerRays[1] +
+        view.cornerRays[2] + view.cornerRays[3];
+    const float flat = std::sqrt(middle.x * middle.x + middle.y * middle.y);
+    if (flat < 1.0e-4f * std::max(std::abs(middle.z), 1.0e-6f)) {
+        return {};
+    }
+    return { -middle.x / flat, -middle.y / flat };
+}
+
+struct WaterfallPlace {
+    uint32_t anchor = 0;
+    std::size_t side = 0;
+};
+
+// Where an island's pond lies and which side it empties over, if the island
+// has a waterfall. Whether it has is the island's own, by its key: raising
+// the share gives more islands one and takes none away. The place is one of
+// the few the catalogue gives the island's kind, and the island's own among
+// those the viewer can see: the squarer a side faces the viewer (most of
+// all), the higher the wall under it and the nearer it is to them, the
+// likelier. An island none of whose places looks the viewer's way has none.
+std::optional<WaterfallPlace> waterfallPlace(
+    const Island& island, Vec2 viewer, float share)
+{
+    Random random(mix(island.key ^ 0xa54ff53aU));
+    if (random.next() >= share) {
+        return std::nullopt;
+    }
+    const catalog::Island& source = catalog::islands[island.kind];
+    const float cosine = std::cos(island.yaw);
+    const float sine = std::sin(island.yaw);
+    const bool fromAbove = viewer.x == 0.0f && viewer.y == 0.0f;
+    const auto weight = [&](const catalog::Pond& pond) {
+        const catalog::Anchor& anchor = source.anchors[pond.anchor];
+        const float wall = anchor.drop[pond.side];
+        if (wall <= 0.0f) {
+            return 0.0f;
+        }
+        if (fromAbove) {
+            return wall;
+        }
+        const Vec2 out = sideOut[pond.side];
+        const float facing = (out.x * cosine - out.y * sine) * viewer.x +
+            (out.x * sine + out.y * cosine) * viewer.y;
+        if (facing < waterfallLeastFacing) {
+            return 0.0f;
+        }
+        // Where the edge is across the island, from its far side to its
+        // near one.
+        const float edgeX = anchor.x + out.x * anchor.half;
+        const float edgeY = anchor.y + out.y * anchor.half;
+        const float near = ((edgeX * cosine - edgeY * sine) * viewer.x +
+            (edgeX * sine + edgeY * cosine) * viewer.y) / source.radius;
+        return wall * facing * facing *
+            (0.35f + std::clamp(0.5f + 0.5f * near, 0.0f, 1.0f));
+    };
+    float total = 0.0f;
+    for (uint32_t index = 0; index < source.pondCount; ++index) {
+        total += weight(source.ponds[index]);
+    }
+    if (total <= 0.0f) {
+        return std::nullopt;
+    }
+    float pick = random.next() * total;
+    std::optional<WaterfallPlace> place;
+    for (uint32_t index = 0; index < source.pondCount; ++index) {
+        const float own = weight(source.ponds[index]);
+        if (own <= 0.0f) {
+            continue;
+        }
+        place = WaterfallPlace { source.ponds[index].anchor, source.ponds[index].side };
+        pick -= own;
+        if (pick < 0.0f) {
+            break;
+        }
+    }
+    return place;
+}
+
+// The pond on its column, its gap toward the side it empties over, and the
+// fall that begins where the pond's water ends.
+void addWaterfall(
+    const Island& island,
+    const Mat4& worldFromIsland,
+    WaterfallPlace place,
+    Vec4 sphere,
+    BackgroundIslandField& field)
+{
+    const catalog::Island& source = catalog::islands[island.kind];
+    const catalog::Anchor& anchor = source.anchors[place.anchor];
+    const Vec2 out = sideOut[place.side];
+    const float yaw = static_cast<float>(place.side) * (twoPi * 0.25f);
+    // The pond is level, whatever the lean of the top under it: it stands
+    // at the height of the middle of the top, and its bank is sunk deep
+    // enough to meet the ground all round.
+    field.draws.push_back({
+        .model = static_cast<uint32_t>(pondModel),
+        .worldFromModel = worldFromIsland *
+            placed({ anchor.x, anchor.y, anchor.z }, yaw, anchor.half),
+        .seed = island.seed,
+        .scale = island.scale * anchor.half,
+        .sphere = sphere,
+    });
+    // The pond's water runs out through the gap, over the edge and a
+    // little way down: the fall takes it up there.
+    const float reach = anchor.half * (1.0f + catalog::pondLip);
+    field.waterfalls.push_back({
+        .worldFromFall = worldFromIsland * placed(
+            { anchor.x + out.x * reach, anchor.y + out.y * reach,
+              anchor.z + anchor.half * (catalog::pondWater - catalog::pondLipDrop) },
+            yaw, 1.0f),
+        .seed = island.seed,
+        // From there to the foot of the wall, and the tail past it.
+        .fall = anchor.drop[place.side] + waterfallTail,
+        .width = 2.0f * catalog::pondSpill * anchor.half,
+        .sphere = sphere,
+    });
+}
+
 void addTrees(
     const Island& island,
     const Mat4& worldFromIsland,
     const BackgroundIslandSettings& settings,
     Vec4 sphere,
+    std::optional<WaterfallPlace> waterfall,
     std::vector<BackgroundIslandDraw>& draws)
 {
     const catalog::Island& source = catalog::islands[island.kind];
@@ -161,8 +296,14 @@ void addTrees(
     const float share = settings.treeShare * character.between(0.45f, 1.35f);
     const float groveTurn = character.next() * twoPi;
     for (uint32_t index = 0; index < source.anchorCount; ++index) {
+        // No tree stands in the pond a waterfall pours from.
+        if (waterfall && waterfall->anchor == index) {
+            continue;
+        }
         const catalog::Anchor& anchor = source.anchors[index];
-        Random random(mix(island.key ^ 0x7f4a7c15U) + index * 0x632be5abU);
+        // By the column's own number, not its place in the list: an island
+        // keeps its trees when the kit changes round them.
+        Random random(mix(island.key ^ 0x7f4a7c15U) + anchor.tree * 0x632be5abU);
         const float toward = 0.5f + 0.5f *
             std::cos(std::atan2(anchor.y, anchor.x) - groveTurn);
         if (random.next() >= share * (0.35f + 1.3f * toward)) {
@@ -213,6 +354,16 @@ void addTrees(
             std::max(anchor.half - 0.38f * source.cell, 0.0f);
         const float dx = out.x * back - out.y * aside;
         const float dy = out.y * back + out.x * aside;
+        // Nor does one stand so near the pond's column that it would hang
+        // over the water.
+        if (waterfall) {
+            const catalog::Anchor& pond = source.anchors[waterfall->anchor];
+            const float away = std::max(std::abs(anchor.x + dx - pond.x),
+                std::abs(anchor.y + dy - pond.y)) - pond.half;
+            if (away < catalog::pondClear) {
+                continue;
+            }
+        }
         draws.push_back({
             .model = static_cast<uint32_t>(model),
             .worldFromModel = worldFromIsland * placed(
@@ -227,10 +378,13 @@ void addTrees(
 }
 
 // Everything an island is drawn from: its body and rocks and a draw for
-// each tree, or its one merged model, and its place among the mist.
+// each tree, or its one merged model; its pond and its waterfall if it has
+// them, the pond last of its draws; and its place among the mist. `viewer`
+// is towardViewer of the view it is seen in.
 void emit(
     const Island& island,
     const BackgroundIslandSettings& settings,
+    Vec2 viewer,
     BackgroundIslandField& field)
 {
     const catalog::Island& source = catalog::islands[island.kind];
@@ -243,6 +397,8 @@ void emit(
     if (field.mistSphereCount < field.mistSpheres.size()) {
         field.mistSpheres[field.mistSphereCount++] = sphere;
     }
+    const std::optional<WaterfallPlace> waterfall =
+        waterfallPlace(island, viewer, settings.waterfallShare);
     if (island.farCopy) {
         field.draws.push_back({
             .model = static_cast<uint32_t>(farModel + island.kind),
@@ -251,6 +407,11 @@ void emit(
             .scale = island.scale,
             .sphere = sphere,
         });
+        // A far copy's trees are part of its one model; the kit stands none
+        // of them where a pond may lie.
+        if (waterfall) {
+            addWaterfall(island, worldFromIsland, *waterfall, sphere, field);
+        }
         return;
     }
     field.draws.push_back({
@@ -267,7 +428,10 @@ void emit(
         .scale = island.scale,
         .sphere = sphere,
     });
-    addTrees(island, worldFromIsland, settings, sphere, field.draws);
+    addTrees(island, worldFromIsland, settings, sphere, waterfall, field.draws);
+    if (waterfall) {
+        addWaterfall(island, worldFromIsland, *waterfall, sphere, field);
+    }
 }
 
 // Whether a ball can show in the view: on the inner side of each of the
@@ -314,6 +478,7 @@ backgroundIslandModelNames()
         for (std::size_t tree = 0; tree < catalog::goldTrees.size(); ++tree) {
             result[goldTreeModel + tree] = catalog::goldTrees[tree];
         }
+        result[pondModel] = catalog::pond;
         return result;
     }();
     return names;
@@ -351,8 +516,10 @@ void expandBackgroundIslands(
     BackgroundIslandField& field)
 {
     field.draws.clear();
+    field.waterfalls.clear();
     field.mistSphereCount = 0;
     field.islandCount = 0;
+    const Vec2 viewer = towardViewer(view);
     for (const BackgroundIsland& baked : islands) {
         if (baked.kind >= islandKinds) {
             continue;
@@ -378,7 +545,7 @@ void expandBackgroundIslands(
         if (!inView(view, island.position, reach)) {
             continue;
         }
-        emit(island, settings, field);
+        emit(island, settings, viewer, field);
     }
 }
 
@@ -390,6 +557,7 @@ void placeBackgroundIslands(
     BackgroundIslandField& field)
 {
     field.draws.clear();
+    field.waterfalls.clear();
     field.mistSphereCount = 0;
     field.islandCount = 0;
 
@@ -466,8 +634,9 @@ void placeBackgroundIslands(
         }
     }
 
+    const Vec2 viewer = towardViewer(view);
     for (std::size_t index = 0; index < islandCount; ++index) {
-        emit(islands[index], settings, field);
+        emit(islands[index], settings, viewer, field);
     }
 }
 

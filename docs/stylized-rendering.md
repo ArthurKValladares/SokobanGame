@@ -287,8 +287,9 @@ under **Tuning > Island shadow**.
 
 Other islands float far below the board: stepped stacks of square stone
 columns, a tile wide or two, over a keel of hanging columns, with
-broad-leaved trees on their terraces, each tree's pale roots hanging down
-the stone under it, and loose rocks adrift beside them.
+broad-leaved trees on their terraces, each tree's roots hanging down the
+stone under it in the colour of its trunk, and loose rocks adrift beside
+them.
 They are scenery. They stand in two layers, 30 to 46 tiles under the board
 and 62 to 86, among the sky's cloud banks, so the clouds drift over them
 and the depth takes their colour: the nearer ones keep their greens, the
@@ -344,6 +345,36 @@ An island's loose rocks drift: each rises, falls and sways a little on a
 beat of its own, like the debris under the board's ground tiles but far
 enough to show from above.
 
+Some islands have a waterfall, about two in five, and it pours from a
+pond. The pond is a model of the kit like the trees, and built of squares
+like the islands: level water in a stepped outline, a few rectangles pushed
+together, inside a kerb of square stone blocks, pale against the kerb and
+darker a tile in, with ripples that travel across it toward a gap in the
+kerb. It lies on one of a few columns of the island's rim that are two
+cells wide, in line with the island's own squares, and fills most of the
+top. Through the gap the water runs between two posts of stone to the edge
+of the column and over it, and there the fall begins: a
+sheet of water that falls past the wall in strands, streaks that slide
+down over it, drops thrown clear of it, and a mist the last of it turns
+into a little below the wall's foot. It falls slowly, as a large thing far
+away does. The falling water has no model and no texture: it is eighty
+particles, two triangles each, that
+[`background_island_waterfall.vert.glsl`](../shaders/background_island_waterfall.vert.glsl)
+places from the effect clock and each particle's own number, so nothing is
+kept from frame to frame and the same moment always shows the same water.
+The water is lit like its island and seen through the same haze, banks and
+mist.
+Which islands have one, and where, is each island's own, from the key it
+was baked with or its place on the overworld's grid, so nothing about it
+is stored in a puzzle and no puzzle needs baking again. Each kind of
+island has three or four places a pond may lie, looking different ways,
+and a pond empties over a side that looks toward the camera, the squarer
+the likelier. An island turned so that none of its places looks that way
+has no waterfall, which is why a little under the share have one. No tree
+stands on the column a pond is on, or close enough beside it to hang over
+the water. An island that has no waterfall still has the wide terraces a
+pond could lie on, as open ground.
+
 The islands are lit by the board's sun and ambient fill, the foliage more
 softly than the stone. They are part of the background, like the sky: they
 cast and take no shadows, the cloud light and the island's shadow pass them
@@ -367,6 +398,8 @@ under **Tuning > Background islands**.
 | Mist Opacity | How thick a mist sheet is where it forms. At 0 there is no mist. | 0.45 |
 | Mist Gather | How strongly a sheet gathers round an island. At 0 only the thinnest wisps form there. | 0.44 |
 | Surface Detail | How strongly the grain of each material is drawn over an island's paint. At 0 the islands are plain paint. | 1.0 |
+| Waterfall Share | The share of islands that have a waterfall. Raising it gives more islands one and moves none. | 0.4 |
+| Waterfall Opacity | How much a waterfall's water hides of what is behind it. At 0 none is drawn. | 1.0 |
 
 What the bake keeps is set in `BackgroundIslandBakeSettings` in
 `BackgroundIslandBake.hpp`. It is not under **Tuning**: a change there shows
@@ -403,8 +436,9 @@ small to show, which is why the farthest islands are plain.
 builds the models in Blender, marks each face with its material and writes
 the places a tree can stand to `BackgroundIslandCatalog.hpp`; see
 [`assets/custom/source/background_islands/README.md`](../assets/custom/source/background_islands/README.md).
-An evidence capture freezes the effect clock, so it shows the rocks and the
-mist where they start unless `--evidence-animate` is given.
+An evidence capture freezes the effect clock, so it shows the rocks, the
+mist and the waterfalls where they start unless `--evidence-animate` is
+given.
 
 ## Level types
 

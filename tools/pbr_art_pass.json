@@ -2731,6 +2731,12 @@
       "ownership": "retained",
       "source": "custom/models/background_islands/BackgroundTree06.glb",
       "skip": "Background island kit, painted with vertex colours by tools/make_background_islands.py; it has no PBR maps."
+    },
+    {
+      "name": "BackgroundPond",
+      "ownership": "retained",
+      "source": "custom/models/background_islands/BackgroundPond.glb",
+      "skip": "Background island kit, painted with vertex colours by tools/make_background_islands.py; it has no PBR maps."
     }
   ],
   "attachments": [

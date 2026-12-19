@@ -76,6 +76,12 @@ public:
     [[nodiscard]] VkPipeline sceneOpaque() const { return sceneOpaque_; }
     [[nodiscard]] VkPipeline skyClouds() const { return skyClouds_; }
     [[nodiscard]] VkPipeline backgroundIslands() const { return backgroundIslands_; }
+    // The islands' waterfalls: particles with no vertex buffers, blended
+    // over the islands in the same pass.
+    [[nodiscard]] VkPipeline backgroundIslandWaterfalls() const
+    {
+        return backgroundIslandWaterfalls_;
+    }
     [[nodiscard]] VkPipeline cloudLightMap() const { return cloudLightMap_; }
     [[nodiscard]] VkPipeline groundSplatOpaque() const
     {
@@ -198,6 +204,7 @@ private:
     VkPipeline sceneOpaque_ = VK_NULL_HANDLE;
     VkPipeline skyClouds_ = VK_NULL_HANDLE;
     VkPipeline backgroundIslands_ = VK_NULL_HANDLE;
+    VkPipeline backgroundIslandWaterfalls_ = VK_NULL_HANDLE;
     VkPipeline cloudLightMap_ = VK_NULL_HANDLE;
     VkPipeline groundSplatOpaque_ = VK_NULL_HANDLE;
     VkPipeline groundChunkOpaque_ = VK_NULL_HANDLE;
