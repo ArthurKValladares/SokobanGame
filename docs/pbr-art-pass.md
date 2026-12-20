@@ -81,6 +81,7 @@ The model atlas and belt use five shared runtime images, and terrain adds six:
 | `ground_grass_normal.png`, `ground_grass_orm.png` | Repeating linear data, aligned with grass albedo; roughness around .94 |
 | `ground_rock_normal.png`, `ground_rock_orm.png` | Repeating linear data, aligned with stone slabs; roughness around .86 |
 | `ground_rock_side_normal.png`, `ground_rock_side_orm.png` | Repeating linear data, aligned with sandstone walls; roughness around .88 |
+| `ground_<layer>_normal.png`, `ground_<layer>_orm.png` | The twenty extra splat layers from `tools/make_terrain_layers.py`; height estimated from the albedo; roughness .45 (ice) to .94 (grass) |
 
 The atlas contains 16 surface profiles with 24-texel dilated padding per cell.
 UV0 keeps original colors; projected UV1 stays inside one material cell per

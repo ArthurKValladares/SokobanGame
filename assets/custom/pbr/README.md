@@ -27,6 +27,10 @@ albedos using built-in ImageGen; prompts are in `tools/terrain_pbr_prompts.json`
 height derivatives. Ground splats blend them in world UVs; the ten cliff models
 use the matching sandstone maps on their original UV0 with matching tangents.
 
+The twenty extra ground layers (`ground_<layer>_normal.png` and `_orm.png`)
+are encoded by `tools/make_terrain_layers.py` from their ChatGPT albedos in
+`assets/custom/source/terrain_layers/`, with height estimated from the albedo.
+
 See `docs/pbr-art-pass.md` for coverage, regeneration and validation details.
 
 The pressure and end plates use native procedural PBR materials in

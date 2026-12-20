@@ -135,6 +135,126 @@
       "filter": "linear"
     },
     {
+      "name": "GroundSpringMeadowGrass",
+      "path": "custom/textures/ground_grass_spring_meadow.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
+      "name": "GroundDrySteppeGrass",
+      "path": "custom/textures/ground_grass_dry_steppe.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
+      "name": "GroundForestMoss",
+      "path": "custom/textures/ground_grass_forest_moss.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
+      "name": "GroundFlowerMeadowGrass",
+      "path": "custom/textures/ground_grass_flower_meadow.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
+      "name": "GroundAlpineGrass",
+      "path": "custom/textures/ground_grass_alpine.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
+      "name": "GroundFrostedGrass",
+      "path": "custom/textures/ground_grass_frosted.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
+      "name": "GroundDesertSand",
+      "path": "custom/textures/ground_sand_desert_dunes.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
+      "name": "GroundBeachSand",
+      "path": "custom/textures/ground_sand_pale_beach.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
+      "name": "GroundPackedDirt",
+      "path": "custom/textures/ground_soil_packed_dirt.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
+      "name": "GroundWetMud",
+      "path": "custom/textures/ground_soil_wet_mud.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
+      "name": "GroundCrackedClay",
+      "path": "custom/textures/ground_soil_cracked_clay.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
+      "name": "GroundRiverGravel",
+      "path": "custom/textures/ground_soil_river_gravel.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
+      "name": "GroundSoftSnow",
+      "path": "custom/textures/ground_snow_soft.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
+      "name": "GroundFrozenPondIce",
+      "path": "custom/textures/ground_ice_frozen_pond.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
+      "name": "GroundBlueSlate",
+      "path": "custom/textures/ground_rock_blue_slate.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
+      "name": "GroundRedSandstone",
+      "path": "custom/textures/ground_rock_red_sandstone.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
+      "name": "GroundDarkBasalt",
+      "path": "custom/textures/ground_rock_dark_basalt.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
+      "name": "GroundMossyLimestone",
+      "path": "custom/textures/ground_rock_mossy_limestone.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
+      "name": "GroundFieldStones",
+      "path": "custom/textures/ground_rock_rounded_cobbles.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
+      "name": "GroundWhiteMarble",
+      "path": "custom/textures/ground_rock_white_marble.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
       "name": "GroundSplatMap",
       "path": "custom/textures/ground_splat.png",
       "filter": "linear",
@@ -264,6 +384,286 @@
     {
       "name": "GroundRockSideOrm",
       "path": "custom/pbr/ground_rock_side_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundSpringMeadowGrassNormal",
+      "path": "custom/pbr/ground_grass_spring_meadow_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundSpringMeadowGrassOrm",
+      "path": "custom/pbr/ground_grass_spring_meadow_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundDrySteppeGrassNormal",
+      "path": "custom/pbr/ground_grass_dry_steppe_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundDrySteppeGrassOrm",
+      "path": "custom/pbr/ground_grass_dry_steppe_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundForestMossNormal",
+      "path": "custom/pbr/ground_grass_forest_moss_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundForestMossOrm",
+      "path": "custom/pbr/ground_grass_forest_moss_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundFlowerMeadowGrassNormal",
+      "path": "custom/pbr/ground_grass_flower_meadow_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundFlowerMeadowGrassOrm",
+      "path": "custom/pbr/ground_grass_flower_meadow_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundAlpineGrassNormal",
+      "path": "custom/pbr/ground_grass_alpine_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundAlpineGrassOrm",
+      "path": "custom/pbr/ground_grass_alpine_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundFrostedGrassNormal",
+      "path": "custom/pbr/ground_grass_frosted_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundFrostedGrassOrm",
+      "path": "custom/pbr/ground_grass_frosted_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundDesertSandNormal",
+      "path": "custom/pbr/ground_sand_desert_dunes_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundDesertSandOrm",
+      "path": "custom/pbr/ground_sand_desert_dunes_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBeachSandNormal",
+      "path": "custom/pbr/ground_sand_pale_beach_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBeachSandOrm",
+      "path": "custom/pbr/ground_sand_pale_beach_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundPackedDirtNormal",
+      "path": "custom/pbr/ground_soil_packed_dirt_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundPackedDirtOrm",
+      "path": "custom/pbr/ground_soil_packed_dirt_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundWetMudNormal",
+      "path": "custom/pbr/ground_soil_wet_mud_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundWetMudOrm",
+      "path": "custom/pbr/ground_soil_wet_mud_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundCrackedClayNormal",
+      "path": "custom/pbr/ground_soil_cracked_clay_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundCrackedClayOrm",
+      "path": "custom/pbr/ground_soil_cracked_clay_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundRiverGravelNormal",
+      "path": "custom/pbr/ground_soil_river_gravel_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundRiverGravelOrm",
+      "path": "custom/pbr/ground_soil_river_gravel_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundSoftSnowNormal",
+      "path": "custom/pbr/ground_snow_soft_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundSoftSnowOrm",
+      "path": "custom/pbr/ground_snow_soft_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundFrozenPondIceNormal",
+      "path": "custom/pbr/ground_ice_frozen_pond_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundFrozenPondIceOrm",
+      "path": "custom/pbr/ground_ice_frozen_pond_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBlueSlateNormal",
+      "path": "custom/pbr/ground_rock_blue_slate_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBlueSlateOrm",
+      "path": "custom/pbr/ground_rock_blue_slate_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundRedSandstoneNormal",
+      "path": "custom/pbr/ground_rock_red_sandstone_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundRedSandstoneOrm",
+      "path": "custom/pbr/ground_rock_red_sandstone_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundDarkBasaltNormal",
+      "path": "custom/pbr/ground_rock_dark_basalt_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundDarkBasaltOrm",
+      "path": "custom/pbr/ground_rock_dark_basalt_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundMossyLimestoneNormal",
+      "path": "custom/pbr/ground_rock_mossy_limestone_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundMossyLimestoneOrm",
+      "path": "custom/pbr/ground_rock_mossy_limestone_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundFieldStonesNormal",
+      "path": "custom/pbr/ground_rock_rounded_cobbles_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundFieldStonesOrm",
+      "path": "custom/pbr/ground_rock_rounded_cobbles_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundWhiteMarbleNormal",
+      "path": "custom/pbr/ground_rock_white_marble_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundWhiteMarbleOrm",
+      "path": "custom/pbr/ground_rock_white_marble_orm.png",
       "tiling": true,
       "filter": "linear",
       "colorSpace": "linear"

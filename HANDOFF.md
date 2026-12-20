@@ -45,6 +45,26 @@ remains release-signoff work in
 
 ## Current validation and limitations
 
+- Twenty more paintable ground layers, 2026-12-20, at the owner's asking
+  for more variety in the splat-painted ground: six grasses (spring
+  meadow, dry steppe, forest moss, flower meadow, alpine, frosted), desert
+  and beach sand, packed dirt, wet mud, cracked clay, river gravel, soft
+  snow, pond ice, and six rocks (blue slate, red sandstone, dark basalt,
+  mossy limestone, field stones, white marble). The owner generated the
+  albedos in ChatGPT from `tools/terrain_layer_prompts.json`, with the
+  existing grass or rock attached as the style reference; the unedited
+  images are in `assets/custom/source/terrain_layers/`.
+  `tools/make_terrain_layers.py` makes them game-ready (each image repeats
+  its first row and column, so it is trimmed to its 1023-pixel period and
+  resampled periodically to 1024), encodes normal and ORM maps, and
+  registers `<Name>`, `<Name>Normal` and `<Name>Orm` in the manifest, so
+  each layer appears in the Ground Paint texture choices of the editor and
+  the Maker. No board uses them yet and the defaults are unchanged. Their
+  height is estimated from the albedo's high-passed luminance, not from an
+  authored height source like the grass and rock ones, so a lighter
+  painted patch can read as slightly raised; relief was matched to the
+  existing grass (mean normal tilt about .04) and rock (about .16). Not
+  yet seen in the running game on the owner's display.
 - A pond for each background island's waterfall and roots in the colour
   of their trunks, 2026-12-19, at the owner's asking: the source of a
   waterfall should look like a mid-sized pond with real geometry in the
@@ -2460,6 +2480,8 @@ local edits to the bundled campaign under the save directory.
   values to the sRGB display attachment, which performs the only display encode.
   Player-facing UI is composed after tonemapping.
 - Terrain companion textures use `<albedo manifest name>Normal` and `...Orm`.
+  The twenty extra layers from `tools/make_terrain_layers.py` follow it;
+  add a new layer there rather than by hand.
   GroundSplatTextures resolves them for default, overworld and editor-assigned
   layers; sampledTextures is the residency list. Ground masks store four
   normalized material weights in RGBA, with alpha used as texture 3 coverage.

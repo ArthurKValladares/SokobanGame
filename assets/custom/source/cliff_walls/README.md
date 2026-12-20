@@ -102,7 +102,7 @@ Walls** changes variants within each wall family and preserves assignments.
 
 ### Wall-top splat materials
 
-**WallSlateRock** is medium cool gray with broad, staggered horizontal plates.
+**WallSlateRock** is medium cool gray with irregular, naturally fractured plates.
 Its albedo value matches the side rock. **WallMoss** is a darker, muted green
 moss carpet in the ground artwork's painted faceted style. Both are available
 in **Ground Paint** Base/Detail selectors and can be assigned to cliff tiles.
