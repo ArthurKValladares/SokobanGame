@@ -17,6 +17,8 @@ SOKOBAN_TEXT(HedgeWallDescription, "A clipped topiary hedge that blocks movement
 SOKOBAN_TEXT(HedgeWallPlacement, "Paint above the floor. Neighbouring blocks line up into a garden hedge.")
 SOKOBAN_TEXT(SandstoneWallDescription, "Wind-carved layered sandstone that blocks movement like a wall.")
 SOKOBAN_TEXT(SandstoneWallPlacement, "Paint above the floor. Neighbouring blocks join into one rock face.")
+SOKOBAN_TEXT(BasaltWallDescription, "Packed hexagonal basalt columns that block movement like a wall.")
+SOKOBAN_TEXT(BasaltWallPlacement, "Paint above the floor. Neighbouring blocks join into one mass of columns.")
 SOKOBAN_TEXT(WallDescription, "A solid barrier that blocks movement and sight.")
 SOKOBAN_TEXT(WallPlacement, "Paint above the floor to block a path.")
 SOKOBAN_TEXT(FenceDescription, "Blocks one edge. Beams and mirror reflections pass through. Heroes can cross when green light reaches both sides.")

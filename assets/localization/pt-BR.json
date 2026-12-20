@@ -356,7 +356,11 @@
       "SandstoneWall": "Parede de arenito",
       "SandstoneWall02": "Parede de arenito 02",
       "SandstoneWall03": "Parede de arenito 03",
-      "SandstoneWall04": "Parede de arenito 04"
+      "SandstoneWall04": "Parede de arenito 04",
+      "BasaltWall": "Parede de basalto",
+      "BasaltWall02": "Parede de basalto 02",
+      "BasaltWall03": "Parede de basalto 03",
+      "BasaltWall04": "Parede de basalto 04"
     },
     "Maker": {
       "PaletteWardrobe": "Guarda-roupa",
@@ -365,6 +369,7 @@
       "PaletteCliffWall": "Parede de penhasco",
       "PaletteHedgeWall": "Parede de sebe",
       "PaletteSandstoneWall": "Parede de arenito",
+      "PaletteBasaltWall": "Parede de basalto",
       "PaletteFence": "Cerca",
       "PaletteConveyor": "Esteira",
       "PaletteWaterStream": "Corrente de água",
@@ -553,6 +558,7 @@
       "BoxHedge": "Sebe aparada",
       "SnowDrift": "Monte de neve",
       "SnowCap": "Cobertura de neve",
+      "ReedsAndCattails": "Juncos e taboas",
       "Fence": "Cerca de madeira",
       "OneEdge": "Uma borda",
       "TwoAdjacentEdges": "Duas bordas adjacentes",
@@ -1265,6 +1271,8 @@
       "HedgeWallPlacement": "Pinte acima do piso. Blocos vizinhos se alinham formando uma sebe de jardim.",
       "SandstoneWallDescription": "Arenito em camadas esculpido pelo vento que bloqueia o movimento como uma parede.",
       "SandstoneWallPlacement": "Pinte acima do piso. Blocos vizinhos se unem em uma única face de rocha.",
+      "BasaltWallDescription": "Colunas hexagonais de basalto agrupadas que bloqueiam o movimento como uma parede.",
+      "BasaltWallPlacement": "Pinte acima do piso. Blocos vizinhos se unem em uma única massa de colunas.",
       "WallDescription": "Uma barreira sólida que bloqueia o movimento e a visão.",
       "WallPlacement": "Pinte acima do piso para bloquear um caminho.",
       "FenceDescription": "Bloqueia uma borda. Feixes e reflexos de espelhos passam pela cerca. Os heróis podem passar quando a luz verde ilumina os dois lados.",

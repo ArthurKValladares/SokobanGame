@@ -628,6 +628,270 @@
       }
     },
     {
+      "name": "BasaltWall01",
+      "source": "custom/models/basalt_walls/basalt_wall_01.glb",
+      "output": "custom/pbr/models/BasaltWall01.glb",
+      "triangles": 504,
+      "source_vertices": 972,
+      "output_vertices": 972,
+      "surface_triangles": {
+        "stone": 504
+      }
+    },
+    {
+      "name": "BasaltWall02",
+      "source": "custom/models/basalt_walls/basalt_wall_02.glb",
+      "output": "custom/pbr/models/BasaltWall02.glb",
+      "triangles": 504,
+      "source_vertices": 972,
+      "output_vertices": 972,
+      "surface_triangles": {
+        "stone": 504
+      }
+    },
+    {
+      "name": "BasaltWall03",
+      "source": "custom/models/basalt_walls/basalt_wall_03.glb",
+      "output": "custom/pbr/models/BasaltWall03.glb",
+      "triangles": 504,
+      "source_vertices": 972,
+      "output_vertices": 972,
+      "surface_triangles": {
+        "stone": 504
+      }
+    },
+    {
+      "name": "BasaltWall04",
+      "source": "custom/models/basalt_walls/basalt_wall_04.glb",
+      "output": "custom/pbr/models/BasaltWall04.glb",
+      "triangles": 504,
+      "source_vertices": 972,
+      "output_vertices": 972,
+      "surface_triangles": {
+        "stone": 504
+      }
+    },
+    {
+      "name": "BasaltWallEnd01",
+      "source": "custom/models/basalt_walls/basalt_wall_end_01.glb",
+      "output": "custom/pbr/models/BasaltWallEnd01.glb",
+      "triangles": 504,
+      "source_vertices": 972,
+      "output_vertices": 972,
+      "surface_triangles": {
+        "stone": 504
+      }
+    },
+    {
+      "name": "BasaltWallEnd02",
+      "source": "custom/models/basalt_walls/basalt_wall_end_02.glb",
+      "output": "custom/pbr/models/BasaltWallEnd02.glb",
+      "triangles": 504,
+      "source_vertices": 972,
+      "output_vertices": 972,
+      "surface_triangles": {
+        "stone": 504
+      }
+    },
+    {
+      "name": "BasaltWallEnd03",
+      "source": "custom/models/basalt_walls/basalt_wall_end_03.glb",
+      "output": "custom/pbr/models/BasaltWallEnd03.glb",
+      "triangles": 504,
+      "source_vertices": 972,
+      "output_vertices": 972,
+      "surface_triangles": {
+        "stone": 504
+      }
+    },
+    {
+      "name": "BasaltWallEnd04",
+      "source": "custom/models/basalt_walls/basalt_wall_end_04.glb",
+      "output": "custom/pbr/models/BasaltWallEnd04.glb",
+      "triangles": 504,
+      "source_vertices": 972,
+      "output_vertices": 972,
+      "surface_triangles": {
+        "stone": 504
+      }
+    },
+    {
+      "name": "BasaltWallStrip01",
+      "source": "custom/models/basalt_walls/basalt_wall_strip_01.glb",
+      "output": "custom/pbr/models/BasaltWallStrip01.glb",
+      "triangles": 504,
+      "source_vertices": 972,
+      "output_vertices": 972,
+      "surface_triangles": {
+        "stone": 504
+      }
+    },
+    {
+      "name": "BasaltWallStrip02",
+      "source": "custom/models/basalt_walls/basalt_wall_strip_02.glb",
+      "output": "custom/pbr/models/BasaltWallStrip02.glb",
+      "triangles": 504,
+      "source_vertices": 972,
+      "output_vertices": 972,
+      "surface_triangles": {
+        "stone": 504
+      }
+    },
+    {
+      "name": "BasaltWallStrip03",
+      "source": "custom/models/basalt_walls/basalt_wall_strip_03.glb",
+      "output": "custom/pbr/models/BasaltWallStrip03.glb",
+      "triangles": 504,
+      "source_vertices": 972,
+      "output_vertices": 972,
+      "surface_triangles": {
+        "stone": 504
+      }
+    },
+    {
+      "name": "BasaltWallStrip04",
+      "source": "custom/models/basalt_walls/basalt_wall_strip_04.glb",
+      "output": "custom/pbr/models/BasaltWallStrip04.glb",
+      "triangles": 504,
+      "source_vertices": 972,
+      "output_vertices": 972,
+      "surface_triangles": {
+        "stone": 504
+      }
+    },
+    {
+      "name": "BasaltWallCorner01",
+      "source": "custom/models/basalt_walls/basalt_wall_corner_01.glb",
+      "output": "custom/pbr/models/BasaltWallCorner01.glb",
+      "triangles": 504,
+      "source_vertices": 972,
+      "output_vertices": 972,
+      "surface_triangles": {
+        "stone": 504
+      }
+    },
+    {
+      "name": "BasaltWallCorner02",
+      "source": "custom/models/basalt_walls/basalt_wall_corner_02.glb",
+      "output": "custom/pbr/models/BasaltWallCorner02.glb",
+      "triangles": 504,
+      "source_vertices": 972,
+      "output_vertices": 972,
+      "surface_triangles": {
+        "stone": 504
+      }
+    },
+    {
+      "name": "BasaltWallCorner03",
+      "source": "custom/models/basalt_walls/basalt_wall_corner_03.glb",
+      "output": "custom/pbr/models/BasaltWallCorner03.glb",
+      "triangles": 504,
+      "source_vertices": 972,
+      "output_vertices": 972,
+      "surface_triangles": {
+        "stone": 504
+      }
+    },
+    {
+      "name": "BasaltWallCorner04",
+      "source": "custom/models/basalt_walls/basalt_wall_corner_04.glb",
+      "output": "custom/pbr/models/BasaltWallCorner04.glb",
+      "triangles": 504,
+      "source_vertices": 972,
+      "output_vertices": 972,
+      "surface_triangles": {
+        "stone": 504
+      }
+    },
+    {
+      "name": "BasaltWallEdge01",
+      "source": "custom/models/basalt_walls/basalt_wall_edge_01.glb",
+      "output": "custom/pbr/models/BasaltWallEdge01.glb",
+      "triangles": 504,
+      "source_vertices": 972,
+      "output_vertices": 972,
+      "surface_triangles": {
+        "stone": 504
+      }
+    },
+    {
+      "name": "BasaltWallEdge02",
+      "source": "custom/models/basalt_walls/basalt_wall_edge_02.glb",
+      "output": "custom/pbr/models/BasaltWallEdge02.glb",
+      "triangles": 504,
+      "source_vertices": 972,
+      "output_vertices": 972,
+      "surface_triangles": {
+        "stone": 504
+      }
+    },
+    {
+      "name": "BasaltWallEdge03",
+      "source": "custom/models/basalt_walls/basalt_wall_edge_03.glb",
+      "output": "custom/pbr/models/BasaltWallEdge03.glb",
+      "triangles": 504,
+      "source_vertices": 972,
+      "output_vertices": 972,
+      "surface_triangles": {
+        "stone": 504
+      }
+    },
+    {
+      "name": "BasaltWallEdge04",
+      "source": "custom/models/basalt_walls/basalt_wall_edge_04.glb",
+      "output": "custom/pbr/models/BasaltWallEdge04.glb",
+      "triangles": 504,
+      "source_vertices": 972,
+      "output_vertices": 972,
+      "surface_triangles": {
+        "stone": 504
+      }
+    },
+    {
+      "name": "BasaltWallInterior01",
+      "source": "custom/models/basalt_walls/basalt_wall_interior_01.glb",
+      "output": "custom/pbr/models/BasaltWallInterior01.glb",
+      "triangles": 504,
+      "source_vertices": 972,
+      "output_vertices": 972,
+      "surface_triangles": {
+        "stone": 504
+      }
+    },
+    {
+      "name": "BasaltWallInterior02",
+      "source": "custom/models/basalt_walls/basalt_wall_interior_02.glb",
+      "output": "custom/pbr/models/BasaltWallInterior02.glb",
+      "triangles": 504,
+      "source_vertices": 972,
+      "output_vertices": 972,
+      "surface_triangles": {
+        "stone": 504
+      }
+    },
+    {
+      "name": "BasaltWallInterior03",
+      "source": "custom/models/basalt_walls/basalt_wall_interior_03.glb",
+      "output": "custom/pbr/models/BasaltWallInterior03.glb",
+      "triangles": 504,
+      "source_vertices": 972,
+      "output_vertices": 972,
+      "surface_triangles": {
+        "stone": 504
+      }
+    },
+    {
+      "name": "BasaltWallInterior04",
+      "source": "custom/models/basalt_walls/basalt_wall_interior_04.glb",
+      "output": "custom/pbr/models/BasaltWallInterior04.glb",
+      "triangles": 504,
+      "source_vertices": 972,
+      "output_vertices": 972,
+      "surface_triangles": {
+        "stone": 504
+      }
+    },
+    {
       "name": "Stone",
       "source": "custom/models/chunky_boulder.glb",
       "output": "custom/pbr/models/Stone.glb",
@@ -4227,6 +4491,182 @@
       "output_vertices": 9754,
       "surface_triangles": {
         "paper": 8096
+      }
+    },
+    {
+      "name": "TileDecorationReedsEdge01",
+      "source": "custom/models/tile_decorations/tile_reeds_edge_01.glb",
+      "output": "custom/pbr/models/TileDecorationReedsEdge01.glb",
+      "triangles": 2750,
+      "source_vertices": 1689,
+      "output_vertices": 3509,
+      "surface_triangles": {
+        "foliage": 2750
+      }
+    },
+    {
+      "name": "TileDecorationReedsEdge02",
+      "source": "custom/models/tile_decorations/tile_reeds_edge_02.glb",
+      "output": "custom/pbr/models/TileDecorationReedsEdge02.glb",
+      "triangles": 3482,
+      "source_vertices": 2139,
+      "output_vertices": 4388,
+      "surface_triangles": {
+        "foliage": 3482
+      }
+    },
+    {
+      "name": "TileDecorationReedsEdge03",
+      "source": "custom/models/tile_decorations/tile_reeds_edge_03.glb",
+      "output": "custom/pbr/models/TileDecorationReedsEdge03.glb",
+      "triangles": 3282,
+      "source_vertices": 2015,
+      "output_vertices": 4094,
+      "surface_triangles": {
+        "foliage": 3282
+      }
+    },
+    {
+      "name": "TileDecorationReedsEdge04",
+      "source": "custom/models/tile_decorations/tile_reeds_edge_04.glb",
+      "output": "custom/pbr/models/TileDecorationReedsEdge04.glb",
+      "triangles": 3462,
+      "source_vertices": 2133,
+      "output_vertices": 4349,
+      "surface_triangles": {
+        "foliage": 3462
+      }
+    },
+    {
+      "name": "TileDecorationReedsCorner01",
+      "source": "custom/models/tile_decorations/tile_reeds_corner_01.glb",
+      "output": "custom/pbr/models/TileDecorationReedsCorner01.glb",
+      "triangles": 6166,
+      "source_vertices": 3789,
+      "output_vertices": 7855,
+      "surface_triangles": {
+        "foliage": 6166
+      }
+    },
+    {
+      "name": "TileDecorationReedsCorner02",
+      "source": "custom/models/tile_decorations/tile_reeds_corner_02.glb",
+      "output": "custom/pbr/models/TileDecorationReedsCorner02.glb",
+      "triangles": 6146,
+      "source_vertices": 3783,
+      "output_vertices": 7704,
+      "surface_triangles": {
+        "foliage": 6146
+      }
+    },
+    {
+      "name": "TileDecorationReedsCorner03",
+      "source": "custom/models/tile_decorations/tile_reeds_corner_03.glb",
+      "output": "custom/pbr/models/TileDecorationReedsCorner03.glb",
+      "triangles": 5548,
+      "source_vertices": 3418,
+      "output_vertices": 6959,
+      "surface_triangles": {
+        "foliage": 5548
+      }
+    },
+    {
+      "name": "TileDecorationReedsCorner04",
+      "source": "custom/models/tile_decorations/tile_reeds_corner_04.glb",
+      "output": "custom/pbr/models/TileDecorationReedsCorner04.glb",
+      "triangles": 5610,
+      "source_vertices": 3443,
+      "output_vertices": 7005,
+      "surface_triangles": {
+        "foliage": 5610
+      }
+    },
+    {
+      "name": "TileDecorationReedsStrip01",
+      "source": "custom/models/tile_decorations/tile_reeds_strip_01.glb",
+      "output": "custom/pbr/models/TileDecorationReedsStrip01.glb",
+      "triangles": 6454,
+      "source_vertices": 3965,
+      "output_vertices": 8160,
+      "surface_triangles": {
+        "foliage": 6454
+      }
+    },
+    {
+      "name": "TileDecorationReedsStrip02",
+      "source": "custom/models/tile_decorations/tile_reeds_strip_02.glb",
+      "output": "custom/pbr/models/TileDecorationReedsStrip02.glb",
+      "triangles": 6660,
+      "source_vertices": 4110,
+      "output_vertices": 8350,
+      "surface_triangles": {
+        "foliage": 6660
+      }
+    },
+    {
+      "name": "TileDecorationReedsStrip03",
+      "source": "custom/models/tile_decorations/tile_reeds_strip_03.glb",
+      "output": "custom/pbr/models/TileDecorationReedsStrip03.glb",
+      "triangles": 5852,
+      "source_vertices": 3586,
+      "output_vertices": 7386,
+      "surface_triangles": {
+        "foliage": 5852
+      }
+    },
+    {
+      "name": "TileDecorationReedsStrip04",
+      "source": "custom/models/tile_decorations/tile_reeds_strip_04.glb",
+      "output": "custom/pbr/models/TileDecorationReedsStrip04.glb",
+      "triangles": 5896,
+      "source_vertices": 3612,
+      "output_vertices": 7422,
+      "surface_triangles": {
+        "foliage": 5896
+      }
+    },
+    {
+      "name": "TileDecorationReedsEnd01",
+      "source": "custom/models/tile_decorations/tile_reeds_end_01.glb",
+      "output": "custom/pbr/models/TileDecorationReedsEnd01.glb",
+      "triangles": 8316,
+      "source_vertices": 5106,
+      "output_vertices": 10405,
+      "surface_triangles": {
+        "foliage": 8316
+      }
+    },
+    {
+      "name": "TileDecorationReedsEnd02",
+      "source": "custom/models/tile_decorations/tile_reeds_end_02.glb",
+      "output": "custom/pbr/models/TileDecorationReedsEnd02.glb",
+      "triangles": 8340,
+      "source_vertices": 5126,
+      "output_vertices": 10592,
+      "surface_triangles": {
+        "foliage": 8340
+      }
+    },
+    {
+      "name": "TileDecorationReedsEnd03",
+      "source": "custom/models/tile_decorations/tile_reeds_end_03.glb",
+      "output": "custom/pbr/models/TileDecorationReedsEnd03.glb",
+      "triangles": 7894,
+      "source_vertices": 4845,
+      "output_vertices": 9918,
+      "surface_triangles": {
+        "foliage": 7894
+      }
+    },
+    {
+      "name": "TileDecorationReedsEnd04",
+      "source": "custom/models/tile_decorations/tile_reeds_end_04.glb",
+      "output": "custom/pbr/models/TileDecorationReedsEnd04.glb",
+      "triangles": 8590,
+      "source_vertices": 5297,
+      "output_vertices": 10867,
+      "surface_triangles": {
+        "foliage": 8590
       }
     },
     {

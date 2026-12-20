@@ -590,6 +590,246 @@
       "note": "Layered sandstone wall module geometry and embedded sandstone palette; owned by sandstone_walls.blend and tools/make_sandstone_walls.py."
     },
     {
+      "name": "BasaltWall01",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall02",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall03",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall04",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWallEnd01",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_end_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWallEnd02",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_end_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWallEnd03",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_end_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWallEnd04",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_end_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWallStrip01",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_strip_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWallStrip02",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_strip_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWallStrip03",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_strip_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWallStrip04",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_strip_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWallCorner01",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_corner_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWallCorner02",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_corner_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWallCorner03",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_corner_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWallCorner04",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_corner_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWallEdge01",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_edge_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWallEdge02",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_edge_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWallEdge03",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_edge_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWallEdge04",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_edge_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWallInterior01",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_interior_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWallInterior02",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_interior_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWallInterior03",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_interior_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWallInterior04",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_interior_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
       "name": "Stone",
       "ownership": "generated",
       "source": "custom/models/chunky_boulder.glb",
@@ -4241,6 +4481,166 @@
       "surface_rule": "per-material",
       "preserve_factors": true,
       "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationReedsEdge01",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_reeds_edge_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationReedsEdge02",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_reeds_edge_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationReedsEdge03",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_reeds_edge_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationReedsEdge04",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_reeds_edge_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationReedsCorner01",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_reeds_corner_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationReedsCorner02",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_reeds_corner_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationReedsCorner03",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_reeds_corner_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationReedsCorner04",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_reeds_corner_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationReedsStrip01",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_reeds_strip_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationReedsStrip02",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_reeds_strip_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationReedsStrip03",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_reeds_strip_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationReedsStrip04",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_reeds_strip_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationReedsEnd01",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_reeds_end_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationReedsEnd02",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_reeds_end_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationReedsEnd03",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_reeds_end_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationReedsEnd04",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_reeds_end_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
       "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
     },
     {

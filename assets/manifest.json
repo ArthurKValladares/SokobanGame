@@ -1199,6 +1199,126 @@
       "preserveSourceScale": true
     },
     {
+      "name": "BasaltWall01",
+      "path": "custom/pbr/models/BasaltWall01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall02",
+      "path": "custom/pbr/models/BasaltWall02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall03",
+      "path": "custom/pbr/models/BasaltWall03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall04",
+      "path": "custom/pbr/models/BasaltWall04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWallEnd01",
+      "path": "custom/pbr/models/BasaltWallEnd01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWallEnd02",
+      "path": "custom/pbr/models/BasaltWallEnd02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWallEnd03",
+      "path": "custom/pbr/models/BasaltWallEnd03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWallEnd04",
+      "path": "custom/pbr/models/BasaltWallEnd04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWallStrip01",
+      "path": "custom/pbr/models/BasaltWallStrip01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWallStrip02",
+      "path": "custom/pbr/models/BasaltWallStrip02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWallStrip03",
+      "path": "custom/pbr/models/BasaltWallStrip03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWallStrip04",
+      "path": "custom/pbr/models/BasaltWallStrip04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWallCorner01",
+      "path": "custom/pbr/models/BasaltWallCorner01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWallCorner02",
+      "path": "custom/pbr/models/BasaltWallCorner02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWallCorner03",
+      "path": "custom/pbr/models/BasaltWallCorner03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWallCorner04",
+      "path": "custom/pbr/models/BasaltWallCorner04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWallEdge01",
+      "path": "custom/pbr/models/BasaltWallEdge01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWallEdge02",
+      "path": "custom/pbr/models/BasaltWallEdge02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWallEdge03",
+      "path": "custom/pbr/models/BasaltWallEdge03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWallEdge04",
+      "path": "custom/pbr/models/BasaltWallEdge04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWallInterior01",
+      "path": "custom/pbr/models/BasaltWallInterior01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWallInterior02",
+      "path": "custom/pbr/models/BasaltWallInterior02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWallInterior03",
+      "path": "custom/pbr/models/BasaltWallInterior03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWallInterior04",
+      "path": "custom/pbr/models/BasaltWallInterior04.glb",
+      "preserveSourceScale": true
+    },
+    {
       "name": "Stone",
       "path": "custom/pbr/models/Stone.glb",
       "preserveAspectRatio": true
@@ -3639,6 +3759,86 @@
       "preserveSourceScale": true
     },
     {
+      "name": "TileDecorationReedsEdge01",
+      "path": "custom/pbr/models/TileDecorationReedsEdge01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationReedsEdge02",
+      "path": "custom/pbr/models/TileDecorationReedsEdge02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationReedsEdge03",
+      "path": "custom/pbr/models/TileDecorationReedsEdge03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationReedsEdge04",
+      "path": "custom/pbr/models/TileDecorationReedsEdge04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationReedsCorner01",
+      "path": "custom/pbr/models/TileDecorationReedsCorner01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationReedsCorner02",
+      "path": "custom/pbr/models/TileDecorationReedsCorner02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationReedsCorner03",
+      "path": "custom/pbr/models/TileDecorationReedsCorner03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationReedsCorner04",
+      "path": "custom/pbr/models/TileDecorationReedsCorner04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationReedsStrip01",
+      "path": "custom/pbr/models/TileDecorationReedsStrip01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationReedsStrip02",
+      "path": "custom/pbr/models/TileDecorationReedsStrip02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationReedsStrip03",
+      "path": "custom/pbr/models/TileDecorationReedsStrip03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationReedsStrip04",
+      "path": "custom/pbr/models/TileDecorationReedsStrip04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationReedsEnd01",
+      "path": "custom/pbr/models/TileDecorationReedsEnd01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationReedsEnd02",
+      "path": "custom/pbr/models/TileDecorationReedsEnd02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationReedsEnd03",
+      "path": "custom/pbr/models/TileDecorationReedsEnd03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationReedsEnd04",
+      "path": "custom/pbr/models/TileDecorationReedsEnd04.glb",
+      "preserveSourceScale": true
+    },
+    {
       "name": "TileDecorationFenceSlats01",
       "path": "custom/pbr/models/TileDecorationFenceSlats01.glb",
       "preserveSourceScale": true
@@ -4325,6 +4525,22 @@
     {
       "tile": "Sandstone Wall 04",
       "model": "SandstoneWall04"
+    },
+    {
+      "tile": "Basalt Wall",
+      "model": "BasaltWall01"
+    },
+    {
+      "tile": "Basalt Wall 02",
+      "model": "BasaltWall02"
+    },
+    {
+      "tile": "Basalt Wall 03",
+      "model": "BasaltWall03"
+    },
+    {
+      "tile": "Basalt Wall 04",
+      "model": "BasaltWall04"
     },
     {
       "tile": "Green Beam Emitter North",

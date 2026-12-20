@@ -80,6 +80,7 @@ constexpr std::array basics {
     TileType::CliffWall,
     TileType::HedgeWall,
     TileType::SandstoneWall,
+    TileType::BasaltWall,
     TileType::Rock,
     TileType::End,
 };
@@ -3852,6 +3853,8 @@ MakerViewAction MakerView::drawEditorControls(
                     ? "snow drift winter bank ice wall foot"
                     : value == TileDecorations::Style::SnowCap
                     ? "snow cap winter frost wall top"
+                    : value == TileDecorations::Style::Reeds
+                    ? "reeds cattails bulrush marsh pond water edge swamp"
                     : "foliage surface details";
                 const std::array<std::string_view, 3> fields {
                     TileDecorations::styleLabel(value),

@@ -77,6 +77,12 @@ PALETTES = {
                 ((.18,.34,.07), (.36,.56,.14)), ((.74,.74,.68), (.98,.97,.92)),
                 ((.86,.58,.04), (1.0,.84,.20)), ((.36,.20,.62), (.64,.46,.88)),
                 ((.74,.28,.44), (.98,.60,.74)), ((.78,.46,.04), (.98,.72,.12))],
+    # Reeds and cattails: three reed greens, cattail brown, a dry straw
+    # blade, and the cattail's paler spike.
+    'reeds': [((.28,.42,.14), (.60,.76,.38)), ((.32,.46,.15), (.66,.80,.42)),
+              ((.25,.38,.12), (.54,.70,.32)), ((.34,.18,.07), (.66,.40,.18)),
+              ((.52,.48,.28), (.80,.74,.48)), ((.46,.40,.26), (.66,.60,.40)),
+              ((.28,.42,.14), (.60,.76,.38)), ((.32,.46,.15), (.66,.80,.42))],
     # Trimmed box hedge: three deep greens and a sunlit fleck.
     'hedge': [((.05,.15,.035), (.14,.30,.07)), ((.06,.17,.04), (.16,.33,.08)),
               ((.04,.13,.03), (.12,.27,.06)), ((.10,.24,.05), (.24,.42,.11)),
@@ -93,10 +99,12 @@ PALETTES = {
                   ((.42,.22,.12), (.68,.37,.21)), ((.62,.46,.28), (.95,.74,.47)),
                   ((.30,.17,.09), (.50,.30,.17)), ((.55,.35,.18), (.86,.58,.32))]}
 BANDS = {'pebbles': .16, 'grass': .21, 'moss': .26, 'leaves': .21, 'flowers': .27, 'hedge': .24,
+         'reeds': .29,
          'snowdrift': .29, 'snowcap': .5}
 # How close two pieces may come, as a share of their sizes: stones and leaves
 # keep clear ground between them, and clumps of moss nearly touch.
 CROWDING = {'pebbles': 1.15, 'grass': .9, 'moss': .9, 'leaves': .88, 'flowers': .78, 'hedge': 1,
+            'reeds': .55,
             'snowdrift': 1, 'snowcap': 1}
 # Apply after placement so changing leaf size never reruns the scatter.
 FALLEN_LEAF_SCALE = 1.5625
@@ -136,7 +144,7 @@ def palette_image(style):
 def palette_material(style):
     image = palette_image(style)
     mat = solid_material('TileDetails_' + style, (.6,.6,.6),
-                         {'pebbles':.91,'grass':.85,'moss':.94,'leaves':.88,'flowers':.8,'hedge':.9,
+                         {'pebbles':.91,'grass':.85,'moss':.94,'leaves':.88,'flowers':.8,'hedge':.9,'reeds':.82,
                           'snowdrift':.6,'snowcap':.6,'sandstone':.92}[style])
     tex = mat.node_tree.nodes.new('ShaderNodeTexImage')
     tex.image = image
@@ -556,6 +564,74 @@ def flower_clump(builder, rng):
 def single_flower(builder, rng):
     """A lone flower among the strays."""
     flower_stem(builder, rng, 0, 0, rng.choice((3, 4, 5, 6)), rng.uniform(.1, .17), .9)
+
+
+def reed_blade(builder, rng, x, y, height, swatch):
+    """One tall, slim, nearly upright reed blade that bows at its tip."""
+    leaf(builder, x, y, rng.uniform(0, math.tau), height, rng.uniform(.028, .04),
+         rng.uniform(.04, .13), swatch, rings=(0, .45, .8), profile=(.8, 1, .6),
+         thickness=.4, arch=.25, wind=1, lift=.5, shade=(.1, 1))
+
+
+def cattail(builder, rng, x, y, height):
+    """A stiff stem carrying a brown velvet head and a thin pale spike."""
+    heading = rng.uniform(0, math.tau)
+    lean = rng.uniform(.02, .06)
+    leaf(builder, x, y, heading, height, .0075, lean, rng.choice((0, 1, 2)),
+         rings=(0, .5), profile=(1, .8), thickness=.9, arch=.1, wind=1, lift=.4)
+    start = len(builder.winds)
+    tip = Vector((x + math.cos(heading) * lean, y + math.sin(heading) * lean, height))
+    radius, length = rng.uniform(.02, .025), rng.uniform(.085, .11)
+    sides = 6
+    verts, shades, faces = [], [], []
+    rings = ((-.06, .6), (0, .92), (.12, 1), (.88, 1), (1, .78), (1.05, .4))
+    for t, scale in rings:
+        z = height - .016 - length * (1 - t)
+        for k in range(sides):
+            angle = k * math.tau / sides
+            verts.append((tip.x + math.cos(angle) * radius * scale,
+                          tip.y + math.sin(angle) * radius * scale, z))
+            shades.append(.55 + .45 * max(0, min(1, t)) * (.8 + .2 * math.cos(angle - 1)))
+    top = len(verts)
+    verts.append((tip.x, tip.y, height - .016 + .006))
+    shades.append(.9)
+    bottom = len(verts)
+    verts.append((tip.x, tip.y, height - .016 - length * 1.1))
+    shades.append(.3)
+    for r in range(len(rings) - 1):
+        for k in range(sides):
+            a, b = r * sides + k, r * sides + (k + 1) % sides
+            faces.append((a, b, b + sides, a + sides))
+    last = (len(rings) - 1) * sides
+    for k in range(sides):
+        faces.append((last + k, last + (k + 1) % sides, top))
+        faces.append(((k + 1) % sides, k, bottom))
+    builder.island(verts, faces, [3] * len(faces), shades, smooth=True, lift=.3)
+    # The pale spike above the head.
+    base, spike = height - .012, rng.uniform(.03, .045)
+    verts = [(tip.x + math.cos(k * math.tau / 3) * .0035, tip.y + math.sin(k * math.tau / 3) * .0035,
+              base) for k in range(3)] + [(tip.x, tip.y, base + spike)]
+    builder.island(verts, [(0, 2, 1), (0, 1, 3), (1, 2, 3), (2, 0, 3)], [5] * 4,
+                   [.5, .5, .5, 1], smooth=False, lift=.3)
+    hold_wind(builder, start, 1)
+
+
+def reed_clump(builder, rng):
+    """A dense stand of tall reeds, often with a cattail or two among them."""
+    for _ in range(rng.choice((10, 11, 12, 13))):
+        swatch = 4 if rng.random() < .1 else rng.choice((0, 0, 1, 2))
+        reed_blade(builder, rng, rng.uniform(-.045, .045), rng.uniform(-.035, .035),
+                   rng.uniform(.2, .36), swatch)
+    for _ in range(rng.choice((1, 2, 2, 3))):
+        cattail(builder, rng, rng.uniform(-.035, .035), rng.uniform(-.03, .03),
+                rng.uniform(.38, .45))
+
+
+def reed_sprig(builder, rng):
+    """A few short young reeds among the strays."""
+    for _ in range(rng.choice((2, 3, 4))):
+        reed_blade(builder, rng, rng.uniform(-.015, .015), rng.uniform(-.012, .012),
+                   rng.uniform(.1, .2), rng.choice((0, 1, 2)))
 
 
 HEDGE_HEIGHT = .46
@@ -1091,6 +1167,9 @@ def style_pieces(style, rng):
     if style == 'leaves':
         return ([fallen_leaf] * rng.choice((9, 10, 11)),
                 [small_fallen_leaf] * rng.choice((3, 4, 5)))
+    if style == 'reeds':
+        return ([reed_clump] * rng.choice((6, 7, 7, 8)),
+                [reed_sprig] * rng.choice((2, 3, 4)) + [grass_leaf] * rng.choice((2, 3)))
     if style == 'flowers':
         return ([flower_clump] * rng.choice((5, 6, 6, 7)),
                 [grass_leaf] * rng.choice((4, 5, 6)) + [single_flower] * rng.choice((2, 3, 3)))

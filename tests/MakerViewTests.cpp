@@ -224,15 +224,15 @@ void testContiguousPaletteRows(const FontAtlas& font)
     };
     (void)draw();
     const auto rows = visibleTileSwatches(ui, layout);
-    CHECK(rows.size() >= 9);
-    if (rows.size() < 9) return;
+    CHECK(rows.size() >= 10);
+    if (rows.size() < 10) return;
     constexpr float pitch = 32.0f * scale;
     CHECK(rows[0].y == layout.palette.position.y + 132.0f * scale);
-    for (std::size_t i = 1; i < 7; ++i)
+    for (std::size_t i = 1; i < 8; ++i)
         CHECK(rows[i].y - rows[i - 1].y == pitch);
     // Keep space for the Terrain heading and a gap between the two groups.
-    CHECK(rows[7].y - rows[6].y == pitch + (28.0f + 6.0f) * scale);
-    CHECK(rows[8].y - rows[7].y == pitch);
+    CHECK(rows[8].y - rows[7].y == pitch + (28.0f + 6.0f) * scale);
+    CHECK(rows[9].y - rows[8].y == pitch);
 
     const Vec2 wall = rows[1] - Vec2 { 0, pitch * 0.5f };
     const Vec2 ground = wall - Vec2 { 0, 1 };
@@ -573,7 +573,7 @@ void testPaletteSearchFiltersWithinGroups(const FontAtlas& font)
     CHECK(edit->insert("Ll"));
     (void)draw();
     const auto walls = visibleTileSwatches(ui, layout);
-    CHECK(walls.size() == 4);
+    CHECK(walls.size() == 5);
     if (walls.size() != 4) return;
 
     const auto headingGlyph = [&](const UiDrawCommand& command) {
@@ -605,6 +605,8 @@ void testPaletteSearchFiltersWithinGroups(const FontAtlas& font)
         TileType::HedgeWall);
     CHECK(draw({ .position = walls[3], .pressedAt = walls[3], .releasedAt = walls[3] }).tile ==
         TileType::SandstoneWall);
+    CHECK(draw({ .position = walls[4], .pressedAt = walls[4], .releasedAt = walls[4] }).tile ==
+        TileType::BasaltWall);
 
     CHECK(view.focusTileSearch());
     edit->setText("sTrEaM waTER");
@@ -668,7 +670,7 @@ void testDecorationPalette(const FontAtlas& font)
         view.blurTileSearch();
     };
     (void)draw();
-    const std::array queries { "pebbles", "grass decorations", "moss", "fallen leaves", "wildflowers", "box hedge", "snow drift", "snow cap", "railing" };
+    const std::array queries { "pebbles", "grass decorations", "moss", "fallen leaves", "wildflowers", "reeds and cattails", "box hedge", "snow drift", "snow cap", "railing" };
     for (std::size_t i = 0; i < queries.size(); ++i) {
         search(queries[i]);
         const Vec2 row = layout.palette.position + Vec2 { 60.0f, 132.0f };
@@ -1387,7 +1389,7 @@ void testPaletteThumbnailsAndBoardGuide(const FontAtlas& font)
 
     TEST("makerGuideKeepsScrolledTilesInPlaceAndCoversTheirHitTargets");
     input.wheelPosition = layout.palette.position + Vec2 { 40, 110 };
-    input.wheelY = -3.0f;
+    input.wheelY = -4.0f;
     draw({});
     input.wheelY = 0;
     const auto endPosition = [&] {

@@ -4675,6 +4675,586 @@
         ]
       },
       "vertex_count": 9269
+    },
+    {
+      "id": "tile_reeds_edge_01",
+      "style": "reeds",
+      "configuration": "edge",
+      "variant": 1,
+      "edge_mask": 1,
+      "model": "assets/custom/models/tile_decorations/tile_reeds_edge_01.glb",
+      "focal_point": [
+        0,
+        -0.355,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.355,
+          0
+        ]
+      ],
+      "triangles": 2750,
+      "source_vertex_count": 1601,
+      "bounds": {
+        "min": [
+          -0.4460734724998474,
+          -0.5,
+          -0.00616699643433094
+        ],
+        "max": [
+          0.4218256175518036,
+          -0.22572200000286102,
+          0.48005813360214233
+        ]
+      },
+      "vertex_count": 1689
+    },
+    {
+      "id": "tile_reeds_edge_02",
+      "style": "reeds",
+      "configuration": "edge",
+      "variant": 2,
+      "edge_mask": 1,
+      "model": "assets/custom/models/tile_decorations/tile_reeds_edge_02.glb",
+      "focal_point": [
+        0,
+        -0.355,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.355,
+          0
+        ]
+      ],
+      "triangles": 3482,
+      "source_vertex_count": 2027,
+      "bounds": {
+        "min": [
+          -0.47482049465179443,
+          -0.5,
+          -0.0061440495774149895
+        ],
+        "max": [
+          0.4808095395565033,
+          -0.21538114547729492,
+          0.47558099031448364
+        ]
+      },
+      "vertex_count": 2139
+    },
+    {
+      "id": "tile_reeds_edge_03",
+      "style": "reeds",
+      "configuration": "edge",
+      "variant": 3,
+      "edge_mask": 1,
+      "model": "assets/custom/models/tile_decorations/tile_reeds_edge_03.glb",
+      "focal_point": [
+        0,
+        -0.355,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.355,
+          0
+        ]
+      ],
+      "triangles": 3282,
+      "source_vertex_count": 1911,
+      "bounds": {
+        "min": [
+          -0.4782246947288513,
+          -0.5,
+          -0.006130266934633255
+        ],
+        "max": [
+          0.47701936960220337,
+          -0.21471628546714783,
+          0.48000603914260864
+        ]
+      },
+      "vertex_count": 2015
+    },
+    {
+      "id": "tile_reeds_edge_04",
+      "style": "reeds",
+      "configuration": "edge",
+      "variant": 4,
+      "edge_mask": 1,
+      "model": "assets/custom/models/tile_decorations/tile_reeds_edge_04.glb",
+      "focal_point": [
+        0,
+        -0.355,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.355,
+          0
+        ]
+      ],
+      "triangles": 3462,
+      "source_vertex_count": 2013,
+      "bounds": {
+        "min": [
+          -0.48237329721450806,
+          -0.5,
+          -0.006150638218969107
+        ],
+        "max": [
+          0.4781581163406372,
+          -0.21267582476139069,
+          0.47372958064079285
+        ]
+      },
+      "vertex_count": 2133
+    },
+    {
+      "id": "tile_reeds_corner_01",
+      "style": "reeds",
+      "configuration": "corner",
+      "variant": 1,
+      "edge_mask": 3,
+      "model": "assets/custom/models/tile_decorations/tile_reeds_corner_01.glb",
+      "focal_point": [
+        0.355,
+        -0.355,
+        0
+      ],
+      "focal_points": [
+        [
+          0.355,
+          -0.355,
+          0
+        ]
+      ],
+      "triangles": 6166,
+      "source_vertex_count": 3589,
+      "bounds": {
+        "min": [
+          -0.4775301218032837,
+          -0.5,
+          -0.006182605400681496
+        ],
+        "max": [
+          0.5,
+          0.47526246309280396,
+          0.4760569632053375
+        ]
+      },
+      "vertex_count": 3789
+    },
+    {
+      "id": "tile_reeds_corner_02",
+      "style": "reeds",
+      "configuration": "corner",
+      "variant": 2,
+      "edge_mask": 3,
+      "model": "assets/custom/models/tile_decorations/tile_reeds_corner_02.glb",
+      "focal_point": [
+        0.355,
+        -0.355,
+        0
+      ],
+      "focal_points": [
+        [
+          0.355,
+          -0.355,
+          0
+        ]
+      ],
+      "triangles": 6146,
+      "source_vertex_count": 3575,
+      "bounds": {
+        "min": [
+          -0.4804381728172302,
+          -0.5,
+          -0.006182437762618065
+        ],
+        "max": [
+          0.5,
+          0.48572424054145813,
+          0.4684560000896454
+        ]
+      },
+      "vertex_count": 3783
+    },
+    {
+      "id": "tile_reeds_corner_03",
+      "style": "reeds",
+      "configuration": "corner",
+      "variant": 3,
+      "edge_mask": 3,
+      "model": "assets/custom/models/tile_decorations/tile_reeds_corner_03.glb",
+      "focal_point": [
+        0.355,
+        -0.355,
+        0
+      ],
+      "focal_points": [
+        [
+          0.355,
+          -0.355,
+          0
+        ]
+      ],
+      "triangles": 5548,
+      "source_vertex_count": 3226,
+      "bounds": {
+        "min": [
+          -0.48254695534706116,
+          -0.5,
+          -0.006170356180518866
+        ],
+        "max": [
+          0.5,
+          0.458172082901001,
+          0.4703001379966736
+        ]
+      },
+      "vertex_count": 3418
+    },
+    {
+      "id": "tile_reeds_corner_04",
+      "style": "reeds",
+      "configuration": "corner",
+      "variant": 4,
+      "edge_mask": 3,
+      "model": "assets/custom/models/tile_decorations/tile_reeds_corner_04.glb",
+      "focal_point": [
+        0.355,
+        -0.355,
+        0
+      ],
+      "focal_points": [
+        [
+          0.355,
+          -0.355,
+          0
+        ]
+      ],
+      "triangles": 5610,
+      "source_vertex_count": 3267,
+      "bounds": {
+        "min": [
+          -0.49450433254241943,
+          -0.5,
+          -0.006168590858578682
+        ],
+        "max": [
+          0.5,
+          0.48554298281669617,
+          0.47832947969436646
+        ]
+      },
+      "vertex_count": 3443
+    },
+    {
+      "id": "tile_reeds_strip_01",
+      "style": "reeds",
+      "configuration": "strip",
+      "variant": 1,
+      "edge_mask": 5,
+      "model": "assets/custom/models/tile_decorations/tile_reeds_strip_01.glb",
+      "focal_point": [
+        0,
+        -0.355,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.355,
+          0
+        ],
+        [
+          0,
+          0.355,
+          0
+        ]
+      ],
+      "triangles": 6454,
+      "source_vertex_count": 3757,
+      "bounds": {
+        "min": [
+          -0.46437835693359375,
+          -0.5,
+          -0.00616908585652709
+        ],
+        "max": [
+          0.48221778869628906,
+          0.5,
+          0.4782964885234833
+        ]
+      },
+      "vertex_count": 3965
+    },
+    {
+      "id": "tile_reeds_strip_02",
+      "style": "reeds",
+      "configuration": "strip",
+      "variant": 2,
+      "edge_mask": 5,
+      "model": "assets/custom/models/tile_decorations/tile_reeds_strip_02.glb",
+      "focal_point": [
+        0,
+        -0.355,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.355,
+          0
+        ],
+        [
+          0,
+          0.355,
+          0
+        ]
+      ],
+      "triangles": 6660,
+      "source_vertex_count": 3870,
+      "bounds": {
+        "min": [
+          -0.48424628376960754,
+          -0.5,
+          -0.006189885549247265
+        ],
+        "max": [
+          0.4763863980770111,
+          0.5,
+          0.47913604974746704
+        ]
+      },
+      "vertex_count": 4110
+    },
+    {
+      "id": "tile_reeds_strip_03",
+      "style": "reeds",
+      "configuration": "strip",
+      "variant": 3,
+      "edge_mask": 5,
+      "model": "assets/custom/models/tile_decorations/tile_reeds_strip_03.glb",
+      "focal_point": [
+        0,
+        -0.355,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.355,
+          0
+        ],
+        [
+          0,
+          0.355,
+          0
+        ]
+      ],
+      "triangles": 5852,
+      "source_vertex_count": 3410,
+      "bounds": {
+        "min": [
+          -0.4482560157775879,
+          -0.5,
+          -0.006177433300763369
+        ],
+        "max": [
+          0.469268262386322,
+          0.5,
+          0.4825209975242615
+        ]
+      },
+      "vertex_count": 3586
+    },
+    {
+      "id": "tile_reeds_strip_04",
+      "style": "reeds",
+      "configuration": "strip",
+      "variant": 4,
+      "edge_mask": 5,
+      "model": "assets/custom/models/tile_decorations/tile_reeds_strip_04.glb",
+      "focal_point": [
+        0,
+        -0.355,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.355,
+          0
+        ],
+        [
+          0,
+          0.355,
+          0
+        ]
+      ],
+      "triangles": 5896,
+      "source_vertex_count": 3436,
+      "bounds": {
+        "min": [
+          -0.4789714813232422,
+          -0.5,
+          -0.006168940104544163
+        ],
+        "max": [
+          0.4950847029685974,
+          0.5,
+          0.4791601002216339
+        ]
+      },
+      "vertex_count": 3612
+    },
+    {
+      "id": "tile_reeds_end_01",
+      "style": "reeds",
+      "configuration": "end",
+      "variant": 1,
+      "edge_mask": 11,
+      "model": "assets/custom/models/tile_decorations/tile_reeds_end_01.glb",
+      "focal_point": [
+        0,
+        -0.355,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.355,
+          0
+        ]
+      ],
+      "triangles": 8316,
+      "source_vertex_count": 4842,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.006176010239869356
+        ],
+        "max": [
+          0.5,
+          0.49567294120788574,
+          0.468440979719162
+        ]
+      },
+      "vertex_count": 5106
+    },
+    {
+      "id": "tile_reeds_end_02",
+      "style": "reeds",
+      "configuration": "end",
+      "variant": 2,
+      "edge_mask": 11,
+      "model": "assets/custom/models/tile_decorations/tile_reeds_end_02.glb",
+      "focal_point": [
+        0,
+        -0.355,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.355,
+          0
+        ]
+      ],
+      "triangles": 8340,
+      "source_vertex_count": 4854,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.006195257883518934
+        ],
+        "max": [
+          0.5,
+          0.4736827313899994,
+          0.47473010420799255
+        ]
+      },
+      "vertex_count": 5126
+    },
+    {
+      "id": "tile_reeds_end_03",
+      "style": "reeds",
+      "configuration": "end",
+      "variant": 3,
+      "edge_mask": 11,
+      "model": "assets/custom/models/tile_decorations/tile_reeds_end_03.glb",
+      "focal_point": [
+        0,
+        -0.355,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.355,
+          0
+        ]
+      ],
+      "triangles": 7894,
+      "source_vertex_count": 4597,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.0062148491851985455
+        ],
+        "max": [
+          0.5,
+          0.4969651699066162,
+          0.4643417298793793
+        ]
+      },
+      "vertex_count": 4845
+    },
+    {
+      "id": "tile_reeds_end_04",
+      "style": "reeds",
+      "configuration": "end",
+      "variant": 4,
+      "edge_mask": 11,
+      "model": "assets/custom/models/tile_decorations/tile_reeds_end_04.glb",
+      "focal_point": [
+        0,
+        -0.355,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.355,
+          0
+        ]
+      ],
+      "triangles": 8590,
+      "source_vertex_count": 4993,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.006156266201287508
+        ],
+        "max": [
+          0.5,
+          0.48908865451812744,
+          0.482279896736145
+        ]
+      },
+      "vertex_count": 5297
     }
   ],
   "revision": "Pebbles, grass, moss, fallen leaves, wildflowers and box hedges; wind weights on living foliage"

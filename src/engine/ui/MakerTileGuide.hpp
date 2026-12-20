@@ -80,6 +80,11 @@ struct Entry {
                  tr(MakerGuideText::SandstoneWallPlacement),
                  "obstacle barrier desert rock mesa canyon" };
     }
+    if (tileTypeIsBasaltWall(tile)) {
+        return { tr(MakerGuideText::BasaltWallDescription),
+                 tr(MakerGuideText::BasaltWallPlacement),
+                 "obstacle barrier volcanic lava hexagon columns" };
+    }
     if (tileTypeIsWall(tile)) {
         return { tr(MakerGuideText::WallDescription),
                  tr(MakerGuideText::WallPlacement),

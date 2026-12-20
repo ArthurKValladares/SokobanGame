@@ -211,6 +211,11 @@ enum class TileType : uint8_t {
     SandstoneWall02,
     SandstoneWall03,
     SandstoneWall04,
+    // Packed hexagonal basalt columns that join like the hedge walls.
+    BasaltWall,
+    BasaltWall02,
+    BasaltWall03,
+    BasaltWall04,
     Count,
 };
 

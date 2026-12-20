@@ -35,6 +35,7 @@ enum class JoinedWall : uint8_t {
     None,
     Hedge,
     Sandstone,
+    Basalt,
 };
 
 enum class RenderSurfaceEffect : uint8_t {

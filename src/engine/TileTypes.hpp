@@ -162,6 +162,7 @@ inline constexpr std::size_t wallStoneVariantCount = 8;
 inline constexpr std::size_t cliffWallVariantCount = 2;
 inline constexpr std::size_t hedgeWallVariantCount = 4;
 inline constexpr std::size_t sandstoneWallVariantCount = 4;
+inline constexpr std::size_t basaltWallVariantCount = 4;
 
 [[nodiscard]] constexpr bool tileTypeIsWaterStream(TileType tile)
 {
@@ -216,10 +217,22 @@ inline constexpr std::size_t sandstoneWallVariantCount = 4;
         : 0U;
 }
 
+[[nodiscard]] constexpr bool tileTypeIsBasaltWall(TileType tile)
+{
+    return tile >= TileType::BasaltWall && tile <= TileType::BasaltWall04;
+}
+
+[[nodiscard]] constexpr uint32_t basaltWallVariantFor(TileType tile)
+{
+    return tileTypeIsBasaltWall(tile)
+        ? static_cast<uint32_t>(tile) - static_cast<uint32_t>(TileType::BasaltWall)
+        : 0U;
+}
+
 [[nodiscard]] constexpr bool tileTypeIsWall(TileType tile)
 {
     return tileTypeIsCliffWall(tile) || tileTypeIsHedgeWall(tile) ||
-        tileTypeIsSandstoneWall(tile) || tile == TileType::Wall ||
+        tileTypeIsSandstoneWall(tile) || tileTypeIsBasaltWall(tile) || tile == TileType::Wall ||
         (tile >= TileType::WallStone02 && tile <= TileType::WallStone08);
 }
 
@@ -456,6 +469,10 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
     TileTypeDefinition { TileType::SandstoneWall02, '\x9e', "Sandstone Wall 02", { 1.0f, 1.0f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::SandstoneWall03, '\x9f', "Sandstone Wall 03", { 1.0f, 1.0f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::SandstoneWall04, '\xa0', "Sandstone Wall 04", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::BasaltWall, '\xa1', "Basalt Wall", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::BasaltWall02, '\xa2', "Basalt Wall 02", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::BasaltWall03, '\xa3', "Basalt Wall 03", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::BasaltWall04, '\xa4', "Basalt Wall 04", { 1.0f, 1.0f, 1.0f, 1.0f } },
 };
 
 [[nodiscard]] const std::array<TileTypeDefinition, tileTypeCount>& tileTypeDefinitions();

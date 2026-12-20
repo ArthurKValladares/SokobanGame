@@ -51,7 +51,7 @@ exec(compile(module,str(source_path),'exec'),globals())
 catalog_path=KIT/'catalog.json'
 catalog=json.loads(catalog_path.read_text(encoding='utf-8'))
 configurations=['edge','corner','strip','end']
-styles=('pebbles','grass','moss','leaves','flowers','hedge','snowdrift','snowcap')
+styles=('pebbles','grass','moss','leaves','flowers','hedge','snowdrift','snowcap','reeds')
 selected_styles=tuple(globals().get('UPDATE_STYLES',styles))
 export_styles=tuple(globals().get('EXPORT_STYLES',styles))
 if not selected_styles or any(style not in styles for style in selected_styles+export_styles):

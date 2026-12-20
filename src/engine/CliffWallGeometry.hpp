@@ -122,25 +122,42 @@ inline constexpr std::array<std::array<std::string_view, 4>, 6> sandstoneWallMod
       "SandstoneWallInterior04" },
 }};
 
+// Basalt column wall modules, laid out like the hedge wall's.
+inline constexpr std::array<std::array<std::string_view, 4>, 6> basaltWallModelNames {{
+    { "BasaltWall01", "BasaltWall02", "BasaltWall03", "BasaltWall04" },
+    { "BasaltWallEnd01", "BasaltWallEnd02", "BasaltWallEnd03", "BasaltWallEnd04" },
+    { "BasaltWallStrip01", "BasaltWallStrip02", "BasaltWallStrip03", "BasaltWallStrip04" },
+    { "BasaltWallCorner01", "BasaltWallCorner02", "BasaltWallCorner03", "BasaltWallCorner04" },
+    { "BasaltWallEdge01", "BasaltWallEdge02", "BasaltWallEdge03", "BasaltWallEdge04" },
+    { "BasaltWallInterior01", "BasaltWallInterior02", "BasaltWallInterior03",
+      "BasaltWallInterior04" },
+}};
+
 // The joined wall families in JoinedWall order, after None.
-inline constexpr std::array<JoinedWall, 2> joinedWallFamilies { JoinedWall::Hedge, JoinedWall::Sandstone };
+inline constexpr std::array<JoinedWall, 3> joinedWallFamilies {
+    JoinedWall::Hedge, JoinedWall::Sandstone, JoinedWall::Basalt };
 
 [[nodiscard]] constexpr const std::array<std::array<std::string_view, 4>, 6>& joinedWallModelNames(
     JoinedWall family)
 {
-    return family == JoinedWall::Sandstone ? sandstoneWallModelNames : hedgeWallModelNames;
+    return family == JoinedWall::Sandstone ? sandstoneWallModelNames
+        : family == JoinedWall::Basalt     ? basaltWallModelNames
+                                           : hedgeWallModelNames;
 }
 
 [[nodiscard]] constexpr JoinedWall joinedWallFor(TileType tile)
 {
     return tileTypeIsHedgeWall(tile)       ? JoinedWall::Hedge
         : tileTypeIsSandstoneWall(tile)    ? JoinedWall::Sandstone
+        : tileTypeIsBasaltWall(tile)       ? JoinedWall::Basalt
                                            : JoinedWall::None;
 }
 
 [[nodiscard]] constexpr uint32_t joinedWallVariantFor(TileType tile)
 {
-    return tileTypeIsHedgeWall(tile) ? hedgeWallVariantFor(tile) : sandstoneWallVariantFor(tile);
+    return tileTypeIsHedgeWall(tile)      ? hedgeWallVariantFor(tile)
+        : tileTypeIsSandstoneWall(tile)   ? sandstoneWallVariantFor(tile)
+                                          : basaltWallVariantFor(tile);
 }
 
 // Join same-height walls of one family, of any version, into one continuous

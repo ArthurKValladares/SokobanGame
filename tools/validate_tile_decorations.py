@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only audit of the Blender tile-decoration catalog and its 128 GLBs.
+"""Read-only audit of the Blender tile-decoration catalog and its 144 GLBs.
 
 Checks the catalog, the layouts' footprints and border contact, the meshes
 and their embedded palettes, and the _WIND weights the game's wind reads.
@@ -24,7 +24,8 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CATALOG = ROOT / "assets/custom/source/tile_decorations/catalog.json"
 DEFAULT_MODELS = ROOT / "assets/custom/models/tile_decorations"
 CONFIGURATIONS = {"edge": 1, "corner": 3, "strip": 5, "end": 11}
-STYLES = ("pebbles", "grass", "moss", "leaves", "flowers", "hedge", "snowdrift", "snowcap")
+STYLES = ("pebbles", "grass", "moss", "leaves", "flowers", "hedge", "snowdrift", "snowcap",
+          "reeds")
 # A snow cap covers the whole wall top it rests on, so its strip leaves no
 # empty band down the middle; its strip piles snow on two opposite borders.
 COVERING = ("snowcap",)
@@ -318,7 +319,7 @@ def audit_model(path, entry):
         if entry["edge_mask"] & (1 << edge):
             require(abs(actual-target) <= TOLERANCE,
                     f"Decoration does not touch requested {name} edge: {actual}")
-    ceiling = 0.5 if entry["style"] == "hedge" else 0.3
+    ceiling = 0.5 if entry["style"] in ("hedge", "reeds") else 0.3
     # A snow cap cuts through the uneven wall top it rests on.
     floor = -0.21 if entry["style"] == "snowcap" else -0.03
     require(lower[2] >= floor-TOLERANCE and 0 < upper[2] < ceiling,
