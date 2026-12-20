@@ -559,6 +559,8 @@ void appendStaticTiles(
                         authoredGroundTileVariant(manifest.model(model)).has_value(),
                     .cliffWall = tileTypeIsCliffWall(cell.tile),
                     .cliffWallVariant = cliffWallVariantFor(cell.tile),
+                    .hedgeWall = tileTypeIsHedgeWall(cell.tile),
+                    .hedgeWallVariant = hedgeWallVariantFor(cell.tile),
                     .groundTop = tileTypeHasSplatTop(cell.tile),
                 };
                 if (tileTypeIsRobot(cell.tile)) {
@@ -2725,6 +2727,7 @@ RenderFrameData buildGameplayFrame(const RenderFrameBuilder::GameplayInput& inpu
     }
     const std::span tiles(frame.tiles.data(), frame.tiles.size());
     processCliffWallGeometry(tiles, input.manifest);
+    processHedgeWallGeometry(tiles, input.manifest);
     processGroundTileGeometry(tiles, input.manifest, arena);
     if (input.settings.geometry.processGroundGeometry) {
         processGroundGeometry(tiles, input.manifest, arena, input.groundGeometryCache);

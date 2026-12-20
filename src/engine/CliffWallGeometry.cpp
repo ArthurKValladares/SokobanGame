@@ -19,6 +19,18 @@ bool compatibleCliff(const RenderFrameData::Tile& tile)
         (tile.isEditorPreview || tile.baseElevation == static_cast<float>(tile.cell.z));
 }
 
+bool compatibleHedge(const RenderFrameData::Tile& tile)
+{
+    return tile.hedgeWall && !tile.pickOnly && !tile.blurBehind &&
+        (tile.color.w == 1.0f || tile.isEditorPreview) &&
+        tile.effect == RenderSurfaceEffect::Standard &&
+        !tile.modelTransform && tile.modelRotationOffsetRadians == 0.0f &&
+        tile.size == Vec2 { 1.0f, 1.0f } && tile.height == 1.0f &&
+        tile.position == Vec2 { static_cast<float>(tile.cell.x),
+            static_cast<float>(tile.cell.y) } &&
+        (tile.isEditorPreview || tile.baseElevation == static_cast<float>(tile.cell.z));
+}
+
 } // namespace
 
 std::array<std::array<Vec3, 4>, cliffWallTopPatchCount> cliffWallTopPatches(
@@ -73,6 +85,36 @@ void processCliffWallGeometry(
                 variant == 0 ? TileType::CliffWall : TileType::CliffWall02));
             tile.modelRotationQuarterTurns = tile.authoredRotationQuarterTurns & 3;
             tile.cliffWallSideMask = groundAllSides;
+        }
+    }
+}
+
+void processHedgeWallGeometry(
+    std::span<RenderFrameData::Tile> tiles, const AssetManifest& manifest)
+{
+    if (std::ranges::none_of(tiles, [](const auto& tile) { return tile.hedgeWall; })) return;
+    std::vector<GridPosition3> occupied;
+    for (const auto& tile : tiles) {
+        if (compatibleHedge(tile) && !tile.isEditorPreview) occupied.push_back(tile.cell);
+    }
+    std::ranges::sort(occupied, tileModuleCellLess);
+    occupied.erase(std::unique(occupied.begin(), occupied.end()), occupied.end());
+    constexpr std::size_t variants = hedgeWallModelNames[0].size();
+    std::array<std::array<std::optional<RenderModel>, variants>, 6> models;
+    for (std::size_t shape = 0; shape < models.size(); ++shape) {
+        for (std::size_t variant = 0; variant < variants; ++variant) {
+            models[shape][variant] = manifest.findModelIdByName(hedgeWallModelNames[shape][variant]);
+        }
+    }
+    for (auto& tile : tiles) {
+        if (!tile.hedgeWall || !compatibleHedge(tile)) continue;
+        const std::size_t variant = tile.hedgeWallVariant % variants;
+        const uint8_t exposed = tileModuleExposedSides(tile.cell, occupied);
+        const auto selected = tileModuleForMask(exposed, tile.authoredRotationQuarterTurns);
+        // A partial manifest keeps the brush's own block.
+        if (const auto model = models[selected.shapeIndex][variant]) {
+            tile.model = *model;
+            tile.modelRotationQuarterTurns = selected.quarterTurns;
         }
     }
 }

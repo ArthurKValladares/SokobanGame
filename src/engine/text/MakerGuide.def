@@ -13,6 +13,8 @@ SOKOBAN_TEXT(CrumblingFloorDescription, "This cracked platform breaks as soon as
 SOKOBAN_TEXT(CrumblingFloorPlacement, "Paint on the floor layer. A hero who pushes a rock off can fall through.")
 SOKOBAN_TEXT(CliffWallDescription, "A solid cliff with a walkable top.")
 SOKOBAN_TEXT(CliffWallPlacement, "Place next to other cliffs to form a raised ledge.")
+SOKOBAN_TEXT(HedgeWallDescription, "A clipped topiary hedge that blocks movement like a wall.")
+SOKOBAN_TEXT(HedgeWallPlacement, "Paint above the floor. Neighbouring blocks line up into a garden hedge.")
 SOKOBAN_TEXT(WallDescription, "A solid barrier that blocks movement and sight.")
 SOKOBAN_TEXT(WallPlacement, "Paint above the floor to block a path.")
 SOKOBAN_TEXT(FenceDescription, "Blocks one edge. Beams and mirror reflections pass through. Heroes can cross when green light reaches both sides.")

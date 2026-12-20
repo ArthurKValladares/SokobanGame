@@ -110,6 +110,246 @@
       "skip": "artist-authored stone"
     },
     {
+      "name": "HedgeWall01",
+      "ownership": "generated",
+      "source": "custom/models/hedge_walls/hedge_wall_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Topiary block geometry and embedded hedge palette; owned by hedge_walls.blend and tools/make_topiary_walls.py."
+    },
+    {
+      "name": "HedgeWall02",
+      "ownership": "generated",
+      "source": "custom/models/hedge_walls/hedge_wall_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Topiary block geometry and embedded hedge palette; owned by hedge_walls.blend and tools/make_topiary_walls.py."
+    },
+    {
+      "name": "HedgeWall03",
+      "ownership": "generated",
+      "source": "custom/models/hedge_walls/hedge_wall_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Topiary block geometry and embedded hedge palette; owned by hedge_walls.blend and tools/make_topiary_walls.py."
+    },
+    {
+      "name": "HedgeWall04",
+      "ownership": "generated",
+      "source": "custom/models/hedge_walls/hedge_wall_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Topiary block geometry and embedded hedge palette; owned by hedge_walls.blend and tools/make_topiary_walls.py."
+    },
+    {
+      "name": "HedgeWallEnd01",
+      "ownership": "generated",
+      "source": "custom/models/hedge_walls/hedge_wall_end_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Joined topiary hedge module geometry and embedded hedge palette; owned by hedge_walls.blend and tools/make_topiary_walls.py."
+    },
+    {
+      "name": "HedgeWallEnd02",
+      "ownership": "generated",
+      "source": "custom/models/hedge_walls/hedge_wall_end_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Joined topiary hedge module geometry and embedded hedge palette; owned by hedge_walls.blend and tools/make_topiary_walls.py."
+    },
+    {
+      "name": "HedgeWallEnd03",
+      "ownership": "generated",
+      "source": "custom/models/hedge_walls/hedge_wall_end_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Joined topiary hedge module geometry and embedded hedge palette; owned by hedge_walls.blend and tools/make_topiary_walls.py."
+    },
+    {
+      "name": "HedgeWallEnd04",
+      "ownership": "generated",
+      "source": "custom/models/hedge_walls/hedge_wall_end_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Joined topiary hedge module geometry and embedded hedge palette; owned by hedge_walls.blend and tools/make_topiary_walls.py."
+    },
+    {
+      "name": "HedgeWallStrip01",
+      "ownership": "generated",
+      "source": "custom/models/hedge_walls/hedge_wall_strip_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Joined topiary hedge module geometry and embedded hedge palette; owned by hedge_walls.blend and tools/make_topiary_walls.py."
+    },
+    {
+      "name": "HedgeWallStrip02",
+      "ownership": "generated",
+      "source": "custom/models/hedge_walls/hedge_wall_strip_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Joined topiary hedge module geometry and embedded hedge palette; owned by hedge_walls.blend and tools/make_topiary_walls.py."
+    },
+    {
+      "name": "HedgeWallStrip03",
+      "ownership": "generated",
+      "source": "custom/models/hedge_walls/hedge_wall_strip_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Joined topiary hedge module geometry and embedded hedge palette; owned by hedge_walls.blend and tools/make_topiary_walls.py."
+    },
+    {
+      "name": "HedgeWallStrip04",
+      "ownership": "generated",
+      "source": "custom/models/hedge_walls/hedge_wall_strip_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Joined topiary hedge module geometry and embedded hedge palette; owned by hedge_walls.blend and tools/make_topiary_walls.py."
+    },
+    {
+      "name": "HedgeWallCorner01",
+      "ownership": "generated",
+      "source": "custom/models/hedge_walls/hedge_wall_corner_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Joined topiary hedge module geometry and embedded hedge palette; owned by hedge_walls.blend and tools/make_topiary_walls.py."
+    },
+    {
+      "name": "HedgeWallCorner02",
+      "ownership": "generated",
+      "source": "custom/models/hedge_walls/hedge_wall_corner_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Joined topiary hedge module geometry and embedded hedge palette; owned by hedge_walls.blend and tools/make_topiary_walls.py."
+    },
+    {
+      "name": "HedgeWallCorner03",
+      "ownership": "generated",
+      "source": "custom/models/hedge_walls/hedge_wall_corner_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Joined topiary hedge module geometry and embedded hedge palette; owned by hedge_walls.blend and tools/make_topiary_walls.py."
+    },
+    {
+      "name": "HedgeWallCorner04",
+      "ownership": "generated",
+      "source": "custom/models/hedge_walls/hedge_wall_corner_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Joined topiary hedge module geometry and embedded hedge palette; owned by hedge_walls.blend and tools/make_topiary_walls.py."
+    },
+    {
+      "name": "HedgeWallEdge01",
+      "ownership": "generated",
+      "source": "custom/models/hedge_walls/hedge_wall_edge_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Joined topiary hedge module geometry and embedded hedge palette; owned by hedge_walls.blend and tools/make_topiary_walls.py."
+    },
+    {
+      "name": "HedgeWallEdge02",
+      "ownership": "generated",
+      "source": "custom/models/hedge_walls/hedge_wall_edge_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Joined topiary hedge module geometry and embedded hedge palette; owned by hedge_walls.blend and tools/make_topiary_walls.py."
+    },
+    {
+      "name": "HedgeWallEdge03",
+      "ownership": "generated",
+      "source": "custom/models/hedge_walls/hedge_wall_edge_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Joined topiary hedge module geometry and embedded hedge palette; owned by hedge_walls.blend and tools/make_topiary_walls.py."
+    },
+    {
+      "name": "HedgeWallEdge04",
+      "ownership": "generated",
+      "source": "custom/models/hedge_walls/hedge_wall_edge_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Joined topiary hedge module geometry and embedded hedge palette; owned by hedge_walls.blend and tools/make_topiary_walls.py."
+    },
+    {
+      "name": "HedgeWallInterior01",
+      "ownership": "generated",
+      "source": "custom/models/hedge_walls/hedge_wall_interior_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Joined topiary hedge module geometry and embedded hedge palette; owned by hedge_walls.blend and tools/make_topiary_walls.py."
+    },
+    {
+      "name": "HedgeWallInterior02",
+      "ownership": "generated",
+      "source": "custom/models/hedge_walls/hedge_wall_interior_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Joined topiary hedge module geometry and embedded hedge palette; owned by hedge_walls.blend and tools/make_topiary_walls.py."
+    },
+    {
+      "name": "HedgeWallInterior03",
+      "ownership": "generated",
+      "source": "custom/models/hedge_walls/hedge_wall_interior_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Joined topiary hedge module geometry and embedded hedge palette; owned by hedge_walls.blend and tools/make_topiary_walls.py."
+    },
+    {
+      "name": "HedgeWallInterior04",
+      "ownership": "generated",
+      "source": "custom/models/hedge_walls/hedge_wall_interior_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Joined topiary hedge module geometry and embedded hedge palette; owned by hedge_walls.blend and tools/make_topiary_walls.py."
+    },
+    {
       "name": "Stone",
       "ownership": "generated",
       "source": "custom/models/chunky_boulder.glb",
@@ -3117,6 +3357,326 @@
       "name": "TileDecorationLeavesEnd04",
       "ownership": "generated",
       "source": "custom/models/tile_decorations/tile_leaves_end_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationFlowersEdge01",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_flowers_edge_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationFlowersEdge02",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_flowers_edge_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationFlowersEdge03",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_flowers_edge_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationFlowersEdge04",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_flowers_edge_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationFlowersCorner01",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_flowers_corner_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationFlowersCorner02",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_flowers_corner_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationFlowersCorner03",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_flowers_corner_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationFlowersCorner04",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_flowers_corner_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationFlowersStrip01",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_flowers_strip_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationFlowersStrip02",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_flowers_strip_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationFlowersStrip03",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_flowers_strip_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationFlowersStrip04",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_flowers_strip_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationFlowersEnd01",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_flowers_end_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationFlowersEnd02",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_flowers_end_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationFlowersEnd03",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_flowers_end_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationFlowersEnd04",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_flowers_end_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationHedgeEdge01",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_hedge_edge_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationHedgeEdge02",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_hedge_edge_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationHedgeEdge03",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_hedge_edge_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationHedgeEdge04",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_hedge_edge_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationHedgeCorner01",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_hedge_corner_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationHedgeCorner02",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_hedge_corner_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationHedgeCorner03",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_hedge_corner_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationHedgeCorner04",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_hedge_corner_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationHedgeStrip01",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_hedge_strip_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationHedgeStrip02",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_hedge_strip_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationHedgeStrip03",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_hedge_strip_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationHedgeStrip04",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_hedge_strip_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationHedgeEnd01",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_hedge_end_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationHedgeEnd02",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_hedge_end_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationHedgeEnd03",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_hedge_end_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationHedgeEnd04",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_hedge_end_04.glb",
       "skip": null,
       "surface_rule": "per-material",
       "preserve_factors": true,

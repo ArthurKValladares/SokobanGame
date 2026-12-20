@@ -70,11 +70,22 @@ PALETTES = {
     'leaves': [((.30,.51,.085), (.59,.78,.18)), ((.34,.55,.09), (.65,.82,.21)),
                ((.27,.47,.07), (.53,.73,.15)), ((.30,.51,.085), (.59,.78,.18)),
                ((.34,.55,.09), (.65,.82,.21)), ((.27,.47,.07), (.53,.73,.15)),
-               ((.30,.51,.085), (.59,.78,.18)), ((.34,.55,.09), (.65,.82,.21))]}
-BANDS = {'pebbles': .16, 'grass': .21, 'moss': .26, 'leaves': .21}
+               ((.30,.51,.085), (.59,.78,.18)), ((.34,.55,.09), (.65,.82,.21))],
+    # Wildflowers: three stem and leaf greens, then white, yellow, violet and
+    # pink petals and a golden centre. A flower's head keeps to one column.
+    'flowers': [((.20,.38,.08), (.40,.62,.16)), ((.24,.42,.09), (.46,.68,.18)),
+                ((.18,.34,.07), (.36,.56,.14)), ((.74,.74,.68), (.98,.97,.92)),
+                ((.86,.58,.04), (1.0,.84,.20)), ((.36,.20,.62), (.64,.46,.88)),
+                ((.74,.28,.44), (.98,.60,.74)), ((.78,.46,.04), (.98,.72,.12))],
+    # Trimmed box hedge: three deep greens and a sunlit fleck.
+    'hedge': [((.05,.15,.035), (.14,.30,.07)), ((.06,.17,.04), (.16,.33,.08)),
+              ((.04,.13,.03), (.12,.27,.06)), ((.10,.24,.05), (.24,.42,.11)),
+              ((.05,.15,.035), (.14,.30,.07)), ((.06,.17,.04), (.16,.33,.08)),
+              ((.04,.13,.03), (.12,.27,.06)), ((.10,.24,.05), (.24,.42,.11))]}
+BANDS = {'pebbles': .16, 'grass': .21, 'moss': .26, 'leaves': .21, 'flowers': .27, 'hedge': .24}
 # How close two pieces may come, as a share of their sizes: stones and leaves
 # keep clear ground between them, and clumps of moss nearly touch.
-CROWDING = {'pebbles': 1.15, 'grass': .9, 'moss': .9, 'leaves': .88}
+CROWDING = {'pebbles': 1.15, 'grass': .9, 'moss': .9, 'leaves': .88, 'flowers': .78, 'hedge': 1}
 # Apply after placement so changing leaf size never reruns the scatter.
 FALLEN_LEAF_SCALE = 1.5625
 
@@ -113,7 +124,7 @@ def palette_image(style):
 def palette_material(style):
     image = palette_image(style)
     mat = solid_material('TileDetails_' + style, (.6,.6,.6),
-                         {'pebbles':.91,'grass':.85,'moss':.94,'leaves':.88}[style])
+                         {'pebbles':.91,'grass':.85,'moss':.94,'leaves':.88,'flowers':.8,'hedge':.9}[style])
     tex = mat.node_tree.nodes.new('ShaderNodeTexImage')
     tex.image = image
     tex.interpolation = 'Linear'
@@ -458,6 +469,346 @@ def moss_dot(builder, rng):
           rng, rng.choice((0, 1, 2)), sides=7, uneven=.07, lift=.5, wind=.5 * radius / .04)
 
 
+def hold_wind(builder, start, wind):
+    """Give every vertex appended since `start` the same wind weight, so a
+    flower head rides its stem's tip instead of shearing off it."""
+    for index in range(start, len(builder.winds)):
+        builder.winds[index] = wind
+
+
+def flower_head(builder, rng, x, y, z, swatch, size=1.0):
+    """A flat five-petalled star with a golden centre, swaying with the stem
+    tip. The star is one closed island of twenty triangles."""
+    start = len(builder.winds)
+    turn = rng.uniform(0, math.tau)
+    tip = .05 * size
+    notch = tip * .42
+    verts = [(x, y, z + .0045), (x, y, z - .004)]
+    shades = [1, .3]
+    for k in range(10):
+        angle = turn + k * math.tau / 10
+        radius = tip * rng.uniform(.9, 1.08) if k % 2 == 0 else notch
+        verts.append((x + math.cos(angle) * radius, y + math.sin(angle) * radius,
+                      z - (.0015 if k % 2 == 0 else 0)))
+        shades.append(.62 if k % 2 == 0 else .82)
+    faces = []
+    for k in range(10):
+        a, b = 2 + k, 2 + (k + 1) % 10
+        faces.append((0, a, b))
+        faces.append((1, b, a))
+    builder.island(verts, faces, [swatch] * len(faces), shades, smooth=True, lift=.75)
+    mound(builder, x, y, .013 * size, .013 * size, .009 * size, rng, 7, sides=5,
+          uneven=0, base=z + .002, lift=.7)
+    hold_wind(builder, start, 1)
+
+
+def flower_stem(builder, rng, x, y, swatch, height, size=1.0):
+    """A thin upright stem, slightly bent, with a head at its tip."""
+    heading = rng.uniform(0, math.tau)
+    lean = rng.uniform(.008, .028)
+    leaf(builder, x, y, heading, height, rng.uniform(.0085, .011), lean,
+         rng.choice((0, 1, 2)), rings=(0, .5), profile=(1, .8), thickness=.9,
+         arch=.15, wind=1, lift=.4)
+    flower_head(builder, rng, x + math.cos(heading) * lean, y + math.sin(heading) * lean,
+                height, swatch, size)
+
+
+def flower_clump(builder, rng):
+    """Three to six flowers of one colour rising from a tuft of leaves."""
+    swatch = rng.choice((3, 4, 5, 6))
+    for _ in range(rng.choice((3, 4, 4, 5))):
+        flower_stem(builder, rng, rng.uniform(-.035, .035), rng.uniform(-.028, .028),
+                    swatch, rng.uniform(.13, .23), rng.uniform(.95, 1.2))
+    for _ in range(rng.choice((2, 3, 3))):
+        heading = rng.uniform(0, math.tau)
+        leaf(builder, rng.uniform(-.03, .03), rng.uniform(-.025, .025), heading,
+             rng.uniform(.03, .055), rng.uniform(.022, .03), rng.uniform(.04, .07),
+             rng.choice((0, 0, 1, 2)), rings=(0, .35, .7), profile=(.5, 1, .82),
+             thickness=.3, arch=.6, wind=.9)
+
+
+def single_flower(builder, rng):
+    """A lone flower among the strays."""
+    flower_stem(builder, rng, 0, 0, rng.choice((3, 4, 5, 6)), rng.uniform(.1, .17), .9)
+
+
+HEDGE_HEIGHT = .46
+HEDGE_ROUND = .07
+
+
+def hedge_profile(depth, height, radius, steps=4):
+    """The hedge's cross-section, (inset from the border, height), round from
+    the outer foot over the rounded top to the inner foot. The section is
+    closed along its base."""
+    points = [(0, -.012), (0, height * .5)]
+    for k in range(steps + 1):
+        a = math.pi - k * (math.pi / 2) / steps
+        points.append((radius + math.cos(a) * radius, height - radius + math.sin(a) * radius))
+    for k in range(steps + 1):
+        a = math.pi / 2 - k * (math.pi / 2) / steps
+        points.append((depth - radius + math.cos(a) * radius, height - radius + math.sin(a) * radius))
+    points += [(depth, height * .5), (depth, -.012)]
+    return points
+
+
+HEDGE_LEAF_SIZE = .065
+# Leaves for each unit of hedge surface. Dense enough that the dark body
+# only shows as shadow between them.
+HEDGE_LEAF_DENSITY = 230
+
+
+def leaf_skin(points, faces, rng, outward, *, density=HEDGE_LEAF_DENSITY,
+              size=HEDGE_LEAF_SIZE, height=1.0, floor=.015):
+    """Small clipped leaves scattered over a closed body, each tilted out of
+    the surface so the body reads as foliage rather than as a smooth shell.
+
+    points and faces describe the body; outward(point) gives a rough outward
+    direction that only settles which side of a face is outside. Returns the
+    leaves as (verts, faces, swatches, shades) in the body's own frame.
+    """
+    triangles = []
+    for face in faces:
+        for k in range(1, len(face) - 1):
+            a, b, c = (Vector(points[i]) for i in (face[0], face[k], face[k + 1]))
+            normal = (b - a).cross(c - a)
+            area = normal.length / 2
+            if area < 1e-9:
+                continue
+            normal.normalize()
+            centre = (a + b + c) / 3
+            if normal.dot(outward(centre)) < 0:
+                normal = -normal
+            # Nothing grows on the underside or in the soil.
+            if normal.z < -.55 or centre.z < floor:
+                continue
+            triangles.append((a, b, c, normal, area))
+    if not triangles:
+        return [], [], [], []
+    total = sum(t[4] for t in triangles)
+    picks = rng.choices(triangles, weights=[t[4] for t in triangles],
+                        k=int(round(total * density)))
+    verts, leaf_faces, swatches, shades = [], [], [], []
+    for a, b, c, normal, _ in picks:
+        r1, r2 = rng.random(), rng.random()
+        if r1 + r2 > 1:
+            r1, r2 = 1 - r1, 1 - r2
+        point = a + (b - a) * r1 + (c - a) * r2
+        # Clipped leaves point mostly up and out, never straight down.
+        guess = Vector((rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-.2, 1)))
+        tangent = guess - normal * guess.dot(normal)
+        if tangent.length < 1e-4:
+            tangent = normal.orthogonal()
+        tangent.normalize()
+        side = normal.cross(tangent)
+        length = size * rng.uniform(.7, 1.3)
+        width = length * rng.uniform(.42, .58)
+        rise = length * rng.uniform(.15, .55)
+        base = point - tangent * length * .35 + normal * .003
+        tip = point + tangent * length * .65 + normal * rise
+        middle = point + tangent * length * .12 + normal * rise * .55
+        # A closed sliver of four triangles: one side edge sits a little
+        # above the midrib and the other a little below, so the leaf has
+        # volume enough to stay manifold and still reads as a flat blade.
+        thick = width * .14
+        left = middle + side * width * .5 + normal * thick
+        right = middle - side * width * .5 - normal * thick
+        offset = len(verts)
+        verts.extend([tuple(base), tuple(left), tuple(tip), tuple(right)])
+        leaf_faces.extend([(offset, offset + 2, offset + 1), (offset, offset + 3, offset + 2),
+                           (offset, offset + 1, offset + 3), (offset + 2, offset + 3, offset + 1)])
+        roll = rng.random()
+        swatches.extend([3 if roll < .07 else 0 if roll < .45 else 1 if roll < .78 else 2] * 4)
+        tone = .3 + .5 * min(1.0, max(0.0, point.z / height)) + rng.uniform(-.12, .2)
+        shades.extend(min(1, max(0, tone + d)) for d in (-.12, 0, .1, 0))
+    return verts, leaf_faces, swatches, shades
+
+
+def keep_leaves(verts, faces, swatches, shades, inside):
+    """Only the leaves from leaf_skin whose four corners all pass inside()."""
+    kept = ([], [], [], [])
+    for leaf in range(len(verts) // 4):
+        corners = verts[leaf * 4:leaf * 4 + 4]
+        if not all(inside(*corner) for corner in corners):
+            continue
+        shift = len(kept[0]) - leaf * 4
+        kept[0].extend(corners)
+        kept[1].extend(tuple(i + shift for i in face) for face in faces[leaf * 4:leaf * 4 + 4])
+        kept[2].extend(swatches[leaf * 4:leaf * 4 + 4])
+        kept[3].extend(shades[leaf * 4:leaf * 4 + 4])
+    return kept
+
+
+def hedge_run(builder, edge, rng, seed, depth, height):
+    """One trimmed hedge along a border, the full width of the tile.
+
+    A dark body with the shared profile carries a skin of small leaves. The
+    body's ends are cut flat at the tile seam and its unevenness fades out
+    toward them, so a run continues into a neighbouring tile's hedge without
+    a step, and the leaves, all one set of colours, hide the join.
+    """
+    from mathutils import noise
+    # The body stands back from the border so the leaves on its outer face
+    # can tilt out without crossing it; its foot still reaches the border.
+    lean = .022
+    profile = [(lean + inset * (depth - lean) / depth if j else inset, z)
+               for j, (inset, z) in enumerate(hedge_profile(depth, height, HEDGE_ROUND))]
+    columns = 16
+    count = len(profile)
+    local, shades = [], []
+    for i in range(columns + 1):
+        u = i / columns
+        x = u - .5
+        fade = min(1.0, min(u, 1 - u) / .08)
+        for j, (inset, z) in enumerate(profile):
+            # Outward normal of the section at this point, for the bumps.
+            before = profile[max(0, j - 1)]
+            after = profile[min(count - 1, j + 1)]
+            ny, nz = -(after[1] - before[1]), after[0] - before[0]
+            length = math.hypot(ny, nz) or 1
+            ny, nz = ny / length, nz / length
+            if j in (0, count - 1):
+                ny, nz = 0, 0
+            world = Vector((x * 6, inset * 6, z * 6)) + seed
+            bump = (.009 * noise.noise(world) + .005 * noise.noise(world * 2.7)) * fade
+            py = min(.5, max(0, inset + ny * bump))
+            pz = z + nz * bump if j not in (0, count - 1) else z
+            local.append((x, py, pz))
+            # A dark body: it only shows as the shadow between the leaves.
+            shades.append(min(1, max(0, .05 + .3 * pz / height)))
+    faces = []
+    for i in range(columns):
+        for j in range(count - 1):
+            a, b = i * count + j, (i + 1) * count + j
+            faces.append((a, a + 1, b + 1, b))
+        # The base, closing the section.
+        a, b = i * count + count - 1, (i + 1) * count + count - 1
+        faces.append((a, i * count, (i + 1) * count, b))
+    # Flat end caps at the tile seams.
+    faces.append(tuple(range(count)))
+    faces.append(tuple(columns * count + j for j in reversed(range(count))))
+
+    def place(points):
+        return [(*edge_point(edge, x, inset), z) for x, inset, z in points]
+
+    builder.island(place(local), faces, [2] * len(faces), shades, smooth=True, lift=.12)
+    axis = Vector((0, depth / 2, height * .45))
+    leaves, leaf_faces, swatches, leaf_shades = leaf_skin(
+        local, faces, rng,
+        lambda c: Vector((c.x * .15, c.y - axis.y, c.z - axis.z)), height=height)
+    # Leaves stay in the tile, inside their band and under the height limit;
+    # one that would cross is left out rather than squashed flat.
+    leaves, leaf_faces, swatches, leaf_shades = keep_leaves(
+        leaves, leaf_faces, swatches, leaf_shades,
+        lambda x, inset, z: -.5 <= x <= .5 and 0 <= inset <= depth + .05 and 0 <= z <= .495)
+    builder.island(place(leaves), leaf_faces, swatches, leaf_shades, lift=.35)
+
+
+def make_hedge(builder, config, variation, rng):
+    """Box hedge on each decorated border; runs overlap where they meet."""
+    edges = {'edge':(0,),'corner':(0,1),'strip':(0,2),'end':(0,1,3)}[config]
+    band = BANDS['hedge']
+    seed = Vector((rng.uniform(0, 50), rng.uniform(0, 50), rng.uniform(0, 50)))
+    for edge in edges:
+        hedge_run(builder, edge, rng, seed + Vector((edge * 7.3, 0, 0)), band, HEDGE_HEIGHT)
+    low, high = builder.bounds()
+    reach = (-low[1], high[0], high[1], -low[0])
+    assert max(reach) <= .5 + 1e-6 and all(abs(reach[edge] - .5) < 1e-6 for edge in edges), \
+        'Every decorated border is reached, and none is crossed'
+    focus = [0, -.5 + band / 2, 0]
+    if config == 'corner':
+        focus = [.5 - band / 2, -.5 + band / 2, 0]
+    builder.focal_points = [focus]
+    if config == 'strip':
+        builder.focal_points.append([0, .5 - band / 2, 0])
+    return focus
+
+
+# A topiary block's sides, in the game's N/E/S/W order; North is -Y.
+TOPIARY_SIDES = ((1, -1), (0, 1), (1, 1), (0, -1))
+
+
+def topiary_block(builder, rng, seed, height=1.0, radius=.12, cuts=8, joined=(),
+                  margin=.03, overlap=.03):
+    """A clipped block of hedge centred on its cell: a dark rounded box under a
+    skin of clipped leaves.
+
+    `joined` lists the sides (0 North, 1 East, 2 South, 3 West) that meet
+    another hedge block. Those sides are cut flat on the cell's border with no
+    rounding, and the box's unevenness fades out toward them, so two blocks
+    form one continuous hedge. Leaves may reach a little past a joined side to
+    cover the seam; on an open side the leaves stay inside the cell.
+    """
+    from mathutils import noise
+    low = Vector((-.5, -.5, 0.0))
+    high = Vector((.5, .5, height - margin))
+    low_radius = Vector((radius, radius, radius * .6))
+    high_radius = Vector((radius, radius, radius))
+    for side, (axis, sign) in enumerate(TOPIARY_SIDES):
+        if side in joined:
+            (high_radius if sign > 0 else low_radius)[axis] = 0.0
+        elif sign > 0:
+            high[axis] -= margin
+        else:
+            low[axis] += margin
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=2)
+    bmesh.ops.subdivide_edges(bm, edges=list(bm.edges), cuts=cuts, use_grid_fill=True)
+    bm.verts.ensure_lookup_table()
+    verts = []
+    for v in bm.verts:
+        p = Vector(tuple(low[i] + (v.co[i] + 1) / 2 * (high[i] - low[i]) for i in range(3)))
+        q = Vector(tuple(max(low[i] + low_radius[i], min(high[i] - high_radius[i], p[i]))
+                         for i in range(3)))
+        d = p - q
+        radii = [high_radius[i] if d[i] > 0 else low_radius[i] for i in range(3)]
+        scaled = Vector(tuple(d[i] / radii[i] if radii[i] > 0 else 0.0 for i in range(3)))
+        if scaled.length > 1e-9:
+            point = q + d / scaled.length
+            normal = Vector(tuple(d[i] / radii[i] ** 2 if radii[i] > 0 else 0.0
+                                  for i in range(3))).normalized()
+        else:
+            point = p.copy()
+            axis = max(range(3), key=lambda i: abs(v.co[i]))
+            normal = Vector((0, 0, 0))
+            normal[axis] = 1 if v.co[axis] > 0 else -1
+        # Unevenness fades out toward a joined side so the neighbour's
+        # surface carries on from the same flat section.
+        fade = 1.0
+        for side in joined:
+            axis, sign = TOPIARY_SIDES[side]
+            fade = min(fade, abs(.5 * sign - point[axis]) / .15)
+        world = point * 5 + seed
+        bump = (.012 * noise.noise(world) + .006 * noise.noise(world * 2.6)) * min(1.0, fade)
+        point += normal * bump
+        point.z = max(0.0, point.z)
+        verts.append(tuple(point))
+    faces = [tuple(v.index for v in f.verts) for f in bm.faces]
+    bm.free()
+    shades = [min(1, max(0, .05 + .3 * v[2] / height)) for v in verts]
+
+    def on_joined_side(face):
+        for side in joined:
+            axis, sign = TOPIARY_SIDES[side]
+            if all(abs(verts[i][axis] - .5 * sign) < 1e-6 for i in face):
+                return True
+        return False
+
+    # A joined side is left open: the neighbour closes it, and a hidden wall
+    # there would bend the smooth shading of the top into a dark seam.
+    faces = [face for face in faces if not on_joined_side(face)]
+    builder.island(verts, faces, [2] * len(faces), shades, smooth=True, lift=.1)
+    centre = Vector((0, 0, height / 2))
+    leaves, leaf_faces, swatches, leaf_shades = leaf_skin(
+        verts, faces, rng,
+        lambda c: c - centre, height=height, floor=.01)
+    reach = [.5 + (overlap if side in joined else 0.0) for side in range(4)]
+    leaves, leaf_faces, swatches, leaf_shades = keep_leaves(
+        leaves, leaf_faces, swatches, leaf_shades,
+        lambda x, y, z: -reach[3] <= x <= reach[1] and -reach[0] <= y <= reach[2]
+        and 0 <= z <= height)
+    builder.island(leaves, leaf_faces, swatches, leaf_shades, lift=.35)
+
+
 def make_patch(maker, rng):
     patch = MeshBuilder()
     maker(patch, rng)
@@ -474,6 +825,9 @@ def style_pieces(style, rng):
     if style == 'leaves':
         return ([fallen_leaf] * rng.choice((9, 10, 11)),
                 [small_fallen_leaf] * rng.choice((3, 4, 5)))
+    if style == 'flowers':
+        return ([flower_clump] * rng.choice((5, 6, 6, 7)),
+                [grass_leaf] * rng.choice((4, 5, 6)) + [single_flower] * rng.choice((2, 3, 3)))
     return [pebble] * rng.choice((5, 6, 7)), [small_pebble] * rng.choice((1, 2, 3))
 
 
@@ -575,6 +929,8 @@ def make_uniform_decoration(builder, style, config, variation, rng):
 
 
 def make_decoration(builder, style, config, variation, rng):
+    if style == 'hedge':
+        return make_hedge(builder, config, variation, rng)
     return make_uniform_decoration(builder,style,config,variation,rng)
 
 

@@ -351,6 +351,7 @@ void requireSelectedModuleBodies(
         return;
     }
     processCliffWallGeometry(drawn, manifest);
+    processHedgeWallGeometry(drawn, manifest);
     processGroundTileGeometry(drawn, manifest);
     for (std::size_t index = 0; index < drawn.size(); ++index) {
         const RenderFrameData::Tile& tile = drawn[index];
@@ -832,7 +833,10 @@ constexpr uint32_t groundVariantCount =
 constexpr uint32_t cliffVariantCount =
     static_cast<uint32_t>(cliffWallModelNames[0].size());
 constexpr uint32_t cliffVariantBit = groundVariantCount;
-static_assert(cliffVariantBit + cliffVariantCount <= 32,
+constexpr uint32_t hedgeVariantCount =
+    static_cast<uint32_t>(hedgeWallModelNames[0].size());
+constexpr uint32_t hedgeVariantBit = cliffVariantBit + cliffVariantCount;
+static_assert(hedgeVariantBit + hedgeVariantCount <= 32,
     "Module variants must fit the mask");
 
 } // namespace
@@ -847,6 +851,10 @@ uint32_t moduleBodyVariantsInFrame(const RenderFrameData& frame)
         if (tile.cliffWall) {
             variants |= 1U << (cliffVariantBit +
                 tile.cliffWallVariant % cliffVariantCount);
+        }
+        if (tile.hedgeWall) {
+            variants |= 1U << (hedgeVariantBit +
+                tile.hedgeWallVariant % hedgeVariantCount);
         }
     }
     return variants;
@@ -879,6 +887,16 @@ RenderAssetRequirements renderAssetRequirementsForModuleVariants(
             continue;
         }
         for (const auto& shapes : cliffWallModelNames) {
+            if (const auto model = manifest.findModelIdByName(shapes[variant])) {
+                requirements.requireModel(*model);
+            }
+        }
+    }
+    for (uint32_t variant = 0; variant < hedgeVariantCount; ++variant) {
+        if ((variants & (1U << (hedgeVariantBit + variant))) == 0) {
+            continue;
+        }
+        for (const auto& shapes : hedgeWallModelNames) {
             if (const auto model = manifest.findModelIdByName(shapes[variant])) {
                 requirements.requireModel(*model);
             }

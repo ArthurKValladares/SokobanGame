@@ -200,6 +200,12 @@ enum class TileType : uint8_t {
     PistonEast,
     PistonSouth,
     PistonWest,
+    // Clipped topiary hedge blocks: solid walls with their own leafy model.
+    // Each brush keeps its authored block, like the stone wall versions.
+    HedgeWall,
+    HedgeWall02,
+    HedgeWall03,
+    HedgeWall04,
     Count,
 };
 

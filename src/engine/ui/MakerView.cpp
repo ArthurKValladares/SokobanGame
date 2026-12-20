@@ -77,13 +77,15 @@ constexpr UiControlId campaignNameId = 8;
 constexpr std::array basics {
     TileType::Ground,
     TileType::Wall,
+    TileType::CliffWall,
+    TileType::HedgeWall,
     TileType::Rock,
     TileType::End,
 };
 constexpr std::array terrain {
-    TileType::CliffWall, TileType::Ladder,  TileType::Water,
-    TileType::StreamUp,  TileType::LilyPad, TileType::Decorative,
-    TileType::FenceNorth, TileType::CrumblingFloor,
+    TileType::Ladder,         TileType::Water,      TileType::StreamUp,
+    TileType::LilyPad,        TileType::Decorative, TileType::FenceNorth,
+    TileType::CrumblingFloor,
 };
 constexpr auto characters = [] {
     std::array<TileType, characterRoster.size() - 1> tiles {};
@@ -3841,6 +3843,10 @@ MakerViewAction MakerView::drawEditorControls(
                     ? "fences railing barrier wood"
                     : value == TileDecorations::Style::Leaves
                     ? "leaves fallen autumn litter foliage"
+                    : value == TileDecorations::Style::Flowers
+                    ? "flowers wildflowers meadow blossoms daisies foliage"
+                    : value == TileDecorations::Style::Hedge
+                    ? "hedge box hedge topiary garden border shrub"
                     : "foliage surface details";
                 const std::array<std::string_view, 3> fields {
                     TileDecorations::styleLabel(value),

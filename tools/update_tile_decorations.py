@@ -23,19 +23,21 @@ KIT=ROOT/'assets/custom/source/tile_decorations'
 SCENE=bpy.data.scenes.get('TileDecorations')
 if SCENE is None:
     raise RuntimeError('Open assets/custom/source/tile_decorations.blend first.')
-bpy.context.window.scene=SCENE
+if bpy.context.window:
+    bpy.context.window.scene=SCENE
 assets_collection=next((collection for collection in SCENE.collection.children
                         if collection.name.startswith('Decoration assets |')),None)
 if assets_collection is None:
     raise RuntimeError('The native tile-decoration asset collection is missing.')
-assets_collection.name='Decoration assets | 64 meshes'
+assets_collection.name='Decoration assets | 96 meshes'
 
 # Reuse the actual authoring definitions without running the new-scene setup.
 source_path=ROOT/'tools/make_tile_decorations.py'
 source=ast.parse(source_path.read_text(encoding='utf-8'))
 # Every authoring definition and the constants they read. The presentation
 # helpers stay behind: they belong to the scene the full script sets up.
-constant_names={'PALETTES','BANDS','CROWDING','FALLEN_LEAF_SCALE'}
+constant_names={'PALETTES','BANDS','CROWDING','FALLEN_LEAF_SCALE','HEDGE_HEIGHT','HEDGE_ROUND',
+                'HEDGE_LEAF_SIZE','HEDGE_LEAF_DENSITY'}
 presentation_names={'link_display','display_box','label','area_light'}
 module=ast.Module(body=[node for node in source.body
                        if ((isinstance(node,(ast.ClassDef,ast.FunctionDef))
@@ -48,7 +50,7 @@ exec(compile(module,str(source_path),'exec'),globals())
 catalog_path=KIT/'catalog.json'
 catalog=json.loads(catalog_path.read_text(encoding='utf-8'))
 configurations=['edge','corner','strip','end']
-styles=('pebbles','grass','moss','leaves')
+styles=('pebbles','grass','moss','leaves','flowers','hedge')
 selected_styles=tuple(globals().get('UPDATE_STYLES',styles))
 export_styles=tuple(globals().get('EXPORT_STYLES',styles))
 if not selected_styles or any(style not in styles for style in selected_styles+export_styles):
@@ -153,7 +155,7 @@ with contextlib.redirect_stdout(io.StringIO()):
         entry['vertex_count']=sum(exported['accessors'][p['attributes']['POSITION']]['count']
                                   for m in exported['meshes'] for p in m['primitives'])
 
-catalog['revision']='Pebbles, grass, moss and resting fallen leaves; wind weights on living foliage'
+catalog['revision']='Pebbles, grass, moss, fallen leaves, wildflowers and box hedges; wind weights on living foliage'
 # LF on every platform, as .gitattributes asks of the working tree.
 catalog_path.write_text(json.dumps(catalog,indent=2)+'\n',encoding='utf-8',newline='\n')
 bpy.ops.object.select_all(action='DESELECT')

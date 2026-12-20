@@ -138,6 +138,7 @@ public:
             }
         }
         processCliffWallGeometry({ frame.tiles.data(), frame.tiles.size() }, input_.manifest);
+        processHedgeWallGeometry({ frame.tiles.data(), frame.tiles.size() }, input_.manifest);
         processGroundTileGeometry({ frame.tiles.data(), frame.tiles.size() }, input_.manifest, arena_);
         if (input_.settings.geometry.processGroundGeometry) {
             processGroundGeometry({ frame.tiles.data(), frame.tiles.size() }, input_.manifest,
@@ -1996,6 +1997,8 @@ RenderFrameData::Tile tileVisual(
             : RenderSurfaceEffect::Standard,
         .cliffWall = tileTypeIsCliffWall(tile),
         .cliffWallVariant = cliffWallVariantFor(tile),
+        .hedgeWall = tileTypeIsHedgeWall(tile),
+        .hedgeWallVariant = hedgeWallVariantFor(tile),
         .groundTop = tileTypeHasSplatTop(tile),
     };
     // Ladders must retain their one-unit repeat interval and wall offset.

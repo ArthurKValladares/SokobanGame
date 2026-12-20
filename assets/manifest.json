@@ -959,6 +959,126 @@
       "path": "custom/models/wall_stone_08.glb"
     },
     {
+      "name": "HedgeWall01",
+      "path": "custom/pbr/models/HedgeWall01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "HedgeWall02",
+      "path": "custom/pbr/models/HedgeWall02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "HedgeWall03",
+      "path": "custom/pbr/models/HedgeWall03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "HedgeWall04",
+      "path": "custom/pbr/models/HedgeWall04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "HedgeWallEnd01",
+      "path": "custom/pbr/models/HedgeWallEnd01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "HedgeWallEnd02",
+      "path": "custom/pbr/models/HedgeWallEnd02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "HedgeWallEnd03",
+      "path": "custom/pbr/models/HedgeWallEnd03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "HedgeWallEnd04",
+      "path": "custom/pbr/models/HedgeWallEnd04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "HedgeWallStrip01",
+      "path": "custom/pbr/models/HedgeWallStrip01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "HedgeWallStrip02",
+      "path": "custom/pbr/models/HedgeWallStrip02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "HedgeWallStrip03",
+      "path": "custom/pbr/models/HedgeWallStrip03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "HedgeWallStrip04",
+      "path": "custom/pbr/models/HedgeWallStrip04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "HedgeWallCorner01",
+      "path": "custom/pbr/models/HedgeWallCorner01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "HedgeWallCorner02",
+      "path": "custom/pbr/models/HedgeWallCorner02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "HedgeWallCorner03",
+      "path": "custom/pbr/models/HedgeWallCorner03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "HedgeWallCorner04",
+      "path": "custom/pbr/models/HedgeWallCorner04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "HedgeWallEdge01",
+      "path": "custom/pbr/models/HedgeWallEdge01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "HedgeWallEdge02",
+      "path": "custom/pbr/models/HedgeWallEdge02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "HedgeWallEdge03",
+      "path": "custom/pbr/models/HedgeWallEdge03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "HedgeWallEdge04",
+      "path": "custom/pbr/models/HedgeWallEdge04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "HedgeWallInterior01",
+      "path": "custom/pbr/models/HedgeWallInterior01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "HedgeWallInterior02",
+      "path": "custom/pbr/models/HedgeWallInterior02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "HedgeWallInterior03",
+      "path": "custom/pbr/models/HedgeWallInterior03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "HedgeWallInterior04",
+      "path": "custom/pbr/models/HedgeWallInterior04.glb",
+      "preserveSourceScale": true
+    },
+    {
       "name": "Stone",
       "path": "custom/pbr/models/Stone.glb",
       "preserveAspectRatio": true
@@ -3079,6 +3199,166 @@
       "preserveSourceScale": true
     },
     {
+      "name": "TileDecorationFlowersEdge01",
+      "path": "custom/pbr/models/TileDecorationFlowersEdge01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationFlowersEdge02",
+      "path": "custom/pbr/models/TileDecorationFlowersEdge02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationFlowersEdge03",
+      "path": "custom/pbr/models/TileDecorationFlowersEdge03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationFlowersEdge04",
+      "path": "custom/pbr/models/TileDecorationFlowersEdge04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationFlowersCorner01",
+      "path": "custom/pbr/models/TileDecorationFlowersCorner01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationFlowersCorner02",
+      "path": "custom/pbr/models/TileDecorationFlowersCorner02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationFlowersCorner03",
+      "path": "custom/pbr/models/TileDecorationFlowersCorner03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationFlowersCorner04",
+      "path": "custom/pbr/models/TileDecorationFlowersCorner04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationFlowersStrip01",
+      "path": "custom/pbr/models/TileDecorationFlowersStrip01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationFlowersStrip02",
+      "path": "custom/pbr/models/TileDecorationFlowersStrip02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationFlowersStrip03",
+      "path": "custom/pbr/models/TileDecorationFlowersStrip03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationFlowersStrip04",
+      "path": "custom/pbr/models/TileDecorationFlowersStrip04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationFlowersEnd01",
+      "path": "custom/pbr/models/TileDecorationFlowersEnd01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationFlowersEnd02",
+      "path": "custom/pbr/models/TileDecorationFlowersEnd02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationFlowersEnd03",
+      "path": "custom/pbr/models/TileDecorationFlowersEnd03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationFlowersEnd04",
+      "path": "custom/pbr/models/TileDecorationFlowersEnd04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationHedgeEdge01",
+      "path": "custom/pbr/models/TileDecorationHedgeEdge01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationHedgeEdge02",
+      "path": "custom/pbr/models/TileDecorationHedgeEdge02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationHedgeEdge03",
+      "path": "custom/pbr/models/TileDecorationHedgeEdge03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationHedgeEdge04",
+      "path": "custom/pbr/models/TileDecorationHedgeEdge04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationHedgeCorner01",
+      "path": "custom/pbr/models/TileDecorationHedgeCorner01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationHedgeCorner02",
+      "path": "custom/pbr/models/TileDecorationHedgeCorner02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationHedgeCorner03",
+      "path": "custom/pbr/models/TileDecorationHedgeCorner03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationHedgeCorner04",
+      "path": "custom/pbr/models/TileDecorationHedgeCorner04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationHedgeStrip01",
+      "path": "custom/pbr/models/TileDecorationHedgeStrip01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationHedgeStrip02",
+      "path": "custom/pbr/models/TileDecorationHedgeStrip02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationHedgeStrip03",
+      "path": "custom/pbr/models/TileDecorationHedgeStrip03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationHedgeStrip04",
+      "path": "custom/pbr/models/TileDecorationHedgeStrip04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationHedgeEnd01",
+      "path": "custom/pbr/models/TileDecorationHedgeEnd01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationHedgeEnd02",
+      "path": "custom/pbr/models/TileDecorationHedgeEnd02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationHedgeEnd03",
+      "path": "custom/pbr/models/TileDecorationHedgeEnd03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationHedgeEnd04",
+      "path": "custom/pbr/models/TileDecorationHedgeEnd04.glb",
+      "preserveSourceScale": true
+    },
+    {
       "name": "TileDecorationFenceSlats01",
       "path": "custom/pbr/models/TileDecorationFenceSlats01.glb",
       "preserveSourceScale": true
@@ -3733,6 +4013,22 @@
     {
       "tile": "Cliff Wall 02",
       "model": "CliffWallIslandB"
+    },
+    {
+      "tile": "Hedge Wall",
+      "model": "HedgeWall01"
+    },
+    {
+      "tile": "Hedge Wall 02",
+      "model": "HedgeWall02"
+    },
+    {
+      "tile": "Hedge Wall 03",
+      "model": "HedgeWall03"
+    },
+    {
+      "tile": "Hedge Wall 04",
+      "model": "HedgeWall04"
     },
     {
       "tile": "Green Beam Emitter North",

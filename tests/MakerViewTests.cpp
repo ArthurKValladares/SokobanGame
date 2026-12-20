@@ -224,15 +224,15 @@ void testContiguousPaletteRows(const FontAtlas& font)
     };
     (void)draw();
     const auto rows = visibleTileSwatches(ui, layout);
-    CHECK(rows.size() >= 6);
-    if (rows.size() < 6) return;
+    CHECK(rows.size() >= 8);
+    if (rows.size() < 8) return;
     constexpr float pitch = 32.0f * scale;
     CHECK(rows[0].y == layout.palette.position.y + 132.0f * scale);
-    for (std::size_t i = 1; i < 4; ++i)
+    for (std::size_t i = 1; i < 6; ++i)
         CHECK(rows[i].y - rows[i - 1].y == pitch);
     // Keep space for the Terrain heading and a gap between the two groups.
-    CHECK(rows[4].y - rows[3].y == pitch + (28.0f + 6.0f) * scale);
-    CHECK(rows[5].y - rows[4].y == pitch);
+    CHECK(rows[6].y - rows[5].y == pitch + (28.0f + 6.0f) * scale);
+    CHECK(rows[7].y - rows[6].y == pitch);
 
     const Vec2 wall = rows[1] - Vec2 { 0, pitch * 0.5f };
     const Vec2 ground = wall - Vec2 { 0, 1 };
@@ -354,7 +354,7 @@ void testPlaytestControls(const FontAtlas& font)
     auto* edit = view.activeTextEdit();
     CHECK(edit != nullptr);
     if (!edit) return;
-    CHECK(edit->insert("terrain cliff"));
+    CHECK(edit->insert("basics cliff"));
     CHECK(drawEditor({ .position = testPlay, .down = true, .pressedAt = testPlay }) == MakerCommand::None);
     CHECK(drawEditor({ .position = board, .releasedAt = board }) == MakerCommand::None);
     CHECK(drawEditor({ .position = testPlay, .pressedAt = testPlay, .releasedAt = testPlay }) ==
@@ -370,7 +370,7 @@ void testPlaytestControls(const FontAtlas& font)
 
     CHECK(drawEditor() == MakerCommand::None);
     CHECK(view.focusTileSearch());
-    CHECK(edit->text() == "terrain cliff");
+    CHECK(edit->text() == "basics cliff");
     CHECK(visibleTileSwatches(ui, layout).size() == 1);
 }
 
@@ -573,23 +573,24 @@ void testPaletteSearchFiltersWithinGroups(const FontAtlas& font)
     CHECK(edit->insert("Ll"));
     (void)draw();
     const auto walls = visibleTileSwatches(ui, layout);
-    CHECK(walls.size() == 2);
-    if (walls.size() != 2) return;
+    CHECK(walls.size() == 3);
+    if (walls.size() != 3) return;
 
     const auto headingGlyph = [&](const UiDrawCommand& command) {
         return command.kind == UiDrawKind::FontGlyph && command.fontSize == 15.0f * layout.scale &&
             command.clip && intersects(*command.clip, layout.palette) &&
             command.clip->position.y < walls[0].y;
     };
-    // The first match still belongs to Basics, the second to Terrain. No
-    // heading is emitted for groups without a matching tile.
+    // Both matching tiles belong to Basics; Terrain's heading follows them
+    // for its Randomize Walls tool. No heading is emitted for groups
+    // without a match.
     CHECK(std::ranges::count_if(ui.drawData().commands, [&](const auto& command) {
         return headingGlyph(command) && command.rect.position.y < walls[0].y;
     }) == 6);
     CHECK(std::ranges::count_if(ui.drawData().commands, [&](const auto& command) {
         return headingGlyph(command) && command.rect.position.y >= walls[0].y &&
             command.rect.position.y < walls[1].y;
-    }) == 7);
+    }) == 0);
     CHECK(std::ranges::count_if(ui.drawData().commands, headingGlyph) == 13);
 
     const auto activatedWhileEditing = draw({}, { .navigation = { .activate = true } });
@@ -599,6 +600,8 @@ void testPaletteSearchFiltersWithinGroups(const FontAtlas& font)
         TileType::Wall);
     CHECK(draw({ .position = walls[1], .pressedAt = walls[1], .releasedAt = walls[1] }).tile ==
         TileType::CliffWall);
+    CHECK(draw({ .position = walls[2], .pressedAt = walls[2], .releasedAt = walls[2] }).tile ==
+        TileType::HedgeWall);
 
     CHECK(view.focusTileSearch());
     edit->setText("sTrEaM waTER");
@@ -662,7 +665,7 @@ void testDecorationPalette(const FontAtlas& font)
         view.blurTileSearch();
     };
     (void)draw();
-    const std::array queries { "pebbles", "grass decorations", "moss", "fallen leaves", "railing" };
+    const std::array queries { "pebbles", "grass decorations", "moss", "fallen leaves", "wildflowers", "box hedge", "railing" };
     for (std::size_t i = 0; i < queries.size(); ++i) {
         search(queries[i]);
         const Vec2 row = layout.palette.position + Vec2 { 60.0f, 132.0f };
@@ -1085,7 +1088,7 @@ void testPaletteGroupCollapse(const FontAtlas& font)
     if (!firstTile) return;
 
     constexpr float dt = 1.0f / 60.0f;
-    const auto terrainY = [&] { return row(TileType::CliffWall).value_or(Vec2 {}).y; };
+    const auto terrainY = [&] { return row(TileType::Ladder).value_or(Vec2 {}).y; };
     const float expanded = terrainY();
     const float collapsed = firstTile->y + collapsedStep.y;
     for (bool opening : { false, true }) {
@@ -1116,7 +1119,7 @@ void testPaletteGroupCollapse(const FontAtlas& font)
     CHECK(noAction(draw(click(basics), {}, dt)));
     CHECK(noAction(draw({}, { .next = true }, dt)));
     CHECK(noAction(draw({}, { .next = true }, dt)));
-    CHECK(draw({}, { .activate = true }, dt).tile == TileType::CliffWall);
+    CHECK(draw({}, { .activate = true }, dt).tile == TileType::Ladder);
     const auto sliding = row(TileType::Ground);
     CHECK(sliding && sliding->y < firstTile->y);
     CHECK(noAction(draw(click(basics), {}, dt)));
@@ -1147,35 +1150,36 @@ void testPaletteGroupCollapse(const FontAtlas& font)
 
     CHECK(noAction(draw(click(basics))));
     (void)draw();
-    CHECK(!row(TileType::Ground) && !row(TileType::Wall) && row(TileType::CliffWall));
-    CHECK(row(TileType::CliffWall) == *firstTile + collapsedStep);
+    CHECK(!row(TileType::Ground) && !row(TileType::Wall) && row(TileType::Ladder));
+    CHECK(row(TileType::Ladder) == *firstTile + collapsedStep);
     // The next keyboard stop after a collapsed header is the next section.
     CHECK(noAction(draw({}, { .next = true })));
     CHECK(noAction(draw({}, { .activate = true })));
     (void)draw();
-    CHECK(!row(TileType::Wall) && !row(TileType::CliffWall) && row(TileType::Rogue));
+    CHECK(!row(TileType::Wall) && !row(TileType::Ladder) && row(TileType::Rogue));
     CHECK(row(TileType::Rogue) == *firstTile + collapsedStep * 2.0f);
     CHECK(noAction(draw({}, { .activate = true })));
     (void)draw();
-    CHECK(!row(TileType::Wall) && row(TileType::CliffWall));
+    CHECK(!row(TileType::Wall) && row(TileType::Ladder));
 
     CHECK(noAction(draw(click(terrainBelowClosedBasics))));
     (void)draw();
-    CHECK(!row(TileType::Wall) && !row(TileType::CliffWall));
+    CHECK(!row(TileType::Wall) && !row(TileType::Ladder));
 
-    search("wall");
-    CHECK(row(TileType::Wall) && row(TileType::CliffWall));
+    // "wa" matches Wall and Cliff Wall in Basics and Water in Terrain.
+    search("wa");
+    CHECK(row(TileType::Wall) && row(TileType::CliffWall) && row(TileType::Water));
     CHECK(noAction(draw(click(basics))));
     (void)draw();
-    CHECK(!row(TileType::Wall) && row(TileType::CliffWall));
+    CHECK(!row(TileType::Wall) && !row(TileType::CliffWall) && row(TileType::Water));
     search("barrier wall");
     CHECK(row(TileType::Wall) && !row(TileType::CliffWall));
     search("   ");
-    CHECK(!row(TileType::Wall) && !row(TileType::CliffWall) && row(TileType::Rogue));
+    CHECK(!row(TileType::Wall) && !row(TileType::Ladder) && row(TileType::Rogue));
     search("wall");
     CHECK(row(TileType::Wall) && row(TileType::CliffWall));
     search("");
-    CHECK(!row(TileType::Wall) && !row(TileType::CliffWall));
+    CHECK(!row(TileType::Wall) && !row(TileType::Ladder));
 
     CHECK(draw(click({ viewport.x - 206.0f, 31.0f })).command == MakerCommand::TestPlay);
     ui.beginFrame(viewport, click({ viewport.x - 100.0f, 31.0f }));
@@ -1383,22 +1387,22 @@ void testPaletteThumbnailsAndBoardGuide(const FontAtlas& font)
     input.wheelY = -3.0f;
     draw({});
     input.wheelY = 0;
-    const auto cliffPosition = [&] {
-        const auto cliff = thumbnail(TileType::CliffWall, 28.0f);
-        return cliff == ui.drawData().commands.end() ? Vec2 {} : cliff->rect.position;
+    const auto endPosition = [&] {
+        const auto end = thumbnail(TileType::End, 28.0f);
+        return end == ui.drawData().commands.end() ? Vec2 {} : end->rect.position;
     };
-    const auto scrolled = cliffPosition();
+    const auto scrolled = endPosition();
     CHECK(scrolled.y > 0);
     (void)tick(true);
     for (int i = 0; i < 12; ++i) {
         (void)tick();
-        CHECK(cliffPosition() == scrolled);
+        CHECK(endPosition() == scrolled);
     }
     draw(scrolled + Vec2 { 10, 74 }, {}, true);
     (void)tick(true);
     for (int i = 0; i < 12; ++i) {
         (void)tick();
-        CHECK(cliffPosition() == scrolled);
+        CHECK(endPosition() == scrolled);
     }
 }
 

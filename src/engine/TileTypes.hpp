@@ -160,6 +160,7 @@ inline constexpr Vec3 enemyGateColor { 1.0f, 0.025f, 0.68f };
 inline constexpr std::size_t groundRockVariantCount = 10;
 inline constexpr std::size_t wallStoneVariantCount = 8;
 inline constexpr std::size_t cliffWallVariantCount = 2;
+inline constexpr std::size_t hedgeWallVariantCount = 4;
 
 [[nodiscard]] constexpr bool tileTypeIsWaterStream(TileType tile)
 {
@@ -190,9 +191,21 @@ inline constexpr std::size_t cliffWallVariantCount = 2;
     return tile == TileType::CliffWall02 ? 1U : 0U;
 }
 
+[[nodiscard]] constexpr bool tileTypeIsHedgeWall(TileType tile)
+{
+    return tile >= TileType::HedgeWall && tile <= TileType::HedgeWall04;
+}
+
+[[nodiscard]] constexpr uint32_t hedgeWallVariantFor(TileType tile)
+{
+    return tileTypeIsHedgeWall(tile)
+        ? static_cast<uint32_t>(tile) - static_cast<uint32_t>(TileType::HedgeWall)
+        : 0U;
+}
+
 [[nodiscard]] constexpr bool tileTypeIsWall(TileType tile)
 {
-    return tileTypeIsCliffWall(tile) || tile == TileType::Wall ||
+    return tileTypeIsCliffWall(tile) || tileTypeIsHedgeWall(tile) || tile == TileType::Wall ||
         (tile >= TileType::WallStone02 && tile <= TileType::WallStone08);
 }
 
@@ -421,6 +434,10 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
     TileTypeDefinition { TileType::PistonEast, '\x96', "Piston East", { 0.95f, 0.55f, 0.16f, 1.0f } },
     TileTypeDefinition { TileType::PistonSouth, '\x97', "Piston South", { 0.95f, 0.55f, 0.16f, 1.0f } },
     TileTypeDefinition { TileType::PistonWest, '\x98', "Piston West", { 0.95f, 0.55f, 0.16f, 1.0f } },
+    TileTypeDefinition { TileType::HedgeWall, '\x99', "Hedge Wall", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::HedgeWall02, '\x9a', "Hedge Wall 02", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::HedgeWall03, '\x9b', "Hedge Wall 03", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::HedgeWall04, '\x9c', "Hedge Wall 04", { 1.0f, 1.0f, 1.0f, 1.0f } },
 };
 
 [[nodiscard]] const std::array<TileTypeDefinition, tileTypeCount>& tileTypeDefinitions();

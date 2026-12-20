@@ -752,9 +752,105 @@ void testWallPaintMaterialsResolveTheirPbrMapsOnBothCliffStyles()
 
 } // namespace
 
+AssetManifest makeHedgeManifest()
+{
+    std::string json = R"({"format":1,"models":[)";
+    bool first = true;
+    for (const auto& shape : hedgeWallModelNames) {
+        for (std::string_view name : shape) {
+            if (!first) json += ',';
+            first = false;
+            json += "{\"name\":\"" + std::string(name) + "\",\"path\":\"mock/" +
+                std::string(name) + ".glb\",\"preserveSourceScale\":true}";
+        }
+    }
+    json += R"(,{"name":"Hero","path":"mock/hero.glb","geometry":"skinned","role":"player"}],
+        "animations":[
+            {"name":"Idle","path":"mock/idle.glb","role":"player-idle"},
+            {"name":"Move","path":"mock/move.glb","role":"player-move"},
+            {"name":"Push","path":"mock/push.glb","role":"player-push"},
+            {"name":"Death","path":"mock/death.glb","role":"player-death"},
+            {"name":"DeadIdle","path":"mock/dead.glb","role":"player-dead-idle"}],
+        "tiles":[]})";
+    return AssetManifest::parse(json);
+}
+
+RenderFrameData::Tile hedge(GridPosition3 cell, const AssetManifest& manifest, uint32_t variant = 0)
+{
+    RenderFrameData::Tile tile {
+        .cell = cell,
+        .position = { static_cast<float>(cell.x), static_cast<float>(cell.y) },
+        .color = { 1, 1, 1, 1 },
+        .baseElevation = static_cast<float>(cell.z),
+        .height = 1,
+        .model = manifest.modelIdByName(hedgeWallModelNames[0][variant]),
+    };
+    tile.hedgeWall = true;
+    tile.hedgeWallVariant = variant;
+    return tile;
+}
+
+uint8_t renderedHedgeMask(const RenderFrameData::Tile& tile, const AssetManifest& manifest,
+    uint32_t variant)
+{
+    for (std::size_t shape = 0; shape < hedgeWallModelNames.size(); ++shape) {
+        if (tile.model == manifest.findModelIdByName(hedgeWallModelNames[shape][variant]))
+            return rotateMask(canonicalMasks[shape], tile.modelRotationQuarterTurns);
+    }
+    CHECK_MESSAGE(false, "selected hedge model is not its version's canonical shape");
+    return 0xff;
+}
+
+void testHedgeWallsJoinAcrossVersionsAndKeepTheirOwnVersion()
+{
+    TEST("hedgeWallsJoinAcrossVersionsAndKeepTheirOwnVersion");
+    const auto manifest = makeHedgeManifest();
+    // Every exposure, with neighbours of other versions, selects this
+    // version's module turned so its open sides face them.
+    for (uint32_t variant = 0; variant < 4; ++variant) {
+        for (uint8_t mask = 0; mask < 16; ++mask) {
+            std::vector tiles { hedge({ 2, 3, 1 }, manifest, variant) };
+            for (std::size_t side = 0; side < 4; ++side) {
+                if ((mask & (1U << side)) == 0)
+                    tiles.push_back(hedge({ 2 + offsets[side].x, 3 + offsets[side].y, 1 },
+                        manifest, (variant + side + 1) % 4));
+            }
+            processHedgeWallGeometry(tiles, manifest);
+            CHECK(renderedHedgeMask(tiles[0], manifest, variant) == mask);
+        }
+    }
+    // A hedge on another layer, and a cliff, are not joined.
+    std::vector mixed { hedge({ 0, 0, 0 }, manifest), hedge({ 1, 0, 1 }, manifest, 1) };
+    RenderFrameData::Tile cliffNeighbour = hedge({ 0, 1, 0 }, manifest);
+    cliffNeighbour.hedgeWall = false;
+    cliffNeighbour.cliffWall = true;
+    mixed.push_back(cliffNeighbour);
+    processHedgeWallGeometry(mixed, manifest);
+    CHECK(renderedHedgeMask(mixed[0], manifest, 0) == 15);
+    CHECK(renderedHedgeMask(mixed[1], manifest, 1) == 15);
+    // A three-cell row: two ends and a strip.
+    std::vector row { hedge({ 0, 0, 0 }, manifest), hedge({ 1, 0, 0 }, manifest, 2),
+        hedge({ 2, 0, 0 }, manifest, 3) };
+    processHedgeWallGeometry(row, manifest);
+    CHECK(renderedHedgeMask(row[0], manifest, 0) == 13);
+    CHECK(renderedHedgeMask(row[1], manifest, 2) == 5);
+    CHECK(renderedHedgeMask(row[2], manifest, 3) == 7);
+    // The puzzle preloads every module of the versions it draws.
+    RenderFrameData frame;
+    for (const auto& tile : row) frame.tiles.push_back(tile);
+    const auto required = renderAssetRequirementsForModuleVariants(
+        moduleBodyVariantsInFrame(frame), manifest);
+    CHECK(required.modelCount() == hedgeWallModelNames.size() * 3);
+    for (const auto& shape : hedgeWallModelNames) {
+        CHECK(required.contains(manifest.modelIdByName(shape[0])));
+        CHECK(!required.contains(manifest.modelIdByName(shape[1])));
+    }
+}
+
 int main()
 {
     try {
+        testHedgeWallsJoinAcrossVersionsAndKeepTheirOwnVersion();
         testAllMasksAndBothVariants();
         testAuthoredQuarterTurnsKeepNativeJoinsAndTopFootprints();
         testFilledGridStripAndCorner();

@@ -611,6 +611,9 @@ struct RenderFrameData {
         // Actual selected body exposure, in world N/E/S/W order. The native
         // tapered upper boundary uses it to shape the renderer-owned cap.
         uint8_t cliffWallSideMask = groundAllSides;
+        // Hedge walls join their same-height hedge neighbours into one hedge.
+        bool hedgeWall = false;
+        uint32_t hedgeWallVariant = 0;
         // Modelled rock bodies omit the top: keep its paint/color quad even
         // when the editor temporarily shows assignment colors instead of splats.
         bool groundTop = false;

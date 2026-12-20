@@ -100,6 +100,270 @@
       "retained": "artist-authored stone"
     },
     {
+      "name": "HedgeWall01",
+      "source": "custom/models/hedge_walls/hedge_wall_01.glb",
+      "output": "custom/pbr/models/HedgeWall01.glb",
+      "triangles": 4080,
+      "source_vertices": 8970,
+      "output_vertices": 9084,
+      "surface_triangles": {
+        "foliage": 4080
+      }
+    },
+    {
+      "name": "HedgeWall02",
+      "source": "custom/models/hedge_walls/hedge_wall_02.glb",
+      "output": "custom/pbr/models/HedgeWall02.glb",
+      "triangles": 4128,
+      "source_vertices": 9068,
+      "output_vertices": 9180,
+      "surface_triangles": {
+        "foliage": 4128
+      }
+    },
+    {
+      "name": "HedgeWall03",
+      "source": "custom/models/hedge_walls/hedge_wall_03.glb",
+      "output": "custom/pbr/models/HedgeWall03.glb",
+      "triangles": 4040,
+      "source_vertices": 8922,
+      "output_vertices": 9038,
+      "surface_triangles": {
+        "foliage": 4040
+      }
+    },
+    {
+      "name": "HedgeWall04",
+      "source": "custom/models/hedge_walls/hedge_wall_04.glb",
+      "output": "custom/pbr/models/HedgeWall04.glb",
+      "triangles": 3952,
+      "source_vertices": 8668,
+      "output_vertices": 8782,
+      "surface_triangles": {
+        "foliage": 3952
+      }
+    },
+    {
+      "name": "HedgeWallEnd01",
+      "source": "custom/models/hedge_walls/hedge_wall_end_01.glb",
+      "output": "custom/pbr/models/HedgeWallEnd01.glb",
+      "triangles": 3374,
+      "source_vertices": 7478,
+      "output_vertices": 7556,
+      "surface_triangles": {
+        "foliage": 3374
+      }
+    },
+    {
+      "name": "HedgeWallEnd02",
+      "source": "custom/models/hedge_walls/hedge_wall_end_02.glb",
+      "output": "custom/pbr/models/HedgeWallEnd02.glb",
+      "triangles": 3294,
+      "source_vertices": 7260,
+      "output_vertices": 7336,
+      "surface_triangles": {
+        "foliage": 3294
+      }
+    },
+    {
+      "name": "HedgeWallEnd03",
+      "source": "custom/models/hedge_walls/hedge_wall_end_03.glb",
+      "output": "custom/pbr/models/HedgeWallEnd03.glb",
+      "triangles": 3318,
+      "source_vertices": 7270,
+      "output_vertices": 7346,
+      "surface_triangles": {
+        "foliage": 3318
+      }
+    },
+    {
+      "name": "HedgeWallEnd04",
+      "source": "custom/models/hedge_walls/hedge_wall_end_04.glb",
+      "output": "custom/pbr/models/HedgeWallEnd04.glb",
+      "triangles": 3294,
+      "source_vertices": 7200,
+      "output_vertices": 7276,
+      "surface_triangles": {
+        "foliage": 3294
+      }
+    },
+    {
+      "name": "HedgeWallStrip01",
+      "source": "custom/models/hedge_walls/hedge_wall_strip_01.glb",
+      "output": "custom/pbr/models/HedgeWallStrip01.glb",
+      "triangles": 2688,
+      "source_vertices": 5920,
+      "output_vertices": 5960,
+      "surface_triangles": {
+        "foliage": 2688
+      }
+    },
+    {
+      "name": "HedgeWallStrip02",
+      "source": "custom/models/hedge_walls/hedge_wall_strip_02.glb",
+      "output": "custom/pbr/models/HedgeWallStrip02.glb",
+      "triangles": 2752,
+      "source_vertices": 6134,
+      "output_vertices": 6174,
+      "surface_triangles": {
+        "foliage": 2752
+      }
+    },
+    {
+      "name": "HedgeWallStrip03",
+      "source": "custom/models/hedge_walls/hedge_wall_strip_03.glb",
+      "output": "custom/pbr/models/HedgeWallStrip03.glb",
+      "triangles": 2680,
+      "source_vertices": 5942,
+      "output_vertices": 5982,
+      "surface_triangles": {
+        "foliage": 2680
+      }
+    },
+    {
+      "name": "HedgeWallStrip04",
+      "source": "custom/models/hedge_walls/hedge_wall_strip_04.glb",
+      "output": "custom/pbr/models/HedgeWallStrip04.glb",
+      "triangles": 2704,
+      "source_vertices": 6024,
+      "output_vertices": 6064,
+      "surface_triangles": {
+        "foliage": 2704
+      }
+    },
+    {
+      "name": "HedgeWallCorner01",
+      "source": "custom/models/hedge_walls/hedge_wall_corner_01.glb",
+      "output": "custom/pbr/models/HedgeWallCorner01.glb",
+      "triangles": 2568,
+      "source_vertices": 5638,
+      "output_vertices": 5688,
+      "surface_triangles": {
+        "foliage": 2568
+      }
+    },
+    {
+      "name": "HedgeWallCorner02",
+      "source": "custom/models/hedge_walls/hedge_wall_corner_02.glb",
+      "output": "custom/pbr/models/HedgeWallCorner02.glb",
+      "triangles": 2604,
+      "source_vertices": 5794,
+      "output_vertices": 5842,
+      "surface_triangles": {
+        "foliage": 2604
+      }
+    },
+    {
+      "name": "HedgeWallCorner03",
+      "source": "custom/models/hedge_walls/hedge_wall_corner_03.glb",
+      "output": "custom/pbr/models/HedgeWallCorner03.glb",
+      "triangles": 2580,
+      "source_vertices": 5622,
+      "output_vertices": 5670,
+      "surface_triangles": {
+        "foliage": 2580
+      }
+    },
+    {
+      "name": "HedgeWallCorner04",
+      "source": "custom/models/hedge_walls/hedge_wall_corner_04.glb",
+      "output": "custom/pbr/models/HedgeWallCorner04.glb",
+      "triangles": 2596,
+      "source_vertices": 5726,
+      "output_vertices": 5774,
+      "surface_triangles": {
+        "foliage": 2596
+      }
+    },
+    {
+      "name": "HedgeWallEdge01",
+      "source": "custom/models/hedge_walls/hedge_wall_edge_01.glb",
+      "output": "custom/pbr/models/HedgeWallEdge01.glb",
+      "triangles": 1834,
+      "source_vertices": 3994,
+      "output_vertices": 4014,
+      "surface_triangles": {
+        "foliage": 1834
+      }
+    },
+    {
+      "name": "HedgeWallEdge02",
+      "source": "custom/models/hedge_walls/hedge_wall_edge_02.glb",
+      "output": "custom/pbr/models/HedgeWallEdge02.glb",
+      "triangles": 1754,
+      "source_vertices": 3728,
+      "output_vertices": 3748,
+      "surface_triangles": {
+        "foliage": 1754
+      }
+    },
+    {
+      "name": "HedgeWallEdge03",
+      "source": "custom/models/hedge_walls/hedge_wall_edge_03.glb",
+      "output": "custom/pbr/models/HedgeWallEdge03.glb",
+      "triangles": 1906,
+      "source_vertices": 4200,
+      "output_vertices": 4220,
+      "surface_triangles": {
+        "foliage": 1906
+      }
+    },
+    {
+      "name": "HedgeWallEdge04",
+      "source": "custom/models/hedge_walls/hedge_wall_edge_04.glb",
+      "output": "custom/pbr/models/HedgeWallEdge04.glb",
+      "triangles": 1858,
+      "source_vertices": 4056,
+      "output_vertices": 4076,
+      "surface_triangles": {
+        "foliage": 1858
+      }
+    },
+    {
+      "name": "HedgeWallInterior01",
+      "source": "custom/models/hedge_walls/hedge_wall_interior_01.glb",
+      "output": "custom/pbr/models/HedgeWallInterior01.glb",
+      "triangles": 1056,
+      "source_vertices": 2214,
+      "output_vertices": 2214,
+      "surface_triangles": {
+        "foliage": 1056
+      }
+    },
+    {
+      "name": "HedgeWallInterior02",
+      "source": "custom/models/hedge_walls/hedge_wall_interior_02.glb",
+      "output": "custom/pbr/models/HedgeWallInterior02.glb",
+      "triangles": 1044,
+      "source_vertices": 2206,
+      "output_vertices": 2206,
+      "surface_triangles": {
+        "foliage": 1044
+      }
+    },
+    {
+      "name": "HedgeWallInterior03",
+      "source": "custom/models/hedge_walls/hedge_wall_interior_03.glb",
+      "output": "custom/pbr/models/HedgeWallInterior03.glb",
+      "triangles": 1056,
+      "source_vertices": 2234,
+      "output_vertices": 2234,
+      "surface_triangles": {
+        "foliage": 1056
+      }
+    },
+    {
+      "name": "HedgeWallInterior04",
+      "source": "custom/models/hedge_walls/hedge_wall_interior_04.glb",
+      "output": "custom/pbr/models/HedgeWallInterior04.glb",
+      "triangles": 992,
+      "source_vertices": 2004,
+      "output_vertices": 2004,
+      "surface_triangles": {
+        "foliage": 992
+      }
+    },
+    {
       "name": "Stone",
       "source": "custom/models/chunky_boulder.glb",
       "output": "custom/pbr/models/Stone.glb",
@@ -2995,6 +3259,358 @@
       "output_vertices": 1232,
       "surface_triangles": {
         "foliage": 1408
+      }
+    },
+    {
+      "name": "TileDecorationFlowersEdge01",
+      "source": "custom/models/tile_decorations/tile_flowers_edge_01.glb",
+      "output": "custom/pbr/models/TileDecorationFlowersEdge01.glb",
+      "triangles": 2300,
+      "source_vertices": 1370,
+      "output_vertices": 3139,
+      "surface_triangles": {
+        "foliage": 2300
+      }
+    },
+    {
+      "name": "TileDecorationFlowersEdge02",
+      "source": "custom/models/tile_decorations/tile_flowers_edge_02.glb",
+      "output": "custom/pbr/models/TileDecorationFlowersEdge02.glb",
+      "triangles": 2366,
+      "source_vertices": 1409,
+      "output_vertices": 3256,
+      "surface_triangles": {
+        "foliage": 2366
+      }
+    },
+    {
+      "name": "TileDecorationFlowersEdge03",
+      "source": "custom/models/tile_decorations/tile_flowers_edge_03.glb",
+      "output": "custom/pbr/models/TileDecorationFlowersEdge03.glb",
+      "triangles": 2034,
+      "source_vertices": 1211,
+      "output_vertices": 2803,
+      "surface_triangles": {
+        "foliage": 2034
+      }
+    },
+    {
+      "name": "TileDecorationFlowersEdge04",
+      "source": "custom/models/tile_decorations/tile_flowers_edge_04.glb",
+      "output": "custom/pbr/models/TileDecorationFlowersEdge04.glb",
+      "triangles": 1844,
+      "source_vertices": 1098,
+      "output_vertices": 2540,
+      "surface_triangles": {
+        "foliage": 1844
+      }
+    },
+    {
+      "name": "TileDecorationFlowersCorner01",
+      "source": "custom/models/tile_decorations/tile_flowers_corner_01.glb",
+      "output": "custom/pbr/models/TileDecorationFlowersCorner01.glb",
+      "triangles": 4148,
+      "source_vertices": 2470,
+      "output_vertices": 5699,
+      "surface_triangles": {
+        "foliage": 4148
+      }
+    },
+    {
+      "name": "TileDecorationFlowersCorner02",
+      "source": "custom/models/tile_decorations/tile_flowers_corner_02.glb",
+      "output": "custom/pbr/models/TileDecorationFlowersCorner02.glb",
+      "triangles": 3882,
+      "source_vertices": 2311,
+      "output_vertices": 5384,
+      "surface_triangles": {
+        "foliage": 3882
+      }
+    },
+    {
+      "name": "TileDecorationFlowersCorner03",
+      "source": "custom/models/tile_decorations/tile_flowers_corner_03.glb",
+      "output": "custom/pbr/models/TileDecorationFlowersCorner03.glb",
+      "triangles": 4352,
+      "source_vertices": 2592,
+      "output_vertices": 5971,
+      "surface_triangles": {
+        "foliage": 4352
+      }
+    },
+    {
+      "name": "TileDecorationFlowersCorner04",
+      "source": "custom/models/tile_decorations/tile_flowers_corner_04.glb",
+      "output": "custom/pbr/models/TileDecorationFlowersCorner04.glb",
+      "triangles": 3538,
+      "source_vertices": 2107,
+      "output_vertices": 4842,
+      "surface_triangles": {
+        "foliage": 3538
+      }
+    },
+    {
+      "name": "TileDecorationFlowersStrip01",
+      "source": "custom/models/tile_decorations/tile_flowers_strip_01.glb",
+      "output": "custom/pbr/models/TileDecorationFlowersStrip01.glb",
+      "triangles": 3794,
+      "source_vertices": 2259,
+      "output_vertices": 5237,
+      "surface_triangles": {
+        "foliage": 3794
+      }
+    },
+    {
+      "name": "TileDecorationFlowersStrip02",
+      "source": "custom/models/tile_decorations/tile_flowers_strip_02.glb",
+      "output": "custom/pbr/models/TileDecorationFlowersStrip02.glb",
+      "triangles": 3922,
+      "source_vertices": 2335,
+      "output_vertices": 5421,
+      "surface_triangles": {
+        "foliage": 3922
+      }
+    },
+    {
+      "name": "TileDecorationFlowersStrip03",
+      "source": "custom/models/tile_decorations/tile_flowers_strip_03.glb",
+      "output": "custom/pbr/models/TileDecorationFlowersStrip03.glb",
+      "triangles": 4458,
+      "source_vertices": 2655,
+      "output_vertices": 6133,
+      "surface_triangles": {
+        "foliage": 4458
+      }
+    },
+    {
+      "name": "TileDecorationFlowersStrip04",
+      "source": "custom/models/tile_decorations/tile_flowers_strip_04.glb",
+      "output": "custom/pbr/models/TileDecorationFlowersStrip04.glb",
+      "triangles": 4042,
+      "source_vertices": 2407,
+      "output_vertices": 5538,
+      "surface_triangles": {
+        "foliage": 4042
+      }
+    },
+    {
+      "name": "TileDecorationFlowersEnd01",
+      "source": "custom/models/tile_decorations/tile_flowers_end_01.glb",
+      "output": "custom/pbr/models/TileDecorationFlowersEnd01.glb",
+      "triangles": 5532,
+      "source_vertices": 3294,
+      "output_vertices": 7639,
+      "surface_triangles": {
+        "foliage": 5532
+      }
+    },
+    {
+      "name": "TileDecorationFlowersEnd02",
+      "source": "custom/models/tile_decorations/tile_flowers_end_02.glb",
+      "output": "custom/pbr/models/TileDecorationFlowersEnd02.glb",
+      "triangles": 5930,
+      "source_vertices": 3531,
+      "output_vertices": 8153,
+      "surface_triangles": {
+        "foliage": 5930
+      }
+    },
+    {
+      "name": "TileDecorationFlowersEnd03",
+      "source": "custom/models/tile_decorations/tile_flowers_end_03.glb",
+      "output": "custom/pbr/models/TileDecorationFlowersEnd03.glb",
+      "triangles": 5536,
+      "source_vertices": 3296,
+      "output_vertices": 7657,
+      "surface_triangles": {
+        "foliage": 5536
+      }
+    },
+    {
+      "name": "TileDecorationFlowersEnd04",
+      "source": "custom/models/tile_decorations/tile_flowers_end_04.glb",
+      "output": "custom/pbr/models/TileDecorationFlowersEnd04.glb",
+      "triangles": 5696,
+      "source_vertices": 3392,
+      "output_vertices": 7811,
+      "surface_triangles": {
+        "foliage": 5696
+      }
+    },
+    {
+      "name": "TileDecorationHedgeEdge01",
+      "source": "custom/models/tile_decorations/tile_hedge_edge_01.glb",
+      "output": "custom/pbr/models/TileDecorationHedgeEdge01.glb",
+      "triangles": 1152,
+      "source_vertices": 2082,
+      "output_vertices": 2178,
+      "surface_triangles": {
+        "foliage": 1152
+      }
+    },
+    {
+      "name": "TileDecorationHedgeEdge02",
+      "source": "custom/models/tile_decorations/tile_hedge_edge_02.glb",
+      "output": "custom/pbr/models/TileDecorationHedgeEdge02.glb",
+      "triangles": 1180,
+      "source_vertices": 2194,
+      "output_vertices": 2290,
+      "surface_triangles": {
+        "foliage": 1180
+      }
+    },
+    {
+      "name": "TileDecorationHedgeEdge03",
+      "source": "custom/models/tile_decorations/tile_hedge_edge_03.glb",
+      "output": "custom/pbr/models/TileDecorationHedgeEdge03.glb",
+      "triangles": 1104,
+      "source_vertices": 2004,
+      "output_vertices": 2102,
+      "surface_triangles": {
+        "foliage": 1104
+      }
+    },
+    {
+      "name": "TileDecorationHedgeEdge04",
+      "source": "custom/models/tile_decorations/tile_hedge_edge_04.glb",
+      "output": "custom/pbr/models/TileDecorationHedgeEdge04.glb",
+      "triangles": 1216,
+      "source_vertices": 2264,
+      "output_vertices": 2362,
+      "surface_triangles": {
+        "foliage": 1216
+      }
+    },
+    {
+      "name": "TileDecorationHedgeCorner01",
+      "source": "custom/models/tile_decorations/tile_hedge_corner_01.glb",
+      "output": "custom/pbr/models/TileDecorationHedgeCorner01.glb",
+      "triangles": 2248,
+      "source_vertices": 4086,
+      "output_vertices": 4278,
+      "surface_triangles": {
+        "foliage": 2248
+      }
+    },
+    {
+      "name": "TileDecorationHedgeCorner02",
+      "source": "custom/models/tile_decorations/tile_hedge_corner_02.glb",
+      "output": "custom/pbr/models/TileDecorationHedgeCorner02.glb",
+      "triangles": 2296,
+      "source_vertices": 4218,
+      "output_vertices": 4410,
+      "surface_triangles": {
+        "foliage": 2296
+      }
+    },
+    {
+      "name": "TileDecorationHedgeCorner03",
+      "source": "custom/models/tile_decorations/tile_hedge_corner_03.glb",
+      "output": "custom/pbr/models/TileDecorationHedgeCorner03.glb",
+      "triangles": 2244,
+      "source_vertices": 4072,
+      "output_vertices": 4266,
+      "surface_triangles": {
+        "foliage": 2244
+      }
+    },
+    {
+      "name": "TileDecorationHedgeCorner04",
+      "source": "custom/models/tile_decorations/tile_hedge_corner_04.glb",
+      "output": "custom/pbr/models/TileDecorationHedgeCorner04.glb",
+      "triangles": 2296,
+      "source_vertices": 4246,
+      "output_vertices": 4438,
+      "surface_triangles": {
+        "foliage": 2296
+      }
+    },
+    {
+      "name": "TileDecorationHedgeStrip01",
+      "source": "custom/models/tile_decorations/tile_hedge_strip_01.glb",
+      "output": "custom/pbr/models/TileDecorationHedgeStrip01.glb",
+      "triangles": 2212,
+      "source_vertices": 3998,
+      "output_vertices": 4192,
+      "surface_triangles": {
+        "foliage": 2212
+      }
+    },
+    {
+      "name": "TileDecorationHedgeStrip02",
+      "source": "custom/models/tile_decorations/tile_hedge_strip_02.glb",
+      "output": "custom/pbr/models/TileDecorationHedgeStrip02.glb",
+      "triangles": 2328,
+      "source_vertices": 4304,
+      "output_vertices": 4496,
+      "surface_triangles": {
+        "foliage": 2328
+      }
+    },
+    {
+      "name": "TileDecorationHedgeStrip03",
+      "source": "custom/models/tile_decorations/tile_hedge_strip_03.glb",
+      "output": "custom/pbr/models/TileDecorationHedgeStrip03.glb",
+      "triangles": 2316,
+      "source_vertices": 4306,
+      "output_vertices": 4498,
+      "surface_triangles": {
+        "foliage": 2316
+      }
+    },
+    {
+      "name": "TileDecorationHedgeStrip04",
+      "source": "custom/models/tile_decorations/tile_hedge_strip_04.glb",
+      "output": "custom/pbr/models/TileDecorationHedgeStrip04.glb",
+      "triangles": 2352,
+      "source_vertices": 4348,
+      "output_vertices": 4540,
+      "surface_triangles": {
+        "foliage": 2352
+      }
+    },
+    {
+      "name": "TileDecorationHedgeEnd01",
+      "source": "custom/models/tile_decorations/tile_hedge_end_01.glb",
+      "output": "custom/pbr/models/TileDecorationHedgeEnd01.glb",
+      "triangles": 3416,
+      "source_vertices": 6202,
+      "output_vertices": 6492,
+      "surface_triangles": {
+        "foliage": 3416
+      }
+    },
+    {
+      "name": "TileDecorationHedgeEnd02",
+      "source": "custom/models/tile_decorations/tile_hedge_end_02.glb",
+      "output": "custom/pbr/models/TileDecorationHedgeEnd02.glb",
+      "triangles": 3468,
+      "source_vertices": 6352,
+      "output_vertices": 6640,
+      "surface_triangles": {
+        "foliage": 3468
+      }
+    },
+    {
+      "name": "TileDecorationHedgeEnd03",
+      "source": "custom/models/tile_decorations/tile_hedge_end_03.glb",
+      "output": "custom/pbr/models/TileDecorationHedgeEnd03.glb",
+      "triangles": 3424,
+      "source_vertices": 6260,
+      "output_vertices": 6548,
+      "surface_triangles": {
+        "foliage": 3424
+      }
+    },
+    {
+      "name": "TileDecorationHedgeEnd04",
+      "source": "custom/models/tile_decorations/tile_hedge_end_04.glb",
+      "output": "custom/pbr/models/TileDecorationHedgeEnd04.glb",
+      "triangles": 3456,
+      "source_vertices": 6388,
+      "output_vertices": 6676,
+      "surface_triangles": {
+        "foliage": 3456
       }
     },
     {

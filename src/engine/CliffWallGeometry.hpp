@@ -99,4 +99,20 @@ using CliffWallModule = TileModule;
 void processCliffWallGeometry(
     std::span<RenderFrameData::Tile> tiles, const AssetManifest& manifest);
 
+// Hedge wall modules, one row per shape in tileModuleCanonicalMasks order and
+// one column per Hedge Wall brush. The island is the brush's own model.
+inline constexpr std::array<std::array<std::string_view, 4>, 6> hedgeWallModelNames {{
+    { "HedgeWall01", "HedgeWall02", "HedgeWall03", "HedgeWall04" },
+    { "HedgeWallEnd01", "HedgeWallEnd02", "HedgeWallEnd03", "HedgeWallEnd04" },
+    { "HedgeWallStrip01", "HedgeWallStrip02", "HedgeWallStrip03", "HedgeWallStrip04" },
+    { "HedgeWallCorner01", "HedgeWallCorner02", "HedgeWallCorner03", "HedgeWallCorner04" },
+    { "HedgeWallEdge01", "HedgeWallEdge02", "HedgeWallEdge03", "HedgeWallEdge04" },
+    { "HedgeWallInterior01", "HedgeWallInterior02", "HedgeWallInterior03", "HedgeWallInterior04" },
+}};
+
+// Join same-height hedge walls, of any version, into one continuous hedge:
+// each picks the module whose flat, open-ended sides face its neighbours.
+void processHedgeWallGeometry(
+    std::span<RenderFrameData::Tile> tiles, const AssetManifest& manifest);
+
 } // namespace sokoban

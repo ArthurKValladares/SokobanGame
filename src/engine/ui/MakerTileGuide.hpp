@@ -70,6 +70,11 @@ struct Entry {
                  tr(MakerGuideText::CliffWallPlacement),
                  "terrain ledge cliffside elevation" };
     }
+    if (tileTypeIsHedgeWall(tile)) {
+        return { tr(MakerGuideText::HedgeWallDescription),
+                 tr(MakerGuideText::HedgeWallPlacement),
+                 "obstacle barrier topiary garden bush shrub" };
+    }
     if (tileTypeIsWall(tile)) {
         return { tr(MakerGuideText::WallDescription),
                  tr(MakerGuideText::WallPlacement),
