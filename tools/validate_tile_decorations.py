@@ -25,10 +25,13 @@ DEFAULT_CATALOG = ROOT / "assets/custom/source/tile_decorations/catalog.json"
 DEFAULT_MODELS = ROOT / "assets/custom/models/tile_decorations"
 CONFIGURATIONS = {"edge": 1, "corner": 3, "strip": 5, "end": 11}
 STYLES = ("pebbles", "grass", "moss", "leaves", "flowers", "hedge", "snowdrift", "snowcap",
-          "reeds", "drystone")
+          "reeds", "drystone", "sanddrift", "ferns")
 # A snow cap covers the whole wall top it rests on, so its strip leaves no
 # empty band down the middle; its strip piles snow on two opposite borders.
 COVERING = ("snowcap",)
+# How far from the middle of the tile a strip keeps clear. Ferns reach
+# further in than the other borders, and leave a narrower lane.
+STRIP_CLEAR = {"ferns": 0.15}
 COMPONENTS = {5120: ("b", 1), 5121: ("B", 1), 5122: ("h", 2),
               5123: ("H", 2), 5125: ("I", 4), 5126: ("f", 4)}
 WIDTHS = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4,
@@ -262,7 +265,8 @@ def audit_model(path, entry):
             # and 1 sways the most. Stones, fallen leaves, clipped hedges and
             # snow carry none; grass, moss and flowers must carry weights, with
             # every vertex that is in the ground holding still.
-            if entry["style"] in ("pebbles", "leaves", "hedge", "snowdrift", "snowcap", "drystone"):
+            if entry["style"] in ("pebbles", "leaves", "hedge", "snowdrift", "snowcap", "drystone",
+                                  "sanddrift"):
                 require("_WIND" not in attributes,
                         "Resting decorations do not sway: unexpected _WIND weights")
             else:
@@ -290,7 +294,8 @@ def audit_model(path, entry):
             indices = [row[0] for row in indices]
             require(all(0 <= i < len(positions) for i in indices), "Triangle index outside vertex stream")
             if entry["configuration"] == "strip" and entry["style"] not in COVERING:
-                require(all(abs(z) >= 0.20-TOLERANCE for _, _, z in positions),
+                clear = STRIP_CLEAR.get(entry["style"], 0.20)
+                require(all(abs(z) >= clear-TOLERANCE for _, _, z in positions),
                         "Opposite-edge decoration has vertices inside the empty center band")
             for offset in range(0, len(indices), 3):
                 a, b, c = [positions[i] for i in indices[offset:offset+3]]
@@ -299,7 +304,8 @@ def audit_model(path, entry):
                     # must stay in one band; an edge-to-edge triangle would
                     # cover the middle even if its vertices were outside it.
                     ys = [-point[2] for point in (a, b, c)]
-                    require(max(ys) <= -0.20+TOLERANCE or min(ys) >= 0.20-TOLERANCE,
+                    clear = STRIP_CLEAR.get(entry["style"], 0.20)
+                    require(max(ys) <= -clear+TOLERANCE or min(ys) >= clear-TOLERANCE,
                             "Opposite-edge decoration has a triangle crossing the empty center band")
                 u, v = [b[j]-a[j] for j in range(3)], [c[j]-a[j] for j in range(3)]
                 cross = (u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0])
@@ -321,7 +327,7 @@ def audit_model(path, entry):
                     f"Decoration does not touch requested {name} edge: {actual}")
     # Box hedges and dry-stone walls stand a full tile high; reeds to half.
     ceiling = (1.02 if entry["style"] in ("hedge", "drystone")
-               else 0.5 if entry["style"] == "reeds" else 0.3)
+               else 0.5 if entry["style"] in ("reeds", "ferns") else 0.3)
     # A snow cap cuts through the uneven wall top it rests on.
     floor = -0.21 if entry["style"] == "snowcap" else -0.03
     require(lower[2] >= floor-TOLERANCE and 0 < upper[2] < ceiling,

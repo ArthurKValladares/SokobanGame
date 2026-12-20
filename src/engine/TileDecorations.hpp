@@ -11,13 +11,14 @@ namespace sokoban::TileDecorations {
 // Values are appended: a saved brush or setting may hold one.
 enum class Style : uint8_t {
     Pebbles, Grass, Moss, Fence, Leaves, Flowers, Hedge, SnowDrift, SnowCap, Reeds, DryStone,
+    SandDrift, Ferns,
 };
 enum class Layout : uint8_t { Edge, Corner, Strip, End };
 
 inline constexpr std::array styles {
     Style::Pebbles, Style::Grass, Style::Moss, Style::Leaves,
-    Style::Flowers, Style::Reeds, Style::Hedge, Style::DryStone, Style::SnowDrift, Style::SnowCap,
-    Style::Fence,
+    Style::Flowers, Style::Ferns, Style::Reeds, Style::Hedge, Style::DryStone, Style::SnowDrift,
+    Style::SandDrift, Style::SnowCap, Style::Fence,
 };
 inline constexpr std::array layouts {
     Layout::Edge, Layout::Corner, Layout::Strip, Layout::End,
@@ -42,7 +43,7 @@ struct Entry {
     std::string_view model;
 };
 
-inline constexpr std::array<Entry, 164> catalog {{
+inline constexpr std::array<Entry, 196> catalog {{
     { Style::Pebbles, Layout::Edge, 0, "TileDecorationPebblesEdge01" },
     { Style::Pebbles, Layout::Edge, 1, "TileDecorationPebblesEdge02" },
     { Style::Pebbles, Layout::Edge, 2, "TileDecorationPebblesEdge03" },
@@ -203,6 +204,38 @@ inline constexpr std::array<Entry, 164> catalog {{
     { Style::DryStone, Layout::End, 1, "TileDecorationDryStoneEnd02" },
     { Style::DryStone, Layout::End, 2, "TileDecorationDryStoneEnd03" },
     { Style::DryStone, Layout::End, 3, "TileDecorationDryStoneEnd04" },
+    { Style::SandDrift, Layout::Edge, 0, "TileDecorationSandDriftEdge01" },
+    { Style::SandDrift, Layout::Edge, 1, "TileDecorationSandDriftEdge02" },
+    { Style::SandDrift, Layout::Edge, 2, "TileDecorationSandDriftEdge03" },
+    { Style::SandDrift, Layout::Edge, 3, "TileDecorationSandDriftEdge04" },
+    { Style::SandDrift, Layout::Corner, 0, "TileDecorationSandDriftCorner01" },
+    { Style::SandDrift, Layout::Corner, 1, "TileDecorationSandDriftCorner02" },
+    { Style::SandDrift, Layout::Corner, 2, "TileDecorationSandDriftCorner03" },
+    { Style::SandDrift, Layout::Corner, 3, "TileDecorationSandDriftCorner04" },
+    { Style::SandDrift, Layout::Strip, 0, "TileDecorationSandDriftStrip01" },
+    { Style::SandDrift, Layout::Strip, 1, "TileDecorationSandDriftStrip02" },
+    { Style::SandDrift, Layout::Strip, 2, "TileDecorationSandDriftStrip03" },
+    { Style::SandDrift, Layout::Strip, 3, "TileDecorationSandDriftStrip04" },
+    { Style::SandDrift, Layout::End, 0, "TileDecorationSandDriftEnd01" },
+    { Style::SandDrift, Layout::End, 1, "TileDecorationSandDriftEnd02" },
+    { Style::SandDrift, Layout::End, 2, "TileDecorationSandDriftEnd03" },
+    { Style::SandDrift, Layout::End, 3, "TileDecorationSandDriftEnd04" },
+    { Style::Ferns, Layout::Edge, 0, "TileDecorationFernsEdge01" },
+    { Style::Ferns, Layout::Edge, 1, "TileDecorationFernsEdge02" },
+    { Style::Ferns, Layout::Edge, 2, "TileDecorationFernsEdge03" },
+    { Style::Ferns, Layout::Edge, 3, "TileDecorationFernsEdge04" },
+    { Style::Ferns, Layout::Corner, 0, "TileDecorationFernsCorner01" },
+    { Style::Ferns, Layout::Corner, 1, "TileDecorationFernsCorner02" },
+    { Style::Ferns, Layout::Corner, 2, "TileDecorationFernsCorner03" },
+    { Style::Ferns, Layout::Corner, 3, "TileDecorationFernsCorner04" },
+    { Style::Ferns, Layout::Strip, 0, "TileDecorationFernsStrip01" },
+    { Style::Ferns, Layout::Strip, 1, "TileDecorationFernsStrip02" },
+    { Style::Ferns, Layout::Strip, 2, "TileDecorationFernsStrip03" },
+    { Style::Ferns, Layout::Strip, 3, "TileDecorationFernsStrip04" },
+    { Style::Ferns, Layout::End, 0, "TileDecorationFernsEnd01" },
+    { Style::Ferns, Layout::End, 1, "TileDecorationFernsEnd02" },
+    { Style::Ferns, Layout::End, 2, "TileDecorationFernsEnd03" },
+    { Style::Ferns, Layout::End, 3, "TileDecorationFernsEnd04" },
     { Style::Fence, Layout::Edge, 0, "TileDecorationFenceSlats01" },
     { Style::Fence, Layout::Edge, 1, "TileDecorationFenceSlats02" },
     { Style::Fence, Layout::Edge, 2, "TileDecorationFenceSlats03" },
@@ -254,6 +287,8 @@ inline constexpr std::array<std::string_view, variantCount> fencePostModels {
     case Style::SnowCap: return tr(MakerText::SnowCap);
     case Style::Reeds: return tr(MakerText::ReedsAndCattails);
     case Style::DryStone: return tr(MakerText::DryStoneWall);
+    case Style::SandDrift: return tr(MakerText::SandDrift);
+    case Style::Ferns: return tr(MakerText::MushroomsAndFerns);
     case Style::Fence: return tr(MakerText::Fence);
     }
     return tr(MakerText::Grass);
@@ -277,6 +312,7 @@ inline constexpr std::array<std::string_view, variantCount> fencePostModels {
         brush.style != Style::Flowers && brush.style != Style::Hedge &&
         brush.style != Style::SnowDrift && brush.style != Style::SnowCap &&
         brush.style != Style::Reeds && brush.style != Style::DryStone &&
+        brush.style != Style::SandDrift && brush.style != Style::Ferns &&
         brush.style != Style::Fence) {
         brush.style = Style::Grass;
     }

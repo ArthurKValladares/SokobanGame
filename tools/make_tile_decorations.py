@@ -99,19 +99,29 @@ PALETTES = {
                   ((.64,.71,.86), (1.0,1.0,.99))] + [((.62,.70,.86), (1.0,1.0,1.0))] * 5,
     'snowcap': [((.80,.85,.93), (1.0,1.0,1.0)), ((.78,.83,.92), (.98,.99,1.0)),
                 ((.82,.86,.93), (1.0,1.0,.99))] + [((.80,.85,.93), (1.0,1.0,1.0))] * 5,
+    # Sand banked against a wall: the desert ground's warm tan in the
+    # hollows to sunlit pale sand on the crests and ripple tops.
+    'sanddrift': [((.70,.55,.34), (.98,.88,.66)), ((.68,.53,.33), (.96,.86,.63)),
+                  ((.72,.58,.37), (.99,.90,.70))] + [((.70,.55,.34), (.98,.88,.66))] * 5,
+    # Woodland floor: three fern greens, a mushroom stem cream, brown, red
+    # and tan caps, and the pale gills and spots.
+    'ferns': [((.16,.36,.07), (.52,.78,.22)), ((.18,.40,.08), (.58,.84,.25)),
+              ((.14,.32,.06), (.46,.72,.19)), ((.62,.56,.44), (.93,.89,.80)),
+              ((.26,.14,.06), (.62,.40,.20)), ((.42,.05,.03), (.86,.18,.09)),
+              ((.70,.66,.58), (.98,.96,.90)), ((.46,.32,.17), (.84,.66,.42))],
     # Wind-carved sandstone: five strata, a weathered cap and an undercut.
     'sandstone': [((.55,.35,.18), (.86,.58,.32)), ((.46,.25,.14), (.74,.42,.24)),
                   ((.59,.42,.24), (.93,.68,.40)), ((.50,.31,.17), (.80,.51,.29)),
                   ((.42,.22,.12), (.68,.37,.21)), ((.62,.46,.28), (.95,.74,.47)),
                   ((.30,.17,.09), (.50,.30,.17)), ((.55,.35,.18), (.86,.58,.32))]}
 BANDS = {'pebbles': .16, 'grass': .21, 'moss': .26, 'leaves': .21, 'flowers': .27, 'hedge': .24,
-         'reeds': .29, 'drystone': .2,
-         'snowdrift': .29, 'snowcap': .5}
+         'reeds': .29, 'drystone': .2, 'ferns': .35,
+         'snowdrift': .29, 'sanddrift': .29, 'snowcap': .5}
 # How close two pieces may come, as a share of their sizes: stones and leaves
 # keep clear ground between them, and clumps of moss nearly touch.
 CROWDING = {'pebbles': 1.15, 'grass': .9, 'moss': .9, 'leaves': .88, 'flowers': .78, 'hedge': 1,
-            'reeds': .55, 'drystone': 1,
-            'snowdrift': 1, 'snowcap': 1}
+            'reeds': .55, 'drystone': 1, 'ferns': .38,
+            'snowdrift': 1, 'sanddrift': 1, 'snowcap': 1}
 # Apply after placement so changing leaf size never reruns the scatter.
 FALLEN_LEAF_SCALE = 1.5625
 
@@ -151,7 +161,8 @@ def palette_material(style):
     image = palette_image(style)
     mat = solid_material('TileDetails_' + style, (.6,.6,.6),
                          {'pebbles':.91,'grass':.85,'moss':.94,'leaves':.88,'flowers':.8,'hedge':.9,'reeds':.82,'drystone':.92,
-                          'snowdrift':.6,'snowcap':.6,'sandstone':.92}[style])
+                          'snowdrift':.6,'snowcap':.6,'sandstone':.92,'sanddrift':.95,
+                          'ferns':.8}[style])
     tex = mat.node_tree.nodes.new('ShaderNodeTexImage')
     tex.image = image
     tex.interpolation = 'Linear'
@@ -640,6 +651,242 @@ def reed_sprig(builder, rng):
                    rng.uniform(.1, .2), rng.choice((0, 1, 2)))
 
 
+def ground_still(builder, start):
+    """Whatever has ended up in the ground holds still in the wind."""
+    for index in range(start, len(builder.vertices)):
+        if builder.vertices[index][2] <= .001:
+            builder.winds[index] = 0
+
+
+def fern_frond(builder, rng, x, y, heading, length, swatch, elevation):
+    """One arching frond: a slim stalk that rises and bows over, carrying
+    pairs of closed leaflets that are longest a third of the way along and
+    shorten to its tip."""
+    start = len(builder.vertices)
+    forward = Vector((math.cos(heading), math.sin(heading), 0))
+    side = Vector((-forward.y, forward.x, 0))
+    up = Vector((0, 0, 1))
+    stations = 9
+    droop = rng.uniform(1.45, 1.75)
+    step = length / stations
+    spine = []
+    point = Vector((x, y, -.006))
+    for i in range(stations + 1):
+        spine.append(point.copy())
+        angle = elevation * (1 - droop * i / stations)
+        point = point + (forward * math.cos(angle) + up * math.sin(angle)) * step
+    sway = .85
+    # The stalk: a three-sided tube that tapers to a point.
+    verts, shades, winds, faces = [], [], [], []
+    for i, centre in enumerate(spine[:-1]):
+        t = i / stations
+        ahead = (spine[i + 1] - centre).normalized()
+        across = ahead.cross(up).normalized()
+        lift = ahead.cross(across).normalized()
+        radius = .0045 * (1 - .55 * t)
+        for k in range(3):
+            angle = k * math.tau / 3
+            verts.append(tuple(centre + (across * math.cos(angle) + lift * math.sin(angle)) * radius))
+            shades.append(.25 + .5 * t)
+            winds.append(sway * t)
+    tip = len(verts)
+    verts.append(tuple(spine[-1]))
+    shades.append(.8)
+    winds.append(sway)
+    faces.append((2, 1, 0))
+    for i in range(stations - 1):
+        for k in range(3):
+            a, b = i * 3 + k, i * 3 + (k + 1) % 3
+            faces.append((a, b, b + 3, a + 3))
+    last = (stations - 1) * 3
+    for k in range(3):
+        faces.append((last + k, last + (k + 1) % 3, tip))
+    builder.island(verts, faces, [swatch] * len(faces), shades, winds, smooth=True, lift=.5)
+    # The leaflets, a closed diamond each, in pairs along the stalk.
+    for i in range(1, stations):
+        t = i / stations
+        at = spine[i]
+        along = (spine[i + 1] - spine[i - 1]).normalized()
+        reach = length * .4 * math.sin(math.pi * (.12 + .88 * t)) * (1 - .4 * t)
+        width = step * rng.uniform(.62, .74)
+        for hand in (1, -1):
+            direction = (side * hand * .85 + along * .42 + Vector((0, 0, -.14))).normalized()
+            flat = (along - direction * along.dot(direction)).normalized()
+            normal = direction.cross(flat).normalized()
+            if normal.z < 0:
+                normal = -normal
+            middle = at + direction * reach * .42
+            verts = [tuple(at), tuple(middle + flat * width * .5), tuple(middle + normal * width * .14),
+                     tuple(middle - flat * width * .5), tuple(middle - normal * width * .14),
+                     tuple(at + direction * reach)]
+            shades = [.3 + .4 * t, .55 + .35 * t, .75 + .25 * t, .5 + .35 * t, .25, .9]
+            winds = [sway * t] * 5 + [min(1, sway * t + .1)]
+            faces = [(0, 1, 2), (0, 2, 3), (0, 3, 4), (0, 4, 1),
+                     (5, 2, 1), (5, 3, 2), (5, 4, 3), (5, 1, 4)]
+            builder.island(verts, faces, [swatch] * len(faces), shades, winds, smooth=True, lift=.55)
+    ground_still(builder, start)
+
+
+def fit_band(builder, start, depth, root=(0, 0), spread=.3):
+    """Shrink the pieces appended since start about their root, if need be,
+    so that they reach no further into the tile than depth and no further
+    along the border than spread either way."""
+    new = range(start, len(builder.vertices))
+    high = max(builder.vertices[i][1] for i in new)
+    wide = max(abs(builder.vertices[i][0] - root[0]) for i in new)
+    scale = min(1, (depth - root[1]) / max(1e-6, high - root[1]), spread / max(1e-6, wide))
+    if scale >= 1:
+        return
+    for i in range(start, len(builder.vertices)):
+        x, y, z = builder.vertices[i]
+        builder.vertices[i] = (root[0] + (x - root[0]) * scale, root[1] + (y - root[1]) * scale,
+                               z * scale)
+
+
+def fit_depth(builder, start, depth):
+    """Shrink the pieces appended since start about the origin, if need be,
+    so that from back to front they are no deeper than depth: leaflets of
+    the fronds that run along the border reach a little behind the crown."""
+    new = range(start, len(builder.vertices))
+    low = min(builder.vertices[i][1] for i in new)
+    high = max(builder.vertices[i][1] for i in new)
+    if high - low <= depth:
+        return
+    scale = depth / (high - low)
+    for i in new:
+        x, y, z = builder.vertices[i]
+        builder.vertices[i] = (x * scale, y * scale, z * scale)
+
+
+def fern_clump(builder, rng):
+    """Five to seven fronds fanning out of one crown at the border, into the
+    tile and along it, the middle ones longest."""
+    first = len(builder.vertices)
+    count = rng.choice((3, 4, 5, 6, 6, 7, 8))
+    swatch = rng.choice((0, 0, 1, 2))
+    size = rng.uniform(.7, 1.05)
+    # The clump may fan evenly or lean to one side.
+    start_angle = rng.uniform(.05, .3)
+    end_angle = rng.uniform(.7, .95)
+    for k in range(count):
+        heading = math.pi * (start_angle + (end_angle - start_angle) * (k + rng.uniform(.1, .9)) / count)
+        root = (rng.uniform(-.012, .012), rng.uniform(0, .01))
+        start = len(builder.vertices)
+        # Long fronds: the ones that run into the tile are shortened to the
+        # border band, the ones that sweep along the border keep their length.
+        fern_frond(builder, rng, *root, heading, size * rng.uniform(.36, .5),
+                   swatch if rng.random() < .75 else rng.choice((0, 1, 2)), rng.uniform(1.3, 1.55))
+        fit_band(builder, start, .33, root, .3)
+    fit_depth(builder, first, .34)
+
+
+def fern_sprig(builder, rng):
+    """Two or three young fronds among the strays."""
+    start = len(builder.vertices)
+    swatch = rng.choice((0, 1, 2))
+    for k in range(rng.choice((2, 3))):
+        heading = math.pi * rng.uniform(.25, .75)
+        fern_frond(builder, rng, 0, 0, heading, rng.uniform(.2, .27), swatch, rng.uniform(1.3, 1.55))
+    fit_band(builder, start, .24)
+    fit_depth(builder, start, .26)
+
+
+def mushroom(builder, rng, x, y, height, radius, cap, spots=0):
+    """A mushroom: a pale stem, leaning a little, under a domed cap with
+    pale gills beneath. Mushrooms stand still in the wind."""
+    heading = rng.uniform(0, math.tau)
+    lean = rng.uniform(0, .25) * height
+    top = Vector((x + math.cos(heading) * lean, y + math.sin(heading) * lean, height))
+    sides = 7
+    verts, shades, faces = [], [], []
+    rings = ((0, .26, -.006), (.5, .22, None), (1, .19, None))
+    for t, scale, fixed in rings:
+        z = fixed if fixed is not None else height * t
+        centre = Vector((x, y, 0)) + (top - Vector((x, y, 0))) * t
+        for k in range(sides):
+            angle = k * math.tau / sides
+            verts.append((centre.x + math.cos(angle) * radius * scale,
+                          centre.y + math.sin(angle) * radius * scale, z))
+            shades.append(.35 + .5 * t)
+    faces.append(tuple(reversed(range(sides))))
+    for ring in range(2):
+        for k in range(sides):
+            a, b = ring * sides + k, ring * sides + (k + 1) % sides
+            faces.append((a, b, b + sides, a + sides))
+    faces.append(tuple(range(2 * sides, 3 * sides)))
+    builder.island(verts, faces, [3] * len(faces), shades, smooth=True, lift=.4)
+    # The cap, from the middle of its gills out to the rim and over the dome.
+    thickness = radius * rng.uniform(.5, .68)
+    tilt = Vector((rng.uniform(-.12, .12), rng.uniform(-.12, .12), 0))
+    profile = ((.24, -.17, 6, .3), (.97, -.05, 6, .45), (1, .07, cap, .45), (.86, .46, cap, .7),
+               (.55, .82, cap, .9))
+    sides = 12
+    turn = rng.uniform(0, math.tau)
+    verts, shades, swatches, faces = [], [], [], []
+    for scale, rise, _, shade in profile:
+        for k in range(sides):
+            angle = turn + k * math.tau / sides
+            dx, dy = math.cos(angle) * radius * scale, math.sin(angle) * radius * scale
+            verts.append((top.x + dx, top.y + dy, top.z + rise * thickness + tilt.x * dx + tilt.y * dy))
+            shades.append(shade)
+    under = len(verts)
+    verts.append((top.x, top.y, top.z - .2 * thickness))
+    shades.append(.25)
+    apex = len(verts)
+    verts.append((top.x, top.y, top.z + thickness))
+    shades.append(1)
+    for k in range(sides):
+        faces.append((under, (k + 1) % sides, k))
+        swatches.append(6)
+    for ring in range(len(profile) - 1):
+        for k in range(sides):
+            a, b = ring * sides + k, ring * sides + (k + 1) % sides
+            faces.append((a, b, b + sides, a + sides))
+            swatches.append(profile[ring + 1][2])
+    last = (len(profile) - 1) * sides
+    for k in range(sides):
+        faces.append((last + k, last + (k + 1) % sides, apex))
+        swatches.append(cap)
+    builder.island(verts, faces, swatches, shades, smooth=True, lift=.35)
+    for _ in range(spots):
+        share = rng.uniform(.15, .7)
+        angle = rng.uniform(0, math.tau)
+        dx, dy = math.cos(angle) * radius * share, math.sin(angle) * radius * share
+        surface = top.z + thickness * (1 - .93 * share ** 2) + tilt.x * dx + tilt.y * dy
+        size = radius * rng.uniform(.09, .14)
+        mound(builder, top.x + dx, top.y + dy, size, size, size * .45, rng, 6, sides=5,
+              uneven=0, base=surface - .004, lift=.6)
+
+
+def mushroom_cluster(builder, rng):
+    """Two to four mushrooms of one kind, the biggest first."""
+    cap = rng.choice((4, 4, 7, 5))
+    spots = cap == 5
+    placed = []
+    for k in range(rng.choice((1, 2, 3, 3, 4, 5))):
+        size = 1 - .2 * k
+        radius = rng.uniform(.065, .09) * size
+        height = rng.uniform(.11, .17) * size
+        if placed:
+            for _ in range(20):
+                angle = rng.uniform(0, math.tau)
+                distance = rng.uniform(.075, .11)
+                x, y = math.cos(angle) * distance, abs(math.sin(angle)) * distance * .8
+                if all(math.dist((x, y), other) > .07 for other in placed):
+                    break
+        else:
+            x, y = 0, 0
+        placed.append((x, y))
+        mushroom(builder, rng, x, y, height, radius, cap, rng.choice((4, 5, 6)) if spots else 0)
+
+
+def small_mushroom(builder, rng):
+    """A lone small mushroom among the strays."""
+    cap = rng.choice((4, 7, 7, 5))
+    mushroom(builder, rng, 0, 0, rng.uniform(.05, .08), rng.uniform(.032, .045), cap,
+             3 if cap == 5 else 0)
+
+
 HEDGE_HEIGHT = .96
 HEDGE_ROUND = .07
 
@@ -1056,7 +1303,7 @@ def topiary_block(builder, rng, seed, height=1.0, radius=.12, cuts=8, joined=(),
 
 SNOW_DRIFT_HEIGHT = .24
 # A drift's height at the tile seams, as a share of its full height.
-SNOW_DRIFT_SADDLE = .1
+SNOW_DRIFT_SADDLE = .17
 # A snow cap is a surface of snow that cuts through the wall top it rests
 # on: where the snow stands higher than the top it shows, and where lower
 # the stone shows. Wall tops are uneven: the stone wall's top blocks stand
@@ -1064,6 +1311,11 @@ SNOW_DRIFT_SADDLE = .1
 # the snow's mean level between its mounds, and where the snow runs out it
 # dives as far as SNOW_CAP_DIVE below that, under the lowest stones.
 SNOW_CAP_DIVE = .13
+# Sand drifts share the snow drift's shape, a little lower, with wind
+# ripples running along the border across their face.
+SAND_DRIFT_HEIGHT = .21
+SAND_RIPPLE_SPACING = .052
+SAND_RIPPLE_DEPTH = .011
 SNOW_CAP_BASE = -.048
 
 
@@ -1126,7 +1378,7 @@ def edge_chains(edges):
     return chains
 
 
-def make_snowdrift(builder, config, variation, rng):
+def make_snowdrift(builder, config, variation, rng, style='snowdrift'):
     """Snow banked against the decorated borders, as wind leaves it at the
     foot of a wall: highest against the border, thinning to a toe in the
     tile. Neighbouring borders share one drift that sweeps round the corner
@@ -1137,11 +1389,22 @@ def make_snowdrift(builder, config, variation, rng):
     at the same low height."""
     from mathutils import noise
     edges = {'edge':(0,),'corner':(0,1),'strip':(0,2),'end':(0,1,3)}[config]
-    band = BANDS['snowdrift']
+    band = BANDS[style]
+    sand = style == 'sanddrift'
+    height = SAND_DRIFT_HEIGHT if sand else SNOW_DRIFT_HEIGHT
     seed = Vector((rng.uniform(0, 50), rng.uniform(0, 50), rng.uniform(0, 50)))
     for number, chain in enumerate(edge_chains(edges)):
         length = len(chain)
         offset = seed + Vector((number * 7.3, 0, 0))
+        # Each run gets its own lie of heaps: one to three per border, of
+        # any size, anywhere along it, over a floor that may sink almost
+        # to nothing between them. A run may lean, one end deeper.
+        heaps = []
+        for _ in range(sum(rng.choice((1, 1, 2, 2, 3)) for _ in range(length))):
+            heaps.append((rng.uniform(.02, length - .02), rng.uniform(.18, .42), rng.uniform(.45, 1.3)))
+        floor = rng.uniform(.12, .55)
+        lean = rng.uniform(-.35, .35)
+        softness = rng.uniform(.8, 2.1)
 
         def settle(s):
             """0 at the run's ends, where it meets the next tile, else 1."""
@@ -1151,17 +1414,21 @@ def make_snowdrift(builder, config, variation, rng):
             return settle(s) * noise.noise(Vector((s * scale, channel * 3.7, 0)) + offset)
 
         def taper(s):
-            """Eases from 1 in the run to SADDLE at its ends."""
-            t = min(1.0, min(s, length - s) / .42)
+            """Eases from the heaps in the run to SADDLE at its ends."""
+            t = min(1.0, min(s, length - s) / .13)
             t = t * t * (3 - 2 * t)
-            return SNOW_DRIFT_SADDLE + (1 - SNOW_DRIFT_SADDLE) * t
+            # Heaps merge softly where they overlap, with rounded tops.
+            total = sum(h / (1 + ((s - c) / w) ** 2) ** 2 for c, w, h in heaps)
+            heap = floor + (1.3 - floor) * (1 - math.exp(-total / (1.3 - floor)))
+            heap *= 1 + lean * (2 * s / length - 1)
+            return SNOW_DRIFT_SADDLE + (heap - SNOW_DRIFT_SADDLE) * t
 
         def corner_pile(s):
             return sum(math.exp(-((s - joint) / .22) ** 2) for joint in range(1, length))
 
         def reach(s):
-            full = min(1.0, .72 + .5 * wander(s, 1.7, 1) + .15 * wander(s, 4.1, 7) + .25 * corner_pile(s))
-            return band * full * (.45 + .55 * taper(s))
+            full = min(1.0, .72 + .3 * wander(s, 1.7, 1) + .12 * wander(s, 4.1, 7) + .25 * corner_pile(s))
+            return band * full * min(1.0, .45 + .5 * taper(s))
 
         def point(s, v):
             """s runs along the chain, one unit a border; v from the border
@@ -1176,25 +1443,44 @@ def make_snowdrift(builder, config, variation, rng):
             inner = edge_point(edge, low + t * (high - low), r)
             return (border[0] + (inner[0] - border[0]) * v, border[1] + (inner[1] - border[1]) * v)
 
+        def ripple(u, v):
+            """0 in a ripple's trough to 1 on its crest: a long gentle
+            windward slope and a short steep lee."""
+            s = u * length
+            phase = v * reach(s) / SAND_RIPPLE_SPACING + 1.6 * wander(s, 1.3, 8) + .12 * s
+            frac = phase - math.floor(phase)
+            wave = frac / .65 if frac < .65 else (1 - frac) / .35
+            # The ripples come and go along the drift.
+            strength = .55 + .45 * noise.noise(Vector((s * 2.4, v * 1.5, 9.1)) + offset)
+            return .5 + (wave * wave * (3 - 2 * wave) - .5) * strength
+
         def top(u, v):
             s = u * length
-            crest = SNOW_DRIFT_HEIGHT * (1 + .75 * wander(s, 2.2, 2) + .2 * wander(s, 6.5, 3)
-                                         + .35 * corner_pile(s))
-            crest = max(.03, min(crest, .285)) * taper(s)
+            crest = height * (1 + .3 * wander(s, 2.2, 2) + .15 * wander(s, 6.5, 3)
+                              + .35 * corner_pile(s)) * taper(s)
+            crest = max(.006, min(crest, .285))
             # From a soft rounded bank to a steeper wind-cut face.
-            steep = 1.3 + .7 * wander(s, 1.6, 4)
-            ripple = .012 * wander(s, 4.5, 5) * math.sin(math.pi * v)
-            return -.006 + max(.006, crest * (1 - v * v * (3 - 2 * v)) ** steep + ripple * taper(s))
+            steep = softness + .6 * wander(s, 1.6, 4)
+            ripple_z = .012 * wander(s, 4.5, 5) * math.sin(math.pi * v)
+            if sand:
+                ripple_z += (SAND_RIPPLE_DEPTH * (ripple(u, v) - .5)
+                             * math.sin(math.pi * min(1.0, v * 1.1)))
+            return -.006 + max(.006, crest * (1 - v * v * (3 - 2 * v)) ** steep + ripple_z * taper(s))
 
         def place(u, v, z):
             return (*point(u * length, v), z)
 
         def shade(u, v, z):
+            if sand:
+                # Ground-coloured at the toe, pale on the crest and the
+                # ripple tops.
+                return min(1, max(0, .45 + 2.4 * z + .13 * (ripple(u, v) - .5)
+                                  + .08 * wander(u * length, 2.3, 6 + v)))
             # Blue-shadowed at the toe, white on the crest.
             return min(1, max(0, .35 + 3.2 * z + .1 * wander(u * length, 2.3, 6 + v)))
 
-        heightfield_box(builder, 30 * length, 12, place, top, lambda u, v: -.012, shade,
-                        swatch=rng.choice((0, 1, 2)))
+        heightfield_box(builder, (24 if sand else 30) * length, 28 if sand else 12, place, top,
+                        lambda u, v: -.012, shade, swatch=rng.choice((0, 1, 2)))
     focus = [0, -.5 + band / 2, 0]
     if config == 'corner':
         focus = [.5 - band / 2, -.5 + band / 2, 0]
@@ -1313,6 +1599,14 @@ def style_pieces(style, rng):
     if style == 'reeds':
         return ([reed_clump] * rng.choice((6, 7, 7, 8)),
                 [reed_sprig] * rng.choice((2, 3, 4)) + [grass_leaf] * rng.choice((2, 3)))
+    if style == 'ferns':
+        large = [rng.choice((fern_clump, fern_clump, mushroom_cluster))
+                 for _ in range(rng.choice((2, 2, 3, 3, 4)))]
+        if fern_clump not in large:
+            large[0] = fern_clump
+        rng.shuffle(large)
+        return large, ([small_mushroom] * rng.choice((0, 1, 2, 3, 4))
+                       + [fern_sprig] * rng.choice((0, 0, 1, 2)))
     if style == 'flowers':
         return ([flower_clump] * rng.choice((5, 6, 6, 7)),
                 [grass_leaf] * rng.choice((4, 5, 6)) + [single_flower] * rng.choice((2, 3, 3)))
@@ -1368,7 +1662,9 @@ def scatter_edge(builder, style, edge, edges, rng, placed, reserved):
                 if stratified:
                     t_low, t_high = t_low + before * .8, t_high - after * .8
                     width = (t_high - t_low) / count
-                    t = t_low + (index + rng.uniform(.18, .82)) * width
+                    jitter = (-.15, 1.15) if style == 'ferns' else (.18, .82)
+                    t = t_low + (index + rng.uniform(*jitter)) * width
+                    t = min(max(t, t_low), t_high)
                 else:
                     t = rng.uniform(t_low, t_high)
                 near, far = -low[1], band - high[1]
@@ -1421,8 +1717,8 @@ def make_decoration(builder, style, config, variation, rng):
         return make_hedge(builder, config, variation, rng)
     if style == 'drystone':
         return make_drystone(builder, config, variation, rng)
-    if style == 'snowdrift':
-        return make_snowdrift(builder, config, variation, rng)
+    if style in ('snowdrift', 'sanddrift'):
+        return make_snowdrift(builder, config, variation, rng, style)
     if style == 'snowcap':
         return make_snowcap(builder, config, variation, rng)
     return make_uniform_decoration(builder,style,config,variation,rng)

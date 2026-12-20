@@ -5444,6 +5444,326 @@
       "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
     },
     {
+      "name": "TileDecorationSandDriftEdge01",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_sanddrift_edge_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSandDriftEdge02",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_sanddrift_edge_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSandDriftEdge03",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_sanddrift_edge_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSandDriftEdge04",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_sanddrift_edge_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSandDriftCorner01",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_sanddrift_corner_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSandDriftCorner02",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_sanddrift_corner_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSandDriftCorner03",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_sanddrift_corner_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSandDriftCorner04",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_sanddrift_corner_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSandDriftStrip01",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_sanddrift_strip_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSandDriftStrip02",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_sanddrift_strip_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSandDriftStrip03",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_sanddrift_strip_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSandDriftStrip04",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_sanddrift_strip_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSandDriftEnd01",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_sanddrift_end_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSandDriftEnd02",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_sanddrift_end_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSandDriftEnd03",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_sanddrift_end_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSandDriftEnd04",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_sanddrift_end_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationFernsEdge01",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_ferns_edge_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationFernsEdge02",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_ferns_edge_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationFernsEdge03",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_ferns_edge_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationFernsEdge04",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_ferns_edge_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationFernsCorner01",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_ferns_corner_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationFernsCorner02",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_ferns_corner_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationFernsCorner03",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_ferns_corner_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationFernsCorner04",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_ferns_corner_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationFernsStrip01",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_ferns_strip_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationFernsStrip02",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_ferns_strip_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationFernsStrip03",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_ferns_strip_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationFernsStrip04",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_ferns_strip_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationFernsEnd01",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_ferns_end_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationFernsEnd02",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_ferns_end_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationFernsEnd03",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_ferns_end_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationFernsEnd04",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_ferns_end_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
       "name": "TileDecorationFenceSlats01",
       "ownership": "generated",
       "source": "custom/models/fences/fence_slats_01.glb",
