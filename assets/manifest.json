@@ -389,6 +389,34 @@
       "colorSpace": "linear"
     },
     {
+      "name": "GroundAutumnGrassNormal",
+      "path": "custom/pbr/ground_autumn_grass_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundAutumnGrassOrm",
+      "path": "custom/pbr/ground_autumn_grass_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundAutumnRockNormal",
+      "path": "custom/pbr/ground_autumn_rock_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundAutumnRockOrm",
+      "path": "custom/pbr/ground_autumn_rock_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
       "name": "GroundSpringMeadowGrassNormal",
       "path": "custom/pbr/ground_grass_spring_meadow_normal.png",
       "tiling": true,
@@ -932,19 +960,19 @@
     },
     {
       "name": "Stone",
-      "path": "custom/models/chunky_boulder.glb",
+      "path": "custom/pbr/models/Stone.glb",
       "preserveAspectRatio": true
     },
     {
       "name": "RoundRock",
-      "path": "custom/models/round_rock.glb",
+      "path": "custom/pbr/models/RoundRock.glb",
       "preserveAspectRatio": true
     },
     {
-      "name": "Crystal", "path": "custom/models/crystal.glb", "preserveAspectRatio": true
+      "name": "Crystal", "path": "custom/pbr/models/Crystal.glb", "preserveAspectRatio": true
     },
     {
-      "name": "SkippingCrystal", "path": "custom/models/skipping_crystal.glb", "preserveAspectRatio": true
+      "name": "SkippingCrystal", "path": "custom/pbr/models/SkippingCrystal.glb", "preserveAspectRatio": true
     },
     {
       "name": "Glass",
@@ -968,32 +996,32 @@
     },
     {
       "name": "PuzzleSelectorAPlayable",
-      "path": "custom/pbr/models/PuzzleSelectorAPlayable.glb",
+      "path": "custom/pbr/models/PuzzleSelectorAPlayableDetail.glb",
       "preserveSourceScale": true
     },
     {
       "name": "PuzzleSelectorASolved",
-      "path": "custom/pbr/models/PuzzleSelectorASolved.glb",
+      "path": "custom/pbr/models/PuzzleSelectorASolvedDetail.glb",
       "preserveSourceScale": true
     },
     {
       "name": "PuzzleSelectorAUnavailable",
-      "path": "custom/pbr/models/PuzzleSelectorAUnavailable.glb",
+      "path": "custom/pbr/models/PuzzleSelectorAUnavailableDetail.glb",
       "preserveSourceScale": true
     },
     {
       "name": "PuzzleSelectorBPlayable",
-      "path": "custom/pbr/models/PuzzleSelectorBPlayable.glb",
+      "path": "custom/pbr/models/PuzzleSelectorBPlayableDetail.glb",
       "preserveSourceScale": true
     },
     {
       "name": "PuzzleSelectorBSolved",
-      "path": "custom/pbr/models/PuzzleSelectorBSolved.glb",
+      "path": "custom/pbr/models/PuzzleSelectorBSolvedDetail.glb",
       "preserveSourceScale": true
     },
     {
       "name": "PuzzleSelectorBUnavailable",
-      "path": "custom/pbr/models/PuzzleSelectorBUnavailable.glb",
+      "path": "custom/pbr/models/PuzzleSelectorBUnavailableDetail.glb",
       "preserveSourceScale": true
     },
     {
@@ -1004,20 +1032,20 @@
     },
     {
       "name": "Robot",
-      "path": "custom/models/robot.glb",
+      "path": "custom/pbr/models/Robot.glb",
       "geometry": "skinned",
       "preserveSourceScale": true
     },
     {
       "name": "Lorekeeper",
-      "path": "KayKit Lorekeeper/characters/Lorekeeper.glb",
+      "path": "custom/pbr/models/Lorekeeper.glb",
       "geometry": "skinned",
       "preserveAspectRatio": true,
       "rotateHalfTurn": true
     },
     {
       "name": "Paladin",
-      "path": "KayKit Paladin/characters/gltf/Paladin.glb",
+      "path": "custom/pbr/models/Paladin.glb",
       "geometry": "skinned",
       "preserveAspectRatio": true,
       "rotateHalfTurn": true,
@@ -1036,7 +1064,7 @@
     },
     {
       "name": "Thief",
-      "path": "KayKit Adventurers 2.0/Characters/gltf/Rogue_Hooded.glb",
+      "path": "custom/pbr/models/Thief.glb",
       "geometry": "skinned",
       "preserveAspectRatio": true,
       "rotateHalfTurn": true
@@ -1057,45 +1085,45 @@
     },
     {
       "name": "Druid",
-      "path": "KayKit Adventurers 2.0/Characters/gltf/Druid.glb",
+      "path": "custom/pbr/models/Druid.glb",
       "geometry": "skinned",
       "preserveAspectRatio": true,
       "rotateHalfTurn": true
     },
     {
       "name": "Ranger",
-      "path": "KayKit Adventurers 2.0/Characters/gltf/Ranger.glb",
+      "path": "custom/pbr/models/Ranger.glb",
       "geometry": "skinned",
       "preserveAspectRatio": true,
       "rotateHalfTurn": true
     },
     {
       "name": "Cleric",
-      "path": "KeyKit Cleric/characters/Cleric.glb",
+      "path": "custom/pbr/models/Cleric.glb",
       "geometry": "skinned",
       "preserveAspectRatio": true,
       "rotateHalfTurn": true
     },
     {
       "name": "Engineer",
-      "path": "KayKit Adventurers 2.0/Characters/gltf/Engineer.glb",
+      "path": "custom/pbr/models/Engineer.glb",
       "geometry": "skinned",
       "preserveAspectRatio": true,
       "rotateHalfTurn": true
     },
     {
       "name": "PowerupForcePush",
-      "path": "custom/models/powerup_force_push.glb",
+      "path": "custom/pbr/models/PowerupForcePush.glb",
       "preserveSourceScale": true
     },
     {
       "name": "PowerupRotator",
-      "path": "custom/models/powerup_rotator.glb",
+      "path": "custom/pbr/models/PowerupRotator.glb",
       "preserveSourceScale": true
     },
     {
       "name": "EdgeFence",
-      "path": "custom/models/edge_fence.glb",
+      "path": "custom/pbr/models/EdgeFence.glb",
       "preserveSourceScale": true
     },
     {
@@ -1272,17 +1300,17 @@
     },
     {
       "name": "Decoration_Rig_Large_MovementBasic",
-      "path": "KayKit Adventurers 2.0/Animations/gltf/Rig_Large/Rig_Large_MovementBasic.glb",
+      "path": "custom/pbr/models/Decoration_Rig_Large_MovementBasic.glb",
       "preserveSourceScale": true
     },
     {
       "name": "Decoration_Rig_Large_General",
-      "path": "KayKit Adventurers 2.0/Animations/gltf/Rig_Large/Rig_Large_General.glb",
+      "path": "custom/pbr/models/Decoration_Rig_Large_General.glb",
       "preserveSourceScale": true
     },
     {
       "name": "Decoration_Rig_Medium_General",
-      "path": "KayKit Adventurers 2.0/Animations/gltf/Rig_Medium/Rig_Medium_General.glb",
+      "path": "custom/pbr/models/Decoration_Rig_Medium_General.glb",
       "preserveSourceScale": true
     },
     {
@@ -1338,47 +1366,47 @@
     },
     {
       "name": "Piston",
-      "path": "custom/models/piston.glb",
+      "path": "custom/pbr/models/Piston.glb",
       "preserveSourceScale": true
     },
     {
       "name": "PistonBase",
-      "path": "custom/models/piston_base.glb",
+      "path": "custom/pbr/models/PistonBase.glb",
       "preserveSourceScale": true
     },
     {
       "name": "PistonRod",
-      "path": "custom/models/piston_rod.glb",
+      "path": "custom/pbr/models/PistonRod.glb",
       "preserveSourceScale": true
     },
     {
       "name": "PistonHead",
-      "path": "custom/models/piston_head.glb",
+      "path": "custom/pbr/models/PistonHead.glb",
       "preserveSourceScale": true
     },
     {
       "name": "PressurePlate",
-      "path": "custom/models/pressure_plate.glb",
+      "path": "custom/pbr/models/PressurePlate.glb",
       "preserveSourceScale": true
     },
     {
       "name": "PulseButton",
-      "path": "custom/models/pulse_button.glb",
+      "path": "custom/pbr/models/PulseButton.glb",
       "preserveSourceScale": true
     },
     {
       "name": "LeverOff",
-      "path": "custom/models/lever_off.glb",
+      "path": "custom/pbr/models/LeverOff.glb",
       "preserveSourceScale": true
     },
     {
       "name": "LeverOn",
-      "path": "custom/models/lever_on.glb",
+      "path": "custom/pbr/models/LeverOn.glb",
       "preserveSourceScale": true
     },
     {
       "name": "EndPlate",
-      "path": "custom/models/end_plate.glb",
+      "path": "custom/pbr/models/EndPlate.glb",
       "preserveSourceScale": true
     },
     {
@@ -1393,12 +1421,12 @@
     },
     {
       "name": "LilyPad",
-      "path": "custom/models/lily_pad.glb",
+      "path": "custom/pbr/models/LilyPad.glb",
       "preserveSourceScale": true
     },
     {
       "name": "Wardrobe",
-      "path": "custom/models/wardrobe.glb",
+      "path": "custom/pbr/models/Wardrobe.glb",
       "preserveSourceScale": true
     },
     {
@@ -2702,486 +2730,486 @@
     },
     {
       "name": "LeverBase",
-      "path": "custom/models/lever_base.glb",
+      "path": "custom/pbr/models/LeverBase.glb",
       "preserveSourceScale": true
     },
     {
       "name": "LeverHandle",
-      "path": "custom/models/lever_handle.glb",
+      "path": "custom/pbr/models/LeverHandle.glb",
       "preserveSourceScale": true
     },
     {
       "name": "PulseButtonBase",
-      "path": "custom/models/pulse_button_base.glb",
+      "path": "custom/pbr/models/PulseButtonBase.glb",
       "preserveSourceScale": true
     },
     {
       "name": "PulseButtonCap",
-      "path": "custom/models/pulse_button_cap.glb",
+      "path": "custom/pbr/models/PulseButtonCap.glb",
       "preserveSourceScale": true
     },
     {
       "name": "PressurePlateBase",
-      "path": "custom/models/pressure_plate_base.glb",
+      "path": "custom/pbr/models/PressurePlateBase.glb",
       "preserveSourceScale": true
     },
     {
       "name": "PressurePlatePad",
-      "path": "custom/models/pressure_plate_pad.glb",
+      "path": "custom/pbr/models/PressurePlatePad.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationPebblesEdge01",
-      "path": "custom/models/tile_decorations/tile_pebbles_edge_01.glb",
+      "path": "custom/pbr/models/TileDecorationPebblesEdge01.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationPebblesEdge02",
-      "path": "custom/models/tile_decorations/tile_pebbles_edge_02.glb",
+      "path": "custom/pbr/models/TileDecorationPebblesEdge02.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationPebblesEdge03",
-      "path": "custom/models/tile_decorations/tile_pebbles_edge_03.glb",
+      "path": "custom/pbr/models/TileDecorationPebblesEdge03.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationPebblesEdge04",
-      "path": "custom/models/tile_decorations/tile_pebbles_edge_04.glb",
+      "path": "custom/pbr/models/TileDecorationPebblesEdge04.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationPebblesCorner01",
-      "path": "custom/models/tile_decorations/tile_pebbles_corner_01.glb",
+      "path": "custom/pbr/models/TileDecorationPebblesCorner01.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationPebblesCorner02",
-      "path": "custom/models/tile_decorations/tile_pebbles_corner_02.glb",
+      "path": "custom/pbr/models/TileDecorationPebblesCorner02.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationPebblesCorner03",
-      "path": "custom/models/tile_decorations/tile_pebbles_corner_03.glb",
+      "path": "custom/pbr/models/TileDecorationPebblesCorner03.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationPebblesCorner04",
-      "path": "custom/models/tile_decorations/tile_pebbles_corner_04.glb",
+      "path": "custom/pbr/models/TileDecorationPebblesCorner04.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationPebblesStrip01",
-      "path": "custom/models/tile_decorations/tile_pebbles_strip_01.glb",
+      "path": "custom/pbr/models/TileDecorationPebblesStrip01.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationPebblesStrip02",
-      "path": "custom/models/tile_decorations/tile_pebbles_strip_02.glb",
+      "path": "custom/pbr/models/TileDecorationPebblesStrip02.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationPebblesStrip03",
-      "path": "custom/models/tile_decorations/tile_pebbles_strip_03.glb",
+      "path": "custom/pbr/models/TileDecorationPebblesStrip03.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationPebblesStrip04",
-      "path": "custom/models/tile_decorations/tile_pebbles_strip_04.glb",
+      "path": "custom/pbr/models/TileDecorationPebblesStrip04.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationPebblesEnd01",
-      "path": "custom/models/tile_decorations/tile_pebbles_end_01.glb",
+      "path": "custom/pbr/models/TileDecorationPebblesEnd01.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationPebblesEnd02",
-      "path": "custom/models/tile_decorations/tile_pebbles_end_02.glb",
+      "path": "custom/pbr/models/TileDecorationPebblesEnd02.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationPebblesEnd03",
-      "path": "custom/models/tile_decorations/tile_pebbles_end_03.glb",
+      "path": "custom/pbr/models/TileDecorationPebblesEnd03.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationPebblesEnd04",
-      "path": "custom/models/tile_decorations/tile_pebbles_end_04.glb",
+      "path": "custom/pbr/models/TileDecorationPebblesEnd04.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationGrassEdge01",
-      "path": "custom/models/tile_decorations/tile_grass_edge_01.glb",
+      "path": "custom/pbr/models/TileDecorationGrassEdge01.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationGrassEdge02",
-      "path": "custom/models/tile_decorations/tile_grass_edge_02.glb",
+      "path": "custom/pbr/models/TileDecorationGrassEdge02.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationGrassEdge03",
-      "path": "custom/models/tile_decorations/tile_grass_edge_03.glb",
+      "path": "custom/pbr/models/TileDecorationGrassEdge03.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationGrassEdge04",
-      "path": "custom/models/tile_decorations/tile_grass_edge_04.glb",
+      "path": "custom/pbr/models/TileDecorationGrassEdge04.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationGrassCorner01",
-      "path": "custom/models/tile_decorations/tile_grass_corner_01.glb",
+      "path": "custom/pbr/models/TileDecorationGrassCorner01.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationGrassCorner02",
-      "path": "custom/models/tile_decorations/tile_grass_corner_02.glb",
+      "path": "custom/pbr/models/TileDecorationGrassCorner02.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationGrassCorner03",
-      "path": "custom/models/tile_decorations/tile_grass_corner_03.glb",
+      "path": "custom/pbr/models/TileDecorationGrassCorner03.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationGrassCorner04",
-      "path": "custom/models/tile_decorations/tile_grass_corner_04.glb",
+      "path": "custom/pbr/models/TileDecorationGrassCorner04.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationGrassStrip01",
-      "path": "custom/models/tile_decorations/tile_grass_strip_01.glb",
+      "path": "custom/pbr/models/TileDecorationGrassStrip01.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationGrassStrip02",
-      "path": "custom/models/tile_decorations/tile_grass_strip_02.glb",
+      "path": "custom/pbr/models/TileDecorationGrassStrip02.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationGrassStrip03",
-      "path": "custom/models/tile_decorations/tile_grass_strip_03.glb",
+      "path": "custom/pbr/models/TileDecorationGrassStrip03.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationGrassStrip04",
-      "path": "custom/models/tile_decorations/tile_grass_strip_04.glb",
+      "path": "custom/pbr/models/TileDecorationGrassStrip04.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationGrassEnd01",
-      "path": "custom/models/tile_decorations/tile_grass_end_01.glb",
+      "path": "custom/pbr/models/TileDecorationGrassEnd01.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationGrassEnd02",
-      "path": "custom/models/tile_decorations/tile_grass_end_02.glb",
+      "path": "custom/pbr/models/TileDecorationGrassEnd02.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationGrassEnd03",
-      "path": "custom/models/tile_decorations/tile_grass_end_03.glb",
+      "path": "custom/pbr/models/TileDecorationGrassEnd03.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationGrassEnd04",
-      "path": "custom/models/tile_decorations/tile_grass_end_04.glb",
+      "path": "custom/pbr/models/TileDecorationGrassEnd04.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationMossEdge01",
-      "path": "custom/models/tile_decorations/tile_moss_edge_01.glb",
+      "path": "custom/pbr/models/TileDecorationMossEdge01.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationMossEdge02",
-      "path": "custom/models/tile_decorations/tile_moss_edge_02.glb",
+      "path": "custom/pbr/models/TileDecorationMossEdge02.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationMossEdge03",
-      "path": "custom/models/tile_decorations/tile_moss_edge_03.glb",
+      "path": "custom/pbr/models/TileDecorationMossEdge03.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationMossEdge04",
-      "path": "custom/models/tile_decorations/tile_moss_edge_04.glb",
+      "path": "custom/pbr/models/TileDecorationMossEdge04.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationMossCorner01",
-      "path": "custom/models/tile_decorations/tile_moss_corner_01.glb",
+      "path": "custom/pbr/models/TileDecorationMossCorner01.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationMossCorner02",
-      "path": "custom/models/tile_decorations/tile_moss_corner_02.glb",
+      "path": "custom/pbr/models/TileDecorationMossCorner02.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationMossCorner03",
-      "path": "custom/models/tile_decorations/tile_moss_corner_03.glb",
+      "path": "custom/pbr/models/TileDecorationMossCorner03.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationMossCorner04",
-      "path": "custom/models/tile_decorations/tile_moss_corner_04.glb",
+      "path": "custom/pbr/models/TileDecorationMossCorner04.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationMossStrip01",
-      "path": "custom/models/tile_decorations/tile_moss_strip_01.glb",
+      "path": "custom/pbr/models/TileDecorationMossStrip01.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationMossStrip02",
-      "path": "custom/models/tile_decorations/tile_moss_strip_02.glb",
+      "path": "custom/pbr/models/TileDecorationMossStrip02.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationMossStrip03",
-      "path": "custom/models/tile_decorations/tile_moss_strip_03.glb",
+      "path": "custom/pbr/models/TileDecorationMossStrip03.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationMossStrip04",
-      "path": "custom/models/tile_decorations/tile_moss_strip_04.glb",
+      "path": "custom/pbr/models/TileDecorationMossStrip04.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationMossEnd01",
-      "path": "custom/models/tile_decorations/tile_moss_end_01.glb",
+      "path": "custom/pbr/models/TileDecorationMossEnd01.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationMossEnd02",
-      "path": "custom/models/tile_decorations/tile_moss_end_02.glb",
+      "path": "custom/pbr/models/TileDecorationMossEnd02.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationMossEnd03",
-      "path": "custom/models/tile_decorations/tile_moss_end_03.glb",
+      "path": "custom/pbr/models/TileDecorationMossEnd03.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationMossEnd04",
-      "path": "custom/models/tile_decorations/tile_moss_end_04.glb",
+      "path": "custom/pbr/models/TileDecorationMossEnd04.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationLeavesEdge01",
-      "path": "custom/models/tile_decorations/tile_leaves_edge_01.glb",
+      "path": "custom/pbr/models/TileDecorationLeavesEdge01.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationLeavesEdge02",
-      "path": "custom/models/tile_decorations/tile_leaves_edge_02.glb",
+      "path": "custom/pbr/models/TileDecorationLeavesEdge02.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationLeavesEdge03",
-      "path": "custom/models/tile_decorations/tile_leaves_edge_03.glb",
+      "path": "custom/pbr/models/TileDecorationLeavesEdge03.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationLeavesEdge04",
-      "path": "custom/models/tile_decorations/tile_leaves_edge_04.glb",
+      "path": "custom/pbr/models/TileDecorationLeavesEdge04.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationLeavesCorner01",
-      "path": "custom/models/tile_decorations/tile_leaves_corner_01.glb",
+      "path": "custom/pbr/models/TileDecorationLeavesCorner01.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationLeavesCorner02",
-      "path": "custom/models/tile_decorations/tile_leaves_corner_02.glb",
+      "path": "custom/pbr/models/TileDecorationLeavesCorner02.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationLeavesCorner03",
-      "path": "custom/models/tile_decorations/tile_leaves_corner_03.glb",
+      "path": "custom/pbr/models/TileDecorationLeavesCorner03.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationLeavesCorner04",
-      "path": "custom/models/tile_decorations/tile_leaves_corner_04.glb",
+      "path": "custom/pbr/models/TileDecorationLeavesCorner04.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationLeavesStrip01",
-      "path": "custom/models/tile_decorations/tile_leaves_strip_01.glb",
+      "path": "custom/pbr/models/TileDecorationLeavesStrip01.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationLeavesStrip02",
-      "path": "custom/models/tile_decorations/tile_leaves_strip_02.glb",
+      "path": "custom/pbr/models/TileDecorationLeavesStrip02.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationLeavesStrip03",
-      "path": "custom/models/tile_decorations/tile_leaves_strip_03.glb",
+      "path": "custom/pbr/models/TileDecorationLeavesStrip03.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationLeavesStrip04",
-      "path": "custom/models/tile_decorations/tile_leaves_strip_04.glb",
+      "path": "custom/pbr/models/TileDecorationLeavesStrip04.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationLeavesEnd01",
-      "path": "custom/models/tile_decorations/tile_leaves_end_01.glb",
+      "path": "custom/pbr/models/TileDecorationLeavesEnd01.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationLeavesEnd02",
-      "path": "custom/models/tile_decorations/tile_leaves_end_02.glb",
+      "path": "custom/pbr/models/TileDecorationLeavesEnd02.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationLeavesEnd03",
-      "path": "custom/models/tile_decorations/tile_leaves_end_03.glb",
+      "path": "custom/pbr/models/TileDecorationLeavesEnd03.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationLeavesEnd04",
-      "path": "custom/models/tile_decorations/tile_leaves_end_04.glb",
+      "path": "custom/pbr/models/TileDecorationLeavesEnd04.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationFenceSlats01",
-      "path": "custom/models/fences/fence_slats_01.glb",
+      "path": "custom/pbr/models/TileDecorationFenceSlats01.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationFenceSlats02",
-      "path": "custom/models/fences/fence_slats_02.glb",
+      "path": "custom/pbr/models/TileDecorationFenceSlats02.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationFenceSlats03",
-      "path": "custom/models/fences/fence_slats_03.glb",
+      "path": "custom/pbr/models/TileDecorationFenceSlats03.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationFenceSlats04",
-      "path": "custom/models/fences/fence_slats_04.glb",
+      "path": "custom/pbr/models/TileDecorationFenceSlats04.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationFencePost01",
-      "path": "custom/models/fences/fence_post_01.glb",
+      "path": "custom/pbr/models/TileDecorationFencePost01.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationFencePost02",
-      "path": "custom/models/fences/fence_post_02.glb",
+      "path": "custom/pbr/models/TileDecorationFencePost02.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationFencePost03",
-      "path": "custom/models/fences/fence_post_03.glb",
+      "path": "custom/pbr/models/TileDecorationFencePost03.glb",
       "preserveSourceScale": true
     },
     {
       "name": "TileDecorationFencePost04",
-      "path": "custom/models/fences/fence_post_04.glb",
+      "path": "custom/pbr/models/TileDecorationFencePost04.glb",
       "preserveSourceScale": true
     },
     {
       "name": "BeamEmitterGreen",
-      "path": "custom/models/beam_emitter_green.glb",
+      "path": "custom/pbr/models/BeamEmitterGreen.glb",
       "preserveSourceScale": true
     },
     {
       "name": "BeamEmitterOrange",
-      "path": "custom/models/beam_emitter_orange.glb",
+      "path": "custom/pbr/models/BeamEmitterOrange.glb",
       "preserveSourceScale": true
     },
     {
       "name": "BeamEmitterPink",
-      "path": "custom/models/beam_emitter_pink.glb",
+      "path": "custom/pbr/models/BeamEmitterPink.glb",
       "preserveSourceScale": true
     },
     {
       "name": "BeamEmitterBlue",
-      "path": "custom/models/beam_emitter_blue.glb",
+      "path": "custom/pbr/models/BeamEmitterBlue.glb",
       "preserveSourceScale": true
     },
     {
       "name": "BeamEmitterYellow",
-      "path": "custom/models/beam_emitter_yellow.glb",
+      "path": "custom/pbr/models/BeamEmitterYellow.glb",
       "preserveSourceScale": true
     },
     {
       "name": "BeamEmitterRed",
-      "path": "custom/models/beam_emitter_red.glb",
+      "path": "custom/pbr/models/BeamEmitterRed.glb",
       "preserveSourceScale": true
     },
     {
       "name": "Gem",
-      "path": "custom/models/gem.glb",
+      "path": "custom/pbr/models/Gem.glb",
       "preserveSourceScale": true
     },
     {
       "name": "GemReceiver",
-      "path": "custom/models/gem_receiver.glb",
+      "path": "custom/pbr/models/GemReceiver.glb",
       "preserveSourceScale": true
     },
     {
       "name": "GemReceiverActive",
-      "path": "custom/models/gem_receiver_active.glb",
+      "path": "custom/pbr/models/GemReceiverActive.glb",
       "preserveSourceScale": true
     },
     {
       "name": "BeamEmitterGreenOff",
-      "path": "custom/models/beam_emitter_green_off.glb",
+      "path": "custom/pbr/models/BeamEmitterGreenOff.glb",
       "preserveSourceScale": true
     },
     {
       "name": "BeamEmitterOrangeOff",
-      "path": "custom/models/beam_emitter_orange_off.glb",
+      "path": "custom/pbr/models/BeamEmitterOrangeOff.glb",
       "preserveSourceScale": true
     },
     {
       "name": "BeamEmitterPinkOff",
-      "path": "custom/models/beam_emitter_pink_off.glb",
+      "path": "custom/pbr/models/BeamEmitterPinkOff.glb",
       "preserveSourceScale": true
     },
     {
       "name": "BeamEmitterBlueOff",
-      "path": "custom/models/beam_emitter_blue_off.glb",
+      "path": "custom/pbr/models/BeamEmitterBlueOff.glb",
       "preserveSourceScale": true
     },
     {
       "name": "BeamEmitterYellowOff",
-      "path": "custom/models/beam_emitter_yellow_off.glb",
+      "path": "custom/pbr/models/BeamEmitterYellowOff.glb",
       "preserveSourceScale": true
     },
     {
       "name": "BeamEmitterRedOff",
-      "path": "custom/models/beam_emitter_red_off.glb",
+      "path": "custom/pbr/models/BeamEmitterRedOff.glb",
       "preserveSourceScale": true
     },
     {
       "name": "Mirror",
-      "path": "custom/models/mirror.glb",
+      "path": "custom/pbr/models/Mirror.glb",
       "preserveSourceScale": true
     },
     {
       "name": "MagicMirror",
-      "path": "custom/models/magic_mirror.glb",
+      "path": "custom/pbr/models/MagicMirror.glb",
       "preserveSourceScale": true
     },
     {
       "name": "CrumblingFloor",
-      "path": "custom/models/crumbling_floor.glb"
+      "path": "custom/pbr/models/CrumblingFloor.glb"
     },
     {
       "name": "CrumblingFloorShards",
-      "path": "custom/models/crumbling_floor.glb",
+      "path": "custom/pbr/models/CrumblingFloor.glb",
       "geometry": "skinned"
     },
     {
@@ -3315,7 +3343,7 @@
     },
     {
       "name": "FloorCrumble",
-      "path": "custom/models/crumbling_floor.glb"
+      "path": "custom/pbr/models/CrumblingFloor.glb"
     }
   ],
   "tiles": [

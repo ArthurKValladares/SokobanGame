@@ -1,6 +1,53 @@
 {
-  "format": 1,
+  "format": 2,
   "models": [
+    {
+      "name": "Piston",
+      "source": "custom/models/piston.glb",
+      "output": "custom/pbr/models/Piston.glb",
+      "triangles": 492,
+      "source_vertices": 1476,
+      "output_vertices": 1476,
+      "surface_triangles": {
+        "paint": 128,
+        "steel": 364
+      }
+    },
+    {
+      "name": "PistonBase",
+      "source": "custom/models/piston_base.glb",
+      "output": "custom/pbr/models/PistonBase.glb",
+      "triangles": 332,
+      "source_vertices": 996,
+      "output_vertices": 996,
+      "surface_triangles": {
+        "paint": 80,
+        "steel": 252
+      }
+    },
+    {
+      "name": "PistonRod",
+      "source": "custom/models/piston_rod.glb",
+      "output": "custom/pbr/models/PistonRod.glb",
+      "triangles": 32,
+      "source_vertices": 96,
+      "output_vertices": 96,
+      "surface_triangles": {
+        "steel": 32
+      }
+    },
+    {
+      "name": "PistonHead",
+      "source": "custom/models/piston_head.glb",
+      "output": "custom/pbr/models/PistonHead.glb",
+      "triangles": 128,
+      "source_vertices": 384,
+      "output_vertices": 384,
+      "surface_triangles": {
+        "paint": 48,
+        "steel": 80
+      }
+    },
     {
       "name": "BricksA",
       "source": "KayKit Block Bits 1.0/Assets/gltf/bricks_A.gltf",
@@ -13,14 +60,88 @@
       }
     },
     {
+      "name": "WallStone01",
+      "source": "custom/models/wall_stone_01.glb",
+      "retained": "artist-authored stone"
+    },
+    {
+      "name": "WallStone02",
+      "source": "custom/models/wall_stone_02.glb",
+      "retained": "artist-authored stone"
+    },
+    {
+      "name": "WallStone03",
+      "source": "custom/models/wall_stone_03.glb",
+      "retained": "artist-authored stone"
+    },
+    {
+      "name": "WallStone04",
+      "source": "custom/models/wall_stone_04.glb",
+      "retained": "artist-authored stone"
+    },
+    {
+      "name": "WallStone05",
+      "source": "custom/models/wall_stone_05.glb",
+      "retained": "artist-authored stone"
+    },
+    {
+      "name": "WallStone06",
+      "source": "custom/models/wall_stone_06.glb",
+      "retained": "artist-authored stone"
+    },
+    {
+      "name": "WallStone07",
+      "source": "custom/models/wall_stone_07.glb",
+      "retained": "artist-authored stone"
+    },
+    {
+      "name": "WallStone08",
+      "source": "custom/models/wall_stone_08.glb",
+      "retained": "artist-authored stone"
+    },
+    {
       "name": "Stone",
       "source": "custom/models/chunky_boulder.glb",
-      "retained": "artist-authored painted boulder"
+      "output": "custom/pbr/models/Stone.glb",
+      "triangles": 3798,
+      "source_vertices": 2677,
+      "output_vertices": 3200,
+      "surface_triangles": {
+        "stone": 3798
+      }
     },
     {
       "name": "RoundRock",
       "source": "custom/models/round_rock.glb",
-      "retained": "artist-authored painted round rock"
+      "output": "custom/pbr/models/RoundRock.glb",
+      "triangles": 3322,
+      "source_vertices": 1921,
+      "output_vertices": 2105,
+      "surface_triangles": {
+        "stone": 3322
+      }
+    },
+    {
+      "name": "Crystal",
+      "source": "custom/models/crystal.glb",
+      "output": "custom/pbr/models/Crystal.glb",
+      "triangles": 308,
+      "source_vertices": 468,
+      "output_vertices": 543,
+      "surface_triangles": {
+        "ceramic": 308
+      }
+    },
+    {
+      "name": "SkippingCrystal",
+      "source": "custom/models/skipping_crystal.glb",
+      "output": "custom/pbr/models/SkippingCrystal.glb",
+      "triangles": 180,
+      "source_vertices": 276,
+      "output_vertices": 278,
+      "surface_triangles": {
+        "ceramic": 180
+      }
     },
     {
       "name": "Glass",
@@ -48,74 +169,74 @@
     },
     {
       "name": "PuzzleSelectorAPlayable",
-      "source": "KayKit Board Game Bits 1.0/Assets/gltf/flag_A_blue.gltf",
-      "output": "custom/pbr/models/PuzzleSelectorAPlayable.glb",
-      "triangles": 370,
-      "source_vertices": 288,
-      "output_vertices": 380,
+      "source": "custom/pbr/models/PuzzleSelectorAPlayable.glb",
+      "output": "custom/pbr/models/PuzzleSelectorAPlayableDetail.glb",
+      "triangles": 160,
+      "source_vertices": 480,
+      "output_vertices": 480,
       "surface_triangles": {
-        "cloth": 210,
-        "paint": 160
+        "ceramic": 48,
+        "steel": 112
       }
     },
     {
       "name": "PuzzleSelectorASolved",
-      "source": "KayKit Board Game Bits 1.0/Assets/gltf/flag_A_green.gltf",
-      "output": "custom/pbr/models/PuzzleSelectorASolved.glb",
-      "triangles": 370,
-      "source_vertices": 288,
-      "output_vertices": 380,
+      "source": "custom/pbr/models/PuzzleSelectorASolved.glb",
+      "output": "custom/pbr/models/PuzzleSelectorASolvedDetail.glb",
+      "triangles": 160,
+      "source_vertices": 480,
+      "output_vertices": 480,
       "surface_triangles": {
-        "cloth": 210,
-        "paint": 160
+        "ceramic": 48,
+        "steel": 112
       }
     },
     {
       "name": "PuzzleSelectorAUnavailable",
-      "source": "KayKit Board Game Bits 1.0/Assets/gltf/flag_A_red.gltf",
-      "output": "custom/pbr/models/PuzzleSelectorAUnavailable.glb",
-      "triangles": 370,
-      "source_vertices": 288,
-      "output_vertices": 380,
+      "source": "custom/pbr/models/PuzzleSelectorAUnavailable.glb",
+      "output": "custom/pbr/models/PuzzleSelectorAUnavailableDetail.glb",
+      "triangles": 160,
+      "source_vertices": 480,
+      "output_vertices": 480,
       "surface_triangles": {
-        "cloth": 210,
-        "paint": 160
+        "ceramic": 48,
+        "steel": 112
       }
     },
     {
       "name": "PuzzleSelectorBPlayable",
-      "source": "KayKit Board Game Bits 1.0/Assets/gltf/flag_B_blue.gltf",
-      "output": "custom/pbr/models/PuzzleSelectorBPlayable.glb",
-      "triangles": 392,
-      "source_vertices": 316,
-      "output_vertices": 404,
+      "source": "custom/pbr/models/PuzzleSelectorBPlayable.glb",
+      "output": "custom/pbr/models/PuzzleSelectorBPlayableDetail.glb",
+      "triangles": 312,
+      "source_vertices": 936,
+      "output_vertices": 936,
       "surface_triangles": {
-        "cloth": 232,
-        "paint": 160
+        "ceramic": 72,
+        "steel": 240
       }
     },
     {
       "name": "PuzzleSelectorBSolved",
-      "source": "KayKit Board Game Bits 1.0/Assets/gltf/flag_B_green.gltf",
-      "output": "custom/pbr/models/PuzzleSelectorBSolved.glb",
-      "triangles": 392,
-      "source_vertices": 316,
-      "output_vertices": 404,
+      "source": "custom/pbr/models/PuzzleSelectorBSolved.glb",
+      "output": "custom/pbr/models/PuzzleSelectorBSolvedDetail.glb",
+      "triangles": 312,
+      "source_vertices": 936,
+      "output_vertices": 936,
       "surface_triangles": {
-        "cloth": 232,
-        "paint": 160
+        "ceramic": 72,
+        "steel": 240
       }
     },
     {
       "name": "PuzzleSelectorBUnavailable",
-      "source": "KayKit Board Game Bits 1.0/Assets/gltf/flag_B_red.gltf",
-      "output": "custom/pbr/models/PuzzleSelectorBUnavailable.glb",
-      "triangles": 392,
-      "source_vertices": 316,
-      "output_vertices": 404,
+      "source": "custom/pbr/models/PuzzleSelectorBUnavailable.glb",
+      "output": "custom/pbr/models/PuzzleSelectorBUnavailableDetail.glb",
+      "triangles": 312,
+      "source_vertices": 936,
+      "output_vertices": 936,
       "surface_triangles": {
-        "cloth": 232,
-        "paint": 160
+        "ceramic": 72,
+        "steel": 240
       }
     },
     {
@@ -131,18 +252,43 @@
       }
     },
     {
-      "name": "Rogue",
-      "source": "KayKit Adventurers 2.0/Characters/gltf/Rogue.glb",
-      "output": "custom/pbr/models/Rogue.glb",
-      "triangles": 7562,
-      "source_vertices": 6422,
-      "output_vertices": 7888,
+      "name": "Robot",
+      "source": "custom/models/robot.glb",
+      "output": "custom/pbr/models/Robot.glb",
+      "triangles": 9354,
+      "source_vertices": 28062,
+      "output_vertices": 28062,
       "surface_triangles": {
-        "cloth": 2900,
-        "hair": 2850,
-        "leather": 852,
-        "skin": 554,
-        "steel": 406
+        "brass": 3152,
+        "glass": 320,
+        "paint": 120,
+        "steel": 3858,
+        "stone": 1672,
+        "wood": 232
+      }
+    },
+    {
+      "name": "Lorekeeper",
+      "source": "KayKit Lorekeeper/characters/Lorekeeper.glb",
+      "output": "custom/pbr/models/Lorekeeper.glb",
+      "triangles": 10738,
+      "source_vertices": 9439,
+      "output_vertices": 11268,
+      "surface_triangles": {
+        "glass": 16,
+        "skin": 10722
+      }
+    },
+    {
+      "name": "Paladin",
+      "source": "KayKit Paladin/characters/gltf/Paladin.glb",
+      "output": "custom/pbr/models/Paladin.glb",
+      "triangles": 5152,
+      "source_vertices": 4537,
+      "output_vertices": 5494,
+      "surface_triangles": {
+        "skin": 2352,
+        "steel": 2800
       }
     },
     {
@@ -173,6 +319,82 @@
         "leather": 1270,
         "skin": 1389,
         "steel": 736
+      }
+    },
+    {
+      "name": "Ranger",
+      "source": "KayKit Adventurers 2.0/Characters/gltf/Ranger.glb",
+      "output": "custom/pbr/models/Ranger.glb",
+      "triangles": 8900,
+      "source_vertices": 7734,
+      "output_vertices": 9379,
+      "surface_triangles": {
+        "skin": 8900
+      }
+    },
+    {
+      "name": "Cleric",
+      "source": "KeyKit Cleric/characters/Cleric.glb",
+      "output": "custom/pbr/models/Cleric.glb",
+      "triangles": 8217,
+      "source_vertices": 7725,
+      "output_vertices": 9359,
+      "surface_triangles": {
+        "glass": 126,
+        "skin": 8091
+      }
+    },
+    {
+      "name": "Engineer",
+      "source": "KayKit Adventurers 2.0/Characters/gltf/Engineer.glb",
+      "output": "custom/pbr/models/Engineer.glb",
+      "triangles": 7500,
+      "source_vertices": 7269,
+      "output_vertices": 8616,
+      "surface_triangles": {
+        "skin": 7500
+      }
+    },
+    {
+      "name": "PowerupForcePush",
+      "source": "custom/models/powerup_force_push.glb",
+      "output": "custom/pbr/models/PowerupForcePush.glb",
+      "triangles": 467,
+      "source_vertices": 1401,
+      "output_vertices": 1401,
+      "surface_triangles": {
+        "brass": 176,
+        "glass": 3,
+        "leather": 204,
+        "steel": 84
+      }
+    },
+    {
+      "name": "PowerupRotator",
+      "source": "custom/models/powerup_rotator.glb",
+      "output": "custom/pbr/models/PowerupRotator.glb",
+      "triangles": 834,
+      "source_vertices": 2502,
+      "output_vertices": 2502,
+      "surface_triangles": {
+        "brass": 300,
+        "leather": 204,
+        "paint": 330
+      }
+    },
+    {
+      "name": "Thief",
+      "source": "KayKit Adventurers 2.0/Characters/gltf/Rogue_Hooded.glb",
+      "output": "custom/pbr/models/Thief.glb",
+      "triangles": 7185,
+      "source_vertices": 5909,
+      "output_vertices": 7209,
+      "surface_triangles": {
+        "cloth": 4377,
+        "hair": 1176,
+        "leather": 852,
+        "skin": 422,
+        "steel": 358
       }
     },
     {
@@ -423,17 +645,35 @@
     {
       "name": "Decoration_Rig_Large_MovementBasic",
       "source": "KayKit Adventurers 2.0/Animations/gltf/Rig_Large/Rig_Large_MovementBasic.glb",
-      "retained": "Reference animation rig: retain neutral preview material."
+      "output": "custom/pbr/models/Decoration_Rig_Large_MovementBasic.glb",
+      "triangles": 9148,
+      "source_vertices": 8753,
+      "output_vertices": 10392,
+      "surface_triangles": {
+        "skin": 9148
+      }
     },
     {
       "name": "Decoration_Rig_Large_General",
       "source": "KayKit Adventurers 2.0/Animations/gltf/Rig_Large/Rig_Large_General.glb",
-      "retained": "Reference animation rig: retain neutral preview material."
+      "output": "custom/pbr/models/Decoration_Rig_Large_General.glb",
+      "triangles": 9148,
+      "source_vertices": 8753,
+      "output_vertices": 10392,
+      "surface_triangles": {
+        "skin": 9148
+      }
     },
     {
       "name": "Decoration_Rig_Medium_General",
       "source": "KayKit Adventurers 2.0/Animations/gltf/Rig_Medium/Rig_Medium_General.glb",
-      "retained": "Reference animation rig: retain neutral preview material."
+      "output": "custom/pbr/models/Decoration_Rig_Medium_General.glb",
+      "triangles": 6916,
+      "source_vertices": 6675,
+      "output_vertices": 7954,
+      "surface_triangles": {
+        "skin": 6916
+      }
     },
     {
       "name": "Decoration_star_yellow",
@@ -519,12 +759,65 @@
     {
       "name": "PressurePlate",
       "source": "custom/models/pressure_plate.glb",
-      "retained": "Native procedural PBR and emissive materials; regenerate with make_energy_plate_models.py."
+      "output": "custom/pbr/models/PressurePlate.glb",
+      "triangles": 1632,
+      "source_vertices": 4896,
+      "output_vertices": 4896,
+      "surface_triangles": {
+        "ceramic": 288,
+        "steel": 1344
+      }
+    },
+    {
+      "name": "PulseButton",
+      "source": "custom/models/pulse_button.glb",
+      "output": "custom/pbr/models/PulseButton.glb",
+      "triangles": 5636,
+      "source_vertices": 16908,
+      "output_vertices": 16908,
+      "surface_triangles": {
+        "ceramic": 1538,
+        "steel": 4098
+      }
+    },
+    {
+      "name": "LeverOff",
+      "source": "custom/models/lever_off.glb",
+      "output": "custom/pbr/models/LeverOff.glb",
+      "triangles": 2448,
+      "source_vertices": 7344,
+      "output_vertices": 7344,
+      "surface_triangles": {
+        "rubber": 256,
+        "steel": 1936,
+        "wood": 256
+      }
+    },
+    {
+      "name": "LeverOn",
+      "source": "custom/models/lever_on.glb",
+      "output": "custom/pbr/models/LeverOn.glb",
+      "triangles": 2448,
+      "source_vertices": 7344,
+      "output_vertices": 7344,
+      "surface_triangles": {
+        "rubber": 256,
+        "steel": 1936,
+        "wood": 256
+      }
     },
     {
       "name": "EndPlate",
       "source": "custom/models/end_plate.glb",
-      "retained": "Native procedural PBR and emissive materials; regenerate with make_energy_plate_models.py."
+      "output": "custom/pbr/models/EndPlate.glb",
+      "triangles": 6976,
+      "source_vertices": 20928,
+      "output_vertices": 20928,
+      "surface_triangles": {
+        "ceramic": 1120,
+        "glass": 3456,
+        "steel": 2400
+      }
     },
     {
       "name": "Lectern",
@@ -552,6 +845,29 @@
       "surface_triangles": {
         "steel": 172,
         "wood": 256
+      }
+    },
+    {
+      "name": "LilyPad",
+      "source": "custom/models/lily_pad.glb",
+      "output": "custom/pbr/models/LilyPad.glb",
+      "triangles": 1380,
+      "source_vertices": 4140,
+      "output_vertices": 4140,
+      "surface_triangles": {
+        "foliage": 1380
+      }
+    },
+    {
+      "name": "Wardrobe",
+      "source": "custom/models/wardrobe.glb",
+      "output": "custom/pbr/models/Wardrobe.glb",
+      "triangles": 480,
+      "source_vertices": 1440,
+      "output_vertices": 1440,
+      "surface_triangles": {
+        "brass": 112,
+        "wood": 368
       }
     },
     {
@@ -649,113 +965,2474 @@
     },
     {
       "name": "GroundRock01",
-      "source": "custom/models/ground_rock_01.gltf",
-      "output": "custom/pbr/models/GroundRock01.glb",
-      "triangles": 2611,
-      "source_vertices": 7833,
-      "output_vertices": 7833,
-      "surface_triangles": {
-        "stone": 2611
-      }
+      "source": "custom/models/ground_modules/ground_island_01.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
     },
     {
       "name": "GroundRock02",
-      "source": "custom/models/ground_rock_02.gltf",
-      "output": "custom/pbr/models/GroundRock02.glb",
-      "triangles": 2251,
-      "source_vertices": 6753,
-      "output_vertices": 6753,
-      "surface_triangles": {
-        "stone": 2251
-      }
+      "source": "custom/models/ground_modules/ground_island_02.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
     },
     {
       "name": "GroundRock03",
-      "source": "custom/models/ground_rock_03.gltf",
-      "output": "custom/pbr/models/GroundRock03.glb",
-      "triangles": 2176,
-      "source_vertices": 6528,
-      "output_vertices": 6528,
-      "surface_triangles": {
-        "stone": 2176
-      }
+      "source": "custom/models/ground_modules/ground_island_03.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
     },
     {
       "name": "GroundRock04",
-      "source": "custom/models/ground_rock_04.gltf",
-      "output": "custom/pbr/models/GroundRock04.glb",
-      "triangles": 2581,
-      "source_vertices": 7743,
-      "output_vertices": 7743,
-      "surface_triangles": {
-        "stone": 2581
-      }
+      "source": "custom/models/ground_modules/ground_island_04.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
     },
     {
       "name": "GroundRock05",
-      "source": "custom/models/ground_rock_05.gltf",
-      "output": "custom/pbr/models/GroundRock05.glb",
-      "triangles": 2396,
-      "source_vertices": 7188,
-      "output_vertices": 7188,
-      "surface_triangles": {
-        "stone": 2396
-      }
+      "source": "custom/models/ground_modules/ground_island_05.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
     },
     {
       "name": "GroundRock06",
-      "source": "custom/models/ground_rock_06.gltf",
-      "output": "custom/pbr/models/GroundRock06.glb",
-      "triangles": 2201,
-      "source_vertices": 6603,
-      "output_vertices": 6603,
-      "surface_triangles": {
-        "stone": 2201
-      }
+      "source": "custom/models/ground_modules/ground_island_06.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
     },
     {
       "name": "GroundRock07",
-      "source": "custom/models/ground_rock_07.gltf",
-      "output": "custom/pbr/models/GroundRock07.glb",
-      "triangles": 2436,
-      "source_vertices": 7308,
-      "output_vertices": 7308,
-      "surface_triangles": {
-        "stone": 2436
-      }
+      "source": "custom/models/ground_modules/ground_island_07.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
     },
     {
       "name": "GroundRock08",
-      "source": "custom/models/ground_rock_08.gltf",
-      "output": "custom/pbr/models/GroundRock08.glb",
-      "triangles": 2516,
-      "source_vertices": 7548,
-      "output_vertices": 7548,
-      "surface_triangles": {
-        "stone": 2516
-      }
+      "source": "custom/models/ground_modules/ground_island_08.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
     },
     {
       "name": "GroundRock09",
-      "source": "custom/models/ground_rock_09.gltf",
-      "output": "custom/pbr/models/GroundRock09.glb",
-      "triangles": 2231,
-      "source_vertices": 6693,
-      "output_vertices": 6693,
-      "surface_triangles": {
-        "stone": 2231
-      }
+      "source": "custom/models/ground_modules/ground_island_09.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
     },
     {
       "name": "GroundRock10",
-      "source": "custom/models/ground_rock_10.gltf",
-      "output": "custom/pbr/models/GroundRock10.glb",
-      "triangles": 2301,
-      "source_vertices": 6903,
-      "output_vertices": 6903,
+      "source": "custom/models/ground_modules/ground_island_10.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "CliffWallIslandA",
+      "source": "custom/models/cliff_walls/cliff_wall_island_a.glb",
+      "retained": "Native Blender cliff geometry and PBR; retain cliff_walls.blend exports and finalize with finalize_cliff_gltf.py."
+    },
+    {
+      "name": "CliffWallIslandB",
+      "source": "custom/models/cliff_walls/cliff_wall_island_b.glb",
+      "retained": "Native Blender cliff geometry and PBR; retain cliff_walls.blend exports and finalize with finalize_cliff_gltf.py."
+    },
+    {
+      "name": "CliffWallEndA",
+      "source": "custom/models/cliff_walls/cliff_wall_end_a.glb",
+      "retained": "Native Blender cliff geometry and PBR; retain cliff_walls.blend exports and finalize with finalize_cliff_gltf.py."
+    },
+    {
+      "name": "CliffWallEndB",
+      "source": "custom/models/cliff_walls/cliff_wall_end_b.glb",
+      "retained": "Native Blender cliff geometry and PBR; retain cliff_walls.blend exports and finalize with finalize_cliff_gltf.py."
+    },
+    {
+      "name": "CliffWallStripA",
+      "source": "custom/models/cliff_walls/cliff_wall_strip_a.glb",
+      "retained": "Native Blender cliff geometry and PBR; retain cliff_walls.blend exports and finalize with finalize_cliff_gltf.py."
+    },
+    {
+      "name": "CliffWallStripB",
+      "source": "custom/models/cliff_walls/cliff_wall_strip_b.glb",
+      "retained": "Native Blender cliff geometry and PBR; retain cliff_walls.blend exports and finalize with finalize_cliff_gltf.py."
+    },
+    {
+      "name": "CliffWallCornerA",
+      "source": "custom/models/cliff_walls/cliff_wall_corner_a.glb",
+      "retained": "Native Blender cliff geometry and PBR; retain cliff_walls.blend exports and finalize with finalize_cliff_gltf.py."
+    },
+    {
+      "name": "CliffWallCornerB",
+      "source": "custom/models/cliff_walls/cliff_wall_corner_b.glb",
+      "retained": "Native Blender cliff geometry and PBR; retain cliff_walls.blend exports and finalize with finalize_cliff_gltf.py."
+    },
+    {
+      "name": "CliffWallEdgeA",
+      "source": "custom/models/cliff_walls/cliff_wall_edge_a.glb",
+      "retained": "Native Blender cliff geometry and PBR; retain cliff_walls.blend exports and finalize with finalize_cliff_gltf.py."
+    },
+    {
+      "name": "CliffWallEdgeB",
+      "source": "custom/models/cliff_walls/cliff_wall_edge_b.glb",
+      "retained": "Native Blender cliff geometry and PBR; retain cliff_walls.blend exports and finalize with finalize_cliff_gltf.py."
+    },
+    {
+      "name": "CliffWallInteriorA",
+      "source": "custom/models/cliff_walls/cliff_wall_interior_a.glb",
+      "retained": "Native Blender cliff geometry and PBR; retain cliff_walls.blend exports and finalize with finalize_cliff_gltf.py."
+    },
+    {
+      "name": "CliffWallInteriorB",
+      "source": "custom/models/cliff_walls/cliff_wall_interior_b.glb",
+      "retained": "Native Blender cliff geometry and PBR; retain cliff_walls.blend exports and finalize with finalize_cliff_gltf.py."
+    },
+    {
+      "name": "GroundRockEnd01",
+      "source": "custom/models/ground_modules/ground_end_01.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockEnd02",
+      "source": "custom/models/ground_modules/ground_end_02.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockEnd03",
+      "source": "custom/models/ground_modules/ground_end_03.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockEnd04",
+      "source": "custom/models/ground_modules/ground_end_04.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockEnd05",
+      "source": "custom/models/ground_modules/ground_end_05.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockEnd06",
+      "source": "custom/models/ground_modules/ground_end_06.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockEnd07",
+      "source": "custom/models/ground_modules/ground_end_07.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockEnd08",
+      "source": "custom/models/ground_modules/ground_end_08.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockEnd09",
+      "source": "custom/models/ground_modules/ground_end_09.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockEnd10",
+      "source": "custom/models/ground_modules/ground_end_10.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockStrip01",
+      "source": "custom/models/ground_modules/ground_strip_01.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockStrip02",
+      "source": "custom/models/ground_modules/ground_strip_02.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockStrip03",
+      "source": "custom/models/ground_modules/ground_strip_03.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockStrip04",
+      "source": "custom/models/ground_modules/ground_strip_04.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockStrip05",
+      "source": "custom/models/ground_modules/ground_strip_05.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockStrip06",
+      "source": "custom/models/ground_modules/ground_strip_06.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockStrip07",
+      "source": "custom/models/ground_modules/ground_strip_07.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockStrip08",
+      "source": "custom/models/ground_modules/ground_strip_08.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockStrip09",
+      "source": "custom/models/ground_modules/ground_strip_09.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockStrip10",
+      "source": "custom/models/ground_modules/ground_strip_10.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockCorner01",
+      "source": "custom/models/ground_modules/ground_corner_01.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockCorner02",
+      "source": "custom/models/ground_modules/ground_corner_02.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockCorner03",
+      "source": "custom/models/ground_modules/ground_corner_03.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockCorner04",
+      "source": "custom/models/ground_modules/ground_corner_04.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockCorner05",
+      "source": "custom/models/ground_modules/ground_corner_05.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockCorner06",
+      "source": "custom/models/ground_modules/ground_corner_06.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockCorner07",
+      "source": "custom/models/ground_modules/ground_corner_07.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockCorner08",
+      "source": "custom/models/ground_modules/ground_corner_08.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockCorner09",
+      "source": "custom/models/ground_modules/ground_corner_09.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockCorner10",
+      "source": "custom/models/ground_modules/ground_corner_10.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockEdge01",
+      "source": "custom/models/ground_modules/ground_edge_01.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockEdge02",
+      "source": "custom/models/ground_modules/ground_edge_02.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockEdge03",
+      "source": "custom/models/ground_modules/ground_edge_03.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockEdge04",
+      "source": "custom/models/ground_modules/ground_edge_04.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockEdge05",
+      "source": "custom/models/ground_modules/ground_edge_05.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockEdge06",
+      "source": "custom/models/ground_modules/ground_edge_06.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockEdge07",
+      "source": "custom/models/ground_modules/ground_edge_07.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockEdge08",
+      "source": "custom/models/ground_modules/ground_edge_08.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockEdge09",
+      "source": "custom/models/ground_modules/ground_edge_09.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockEdge10",
+      "source": "custom/models/ground_modules/ground_edge_10.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockInterior01",
+      "source": "custom/models/ground_modules/ground_interior_01.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockInterior02",
+      "source": "custom/models/ground_modules/ground_interior_02.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockInterior03",
+      "source": "custom/models/ground_modules/ground_interior_03.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockInterior04",
+      "source": "custom/models/ground_modules/ground_interior_04.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockInterior05",
+      "source": "custom/models/ground_modules/ground_interior_05.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockInterior06",
+      "source": "custom/models/ground_modules/ground_interior_06.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockInterior07",
+      "source": "custom/models/ground_modules/ground_interior_07.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockInterior08",
+      "source": "custom/models/ground_modules/ground_interior_08.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockInterior09",
+      "source": "custom/models/ground_modules/ground_interior_09.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockInterior10",
+      "source": "custom/models/ground_modules/ground_interior_10.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquare01",
+      "source": "custom/models/ground_modules/ground_square_island_01.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquare02",
+      "source": "custom/models/ground_modules/ground_square_island_02.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquare03",
+      "source": "custom/models/ground_modules/ground_square_island_03.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquare04",
+      "source": "custom/models/ground_modules/ground_square_island_04.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquare05",
+      "source": "custom/models/ground_modules/ground_square_island_05.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquare06",
+      "source": "custom/models/ground_modules/ground_square_island_06.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquare07",
+      "source": "custom/models/ground_modules/ground_square_island_07.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquare08",
+      "source": "custom/models/ground_modules/ground_square_island_08.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquare09",
+      "source": "custom/models/ground_modules/ground_square_island_09.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquare10",
+      "source": "custom/models/ground_modules/ground_square_island_10.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareEnd01",
+      "source": "custom/models/ground_modules/ground_square_end_01.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareEnd02",
+      "source": "custom/models/ground_modules/ground_square_end_02.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareEnd03",
+      "source": "custom/models/ground_modules/ground_square_end_03.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareEnd04",
+      "source": "custom/models/ground_modules/ground_square_end_04.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareEnd05",
+      "source": "custom/models/ground_modules/ground_square_end_05.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareEnd06",
+      "source": "custom/models/ground_modules/ground_square_end_06.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareEnd07",
+      "source": "custom/models/ground_modules/ground_square_end_07.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareEnd08",
+      "source": "custom/models/ground_modules/ground_square_end_08.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareEnd09",
+      "source": "custom/models/ground_modules/ground_square_end_09.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareEnd10",
+      "source": "custom/models/ground_modules/ground_square_end_10.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareStrip01",
+      "source": "custom/models/ground_modules/ground_square_strip_01.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareStrip02",
+      "source": "custom/models/ground_modules/ground_square_strip_02.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareStrip03",
+      "source": "custom/models/ground_modules/ground_square_strip_03.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareStrip04",
+      "source": "custom/models/ground_modules/ground_square_strip_04.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareStrip05",
+      "source": "custom/models/ground_modules/ground_square_strip_05.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareStrip06",
+      "source": "custom/models/ground_modules/ground_square_strip_06.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareStrip07",
+      "source": "custom/models/ground_modules/ground_square_strip_07.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareStrip08",
+      "source": "custom/models/ground_modules/ground_square_strip_08.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareStrip09",
+      "source": "custom/models/ground_modules/ground_square_strip_09.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareStrip10",
+      "source": "custom/models/ground_modules/ground_square_strip_10.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareCorner01",
+      "source": "custom/models/ground_modules/ground_square_corner_01.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareCorner02",
+      "source": "custom/models/ground_modules/ground_square_corner_02.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareCorner03",
+      "source": "custom/models/ground_modules/ground_square_corner_03.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareCorner04",
+      "source": "custom/models/ground_modules/ground_square_corner_04.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareCorner05",
+      "source": "custom/models/ground_modules/ground_square_corner_05.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareCorner06",
+      "source": "custom/models/ground_modules/ground_square_corner_06.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareCorner07",
+      "source": "custom/models/ground_modules/ground_square_corner_07.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareCorner08",
+      "source": "custom/models/ground_modules/ground_square_corner_08.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareCorner09",
+      "source": "custom/models/ground_modules/ground_square_corner_09.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareCorner10",
+      "source": "custom/models/ground_modules/ground_square_corner_10.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareEdge01",
+      "source": "custom/models/ground_modules/ground_square_edge_01.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareEdge02",
+      "source": "custom/models/ground_modules/ground_square_edge_02.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareEdge03",
+      "source": "custom/models/ground_modules/ground_square_edge_03.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareEdge04",
+      "source": "custom/models/ground_modules/ground_square_edge_04.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareEdge05",
+      "source": "custom/models/ground_modules/ground_square_edge_05.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareEdge06",
+      "source": "custom/models/ground_modules/ground_square_edge_06.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareEdge07",
+      "source": "custom/models/ground_modules/ground_square_edge_07.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareEdge08",
+      "source": "custom/models/ground_modules/ground_square_edge_08.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareEdge09",
+      "source": "custom/models/ground_modules/ground_square_edge_09.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareEdge10",
+      "source": "custom/models/ground_modules/ground_square_edge_10.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareInterior01",
+      "source": "custom/models/ground_modules/ground_square_interior_01.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareInterior02",
+      "source": "custom/models/ground_modules/ground_square_interior_02.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareInterior03",
+      "source": "custom/models/ground_modules/ground_square_interior_03.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareInterior04",
+      "source": "custom/models/ground_modules/ground_square_interior_04.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareInterior05",
+      "source": "custom/models/ground_modules/ground_square_interior_05.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareInterior06",
+      "source": "custom/models/ground_modules/ground_square_interior_06.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareInterior07",
+      "source": "custom/models/ground_modules/ground_square_interior_07.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareInterior08",
+      "source": "custom/models/ground_modules/ground_square_interior_08.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareInterior09",
+      "source": "custom/models/ground_modules/ground_square_interior_09.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockSquareInterior10",
+      "source": "custom/models/ground_modules/ground_square_interior_10.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottom01",
+      "source": "custom/models/ground_modules/ground_bottom_island_01.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottom02",
+      "source": "custom/models/ground_modules/ground_bottom_island_02.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottom03",
+      "source": "custom/models/ground_modules/ground_bottom_island_03.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottom04",
+      "source": "custom/models/ground_modules/ground_bottom_island_04.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottom05",
+      "source": "custom/models/ground_modules/ground_bottom_island_05.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottom06",
+      "source": "custom/models/ground_modules/ground_bottom_island_06.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottom07",
+      "source": "custom/models/ground_modules/ground_bottom_island_07.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottom08",
+      "source": "custom/models/ground_modules/ground_bottom_island_08.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottom09",
+      "source": "custom/models/ground_modules/ground_bottom_island_09.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottom10",
+      "source": "custom/models/ground_modules/ground_bottom_island_10.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomEnd01",
+      "source": "custom/models/ground_modules/ground_bottom_end_01.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomEnd02",
+      "source": "custom/models/ground_modules/ground_bottom_end_02.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomEnd03",
+      "source": "custom/models/ground_modules/ground_bottom_end_03.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomEnd04",
+      "source": "custom/models/ground_modules/ground_bottom_end_04.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomEnd05",
+      "source": "custom/models/ground_modules/ground_bottom_end_05.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomEnd06",
+      "source": "custom/models/ground_modules/ground_bottom_end_06.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomEnd07",
+      "source": "custom/models/ground_modules/ground_bottom_end_07.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomEnd08",
+      "source": "custom/models/ground_modules/ground_bottom_end_08.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomEnd09",
+      "source": "custom/models/ground_modules/ground_bottom_end_09.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomEnd10",
+      "source": "custom/models/ground_modules/ground_bottom_end_10.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomStrip01",
+      "source": "custom/models/ground_modules/ground_bottom_strip_01.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomStrip02",
+      "source": "custom/models/ground_modules/ground_bottom_strip_02.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomStrip03",
+      "source": "custom/models/ground_modules/ground_bottom_strip_03.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomStrip04",
+      "source": "custom/models/ground_modules/ground_bottom_strip_04.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomStrip05",
+      "source": "custom/models/ground_modules/ground_bottom_strip_05.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomStrip06",
+      "source": "custom/models/ground_modules/ground_bottom_strip_06.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomStrip07",
+      "source": "custom/models/ground_modules/ground_bottom_strip_07.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomStrip08",
+      "source": "custom/models/ground_modules/ground_bottom_strip_08.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomStrip09",
+      "source": "custom/models/ground_modules/ground_bottom_strip_09.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomStrip10",
+      "source": "custom/models/ground_modules/ground_bottom_strip_10.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomCorner01",
+      "source": "custom/models/ground_modules/ground_bottom_corner_01.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomCorner02",
+      "source": "custom/models/ground_modules/ground_bottom_corner_02.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomCorner03",
+      "source": "custom/models/ground_modules/ground_bottom_corner_03.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomCorner04",
+      "source": "custom/models/ground_modules/ground_bottom_corner_04.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomCorner05",
+      "source": "custom/models/ground_modules/ground_bottom_corner_05.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomCorner06",
+      "source": "custom/models/ground_modules/ground_bottom_corner_06.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomCorner07",
+      "source": "custom/models/ground_modules/ground_bottom_corner_07.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomCorner08",
+      "source": "custom/models/ground_modules/ground_bottom_corner_08.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomCorner09",
+      "source": "custom/models/ground_modules/ground_bottom_corner_09.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomCorner10",
+      "source": "custom/models/ground_modules/ground_bottom_corner_10.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomEdge01",
+      "source": "custom/models/ground_modules/ground_bottom_edge_01.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomEdge02",
+      "source": "custom/models/ground_modules/ground_bottom_edge_02.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomEdge03",
+      "source": "custom/models/ground_modules/ground_bottom_edge_03.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomEdge04",
+      "source": "custom/models/ground_modules/ground_bottom_edge_04.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomEdge05",
+      "source": "custom/models/ground_modules/ground_bottom_edge_05.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomEdge06",
+      "source": "custom/models/ground_modules/ground_bottom_edge_06.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomEdge07",
+      "source": "custom/models/ground_modules/ground_bottom_edge_07.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomEdge08",
+      "source": "custom/models/ground_modules/ground_bottom_edge_08.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomEdge09",
+      "source": "custom/models/ground_modules/ground_bottom_edge_09.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomEdge10",
+      "source": "custom/models/ground_modules/ground_bottom_edge_10.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomInterior01",
+      "source": "custom/models/ground_modules/ground_bottom_interior_01.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomInterior02",
+      "source": "custom/models/ground_modules/ground_bottom_interior_02.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomInterior03",
+      "source": "custom/models/ground_modules/ground_bottom_interior_03.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomInterior04",
+      "source": "custom/models/ground_modules/ground_bottom_interior_04.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomInterior05",
+      "source": "custom/models/ground_modules/ground_bottom_interior_05.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomInterior06",
+      "source": "custom/models/ground_modules/ground_bottom_interior_06.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomInterior07",
+      "source": "custom/models/ground_modules/ground_bottom_interior_07.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomInterior08",
+      "source": "custom/models/ground_modules/ground_bottom_interior_08.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomInterior09",
+      "source": "custom/models/ground_modules/ground_bottom_interior_09.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomInterior10",
+      "source": "custom/models/ground_modules/ground_bottom_interior_10.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquare01",
+      "source": "custom/models/ground_modules/ground_bottom_square_island_01.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquare02",
+      "source": "custom/models/ground_modules/ground_bottom_square_island_02.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquare03",
+      "source": "custom/models/ground_modules/ground_bottom_square_island_03.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquare04",
+      "source": "custom/models/ground_modules/ground_bottom_square_island_04.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquare05",
+      "source": "custom/models/ground_modules/ground_bottom_square_island_05.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquare06",
+      "source": "custom/models/ground_modules/ground_bottom_square_island_06.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquare07",
+      "source": "custom/models/ground_modules/ground_bottom_square_island_07.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquare08",
+      "source": "custom/models/ground_modules/ground_bottom_square_island_08.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquare09",
+      "source": "custom/models/ground_modules/ground_bottom_square_island_09.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquare10",
+      "source": "custom/models/ground_modules/ground_bottom_square_island_10.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareEnd01",
+      "source": "custom/models/ground_modules/ground_bottom_square_end_01.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareEnd02",
+      "source": "custom/models/ground_modules/ground_bottom_square_end_02.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareEnd03",
+      "source": "custom/models/ground_modules/ground_bottom_square_end_03.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareEnd04",
+      "source": "custom/models/ground_modules/ground_bottom_square_end_04.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareEnd05",
+      "source": "custom/models/ground_modules/ground_bottom_square_end_05.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareEnd06",
+      "source": "custom/models/ground_modules/ground_bottom_square_end_06.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareEnd07",
+      "source": "custom/models/ground_modules/ground_bottom_square_end_07.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareEnd08",
+      "source": "custom/models/ground_modules/ground_bottom_square_end_08.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareEnd09",
+      "source": "custom/models/ground_modules/ground_bottom_square_end_09.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareEnd10",
+      "source": "custom/models/ground_modules/ground_bottom_square_end_10.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareStrip01",
+      "source": "custom/models/ground_modules/ground_bottom_square_strip_01.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareStrip02",
+      "source": "custom/models/ground_modules/ground_bottom_square_strip_02.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareStrip03",
+      "source": "custom/models/ground_modules/ground_bottom_square_strip_03.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareStrip04",
+      "source": "custom/models/ground_modules/ground_bottom_square_strip_04.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareStrip05",
+      "source": "custom/models/ground_modules/ground_bottom_square_strip_05.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareStrip06",
+      "source": "custom/models/ground_modules/ground_bottom_square_strip_06.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareStrip07",
+      "source": "custom/models/ground_modules/ground_bottom_square_strip_07.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareStrip08",
+      "source": "custom/models/ground_modules/ground_bottom_square_strip_08.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareStrip09",
+      "source": "custom/models/ground_modules/ground_bottom_square_strip_09.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareStrip10",
+      "source": "custom/models/ground_modules/ground_bottom_square_strip_10.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareCorner01",
+      "source": "custom/models/ground_modules/ground_bottom_square_corner_01.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareCorner02",
+      "source": "custom/models/ground_modules/ground_bottom_square_corner_02.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareCorner03",
+      "source": "custom/models/ground_modules/ground_bottom_square_corner_03.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareCorner04",
+      "source": "custom/models/ground_modules/ground_bottom_square_corner_04.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareCorner05",
+      "source": "custom/models/ground_modules/ground_bottom_square_corner_05.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareCorner06",
+      "source": "custom/models/ground_modules/ground_bottom_square_corner_06.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareCorner07",
+      "source": "custom/models/ground_modules/ground_bottom_square_corner_07.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareCorner08",
+      "source": "custom/models/ground_modules/ground_bottom_square_corner_08.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareCorner09",
+      "source": "custom/models/ground_modules/ground_bottom_square_corner_09.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareCorner10",
+      "source": "custom/models/ground_modules/ground_bottom_square_corner_10.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareEdge01",
+      "source": "custom/models/ground_modules/ground_bottom_square_edge_01.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareEdge02",
+      "source": "custom/models/ground_modules/ground_bottom_square_edge_02.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareEdge03",
+      "source": "custom/models/ground_modules/ground_bottom_square_edge_03.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareEdge04",
+      "source": "custom/models/ground_modules/ground_bottom_square_edge_04.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareEdge05",
+      "source": "custom/models/ground_modules/ground_bottom_square_edge_05.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareEdge06",
+      "source": "custom/models/ground_modules/ground_bottom_square_edge_06.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareEdge07",
+      "source": "custom/models/ground_modules/ground_bottom_square_edge_07.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareEdge08",
+      "source": "custom/models/ground_modules/ground_bottom_square_edge_08.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareEdge09",
+      "source": "custom/models/ground_modules/ground_bottom_square_edge_09.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareEdge10",
+      "source": "custom/models/ground_modules/ground_bottom_square_edge_10.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareInterior01",
+      "source": "custom/models/ground_modules/ground_bottom_square_interior_01.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareInterior02",
+      "source": "custom/models/ground_modules/ground_bottom_square_interior_02.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareInterior03",
+      "source": "custom/models/ground_modules/ground_bottom_square_interior_03.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareInterior04",
+      "source": "custom/models/ground_modules/ground_bottom_square_interior_04.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareInterior05",
+      "source": "custom/models/ground_modules/ground_bottom_square_interior_05.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareInterior06",
+      "source": "custom/models/ground_modules/ground_bottom_square_interior_06.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareInterior07",
+      "source": "custom/models/ground_modules/ground_bottom_square_interior_07.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareInterior08",
+      "source": "custom/models/ground_modules/ground_bottom_square_interior_08.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareInterior09",
+      "source": "custom/models/ground_modules/ground_bottom_square_interior_09.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "GroundRockBottomSquareInterior10",
+      "source": "custom/models/ground_modules/ground_bottom_square_interior_10.glb",
+      "retained": "Native Blender ground geometry and PBR; export ground_modules.blend with sculpt_ground_shoulders.py; retain authored meshes."
+    },
+    {
+      "name": "LeverBase",
+      "source": "custom/models/lever_base.glb",
+      "output": "custom/pbr/models/LeverBase.glb",
+      "triangles": 1936,
+      "source_vertices": 5808,
+      "output_vertices": 5808,
       "surface_triangles": {
-        "stone": 2301
+        "steel": 1936
       }
+    },
+    {
+      "name": "LeverHandle",
+      "source": "custom/models/lever_handle.glb",
+      "output": "custom/pbr/models/LeverHandle.glb",
+      "triangles": 512,
+      "source_vertices": 1536,
+      "output_vertices": 1536,
+      "surface_triangles": {
+        "rubber": 256,
+        "wood": 256
+      }
+    },
+    {
+      "name": "PulseButtonBase",
+      "source": "custom/models/pulse_button_base.glb",
+      "output": "custom/pbr/models/PulseButtonBase.glb",
+      "triangles": 5246,
+      "source_vertices": 15738,
+      "output_vertices": 15738,
+      "surface_triangles": {
+        "ceramic": 1058,
+        "steel": 4188
+      }
+    },
+    {
+      "name": "PulseButtonCap",
+      "source": "custom/models/pulse_button_cap.glb",
+      "output": "custom/pbr/models/PulseButtonCap.glb",
+      "triangles": 966,
+      "source_vertices": 2898,
+      "output_vertices": 2898,
+      "surface_triangles": {
+        "ceramic": 768,
+        "steel": 198
+      }
+    },
+    {
+      "name": "PressurePlateBase",
+      "source": "custom/models/pressure_plate_base.glb",
+      "output": "custom/pbr/models/PressurePlateBase.glb",
+      "triangles": 1408,
+      "source_vertices": 4224,
+      "output_vertices": 4224,
+      "surface_triangles": {
+        "steel": 1408
+      }
+    },
+    {
+      "name": "PressurePlatePad",
+      "source": "custom/models/pressure_plate_pad.glb",
+      "output": "custom/pbr/models/PressurePlatePad.glb",
+      "triangles": 800,
+      "source_vertices": 2400,
+      "output_vertices": 2400,
+      "surface_triangles": {
+        "ceramic": 576,
+        "steel": 224
+      }
+    },
+    {
+      "name": "TileDecorationPebblesEdge01",
+      "source": "custom/models/tile_decorations/tile_pebbles_edge_01.glb",
+      "output": "custom/pbr/models/TileDecorationPebblesEdge01.glb",
+      "triangles": 444,
+      "source_vertices": 240,
+      "output_vertices": 507,
+      "surface_triangles": {
+        "stone": 444
+      }
+    },
+    {
+      "name": "TileDecorationPebblesEdge02",
+      "source": "custom/models/tile_decorations/tile_pebbles_edge_02.glb",
+      "output": "custom/pbr/models/TileDecorationPebblesEdge02.glb",
+      "triangles": 404,
+      "source_vertices": 218,
+      "output_vertices": 451,
+      "surface_triangles": {
+        "stone": 404
+      }
+    },
+    {
+      "name": "TileDecorationPebblesEdge03",
+      "source": "custom/models/tile_decorations/tile_pebbles_edge_03.glb",
+      "output": "custom/pbr/models/TileDecorationPebblesEdge03.glb",
+      "triangles": 404,
+      "source_vertices": 218,
+      "output_vertices": 454,
+      "surface_triangles": {
+        "stone": 404
+      }
+    },
+    {
+      "name": "TileDecorationPebblesEdge04",
+      "source": "custom/models/tile_decorations/tile_pebbles_edge_04.glb",
+      "output": "custom/pbr/models/TileDecorationPebblesEdge04.glb",
+      "triangles": 380,
+      "source_vertices": 206,
+      "output_vertices": 430,
+      "surface_triangles": {
+        "stone": 380
+      }
+    },
+    {
+      "name": "TileDecorationPebblesCorner01",
+      "source": "custom/models/tile_decorations/tile_pebbles_corner_01.glb",
+      "output": "custom/pbr/models/TileDecorationPebblesCorner01.glb",
+      "triangles": 692,
+      "source_vertices": 374,
+      "output_vertices": 777,
+      "surface_triangles": {
+        "stone": 692
+      }
+    },
+    {
+      "name": "TileDecorationPebblesCorner02",
+      "source": "custom/models/tile_decorations/tile_pebbles_corner_02.glb",
+      "output": "custom/pbr/models/TileDecorationPebblesCorner02.glb",
+      "triangles": 628,
+      "source_vertices": 340,
+      "output_vertices": 709,
+      "surface_triangles": {
+        "stone": 628
+      }
+    },
+    {
+      "name": "TileDecorationPebblesCorner03",
+      "source": "custom/models/tile_decorations/tile_pebbles_corner_03.glb",
+      "output": "custom/pbr/models/TileDecorationPebblesCorner03.glb",
+      "triangles": 708,
+      "source_vertices": 384,
+      "output_vertices": 809,
+      "surface_triangles": {
+        "stone": 708
+      }
+    },
+    {
+      "name": "TileDecorationPebblesCorner04",
+      "source": "custom/models/tile_decorations/tile_pebbles_corner_04.glb",
+      "output": "custom/pbr/models/TileDecorationPebblesCorner04.glb",
+      "triangles": 708,
+      "source_vertices": 384,
+      "output_vertices": 794,
+      "surface_triangles": {
+        "stone": 708
+      }
+    },
+    {
+      "name": "TileDecorationPebblesStrip01",
+      "source": "custom/models/tile_decorations/tile_pebbles_strip_01.glb",
+      "output": "custom/pbr/models/TileDecorationPebblesStrip01.glb",
+      "triangles": 876,
+      "source_vertices": 474,
+      "output_vertices": 997,
+      "surface_triangles": {
+        "stone": 876
+      }
+    },
+    {
+      "name": "TileDecorationPebblesStrip02",
+      "source": "custom/models/tile_decorations/tile_pebbles_strip_02.glb",
+      "output": "custom/pbr/models/TileDecorationPebblesStrip02.glb",
+      "triangles": 824,
+      "source_vertices": 446,
+      "output_vertices": 940,
+      "surface_triangles": {
+        "stone": 824
+      }
+    },
+    {
+      "name": "TileDecorationPebblesStrip03",
+      "source": "custom/models/tile_decorations/tile_pebbles_strip_03.glb",
+      "output": "custom/pbr/models/TileDecorationPebblesStrip03.glb",
+      "triangles": 720,
+      "source_vertices": 390,
+      "output_vertices": 807,
+      "surface_triangles": {
+        "stone": 720
+      }
+    },
+    {
+      "name": "TileDecorationPebblesStrip04",
+      "source": "custom/models/tile_decorations/tile_pebbles_strip_04.glb",
+      "output": "custom/pbr/models/TileDecorationPebblesStrip04.glb",
+      "triangles": 692,
+      "source_vertices": 374,
+      "output_vertices": 783,
+      "surface_triangles": {
+        "stone": 692
+      }
+    },
+    {
+      "name": "TileDecorationPebblesEnd01",
+      "source": "custom/models/tile_decorations/tile_pebbles_end_01.glb",
+      "output": "custom/pbr/models/TileDecorationPebblesEnd01.glb",
+      "triangles": 1020,
+      "source_vertices": 552,
+      "output_vertices": 1153,
+      "surface_triangles": {
+        "stone": 1020
+      }
+    },
+    {
+      "name": "TileDecorationPebblesEnd02",
+      "source": "custom/models/tile_decorations/tile_pebbles_end_02.glb",
+      "output": "custom/pbr/models/TileDecorationPebblesEnd02.glb",
+      "triangles": 1164,
+      "source_vertices": 630,
+      "output_vertices": 1322,
+      "surface_triangles": {
+        "stone": 1164
+      }
+    },
+    {
+      "name": "TileDecorationPebblesEnd03",
+      "source": "custom/models/tile_decorations/tile_pebbles_end_03.glb",
+      "output": "custom/pbr/models/TileDecorationPebblesEnd03.glb",
+      "triangles": 980,
+      "source_vertices": 530,
+      "output_vertices": 1113,
+      "surface_triangles": {
+        "stone": 980
+      }
+    },
+    {
+      "name": "TileDecorationPebblesEnd04",
+      "source": "custom/models/tile_decorations/tile_pebbles_end_04.glb",
+      "output": "custom/pbr/models/TileDecorationPebblesEnd04.glb",
+      "triangles": 1084,
+      "source_vertices": 586,
+      "output_vertices": 1218,
+      "surface_triangles": {
+        "stone": 1084
+      }
+    },
+    {
+      "name": "TileDecorationGrassEdge01",
+      "source": "custom/models/tile_decorations/tile_grass_edge_01.glb",
+      "output": "custom/pbr/models/TileDecorationGrassEdge01.glb",
+      "triangles": 574,
+      "source_vertices": 345,
+      "output_vertices": 827,
+      "surface_triangles": {
+        "foliage": 574
+      }
+    },
+    {
+      "name": "TileDecorationGrassEdge02",
+      "source": "custom/models/tile_decorations/tile_grass_edge_02.glb",
+      "output": "custom/pbr/models/TileDecorationGrassEdge02.glb",
+      "triangles": 626,
+      "source_vertices": 375,
+      "output_vertices": 918,
+      "surface_triangles": {
+        "foliage": 626
+      }
+    },
+    {
+      "name": "TileDecorationGrassEdge03",
+      "source": "custom/models/tile_decorations/tile_grass_edge_03.glb",
+      "output": "custom/pbr/models/TileDecorationGrassEdge03.glb",
+      "triangles": 604,
+      "source_vertices": 362,
+      "output_vertices": 857,
+      "surface_triangles": {
+        "foliage": 604
+      }
+    },
+    {
+      "name": "TileDecorationGrassEdge04",
+      "source": "custom/models/tile_decorations/tile_grass_edge_04.glb",
+      "output": "custom/pbr/models/TileDecorationGrassEdge04.glb",
+      "triangles": 538,
+      "source_vertices": 323,
+      "output_vertices": 800,
+      "surface_triangles": {
+        "foliage": 538
+      }
+    },
+    {
+      "name": "TileDecorationGrassCorner01",
+      "source": "custom/models/tile_decorations/tile_grass_corner_01.glb",
+      "output": "custom/pbr/models/TileDecorationGrassCorner01.glb",
+      "triangles": 1142,
+      "source_vertices": 685,
+      "output_vertices": 1674,
+      "surface_triangles": {
+        "foliage": 1142
+      }
+    },
+    {
+      "name": "TileDecorationGrassCorner02",
+      "source": "custom/models/tile_decorations/tile_grass_corner_02.glb",
+      "output": "custom/pbr/models/TileDecorationGrassCorner02.glb",
+      "triangles": 1092,
+      "source_vertices": 654,
+      "output_vertices": 1569,
+      "surface_triangles": {
+        "foliage": 1092
+      }
+    },
+    {
+      "name": "TileDecorationGrassCorner03",
+      "source": "custom/models/tile_decorations/tile_grass_corner_03.glb",
+      "output": "custom/pbr/models/TileDecorationGrassCorner03.glb",
+      "triangles": 1150,
+      "source_vertices": 689,
+      "output_vertices": 1660,
+      "surface_triangles": {
+        "foliage": 1150
+      }
+    },
+    {
+      "name": "TileDecorationGrassCorner04",
+      "source": "custom/models/tile_decorations/tile_grass_corner_04.glb",
+      "output": "custom/pbr/models/TileDecorationGrassCorner04.glb",
+      "triangles": 1086,
+      "source_vertices": 649,
+      "output_vertices": 1544,
+      "surface_triangles": {
+        "foliage": 1086
+      }
+    },
+    {
+      "name": "TileDecorationGrassStrip01",
+      "source": "custom/models/tile_decorations/tile_grass_strip_01.glb",
+      "output": "custom/pbr/models/TileDecorationGrassStrip01.glb",
+      "triangles": 1216,
+      "source_vertices": 728,
+      "output_vertices": 1753,
+      "surface_triangles": {
+        "foliage": 1216
+      }
+    },
+    {
+      "name": "TileDecorationGrassStrip02",
+      "source": "custom/models/tile_decorations/tile_grass_strip_02.glb",
+      "output": "custom/pbr/models/TileDecorationGrassStrip02.glb",
+      "triangles": 1086,
+      "source_vertices": 649,
+      "output_vertices": 1556,
+      "surface_triangles": {
+        "foliage": 1086
+      }
+    },
+    {
+      "name": "TileDecorationGrassStrip03",
+      "source": "custom/models/tile_decorations/tile_grass_strip_03.glb",
+      "output": "custom/pbr/models/TileDecorationGrassStrip03.glb",
+      "triangles": 1230,
+      "source_vertices": 737,
+      "output_vertices": 1780,
+      "surface_triangles": {
+        "foliage": 1230
+      }
+    },
+    {
+      "name": "TileDecorationGrassStrip04",
+      "source": "custom/models/tile_decorations/tile_grass_strip_04.glb",
+      "output": "custom/pbr/models/TileDecorationGrassStrip04.glb",
+      "triangles": 1160,
+      "source_vertices": 692,
+      "output_vertices": 1657,
+      "surface_triangles": {
+        "foliage": 1160
+      }
+    },
+    {
+      "name": "TileDecorationGrassEnd01",
+      "source": "custom/models/tile_decorations/tile_grass_end_01.glb",
+      "output": "custom/pbr/models/TileDecorationGrassEnd01.glb",
+      "triangles": 1718,
+      "source_vertices": 1029,
+      "output_vertices": 2494,
+      "surface_triangles": {
+        "foliage": 1718
+      }
+    },
+    {
+      "name": "TileDecorationGrassEnd02",
+      "source": "custom/models/tile_decorations/tile_grass_end_02.glb",
+      "output": "custom/pbr/models/TileDecorationGrassEnd02.glb",
+      "triangles": 1530,
+      "source_vertices": 915,
+      "output_vertices": 2215,
+      "surface_triangles": {
+        "foliage": 1530
+      }
+    },
+    {
+      "name": "TileDecorationGrassEnd03",
+      "source": "custom/models/tile_decorations/tile_grass_end_03.glb",
+      "output": "custom/pbr/models/TileDecorationGrassEnd03.glb",
+      "triangles": 1580,
+      "source_vertices": 946,
+      "output_vertices": 2276,
+      "surface_triangles": {
+        "foliage": 1580
+      }
+    },
+    {
+      "name": "TileDecorationGrassEnd04",
+      "source": "custom/models/tile_decorations/tile_grass_end_04.glb",
+      "output": "custom/pbr/models/TileDecorationGrassEnd04.glb",
+      "triangles": 1682,
+      "source_vertices": 1007,
+      "output_vertices": 2439,
+      "surface_triangles": {
+        "foliage": 1682
+      }
+    },
+    {
+      "name": "TileDecorationMossEdge01",
+      "source": "custom/models/tile_decorations/tile_moss_edge_01.glb",
+      "output": "custom/pbr/models/TileDecorationMossEdge01.glb",
+      "triangles": 1350,
+      "source_vertices": 729,
+      "output_vertices": 1511,
+      "surface_triangles": {
+        "foliage": 1350
+      }
+    },
+    {
+      "name": "TileDecorationMossEdge02",
+      "source": "custom/models/tile_decorations/tile_moss_edge_02.glb",
+      "output": "custom/pbr/models/TileDecorationMossEdge02.glb",
+      "triangles": 974,
+      "source_vertices": 527,
+      "output_vertices": 1101,
+      "surface_triangles": {
+        "foliage": 974
+      }
+    },
+    {
+      "name": "TileDecorationMossEdge03",
+      "source": "custom/models/tile_decorations/tile_moss_edge_03.glb",
+      "output": "custom/pbr/models/TileDecorationMossEdge03.glb",
+      "triangles": 512,
+      "source_vertices": 278,
+      "output_vertices": 585,
+      "surface_triangles": {
+        "foliage": 512
+      }
+    },
+    {
+      "name": "TileDecorationMossEdge04",
+      "source": "custom/models/tile_decorations/tile_moss_edge_04.glb",
+      "output": "custom/pbr/models/TileDecorationMossEdge04.glb",
+      "triangles": 1118,
+      "source_vertices": 605,
+      "output_vertices": 1269,
+      "surface_triangles": {
+        "foliage": 1118
+      }
+    },
+    {
+      "name": "TileDecorationMossCorner01",
+      "source": "custom/models/tile_decorations/tile_moss_corner_01.glb",
+      "output": "custom/pbr/models/TileDecorationMossCorner01.glb",
+      "triangles": 1398,
+      "source_vertices": 759,
+      "output_vertices": 1585,
+      "surface_triangles": {
+        "foliage": 1398
+      }
+    },
+    {
+      "name": "TileDecorationMossCorner02",
+      "source": "custom/models/tile_decorations/tile_moss_corner_02.glb",
+      "output": "custom/pbr/models/TileDecorationMossCorner02.glb",
+      "triangles": 1604,
+      "source_vertices": 866,
+      "output_vertices": 1794,
+      "surface_triangles": {
+        "foliage": 1604
+      }
+    },
+    {
+      "name": "TileDecorationMossCorner03",
+      "source": "custom/models/tile_decorations/tile_moss_corner_03.glb",
+      "output": "custom/pbr/models/TileDecorationMossCorner03.glb",
+      "triangles": 1426,
+      "source_vertices": 775,
+      "output_vertices": 1631,
+      "surface_triangles": {
+        "foliage": 1426
+      }
+    },
+    {
+      "name": "TileDecorationMossCorner04",
+      "source": "custom/models/tile_decorations/tile_moss_corner_04.glb",
+      "output": "custom/pbr/models/TileDecorationMossCorner04.glb",
+      "triangles": 1504,
+      "source_vertices": 814,
+      "output_vertices": 1698,
+      "surface_triangles": {
+        "foliage": 1504
+      }
+    },
+    {
+      "name": "TileDecorationMossStrip01",
+      "source": "custom/models/tile_decorations/tile_moss_strip_01.glb",
+      "output": "custom/pbr/models/TileDecorationMossStrip01.glb",
+      "triangles": 1666,
+      "source_vertices": 901,
+      "output_vertices": 1872,
+      "surface_triangles": {
+        "foliage": 1666
+      }
+    },
+    {
+      "name": "TileDecorationMossStrip02",
+      "source": "custom/models/tile_decorations/tile_moss_strip_02.glb",
+      "output": "custom/pbr/models/TileDecorationMossStrip02.glb",
+      "triangles": 2302,
+      "source_vertices": 1249,
+      "output_vertices": 2602,
+      "surface_triangles": {
+        "foliage": 2302
+      }
+    },
+    {
+      "name": "TileDecorationMossStrip03",
+      "source": "custom/models/tile_decorations/tile_moss_strip_03.glb",
+      "output": "custom/pbr/models/TileDecorationMossStrip03.glb",
+      "triangles": 1844,
+      "source_vertices": 998,
+      "output_vertices": 2082,
+      "surface_triangles": {
+        "foliage": 1844
+      }
+    },
+    {
+      "name": "TileDecorationMossStrip04",
+      "source": "custom/models/tile_decorations/tile_moss_strip_04.glb",
+      "output": "custom/pbr/models/TileDecorationMossStrip04.glb",
+      "triangles": 1942,
+      "source_vertices": 1051,
+      "output_vertices": 2175,
+      "surface_triangles": {
+        "foliage": 1942
+      }
+    },
+    {
+      "name": "TileDecorationMossEnd01",
+      "source": "custom/models/tile_decorations/tile_moss_end_01.glb",
+      "output": "custom/pbr/models/TileDecorationMossEnd01.glb",
+      "triangles": 1916,
+      "source_vertices": 1040,
+      "output_vertices": 2183,
+      "surface_triangles": {
+        "foliage": 1916
+      }
+    },
+    {
+      "name": "TileDecorationMossEnd02",
+      "source": "custom/models/tile_decorations/tile_moss_end_02.glb",
+      "output": "custom/pbr/models/TileDecorationMossEnd02.glb",
+      "triangles": 1576,
+      "source_vertices": 850,
+      "output_vertices": 1751,
+      "surface_triangles": {
+        "foliage": 1576
+      }
+    },
+    {
+      "name": "TileDecorationMossEnd03",
+      "source": "custom/models/tile_decorations/tile_moss_end_03.glb",
+      "output": "custom/pbr/models/TileDecorationMossEnd03.glb",
+      "triangles": 2346,
+      "source_vertices": 1269,
+      "output_vertices": 2639,
+      "surface_triangles": {
+        "foliage": 2346
+      }
+    },
+    {
+      "name": "TileDecorationMossEnd04",
+      "source": "custom/models/tile_decorations/tile_moss_end_04.glb",
+      "output": "custom/pbr/models/TileDecorationMossEnd04.glb",
+      "triangles": 2242,
+      "source_vertices": 1213,
+      "output_vertices": 2535,
+      "surface_triangles": {
+        "foliage": 2242
+      }
+    },
+    {
+      "name": "TileDecorationLeavesEdge01",
+      "source": "custom/models/tile_decorations/tile_leaves_edge_01.glb",
+      "output": "custom/pbr/models/TileDecorationLeavesEdge01.glb",
+      "triangles": 448,
+      "source_vertices": 252,
+      "output_vertices": 392,
+      "surface_triangles": {
+        "foliage": 448
+      }
+    },
+    {
+      "name": "TileDecorationLeavesEdge02",
+      "source": "custom/models/tile_decorations/tile_leaves_edge_02.glb",
+      "output": "custom/pbr/models/TileDecorationLeavesEdge02.glb",
+      "triangles": 448,
+      "source_vertices": 252,
+      "output_vertices": 392,
+      "surface_triangles": {
+        "foliage": 448
+      }
+    },
+    {
+      "name": "TileDecorationLeavesEdge03",
+      "source": "custom/models/tile_decorations/tile_leaves_edge_03.glb",
+      "output": "custom/pbr/models/TileDecorationLeavesEdge03.glb",
+      "triangles": 512,
+      "source_vertices": 288,
+      "output_vertices": 448,
+      "surface_triangles": {
+        "foliage": 512
+      }
+    },
+    {
+      "name": "TileDecorationLeavesEdge04",
+      "source": "custom/models/tile_decorations/tile_leaves_edge_04.glb",
+      "output": "custom/pbr/models/TileDecorationLeavesEdge04.glb",
+      "triangles": 416,
+      "source_vertices": 234,
+      "output_vertices": 364,
+      "surface_triangles": {
+        "foliage": 416
+      }
+    },
+    {
+      "name": "TileDecorationLeavesCorner01",
+      "source": "custom/models/tile_decorations/tile_leaves_corner_01.glb",
+      "output": "custom/pbr/models/TileDecorationLeavesCorner01.glb",
+      "triangles": 864,
+      "source_vertices": 486,
+      "output_vertices": 756,
+      "surface_triangles": {
+        "foliage": 864
+      }
+    },
+    {
+      "name": "TileDecorationLeavesCorner02",
+      "source": "custom/models/tile_decorations/tile_leaves_corner_02.glb",
+      "output": "custom/pbr/models/TileDecorationLeavesCorner02.glb",
+      "triangles": 896,
+      "source_vertices": 504,
+      "output_vertices": 784,
+      "surface_triangles": {
+        "foliage": 896
+      }
+    },
+    {
+      "name": "TileDecorationLeavesCorner03",
+      "source": "custom/models/tile_decorations/tile_leaves_corner_03.glb",
+      "output": "custom/pbr/models/TileDecorationLeavesCorner03.glb",
+      "triangles": 864,
+      "source_vertices": 486,
+      "output_vertices": 756,
+      "surface_triangles": {
+        "foliage": 864
+      }
+    },
+    {
+      "name": "TileDecorationLeavesCorner04",
+      "source": "custom/models/tile_decorations/tile_leaves_corner_04.glb",
+      "output": "custom/pbr/models/TileDecorationLeavesCorner04.glb",
+      "triangles": 928,
+      "source_vertices": 522,
+      "output_vertices": 812,
+      "surface_triangles": {
+        "foliage": 928
+      }
+    },
+    {
+      "name": "TileDecorationLeavesStrip01",
+      "source": "custom/models/tile_decorations/tile_leaves_strip_01.glb",
+      "output": "custom/pbr/models/TileDecorationLeavesStrip01.glb",
+      "triangles": 896,
+      "source_vertices": 504,
+      "output_vertices": 784,
+      "surface_triangles": {
+        "foliage": 896
+      }
+    },
+    {
+      "name": "TileDecorationLeavesStrip02",
+      "source": "custom/models/tile_decorations/tile_leaves_strip_02.glb",
+      "output": "custom/pbr/models/TileDecorationLeavesStrip02.glb",
+      "triangles": 832,
+      "source_vertices": 468,
+      "output_vertices": 728,
+      "surface_triangles": {
+        "foliage": 832
+      }
+    },
+    {
+      "name": "TileDecorationLeavesStrip03",
+      "source": "custom/models/tile_decorations/tile_leaves_strip_03.glb",
+      "output": "custom/pbr/models/TileDecorationLeavesStrip03.glb",
+      "triangles": 928,
+      "source_vertices": 522,
+      "output_vertices": 812,
+      "surface_triangles": {
+        "foliage": 928
+      }
+    },
+    {
+      "name": "TileDecorationLeavesStrip04",
+      "source": "custom/models/tile_decorations/tile_leaves_strip_04.glb",
+      "output": "custom/pbr/models/TileDecorationLeavesStrip04.glb",
+      "triangles": 832,
+      "source_vertices": 468,
+      "output_vertices": 728,
+      "surface_triangles": {
+        "foliage": 832
+      }
+    },
+    {
+      "name": "TileDecorationLeavesEnd01",
+      "source": "custom/models/tile_decorations/tile_leaves_end_01.glb",
+      "output": "custom/pbr/models/TileDecorationLeavesEnd01.glb",
+      "triangles": 1312,
+      "source_vertices": 738,
+      "output_vertices": 1148,
+      "surface_triangles": {
+        "foliage": 1312
+      }
+    },
+    {
+      "name": "TileDecorationLeavesEnd02",
+      "source": "custom/models/tile_decorations/tile_leaves_end_02.glb",
+      "output": "custom/pbr/models/TileDecorationLeavesEnd02.glb",
+      "triangles": 1312,
+      "source_vertices": 738,
+      "output_vertices": 1148,
+      "surface_triangles": {
+        "foliage": 1312
+      }
+    },
+    {
+      "name": "TileDecorationLeavesEnd03",
+      "source": "custom/models/tile_decorations/tile_leaves_end_03.glb",
+      "output": "custom/pbr/models/TileDecorationLeavesEnd03.glb",
+      "triangles": 1280,
+      "source_vertices": 720,
+      "output_vertices": 1120,
+      "surface_triangles": {
+        "foliage": 1280
+      }
+    },
+    {
+      "name": "TileDecorationLeavesEnd04",
+      "source": "custom/models/tile_decorations/tile_leaves_end_04.glb",
+      "output": "custom/pbr/models/TileDecorationLeavesEnd04.glb",
+      "triangles": 1408,
+      "source_vertices": 792,
+      "output_vertices": 1232,
+      "surface_triangles": {
+        "foliage": 1408
+      }
+    },
+    {
+      "name": "TileDecorationFenceSlats01",
+      "source": "custom/models/fences/fence_slats_01.glb",
+      "output": "custom/pbr/models/TileDecorationFenceSlats01.glb",
+      "triangles": 1152,
+      "source_vertices": 1796,
+      "output_vertices": 1920,
+      "surface_triangles": {
+        "wood": 1152
+      }
+    },
+    {
+      "name": "TileDecorationFenceSlats02",
+      "source": "custom/models/fences/fence_slats_02.glb",
+      "output": "custom/pbr/models/TileDecorationFenceSlats02.glb",
+      "triangles": 1152,
+      "source_vertices": 1800,
+      "output_vertices": 1876,
+      "surface_triangles": {
+        "wood": 1152
+      }
+    },
+    {
+      "name": "TileDecorationFenceSlats03",
+      "source": "custom/models/fences/fence_slats_03.glb",
+      "output": "custom/pbr/models/TileDecorationFenceSlats03.glb",
+      "triangles": 864,
+      "source_vertices": 1350,
+      "output_vertices": 1382,
+      "surface_triangles": {
+        "wood": 864
+      }
+    },
+    {
+      "name": "TileDecorationFenceSlats04",
+      "source": "custom/models/fences/fence_slats_04.glb",
+      "output": "custom/pbr/models/TileDecorationFenceSlats04.glb",
+      "triangles": 1728,
+      "source_vertices": 2820,
+      "output_vertices": 2924,
+      "surface_triangles": {
+        "wood": 1728
+      }
+    },
+    {
+      "name": "TileDecorationFencePost01",
+      "source": "custom/models/fences/fence_post_01.glb",
+      "output": "custom/pbr/models/TileDecorationFencePost01.glb",
+      "triangles": 420,
+      "source_vertices": 784,
+      "output_vertices": 814,
+      "surface_triangles": {
+        "steel": 312,
+        "wood": 108
+      }
+    },
+    {
+      "name": "TileDecorationFencePost02",
+      "source": "custom/models/fences/fence_post_02.glb",
+      "output": "custom/pbr/models/TileDecorationFencePost02.glb",
+      "triangles": 420,
+      "source_vertices": 784,
+      "output_vertices": 806,
+      "surface_triangles": {
+        "steel": 312,
+        "wood": 108
+      }
+    },
+    {
+      "name": "TileDecorationFencePost03",
+      "source": "custom/models/fences/fence_post_03.glb",
+      "output": "custom/pbr/models/TileDecorationFencePost03.glb",
+      "triangles": 420,
+      "source_vertices": 784,
+      "output_vertices": 824,
+      "surface_triangles": {
+        "steel": 312,
+        "wood": 108
+      }
+    },
+    {
+      "name": "TileDecorationFencePost04",
+      "source": "custom/models/fences/fence_post_04.glb",
+      "output": "custom/pbr/models/TileDecorationFencePost04.glb",
+      "triangles": 420,
+      "source_vertices": 784,
+      "output_vertices": 816,
+      "surface_triangles": {
+        "steel": 312,
+        "wood": 108
+      }
+    },
+    {
+      "name": "BeamEmitterGreen",
+      "source": "custom/models/beam_emitter_green.glb",
+      "output": "custom/pbr/models/BeamEmitterGreen.glb",
+      "triangles": 599,
+      "source_vertices": 1797,
+      "output_vertices": 1797,
+      "surface_triangles": {
+        "brass": 240,
+        "glass": 52,
+        "paint": 19,
+        "steel": 288
+      }
+    },
+    {
+      "name": "BeamEmitterOrange",
+      "source": "custom/models/beam_emitter_orange.glb",
+      "output": "custom/pbr/models/BeamEmitterOrange.glb",
+      "triangles": 599,
+      "source_vertices": 1797,
+      "output_vertices": 1797,
+      "surface_triangles": {
+        "brass": 240,
+        "glass": 52,
+        "paint": 19,
+        "steel": 288
+      }
+    },
+    {
+      "name": "BeamEmitterPink",
+      "source": "custom/models/beam_emitter_pink.glb",
+      "output": "custom/pbr/models/BeamEmitterPink.glb",
+      "triangles": 599,
+      "source_vertices": 1797,
+      "output_vertices": 1797,
+      "surface_triangles": {
+        "brass": 240,
+        "glass": 52,
+        "paint": 19,
+        "steel": 288
+      }
+    },
+    {
+      "name": "BeamEmitterBlue",
+      "source": "custom/models/beam_emitter_blue.glb",
+      "output": "custom/pbr/models/BeamEmitterBlue.glb",
+      "triangles": 599,
+      "source_vertices": 1797,
+      "output_vertices": 1797,
+      "surface_triangles": {
+        "brass": 240,
+        "glass": 52,
+        "paint": 19,
+        "steel": 288
+      }
+    },
+    {
+      "name": "BeamEmitterYellow",
+      "source": "custom/models/beam_emitter_yellow.glb",
+      "output": "custom/pbr/models/BeamEmitterYellow.glb",
+      "triangles": 599,
+      "source_vertices": 1797,
+      "output_vertices": 1797,
+      "surface_triangles": {
+        "brass": 240,
+        "glass": 52,
+        "paint": 19,
+        "steel": 288
+      }
+    },
+    {
+      "name": "BeamEmitterRed",
+      "source": "custom/models/beam_emitter_red.glb",
+      "output": "custom/pbr/models/BeamEmitterRed.glb",
+      "triangles": 599,
+      "source_vertices": 1797,
+      "output_vertices": 1797,
+      "surface_triangles": {
+        "brass": 240,
+        "glass": 52,
+        "paint": 19,
+        "steel": 288
+      }
+    },
+    {
+      "name": "Gem",
+      "source": "custom/models/gem.glb",
+      "output": "custom/pbr/models/Gem.glb",
+      "triangles": 128,
+      "source_vertices": 384,
+      "output_vertices": 384,
+      "surface_triangles": {
+        "glass": 128
+      }
+    },
+    {
+      "name": "GemReceiver",
+      "source": "custom/models/gem_receiver.glb",
+      "output": "custom/pbr/models/GemReceiver.glb",
+      "triangles": 464,
+      "source_vertices": 1392,
+      "output_vertices": 1392,
+      "surface_triangles": {
+        "brass": 296,
+        "ceramic": 64,
+        "steel": 104
+      }
+    },
+    {
+      "name": "GemReceiverActive",
+      "source": "custom/models/gem_receiver_active.glb",
+      "output": "custom/pbr/models/GemReceiverActive.glb",
+      "triangles": 464,
+      "source_vertices": 1392,
+      "output_vertices": 1392,
+      "surface_triangles": {
+        "brass": 296,
+        "ceramic": 64,
+        "steel": 104
+      }
+    },
+    {
+      "name": "BeamEmitterGreenOff",
+      "source": "custom/models/beam_emitter_green_off.glb",
+      "output": "custom/pbr/models/BeamEmitterGreenOff.glb",
+      "triangles": 599,
+      "source_vertices": 1797,
+      "output_vertices": 1797,
+      "surface_triangles": {
+        "brass": 240,
+        "glass": 52,
+        "paint": 19,
+        "steel": 288
+      }
+    },
+    {
+      "name": "BeamEmitterOrangeOff",
+      "source": "custom/models/beam_emitter_orange_off.glb",
+      "output": "custom/pbr/models/BeamEmitterOrangeOff.glb",
+      "triangles": 599,
+      "source_vertices": 1797,
+      "output_vertices": 1797,
+      "surface_triangles": {
+        "brass": 240,
+        "glass": 52,
+        "paint": 19,
+        "steel": 288
+      }
+    },
+    {
+      "name": "BeamEmitterPinkOff",
+      "source": "custom/models/beam_emitter_pink_off.glb",
+      "output": "custom/pbr/models/BeamEmitterPinkOff.glb",
+      "triangles": 599,
+      "source_vertices": 1797,
+      "output_vertices": 1797,
+      "surface_triangles": {
+        "brass": 240,
+        "glass": 52,
+        "paint": 19,
+        "steel": 288
+      }
+    },
+    {
+      "name": "BeamEmitterBlueOff",
+      "source": "custom/models/beam_emitter_blue_off.glb",
+      "output": "custom/pbr/models/BeamEmitterBlueOff.glb",
+      "triangles": 599,
+      "source_vertices": 1797,
+      "output_vertices": 1797,
+      "surface_triangles": {
+        "brass": 240,
+        "glass": 52,
+        "paint": 19,
+        "steel": 288
+      }
+    },
+    {
+      "name": "BeamEmitterYellowOff",
+      "source": "custom/models/beam_emitter_yellow_off.glb",
+      "output": "custom/pbr/models/BeamEmitterYellowOff.glb",
+      "triangles": 599,
+      "source_vertices": 1797,
+      "output_vertices": 1797,
+      "surface_triangles": {
+        "brass": 240,
+        "glass": 52,
+        "paint": 19,
+        "steel": 288
+      }
+    },
+    {
+      "name": "BeamEmitterRedOff",
+      "source": "custom/models/beam_emitter_red_off.glb",
+      "output": "custom/pbr/models/BeamEmitterRedOff.glb",
+      "triangles": 599,
+      "source_vertices": 1797,
+      "output_vertices": 1797,
+      "surface_triangles": {
+        "brass": 240,
+        "glass": 52,
+        "paint": 19,
+        "steel": 288
+      }
+    },
+    {
+      "name": "Mirror",
+      "source": "custom/models/mirror.glb",
+      "output": "custom/pbr/models/Mirror.glb",
+      "triangles": 626,
+      "source_vertices": 1878,
+      "output_vertices": 1878,
+      "surface_triangles": {
+        "glass": 35,
+        "paint": 124,
+        "wood": 467
+      }
+    },
+    {
+      "name": "MagicMirror",
+      "source": "custom/models/magic_mirror.glb",
+      "output": "custom/pbr/models/MagicMirror.glb",
+      "triangles": 1071,
+      "source_vertices": 3213,
+      "output_vertices": 3213,
+      "surface_triangles": {
+        "ceramic": 253,
+        "glass": 79,
+        "steel": 739
+      }
+    },
+    {
+      "name": "EdgeFence",
+      "source": "custom/models/edge_fence.glb",
+      "output": "custom/pbr/models/EdgeFence.glb",
+      "triangles": 1088,
+      "source_vertices": 3264,
+      "output_vertices": 3264,
+      "surface_triangles": {
+        "brass": 384,
+        "steel": 704
+      }
+    },
+    {
+      "name": "CrumblingFloor",
+      "source": "custom/models/crumbling_floor.glb",
+      "output": "custom/pbr/models/CrumblingFloor.glb",
+      "triangles": 732,
+      "source_vertices": 2196,
+      "output_vertices": 2196,
+      "surface_triangles": {
+        "stone": 732
+      }
+    },
+    {
+      "name": "CrumblingFloorShards",
+      "source": "custom/models/crumbling_floor.glb",
+      "output": "custom/pbr/models/CrumblingFloor.glb",
+      "triangles": 732,
+      "source_vertices": 2196,
+      "output_vertices": 2196,
+      "surface_triangles": {
+        "stone": 732
+      }
+    },
+    {
+      "name": "BackgroundIsland01",
+      "source": "custom/models/background_islands/BackgroundIsland01.glb",
+      "retained": "Background island kit, painted with vertex colours by tools/make_background_islands.py; it has no PBR maps."
+    },
+    {
+      "name": "BackgroundIsland01_rocks",
+      "source": "custom/models/background_islands/BackgroundIsland01_rocks.glb",
+      "retained": "Background island kit, painted with vertex colours by tools/make_background_islands.py; it has no PBR maps."
+    },
+    {
+      "name": "BackgroundIsland01_far",
+      "source": "custom/models/background_islands/BackgroundIsland01_far.glb",
+      "retained": "Background island kit, painted with vertex colours by tools/make_background_islands.py; it has no PBR maps."
+    },
+    {
+      "name": "BackgroundIsland02",
+      "source": "custom/models/background_islands/BackgroundIsland02.glb",
+      "retained": "Background island kit, painted with vertex colours by tools/make_background_islands.py; it has no PBR maps."
+    },
+    {
+      "name": "BackgroundIsland02_rocks",
+      "source": "custom/models/background_islands/BackgroundIsland02_rocks.glb",
+      "retained": "Background island kit, painted with vertex colours by tools/make_background_islands.py; it has no PBR maps."
+    },
+    {
+      "name": "BackgroundIsland02_far",
+      "source": "custom/models/background_islands/BackgroundIsland02_far.glb",
+      "retained": "Background island kit, painted with vertex colours by tools/make_background_islands.py; it has no PBR maps."
+    },
+    {
+      "name": "BackgroundIsland03",
+      "source": "custom/models/background_islands/BackgroundIsland03.glb",
+      "retained": "Background island kit, painted with vertex colours by tools/make_background_islands.py; it has no PBR maps."
+    },
+    {
+      "name": "BackgroundIsland03_rocks",
+      "source": "custom/models/background_islands/BackgroundIsland03_rocks.glb",
+      "retained": "Background island kit, painted with vertex colours by tools/make_background_islands.py; it has no PBR maps."
+    },
+    {
+      "name": "BackgroundIsland03_far",
+      "source": "custom/models/background_islands/BackgroundIsland03_far.glb",
+      "retained": "Background island kit, painted with vertex colours by tools/make_background_islands.py; it has no PBR maps."
+    },
+    {
+      "name": "BackgroundTree01",
+      "source": "custom/models/background_islands/BackgroundTree01.glb",
+      "retained": "Background island kit, painted with vertex colours by tools/make_background_islands.py; it has no PBR maps."
+    },
+    {
+      "name": "BackgroundTree02",
+      "source": "custom/models/background_islands/BackgroundTree02.glb",
+      "retained": "Background island kit, painted with vertex colours by tools/make_background_islands.py; it has no PBR maps."
+    },
+    {
+      "name": "BackgroundTree03",
+      "source": "custom/models/background_islands/BackgroundTree03.glb",
+      "retained": "Background island kit, painted with vertex colours by tools/make_background_islands.py; it has no PBR maps."
+    },
+    {
+      "name": "BackgroundTree04",
+      "source": "custom/models/background_islands/BackgroundTree04.glb",
+      "retained": "Background island kit, painted with vertex colours by tools/make_background_islands.py; it has no PBR maps."
+    },
+    {
+      "name": "BackgroundTree05",
+      "source": "custom/models/background_islands/BackgroundTree05.glb",
+      "retained": "Background island kit, painted with vertex colours by tools/make_background_islands.py; it has no PBR maps."
+    },
+    {
+      "name": "BackgroundTree06",
+      "source": "custom/models/background_islands/BackgroundTree06.glb",
+      "retained": "Background island kit, painted with vertex colours by tools/make_background_islands.py; it has no PBR maps."
+    },
+    {
+      "name": "BackgroundPond",
+      "source": "custom/models/background_islands/BackgroundPond.glb",
+      "retained": "Background island kit, painted with vertex colours by tools/make_background_islands.py; it has no PBR maps."
     }
   ],
   "attachments": [
@@ -772,5 +3449,6 @@
         "wood": 80
       }
     }
-  ]
+  ],
+  "legacy_models": []
 }

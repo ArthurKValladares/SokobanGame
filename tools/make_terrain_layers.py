@@ -72,6 +72,14 @@ LAYERS = {
     "rock_white_marble": ("GroundWhiteMarble", "rock"),
 }
 
+# Albedos already registered from custom/textures that had no companions.
+# Only their normal and ORM maps are written here; the albedo is left as it
+# is (1254 square, seamless), and its height is estimated the same way.
+EXISTING = {
+    "autumn_grass": ("GroundAutumnGrass", "grass"),
+    "autumn_rock": ("GroundAutumnRock", "rock"),
+}
+
 
 def blur(a, sigma):
     f = np.fft.fftfreq(a.shape[0])
@@ -113,6 +121,9 @@ def encode(rgb, profile):
 
 
 def save_image(path, pixels):
+    # Compare pixels, not bytes: a file re-encoded by another tool keeps its bytes.
+    if path.exists() and np.array_equal(np.asarray(Image.open(path)), pixels):
+        return
     encoded = io.BytesIO()
     Image.fromarray(pixels).save(encoded, format="PNG")
     raw = encoded.getvalue()
@@ -155,6 +166,17 @@ def main():
             if name + suffix not in known:
                 companions.append(entry_text(name + suffix, f"custom/pbr/ground_{stem}_{kind}.png", True))
         print(f"{name}: {SIZE}x{SIZE} albedo, normal and ORM ({profile})")
+    for stem, (name, profile) in EXISTING.items():
+        rgb = np.asarray(Image.open(ASSETS / f"custom/textures/ground_{stem}.png").convert("RGB"))
+        if rgb.shape[:2] != (SIZE, SIZE):
+            rgb = periodic_resample(rgb, SIZE)
+        normal, orm = encode(rgb, profile)
+        save_image(ASSETS / f"custom/pbr/ground_{stem}_normal.png", normal)
+        save_image(ASSETS / f"custom/pbr/ground_{stem}_orm.png", orm)
+        for suffix, kind in (("Normal", "normal"), ("Orm", "orm")):
+            if name + suffix not in known:
+                companions.append(entry_text(name + suffix, f"custom/pbr/ground_{stem}_{kind}.png", True))
+        print(f"{name}: {SIZE}x{SIZE} normal and ORM for the existing albedo ({profile})")
     if albedos:
         text = insert_after(text, "GroundAutumnRock", albedos)
     if companions:

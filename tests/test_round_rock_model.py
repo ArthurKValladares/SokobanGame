@@ -79,16 +79,17 @@ class RoundRockModelTests(unittest.TestCase):
         manifest = json.loads((ROOT / "assets/manifest.json").read_text())
         regular = next(m for m in manifest["models"] if m["name"] == "Stone")
         model = next(m for m in manifest["models"] if m["name"] == "RoundRock")
-        self.assertEqual(model["path"], "custom/models/round_rock.glb")
+        self.assertEqual(model["path"], "custom/pbr/models/RoundRock.glb")
         self.assertEqual(model["preserveAspectRatio"], regular["preserveAspectRatio"])
         tile = next(t for t in manifest["tiles"] if t["tile"] == "Round Rock")
         regular_tile = next(t for t in manifest["tiles"] if t["tile"] == "Rock")
         self.assertEqual(tile["model"], "RoundRock")
         self.assertEqual(tile["scale"], regular_tile["scale"])
         ownership = json.loads((ROOT / "tools/pbr_art_pass.json").read_text())
-        retained = next(m for m in ownership["models"] if m["name"] == "RoundRock")
-        self.assertEqual(retained["ownership"], "retained")
-        self.assertEqual(retained["source"], model["path"])
+        spec = next(m for m in ownership["models"] if m["name"] == "RoundRock")
+        self.assertEqual(spec["ownership"], "generated")
+        self.assertTrue(spec["preserve_factors"])
+        self.assertEqual(spec["source"], "custom/models/round_rock.glb")
 
 
 if __name__ == "__main__":

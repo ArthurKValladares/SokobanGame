@@ -180,9 +180,13 @@ class PbrOwnershipTests(unittest.TestCase):
                 self.assertTrue(specs[name]["skip"])
         self.assertEqual(definitions["GroundRock01"]["path"],
                          "custom/models/ground_modules/ground_island_01.glb")
-        for name in ["Stone", *(f"WallStone{index:02}" for index in range(1, 9))]:
+        for name in (f"WallStone{index:02}" for index in range(1, 9)):
             self.assertEqual(specs[name]["ownership"], "retained")
             self.assertEqual(specs[name]["source"], definitions[name]["path"])
+        # The painted boulder keeps its art: detail maps only, authored factors.
+        self.assertEqual(specs["Stone"]["ownership"], "generated")
+        self.assertTrue(specs["Stone"]["preserve_factors"])
+        self.assertEqual(specs["Stone"]["source"], "custom/models/chunky_boulder.glb")
         legacy = config.get("legacy_models", [])
         self.assertEqual({spec["name"] for spec in legacy},
                          {f"LegacyGroundRock{index:02}" for index in range(1, 11)})

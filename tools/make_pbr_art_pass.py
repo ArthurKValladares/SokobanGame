@@ -26,6 +26,11 @@ OUTPUT = ASSETS / "custom/pbr"
 CELL = 256
 GUTTER = 24
 SIZE = CELL * 4
+# A model with "preserve_factors" keeps its authored metallic and roughness
+# factors. Its packed map carries the same cavity AO, a roughness multiplier
+# centred on DETAIL_ROUGHNESS (the factor is divided by it) and full metal,
+# so the authored scalars still decide the response and the map adds grain.
+DETAIL_ROUGHNESS = .94
 
 
 def save_text(path, text):
@@ -49,6 +54,7 @@ def make_maps(config):
     source = Image.open(OUTPUT / "surface_height_source.png").convert("L")
     normal = np.zeros((SIZE, SIZE, 3), dtype=np.uint8)
     orm = np.zeros_like(normal)
+    detail_orm = np.zeros_like(normal)
     emissive = np.zeros_like(normal)
     for index, profile in enumerate(config["profiles"]):
         x, y = index % 4, index // 4
@@ -70,6 +76,9 @@ def make_maps(config):
         packed[..., 0] = np.rint((1 - profile["cavity"] * np.maximum(-h, 0) * 2) * 255)
         packed[..., 1] = np.rint(np.clip(profile["roughness"] + h * .06, .08, 1) * 255)
         packed[..., 2] = round(profile["metallic"] * 255)
+        detail = packed.copy()
+        detail[..., 1] = np.rint(np.clip(DETAIL_ROUGHNESS + h * .06, 0, 1) * 255)
+        detail[..., 2] = 255
         e = np.zeros_like(n)
         if profile["name"] == "display":
             e[:] = (110, 175, 200)
@@ -77,6 +86,7 @@ def make_maps(config):
         pad = ((GUTTER, GUTTER), (GUTTER, GUTTER), (0, 0))
         normal[region] = np.pad(n, pad, mode="edge")
         orm[region] = np.pad(packed, pad, mode="edge")
+        detail_orm[region] = np.pad(detail, pad, mode="edge")
         emissive[region] = np.pad(e, pad, mode="edge")
         if profile["name"] == "rubber":
             # The conveyor belt's UV0 scrolls. Give it its own repeating maps
@@ -91,6 +101,7 @@ def make_maps(config):
             save_image(OUTPUT / "belt_orm.png", np.full_like(n, (255, 237, 0)))
     save_image(OUTPUT / "surface_normal.png", normal)
     save_image(OUTPUT / "surface_orm.png", orm)
+    save_image(OUTPUT / "surface_detail_orm.png", detail_orm)
     save_image(OUTPUT / "surface_emissive.png", emissive)
 
 
@@ -101,14 +112,18 @@ def in_rect(uv, rect):
 def surface_for(config, spec, material, mesh_name, uv, color, center, face_normal):
     rule = spec["surface_rule"]
     name = material.get("name", "")
+    if name in spec.get("materials", {}):
+        return spec["materials"][name]
     if name in config["material_overrides"]:
         return config["material_overrides"][name]
+    if "default_surface" in spec:
+        return spec["default_surface"]
     if rule == "hero":
         if "Cape" in mesh_name or "Hat" in mesh_name and "Bear" not in mesh_name:
             return "cloth"
         if "BearHat" in mesh_name:
             return "hair"
-        for rect, surface in config["hero_palette_regions"][spec["name"]]:
+        for rect, surface in config["hero_palette_regions"][spec.get("palette", spec["name"])]:
             if in_rect(uv, rect):
                 return surface
         return "cloth"
@@ -152,7 +167,10 @@ def surface_for(config, spec, material, mesh_name, uv, color, center, face_norma
 def source_document(spec):
     source = Document(ASSETS / spec["source"])
     for material in source.data.get("materials", []):
-        if any(key in material for key in ("normalTexture", "occlusionTexture", "emissiveTexture")) or "metallicRoughnessTexture" in material.get("pbrMetallicRoughness", {}):
+        # An emissive image on UV0 survives untouched (UV0 is retained); any
+        # other authored map would collide with the generated channels.
+        emissive_uv1 = material.get("emissiveTexture", {}).get("texCoord", 0) != 0
+        if emissive_uv1 or any(key in material for key in ("normalTexture", "occlusionTexture")) or "metallicRoughnessTexture" in material.get("pbrMetallicRoughness", {}):
             raise ValueError(f"Source has authored PBR maps; review them before reauthoring UVs: {spec['source']}")
     return source
 
@@ -217,7 +235,9 @@ def author_model(config, spec):
             "sampler": len(data["samplers"]) - 1})
         return len(data["textures"]) - 1
 
-    normal_texture, orm_texture = texture("surface_normal.png"), texture("surface_orm.png")
+    preserve = bool(spec.get("preserve_factors"))
+    normal_texture = texture("surface_normal.png")
+    orm_texture = texture("surface_detail_orm.png" if preserve else "surface_orm.png")
     emission_texture = texture("surface_emissive.png")
     counts = Counter()
     original_vertices = output_vertices = triangles = 0
@@ -312,8 +332,13 @@ def author_model(config, spec):
             nt, ot, uvset = texture(stem + "_normal.png", True), texture(stem + "_orm.png", True), 0
         # Existing artist maps are authoritative. The current inventory has none.
         if "metallicRoughnessTexture" not in pbr:
-            pbr.update(metallicFactor=1, roughnessFactor=1,
-                       metallicRoughnessTexture={"index": ot, "texCoord": uvset})
+            if preserve:
+                # Authored scalars stay in charge; the glTF defaults are 1.
+                pbr["roughnessFactor"] = round(min(1.0, pbr.get("roughnessFactor", 1.0) / DETAIL_ROUGHNESS), 6)
+                pbr["metallicRoughnessTexture"] = {"index": ot, "texCoord": uvset}
+            else:
+                pbr.update(metallicFactor=1, roughnessFactor=1,
+                           metallicRoughnessTexture={"index": ot, "texCoord": uvset})
         if material_profiles[index] != {"glass"}:
             material.setdefault("normalTexture", {"index": nt, "texCoord": uvset, "scale": 1})
         if material_profiles[index] & {"wood", "endgrain", "stone", "leather"}:

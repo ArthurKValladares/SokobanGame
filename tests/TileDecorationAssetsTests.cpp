@@ -147,7 +147,8 @@ void checkDecorationMesh(const MeshData& mesh, std::string_view style, std::stri
         CHECK(material.alphaMode == MaterialAlphaMode::Opaque);
         CHECK(material.metallicFactor == 0.0f);
         const float roughness = style == "Grass" ? 0.85f : style == "Moss" ? 0.94f : 0.91f;
-        CHECK(std::abs(material.roughnessFactor - roughness) < 0.001f);
+        // The art pass divides the authored factor by its detail map's centre.
+        CHECK(std::abs(material.roughnessFactor * 0.94f - roughness) < 0.001f);
         CHECK(material.baseColorTexture != 0);
         CHECK(material.baseColorUvSet == 0);
     }
@@ -173,21 +174,26 @@ void testGameReadyTileDecorations()
                 CHECK(definition.preserveSourceScale);
                 CHECK(!definition.rotateHalfTurn);
                 CHECK(definition.materialMode == ModelMaterialMode::Auto);
-                CHECK(definition.path.starts_with("custom/models/tile_decorations/tile_"));
+                CHECK(definition.path == "custom/pbr/models/" + name + ".glb");
                 CHECK(std::filesystem::is_regular_file(assets / definition.path));
-                CHECK(resolveGltfExternalFiles(assets, definition.path, name).empty());
+                // The only external files are the art pass's shared detail atlases.
+                for (const auto& external : resolveGltfExternalFiles(assets, definition.path, name)) {
+                    CHECK(external.parent_path().filename() == "pbr");
+                    CHECK(std::filesystem::is_regular_file(assets / external));
+                }
 
                 const RuntimeModelTextures& runtime = textures.model(
                     static_cast<uint32_t>(id.index()));
                 CHECK(runtime.preparedBytes > 0);
                 CHECK(runtime.materialMode == ModelMaterialMode::PrimitiveMaterials);
                 CHECK(runtime.primitiveMaterials.size() == 1);
-                CHECK(runtime.requiredTextures.size() == 1);
-                if (runtime.primitiveMaterials.size() == 1 &&
-                    runtime.requiredTextures.size() == 1) {
+                // The embedded palette, plus the art pass's detail normal and ORM.
+                CHECK(runtime.requiredTextures.size() == 3);
+                if (runtime.primitiveMaterials.size() == 1) {
                     const PrimitiveMaterialBinding& binding = runtime.primitiveMaterials[0];
                     CHECK(binding.bindBaseColorTexture);
-                    CHECK(binding.textureIndex == runtime.requiredTextures[0]);
+                    CHECK(binding.normalTextureIndex.has_value());
+                    CHECK(binding.metallicRoughnessTextureIndex.has_value());
                     const RuntimeTextureDefinition& palette = textures.textures()[binding.textureIndex];
                     CHECK(!palette.manifestOwned);
                     CHECK(palette.identity.interpretation.colorSpace == TextureColorSpace::Srgb);
@@ -248,15 +254,28 @@ void testGameReadyModularFenceDecorations()
             CHECK(!definition.rotateHalfTurn);
             CHECK(definition.materialMode == ModelMaterialMode::Auto);
             CHECK(std::filesystem::is_regular_file(assets / definition.path));
-            CHECK(resolveGltfExternalFiles(assets, definition.path, name).empty());
+            // The only external files are the art pass's shared detail atlases.
+            for (const auto& external : resolveGltfExternalFiles(assets, definition.path, name)) {
+                CHECK(external.parent_path().filename() == "pbr");
+                CHECK(std::filesystem::is_regular_file(assets / external));
+            }
             const RuntimeModelTextures& runtime = textures.model(
                 static_cast<uint32_t>(id.index()));
             CHECK(runtime.preparedBytes > 0);
             CHECK(runtime.materialMode == ModelMaterialMode::PrimitiveMaterials);
             CHECK(!runtime.primitiveMaterials.empty());
             CHECK(!runtime.requiredTextures.empty());
+            for (const PrimitiveMaterialBinding& binding : runtime.primitiveMaterials) {
+                CHECK(binding.normalTextureIndex.has_value());
+                CHECK(binding.metallicRoughnessTextureIndex.has_value());
+            }
             for (uint32_t texture : runtime.requiredTextures) {
                 const RuntimeTextureDefinition& palette = textures.textures()[texture];
+                // The art pass's shared detail normal and ORM atlases are linear
+                // files; only the embedded colour palettes are checked here.
+                if (palette.identity.interpretation.colorSpace != TextureColorSpace::Srgb) {
+                    continue;
+                }
                 CHECK(!palette.manifestOwned);
                 CHECK(palette.identity.interpretation.colorSpace == TextureColorSpace::Srgb);
                 CHECK(std::holds_alternative<GltfBufferViewTextureSource>(palette.identity.source));

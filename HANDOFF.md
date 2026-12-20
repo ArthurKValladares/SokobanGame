@@ -45,6 +45,41 @@ remains release-signoff work in
 
 ## Current validation and limitations
 
+- Normal and ORM maps for every lit model and surface texture,
+  2026-12-20, at the owner's asking that all textures and models have
+  them. An audit of `assets/manifest.json` found 150 models without maps
+  and two ground layers (`GroundAutumnGrass`, `GroundAutumnRock`) without
+  companions. The ground layers now have `<Name>Normal` and `<Name>Orm`
+  from `tools/make_terrain_layers.py` (its `EXISTING` table: height from
+  the albedo as for the other new layers; that script now compares pixels
+  before writing, so a rerun no longer rewrites re-encoded files). 132
+  models moved from `retained` to `generated` in `tools/pbr_art_pass.json`
+  with `"preserve_factors": true`: the art pass gives them its usual UV1
+  detail normal from the shared atlas, but their packed map is the new
+  `custom/pbr/surface_detail_orm.png` (same cavity AO, roughness channel
+  centred on 0.94, metal 1) and their authored metallic and roughness
+  factors stay, the roughness divided by 0.94, so they look as authored
+  plus grain. Each spec names a profile per material (`materials`) or for
+  the whole model (`default_surface`); Druid and Thief use the hero
+  palette regions (`palette`). Covered: pistons, plates, buttons, levers,
+  beam emitters, gems and receivers, mirrors, power-ups, puzzle selectors
+  (`output_name` `...Detail`, since their source already lives in
+  `custom/pbr/models`), robot, the seven vendor characters, the three
+  rigs, boulder and round rock, crystals, lily pad, wardrobe, edge fence,
+  crumbling floor (one output shared by the slab, the shards and
+  `FloorCrumble`), and all 72 tile decorations and fences. Glass and gem
+  materials get ORM but no normal, as in the art pass before. Not
+  covered: the background island kit (its own vertex-colour shader samples
+  no material maps), and the flat dark backing materials
+  `GroundModuleRecess`, `CliffSoil_*` and `CliffBottom` of the
+  Blender-owned ground and cliff modules (so `CliffWallInteriorA/B`,
+  which are only backing, have none). Particles, splat maps and model
+  atlases registered as textures are not surfaces and need none.
+  `check_pbr_art_pass.py` passes; all Python tests pass; `ctest --preset
+  dev` on MSVC: 166 of 168, with `puzzle_editor_debug_ui` and
+  `background_island_bake` failing as before. Puzzles 17 and 28 captured
+  with `--require-validation` and no error. Not seen on the owner's
+  display, and not compared side by side with the old look.
 - Twenty more paintable ground layers, 2026-12-20, at the owner's asking
   for more variety in the splat-painted ground: six grasses (spring
   meadow, dry steppe, forest moss, flower meadow, alpine, frosted), desert

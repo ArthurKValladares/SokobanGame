@@ -19,7 +19,9 @@ def asset_path(value, label):
 
 
 def generated_output(spec):
-    name = spec.get("name")
+    # "output_name" renames the file for a model whose source already lives
+    # under custom/pbr/models under its own name.
+    name = spec.get("output_name", spec.get("name"))
     if (not isinstance(name, str) or
             re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_-]*", name) is None or
             name.upper() in {"CON", "PRN", "AUX", "NUL"} or
@@ -55,13 +57,19 @@ def validate_ownership(config, manifest):
     # Output paths are case-insensitive on Windows. A retained model or an
     # undeclared attachment must never be overwritten through another identity.
     outputs = {}
+    output_sources = {}
 
     def claim_output(spec, label):
         output = generated_output(spec)
         key = output.casefold()
+        # Two identities of one source (a static and a skinned view of the
+        # same file) may share its single generated output.
+        if key in outputs and spec.get("output_name") and output_sources[key] == spec.get("source"):
+            return output
         if key in outputs:
             raise ValueError(f"Duplicate generated output: {output} ({outputs[key]} and {label})")
         outputs[key] = label
+        output_sources[key] = spec.get("source")
         source = asset_path(spec.get("source"), label)
         if source.casefold() == key:
             raise ValueError(f"{label}: generated output would overwrite its source")

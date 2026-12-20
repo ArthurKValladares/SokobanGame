@@ -636,9 +636,9 @@ void testRealManifestFile()
             manifest.modelIdByName("Paladin"),
         "real manifest resolves the paladin character model");
     CHECK(manifest.model(manifest.modelIdByName("Thief")).path ==
-        "KayKit Adventurers 2.0/Characters/gltf/Rogue_Hooded.glb");
+        "custom/pbr/models/Thief.glb");
     const auto& paladinModel = manifest.model(manifest.playerModel());
-    CHECK(paladinModel.path == "KayKit Paladin/characters/gltf/Paladin.glb");
+    CHECK(paladinModel.path == "custom/pbr/models/Paladin.glb");
     const auto paladinMesh = sokoban::loadGltfSkinnedMesh(*root / paladinModel.path);
     CHECK(!paladinMesh.jointNodeIndices.empty());
     CHECK(paladinMesh.nodes.at(paladinMesh.jointNodeIndices.back()).name ==
@@ -646,16 +646,16 @@ void testRealManifestFile()
     const auto ranger = manifest.characterModel(sokoban::CharacterType::Ranger);
     CHECK(!ranger.isCube());
     CHECK(manifest.model(ranger).path ==
-        "KayKit Adventurers 2.0/Characters/gltf/Ranger.glb");
+        "custom/pbr/models/Ranger.glb");
     CHECK(!sokoban::loadGltfSkinnedMesh(*root / manifest.model(ranger).path).vertices.empty());
     const auto druid = manifest.characterModel(sokoban::CharacterType::Druid);
     CHECK(manifest.model(druid).path ==
-        "KayKit Adventurers 2.0/Characters/gltf/Druid.glb");
+        "custom/pbr/models/Druid.glb");
     CHECK(!sokoban::loadGltfSkinnedMesh(*root / manifest.model(druid).path).vertices.empty());
     const auto engineer = manifest.characterModel(sokoban::CharacterType::Engineer);
     const auto& engineerModel = manifest.model(engineer);
     CHECK(engineerModel.path ==
-        "KayKit Adventurers 2.0/Characters/gltf/Engineer.glb");
+        "custom/pbr/models/Engineer.glb");
     CHECK(engineerModel.preserveAspectRatio && engineerModel.rotateHalfTurn);
     const auto engineerMesh = sokoban::loadGltfSkinnedMesh(*root / engineerModel.path);
     CHECK(!engineerMesh.vertices.empty());
@@ -676,8 +676,8 @@ void testRealManifestFile()
             CHECK(vertex.position.z >= 0.0f && vertex.position.z < 0.4f);
         }
     };
-    checkPowerup(sokoban::TileType::PowerupForcePush, "PowerupForcePush", "custom/models/powerup_force_push.glb");
-    checkPowerup(sokoban::TileType::PowerupRotator, "PowerupRotator", "custom/models/powerup_rotator.glb");
+    checkPowerup(sokoban::TileType::PowerupForcePush, "PowerupForcePush", "custom/pbr/models/PowerupForcePush.glb");
+    checkPowerup(sokoban::TileType::PowerupRotator, "PowerupRotator", "custom/pbr/models/PowerupRotator.glb");
     CHECK_MESSAGE(
         manifest.characterModel(sokoban::CharacterType::Witch) ==
             manifest.modelIdByName("Witch"),
@@ -690,7 +690,7 @@ void testRealManifestFile()
         manifest.characterModel(sokoban::CharacterType::Bard));
     CHECK(manifest.characterModel(sokoban::CharacterType::Cleric) == manifest.modelIdByName("Cleric"));
     const auto& clericModel = manifest.model(manifest.characterModel(sokoban::CharacterType::Cleric));
-    CHECK(clericModel.path == "KeyKit Cleric/characters/Cleric.glb");
+    CHECK(clericModel.path == "custom/pbr/models/Cleric.glb");
     const auto clericMesh = sokoban::loadGltfSkinnedMesh(*root / clericModel.path,
         { .preserveAspectRatio = true, .rotateHalfTurn = true });
     CHECK(!clericMesh.vertices.empty());
@@ -981,23 +981,23 @@ void testRealManifestFile()
     }
 
     const auto& rockAsset = manifest.model(rock);
-    CHECK_MESSAGE(rockAsset.path == "custom/models/chunky_boulder.glb",
-        "Stone resolves the artist-authored painted boulder");
+    CHECK_MESSAGE(rockAsset.path == "custom/pbr/models/Stone.glb",
+        "Stone resolves the art pass detail maps over the painted boulder");
     CHECK(rockAsset.geometry == sokoban::ModelGeometry::Static);
     CHECK(rockAsset.preserveAspectRatio && !rockAsset.preserveSourceScale && !rockAsset.rotateHalfTurn);
     CHECK(manifest.modelForTile(sokoban::TileType::Rock) == rock);
     CHECK(std::abs(manifest.tileScale(sokoban::TileType::Rock) - .93f) < .000001f);
     CHECK(sokoban::tileColor(sokoban::TileType::Rock) == sokoban::Vec4({ 1, 1, 1, 1 }));
     const auto& rockTextures = runtimeTextures.model(static_cast<uint32_t>(rock.index()));
-    CHECK_MESSAGE(rockTextures.primitiveMaterials.size() == 1 && rockTextures.requiredTextures.size() == 1,
-        "painted boulder has one material and one authored albedo image");
+    CHECK_MESSAGE(rockTextures.primitiveMaterials.size() == 1 && rockTextures.requiredTextures.size() == 3,
+        "painted boulder has one material, its authored albedo and the art pass's detail normal and ORM");
     if (rockTextures.primitiveMaterials.size() == 1) {
         const auto& binding = rockTextures.primitiveMaterials.front();
         CHECK_MESSAGE(binding.bindBaseColorTexture,
             "painted boulder binds its terracotta-and-slate albedo");
-        CHECK_MESSAGE(!binding.normalTextureIndex && !binding.metallicRoughnessTextureIndex &&
-                !binding.occlusionTextureIndex && !binding.emissiveTextureIndex,
-            "painted boulder retains uniform matte roughness without auxiliary material maps");
+        CHECK_MESSAGE(binding.normalTextureIndex && binding.metallicRoughnessTextureIndex &&
+                binding.occlusionTextureIndex && !binding.emissiveTextureIndex,
+            "painted boulder carries stone detail normal, ORM and cavity occlusion maps");
         if (binding.bindBaseColorTexture) {
             const auto& texture = runtimeTextures.textures().at(binding.textureIndex);
             const auto* embedded = std::get_if<sokoban::GltfBufferViewTextureSource>(&texture.identity.source);
@@ -1027,10 +1027,13 @@ void testRealManifestFile()
         const auto& material = rockMesh.materials.front();
         CHECK(material.baseColorFactor == sokoban::Vec4({ 1, 1, 1, 1 }));
         CHECK(material.baseColorTexture != 0 && material.baseColorUvSet == 0);
-        CHECK_MESSAGE(material.metallicFactor == 0 && std::abs(material.roughnessFactor - .92f) < .000001f,
-            "painted boulder remains dielectric with its uniform 0.92 roughness");
-        CHECK(material.normalTexture == 0 && material.metallicRoughnessTexture == 0 &&
-            material.occlusionTexture == 0 && material.emissiveTexture == 0);
+        // The detail ORM's roughness channel is centred on 0.94, and the
+        // art pass divides the authored factor by it.
+        CHECK_MESSAGE(material.metallicFactor == 0 && std::abs(material.roughnessFactor * .94f - .92f) < .00001f,
+            "painted boulder remains dielectric around its authored 0.92 roughness");
+        CHECK(material.normalTexture != 0 && material.metallicRoughnessTexture != 0 &&
+            material.occlusionTexture != 0 && material.emissiveTexture == 0);
+        CHECK(material.normalUvSet == 1 && material.metallicRoughnessUvSet == 1);
         CHECK(material.emissiveFactor == sokoban::Vec3({ 0, 0, 0 }));
         CHECK(material.doubleSided && material.alphaMode == sokoban::MaterialAlphaMode::Opaque);
     }
@@ -1467,7 +1470,7 @@ int main()
             }
             CHECK(type == sokoban::TileType::End ? maximumHeight > 2.0f : maximumHeight < 1.2f);
             if (sokoban::tileTypeIsButton(type)) {
-                CHECK(asset.path == "custom/models/pulse_button.glb");
+                CHECK(asset.path == "custom/pbr/models/PulseButton.glb");
                 CHECK(maximumHeight > 0.65f && maximumHeight < 0.75f);
                 // Height is measured at the middle of the round press face,
                 // not the housing's top edge or the pedestal's front lip.
@@ -1492,7 +1495,7 @@ int main()
         std::array<sokoban::MeshData, 2> leverMeshes;
         constexpr std::array<std::string_view, 2> leverModels { "LeverOff", "LeverOn" };
         constexpr std::array<std::string_view, 2> leverPaths {
-            "custom/models/lever_off.glb", "custom/models/lever_on.glb" };
+            "custom/pbr/models/LeverOff.glb", "custom/pbr/models/LeverOn.glb" };
         for (std::size_t state = 0; state < leverModels.size(); ++state) {
             const auto model = rockManifest.modelIdByName(leverModels[state]);
             CHECK(!model.isCube());

@@ -119,14 +119,16 @@ class LilyPadModelTests(unittest.TestCase):
                 self.assertFalse(y > .10 and abs(x) < y * math.tan(math.radians(20)))
         manifest = json.loads((ROOT / "assets/manifest.json").read_text())
         model = next(m for m in manifest["models"] if m["name"] == "LilyPad")
-        self.assertEqual(model["path"], "custom/models/lily_pad.glb")
+        self.assertEqual(model["path"], "custom/pbr/models/LilyPad.glb")
         self.assertTrue(model["preserveSourceScale"])
         tile = next(t for t in manifest["tiles"] if t["tile"] == "Lily Pad")
         self.assertEqual(tile["model"], "LilyPad")
         plan = json.loads((ROOT / "tools/pbr_art_pass.json").read_text())
-        retained = next(m for m in plan["models"] if m["name"] == "LilyPad")
-        self.assertEqual(retained["ownership"], "retained")
-        self.assertEqual(retained["source"], model["path"])
+        spec = next(m for m in plan["models"] if m["name"] == "LilyPad")
+        # The art pass adds detail maps and keeps the authored factors.
+        self.assertEqual(spec["ownership"], "generated")
+        self.assertTrue(spec["preserve_factors"])
+        self.assertEqual(spec["source"], "custom/models/lily_pad.glb")
 
 
 if __name__ == "__main__":

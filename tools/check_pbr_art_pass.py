@@ -69,8 +69,16 @@ def check_model(spec, path):
             require((cells[:, 0] == cells[:, 1]).all() and (cells[:, 0] == cells[:, 2]).all(), "Triangle crosses surface cells")
             material = target.data["materials"][tp.get("material", 0)]
             require("metallicRoughnessTexture" in material["pbrMetallicRoughness"], "Missing packed material map")
-            require(material["pbrMetallicRoughness"]["metallicFactor"] == 1, "Metal map multiplied by zero")
-            require(material["pbrMetallicRoughness"]["roughnessFactor"] == 1, "Roughness map double-scaled")
+            if spec.get("preserve_factors"):
+                # Authored scalars stay; the detail map only modulates them.
+                source_pbr = source.data["materials"][tp.get("material", 0)].get("pbrMetallicRoughness", {})
+                require(material["pbrMetallicRoughness"].get("metallicFactor", 1) == source_pbr.get("metallicFactor", 1),
+                        f"{spec['name']}: authored metallic factor changed")
+                image = target.data["images"][target.data["textures"][material["pbrMetallicRoughness"]["metallicRoughnessTexture"]["index"]]["source"]]
+                require(image["uri"] == "../surface_detail_orm.png", f"{spec['name']}: preserved factors need the detail ORM atlas")
+            else:
+                require(material["pbrMetallicRoughness"]["metallicFactor"] == 1, "Metal map multiplied by zero")
+                require(material["pbrMetallicRoughness"]["roughnessFactor"] == 1, "Roughness map double-scaled")
             if spec.get("terrain_material"):
                 require(material["normalTexture"].get("texCoord", 0) == 0, "Wall normal lost albedo alignment")
                 require(material["pbrMetallicRoughness"]["metallicRoughnessTexture"].get("texCoord", 0) == 0, "Wall ORM lost albedo alignment")
@@ -95,7 +103,7 @@ def check_model(spec, path):
                 require(np.allclose(t, authored[:, :, :3], atol=1e-4), "Wall tangent does not follow UV0")
                 sign = np.where((np.cross(n, t) * tv[:, None]).sum(2) < 0, -1, 1)
                 require(np.array_equal(sign, authored[:, :, 3]), "Wall tangent handedness does not follow UV0")
-            if "emissiveTexture" in material:
+            if material.get("emissiveTexture", {}).get("texCoord", 0) == 1:
                 emission = np.asarray(target.image(material["emissiveTexture"]["index"]))
                 centers = u.mean(1)
                 samples = emission[np.minimum((centers[:, 1] * len(emission)).astype(int), len(emission) - 1), np.minimum((centers[:, 0] * len(emission)).astype(int), len(emission) - 1)]
