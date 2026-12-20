@@ -1519,6 +1519,126 @@
       "preserveSourceScale": true
     },
     {
+      "name": "MossyRuinWall01",
+      "path": "custom/pbr/models/MossyRuinWall01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MossyRuinWall02",
+      "path": "custom/pbr/models/MossyRuinWall02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MossyRuinWall03",
+      "path": "custom/pbr/models/MossyRuinWall03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MossyRuinWall04",
+      "path": "custom/pbr/models/MossyRuinWall04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MossyRuinWallEnd01",
+      "path": "custom/pbr/models/MossyRuinWallEnd01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MossyRuinWallEnd02",
+      "path": "custom/pbr/models/MossyRuinWallEnd02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MossyRuinWallEnd03",
+      "path": "custom/pbr/models/MossyRuinWallEnd03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MossyRuinWallEnd04",
+      "path": "custom/pbr/models/MossyRuinWallEnd04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MossyRuinWallStrip01",
+      "path": "custom/pbr/models/MossyRuinWallStrip01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MossyRuinWallStrip02",
+      "path": "custom/pbr/models/MossyRuinWallStrip02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MossyRuinWallStrip03",
+      "path": "custom/pbr/models/MossyRuinWallStrip03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MossyRuinWallStrip04",
+      "path": "custom/pbr/models/MossyRuinWallStrip04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MossyRuinWallCorner01",
+      "path": "custom/pbr/models/MossyRuinWallCorner01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MossyRuinWallCorner02",
+      "path": "custom/pbr/models/MossyRuinWallCorner02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MossyRuinWallCorner03",
+      "path": "custom/pbr/models/MossyRuinWallCorner03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MossyRuinWallCorner04",
+      "path": "custom/pbr/models/MossyRuinWallCorner04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MossyRuinWallEdge01",
+      "path": "custom/pbr/models/MossyRuinWallEdge01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MossyRuinWallEdge02",
+      "path": "custom/pbr/models/MossyRuinWallEdge02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MossyRuinWallEdge03",
+      "path": "custom/pbr/models/MossyRuinWallEdge03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MossyRuinWallEdge04",
+      "path": "custom/pbr/models/MossyRuinWallEdge04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MossyRuinWallInterior01",
+      "path": "custom/pbr/models/MossyRuinWallInterior01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MossyRuinWallInterior02",
+      "path": "custom/pbr/models/MossyRuinWallInterior02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MossyRuinWallInterior03",
+      "path": "custom/pbr/models/MossyRuinWallInterior03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "MossyRuinWallInterior04",
+      "path": "custom/pbr/models/MossyRuinWallInterior04.glb",
+      "preserveSourceScale": true
+    },
+    {
       "name": "Stone",
       "path": "custom/pbr/models/Stone.glb",
       "preserveAspectRatio": true
@@ -4039,6 +4159,86 @@
       "preserveSourceScale": true
     },
     {
+      "name": "TileDecorationDryStoneEdge01",
+      "path": "custom/pbr/models/TileDecorationDryStoneEdge01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationDryStoneEdge02",
+      "path": "custom/pbr/models/TileDecorationDryStoneEdge02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationDryStoneEdge03",
+      "path": "custom/pbr/models/TileDecorationDryStoneEdge03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationDryStoneEdge04",
+      "path": "custom/pbr/models/TileDecorationDryStoneEdge04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationDryStoneCorner01",
+      "path": "custom/pbr/models/TileDecorationDryStoneCorner01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationDryStoneCorner02",
+      "path": "custom/pbr/models/TileDecorationDryStoneCorner02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationDryStoneCorner03",
+      "path": "custom/pbr/models/TileDecorationDryStoneCorner03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationDryStoneCorner04",
+      "path": "custom/pbr/models/TileDecorationDryStoneCorner04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationDryStoneStrip01",
+      "path": "custom/pbr/models/TileDecorationDryStoneStrip01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationDryStoneStrip02",
+      "path": "custom/pbr/models/TileDecorationDryStoneStrip02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationDryStoneStrip03",
+      "path": "custom/pbr/models/TileDecorationDryStoneStrip03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationDryStoneStrip04",
+      "path": "custom/pbr/models/TileDecorationDryStoneStrip04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationDryStoneEnd01",
+      "path": "custom/pbr/models/TileDecorationDryStoneEnd01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationDryStoneEnd02",
+      "path": "custom/pbr/models/TileDecorationDryStoneEnd02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationDryStoneEnd03",
+      "path": "custom/pbr/models/TileDecorationDryStoneEnd03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationDryStoneEnd04",
+      "path": "custom/pbr/models/TileDecorationDryStoneEnd04.glb",
+      "preserveSourceScale": true
+    },
+    {
       "name": "TileDecorationFenceSlats01",
       "path": "custom/pbr/models/TileDecorationFenceSlats01.glb",
       "preserveSourceScale": true
@@ -4741,6 +4941,22 @@
     {
       "tile": "Basalt Wall 04",
       "model": "BasaltWall15_04"
+    },
+    {
+      "tile": "Mossy Ruin Wall",
+      "model": "MossyRuinWall01"
+    },
+    {
+      "tile": "Mossy Ruin Wall 02",
+      "model": "MossyRuinWall02"
+    },
+    {
+      "tile": "Mossy Ruin Wall 03",
+      "model": "MossyRuinWall03"
+    },
+    {
+      "tile": "Mossy Ruin Wall 04",
+      "model": "MossyRuinWall04"
     },
     {
       "tile": "Green Beam Emitter North",

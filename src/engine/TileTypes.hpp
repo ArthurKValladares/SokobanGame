@@ -163,6 +163,7 @@ inline constexpr std::size_t cliffWallVariantCount = 2;
 inline constexpr std::size_t hedgeWallVariantCount = 4;
 inline constexpr std::size_t sandstoneWallVariantCount = 4;
 inline constexpr std::size_t basaltWallVariantCount = 4;
+inline constexpr std::size_t mossyRuinWallVariantCount = 4;
 
 [[nodiscard]] constexpr bool tileTypeIsWaterStream(TileType tile)
 {
@@ -229,10 +230,23 @@ inline constexpr std::size_t basaltWallVariantCount = 4;
         : 0U;
 }
 
+[[nodiscard]] constexpr bool tileTypeIsMossyRuinWall(TileType tile)
+{
+    return tile >= TileType::MossyRuinWall && tile <= TileType::MossyRuinWall04;
+}
+
+[[nodiscard]] constexpr uint32_t mossyRuinWallVariantFor(TileType tile)
+{
+    return tileTypeIsMossyRuinWall(tile)
+        ? static_cast<uint32_t>(tile) - static_cast<uint32_t>(TileType::MossyRuinWall)
+        : 0U;
+}
+
 [[nodiscard]] constexpr bool tileTypeIsWall(TileType tile)
 {
     return tileTypeIsCliffWall(tile) || tileTypeIsHedgeWall(tile) ||
-        tileTypeIsSandstoneWall(tile) || tileTypeIsBasaltWall(tile) || tile == TileType::Wall ||
+        tileTypeIsSandstoneWall(tile) || tileTypeIsBasaltWall(tile) ||
+        tileTypeIsMossyRuinWall(tile) || tile == TileType::Wall ||
         (tile >= TileType::WallStone02 && tile <= TileType::WallStone08);
 }
 
@@ -473,6 +487,10 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
     TileTypeDefinition { TileType::BasaltWall02, '\xa2', "Basalt Wall 02", { 1.0f, 1.0f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::BasaltWall03, '\xa3', "Basalt Wall 03", { 1.0f, 1.0f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::BasaltWall04, '\xa4', "Basalt Wall 04", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::MossyRuinWall, '\xa5', "Mossy Ruin Wall", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::MossyRuinWall02, '\xa6', "Mossy Ruin Wall 02", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::MossyRuinWall03, '\xa7', "Mossy Ruin Wall 03", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::MossyRuinWall04, '\xa8', "Mossy Ruin Wall 04", { 1.0f, 1.0f, 1.0f, 1.0f } },
 };
 
 [[nodiscard]] const std::array<TileTypeDefinition, tileTypeCount>& tileTypeDefinitions();

@@ -1318,7 +1318,8 @@ void testCampaignRequirementsCoverTheBodiesItsFramesDraw()
     CHECK(everyBody == shapes.size() * 4 * groundRockVariantCount + cliffWallModelNames.size() * 2 +
           (hedgeWallModelNames.size() * hedgeWallModelNames[0].size() +
            sandstoneWallModelNames.size() * sandstoneWallModelNames[0].size() +
-           basaltWallModelNames.size() * basaltWallModelNames[0].size()));
+           basaltWallModelNames.size() * basaltWallModelNames[0].size() +
+           mossyRuinWallModelNames.size() * mossyRuinWallModelNames[0].size()));
 
     // The planner works from the board; a frame works from what it emits.
     // Every shipped board must agree, or a body would stream in late. The

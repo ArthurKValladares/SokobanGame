@@ -2955,8 +2955,8 @@
           0
         ]
       ],
-      "triangles": 1152,
-      "source_vertex_count": 918,
+      "triangles": 1712,
+      "source_vertex_count": 1478,
       "bounds": {
         "min": [
           -0.5,
@@ -2965,11 +2965,11 @@
         ],
         "max": [
           0.5,
-          -0.21476098895072937,
-          0.4924386441707611
+          -0.214695006608963,
+          0.9933915138244629
         ]
       },
-      "vertex_count": 2082
+      "vertex_count": 3646
     },
     {
       "id": "tile_hedge_edge_02",
@@ -2990,8 +2990,8 @@
           0
         ]
       ],
-      "triangles": 1180,
-      "source_vertex_count": 946,
+      "triangles": 1616,
+      "source_vertex_count": 1382,
       "bounds": {
         "min": [
           -0.5,
@@ -3000,11 +3000,11 @@
         ],
         "max": [
           0.5,
-          -0.2181377410888672,
-          0.4947264492511749
+          -0.2158593237400055,
+          0.9947816729545593
         ]
       },
-      "vertex_count": 2194
+      "vertex_count": 3438
     },
     {
       "id": "tile_hedge_edge_03",
@@ -3025,8 +3025,8 @@
           0
         ]
       ],
-      "triangles": 1104,
-      "source_vertex_count": 870,
+      "triangles": 1760,
+      "source_vertex_count": 1526,
       "bounds": {
         "min": [
           -0.5,
@@ -3035,11 +3035,11 @@
         ],
         "max": [
           0.5,
-          -0.21890130639076233,
-          0.49288368225097656
+          -0.21564733982086182,
+          0.9938480854034424
         ]
       },
-      "vertex_count": 2004
+      "vertex_count": 3816
     },
     {
       "id": "tile_hedge_edge_04",
@@ -3060,8 +3060,8 @@
           0
         ]
       ],
-      "triangles": 1216,
-      "source_vertex_count": 982,
+      "triangles": 1756,
+      "source_vertex_count": 1522,
       "bounds": {
         "min": [
           -0.5,
@@ -3070,11 +3070,11 @@
         ],
         "max": [
           0.5,
-          -0.21807920932769775,
-          0.49485549330711365
+          -0.21600574254989624,
+          0.9940767884254456
         ]
       },
-      "vertex_count": 2264
+      "vertex_count": 3814
     },
     {
       "id": "tile_hedge_corner_01",
@@ -3095,8 +3095,8 @@
           0
         ]
       ],
-      "triangles": 2248,
-      "source_vertex_count": 1780,
+      "triangles": 3556,
+      "source_vertex_count": 3088,
       "bounds": {
         "min": [
           -0.5,
@@ -3106,10 +3106,10 @@
         "max": [
           0.5,
           0.5,
-          0.4943605661392212
+          0.9945480823516846
         ]
       },
-      "vertex_count": 4086
+      "vertex_count": 7712
     },
     {
       "id": "tile_hedge_corner_02",
@@ -3130,8 +3130,8 @@
           0
         ]
       ],
-      "triangles": 2296,
-      "source_vertex_count": 1828,
+      "triangles": 3516,
+      "source_vertex_count": 3048,
       "bounds": {
         "min": [
           -0.5,
@@ -3141,10 +3141,10 @@
         "max": [
           0.5,
           0.5,
-          0.4948563277721405
+          0.9940602779388428
         ]
       },
-      "vertex_count": 4218
+      "vertex_count": 7616
     },
     {
       "id": "tile_hedge_corner_03",
@@ -3165,8 +3165,8 @@
           0
         ]
       ],
-      "triangles": 2244,
-      "source_vertex_count": 1776,
+      "triangles": 3424,
+      "source_vertex_count": 2956,
       "bounds": {
         "min": [
           -0.5,
@@ -3176,10 +3176,10 @@
         "max": [
           0.5,
           0.5,
-          0.49450501799583435
+          0.9947652816772461
         ]
       },
-      "vertex_count": 4072
+      "vertex_count": 7364
     },
     {
       "id": "tile_hedge_corner_04",
@@ -3200,8 +3200,8 @@
           0
         ]
       ],
-      "triangles": 2296,
-      "source_vertex_count": 1828,
+      "triangles": 3400,
+      "source_vertex_count": 2932,
       "bounds": {
         "min": [
           -0.5,
@@ -3211,10 +3211,10 @@
         "max": [
           0.5,
           0.5,
-          0.4944150745868683
+          0.9949942231178284
         ]
       },
-      "vertex_count": 4246
+      "vertex_count": 7258
     },
     {
       "id": "tile_hedge_strip_01",
@@ -3240,8 +3240,8 @@
           0
         ]
       ],
-      "triangles": 2212,
-      "source_vertex_count": 1744,
+      "triangles": 3468,
+      "source_vertex_count": 3000,
       "bounds": {
         "min": [
           -0.5,
@@ -3251,10 +3251,10 @@
         "max": [
           0.5,
           0.5,
-          0.49425622820854187
+          0.9947646260261536
         ]
       },
-      "vertex_count": 3998
+      "vertex_count": 7484
     },
     {
       "id": "tile_hedge_strip_02",
@@ -3280,8 +3280,8 @@
           0
         ]
       ],
-      "triangles": 2328,
-      "source_vertex_count": 1860,
+      "triangles": 3448,
+      "source_vertex_count": 2980,
       "bounds": {
         "min": [
           -0.5,
@@ -3291,10 +3291,10 @@
         "max": [
           0.5,
           0.5,
-          0.49476340413093567
+          0.9944339394569397
         ]
       },
-      "vertex_count": 4304
+      "vertex_count": 7380
     },
     {
       "id": "tile_hedge_strip_03",
@@ -3320,8 +3320,8 @@
           0
         ]
       ],
-      "triangles": 2316,
-      "source_vertex_count": 1848,
+      "triangles": 3488,
+      "source_vertex_count": 3020,
       "bounds": {
         "min": [
           -0.5,
@@ -3331,10 +3331,10 @@
         "max": [
           0.5,
           0.5,
-          0.494558185338974
+          0.9948198795318604
         ]
       },
-      "vertex_count": 4306
+      "vertex_count": 7604
     },
     {
       "id": "tile_hedge_strip_04",
@@ -3360,8 +3360,8 @@
           0
         ]
       ],
-      "triangles": 2352,
-      "source_vertex_count": 1884,
+      "triangles": 3488,
+      "source_vertex_count": 3020,
       "bounds": {
         "min": [
           -0.5,
@@ -3371,10 +3371,10 @@
         "max": [
           0.5,
           0.5,
-          0.49397188425064087
+          0.9931433796882629
         ]
       },
-      "vertex_count": 4348
+      "vertex_count": 7512
     },
     {
       "id": "tile_hedge_end_01",
@@ -3395,8 +3395,8 @@
           0
         ]
       ],
-      "triangles": 3416,
-      "source_vertex_count": 2714,
+      "triangles": 5168,
+      "source_vertex_count": 4466,
       "bounds": {
         "min": [
           -0.5,
@@ -3406,10 +3406,10 @@
         "max": [
           0.5,
           0.5,
-          0.49350810050964355
+          0.9934496879577637
         ]
       },
-      "vertex_count": 6202
+      "vertex_count": 11096
     },
     {
       "id": "tile_hedge_end_02",
@@ -3430,8 +3430,8 @@
           0
         ]
       ],
-      "triangles": 3468,
-      "source_vertex_count": 2766,
+      "triangles": 5060,
+      "source_vertex_count": 4358,
       "bounds": {
         "min": [
           -0.5,
@@ -3441,10 +3441,10 @@
         "max": [
           0.5,
           0.5,
-          0.4937323033809662
+          0.9936857223510742
         ]
       },
-      "vertex_count": 6352
+      "vertex_count": 10864
     },
     {
       "id": "tile_hedge_end_03",
@@ -3465,8 +3465,8 @@
           0
         ]
       ],
-      "triangles": 3424,
-      "source_vertex_count": 2722,
+      "triangles": 5232,
+      "source_vertex_count": 4530,
       "bounds": {
         "min": [
           -0.5,
@@ -3476,10 +3476,10 @@
         "max": [
           0.5,
           0.5,
-          0.49473562836647034
+          0.9949229955673218
         ]
       },
-      "vertex_count": 6260
+      "vertex_count": 11270
     },
     {
       "id": "tile_hedge_end_04",
@@ -3500,8 +3500,8 @@
           0
         ]
       ],
-      "triangles": 3456,
-      "source_vertex_count": 2754,
+      "triangles": 5336,
+      "source_vertex_count": 4634,
       "bounds": {
         "min": [
           -0.5,
@@ -3511,10 +3511,10 @@
         "max": [
           0.5,
           0.5,
-          0.49448710680007935
+          0.9938190579414368
         ]
       },
-      "vertex_count": 6388
+      "vertex_count": 11584
     },
     {
       "id": "tile_snowdrift_edge_01",
@@ -5255,6 +5255,586 @@
         ]
       },
       "vertex_count": 5297
+    },
+    {
+      "id": "tile_drystone_edge_01",
+      "style": "drystone",
+      "configuration": "edge",
+      "variant": 1,
+      "edge_mask": 1,
+      "model": "assets/custom/models/tile_decorations/tile_drystone_edge_01.glb",
+      "focal_point": [
+        0,
+        -0.4,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.4,
+          0
+        ]
+      ],
+      "triangles": 3564,
+      "source_vertex_count": 1944,
+      "bounds": {
+        "min": [
+          -0.49775001406669617,
+          -0.5,
+          0.0022499999031424522
+        ],
+        "max": [
+          0.49775001406669617,
+          -0.3043108582496643,
+          1.000159740447998
+        ]
+      },
+      "vertex_count": 7776
+    },
+    {
+      "id": "tile_drystone_edge_02",
+      "style": "drystone",
+      "configuration": "edge",
+      "variant": 2,
+      "edge_mask": 1,
+      "model": "assets/custom/models/tile_decorations/tile_drystone_edge_02.glb",
+      "focal_point": [
+        0,
+        -0.4,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.4,
+          0
+        ]
+      ],
+      "triangles": 3608,
+      "source_vertex_count": 1968,
+      "bounds": {
+        "min": [
+          -0.49775001406669617,
+          -0.5,
+          0.0022499999031424522
+        ],
+        "max": [
+          0.49775001406669617,
+          -0.30492740869522095,
+          1.0015689134597778
+        ]
+      },
+      "vertex_count": 7872
+    },
+    {
+      "id": "tile_drystone_edge_03",
+      "style": "drystone",
+      "configuration": "edge",
+      "variant": 3,
+      "edge_mask": 1,
+      "model": "assets/custom/models/tile_decorations/tile_drystone_edge_03.glb",
+      "focal_point": [
+        0,
+        -0.4,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.4,
+          0
+        ]
+      ],
+      "triangles": 3520,
+      "source_vertex_count": 1920,
+      "bounds": {
+        "min": [
+          -0.49775001406669617,
+          -0.5,
+          0.0022499999031424522
+        ],
+        "max": [
+          0.49775001406669617,
+          -0.3019482493400574,
+          0.9985353946685791
+        ]
+      },
+      "vertex_count": 7680
+    },
+    {
+      "id": "tile_drystone_edge_04",
+      "style": "drystone",
+      "configuration": "edge",
+      "variant": 4,
+      "edge_mask": 1,
+      "model": "assets/custom/models/tile_decorations/tile_drystone_edge_04.glb",
+      "focal_point": [
+        0,
+        -0.4,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.4,
+          0
+        ]
+      ],
+      "triangles": 3564,
+      "source_vertex_count": 1944,
+      "bounds": {
+        "min": [
+          -0.49775001406669617,
+          -0.5,
+          0.0022499999031424522
+        ],
+        "max": [
+          0.49775001406669617,
+          -0.3034783899784088,
+          0.9986127614974976
+        ]
+      },
+      "vertex_count": 7776
+    },
+    {
+      "id": "tile_drystone_corner_01",
+      "style": "drystone",
+      "configuration": "corner",
+      "variant": 1,
+      "edge_mask": 3,
+      "model": "assets/custom/models/tile_decorations/tile_drystone_corner_01.glb",
+      "focal_point": [
+        0.4,
+        -0.4,
+        0
+      ],
+      "focal_points": [
+        [
+          0.4,
+          -0.4,
+          0
+        ]
+      ],
+      "triangles": 6556,
+      "source_vertex_count": 3576,
+      "bounds": {
+        "min": [
+          -0.49775001406669617,
+          -0.5,
+          0.0022499999031424522
+        ],
+        "max": [
+          0.5,
+          0.49775001406669617,
+          0.9994483590126038
+        ]
+      },
+      "vertex_count": 14304
+    },
+    {
+      "id": "tile_drystone_corner_02",
+      "style": "drystone",
+      "configuration": "corner",
+      "variant": 2,
+      "edge_mask": 3,
+      "model": "assets/custom/models/tile_decorations/tile_drystone_corner_02.glb",
+      "focal_point": [
+        0.4,
+        -0.4,
+        0
+      ],
+      "focal_points": [
+        [
+          0.4,
+          -0.4,
+          0
+        ]
+      ],
+      "triangles": 6644,
+      "source_vertex_count": 3624,
+      "bounds": {
+        "min": [
+          -0.49775001406669617,
+          -0.5,
+          0.0022499999031424522
+        ],
+        "max": [
+          0.5,
+          0.49775001406669617,
+          1.0015616416931152
+        ]
+      },
+      "vertex_count": 14496
+    },
+    {
+      "id": "tile_drystone_corner_03",
+      "style": "drystone",
+      "configuration": "corner",
+      "variant": 3,
+      "edge_mask": 3,
+      "model": "assets/custom/models/tile_decorations/tile_drystone_corner_03.glb",
+      "focal_point": [
+        0.4,
+        -0.4,
+        0
+      ],
+      "focal_points": [
+        [
+          0.4,
+          -0.4,
+          0
+        ]
+      ],
+      "triangles": 6424,
+      "source_vertex_count": 3504,
+      "bounds": {
+        "min": [
+          -0.49775001406669617,
+          -0.5,
+          0.0022499999031424522
+        ],
+        "max": [
+          0.5,
+          0.49775001406669617,
+          0.9975526928901672
+        ]
+      },
+      "vertex_count": 14016
+    },
+    {
+      "id": "tile_drystone_corner_04",
+      "style": "drystone",
+      "configuration": "corner",
+      "variant": 4,
+      "edge_mask": 3,
+      "model": "assets/custom/models/tile_decorations/tile_drystone_corner_04.glb",
+      "focal_point": [
+        0.4,
+        -0.4,
+        0
+      ],
+      "focal_points": [
+        [
+          0.4,
+          -0.4,
+          0
+        ]
+      ],
+      "triangles": 6556,
+      "source_vertex_count": 3576,
+      "bounds": {
+        "min": [
+          -0.49775001406669617,
+          -0.5,
+          0.0022499999031424522
+        ],
+        "max": [
+          0.5,
+          0.49775001406669617,
+          0.9995282888412476
+        ]
+      },
+      "vertex_count": 14304
+    },
+    {
+      "id": "tile_drystone_strip_01",
+      "style": "drystone",
+      "configuration": "strip",
+      "variant": 1,
+      "edge_mask": 5,
+      "model": "assets/custom/models/tile_decorations/tile_drystone_strip_01.glb",
+      "focal_point": [
+        0,
+        -0.4,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.4,
+          0
+        ],
+        [
+          0,
+          0.4,
+          0
+        ]
+      ],
+      "triangles": 7172,
+      "source_vertex_count": 3912,
+      "bounds": {
+        "min": [
+          -0.49775001406669617,
+          -0.5,
+          0.0022499999031424522
+        ],
+        "max": [
+          0.49775001406669617,
+          0.5,
+          0.9991194605827332
+        ]
+      },
+      "vertex_count": 15648
+    },
+    {
+      "id": "tile_drystone_strip_02",
+      "style": "drystone",
+      "configuration": "strip",
+      "variant": 2,
+      "edge_mask": 5,
+      "model": "assets/custom/models/tile_decorations/tile_drystone_strip_02.glb",
+      "focal_point": [
+        0,
+        -0.4,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.4,
+          0
+        ],
+        [
+          0,
+          0.4,
+          0
+        ]
+      ],
+      "triangles": 6908,
+      "source_vertex_count": 3768,
+      "bounds": {
+        "min": [
+          -0.49775001406669617,
+          -0.5,
+          0.0022499999031424522
+        ],
+        "max": [
+          0.49775001406669617,
+          0.5,
+          0.995523989200592
+        ]
+      },
+      "vertex_count": 15072
+    },
+    {
+      "id": "tile_drystone_strip_03",
+      "style": "drystone",
+      "configuration": "strip",
+      "variant": 3,
+      "edge_mask": 5,
+      "model": "assets/custom/models/tile_decorations/tile_drystone_strip_03.glb",
+      "focal_point": [
+        0,
+        -0.4,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.4,
+          0
+        ],
+        [
+          0,
+          0.4,
+          0
+        ]
+      ],
+      "triangles": 7216,
+      "source_vertex_count": 3936,
+      "bounds": {
+        "min": [
+          -0.49775001406669617,
+          -0.5,
+          0.0022499999031424522
+        ],
+        "max": [
+          0.49775001406669617,
+          0.5,
+          1.0009472370147705
+        ]
+      },
+      "vertex_count": 15744
+    },
+    {
+      "id": "tile_drystone_strip_04",
+      "style": "drystone",
+      "configuration": "strip",
+      "variant": 4,
+      "edge_mask": 5,
+      "model": "assets/custom/models/tile_decorations/tile_drystone_strip_04.glb",
+      "focal_point": [
+        0,
+        -0.4,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.4,
+          0
+        ],
+        [
+          0,
+          0.4,
+          0
+        ]
+      ],
+      "triangles": 7348,
+      "source_vertex_count": 4008,
+      "bounds": {
+        "min": [
+          -0.49775001406669617,
+          -0.5,
+          0.0022499999031424522
+        ],
+        "max": [
+          0.49775001406669617,
+          0.5,
+          0.9970709681510925
+        ]
+      },
+      "vertex_count": 16032
+    },
+    {
+      "id": "tile_drystone_end_01",
+      "style": "drystone",
+      "configuration": "end",
+      "variant": 1,
+      "edge_mask": 11,
+      "model": "assets/custom/models/tile_decorations/tile_drystone_end_01.glb",
+      "focal_point": [
+        0,
+        -0.4,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.4,
+          0
+        ]
+      ],
+      "triangles": 9680,
+      "source_vertex_count": 5280,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          0.0022499999031424522
+        ],
+        "max": [
+          0.5,
+          0.49775001406669617,
+          0.9987977743148804
+        ]
+      },
+      "vertex_count": 21120
+    },
+    {
+      "id": "tile_drystone_end_02",
+      "style": "drystone",
+      "configuration": "end",
+      "variant": 2,
+      "edge_mask": 11,
+      "model": "assets/custom/models/tile_decorations/tile_drystone_end_02.glb",
+      "focal_point": [
+        0,
+        -0.4,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.4,
+          0
+        ]
+      ],
+      "triangles": 9680,
+      "source_vertex_count": 5280,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          0.0022499999031424522
+        ],
+        "max": [
+          0.5,
+          0.49775001406669617,
+          0.9979978799819946
+        ]
+      },
+      "vertex_count": 21120
+    },
+    {
+      "id": "tile_drystone_end_03",
+      "style": "drystone",
+      "configuration": "end",
+      "variant": 3,
+      "edge_mask": 11,
+      "model": "assets/custom/models/tile_decorations/tile_drystone_end_03.glb",
+      "focal_point": [
+        0,
+        -0.4,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.4,
+          0
+        ]
+      ],
+      "triangles": 9328,
+      "source_vertex_count": 5088,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          0.0022499999031424522
+        ],
+        "max": [
+          0.5,
+          0.49775001406669617,
+          0.9995223879814148
+        ]
+      },
+      "vertex_count": 20352
+    },
+    {
+      "id": "tile_drystone_end_04",
+      "style": "drystone",
+      "configuration": "end",
+      "variant": 4,
+      "edge_mask": 11,
+      "model": "assets/custom/models/tile_decorations/tile_drystone_end_04.glb",
+      "focal_point": [
+        0,
+        -0.4,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.4,
+          0
+        ]
+      ],
+      "triangles": 9372,
+      "source_vertex_count": 5112,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          0.0022499999031424522
+        ],
+        "max": [
+          0.5,
+          0.49775001406669617,
+          0.998409628868103
+        ]
+      },
+      "vertex_count": 20448
     }
   ],
   "revision": "Pebbles, grass, moss, fallen leaves, wildflowers and box hedges; wind weights on living foliage"

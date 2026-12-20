@@ -19,6 +19,8 @@ SOKOBAN_TEXT(SandstoneWallDescription, "Wind-carved layered sandstone that block
 SOKOBAN_TEXT(SandstoneWallPlacement, "Paint above the floor. Neighbouring blocks join into one rock face.")
 SOKOBAN_TEXT(BasaltWallDescription, "Packed hexagonal basalt columns that block movement like a wall.")
 SOKOBAN_TEXT(BasaltWallPlacement, "Paint above the floor. Neighbouring blocks join into one mass of columns.")
+SOKOBAN_TEXT(MossyRuinWallDescription, "Crumbling, moss-covered limestone ruins that block movement like a wall.")
+SOKOBAN_TEXT(MossyRuinWallPlacement, "Paint above the floor. Neighbouring blocks join into one stretch of old wall.")
 SOKOBAN_TEXT(WallDescription, "A solid barrier that blocks movement and sight.")
 SOKOBAN_TEXT(WallPlacement, "Paint above the floor to block a path.")
 SOKOBAN_TEXT(FenceDescription, "Blocks one edge. Beams and mirror reflections pass through. Heroes can cross when green light reaches both sides.")

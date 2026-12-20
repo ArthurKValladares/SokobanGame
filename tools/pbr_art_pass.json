@@ -1230,6 +1230,246 @@
       "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
     },
     {
+      "name": "MossyRuinWall01",
+      "ownership": "generated",
+      "source": "custom/models/ruin_walls/ruin_wall_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Mossy ruin wall module geometry and embedded limestone texture; owned by ruin_walls.blend and tools/make_ruin_walls.py."
+    },
+    {
+      "name": "MossyRuinWall02",
+      "ownership": "generated",
+      "source": "custom/models/ruin_walls/ruin_wall_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Mossy ruin wall module geometry and embedded limestone texture; owned by ruin_walls.blend and tools/make_ruin_walls.py."
+    },
+    {
+      "name": "MossyRuinWall03",
+      "ownership": "generated",
+      "source": "custom/models/ruin_walls/ruin_wall_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Mossy ruin wall module geometry and embedded limestone texture; owned by ruin_walls.blend and tools/make_ruin_walls.py."
+    },
+    {
+      "name": "MossyRuinWall04",
+      "ownership": "generated",
+      "source": "custom/models/ruin_walls/ruin_wall_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Mossy ruin wall module geometry and embedded limestone texture; owned by ruin_walls.blend and tools/make_ruin_walls.py."
+    },
+    {
+      "name": "MossyRuinWallEnd01",
+      "ownership": "generated",
+      "source": "custom/models/ruin_walls/ruin_wall_end_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Mossy ruin wall module geometry and embedded limestone texture; owned by ruin_walls.blend and tools/make_ruin_walls.py."
+    },
+    {
+      "name": "MossyRuinWallEnd02",
+      "ownership": "generated",
+      "source": "custom/models/ruin_walls/ruin_wall_end_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Mossy ruin wall module geometry and embedded limestone texture; owned by ruin_walls.blend and tools/make_ruin_walls.py."
+    },
+    {
+      "name": "MossyRuinWallEnd03",
+      "ownership": "generated",
+      "source": "custom/models/ruin_walls/ruin_wall_end_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Mossy ruin wall module geometry and embedded limestone texture; owned by ruin_walls.blend and tools/make_ruin_walls.py."
+    },
+    {
+      "name": "MossyRuinWallEnd04",
+      "ownership": "generated",
+      "source": "custom/models/ruin_walls/ruin_wall_end_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Mossy ruin wall module geometry and embedded limestone texture; owned by ruin_walls.blend and tools/make_ruin_walls.py."
+    },
+    {
+      "name": "MossyRuinWallStrip01",
+      "ownership": "generated",
+      "source": "custom/models/ruin_walls/ruin_wall_strip_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Mossy ruin wall module geometry and embedded limestone texture; owned by ruin_walls.blend and tools/make_ruin_walls.py."
+    },
+    {
+      "name": "MossyRuinWallStrip02",
+      "ownership": "generated",
+      "source": "custom/models/ruin_walls/ruin_wall_strip_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Mossy ruin wall module geometry and embedded limestone texture; owned by ruin_walls.blend and tools/make_ruin_walls.py."
+    },
+    {
+      "name": "MossyRuinWallStrip03",
+      "ownership": "generated",
+      "source": "custom/models/ruin_walls/ruin_wall_strip_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Mossy ruin wall module geometry and embedded limestone texture; owned by ruin_walls.blend and tools/make_ruin_walls.py."
+    },
+    {
+      "name": "MossyRuinWallStrip04",
+      "ownership": "generated",
+      "source": "custom/models/ruin_walls/ruin_wall_strip_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Mossy ruin wall module geometry and embedded limestone texture; owned by ruin_walls.blend and tools/make_ruin_walls.py."
+    },
+    {
+      "name": "MossyRuinWallCorner01",
+      "ownership": "generated",
+      "source": "custom/models/ruin_walls/ruin_wall_corner_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Mossy ruin wall module geometry and embedded limestone texture; owned by ruin_walls.blend and tools/make_ruin_walls.py."
+    },
+    {
+      "name": "MossyRuinWallCorner02",
+      "ownership": "generated",
+      "source": "custom/models/ruin_walls/ruin_wall_corner_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Mossy ruin wall module geometry and embedded limestone texture; owned by ruin_walls.blend and tools/make_ruin_walls.py."
+    },
+    {
+      "name": "MossyRuinWallCorner03",
+      "ownership": "generated",
+      "source": "custom/models/ruin_walls/ruin_wall_corner_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Mossy ruin wall module geometry and embedded limestone texture; owned by ruin_walls.blend and tools/make_ruin_walls.py."
+    },
+    {
+      "name": "MossyRuinWallCorner04",
+      "ownership": "generated",
+      "source": "custom/models/ruin_walls/ruin_wall_corner_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Mossy ruin wall module geometry and embedded limestone texture; owned by ruin_walls.blend and tools/make_ruin_walls.py."
+    },
+    {
+      "name": "MossyRuinWallEdge01",
+      "ownership": "generated",
+      "source": "custom/models/ruin_walls/ruin_wall_edge_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Mossy ruin wall module geometry and embedded limestone texture; owned by ruin_walls.blend and tools/make_ruin_walls.py."
+    },
+    {
+      "name": "MossyRuinWallEdge02",
+      "ownership": "generated",
+      "source": "custom/models/ruin_walls/ruin_wall_edge_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Mossy ruin wall module geometry and embedded limestone texture; owned by ruin_walls.blend and tools/make_ruin_walls.py."
+    },
+    {
+      "name": "MossyRuinWallEdge03",
+      "ownership": "generated",
+      "source": "custom/models/ruin_walls/ruin_wall_edge_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Mossy ruin wall module geometry and embedded limestone texture; owned by ruin_walls.blend and tools/make_ruin_walls.py."
+    },
+    {
+      "name": "MossyRuinWallEdge04",
+      "ownership": "generated",
+      "source": "custom/models/ruin_walls/ruin_wall_edge_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Mossy ruin wall module geometry and embedded limestone texture; owned by ruin_walls.blend and tools/make_ruin_walls.py."
+    },
+    {
+      "name": "MossyRuinWallInterior01",
+      "ownership": "generated",
+      "source": "custom/models/ruin_walls/ruin_wall_interior_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Mossy ruin wall module geometry and embedded limestone texture; owned by ruin_walls.blend and tools/make_ruin_walls.py."
+    },
+    {
+      "name": "MossyRuinWallInterior02",
+      "ownership": "generated",
+      "source": "custom/models/ruin_walls/ruin_wall_interior_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Mossy ruin wall module geometry and embedded limestone texture; owned by ruin_walls.blend and tools/make_ruin_walls.py."
+    },
+    {
+      "name": "MossyRuinWallInterior03",
+      "ownership": "generated",
+      "source": "custom/models/ruin_walls/ruin_wall_interior_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Mossy ruin wall module geometry and embedded limestone texture; owned by ruin_walls.blend and tools/make_ruin_walls.py."
+    },
+    {
+      "name": "MossyRuinWallInterior04",
+      "ownership": "generated",
+      "source": "custom/models/ruin_walls/ruin_wall_interior_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Mossy ruin wall module geometry and embedded limestone texture; owned by ruin_walls.blend and tools/make_ruin_walls.py."
+    },
+    {
       "name": "Stone",
       "ownership": "generated",
       "source": "custom/models/chunky_boulder.glb",
@@ -5041,6 +5281,166 @@
       "surface_rule": "per-material",
       "preserve_factors": true,
       "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationDryStoneEdge01",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_drystone_edge_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationDryStoneEdge02",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_drystone_edge_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationDryStoneEdge03",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_drystone_edge_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationDryStoneEdge04",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_drystone_edge_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationDryStoneCorner01",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_drystone_corner_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationDryStoneCorner02",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_drystone_corner_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationDryStoneCorner03",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_drystone_corner_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationDryStoneCorner04",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_drystone_corner_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationDryStoneStrip01",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_drystone_strip_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationDryStoneStrip02",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_drystone_strip_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationDryStoneStrip03",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_drystone_strip_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationDryStoneStrip04",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_drystone_strip_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationDryStoneEnd01",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_drystone_end_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationDryStoneEnd02",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_drystone_end_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationDryStoneEnd03",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_drystone_end_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationDryStoneEnd04",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_drystone_end_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
       "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
     },
     {

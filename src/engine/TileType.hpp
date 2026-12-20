@@ -216,6 +216,11 @@ enum class TileType : uint8_t {
     BasaltWall02,
     BasaltWall03,
     BasaltWall04,
+    // Crumbling mossy limestone ruins that join like the hedge walls.
+    MossyRuinWall,
+    MossyRuinWall02,
+    MossyRuinWall03,
+    MossyRuinWall04,
     Count,
 };
 

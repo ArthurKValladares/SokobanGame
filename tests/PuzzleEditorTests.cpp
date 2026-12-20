@@ -2282,7 +2282,7 @@ void testDecorationTransformSessionCoalescesUndoAndCanCancel()
 void testTileDecorationCatalogAndSurfacePlacement()
 {
     TEST("tileDecorationCatalogAndSurfacePlacement");
-    CHECK(TileDecorations::catalog.size() == 148);
+    CHECK(TileDecorations::catalog.size() == 164);
     for (std::size_t index = 0; index < TileDecorations::catalog.size(); ++index) {
         const auto& entry = TileDecorations::catalog[index];
         const TileDecorations::Brush brush {
@@ -4719,6 +4719,7 @@ void testGroupedPalettePreservesDirectionalBrushes()
             CHECK(variant == TileType::Ground || variant == TileType::Wall ||
                 variant == TileType::CliffWall || variant == TileType::HedgeWall ||
                 variant == TileType::SandstoneWall || variant == TileType::BasaltWall ||
+                variant == TileType::MossyRuinWall ||
                 caption.size() > group.name.size() + 1);
             editor.setSelectedTile(variant);
             CHECK(editor.selectedTile() == variant);

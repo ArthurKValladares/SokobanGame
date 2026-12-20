@@ -2150,6 +2150,8 @@ bool PuzzleEditor::randomizeWalls(std::optional<uint32_t> seed)
         0, static_cast<uint32_t>(sandstoneWallVariantCount - 1));
     std::uniform_int_distribution<uint32_t> chooseBasalt(
         0, static_cast<uint32_t>(basaltWallVariantCount - 1));
+    std::uniform_int_distribution<uint32_t> chooseRuin(
+        0, static_cast<uint32_t>(mossyRuinWallVariantCount - 1));
     std::uniform_int_distribution<uint32_t> chooseRotation(0, 3);
     std::size_t walls = 0;
     std::size_t changed = 0;
@@ -2166,11 +2168,13 @@ bool PuzzleEditor::randomizeWalls(std::optional<uint32_t> seed)
                 const bool hedge = tileTypeIsHedgeWall(*tile);
                 const bool sandstone = tileTypeIsSandstoneWall(*tile);
                 const bool basalt = tileTypeIsBasaltWall(*tile);
+                const bool ruin = tileTypeIsMossyRuinWall(*tile);
                 // Each wall family keeps to its own versions.
                 const uint32_t variant = cliff ? chooseCliff(random)
                     : hedge                    ? chooseHedge(random)
                     : sandstone                ? chooseSandstone(random)
                     : basalt                   ? chooseBasalt(random)
+                    : ruin                     ? chooseRuin(random)
                                                : choose(random);
                 const TileType replacement = cliff
                     ? (variant == 0 ? TileType::CliffWall : TileType::CliffWall02)
@@ -2179,6 +2183,8 @@ bool PuzzleEditor::randomizeWalls(std::optional<uint32_t> seed)
                     ? static_cast<TileType>(static_cast<uint32_t>(TileType::SandstoneWall) + variant)
                     : basalt
                     ? static_cast<TileType>(static_cast<uint32_t>(TileType::BasaltWall) + variant)
+                    : ruin
+                    ? static_cast<TileType>(static_cast<uint32_t>(TileType::MossyRuinWall) + variant)
                     : variant == 0 ? TileType::Wall
                         : static_cast<TileType>(static_cast<uint32_t>(TileType::WallStone02) + variant - 1);
                 const char replacementCharacter = tileTypeToChar(replacement);

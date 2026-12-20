@@ -761,6 +761,7 @@ AssetManifest makeHedgeManifest()
                  hedgeWallModelNames.end());
              rows.insert(rows.end(), sandstoneWallModelNames.begin(), sandstoneWallModelNames.end());
              rows.insert(rows.end(), basaltWallModelNames.begin(), basaltWallModelNames.end());
+             rows.insert(rows.end(), mossyRuinWallModelNames.begin(), mossyRuinWallModelNames.end());
              return rows;
          }()) {
         for (std::string_view name : shape) {

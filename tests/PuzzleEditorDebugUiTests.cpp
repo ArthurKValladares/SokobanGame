@@ -597,7 +597,7 @@ void terrainSectionCollapsesWithWallsAndDecorativeBlocks()
             return !iconIsInPopup(icon) && editorTilePalette::isTerrain(icon.tile);
         });
     };
-    CHECK(terrainIconCount(expanded) == 9);
+    CHECK(terrainIconCount(expanded) == 10);
     panel.clickIcon(TileType::CrumblingFloor);
     CHECK(panel.editor.selectedTile() == TileType::CrumblingFloor);
     CHECK(panel.shows("The floor breaks when a hero, enemy, or object moves off it."));
@@ -623,7 +623,7 @@ void terrainSectionCollapsesWithWallsAndDecorativeBlocks()
     })) == wallStoneVariantCount);
     panel.clickIcon(TileType::WallStone08, true);
     CHECK(panel.editor.selectedTile() == TileType::WallStone08);
-    CHECK(terrainIconCount(panel.frame()) == 9);
+    CHECK(terrainIconCount(panel.frame()) == 10);
 }
 
 void roundRockBrushAppearsInRocksAndExplainsWaterBehavior()

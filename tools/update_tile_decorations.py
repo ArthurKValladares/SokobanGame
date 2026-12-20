@@ -38,7 +38,9 @@ source=ast.parse(source_path.read_text(encoding='utf-8'))
 # helpers stay behind: they belong to the scene the full script sets up.
 constant_names={'PALETTES','BANDS','CROWDING','FALLEN_LEAF_SCALE','HEDGE_HEIGHT','HEDGE_ROUND',
                 'HEDGE_LEAF_SIZE','HEDGE_LEAF_DENSITY','TOPIARY_SIDES',
-                'SNOW_DRIFT_HEIGHT','SNOW_DRIFT_SADDLE','SNOW_CAP_DIVE','SNOW_CAP_BASE'}
+                'SNOW_DRIFT_HEIGHT','SNOW_DRIFT_SADDLE','SNOW_CAP_DIVE','SNOW_CAP_BASE',
+                'DRYSTONE_COURSES','DRYSTONE_BASE','DRYSTONE_BATTER','DRYSTONE_GAP','DRYSTONE_BEVEL',
+                'DRYSTONE_LENGTH'}
 presentation_names={'link_display','display_box','label','area_light'}
 module=ast.Module(body=[node for node in source.body
                        if ((isinstance(node,(ast.ClassDef,ast.FunctionDef))
@@ -51,7 +53,7 @@ exec(compile(module,str(source_path),'exec'),globals())
 catalog_path=KIT/'catalog.json'
 catalog=json.loads(catalog_path.read_text(encoding='utf-8'))
 configurations=['edge','corner','strip','end']
-styles=('pebbles','grass','moss','leaves','flowers','hedge','snowdrift','snowcap','reeds')
+styles=('pebbles','grass','moss','leaves','flowers','hedge','snowdrift','snowcap','reeds','drystone')
 selected_styles=tuple(globals().get('UPDATE_STYLES',styles))
 export_styles=tuple(globals().get('EXPORT_STYLES',styles))
 if not selected_styles or any(style not in styles for style in selected_styles+export_styles):

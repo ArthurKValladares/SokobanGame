@@ -145,9 +145,21 @@ inline constexpr std::array<std::array<std::string_view, 4>, 16> basaltWallModel
     { "BasaltWall15_01", "BasaltWall15_02", "BasaltWall15_03", "BasaltWall15_04" },
 }};
 
+// Mossy ruin wall modules, laid out like the hedge wall's.
+inline constexpr std::array<std::array<std::string_view, 4>, 6> mossyRuinWallModelNames {{
+    { "MossyRuinWall01", "MossyRuinWall02", "MossyRuinWall03", "MossyRuinWall04" },
+    { "MossyRuinWallEnd01", "MossyRuinWallEnd02", "MossyRuinWallEnd03", "MossyRuinWallEnd04" },
+    { "MossyRuinWallStrip01", "MossyRuinWallStrip02", "MossyRuinWallStrip03", "MossyRuinWallStrip04" },
+    { "MossyRuinWallCorner01", "MossyRuinWallCorner02", "MossyRuinWallCorner03",
+      "MossyRuinWallCorner04" },
+    { "MossyRuinWallEdge01", "MossyRuinWallEdge02", "MossyRuinWallEdge03", "MossyRuinWallEdge04" },
+    { "MossyRuinWallInterior01", "MossyRuinWallInterior02", "MossyRuinWallInterior03",
+      "MossyRuinWallInterior04" },
+}};
+
 // The joined wall families in JoinedWall order, after None.
-inline constexpr std::array<JoinedWall, 3> joinedWallFamilies {
-    JoinedWall::Hedge, JoinedWall::Sandstone, JoinedWall::Basalt };
+inline constexpr std::array<JoinedWall, 4> joinedWallFamilies {
+    JoinedWall::Hedge, JoinedWall::Sandstone, JoinedWall::Basalt, JoinedWall::MossyRuin };
 
 // A family's modules: one row per shape in tileModuleCanonicalMasks order,
 // or for a family that is never turned, one row per mask of open sides.
@@ -156,6 +168,7 @@ inline constexpr std::array<JoinedWall, 3> joinedWallFamilies {
 {
     return family == JoinedWall::Sandstone ? std::span<const std::array<std::string_view, 4>>(sandstoneWallModelNames)
         : family == JoinedWall::Basalt     ? std::span<const std::array<std::string_view, 4>>(basaltWallModelNames)
+        : family == JoinedWall::MossyRuin  ? std::span<const std::array<std::string_view, 4>>(mossyRuinWallModelNames)
                                            : std::span<const std::array<std::string_view, 4>>(hedgeWallModelNames);
 }
 
@@ -171,6 +184,7 @@ inline constexpr std::array<JoinedWall, 3> joinedWallFamilies {
     return tileTypeIsHedgeWall(tile)       ? JoinedWall::Hedge
         : tileTypeIsSandstoneWall(tile)    ? JoinedWall::Sandstone
         : tileTypeIsBasaltWall(tile)       ? JoinedWall::Basalt
+        : tileTypeIsMossyRuinWall(tile)    ? JoinedWall::MossyRuin
                                            : JoinedWall::None;
 }
 
@@ -178,7 +192,8 @@ inline constexpr std::array<JoinedWall, 3> joinedWallFamilies {
 {
     return tileTypeIsHedgeWall(tile)      ? hedgeWallVariantFor(tile)
         : tileTypeIsSandstoneWall(tile)   ? sandstoneWallVariantFor(tile)
-                                          : basaltWallVariantFor(tile);
+        : tileTypeIsBasaltWall(tile)      ? basaltWallVariantFor(tile)
+                                          : mossyRuinWallVariantFor(tile);
 }
 
 // Join same-height walls of one family, of any version, into one continuous

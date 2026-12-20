@@ -9,12 +9,15 @@
 namespace sokoban::TileDecorations {
 
 // Values are appended: a saved brush or setting may hold one.
-enum class Style : uint8_t { Pebbles, Grass, Moss, Fence, Leaves, Flowers, Hedge, SnowDrift, SnowCap, Reeds };
+enum class Style : uint8_t {
+    Pebbles, Grass, Moss, Fence, Leaves, Flowers, Hedge, SnowDrift, SnowCap, Reeds, DryStone,
+};
 enum class Layout : uint8_t { Edge, Corner, Strip, End };
 
 inline constexpr std::array styles {
     Style::Pebbles, Style::Grass, Style::Moss, Style::Leaves,
-    Style::Flowers, Style::Reeds, Style::Hedge, Style::SnowDrift, Style::SnowCap, Style::Fence,
+    Style::Flowers, Style::Reeds, Style::Hedge, Style::DryStone, Style::SnowDrift, Style::SnowCap,
+    Style::Fence,
 };
 inline constexpr std::array layouts {
     Layout::Edge, Layout::Corner, Layout::Strip, Layout::End,
@@ -39,7 +42,7 @@ struct Entry {
     std::string_view model;
 };
 
-inline constexpr std::array<Entry, 148> catalog {{
+inline constexpr std::array<Entry, 164> catalog {{
     { Style::Pebbles, Layout::Edge, 0, "TileDecorationPebblesEdge01" },
     { Style::Pebbles, Layout::Edge, 1, "TileDecorationPebblesEdge02" },
     { Style::Pebbles, Layout::Edge, 2, "TileDecorationPebblesEdge03" },
@@ -184,6 +187,22 @@ inline constexpr std::array<Entry, 148> catalog {{
     { Style::Reeds, Layout::End, 1, "TileDecorationReedsEnd02" },
     { Style::Reeds, Layout::End, 2, "TileDecorationReedsEnd03" },
     { Style::Reeds, Layout::End, 3, "TileDecorationReedsEnd04" },
+    { Style::DryStone, Layout::Edge, 0, "TileDecorationDryStoneEdge01" },
+    { Style::DryStone, Layout::Edge, 1, "TileDecorationDryStoneEdge02" },
+    { Style::DryStone, Layout::Edge, 2, "TileDecorationDryStoneEdge03" },
+    { Style::DryStone, Layout::Edge, 3, "TileDecorationDryStoneEdge04" },
+    { Style::DryStone, Layout::Corner, 0, "TileDecorationDryStoneCorner01" },
+    { Style::DryStone, Layout::Corner, 1, "TileDecorationDryStoneCorner02" },
+    { Style::DryStone, Layout::Corner, 2, "TileDecorationDryStoneCorner03" },
+    { Style::DryStone, Layout::Corner, 3, "TileDecorationDryStoneCorner04" },
+    { Style::DryStone, Layout::Strip, 0, "TileDecorationDryStoneStrip01" },
+    { Style::DryStone, Layout::Strip, 1, "TileDecorationDryStoneStrip02" },
+    { Style::DryStone, Layout::Strip, 2, "TileDecorationDryStoneStrip03" },
+    { Style::DryStone, Layout::Strip, 3, "TileDecorationDryStoneStrip04" },
+    { Style::DryStone, Layout::End, 0, "TileDecorationDryStoneEnd01" },
+    { Style::DryStone, Layout::End, 1, "TileDecorationDryStoneEnd02" },
+    { Style::DryStone, Layout::End, 2, "TileDecorationDryStoneEnd03" },
+    { Style::DryStone, Layout::End, 3, "TileDecorationDryStoneEnd04" },
     { Style::Fence, Layout::Edge, 0, "TileDecorationFenceSlats01" },
     { Style::Fence, Layout::Edge, 1, "TileDecorationFenceSlats02" },
     { Style::Fence, Layout::Edge, 2, "TileDecorationFenceSlats03" },
@@ -234,6 +253,7 @@ inline constexpr std::array<std::string_view, variantCount> fencePostModels {
     case Style::SnowDrift: return tr(MakerText::SnowDrift);
     case Style::SnowCap: return tr(MakerText::SnowCap);
     case Style::Reeds: return tr(MakerText::ReedsAndCattails);
+    case Style::DryStone: return tr(MakerText::DryStoneWall);
     case Style::Fence: return tr(MakerText::Fence);
     }
     return tr(MakerText::Grass);
@@ -256,7 +276,7 @@ inline constexpr std::array<std::string_view, variantCount> fencePostModels {
         brush.style != Style::Moss && brush.style != Style::Leaves &&
         brush.style != Style::Flowers && brush.style != Style::Hedge &&
         brush.style != Style::SnowDrift && brush.style != Style::SnowCap &&
-        brush.style != Style::Reeds &&
+        brush.style != Style::Reeds && brush.style != Style::DryStone &&
         brush.style != Style::Fence) {
         brush.style = Style::Grass;
     }

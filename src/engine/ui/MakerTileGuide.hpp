@@ -85,6 +85,11 @@ struct Entry {
                  tr(MakerGuideText::BasaltWallPlacement),
                  "obstacle barrier volcanic lava hexagon columns" };
     }
+    if (tileTypeIsMossyRuinWall(tile)) {
+        return { tr(MakerGuideText::MossyRuinWallDescription),
+                 tr(MakerGuideText::MossyRuinWallPlacement),
+                 "obstacle barrier ruins ancient temple moss limestone stone blocks" };
+    }
     if (tileTypeIsWall(tile)) {
         return { tr(MakerGuideText::WallDescription),
                  tr(MakerGuideText::WallPlacement),

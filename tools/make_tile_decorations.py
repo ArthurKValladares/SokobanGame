@@ -88,6 +88,12 @@ PALETTES = {
               ((.04,.13,.03), (.12,.27,.06)), ((.10,.24,.05), (.24,.42,.11)),
               ((.05,.15,.035), (.14,.30,.07)), ((.06,.17,.04), (.16,.33,.08)),
               ((.04,.13,.03), (.12,.27,.06)), ((.10,.24,.05), (.24,.42,.11))],
+    # Dry-stone wall: warm greys and beiges of field stone, a lichened stone
+    # and a dark one, each from its shadowed underside to its sunlit top.
+    'drystone': [((.42,.40,.35), (.86,.82,.73)), ((.46,.42,.35), (.90,.85,.74)),
+                 ((.38,.37,.34), (.78,.76,.71)), ((.48,.43,.34), (.93,.86,.71)),
+                 ((.41,.40,.36), (.83,.81,.74)), ((.44,.42,.38), (.88,.85,.79)),
+                 ((.42,.44,.31), (.80,.82,.58)), ((.30,.29,.26), (.62,.60,.55))],
     # Snow: cool blue in the hollows to bright white on the crests.
     'snowdrift': [((.62,.70,.86), (1.0,1.0,1.0)), ((.60,.68,.85), (.98,.99,1.0)),
                   ((.64,.71,.86), (1.0,1.0,.99))] + [((.62,.70,.86), (1.0,1.0,1.0))] * 5,
@@ -99,12 +105,12 @@ PALETTES = {
                   ((.42,.22,.12), (.68,.37,.21)), ((.62,.46,.28), (.95,.74,.47)),
                   ((.30,.17,.09), (.50,.30,.17)), ((.55,.35,.18), (.86,.58,.32))]}
 BANDS = {'pebbles': .16, 'grass': .21, 'moss': .26, 'leaves': .21, 'flowers': .27, 'hedge': .24,
-         'reeds': .29,
+         'reeds': .29, 'drystone': .2,
          'snowdrift': .29, 'snowcap': .5}
 # How close two pieces may come, as a share of their sizes: stones and leaves
 # keep clear ground between them, and clumps of moss nearly touch.
 CROWDING = {'pebbles': 1.15, 'grass': .9, 'moss': .9, 'leaves': .88, 'flowers': .78, 'hedge': 1,
-            'reeds': .55,
+            'reeds': .55, 'drystone': 1,
             'snowdrift': 1, 'snowcap': 1}
 # Apply after placement so changing leaf size never reruns the scatter.
 FALLEN_LEAF_SCALE = 1.5625
@@ -144,7 +150,7 @@ def palette_image(style):
 def palette_material(style):
     image = palette_image(style)
     mat = solid_material('TileDetails_' + style, (.6,.6,.6),
-                         {'pebbles':.91,'grass':.85,'moss':.94,'leaves':.88,'flowers':.8,'hedge':.9,'reeds':.82,
+                         {'pebbles':.91,'grass':.85,'moss':.94,'leaves':.88,'flowers':.8,'hedge':.9,'reeds':.82,'drystone':.92,
                           'snowdrift':.6,'snowcap':.6,'sandstone':.92}[style])
     tex = mat.node_tree.nodes.new('ShaderNodeTexImage')
     tex.image = image
@@ -634,7 +640,7 @@ def reed_sprig(builder, rng):
                    rng.uniform(.1, .2), rng.choice((0, 1, 2)))
 
 
-HEDGE_HEIGHT = .46
+HEDGE_HEIGHT = .96
 HEDGE_ROUND = .07
 
 
@@ -801,7 +807,7 @@ def hedge_run(builder, edge, rng, seed, depth, height):
     # one that would cross is left out rather than squashed flat.
     leaves, leaf_faces, swatches, leaf_shades = keep_leaves(
         leaves, leaf_faces, swatches, leaf_shades,
-        lambda x, inset, z: -.5 <= x <= .5 and 0 <= inset <= depth + .05 and 0 <= z <= .495)
+        lambda x, inset, z: -.5 <= x <= .5 and 0 <= inset <= depth + .05 and 0 <= z <= .995)
     builder.island(place(leaves), leaf_faces, swatches, leaf_shades, lift=.35)
 
 
@@ -816,6 +822,143 @@ def make_hedge(builder, config, variation, rng):
     reach = (-low[1], high[0], high[1], -low[0])
     assert max(reach) <= .5 + 1e-6 and all(abs(reach[edge] - .5) < 1e-6 for edge in edges), \
         'Every decorated border is reached, and none is crossed'
+    focus = [0, -.5 + band / 2, 0]
+    if config == 'corner':
+        focus = [.5 - band / 2, -.5 + band / 2, 0]
+    builder.focal_points = [focus]
+    if config == 'strip':
+        builder.focal_points.append([0, .5 - band / 2, 0])
+    return focus
+
+
+# Dry-stone wall: knee-high courses of flat field stones under broad
+# capping stones. Every piece shares the courses and the wall's section,
+# so runs on neighbouring tiles meet course for course.
+DRYSTONE_COURSES = (.100, .096, .092, .090, .088, .086, .084, .082, .080, .078, .060)
+DRYSTONE_BASE = .2          # the wall's depth at its foot
+DRYSTONE_BATTER = .035      # how far each face leans in by the top course
+DRYSTONE_LENGTH = (.10, .20)  # how long a stone runs along the wall
+DRYSTONE_GAP = .0045        # the open joint between two stones
+DRYSTONE_BEVEL = .0045
+
+
+def stone_block(builder, corners, swatch, shade, bevel=DRYSTONE_BEVEL):
+    """A stone from its eight corners (bottom four, then top four, each
+    anticlockwise from above), its edges chamfered."""
+    bm = bmesh.new()
+    verts = [bm.verts.new(corner) for corner in corners]
+    for face in ((0, 3, 2, 1), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6),
+                 (3, 0, 4, 7)):
+        bm.faces.new([verts[i] for i in face])
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    if bevel:
+        bmesh.ops.bevel(bm, geom=list(bm.edges), offset=bevel, segments=1,
+                        affect='EDGES', profile=.5)
+    bm.verts.index_update()
+    points = [tuple(v.co) for v in bm.verts]
+    faces = [tuple(v.index for v in face.verts) for face in bm.faces]
+    bm.free()
+    low = min(p[2] for p in points)
+    high = max(p[2] for p in points)
+    shades = [min(1, max(0, shade - .14 + .28 * (p[2] - low) / max(high - low, 1e-6)))
+              for p in points]
+    builder.island(points, faces, [swatch] * len(faces), shades)
+
+
+def drystone_section(z):
+    """The wall's outer and inner face at height z, measured into the tile."""
+    lean = DRYSTONE_BATTER * z / sum(DRYSTONE_COURSES)
+    return lean, DRYSTONE_BASE - lean
+
+
+def drystone_stone_swatch(rng):
+    return rng.choices(range(8), weights=(4, 4, 3, 3, 3, 3, 1.4, 1))[0]
+
+
+def drystone_run(builder, edge, rng, start, end):
+    """One wall along a border. start(level) and end(level) say how far the
+    run stops short of the border's two ends at each course, the last level
+    being the capping: where two runs meet at a corner they take turns to
+    reach it, as bonded stones do."""
+    def place(x, inset, z):
+        return (*edge_point(edge, x, inset), z)
+
+    bottom = 0.0
+    for level, height in enumerate(DRYSTONE_COURSES):
+        top = bottom + height
+        outer, inner = drystone_section((bottom + top) / 2)
+        x = -.5 + start(level)
+        stop = .5 - end(level)
+        while stop - x > 1e-6:
+            length = rng.uniform(*DRYSTONE_LENGTH)
+            if stop - (x + length) < DRYSTONE_LENGTH[0] * .6:
+                length = stop - x
+            x0, x1 = x + DRYSTONE_GAP / 2, x + length - DRYSTONE_GAP / 2
+            # The bottom course stands on the border itself; the stones above
+            # sit a little back or forward in the face, as laid by hand.
+            front = 0 if level == 0 else outer + rng.uniform(-.004, .006)
+            back = inner - rng.uniform(0, .012)
+            z0 = bottom + DRYSTONE_GAP / 2
+            lift = rng.uniform(-.006, 0)
+            z1 = top - DRYSTONE_GAP / 2 + lift
+            tilt = rng.uniform(-.004, .004)
+            corners = [place(x0, front, z0), place(x1, front, z0), place(x1, back, z0),
+                       place(x0, back, z0), place(x0, front, z1 + tilt), place(x1, front, z1 - tilt),
+                       place(x1, back, z1 - tilt), place(x0, back, z1 + tilt)]
+            stone_block(builder, corners, drystone_stone_swatch(rng), rng.uniform(.45, .9))
+            x += length
+        bottom = top
+    # The capping: broad flat stones laid across the top, each settled at
+    # its own slight tilt, overhanging the faces a little.
+    outer, inner = drystone_section(bottom)
+    level = len(DRYSTONE_COURSES)
+    x = -.5 + start(level)
+    stop = .5 - end(level)
+    while stop - x > 1e-6:
+        length = rng.uniform(.1, .18)
+        if stop - (x + length) < .06:
+            length = stop - x
+        x0, x1 = x + DRYSTONE_GAP / 2, x + length - DRYSTONE_GAP / 2
+        front, back = max(0, outer - .006), inner + .006
+        z0 = bottom + DRYSTONE_GAP / 2
+        z1 = z0 + rng.uniform(.04, .055)
+        rock = rng.uniform(-.006, .006)
+        roll = rng.uniform(-.005, .005)
+        corners = [place(x0, front, z0), place(x1, front, z0), place(x1, back, z0),
+                   place(x0, back, z0), place(x0, front, z1 + rock + roll),
+                   place(x1, front, z1 - rock + roll), place(x1, back, z1 - rock - roll),
+                   place(x0, back, z1 + rock - roll)]
+        stone_block(builder, corners, drystone_stone_swatch(rng), rng.uniform(.55, .95))
+        x += length
+
+
+def make_drystone(builder, config, variation, rng):
+    """A dry-stone wall on each decorated border. Where two borders meet,
+    their runs bond at the corner: on alternate courses one runs through
+    to the corner and the other butts against its back."""
+    edges = {'edge':(0,),'corner':(0,1),'strip':(0,2),'end':(0,1,3)}[config]
+    levels = len(DRYSTONE_COURSES) + 1
+    depth = [drystone_section(sum(DRYSTONE_COURSES[:level]) + (DRYSTONE_COURSES[level] / 2
+                                  if level < len(DRYSTONE_COURSES) else 0))[1] + .004
+             for level in range(levels)]
+    for chain in edge_chains(edges):
+        for index, edge in enumerate(chain):
+            after = index + 1 < len(chain)
+            before = index > 0
+
+            def start(level, before=before):
+                # The run before this one reaches the corner on even levels.
+                return depth[level] if before and level % 2 == 0 else 0
+
+            def end(level, after=after):
+                return depth[level] if after and level % 2 == 1 else 0
+
+            drystone_run(builder, edge, rng, start, end)
+    low, high = builder.bounds()
+    reach = (-low[1], high[0], high[1], -low[0])
+    assert max(reach) <= .5 + 1e-6 and all(abs(reach[edge] - .5) < 1e-6 for edge in edges), \
+        'Every decorated border is reached, and none is crossed'
+    band = DRYSTONE_BASE
     focus = [0, -.5 + band / 2, 0]
     if config == 'corner':
         focus = [.5 - band / 2, -.5 + band / 2, 0]
@@ -1276,6 +1419,8 @@ def make_uniform_decoration(builder, style, config, variation, rng):
 def make_decoration(builder, style, config, variation, rng):
     if style == 'hedge':
         return make_hedge(builder, config, variation, rng)
+    if style == 'drystone':
+        return make_drystone(builder, config, variation, rng)
     if style == 'snowdrift':
         return make_snowdrift(builder, config, variation, rng)
     if style == 'snowcap':
