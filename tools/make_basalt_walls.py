@@ -2,18 +2,23 @@
 
 blender -b --factory-startup -P tools/make_basalt_walls.py
 
-Packed hexagonal basalt columns, after the Basalt columns mockup: each cell
-holds four lines of whole hexagonal columns, every one a flat-shaded prism of
-its own height with a bevelled top and a narrow dark joint around it.
+Packed hexagonal basalt columns, after the Basalt columns mockup: every one
+a whole, flat-shaded hexagonal prism of its own height with a bevelled top
+and a narrow dark joint around it.
 
-Like the hedge wall, a basalt wall has six shapes, picked by the game from
-which of its sides meet another basalt wall: island (none), end (South),
-strip (East and West), corner (South and West), edge (East, South and West)
-and interior (all four). Every column stands whole inside its cell, so no
-column is cut at a border and the shapes share one layout; neighbouring
-blocks pack against each other across a narrow joint. A model's origin is
-the cell's north-west corner, North is -Y, and the cell spans 0..1 on X
-and Y.
+The columns stand on one hexagonal lattice that repeats every cell across
+the whole board, so walls side by side read as one unbroken field of
+columns. Each cell owns the columns whose centres fall inside it and always
+draws them whole; a column near a joined side reaches over into the
+neighbour, which leaves that spot empty for it. Along an open side the
+cell drops the columns that would hang out over the floor, which leaves the
+stepped, faceted face of the mockup rather than a cut one.
+
+A lattice turned a quarter turn is no longer the same lattice, so unlike
+the hedge wall the game never turns these modules: there is one per set of
+open sides, sixteen in all, named by that set's mask (N=1 E=2 S=4 W=8);
+basalt_wall_15_0V is the free-standing block. A model's origin is the
+cell's north-west corner, North is -Y, and the cell spans 0..1 on X and Y.
 
 Writes assets/custom/models/basalt_walls/ and saves the editable source as
 assets/custom/source/basalt_walls.blend.
@@ -38,43 +43,51 @@ assets_collection = bpy.data.collections.new('Basalt wall assets')
 scene.collection.children.link(assets_collection)
 
 HEIGHT = 1.0
-RADIUS = .149       # a column's radius across its points, East-West
-SQUASH = .94        # North-South, so four columns fill the cell's depth
+LINES = 6           # lines of columns across a cell, running North-South
+ROWS = 5            # columns down each line
+RADIUS = 1 / (1.5 * LINES)          # centre to point, East-West
+STRETCH = (1 / ROWS) / (math.sqrt(3) * RADIUS)  # North-South, about 4%
 JOINT = .006        # the dark joint between two columns
-BEVEL = .016        # the bevel round a column's top
-MARGIN = .014       # how far the columns stop short of the cell's border
+BEVEL = .014        # the bevel round a column's top
+TIP = .03           # how far a column's point may reach over an open side
 TEXTURE = 128       # pixels per unit; the atlas is sides | top
+
+# Open-side bits of a module's mask.
+NORTH, EAST, SOUTH, WEST = 1, 2, 4, 8
 
 
 def lattice():
-    """Whole hexagonal columns that fit inside the cell: four lines of them
-    running North-South, the odd lines half a column lower, with a small
-    column at each end of the odd lines to fill the step. Nothing crosses
-    the cell's border, so no column is ever cut, whichever way the game
-    turns the module or whatever stands next to it.
-    """
-    across = 1.5 * RADIUS
-    tall = math.sqrt(3) * RADIUS * SQUASH
-    left = .5 - 1.5 * across
-    top = (1 - 4 * tall) / 2 + tall / 2
+    """The columns a cell owns: their centres lie in [0, 1) on both axes.
+    The odd lines sit half a column further North, so the one at the top
+    of each odd line straddles the cell's North border."""
     columns = []
-    for line in range(4):
-        x = left + line * across
-        if line % 2 == 0:
-            columns += [(x, top + k * tall, RADIUS) for k in range(4)]
-        else:
-            columns += [(x, top + tall / 2 + k * tall, RADIUS) for k in range(3)]
-            # The step between the line's end and the border.
-            small = (top - MARGIN) / (math.sqrt(3) * SQUASH)
-            reach = math.sqrt(3) / 2 * SQUASH * small
-            columns += [(x, MARGIN + reach, small), (x, 1 - MARGIN - reach, small)]
+    for line in range(LINES):
+        x = RADIUS * .75 + line * 1.5 * RADIUS
+        offset = .5 if line % 2 == 0 else 0
+        columns += [(line, row, x, (row + offset) / ROWS) for row in range(ROWS)]
     return columns
 
 
 def hexagon(x, y, radius):
     """A flat-topped hexagon, anticlockwise seen from above."""
     return [(x + radius * math.cos(k * math.pi / 3),
-             y + radius * math.sin(k * math.pi / 3) * SQUASH) for k in range(6)]
+             y + radius * math.sin(k * math.pi / 3) * STRETCH) for k in range(6)]
+
+
+def keeps(outline, open_sides):
+    """Whether a column stays whole without hanging out over an open side:
+    it may cross a joined side, and its point may just reach over an open
+    East or West side."""
+    xs, ys = [p[0] for p in outline], [p[1] for p in outline]
+    if open_sides & NORTH and min(ys) < 0:
+        return False
+    if open_sides & SOUTH and max(ys) > 1:
+        return False
+    if open_sides & WEST and min(xs) < -TIP:
+        return False
+    if open_sides & EAST and max(xs) > 1 + TIP:
+        return False
+    return True
 
 
 def side_texture(rng):
@@ -124,20 +137,16 @@ def atlas_material(rng, name):
     return material
 
 
-def basalt_block(name, rng, joined, material):
-    """One cell of whole columns, origin at its north-west corner, base at
-    Z=0. The joined sides change nothing: every column stands whole inside
-    the cell, so the modules differ only in their columns' heights."""
+def basalt_block(name, heights, open_sides, material):
+    """One cell's columns, origin at its north-west corner, base at Z=0."""
     bm = bmesh.new()
     uv_layer = bm.loops.layers.uv.new('UVMap')
-    for x, y, radius in lattice():
-        small = radius < RADIUS * .9
-        height = rng.uniform(.3, .55) if small else rng.uniform(.62, 1.0)
-        if not small and rng.random() < .2:
-            height = 1.0
-        outline = hexagon(x, y, radius - JOINT)
-        crown_outline = hexagon(x, y, radius - JOINT - BEVEL)
-        tilt = (rng.uniform(-.03, .03), rng.uniform(-.03, .03))
+    for line, row, x, y in lattice():
+        outline = hexagon(x, y, RADIUS - JOINT)
+        if not keeps(outline, open_sides):
+            continue
+        height, tilt, u = heights[line, row]
+        crown_outline = hexagon(x, y, RADIUS - JOINT - BEVEL)
 
         def top_z(p):
             return min(HEIGHT, height + tilt[0] * (p[0] - x) + tilt[1] * (p[1] - y))
@@ -145,7 +154,6 @@ def basalt_block(name, rng, joined, material):
         foot = [bm.verts.new((p[0], p[1], 0)) for p in outline]
         shoulder = [bm.verts.new((p[0], p[1], top_z(p) - BEVEL * .8)) for p in outline]
         crown = [bm.verts.new((p[0], p[1], top_z(p))) for p in crown_outline]
-        u = rng.uniform(0, .6)
         for i in range(6):
             j = (i + 1) % 6
             u0, u1 = u + i * .065, u + (i + 1) * .065
@@ -157,7 +165,7 @@ def basalt_block(name, rng, joined, material):
                     loop[uv_layer].uv = (s * .5, t)
         face = bm.faces.new(crown)
         for loop, p in zip(face.loops, crown_outline):
-            loop[uv_layer].uv = (.5 + p[0] * .5, p[1])
+            loop[uv_layer].uv = (.75 + (p[0] - x) * 1.5, .5 + (p[1] - y) * 3)
     # The outlines wind anticlockwise, so every face already faces out;
     # Blender's +Y is the game's South, which keeps that winding outward.
     bm.normal_update()
@@ -169,26 +177,27 @@ def basalt_block(name, rng, joined, material):
     assets_collection.objects.link(obj)
     return obj
 
-# (name, joined sides): the shapes in the order of the game's
-# tileModuleCanonicalMasks, whose bits are the open sides N=1 E=2 S=4 W=8.
-SHAPES = (('', ()), ('end_', (2,)), ('strip_', (1, 3)), ('corner_', (2, 3)),
-          ('edge_', (1, 2, 3)), ('interior_', (0, 1, 2, 3)))
-assets_collection.name = f'Basalt wall assets | {len(SHAPES) * 4} meshes'
+assets_collection.name = 'Basalt wall assets | 64 meshes'
 
 objects = []
 for variant in range(4):
     material = atlas_material(np.random.default_rng(11 + variant), f'BasaltWall{variant + 1:02d}_basalt')
-    for row, (shape, joined) in enumerate(SHAPES):
-        # The same seed for every shape of a version, so its columns stand
-        # in the same places and heights whichever shape the game picks.
-        rng = random.Random(9091 + variant * 313)
-        name = f'basalt_wall_{shape}{variant + 1:02d}'
-        obj = basalt_block(name, rng, joined, material)
-        obj.location = (variant * 1.6, row * 1.6, 0)
+    # One height for each column of a version, whichever module draws it.
+    rng = random.Random(9091 + variant * 313)
+    heights = {}
+    for line, row, _, _ in lattice():
+        height = 1.0 if rng.random() < .2 else rng.uniform(.62, 1.0)
+        heights[line, row] = (height, (rng.uniform(-.03, .03), rng.uniform(-.03, .03)),
+                              rng.uniform(0, .6))
+    for mask in range(16):
+        name = f'basalt_wall_{mask:02d}_{variant + 1:02d}'
+        obj = basalt_block(name, heights, mask, material)
+        obj.location = (variant * 1.6, mask * 1.6, 0)
         obj['placement'] = 'Origin at the cell\'s north-west corner, base at Z=0; North is -Y.'
+        obj['open_sides'] = mask
         obj.asset_mark()
         obj.asset_data.description = (
-            f'Basalt column wall, {(shape or "island_").rstrip("_")} module, version {variant + 1}.')
+            f'Basalt column wall with open sides mask {mask}, version {variant + 1}.')
         for tag in ('Walls', 'Basalt', 'Volcanic', 'Sokoban'):
             obj.asset_data.tags.new(tag)
         objects.append(obj)

@@ -122,27 +122,48 @@ inline constexpr std::array<std::array<std::string_view, 4>, 6> sandstoneWallMod
       "SandstoneWallInterior04" },
 }};
 
-// Basalt column wall modules, laid out like the hedge wall's.
-inline constexpr std::array<std::array<std::string_view, 4>, 6> basaltWallModelNames {{
-    { "BasaltWall01", "BasaltWall02", "BasaltWall03", "BasaltWall04" },
-    { "BasaltWallEnd01", "BasaltWallEnd02", "BasaltWallEnd03", "BasaltWallEnd04" },
-    { "BasaltWallStrip01", "BasaltWallStrip02", "BasaltWallStrip03", "BasaltWallStrip04" },
-    { "BasaltWallCorner01", "BasaltWallCorner02", "BasaltWallCorner03", "BasaltWallCorner04" },
-    { "BasaltWallEdge01", "BasaltWallEdge02", "BasaltWallEdge03", "BasaltWallEdge04" },
-    { "BasaltWallInterior01", "BasaltWallInterior02", "BasaltWallInterior03",
-      "BasaltWallInterior04" },
+// Basalt column wall modules, one row per set of open sides (the row is
+// that set's mask, N=1 E=2 S=4 W=8) and one column per Basalt Wall brush.
+// Their columns stand on one lattice across the board, which a quarter turn
+// would break, so they are never turned; row 15 is the brush's own model.
+inline constexpr std::array<std::array<std::string_view, 4>, 16> basaltWallModelNames {{
+    { "BasaltWall00_01", "BasaltWall00_02", "BasaltWall00_03", "BasaltWall00_04" },
+    { "BasaltWall01_01", "BasaltWall01_02", "BasaltWall01_03", "BasaltWall01_04" },
+    { "BasaltWall02_01", "BasaltWall02_02", "BasaltWall02_03", "BasaltWall02_04" },
+    { "BasaltWall03_01", "BasaltWall03_02", "BasaltWall03_03", "BasaltWall03_04" },
+    { "BasaltWall04_01", "BasaltWall04_02", "BasaltWall04_03", "BasaltWall04_04" },
+    { "BasaltWall05_01", "BasaltWall05_02", "BasaltWall05_03", "BasaltWall05_04" },
+    { "BasaltWall06_01", "BasaltWall06_02", "BasaltWall06_03", "BasaltWall06_04" },
+    { "BasaltWall07_01", "BasaltWall07_02", "BasaltWall07_03", "BasaltWall07_04" },
+    { "BasaltWall08_01", "BasaltWall08_02", "BasaltWall08_03", "BasaltWall08_04" },
+    { "BasaltWall09_01", "BasaltWall09_02", "BasaltWall09_03", "BasaltWall09_04" },
+    { "BasaltWall10_01", "BasaltWall10_02", "BasaltWall10_03", "BasaltWall10_04" },
+    { "BasaltWall11_01", "BasaltWall11_02", "BasaltWall11_03", "BasaltWall11_04" },
+    { "BasaltWall12_01", "BasaltWall12_02", "BasaltWall12_03", "BasaltWall12_04" },
+    { "BasaltWall13_01", "BasaltWall13_02", "BasaltWall13_03", "BasaltWall13_04" },
+    { "BasaltWall14_01", "BasaltWall14_02", "BasaltWall14_03", "BasaltWall14_04" },
+    { "BasaltWall15_01", "BasaltWall15_02", "BasaltWall15_03", "BasaltWall15_04" },
 }};
 
 // The joined wall families in JoinedWall order, after None.
 inline constexpr std::array<JoinedWall, 3> joinedWallFamilies {
     JoinedWall::Hedge, JoinedWall::Sandstone, JoinedWall::Basalt };
 
-[[nodiscard]] constexpr const std::array<std::array<std::string_view, 4>, 6>& joinedWallModelNames(
+// A family's modules: one row per shape in tileModuleCanonicalMasks order,
+// or for a family that is never turned, one row per mask of open sides.
+[[nodiscard]] constexpr std::span<const std::array<std::string_view, 4>> joinedWallModelNames(
     JoinedWall family)
 {
-    return family == JoinedWall::Sandstone ? sandstoneWallModelNames
-        : family == JoinedWall::Basalt     ? basaltWallModelNames
-                                           : hedgeWallModelNames;
+    return family == JoinedWall::Sandstone ? std::span<const std::array<std::string_view, 4>>(sandstoneWallModelNames)
+        : family == JoinedWall::Basalt     ? std::span<const std::array<std::string_view, 4>>(basaltWallModelNames)
+                                           : std::span<const std::array<std::string_view, 4>>(hedgeWallModelNames);
+}
+
+// Whether a family has a module for every mask of open sides and keeps its
+// modules unturned, so their pattern lines up across the board.
+[[nodiscard]] constexpr bool joinedWallUnturned(JoinedWall family)
+{
+    return family == JoinedWall::Basalt;
 }
 
 [[nodiscard]] constexpr JoinedWall joinedWallFor(TileType tile)

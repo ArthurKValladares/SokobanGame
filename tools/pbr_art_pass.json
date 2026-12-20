@@ -590,9 +590,9 @@
       "note": "Layered sandstone wall module geometry and embedded sandstone palette; owned by sandstone_walls.blend and tools/make_sandstone_walls.py."
     },
     {
-      "name": "BasaltWall01",
+      "name": "BasaltWall00_01",
       "ownership": "generated",
-      "source": "custom/models/basalt_walls/basalt_wall_01.glb",
+      "source": "custom/models/basalt_walls/basalt_wall_00_01.glb",
       "skip": null,
       "surface_rule": "per-material",
       "preserve_factors": true,
@@ -600,9 +600,9 @@
       "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
     },
     {
-      "name": "BasaltWall02",
+      "name": "BasaltWall00_02",
       "ownership": "generated",
-      "source": "custom/models/basalt_walls/basalt_wall_02.glb",
+      "source": "custom/models/basalt_walls/basalt_wall_00_02.glb",
       "skip": null,
       "surface_rule": "per-material",
       "preserve_factors": true,
@@ -610,9 +610,9 @@
       "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
     },
     {
-      "name": "BasaltWall03",
+      "name": "BasaltWall00_03",
       "ownership": "generated",
-      "source": "custom/models/basalt_walls/basalt_wall_03.glb",
+      "source": "custom/models/basalt_walls/basalt_wall_00_03.glb",
       "skip": null,
       "surface_rule": "per-material",
       "preserve_factors": true,
@@ -620,9 +620,9 @@
       "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
     },
     {
-      "name": "BasaltWall04",
+      "name": "BasaltWall00_04",
       "ownership": "generated",
-      "source": "custom/models/basalt_walls/basalt_wall_04.glb",
+      "source": "custom/models/basalt_walls/basalt_wall_00_04.glb",
       "skip": null,
       "surface_rule": "per-material",
       "preserve_factors": true,
@@ -630,9 +630,9 @@
       "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
     },
     {
-      "name": "BasaltWallEnd01",
+      "name": "BasaltWall01_01",
       "ownership": "generated",
-      "source": "custom/models/basalt_walls/basalt_wall_end_01.glb",
+      "source": "custom/models/basalt_walls/basalt_wall_01_01.glb",
       "skip": null,
       "surface_rule": "per-material",
       "preserve_factors": true,
@@ -640,9 +640,9 @@
       "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
     },
     {
-      "name": "BasaltWallEnd02",
+      "name": "BasaltWall01_02",
       "ownership": "generated",
-      "source": "custom/models/basalt_walls/basalt_wall_end_02.glb",
+      "source": "custom/models/basalt_walls/basalt_wall_01_02.glb",
       "skip": null,
       "surface_rule": "per-material",
       "preserve_factors": true,
@@ -650,9 +650,9 @@
       "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
     },
     {
-      "name": "BasaltWallEnd03",
+      "name": "BasaltWall01_03",
       "ownership": "generated",
-      "source": "custom/models/basalt_walls/basalt_wall_end_03.glb",
+      "source": "custom/models/basalt_walls/basalt_wall_01_03.glb",
       "skip": null,
       "surface_rule": "per-material",
       "preserve_factors": true,
@@ -660,9 +660,9 @@
       "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
     },
     {
-      "name": "BasaltWallEnd04",
+      "name": "BasaltWall01_04",
       "ownership": "generated",
-      "source": "custom/models/basalt_walls/basalt_wall_end_04.glb",
+      "source": "custom/models/basalt_walls/basalt_wall_01_04.glb",
       "skip": null,
       "surface_rule": "per-material",
       "preserve_factors": true,
@@ -670,9 +670,9 @@
       "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
     },
     {
-      "name": "BasaltWallStrip01",
+      "name": "BasaltWall02_01",
       "ownership": "generated",
-      "source": "custom/models/basalt_walls/basalt_wall_strip_01.glb",
+      "source": "custom/models/basalt_walls/basalt_wall_02_01.glb",
       "skip": null,
       "surface_rule": "per-material",
       "preserve_factors": true,
@@ -680,9 +680,9 @@
       "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
     },
     {
-      "name": "BasaltWallStrip02",
+      "name": "BasaltWall02_02",
       "ownership": "generated",
-      "source": "custom/models/basalt_walls/basalt_wall_strip_02.glb",
+      "source": "custom/models/basalt_walls/basalt_wall_02_02.glb",
       "skip": null,
       "surface_rule": "per-material",
       "preserve_factors": true,
@@ -690,9 +690,9 @@
       "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
     },
     {
-      "name": "BasaltWallStrip03",
+      "name": "BasaltWall02_03",
       "ownership": "generated",
-      "source": "custom/models/basalt_walls/basalt_wall_strip_03.glb",
+      "source": "custom/models/basalt_walls/basalt_wall_02_03.glb",
       "skip": null,
       "surface_rule": "per-material",
       "preserve_factors": true,
@@ -700,9 +700,9 @@
       "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
     },
     {
-      "name": "BasaltWallStrip04",
+      "name": "BasaltWall02_04",
       "ownership": "generated",
-      "source": "custom/models/basalt_walls/basalt_wall_strip_04.glb",
+      "source": "custom/models/basalt_walls/basalt_wall_02_04.glb",
       "skip": null,
       "surface_rule": "per-material",
       "preserve_factors": true,
@@ -710,9 +710,9 @@
       "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
     },
     {
-      "name": "BasaltWallCorner01",
+      "name": "BasaltWall03_01",
       "ownership": "generated",
-      "source": "custom/models/basalt_walls/basalt_wall_corner_01.glb",
+      "source": "custom/models/basalt_walls/basalt_wall_03_01.glb",
       "skip": null,
       "surface_rule": "per-material",
       "preserve_factors": true,
@@ -720,9 +720,9 @@
       "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
     },
     {
-      "name": "BasaltWallCorner02",
+      "name": "BasaltWall03_02",
       "ownership": "generated",
-      "source": "custom/models/basalt_walls/basalt_wall_corner_02.glb",
+      "source": "custom/models/basalt_walls/basalt_wall_03_02.glb",
       "skip": null,
       "surface_rule": "per-material",
       "preserve_factors": true,
@@ -730,9 +730,9 @@
       "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
     },
     {
-      "name": "BasaltWallCorner03",
+      "name": "BasaltWall03_03",
       "ownership": "generated",
-      "source": "custom/models/basalt_walls/basalt_wall_corner_03.glb",
+      "source": "custom/models/basalt_walls/basalt_wall_03_03.glb",
       "skip": null,
       "surface_rule": "per-material",
       "preserve_factors": true,
@@ -740,9 +740,9 @@
       "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
     },
     {
-      "name": "BasaltWallCorner04",
+      "name": "BasaltWall03_04",
       "ownership": "generated",
-      "source": "custom/models/basalt_walls/basalt_wall_corner_04.glb",
+      "source": "custom/models/basalt_walls/basalt_wall_03_04.glb",
       "skip": null,
       "surface_rule": "per-material",
       "preserve_factors": true,
@@ -750,9 +750,9 @@
       "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
     },
     {
-      "name": "BasaltWallEdge01",
+      "name": "BasaltWall04_01",
       "ownership": "generated",
-      "source": "custom/models/basalt_walls/basalt_wall_edge_01.glb",
+      "source": "custom/models/basalt_walls/basalt_wall_04_01.glb",
       "skip": null,
       "surface_rule": "per-material",
       "preserve_factors": true,
@@ -760,9 +760,9 @@
       "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
     },
     {
-      "name": "BasaltWallEdge02",
+      "name": "BasaltWall04_02",
       "ownership": "generated",
-      "source": "custom/models/basalt_walls/basalt_wall_edge_02.glb",
+      "source": "custom/models/basalt_walls/basalt_wall_04_02.glb",
       "skip": null,
       "surface_rule": "per-material",
       "preserve_factors": true,
@@ -770,9 +770,9 @@
       "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
     },
     {
-      "name": "BasaltWallEdge03",
+      "name": "BasaltWall04_03",
       "ownership": "generated",
-      "source": "custom/models/basalt_walls/basalt_wall_edge_03.glb",
+      "source": "custom/models/basalt_walls/basalt_wall_04_03.glb",
       "skip": null,
       "surface_rule": "per-material",
       "preserve_factors": true,
@@ -780,9 +780,9 @@
       "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
     },
     {
-      "name": "BasaltWallEdge04",
+      "name": "BasaltWall04_04",
       "ownership": "generated",
-      "source": "custom/models/basalt_walls/basalt_wall_edge_04.glb",
+      "source": "custom/models/basalt_walls/basalt_wall_04_04.glb",
       "skip": null,
       "surface_rule": "per-material",
       "preserve_factors": true,
@@ -790,9 +790,9 @@
       "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
     },
     {
-      "name": "BasaltWallInterior01",
+      "name": "BasaltWall05_01",
       "ownership": "generated",
-      "source": "custom/models/basalt_walls/basalt_wall_interior_01.glb",
+      "source": "custom/models/basalt_walls/basalt_wall_05_01.glb",
       "skip": null,
       "surface_rule": "per-material",
       "preserve_factors": true,
@@ -800,9 +800,9 @@
       "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
     },
     {
-      "name": "BasaltWallInterior02",
+      "name": "BasaltWall05_02",
       "ownership": "generated",
-      "source": "custom/models/basalt_walls/basalt_wall_interior_02.glb",
+      "source": "custom/models/basalt_walls/basalt_wall_05_02.glb",
       "skip": null,
       "surface_rule": "per-material",
       "preserve_factors": true,
@@ -810,9 +810,9 @@
       "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
     },
     {
-      "name": "BasaltWallInterior03",
+      "name": "BasaltWall05_03",
       "ownership": "generated",
-      "source": "custom/models/basalt_walls/basalt_wall_interior_03.glb",
+      "source": "custom/models/basalt_walls/basalt_wall_05_03.glb",
       "skip": null,
       "surface_rule": "per-material",
       "preserve_factors": true,
@@ -820,9 +820,409 @@
       "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
     },
     {
-      "name": "BasaltWallInterior04",
+      "name": "BasaltWall05_04",
       "ownership": "generated",
-      "source": "custom/models/basalt_walls/basalt_wall_interior_04.glb",
+      "source": "custom/models/basalt_walls/basalt_wall_05_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall06_01",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_06_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall06_02",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_06_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall06_03",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_06_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall06_04",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_06_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall07_01",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_07_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall07_02",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_07_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall07_03",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_07_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall07_04",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_07_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall08_01",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_08_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall08_02",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_08_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall08_03",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_08_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall08_04",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_08_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall09_01",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_09_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall09_02",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_09_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall09_03",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_09_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall09_04",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_09_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall10_01",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_10_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall10_02",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_10_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall10_03",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_10_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall10_04",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_10_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall11_01",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_11_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall11_02",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_11_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall11_03",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_11_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall11_04",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_11_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall12_01",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_12_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall12_02",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_12_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall12_03",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_12_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall12_04",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_12_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall13_01",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_13_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall13_02",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_13_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall13_03",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_13_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall13_04",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_13_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall14_01",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_14_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall14_02",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_14_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall14_03",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_14_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall14_04",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_14_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall15_01",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_15_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall15_02",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_15_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall15_03",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_15_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Basalt column wall module geometry and embedded basalt texture; owned by basalt_walls.blend and tools/make_basalt_walls.py."
+    },
+    {
+      "name": "BasaltWall15_04",
+      "ownership": "generated",
+      "source": "custom/models/basalt_walls/basalt_wall_15_04.glb",
       "skip": null,
       "surface_rule": "per-material",
       "preserve_factors": true,

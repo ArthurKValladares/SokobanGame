@@ -1199,123 +1199,323 @@
       "preserveSourceScale": true
     },
     {
-      "name": "BasaltWall01",
-      "path": "custom/pbr/models/BasaltWall01.glb",
+      "name": "BasaltWall00_01",
+      "path": "custom/pbr/models/BasaltWall00_01.glb",
       "preserveSourceScale": true
     },
     {
-      "name": "BasaltWall02",
-      "path": "custom/pbr/models/BasaltWall02.glb",
+      "name": "BasaltWall00_02",
+      "path": "custom/pbr/models/BasaltWall00_02.glb",
       "preserveSourceScale": true
     },
     {
-      "name": "BasaltWall03",
-      "path": "custom/pbr/models/BasaltWall03.glb",
+      "name": "BasaltWall00_03",
+      "path": "custom/pbr/models/BasaltWall00_03.glb",
       "preserveSourceScale": true
     },
     {
-      "name": "BasaltWall04",
-      "path": "custom/pbr/models/BasaltWall04.glb",
+      "name": "BasaltWall00_04",
+      "path": "custom/pbr/models/BasaltWall00_04.glb",
       "preserveSourceScale": true
     },
     {
-      "name": "BasaltWallEnd01",
-      "path": "custom/pbr/models/BasaltWallEnd01.glb",
+      "name": "BasaltWall01_01",
+      "path": "custom/pbr/models/BasaltWall01_01.glb",
       "preserveSourceScale": true
     },
     {
-      "name": "BasaltWallEnd02",
-      "path": "custom/pbr/models/BasaltWallEnd02.glb",
+      "name": "BasaltWall01_02",
+      "path": "custom/pbr/models/BasaltWall01_02.glb",
       "preserveSourceScale": true
     },
     {
-      "name": "BasaltWallEnd03",
-      "path": "custom/pbr/models/BasaltWallEnd03.glb",
+      "name": "BasaltWall01_03",
+      "path": "custom/pbr/models/BasaltWall01_03.glb",
       "preserveSourceScale": true
     },
     {
-      "name": "BasaltWallEnd04",
-      "path": "custom/pbr/models/BasaltWallEnd04.glb",
+      "name": "BasaltWall01_04",
+      "path": "custom/pbr/models/BasaltWall01_04.glb",
       "preserveSourceScale": true
     },
     {
-      "name": "BasaltWallStrip01",
-      "path": "custom/pbr/models/BasaltWallStrip01.glb",
+      "name": "BasaltWall02_01",
+      "path": "custom/pbr/models/BasaltWall02_01.glb",
       "preserveSourceScale": true
     },
     {
-      "name": "BasaltWallStrip02",
-      "path": "custom/pbr/models/BasaltWallStrip02.glb",
+      "name": "BasaltWall02_02",
+      "path": "custom/pbr/models/BasaltWall02_02.glb",
       "preserveSourceScale": true
     },
     {
-      "name": "BasaltWallStrip03",
-      "path": "custom/pbr/models/BasaltWallStrip03.glb",
+      "name": "BasaltWall02_03",
+      "path": "custom/pbr/models/BasaltWall02_03.glb",
       "preserveSourceScale": true
     },
     {
-      "name": "BasaltWallStrip04",
-      "path": "custom/pbr/models/BasaltWallStrip04.glb",
+      "name": "BasaltWall02_04",
+      "path": "custom/pbr/models/BasaltWall02_04.glb",
       "preserveSourceScale": true
     },
     {
-      "name": "BasaltWallCorner01",
-      "path": "custom/pbr/models/BasaltWallCorner01.glb",
+      "name": "BasaltWall03_01",
+      "path": "custom/pbr/models/BasaltWall03_01.glb",
       "preserveSourceScale": true
     },
     {
-      "name": "BasaltWallCorner02",
-      "path": "custom/pbr/models/BasaltWallCorner02.glb",
+      "name": "BasaltWall03_02",
+      "path": "custom/pbr/models/BasaltWall03_02.glb",
       "preserveSourceScale": true
     },
     {
-      "name": "BasaltWallCorner03",
-      "path": "custom/pbr/models/BasaltWallCorner03.glb",
+      "name": "BasaltWall03_03",
+      "path": "custom/pbr/models/BasaltWall03_03.glb",
       "preserveSourceScale": true
     },
     {
-      "name": "BasaltWallCorner04",
-      "path": "custom/pbr/models/BasaltWallCorner04.glb",
+      "name": "BasaltWall03_04",
+      "path": "custom/pbr/models/BasaltWall03_04.glb",
       "preserveSourceScale": true
     },
     {
-      "name": "BasaltWallEdge01",
-      "path": "custom/pbr/models/BasaltWallEdge01.glb",
+      "name": "BasaltWall04_01",
+      "path": "custom/pbr/models/BasaltWall04_01.glb",
       "preserveSourceScale": true
     },
     {
-      "name": "BasaltWallEdge02",
-      "path": "custom/pbr/models/BasaltWallEdge02.glb",
+      "name": "BasaltWall04_02",
+      "path": "custom/pbr/models/BasaltWall04_02.glb",
       "preserveSourceScale": true
     },
     {
-      "name": "BasaltWallEdge03",
-      "path": "custom/pbr/models/BasaltWallEdge03.glb",
+      "name": "BasaltWall04_03",
+      "path": "custom/pbr/models/BasaltWall04_03.glb",
       "preserveSourceScale": true
     },
     {
-      "name": "BasaltWallEdge04",
-      "path": "custom/pbr/models/BasaltWallEdge04.glb",
+      "name": "BasaltWall04_04",
+      "path": "custom/pbr/models/BasaltWall04_04.glb",
       "preserveSourceScale": true
     },
     {
-      "name": "BasaltWallInterior01",
-      "path": "custom/pbr/models/BasaltWallInterior01.glb",
+      "name": "BasaltWall05_01",
+      "path": "custom/pbr/models/BasaltWall05_01.glb",
       "preserveSourceScale": true
     },
     {
-      "name": "BasaltWallInterior02",
-      "path": "custom/pbr/models/BasaltWallInterior02.glb",
+      "name": "BasaltWall05_02",
+      "path": "custom/pbr/models/BasaltWall05_02.glb",
       "preserveSourceScale": true
     },
     {
-      "name": "BasaltWallInterior03",
-      "path": "custom/pbr/models/BasaltWallInterior03.glb",
+      "name": "BasaltWall05_03",
+      "path": "custom/pbr/models/BasaltWall05_03.glb",
       "preserveSourceScale": true
     },
     {
-      "name": "BasaltWallInterior04",
-      "path": "custom/pbr/models/BasaltWallInterior04.glb",
+      "name": "BasaltWall05_04",
+      "path": "custom/pbr/models/BasaltWall05_04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall06_01",
+      "path": "custom/pbr/models/BasaltWall06_01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall06_02",
+      "path": "custom/pbr/models/BasaltWall06_02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall06_03",
+      "path": "custom/pbr/models/BasaltWall06_03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall06_04",
+      "path": "custom/pbr/models/BasaltWall06_04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall07_01",
+      "path": "custom/pbr/models/BasaltWall07_01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall07_02",
+      "path": "custom/pbr/models/BasaltWall07_02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall07_03",
+      "path": "custom/pbr/models/BasaltWall07_03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall07_04",
+      "path": "custom/pbr/models/BasaltWall07_04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall08_01",
+      "path": "custom/pbr/models/BasaltWall08_01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall08_02",
+      "path": "custom/pbr/models/BasaltWall08_02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall08_03",
+      "path": "custom/pbr/models/BasaltWall08_03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall08_04",
+      "path": "custom/pbr/models/BasaltWall08_04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall09_01",
+      "path": "custom/pbr/models/BasaltWall09_01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall09_02",
+      "path": "custom/pbr/models/BasaltWall09_02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall09_03",
+      "path": "custom/pbr/models/BasaltWall09_03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall09_04",
+      "path": "custom/pbr/models/BasaltWall09_04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall10_01",
+      "path": "custom/pbr/models/BasaltWall10_01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall10_02",
+      "path": "custom/pbr/models/BasaltWall10_02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall10_03",
+      "path": "custom/pbr/models/BasaltWall10_03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall10_04",
+      "path": "custom/pbr/models/BasaltWall10_04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall11_01",
+      "path": "custom/pbr/models/BasaltWall11_01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall11_02",
+      "path": "custom/pbr/models/BasaltWall11_02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall11_03",
+      "path": "custom/pbr/models/BasaltWall11_03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall11_04",
+      "path": "custom/pbr/models/BasaltWall11_04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall12_01",
+      "path": "custom/pbr/models/BasaltWall12_01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall12_02",
+      "path": "custom/pbr/models/BasaltWall12_02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall12_03",
+      "path": "custom/pbr/models/BasaltWall12_03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall12_04",
+      "path": "custom/pbr/models/BasaltWall12_04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall13_01",
+      "path": "custom/pbr/models/BasaltWall13_01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall13_02",
+      "path": "custom/pbr/models/BasaltWall13_02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall13_03",
+      "path": "custom/pbr/models/BasaltWall13_03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall13_04",
+      "path": "custom/pbr/models/BasaltWall13_04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall14_01",
+      "path": "custom/pbr/models/BasaltWall14_01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall14_02",
+      "path": "custom/pbr/models/BasaltWall14_02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall14_03",
+      "path": "custom/pbr/models/BasaltWall14_03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall14_04",
+      "path": "custom/pbr/models/BasaltWall14_04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall15_01",
+      "path": "custom/pbr/models/BasaltWall15_01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall15_02",
+      "path": "custom/pbr/models/BasaltWall15_02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall15_03",
+      "path": "custom/pbr/models/BasaltWall15_03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "BasaltWall15_04",
+      "path": "custom/pbr/models/BasaltWall15_04.glb",
       "preserveSourceScale": true
     },
     {
@@ -4528,19 +4728,19 @@
     },
     {
       "tile": "Basalt Wall",
-      "model": "BasaltWall01"
+      "model": "BasaltWall15_01"
     },
     {
       "tile": "Basalt Wall 02",
-      "model": "BasaltWall02"
+      "model": "BasaltWall15_02"
     },
     {
       "tile": "Basalt Wall 03",
-      "model": "BasaltWall03"
+      "model": "BasaltWall15_03"
     },
     {
       "tile": "Basalt Wall 04",
-      "model": "BasaltWall04"
+      "model": "BasaltWall15_04"
     },
     {
       "tile": "Green Beam Emitter North",

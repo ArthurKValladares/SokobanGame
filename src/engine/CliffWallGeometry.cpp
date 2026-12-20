@@ -105,7 +105,7 @@ void processJoinedWallGeometry(
         occupied.erase(std::unique(occupied.begin(), occupied.end()), occupied.end());
         const auto& names = joinedWallModelNames(family);
         constexpr std::size_t variants = hedgeWallModelNames[0].size();
-        std::array<std::array<std::optional<RenderModel>, variants>, 6> models;
+        std::vector<std::array<std::optional<RenderModel>, variants>> models(names.size());
         for (std::size_t shape = 0; shape < models.size(); ++shape) {
             for (std::size_t variant = 0; variant < variants; ++variant) {
                 models[shape][variant] = manifest.findModelIdByName(names[shape][variant]);
@@ -115,7 +115,10 @@ void processJoinedWallGeometry(
             if (tile.joinedWall != family || !compatibleJoinedWall(tile)) continue;
             const std::size_t variant = tile.joinedWallVariant % variants;
             const uint8_t exposed = tileModuleExposedSides(tile.cell, occupied);
-            const auto selected = tileModuleForMask(exposed, tile.authoredRotationQuarterTurns);
+            // An unturned family has a module for each mask, used as authored.
+            const auto selected = joinedWallUnturned(family)
+                ? TileModule { .shapeIndex = exposed, .quarterTurns = 0 }
+                : tileModuleForMask(exposed, tile.authoredRotationQuarterTurns);
             // A partial manifest keeps the brush's own block.
             if (const auto model = models[selected.shapeIndex][variant]) {
                 tile.model = *model;
