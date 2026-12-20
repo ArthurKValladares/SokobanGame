@@ -206,6 +206,11 @@ enum class TileType : uint8_t {
     HedgeWall02,
     HedgeWall03,
     HedgeWall04,
+    // Wind-carved layered sandstone walls that join like the hedge walls.
+    SandstoneWall,
+    SandstoneWall02,
+    SandstoneWall03,
+    SandstoneWall04,
     Count,
 };
 

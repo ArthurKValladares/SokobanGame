@@ -30,6 +30,13 @@ enum class RenderViewMode : uint8_t {
     Isometric3D,
 };
 
+// Wall families whose same-height neighbours join into one continuous body.
+enum class JoinedWall : uint8_t {
+    None,
+    Hedge,
+    Sandstone,
+};
+
 enum class RenderSurfaceEffect : uint8_t {
     Standard,
     MirrorEnergy,
@@ -611,9 +618,10 @@ struct RenderFrameData {
         // Actual selected body exposure, in world N/E/S/W order. The native
         // tapered upper boundary uses it to shape the renderer-owned cap.
         uint8_t cliffWallSideMask = groundAllSides;
-        // Hedge walls join their same-height hedge neighbours into one hedge.
-        bool hedgeWall = false;
-        uint32_t hedgeWallVariant = 0;
+        // Hedge and sandstone walls join their same-height neighbours of the
+        // same family into one continuous body.
+        JoinedWall joinedWall = JoinedWall::None;
+        uint32_t joinedWallVariant = 0;
         // Modelled rock bodies omit the top: keep its paint/color quad even
         // when the editor temporarily shows assignment colors instead of splats.
         bool groundTop = false;

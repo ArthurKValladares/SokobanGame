@@ -352,7 +352,11 @@
       "HedgeWall": "Parede de sebe",
       "HedgeWall02": "Parede de sebe 02",
       "HedgeWall03": "Parede de sebe 03",
-      "HedgeWall04": "Parede de sebe 04"
+      "HedgeWall04": "Parede de sebe 04",
+      "SandstoneWall": "Parede de arenito",
+      "SandstoneWall02": "Parede de arenito 02",
+      "SandstoneWall03": "Parede de arenito 03",
+      "SandstoneWall04": "Parede de arenito 04"
     },
     "Maker": {
       "PaletteWardrobe": "Guarda-roupa",
@@ -360,6 +364,7 @@
       "PaletteWall": "Parede",
       "PaletteCliffWall": "Parede de penhasco",
       "PaletteHedgeWall": "Parede de sebe",
+      "PaletteSandstoneWall": "Parede de arenito",
       "PaletteFence": "Cerca",
       "PaletteConveyor": "Esteira",
       "PaletteWaterStream": "Corrente de água",
@@ -546,6 +551,8 @@
       "FallenLeaves": "Folhas caídas",
       "Wildflowers": "Flores silvestres",
       "BoxHedge": "Sebe aparada",
+      "SnowDrift": "Monte de neve",
+      "SnowCap": "Cobertura de neve",
       "Fence": "Cerca de madeira",
       "OneEdge": "Uma borda",
       "TwoAdjacentEdges": "Duas bordas adjacentes",
@@ -1256,6 +1263,8 @@
       "CliffWallPlacement": "Coloque ao lado de outros penhascos para formar uma saliência elevada.",
       "HedgeWallDescription": "Uma sebe de topiaria aparada que bloqueia o movimento como uma parede.",
       "HedgeWallPlacement": "Pinte acima do piso. Blocos vizinhos se alinham formando uma sebe de jardim.",
+      "SandstoneWallDescription": "Arenito em camadas esculpido pelo vento que bloqueia o movimento como uma parede.",
+      "SandstoneWallPlacement": "Pinte acima do piso. Blocos vizinhos se unem em uma única face de rocha.",
       "WallDescription": "Uma barreira sólida que bloqueia o movimento e a visão.",
       "WallPlacement": "Pinte acima do piso para bloquear um caminho.",
       "FenceDescription": "Bloqueia uma borda. Feixes e reflexos de espelhos passam pela cerca. Os heróis podem passar quando a luz verde ilumina os dois lados.",

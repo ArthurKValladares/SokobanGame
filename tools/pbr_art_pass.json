@@ -350,6 +350,246 @@
       "note": "Joined topiary hedge module geometry and embedded hedge palette; owned by hedge_walls.blend and tools/make_topiary_walls.py."
     },
     {
+      "name": "SandstoneWall01",
+      "ownership": "generated",
+      "source": "custom/models/sandstone_walls/sandstone_wall_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Layered sandstone wall module geometry and embedded sandstone palette; owned by sandstone_walls.blend and tools/make_sandstone_walls.py."
+    },
+    {
+      "name": "SandstoneWall02",
+      "ownership": "generated",
+      "source": "custom/models/sandstone_walls/sandstone_wall_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Layered sandstone wall module geometry and embedded sandstone palette; owned by sandstone_walls.blend and tools/make_sandstone_walls.py."
+    },
+    {
+      "name": "SandstoneWall03",
+      "ownership": "generated",
+      "source": "custom/models/sandstone_walls/sandstone_wall_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Layered sandstone wall module geometry and embedded sandstone palette; owned by sandstone_walls.blend and tools/make_sandstone_walls.py."
+    },
+    {
+      "name": "SandstoneWall04",
+      "ownership": "generated",
+      "source": "custom/models/sandstone_walls/sandstone_wall_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Layered sandstone wall module geometry and embedded sandstone palette; owned by sandstone_walls.blend and tools/make_sandstone_walls.py."
+    },
+    {
+      "name": "SandstoneWallEnd01",
+      "ownership": "generated",
+      "source": "custom/models/sandstone_walls/sandstone_wall_end_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Layered sandstone wall module geometry and embedded sandstone palette; owned by sandstone_walls.blend and tools/make_sandstone_walls.py."
+    },
+    {
+      "name": "SandstoneWallEnd02",
+      "ownership": "generated",
+      "source": "custom/models/sandstone_walls/sandstone_wall_end_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Layered sandstone wall module geometry and embedded sandstone palette; owned by sandstone_walls.blend and tools/make_sandstone_walls.py."
+    },
+    {
+      "name": "SandstoneWallEnd03",
+      "ownership": "generated",
+      "source": "custom/models/sandstone_walls/sandstone_wall_end_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Layered sandstone wall module geometry and embedded sandstone palette; owned by sandstone_walls.blend and tools/make_sandstone_walls.py."
+    },
+    {
+      "name": "SandstoneWallEnd04",
+      "ownership": "generated",
+      "source": "custom/models/sandstone_walls/sandstone_wall_end_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Layered sandstone wall module geometry and embedded sandstone palette; owned by sandstone_walls.blend and tools/make_sandstone_walls.py."
+    },
+    {
+      "name": "SandstoneWallStrip01",
+      "ownership": "generated",
+      "source": "custom/models/sandstone_walls/sandstone_wall_strip_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Layered sandstone wall module geometry and embedded sandstone palette; owned by sandstone_walls.blend and tools/make_sandstone_walls.py."
+    },
+    {
+      "name": "SandstoneWallStrip02",
+      "ownership": "generated",
+      "source": "custom/models/sandstone_walls/sandstone_wall_strip_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Layered sandstone wall module geometry and embedded sandstone palette; owned by sandstone_walls.blend and tools/make_sandstone_walls.py."
+    },
+    {
+      "name": "SandstoneWallStrip03",
+      "ownership": "generated",
+      "source": "custom/models/sandstone_walls/sandstone_wall_strip_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Layered sandstone wall module geometry and embedded sandstone palette; owned by sandstone_walls.blend and tools/make_sandstone_walls.py."
+    },
+    {
+      "name": "SandstoneWallStrip04",
+      "ownership": "generated",
+      "source": "custom/models/sandstone_walls/sandstone_wall_strip_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Layered sandstone wall module geometry and embedded sandstone palette; owned by sandstone_walls.blend and tools/make_sandstone_walls.py."
+    },
+    {
+      "name": "SandstoneWallCorner01",
+      "ownership": "generated",
+      "source": "custom/models/sandstone_walls/sandstone_wall_corner_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Layered sandstone wall module geometry and embedded sandstone palette; owned by sandstone_walls.blend and tools/make_sandstone_walls.py."
+    },
+    {
+      "name": "SandstoneWallCorner02",
+      "ownership": "generated",
+      "source": "custom/models/sandstone_walls/sandstone_wall_corner_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Layered sandstone wall module geometry and embedded sandstone palette; owned by sandstone_walls.blend and tools/make_sandstone_walls.py."
+    },
+    {
+      "name": "SandstoneWallCorner03",
+      "ownership": "generated",
+      "source": "custom/models/sandstone_walls/sandstone_wall_corner_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Layered sandstone wall module geometry and embedded sandstone palette; owned by sandstone_walls.blend and tools/make_sandstone_walls.py."
+    },
+    {
+      "name": "SandstoneWallCorner04",
+      "ownership": "generated",
+      "source": "custom/models/sandstone_walls/sandstone_wall_corner_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Layered sandstone wall module geometry and embedded sandstone palette; owned by sandstone_walls.blend and tools/make_sandstone_walls.py."
+    },
+    {
+      "name": "SandstoneWallEdge01",
+      "ownership": "generated",
+      "source": "custom/models/sandstone_walls/sandstone_wall_edge_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Layered sandstone wall module geometry and embedded sandstone palette; owned by sandstone_walls.blend and tools/make_sandstone_walls.py."
+    },
+    {
+      "name": "SandstoneWallEdge02",
+      "ownership": "generated",
+      "source": "custom/models/sandstone_walls/sandstone_wall_edge_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Layered sandstone wall module geometry and embedded sandstone palette; owned by sandstone_walls.blend and tools/make_sandstone_walls.py."
+    },
+    {
+      "name": "SandstoneWallEdge03",
+      "ownership": "generated",
+      "source": "custom/models/sandstone_walls/sandstone_wall_edge_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Layered sandstone wall module geometry and embedded sandstone palette; owned by sandstone_walls.blend and tools/make_sandstone_walls.py."
+    },
+    {
+      "name": "SandstoneWallEdge04",
+      "ownership": "generated",
+      "source": "custom/models/sandstone_walls/sandstone_wall_edge_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Layered sandstone wall module geometry and embedded sandstone palette; owned by sandstone_walls.blend and tools/make_sandstone_walls.py."
+    },
+    {
+      "name": "SandstoneWallInterior01",
+      "ownership": "generated",
+      "source": "custom/models/sandstone_walls/sandstone_wall_interior_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Layered sandstone wall module geometry and embedded sandstone palette; owned by sandstone_walls.blend and tools/make_sandstone_walls.py."
+    },
+    {
+      "name": "SandstoneWallInterior02",
+      "ownership": "generated",
+      "source": "custom/models/sandstone_walls/sandstone_wall_interior_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Layered sandstone wall module geometry and embedded sandstone palette; owned by sandstone_walls.blend and tools/make_sandstone_walls.py."
+    },
+    {
+      "name": "SandstoneWallInterior03",
+      "ownership": "generated",
+      "source": "custom/models/sandstone_walls/sandstone_wall_interior_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Layered sandstone wall module geometry and embedded sandstone palette; owned by sandstone_walls.blend and tools/make_sandstone_walls.py."
+    },
+    {
+      "name": "SandstoneWallInterior04",
+      "ownership": "generated",
+      "source": "custom/models/sandstone_walls/sandstone_wall_interior_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Layered sandstone wall module geometry and embedded sandstone palette; owned by sandstone_walls.blend and tools/make_sandstone_walls.py."
+    },
+    {
       "name": "Stone",
       "ownership": "generated",
       "source": "custom/models/chunky_boulder.glb",
@@ -3681,6 +3921,326 @@
       "surface_rule": "per-material",
       "preserve_factors": true,
       "default_surface": "foliage",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSnowDriftEdge01",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_snowdrift_edge_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSnowDriftEdge02",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_snowdrift_edge_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSnowDriftEdge03",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_snowdrift_edge_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSnowDriftEdge04",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_snowdrift_edge_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSnowDriftCorner01",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_snowdrift_corner_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSnowDriftCorner02",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_snowdrift_corner_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSnowDriftCorner03",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_snowdrift_corner_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSnowDriftCorner04",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_snowdrift_corner_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSnowDriftStrip01",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_snowdrift_strip_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSnowDriftStrip02",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_snowdrift_strip_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSnowDriftStrip03",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_snowdrift_strip_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSnowDriftStrip04",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_snowdrift_strip_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSnowDriftEnd01",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_snowdrift_end_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSnowDriftEnd02",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_snowdrift_end_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSnowDriftEnd03",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_snowdrift_end_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSnowDriftEnd04",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_snowdrift_end_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSnowCapEdge01",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_snowcap_edge_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSnowCapEdge02",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_snowcap_edge_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSnowCapEdge03",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_snowcap_edge_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSnowCapEdge04",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_snowcap_edge_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSnowCapCorner01",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_snowcap_corner_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSnowCapCorner02",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_snowcap_corner_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSnowCapCorner03",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_snowcap_corner_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSnowCapCorner04",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_snowcap_corner_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSnowCapStrip01",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_snowcap_strip_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSnowCapStrip02",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_snowcap_strip_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSnowCapStrip03",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_snowcap_strip_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSnowCapStrip04",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_snowcap_strip_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSnowCapEnd01",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_snowcap_end_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSnowCapEnd02",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_snowcap_end_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSnowCapEnd03",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_snowcap_end_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
+    },
+    {
+      "name": "TileDecorationSnowCapEnd04",
+      "ownership": "generated",
+      "source": "custom/models/tile_decorations/tile_snowcap_end_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
       "note": "Native Blender geometry and embedded palette; owned by tile_decorations.blend and update_tile_decorations.py."
     },
     {

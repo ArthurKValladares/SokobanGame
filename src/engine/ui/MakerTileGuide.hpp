@@ -75,6 +75,11 @@ struct Entry {
                  tr(MakerGuideText::HedgeWallPlacement),
                  "obstacle barrier topiary garden bush shrub" };
     }
+    if (tileTypeIsSandstoneWall(tile)) {
+        return { tr(MakerGuideText::SandstoneWallDescription),
+                 tr(MakerGuideText::SandstoneWallPlacement),
+                 "obstacle barrier desert rock mesa canyon" };
+    }
     if (tileTypeIsWall(tile)) {
         return { tr(MakerGuideText::WallDescription),
                  tr(MakerGuideText::WallPlacement),

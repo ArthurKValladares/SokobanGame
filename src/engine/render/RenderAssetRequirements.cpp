@@ -351,7 +351,7 @@ void requireSelectedModuleBodies(
         return;
     }
     processCliffWallGeometry(drawn, manifest);
-    processHedgeWallGeometry(drawn, manifest);
+    processJoinedWallGeometry(drawn, manifest);
     processGroundTileGeometry(drawn, manifest);
     for (std::size_t index = 0; index < drawn.size(); ++index) {
         const RenderFrameData::Tile& tile = drawn[index];
@@ -836,7 +836,12 @@ constexpr uint32_t cliffVariantBit = groundVariantCount;
 constexpr uint32_t hedgeVariantCount =
     static_cast<uint32_t>(hedgeWallModelNames[0].size());
 constexpr uint32_t hedgeVariantBit = cliffVariantBit + cliffVariantCount;
-static_assert(hedgeVariantBit + hedgeVariantCount <= 32,
+// One run of bits per joined wall family, in joinedWallFamilies order.
+constexpr uint32_t joinedVariantBit(std::size_t family)
+{
+    return hedgeVariantBit + static_cast<uint32_t>(family) * hedgeVariantCount;
+}
+static_assert(joinedVariantBit(joinedWallFamilies.size()) <= 32,
     "Module variants must fit the mask");
 
 } // namespace
@@ -852,9 +857,11 @@ uint32_t moduleBodyVariantsInFrame(const RenderFrameData& frame)
             variants |= 1U << (cliffVariantBit +
                 tile.cliffWallVariant % cliffVariantCount);
         }
-        if (tile.hedgeWall) {
-            variants |= 1U << (hedgeVariantBit +
-                tile.hedgeWallVariant % hedgeVariantCount);
+        for (std::size_t family = 0; family < joinedWallFamilies.size(); ++family) {
+            if (tile.joinedWall == joinedWallFamilies[family]) {
+                variants |= 1U << (joinedVariantBit(family) +
+                    tile.joinedWallVariant % hedgeVariantCount);
+            }
         }
     }
     return variants;
@@ -892,13 +899,15 @@ RenderAssetRequirements renderAssetRequirementsForModuleVariants(
             }
         }
     }
-    for (uint32_t variant = 0; variant < hedgeVariantCount; ++variant) {
-        if ((variants & (1U << (hedgeVariantBit + variant))) == 0) {
-            continue;
-        }
-        for (const auto& shapes : hedgeWallModelNames) {
-            if (const auto model = manifest.findModelIdByName(shapes[variant])) {
-                requirements.requireModel(*model);
+    for (std::size_t family = 0; family < joinedWallFamilies.size(); ++family) {
+        for (uint32_t variant = 0; variant < hedgeVariantCount; ++variant) {
+            if ((variants & (1U << (joinedVariantBit(family) + variant))) == 0) {
+                continue;
+            }
+            for (const auto& shapes : joinedWallModelNames(joinedWallFamilies[family])) {
+                if (const auto model = manifest.findModelIdByName(shapes[variant])) {
+                    requirements.requireModel(*model);
+                }
             }
         }
     }

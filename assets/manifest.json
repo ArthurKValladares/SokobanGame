@@ -1079,6 +1079,126 @@
       "preserveSourceScale": true
     },
     {
+      "name": "SandstoneWall01",
+      "path": "custom/pbr/models/SandstoneWall01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SandstoneWall02",
+      "path": "custom/pbr/models/SandstoneWall02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SandstoneWall03",
+      "path": "custom/pbr/models/SandstoneWall03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SandstoneWall04",
+      "path": "custom/pbr/models/SandstoneWall04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SandstoneWallEnd01",
+      "path": "custom/pbr/models/SandstoneWallEnd01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SandstoneWallEnd02",
+      "path": "custom/pbr/models/SandstoneWallEnd02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SandstoneWallEnd03",
+      "path": "custom/pbr/models/SandstoneWallEnd03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SandstoneWallEnd04",
+      "path": "custom/pbr/models/SandstoneWallEnd04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SandstoneWallStrip01",
+      "path": "custom/pbr/models/SandstoneWallStrip01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SandstoneWallStrip02",
+      "path": "custom/pbr/models/SandstoneWallStrip02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SandstoneWallStrip03",
+      "path": "custom/pbr/models/SandstoneWallStrip03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SandstoneWallStrip04",
+      "path": "custom/pbr/models/SandstoneWallStrip04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SandstoneWallCorner01",
+      "path": "custom/pbr/models/SandstoneWallCorner01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SandstoneWallCorner02",
+      "path": "custom/pbr/models/SandstoneWallCorner02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SandstoneWallCorner03",
+      "path": "custom/pbr/models/SandstoneWallCorner03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SandstoneWallCorner04",
+      "path": "custom/pbr/models/SandstoneWallCorner04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SandstoneWallEdge01",
+      "path": "custom/pbr/models/SandstoneWallEdge01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SandstoneWallEdge02",
+      "path": "custom/pbr/models/SandstoneWallEdge02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SandstoneWallEdge03",
+      "path": "custom/pbr/models/SandstoneWallEdge03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SandstoneWallEdge04",
+      "path": "custom/pbr/models/SandstoneWallEdge04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SandstoneWallInterior01",
+      "path": "custom/pbr/models/SandstoneWallInterior01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SandstoneWallInterior02",
+      "path": "custom/pbr/models/SandstoneWallInterior02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SandstoneWallInterior03",
+      "path": "custom/pbr/models/SandstoneWallInterior03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "SandstoneWallInterior04",
+      "path": "custom/pbr/models/SandstoneWallInterior04.glb",
+      "preserveSourceScale": true
+    },
+    {
       "name": "Stone",
       "path": "custom/pbr/models/Stone.glb",
       "preserveAspectRatio": true
@@ -3359,6 +3479,166 @@
       "preserveSourceScale": true
     },
     {
+      "name": "TileDecorationSnowDriftEdge01",
+      "path": "custom/pbr/models/TileDecorationSnowDriftEdge01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSnowDriftEdge02",
+      "path": "custom/pbr/models/TileDecorationSnowDriftEdge02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSnowDriftEdge03",
+      "path": "custom/pbr/models/TileDecorationSnowDriftEdge03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSnowDriftEdge04",
+      "path": "custom/pbr/models/TileDecorationSnowDriftEdge04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSnowDriftCorner01",
+      "path": "custom/pbr/models/TileDecorationSnowDriftCorner01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSnowDriftCorner02",
+      "path": "custom/pbr/models/TileDecorationSnowDriftCorner02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSnowDriftCorner03",
+      "path": "custom/pbr/models/TileDecorationSnowDriftCorner03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSnowDriftCorner04",
+      "path": "custom/pbr/models/TileDecorationSnowDriftCorner04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSnowDriftStrip01",
+      "path": "custom/pbr/models/TileDecorationSnowDriftStrip01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSnowDriftStrip02",
+      "path": "custom/pbr/models/TileDecorationSnowDriftStrip02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSnowDriftStrip03",
+      "path": "custom/pbr/models/TileDecorationSnowDriftStrip03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSnowDriftStrip04",
+      "path": "custom/pbr/models/TileDecorationSnowDriftStrip04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSnowDriftEnd01",
+      "path": "custom/pbr/models/TileDecorationSnowDriftEnd01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSnowDriftEnd02",
+      "path": "custom/pbr/models/TileDecorationSnowDriftEnd02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSnowDriftEnd03",
+      "path": "custom/pbr/models/TileDecorationSnowDriftEnd03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSnowDriftEnd04",
+      "path": "custom/pbr/models/TileDecorationSnowDriftEnd04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSnowCapEdge01",
+      "path": "custom/pbr/models/TileDecorationSnowCapEdge01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSnowCapEdge02",
+      "path": "custom/pbr/models/TileDecorationSnowCapEdge02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSnowCapEdge03",
+      "path": "custom/pbr/models/TileDecorationSnowCapEdge03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSnowCapEdge04",
+      "path": "custom/pbr/models/TileDecorationSnowCapEdge04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSnowCapCorner01",
+      "path": "custom/pbr/models/TileDecorationSnowCapCorner01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSnowCapCorner02",
+      "path": "custom/pbr/models/TileDecorationSnowCapCorner02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSnowCapCorner03",
+      "path": "custom/pbr/models/TileDecorationSnowCapCorner03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSnowCapCorner04",
+      "path": "custom/pbr/models/TileDecorationSnowCapCorner04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSnowCapStrip01",
+      "path": "custom/pbr/models/TileDecorationSnowCapStrip01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSnowCapStrip02",
+      "path": "custom/pbr/models/TileDecorationSnowCapStrip02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSnowCapStrip03",
+      "path": "custom/pbr/models/TileDecorationSnowCapStrip03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSnowCapStrip04",
+      "path": "custom/pbr/models/TileDecorationSnowCapStrip04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSnowCapEnd01",
+      "path": "custom/pbr/models/TileDecorationSnowCapEnd01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSnowCapEnd02",
+      "path": "custom/pbr/models/TileDecorationSnowCapEnd02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSnowCapEnd03",
+      "path": "custom/pbr/models/TileDecorationSnowCapEnd03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSnowCapEnd04",
+      "path": "custom/pbr/models/TileDecorationSnowCapEnd04.glb",
+      "preserveSourceScale": true
+    },
+    {
       "name": "TileDecorationFenceSlats01",
       "path": "custom/pbr/models/TileDecorationFenceSlats01.glb",
       "preserveSourceScale": true
@@ -4029,6 +4309,22 @@
     {
       "tile": "Hedge Wall 04",
       "model": "HedgeWall04"
+    },
+    {
+      "tile": "Sandstone Wall",
+      "model": "SandstoneWall01"
+    },
+    {
+      "tile": "Sandstone Wall 02",
+      "model": "SandstoneWall02"
+    },
+    {
+      "tile": "Sandstone Wall 03",
+      "model": "SandstoneWall03"
+    },
+    {
+      "tile": "Sandstone Wall 04",
+      "model": "SandstoneWall04"
     },
     {
       "tile": "Green Beam Emitter North",

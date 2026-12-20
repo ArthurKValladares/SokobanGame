@@ -161,6 +161,7 @@ inline constexpr std::size_t groundRockVariantCount = 10;
 inline constexpr std::size_t wallStoneVariantCount = 8;
 inline constexpr std::size_t cliffWallVariantCount = 2;
 inline constexpr std::size_t hedgeWallVariantCount = 4;
+inline constexpr std::size_t sandstoneWallVariantCount = 4;
 
 [[nodiscard]] constexpr bool tileTypeIsWaterStream(TileType tile)
 {
@@ -203,9 +204,22 @@ inline constexpr std::size_t hedgeWallVariantCount = 4;
         : 0U;
 }
 
+[[nodiscard]] constexpr bool tileTypeIsSandstoneWall(TileType tile)
+{
+    return tile >= TileType::SandstoneWall && tile <= TileType::SandstoneWall04;
+}
+
+[[nodiscard]] constexpr uint32_t sandstoneWallVariantFor(TileType tile)
+{
+    return tileTypeIsSandstoneWall(tile)
+        ? static_cast<uint32_t>(tile) - static_cast<uint32_t>(TileType::SandstoneWall)
+        : 0U;
+}
+
 [[nodiscard]] constexpr bool tileTypeIsWall(TileType tile)
 {
-    return tileTypeIsCliffWall(tile) || tileTypeIsHedgeWall(tile) || tile == TileType::Wall ||
+    return tileTypeIsCliffWall(tile) || tileTypeIsHedgeWall(tile) ||
+        tileTypeIsSandstoneWall(tile) || tile == TileType::Wall ||
         (tile >= TileType::WallStone02 && tile <= TileType::WallStone08);
 }
 
@@ -438,6 +452,10 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
     TileTypeDefinition { TileType::HedgeWall02, '\x9a', "Hedge Wall 02", { 1.0f, 1.0f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::HedgeWall03, '\x9b', "Hedge Wall 03", { 1.0f, 1.0f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::HedgeWall04, '\x9c', "Hedge Wall 04", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::SandstoneWall, '\x9d', "Sandstone Wall", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::SandstoneWall02, '\x9e', "Sandstone Wall 02", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::SandstoneWall03, '\x9f', "Sandstone Wall 03", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::SandstoneWall04, '\xa0', "Sandstone Wall 04", { 1.0f, 1.0f, 1.0f, 1.0f } },
 };
 
 [[nodiscard]] const std::array<TileTypeDefinition, tileTypeCount>& tileTypeDefinitions();

@@ -756,7 +756,12 @@ AssetManifest makeHedgeManifest()
 {
     std::string json = R"({"format":1,"models":[)";
     bool first = true;
-    for (const auto& shape : hedgeWallModelNames) {
+    for (const auto& shape : [] {
+             std::vector<std::array<std::string_view, 4>> rows(hedgeWallModelNames.begin(),
+                 hedgeWallModelNames.end());
+             rows.insert(rows.end(), sandstoneWallModelNames.begin(), sandstoneWallModelNames.end());
+             return rows;
+         }()) {
         for (std::string_view name : shape) {
             if (!first) json += ',';
             first = false;
@@ -785,8 +790,8 @@ RenderFrameData::Tile hedge(GridPosition3 cell, const AssetManifest& manifest, u
         .height = 1,
         .model = manifest.modelIdByName(hedgeWallModelNames[0][variant]),
     };
-    tile.hedgeWall = true;
-    tile.hedgeWallVariant = variant;
+    tile.joinedWall = JoinedWall::Hedge;
+    tile.joinedWallVariant = variant;
     return tile;
 }
 
@@ -815,23 +820,36 @@ void testHedgeWallsJoinAcrossVersionsAndKeepTheirOwnVersion()
                     tiles.push_back(hedge({ 2 + offsets[side].x, 3 + offsets[side].y, 1 },
                         manifest, (variant + side + 1) % 4));
             }
-            processHedgeWallGeometry(tiles, manifest);
+            processJoinedWallGeometry(tiles, manifest);
             CHECK(renderedHedgeMask(tiles[0], manifest, variant) == mask);
         }
     }
     // A hedge on another layer, and a cliff, are not joined.
     std::vector mixed { hedge({ 0, 0, 0 }, manifest), hedge({ 1, 0, 1 }, manifest, 1) };
     RenderFrameData::Tile cliffNeighbour = hedge({ 0, 1, 0 }, manifest);
-    cliffNeighbour.hedgeWall = false;
+    cliffNeighbour.joinedWall = JoinedWall::None;
     cliffNeighbour.cliffWall = true;
     mixed.push_back(cliffNeighbour);
-    processHedgeWallGeometry(mixed, manifest);
+    processJoinedWallGeometry(mixed, manifest);
     CHECK(renderedHedgeMask(mixed[0], manifest, 0) == 15);
     CHECK(renderedHedgeMask(mixed[1], manifest, 1) == 15);
+    // Hedge and sandstone are different families and do not join each other.
+    RenderFrameData::Tile sandstone = hedge({ 1, 0, 0 }, manifest, 2);
+    sandstone.joinedWall = JoinedWall::Sandstone;
+    sandstone.model = manifest.modelIdByName(sandstoneWallModelNames[0][2]);
+    std::vector families { hedge({ 0, 0, 0 }, manifest), sandstone,
+        sandstone, hedge({ 3, 0, 0 }, manifest, 1) };
+    families[2].cell = { 2, 0, 0 };
+    families[2].position = { 2, 0 };
+    processJoinedWallGeometry(families, manifest);
+    CHECK(renderedHedgeMask(families[0], manifest, 0) == 15);
+    CHECK(renderedHedgeMask(families[3], manifest, 1) == 15);
+    CHECK(families[1].model == manifest.modelIdByName(sandstoneWallModelNames[1][2]));
+    CHECK(families[2].model == manifest.modelIdByName(sandstoneWallModelNames[1][2]));
     // A three-cell row: two ends and a strip.
     std::vector row { hedge({ 0, 0, 0 }, manifest), hedge({ 1, 0, 0 }, manifest, 2),
         hedge({ 2, 0, 0 }, manifest, 3) };
-    processHedgeWallGeometry(row, manifest);
+    processJoinedWallGeometry(row, manifest);
     CHECK(renderedHedgeMask(row[0], manifest, 0) == 13);
     CHECK(renderedHedgeMask(row[1], manifest, 2) == 5);
     CHECK(renderedHedgeMask(row[2], manifest, 3) == 7);

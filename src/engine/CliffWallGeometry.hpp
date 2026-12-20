@@ -3,6 +3,7 @@
 #include "engine/AssetManifest.hpp"
 #include "engine/render/RenderTypes.hpp"
 #include "engine/TileModuleGeometry.hpp"
+#include "engine/TileTypes.hpp"
 
 #include <algorithm>
 #include <array>
@@ -110,9 +111,41 @@ inline constexpr std::array<std::array<std::string_view, 4>, 6> hedgeWallModelNa
     { "HedgeWallInterior01", "HedgeWallInterior02", "HedgeWallInterior03", "HedgeWallInterior04" },
 }};
 
-// Join same-height hedge walls, of any version, into one continuous hedge:
-// each picks the module whose flat, open-ended sides face its neighbours.
-void processHedgeWallGeometry(
+// Sandstone wall modules, laid out like the hedge wall's.
+inline constexpr std::array<std::array<std::string_view, 4>, 6> sandstoneWallModelNames {{
+    { "SandstoneWall01", "SandstoneWall02", "SandstoneWall03", "SandstoneWall04" },
+    { "SandstoneWallEnd01", "SandstoneWallEnd02", "SandstoneWallEnd03", "SandstoneWallEnd04" },
+    { "SandstoneWallStrip01", "SandstoneWallStrip02", "SandstoneWallStrip03", "SandstoneWallStrip04" },
+    { "SandstoneWallCorner01", "SandstoneWallCorner02", "SandstoneWallCorner03", "SandstoneWallCorner04" },
+    { "SandstoneWallEdge01", "SandstoneWallEdge02", "SandstoneWallEdge03", "SandstoneWallEdge04" },
+    { "SandstoneWallInterior01", "SandstoneWallInterior02", "SandstoneWallInterior03",
+      "SandstoneWallInterior04" },
+}};
+
+// The joined wall families in JoinedWall order, after None.
+inline constexpr std::array<JoinedWall, 2> joinedWallFamilies { JoinedWall::Hedge, JoinedWall::Sandstone };
+
+[[nodiscard]] constexpr const std::array<std::array<std::string_view, 4>, 6>& joinedWallModelNames(
+    JoinedWall family)
+{
+    return family == JoinedWall::Sandstone ? sandstoneWallModelNames : hedgeWallModelNames;
+}
+
+[[nodiscard]] constexpr JoinedWall joinedWallFor(TileType tile)
+{
+    return tileTypeIsHedgeWall(tile)       ? JoinedWall::Hedge
+        : tileTypeIsSandstoneWall(tile)    ? JoinedWall::Sandstone
+                                           : JoinedWall::None;
+}
+
+[[nodiscard]] constexpr uint32_t joinedWallVariantFor(TileType tile)
+{
+    return tileTypeIsHedgeWall(tile) ? hedgeWallVariantFor(tile) : sandstoneWallVariantFor(tile);
+}
+
+// Join same-height walls of one family, of any version, into one continuous
+// body: each picks the module whose flat, open sides face its neighbours.
+void processJoinedWallGeometry(
     std::span<RenderFrameData::Tile> tiles, const AssetManifest& manifest);
 
 } // namespace sokoban

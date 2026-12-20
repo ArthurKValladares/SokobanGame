@@ -29,7 +29,7 @@ assets_collection=next((collection for collection in SCENE.collection.children
                         if collection.name.startswith('Decoration assets |')),None)
 if assets_collection is None:
     raise RuntimeError('The native tile-decoration asset collection is missing.')
-assets_collection.name='Decoration assets | 96 meshes'
+assets_collection.name='Decoration assets | 128 meshes'
 
 # Reuse the actual authoring definitions without running the new-scene setup.
 source_path=ROOT/'tools/make_tile_decorations.py'
@@ -37,7 +37,8 @@ source=ast.parse(source_path.read_text(encoding='utf-8'))
 # Every authoring definition and the constants they read. The presentation
 # helpers stay behind: they belong to the scene the full script sets up.
 constant_names={'PALETTES','BANDS','CROWDING','FALLEN_LEAF_SCALE','HEDGE_HEIGHT','HEDGE_ROUND',
-                'HEDGE_LEAF_SIZE','HEDGE_LEAF_DENSITY'}
+                'HEDGE_LEAF_SIZE','HEDGE_LEAF_DENSITY','TOPIARY_SIDES',
+                'SNOW_DRIFT_HEIGHT','SNOW_DRIFT_SADDLE','SNOW_CAP_DIVE','SNOW_CAP_BASE'}
 presentation_names={'link_display','display_box','label','area_light'}
 module=ast.Module(body=[node for node in source.body
                        if ((isinstance(node,(ast.ClassDef,ast.FunctionDef))
@@ -50,7 +51,7 @@ exec(compile(module,str(source_path),'exec'),globals())
 catalog_path=KIT/'catalog.json'
 catalog=json.loads(catalog_path.read_text(encoding='utf-8'))
 configurations=['edge','corner','strip','end']
-styles=('pebbles','grass','moss','leaves','flowers','hedge')
+styles=('pebbles','grass','moss','leaves','flowers','hedge','snowdrift','snowcap')
 selected_styles=tuple(globals().get('UPDATE_STYLES',styles))
 export_styles=tuple(globals().get('EXPORT_STYLES',styles))
 if not selected_styles or any(style not in styles for style in selected_styles+export_styles):

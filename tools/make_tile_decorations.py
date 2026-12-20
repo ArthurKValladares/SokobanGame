@@ -81,11 +81,23 @@ PALETTES = {
     'hedge': [((.05,.15,.035), (.14,.30,.07)), ((.06,.17,.04), (.16,.33,.08)),
               ((.04,.13,.03), (.12,.27,.06)), ((.10,.24,.05), (.24,.42,.11)),
               ((.05,.15,.035), (.14,.30,.07)), ((.06,.17,.04), (.16,.33,.08)),
-              ((.04,.13,.03), (.12,.27,.06)), ((.10,.24,.05), (.24,.42,.11))]}
-BANDS = {'pebbles': .16, 'grass': .21, 'moss': .26, 'leaves': .21, 'flowers': .27, 'hedge': .24}
+              ((.04,.13,.03), (.12,.27,.06)), ((.10,.24,.05), (.24,.42,.11))],
+    # Snow: cool blue in the hollows to bright white on the crests.
+    'snowdrift': [((.62,.70,.86), (1.0,1.0,1.0)), ((.60,.68,.85), (.98,.99,1.0)),
+                  ((.64,.71,.86), (1.0,1.0,.99))] + [((.62,.70,.86), (1.0,1.0,1.0))] * 5,
+    'snowcap': [((.80,.85,.93), (1.0,1.0,1.0)), ((.78,.83,.92), (.98,.99,1.0)),
+                ((.82,.86,.93), (1.0,1.0,.99))] + [((.80,.85,.93), (1.0,1.0,1.0))] * 5,
+    # Wind-carved sandstone: five strata, a weathered cap and an undercut.
+    'sandstone': [((.55,.35,.18), (.86,.58,.32)), ((.46,.25,.14), (.74,.42,.24)),
+                  ((.59,.42,.24), (.93,.68,.40)), ((.50,.31,.17), (.80,.51,.29)),
+                  ((.42,.22,.12), (.68,.37,.21)), ((.62,.46,.28), (.95,.74,.47)),
+                  ((.30,.17,.09), (.50,.30,.17)), ((.55,.35,.18), (.86,.58,.32))]}
+BANDS = {'pebbles': .16, 'grass': .21, 'moss': .26, 'leaves': .21, 'flowers': .27, 'hedge': .24,
+         'snowdrift': .29, 'snowcap': .5}
 # How close two pieces may come, as a share of their sizes: stones and leaves
 # keep clear ground between them, and clumps of moss nearly touch.
-CROWDING = {'pebbles': 1.15, 'grass': .9, 'moss': .9, 'leaves': .88, 'flowers': .78, 'hedge': 1}
+CROWDING = {'pebbles': 1.15, 'grass': .9, 'moss': .9, 'leaves': .88, 'flowers': .78, 'hedge': 1,
+            'snowdrift': 1, 'snowcap': 1}
 # Apply after placement so changing leaf size never reruns the scatter.
 FALLEN_LEAF_SCALE = 1.5625
 
@@ -124,7 +136,8 @@ def palette_image(style):
 def palette_material(style):
     image = palette_image(style)
     mat = solid_material('TileDetails_' + style, (.6,.6,.6),
-                         {'pebbles':.91,'grass':.85,'moss':.94,'leaves':.88,'flowers':.8,'hedge':.9}[style])
+                         {'pebbles':.91,'grass':.85,'moss':.94,'leaves':.88,'flowers':.8,'hedge':.9,
+                          'snowdrift':.6,'snowcap':.6,'sandstone':.92}[style])
     tex = mat.node_tree.nodes.new('ShaderNodeTexImage')
     tex.image = image
     tex.interpolation = 'Linear'
@@ -143,17 +156,25 @@ class MeshBuilder:
         # how far its normal leans toward straight up. Per face: whether it
         # shades as part of a rounded surface or as a facet.
         self.shades, self.winds, self.lifts, self.smooth = [], [], [], []
+        # Authored normals for some vertices of rounded faces, by vertex index.
+        self.normal_overrides = {}
         self.focal_points = []
 
-    def island(self, verts, faces, swatches, shades=None, winds=None, *, smooth=False, lift=0):
+    def island(self, verts, faces, swatches, shades=None, winds=None, *, smooth=False, lift=0,
+               normals=None):
+        """smooth is one flag for every face or a flag per face; normals, if
+        given, holds a normal or None for each vertex of a rounded face."""
         offset = len(self.vertices)
+        for index, normal in enumerate(normals or ()):
+            if normal is not None:
+                self.normal_overrides[offset + index] = tuple(normal)
         self.vertices.extend(verts)
         self.faces.extend(tuple(i + offset for i in face) for face in faces)
         self.swatches.extend(swatches)
         self.shades.extend(shades if shades is not None else [.5] * len(verts))
         self.winds.extend(winds if winds is not None else [0] * len(verts))
         self.lifts.extend([lift] * len(verts))
-        self.smooth.extend([smooth] * len(faces))
+        self.smooth.extend(smooth if isinstance(smooth, list) else [smooth] * len(faces))
 
     def add(self, patch, place, *, scale=1):
         """Append another builder's islands, each vertex moved by place(x, y, z)."""
@@ -178,6 +199,8 @@ class MeshBuilder:
         self.faces.extend(tuple(i + offset for i in face) for face in patch.faces)
         for name in ('swatches', 'shades', 'winds', 'lifts', 'smooth'):
             getattr(self, name).extend(getattr(patch, name))
+        for index, normal in patch.normal_overrides.items():
+            self.normal_overrides[offset + index] = normal
 
     def bounds(self):
         return ([min(v[i] for v in self.vertices) for i in range(3)],
@@ -205,7 +228,10 @@ class MeshBuilder:
                 # Staying on the column's centre keeps a face off its
                 # neighbours' colours however the texture is filtered.
                 uv.data[loop_index].uv = ((swatch + .5) / 8, .08 + .84 * self.shades[vertex])
-                normal = Vector(mesh.vertices[vertex].normal if smooth else face.normal)
+                if smooth and vertex in self.normal_overrides:
+                    normal = Vector(self.normal_overrides[vertex])
+                else:
+                    normal = Vector(mesh.vertices[vertex].normal if smooth else face.normal)
                 lift = self.lifts[vertex]
                 normal = normal * (1 - lift) + up * lift
                 normals[loop_index] = normal.normalized() if normal.length > 1e-6 else up
@@ -809,6 +835,246 @@ def topiary_block(builder, rng, seed, height=1.0, radius=.12, cuts=8, joined=(),
     builder.island(leaves, leaf_faces, swatches, leaf_shades, lift=.35)
 
 
+SNOW_DRIFT_HEIGHT = .24
+# A drift's height at the tile seams, as a share of its full height.
+SNOW_DRIFT_SADDLE = .1
+# A snow cap is a surface of snow that cuts through the wall top it rests
+# on: where the snow stands higher than the top it shows, and where lower
+# the stone shows. Wall tops are uneven: the stone wall's top blocks stand
+# at the cell's top, its other stones .1 to .18 below it. SNOW_CAP_BASE is
+# the snow's mean level between its mounds, and where the snow runs out it
+# dives as far as SNOW_CAP_DIVE below that, under the lowest stones.
+SNOW_CAP_DIVE = .13
+SNOW_CAP_BASE = -.048
+
+
+def heightfield_box(builder, columns, rows, place, top, bottom, shade, swatch=0):
+    """A closed slab over a (u, v) rectangle, both 0..1: top(u, v) and
+    bottom(u, v) give its two surfaces, place(u, v, z) puts a point in the
+    tile and shade(u, v, z) picks the place along the palette ramp."""
+    verts, shades, normals = [], [], []
+    for surface in (top, bottom):
+        for i in range(columns + 1):
+            for j in range(rows + 1):
+                u, v = i / columns, j / rows
+                z = surface(u, v)
+                verts.append(place(u, v, z))
+                shades.append(shade(u, v, z))
+                if surface is top:
+                    # The top's own slope, so the sides do not bend its
+                    # shading at the borders where neighbouring pieces meet.
+                    e = 1e-3
+                    du = Vector(place(u + e, v, top(u + e, v))) - Vector(place(u - e, v, top(u - e, v)))
+                    dv = Vector(place(u, v + e, top(u, v + e))) - Vector(place(u, v - e, top(u, v - e)))
+                    normal = du.cross(dv).normalized()
+                    normals.append(normal if normal.z > 0 else -normal)
+                else:
+                    normals.append(None)
+    layer = (columns + 1) * (rows + 1)
+
+    def index(i, j, lower=False):
+        return i * (rows + 1) + j + (layer if lower else 0)
+
+    faces = []
+    for i in range(columns):
+        for j in range(rows):
+            faces.append((index(i, j), index(i + 1, j), index(i + 1, j + 1), index(i, j + 1)))
+            faces.append((index(i, j + 1, True), index(i + 1, j + 1, True),
+                          index(i + 1, j, True), index(i, j, True)))
+    # The four sides, joining each border of the top to the bottom's.
+    border = ([(i, 0) for i in range(columns)] + [(columns, j) for j in range(rows)] +
+              [(i, rows) for i in range(columns, 0, -1)] + [(0, j) for j in range(rows, 0, -1)])
+    for k, (i, j) in enumerate(border):
+        ni, nj = border[(k + 1) % len(border)]
+        faces.append((index(i, j), index(i, j, True), index(ni, nj, True), index(ni, nj)))
+    smooth = [k % 2 == 0 for k in range(columns * rows * 2)] + [False] * len(border)
+    builder.island(verts, faces, [swatch] * len(faces), shades, smooth=smooth, lift=0,
+                   normals=normals)
+
+
+def edge_chains(edges):
+    """The decorated borders as runs of neighbouring borders, each in
+    clockwise order: a corner is one run of two, a strip two runs of one."""
+    edges = set(edges)
+    chains = []
+    for edge in sorted(edges):
+        if (edge - 1) % 4 in edges and len(edges) < 4:
+            continue        # not the start of its run
+        chain = [edge]
+        while (chain[-1] + 1) % 4 in edges and (chain[-1] + 1) % 4 != edge:
+            chain.append((chain[-1] + 1) % 4)
+        chains.append(chain)
+    return chains
+
+
+def make_snowdrift(builder, config, variation, rng):
+    """Snow banked against the decorated borders, as wind leaves it at the
+    foot of a wall: highest against the border, thinning to a toe in the
+    tile. Neighbouring borders share one drift that sweeps round the corner
+    between them, piled higher there. Along the drift its height, reach and
+    steepness wander. Toward the tile seams the drift tapers down to a low
+    saddle, so where the snow ends it slopes away rather than stopping in a
+    wall, and where it carries on into the next tile's drift the two meet
+    at the same low height."""
+    from mathutils import noise
+    edges = {'edge':(0,),'corner':(0,1),'strip':(0,2),'end':(0,1,3)}[config]
+    band = BANDS['snowdrift']
+    seed = Vector((rng.uniform(0, 50), rng.uniform(0, 50), rng.uniform(0, 50)))
+    for number, chain in enumerate(edge_chains(edges)):
+        length = len(chain)
+        offset = seed + Vector((number * 7.3, 0, 0))
+
+        def settle(s):
+            """0 at the run's ends, where it meets the next tile, else 1."""
+            return min(1.0, min(s, length - s) / .14) ** 2
+
+        def wander(s, scale, channel):
+            return settle(s) * noise.noise(Vector((s * scale, channel * 3.7, 0)) + offset)
+
+        def taper(s):
+            """Eases from 1 in the run to SADDLE at its ends."""
+            t = min(1.0, min(s, length - s) / .42)
+            t = t * t * (3 - 2 * t)
+            return SNOW_DRIFT_SADDLE + (1 - SNOW_DRIFT_SADDLE) * t
+
+        def corner_pile(s):
+            return sum(math.exp(-((s - joint) / .22) ** 2) for joint in range(1, length))
+
+        def reach(s):
+            full = min(1.0, .72 + .5 * wander(s, 1.7, 1) + .15 * wander(s, 4.1, 7) + .25 * corner_pile(s))
+            return band * full * (.45 + .55 * taper(s))
+
+        def point(s, v):
+            """s runs along the chain, one unit a border; v from the border
+            (0) to the toe (1)."""
+            index = min(int(s), length - 1)
+            t = s - index
+            edge = chain[index]
+            r = reach(s)
+            low = -.5 + (r if index > 0 else 0)
+            high = .5 - (r if index < length - 1 else 0)
+            border = edge_point(edge, t - .5, 0)
+            inner = edge_point(edge, low + t * (high - low), r)
+            return (border[0] + (inner[0] - border[0]) * v, border[1] + (inner[1] - border[1]) * v)
+
+        def top(u, v):
+            s = u * length
+            crest = SNOW_DRIFT_HEIGHT * (1 + .75 * wander(s, 2.2, 2) + .2 * wander(s, 6.5, 3)
+                                         + .35 * corner_pile(s))
+            crest = max(.03, min(crest, .285)) * taper(s)
+            # From a soft rounded bank to a steeper wind-cut face.
+            steep = 1.3 + .7 * wander(s, 1.6, 4)
+            ripple = .012 * wander(s, 4.5, 5) * math.sin(math.pi * v)
+            return -.006 + max(.006, crest * (1 - v * v * (3 - 2 * v)) ** steep + ripple * taper(s))
+
+        def place(u, v, z):
+            return (*point(u * length, v), z)
+
+        def shade(u, v, z):
+            # Blue-shadowed at the toe, white on the crest.
+            return min(1, max(0, .35 + 3.2 * z + .1 * wander(u * length, 2.3, 6 + v)))
+
+        heightfield_box(builder, 30 * length, 12, place, top, lambda u, v: -.012, shade,
+                        swatch=rng.choice((0, 1, 2)))
+    focus = [0, -.5 + band / 2, 0]
+    if config == 'corner':
+        focus = [.5 - band / 2, -.5 + band / 2, 0]
+    builder.focal_points = [focus]
+    if config == 'strip':
+        builder.focal_points.append([0, .5 - band / 2, 0])
+    return focus
+
+
+def make_snowcap(builder, config, variation, rng):
+    """Snow over a whole wall top in several soft mounds of different sizes.
+    The snow rises above the top in the mounds and sinks below it between
+    them, where the stone shows through, and it thins to the decorated
+    borders, where the wall's edge is open and the snow rounds off over the
+    rim.
+
+    Where the snow runs out the cap dives SNOW_CAP_DIVE into the top. Along
+    the undecorated borders, where the wall carries on, the snow settles to
+    one even depth, so the caps of neighbouring walls meet in one sheet.
+    """
+    from mathutils import noise
+    edges = {'edge':(0,),'corner':(0,1),'strip':(0,2),'end':(0,1,3)}[config]
+    seed = Vector((rng.uniform(0, 50), rng.uniform(0, 50), rng.uniform(0, 50)))
+    settle = .012
+
+    def distances(x, y):
+        return [y + .5, .5 - x, .5 - y, x + .5]
+
+    # The mounds, kept clear of the open rims.
+    mounds = []
+    wanted = rng.choice((2, 3, 3, 4))
+    for attempt in range(80):
+        if len(mounds) == wanted:
+            break
+        x, y = rng.uniform(-.34, .34), rng.uniform(-.34, .34)
+        radius = rng.uniform(.22, .38)
+        if min(distances(x, y)[e] for e in edges) < .1 + radius * .3:
+            continue
+        if any(math.hypot(x - mx, y - my) < (radius + mr) * .6 for mx, my, mr, _ in mounds):
+            continue
+        mounds.append((x, y, radius, rng.uniform(.09, .15)))
+
+    # The biggest mound always rises clear of the wall's highest stones.
+    if mounds:
+        biggest = max(range(len(mounds)), key=lambda i: mounds[i][2])
+        mx, my, mr, mh = mounds[biggest]
+        mounds[biggest] = (mx, my, mr, max(mh, .15))
+
+    def top(u, v):
+        x, y = u - .5, v - .5
+        world = Vector((x, y, 0))
+        borders = distances(x, y)
+        exposed = min(borders[e] for e in edges)
+        joined = min([borders[e] for e in range(4) if e not in edges] + [1.0])
+        # Soft union of the mounds: each a smooth dome.
+        piled = 0.0
+        for mx, my, radius, height in mounds:
+            d = math.hypot(x - mx, y - my) / radius
+            if d < 1:
+                dome = height * (1 - d * d) ** 1.6
+                piled = piled + dome - piled * dome / max(height, piled, 1e-6) * .5
+        depth = -.03 + piled + .014 * noise.noise(world * 4 + seed) + .005 * noise.noise(world * 11 + seed)
+        # Settle to one depth along the joined borders.
+        blend = min(1.0, joined / .12)
+        blend = blend * blend * (3 - 2 * blend)
+        depth = settle + (depth - settle) * blend
+        # Thin out toward the open rims, the reach wandering along them.
+        rim = .14 * (1 + .3 * noise.noise(world * 3.1 + seed))
+        fall = min(1.0, exposed / rim)
+        fall = fall * fall * (3 - 2 * fall)
+        depth = -.09 + (depth + .09) * fall
+        if depth >= 0:
+            return SNOW_CAP_BASE + depth
+        return SNOW_CAP_BASE + max(-SNOW_CAP_DIVE + .003, depth * 1.6)
+
+    def shade(u, v, z):
+        x, y = u - .5, v - .5
+        # Measured from the cap's base, so the rim of the snow stays white
+        # rather than darkening as it dives into the wall.
+        depth = max(0, z - SNOW_CAP_BASE)
+        return min(1, max(0, .58 + 3 * depth + .1 * noise.noise(Vector((x, y, 0)) * 9 + seed)))
+
+    heightfield_box(builder, 44, 44, lambda u, v, z: (u - .5, v - .5, z), top,
+                    lambda u, v: max(top(u, v) - .04, SNOW_CAP_BASE - SNOW_CAP_DIVE - .003),
+                    shade,
+                    swatch=rng.choice((0, 1, 2)))
+    # The biggest mound.
+    if mounds:
+        mx, my, _, _ = max(mounds, key=lambda m: m[2] * m[3])
+        focus = [round(mx, 3), round(my, 3), 0]
+    else:
+        focus = [0, 0, 0]
+    builder.focal_points = [focus]
+    if config == 'strip':
+        focus = [0, -.3, 0]
+        builder.focal_points = [focus, [0, .3, 0]]
+    return focus
+
+
 def make_patch(maker, rng):
     patch = MeshBuilder()
     maker(patch, rng)
@@ -931,6 +1197,10 @@ def make_uniform_decoration(builder, style, config, variation, rng):
 def make_decoration(builder, style, config, variation, rng):
     if style == 'hedge':
         return make_hedge(builder, config, variation, rng)
+    if style == 'snowdrift':
+        return make_snowdrift(builder, config, variation, rng)
+    if style == 'snowcap':
+        return make_snowcap(builder, config, variation, rng)
     return make_uniform_decoration(builder,style,config,variation,rng)
 
 

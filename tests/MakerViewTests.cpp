@@ -224,15 +224,15 @@ void testContiguousPaletteRows(const FontAtlas& font)
     };
     (void)draw();
     const auto rows = visibleTileSwatches(ui, layout);
-    CHECK(rows.size() >= 8);
-    if (rows.size() < 8) return;
+    CHECK(rows.size() >= 9);
+    if (rows.size() < 9) return;
     constexpr float pitch = 32.0f * scale;
     CHECK(rows[0].y == layout.palette.position.y + 132.0f * scale);
-    for (std::size_t i = 1; i < 6; ++i)
+    for (std::size_t i = 1; i < 7; ++i)
         CHECK(rows[i].y - rows[i - 1].y == pitch);
     // Keep space for the Terrain heading and a gap between the two groups.
-    CHECK(rows[6].y - rows[5].y == pitch + (28.0f + 6.0f) * scale);
-    CHECK(rows[7].y - rows[6].y == pitch);
+    CHECK(rows[7].y - rows[6].y == pitch + (28.0f + 6.0f) * scale);
+    CHECK(rows[8].y - rows[7].y == pitch);
 
     const Vec2 wall = rows[1] - Vec2 { 0, pitch * 0.5f };
     const Vec2 ground = wall - Vec2 { 0, 1 };
@@ -573,17 +573,18 @@ void testPaletteSearchFiltersWithinGroups(const FontAtlas& font)
     CHECK(edit->insert("Ll"));
     (void)draw();
     const auto walls = visibleTileSwatches(ui, layout);
-    CHECK(walls.size() == 3);
-    if (walls.size() != 3) return;
+    CHECK(walls.size() == 4);
+    if (walls.size() != 4) return;
 
     const auto headingGlyph = [&](const UiDrawCommand& command) {
         return command.kind == UiDrawKind::FontGlyph && command.fontSize == 15.0f * layout.scale &&
             command.clip && intersects(*command.clip, layout.palette) &&
             command.clip->position.y < walls[0].y;
     };
-    // Both matching tiles belong to Basics; Terrain's heading follows them
-    // for its Randomize Walls tool. No heading is emitted for groups
-    // without a match.
+    // The matching tiles belong to Basics; Terrain's heading follows them
+    // for its Randomize Walls tool, and Decorations' for the two snow
+    // brushes that sit on and against walls. No heading is emitted for
+    // groups without a match.
     CHECK(std::ranges::count_if(ui.drawData().commands, [&](const auto& command) {
         return headingGlyph(command) && command.rect.position.y < walls[0].y;
     }) == 6);
@@ -591,7 +592,7 @@ void testPaletteSearchFiltersWithinGroups(const FontAtlas& font)
         return headingGlyph(command) && command.rect.position.y >= walls[0].y &&
             command.rect.position.y < walls[1].y;
     }) == 0);
-    CHECK(std::ranges::count_if(ui.drawData().commands, headingGlyph) == 13);
+    CHECK(std::ranges::count_if(ui.drawData().commands, headingGlyph) == 24);
 
     const auto activatedWhileEditing = draw({}, { .navigation = { .activate = true } });
     CHECK(!activatedWhileEditing.tile && activatedWhileEditing.command == MakerCommand::None);
@@ -602,6 +603,8 @@ void testPaletteSearchFiltersWithinGroups(const FontAtlas& font)
         TileType::CliffWall);
     CHECK(draw({ .position = walls[2], .pressedAt = walls[2], .releasedAt = walls[2] }).tile ==
         TileType::HedgeWall);
+    CHECK(draw({ .position = walls[3], .pressedAt = walls[3], .releasedAt = walls[3] }).tile ==
+        TileType::SandstoneWall);
 
     CHECK(view.focusTileSearch());
     edit->setText("sTrEaM waTER");
@@ -665,7 +668,7 @@ void testDecorationPalette(const FontAtlas& font)
         view.blurTileSearch();
     };
     (void)draw();
-    const std::array queries { "pebbles", "grass decorations", "moss", "fallen leaves", "wildflowers", "box hedge", "railing" };
+    const std::array queries { "pebbles", "grass decorations", "moss", "fallen leaves", "wildflowers", "box hedge", "snow drift", "snow cap", "railing" };
     for (std::size_t i = 0; i < queries.size(); ++i) {
         search(queries[i]);
         const Vec2 row = layout.palette.position + Vec2 { 60.0f, 132.0f };

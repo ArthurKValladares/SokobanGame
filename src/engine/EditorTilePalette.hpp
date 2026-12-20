@@ -45,7 +45,7 @@ struct Group {
     return group;
 }
 
-inline constexpr std::array<Group, 27> groups {{
+inline constexpr std::array<Group, 28> groups {{
     { "Ground", { TileType::Ground, TileType::GroundRock02,
                   TileType::GroundRock03, TileType::GroundRock04,
                   TileType::GroundRock05, TileType::GroundRock06,
@@ -58,6 +58,9 @@ inline constexpr std::array<Group, 27> groups {{
     { "Cliff Wall", { TileType::CliffWall, TileType::CliffWall02 }, cliffWallVariantCount },
     { "Hedge Wall", { TileType::HedgeWall, TileType::HedgeWall02,
                       TileType::HedgeWall03, TileType::HedgeWall04 }, hedgeWallVariantCount },
+    { "Sandstone Wall", { TileType::SandstoneWall, TileType::SandstoneWall02,
+                          TileType::SandstoneWall03, TileType::SandstoneWall04 },
+      sandstoneWallVariantCount },
     { "Fence", { TileType::FenceNorth, TileType::FenceEast,
                  TileType::FenceSouth, TileType::FenceWest }, 4, true },
     { "Conveyor", { TileType::ConveyorUp, TileType::ConveyorRight,
@@ -128,6 +131,7 @@ inline constexpr std::array<MakerText, groups.size()> groupLabels {
     MakerText::PaletteWall,
     MakerText::PaletteCliffWall,
     MakerText::PaletteHedgeWall,
+    MakerText::PaletteSandstoneWall,
     MakerText::PaletteFence,
     MakerText::PaletteConveyor,
     MakerText::PaletteWaterStream,

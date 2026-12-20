@@ -3515,6 +3515,1166 @@
         ]
       },
       "vertex_count": 6388
+    },
+    {
+      "id": "tile_snowdrift_edge_01",
+      "style": "snowdrift",
+      "configuration": "edge",
+      "variant": 1,
+      "edge_mask": 1,
+      "model": "assets/custom/models/tile_decorations/tile_snowdrift_edge_01.glb",
+      "focal_point": [
+        0,
+        -0.355,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.355,
+          0
+        ]
+      ],
+      "triangles": 1608,
+      "source_vertex_count": 806,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.012000000104308128
+        ],
+        "max": [
+          0.5,
+          -0.2938666045665741,
+          0.25036293268203735
+        ]
+      },
+      "vertex_count": 1032
+    },
+    {
+      "id": "tile_snowdrift_edge_02",
+      "style": "snowdrift",
+      "configuration": "edge",
+      "variant": 2,
+      "edge_mask": 1,
+      "model": "assets/custom/models/tile_decorations/tile_snowdrift_edge_02.glb",
+      "focal_point": [
+        0,
+        -0.355,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.355,
+          0
+        ]
+      ],
+      "triangles": 1608,
+      "source_vertex_count": 806,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.012000000104308128
+        ],
+        "max": [
+          0.5,
+          -0.3065747320652008,
+          0.27900001406669617
+        ]
+      },
+      "vertex_count": 1024
+    },
+    {
+      "id": "tile_snowdrift_edge_03",
+      "style": "snowdrift",
+      "configuration": "edge",
+      "variant": 3,
+      "edge_mask": 1,
+      "model": "assets/custom/models/tile_decorations/tile_snowdrift_edge_03.glb",
+      "focal_point": [
+        0,
+        -0.355,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.355,
+          0
+        ]
+      ],
+      "triangles": 1608,
+      "source_vertex_count": 806,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.012000000104308128
+        ],
+        "max": [
+          0.5,
+          -0.26115214824676514,
+          0.27900001406669617
+        ]
+      },
+      "vertex_count": 1032
+    },
+    {
+      "id": "tile_snowdrift_edge_04",
+      "style": "snowdrift",
+      "configuration": "edge",
+      "variant": 4,
+      "edge_mask": 1,
+      "model": "assets/custom/models/tile_decorations/tile_snowdrift_edge_04.glb",
+      "focal_point": [
+        0,
+        -0.355,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.355,
+          0
+        ]
+      ],
+      "triangles": 1608,
+      "source_vertex_count": 806,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.012000000104308128
+        ],
+        "max": [
+          0.5,
+          -0.2830159664154053,
+          0.2608886659145355
+        ]
+      },
+      "vertex_count": 1034
+    },
+    {
+      "id": "tile_snowdrift_corner_01",
+      "style": "snowdrift",
+      "configuration": "corner",
+      "variant": 1,
+      "edge_mask": 3,
+      "model": "assets/custom/models/tile_decorations/tile_snowdrift_corner_01.glb",
+      "focal_point": [
+        0.355,
+        -0.355,
+        0
+      ],
+      "focal_points": [
+        [
+          0.355,
+          -0.355,
+          0
+        ]
+      ],
+      "triangles": 3168,
+      "source_vertex_count": 1586,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.012000000104308128
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.27900001406669617
+        ]
+      },
+      "vertex_count": 1990
+    },
+    {
+      "id": "tile_snowdrift_corner_02",
+      "style": "snowdrift",
+      "configuration": "corner",
+      "variant": 2,
+      "edge_mask": 3,
+      "model": "assets/custom/models/tile_decorations/tile_snowdrift_corner_02.glb",
+      "focal_point": [
+        0.355,
+        -0.355,
+        0
+      ],
+      "focal_points": [
+        [
+          0.355,
+          -0.355,
+          0
+        ]
+      ],
+      "triangles": 3168,
+      "source_vertex_count": 1586,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.012000000104308128
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.27900001406669617
+        ]
+      },
+      "vertex_count": 1996
+    },
+    {
+      "id": "tile_snowdrift_corner_03",
+      "style": "snowdrift",
+      "configuration": "corner",
+      "variant": 3,
+      "edge_mask": 3,
+      "model": "assets/custom/models/tile_decorations/tile_snowdrift_corner_03.glb",
+      "focal_point": [
+        0.355,
+        -0.355,
+        0
+      ],
+      "focal_points": [
+        [
+          0.355,
+          -0.355,
+          0
+        ]
+      ],
+      "triangles": 3168,
+      "source_vertex_count": 1586,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.012000000104308128
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.27900001406669617
+        ]
+      },
+      "vertex_count": 1988
+    },
+    {
+      "id": "tile_snowdrift_corner_04",
+      "style": "snowdrift",
+      "configuration": "corner",
+      "variant": 4,
+      "edge_mask": 3,
+      "model": "assets/custom/models/tile_decorations/tile_snowdrift_corner_04.glb",
+      "focal_point": [
+        0.355,
+        -0.355,
+        0
+      ],
+      "focal_points": [
+        [
+          0.355,
+          -0.355,
+          0
+        ]
+      ],
+      "triangles": 3168,
+      "source_vertex_count": 1586,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.012000000104308128
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.27900001406669617
+        ]
+      },
+      "vertex_count": 1994
+    },
+    {
+      "id": "tile_snowdrift_strip_01",
+      "style": "snowdrift",
+      "configuration": "strip",
+      "variant": 1,
+      "edge_mask": 5,
+      "model": "assets/custom/models/tile_decorations/tile_snowdrift_strip_01.glb",
+      "focal_point": [
+        0,
+        -0.355,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.355,
+          0
+        ],
+        [
+          0,
+          0.355,
+          0
+        ]
+      ],
+      "triangles": 3216,
+      "source_vertex_count": 1612,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.012000000104308128
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.22284705936908722
+        ]
+      },
+      "vertex_count": 2068
+    },
+    {
+      "id": "tile_snowdrift_strip_02",
+      "style": "snowdrift",
+      "configuration": "strip",
+      "variant": 2,
+      "edge_mask": 5,
+      "model": "assets/custom/models/tile_decorations/tile_snowdrift_strip_02.glb",
+      "focal_point": [
+        0,
+        -0.355,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.355,
+          0
+        ],
+        [
+          0,
+          0.355,
+          0
+        ]
+      ],
+      "triangles": 3216,
+      "source_vertex_count": 1612,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.012000000104308128
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.27900001406669617
+        ]
+      },
+      "vertex_count": 2072
+    },
+    {
+      "id": "tile_snowdrift_strip_03",
+      "style": "snowdrift",
+      "configuration": "strip",
+      "variant": 3,
+      "edge_mask": 5,
+      "model": "assets/custom/models/tile_decorations/tile_snowdrift_strip_03.glb",
+      "focal_point": [
+        0,
+        -0.355,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.355,
+          0
+        ],
+        [
+          0,
+          0.355,
+          0
+        ]
+      ],
+      "triangles": 3216,
+      "source_vertex_count": 1612,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.012000000104308128
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.236204132437706
+        ]
+      },
+      "vertex_count": 2056
+    },
+    {
+      "id": "tile_snowdrift_strip_04",
+      "style": "snowdrift",
+      "configuration": "strip",
+      "variant": 4,
+      "edge_mask": 5,
+      "model": "assets/custom/models/tile_decorations/tile_snowdrift_strip_04.glb",
+      "focal_point": [
+        0,
+        -0.355,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.355,
+          0
+        ],
+        [
+          0,
+          0.355,
+          0
+        ]
+      ],
+      "triangles": 3216,
+      "source_vertex_count": 1612,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.012000000104308128
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.2613072097301483
+        ]
+      },
+      "vertex_count": 2066
+    },
+    {
+      "id": "tile_snowdrift_end_01",
+      "style": "snowdrift",
+      "configuration": "end",
+      "variant": 1,
+      "edge_mask": 11,
+      "model": "assets/custom/models/tile_decorations/tile_snowdrift_end_01.glb",
+      "focal_point": [
+        0,
+        -0.355,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.355,
+          0
+        ]
+      ],
+      "triangles": 4728,
+      "source_vertex_count": 2366,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.012000000104308128
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.27900001406669617
+        ]
+      },
+      "vertex_count": 2936
+    },
+    {
+      "id": "tile_snowdrift_end_02",
+      "style": "snowdrift",
+      "configuration": "end",
+      "variant": 2,
+      "edge_mask": 11,
+      "model": "assets/custom/models/tile_decorations/tile_snowdrift_end_02.glb",
+      "focal_point": [
+        0,
+        -0.355,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.355,
+          0
+        ]
+      ],
+      "triangles": 4728,
+      "source_vertex_count": 2366,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.012000000104308128
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.27900001406669617
+        ]
+      },
+      "vertex_count": 2934
+    },
+    {
+      "id": "tile_snowdrift_end_03",
+      "style": "snowdrift",
+      "configuration": "end",
+      "variant": 3,
+      "edge_mask": 11,
+      "model": "assets/custom/models/tile_decorations/tile_snowdrift_end_03.glb",
+      "focal_point": [
+        0,
+        -0.355,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.355,
+          0
+        ]
+      ],
+      "triangles": 4728,
+      "source_vertex_count": 2366,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.012000000104308128
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.27900001406669617
+        ]
+      },
+      "vertex_count": 2934
+    },
+    {
+      "id": "tile_snowdrift_end_04",
+      "style": "snowdrift",
+      "configuration": "end",
+      "variant": 4,
+      "edge_mask": 11,
+      "model": "assets/custom/models/tile_decorations/tile_snowdrift_end_04.glb",
+      "focal_point": [
+        0,
+        -0.355,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.355,
+          0
+        ]
+      ],
+      "triangles": 4728,
+      "source_vertex_count": 2366,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.012000000104308128
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.27900001406669617
+        ]
+      },
+      "vertex_count": 2942
+    },
+    {
+      "id": "tile_snowcap_edge_01",
+      "style": "snowcap",
+      "configuration": "edge",
+      "variant": 1,
+      "edge_mask": 1,
+      "model": "assets/custom/models/tile_decorations/tile_snowcap_edge_01.glb",
+      "focal_point": [
+        -0.111,
+        -0.273,
+        0
+      ],
+      "focal_points": [
+        [
+          -0.111,
+          -0.273,
+          0
+        ]
+      ],
+      "triangles": 8096,
+      "source_vertex_count": 4050,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.1809999942779541
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.07408848404884338
+        ]
+      },
+      "vertex_count": 9428
+    },
+    {
+      "id": "tile_snowcap_edge_02",
+      "style": "snowcap",
+      "configuration": "edge",
+      "variant": 2,
+      "edge_mask": 1,
+      "model": "assets/custom/models/tile_decorations/tile_snowcap_edge_02.glb",
+      "focal_point": [
+        0.323,
+        -0.175,
+        0
+      ],
+      "focal_points": [
+        [
+          0.323,
+          -0.175,
+          0
+        ]
+      ],
+      "triangles": 8096,
+      "source_vertex_count": 4050,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.1809999942779541
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.06379500776529312
+        ]
+      },
+      "vertex_count": 9408
+    },
+    {
+      "id": "tile_snowcap_edge_03",
+      "style": "snowcap",
+      "configuration": "edge",
+      "variant": 3,
+      "edge_mask": 1,
+      "model": "assets/custom/models/tile_decorations/tile_snowcap_edge_03.glb",
+      "focal_point": [
+        -0.033,
+        -0.204,
+        0
+      ],
+      "focal_points": [
+        [
+          -0.033,
+          -0.204,
+          0
+        ]
+      ],
+      "triangles": 8096,
+      "source_vertex_count": 4050,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.1809999942779541
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.07688754796981812
+        ]
+      },
+      "vertex_count": 9273
+    },
+    {
+      "id": "tile_snowcap_edge_04",
+      "style": "snowcap",
+      "configuration": "edge",
+      "variant": 4,
+      "edge_mask": 1,
+      "model": "assets/custom/models/tile_decorations/tile_snowcap_edge_04.glb",
+      "focal_point": [
+        -0.334,
+        0.315,
+        0
+      ],
+      "focal_points": [
+        [
+          -0.334,
+          0.315,
+          0
+        ]
+      ],
+      "triangles": 8096,
+      "source_vertex_count": 4050,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.1809999942779541
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.0654631182551384
+        ]
+      },
+      "vertex_count": 9312
+    },
+    {
+      "id": "tile_snowcap_corner_01",
+      "style": "snowcap",
+      "configuration": "corner",
+      "variant": 1,
+      "edge_mask": 3,
+      "model": "assets/custom/models/tile_decorations/tile_snowcap_corner_01.glb",
+      "focal_point": [
+        0.065,
+        -0.185,
+        0
+      ],
+      "focal_points": [
+        [
+          0.065,
+          -0.185,
+          0
+        ]
+      ],
+      "triangles": 8096,
+      "source_vertex_count": 4050,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.1809999942779541
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.069048672914505
+        ]
+      },
+      "vertex_count": 9282
+    },
+    {
+      "id": "tile_snowcap_corner_02",
+      "style": "snowcap",
+      "configuration": "corner",
+      "variant": 2,
+      "edge_mask": 3,
+      "model": "assets/custom/models/tile_decorations/tile_snowcap_corner_02.glb",
+      "focal_point": [
+        0.215,
+        0.205,
+        0
+      ],
+      "focal_points": [
+        [
+          0.215,
+          0.205,
+          0
+        ]
+      ],
+      "triangles": 8096,
+      "source_vertex_count": 4050,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.1809999942779541
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.07583559304475784
+        ]
+      },
+      "vertex_count": 9336
+    },
+    {
+      "id": "tile_snowcap_corner_03",
+      "style": "snowcap",
+      "configuration": "corner",
+      "variant": 3,
+      "edge_mask": 3,
+      "model": "assets/custom/models/tile_decorations/tile_snowcap_corner_03.glb",
+      "focal_point": [
+        -0.333,
+        -0.244,
+        0
+      ],
+      "focal_points": [
+        [
+          -0.333,
+          -0.244,
+          0
+        ]
+      ],
+      "triangles": 8096,
+      "source_vertex_count": 4050,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.1809999942779541
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.07264845073223114
+        ]
+      },
+      "vertex_count": 9280
+    },
+    {
+      "id": "tile_snowcap_corner_04",
+      "style": "snowcap",
+      "configuration": "corner",
+      "variant": 4,
+      "edge_mask": 3,
+      "model": "assets/custom/models/tile_decorations/tile_snowcap_corner_04.glb",
+      "focal_point": [
+        -0.058,
+        0.016,
+        0
+      ],
+      "focal_points": [
+        [
+          -0.058,
+          0.016,
+          0
+        ]
+      ],
+      "triangles": 8096,
+      "source_vertex_count": 4050,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.1809999942779541
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.06992878764867783
+        ]
+      },
+      "vertex_count": 9291
+    },
+    {
+      "id": "tile_snowcap_strip_01",
+      "style": "snowcap",
+      "configuration": "strip",
+      "variant": 1,
+      "edge_mask": 5,
+      "model": "assets/custom/models/tile_decorations/tile_snowcap_strip_01.glb",
+      "focal_point": [
+        0,
+        -0.3,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.3,
+          0
+        ],
+        [
+          0,
+          0.3,
+          0
+        ]
+      ],
+      "triangles": 8096,
+      "source_vertex_count": 4050,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.1809999942779541
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.06523493677377701
+        ]
+      },
+      "vertex_count": 9208
+    },
+    {
+      "id": "tile_snowcap_strip_02",
+      "style": "snowcap",
+      "configuration": "strip",
+      "variant": 2,
+      "edge_mask": 5,
+      "model": "assets/custom/models/tile_decorations/tile_snowcap_strip_02.glb",
+      "focal_point": [
+        0,
+        -0.3,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.3,
+          0
+        ],
+        [
+          0,
+          0.3,
+          0
+        ]
+      ],
+      "triangles": 8096,
+      "source_vertex_count": 4050,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.1809999942779541
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.0745515301823616
+        ]
+      },
+      "vertex_count": 9282
+    },
+    {
+      "id": "tile_snowcap_strip_03",
+      "style": "snowcap",
+      "configuration": "strip",
+      "variant": 3,
+      "edge_mask": 5,
+      "model": "assets/custom/models/tile_decorations/tile_snowcap_strip_03.glb",
+      "focal_point": [
+        0,
+        -0.3,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.3,
+          0
+        ],
+        [
+          0,
+          0.3,
+          0
+        ]
+      ],
+      "triangles": 8096,
+      "source_vertex_count": 4050,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.1809999942779541
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.0747588574886322
+        ]
+      },
+      "vertex_count": 9337
+    },
+    {
+      "id": "tile_snowcap_strip_04",
+      "style": "snowcap",
+      "configuration": "strip",
+      "variant": 4,
+      "edge_mask": 5,
+      "model": "assets/custom/models/tile_decorations/tile_snowcap_strip_04.glb",
+      "focal_point": [
+        0,
+        -0.3,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.3,
+          0
+        ],
+        [
+          0,
+          0.3,
+          0
+        ]
+      ],
+      "triangles": 8096,
+      "source_vertex_count": 4050,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.1809999942779541
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.06481614708900452
+        ]
+      },
+      "vertex_count": 9312
+    },
+    {
+      "id": "tile_snowcap_end_01",
+      "style": "snowcap",
+      "configuration": "end",
+      "variant": 1,
+      "edge_mask": 11,
+      "model": "assets/custom/models/tile_decorations/tile_snowcap_end_01.glb",
+      "focal_point": [
+        0.197,
+        0.019,
+        0
+      ],
+      "focal_points": [
+        [
+          0.197,
+          0.019,
+          0
+        ]
+      ],
+      "triangles": 8096,
+      "source_vertex_count": 4050,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.1809999942779541
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.07565925270318985
+        ]
+      },
+      "vertex_count": 9082
+    },
+    {
+      "id": "tile_snowcap_end_02",
+      "style": "snowcap",
+      "configuration": "end",
+      "variant": 2,
+      "edge_mask": 11,
+      "model": "assets/custom/models/tile_decorations/tile_snowcap_end_02.glb",
+      "focal_point": [
+        0.094,
+        -0.201,
+        0
+      ],
+      "focal_points": [
+        [
+          0.094,
+          -0.201,
+          0
+        ]
+      ],
+      "triangles": 8096,
+      "source_vertex_count": 4050,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.1809999942779541
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.07900509238243103
+        ]
+      },
+      "vertex_count": 9088
+    },
+    {
+      "id": "tile_snowcap_end_03",
+      "style": "snowcap",
+      "configuration": "end",
+      "variant": 3,
+      "edge_mask": 11,
+      "model": "assets/custom/models/tile_decorations/tile_snowcap_end_03.glb",
+      "focal_point": [
+        -0.156,
+        -0.077,
+        0
+      ],
+      "focal_points": [
+        [
+          -0.156,
+          -0.077,
+          0
+        ]
+      ],
+      "triangles": 8096,
+      "source_vertex_count": 4050,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.1809999942779541
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.07515280693769455
+        ]
+      },
+      "vertex_count": 9004
+    },
+    {
+      "id": "tile_snowcap_end_04",
+      "style": "snowcap",
+      "configuration": "end",
+      "variant": 4,
+      "edge_mask": 11,
+      "model": "assets/custom/models/tile_decorations/tile_snowcap_end_04.glb",
+      "focal_point": [
+        -0.207,
+        0.184,
+        0
+      ],
+      "focal_points": [
+        [
+          -0.207,
+          0.184,
+          0
+        ]
+      ],
+      "triangles": 8096,
+      "source_vertex_count": 4050,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.1809999942779541
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.07272372394800186
+        ]
+      },
+      "vertex_count": 9269
     }
   ],
   "revision": "Pebbles, grass, moss, fallen leaves, wildflowers and box hedges; wind weights on living foliage"

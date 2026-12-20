@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only audit of the Blender tile-decoration catalog and its 96 GLBs.
+"""Read-only audit of the Blender tile-decoration catalog and its 128 GLBs.
 
 Checks the catalog, the layouts' footprints and border contact, the meshes
 and their embedded palettes, and the _WIND weights the game's wind reads.
@@ -24,7 +24,10 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CATALOG = ROOT / "assets/custom/source/tile_decorations/catalog.json"
 DEFAULT_MODELS = ROOT / "assets/custom/models/tile_decorations"
 CONFIGURATIONS = {"edge": 1, "corner": 3, "strip": 5, "end": 11}
-STYLES = ("pebbles", "grass", "moss", "leaves", "flowers", "hedge")
+STYLES = ("pebbles", "grass", "moss", "leaves", "flowers", "hedge", "snowdrift", "snowcap")
+# A snow cap covers the whole wall top it rests on, so its strip leaves no
+# empty band down the middle; its strip piles snow on two opposite borders.
+COVERING = ("snowcap",)
 COMPONENTS = {5120: ("b", 1), 5121: ("B", 1), 5122: ("h", 2),
               5123: ("H", 2), 5125: ("I", 4), 5126: ("f", 4)}
 WIDTHS = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4,
@@ -255,10 +258,10 @@ def audit_model(path, entry):
                 _, rows = glb.accessor(accessor)
                 require(len(rows) == len(positions), f"{key} vertex count mismatch")
             # _WIND is what the game's wind moves a vertex by: 0 holds still
-            # and 1 sways the most. Stones, fallen leaves and clipped hedges
-            # carry none; grass, moss and flowers must carry weights, with
+            # and 1 sways the most. Stones, fallen leaves, clipped hedges and
+            # snow carry none; grass, moss and flowers must carry weights, with
             # every vertex that is in the ground holding still.
-            if entry["style"] in ("pebbles", "leaves", "hedge"):
+            if entry["style"] in ("pebbles", "leaves", "hedge", "snowdrift", "snowcap"):
                 require("_WIND" not in attributes,
                         "Resting decorations do not sway: unexpected _WIND weights")
             else:
@@ -285,12 +288,12 @@ def audit_model(path, entry):
                     and len(indices) % 3 == 0, "Invalid triangle indices")
             indices = [row[0] for row in indices]
             require(all(0 <= i < len(positions) for i in indices), "Triangle index outside vertex stream")
-            if entry["configuration"] == "strip":
+            if entry["configuration"] == "strip" and entry["style"] not in COVERING:
                 require(all(abs(z) >= 0.20-TOLERANCE for _, _, z in positions),
                         "Opposite-edge decoration has vertices inside the empty center band")
             for offset in range(0, len(indices), 3):
                 a, b, c = [positions[i] for i in indices[offset:offset+3]]
-                if entry["configuration"] == "strip":
+                if entry["configuration"] == "strip" and entry["style"] not in COVERING:
                     # glTF Z is negative Blender/game Y. All three vertices
                     # must stay in one band; an edge-to-edge triangle would
                     # cover the middle even if its vertices were outside it.
@@ -316,7 +319,9 @@ def audit_model(path, entry):
             require(abs(actual-target) <= TOLERANCE,
                     f"Decoration does not touch requested {name} edge: {actual}")
     ceiling = 0.5 if entry["style"] == "hedge" else 0.3
-    require(lower[2] >= -0.03-TOLERANCE and 0 < upper[2] < ceiling,
+    # A snow cap cuts through the uneven wall top it rests on.
+    floor = -0.21 if entry["style"] == "snowcap" else -0.03
+    require(lower[2] >= floor-TOLERANCE and 0 < upper[2] < ceiling,
             f"Decoration height exceeds intended surface range: {lower[2]}..{upper[2]}")
     if entry["style"] == "moss":
         require(upper[2] <= 0.05+TOLERANCE, "Moss must remain a low cushion against the tile")
