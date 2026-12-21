@@ -672,7 +672,7 @@ void testDecorationPalette(const FontAtlas& font)
         view.blurTileSearch();
     };
     (void)draw();
-    const std::array queries { "pebbles", "grass decorations", "moss decorations", "fallen leaves", "wildflowers", "mushrooms and ferns", "reeds and cattails", "box hedge", "drystone", "snow drift", "sand drift", "snow cap", "railing" };
+    const std::array queries { "pebbles", "slate scree", "grass decorations", "moss decorations", "fallen leaves", "wildflowers", "mushrooms and ferns", "reeds and cattails", "driftwood", "box hedge", "drystone", "snow drift", "sand drift", "snow cap", "railing" };
     for (std::size_t i = 0; i < queries.size(); ++i) {
         search(queries[i]);
         const Vec2 row = layout.palette.position + Vec2 { 60.0f, 132.0f };
@@ -719,7 +719,7 @@ void testDecorationPalette(const FontAtlas& font)
     CHECK(draw({}, { .navigation = { .next = true } }).command == MakerCommand::None);
     const auto keyboard = draw({}, { .navigation = { .activate = true } });
     CHECK(keyboard.tileDecoration.has_value());
-    if (keyboard.tileDecoration) CHECK(keyboard.tileDecoration->style == TileDecorations::Style::Grass);
+    if (keyboard.tileDecoration) CHECK(keyboard.tileDecoration->style == TileDecorations::Style::Scree);
 
     state.tileDecoration = TileDecorations::Brush {};
     for (Vec2 size : { Vec2 { 640, 480 }, Vec2 { 1280, 720 } }) {

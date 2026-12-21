@@ -25,7 +25,7 @@ DEFAULT_CATALOG = ROOT / "assets/custom/source/tile_decorations/catalog.json"
 DEFAULT_MODELS = ROOT / "assets/custom/models/tile_decorations"
 CONFIGURATIONS = {"edge": 1, "corner": 3, "strip": 5, "end": 11}
 STYLES = ("pebbles", "grass", "moss", "leaves", "flowers", "hedge", "snowdrift", "snowcap",
-          "reeds", "drystone", "sanddrift", "ferns")
+          "reeds", "drystone", "sanddrift", "ferns", "shore", "scree")
 # A snow cap covers the whole wall top it rests on, so its strip leaves no
 # empty band down the middle; its strip piles snow on two opposite borders.
 COVERING = ("snowcap",)
@@ -266,7 +266,7 @@ def audit_model(path, entry):
             # snow carry none; grass, moss and flowers must carry weights, with
             # every vertex that is in the ground holding still.
             if entry["style"] in ("pebbles", "leaves", "hedge", "snowdrift", "snowcap", "drystone",
-                                  "sanddrift"):
+                                  "sanddrift", "shore", "scree"):
                 require("_WIND" not in attributes,
                         "Resting decorations do not sway: unexpected _WIND weights")
             else:

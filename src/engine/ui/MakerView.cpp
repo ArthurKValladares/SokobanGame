@@ -3862,6 +3862,10 @@ MakerViewAction MakerView::drawEditorControls(
                     ? "sand drift ripples dune desert beach wall foot"
                     : value == TileDecorations::Style::Ferns
                     ? "mushrooms ferns fungi toadstools forest woodland undergrowth foliage"
+                    : value == TileDecorations::Style::Shore
+                    ? "shells driftwood beach seashells coast shore strand wood"
+                    : value == TileDecorations::Style::Scree
+                    ? "scree slate shards rubble rocks talus mountain loose stones"
                     : "foliage surface details";
                 const std::array<std::string_view, 3> fields {
                     TileDecorations::styleLabel(value),

@@ -11,7 +11,7 @@ import random
 import struct
 import bpy
 import bmesh
-from mathutils import Vector, Quaternion
+from mathutils import Matrix, Vector, Quaternion
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / 'assets/custom/source'
@@ -103,6 +103,17 @@ PALETTES = {
     # hollows to sunlit pale sand on the crests and ripple tops.
     'sanddrift': [((.70,.55,.34), (.98,.88,.66)), ((.68,.53,.33), (.96,.86,.63)),
                   ((.72,.58,.37), (.99,.90,.70))] + [((.70,.55,.34), (.98,.88,.66))] * 5,
+    # A beach strand: bleached grey and warm driftwood, then coral, cream,
+    # orange, lilac and white shells.
+    'shore': [((.40,.38,.34), (.86,.84,.78)), ((.38,.32,.25), (.80,.73,.62)),
+              ((.60,.28,.20), (.97,.68,.56)), ((.64,.54,.38), (.98,.92,.80)),
+              ((.58,.27,.10), (.96,.60,.30)), ((.40,.30,.48), (.82,.70,.88)),
+              ((.68,.66,.60), (.99,.98,.94)), ((.64,.54,.38), (.98,.92,.80))],
+    # Slate scree: blue-grey slates, one near black, one rusty.
+    'scree': [((.18,.21,.26), (.54,.60,.68)), ((.23,.25,.30), (.62,.66,.72)),
+              ((.14,.15,.18), (.42,.45,.50)), ((.27,.23,.20), (.64,.56,.49)),
+              ((.18,.21,.26), (.54,.60,.68)), ((.23,.25,.30), (.62,.66,.72)),
+              ((.14,.15,.18), (.42,.45,.50)), ((.18,.21,.26), (.54,.60,.68))],
     # Woodland floor: three fern greens, a mushroom stem cream, brown, red
     # and tan caps, and the pale gills and spots.
     'ferns': [((.16,.36,.07), (.52,.78,.22)), ((.18,.40,.08), (.58,.84,.25)),
@@ -115,12 +126,12 @@ PALETTES = {
                   ((.42,.22,.12), (.68,.37,.21)), ((.62,.46,.28), (.95,.74,.47)),
                   ((.30,.17,.09), (.50,.30,.17)), ((.55,.35,.18), (.86,.58,.32))]}
 BANDS = {'pebbles': .16, 'grass': .21, 'moss': .26, 'leaves': .21, 'flowers': .27, 'hedge': .24,
-         'reeds': .29, 'drystone': .2, 'ferns': .35,
+         'reeds': .29, 'drystone': .2, 'ferns': .35, 'shore': .3, 'scree': .3,
          'snowdrift': .29, 'sanddrift': .29, 'snowcap': .5}
 # How close two pieces may come, as a share of their sizes: stones and leaves
 # keep clear ground between them, and clumps of moss nearly touch.
 CROWDING = {'pebbles': 1.15, 'grass': .9, 'moss': .9, 'leaves': .88, 'flowers': .78, 'hedge': 1,
-            'reeds': .55, 'drystone': 1, 'ferns': .38,
+            'reeds': .55, 'drystone': 1, 'ferns': .38, 'shore': .5, 'scree': 1,
             'snowdrift': 1, 'sanddrift': 1, 'snowcap': 1}
 # Apply after placement so changing leaf size never reruns the scatter.
 FALLEN_LEAF_SCALE = 1.5625
@@ -162,7 +173,7 @@ def palette_material(style):
     mat = solid_material('TileDetails_' + style, (.6,.6,.6),
                          {'pebbles':.91,'grass':.85,'moss':.94,'leaves':.88,'flowers':.8,'hedge':.9,'reeds':.82,'drystone':.92,
                           'snowdrift':.6,'snowcap':.6,'sandstone':.92,'sanddrift':.95,
-                          'ferns':.8}[style])
+                          'ferns':.8,'shore':.7,'scree':.62}[style])
     tex = mat.node_tree.nodes.new('ShaderNodeTexImage')
     tex.image = image
     tex.interpolation = 'Linear'
@@ -858,6 +869,159 @@ def mushroom(builder, rng, x, y, height, radius, cap, spots=0):
               uneven=0, base=surface - .004, lift=.6)
 
 
+def driftwood(builder, rng):
+    """A bleached branch washed up along the border: a gently bent log
+    tapering to one end, its grain pale on top, with a broken-off stub."""
+    length = rng.uniform(.38, .5)
+    radius = rng.uniform(.045, .064)
+    heading = rng.uniform(-.3, .3)
+    swatch = rng.choice((0, 0, 1))
+    stations, sides = 9, 8
+    points = []
+    p = Vector((-length / 2 * math.cos(heading), -length / 2 * math.sin(heading), 0))
+    angle = heading
+    for i in range(stations):
+        points.append(p.copy())
+        angle += rng.uniform(-.14, .14)
+        p = p + Vector((math.cos(angle), math.sin(angle), 0)) * length / (stations - 1)
+    radii = [radius * (1 - .45 * i / (stations - 1)) * rng.uniform(.82, 1.12) for i in range(stations)]
+    log_tube(builder, points, radii, sides, swatch, rng, lie=True)
+    stub = points[rng.choice((3, 4, 5))]
+    turn = angle + rng.choice((-1, 1)) * rng.uniform(.6, 1.0)
+    reach = rng.uniform(.06, .11)
+    tip = stub + Vector((math.cos(turn) * reach, math.sin(turn) * reach, 0))
+    stub_radius = radius * .4
+    log_tube(builder, [Vector((stub.x, stub.y, 0)), tip], [stub_radius, stub_radius * .6], 6, swatch, rng,
+             lie=True)
+
+
+def log_tube(builder, points, radii, sides, swatch, rng, lie=False):
+    """A closed tube through points. Lying, each ring rests on the ground."""
+    verts, shades, faces = [], [], []
+    for i, centre in enumerate(points):
+        ahead = (points[min(i + 1, len(points) - 1)] - points[max(i - 1, 0)])
+        ahead.z = 0
+        ahead.normalize()
+        across = Vector((-ahead.y, ahead.x, 0))
+        lift = radii[i] * .82 if lie else centre.z
+        for k in range(sides):
+            a = k * math.tau / sides
+            offset = across * math.cos(a) * radii[i] + Vector((0, 0, math.sin(a) * radii[i]))
+            verts.append((centre.x + offset.x, centre.y + offset.y, max(-.004, lift + offset.z)))
+            grain = .16 * math.sin(k * 2.1 + i * .4) * math.sin(i * 1.7 + k)
+            shades.append(min(1, max(0, .45 + .45 * math.sin(a) + grain)))
+    count = len(points)
+    for i in range(count - 1):
+        for k in range(sides):
+            a, b = i * sides + k, i * sides + (k + 1) % sides
+            faces.append((a, b, b + sides, a + sides))
+    faces.append(tuple(reversed(range(sides))))
+    faces.append(tuple(range((count - 1) * sides, count * sides)))
+    builder.island(verts, faces, [swatch] * len(faces), shades, [0] * len(verts), smooth=True,
+                   lift=.35)
+
+
+def scallop(builder, rng, x, y, radius, heading, swatch):
+    """A ribbed fan shell lying open side down, hinge to one side."""
+    ribs = rng.choice((7, 8, 9))
+    rings, steps = 3, ribs * 3
+    spread = rng.uniform(1.05, 1.3)
+    cos_h, sin_h = math.cos(heading), math.sin(heading)
+    verts, shades, faces = [], [], []
+    for i in range(rings + 1):
+        share = .08 + .92 * i / rings
+        for j in range(steps + 1):
+            a = -spread + 2 * spread * j / steps
+            crest = .5 + .5 * math.cos((a + spread) / (2 * spread) * ribs * math.tau)
+            rib = .1 * radius * crest * share
+            # The rim scalloped by the ribs.
+            reach = share * radius * (1 + .05 * crest * share)
+            px, py = reach * math.cos(a), reach * math.sin(a)
+            z = radius * .32 * (1 - share * share) + rib + .006
+            verts.append((x + px * cos_h - py * sin_h, y + px * sin_h + py * cos_h, z))
+            shades.append(.5 + .3 * share + .25 * crest)
+    for i in range(rings):
+        for j in range(steps):
+            a = i * (steps + 1) + j
+            faces.append((a, a + steps + 1, a + steps + 2, a + 1))
+    # A skirt down to the ground all round the rim.
+    rim = ([rings * (steps + 1) + j for j in range(steps + 1)]
+           + [i * (steps + 1) + steps for i in reversed(range(rings))]
+           + [j for j in reversed(range(steps))]
+           + [i * (steps + 1) for i in range(1, rings)])
+    # The underside: the same fan, flat on the ground.
+    first = len(verts)
+    for vx, vy, _ in verts[:first]:
+        verts.append((vx, vy, -.004))
+        shades.append(.3)
+    for face in faces[:]:
+        faces.append(tuple(first + index for index in reversed(face)))
+    for k, index in enumerate(rim):
+        following = rim[(k + 1) % len(rim)]
+        faces.append((first + index, first + following, following, index))
+    builder.island(verts, faces, [swatch] * len(faces), [min(1, max(0, v)) for v in shades],
+                   [0] * len(verts), smooth=True, lift=.4)
+
+
+def spiral_shell(builder, rng, x, y, radius, heading, swatch):
+    """A small cone shell lying on its side, banded along its spiral."""
+    length = radius * rng.uniform(1.9, 2.4)
+    sides, stations = 9, 7
+    cos_h, sin_h = math.cos(heading), math.sin(heading)
+    verts, shades, faces = [], [], []
+    for i in range(stations):
+        t = i / (stations - 1)
+        ring = radius * max(.14, (1 - t) ** .8) * (1 + .12 * math.sin(t * 14))
+        for k in range(sides):
+            a = k * math.tau / sides
+            px = -length / 2 + t * length
+            py = math.cos(a) * ring
+            z = radius * .9 + math.sin(a) * ring - t * radius * .5
+            verts.append((x + px * cos_h - py * sin_h, y + px * sin_h + py * cos_h, max(-.004, z)))
+            band = (t * 4.5 + a / math.tau) % 1
+            shades.append(.35 + .55 * (band > .45) + .1 * math.sin(a))
+    for i in range(stations - 1):
+        for k in range(sides):
+            a, b = i * sides + k, i * sides + (k + 1) % sides
+            faces.append((a, b, b + sides, a + sides))
+    faces.append(tuple(reversed(range(sides))))
+    faces.append(tuple(range((stations - 1) * sides, stations * sides)))
+    builder.island(verts, faces, [swatch] * len(faces), [min(1, max(0, v)) for v in shades],
+                   [0] * len(verts), smooth=True, lift=.4)
+
+
+def shell_cluster(builder, rng):
+    """Two to five shells washed up together, mostly fans, a cone or two."""
+    placed = []
+    for k in range(rng.choice((2, 3, 3, 4))):
+        for _ in range(40):
+            cx, cy = (0, 0) if not placed else (rng.uniform(-.2, .2), rng.uniform(-.03, .05))
+            radius = rng.uniform(.085, .12) * (1 - .07 * k)
+            fan = rng.random() < .75
+            size = radius * (.55 if fan else .7)
+            if all(math.dist((cx, cy), (ox, oy)) > size + other for ox, oy, other in placed):
+                break
+        else:
+            continue
+        placed.append((cx, cy, size))
+        heading = rng.uniform(0, math.tau)
+        if fan:
+            # The fan's middle at the spot; its hinge half a radius back.
+            x, y = cx - math.cos(heading) * radius * .5, cy - math.sin(heading) * radius * .5
+            scallop(builder, rng, x, y, radius, heading, rng.choice((2, 3, 3, 6, 6, 4, 5)))
+        else:
+            spiral_shell(builder, rng, cx, cy, radius * .5, heading, rng.choice((3, 6, 6, 2)))
+
+
+def stray_shell(builder, rng):
+    if rng.random() < .7:
+        scallop(builder, rng, 0, 0, rng.uniform(.07, .1), rng.uniform(0, math.tau),
+                rng.choice((2, 3, 3, 6, 6, 4, 5)))
+    else:
+        spiral_shell(builder, rng, 0, 0, rng.uniform(.045, .062), rng.uniform(0, math.tau),
+                     rng.choice((3, 6, 6, 2)))
+
+
 def mushroom_cluster(builder, rng):
     """Two to four mushrooms of one kind, the biggest first."""
     cap = rng.choice((4, 4, 7, 5))
@@ -1490,6 +1654,116 @@ def make_snowdrift(builder, config, variation, rng, style='snowdrift'):
     return focus
 
 
+def slate_shard(builder, rng, centre, size, heading, dip, swatch):
+    """One flat, angular slate: a thin prism with a ragged outline, laid
+    at centre and tipped by dip about the border's direction. Returns its
+    vertices, or None if they leave the tile."""
+    count = rng.choice((4, 5, 5, 6, 7))
+    angles = sorted(rng.uniform(0, math.tau) for _ in range(count))
+    stretch = rng.uniform(1.0, 1.9)
+    thickness = rng.uniform(.010, .018) * (size / .05) ** .5
+    outline = [(math.cos(a) * size * rng.uniform(.6, 1) * stretch, math.sin(a) * size * rng.uniform(.6, 1))
+               for a in angles]
+    cos_h, sin_h = math.cos(heading), math.sin(heading)
+    tilt_axis, tilt = dip
+    rotation = Matrix.Rotation(tilt, 3, tilt_axis)
+    verts = []
+    for level in (0, thickness):
+        for px, py in outline:
+            local = Vector((px * cos_h - py * sin_h, px * sin_h + py * cos_h, level))
+            verts.append(tuple(Vector(centre) + rotation @ local))
+    shade = rng.uniform(.6, .95)
+    shades = [.25] * count + [shade] * count
+    faces = [tuple(reversed(range(count))), tuple(range(count, 2 * count))]
+    for k in range(count):
+        faces.append((k, (k + 1) % count, count + (k + 1) % count, count + k))
+    return verts, faces, shades
+
+
+def make_scree(builder, config, variation, rng):
+    """Loose slate scree heaped against the decorated borders: the shards
+    pile highest and largest at the border, tipped down the slope, and
+    thin out to a few small chips in the tile."""
+    edges = {'edge':(0,),'corner':(0,1),'strip':(0,2),'end':(0,1,3)}[config]
+    band = BANDS['scree']
+    cells = 60
+    ground = [[0.0] * cells for _ in range(cells)]
+
+    def cell(x, y):
+        return (min(cells - 1, max(0, int((x + .5) * cells))), min(cells - 1, max(0, int((y + .5) * cells))))
+
+    def owner_distance(x, y):
+        return min((y + .5, .5 - x, .5 - y, x + .5)[edge] for edge in edges)
+
+    height = rng.uniform(.15, .22)
+    fall = rng.uniform(.08, .12)
+    attempts = []
+    for edge in edges:
+        # Each border's heap wanders: thicker here, sparser there.
+        phase = rng.uniform(0, math.tau)
+        for _ in range(170):
+            t = rng.uniform(-.5, .5)
+            strength = .65 + .35 * math.sin(t * rng.choice((4, 6)) + phase)
+            inset = min(band * .92, abs(rng.gauss(0, .14 * strength + .04)))
+            attempts.append((edge, t, inset, strength))
+    rng.shuffle(attempts)
+    # Bigger shards first, so the small ones settle over and around them.
+    attempts.sort(key=lambda a: a[2] + rng.uniform(0, .05))
+    placed = 0
+    for edge, t, inset, strength in attempts:
+        x, y = edge_point(edge, t, inset)
+        size = rng.uniform(.06, .11) * (1.2 - 1.2 * inset) * (.8 + .3 * strength)
+        if size < .012:
+            continue
+        cap = height * strength * math.exp(-inset / fall) + .012
+        reach = size * 1.4
+        footprint = [cell(x + dx * reach, y + dy * reach) for dx in (-1, 0, 1) for dy in (-1, 0, 1)]
+        base = max(ground[i][j] for i, j in footprint)
+        if base > cap:
+            continue
+        inward = Vector(edge_point(edge, t, inset + 1)) - Vector(edge_point(edge, t, inset))
+        inward = Vector((inward.x, inward.y, 0)).normalized()
+        along = Vector((-inward.y, inward.x, 0))
+        slope = min(.75, rng.uniform(.05, .35) + 2.2 * height * strength * math.exp(-inset / fall) / fall * .12)
+        dip = (along, -slope + rng.uniform(-.15, .15))
+        shard = slate_shard(builder, rng, (x, y, base * rng.uniform(.75, .95) - .002), size,
+                            rng.uniform(0, math.tau), dip, 0)
+        verts, faces, shades = shard
+        # A shard may run up against the wall: what would pass behind the
+        # border is cut off flat there.
+        if any(abs(vx) > .53 or abs(vy) > .53 for vx, vy, _ in verts):
+            continue
+        half = len(verts) // 2
+        cut = [(vx > .5, vx < -.5, vy > .5, vy < -.5) for vx, vy, _ in verts]
+        # Cut along one side only, and through no more than two corners of
+        # the slab's outline, so that its faces stay flat and whole.
+        if (len({side for flags in cut for side, hit in enumerate(flags) if hit}) > 1
+                or any(sum(any(flags) for flags in cut[level:level + half]) > 2
+                       for level in (0, half))):
+            continue
+        verts = [(min(.5, max(-.5, vx)), min(.5, max(-.5, vy)), vz) for vx, vy, vz in verts]
+        if any(owner_distance(vx, vy) > band - .003 for vx, vy, _ in verts):
+            continue
+        lowest = min(v[2] for v in verts)
+        if lowest < -.004:
+            verts = [(vx, vy, vz - lowest - .004) for vx, vy, vz in verts]
+        if max(v[2] for v in verts) > .28:
+            continue
+        builder.island(verts, faces, [rng.choice((0, 0, 0, 1, 1, 1, 2, 2, 3))] * len(faces),
+                       shades, [0] * len(verts), smooth=False, lift=.3)
+        top = sum(v[2] for v in verts) / len(verts) + .006
+        for i, j in [cell(x + dx * size * .7, y + dy * size * .7) for dx in (-1, 0, 1) for dy in (-1, 0, 1)]:
+            ground[i][j] = max(ground[i][j], top)
+        placed += 1
+    focus = [0, -.5 + band / 2, 0]
+    if config == 'corner':
+        focus = [.5 - band / 2, -.5 + band / 2, 0]
+    builder.focal_points = [focus]
+    if config == 'strip':
+        builder.focal_points.append([0, .5 - band / 2, 0])
+    return focus
+
+
 def make_snowcap(builder, config, variation, rng):
     """Snow over a whole wall top in several soft mounds of different sizes.
     The snow rises above the top in the mounds and sinks below it between
@@ -1599,6 +1873,13 @@ def style_pieces(style, rng):
     if style == 'reeds':
         return ([reed_clump] * rng.choice((6, 7, 7, 8)),
                 [reed_sprig] * rng.choice((2, 3, 4)) + [grass_leaf] * rng.choice((2, 3)))
+    if style == 'shore':
+        large = [rng.choice((driftwood, shell_cluster))
+                 for _ in range(rng.choice((2, 2, 3, 3)))]
+        if large.count(driftwood) > 1:
+            large = [driftwood] + [shell_cluster] * (len(large) - 1)
+        rng.shuffle(large)
+        return large, [stray_shell] * rng.choice((1, 2, 3, 4))
     if style == 'ferns':
         large = [rng.choice((fern_clump, fern_clump, mushroom_cluster))
                  for _ in range(rng.choice((2, 2, 3, 3, 4)))]
@@ -1719,6 +2000,8 @@ def make_decoration(builder, style, config, variation, rng):
         return make_drystone(builder, config, variation, rng)
     if style in ('snowdrift', 'sanddrift'):
         return make_snowdrift(builder, config, variation, rng, style)
+    if style == 'scree':
+        return make_scree(builder, config, variation, rng)
     if style == 'snowcap':
         return make_snowcap(builder, config, variation, rng)
     return make_uniform_decoration(builder,style,config,variation,rng)

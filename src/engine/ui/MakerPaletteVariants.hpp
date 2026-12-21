@@ -120,6 +120,10 @@ inline constexpr std::array beamColors { BeamColor::Green,
         return { 0.93f, 0.80f, 0.58f, 1.0f };
     case TileDecorations::Style::Ferns:
         return { 0.42f, 0.66f, 0.24f, 1.0f };
+    case TileDecorations::Style::Shore:
+        return { 0.95f, 0.78f, 0.66f, 1.0f };
+    case TileDecorations::Style::Scree:
+        return { 0.42f, 0.47f, 0.54f, 1.0f };
     case TileDecorations::Style::Fence:
         return { 0.79f, 0.58f, 0.33f, 1.0f };
     }

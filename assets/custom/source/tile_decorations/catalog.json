@@ -6995,6 +6995,1166 @@
         ]
       },
       "vertex_count": 6088
+    },
+    {
+      "id": "tile_shore_edge_01",
+      "style": "shore",
+      "configuration": "edge",
+      "variant": 1,
+      "edge_mask": 1,
+      "model": "assets/custom/models/tile_decorations/tile_shore_edge_01.glb",
+      "focal_point": [
+        0,
+        -0.35,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.35,
+          0
+        ]
+      ],
+      "triangles": 2694,
+      "source_vertex_count": 1365,
+      "bounds": {
+        "min": [
+          -0.48268067836761475,
+          -0.5,
+          -0.004000000189989805
+        ],
+        "max": [
+          0.33113735914230347,
+          -0.27091455459594727,
+          0.1049622893333435
+        ]
+      },
+      "vertex_count": 1365
+    },
+    {
+      "id": "tile_shore_edge_02",
+      "style": "shore",
+      "configuration": "edge",
+      "variant": 2,
+      "edge_mask": 1,
+      "model": "assets/custom/models/tile_decorations/tile_shore_edge_02.glb",
+      "focal_point": [
+        0,
+        -0.35,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.35,
+          0
+        ]
+      ],
+      "triangles": 2950,
+      "source_vertex_count": 1497,
+      "bounds": {
+        "min": [
+          -0.41935139894485474,
+          -0.5,
+          -0.004000000189989805
+        ],
+        "max": [
+          0.4989987909793854,
+          -0.22733034193515778,
+          0.11705610901117325
+        ]
+      },
+      "vertex_count": 1497
+    },
+    {
+      "id": "tile_shore_edge_03",
+      "style": "shore",
+      "configuration": "edge",
+      "variant": 3,
+      "edge_mask": 1,
+      "model": "assets/custom/models/tile_decorations/tile_shore_edge_03.glb",
+      "focal_point": [
+        0,
+        -0.35,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.35,
+          0
+        ]
+      ],
+      "triangles": 2720,
+      "source_vertex_count": 1380,
+      "bounds": {
+        "min": [
+          -0.42194074392318726,
+          -0.5,
+          -0.004000000189989805
+        ],
+        "max": [
+          0.3852418065071106,
+          -0.21198289096355438,
+          0.1070445254445076
+        ]
+      },
+      "vertex_count": 1380
+    },
+    {
+      "id": "tile_shore_edge_04",
+      "style": "shore",
+      "configuration": "edge",
+      "variant": 4,
+      "edge_mask": 1,
+      "model": "assets/custom/models/tile_decorations/tile_shore_edge_04.glb",
+      "focal_point": [
+        0,
+        -0.35,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.35,
+          0
+        ]
+      ],
+      "triangles": 3290,
+      "source_vertex_count": 1663,
+      "bounds": {
+        "min": [
+          -0.364751935005188,
+          -0.5,
+          -0.004000000189989805
+        ],
+        "max": [
+          0.4112558960914612,
+          -0.2089875191450119,
+          0.0834883600473404
+        ]
+      },
+      "vertex_count": 1663
+    },
+    {
+      "id": "tile_shore_corner_01",
+      "style": "shore",
+      "configuration": "corner",
+      "variant": 1,
+      "edge_mask": 3,
+      "model": "assets/custom/models/tile_decorations/tile_shore_corner_01.glb",
+      "focal_point": [
+        0.35,
+        -0.35,
+        0
+      ],
+      "focal_points": [
+        [
+          0.35,
+          -0.35,
+          0
+        ]
+      ],
+      "triangles": 3738,
+      "source_vertex_count": 1901,
+      "bounds": {
+        "min": [
+          -0.43962547183036804,
+          -0.5,
+          -0.004000000189989805
+        ],
+        "max": [
+          0.5,
+          0.3457629680633545,
+          0.10223660618066788
+        ]
+      },
+      "vertex_count": 1901
+    },
+    {
+      "id": "tile_shore_corner_02",
+      "style": "shore",
+      "configuration": "corner",
+      "variant": 2,
+      "edge_mask": 3,
+      "model": "assets/custom/models/tile_decorations/tile_shore_corner_02.glb",
+      "focal_point": [
+        0.35,
+        -0.35,
+        0
+      ],
+      "focal_points": [
+        [
+          0.35,
+          -0.35,
+          0
+        ]
+      ],
+      "triangles": 3588,
+      "source_vertex_count": 1822,
+      "bounds": {
+        "min": [
+          -0.4615996778011322,
+          -0.5,
+          -0.004000000189989805
+        ],
+        "max": [
+          0.5,
+          0.3691411018371582,
+          0.11009151488542557
+        ]
+      },
+      "vertex_count": 1822
+    },
+    {
+      "id": "tile_shore_corner_03",
+      "style": "shore",
+      "configuration": "corner",
+      "variant": 3,
+      "edge_mask": 3,
+      "model": "assets/custom/models/tile_decorations/tile_shore_corner_03.glb",
+      "focal_point": [
+        0.35,
+        -0.35,
+        0
+      ],
+      "focal_points": [
+        [
+          0.35,
+          -0.35,
+          0
+        ]
+      ],
+      "triangles": 4670,
+      "source_vertex_count": 2367,
+      "bounds": {
+        "min": [
+          -0.43269529938697815,
+          -0.5,
+          -0.004000000189989805
+        ],
+        "max": [
+          0.5,
+          0.2973766624927521,
+          0.09175263345241547
+        ]
+      },
+      "vertex_count": 2367
+    },
+    {
+      "id": "tile_shore_corner_04",
+      "style": "shore",
+      "configuration": "corner",
+      "variant": 4,
+      "edge_mask": 3,
+      "model": "assets/custom/models/tile_decorations/tile_shore_corner_04.glb",
+      "focal_point": [
+        0.35,
+        -0.35,
+        0
+      ],
+      "focal_points": [
+        [
+          0.35,
+          -0.35,
+          0
+        ]
+      ],
+      "triangles": 1770,
+      "source_vertex_count": 907,
+      "bounds": {
+        "min": [
+          -0.37387698888778687,
+          -0.5,
+          -0.004000000189989805
+        ],
+        "max": [
+          0.5,
+          0.42392897605895996,
+          0.11517523229122162
+        ]
+      },
+      "vertex_count": 907
+    },
+    {
+      "id": "tile_shore_strip_01",
+      "style": "shore",
+      "configuration": "strip",
+      "variant": 1,
+      "edge_mask": 5,
+      "model": "assets/custom/models/tile_decorations/tile_shore_strip_01.glb",
+      "focal_point": [
+        0,
+        -0.35,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.35,
+          0
+        ],
+        [
+          0,
+          0.35,
+          0
+        ]
+      ],
+      "triangles": 5194,
+      "source_vertex_count": 2631,
+      "bounds": {
+        "min": [
+          -0.48289141058921814,
+          -0.5,
+          -0.004000000189989805
+        ],
+        "max": [
+          0.4840967059135437,
+          0.5,
+          0.11102274805307388
+        ]
+      },
+      "vertex_count": 2631
+    },
+    {
+      "id": "tile_shore_strip_02",
+      "style": "shore",
+      "configuration": "strip",
+      "variant": 2,
+      "edge_mask": 5,
+      "model": "assets/custom/models/tile_decorations/tile_shore_strip_02.glb",
+      "focal_point": [
+        0,
+        -0.35,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.35,
+          0
+        ],
+        [
+          0,
+          0.35,
+          0
+        ]
+      ],
+      "triangles": 6230,
+      "source_vertex_count": 3157,
+      "bounds": {
+        "min": [
+          -0.4440843164920807,
+          -0.5,
+          -0.004000000189989805
+        ],
+        "max": [
+          0.47514915466308594,
+          0.5,
+          0.1111292690038681
+        ]
+      },
+      "vertex_count": 3157
+    },
+    {
+      "id": "tile_shore_strip_03",
+      "style": "shore",
+      "configuration": "strip",
+      "variant": 3,
+      "edge_mask": 5,
+      "model": "assets/custom/models/tile_decorations/tile_shore_strip_03.glb",
+      "focal_point": [
+        0,
+        -0.35,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.35,
+          0
+        ],
+        [
+          0,
+          0.35,
+          0
+        ]
+      ],
+      "triangles": 5316,
+      "source_vertex_count": 2694,
+      "bounds": {
+        "min": [
+          -0.498127818107605,
+          -0.5,
+          -0.004000000189989805
+        ],
+        "max": [
+          0.4339616298675537,
+          0.5,
+          0.11966017633676529
+        ]
+      },
+      "vertex_count": 2694
+    },
+    {
+      "id": "tile_shore_strip_04",
+      "style": "shore",
+      "configuration": "strip",
+      "variant": 4,
+      "edge_mask": 5,
+      "model": "assets/custom/models/tile_decorations/tile_shore_strip_04.glb",
+      "focal_point": [
+        0,
+        -0.35,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.35,
+          0
+        ],
+        [
+          0,
+          0.35,
+          0
+        ]
+      ],
+      "triangles": 4734,
+      "source_vertex_count": 2395,
+      "bounds": {
+        "min": [
+          -0.43227189779281616,
+          -0.5,
+          -0.004000000189989805
+        ],
+        "max": [
+          0.37108275294303894,
+          0.5,
+          0.11652830243110657
+        ]
+      },
+      "vertex_count": 2395
+    },
+    {
+      "id": "tile_shore_end_01",
+      "style": "shore",
+      "configuration": "end",
+      "variant": 1,
+      "edge_mask": 11,
+      "model": "assets/custom/models/tile_decorations/tile_shore_end_01.glb",
+      "focal_point": [
+        0,
+        -0.35,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.35,
+          0
+        ]
+      ],
+      "triangles": 7466,
+      "source_vertex_count": 3781,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.004000000189989805
+        ],
+        "max": [
+          0.5,
+          0.44994738698005676,
+          0.09460250288248062
+        ]
+      },
+      "vertex_count": 3781
+    },
+    {
+      "id": "tile_shore_end_02",
+      "style": "shore",
+      "configuration": "end",
+      "variant": 2,
+      "edge_mask": 11,
+      "model": "assets/custom/models/tile_decorations/tile_shore_end_02.glb",
+      "focal_point": [
+        0,
+        -0.35,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.35,
+          0
+        ]
+      ],
+      "triangles": 4898,
+      "source_vertex_count": 2485,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.004000000189989805
+        ],
+        "max": [
+          0.5,
+          0.493244469165802,
+          0.09537853300571442
+        ]
+      },
+      "vertex_count": 2485
+    },
+    {
+      "id": "tile_shore_end_03",
+      "style": "shore",
+      "configuration": "end",
+      "variant": 3,
+      "edge_mask": 11,
+      "model": "assets/custom/models/tile_decorations/tile_shore_end_03.glb",
+      "focal_point": [
+        0,
+        -0.35,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.35,
+          0
+        ]
+      ],
+      "triangles": 6592,
+      "source_vertex_count": 3342,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.004000000189989805
+        ],
+        "max": [
+          0.5,
+          0.47137460112571716,
+          0.1167510524392128
+        ]
+      },
+      "vertex_count": 3342
+    },
+    {
+      "id": "tile_shore_end_04",
+      "style": "shore",
+      "configuration": "end",
+      "variant": 4,
+      "edge_mask": 11,
+      "model": "assets/custom/models/tile_decorations/tile_shore_end_04.glb",
+      "focal_point": [
+        0,
+        -0.35,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.35,
+          0
+        ]
+      ],
+      "triangles": 3758,
+      "source_vertex_count": 1917,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.004000000189989805
+        ],
+        "max": [
+          0.5,
+          0.4981411397457123,
+          0.114518903195858
+        ]
+      },
+      "vertex_count": 1917
+    },
+    {
+      "id": "tile_scree_edge_01",
+      "style": "scree",
+      "configuration": "edge",
+      "variant": 1,
+      "edge_mask": 1,
+      "model": "assets/custom/models/tile_decorations/tile_scree_edge_01.glb",
+      "focal_point": [
+        0,
+        -0.35,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.35,
+          0
+        ]
+      ],
+      "triangles": 560,
+      "source_vertex_count": 348,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.004000000189989805
+        ],
+        "max": [
+          0.5,
+          -0.229191392660141,
+          0.1616685539484024
+        ]
+      },
+      "vertex_count": 1040
+    },
+    {
+      "id": "tile_scree_edge_02",
+      "style": "scree",
+      "configuration": "edge",
+      "variant": 2,
+      "edge_mask": 1,
+      "model": "assets/custom/models/tile_decorations/tile_scree_edge_02.glb",
+      "focal_point": [
+        0,
+        -0.35,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.35,
+          0
+        ]
+      ],
+      "triangles": 788,
+      "source_vertex_count": 484,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.004000000189989805
+        ],
+        "max": [
+          0.5,
+          -0.24739576876163483,
+          0.11462180316448212
+        ]
+      },
+      "vertex_count": 1450
+    },
+    {
+      "id": "tile_scree_edge_03",
+      "style": "scree",
+      "configuration": "edge",
+      "variant": 3,
+      "edge_mask": 1,
+      "model": "assets/custom/models/tile_decorations/tile_scree_edge_03.glb",
+      "focal_point": [
+        0,
+        -0.35,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.35,
+          0
+        ]
+      ],
+      "triangles": 664,
+      "source_vertex_count": 408,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.004000000189989805
+        ],
+        "max": [
+          0.4908257722854614,
+          -0.20371252298355103,
+          0.11148235201835632
+        ]
+      },
+      "vertex_count": 1224
+    },
+    {
+      "id": "tile_scree_edge_04",
+      "style": "scree",
+      "configuration": "edge",
+      "variant": 4,
+      "edge_mask": 1,
+      "model": "assets/custom/models/tile_decorations/tile_scree_edge_04.glb",
+      "focal_point": [
+        0,
+        -0.35,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.35,
+          0
+        ]
+      ],
+      "triangles": 596,
+      "source_vertex_count": 364,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.004000000189989805
+        ],
+        "max": [
+          0.4697161614894867,
+          -0.2342272251844406,
+          0.1068180501461029
+        ]
+      },
+      "vertex_count": 1090
+    },
+    {
+      "id": "tile_scree_corner_01",
+      "style": "scree",
+      "configuration": "corner",
+      "variant": 1,
+      "edge_mask": 3,
+      "model": "assets/custom/models/tile_decorations/tile_scree_corner_01.glb",
+      "focal_point": [
+        0.35,
+        -0.35,
+        0
+      ],
+      "focal_points": [
+        [
+          0.35,
+          -0.35,
+          0
+        ]
+      ],
+      "triangles": 1216,
+      "source_vertex_count": 748,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.004000000189989805
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.148689866065979
+        ]
+      },
+      "vertex_count": 2242
+    },
+    {
+      "id": "tile_scree_corner_02",
+      "style": "scree",
+      "configuration": "corner",
+      "variant": 2,
+      "edge_mask": 3,
+      "model": "assets/custom/models/tile_decorations/tile_scree_corner_02.glb",
+      "focal_point": [
+        0.35,
+        -0.35,
+        0
+      ],
+      "focal_points": [
+        [
+          0.35,
+          -0.35,
+          0
+        ]
+      ],
+      "triangles": 1284,
+      "source_vertex_count": 790,
+      "bounds": {
+        "min": [
+          -0.48446741700172424,
+          -0.5,
+          -0.004000000189989805
+        ],
+        "max": [
+          0.5,
+          0.4940182566642761,
+          0.12556470930576324
+        ]
+      },
+      "vertex_count": 2368
+    },
+    {
+      "id": "tile_scree_corner_03",
+      "style": "scree",
+      "configuration": "corner",
+      "variant": 3,
+      "edge_mask": 3,
+      "model": "assets/custom/models/tile_decorations/tile_scree_corner_03.glb",
+      "focal_point": [
+        0.35,
+        -0.35,
+        0
+      ],
+      "focal_points": [
+        [
+          0.35,
+          -0.35,
+          0
+        ]
+      ],
+      "triangles": 1164,
+      "source_vertex_count": 718,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.004000000189989805
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.1332312971353531
+        ]
+      },
+      "vertex_count": 2152
+    },
+    {
+      "id": "tile_scree_corner_04",
+      "style": "scree",
+      "configuration": "corner",
+      "variant": 4,
+      "edge_mask": 3,
+      "model": "assets/custom/models/tile_decorations/tile_scree_corner_04.glb",
+      "focal_point": [
+        0.35,
+        -0.35,
+        0
+      ],
+      "focal_points": [
+        [
+          0.35,
+          -0.35,
+          0
+        ]
+      ],
+      "triangles": 1436,
+      "source_vertex_count": 882,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.004000000189989805
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.13550561666488647
+        ]
+      },
+      "vertex_count": 2644
+    },
+    {
+      "id": "tile_scree_strip_01",
+      "style": "scree",
+      "configuration": "strip",
+      "variant": 1,
+      "edge_mask": 5,
+      "model": "assets/custom/models/tile_decorations/tile_scree_strip_01.glb",
+      "focal_point": [
+        0,
+        -0.35,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.35,
+          0
+        ],
+        [
+          0,
+          0.35,
+          0
+        ]
+      ],
+      "triangles": 1352,
+      "source_vertex_count": 832,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.004000000189989805
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.15961819887161255
+        ]
+      },
+      "vertex_count": 2494
+    },
+    {
+      "id": "tile_scree_strip_02",
+      "style": "scree",
+      "configuration": "strip",
+      "variant": 2,
+      "edge_mask": 5,
+      "model": "assets/custom/models/tile_decorations/tile_scree_strip_02.glb",
+      "focal_point": [
+        0,
+        -0.35,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.35,
+          0
+        ],
+        [
+          0,
+          0.35,
+          0
+        ]
+      ],
+      "triangles": 1216,
+      "source_vertex_count": 748,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.004000000189989805
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.12957438826560974
+        ]
+      },
+      "vertex_count": 2244
+    },
+    {
+      "id": "tile_scree_strip_03",
+      "style": "scree",
+      "configuration": "strip",
+      "variant": 3,
+      "edge_mask": 5,
+      "model": "assets/custom/models/tile_decorations/tile_scree_strip_03.glb",
+      "focal_point": [
+        0,
+        -0.35,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.35,
+          0
+        ],
+        [
+          0,
+          0.35,
+          0
+        ]
+      ],
+      "triangles": 1276,
+      "source_vertex_count": 784,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.004000000189989805
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.12689286470413208
+        ]
+      },
+      "vertex_count": 2350
+    },
+    {
+      "id": "tile_scree_strip_04",
+      "style": "scree",
+      "configuration": "strip",
+      "variant": 4,
+      "edge_mask": 5,
+      "model": "assets/custom/models/tile_decorations/tile_scree_strip_04.glb",
+      "focal_point": [
+        0,
+        -0.35,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.35,
+          0
+        ],
+        [
+          0,
+          0.35,
+          0
+        ]
+      ],
+      "triangles": 1236,
+      "source_vertex_count": 762,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.004000000189989805
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.1683441698551178
+        ]
+      },
+      "vertex_count": 2284
+    },
+    {
+      "id": "tile_scree_end_01",
+      "style": "scree",
+      "configuration": "end",
+      "variant": 1,
+      "edge_mask": 11,
+      "model": "assets/custom/models/tile_decorations/tile_scree_end_01.glb",
+      "focal_point": [
+        0,
+        -0.35,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.35,
+          0
+        ]
+      ],
+      "triangles": 1732,
+      "source_vertex_count": 1068,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.004000000189989805
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.13522127270698547
+        ]
+      },
+      "vertex_count": 3196
+    },
+    {
+      "id": "tile_scree_end_02",
+      "style": "scree",
+      "configuration": "end",
+      "variant": 2,
+      "edge_mask": 11,
+      "model": "assets/custom/models/tile_decorations/tile_scree_end_02.glb",
+      "focal_point": [
+        0,
+        -0.35,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.35,
+          0
+        ]
+      ],
+      "triangles": 1708,
+      "source_vertex_count": 1054,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.004000000189989805
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.17298497259616852
+        ]
+      },
+      "vertex_count": 3156
+    },
+    {
+      "id": "tile_scree_end_03",
+      "style": "scree",
+      "configuration": "end",
+      "variant": 3,
+      "edge_mask": 11,
+      "model": "assets/custom/models/tile_decorations/tile_scree_end_03.glb",
+      "focal_point": [
+        0,
+        -0.35,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.35,
+          0
+        ]
+      ],
+      "triangles": 1512,
+      "source_vertex_count": 926,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.004000000189989805
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.14113149046897888
+        ]
+      },
+      "vertex_count": 2774
+    },
+    {
+      "id": "tile_scree_end_04",
+      "style": "scree",
+      "configuration": "end",
+      "variant": 4,
+      "edge_mask": 11,
+      "model": "assets/custom/models/tile_decorations/tile_scree_end_04.glb",
+      "focal_point": [
+        0,
+        -0.35,
+        0
+      ],
+      "focal_points": [
+        [
+          0,
+          -0.35,
+          0
+        ]
+      ],
+      "triangles": 1636,
+      "source_vertex_count": 1012,
+      "bounds": {
+        "min": [
+          -0.5,
+          -0.5,
+          -0.004000000189989805
+        ],
+        "max": [
+          0.5,
+          0.5,
+          0.14706918597221375
+        ]
+      },
+      "vertex_count": 3034
     }
   ],
   "revision": "Pebbles, grass, moss, fallen leaves, wildflowers and box hedges; wind weights on living foliage"
