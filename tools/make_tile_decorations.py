@@ -114,6 +114,17 @@ PALETTES = {
               ((.14,.15,.18), (.42,.45,.50)), ((.27,.23,.20), (.64,.56,.49)),
               ((.18,.21,.26), (.54,.60,.68)), ((.23,.25,.30), (.62,.66,.72)),
               ((.14,.15,.18), (.42,.45,.50)), ((.18,.21,.26), (.54,.60,.68))],
+    # Dry steppe: three straw ramps and a dry olive, then dark and grey
+    # twig bark.
+    'tufts': [((.40,.28,.10), (.86,.72,.42)), ((.34,.22,.08), (.76,.58,.30)),
+              ((.46,.36,.16), (.92,.82,.54)), ((.30,.28,.12), (.66,.62,.34)),
+              ((.10,.07,.04), (.40,.28,.17)), ((.17,.15,.12), (.52,.47,.40)),
+              ((.40,.28,.10), (.86,.72,.42)), ((.34,.22,.08), (.76,.58,.30))],
+    # Pine litter: rusty needles of four tones and the cones' browns.
+    'pine': [((.30,.17,.08), (.70,.46,.24)), ((.24,.13,.06), (.60,.38,.19)),
+             ((.36,.22,.10), (.78,.56,.30)), ((.20,.13,.07), (.50,.36,.22)),
+             ((.20,.12,.06), (.56,.38,.22)), ((.26,.17,.09), (.66,.48,.30)),
+             ((.30,.17,.08), (.70,.46,.24)), ((.24,.13,.06), (.60,.38,.19))],
     # Woodland floor: three fern greens, a mushroom stem cream, brown, red
     # and tan caps, and the pale gills and spots.
     'ferns': [((.16,.36,.07), (.52,.78,.22)), ((.18,.40,.08), (.58,.84,.25)),
@@ -126,12 +137,12 @@ PALETTES = {
                   ((.42,.22,.12), (.68,.37,.21)), ((.62,.46,.28), (.95,.74,.47)),
                   ((.30,.17,.09), (.50,.30,.17)), ((.55,.35,.18), (.86,.58,.32))]}
 BANDS = {'pebbles': .16, 'grass': .21, 'moss': .26, 'leaves': .21, 'flowers': .27, 'hedge': .24,
-         'reeds': .29, 'drystone': .2, 'ferns': .35, 'shore': .3, 'scree': .3,
+         'reeds': .29, 'drystone': .2, 'ferns': .35, 'shore': .3, 'scree': .3, 'tufts': .3, 'pine': .3,
          'snowdrift': .29, 'sanddrift': .29, 'snowcap': .5}
 # How close two pieces may come, as a share of their sizes: stones and leaves
 # keep clear ground between them, and clumps of moss nearly touch.
 CROWDING = {'pebbles': 1.15, 'grass': .9, 'moss': .9, 'leaves': .88, 'flowers': .78, 'hedge': 1,
-            'reeds': .55, 'drystone': 1, 'ferns': .38, 'shore': .5, 'scree': 1,
+            'reeds': .55, 'drystone': 1, 'ferns': .38, 'shore': .5, 'scree': 1, 'tufts': .5, 'pine': .45,
             'snowdrift': 1, 'sanddrift': 1, 'snowcap': 1}
 # Apply after placement so changing leaf size never reruns the scatter.
 FALLEN_LEAF_SCALE = 1.5625
@@ -173,7 +184,7 @@ def palette_material(style):
     mat = solid_material('TileDetails_' + style, (.6,.6,.6),
                          {'pebbles':.91,'grass':.85,'moss':.94,'leaves':.88,'flowers':.8,'hedge':.9,'reeds':.82,'drystone':.92,
                           'snowdrift':.6,'snowcap':.6,'sandstone':.92,'sanddrift':.95,
-                          'ferns':.8,'shore':.7,'scree':.62}[style])
+                          'ferns':.8,'shore':.7,'scree':.62,'tufts':.9,'pine':.85}[style])
     tex = mat.node_tree.nodes.new('ShaderNodeTexImage')
     tex.image = image
     tex.interpolation = 'Linear'
@@ -1022,6 +1033,162 @@ def stray_shell(builder, rng):
                      rng.choice((3, 6, 6, 2)))
 
 
+def dry_tuft(builder, rng, size=1):
+    """A bunch of dry grass: twenty-odd straw blades fanning out of one
+    root, the outer ones flopping over, the middle ones taller."""
+    swatch = rng.choice((0, 0, 1, 2, 3))
+    for _ in range(int(rng.uniform(32, 46) * size ** .5)):
+        out = rng.random() ** .6
+        # Splayed into the tile and along the border; the wall stops the rest.
+        heading = rng.uniform(-.15 * math.pi, 1.15 * math.pi)
+        height = rng.uniform(.22, .32) * size * (1 - .3 * out)
+        root = rng.gauss(0, .028 * size)
+        leaf(builder, root * math.cos(heading), abs(root * math.sin(heading)), heading, height,
+             rng.uniform(.018, .025), height * (.3 + .75 * out), swatch if rng.random() < .8 else rng.choice((0, 1, 2, 3)),
+             rings=(0, .45, .8), profile=(.9, .8, .45), thickness=.45, arch=.4 + .4 * out, wind=1, lift=.5,
+             shade=(.15, 1))
+
+
+def small_tuft(builder, rng):
+    dry_tuft(builder, rng, rng.uniform(.45, .65))
+
+
+def fallen_twig(builder, rng, size=1):
+    """A thin dead twig lying on the ground, with a side shoot or two."""
+    length = rng.uniform(.22, .36) * size
+    radius = rng.uniform(.013, .019) * size
+    swatch = rng.choice((4, 4, 5))
+    heading = rng.uniform(-.6, .6) if size >= 1 else rng.uniform(0, math.tau)
+    stations = 7
+    points, angle = [], heading
+    p = Vector((-length / 2 * math.cos(heading), -length / 2 * math.sin(heading), 0))
+    for i in range(stations):
+        points.append(p.copy())
+        angle += rng.uniform(-.25, .25)
+        p = p + Vector((math.cos(angle), math.sin(angle), 0)) * length / (stations - 1)
+    log_tube(builder, points, [radius * (1 - .55 * i / (stations - 1)) for i in range(stations)], 5,
+             swatch, rng, lie=True)
+    for k in (2, 4):
+        if rng.random() < .75:
+            turn = heading + rng.choice((-1, 1)) * rng.uniform(.5, .9)
+            q = points[k]
+            reach = length * rng.uniform(.25, .4)
+            tip = q + Vector((math.cos(turn), math.sin(turn), 0)) * reach
+            log_tube(builder, [q, tip], [radius * .6, radius * .35], 4, swatch, rng, lie=True)
+
+
+def small_twig(builder, rng):
+    fallen_twig(builder, rng, rng.uniform(.45, .6))
+
+
+def pine_needle(builder, rng, x, y, z, swatch):
+    """One needle: a slim three-sided splinter lying nearly flat."""
+    heading = rng.uniform(0, math.tau)
+    length = rng.uniform(.07, .1)
+    dx, dy = math.cos(heading) * length / 2, math.sin(heading) * length / 2
+    rise = rng.uniform(-.006, .006)
+    nx, ny = -math.sin(heading) * .0055, math.cos(heading) * .0055
+    verts = []
+    for sign in (-1, 1):
+        cx, cy, cz = x + sign * dx, y + sign * dy, z + sign * rise
+        verts += [(cx - nx, cy - ny, cz), (cx + nx, cy + ny, cz), (cx, cy, cz + .006)]
+    verts = [(vx, vy, max(-.003, vz)) for vx, vy, vz in verts]
+    faces = [(2, 1, 0), (3, 4, 5), (0, 1, 4, 3), (1, 2, 5, 4), (2, 0, 3, 5)]
+    builder.island(verts, faces, [swatch] * 5, [.35, .35, .9, .35, .35, .9], [0] * 6, smooth=False,
+                   lift=.6)
+
+
+def needle_patch(builder, rng, size=1):
+    """A drift of fallen needles: a low rusty mat thick with needles,
+    thinning at its edges."""
+    across = min(.36, rng.uniform(.15, .2) * size)
+    deep = rng.uniform(.065, .085) * min(size, 1.05)
+    height = rng.uniform(.004, .007)
+    mound(builder, 0, deep * .45, across, deep, height, rng, rng.choice((0, 1)), sides=12, uneven=.15,
+          rotation=0, lift=.5)
+    for _ in range(int(80 * size)):
+        u, v = max(-1.15, min(1.15, rng.gauss(0, .5))), max(-.9, min(.9, rng.gauss(0, .45)))
+        x, y = u * across, deep * .45 + v * deep
+        inside = (u * u + v * v) < .7
+        lift = height * (1 - .5 * (u * u + v * v)) if inside else 0
+        pine_needle(builder, rng, x, max(-.02, y), lift + .002, rng.choice((0, 0, 1, 2, 2)))
+
+
+def pine_cone(builder, rng, size=1):
+    """A pine cone lying on its side: a dark core wrapped in a spiral of
+    woody scales whose tips flare back toward the stem."""
+    length = rng.uniform(.18, .23) * size
+    radius = rng.uniform(.055, .07) * size
+    heading = rng.uniform(0, math.tau)
+    swatch = rng.choice((4, 4, 5))
+    cos_h, sin_h = math.cos(heading), math.sin(heading)
+
+    def profile(t):
+        return radius * max(.12, math.sin(math.pi * (.08 + .92 * t)) ** .7 * (1 - .4 * t))
+
+    def world(p):
+        x, y, z = p[0] - length / 2, p[1], p[2]
+        return Vector((x * cos_h - y * sin_h, x * sin_h + y * cos_h, z + radius * .95))
+
+    parts = []
+    # The core.
+    sides, stations = 8, 7
+    verts, faces = [], []
+    for i in range(stations):
+        t = i / (stations - 1)
+        ring = profile(t) * .62
+        for k in range(sides):
+            a = k * math.tau / sides
+            verts.append(world((t * length, math.cos(a) * ring, math.sin(a) * ring)))
+    for i in range(stations - 1):
+        for k in range(sides):
+            p0, p1 = i * sides + k, i * sides + (k + 1) % sides
+            faces.append((p0, p1, p1 + sides, p0 + sides))
+    faces.append(tuple(reversed(range(sides))))
+    faces.append(tuple(range((stations - 1) * sides, stations * sides)))
+    parts.append((verts, faces, [.15] * len(verts)))
+    # The scales, on a golden-angle spiral from stem to tip.
+    count = int(46 * size ** .5) + 8
+    for n in range(count):
+        t = .06 + .9 * n / count
+        theta = n * 2.39996
+        core = profile(t) * .55
+        outward = Vector((0, math.cos(theta), math.sin(theta)))
+        axis = Vector((1, 0, 0))
+        tangent = axis.cross(outward)
+        centre = Vector((t * length, 0, 0)) + outward * core
+        reach = profile(t) * .42 + radius * .08
+        width = profile(t) * .85
+        tip = centre + outward * reach - axis * length * .05
+        apex = centre + outward * reach * .55 + axis * length * .02 + outward.cross(tangent) * 0
+        apex = apex + outward * radius * .08
+        base_l, base_r = centre - tangent * width / 2, centre + tangent * width / 2
+        points = [base_l, base_r, tip, apex]
+        tetra = [(0, 1, 3), (1, 2, 3), (2, 0, 3), (0, 2, 1)]
+        middle = sum(points, Vector()) / 4
+        oriented = []
+        for f in tetra:
+            p0, p1, p2 = (points[i] for i in f)
+            if (p1 - p0).cross(p2 - p0).dot((p0 + p1 + p2) / 3 - middle) < 0:
+                f = (f[0], f[2], f[1])
+            oriented.append(f)
+        parts.append(([world(p) for p in points], oriented, [.3, .3, 1, .8]))
+    lowest = min(v.z for verts, _, _ in parts for v in verts)
+    for verts, faces, shades in parts:
+        builder.island([(v.x, v.y, v.z - lowest - .004) for v in verts], faces, [swatch] * len(faces),
+                       shades, [0] * len(verts), smooth=False, lift=.3)
+
+
+def small_cone(builder, rng):
+    pine_cone(builder, rng, rng.uniform(.55, .7))
+
+
+def stray_needles(builder, rng):
+    for _ in range(rng.choice((4, 6, 8))):
+        pine_needle(builder, rng, rng.gauss(0, .03), abs(rng.gauss(0, .02)), .002,
+                    rng.choice((0, 1, 2)))
+
+
 def mushroom_cluster(builder, rng):
     """Two to four mushrooms of one kind, the biggest first."""
     cap = rng.choice((4, 4, 7, 5))
@@ -1479,6 +1646,8 @@ SNOW_CAP_DIVE = .13
 # ripples running along the border across their face.
 SAND_DRIFT_HEIGHT = .21
 SAND_RIPPLE_SPACING = .052
+PINE_SEAM_REACH = .14
+PINE_NEEDLE_DENSITY = 330
 SAND_RIPPLE_DEPTH = .011
 SNOW_CAP_BASE = -.048
 
@@ -1764,6 +1933,92 @@ def make_scree(builder, config, variation, rng):
     return focus
 
 
+def make_pine(builder, config, variation, rng):
+    """A carpet of fallen pine needles along the decorated borders: a low
+    rusty mat thick with loose needles, widest against the wall, that sweeps
+    round shared corners and reaches each tile seam at the same width and
+    density, so that neighbouring tiles join into one litter. Cones lie
+    about on it, anywhere along the run."""
+    from mathutils import noise
+    edges = {'edge':(0,),'corner':(0,1),'strip':(0,2),'end':(0,1,3)}[config]
+    band = BANDS['pine']
+    seed = Vector((rng.uniform(0, 50), rng.uniform(0, 50), rng.uniform(0, 50)))
+
+    def owner_distance(x, y):
+        return min((y + .5, .5 - x, .5 - y, x + .5)[edge] for edge in edges)
+
+    def inside(verts, margin=.004):
+        return all(abs(x) <= .4995 and abs(y) <= .4995 and owner_distance(x, y) <= band - margin
+                   for x, y, _ in verts)
+
+    for number, chain in enumerate(edge_chains(edges)):
+        length = len(chain)
+        offset = seed + Vector((number * 7.3, 0, 0))
+        fullness = rng.uniform(.55, 1)
+
+        def wander(s, scale, channel):
+            return noise.noise(Vector((s * scale, channel * 3.7, 0)) + offset)
+
+        def reach(s):
+            """How far the carpet runs into the tile: the same at every seam."""
+            t = min(1.0, min(s, length - s) / .18)
+            t = t * t * (3 - 2 * t)
+            inner = band * min(.93, max(.25, .62 + .45 * wander(s, 2.1, 1) * fullness
+                                        + .15 * wander(s, 5.3, 2)))
+            return PINE_SEAM_REACH + (inner - PINE_SEAM_REACH) * t
+
+        def point(s, v):
+            index = min(int(s), length - 1)
+            t = s - index
+            edge = chain[index]
+            r = reach(s)
+            low = -.5 + (r if index > 0 else 0)
+            high = .5 - (r if index < length - 1 else 0)
+            border = edge_point(edge, t - .5, 0)
+            inner = edge_point(edge, low + t * (high - low), r)
+            return (border[0] + (inner[0] - border[0]) * v, border[1] + (inner[1] - border[1]) * v)
+
+        def mat_top(u, v):
+            return .0015 + .004 * (1 - v * v)
+
+        # The mat stays well inside the needles, which fray out past it.
+        heightfield_box(builder, int(16 * length), 5, lambda u, v, z: (*point(u * length, v * .72), z),
+                        mat_top, lambda u, v: -.004,
+                        lambda u, v, z: min(1, max(0, .45 + .25 * wander(u * length, 7, 5 + 3 * v))),
+                        swatch=3)
+        # Loose needles, thick against the wall and thinning into the tile.
+        for _ in range(int(PINE_NEEDLE_DENSITY * length)):
+            s = rng.uniform(0, length)
+            v = min(1.15, abs(rng.gauss(0, .55)))
+            x, y = point(s, v)
+            pile = .006 * max(0, 1 - v) * rng.random()
+            needle = MeshBuilder()
+            pine_needle(needle, rng, x, y, mat_top(0, min(v, 1)) + .001 + pile, rng.choice((0, 0, 1, 2, 2)))
+            if inside(needle.vertices):
+                builder.add(needle, lambda px, py, pz: (px, py, pz))
+        # Cones, alone or in a pair, anywhere along the run.
+        for _ in range(rng.choice((1, 1, 2, 2, 3)) + (length - 1)):
+            group = rng.choice((1, 1, 1, 2))
+            s, v = rng.uniform(0, length), rng.uniform(.1, .7)
+            for member in range(group):
+                for _attempt in range(25):
+                    cone = MeshBuilder()
+                    pine_cone(cone, rng, 1 if member == 0 else rng.uniform(.6, .8))
+                    cx, cy = point(min(length, max(0, s + rng.uniform(-.12, .12) * member)), v)
+                    moved = [(px + cx, py + cy, pz + .003) for px, py, pz in cone.vertices]
+                    if inside(moved, .006):
+                        builder.add(cone, lambda px, py, pz, cx=cx, cy=cy: (px + cx, py + cy, pz + .003))
+                        break
+                    s, v = rng.uniform(0, length), rng.uniform(.1, .7)
+    focus = [0, -.5 + band / 2, 0]
+    if config == 'corner':
+        focus = [.5 - band / 2, -.5 + band / 2, 0]
+    builder.focal_points = [focus]
+    if config == 'strip':
+        builder.focal_points.append([0, .5 - band / 2, 0])
+    return focus
+
+
 def make_snowcap(builder, config, variation, rng):
     """Snow over a whole wall top in several soft mounds of different sizes.
     The snow rises above the top in the mounds and sinks below it between
@@ -1873,6 +2128,27 @@ def style_pieces(style, rng):
     if style == 'reeds':
         return ([reed_clump] * rng.choice((6, 7, 7, 8)),
                 [reed_sprig] * rng.choice((2, 3, 4)) + [grass_leaf] * rng.choice((2, 3)))
+    if style == 'tufts':
+        large = [rng.choice((dry_tuft, dry_tuft, fallen_twig)) for _ in range(rng.choice((2, 3, 3, 4)))]
+        if dry_tuft not in large:
+            large[0] = dry_tuft
+        rng.shuffle(large)
+        return large, ([small_tuft] * rng.choice((0, 1, 2, 3)) + [small_twig] * rng.choice((0, 1, 2)))
+    if style == 'pine':
+        # Each border its own litter: one long drift or a few scraps of
+        # any size, none to three cones, sometimes a pair together.
+        def patch(size):
+            return lambda builder, rng: needle_patch(builder, rng, size)
+        layout = rng.choice(('long', 'scraps', 'scraps', 'sparse'))
+        if layout == 'long':
+            large = [patch(rng.uniform(1.5, 1.9))]
+        elif layout == 'scraps':
+            large = [patch(rng.uniform(.55, 1.3)) for _ in range(rng.choice((2, 3, 4)))]
+        else:
+            large = [patch(rng.uniform(.5, .9))]
+        large += [pine_cone] * rng.choice((0, 1, 1, 2, 3))
+        rng.shuffle(large)
+        return large, ([small_cone] * rng.choice((0, 0, 1, 2)) + [stray_needles] * rng.choice((1, 3, 5, 7)))
     if style == 'shore':
         large = [rng.choice((driftwood, shell_cluster))
                  for _ in range(rng.choice((2, 2, 3, 3)))]
@@ -1901,9 +2177,13 @@ def decoration_distribution(style):
 
 def plant_corner(builder, style, edge, rng, placed, reserved):
     """One piece in the corner two decorated borders share, reaching both."""
-    large, _ = style_pieces(style, rng)
-    patch = make_patch(large[0], rng)
-    low, high = patch.bounds()
+    for _ in range(20):
+        large, _ = style_pieces(style, rng)
+        patch = make_patch(large[0], rng)
+        low, high = patch.bounds()
+        # It reaches along the other border as far as it reaches along this.
+        if high[0] - low[0] <= .6:
+            break
     t, inset = .5 - high[0], -low[1]
     builder.add(patch, edge_placement(edge, t, inset),
                 scale=FALLEN_LEAF_SCALE if style == 'leaves' else 1)
@@ -1941,11 +2221,14 @@ def scatter_edge(builder, style, edge, edges, rng, placed, reserved):
                 radius = max(high[0] - low[0], high[1] - low[1]) / 2
                 t_low, t_high = -.5 - low[0], .5 - high[0]
                 if stratified:
+                    inside_low, inside_high = t_low, t_high
                     t_low, t_high = t_low + before * .8, t_high - after * .8
                     width = (t_high - t_low) / count
-                    jitter = (-.15, 1.15) if style == 'ferns' else (.18, .82)
+                    jitter = (-.15, 1.15) if style == 'ferns' else (-.4, 1.4) if style == 'pine' else (.18, .82)
                     t = t_low + (index + rng.uniform(*jitter)) * width
-                    t = min(max(t, t_low), t_high)
+                    if style in ('ferns', 'pine'):
+                        # Loose layouts may stray from their stratum, never off the tile.
+                        t = min(max(t, inside_low), inside_high)
                 else:
                     t = rng.uniform(t_low, t_high)
                 near, far = -low[1], band - high[1]
@@ -2002,6 +2285,8 @@ def make_decoration(builder, style, config, variation, rng):
         return make_snowdrift(builder, config, variation, rng, style)
     if style == 'scree':
         return make_scree(builder, config, variation, rng)
+    if style == 'pine':
+        return make_pine(builder, config, variation, rng)
     if style == 'snowcap':
         return make_snowcap(builder, config, variation, rng)
     return make_uniform_decoration(builder,style,config,variation,rng)

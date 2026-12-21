@@ -11,13 +11,14 @@ namespace sokoban::TileDecorations {
 // Values are appended: a saved brush or setting may hold one.
 enum class Style : uint8_t {
     Pebbles, Grass, Moss, Fence, Leaves, Flowers, Hedge, SnowDrift, SnowCap, Reeds, DryStone,
-    SandDrift, Ferns, Shore, Scree,
+    SandDrift, Ferns, Shore, Scree, Tufts, Pine,
 };
 enum class Layout : uint8_t { Edge, Corner, Strip, End };
 
 inline constexpr std::array styles {
     Style::Pebbles, Style::Scree, Style::Grass, Style::Moss, Style::Leaves,
-    Style::Flowers, Style::Ferns, Style::Reeds, Style::Shore, Style::Hedge, Style::DryStone,
+    Style::Flowers, Style::Tufts, Style::Ferns, Style::Pine, Style::Reeds, Style::Shore,
+    Style::Hedge, Style::DryStone,
     Style::SnowDrift, Style::SandDrift, Style::SnowCap, Style::Fence,
 };
 inline constexpr std::array layouts {
@@ -43,7 +44,7 @@ struct Entry {
     std::string_view model;
 };
 
-inline constexpr std::array<Entry, 228> catalog {{
+inline constexpr std::array<Entry, 260> catalog {{
     { Style::Pebbles, Layout::Edge, 0, "TileDecorationPebblesEdge01" },
     { Style::Pebbles, Layout::Edge, 1, "TileDecorationPebblesEdge02" },
     { Style::Pebbles, Layout::Edge, 2, "TileDecorationPebblesEdge03" },
@@ -268,6 +269,38 @@ inline constexpr std::array<Entry, 228> catalog {{
     { Style::Scree, Layout::End, 1, "TileDecorationScreeEnd02" },
     { Style::Scree, Layout::End, 2, "TileDecorationScreeEnd03" },
     { Style::Scree, Layout::End, 3, "TileDecorationScreeEnd04" },
+    { Style::Tufts, Layout::Edge, 0, "TileDecorationTuftsEdge01" },
+    { Style::Tufts, Layout::Edge, 1, "TileDecorationTuftsEdge02" },
+    { Style::Tufts, Layout::Edge, 2, "TileDecorationTuftsEdge03" },
+    { Style::Tufts, Layout::Edge, 3, "TileDecorationTuftsEdge04" },
+    { Style::Tufts, Layout::Corner, 0, "TileDecorationTuftsCorner01" },
+    { Style::Tufts, Layout::Corner, 1, "TileDecorationTuftsCorner02" },
+    { Style::Tufts, Layout::Corner, 2, "TileDecorationTuftsCorner03" },
+    { Style::Tufts, Layout::Corner, 3, "TileDecorationTuftsCorner04" },
+    { Style::Tufts, Layout::Strip, 0, "TileDecorationTuftsStrip01" },
+    { Style::Tufts, Layout::Strip, 1, "TileDecorationTuftsStrip02" },
+    { Style::Tufts, Layout::Strip, 2, "TileDecorationTuftsStrip03" },
+    { Style::Tufts, Layout::Strip, 3, "TileDecorationTuftsStrip04" },
+    { Style::Tufts, Layout::End, 0, "TileDecorationTuftsEnd01" },
+    { Style::Tufts, Layout::End, 1, "TileDecorationTuftsEnd02" },
+    { Style::Tufts, Layout::End, 2, "TileDecorationTuftsEnd03" },
+    { Style::Tufts, Layout::End, 3, "TileDecorationTuftsEnd04" },
+    { Style::Pine, Layout::Edge, 0, "TileDecorationPineEdge01" },
+    { Style::Pine, Layout::Edge, 1, "TileDecorationPineEdge02" },
+    { Style::Pine, Layout::Edge, 2, "TileDecorationPineEdge03" },
+    { Style::Pine, Layout::Edge, 3, "TileDecorationPineEdge04" },
+    { Style::Pine, Layout::Corner, 0, "TileDecorationPineCorner01" },
+    { Style::Pine, Layout::Corner, 1, "TileDecorationPineCorner02" },
+    { Style::Pine, Layout::Corner, 2, "TileDecorationPineCorner03" },
+    { Style::Pine, Layout::Corner, 3, "TileDecorationPineCorner04" },
+    { Style::Pine, Layout::Strip, 0, "TileDecorationPineStrip01" },
+    { Style::Pine, Layout::Strip, 1, "TileDecorationPineStrip02" },
+    { Style::Pine, Layout::Strip, 2, "TileDecorationPineStrip03" },
+    { Style::Pine, Layout::Strip, 3, "TileDecorationPineStrip04" },
+    { Style::Pine, Layout::End, 0, "TileDecorationPineEnd01" },
+    { Style::Pine, Layout::End, 1, "TileDecorationPineEnd02" },
+    { Style::Pine, Layout::End, 2, "TileDecorationPineEnd03" },
+    { Style::Pine, Layout::End, 3, "TileDecorationPineEnd04" },
     { Style::Fence, Layout::Edge, 0, "TileDecorationFenceSlats01" },
     { Style::Fence, Layout::Edge, 1, "TileDecorationFenceSlats02" },
     { Style::Fence, Layout::Edge, 2, "TileDecorationFenceSlats03" },
@@ -323,6 +356,8 @@ inline constexpr std::array<std::string_view, variantCount> fencePostModels {
     case Style::Ferns: return tr(MakerText::MushroomsAndFerns);
     case Style::Shore: return tr(MakerText::ShellsAndDriftwood);
     case Style::Scree: return tr(MakerText::SlateScree);
+    case Style::Tufts: return tr(MakerText::DryTuftsAndTwigs);
+    case Style::Pine: return tr(MakerText::PineNeedlesAndCones);
     case Style::Fence: return tr(MakerText::Fence);
     }
     return tr(MakerText::Grass);
@@ -348,6 +383,7 @@ inline constexpr std::array<std::string_view, variantCount> fencePostModels {
         brush.style != Style::Reeds && brush.style != Style::DryStone &&
         brush.style != Style::SandDrift && brush.style != Style::Ferns &&
         brush.style != Style::Shore && brush.style != Style::Scree &&
+        brush.style != Style::Tufts && brush.style != Style::Pine &&
         brush.style != Style::Fence) {
         brush.style = Style::Grass;
     }

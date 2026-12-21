@@ -25,7 +25,7 @@ DEFAULT_CATALOG = ROOT / "assets/custom/source/tile_decorations/catalog.json"
 DEFAULT_MODELS = ROOT / "assets/custom/models/tile_decorations"
 CONFIGURATIONS = {"edge": 1, "corner": 3, "strip": 5, "end": 11}
 STYLES = ("pebbles", "grass", "moss", "leaves", "flowers", "hedge", "snowdrift", "snowcap",
-          "reeds", "drystone", "sanddrift", "ferns", "shore", "scree")
+          "reeds", "drystone", "sanddrift", "ferns", "shore", "scree", "tufts", "pine")
 # A snow cap covers the whole wall top it rests on, so its strip leaves no
 # empty band down the middle; its strip piles snow on two opposite borders.
 COVERING = ("snowcap",)
@@ -266,7 +266,7 @@ def audit_model(path, entry):
             # snow carry none; grass, moss and flowers must carry weights, with
             # every vertex that is in the ground holding still.
             if entry["style"] in ("pebbles", "leaves", "hedge", "snowdrift", "snowcap", "drystone",
-                                  "sanddrift", "shore", "scree"):
+                                  "sanddrift", "shore", "scree", "pine"):
                 require("_WIND" not in attributes,
                         "Resting decorations do not sway: unexpected _WIND weights")
             else:
@@ -327,7 +327,7 @@ def audit_model(path, entry):
                     f"Decoration does not touch requested {name} edge: {actual}")
     # Box hedges and dry-stone walls stand a full tile high; reeds to half.
     ceiling = (1.02 if entry["style"] in ("hedge", "drystone")
-               else 0.5 if entry["style"] in ("reeds", "ferns") else 0.3)
+               else 0.5 if entry["style"] in ("reeds", "ferns", "tufts") else 0.3)
     # A snow cap cuts through the uneven wall top it rests on.
     floor = -0.21 if entry["style"] == "snowcap" else -0.03
     require(lower[2] >= floor-TOLERANCE and 0 < upper[2] < ceiling,

@@ -6254,6 +6254,358 @@
       }
     },
     {
+      "name": "TileDecorationTuftsEdge01",
+      "source": "custom/models/tile_decorations/tile_tufts_edge_01.glb",
+      "output": "custom/pbr/models/TileDecorationTuftsEdge01.glb",
+      "triangles": 2118,
+      "source_vertices": 1241,
+      "output_vertices": 3053,
+      "surface_triangles": {
+        "foliage": 2118
+      }
+    },
+    {
+      "name": "TileDecorationTuftsEdge02",
+      "source": "custom/models/tile_decorations/tile_tufts_edge_02.glb",
+      "output": "custom/pbr/models/TileDecorationTuftsEdge02.glb",
+      "triangles": 3018,
+      "source_vertices": 1775,
+      "output_vertices": 4393,
+      "surface_triangles": {
+        "foliage": 3018
+      }
+    },
+    {
+      "name": "TileDecorationTuftsEdge03",
+      "source": "custom/models/tile_decorations/tile_tufts_edge_03.glb",
+      "output": "custom/pbr/models/TileDecorationTuftsEdge03.glb",
+      "triangles": 1950,
+      "source_vertices": 1147,
+      "output_vertices": 2853,
+      "surface_triangles": {
+        "foliage": 1950
+      }
+    },
+    {
+      "name": "TileDecorationTuftsEdge04",
+      "source": "custom/models/tile_decorations/tile_tufts_edge_04.glb",
+      "output": "custom/pbr/models/TileDecorationTuftsEdge04.glb",
+      "triangles": 3108,
+      "source_vertices": 1830,
+      "output_vertices": 4579,
+      "surface_triangles": {
+        "foliage": 3108
+      }
+    },
+    {
+      "name": "TileDecorationTuftsCorner01",
+      "source": "custom/models/tile_decorations/tile_tufts_corner_01.glb",
+      "output": "custom/pbr/models/TileDecorationTuftsCorner01.glb",
+      "triangles": 4790,
+      "source_vertices": 2819,
+      "output_vertices": 7031,
+      "surface_triangles": {
+        "foliage": 4790
+      }
+    },
+    {
+      "name": "TileDecorationTuftsCorner02",
+      "source": "custom/models/tile_decorations/tile_tufts_corner_02.glb",
+      "output": "custom/pbr/models/TileDecorationTuftsCorner02.glb",
+      "triangles": 5768,
+      "source_vertices": 3404,
+      "output_vertices": 8540,
+      "surface_triangles": {
+        "foliage": 5768
+      }
+    },
+    {
+      "name": "TileDecorationTuftsCorner03",
+      "source": "custom/models/tile_decorations/tile_tufts_corner_03.glb",
+      "output": "custom/pbr/models/TileDecorationTuftsCorner03.glb",
+      "triangles": 4484,
+      "source_vertices": 2640,
+      "output_vertices": 6622,
+      "surface_triangles": {
+        "foliage": 4484
+      }
+    },
+    {
+      "name": "TileDecorationTuftsCorner04",
+      "source": "custom/models/tile_decorations/tile_tufts_corner_04.glb",
+      "output": "custom/pbr/models/TileDecorationTuftsCorner04.glb",
+      "triangles": 3808,
+      "source_vertices": 2248,
+      "output_vertices": 5626,
+      "surface_triangles": {
+        "foliage": 3808
+      }
+    },
+    {
+      "name": "TileDecorationTuftsStrip01",
+      "source": "custom/models/tile_decorations/tile_tufts_strip_01.glb",
+      "output": "custom/pbr/models/TileDecorationTuftsStrip01.glb",
+      "triangles": 4408,
+      "source_vertices": 2592,
+      "output_vertices": 6402,
+      "surface_triangles": {
+        "foliage": 4408
+      }
+    },
+    {
+      "name": "TileDecorationTuftsStrip02",
+      "source": "custom/models/tile_decorations/tile_tufts_strip_02.glb",
+      "output": "custom/pbr/models/TileDecorationTuftsStrip02.glb",
+      "triangles": 6144,
+      "source_vertices": 3624,
+      "output_vertices": 9138,
+      "surface_triangles": {
+        "foliage": 6144
+      }
+    },
+    {
+      "name": "TileDecorationTuftsStrip03",
+      "source": "custom/models/tile_decorations/tile_tufts_strip_03.glb",
+      "output": "custom/pbr/models/TileDecorationTuftsStrip03.glb",
+      "triangles": 4982,
+      "source_vertices": 2921,
+      "output_vertices": 7175,
+      "surface_triangles": {
+        "foliage": 4982
+      }
+    },
+    {
+      "name": "TileDecorationTuftsStrip04",
+      "source": "custom/models/tile_decorations/tile_tufts_strip_04.glb",
+      "output": "custom/pbr/models/TileDecorationTuftsStrip04.glb",
+      "triangles": 5592,
+      "source_vertices": 3296,
+      "output_vertices": 8223,
+      "surface_triangles": {
+        "foliage": 5592
+      }
+    },
+    {
+      "name": "TileDecorationTuftsEnd01",
+      "source": "custom/models/tile_decorations/tile_tufts_end_01.glb",
+      "output": "custom/pbr/models/TileDecorationTuftsEnd01.glb",
+      "triangles": 8794,
+      "source_vertices": 5189,
+      "output_vertices": 13083,
+      "surface_triangles": {
+        "foliage": 8794
+      }
+    },
+    {
+      "name": "TileDecorationTuftsEnd02",
+      "source": "custom/models/tile_decorations/tile_tufts_end_02.glb",
+      "output": "custom/pbr/models/TileDecorationTuftsEnd02.glb",
+      "triangles": 7974,
+      "source_vertices": 4697,
+      "output_vertices": 11733,
+      "surface_triangles": {
+        "foliage": 7974
+      }
+    },
+    {
+      "name": "TileDecorationTuftsEnd03",
+      "source": "custom/models/tile_decorations/tile_tufts_end_03.glb",
+      "output": "custom/pbr/models/TileDecorationTuftsEnd03.glb",
+      "triangles": 7846,
+      "source_vertices": 4631,
+      "output_vertices": 11680,
+      "surface_triangles": {
+        "foliage": 7846
+      }
+    },
+    {
+      "name": "TileDecorationTuftsEnd04",
+      "source": "custom/models/tile_decorations/tile_tufts_end_04.glb",
+      "output": "custom/pbr/models/TileDecorationTuftsEnd04.glb",
+      "triangles": 7936,
+      "source_vertices": 4682,
+      "output_vertices": 11748,
+      "surface_triangles": {
+        "foliage": 7936
+      }
+    },
+    {
+      "name": "TileDecorationPineEdge01",
+      "source": "custom/models/tile_decorations/tile_pine_edge_01.glb",
+      "output": "custom/pbr/models/TileDecorationPineEdge01.glb",
+      "triangles": 2416,
+      "source_vertices": 4972,
+      "output_vertices": 4974,
+      "surface_triangles": {
+        "foliage": 2416
+      }
+    },
+    {
+      "name": "TileDecorationPineEdge02",
+      "source": "custom/models/tile_decorations/tile_pine_edge_02.glb",
+      "output": "custom/pbr/models/TileDecorationPineEdge02.glb",
+      "triangles": 2868,
+      "source_vertices": 6092,
+      "output_vertices": 6092,
+      "surface_triangles": {
+        "foliage": 2868
+      }
+    },
+    {
+      "name": "TileDecorationPineEdge03",
+      "source": "custom/models/tile_decorations/tile_pine_edge_03.glb",
+      "output": "custom/pbr/models/TileDecorationPineEdge03.glb",
+      "triangles": 2576,
+      "source_vertices": 5336,
+      "output_vertices": 5336,
+      "surface_triangles": {
+        "foliage": 2576
+      }
+    },
+    {
+      "name": "TileDecorationPineEdge04",
+      "source": "custom/models/tile_decorations/tile_pine_edge_04.glb",
+      "output": "custom/pbr/models/TileDecorationPineEdge04.glb",
+      "triangles": 2680,
+      "source_vertices": 5574,
+      "output_vertices": 5574,
+      "surface_triangles": {
+        "foliage": 2680
+      }
+    },
+    {
+      "name": "TileDecorationPineCorner01",
+      "source": "custom/models/tile_decorations/tile_pine_corner_01.glb",
+      "output": "custom/pbr/models/TileDecorationPineCorner01.glb",
+      "triangles": 5428,
+      "source_vertices": 11292,
+      "output_vertices": 11294,
+      "surface_triangles": {
+        "foliage": 5428
+      }
+    },
+    {
+      "name": "TileDecorationPineCorner02",
+      "source": "custom/models/tile_decorations/tile_pine_corner_02.glb",
+      "output": "custom/pbr/models/TileDecorationPineCorner02.glb",
+      "triangles": 5924,
+      "source_vertices": 12668,
+      "output_vertices": 12674,
+      "surface_triangles": {
+        "foliage": 5924
+      }
+    },
+    {
+      "name": "TileDecorationPineCorner03",
+      "source": "custom/models/tile_decorations/tile_pine_corner_03.glb",
+      "output": "custom/pbr/models/TileDecorationPineCorner03.glb",
+      "triangles": 6124,
+      "source_vertices": 13216,
+      "output_vertices": 13216,
+      "surface_triangles": {
+        "foliage": 6124
+      }
+    },
+    {
+      "name": "TileDecorationPineCorner04",
+      "source": "custom/models/tile_decorations/tile_pine_corner_04.glb",
+      "output": "custom/pbr/models/TileDecorationPineCorner04.glb",
+      "triangles": 5972,
+      "source_vertices": 12760,
+      "output_vertices": 12760,
+      "surface_triangles": {
+        "foliage": 5972
+      }
+    },
+    {
+      "name": "TileDecorationPineStrip01",
+      "source": "custom/models/tile_decorations/tile_pine_strip_01.glb",
+      "output": "custom/pbr/models/TileDecorationPineStrip01.glb",
+      "triangles": 5760,
+      "source_vertices": 12280,
+      "output_vertices": 12280,
+      "surface_triangles": {
+        "foliage": 5760
+      }
+    },
+    {
+      "name": "TileDecorationPineStrip02",
+      "source": "custom/models/tile_decorations/tile_pine_strip_02.glb",
+      "output": "custom/pbr/models/TileDecorationPineStrip02.glb",
+      "triangles": 5908,
+      "source_vertices": 12598,
+      "output_vertices": 12600,
+      "surface_triangles": {
+        "foliage": 5908
+      }
+    },
+    {
+      "name": "TileDecorationPineStrip03",
+      "source": "custom/models/tile_decorations/tile_pine_strip_03.glb",
+      "output": "custom/pbr/models/TileDecorationPineStrip03.glb",
+      "triangles": 5444,
+      "source_vertices": 11414,
+      "output_vertices": 11416,
+      "surface_triangles": {
+        "foliage": 5444
+      }
+    },
+    {
+      "name": "TileDecorationPineStrip04",
+      "source": "custom/models/tile_decorations/tile_pine_strip_04.glb",
+      "output": "custom/pbr/models/TileDecorationPineStrip04.glb",
+      "triangles": 5824,
+      "source_vertices": 12432,
+      "output_vertices": 12436,
+      "surface_triangles": {
+        "foliage": 5824
+      }
+    },
+    {
+      "name": "TileDecorationPineEnd01",
+      "source": "custom/models/tile_decorations/tile_pine_end_01.glb",
+      "output": "custom/pbr/models/TileDecorationPineEnd01.glb",
+      "triangles": 8208,
+      "source_vertices": 17202,
+      "output_vertices": 17202,
+      "surface_triangles": {
+        "foliage": 8208
+      }
+    },
+    {
+      "name": "TileDecorationPineEnd02",
+      "source": "custom/models/tile_decorations/tile_pine_end_02.glb",
+      "output": "custom/pbr/models/TileDecorationPineEnd02.glb",
+      "triangles": 8224,
+      "source_vertices": 17252,
+      "output_vertices": 17254,
+      "surface_triangles": {
+        "foliage": 8224
+      }
+    },
+    {
+      "name": "TileDecorationPineEnd03",
+      "source": "custom/models/tile_decorations/tile_pine_end_03.glb",
+      "output": "custom/pbr/models/TileDecorationPineEnd03.glb",
+      "triangles": 8604,
+      "source_vertices": 18208,
+      "output_vertices": 18216,
+      "surface_triangles": {
+        "foliage": 8604
+      }
+    },
+    {
+      "name": "TileDecorationPineEnd04",
+      "source": "custom/models/tile_decorations/tile_pine_end_04.glb",
+      "output": "custom/pbr/models/TileDecorationPineEnd04.glb",
+      "triangles": 7892,
+      "source_vertices": 16508,
+      "output_vertices": 16514,
+      "surface_triangles": {
+        "foliage": 7892
+      }
+    },
+    {
       "name": "TileDecorationFenceSlats01",
       "source": "custom/models/fences/fence_slats_01.glb",
       "output": "custom/pbr/models/TileDecorationFenceSlats01.glb",

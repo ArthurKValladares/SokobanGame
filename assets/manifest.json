@@ -4559,6 +4559,166 @@
       "preserveSourceScale": true
     },
     {
+      "name": "TileDecorationTuftsEdge01",
+      "path": "custom/pbr/models/TileDecorationTuftsEdge01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationTuftsEdge02",
+      "path": "custom/pbr/models/TileDecorationTuftsEdge02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationTuftsEdge03",
+      "path": "custom/pbr/models/TileDecorationTuftsEdge03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationTuftsEdge04",
+      "path": "custom/pbr/models/TileDecorationTuftsEdge04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationTuftsCorner01",
+      "path": "custom/pbr/models/TileDecorationTuftsCorner01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationTuftsCorner02",
+      "path": "custom/pbr/models/TileDecorationTuftsCorner02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationTuftsCorner03",
+      "path": "custom/pbr/models/TileDecorationTuftsCorner03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationTuftsCorner04",
+      "path": "custom/pbr/models/TileDecorationTuftsCorner04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationTuftsStrip01",
+      "path": "custom/pbr/models/TileDecorationTuftsStrip01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationTuftsStrip02",
+      "path": "custom/pbr/models/TileDecorationTuftsStrip02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationTuftsStrip03",
+      "path": "custom/pbr/models/TileDecorationTuftsStrip03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationTuftsStrip04",
+      "path": "custom/pbr/models/TileDecorationTuftsStrip04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationTuftsEnd01",
+      "path": "custom/pbr/models/TileDecorationTuftsEnd01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationTuftsEnd02",
+      "path": "custom/pbr/models/TileDecorationTuftsEnd02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationTuftsEnd03",
+      "path": "custom/pbr/models/TileDecorationTuftsEnd03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationTuftsEnd04",
+      "path": "custom/pbr/models/TileDecorationTuftsEnd04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationPineEdge01",
+      "path": "custom/pbr/models/TileDecorationPineEdge01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationPineEdge02",
+      "path": "custom/pbr/models/TileDecorationPineEdge02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationPineEdge03",
+      "path": "custom/pbr/models/TileDecorationPineEdge03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationPineEdge04",
+      "path": "custom/pbr/models/TileDecorationPineEdge04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationPineCorner01",
+      "path": "custom/pbr/models/TileDecorationPineCorner01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationPineCorner02",
+      "path": "custom/pbr/models/TileDecorationPineCorner02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationPineCorner03",
+      "path": "custom/pbr/models/TileDecorationPineCorner03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationPineCorner04",
+      "path": "custom/pbr/models/TileDecorationPineCorner04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationPineStrip01",
+      "path": "custom/pbr/models/TileDecorationPineStrip01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationPineStrip02",
+      "path": "custom/pbr/models/TileDecorationPineStrip02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationPineStrip03",
+      "path": "custom/pbr/models/TileDecorationPineStrip03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationPineStrip04",
+      "path": "custom/pbr/models/TileDecorationPineStrip04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationPineEnd01",
+      "path": "custom/pbr/models/TileDecorationPineEnd01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationPineEnd02",
+      "path": "custom/pbr/models/TileDecorationPineEnd02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationPineEnd03",
+      "path": "custom/pbr/models/TileDecorationPineEnd03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationPineEnd04",
+      "path": "custom/pbr/models/TileDecorationPineEnd04.glb",
+      "preserveSourceScale": true
+    },
+    {
       "name": "TileDecorationFenceSlats01",
       "path": "custom/pbr/models/TileDecorationFenceSlats01.glb",
       "preserveSourceScale": true

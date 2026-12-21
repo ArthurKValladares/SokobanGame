@@ -672,7 +672,7 @@ void testDecorationPalette(const FontAtlas& font)
         view.blurTileSearch();
     };
     (void)draw();
-    const std::array queries { "pebbles", "slate scree", "grass decorations", "moss decorations", "fallen leaves", "wildflowers", "mushrooms and ferns", "reeds and cattails", "driftwood", "box hedge", "drystone", "snow drift", "sand drift", "snow cap", "railing" };
+    const std::array queries { "pebbles", "slate scree", "grass decorations", "moss decorations", "fallen leaves", "wildflowers", "dry tufts", "mushrooms and ferns", "pine cones", "reeds and cattails", "driftwood", "box hedge", "drystone", "snow drift", "sand drift", "snow cap", "railing" };
     for (std::size_t i = 0; i < queries.size(); ++i) {
         search(queries[i]);
         const Vec2 row = layout.palette.position + Vec2 { 60.0f, 132.0f };
