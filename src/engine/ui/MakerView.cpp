@@ -1239,6 +1239,29 @@ void drawDecorationThumbnail(
         }
         for (const float x : { 4.0f, 11.0f, 17.0f, 22.0f })
             shape({ x, 5 }, { 2.5f, 20 }, stake, 1);
+    } else if (style == TileDecorations::Style::IronRailing) {
+        const Vec4 iron { 0.30f, 0.31f, 0.35f, 1.0f };
+        shape({ 3, 6 }, { 4, 19 }, iron, 0.5f);
+        shape({ 21, 6 }, { 4, 19 }, iron, 0.5f);
+        shape({ 3.5f, 3.5f }, { 3, 3 }, iron, 1.5f);
+        shape({ 21.5f, 3.5f }, { 3, 3 }, iron, 1.5f);
+        shape({ 6, 10 }, { 16, 1.5f }, iron, 0.5f);
+        shape({ 6, 21 }, { 16, 1.5f }, iron, 0.5f);
+        for (const float x : { 9.0f, 13.0f, 17.0f }) {
+            shape({ x, 8 }, { 1.5f, 16 }, iron, 0.5f);
+            shape({ x - 0.75f, 6 }, { 3, 2.5f }, iron, 1.25f);
+        }
+    } else if (style == TileDecorations::Style::SnowFence) {
+        const Vec4 post { 0.58f, 0.49f, 0.39f, 1.0f };
+        const Vec4 paint { 0.80f, 0.36f, 0.22f, 1.0f };
+        const Vec4 snow { 0.93f, 0.95f, 0.99f, 1.0f };
+        for (const float x : { 7.0f, 10.0f, 13.0f, 16.0f, 19.0f })
+            shape({ x, 6 }, { 2, 19 }, paint, 0.5f);
+        shape({ 3, 5 }, { 4, 20 }, post, 1.5f);
+        shape({ 21, 5 }, { 4, 20 }, post, 1.5f);
+        shape({ 3, 21 }, { 22, 4 }, snow, 2);
+        shape({ 2.5f, 3.5f }, { 5, 3 }, snow, 1.5f);
+        shape({ 20.5f, 3.5f }, { 5, 3 }, snow, 1.5f);
     } else if (style == TileDecorations::Style::Grass) {
         constexpr std::array heights { 10.0f, 16.0f, 12.0f, 19.0f, 13.0f };
         for (std::size_t i = 0; i < heights.size(); ++i) {
@@ -1266,7 +1289,7 @@ std::string_view decorationDescription(TileDecorations::Style style)
     return style == TileDecorations::Style::Fence
         ? tr(MakerText::WoodenFencesJoinTheirPostsAlong)
         : TileDecorations::isGroundFence(style)
-        ? tr(MakerText::RusticFencesRunAlongTileEdges)
+        ? tr(MakerText::FencesRunAlongTileEdges)
         : tr(MakerText::SurfaceDetailsDecorateTileEdgesWithout);
 }
 
@@ -3880,6 +3903,10 @@ MakerViewAction MakerView::drawEditorControls(
                     ? "rope and post fence cord bollards beach dock harbour pier"
                     : value == TileDecorations::Style::Wattle
                     ? "wattle fence woven willow hurdle wicker marsh garden"
+                    : value == TileDecorations::Style::IronRailing
+                    ? "iron railing fence wrought metal spikes finials park town garden gate"
+                    : value == TileDecorations::Style::SnowFence
+                    ? "snow fence slat lath wire winter red drift"
                     : value == TileDecorations::Style::Leaves
                     ? "leaves fallen autumn litter foliage"
                     : value == TileDecorations::Style::Flowers

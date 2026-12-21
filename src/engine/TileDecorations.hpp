@@ -11,7 +11,7 @@ namespace sokoban::TileDecorations {
 // Values are appended: a saved brush or setting may hold one.
 enum class Style : uint8_t {
     Pebbles, Grass, Moss, Fence, Leaves, Flowers, Hedge, SnowDrift, SnowCap, Reeds, DryStone,
-    SandDrift, Ferns, Shore, Scree, Tufts, Pine, LogRail, Rope, Wattle,
+    SandDrift, Ferns, Shore, Scree, Tufts, Pine, LogRail, Rope, Wattle, IronRailing, SnowFence,
 };
 enum class Layout : uint8_t { Edge, Corner, Strip, End };
 
@@ -20,7 +20,7 @@ inline constexpr std::array styles {
     Style::Flowers, Style::Tufts, Style::Ferns, Style::Pine, Style::Reeds, Style::Shore,
     Style::Hedge, Style::DryStone,
     Style::SnowDrift, Style::SandDrift, Style::SnowCap, Style::Fence,
-    Style::LogRail, Style::Rope, Style::Wattle,
+    Style::LogRail, Style::Rope, Style::Wattle, Style::IronRailing, Style::SnowFence,
 };
 inline constexpr std::array layouts {
     Layout::Edge, Layout::Corner, Layout::Strip, Layout::End,
@@ -45,7 +45,7 @@ struct Entry {
     std::string_view model;
 };
 
-inline constexpr std::array<Entry, 272> catalog {{
+inline constexpr std::array<Entry, 280> catalog {{
     { Style::Pebbles, Layout::Edge, 0, "TileDecorationPebblesEdge01" },
     { Style::Pebbles, Layout::Edge, 1, "TileDecorationPebblesEdge02" },
     { Style::Pebbles, Layout::Edge, 2, "TileDecorationPebblesEdge03" },
@@ -318,6 +318,14 @@ inline constexpr std::array<Entry, 272> catalog {{
     { Style::Wattle, Layout::Edge, 1, "TileDecorationWattleSection02" },
     { Style::Wattle, Layout::Edge, 2, "TileDecorationWattleSection03" },
     { Style::Wattle, Layout::Edge, 3, "TileDecorationWattleSection04" },
+    { Style::IronRailing, Layout::Edge, 0, "TileDecorationIronRailingSection01" },
+    { Style::IronRailing, Layout::Edge, 1, "TileDecorationIronRailingSection02" },
+    { Style::IronRailing, Layout::Edge, 2, "TileDecorationIronRailingSection03" },
+    { Style::IronRailing, Layout::Edge, 3, "TileDecorationIronRailingSection04" },
+    { Style::SnowFence, Layout::Edge, 0, "TileDecorationSnowFenceSection01" },
+    { Style::SnowFence, Layout::Edge, 1, "TileDecorationSnowFenceSection02" },
+    { Style::SnowFence, Layout::Edge, 2, "TileDecorationSnowFenceSection03" },
+    { Style::SnowFence, Layout::Edge, 3, "TileDecorationSnowFenceSection04" },
 }};
 
 // Fence posts are assembled at section endpoints, rather than selected as
@@ -329,16 +337,16 @@ inline constexpr std::array<std::string_view, variantCount> fencePostModels {
 
 // Fences are sections stretched between posts placed on their own, so runs
 // that meet share one post. The wooden Fence follows the faces of stone and
-// cliff walls; the rustic ground fences stand along a tile's own edges.
-[[nodiscard]] constexpr bool isSectionStyle(Style style)
-{
-    return style == Style::Fence || style == Style::LogRail || style == Style::Rope ||
-        style == Style::Wattle;
-}
-
+// cliff walls; the ground fences stand along a tile's own edges.
 [[nodiscard]] constexpr bool isGroundFence(Style style)
 {
-    return style == Style::LogRail || style == Style::Rope || style == Style::Wattle;
+    return style == Style::LogRail || style == Style::Rope || style == Style::Wattle ||
+        style == Style::IronRailing || style == Style::SnowFence;
+}
+
+[[nodiscard]] constexpr bool isSectionStyle(Style style)
+{
+    return style == Style::Fence || isGroundFence(style);
 }
 
 // How far a ground fence's line, and its end posts, stand in from the edges.
@@ -349,7 +357,7 @@ struct PostModels {
     std::array<std::string_view, variantCount> models;
 };
 
-inline constexpr std::array<PostModels, 4> postModels {{
+inline constexpr std::array<PostModels, 6> postModels {{
     { Style::Fence, fencePostModels },
     { Style::LogRail, { "TileDecorationLogRailPost01", "TileDecorationLogRailPost02",
         "TileDecorationLogRailPost03", "TileDecorationLogRailPost04" } },
@@ -357,6 +365,10 @@ inline constexpr std::array<PostModels, 4> postModels {{
         "TileDecorationRopePost03", "TileDecorationRopePost04" } },
     { Style::Wattle, { "TileDecorationWattlePost01", "TileDecorationWattlePost02",
         "TileDecorationWattlePost03", "TileDecorationWattlePost04" } },
+    { Style::IronRailing, { "TileDecorationIronRailingPost01", "TileDecorationIronRailingPost02",
+        "TileDecorationIronRailingPost03", "TileDecorationIronRailingPost04" } },
+    { Style::SnowFence, { "TileDecorationSnowFencePost01", "TileDecorationSnowFencePost02",
+        "TileDecorationSnowFencePost03", "TileDecorationSnowFencePost04" } },
 }};
 
 [[nodiscard]] constexpr std::string_view postModel(Style style, uint8_t variant)
@@ -417,6 +429,8 @@ inline constexpr std::array<PostModels, 4> postModels {{
     case Style::LogRail: return tr(MakerText::LogRailFence);
     case Style::Rope: return tr(MakerText::RopeAndPost);
     case Style::Wattle: return tr(MakerText::WattleFence);
+    case Style::IronRailing: return tr(MakerText::IronRailing);
+    case Style::SnowFence: return tr(MakerText::SnowFence);
     }
     return tr(MakerText::Grass);
 }
@@ -443,7 +457,8 @@ inline constexpr std::array<PostModels, 4> postModels {{
         brush.style != Style::Shore && brush.style != Style::Scree &&
         brush.style != Style::Tufts && brush.style != Style::Pine &&
         brush.style != Style::Fence && brush.style != Style::LogRail &&
-        brush.style != Style::Rope && brush.style != Style::Wattle) {
+        brush.style != Style::Rope && brush.style != Style::Wattle &&
+        brush.style != Style::IronRailing && brush.style != Style::SnowFence) {
         brush.style = Style::Grass;
     }
     if (brush.layout != Layout::Edge && brush.layout != Layout::Corner &&

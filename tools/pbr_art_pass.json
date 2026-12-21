@@ -7948,6 +7948,190 @@
       "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
     },
     {
+      "name": "TileDecorationIronRailingSection01",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/iron_railing_section_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paint",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
+      "name": "TileDecorationIronRailingSection02",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/iron_railing_section_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paint",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
+      "name": "TileDecorationIronRailingSection03",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/iron_railing_section_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paint",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
+      "name": "TileDecorationIronRailingSection04",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/iron_railing_section_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paint",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
+      "name": "TileDecorationIronRailingPost01",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/iron_railing_post_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paint",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
+      "name": "TileDecorationIronRailingPost02",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/iron_railing_post_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paint",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
+      "name": "TileDecorationIronRailingPost03",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/iron_railing_post_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paint",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
+      "name": "TileDecorationIronRailingPost04",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/iron_railing_post_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paint",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
+      "name": "TileDecorationSnowFenceSection01",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/snow_fence_section_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "materials": {
+        "Ground fence snow fence | snow": "paper"
+      },
+      "default_surface": "wood",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
+      "name": "TileDecorationSnowFenceSection02",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/snow_fence_section_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "materials": {
+        "Ground fence snow fence | snow": "paper"
+      },
+      "default_surface": "wood",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
+      "name": "TileDecorationSnowFenceSection03",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/snow_fence_section_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "materials": {
+        "Ground fence snow fence | snow": "paper"
+      },
+      "default_surface": "wood",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
+      "name": "TileDecorationSnowFenceSection04",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/snow_fence_section_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "materials": {
+        "Ground fence snow fence | snow": "paper"
+      },
+      "default_surface": "wood",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
+      "name": "TileDecorationSnowFencePost01",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/snow_fence_post_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "materials": {
+        "Ground fence snow fence | snow": "paper"
+      },
+      "default_surface": "wood",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
+      "name": "TileDecorationSnowFencePost02",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/snow_fence_post_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "materials": {
+        "Ground fence snow fence | snow": "paper"
+      },
+      "default_surface": "wood",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
+      "name": "TileDecorationSnowFencePost03",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/snow_fence_post_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "materials": {
+        "Ground fence snow fence | snow": "paper"
+      },
+      "default_surface": "wood",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
+      "name": "TileDecorationSnowFencePost04",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/snow_fence_post_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "materials": {
+        "Ground fence snow fence | snow": "paper"
+      },
+      "default_surface": "wood",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
       "name": "BeamEmitterGreen",
       "ownership": "generated",
       "source": "custom/models/beam_emitter_green.glb",

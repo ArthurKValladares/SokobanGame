@@ -5479,6 +5479,86 @@
       "preserveSourceScale": true
     },
     {
+      "name": "TileDecorationIronRailingSection01",
+      "path": "custom/pbr/models/TileDecorationIronRailingSection01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationIronRailingSection02",
+      "path": "custom/pbr/models/TileDecorationIronRailingSection02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationIronRailingSection03",
+      "path": "custom/pbr/models/TileDecorationIronRailingSection03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationIronRailingSection04",
+      "path": "custom/pbr/models/TileDecorationIronRailingSection04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationIronRailingPost01",
+      "path": "custom/pbr/models/TileDecorationIronRailingPost01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationIronRailingPost02",
+      "path": "custom/pbr/models/TileDecorationIronRailingPost02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationIronRailingPost03",
+      "path": "custom/pbr/models/TileDecorationIronRailingPost03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationIronRailingPost04",
+      "path": "custom/pbr/models/TileDecorationIronRailingPost04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSnowFenceSection01",
+      "path": "custom/pbr/models/TileDecorationSnowFenceSection01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSnowFenceSection02",
+      "path": "custom/pbr/models/TileDecorationSnowFenceSection02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSnowFenceSection03",
+      "path": "custom/pbr/models/TileDecorationSnowFenceSection03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSnowFenceSection04",
+      "path": "custom/pbr/models/TileDecorationSnowFenceSection04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSnowFencePost01",
+      "path": "custom/pbr/models/TileDecorationSnowFencePost01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSnowFencePost02",
+      "path": "custom/pbr/models/TileDecorationSnowFencePost02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSnowFencePost03",
+      "path": "custom/pbr/models/TileDecorationSnowFencePost03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSnowFencePost04",
+      "path": "custom/pbr/models/TileDecorationSnowFencePost04.glb",
+      "preserveSourceScale": true
+    },
+    {
       "name": "BeamEmitterGreen",
       "path": "custom/pbr/models/BeamEmitterGreen.glb",
       "preserveSourceScale": true
