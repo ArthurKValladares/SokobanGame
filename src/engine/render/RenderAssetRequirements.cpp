@@ -268,8 +268,8 @@ namespace {
 
 using CellFilter = std::function<bool(GridPosition3)>;
 
-// Native ground and cliff cells draw one of several authored bodies, chosen
-// from which of their neighbours are drawn with them. These are the frame
+// Native ground, cliff and joined wall cells draw one of several authored
+// bodies, chosen from which of their neighbours are drawn with them. These are the frame
 // tiles such cells produce before that choice: tileVisual's placement, the
 // authored rotation, and whether the cell below supports the rock. Legacy
 // and custom ground has a single model and is left out.
@@ -297,7 +297,8 @@ struct ModuleTiles {
         for (uint32_t y = 0; y < puzzle.height(); ++y) {
             for (uint32_t x = 0; x < puzzle.width(); ++x) {
                 const TileType type = puzzle.tileAt(x, y, z);
-                if (!tileTypeIsGround(type) && !tileTypeIsCliffWall(type)) {
+                if (!tileTypeIsGround(type) && !tileTypeIsCliffWall(type) &&
+                    joinedWallFor(type) == JoinedWall::None) {
                     continue;
                 }
                 const GridPosition3 cell {
@@ -307,7 +308,8 @@ struct ModuleTiles {
                 };
                 RenderFrameData::Tile tile =
                     tileVisual(type, cell, manifest, settings);
-                if (!tile.groundModule && !tile.cliffWall) {
+                if (!tile.groundModule && !tile.cliffWall &&
+                    tile.joinedWall == JoinedWall::None) {
                     continue;
                 }
                 renderFrameParts::applyAuthoredTileRotation(

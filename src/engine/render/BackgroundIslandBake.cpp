@@ -590,6 +590,8 @@ BackgroundIslandBakeReport bakeCampaignBackgroundIslands(
             if (!input) {
                 throw std::runtime_error("cannot read the file");
             }
+            // Windows refuses to replace a file that is still open.
+            input.close();
             Puzzle::Definition definition = Puzzle::loadDefinitionFromFile(file);
             if (!bakeBackgroundIslandsInto(definition, manifest,
                     backgroundIslandSeedFromName(file.stem().string()), settings)) {

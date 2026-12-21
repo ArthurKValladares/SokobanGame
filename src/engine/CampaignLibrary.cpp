@@ -486,7 +486,28 @@ Json layoutValue(OverworldLayout layout)
 
 std::string boardFingerprint(const Puzzle::Definition& definition)
 {
-    return gameplayRouteTextFingerprint(Json(Puzzle::serializeDefinition(definition)).dump());
+    // Tiles from Hedge Wall on are stored as single bytes from 0x80, which
+    // are not UTF-8, so JSON would refuse the rows. Read each such byte as
+    // its Latin-1 code point. ASCII rows, and so existing fingerprints, are
+    // unchanged.
+    std::vector<std::string> rows = Puzzle::serializeDefinition(definition);
+    for (std::string& row : rows) {
+        if (std::ranges::none_of(row, [](char c) { return static_cast<unsigned char>(c) >= 0x80; }))
+            continue;
+        std::string text;
+        text.reserve(row.size() + 16);
+        for (const char c : row) {
+            const auto byte = static_cast<unsigned char>(c);
+            if (byte < 0x80) {
+                text.push_back(c);
+            } else {
+                text.push_back(static_cast<char>(0xC0 | (byte >> 6)));
+                text.push_back(static_cast<char>(0x80 | (byte & 0x3F)));
+            }
+        }
+        row = std::move(text);
+    }
+    return gameplayRouteTextFingerprint(Json(rows).dump());
 }
 
 Json sourceFiles(const fs::path& root)

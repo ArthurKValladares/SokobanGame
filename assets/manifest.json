@@ -291,6 +291,24 @@
       "colorSpace": "linear"
     },
     {
+      "name": "GroundSplatMapPuzzle21",
+      "path": "custom/textures/GroundSplatMapPuzzle21.png",
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundSplatMapPuzzle39",
+      "path": "custom/textures/GroundSplatMapPuzzle39.png",
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundSplatMapPuzzle31",
+      "path": "custom/textures/GroundSplatMapPuzzle31.png",
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
       "name": "GroundSplatMapPuzzle8",
       "path": "custom/textures/GroundSplatMapPuzzle8.png",
       "filter": "linear",
