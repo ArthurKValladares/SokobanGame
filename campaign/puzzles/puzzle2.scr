@@ -1,17 +1,63 @@
-@groundsplat {"base":"GroundGrass","color":[0.25,0.75,0.3499999940395355],"detail":"GroundRock","mask":"GroundSplatMapPuzzle2","name":"Ground"}
-@groundsplat {"base":"WallMoss","color":[0.8705882430076599,0.9647058844566345,0.8235294222831726],"detail":"WallSlateRock","mask":"GroundSplatMapPuzzle2_1","name":"Wall"}
-@groundpaint {"cell":[4,2,1],"splat":"Wall"}
-@groundpaint {"cell":[6,2,1],"splat":"Wall"}
-@groundpaint {"cell":[4,3,1],"splat":"Wall"}
-@groundpaint {"cell":[6,3,1],"splat":"Wall"}
-@groundpaint {"cell":[4,4,1],"splat":"Wall"}
-@groundpaint {"cell":[5,4,1],"splat":"Wall"}
-@groundpaint {"cell":[6,4,1],"splat":"Wall"}
-@groundpaint {"cell":[4,5,1],"splat":"Wall"}
-@groundpaint {"cell":[6,5,1],"splat":"Wall"}
-@groundpaint {"cell":[4,6,1],"splat":"Wall"}
-@groundpaint {"cell":[6,6,1],"splat":"Wall"}
-@islands {"placed":[{"at":[-17.9375,-13.3125,-38.25],"key":1816314341,"kind":1,"scale":1.234375,"turn":311.0},{"at":[28.5,-27.8125,-44.875],"key":2798606326,"kind":2,"scale":0.953125,"turn":190.0},{"at":[-25.8125,-78.25,-81.0],"far":true,"key":2589462370,"kind":0,"scale":1.5,"turn":300.0},{"at":[18.8125,-55.9375,-66.0],"far":true,"key":2757725452,"kind":2,"scale":1.6875,"turn":45.0}],"seed":2385753574}
+@groundsplat {"base":"GroundBeachSand","color":[0.25,0.75,0.3499999940395355],"detail":"GroundDarkBasalt","mask":"GroundSplatMapPuzzle2","name":"Ground","texture2":"GroundRiverGravel"}
+@lighting {"azimuth":-122.5,"customMood":{"name":"Sea Mist","palette":{"ambientColor":[0.550000011920929,0.6499999761581421,0.7799999713897705],"ambientIntensity":0.800000011920929,"atmosphereColor":[0.6200000047683716,0.699999988079071,0.7799999713897705],"groundFog":0.44999998807907104,"groundFogColor":[0.7799999713897705,0.8399999737739563,0.8999999761581421],"skyTint":[0.8500000238418579,0.949999988079071,1.0],"sunColor":[0.9200000166893005,0.9300000071525574,0.949999988079071],"sunIntensity":1.0}},"mood":"overcast","tilt":52.0}
+@islands {"placed":[{"at":[-17.9375,-13.3125,-38.25],"key":1816314341,"kind":1,"scale":1.234375,"turn":311.0},{"at":[28.5,-27.8125,-44.875],"key":2798606326,"kind":2,"scale":0.953125,"turn":190.0}],"seed":2385753574}
+@decoration {"model":"TileDecorationShoreEdge02","position":[4.5,1.5,1.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationShoreEdge04","position":[6.5,1.5,1.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationShoreEdge02","position":[2.5,2.5,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationShoreEdge01","position":[3.5,2.5,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationShoreEdge02","position":[5.5,2.5,1.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationShoreEdge02","position":[7.5,3.5,1.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationShoreEdge01","position":[3.5,4.5,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationShoreEdge01","position":[7.5,4.5,1.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationShoreEdge02","position":[3.5,5.5,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationShoreEdge03","position":[3.5,6.5,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationShoreEdge01","position":[7.5,6.5,1.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationShoreEdge04","position":[3.5,7.5,1.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationReedsEdge01","position":[5.5,7.5,1.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationShoreEdge02","position":[8.5,7.5,1.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopeSection04","position":[2.5,1.090000033378601,1.0],"rotation":[0.0,0.0,0.0],"scale":[0.8199999928474426,1.0,1.0]}
+@decoration {"model":"TileDecorationRopePost02","position":[2.0899999141693115,1.090000033378601,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopePost03","position":[2.9100000858306885,1.090000033378601,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopeSection04","position":[2.0899999141693115,1.5,1.0],"rotation":[0.0,0.0,-90.0],"scale":[0.8199999928474426,1.0,1.0]}
+@decoration {"model":"TileDecorationRopePost01","position":[2.0899999141693115,1.909999966621399,1.0],"rotation":[0.0,0.0,-90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopeSection01","position":[3.4100000858306885,1.090000033378601,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopePost01","position":[3.9100000858306885,1.090000033378601,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopeSection02","position":[4.409999847412109,1.090000033378601,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopePost01","position":[4.909999847412109,1.090000033378601,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopeSection04","position":[5.409999847412109,1.090000033378601,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopePost02","position":[5.909999847412109,1.090000033378601,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopeSection04","position":[6.409999847412109,1.090000033378601,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopePost02","position":[6.909999847412109,1.090000033378601,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopeSection03","position":[7.409999847412109,1.090000033378601,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopePost03","position":[7.909999847412109,1.090000033378601,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopeSection02","position":[8.40999984741211,1.090000033378601,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopePost04","position":[8.90999984741211,1.090000033378601,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopeSection02","position":[8.90999984741211,1.5,1.0],"rotation":[0.0,0.0,90.0],"scale":[0.8199999928474426,1.0,1.0]}
+@decoration {"model":"TileDecorationRopePost02","position":[8.90999984741211,1.909999966621399,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopeSection02","position":[2.0899999141693115,2.4100000858306885,1.0],"rotation":[0.0,0.0,-90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopePost02","position":[2.0899999141693115,2.9100000858306885,1.0],"rotation":[0.0,0.0,-90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopeSection01","position":[8.90999984741211,2.4100000858306885,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopePost04","position":[8.90999984741211,2.9100000858306885,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopeSection02","position":[2.0899999141693115,3.4100000858306885,1.0],"rotation":[0.0,0.0,-90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopePost04","position":[2.0899999141693115,3.9100000858306885,1.0],"rotation":[0.0,0.0,-90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopeSection02","position":[8.90999984741211,3.4100000858306885,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopePost02","position":[8.90999984741211,3.9100000858306885,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopeSection04","position":[2.0899999141693115,4.409999847412109,1.0],"rotation":[0.0,0.0,-90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopePost02","position":[2.0899999141693115,4.909999847412109,1.0],"rotation":[0.0,0.0,-90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopeSection03","position":[8.90999984741211,4.409999847412109,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopePost02","position":[8.90999984741211,4.909999847412109,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopeSection03","position":[2.0899999141693115,5.409999847412109,1.0],"rotation":[0.0,0.0,-90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopePost02","position":[2.0899999141693115,5.909999847412109,1.0],"rotation":[0.0,0.0,-90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopeSection04","position":[8.90999984741211,5.409999847412109,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopePost03","position":[8.90999984741211,5.909999847412109,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopeSection04","position":[2.0899999141693115,6.409999847412109,1.0],"rotation":[0.0,0.0,-90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopePost02","position":[2.0899999141693115,6.909999847412109,1.0],"rotation":[0.0,0.0,-90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopeSection02","position":[8.90999984741211,6.409999847412109,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopePost01","position":[8.90999984741211,6.909999847412109,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopeSection01","position":[2.0899999141693115,7.409999847412109,1.0],"rotation":[0.0,0.0,-90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopePost03","position":[2.0899999141693115,7.909999847412109,1.0],"rotation":[0.0,0.0,-90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopeSection04","position":[8.90999984741211,7.409999847412109,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationRopePost04","position":[8.90999984741211,7.909999847412109,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
 
 @layer 0
            
@@ -27,10 +73,10 @@
 @layer 1
            
            
-    x x    
-    xEx    
-    xxu    
-    xQu    
-    x u    
+    ù †    
+    †E†    
+    ùùù    
+    ûQû    
+    ü ù    
            
            

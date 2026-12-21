@@ -309,6 +309,60 @@
       "colorSpace": "linear"
     },
     {
+      "name": "GroundSplatMapPuzzle15",
+      "path": "custom/textures/GroundSplatMapPuzzle15.png",
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundSplatMapPuzzle16",
+      "path": "custom/textures/GroundSplatMapPuzzle16.png",
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundSplatMapPuzzle10",
+      "path": "custom/textures/GroundSplatMapPuzzle10.png",
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundSplatMapPuzzle60",
+      "path": "custom/textures/GroundSplatMapPuzzle60.png",
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundSplatMapPuzzle72",
+      "path": "custom/textures/GroundSplatMapPuzzle72.png",
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundSplatMapPuzzle23",
+      "path": "custom/textures/GroundSplatMapPuzzle23.png",
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundSplatMapPuzzle32",
+      "path": "custom/textures/GroundSplatMapPuzzle32.png",
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundSplatMapPuzzle22",
+      "path": "custom/textures/GroundSplatMapPuzzle22.png",
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundSplatMapPuzzle30",
+      "path": "custom/textures/GroundSplatMapPuzzle30.png",
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
       "name": "GroundSplatMapPuzzle8",
       "path": "custom/textures/GroundSplatMapPuzzle8.png",
       "filter": "linear",

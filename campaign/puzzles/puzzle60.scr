@@ -1,9 +1,5 @@
-@groundsplat {"base":"GroundGrass","color":[0.25,0.75,0.3499999940395355],"detail":"GroundRock","mask":"GroundSplatMap","name":"Ground"}
-@groundsplat {"base":"WallMoss","color":[0.8705882430076599,0.9647058844566345,0.8235294222831726],"detail":"WallSlateRock","mask":"GroundSplatMapPuzzle60_1","name":"Ground 2"}
-@groundpaint {"cell":[14,1,2],"splat":"Ground 2"}
-@groundpaint {"cell":[16,1,2],"splat":"Ground 2"}
-@groundpaint {"cell":[14,5,2],"splat":"Ground 2"}
-@groundpaint {"cell":[16,5,2],"splat":"Ground 2"}
+@groundsplat {"base":"GroundDrySteppeGrass","color":[0.25,0.75,0.3499999940395355],"detail":"GroundFieldStones","mask":"GroundSplatMapPuzzle60","name":"Ground","texture2":"GroundPackedDirt"}
+@lighting {"azimuth":-110.0,"customMood":{"name":"Prairie Haze","palette":{"ambientColor":[0.550000011920929,0.46000000834465027,0.550000011920929],"ambientIntensity":0.6000000238418579,"atmosphereColor":[0.8500000238418579,0.699999988079071,0.5],"groundFog":0.30000001192092896,"groundFogColor":[0.8999999761581421,0.7799999713897705,0.6000000238418579],"skyTint":[1.100000023841858,0.949999988079071,0.75],"sunColor":[1.0,0.7599999904632568,0.46000000834465027],"sunIntensity":1.7000000476837158}},"mood":"golden-hour","tilt":60.0}
 @islands {"placed":[],"seed":173478447}
 @water 1
 @gate {"cell":[3,3,1],"color":[0.0,1.0,1.0],"plates":[[15,3,2]],"startOpen":true}
@@ -14,6 +10,62 @@
 @gate {"cell":[13,3,1],"color":[1.0,0.7200000286102295,0.11999999731779099],"plates":[[8,1,2]],"startOpen":true}
 @gate {"cell":[15,1,2],"color":[0.4850497245788574,0.0,1.0],"plates":[[8,5,2]]}
 @gate {"cell":[15,5,2],"color":[0.0,1.0,0.0],"plates":[[15,0,2]]}
+@decoration {"model":"TileDecorationReedsEdge01","position":[0.5,0.5,2.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationReedsEdge04","position":[6.5,0.5,2.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationReedsEdge02","position":[10.5,0.5,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationDryStoneEdge01","position":[14.5,0.5,2.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge01","position":[16.5,0.5,2.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationReedsEdge02","position":[0.5,1.5,2.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationReedsEdge03","position":[2.5,1.5,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge03","position":[0.5,2.5,2.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge04","position":[2.5,2.5,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationReedsEdge01","position":[6.5,2.5,2.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge04","position":[7.5,2.5,2.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge01","position":[9.5,2.5,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge03","position":[10.5,2.5,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge03","position":[16.5,2.5,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge01","position":[0.5,3.5,2.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge01","position":[6.5,3.5,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge02","position":[16.5,3.5,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationReedsEdge03","position":[0.5,4.5,2.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationReedsEdge02","position":[2.5,4.5,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge02","position":[7.5,4.5,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge03","position":[8.5,4.5,2.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge02","position":[10.5,4.5,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationDryStoneEdge04","position":[16.5,4.5,2.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationReedsEdge01","position":[0.5,5.5,2.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationReedsEdge01","position":[2.5,5.5,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationReedsEdge02","position":[6.5,5.5,2.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge04","position":[9.5,5.5,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationReedsEdge01","position":[10.5,5.5,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsCorner04","position":[0.5,6.5,2.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge04","position":[1.5,6.5,2.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge01","position":[2.5,6.5,2.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationTuftsEdge03","position":[7.5,6.5,2.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattleSection01","position":[0.5,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[0.8199999928474426,1.0,1.0]}
+@decoration {"model":"TileDecorationWattlePost04","position":[0.09000000357627869,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattlePost02","position":[0.9100000262260437,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattleSection04","position":[1.409999966621399,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattlePost03","position":[1.909999966621399,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattleSection04","position":[2.4100000858306885,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattlePost01","position":[2.9100000858306885,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattleSection02","position":[6.5,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[0.8199999928474426,1.0,1.0]}
+@decoration {"model":"TileDecorationWattlePost02","position":[6.090000152587891,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattlePost04","position":[6.909999847412109,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattleSection03","position":[7.409999847412109,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattlePost04","position":[7.909999847412109,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattleSection02","position":[8.40999984741211,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattlePost03","position":[8.90999984741211,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattleSection01","position":[9.40999984741211,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattlePost02","position":[9.90999984741211,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattleSection01","position":[10.40999984741211,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattlePost01","position":[10.90999984741211,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattleSection03","position":[14.5,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[0.8199999928474426,1.0,1.0]}
+@decoration {"model":"TileDecorationWattlePost01","position":[14.09000015258789,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattlePost02","position":[14.90999984741211,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattleSection01","position":[16.5,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[0.8199999928474426,1.0,1.0]}
+@decoration {"model":"TileDecorationWattlePost02","position":[16.09000015258789,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationWattlePost04","position":[16.90999984741211,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
 
 @layer 0
    ZSF     ZX.   
@@ -35,9 +87,9 @@ ScS   .aaAX   YSZ
 
 @layer 2
                P 
-        P     xGu
+        P     ´G²
                R 
  R      QU     P 
                  
-        P     xGu
+        P     ²G³
               E E

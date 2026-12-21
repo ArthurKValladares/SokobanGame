@@ -1,15 +1,99 @@
-@groundsplat {"base":"GroundGrass","color":[0.25,0.75,0.3499999940395355],"detail":"GroundRock","mask":"GroundSplatMap","name":"Ground"}
-@groundsplat {"base":"WallMoss","color":[0.8705882430076599,0.9647058844566345,0.8235294222831726],"detail":"WallSlateRock","mask":"GroundSplatMapPuzzle22_1","name":"Ground 2"}
-@groundpaint {"cell":[1,0,1],"splat":"Ground 2"}
-@groundpaint {"cell":[1,1,1],"splat":"Ground 2"}
-@groundpaint {"cell":[1,2,1],"splat":"Ground 2"}
-@groundpaint {"cell":[1,4,1],"splat":"Ground 2"}
-@groundpaint {"cell":[1,5,1],"splat":"Ground 2"}
-@groundpaint {"cell":[1,6,1],"splat":"Ground 2"}
-@islands {"placed":[{"at":[1.9375,-28.8125,-35.4375],"key":1654590027,"kind":1,"scale":1.09375,"turn":185.0},{"at":[29.625,-26.5,-45.5625],"key":3984054629,"kind":1,"scale":1.046875,"turn":353.0},{"at":[-25.75,-41.8125,-72.625],"far":true,"key":2038857847,"kind":0,"scale":1.828125,"turn":36.0}],"seed":4003533152}
+@groundsplat {"base":"GroundFrostedGrass","color":[0.25,0.75,0.3499999940395355],"detail":"GroundSoftSnow","mask":"GroundSplatMapPuzzle22","name":"Ground","texture2":"GroundBlueSlate"}
+@lighting {"azimuth":-70.0,"customMood":{"name":"Frost Dawn","palette":{"ambientColor":[0.44999998807907104,0.5,0.699999988079071],"ambientIntensity":0.6499999761581421,"atmosphereColor":[0.6000000238418579,0.6000000238418579,0.75],"groundFog":0.44999998807907104,"groundFogColor":[0.7799999713897705,0.7400000095367432,0.8199999928474426],"skyTint":[0.949999988079071,0.8500000238418579,0.949999988079071],"sunColor":[1.0,0.7200000286102295,0.6000000238418579],"sunIntensity":1.2999999523162842}},"mood":"daylight","tilt":30.0}
+@islands {"placed":[{"at":[-5.5,-38.125,-43.0],"key":1237889480,"kind":1,"scale":0.953125,"turn":312.0},{"at":[14.875,-35.6875,-44.3125],"key":3472705491,"kind":0,"scale":1.203125,"turn":133.0},{"at":[41.875,-54.625,-76.5625],"far":true,"key":1832232990,"kind":2,"scale":1.40625,"turn":325.0}],"seed":4003533152}
 @gate {"cell":[1,3,1],"color":[1.0,0.7200000286102295,0.11999999731779099],"plates":[[11,1,2],[12,6,2]]}
 @elevator {"cell":[9,6,1],"color":[0.0,1.0,0.9900331497192383],"levels":[1,2]}
 @elevator {"cell":[9,5,4],"color":[0.0,1.0,0.9900331497192383],"levels":[1,4]}
+@decoration {"model":"TileDecorationDryStoneEdge03","position":[0.5,0.5,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationDryStoneEdge03","position":[2.5,0.5,1.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationScreeEdge02","position":[2.5,1.5,1.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationDryStoneEdge03","position":[9.5,1.5,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationScreeEdge01","position":[0.5,2.5,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationScreeEdge03","position":[2.5,2.5,1.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationDryStoneEdge01","position":[3.5,2.5,1.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationDryStoneEdge01","position":[5.5,2.5,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationDryStoneEdge03","position":[9.5,2.5,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationDryStoneEdge02","position":[0.5,4.5,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationScreeEdge03","position":[9.5,4.5,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationDryStoneEdge01","position":[2.5,5.5,1.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationScreeEdge01","position":[9.5,5.5,1.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationScreeEdge02","position":[2.5,6.5,1.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationScreeEdge01","position":[3.5,6.5,1.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationDryStoneEdge01","position":[4.5,6.5,1.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationDryStoneEdge03","position":[5.5,6.5,1.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationDryStoneEdge03","position":[6.5,6.5,1.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationScreeEdge03","position":[7.5,6.5,1.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationScreeEdge04","position":[8.5,6.5,1.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationDryStoneEdge01","position":[10.5,0.5,2.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationScreeEdge04","position":[10.5,2.5,2.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationDryStoneEdge01","position":[12.5,2.5,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationScreeEdge04","position":[10.5,3.5,2.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationDryStoneEdge03","position":[11.5,3.5,2.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationScreeEdge02","position":[10.5,6.5,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationDryStoneEdge03","position":[10.5,4.5,3.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationScreeEdge01","position":[11.5,4.5,3.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationDryStoneEdge04","position":[12.5,4.5,3.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationScreeCorner03","position":[10.5,5.5,4.0],"rotation":[0.0,0.0,270.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationDryStoneEdge04","position":[11.5,5.5,4.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationDryStoneEdge02","position":[12.5,5.5,4.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationDryStoneCorner02","position":[10.5,6.5,4.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationScreeEdge04","position":[11.5,6.5,4.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationScreeEdge04","position":[12.5,6.5,4.0],"rotation":[0.0,0.0,180.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailSection01","position":[0.5,0.09000000357627869,1.0],"rotation":[0.0,0.0,0.0],"scale":[0.8199999928474426,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailPost01","position":[0.09000000357627869,0.09000000357627869,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailPost03","position":[0.9100000262260437,0.09000000357627869,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailSection01","position":[0.09000000357627869,0.5,1.0],"rotation":[0.0,0.0,-90.0],"scale":[0.8199999928474426,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailPost04","position":[0.09000000357627869,0.9100000262260437,1.0],"rotation":[0.0,0.0,-90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailSection04","position":[2.5,0.09000000357627869,1.0],"rotation":[0.0,0.0,0.0],"scale":[0.8199999928474426,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailPost04","position":[2.0899999141693115,0.09000000357627869,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailPost03","position":[2.9100000858306885,0.09000000357627869,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailSection02","position":[3.4100000858306885,0.09000000357627869,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailPost04","position":[3.9100000858306885,0.09000000357627869,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailSection02","position":[4.409999847412109,0.09000000357627869,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailPost02","position":[4.909999847412109,0.09000000357627869,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailSection04","position":[5.409999847412109,0.09000000357627869,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailPost02","position":[5.909999847412109,0.09000000357627869,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailSection04","position":[6.409999847412109,0.09000000357627869,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailPost04","position":[6.909999847412109,0.09000000357627869,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailSection03","position":[7.409999847412109,0.09000000357627869,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailPost04","position":[7.909999847412109,0.09000000357627869,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailSection01","position":[8.40999984741211,0.09000000357627869,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailPost04","position":[8.90999984741211,0.09000000357627869,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailSection04","position":[9.40999984741211,0.09000000357627869,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailPost01","position":[9.90999984741211,0.09000000357627869,1.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailSection04","position":[0.09000000357627869,2.5,1.0],"rotation":[0.0,0.0,-90.0],"scale":[0.8199999928474426,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailPost04","position":[0.09000000357627869,2.9100000858306885,1.0],"rotation":[0.0,0.0,-90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailPost02","position":[0.09000000357627869,2.0899999141693115,1.0],"rotation":[0.0,0.0,-90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailSection02","position":[0.09000000357627869,3.4100000858306885,1.0],"rotation":[0.0,0.0,-90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailPost04","position":[0.09000000357627869,3.9100000858306885,1.0],"rotation":[0.0,0.0,-90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailSection03","position":[0.09000000357627869,4.409999847412109,1.0],"rotation":[0.0,0.0,-90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailPost03","position":[0.09000000357627869,4.909999847412109,1.0],"rotation":[0.0,0.0,-90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailSection04","position":[0.09000000357627869,6.5,1.0],"rotation":[0.0,0.0,-90.0],"scale":[0.8199999928474426,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailPost01","position":[0.09000000357627869,6.909999847412109,1.0],"rotation":[0.0,0.0,-90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailPost03","position":[0.09000000357627869,6.090000152587891,1.0],"rotation":[0.0,0.0,-90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailSection02","position":[10.5,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[0.8199999928474426,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailPost04","position":[10.09000015258789,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailPost02","position":[10.90999984741211,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailSection04","position":[11.40999984741211,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailPost02","position":[11.90999984741211,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailSection02","position":[12.40999984741211,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailPost02","position":[12.90999984741211,0.09000000357627869,2.0],"rotation":[0.0,0.0,0.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailSection02","position":[12.90999984741211,0.5,2.0],"rotation":[0.0,0.0,90.0],"scale":[0.8199999928474426,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailPost03","position":[12.90999984741211,0.9100000262260437,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailSection04","position":[12.90999984741211,1.409999966621399,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailPost02","position":[12.90999984741211,1.909999966621399,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailSection01","position":[12.90999984741211,2.4100000858306885,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailPost03","position":[12.90999984741211,2.9100000858306885,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailSection04","position":[12.90999984741211,3.4100000858306885,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailPost04","position":[12.90999984741211,3.9100000858306885,2.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailSection04","position":[12.90999984741211,4.5,3.0],"rotation":[0.0,0.0,90.0],"scale":[0.8199999928474426,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailPost04","position":[12.90999984741211,4.090000152587891,3.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailPost01","position":[12.90999984741211,4.909999847412109,3.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailSection03","position":[12.90999984741211,5.5,4.0],"rotation":[0.0,0.0,90.0],"scale":[0.8199999928474426,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailPost01","position":[12.90999984741211,5.090000152587891,4.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailPost02","position":[12.90999984741211,5.909999847412109,4.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailSection04","position":[12.90999984741211,6.409999847412109,4.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
+@decoration {"model":"TileDecorationLogRailPost01","position":[12.90999984741211,6.909999847412109,4.0],"rotation":[0.0,0.0,90.0],"scale":[1.0,1.0,1.0]}
 
 @layer 0
 XXAA.FYFZcAVa
@@ -21,13 +105,13 @@ ScYcXSVFSAAaA
 F.aZSXZFFFFcY
 
 @layer 1
- u        aFc
-Ex        .c.
- u        Z.V
+ ¡        aFc
+E¢        .c.
+ ¡        Z.V
  G   KQ   caZ
- x        aXY
-Ex        aXZ
- x       =YVY
+ ¢        aXY
+E¢        aXZ
+ £       =YVY
 
 @layer 2
              
