@@ -3505,6 +3505,34 @@ void testFencePaintingErasingAndSharedPosts()
     CHECK(maker.editor().decorations().empty());
 }
 
+void testGroundFencePaintingAndErasingKeepsSharedPosts()
+{
+    TEST("makerGroundFencePaintingAndErasingKeepsSharedPosts");
+    MakerSession maker;
+    CHECK(maker.newDraft(6, 4));
+    maker.selectTileDecoration({ .style = TileDecorations::Style::LogRail });
+    CHECK(maker.beginStroke({ 1, 1 }));
+    CHECK(maker.continueStroke(GridPosition { 2, 1 }));
+    CHECK(maker.continueStroke(GridPosition { 3, 1 }));
+    CHECK(maker.endStroke());
+    const auto count = [&](bool posts) {
+        return std::ranges::count_if(maker.editor().decorations(), [&](const auto& decoration) {
+            return posts ? TileDecorations::isFencePost(decoration.model)
+                         : TileDecorations::isFenceSlats(decoration.model);
+        });
+    };
+    // Three sections in one run share the posts between them.
+    CHECK(count(false) == 3 && count(true) == 4);
+    maker.setTool(MakerSession::Tool::Erase);
+    CHECK(maker.beginStroke({ 2, 1 }));
+    CHECK(maker.endStroke());
+    // The neighbours keep their sections and the posts they stand on.
+    CHECK(count(false) == 2 && count(true) == 4);
+    CHECK(maker.beginStroke({ 1, 1 }));
+    CHECK(maker.endStroke());
+    CHECK(count(false) == 1 && count(true) == 2);
+}
+
 void testEditingPlacedFencePieces()
 {
     TEST("makerEditingPlacedFencePieces");
@@ -3965,6 +3993,7 @@ int main()
     testOverworldMeshDecorationsAndLights();
     testTileDecorationStrokesAndPersistence();
     testFencePaintingErasingAndSharedPosts();
+    testGroundFencePaintingAndErasingKeepsSharedPosts();
     testEditingPlacedFencePieces();
     testDecorationPaintingAcrossOverworldNeighbors();
     testBulkTerrainVariations();

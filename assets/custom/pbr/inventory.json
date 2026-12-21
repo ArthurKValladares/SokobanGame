@@ -8018,6 +8018,270 @@
       }
     },
     {
+      "name": "TileDecorationLogRailSection01",
+      "source": "custom/models/ground_fences/log_rail_section_01.glb",
+      "output": "custom/pbr/models/TileDecorationLogRailSection01.glb",
+      "triangles": 504,
+      "source_vertices": 300,
+      "output_vertices": 390,
+      "surface_triangles": {
+        "wood": 504
+      }
+    },
+    {
+      "name": "TileDecorationLogRailSection02",
+      "source": "custom/models/ground_fences/log_rail_section_02.glb",
+      "output": "custom/pbr/models/TileDecorationLogRailSection02.glb",
+      "triangles": 504,
+      "source_vertices": 300,
+      "output_vertices": 405,
+      "surface_triangles": {
+        "wood": 504
+      }
+    },
+    {
+      "name": "TileDecorationLogRailSection03",
+      "source": "custom/models/ground_fences/log_rail_section_03.glb",
+      "output": "custom/pbr/models/TileDecorationLogRailSection03.glb",
+      "triangles": 756,
+      "source_vertices": 450,
+      "output_vertices": 600,
+      "surface_triangles": {
+        "wood": 756
+      }
+    },
+    {
+      "name": "TileDecorationLogRailSection04",
+      "source": "custom/models/ground_fences/log_rail_section_04.glb",
+      "output": "custom/pbr/models/TileDecorationLogRailSection04.glb",
+      "triangles": 511,
+      "source_vertices": 309,
+      "output_vertices": 440,
+      "surface_triangles": {
+        "wood": 511
+      }
+    },
+    {
+      "name": "TileDecorationLogRailPost01",
+      "source": "custom/models/ground_fences/log_rail_post_01.glb",
+      "output": "custom/pbr/models/TileDecorationLogRailPost01.glb",
+      "triangles": 226,
+      "source_vertices": 142,
+      "output_vertices": 190,
+      "surface_triangles": {
+        "wood": 226
+      }
+    },
+    {
+      "name": "TileDecorationLogRailPost02",
+      "source": "custom/models/ground_fences/log_rail_post_02.glb",
+      "output": "custom/pbr/models/TileDecorationLogRailPost02.glb",
+      "triangles": 226,
+      "source_vertices": 142,
+      "output_vertices": 195,
+      "surface_triangles": {
+        "wood": 226
+      }
+    },
+    {
+      "name": "TileDecorationLogRailPost03",
+      "source": "custom/models/ground_fences/log_rail_post_03.glb",
+      "output": "custom/pbr/models/TileDecorationLogRailPost03.glb",
+      "triangles": 226,
+      "source_vertices": 142,
+      "output_vertices": 182,
+      "surface_triangles": {
+        "wood": 226
+      }
+    },
+    {
+      "name": "TileDecorationLogRailPost04",
+      "source": "custom/models/ground_fences/log_rail_post_04.glb",
+      "output": "custom/pbr/models/TileDecorationLogRailPost04.glb",
+      "triangles": 226,
+      "source_vertices": 142,
+      "output_vertices": 193,
+      "surface_triangles": {
+        "wood": 226
+      }
+    },
+    {
+      "name": "TileDecorationRopeSection01",
+      "source": "custom/models/ground_fences/rope_section_01.glb",
+      "output": "custom/pbr/models/TileDecorationRopeSection01.glb",
+      "triangles": 416,
+      "source_vertices": 243,
+      "output_vertices": 324,
+      "surface_triangles": {
+        "wood": 416
+      }
+    },
+    {
+      "name": "TileDecorationRopeSection02",
+      "source": "custom/models/ground_fences/rope_section_02.glb",
+      "output": "custom/pbr/models/TileDecorationRopeSection02.glb",
+      "triangles": 416,
+      "source_vertices": 243,
+      "output_vertices": 351,
+      "surface_triangles": {
+        "wood": 416
+      }
+    },
+    {
+      "name": "TileDecorationRopeSection03",
+      "source": "custom/models/ground_fences/rope_section_03.glb",
+      "output": "custom/pbr/models/TileDecorationRopeSection03.glb",
+      "triangles": 832,
+      "source_vertices": 486,
+      "output_vertices": 648,
+      "surface_triangles": {
+        "wood": 832
+      }
+    },
+    {
+      "name": "TileDecorationRopeSection04",
+      "source": "custom/models/ground_fences/rope_section_04.glb",
+      "output": "custom/pbr/models/TileDecorationRopeSection04.glb",
+      "triangles": 416,
+      "source_vertices": 243,
+      "output_vertices": 351,
+      "surface_triangles": {
+        "wood": 416
+      }
+    },
+    {
+      "name": "TileDecorationRopePost01",
+      "source": "custom/models/ground_fences/rope_post_01.glb",
+      "output": "custom/pbr/models/TileDecorationRopePost01.glb",
+      "triangles": 694,
+      "source_vertices": 424,
+      "output_vertices": 654,
+      "surface_triangles": {
+        "wood": 694
+      }
+    },
+    {
+      "name": "TileDecorationRopePost02",
+      "source": "custom/models/ground_fences/rope_post_02.glb",
+      "output": "custom/pbr/models/TileDecorationRopePost02.glb",
+      "triangles": 646,
+      "source_vertices": 398,
+      "output_vertices": 612,
+      "surface_triangles": {
+        "wood": 646
+      }
+    },
+    {
+      "name": "TileDecorationRopePost03",
+      "source": "custom/models/ground_fences/rope_post_03.glb",
+      "output": "custom/pbr/models/TileDecorationRopePost03.glb",
+      "triangles": 694,
+      "source_vertices": 424,
+      "output_vertices": 655,
+      "surface_triangles": {
+        "wood": 694
+      }
+    },
+    {
+      "name": "TileDecorationRopePost04",
+      "source": "custom/models/ground_fences/rope_post_04.glb",
+      "output": "custom/pbr/models/TileDecorationRopePost04.glb",
+      "triangles": 646,
+      "source_vertices": 398,
+      "output_vertices": 621,
+      "surface_triangles": {
+        "wood": 646
+      }
+    },
+    {
+      "name": "TileDecorationWattleSection01",
+      "source": "custom/models/ground_fences/wattle_section_01.glb",
+      "output": "custom/pbr/models/TileDecorationWattleSection01.glb",
+      "triangles": 11209,
+      "source_vertices": 6546,
+      "output_vertices": 9444,
+      "surface_triangles": {
+        "wood": 11209
+      }
+    },
+    {
+      "name": "TileDecorationWattleSection02",
+      "source": "custom/models/ground_fences/wattle_section_02.glb",
+      "output": "custom/pbr/models/TileDecorationWattleSection02.glb",
+      "triangles": 11209,
+      "source_vertices": 6546,
+      "output_vertices": 9434,
+      "surface_triangles": {
+        "wood": 11209
+      }
+    },
+    {
+      "name": "TileDecorationWattleSection03",
+      "source": "custom/models/ground_fences/wattle_section_03.glb",
+      "output": "custom/pbr/models/TileDecorationWattleSection03.glb",
+      "triangles": 11209,
+      "source_vertices": 6546,
+      "output_vertices": 9439,
+      "surface_triangles": {
+        "wood": 11209
+      }
+    },
+    {
+      "name": "TileDecorationWattleSection04",
+      "source": "custom/models/ground_fences/wattle_section_04.glb",
+      "output": "custom/pbr/models/TileDecorationWattleSection04.glb",
+      "triangles": 9297,
+      "source_vertices": 5489,
+      "output_vertices": 7899,
+      "surface_triangles": {
+        "wood": 9297
+      }
+    },
+    {
+      "name": "TileDecorationWattlePost01",
+      "source": "custom/models/ground_fences/wattle_post_01.glb",
+      "output": "custom/pbr/models/TileDecorationWattlePost01.glb",
+      "triangles": 169,
+      "source_vertices": 109,
+      "output_vertices": 149,
+      "surface_triangles": {
+        "wood": 169
+      }
+    },
+    {
+      "name": "TileDecorationWattlePost02",
+      "source": "custom/models/ground_fences/wattle_post_02.glb",
+      "output": "custom/pbr/models/TileDecorationWattlePost02.glb",
+      "triangles": 169,
+      "source_vertices": 109,
+      "output_vertices": 140,
+      "surface_triangles": {
+        "wood": 169
+      }
+    },
+    {
+      "name": "TileDecorationWattlePost03",
+      "source": "custom/models/ground_fences/wattle_post_03.glb",
+      "output": "custom/pbr/models/TileDecorationWattlePost03.glb",
+      "triangles": 169,
+      "source_vertices": 109,
+      "output_vertices": 153,
+      "surface_triangles": {
+        "wood": 169
+      }
+    },
+    {
+      "name": "TileDecorationWattlePost04",
+      "source": "custom/models/ground_fences/wattle_post_04.glb",
+      "output": "custom/pbr/models/TileDecorationWattlePost04.glb",
+      "triangles": 169,
+      "source_vertices": 109,
+      "output_vertices": 149,
+      "surface_triangles": {
+        "wood": 169
+      }
+    },
+    {
       "name": "BeamEmitterGreen",
       "source": "custom/models/beam_emitter_green.glb",
       "output": "custom/pbr/models/BeamEmitterGreen.glb",

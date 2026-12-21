@@ -2282,7 +2282,7 @@ void testDecorationTransformSessionCoalescesUndoAndCanCancel()
 void testTileDecorationCatalogAndSurfacePlacement()
 {
     TEST("tileDecorationCatalogAndSurfacePlacement");
-    CHECK(TileDecorations::catalog.size() == 260);
+    CHECK(TileDecorations::catalog.size() == 272);
     for (std::size_t index = 0; index < TileDecorations::catalog.size(); ++index) {
         const auto& entry = TileDecorations::catalog[index];
         const TileDecorations::Brush brush {
@@ -2835,6 +2835,85 @@ void testFenceConcaveWallSidesJoinThroughTheirExistingPosts()
         CHECK(editor.tryRedoEdit());
         CHECK(editor.decorations() == joined);
     }
+}
+
+void testGroundFencesShareTheirPostsAcrossTiles()
+{
+    TEST("groundFencesShareTheirPostsAcrossTiles");
+    TemporaryProject project;
+    auto editor = makeEditor(project);
+    editor.newDocument(6, 4, false);
+    constexpr float inset = TileDecorations::groundFenceInset;
+    const auto posts = [&] {
+        std::vector<Vec3> found;
+        for (const auto& decoration : editor.decorations()) {
+            if (TileDecorations::isFencePost(decoration.model)) found.push_back(decoration.position);
+        }
+        return found;
+    };
+    const auto sections = [&] {
+        std::vector<Puzzle::Decoration> found;
+        for (const auto& decoration : editor.decorations()) {
+            if (TileDecorations::isFenceSlats(decoration.model)) found.push_back(decoration);
+        }
+        return found;
+    };
+    const auto hasPost = [&](float x, float y) {
+        return std::ranges::count_if(posts(), [&](Vec3 p) {
+            return std::abs(p.x - x) < .0005f && std::abs(p.y - y) < .0005f && std::abs(p.z - 1.0f) < .0005f;
+        }) == 1;
+    };
+    // Every section's two ends stand on a post.
+    const auto endsOnPosts = [&] {
+        return std::ranges::all_of(sections(), [&](const auto& section) {
+            const float yaw = section.rotationDegrees.z * 3.14159265f / 180.0f;
+            const float half = section.scale.x * .5f;
+            return hasPost(section.position.x - std::cos(yaw) * half, section.position.y - std::sin(yaw) * half) &&
+                hasPost(section.position.x + std::cos(yaw) * half, section.position.y + std::sin(yaw) * half);
+        });
+    };
+
+    editor.setTileDecorationBrush({ TileDecorations::Style::LogRail, TileDecorations::Layout::Edge, 1, 0 });
+    CHECK(editor.selectedTileDecorationModel() == "TileDecorationLogRailSection02");
+    const auto preview = editor.decorationPlacementPreviews({ 1, 1, 1 });
+    CHECK(preview.size() == 3);
+    CHECK(editor.placeDecoration({ 1, 1, 1 }));
+    CHECK(sections().size() == 1 && posts().size() == 2);
+    CHECK(hasPost(1 + inset, 1 + inset) && hasPost(2 - inset, 1 + inset));
+    CHECK(std::ranges::all_of(editor.decorations(), [](const auto& decoration) {
+        return decoration.model == "TileDecorationLogRailSection02" ||
+            decoration.model == "TileDecorationLogRailPost02";
+    }));
+    // Painting the same edge again adds nothing.
+    CHECK(editor.decorationPlacementPreviews({ 1, 1, 1 }).empty());
+
+    // The next tile's run reaches back to the first run's end post.
+    CHECK(editor.placeDecoration({ 2, 1, 1 }));
+    CHECK(sections().size() == 2 && posts().size() == 3);
+    CHECK(hasPost(3 - inset, 1 + inset));
+    CHECK(std::abs(sections()[1].scale.x - 1.0f) < .0005f);
+    CHECK(endsOnPosts());
+
+    // A corner turns at one post shared by both of its edges, and the run
+    // before it reaches its north-west post.
+    editor.setTileDecorationBrush({ TileDecorations::Style::Wattle, TileDecorations::Layout::Corner, 0, 0 });
+    CHECK(editor.placeDecoration({ 3, 1, 1 }));
+    CHECK(sections().size() == 4 && posts().size() == 5);
+    CHECK(hasPost(4 - inset, 1 + inset) && hasPost(4 - inset, 2 - inset));
+    CHECK(endsOnPosts());
+
+    // A run below the corner joins its south post.
+    editor.setTileDecorationBrush({ TileDecorations::Style::Rope, TileDecorations::Layout::Edge, 3, 1 });
+    CHECK(editor.placeDecoration({ 3, 2, 1 }));
+    CHECK(sections().size() == 5 && posts().size() == 6);
+    CHECK(endsOnPosts());
+
+    // Randomizing keeps each piece's fence.
+    CHECK(editor.randomizeFences(99U));
+    CHECK(std::ranges::all_of(editor.decorations(), [](const auto& decoration) {
+        const auto brush = TileDecorations::brushForModel(decoration.model);
+        return brush && TileDecorations::isGroundFence(brush->style);
+    }));
 }
 
 void testRandomizeFencesChangesOnlyVariantsAsOneUndoStep()
@@ -6255,6 +6334,7 @@ int main()
     testFenceWallExtensionPreservesTheOriginalSpanAndSharesItsPost();
     testFenceConcaveWallSidesJoinThroughTheirExistingPosts();
     testRandomizeFencesChangesOnlyVariantsAsOneUndoStep();
+    testGroundFencesShareTheirPostsAcrossTiles();
     testRandomTileDecorationPreviewMatchesEachPlacement();
     testRandomTileDecorationBrushChangesKeepPendingVariant();
     testMossAndLeavesBrushPlacementAndRoundTrip();

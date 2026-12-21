@@ -5359,6 +5359,126 @@
       "preserveSourceScale": true
     },
     {
+      "name": "TileDecorationLogRailSection01",
+      "path": "custom/pbr/models/TileDecorationLogRailSection01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationLogRailSection02",
+      "path": "custom/pbr/models/TileDecorationLogRailSection02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationLogRailSection03",
+      "path": "custom/pbr/models/TileDecorationLogRailSection03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationLogRailSection04",
+      "path": "custom/pbr/models/TileDecorationLogRailSection04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationLogRailPost01",
+      "path": "custom/pbr/models/TileDecorationLogRailPost01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationLogRailPost02",
+      "path": "custom/pbr/models/TileDecorationLogRailPost02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationLogRailPost03",
+      "path": "custom/pbr/models/TileDecorationLogRailPost03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationLogRailPost04",
+      "path": "custom/pbr/models/TileDecorationLogRailPost04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationRopeSection01",
+      "path": "custom/pbr/models/TileDecorationRopeSection01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationRopeSection02",
+      "path": "custom/pbr/models/TileDecorationRopeSection02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationRopeSection03",
+      "path": "custom/pbr/models/TileDecorationRopeSection03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationRopeSection04",
+      "path": "custom/pbr/models/TileDecorationRopeSection04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationRopePost01",
+      "path": "custom/pbr/models/TileDecorationRopePost01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationRopePost02",
+      "path": "custom/pbr/models/TileDecorationRopePost02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationRopePost03",
+      "path": "custom/pbr/models/TileDecorationRopePost03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationRopePost04",
+      "path": "custom/pbr/models/TileDecorationRopePost04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationWattleSection01",
+      "path": "custom/pbr/models/TileDecorationWattleSection01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationWattleSection02",
+      "path": "custom/pbr/models/TileDecorationWattleSection02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationWattleSection03",
+      "path": "custom/pbr/models/TileDecorationWattleSection03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationWattleSection04",
+      "path": "custom/pbr/models/TileDecorationWattleSection04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationWattlePost01",
+      "path": "custom/pbr/models/TileDecorationWattlePost01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationWattlePost02",
+      "path": "custom/pbr/models/TileDecorationWattlePost02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationWattlePost03",
+      "path": "custom/pbr/models/TileDecorationWattlePost03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationWattlePost04",
+      "path": "custom/pbr/models/TileDecorationWattlePost04.glb",
+      "preserveSourceScale": true
+    },
+    {
       "name": "BeamEmitterGreen",
       "path": "custom/pbr/models/BeamEmitterGreen.glb",
       "preserveSourceScale": true

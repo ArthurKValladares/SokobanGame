@@ -3578,9 +3578,11 @@ bool MakerSession::editTileDecorations(
 {
     if (!deleting) return editor.placeDecoration(surfaceCell);
     const auto brush = editor_.tileDecorationBrush();
-    const bool fences = brush.style == TileDecorations::Style::Fence;
+    // The wooden Fence stands at its wall's foot; a ground fence on the tile.
+    const bool fences = TileDecorations::isSectionStyle(brush.style);
+    const bool ground = TileDecorations::isGroundFence(brush.style);
     const float elevation = static_cast<float>(
-        surfaceCell.z - (fences && !editor.layerLocked() ? 1 : 0));
+        surfaceCell.z - (fences && !ground && !editor.layerLocked() ? 1 : 0));
     const auto nearby = [&](const Puzzle::Decoration& decoration) {
         const auto position = decoration.position;
         const float margin = fences ? 0.12f : 0.0f;
@@ -3595,7 +3597,9 @@ bool MakerSession::editTileDecorations(
         const auto& decoration = editor.decorations()[i];
         if (!nearby(decoration)) continue;
         const bool remove = fences
-            ? TileDecorations::isFenceSlats(decoration.model)
+            ? TileDecorations::isFenceSlats(decoration.model) &&
+                TileDecorations::isGroundFence(
+                    TileDecorations::brushForModel(decoration.model)->style) == ground
             : TileDecorations::isTileDecoration(decoration.model) &&
                 !TileDecorations::isFenceSlats(decoration.model) &&
                 !TileDecorations::isFencePost(decoration.model);

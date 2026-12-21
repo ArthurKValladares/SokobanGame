@@ -220,9 +220,9 @@ void testGameReadyTileDecorations()
     CHECK(decorations.size() == 48);
     CHECK(std::ranges::count_if(manifest.models(), [](const auto& model) {
         return model.name.starts_with("TileDecoration") &&
-            !model.name.starts_with("TileDecorationFence");
+            !TileDecorations::isFenceSlats(model.name) && !TileDecorations::isFencePost(model.name);
     }) == std::ranges::count_if(TileDecorations::catalog, [](const auto& entry) {
-        return entry.style != TileDecorations::Style::Fence;
+        return !TileDecorations::isSectionStyle(entry.style);
     }));
     const Puzzle puzzle = Puzzle::loadFromLayers({ { "." }, { "C" } },
         "tile decorations", std::nullopt, decorations);

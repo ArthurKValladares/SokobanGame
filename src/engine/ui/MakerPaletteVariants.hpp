@@ -130,6 +130,12 @@ inline constexpr std::array beamColors { BeamColor::Green,
         return { 0.56f, 0.26f, 0.10f, 1.0f };
     case TileDecorations::Style::Fence:
         return { 0.79f, 0.58f, 0.33f, 1.0f };
+    case TileDecorations::Style::LogRail:
+        return { 0.62f, 0.45f, 0.29f, 1.0f };
+    case TileDecorations::Style::Rope:
+        return { 0.90f, 0.75f, 0.49f, 1.0f };
+    case TileDecorations::Style::Wattle:
+        return { 0.76f, 0.62f, 0.40f, 1.0f };
     }
     return { 0.40f, 0.78f, 0.32f, 1.0f };
 }
@@ -177,7 +183,7 @@ inline void drawDecorationOrientation(
         const auto along = [&](float value) {
             return start + (horizontal ? Vec2 { value, 0 } : Vec2 { 0, value });
         };
-        if (brush.style == TileDecorations::Style::Fence) {
+        if (TileDecorations::isSectionStyle(brush.style)) {
             shape(
                 start, horizontal ? Vec2 { 18, 3 } : Vec2 { 3, 18 }, color, 1);
             for (const float value : { 0.0f, 16.0f })

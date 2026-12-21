@@ -7708,6 +7708,246 @@
       "note": "Native modular fence geometry and materials authored by tools/make_fence_models.py."
     },
     {
+      "name": "TileDecorationLogRailSection01",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/log_rail_section_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
+      "name": "TileDecorationLogRailSection02",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/log_rail_section_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
+      "name": "TileDecorationLogRailSection03",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/log_rail_section_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
+      "name": "TileDecorationLogRailSection04",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/log_rail_section_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
+      "name": "TileDecorationLogRailPost01",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/log_rail_post_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
+      "name": "TileDecorationLogRailPost02",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/log_rail_post_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
+      "name": "TileDecorationLogRailPost03",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/log_rail_post_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
+      "name": "TileDecorationLogRailPost04",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/log_rail_post_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
+      "name": "TileDecorationRopeSection01",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/rope_section_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
+      "name": "TileDecorationRopeSection02",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/rope_section_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
+      "name": "TileDecorationRopeSection03",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/rope_section_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
+      "name": "TileDecorationRopeSection04",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/rope_section_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
+      "name": "TileDecorationRopePost01",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/rope_post_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
+      "name": "TileDecorationRopePost02",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/rope_post_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
+      "name": "TileDecorationRopePost03",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/rope_post_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
+      "name": "TileDecorationRopePost04",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/rope_post_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
+      "name": "TileDecorationWattleSection01",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/wattle_section_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
+      "name": "TileDecorationWattleSection02",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/wattle_section_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
+      "name": "TileDecorationWattleSection03",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/wattle_section_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
+      "name": "TileDecorationWattleSection04",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/wattle_section_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
+      "name": "TileDecorationWattlePost01",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/wattle_post_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
+      "name": "TileDecorationWattlePost02",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/wattle_post_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
+      "name": "TileDecorationWattlePost03",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/wattle_post_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
+      "name": "TileDecorationWattlePost04",
+      "ownership": "generated",
+      "source": "custom/models/ground_fences/wattle_post_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
+    },
+    {
       "name": "BeamEmitterGreen",
       "ownership": "generated",
       "source": "custom/models/beam_emitter_green.glb",

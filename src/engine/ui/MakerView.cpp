@@ -1216,6 +1216,29 @@ void drawDecorationThumbnail(
         shape({ 20, 5 }, { 4, 20 }, wood, 1);
         shape({ 6, 10 }, { 16, 3 }, wood, 1);
         shape({ 6, 18 }, { 16, 3 }, wood, 1);
+    } else if (style == TileDecorations::Style::LogRail) {
+        const Vec4 bark { 0.42f, 0.30f, 0.20f, 1.0f };
+        shape({ 4, 4 }, { 5, 21 }, bark, 2.5f);
+        shape({ 19, 4 }, { 5, 21 }, bark, 2.5f);
+        shape({ 3, 9 }, { 22, 3.5f }, { 0.55f, 0.41f, 0.27f, 1.0f }, 1.75f);
+        shape({ 3, 16 }, { 22, 3.5f }, { 0.55f, 0.41f, 0.27f, 1.0f }, 1.75f);
+    } else if (style == TileDecorations::Style::Rope) {
+        const Vec4 timber { 0.55f, 0.49f, 0.41f, 1.0f };
+        const Vec4 hemp { 0.86f, 0.71f, 0.46f, 1.0f };
+        shape({ 4, 6 }, { 4, 19 }, timber, 2);
+        shape({ 20, 6 }, { 4, 19 }, timber, 2);
+        for (int step = 0; step < 6; ++step) {
+            const float t = static_cast<float>(step) / 5.0f;
+            shape({ 7.0f + 12.0f * t, 9.5f + 9.0f * t * (1.0f - t) }, { 3, 2.5f }, hemp, 1.25f);
+        }
+    } else if (style == TileDecorations::Style::Wattle) {
+        const Vec4 stake { 0.40f, 0.30f, 0.20f, 1.0f };
+        for (int row = 0; row < 5; ++row) {
+            shape({ 4, 8.0f + static_cast<float>(row) * 3.4f }, { 20, 2.8f },
+                row % 2 ? Vec4 { 0.62f, 0.55f, 0.43f, 1.0f } : Vec4 { 0.72f, 0.58f, 0.38f, 1.0f }, 1.4f);
+        }
+        for (const float x : { 4.0f, 11.0f, 17.0f, 22.0f })
+            shape({ x, 5 }, { 2.5f, 20 }, stake, 1);
     } else if (style == TileDecorations::Style::Grass) {
         constexpr std::array heights { 10.0f, 16.0f, 12.0f, 19.0f, 13.0f };
         for (std::size_t i = 0; i < heights.size(); ++i) {
@@ -1242,6 +1265,8 @@ std::string_view decorationDescription(TileDecorations::Style style)
 {
     return style == TileDecorations::Style::Fence
         ? tr(MakerText::WoodenFencesJoinTheirPostsAlong)
+        : TileDecorations::isGroundFence(style)
+        ? tr(MakerText::RusticFencesRunAlongTileEdges)
         : tr(MakerText::SurfaceDetailsDecorateTileEdgesWithout);
 }
 
@@ -2322,10 +2347,10 @@ void appendDecorationControls(
         const auto brush = TileDecorations::brushForModel(decoration.model);
         if (brush.has_value() != tilePieces) return std::nullopt;
         if (!brush) return decoration.model;
+        if (TileDecorations::isFencePost(decoration.model))
+            return tr(MakerText::FencePost);
         if (brush->style == TileDecorations::Style::Fence)
-            return TileDecorations::isFencePost(decoration.model)
-                ? tr(MakerText::FencePost)
-                : tr(MakerText::FenceSlats);
+            return tr(MakerText::FenceSlats);
         return TileDecorations::styleLabel(brush->style);
     };
     const auto* selected = panel.selected && *panel.selected < panel.decorations.size()
@@ -3849,6 +3874,12 @@ MakerViewAction MakerView::drawEditorControls(
                 const std::string_view aliases =
                     value == TileDecorations::Style::Fence
                     ? "fences railing barrier wood"
+                    : value == TileDecorations::Style::LogRail
+                    ? "log rail fence split rail paddock farm forest posts timber"
+                    : value == TileDecorations::Style::Rope
+                    ? "rope and post fence cord bollards beach dock harbour pier"
+                    : value == TileDecorations::Style::Wattle
+                    ? "wattle fence woven willow hurdle wicker marsh garden"
                     : value == TileDecorations::Style::Leaves
                     ? "leaves fallen autumn litter foliage"
                     : value == TileDecorations::Style::Flowers

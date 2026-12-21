@@ -1202,6 +1202,90 @@ std::vector<Puzzle::Decoration> PuzzleEditor::decorationPlacementPreviews(
         return {};
     }
     const bool tileDecoration = document_.tool == Tool::TileDecorations;
+    if (tileDecoration && TileDecorations::isGroundFence(document_.tileDecorationBrush.style)) {
+        // A rustic fence stands just inside each decorated edge of the tile:
+        // one section between two posts, the posts inset as far from the
+        // edge's ends as the line is from the edge, so two edges of a tile
+        // meet at one corner post. A free end reaches across the seam to a
+        // post already standing on its line, such as the end of a run on the
+        // next tile, so runs join without a gap or a double post.
+        const auto& brush = document_.tileDecorationBrush;
+        const uint8_t selected = TileDecorations::edgeMask(brush);
+        const float elevation = static_cast<float>(surfaceCell.z);
+        const Vec2 origin { static_cast<float>(surfaceCell.x), static_cast<float>(surfaceCell.y) };
+        const auto edgeLine = [&](std::size_t side, float u) -> Vec2 {
+            if (side == 0) return origin + Vec2 { u, TileDecorations::groundFenceInset };
+            if (side == 1) return origin + Vec2 { 1 - TileDecorations::groundFenceInset, u };
+            if (side == 2) return origin + Vec2 { 1 - u, 1 - TileDecorations::groundFenceInset };
+            return origin + Vec2 { TileDecorations::groundFenceInset, 1 - u };
+        };
+        const auto level = [&](const Puzzle::Decoration& decoration) {
+            return approximately(decoration.position.z, elevation, .0002f);
+        };
+        const auto postAt = [&](Vec2 point) {
+            return [&, point](const Puzzle::Decoration& decoration) {
+                return TileDecorations::isFencePost(decoration.model) && level(decoration) &&
+                    approximately(decoration.position.x, point.x, .0002f) &&
+                    approximately(decoration.position.y, point.y, .0002f);
+            };
+        };
+        std::vector<Puzzle::Decoration> result;
+        for (std::size_t side = 0; side < 4; ++side) {
+            if ((selected & (1U << side)) == 0) continue;
+            std::array<Vec2, 2> ends { edgeLine(side, TileDecorations::groundFenceInset),
+                edgeLine(side, 1 - TileDecorations::groundFenceInset) };
+            const Vec2 along = edgeLine(side, 1) - edgeLine(side, 0);
+            const Vec2 across { -along.y, along.x };
+            const auto onLine = [&](Vec2 point) {
+                return std::abs(dot(point - ends[0], across)) < .002f;
+            };
+            // The edge is already fenced when a section lies along its line
+            // with its middle inside this tile.
+            const bool fenced = std::ranges::any_of(document_.decorations, [&](const auto& existing) {
+                if (!TileDecorations::isFenceSlats(existing.model) || !level(existing)) return false;
+                const Vec2 middle { existing.position.x, existing.position.y };
+                const float u = dot(middle - edgeLine(side, 0), along);
+                return onLine(middle) && u > 0 && u < 1 &&
+                    approximately(std::remainder(existing.rotationDegrees.z -
+                        static_cast<float>(side) * 90.0f, 180.0f), 0.0f, .02f);
+            });
+            if (fenced) continue;
+            for (std::size_t end = 0; end < 2; ++end) {
+                const std::size_t adjacent = (side + (end == 0 ? 3 : 1)) % 4;
+                if ((selected & (1U << adjacent)) != 0) continue;
+                const Vec2 outward = end == 0 ? -along : along;
+                const float reach = 2 * TileDecorations::groundFenceInset + .03f;
+                std::optional<Vec2> nearest;
+                for (const auto& existing : document_.decorations) {
+                    if (!TileDecorations::isFencePost(existing.model) || !level(existing)) continue;
+                    const Vec2 point { existing.position.x, existing.position.y };
+                    const float distance = dot(point - ends[end], outward);
+                    if (!onLine(point) || distance <= .001f || distance > reach) continue;
+                    if (!nearest || distance < dot(*nearest - ends[end], outward)) nearest = point;
+                }
+                if (nearest) ends[end] = *nearest;
+            }
+            const Vec2 span = ends[1] - ends[0];
+            const Vec2 middle = (ends[0] + ends[1]) * .5f;
+            const float yaw = radiansToDegrees(std::atan2(span.y, span.x));
+            result.push_back(Puzzle::Decoration {
+                .model = std::string(selectedTileDecorationModel()),
+                .position = { middle.x, middle.y, elevation },
+                .rotationDegrees = { 0, 0, yaw },
+                .scale = { std::sqrt(dot(span, span)), 1, 1 },
+            });
+            for (const Vec2 point : ends) {
+                if (std::ranges::any_of(document_.decorations, postAt(point)) ||
+                    std::ranges::any_of(result, postAt(point))) continue;
+                result.push_back(Puzzle::Decoration {
+                    .model = std::string(TileDecorations::postModel(brush.style, brush.variant)),
+                    .position = { point.x, point.y, elevation },
+                    .rotationDegrees = { 0, 0, yaw },
+                });
+            }
+        }
+        return result;
+    }
     if (tileDecoration && document_.tileDecorationBrush.style == TileDecorations::Style::Fence) {
         const GridPosition3 wallCell { surfaceCell.x, surfaceCell.y,
             document_.layerLocked ? surfaceCell.z : surfaceCell.z - 1 };
@@ -2250,10 +2334,11 @@ bool PuzzleEditor::randomizeFences(std::optional<uint32_t> seed)
         const bool post = TileDecorations::isFencePost(decoration.model);
         if (!post && !TileDecorations::isFenceSlats(decoration.model)) continue;
         ++fences;
+        // Each piece keeps its own fence; only its variation changes.
+        const auto style = TileDecorations::brushForModel(decoration.model)->style;
         const auto variant = static_cast<uint8_t>(choose(random));
-        const std::string replacement(post ? TileDecorations::fencePostModels[variant]
-            : TileDecorations::modelName({ .style = TileDecorations::Style::Fence,
-                                          .variant = variant }));
+        const std::string replacement(post ? TileDecorations::postModel(style, variant)
+            : TileDecorations::modelName({ .style = style, .variant = variant }));
         changed += decoration.model != replacement;
         decoration.model = replacement;
     }
