@@ -1470,6 +1470,1206 @@
       "note": "Mossy ruin wall module geometry and embedded limestone texture; owned by ruin_walls.blend and tools/make_ruin_walls.py."
     },
     {
+      "name": "LogPalisadeWall01",
+      "ownership": "generated",
+      "source": "custom/models/palisade_walls/palisade_wall_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Log palisade wall module geometry and embedded wood texture; owned by palisade_walls.blend and tools/make_palisade_walls.py."
+    },
+    {
+      "name": "LogPalisadeWall02",
+      "ownership": "generated",
+      "source": "custom/models/palisade_walls/palisade_wall_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Log palisade wall module geometry and embedded wood texture; owned by palisade_walls.blend and tools/make_palisade_walls.py."
+    },
+    {
+      "name": "LogPalisadeWall03",
+      "ownership": "generated",
+      "source": "custom/models/palisade_walls/palisade_wall_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Log palisade wall module geometry and embedded wood texture; owned by palisade_walls.blend and tools/make_palisade_walls.py."
+    },
+    {
+      "name": "LogPalisadeWall04",
+      "ownership": "generated",
+      "source": "custom/models/palisade_walls/palisade_wall_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Log palisade wall module geometry and embedded wood texture; owned by palisade_walls.blend and tools/make_palisade_walls.py."
+    },
+    {
+      "name": "LogPalisadeWallEnd01",
+      "ownership": "generated",
+      "source": "custom/models/palisade_walls/palisade_wall_end_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Log palisade wall module geometry and embedded wood texture; owned by palisade_walls.blend and tools/make_palisade_walls.py."
+    },
+    {
+      "name": "LogPalisadeWallEnd02",
+      "ownership": "generated",
+      "source": "custom/models/palisade_walls/palisade_wall_end_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Log palisade wall module geometry and embedded wood texture; owned by palisade_walls.blend and tools/make_palisade_walls.py."
+    },
+    {
+      "name": "LogPalisadeWallEnd03",
+      "ownership": "generated",
+      "source": "custom/models/palisade_walls/palisade_wall_end_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Log palisade wall module geometry and embedded wood texture; owned by palisade_walls.blend and tools/make_palisade_walls.py."
+    },
+    {
+      "name": "LogPalisadeWallEnd04",
+      "ownership": "generated",
+      "source": "custom/models/palisade_walls/palisade_wall_end_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Log palisade wall module geometry and embedded wood texture; owned by palisade_walls.blend and tools/make_palisade_walls.py."
+    },
+    {
+      "name": "LogPalisadeWallStrip01",
+      "ownership": "generated",
+      "source": "custom/models/palisade_walls/palisade_wall_strip_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Log palisade wall module geometry and embedded wood texture; owned by palisade_walls.blend and tools/make_palisade_walls.py."
+    },
+    {
+      "name": "LogPalisadeWallStrip02",
+      "ownership": "generated",
+      "source": "custom/models/palisade_walls/palisade_wall_strip_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Log palisade wall module geometry and embedded wood texture; owned by palisade_walls.blend and tools/make_palisade_walls.py."
+    },
+    {
+      "name": "LogPalisadeWallStrip03",
+      "ownership": "generated",
+      "source": "custom/models/palisade_walls/palisade_wall_strip_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Log palisade wall module geometry and embedded wood texture; owned by palisade_walls.blend and tools/make_palisade_walls.py."
+    },
+    {
+      "name": "LogPalisadeWallStrip04",
+      "ownership": "generated",
+      "source": "custom/models/palisade_walls/palisade_wall_strip_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Log palisade wall module geometry and embedded wood texture; owned by palisade_walls.blend and tools/make_palisade_walls.py."
+    },
+    {
+      "name": "LogPalisadeWallCorner01",
+      "ownership": "generated",
+      "source": "custom/models/palisade_walls/palisade_wall_corner_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Log palisade wall module geometry and embedded wood texture; owned by palisade_walls.blend and tools/make_palisade_walls.py."
+    },
+    {
+      "name": "LogPalisadeWallCorner02",
+      "ownership": "generated",
+      "source": "custom/models/palisade_walls/palisade_wall_corner_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Log palisade wall module geometry and embedded wood texture; owned by palisade_walls.blend and tools/make_palisade_walls.py."
+    },
+    {
+      "name": "LogPalisadeWallCorner03",
+      "ownership": "generated",
+      "source": "custom/models/palisade_walls/palisade_wall_corner_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Log palisade wall module geometry and embedded wood texture; owned by palisade_walls.blend and tools/make_palisade_walls.py."
+    },
+    {
+      "name": "LogPalisadeWallCorner04",
+      "ownership": "generated",
+      "source": "custom/models/palisade_walls/palisade_wall_corner_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Log palisade wall module geometry and embedded wood texture; owned by palisade_walls.blend and tools/make_palisade_walls.py."
+    },
+    {
+      "name": "LogPalisadeWallEdge01",
+      "ownership": "generated",
+      "source": "custom/models/palisade_walls/palisade_wall_edge_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Log palisade wall module geometry and embedded wood texture; owned by palisade_walls.blend and tools/make_palisade_walls.py."
+    },
+    {
+      "name": "LogPalisadeWallEdge02",
+      "ownership": "generated",
+      "source": "custom/models/palisade_walls/palisade_wall_edge_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Log palisade wall module geometry and embedded wood texture; owned by palisade_walls.blend and tools/make_palisade_walls.py."
+    },
+    {
+      "name": "LogPalisadeWallEdge03",
+      "ownership": "generated",
+      "source": "custom/models/palisade_walls/palisade_wall_edge_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Log palisade wall module geometry and embedded wood texture; owned by palisade_walls.blend and tools/make_palisade_walls.py."
+    },
+    {
+      "name": "LogPalisadeWallEdge04",
+      "ownership": "generated",
+      "source": "custom/models/palisade_walls/palisade_wall_edge_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Log palisade wall module geometry and embedded wood texture; owned by palisade_walls.blend and tools/make_palisade_walls.py."
+    },
+    {
+      "name": "LogPalisadeWallInterior01",
+      "ownership": "generated",
+      "source": "custom/models/palisade_walls/palisade_wall_interior_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Log palisade wall module geometry and embedded wood texture; owned by palisade_walls.blend and tools/make_palisade_walls.py."
+    },
+    {
+      "name": "LogPalisadeWallInterior02",
+      "ownership": "generated",
+      "source": "custom/models/palisade_walls/palisade_wall_interior_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Log palisade wall module geometry and embedded wood texture; owned by palisade_walls.blend and tools/make_palisade_walls.py."
+    },
+    {
+      "name": "LogPalisadeWallInterior03",
+      "ownership": "generated",
+      "source": "custom/models/palisade_walls/palisade_wall_interior_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Log palisade wall module geometry and embedded wood texture; owned by palisade_walls.blend and tools/make_palisade_walls.py."
+    },
+    {
+      "name": "LogPalisadeWallInterior04",
+      "ownership": "generated",
+      "source": "custom/models/palisade_walls/palisade_wall_interior_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "wood",
+      "note": "Log palisade wall module geometry and embedded wood texture; owned by palisade_walls.blend and tools/make_palisade_walls.py."
+    },
+    {
+      "name": "AdobeWall01",
+      "ownership": "generated",
+      "source": "custom/models/adobe_walls/adobe_wall_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Adobe wall module geometry and embedded plaster texture; owned by adobe_walls.blend and tools/make_adobe_walls.py."
+    },
+    {
+      "name": "AdobeWall02",
+      "ownership": "generated",
+      "source": "custom/models/adobe_walls/adobe_wall_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Adobe wall module geometry and embedded plaster texture; owned by adobe_walls.blend and tools/make_adobe_walls.py."
+    },
+    {
+      "name": "AdobeWall03",
+      "ownership": "generated",
+      "source": "custom/models/adobe_walls/adobe_wall_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Adobe wall module geometry and embedded plaster texture; owned by adobe_walls.blend and tools/make_adobe_walls.py."
+    },
+    {
+      "name": "AdobeWall04",
+      "ownership": "generated",
+      "source": "custom/models/adobe_walls/adobe_wall_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Adobe wall module geometry and embedded plaster texture; owned by adobe_walls.blend and tools/make_adobe_walls.py."
+    },
+    {
+      "name": "AdobeWallEnd01",
+      "ownership": "generated",
+      "source": "custom/models/adobe_walls/adobe_wall_end_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Adobe wall module geometry and embedded plaster texture; owned by adobe_walls.blend and tools/make_adobe_walls.py."
+    },
+    {
+      "name": "AdobeWallEnd02",
+      "ownership": "generated",
+      "source": "custom/models/adobe_walls/adobe_wall_end_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Adobe wall module geometry and embedded plaster texture; owned by adobe_walls.blend and tools/make_adobe_walls.py."
+    },
+    {
+      "name": "AdobeWallEnd03",
+      "ownership": "generated",
+      "source": "custom/models/adobe_walls/adobe_wall_end_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Adobe wall module geometry and embedded plaster texture; owned by adobe_walls.blend and tools/make_adobe_walls.py."
+    },
+    {
+      "name": "AdobeWallEnd04",
+      "ownership": "generated",
+      "source": "custom/models/adobe_walls/adobe_wall_end_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Adobe wall module geometry and embedded plaster texture; owned by adobe_walls.blend and tools/make_adobe_walls.py."
+    },
+    {
+      "name": "AdobeWallStrip01",
+      "ownership": "generated",
+      "source": "custom/models/adobe_walls/adobe_wall_strip_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Adobe wall module geometry and embedded plaster texture; owned by adobe_walls.blend and tools/make_adobe_walls.py."
+    },
+    {
+      "name": "AdobeWallStrip02",
+      "ownership": "generated",
+      "source": "custom/models/adobe_walls/adobe_wall_strip_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Adobe wall module geometry and embedded plaster texture; owned by adobe_walls.blend and tools/make_adobe_walls.py."
+    },
+    {
+      "name": "AdobeWallStrip03",
+      "ownership": "generated",
+      "source": "custom/models/adobe_walls/adobe_wall_strip_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Adobe wall module geometry and embedded plaster texture; owned by adobe_walls.blend and tools/make_adobe_walls.py."
+    },
+    {
+      "name": "AdobeWallStrip04",
+      "ownership": "generated",
+      "source": "custom/models/adobe_walls/adobe_wall_strip_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Adobe wall module geometry and embedded plaster texture; owned by adobe_walls.blend and tools/make_adobe_walls.py."
+    },
+    {
+      "name": "AdobeWallCorner01",
+      "ownership": "generated",
+      "source": "custom/models/adobe_walls/adobe_wall_corner_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Adobe wall module geometry and embedded plaster texture; owned by adobe_walls.blend and tools/make_adobe_walls.py."
+    },
+    {
+      "name": "AdobeWallCorner02",
+      "ownership": "generated",
+      "source": "custom/models/adobe_walls/adobe_wall_corner_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Adobe wall module geometry and embedded plaster texture; owned by adobe_walls.blend and tools/make_adobe_walls.py."
+    },
+    {
+      "name": "AdobeWallCorner03",
+      "ownership": "generated",
+      "source": "custom/models/adobe_walls/adobe_wall_corner_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Adobe wall module geometry and embedded plaster texture; owned by adobe_walls.blend and tools/make_adobe_walls.py."
+    },
+    {
+      "name": "AdobeWallCorner04",
+      "ownership": "generated",
+      "source": "custom/models/adobe_walls/adobe_wall_corner_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Adobe wall module geometry and embedded plaster texture; owned by adobe_walls.blend and tools/make_adobe_walls.py."
+    },
+    {
+      "name": "AdobeWallEdge01",
+      "ownership": "generated",
+      "source": "custom/models/adobe_walls/adobe_wall_edge_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Adobe wall module geometry and embedded plaster texture; owned by adobe_walls.blend and tools/make_adobe_walls.py."
+    },
+    {
+      "name": "AdobeWallEdge02",
+      "ownership": "generated",
+      "source": "custom/models/adobe_walls/adobe_wall_edge_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Adobe wall module geometry and embedded plaster texture; owned by adobe_walls.blend and tools/make_adobe_walls.py."
+    },
+    {
+      "name": "AdobeWallEdge03",
+      "ownership": "generated",
+      "source": "custom/models/adobe_walls/adobe_wall_edge_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Adobe wall module geometry and embedded plaster texture; owned by adobe_walls.blend and tools/make_adobe_walls.py."
+    },
+    {
+      "name": "AdobeWallEdge04",
+      "ownership": "generated",
+      "source": "custom/models/adobe_walls/adobe_wall_edge_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Adobe wall module geometry and embedded plaster texture; owned by adobe_walls.blend and tools/make_adobe_walls.py."
+    },
+    {
+      "name": "AdobeWallInterior01",
+      "ownership": "generated",
+      "source": "custom/models/adobe_walls/adobe_wall_interior_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Adobe wall module geometry and embedded plaster texture; owned by adobe_walls.blend and tools/make_adobe_walls.py."
+    },
+    {
+      "name": "AdobeWallInterior02",
+      "ownership": "generated",
+      "source": "custom/models/adobe_walls/adobe_wall_interior_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Adobe wall module geometry and embedded plaster texture; owned by adobe_walls.blend and tools/make_adobe_walls.py."
+    },
+    {
+      "name": "AdobeWallInterior03",
+      "ownership": "generated",
+      "source": "custom/models/adobe_walls/adobe_wall_interior_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Adobe wall module geometry and embedded plaster texture; owned by adobe_walls.blend and tools/make_adobe_walls.py."
+    },
+    {
+      "name": "AdobeWallInterior04",
+      "ownership": "generated",
+      "source": "custom/models/adobe_walls/adobe_wall_interior_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Adobe wall module geometry and embedded plaster texture; owned by adobe_walls.blend and tools/make_adobe_walls.py."
+    },
+    {
+      "name": "StackedSlateWall01",
+      "ownership": "generated",
+      "source": "custom/models/slate_walls/slate_wall_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Stacked slate wall module geometry and embedded slate texture; owned by slate_walls.blend and tools/make_slate_walls.py."
+    },
+    {
+      "name": "StackedSlateWall02",
+      "ownership": "generated",
+      "source": "custom/models/slate_walls/slate_wall_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Stacked slate wall module geometry and embedded slate texture; owned by slate_walls.blend and tools/make_slate_walls.py."
+    },
+    {
+      "name": "StackedSlateWall03",
+      "ownership": "generated",
+      "source": "custom/models/slate_walls/slate_wall_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Stacked slate wall module geometry and embedded slate texture; owned by slate_walls.blend and tools/make_slate_walls.py."
+    },
+    {
+      "name": "StackedSlateWall04",
+      "ownership": "generated",
+      "source": "custom/models/slate_walls/slate_wall_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Stacked slate wall module geometry and embedded slate texture; owned by slate_walls.blend and tools/make_slate_walls.py."
+    },
+    {
+      "name": "StackedSlateWallEnd01",
+      "ownership": "generated",
+      "source": "custom/models/slate_walls/slate_wall_end_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Stacked slate wall module geometry and embedded slate texture; owned by slate_walls.blend and tools/make_slate_walls.py."
+    },
+    {
+      "name": "StackedSlateWallEnd02",
+      "ownership": "generated",
+      "source": "custom/models/slate_walls/slate_wall_end_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Stacked slate wall module geometry and embedded slate texture; owned by slate_walls.blend and tools/make_slate_walls.py."
+    },
+    {
+      "name": "StackedSlateWallEnd03",
+      "ownership": "generated",
+      "source": "custom/models/slate_walls/slate_wall_end_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Stacked slate wall module geometry and embedded slate texture; owned by slate_walls.blend and tools/make_slate_walls.py."
+    },
+    {
+      "name": "StackedSlateWallEnd04",
+      "ownership": "generated",
+      "source": "custom/models/slate_walls/slate_wall_end_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Stacked slate wall module geometry and embedded slate texture; owned by slate_walls.blend and tools/make_slate_walls.py."
+    },
+    {
+      "name": "StackedSlateWallStrip01",
+      "ownership": "generated",
+      "source": "custom/models/slate_walls/slate_wall_strip_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Stacked slate wall module geometry and embedded slate texture; owned by slate_walls.blend and tools/make_slate_walls.py."
+    },
+    {
+      "name": "StackedSlateWallStrip02",
+      "ownership": "generated",
+      "source": "custom/models/slate_walls/slate_wall_strip_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Stacked slate wall module geometry and embedded slate texture; owned by slate_walls.blend and tools/make_slate_walls.py."
+    },
+    {
+      "name": "StackedSlateWallStrip03",
+      "ownership": "generated",
+      "source": "custom/models/slate_walls/slate_wall_strip_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Stacked slate wall module geometry and embedded slate texture; owned by slate_walls.blend and tools/make_slate_walls.py."
+    },
+    {
+      "name": "StackedSlateWallStrip04",
+      "ownership": "generated",
+      "source": "custom/models/slate_walls/slate_wall_strip_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Stacked slate wall module geometry and embedded slate texture; owned by slate_walls.blend and tools/make_slate_walls.py."
+    },
+    {
+      "name": "StackedSlateWallCorner01",
+      "ownership": "generated",
+      "source": "custom/models/slate_walls/slate_wall_corner_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Stacked slate wall module geometry and embedded slate texture; owned by slate_walls.blend and tools/make_slate_walls.py."
+    },
+    {
+      "name": "StackedSlateWallCorner02",
+      "ownership": "generated",
+      "source": "custom/models/slate_walls/slate_wall_corner_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Stacked slate wall module geometry and embedded slate texture; owned by slate_walls.blend and tools/make_slate_walls.py."
+    },
+    {
+      "name": "StackedSlateWallCorner03",
+      "ownership": "generated",
+      "source": "custom/models/slate_walls/slate_wall_corner_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Stacked slate wall module geometry and embedded slate texture; owned by slate_walls.blend and tools/make_slate_walls.py."
+    },
+    {
+      "name": "StackedSlateWallCorner04",
+      "ownership": "generated",
+      "source": "custom/models/slate_walls/slate_wall_corner_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Stacked slate wall module geometry and embedded slate texture; owned by slate_walls.blend and tools/make_slate_walls.py."
+    },
+    {
+      "name": "StackedSlateWallEdge01",
+      "ownership": "generated",
+      "source": "custom/models/slate_walls/slate_wall_edge_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Stacked slate wall module geometry and embedded slate texture; owned by slate_walls.blend and tools/make_slate_walls.py."
+    },
+    {
+      "name": "StackedSlateWallEdge02",
+      "ownership": "generated",
+      "source": "custom/models/slate_walls/slate_wall_edge_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Stacked slate wall module geometry and embedded slate texture; owned by slate_walls.blend and tools/make_slate_walls.py."
+    },
+    {
+      "name": "StackedSlateWallEdge03",
+      "ownership": "generated",
+      "source": "custom/models/slate_walls/slate_wall_edge_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Stacked slate wall module geometry and embedded slate texture; owned by slate_walls.blend and tools/make_slate_walls.py."
+    },
+    {
+      "name": "StackedSlateWallEdge04",
+      "ownership": "generated",
+      "source": "custom/models/slate_walls/slate_wall_edge_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Stacked slate wall module geometry and embedded slate texture; owned by slate_walls.blend and tools/make_slate_walls.py."
+    },
+    {
+      "name": "StackedSlateWallInterior01",
+      "ownership": "generated",
+      "source": "custom/models/slate_walls/slate_wall_interior_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Stacked slate wall module geometry and embedded slate texture; owned by slate_walls.blend and tools/make_slate_walls.py."
+    },
+    {
+      "name": "StackedSlateWallInterior02",
+      "ownership": "generated",
+      "source": "custom/models/slate_walls/slate_wall_interior_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Stacked slate wall module geometry and embedded slate texture; owned by slate_walls.blend and tools/make_slate_walls.py."
+    },
+    {
+      "name": "StackedSlateWallInterior03",
+      "ownership": "generated",
+      "source": "custom/models/slate_walls/slate_wall_interior_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Stacked slate wall module geometry and embedded slate texture; owned by slate_walls.blend and tools/make_slate_walls.py."
+    },
+    {
+      "name": "StackedSlateWallInterior04",
+      "ownership": "generated",
+      "source": "custom/models/slate_walls/slate_wall_interior_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "stone",
+      "note": "Stacked slate wall module geometry and embedded slate texture; owned by slate_walls.blend and tools/make_slate_walls.py."
+    },
+    {
+      "name": "IceBlockWall01",
+      "ownership": "generated",
+      "source": "custom/models/ice_walls/ice_wall_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "glass",
+      "note": "Ice block wall module geometry and embedded ice texture; owned by ice_walls.blend and tools/make_ice_walls.py."
+    },
+    {
+      "name": "IceBlockWall02",
+      "ownership": "generated",
+      "source": "custom/models/ice_walls/ice_wall_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "glass",
+      "note": "Ice block wall module geometry and embedded ice texture; owned by ice_walls.blend and tools/make_ice_walls.py."
+    },
+    {
+      "name": "IceBlockWall03",
+      "ownership": "generated",
+      "source": "custom/models/ice_walls/ice_wall_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "glass",
+      "note": "Ice block wall module geometry and embedded ice texture; owned by ice_walls.blend and tools/make_ice_walls.py."
+    },
+    {
+      "name": "IceBlockWall04",
+      "ownership": "generated",
+      "source": "custom/models/ice_walls/ice_wall_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "glass",
+      "note": "Ice block wall module geometry and embedded ice texture; owned by ice_walls.blend and tools/make_ice_walls.py."
+    },
+    {
+      "name": "IceBlockWallEnd01",
+      "ownership": "generated",
+      "source": "custom/models/ice_walls/ice_wall_end_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "glass",
+      "note": "Ice block wall module geometry and embedded ice texture; owned by ice_walls.blend and tools/make_ice_walls.py."
+    },
+    {
+      "name": "IceBlockWallEnd02",
+      "ownership": "generated",
+      "source": "custom/models/ice_walls/ice_wall_end_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "glass",
+      "note": "Ice block wall module geometry and embedded ice texture; owned by ice_walls.blend and tools/make_ice_walls.py."
+    },
+    {
+      "name": "IceBlockWallEnd03",
+      "ownership": "generated",
+      "source": "custom/models/ice_walls/ice_wall_end_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "glass",
+      "note": "Ice block wall module geometry and embedded ice texture; owned by ice_walls.blend and tools/make_ice_walls.py."
+    },
+    {
+      "name": "IceBlockWallEnd04",
+      "ownership": "generated",
+      "source": "custom/models/ice_walls/ice_wall_end_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "glass",
+      "note": "Ice block wall module geometry and embedded ice texture; owned by ice_walls.blend and tools/make_ice_walls.py."
+    },
+    {
+      "name": "IceBlockWallStrip01",
+      "ownership": "generated",
+      "source": "custom/models/ice_walls/ice_wall_strip_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "glass",
+      "note": "Ice block wall module geometry and embedded ice texture; owned by ice_walls.blend and tools/make_ice_walls.py."
+    },
+    {
+      "name": "IceBlockWallStrip02",
+      "ownership": "generated",
+      "source": "custom/models/ice_walls/ice_wall_strip_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "glass",
+      "note": "Ice block wall module geometry and embedded ice texture; owned by ice_walls.blend and tools/make_ice_walls.py."
+    },
+    {
+      "name": "IceBlockWallStrip03",
+      "ownership": "generated",
+      "source": "custom/models/ice_walls/ice_wall_strip_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "glass",
+      "note": "Ice block wall module geometry and embedded ice texture; owned by ice_walls.blend and tools/make_ice_walls.py."
+    },
+    {
+      "name": "IceBlockWallStrip04",
+      "ownership": "generated",
+      "source": "custom/models/ice_walls/ice_wall_strip_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "glass",
+      "note": "Ice block wall module geometry and embedded ice texture; owned by ice_walls.blend and tools/make_ice_walls.py."
+    },
+    {
+      "name": "IceBlockWallCorner01",
+      "ownership": "generated",
+      "source": "custom/models/ice_walls/ice_wall_corner_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "glass",
+      "note": "Ice block wall module geometry and embedded ice texture; owned by ice_walls.blend and tools/make_ice_walls.py."
+    },
+    {
+      "name": "IceBlockWallCorner02",
+      "ownership": "generated",
+      "source": "custom/models/ice_walls/ice_wall_corner_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "glass",
+      "note": "Ice block wall module geometry and embedded ice texture; owned by ice_walls.blend and tools/make_ice_walls.py."
+    },
+    {
+      "name": "IceBlockWallCorner03",
+      "ownership": "generated",
+      "source": "custom/models/ice_walls/ice_wall_corner_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "glass",
+      "note": "Ice block wall module geometry and embedded ice texture; owned by ice_walls.blend and tools/make_ice_walls.py."
+    },
+    {
+      "name": "IceBlockWallCorner04",
+      "ownership": "generated",
+      "source": "custom/models/ice_walls/ice_wall_corner_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "glass",
+      "note": "Ice block wall module geometry and embedded ice texture; owned by ice_walls.blend and tools/make_ice_walls.py."
+    },
+    {
+      "name": "IceBlockWallEdge01",
+      "ownership": "generated",
+      "source": "custom/models/ice_walls/ice_wall_edge_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "glass",
+      "note": "Ice block wall module geometry and embedded ice texture; owned by ice_walls.blend and tools/make_ice_walls.py."
+    },
+    {
+      "name": "IceBlockWallEdge02",
+      "ownership": "generated",
+      "source": "custom/models/ice_walls/ice_wall_edge_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "glass",
+      "note": "Ice block wall module geometry and embedded ice texture; owned by ice_walls.blend and tools/make_ice_walls.py."
+    },
+    {
+      "name": "IceBlockWallEdge03",
+      "ownership": "generated",
+      "source": "custom/models/ice_walls/ice_wall_edge_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "glass",
+      "note": "Ice block wall module geometry and embedded ice texture; owned by ice_walls.blend and tools/make_ice_walls.py."
+    },
+    {
+      "name": "IceBlockWallEdge04",
+      "ownership": "generated",
+      "source": "custom/models/ice_walls/ice_wall_edge_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "glass",
+      "note": "Ice block wall module geometry and embedded ice texture; owned by ice_walls.blend and tools/make_ice_walls.py."
+    },
+    {
+      "name": "IceBlockWallInterior01",
+      "ownership": "generated",
+      "source": "custom/models/ice_walls/ice_wall_interior_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "glass",
+      "note": "Ice block wall module geometry and embedded ice texture; owned by ice_walls.blend and tools/make_ice_walls.py."
+    },
+    {
+      "name": "IceBlockWallInterior02",
+      "ownership": "generated",
+      "source": "custom/models/ice_walls/ice_wall_interior_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "glass",
+      "note": "Ice block wall module geometry and embedded ice texture; owned by ice_walls.blend and tools/make_ice_walls.py."
+    },
+    {
+      "name": "IceBlockWallInterior03",
+      "ownership": "generated",
+      "source": "custom/models/ice_walls/ice_wall_interior_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "glass",
+      "note": "Ice block wall module geometry and embedded ice texture; owned by ice_walls.blend and tools/make_ice_walls.py."
+    },
+    {
+      "name": "IceBlockWallInterior04",
+      "ownership": "generated",
+      "source": "custom/models/ice_walls/ice_wall_interior_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "glass",
+      "note": "Ice block wall module geometry and embedded ice texture; owned by ice_walls.blend and tools/make_ice_walls.py."
+    },
+    {
+      "name": "PackedSnowWall01",
+      "ownership": "generated",
+      "source": "custom/models/snow_walls/snow_wall_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Packed snow wall module geometry and embedded snow texture; owned by snow_walls.blend and tools/make_snow_walls.py."
+    },
+    {
+      "name": "PackedSnowWall02",
+      "ownership": "generated",
+      "source": "custom/models/snow_walls/snow_wall_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Packed snow wall module geometry and embedded snow texture; owned by snow_walls.blend and tools/make_snow_walls.py."
+    },
+    {
+      "name": "PackedSnowWall03",
+      "ownership": "generated",
+      "source": "custom/models/snow_walls/snow_wall_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Packed snow wall module geometry and embedded snow texture; owned by snow_walls.blend and tools/make_snow_walls.py."
+    },
+    {
+      "name": "PackedSnowWall04",
+      "ownership": "generated",
+      "source": "custom/models/snow_walls/snow_wall_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Packed snow wall module geometry and embedded snow texture; owned by snow_walls.blend and tools/make_snow_walls.py."
+    },
+    {
+      "name": "PackedSnowWallEnd01",
+      "ownership": "generated",
+      "source": "custom/models/snow_walls/snow_wall_end_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Packed snow wall module geometry and embedded snow texture; owned by snow_walls.blend and tools/make_snow_walls.py."
+    },
+    {
+      "name": "PackedSnowWallEnd02",
+      "ownership": "generated",
+      "source": "custom/models/snow_walls/snow_wall_end_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Packed snow wall module geometry and embedded snow texture; owned by snow_walls.blend and tools/make_snow_walls.py."
+    },
+    {
+      "name": "PackedSnowWallEnd03",
+      "ownership": "generated",
+      "source": "custom/models/snow_walls/snow_wall_end_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Packed snow wall module geometry and embedded snow texture; owned by snow_walls.blend and tools/make_snow_walls.py."
+    },
+    {
+      "name": "PackedSnowWallEnd04",
+      "ownership": "generated",
+      "source": "custom/models/snow_walls/snow_wall_end_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Packed snow wall module geometry and embedded snow texture; owned by snow_walls.blend and tools/make_snow_walls.py."
+    },
+    {
+      "name": "PackedSnowWallStrip01",
+      "ownership": "generated",
+      "source": "custom/models/snow_walls/snow_wall_strip_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Packed snow wall module geometry and embedded snow texture; owned by snow_walls.blend and tools/make_snow_walls.py."
+    },
+    {
+      "name": "PackedSnowWallStrip02",
+      "ownership": "generated",
+      "source": "custom/models/snow_walls/snow_wall_strip_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Packed snow wall module geometry and embedded snow texture; owned by snow_walls.blend and tools/make_snow_walls.py."
+    },
+    {
+      "name": "PackedSnowWallStrip03",
+      "ownership": "generated",
+      "source": "custom/models/snow_walls/snow_wall_strip_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Packed snow wall module geometry and embedded snow texture; owned by snow_walls.blend and tools/make_snow_walls.py."
+    },
+    {
+      "name": "PackedSnowWallStrip04",
+      "ownership": "generated",
+      "source": "custom/models/snow_walls/snow_wall_strip_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Packed snow wall module geometry and embedded snow texture; owned by snow_walls.blend and tools/make_snow_walls.py."
+    },
+    {
+      "name": "PackedSnowWallCorner01",
+      "ownership": "generated",
+      "source": "custom/models/snow_walls/snow_wall_corner_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Packed snow wall module geometry and embedded snow texture; owned by snow_walls.blend and tools/make_snow_walls.py."
+    },
+    {
+      "name": "PackedSnowWallCorner02",
+      "ownership": "generated",
+      "source": "custom/models/snow_walls/snow_wall_corner_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Packed snow wall module geometry and embedded snow texture; owned by snow_walls.blend and tools/make_snow_walls.py."
+    },
+    {
+      "name": "PackedSnowWallCorner03",
+      "ownership": "generated",
+      "source": "custom/models/snow_walls/snow_wall_corner_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Packed snow wall module geometry and embedded snow texture; owned by snow_walls.blend and tools/make_snow_walls.py."
+    },
+    {
+      "name": "PackedSnowWallCorner04",
+      "ownership": "generated",
+      "source": "custom/models/snow_walls/snow_wall_corner_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Packed snow wall module geometry and embedded snow texture; owned by snow_walls.blend and tools/make_snow_walls.py."
+    },
+    {
+      "name": "PackedSnowWallEdge01",
+      "ownership": "generated",
+      "source": "custom/models/snow_walls/snow_wall_edge_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Packed snow wall module geometry and embedded snow texture; owned by snow_walls.blend and tools/make_snow_walls.py."
+    },
+    {
+      "name": "PackedSnowWallEdge02",
+      "ownership": "generated",
+      "source": "custom/models/snow_walls/snow_wall_edge_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Packed snow wall module geometry and embedded snow texture; owned by snow_walls.blend and tools/make_snow_walls.py."
+    },
+    {
+      "name": "PackedSnowWallEdge03",
+      "ownership": "generated",
+      "source": "custom/models/snow_walls/snow_wall_edge_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Packed snow wall module geometry and embedded snow texture; owned by snow_walls.blend and tools/make_snow_walls.py."
+    },
+    {
+      "name": "PackedSnowWallEdge04",
+      "ownership": "generated",
+      "source": "custom/models/snow_walls/snow_wall_edge_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Packed snow wall module geometry and embedded snow texture; owned by snow_walls.blend and tools/make_snow_walls.py."
+    },
+    {
+      "name": "PackedSnowWallInterior01",
+      "ownership": "generated",
+      "source": "custom/models/snow_walls/snow_wall_interior_01.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Packed snow wall module geometry and embedded snow texture; owned by snow_walls.blend and tools/make_snow_walls.py."
+    },
+    {
+      "name": "PackedSnowWallInterior02",
+      "ownership": "generated",
+      "source": "custom/models/snow_walls/snow_wall_interior_02.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Packed snow wall module geometry and embedded snow texture; owned by snow_walls.blend and tools/make_snow_walls.py."
+    },
+    {
+      "name": "PackedSnowWallInterior03",
+      "ownership": "generated",
+      "source": "custom/models/snow_walls/snow_wall_interior_03.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Packed snow wall module geometry and embedded snow texture; owned by snow_walls.blend and tools/make_snow_walls.py."
+    },
+    {
+      "name": "PackedSnowWallInterior04",
+      "ownership": "generated",
+      "source": "custom/models/snow_walls/snow_wall_interior_04.glb",
+      "skip": null,
+      "surface_rule": "per-material",
+      "preserve_factors": true,
+      "default_surface": "paper",
+      "note": "Packed snow wall module geometry and embedded snow texture; owned by snow_walls.blend and tools/make_snow_walls.py."
+    },
+    {
       "name": "Stone",
       "ownership": "generated",
       "source": "custom/models/chunky_boulder.glb",

@@ -1596,6 +1596,1326 @@
       }
     },
     {
+      "name": "LogPalisadeWall01",
+      "source": "custom/models/palisade_walls/palisade_wall_01.glb",
+      "output": "custom/pbr/models/LogPalisadeWall01.glb",
+      "triangles": 6865,
+      "source_vertices": 4921,
+      "output_vertices": 6785,
+      "surface_triangles": {
+        "wood": 6865
+      }
+    },
+    {
+      "name": "LogPalisadeWall02",
+      "source": "custom/models/palisade_walls/palisade_wall_02.glb",
+      "output": "custom/pbr/models/LogPalisadeWall02.glb",
+      "triangles": 6865,
+      "source_vertices": 4921,
+      "output_vertices": 6767,
+      "surface_triangles": {
+        "wood": 6865
+      }
+    },
+    {
+      "name": "LogPalisadeWall03",
+      "source": "custom/models/palisade_walls/palisade_wall_03.glb",
+      "output": "custom/pbr/models/LogPalisadeWall03.glb",
+      "triangles": 6865,
+      "source_vertices": 4921,
+      "output_vertices": 6791,
+      "surface_triangles": {
+        "wood": 6865
+      }
+    },
+    {
+      "name": "LogPalisadeWall04",
+      "source": "custom/models/palisade_walls/palisade_wall_04.glb",
+      "output": "custom/pbr/models/LogPalisadeWall04.glb",
+      "triangles": 6865,
+      "source_vertices": 4921,
+      "output_vertices": 6779,
+      "surface_triangles": {
+        "wood": 6865
+      }
+    },
+    {
+      "name": "LogPalisadeWallEnd01",
+      "source": "custom/models/palisade_walls/palisade_wall_end_01.glb",
+      "output": "custom/pbr/models/LogPalisadeWallEnd01.glb",
+      "triangles": 5905,
+      "source_vertices": 4347,
+      "output_vertices": 5883,
+      "surface_triangles": {
+        "wood": 5905
+      }
+    },
+    {
+      "name": "LogPalisadeWallEnd02",
+      "source": "custom/models/palisade_walls/palisade_wall_end_02.glb",
+      "output": "custom/pbr/models/LogPalisadeWallEnd02.glb",
+      "triangles": 5905,
+      "source_vertices": 4347,
+      "output_vertices": 5865,
+      "surface_triangles": {
+        "wood": 5905
+      }
+    },
+    {
+      "name": "LogPalisadeWallEnd03",
+      "source": "custom/models/palisade_walls/palisade_wall_end_03.glb",
+      "output": "custom/pbr/models/LogPalisadeWallEnd03.glb",
+      "triangles": 5905,
+      "source_vertices": 4347,
+      "output_vertices": 5889,
+      "surface_triangles": {
+        "wood": 5905
+      }
+    },
+    {
+      "name": "LogPalisadeWallEnd04",
+      "source": "custom/models/palisade_walls/palisade_wall_end_04.glb",
+      "output": "custom/pbr/models/LogPalisadeWallEnd04.glb",
+      "triangles": 5905,
+      "source_vertices": 4347,
+      "output_vertices": 5877,
+      "surface_triangles": {
+        "wood": 5905
+      }
+    },
+    {
+      "name": "LogPalisadeWallStrip01",
+      "source": "custom/models/palisade_walls/palisade_wall_strip_01.glb",
+      "output": "custom/pbr/models/LogPalisadeWallStrip01.glb",
+      "triangles": 4945,
+      "source_vertices": 3773,
+      "output_vertices": 4981,
+      "surface_triangles": {
+        "wood": 4945
+      }
+    },
+    {
+      "name": "LogPalisadeWallStrip02",
+      "source": "custom/models/palisade_walls/palisade_wall_strip_02.glb",
+      "output": "custom/pbr/models/LogPalisadeWallStrip02.glb",
+      "triangles": 4945,
+      "source_vertices": 3773,
+      "output_vertices": 4963,
+      "surface_triangles": {
+        "wood": 4945
+      }
+    },
+    {
+      "name": "LogPalisadeWallStrip03",
+      "source": "custom/models/palisade_walls/palisade_wall_strip_03.glb",
+      "output": "custom/pbr/models/LogPalisadeWallStrip03.glb",
+      "triangles": 4945,
+      "source_vertices": 3773,
+      "output_vertices": 4987,
+      "surface_triangles": {
+        "wood": 4945
+      }
+    },
+    {
+      "name": "LogPalisadeWallStrip04",
+      "source": "custom/models/palisade_walls/palisade_wall_strip_04.glb",
+      "output": "custom/pbr/models/LogPalisadeWallStrip04.glb",
+      "triangles": 4945,
+      "source_vertices": 3773,
+      "output_vertices": 4975,
+      "surface_triangles": {
+        "wood": 4945
+      }
+    },
+    {
+      "name": "LogPalisadeWallCorner01",
+      "source": "custom/models/palisade_walls/palisade_wall_corner_01.glb",
+      "output": "custom/pbr/models/LogPalisadeWallCorner01.glb",
+      "triangles": 4945,
+      "source_vertices": 3773,
+      "output_vertices": 4981,
+      "surface_triangles": {
+        "wood": 4945
+      }
+    },
+    {
+      "name": "LogPalisadeWallCorner02",
+      "source": "custom/models/palisade_walls/palisade_wall_corner_02.glb",
+      "output": "custom/pbr/models/LogPalisadeWallCorner02.glb",
+      "triangles": 4945,
+      "source_vertices": 3773,
+      "output_vertices": 4963,
+      "surface_triangles": {
+        "wood": 4945
+      }
+    },
+    {
+      "name": "LogPalisadeWallCorner03",
+      "source": "custom/models/palisade_walls/palisade_wall_corner_03.glb",
+      "output": "custom/pbr/models/LogPalisadeWallCorner03.glb",
+      "triangles": 4945,
+      "source_vertices": 3773,
+      "output_vertices": 4987,
+      "surface_triangles": {
+        "wood": 4945
+      }
+    },
+    {
+      "name": "LogPalisadeWallCorner04",
+      "source": "custom/models/palisade_walls/palisade_wall_corner_04.glb",
+      "output": "custom/pbr/models/LogPalisadeWallCorner04.glb",
+      "triangles": 4945,
+      "source_vertices": 3773,
+      "output_vertices": 4975,
+      "surface_triangles": {
+        "wood": 4945
+      }
+    },
+    {
+      "name": "LogPalisadeWallEdge01",
+      "source": "custom/models/palisade_walls/palisade_wall_edge_01.glb",
+      "output": "custom/pbr/models/LogPalisadeWallEdge01.glb",
+      "triangles": 3985,
+      "source_vertices": 3199,
+      "output_vertices": 4079,
+      "surface_triangles": {
+        "wood": 3985
+      }
+    },
+    {
+      "name": "LogPalisadeWallEdge02",
+      "source": "custom/models/palisade_walls/palisade_wall_edge_02.glb",
+      "output": "custom/pbr/models/LogPalisadeWallEdge02.glb",
+      "triangles": 3985,
+      "source_vertices": 3199,
+      "output_vertices": 4061,
+      "surface_triangles": {
+        "wood": 3985
+      }
+    },
+    {
+      "name": "LogPalisadeWallEdge03",
+      "source": "custom/models/palisade_walls/palisade_wall_edge_03.glb",
+      "output": "custom/pbr/models/LogPalisadeWallEdge03.glb",
+      "triangles": 3985,
+      "source_vertices": 3199,
+      "output_vertices": 4085,
+      "surface_triangles": {
+        "wood": 3985
+      }
+    },
+    {
+      "name": "LogPalisadeWallEdge04",
+      "source": "custom/models/palisade_walls/palisade_wall_edge_04.glb",
+      "output": "custom/pbr/models/LogPalisadeWallEdge04.glb",
+      "triangles": 3985,
+      "source_vertices": 3199,
+      "output_vertices": 4073,
+      "surface_triangles": {
+        "wood": 3985
+      }
+    },
+    {
+      "name": "LogPalisadeWallInterior01",
+      "source": "custom/models/palisade_walls/palisade_wall_interior_01.glb",
+      "output": "custom/pbr/models/LogPalisadeWallInterior01.glb",
+      "triangles": 3025,
+      "source_vertices": 2625,
+      "output_vertices": 3177,
+      "surface_triangles": {
+        "wood": 3025
+      }
+    },
+    {
+      "name": "LogPalisadeWallInterior02",
+      "source": "custom/models/palisade_walls/palisade_wall_interior_02.glb",
+      "output": "custom/pbr/models/LogPalisadeWallInterior02.glb",
+      "triangles": 3025,
+      "source_vertices": 2625,
+      "output_vertices": 3159,
+      "surface_triangles": {
+        "wood": 3025
+      }
+    },
+    {
+      "name": "LogPalisadeWallInterior03",
+      "source": "custom/models/palisade_walls/palisade_wall_interior_03.glb",
+      "output": "custom/pbr/models/LogPalisadeWallInterior03.glb",
+      "triangles": 3025,
+      "source_vertices": 2625,
+      "output_vertices": 3183,
+      "surface_triangles": {
+        "wood": 3025
+      }
+    },
+    {
+      "name": "LogPalisadeWallInterior04",
+      "source": "custom/models/palisade_walls/palisade_wall_interior_04.glb",
+      "output": "custom/pbr/models/LogPalisadeWallInterior04.glb",
+      "triangles": 3025,
+      "source_vertices": 2625,
+      "output_vertices": 3171,
+      "surface_triangles": {
+        "wood": 3025
+      }
+    },
+    {
+      "name": "AdobeWall01",
+      "source": "custom/models/adobe_walls/adobe_wall_01.glb",
+      "output": "custom/pbr/models/AdobeWall01.glb",
+      "triangles": 6848,
+      "source_vertices": 3971,
+      "output_vertices": 4351,
+      "surface_triangles": {
+        "paper": 6848
+      }
+    },
+    {
+      "name": "AdobeWall02",
+      "source": "custom/models/adobe_walls/adobe_wall_02.glb",
+      "output": "custom/pbr/models/AdobeWall02.glb",
+      "triangles": 6848,
+      "source_vertices": 3980,
+      "output_vertices": 4370,
+      "surface_triangles": {
+        "paper": 6848
+      }
+    },
+    {
+      "name": "AdobeWall03",
+      "source": "custom/models/adobe_walls/adobe_wall_03.glb",
+      "output": "custom/pbr/models/AdobeWall03.glb",
+      "triangles": 6898,
+      "source_vertices": 4023,
+      "output_vertices": 4422,
+      "surface_triangles": {
+        "paper": 6898
+      }
+    },
+    {
+      "name": "AdobeWall04",
+      "source": "custom/models/adobe_walls/adobe_wall_04.glb",
+      "output": "custom/pbr/models/AdobeWall04.glb",
+      "triangles": 6748,
+      "source_vertices": 3889,
+      "output_vertices": 4256,
+      "surface_triangles": {
+        "paper": 6748
+      }
+    },
+    {
+      "name": "AdobeWallEnd01",
+      "source": "custom/models/adobe_walls/adobe_wall_end_01.glb",
+      "output": "custom/pbr/models/AdobeWallEnd01.glb",
+      "triangles": 5690,
+      "source_vertices": 3300,
+      "output_vertices": 3594,
+      "surface_triangles": {
+        "paper": 5690
+      }
+    },
+    {
+      "name": "AdobeWallEnd02",
+      "source": "custom/models/adobe_walls/adobe_wall_end_02.glb",
+      "output": "custom/pbr/models/AdobeWallEnd02.glb",
+      "triangles": 5640,
+      "source_vertices": 3260,
+      "output_vertices": 3544,
+      "surface_triangles": {
+        "paper": 5640
+      }
+    },
+    {
+      "name": "AdobeWallEnd03",
+      "source": "custom/models/adobe_walls/adobe_wall_end_03.glb",
+      "output": "custom/pbr/models/AdobeWallEnd03.glb",
+      "triangles": 5690,
+      "source_vertices": 3299,
+      "output_vertices": 3599,
+      "surface_triangles": {
+        "paper": 5690
+      }
+    },
+    {
+      "name": "AdobeWallEnd04",
+      "source": "custom/models/adobe_walls/adobe_wall_end_04.glb",
+      "output": "custom/pbr/models/AdobeWallEnd04.glb",
+      "triangles": 5640,
+      "source_vertices": 3254,
+      "output_vertices": 3524,
+      "surface_triangles": {
+        "paper": 5640
+      }
+    },
+    {
+      "name": "AdobeWallStrip01",
+      "source": "custom/models/adobe_walls/adobe_wall_strip_01.glb",
+      "output": "custom/pbr/models/AdobeWallStrip01.glb",
+      "triangles": 4482,
+      "source_vertices": 2581,
+      "output_vertices": 2739,
+      "surface_triangles": {
+        "paper": 4482
+      }
+    },
+    {
+      "name": "AdobeWallStrip02",
+      "source": "custom/models/adobe_walls/adobe_wall_strip_02.glb",
+      "output": "custom/pbr/models/AdobeWallStrip02.glb",
+      "triangles": 4432,
+      "source_vertices": 2540,
+      "output_vertices": 2694,
+      "surface_triangles": {
+        "paper": 4432
+      }
+    },
+    {
+      "name": "AdobeWallStrip03",
+      "source": "custom/models/adobe_walls/adobe_wall_strip_03.glb",
+      "output": "custom/pbr/models/AdobeWallStrip03.glb",
+      "triangles": 4482,
+      "source_vertices": 2581,
+      "output_vertices": 2746,
+      "surface_triangles": {
+        "paper": 4482
+      }
+    },
+    {
+      "name": "AdobeWallStrip04",
+      "source": "custom/models/adobe_walls/adobe_wall_strip_04.glb",
+      "output": "custom/pbr/models/AdobeWallStrip04.glb",
+      "triangles": 4532,
+      "source_vertices": 2628,
+      "output_vertices": 2795,
+      "surface_triangles": {
+        "paper": 4532
+      }
+    },
+    {
+      "name": "AdobeWallCorner01",
+      "source": "custom/models/adobe_walls/adobe_wall_corner_01.glb",
+      "output": "custom/pbr/models/AdobeWallCorner01.glb",
+      "triangles": 4482,
+      "source_vertices": 2594,
+      "output_vertices": 2772,
+      "surface_triangles": {
+        "paper": 4482
+      }
+    },
+    {
+      "name": "AdobeWallCorner02",
+      "source": "custom/models/adobe_walls/adobe_wall_corner_02.glb",
+      "output": "custom/pbr/models/AdobeWallCorner02.glb",
+      "triangles": 4432,
+      "source_vertices": 2549,
+      "output_vertices": 2722,
+      "surface_triangles": {
+        "paper": 4432
+      }
+    },
+    {
+      "name": "AdobeWallCorner03",
+      "source": "custom/models/adobe_walls/adobe_wall_corner_03.glb",
+      "output": "custom/pbr/models/AdobeWallCorner03.glb",
+      "triangles": 4482,
+      "source_vertices": 2597,
+      "output_vertices": 2782,
+      "surface_triangles": {
+        "paper": 4482
+      }
+    },
+    {
+      "name": "AdobeWallCorner04",
+      "source": "custom/models/adobe_walls/adobe_wall_corner_04.glb",
+      "output": "custom/pbr/models/AdobeWallCorner04.glb",
+      "triangles": 4532,
+      "source_vertices": 2639,
+      "output_vertices": 2825,
+      "surface_triangles": {
+        "paper": 4532
+      }
+    },
+    {
+      "name": "AdobeWallEdge01",
+      "source": "custom/models/adobe_walls/adobe_wall_edge_01.glb",
+      "output": "custom/pbr/models/AdobeWallEdge01.glb",
+      "triangles": 3274,
+      "source_vertices": 1840,
+      "output_vertices": 1927,
+      "surface_triangles": {
+        "paper": 3274
+      }
+    },
+    {
+      "name": "AdobeWallEdge02",
+      "source": "custom/models/adobe_walls/adobe_wall_edge_02.glb",
+      "output": "custom/pbr/models/AdobeWallEdge02.glb",
+      "triangles": 3274,
+      "source_vertices": 1842,
+      "output_vertices": 1923,
+      "surface_triangles": {
+        "paper": 3274
+      }
+    },
+    {
+      "name": "AdobeWallEdge03",
+      "source": "custom/models/adobe_walls/adobe_wall_edge_03.glb",
+      "output": "custom/pbr/models/AdobeWallEdge03.glb",
+      "triangles": 3274,
+      "source_vertices": 1840,
+      "output_vertices": 1927,
+      "surface_triangles": {
+        "paper": 3274
+      }
+    },
+    {
+      "name": "AdobeWallEdge04",
+      "source": "custom/models/adobe_walls/adobe_wall_edge_04.glb",
+      "output": "custom/pbr/models/AdobeWallEdge04.glb",
+      "triangles": 3324,
+      "source_vertices": 1885,
+      "output_vertices": 1979,
+      "surface_triangles": {
+        "paper": 3324
+      }
+    },
+    {
+      "name": "AdobeWallInterior01",
+      "source": "custom/models/adobe_walls/adobe_wall_interior_01.glb",
+      "output": "custom/pbr/models/AdobeWallInterior01.glb",
+      "triangles": 2116,
+      "source_vertices": 1152,
+      "output_vertices": 1152,
+      "surface_triangles": {
+        "paper": 2116
+      }
+    },
+    {
+      "name": "AdobeWallInterior02",
+      "source": "custom/models/adobe_walls/adobe_wall_interior_02.glb",
+      "output": "custom/pbr/models/AdobeWallInterior02.glb",
+      "triangles": 2116,
+      "source_vertices": 1152,
+      "output_vertices": 1152,
+      "surface_triangles": {
+        "paper": 2116
+      }
+    },
+    {
+      "name": "AdobeWallInterior03",
+      "source": "custom/models/adobe_walls/adobe_wall_interior_03.glb",
+      "output": "custom/pbr/models/AdobeWallInterior03.glb",
+      "triangles": 2116,
+      "source_vertices": 1152,
+      "output_vertices": 1152,
+      "surface_triangles": {
+        "paper": 2116
+      }
+    },
+    {
+      "name": "AdobeWallInterior04",
+      "source": "custom/models/adobe_walls/adobe_wall_interior_04.glb",
+      "output": "custom/pbr/models/AdobeWallInterior04.glb",
+      "triangles": 2116,
+      "source_vertices": 1152,
+      "output_vertices": 1152,
+      "surface_triangles": {
+        "paper": 2116
+      }
+    },
+    {
+      "name": "StackedSlateWall01",
+      "source": "custom/models/slate_walls/slate_wall_01.glb",
+      "output": "custom/pbr/models/StackedSlateWall01.glb",
+      "triangles": 2652,
+      "source_vertices": 5784,
+      "output_vertices": 5786,
+      "surface_triangles": {
+        "stone": 2652
+      }
+    },
+    {
+      "name": "StackedSlateWall02",
+      "source": "custom/models/slate_walls/slate_wall_02.glb",
+      "output": "custom/pbr/models/StackedSlateWall02.glb",
+      "triangles": 2432,
+      "source_vertices": 5304,
+      "output_vertices": 5304,
+      "surface_triangles": {
+        "stone": 2432
+      }
+    },
+    {
+      "name": "StackedSlateWall03",
+      "source": "custom/models/slate_walls/slate_wall_03.glb",
+      "output": "custom/pbr/models/StackedSlateWall03.glb",
+      "triangles": 2520,
+      "source_vertices": 5496,
+      "output_vertices": 5498,
+      "surface_triangles": {
+        "stone": 2520
+      }
+    },
+    {
+      "name": "StackedSlateWall04",
+      "source": "custom/models/slate_walls/slate_wall_04.glb",
+      "output": "custom/pbr/models/StackedSlateWall04.glb",
+      "triangles": 2828,
+      "source_vertices": 6168,
+      "output_vertices": 6168,
+      "surface_triangles": {
+        "stone": 2828
+      }
+    },
+    {
+      "name": "StackedSlateWallEnd01",
+      "source": "custom/models/slate_walls/slate_wall_end_01.glb",
+      "output": "custom/pbr/models/StackedSlateWallEnd01.glb",
+      "triangles": 2652,
+      "source_vertices": 5784,
+      "output_vertices": 5784,
+      "surface_triangles": {
+        "stone": 2652
+      }
+    },
+    {
+      "name": "StackedSlateWallEnd02",
+      "source": "custom/models/slate_walls/slate_wall_end_02.glb",
+      "output": "custom/pbr/models/StackedSlateWallEnd02.glb",
+      "triangles": 2432,
+      "source_vertices": 5304,
+      "output_vertices": 5304,
+      "surface_triangles": {
+        "stone": 2432
+      }
+    },
+    {
+      "name": "StackedSlateWallEnd03",
+      "source": "custom/models/slate_walls/slate_wall_end_03.glb",
+      "output": "custom/pbr/models/StackedSlateWallEnd03.glb",
+      "triangles": 2520,
+      "source_vertices": 5496,
+      "output_vertices": 5498,
+      "surface_triangles": {
+        "stone": 2520
+      }
+    },
+    {
+      "name": "StackedSlateWallEnd04",
+      "source": "custom/models/slate_walls/slate_wall_end_04.glb",
+      "output": "custom/pbr/models/StackedSlateWallEnd04.glb",
+      "triangles": 2828,
+      "source_vertices": 6168,
+      "output_vertices": 6168,
+      "surface_triangles": {
+        "stone": 2828
+      }
+    },
+    {
+      "name": "StackedSlateWallStrip01",
+      "source": "custom/models/slate_walls/slate_wall_strip_01.glb",
+      "output": "custom/pbr/models/StackedSlateWallStrip01.glb",
+      "triangles": 2652,
+      "source_vertices": 5784,
+      "output_vertices": 5786,
+      "surface_triangles": {
+        "stone": 2652
+      }
+    },
+    {
+      "name": "StackedSlateWallStrip02",
+      "source": "custom/models/slate_walls/slate_wall_strip_02.glb",
+      "output": "custom/pbr/models/StackedSlateWallStrip02.glb",
+      "triangles": 2432,
+      "source_vertices": 5304,
+      "output_vertices": 5306,
+      "surface_triangles": {
+        "stone": 2432
+      }
+    },
+    {
+      "name": "StackedSlateWallStrip03",
+      "source": "custom/models/slate_walls/slate_wall_strip_03.glb",
+      "output": "custom/pbr/models/StackedSlateWallStrip03.glb",
+      "triangles": 2520,
+      "source_vertices": 5496,
+      "output_vertices": 5502,
+      "surface_triangles": {
+        "stone": 2520
+      }
+    },
+    {
+      "name": "StackedSlateWallStrip04",
+      "source": "custom/models/slate_walls/slate_wall_strip_04.glb",
+      "output": "custom/pbr/models/StackedSlateWallStrip04.glb",
+      "triangles": 2828,
+      "source_vertices": 6168,
+      "output_vertices": 6172,
+      "surface_triangles": {
+        "stone": 2828
+      }
+    },
+    {
+      "name": "StackedSlateWallCorner01",
+      "source": "custom/models/slate_walls/slate_wall_corner_01.glb",
+      "output": "custom/pbr/models/StackedSlateWallCorner01.glb",
+      "triangles": 2652,
+      "source_vertices": 5784,
+      "output_vertices": 5784,
+      "surface_triangles": {
+        "stone": 2652
+      }
+    },
+    {
+      "name": "StackedSlateWallCorner02",
+      "source": "custom/models/slate_walls/slate_wall_corner_02.glb",
+      "output": "custom/pbr/models/StackedSlateWallCorner02.glb",
+      "triangles": 2432,
+      "source_vertices": 5304,
+      "output_vertices": 5310,
+      "surface_triangles": {
+        "stone": 2432
+      }
+    },
+    {
+      "name": "StackedSlateWallCorner03",
+      "source": "custom/models/slate_walls/slate_wall_corner_03.glb",
+      "output": "custom/pbr/models/StackedSlateWallCorner03.glb",
+      "triangles": 2520,
+      "source_vertices": 5496,
+      "output_vertices": 5502,
+      "surface_triangles": {
+        "stone": 2520
+      }
+    },
+    {
+      "name": "StackedSlateWallCorner04",
+      "source": "custom/models/slate_walls/slate_wall_corner_04.glb",
+      "output": "custom/pbr/models/StackedSlateWallCorner04.glb",
+      "triangles": 2828,
+      "source_vertices": 6168,
+      "output_vertices": 6170,
+      "surface_triangles": {
+        "stone": 2828
+      }
+    },
+    {
+      "name": "StackedSlateWallEdge01",
+      "source": "custom/models/slate_walls/slate_wall_edge_01.glb",
+      "output": "custom/pbr/models/StackedSlateWallEdge01.glb",
+      "triangles": 2652,
+      "source_vertices": 5784,
+      "output_vertices": 5784,
+      "surface_triangles": {
+        "stone": 2652
+      }
+    },
+    {
+      "name": "StackedSlateWallEdge02",
+      "source": "custom/models/slate_walls/slate_wall_edge_02.glb",
+      "output": "custom/pbr/models/StackedSlateWallEdge02.glb",
+      "triangles": 2432,
+      "source_vertices": 5304,
+      "output_vertices": 5312,
+      "surface_triangles": {
+        "stone": 2432
+      }
+    },
+    {
+      "name": "StackedSlateWallEdge03",
+      "source": "custom/models/slate_walls/slate_wall_edge_03.glb",
+      "output": "custom/pbr/models/StackedSlateWallEdge03.glb",
+      "triangles": 2520,
+      "source_vertices": 5496,
+      "output_vertices": 5502,
+      "surface_triangles": {
+        "stone": 2520
+      }
+    },
+    {
+      "name": "StackedSlateWallEdge04",
+      "source": "custom/models/slate_walls/slate_wall_edge_04.glb",
+      "output": "custom/pbr/models/StackedSlateWallEdge04.glb",
+      "triangles": 2828,
+      "source_vertices": 6168,
+      "output_vertices": 6170,
+      "surface_triangles": {
+        "stone": 2828
+      }
+    },
+    {
+      "name": "StackedSlateWallInterior01",
+      "source": "custom/models/slate_walls/slate_wall_interior_01.glb",
+      "output": "custom/pbr/models/StackedSlateWallInterior01.glb",
+      "triangles": 2652,
+      "source_vertices": 5784,
+      "output_vertices": 5784,
+      "surface_triangles": {
+        "stone": 2652
+      }
+    },
+    {
+      "name": "StackedSlateWallInterior02",
+      "source": "custom/models/slate_walls/slate_wall_interior_02.glb",
+      "output": "custom/pbr/models/StackedSlateWallInterior02.glb",
+      "triangles": 2432,
+      "source_vertices": 5304,
+      "output_vertices": 5308,
+      "surface_triangles": {
+        "stone": 2432
+      }
+    },
+    {
+      "name": "StackedSlateWallInterior03",
+      "source": "custom/models/slate_walls/slate_wall_interior_03.glb",
+      "output": "custom/pbr/models/StackedSlateWallInterior03.glb",
+      "triangles": 2520,
+      "source_vertices": 5496,
+      "output_vertices": 5508,
+      "surface_triangles": {
+        "stone": 2520
+      }
+    },
+    {
+      "name": "StackedSlateWallInterior04",
+      "source": "custom/models/slate_walls/slate_wall_interior_04.glb",
+      "output": "custom/pbr/models/StackedSlateWallInterior04.glb",
+      "triangles": 2828,
+      "source_vertices": 6168,
+      "output_vertices": 6172,
+      "surface_triangles": {
+        "stone": 2828
+      }
+    },
+    {
+      "name": "IceBlockWall01",
+      "source": "custom/models/ice_walls/ice_wall_01.glb",
+      "output": "custom/pbr/models/IceBlockWall01.glb",
+      "triangles": 876,
+      "source_vertices": 1752,
+      "output_vertices": 1752,
+      "surface_triangles": {
+        "glass": 876
+      }
+    },
+    {
+      "name": "IceBlockWall02",
+      "source": "custom/models/ice_walls/ice_wall_02.glb",
+      "output": "custom/pbr/models/IceBlockWall02.glb",
+      "triangles": 1092,
+      "source_vertices": 2184,
+      "output_vertices": 2184,
+      "surface_triangles": {
+        "glass": 1092
+      }
+    },
+    {
+      "name": "IceBlockWall03",
+      "source": "custom/models/ice_walls/ice_wall_03.glb",
+      "output": "custom/pbr/models/IceBlockWall03.glb",
+      "triangles": 876,
+      "source_vertices": 1752,
+      "output_vertices": 1752,
+      "surface_triangles": {
+        "glass": 876
+      }
+    },
+    {
+      "name": "IceBlockWall04",
+      "source": "custom/models/ice_walls/ice_wall_04.glb",
+      "output": "custom/pbr/models/IceBlockWall04.glb",
+      "triangles": 1092,
+      "source_vertices": 2184,
+      "output_vertices": 2184,
+      "surface_triangles": {
+        "glass": 1092
+      }
+    },
+    {
+      "name": "IceBlockWallEnd01",
+      "source": "custom/models/ice_walls/ice_wall_end_01.glb",
+      "output": "custom/pbr/models/IceBlockWallEnd01.glb",
+      "triangles": 876,
+      "source_vertices": 1752,
+      "output_vertices": 1752,
+      "surface_triangles": {
+        "glass": 876
+      }
+    },
+    {
+      "name": "IceBlockWallEnd02",
+      "source": "custom/models/ice_walls/ice_wall_end_02.glb",
+      "output": "custom/pbr/models/IceBlockWallEnd02.glb",
+      "triangles": 1092,
+      "source_vertices": 2184,
+      "output_vertices": 2184,
+      "surface_triangles": {
+        "glass": 1092
+      }
+    },
+    {
+      "name": "IceBlockWallEnd03",
+      "source": "custom/models/ice_walls/ice_wall_end_03.glb",
+      "output": "custom/pbr/models/IceBlockWallEnd03.glb",
+      "triangles": 876,
+      "source_vertices": 1752,
+      "output_vertices": 1752,
+      "surface_triangles": {
+        "glass": 876
+      }
+    },
+    {
+      "name": "IceBlockWallEnd04",
+      "source": "custom/models/ice_walls/ice_wall_end_04.glb",
+      "output": "custom/pbr/models/IceBlockWallEnd04.glb",
+      "triangles": 1092,
+      "source_vertices": 2184,
+      "output_vertices": 2184,
+      "surface_triangles": {
+        "glass": 1092
+      }
+    },
+    {
+      "name": "IceBlockWallStrip01",
+      "source": "custom/models/ice_walls/ice_wall_strip_01.glb",
+      "output": "custom/pbr/models/IceBlockWallStrip01.glb",
+      "triangles": 876,
+      "source_vertices": 1752,
+      "output_vertices": 1752,
+      "surface_triangles": {
+        "glass": 876
+      }
+    },
+    {
+      "name": "IceBlockWallStrip02",
+      "source": "custom/models/ice_walls/ice_wall_strip_02.glb",
+      "output": "custom/pbr/models/IceBlockWallStrip02.glb",
+      "triangles": 1092,
+      "source_vertices": 2184,
+      "output_vertices": 2184,
+      "surface_triangles": {
+        "glass": 1092
+      }
+    },
+    {
+      "name": "IceBlockWallStrip03",
+      "source": "custom/models/ice_walls/ice_wall_strip_03.glb",
+      "output": "custom/pbr/models/IceBlockWallStrip03.glb",
+      "triangles": 876,
+      "source_vertices": 1752,
+      "output_vertices": 1752,
+      "surface_triangles": {
+        "glass": 876
+      }
+    },
+    {
+      "name": "IceBlockWallStrip04",
+      "source": "custom/models/ice_walls/ice_wall_strip_04.glb",
+      "output": "custom/pbr/models/IceBlockWallStrip04.glb",
+      "triangles": 1092,
+      "source_vertices": 2184,
+      "output_vertices": 2184,
+      "surface_triangles": {
+        "glass": 1092
+      }
+    },
+    {
+      "name": "IceBlockWallCorner01",
+      "source": "custom/models/ice_walls/ice_wall_corner_01.glb",
+      "output": "custom/pbr/models/IceBlockWallCorner01.glb",
+      "triangles": 876,
+      "source_vertices": 1752,
+      "output_vertices": 1752,
+      "surface_triangles": {
+        "glass": 876
+      }
+    },
+    {
+      "name": "IceBlockWallCorner02",
+      "source": "custom/models/ice_walls/ice_wall_corner_02.glb",
+      "output": "custom/pbr/models/IceBlockWallCorner02.glb",
+      "triangles": 1092,
+      "source_vertices": 2184,
+      "output_vertices": 2184,
+      "surface_triangles": {
+        "glass": 1092
+      }
+    },
+    {
+      "name": "IceBlockWallCorner03",
+      "source": "custom/models/ice_walls/ice_wall_corner_03.glb",
+      "output": "custom/pbr/models/IceBlockWallCorner03.glb",
+      "triangles": 876,
+      "source_vertices": 1752,
+      "output_vertices": 1752,
+      "surface_triangles": {
+        "glass": 876
+      }
+    },
+    {
+      "name": "IceBlockWallCorner04",
+      "source": "custom/models/ice_walls/ice_wall_corner_04.glb",
+      "output": "custom/pbr/models/IceBlockWallCorner04.glb",
+      "triangles": 1092,
+      "source_vertices": 2184,
+      "output_vertices": 2184,
+      "surface_triangles": {
+        "glass": 1092
+      }
+    },
+    {
+      "name": "IceBlockWallEdge01",
+      "source": "custom/models/ice_walls/ice_wall_edge_01.glb",
+      "output": "custom/pbr/models/IceBlockWallEdge01.glb",
+      "triangles": 876,
+      "source_vertices": 1752,
+      "output_vertices": 1752,
+      "surface_triangles": {
+        "glass": 876
+      }
+    },
+    {
+      "name": "IceBlockWallEdge02",
+      "source": "custom/models/ice_walls/ice_wall_edge_02.glb",
+      "output": "custom/pbr/models/IceBlockWallEdge02.glb",
+      "triangles": 1092,
+      "source_vertices": 2184,
+      "output_vertices": 2184,
+      "surface_triangles": {
+        "glass": 1092
+      }
+    },
+    {
+      "name": "IceBlockWallEdge03",
+      "source": "custom/models/ice_walls/ice_wall_edge_03.glb",
+      "output": "custom/pbr/models/IceBlockWallEdge03.glb",
+      "triangles": 876,
+      "source_vertices": 1752,
+      "output_vertices": 1752,
+      "surface_triangles": {
+        "glass": 876
+      }
+    },
+    {
+      "name": "IceBlockWallEdge04",
+      "source": "custom/models/ice_walls/ice_wall_edge_04.glb",
+      "output": "custom/pbr/models/IceBlockWallEdge04.glb",
+      "triangles": 1092,
+      "source_vertices": 2184,
+      "output_vertices": 2184,
+      "surface_triangles": {
+        "glass": 1092
+      }
+    },
+    {
+      "name": "IceBlockWallInterior01",
+      "source": "custom/models/ice_walls/ice_wall_interior_01.glb",
+      "output": "custom/pbr/models/IceBlockWallInterior01.glb",
+      "triangles": 876,
+      "source_vertices": 1752,
+      "output_vertices": 1752,
+      "surface_triangles": {
+        "glass": 876
+      }
+    },
+    {
+      "name": "IceBlockWallInterior02",
+      "source": "custom/models/ice_walls/ice_wall_interior_02.glb",
+      "output": "custom/pbr/models/IceBlockWallInterior02.glb",
+      "triangles": 1092,
+      "source_vertices": 2184,
+      "output_vertices": 2184,
+      "surface_triangles": {
+        "glass": 1092
+      }
+    },
+    {
+      "name": "IceBlockWallInterior03",
+      "source": "custom/models/ice_walls/ice_wall_interior_03.glb",
+      "output": "custom/pbr/models/IceBlockWallInterior03.glb",
+      "triangles": 876,
+      "source_vertices": 1752,
+      "output_vertices": 1752,
+      "surface_triangles": {
+        "glass": 876
+      }
+    },
+    {
+      "name": "IceBlockWallInterior04",
+      "source": "custom/models/ice_walls/ice_wall_interior_04.glb",
+      "output": "custom/pbr/models/IceBlockWallInterior04.glb",
+      "triangles": 1092,
+      "source_vertices": 2184,
+      "output_vertices": 2184,
+      "surface_triangles": {
+        "glass": 1092
+      }
+    },
+    {
+      "name": "PackedSnowWall01",
+      "source": "custom/models/snow_walls/snow_wall_01.glb",
+      "output": "custom/pbr/models/PackedSnowWall01.glb",
+      "triangles": 5088,
+      "source_vertices": 4348,
+      "output_vertices": 4912,
+      "surface_triangles": {
+        "paper": 5088
+      }
+    },
+    {
+      "name": "PackedSnowWall02",
+      "source": "custom/models/snow_walls/snow_wall_02.glb",
+      "output": "custom/pbr/models/PackedSnowWall02.glb",
+      "triangles": 4980,
+      "source_vertices": 4256,
+      "output_vertices": 4808,
+      "surface_triangles": {
+        "paper": 4980
+      }
+    },
+    {
+      "name": "PackedSnowWall03",
+      "source": "custom/models/snow_walls/snow_wall_03.glb",
+      "output": "custom/pbr/models/PackedSnowWall03.glb",
+      "triangles": 5088,
+      "source_vertices": 4348,
+      "output_vertices": 4912,
+      "surface_triangles": {
+        "paper": 5088
+      }
+    },
+    {
+      "name": "PackedSnowWall04",
+      "source": "custom/models/snow_walls/snow_wall_04.glb",
+      "output": "custom/pbr/models/PackedSnowWall04.glb",
+      "triangles": 4980,
+      "source_vertices": 4256,
+      "output_vertices": 4808,
+      "surface_triangles": {
+        "paper": 4980
+      }
+    },
+    {
+      "name": "PackedSnowWallEnd01",
+      "source": "custom/models/snow_walls/snow_wall_end_01.glb",
+      "output": "custom/pbr/models/PackedSnowWallEnd01.glb",
+      "triangles": 4332,
+      "source_vertices": 3704,
+      "output_vertices": 4184,
+      "surface_triangles": {
+        "paper": 4332
+      }
+    },
+    {
+      "name": "PackedSnowWallEnd02",
+      "source": "custom/models/snow_walls/snow_wall_end_02.glb",
+      "output": "custom/pbr/models/PackedSnowWallEnd02.glb",
+      "triangles": 4116,
+      "source_vertices": 3520,
+      "output_vertices": 3976,
+      "surface_triangles": {
+        "paper": 4116
+      }
+    },
+    {
+      "name": "PackedSnowWallEnd03",
+      "source": "custom/models/snow_walls/snow_wall_end_03.glb",
+      "output": "custom/pbr/models/PackedSnowWallEnd03.glb",
+      "triangles": 4008,
+      "source_vertices": 3428,
+      "output_vertices": 3872,
+      "surface_triangles": {
+        "paper": 4008
+      }
+    },
+    {
+      "name": "PackedSnowWallEnd04",
+      "source": "custom/models/snow_walls/snow_wall_end_04.glb",
+      "output": "custom/pbr/models/PackedSnowWallEnd04.glb",
+      "triangles": 4116,
+      "source_vertices": 3520,
+      "output_vertices": 3976,
+      "surface_triangles": {
+        "paper": 4116
+      }
+    },
+    {
+      "name": "PackedSnowWallStrip01",
+      "source": "custom/models/snow_walls/snow_wall_strip_01.glb",
+      "output": "custom/pbr/models/PackedSnowWallStrip01.glb",
+      "triangles": 3360,
+      "source_vertices": 2876,
+      "output_vertices": 3248,
+      "surface_triangles": {
+        "paper": 3360
+      }
+    },
+    {
+      "name": "PackedSnowWallStrip02",
+      "source": "custom/models/snow_walls/snow_wall_strip_02.glb",
+      "output": "custom/pbr/models/PackedSnowWallStrip02.glb",
+      "triangles": 3360,
+      "source_vertices": 2876,
+      "output_vertices": 3248,
+      "surface_triangles": {
+        "paper": 3360
+      }
+    },
+    {
+      "name": "PackedSnowWallStrip03",
+      "source": "custom/models/snow_walls/snow_wall_strip_03.glb",
+      "output": "custom/pbr/models/PackedSnowWallStrip03.glb",
+      "triangles": 3468,
+      "source_vertices": 2968,
+      "output_vertices": 3352,
+      "surface_triangles": {
+        "paper": 3468
+      }
+    },
+    {
+      "name": "PackedSnowWallStrip04",
+      "source": "custom/models/snow_walls/snow_wall_strip_04.glb",
+      "output": "custom/pbr/models/PackedSnowWallStrip04.glb",
+      "triangles": 3360,
+      "source_vertices": 2876,
+      "output_vertices": 3248,
+      "surface_triangles": {
+        "paper": 3360
+      }
+    },
+    {
+      "name": "PackedSnowWallCorner01",
+      "source": "custom/models/snow_walls/snow_wall_corner_01.glb",
+      "output": "custom/pbr/models/PackedSnowWallCorner01.glb",
+      "triangles": 3144,
+      "source_vertices": 2692,
+      "output_vertices": 3040,
+      "surface_triangles": {
+        "paper": 3144
+      }
+    },
+    {
+      "name": "PackedSnowWallCorner02",
+      "source": "custom/models/snow_walls/snow_wall_corner_02.glb",
+      "output": "custom/pbr/models/PackedSnowWallCorner02.glb",
+      "triangles": 2928,
+      "source_vertices": 2508,
+      "output_vertices": 2832,
+      "surface_triangles": {
+        "paper": 2928
+      }
+    },
+    {
+      "name": "PackedSnowWallCorner03",
+      "source": "custom/models/snow_walls/snow_wall_corner_03.glb",
+      "output": "custom/pbr/models/PackedSnowWallCorner03.glb",
+      "triangles": 3036,
+      "source_vertices": 2600,
+      "output_vertices": 2936,
+      "surface_triangles": {
+        "paper": 3036
+      }
+    },
+    {
+      "name": "PackedSnowWallCorner04",
+      "source": "custom/models/snow_walls/snow_wall_corner_04.glb",
+      "output": "custom/pbr/models/PackedSnowWallCorner04.glb",
+      "triangles": 2928,
+      "source_vertices": 2508,
+      "output_vertices": 2832,
+      "surface_triangles": {
+        "paper": 2928
+      }
+    },
+    {
+      "name": "PackedSnowWallEdge01",
+      "source": "custom/models/snow_walls/snow_wall_edge_01.glb",
+      "output": "custom/pbr/models/PackedSnowWallEdge01.glb",
+      "triangles": 1956,
+      "source_vertices": 1676,
+      "output_vertices": 1895,
+      "surface_triangles": {
+        "paper": 1956
+      }
+    },
+    {
+      "name": "PackedSnowWallEdge02",
+      "source": "custom/models/snow_walls/snow_wall_edge_02.glb",
+      "output": "custom/pbr/models/PackedSnowWallEdge02.glb",
+      "triangles": 1956,
+      "source_vertices": 1677,
+      "output_vertices": 1895,
+      "surface_triangles": {
+        "paper": 1956
+      }
+    },
+    {
+      "name": "PackedSnowWallEdge03",
+      "source": "custom/models/snow_walls/snow_wall_edge_03.glb",
+      "output": "custom/pbr/models/PackedSnowWallEdge03.glb",
+      "triangles": 1956,
+      "source_vertices": 1676,
+      "output_vertices": 1895,
+      "surface_triangles": {
+        "paper": 1956
+      }
+    },
+    {
+      "name": "PackedSnowWallEdge04",
+      "source": "custom/models/snow_walls/snow_wall_edge_04.glb",
+      "output": "custom/pbr/models/PackedSnowWallEdge04.glb",
+      "triangles": 1848,
+      "source_vertices": 1585,
+      "output_vertices": 1791,
+      "surface_triangles": {
+        "paper": 1848
+      }
+    },
+    {
+      "name": "PackedSnowWallInterior01",
+      "source": "custom/models/snow_walls/snow_wall_interior_01.glb",
+      "output": "custom/pbr/models/PackedSnowWallInterior01.glb",
+      "triangles": 444,
+      "source_vertices": 385,
+      "output_vertices": 438,
+      "surface_triangles": {
+        "paper": 444
+      }
+    },
+    {
+      "name": "PackedSnowWallInterior02",
+      "source": "custom/models/snow_walls/snow_wall_interior_02.glb",
+      "output": "custom/pbr/models/PackedSnowWallInterior02.glb",
+      "triangles": 444,
+      "source_vertices": 386,
+      "output_vertices": 439,
+      "surface_triangles": {
+        "paper": 444
+      }
+    },
+    {
+      "name": "PackedSnowWallInterior03",
+      "source": "custom/models/snow_walls/snow_wall_interior_03.glb",
+      "output": "custom/pbr/models/PackedSnowWallInterior03.glb",
+      "triangles": 444,
+      "source_vertices": 386,
+      "output_vertices": 438,
+      "surface_triangles": {
+        "paper": 444
+      }
+    },
+    {
+      "name": "PackedSnowWallInterior04",
+      "source": "custom/models/snow_walls/snow_wall_interior_04.glb",
+      "output": "custom/pbr/models/PackedSnowWallInterior04.glb",
+      "triangles": 444,
+      "source_vertices": 387,
+      "output_vertices": 438,
+      "surface_triangles": {
+        "paper": 444
+      }
+    },
+    {
       "name": "Stone",
       "source": "custom/models/chunky_boulder.glb",
       "output": "custom/pbr/models/Stone.glb",

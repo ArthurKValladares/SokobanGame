@@ -90,6 +90,31 @@ struct Entry {
                  tr(MakerGuideText::MossyRuinWallPlacement),
                  "obstacle barrier ruins ancient temple moss limestone stone blocks" };
     }
+    if (tileTypeIsLogPalisadeWall(tile)) {
+        return { tr(MakerGuideText::LogPalisadeWallDescription),
+                 tr(MakerGuideText::LogPalisadeWallPlacement),
+                 "obstacle barrier stockade fort timber logs wood stakes rope" };
+    }
+    if (tileTypeIsAdobeWall(tile)) {
+        return { tr(MakerGuideText::AdobeWallDescription),
+                 tr(MakerGuideText::AdobeWallPlacement),
+                 "obstacle barrier desert pueblo mud brick clay plaster vigas" };
+    }
+    if (tileTypeIsStackedSlateWall(tile)) {
+        return { tr(MakerGuideText::StackedSlateWallDescription),
+                 tr(MakerGuideText::StackedSlateWallPlacement),
+                 "obstacle barrier slate stone slabs layered dry stone blue grey mountain" };
+    }
+    if (tileTypeIsIceBlockWall(tile)) {
+        return { tr(MakerGuideText::IceBlockWallDescription),
+                 tr(MakerGuideText::IceBlockWallPlacement),
+                 "obstacle barrier ice frozen winter cold glacier blocks frost" };
+    }
+    if (tileTypeIsPackedSnowWall(tile)) {
+        return { tr(MakerGuideText::PackedSnowWallDescription),
+                 tr(MakerGuideText::PackedSnowWallPlacement),
+                 "obstacle barrier snow winter igloo blocks cold fort" };
+    }
     if (tileTypeIsWall(tile)) {
         return { tr(MakerGuideText::WallDescription),
                  tr(MakerGuideText::WallPlacement),

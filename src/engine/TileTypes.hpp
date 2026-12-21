@@ -164,6 +164,11 @@ inline constexpr std::size_t hedgeWallVariantCount = 4;
 inline constexpr std::size_t sandstoneWallVariantCount = 4;
 inline constexpr std::size_t basaltWallVariantCount = 4;
 inline constexpr std::size_t mossyRuinWallVariantCount = 4;
+inline constexpr std::size_t logPalisadeWallVariantCount = 4;
+inline constexpr std::size_t adobeWallVariantCount = 4;
+inline constexpr std::size_t stackedSlateWallVariantCount = 4;
+inline constexpr std::size_t iceBlockWallVariantCount = 4;
+inline constexpr std::size_t packedSnowWallVariantCount = 4;
 
 [[nodiscard]] constexpr bool tileTypeIsWaterStream(TileType tile)
 {
@@ -242,11 +247,73 @@ inline constexpr std::size_t mossyRuinWallVariantCount = 4;
         : 0U;
 }
 
+[[nodiscard]] constexpr bool tileTypeIsLogPalisadeWall(TileType tile)
+{
+    return tile >= TileType::LogPalisadeWall && tile <= TileType::LogPalisadeWall04;
+}
+
+[[nodiscard]] constexpr uint32_t logPalisadeWallVariantFor(TileType tile)
+{
+    return tileTypeIsLogPalisadeWall(tile)
+        ? static_cast<uint32_t>(tile) - static_cast<uint32_t>(TileType::LogPalisadeWall)
+        : 0U;
+}
+
+[[nodiscard]] constexpr bool tileTypeIsAdobeWall(TileType tile)
+{
+    return tile >= TileType::AdobeWall && tile <= TileType::AdobeWall04;
+}
+
+[[nodiscard]] constexpr uint32_t adobeWallVariantFor(TileType tile)
+{
+    return tileTypeIsAdobeWall(tile)
+        ? static_cast<uint32_t>(tile) - static_cast<uint32_t>(TileType::AdobeWall)
+        : 0U;
+}
+
+[[nodiscard]] constexpr bool tileTypeIsStackedSlateWall(TileType tile)
+{
+    return tile >= TileType::StackedSlateWall && tile <= TileType::StackedSlateWall04;
+}
+
+[[nodiscard]] constexpr uint32_t stackedSlateWallVariantFor(TileType tile)
+{
+    return tileTypeIsStackedSlateWall(tile)
+        ? static_cast<uint32_t>(tile) - static_cast<uint32_t>(TileType::StackedSlateWall)
+        : 0U;
+}
+
+[[nodiscard]] constexpr bool tileTypeIsIceBlockWall(TileType tile)
+{
+    return tile >= TileType::IceBlockWall && tile <= TileType::IceBlockWall04;
+}
+
+[[nodiscard]] constexpr uint32_t iceBlockWallVariantFor(TileType tile)
+{
+    return tileTypeIsIceBlockWall(tile)
+        ? static_cast<uint32_t>(tile) - static_cast<uint32_t>(TileType::IceBlockWall)
+        : 0U;
+}
+
+[[nodiscard]] constexpr bool tileTypeIsPackedSnowWall(TileType tile)
+{
+    return tile >= TileType::PackedSnowWall && tile <= TileType::PackedSnowWall04;
+}
+
+[[nodiscard]] constexpr uint32_t packedSnowWallVariantFor(TileType tile)
+{
+    return tileTypeIsPackedSnowWall(tile)
+        ? static_cast<uint32_t>(tile) - static_cast<uint32_t>(TileType::PackedSnowWall)
+        : 0U;
+}
+
 [[nodiscard]] constexpr bool tileTypeIsWall(TileType tile)
 {
     return tileTypeIsCliffWall(tile) || tileTypeIsHedgeWall(tile) ||
         tileTypeIsSandstoneWall(tile) || tileTypeIsBasaltWall(tile) ||
-        tileTypeIsMossyRuinWall(tile) || tile == TileType::Wall ||
+        tileTypeIsMossyRuinWall(tile) || tileTypeIsLogPalisadeWall(tile) ||
+        tileTypeIsAdobeWall(tile) || tileTypeIsStackedSlateWall(tile) ||
+        tileTypeIsIceBlockWall(tile) || tileTypeIsPackedSnowWall(tile) || tile == TileType::Wall ||
         (tile >= TileType::WallStone02 && tile <= TileType::WallStone08);
 }
 
@@ -491,6 +558,26 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
     TileTypeDefinition { TileType::MossyRuinWall02, '\xa6', "Mossy Ruin Wall 02", { 1.0f, 1.0f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::MossyRuinWall03, '\xa7', "Mossy Ruin Wall 03", { 1.0f, 1.0f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::MossyRuinWall04, '\xa8', "Mossy Ruin Wall 04", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::LogPalisadeWall, '\xa9', "Log Palisade Wall", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::LogPalisadeWall02, '\xaa', "Log Palisade Wall 02", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::LogPalisadeWall03, '\xab', "Log Palisade Wall 03", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::LogPalisadeWall04, '\xac', "Log Palisade Wall 04", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::AdobeWall, '\xad', "Adobe Wall", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::AdobeWall02, '\xae', "Adobe Wall 02", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::AdobeWall03, '\xaf', "Adobe Wall 03", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::AdobeWall04, '\xb0', "Adobe Wall 04", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::StackedSlateWall, '\xb1', "Stacked Slate Wall", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::StackedSlateWall02, '\xb2', "Stacked Slate Wall 02", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::StackedSlateWall03, '\xb3', "Stacked Slate Wall 03", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::StackedSlateWall04, '\xb4', "Stacked Slate Wall 04", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::IceBlockWall, '\xb5', "Ice Block Wall", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::IceBlockWall02, '\xb6', "Ice Block Wall 02", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::IceBlockWall03, '\xb7', "Ice Block Wall 03", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::IceBlockWall04, '\xb8', "Ice Block Wall 04", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::PackedSnowWall, '\xb9', "Packed Snow Wall", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::PackedSnowWall02, '\xba', "Packed Snow Wall 02", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::PackedSnowWall03, '\xbb', "Packed Snow Wall 03", { 1.0f, 1.0f, 1.0f, 1.0f } },
+    TileTypeDefinition { TileType::PackedSnowWall04, '\xbc', "Packed Snow Wall 04", { 1.0f, 1.0f, 1.0f, 1.0f } },
 };
 
 [[nodiscard]] const std::array<TileTypeDefinition, tileTypeCount>& tileTypeDefinitions();

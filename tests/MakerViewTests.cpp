@@ -102,7 +102,7 @@ void testBoardStaysOpen(const FontAtlas& font)
 void testPalettePointerOwnership(const FontAtlas& font)
 {
     TEST("makerPaletteSelectsOnlyFromItsOwnPress");
-    constexpr Vec2 viewport { 640.0f, 600.0f };
+    constexpr Vec2 viewport { 640.0f, 776.0f };
     const MakerLayout layout = MakerView::layout(viewport);
     UiContext ui(font);
     MakerView view;
@@ -142,7 +142,7 @@ void testPalettePointerOwnership(const FontAtlas& font)
 void testDisplayScale(const FontAtlas& font)
 {
     TEST("makerDisplayScalePreservesLogicalLayoutAndScroll");
-    constexpr Vec2 logicalViewport { 640.0f, 600.0f };
+    constexpr Vec2 logicalViewport { 640.0f, 776.0f };
     constexpr float scale = 2.0f;
     const Vec2 viewport = logicalViewport * scale;
     const MakerLayout logical = MakerView::layout(logicalViewport);
@@ -211,7 +211,7 @@ std::vector<Vec2> visibleTileSwatches(const UiContext& ui, const MakerLayout& la
 void testContiguousPaletteRows(const FontAtlas& font)
 {
     TEST("makerTileGroupsShareRowEdgesWithoutSharingClicks");
-    constexpr Vec2 viewport { 1280, 900 };
+    constexpr Vec2 viewport { 1280, 1120 };
     constexpr float scale = 1.25f;
     const auto layout = MakerView::layout(viewport, scale);
     UiContext ui(font);
@@ -224,15 +224,15 @@ void testContiguousPaletteRows(const FontAtlas& font)
     };
     (void)draw();
     const auto rows = visibleTileSwatches(ui, layout);
-    CHECK(rows.size() >= 11);
-    if (rows.size() < 11) return;
+    CHECK(rows.size() >= 16);
+    if (rows.size() < 16) return;
     constexpr float pitch = 32.0f * scale;
     CHECK(rows[0].y == layout.palette.position.y + 132.0f * scale);
-    for (std::size_t i = 1; i < 9; ++i)
+    for (std::size_t i = 1; i < 14; ++i)
         CHECK(rows[i].y - rows[i - 1].y == pitch);
     // Keep space for the Terrain heading and a gap between the two groups.
-    CHECK(rows[9].y - rows[8].y == pitch + (28.0f + 6.0f) * scale);
-    CHECK(rows[10].y - rows[9].y == pitch);
+    CHECK(rows[14].y - rows[13].y == pitch + (28.0f + 6.0f) * scale);
+    CHECK(rows[15].y - rows[14].y == pitch);
 
     const Vec2 wall = rows[1] - Vec2 { 0, pitch * 0.5f };
     const Vec2 ground = wall - Vec2 { 0, 1 };
@@ -573,7 +573,7 @@ void testPaletteSearchFiltersWithinGroups(const FontAtlas& font)
     CHECK(edit->insert("Ll"));
     (void)draw();
     const auto walls = visibleTileSwatches(ui, layout);
-    CHECK(walls.size() == 6);
+    CHECK(walls.size() == 11);
     if (walls.size() != 4) return;
 
     const auto headingGlyph = [&](const UiDrawCommand& command) {
@@ -672,7 +672,7 @@ void testDecorationPalette(const FontAtlas& font)
         view.blurTileSearch();
     };
     (void)draw();
-    const std::array queries { "pebbles", "slate scree", "grass decorations", "moss decorations", "fallen leaves", "wildflowers", "dry tufts", "mushrooms and ferns", "pine cones", "reeds and cattails", "driftwood", "box hedge", "drystone", "snow drift", "sand drift", "snow cap", "railing" };
+    const std::array queries { "pebbles", "scree", "grass decorations", "moss decorations", "fallen leaves", "wildflowers", "dry tufts", "mushrooms and ferns", "pine cones", "reeds and cattails", "driftwood", "box hedge", "drystone", "snow drift", "sand drift", "snow cap", "railing" };
     for (std::size_t i = 0; i < queries.size(); ++i) {
         search(queries[i]);
         const Vec2 row = layout.palette.position + Vec2 { 60.0f, 132.0f };
@@ -1391,7 +1391,7 @@ void testPaletteThumbnailsAndBoardGuide(const FontAtlas& font)
 
     TEST("makerGuideKeepsScrolledTilesInPlaceAndCoversTheirHitTargets");
     input.wheelPosition = layout.palette.position + Vec2 { 40, 110 };
-    input.wheelY = -4.0f;
+    input.wheelY = -8.0f;
     draw({});
     input.wheelY = 0;
     const auto endPosition = [&] {

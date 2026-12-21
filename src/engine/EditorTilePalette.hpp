@@ -45,7 +45,7 @@ struct Group {
     return group;
 }
 
-inline constexpr std::array<Group, 30> groups {{
+inline constexpr std::array<Group, 35> groups {{
     { "Ground", { TileType::Ground, TileType::GroundRock02,
                   TileType::GroundRock03, TileType::GroundRock04,
                   TileType::GroundRock05, TileType::GroundRock06,
@@ -67,6 +67,21 @@ inline constexpr std::array<Group, 30> groups {{
     { "Mossy Ruin Wall", { TileType::MossyRuinWall, TileType::MossyRuinWall02,
                            TileType::MossyRuinWall03, TileType::MossyRuinWall04 },
       mossyRuinWallVariantCount },
+    { "Log Palisade Wall", { TileType::LogPalisadeWall, TileType::LogPalisadeWall02,
+                             TileType::LogPalisadeWall03, TileType::LogPalisadeWall04 },
+      logPalisadeWallVariantCount },
+    { "Adobe Wall", { TileType::AdobeWall, TileType::AdobeWall02,
+                      TileType::AdobeWall03, TileType::AdobeWall04 },
+      adobeWallVariantCount },
+    { "Stacked Slate Wall", { TileType::StackedSlateWall, TileType::StackedSlateWall02,
+      TileType::StackedSlateWall03, TileType::StackedSlateWall04 },
+      stackedSlateWallVariantCount },
+    { "Ice Block Wall", { TileType::IceBlockWall, TileType::IceBlockWall02,
+      TileType::IceBlockWall03, TileType::IceBlockWall04 },
+      iceBlockWallVariantCount },
+    { "Packed Snow Wall", { TileType::PackedSnowWall, TileType::PackedSnowWall02,
+      TileType::PackedSnowWall03, TileType::PackedSnowWall04 },
+      packedSnowWallVariantCount },
     { "Fence", { TileType::FenceNorth, TileType::FenceEast,
                  TileType::FenceSouth, TileType::FenceWest }, 4, true },
     { "Conveyor", { TileType::ConveyorUp, TileType::ConveyorRight,
@@ -140,6 +155,11 @@ inline constexpr std::array<MakerText, groups.size()> groupLabels {
     MakerText::PaletteSandstoneWall,
     MakerText::PaletteBasaltWall,
     MakerText::PaletteMossyRuinWall,
+    MakerText::PaletteLogPalisadeWall,
+    MakerText::PaletteAdobeWall,
+    MakerText::PaletteStackedSlateWall,
+    MakerText::PaletteIceBlockWall,
+    MakerText::PalettePackedSnowWall,
     MakerText::PaletteFence,
     MakerText::PaletteConveyor,
     MakerText::PaletteWaterStream,

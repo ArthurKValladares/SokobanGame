@@ -1313,13 +1313,18 @@ void testCampaignRequirementsCoverTheBodiesItsFramesDraw()
     const auto campaign = root->parent_path() / "campaign";
     if (!std::filesystem::is_directory(campaign / "overworld")) return;
     const auto manifest = AssetManifest::loadFromFile(*root / "manifest.json");
-    const auto catalog = renderAssetRequirementsForModuleVariants(~0U, manifest);
+    const auto catalog = renderAssetRequirementsForModuleVariants(~uint64_t { 0 }, manifest);
     const std::size_t everyBody = catalog.modelCount();
     CHECK(everyBody == shapes.size() * 4 * groundRockVariantCount + cliffWallModelNames.size() * 2 +
           (hedgeWallModelNames.size() * hedgeWallModelNames[0].size() +
            sandstoneWallModelNames.size() * sandstoneWallModelNames[0].size() +
            basaltWallModelNames.size() * basaltWallModelNames[0].size() +
-           mossyRuinWallModelNames.size() * mossyRuinWallModelNames[0].size()));
+           mossyRuinWallModelNames.size() * mossyRuinWallModelNames[0].size() +
+           logPalisadeWallModelNames.size() * logPalisadeWallModelNames[0].size() +
+           adobeWallModelNames.size() * adobeWallModelNames[0].size() +
+           stackedSlateWallModelNames.size() * stackedSlateWallModelNames[0].size() +
+           iceBlockWallModelNames.size() * iceBlockWallModelNames[0].size() +
+           packedSnowWallModelNames.size() * packedSnowWallModelNames[0].size()));
 
     // The planner works from the board; a frame works from what it emits.
     // Every shipped board must agree, or a body would stream in late. The

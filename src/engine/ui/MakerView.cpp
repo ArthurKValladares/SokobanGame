@@ -82,6 +82,11 @@ constexpr std::array basics {
     TileType::SandstoneWall,
     TileType::BasaltWall,
     TileType::MossyRuinWall,
+    TileType::LogPalisadeWall,
+    TileType::AdobeWall,
+    TileType::StackedSlateWall,
+    TileType::IceBlockWall,
+    TileType::PackedSnowWall,
     TileType::Rock,
     TileType::End,
 };

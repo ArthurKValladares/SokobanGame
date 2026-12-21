@@ -1639,6 +1639,606 @@
       "preserveSourceScale": true
     },
     {
+      "name": "LogPalisadeWall01",
+      "path": "custom/pbr/models/LogPalisadeWall01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "LogPalisadeWall02",
+      "path": "custom/pbr/models/LogPalisadeWall02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "LogPalisadeWall03",
+      "path": "custom/pbr/models/LogPalisadeWall03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "LogPalisadeWall04",
+      "path": "custom/pbr/models/LogPalisadeWall04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "LogPalisadeWallEnd01",
+      "path": "custom/pbr/models/LogPalisadeWallEnd01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "LogPalisadeWallEnd02",
+      "path": "custom/pbr/models/LogPalisadeWallEnd02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "LogPalisadeWallEnd03",
+      "path": "custom/pbr/models/LogPalisadeWallEnd03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "LogPalisadeWallEnd04",
+      "path": "custom/pbr/models/LogPalisadeWallEnd04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "LogPalisadeWallStrip01",
+      "path": "custom/pbr/models/LogPalisadeWallStrip01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "LogPalisadeWallStrip02",
+      "path": "custom/pbr/models/LogPalisadeWallStrip02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "LogPalisadeWallStrip03",
+      "path": "custom/pbr/models/LogPalisadeWallStrip03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "LogPalisadeWallStrip04",
+      "path": "custom/pbr/models/LogPalisadeWallStrip04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "LogPalisadeWallCorner01",
+      "path": "custom/pbr/models/LogPalisadeWallCorner01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "LogPalisadeWallCorner02",
+      "path": "custom/pbr/models/LogPalisadeWallCorner02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "LogPalisadeWallCorner03",
+      "path": "custom/pbr/models/LogPalisadeWallCorner03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "LogPalisadeWallCorner04",
+      "path": "custom/pbr/models/LogPalisadeWallCorner04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "LogPalisadeWallEdge01",
+      "path": "custom/pbr/models/LogPalisadeWallEdge01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "LogPalisadeWallEdge02",
+      "path": "custom/pbr/models/LogPalisadeWallEdge02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "LogPalisadeWallEdge03",
+      "path": "custom/pbr/models/LogPalisadeWallEdge03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "LogPalisadeWallEdge04",
+      "path": "custom/pbr/models/LogPalisadeWallEdge04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "LogPalisadeWallInterior01",
+      "path": "custom/pbr/models/LogPalisadeWallInterior01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "LogPalisadeWallInterior02",
+      "path": "custom/pbr/models/LogPalisadeWallInterior02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "LogPalisadeWallInterior03",
+      "path": "custom/pbr/models/LogPalisadeWallInterior03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "LogPalisadeWallInterior04",
+      "path": "custom/pbr/models/LogPalisadeWallInterior04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AdobeWall01",
+      "path": "custom/pbr/models/AdobeWall01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AdobeWall02",
+      "path": "custom/pbr/models/AdobeWall02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AdobeWall03",
+      "path": "custom/pbr/models/AdobeWall03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AdobeWall04",
+      "path": "custom/pbr/models/AdobeWall04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AdobeWallEnd01",
+      "path": "custom/pbr/models/AdobeWallEnd01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AdobeWallEnd02",
+      "path": "custom/pbr/models/AdobeWallEnd02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AdobeWallEnd03",
+      "path": "custom/pbr/models/AdobeWallEnd03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AdobeWallEnd04",
+      "path": "custom/pbr/models/AdobeWallEnd04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AdobeWallStrip01",
+      "path": "custom/pbr/models/AdobeWallStrip01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AdobeWallStrip02",
+      "path": "custom/pbr/models/AdobeWallStrip02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AdobeWallStrip03",
+      "path": "custom/pbr/models/AdobeWallStrip03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AdobeWallStrip04",
+      "path": "custom/pbr/models/AdobeWallStrip04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AdobeWallCorner01",
+      "path": "custom/pbr/models/AdobeWallCorner01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AdobeWallCorner02",
+      "path": "custom/pbr/models/AdobeWallCorner02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AdobeWallCorner03",
+      "path": "custom/pbr/models/AdobeWallCorner03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AdobeWallCorner04",
+      "path": "custom/pbr/models/AdobeWallCorner04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AdobeWallEdge01",
+      "path": "custom/pbr/models/AdobeWallEdge01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AdobeWallEdge02",
+      "path": "custom/pbr/models/AdobeWallEdge02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AdobeWallEdge03",
+      "path": "custom/pbr/models/AdobeWallEdge03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AdobeWallEdge04",
+      "path": "custom/pbr/models/AdobeWallEdge04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AdobeWallInterior01",
+      "path": "custom/pbr/models/AdobeWallInterior01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AdobeWallInterior02",
+      "path": "custom/pbr/models/AdobeWallInterior02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AdobeWallInterior03",
+      "path": "custom/pbr/models/AdobeWallInterior03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "AdobeWallInterior04",
+      "path": "custom/pbr/models/AdobeWallInterior04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "StackedSlateWall01",
+      "path": "custom/pbr/models/StackedSlateWall01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "StackedSlateWall02",
+      "path": "custom/pbr/models/StackedSlateWall02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "StackedSlateWall03",
+      "path": "custom/pbr/models/StackedSlateWall03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "StackedSlateWall04",
+      "path": "custom/pbr/models/StackedSlateWall04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "StackedSlateWallEnd01",
+      "path": "custom/pbr/models/StackedSlateWallEnd01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "StackedSlateWallEnd02",
+      "path": "custom/pbr/models/StackedSlateWallEnd02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "StackedSlateWallEnd03",
+      "path": "custom/pbr/models/StackedSlateWallEnd03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "StackedSlateWallEnd04",
+      "path": "custom/pbr/models/StackedSlateWallEnd04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "StackedSlateWallStrip01",
+      "path": "custom/pbr/models/StackedSlateWallStrip01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "StackedSlateWallStrip02",
+      "path": "custom/pbr/models/StackedSlateWallStrip02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "StackedSlateWallStrip03",
+      "path": "custom/pbr/models/StackedSlateWallStrip03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "StackedSlateWallStrip04",
+      "path": "custom/pbr/models/StackedSlateWallStrip04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "StackedSlateWallCorner01",
+      "path": "custom/pbr/models/StackedSlateWallCorner01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "StackedSlateWallCorner02",
+      "path": "custom/pbr/models/StackedSlateWallCorner02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "StackedSlateWallCorner03",
+      "path": "custom/pbr/models/StackedSlateWallCorner03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "StackedSlateWallCorner04",
+      "path": "custom/pbr/models/StackedSlateWallCorner04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "StackedSlateWallEdge01",
+      "path": "custom/pbr/models/StackedSlateWallEdge01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "StackedSlateWallEdge02",
+      "path": "custom/pbr/models/StackedSlateWallEdge02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "StackedSlateWallEdge03",
+      "path": "custom/pbr/models/StackedSlateWallEdge03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "StackedSlateWallEdge04",
+      "path": "custom/pbr/models/StackedSlateWallEdge04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "StackedSlateWallInterior01",
+      "path": "custom/pbr/models/StackedSlateWallInterior01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "StackedSlateWallInterior02",
+      "path": "custom/pbr/models/StackedSlateWallInterior02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "StackedSlateWallInterior03",
+      "path": "custom/pbr/models/StackedSlateWallInterior03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "StackedSlateWallInterior04",
+      "path": "custom/pbr/models/StackedSlateWallInterior04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "IceBlockWall01",
+      "path": "custom/pbr/models/IceBlockWall01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "IceBlockWall02",
+      "path": "custom/pbr/models/IceBlockWall02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "IceBlockWall03",
+      "path": "custom/pbr/models/IceBlockWall03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "IceBlockWall04",
+      "path": "custom/pbr/models/IceBlockWall04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "IceBlockWallEnd01",
+      "path": "custom/pbr/models/IceBlockWallEnd01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "IceBlockWallEnd02",
+      "path": "custom/pbr/models/IceBlockWallEnd02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "IceBlockWallEnd03",
+      "path": "custom/pbr/models/IceBlockWallEnd03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "IceBlockWallEnd04",
+      "path": "custom/pbr/models/IceBlockWallEnd04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "IceBlockWallStrip01",
+      "path": "custom/pbr/models/IceBlockWallStrip01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "IceBlockWallStrip02",
+      "path": "custom/pbr/models/IceBlockWallStrip02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "IceBlockWallStrip03",
+      "path": "custom/pbr/models/IceBlockWallStrip03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "IceBlockWallStrip04",
+      "path": "custom/pbr/models/IceBlockWallStrip04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "IceBlockWallCorner01",
+      "path": "custom/pbr/models/IceBlockWallCorner01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "IceBlockWallCorner02",
+      "path": "custom/pbr/models/IceBlockWallCorner02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "IceBlockWallCorner03",
+      "path": "custom/pbr/models/IceBlockWallCorner03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "IceBlockWallCorner04",
+      "path": "custom/pbr/models/IceBlockWallCorner04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "IceBlockWallEdge01",
+      "path": "custom/pbr/models/IceBlockWallEdge01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "IceBlockWallEdge02",
+      "path": "custom/pbr/models/IceBlockWallEdge02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "IceBlockWallEdge03",
+      "path": "custom/pbr/models/IceBlockWallEdge03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "IceBlockWallEdge04",
+      "path": "custom/pbr/models/IceBlockWallEdge04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "IceBlockWallInterior01",
+      "path": "custom/pbr/models/IceBlockWallInterior01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "IceBlockWallInterior02",
+      "path": "custom/pbr/models/IceBlockWallInterior02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "IceBlockWallInterior03",
+      "path": "custom/pbr/models/IceBlockWallInterior03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "IceBlockWallInterior04",
+      "path": "custom/pbr/models/IceBlockWallInterior04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "PackedSnowWall01",
+      "path": "custom/pbr/models/PackedSnowWall01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "PackedSnowWall02",
+      "path": "custom/pbr/models/PackedSnowWall02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "PackedSnowWall03",
+      "path": "custom/pbr/models/PackedSnowWall03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "PackedSnowWall04",
+      "path": "custom/pbr/models/PackedSnowWall04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "PackedSnowWallEnd01",
+      "path": "custom/pbr/models/PackedSnowWallEnd01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "PackedSnowWallEnd02",
+      "path": "custom/pbr/models/PackedSnowWallEnd02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "PackedSnowWallEnd03",
+      "path": "custom/pbr/models/PackedSnowWallEnd03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "PackedSnowWallEnd04",
+      "path": "custom/pbr/models/PackedSnowWallEnd04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "PackedSnowWallStrip01",
+      "path": "custom/pbr/models/PackedSnowWallStrip01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "PackedSnowWallStrip02",
+      "path": "custom/pbr/models/PackedSnowWallStrip02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "PackedSnowWallStrip03",
+      "path": "custom/pbr/models/PackedSnowWallStrip03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "PackedSnowWallStrip04",
+      "path": "custom/pbr/models/PackedSnowWallStrip04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "PackedSnowWallCorner01",
+      "path": "custom/pbr/models/PackedSnowWallCorner01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "PackedSnowWallCorner02",
+      "path": "custom/pbr/models/PackedSnowWallCorner02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "PackedSnowWallCorner03",
+      "path": "custom/pbr/models/PackedSnowWallCorner03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "PackedSnowWallCorner04",
+      "path": "custom/pbr/models/PackedSnowWallCorner04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "PackedSnowWallEdge01",
+      "path": "custom/pbr/models/PackedSnowWallEdge01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "PackedSnowWallEdge02",
+      "path": "custom/pbr/models/PackedSnowWallEdge02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "PackedSnowWallEdge03",
+      "path": "custom/pbr/models/PackedSnowWallEdge03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "PackedSnowWallEdge04",
+      "path": "custom/pbr/models/PackedSnowWallEdge04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "PackedSnowWallInterior01",
+      "path": "custom/pbr/models/PackedSnowWallInterior01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "PackedSnowWallInterior02",
+      "path": "custom/pbr/models/PackedSnowWallInterior02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "PackedSnowWallInterior03",
+      "path": "custom/pbr/models/PackedSnowWallInterior03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "PackedSnowWallInterior04",
+      "path": "custom/pbr/models/PackedSnowWallInterior04.glb",
+      "preserveSourceScale": true
+    },
+    {
       "name": "Stone",
       "path": "custom/pbr/models/Stone.glb",
       "preserveAspectRatio": true
@@ -5437,6 +6037,86 @@
     {
       "tile": "Mossy Ruin Wall 04",
       "model": "MossyRuinWall04"
+    },
+    {
+      "tile": "Log Palisade Wall",
+      "model": "LogPalisadeWall01"
+    },
+    {
+      "tile": "Log Palisade Wall 02",
+      "model": "LogPalisadeWall02"
+    },
+    {
+      "tile": "Log Palisade Wall 03",
+      "model": "LogPalisadeWall03"
+    },
+    {
+      "tile": "Log Palisade Wall 04",
+      "model": "LogPalisadeWall04"
+    },
+    {
+      "tile": "Adobe Wall",
+      "model": "AdobeWall01"
+    },
+    {
+      "tile": "Adobe Wall 02",
+      "model": "AdobeWall02"
+    },
+    {
+      "tile": "Adobe Wall 03",
+      "model": "AdobeWall03"
+    },
+    {
+      "tile": "Adobe Wall 04",
+      "model": "AdobeWall04"
+    },
+    {
+      "tile": "Stacked Slate Wall",
+      "model": "StackedSlateWall01"
+    },
+    {
+      "tile": "Stacked Slate Wall 02",
+      "model": "StackedSlateWall02"
+    },
+    {
+      "tile": "Stacked Slate Wall 03",
+      "model": "StackedSlateWall03"
+    },
+    {
+      "tile": "Stacked Slate Wall 04",
+      "model": "StackedSlateWall04"
+    },
+    {
+      "tile": "Ice Block Wall",
+      "model": "IceBlockWall01"
+    },
+    {
+      "tile": "Ice Block Wall 02",
+      "model": "IceBlockWall02"
+    },
+    {
+      "tile": "Ice Block Wall 03",
+      "model": "IceBlockWall03"
+    },
+    {
+      "tile": "Ice Block Wall 04",
+      "model": "IceBlockWall04"
+    },
+    {
+      "tile": "Packed Snow Wall",
+      "model": "PackedSnowWall01"
+    },
+    {
+      "tile": "Packed Snow Wall 02",
+      "model": "PackedSnowWall02"
+    },
+    {
+      "tile": "Packed Snow Wall 03",
+      "model": "PackedSnowWall03"
+    },
+    {
+      "tile": "Packed Snow Wall 04",
+      "model": "PackedSnowWall04"
     },
     {
       "tile": "Green Beam Emitter North",

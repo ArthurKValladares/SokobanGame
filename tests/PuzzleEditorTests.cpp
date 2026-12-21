@@ -4719,7 +4719,9 @@ void testGroupedPalettePreservesDirectionalBrushes()
             CHECK(variant == TileType::Ground || variant == TileType::Wall ||
                 variant == TileType::CliffWall || variant == TileType::HedgeWall ||
                 variant == TileType::SandstoneWall || variant == TileType::BasaltWall ||
-                variant == TileType::MossyRuinWall ||
+                variant == TileType::MossyRuinWall || variant == TileType::LogPalisadeWall ||
+                variant == TileType::AdobeWall || variant == TileType::StackedSlateWall ||
+                variant == TileType::IceBlockWall || variant == TileType::PackedSnowWall ||
                 caption.size() > group.name.size() + 1);
             editor.setSelectedTile(variant);
             CHECK(editor.selectedTile() == variant);

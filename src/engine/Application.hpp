@@ -604,7 +604,7 @@ private:
     OverworldTransitionAssetPlanner overworldTransitionPlanner_;
     // Variants already passed to warmEditedModuleBodies, as the mask
     // moduleBodyVariantsInFrame returns.
-    uint32_t editedModuleVariantsWarmed_ = 0;
+    uint64_t editedModuleVariantsWarmed_ = 0;
     bool running_ = true;
 };
 

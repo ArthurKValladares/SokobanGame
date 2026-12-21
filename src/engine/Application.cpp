@@ -3733,8 +3733,8 @@ void Application::warmEditedModuleBodies(const RenderFrameData& frame)
     // edited board keeps every body of the variants it uses loaded. Hover
     // previews are tiles of the frame too, which warms a variant as soon as
     // the brush shows it.
-    const uint32_t variants = moduleBodyVariantsInFrame(frame);
-    const uint32_t unwarmed = variants & ~editedModuleVariantsWarmed_;
+    const uint64_t variants = moduleBodyVariantsInFrame(frame);
+    const uint64_t unwarmed = variants & ~editedModuleVariantsWarmed_;
     if (unwarmed == 0) {
         return;
     }

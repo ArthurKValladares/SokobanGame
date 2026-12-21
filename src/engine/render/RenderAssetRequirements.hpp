@@ -124,9 +124,9 @@ private:
 // leaves its cell empty until it is. The first reports which native ground
 // and cliff variants a frame draws, as a bit mask; the second names every
 // body of the variants in such a mask.
-[[nodiscard]] uint32_t moduleBodyVariantsInFrame(const RenderFrameData& frame);
+[[nodiscard]] uint64_t moduleBodyVariantsInFrame(const RenderFrameData& frame);
 [[nodiscard]] RenderAssetRequirements renderAssetRequirementsForModuleVariants(
-    uint32_t variants, const AssetManifest& manifest);
+    uint64_t variants, const AssetManifest& manifest);
 [[nodiscard]] RenderAssetRequirements renderAssetRequirementsForFrame(
     const RenderFrameData& frame);
 void renderAssetRequirementsForFrame(

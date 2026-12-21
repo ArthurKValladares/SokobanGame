@@ -627,7 +627,7 @@ void testPuzzlePreloadsTheBodiesItsCliffsDraw()
     // one edit can change the body of the cells around it.
     RenderFrameData frame;
     frame.tiles.push_back(cliff({ 0, 0, 0 }, manifest, 1));
-    const uint32_t variants = moduleBodyVariantsInFrame(frame);
+    const uint64_t variants = moduleBodyVariantsInFrame(frame);
     CHECK(std::popcount(variants) == 1);
     const auto everyBody = renderAssetRequirementsForModuleVariants(variants, manifest);
     CHECK(everyBody.modelCount() == cliffWallModelNames.size());
@@ -762,6 +762,11 @@ AssetManifest makeHedgeManifest()
              rows.insert(rows.end(), sandstoneWallModelNames.begin(), sandstoneWallModelNames.end());
              rows.insert(rows.end(), basaltWallModelNames.begin(), basaltWallModelNames.end());
              rows.insert(rows.end(), mossyRuinWallModelNames.begin(), mossyRuinWallModelNames.end());
+             rows.insert(rows.end(), logPalisadeWallModelNames.begin(), logPalisadeWallModelNames.end());
+             rows.insert(rows.end(), adobeWallModelNames.begin(), adobeWallModelNames.end());
+             rows.insert(rows.end(), stackedSlateWallModelNames.begin(), stackedSlateWallModelNames.end());
+             rows.insert(rows.end(), iceBlockWallModelNames.begin(), iceBlockWallModelNames.end());
+             rows.insert(rows.end(), packedSnowWallModelNames.begin(), packedSnowWallModelNames.end());
              return rows;
          }()) {
         for (std::string_view name : shape) {

@@ -841,25 +841,25 @@ constexpr uint32_t joinedVariantBit(std::size_t family)
 {
     return hedgeVariantBit + static_cast<uint32_t>(family) * hedgeVariantCount;
 }
-static_assert(joinedVariantBit(joinedWallFamilies.size()) <= 32,
+static_assert(joinedVariantBit(joinedWallFamilies.size()) <= 64,
     "Module variants must fit the mask");
 
 } // namespace
 
-uint32_t moduleBodyVariantsInFrame(const RenderFrameData& frame)
+uint64_t moduleBodyVariantsInFrame(const RenderFrameData& frame)
 {
-    uint32_t variants = 0;
+    uint64_t variants = 0;
     for (const RenderFrameData::Tile& tile : frame.tiles) {
         if (tile.groundModule) {
-            variants |= 1U << (tile.groundRockVariant % groundVariantCount);
+            variants |= uint64_t { 1 } << (tile.groundRockVariant % groundVariantCount);
         }
         if (tile.cliffWall) {
-            variants |= 1U << (cliffVariantBit +
+            variants |= uint64_t { 1 } << (cliffVariantBit +
                 tile.cliffWallVariant % cliffVariantCount);
         }
         for (std::size_t family = 0; family < joinedWallFamilies.size(); ++family) {
             if (tile.joinedWall == joinedWallFamilies[family]) {
-                variants |= 1U << (joinedVariantBit(family) +
+                variants |= uint64_t { 1 } << (joinedVariantBit(family) +
                     tile.joinedWallVariant % hedgeVariantCount);
             }
         }
@@ -868,11 +868,11 @@ uint32_t moduleBodyVariantsInFrame(const RenderFrameData& frame)
 }
 
 RenderAssetRequirements renderAssetRequirementsForModuleVariants(
-    uint32_t variants, const AssetManifest& manifest)
+    uint64_t variants, const AssetManifest& manifest)
 {
     RenderAssetRequirements requirements;
     for (uint32_t variant = 0; variant < groundVariantCount; ++variant) {
-        if ((variants & (1U << variant)) == 0) {
+        if ((variants & (uint64_t { 1 } << variant)) == 0) {
             continue;
         }
         for (std::size_t shape = 0;
@@ -890,7 +890,7 @@ RenderAssetRequirements renderAssetRequirementsForModuleVariants(
         }
     }
     for (uint32_t variant = 0; variant < cliffVariantCount; ++variant) {
-        if ((variants & (1U << (cliffVariantBit + variant))) == 0) {
+        if ((variants & (uint64_t { 1 } << (cliffVariantBit + variant))) == 0) {
             continue;
         }
         for (const auto& shapes : cliffWallModelNames) {
@@ -901,7 +901,7 @@ RenderAssetRequirements renderAssetRequirementsForModuleVariants(
     }
     for (std::size_t family = 0; family < joinedWallFamilies.size(); ++family) {
         for (uint32_t variant = 0; variant < hedgeVariantCount; ++variant) {
-            if ((variants & (1U << (joinedVariantBit(family) + variant))) == 0) {
+            if ((variants & (uint64_t { 1 } << (joinedVariantBit(family) + variant))) == 0) {
                 continue;
             }
             for (const auto& shapes : joinedWallModelNames(joinedWallFamilies[family])) {

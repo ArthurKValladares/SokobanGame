@@ -221,6 +221,31 @@ enum class TileType : uint8_t {
     MossyRuinWall02,
     MossyRuinWall03,
     MossyRuinWall04,
+    // Sharpened log stockade that joins like the hedge walls.
+    LogPalisadeWall,
+    LogPalisadeWall02,
+    LogPalisadeWall03,
+    LogPalisadeWall04,
+    // Plastered adobe that joins like the hedge walls.
+    AdobeWall,
+    AdobeWall02,
+    AdobeWall03,
+    AdobeWall04,
+    // Joins like the hedge walls.
+    StackedSlateWall,
+    StackedSlateWall02,
+    StackedSlateWall03,
+    StackedSlateWall04,
+    // Joins like the hedge walls.
+    IceBlockWall,
+    IceBlockWall02,
+    IceBlockWall03,
+    IceBlockWall04,
+    // Joins like the hedge walls.
+    PackedSnowWall,
+    PackedSnowWall02,
+    PackedSnowWall03,
+    PackedSnowWall04,
     Count,
 };
 

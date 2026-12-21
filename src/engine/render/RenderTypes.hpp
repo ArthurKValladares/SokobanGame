@@ -37,6 +37,11 @@ enum class JoinedWall : uint8_t {
     Sandstone,
     Basalt,
     MossyRuin,
+    LogPalisade,
+    Adobe,
+    StackedSlate,
+    IceBlock,
+    PackedSnow,
 };
 
 enum class RenderSurfaceEffect : uint8_t {
