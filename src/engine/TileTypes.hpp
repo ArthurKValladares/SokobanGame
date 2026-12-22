@@ -422,7 +422,6 @@ inline constexpr std::array<TileTypeDefinition, tileTypeCount> tileTypeDefinitio
     TileTypeDefinition { TileType::MagicMirrorNorthEast, '2', "Mirror North-East", { 1.0f, 1.0f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::MagicMirrorSouthWest, '3', "Mirror South-West", { 1.0f, 1.0f, 1.0f, 1.0f } },
     TileTypeDefinition { TileType::MagicMirrorSouthEast, '4', "Mirror South-East", { 1.0f, 1.0f, 1.0f, 1.0f } },
-    TileTypeDefinition { TileType::Decorative, 'D', "Decorative Block", { 0.32f, 0.58f, 0.48f, 1.0f } },
     TileTypeDefinition { TileType::Enemy, 'N', "Enemy", { 0.75f, 0.18f, 0.12f, 1.0f }, {}, TileProperty::Organic },
     TileTypeDefinition { TileType::TurretNorth, 'n', "Turret North", { 0.72f, 0.48f, 0.16f, 1.0f }, {}, TileProperty::Organic },
     TileTypeDefinition { TileType::TurretEast, 'e', "Turret East", { 0.72f, 0.48f, 0.16f, 1.0f }, {}, TileProperty::Organic },
@@ -731,7 +730,6 @@ inline constexpr auto wardrobeCharactersByTile = [] {
 [[nodiscard]] std::optional<uint32_t> lecternOrientationQuarterTurns(TileType type);
 // Movable non-character units represented by GameState::Movable.
 [[nodiscard]] bool tileTypeIsMovableObject(TileType type);
-[[nodiscard]] bool tileTypeIsDecorative(TileType type);
 [[nodiscard]] bool tileTypeIsRotator(TileType type);
 [[nodiscard]] inline bool tileTypeIsLockPlate(TileType type)
 {
@@ -741,8 +739,8 @@ inline constexpr auto wardrobeCharactersByTile = [] {
 [[nodiscard]] bool tileTypeIsRail(TileType type);
 [[nodiscard]] bool tileTypeIsRailStop(TileType type);
 [[nodiscard]] bool tileTypeIsMinecart(TileType type);
-// Gameplay pieces that benefit from a readable silhouette. Terrain, water,
-// decorative blocks and passive rail pieces stay unoutlined.
+// Gameplay pieces that benefit from a readable silhouette. Terrain, water
+// and passive rail pieces stay unoutlined.
 [[nodiscard]] inline bool tileTypeHasInteractionOutline(TileType type)
 {
     if (tileTypeIsRail(type)) {

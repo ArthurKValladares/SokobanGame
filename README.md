@@ -60,14 +60,16 @@ pipeline, and a headless editor model exposed through ImGui developer tools.
   puzzles at selectable flags.
 - A transactional puzzle editor whose document and filesystem logic do not
   depend on ImGui, SDL, or Vulkan.
-- Set camera tilt and rotation for each puzzle or overworld screen in the editor,
-  with live preview and undo/redo.
+- Set camera tilt, rotation and zoom for each puzzle, and tilt and rotation for
+  each overworld screen, in the editor, with live preview and undo/redo.
 - Manifest-backed mesh decorations with free translation, Euler rotation, and
   non-uniform scale; they render without participating in gameplay or camera
   framing.
 - Tile Decorations palette with grass, pebbles, moss and fallen leaves, four edge layouts, four
   variations per layout, and quarter-turn rotation for tile-sized placement.
   The grass sways in the wind, and the moss gives a little.
+- Eighteen underwater decorations, from kelp and coral to lava vents and sunken
+  columns, and sixteen ground textures for the bottom of lakes, rivers and seas.
 - A board grid that is part of the terrain: on painted ground the borders
   between cells are jagged joints between flagstones, in the ground's own
   colour, instead of ruled lines. The Maker keeps a plain editing grid.
@@ -880,6 +882,11 @@ into an explicit Ranger start. Add `"wardrobe":true` to target a wardrobe
 placeholder (`0`) at that cell. Use `@druid` with the same fields for Druid.
 An optional `@water N` directive makes Air on that layer resolve to Water and
 extends the water beyond the authored board without expanding camera bounds.
+An optional `@waterlook {"clarity":0.6,"color":[0.1,0.42,0.4]}` directive
+gives the board's water its own look. Clarity ranges from 0.05 to 0.95 and is
+how much of the bed shows through; color is the surface's red, green and blue,
+each from 0 to 1. Boards without it use the game's own water. Change it under
+**Level → Water** in Maker, which appears once the board has water.
 An optional `@camera {"pitch":45,"yaw":90}` directive sets the board's camera
 angles in degrees. Pitch ranges from 0 (straight down) to 89, and yaw from
 -180 to 180, rotating the +Y viewpoint toward +X. Boards without it use the
@@ -888,6 +895,15 @@ provides **Tilt**, **Rotation**, and **Reset Camera To Default** controls; chang
 preview immediately and are saved with the board. Gameplay, draft play, and
 puzzle previews use the authored angles, and the top-down control temporarily
 sets pitch to zero before returning to the authored tilt.
+An optional `@zoom {"cell":[3,3,1],"size":[9,5,2]}` directive fixes the size a
+puzzle is framed at. The camera fits that box of cells, given by its first cell
+and its width, height and depth, whatever else is on the board, so ground,
+walls and scenery can surround the puzzle without zooming it out. An optional
+`"scale"` from 0.1 to 10 grows the framed width and height around the middle of
+the box. Boards without the directive are framed automatically: the camera fits
+everything on the board except air and water. The overworld has its own camera
+and ignores it. In Maker, see [Zoom size](#zoom-size-in-maker); in the puzzle
+editor, use **Fixed Zoom** and **Zoom Size** in the **Camera** panel.
 An optional `@lighting {"azimuth":-122.5,"tilt":52,"mood":"golden-hour"}`
 record sets the sun direction and lighting mood for a puzzle or overworld screen. Azimuth ranges
 from -180 to 180 degrees around the board. Tilt ranges from -90 to 90 degrees,
@@ -1012,16 +1028,17 @@ Common tile symbols:
 | `W` | Legacy explicit water | | |
 | `$` | Lily pad | `' " ,` and backtick | Water streams (up, right, down, left) |
 | `^ v > <` | Conveyors | `1 2 3 4` | Magic mirror orientations; a plain mirror adds an `@mirror` record |
-| `D` | Decorative block | `N` | Enemy |
+| `N` | Enemy | `D` | Placeholder for the `@piston` or `@powerup` record of its cell |
 | `t j T l` | Lecterns facing north/east/south/west | `M` | Minecart |
 | `g` | Minecart gate | `! _` | Rail stops (north/south, east/west) |
 | `O o p q` | Portals (north, east, south, west) | | |
 | `n e s w` | Turrets facing north/east/south/west | | |
 | `{ } : ;` | Robots initially moving north/east/south/west | | |
 
-Decorative blocks render but have no gameplay, support, occupancy, camera-fit,
-or water-grid-bound semantics. New water layouts should use `@water N`; `W`
-remains supported for older boards.
+`D` used to be a decorative block, which the camera did not frame. A `D` without
+a record of its own is read as ground, and the board gets a `@zoom` that keeps
+the framing it had. New water layouts should use `@water N`; `W` remains
+supported for older boards.
 
 The ImGui puzzle editor's **Water Tiles** palette contains **Lily Pad** and
 **Water Stream** brushes. Click existing water to place either: streams paint
@@ -1500,10 +1517,27 @@ status. The **Online catalog** section of the browser is reserved for future
 downloads. Both await a campaign server. Campaign creation, selection, and play
 work offline today.
 
+## Zoom size in Maker
+
+Players see the whole board unless you fix its zoom. Select **Camera** in the
+toolbar to open the camera panel, which shows the board as players will see it.
+Drag **Zoom Size**, or use **-** and **+** for one tile at a time, and choose
+**Apply**. **Fixed** keeps the size the board has now, and **Automatic** goes
+back to fitting everything on it.
+
+A fixed zoom keeps its size and place while you add ground, walls and scenery
+around the puzzle. To frame one part of a board, choose it with **Select Area**
+first, then open **Camera** and choose **Fit to Selection**. **Frame Board**
+returns to the zoom that is set; with an automatic zoom it fits the full board
+and a cell of space around it.
+
 ## Level and tile properties in Maker
 
 Select **Level** at the bottom of the sidebar to open **Level Properties**.
-Choose a lighting mood and adjust the sun's azimuth and tilt for the whole board.
+Choose a lighting mood and adjust the sun's azimuth and tilt for the whole board:
+drag a slider, or use **-** and **+** for small steps. A board with water also
+has a **Water** section here, with sliders for its clarity and for the red,
+green and blue of its color. **Use default water** returns to the game's own.
 
 Right-click a placed tile to open **Tile Properties**. While this panel is
 open, left-click another tile to inspect it. When several pieces share a cell,
@@ -1926,7 +1960,7 @@ only. The new bottom shoulders taper that margin toward zero at their roof;
 connected sides retain the unit footprint. Regular shoulders remain inside
 the unit footprint. Maximum bottom depth remains one tile, down to Z=-1.
 Only the lowest unsupported ground in a stack receives the underside. Static
-ground, walls, cliffs, decorative blocks and live ice directly below provide
+ground, walls, cliffs and live ice directly below provide
 support, including hidden editor layers. Air, water, thin plates and moving platforms
 leave the underside exposed. Drawing, shadows, camera framing and thumbnails
 include its visual overhang and depth; gameplay cells and editor picking keep

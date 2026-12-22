@@ -1,7 +1,7 @@
 # Sokoban 3D recorded solution. Replayed by the solution_replay test;
 # see README.md > Solutions. Simulation time and controls per frame, then the winning state.
 format 6
-puzzle-digest 10a27897802c19b9
+puzzle-digest 3b791b871a20d211
 recorded-for puzzle12
 mode draft
 frame 0.016666668 U

@@ -80,8 +80,6 @@ SOKOBAN_TEXT(LilyPadDescription, "A pushable floating platform that carries ride
 SOKOBAN_TEXT(LilyPadPlacement, "Paint in an empty cell one layer above water.")
 SOKOBAN_TEXT(LadderDescription, "Lets heroes climb between layers.")
 SOKOBAN_TEXT(LadderPlacement, "Paint next to ground on the same layer.")
-SOKOBAN_TEXT(DecorativeDescription, "A visual prop that characters can walk through.")
-SOKOBAN_TEXT(DecorativePlacement, "Place where it will dress up the board without hiding puzzle pieces.")
 SOKOBAN_TEXT(IceDescription, "A pushable block that makes units slide across its top.")
 SOKOBAN_TEXT(IcePlacement, "Leave a clear run for sliding and room to push the block.")
 SOKOBAN_TEXT(PlainMirrorNorthWestDescription, "A pushable mirror that turns a beam of light a quarter turn between its two faces. Its back stops the beam.")

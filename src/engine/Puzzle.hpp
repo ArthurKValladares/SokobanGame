@@ -8,6 +8,8 @@
 #include "engine/Math.hpp"
 #include "engine/PuzzleId.hpp"
 #include "engine/BoardLighting.hpp"
+#include "engine/BoardWater.hpp"
+#include "engine/BoardZoom.hpp"
 #include "engine/TileType.hpp"
 
 #include <array>
@@ -339,7 +341,11 @@ public:
         LayerRows layers;
         std::optional<uint32_t> waterLayer;
         std::optional<CameraAngles> cameraAngles;
+        // The `@zoom` record. Without one the board is framed automatically.
+        std::optional<BoardZoom> zoom;
         std::optional<BoardLighting> lighting;
+        // The `@waterlook` record; `waterLayer` says where the water is.
+        std::optional<BoardWater> waterLook;
         std::vector<Decoration> decorations;
         std::vector<PuzzleSelector> selectors;
         std::vector<Lectern> lecterns;
@@ -424,6 +430,9 @@ public:
         std::string_view sourceName);
     [[nodiscard]] static std::vector<std::string> serializeDefinition(
         const Definition& definition);
+    // The box around everything on the board but air and water, which is what
+    // the camera frames without a `@zoom` record. Empty for an empty board.
+    [[nodiscard]] static std::optional<BoardZoom> automaticZoom(const Definition& definition);
     static void validateGroundSplats(const Definition& definition, std::string_view sourceName);
     [[nodiscard]] static const GroundSplat* groundSplatAt(
         const std::vector<GroundSplat>& splats,
@@ -514,8 +523,11 @@ public:
     [[nodiscard]] const std::vector<GridPosition3>& ends() const { return ends_; }
     [[nodiscard]] std::optional<uint32_t> waterLayer() const { return waterLayer_; }
     [[nodiscard]] std::optional<CameraAngles> cameraAngles() const { return cameraAngles_; }
+    // Set only when the level's zoom was chosen by hand.
+    [[nodiscard]] const std::optional<BoardZoom>& zoom() const { return zoom_; }
     [[nodiscard]] const std::optional<BoardLighting>& lighting() const & { return lighting_; }
     [[nodiscard]] std::optional<BoardLighting> lighting() && { return std::move(lighting_); }
+    [[nodiscard]] const std::optional<BoardWater>& waterLook() const { return waterLook_; }
     [[nodiscard]] LevelType levelType() const { return levelType_; }
     // The islands baked for this level, none if it was never baked.
     [[nodiscard]] const std::vector<BackgroundIsland>& backgroundIslands() const
@@ -566,7 +578,9 @@ private:
     std::vector<TileType> tiles_;
     std::optional<uint32_t> waterLayer_;
     std::optional<CameraAngles> cameraAngles_;
+    std::optional<BoardZoom> zoom_;
     std::optional<BoardLighting> lighting_;
+    std::optional<BoardWater> waterLook_;
     LevelType levelType_ = LevelType::Floating;
     std::vector<BackgroundIsland> backgroundIslands_;
     std::vector<Decoration> decorations_;

@@ -648,6 +648,7 @@ void MakerController::close()
     clearBoardCursor();
     host_.blurTextInput();
     moodDialog_.reset();
+    finishLevelDrag();
     session_->endStroke();
     if (panel_ == MakerPanel::GroundPaint || isMakerDecorationPanel(panel_))
         setPanel(MakerPanel::Palette, false);
@@ -776,6 +777,7 @@ void MakerController::releaseCameraMouse()
 void MakerController::prepareForQuitConfirmation()
 {
     finishMeshDrag();
+    finishLevelDrag();
     if (makerOptions_) {
         makerOptions_.reset();
         ui_.cancelPointerInteraction();
@@ -1243,6 +1245,9 @@ RenderFrameData MakerController::buildEditFrame(
             }
         }
     }
+    auto draggedLighting = levelDrag_ ? levelDrag_->lighting : std::nullopt;
+    if (draggedLighting && draggedLighting->customMood)
+        draggedLighting->customMood = moodLibrary_.resolve(*draggedLighting->customMood);
     const auto resizePreviewSize =
         draftDialog_ && showsMakerResizePreview(draftDialog_->mode)
         ? std::optional { view_.resizePreviewSize() }
@@ -1340,7 +1345,8 @@ RenderFrameData MakerController::buildEditFrame(
             .decorationPreviews = decorationPreviews,
             .lightingPreview = moodDialog_
                 ? std::optional { moodDialog_->preview() }
-                : std::nullopt,
+                : draggedLighting,
+            .waterLookPreview = levelDrag_ ? levelDrag_->water : std::nullopt,
             .moodLibrary = &moodLibrary_,
             .groundMaskPreviews = maker.groundMaskTargets(),
             .decorationPickFilter = decorationPickFilter,
@@ -1380,8 +1386,14 @@ RenderFrameData MakerController::buildEditFrame(
     }
     if (maker.overworld())
         frame.cameraExtent = overworldCameraExtent_;
-    else if (!resizePreviewSize)
-        frame.cameraExtent = RenderFrameData::CameraExtent {
+    else if (!resizePreviewSize) {
+        // The camera panel previews what players will see. Otherwise a board
+        // without a set zoom keeps a cell of space around it to work in.
+        const auto zoom = !cameraDialog_ ? editor.zoom()
+            : cameraDialog_->zoom ? cameraDialog_->zoom
+                                  : std::optional { editor.automaticZoom() };
+        frame.cameraExtent = zoom ? RenderFrameBuilder::cameraExtent(*zoom)
+                                  : RenderFrameData::CameraExtent {
             .originX = -1,
             .originY = -1,
             .originZ = -1,
@@ -1389,6 +1401,7 @@ RenderFrameData MakerController::buildEditFrame(
             .height = frame.boardHeight + 2,
             .depth = frame.boardDepth + 1,
         };
+    }
     boardFootprint_ = BoardFootprint { left, top, right, bottom };
     if (!cameraDialog_ && !resizePreviewSize) viewportCamera_.apply(frame);
     detachedCamera_.apply(frame);
@@ -1558,6 +1571,10 @@ void MakerController::drawCameraDialog(
             .detached = detachedCamera_.active(),
             .canDetach = canDetach,
             .mouseCaptured = captured,
+            .canZoom = !session_->overworld(),
+            .zoom = cameraDialog_->zoom,
+            .automaticZoom = session_->editor().automaticZoom(),
+            .selectionZoom = cameraDialog_->selectionZoom,
         },
         input);
     using Command = MakerCameraDialogAction::Command;
@@ -1572,6 +1589,7 @@ void MakerController::drawCameraDialog(
         return;
     }
     cameraDialog_->angles = action.angles;
+    cameraDialog_->zoom = action.zoom;
     switch (action.command) {
     case Command::None:
         break;
@@ -1581,6 +1599,8 @@ void MakerController::drawCameraDialog(
         break;
     case Command::Apply:
         (void)session_->setCameraAngles(action.angles);
+        // Come back to the view the panel was showing.
+        if (session_->setZoom(action.zoom)) viewportCamera_.resetFraming();
         closeCameraDialog();
         queueSound(UiSound::Confirm);
         break;
@@ -2677,6 +2697,7 @@ void MakerController::applyDraftDialogAction(
 void MakerController::startPlaytest()
 {
     finishMeshDrag();
+    finishLevelDrag();
     session_->cancelMove();
     updateAutosave(*session_, true);
     std::optional<OverworldMap> world;
@@ -3509,6 +3530,7 @@ bool MakerController::beginWorkspaceFrame(WorkspaceFrame& frame)
         viewport_ == frame.scene && host_.sceneCamera().has_value();
     viewport_ = frame.scene;
 
+    if (!ui_.mouseDown() || host_.optionsOpen()) finishLevelDrag();
     if (host_.optionsOpen()) {
         finishMeshDrag();
         maker.endStroke();
@@ -4060,6 +4082,24 @@ std::string_view MakerController::placementHint(
         .placementHint;
 }
 
+namespace {
+
+// Water fills the open cells of its layer, and older boards author it a tile
+// at a time.
+bool boardHasWater(const PuzzleEditor& editor)
+{
+    if (editor.waterLayer()) return true;
+    return std::ranges::any_of(editor.documentLayers(), [](const auto& layer) {
+        return std::ranges::any_of(layer, [](const std::string& row) {
+            return std::ranges::any_of(row, [](char token) {
+                return tileTypeIsWater(charToTileType(token).value_or(TileType::Air));
+            });
+        });
+    });
+}
+
+} // namespace
+
 void MakerController::buildPropertyPanel(WorkspaceFrame& frame)
 {
     if (frame.properties) {
@@ -4116,7 +4156,8 @@ void MakerController::buildPropertyPanel(WorkspaceFrame& frame)
     }
     if (panel_ != MakerPanel::LevelProperties) return;
     frame.levelPanel.levelType = session_->editor().levelType();
-    const auto lighting = session_->editor().lighting();
+    const auto lighting = levelDrag_ && levelDrag_->lighting
+        ? levelDrag_->lighting : session_->editor().lighting();
     frame.levelPanel.hasBoardLighting = lighting.has_value();
     frame.levelPanel.savedMoods = moodLibrary_.entries();
     if (lighting && lighting->customMood)
@@ -4126,6 +4167,22 @@ void MakerController::buildPropertyPanel(WorkspaceFrame& frame)
         .sunAzimuthDegrees = presentationSettings_.lighting.sunAzimuthDegrees,
         .sunTiltDegrees = presentationSettings_.lighting.sunTiltDegrees,
     });
+    if (!boardHasWater(session_->editor())) return;
+    const auto water = levelDrag_ && levelDrag_->water
+        ? levelDrag_->water : session_->editor().waterLook();
+    frame.levelPanel.hasBoardWater = water.has_value();
+    frame.levelPanel.water = water.value_or(
+        BoardWater::fromSurfaceColor(presentationSettings_.water.surfaceColor));
+}
+
+void MakerController::finishLevelDrag()
+{
+    if (!levelDrag_) return;
+    const LevelDrag drag = *std::exchange(levelDrag_, std::nullopt);
+    // An undo or another draft under the held slider leaves nothing to set.
+    if (drag.session != session_ || drag.revision != session_->editRevision()) return;
+    if (drag.lighting) (void)session_->setLighting(drag.lighting);
+    if (drag.water) (void)session_->setWaterLook(drag.water);
 }
 
 void MakerController::resolveFrameRegion(WorkspaceFrame& frame)
@@ -4519,6 +4576,7 @@ bool MakerController::applyCommand(WorkspaceFrame& frame)
         return true;
     }
     if (command != MakerCommand::None) finishMeshDrag();
+    if (command != MakerCommand::None && !frame.action.sliding) finishLevelDrag();
     if (command == MakerCommand::None && !frame.action.tile &&
         !frame.action.tileDecoration && !frame.action.randomTileVariation) {
         if (keys.toggleLayerLockPressed) {
@@ -4683,7 +4741,17 @@ bool MakerController::applyCommand(WorkspaceFrame& frame)
         ui_.cancelPointerInteraction();
         hover_.reset();
         view_.beginCameraDialog();
-        cameraDialog_ = CameraDialog { editor.cameraAngles() };
+        cameraDialog_ = CameraDialog { .angles = editor.cameraAngles(), .zoom = editor.zoom() };
+        if (frame.areaSelection && !maker.overworld()) {
+            // An area is picked on one layer; keep every layer in the frame.
+            const auto& area = *frame.areaSelection;
+            BoardZoom zoom = editor.automaticZoom();
+            zoom.cell.x = area.min.x;
+            zoom.cell.y = area.min.y;
+            zoom.width = static_cast<uint32_t>(area.max.x - area.min.x + 1);
+            zoom.height = static_cast<uint32_t>(area.max.y - area.min.y + 1);
+            cameraDialog_->selectionZoom = zoom;
+        }
         return true;
     case MakerCommand::Paint:
     case MakerCommand::Erase:
@@ -4797,7 +4865,8 @@ bool MakerController::applyCommand(WorkspaceFrame& frame)
     case MakerCommand::NextDecorationLayout:
         if (maker.placingTileDecoration() &&
             editor.tileDecorationBrush().style !=
-                TileDecorations::Style::Fence) {
+                TileDecorations::Style::Fence &&
+            !TileDecorations::isUnderwater(editor.tileDecorationBrush().style)) {
             auto brush = editor.tileDecorationBrush();
             brush.layout = static_cast<TileDecorations::Layout>(
                 (static_cast<unsigned>(brush.layout) + 1) %
@@ -4918,7 +4987,17 @@ bool MakerController::applyCommand(WorkspaceFrame& frame)
                 *frame.action.minecartDirection);
         break;
     case MakerCommand::SetLighting:
-        (void)maker.setLighting(frame.action.lighting);
+    case MakerCommand::SetWaterLook:
+        if (frame.action.sliding) {
+            levelDrag_ = LevelDrag { .session = session_, .revision = maker.editRevision(),
+                .lighting = frame.action.lighting, .water = frame.action.water };
+            break;
+        }
+        levelDrag_.reset();
+        if (frame.action.command == MakerCommand::SetLighting)
+            (void)maker.setLighting(frame.action.lighting);
+        else
+            (void)maker.setWaterLook(frame.action.water);
         break;
     case MakerCommand::SetLevelType:
         if (frame.action.levelType)

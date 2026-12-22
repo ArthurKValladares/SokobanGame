@@ -1,17 +1,18 @@
 @groundsplat {"base":"GroundGrass","color":[0.25,0.75,0.3499999940395355],"detail":"GroundRock","mask":"GroundSplatMapPuzzle3","name":"Ground"}
+@zoom {"cell":[3,3,1],"size":[9,5,2]}
 @islands {"placed":[],"seed":1227150750}
 @water 1
 
 @layer 0
-DDDDDDDDDDDDDDD
- DDDDDDDDDDDDD 
- DDDDDDDDDDDDD 
- DD    D    DD 
- DD    D    DD 
- DD    D    DD 
- DD    D    DD 
- DD    D    DD 
-  DDDDDDDDDDD  
+...............
+ ............. 
+ ............. 
+ ..    .    .. 
+ ..    .    .. 
+ ..    .    .. 
+ ..    .    .. 
+ ..    .    .. 
+  ...........  
 
 @layer 1
                

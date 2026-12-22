@@ -135,6 +135,102 @@
       "filter": "linear"
     },
     {
+      "name": "GroundBedRippledSand",
+      "path": "custom/textures/ground_bed_rippled_sea_sand.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
+      "name": "GroundBedCoralRubble",
+      "path": "custom/textures/ground_bed_coral_rubble.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
+      "name": "GroundBedSeagrass",
+      "path": "custom/textures/ground_bed_seagrass_meadow.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
+      "name": "GroundBedRiverStones",
+      "path": "custom/textures/ground_bed_river_stones.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
+      "name": "GroundBedPondweed",
+      "path": "custom/textures/ground_bed_pondweed.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
+      "name": "GroundBedLeafySilt",
+      "path": "custom/textures/ground_bed_leafy_silt.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
+      "name": "GroundBedAlgaeStones",
+      "path": "custom/textures/ground_bed_algae_stones.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
+      "name": "GroundBedGlacialSilt",
+      "path": "custom/textures/ground_bed_glacial_silt.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
+      "name": "GroundBedIceboundGravel",
+      "path": "custom/textures/ground_bed_icebound_gravel.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
+      "name": "GroundBedOasisClay",
+      "path": "custom/textures/ground_bed_oasis_clay.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
+      "name": "GroundBedMineralCrust",
+      "path": "custom/textures/ground_bed_mineral_crust.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
+      "name": "GroundBedBlackSand",
+      "path": "custom/textures/ground_bed_black_sand.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
+      "name": "GroundBedPillowLava",
+      "path": "custom/textures/ground_bed_pillow_lava.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
+      "name": "GroundBedMosaic",
+      "path": "custom/textures/ground_bed_sunken_mosaic.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
+      "name": "GroundBedDrownedPaving",
+      "path": "custom/textures/ground_bed_drowned_paving.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
+      "name": "GroundBedSlateShingle",
+      "path": "custom/textures/ground_bed_slate_shingle.png",
+      "tiling": true,
+      "filter": "linear"
+    },
+    {
       "name": "GroundSpringMeadowGrass",
       "path": "custom/textures/ground_grass_spring_meadow.png",
       "tiling": true,
@@ -564,6 +660,230 @@
     {
       "name": "GroundRockSideOrm",
       "path": "custom/pbr/ground_rock_side_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBedRippledSandNormal",
+      "path": "custom/pbr/ground_bed_rippled_sea_sand_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBedRippledSandOrm",
+      "path": "custom/pbr/ground_bed_rippled_sea_sand_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBedCoralRubbleNormal",
+      "path": "custom/pbr/ground_bed_coral_rubble_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBedCoralRubbleOrm",
+      "path": "custom/pbr/ground_bed_coral_rubble_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBedSeagrassNormal",
+      "path": "custom/pbr/ground_bed_seagrass_meadow_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBedSeagrassOrm",
+      "path": "custom/pbr/ground_bed_seagrass_meadow_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBedRiverStonesNormal",
+      "path": "custom/pbr/ground_bed_river_stones_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBedRiverStonesOrm",
+      "path": "custom/pbr/ground_bed_river_stones_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBedPondweedNormal",
+      "path": "custom/pbr/ground_bed_pondweed_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBedPondweedOrm",
+      "path": "custom/pbr/ground_bed_pondweed_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBedLeafySiltNormal",
+      "path": "custom/pbr/ground_bed_leafy_silt_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBedLeafySiltOrm",
+      "path": "custom/pbr/ground_bed_leafy_silt_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBedAlgaeStonesNormal",
+      "path": "custom/pbr/ground_bed_algae_stones_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBedAlgaeStonesOrm",
+      "path": "custom/pbr/ground_bed_algae_stones_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBedGlacialSiltNormal",
+      "path": "custom/pbr/ground_bed_glacial_silt_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBedGlacialSiltOrm",
+      "path": "custom/pbr/ground_bed_glacial_silt_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBedIceboundGravelNormal",
+      "path": "custom/pbr/ground_bed_icebound_gravel_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBedIceboundGravelOrm",
+      "path": "custom/pbr/ground_bed_icebound_gravel_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBedOasisClayNormal",
+      "path": "custom/pbr/ground_bed_oasis_clay_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBedOasisClayOrm",
+      "path": "custom/pbr/ground_bed_oasis_clay_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBedMineralCrustNormal",
+      "path": "custom/pbr/ground_bed_mineral_crust_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBedMineralCrustOrm",
+      "path": "custom/pbr/ground_bed_mineral_crust_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBedBlackSandNormal",
+      "path": "custom/pbr/ground_bed_black_sand_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBedBlackSandOrm",
+      "path": "custom/pbr/ground_bed_black_sand_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBedPillowLavaNormal",
+      "path": "custom/pbr/ground_bed_pillow_lava_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBedPillowLavaOrm",
+      "path": "custom/pbr/ground_bed_pillow_lava_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBedMosaicNormal",
+      "path": "custom/pbr/ground_bed_sunken_mosaic_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBedMosaicOrm",
+      "path": "custom/pbr/ground_bed_sunken_mosaic_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBedDrownedPavingNormal",
+      "path": "custom/pbr/ground_bed_drowned_paving_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBedDrownedPavingOrm",
+      "path": "custom/pbr/ground_bed_drowned_paving_orm.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBedSlateShingleNormal",
+      "path": "custom/pbr/ground_bed_slate_shingle_normal.png",
+      "tiling": true,
+      "filter": "linear",
+      "colorSpace": "linear"
+    },
+    {
+      "name": "GroundBedSlateShingleOrm",
+      "path": "custom/pbr/ground_bed_slate_shingle_orm.png",
       "tiling": true,
       "filter": "linear",
       "colorSpace": "linear"
@@ -5739,6 +6059,366 @@
       "preserveSourceScale": true
     },
     {
+      "name": "TileDecorationKelp01",
+      "path": "custom/models/underwater_decorations/kelp_01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationKelp02",
+      "path": "custom/models/underwater_decorations/kelp_02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationKelp03",
+      "path": "custom/models/underwater_decorations/kelp_03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationKelp04",
+      "path": "custom/models/underwater_decorations/kelp_04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationRibbonWeed01",
+      "path": "custom/models/underwater_decorations/ribbon_weed_01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationRibbonWeed02",
+      "path": "custom/models/underwater_decorations/ribbon_weed_02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationRibbonWeed03",
+      "path": "custom/models/underwater_decorations/ribbon_weed_03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationRibbonWeed04",
+      "path": "custom/models/underwater_decorations/ribbon_weed_04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationPondweed01",
+      "path": "custom/models/underwater_decorations/pondweed_01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationPondweed02",
+      "path": "custom/models/underwater_decorations/pondweed_02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationPondweed03",
+      "path": "custom/models/underwater_decorations/pondweed_03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationPondweed04",
+      "path": "custom/models/underwater_decorations/pondweed_04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSunkenLog01",
+      "path": "custom/models/underwater_decorations/sunken_log_01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSunkenLog02",
+      "path": "custom/models/underwater_decorations/sunken_log_02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSunkenLog03",
+      "path": "custom/models/underwater_decorations/sunken_log_03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSunkenLog04",
+      "path": "custom/models/underwater_decorations/sunken_log_04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationDrownedRoots01",
+      "path": "custom/models/underwater_decorations/drowned_roots_01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationDrownedRoots02",
+      "path": "custom/models/underwater_decorations/drowned_roots_02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationDrownedRoots03",
+      "path": "custom/models/underwater_decorations/drowned_roots_03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationDrownedRoots04",
+      "path": "custom/models/underwater_decorations/drowned_roots_04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationMossyBoulders01",
+      "path": "custom/models/underwater_decorations/mossy_boulders_01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationMossyBoulders02",
+      "path": "custom/models/underwater_decorations/mossy_boulders_02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationMossyBoulders03",
+      "path": "custom/models/underwater_decorations/mossy_boulders_03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationMossyBoulders04",
+      "path": "custom/models/underwater_decorations/mossy_boulders_04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationBranchCoral01",
+      "path": "custom/models/underwater_decorations/branch_coral_01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationBranchCoral02",
+      "path": "custom/models/underwater_decorations/branch_coral_02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationBranchCoral03",
+      "path": "custom/models/underwater_decorations/branch_coral_03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationBranchCoral04",
+      "path": "custom/models/underwater_decorations/branch_coral_04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationBrainCoral01",
+      "path": "custom/models/underwater_decorations/brain_coral_01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationBrainCoral02",
+      "path": "custom/models/underwater_decorations/brain_coral_02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationBrainCoral03",
+      "path": "custom/models/underwater_decorations/brain_coral_03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationBrainCoral04",
+      "path": "custom/models/underwater_decorations/brain_coral_04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSeaFan01",
+      "path": "custom/models/underwater_decorations/sea_fan_01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSeaFan02",
+      "path": "custom/models/underwater_decorations/sea_fan_02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSeaFan03",
+      "path": "custom/models/underwater_decorations/sea_fan_03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSeaFan04",
+      "path": "custom/models/underwater_decorations/sea_fan_04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationStarfish01",
+      "path": "custom/models/underwater_decorations/starfish_01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationStarfish02",
+      "path": "custom/models/underwater_decorations/starfish_02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationStarfish03",
+      "path": "custom/models/underwater_decorations/starfish_03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationStarfish04",
+      "path": "custom/models/underwater_decorations/starfish_04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationGiantClam01",
+      "path": "custom/models/underwater_decorations/giant_clam_01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationGiantClam02",
+      "path": "custom/models/underwater_decorations/giant_clam_02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationGiantClam03",
+      "path": "custom/models/underwater_decorations/giant_clam_03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationGiantClam04",
+      "path": "custom/models/underwater_decorations/giant_clam_04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationTreasureChest01",
+      "path": "custom/models/underwater_decorations/treasure_chest_01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationTreasureChest02",
+      "path": "custom/models/underwater_decorations/treasure_chest_02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationTreasureChest03",
+      "path": "custom/models/underwater_decorations/treasure_chest_03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationTreasureChest04",
+      "path": "custom/models/underwater_decorations/treasure_chest_04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationIceShards01",
+      "path": "custom/models/underwater_decorations/ice_shards_01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationIceShards02",
+      "path": "custom/models/underwater_decorations/ice_shards_02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationIceShards03",
+      "path": "custom/models/underwater_decorations/ice_shards_03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationIceShards04",
+      "path": "custom/models/underwater_decorations/ice_shards_04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSunkenJars01",
+      "path": "custom/models/underwater_decorations/sunken_jars_01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSunkenJars02",
+      "path": "custom/models/underwater_decorations/sunken_jars_02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSunkenJars03",
+      "path": "custom/models/underwater_decorations/sunken_jars_03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationSunkenJars04",
+      "path": "custom/models/underwater_decorations/sunken_jars_04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationMineralTerrace01",
+      "path": "custom/models/underwater_decorations/mineral_terrace_01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationMineralTerrace02",
+      "path": "custom/models/underwater_decorations/mineral_terrace_02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationMineralTerrace03",
+      "path": "custom/models/underwater_decorations/mineral_terrace_03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationMineralTerrace04",
+      "path": "custom/models/underwater_decorations/mineral_terrace_04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationLavaVent01",
+      "path": "custom/models/underwater_decorations/lava_vent_01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationLavaVent02",
+      "path": "custom/models/underwater_decorations/lava_vent_02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationLavaVent03",
+      "path": "custom/models/underwater_decorations/lava_vent_03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationLavaVent04",
+      "path": "custom/models/underwater_decorations/lava_vent_04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationTubeWorms01",
+      "path": "custom/models/underwater_decorations/tube_worms_01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationTubeWorms02",
+      "path": "custom/models/underwater_decorations/tube_worms_02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationTubeWorms03",
+      "path": "custom/models/underwater_decorations/tube_worms_03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationTubeWorms04",
+      "path": "custom/models/underwater_decorations/tube_worms_04.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationFallenColumn01",
+      "path": "custom/models/underwater_decorations/fallen_column_01.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationFallenColumn02",
+      "path": "custom/models/underwater_decorations/fallen_column_02.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationFallenColumn03",
+      "path": "custom/models/underwater_decorations/fallen_column_03.glb",
+      "preserveSourceScale": true
+    },
+    {
+      "name": "TileDecorationFallenColumn04",
+      "path": "custom/models/underwater_decorations/fallen_column_04.glb",
+      "preserveSourceScale": true
+    },
+    {
       "name": "BeamEmitterGreen",
       "path": "custom/pbr/models/BeamEmitterGreen.glb",
       "preserveSourceScale": true
@@ -6056,9 +6736,6 @@
     {
       "tile": "Mirror South-East",
       "model": "MagicMirror"
-    },
-    {
-      "tile": "Decorative Block"
     },
     {
       "tile": "Enemy",

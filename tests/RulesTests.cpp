@@ -1650,21 +1650,6 @@ void testStepMovesPlayer()
     CHECK(rules::step(puzzle, state) == state);
 }
 
-void testDecorativeTileDoesNotBlockMovement()
-{
-    TEST("decorativeTileDoesNotBlockMovement");
-    const Puzzle puzzle = makePuzzle({
-        { "..." },
-        { "CD " },
-    });
-    const GameState state = rules::initialState(puzzle);
-
-    const GameState moved = rules::step(puzzle, state, MoveDirection::Right);
-    CHECK(moved.players[0].cell == cell(1, 0, 1));
-    CHECK(puzzle.tileAt(1, 0, 1) == TileType::Decorative);
-    CHECK(moved.movables.empty());
-}
-
 void testStepIsPure()
 {
     TEST("stepIsPure");
@@ -7507,7 +7492,6 @@ int main()
     testWardrobeSwapsCharactersAndRemembersThePreviousOne();
     testLorekeeperUsesRogueMovementRules();
     testStepMovesPlayer();
-    testDecorativeTileDoesNotBlockMovement();
     testStepIsPure();
     testPushRock();
     testPushedBlocksCarryTheirWholeStack();

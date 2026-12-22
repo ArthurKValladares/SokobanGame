@@ -17,6 +17,12 @@ layout(location = 0) out vec4 outColor;
 #define draw drawInstances.instances[inDrawInstance]
 
 
+// The surface colour the ripple, tile border and rim colours were picked
+// against (waterSurfaceColor in WaterConfig.hpp). They move with the water
+// away from it, so a green pond's ripples are green and the game's own water
+// keeps exactly the colours below.
+const vec3 authoredSurfaceColor = vec3(0.12, 0.18, 0.46);
+
 // These infrequently tuned shape values stay shader-local so the packed water
 // constants can carry camera/depth data for projected caustics.
 const float shorelineNearDistance = 0.055;
@@ -89,6 +95,11 @@ vec2 waterImpactRipples(vec2 worldPosition, float elevation)
         }
     }
     return bands;
+}
+
+vec3 followSurfaceColor(vec3 authored)
+{
+    return clamp(authored + draw.color.rgb - authoredSurfaceColor, 0.0, 1.0);
 }
 
 float bayer8x8(ivec2 pixel)
@@ -1225,7 +1236,7 @@ void main()
         float rim = 1.0 - smoothstep(0.0, max(0.025, fwidth(depth)), depth);
         float glints = (caustics.x * 0.15 + caustics.y * 0.45) * draw.passData[3].x;
         vec3 tint = waterTint * mix(0.92, 0.46, falloff);
-        tint = mix(tint, draw.shadowOptions.rgb, glints + 0.26 * rim);
+        tint = mix(tint, followSurfaceColor(draw.shadowOptions.rgb), glints + 0.26 * rim);
         outColor = vec4(tint, clamp(draw.color.a * (1.05 + 0.20 * falloff), 0.0, 1.0));
         return;
     }
@@ -1382,13 +1393,13 @@ void main()
         clamp(draw.shadowOptions.a, 0.0, 1.0);
     vec3 waterWithSecondaryRipples = mix(
         waterColor,
-        draw.shadowOptions.rgb,
+        followSurfaceColor(draw.shadowOptions.rgb),
         secondaryRippleStrength);
 
-    vec3 rippleColor = mix(
+    vec3 rippleColor = followSurfaceColor(mix(
         vec3(0.36, 0.43, 0.76),
         vec3(0.76, 0.78, 0.96),
-        caustics.y);
+        caustics.y));
     float rippleHaloStrength =
         max(draw.sunRadianceAndAmbientBlue.y, 0.0);
     float rippleCrestStrength =
@@ -1416,7 +1427,7 @@ void main()
         tileBorderExteriorFadeDistance);
     finalWaterColor = mix(
         finalWaterColor,
-        draw.passData[0].rgb,
+        followSurfaceColor(draw.passData[0].rgb),
         tileBorder * clamp(draw.passData[0].a, 0.0, 1.0));
     vec3 streamFoamColor = mix(rippleColor, vec3(0.94, 0.98, 1.00), 0.55);
     finalWaterColor = mix(finalWaterColor, streamFoamColor,

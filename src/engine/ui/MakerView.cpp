@@ -11,6 +11,7 @@
 #include "engine/ui/MakerHelp.hpp"
 #include "engine/ui/MakerPaletteVariants.hpp"
 #include "engine/ui/MakerTileGuide.hpp"
+#include "engine/ui/MakerUnderwaterPalette.hpp"
 #include "engine/ui/UiColorValues.hpp"
 #include "engine/ui/UiControls.hpp"
 #include "engine/ui/UiPropertyInspector.hpp"
@@ -92,8 +93,7 @@ constexpr std::array basics {
 };
 constexpr std::array terrain {
     TileType::Ladder,         TileType::Water,      TileType::StreamUp,
-    TileType::LilyPad,        TileType::Decorative, TileType::FenceNorth,
-    TileType::CrumblingFloor,
+    TileType::LilyPad,        TileType::FenceNorth, TileType::CrumblingFloor,
 };
 constexpr auto characters = [] {
     std::array<TileType, characterRoster.size() - 1> tiles {};
@@ -167,12 +167,14 @@ constexpr std::array groups {
     TileGroup { MakerText::Rails, rail },
     TileGroup { MakerText::Powerups, powerups },
     TileGroup { MakerText::Decorations, {} },
+    TileGroup { MakerText::Underwater, {} },
 };
 constexpr std::size_t charactersSection = 2;
 constexpr std::size_t terrainSection = 1;
 constexpr std::size_t overworldSection = 3;
 constexpr std::size_t objectsSection = 4;
 constexpr std::size_t decorationsSection = 8;
+constexpr std::size_t underwaterSection = 9;
 
 struct PaletteTool {
     std::size_t section;
@@ -1210,7 +1212,10 @@ void drawDecorationThumbnail(
             color,
             radius * scale);
     };
-    if (style == TileDecorations::Style::Fence) {
+    if (const auto* underwater = makerUnderwaterPalette::find(style)) {
+        for (const auto& part : underwater->thumbnail())
+            shape(part.position, part.size, part.color, part.radius);
+    } else if (style == TileDecorations::Style::Fence) {
         const Vec4 wood { 0.65f, 0.44f, 0.24f, 1.0f };
         shape({ 4, 5 }, { 4, 20 }, wood, 1);
         shape({ 20, 5 }, { 4, 20 }, wood, 1);
@@ -1290,6 +1295,8 @@ std::string_view decorationDescription(TileDecorations::Style style)
         ? tr(MakerText::WoodenFencesJoinTheirPostsAlong)
         : TileDecorations::isGroundFence(style)
         ? tr(MakerText::FencesRunAlongTileEdges)
+        : TileDecorations::isUnderwater(style)
+        ? tr(MakerText::UnderwaterPiecesFillATile)
         : tr(MakerText::SurfaceDetailsDecorateTileEdgesWithout);
 }
 
@@ -1297,6 +1304,8 @@ std::string_view decorationHint(TileDecorations::Style style)
 {
     return style == TileDecorations::Style::Fence
         ? tr(MakerText::PaintAWallEdgeRotateTo)
+        : TileDecorations::isUnderwater(style)
+        ? tr(MakerText::PaintUnderwaterPiecesOnWater)
         : tr(MakerText::ChooseLayoutAndVariationThenPaint);
 }
 
@@ -2067,9 +2076,17 @@ void appendLevelTypeControls(
         inspector.note(tr(MakerText::LevelTypeGroundedNote));
 }
 
+// A dragged value lands between the steps its row shows, so it is rounded to
+// them. The end of the slider stays reachable where it is no whole step.
+float roundedToStep(float value, float step, float minimum, float maximum)
+{
+    return std::clamp(std::round(value / step) * step, minimum, maximum);
+}
+
 void appendBoardLightingControls(
     UiPropertyInspector& inspector,
     const MakerLevelPropertyPanel& properties,
+    BoardLighting& sliderLighting,
     std::vector<std::pair<UiControlId, MakerViewAction>>& actions)
 {
     UiControlId nextId = 200;
@@ -2115,10 +2132,12 @@ void appendBoardLightingControls(
     inspector.actionRow(moods);
 
     const auto angleRow = [&](std::string_view name,
+                              std::string_view dragKey,
                               float BoardLighting::*member,
                               float minimum,
-                              float maximum,
-                              float step) {
+                              float maximum) {
+        // The slider sweeps and the buttons place the last degree.
+        constexpr float step = 1.0f;
         const float current = properties.lighting.*member;
         char heading[64];
         std::snprintf(
@@ -2133,26 +2152,23 @@ void appendBoardLightingControls(
         auto higher = properties.lighting;
         lower.*member = std::max(minimum, current - step);
         higher.*member = std::min(maximum, current + step);
-        const auto amount = std::to_string(static_cast<int>(step)) + "\xc2\xb0";
-        const auto minus = "-" + amount;
-        const auto plus = "+" + amount;
-        inspector.actionRow(std::array {
-            control(minus, lower, current > minimum),
-            control(plus, higher, current < maximum),
-        });
+        inspector.sliderRow(
+            control("-", lower, current > minimum),
+            dragKey, sliderLighting.*member, minimum, maximum,
+            control("+", higher, current < maximum));
     };
     angleRow(
         tr(MakerText::SunAzimuth),
+        "maker.level.azimuth",
         &BoardLighting::sunAzimuthDegrees,
         config::minimumSunAzimuthDegrees,
-        config::maximumSunAzimuthDegrees,
-        15.0f);
+        config::maximumSunAzimuthDegrees);
     angleRow(
         tr(MakerText::SunTilt),
+        "maker.level.tilt",
         &BoardLighting::sunTiltDegrees,
         config::minimumSunTiltDegrees,
-        config::maximumSunTiltDegrees,
-        5.0f);
+        config::maximumSunTiltDegrees);
     inspector.action(control(
         tr(MakerText::UseDefaultLighting),
         std::nullopt,
@@ -2174,6 +2190,66 @@ void appendBoardLightingControls(
                 selected ? Tone::Accent : Tone::Normal));
         }
     }
+}
+
+// The color and clarity of the board's water. The ids lie under the level
+// type's, clear of the saved moods', which have no upper limit.
+void appendBoardWaterControls(
+    UiPropertyInspector& inspector,
+    const MakerLevelPropertyPanel& properties,
+    BoardWater& sliderWater,
+    std::vector<std::pair<UiControlId, MakerViewAction>>& actions)
+{
+    UiControlId nextId = 180;
+    const auto control = [&](std::string_view label,
+                             std::optional<BoardWater> value,
+                             bool enabled) {
+        const auto id = nextId++;
+        actions.emplace_back(
+            id,
+            MakerViewAction { .command = MakerCommand::SetWaterLook,
+                              .water = value });
+        return UiPropertyInspector::Action {
+            .id = id, .label = label, .enabled = enabled };
+    };
+    const auto row = [&](std::string_view name,
+                         std::string_view dragKey,
+                         auto&& field,
+                         float minimum,
+                         float maximum) {
+        constexpr float step = 0.01f;
+        const float current = field(*properties.water);
+        char heading[64];
+        std::snprintf(
+            heading,
+            sizeof(heading),
+            "%.*s %.2f",
+            static_cast<int>(name.size()),
+            name.data(),
+            static_cast<double>(current));
+        inspector.note(heading);
+        auto lower = *properties.water;
+        auto higher = *properties.water;
+        field(lower) = roundedToStep(current - step, step, minimum, maximum);
+        field(higher) = roundedToStep(current + step, step, minimum, maximum);
+        inspector.sliderRow(
+            control("-", lower, current > minimum),
+            dragKey, field(sliderWater), minimum, maximum,
+            control("+", higher, current < maximum));
+    };
+
+    inspector.heading(tr(MakerText::Water));
+    row(tr(MakerText::WaterClarity), "maker.level.water.clarity",
+        [](auto& water) -> auto& { return water.clarity; },
+        BoardWater::minimumClarity, BoardWater::maximumClarity);
+    row(tr(MakerText::Red), "maker.level.water.red",
+        [](auto& water) -> auto& { return water.color.x; }, 0.0f, 1.0f);
+    row(tr(MakerText::Green), "maker.level.water.green",
+        [](auto& water) -> auto& { return water.color.y; }, 0.0f, 1.0f);
+    row(tr(MakerText::Blue), "maker.level.water.blue",
+        [](auto& water) -> auto& { return water.color.z; }, 0.0f, 1.0f);
+    inspector.action(control(
+        tr(MakerText::UseDefaultWater), std::nullopt, properties.hasBoardWater));
 }
 
 void appendGroundPaintControls(
@@ -2547,6 +2623,8 @@ MakerViewAction drawMakerDetailsPanel(
     UiPropertyInspector inspector(ui, viewport, scale, scroll);
     std::vector<std::pair<UiControlId, MakerViewAction>> actions;
     auto sliderBrush = state.groundPaint.brush;
+    auto sliderLighting = state.levelPanel.lighting;
+    auto sliderWater = state.levelPanel.water.value_or(BoardWater {});
     using Tone = uiControls::ButtonTone;
     const auto makeAction =
         [&](std::string_view label,
@@ -2619,7 +2697,11 @@ MakerViewAction drawMakerDetailsPanel(
         }
     } else if (level) {
         appendLevelTypeControls(inspector, state.levelPanel, actions);
-        appendBoardLightingControls(inspector, state.levelPanel, actions);
+        appendBoardLightingControls(
+            inspector, state.levelPanel, sliderLighting, actions);
+        if (state.levelPanel.water)
+            appendBoardWaterControls(
+                inspector, state.levelPanel, sliderWater, actions);
     } else {
         appendTileProperties(inspector, state, input, actions);
     }
@@ -2657,6 +2739,29 @@ MakerViewAction drawMakerDetailsPanel(
         sliderBrush.opacity != state.groundPaint.brush.opacity)
         result = { .command = MakerCommand::GroundPaint,
             .ground = { .command = MakerGroundPaintAction::Command::SetBrush, .brush = sliderBrush } };
+    const auto& levelPanel = state.levelPanel;
+    if (sliderLighting != levelPanel.lighting) {
+        auto& angles = sliderLighting;
+        if (angles.sunAzimuthDegrees != levelPanel.lighting.sunAzimuthDegrees)
+            angles.sunAzimuthDegrees = roundedToStep(angles.sunAzimuthDegrees, 1.0f,
+                config::minimumSunAzimuthDegrees, config::maximumSunAzimuthDegrees);
+        if (angles.sunTiltDegrees != levelPanel.lighting.sunTiltDegrees)
+            angles.sunTiltDegrees = roundedToStep(angles.sunTiltDegrees, 1.0f,
+                config::minimumSunTiltDegrees, config::maximumSunTiltDegrees);
+        result = { .command = MakerCommand::SetLighting, .lighting = sliderLighting,
+            .sliding = ui.mouseDown() };
+    } else if (levelPanel.water && sliderWater != *levelPanel.water) {
+        const auto round = [](float& value, float previous, float minimum, float maximum) {
+            if (value != previous) value = roundedToStep(value, 0.01f, minimum, maximum);
+        };
+        round(sliderWater.clarity, levelPanel.water->clarity,
+            BoardWater::minimumClarity, BoardWater::maximumClarity);
+        round(sliderWater.color.x, levelPanel.water->color.x, 0.0f, 1.0f);
+        round(sliderWater.color.y, levelPanel.water->color.y, 0.0f, 1.0f);
+        round(sliderWater.color.z, levelPanel.water->color.z, 0.0f, 1.0f);
+        result = { .command = MakerCommand::SetWaterLook, .water = sliderWater,
+            .sliding = ui.mouseDown() };
+    }
     if (input.interactive && state.panel == MakerPanel::TileProperties && !state.linkMarkers.empty()) {
         drawLinkOverlay(
             ui,
@@ -3061,7 +3166,11 @@ MakerViewAction MakerView::drawVariationMenu(
         bool orientation = false;
     };
     const bool decorating = variationDecoration_.has_value();
-    const bool fence = variationDecoration_ == TileDecorations::Style::Fence;
+    // A fence follows its wall and an underwater piece fills its tile, so
+    // neither has a layout to choose.
+    const bool oneLayout = variationDecoration_ &&
+        (*variationDecoration_ == TileDecorations::Style::Fence ||
+         TileDecorations::isUnderwater(*variationDecoration_));
     const TileType current =
         variationTile_ && selectedTile(*variationTile_, state.brush)
         ? state.brush
@@ -3087,7 +3196,7 @@ MakerViewAction MakerView::drawVariationMenu(
         makerPaletteVariants::supportsRandomTileVariation(current);
     const std::size_t variantRows =
         (variants.size() + (randomMeshes ? 1U : 0U) + 3) / 4;
-    const float wantedHeight = decorating ? (fence ? 126.0f : 194.0f) * scale
+    const float wantedHeight = decorating ? (oneLayout ? 126.0f : 194.0f) * scale
         : beam                            ? 126.0f * scale
                : (94.0f + static_cast<float>(variantRows) * 50.0f) * scale;
     const float viewportHeight = layout.footer.position.y;
@@ -3150,7 +3259,7 @@ MakerViewAction MakerView::drawVariationMenu(
     if (decorating) {
         auto brush = state.tileDecoration.value_or(TileDecorations::Brush {});
         brush.style = *variationDecoration_;
-        if (!fence) {
+        if (!oneLayout) {
             sectionLabels.emplace_back(42.0f * scale, tr(MakerText::Layout));
             for (std::size_t layoutIndex = 0;
                  layoutIndex < TileDecorations::layouts.size();
@@ -3166,7 +3275,7 @@ MakerViewAction MakerView::drawVariationMenu(
                       .orientation = true });
             }
         }
-        const float y = (fence ? 42.0f : 110.0f) * scale;
+        const float y = (oneLayout ? 42.0f : 110.0f) * scale;
         sectionLabels.emplace_back(y, tr(MakerText::MeshVariation));
         for (uint8_t variant = 0; variant <= TileDecorations::variantCount;
              ++variant) {
@@ -3901,12 +4010,15 @@ MakerViewAction MakerView::drawEditorControls(
             if (!searching || matchesSearchTerms(fields, query))
                 appendRow(selectorTileId, std::nullopt, true);
         }
-        if (index == decorationsSection) {
+        if (index == decorationsSection || index == underwaterSection) {
             for (std::size_t style = 0; style < TileDecorations::styles.size();
                  ++style) {
                 const auto value = TileDecorations::styles[style];
-                const std::string_view aliases =
-                    value == TileDecorations::Style::Fence
+                const auto* underwater = makerUnderwaterPalette::find(value);
+                if ((underwater != nullptr) != (index == underwaterSection)) continue;
+                const std::string_view aliases = underwater
+                    ? underwater->aliases
+                    : value == TileDecorations::Style::Fence
                     ? "fences railing barrier wood"
                     : value == TileDecorations::Style::LogRail
                     ? "log rail fence split rail paddock farm forest posts timber"
@@ -3945,10 +4057,11 @@ MakerViewAction MakerView::drawEditorControls(
                     : value == TileDecorations::Style::Pine
                     ? "pine needles cones conifer forest litter evergreen"
                     : "foliage surface details";
-                const std::array<std::string_view, 3> fields {
+                const std::array<std::string_view, 4> fields {
                     TileDecorations::styleLabel(value),
                     groups[index].label,
-                    aliases
+                    aliases,
+                    groups[decorationsSection].label
                 };
                 if (!searching || matchesSearchTerms(fields, query))
                     appendRow(
@@ -4967,10 +5080,12 @@ MakerCameraDialogAction MakerView::drawCameraDialog(
 {
     const UiContext::PlainStyle plain(ui);
     using Command = MakerCameraDialogAction::Command;
-    MakerCameraDialogAction action { .angles = state.angles };
+    MakerCameraDialogAction action { .angles = state.angles, .zoom = state.zoom };
     const UiRect panel = layout.palette;
-    const float scale = std::min(
-        { layout.scale, panel.size.x / 190.0f, panel.size.y / 350.0f });
+    // The zoom has its own block between the angles and the detached camera.
+    const float zoomHeight = state.canZoom ? 131.0f : 0.0f;
+    const float scale = std::min({ layout.scale, panel.size.x / 190.0f,
+        panel.size.y / (350.0f + zoomHeight) });
     if (scale <= 0.0f) return action;
 
     const float inset = 12.0f * scale;
@@ -5007,8 +5122,16 @@ MakerCameraDialogAction MakerView::drawCameraDialog(
     constexpr UiControlId resetPose = 7;
     constexpr UiControlId cancel = 8;
     constexpr UiControlId apply = 9;
+    constexpr UiControlId zoomMinus = 10;
+    constexpr UiControlId zoomPlus = 11;
+    constexpr UiControlId automaticZoom = 12;
+    constexpr UiControlId fixedZoom = 13;
+    constexpr UiControlId fitSelection = 14;
     constexpr float tiltY = 74.0f;
     constexpr float rotateY = 119.0f;
+    constexpr float zoomY = 219.0f;
+    const float detachY = 199.0f + zoomHeight;
+    const float confirmY = 309.0f + zoomHeight;
     const float stepWidth = 28.0f * scale;
     const bool canEdit = !state.detached && !state.mouseCaptured;
     CameraAngles angles = state.angles.value_or(state.defaults);
@@ -5034,9 +5157,35 @@ MakerCameraDialogAction MakerView::drawCameraDialog(
         canEdit,
         scale);
 
+    BoardZoom zoom = state.zoom.value_or(state.automaticZoom);
+    float zoomTiles = zoom.framedTiles();
+    const auto zoomRange = zoom.tileRange(state.automaticZoom);
+    const auto setZoomTiles = [&](float tiles) {
+        zoom.setFramedTiles(std::clamp(tiles, zoomRange.least, zoomRange.most));
+        action.zoom = zoom;
+    };
+    if (state.canZoom && uiControls::slider(
+            ui,
+            "maker.camera.zoom",
+            bounds(stepWidth + gap, zoomY, width - 2.0f * (stepWidth + gap), 24.0f),
+            zoomTiles,
+            zoomRange.least,
+            zoomRange.most,
+            false,
+            canEdit,
+            scale)) {
+        setZoomTiles(zoomTiles);
+    }
+    const auto zoomBounds = [&](float offset, float y, float buttonWidth, float height) {
+        return state.canZoom ? bounds(offset, y, buttonWidth, height) : UiRect {};
+    };
+    const bool canZoom = canEdit && state.canZoom;
+
     struct Control {
         UiControlRegion region;
         std::string_view label;
+        // Set for the two choices, of which one is in force.
+        std::optional<bool> chosen {};
     };
     const std::array controls {
         Control { { tiltMinus,
@@ -5061,22 +5210,42 @@ MakerCameraDialogAction MakerView::drawCameraDialog(
                     bounds(0.0f, 154.0f, width, 28.0f),
                     canEdit && state.angles.has_value() },
                   tr(MakerText::ResetAngles) },
+        Control { { zoomMinus,
+                    zoomBounds(0.0f, zoomY, stepWidth, 24.0f),
+                    canZoom && zoomTiles > zoomRange.least },
+                  "-" },
+        Control { { zoomPlus,
+                    zoomBounds(width - stepWidth, zoomY, stepWidth, 24.0f),
+                    canZoom && zoomTiles < zoomRange.most },
+                  "+" },
+        Control { { automaticZoom,
+                    zoomBounds(0.0f, 252.0f, half, 28.0f),
+                    canZoom },
+                  tr(MakerText::AutomaticZoom), !action.zoom },
+        Control { { fixedZoom,
+                    zoomBounds(half + gap, 252.0f, half, 28.0f),
+                    canZoom },
+                  tr(MakerText::FixedZoom), action.zoom.has_value() },
+        Control { { fitSelection,
+                    zoomBounds(0.0f, 286.0f, width, 28.0f),
+                    canZoom && state.selectionZoom },
+                  tr(MakerText::FitZoomToSelection) },
         Control {
             { detach,
-              bounds(0.0f, 199.0f, state.detached ? half : width, 30.0f),
+              bounds(0.0f, detachY, state.detached ? half : width, 30.0f),
               !state.mouseCaptured && (state.canDetach || state.detached) },
             state.detached ? tr(MakerText::Reattach)
                            : tr(MakerText::DetachCamera) },
         Control { { resetPose,
-                    state.detached ? bounds(half + gap, 199.0f, half, 30.0f)
+                    state.detached ? bounds(half + gap, detachY, half, 30.0f)
                                    : UiRect {},
                     state.detached && !state.mouseCaptured },
                   tr(MakerText::ResetView) },
         Control {
-            { cancel, bounds(0.0f, 309.0f, half, 30.0f), !state.mouseCaptured },
+            { cancel, bounds(0.0f, confirmY, half, 30.0f), !state.mouseCaptured },
             tr(CommonText::Cancel) },
         Control { { apply,
-                    bounds(half + gap, 309.0f, half, 30.0f),
+                    bounds(half + gap, confirmY, half, 30.0f),
                     !state.mouseCaptured },
                   tr(CommonText::Apply) },
     };
@@ -5088,11 +5257,12 @@ MakerCameraDialogAction MakerView::drawCameraDialog(
         cameraDialogFocus_,
         state.mouseCaptured ? UiNavigation {} : input.navigation);
     cameraDialogFocus_ = interaction.focused;
-    for (const auto& [region, label] : controls) {
-        if (region.id == resetPose && !state.detached) continue;
+    for (const auto& [region, label, chosen] : controls) {
+        if (region.bounds.size.x <= 0.0f) continue;
         const auto tone = region.id == apply ? uiControls::ButtonTone::Accent : uiControls::ButtonTone::Normal;
         const auto face = uiControls::drawButtonSurface(ui, interaction, region.id,
-            region.bounds, { .tone = tone, .enabled = region.enabled }, scale);
+            region.bounds, { .tone = tone, .selected = chosen.value_or(false),
+                .enabled = region.enabled, .choice = chosen.has_value() }, scale);
         const auto labelBounds = uiControls::buttonLabelBounds(region.bounds, scale);
         ui.centeredText(labelBounds, label, face.ink,
             fitLabel(ui, label, 16.0f * scale, labelBounds.size.x));
@@ -5119,37 +5289,60 @@ MakerCameraDialogAction MakerView::drawCameraDialog(
     stepAngle(angles.yawDegrees, -180.0f, 180.0f, rotationMinus, rotationPlus);
     if (changed) action.angles = angles;
     if (activated == resetAngles) action.angles.reset();
+    if (activated == zoomMinus) setZoomTiles(zoomTiles - 1.0f);
+    if (activated == zoomPlus) setZoomTiles(zoomTiles + 1.0f);
+    if (activated == automaticZoom) action.zoom.reset();
+    if (activated == fixedZoom) action.zoom = zoom;
+    if (activated == fitSelection) action.zoom = state.selectionZoom;
     if (activated == detach) action.command = Command::ToggleDetached;
     if (activated == resetPose) action.command = Command::ResetPose;
     if (activated == cancel) action.command = Command::Cancel;
     if (activated == apply) action.command = Command::Apply;
 
-    const auto drawAngle = [&](float y, std::string_view label, float value) {
+    const auto drawValue = [&](float y, std::string_view label, std::string_view value) {
         ui.text(position(y), label, ink, 16.0f * scale);
+        const float labelWidth = ui.measureText(label, 16.0f * scale).x;
+        const float size = fitLabel(ui, value, 15.0f * scale, std::max(1.0f, width - labelWidth - gap));
+        ui.text(
+            position(y) + Vec2 { width - ui.measureText(value, size).x, 0.0f },
+            value,
+            mutedInk,
+            size);
+    };
+    const auto drawAngle = [&](float y, std::string_view label, float value) {
         char number[24];
         std::snprintf(
             number, sizeof(number), "%.1f\xc2\xb0", static_cast<double>(value));
-        const float size = 15.0f * scale;
-        ui.text(
-            position(y) + Vec2 { width - ui.measureText(number, size).x, 0.0f },
-            number,
-            mutedInk,
-            size);
+        drawValue(y, label, number);
     };
     const CameraAngles current = action.angles.value_or(state.defaults);
     drawAngle(54.0f, tr(MakerText::Tilt), current.pitchDegrees);
     drawAngle(99.0f, tr(MakerText::Rotation), current.yawDegrees);
     ui.divider({ position(190.0f), { width, scale } });
+    if (state.canZoom) {
+        const BoardZoom framed = action.zoom.value_or(state.automaticZoom);
+        const auto tiles = [](float value) {
+            char number[16];
+            std::snprintf(number, sizeof(number), "%.4g",
+                std::round(static_cast<double>(value) * 10.0) / 10.0);
+            return std::string(number);
+        };
+        drawValue(199.0f, tr(MakerText::BoardZoom), trf(MakerText::BoardZoomTiles,
+            { { "width", tiles(framed.framedWidth()) }, { "height", tiles(framed.framedHeight()) } }));
+        ui.divider({ position(190.0f + zoomHeight), { width, scale } });
+    }
     const std::string_view hint = state.detached
         ? (state.mouseCaptured
                ? "Esc releases the mouse. WASD moves, Space/E goes up, Ctrl/Q "
                  "goes down, and Shift moves faster."
                : "Click the board to fly. WASD moves, Space/E goes up, Ctrl/Q "
                  "goes down, and Shift moves faster.")
+        : state.canZoom
+        ? tr(MakerText::BoardZoomHint)
         : "Tilt 0\xc2\xb0 looks straight down. The draft stores these angles "
           "when saved.";
     drawWrappedText(
-        ui, bounds(0.0f, 240.0f, width, 65.0f), hint, mutedInk, 13.0f * scale);
+        ui, bounds(0.0f, 240.0f + zoomHeight, width, 65.0f), hint, mutedInk, 13.0f * scale);
     ui.popClip();
     return action;
 }

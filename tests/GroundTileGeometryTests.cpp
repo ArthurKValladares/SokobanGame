@@ -942,7 +942,7 @@ void testFloatingBottomUsesActualWorldAndEditorSupport()
     TEST("floatingBottomUsesActualWorldAndEditorSupport");
     const auto manifest = makeManifest({}, true);
     constexpr std::array supportTypes { TileType::Ground, TileType::Wall, TileType::CliffWall,
-        TileType::Decorative, TileType::Ice, TileType::Air, TileType::Water, TileType::PressurePlate };
+        TileType::Ice, TileType::Air, TileType::Water, TileType::PressurePlate };
     PresentationSettings settings;
     settings.geometry.processGroundGeometry = false;
     for (const auto support : supportTypes) {

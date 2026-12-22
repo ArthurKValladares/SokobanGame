@@ -12,6 +12,10 @@ namespace sokoban::TileDecorations {
 enum class Style : uint8_t {
     Pebbles, Grass, Moss, Fence, Leaves, Flowers, Hedge, SnowDrift, SnowCap, Reeds, DryStone,
     SandDrift, Ferns, Shore, Scree, Tufts, Pine, LogRail, Rope, Wattle, IronRailing, SnowFence,
+    // Whole-tile pieces for the bottom of water.
+    Kelp, RibbonWeed, Pondweed, SunkenLog, DrownedRoots, MossyBoulders,
+    BranchCoral, BrainCoral, SeaFan, Starfish, GiantClam, TreasureChest,
+    IceShards, SunkenJars, MineralTerrace, LavaVent, TubeWorms, FallenColumn,
 };
 enum class Layout : uint8_t { Edge, Corner, Strip, End };
 
@@ -21,6 +25,11 @@ inline constexpr std::array styles {
     Style::Hedge, Style::DryStone,
     Style::SnowDrift, Style::SandDrift, Style::SnowCap, Style::Fence,
     Style::LogRail, Style::Rope, Style::Wattle, Style::IronRailing, Style::SnowFence,
+    Style::Kelp, Style::RibbonWeed, Style::Pondweed, Style::SunkenLog,
+    Style::DrownedRoots, Style::MossyBoulders, Style::BranchCoral, Style::BrainCoral,
+    Style::SeaFan, Style::Starfish, Style::GiantClam, Style::TreasureChest,
+    Style::IceShards, Style::SunkenJars, Style::MineralTerrace, Style::LavaVent,
+    Style::TubeWorms, Style::FallenColumn,
 };
 inline constexpr std::array layouts {
     Layout::Edge, Layout::Corner, Layout::Strip, Layout::End,
@@ -45,7 +54,7 @@ struct Entry {
     std::string_view model;
 };
 
-inline constexpr std::array<Entry, 280> catalog {{
+inline constexpr std::array<Entry, 352> catalog {{
     { Style::Pebbles, Layout::Edge, 0, "TileDecorationPebblesEdge01" },
     { Style::Pebbles, Layout::Edge, 1, "TileDecorationPebblesEdge02" },
     { Style::Pebbles, Layout::Edge, 2, "TileDecorationPebblesEdge03" },
@@ -326,6 +335,78 @@ inline constexpr std::array<Entry, 280> catalog {{
     { Style::SnowFence, Layout::Edge, 1, "TileDecorationSnowFenceSection02" },
     { Style::SnowFence, Layout::Edge, 2, "TileDecorationSnowFenceSection03" },
     { Style::SnowFence, Layout::Edge, 3, "TileDecorationSnowFenceSection04" },
+    { Style::Kelp, Layout::Edge, 0, "TileDecorationKelp01" },
+    { Style::Kelp, Layout::Edge, 1, "TileDecorationKelp02" },
+    { Style::Kelp, Layout::Edge, 2, "TileDecorationKelp03" },
+    { Style::Kelp, Layout::Edge, 3, "TileDecorationKelp04" },
+    { Style::RibbonWeed, Layout::Edge, 0, "TileDecorationRibbonWeed01" },
+    { Style::RibbonWeed, Layout::Edge, 1, "TileDecorationRibbonWeed02" },
+    { Style::RibbonWeed, Layout::Edge, 2, "TileDecorationRibbonWeed03" },
+    { Style::RibbonWeed, Layout::Edge, 3, "TileDecorationRibbonWeed04" },
+    { Style::Pondweed, Layout::Edge, 0, "TileDecorationPondweed01" },
+    { Style::Pondweed, Layout::Edge, 1, "TileDecorationPondweed02" },
+    { Style::Pondweed, Layout::Edge, 2, "TileDecorationPondweed03" },
+    { Style::Pondweed, Layout::Edge, 3, "TileDecorationPondweed04" },
+    { Style::SunkenLog, Layout::Edge, 0, "TileDecorationSunkenLog01" },
+    { Style::SunkenLog, Layout::Edge, 1, "TileDecorationSunkenLog02" },
+    { Style::SunkenLog, Layout::Edge, 2, "TileDecorationSunkenLog03" },
+    { Style::SunkenLog, Layout::Edge, 3, "TileDecorationSunkenLog04" },
+    { Style::DrownedRoots, Layout::Edge, 0, "TileDecorationDrownedRoots01" },
+    { Style::DrownedRoots, Layout::Edge, 1, "TileDecorationDrownedRoots02" },
+    { Style::DrownedRoots, Layout::Edge, 2, "TileDecorationDrownedRoots03" },
+    { Style::DrownedRoots, Layout::Edge, 3, "TileDecorationDrownedRoots04" },
+    { Style::MossyBoulders, Layout::Edge, 0, "TileDecorationMossyBoulders01" },
+    { Style::MossyBoulders, Layout::Edge, 1, "TileDecorationMossyBoulders02" },
+    { Style::MossyBoulders, Layout::Edge, 2, "TileDecorationMossyBoulders03" },
+    { Style::MossyBoulders, Layout::Edge, 3, "TileDecorationMossyBoulders04" },
+    { Style::BranchCoral, Layout::Edge, 0, "TileDecorationBranchCoral01" },
+    { Style::BranchCoral, Layout::Edge, 1, "TileDecorationBranchCoral02" },
+    { Style::BranchCoral, Layout::Edge, 2, "TileDecorationBranchCoral03" },
+    { Style::BranchCoral, Layout::Edge, 3, "TileDecorationBranchCoral04" },
+    { Style::BrainCoral, Layout::Edge, 0, "TileDecorationBrainCoral01" },
+    { Style::BrainCoral, Layout::Edge, 1, "TileDecorationBrainCoral02" },
+    { Style::BrainCoral, Layout::Edge, 2, "TileDecorationBrainCoral03" },
+    { Style::BrainCoral, Layout::Edge, 3, "TileDecorationBrainCoral04" },
+    { Style::SeaFan, Layout::Edge, 0, "TileDecorationSeaFan01" },
+    { Style::SeaFan, Layout::Edge, 1, "TileDecorationSeaFan02" },
+    { Style::SeaFan, Layout::Edge, 2, "TileDecorationSeaFan03" },
+    { Style::SeaFan, Layout::Edge, 3, "TileDecorationSeaFan04" },
+    { Style::Starfish, Layout::Edge, 0, "TileDecorationStarfish01" },
+    { Style::Starfish, Layout::Edge, 1, "TileDecorationStarfish02" },
+    { Style::Starfish, Layout::Edge, 2, "TileDecorationStarfish03" },
+    { Style::Starfish, Layout::Edge, 3, "TileDecorationStarfish04" },
+    { Style::GiantClam, Layout::Edge, 0, "TileDecorationGiantClam01" },
+    { Style::GiantClam, Layout::Edge, 1, "TileDecorationGiantClam02" },
+    { Style::GiantClam, Layout::Edge, 2, "TileDecorationGiantClam03" },
+    { Style::GiantClam, Layout::Edge, 3, "TileDecorationGiantClam04" },
+    { Style::TreasureChest, Layout::Edge, 0, "TileDecorationTreasureChest01" },
+    { Style::TreasureChest, Layout::Edge, 1, "TileDecorationTreasureChest02" },
+    { Style::TreasureChest, Layout::Edge, 2, "TileDecorationTreasureChest03" },
+    { Style::TreasureChest, Layout::Edge, 3, "TileDecorationTreasureChest04" },
+    { Style::IceShards, Layout::Edge, 0, "TileDecorationIceShards01" },
+    { Style::IceShards, Layout::Edge, 1, "TileDecorationIceShards02" },
+    { Style::IceShards, Layout::Edge, 2, "TileDecorationIceShards03" },
+    { Style::IceShards, Layout::Edge, 3, "TileDecorationIceShards04" },
+    { Style::SunkenJars, Layout::Edge, 0, "TileDecorationSunkenJars01" },
+    { Style::SunkenJars, Layout::Edge, 1, "TileDecorationSunkenJars02" },
+    { Style::SunkenJars, Layout::Edge, 2, "TileDecorationSunkenJars03" },
+    { Style::SunkenJars, Layout::Edge, 3, "TileDecorationSunkenJars04" },
+    { Style::MineralTerrace, Layout::Edge, 0, "TileDecorationMineralTerrace01" },
+    { Style::MineralTerrace, Layout::Edge, 1, "TileDecorationMineralTerrace02" },
+    { Style::MineralTerrace, Layout::Edge, 2, "TileDecorationMineralTerrace03" },
+    { Style::MineralTerrace, Layout::Edge, 3, "TileDecorationMineralTerrace04" },
+    { Style::LavaVent, Layout::Edge, 0, "TileDecorationLavaVent01" },
+    { Style::LavaVent, Layout::Edge, 1, "TileDecorationLavaVent02" },
+    { Style::LavaVent, Layout::Edge, 2, "TileDecorationLavaVent03" },
+    { Style::LavaVent, Layout::Edge, 3, "TileDecorationLavaVent04" },
+    { Style::TubeWorms, Layout::Edge, 0, "TileDecorationTubeWorms01" },
+    { Style::TubeWorms, Layout::Edge, 1, "TileDecorationTubeWorms02" },
+    { Style::TubeWorms, Layout::Edge, 2, "TileDecorationTubeWorms03" },
+    { Style::TubeWorms, Layout::Edge, 3, "TileDecorationTubeWorms04" },
+    { Style::FallenColumn, Layout::Edge, 0, "TileDecorationFallenColumn01" },
+    { Style::FallenColumn, Layout::Edge, 1, "TileDecorationFallenColumn02" },
+    { Style::FallenColumn, Layout::Edge, 2, "TileDecorationFallenColumn03" },
+    { Style::FallenColumn, Layout::Edge, 3, "TileDecorationFallenColumn04" },
 }};
 
 // Fence posts are assembled at section endpoints, rather than selected as
@@ -347,6 +428,14 @@ inline constexpr std::array<std::string_view, variantCount> fencePostModels {
 [[nodiscard]] constexpr bool isSectionStyle(Style style)
 {
     return style == Style::Fence || isGroundFence(style);
+}
+
+// Pieces made for the bottom of water dress the whole tile, so they have no
+// edge layouts; the catalog lists each under Edge. Painted on water, they go
+// to the bed below it.
+[[nodiscard]] constexpr bool isUnderwater(Style style)
+{
+    return style >= Style::Kelp && style <= Style::FallenColumn;
 }
 
 // How far a ground fence's line, and its end posts, stand in from the edges.
@@ -431,6 +520,24 @@ inline constexpr std::array<PostModels, 6> postModels {{
     case Style::Wattle: return tr(MakerText::WattleFence);
     case Style::IronRailing: return tr(MakerText::IronRailing);
     case Style::SnowFence: return tr(MakerText::SnowFence);
+    case Style::Kelp: return tr(MakerText::Kelp);
+    case Style::RibbonWeed: return tr(MakerText::RibbonWeed);
+    case Style::Pondweed: return tr(MakerText::FeatheryPondweed);
+    case Style::SunkenLog: return tr(MakerText::SunkenLog);
+    case Style::DrownedRoots: return tr(MakerText::DrownedRoots);
+    case Style::MossyBoulders: return tr(MakerText::MossyBoulders);
+    case Style::BranchCoral: return tr(MakerText::BranchingCoral);
+    case Style::BrainCoral: return tr(MakerText::BrainAndTubeCoral);
+    case Style::SeaFan: return tr(MakerText::SeaFans);
+    case Style::Starfish: return tr(MakerText::StarfishAndUrchins);
+    case Style::GiantClam: return tr(MakerText::GiantClams);
+    case Style::TreasureChest: return tr(MakerText::TreasureChest);
+    case Style::IceShards: return tr(MakerText::IceShards);
+    case Style::SunkenJars: return tr(MakerText::SunkenJars);
+    case Style::MineralTerrace: return tr(MakerText::MineralTerraces);
+    case Style::LavaVent: return tr(MakerText::LavaVents);
+    case Style::TubeWorms: return tr(MakerText::TubeWorms);
+    case Style::FallenColumn: return tr(MakerText::FallenColumns);
     }
     return tr(MakerText::Grass);
 }
@@ -448,17 +555,7 @@ inline constexpr std::array<PostModels, 6> postModels {{
 
 [[nodiscard]] constexpr Brush normalized(Brush brush)
 {
-    if (brush.style != Style::Pebbles && brush.style != Style::Grass &&
-        brush.style != Style::Moss && brush.style != Style::Leaves &&
-        brush.style != Style::Flowers && brush.style != Style::Hedge &&
-        brush.style != Style::SnowDrift && brush.style != Style::SnowCap &&
-        brush.style != Style::Reeds && brush.style != Style::DryStone &&
-        brush.style != Style::SandDrift && brush.style != Style::Ferns &&
-        brush.style != Style::Shore && brush.style != Style::Scree &&
-        brush.style != Style::Tufts && brush.style != Style::Pine &&
-        brush.style != Style::Fence && brush.style != Style::LogRail &&
-        brush.style != Style::Rope && brush.style != Style::Wattle &&
-        brush.style != Style::IronRailing && brush.style != Style::SnowFence) {
+    if (brush.style > Style::FallenColumn) {
         brush.style = Style::Grass;
     }
     if (brush.layout != Layout::Edge && brush.layout != Layout::Corner &&
@@ -475,7 +572,8 @@ inline constexpr std::array<PostModels, 6> postModels {{
     brush = normalized(brush);
     for (const Entry& entry : catalog) {
         if (entry.style == brush.style &&
-            (entry.layout == brush.layout || isSectionStyle(brush.style)) &&
+            (entry.layout == brush.layout || isSectionStyle(brush.style) ||
+                isUnderwater(brush.style)) &&
             entry.variant == brush.variant) {
             return entry.model;
         }

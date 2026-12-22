@@ -856,8 +856,6 @@ void testRealManifestFile()
                 std::isfinite(vertex.tangent.z) && std::isfinite(vertex.tangent.w));
         }
     }
-    CHECK_MESSAGE(manifest.modelForTile(sokoban::TileType::Decorative).isCube(),
-        "real manifest decorative block defaults to procedural cube");
 
     // The static slab and the first frame must share every fracture line.
     const auto& slab = manifest.model(manifest.modelForTile(sokoban::TileType::CrumblingFloor));

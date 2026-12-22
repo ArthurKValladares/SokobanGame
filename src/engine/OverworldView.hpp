@@ -18,6 +18,7 @@ namespace sokoban {
 struct OverworldView {
     OverworldScreenId sourceScreen = 0;
     std::optional<BoardLighting> lighting;
+    std::optional<BoardWater> waterLook;
     // Floating or Grounded, as the active screen says.
     LevelType levelType = LevelType::Floating;
     std::optional<OverworldScreenId> destinationScreen;

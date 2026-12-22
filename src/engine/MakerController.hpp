@@ -400,6 +400,9 @@ private:
     };
     struct CameraDialog {
         std::optional<CameraAngles> angles;
+        std::optional<BoardZoom> zoom;
+        // What the area selected when the panel opened would be framed at.
+        std::optional<BoardZoom> selectionZoom;
     };
     struct ElevatorPlacement {
         GridPosition3 cell;
@@ -619,6 +622,16 @@ private:
     UiColorPicker colorPicker_;
     std::optional<ColorDialog> colorDialog_;
     std::optional<MakerMoodDialog> moodDialog_;
+    // What a held slider in Level Properties shows. The board gets it when
+    // the slider is let go, so one drag is one undo step.
+    struct LevelDrag {
+        const MakerSession* session = nullptr;
+        uint64_t revision = 0;
+        std::optional<BoardLighting> lighting;
+        std::optional<BoardWater> water;
+    };
+    std::optional<LevelDrag> levelDrag_;
+    void finishLevelDrag();
     std::optional<CameraDialog> cameraDialog_;
     std::optional<ElevatorPlacement> elevatorPlacement_;
     DetachedCamera detachedCamera_;

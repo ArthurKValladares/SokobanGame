@@ -107,7 +107,10 @@ public:
     void stepActiveLayer(int delta);
     void setWaterLayer(std::optional<uint32_t> layer);
     void setCameraAngles(std::optional<CameraAngles> angles);
+    // The size the board is framed at. Without one it is framed automatically.
+    void setZoom(std::optional<BoardZoom> zoom);
     void setLighting(std::optional<BoardLighting> lighting);
+    void setWaterLook(std::optional<BoardWater> water);
     void setMoodLibrary(const MoodLibrary* library) { moodLibrary_ = library; }
     void setLevelType(LevelType type);
     // Places the islands under a Floating level (render/BackgroundIslandBake.hpp):
@@ -377,7 +380,11 @@ public:
     [[nodiscard]] uint32_t activeLayer() const;
     [[nodiscard]] std::optional<uint32_t> waterLayer() const;
     [[nodiscard]] std::optional<CameraAngles> cameraAngles() const;
+    [[nodiscard]] const std::optional<BoardZoom>& zoom() const { return document_.zoom; }
+    // What the board as it stands is framed at when no zoom is set.
+    [[nodiscard]] BoardZoom automaticZoom() const;
     [[nodiscard]] const std::optional<BoardLighting>& lighting() const { return document_.lighting; }
+    [[nodiscard]] const std::optional<BoardWater>& waterLook() const { return document_.waterLook; }
     [[nodiscard]] LevelType levelType() const { return document_.levelType; }
     [[nodiscard]] const BakedBackgroundIslands& backgroundIslands() const
     {

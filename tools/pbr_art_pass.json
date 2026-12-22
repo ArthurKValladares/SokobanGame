@@ -8132,6 +8132,438 @@
       "note": "Ground fence geometry and embedded painted atlas; owned by ground_fences.blend and tools/make_ground_fences.py."
     },
     {
+      "name": "TileDecorationKelp01",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/kelp_01.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationKelp02",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/kelp_02.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationKelp03",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/kelp_03.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationKelp04",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/kelp_04.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationRibbonWeed01",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/ribbon_weed_01.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationRibbonWeed02",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/ribbon_weed_02.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationRibbonWeed03",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/ribbon_weed_03.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationRibbonWeed04",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/ribbon_weed_04.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationPondweed01",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/pondweed_01.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationPondweed02",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/pondweed_02.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationPondweed03",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/pondweed_03.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationPondweed04",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/pondweed_04.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationSunkenLog01",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/sunken_log_01.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationSunkenLog02",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/sunken_log_02.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationSunkenLog03",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/sunken_log_03.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationSunkenLog04",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/sunken_log_04.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationDrownedRoots01",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/drowned_roots_01.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationDrownedRoots02",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/drowned_roots_02.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationDrownedRoots03",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/drowned_roots_03.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationDrownedRoots04",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/drowned_roots_04.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationMossyBoulders01",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/mossy_boulders_01.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationMossyBoulders02",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/mossy_boulders_02.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationMossyBoulders03",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/mossy_boulders_03.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationMossyBoulders04",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/mossy_boulders_04.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationBranchCoral01",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/branch_coral_01.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationBranchCoral02",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/branch_coral_02.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationBranchCoral03",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/branch_coral_03.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationBranchCoral04",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/branch_coral_04.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationBrainCoral01",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/brain_coral_01.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationBrainCoral02",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/brain_coral_02.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationBrainCoral03",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/brain_coral_03.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationBrainCoral04",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/brain_coral_04.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationSeaFan01",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/sea_fan_01.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationSeaFan02",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/sea_fan_02.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationSeaFan03",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/sea_fan_03.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationSeaFan04",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/sea_fan_04.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationStarfish01",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/starfish_01.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationStarfish02",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/starfish_02.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationStarfish03",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/starfish_03.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationStarfish04",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/starfish_04.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationGiantClam01",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/giant_clam_01.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationGiantClam02",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/giant_clam_02.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationGiantClam03",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/giant_clam_03.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationGiantClam04",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/giant_clam_04.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationTreasureChest01",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/treasure_chest_01.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationTreasureChest02",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/treasure_chest_02.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationTreasureChest03",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/treasure_chest_03.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationTreasureChest04",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/treasure_chest_04.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationIceShards01",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/ice_shards_01.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationIceShards02",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/ice_shards_02.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationIceShards03",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/ice_shards_03.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationIceShards04",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/ice_shards_04.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationSunkenJars01",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/sunken_jars_01.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationSunkenJars02",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/sunken_jars_02.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationSunkenJars03",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/sunken_jars_03.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationSunkenJars04",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/sunken_jars_04.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationMineralTerrace01",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/mineral_terrace_01.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationMineralTerrace02",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/mineral_terrace_02.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationMineralTerrace03",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/mineral_terrace_03.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationMineralTerrace04",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/mineral_terrace_04.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationLavaVent01",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/lava_vent_01.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationLavaVent02",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/lava_vent_02.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationLavaVent03",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/lava_vent_03.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationLavaVent04",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/lava_vent_04.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationTubeWorms01",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/tube_worms_01.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationTubeWorms02",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/tube_worms_02.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationTubeWorms03",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/tube_worms_03.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationTubeWorms04",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/tube_worms_04.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationFallenColumn01",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/fallen_column_01.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationFallenColumn02",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/fallen_column_02.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationFallenColumn03",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/fallen_column_03.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
+      "name": "TileDecorationFallenColumn04",
+      "ownership": "retained",
+      "source": "custom/models/underwater_decorations/fallen_column_04.glb",
+      "skip": "own painted albedo, normal, and ORM atlas (tools/make_underwater_decorations.py)"
+    },
+    {
       "name": "BeamEmitterGreen",
       "ownership": "generated",
       "source": "custom/models/beam_emitter_green.glb",

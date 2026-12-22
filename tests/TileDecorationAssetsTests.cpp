@@ -232,6 +232,70 @@ void testGameReadyTileDecorations()
     }
 }
 
+void testGameReadyUnderwaterDecorations()
+{
+    TEST("game ready underwater decorations");
+    const std::filesystem::path assets = testAssetRoot();
+    const AssetManifest manifest = AssetManifest::loadFromFile(assets / "manifest.json");
+    const RuntimeTextureCatalog textures = collectRuntimeTextureCatalog(assets, manifest);
+    std::size_t pieces = 0;
+    std::vector<uint32_t> atlas;
+    for (const auto& entry : TileDecorations::catalog) {
+        if (!TileDecorations::isUnderwater(entry.style)) continue;
+        ++pieces;
+        const std::string name(entry.model);
+        TEST(name.c_str());
+        const RenderModel id = manifest.modelIdByName(name);
+        CHECK(!id.isCube());
+        if (id.isCube()) continue;
+        const AssetManifest::Model& definition = manifest.model(id);
+        CHECK(definition.preserveSourceScale);
+        CHECK(std::filesystem::is_regular_file(assets / definition.path));
+        const RuntimeModelTextures& runtime = textures.model(static_cast<uint32_t>(id.index()));
+        CHECK(runtime.primitiveMaterials.size() == 1);
+        if (runtime.primitiveMaterials.size() != 1) continue;
+        const PrimitiveMaterialBinding& binding = runtime.primitiveMaterials[0];
+        CHECK(binding.bindBaseColorTexture);
+        CHECK(binding.normalTextureIndex.has_value());
+        CHECK(binding.metallicRoughnessTextureIndex.has_value());
+        // Lava is the one thing down there that shines by itself.
+        CHECK(binding.emissiveTextureIndex.has_value() ==
+            (entry.style == TileDecorations::Style::LavaVent));
+        // Every piece wears the same textures, so a full bed costs one set.
+        if (atlas.empty()) {
+            atlas = { binding.textureIndex, binding.normalTextureIndex.value_or(0),
+                binding.metallicRoughnessTextureIndex.value_or(0) };
+        }
+        CHECK(binding.textureIndex == atlas[0] && binding.normalTextureIndex == atlas[1] &&
+            binding.metallicRoughnessTextureIndex == atlas[2]);
+        const MeshData mesh = loadGltfMesh(assets / definition.path, {
+            .preserveSourceScale = definition.preserveSourceScale,
+            .primitiveMaterials = runtime.primitiveMaterials,
+        });
+        CHECK(!mesh.indices.empty() && mesh.indices.size() <= 11000 * 3);
+        bool valid = true;
+        bool sways = false;
+        float top = 0.0f;
+        for (const MeshVertex& vertex : mesh.vertices) {
+            const float length = std::sqrt(dot(vertex.normal, vertex.normal));
+            // Inside its tile, on the bed, and under the surface a tile up.
+            valid &= std::abs(vertex.position.x) <= .5001f && std::abs(vertex.position.y) <= .5001f &&
+                vertex.position.z >= -.0151f && vertex.position.z <= .8f &&
+                std::abs(length - 1.0f) < .001f &&
+                vertex.uv.x >= 0.0f && vertex.uv.x <= 1.0f && vertex.uv.y >= 0.0f && vertex.uv.y <= 1.0f &&
+                vertex.groundDebris <= 0.0f && vertex.groundDebris >= -1.0f;
+            sways |= vertex.groundDebris <= -.2f;
+            top = std::max(top, vertex.position.z);
+        }
+        CHECK(valid);
+        CHECK(top > .04f);
+        using TileDecorations::Style;
+        CHECK(sways == (entry.style == Style::Kelp || entry.style == Style::RibbonWeed ||
+            entry.style == Style::Pondweed || entry.style == Style::SeaFan || entry.style == Style::TubeWorms));
+    }
+    CHECK(pieces == 72);
+}
+
 void testGameReadyModularFenceDecorations()
 {
     TEST("game ready modular fence decorations");
@@ -372,7 +436,8 @@ int main()
 {
     try {
         testGameReadyTileDecorations();
-        testGameReadyModularFenceDecorations();
+        testGameReadyUnderwaterDecorations();
+    testGameReadyModularFenceDecorations();
     } catch (const std::exception& error) {
         std::cerr << "TileDecorationAssetsTests: " << error.what() << '\n';
         return 1;

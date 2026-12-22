@@ -587,9 +587,9 @@ bool iconIsInPopup(const EditorPanel::Icon& icon)
     return (icon.widget.window->Flags & ImGuiWindowFlags_Popup) != 0;
 }
 
-void terrainSectionCollapsesWithWallsAndDecorativeBlocks()
+void terrainSectionCollapsesWithWallsAndFences()
 {
-    TEST("terrainSectionCollapsesWithWallsAndDecorativeBlocks");
+    TEST("terrainSectionCollapsesWithWallsAndFences");
     EditorPanel panel(PuzzleEditor::Tool::Tiles);
     const auto expanded = panel.frame();
     const auto terrainIconCount = [](const EditorPanel::Frame& frame) {
@@ -597,7 +597,7 @@ void terrainSectionCollapsesWithWallsAndDecorativeBlocks()
             return !iconIsInPopup(icon) && editorTilePalette::isTerrain(icon.tile);
         });
     };
-    CHECK(terrainIconCount(expanded) == 10);
+    CHECK(terrainIconCount(expanded) == 14);
     panel.clickIcon(TileType::CrumblingFloor);
     CHECK(panel.editor.selectedTile() == TileType::CrumblingFloor);
     CHECK(panel.shows("The floor breaks when a hero, enemy, or object moves off it."));
@@ -623,7 +623,7 @@ void terrainSectionCollapsesWithWallsAndDecorativeBlocks()
     })) == wallStoneVariantCount);
     panel.clickIcon(TileType::WallStone08, true);
     CHECK(panel.editor.selectedTile() == TileType::WallStone08);
-    CHECK(terrainIconCount(panel.frame()) == 10);
+    CHECK(terrainIconCount(panel.frame()) == 14);
 }
 
 void roundRockBrushAppearsInRocksAndExplainsWaterBehavior()
@@ -837,7 +837,7 @@ void directionalFamiliesUseOneBrushAndRotateWithoutPickers()
             CHECK(std::ranges::none_of(panel.frame().icons, iconIsInPopup));
         }
     }
-    CHECK(families == 20);
+    CHECK(families == 21);
     CHECK(rotatedOrangeEmitter);
     CHECK(rotatedPinkEmitter);
     CHECK(rotatedBlueEmitter);
@@ -1255,7 +1255,7 @@ int main()
         brushSelectsEveryRgbaTextureLayer();
         selectingCustomMaskUsesPreparedCopy();
         newMaskActionUsesSelectedSplat();
-        terrainSectionCollapsesWithWallsAndDecorativeBlocks();
+        terrainSectionCollapsesWithWallsAndFences();
         waterTilesSectionOffersLilyPadsAndDirectionalStreams();
         roundRockBrushAppearsInRocksAndExplainsWaterBehavior();
         gemsAndReceiversHaveSelectableBrushesAndExplainBeamPower();

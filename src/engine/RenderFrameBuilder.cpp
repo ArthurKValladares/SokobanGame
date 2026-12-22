@@ -332,7 +332,6 @@ StaticRenderCell staticRenderCellFor(
                     : (tileTypeIsSolidBlock(tile) ||
                               tileTypeOccupiesBoardCell(tile) ||
                               tileTypeIsMirror(tile) ||
-                              tileTypeIsDecorative(tile) ||
                               tileTypeIsWardrobe(tile)
                             ? 1.0f
                             : 0.0f)),
@@ -735,7 +734,8 @@ RenderFrameData initializeGameplayFrame(
         input.manifest);
     frame.gridOverlay = input.settings.renderGridOverlay();
     frame.outputTransform = input.settings.renderOutputTransform();
-    frame.waterRendering = input.settings.water;
+    frame.waterRendering = input.settings.renderWater(
+        input.overworldWaterLook ? input.overworldWaterLook : input.puzzle.waterLook());
     frame.boardWidth = input.puzzle.width();
     frame.boardHeight = input.puzzle.height();
     frame.boardDepth = input.puzzle.depth();
@@ -765,6 +765,9 @@ RenderFrameData initializeGameplayFrame(
         for (int z : elevator.levels) {
             includeCameraCell(authoredGameplayExtent, { elevator.cell.x, elevator.cell.y, z });
         }
+    }
+    if (input.puzzle.zoom()) {
+        authoredGameplayExtent = RenderFrameBuilder::cameraExtent(*input.puzzle.zoom());
     }
     frame.waterGridBounds = waterGridBoundsFor(authoredGameplayExtent);
     frame.cameraExtent = authoredGameplayExtent.value_or(
@@ -2778,6 +2781,19 @@ void applyLevelBackground(
         (!bakedIslands || frame.backgroundIslandCount != 0)) {
         frame.backgroundIslandModels = resolveBackgroundIslandModels(manifest);
     }
+}
+
+RenderFrameData::CameraExtent RenderFrameBuilder::cameraExtent(const BoardZoom& zoom)
+{
+    return {
+        .originX = zoom.cell.x,
+        .originY = zoom.cell.y,
+        .originZ = zoom.cell.z,
+        .width = zoom.width,
+        .height = zoom.height,
+        .depth = zoom.depth,
+        .scale = zoom.scale,
+    };
 }
 
 RenderFrameData RenderFrameBuilder::buildGameplay(const GameplayInput& input)

@@ -579,6 +579,8 @@ add_library(sokoban_content_pipeline STATIC
     src/engine/AtomicFile.cpp
     src/engine/BoardGroundGeometry.cpp
     src/engine/BoardLighting.cpp
+    src/engine/BoardWater.cpp
+    src/engine/BoardZoom.cpp
     src/engine/CampaignMetadata.cpp
     src/engine/ContentPipeline.cpp
     src/engine/FileLock.cpp

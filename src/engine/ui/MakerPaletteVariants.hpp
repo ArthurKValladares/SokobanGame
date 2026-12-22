@@ -3,6 +3,7 @@
 #include "engine/EditorTilePalette.hpp"
 #include "engine/TileDecorations.hpp"
 #include "engine/text/MakerText.hpp"
+#include "engine/ui/MakerUnderwaterPalette.hpp"
 #include "engine/ui/Ui.hpp"
 
 #include <algorithm>
@@ -96,6 +97,7 @@ inline constexpr std::array beamColors { BeamColor::Green,
 
 [[nodiscard]] constexpr Vec4 decorationColor(TileDecorations::Style style)
 {
+    if (const auto* underwater = makerUnderwaterPalette::find(style)) return underwater->color;
     switch (style) {
     case TileDecorations::Style::Pebbles:
         return { 0.72f, 0.76f, 0.72f, 1.0f };
@@ -140,6 +142,8 @@ inline constexpr std::array beamColors { BeamColor::Green,
         return { 0.52f, 0.55f, 0.62f, 1.0f };
     case TileDecorations::Style::SnowFence:
         return { 0.84f, 0.40f, 0.26f, 1.0f };
+    default:
+        break;
     }
     return { 0.40f, 0.78f, 0.32f, 1.0f };
 }

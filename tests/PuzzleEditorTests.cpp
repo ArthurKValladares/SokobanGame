@@ -241,12 +241,12 @@ void testDocumentCommandsAndUndo()
     CHECK(editor.tryUndoEdit());
     CHECK(editor.documentLayers()[1][1][2] == tileTypeToChar(TileType::Air));
 
-    editor.setSelectedTile(TileType::Decorative);
+    editor.setSelectedTile(TileType::CliffWall);
     editor.paintCell({ 3, 1, 1 });
     CHECK(editor.documentLayers()[1][1][3] ==
-        tileTypeToChar(TileType::Decorative));
+        tileTypeToChar(TileType::CliffWall));
     CHECK(editor.documentToPuzzle().tileAt(3, 1, 1) ==
-        TileType::Decorative);
+        TileType::CliffWall);
 
     const std::array mirrorTypes {
         TileType::MagicMirrorNorthWest,
@@ -1370,7 +1370,7 @@ void testAtomicSaveFailuresPreserveCommittedFilesAndExposeMirrorStaleness()
     const std::string sourceBeforeMirrorFailure = readFile(sourcePath);
     const std::string mirrorBeforeMirrorFailure = readFile(runtimePath);
 
-    editor.setCell({ 3, 2, 1 }, TileType::Decorative);
+    editor.setCell({ 3, 2, 1 }, TileType::CliffWall);
     const std::filesystem::path mirrorTemporary =
         runtimePath.string() + ".tmp";
     std::filesystem::create_directories(mirrorTemporary);
@@ -1589,7 +1589,7 @@ void testOpeningPuzzlesPreservesIndependentDraftsAndUndoHistory()
     CHECK(editor.hasInProgressDraft(first));
     CHECK(!editor.dirty());
     CHECK(editor.hasUnsavedDocuments());
-    editor.setCell({ 3, 3, 1 }, TileType::Decorative);
+    editor.setCell({ 3, 3, 1 }, TileType::CliffWall);
     CHECK(editor.hasInProgressDraft(second));
 
     CHECK(editor.openDocument(first));
@@ -1603,7 +1603,7 @@ void testOpeningPuzzlesPreservesIndependentDraftsAndUndoHistory()
 
     CHECK(editor.openDocument(second));
     CHECK(editor.documentLayers()[1][3][3] ==
-        tileTypeToChar(TileType::Decorative));
+        tileTypeToChar(TileType::CliffWall));
     CHECK(editor.saveDocument(second));
     CHECK(!editor.hasInProgressDraft(second));
     CHECK(!editor.hasUnsavedDocuments());
@@ -2021,13 +2021,13 @@ void testPaintingOutsideExpandsAndShiftsDocumentAtomically()
         GridPosition3 { -1, 0, 1 }));
     editor.setLayerLocked(false);
 
-    editor.setCell({ -1, -1, 0 }, TileType::Decorative);
+    editor.setCell({ -1, -1, 0 }, TileType::CliffWall);
     CHECK(editor.documentWidth() == 3);
     CHECK(editor.documentHeight() == 3);
     CHECK(editor.requestedWidth() == 3);
     CHECK(editor.requestedHeight() == 3);
     CHECK(editor.documentLayers()[0][0][0] ==
-        tileTypeToChar(TileType::Decorative));
+        tileTypeToChar(TileType::CliffWall));
     CHECK(editor.documentLayers()[1][1][1] ==
         tileTypeToChar(TileType::Rogue));
     CHECK(editor.documentLayers()[1][2][2] ==
@@ -2045,7 +2045,7 @@ void testPaintingOutsideExpandsAndShiftsDocumentAtomically()
     CHECK(editor.documentLayers()[1][1][1] ==
         tileTypeToChar(TileType::Wall));
 
-    editor.setCell({ 3, 2, 0 }, TileType::Decorative);
+    editor.setCell({ 3, 2, 0 }, TileType::CliffWall);
     CHECK(editor.documentWidth() == 4);
     CHECK(editor.documentHeight() == 3);
     CHECK(editor.documentLayers()[0][2][2] ==
@@ -2053,11 +2053,67 @@ void testPaintingOutsideExpandsAndShiftsDocumentAtomically()
     CHECK(editor.documentLayers()[1][0][0] ==
         tileTypeToChar(TileType::Rogue));
     CHECK(editor.documentLayers()[0][2][3] ==
-        tileTypeToChar(TileType::Decorative));
+        tileTypeToChar(TileType::CliffWall));
 
     editor.eraseCell({ -1, 0, 1 });
     CHECK(editor.documentWidth() == 4);
     CHECK(editor.documentHeight() == 3);
+}
+
+void testZoomStaysOnTheCellsItWasSetFor()
+{
+    TEST("zoomStaysOnTheCellsItWasSetFor");
+    PuzzleEditor editor;
+    editor.newDocument(4, 3, false);
+    CHECK(!editor.zoom());
+    const BoardZoom board = editor.automaticZoom();
+    CHECK((board == BoardZoom { .width = 4, .height = 3, .depth = 2 }));
+    editor.setZoom(BoardZoom { .width = 0 });
+    CHECK(!editor.zoom() && editor.status() == "Invalid zoom.");
+    editor.setZoom(board);
+    CHECK(editor.zoom() == board && editor.status() == "Zoom updated.");
+    CHECK(editor.tryUndoEdit() && !editor.zoom());
+    CHECK(editor.tryRedoEdit() && editor.zoom() == board);
+
+    // Tiles around the edges leave the frame alone, on whichever side.
+    editor.setCell({ -2, -1, 0 }, TileType::Ground);
+    auto shifted = board;
+    shifted.cell = { 2, 1, 0 };
+    CHECK(editor.documentWidth() == 6 && editor.zoom() == shifted);
+    CHECK(editor.automaticZoom().width == 6);
+    editor.setCell({ 8, 5, 0 }, TileType::Wall);
+    CHECK(editor.documentWidth() == 9 && editor.zoom() == shifted);
+    editor.resizeDocument(5, 4);
+    CHECK(editor.zoom() == shifted);
+
+    // A layer below moves the frame up, one inside it makes it taller, and
+    // taking them away again puts it back.
+    const auto layered = [&](int z, uint32_t depth) {
+        auto expected = shifted;
+        expected.cell.z = z;
+        expected.depth = depth;
+        return editor.zoom() == expected;
+    };
+    editor.setActiveLayer(0);
+    editor.addLayerBelow();
+    CHECK(layered(1, 2));
+    editor.setActiveLayer(1);
+    editor.addLayerAbove();
+    CHECK(layered(1, 3));
+    editor.setActiveLayer(3);
+    editor.addLayerAbove();
+    CHECK(layered(1, 3));
+    editor.deleteActiveLayer();
+    CHECK(layered(1, 3));
+    editor.setActiveLayer(2);
+    editor.deleteActiveLayer();
+    CHECK(layered(1, 2));
+    editor.setActiveLayer(0);
+    editor.deleteActiveLayer();
+    CHECK(layered(0, 2));
+
+    editor.setZoom(std::nullopt);
+    CHECK(!editor.zoom() && editor.status() == "Zoom reset to automatic.");
 }
 
 void testInvalidLoadLeavesDocumentUntouched()
@@ -2279,10 +2335,54 @@ void testDecorationTransformSessionCoalescesUndoAndCanCancel()
     CHECK(*editor.selectedDecoration() == beforeCancel);
 }
 
+void testUnderwaterDecorationsSettleOnTheBed()
+{
+    TEST("underwaterDecorationsSettleOnTheBed");
+    using TileDecorations::Style;
+    for (const auto style : TileDecorations::styles) {
+        const bool underwater = TileDecorations::isUnderwater(style);
+        CHECK(!underwater || !TileDecorations::isSectionStyle(style));
+        // A whole-tile piece is the same mesh whatever layout the brush had.
+        const auto edge = TileDecorations::modelName({ style, TileDecorations::Layout::Edge, 1, 0 });
+        const auto end = TileDecorations::modelName({ style, TileDecorations::Layout::End, 1, 0 });
+        CHECK(!edge.empty() && !end.empty());
+        CHECK((edge == end) == (underwater || TileDecorations::isSectionStyle(style)));
+    }
+
+    TemporaryProject project;
+    PuzzleEditor editor = makeEditor(project);
+    editor.newDocument(4, 1, false);
+    CHECK(editor.setCell({ 0, 0, 1 }, TileType::Water));
+    CHECK(editor.setCell({ 1, 0, 1 }, TileType::Water));
+    CHECK(editor.setCell({ 1, 0, 2 }, TileType::Water));
+    CHECK(editor.setCell({ 2, 0, 1 }, TileType::Wall));
+    const auto surface = [&](int x) { return editor.resolveEditTarget({ x, 0, 0 }, false, false).z; };
+
+    editor.setTileDecorationBrush({ .style = Style::Kelp });
+    CHECK(surface(0) == 1);
+    CHECK(surface(1) == 1);
+    CHECK(surface(2) == 2);
+    CHECK(surface(3) == 1);
+    CHECK(editor.placeDecoration(editor.resolveEditTarget({ 0, 0, 0 }, false, false)));
+    CHECK(editor.decorations().back().model == "TileDecorationKelp01");
+    CHECK(editor.decorations().back().position.z == 1.0f);
+
+    // Everything else still lies on the surface.
+    editor.setTileDecorationBrush({ .style = Style::Leaves });
+    CHECK(surface(0) == 2);
+    CHECK(surface(1) == 3);
+
+    // Water that fills a whole layer has its bed below it too.
+    editor.newDocument(2, 1, false);
+    editor.setWaterLayer(1);
+    editor.setTileDecorationBrush({ .style = Style::Starfish });
+    CHECK(surface(1) == 1);
+}
+
 void testTileDecorationCatalogAndSurfacePlacement()
 {
     TEST("tileDecorationCatalogAndSurfacePlacement");
-    CHECK(TileDecorations::catalog.size() == 280);
+    CHECK(TileDecorations::catalog.size() == 352);
     for (std::size_t index = 0; index < TileDecorations::catalog.size(); ++index) {
         const auto& entry = TileDecorations::catalog[index];
         const TileDecorations::Brush brush {
@@ -4452,12 +4552,12 @@ void testEyedropperRecentTilesAndToolCycling()
     CHECK(!editor.selectRecentTile(2));
 
     // Eyedropper reads the top of the picked column.
-    editor.setSelectedTile(TileType::Decorative);
+    editor.setSelectedTile(TileType::CliffWall);
     CHECK(editor.paintCell({ 2, 1, 1 }));
     editor.setSelectedTile(TileType::Ice);
     const std::optional<TileType> picked = editor.pickTile({ 2, 1, 0 });
-    CHECK(picked == TileType::Decorative);
-    CHECK(editor.selectedTile() == TileType::Decorative);
+    CHECK(picked == TileType::CliffWall);
+    CHECK(editor.selectedTile() == TileType::CliffWall);
     CHECK(editor.pickTile({ 1, 1, 0 }) == TileType::Ground);
 
     editor.setLayerLocked(true);
@@ -6319,12 +6419,14 @@ int main()
     testUndoAfterNewEditDoesNotReplayAbandonedBranch();
     testResizePreservesOverlapAndUsesLayerFill();
     testPaintingOutsideExpandsAndShiftsDocumentAtomically();
+    testZoomStaysOnTheCellsItWasSetFor();
     testInvalidLoadLeavesDocumentUntouched();
     testAlternateBrowserRootDoesNotMirrorRuntime();
     testBrowserFiltersJunkAndRejectsForeignDirectories();
     testFailedPuzzleCreationPreservesSourceAndRuntimeTrees();
     testDecorationEditingPersistenceAndUndo();
     testDecorationTransformSessionCoalescesUndoAndCanCancel();
+    testUnderwaterDecorationsSettleOnTheBed();
     testTileDecorationCatalogAndSurfacePlacement();
     testTileAndMeshDecorationBrushesStayIndependent();
     testFenceIsModularAcrossArbitraryWallLengths();

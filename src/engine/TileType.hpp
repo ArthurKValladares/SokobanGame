@@ -39,7 +39,6 @@ enum class TileType : uint8_t {
     MagicMirrorNorthEast,
     MagicMirrorSouthWest,
     MagicMirrorSouthEast,
-    Decorative,
     Enemy,
     TurretNorth,
     TurretEast,

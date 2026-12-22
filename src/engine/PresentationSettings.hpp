@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/BoardLighting.hpp"
+#include "engine/BoardWater.hpp"
 #include "engine/TileType.hpp"
 #include "engine/render/RenderTypes.hpp"
 
@@ -103,6 +104,9 @@ public:
     [[nodiscard]] RenderFrameData::Lighting renderLighting(
         const std::optional<BoardLighting>& screen = std::nullopt,
         const MoodLibrary* moodLibrary = nullptr) const;
+    // The session's water with the board's color and clarity, if it has them.
+    [[nodiscard]] RenderFrameData::WaterRendering renderWater(
+        const std::optional<BoardWater>& board = std::nullopt) const;
     [[nodiscard]] RenderFrameData::GridOverlay renderGridOverlay() const;
     [[nodiscard]] RenderFrameData::OutputTransform renderOutputTransform() const;
 

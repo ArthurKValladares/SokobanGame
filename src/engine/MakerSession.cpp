@@ -2882,6 +2882,18 @@ bool MakerSession::setCameraAngles(std::optional<CameraAngles> angles)
     return changed;
 }
 
+bool MakerSession::setZoom(std::optional<BoardZoom> zoom)
+{
+    const auto previous = editor_.zoom();
+    if (previous == zoom || overworld()) return false;
+    if (!zoom || zoom->valid()) endStroke();
+    editor_.setZoom(zoom);
+    status_ = editor_.status();
+    const bool changed = editor_.zoom() != previous;
+    if (changed) updateUnsavedChanges();
+    return changed;
+}
+
 bool MakerSession::setLighting(std::optional<BoardLighting> lighting)
 {
     const auto previous = editor_.lighting();
@@ -2890,6 +2902,18 @@ bool MakerSession::setLighting(std::optional<BoardLighting> lighting)
     editor_.setLighting(lighting);
     status_ = editor_.status();
     const bool changed = editor_.lighting() != previous;
+    if (changed) updateUnsavedChanges();
+    return changed;
+}
+
+bool MakerSession::setWaterLook(std::optional<BoardWater> water)
+{
+    const auto previous = editor_.waterLook();
+    if (previous == water) return false;
+    if (!water || water->valid()) endStroke();
+    editor_.setWaterLook(water);
+    status_ = editor_.status();
+    const bool changed = editor_.waterLook() != previous;
     if (changed) updateUnsavedChanges();
     return changed;
 }
@@ -3313,7 +3337,10 @@ std::optional<GridPosition3> MakerSession::previewCell(
                 return GridPosition3 { cell.x, cell.y, target.z };
             }
             auto& neighbor = neighborPreviewEditor(address->screen);
-            neighbor.setTool(editor_.tool());
+            if (placingTileDecoration_)
+                neighbor.setTileDecorationBrush(editor_.tileDecorationBrush(), true);
+            else
+                neighbor.setTool(editor_.tool());
             const auto target =
                 neighbor.resolveEditTarget(address->local, false, false);
             return GridPosition3 { cell.x, cell.y, target.z };

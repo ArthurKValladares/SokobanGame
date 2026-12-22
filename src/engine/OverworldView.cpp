@@ -150,6 +150,7 @@ OverworldView calculateOverworldView(
     OverworldView view {
         .sourceScreen = activeScreen,
         .lighting = active->definition.lighting,
+        .waterLook = active->definition.waterLook,
         .levelType = active->definition.levelType,
         .cameraExtent = {
             .originX = active->origin.x,

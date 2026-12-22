@@ -14,6 +14,7 @@
 #include <fstream>
 #include <functional>
 #include <iostream>
+#include <cmath>
 #include <limits>
 #include <optional>
 #include <stdexcept>
@@ -681,6 +682,35 @@ void testBoardLightingRecord()
     definition.lighting->sunTiltDegrees = std::numeric_limits<float>::quiet_NaN();
     checkThrowsContaining([&] { (void)Puzzle::serializeDefinition(definition); }, "lighting");
     checkThrowsContaining([&] { (void)Puzzle::loadFromDefinition(definition, "invalid"); }, "lighting");
+}
+
+void testBoardWaterRecord()
+{
+    TEST("boardWaterRecord");
+    Puzzle::Definition definition { .layers = { { "C." } } };
+    CHECK(!Puzzle::loadFromLines({ "C." }, "legacy screen").waterLook());
+    definition.waterLook = BoardWater { { 0.0f, 0.42f, 1.0f }, 0.6f };
+    const auto lines = Puzzle::serializeDefinition(definition);
+    CHECK(lines.front().starts_with("@waterlook "));
+    CHECK(Puzzle::parseDefinition(lines, "board water") == definition);
+    CHECK(Puzzle::loadFromLines(lines, "board water").waterLook() == definition.waterLook);
+    for (const std::string payload : {
+            R"({"color":[0,0.5],"clarity":0.5})",
+            R"({"color":[0,0.5,"1"],"clarity":0.5})",
+            R"({"color":[0,0.5,1.2],"clarity":0.5})",
+            R"({"color":[0,0.5,1],"clarity":0})",
+            R"({"color":[0,0.5,1],"clarity":true})",
+            R"({"color":[0,0.5,1]})" }) {
+        checkThrowsContaining([&] {
+            (void)Puzzle::parseDefinition({ "@waterlook " + payload, "@layer 0", "C." }, "bad record");
+        }, "water");
+    }
+    checkThrowsContaining([&] {
+        (void)Puzzle::parseDefinition({ lines.front(), lines.front(), "@layer 0", "C." }, "duplicate");
+    }, "more than one '@waterlook'");
+    definition.waterLook->clarity = std::numeric_limits<float>::quiet_NaN();
+    checkThrowsContaining([&] { (void)Puzzle::serializeDefinition(definition); }, "water");
+    checkThrowsContaining([&] { (void)Puzzle::loadFromDefinition(definition, "invalid"); }, "water");
 }
 
 void testLevelTypeRecord()
@@ -2317,27 +2347,91 @@ void testRaggedLayersNormalizeToAir()
     CHECK(!puzzle.supportingTileAt({ 0, 0, 0 }));
 }
 
-void testDecorativeTileIsSerializedAndGameplayTransparent()
+void testDecorativeBlocksBecomeGround()
 {
-    TEST("decorativeTileIsSerializedAndGameplayTransparent");
-    CHECK(tileTypeToChar(TileType::Decorative) == 'D');
-    CHECK(charToTileType('D') == TileType::Decorative);
-    CHECK(tileTypeName(TileType::Decorative) == "Decorative Block");
-    CHECK(tileTypeAllowsEntity(TileType::Decorative));
-    CHECK(!tileTypeIsSolidBlock(TileType::Decorative));
-    CHECK(!tileTypeSupportsEntity(TileType::Decorative));
-    CHECK(!tileTypeOccupiesBoardCell(TileType::Decorative));
-    CHECK(!tileTypeAffectsCameraFit(TileType::Decorative));
-
-    const Puzzle::LayerRows layers {
-        { "..." },
-        { "CD " },
+    TEST("decorativeBlocksBecomeGround");
+    // The tile is gone, though boards still hold its symbol as a placeholder.
+    CHECK(!charToTileType('D'));
+    const auto rows = [](const Puzzle::Definition& definition, std::size_t layer) {
+        return definition.layers.at(layer).at(0);
     };
-    const Puzzle puzzle = Puzzle::loadFromLayers(layers, "decorative tile");
-    CHECK(puzzle.tileAt(1, 0, 1) == TileType::Decorative);
-    CHECK(puzzle.isWalkable({ 1, 0, 1 }));
-    CHECK(Puzzle::parseLayerRows(
-        Puzzle::serializeLayerRows(layers), "decorative round trip") == layers);
+    // Around the puzzle: the board keeps the frame the blocks were left out of.
+    const auto surrounded = Puzzle::parseDefinition({
+        "@layer 0", "D...D", "@layer 1", " C P ", "@layer 2", "D   D" }, "surrounded");
+    CHECK(rows(surrounded, 0) == "....." && rows(surrounded, 2) == ".   .");
+    CHECK((surrounded.zoom == BoardZoom { .cell = { 1, 0, 0 }, .width = 3, .height = 1, .depth = 2 }));
+    CHECK(!Puzzle::loadFromDefinition(surrounded, "surrounded").isWalkable({ 0, 0, 2 }));
+    const auto saved = Puzzle::serializeDefinition(surrounded);
+    CHECK(std::ranges::none_of(saved, [](const auto& line) { return line.find('D') != std::string::npos; }));
+    CHECK(Puzzle::parseDefinition(saved, "saved") == surrounded);
+
+    // Within what was framed already, nothing needs to be kept.
+    const auto inside = Puzzle::parseDefinition({ "@layer 0", "...", "@layer 1", "CDP" }, "inside");
+    CHECK(rows(inside, 1) == "C.P" && !inside.zoom);
+    CHECK(rows(Puzzle::parseDefinition({ "CD." }, "plain rows"), 0) == "C..");
+    // A zoom that was set wins over the one the blocks imply.
+    const auto set = Puzzle::parseDefinition({ R"(@zoom {"cell":[0,0,0],"size":[2,1,1]})",
+        "@layer 0", "...D", "@layer 1", "C P " }, "already set");
+    CHECK((set.zoom == BoardZoom { .width = 2 }));
+
+    // A piston and a powerup keep the placeholder on disk, and only there.
+    Puzzle::Definition placed { .layers = { { "......" }, { "C     " } },
+        .pistons = { { .cell = { 2, 0, 1 } } } };
+    placed.layers[1][0][2] = tileTypeToChar(TileType::PistonEast);
+    placed.layers[1][0][4] = tileTypeToChar(TileType::PowerupRotator);
+    auto lines = Puzzle::serializeDefinition(placed);
+    CHECK(std::ranges::count(lines, "C D D ") == 1);
+    CHECK(Puzzle::parseDefinition(lines, "placeholders") == placed);
+    std::ranges::replace(lines, std::string("C D D "), std::string("C D DD"));
+    placed.layers[1][0][5] = tileTypeToChar(TileType::Ground);
+    CHECK(Puzzle::parseDefinition(lines, "placeholders and a block") == placed);
+}
+
+void testBoardZoomRecord()
+{
+    TEST("boardZoomRecord");
+    Puzzle::Definition definition { .layers = { { "C." } } };
+    CHECK(!Puzzle::loadFromLines({ "C." }, "legacy screen").zoom());
+    CHECK((Puzzle::automaticZoom(definition) == BoardZoom { .width = 2 }));
+    CHECK(!Puzzle::automaticZoom({ .layers = { { "  " } } }));
+    definition.zoom = BoardZoom { .cell = { -2, 1, 0 }, .width = 9, .height = 5, .depth = 2 };
+    auto lines = Puzzle::serializeDefinition(definition);
+    CHECK(lines.front() == R"(@zoom {"cell":[-2,1,0],"size":[9,5,2]})");
+    CHECK(Puzzle::parseDefinition(lines, "board zoom") == definition);
+    CHECK(Puzzle::loadFromLines(lines, "board zoom").zoom() == definition.zoom);
+    definition.zoom->scale = 1.25f;
+    lines = Puzzle::serializeDefinition(definition);
+    CHECK(Puzzle::parseDefinition(lines, "scaled zoom") == definition);
+    for (const std::string payload : {
+            R"({"cell":[0,0,0]})",
+            R"({"cell":[0,0],"size":[2,1,1]})",
+            R"({"cell":[0,0,0.5],"size":[2,1,1]})",
+            R"({"cell":[0,0,0],"size":[0,1,1]})",
+            R"({"cell":[0,0,0],"size":[2,-1,1]})",
+            R"({"cell":[0,0,0],"size":[2,1,99999999999]})",
+            R"({"cell":[0,0,0],"size":[2,1,1],"scale":0})",
+            R"({"cell":[0,0,0],"size":[2,1,1],"scale":"1"})" }) {
+        checkThrowsContaining([&] {
+            (void)Puzzle::parseDefinition({ "@zoom " + payload, "@layer 0", "C." }, "bad record");
+        }, "zoom");
+    }
+    checkThrowsContaining([&] {
+        (void)Puzzle::parseDefinition({ lines.front(), lines.front(), "@layer 0", "C." }, "duplicate");
+    }, "more than one '@zoom'");
+    definition.zoom->scale = std::numeric_limits<float>::quiet_NaN();
+    checkThrowsContaining([&] { (void)Puzzle::serializeDefinition(definition); }, "zoom");
+    checkThrowsContaining([&] { (void)Puzzle::loadFromDefinition(definition, "invalid"); }, "zoom");
+
+    // The editors' sliders count tiles along the longer side.
+    BoardZoom zoom { .cell = { 3, 3, 1 }, .width = 9, .height = 5, .depth = 2 };
+    CHECK(zoom.framedTiles() == 9.0f);
+    zoom.setFramedTiles(13.6f);
+    CHECK(std::abs(zoom.framedTiles() - 13.5f) < 0.0001f && std::abs(zoom.framedHeight() - 7.5f) < 0.0001f);
+    zoom.setFramedTiles(9.1f);
+    CHECK(zoom.scale == 1.0f);
+    const auto range = zoom.tileRange({ .width = 40, .height = 12 });
+    CHECK(range.least == 9.0f && range.most == 80.0f);
+    CHECK(zoom.tileRange(zoom).least == 3.0f && zoom.tileRange(zoom).most == 40.0f);
 }
 
 void testLadderRequiresSameLayerGround()
@@ -2763,6 +2857,8 @@ int main()
     testPlainMirrorsAreMirrorRecordsOverTheMirrorSymbols();
     testCameraMetadataRoundTripAndValidation();
     testBoardLightingRecord();
+    testBoardWaterRecord();
+    testBoardZoomRecord();
     testLevelTypeRecord();
     testBackgroundIslandsRecord();
     testCustomLightingSnapshotRoundTripAndValidation();
@@ -2788,7 +2884,7 @@ int main()
     testMinecartMetadataRoutesAndValidation();
     testMinecartGatePreservesRailsAndRoutes();
     testRaggedLayersNormalizeToAir();
-    testDecorativeTileIsSerializedAndGameplayTransparent();
+    testDecorativeBlocksBecomeGround();
     testLadderRequiresSameLayerGround();
     testFileLoadingHandlesCrLfAndMissingFiles();
 

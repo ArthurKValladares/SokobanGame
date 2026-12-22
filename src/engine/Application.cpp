@@ -4424,6 +4424,7 @@ RenderFrameData Application::buildMakerPlaytestFrame(FrameArena& arena)
         .conveyorBeltScrollOffset = presentation.conveyorBeltScrollOffset(
             session.stepDurationSeconds()),
         .overworldLighting = worldView ? worldView->lighting : std::nullopt,
+        .overworldWaterLook = worldView ? worldView->waterLook : std::nullopt,
         .overworldLevelType = worldView ? std::optional { worldView->levelType } : std::nullopt,
         .worldGridBackgroundIslands = worldView.has_value(),
         .cameraPitchDegrees = presentation.cameraPitchDegrees(),
@@ -4624,6 +4625,7 @@ RenderFrameData Application::buildGameplayFrame(FrameArena& arena, float beltScr
         .animations = &animationCatalog_,
         .conveyorBeltScrollOffset = beltScrollOffset,
         .overworldLighting = overworldView ? overworldView->lighting : std::nullopt,
+        .overworldWaterLook = overworldView ? overworldView->waterLook : std::nullopt,
         .overworldLevelType = overworldView ? std::optional { overworldView->levelType } : std::nullopt,
         .worldGridBackgroundIslands = overworldView.has_value(),
         .cameraPitchDegrees = presentation_.cameraPitchDegrees(),

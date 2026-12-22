@@ -97,7 +97,7 @@
   "shoulderNearLipCoverageMinimum": 0.80,
   "shoulderConstructionCollection": "GroundShoulderConstructionSources",
   "shoulderSculptHelper": "tools/sculpt_ground_shoulders.py",
-  "bottomSelection": "Use the bottom body when no full-cell ground, wall, cliff wall, decorative block or live ice block exists directly below in the full level/editor document or current movable state. Hidden layers still provide support; water, air, thin plates and moving platforms do not. Logical cell bounds and authored caps are unchanged.",
+  "bottomSelection": "Use the bottom body when no full-cell ground, wall, cliff wall or live ice block exists directly below in the full level/editor document or current movable state. Hidden layers still provide support; water, air, thin plates and moving platforms do not. Logical cell bounds and authored caps are unchanged.",
   "bottomSourceCollection": "GroundBottomModules",
   "bottomPreviewScene": "GroundModules_BottomPreview"
 }

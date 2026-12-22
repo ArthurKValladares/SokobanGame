@@ -711,6 +711,53 @@ void testAuthoredCameraAnglesReachGameplayAndEditorFrames()
     CHECK(reset.cameraYawDegrees == config::cameraYawDegrees);
 }
 
+void testBoardWaterReachesGameplayAndEditorFrames()
+{
+    TEST("boardWaterReachesGameplayAndEditorFrames");
+    const BoardWater bog { { 0.20f, 0.26f, 0.03f }, 0.56f };
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition({
+        .layers = { { "C." }, { "  " } },
+        .waterLayer = 1,
+        .waterLook = bog,
+    }, "board water");
+    GameplaySession session;
+    session.reset(puzzleBoard);
+    GameplayPresentation presentation;
+    presentation.resetEntities(session.state());
+    PresentationSettings settings;
+    settings.water.rippleSpeed = 0.25f;
+    RenderFrameBuilder::GameplayInput input {
+        .manifest = testManifest(), .puzzle = puzzleBoard, .state = session.state(),
+        .projectedState = session.state(), .presentation = presentation, .settings = settings,
+    };
+    const auto played = RenderFrameBuilder::buildGameplay(input);
+    CHECK(played.waterRendering.surfaceColor == bog.surfaceColor());
+    CHECK(near(played.waterRendering.surfaceColor.w, 0.44f));
+    // Only the color and clarity are the board's; the rest stays the game's.
+    CHECK(played.waterRendering.rippleSpeed == 0.25f);
+
+    const BoardWater lagoon { { 0.02f, 0.42f, 0.5f }, 0.6f };
+    input.overworldWaterLook = lagoon;
+    CHECK(RenderFrameBuilder::buildGameplay(input).waterRendering.surfaceColor ==
+        lagoon.surfaceColor());
+
+    TemporaryEditorProject project;
+    PuzzleEditor editor;
+    editor.initialize(project.source, project.runtime, {});
+    editor.newDocument(4, 3, false);
+    RenderFrameBuilder::EditorInput editorInput {
+        .manifest = testManifest(), .editor = editor, .settings = settings,
+    };
+    const auto color = [&] {
+        return RenderFrameBuilder::buildEditor(editorInput).waterRendering.surfaceColor;
+    };
+    CHECK(color() == settings.water.surfaceColor);
+    editor.setWaterLook(bog);
+    CHECK(color() == bog.surfaceColor());
+    editorInput.waterLookPreview = lagoon;
+    CHECK(color() == lagoon.surfaceColor() && editor.waterLook() == bog);
+}
+
 void testBoardLightingReachesGameplayAndEditorFrames()
 {
     TEST("boardLightingReachesGameplayAndEditorFrames");
@@ -2089,15 +2136,19 @@ void testSelectorReflectsTargetCompletion()
         "PuzzleSelectorAUnavailable");
 }
 
-void testDecorativeTileRendersWithoutChangingCameraExtent()
+void testSetZoomFramesTheBoardWhileTilesSurroundIt()
 {
-    TEST("decorativeTileRendersWithoutChangingCameraExtent");
-    const Puzzle puzzleBoard = Puzzle::loadFromLayers({
-        { "...  " },
-        { "C    " },
-        { "     " },
-        { "    D" },
-    }, "decorative presentation");
+    TEST("setZoomFramesTheBoardWhileTilesSurroundIt");
+    const Puzzle::Definition definition {
+        .layers = {
+            { "...  " },
+            { "C    " },
+            { "     " },
+            { "    ." },
+        },
+        .zoom = BoardZoom { .width = 3, .height = 1, .depth = 2, .scale = 1.25f },
+    };
+    const Puzzle puzzleBoard = Puzzle::loadFromDefinition(definition, "zoomed presentation");
     const GameState state = rules::initialState(puzzleBoard);
     GameplayPresentation presentation;
     presentation.resetEntities(state);
@@ -2122,21 +2173,75 @@ void testDecorativeTileRendersWithoutChangingCameraExtent()
         CHECK(frame.cameraExtent->width == 3);
         CHECK(frame.cameraExtent->height == 1);
         CHECK(frame.cameraExtent->depth == 2);
+        CHECK(near(frame.cameraExtent->scale, 1.25f));
     }
+    // The grid lines drawn on water belong to the box, whatever its scale.
     CHECK(frame.waterGridBounds.originX == 0);
     CHECK(frame.waterGridBounds.originY == 0);
     CHECK(frame.waterGridBounds.width == 3);
     CHECK(frame.waterGridBounds.height == 1);
-    const auto decorative = std::ranges::find_if(
+    const auto scenery = std::ranges::find_if(
         frame.tiles,
         [](const RenderFrameData::Tile& tile) {
             return tile.cell == GridPosition3 { 4, 0, 3 };
         });
-    CHECK(decorative != frame.tiles.end());
-    if (decorative != frame.tiles.end()) {
-        CHECK(near(decorative->height, 1.0f));
-        CHECK(!decorative->affectsCameraFit);
-    }
+    CHECK(scenery != frame.tiles.end());
+    if (scenery != frame.tiles.end()) CHECK(near(scenery->height, 1.0f));
+
+    // The editor frames its document the same way.
+    const auto sameExtent = [](const RenderFrameData& first, const RenderFrameData& second) {
+        if (!first.cameraExtent || !second.cameraExtent) return false;
+        const auto& a = *first.cameraExtent;
+        const auto& b = *second.cameraExtent;
+        return a.originX == b.originX && a.originY == b.originY && a.originZ == b.originZ &&
+            a.width == b.width && a.height == b.height && a.depth == b.depth && a.scale == b.scale;
+    };
+    const auto game = [&](const Puzzle& board) {
+        const GameState start = rules::initialState(board);
+        GameplayPresentation visuals;
+        visuals.resetEntities(start);
+        return RenderFrameBuilder::buildGameplay({
+            .manifest = testManifest(),
+            .puzzle = board,
+            .state = start,
+            .moving = false,
+            .projectedState = {},
+            .presentation = visuals,
+            .settings = {},
+        });
+    };
+    PuzzleEditor editor;
+    const auto edited = [&] {
+        return RenderFrameBuilder::buildEditor({
+            .manifest = testManifest(), .editor = editor, .settings = {} });
+    };
+    editor.loadDraft(definition);
+    CHECK(sameExtent(frame, edited()));
+
+    // Without a zoom, everything on the board is framed, and what the
+    // editors offer to fix is exactly that.
+    editor.setZoom(std::nullopt);
+    const auto automatic = game(editor.documentToPuzzle());
+    CHECK(automatic.cameraExtent && automatic.cameraExtent->width == 5 && automatic.cameraExtent->depth == 4);
+    CHECK(sameExtent(automatic, edited()));
+    editor.setZoom(editor.automaticZoom());
+    CHECK(sameExtent(automatic, game(editor.documentToPuzzle())));
+    CHECK(sameExtent(automatic, edited()));
+    const Puzzle::Definition everyKind {
+        .layers = {
+            { "        ", " .....  ", "        " },
+            { "        ", " CRN=I  ", "        " },
+            { "        ", "        ", "        " },
+        },
+        .waterLayer = 0,
+        .elevators = { { .cell = { 4, 1, 1 }, .levels = { 1, 2 } } },
+        .fences = { { { 6, 2, 0 }, TileType::FenceNorth } },
+    };
+    editor.loadDraft(everyKind);
+    CHECK(sameExtent(game(editor.documentToPuzzle()), edited()));
+    const auto fitted = game(editor.documentToPuzzle());
+    editor.setZoom(editor.automaticZoom());
+    CHECK(sameExtent(fitted, game(editor.documentToPuzzle())));
 }
 
 void testGameplayCameraExtentComesOnlyFromAuthoredLayout()
@@ -4042,7 +4147,8 @@ void testEditorFrameProvidesInvisibleExpansionBorderAndPreview()
     TEST("editorFrameProvidesInvisibleExpansionBorderAndPreview");
     PuzzleEditor editor;
     editor.newDocument(2, 2, false);
-    editor.setSelectedTile(TileType::Decorative);
+    editor.setZoom(editor.automaticZoom());
+    editor.setSelectedTile(TileType::Wall);
 
     const RenderFrameData frame = RenderFrameBuilder::buildEditor({
         .manifest = testManifest(),
@@ -4082,10 +4188,11 @@ void testEditorFrameProvidesInvisibleExpansionBorderAndPreview()
     CHECK(preview != frame.tiles.end());
     if (preview != frame.tiles.end()) {
         CHECK(preview->model == testManifest().modelForTile(
-            TileType::Decorative));
+            TileType::Wall));
     }
 
-    editor.setCell({ -1, 0, 0 }, TileType::Decorative);
+    // The zoom stays on the cells it was set for as the board grows.
+    editor.setCell({ -1, 0, 0 }, TileType::Wall);
     const RenderFrameData expandedFrame = RenderFrameBuilder::buildEditor({
         .manifest = testManifest(),
         .editor = editor,
@@ -4103,16 +4210,13 @@ void testEditorFrameProvidesInvisibleExpansionBorderAndPreview()
     CHECK(expandedFrame.waterGridBounds.originY == 0);
     CHECK(expandedFrame.waterGridBounds.width == 2);
     CHECK(expandedFrame.waterGridBounds.height == 2);
-    const auto expandedDecoration = std::ranges::find_if(
+    const auto expandedWall = std::ranges::find_if(
         expandedFrame.tiles,
         [](const RenderFrameData::Tile& tile) {
             return tile.cell == GridPosition3 { 0, 0, 0 } &&
                 !tile.isEditorPreview && !tile.pickOnly;
         });
-    CHECK(expandedDecoration != expandedFrame.tiles.end());
-    if (expandedDecoration != expandedFrame.tiles.end()) {
-        CHECK(!expandedDecoration->affectsCameraFit);
-    }
+    CHECK(expandedWall != expandedFrame.tiles.end());
 
     editor.setActiveLayer(1);
     editor.setLayerLocked(true);
@@ -4194,7 +4298,7 @@ void testEditorFrameProvidesInvisibleExpansionBorderAndPreview()
     moveEditor.newDocument(2, 2, false);
     const GridPosition3 moveSource { 1, 0, 1 };
     const GridPosition3 moveDestination { 0, 1, 1 };
-    moveEditor.setCell(moveSource, TileType::Decorative);
+    moveEditor.setCell(moveSource, TileType::Wall);
     CHECK(moveEditor.beginMove(moveSource));
     const RenderFrameData moveFrame = RenderFrameBuilder::buildEditor({
         .manifest = testManifest(),
@@ -9259,14 +9363,14 @@ void testInteractionOutlinesFollowGameplayRoles()
     for (const TileType type : {
              TileType::Air, TileType::Ground, TileType::GroundRock10,
              TileType::Wall, TileType::WallStone08, TileType::CliffWall02,
-             TileType::Water, TileType::Decorative,
+             TileType::Water,
              TileType::RailStraightEastWest, TileType::RailCornerNorthWest,
              TileType::RailStopEastWest }) {
         CHECK(!tileVisual(type, { 0, 0, 1 }, manifest, {}).interactionOutline);
     }
 
     const Puzzle puzzleBoard = Puzzle::loadFromDefinition({
-        .layers = { { "........." }, { "CRIND#P^1" } },
+        .layers = { { "........." }, { "CRIN.#P^1" } },
         // Reusing a pushable rock's model as scenery must not give it the
         // interaction cue that the actual rock receives.
         .decorations = { { .model = "Stone", .position = { 4.5f, 0.5f, 1.0f } } },
@@ -9305,7 +9409,7 @@ void testInteractionOutlinesFollowGameplayRoles()
     editor.newDocument(9, 1, false);
     for (int x = 1; x < 9; ++x) {
         CHECK(editor.setCell({ x, 0, 1 },
-            charToTileType("CRIND#P^1"[x]).value()));
+            charToTileType("CRIN.#P^1"[x]).value()));
     }
     const auto edited = RenderFrameBuilder::buildEditor({
         .manifest = manifest, .editor = editor, .settings = {},
@@ -9350,6 +9454,7 @@ int main()
     testCameraYawTransitionTakesShortestTurn();
     testAuthoredCameraAnglesReachGameplayAndEditorFrames();
     testBoardLightingReachesGameplayAndEditorFrames();
+    testBoardWaterReachesGameplayAndEditorFrames();
     testUpdatingNamedMoodRelightsLoadedScreens();
     testAnimationPreviewBuildsIsolatedStage();
     testIslandMistFollowsItsSwitchAndItsTunables();
@@ -9373,7 +9478,7 @@ int main()
     testYellowBreakingHeroShowsEffortWithoutPushMetadata();
     testRedUnlockShowsStationaryEffortAndAReversibleGateFade();
     testSelectorReflectsTargetCompletion();
-    testDecorativeTileRendersWithoutChangingCameraExtent();
+    testSetZoomFramesTheBoardWhileTilesSurroundIt();
     testGameplayCameraExtentComesOnlyFromAuthoredLayout();
     testConfigurableGroundSplats();
     testGameplayVisibleCellFiltersComposedWorldFrame();

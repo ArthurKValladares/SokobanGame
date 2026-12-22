@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Build the extra paintable ground-splat layers and register them.
 
-Sources are the ChatGPT albedos in assets/custom/source/terrain_layers/
-(prompts in tools/terrain_layer_prompts.json). For each layer this writes
+Sources are the albedos in assets/custom/source/terrain_layers/: the ChatGPT
+ones (prompts in tools/terrain_layer_prompts.json) and the lake, river and
+sea beds `bed_*` from tools/make_underwater_layers.py. For each layer this writes
 
 - custom/textures/ground_<stem>.png      sRGB albedo, 1024 square, tiling
 - custom/pbr/ground_<stem>_normal.png    linear tangent-space normals
@@ -70,6 +71,22 @@ LAYERS = {
     "rock_mossy_limestone": ("GroundMossyLimestone", "rock"),
     "rock_rounded_cobbles": ("GroundFieldStones", "rock"),
     "rock_white_marble": ("GroundWhiteMarble", "rock"),
+    "bed_rippled_sea_sand": ("GroundBedRippledSand", "sand"),
+    "bed_coral_rubble": ("GroundBedCoralRubble", "gravel"),
+    "bed_seagrass_meadow": ("GroundBedSeagrass", "grass"),
+    "bed_river_stones": ("GroundBedRiverStones", "gravel"),
+    "bed_pondweed": ("GroundBedPondweed", "grass"),
+    "bed_leafy_silt": ("GroundBedLeafySilt", "soil"),
+    "bed_algae_stones": ("GroundBedAlgaeStones", "rock"),
+    "bed_glacial_silt": ("GroundBedGlacialSilt", "sand"),
+    "bed_icebound_gravel": ("GroundBedIceboundGravel", "gravel"),
+    "bed_oasis_clay": ("GroundBedOasisClay", "soil"),
+    "bed_mineral_crust": ("GroundBedMineralCrust", "rock"),
+    "bed_black_sand": ("GroundBedBlackSand", "sand"),
+    "bed_pillow_lava": ("GroundBedPillowLava", "rock"),
+    "bed_sunken_mosaic": ("GroundBedMosaic", "gravel"),
+    "bed_drowned_paving": ("GroundBedDrownedPaving", "rock"),
+    "bed_slate_shingle": ("GroundBedSlateShingle", "gravel"),
 }
 
 # Albedos already registered from custom/textures that had no companions.

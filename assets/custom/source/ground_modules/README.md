@@ -340,8 +340,8 @@ groups remain editable in Blender; no sculpting modifier runs in the game.
 The renderer selects `GroundRockBottom[Shape]NN` or
 `GroundRockBottomSquare[Shape]NN` automatically when there is no full solid
 cell directly below. Support comes from the full level/editor document and
-live movable state, including hidden layers: ground, wall, cliff wall,
-decorative block and ice provide support; air, water, thin plates and moving
+live movable state, including hidden layers: ground, wall, cliff wall
+and ice provide support; air, water, thin plates and moving
 platforms do not. Ground
 supported by another cell uses the regular body, so stacked terrain has one
 underside at its exposed base. Square-top selection remains independent.

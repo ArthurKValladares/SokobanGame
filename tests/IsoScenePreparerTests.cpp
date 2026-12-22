@@ -1865,33 +1865,33 @@ void testExteriorWaterReachesVisiblePlaneFootprint()
     }
 }
 
-void testDecorativeTileDoesNotAffectCameraFit()
+void testTileOutsideTheFitDoesNotAffectCamera()
 {
     const sokoban::RenderFrameData baseFrame = sceneFrame();
     const sokoban::PreparedRenderScene baseScene =
         prepareScene(baseFrame, { 1920.0f, 1080.0f });
 
-    sokoban::RenderFrameData decorativeFrame = baseFrame;
-    sokoban::RenderFrameData::Tile decoration = cube(1, 1);
-    decoration.baseElevation = 12.0f;
-    decoration.affectsCameraFit = false;
-    decorativeFrame.tiles.push_back(decoration);
-    const sokoban::PreparedRenderScene decorativeScene =
-        prepareScene(decorativeFrame, { 1920.0f, 1080.0f });
+    sokoban::RenderFrameData sceneryFrame = baseFrame;
+    sokoban::RenderFrameData::Tile scenery = cube(1, 1);
+    scenery.baseElevation = 12.0f;
+    scenery.affectsCameraFit = false;
+    sceneryFrame.tiles.push_back(scenery);
+    const sokoban::PreparedRenderScene sceneryScene =
+        prepareScene(sceneryFrame, { 1920.0f, 1080.0f });
 
-    CHECK(decorativeScene.isoLayout.cameraPosition.x ==
+    CHECK(sceneryScene.isoLayout.cameraPosition.x ==
         baseScene.isoLayout.cameraPosition.x);
-    CHECK(decorativeScene.isoLayout.cameraPosition.y ==
+    CHECK(sceneryScene.isoLayout.cameraPosition.y ==
         baseScene.isoLayout.cameraPosition.y);
-    CHECK(decorativeScene.isoLayout.cameraPosition.z ==
+    CHECK(sceneryScene.isoLayout.cameraPosition.z ==
         baseScene.isoLayout.cameraPosition.z);
-    CHECK(decorativeScene.isoLayout.projectedCenter.x ==
+    CHECK(sceneryScene.isoLayout.projectedCenter.x ==
         baseScene.isoLayout.projectedCenter.x);
-    CHECK(decorativeScene.isoLayout.projectedCenter.y ==
+    CHECK(sceneryScene.isoLayout.projectedCenter.y ==
         baseScene.isoLayout.projectedCenter.y);
-    CHECK(decorativeScene.isoLayout.fitScale ==
+    CHECK(sceneryScene.isoLayout.fitScale ==
         baseScene.isoLayout.fitScale);
-    CHECK(decorativeScene.isoFaces.size() > baseScene.isoFaces.size());
+    CHECK(sceneryScene.isoFaces.size() > baseScene.isoFaces.size());
 }
 
 void testExplicitCameraExtentOwnsEntireProjectedLayout()
@@ -1935,6 +1935,29 @@ void testExplicitCameraExtentOwnsEntireProjectedLayout()
         baseScene.isoLayout.projectedCenter.y));
     CHECK(near(transientScene.isoLayout.fitScale,
         baseScene.isoLayout.fitScale));
+}
+
+void testCameraExtentScaleGrowsAroundTheMiddle()
+{
+    using namespace sokoban;
+    RenderFrameData frame = sceneFrame();
+    frame.cameraExtent = RenderFrameData::CameraExtent { 2, 3, 1, 4, 2, 2 };
+    frame.cameraExtent->scale = 1.5f;
+    const FramedBoardArea area = framedBoardArea(frame);
+    CHECK(near(area.minimum.x, 1.0f) && near(area.minimum.y, 2.5f));
+    CHECK(near(area.maximum.x, 7.0f) && near(area.maximum.y, 5.5f));
+
+    // A scale that lands on whole cells is the same view as that larger box.
+    frame.cameraExtent = RenderFrameData::CameraExtent { 2, 3, 1, 4, 2, 2, 2.0f };
+    const auto scaled = prepareScene(frame, { 1920.0f, 1080.0f }).isoLayout;
+    frame.cameraExtent = RenderFrameData::CameraExtent { 0, 2, 1, 8, 4, 2 };
+    const auto whole = prepareScene(frame, { 1920.0f, 1080.0f }).isoLayout;
+    CHECK(near(scaled.cameraPosition.x, whole.cameraPosition.x));
+    CHECK(near(scaled.cameraPosition.y, whole.cameraPosition.y));
+    CHECK(near(scaled.cameraPosition.z, whole.cameraPosition.z));
+    CHECK(near(scaled.projectedCenter.x, whole.projectedCenter.x));
+    CHECK(near(scaled.projectedCenter.y, whole.projectedCenter.y));
+    CHECK(near(scaled.fitScale, whole.fitScale));
 }
 
 void testExplicitCameraExtentLeavesDepthGuardBand()
@@ -3619,8 +3642,9 @@ int main()
     testFrustumCullingFiltersOnlyMainSceneDrawLists();
     testExteriorWaterDoesNotAffectCameraFitOrPicking();
     testExteriorWaterReachesVisiblePlaneFootprint();
-    testDecorativeTileDoesNotAffectCameraFit();
+    testTileOutsideTheFitDoesNotAffectCamera();
     testExplicitCameraExtentOwnsEntireProjectedLayout();
+    testCameraExtentScaleGrowsAroundTheMiddle();
     testExplicitCameraExtentLeavesDepthGuardBand();
     testAdjacentWaterFacesSharePerspectiveCoordinates();
     testAdjacentModelsShareProjectiveCoordinates();

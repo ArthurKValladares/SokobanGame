@@ -143,7 +143,7 @@ def check_terrain(manifest):
     # Every authored puzzle decoration resolves to a reviewed registered model.
     model_names = {model["name"] for model in manifest["models"]}
     for screen in (ROOT / "campaign").rglob("*.scr"):
-        for line in screen.read_text().splitlines():
+        for line in screen.read_text(encoding="latin-1").splitlines():
             if line.startswith("@decoration "):
                 decoration = json.loads(line[len("@decoration "):])
                 require(decoration.get("model") in model_names, f"Unreviewed board decoration in {screen}")

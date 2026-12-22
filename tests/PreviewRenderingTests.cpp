@@ -6,6 +6,7 @@
 #include "engine/GateEffect.hpp"
 #include "engine/GroundGeometry.hpp"
 #include "engine/GameplayLoop.hpp"
+#include "engine/Localization.hpp"
 #include "engine/MakerSession.hpp"
 #include "engine/MakerViewportCamera.hpp"
 #include "engine/PerformanceFixtures.hpp"
@@ -789,7 +790,7 @@ void verifyMakerVariationMenus(SDL_Window* window, const std::filesystem::path& 
         waitForThumbnail(state.brush);
         if (animated) {
             const bool guideMotion = mode == MakerCapture::GuideMotion;
-            waitForThumbnail(TileType::Decorative);
+            waitForThumbnail(TileType::FenceNorth);
             if (!guideMotion) {
                 // Include thumbnails that enter the viewport as Basics folds.
                 waitForThumbnail(TileType::Rogue);
@@ -998,6 +999,17 @@ void verifyMakerVariationMenus(SDL_Window* window, const std::filesystem::path& 
             "Fence Random choice did not keep the manual rotation");
         save("fence-mesh.png", capture());
         verify(view.closeVariationMenu(), "Fence variation popup could not close");
+
+        state.tileDecoration = TileDecorations::Brush { .style = TileDecorations::Style::Kelp };
+        search("underwater");
+        save("underwater-palette.png", capture());
+        search("kelp");
+        (void)click(dot);
+        verify(view.variationMenuOpen(), "Kelp variation dot did not open its popup");
+        save("underwater-kelp.png", capture());
+        verify(panelBounds().size.y < 150,
+            "An underwater piece fills its tile, so its popup should offer no edge layouts");
+        verify(view.closeVariationMenu(), "Kelp variation popup could not close");
 
         state.tileDecoration.reset();
         state.brush = TileType::BeamEmitterBlueWest;
@@ -1513,7 +1525,8 @@ void verifyMakerWiringProjection(SDL_Window* window, const std::filesystem::path
         verify(!renderer.hasFatalFailure(), "The elevator placement view failed to render");
         saveRippleEvidence(*evidence / "elevator-place-stops.png", renderer.captureRenderedFrame());
 
-        const auto captureProperties = [&](MakerPanel panel, const char* file) {
+        const auto captureProperties = [&](MakerPanel panel, const char* file,
+                                           std::optional<BoardWater> water = std::nullopt) {
             placementUi.beginFrame(viewport.size, {}, false, false);
             placementUi.textureImage(shaftViewport, boardCapture);
             (void)view.draw(placementUi, layout, {
@@ -1523,7 +1536,12 @@ void verifyMakerWiringProjection(SDL_Window* window, const std::filesystem::path
                 .panel = panel,
                 .tilePanel = { .cell = elevator, .tile = TileType::Elevator,
                     .elevatorOtherLayer = stops.back(), .rotationQuarterTurns = 0U },
-            }, {});
+                .levelPanel = { .water = water, .hasBoardWater = water.has_value() },
+            }, {
+                // The water section is at the end of the panel.
+                .wheelY = water ? -20.0f : 0.0f,
+                .wheelPosition = layout.palette.position + layout.palette.size * 0.5f,
+            });
             placementUi.endFrame();
             renderer.beginDebugUiFrame();
             renderer.drawFrame(renderer.prepareFrame(RenderFrameData {}), placementUi.drawData(), true);
@@ -1532,6 +1550,56 @@ void verifyMakerWiringProjection(SDL_Window* window, const std::filesystem::path
         };
         captureProperties(MakerPanel::TileProperties, "elevator-properties.png");
         captureProperties(MakerPanel::LevelProperties, "level-properties.png");
+        captureProperties(MakerPanel::LevelProperties, "level-properties-water.png",
+            BoardWater { .color = { 0.10f, 0.55f, 0.62f }, .clarity = 0.62f });
+
+        const auto captureCamera = [&](const MakerCameraDialogState& state, const char* file) {
+            placementUi.beginFrame(viewport.size, {}, false, false);
+            placementUi.textureImage(shaftViewport, boardCapture);
+            (void)view.draw(placementUi, layout, { .layerCount = editor.documentDepth() }, { .interactive = false });
+            view.beginCameraDialog();
+            (void)view.drawCameraDialog(placementUi, layout, state);
+            placementUi.endFrame();
+            renderer.beginDebugUiFrame();
+            renderer.drawFrame(renderer.prepareFrame(RenderFrameData {}), placementUi.drawData(), true);
+            verify(!renderer.hasFatalFailure(), "The camera panel failed to render");
+            saveRippleEvidence(*evidence / file, renderer.captureRenderedFrame());
+        };
+        // The board as the panel previews it, before and after ground is
+        // added around it at the zoom it had.
+        const auto showBoard = [&] {
+            auto frame = RenderFrameBuilder::buildEditor({ .manifest = manifest, .editor = editor,
+                .settings = settings, .allowBoardExpansion = false });
+            renderer.waitForAssets(renderAssetRequirementsForFrame(frame));
+            verify(renderer.updateTexture(boardCapture, captureWorld(renderer.prepareFrame(std::move(frame)))),
+                "Could not upload the zoomed board");
+        };
+        editor.newDocument(8, 5, false);
+        verify(editor.setCell({ 3, 1, 1 }, TileType::Rock) && editor.setCell({ 6, 3, 1 }, TileType::PressurePlate),
+            "Could not dress the zoomed board");
+        const BoardZoom board = editor.automaticZoom();
+        editor.setZoom(board);
+        showBoard();
+        captureCamera({ .canDetach = true, .canZoom = true, .automaticZoom = board }, "camera-panel.png");
+        for (int y = -3; y < 8; ++y) {
+            for (int x = -4; x < 12; ++x) {
+                if (x >= 0 && x < 8 && y >= 0 && y < 5) continue;
+                const auto origin = editor.zoom()->cell;
+                verify(editor.setCell({ x + origin.x, y + origin.y, 0 }, TileType::Ground),
+                    "Could not surround the zoomed board");
+            }
+        }
+        auto zoom = editor.zoom().value();
+        zoom.setFramedTiles(zoom.framedTiles() + 1.5f);
+        editor.setZoom(zoom);
+        showBoard();
+        const MakerCameraDialogState zoomed { .canDetach = true, .canZoom = true, .zoom = zoom,
+            .automaticZoom = editor.automaticZoom(), .selectionZoom = board };
+        captureCamera(zoomed, "camera-panel-zoom.png");
+        localization::installLanguages(loadShippedLanguages(root));
+        verify(localization::setActiveLanguage("pt-BR"), "The Portuguese strings are missing");
+        captureCamera(zoomed, "camera-panel-zoom-pt.png");
+        verify(localization::setActiveLanguage(localization::sourceLanguageTag), "Could not return to English");
     }
     verifyMakerOverworldProjection(renderer, manifest, nativeViewport, font);
     verifyMakerOverworldNeighborPicking(renderer, manifest, nativeViewport);

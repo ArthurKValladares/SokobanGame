@@ -276,6 +276,9 @@ struct RenderFrameData {
         uint32_t width = 1;
         uint32_t height = 1;
         uint32_t depth = 1;
+        // Grows the framed width and height around their middle, for a zoom
+        // finer than one cell (see BoardZoom).
+        float scale = 1.0f;
     };
 
     struct WaterGridBounds {

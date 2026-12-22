@@ -130,6 +130,7 @@ inline constexpr Row layerRows[] {
 inline constexpr Row propertyRows[] {
     { MakerHelpText::Lighting, MakerHelpText::InPropertiesChooseAMoodAnd },
     { MakerHelpText::CustomMoods, MakerHelpText::ChooseEditMoodToPreviewSun },
+    { MakerHelpText::WaterColorAndClarity, MakerHelpText::OnABoardWithWaterLevel },
     { MakerHelpText::InspectATile,
       MakerHelpText::OpenPropertiesBelowThePaletteAnd },
     { MakerHelpText::GatesAndLockPlates,
@@ -226,6 +227,7 @@ inline constexpr Row draftRows[] {
       MakerHelpText::OpenTheCampaignInMakerThen },
     { MakerHelpText::ResizeBoard, MakerHelpText::BlueShowsAddedCellsRedShows },
     { MakerHelpText::BoardCamera, MakerHelpText::UseCameraToPreviewTiltAnd },
+    { MakerHelpText::ZoomSize, MakerHelpText::UseCameraToSetTheZoom },
     { MakerHelpText::DetachedCamera,
       MakerHelpText::ChooseDetachCameraAndClickThe },
     { CommonText::Save,

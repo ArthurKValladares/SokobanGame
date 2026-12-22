@@ -22,7 +22,7 @@ inline constexpr float groundTileBottomOverhang = 0.04f;
 [[nodiscard]] constexpr bool groundTileBottomSupport(TileType tile) noexcept
 {
     return tileTypeIsGround(tile) || tileTypeIsWall(tile) ||
-        tile == TileType::Decorative || tile == TileType::Ice;
+        tile == TileType::Ice;
 }
 // Recognize the native contract by both name and canonical path. Legacy and
 // custom ground keep their original processing/fallback behavior.

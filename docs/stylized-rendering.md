@@ -8,7 +8,7 @@ materials, including point-light illumination.
 
 Interactive pieces have a thin, cool dark-blue contour: heroes and enemies,
 movable rocks/mirrors/ice, controls, platforms and the other functional puzzle
-objects. Ground, walls, rails, decorative blocks and freely placed decorations
+objects. Ground, walls, rails and freely placed decorations
 remain unoutlined, even when a decoration reuses an interactive object's model.
 Energy volumes, auras and destination ghosts retain their own effects.
 
@@ -45,7 +45,8 @@ Lighting defaults are in
 edits the current session; its values are separate from the Tuning tab's
 registered **Save to header** controls. Change the constants and rebuild to
 retain a new default. Water is tuned independently in
-[`WaterConfig.hpp`](../src/engine/render/WaterConfig.hpp); the procedural sky
+[`WaterConfig.hpp`](../src/engine/render/WaterConfig.hpp), and a board's
+`@waterlook` replaces its surface color and clarity; the procedural sky
 palette lives in [`sky_clouds.frag.glsl`](../shaders/sky_clouds.frag.glsl).
 
 The sky uses three broken cloud banks above a star field. The distant bank is
@@ -206,7 +207,8 @@ drift, one after another, and a blade leans downwind as each passes, a
 little more at its tip than along its length and not at all at its root. A
 quick flutter across the wind keeps neighbouring blades from moving as one.
 Today the grass of the tile decorations sways and the crowns of their moss
-give a little; stones and everything else stand still.
+give a little, and so do the weeds, sea fans and worms of the underwater
+decorations; stones and everything else stand still.
 
 A model takes part by carrying a `_WIND` weight on its vertices, zero where it
 is planted and up to one where it moves the most, which the

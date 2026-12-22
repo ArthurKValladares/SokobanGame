@@ -45,6 +45,30 @@ remains release-signoff work in
 
 ## Current validation and limitations
 
+- A zoom per level in place of the decorative block, 2026-12-22, at the
+  owner's asking. The decorative block existed to put scenery around a level
+  without zooming it out; now the level says what it is framed at (`@zoom`,
+  see Persistence and authoring contracts) and anything can stand around it.
+  - The Maker's camera panel sets it (slider, Automatic, Fixed, Fit to
+    Selection), and Frame Board returns to it. The ImGui editor's Camera
+    section has a checkbox and a slider for the same.
+  - The six campaign puzzles that had decorative blocks (0, 3, 7, 11, 12 and
+    17) have ground there now and a `@zoom` with the frame they had. Older
+    Maker drafts and campaigns are converted the same way when read.
+  - Ground is solid where a decorative block was not. It matters only in
+    puzzle 0, whose raised rim heroes could walk through and drown behind;
+    they now bump into it. The solutions replay as before; only the
+    `puzzle-digest` lines of those six recordings changed.
+  - The beds of lakes in those puzzles now wear the level's own ground paint
+    where they had flat blocks, which shows faintly through the water.
+  All 30 puzzles captured at 1280 by 720 before and after: 24 are the same to
+  the pixel, and the six above keep their framing. The camera panel was looked
+  at in English and Portuguese (`sokoban_preview_rendering_tests
+  --maker-wiring <dir>` writes `camera-panel*.png`), not in the running Maker.
+  At the smallest window (640 by 480) its text shrinks to about two thirds.
+  All tests pass on MSVC but `background_island_bake`, which fails as before
+  on line endings. `puzzle_editor_debug_ui` passes again: its counts of
+  terrain icons and directional brushes predated the newer walls and fences.
 - Four recolourable ground and cliff bodies, 2026-12-21, at the owner's
   asking: Ledges, Crags, Boulders and Earth, chosen per splat map (`body`
   and `rock` in `@groundsplat`, Rock and Rock Color in the editor and the
@@ -90,6 +114,36 @@ remains release-signoff work in
   `background_island_bake` failing as before. Puzzles 17 and 28 captured
   with `--require-validation` and no error. Not seen on the owner's
   display, and not compared side by side with the old look.
+- Water bottoms, 2026-12-22, at the owner's asking for ground textures and
+  decorations made for the bed of a lake, river or sea, for water that can
+  be cleared and tinted per level, and for sliders on the sun's angles.
+  - Sixteen `GroundBed...` layers: rippled sand, coral rubble, seagrass,
+    river stones, pondweed, leafy silt, algae stones, glacial silt,
+    icebound gravel, oasis clay, mineral crust, black sand, pillow lava,
+    mosaic, drowned paving, slate shingle. `tools/make_underwater_layers.py`
+    paints the albedos out of the game's own hand-painted ground textures
+    (the owner found a first, procedural set too geometric; only the mosaic
+    is meant to be), and `tools/make_terrain_layers.py` makes the maps and
+    registers them, so they are in the Ground Paint choices.
+  - Eighteen decoration styles of four pieces, `TileDecoration<Style>01` to
+    `04`: `tools/make_underwater_decorations.py` models them,
+    `tools/paint_underwater_atlas.py` paints the one atlas they share. The
+    contract is below, by the other tile decorations.
+  - `@waterlook` on a board (`BoardWater`) overrides the colour and the
+    clarity of `WaterConfig.hpp`; the Maker sets it in Level Properties,
+    which shows the section only for a board with water. The shader shifts
+    the ripple, tile border and rim colours by as much as the board moves
+    the surface colour. Puzzles 12 and 21 captured with the old and the new
+    shader are the same to the pixel.
+  - Azimuth and tilt have sliders between their - and + in Level
+    Properties. A drag is one undo step (`LevelDrag` in `MakerController`).
+  No shipped level uses any of it yet. Every bed and piece was looked at in
+  1280 by 720 captures of boards made for it, dry and under tinted water,
+  not on the owner's display. In the default water a bed keeps about a
+  quarter of its colour, so a level that wants to show one needs a
+  `@waterlook`; clarity near .6 was used in the captures.
+  All tests pass on MSVC but `puzzle_editor_debug_ui` and
+  `background_island_bake`, which fail as before.
 - Twenty more paintable ground layers, 2026-12-20, at the owner's asking
   for more variety in the splat-painted ground: six grasses (spring
   meadow, dry steppe, forest moss, flower meadow, alpine, frosted), desert
@@ -1622,6 +1676,19 @@ and the required real-device checks are recorded.
   name, display name, start tile and wardrobe. Keep enum values and grid
   symbols stable because stored content uses them. The puzzle reader accepts
   `@character druid` for Druid and `@character thief` for Thief.
+- A board's zoom is a `BoardZoom` (`@zoom`): the box of cells the camera fits,
+  and a scale of its width and height about their middle. Without one,
+  `Puzzle::automaticZoom` is what gets framed: everything but air and water,
+  plus fences and elevator stops. `RenderFrameBuilder` works the automatic
+  frame out from the running puzzle and must agree with it; a presentation
+  test compares the two. The box also bounds the grid lines drawn on water,
+  and the scale does not touch those. `PuzzleEditor` moves the box with the
+  cells when a board grows to the left or top or gains or loses a layer.
+  Overworld screens are framed by the world camera and ignore it.
+- `D` in a board's rows is the placeholder of a piston or an uncovered
+  powerup. It was once a tile, the decorative block, so
+  `Puzzle::parseDefinition` turns any left without a record into ground, and
+  sets a zoom that keeps the old frame when the ground would change it.
 - A beam emitter has no printable symbol. In memory its four tiles are the
   control characters `\x0f` to `\x12`; in a board file it is the turret
   facing the same way plus a `@beam` record, read by
@@ -1812,7 +1879,10 @@ local edits to the bundled campaign under the save directory.
   the resolved puzzle, so several selectors for one saved puzzle share its
   completion.
 - `MakerViewportCamera` holds view-only pan, zoom, top-down and selection
-  framing; the camera angles belong to the draft. Pan and zoom keep the
+  framing; the camera angles and the zoom size belong to the draft. It starts
+  from the draft's zoom, or from the whole board and a cell around it when the
+  zoom is automatic, except that the camera panel always shows the player's
+  own framing. Pan and zoom keep the
   board reaching 12% into the viewport (`limitPan`). The test uses the
   board's own four corners on its top surface, projected through
   `MakerHost::projectToScene` with the previous frame's camera, not their
@@ -1831,7 +1901,8 @@ local edits to the bundled campaign under the save directory.
   brush's rotation. The popup owns pointer and keyboard navigation until
   dismissal.
 - Decorations. The palette exposes tile decoration brushes for grass, pebbles,
-  moss, fallen leaves and fences. Brush choices configure placement through
+  moss, fallen leaves and fences, and an Underwater section for the bed of
+  water. Brush choices configure placement through
   `PuzzleEditor`; fences use one rotated edge and assemble shared posts against
   exposed stone or cliff walls. Maker
   paint and erase strokes retain the usual undo grouping, save/autosave and
@@ -2531,8 +2602,9 @@ local edits to the bundled campaign under the save directory.
   values to the sRGB display attachment, which performs the only display encode.
   Player-facing UI is composed after tonemapping.
 - Terrain companion textures use `<albedo manifest name>Normal` and `...Orm`.
-  The twenty extra layers from `tools/make_terrain_layers.py` follow it;
-  add a new layer there rather than by hand.
+  The twenty land and sixteen `GroundBed` layers from
+  `tools/make_terrain_layers.py` follow it; add a new layer there rather than
+  by hand.
   GroundSplatTextures resolves them for default, overworld and editor-assigned
   layers; sampledTextures is the residency list. Ground masks store four
   normalized material weights in RGBA, with alpha used as texture 3 coverage.
@@ -2921,6 +2993,18 @@ local edits to the bundled campaign under the save directory.
   the sway either, so a tip can lean out of its tile's bounds by the
   amplitude. An evidence run freezes the clock and shows one moment of the
   gust unless `--evidence-animate` is given.
+- Underwater decorations (`TileDecorations::isUnderwater`) are tile
+  decorations that dress a whole tile, so they have no edge layout: only a
+  variation and a quarter turn. A brush of one painted on water goes down
+  through it to the bed (`PuzzleEditor::resolveEditTarget`); on dry ground it
+  behaves like any other. A piece must stay in its tile and under .8 high, or
+  it breaks the surface of water one layer deep. All 72 share
+  `assets/custom/pbr/underwater_decorations/`; the lava alone uses the
+  emissive map. Change a shape in `tools/make_underwater_decorations.py` and
+  rerun it for that style; `tile_decoration_assets` holds the results to
+  their size, sway and triangle limits. A new style also needs its label, its
+  color, search words and thumbnail in `ui/MakerUnderwaterPalette.hpp`, and
+  its models in the manifest and in `tools/pbr_art_pass.json`.
 - The 48 tile decoration models are generated, not modelled by hand.
   `tools/make_tile_decorations.py` holds the authoring functions,
   `tools/update_tile_decorations.py` runs them in

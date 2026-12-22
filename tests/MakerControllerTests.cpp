@@ -1084,6 +1084,8 @@ constexpr Vec2 goldenHour { 187.0f, 210.0f + lightingTop };
 constexpr Vec2 defaultLighting { 100.0f, 397.0f + lightingTop };
 constexpr Vec2 editMood { 100.0f, 432.0f + lightingTop };
 constexpr Vec2 firstSavedMood { 100.0f, 490.0f + lightingTop };
+constexpr Vec2 moreAzimuth { 246.0f, 303.0f + lightingTop };
+constexpr Vec2 moreTilt { 246.0f, 362.0f + lightingTop };
 } // namespace levelPanel
 
 void testLevelAndTilePropertiesStaySeparate(const FontAtlas& font)
@@ -1126,18 +1128,18 @@ void testBoardLightingFromLevel(const FontAtlas& font)
     TEST("boardLightingFromLevel");
     Fixture fixture(font);
     fixture.settings.lighting.sunAzimuthDegrees = 24.0f;
-    fixture.settings.lighting.sunTiltDegrees = 88.0f;
+    fixture.settings.lighting.sunTiltDegrees = 89.5f;
     auto& session = fixture.maker.session();
     const auto& editor = session.editor();
     fixture.clickUi(levelPanel::tab);
     fixture.clickUi(levelPanel::daylight);
     CHECK(
         editor.lighting() ==
-        (BoardLighting { 24.0f, 88.0f, LightingMood::Daylight }));
+        (BoardLighting { 24.0f, 89.5f, LightingMood::Daylight }));
     CHECK(session.undo());
     CHECK(!editor.lighting());
     fixture.clickUi(levelPanel::goldenHour);
-    BoardLighting expected { 24.0f, 88.0f, LightingMood::GoldenHour };
+    BoardLighting expected { 24.0f, 89.5f, LightingMood::GoldenHour };
     CHECK(editor.lighting() == expected);
     CHECK(session.hasUnsavedChanges());
     InputRouter::Frame nextMood;
@@ -1145,19 +1147,99 @@ void testBoardLightingFromLevel(const FontAtlas& font)
     fixture.frame(nextMood);
     expected.mood = LightingMood::Overcast;
     CHECK(editor.lighting() == expected);
-    fixture.clickUi({ 187.0f, 303.0f + levelPanel::lightingTop }); // Azimuth +
-    expected.sunAzimuthDegrees += 15.0f;
+    fixture.clickUi(levelPanel::moreAzimuth);
+    expected.sunAzimuthDegrees += 1.0f;
     CHECK(editor.lighting() == expected);
-    fixture.clickUi({ 187.0f, 362.0f + levelPanel::lightingTop }); // Tilt +
+    fixture.clickUi(levelPanel::moreTilt);
     expected.sunTiltDegrees = config::maximumSunTiltDegrees;
     CHECK(editor.lighting() == expected);
     const auto revision = session.editRevision();
-    fixture.clickUi({ 187.0f, 362.0f + levelPanel::lightingTop });
+    fixture.clickUi(levelPanel::moreTilt);
     CHECK(session.editRevision() == revision);
     fixture.clickUi(levelPanel::defaultLighting); // Use default lighting
     CHECK(!editor.lighting());
     CHECK(session.undo());
     CHECK(editor.lighting() == expected);
+}
+
+// Holds a slider from one point to another, checking what the board and the
+// preview hold on the way, and lets it go.
+void testLevelSlidersRecordOneEdit(const FontAtlas& font)
+{
+    TEST("a held level slider previews, and is one undo step once let go");
+    Fixture fixture(font);
+    auto& maker = fixture.maker;
+    auto& session = maker.session();
+    const auto& editor = session.editor();
+    FrameArena arena("level slider preview", 64U * 1024U * 1024U);
+    const auto preview = [&] {
+        arena.reset();
+        return maker.buildEditFrame({}, arena, {});
+    };
+    const auto hold = [&](Vec2 from, Vec2 to) {
+        fixture.frame({}, { .position = from, .down = true, .pressedAt = from });
+        fixture.frame({}, { .position = (from + to) * 0.5f, .down = true });
+        fixture.frame({}, { .position = to, .down = true });
+    };
+    const auto release = [&](Vec2 at) {
+        fixture.frame({}, { .position = at, .releasedAt = at });
+        fixture.frame({}, { .position = at });
+    };
+
+    fixture.clickUi(levelPanel::tab);
+    const Vec2 azimuth { 100.0f, levelPanel::moreAzimuth.y };
+    const Vec2 further { 160.0f, levelPanel::moreAzimuth.y };
+    const auto unlit = preview().lighting.sun.direction;
+    const auto revision = session.editRevision();
+    hold(azimuth, further);
+    CHECK(!editor.lighting() && session.editRevision() == revision);
+    CHECK(!(preview().lighting.sun.direction == unlit));
+    release(further);
+    CHECK(editor.lighting().has_value());
+    if (!editor.lighting()) return;
+    const float angle = editor.lighting()->sunAzimuthDegrees;
+    CHECK(angle > 0.0f && angle < 180.0f && angle == std::round(angle));
+    CHECK(editor.lighting()->sunTiltDegrees == fixture.settings.lighting.sunTiltDegrees);
+    CHECK(session.undo());
+    CHECK(!editor.lighting() && !session.canUndo());
+
+    // A slider let go while another panel is opening still counts.
+    hold(azimuth, further);
+    maker.prepareForQuitConfirmation();
+    CHECK(editor.lighting() && editor.lighting()->sunAzimuthDegrees == angle);
+    release(further);
+    CHECK(editor.lighting() && editor.lighting()->sunAzimuthDegrees == angle);
+    CHECK(session.undo() && !session.canUndo());
+
+    // The water controls come with the water, below everything else.
+    const auto palette = MakerView::layout(viewportSize).palette;
+    const auto scrollToEnd = [&] {
+        for (int i = 0; i < 40; ++i) {
+            InputRouter::Frame wheel;
+            wheel.pointer.wheel.y = -1.0f;
+            fixture.frame(wheel, {}, palette.position + Vec2 { 60.0f, 200.0f });
+        }
+    };
+    CHECK(session.setWaterLayer(true));
+    fixture.frame({});
+    scrollToEnd();
+    const float bottom = palette.position.y + palette.size.y;
+    const auto defaultWater = preview().waterRendering.surfaceColor;
+    const Vec2 blue { 120.0f, bottom - 91.0f };
+    CHECK(!editor.waterLook());
+    hold(blue, { 200.0f, blue.y });
+    CHECK(!editor.waterLook());
+    CHECK(!(preview().waterRendering.surfaceColor == defaultWater));
+    release({ 200.0f, blue.y });
+    CHECK(editor.waterLook().has_value());
+    if (!editor.waterLook()) return;
+    CHECK(editor.waterLook()->color.z > defaultWater.z);
+    CHECK(std::abs(editor.waterLook()->color.x - defaultWater.x) < 0.0001f);
+    CHECK(preview().waterRendering.surfaceColor == editor.waterLook()->surfaceColor());
+    fixture.clickUi({ 120.0f, bottom - 57.0f }); // Use default water
+    CHECK(!editor.waterLook());
+    CHECK(session.undo() && editor.waterLook());
+    CHECK(session.undo() && !editor.waterLook());
 }
 
 void testLevelTypeFromLevel(const FontAtlas& font)
@@ -2387,6 +2469,42 @@ void testDecorationPalettePaintAndErase(const FontAtlas& font)
     CHECK(session.editor().decorations().size() == 1);
 }
 
+void testUnderwaterDecorationPopupHasNoLayout(const FontAtlas& font)
+{
+    TEST("underwaterDecorationPopupHasNoLayout");
+    Fixture fixture(font);
+    auto& maker = fixture.maker;
+    auto& session = maker.session();
+    const auto palette = MakerView::layout(viewportSize).palette;
+    CHECK(maker.focusSearch());
+    if (!maker.activeTextEdit()) return;
+    maker.activeTextEdit()->setText("giant clams");
+    fixture.frame({});
+    fixture.clickUi(palette.position + Vec2 { palette.size.x - 31.0f, 135.0f });
+    const auto& brush = session.editor().tileDecorationBrush();
+    CHECK(session.placingTileDecoration() && brush.style == TileDecorations::Style::GiantClam);
+    const auto popup = fixture.variationPanel();
+    CHECK(popup.has_value());
+    if (!popup) return;
+    // The variations stand where another style's layouts would.
+    fixture.clickUi(popup->position + Vec2 { 132, 80 });
+    CHECK(brush.variant == 2 && brush.layout == TileDecorations::Layout::Edge);
+    CHECK(maker.handleBack());
+    maker.blurTextFields();
+
+    constexpr GridPosition cell { 2, 2 };
+    CHECK(session.setWaterLayer(true));
+    fixture.click(cell);
+    CHECK(session.editor().decorations().size() == 1);
+    if (session.editor().decorations().empty()) return;
+    CHECK(session.editor().decorations().front().model == "TileDecorationGiantClam03");
+    InputRouter::Frame erase;
+    erase.makerEditor.cycleToolPressed = true;
+    fixture.frame(erase);
+    fixture.click(cell);
+    CHECK(session.editor().decorations().empty());
+}
+
 void testTileVariationPopupOwnsBoardInput(const FontAtlas& font)
 {
     TEST("tileVariationPopupOwnsBoardInput");
@@ -2664,6 +2782,109 @@ void testEditFrameShowsTheBoardBeingEdited(const FontAtlas& font)
     }
 }
 
+void testZoomFramesTheBoard(const FontAtlas& font)
+{
+    TEST("zoomFramesTheBoard");
+    Fixture fixture(font);
+    auto& maker = fixture.maker;
+    auto& session = maker.session();
+    const auto& editor = session.editor();
+    FrameArena arena("maker controller zoom frame", 32U * 1024U * 1024U);
+    const auto framed = [&] {
+        arena.reset();
+        const auto frame = maker.buildEditFrame({}, arena, {});
+        CHECK(frame.cameraExtent.has_value());
+        return frame.cameraExtent.value_or(RenderFrameData::CameraExtent {});
+    };
+    const auto shows = [&](const BoardZoom& zoom) {
+        const auto extent = framed();
+        return extent.originX == zoom.cell.x && extent.originY == zoom.cell.y && extent.originZ == zoom.cell.z &&
+            extent.width == zoom.width && extent.height == zoom.height && extent.depth == zoom.depth &&
+            std::abs(extent.scale - zoom.scale) < 0.0001f;
+    };
+    const auto layout = MakerView::layout(viewportSize);
+    const auto cameraButton = [&] {
+        UiContext ui(font);
+        MakerView view;
+        for (float y = 8.0f; y < layout.toolbar.size.y; y += 12.0f) {
+            for (float x = 8.0f; x < layout.toolbar.size.x; x += 12.0f) {
+                const Vec2 position = layout.toolbar.position + Vec2 { x, y };
+                ui.beginFrame(viewportSize, { .position = position, .pressedAt = position, .releasedAt = position });
+                const bool found = view.draw(ui, layout, {}).command == MakerCommand::Camera;
+                ui.endFrame();
+                if (found) return position;
+            }
+        }
+        return Vec2 {};
+    }();
+    CHECK(cameraButton.x > 0.0f);
+    const auto openCamera = [&] {
+        fixture.clickUi(cameraButton);
+        CHECK(maker.dialogOpen());
+    };
+    // Rows of the camera panel, from its top left corner.
+    const auto panel = [&](Vec2 position) {
+        const float scale = std::min({ layout.scale, layout.palette.size.x / 190.0f, layout.palette.size.y / 481.0f });
+        const float width = layout.palette.size.x - 24.0f * scale;
+        fixture.clickUi(layout.palette.position +
+            Vec2 { 12.0f * scale + position.x * width, position.y * scale });
+    };
+    constexpr Vec2 more { 0.96f, 231.0f };
+    constexpr Vec2 automatic { 0.25f, 266.0f };
+    constexpr Vec2 fixed { 0.75f, 266.0f };
+    constexpr Vec2 fitSelection { 0.5f, 300.0f };
+    constexpr Vec2 cancel { 0.25f, 455.0f };
+    constexpr Vec2 apply { 0.75f, 455.0f };
+    const BoardZoom board = editor.automaticZoom();
+
+    // The panel shows what players see before anything is set.
+    openCamera();
+    CHECK(shows(board));
+    panel(fixed);
+    CHECK(shows(board) && !editor.zoom());
+    panel(more);
+    auto wider = board;
+    wider.setFramedTiles(board.framedTiles() + 1.0f);
+    CHECK(shows(wider) && !editor.zoom());
+    panel(cancel);
+    CHECK(!maker.dialogOpen() && !editor.zoom());
+
+    openCamera();
+    panel(more);
+    panel(apply);
+    CHECK(!maker.dialogOpen() && editor.zoom() == wider);
+    CHECK(shows(wider));
+    // A bigger board stays framed as it was, and Frame Board comes back here.
+    CHECK(session.resizeDraft(editor.documentWidth() + 4, editor.documentHeight() + 4));
+    CHECK(shows(wider));
+    CHECK(editor.automaticZoom().width == board.width + 4);
+    const auto moved = [&] {
+        arena.reset();
+        return maker.buildEditFrame({}, arena, {}).viewportCamera.has_value();
+    };
+    InputRouter::Frame wheel;
+    wheel.pointer.wheel.y = -2.0f;
+    fixture.frame(wheel, {}, fixture.scene().position + fixture.scene().size * 0.5f);
+    CHECK(moved());
+    InputRouter::Frame frameBoard;
+    frameBoard.makerFrameSelectionPressed = true;
+    fixture.frame(frameBoard);
+    CHECK(!moved() && shows(wider));
+
+    // An area selected beforehand can be framed, on every layer.
+    session.setTool(MakerSession::Tool::SelectArea);
+    CHECK(session.selectArea({ 1, 1, 1 }, { 3, 2, 1 }));
+    openCamera();
+    panel(fitSelection);
+    panel(apply);
+    CHECK((editor.zoom() == BoardZoom { .cell = { 1, 1, 0 }, .width = 3, .height = 2, .depth = board.depth }));
+    openCamera();
+    panel(automatic);
+    panel(apply);
+    CHECK(!editor.zoom());
+    CHECK(session.undo() && editor.zoom());
+}
+
 void testViewportPanLimit()
 {
     TEST("viewportPanLimit");
@@ -2851,6 +3072,7 @@ int main()
     testBulkVariationsThroughPalette(font);
     testLevelAndTilePropertiesStaySeparate(font);
     testBoardLightingFromLevel(font);
+    testLevelSlidersRecordOneEdit(font);
     testLevelTypeFromLevel(font);
     testNamedMoodEditor(font);
     testLinkedMoodTracksLibrary(font);
@@ -2872,7 +3094,9 @@ int main()
     testPuzzlePlaytestRecordsTheEditedDefinition(font);
     testSelectorPlaytestRecordsOnlyTheAttachedPuzzle(font);
     testEditFrameShowsTheBoardBeingEdited(font);
+    testZoomFramesTheBoard(font);
     testDecorationPalettePaintAndErase(font);
+    testUnderwaterDecorationPopupHasNoLayout(font);
     testTileVariationPopupOwnsBoardInput(font);
     testConnectRedEmitterColorsGatesInEitherOrder(font);
     testConnectButtonPistonsDisconnectAndDeselectThroughNativeControls(font);

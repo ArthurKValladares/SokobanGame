@@ -242,7 +242,6 @@ bool tileTypeSupportsEntity(TileType type)
 bool tileTypeAllowsEntity(TileType type)
 {
     return type == TileType::Air ||
-        type == TileType::Decorative ||
         type == TileType::Ladder ||
         tileTypeIsWardrobe(type) ||
         tileTypeIsConveyor(type) ||
@@ -300,11 +299,6 @@ bool tileTypeIsMovableObject(TileType type)
     return tileTypeIsStone(type) || type == TileType::Gem || type == TileType::Ice || type == TileType::LilyPad ||
         tileTypeIsTurret(type) || tileTypeIsMirror(type) || tileTypeIsRobot(type) ||
         tileTypeIsBeamEmitter(type);
-}
-
-bool tileTypeIsDecorative(TileType type)
-{
-    return type == TileType::Decorative;
 }
 
 bool tileTypeIsRotator(TileType type)
@@ -386,9 +380,7 @@ std::optional<int> rotatorQuarterTurns(TileType type)
 
 bool tileTypeAffectsCameraFit(TileType type)
 {
-    return type != TileType::Air &&
-        !tileTypeIsWater(type) &&
-        !tileTypeIsDecorative(type);
+    return type != TileType::Air && !tileTypeIsWater(type);
 }
 
 std::optional<uint32_t> mirrorOrientationQuarterTurns(TileType type)

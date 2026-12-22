@@ -27,7 +27,9 @@ namespace {
 constexpr std::string_view layerPrefix = "@layer ";
 constexpr std::string_view waterPrefix = "@water ";
 constexpr std::string_view cameraPrefix = "@camera ";
+constexpr std::string_view zoomPrefix = "@zoom ";
 constexpr std::string_view lightingPrefix = "@lighting ";
+constexpr std::string_view waterLookPrefix = "@waterlook ";
 constexpr std::string_view levelPrefix = "@level ";
 constexpr std::string_view islandsPrefix = "@islands ";
 constexpr std::string_view characterPrefix = "@character ";
@@ -53,6 +55,17 @@ constexpr std::string_view groundPaintPrefix = "@groundpaint ";
 constexpr std::string_view tileRotationPrefix = "@tilerotation ";
 
 using Json = nlohmann::json;
+
+// Stands in a board's rows for a piston or an uncovered powerup, whose record
+// says what is really there. It was once a tile of its own, the decorative
+// block (see replaceDecorativeBlocks).
+constexpr char placeholderToken = 'D';
+
+// Reads everything but the board's named pieces, which are taken out of the
+// lines and put back by the parseWith... functions below.
+Puzzle::Definition parseBoard(
+    const std::vector<std::string>& lines,
+    std::string_view sourceName);
 
 void validateCameraAngles(
     const CameraAngles& angles, std::string_view sourceName)
@@ -85,6 +98,49 @@ CameraAngles parseCameraAngles(
     } catch (const Json::exception& error) {
         throw std::runtime_error(
             "Invalid camera JSON in " + std::string(sourceName) +
+            ": " + error.what());
+    }
+}
+
+void validateZoom(const BoardZoom& zoom, std::string_view sourceName)
+{
+    if (!zoom.valid()) {
+        throw std::runtime_error(
+            "Board zoom requires a box of at least one tile and a scale in [0.1, 10]: " +
+            std::string(sourceName));
+    }
+}
+
+BoardZoom parseZoom(std::string_view payload, std::string_view sourceName)
+{
+    try {
+        const Json object = Json::parse(payload);
+        const Json& cell = object.at("cell");
+        const Json& size = object.at("size");
+        // JSON whole numbers may be wider than the fields they are read into.
+        const auto whole = [](const Json& value) {
+            return value.is_number_integer() && value.get<double>() >= -65536.0 &&
+                value.get<double>() <= 65536.0;
+        };
+        if (!cell.is_array() || cell.size() != 3 || !std::ranges::all_of(cell, whole) ||
+            !size.is_array() || size.size() != 3 || !std::ranges::all_of(size, whole) ||
+            (object.contains("scale") && !object.at("scale").is_number())) {
+            throw std::runtime_error(
+                "Board zoom requires a 'cell' and a 'size' of three whole numbers: " +
+                std::string(sourceName));
+        }
+        // A negative size becomes a huge one, which is no more valid.
+        const BoardZoom zoom {
+            .cell = { cell[0].get<int>(), cell[1].get<int>(), cell[2].get<int>() },
+            .width = static_cast<uint32_t>(size[0].get<int>()),
+            .height = static_cast<uint32_t>(size[1].get<int>()),
+            .depth = static_cast<uint32_t>(size[2].get<int>()),
+            .scale = object.value("scale", 1.0f),
+        };
+        validateZoom(zoom, sourceName);
+        return zoom;
+    } catch (const Json::exception& error) {
+        throw std::runtime_error("Invalid zoom JSON in " + std::string(sourceName) +
             ": " + error.what());
     }
 }
@@ -220,6 +276,38 @@ BoardLighting parseLighting(std::string_view payload, std::string_view sourceNam
         return lighting;
     } catch (const Json::exception& error) {
         throw std::runtime_error("Invalid lighting JSON in " + std::string(sourceName) +
+            ": " + error.what());
+    }
+}
+
+void validateWaterLook(const BoardWater& water, std::string_view sourceName)
+{
+    if (!water.valid()) {
+        throw std::runtime_error(
+            "Board water requires a color of three numbers in [0, 1] and a "
+            "clarity in [0.05, 0.95]: " + std::string(sourceName));
+    }
+}
+
+BoardWater parseWaterLook(std::string_view payload, std::string_view sourceName)
+{
+    try {
+        const Json object = Json::parse(payload);
+        const Json& color = object.at("color");
+        const Json& clarity = object.at("clarity");
+        if (!color.is_array() || color.size() != 3 || !clarity.is_number() ||
+            !std::ranges::all_of(color, [](const Json& part) { return part.is_number(); })) {
+            throw std::runtime_error(
+                "Board water color and clarity must be numbers: " + std::string(sourceName));
+        }
+        const BoardWater water {
+            .color = { color[0].get<float>(), color[1].get<float>(), color[2].get<float>() },
+            .clarity = clarity.get<float>(),
+        };
+        validateWaterLook(water, sourceName);
+        return water;
+    } catch (const Json::exception& error) {
+        throw std::runtime_error("Invalid water JSON in " + std::string(sourceName) +
             ": " + error.what());
     }
 }
@@ -1677,7 +1765,7 @@ Puzzle::Definition parseWithNamedHeroes(
                 " metadata: " + error.what());
         }
     }
-    Puzzle::Definition result = Puzzle::parseDefinition(heroGridLines, sourceName);
+    Puzzle::Definition result = parseBoard(heroGridLines, sourceName);
     for (const auto& [cell, tile] : namedHeroes) {
         if (!definitionContains(result, cell)) {
             throw std::runtime_error("Named hero cell outside board: " + source);
@@ -1725,7 +1813,7 @@ Puzzle::Definition parseWithCrystals(
             throw std::runtime_error("Invalid crystal metadata: " + std::string(error.what()));
         }
     }
-    Puzzle::Definition result = Puzzle::parseDefinition(gridLines, sourceName);
+    Puzzle::Definition result = parseBoard(gridLines, sourceName);
     for (const auto& [cell, type] : crystals) {
         if (!definitionContains(result, cell))
             throw std::runtime_error("Crystal cell outside board: " + source);
@@ -1770,7 +1858,7 @@ Puzzle::Definition parseWithGemPieces(
             throw std::runtime_error("Invalid gem metadata: " + std::string(error.what()));
         }
     }
-    Puzzle::Definition result = Puzzle::parseDefinition(gridLines, sourceName);
+    Puzzle::Definition result = parseBoard(gridLines, sourceName);
     for (const auto& [cell, type] : pieces) {
         if (!definitionContains(result, cell))
             throw std::runtime_error("Gem piece cell outside board: " + source);
@@ -1790,8 +1878,8 @@ Puzzle::Definition parseWithGemPieces(
     return line.starts_with(powerupPrefix);
 }
 
-// Named collectibles preserve printable board rows. An uncovered item uses
-// Decorative as its disk placeholder; beneath a unit it uses the ordinary
+// Named collectibles preserve printable board rows. An uncovered item leaves
+// the placeholder token in its cell; beneath a unit it uses the ordinary
 // covered-surface record so editor moves, regions and undo retain it.
 Puzzle::Definition parseWithPowerups(
     const std::vector<std::string>& lines,
@@ -1821,19 +1909,19 @@ Puzzle::Definition parseWithPowerups(
             throw std::runtime_error("Invalid powerup metadata: " + std::string(error.what()));
         }
     }
-    Puzzle::Definition result = Puzzle::parseDefinition(gridLines, sourceName);
+    Puzzle::Definition result = parseBoard(gridLines, sourceName);
     for (const auto& [cell, type] : powerups) {
         if (!definitionContains(result, cell)) {
             throw std::runtime_error("Powerup cell outside board: " + source);
         }
         char& token = result.layers[cell.z][cell.y][cell.x];
         const auto top = charToTileType(token).value_or(TileType::Air);
-        if (top == TileType::Decorative) {
+        if (token == placeholderToken) {
             token = tileTypeToChar(type);
         } else if (tileTypeCanCoverSurface(top, type)) {
             result.plates.push_back({ cell, type });
         } else {
-            throw std::runtime_error("Powerup metadata requires a Decorative placeholder or a unit: " + source);
+            throw std::runtime_error("Powerup metadata requires a 'D' placeholder or a unit: " + source);
         }
     }
     canonicalizePlates(result.plates, sourceName);
@@ -1875,7 +1963,7 @@ Puzzle::Definition parseWithBeamEmitters(
             throw std::runtime_error("Invalid beam metadata: " + std::string(error.what()));
         }
     }
-    Puzzle::Definition result = Puzzle::parseDefinition(gridLines, sourceName);
+    Puzzle::Definition result = parseBoard(gridLines, sourceName);
     for (const auto& [cell, color] : emitters) {
         if (!definitionContains(result, cell))
             throw std::runtime_error("Beam emitter cell outside board: " + source);
@@ -1923,7 +2011,7 @@ Puzzle::Definition parseWithPlainMirrors(
             throw std::runtime_error("Invalid mirror metadata: " + std::string(error.what()));
         }
     }
-    Puzzle::Definition result = Puzzle::parseDefinition(gridLines, sourceName);
+    Puzzle::Definition result = parseBoard(gridLines, sourceName);
     for (const GridPosition3 cell : mirrors) {
         if (!definitionContains(result, cell))
             throw std::runtime_error("Mirror cell outside board: " + source);
@@ -2022,7 +2110,7 @@ void readGroundRecord(
     }
 }
 
-// Tile rotations, ground, camera, lighting and character: how the board looks and who
+// Tile rotations, ground, camera, zoom, lighting, water and character: how the board looks and who
 // plays it. Returns whether the line was one of them.
 bool readPresentationRecord(const RecordLine& line, Puzzle::Definition& definition)
 {
@@ -2043,12 +2131,28 @@ bool readPresentationRecord(const RecordLine& line, Puzzle::Definition& definiti
         definition.cameraAngles = parseCameraAngles(*body, line.sourceName);
         return true;
     }
+    if (const auto body = line.body(zoomPrefix, "Zoom")) {
+        if (definition.zoom) {
+            throw std::runtime_error(
+                "Puzzle contains more than one '@zoom' directive: " + line.source);
+        }
+        definition.zoom = parseZoom(*body, line.sourceName);
+        return true;
+    }
     if (const auto body = line.body(lightingPrefix, "Lighting")) {
         if (definition.lighting) {
             throw std::runtime_error(
                 "Puzzle contains more than one '@lighting' directive: " + line.source);
         }
         definition.lighting = parseLighting(*body, line.sourceName);
+        return true;
+    }
+    if (const auto body = line.body(waterLookPrefix, "Water look")) {
+        if (definition.waterLook) {
+            throw std::runtime_error(
+                "Puzzle contains more than one '@waterlook' directive: " + line.source);
+        }
+        definition.waterLook = parseWaterLook(*body, line.sourceName);
         return true;
     }
     if (const auto body = line.body(levelPrefix, "Level")) {
@@ -2363,9 +2467,27 @@ void markEnemyGates(Puzzle::Definition& definition, const std::string& source)
     }
 }
 
-} // namespace
+// Boards used to have a decorative block: a solid-looking tile that nothing
+// could stand on and that the camera did not frame, which was how a level got
+// scenery around its edges. Such a tile is now ground. When that would change
+// what is framed, the board keeps the frame it had.
+void replaceDecorativeBlocks(Puzzle::Definition& definition)
+{
+    const auto before = definition.zoom ? definition.zoom : Puzzle::automaticZoom(definition);
+    bool replaced = false;
+    for (auto& layer : definition.layers) {
+        for (std::string& row : layer) {
+            for (char& token : row) {
+                if (token != placeholderToken) continue;
+                token = tileTypeToChar(TileType::Ground);
+                replaced = true;
+            }
+        }
+    }
+    if (replaced && before != Puzzle::automaticZoom(definition)) definition.zoom = before;
+}
 
-Puzzle::Definition Puzzle::parseDefinition(
+Puzzle::Definition parseBoard(
     const std::vector<std::string>& lines,
     std::string_view sourceName)
 {
@@ -2404,10 +2526,10 @@ Puzzle::Definition Puzzle::parseDefinition(
         return { .layers = { lines } };
     }
 
-    Definition definition;
+    Puzzle::Definition definition;
     CellTiles legacyLecternDirections;
     CellTiles pistonDirections;
-    std::vector<Elevator> legacyElevators;
+    std::vector<Puzzle::Elevator> legacyElevators;
     std::vector<GridPosition3> crumblingFloors;
     for (const std::string& text : lines) {
         const RecordLine line {
@@ -2452,7 +2574,7 @@ Puzzle::Definition Puzzle::parseDefinition(
     requireCompleteLayers(definition, source);
     for (const auto& [cell, tile] : pistonDirections) {
         if (!definitionContains(definition, cell) ||
-            definition.layers[cell.z][cell.y][cell.x] != tileTypeToChar(TileType::Decorative)) {
+            definition.layers[cell.z][cell.y][cell.x] != placeholderToken) {
             throw std::runtime_error("Piston requires a 'D' placeholder inside the board: " + source);
         }
         definition.layers[cell.z][cell.y][cell.x] = tileTypeToChar(tile);
@@ -2483,13 +2605,50 @@ Puzzle::Definition Puzzle::parseDefinition(
     canonicalizeFences(definition.fences, definition, sourceName);
     canonicalizeLinkColors(definition.linkColors, sourceName);
     canonicalizeLinkGroupNames(definition.linkGroupNames, sourceName);
-    validateGroundSplats(definition, sourceName);
+    Puzzle::validateGroundSplats(definition, sourceName);
     validateTileRotations(definition, sourceName);
-    std::ranges::sort(definition.tileRotations, {}, [](const TileRotation& rotation) {
+    std::ranges::sort(definition.tileRotations, {}, [](const Puzzle::TileRotation& rotation) {
         return std::array { rotation.cell.z, rotation.cell.y, rotation.cell.x };
     });
 
     return definition;
+}
+
+} // namespace
+
+Puzzle::Definition Puzzle::parseDefinition(
+    const std::vector<std::string>& lines,
+    std::string_view sourceName)
+{
+    Definition definition = parseBoard(lines, sourceName);
+    replaceDecorativeBlocks(definition);
+    return definition;
+}
+
+std::optional<BoardZoom> Puzzle::automaticZoom(const Definition& definition)
+{
+    std::optional<BoardZoom> zoom;
+    const auto include = [&zoom](GridPosition3 cell) {
+        if (!zoom) zoom = BoardZoom { .cell = cell };
+        zoom->include(cell);
+    };
+    for (std::size_t z = 0; z < definition.layers.size(); ++z) {
+        for (std::size_t y = 0; y < definition.layers[z].size(); ++y) {
+            const std::string& row = definition.layers[z][y];
+            for (std::size_t x = 0; x < row.size(); ++x) {
+                if (tileTypeAffectsCameraFit(charToTileType(row[x]).value_or(TileType::Air))) {
+                    include({ static_cast<int>(x), static_cast<int>(y), static_cast<int>(z) });
+                }
+            }
+        }
+    }
+    for (const Fence& fence : definition.fences) include(fence.cell);
+    for (const Elevator& elevator : definition.elevators) {
+        for (const int level : elevator.levels) {
+            include({ elevator.cell.x, elevator.cell.y, level });
+        }
+    }
+    return zoom;
 }
 
 Puzzle::LayerRows Puzzle::parseLayerRows(
@@ -2518,7 +2677,7 @@ std::vector<std::string> Puzzle::serializeDefinition(
         constexpr std::array<std::string_view, 4> names { "north", "east", "south", "west" };
         object["direction"] = names[*turns];
         pistonRecords.push_back(std::string(pistonPrefix) + object.dump());
-        token = tileTypeToChar(TileType::Decorative);
+        token = placeholderToken;
     }
     disk.pistons.clear();
     std::vector<std::string> namedHeroes;
@@ -2589,7 +2748,7 @@ std::vector<std::string> Puzzle::serializeDefinition(
                 }
                 if (const auto* powerup = powerupDefinition(type)) {
                     powerups.push_back(serializePowerup(*powerup, { x, y, z }));
-                    token = tileTypeToChar(TileType::Decorative);
+                    token = placeholderToken;
                     continue;
                 }
                 if (!tileTypeIsCrystal(type)) continue;
@@ -2624,8 +2783,8 @@ std::vector<std::string> Puzzle::serializeDefinition(
     validateGroundSplats(definition, "serialized puzzle");
     validateTileRotations(definition, "serialized puzzle");
     if (definition.layers.size() == 1 && !definition.character &&
-        !definition.waterLayer && !definition.cameraAngles && !definition.lighting &&
-        definition.levelType == LevelType::Floating && !definition.backgroundIslands.islands &&
+        !definition.waterLayer && !definition.cameraAngles && !definition.zoom && !definition.lighting &&
+        !definition.waterLook && definition.levelType == LevelType::Floating && !definition.backgroundIslands.islands &&
         definition.decorations.empty() &&
         definition.selectors.empty() && definition.lecterns.empty() && definition.gates.empty() &&
         definition.rotators.empty() && definition.pistons.empty() && definition.lockPlates.empty() &&
@@ -2686,6 +2845,16 @@ std::vector<std::string> Puzzle::serializeDefinition(
         };
         lines.push_back(std::string(cameraPrefix) + object.dump());
     }
+    if (definition.zoom) {
+        validateZoom(*definition.zoom, "serialized puzzle");
+        const BoardZoom& zoom = *definition.zoom;
+        Json object {
+            { "cell", { zoom.cell.x, zoom.cell.y, zoom.cell.z } },
+            { "size", { zoom.width, zoom.height, zoom.depth } },
+        };
+        if (zoom.scale != 1.0f) object["scale"] = zoom.scale;
+        lines.push_back(std::string(zoomPrefix) + object.dump());
+    }
     if (definition.lighting) {
         validateLighting(*definition.lighting, "serialized puzzle");
         Json object {
@@ -2696,6 +2865,15 @@ std::vector<std::string> Puzzle::serializeDefinition(
         if (definition.lighting->customMood)
             object["customMood"] = *definition.lighting->customMood;
         lines.push_back(std::string(lightingPrefix) + object.dump());
+    }
+    if (definition.waterLook) {
+        validateWaterLook(*definition.waterLook, "serialized puzzle");
+        const Vec3 color = definition.waterLook->color;
+        const Json object {
+            { "color", { color.x, color.y, color.z } },
+            { "clarity", definition.waterLook->clarity },
+        };
+        lines.push_back(std::string(waterLookPrefix) + object.dump());
     }
     if (definition.levelType != LevelType::Floating) {
         const Json object { { "type", levelTypeName(definition.levelType) } };
@@ -2871,8 +3049,14 @@ Puzzle Puzzle::loadFromDefinition(
     if (definition.cameraAngles) {
         validateCameraAngles(*definition.cameraAngles, sourceName);
     }
+    if (definition.zoom) {
+        validateZoom(*definition.zoom, sourceName);
+    }
     if (definition.lighting) {
         validateLighting(*definition.lighting, sourceName);
+    }
+    if (definition.waterLook) {
+        validateWaterLook(*definition.waterLook, sourceName);
     }
     Puzzle puzzle = loadFromLayers(
         definition.layers,
@@ -2892,7 +3076,9 @@ Puzzle Puzzle::loadFromDefinition(
         definition.lecterns,
         definition.pistons);
     puzzle.cameraAngles_ = definition.cameraAngles;
+    puzzle.zoom_ = definition.zoom;
     puzzle.lighting_ = definition.lighting;
+    puzzle.waterLook_ = definition.waterLook;
     puzzle.levelType_ = definition.levelType;
     validateBackgroundIslands(definition.backgroundIslands, sourceName);
     if (definition.levelType == LevelType::Floating && definition.backgroundIslands.islands) {

@@ -437,6 +437,14 @@ RenderFrameData::Lighting PresentationSettings::renderLighting(
     return frame;
 }
 
+RenderFrameData::WaterRendering PresentationSettings::renderWater(
+    const std::optional<BoardWater>& board) const
+{
+    RenderFrameData::WaterRendering rendering = water;
+    if (board) rendering.surfaceColor = board->surfaceColor();
+    return rendering;
+}
+
 RenderFrameData::GridOverlay PresentationSettings::renderGridOverlay() const
 {
     return {

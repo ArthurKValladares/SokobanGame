@@ -1858,6 +1858,57 @@ void testMakerLightingFollowsTheDraft()
     CHECK(!reopened.editor().lighting());
 }
 
+void testMakerWaterLookFollowsTheDraft()
+{
+    TEST("makerWaterLookFollowsTheDraft");
+    TemporaryDraftDirectory directory;
+    MakerDraftStore store(directory.root);
+    MakerSession maker;
+    const BoardWater lagoon { { 0.02f, 0.42f, 0.5f }, 0.6f };
+    CHECK(!maker.setWaterLook(BoardWater { .clarity = 1.5f }));
+    CHECK(!maker.setWaterLook(BoardWater { { 2.0f, 0.0f, 0.0f }, 0.5f }));
+    CHECK(!maker.hasUnsavedChanges());
+    CHECK(maker.setWaterLook(lagoon));
+    CHECK(!maker.setWaterLook(lagoon));
+    CHECK(maker.hasUnsavedChanges());
+    CHECK(maker.undo() && !maker.editor().waterLook() && !maker.hasUnsavedChanges());
+    CHECK(maker.redo());
+    CHECK(maker.saveDraft(store, "Lagoon") == MakerSession::SaveDraftResult::Saved);
+
+    MakerSession reopened;
+    CHECK(reopened.loadDraft(store, "Lagoon"));
+    CHECK(reopened.editor().waterLook() == lagoon);
+    const auto puzzleBoard = reopened.buildPlaytestPuzzle();
+    CHECK(puzzleBoard && puzzleBoard->waterLook() == lagoon);
+    CHECK(reopened.newDraft(7, 3));
+    CHECK(!reopened.editor().waterLook());
+}
+
+void testMakerZoomFollowsTheDraft()
+{
+    TEST("makerZoomFollowsTheDraft");
+    TemporaryDraftDirectory directory;
+    MakerDraftStore store(directory.root);
+    MakerSession maker;
+    const BoardZoom close { .cell = { 1, 1, 0 }, .width = 5, .height = 3, .depth = 2, .scale = 1.5f };
+    CHECK(!maker.setZoom(BoardZoom { .depth = 0 }));
+    CHECK(!maker.hasUnsavedChanges());
+    CHECK(maker.setZoom(close));
+    CHECK(!maker.setZoom(close));
+    CHECK(maker.hasUnsavedChanges());
+    CHECK(maker.undo() && !maker.editor().zoom() && !maker.hasUnsavedChanges());
+    CHECK(maker.redo());
+    CHECK(maker.saveDraft(store, "Close") == MakerSession::SaveDraftResult::Saved);
+
+    MakerSession reopened;
+    CHECK(reopened.loadDraft(store, "Close"));
+    CHECK(reopened.editor().zoom() == close);
+    const auto puzzleBoard = reopened.buildPlaytestPuzzle();
+    CHECK(puzzleBoard && puzzleBoard->zoom() == close);
+    CHECK(reopened.newDraft(7, 3));
+    CHECK(!reopened.editor().zoom());
+}
+
 void testMakerGroundMapsAndMaskStrokes()
 {
     TEST("makerGroundMapsAndMaskStrokes");
@@ -3962,6 +4013,8 @@ int main()
     testDeletingSavedDraftKeepsTheWorkingBoard();
     testBoardCameraAnglesFollowTheDraft();
     testMakerLightingFollowsTheDraft();
+    testMakerWaterLookFollowsTheDraft();
+    testMakerZoomFollowsTheDraft();
     testMakerGroundMapsAndMaskStrokes();
     testMakerOverworldBlendMaskSeam();
     testMakerClonesNamedMaskOnFirstStroke();

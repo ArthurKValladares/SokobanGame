@@ -686,7 +686,8 @@ private:
             input_.manifest);
         frame.gridOverlay = input_.settings.renderGridOverlay();
         frame.outputTransform = input_.settings.renderOutputTransform();
-        frame.waterRendering = input_.settings.water;
+        frame.waterRendering = input_.settings.renderWater(
+            input_.waterLookPreview ? input_.waterLookPreview : input_.editor.waterLook());
         frame.boardWidth = input_.editor.documentWidth();
         frame.boardHeight = input_.editor.documentHeight();
         frame.boardDepth = std::max(layerCount_, 1U);
@@ -738,6 +739,9 @@ private:
             for (int z : elevator.levels) {
                 includeCameraCell(gameplayExtent, { elevator.cell.x, elevator.cell.y, z });
             }
+        }
+        if (input_.editor.zoom()) {
+            gameplayExtent = RenderFrameBuilder::cameraExtent(*input_.editor.zoom());
         }
         frame.cameraExtent =
             gameplayExtent.value_or(RenderFrameData::CameraExtent {});
@@ -1951,7 +1955,6 @@ RenderFrameData::Tile tileVisual(
                     : (tileTypeIsSolidBlock(tile) ||
                               tileTypeOccupiesBoardCell(tile) ||
                               tileTypeIsMirror(tile) ||
-                              tileTypeIsDecorative(tile) ||
                               tileTypeIsWardrobe(tile)
                             ? 1.0f
                             : 0.0f)),

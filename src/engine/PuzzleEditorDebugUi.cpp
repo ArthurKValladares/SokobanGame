@@ -153,11 +153,11 @@ bool containsInsensitive(std::string_view value, std::string_view filter)
     return loweredValue.find(loweredFilter) != std::string::npos;
 }
 
-void drawScreenAngle(PuzzleEditor& editor, const char* label, float& value,
-    float minimum, float maximum, const auto& apply)
+void drawScreenSlider(PuzzleEditor& editor, const char* label, float& value,
+    float minimum, float maximum, const char* format, const auto& apply)
 {
     const bool changed = ImGui::SliderFloat(label, &value, minimum, maximum,
-        "%.1f deg", ImGuiSliderFlags_AlwaysClamp);
+        format, ImGuiSliderFlags_AlwaysClamp);
     if (ImGui::IsItemActivated()) {
         (void)editor.beginStroke();
     }
@@ -167,6 +167,12 @@ void drawScreenAngle(PuzzleEditor& editor, const char* label, float& value,
     if (ImGui::IsItemDeactivated()) {
         editor.endStroke();
     }
+}
+
+void drawScreenAngle(PuzzleEditor& editor, const char* label, float& value,
+    float minimum, float maximum, const auto& apply)
+{
+    drawScreenSlider(editor, label, value, minimum, maximum, "%.1f deg", apply);
 }
 
 // User-defined names can contain ImGui's "##" label delimiter.
@@ -479,6 +485,23 @@ void PuzzleEditorDebugUi::draw(
             editor.endStroke();
             editor.setCameraAngles(std::nullopt);
         }
+        ImGui::EndDisabled();
+        // The overworld's own camera frames its screens.
+        ImGui::BeginDisabled(editor.editingOverworld());
+        bool fixedZoom = editor.zoom().has_value();
+        const BoardZoom automaticZoom = editor.automaticZoom();
+        if (ImGui::Checkbox("Fixed Zoom", &fixedZoom)) {
+            editor.endStroke();
+            editor.setZoom(fixedZoom ? std::optional { automaticZoom } : std::nullopt);
+        }
+        ImGui::SetItemTooltip("Keeps the board framed as it is now while tiles are added around it.");
+        BoardZoom zoom = editor.zoom().value_or(automaticZoom);
+        const auto zoomRange = zoom.tileRange(automaticZoom);
+        float zoomTiles = zoom.framedTiles();
+        drawScreenSlider(editor, "Zoom Size", zoomTiles, zoomRange.least, zoomRange.most, "%.1f tiles", [&] {
+            zoom.setFramedTiles(zoomTiles);
+            editor.setZoom(zoom);
+        });
         ImGui::EndDisabled();
         ImGui::TextDisabled("Saved with this board. Preview updates live.");
     }
@@ -1956,6 +1979,7 @@ void PuzzleEditorDebugUi::drawTileDecorationPalette(
             changed = true;
         }
     }
+    ImGui::BeginDisabled(TileDecorations::isUnderwater(brush.style));
     ImGui::TextUnformatted("Edge layout");
     for (const auto layout : TileDecorations::layouts) {
         if (ImGui::RadioButton(TileDecorations::layoutLabel(layout).data(), brush.layout == layout)) {
@@ -1963,6 +1987,7 @@ void PuzzleEditorDebugUi::drawTileDecorationPalette(
             changed = true;
         }
     }
+    ImGui::EndDisabled();
     ImGui::TextUnformatted("Variation");
     for (uint8_t variant = 0; variant < TileDecorations::variantCount; ++variant) {
         if (variant != 0) ImGui::SameLine();

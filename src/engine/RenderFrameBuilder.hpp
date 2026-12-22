@@ -85,8 +85,10 @@ public:
         bool ambientLife = false;
         const AnimationCatalog* animations = nullptr;
         float conveyorBeltScrollOffset = 0.0f;
-        // A composed overworld takes its lighting from the active component.
+        // A composed overworld takes its lighting and the look of its water
+        // from the active component.
         std::optional<BoardLighting> overworldLighting;
+        std::optional<BoardWater> overworldWaterLook;
         // And its level type. A composed overworld is also too wide to bake
         // islands for from one camera, so its frames stand them on the
         // world's grid instead of reading the board's own.
@@ -199,12 +201,16 @@ public:
         std::optional<std::span<const Puzzle::Decoration>> decorationPreviews;
         // A palette being adjusted before the user applies it to the board.
         std::optional<BoardLighting> lightingPreview;
+        // Likewise the water, while its sliders are held.
+        std::optional<BoardWater> waterLookPreview;
         const MoodLibrary* moodLibrary = nullptr;
         std::span<const GroundMaskPreview> groundMaskPreviews {};
         DecorationPickFilter decorationPickFilter = DecorationPickFilter::All;
         std::optional<ElevatorRoutePreview> elevatorRoutePreview {};
     };
 
+    // The camera extent that frames a board at `zoom`.
+    [[nodiscard]] static RenderFrameData::CameraExtent cameraExtent(const BoardZoom& zoom);
     [[nodiscard]] static RenderFrameData buildGameplay(const GameplayInput& input);
     [[nodiscard]] static RenderFrameData buildGameplay(
         const GameplayInput& input,

@@ -130,6 +130,31 @@ Mat4 shadowClipFromWorld(const ShadowRenderLayout& layout)
     return result;
 }
 
+namespace {
+
+struct CameraFootprint {
+    float originX;
+    float originY;
+    float width;
+    float height;
+};
+
+CameraFootprint cameraFootprint(const RenderFrameData::CameraExtent& extent)
+{
+    const float width = static_cast<float>(extent.width) * extent.scale;
+    const float height = static_cast<float>(extent.height) * extent.scale;
+    return {
+        .originX = static_cast<float>(extent.originX) +
+            (static_cast<float>(extent.width) - width) * 0.5f,
+        .originY = static_cast<float>(extent.originY) +
+            (static_cast<float>(extent.height) - height) * 0.5f,
+        .width = width,
+        .height = height,
+    };
+}
+
+} // namespace
+
 FramedBoardArea framedBoardArea(const RenderFrameData& frameData)
 {
     // The same extent, offset and interpolation calculateIsoLayout applies
@@ -140,24 +165,23 @@ FramedBoardArea framedBoardArea(const RenderFrameData& frameData)
             .height = frameData.boardHeight,
             .depth = frameData.boardDepth,
         });
-    float originX =
-        static_cast<float>(extent.originX) + frameData.cameraOffset.x;
-    float originY =
-        static_cast<float>(extent.originY) + frameData.cameraOffset.y;
-    float width = static_cast<float>(extent.width);
-    float height = static_cast<float>(extent.height);
+    const CameraFootprint footprint = cameraFootprint(extent);
+    float originX = footprint.originX + frameData.cameraOffset.x;
+    float originY = footprint.originY + frameData.cameraOffset.y;
+    float width = footprint.width;
+    float height = footprint.height;
     if (frameData.cameraExtentTransitionTarget) {
-        const RenderFrameData::CameraExtent& target =
-            *frameData.cameraExtentTransitionTarget;
+        const CameraFootprint target =
+            cameraFootprint(*frameData.cameraExtentTransitionTarget);
         const float progress = std::clamp(
             frameData.cameraExtentTransitionProgress, 0.0f, 1.0f);
         const auto interpolate = [progress](float from, float to) {
             return from + (to - from) * progress;
         };
-        originX = interpolate(originX, static_cast<float>(target.originX));
-        originY = interpolate(originY, static_cast<float>(target.originY));
-        width = interpolate(width, static_cast<float>(target.width));
-        height = interpolate(height, static_cast<float>(target.height));
+        originX = interpolate(originX, target.originX);
+        originY = interpolate(originY, target.originY);
+        width = interpolate(width, target.width);
+        height = interpolate(height, target.height);
     }
     return {
         .minimum = { originX, originY },
@@ -303,6 +327,7 @@ IsoRenderLayout calculateIsoLayout(
             .depth = frameData.boardDepth,
         });
     // framedBoardArea derives this rectangle too. Keep the two in step.
+    const CameraFootprint footprint = cameraFootprint(sourceCameraExtent);
     struct ContinuousCameraExtent {
         float originX = 0.0f;
         float originY = 0.0f;
@@ -311,33 +336,32 @@ IsoRenderLayout calculateIsoLayout(
         float height = 1.0f;
         float depth = 1.0f;
     } cameraExtent {
-        static_cast<float>(sourceCameraExtent.originX) +
-            frameData.cameraOffset.x,
-        static_cast<float>(sourceCameraExtent.originY) +
-            frameData.cameraOffset.y,
+        footprint.originX + frameData.cameraOffset.x,
+        footprint.originY + frameData.cameraOffset.y,
         static_cast<float>(sourceCameraExtent.originZ),
-        static_cast<float>(sourceCameraExtent.width),
-        static_cast<float>(sourceCameraExtent.height),
+        footprint.width,
+        footprint.height,
         static_cast<float>(sourceCameraExtent.depth),
     };
     if (frameData.cameraExtentTransitionTarget) {
         const RenderFrameData::CameraExtent& target =
             *frameData.cameraExtentTransitionTarget;
+        const CameraFootprint targetFootprint = cameraFootprint(target);
         const float progress = std::clamp(
             frameData.cameraExtentTransitionProgress, 0.0f, 1.0f);
         const auto interpolate = [progress](float from, float to) {
             return from + (to - from) * progress;
         };
         cameraExtent.originX = interpolate(
-            cameraExtent.originX, static_cast<float>(target.originX));
+            cameraExtent.originX, targetFootprint.originX);
         cameraExtent.originY = interpolate(
-            cameraExtent.originY, static_cast<float>(target.originY));
+            cameraExtent.originY, targetFootprint.originY);
         cameraExtent.originZ = interpolate(
             cameraExtent.originZ, static_cast<float>(target.originZ));
         cameraExtent.width = interpolate(
-            cameraExtent.width, static_cast<float>(target.width));
+            cameraExtent.width, targetFootprint.width);
         cameraExtent.height = interpolate(
-            cameraExtent.height, static_cast<float>(target.height));
+            cameraExtent.height, targetFootprint.height);
         cameraExtent.depth = interpolate(
             cameraExtent.depth, static_cast<float>(target.depth));
     }

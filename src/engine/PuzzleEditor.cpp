@@ -834,6 +834,24 @@ void PuzzleEditor::setCameraAngles(std::optional<CameraAngles> angles)
     recordDocumentChange(std::move(before));
 }
 
+void PuzzleEditor::setZoom(std::optional<BoardZoom> zoom)
+{
+    if (zoom && !zoom->valid()) {
+        document_.status = "Invalid zoom.";
+        return;
+    }
+    if (document_.zoom == zoom) return;
+    auto before = captureBeforeDocumentChange();
+    document_.zoom = zoom;
+    document_.status = zoom ? "Zoom updated." : "Zoom reset to automatic.";
+    recordDocumentChange(std::move(before));
+}
+
+BoardZoom PuzzleEditor::automaticZoom() const
+{
+    return Puzzle::automaticZoom(document_).value_or(BoardZoom {});
+}
+
 void PuzzleEditor::setLighting(std::optional<BoardLighting> lighting)
 {
     if (lighting && !lighting->valid()) {
@@ -844,6 +862,19 @@ void PuzzleEditor::setLighting(std::optional<BoardLighting> lighting)
     auto before = captureBeforeDocumentChange();
     document_.lighting = lighting;
     document_.status = lighting ? "Lighting updated." : "Lighting reset to default.";
+    recordDocumentChange(std::move(before));
+}
+
+void PuzzleEditor::setWaterLook(std::optional<BoardWater> water)
+{
+    if (water && !water->valid()) {
+        document_.status = "Invalid water.";
+        return;
+    }
+    if (document_.waterLook == water) return;
+    auto before = captureBeforeDocumentChange();
+    document_.waterLook = water;
+    document_.status = water ? "Water updated." : "Water reset to default.";
     recordDocumentChange(std::move(before));
 }
 
@@ -2806,6 +2837,12 @@ GridPosition3 PuzzleEditor::resolveEditTarget(
         }
     }
     pickedCell.z = occupied ? *occupied + 1 : 0;
+    if (document_.tool == Tool::TileDecorations &&
+        TileDecorations::isUnderwater(document_.tileDecorationBrush.style)) {
+        // Pieces for the bottom of water sink through it to the bed.
+        while (documentHasWater({ pickedCell.x, pickedCell.y, pickedCell.z - 1 }))
+            --pickedCell.z;
+    }
     return pickedCell;
 }
 
@@ -3159,6 +3196,10 @@ bool PuzzleEditor::setCellWithRotation(GridPosition3 position, TileType tile, ui
         for (Puzzle::GroundPaint& paint : document_.groundPaint) {
             paint.cell.x += prependColumns;
             paint.cell.y += prependRows;
+        }
+        if (document_.zoom) {
+            document_.zoom->cell.x += prependColumns;
+            document_.zoom->cell.y += prependRows;
         }
         translateLinkColors(document_.tileRotations, prependColumns, prependRows);
         translateLinkColors(document_.fences, prependColumns, prependRows);
@@ -5188,6 +5229,12 @@ void PuzzleEditor::insertLayerAt(int insertionIndex, const char* status)
         *document_.waterLayer >= static_cast<uint32_t>(insertionIndex)) {
         ++*document_.waterLayer;
     }
+    if (document_.zoom) {
+        // A layer below the framed box moves it up; one inside it grows it.
+        BoardZoom& zoom = *document_.zoom;
+        if (zoom.cell.z >= insertionIndex) ++zoom.cell.z;
+        else if (zoom.cell.z + static_cast<int>(zoom.depth) > insertionIndex) ++zoom.depth;
+    }
     document_.layers.insert(
         document_.layers.begin() + insertionIndex,
         std::vector<std::string>(
@@ -5266,6 +5313,12 @@ void PuzzleEditor::deleteActiveLayer()
     } else if (document_.waterLayer &&
                *document_.waterLayer > deletedLayer) {
         --*document_.waterLayer;
+    }
+    if (document_.zoom) {
+        BoardZoom& zoom = *document_.zoom;
+        const int removed = static_cast<int>(deletedLayer);
+        if (zoom.cell.z > removed) --zoom.cell.z;
+        else if (zoom.cell.z + static_cast<int>(zoom.depth) > removed && zoom.depth > 1) --zoom.depth;
     }
     document_.layers.erase(document_.layers.begin() + document_.activeLayer);
     std::erase_if(document_.decorations, [&](Puzzle::Decoration& decoration) {

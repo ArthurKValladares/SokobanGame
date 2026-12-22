@@ -1,6 +1,8 @@
 #pragma once
 
 #include "engine/BoardLighting.hpp"
+#include "engine/BoardWater.hpp"
+#include "engine/BoardZoom.hpp"
 #include "engine/CameraAngles.hpp"
 #include "engine/DecorationGizmo.hpp"
 #include "engine/LevelBackground.hpp"
@@ -171,6 +173,9 @@ struct MakerLevelPropertyPanel {
     LevelType levelType = LevelType::Floating;
     BoardLighting lighting;
     bool hasBoardLighting = false;
+    // The water section is shown only for a board with water in it.
+    std::optional<BoardWater> water;
+    bool hasBoardWater = false;
     std::span<const NamedLightingMood> savedMoods;
     const NamedLightingMood* linkedMood = nullptr;
 };
@@ -321,6 +326,7 @@ enum class MakerCommand : uint8_t {
     RandomizeFences,
     ToggleDebugView,
     SetLevelType,
+    SetWaterLook,
 };
 
 struct MakerViewAction {
@@ -335,6 +341,9 @@ struct MakerViewAction {
     std::optional<TileDecorations::Brush> tileDecoration;
     std::optional<bool> randomTileVariation;
     std::optional<BoardLighting> lighting;
+    std::optional<BoardWater> water;
+    // A slider still held: show the value, and record it once it is let go.
+    bool sliding = false;
     std::optional<LevelType> levelType;
     MakerGroundPaintAction ground;
     MakerMeshDecorationAction mesh;
@@ -448,6 +457,13 @@ struct MakerCameraDialogState {
     bool detached = false;
     bool canDetach = false;
     bool mouseCaptured = false;
+    // An overworld screen has no zoom of its own.
+    bool canZoom = false;
+    // The zoom set for the board, or nothing while it is automatic.
+    std::optional<BoardZoom> zoom;
+    BoardZoom automaticZoom;
+    // What fitting the selected area would frame, when one is selected.
+    std::optional<BoardZoom> selectionZoom;
 };
 
 struct MakerCameraDialogAction {
@@ -461,6 +477,7 @@ struct MakerCameraDialogAction {
     Command command = Command::None;
     // The pending angles include slider edits and an explicit reset to default.
     std::optional<CameraAngles> angles;
+    std::optional<BoardZoom> zoom;
 };
 
 struct MakerElevatorPlacementState {
@@ -665,7 +682,7 @@ private:
     UiScroll paletteScroll_;
     bool tileGuideOpen_ = false;
     float tileGuideProgress_ = 0.0f;
-    using PaletteSections = std::array<bool, 9>;
+    using PaletteSections = std::array<bool, 10>;
     PaletteSections collapsedPaletteSections_ {};
     PaletteSections collapsedSearchSections_ {};
     std::array<float, std::tuple_size_v<PaletteSections>> paletteCollapseProgress_ {};

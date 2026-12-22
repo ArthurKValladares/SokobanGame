@@ -145,6 +145,7 @@ void testCameraAndLightingRemainSpecificToEachOverworldScreen()
     east.cameraAngles = CameraAngles { 60.0f, -90.0f };
     west.lighting = BoardLighting { 50.0f, 60.0f, LightingMood::Moonlight };
     east.lighting = BoardLighting { -10.0f, 70.0f, LightingMood::GoldenHour };
+    west.waterLook = BoardWater { { 0.1f, 0.4f, 0.5f }, 0.6f };
     project.writeLayout(eastWestLayout());
     project.writeScreen(1, west);
     project.writeScreen(2, east);
@@ -155,6 +156,8 @@ void testCameraAndLightingRemainSpecificToEachOverworldScreen()
     CHECK(map.screen(1)->definition.lighting == west.lighting);
     CHECK(map.screen(2)->definition.lighting == east.lighting);
     CHECK(!map.board().lighting());
+    CHECK(map.screen(1)->definition.waterLook == west.waterLook);
+    CHECK(!map.screen(2)->definition.waterLook && !map.board().waterLook());
 
     east.cameraAngles.reset();
     east.lighting.reset();
@@ -182,6 +185,8 @@ void testLightingEditsPreserveOverworldFingerprint()
     const auto original = OverworldMap::load(project.root).fingerprint();
     west.lighting = BoardLighting { 50.0f, 60.0f, LightingMood::Moonlight };
     east.lighting = BoardLighting { -40.0f, 30.0f, LightingMood::Overcast };
+    west.waterLook = BoardWater { { 0.1f, 0.4f, 0.5f }, 0.6f };
+    east.zoom = BoardZoom { .width = 2 };
     project.writeScreen(1, west);
     project.writeScreen(2, east);
     CHECK(OverworldMap::load(project.root).fingerprint() == original);
@@ -348,6 +353,7 @@ void testActionAdmissionAndCameraTransition()
     TestProject project("view_transition");
     auto west = westDefinition();
     west.lighting = BoardLighting { .mood = LightingMood::Moonlight };
+    west.waterLook = BoardWater { { 0.1f, 0.4f, 0.5f }, 0.6f };
     project.writeScreen(1, west);
     project.writeScreen(2, eastDefinition());
     project.writeLayout(eastWestLayout());
@@ -362,6 +368,7 @@ void testActionAdmissionAndCameraTransition()
         map, 1, committed, projected, { 2.5f, 1.0f, 1.0f });
     CHECK(halfway.sourceScreen == 1);
     CHECK(halfway.lighting == west.lighting);
+    CHECK(halfway.waterLook == west.waterLook);
     const auto arrived = calculateOverworldView(
         map, 2, projected, projected, { 3.0f, 1.0f, 1.0f });
     CHECK(!arrived.lighting);

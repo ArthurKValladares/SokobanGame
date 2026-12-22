@@ -229,10 +229,6 @@ struct Entry {
         return { tr(MakerGuideText::FenceDescription),
                  tr(MakerGuideText::FencePlacement),
                  "barrier side border bars fences" };
-    case TileType::Decorative:
-        return { tr(MakerGuideText::DecorativeDescription),
-                 tr(MakerGuideText::DecorativePlacement),
-                 "decoration scenery prop art" };
     case TileType::Ice:
         return { tr(MakerGuideText::IceDescription),
                  tr(MakerGuideText::IcePlacement),

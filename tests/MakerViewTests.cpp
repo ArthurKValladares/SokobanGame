@@ -540,6 +540,32 @@ void testCameraDialog(const FontAtlas& font)
     state.mouseCaptured = true;
     CHECK(draw(click(attach)).command == Command::None);
     CHECK(draw({}, { .activate = true }).command == Command::None);
+
+    // A puzzle's own zoom sits between the angles and the detached camera.
+    const BoardZoom board { .cell = { 1, 1, 0 }, .width = 9, .height = 5, .depth = 2 };
+    state = { .canDetach = true, .canZoom = true, .automaticZoom = board };
+    const float scale = std::min(1.0f, layout.palette.size.y / 481.0f);
+    const auto at = [&](float x, float y) {
+        const float inset = 12.0f * scale;
+        return click(layout.palette.position +
+            Vec2 { inset + x * (layout.palette.size.x - 2.0f * inset), y * scale });
+    };
+    CHECK(!draw().zoom);
+    CHECK(draw(at(0.75f, 266.0f)).zoom == board); // Fixed
+    const auto wider = draw(at(0.96f, 231.0f)).zoom;
+    CHECK(wider && std::abs(wider->framedTiles() - 10.0f) < 0.001f && wider->cell == board.cell);
+    const auto slid = draw(at(0.8f, 231.0f)).zoom;
+    CHECK(slid && slid->framedTiles() > 20.0f && slid->valid());
+    CHECK(!draw(at(0.5f, 300.0f)).zoom); // Nothing is selected.
+    state.selectionZoom = BoardZoom { .width = 3, .height = 3, .depth = 2 };
+    CHECK(draw(at(0.5f, 300.0f)).zoom == state.selectionZoom);
+    state.zoom = wider;
+    CHECK(draw().zoom == wider);
+    CHECK(draw(at(0.04f, 231.0f)).zoom == board);
+    CHECK(!draw(at(0.25f, 266.0f)).zoom); // Automatic
+    CHECK(draw(at(0.75f, 455.0f)).command == Command::Apply);
+    state.detached = true;
+    CHECK(draw(at(0.25f, 266.0f)).zoom == wider);
 }
 
 void testPaletteSearchFiltersWithinGroups(const FontAtlas& font)
@@ -672,7 +698,10 @@ void testDecorationPalette(const FontAtlas& font)
         view.blurTileSearch();
     };
     (void)draw();
-    const std::array queries { "pebbles", "scree", "grass decorations", "moss decorations", "fallen leaves", "wildflowers", "dry tufts", "mushrooms and ferns", "pine cones", "reeds and cattails", "driftwood", "box hedge", "drystone", "snow drift", "sand drift", "snow cap", "railing", "log rail", "rope and post", "wattle", "iron railing", "snow fence" };
+    const std::array queries { "pebbles", "scree", "grass decorations", "moss decorations", "fallen leaves", "wildflowers", "dry tufts", "mushrooms and ferns", "pine cones", "reeds and cattails", "driftwood", "box hedge", "drystone", "snow drift", "sand drift", "snow cap", "railing", "log rail", "rope and post", "wattle", "iron railing", "snow fence",
+        "kelp", "ribbon weed", "milfoil", "sunken log", "stump", "mossy boulders", "staghorn", "brain coral", "gorgonian", "urchins",
+        "giant clams", "pirate", "ice shards", "amphora", "travertine", "lava vents", "tube worms", "fallen columns" };
+    static_assert(queries.size() == TileDecorations::styles.size());
     for (std::size_t i = 0; i < queries.size(); ++i) {
         search(queries[i]);
         const Vec2 row = layout.palette.position + Vec2 { 60.0f, 132.0f };
